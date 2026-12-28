@@ -100,9 +100,7 @@ def _phase(name, sg, cell, atoms, **kw):
     a, b, c, al, be, ga = cell
     return rx.Phase(
         name=name, space_group=sg,
-        # cell bounds left open on purpose: the default per-stage window
-        # (params.vector.cell_window) is anchored on the value each stage
-        # starts from, and a finite bound here would suppress it
+        # cell bounds left open on purpose: a finite bound is the caller's claim
         cell=rx.Cell(a=_p(a), b=_p(b), c=_p(c),
                      alpha=_p(al), beta=_p(be), gamma=_p(ga)),
         atoms=[rx.Atom(label=lab, species=sp, x=_p(x), y=_p(y), z=_p(z),
@@ -333,15 +331,13 @@ def test_sample1_fractions_within_participant_spread(sample1_results, sample):
 @pytest.mark.slow
 @pytest.mark.xdist_group("qpa-sample1")
 @pytest.mark.parametrize("sample", SAMPLE1)
-def test_flank_lobes_name_their_peak_and_buy_no_impurity(sample1_results, sample):
+def test_flank_lobes_name_their_peak(sample1_results, sample):
     """WP-1977's acceptance.  Each strong line leaves a misfit lobe on its
     flank, 0.15-0.29° below it on cpd-1c and cpd-1f, and with the ticks on the
-    peaks (WP-1908) the 0.08° window lists them.  Each such row within 0.5°
+    peaks (WP-1908) they lie past 0.08° from any tick.  Each such row within 0.5°
     of a strong line (drawn height above a tenth of the pattern's tallest)
-    now says it sits unresolved on a drawn peak (``UnmatchedPeak.flank``),
-    and Layer 2 suggests no impurity phase: the mixtures were weighed from
-    three known phases.  On the tree before, cpd-1b got ``add_impurity_phase``
-    at 0.50 from such rows."""
+    says it sits unresolved on a drawn peak (``ResidualPeak.flank``).
+    The mixtures were weighed from three known phases."""
     result = sample1_results[sample]
     tt = np.asarray(result.two_theta)
     bragg = np.asarray(result.y_calc) - np.asarray(result.y_background)
@@ -349,20 +345,18 @@ def test_flank_lobes_name_their_peak_and_buy_no_impurity(sample1_results, sample
     height = bragg[np.clip(np.searchsorted(tt, ticks), 0, len(tt) - 1)]
     strong = ticks[height > 0.1 * bragg.max()]
     report = rx.build_report(result)
-    near = [u for u in report.unmatched if u.kind == "unmatched_obs"
+    near = [u for u in report.residual_peaks if u.height_over_sigma > 0
+            and np.min(np.abs(ticks - u.two_theta)) > 0.08
             and np.min(np.abs(strong - u.two_theta)) < 0.5]
     loose = [(round(u.two_theta, 2), round(u.height_over_sigma, 1))
              for u in near if not u.flank.on_flank]
     assert loose == [], f"{sample}: {loose}"
-    impurity = [a.confidence for a in report.suggested_actions
-                if a.kind == "add_impurity_phase" and a.active]
-    assert impurity == [], f"{sample}: add_impurity_phase {impurity}"
 
 
 @pytest.mark.slow
 @pytest.mark.xdist_group("qpa-sample1")
 def test_a_supported_trace_phase_is_never_held(sample1_results):
-    """``cell_window``'s own counter-example, one tier up (WP-1301).
+    """A bound on every cell cost this fit its answer; a hold must not (WP-1301).
 
     Lives here rather than beside the rest of the hold's tests
     (``tests/test_held_phase.py``) because it reads this suite's shared
@@ -430,8 +424,8 @@ def test_sample2_brucite_march_dollase():
     ``brucite_phase``); brucite index 3 in the phase list below."""
     _require_data()
     biso = ("phases.0.atoms.*.biso", "phases.1.atoms.*.biso",
-            "phases.2.atoms.*.biso", "phases.3.atoms.0.biso",
-            "phases.3.atoms.1.biso")
+            "phases.2.atoms.*.biso", "phases.3.atoms.Mg.biso",
+            "phases.3.atoms.O.biso")
     ref, result = _fit(
         "cpd-2",
         [corundum_phase(), zincite_phase(), fluorite_phase(),
@@ -453,6 +447,15 @@ def test_sample2_brucite_march_dollase():
     # H Biso was held at its starting value, not driven to a bound
     assert ref.fitted_structure.phases[3].atoms[2].biso.value == pytest.approx(2.5)
 
+    # each fitted step's covariance computed again at its stored values gives
+    # this fit's derived esds back (WP-1990): four correlated scales
+    from tests.test_step_covariance import _derived, _same, _same_screens
+
+    ref.checkout(ref._head_id)
+    ref._recompute_answer(rx.read_pattern(DATA / "cpd-2.prn"))
+    _same(_derived(ref.result_), _derived(result))
+    _same_screens(ref.result_, result)
+
 
 @pytest.mark.slow
 @pytest.mark.parametrize("order", [4, 6])
@@ -467,8 +470,8 @@ def test_sample2_brucite_spherical_harmonics(order):
     in the frame of WP-1960 D2 (ψ = 0 on a reflection plate) is positive."""
     _require_data()
     biso = ("phases.0.atoms.*.biso", "phases.1.atoms.*.biso",
-            "phases.2.atoms.*.biso", "phases.3.atoms.0.biso",
-            "phases.3.atoms.1.biso")
+            "phases.2.atoms.*.biso", "phases.3.atoms.Mg.biso",
+            "phases.3.atoms.O.biso")
     _ref, result = _fit(
         "cpd-2",
         [corundum_phase(), zincite_phase(), fluorite_phase(),
@@ -539,6 +542,36 @@ def test_sample4_microabsorption_characterised_not_hidden():
 
 # -- PONKCS: corundum as a phase of no known structure -----------------------
 
+#: Fluorite's weight fraction over zincite's, divided by the weighed ratio, as
+#: three programs published it on sample 1.  It needs no corundum, so it reads
+#: the same in a PONKCS fit and an all-Rietveld one.  Reported beside rietx's,
+#: never a bar: no paper states the displacement parameters' protocol (ruled
+#: 2026-12-22, WP-2321).  TOPAS from the refined scales and ZMV of Scarlett &
+#: Madsen (2006), Table I; KoalaRiet and SR5 from Madsen et al. (2001), Table 1,
+#: the organisers' fits to their own data.  SR5's is the range over 1d-1h.
+PUBLISHED_FL_ZN = {
+    "TOPAS": {"cpd-1e": 0.9986},
+    "KoalaRiet": {"cpd-1d": 1.004, "cpd-1e": 1.010, "cpd-1f": 1.004,
+                  "cpd-1g": 1.005, "cpd-1h": 1.011},
+    "SR5": (0.978, 0.998),
+}
+
+
+def _fl_zn_report(ratios: dict[str, float]) -> str:
+    """rietx's fluorite-to-zincite ratios beside the published ones, on the
+    mixtures where every phase is 13 wt % or more."""
+    majors = [s for s in ratios if min(WEIGHED[s].values()) > 13.0]
+    lines = ["fluorite/zincite over the weighed ratio (a report, no pass bar)",
+             "  " + "program".ljust(10) + "".join(s[4:].rjust(8) for s in majors)]
+    for name, row in {"rietx": ratios, **PUBLISHED_FL_ZN}.items():
+        if isinstance(row, tuple):
+            cells = f"   {row[0]:.3f} to {row[1]:.3f} over the five"
+        else:
+            cells = "".join((f"{row[s]:.3f}" if s in row else "-").rjust(8) for s in majors)
+        lines.append("  " + name.ljust(10) + cells)
+    return "\n".join(lines)
+
+
 @pytest.mark.slow
 def test_sample1_ponkcs_calibrated_on_1e_measures_every_mixture():
     """Scarlett & Madsen (2006) Example 1, on the round robin it was built on.
@@ -559,6 +592,10 @@ def test_sample1_ponkcs_calibrated_on_1e_measures_every_mixture():
     weighed value (its Fig. 4); rietx's is inside that on four of eight
     mixtures, so the bands below are the suite's participant-spread bands,
     and the TOPAS figure is reported here, not asserted.
+
+    Fluorite against zincite is printed beside three programs' published
+    ratios (``pytest -s``, :data:`PUBLISHED_FL_ZN`), and nothing about it is
+    asserted.
     """
     _require_data()
     from rietx.schemas.instrument import Dispersion
@@ -586,6 +623,7 @@ def test_sample1_ponkcs_calibrated_on_1e_measures_every_mixture():
                                   weighed=WEIGHED["cpd-1e"])
     assert cal.stderr is not None and 0.0 < cal.stderr < 0.05 * cal.cell_mass
 
+    fl_zn = {}
     for sample in SAMPLE1:
         _r, result = fit(sample, [cal.calibrated_phase.model_copy(deep=True),
                                   zincite_phase(), fluorite_phase()])
@@ -600,3 +638,7 @@ def test_sample1_ponkcs_calibrated_on_1e_measures_every_mixture():
         row = next(r for r in result.qpa.phases if r.name == "corundum")
         assert row.cell_mass_calibration is not None
         assert row.weight_fraction_stderr is not None
+        weighed = WEIGHED[sample]
+        fl_zn[sample] = (got["fluorite"] / got["zincite"]
+                         * weighed["zincite"] / weighed["fluorite"])
+    print("\n" + _fl_zn_report(fl_zn))

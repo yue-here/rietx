@@ -208,7 +208,9 @@ def read_gpx_pattern(path: str | Path, *, scan: int | None = None,
     data = pattern_data(
         p, tt, y, sig,
         source_file=p.name, format=GPX.name, scan=index, scan_count=len(items),
-        title=(str(title).strip() or None) if title is not None else label,
+        # GSAS-II writes ``histTitle: ''`` by default, so an empty or blank
+        # title falls back to the tree label as an absent one does
+        title=str(title or "").strip() or label,
         probe=_PROBES[kind], wavelength=primary, wavelength_alpha2=alpha2,
         goniometer_radius_mm=(float(radius) if isinstance(radius, (int, float))
                               else None))

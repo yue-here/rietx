@@ -607,6 +607,25 @@ def test_the_filled_controls_ink_legibly_on_their_fill(theme):
         assert "#fff" not in rule, f"{block} inks white on its fill"
 
 
+def _over(a: str, b: str, share: float) -> str:
+    """``color-mix(in srgb, a share, b)`` of two opaque colours."""
+    pair = [[int(h[i:i + 2], 16) for i in (1, 3, 5)] for h in (a, b)]
+    return "#" + "".join(f"{round(x * share + y * (1 - share)):02x}" for x, y in zip(*pair))
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_the_pale_run_inks_legibly_on_its_tint(theme):
+    """The action bar's run that is not filled sets accent words on an accent
+    tint, at rest and under the pointer (WP-2341): 5.03 and 4.65:1 on light."""
+    css = (ROOT / "gui" / "src" / "next" / "ActionBar.svelte").read_text(encoding="utf-8")
+    shares = re.findall(r"background: color-mix\(in srgb, var\(--accent\) (\d+)%, var\(--panel\)\)", css)
+    assert len(shares) == 2, "the tint at rest and on hover"
+    for share in shares:
+        ground = _over(TOKENS[theme]["--accent"], TOKENS[theme]["--panel"], int(share) / 100)
+        ratio = _contrast(TOKENS[theme]["--accent-ink"], ground)
+        assert ratio >= 4.5, f"{theme}: --accent-ink on the {share}% tint is {ratio:.2f}:1"
+
+
 #: Every token a panel sets text in, each with the grounds it is set on: the page
 #: and the panel for all of them, and the hover ground for the ink a ghost
 #: button's label is set in.

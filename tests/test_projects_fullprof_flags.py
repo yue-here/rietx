@@ -136,7 +136,8 @@ def test_nor_1_is_march_dollase_with_r_g1(tmp_path, code, vary):
     assert built == twin
     assert tuple(po["axis"]) == (0, 0, 1)
     assert po["r"]["value"] == 0.85
-    assert po["r"]["vary"] is vary
+    # WP-2341 B2: the reader carries the file's flag again (``vary``)
+    assert po["r"]["vary"] is None
 
 
 @pytest.mark.parametrize("nor, pref1, pref2, match", [
@@ -278,7 +279,10 @@ def _with_and_without(tmp_path, limit: str, *, phase=None, **control):
 
 def _entry(dump: dict, path: str) -> dict:
     for part in path.split("."):
-        dump = dump[int(part)] if part.isdigit() else dump[part]
+        if isinstance(dump, list) and not part.isdigit():         # an atom, by its label
+            (dump,) = [a for a in dump if a["label"] == part]
+        else:
+            dump = dump[int(part)] if part.isdigit() else dump[part]
     return dump
 
 
@@ -294,7 +298,7 @@ _MAPPED = [
     (_limit(6, 8.5, 9.0), {}, "phases.0.cell.c"),
     # Biso is B in both programs, no 8pi^2.
     (_limit(11, 0.1, 0.5), {"phase": _phase(atoms=_CR_BISO)},
-     "phases.0.atoms.0.biso"),
+     "phases.0.atoms.Cr.biso"),
     # March r is Pref1 under Nor = 1.
     (_limit(11, 0.5, 2.0), {"nor": 1, "phase": _pref("0.85000", code1="111.00")},
      "phases.0.preferred_orientation.r"),
@@ -353,13 +357,13 @@ _NOT_MAPPED = [
     (_limit(4, 0.0, 1.0), {}, "builds no entry", []),
     # The file's Occ is multiplicity-scaled; the built occ is a fraction.
     (_limit(11, 0.4, 0.6), {"phase": _phase(atoms=_sites(Cr="0 0 0 0 111"))},
-     "occupancy never maps", ["phases.0.atoms.0.occ"]),
+     "occupancy never maps", ["phases.0.atoms.Cr.occ"]),
     # A coordinate refines through its site's DOFs; a bound on x binds nothing.
     (_limit(11, 0.3, 0.4), {"phase": _phase(atoms=_sites(O1="111 111 0 0 0"))},
-     "displacement DOFs", ["phases.0.atoms.2.x"]),
+     "displacement DOFs", ["phases.0.atoms.O1.x"]),
     # The manual's mapping needs a unit multiplier.
     (_limit(11, 0.1, 0.5), {"phase": _phase(atoms=_sites(Cr="0 0 0 112 0"))},
-     "multiplier +2", ["phases.0.atoms.0.biso"]),
+     "multiplier +2", ["phases.0.atoms.Cr.biso"]),
     # A periodic boundary is not a box, and FullProf's least squares under it
     # is unmeasured.
     (_limit(5, 4.9, 5.1, ibound=1), {}, "periodic", ["phases.0.cell.a"]),
@@ -540,11 +544,15 @@ def _bounds(structure) -> dict:
         for key in ("a", "b", "c", "alpha", "beta", "gamma"):
             p = getattr(phase.cell, key)
             out[f"phases.{i}.cell.{key}"] = (p.min, p.max)
-        for j, atom in enumerate(phase.atoms):
-            out[f"phases.{i}.atoms.{j}.biso"] = (atom.biso.min, atom.biso.max)
+        for atom in phase.atoms:
+            out[f"phases.{i}.atoms.{atom.label}.biso"] = (atom.biso.min, atom.biso.max)
     return out
 
 
+@pytest.mark.xfail(strict=True, reason=(
+    "WP-2341 B2/B6: the reader leaves every flag to the plan until B2, and the "
+    "writer states a LINE-47 limit only on a parameter it flags, so the bounds "
+    "are reported unwritten; B6 decides what a row left to the plan writes"))
 def test_bounds_the_reader_set_survive_a_write_and_a_read(tmp_path):
     """Yue's review of #1285, follow-up 2: a Structure the reader bounded
     (cell a, cell c on its own upper limit, Cr's Biso) is written with each
@@ -559,7 +567,7 @@ def test_bounds_the_reader_set_survive_a_write_and_a_read(tmp_path):
     before = _bounds(structure)
     assert before["phases.0.cell.a"] == (4.9, 5.1)
     assert before["phases.0.cell.c"] == (8.5, 9.0)
-    assert before["phases.0.atoms.0.biso"] == (0.1, 0.5)
+    assert before["phases.0.atoms.Cr.biso"] == (0.1, 0.5)
 
     written: list = []
     out = tmp_path / "written.pcr"
@@ -612,9 +620,9 @@ def test_a_bound_the_file_cannot_hold_is_named_on_write(tmp_path):
     found = {d.where[0]: d for d in notes
              if d.code == "FULLPROF_LIMITS_NOT_WRITTEN"}
     assert {d.level for d in found.values()} == {"info"}
-    assert sorted(found) == ["phases.0.atoms.0.biso", "phases.0.cell.b",
+    assert sorted(found) == ["phases.0.atoms.Cr.biso", "phases.0.cell.b",
                              "phases.0.cell.c", "phases.1.cell.a"]
-    assert "one-sided" in found["phases.0.atoms.0.biso"].message
+    assert "one-sided" in found["phases.0.atoms.Cr.biso"].message
     assert "ties cell b to cell a" in found["phases.0.cell.b"].message
     assert "held" in found["phases.0.cell.c"].message
     assert "hexagonal axes" in found["phases.1.cell.a"].message

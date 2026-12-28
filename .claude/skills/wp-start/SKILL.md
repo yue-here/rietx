@@ -52,6 +52,9 @@ Run the session-start ritual. The SessionStart hook's report
    `status` for the whole picture. It answers in two parts, because a clash
    comes from two directions.
 
+   It also prints whether the slow suite is green on `main`, which a merge no
+   longer proves first (WP-2413). A red line says what to do.
+
    **This machine's worktrees.** One row each: `held` means a live `claude`
    session is sitting in that tree now, `dormant` means the tree and branch
    exist with nobody in them, `→` marks this session's own. Closed WPs whose

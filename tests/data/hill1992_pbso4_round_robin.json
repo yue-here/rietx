@@ -31,7 +31,148 @@
    ]
   }
  },
- "beta_ij": "dimensionless, beta_ij = 2 pi^2 a*_i a*_j U_ij; Table 9's caption prints A^2. sigma columns printed x 1e5",
+ "beta_ij": "dimensionless, beta_ij = 2 pi^2 a*_i a*_j U_ij, off-diagonal ones included: the exponent is -(beta_11 h^2 + beta_22 k^2 + beta_33 l^2 + 2 beta_12 hk + 2 beta_13 hl + 2 beta_23 kl), as Miyake et al. (1978) state it (p. 507, footnote 1) for the values Table 9 prints in its single-crystal column; Table 9's caption prints A^2. sigma columns printed x 1e5",
+ "miyake1978": {
+  "citation": "Miyake, M., Minato, I., Morikawa, H. & Iwai, S. (1978). Crystal structures and sulphate force constants of barite, celestite, and anglesite. Am. Mineral. 63, 506-510",
+  "source": "Table 2 p. 507, the anglesite column; transcribed 2026-12-23 from a 400 dpi crop of the page (minsocam.org, AM63_506.pdf)",
+  "setting": "P b n m, a 6.959, b 8.482, c 5.398 A; Hill's P n m a axes are (b, c, a) of these",
+  "exponent": "exp[-(B11 h^2 + B22 k^2 + B33 l^2 + 2 B12 hk + 2 B13 hl + 2 B23 kl)] (p. 507, footnote 1)",
+  "atoms": {
+   "Pb": {
+    "xyz": [
+     0.1667,
+     0.1879,
+     0.25
+    ],
+    "beta": {
+     "11": {
+      "value": 0.0072,
+      "esd": 0.0001
+     },
+     "22": {
+      "value": 0.0039,
+      "esd": 0.0001
+     },
+     "33": {
+      "value": 0.0166,
+      "esd": 0.0003
+     },
+     "12": {
+      "value": 0.0004,
+      "esd": 0.0001
+     }
+    }
+   },
+   "S": {
+    "xyz": [
+     0.1842,
+     0.4367,
+     0.75
+    ],
+    "beta": {
+     "11": {
+      "value": 0.0035,
+      "esd": 0.0007
+     },
+     "22": {
+      "value": 0.0025,
+      "esd": 0.0004
+     },
+     "33": {
+      "value": 0.007,
+      "esd": 0.001
+     },
+     "12": {
+      "value": -0.0003,
+      "esd": 0.0005
+     }
+    }
+   },
+   "O1": {
+    "xyz": [
+     0.096,
+     0.592,
+     0.75
+    ],
+    "beta": {
+     "11": {
+      "value": 0.008,
+      "esd": 0.003
+     },
+     "22": {
+      "value": 0.004,
+      "esd": 0.002
+     },
+     "33": {
+      "value": 0.025,
+      "esd": 0.008
+     },
+     "12": {
+      "value": 0.003,
+      "esd": 0.002
+     }
+    }
+   },
+   "O2": {
+    "xyz": [
+     0.043,
+     0.306,
+     0.75
+    ],
+    "beta": {
+     "11": {
+      "value": 0.005,
+      "esd": 0.002
+     },
+     "22": {
+      "value": 0.004,
+      "esd": 0.002
+     },
+     "33": {
+      "value": 0.027,
+      "esd": 0.007
+     },
+     "12": {
+      "value": -0.002,
+      "esd": 0.002
+     }
+    }
+   },
+   "O3": {
+    "xyz": [
+     0.309,
+     0.418,
+     0.974
+    ],
+    "beta": {
+     "11": {
+      "value": 0.007,
+      "esd": 0.002
+     },
+     "22": {
+      "value": 0.006,
+      "esd": 0.001
+     },
+     "33": {
+      "value": 0.008,
+      "esd": 0.003
+     },
+     "12": {
+      "value": -0.001,
+      "esd": 0.001
+     },
+     "13": {
+      "value": -0.001,
+      "esd": 0.002
+     },
+     "23": {
+      "value": -0.001,
+      "esd": 0.002
+     }
+    }
+   }
+  }
+ },
  "table7": [
   {
    "key": "cell.a",

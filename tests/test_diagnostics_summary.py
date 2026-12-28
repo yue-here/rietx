@@ -111,8 +111,39 @@ def test_a_callers_levels_move_a_codes_rows_and_are_echoed():
     assert tallies["BOUND_HIT"] == (1, 1, 1, 0, 0)
     assert tallies["CAPILLARY_OFFSET_UNAVAILABLE"] == (1, 1, 0, 1, 0)
     assert "FLOOR_HIT" not in {p.code for p in s.pareto}
+    assert s.refused == {"BOUND_HIT": "allow"}
     # ``warn`` makes the info row a warning under every purpose
     assert s.warnings_per_result["cell"] == pytest.approx(1 / 3)
+
+
+def test_a_refused_word_is_named_and_not_counted_as_set():
+    """The caller's likeliest mistake: ``allow`` on a code the fit raised as an error."""
+    batch = _batch()
+    s = rx.diagnostics_summary(batch, levels={"BOUND_HIT": "allow"})
+    assert s.refused == {"BOUND_HIT": "allow"}
+    assert str(s).splitlines()[0] == (
+        "DiagnosticsSummary: 3 result(s), no deliverable, rows at their raised level"
+        "; 1 allow refused: an error stays an error")
+    # the clause is the one ``summary()`` prints for the fit that raised it
+    clause = "; 1 allow refused: an error stays an error"
+    assert clause in batch[2].summary(levels={"BOUND_HIT": "allow"})
+
+    both = rx.diagnostics_summary(batch, "qpa", {"BOUND_HIT": "warn", "FLOOR_HIT": "allow"})
+    assert both.refused == {"BOUND_HIT": "warn"}
+    assert str(both).splitlines()[0].endswith(
+        "under qpa, 1 code(s) set by levels=; 1 warn refused: an error stays an error")
+    # ``deny`` agrees with an error, so nothing was refused
+    assert rx.diagnostics_summary(batch, levels={"BOUND_HIT": "deny"}).refused == {}
+    assert rx.diagnostics_summary([], levels={"BOUND_HIT": "allow"}).refused == {}
+
+
+def test_a_code_raised_at_two_levels_is_both_set_and_refused():
+    soft = _d("BOUND_HIT", ["phases.0.cell.a"])
+    s = rx.diagnostics_summary([_result([BOUND]), _result([soft])],
+                               levels={"BOUND_HIT": "allow"})
+    assert _tallies(s) == {"BOUND_HIT": (2, 2, 1, 0, 1)}
+    assert s.refused == {"BOUND_HIT": "allow"}
+    assert ", 1 code(s) set by levels=; 1 allow refused" in str(s)
 
 
 def test_an_unknown_deliverable_code_or_word_is_refused_even_on_an_empty_batch():
@@ -139,7 +170,7 @@ def test_any_object_carrying_diagnostics_is_a_result():
 
 
 def test_the_summary_survives_a_json_round_trip():
-    s = rx.diagnostics_summary(_batch(), levels={"FLOOR_HIT": "deny"})
+    s = rx.diagnostics_summary(_batch(), levels={"FLOOR_HIT": "deny", "BOUND_HIT": "allow"})
     back = rx.DiagnosticsSummary.model_validate_json(s.model_dump_json())
     assert back == s
     assert back.model_dump(mode="json")["codes"][0]["code"] == "FLOOR_HIT"

@@ -403,8 +403,7 @@ def _joint_alpha_only(structure):
 def test_the_joint_closures_reach_a_degenerate_cell_the_same_way():
     """The gap's existence proof: ``_multi_closures``' stacked residual and
     Jacobian reach ``d_spacings`` exactly as the single-pattern pair does,
-    and a shared cell is unbounded here too (``_freeze_cell_windows_multi``
-    windows only phases below support), so nothing keeps a joint search out
+    and a shared cell is unbounded here too, so nothing keeps a joint search out
     of the degenerate region."""
     structure = _rhombohedral_boundary_cell()
     models, mtable = _joint_alpha_only(structure)
@@ -459,7 +458,8 @@ def test_run_multi_least_squares_guards_both_closures_and_reports_the_count(
         return SimpleNamespace(x=np.asarray(x0), cost=0.5 * float(r @ r),
                                nfev=3, status=1, jac=J, fun=r,
                                termination="ftol", n_truncated=0, truncated_by={},
-                               active_mask=np.zeros(len(x0), dtype=int))
+                               active_mask=np.zeros(len(x0), dtype=int),
+                               active_rows=None)
 
     if solver == "trf":
         monkeypatch.setattr(lsq, "least_squares", driver)

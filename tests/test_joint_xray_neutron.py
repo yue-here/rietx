@@ -69,8 +69,8 @@ LAM_X, LAM_N = 1.5406, 2.0780
 
 #: corundum's two free coordinates and two ADPs as the synthetic truth; the
 #: coordinates are the room-temperature structure's, the Biso round numbers
-TRUTH = {"phases.0.atoms.0.z": 0.35216, "phases.0.atoms.1.x": 0.30642,
-         "phases.0.atoms.0.biso": 0.35, "phases.0.atoms.1.biso": 0.45}
+TRUTH = {"phases.0.atoms.Al.z": 0.35216, "phases.0.atoms.O.x": 0.30642,
+         "phases.0.atoms.Al.biso": 0.35, "phases.0.atoms.O.biso": 0.45}
 
 
 def corundum(z_al: float = 0.35216, x_o: float = 0.30642,
@@ -117,7 +117,7 @@ def mnf2() -> rx.Phase:
                      gamma=P(value=90.0)),
         scale=P(value=1.0, min=0.0, transform="softplus"),
         atoms=[atom("Mn", (0.0, 0.0, 0.0),
-                    Moment.from_values((0.0, 0.0, 4.6), "Mn2+", vary=True)),
+                    Moment.from_values((0.0, 0.0, 4.6), "Mn2+")),
                atom("F", (0.3050, 0.3050, 0.0))],
         magnetic_symmetry="136.499")
 
@@ -357,11 +357,13 @@ def test_each_histogram_scatters_off_its_own_amplitude():
 
 
 # ------------------------------------------------------- the audit table ---
-#: Source kinds an ``Instrument`` can carry that no fit takes in this build: a
-#: time-of-flight bank is read and never refined (issue #193's first cut), so
-#: there is no joint fit for the table to probe.  Held to that by
-#: :func:`test_a_kind_left_out_of_the_table_is_one_no_fit_takes`, which fails
-#: the day a fit accepts it, and the kind then needs its line below.
+#: Source kinds an ``Instrument`` can carry that this table's joint fit cannot
+#: take.  A time-of-flight bank joins a joint fit since T-5, but this table's
+#: fixture shares a magnetic phase (MnF₂, the magnetic row), and a moment on a
+#: bank is refused until T-6 builds the flight-time magnetic term.  Held to that
+#: by :func:`test_a_kind_left_out_of_the_table_is_one_no_fit_takes`, which
+#: fails the day the fixture's fit accepts a bank, and the kind then needs its
+#: line below.
 NOT_REFINED_KINDS = {"neutron_tof"}
 
 
@@ -535,14 +537,24 @@ def test_every_row_answers_for_every_source_kind():
 
 
 def test_a_kind_left_out_of_the_table_is_one_no_fit_takes():
-    """``NOT_REFINED_KINDS`` is an exemption only while it is true: a joint
-    fit refuses a bank by name, so the table has nothing to ask it yet."""
+    """``NOT_REFINED_KINDS`` is an exemption only while it is true: the
+    fixture's joint fit refuses a bank by name (the shared moment, T-6), so
+    the table has nothing to ask it yet."""
+    from rietx.schemas.instrument import ProfileTOF
+
     assert NOT_REFINED_KINDS == {"neutron_tof"}
-    with pytest.raises(ValueError, match="time-of-flight"):
-        rx.JointRefinement(
-            rx.Structure(phases=[corundum()]),
-            [INSTRUMENT_FOR_KIND["xray_cw"](),
-             rx.Instrument.tof_neutron_bank(5000.0, two_theta_bank_deg=90.0)])
+    bank = rx.Instrument.tof_neutron_bank(
+        5000.0, two_theta_bank_deg=90.0,
+        profile=ProfileTOF(alpha1=0.4, beta0=0.05, sig1=100.0))
+    joint = rx.JointRefinement(rx.Structure(phases=[corundum(), mnf2()]),
+                                        [INSTRUMENT_FOR_KIND["xray_cw"](), bank])
+    tof = np.linspace(4000.0, 20000.0, 400)
+    with pytest.raises(ValueError, match=r"pattern 1 of 2: .*magnetic moment"
+                                         r".*'neutron_tof'"):
+        joint.fit([_flat(20.0, 80.0),
+                   rx.PatternData(tof=tof.tolist(), intensity=[10.0] * 400,
+                                  sigma=[3.0] * 400, intensity_basis="counts")],
+                  plan=_short_plan(), telemetry=False)
 
 
 def test_the_magnetic_row_is_the_forward_models_own_dispatch():
@@ -607,8 +619,7 @@ def test_the_dispersion_diagnostic_fires_on_the_xray_histogram_alone():
     test used to pin: `joint.py` never called `_dispersion_diagnostics`, so a
     joint fit raised it at no count while a single-pattern `Refinement` on
     the same structure and instrument raised it once (corundum's Al at this
-    wavelength carries ~3.3 % of its scattering power in f′, past
-    `DISPERSION_NEGLECT_FRAC`).  WP-1344 placed it: the code asks one
+    wavelength carries ~3.3 % of its scattering power in f′).  WP-1344 placed it: the code asks one
     pattern's source, so it is that pattern's (`joint.DIAGNOSTIC_SCOPES`),
     the neutron pattern abstains, and the top-level list stays clear of it.
     `tests/test_multi_diagnostics.py` carries the siblings and the meta-test.
@@ -668,9 +679,9 @@ def two_weightings():
     fit starts with every coordinate and ADP off the truth.
     """
     truth = rx.Structure(phases=[corundum(
-        z_al=TRUTH["phases.0.atoms.0.z"], x_o=TRUTH["phases.0.atoms.1.x"],
-        b_al=TRUTH["phases.0.atoms.0.biso"],
-        b_o=TRUTH["phases.0.atoms.1.biso"])])
+        z_al=TRUTH["phases.0.atoms.Al.z"], x_o=TRUTH["phases.0.atoms.O.x"],
+        b_al=TRUTH["phases.0.atoms.Al.biso"],
+        b_o=TRUTH["phases.0.atoms.O.biso"])])
     xd, s_x = _synthetic(truth, _xray(), 15.0, 120.0, 0.02, 2e4,
                          seed=1, zero=0.01)
     nd, s_n = _synthetic(truth, _neutron(), 10.0, 150.0, 0.05, 5e3,
@@ -731,13 +742,13 @@ def test_the_neutron_histogram_buys_the_oxygen_and_not_the_aluminium(
     """
     joint, (x_alone, n_alone), _ = two_weightings
     ratios = {}
-    for path in ("phases.0.atoms.0.z", "phases.0.atoms.1.x"):
+    for path in ("phases.0.atoms.Al.z", "phases.0.atoms.O.x"):
         esd_j = _value_esd(joint, path)[1]
         esd_x = _value_esd(x_alone, path)[1]
         esd_n = _value_esd(n_alone, path)[1]
         ratios[path] = (esd_j / esd_x, esd_n / esd_x)
-    (joint_al, n_al), (joint_o, n_o) = (ratios["phases.0.atoms.0.z"],
-                                        ratios["phases.0.atoms.1.x"])
+    (joint_al, n_al), (joint_o, n_o) = (ratios["phases.0.atoms.Al.z"],
+                                        ratios["phases.0.atoms.O.x"])
     assert n_al / n_o > 2.5, ratios
     assert joint_o < 0.8 and joint_al > 0.8, ratios
     assert joint_al / joint_o > 1.25, ratios

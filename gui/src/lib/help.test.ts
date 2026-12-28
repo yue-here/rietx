@@ -252,6 +252,7 @@ describe("every key the app writes down names something", () => {
       // parameters the setting leaves free, so its loop runs over names
       "panels/NewProject.svelte: parameters:phases.*.cell.{name}",
       "panels/NewProject.svelte: reader_options:{opt.name}",
+      "panels/ReadNotes.svelte: diagnostics:{line.code}",
     ]);
   });
 });
@@ -284,7 +285,7 @@ describe("`title=` is no longer how this app explains a name", () => {
     "next/Frame.svelte": 2,          // the two splitters' drag gesture
     "next/Plan.svelte": 4,           // the reorder handle, the edited mark, an unapplied
                                      // stage, the closing stage (WP-2231)
-    "next/Report.svelte": 4,         // report statistics (WP-2247)
+    "next/Report.svelte": 1,         // report statistics (WP-2247)
   };
 
   function markupFiles(): Array<[string, string]> {

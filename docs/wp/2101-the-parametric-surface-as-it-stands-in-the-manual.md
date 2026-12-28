@@ -302,7 +302,8 @@ temperature-calibration and cell coefficient carries `!`, so the 1167 frees none
   *Ruled by the maintainer 2026-11-19: (a), a hold silences it.* The single fit's
   builder leaves out a variable the caller holds (`ref.hold`), read off the table with
   `ParameterTable.held_by`, never re-derived. A variable at `vary=False` without a hold
-  still warns. The message wording stands. The suggestion's `unhold` sentence went with
+  still warns. *(Superseded by WP-2341, 2026-12-22: `hold` is `vary=False` now, so it silences the
+  warning. An undecided variable, `None`, still warns.)* The message wording stands. The suggestion's `unhold` sentence went with
   it, since a held variable is no longer named. A joint fit has no hold verb yet (WP-2103
   is not on this branch), so every unfreed coefficient there still warns; the joint
   builder's docstring says so. `guides/tie.md`, `help.py` and the skill row say to hold

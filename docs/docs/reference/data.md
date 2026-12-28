@@ -6,6 +6,7 @@ This page gives the fields of `PatternData`, which holds a measured pattern, of 
 The [parameter map](parameters.md) gives the name a plan uses for each refinable number, with its unit and typical range.
 
 Every object on this page refuses a field it does not know, so a misspelled keyword raises when the object is built.
+The message names the field the keyword is close to, and a stored document read back is answered the same way.
 Bounds are checked when the object is built, too, and not when the fit starts.
 
 ## Parameter
@@ -13,7 +14,7 @@ Bounds are checked when the object is built, too, and not when the fit starts.
 | Field | Type | Default | Meaning |
 |---|---|---|---|
 | `Parameter.value` | `float` | required | the current value, in `Parameter.unit` |
-| `Parameter.vary` | `bool` | `False` | whether the fit refines it |
+| `Parameter.vary` | `bool` or `None` | `None` | the refine setting: `True` refined in every fit, `False` fixed, `None` left to the plan |
 | `Parameter.min` | `float` | `-inf` | inclusive lower bound |
 | `Parameter.max` | `float` | `inf` | inclusive upper bound |
 | `Parameter.unit` | `str` or `None` | `None` | a label; nothing converts by it |
@@ -60,7 +61,7 @@ It is `None` on a parameter that was never free, and on a free one whose esd cou
 | `PatternData.two_theta` | `list[float]` or `None` | `None` | 2θ in degrees, strictly increasing |
 | `PatternData.tof` | `list[float]` or `None` | `None` | neutron flight time in µs, strictly increasing |
 | `PatternData.intensity` | `list[float]` | required | measured intensity, one value per point |
-| `PatternData.intensity_basis` | `"counts"`, `"density"` or `None` | `None` | whether a channel holds counts or counts per µs; `None` means the file did not say, and a fit of a bank refuses it. Read on a flight-time axis only |
+| `PatternData.intensity_basis` | `"counts"`, `"density"` or `None` | `None` | whether a channel holds counts or counts per µs; `None` means the file did not say, states a unit that settles neither basis (`Counts per microAmp.hour`) or contradicts itself, and a fit of a bank refuses it. Read on a flight-time axis only |
 | `PatternData.sigma` | `list[float]` or `None` | `None` | per-point esd from the file; `None` selects the Poisson fallback |
 | `PatternData.excluded_regions` | `list[tuple[float, float]]` | `[]` | intervals left out of the fit, on whichever axis is set |
 | `PatternData.metadata` | `dict[str, str]` | `{}` | what the reader found in the file header |
@@ -71,8 +72,7 @@ A pattern needs at least two points, and `sigma` needs one value per point.
 An excluded region whose ends are reversed or equal is refused.
 
 `PatternData.axis` says which abscissa a pattern carries, `"two_theta"` or `"tof"`.
-It is read from the field the reader filled in and never from the values.
-A flight-time range of 1000-10000 µs passes every check that a 10-100° scan passes.
+It is read from which field is set, since a flight-time range of 1000-10000 µs passes every check that a 10-100° scan passes.
 `PatternData.axis_unit` names the unit, for a message or an axis label.
 
 The abscissa must increase strictly, and nothing sorts it for you.
@@ -119,8 +119,7 @@ The floor is a thousandth of the column's median positive esd.
 It scales with the intensity's unit, so one pattern is weighted the same in counts as normalised to 1.
 
 `PatternData.crop` returns a new pattern over an interval of the axis as measured, in degrees or in µs, and keeps the axis kind.
-A cropped pattern has fewer points.
-An excluded region leaves its points in the pattern and out of the residual, so a statistic's point count still describes the file.
+An excluded region instead leaves its points in the pattern and out of the residual, so a statistic's point count still describes the file.
 A project keeps its excluded regions in its own document rather than in the pattern ([About the project](../concepts/project.md)).
 
 Never subtract an estimated background from `intensity`.
@@ -131,7 +130,7 @@ Hold the curve with `BackgroundFixedPlusChebyshev`, or refine it under the smoot
 
 `PatternData.plot` draws the pattern as read, before any model exists.
 It forwards to `rietx.viz.plots.plot_pattern`, the data panel of `RefinementResult.plot` with nothing modelled in it.
-It takes the same `two_theta_limits=`, `x_axis=`, `wavelength=`, `y_scale=`, `style=`, `figsize=`, `font_size=`, `dpi=` and `title=` keywords, so a peak reaches the same height in both figures.
+It takes the same `two_theta_limits=`, `x_axis=`, `wavelength=`, `y_scale=`, `style=`, `figsize=`, `font_size=`, `dpi=`, `title=` and `annotate=` keywords, so a peak reaches the same height in both figures.
 `path=` writes the figure to a file.
 An excluded region is shaded over channels that are still drawn.
 σ is not drawn, even when the file carried it.
@@ -158,10 +157,7 @@ assert fig.get_axes()[0].get_title() == "as read"
 
 This is the 11-BM NAC pattern drawn with `data.plot(wavelength=0.4139090)`.
 A `PatternData` carries no wavelength of its own.
-The 2θ axis label names the radiation when something states it.
-With `model=`, the instrument's source states it.
-Without a model, the anode and wavelength the file recorded in `metadata` do.
-The label then reads `2θ (degrees), Cu Kα, λ = 1.54059 Å`.
+The 2θ axis label names the radiation the `model=` instrument states, or without a model the anode and wavelength the file recorded in `metadata`: `2θ (degrees), Cu Kα, λ = 1.54059 Å`.
 An anode is named only where the source or the file states one, so a neutron or synchrotron source shows λ alone.
 With neither, the label stays `2θ (degrees)`.
 `wavelength=` replaces both.
@@ -194,19 +190,18 @@ The whole moderator spectrum reaches the specimen, and the reflections arrive in
 `Refinement.fit` refines one bank in Rietveld mode, against a `neutron_tof` instrument carrying the bank's calibration ([Time-of-flight bank](instrument.md#time-of-flight-bank)).
 Positions come from TOF = DIFC·d + DIFA·d² + TZERO + DIFB/d, the profile is a back-to-back exponential pair whose widths are polynomials in d, and the Lorentz factor is d⁴·sin θ ([Time-of-flight: the back-to-back exponentials](../theory/profiles.md#time-of-flight-the-back-to-back-exponentials)).
 The result carries `RefinementResult.tof` in place of `RefinementResult.two_theta`, and `RefinementResult.axis` says which ([The result](result.md)).
+To look at a starting model on a bank before fitting it, call `Refinement.evaluate` ([The result at the current values](exports.md#the-result-at-the-current-values)).
 
-The rest of the package is still angle-shaped, and says so.
-`JointRefinement`, `refine_sequential`, `index_pattern`, `pick_peaks`, `determine_extinction_symbol`, `auto_background`, `diagnose`, `PatternData.plot` and the project container raise on a flight-time axis or a `neutron_tof` instrument.
+`refine_sequential`, `index_pattern`, `pick_peaks`, `determine_extinction_symbol`, `auto_background`, `diagnose`, `PatternData.plot` and the project container raise on a flight-time axis or a `neutron_tof` instrument.
 The message names the axis, its unit and the entry point.
 Le Bail and Pawley extraction, soft restraints, a magnetic moment and a propagation vector are refused on a bank by name.
-So are March-Dollase preferred orientation and Stephens anisotropic strain, rather than dropped: both are written in degrees 2θ, and on a bank every reflection shares one angle, so each has a different form there and not a different value.
+So are March-Dollase preferred orientation and Stephens anisotropic strain: both are written in degrees 2θ, and on a bank every reflection shares one angle.
 A spherical-harmonics texture is refused because only the constant-wavelength model computes it.
 Specimen absorption and Sabine extinction are not refused.
 They are applied per reflection at its own wavelength, λ = 2·d·sin θ of the bank.
 
-What one channel holds is a declaration too.
 `PatternData.intensity_basis` says whether the stored intensity is the number of neutrons the channel counted, or that number already divided by the channel's own width in µs.
-On a bank the width rises with the flight time, so the two answers differ by a slope that a displacement parameter pays for, not the phase scale.
+On a bank the width rises with the flight time, so the two answers differ by a slope, which a displacement parameter absorbs.
 The readers set the field where the file says so and leave it `None` where nothing does ([What a channel holds](pattern-files.md#what-a-channel-holds)).
 A bank at `None` is not refined: the fit raises a `ValueError` that names the field, its two values and what tells them apart, because a wrong guess returns a plausible but biased Biso.
 The constant-wavelength arm ignores the field: a 2θ step is constant, or nearly so, and folds into the scale.
@@ -234,7 +229,6 @@ assert plan.stage_lorentz_window_tols() == [1e-2, 1e-2, None, None]
 `RefinementPlan.stage_lorentz_window_tols` is parallel to `RefinementPlan.run_stages` and applies the rule `RefinementPlan.stage_ftols` applies ([Stage tolerances](stopping.md)).
 `Stage.lorentz_window_tol` overrides the schedule for one stage.
 The last declared stage, and the closing stage when the plan asks for one, take `None`, the one 1e-4 rule for every component, because they produce the answer.
-The closing stage never takes a coarse value from the stage before it.
 Those answer stages are also the ones that stop on the shift test, unless they declare their own `Stage.ftol` ([The shift test](stopping.md#the-shift-test)), so a bank's coarse windows never meet the test.
 The exponential wings and the Gaussian part keep 1e-4 in every stage, so a bank whose profile is Gaussian compiles the same windows either way, to the bit.
 
@@ -245,15 +239,14 @@ It is `None` on a constant-wavelength stage and on a Gaussian bank, where no Lor
 The GUI's text document has no line for the plan's setting, so applying a document keeps the project's own value, and a stage line takes `lorentz_window_tol` like any other stage field.
 
 On synthetic Si banks the schedule moved no final parameter by more than 0.006 esd and cut the whole fit's cost by 1.2 to 3.6 times, measured before the closing stage existed.
-The cut is not larger because the answer stage, which frees everything at 1e-4, is most of what remains.
 The default is `rietx.schemas.plan.INTERMEDIATE_LORENTZ_WINDOW_TOL`, and `None` restores 1e-4 in every stage.
 
 ### Checking a pattern before a fit
 
 `diagnose(data, wavelength=...)` reads the pattern before any model exists and returns a `PatternDiagnostics`.
-It reports how finely the peaks are sampled, whether the background carries a hump or an air-scatter rise, and where the signal runs out at either end.
+It reports how finely the peaks are sampled, and whether the background carries a hump or an air-scatter rise.
 It also reports which channels are dead, and whether the beam leaks Kβ or tungsten Lα.
-Read `PatternDiagnostics.signal_cutoffs` first, because every other field is computed over the range it leaves.
+Plot the pattern first and choose the range from the plot, because every field is computed over the whole range `diagnose` is given.
 [How to check a pattern before fitting](../guides/check.md) is the procedure.
 [Pattern diagnostics](pattern-diagnostics.md) gives every field.
 
@@ -261,6 +254,8 @@ Read `PatternDiagnostics.signal_cutoffs` first, because every other field is com
 
 `Structure` is a list of phases and nothing else.
 `Structure.phases` may be empty.
+`Structure.schema_version` is the schema the structure was written under.
+A stored structure without it, or older than 0.64, has every `vary` read as `None`, left to the plan, because a flag written before then was not the caller's setting.
 A pattern whose phase is not yet known can still have its peaks picked and its cell indexed, under an instrument and a background.
 A fit refuses an empty structure with `NoPhasesError`, because a background alone converges and would report `converged`.
 
@@ -269,6 +264,46 @@ A CIF states the crystal: the cell, the positions, occupancies and displacement 
 The phase scale and the broadening, extinction and preferred-orientation fields below are not CIF items.
 `to_cif` does not write them, and `from_cif` returns them at their defaults.
 `from_cif` reads an anisotropic displacement loop only when called with `aniso=True`, so reading a file never changes what a plan frees.
+
+(certified-standards)=
+### Certified standards
+
+`Structure.from_standard` returns a NIST standard as one phase, with every lattice parameter fixed at the certificate's value.
+
+```python
+import rietx as rx
+
+silicon = rx.Structure.from_standard("SRM 640c")
+assert silicon.phases[0].cell.a.value == 5.4311946
+assert silicon.phases[0].cell.a.vary is False
+```
+
+| Name | Powder | NIST's stated use |
+|---|---|---|
+| `SRM 640c`, `640d`, `640e`, `640f`, `640g` | silicon | line position and line shape |
+| `SRM 660a`, `660c` | LaB₆ | line position and line shape |
+| `SRM 674b ZnO`, `674b TiO2`, `674b Cr2O3`, `674b CeO2` | four oxides, one phase each | quantitative analysis |
+| `SRM 676a` | corundum | quantitative analysis |
+
+Write the name in full, as `"SRM 640f"`.
+`Capabilities.standards` gives each certified cell, its uncertainty, the certificate's address and the source of the atomic coordinates.
+The cell is certified at 22.5 °C, and nothing corrects it for the temperature of your scan.
+
+A standard also brings its own peak width, so that a calibration does not give that width to the instrument.
+`from_standard` fixes `lor_strain` at the strain the certificate states.
+`lor_size` needs a wavelength, so it is fixed once the structure meets an instrument.
+Every fit names both in the finding `STANDARD_WIDTH_HELD`.
+`own_width=False` leaves them to the plan.
+
+A copy written to JSON before the structure meets an instrument loses the size, and the call warns.
+A new wavelength, as from `Refinement.edit`, writes the size again unless you have set or freed it.
+`JointRefinement.set_values` does not, so after a new wavelength build the `JointRefinement` again.
+A project reopened from disk keeps the size as written and no longer names it.
+
+SRM 640g and 676a state neither size nor strain.
+SRM 674b states crystallite sizes that its own list of intensities contradicts, so rietx does not apply them.
+
+For a standard of your own, build a `Structure` and fix its cell with `vary=False`.
 
 ## Phase
 
@@ -296,7 +331,7 @@ Its first five fields describe the crystal, and the rest describe what this spec
 | `Phase.texture` | `SphericalHarmonicTexture` or `None` | `None` | spherical-harmonics texture, {eq}`corr-sh` |
 | `Phase.microstrain` | `StephensStrain` or `None` | `None` | anisotropic strain, a width per hkl, {eq}`ms-sigma` |
 | `Phase.particle_radius_um` | `float` or `None` | `None` | particle radius in µm for Brindley's microabsorption correction, {eq}`corr-brindley`; never refined |
-| `Phase.formula_units` | `int` (≥ 1) or `None` | `None` | formula units per cell, declared for a solid solution whose occupancies do not reduce; read only by the mole fraction per formula unit ([Phase fractions](qpa.md)); never refined |
+| `Phase.formula_units` | `int` (≥ 1) or `None` | `None` | formula units per cell, declared for a solid solution whose occupancies do not reduce; read by the mole fraction per formula unit and the molar mass ([Phase fractions](qpa.md)), and by a written CIF's Z, formula and formula weight; a CIF's own Z is not read back; never refined |
 | `Phase.propagation_vector` | three rational strings, or None | `None` | a commensurate k on the conventional reciprocal cell, adding satellites at Q = H ± k, {eq}`sat-position` |
 | `Phase.magnetic_symmetry` | `MagneticSymmetry` or `None` | `None` | the magnetic space group, as its magCIF operator and centring loops, {eq}`int-Fmag` |
 | `Phase.restraints` | `list` | `[]` | soft restraints on bonds, angles and values, {eq}`par-restraint` |
@@ -318,7 +353,7 @@ The four broadening terms are the specimen's half of the peak width.
 Gaussian variances add under convolution, and Lorentzian widths add, so the Gaussian pair is in deg² and the Lorentzian pair in deg.
 Each term has the same angular shape as an instrument term, so one pattern cannot separate the two halves, and no built-in [plan](../concepts/plans.md) frees both.
 `mccusker_default` frees the instrument widths and none of these four.
-`lab_sample_refine` frees these four and none of the instrument's.
+`sample_refine` frees these four and none of the instrument's.
 [How to calibrate an instrument on a standard and reuse it](../guides/calibrate.md) gives the procedure.
 
 `magnetic_lor_size` and `magnetic_lor_strain` broaden the magnetic component on top of the nuclear widths.
@@ -334,11 +369,11 @@ Take the radius from a micrograph or a particle-size measurement, or leave it `N
 `propagation_vector` adds reflections, where every other phase field changes existing ones.
 Declaring `("0", "0", "1/2")` puts a satellite at Q = H ± k beside every reciprocal-lattice point H of the phase.
 A Le Bail or Pawley stage extracts intensity on the satellites, and a Rietveld stage contributes zero there, because no moment is stated.
-That tests whether unindexed intensity in a neutron pattern indexes as satellites of a k, before any moment is stated.
+That tests whether unindexed intensity in a neutron pattern indexes as satellites of a k.
 
 The field enforces three rules.
 
-- Each component is an exact rational. `"1/2"`, `Fraction(1, 2)` and `0.5` are stored as the same string, and a float that is not a rational of small denominator is refused. An incommensurate k needs superspace, which this version does not model.
+- Each component is an exact rational. `"1/2"`, `Fraction(1, 2)` and `0.5` are stored as the same string. A ratio such as `"1677/5000"` is exact at any denominator. A decimal, typed as a float or as a string, is read only where it equals a rational of denominator 64 or less. Any other is refused, and the message gives the ratio to write. An incommensurate k needs superspace, which this version does not model.
 - A k that is a reciprocal-lattice vector of the phase is k = 0 and is refused, because every satellite would land on a nuclear reflection. The test accounts for centring.
 - `None` is off, and a phase with no k compiles to the reflection list it always had.
 
@@ -346,8 +381,6 @@ On an X-ray pattern the same declaration describes a superstructure reflection r
 The positions are identical, and nothing in the package can tell the two apart.
 
 `magnetic_symmetry` and `Atom.moment` state the magnetic structure that a k only tests for.
-Both default to `None`, which is off.
-A moment needs `magnetic_symmetry` on its phase.
 A moment outside the subspace the site's magnetic symmetry allows is refused, and so is an atom carrying both a moment and an `aniso` block.
 A free moment seeded at exactly zero is refused, because the magnetic intensity goes as m² and its derivative vanishes there.
 
@@ -381,7 +414,7 @@ In a polar space group such as P 6₃ m c, P 4 m m, Cc or P 1, the whole structu
 
 - `"hold"` holds the first atom shift that moves along the direction, unless your own ties or holds already fix it. A tie to another phase can make the two phases slide together, and one hold then fixes both. `Refinement.hold_floating_origin` sets this value on every phase whose group lets the origin float, and `Refinement.unhold` on the held shift sets the field back to `None`.
 - `"centroid"` holds nothing. Each stage that can slide the phase gets one restraint per direction on a weighted centroid of the sites (Flack & Schwarzenbach, 1988), so every coordinate keeps an esd. A joint fit builds the restraint once for a shared structure, with weights from every pattern's data. A tie to another phase that lets the two phases slide only together is refused, because the restraint covers one phase's sites; the error names the fixes: `"hold"` on one of the phases, a hold on one coordinate along the axis, or no tie. `Refinement.hold_floating_origin` leaves a `"centroid"` phase as declared and returns an `ORIGIN_FIXED_ON_POLAR_AXIS` finding that says so.
-- `None` is off, and builds the table every earlier version built.
+- `None` is off.
 
 ## Cell
 
@@ -442,8 +475,8 @@ A bound stated on the parent's cell carries over to the child's `parent_cell.cel
 
 Coordinates do not refine as x, y and z.
 The parameter table refines one shift per direction the site symmetry allows, and ties x, y and z to those shifts.
-A fully fixed special position therefore has no free entry, and `vary=True` on one of its coordinates raises `ValueError` when the fit starts or `Refinement.parameters` is called, with a message that names the atom and says it sits on a fully fixed special position.
-The refusal names every such site at once, a rigid body's origin among them.
+A fully fixed special position therefore has no free entry, and `vary=True` on one of its coordinates raises `ValueError` when the fit starts or `Refinement.parameters` is called.
+The message names every such site, a rigid body's origin among them.
 `Refinement.fix_special_positions` clears `vary` on every such coordinate and returns their names.
 The [parameter map](parameters.md#atoms) gives the names of the shifts.
 
@@ -597,7 +630,8 @@ Each block at its identity values gives the same pattern as no block.
 It is $U_\mathrm{iso}$ on the diagonal only when the reciprocal axes are orthogonal.
 
 The components refine through the patterns the site symmetry allows, never one at a time.
-`vary=True` on any component frees all of the site's patterns, and `min` and `max` on a component have no effect.
+A pattern takes its setting from the components it moves: fixed if any is `False`, refined if any is `True` and none is `False`, and left to the plan otherwise.
+`min` and `max` on a component have no effect.
 A tensor outside the allowed subspace raises.
 A tensor that stops being positive-definite raises [`ADP_NOT_POSITIVE_DEFINITE`](diagnostics-refinement.md#adp_not_positive_definite), because the Debye-Waller factor then diverges at high Q.
 
@@ -620,13 +654,14 @@ The space group's operators decide which combinations are independent, and the c
 
 `StephensStrain.isotropic` builds the block from one microstrain, in ppm of ΔM/M, and a cell.
 It is the only legal starting point, because the width goes as a square root whose slope is unbounded at zero.
-It sets `vary=True` by default.
+It leaves the block to the plan by default, and the plan's sample-broadening stage frees it.
 Declaring the block locks `Phase.lor_strain`, whose column is the block's isotropic direction.
 The block replaces it: the width reads zero for `lor_strain` while a block is declared, whatever value the path stores.
 
 σ²(M) ≥ 0 couples all fifteen coefficients, so it cannot be a bound.
 The default solver holds it as a linear inequality, from a start inside the cone.
-Under `solver="trf"`, or for a block that starts a stage outside the cone, [`STEPHENS_STRAIN_NOT_POSITIVE`](diagnostics-corrections.md#stephens_strain_not_positive) reports where it fails.
+A stage that frees a block starting outside first moves it onto the isotropic ray, recorded in `StageResult.strain_start_moved`.
+Under `solver="trf"`, or for a block no stage frees, [`STEPHENS_STRAIN_NOT_POSITIVE`](diagnostics-corrections.md#stephens_strain_not_positive) reports where it fails.
 
 ### March-Dollase preferred orientation
 

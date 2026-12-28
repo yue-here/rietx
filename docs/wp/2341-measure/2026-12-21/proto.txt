@@ -1,0 +1,138 @@
+
+## after
+  fit(), nothing flagged: Rwp=0.1404 converged n=14
+     asked  ['bkg', 'cell', 'profile.u', 'profile.v', 'profile.w', 'profile.x', 'profile.y', 'scale', 'zero_shift']
+     MISSING []
+     EXTRA   []
+     codes  ['CAPILLARY_OFFSET_UNAVAILABLE']
+  then flag biso, fit(): Rwp=0.1398 converged n=20
+     asked  ['biso', 'bkg', 'cell', 'profile.u', 'profile.v', 'profile.w', 'profile.x', 'profile.y', 'scale', 'zero_shift']
+     MISSING []
+     EXTRA   []
+     codes  ['CAPILLARY_OFFSET_UNAVAILABLE']
+  then cell off, fit(): Rwp=0.1398 converged n=19
+     asked  ['biso', 'bkg', 'profile.u', 'profile.v', 'profile.w', 'profile.x', 'profile.y', 'scale', 'zero_shift']
+     MISSING []
+     EXTRA   []
+     codes  ['CAPILLARY_OFFSET_UNAVAILABLE']
+  warn: Set OLD_ERROR_HANDLING to false and catch the errors directly.
+
+## few
+  flag few, fit(): Rwp=0.1567 converged n=8
+     asked  ['bkg', 'cell', 'scale']
+     MISSING []
+     EXTRA   []
+     codes  ['CAPILLARY_OFFSET_UNAVAILABLE']
+  warn: Set OLD_ERROR_HANDLING to false and catch the errors directly.
+
+## fix
+  fix zero, fit(): Rwp=0.1425 converged n=13
+     asked  ['bkg', 'cell', 'profile.u', 'profile.v', 'profile.w', 'profile.x', 'profile.y', 'scale']
+     MISSING []
+     EXTRA   []
+     codes  ['CAPILLARY_OFFSET_UNAVAILABLE', 'HOLD_BLOCKED_PLAN']
+  warn: Set OLD_ERROR_HANDLING to false and catch the errors directly.
+
+## incr
+  1: Rwp=0.7992 converged n=7
+     asked  ['bkg', 'scale']
+     MISSING []
+     EXTRA   []
+     codes  ['CAPILLARY_OFFSET_UNAVAILABLE']
+  2 +cell: Rwp=0.1567 converged n=8
+     asked  ['bkg', 'cell', 'scale']
+     MISSING []
+     EXTRA   []
+     codes  ['CAPILLARY_OFFSET_UNAVAILABLE']
+  3 +biso: Rwp=0.1566 converged n=14
+     asked  ['biso', 'bkg', 'cell', 'scale']
+     MISSING []
+     EXTRA   []
+     codes  ['CAPILLARY_OFFSET_UNAVAILABLE']
+  warn: Set OLD_ERROR_HANDLING to false and catch the errors directly.
+
+## r0
+  RAISED AttributeError 'RefinedParameter' object has no attribute 'esd'; did you mean 'stderr'?
+  warn: Set OLD_ERROR_HANDLING to false and catch the errors directly.
+
+## r1
+  RAISED AttributeError 'RefinedParameter' object has no attribute 'esd'; did you mean 'stderr'?
+  warn: Set OLD_ERROR_HANDLING to false and catch the errors directly.
+
+## r0
+  cell x1.0 std order: Rwp=0.1368 a=10.251214(0.000055) converged n=30 0.4s errors=[]
+  cell x1.0 one stage : Rwp=0.3768 a=10.254226(0.000112) converged n=30 0.4s errors=[]
+  warn: Set OLD_ERROR_HANDLING to false and catch the errors directly.
+
+## r1
+  cell x1.0005 std order: Rwp=0.1368 a=10.251214(0.000055) converged n=30 0.4s errors=[]
+  cell x1.0005 one stage : Rwp=0.8256 a=10.262033(0.002178) converged n=30 0.1s errors=['MODEL_FAR_FROM_DATA']
+  warn: Set OLD_ERROR_HANDLING to false and catch the errors directly.
+
+## r2
+  cell x1.001 std order: Rwp=0.1368 a=10.251214(0.000055) converged n=30 0.5s errors=[]
+  cell x1.001 one stage : Rwp=0.8332 a=10.267200(0.003657) converged n=30 0.1s errors=['MODEL_FAR_FROM_DATA']
+  warn: Set OLD_ERROR_HANDLING to false and catch the errors directly.
+
+## idioms:plan
+  flag few, fit(): Rwp=0.1567 converged n=8
+     asked  ['bkg', 'cell', 'scale']
+     MISSING []
+     EXTRA   []
+     codes  ['CAPILLARY_OFFSET_UNAVAILABLE']
+  incr 1: Rwp=0.7992 converged n=7
+     asked  ['bkg', 'scale']
+     MISSING []
+     EXTRA   []
+     codes  ['CAPILLARY_OFFSET_UNAVAILABLE']
+  incr 2: Rwp=0.1567 converged n=8
+     asked  ['bkg', 'cell', 'scale']
+     MISSING []
+     EXTRA   []
+     codes  ['CAPILLARY_OFFSET_UNAVAILABLE']
+  fit(): Rwp=0.1404 converged n=14
+     asked  ['bkg', 'cell', 'profile.u', 'profile.v', 'profile.w', 'profile.x', 'profile.y', 'scale', 'zero_shift']
+     MISSING []
+     EXTRA   []
+     codes  ['CAPILLARY_OFFSET_UNAVAILABLE']
+  then flag biso, fit(): Rwp=0.1398 converged n=20
+     asked  ['biso', 'bkg', 'cell', 'profile.u', 'profile.v', 'profile.w', 'profile.x', 'profile.y', 'scale', 'zero_shift']
+     MISSING []
+     EXTRA   []
+     codes  ['CAPILLARY_OFFSET_UNAVAILABLE', 'STAGE_PATH_NOT_FREE']
+  fix zero, fit(): Rwp=0.1425 converged n=13
+     asked  ['bkg', 'cell', 'profile.u', 'profile.v', 'profile.w', 'profile.x', 'profile.y', 'scale']
+     MISSING []
+     EXTRA   []
+     codes  ['CAPILLARY_OFFSET_UNAVAILABLE', 'HOLD_BLOCKED_PLAN']
+  warn: Set OLD_ERROR_HANDLING to false and catch the errors directly.
+
+## pawley:plan
+  pawley: Rwp=0.1348 converged errors=[] free scales=[]
+  then Rietveld fit(): Rwp=0.1404 converged errors=[] free scales=['phases.0.scale']
+  warn: Set OLD_ERROR_HANDLING to false and catch the errors directly.
+
+## pawley:ticks
+  pawley: Rwp=0.1348 converged errors=[] free scales=[]
+  then Rietveld fit(): Rwp=37116.0850 converged errors=['MODEL_FAR_FROM_DATA'] free scales=[]
+  warn: Set OLD_ERROR_HANDLING to false and catch the errors directly.
+
+## pawley:today
+  pawley: Rwp=0.1348 converged errors=[] free scales=[]
+  then Rietveld fit(): Rwp=0.1404 converged errors=[] free scales=['phases.0.scale']
+  warn: Set OLD_ERROR_HANDLING to false and catch the errors directly.
+
+## phase:plan
+  fit(): Rwp=0.1404 converged errors=[] free scales=['phases.0.scale']
+  add CaF2, fit(): Rwp=0.0955 converged errors=[] free scales=['phases.0.scale', 'phases.1.scale']
+  warn: Set OLD_ERROR_HANDLING to false and catch the errors directly.
+
+## phase:ticks
+  fit(): Rwp=0.1404 converged errors=[] free scales=['phases.0.scale']
+  add CaF2, fit(): Rwp=0.1351 converged errors=[] free scales=['phases.0.scale']
+  warn: Set OLD_ERROR_HANDLING to false and catch the errors directly.
+
+## phase:today
+  fit(): Rwp=0.1404 converged errors=[] free scales=['phases.0.scale']
+  add CaF2, fit(): Rwp=0.0955 converged errors=[] free scales=['phases.0.scale', 'phases.1.scale']
+  warn: Set OLD_ERROR_HANDLING to false and catch the errors directly.

@@ -51,6 +51,7 @@ from dataclasses import dataclass, field
 import gemmi
 import numpy as np
 
+from .. import _atom_paths
 from ..crystallography.attenuation import (
     linear_attenuation,
     packed_mu_r,
@@ -71,7 +72,7 @@ from ..schemas.results import (
     PhaseQuantity,
     QuantitativePhaseAnalysis,
 )
-from ..schemas.structure import Structure
+from ..schemas.structure import Structure, is_scaffold_phase
 
 
 def atomic_weight(species: str) -> float:
@@ -272,7 +273,7 @@ def calibrated_cell_mass(weight_ratio: float, scale_standard: float,
             / (scale_unknown * volume_unknown))
 
 
-def weight_fractions(zmv, scales, scale_cov=None):
+def weight_fractions(zmv, scales, scale_cov=None, *, with_covariance=False):
     """Weight fractions and their esds from refined scales.
 
     ``zmv`` is the per-phase Z·M·V, ``scales`` the refined phase scales; W_p =
@@ -291,6 +292,11 @@ def weight_fractions(zmv, scales, scale_cov=None):
     so callers can show that the correlated path genuinely differs.  Both esds
     are ``None`` when ``scale_cov`` is ``None`` or carries no variance (no scale
     was freed) — an all-zero block is absence of information, not σ(W) = 0.
+
+    ``with_covariance=True`` appends a fourth element, the full correlated
+    ``Cov(W)`` (``None`` exactly when the esds are), whose diagonal is
+    ``sigma_corr²``; its rows sum to zero because W sums to one.  The first
+    three elements are the same either way.
     """
     zmv = np.asarray(zmv, dtype=np.float64)
     scales = np.asarray(scales, dtype=np.float64)
@@ -300,16 +306,19 @@ def weight_fractions(zmv, scales, scale_cov=None):
         raise ValueError("phase scales give a non-positive scaled total "
                          f"(Σ S·ZMV = {total}); cannot form weight fractions")
     w = a / total
+    none = (w, None, None, None) if with_covariance else (w, None, None)
     if scale_cov is None:
-        return w, None, None
+        return none
     cov = np.asarray(scale_cov, dtype=np.float64)
     if not np.any(cov):
-        return w, None, None
+        return none
     jac = (np.diag(zmv) - np.outer(w, zmv)) / total
     cov_w = jac @ cov @ jac.T
     sigma_corr = np.sqrt(np.maximum(np.diag(cov_w), 0.0))
     cov_w_indep = jac @ np.diag(np.diag(cov)) @ jac.T
     sigma_indep = np.sqrt(np.maximum(np.diag(cov_w_indep), 0.0))
+    if with_covariance:
+        return w, sigma_corr, sigma_indep, cov_w
     return w, sigma_corr, sigma_indep
 
 
@@ -546,6 +555,8 @@ def unmeasured_causes(qpa: QuantitativePhaseAnalysis
 
 def unmeasured_reason(qpa: QuantitativePhaseAnalysis, name: str) -> str:
     """Why phase ``name`` has no weight fraction, as one clause."""
+    if any(q.name == name and q.cell_mass is None for q in qpa.phases):
+        return "it states a cell and no atoms, so it has no Z·M·V"
     if name in qpa.structure_free_phases:
         return ("its intensities are fitted by Pawley or held extracted with no "
                 "calibrated cell mass, so it has no Z·M·V")
@@ -588,7 +599,8 @@ def compute_qpa(structure: Structure, values: dict[str, float],
     ``values`` is the physical value dict from ``ParameterTable.decode`` (refined
     cell, occupancies and scales); ``scale_cov`` is the physical covariance of
     the measured phases' scales in phase order (``None`` when no esds were
-    estimated).
+    estimated); it is kept on the record as ``scale_cov`` with its
+    ``scale_cov_paths``, the shape :meth:`rietx.Refinement.qpa` takes.
 
     ``unmeasured`` are the indices of phases with no reflection in the fitted
     range, or whose scale a stage held (WP-1958); ``held`` is the subset held
@@ -661,10 +673,7 @@ def compute_qpa(structure: Structure, values: dict[str, float],
                 else float(table.cell_mass_stderr) / float(table.cell_mass))
             scales.append(values[f"{base}.scale"])
             continue
-        atoms = [(atom.species,
-                  values[f"{base}.atoms.{j}.x"], values[f"{base}.atoms.{j}.y"],
-                  values[f"{base}.atoms.{j}.z"], values[f"{base}.atoms.{j}.occ"])
-                 for j, atom in enumerate(phase.atoms)]
+        atoms = _atoms_at(ip, phase, values)
         mult = multiplicities[ip] if multiplicities is not None else None
         zmvs.append(phase_zmv(
             resolve_group(phase.space_group, phase.symmetry_operations),
@@ -678,6 +687,9 @@ def compute_qpa(structure: Structure, values: dict[str, float],
     measured = [ip for ip in range(len(structure.phases)) if ip not in skip]
     w_of: dict[int, float] = {}
     sigma_of: dict[int, float] = {}
+    # Cov(W) in phase order; stays None wherever the esds do (no scale esds,
+    # a blind scale, or a fraction that is a definition, not a measurement)
+    covariance: list[list[float | None]] | None = None
     definitional = False     # W = 1 by definition, not from the scales
     share_of: dict[int, float] = {}
     if not measured:
@@ -695,12 +707,20 @@ def compute_qpa(structure: Structure, values: dict[str, float],
         w_of = {measured[0]: 1.0}
         definitional = True
     else:
-        w, sigma_corr, _ = weight_fractions([zmvs[ip].zmv for ip in measured],
-                                            [scales[ip] for ip in measured],
-                                            scale_cov)
+        w, sigma_corr, _, cov_w = weight_fractions(
+            [zmvs[ip].zmv for ip in measured], [scales[ip] for ip in measured],
+            scale_cov, with_covariance=True)
         w_of = {ip: float(w[k]) for k, ip in enumerate(measured)}
         if sigma_corr is not None:
             sigma_of = {ip: float(sigma_corr[k]) for k, ip in enumerate(measured)}
+            # an unmeasured phase's row and column carry no number (None),
+            # never a zero that would read as a fraction known exactly
+            slot = {ip: k for k, ip in enumerate(measured)}
+            covariance = [
+                [float(cov_w[slot[ip], slot[jp]])
+                 if ip in slot and jp in slot else None
+                 for jp in range(len(structure.phases))]
+                for ip in range(len(structure.phases))]
         share_of = calibration_shares(w_of, {ip: calibration_rel[ip]
                                              for ip in measured
                                              if ip in calibration_rel})
@@ -762,6 +782,9 @@ def compute_qpa(structure: Structure, values: dict[str, float],
             x_fu, x_fu_sigma = partition(
                 [z_of[ip] * zmvs[ip].cell_volume if ip in massive else 0.0
                  for ip in measured])
+    # a cell-only phase's one atom is a placeholder, and weighs nothing real
+    bare = {ip for ip, phase in enumerate(structure.phases)
+            if ip not in calibrated and is_scaffold_phase(phase)}
     rows = [
         PhaseQuantity(
             name=phase.name,
@@ -773,12 +796,15 @@ def compute_qpa(structure: Structure, values: dict[str, float],
             mole_fraction_formula_unit_stderr=x_fu_sigma.get(ip),
             weight_fraction_calibration_stderr=share_of.get(ip),
             scale=float(scales[ip]),
-            z=None if ip in calibrated else z_of[ip],
-            z_source=None if ip in calibrated else z_source[ip],
-            molar_mass=(None if ip in calibrated
+            z=None if ip in calibrated or ip in bare else z_of[ip],
+            z_source=None if ip in calibrated or ip in bare else z_source[ip],
+            molar_mass=(None if ip in calibrated or ip in bare
                         else zmvs[ip].cell_mass / z_of[ip]),
-            cell_mass=zmvs[ip].cell_mass, cell_volume=zmvs[ip].cell_volume,
-            zmv=zmvs[ip].zmv,
+            cell_mass=None if ip in bare else zmvs[ip].cell_mass,
+            cell_volume=zmvs[ip].cell_volume,
+            zmv=None if ip in bare else zmvs[ip].zmv,
+            element_counts=(None if ip in bare
+                            else dict(zmvs[ip].element_counts)),
             support_sigma=(None if support_sigma is None
                            else float(support_sigma[ip])),
             conditional_on=(None if conditional_on is None
@@ -789,6 +815,7 @@ def compute_qpa(structure: Structure, values: dict[str, float],
     ]
     qpa = QuantitativePhaseAnalysis(
         phases=rows,
+        weight_fraction_covariance=covariance,
         unmeasured_phases=[structure.phases[ip].name for ip in sorted(skip)
                            if 0 <= ip < len(structure.phases)],
         unmeasured_held=[structure.phases[ip].name for ip in sorted(skip)
@@ -802,6 +829,14 @@ def compute_qpa(structure: Structure, values: dict[str, float],
             if calibrated_measured else
             None if not withheld else _formula_unit_withheld_reason(
                 [(structure.phases[ip].name, zmvs[ip]) for ip in withheld])))
+    if scale_cov is not None:
+        # the covariance the fractions were formed from travels with them, in
+        # the shape Refinement.qpa takes, so a caller can hand it back
+        # (WP-2073, the follow-up on #1477)
+        cov = np.asarray(scale_cov, dtype=np.float64)
+        if cov.shape == (len(measured), len(measured)):
+            qpa.scale_cov = cov.tolist()
+            qpa.scale_cov_paths = [f"phases.{ip}.scale" for ip in measured]
     if skip:
         # Brindley's τ compares each phase's µ with the mixture's volume-mean
         # µ̄, which needs every phase's fraction, the unmeasured one's too
@@ -892,6 +927,13 @@ def _phase_mu_neutron(zmv: ZMV, wavelength: float) -> float:
 #: no table, and every caller declines for it with a reason rather than borrow
 #: another radiation's: X-ray and neutron µ are different quantities, not
 #: coarse and fine versions of one.
+#: A kind missing from this table also skips the Brindley correction in phase
+#: quantification.
+#: ``capabilities.RadiationCapability.absorption_estimable`` reads membership
+#: here (``kind in`` this dict) for a constant-wavelength source, so the arm a
+#: client reads cannot disagree with what the estimators do; the
+#: time-of-flight arm estimates µR(λ) outside this table
+#: (``model.forward_tof.compile_tof_model``) and the flag reads it there.
 LINEAR_ATTENUATION_BY_SOURCE = {
     "xray_cw": _phase_mu_xray,
     "neutron_cw": _phase_mu_neutron,
@@ -964,6 +1006,13 @@ def estimate_flat_plate_mu_t(structure: Structure, values: dict[str, float],
     return float(mu_t), note
 
 
+def _atoms_at(ip: int, phase, values: dict[str, float]) -> list[tuple]:
+    """``(species, x, y, z, occ)`` of each atom of a phase, read from ``values``."""
+    return [(atom.species, *(values[f"{base}.{name}"] for name in ("x", "y", "z", "occ")))
+            for base, atom in zip(_atom_paths.bases(ip, phase.atoms), phase.atoms,
+                                  strict=True)]
+
+
 def _specimen_mu_and_volumes(structure: Structure, values: dict[str, float],
                              wavelength: float, multiplicities,
                              source_kind: str = "xray_cw",
@@ -979,6 +1028,11 @@ def _specimen_mu_and_volumes(structure: Structure, values: dict[str, float],
     densities are mass densities and radiation-blind; only µ per phase reads
     ``source_kind``.
     """
+    unknown = [p.name for p in structure.phases if is_scaffold_phase(p)]
+    if unknown:
+        return None, (f"attenuation unavailable — {', '.join(unknown)} "
+                      f"state{'s' if len(unknown) == 1 else ''} a cell and no "
+                      "atoms, so the specimen's composition is unknown")
     attenuation = LINEAR_ATTENUATION_BY_SOURCE.get(source_kind)
     if attenuation is None:
         return None, (f"attenuation unavailable — no attenuation table for a "
@@ -989,10 +1043,7 @@ def _specimen_mu_and_volumes(structure: Structure, values: dict[str, float],
             base = f"phases.{ip}"
             cell = tuple(values[f"{base}.cell.{n}"]
                          for n in ("a", "b", "c", "alpha", "beta", "gamma"))
-            atoms = [(atom.species,
-                      values[f"{base}.atoms.{j}.x"], values[f"{base}.atoms.{j}.y"],
-                      values[f"{base}.atoms.{j}.z"], values[f"{base}.atoms.{j}.occ"])
-                     for j, atom in enumerate(phase.atoms)]
+            atoms = _atoms_at(ip, phase, values)
             mult = multiplicities[ip] if multiplicities is not None else None
             zmvs.append(phase_zmv(
                 resolve_group(phase.space_group, phase.symmetry_operations),

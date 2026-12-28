@@ -164,8 +164,8 @@ def _inputs():
 #: decision rather than as a silent shift in the numbers above.
 INTERMEDIATE_FTOL = None   # i.e. plan.intermediate_ftol left at the shipped default
 #: and the shipped closing-stage setting, for the same reason:
-#: ``plan.closing_window_tol`` is left at its default, ``None`` since WP-2222
-#: (1e-3 under WP-2002).
+#: ``plan.closing_window_tol`` is left at its default, ``"auto"`` since #1854
+#: (``None`` on this nuclear table, as since WP-2222; 1e-3 under WP-2002).
 
 _BASE = [
     rx.Stage("scale_bkg", ["phases.*.scale", "instrument.background.*"]),
@@ -340,7 +340,7 @@ def test_the_cbn_cell_agrees_with_topas_to_better_than_50_ppm(shared):
 def test_the_one_free_coordinate_agrees(shared):
     """LaB6's B x is the only free positional parameter in either phase, so it
     is the whole structural content of the fit rather than a detail."""
-    x = next(p for p in shared.parameters if p.path == "phases.0.atoms.1.x")
+    x = next(p for p in shared.parameters if p.path == "phases.0.atoms.B1.x")
     assert x.value == pytest.approx(TOPAS["x_b_lab6"], abs=2e-3)
 
 

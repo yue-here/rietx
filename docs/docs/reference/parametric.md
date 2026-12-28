@@ -38,15 +38,14 @@ The second was an Avrami fraction against time, the phase's scale S·(1 − exp(
   The form test rejected that fit.
   Started above the truth, or with the truth 40 K from the nearest pattern, every fit recovered it.
 
-So the joint fit reports the esd, and a variable the data determine weakly is checked with a profile by hand.
-Pin the variable at values either side, refit everything else, and read where χ² has risen by 4·χ²<sub>red</sub>·f², f being `Statistics.esd_inflation`:
+To check a variable the data determine weakly, pin it at values either side, refit everything else, and read where χ² has risen by 4·χ²<sub>red</sub>·f², f being `Statistics.esd_inflation`:
 
 <!-- api-doc: no-exec — it refits a joint fit at each pinned value -->
 ```python
 decl = rx.Declaration(parametric=equations)
 best = refine_joint(patterns, structure, instruments, plan="mccusker_default",
                     coordinates=coords, variables=variables, declare=decl)
-row = next(p for p in best.parameters if p.path == "vars.Tc")
+row = best.parameter("vars.Tc")
 st = best.statistics
 cut = 4.0 * st.chi2 / (st.n_points - st.n_free_parameters) * st.esd_inflation ** 2
 profile = {}
@@ -68,8 +67,7 @@ One at hand-set good settings gave intervals that covered the truth more often, 
 ## Coordinate table
 
 `CoordinateTable` holds one row per pattern, in the order the patterns are passed.
-The coordinates live beside the patterns rather than inside each declaration, because several declarations can share one table.
-They do not live in `PatternData.metadata`, which holds strings.
+Several declarations can share one table.
 
 | Member | Holds |
 |---|---|
@@ -98,7 +96,6 @@ The coordinates need not be compositions or temperatures: a position on the subs
 
 `ParametricEquation.coefficient_paths` lists the coefficients' dot-paths, `ParametricEquation.n_coefficients` counts them, and `ParametricEquation.coordinates_used` names the coordinates the terms use.
 
-The four bases cover different cases.
 `"constant"` is one coefficient, the same in every pattern of the subset: a parameter shared over part of the fit.
 Over every pattern it reproduces a plain shared parameter bit for bit, including its esd.
 `"polynomial"` is a sum of monomials in the coordinates.
@@ -162,9 +159,9 @@ These kinds are accepted:
 |---|---|---|
 | a lattice parameter | `phases.0.cell.a`, `phases.0.cell.beta` | only one the space group leaves free; a cubic `b` follows `a` |
 | a phase scale | `phases.0.scale` | |
-| an atomic coordinate | `phases.0.atoms.1.dof.0` | the site-symmetry degree of freedom, never `x`, `y` or `z` ([Site-symmetry degrees of freedom](../theory/parameterisation.md#site-symmetry-degrees-of-freedom)) |
-| a displacement parameter | `phases.0.atoms.0.biso` | |
-| an occupancy | `phases.0.atoms.1.occ` | |
+| an atomic coordinate | `phases.0.atoms.B.dof.0` | the site-symmetry degree of freedom, never `x`, `y` or `z` ([Site-symmetry degrees of freedom](../theory/parameterisation.md#site-symmetry-degrees-of-freedom)) |
+| a displacement parameter | `phases.0.atoms.La.biso` | |
+| an occupancy | `phases.0.atoms.B.occ` | |
 | a size or strain term | `phases.0.lor_size`, `phases.0.gauss_strain` | a size term only over patterns at one wavelength |
 | the zero shift | `instrument.zero_shift` | |
 | the specimen displacement | `instrument.geometry.sample_displacement` | not on a capillary, whose geometry locks it |
@@ -177,7 +174,7 @@ A path the model ties to another, or one it locks, is refused ([Refusals](#refus
 So is a formula's variable, which is not a target.
 
 A plan frees an equation's coefficients only where one of its stages reaches the target.
-`mccusker_default` reaches the scales, the background, the zero shift, the cell and the peak widths.
+`mccusker_default` reaches the scales, the background, the zero shift or specimen displacement, the cell and the peak widths.
 `mccusker_structural` adds the coordinates and B.
 An equation on any other kind needs a `PlanSpec` stage naming its target.
 Otherwise its coefficients stay at their starting values, and the result has no row for them.
@@ -210,26 +207,25 @@ def accepted(target):
 
 
 assert all(accepted(path) for path in [
-    "phases.0.cell.a", "phases.0.scale", "phases.0.atoms.1.dof.0", "phases.0.atoms.0.biso",
-    "phases.0.atoms.1.occ", "phases.0.lor_size", "phases.0.gauss_strain",
+    "phases.0.cell.a", "phases.0.scale", "phases.0.atoms.B.dof.0", "phases.0.atoms.La.biso",
+    "phases.0.atoms.B.occ", "phases.0.lor_size", "phases.0.gauss_strain",
     "instrument.zero_shift", "instrument.geometry.sample_displacement",
     "instrument.geometry.axial_sl", "instrument.profile.w", "instrument.profile.y",
     "instrument.background.c1", "instrument.source.lines.0.wavelength"])
 assert not any(accepted(path) for path in [
-    "phases.0.cell.b", "phases.0.cell.alpha", "phases.0.atoms.1.x", "phases.0.atoms.0.x",
+    "phases.0.cell.b", "phases.0.cell.alpha", "phases.0.atoms.B.x", "phases.0.atoms.La.x",
     "instrument.source.lines.0.weight"])
 ```
 
 ## Formula equations
 
-An `"expression"` equation is a formula in the grammar of [Expressions](expressions.md).
-It names variables, coordinate columns and earlier formula equations.
+An `"expression"` equation is a formula over variables, coordinate columns and earlier formula equations ([Expressions](expressions.md) gives the grammar).
 The variables are the refined numbers, declared by the `variables` keyword of `JointRefinement` and `refine_joint` as a dict of `Parameter`.
 
 - Each variable is one column of the fit, `vars.<name>`, however many formulas name it.
   A Debye temperature read by a cell formula and a Biso formula is one number.
 - A stage that frees a formula's target frees the variables it names.
-  A variable declared `vary=False` stays fixed there, and a glob naming `vars.<name>` frees it.
+  A variable declared `vary=False` stays fixed under every plan.
   A variable no stage freed is named by `VARIABLE_NOT_FREED` ([Range and visibility warnings](#range-and-visibility-warnings)).
 - A variable may not share its name with a coordinate column, and a variable no formula names is refused.
 - A formula equation with `target=None` drives nothing.
@@ -278,10 +274,9 @@ Pass the original declaration instead, and a new pattern that widens the range m
 
 ### Mixture fractions
 
-Fractions that sum to one are where the defaults mislead.
-With an intercept the basis is rank-deficient, since the intercept is the sum of the fractions, and the refusal says so and names the Scheffé form, which drops the intercept.
+Over fractions that sum to one, a basis with an intercept is rank-deficient, since the intercept is the sum of the fractions, and the refusal says so and names the Scheffé form, which drops the intercept.
 In the Scheffé form give each fraction reference 0 and scale 1, so each coefficient is the target in the pure end member and the equation is Vegard's law between them.
-Left centred, each fraction would be measured from its own mid-range, those points need not lie on the simplex, and the coefficients would lose that meaning.
+Left centred, the coefficients would lose that meaning.
 So a basis with no intercept over fractions that sum to a constant is refused until its reference and scale are stated:
 
 ```python
@@ -322,8 +317,7 @@ assert joint.parametric[0].reference == {"xa": 0.0, "xb": 0.0, "xc": 0.0}
 ## Starting values per pattern
 
 `structure` may be a list, one `Structure` per pattern, wherever the patterns should start from different values: a library whose cells span a few per cent, or a ramp whose first and last patterns are far apart.
-The structures are one model with different values.
-They must agree on phase count, space group, sites and every shared path, and may differ only where a path is per-pattern: the scales, anything under `instrument.`, a `Declaration.per_pattern` entry, or a parametric target.
+The structures must agree on phase count, space group, sites and every shared path, and may differ only where a path is per-pattern: the scales, the preferred orientation, anything under `instrument.`, a `Declaration.per_pattern` entry, or a parametric target.
 The coefficients start from the least-squares fit of the declared form to the targets' starting values, so starting cells placed on the expected line start the coefficients on it.
 A shared path whose starting values differ is refused, naming the path, the patterns and the three ways out.
 
@@ -384,7 +378,7 @@ The rest need the patterns:
 | a coordinate degree of freedom whose atom the starting structures place differently | start every pattern with the atom in one place |
 | two declarations with one name, a coefficient path that already exists, or two declarations on one target with overlapping subsets | a name each, and disjoint `patterns` per target |
 | a list of starting structures whose length is not the instrument count, or which differ in phases, space group or atoms | one `Structure`, or one per pattern of one model |
-| starting structures that differ in a field that is not a parameter, such as a texture axis, a declared extinction or Stephens block, the restraints or a rigid body's orientation | the same field in every structure wherever it shapes a shared parameter, or that part made per-pattern; parameter values, bounds and vary flags, the phase's `name` and `particle_radius_um` may always differ |
+| starting structures that differ in a field that is not a parameter, such as a declared extinction or Stephens block, the axis of a preferred orientation you shared, the restraints or a rigid body's orientation | the same field in every structure wherever it shapes a shared parameter, or that part made per-pattern; parameter values, bounds and vary flags, the phase's `name` and `particle_radius_um` may always differ |
 | starting structures that disagree on a shared path | one value, a per-pattern override, or a declaration on that path |
 | a `Declaration` whose `per_pattern` makes a linear equation's coefficient per-pattern | keep its `vars.<name>_<j>` shared; a formula's variable may be per-pattern |
 
@@ -393,9 +387,12 @@ A sum of terms has no box that holds every pattern's target.
 The default LM driver holds each pattern's target inside its own `min` and `max` at every step instead, as one linear constraint per pattern.
 A target the answer leaves on a bound is named in the `CONSTRAINT_ACTIVE` finding, as `parametric equation '<name>' (<target> bounds)`.
 Each pattern whose target sits on its bound also gets a `FLOOR_HIT` or `BOUND_HIT` warning, with `where` naming that pattern's `pattern.<h>.` path, as a free parameter on its bound does.
-TRF takes no such constraint, and neither does an `"expression"` equation, which is not linear in its variables.
-There a target can leave its range.
+An `"expression"` equation is held the same way where it is linear in the variables the stage frees, as `a0 + a1*(T - 450)` is.
+Any other expression takes no such constraint, and TRF takes none at all.
+LM also drops it for a pattern whose target starts out of bounds.
+Then a target can leave its range.
 The fit then finishes and carries `PARAMETRIC_OUT_OF_RANGE`, below.
+[The guide on limits](../guides/limit.md#guide-limit-equation) shows a formula that holds.
 
 ## Fitting a declaration
 
@@ -405,8 +402,7 @@ result = rx.refine_joint(patterns, lab6, instruments, plan="mccusker_default",
                          coordinates=coordinates, declare=rx.Declaration(parametric=[expansion]))
 ```
 
-A plan frees the coefficients wherever a stage's glob reaches the target.
-So `mccusker_default`'s cell stage, which frees `phases.*.cell.*`, refines `vars.a_0` and `vars.a_1` in the cell's place, and its `StageResult.freed` lists them.
+`mccusker_default`'s cell stage, which frees `phases.*.cell.*`, refines `vars.a_0` and `vars.a_1` in the cell's place, and its `StageResult.freed` lists them.
 The target is per-pattern in every pattern, so each pattern reports its own value as `pattern.<h>.phases.0.cell.a`, with an esd propagated from the coefficients.
 What the target drives follows it, such as a cubic cell's `b` and `c`.
 Each of those rows names the declaration in `RefinedParameter.equations`, and so does each coefficient's `vars.` row.
@@ -494,7 +490,8 @@ print(series.summary(deliverable="series", parametric=result))
 
 [`PARAMETRIC_OUT_OF_RANGE`](diagnostics-series.md#parametric_out_of_range) is a warning on `RefinementResult.diagnostics`, one per declaration, when the fitted coefficients put the target outside its own `min` or `max` on some pattern.
 `where` names each such pattern's `pattern.<h>.` path, and `value` counts them.
-It fires under TRF and for an `"expression"` equation, since the default LM driver holds a linear equation's target inside its range.
+It fires under TRF, for an `"expression"` equation that is not linear in its variables, and for a linear one that started outside its range and ended there.
+A tie or a formula you declare with `tie` gets one such warning for the whole fit, single or joint.
 The result's rows keep the equation's value, and that pattern's model holds the bound the value crossed.
 Do not quote the target there as a measurement.
 Narrow the subset to where the equation holds, lower the polynomial's order, or declare a design basis that stays inside the range.
@@ -508,15 +505,13 @@ If the equation should hold only where the phase is measured, narrow the subset 
 When no subset pattern sees the phase, the warning says the equation itself is not measured, and its coefficients stay where they started.
 
 [`VARIABLE_NOT_FREED`](diagnostics-series.md#variable_not_freed) is a warning, one per declaration, when no stage of the plan freed one of its coefficients.
-This happens when no stage reaches the target, or when a formula's variable was declared `vary=False`.
+A coefficient you fixed, with `vary=False` or `JointRefinement.hold`, is not named.
 `where` names each such coefficient, and `value` counts them.
 Each kept its starting value, so the equation's value at each pattern is not a measurement.
-A stage whose `turn_on` names the target frees the coefficients, and a stage naming `vars.<name>` frees a variable declared `vary=False`.
-On the same held variable, the suggestion of [`PARAMETRIC_FORM_REJECTED`](diagnostics-series.md#parametric_form_rejected) names it before it suggests revising the formula.
+On the same coefficient, the suggestion of [`PARAMETRIC_FORM_REJECTED`](diagnostics-series.md#parametric_form_rejected) names it before it suggests revising the formula.
 
 ## Form test
 
-The coefficients' esds assume the declared form is right.
 A joint fit tests each declaration at its answer against the alternative that frees the target in every pattern of the subset.
 The test is one Jacobian evaluation and no refit: 0.7-0.8 s on 33 patterns of 4168 points, where the fit took 47-117 s.
 `RefinementResult.parametric_form` holds one `ParametricFormTest` per declaration, and is `None` exactly when `RefinementResult.parametric` is.

@@ -24,25 +24,28 @@ import rietx as rx
 from rietx.examples import examples_dir
 from rietx.io.projects.topas_ties import TopasConstraints, apply_ties
 
-OXYGENS = ["phases.0.atoms.4.biso", "phases.0.atoms.5.biso", "phases.0.atoms.6.biso"]
+OXYGENS = ["phases.0.atoms.O5.biso", "phases.0.atoms.O6.biso", "phases.0.atoms.O7.biso"]
 LIMITS = (15, 130)
 
 # The lines each page quotes, as the page prints them.
 # Every fitted number here moved with WP-2317 R6 (2026-11-28; the last stage stops on the
 # shift test): beq 0.382804 -> 0.382098, U -1.57916 -> -1.59458 centidegrees².
+# The TOPAS lines moved again when the preset freed the displacement (WP-2369,
+# 2026-12-25): beq 0.382683, and the displacement is a named parameter.
 TOPAS_SITES = [
-    "site O5 x O5_x 0.324668 y O5_y 0.48485 z ! 0.25 occ O ! 1.0 beq O5_biso 0.382098",
-    "site O6 x O6_x 0.591019 y O6_y 0.468993 z ! 0.25 occ O ! 1.0 beq O5_biso 0.382098",
-    "site O7 x O7_x 0.339853 y O7_y 0.257712 z O7_z 0.0704376 occ O ! 1.0 beq O5_biso 0.382098",
+    "site O5 x O5_x 0.324669 y O5_y 0.484848 z ! 0.25 occ O ! 1.0 beq O5_biso 0.382683",
+    "site O6 x O6_x 0.591017 y O6_y 0.468992 z ! 0.25 occ O ! 1.0 beq O5_biso 0.382683",
+    "site O7 x O7_x 0.33985 y O7_y 0.25771 z O7_z 0.0704388 occ O ! 1.0 beq O5_biso 0.382683",
 ]
 TOPAS_EXCERPT = [
+    "prm geom_sample_displacement 0.0632315",
     'xdd "refined.xye" xye_format',
     "  weighting = 1 / SigmaYobs^2;",
-    "  bkg @ 154.767 -172.228 123.71 -71.9987 35.2467 -15.3097",
+    "  bkg @ 154.768 -172.223 123.709 -71.999 35.2485 -15.3093",
     "  th2_offset ! 0",
-    "  th2_offset = -2*Rad*(0.0632199)*Cos(Th)/217.5;",
+    "  th2_offset = -2*Rad*(geom_sample_displacement)*Cos(Th)/217.5;",
     "str",
-    "  scale p0_scale 0.000470078 min 0",
+    "  scale p0_scale 0.000470091 min 0",
     "  a p0_cell_a 9.37331",
     "  b p0_cell_a 9.37331",
 ]
@@ -65,6 +68,10 @@ PCR = [
 
 NUMBER = re.compile(r"-?\d+\.\d+")
 REL_TOL = 1e-3      # 34x the measured path-to-path spread (module docstring)
+
+
+#: The two rows an anode's name fixes, on an otherwise undecided model.
+TUBE = ["instrument.source.lines.0.wavelength", "instrument.source.lines.1.wavelength"]
 
 
 def cut(text: str) -> str:
@@ -118,7 +125,7 @@ def build() -> tuple[rx.PatternData, rx.Refinement]:
 
 
 def free_paths(ref: rx.Refinement) -> list[str]:
-    return [row.path for row in ref.parameters() if row.vary]
+    return [row.path for row in ref.parameters() if row.free]
 
 
 def gsas2_page(out: Path) -> None:
@@ -153,14 +160,16 @@ def gsas2_page(out: Path) -> None:
 
 
 def topas_page(out: Path) -> None:
-    """A tie, a hold, and the file rietx writes for TOPAS from the held state."""
+    """A tie, a fixed zero shift, and the file rietx writes for TOPAS from that state."""
     data, ref = build()
-    first = ref.fit(data, plan="mccusker_structural", two_theta_limits=LIMITS)
+    # The plan object frees the zero shift.  Asked for by name, the preset frees
+    # the displacement in its place on this geometry (WP-2369).
+    first = ref.fit(data, plan=rx.RefinementPlan.mccusker_structural(), two_theta_limits=LIMITS)
     assert round(first.statistics.rwp, 4) == 0.0893
     a_free = ref.fitted_structure.phases[0].cell.a.value
     ref.tie_equal(OXYGENS)
     ref.set_values({"instrument.zero_shift": 0.0})
-    ref.hold(["instrument.zero_shift"])
+    ref.set_vary(["instrument.zero_shift"], False)
     held = ref.fit(data, plan="lab_bragg_brentano", two_theta_limits=LIMITS)
     assert "HOLD_BLOCKED_PLAN" in [d.code for d in held.diagnostics]
     final = ref.fit(data, plan="mccusker_structural", two_theta_limits=LIMITS)
@@ -183,31 +192,44 @@ def topas_page(out: Path) -> None:
     assert model.format.name == "topas_inp"
     assert model.stated.data_files == ["refined.xye"]
     assert (model.stated.background_terms, model.stated.background_refined) == (6, True)
+    # topas.md: the flags are parsed onto model.stated; the structure leaves
+    # every parameter to the plan, and apply_ties sets the file's free set.
+    assert model.stated.phases[0].vary == {
+        "a": True, "b": True, "c": True, "al": False, "be": False, "ga": False,
+        "scale": True}
     cons = TopasConstraints()
     back = rx.Refinement(model.to_structure(scale="rietx", constraints=cons),
                          rx.Instrument.bragg_brentano(radiation="CuKa"))
+    assert [row.path for row in back.parameters() if row.vary is not None] == TUBE
     apply_ties(back, cons)
     assert free_paths(back)[:4] == [
-        "phases.0.cell.a", "phases.0.cell.c", "phases.0.scale", "phases.0.atoms.0.dof.0"]
-    # The oxygens' shared name came back as a tie: two of the three are not free.
-    assert OXYGENS[0] in free_paths(back) and not set(OXYGENS[1:]) & set(free_paths(back))
-    # One: the `LP_Factor(…)` the writer states is read, not an unread call (WP-1530).
-    assert [d.code for d in model.diagnostics] == ["TOPAS_FEATURES_NOT_IMPORTED"]
-    # topas.md quotes this message after the file's own path.
-    assert model.diagnostics[0].message.endswith(
-        "this import is partial. The file states peak profile (Finger_et_al, peak_type, "
-        "pv_fwhm, pv_lor) [fluorapatite], and none of it reaches the built structure.")
+        "phases.0.cell.a", "phases.0.cell.c", "phases.0.scale", "phases.0.atoms.Ca1.dof.0"]
+    # The oxygens' shared name came back as a tie on the second and third.
+    rows = {row.path: row for row in back.parameters()}
+    assert rows[OXYGENS[0]].tie is None
+    assert all(rows[path].tie is not None for path in OXYGENS[1:])
+    # None: the `LP_Factor(…)` the writer states is read, not an unread call
+    # (WP-1530), and a peak shape is on the coverage alone (WP-2004).
+    assert not model.diagnostics
+    # topas.md quotes this line.
+    assert model.stated.coverage.summary() == (
+        "peak profile (Finger_et_al, peak_type, pv_fwhm, pv_lor) [fluorapatite]; "
+        "2θ corrections (th2_offset); weighting (weighting)")
 
 
 def gsas_exp_page() -> None:
-    """The GSAS experiment file, read for its free set."""
+    """The GSAS experiment file, its flags parsed and left on the model."""
     model = rx.read_project_model(examples_dir() / "FAP.EXP")
     assert (model.format.name, model.stated.rwp, model.stated.rp) == ("gsas_exp", 0.1005, 0.0766)
     assert (model.stated.n_variables, model.stated.n_observations) == (28, 5750)
     assert model.stated.profile().refined_names == ("LX", "LY", "shft")
+    # gsas2.md: the flags are parsed onto model.stated, and the structure
+    # leaves every parameter to the plan.
+    assert [(a.refine_xyz, a.refine_u, a.refine_occupancy)
+            for a in model.stated.phases[0].atoms[:2]] == [(True, True, False)] * 2
     structure_only = rx.Refinement(model.to_structure(),
                                    rx.Instrument.bragg_brentano(radiation="CuKa"))
-    assert len(free_paths(structure_only)) == 21
+    assert [row.path for row in structure_only.parameters() if row.vary is not None] == TUBE
     assert [d.code for d in model.diagnostics] == ["GSAS_EXP_BACKGROUND_NOT_CARRIED"]
     # gsas2.md quotes this message after the file's own path.
     assert model.diagnostics[0].message.endswith(
@@ -217,7 +239,7 @@ def gsas_exp_page() -> None:
 
 
 def fullprof_page(out: Path) -> None:
-    """One codeword for each free parameter, and the same free set read back."""
+    """One codeword for each free parameter, and the codewords read back."""
     structure = rx.Structure.from_cif(examples_dir() / "fluorapatite.cif")
     phase = structure.phases[0]
     phase.cell.a.vary = phase.cell.c.vary = phase.scale.vary = True
@@ -229,10 +251,14 @@ def fullprof_page(out: Path) -> None:
 
     model = rx.read_project_model(path)
     ref = rx.Refinement(model.to_structure(), rx.Instrument.bragg_brentano(radiation="CuKa"))
-    expected = [
-        "phases.0.cell.a", "phases.0.cell.c", "phases.0.scale", "phases.0.atoms.0.biso",
-        "phases.0.atoms.6.dof.0", "phases.0.atoms.6.dof.1", "phases.0.atoms.6.dof.2"]
-    assert free_paths(ref) == expected
+    # fullprof.md: each codeword is decoded onto model.stated, and the
+    # structure leaves every parameter to the plan.
+    assert [row.path for row in ref.parameters() if row.vary is not None] == TUBE
+    expected = {"a": True, "b": True, "c": True,
+                "alpha": False, "beta": False, "gamma": False}
+    stated = model.stated.phases[0]
+    assert {k: v.vary for k, v in stated.cell.items()} == expected
+    assert [k for k, v in stated.atoms[6].values.items() if v.vary] == ["z"]
 
     # fullprof.md: the reader also accepts b sharing a's codeword, by hand or
     # as FullProf rewrites it (b and gamma on a's).
@@ -241,9 +267,9 @@ def fullprof_page(out: Path) -> None:
         shared = out / "shared.pcr"
         shared.write_text(text.replace(PCR[-1][-1], codes), encoding="utf-8")
         model = rx.read_project_model(shared)
-        back = rx.Refinement(model.to_structure(),
-                             rx.Instrument.bragg_brentano(radiation="CuKa"))
-        assert free_paths(back) == expected
+        rx.Refinement(model.to_structure(), rx.Instrument.bragg_brentano(radiation="CuKa"))
+        cell = model.stated.phases[0].cell
+        assert {k: cell[k].vary for k in ("a", "b", "c")} == {"a": True, "b": True, "c": True}
 
 
 def main() -> None:

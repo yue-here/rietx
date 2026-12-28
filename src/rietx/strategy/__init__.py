@@ -1,3 +1,4 @@
+from .left_out import ReflectionDifference, RivalDifference
 from .magnetic import (
     MagneticSolution,
     MagneticTrial,
@@ -14,6 +15,8 @@ __all__ = [
     "MomentRow",
     "PLAN_PRESETS",
     "RefinementPlan",
+    "ReflectionDifference",
+    "RivalDifference",
     "Stage",
     "solve_magnetic",
 ]

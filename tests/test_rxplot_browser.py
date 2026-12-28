@@ -6,8 +6,8 @@ behaviour the spike found a way to get wrong (the WP's § What the spike found),
 asserted from what the browser drew or holds rather than from what was asked.
 
 Driven through playwright, which is not a dependency, so the module skips where
-the package or a cached chromium is missing. That includes CI, as for
-``tests/test_watch_browser.py``, whose chromium lookup this borrows.
+the package or a cached chromium is missing, as
+``tests/test_watch_browser.py`` does, whose chromium lookup this borrows.
 """
 
 from __future__ import annotations
@@ -18,6 +18,8 @@ import threading
 from pathlib import Path
 
 import pytest
+
+from rietx._http import LocalServer
 
 playwright = pytest.importorskip("playwright")
 from playwright.sync_api import sync_playwright  # noqa: E402
@@ -59,7 +61,7 @@ class _Handler(http.server.BaseHTTPRequestHandler):
 
 @pytest.fixture(scope="module")
 def url():
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
+    server = LocalServer(("127.0.0.1", 0), _Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     yield f"http://127.0.0.1:{server.server_port}/index.html"
     server.shutdown()
@@ -386,7 +388,9 @@ def test_a_dense_noisy_pattern_reads_as_one_band(page, module):
         for (let i = 3; i < px.length; i += 4) if (px[i] > 60) dark++;
         return dark / (w * h);
     }""", module)
-    assert filled > 0.5
+    # 0.025 with the fill taken out. The page's 1 px crosses cover 0.476 here on
+    # Windows, whose Chromium paints a slanted stroke fainter, and over 0.5 on a Mac
+    assert filled > 0.25
 
 
 def test_the_panes_fill_the_host_and_follow_it(page):

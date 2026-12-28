@@ -98,11 +98,18 @@ from .representation.subgroups import (
     _metric,
     _mm,
     _mv,
+    _NoExactSettingInEitherBasis,
     _NotIntegral,
     _q,
     _standardise,
 )
-from .symmetry import _closest_type, ita_standard_setting, resolve_group, unnamed_label
+from .symmetry import (
+    _closest_type,
+    cell_constraints,
+    ita_standard_setting,
+    resolve_group,
+    unnamed_label,
+)
 
 __all__ = ["StandardSetting", "change_basis", "enantiomorph_partner",
            "orthorhombic_relabellings", "standard_setting"]
@@ -241,11 +248,139 @@ def _refuse_frame_dependent(phase) -> None:
             f"moments, whose components are in the old axes")
 
 
-def _held(parameter, value: float):
-    """A transformed number: held, with no esd and no bound, since both were the old axis's."""
+def _moved(parameter, value: float, vary: bool | None, bounds=(-math.inf, math.inf)):
+    """A transformed number, with no esd, since that was the old axis's.
+
+    ``bounds`` are the new axis's.  The value is kept inside them, since the
+    round trip through the metric can put one that sat on its bound 1e-15 past.
+    """
+    lo, hi = bounds
     return parameter.model_copy(update={
-        "value": float(value), "vary": False, "expr": None, "stderr": None,
-        "min": -math.inf, "max": math.inf})
+        "value": min(max(float(value), lo), hi), "vary": vary, "expr": None, "stderr": None,
+        "min": lo, "max": hi})
+
+
+#: The two axes each cell angle and each U^ij lies between.
+_ANGLE_AXES = {"alpha": (1, 2), "beta": (0, 2), "gamma": (0, 1)}
+_U_AXES = {"u11": (0, 0), "u22": (1, 1), "u33": (2, 2), "u12": (0, 1), "u13": (0, 2), "u23": (1, 2)}
+
+
+def _axis_blocks(P) -> tuple[list[int], list[int]]:
+    """The block of each old axis and of each new one: axes P mixes share a block.
+
+    P is block diagonal up to a relabelling of the axes, so P⁻¹ has the same
+    blocks.  A signed permutation, or a supercell along the axes, has three.
+    """
+    old = [0, 1, 2]
+    for column in _columns(P):
+        mixed = {old[m] for m in range(3) if column[m] != 0}
+        old = [min(mixed) if b in mixed else b for b in old]
+    return old, [next(old[m] for m in range(3) if column[m] != 0) for column in _columns(P)]
+
+
+def _cell_groups(blocks: list[int]) -> dict:
+    """Cell parameter → the group of parameters a change of basis mixes it with.
+
+    A length or angle whose axes are only relabelled is on its own.  Two axes
+    mixed with each other mix their lengths, the angle between them and both
+    their angles to the third axis.
+    """
+    def key(*axes):
+        mixed = [blocks[m] for m in axes if blocks.count(blocks[m]) > 1]
+        return ("mixed", mixed[0]) if mixed else tuple(sorted(blocks[m] for m in axes))
+
+    return {**{n: key(m) for m, n in enumerate("abc")},
+            **{n: key(*axes) for n, axes in _ANGLE_AXES.items()}}
+
+
+def _cell_bounds(cell, P, ties) -> dict:
+    """The bounds of each new cell parameter that is one old one, relabelled.
+
+    A new axis along an old one has a multiple of its length, and two such axes
+    have the old angle or its supplement.  Any other number depends on several
+    old ones, so no box on one of them bounds it, and it is left out here.  A
+    tied parameter's bounds are those of the one it follows.
+    """
+    def box(name):
+        parameter = getattr(cell, ties.get(name, name))
+        return parameter.min, parameter.max
+
+    along = [[(m, float(v)) for m, v in enumerate(column) if v != 0] for column in _columns(P)]
+    out = {}
+    for name, axis in zip("abc", along, strict=True):
+        if len(axis) == 1:
+            (m, k), = axis
+            lo, hi = box("abc"[m])
+            out[name] = (lo * abs(k), hi * abs(k))
+    old_angle = {axes: name for name, axes in _ANGLE_AXES.items()}
+    for name, (i, j) in _ANGLE_AXES.items():
+        if len(along[i]) == len(along[j]) == 1:
+            (m, k), (n, q) = along[i][0], along[j][0]
+            lo, hi = box(old_angle[min(m, n), max(m, n)])
+            out[name] = (lo, hi) if k * q > 0 else (180.0 - hi, 180.0 - lo)
+    return out
+
+
+def _moving(names, basis) -> set[str]:
+    """The components a site-symmetry basis (one row per allowed direction) moves."""
+    return {n for k, n in enumerate(names) if any(row[k] != 0 for row in basis)}
+
+
+def _carried_settings(owner, old_groups: dict, new_groups: dict, moves: set, ties=None) -> dict:
+    """Each new parameter's refine setting, from the old parameters it is mixed with (WP-2341).
+
+    :func:`~rietx.schemas.common.combined_setting` over the old parameters in
+    the new one's group: fixed if any was fixed, else refined if any was set to
+    refine, else left to the plan.  The whole group shares one setting because
+    P⁻¹ mixes it too: with x′ = x − z and z′ = z, a fixed x still moves if z′ is
+    free.  A parameter symmetry fixes (not in ``moves``) never moves, so its
+    flag is not read unless its group holds nothing else, and a tied one
+    (``ties``) is read as the parameter it follows, as ``ParameterTable`` does.
+    """
+    from ..schemas.common import combined_setting
+
+    out = {}
+    for name, group in new_groups.items():
+        sources = [n for n, g in old_groups.items() if g == group]
+        sources = [n for n in sources if n in moves] or sources
+        out[name] = combined_setting(getattr(owner, (ties or {}).get(n, n)).vary for n in sources)
+    return out
+
+
+def _cell_ties(sg) -> tuple[dict, dict]:
+    """The setting's symmetry-fixed cell angles and its ties (follower → source).
+
+    Both are empty for an operation list in axes no table has, whose constraints
+    cannot be read; ``ParameterTable`` refuses that phase.
+    """
+    try:
+        constraints = cell_constraints(sg)
+    except ValueError:
+        return {}, {}
+    return constraints.fixed_angles, constraints.ties
+
+
+def _shared_by_ties(settings: dict, bounds: dict, ties: dict) -> None:
+    """Give the parameters the new setting ties one refine setting and one box, in place.
+
+    A fit reads the source's alone, so a fix or a bound that arrived on a
+    follower would be lost.  The setting is the ``combined_setting`` of the set.
+    The box is the intersection, over the members that have one: they are one
+    length (or angle), so a box on one is a box on all, also where the source is
+    itself a mix of old axes.  Every box holds its member's value, so two are
+    disjoint only by the values' rounding, or where the old cell broke its own
+    symmetry.  The gap between them is then the box.
+    """
+    from ..schemas.common import combined_setting
+
+    for source in set(ties.values()):
+        members = [source, *(n for n, s in ties.items() if s == source)]
+        setting = combined_setting(settings[n] for n in members)
+        boxes = [bounds[n] for n in members if n in bounds]
+        settings.update(dict.fromkeys(members, setting))
+        if boxes:
+            lo, hi = max(b[0] for b in boxes), min(b[1] for b in boxes)
+            bounds.update(dict.fromkeys(members, (min(lo, hi), max(lo, hi))))
 
 
 def change_basis(phase, P, p=(0, 0, 0), *, allow_inversion: bool = False):
@@ -258,7 +393,15 @@ def change_basis(phase, P, p=(0, 0, 0), *, allow_inversion: bool = False):
     column of P must be a lattice translation of the phase's group (centring
     vectors count), so the new cell is a cell of the crystal: a primitive
     rhombohedral cell of an R lattice, a C cell of an I-centred monoclinic one,
-    or a supercell, whose extra translations become centrings.
+    or a supercell, whose extra translations become centrings.  Two supercells
+    are refused.  One the group's rotations do not keep, such as 2a, b, c of a
+    cubic cell, raises "P does not carry … to integer rotations": in its axes
+    a rotation is no integer matrix, so the lattice is a subgroup's.  And
+    gemmi states a translation in 24ths (``gemmi.Op.DEN``), so a supercell
+    whose centrings, or whose screw and glide translations in the new axes,
+    need another denominator raises "translation 1/5 is not a multiple of
+    1/24": a 5×, 7× or 9× cell, an 8× c cell of P2₁/c (the c glide becomes
+    1/16) or a 3× c cell of P6₁22.
 
     What moves and how (ITA A1 § 2.1.3): the cell through G′ = PᵀGP; each
     listed atom's coordinates through x′ = P⁻¹(x − p), wrapped into [0, 1); an
@@ -272,9 +415,17 @@ def change_basis(phase, P, p=(0, 0, 0), *, allow_inversion: bool = False):
     rule :func:`~.symmetry.restate_in_hexagonal_axes` states for R → H, which
     this generalises).
 
-    Every transformed number is held, with no esd, expression or bound: a
-    coordinate or cell edge that was one parameter may now be a combination of
-    several, and the ties that made it so are not stated in the new axes.
+    Every transformed number loses its esd and expression: a coordinate or cell
+    edge that was one parameter may now be a combination of several.  A bound on
+    a cell parameter goes with it where P only relabels or multiplies its axes,
+    and is dropped where P mixes them.  Edges or angles the new setting ties share
+    one refine setting and the intersection of their bounds.  A bound on a coordinate or a U^ij, which
+    no fit reads, is dropped.
+    Its refine setting (``vary``) is carried.  Where P only relabels the axes
+    each number keeps its own.  Where P mixes axes, the numbers it mixes share
+    one: fixed if any of them was fixed, else refined if any was set to refine,
+    else left to the plan (:func:`_carried_settings`).  So a number the caller
+    fixed stays fixed, and one mixed with it becomes fixed too.
 
     det P < 0 is the mirror image: a phase's cell is right-handed by
     construction (Parthé & Gelato 1984 rule 1), so the result describes the
@@ -289,6 +440,7 @@ def change_basis(phase, P, p=(0, 0, 0), *, allow_inversion: bool = False):
     """
     from ..schemas.structure import AnisoU
     from .adp import reciprocal_axis_lengths, tensor_from_voigt, voigt_from_tensor
+    from .wyckoff import adp_basis, coordinate_basis, stabilizer_rotations
 
     P = _mat(P)
     p = tuple(_q(x) for x in p)
@@ -309,7 +461,7 @@ def change_basis(phase, P, p=(0, 0, 0), *, allow_inversion: bool = False):
                 f"{phase.space_group!r}: the new axes would not span a cell of the crystal")
     try:
         new_group = group.transformed(P, p)
-    except _NotIntegral as exc:  # pragma: no cover - lattice columns keep W integral
+    except _NotIntegral as exc:  # a lattice the rotations do not keep: 2a, b, c of a cubic cell
         raise ValueError(f"P does not carry {phase.space_group!r} to integer rotations") from exc
     ops = _all_operations(new_group)
     named = _named(ops)
@@ -347,10 +499,18 @@ def change_basis(phase, P, p=(0, 0, 0), *, allow_inversion: bool = False):
     angles = [float(np.degrees(np.arccos(np.clip(G_new[m, n] / (lengths[m] * lengths[n]), -1, 1))))
               for m, n in ((1, 2), (0, 2), (0, 1))]
     cell = phase.cell
+    sg = resolve_group(phase.space_group, phase.symmetry_operations)
+    old_blocks, new_blocks = _axis_blocks(P)
+    names = ("a", "b", "c", "alpha", "beta", "gamma")
+    fixed, ties = _cell_ties(sg)
+    settings = _carried_settings(cell, _cell_groups(old_blocks), _cell_groups(new_blocks),
+                                 {n for n in names if n not in fixed}, ties)
+    bounds = _cell_bounds(cell, P, ties)
+    # A 90° angle fixed in a list no table has is still read above, so it can fix a and b too.
+    _shared_by_ties(settings, bounds, _cell_ties(resolve_group(label, xyz))[1])
     new_cell = cell.model_copy(update={
-        "a": _held(cell.a, lengths[0]), "b": _held(cell.b, lengths[1]),
-        "c": _held(cell.c, lengths[2]), "alpha": _held(cell.alpha, angles[0]),
-        "beta": _held(cell.beta, angles[1]), "gamma": _held(cell.gamma, angles[2])})
+        n: _moved(getattr(cell, n), v, settings[n], bounds.get(n, (-math.inf, math.inf)))
+        for n, v in zip(names, (*lengths, *angles), strict=True)})
     old_six = (cell.a.value, cell.b.value, cell.c.value, cell.alpha.value, cell.beta.value,
                cell.gamma.value)
     new_six = (*[float(x) for x in lengths], *angles)
@@ -359,16 +519,24 @@ def change_basis(phase, P, p=(0, 0, 0), *, allow_inversion: bool = False):
 
     atoms = []
     for atom in phase.atoms:
-        x = Qf @ (np.array([atom.x.value, atom.y.value, atom.z.value]) - pf)
+        old_xyz = np.array([atom.x.value, atom.y.value, atom.z.value])
+        site = stabilizer_rotations(sg, old_xyz)
+        x = Qf @ (old_xyz - pf)
         x = x % 1.0
         x[x >= 1.0 - 1e-12] = 0.0
-        update = {"x": _held(atom.x, x[0]), "y": _held(atom.y, x[1]), "z": _held(atom.z, x[2])}
+        settings = _carried_settings(
+            atom, dict(zip("xyz", old_blocks)), dict(zip("xyz", new_blocks)),
+            _moving("xyz", coordinate_basis(site)))
+        update = {c: _moved(getattr(atom, c), v, settings[c])
+                  for c, v in zip("xyz", x, strict=True)}
         if atom.aniso is not None:
             ustar = np.asarray(tensor_from_voigt(atom.aniso.values())) * np.outer(astar_old, astar_old)
             u_new = voigt_from_tensor((Qf @ ustar @ Qf.T) / np.outer(astar_new, astar_new))
-            names = ("u11", "u22", "u33", "u12", "u13", "u23")
-            update["aniso"] = AnisoU(**{n: _held(getattr(atom.aniso, n), v)
-                                        for n, v in zip(names, np.asarray(u_new).tolist())})
+            groups = [{n: tuple(sorted(blocks[m] for m in axes)) for n, axes in _U_AXES.items()}
+                      for blocks in (old_blocks, new_blocks)]
+            settings = _carried_settings(atom.aniso, *groups, _moving(_U_AXES, adp_basis(site)))
+            update["aniso"] = AnisoU(**{n: _moved(getattr(atom.aniso, n), v, settings[n])
+                                        for n, v in zip(_U_AXES, np.asarray(u_new).tolist())})
         atoms.append(atom.model_copy(update=update))
 
     ratio = (math.sqrt(np.linalg.det(G_old)) / math.sqrt(np.linalg.det(G_new))) ** 2
@@ -494,15 +662,82 @@ def _eps(G: np.ndarray) -> float:
     return NIGGLI_EPS_RELATIVE * float(np.linalg.det(G)) ** (1.0 / 6.0)
 
 
+class _LostLattice(ValueError):
+    """:func:`_niggli`'s ``reduce_cell`` refused the metric's six numbers (#2283):
+    in float64 they no longer fix a lattice.  A subclass, so that
+    :func:`standard_setting` restates the refusal for its own caller without
+    catching any other ``ValueError`` that rule 3 might raise."""
+
+
 def _niggli(G: np.ndarray):
     from ..indexing.reduce import _basis_change, _cell_from_metric, reduce_cell
 
-    red = reduce_cell(_cell_from_metric(G), "P")
+    try:
+        red = reduce_cell(_cell_from_metric(G), "P")
+    except ValueError as error:
+        raise _LostLattice(str(error)) from error
     M = np.rint(_basis_change(red.change_of_basis)).astype(int)  # reduced rows = M · input rows
     P = _mat(M.T.tolist())
     if _det(P) < 0:  # -P is the same metric; for P1 and P-1 the same operation list
         P = tuple(tuple(-v for v in row) for row in P)
     return P
+
+
+def _too_oblique(phase, step: str = "setting") -> str:
+    """:func:`standard_setting`'s refusal when the phase's basis is too oblique
+    for float64 (#2283), naming the re-set to try and that its answer is to be
+    checked: a cell whose volume is finite but wrong is not caught here.
+
+    ``step`` says where the call failed: ``"setting"``, the probe failed in the
+    phase's own axes and on a reduced basis, or its averaged metric is not
+    positive definite; ``"cell"``, rule 3's Niggli reduction (triclinic groups)
+    refused the cell in the standard setting's axes.  The re-set is read off the phase's own cell, not the metric
+    averaged over its group: measured on three synthetic re-sets (C 1 2/c 1,
+    P m m m, I m m m, largest elements 153, 336 and 128), the cell reduces correctly
+    while the averaged metric, written back as six numbers, has a volume of
+    NaN.
+    """
+    from ..indexing.reduce import reduce_cell
+
+    if step == "cell":
+        head = (f"standard_setting: rule 3 cannot reduce the cell of {phase.space_group!r} in "
+                f"float64, which can happen where the basis is very oblique. ")
+    else:
+        head = (f"standard_setting: no exact standard setting for {phase.space_group!r}: the "
+                f"search failed in float64, in the phase's axes and on a reduced basis, which "
+                f"can happen where the basis is very oblique. ")
+    try:
+        reduce_cell(_six_numbers(phase), "P")  # as the caller wrote it, for the reason's text
+        P = _niggli(_phase_metric(phase))
+    except ValueError as error:
+        tail = (f"The phase's own cell fixes no lattice in float64, so no re-set can be read "
+                f"off it: restate the phase from its source. The reason given: {error}")
+    else:
+        P = [[int(v) for v in row] for row in P]
+        tail = (f"Re-set the phase to its reduced basis first: "
+                f"standard_setting(change_basis(phase, {P})). Check the cell it returns "
+                f"against the phase's source: the re-set is read off the same rounded "
+                f"numbers, and where they no longer fix the lattice it answers a wrong "
+                f"cell with nothing said.")
+    if step == "cell" and _keeps_its_axes(phase):
+        tail += (" Or keep the phase's own axes, with no rule-3 cell: "
+                 "standard_setting(phase, reduce_cell=False).")
+    return head + tail
+
+
+def _six_numbers(phase) -> tuple[float, ...]:
+    c = phase.cell
+    return tuple(float(getattr(c, k).value) for k in ("a", "b", "c", "alpha", "beta", "gamma"))
+
+
+def _keeps_its_axes(phase) -> bool:
+    """Whether ``standard_setting(phase, reduce_cell=False)`` answers with six finite
+    numbers, asked before :func:`_too_oblique` offers it."""
+    try:
+        kept = standard_setting(phase, reduce_cell=False)
+    except (ValueError, RuntimeError):
+        return False
+    return bool(np.all(np.isfinite(_six_numbers(kept.phase))))
 
 
 def _reset_monoclinic(G: np.ndarray):
@@ -679,7 +914,10 @@ def standard_setting(phase, *, origin_choice: int = 2, smaller_screw: bool = Fal
     """
     group = _group_of_phase(phase)
     G0 = _symmetrised(_phase_metric(phase), group)
-    number = _type_number(group, G0)
+    try:
+        number = _type_number(group, G0)
+    except _NoExactSettingInEitherBasis as error:
+        raise ValueError(_too_oblique(phase)) from error
     inverted = False
     target_number = number
     if smaller_screw:
@@ -696,7 +934,11 @@ def standard_setting(phase, *, origin_choice: int = 2, smaller_screw: bool = Fal
     work = group.transformed(P, p)
     if work.key() != target_key:
         Pf = _floats(P)
-        _, _, (P2, p2) = _standardise(work, Pf.T @ G0 @ Pf, 1, hall_number=_hall_number(target.xhm()))
+        try:
+            _, _, (P2, p2) = _standardise(work, Pf.T @ G0 @ Pf, 1,
+                                          hall_number=_hall_number(target.xhm()))
+        except _NoExactSettingInEitherBasis as error:
+            raise ValueError(_too_oblique(phase)) from error
         P, p = _compose(P, p, P2, p2)
     if group.transformed(P, p).key() != target_key:  # pragma: no cover - _standardise checked it
         raise RuntimeError(f"no exact standard setting for {phase.space_group!r}; this is a bug")
@@ -704,7 +946,10 @@ def standard_setting(phase, *, origin_choice: int = 2, smaller_screw: bool = Fal
     rule = "R2: setting only (reduce_cell=False)"
     if reduce_cell:
         Pf = _floats(P)
-        P3, p3, rule = _cell_rule(target_number, target.xhm(), Pf.T @ G0 @ Pf)
+        try:
+            P3, p3, rule = _cell_rule(target_number, target.xhm(), Pf.T @ G0 @ Pf)
+        except _LostLattice as error:  # rule 3(a)'s reduce_cell refused the cell
+            raise ValueError(_too_oblique(phase, "cell")) from error
         P, p = _compose(P, p, P3, p3)
         if group.transformed(P, p).key() != target_key:  # pragma: no cover - checked per rule
             raise RuntimeError(f"rule 3 left the setting of {phase.space_group!r}; this is a bug")

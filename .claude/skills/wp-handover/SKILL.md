@@ -313,6 +313,16 @@ re-reading its own diff.
       shift lead may also merge a PR its checks find clear-cut, under the
       user's standing permission of 2026-10-31
       (`~/Code/claude-config/skills/ghostshift/SKILL.md` §4).
+    - **Start the slow suite on the branch when the package changed** (ruled
+      2026-12-22, WP-2413): `git diff --name-only origin/main...HEAD --
+      src/rietx ':!src/rietx/gui'` prints something. Run
+      `gh workflow run nightly.yml --ref <branch> -f scope=branch` after the
+      final push, and put the run's URL in the PR body. GitHub does not show
+      it among the PR's checks, so the link is the only sign of it. It takes
+      1.3-4 h and the merge does not wait for it. A red result that is in
+      before the merge does stop it until someone has read the log. A later
+      push does not re-run it, unless that push changed the package. Where auto
+      mode refuses the command, say so in the report and go on.
     - **Then subscribe to it**, where `subscribe_pr_activity` exists (a cloud
       session; `ToolSearch` loads it). `.claude/hooks/pr_subscribe.py` puts
       the call, number filled in, in front of you after `gh pr ready`. From
@@ -328,7 +338,8 @@ re-reading its own diff.
     the next actions, then the PR URL, and that CI is the gate — the required checks run
     ruff plus the fast suite across the supported Pythons and a `[dev,jax]`
     job. Subscribed (step 11), say so; without the tool, offer to watch the
-    run rather than assuming. When you watch by polling, read
+    run rather than assuming. Name step 11's slow run too, where one started,
+    and offer to read its result. When you watch by polling, read
     state from `gh run list` (REST) rather than `gh pr checks` (GraphQL, which
     has 503'd through a GitHub incident while runs kept reporting), and read a
     sub-minute failure as one that never reached repo code. Only when step 10

@@ -115,8 +115,8 @@ def test_the_profile_coefficients_are_centidegrees(pbso4):
     The conversion is corroborated across two formats by a file this repo
     already holds: the ``.gpx`` of the same 11-BM instrument states ``U`` =
     1.163 where ``tests/data/11bm_gsas.prm`` states 1.163e-4 deg².  ``Zero`` is
-    deliberately absent from the map — GSAS-I writes it in centidegrees and
-    GSAS-II in degrees, so a shared conversion would be wrong for one of them.
+    deliberately absent from the map — a ``.gpx`` states it in degrees, where
+    GSAS-II's importer reads a GSAS-I ``ZERO`` as centidegrees.
     """
     terms = pbso4.histograms[0].by_name()
     assert terms["U"].refined and terms["V"].refined and terms["W"].refined
@@ -208,10 +208,13 @@ def test_to_structure_carries_the_flags_across(pbso4):
     assert phase.name == "PBSO4"
     assert phase.space_group == "P n m a"
     assert phase.cell.a.value == pytest.approx(8.4804429, abs=1e-6)
-    assert phase.cell.a.vary and phase.cell.b.vary and phase.cell.c.vary
+    # WP-2341 B2: the reader carries the file's flag again
+    assert phase.cell.a.vary is None and phase.cell.b.vary is None and phase.cell.c.vary is None
     assert len(phase.atoms) == 5
-    assert all(a.biso.vary for a in phase.atoms)
-    assert not any(a.occ.vary for a in phase.atoms)
+    # WP-2341 B2: the reader carries the file's flag again
+    assert all(a.biso.vary is None for a in phase.atoms)
+    # WP-2341 B2: the reader carries the file's flag again
+    assert all(a.occ.vary is None for a in phase.atoms)
 
 
 def test_uiso_becomes_biso(pbso4):
@@ -233,18 +236,20 @@ def test_the_x_flag_is_read_through_the_site_symmetry(pbso4):
     """
     structure = to_structure(pbso4)
     pb = structure.phases[0].atoms[0]
-    assert pb.x.vary and pb.z.vary
+    # WP-2341 B2: the reader carries the file's flag again
+    assert pb.x.vary is None and pb.z.vary is None
     refinement = rx.Refinement(structure, rx.Instrument.bragg_brentano())
     free = {row.path for row in refinement.parameters() if row.refinable}
-    assert any(p.startswith("phases.0.atoms.0.dof") for p in free)
+    assert any(p.startswith("phases.0.atoms.Pb1.dof") for p in free)
 
 
-def test_the_build_reports_what_it_did_not_take(pbso4):
-    """The phase scale is seeded, not converted, and the row says so."""
+def test_the_phase_scale_is_a_start_value_and_the_file_s_stays_on_the_model(pbso4):
+    """True of every build, so the docstring says it and no diagnostic does."""
     found: list = []
-    to_structure(pbso4, diagnostics=found)
-    codes = {d.code for d in found}
-    assert "GSAS2_GPX_SCALE_NOT_COMPARABLE" in codes
+    structure = to_structure(pbso4, diagnostics=found)
+    assert structure.phases[0].scale.value == 1e-3
+    assert not [d for d in found if "scale" in d.message]
+    assert all(h.scale is not None for h in pbso4.hap.values())
 
 
 # ------------------------------------------------------------- the second file
@@ -472,6 +477,31 @@ def test_a_global_nobody_vouched_for_refuses_the_whole_file(tmp_path):
     assert "ALLOWED_GLOBALS" in str(caught.value)
 
 
+def test_a_project_saved_by_the_packaged_gsas2_reads_as_the_older_one(tmp_path):
+    """GSAS-II became a package, so its classes pickle as ``GSASII.GSASIIobj``,
+    and numpy 2 names the masked array's module ``numpy.ma``.  A GLOBAL opcode
+    is two text lines, so respelling them in a vendored project is exactly what
+    the newer program writes."""
+    old = MAGNETIC.read_bytes()
+    new = old.replace(b"cGSASIIobj\n", b"cGSASII.GSASIIobj\n").replace(
+        b"cnumpy.ma.core\nMaskedArray\n", b"cnumpy.ma\nMaskedArray\n")
+    assert new.count(b"cGSASII.GSASIIobj\nG2VarObj\n") == 1
+    assert new.count(b"cnumpy.ma\nMaskedArray\n") == 1
+    path = tmp_path / "packaged.gpx"
+    path.write_bytes(new)
+    ours, theirs = read_gsas2_gpx(path), read_gsas2_gpx(MAGNETIC)
+    assert ours.constraints == theirs.constraints
+    assert ours.phases == theirs.phases
+
+
+@pytest.mark.parametrize("module", ["GSASII.GSASIIobj", "GSASIIobj"])
+def test_another_name_of_the_same_module_is_still_refused(tmp_path, module):
+    path = tmp_path / "other.gpx"
+    path.write_bytes(b"\x80\x02c" + module.encode() + b"\nLoadID\nq\x00.")
+    with pytest.raises(Gsas2GpxError, match=module + r"\.LoadID"):
+        read_gsas2_gpx(path)
+
+
 def test_a_refused_global_is_refused_even_after_good_items(tmp_path):
     """Half a project is not a model, so the file is refused entire."""
     path = tmp_path / "late.gpx"
@@ -585,6 +615,55 @@ def test_an_unclassified_tree_item_is_reported_not_dropped(tmp_path):
     tree.append([["Wombat data", {"nothing": True}]])
     model = read_gsas2_gpx(_write_gpx(tmp_path / "wombat.gpx", tree))
     assert any("Wombat data" in line for line in model.unsupported)
+
+
+def _sequential(payload: dict) -> list:
+    tree = _minimal_project()
+    tree.append([["Sequential results", payload]])
+    return tree
+
+
+def test_a_sequential_fit_s_answers_are_not_the_phases_read(tmp_path):
+    """GSAS-II's SeqRefine leaves the phases as they were, so a cell read from
+    one is the start model's.  An empty table is no sequential fit."""
+    for payload, level in (({"histNames": ["PWDR a.xye"]}, "warning"), ({}, "info")):
+        notes: list = []
+        model = read_gsas2_gpx(_write_gpx(tmp_path / f"{level}.gpx", _sequential(payload)),
+                               diagnostics=notes)
+        (note,) = notes
+        assert note.level == level and len(model.unsupported) == 1
+        assert (note.code == "GSAS2_GPX_SEQUENTIAL_NOT_READ") is bool(payload)
+
+
+def _restrained(**kinds) -> list:
+    tree = _minimal_project()
+    tree.append([["Restraints", {"widget": kinds}]])
+    return tree
+
+
+def test_only_a_restraint_that_held_something_is_reported(tmp_path):
+    """GSAS-II fills a phase's kinds with empty lists as the page is opened."""
+    opened = {"Bond": {"wtFactor": 1.0, "Range": 1.1, "Bonds": [], "Use": True},
+              "Angle": {"wtFactor": 1.0, "Range": 0.85, "Angles": [], "Use": True}}
+    off = {"Bond": {"wtFactor": 1.0, "Bonds": [["a", "b", 1.9, 0.01]], "Use": False}}
+    for name, kinds in (("opened", opened), ("off", off)):
+        notes: list = []
+        model = read_gsas2_gpx(_write_gpx(tmp_path / f"{name}.gpx", _restrained(**kinds)),
+                               diagnostics=notes)
+        assert notes == [] and model.unsupported == ()
+
+    held = {**opened, "Bond": {**opened["Bond"], "Bonds": [["a", "b", 1.9, 0.01]] * 3}}
+    tree = _restrained(**held)
+    tree.append([["Wombat data", {"nothing": True}]])
+    tree.append([["IMG a.tif", {}]])
+    notes = []
+    model = read_gsas2_gpx(_write_gpx(tmp_path / "held.gpx", tree), diagnostics=notes)
+    assert [(d.level, d.code) for d in notes] == [
+        ("info", "GSAS2_GPX_ITEM_NOT_READ"), ("warning", "GSAS2_GPX_RESTRAINT_NOT_CARRIED")]
+    assert "Wombat data" in notes[0].message and "IMG a.tif" in notes[0].message
+    assert "states restraints" not in notes[0].message
+    assert "phase 'widget': 3 Bonds" in notes[1].message
+    assert len(model.unsupported) == 3
 
 
 def test_an_item_with_no_label_is_reported_by_every_pass(tmp_path):
@@ -895,11 +974,46 @@ def test_an_unambiguous_symbol_says_nothing_about_its_setting(tmp_path):
 
 def test_the_phase_cif_says_what_it_could_not_state(tmp_path):
     diagnostics: list = []
-    rx.write_gsas2_phase_cif(_spinel(), tmp_path / "said.cif",
+    structure = _spinel()
+    structure.phases[0].extinction = rx.Parameter(value=0.1, min=0.0)
+    rx.write_gsas2_phase_cif(structure, tmp_path / "said.cif",
                              diagnostics=diagnostics)
     (row,) = [d for d in diagnostics if d.code == "GSAS2_CIF_FIELD_NOT_WRITTEN"]
     assert row.level == "warning"
-    assert "the refine flags" in row.message
+    assert "extinction" in row.message
+    assert "refine flags" not in row.message   # no phase CIF states them
+
+    # a model carrying nothing beyond what no CIF states writes in silence
+    # (WP-2006 Ruling 9)
+    quiet: list = []
+    rx.write_gsas2_phase_cif(_spinel(), tmp_path / "quiet.cif", diagnostics=quiet)
+    assert [d for d in quiet if d.code == "GSAS2_CIF_FIELD_NOT_WRITTEN"] == []
+
+
+def test_a_term_at_its_off_state_is_no_loss_to_the_phase_cif(tmp_path):
+    """r = 1, a texture of zeros and an extinction of zero change no pattern, so
+    neither the diagnostic nor the export dialog's lines name them."""
+    from rietx.io.projects.gsas2 import _carried_extras
+    from rietx.schemas.structure import (
+        PreferredOrientation,
+        SphericalHarmonicTexture,
+    )
+
+    structure = _spinel()
+    phase = structure.phases[0]
+    phase.extinction = rx.Parameter(value=0.0, min=0.0)
+    phase.texture = SphericalHarmonicTexture(
+        order=4, coefficients={"c4_0": rx.Parameter(value=0.0)})
+    assert _carried_extras(phase) == set()
+    found: list = []
+    rx.write_gsas2_phase_cif(structure, tmp_path / "off.cif", diagnostics=found)
+    assert [d for d in found if d.code == "GSAS2_CIF_FIELD_NOT_WRITTEN"] == []
+
+    phase.texture = None
+    phase.preferred_orientation = PreferredOrientation(axis=(1, 1, 1))
+    assert _carried_extras(phase) == set()
+    phase.preferred_orientation.r.value = 0.8
+    assert _carried_extras(phase) == {"preferred_orientation"}
 
 
 def test_the_phase_cif_refuses_a_non_finite_value(tmp_path):
@@ -983,7 +1097,7 @@ def test_a_substituted_ion_is_written_neutral_and_named(tmp_path, species,
     assert rx.Structure.from_cif(out).phases[0].atoms[0].species == back
     rows = [d for d in found if d.code == "GSAS2_CIF_SPECIES_WRITTEN_NEUTRAL"]
     assert [d.where for d in rows] == (
-        [["phases.0.atoms.0.species"]] if named else [])
+        [["phases.0.atoms.A1.species"]] if named else [])
 
 
 @pytest.mark.parametrize("species, respelled", [
@@ -1000,7 +1114,7 @@ def test_a_deuterium_site_is_named_with_gsas2s_own_b(species, respelled):
         assert rows == []
         return
     (row,) = rows
-    assert row.level == "info" and row.where == ["phases.0.atoms.0"]
+    assert row.level == "info" and row.where == ["phases.0.atoms.A1"]
     assert "6.681" in row.message and "6.671" in row.message
     assert ("respelled from 2H" in row.message) is respelled
 
@@ -1013,7 +1127,7 @@ def test_a_species_gsas2_would_import_as_another_element_is_refused(tmp_path,
                                                                     species, match):
     with pytest.raises(ValueError, match=match) as exc:
         rx.write_gsas2_phase_cif(_one_site(species), tmp_path / "bad.cif")
-    assert "phases.0.atoms.0 ('A1')" in str(exc.value)
+    assert "phases.0.atoms.A1 ('A1')" in str(exc.value)
     if "isotope" in match:
         assert "General" in str(exc.value) and "Isotope" in str(exc.value)
     assert not (tmp_path / "bad.cif").exists()
@@ -1047,6 +1161,9 @@ def test_a_rhombohedral_axes_phase_is_written_in_hexagonal_axes(tmp_path):
     rx.write_gsas2_phase_cif(rx.Structure(phases=[_corundum_type_rhombohedral()]),
                              out, diagnostics=found)
     [note] = [d for d in found if d.code == "GSAS2_CIF_RHOMBOHEDRAL_RESTATED"]
+    # a phase CIF states no refine flag and no scale, so it claims neither
+    assert note.level == "info"
+    assert "held" not in note.message and "scale" not in note.message
     assert note.where == ["phases.0"]
     text = out.read_text(encoding="utf-8")
     assert "R -3 c:H" in text and "_cell_angle_gamma 120" in text
@@ -1183,7 +1300,8 @@ def test_a_carried_texture_is_gsas2s_multiplier(tmp_path, case):
         assert named == set(case["noninvariant"])
         return
     assert "GSAS2_GPX_TEXTURE_CONVERTED" in {d.code for d in notes}
-    assert all(p.vary for p in phase.texture.coefficients.values())
+    # WP-2341 B2: the reader carries the file's flag again
+    assert all(p.vary is None for p in phase.texture.coefficients.values())
     p = _carried_p(phase, case["hkl"], cell)
     assert np.allclose(p, case["p"]["Bragg"], atol=2e-5)
     assert np.max(np.abs(p - 1.0)) > 1e-3  # the texture moved P, 50× the tolerance
@@ -1229,7 +1347,9 @@ def test_two_histograms_stating_one_texture_carry_it(tmp_path):
         "PWDR b.xye": ("Bragg-Brentano", _sh(4, {"C(2,0)": 0.3}, refined=True))})
     structure = to_structure(read_gsas2_gpx(_write_gpx(tmp_path / "two.gpx", tree)))
     (c,) = structure.phases[0].texture.coefficients.values()
-    assert c.value == pytest.approx(-0.15) and c.vary
+    assert c.value == pytest.approx(-0.15)
+    # WP-2341 B2: the reader carries the file's flag again
+    assert c.vary is None
 
 
 def test_a_numpy_integer_order_is_read(tmp_path):
@@ -1239,15 +1359,27 @@ def test_a_numpy_integer_order_is_read(tmp_path):
     assert model.hap[("widget", "PWDR a.xye")].texture.order == 4
 
 
-def test_a_cubic_order_2_entry_loses_nothing_and_says_so(tmp_path):
+@pytest.mark.parametrize("geometry", ["Bragg-Brentano", "Debye-Scherrer"])
+@pytest.mark.parametrize("coefficients", [{}, {"C(2,0)": 0.0}], ids=["empty", "zero"])
+def test_a_texture_that_is_one_everywhere_raises_nothing(tmp_path, geometry, coefficients):
+    """Order 5 and a θ-following sample angle are both reasons to drop a real texture."""
+    tree = _textured_project("P 4/m m m", (4.0, 4.0, 6.0, 90.0, 90.0, 90.0), {
+        "PWDR a.xye": (geometry, _sh(5, coefficients))})
+    notes: list = []
+    structure = to_structure(read_gsas2_gpx(_write_gpx(tmp_path / "f.gpx", tree)),
+                             diagnostics=notes)
+    assert structure.phases[0].texture is None
+    assert not [d for d in notes if d.code.startswith("GSAS2_GPX_TEXTURE")]
+
+
+def test_a_cubic_order_2_entry_loses_nothing_and_raises_nothing(tmp_path):
     tree = _textured_project("P m -3 m", (4.0, 4.0, 4.0, 90.0, 90.0, 90.0), {
         "PWDR c.xye": ("Bragg-Brentano", _sh(2, {}))})
     notes: list = []
     structure = to_structure(read_gsas2_gpx(_write_gpx(tmp_path / "c.gpx", tree)),
                              diagnostics=notes)
     assert structure.phases[0].texture is None
-    (note,) = [d for d in notes if d.code == "GSAS2_GPX_TEXTURE_NOT_CARRIED"]
-    assert note.level == "info"
+    assert not [d for d in notes if d.code.startswith("GSAS2_GPX_TEXTURE")]
 
 
 # ------------------------------------------- a .gpx histogram as a pattern (WP-1943)
@@ -1301,7 +1433,7 @@ def test_each_histogram_reads_whole_and_an_unchosen_scan_is_refused():
     assert (xray.metadata["wavelength"], xray.metadata["wavelength_alpha2"]) == (
         "1.5405", "1.5443")
     assert xray.metadata["format"] == "gsas2_gpx" and xray.metadata["scan"] == "1"
-    with pytest.raises(ValueError, match="scan=2 is not one of them"):
+    with pytest.raises(ValueError, match="numbered 0 to 1; scan=2 is not one of them"):
         rx.read_pattern(PBSO4, scan=2)
 
 
@@ -1457,6 +1589,10 @@ def test_both_readers_build_excluded_regions_with_one_public_helper():
     mask = np.array([False, True, False, True, True])
     assert base.excluded_runs(tt, mask) == [pytest.approx((10.05, 10.15)),
                                             pytest.approx((10.3, 10.55))]
+    # a run starting at the scan's first point has no neighbour below it, so its
+    # lower edge is half the first step below the data
+    first = np.array([True, False, False, False])
+    assert base.excluded_runs(tt[:4], first) == [pytest.approx((9.95, 10.05))]
 
 
 def test_a_project_can_point_at_a_gpx_histogram(tmp_path):
@@ -1489,6 +1625,38 @@ def test_a_negative_zero_weight_is_a_zero_weight(tmp_path):
     assert [d.code for d in found] == ["PATTERN_ZERO_WEIGHT_EXCLUDED"]
 
 
+def test_an_empty_channel_of_zero_weight_carries_a_sigma_of_one(tmp_path):
+    """√max(y, 1) at the floor: the excluded point keeps the Poisson fallback's
+    own σ, so clearing the region weights it as every other empty channel."""
+    from tests.writers_xrd import write_gpx
+
+    x = 10.0 + 0.02 * np.arange(12)
+    y = 500.0 + np.arange(12) % 7
+    w = 1.0 / y
+    y[4] = w[4] = 0.0
+    pat = rx.read_pattern(write_gpx(tmp_path / "a.gpx", [dict(x=x, y=y, w=w)]))
+    assert pat.sigma[4] == 1.0
+    assert pat.sigma[3] == pytest.approx(math.sqrt(y[3]))
+
+
+def test_a_refined_wavelength_is_read_at_its_current_value(tmp_path):
+    """An ``Instrument Parameters`` entry is ``[original, current, flag]``; the
+    pattern records the current one, for a single line and for a doublet."""
+    from tests.writers_xrd import write_gpx
+
+    x = 10.0 + 0.02 * np.arange(12)
+    y = 500.0 + np.arange(12) % 7
+    pat = rx.read_pattern(write_gpx(tmp_path / "one.gpx", [
+        dict(x=x, y=y, w=1.0 / y, instrument={"Lam": [1.54, 1.5406, True]})]))
+    assert pat.metadata["wavelength"] == "1.5406"
+    doublet = {"Lam1": [1.54, 1.5405, True], "Lam2": [1.544, 1.5443, True],
+               "I(L2)/I(L1)": [0.0, 0.5, True]}
+    pat = rx.read_pattern(write_gpx(tmp_path / "two.gpx", [
+        dict(x=x, y=y, w=1.0 / y, instrument=doublet)]))
+    assert (pat.metadata["wavelength"], pat.metadata["wavelength_alpha2"]) == (
+        "1.5405", "1.5443")
+
+
 def test_a_histogram_with_nothing_left_to_fit_is_refused(tmp_path):
     from tests.writers_xrd import write_gpx
 
@@ -1509,3 +1677,62 @@ def test_a_tof_histogram_lists_no_two_theta_span():
     scans = list_scans(SETTING)
     assert all(s.two_theta_range == (0.0, 0.0) for s in scans)
     assert all("time-of-flight" in s.label for s in scans)
+
+
+@pytest.mark.parametrize("index,label", [
+    (0, "PWDR PBSO4.CWN Bank 1"), (1, "PWDR PBSO4.XRA Bank 1")])
+def test_an_empty_histogram_title_falls_back_to_the_tree_label(index, label):
+    """GSAS-II writes ``histTitle: ''`` by default, as both PbSO₄ histograms
+    do, so the fallback has to fire on ``''`` and not only on an absent title
+    (review of #1482, follow-up 2)."""
+    data0, _arrays, _hist = _stored(PBSO4, index)
+    assert data0["histTitle"] == ""
+    assert rx.read_pattern(PBSO4, scan=index).metadata["title"] == label
+
+
+@pytest.mark.parametrize("stated,expected", [
+    (None, "PWDR synth0.xye Bank 1"), ("", "PWDR synth0.xye Bank 1"),
+    ("   ", "PWDR synth0.xye Bank 1"), (" run 7 ", "run 7")])
+def test_a_stated_title_is_kept_and_a_blank_one_is_the_label(tmp_path, stated,
+                                                             expected):
+    from tests.writers_xrd import write_gpx
+
+    x = 10.0 + 0.02 * np.arange(12)
+    y = 500.0 + np.arange(12) % 7
+    h = dict(x=x, y=y, w=1.0 / y)
+    if stated is not None:
+        h["title"] = stated
+    pat = rx.read_pattern(write_gpx(tmp_path / "a.gpx", [h]))
+    assert pat.metadata["title"] == expected
+
+
+@pytest.mark.parametrize("calc", [["n/a"] * 12, [{}] * 12],
+                         ids=["text", "object"])
+def test_an_unreadable_calc_refuses_neither_the_pattern_nor_the_count(tmp_path,
+                                                                      calc):
+    """``calc`` is GSAS-II's last answer, not the measurement, so one that
+    cannot become float costs only itself (review of #1482, follow-up 3)."""
+    from rietx.io.projects.gsas2 import histogram_arrays, powder_items
+    from tests.writers_xrd import write_gpx
+
+    x = 10.0 + 0.02 * np.arange(12)
+    y = 500.0 + np.arange(12) % 7
+    path = write_gpx(tmp_path / "a.gpx", [dict(x=x, y=y, w=1.0 / y, calc=calc)])
+    arrays = histogram_arrays(powder_items(path)[0][1])
+    assert arrays is not None and arrays.calc is None
+    assert len(rx.read_pattern(path).two_theta) == 12
+    assert read_gsas2_gpx(path).histograms[0].n_points == 12
+
+
+def test_a_y_of_another_size_refuses_the_pattern_but_not_the_count(tmp_path):
+    """The pattern read needs x, y and w of one size; the project model's
+    point count is the stored abscissa's, as it was before WP-1943 (review of
+    #1482, follow-up 3)."""
+    from tests.writers_xrd import write_gpx
+
+    x = 10.0 + 0.02 * np.arange(12)
+    y = 500.0 + np.arange(11) % 7
+    path = write_gpx(tmp_path / "a.gpx", [dict(x=x, y=y, w=np.ones(12))])
+    assert read_gsas2_gpx(path).histograms[0].n_points == 12
+    with pytest.raises(ValueError, match="three equal-length arrays"):
+        rx.read_pattern(path)

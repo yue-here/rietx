@@ -22,13 +22,17 @@ WP handover log), because none of the five was visible by reading the code.
 
 from __future__ import annotations
 
+import dataclasses
+
 import numpy as np
 import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
+import rietx as rx
 from rietx import Instrument, PatternData, fit_peaks, pick_peaks
 from rietx.crystallography.lattice import d_spacings
+from rietx.indexing import peakfit
 from rietx.indexing.diagnostics import peak_diagnostics
 from rietx.indexing.peakfit import GroupFit, _fit_at, _GroupModel, fit_group
 from rietx.indexing.peaks import (
@@ -41,6 +45,7 @@ from rietx.indexing.peaks import (
     predicted_fwhm,
 )
 from rietx.indexing.pick import _not_separable
+from rietx.model import compiled
 from rietx.model.corrections import lorentz_polarization
 from rietx.model.forward import compile_model
 from rietx.params.vector import ParameterTable
@@ -311,6 +316,106 @@ def test_group_jacobian_matches_finite_differences(label, instrument, positions)
     scale = np.maximum(np.abs(fd).max(axis=0), 1e-12)
     err = np.abs(ana - fd).max(axis=0) / scale
     assert err.max() < 5e-5, f"{label}: worst column {err.argmax()} off {err.max():.2e}"
+
+
+@pytest.mark.skipif(not compiled.available(), reason="no rietx-kernels wheel")
+@pytest.mark.parametrize("axial", [(0.0, 0.0), (0.02, 0.02), (0.03, 0.01)])
+def test_the_kernels_draw_the_shapes_the_numpy_loop_draws(axial):
+    """Two lines, two components, and a second emission line past 180° in one
+    of them; the loop over :meth:`_GroupModel._shape_terms` is the oracle."""
+    instrument = _instrument(axial=axial)
+    top = 2 * np.degrees(np.arcsin(instrument.source.lines[0].wavelength.value
+                                   / instrument.source.lines[1].wavelength.value))
+    for positions in ([30.0, 30.1], [top - 0.1, top + 0.05]):
+        *_, m, p = _toy_group(instrument, positions)
+        gg, gl, pos, _inten = m.unpack(p * 1.0002)
+        w1, w2 = m._widths(gg, gl)
+        planes = m._compiled_shapes(pos, w1, w2)
+        loop = [m._shape_terms(j, il, float(pos[j]), w1, w2)
+                for j in range(m.n) for il in range(len(m.lam))]
+        for got, want in zip(planes, zip(*loop, strict=True), strict=True):
+            want = np.array(want)
+            # the node vectors' own difference over 1e-5 deg carries the
+            # position column's rounding, so its bound is the larger
+            np.testing.assert_allclose(got, want, rtol=0,
+                                       atol=1e-8 * np.abs(want).max())
+        assert np.any(loop[0][0])
+
+
+# ----------------------------------------------------------------------
+# A caller's own positions are solved to the end; detection's proposals are not
+# ----------------------------------------------------------------------
+def _three_seeds_on_one_line():
+    """One noisy line under three seeds: a valley TRF crawls along."""
+    instrument = _instrument(axial=(0.02, 0.02))
+    det, grp, *_ = _toy_group(instrument, [40.0])
+    det.intensity[:] += (np.sqrt(det.intensity)
+                         * np.random.default_rng(4).standard_normal(len(det.sigma)))
+    return det, grp, instrument, np.array([39.95, 40.0, 40.05])
+
+
+def test_a_callers_positions_are_finished_by_the_second_driver(monkeypatch):
+    """The LM driver takes over from TRF's point and lands on TRF's own answer."""
+    det, grp, instrument, seeds = _three_seeds_on_one_line()
+    calls = []
+    real = peakfit.minimize
+    monkeypatch.setattr(peakfit, "minimize",
+                        lambda *a, **k: calls.append(1) or real(*a, **k))
+    slow = _fit_at(det, grp, instrument, seeds)
+    assert not calls and slow.converged
+    quick = peakfit.fit_group_at(det, grp, instrument, seeds)
+    assert calls and quick.converged
+    assert quick.chi2_red == pytest.approx(slow.chi2_red, rel=1e-8)
+    for name in ("two_theta", "intensity"):
+        moved = np.abs(getattr(quick, name) - getattr(slow, name))
+        assert np.all(moved < 0.05 * getattr(slow, name + "_esd")), name
+    np.testing.assert_allclose(quick.two_theta_esd, slow.two_theta_esd, rtol=0.05)
+
+
+def test_a_solve_the_first_driver_ends_never_meets_the_second(monkeypatch):
+    det, grp, instrument, _seeds = _three_seeds_on_one_line()
+    monkeypatch.setattr(peakfit, "minimize",
+                        lambda *a, **k: pytest.fail("TRF had converged"))
+    assert peakfit.fit_group_at(det, grp, instrument, np.array([40.01])).converged
+
+
+def test_detection_keeps_the_one_driver(monkeypatch):
+    """A finished trial can earn a component a budget-bound one did not."""
+    det, grp, instrument, seeds = _three_seeds_on_one_line()
+    grp.seed_two_theta, grp.from_shoulder = seeds, np.zeros(3, dtype=bool)
+    monkeypatch.setattr(peakfit, "minimize",
+                        lambda *a, **k: pytest.fail("detection finished a solve"))
+    monkeypatch.setattr(peakfit, "TRF_EVALUATIONS", 1)
+    assert peakfit.fit_group(det, grp, instrument).n >= 1
+
+
+def test_two_components_on_one_position_are_unmeasured():
+    """At one position they are one line, and no split of it is a measurement."""
+    instrument = _instrument()
+    det, grp, *_ = _toy_group(instrument, [40.0])
+    seeds = np.array([40.0, 40.0 + 1e-12])
+    fit = peakfit.fit_group_at(det, grp, instrument, seeds)
+    assert abs(np.diff(fit.two_theta)[0]) < 1e-9
+    assert np.all(np.isinf(fit.two_theta_esd)) and np.all(np.isinf(fit.intensity_esd))
+    assert fit.intensity.sum() == pytest.approx(2.0e4, rel=1e-3)
+
+
+def test_a_line_beside_an_empty_component_never_reads_as_measured():
+    """One of these starts gave ±75° at I/σ 1.9 and a usable line (WP-2347).
+
+    The empty component's column makes the normal matrix singular to rounding.
+    Whether the inverse keeps or cuts that direction is chance, start by start.
+    """
+    from tests.test_acceptance_qpa_roundrobin import DATA as QARR
+    from tests.test_acceptance_qpa_roundrobin import qarr_instrument
+
+    path = QARR / "zircon.prn"
+    if not path.is_file():
+        pytest.skip("IUCr round-robin zircon pattern not present")
+    data = rx.read_pattern(path)
+    for k in range(24):
+        for p in fit_peaks(data, qarr_instrument(), [104.14, 104.1575 + 1e-4 * k]).peaks:
+            assert "position_unmeasured" in p.flags and not p.usable, (k, p)
 
 
 def test_recovered_positions_and_esds_on_a_clean_group():
@@ -721,6 +826,111 @@ def test_contamination_line_is_flagged_not_subtracted():
     assert "PEAK_CONTAMINATION_LINE" in {d.code for d in peaks.diagnostics}
 
 
+@pytest.fixture(scope="module")
+def leaking():
+    """CPD fluorite with a Kβ image of the whole pattern at 12 %."""
+    from tests.test_acceptance_qpa_roundrobin import DATA as QARR
+    from tests.test_background_auto import _dope_ghost
+
+    path = QARR / "fluorite.prn"
+    if not path.exists():
+        pytest.skip("IUCr QPA round-robin dataset not present")
+    doped, _ = _dope_ghost(rx.read_pattern(path), 1.54056, 1.3922340, height=0.12)
+    return doped, rx.Instrument.bragg_brentano(radiation="CuKa")
+
+
+def _contamination(diagnostics):
+    return [d for d in diagnostics if d.code == "PEAK_CONTAMINATION_LINE"]
+
+
+def _cubic():
+    from rietx.indexing import SearchSpec
+    # a small box round fluorite (163 Å³): the claims here are about the lines
+    return SearchSpec(systems=("cubic",), centrings={"cubic": ("F",)},
+                      max_volume=200.0)
+
+
+def test_the_left_out_lines_come_with_evidence_and_the_way_back(leaking):
+    """An agent reading only the output can say which lines went, on what
+    evidence, and which call keeps them (Yue, 2026-12-22, WP-2007)."""
+    data, instrument = leaking
+    peaks = pick_peaks(data, instrument)
+    ghosts = [p for p in peaks.peaks if "ghost_kbeta" in p.flags]
+    assert len(ghosts) >= 5
+    (d,) = _contamination(peaks.diagnostics)
+    assert len(d.where) == len(ghosts)
+    assert all("Kβ copy of" in w and "of its intensity" in w for w in d.where)
+    assert "strongest reflections searched carry one" in d.message
+    assert "flag_contamination=False" in d.suggestion
+    assert "kbeta = 'monochromator'" in d.suggestion
+
+    result = rx.index_pattern(data=data, instrument=instrument, spec=_cubic(),
+                              validate=False)
+    assert _contamination(result.diagnostics) == [d]
+
+
+def test_flag_contamination_false_keeps_every_line_on_every_entry_point(leaking):
+    data, instrument = leaking
+    kept = pick_peaks(data, instrument, flag_contamination=False)
+    assert not _contamination(kept.diagnostics)
+    flagged = pick_peaks(data, instrument)
+    assert len(kept.usable()) > len(flagged.usable())
+
+    named = [p.two_theta for p in flagged.usable()]
+    named += [p.two_theta for p in flagged.peaks if "ghost_kbeta" in p.flags]
+    assert _contamination(rx.fit_peaks(data, instrument, named).diagnostics)
+    assert not _contamination(rx.fit_peaks(
+        data, instrument, named, flag_contamination=False).diagnostics)
+
+    result = rx.index_pattern(data=data, instrument=instrument, spec=_cubic(),
+                              engines=["dichotomy"], validate=False,
+                              flag_contamination=False)
+    assert not _contamination(result.diagnostics)
+    assert result.candidates[0].n_lines == len(kept.usable())
+
+    mono = instrument.model_copy(deep=True)
+    mono.source.kbeta = "monochromator"
+    assert not _contamination(pick_peaks(data, mono).diagnostics)
+    # the declaration reaches a pick and never a list already picked, so the
+    # suggestion says to pick again
+    stale = rx.index_pattern(flagged, data=data, instrument=mono, spec=_cubic(),
+                             engines=["dichotomy"], validate=False)
+    (d,) = _contamination(stale.diagnostics)
+    assert "pick the peaks again" in d.suggestion
+
+
+def test_the_switch_beside_a_picked_list_is_refused(leaking):
+    """The likeliest misuse: the list already carries the choice."""
+    data, instrument = leaking
+    peaks = pick_peaks(data, instrument)
+    with pytest.raises(ValueError, match=r"pick_peaks\(data, instrument, "
+                                         r"flag_contamination=False\)"):
+        rx.index_pattern(peaks, flag_contamination=False)
+
+
+def test_a_line_flagged_with_no_parent_is_named_by_its_position():
+    """An edited list, or a hand flag, has no matching copy to quote."""
+    from rietx.indexing.diagnostics import contamination_diagnostics
+
+    peaks = rx.PeakList.from_positions([21.07, 26.22, 27.22], 1.5406)
+    peaks.peaks[1].flags.append("ghost_kbeta")
+    (d,) = contamination_diagnostics(peaks)
+    assert len(d.where) == 1 and "26.2200" in d.where[0]
+    assert "Kβ copy" in d.where[0] and "copy of" not in d.where[0]
+
+
+def test_a_line_that_copies_two_reflections_is_counted_once():
+    """One line can sit at one parent's Kβ position and another's W Lα one."""
+    from rietx.indexing.diagnostics import contamination_diagnostics
+
+    peaks = rx.PeakList.from_positions([21.07, 26.22, 27.22], 1.5406)
+    peaks.peaks[1].flags += ["ghost_kbeta", "ghost_tungsten"]
+    (d,) = contamination_diagnostics(peaks)
+    assert len(peaks.peaks) - len(peaks.usable()) == 1
+    assert d.message.startswith("1 line(s) are left out")
+    assert len(d.where) == 2, "each copy keeps its own evidence"
+
+
 def test_unmodelled_axial_asymmetry_is_flagged():
     """FCJ is applied at the *declared* apertures.  Pick a pattern that has real
     axial asymmetry with an instrument that declares none and the odd-cubic
@@ -1033,8 +1243,29 @@ def test_a_position_in_a_gap_is_refused_rather_than_fitted():
     data = PatternData(two_theta=grid.tolist(),
                        intensity=(np.zeros_like(grid) + 100.0).tolist())
     det = detect_peaks(data, ins)
-    with pytest.raises(ValueError, match="channel.*that is a gap"):
+    with pytest.raises(ValueError, match="only 0 channel.*look for a gap"):
         group_at(det, np.array([40.0]), ins)
+
+
+@pytest.mark.parametrize("positions, n_par", [([25.0], 4), ([24.95, 25.05], 6)])
+def test_a_window_needs_as_many_channels_as_its_fit_has_parameters(positions, n_par):
+    """Two shared widths, and a position and an intensity per component."""
+    ins = _instrument()
+    grid = np.arange(20.0, 30.0, STEP)
+    data = PatternData(two_theta=grid.tolist(),
+                       intensity=(np.zeros_like(grid) + 100.0).tolist())
+    det = detect_peaks(data, ins)
+    whole = group_at(det, np.array(positions), ins)
+    outside = np.r_[grid[:whole.i0], grid[whole.i1:]]
+
+    def holding(n):
+        inside = grid[whole.i0:whole.i1][:n]
+        return dataclasses.replace(det, two_theta=np.sort(np.r_[outside, inside]))
+
+    group = group_at(holding(n_par), np.array(positions), ins)
+    assert group.i1 - group.i0 == n_par
+    with pytest.raises(ValueError, match=f"only {n_par - 1} channel.*the {n_par} parameters"):
+        group_at(holding(n_par - 1), np.array(positions), ins)
 
 
 def test_two_named_positions_share_one_window():
@@ -1071,7 +1302,7 @@ def _doubled(ins: Instrument, shift: int = 5, seed: int = 11):
     LaB6 resolves, so nothing in the plain pattern makes a group of two, and
     the case ``fit_peaks`` has to get right is precisely a window holding more
     components than the caller named.  0.05° is the narrow band where detection
-    sees two maxima (past ``PEAK_DETECT_SEPARATION_FWHM_FRAC``) and grouping
+    sees two maxima and grouping
     still puts them in one window (inside ``PAWLEY_OVERLAP_FWHM_FRAC``).
     """
     y, grid, _truth = _forward(ins)
@@ -1181,7 +1412,7 @@ def test_fit_peaks_refuses_a_position_in_a_gap_by_name():
                            np.arange(50.0, 60.0, STEP)])
     data = PatternData(two_theta=grid.tolist(),
                        intensity=(np.zeros_like(grid) + 100.0).tolist())
-    with pytest.raises(ValueError, match="that is a gap"):
+    with pytest.raises(ValueError, match="look for a gap"):
         fit_peaks(data, ins, [40.0])
 
 

@@ -12,8 +12,7 @@ Two starting states are swept: a wide window with the two sides beside each
 other, and a narrow one below the one-column threshold, where they stack.
 
 Driven through playwright, which is not a dependency, so the module skips where
-the package or a cached chromium is missing, as its siblings do. That includes
-CI.
+the package or a cached chromium is missing, as its siblings do.
 """
 
 from __future__ import annotations
@@ -23,7 +22,6 @@ import re
 import pytest
 
 from rietx.gui import GuiSession
-from rietx.gui.textdoc import TICKED_WORD
 from tests.test_gui_server import Client, _project, _start, _wait_idle
 
 playwright = pytest.importorskip("playwright")
@@ -52,7 +50,7 @@ def _serve(tmp_path_factory, name: str):
     project = _project(tmp_path_factory.mktemp(name) / "sample.rex", data)
     session = GuiSession(project, state_dir=tmp_path_factory.mktemp(f"{name}-state"))
     httpd = _start(session)
-    client = Client(httpd.server_address[1])
+    client = Client(httpd.server_address[1], httpd.key.value)
     status, run = client.post("/api/run", {"kind": "stage", "stage": {
         "name": "scale", "turn_on": ["phases.*.scale"], "max_iter": 5}})
     assert status == 200, run
@@ -65,7 +63,7 @@ def gui(tmp_path_factory):
     """A project with one fitted stage, served as ``rietx gui`` serves it."""
     httpd, client = _serve(tmp_path_factory, "layout")
     try:
-        yield f"http://127.0.0.1:{httpd.server_address[1]}/", client
+        yield httpd.link, client
     finally:
         httpd.shutdown()
 
@@ -92,6 +90,75 @@ def _keep_no_edits(page) -> None:
     """
     page.route("**/api/recovery", lambda route: route.fulfill(
         status=200, content_type="application/json", body='{"draft": null}'))
+
+
+def _keep_choosers(page) -> None:
+    """Have the browser report file choosers from the page's start.
+
+    Playwright turns the report on when the first listener arrives, and does not
+    wait for the browser to do it. ``expect_file_chooser`` alone adds its listener
+    just before the click, so on a slow machine the click opens the browser's own
+    dialog first and the test waits 30 s for nothing (the nightlies of 2026-12;
+    at 20× CPU throttling 7 clicks of 7, and none of 12 with this listener).
+    """
+    page.on("filechooser", lambda chooser: None)
+
+
+#: What the shown graph's title line cuts (WP-2368): a control or a word whose
+#: ink leaves the line or the graphs, a control whose ends another element
+#: covers, and the Background graph's state word where it is wider than its box.
+#: A title may end in an ellipsis (`gui/STYLE.md` § Layout), so none is
+#: measured. `scrollWidth` cannot say any of it (root CLAUDE.md).
+CUT = """() => {
+  const head = [...document.querySelectorAll('section.graphs .ghead')].find((e) => e.offsetParent);
+  const line = head.getBoundingClientRect(), pane = head.closest('section').getBoundingClientRect();
+  const ink = (n) => { const r = document.createRange(); r.selectNodeContents(n); return r.getBoundingClientRect(); };
+  const whole = (r) => r.left >= Math.max(line.left, pane.left) && r.right <= Math.min(line.right, pane.right)
+    && r.top >= line.top && r.bottom <= line.bottom;
+  const cut = [], title = head.querySelector('.gtitle');
+  // a choice keeps both its forms in the page, one of them hidden
+  const seen = (e) => e.checkVisibility({visibilityProperty: true});
+  for (const b of head.querySelectorAll('.gctl button, .gctl select, .gctl label')) {
+    if (!seen(b)) continue;
+    const r = b.getBoundingClientRect(), y = (r.top + r.bottom) / 2;
+    if (!whole(r) || ![r.left + 2, r.right - 2].every((x) => b.contains(document.elementFromPoint(x, y))))
+      cut.push(b.getAttribute('aria-label') ?? b.textContent.trim());
+  }
+  const words = document.createTreeWalker(head.querySelector('.gctl'), NodeFilter.SHOW_TEXT);
+  while (words.nextNode())
+    if (words.currentNode.data.trim() && seen(words.currentNode.parentElement) && !words.currentNode.parentElement.closest('select')
+        && !whole(ink(words.currentNode))) cut.push(words.currentNode.data.trim());
+  const state = head.closest('.bggraph') && title.querySelector(':scope > :only-child');
+  if (state && ink(state).right > title.getBoundingClientRect().right) cut.push(state.textContent);
+  return cut; }"""
+
+
+#: Each choice on the shown graph's title line, by name: "menu" where it is
+#: folded into its menu button, else "buttons" (`next/Choice.svelte`).
+FORMS = """() => Object.fromEntries([...document.querySelectorAll('section.graphs .ghead .choice')]
+  .filter((c) => c.checkVisibility()).map((c) => [c.querySelector('[role=group]').getAttribute('aria-label'),
+    c.querySelector('.mbtn').checkVisibility({visibilityProperty: true}) ? 'menu' : 'buttons']))"""
+
+#: The shown graph's title line's height.
+LINE = """() => [...document.querySelectorAll('section.graphs .ghead')]
+  .find((e) => e.offsetParent).getBoundingClientRect().height"""
+
+
+def _choose(page, label: str, option: str) -> None:
+    """Pick ``option`` (as the menu words it) with real clicks, in either form."""
+    if page.evaluate(FORMS)[label] == "buttons":
+        page.get_by_role("group", name=label, exact=True).get_by_role("button", name=option, exact=True).click()
+        return
+    page.locator("section.graphs").get_by_role("button", name=f"{label}: ").click()
+    page.get_by_role("menuitemradio", name=option, exact=True).click()
+
+
+def _chosen(page, label: str) -> str:
+    """The option ``label`` reads, in either form."""
+    if page.evaluate(FORMS)[label] == "menu":
+        return page.locator("section.graphs").get_by_role("button", name=f"{label}: ").get_attribute("aria-label")[len(label) + 2:]
+    on = page.get_by_role("group", name=label, exact=True).locator('[aria-pressed="true"]')
+    return on.get_attribute("aria-label") or on.text_content().strip()
 
 
 def _frames(page, n: int = 3) -> None:
@@ -138,6 +205,31 @@ NEXT_LANDMARKS = [
 ]
 
 
+def _count_requests(page) -> None:
+    """Keep ``page.unanswered``, the API requests sent and not yet answered. The
+    event stream stays open by design, so it is not one."""
+    page.unanswered = 0
+
+    def add(n):
+        def one(request):
+            if "/api/" in request.url and "/api/events" not in request.url:
+                page.unanswered += n
+        return one
+
+    page.on("request", add(1))
+    page.on("requestfinished", add(-1))
+    page.on("requestfailed", add(-1))
+
+
+def _answered(page) -> None:
+    """Wait until the page has drawn every answer it asked for."""
+    for _ in range(500):
+        _frames(page)
+        if not page.unanswered:
+            return
+    raise AssertionError(f"{page.unanswered} API requests never answered")
+
+
 def _open_next(browser, url: str, width: int, height: int = 900, scale: float = 1, script: str = ""):
     page = browser.new_page(viewport={"width": width, "height": height}, device_scale_factor=scale)
     if script:
@@ -147,6 +239,8 @@ def _open_next(browser, url: str, width: int, height: int = 900, scale: float = 
     # the page mounts Parameters and its recovery offer (WP-2216), so a copy another
     # test left would hold every click behind the offer's backdrop
     _keep_no_edits(page)
+    _keep_choosers(page)
+    _count_requests(page)
     page.goto(url)
     page.wait_for_selector("[role=tab]")
     page.evaluate("document.fonts.ready")
@@ -626,6 +720,15 @@ def test_a_window_under_the_frames_floor_scrolls_to_its_right_edge(browser, gui)
     page.close()
 
 
+def _press_revert(page) -> None:
+    """Revert, in the bar or in the menu it folds into on a narrow panel."""
+    wide = page.locator(".actions").get_by_role("button", name="Revert", exact=True)
+    if not wide.count():
+        page.locator(".actions button.edits").click()
+        wide = page.get_by_role("menuitem", name="Revert", exact=True)
+    wide.click()
+
+
 #: Each control outside its own panel or bar, and whether the page scrolls
 #: sideways. One inside a scrolled table is reached by scrolling the table.
 SPILLS = """() => { const out = [];
@@ -812,6 +915,7 @@ def _open_window(browser, url: str):
     page.errors = []
     page.on("pageerror", lambda exc: page.errors.append(str(exc)))
     _keep_no_edits(page)
+    _count_requests(page)
     page.goto(url)
     page.wait_for_selector(".legend .gut")
     page.evaluate("document.fonts.ready")
@@ -888,7 +992,7 @@ def test_the_legend_lies_on_the_plot_and_an_empty_pane_labels_nothing(browser, t
     project = _project(tmp_path_factory.mktemp("prefit") / "sample.rex", data)
     httpd = _start(GuiSession(project, state_dir=tmp_path_factory.mktemp("prefit-state")))
     try:
-        page = _open_window(browser, f"http://127.0.0.1:{httpd.server_address[1]}/")
+        page = _open_window(browser, httpd.link)
         boxes = page.evaluate("""() => {
             const r = (e) => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; };
             return { over: [...document.querySelectorAll('.host .u-over')].map(r),
@@ -986,12 +1090,12 @@ def test_a_long_phase_name_is_cut_to_the_margin_and_shown_whole_on_hover_and_foc
     project = _project(tmp_path_factory.mktemp("phases") / "sample.rex", data, structure=structure)
     httpd = _start(GuiSession(project, state_dir=tmp_path_factory.mktemp("phases-state")))
     try:
-        client = Client(httpd.server_address[1])
+        client = Client(httpd.server_address[1], httpd.key.value)
         status, run = client.post("/api/run", {"kind": "stage", "stage": {
             "name": "scale", "turn_on": ["phases.*.scale"], "max_iter": 5}})
         assert status == 200, run
         _wait_idle(client)
-        page = _open_window(browser, f"http://127.0.0.1:{httpd.server_address[1]}/")
+        page = _open_window(browser, httpd.link)
         got = _phase_labels_in_the_margin(page)
         assert got["names"] == LONG_NAMES and got["cut"] == [True] * 3, got
         labels = page.locator(".legend .gut.row")
@@ -1096,8 +1200,8 @@ def test_the_hover_readout_takes_the_status_bar_and_gives_it_back(browser, gui):
 
 
 def test_a_pending_edit_moves_nothing_in_the_rebuilt_action_bar(browser, gui):
-    """The first Parameters edit fills the pending slot and renames Refine,
-    both reserved, so nothing moves (WP-2216, today's rule on the new bar)."""
+    """The first Parameters edit fills the pending slot, which is reserved,
+    so nothing moves (WP-2216, today's rule on the new bar)."""
     url, _ = gui
     page = _open_window(browser, url)
     page.locator("section.model .tabs button", has_text="Parameters").first.click()
@@ -1111,9 +1215,9 @@ def test_a_pending_edit_moves_nothing_in_the_rebuilt_action_bar(browser, gui):
     page.keyboard.press("Enter")
     _frames(page)
     assert "pending" in page.locator(".actions .pending").text_content()
-    assert "Apply and refine" in page.locator(".actions button.refine").text_content()
+    assert "Apply the edits" in page.locator(".actions button.refine").get_attribute("title")
     moved = _moved(before, page.evaluate(SNAP, WINDOW_LANDMARKS))
-    page.locator(".actions button", has_text="Revert").click()
+    _press_revert(page)
     _frames(page)
     assert not page.errors, page.errors
     page.close()
@@ -1149,7 +1253,7 @@ def test_the_structural_menus_and_axis_hints_move_nothing(browser, gui):
         return [i.strip() for i in page.locator(".rx-menu [role^=menuitem]").all_text_contents()]
 
     page.get_by_role("button", name="Free or fix", exact=True).click()
-    assert [i.split()[0] for i in items()] == ["Free", "Fix"], items()
+    assert [i.split()[0] for i in items()] == ["Free", "Stop"], items()
     check("filter menu")
     closes("filter menu")
     page.locator(".band button.ib").first.click()
@@ -1207,7 +1311,7 @@ def test_an_atoms_name_is_typed_in_its_row_and_its_uij_folds(
     project, since making an atom anisotropic moves the history past the last fit."""
     httpd, client = _serve(tmp_path_factory, "atom-names")
     try:
-        _atom_names(browser, f"http://127.0.0.1:{httpd.server_address[1]}/", client)
+        _atom_names(browser, httpd.link, client)
     finally:
         httpd.shutdown()
 
@@ -1223,7 +1327,7 @@ def _atom_names(browser, url, client):
     def cell(path):
         return page.locator(f'.atomtab [data-path="{path}"]')
 
-    first, second = "phases.0.atoms.0", "phases.0.atoms.1"
+    first, second = "phases.0.atoms.La", "phases.0.atoms.B"
     taken = cell(f"{first}.label").inner_text()
     _frames(page)
     before = page.evaluate(SNAP, landmarks)
@@ -1330,7 +1434,7 @@ def test_a_slider_drag_previews_in_the_rebuilt_window_and_moves_nothing(browser,
     failures += [f"end field: {m}" for m in _moved(before, page.evaluate(SNAP, marks))]
 
     redraws = page.evaluate(REDRAWS)
-    page.locator(".actions button", has_text="Revert").click()
+    _press_revert(page)
     page.wait_for_function("document.querySelector('.gtitle b')?.textContent === 'Last fit'")
     assert not page.locator(".legend .gut", has_text="Preview").is_visible()
     assert not page.errors, page.errors
@@ -1384,7 +1488,7 @@ def test_a_clicked_value_opens_on_its_full_value_and_enter_on_it_is_no_edit(brow
     typed.wait_for()
     assert typed.input_value() == "0.0015", typed.input_value()
     page.keyboard.press("Escape")
-    page.locator(".actions button", has_text="Revert").click()
+    _press_revert(page)
     _frames(page)
 
     page.locator("section.model .tabs").get_by_role("tab", name="Parameters", exact=True).click()
@@ -1430,7 +1534,7 @@ def test_the_rebuilt_peaks_and_background_graphs_move_nothing(browser, tmp_path_
     Revert clears the preview. Every press is a real click. A project of its
     own, since the call that frees the background terms is written."""
     httpd, client = _serve(tmp_path_factory, "next-graphs")
-    url = f"http://127.0.0.1:{httpd.server_address[1]}/"
+    url = httpd.link
     try:
         # the fixture's stage freed the scale alone; free the terms, or no band
         status, body = client.patch("/api/params", {"vary": {"instrument.background.*": True}})
@@ -1486,7 +1590,7 @@ def test_the_rebuilt_peaks_and_background_graphs_move_nothing(browser, tmp_path_
         failures += [f"Band ±15: {m}" for m in _moved(before, page.evaluate(SNAP, NEXT_GRAPHS))]
         assert page.evaluate(PAINTED)[0] > 0
 
-        page.locator(".actions button", has_text="Revert").click()
+        _press_revert(page)
         # the preview clears, and the band stays as chosen, at ×5
         page.wait_for_function("!document.querySelector('.bggraph .gtitle b')")
         assert page.get_by_role("group", name="Band", exact=True).get_by_role(
@@ -1514,7 +1618,7 @@ def test_the_rebuilt_peaks_and_background_graphs_move_nothing(browser, tmp_path_
         back = page.evaluate(PAINTED)
         # the main pane's canvas carries the curves: at least half its paint at rest
         assert len(back) == len(rest) and back[0] > rest[0] / 2, (rest, back)
-        page.locator(".actions button", has_text="Revert").click()
+        _press_revert(page)
         assert not page.errors, page.errors
         page.close()
     finally:
@@ -1555,7 +1659,7 @@ def test_a_manual_background_is_edited_on_the_plot_and_moves_nothing(browser, tm
     None of it moves a place in the graph's chrome, and the hold lands on the
     point it was pressed on although adds and deletes renumber its path."""
     httpd, client = _serve(tmp_path_factory, "next-manual-background")
-    url = f"http://127.0.0.1:{httpd.server_address[1]}/"
+    url = httpd.link
     try:
         status, body = client.patch("/api/params", {"vary": {"instrument.background.*": True}})
         assert status == 200, body
@@ -1603,6 +1707,8 @@ def test_a_manual_background_is_edited_on_the_plot_and_moves_nothing(browser, tm
             page.wait_for_timeout(100)
         assert moved[k] > added[k] and len(moved) == len(added), (added, moved)
         page.wait_for_selector('[aria-label="Background point"]')
+        page.wait_for_timeout(600)  # the page's own wait (WP-2401)
+        assert client.get("/api/agent/wait_for_reply?look=1")[1]["view"]["selected"] == [f"instrument.background.h{k}"]
         _frames(page, 4)
         page.locator('[aria-label="Background point"] button', has_text="Held").click()
         page.wait_for_function(
@@ -1675,7 +1781,7 @@ def test_the_rebuilt_structure_graph_draws_a_preview_and_moves_nothing(browser, 
     Lattice parameter a slider drawn in the Interactive tab redraws it as
     "Preview, not refined" without writing, until Revert. Every press is real."""
     httpd, client = _serve(tmp_path_factory, "next-structure")
-    url = f"http://127.0.0.1:{httpd.server_address[1]}/"
+    url = httpd.link
     try:
         page = _open_window(browser, url)
         failures = []
@@ -1756,7 +1862,7 @@ def test_the_rebuilt_structure_graph_draws_a_preview_and_moves_nothing(browser, 
         _drag(page, track, value, min(1.0, value + 0.3))
         page.wait_for_function("document.querySelector('.gtitle b.pv')?.textContent === 'Preview, not refined'")
         assert client.get("/api/project")[1]["head"] == head
-        page.locator(".actions button", has_text="Revert").click()
+        _press_revert(page)
         page.wait_for_function(
             "document.querySelector('.gtitle b')?.textContent === 'Structure at the current values'")
         assert not page.errors, page.errors
@@ -1782,7 +1888,7 @@ def test_the_instrument_dialog_applies_what_it_shows_and_moves_nothing(browser, 
     profile replaces the instrument at once. A project of its own, since
     Apply writes."""
     httpd, client = _serve(tmp_path_factory, "next-instrument")
-    url = f"http://127.0.0.1:{httpd.server_address[1]}/"
+    url = httpd.link
     try:
         status, saved = client.post("/api/export/instrument_profile", {})
         assert status == 200, saved
@@ -1875,7 +1981,7 @@ def test_the_background_graph_s_edits_leave_no_stale_hold_or_pending_edit(browse
     every new coefficient free. Every press is a real click. A project of its
     own, since the edits are written."""
     httpd, client = _serve(tmp_path_factory, "next-bg-edits")
-    url = f"http://127.0.0.1:{httpd.server_address[1]}/"
+    url = httpd.link
     try:
         status, body = client.patch("/api/params", {"vary": {"instrument.background.*": True}})
         assert status == 200, body
@@ -1911,10 +2017,6 @@ def test_the_background_graph_s_edits_leave_no_stale_hold_or_pending_edit(browse
         # pending flags on the free terms, c4 among them, by the Parameters
         # panel's Background group box (its terms are drawn on the graph)
         page.locator("section.model .tabs").get_by_role("tab", name="Parameters", exact=True).click()
-        # a group's box shows as ticked; under the staged plan its stage's
-        # badge stands in its place (WP-2378, inventory row 97)
-        page.get_by_role("group", name="Refine").get_by_role(
-            "button", name=TICKED_WORD, exact=True).click()
         page.locator('section.model input[aria-label="refine the background group"]').click()
         page.wait_for_function(
             "document.querySelector('.actions .pending')?.textContent === '4 pending'")
@@ -1924,6 +2026,14 @@ def test_the_background_graph_s_edits_leave_no_stale_hold_or_pending_edit(browse
         # the pending flag on c4 went with c4, and Apply sends the other three
         page.wait_for_function(
             "document.querySelector('.actions .pending')?.textContent === '3 pending'")
+        # the rows answer slowly from here to the next Apply, so that one is
+        # pressed while this one is still landing. It waits its turn: it was
+        # dropped in silence, and the edits stayed pending (WP-2341)
+        page.evaluate("""() => { const f = window.__fetch = window.fetch;
+            window.fetch = async (url, how) => { const r = await f(url, how);
+              if (String(url).includes('/api/params') && (how?.method ?? 'GET') === 'GET')
+                await new Promise((go) => setTimeout(go, 700));
+              return r; }; }""")
         page.locator(".actions").get_by_role("button", name="Apply", exact=True).click()
         page.wait_for_function(
             "(document.querySelector('.actions .pending')?.textContent ?? '') === ''")
@@ -1934,6 +2044,7 @@ def test_the_background_graph_s_edits_leave_no_stale_hold_or_pending_edit(browse
         page.locator(".actions").get_by_role("button", name="Apply", exact=True).click()
         page.wait_for_function(
             "(document.querySelector('.actions .pending')?.textContent ?? '') === ''")
+        page.evaluate("() => { window.fetch = window.__fetch; }")
         page.locator("section.graphs .tabs").get_by_role("tab", name="Background", exact=True).click()
         page.wait_for_selector('input[aria-label="Terms"]:not([disabled])')
 
@@ -1973,7 +2084,7 @@ def next_plan(tmp_path_factory):
     status, body = client.put("/api/plan", {"plan": {"stages": FIVE_STAGES}})
     assert status == 200, body
     try:
-        yield f"http://127.0.0.1:{httpd.server_address[1]}/", client
+        yield httpd.link, client
     finally:
         httpd.shutdown()
 
@@ -2072,11 +2183,11 @@ def test_the_rebuilt_plan_picker_adds_a_chip_and_moves_nothing(browser, next_pla
     # typed into it and entered as itself
     assert dialog.count()
     search = dialog.get_by_role("textbox", name="Search parameters", exact=True)
-    search.fill("phases.*.atoms.0.*")
+    search.fill("phases.*.atoms.La.*")
     search.press("Enter")
     _frames(page)
     assert free.evaluate_all("els => els.map(e => e.title)") == [
-        "phases.*.cell.*", "instrument.zero_shift", "phases.*.atoms.0.*"]
+        "phases.*.cell.*", "instrument.zero_shift", "phases.*.atoms.La.*"]
     page.keyboard.press("Escape")
     _frames(page)
     moved = _moved(before, page.evaluate(SNAP, WINDOW_LANDMARKS))
@@ -2089,7 +2200,7 @@ def test_the_rebuilt_plan_picker_adds_a_chip_and_moves_nothing(browser, next_pla
 
 def _biso(client) -> float:
     rows = client.get("/api/params")[1]["parameters"]
-    return next(r["value"] for r in rows if r["path"] == "phases.0.atoms.0.biso")
+    return next(r["value"] for r in rows if r["path"] == "phases.0.atoms.La.biso")
 
 
 def _retype_line(page, line, text: str) -> None:
@@ -2108,7 +2219,7 @@ def test_the_rebuilt_text_tab_applies_a_typed_value_from_the_bar(browser, tmp_pa
     editor applies a second value and starts no run. A project of its own,
     since both applies are written."""
     httpd, client = _serve(tmp_path_factory, "next-text")
-    url = f"http://127.0.0.1:{httpd.server_address[1]}/"
+    url = httpd.link
     try:
         page = _open_window(browser, url)
         runs = []
@@ -2122,19 +2233,19 @@ def test_the_rebuilt_text_tab_applies_a_typed_value_from_the_bar(browser, tmp_pa
         assert text.locator(".bar .file").text_content() == "sample.rxt"
         assert not text.get_by_role("button").count()
         # ⌘⏎ in the editor is its Apply, so with nothing typed it refines nothing
-        text.locator(".cm-line", has_text="atoms.0.biso").click()
+        text.locator(".cm-line", has_text="atoms.La.biso").click()
         page.keyboard.press("ControlOrMeta+Enter")
         _frames(page)
         assert not runs, runs
         before = page.evaluate(SNAP, WINDOW_LANDMARKS)
 
-        line = text.locator(".cm-line", has_text="atoms.0.biso")
-        _retype_line(page, line, "atoms.0.biso 0.7")
+        line = text.locator(".cm-line", has_text="atoms.La.biso")
+        _retype_line(page, line, "atoms.La.biso 0.7")
         page.wait_for_function(
             "() => document.querySelector('section[aria-label=text] .sync')?.textContent === 'edited'")
         _frames(page)
         assert page.locator(".actions .pending").text_content().strip() == "1 pending"
-        assert "atoms.0.biso 0.7" in text.locator(".cm-edited").all_text_contents()[0]
+        assert "atoms.La.biso 0.7" in text.locator(".cm-edited").all_text_contents()[0]
         moved = _moved(before, page.evaluate(SNAP, WINDOW_LANDMARKS))
 
         page.get_by_role("button", name="Apply", exact=True).click()
@@ -2145,7 +2256,7 @@ def test_the_rebuilt_text_tab_applies_a_typed_value_from_the_bar(browser, tmp_pa
         assert page.locator(".actions .pending").text_content().strip() == ""
         assert not text.locator(".cm-edited").count()
 
-        _retype_line(page, text.locator(".cm-line", has_text="atoms.0.biso"), "atoms.0.biso 0.8")
+        _retype_line(page, text.locator(".cm-line", has_text="atoms.La.biso"), "atoms.La.biso 0.8")
         page.wait_for_function(
             "() => document.querySelector('section[aria-label=text] .sync')?.textContent === 'edited'")
         page.keyboard.press("ControlOrMeta+Enter")
@@ -2178,7 +2289,7 @@ def _history_window(browser, tmp_path_factory):
         "name": "bkg", "turn_on": ["phases.*.scale", "instrument.background.*"], "max_iter": 5}})
     assert status == 200, run
     _wait_idle(client)
-    url = f"http://127.0.0.1:{httpd.server_address[1]}/"
+    url = httpd.link
     page = _open_window(browser, url)
     page.get_by_role("button", name="Show the console", exact=True).click()
     page.get_by_role("tab", name=re.compile(r"^History")).click()
@@ -2283,38 +2394,31 @@ def test_compare_draws_the_node_s_curve_and_moves_nothing(browser, tmp_path_fact
         httpd.shutdown()
 
 
-PENDING = "() => /\\d+ pending/.test(document.querySelector('.actions .pending')?.textContent ?? '')"
-NONE_PENDING = "() => (document.querySelector('.actions .pending')?.textContent ?? '').trim() === ''"
-
-
-def test_restore_then_apply_reaches_the_node_and_revert_changes_nothing(
-        browser, tmp_path_factory):
-    """Restore loads an earlier node's values as pending edits, moving nothing;
-    Revert drops them and the head stays; Restore then Apply lands the node's
-    values, every one, on a new head."""
+def test_restore_goes_back_past_a_renamed_atom(browser, tmp_path_factory):
+    """Restore brings the step back whole and nothing refuses it, though the
+    rename left the working model with other parameter names."""
     httpd, client, page = _history_window(browser, tmp_path_factory)
     try:
         nodes = client.get("/api/history")[1]
-        head = nodes["head"]
         scale = next(n["id"] for n in nodes["nodes"] if n["name"] == "scale")
-        assert client.get(f"/api/history/diff?a={scale}&b={head}")[1]["diff"]
-
+        atoms = client.get("/api/structure")[1]["structure"]["phases"][0]["atoms"]
+        status, out = client.patch("/api/params", {
+            "atoms": {f"phases.0.atoms.{atoms[0]['label']}": {"label": "Zz9"}}})
+        assert status == 200, out
+        current = "(id) => document.querySelector('table.hist .cur')?.dataset.node === id"
+        page.wait_for_function(current, arg=client.get("/api/history")[1]["head"])
+        _frames(page)
         before = page.evaluate(SNAP, HISTORY_LANDMARKS)
         _row(page, "scale").get_by_role("button", name="Restore", exact=True).click()
-        page.wait_for_function(PENDING)
+        page.wait_for_function(current, arg=scale)
         _frames(page)
-        moved = _moved(before, page.evaluate(SNAP, HISTORY_LANDMARKS))
-        page.get_by_role("button", name="Revert", exact=True).click()
-        page.wait_for_function(NONE_PENDING)
-        assert client.get("/api/history")[1]["head"] == head
-
-        _row(page, "scale").get_by_role("button", name="Restore", exact=True).click()
-        page.wait_for_function(PENDING)
-        page.get_by_role("button", name="Apply", exact=True).click()
-        page.wait_for_function(NONE_PENDING)
-        after = client.get("/api/history")[1]["head"]
-        assert after != head
-        assert client.get(f"/api/history/diff?a={scale}&b={after}")[1]["diff"] == {}
+        # the status bar's words on the last run go with the run
+        moved = [m for m in _moved(before, page.evaluate(SNAP, HISTORY_LANDMARKS))
+                 if not m.startswith("footer.statusbar")]
+        assert client.get("/api/history")[1]["head"] == scale
+        now = client.get("/api/structure")[1]["structure"]["phases"][0]["atoms"]
+        assert [a["label"] for a in now] == [a["label"] for a in atoms]
+        assert page.locator(".hnote").count() == 0
         assert not page.errors, page.errors
         assert not moved, moved
     finally:
@@ -2340,7 +2444,7 @@ def test_no_history_control_moves_the_window(browser, tmp_path_factory):
         page.wait_for_selector(".rx-menu")
         names = page.locator(".rx-menu [role^=menuitem]").all_text_contents()
         assert [n.strip() for n in names] == [
-            "Compare values…", "Make current", "Branch from here…", "Name…", "Note…"]
+            "Compare values…", "Branch from here…", "Name…", "Note…"]
         menu = page.locator(".rx-menu").bounding_box()
         assert menu["y"] >= 0 and menu["y"] + menu["height"] <= 900, menu
         check("a row's menu")
@@ -2454,7 +2558,7 @@ def test_the_pick_step_picks_frames_a_line_and_a_tick_moves_nothing(browser, tmp
     graph is zoomed and Show all is offered.
     """
     httpd, _client = _serve(tmp_path_factory, "next-index")
-    url = f"http://127.0.0.1:{httpd.server_address[1]}/"
+    url = httpd.link
     page = _open_next(browser, url, 1440)
     try:
         page.locator("button.mbtn.wf").click()
@@ -2504,7 +2608,7 @@ def test_an_overrule_note_is_read_off_the_stored_list(browser, tmp_path_factory)
     of its lines; the tick is a real click.
     """
     httpd, client = _serve(tmp_path_factory, "next-overrule")
-    url = f"http://127.0.0.1:{httpd.server_address[1]}/"
+    url = httpd.link
     status, picked = client.post("/api/peaks", {})
     assert status == 200, picked
     status, flagged = client.post("/api/peaks/flag", {"index": 2, "flags": ["duplicate_line"]})
@@ -2569,7 +2673,7 @@ def test_the_peak_lines_on_the_pattern_answer_the_object_grammar(browser, tmp_pa
     right-click opens the line's menu; Option-click removes the line.
     """
     httpd, _client = _serve(tmp_path_factory, "next-gestures")
-    url = f"http://127.0.0.1:{httpd.server_address[1]}/"
+    url = httpd.link
     page = _open_next(browser, url, 1440)
     try:
         page.locator("button.mbtn.wf").click()
@@ -2683,7 +2787,7 @@ def test_the_fit_index_and_judge_steps_run_to_an_adopted_cell(browser, tmp_path_
     window to Refinement.
     """
     httpd, client = _serve(tmp_path_factory, "next-judge")
-    url = f"http://127.0.0.1:{httpd.server_address[1]}/"
+    url = httpd.link
     page = _open_next(browser, url, 1440)
     steps = page.locator("nav.steps button.step")
     try:
@@ -2746,7 +2850,7 @@ def test_the_fit_index_and_judge_steps_run_to_an_adopted_cell(browser, tmp_path_
             "dichotomy", "SVD", "trial and error"]
         page.get_by_role("button", name="Screen extinctions", exact=True).click()
         page.wait_for_selector("table.classes tbody tr", timeout=180_000)
-        assert page.locator("table.classes .mark").count() == 1
+        assert page.locator("table.classes .mark").count() == 0  # no class is picked out
         groups = page.locator(".sgs button")
         assert groups.first.get_attribute("aria-pressed") == "true"
         foot.get_by_role("button", name="Adopt as a Pawley start", exact=True).click()
@@ -2769,7 +2873,7 @@ def test_a_phase_is_switched_to_pawley_and_back_by_clicks(browser, tmp_path_fact
     way to the held mark and returns, and ⌘Z takes a switch back. The space
     group beside it opens its dialog, and the rest of the band folds."""
     httpd, client = _serve(tmp_path_factory, "method")
-    page = _open_window(browser, f"http://127.0.0.1:{httpd.server_address[1]}/")
+    page = _open_window(browser, httpd.link)
     try:
         page.locator("section.model .tabs button", has_text="Parameters").first.click()
         page.wait_for_selector("tr[data-atom]")
@@ -2836,7 +2940,7 @@ def _report_window(browser, tmp_path_factory):
     """A fitted project's window, its Report tab opened from the status bar's
     count of findings by a real click."""
     httpd, client = _serve(tmp_path_factory, "report")
-    url = f"http://127.0.0.1:{httpd.server_address[1]}/"
+    url = httpd.link
     page = _open_window(browser, url)
     count = page.locator("footer.statusbar button.findings")
     says = count.get_attribute("aria-label")
@@ -2962,7 +3066,8 @@ SWEEP_CONTROLS = """(root) => {
   const all = [...document.querySelectorAll(root)].flatMap((r) => [...r.querySelectorAll(q)]);
   return all.map((e, i) => {
     const name = (e.getAttribute('aria-label') || e.textContent || '').trim().replace(/\\s+/g, ' ');
-    const shown = e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden';
+    // a control in a closed details has a box in chromium, and nobody can press it
+    const shown = e.getClientRects().length && e.checkVisibility({ visibilityProperty: true });
     const sig = e.tagName + '.' + [...e.classList].sort().join('.') + ':' + name.replace(/[\\d.,−+×-]+/g, '#');
     return { i, name: name.slice(0, 60), sig, tab: e.getAttribute('role') === 'tab',
              ok: !!shown && !e.disabled && !e.closest('[inert]') };
@@ -3000,6 +3105,7 @@ def _sweep_open(browser, url: str, steps, width: int = 1440):
             if tab.get_attribute("aria-selected") != "true":
                 tab.click()
         _frames(page, 6)
+    _answered(page)  # a panel's controls come with its answer
     return page
 
 
@@ -3012,7 +3118,7 @@ def test_no_control_on_the_rebuilt_page_moves_the_layout(browser, tmp_path_facto
     httpd, client = _serve(tmp_path_factory, f"sweep-{width}")
     head = lambda: client.get("/api/project")[1]["head"]  # noqa: E731
     start = head()
-    url = f"http://127.0.0.1:{httpd.server_address[1]}/"
+    url = httpd.link
     failures, pressed, seen = [], 0, {}
     try:
         for label, steps, root in SWEEP_STATES:
@@ -3039,6 +3145,9 @@ def test_no_control_on_the_rebuilt_page_moves_the_layout(browser, tmp_path_facto
                     target.click(timeout=3000)
                     _frames(page, 4)
                     moved = _moved(before, page.evaluate(SNAP, marks))
+                    # an edit still on its way would land after the check below that
+                    # puts it back, and the next page would show another background
+                    _answered(page)
                     pressed += 1
                     if moved:
                         failures.append(f"{label} › {c['name']!r}: " + "; ".join(moved[:3]))

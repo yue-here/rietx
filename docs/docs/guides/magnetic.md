@@ -76,9 +76,9 @@ Without it, the interval's lower end moved in its second decimal from one machin
 <!-- output of examples/guides/magnetic.py -->
 ```text
 Mn2 (Mn3+): |m| = 3.56 ± 0.04 μB, supported
-polar angle: esd None, 95 % interval includes 90°: True
-modulus: 95 % interval 3.47 to 3.65 μB
 ['MOMENT_ANGLE_STATIONARY']
+modulus: 95 % interval 3.47 to 3.65 μB
+polar angle: esd None, 95 % interval includes 90°: True
 ```
 
 The modulus is 3.56 ± 0.04 μ<sub>B</sub>.
@@ -90,15 +90,17 @@ The angle from c ends about 5° short of 90°, so the moment lies close to a.
 At 90° the pattern is even in that angle, so its slope is zero there and an esd read from it would depend on where the solver stopped.
 The fit tests whether moving the angle onto 90° costs more than the noise allows.
 Here it does not, so the angle carries no esd.
-In its place the fit computes the angle's 95 % profile interval, which runs about 10° either side of 90°.
-[`MOMENT_ANGLE_STATIONARY`](../reference/diagnostics-structures.md#moment_angle_stationary) reports both, and its message gives the angle's distance from 90° and the interval's ends.
+[`MOMENT_ANGLE_STATIONARY`](../reference/diagnostics-structures.md#moment_angle_stationary) reports this, and its message gives the angle's distance from 90°.
 
-The interval includes 90°, so the data cannot tell this moment from one along a.
 The modulus esd of 0.04 μ<sub>B</sub> assumes the angle sits at 90°.
-So the fit also computes the modulus's 95 % profile interval, 3.47 to 3.65 μ<sub>B</sub>, which does not assume it.
+So the fit computes the modulus's 95 % profile interval, 3.47 to 3.65 μ<sub>B</sub>, which does not assume it.
 Quote the modulus by that interval.
 The modulus is the moment's length at the angle where the fit stopped, so it is never shorter than the moment along a.
-The message gives both intervals.
+
+The fit computes no interval for the angle, because each one costs tens of refits.
+Ask for it with `Refinement.profile_interval` when you need to quote the angle.
+Here it runs about 10° either side of 90°.
+It includes 90°, so the data cannot tell this moment from one along a.
 
 The full script is `examples/guides/magnetic.py`.
 
@@ -106,4 +108,4 @@ The full script is `examples/guides/magnetic.py`.
 
 - [Magnetic refinement](../reference/magnetic.md) lists what a moment declaration may hold, what it refuses, and every field of `MomentEvidence`.
 - [How to refit the nuclear model with the moment present](moment.md) covers the nuclear model's share of the magnetic intensity, which can make a moment come out low.
-- [How to quote a parameter that ended on its bound](interval.md) explains the profile interval the angle carries.
+- [How to quote a parameter that ended on its bound](interval.md) explains the profile interval.

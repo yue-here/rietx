@@ -291,7 +291,7 @@ def cubic_model(start_t: float = 900.0) -> tuple[Structure, rx.Instrument]:
 def refine(series: PlantedSeries, **kw) -> rx.SeriesResult:
     """``refine_sequential`` with the fixed cubic model, the fixture's protocol.
 
-    ``mccusker_default`` on the first pattern, ``refit="single"`` after it,
+    ``mccusker_default`` on the first pattern, ``staged=None`` after it,
     forward, reseed on: the defaults, so the fixture measures what a plain
     call carries, on the numpy path (:func:`numpy_path`).  ``kw`` goes to :func:`rietx.refine_sequential`.
     """
@@ -318,7 +318,8 @@ def signals(result: rx.SeriesResult) -> dict:
     of each :data:`TABLE_PATHS` path (:func:`largest_steps`, read off
     ``SeriesResult.steps``), the reseeded entries
     (``SEQUENTIAL_RESEED``), the quarantined ones (``SEQUENTIAL_UNRECOVERED``),
-    the entries carrying ``PHASE_UNCONSTRAINED``, and every series-level code
+    the entries carrying ``PHASE_UNCONSTRAINED``, those the chain stepped over
+    (``SeriesEntry.carried`` ``False``), and every series-level code
     with its ``where``.
     """
     largest = largest_steps(result)
@@ -334,6 +335,7 @@ def signals(result: rx.SeriesResult) -> dict:
         "phase_unconstrained": [
             e.index for e in result.entries
             if any(d.code == "PHASE_UNCONSTRAINED" for d in e.diagnostics)],
+        "not_carried": [e.index for e in result.entries if e.carried is False],
         "codes": sorted({(d.code, ",".join(d.where or []))
                          for d in result.diagnostics}),
     }
@@ -365,7 +367,10 @@ def surfaced(result: rx.SeriesResult, kind: str, index: int) -> str | None:
         the largest step of ``instrument.background.c0`` is between
         ``index - 1`` and ``index``;
     ``bad``
-        the largest step of ``phases.0.scale`` is into or out of it;
+        the chain stepped over the frame, ``SeriesEntry.carried`` ``False``
+        (WP-2005: its fit is no better than the background alone, by
+        Hamilton's test).  The next pattern is seeded past it, so no step
+        lands there;
     ``second_phase``
         none.  Its one trace is ``SeriesEntry.rwp_over_median`` rising from
         the onset, a record with no threshold since WP-2003 removed the Rwp
@@ -386,9 +391,8 @@ def surfaced(result: rx.SeriesResult, kind: str, index: int) -> str | None:
             return f"largest step {path} ({index - 1}, {index})"
         return None
     if kind == "bad":
-        pair = largest.get("phases.0.scale")
-        if pair is not None and index in pair:
-            return f"largest step phases.0.scale ({pair[0]}, {pair[1]})"
+        if result.entries[index].carried is False:
+            return f"entry {index} not carried on"
         return None
     if kind == "second_phase":
         return None

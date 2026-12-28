@@ -152,10 +152,10 @@ for _ in heights:
     instruments.append(one)
 
 variables = {
-    "a_holder": rx.Parameter(value=4.05, vary=False, min=4.0, max=4.1, unit="Å"),
-    "offset": rx.Parameter(value=0.0, vary=False, min=-0.5, max=0.5, unit="mm"),
-    "zero": rx.Parameter(value=0.0, vary=False, min=-0.2, max=0.2, unit="deg"),
-    "height": rx.Parameter(value=0.0, vary=False, min=-0.5, max=0.5, unit="mm")}
+    "a_holder": rx.Parameter(value=4.05, min=4.0, max=4.1, unit="Å"),
+    "offset": rx.Parameter(value=0.0, min=-0.5, max=0.5, unit="mm"),
+    "zero": rx.Parameter(value=0.0, min=-0.2, max=0.2, unit="deg"),
+    "height": rx.Parameter(value=0.0, min=-0.5, max=0.5, unit="mm")}
 equations = [
     rx.ParametricEquation(name="zero_shift", target="instrument.zero_shift",
                           basis="expression", expression="zero"),

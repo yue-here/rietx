@@ -48,7 +48,7 @@ Two of the ten scripts make each of these calls, or one does.
 
 | Task | Calls |
 |---|---|
-| Holding and tying parameters | `Refinement.hold`, `Refinement.set_values`, `Refinement.tie_equal` |
+| Fixing and tying parameters | `Refinement.set_vary`, `Refinement.set_values`, `Refinement.tie_equal` |
 | Reading the history | `RefinementTree.summary` |
 | Reading the report | `Refinement.report`, `rx.build_report` |
 | Working in a project | `rx.Project.create`, `Project.save`, `Project.fit` |

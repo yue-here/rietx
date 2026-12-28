@@ -31,6 +31,7 @@ the solve entry point.
 
 import math
 import sys
+import typing
 from pathlib import Path
 
 import numpy as np
@@ -223,7 +224,8 @@ def build_nac_problem():
     :func:`site_assignments`'s for the composition."""
     data, st, ins = build_nac_inputs()
     ref = rx.Refinement(st, ins, history=False)
-    res = ref.fit(data, mode="pawley", two_theta_limits=NAC_LIMITS, telemetry=False)
+    res = ref.fit(data, mode="pawley", two_theta_limits=NAC_LIMITS, telemetry=False,
+                  plan="mccusker_default")
     assert res.status == "converged"
     cost = SolveCost.from_pawley(ref, data)
     phase = ref.fitted_structure.phases[0]
@@ -299,6 +301,60 @@ def test_f2_is_the_forward_models(radiation, on):
         assert (sc.amp_b is not None) == (radiation == "xray_dispersion")
         got = sc.f2(space.xyz(u[r:r + 1]))[0]
         assert np.max(np.abs(got - want)) <= 1e-13 * np.max(want)
+
+
+def _source_kinds() -> set[str]:
+    """Every ``Instrument.source`` kind, read off the schema's own union."""
+    ann = rx.Instrument.model_fields["source"].annotation
+    return {m.model_fields["kind"].default for m in typing.get_args(ann)}
+
+
+def _compiled_for(kind: str):
+    """The forward model's compile of one Si phase under a source of ``kind``."""
+    from test_tof_refine import bank
+
+    from rietx.model.forward_tof import compile_tof_model
+
+    si = rx.Phase(name="Si", space_group="F d -3 m :2",
+                  cell=rx.Cell(**{k: rx.Parameter(value=v) for k, v in zip(
+                      _KEYS, (5.431, 5.431, 5.431, 90, 90, 90), strict=True)}),
+                  atoms=[rx.Atom(label="Si", species="Si", x=rx.Parameter(value=0.125),
+                                 y=rx.Parameter(value=0.125), z=rx.Parameter(value=0.125),
+                                 biso=rx.Parameter(value=0.5))])
+    st = rx.Structure(phases=[si])
+    if kind == "neutron_tof":
+        ins = bank()
+        grid = np.arange(8000.0, 45000.0, 5.0)
+        data = PatternData(intensity_basis="density", tof=grid.tolist(),
+                           intensity=[1.0] * len(grid))
+        return ins, compile_tof_model(st, ins, data)
+    ins = (rx.Instrument.constant_wavelength_neutron(1.594, fwhm_deg=0.3)
+           if kind == "neutron_cw" else rx.Instrument.debye_scherrer(1.5406))
+    tt = np.arange(5.0, 90.0, 0.05)
+    flat = PatternData(two_theta=list(tt), intensity=list(np.ones_like(tt)))
+    return ins, compile_model(st, ins, flat, mode="rietveld")
+
+
+@pytest.mark.parametrize("kind", sorted(_source_kinds()))
+def test_the_solve_reads_every_source_kind_as_the_forward_model_does(kind):
+    """#2075: the solve read only ``neutron_cw`` as neutron, so a flight-time
+    bank, which the forward model scatters off scattering lengths, was scored
+    with X-ray form factors.  The oracle is the compile's own choice (its sites
+    carry ``b_coh`` exactly when it resolved neutron lengths), for every kind
+    the schema's union holds, so a new kind lands here unclassified.  The check
+    that a cost was given its own fit's instrument reads the same choice."""
+    from types import SimpleNamespace
+
+    from rietx.schemas.instrument import NEUTRON_SOURCE_KINDS
+    from rietx.solve.patterns import mispaired
+
+    ins, model = _compiled_for(kind)
+    assert ins.source.kind == kind
+    forward = model.phases[0].sites.b_coh is not None
+    assert Radiation.from_instrument(ins, ["Si"]).neutron == forward
+    assert (kind in NEUTRON_SOURCE_KINDS) == forward
+    assert mispaired([SimpleNamespace(neutron=forward, wavelength=None)], [ins]) is None
+    assert mispaired([SimpleNamespace(neutron=not forward, wavelength=None)], [ins])
 
 
 @pytest.mark.skipif(not compiled.available(), reason="the rietx-kernels wheel did not load")
@@ -727,3 +783,33 @@ def test_nac_is_recovered_from_its_pawley_intensities(nac, on):
         raw_hits += raw <= RECOVERY_ANG
     assert hits >= 2
     assert raw_hits >= 2
+
+
+@pytest.mark.parametrize("a, c, beta, missed", [(12.0, 7.0, 140.0, False),
+                                               (25.0, 5.0, 130.0, True)])
+def test_the_nearest_image_is_found_in_an_oblique_cell(a, c, beta, missed):
+    """Two copies of a solution are compared by the distance to the nearest
+    image.  In a long oblique cell the 27 cells around the minimum image miss
+    it for some pairs (11 % of them at 25 × 5 × 5 Å and β 130°, by up to 1.3 Å),
+    and such a pair read further apart than it is."""
+    from types import SimpleNamespace
+
+    from rietx.solve.chemistry import _lattice
+
+    b = 5.0
+    cb = a * c * np.cos(np.radians(beta))
+    g = np.array([[a * a, 0.0, cb], [0.0, b * b, 0.0], [cb, 0.0, c * c]])
+    eq = SimpleNamespace(g=g, rot=np.eye(3)[None], tran=np.zeros((1, 3)))
+    rng = np.random.default_rng(0)
+    xa, xb = rng.random((40, 3)), rng.random((40, 3))
+    d2, disp = cl._pair_d2(eq, xa, xb)
+    cells = _lattice([8, 1, 8])
+    raw = xb[None] - xa[:, None]
+    every = raw[:, :, None] + cells + np.round(-raw)[:, :, None]
+    exact = np.einsum("abni,ij,abnj->abn", every, g, every).min(axis=2)
+    np.testing.assert_allclose(d2, exact, rtol=1e-9)
+    np.testing.assert_allclose(np.einsum("abi,ij,abj->ab", disp, g, disp), d2, rtol=1e-9)
+    one = raw - np.floor(raw + 0.5)
+    one = one[:, :, None] + cl._CELLS27
+    one = np.einsum("abni,ij,abnj->abn", one, g, one).min(axis=2)
+    assert np.any(one > exact * (1 + 1e-9)) == missed

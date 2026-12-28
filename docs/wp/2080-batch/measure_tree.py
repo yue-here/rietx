@@ -1,6 +1,8 @@
 """Issue #1214 family, noise seeds 2-21 for pattern 1, on the tree with the GoF step in (WP-2080 task 5).
 
-No patch: reads SeriesEntry.warm_gof_over_seed and .escalated_on_gof.  Needs the issue's ``repro.py``
+That tree is commit ``3f9215121``.  No patch: reads SeriesEntry.warm_gof_over_seed and .escalated_on_gof.
+The maintainer's ruling of 2026-11-16 removed ``escalated_on_gof`` (PR #1473), so on a later tree the
+script raises AttributeError: check out ``3f9215121`` to rerun it.  Needs the issue's ``repro.py``
 (its <details> block) saved in the directory given as the first argument:
     python measure_tree.py <dir with repro.py> > seeds20.jsonl
 """

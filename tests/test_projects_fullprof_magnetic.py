@@ -13,8 +13,8 @@ number below is this file's own. The header and profile block come from
 One fixture per stance: read in the magnetic cell (Jbt = 1, and Jbt = −1 on
 an orthogonal cell), and each refusal — the Fourier-component forms, a
 basis-function phase, a moment matrix that is not an axial action, a phase
-with no nuclear counterpart in its cell, and a scale the counterpart does not
-share.
+with no nuclear counterpart in its cell, and a scale 0.5 % or more off the
+counterpart's.
 """
 
 import math
@@ -139,13 +139,14 @@ def test_a_jbt1_phase_in_its_magnetic_cell_is_read_onto_its_nuclear_phase(
         "x,y,z,+1", "-x,y+1/2,-z+1/2,-1", "-x,-y,-z,+1", "x,-y+1/2,z+1/2,-1"]
     fe, o = phase.atoms
     assert fe.moment.values() == (1.5, -2.0, 2.5)
-    assert fe.moment.ion == "Fe3+" and fe.moment.vary
+    # WP-2341 B2: the reader carries the file's flag again (``fe.moment.vary``)
+    assert fe.moment.ion == "Fe3+" and fe.moment.vary is None
     assert o.moment is None
     (read,) = [d for d in diags if d.code == "FULLPROF_MAGNETIC_PHASE_READ"]
     assert read.level == "info"
     assert "moments on 1 of 2 sites" in read.message
     assert read.where == ["phases.0.magnetic_symmetry",
-                          "phases.0.atoms.0.moment"]
+                          "phases.0.atoms.Fe.moment"]
     assert not [d for d in diags if d.code == "FULLPROF_MAGNETIC_PHASE_OMITTED"]
 
 
@@ -173,7 +174,9 @@ def test_a_partly_freed_moment_is_said_to_come_in_whole(tmp_path):
     _, structure, diags = _build(
         tmp_path, _nuclear(sg="P 21 21 21", cell=_ORTHO),
         _magnetic(symmetry=_P212121, cell=_ORTHO, jbt=-1, atom=atom))
-    assert structure.phases[0].atoms[0].moment.vary
+    # WP-2341 B2: the reader carries the file's flag again, which the message
+    # below already describes (``moment.vary``)
+    assert structure.phases[0].atoms[0].moment.vary is None
     (read,) = [d for d in diags if d.code == "FULLPROF_MAGNETIC_PHASE_READ"]
     assert "frees only part of the moment at 'Fe' (M free)" in read.message
     assert "whole moment free" in read.message
@@ -287,6 +290,50 @@ def test_a_magnetic_scale_the_nuclear_phase_does_not_share_is_refused(tmp_path):
     assert "scaled by 2" in message
 
 
+@pytest.mark.parametrize("scale, off", [("5.0200", 0.02 / 5.02), ("4.9760", 0.0048)])
+def test_a_magnetic_scale_off_by_less_than_half_a_percent_is_read_and_warns(
+        tmp_path, scale, off):
+    """The nuclear occupancy check's rule (Mike on #1059, 2026-12-26): over the
+    printed digits and under 0.5 % is read, with each moment the file's number,
+    and said.  It was read in silence."""
+    _, structure, diagnostics = _build(tmp_path, _nuclear(), _magnetic(scale=scale))
+    (row,) = [d for d in diagnostics if d.code == "FULLPROF_OCCUPANCY_UNEQUAL"]
+    assert row.value == pytest.approx(off, rel=1e-6)
+    assert row.where == ["phases.0.atoms.Fe.moment"]
+    assert "Scale x Occ^2" in row.message and "Occ ratios" not in row.message
+    assert structure.phases[0].atoms[0].moment is not None
+
+
+def test_magnetic_occ_ratios_off_by_less_than_half_a_percent_warn(tmp_path):
+    """The rule's other half: two magnetic sites whose own Occ ratios differ."""
+    def two(occ: str) -> str:
+        second = (_moment_atom(xyz="0.31000 0.07000 0.19000", biso="0.50000",
+                               codes=(111.0, 121.0, 131.0)).replace("Fe     MFE3", "O      MFE3", 1)
+                  .replace(" 1.00000 ", f" {occ} ", 1))
+        return _phase(name="FeO_mag", nat=2, jbt=1, isy=-1, sg="P -1",
+                      symmetry=_P21C_PRIMED, atoms=_moment_atom() + "\n" + second,
+                      cell=_MONO, cell_codes=_NO_CODES, nvk=1) + "\n" + _K0
+
+    _, _, diagnostics = _build(tmp_path, _nuclear(), two("0.99800"))
+    (row,) = [d for d in diagnostics if d.code == "FULLPROF_OCCUPANCY_UNEQUAL"]
+    assert "Occ ratios differ by up to 0.2 %" in row.message
+    assert row.value == pytest.approx(0.002, rel=1e-3)
+    _, _, diagnostics = _build(tmp_path, _nuclear(), two("1.00000"))
+    assert "FULLPROF_OCCUPANCY_UNEQUAL" not in {d.code for d in diagnostics}
+
+
+@pytest.mark.parametrize("scale", ["5.0000", "5.0", "5."])
+def test_a_magnetic_scale_inside_its_printing_warns_of_nothing(tmp_path, scale):
+    _, _, diagnostics = _build(tmp_path, _nuclear(), _magnetic(scale=scale))
+    assert "FULLPROF_OCCUPANCY_UNEQUAL" not in {d.code for d in diagnostics}
+
+
+@pytest.mark.parametrize("scale", ["4.9750", "5.0260", "4.9000"])
+def test_a_magnetic_scale_off_by_half_a_percent_or_more_is_refused(tmp_path, scale):
+    """4.9750 is exactly 0.5 % off, and the limit is on the refused side."""
+    _refused(tmp_path, _nuclear(), _magnetic(scale=scale), match=r"Scale x f\^2 is")
+
+
 def test_a_magnetic_phase_with_no_sites_is_refused_by_name(tmp_path):
     """Nat = 0 under Jbt = 1: no moment to place. Refused as a reason naming
     the file and the phase, never ``max()`` on an empty list."""
@@ -397,7 +444,7 @@ def test_jbt_10_reads_to_the_structure_of_its_jbt_0_plus_jbt_1_pair(tmp_path):
     assert phase.atoms[0].species == "Fe" and model.phases[0].atoms[0].species_raw == "MFE3"
     (read,) = [d for d in diags if d.code == "FULLPROF_MAGNETIC_PHASE_READ"]
     assert "one nuclear phase carrying its own moments" in read.message
-    assert read.where == ["phases.0.magnetic_symmetry", "phases.0.atoms.0.moment"]
+    assert read.where == ["phases.0.magnetic_symmetry", "phases.0.atoms.Fe.moment"]
 
 
 def test_jbt_minus_10_reads_the_spherical_moment_as_its_jbt_minus_1_pair(tmp_path):

@@ -120,7 +120,7 @@ def test_the_fixed_point_holds_over_the_shapes_that_broke_it(tmp_path,
     assert rows["phases.0.scale"].annotations["min"] == 0.0
     # lebail force-fixes every atom path, and the row says so rather than
     # looking editable (the Le Bail dummy-atom trap, WP-1004)
-    assert rows["phases.0.atoms.0.biso"].annotations["mode-fixed"] is True
+    assert rows["phases.0.atoms.La.biso"].annotations["mode-fixed"] is True
 
     delta, errors = td.changes(td.parse(text), project)
     assert (errors, delta.is_empty()) == ([], True)
@@ -245,12 +245,12 @@ def test_a_hold_renders_as_an_annotation_and_refuses_the_at_marker(
     delta, errors = td.changes(td.parse(text), project)
     assert (errors, delta.is_empty()) == ([], True)
 
-    # and freeing it by hand is refused with the sentence that names the verb
+    # and the @ marker replaces the fix, as a later set_vary does (WP-2341):
+    # the annotation is read-only, and left as printed it states no opinion
     edited = _edit(text, "cell.a", "  cell.a @ " + f"{rows['phases.0.cell.a'].value}"
                    + "  held")
-    _, errors = _changes(edited, project)
-    assert errors and "cannot be freed" in errors[0].message
-    assert "unhold()" in errors[0].message
+    delta, errors = _changes(edited, project)
+    assert errors == [] and delta.vary == {"phases.0.cell.a": True}
 
 
 def test_a_user_tie_renders_as_a_tie_and_stays_read_only(project):
@@ -268,23 +268,23 @@ def test_a_user_tie_renders_as_a_tie_and_stays_read_only(project):
     run-to-end-of-line rule exists for.
     """
     ref = project.refinement
-    ref.set_values({"phases.0.atoms.0.occ": 0.6})
-    ref.tie("phases.0.atoms.1.occ", "phases.0.atoms.0.occ", scale=-1.0, offset=1.0)
+    ref.set_values({"phases.0.atoms.La.occ": 0.6})
+    ref.tie("phases.0.atoms.B.occ", "phases.0.atoms.La.occ", scale=-1.0, offset=1.0)
     text = td.render(project)
     parsed = td.parse(text)
     assert parsed.errors == []
-    row = {r.path: r for r in parsed.rows}["phases.0.atoms.1.occ"]
-    assert row.annotations["tie"] == "1 + -1·phases.0.atoms.0.occ"
+    row = {r.path: r for r in parsed.rows}["phases.0.atoms.B.occ"]
+    assert row.annotations["tie"] == "1 + -1·phases.0.atoms.La.occ"
     assert row.value == pytest.approx(0.4)
     # still a fixed point, and still refused as an edit — in the verb's words
     delta, errors = td.changes(parsed, project)
     assert (errors, delta.is_empty()) == ([], True)
-    edited = _edit(text, "atoms.1.occ", "  atoms.1.occ  @ 0.9")
+    edited = _edit(text, "atoms.B.occ", "  atoms.B.occ  @ 0.9")
     _, errors = td.changes(td.parse(edited), project)
     assert [e.message for e in errors] == [
-        "phases.0.atoms.1.occ cannot be set — tied: = 1 + -1·phases.0.atoms.0.occ"
-        "; set phases.0.atoms.0.occ instead",
-        "phases.0.atoms.1.occ cannot be freed: tied: = 1 + -1·phases.0.atoms.0.occ"]
+        "phases.0.atoms.B.occ cannot be set — tied: = 1 + -1·phases.0.atoms.La.occ"
+        "; set phases.0.atoms.La.occ instead",
+        "phases.0.atoms.B.occ cannot be freed: tied: = 1 + -1·phases.0.atoms.La.occ"]
 
 
 def test_the_phase_header_states_its_symmetry_and_stays_read_only(project):
@@ -299,7 +299,7 @@ def test_the_phase_header_states_its_symmetry_and_stays_read_only(project):
     text = td.render(project)
     header = next(line for line in text.splitlines() if line.startswith("phase 0"))
     assert "# P m -3 m (No. 221), cubic, Laue m-3m" in header
-    assert td.FORMAT_VERSION == "1"
+    assert td.FORMAT_VERSION == "2"
 
     parsed = td.parse(text)
     assert parsed.errors == []
@@ -406,17 +406,24 @@ def test_a_rendered_number_reads_back_as_no_change(value):
 # ----------------------------------------------------------------------
 # editing
 # ----------------------------------------------------------------------
+def _cell_and_background_free(project) -> None:
+    """Free the cell and the background, as the model's own flags did before
+    WP-2341 left a helper's flags to the plan."""
+    project.refinement.set_vary(["phases.*.cell.*", "instrument.background.*"])
+
+
 def test_values_and_flags_become_the_verbs_a_form_would_have_called(project):
+    _cell_and_background_free(project)
     text = td.render(project)
     edited = _edit(text, "cell.a", "  cell.a        @ 4.15678")
-    edited = _edit(edited, "atoms.0.biso", "  atoms.0.biso    @ 0.61")
+    edited = _edit(edited, "atoms.La.biso", "  atoms.La.biso    @ 0.61")
     edited = _edit(edited, "background.c1", "  background.c1     0")
 
     delta, errors = _changes(edited, project)
     assert errors == []
     assert delta.values == {"phases.0.cell.a": 4.15678,
-                            "phases.0.atoms.0.biso": 0.61}
-    assert delta.vary == {"phases.0.atoms.0.biso": True,
+                            "phases.0.atoms.La.biso": 0.61}
+    assert delta.vary == {"phases.0.atoms.La.biso": True,
                           "instrument.background.c1": False}
 
     before = len(project.history)
@@ -475,6 +482,47 @@ def test_settings_round_trip_through_their_own_verbs(project):
     assert _changes(td.render(project), project)[0].is_empty()
 
 
+@pytest.mark.parametrize("lines, regions", [
+    ("excluded 40 41\nexcluded 60 61\nexcluded 70 71", [(40, 41), (60, 61), (70, 71)]),
+    ("excluded none\nexcluded 40 41", [(40, 41)]),
+])
+def test_excluded_lines_add_up(project, lines, regions):
+    """The manual calls the line repeatable; the last one used to win, and the
+    regions above it went back into the fit."""
+    edited = _edit(td.render(project), "excluded", lines)
+    delta, errors = _changes(edited, project)
+    assert not errors
+    assert delta.settings["excluded_regions"] == [list(map(float, r)) for r in regions]
+
+
+def test_a_line_written_twice_is_refused_naming_the_first(project):
+    """One value per keyword, block and row: a second line that replaced the
+    first in silence would drop an edit the reader can still see."""
+    text = td.render(project)
+    lines = text.splitlines()
+    for keyword, second in (
+            ("limits", "limits 30 80"), ("mode", "mode lebail"),
+            ("tolerance", "tolerance 1e-5"), ("closing", "closing none"),
+            ("guard 0.99", "guard 0.9"), ("passes 2", "passes 3"),
+            ("support 2", "support 4"), ("shift 0.1", "shift 0.2"),
+            ("phase 0", 'phase 0 "NAC"'), ("  cell.a ", "  cell.a @ 10.3")):
+        first = next((i for i, line in enumerate(lines) if line.startswith(keyword)),
+                     None)
+        base = lines if first is not None else [lines[0], keyword, *lines[1:]]
+        first = 1 if first is None else first
+        doc = td.parse("\n".join([*base[:first + 1], second, *base[first + 1:]]))
+        assert [e.line for e in doc.errors] == [first + 2], (second, doc.errors)
+        assert f"line {first + 1};" in doc.errors[0].message
+    # a region and 'none' below it contradict each other
+    text = f"{td.TEXTDOC_MAGIC} 1\nexcluded 40 41\nexcluded none"
+    assert "contradicts" in td.parse(text).errors[0].message
+    # and a word written twice on one line
+    row = f"{td.TEXTDOC_MAGIC} 1\nstage a  free phases.*.scale   max_iter 5   max_iter 9"
+    assert "twice" in td.parse(row).errors[0].message
+    row = f"{td.TEXTDOC_MAGIC} 1\ninstrument\n  zero_shift 0  min 1  min 0"
+    assert "twice" in td.parse(row).errors[0].message
+
+
 def test_the_plan_renders_as_its_preset_name_and_can_be_swapped(project):
     text = td.render(project)
     assert "plan mccusker_default" in text
@@ -495,6 +543,14 @@ def test_the_plan_renders_as_its_preset_name_and_can_be_swapped(project):
     rendered = td.render(project)
     assert "plan custom" in rendered
     assert _changes(rendered, project)[0].is_empty()
+
+
+@pytest.mark.parametrize("old, new", [("lab_calibrate", "instrument_calibrate"),
+                                      ("lab_sample_refine", "sample_refine")])
+def test_a_document_naming_a_renamed_preset_still_opens(project, old, new):
+    text = _edit(td.render(project), "plan", f"plan {old}")
+    delta, errors = _changes(text, project)
+    assert not errors and delta.plan == {"preset": new}
 
 
 @pytest.mark.parametrize("mode_line, expected", [
@@ -520,99 +576,31 @@ def test_a_preset_is_stored_through_the_projects_mode(tmp_path, pattern_file,
     assert f"plan {expected}" in td.render(project)
 
 
-# -- the Refine choice (WP-2389) ---------------------------------------
-def _ticked(project) -> str:
-    project.doc.ui[td.REFINE_KEY] = td.TICKED
-    return td.render(project)
+# -- the plan block is the plan Run plan runs (WP-2341) -----------------
+def test_the_plan_block_never_depends_on_which_button_was_pressed(project):
+    """A project from before the two buttons kept a choice that hid the block."""
+    text = td.render(project)
+    project.doc.ui["refine"] = "ticked"
+    assert td.render(project) == text and "plan mccusker_default" in text
 
 
-def _block(text: str) -> list[str]:
-    lines = text.splitlines()
-    at = lines.index("plan none")
-    return lines[at:lines.index("", at)]
+def test_plan_none_is_refused_by_name(project):
+    _, errors = _changes(td.render(project).replace("plan mccusker_default", "plan none"),
+                         project)
+    assert any("unknown plan preset 'none'" in str(e) for e in errors)
 
 
-def test_one_fit_writes_the_plan_as_comments_and_changes_nothing(project):
-    staged = td.render(project)
-    plan = project.doc.plan.model_copy(deep=True)
-    text = _ticked(project)
-    was = [line for line in staged.splitlines()
-           if line.split(" ")[0] in ("plan", "guard", "tolerance", "passes",
-                                     "support", "closing", "shift", "stage")]
-    assert _block(text) == ["plan none", *(f"# {line}" for line in was)]
-    # no word or line kind is new, so the format's version stays
-    assert td.FORMAT_VERSION == "1" and text.startswith("rxt 1\n")
+def test_plan_none_in_a_document_1_14_0_wrote_is_no_edit(tmp_path, pattern_file):
+    """1.14.0 wrote ``plan none`` for a project with no plan chosen."""
+    project = _project(tmp_path / "bare.rex", pattern_file, plan=None)
+    lines = td.render(project).splitlines()
+    at = next(i for i, line in enumerate(lines) if line.startswith("plan "))
+    end = next(i for i in range(at, len(lines)) if not lines[i])
+    text = "\n".join(["rxt 1", *lines[1:at],
+                      "plan none                         # nothing selected; a run would use mccusker_default",
+                      *lines[end:]])
     delta, errors = _changes(text, project)
     assert errors == [] and delta.is_empty()
-    # and back: the plan is the project's, whichever way Refine runs
-    project.doc.ui[td.REFINE_KEY] = td.STAGED
-    assert td.render(project) == staged and project.doc.plan == plan
-
-
-def test_the_choices_word_is_one_word(project):
-    """The page's word and the document's note are written once each."""
-    page = (Path(__file__).parents[1] / "gui/src/lib/refine.ts").read_text(encoding="utf-8")
-    assert f'word: "{td.TICKED_WORD}"' in page
-    assert f'REFINE_KEY = "{td.REFINE_KEY}"' in page
-    assert f'"{td.TICKED}" | "{td.STAGED}"' in page
-    assert f"# {td.TICKED_WORD} refines every @" in _ticked(project)
-
-
-def _uncommented(text: str) -> str:
-    return "\n".join(line[2:] if line.startswith(("# plan", "# stage", "# tol",
-                                                  "# clos", "# guard", "# pass",
-                                                  "# supp", "# shift")) else line
-                     for line in text.splitlines()) + "\n"
-
-
-@pytest.mark.parametrize("turn_on", [
-    _uncommented,                                             # under `plan none`
-    lambda t: _uncommented(t).replace("plan none\n", ""),     # in its place
-    lambda t: t.replace("plan none", "plan mccusker_default"),  # the name alone
-])
-def test_the_text_alone_turns_the_plan_on(project, turn_on):
-    plan = project.doc.plan.model_copy(deep=True)
-    delta, errors = _changes(turn_on(_ticked(project)), project)
-    assert errors == []
-    assert delta.refine == td.STAGED and delta.plan is None
-    calls = td.apply(project, delta)
-    assert calls == ["p.doc.ui['refine'] = 'staged'"]
-    assert project.doc.plan == plan and "plan none" not in td.render(project)
-    assert rx.Project.open(project.path).doc.ui[td.REFINE_KEY] == td.STAGED
-
-
-@pytest.mark.parametrize("turn_off", [
-    lambda t: t.replace("plan mccusker_default", "plan none"),
-    lambda t: "\n".join(f"# {line}" if line.startswith(("plan", "stage", "tolerance",
-                                                        "closing", "shift", "passes",
-                                                        "support", "guard")) else line
-                        for line in t.splitlines()) + "\n",
-    lambda t: "\n".join(line for line in t.splitlines()
-                        if not line.startswith(("plan", "stage", "tolerance", "closing",
-                                                "shift", "passes", "support",
-                                                "guard"))) + "\n",
-])
-def test_the_text_alone_turns_the_plan_off_and_keeps_it(project, turn_off):
-    """`plan none`, the block commented out, and the block deleted."""
-    plan = project.doc.plan.model_copy(deep=True)
-    delta, errors = _changes(turn_off(td.render(project)), project)
-    assert errors == [] and delta.refine == td.TICKED and delta.plan is None
-    td.apply(project, delta)
-    assert project.doc.plan == plan and "plan none" in td.render(project)
-
-
-def test_a_fragment_has_no_opinion_on_the_plan(project):
-    delta, errors = _changes("rxt 1\nphase 0\n  cell.a @ 4.2\n", project)
-    assert errors == [] and delta.refine is None
-
-
-def test_a_plan_edited_under_plan_none_is_kept_and_stays_off(project):
-    text = _uncommented(_ticked(project)).replace("plan none\n", "")
-    text = _edit(text, "plan", "plan none")
-    text = "\n".join(line for line in text.splitlines()
-                     if not line.startswith("stage cell")) + "\n"
-    delta, errors = _changes(text, project)
-    assert errors == [] and delta.refine is None and delta.plan is not None
 
 
 def test_a_project_with_no_plan_shows_the_one_a_run_uses(tmp_path, pattern_file):
@@ -687,6 +675,34 @@ def test_a_stage_line_carries_its_fixes(project):
     assert stage_lines[1].split()[3:6] == ["phases.*.cell.*", "fix", "instrument.zero_shift"]
 
 
+@pytest.mark.parametrize("name", ["empty", "stage 6", "a#b", "free", 'a"b', 'say "x" now', '"q"', ""])
+@pytest.mark.parametrize("globs", [[], ["phases.*.scale", "instrument.background.*"]])
+def test_any_stage_the_plan_tab_can_hold_reads_back(project, name, globs):
+    """The Plan tab's "+ Stage" adds ``stage 6``, which frees nothing yet.  Its line
+    was refused, so no edit anywhere in the text could apply (WP-2378)."""
+    from rietx.schemas.plan import PlanSpec, StageSpec
+
+    project.doc.plan = PlanSpec(stages=[StageSpec(name="cell", turn_on=["phases.*.cell.*"]),
+                                        StageSpec(name=name, turn_on=globs, max_iter=40)])
+    text = td.render(project)
+    assert [(s.name, s.turn_on) for s in td.parse(text).stages][1] == (name, globs)
+    assert _changes(text, project)[1] == [] and _changes(text, project)[0].plan is None
+    # an editor that strips line ends changes nothing
+    stripped = "\n".join(line.rstrip() for line in text.splitlines())
+    assert _changes(stripped, project)[1] == [] and _changes(stripped, project)[0].plan is None
+    edited, errors = _changes(_edit(text, "limits", "limits 5 50"), project)
+    assert errors == [] and edited.settings
+
+
+def test_a_plain_stage_name_renders_as_it_always_did(project):
+    from rietx.schemas.plan import PlanSpec, StageSpec
+
+    project.doc.plan = PlanSpec(stages=[StageSpec(name="cell", turn_on=["phases.*.cell.*"])])
+    assert "\nstage cell  free phases.*.cell.*\n" in td.render(project)
+    # a name typed with an odd quote in it is still one bare word
+    assert [s.name for s in td.parse('rxt 2\nstage a"b  free x.y\n').stages] == ['a"b']
+
+
 def test_the_tolerance_line_is_always_shown_and_switches_the_schedule(project):
     """The plan-level ``tolerance`` line (WP-1123) is the exact-mode switch.
 
@@ -756,6 +772,12 @@ def test_the_passes_line_carries_the_le_bail_cap_and_refuses_nonsense(project):
                              project)
     assert errors == []
     assert delta.plan["plan"]["lebail_passes"] == 8
+
+    # a document from 1.14, whose default was 1, has no line for the 1 it stored
+    project.doc.plan = project.doc.plan.model_copy(update={"lebail_passes": 1})
+    delta, errors = _changes("\n".join(
+        ln for ln in td.render(project).splitlines() if not ln.startswith("passes ")), project)
+    assert errors == [] and delta.is_empty()
 
     # and it renders once above the default, so a save cannot drop it
     project.doc.plan = project.doc.plan.model_copy(update={"lebail_passes": 5})
@@ -831,6 +853,42 @@ def test_the_shift_line_carries_the_stop_and_refuses_nonsense(project):
         assert delta.plan is None, bad
 
 
+def test_the_closing_line_says_auto_and_an_absent_line_means_it(project):
+    """``closing_window_tol`` (#1854): rendered always, ``auto`` on a preset
+    nobody edited, which the fit's table settles (1e-3 where it frees a
+    magnetic width); ``none`` declines the closing stage, and a document with
+    no ``closing`` line reads ``auto``, as an omitted field does in code."""
+    from rietx.schemas.plan import PlanSpec
+
+    text = td.render(project)
+    line = next(ln for ln in text.splitlines() if ln.startswith("closing "))
+    assert line.split()[1] == "auto" and "closing_window_tol" in line
+    assert project.doc.plan.preset_name() == "mccusker_default"
+
+    for typed, stored in (("none", None), ("0.001", 1e-3)):
+        delta, errors = _changes(_edit(text, "closing", f"closing {typed}"), project)
+        assert errors == []
+        assert delta.plan["plan"]["closing_window_tol"] == stored
+
+    # declined, then the line deleted or written as auto: back to the default
+    project.doc.plan = project.doc.plan.model_copy(update={"closing_window_tol": None})
+    declined = td.render(project)
+    assert next(ln for ln in declined.splitlines()
+                if ln.startswith("closing ")).split()[1] == "none"
+    for edit in ("", "closing auto"):
+        delta, errors = _changes(_edit(declined, "closing", edit), project)
+        assert errors == []
+        assert delta.plan["plan"]["closing_window_tol"] == "auto" == \
+            PlanSpec().closing_window_tol
+
+    project.doc.plan = project.doc.plan.model_copy(update={"closing_window_tol": "auto"})
+    for bad in ("closing 0", "closing 1", "closing Auto", "closing many", "closing"):
+        delta, errors = _changes(_edit(text, "closing", bad), project)
+        assert errors and errors[0].where == "closing", bad
+        assert "auto" in errors[0].message, bad
+        assert delta.plan is None, bad
+
+
 def test_a_stage_line_round_trips_every_key_stage_spec_has(project):
     """The keys are derived from ``StageSpec``, so this is the whole set at once.
 
@@ -846,7 +904,7 @@ def test_a_stage_line_round_trips_every_key_stage_spec_has(project):
     non_default = {"max_iter": 40, "ftol": 1e-06, "lebail_cycles": 5, "lebail_tol": 0.0,
                    "seed": 0.0001, "strain_seed": 1e-06,
                    "restraint_weight_scale": 25.0, "window_slack_deg": 2.5,
-                   "lorentz_window_tol": 0.003}
+                   "lorentz_window_tol": 0.003, "tie_axial_ratios": "auto"}
     assert set(non_default) == set(td.STAGE_KEYS), "a key has no value to try"
 
     line = "stage every  free phases.*.cell.*   " + "   ".join(
@@ -865,7 +923,7 @@ def test_a_stage_line_round_trips_every_key_stage_spec_has(project):
 def test_every_error_carries_a_line_number_and_a_path(project):
     text = td.render(project)
     edited = _edit(text, "cell.b", "  cell.b   4.2  = 1·phases.0.cell.a")
-    edited = _edit(edited, "atoms.0.occ", "  atoms.0.occ  1  min 0  max 9.9")
+    edited = _edit(edited, "atoms.La.occ", "  atoms.La.occ  1  min 0  max 9.9")
     edited = _edit(edited, "mode", "mode wandering")
     edited += "  nonsense.path  1\nfoo bar\n"
 
@@ -879,7 +937,7 @@ def test_every_error_carries_a_line_number_and_a_path(project):
     assert "tied" in tied.message and "phases.0.cell.a instead" in tied.message
     assert td.render(project).splitlines()[tied.line - 1].strip().startswith("cell.b")
     # an edited bound says where bounds come from
-    assert "bounds come from the schema" in by_where["phases.0.atoms.0.occ"].message
+    assert "bounds come from the schema" in by_where["phases.0.atoms.La.occ"].message
     assert "unknown mode" in by_where["mode"].message
     assert "unknown parameter" in by_where["instrument.nonsense.path"].message
     assert "unknown keyword 'foo'" in by_where["foo"].message
@@ -888,7 +946,7 @@ def test_every_error_carries_a_line_number_and_a_path(project):
 def test_a_wrong_format_version_and_the_emptied_reservations_say_so(project):
     text = td.render(project)
     _, errors = _changes(_edit(text, "rxt", "rxt 99"), project)
-    assert "reads rxt 1" in errors[0].message and errors[0].line == 1
+    assert "reads rxt 2" in errors[0].message and errors[0].line == 1
 
     # WP-1027 filled in `peaks`, the last reserved block; the block now parses,
     # and on a project with no stored list it is a semantic error naming the
@@ -916,7 +974,7 @@ def test_read_only_identity_lines_are_errors_only_when_they_differ(project):
 
 
 def test_an_indented_line_outside_a_block_is_an_error(project):
-    _, errors = _changes("rxt 1\n  cell.a @ 4.1\n", project)
+    _, errors = _changes("rxt 2\n  cell.a @ 4.1\n", project)
     assert "before any 'phase' or 'instrument' block" in errors[0].message
     assert errors[0].line == 2
 
@@ -928,6 +986,7 @@ def test_comments_parse_and_do_not_survive_a_re_render(project):
     it are ``project.json`` (a second authority for something nothing else reads)
     or the history (which would make a comment a refinement move).
     """
+    _cell_and_background_free(project)
     text = td.render(project)
     annotated = _edit(text, "cell.a", "  cell.a @ 4.1606  # my note")
     delta, errors = _changes(annotated, project)
@@ -1001,14 +1060,14 @@ def test_a_refusal_raised_by_the_verb_still_gets_a_line_number(session, project)
     doc = session.textdoc()
     # an occupancy below the floor of 0 the schema declares (B has had no bound
     # since WP-1534, and occ no ceiling since WP-2002)
-    bad = _edit(doc["text"], "atoms.0.occ", "  atoms.0.occ   @ -1")
+    bad = _edit(doc["text"], "atoms.La.occ", "  atoms.La.occ   @ -1")
     with pytest.raises(rx.gui.GuiError) as excinfo:
         session.textdoc_put({"text": bad})
     detail = excinfo.value.details[0]
     assert "lies outside its bounds" in detail["message"]
-    assert detail["where"] == "phases.0.atoms.0.occ"
+    assert detail["where"] == "phases.0.atoms.La.occ"
     assert detail["line"] >= 1
-    assert bad.splitlines()[detail["line"] - 1].strip().startswith("atoms.0.occ")
+    assert bad.splitlines()[detail["line"] - 1].strip().startswith("atoms.La.occ")
     # nothing was applied: set_values validates every path before writing one
     assert project.refinement.structure.phases[0].atoms[0].biso.value != 999.0
 
@@ -1113,6 +1172,12 @@ def test_the_highlighter_quotes_the_parsers_words():
     assert set(words("STAGE_WORDS")) == stage_keys | {"free"}
     fix = re.search(r'export const STAGE_FIX_WORD = "([^"]+)";', text)
     assert fix and fix.group(1) == td.STAGE_FIX_WORD
+    # the keys that take a word, and the words the editor's list offers (WP-2012)
+    listed = re.search(r"export const STAGE_WORD_KEYS[^=]*= \{(.*?)\};", text, re.S)
+    assert listed and {
+        key: tuple(re.findall(r'"([^"]+)"', body))
+        for key, body in re.findall(r"(\w+): \[(.*?)\]", listed.group(1))
+    } == td.STAGE_WORD_KEYS
     method = re.search(r'export const INTENSITIES_WORD = "([^"]+)";', text)
     assert method and method.group(1) == td.INTENSITIES_WORD
     # …and the two properties the plan editor's boxes need of each of them

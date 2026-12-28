@@ -98,19 +98,13 @@ short_indexing
 # Its grade is `medium`.
 # The row's `not higher because` names the two caveats that hold it there:
 #
-# - `fom_panel_reduced`: 15 lines are fewer than the 20 that the `m20` and `f_n` figures of merit are scored on, so the ranking panel leaves those two figures out. [`INDEX_PANEL_REDUCED`](https://rietx.org/docs/stable/reference/diagnostics-indexing.html#index-panel-reduced) says so.
+# - `fom_panel_reduced`: 15 lines are fewer than the 20 that the `m20` and `f_n` figures of merit are scored on, so the ranking panel leaves those two figures out. [`PEAK_LIST_TOO_SHORT`](https://rietx.org/docs/stable/reference/diagnostics-indexing.html#peak-list-too-short) says so.
 # - `shift_allowance_assumed`: over the whole range, notebook 03's search measured a systematic 2θ shift from 8 pairs of harmonic reflections (lines whose sin θ are integer multiples of one another). These 15 lines give no such measurement, so [`INDEX_SHIFT_ALLOWANCE`](https://rietx.org/docs/stable/reference/diagnostics-indexing.html#index-shift-allowance) adds an assumed 0.050° in quadrature to every line's σ.
 #
 # Neither caveat says the cell is wrong.
 # Each says the evidence is too thin to call it right, and a longer scan closes both.
-# So the verdict line says NO CELL, and [`INDEX_ABSTAINED`](https://rietx.org/docs/stable/reference/diagnostics-indexing.html#index-abstained) names the best candidate and its two caveats.
-# Its help line says to act first on any caveat that refutes a cell.
-# This candidate has none.
-#
-# The row also raises [`INDEX_IMPURITY_LINES`](https://rietx.org/docs/stable/reference/diagnostics-indexing.html#index-impurity-lines) for one region near 25.54°.
-# That region is the low-angle tail of the strongest line, at 26.22°.
-# The pattern holds one phase.
-# The Pawley fit draws that line's profile only from about 25.6° upward, so the tail below 25.6° stays in the residual.
+# Some caveats refute a cell and hold it at `low`.
+# This candidate has none of those.
 #
 # [`best_or_none()`](https://rietx.org/docs/stable/reference/indexing.html#the-result-object) returns `None`.
 

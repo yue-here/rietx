@@ -31,6 +31,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+import rietx as rx
 from rietx import IndexingResult, index_pattern
 from rietx.crystallography.symmetry import generate_reflections
 from rietx.indexing.consensus import (
@@ -44,6 +45,7 @@ from rietx.indexing.consensus import (
     supercell_checks,
 )
 from rietx.indexing.engines import (
+    EngineResult,
     SearchSpec,
     agreement,
     corroborated,
@@ -323,25 +325,18 @@ def test_two_high_candidates_are_not_a_singleton():
 
     codes = {d.code for d in index_diagnostics(result)}
     assert "INDEX_MULTIPLE_SOLUTIONS" in codes
-    assert "INDEX_ABSTAINED" in codes
 
 
-def test_the_abstention_names_the_refuting_caveats_the_gate_uses():
-    """The suggestion's list of caveats to act on first is read off the gate's
-    own set, so it cannot keep naming one the gate moved to a cap (C3 moved
-    ``predicted_but_absent``)."""
+def test_only_an_empty_list_is_reported_as_no_cell():
+    """A listed candidate prints its own grade and caveats, so no diagnostic
+    judges the list; an empty one is an error (WP-2007)."""
     from rietx.indexing.diagnostics import index_diagnostics
-    from rietx.schemas.indexing import INDEX_REFUTING_CAVEATS
 
-    a, b = _candidate(TRUE_A), _candidate(2 * TRUE_A)
-    for cand in (a, b):
-        cand.confidence = "high"
-    text = next(d.suggestion for d in index_diagnostics(_result([a, b]))
-                if d.code == "INDEX_ABSTAINED")
-    refuting_part = text.split("(")[1].split(")")[0]
-    named = {w.strip() for w in refuting_part.split(",")}
-    assert named == INDEX_REFUTING_CAVEATS
-    assert "predicted_but_absent" not in refuting_part
+    listed = {d.code for d in index_diagnostics(_result([_candidate(TRUE_A)]))}
+    assert "INDEX_ABSTAINED" not in listed
+    (empty,) = [d for d in index_diagnostics(_result([]))
+                if d.code == "INDEX_ABSTAINED"]
+    assert empty.level == "error" and "search_complete" in empty.suggestion
 
 
 def test_an_ambiguous_winner_is_not_a_singleton():
@@ -446,6 +441,15 @@ def test_a_reduced_panel_caps_confidence_on_its_own():
     assert caveats == ["fom_panel_reduced"]
     assert verdict == "medium"
     assert "fom_panel_reduced" not in INDEX_REFUTING_CAVEATS
+
+
+def test_coarse_positions_cap_confidence_on_their_own():
+    """Mike's answer 4 on #1059: imprecise lines are a limit of the list, so
+    they cap the grade and refute no cell."""
+    caveats, verdict = _gate(_candidate(TRUE_A), precision_low=True)
+    assert caveats == ["position_precision_low"]
+    assert verdict == "medium"
+    assert "position_precision_low" not in INDEX_REFUTING_CAVEATS
 
 
 def test_an_unchecked_candidate_cannot_reach_high():
@@ -560,6 +564,134 @@ def test_the_reported_cap_is_applied_after_the_merge_and_says_what_it_dropped(
     assert len(truncated) == 1
     assert "ranked below it" in truncated[0].message
     assert truncated[0].level == "info"
+
+
+def test_an_engines_first_cell_is_reported_or_named_when_the_cap_fills(
+        cubic_peaks):
+    """WP-2112 — the reported cap, filled by corroborated cells, against one
+    engine's rank 1 that no other engine found.
+
+    Devitrite (#1375) never filled the cap: the most any re-run merged was four
+    lattices.  This list fills it on purpose.  A wide cubic dichotomy pass gives
+    nineteen distinct lattices.  The true cell is handed to ``svd`` alone, as its
+    rank 1; the other eighteen are handed to ``dichotomy`` and ``trial_error``
+    both, so every one of them is corroborated.  The positive arms come first:
+    with equal agreement the panel ranks the truth first, so whatever drops it
+    is the corroboration key, not its figures of merit; and a cap with room
+    reports it.
+
+    The WP's close condition is either branch: the cell is in the reported
+    list, or the truncation diagnostic names the unit whose first choice went.
+    The ranking keeps corroboration first (WP-1046), so it is the second:
+    ``INDEX_CANDIDATES_TRUNCATED`` names ``svd:cubic`` and says no other engine
+    found that cell, while the two units whose first cell was reported go
+    unnamed.  On ``main`` before WP-2112 it was neither, and this row was a
+    strict xfail.
+    """
+    from dataclasses import replace
+
+    from rietx.indexing.dichotomy import search_dichotomy
+
+    spec = SearchSpec(systems=("cubic",), min_d_axis=2.0, max_d_axis=16.0,
+                      max_volume=4000.0, shift_allowance_deg=1e-9,
+                      budget_seconds=120.0)
+    found = search_dichotomy(cubic_peaks, spec=spec).candidates
+    truth = [c for c in found if c.centring == "P"
+             and abs(c.cell[0] - TRUE_A) < 1e-3]
+    assert len(truth) == 1
+    others = [c for c in found if c is not truth[0]]
+    assert len(others) > spec.max_candidates, "the list must fill the cap"
+
+    # the positive arm: one finder each, so the panel alone orders them
+    panel = rank_candidates([replace(c, fom=[], found_by=[]) for c in found],
+                            cubic_peaks, max_candidates=len(found),
+                            shortlist=None)
+    assert panel[0].cell == truth[0].cell
+
+    def engine(name, cands):
+        return EngineResult(
+            engine=name, systems_searched=("cubic",),
+            search_complete={"cubic": True},
+            candidates=[replace(c, engine=name, fom=[], found_by=[])
+                        for c in cands])
+
+    # a cell whose reduction fails joins no merge group, so it is no unit's
+    # first cell: listed first under its own system, it is passed over and
+    # not named (and, unplaced, it once raised a KeyError here)
+    unreducible = replace(truth[0], system="tetragonal",
+                          fit=replace(truth[0].fit, af=np.zeros(6)))
+
+    def results():
+        return [engine("dichotomy", others), engine("trial_error", others),
+                engine("svd", [unreducible, *truth])]
+
+    # a cap with room reports the lone cell, so ``reported`` below can fire
+    roomy = consensus(results(), cubic_peaks, ambiguity=False,
+                      spec=replace(spec, max_candidates=len(found)))
+    assert sum(c.found_by == ["svd"] for c in roomy.candidates) == 1
+    assert not any(d.code == "INDEX_CANDIDATES_TRUNCATED"
+                   for d in roomy.diagnostics)
+
+    outcome = consensus(results(), cubic_peaks, spec=spec, ambiguity=False)
+    assert len(outcome.candidates) == spec.max_candidates
+    assert all(c.found_by == ["dichotomy", "trial_error"]
+               for c in outcome.candidates)
+    assert not any(c.found_by == ["svd"] for c in outcome.candidates)
+
+    truncated = [d for d in outcome.diagnostics
+                 if d.code == "INDEX_CANDIDATES_TRUNCATED"]
+    assert len(truncated) == 1
+    assert truncated[0].where == ["svd:cubic"]
+    assert ("The first cell of svd:cubic was found by that engine alone and "
+            "is not in the list.") in truncated[0].message
+    assert f"{len(found)} distinct lattices" in truncated[0].message
+
+
+def test_the_inlier_retrys_first_cell_is_named_too(cubic_peaks, monkeypatch):
+    """The inlier retry puts the first pass's cells ahead of its own, so a unit
+    then has two first cells, one per pass, and the second sat mid-list where
+    the clause did not look.  Here svd's first pass returns a cell the retry
+    corroborates, which is reported, and its retry ranks the truth first and
+    alone, which the cap cuts.
+    """
+    from dataclasses import replace
+
+    from rietx.indexing import engines
+    from rietx.indexing.dichotomy import search_dichotomy
+
+    peaks = cubic_peaks.model_copy(deep=True)
+    # a list of one intensity has no anchor lines, and then no retry runs
+    for i, peak in enumerate(peaks.peaks):
+        peak.intensity = 1000.0 if i % 3 == 0 else 150.0
+    spec = SearchSpec(systems=("cubic",), min_d_axis=2.0, max_d_axis=16.0,
+                      max_volume=4000.0, shift_allowance_deg=1e-9,
+                      budget_seconds=120.0)
+    found = search_dichotomy(cubic_peaks, spec=spec).candidates
+    truth = [c for c in found if c.centring == "P"
+             and abs(c.cell[0] - TRUE_A) < 1e-3]
+    others = [c for c in found if c is not truth[0]]
+
+    def stub(name, first, retry):
+        def search(_peaks, *, spec, **_kw):
+            cands = first if spec.n_unindexed is None else retry
+            return EngineResult(
+                engine=name, systems_searched=("cubic",),
+                search_complete={"cubic": True},
+                candidates=[replace(c, engine=name, fom=[], found_by=[])
+                            for c in cands])
+        monkeypatch.setitem(engines._REGISTRY, name, search)
+
+    stub("dichotomy", [], others)
+    stub("trial_error", [], others)
+    stub("svd", others[:1], truth)
+    result = index_pattern(peaks, spec=spec, validate=False,
+                           engines=("dichotomy", "trial_error", "svd"))
+    assert any(d.code == "INDEX_INLIER_RETRY" for d in result.diagnostics)
+    assert not any(c.found_by == ["svd"] for c in result.candidates)
+    truncated = [d for d in result.diagnostics
+                 if d.code == "INDEX_CANDIDATES_TRUNCATED"]
+    assert [d.where for d in truncated] == [["svd:cubic"]]
+    assert "found by that engine alone" in truncated[0].message
 
 
 def test_the_expensive_checks_cover_every_promotable_candidate():
@@ -948,6 +1080,66 @@ def test_le_bail_validation_separates_the_failure_modes(lab6_pattern, factor,
         validation.predicted_but_absent
 
 
+def test_the_validation_counts_unmatched_peaks_by_its_own_rule(monkeypatch):
+    """The count is a peak's height alone and no tick within 0.08° (at Cu Kα), on
+    every tick a declared extra peak's included.  The report's list asks a peak
+    to stand clear of the residual beside it too, and matches nothing (WP-2004)."""
+    from types import SimpleNamespace
+
+    from rietx.indexing.workflow import _unmatched_observed
+
+    tt = np.arange(20.0, 30.0, 0.01)
+    resid = np.zeros(tt.size)
+    for at, height in ((22.00, 9.0), (22.08, 9.0), (24.05, 20.0), (26.1, 4.9),
+                       (28.0, -30.0), (29.0, 12.0)):
+        resid[int(np.argmin(np.abs(tt - at)))] = height
+    # the pair at 22° shares a 4.5σ saddle: two peaks by height, one standing clear
+    resid[(tt > 22.005) & (tt < 22.075)] = 4.5
+    result = SimpleNamespace(
+        two_theta=tt.tolist(), y_obs=(100.0 + resid).tolist(),
+        y_calc=[100.0] * tt.size, ticks={"a": [24.0], "(extra)": [29.0]},
+        sig=lambda: np.ones(tt.size))
+    ins = rx.Instrument.bragg_brentano(radiation="CuKa")
+    np.testing.assert_allclose(_unmatched_observed(result, ins), [22.00, 22.08])
+    # and the window is Layer 0's name, not a second number
+    from rietx.report import layer0
+    monkeypatch.setattr(layer0, "LAYER0_MATCH_TOL_DEG", 0.03)
+    ins.profile.w.value = 1e-4
+    np.testing.assert_allclose(_unmatched_observed(result, ins), [22.00, 22.08, 24.05])
+
+
+@pytest.mark.parametrize("wavelength, fwhm, tolerance", [
+    (1.5405929, 0.01, 0.08),    # copper keeps the whole of it at every width
+    (1.5405929, 0.40, 0.08),
+    (2.4, 0.01, 0.08),          # and nothing longer goes past it
+    (0.41, 0.005, 0.0213),      # 0.08·0.41/1.5405: a sharp synchrotron line
+    (0.5594, 0.10, 0.05),       # half a width, where that is the larger
+    (0.5594, 0.40, 0.08),       # half a width is 0.2°, over the upper limit
+])
+def test_the_unmatched_count_scales_with_wavelength(wavelength, fwhm, tolerance):
+    """min(0.08°, max(0.08°·λ/1.5405 Å, FWHM/2)), FWHM the nearest line's
+    fitted width (settled on #1059, 2026-12-25)."""
+    from types import SimpleNamespace
+
+    from rietx.indexing.workflow import _unmatched_observed
+
+    ins = rx.Instrument.debye_scherrer(wavelength=wavelength)
+    for name in "uvxy":
+        getattr(ins.profile, name).value = 0.0
+    ins.profile.w.value = fwhm ** 2
+    tt = np.arange(20.0, 30.0, 0.0005)
+
+    def counted(offset):
+        resid = np.zeros(tt.size)
+        resid[int(np.argmin(np.abs(tt - 25.0 - offset)))] = 9.0
+        return len(_unmatched_observed(SimpleNamespace(
+            two_theta=tt.tolist(), y_obs=(100.0 + resid).tolist(),
+            y_calc=[100.0] * tt.size, ticks={"a": [21.0, 25.0]},
+            sig=lambda: np.ones(tt.size)), ins))
+
+    assert (counted(tolerance - 0.001), counted(tolerance + 0.001)) == (0, 1)
+
+
 def test_the_validation_fits_a_supercell_as_well_as_its_parent(lab6_pattern):
     """Why ``rwp`` is silent on an oversized cell, pinned (WP-2011).
 
@@ -1080,12 +1272,13 @@ def test_a_failed_check_reports_nothing_measured(lab6_pattern, monkeypatch):
                               validated=True, provenance=Provenance(package_version="t")))
     assert "Pawley check failed" in text and "reflections absent" not in text
     codes = {d.code for d in candidate_diagnostics(cand)}
-    assert not codes & {"INDEX_PREDICTED_BUT_ABSENT", "INDEX_IMPURITY_LINES"}
+    assert "INDEX_PREDICTED_BUT_ABSENT" not in codes
 
     matplotlib.use("Agg")
     fig = plot_validation(failed)
     ax = fig.axes[0]
-    assert "absences not checked" in ax.get_title() and "Rwp" not in ax.get_title()
+    title = " ".join(ax.get_title().split())       # the line wraps to its page
+    assert "absences not checked" in title and "Rwp" not in title
     assert [t.get_text() for t in ax.get_legend().get_texts()] == [
         "predicted but absent (not checked)", "unmatched observed (not checked)"]
 
@@ -1099,7 +1292,7 @@ def test_a_failed_check_reports_nothing_measured(lab6_pattern, monkeypatch):
                               provenance=Provenance(package_version="t")))
     assert "Pawley check failed" in text and "reflections absent" not in text
     ax = plot_validation(legacy).axes[0]
-    assert "absences not checked" in ax.get_title()
+    assert "absences not checked" in " ".join(ax.get_title().split())
     assert [t.get_text() for t in ax.get_legend().get_texts()] == [
         "predicted but absent (not checked)", "unmatched observed (not checked)"]
 
@@ -1114,17 +1307,17 @@ def test_a_failed_check_reports_nothing_measured(lab6_pattern, monkeypatch):
                          n_reflections=28, predicted_but_absent_hkl=[(1, 0, 0)])
 
 
-def test_layer0_unmatched_calc_cannot_serve_as_the_absent_detector(lab6_pattern):
+def test_negative_residual_peaks_cannot_serve_as_the_absent_detector(lab6_pattern):
     """The plan's own mechanism, measured false and pinned so it is not retried.
 
     Le Bail extraction sets each intensity from ``max(y_obs − y_bkg, 0)``, so a
     reflection predicted where there is nothing gets nothing and leaves **no
-    negative residual to detect**; what Layer 0 finds instead is 5σ noise
-    excursions near a tick.  It fires on the majority of the *certified* cell's
-    reflections, which is the whole content of this test.
+    negative residual to detect**; what lies below the curve by 5σ within
+    0.08° of a tick is noise and shape misfit.  It does so at many of the
+    *certified* cell's reflections, which is the whole content of this test.
     """
     from rietx.refine import Refinement
-    from rietx.report.layer0 import build_layer0
+    from rietx.report.layer0 import LAYER0_MATCH_TOL_DEG
 
     cand = _candidate(TRUE_A)
     ref = Refinement(structure_from_candidate(cand), _instrument(), history=False)
@@ -1134,8 +1327,10 @@ def test_layer0_unmatched_calc_cannot_serve_as_the_absent_detector(lab6_pattern)
                      plan=validation_plan(cand, _instrument(),
                                           two_theta_max=float(
                                               max(lab6_pattern.two_theta))))
-    layer0 = build_layer0(result)
-    n_calc = len([u for u in layer0.unmatched if u.kind == "unmatched_calc"])
+    tt = np.asarray(result.two_theta)
+    resid = (np.asarray(result.y_obs) - np.asarray(result.y_calc)) / result.sig()
+    n_calc = sum(np.min(resid[np.abs(tt - t) <= LAYER0_MATCH_TOL_DEG]) <= -5.0
+                 for ticks in result.ticks.values() for t in ticks)
     n_refl = len([r for r in ref.reflection_table() if r.line == 0])
     assert n_calc > 0.4 * n_refl, (
         "if this ever separates a correct cell from an oversized one, "
@@ -1234,7 +1429,7 @@ def test_a_peaks_only_run_abstains_by_declaration(cubic_peaks):
     assert top.confidence == "medium"
     assert top.confidence_caveats == ["not_validated"]
     codes = {d.code for d in result.diagnostics}
-    assert {"INDEX_NOT_VALIDATED", "INDEX_ABSTAINED"} <= codes
+    assert "INDEX_NOT_VALIDATED" in codes and "INDEX_ABSTAINED" not in codes
 
 
 def test_a_short_clean_list_is_searched_ranked_and_capped():
@@ -1257,7 +1452,7 @@ def test_a_short_clean_list_is_searched_ranked_and_capped():
     assert result.systems_searched == ["cubic"]
     codes = {d.code for d in result.diagnostics}
     assert "INDEX_DATA_INSUFFICIENT" not in codes
-    assert "INDEX_PANEL_REDUCED" in codes
+    assert "PEAK_LIST_TOO_SHORT" in codes
     # the narrowing is said by the run-level message, and its suggestion asks
     # for no search the list cannot support (WP-2149): monoclinic is named
     # with the lines it needs, never as a system to search
@@ -1290,6 +1485,117 @@ def test_a_short_clean_list_is_searched_ranked_and_capped():
                for cand in ev.candidates)
 
 
+def test_a_lowered_min_volume_does_not_silence_the_small_cell_caveat():
+    """Mike's answer 9 on #1059: the caveat tests 15 Å³ whatever floor the
+    caller set, since a lower floor is what lets a small wrong cell in, and its
+    text calls no small cell a fraction of the true one."""
+    a = 2.35                                      # 13.0 Å³, a real answer here
+    result = index_pattern(
+        _peak_list((a,) * 3 + (90.0,) * 3),
+        spec=SearchSpec(systems=("cubic",), min_volume=5.0,
+                        shift_allowance_deg=1e-9))
+    small = [c for c in result.candidates if c.volume < 15.0]
+    assert any(c.cell[0] == pytest.approx(a, abs=1e-3) for c in small)
+    for cand in small:
+        assert "volume_too_small" in cand.confidence_caveats
+        said = next(d for d in cand.diagnostics
+                    if d.code == "INDEX_VOLUME_TOO_SMALL")
+        assert "min_volume" in said.suggestion
+        for text in (said.message, said.suggestion):
+            assert "fraction of" not in text and "sub-cell" not in text
+
+
+def test_a_coarse_list_is_searched_and_every_cell_says_so():
+    """Mike's answer 4 on #1059.  A fitted list whose median σ(Q)/Q is over the
+    bar was refused before any engine ran; it is searched, the true cell is
+    listed, and every candidate carries the capping caveat."""
+    exact = _peak_list((TRUE_A,) * 3 + (90.0,) * 3)
+    tt = exact.two_theta()
+    tt = tt + np.random.default_rng(3).normal(0.0, 0.05, tt.size)
+    coarse = PeakList.from_positions(np.sort(tt), LAM, two_theta_esd=0.08)
+    coarse = coarse.model_copy(update={"source": "fitted"})
+    spec = SearchSpec(systems=("cubic",), min_d_axis=2.0, max_d_axis=12.0,
+                      max_volume=1500.0, shift_allowance_deg=1e-9)
+    result = index_pattern(coarse, spec=spec)
+    assert result.engines_run and result.systems_searched == ["cubic"]
+    codes = {d.code: d for d in result.diagnostics}
+    assert "INDEX_DATA_INSUFFICIENT" not in codes
+    assert (f"{result.quality.relative_sigma_q_median:.2e}"
+            in codes["PEAK_POSITION_PRECISION"].message)
+    assert any(c.centring == "P" and c.cell[0] == pytest.approx(TRUE_A, abs=0.01)
+               for c in result.candidates)
+    for cand in result.candidates:
+        assert "position_precision_low" in cand.confidence_caveats
+        assert cand.confidence != "high"
+
+
+def _four_lines(shift_third_by: float = 0.0) -> PeakList:
+    tt = _peak_list((TRUE_A,) * 3 + (90.0,) * 3).two_theta()[:4].copy()
+    tt[2] += shift_third_by
+    return PeakList.from_positions(tt, LAM, two_theta_esd=0.005)
+
+
+def test_four_lines_are_searched_in_cubic_and_all_four_must_fit():
+    """Mike's answer 4 on #1059, the short arm.  The default request is all
+    seven systems; four lines search cubic alone, the true cell is listed and
+    capped, and a declared count of two misses does not loosen the rule."""
+    result = index_pattern(_four_lines())
+    assert result.systems_searched == ["cubic"]
+    assert any(c.centring == "P" and c.cell[0] == pytest.approx(TRUE_A, abs=2e-3)
+               for c in result.candidates)
+    for cand in result.candidates:
+        assert cand.n_search_unindexed == 0
+        assert "fom_panel_reduced" in cand.confidence_caveats
+        assert cand.confidence != "high"
+
+    # one line moved off the lattice: a cell that leaves it out is not listed
+    moved = index_pattern(_four_lines(1.3), spec=SearchSpec(n_unindexed=2))
+    assert not any(c.volume == pytest.approx(TRUE_A ** 3, rel=0.01)
+                   for c in moved.candidates)
+    assert all(c.n_search_unindexed == 0 for c in moved.candidates)
+
+
+def test_four_lines_search_no_system_but_cubic():
+    """A request without cubic is not honoured on four lines, where one of five
+    to nineteen lines is: nothing is searched and the missing systems are
+    named."""
+    result = index_pattern(_four_lines(), spec=SearchSpec(systems=("tetragonal",)))
+    assert result.systems_searched == [] and result.candidates == []
+    missing = next(d for d in result.diagnostics
+                   if d.code == "INDEX_SYSTEMS_NOT_COVERED")
+    assert missing.suggestion.startswith("Search cubic before")
+
+
+def test_three_lines_are_refused():
+    peaks = _four_lines()
+    peaks = peaks.model_copy(update={"peaks": peaks.peaks[:3]})
+    result = index_pattern(peaks)
+    assert result.engines_run == []
+    assert "INDEX_DATA_INSUFFICIENT" in {d.code for d in result.diagnostics}
+
+
+def test_the_weak_line_retry_never_runs_on_four_lines(monkeypatch):
+    """The four-line rule is for a list that has four lines.  The weak-line
+    retry leaving four of a longer list would search them with every line
+    fitting by construction and replace the full list's answer, so it still
+    asks for the five lines it asked for before the rule."""
+    from tests.test_indexing_scheduler import _patch_registry, _stub
+
+    log: list = []
+    _patch_registry(monkeypatch, {"e1": _stub("e1", log), "e2": _stub("e2", log)})
+    tt = _peak_list((TRUE_A,) * 3 + (90.0,) * 3).two_theta()[:12]
+
+    def codes(n_strong):
+        inten = np.where(np.arange(12) < n_strong, 100.0, 1.0)
+        peaks = PeakList.from_positions(tt, LAM, two_theta_esd=0.005,
+                                        intensity=inten)
+        return {d.code for d in index_pattern(
+            peaks, spec=SearchSpec(systems=("cubic",))).diagnostics}
+
+    assert "INDEX_WEAK_LINE_RETRY" in codes(5)
+    assert "INDEX_WEAK_LINE_RETRY" not in codes(4)
+
+
 def test_restriction_honors_an_explicit_unsupported_request():
     """Two edges of :func:`_restrict_to_supported`, asserted on the function.
 
@@ -1301,6 +1607,7 @@ def test_restriction_honors_an_explicit_unsupported_request():
     from types import SimpleNamespace
 
     below_bar = SimpleNamespace(fom_undefined={"m20": "…", "f_n": "…"},
+                                supports_indexing=True, n_usable=12,
                                 systems_supported=["cubic", "tetragonal"])
     no_overlap = SearchSpec(systems=("monoclinic",))
     assert _restrict_to_supported(no_overlap, below_bar) is no_overlap
@@ -1515,3 +1822,16 @@ def test_the_fallback_panel_is_scored_at_the_resolution_like_the_search_panel(
     engines._panel_for(cand, peaks, 3.0)
     assert len(calls) == 2 and all(w is not None for w in calls)
     assert np.array_equal(calls[0], calls[1])
+
+
+@pytest.mark.parametrize("two_theta_max, slack", [(24.0, 0.2436), (140.0, 3.148),
+                                                  (160.0, 6.499)])
+def test_the_capture_window_follows_the_range_unclipped(two_theta_max, slack):
+    """2·tan θ × 1 % at the top angle, with no floor and no cap (#1059): a
+    synchrotron range gets under the old 0.3° and a far one over the old 6°."""
+    from rietx.indexing.workflow import validation_plan, validation_window_slack_deg
+
+    assert validation_window_slack_deg(two_theta_max) == pytest.approx(slack, abs=1e-3)
+    plan = validation_plan(_candidate(TRUE_A), _instrument(), two_theta_max)
+    assert {s.window_slack_deg for s in plan.stages} == {
+        validation_window_slack_deg(two_theta_max)}

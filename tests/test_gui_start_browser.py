@@ -6,7 +6,7 @@ of the window. These check what a person sees: the examples without scrolling,
 the rest of the list on request, and two projects of one name told apart.
 
 Driven through playwright, which is not a dependency, so the module skips where
-the package or a cached chromium is missing. That includes CI.
+the package or a cached chromium is missing.
 """
 
 from __future__ import annotations
@@ -71,7 +71,7 @@ def served(tmp_path, real):
         session = GuiSession(state_dir=state)
         httpd = _start(session)
         servers.append((session, httpd))
-        return f"http://127.0.0.1:{httpd.server_address[1]}/", session
+        return httpd.link, session
 
     yield serve
     for session, httpd in servers:

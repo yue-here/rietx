@@ -24,7 +24,7 @@
   import { instrumentScript, type Say } from "./console";
   import { ApiError, api, type InstrumentEdit } from "../api";
   import Help from "../Help.svelte";
-  import { py } from "../lib/py";
+  import { py, warned } from "../lib/py";
   import { GEOMETRIES, applyFields, axialWarning, editableValue, fieldParam, fieldText,
            endedBy, registerEcho, splitEdits, type InstrumentField } from "../lib/model";
   import type { ParamRow } from "../lib/table";
@@ -32,6 +32,7 @@
   import { SHAPE_LABELS, anodeChoices, anodeOf, clearForGeometry, dialogFields, dialogRows,
            draftOf, geometryRefusal, withAnode, type Anode } from "./instrument";
   import { tip } from "../lib/keys";
+  import { put, unsent } from "../lib/pending";
 
   let {
     rows,
@@ -62,7 +63,7 @@
    *  the pending edits on the paths it ended. Returns the test for those
    *  paths, or `null` when it ended none. */
   function landedEdit(answer: InstrumentEdit, echo: string,
-                      script: string | null): ((path: string) => boolean) | null {
+                      script: string): ((path: string) => boolean) | null {
     for (const line of registerEcho(answer, echo))
       say("call", line, line === echo ? script : undefined);
     const ended = endedBy(answer);
@@ -74,6 +75,8 @@
   let loadError = $state("");
   /** the typed text, by model path */
   let edits = $state(new Map<string, string>());
+  /** the text an Apply on its way carries (`lib/pending.ts`), else null */
+  let sent: ReadonlyMap<string, string> | null = null;
   /** a verb's refusal, in its own words: its own field, apart from the load's
    *  (gui/CLAUDE.md, WP-1014) */
   let refusal = $state("");
@@ -154,10 +157,7 @@
   }
 
   function type(path: string, value: string) {
-    const next = new Map(edits);
-    if (value.trim() === shown(path)) next.delete(path);
-    else next.set(path, value);
-    edits = next;
+    edits = put(edits, path, value, value.trim() === shown(path), sent ?? undefined);
     refusal = "";
     loaded = "";
   }
@@ -165,7 +165,7 @@
   function chooseAnode(name: string) {
     const hit = choices.find((a) => a.name === name);
     if (!hit) return;
-    edits = withAnode(edits, hit, shown);
+    edits = withAnode(edits, hit, shown, sent ?? undefined);
     refusal = "";
     loaded = "";
   }
@@ -183,6 +183,8 @@
     const d = delta;
     if (!d || !d.touched || d.invalid.length || busy || sending) return;
     sending = true;
+    const went = edits;
+    sent = went;
     let moved = false;
     let ended: ((path: string) => boolean) | null = null;
     try {
@@ -190,16 +192,14 @@
       // so values set before it would be written back by it
       if (d.fields.length) {
         const fresh = (await api.instrument()).instrument;
-        const next = clearForGeometry(applyFields(fresh, d.fields, edits));
+        const next = clearForGeometry(applyFields(fresh, d.fields, went));
         ended = landedEdit(await api.patchInstrument(next, "instrument edited"),
-                           "ref.edit(instrument=…)", instrumentScript(next));
+                           "ref.edit(instrument=...)", instrumentScript(next));
         moved = true;
         // what landed is no longer an edit: kept, it would compare unequal to
         // the reloaded rendering and send the same model again
-        const rest = new Map(edits);
-        for (const f of d.fields) rest.delete(f.path);
-        rest.delete("geometry.kind");
-        edits = rest;
+        edits = unsent(edits, new Map([...went].filter(([path]) =>
+          path === "geometry.kind" || d.fields.some((f) => f.path === path))));
       }
       // a value typed against a parameter the model edit ended would be
       // refused once the model had landed, or set the new model's parameter
@@ -208,12 +208,19 @@
       const gone = Object.keys(d.values).filter((path) => ended?.(path));
       if (gone.length) say("comment", `# typed values dropped: ${gone.sort().join(", ")}`);
       if (values.length) {
-        await api.patchParams({ values: Object.fromEntries(values) });
+        const landed = await api.patchParams({ values: Object.fromEntries(values) });
         say("call", `ref.set_values(${py(Object.fromEntries(values))})`);
+        for (const line of warned(landed)) say("output", line);
         moved = true;
       }
       onlanded();
-      onclose();
+      edits = unsent(edits, went);
+      // a field typed into since Apply was pressed is a new edit: the dialog
+      // stays open on it, over the settings as they now stand
+      if (edits.size) {
+        refusal = "";
+        await load();
+      } else onclose();
     } catch (exc) {
       refusal = busyWords(exc);
       if (moved) {
@@ -222,6 +229,7 @@
       }
     } finally {
       sending = false;
+      sent = null;
     }
   }
 
@@ -230,11 +238,16 @@
     const file = input.files?.[0];
     if (!file) return;
     sending = true;
+    // the profile replaces what was typed before it, never what is typed after
+    const went = edits;
     try {
       const preview = await api.uploadFile("instrument", file);
-      landedEdit(await api.patchInstrument({ upload: preview.upload }, `instrument from ${file.name}`),
-                 `ref.edit(instrument=load_instrument_profile("${file.name}"))`, null);
-      edits = new Map();
+      const answer: any = await api.patchInstrument({ upload: preview.upload }, `instrument from ${file.name}`);
+      // the browser gives the file's name and no folder, so the script carries
+      // the instrument it held
+      landedEdit(answer, `ref.edit(instrument=rx.load_instrument_profile(${py(file.name)}))`,
+                 instrumentScript(answer.instrument));
+      edits = unsent(edits, went);
       refusal = "";
       onlanded();
       await load();

@@ -195,7 +195,9 @@ RREF-derived form. An $x,x,z$ site gives $[[1,1,0],[0,0,1]]$, and a hexagonal
 three-fold site gives $U_{11} = U_{22} = 2U_{12}$ as $[2,2,0,1,0,0]$. Coordinate
 DOFs are affine ties through {eq}`par-affine`. ADP DOFs are absolute
 ($U = \sum_k \theta_k B_k$), which enforces the site symmetry exactly, and a
-tensor outside the allowed subspace raises rather than being symmetrised. The
+tensor outside the allowed subspace raises rather than being symmetrised. One a
+fit itself ended with, as it carried the atom onto the position, is kept as fitted:
+its forbidden part stays constant in later stages. The
 same construction one rank up yields the Stephens $S_{HKL}$ bases of
 {ref}`ch-microstructure`.
 
@@ -415,11 +417,14 @@ E \;=\; \text{an orthonormal basis of } M V \,\cap\, \operatorname{span}(R_0 A),
 
 {source}`rietx.crystallography.wyckoff.axial_basis`
 
-with $A$ the template's inertia axes. $\dim V$ is 0, 1 or 3, never 2:
+with $A$ the inertia axes of the whole body, the listed atoms with their images
+under $G_o$. An SO₄ tetrahedron on a $\bar{4}$ site lists S and one O. Those two
+atoms lie on one line, and the tetrahedron does not. $\dim V$ is 0, 1 or 3, never 2:
 $\det(R)\,R$ is a proper rotation, and a proper rotation other than the
 identity fixes one line. So a body on a mirror or a 2-fold turns about one
 axis, a body on a centre turns freely, and a body on a site with two or more
-symmetry axes does not turn at all. A turn about a direction in $V$ commutes
+symmetry axes does not turn at all. A linear body does not turn about its own
+axis on any site. A turn about a direction in $V$ commutes
 with every operation of $G_o$, so the listed atoms and their images move as one
 rigid set and stay on their sites through every stage and every commit, where
 the chart is the identity.
@@ -487,7 +492,7 @@ $\delta\varphi \leftarrow 0$. About one axis that composition is addition,
 so the chart moves by a translation and the esd of $\delta\varphi$ is the
 esd of $\varphi$.
 
-A body's *shape* is a hypothesis the data can reject. `Refinement.check_rigid_bodies` releases each body's atoms as free coordinates held near the template by soft restraints, each riding hydrogen tied to its parent, and compares the two fits on the data χ² alone, by Hamilton's R-factor ratio test {cite}`hamilton1965` and by ΔBIC {cite}`schwarz1978`, both at the effective sample size of the serially correlated residual. It warns (`RIGID_BODY_MISFIT`) only when both reject the body, and names the template bonds the released fit moved.
+A body's *shape* is a hypothesis the data can reject. `Refinement.check_rigid_bodies` releases each body's atoms as free coordinates held near the template by soft restraints, each riding hydrogen tied to its parent, and compares the two fits on the data χ² alone, by Hamilton's R-factor ratio test {cite}`hamilton1965` and by ΔBIC {cite}`schwarz1978`, both at the effective sample size of the serially correlated residual. It reports the p-value, ΔBIC and how far the released fit moved each template bond and angle, and leaves the judgement to you.
 
 A hydrogen in a body rides with it, at a tabulated length from its parent atom
 that depends on what the data measure: the SHELXL riding defaults for X-ray

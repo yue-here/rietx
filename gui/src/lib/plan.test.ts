@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  Undo, addGlobs, dropIndex, moveStage, newStageName, planDiffers, resolvedPrefix,
-  sameStage, slideOffset,
+  Undo, addGlobs, asStored, dropIndex, moveStage, newStageName, planDiffers, resolvedPrefix,
+  sameStage, slideOffset, type Stage,
 } from "./plan";
 
 const A = { name: "scale_bkg", turn_on: ["phases.*.scale"], max_iter: 100 };
@@ -86,6 +86,20 @@ describe("a stage's globs", () => {
   it("names a new stage after the first free number", () => {
     expect(newStageName([A, B])).toBe("stage 3");
     expect(newStageName([A, { ...B, name: "stage 3" }])).toBe("stage 4");
+  });
+});
+
+describe("the stages a request sent, as the server stored them (WP-2378)", () => {
+  it("fills in what was sent, on screen and in the undo history, and no other stage", () => {
+    const added = { name: "stage 2", turn_on: [], turn_off: [] } as unknown as Stage;
+    const stored = [A, { ...added, max_iter: 50 }];
+    const fill = asStored([A, added], stored);
+    const late = { name: "stage 3", turn_on: [], turn_off: [] } as unknown as Stage;
+    expect(fill([A, added, late])).toEqual([...stored, late]);
+    const history = new Undo<Stage[]>();
+    history.record([A, added]);
+    history.rewrite(fill);
+    expect(planDiffers(stored, history.undo([A, added, late])!)).toBe(false);
   });
 });
 

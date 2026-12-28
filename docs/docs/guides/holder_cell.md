@@ -35,7 +35,7 @@ This is the shift rietx applies to a phase's reflections, so the formula gives t
 A formula reads only variables declared with `add_variable`.
 So the zero shift and the specimen's displacement are tied to the variables `zero` and `height`, and the formula names those.
 
-`mccusker_structural` frees neither variables nor the specimen displacement.
+`RefinementPlan.mccusker_structural()`, called as here, frees the zero shift, and neither variables nor the specimen displacement.
 The plan above replaces its `zero` stage with one freeing `vars.zero` and `vars.height`.
 It also renames the `extra_components` stage `holder`, adds the holder's two variables to it, and moves it to second place, after the scale and background.
 The holder's lines then carry their counts before the zero shift and the cell refine.
@@ -120,8 +120,7 @@ The zero shift is one number too, because the five patterns come from one instru
 Every parameter under `instrument.` is otherwise one per pattern, so each pattern refines its own area and width for each line.
 `shared=["instrument.profile.*"]` gives the five patterns one instrument profile.
 
-The variables are declared with `vary=False`, so only the stages that name them free them.
-A stage reaching an equation's target would otherwise free every variable its formula names.
+A variable refines when a stage names it, or when a stage reaches the target of a formula that reads it.
 The plan is the single-pattern plan from the first section, reused unchanged.
 
 Every recovered value lies within 1.5 esd of the value the patterns were made with.

@@ -34,6 +34,7 @@ enumeration by one to two orders of magnitude and is right in any setting.
 from __future__ import annotations
 
 import time
+from collections import Counter
 from itertools import combinations
 
 import numpy as np
@@ -317,6 +318,7 @@ def search_trial_error(peaks: PeakList, *, spec: SearchSpec | None = None,
     incomplete: list[str] = []
     capped: list[str] = []
     stopped: list[str] = []
+    unentered: dict[str, list[str]] = {}
     for system in systems:
         # not started ⇒ not claimed — the same rule as ``search_dichotomy``,
         # and what keeps "not reached" distinct from "truncated" (WP-1037)
@@ -340,6 +342,13 @@ def search_trial_error(peaks: PeakList, *, spec: SearchSpec | None = None,
         for key, value in stats.items():
             result.stats[f"{system}.{key}"] = value
         if not complete:
+            # the centrings the unit never entered (#1586's ``reached`` keys
+            # at 0.0): a cell with one of them cannot be among its candidates,
+            # which ``INDEX_SEARCH_INCOMPLETE`` names (#2242's follow-up)
+            left = [key[len("reached."):] for key, value in stats.items()
+                    if key.startswith("reached.") and value == 0.0]
+            if left:
+                unentered[system] = left
             # the token (the run's ceiling or the caller) outranks the
             # unit's own clock, and a unit neither stopped hit a size cap,
             # where more time changes nothing (``incomplete_diagnostic``)
@@ -375,7 +384,7 @@ def search_trial_error(peaks: PeakList, *, spec: SearchSpec | None = None,
     if incomplete or capped or stopped:
         result.diagnostics.append(
             incomplete_diagnostic("trial_error", incomplete, spec.budget_seconds,
-                                  capped, stopped))
+                                  capped, stopped, unentered=unentered))
     if probe and not result.candidates \
             and not (cancel is not None and bool(cancel)):
         # the probe explains a silence, so a cancelled run — whose silence the
@@ -386,7 +395,8 @@ def search_trial_error(peaks: PeakList, *, spec: SearchSpec | None = None,
         t0 = time.monotonic()
         probe = _dominant_zone_probe(peaks, spec, q_all, sigma, tt_all, tt_max,
                                      list(result.systems_searched), quality,
-                                     cancel, progress=progress)
+                                     cancel, progress=progress,
+                                     stats=result.stats)
         result.stats["probe.seconds"] = round(time.monotonic() - t0, 3)
         if probe is not None:
             result.diagnostics.append(probe)
@@ -420,11 +430,13 @@ def _search_system(peaks: PeakList, system: str, basis: np.ndarray,
     seen: set[tuple[object, ...]] = set()
     n_solved = 0
     complete = True
-    centrings = spec.centrings_for(system)
+    centrings = spec.search_centrings(system)
     reached: list[str] = []
+    tally: Counter = Counter()
 
     def stats() -> dict[str, float]:
-        return _unit_stats(n_solved, budget, seen, centrings, reached)
+        return {**_unit_stats(n_solved, budget, seen, centrings, reached),
+                **{key: float(n) for key, n in tally.items()}}
 
     for centring in centrings:
         reached.append(centring)
@@ -477,7 +489,7 @@ def _search_system(peaks: PeakList, system: str, basis: np.ndarray,
                               dm_full, index_full, q_all, sigma,
                               peaks.wavelength, tt_max,
                               vol_max, hkl_tab[combo], search_lines, tt_all,
-                              accept)
+                              accept, tally=tally)
                 if cand is not None:
                     found.append(cand)
             if len(found) > 2000:
@@ -495,7 +507,7 @@ def _unit_stats(n_solved: int, budget: Budget, seen: set,
     count :data:`MAX_SEEN` bounds (as ``dichotomy``'s ``harvest`` rides beside
     ``MAX_HARVEST``), and ``reached.<centring>`` for every centring the system
     searches (#1586): 1.0 for each the unit entered, 0.0 for each it stopped
-    before entering.  The centrings run in ``SearchSpec.centrings_for`` order,
+    before entering.  The centrings run in ``SearchSpec.search_centrings`` order,
     so an incomplete unit was cut in the last one it entered, and the ones at
     0.0 it never searched: an orthorhombic unit capped in ``P`` reads ``P`` 1.0
     and ``C``, ``I``, ``F`` 0.0, and a centred truth there cannot be among its
@@ -524,6 +536,7 @@ def _score(basis: np.ndarray, system: str, centring: str, spec: SearchSpec,
            base_hkl: np.ndarray, search_lines: np.ndarray,
            two_theta: np.ndarray,
            accept: tuple[int, np.ndarray] | None = None,
+           tally: Counter | None = None,
            ) -> EngineCandidate | None:
     """Check one exact solution against **every** usable line, then refine.
 
@@ -540,6 +553,8 @@ def _score(basis: np.ndarray, system: str, centring: str, spec: SearchSpec,
     except ValueError:
         return None
     if not reflection_ceiling_ok(cell, wavelength, tt_max):
+        if tally is not None:
+            tally["cells_over_reflection_cap"] += 1
         return None
 
     fit = None
@@ -580,7 +595,8 @@ def _score(basis: np.ndarray, system: str, centring: str, spec: SearchSpec,
 def _dominant_zone_probe(peaks: PeakList, spec: SearchSpec, q_all: np.ndarray,
                          sigma: np.ndarray, tt_all: np.ndarray, tt_max: float,
                          systems: list[str], quality, cancel, *,
-                         progress=None) -> Diagnostic | None:
+                         progress=None, stats: dict[str, float] | None = None
+                         ) -> Diagnostic | None:
     """Was the *index table* the binding constraint?  Measure it, don't infer it.
 
     WP-1019 established that a dominant zone is not detectable from a census of the
@@ -613,9 +629,11 @@ def _dominant_zone_probe(peaks: PeakList, spec: SearchSpec, q_all: np.ndarray,
         for wider in DOMINANT_ZONE_PROBE_LADDER:
             budget = Budget(min(spec.budget_seconds, DOMINANT_ZONE_PROBE_SECONDS),
                             cancel)
-            found, _stats, _complete = _search_system(
+            found, _stats, complete = _search_system(
                 peaks, system, basis, spec, budget, q_all, sigma, tt_all, tt_max,
                 vol_max, index_max=wider)
+            if complete and stats is not None:
+                stats[f"probe.{system}.index_max"] = float(wider)
             if found:
                 hit = Diagnostic(
                     level="warning", code="INDEX_DOMINANT_ZONE",
@@ -625,8 +643,10 @@ def _dominant_zone_probe(peaks: PeakList, spec: SearchSpec, q_all: np.ndarray,
                     where=[f"{system}, lowest line {lowest:.2f}° 2θ"],
                     suggestion=(
                         "Extend the measured range to lower angle if you can. "
-                        "Otherwise use the dichotomy engine, or raise "
-                        f"BASE_INDEX_MAX past {wider} for this pattern."))
+                        "Otherwise give the dichotomy engine more time "
+                        "(engines=['dichotomy'] with a longer budget_seconds), "
+                        "since it assumes no index for a base line. One engine "
+                        "alone grades every candidate low."))
                 break
         if progress is not None:
             progress.end(f"probe:{system}", engine="trial_error",
@@ -638,8 +658,14 @@ def _dominant_zone_probe(peaks: PeakList, spec: SearchSpec, q_all: np.ndarray,
 
 def dominant_zone_probe(peaks: PeakList, *, systems: list[str] | tuple[str, ...],
                         spec: SearchSpec | None = None, quality=None,
-                        cancel=None, progress=None) -> Diagnostic | None:
+                        cancel=None, progress=None,
+                        stats: dict[str, float] | None = None) -> Diagnostic | None:
     """The silence-explaining probe, callable on its own (WP-1042).
+
+    ``stats`` receives ``probe.<system>.index_max``, the largest index the probe
+    searched to the end in each system.  A system without the key was not probed
+    to the end of any rung, as every system of more than
+    :data:`DOMINANT_ZONE_MAX_DOF` cell parameters is (#1059, 2026-12-26).
 
     ``search_trial_error`` runs it itself when its whole call came back empty;
     the system-major scheduler slices the engine into per-system units, passes
@@ -655,7 +681,8 @@ def dominant_zone_probe(peaks: PeakList, *, systems: list[str] | tuple[str, ...]
     sigma = sigma_effective(peaks.q_esd(), tt_all, peaks.wavelength, allowance)
     return _dominant_zone_probe(peaks, spec, q_all, sigma, tt_all,
                                 float(peaks.two_theta_max), list(systems),
-                                quality, cancel, progress=progress)
+                                quality, cancel, progress=progress,
+                                stats=stats)
 
 
 register_engine(

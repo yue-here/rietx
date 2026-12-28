@@ -13,7 +13,7 @@ the WP-0310 brief:
   the validation matrix tiers it `characterisation` and `ceiling`, not
   `certificate` (WP-2308, ruled 2026-12-08).
 * On an ordinary Bragg-Brentano pattern the {zero, displacement, cell} triple
-  is decorrelated only by *holding* a certified cell (the ``lab_calibrate``
+  is decorrelated only by *holding* a certified cell (the ``instrument_calibrate``
   lesson), which is exactly what a cell-accuracy test cannot do.  The
   practical absolute tolerance is therefore lab-realistic (6×10⁻⁴ relative),
   nowhere near the certificate's ~17 ppm, and the sharp

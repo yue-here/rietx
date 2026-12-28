@@ -66,8 +66,10 @@ from tests.test_satellite_positions import (
 
 # ================================================ the WP-1326 fixtures, rows
 
-#: rows of the 133 cases whose parent ``satellite_reflections`` names outside
-#: the reciprocal lattice (18 cases, all on centred lattices), of 41 709
+#: rows of the 132 cases whose parent ``satellite_reflections`` names outside
+#: the reciprocal lattice (18 cases, all on centred lattices), of 41 678.
+#: ``R -3 c:H`` at (⅓, ⅓, ½), 31 rows and none of these, left the set with
+#: WP-2221: an R lattice has no H point
 RESPELLED_ROWS = 1061
 
 
@@ -80,7 +82,7 @@ def test_every_wp1326_fixture_gives_todays_rows_and_positions_bit_for_bit():
     can name a parent outside the lattice (it writes Q = H − k as
     (H − 2k, +1) whenever 2k is integral); those rows, counted here, come
     back as the index on the lattice, at the same Q exactly."""
-    assert len(RATIONAL_CASES) == 133, len(RATIONAL_CASES)
+    assert len(RATIONAL_CASES) == 132, len(RATIONAL_CASES)
     respelled_cases = respelled_rows = 0
     for i, (sym, cell, lam, (lo, hi), kk) in enumerate(RATIONAL_CASES):
         line, values = _on_axis(kk, i % 3)
@@ -581,6 +583,69 @@ def test_the_refusals_name_this_call():
         satellite_rows(*NBTE4, CU_KA1, WINDOW, (0.5, 0.5, 0.691), GAMMA)
     with pytest.raises(ValueError, match=r"^satellite_rows: two_theta_range"):
         satellite_rows(*NBTE4, CU_KA1, (140.0, 5.0), NBTE4_Q, GAMMA)
+
+
+def _chain(exc):
+    """``exc`` and every exception behind it, by ``__cause__`` and ``__context__``
+    both (a traceback hides a suppressed context; this does not)."""
+    out, todo = [], [exc]
+    while todo:
+        e = todo.pop()
+        if e is not None and all(e is not o for o in out):
+            out.append(e)
+            todo += [e.__cause__, e.__context__]
+    return out
+
+
+@pytest.mark.parametrize("args, kwargs, kind", [
+    ((NBTE4_Q,), {}, ValueError),                                  # lambdas=None
+    ((NBTE4_Q, GAMMA), {"harmonics": (0,)}, ValueError),
+    (((0.5, 0.5, 0.691), GAMMA), {}, TypeError),                   # a bare vector
+    (("(1/2,1/2)", GAMMA), {}, ValueError),                        # a q text that does not parse
+    ((NBTE4_Q, (GAMMA, 0.3)), {}, ValueError),                     # the count
+    ((NBTE4_Q, "0.691"), {}, TypeError),                           # not a number
+])
+def test_a_refusal_is_raised_once_and_keeps_its_cause(args, kwargs, kind):
+    """``_as_named`` re-raised each shared refusal with the caller's name
+    ``from exc.__cause__``, dropping the original exception from the chain
+    and leaving a refusal that names ``satellite_positions`` behind it
+    (#2300's review, follow-up 1).  The readers now take the caller's name,
+    so the refusal is raised once, by the reader, and nothing in its chain
+    names another call; a cause of its own (the parser's error for a q text)
+    is still its ``__cause__``."""
+    with pytest.raises(kind) as info:
+        satellite_rows(*NBTE4, CU_KA1, WINDOW, *args, **kwargs)
+    exc = info.value
+    assert str(exc).startswith("satellite_rows: ")
+    assert [e for e in _chain(exc) if "satellite_positions" in str(e)] == []
+    if args[0] == "(1/2,1/2)":
+        assert isinstance(exc.__cause__, ValueError)
+        assert "three components" in str(exc.__cause__)
+        assert exc.__context__ is exc.__cause__
+    else:
+        assert exc.__cause__ is None and exc.__context__ is None
+
+
+@pytest.mark.parametrize("call", ["satellite_positions", "satellite_rows"])
+def test_a_free_direction_too_long_to_code_is_refused_naming_the_call(call):
+    from rietx.crystallography import satellites
+    from rietx.crystallography.superspace import ModulationVector
+
+    line = ModulationVector(rational=(Fraction(0),) * 3, free=((3000001, 1, 0),))
+    with pytest.raises(ValueError, match=rf"^{call}: the free directions .* too long to code"):
+        getattr(satellites, call)("P m m m", (5.0, 6.0, 7.0, 90, 90, 90), 2.4067,
+                                  (5.0, 30.0), line, 1.234e-7)
+
+
+def test_two_lambdas_as_a_set_on_a_one_parameter_line_are_refused_for_the_count():
+    """As on ``satellite_positions``: the count is named first, not the set's
+    order, and following its advice succeeds."""
+    with pytest.raises(ValueError, match=(
+            r"^satellite_rows: q=\(1/2,1/2,γ\) has 1 free parameter\(s\), and "
+            r"lambdas gives 2 value\(s\)")) as first:
+        satellite_rows(*NBTE4, CU_KA1, WINDOW, NBTE4_Q, {GAMMA, 0.3})
+    assert "no order" not in str(first.value)
+    assert len(satellite_rows(*NBTE4, CU_KA1, WINDOW, NBTE4_Q, (GAMMA,))) > 0
 
 
 def test_q_in_the_reciprocal_lattice_is_refused_on_both_entries():

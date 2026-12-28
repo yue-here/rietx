@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import codecs
 import re
+import unicodedata
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -19,6 +20,7 @@ from typing import Any, Literal
 import numpy as np
 from pydantic import ValidationError as PydanticValidationError
 
+from ..._nearmiss import did_you_mean
 from ...schemas.common import Diagnostic
 from ...schemas.pattern import (
     POISSON_FLOOR_COUNTS,
@@ -226,9 +228,16 @@ METADATA_KEYS: dict[str, str] = {
              "exporter writes). Recorded, never used by a fit; the import "
              "wizard pre-fills no X-ray instrument for a neutron pattern. "
              "Absent means undeclared",
+    "sample_mode": "`reflection`, `transmission` or `capillary`, how an `.xrdml` "
+                   "says the specimen was mounted",
+    "incident_angle_deg": "the angle in degrees between the beam and the "
+                          "specimen surface, where the scan moved 2θ alone and "
+                          "the file states it",
     "anode": "the X-ray target element the file names",
-    "wavelength": "the primary wavelength in Å, as the file states it — "
-                  "recorded, never used: the anode presets are the authority",
+    "wavelength": "the primary wavelength in Å, as the file states it, "
+                  "digits included (a text file's own token). It sets "
+                  "nothing, since the anode presets are the authority; a fit "
+                  "compares the tube it names with the instrument's",
     "wavelength_alpha2": "the Kα2 wavelength in Å, as the file states it — "
                          "**zero included**, because a file recording a zero is "
                          "saying the doublet was not used, and a format that "
@@ -251,6 +260,12 @@ METADATA_KEYS: dict[str, str] = {
     "goniometer_radius_mm": "the goniometer radius the file records, in mm — one "
                             "of the four bragg_brentano numbers that need not be "
                             "typed when the file already knows it",
+    "divergence_slit": "`fixed` or `automatic`, the kind of divergence slit the "
+                       "file states. An automatic slit opens with angle to keep "
+                       "the irradiated length constant, so its intensities are "
+                       "a fixed slit's times sin θ. Absent means undeclared",
+    "irradiated_length_mm": "the specimen length an automatic divergence slit "
+                            "was set to keep illuminated, in mm",
     "beam_optics": "the optic elements a file lists in its beam paths "
                    "(xRayMirror, monochromator, filter), comma-joined and "
                    "named only. Recorded, never used, and **absent means "
@@ -261,6 +276,11 @@ METADATA_KEYS: dict[str, str] = {
                               "is the one case `Source.kbeta` acts on; the same "
                               "element before the sample is not mapped. Absent "
                               "means undeclared, as for `beam_optics`",
+    "monochromator_two_theta_deg": "the 2θ in degrees of a monochromator crystal "
+                                   "after the specimen: the file's own, or for "
+                                   "a graphite reflection it names, Bragg's law "
+                                   "at its wavelength. A fit reads it for one sentence, the K "
+                                   "that angle gives",
     "total_flight_path_m": "a time-of-flight bank's total flight path L1 + L2 "
                            "in metres, from the comment line Mantid's SaveGSS "
                            "writes before the bank. Recorded, never used",
@@ -293,6 +313,24 @@ def metadata(**entries: object) -> dict[str, str]:
     return out
 
 
+def stated_number(token: str | None) -> str | None:
+    """A number as the file printed it, or ``None`` where ``token`` is no number.
+
+    For a metadata value whose printing is itself evidence: the GUI matches a
+    header wavelength to an anode within the reach of its last printed digit
+    (WP-2006 Ruling 13), so ``0.70000`` must arrive as ``0.70000``.  A round
+    trip through ``float`` would hand on ``0.7``, a hundred times the reach.
+    """
+    if token is None:
+        return None
+    token = token.strip()
+    try:
+        float(token)
+    except ValueError:
+        return None
+    return token
+
+
 def reader_options_for(fmt: PatternFormat, requested: dict[str, Any], *,
                        diagnostics: list[Diagnostic] | None = None) -> dict[str, Any]:
     """The options ``fmt`` will actually be called with — coerced and filtered.
@@ -312,8 +350,9 @@ def reader_options_for(fmt: PatternFormat, requested: dict[str, Any], *,
     for name, value in requested.items():
         option = READER_OPTIONS.get(name)
         if option is None:
+            hint = did_you_mean(name, READER_OPTIONS, n=1)
             raise ValueError(f"unknown reader option {name!r}; read_pattern takes "
-                             f"{sorted(READER_OPTIONS)}")
+                             f"{sorted(READER_OPTIONS)}" + (f"; {hint}" if hint else ""))
         if value is None:
             continue
         if name not in fmt.options:
@@ -405,8 +444,13 @@ def require_scan(n_scans: int, requested: int | None, *, path: str | Path,
 
 #: How much of a file a *sniff* may look at.  Every text dispatch goes through
 #: :func:`head`, so the cost of asking "is this yours?" is bounded no matter how
-#: many formats are registered or how large the pattern is.
-HEAD_BYTES = 4096
+#: many formats are registered or how large the pattern is.  64 kB rather than
+#: the 4 kB it was (WP-2006 Ruling 19): two real files put their evidence past
+#: 4 kB (a GSAS ``TIME_MAP`` table, its first bank at byte 6068; a TOPAS ``.inp``
+#: behind a macro preamble), and each had grown its own escalation.  One window
+#: holds both, and no file under ``tests/data`` changed reader (230 files, probed
+#: 2026-12-12; 210 on 2026-11-17).
+HEAD_BYTES = 65_536
 
 #: Byte-order marks worth recognising, longest-first.  ``utf-16`` (rather than
 #: an explicit endianness) is the codec on purpose: it reads the mark to pick
@@ -481,22 +525,36 @@ def finite_rows(x: np.ndarray, y: np.ndarray, sig: np.ndarray | None, *,
     return x[keep], y[keep], None if sig is None else sig[keep]
 
 
+#: How many runs (or lines) a reader report names, in its message and in its
+#: ``where`` alike; the rest are counted in the message.  Every position is
+#: recoverable without the list (``help.py`` says how for each code), and a
+#: background-subtracted export put 12 814 spans, 191 000 printed characters,
+#: into one ``where`` that every fit on the file carried (WP-2373, issue #2241).
+#: *(Chosen: WP-2373, 2026-12-15 — the three the messages already named, over
+#: a complete where or a cap on the printed line alone)*
+NAMED_RUNS = 3
+
+
 def _point_runs(x: np.ndarray, idx: np.ndarray,
-               unit: str) -> tuple[list[tuple[float, float]], str]:
-    """The runs of consecutive indices in ``idx`` as ``(lo, hi)`` spans of
-    ``x``, and the words naming the first three and counting the rest.
+               unit: str) -> tuple[list[str], str]:
+    """The first :data:`NAMED_RUNS` runs of consecutive indices in ``idx``, as
+    ``where`` entries (``"lo-hi"`` in ``x``), and the words naming them and
+    counting the rest.
 
     One builder for every reader report that says where its points sit
-    (``PATTERN_ROWS_DROPPED``, ``PATTERN_SIGMA_NONPOSITIVE``).  ``x`` may still
-    run backwards, so each span is ordered by value."""
+    (``PATTERN_ROWS_DROPPED``, ``PATTERN_SIGMA_NONPOSITIVE``,
+    ``PATTERN_INTENSITY_NOT_COUNTS``), so the message and ``where`` name the
+    same runs.  ``x`` may still run backwards, so each span is ordered by
+    value."""
     runs = (np.split(idx, np.flatnonzero(np.diff(idx) > 1) + 1)
             if idx.size else [])
     spans = [(float(min(x[r[0]], x[r[-1]])), float(max(x[r[0]], x[r[-1]])))
-             for r in runs]
+             for r in runs[:NAMED_RUNS]]
     shown = ", ".join(f"{lo:g}-{hi:g}{unit}" if lo != hi else f"{lo:g}{unit}"
-                      for lo, hi in spans[:3])
-    more = f", and {len(spans) - 3} more range(s)" if len(spans) > 3 else ""
-    return spans, shown + more
+                      for lo, hi in spans)
+    more = (f", and {len(runs) - NAMED_RUNS} more range(s)"
+            if len(runs) > NAMED_RUNS else "")
+    return [f"{lo:.3f}-{hi:.3f}" for lo, hi in spans], shown + more
 
 
 def _rows_dropped(name: str, x: np.ndarray, y: np.ndarray,
@@ -514,11 +572,11 @@ def _rows_dropped(name: str, x: np.ndarray, y: np.ndarray,
     nan, inf = bool(np.isnan(values).any()), bool(np.isinf(values).any())
     what = ("a NaN or infinite" if nan and inf else
             ("a NaN" if nan else "an infinite"))
-    spans, shown = _point_runs(x, np.flatnonzero(bad & ~bad_x), unit)
+    named, shown = _point_runs(x, np.flatnonzero(bad & ~bad_x), unit)
     # a row with no finite abscissa has no position, so it is only counted
     unplaced = int(bad_x.sum())
-    where_text = (f", at {label} {shown}" if spans else "") + (
-        f", and {unplaced} with no finite {label}" if spans and unplaced else "")
+    where_text = (f", at {label} {shown}" if named else "") + (
+        f", and {unplaced} with no finite {label}" if named and unplaced else "")
     n = int(bad.sum())
     has, was = ("has", "was") if n == 1 else ("have", "were")
     return Diagnostic(
@@ -526,11 +584,43 @@ def _rows_dropped(name: str, x: np.ndarray, y: np.ndarray,
         message=(f"{name}: {n} of {x.size} points {has} {what} "
                  f"{' or '.join(columns)} and {was} not read as data"
                  f"{where_text}."),
-        where=[f"{lo:.3f}-{hi:.3f}" for lo, hi in spans] or [axis],
+        where=named or [axis],
         suggestion=("If these points were measured, check the software that "
                     "wrote the file. A reduction that divides by a zero monitor "
                     "or detector efficiency writes NaN or infinity."),
         value=float(n))
+
+
+def report_missing_points(path: str | Path, field: str, declared: int, held: int,
+                          end: float, axis: AxisKind = "two_theta", *,
+                          diagnostics: list[Diagnostic] | None) -> None:
+    """Report a file holding fewer points than ``field`` in it declares.
+
+    One rule for every reader whose format states a point count.  Where the
+    count also fixes the axis (``.udf``, ``.rd``, FullProf ``Ins = 0`` and
+    ``Ins = 8``, a fixed-step pdCIF), a disagreement puts the 2θ of every point
+    in doubt and the file is refused.  Where each point has its 2θ without the
+    count (an x column, or a start and a step), the points that are there read
+    right, and this says that some are missing.  A cut-off copy and a scan
+    stopped early look alike, and a real file can declare too many:
+    ``gsas2_llb3t2_prsrmno_10K.gda`` states 2415 channels and holds 2395.  More
+    points than declared is no loss and is not reported (``11BM_NAC.fxye``
+    states 59497 and holds 59498).
+    """
+    if held >= declared or diagnostics is None:
+        return
+    last = f"2θ = {end:.6g}°" if axis == "two_theta" else f"{end:.6g} µs"
+    diagnostics.append(Diagnostic(
+        level="warning", code="PATTERN_FEWER_POINTS_THAN_DECLARED",
+        message=(f"{Path(path).name}: {field} declares {declared} points and the "
+                 f"file holds {held}, so {declared - held} are missing. The "
+                 f"pattern ends at {last}."),
+        where=[axis],
+        suggestion=("Compare the file with its original. A copy that was cut "
+                    "short can end in the middle of a number, which makes the "
+                    "last intensity wrong too. If the scan was stopped early, "
+                    "the pattern is whole."),
+        value=float(declared - held)))
 
 
 def excluded_runs(tt: np.ndarray, mask: np.ndarray) -> list[tuple[float, float]]:
@@ -588,6 +678,8 @@ def ascending(x: Any, intensity: Any, sigma: Any = None, *,
                                                     call, not the reader's
     non-constant step               neither         nothing — SRM 660c is 24
                                                     stitched regions and legal
+                                                    (``read_pattern`` reports it
+                                                    in a ``.pks`` or ``.udi``)
     ==============================  ==============  ==========================
 
     The non-monotone refusal names the ``scan`` option **only for a format that
@@ -663,6 +755,51 @@ def ascending(x: Any, intensity: Any, sigma: Any = None, *,
     return tt, y, sig
 
 
+#: What an axis **label** says when it is not 2θ in degrees, in the order the
+#: rows are asked (:func:`axis_label`).  The vocabulary is the labels the
+#: integration programs write.  pyFAI heads its columns with the unit's own name
+#: (``pyFAI.units``, ``register_radial_unit``: ``r_mm``, ``r_m``,
+#: ``2th_deg``, ``2th_rad``, ``q_nm^-1``, ``q_A^-1``, ``d_m``, ``d_nm``,
+#: ``d_A``, ``d*2_A^-2``, ``d*2_nm^-2``, ``log10(q.m)_None`` and four more
+#: functions of q; ``chi_deg`` and ``chi_rad`` are its azimuths).  Dioptas
+#: writes the same names (0.5.9, ``Configuration._create_xy_header``).  FIT2D
+#: writes prose (``2-Theta Angle (Degrees)``, ``Q (Inverse Nanometres)``,
+#: ``Radial Distance (mm)``).
+RADIANS = "an angle in radians"
+_LABEL_RADIANS = re.compile(r"(?<![a-z])(?:[mµμ]|micro)?rad(?:ian)?s?(?![a-z])", re.I)
+_LABEL_TWO_THETA = re.compile(
+    r"(?:\b2|two)[\s\-_$\\]*(?:theta|θ)|\btth(?![a-z])|\b2th(?![a-z])", re.I)
+_LABEL_OTHER: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"\bd\s*(?:\*|\^\{?\*)", re.I), "a reciprocal spacing squared, 1/d²"),
+    (re.compile(r"\bq\b|\bq[\s_\-]*\(|\bq_?(?:nm|a|å)|\bmomentum\s*transfer|"
+                r"\bscattering\s*vector", re.I), "a scattering vector q"),
+    (re.compile(r"\bd\b[\s_\-]*[(\[/]|\bd[\s_\-]*spacing\b|\bd\b\s*$|"
+                r"\bd_(?:nm|a|å|m)(?![a-z])", re.I), "a d-spacing"),
+    (re.compile(r"\bradial|\bradius\b|\bpixel|\bchannel\b|\br_m{1,2}(?![a-z])|"
+                r"\br\s*[\[(]\s*[mc]?m\s*[\])]", re.I), "a detector coordinate"),
+    (re.compile(r"\bazimuth|\bchi(?![a-z])|χ", re.I),
+     "an azimuth around the beam"),
+)
+
+
+def axis_label(label: str) -> tuple[bool, str | None]:
+    """``(it is 2θ in degrees, what else it is)`` for an axis stated in words.
+
+    For a format whose authority on its axis is a line of text a program wrote
+    for a reader: ``.chi``'s line 2 and an ``.xy`` file's column heading.  The
+    unit is asked before the name, so ``2th_rad`` is an angle in radians and
+    not 2θ; 2θ is asked before the rest, so the ``d`` of "2-Theta Angle
+    (Degrees)" is not a d axis.  ``(False, None)`` is a label this vocabulary
+    does not hold, which :func:`check_axis` reads as 2θ and reports.
+    """
+    if _LABEL_RADIANS.search(label):
+        return False, RADIANS
+    if _LABEL_TWO_THETA.search(label):
+        return True, None
+    return False, next((what for pattern, what in _LABEL_OTHER
+                        if pattern.search(label)), None)
+
+
 def check_axis(stated: str, *, path: str | Path, field: str, two_theta: bool,
                other: str | None = None, remedy: str = "", note: str = "",
                diagnostics: list[Diagnostic] | None = None) -> str | None:
@@ -675,9 +812,9 @@ def check_axis(stated: str, *, path: str | Path, field: str, two_theta: bool,
     silently, a recognisable something-else is **refused by name**, and an
     unrecognisable one is read as 2θ **and says so**.
 
-    What is *not* factored is the recognising.  The four formats state their axis
-    in inputs of different shapes — a prose label, a quoted header value, a drive
-    name, an XML attribute — so each classifies for itself and passes the verdict
+    What is *not* factored is the recognising.  The formats state their axis
+    in inputs of different shapes — a line of words (:func:`axis_label`), a
+    quoted header value, a drive name, an XML attribute — so each classifies for itself and passes the verdict
     in as ``two_theta`` / ``other``.  That split is the point: the policy is one
     rule and the vocabularies are four, and mixing them would make adding a
     fifth format an edit to a shared table it does not belong in.
@@ -707,6 +844,109 @@ def check_axis(stated: str, *, path: str | Path, field: str, two_theta: bool,
             where=["two_theta"],
             suggestion=(f"Check {field} in the file.")))
     return stated or None
+
+
+#: A microsecond, however a unit text spells it, matched on
+#: :func:`_unit_text`'s normalised form (``µs``, ``μs`` → ``us``): ``us``,
+#: ``usec``, ``microsec``, ``microsecond(s)``, ``micro-second``.  A µs to
+#: another power (``us^2``) is not one.
+_US = r"(?:u|micro[-\s]?)s(?:ec(?:onds?|s)?)?\b(?!\s*\^\s*[2-9])"
+#: A stated y unit that is a count **per unit flight time**: the file has
+#: already divided by the channel width and the flight-time forward model owes
+#: it no factor of W (``schemas.pattern.PatternData.intensity_basis``).  The
+#: time unit is required — this is the whole discrimination, and it is why
+#: "Counts per microAmp.hour" and "Counts per second" are *not* here.  Neither
+#: names the channel's own width, the only division that has a shape in flight
+#: time; what else such a unit divided by is not in the file (the four POWGEN
+#: files we hold that state the first fit as a density, not as a scaled count).  The µs is a denominator by
+#: ``per`` or ``/`` (bracketed or not), by a power of −1 (``us^-1``,
+#: ``us**-1``, ``µs⁻¹``), or by ``·`` after a count.
+_DENSITY_UNIT_RE = re.compile(
+    rf"(?:\bper|/)\s*\(?\s*{_US}"
+    rf"|\b{_US}\s*\)?\s*\^?\s*-\s*1\b"
+    rf"|counts?\s*·\s*{_US}")
+#: A µs the pattern above did not read as a denominator (``counts us``,
+#: ``counts/10us``, ``counts/µs²``) or does not know (``\mu s``, ``mus``,
+#: ``1e-6s``, a µ no decoder could read), another flight-time unit
+#: (``counts/ms``, ``counts/ns``), or the word itself (``Counts per TOF``): a
+#: time word the reading does not understand, so the basis is left
+#: undetermined rather than read as a count per channel.
+_TIME_WORD_RE = re.compile(
+    r"(?<![a-z])(?:(?:u|\\?mu\s*|micro[-\s]?|\ufffd|[mnp]|(?:milli|nano|pico)[-\s]?)"
+    r"s(?:ec(?:onds?|s)?)?|tof)(?![a-z])"
+    r"|time[-\s]*of[-\s]*flight"
+    r"|(?:10\s*\^?\s*|1e)-\s*0?[369]\s*s(?![a-z])")
+#: …and one that is a count per channel and **nothing more** (``Counts``,
+#: ``Counts per channel``), matched whole.  A count divided by anything else
+#: (``Counts per microAmp.hour``, ``Counts per second``) is not one: the divisor
+#: is a scalar the file does not tie to the channel, and the four POWGEN files
+#: we hold that state ``Counts per microAmp.hour`` fitted as a density, so the
+#: unit settles neither basis and the reading leaves it ``None``.
+_COUNTS_CORE = (r"(?:raw\s+|neutron\s+)?counts?(?:\s*(?:per|/)\s*"
+                r"(?:(?:channel|bin)s?|\(\s*(?:channel|bin)s?\s*\)))?")
+_COUNTS_UNIT_RE = re.compile(
+    rf"{_COUNTS_CORE}|(?:intensity|y)\s*(?:\(\s*{_COUNTS_CORE}\s*\)"
+    rf"|\[\s*{_COUNTS_CORE}\s*\])")
+#: A unit that is a count over µs **and nothing else** (``counts/us``,
+#: ``counts per (microsecond)``, ``counts us^-1``): the one density whose y·W
+#: is the count, so the one whose σ :func:`sigma_from_density` derives.
+_COUNT_PER_US_RE = re.compile(
+    rf"counts?\s*(?:(?:per|/)\s*(?:\(\s*{_US}\s*\)|{_US})"
+    rf"|[\s·.*]*(?:\(\s*{_US}\s*\)|{_US})\s*\^?\s*-\s*1)")
+
+
+#: A unit that is a count over **seconds** and nothing else (``cps``,
+#: ``counts/s``, ``counts per second``, ``counts s^-1``): what a pattern
+#: divided by its counting time states.
+_S = r"s(?:ec(?:onds?|s)?)?"
+_COUNT_PER_S_RE = re.compile(
+    rf"cps|c(?:oun)?ts?\s*(?:(?:per|/)\s*(?:\(\s*{_S}\s*\)|{_S})"
+    rf"|[\s·.*]*(?:\(\s*{_S}\s*\)|{_S})\s*\^?\s*-\s*1)")
+
+
+def _unit_text(unit: str) -> str:
+    """``unit`` lower-cased with its spellings folded to one: Unicode's
+    compatibility forms (the micro sign, ``㎲``, superscripts) to plain
+    characters, Greek mu to ``u``, a superscript or Unicode minus to ``-``,
+    ``**`` to ``^``, runs of white space to one space."""
+    t = unicodedata.normalize("NFKC", unit).lower().replace("μ", "u")
+    t = t.replace("−", "-").replace("**", "^")
+    return re.sub(r"\s+", " ", t).strip()
+
+
+def basis_from_unit(unit: str) -> IntensityBasis | None:
+    """The intensity basis a **stated** intensity unit declares, or ``None``.
+
+    One reading for every reader that has a unit to read: ``xy``'s y-axis
+    unit line and an ``hdf5`` signal's ``@units`` (``io/CLAUDE.md`` § The
+    intensity basis is never inferred).  A count per unit flight time is a
+    density; a unit with a time word this reading does not understand (a µs
+    that is not a denominator, a ms or ns) is undetermined; a unit that is a
+    count per channel and nothing more is a count; a count divided by anything
+    else (a proton charge, a counting time) and a unit naming no count leave the
+    basis undetermined.
+    """
+    t = _unit_text(unit)
+    if _DENSITY_UNIT_RE.search(t):
+        return "density"
+    if _TIME_WORD_RE.search(t):
+        return None
+    if _COUNTS_UNIT_RE.fullmatch(t):
+        return "counts"
+    return None
+
+
+def is_count_per_us(unit: str) -> bool:
+    """Whether ``unit`` is a count over µs and nothing else, the one density
+    whose y·W is a count: ``counts/us/uAh`` divides by a charge too and
+    ``1/us`` names no count, so neither is."""
+    return _COUNT_PER_US_RE.fullmatch(_unit_text(unit)) is not None
+
+
+def is_count_per_s(unit: str) -> bool:
+    """Whether ``unit`` is a count over seconds and nothing else: the file
+    says its intensities were divided by a counting time."""
+    return _COUNT_PER_S_RE.fullmatch(_unit_text(unit)) is not None
 
 
 #: The header line of an APS 11-BM file, ``# Temp (K) =              6.778``.
@@ -819,16 +1059,349 @@ def sigma_from_scaled(intensity: Any, scale: Any) -> np.ndarray:
     return np.where(np.isfinite(s), out, np.nan)
 
 
-def sigma_from_cps(intensity: Any, count_time_s: float) -> np.ndarray:
+def sigma_from_cps(intensity: Any, count_time_s: float | np.ndarray) -> np.ndarray:
     """σ for a rate, derived from the counts it was a rate *of*.
 
     The rate is the counted quantity scaled by ``1/t``, so this is
     :func:`sigma_from_scaled` at that scale and the general function holds the
-    floor convention for both.
+    floor convention for both.  ``count_time_s`` is one time, or one per point.
     """
-    if not count_time_s > 0:
+    t = np.asarray(count_time_s, dtype=np.float64)
+    if not np.all(t > 0):
         raise ValueError(f"a counting time must be positive, got {count_time_s}")
-    return sigma_from_scaled(intensity, 1.0 / count_time_s)
+    return sigma_from_scaled(intensity, 1.0 / t)
+
+
+def per_second(intensity: Any, sigma: Any, count_time_s: Any, x: np.ndarray, *,
+               path: str | Path, field: str,
+               diagnostics: list[Diagnostic] | None,
+               ) -> tuple[np.ndarray, np.ndarray]:
+    """Counts collected over a time that changes along the scan, as one rate.
+
+    ``c`` counts in ``t`` seconds are the rate c/t with σ = √c/t, so the points
+    fall on one scale and each keeps its own weight.  It is what TOPAS does with
+    variable-count-time data (the Durham TOPAS tutorial minimises
+    (Y/t − Y_c)²·t²/Y).  ``sigma`` is the σ of
+    ``intensity`` where the reader has scaled it already, else ``None`` for raw
+    counts.  Only for a format that says its counts are raw: see
+    :func:`report_varying_time` for one that does not.
+    """
+    y = np.asarray(intensity, dtype=np.float64)
+    t = np.asarray(count_time_s, dtype=np.float64)
+    s = (np.sqrt(np.maximum(y, POISSON_FLOOR_COUNTS)) if sigma is None
+         else np.asarray(sigma, dtype=np.float64))
+    if diagnostics is not None:
+        diagnostics.append(Diagnostic(
+            level="info", code="PATTERN_COUNTS_DIVIDED_BY_TIME",
+            message=(f"{Path(path).name} counted for {t.min():.6g} to "
+                     f"{t.max():.6g} s a point ({field}), over 2θ = "
+                     f"{np.min(x):.4g}–{np.max(x):.4g}°. Each intensity and "
+                     "its σ were divided by the point's own time, so the "
+                     "pattern is in counts per second."),
+            where=["intensity", "sigma"],
+            suggestion=None))
+    return y / t, s / t
+
+
+def divergence_slit(kind: str | None, *, path: str | Path, field: str,
+                    length_mm: float | None = None, note: str = "",
+                    diagnostics: list[Diagnostic] | None = None) -> dict[str, Any]:
+    """The metadata of the divergence slit a file states, reported where it is
+    ``"automatic"``: an intensity measured through one is a fixed slit's times
+    sin θ (*International Tables* C, §2.3.1; WP-2424), which nothing in the
+    numbers shows.  The reader changes no value, since a scan converted to a
+    fixed slit in the vendor's program can still state the slit it was measured
+    with.  ``note`` is a sentence for what else the format states."""
+    if kind == "automatic" and diagnostics is not None:
+        length = ("" if length_mm is None else
+                  f", set to illuminate {length_mm:g} mm of the specimen")
+        diagnostics.append(Diagnostic(
+            level="warning", code="PATTERN_MEASURED_WITH_AUTOMATIC_SLIT",
+            message=(f"{Path(path).name} states an automatic divergence slit "
+                     f"({field}){length}. Such a scan's intensities are a fixed "
+                     f"slit's times sin θ. They were read as they are.{note}"),
+            where=["intensity"],
+            suggestion=("Unless a program has converted this file to a fixed "
+                        "slit, set instrument.geometry.divergence_slit = "
+                        "'automatic' on a bragg_brentano instrument before a "
+                        "Rietveld fit. Uncorrected, Biso and phase fractions "
+                        "come out wrong.")))
+    return dict(divergence_slit=kind, irradiated_length_mm=length_mm)
+
+
+def fixed_incidence(alone: bool, *, path: str | Path, field: str,
+                    angle_deg: float | None = None,
+                    diagnostics: list[Diagnostic] | None = None) -> dict[str, Any]:
+    """The metadata of a scan that moved 2θ alone, reported (WP-2425).
+
+    A capillary is measured so.  On a flat plate the beam then meets the surface
+    at one angle α, and a thick plate's intensity is the symmetric scan's times
+    2·sin β/(sin α + sin β) with β = 2θ − α, from the absorption path integral of
+    *International Tables* C § 6.3.3 with unequal angles.  rietx's plate models are the symmetric ones, so a flat-plate fit
+    of such a scan has a wrong Biso.  Which specimen it was the formats do not
+    say here, so the reader reports the scan and changes nothing.
+    """
+    if not alone:
+        return {}
+    if diagnostics is not None:
+        at = "one angle" if angle_deg is None else f"{angle_deg:.4g}°"
+        diagnostics.append(Diagnostic(
+            level="warning", code="PATTERN_SCAN_AT_FIXED_INCIDENCE",
+            message=(f"{Path(path).name} scanned 2θ alone ({field}), so the "
+                     f"incident beam stayed at {at}. On a flat plate the "
+                     "intensities are then not those of the symmetric θ–2θ scan "
+                     "rietx models. They were read as they are."),
+            where=["intensity"],
+            suggestion=("A capillary is measured this way, and "
+                        "Instrument.debye_scherrer is right for it. For a flat "
+                        "plate, use a θ–2θ scan for Biso and phase fractions: "
+                        "rietx has no correction for fixed incidence.")))
+    return dict(incident_angle_deg=angle_deg)
+
+
+def varies(count_time_s: Any) -> bool:
+    """Whether a counting time, one or one per point, changes along the scan."""
+    return count_time_s is not None and bool(np.ptp(np.asarray(count_time_s)) > 0)
+
+
+def report_varying_time(intensity: Any, count_time_s: np.ndarray, *,
+                        path: str | Path, field: str,
+                        diagnostics: list[Diagnostic] | None) -> None:
+    """Say that the counting time changes and the format does not say whether
+    its intensities were divided by it.  Nothing is changed: a rate divided
+    again is as wrong as counts left alone.
+
+    Silent where the times differ by less than the counting does: no point then
+    moves by its own σ, √y, when it is put on the scan's median time.  A time
+    recorded by a clock differs by milliseconds on every scan."""
+    if diagnostics is None:
+        return
+    t = np.asarray(count_time_s, dtype=np.float64)
+    y = np.asarray(intensity, dtype=np.float64)
+    if not np.any(np.abs(t / np.median(t) - 1.0) * np.sqrt(np.maximum(y, 0.0)) >= 1.0):
+        return
+    diagnostics.append(Diagnostic(
+        level="warning", code="PATTERN_INTENSITY_SCALED",
+        message=(f"{Path(path).name} counted for {t.min():.6g} to {t.max():.6g} s "
+                 f"a point ({field}), and the format does not say whether its "
+                 "intensities were divided by that time. They were read as "
+                 "they are."),
+        where=["intensity", "sigma"],
+        suggestion=("If the intensities are raw counts, divide each and its σ, "
+                    "√counts, by the point's counting time before the fit. "
+                    "Else export the scan in counts per second with esds.")))
+
+
+def _monitor_varies(intensity: Any, monitor: Any, count_time_s: Any,
+                    ) -> tuple[np.ndarray, np.ndarray] | None:
+    """The monitor of each point, per second where a time is given, and which
+    points state one, or ``None`` where it does not change: no point moves by
+    its own √y, which is also what a monitor's own counting noise does unless it
+    counts less than the detector.  ``intensity`` is in counts.  A monitor of
+    zero, or none stated, at a point is a change, since nothing puts that point
+    on the others' scale."""
+    m = np.asarray(monitor, dtype=np.float64)
+    y = np.asarray(intensity, dtype=np.float64)
+    if m.size != y.size:
+        return None
+    with np.errstate(invalid="ignore"):
+        ok = np.isfinite(m) & (m > 0)
+    if not ok.any():                # a column of zeros or nulls states no monitor
+        return None
+    given = m if count_time_s is None else m / np.asarray(count_time_s, dtype=np.float64)
+    off = np.abs(given[ok] / np.median(given[ok]) - 1.0) * np.sqrt(np.maximum(y[ok], 0.0))
+    return None if ok.all() and not np.any(off >= 1.0) else (given, ok)
+
+
+def per_monitor(intensity: Any, sigma: Any, monitor: Any, x: np.ndarray, *,
+                counts: Any, count_time_s: Any = None, path: str | Path, field: str,
+                diagnostics: list[Diagnostic] | None,
+                ) -> tuple[np.ndarray, np.ndarray | None]:
+    """Counts taken under a beam that changes along the scan, on one scale.
+
+    A point's count is proportional to the beam it was given, which the monitor
+    counted: ``y·M/m`` with σ scaled the same way, for a point's monitor m and
+    the scan's median M, so the numbers stay near the counts.  It is
+    :func:`per_second` for the beam and keeps each point's own weight.  The
+    monitor's own counting noise is not added to σ: it is small where the
+    monitor counts more than the detector, and a monitor that counts less puts
+    that noise in the pattern.  Only for a format that says its counts are raw.
+
+    ``counts`` are the counts themselves.  ``count_time_s`` is given where
+    ``intensity`` is those counts per second; the monitor is then taken per
+    second too, since it counted for as long as the detector.  Where the monitor
+    does not change (:func:`_monitor_varies`) both columns come back as they
+    were given.  So they do where a point states none, which
+    :func:`report_varying_monitor` then says.
+    """
+    y = np.asarray(intensity, dtype=np.float64)
+    varied = _monitor_varies(counts, monitor, count_time_s)
+    if varied is None:
+        return y, sigma
+    given, ok = varied
+    if not ok.all():
+        report_varying_monitor(counts, monitor, count_time_s, path=path, field=field,
+                               diagnostics=diagnostics)
+        return y, sigma
+    s = (np.sqrt(np.maximum(y, POISSON_FLOOR_COUNTS)) if sigma is None
+         else np.asarray(sigma, dtype=np.float64))
+    typical = float(np.median(given))
+    unit = "" if count_time_s is None else " a second"
+    if diagnostics is not None:
+        diagnostics.append(Diagnostic(
+            level="info", code="PATTERN_COUNTS_DIVIDED_BY_MONITOR",
+            message=(f"{Path(path).name} was measured under a beam monitor that "
+                     f"counted {given.min():.6g} to {given.max():.6g}{unit} at a point "
+                     f"({field}), over 2θ = {np.min(x):.4g}–{np.max(x):.4g}°. Each "
+                     "intensity and its σ were divided by the point's own monitor "
+                     f"count and multiplied by the median one, {typical:.6g}{unit}."),
+            where=["intensity", "sigma"],
+            suggestion=None))
+    return y * typical / given, s * typical / given
+
+
+def report_varying_monitor(intensity: Any, monitor: Any, count_time_s: Any = None, *,
+                           rate_unknown: bool = False, path: str | Path, field: str,
+                           diagnostics: list[Diagnostic] | None) -> bool:
+    """Say that the beam monitor recorded with each point changes along the scan
+    beside intensities the format says are not corrected, where they may not be
+    raw counts or a point states no monitor (:func:`per_monitor` divides the
+    rest).  Nothing is changed.  Returns whether it was said.
+
+    A point's count is proportional to the beam it was given, so points with
+    different monitor counts are on different scales: the end of a scan with a
+    position-sensitive detector, which fewer detector positions reach, reads low
+    in both.  ``intensity`` is in counts.  ``count_time_s`` is given where the
+    pattern is those counts per second; the monitor is then compared per second.
+    Silent where it does not change (:func:`_monitor_varies`).
+
+    ``rate_unknown`` says that the counting time varies and the format does not
+    say whether the monitor column holds counts or a rate.  A column steady
+    under either reading saw a steady beam and is silent."""
+    if diagnostics is None:
+        return False
+    varied = _monitor_varies(intensity, monitor, count_time_s)
+    if varied is None:
+        return False
+    if rate_unknown and count_time_s is not None:
+        varied = _monitor_varies(intensity, monitor, None)
+        if varied is None:
+            return False
+        count_time_s = None
+        which = (" The format does not say whether this column holds counts or a rate: "
+                 "take counts per second first.")
+    elif rate_unknown:
+        which = (" The format does not say whether this column holds counts or a rate: "
+                 "if a rate, divide by the point's counting time as well.")
+    else:
+        which = ""
+    given, ok = varied
+    # a time divided out leaves the monitor per second to divide by
+    unit = "" if count_time_s is None else " counts per second"
+    by = "its monitor count" if count_time_s is None else "its monitor count per second"
+    none = int((~ok).sum())
+    diagnostics.append(Diagnostic(
+        level="warning", code="PATTERN_INTENSITY_SCALED",
+        message=(f"{Path(path).name} records a beam monitor beside each intensity "
+                 f"({field}), from {given[ok].min():.6g} to {given[ok].max():.6g}{unit}"
+                 + (f", and none at {none} of {ok.size} points" if none else "")
+                 + ". The format states such intensities uncorrected, so the points "
+                 "are on different scales. They were read as they are."),
+        where=["intensity", "sigma"],
+        suggestion=("Unless the file's author has corrected them already, "
+                    f"before the fit divide each intensity and its σ by {by}, "
+                    "and multiply all of them by one typical monitor value. "
+                    "σ is √counts scaled the same way. Leave out a point with no "
+                    "monitor count." + which)))
+    return True
+
+
+def channel_widths(tof: Any, every: Any = None) -> np.ndarray:
+    """W at each flight time of ``tof``: ``numpy.gradient`` over the finite
+    flight times of ``every`` (``tof`` itself by default) from the first of
+    ``tof`` to its last, ascending and each once, the spacing
+    ``CompiledTOFModel.channel_width_factor`` takes.
+
+    ``every`` is the file's column before rows were dropped, so a channel the
+    reader drops for a NaN *intensity* leaves its neighbours' widths as the
+    file spaced them.  A channel with no flight time has no place and is not
+    in it, and neither is one outside ``tof``'s range, so rows a writer padded
+    with a zero flight time and no intensity widen no end channel.  ``tof``
+    must be among ``every``'s finite values, at least two."""
+    t = np.asarray(tof, dtype=np.float64)
+    pool = t if every is None else np.asarray(every, dtype=np.float64)
+    grid = np.unique(pool[(pool >= t.min()) & (pool <= t.max())])
+    return np.gradient(grid)[np.searchsorted(grid, t)]
+
+
+def sigma_from_density(tof: Any, intensity: Any, declared: str, *,
+                       path: str | Path,
+                       diagnostics: list[Diagnostic] | None = None,
+                       every: Any = None, errors: Any = None,
+                       ) -> np.ndarray | None:
+    """σ for a flight-time pattern whose **stated** unit is a count per µs.
+
+    Such a channel holds its count N divided by its own width W, I = N/W
+    (Larson, A. C. & Von Dreele, R. B. 2004, *General Structure Analysis
+    System*, Los Alamos National Laboratory Report LAUR 86-748, p. 127), so
+    the counted quantity is y·W and σ is :func:`sigma_from_scaled` at the
+    scale 1/W: √max(y·W, 1)/W.  The precedent is ``uxd``'s ``_2THETACPS``,
+    where a declared rate sets σ through the step time.  The caller derives
+    it only where y·W is a count: the unit is a count over µs and nothing
+    else (:func:`is_count_per_us`) and no value is negative.
+
+    W is :func:`channel_widths`: ``numpy.gradient`` of the flight times, the
+    forward model's widths, exact on a constant step and a centred estimate on
+    a varying one, one-sided at the two end channels.  So ``tof`` is the
+    abscissa :func:`ascending` returns, never the file's raw column: a
+    repeated point would halve the widths.  ``every`` is the file's column, so
+    a row dropped for a NaN intensity leaves its neighbours' widths as the
+    file spaced them.  The file states no width, so the reader says what it
+    derived (``PATTERN_SIGMA_FROM_DENSITY``), and whether the file had no
+    errors dataset or one with no positive entry (``errors``, as read).
+    ``None`` for fewer than two points, which :func:`pattern_data` refuses.
+    """
+    t = np.asarray(tof, dtype=np.float64)
+    y = np.asarray(intensity, dtype=np.float64)
+    if t.size < 2:
+        return None
+    width = channel_widths(t, every)
+    sigma = sigma_from_scaled(y, 1.0 / width)
+    if diagnostics is not None:
+        # equal as printed is one width, as TOF_CHANNEL_WIDTH_APPLIED says it
+        lo, hi = f"{float(width.min()):.6g}", f"{float(width.max()):.6g}"
+        span = f"{lo} µs in every channel" if lo == hi else f"{lo} to {hi} µs"
+        varying = ("" if lo == hi else
+                   " On a varying step W is a centred estimate, one-sided at "
+                   "the two end channels.")
+        if errors is None:
+            had = "has no errors dataset"
+        else:
+            e = np.asarray(errors, dtype=np.float64)
+            n_zero, n_neg = int((e == 0).sum()), int((e < 0).sum())
+            what = " and ".join(([f"{n_zero} zero"] if n_zero else [])
+                                + ([f"{n_neg} negative"] if n_neg else []))
+            had = (f"its errors dataset has no positive entry ({what}), which "
+                   "states no weight, so it was not read")
+        diagnostics.append(Diagnostic(
+            level="info", code="PATTERN_SIGMA_FROM_DENSITY",
+            message=(f"{Path(path).name} states its intensity unit as "
+                     f"{declared!r}, a count per µs, and {had}. By that "
+                     "unit each channel holds its count N divided by its width W, "
+                     "so σ was set to √max(y·W, 1)/W, the Poisson σ of N = y·W. "
+                     "The file states no width: W is the spacing of its flight "
+                     f"times, the width the flight-time model uses, {span}."
+                     f"{varying}"),
+            where=["sigma"],
+            suggestion=("If the channels hold counts and only the unit says per "
+                        "µs, set pattern.intensity_basis to 'counts' and "
+                        "pattern.sigma to None. If the reduction computed esds, "
+                        "write them to the NXdata group's errors dataset, which "
+                        "the reader takes as σ. If the signal was also divided "
+                        "by something its unit does not name, or had a "
+                        "background subtracted, set pattern.sigma from the raw "
+                        "counts.")))
+    return sigma
 
 
 #: How close to an integer a value must be to count as one.  Counts are written
@@ -847,51 +1420,131 @@ def integral(values: Any) -> bool:
     return bool(y.size) and bool(np.all(np.abs(y - np.round(y)) < INTEGRAL_TOL))
 
 
-def sigma_by_arithmetic(intensity: Any, count_time_s: float | None,
+#: A whitespace token of a fixed-format record, for :func:`out_of_columns`.
+_TOKEN = re.compile(r"\S+")
+
+
+@dataclass(frozen=True)
+class ColumnOverrun:
+    """A value out of its columns in a fixed-format record (:func:`out_of_columns`).
+
+    ``start`` and ``end`` are the token's 0-based span, end exclusive;
+    ``boundary`` is the first field boundary it crosses, as a character
+    count; ``by_column`` is the token's characters in each field it touches,
+    which is how a column read splits it.
+    """
+
+    start: int
+    end: int
+    token: str
+    boundary: int
+    by_column: tuple[str, ...]
+
+
+def out_of_columns(text: str, width: int) -> ColumnOverrun | None:
+    """The first value in ``text`` written out of its ``width``-character
+    columns, or ``None`` where every value is in its own.
+
+    A fixed-format record (a Fortran ``nFw.d`` or ``nIw`` edit descriptor)
+    gives each value a field of ``width`` characters.  A value that fills its
+    field leaves no blank before the next one, so two values can fuse into
+    one whitespace token.  That token crosses a boundary and ends on one, and
+    read by column it is the two values the writer wrote.  A token that
+    crosses a boundary and ends inside a later field is a value out of its
+    columns.  A column read and a token read then give different numbers
+    (``1234.5678`` across a boundary is 1234.56 and 78 by column), and the
+    record states no one reading, so the caller refuses it (WP-2338, WP-2353).
+
+    What this cannot see is a value out of its columns that happens to end on
+    a boundary.  Its characters are those of two full-width values fused.
+    """
+    for token in _TOKEN.finditer(text):
+        first, last = token.span()
+        if first // width != (last - 1) // width and last % width:
+            fields = range(first // width, (last - 1) // width + 1)
+            return ColumnOverrun(
+                first, last, token.group(), (first // width + 1) * width,
+                tuple(text[max(i * width, first):min((i + 1) * width, last)]
+                      for i in fields))
+    return None
+
+
+def _rate_of_counts(y: np.ndarray, t: np.ndarray) -> bool:
+    """Whether ``y`` is a count over the counting time ``t``: every y·t is a
+    whole number, and every positive y stands for at least one count.  The
+    second half is what a short time needs, since y·t of a small count is
+    near zero, and so near a whole number, whatever y is."""
+    n = y * t
+    return integral(n) and bool(np.all(n[y > 0] > 1.0 - INTEGRAL_TOL))
+
+
+def sigma_by_arithmetic(intensity: Any, count_time_s: float | np.ndarray | None,
                         declared: str, *, path: str | Path,
                         diagnostics: list[Diagnostic] | None = None,
+                        no_time: str = ("no counting time could be derived "
+                                        "from the file"),
                         ) -> np.ndarray | None:
     """σ where the file's own word on its intensity unit cannot be trusted.
 
     The two Rigaku formats declare the unit in a **free-text** header field, and
     real files get it wrong: one `.ras` declares ``counts`` and stores 84.3047,
     which no scale in 1/1000…200 makes integral, and two of the three real
-    ``.rasx`` files do the same.  So the declaration is recorded as metadata and
-    never decides σ.  What decides is arithmetic, in the order the evidence
-    settles it:
+    ``.rasx`` files do the same.  So a declaration of ``counts`` is metadata and
+    never decides σ.  What decides is arithmetic, and the counting time is asked
+    **before** the whole-number test:
 
-    * all-integer intensities **are** counts, whose σ is the Poisson fallback the
-      package already applies — so ``None`` here is the *correct* answer and not
-      a missing one;
-    * an all-integer ``y·t`` says the stored quantity is that count divided by
-      the counting time, and its σ is derived;
+    * where every ``y·t`` is a whole number, and either some ``y`` is not or
+      t < 1 s, the stored quantity is that count divided by the counting time
+      and its σ is √(y·t)/t.  At t = 0.2 s a rate is 5 times a count, so the
+      rate is a whole number too; a scan of counts that are all multiples of 5
+      does not occur;
+    * otherwise all-integer intensities **are** counts, whose σ is the Poisson
+      fallback the package already applies — so ``None`` here is the *correct*
+      answer and not a missing one;
     * anything else is undecided, and says so (``PATTERN_INTENSITY_SCALED``) —
       the fallback is then being applied to a quantity that may already be a
-      rate, in which case the weights are wrong by √t.
+      rate, in which case the weights are wrong by √t.  Whole numbers the file
+      states as counts per second (:func:`is_count_per_s`), with no counting
+      time under a second that makes them counts, are of this kind.  Over 2 s
+      a rate holds halves, so whole ones were rounded or are the counts.
 
     Contrast the ``.uxd`` and ``.xrdml`` side of this: those declare the unit
     *structurally* — in the token that opens the data block, in an attribute on
     the data element — where it cannot disagree with itself, and are trusted.
+
+    ``count_time_s`` is one time, or one per point.  ``no_time`` is the
+    message's reason where it is ``None``, in the format's own terms (a Rigaku
+    header states a scan speed, a NeXus file a ``count_time``).
 
     A NaN or infinite count is left out of the vote (:func:`integral`).  A
     finite count on a row :func:`ascending` drops for its 2θ still votes: it is
     evidence about its column's unit whatever its position (WP-2079).
     """
     y = np.asarray(intensity, dtype=np.float64)
-    if integral(y):
+    t = None if count_time_s is None else np.asarray(count_time_s, dtype=np.float64)
+    whole, rate = integral(y), is_count_per_s(declared)
+    if t is not None and np.all(t > 0) and _rate_of_counts(y, t):
+        if np.allclose(t, 1.0, rtol=1e-9, atol=0.0):     # a derived time, 0.01/0.6·60
+            return None
+        if not whole or np.any(t < 1.0):
+            return sigma_from_cps(y, t)
+    if whole and not rate:
         return None
-    if count_time_s is not None and count_time_s > 0 and integral(y * count_time_s):
-        return sigma_from_cps(y, count_time_s)
     if diagnostics is not None:
-        derived = ("the header gives no scan speed with a unit to derive a "
-                   "counting time from" if count_time_s is None else
-                   f"a counting time of {count_time_s:.6g} s per step does not "
-                   "make them whole numbers either")
+        time = (None if t is None else f"{float(t.flat[0]):.6g} s"
+                if np.all(t == t.flat[0]) else
+                f"{float(t.min()):.6g} to {float(t.max()):.6g} s")
+        derived = (no_time if time is None else
+                   f"a counting time of {time} per point does not make them "
+                   "whole numbers either" if not whole else
+                   f"counts over {time} per point do not give a whole number "
+                   "at every point")
         diagnostics.append(Diagnostic(
             level="warning", code="PATTERN_INTENSITY_SCALED",
             message=(f"{Path(path).name} declares its intensity unit as "
-                     f"{declared or 'nothing'}, but the stored values are not "
-                     f"whole numbers and {derived}. No σ was supplied."),
+                     f"{declared or 'nothing'}, but the stored values are "
+                     f"{'' if whole else 'not '}whole numbers and {derived}. "
+                     "No σ was supplied."),
             where=["sigma"],
             suggestion=("Export the scan in counts, or supply the esds.")))
     return None
@@ -900,8 +1553,8 @@ def sigma_by_arithmetic(intensity: Any, count_time_s: float | None,
 def looks_binary(h: Head) -> bool:
     """Whether ``h`` came from a file no text reader should try to decode.
 
-    A NUL byte in the first :data:`HEAD_BYTES` — the test every ``file(1)``-like
-    heuristic starts from, and enough here because the alternative is not "guess
+    A NUL byte in the opening 4 kB (git samples 8000 bytes) — the test every
+    ``file(1)``-like heuristic starts from, and enough here because the alternative is not "guess
     better" but "fall through to the ASCII-column reader", which is what turned
     a Bruker binary into a bare ``UnicodeDecodeError``.
 
@@ -910,7 +1563,9 @@ def looks_binary(h: Head) -> bool:
     software genuinely exports it, and calling such a file binary would be the
     confidently-wrong-message class this seam exists to remove.
     """
-    return b"\x00" in h.raw and not h.bom
+    # the opening decides, not the whole sniff window: a text scan padded with
+    # NULs, or with one in its footer, is still a text scan
+    return b"\x00" in h.raw[:4096] and not h.bom
 
 
 #: A byte no text file holds: the C0 controls but tab, line feed and carriage
@@ -1043,7 +1698,7 @@ def head(path: str | Path, n: int = HEAD_BYTES) -> Head:
     """The first ``n`` bytes of ``path``, decoded for a sniff.
 
     Bounded on purpose.  The predecessor of this function decoded a whole file
-    and then sliced 4 kB off it, which is an O(N) decode per dispatch on a 60 MB
+    and then sliced the head off it, which is an O(N) decode per dispatch on a 60 MB
     pattern.  It is deliberately **not** cached either: ``restage`` re-reads the
     same path, so a path-keyed cache would be a correctness hazard for exactly
     the file a user just replaced.

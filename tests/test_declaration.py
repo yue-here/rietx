@@ -24,8 +24,8 @@ def series_patterns():
 
 
 def test_a_misnamed_field_is_answered_with_the_field_that_does_the_job():
-    """``fixed`` is the likeliest misuse (Rule 4): it reads as ``vary=False``,
-    which a plan replaces, so the refusal names ``held`` and says why."""
+    """``fixed`` is the likeliest misuse (Rule 4): it names what ``held``
+    does, so the refusal names ``held`` and says what it holds."""
     with pytest.raises(ValueError, match="the field is 'held'.*no plan frees"):
         Declaration(fixed=["instrument.zero_shift"])
     with pytest.raises(ValueError, match="the field is 'per_pattern'"):
@@ -64,7 +64,8 @@ def test_the_series_refuses_a_shared_or_parametric_declaration(
 
     monkeypatch.setattr(SequentialRefinement, "_run", no_fit)
     with pytest.raises(ValueError, match=rf"Declaration\.{field}.*rietx\.refine_joint"):
-        rx.refine_sequential(series_patterns, *_start_models(), declare=declare)
+        rx.refine_sequential(series_patterns, *_start_models(), declare=declare,
+            plan="mccusker_default")
 
 
 def test_the_series_checks_its_globs_before_any_fit(series_patterns, monkeypatch):
@@ -75,19 +76,21 @@ def test_the_series_checks_its_globs_before_any_fit(series_patterns, monkeypatch
                         lambda *a, **k: pytest.fail("a fit ran"))
     with pytest.raises(ValueError, match="unknown parameter path: 'instrument.zeroshift'"):
         rx.refine_sequential(series_patterns, *_start_models(),
-                             declare=Declaration(held=["instrument.zeroshift"]))
+                             declare=Declaration(held=["instrument.zeroshift"]),
+                                 plan="mccusker_default")
     with pytest.raises(ValueError, match="both held and per_pattern"):
         rx.refine_sequential(series_patterns, *_start_models(),
                              declare=Declaration(held=["instrument.*"],
-                                                 per_pattern=["instrument.zero_shift"]))
+                                                 per_pattern=["instrument.zero_shift"]),
+                                                     plan="mccusker_default")
     with pytest.raises(TypeError, match="takes a rietx.Declaration"):
         rx.refine_sequential(series_patterns, *_start_models(),
-                             declare={"held": ["instrument.zero_shift"]})
+                             declare={"held": ["instrument.zero_shift"]}, plan="mccusker_default")
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         with pytest.raises(pytest.fail.Exception):
             rx.refine_sequential(series_patterns, *_start_models(),
-                                 declare=Declaration(held=["phases.9.*"]))
+                                 declare=Declaration(held=["phases.9.*"]), plan="mccusker_default")
     assert any("Declaration.held named nothing for 'phases.9.*'" in str(w.message)
                for w in caught)
 
@@ -98,7 +101,7 @@ def test_the_joint_call_refuses_its_old_keywords():
     with pytest.raises(TypeError, match=r"no keyword 'sharing'.*declare=rx\.Declaration"):
         JointRefinement(structure, instruments, sharing=None)
     with pytest.raises(TypeError, match=r"no keyword 'parametric'.*Declaration\(parametric"):
-        rx.refine_joint([], structure, instruments, parametric=[])
+        rx.refine_joint([], structure, instruments, parametric=[], plan="mccusker_default")
     with pytest.raises(TypeError, match="unexpected keyword argument 'sharin'"):
         JointRefinement(structure, instruments, sharin=None)
     with pytest.raises(AttributeError, match="rietx.Declaration"):

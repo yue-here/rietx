@@ -293,6 +293,341 @@ now ``None``, "not judged": ``VerificationOutcome.accepted`` and
 ``BodyMisfitRow.fires`` become ``bool | None``.  No threshold moved, and
 no number on a pair of converged, ordered fits changed.
 
+1.16 → 1.17 (WP-2004): the calibration errors listed as ``alternatives`` of
+``reindex_or_recheck_cell`` and of a capped ``add_impurity_phase`` are keyed
+by geometry, as the position actions are.  Both named
+``refine_sample_displacement`` on every geometry, a parameter
+``ParameterTable`` force-fixes outside ``bragg_brentano``.  Now
+``bragg_brentano`` also lists ``refine_sample_transparency``,
+``debye_scherrer`` lists the two capillary offsets, and
+``flat_plate_transmission`` and ``unstated`` list ``refine_zero_shift``
+alone.  On a capillary with no ``goniometer_radius_mm`` the rationale of a
+``refine_capillary_offset_*`` action says the offset is held until the
+radius is set.  The bump also carries PR #2248's two sample-broadening
+``alternatives`` on ``increase_background_flexibility``, which no version
+recorded.  No threshold moved.
+
+1.17 → 1.18 (WP-2004): the summary, and ``identifiability_clause`` with it,
+has no sentence about a soft mode.  ``SOFT_MODE_NOTABLE_EIGENVALUE`` is
+removed; ``soft_modes`` carries the three softest modes as before.  A
+``refine_preferred_orientation`` beside an ``add_impurity_phase`` is capped at
+that action's confidence, where it was capped 0.05 below, and is still listed
+after it; ``TEXTURE_IMPURITY_MARGIN`` is removed.
+``BACKGROUND_ABSORPTION_NOTABLE``, a second name for
+``BACKGROUND_ABSORPTION_GUARD``, is removed.
+
+1.19 → 1.20 (#1075, the magnetic path's ruling of 2026-11-25):
+``MAGNETIC_WIDTH_MOVED_MOMENT`` is removed with its threshold
+``MAGNETIC_WIDTH_MOMENT_SHIFT_SIGMA``, and
+``STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT``, which read the plan and had no
+threshold, is removed with it.  In the linear regime the shift the first
+code measured, in the held fit's esds, is ρ/√(1−ρ²) times the width's own
+value/esd, so the bar measured how strongly the width correlates with the
+moment, not whether the width is real.  Both rungs stay on the result,
+with no verdict: ``RefinementResult.magnetic_width_rungs`` (schema
+0.63 → 0.64).  A consumer counting either code sees it vanish, and
+``MAGNETIC_WIDTH_UNMEASURED`` no longer changes its wording when the
+moment moved.  No other threshold moved.
+
+1.20 → 1.21 (WP-2348, issue #2105): ``StrainAnalysis.anisotropy`` becomes
+``float | None``, default ``None``.  A fitted width of zero along a quotable
+direction now leaves the ratio and both hkl fields ``None``, where it used
+to quote the 10⁶ cap beside a pair.  ``StrainAnalysis`` gains
+``instrument_y_included``: where the phase's own widths reach zero and the
+instrument's Y is positive, the arm reads the whole tanθ width, Y included,
+so its ``r2``, ``anisotropy`` and ``detected`` move on such a phase.  It
+also gains ``instrument_y_refined``: whether that Y was refined on this
+pattern, and so holds the specimen's strain, or held at the value the fit
+was given.  The extraction's steps now sit in a trust region, after a step
+shared by the phase, which moves the arm's numbers on every phase.  No
+threshold moved.
+
+1.21 → 1.22 (WP-1343, issue #1831): :data:`MAGNETIC_WIDTH_ROUNDOFF_F2`
+lands, and ``MAGNETIC_WIDTH_UNMODELLED`` no longer reads a reflection whose
+magnetic or nuclear |F|² is the round-off of a zero.  A k ≠ 0 child lists
+rows its parent forbids, and those were counted among the magnetic
+reflections or the nuclear control.  On such a child the code can fire where
+it was silent, or the reverse, and the reflections its message names change.
+A child whose coordinates were rounded is not covered: its forbidden rows
+stay above the floor.  No other threshold moved.
+
+1.22 → 1.23 (WP-2004): ``LeBailGap.ratio`` is
+measured on a partition whose Rwp has settled, where it ran five cycles from
+a flat start.  ``LEBAIL_GAP_TOL`` (new, 0.001) is the share of the ratio the
+partition may predict it has still to gain, and the ratio was then within 0.5 %
+of its settled value on every partition traced.  The cap is a Le Bail stage's.  On patterns with heavy
+overlap it reads higher: 1.17 to 1.93 on a simulated 294-reflection pattern
+with one occupancy 15 % off.  ``LeBailGap.settled`` and
+``StageReport.lebail_gap_settled`` are new and read ``False`` where a partition
+stopped at its cap, and ``n_cycles`` counts what ran.
+``LEBAIL_GAP_CYCLES`` is removed.  ``LEBAIL_GAP_NOTABLE`` did not move, so its
+sentence appears on more patterns.
+
+1.23 → 1.24 (WP-2018, pair C22): ``FreedComparison`` and ``BodyMisfitRow``
+gain ``n_charged``, the parameters the fuller model states and the
+restricted one does not, a column either fit's last stage held included.
+``delta_bic``, ``delta_bic_raw_n`` and the rigid-body check's two tests
+charge it in place of ``n_added``, so they move by ln N per held column.
+``FreedComparison.freed`` lists a column the fuller fit held, and
+``compare_freed`` prices pairs it refused for a hold, and refuses a pair
+whose restricted fit held a column the fuller one never freed.  No threshold moved,
+and no number moved where neither fit held a column.
+
+1.24 → 1.25 (WP-2018, the maintainer's ruling of 2026-11-16): ``RIGID_BODY_MISFIT`` is removed with its two thresholds,
+``MISFIT_ALPHA`` (1e-3) and ``MISFIT_BIC`` (10), the ``alpha`` and
+``bic_threshold`` keywords that set them, and ``BodyMisfitRow.fires``.
+Every number its message gave is on ``BodyMisfitRow``.  ``f_statistic`` and
+``p_value`` are ``None`` where the test has no degree of freedom, and were
+0 and 1.  ``delta_bic`` on ``BodyMisfitRow``, ``FreedComparison`` (with
+``delta_bic_raw_n``) and ``DistortionBlockTest``, and the function
+``rietx.report.delta_bic``, are ``None`` where either χ² is not positive, and
+were 0.  No other number moved.
+
+1.25 → 1.26 (WP-2004): a scan's summary has no sentence on misfit between the
+peak regions.  It spoke when ``OFF_REGION_CHI2_RED_HIGH`` and
+``OFF_REGION_DW_LOW`` both passed; its four numbers are the ``off_region_*``
+fields of ``BackgroundEvidence``, and ``increase_background_flexibility``
+carries them as before.  A time-of-flight bank's summary is unchanged.  No
+threshold moved.
+
+1.26 → 1.27 (WP-2004, #2456, the maintainer's ruling of 2026-12-23):
+``reindex_or_recheck_cell`` and ``increase_background_flexibility`` are
+suggested by no emitter.  Both stay in ``ActionKind`` as ``alternatives``:
+the first of ``add_impurity_phase``, the second of ``refine_biso``.
+``add_impurity_phase`` no longer takes the second as an alternative, nor a
+clause about the background, when ``OFF_REGION_*`` pass.
+``BACKGROUND_INCREASE_CAP`` is removed.  ``REINDEX_MIN_FAR_*`` are read by
+``abstained_kind`` alone and ``OFF_REGION_*`` by a time-of-flight bank's
+summary alone.  No threshold moved.
+
+1.27 → 1.28 (WP-2005, the generality audit's rulings of 2026-11-22):
+``AIR_SCATTER_UNDECLARED``, ``HARMONIC_FRACTION``, ``HARMONIC_ABSENT``,
+``RESTRAINT_TENSION``, ``ABSORPTION_THICKNESS_MATTERS`` and
+``ABSORPTION_PLATE_THICKNESS`` are removed with their thresholds
+(``AIR_SCATTER_UNDECLARED_FRACTION``, ``_SCORE``, ``HARMONIC_ABSENT_FRAC``,
+``HARMONIC_IMPLAUSIBLE_FRAC``, ``RESTRAINT_TENSION_SIGMA``,
+``FLAT_PLATE_BIAS_MIN`` and an inline 0.7): each fired on a threshold of
+rietx's own, and the number it restated is on the result.
+``BISO_UNUSUALLY_LARGE`` and ``EXTRA_PEAK_ON_REFLECTION`` are ``info``.
+``DISPERSION_NEGLECTED`` is one ``info`` record with no threshold
+(``DISPERSION_NEGLECT_FRAC`` and ``_SEVERE`` removed), and
+``LEBAIL_ALTERNATION_STOPPED`` is ``info`` for every stop reason.  No
+fitted number moved.
+
+1.28 → 1.29 (WP-2004, the maintainer's ruling of 2026-12-23): twelve limits
+that chose when the report printed a verdict sentence are removed with the
+sentences.  The numbers they read stay.  ``ExchangeFinding.exchangeable``,
+``Statistics.identifiability_clause`` and the summary's exchange sentence go
+with ``EXCHANGEABLE_MIN_R2``, ``EXCHANGE_PARTNER_MIN_SIGNIFICANCE`` and
+``RIVAL_DECISIVE_MIN_CHI2_RATIO``; ``r2``, ``partner_significance`` and
+``RivalComparison.chi2_ratio`` stay.  The summary no longer quotes the Le Bail
+gap (``LEBAIL_GAP_NOTABLE``) or names un-modelled contents (``CONTENTS_*``);
+``FitReport.lebail_gap`` and the per-region intensity coefficients stay.
+``abstained_kind`` has two values, ``immature`` and ``unreadable``: a layer
+that read ``resolution_limited`` (``RESOLUTION_LIMITED_*``,
+``REINDEX_MIN_FAR_*``) now reads ``unreadable``, and
+``RegionAttribution.gate_failures`` says which check failed.
+``collect_better_data`` leaves ``ActionKind`` with ``COLLECT_DATA_CONFIDENCE``.
+A stored result that carries ``identifiability_clause`` opens without it.  The
+diagnostic ``HIGH_CORRELATION`` is raised at ``info`` and suggests nothing.  No
+gate moved.
+
+1.29 → 1.30 (WP-2005, the generality audit's rulings of 2026-11-22):
+``DATA_SUPPORT_LOW``, ``NEUTRON_RESONANT_ABSORBER`` and
+``ROUGHNESS_OUTSIDE_REGIME`` are each split by level, the other halves being
+``DATA_SUPPORT_BELOW_PREFERRED``, ``NEUTRON_STRONG_ABSORBER`` and
+``ROUGHNESS_PAST_TURNOVER``.  No line moved.  ``ROUGHNESS_UNCONSTRAINED`` loses
+``ROUGHNESS_MIN_DEPRESSION`` and fires only on a correction that ended exactly
+off.  Six codes are removed with their thresholds, each of which was rietx's
+own, and the numbers they compared are on the result:
+``SIZE_UNUSUALLY_SMALL`` (``SIZE_FLAG_SIZE_A``) and ``STRAIN_UNUSUALLY_LARGE``
+(``STRAIN_FLAG_WIDTH``), whose size and strain are ``MicrostructureTerm.value``
+on ``RefinementResult.microstructure``; ``LOW_ANGLE_UNMODELLED``
+(``LOW_ANGLE_UNMODELLED_RATIO`` and ``LOW_ANGLE_MIN_CHANNELS``), whose ratio is
+``RefinementResult.low_angle_residual.chi2_ratio``; ``FROZEN_COMPILE_STALE``;
+``BACKGROUND_ABSORPTION`` (``BACKGROUND_ABSORPTION_GUARD``, 0.25); and
+``ROUGHNESS_ABSORPTION`` (``ROUGHNESS_ABSORPTION_GUARD``, 0.9), whose number is
+the new ``Identifiability.roughness_absorption``.  With
+``BACKGROUND_ABSORPTION`` go the summary's sentence on a background that can
+reproduce a structural parameter and the suggestion
+``decrease_background_flexibility``, which leaves ``ActionKind``.
+``Identifiability.background_absorption`` and
+``BackgroundEvidence.worst_absorption`` keep every number.  A stored report
+that names the kind, or ``collect_better_data``, opens without that
+suggestion.  No fitted number moved.
+
+1.30 → 1.31 (WP-2004): the strain arm's reading is a fit's minimum.
+``StrainAnalysis.r2`` is now one fall in χ² over another: what the
+Laue-allowed Stephens patterns gain over one isotropic strain, over what a
+width of its own for every d-spacing gains.  It was the R² of a fit to widths
+that four Gauss-Newton steps had extracted, and on CPD brucite ``detected``
+changed with the number of steps.  ``StrainAnalysis.settled`` is new: False
+where a width fit ran out of steps, and ``detected`` is then False.
+``STRAIN_MIN_*`` did not move.  On the eight standards of ``rietx compare`` as
+fitted, brucite's ``detected`` goes from True to False and the other eight
+phases stay False.  The texture arm ranks its axes on the pattern's χ².
+``TextureAnalysis.candidates`` (``TextureCandidate``) is new and replaces
+``runner_up_axis`` and ``runner_up_r2``, and a stored report that carries the
+two opens without them.  ``best_axis`` and
+``march_coefficient`` are ``None`` unless the next axis trails by
+``TEXTURE_DELTA_BIC``, where 0.4 filled them always.  ``detected`` also asks
+that lead over no texture, and ``n_reflections_used`` counts coincident
+reflections once.  ``TEXTURE_AXIS_AMBIGUITY`` is removed, and so is
+``TEXTURE_MIN_R2`` (0.5), which decided nothing once the evidence was asked
+for; the other ``TEXTURE_MIN_*`` did not move.  On the same eight standards
+``detected`` goes from True to False on brucite and nowhere else.
+
+1.31 → 1.32 (WP-2004): a strain ratio is quoted only between widths the data
+see.  Each fitted width now has an esd, from the Stephens fit's own
+covariance.  A width under 3 of its esds from zero (``STRAIN_WIDTH_SIGMA``,
+new, equal to ``PHASE_SUPPORT_SIGMA``) is not named, so ``StrainAnalysis.narrowest_hkl`` and
+``anisotropy`` are ``None`` where the narrowest is, and ``broadest_hkl`` too
+where the broadest is.  ``narrowest_over_esd`` is new, the number the 3 is
+compared with.  Where the narrowest width alone is not seen, ``detected``
+holds the broadest over the upper end of the narrowest's 3 esds to
+``STRAIN_MIN_ANISOTROPY``.  A width of exactly zero is the same case: it named
+nothing before and ``detected`` was False.  No ``STRAIN_MIN_*`` moved.  On the
+eight standards of ``rietx compare`` no ``detected`` changes, and corundum's
+ratio, 1.73, is no longer quoted.
+
+1.32 → 1.33 (PR #2327, Part of #724): two ``MomentEvidence`` rows that both
+lack an esd are a powder-degenerate pair when the fit's covariance determines
+their quadrature sum, whatever their correlation.  They were one only at
+|ρ| ≥ ``MOMENT_PAIR_RHO_MIN``.  Such a pair now fills ``paired_with``,
+``paired_magnitude`` and ``paired_magnitude_esd``.  The pair's ``note`` and the
+``MOMENT_PAIR_DEGENERATE`` message also say what each modulus would be if the
+two were equal.  The bump also carries WP-2230's fold of a pair without esds
+above that bar, which no version recorded.  No threshold moved.
+
+1.33 → 1.34 (WP-2004): ``refine_sample_size_broadening`` and
+``refine_sample_strain_broadening`` are not suggested where the width
+coefficient is negative and that width is at its lower bound in every phase,
+since freeing it cannot narrow a line.  ``refine_profile_widths`` is still
+suggested from the same trend at the same confidence, its ``alternatives`` and
+rationale without the action left out.  The trend and its coefficients are
+unchanged, and no threshold moved.
+
+1.34 → 1.35 (WP-2004): ``StrainAnalysis.separable`` and
+``STRAIN_MAX_GRAM_CONDITION`` (1000) are removed; ``gram_condition`` is the
+number it judged.  A stored report opens without the field.  No other
+threshold moved.
+
+1.35 → 1.36 (WP-2004, both ruled by the maintainer on 2026-12-24):
+``add_impurity_phase`` is no longer suggested, and leaves ``ActionKind`` with
+``reindex_or_recheck_cell``, which only it named; ``How`` loses ``"index"``.
+On patterns with no impurity and a wrong zero or cell it fired on 49 of 60
+fits.  ``IMPURITY_SIGMA``, ``IMPURITY_SHIFT_CAP``, ``SHIFT_PAIR_WINDOW_DEG`` and
+``SHIFT_TICK_PROXIMITY_FWHM`` go with it, and so do
+``FitReport.unidentified_phase`` (``UnidentifiedPhase``), which counted by them,
+and ``TextureAnalysis.caveat``.  A texture suggestion is no longer capped
+beside unmatched peaks.  A stored report that names a removed kind opens
+without it.  On a scan a residual peak must also stand ``LAYER0_PEAK_SIGMA``
+(5) above the residual on both its sides, where height above zero was enough,
+and the regions are cut around every residual maximum over 5, as before.  The
+5 did not move.  The satellite search and the indexing validation's count keep
+height alone.  A time-of-flight bank's list did too until its part of 1.37 below.
+
+1.36 → 1.37 (WP-2004): ``StrainAnalysis.detected`` is removed, with the three
+limits it read: ``STRAIN_MIN_R2`` (0.5), ``STRAIN_MIN_ANISOTROPY`` (1.3) and
+``STRAIN_MIN_REFLECTIONS`` (6).  The numbers it judged stay, and
+``StrainAnalysis.delta_bic`` is new: the evidence for the Stephens widths over
+one isotropic strain.  A phase of fewer than six reflections is now read where
+they lie at more d-spacings than its Laue class has patterns.  A stored report
+opens without the field.
+
+Also in 1.37: ``PhaseMicrostructure.separable`` and ``size_strain_collinearity``
+are removed.  The report copied them from the ``"width"`` entry of
+``FitReport.trends``, which keeps both numbers as ``separable`` and
+``max_template_collinearity``.  They describe the width misfit the fit left
+over, and beside a size they read as a verdict on that size.  A stored report
+opens without them.  No threshold moved.
+
+Also in 1.37 (settled by Claude at the maintainer's word of 2026-12-24):
+``FitReport.unmatched`` (``UnmatchedPeak``) becomes ``residual_peaks``
+(``ResidualPeak``).  The
+list holds every residual peak of either sign, largest first, where it held
+the positive ones with no tick within 0.08° and the troughs within 0.08° of
+one.  ``height_over_sigma`` is signed, so ``kind`` goes.  Each row names its
+nearest reflection and the distance in that reflection's drawn FWHM.
+``build_report`` and ``Refinement.report`` lose ``match_tol_deg``.  ``StageReport.n_unmatched_obs`` and
+``n_unmatched_calc`` become ``n_positive_residual_peaks`` and
+``n_negative_residual_peaks``.  A stored report opens with its old rows,
+signed by their kind and with no reflection named; a stored rung's two counts
+read ``None``, since they counted by the old rule.
+
+Also in 1.37 (Mike's ruling on issue #2584, 2026-12-24): a time-of-flight bank's
+``tof_unmatched`` (``TOFUnmatchedPeak``) becomes ``tof_residual_peaks``
+(``TOFResidualPeak``), a list of the same form.  ``kind`` and ``match_tol_us``
+go, and no match radius is read on a bank.  A row stands 5 clear on both its
+sides, as a scan's does.  A report built from the result alone lists the peaks
+too, with ``reflection_tof`` and the offset ``None``.  No release wrote the old
+key, so a report a development build stored with it is refused.
+
+Also in 1.37 (Yue, 2026-12-27): ``SuggestedAction.confidence`` is removed, with
+the numbers that made it (the 0.3 and 0.4 caps, the fixed 0.5, the half for a
+runner-up).  The list is ordered by ``TrendAnalysis.misfit_share``, and within
+one trend by the template's R².  Axial asymmetry follows.  A report stored with the score opens, and keeps its order.
+
+Also in 1.37 (Yue, 2026-12-27): ``refine_preferred_orientation`` leaves
+``ActionKind``, and ``rietx.report.texture_actions`` is removed.  An abstained
+report therefore suggests nothing.  ``FitReport.texture`` is unchanged.  A
+stored report that holds the suggestion opens without it.
+
+Also in 1.37 (Yue, 2026-12-27): ``FitReport.cumulative_chi2_breakpoints`` and the
+code ``EXTRA_PEAK_ON_REFLECTION`` are removed.  The running χ² is
+``rietx.report.cumulative_chi2(result)``, and a declared peak's centre is in
+``result.parameters`` beside the positions in ``result.ticks``.  A stored report
+opens without the field.  No fitted number moved.
+
+Also in 1.37 (WP-2328, Mike's ruling on PR #2253, 2026-12-23): a time-of-flight
+bank's misfit region reaches at least ``TOF_REGION_REACH_FWHM`` (2) drawn FWHM
+each side of every line and residual peak in it, and two whose reaches meet
+share a region.  On a finely binned bank there are fewer and wider
+``FitReport.tof_regions``, and the off-region numbers of
+``BackgroundEvidence`` no longer hold a line's flanks.  Nothing moved on a
+scan.
+
+Also in 1.37 (WP-2004): ``Region.local_rwp`` and ``TOFRegion.local_rwp`` are
+``None`` where every count in the region is zero.  They read 0.0, a perfect
+fit.  An older build refuses a report holding the ``None``.
+
+Also in 1.37: ``PAWLEY_OVERLAP_UNRESOLVED`` is removed with
+``rietx.refine.PAWLEY_UNRESOLVED_REL`` (0.3), the relative esd above which it
+named a group of overlapping Pawley reflections.  Every group is now a row of
+``RefinementResult.overlap_groups``, with its summed intensity and the esd of
+the sum, which the code's message alone held.  ``HUMP_TOO_NARROW`` no longer
+runs on an angle-scanned pattern.  Each hump's width in instrument peak widths,
+which it compared with 4, is ``RefinementResult.hump_width_ratios``.  On a
+time-of-flight bank the code and ``HUMP_MIN_WIDTH_MULT`` are unchanged.  No
+fitted number moved.
+
+Also in 1.37 (WP-2004, arithmetic accuracy, settled by Claude): the strain
+check's width fits stop later.  Two private stops in ``report/strain.py`` go
+from 0.1 to 0.02 and from 0.005 to 0.0005.  On 167 patterns ``StrainAnalysis.r2``
+fell by up to 0.061 and rose by up to 0.021.  ``anisotropy`` moved by up to 3 %,
+except on one pattern with no directional strain, where it moved by 21 %, about
+one esd of its narrowest width.  A ratio or a named direction can also appear or
+go.  ``delta_bic`` crossed 10 on none.  No fitted number moved.
+
+Also in 1.37 (#2648, settled by Claude): ``chi2_ordered`` compares χ² with the
+margin of 2.  It compared half of it, ``StageResult.cost_final``, so a fuller
+fit could end 4 above the restricted one and read ordered.  A pair still
+between 2 and 4 out of order now reads ``False`` and carries
+``COMPARISON_UNCONVERGED``.  ``chi2_restricted``, ``delta_bic`` and
+``chi2_ordered`` read the restricted fit's data χ² on the fuller fit's peak
+windows, where the two can share them.  A fit with a magnetic width keeps its
+own windows, and its ordering check has the new margin.  ``compare_freed``
+raises for two fits whose last stages dropped different shares of a peak, and
+priced them before.  Its message ends in the call that puts the looser fit on
+the tighter cut.
+``NESTED_COST_MARGIN`` keeps its value.  No fitted number moved.
+
+Also in 1.37 (#1059, 2026-12-26): a time-of-flight bank's summary gives the
+reduced χ² and the Durbin-Watson d outside its regions on every fit that has
+channels there.  It gave them only where they passed ``OFF_REGION_CHI2_RED_HIGH``
+(1.5) and ``OFF_REGION_DW_LOW`` (1), which are removed with
+``rietx.report.too_stiff``.  Both are fields of ``BackgroundEvidence`` as before.
+
 1.14 → 1.15 (WP-2081, the maintainer's ruling of 2026-11-16): 1.9's
 ``SEQUENTIAL_WIDTH_GROWTH`` is removed with its three thresholds, so a
 series raises no finding about a width that grew.  The width trajectory
@@ -304,3 +639,16 @@ also carries WP-2003's earlier removal of ``SEQUENTIAL_DISCONTINUITY`` with
 ``DISCONTINUITY_FACTOR``, ``DISCONTINUITY_SIGMA`` and
 ``MIN_POINTS_FOR_DISCONTINUITY``, which no version recorded; its statistic
 is ``SeriesResult.steps``.
+
+1.18 → 1.19 (#1978, the maintainer's ruling of 2026-12-04): Layer 0 runs on
+a time-of-flight bank in µs.  ``FitReport`` gains ``tof_regions``
+(``TOFRegion``) and ``tof_unmatched`` (``TOFUnmatchedPeak``), and
+``FlankEvidence`` gains ``peak_tof`` and ``peak_fwhm_us``, on 1.11 → 1.12's
+precedent.  A bank's residual peak is matched to a reflection within
+``VALIDITY_RADIUS_FWHM`` times that reflection's FWHM, the satellite arm's
+radius; ``match_tol_deg`` is refused there.  Lines more than
+``TOF_REGION_GAP_CHANNELS`` (20) apart go to separate regions, the channel
+half of the scan's rule.
+``StageReport.n_unmatched_obs`` and ``n_unmatched_calc``, always 0 on a bank
+before, now count its rows, and ``abstained_reason`` says that Layer 1 and
+Layer 2 did not run.  Nothing moved on a scan.

@@ -66,7 +66,7 @@ def test_lm_reaches_the_same_minimum_as_trf(pattern):
 
 def test_functional_api_takes_the_solver(pattern):
     structure, ins = perturbed_models()
-    result = refine(pattern, structure, ins, solver="lm")
+    result = refine(pattern, structure, ins, solver="lm", plan="mccusker_default")
     assert result.status == "converged"
     assert result.statistics.rwp < 0.10
 
@@ -91,7 +91,7 @@ def test_multi_histogram_entry_point_takes_the_solver(pattern):
     second.background = ins.background.model_copy(deep=True)
 
     multi = JointRefinement(structure, [ins, second], solver="lm")
-    result = multi.fit([pattern, pattern])
+    result = multi.fit([pattern, pattern], plan="mccusker_default")
     assert result.status in ("converged", "max_iter")
     assert result.statistics.rwp < 0.15
     assert result.provenance.solver == "lm"          # WP-0602 provenance
@@ -138,7 +138,13 @@ def test_constraint_active_diagnostic_units():
     assert d.code == "CONSTRAINT_ACTIVE"
     assert d.level == "info"           # admissible, not wrong — never a warning
     assert "3 step(s)" in d.message and "sample_profile" in d.message
-    assert "Vary the starting seed" in d.suggestion
+    # a value on its limit survives every restart, so no advice to restart
+    assert d.suggestion is None
+
+    floored = _constraint_diagnostics("sample_profile", SimpleNamespace(
+        n_constraint_truncations=1,
+        truncated_by={"instrument.profile (Γ_G²)": 1}))[0]
+    assert "no Gaussian width" in floored.suggestion
 
 
 def test_outcome_records_which_driver_ran(pattern):
@@ -150,7 +156,8 @@ def test_outcome_records_which_driver_ran(pattern):
     structure, ins = perturbed_models()
     model = compile_model(structure, ins, pattern, mode="rietveld")
     table = ParameterTable(structure, ins)
-    table.set_vary(["phases.*.scale", "instrument.background.*"], True)
+    # the cell too, as make_lab6's own flags freed it before WP-2341
+    table.set_vary(["phases.*.cell.*", "phases.*.scale", "instrument.background.*"], True)
 
     for solver in SOLVERS:
         outcome = run_least_squares(model, table, max_iter=20, solver=solver)
@@ -210,7 +217,8 @@ def _scale_and_background_stage(pattern):
     structure, ins = perturbed_models()
     model = compile_model(structure, ins, pattern, mode="rietveld")
     table = ParameterTable(structure, ins)
-    table.set_vary(["phases.*.scale", "instrument.background.*"], True)
+    # the cell too, as make_lab6's own flags freed it before WP-2341
+    table.set_vary(["phases.*.cell.*", "phases.*.scale", "instrument.background.*"], True)
     return model, table
 
 
@@ -280,7 +288,8 @@ def test_the_active_set_names_a_scale_held_by_its_ceiling(pattern, solver):
     structure.phases[0].scale.max = 0.5 * TRUE_SCALE
     model = compile_model(structure, ins, pattern, mode="rietveld")
     table = ParameterTable(structure, ins)
-    table.set_vary(["phases.*.scale", "instrument.background.*"], True)
+    # the cell too, as make_lab6's own flags freed it before WP-2341
+    table.set_vary(["phases.*.cell.*", "phases.*.scale", "instrument.background.*"], True)
     out = run_least_squares(model, table, solver=solver)
 
     k = table.free_paths.index("phases.0.scale")
@@ -454,7 +463,7 @@ def test_a_converging_fit_never_feels_the_budget(pattern, monkeypatch, solver):
     reach a convergence status and stop well inside its cap."""
     calls = _spy_least_squares(monkeypatch)
     structure, instrument = perturbed_models()
-    result = refine(pattern, structure, instrument, solver=solver)
+    result = refine(pattern, structure, instrument, solver=solver, plan="mccusker_default")
 
     assert result.status == "converged"
     assert calls and {c["driver"] for c in calls} == {solver}
@@ -466,22 +475,58 @@ def test_a_converging_fit_never_feels_the_budget(pattern, monkeypatch, solver):
 
 
 def test_the_trf_tolerances_are_the_module_constants(pattern, monkeypatch):
-    """xtol/gtol were hardcoded literals at 1e-12 and are now named constants
-    at the same value — named so the number has one home and the measurement
-    that keeps it has somewhere to live, pinned so it cannot drift back into a
-    literal *or* be tidied up to scipy's 1e-8 default.
+    """``xtol`` is the module's constant, pinned so it cannot be tidied up to
+    scipy's 1e-8 default (WP-1109 tried that and put it back), and ``gtol``, an
+    absolute test on a gradient in the intensity's units, is off."""
+    from rietx.optimize.least_squares import XTOL
 
-    WP-1109 tried that tidy-up and put it back: it is a wash on speed (1.25x
-    on one shipped protocol, 1.04x slower on another) and it takes the
-    Stephens isotropic control past a shipped bar.  The constant's docstring
-    carries the numbers."""
-    from rietx.optimize.least_squares import GTOL, XTOL
-
-    assert XTOL == GTOL == 1e-12
+    assert XTOL == 1e-12
     calls = _spy_least_squares(monkeypatch)
     structure, instrument = perturbed_models()
     # xtol and gtol are TRF's alone: the LM driver takes neither
-    refine(pattern, structure, instrument, solver="trf")
+    refine(pattern, structure, instrument, solver="trf", plan="mccusker_default")
     assert calls and {c["driver"] for c in calls} == {"trf"}
     for c in calls:
-        assert c["xtol"] == XTOL and c["gtol"] == GTOL
+        assert c["xtol"] == XTOL and c["gtol"] is None
+
+
+@pytest.mark.parametrize("free", [
+    ["phases.0.scale"],                 # one column, at its own minimum
+    ["instrument.background.*"],        # a linear stage, solved in one step
+])
+def test_a_trf_stage_at_its_minimum_stops_on_the_step(pattern, monkeypatch, free):
+    """The case that reaches ``XTOL`` (WP-2017 group E).
+
+    ``ftol`` is asked only of a step that lowered the cost, so a stage that
+    starts where it ends may have no other stop.  Whether a step there lowers the
+    cost is a matter of its last digit: with the start moved by 4e-15 of itself
+    ``ftol`` was met as well in 3 of 25 linear stages, and without ``XTOL`` a
+    stage took from 2 evaluations to its whole budget of 400.  So neither count
+    is asserted.  Two decades either side of the value change nothing."""
+    import rietx.optimize.least_squares as ls
+    from rietx.model.forward import compile_model
+    from rietx.params.vector import ParameterTable
+    from tests.test_refine_synthetic import truth
+
+    def solve(xtol):
+        structure, ins = truth()
+        model = compile_model(structure, ins, pattern, mode="rietveld")
+        table = ParameterTable(structure, ins)
+        table.set_vary(free, True)
+        first = ls.run_least_squares(model, table, solver="trf")
+        table.commit(first.theta)
+        monkeypatch.setattr(ls, "XTOL", xtol)
+        return ls.run_least_squares(model, table, solver="trf")
+
+    shipped = solve(ls.XTOL)
+    assert shipped.status == "converged"
+    assert "xtol" in shipped.termination.split("+")
+    assert shipped.n_iterations <= 5
+    for xtol in (1e-10, 1e-14):
+        out = solve(xtol)
+        assert np.all(np.abs(out.theta - shipped.theta)
+                      <= 1e-6 * shipped.stderr_internal), xtol
+    unstopped = solve(None)
+    assert "xtol" not in unstopped.termination
+    assert np.all(np.abs(unstopped.theta - shipped.theta)
+                  <= 1e-6 * shipped.stderr_internal)

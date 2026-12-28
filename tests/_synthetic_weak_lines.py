@@ -143,7 +143,7 @@ def _pick(name, data, ins, rng_tt, cell, centring, weak) -> WeakLineFixture:
 # (c) WP-1969's synthetic Si with twelve planted lines
 # ----------------------------------------------------------------------------
 A_SI = 5.4311
-SI_CIF = _cif("Si", 227, "F d -3 m", (A_SI,) * 3 + (90.0,) * 3,
+SI_CIF = _cif("Si", 227, "F d -3 m:2", (A_SI,) * 3 + (90.0,) * 3,
               [("Si1", "Si", 0.125, 0.125, 0.125, 1.0, 0.5)])
 SI_RANGE = (12.1, 60.0)
 

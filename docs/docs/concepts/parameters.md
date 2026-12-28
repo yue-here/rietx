@@ -38,7 +38,7 @@ These are the usual reasons:
 - it is locked, like an angle the space group fixes or a coordinate on a fixed special position;
 - it is tied, and follows another parameter;
 - the mode fixes it, as a Le Bail or Pawley fit fixes the atoms;
-- you hold it with `Refinement.hold`.
+- you fixed it, with `vary=False` on the model or `Refinement.set_vary(path, False)`.
 
 An atom placed by a rigid body is held too, and so is a wavelength while the cell is free, since d = λ/(2 sin θ) fixes only their ratio.
 
@@ -56,7 +56,7 @@ The [profiles chapter](../theory/profiles.md#the-instrument--sample-width-split)
 The split only means something when the instrument is known.
 Calibrate it on a standard with a certified cell, and hold that cell while you do, so the cell cannot absorb the zero shift and the specimen displacement.
 Then load the calibrated instrument for each sample, with its parameters fixed, and refine only the sample's broadening.
-The `lab_calibrate` and `lab_sample_refine` [plan presets](../reference/plans.md) do the two halves.
+The `instrument_calibrate` and `sample_refine` [plan presets](../reference/plans.md) do the two halves.
 
 Which position corrections exist depends on the geometry.
 A flat plate has a specimen displacement, which goes as cos θ, and a transparency, which goes as sin 2θ.
@@ -74,7 +74,7 @@ Three curves are available:
 - `BackgroundFixedPlusChebyshev`, a fixed curve (normally a measured blank) held in the model, with a Chebyshev polynomial refined on top;
 - `BackgroundPSpline`, a spline whose coefficients refine under a smoothness penalty.
 
-`rx.auto_background` chooses the polynomial order or the spline's knot spacing from the pattern.
+`rx.auto_background` builds a spline with a knot every 3° over the pattern's range, or chooses a polynomial's order from the pattern.
 The [background chapter](../theory/background.md#additive-background-models) gives each model and the penalty.
 
 ### How flexible a background should be
@@ -122,9 +122,9 @@ Do not read a hump's position as a d-spacing.
 :::
 
 A hump must be broad.
-One that refines narrower than {{ HUMP_MIN_WIDTH_MULT }} times the instrumental width at its position raises `HUMP_TOO_NARROW`.
-At that width it is a peak with no cell behind it, and its parameters are not quotable.
-An unindexed line needs a second phase, and the report's list of unmatched peaks shows where one is.
+`RefinementResult.hump_width_ratios` gives each hump's fitted width divided by the instrumental width at its position.
+A hump about as narrow as the instrument's peaks is a peak with no cell behind it, and its parameters are not quotable.
+An unindexed line needs a second phase, and the report's list of residual peaks shows where to look.
 The [humps section](../theory/background.md#explicit-humps) gives the hump's form and the width condition.
 
 :::{admonition} In other programs
@@ -152,7 +152,7 @@ rietx models this content with atoms, as the other Rietveld programs do.
 McCusker et al. give the order of work for a zeolite {cite}`mccusker1999` (their §6):
 
 1. Take the scale from the high-angle reflections, which the framework dominates, and hold it. A fit with `two_theta_limits` starting above the low-angle region sets it, and `Refinement.hold` on `phases.0.scale` keeps it while the whole range is fitted again.
-2. Find the missing density in a difference Fourier map.
+2. Find the missing density in a difference Fourier map: `rx.fourier_maps` draws it from the converged fit and lists the peaks ([Fourier maps](../reference/fourier-maps.md)).
 3. Put an atom there, an O for water, and refine its occupancy and a large Biso. Release the scale once every guest site is in.
 
 The scale, the occupancies and the displacement parameters correlate strongly {cite}`mccusker1999` (their §7).

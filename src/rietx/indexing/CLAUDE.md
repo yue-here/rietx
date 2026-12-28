@@ -17,17 +17,18 @@ phase above the truth); a restricted search reports `systems_searched` rather th
 anything about the sample. Engines supply the confidence by **agreeing** (`direction="both"`'s
 device) — three of them, `high` meaning *every* engine that ran found the lattice, so adding one
 raises the bar. They must fail differently for that to mean anything, and they do: wide domain
-(dichotomy), poisoned base line (trial_error), bad starting basin (svd). One step further: the
+(dichotomy), poisoned base line (trial_error), bad starting basin (svd). The
 **extinction symbol**, not the space group, is what a powder measures — `determine_extinction_symbol`
-answers with ranked classes, each carrying a *list* of space groups; there the singleton is not
-unsupported but unmeasurable. Its absence test can only speak where its own null model is silent — a σ
+has ranked classes, each a *list* of space groups; its singleton is
+unmeasurable. **No default path calls either `best_or_none`** (WP-2007).
+Its absence test can only speak where its own null model is silent — a σ
 threshold is counting noise, not model error, and a forbidden position inside a neighbour's tail
-measures the *profile* (WP-1077; `_model_is_quiet` and the sham-probe measurement are in
-`extinction.py`'s docstring; `n_testable` is `None` until the class's own fit runs). Its reference
+measures the *profile* (WP-1077; `_model_is_quiet`, whose tail must be drawn, so class fits end
+at the closing windows, WP-1910; `n_testable` is `None` until the class's own fit runs). Its reference
 fit is gated on the picker's envelope (`REFERENCE_NET_RWP_MAX`).
 **A raised fit is no evidence**: its class stays unscored (WP-2076). **A k is a position hypothesis
-too** (WP-1418 M-8): `kvector.py` scores k against a known parent, its null is per pattern, no call in
-it picks a k, and a grid record claims nothing about a k off its grid.
+too** (WP-1418 M-8): `kvector.py` scores k against a parent, its null is per pattern, no call picks a k
+(`best_or_none` is `None`), a grid record claims nothing off it.
 
 ## The pipeline
 
@@ -47,7 +48,7 @@ the line screen (`predicted_but_absent`, the windowed uncancellable count) and
 **refuted** by the generalised supercell check; the whole-profile fit — **Pawley**,
 since one Le Bail pass stalls (WP-2011) — stays **mandatory for the forward direction**
 (`unmatched_observed`, Rwp for a reader; `freeze_profile` is off, measured in
-`validation_plan`). Layer 0's `unmatched_calc` **cannot** serve (a phantom costs it
+`validation_plan`). A dip below the curve at a tick **cannot** serve (a phantom costs it
 ~nothing, so it fires on the truth about as often as on a doubled cell; `workflow.py`'s
 docstring), nor `unmatched_observed` as a caveat (its level is the *specimen's*, so
 comparative only, WP-1041). **The validation fit holds
@@ -140,8 +141,8 @@ engine's unbounded harvest and consensus has none). Applied lower, Borda's rank-
 the pool makes the cap the ranking. Two
 numbers because they price different things — the pool is panel time, the reported cap
 is validation, which `estimate_ceiling` prices; and `INDEX_CANDIDATES_TRUNCATED` says
-what the list left out, a count at the merge and a flag at the pool. The cap binds in
-the low-symmetry sets, which the high-symmetry known-cell corpus cannot test.
+what the list omits: merge count, pool flag, each unit's lost rank 1 **named, never
+seated** (WP-2112). The cap binds at low symmetry, untested by the high-symmetry corpus.
 
 **Corroboration outranks every figure of merit — and it is binary, not a count**
 (`engines.corroborated`, WP-1046). The doctrine above applied to the *order*:
@@ -175,12 +176,13 @@ the cell, so Dong (1999) gives its **magnitude** from the peak list alone;
 `ShiftScreen.allowance_deg` is what a window must span. Four rules (stories in
 the appendix): **the magnitude is knowable with no reference and the
 cause is not** (`constant` and `cos_theta` concentrate identically — the screen
-may refute `sin_2theta` and never choose between the others); **detection is
+counts the pairs of each); **detection is
 concentration against a seeded structureless null** (the published false-pair
 rule admits a zero-shift pattern at chance); **a window
 wider than the shift manufactures a confident wrong singleton**, so headroom
 scales the amplitude's *standard error*, never the pair scatter; and **an
-allowance is not a correction** — it finds lines, only `shift_template` moves the cell.
+allowance is not a correction** — it finds lines, only `shift_template` moves the cell
+(`None` adopts a law only if the choice cannot matter).
 
 **The reversed questions are not asked in the search window** (C3): a common
 shift is estimated from the forward matches (`fom.common_shift`) and never
@@ -193,7 +195,7 @@ the full range, whose null p₀ already discounts unseen weak lines.
 is the right *weight* and the wrong *matching window*: a systematic displacement
 sits many fitted σ from the truth, so at 3σ a true cell indexes nothing (WP-1038).
 Hence `DEFAULT_UNKNOWN_SHIFT_DEG`, 0.05° 2θ, the ceiling when the pair screen
-declines (a picked list's window is its lower-quartile FWHM, `width_allowance`,
+declines (a picked list's window is its median FWHM, `width_allowance`,
 C6 — safe only behind the C4 retry, the 0.05° having absorbed picker junk),
 reported as `INDEX_SHIFT_ALLOWANCE` because an assumed precision must
 never look like a measured one; and `refine_with_shift` runs *after* a
@@ -250,7 +252,7 @@ roughly the shift.
   a C lattice whose every C setting was pruned came back as P at twice its volume,
   called complete. The leaf replays the images `axis_swaps` maps C onto
   (`dichotomy._swap_images`, derived, never tabulated) and re-sets an accepted one to C
-  (`conventional_fit`). `_accept` anneals on the driven lines; only its closing passes
+  (`conventional_candidate`). `_accept` anneals on the driven lines; only its closing passes
   at σ see every line.
 - Read a `predicted_but_absent` firing as "this cell predicts lines the pattern lacks",
   **never** "this cell is too big", and since C3 **it caps; the lattice statement that
@@ -293,12 +295,12 @@ roughly the shift.
   two reduced vectors, which splits one lattice (#834). The
   Selling gate selects and the χ² decides; a distance over its esd is not that χ².
 - **A candidate is reported in its conventional setting, at `to_cell_candidate`**
-  (WP-1923): `engines.conventional_fit` re-sets af, `cov_af`, cell and esds in one map. A
-  new surface showing an engine's cell goes through it too, or one search speaks two.
+  (WP-1923): `engines.conventional_candidate` re-sets fit, hkl and centring letter in one
+  step (#2635). A new surface showing an engine's cell goes through it too.
 - **A metric direction no line constrains is refused, never marked** (WP-1915): a dead
   cross term enters every length.
-- **An assumed precision may never refuse to index** (`from_positions` lists get no
-  `MAX_RELATIVE_SIGMA_Q` vote; the shift-allowance half is above).
+- **Coarse or few lines cap; only under four is refused** (#1059; four: cubic, all
+  must fit). An assumed σ has no `MAX_RELATIVE_SIGMA_Q` vote.
 - **This package is not slow at indexing, it is silent** (WP-1037). Buy
   responsiveness with ordering and reporting, never by shrinking
   the box. **`budget_seconds` is per (engine × system)**, split under a ceiling; the whole-run bound is `total_budget_seconds`, a `Deadline` (the
@@ -319,7 +321,7 @@ roughly the shift.
   (`svd.py`'s docstring). It needs neither references nor pairs — and still may not
   correct a cell, being the
   `constant` template *by construction*: **a shift measured without an attribution
-  sizes windows, and only a declared template moves a cell.**
+  sizes windows, and only a template moves a cell.**
 - **A search is driven by the *strongest* N lines, and "enumerate liberally" is a rule this
   package cannot have** (WP-1039, `engines.search_line_order`). *Which* twenty beats *how
   many* (by intensity over a `SEARCH_POOL_MULTIPLE` low-Q pool), and under a *declared*

@@ -115,8 +115,8 @@ def values_of(structure: Structure, instrument: Instrument) -> dict:
         for k in ("a", "b", "c", "alpha", "beta", "gamma"):
             v[f"phases.{ip}.cell.{k}"] = getattr(ph.cell, k).value
         v[f"phases.{ip}.scale"] = ph.scale.value
-        for j, at in enumerate(ph.atoms):
-            b = f"phases.{ip}.atoms.{j}."
+        for at in ph.atoms:
+            b = f"phases.{ip}.atoms.{at.label}."
             v[b + "x"], v[b + "y"], v[b + "z"] = at.x.value, at.y.value, at.z.value
             v[b + "occ"], v[b + "biso"] = at.occ.value, at.biso.value
     return v
@@ -370,17 +370,16 @@ def test_the_batched_scatter_equals_the_reflection_loop_bit_for_bit():
 # ----------------------------------------------------------------------
 # D. the synthetic round trip -- the positive arm
 # ----------------------------------------------------------------------
-RECOVER_FREE = ["phases.0.scale", "phases.0.cell.a", "phases.0.atoms.0.biso",
+RECOVER_FREE = ["phases.0.scale", "phases.0.cell.a", "phases.0.atoms.Si1.biso",
                 "instrument.source.tzero", P + "alpha1", P + "beta0",
                 P + "sig1", "instrument.background.c0",
                 "instrument.background.c1", "instrument.background.c2"]
 RECOVER_BOUNDS = {"phases.0.scale": (0.0, np.inf),
-                  "phases.0.atoms.0.biso": (0.0, 5.0),
+                  "phases.0.atoms.Si1.biso": (0.0, 5.0),
                   P + "alpha1": (1e-9, 10.0), P + "beta0": (1e-4, 1.0),
                   P + "sig1": (0.0, 1e5),
                   "instrument.source.tzero": (-400.0, 400.0),
-                  # the cell window ``params.vector.cell_window`` applies on
-                  # the constant-wavelength side, for the same reason: a cold
+                  # a window on the cell: a cold
                   # cell is the one parameter that can walk to a wrong minimum
                   # where a different reflection sits under each peak.
                   "phases.0.cell.a": (SI_A * 0.97, SI_A * 1.03)}
@@ -409,7 +408,7 @@ def _recover(pattern, *, a0, tzero0, scale0, lorentz_power=4.0, rounds=3,
     v = None
     for _ in range(rounds):
         st = silicon(a=(v["phases.0.cell.a"] if v else a0),
-                     biso=(v["phases.0.atoms.0.biso"] if v else 0.5),
+                     biso=(v["phases.0.atoms.Si1.biso"] if v else 0.5),
                      scale=(v["phases.0.scale"] if v else scale0))
         ins = bank(profile=(dict(PROFILE) if v is None
                             else {n: v[P + n] for n in PROF_NAMES}),
@@ -465,7 +464,7 @@ def test_a_perturbed_start_recovers_the_generating_parameters():
     v, r, chi2, esd = _recover(pattern, a0=SI_A * 1.005, tzero0=TZERO + 20.0,
                                scale0=2.0 * SCALE)
     truth = {"phases.0.cell.a": SI_A, "phases.0.scale": SCALE,
-             "phases.0.atoms.0.biso": 0.5,
+             "phases.0.atoms.Si1.biso": 0.5,
              "instrument.source.tzero": TZERO,
              P + "alpha1": PROFILE["alpha1"], P + "beta0": PROFILE["beta0"],
              P + "sig1": PROFILE["sig1"]}
@@ -508,8 +507,8 @@ def test_a_wrong_lorentz_exponent_is_visible_in_the_fit(power):
     print(f"\n  arm E(i) d^{power:g}: Rwp {r_good:.4f} -> {r_bad:.4f}, "
           f"a {good['phases.0.cell.a']:.7f} -> {bad['phases.0.cell.a']:.7f} "
           f"+- {esd_bad['phases.0.cell.a']:.1e} ({dev:.1f} esd from the "
-          f"generating value), Biso {good['phases.0.atoms.0.biso']:.3f} -> "
-          f"{bad['phases.0.atoms.0.biso']:.3f}")
+          f"generating value), Biso {good['phases.0.atoms.Si1.biso']:.3f} -> "
+          f"{bad['phases.0.atoms.Si1.biso']:.3f}")
     assert r_bad > 1.5 * r_good or dev > 3.0
 
 
@@ -810,3 +809,30 @@ def test_the_compiled_bank_counts_its_sigma_rule_over_its_own_window():
                             tof_limits=(float(x[0]), float(x[len(x) // 2])))
     assert cut.sigma_rule.n_nonpositive_excluded == 1
     assert len(cut.tof) == len(x) // 2 + 1 - 1
+
+
+def test_a_phase_with_its_own_operation_list_is_generated_from_the_list():
+    """A bank reads a phase's symmetry through ``resolve_group``, as
+    ``compile_model`` and the site orbits do (tof1548 hostile review,
+    should-fix 12).  The group is the child of Ba₂FeSbSe₅'s S3(a,b)
+    superstructure (``test_operator_list_phase.S3_CHILD_OPS``), whose
+    bracketed label no symbol generates: generating from the label refused
+    it as an unknown symbol, and the operation list's (½,0,0) translation
+    makes every odd h absent."""
+    ops = ["x,y,z", "x+1/2,y,z", "x,-y+1/2,z", "x+1/2,-y+1/2,z"]
+    P_ = lambda v: Parameter(value=float(v))  # noqa: E731
+    st = Structure(phases=[Phase(
+        name="child", space_group="Pm [unnamed in 2a,b,a+c]",
+        symmetry_operations=ops,
+        cell=Cell(a=P_(10.0), b=P_(6.0), c=P_(7.0), alpha=P_(90.0),
+                  beta=P_(90.0), gamma=P_(90.0)),
+        atoms=[Atom(label="Si1", species="Si", x=P_(0.11), y=P_(0.13),
+                    z=P_(0.17), occ=P_(1.0), biso=P_(0.5))],
+        scale=P_(1.0))])
+    m = compile_tof_model(st, bank(), blank_pattern())
+    hkl = np.asarray(m.phases[0].reflections.hkl)
+    assert len(hkl) > 100
+    assert np.all(hkl[:, 0] % 2 == 0)
+    # odd k is present, so the absence above is the translation's and not an
+    # empty corner of the list
+    assert np.any(hkl[:, 1] % 2 == 1)

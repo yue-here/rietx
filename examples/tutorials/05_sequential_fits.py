@@ -294,7 +294,7 @@ series_jump
 
 # %% [markdown]
 # The trajectory block names the largest step in [`series_jump.steps`](https://rietx.org/docs/stable/reference/series.html#steps-between-patterns).
-# That list holds every parameter's step between neighbouring patterns, in esds of the later fit, largest first.
+# That list holds every parameter's step between neighbouring patterns, in combined esds of the two fits, largest first.
 # The cubic cell ties b and c to a, so the three step together.
 
 # %%
@@ -319,9 +319,33 @@ series_jump.trajectory("phases.0.cell.a")
 # %% [markdown]
 # The 700 K pattern took its values from the plain [`warm`](https://rietx.org/docs/stable/reference/series.html#restart-ladder) attempt.
 # Started from the 600 K answer, that fit reached the cell 2 % larger on its own.
-# A step of 2 % sits near the limit of what a warm start reaches: over 100 noise draws of a series like this one, it reached the cell 99 times at 2 %, 81 times at 2.25 % and 42 times at 2.5 %.
+# A step of 2 % sits near the limit of what a series reaches.
+# Over 100 noise draws of a series like this one, the series, restarts included, reached the cell 98 times at 2 %, 83 times at 2.25 % and 39 times at 2.5 %.
 # When a warm start fails, the series fits the pattern again with the whole plan from the same start.
 # That attempt is `warm_staged`, and this list shows it wherever it ran.
+#
+# The 800 K pattern was not fitted again, and it should have been.
+# Its warm fit started 2 % too long and stopped at its evaluation limit, `max_iter`, with Rwp 0.91 against 0.04 for its neighbours.
+# The series compares no Rwp unless you ask, because a high one can also mean few counts.
+# So its cell above is no measurement.
+#
+# [`reseed_factor=2`](https://rietx.org/docs/stable/reference/series.html#restart-ladder) asks: a pattern whose Rwp is over twice the median of the accepted ones is fitted again.
+
+# %%
+series_again = rx.refine_sequential(
+    jumped,
+    structure,
+    instrument,
+    plan="mccusker_default",
+    x=loaded_x,
+    x_label="T (K)",
+    labels=scans,
+    reseed_factor=2,
+)
+[(entry.rung, round(entry.statistics.rwp, 3)) for entry in series_again]
+
+# %% [markdown]
+# The whole plan fits it as well as its neighbours.
 #
 # ## A pattern the chain cannot fit
 #
@@ -342,9 +366,23 @@ series_broken = rx.refine_sequential(
 series_broken
 
 # %% [markdown]
-# The 700 K row reads Rwp 0.97 against 0.04 for its neighbours, and [`SEQUENTIAL_UNRECOVERED`](https://rietx.org/docs/stable/reference/diagnostics-series.html#sequential-unrecovered) names it.
-# Its fit converged, but every attempt the ladder made carries an error-level finding, which says not to read the values for any purpose.
-# So the pattern is [quarantined](https://rietx.org/docs/stable/reference/series.html#quarantine): it seeds no successor, and its Rwp stays out of the median.
+# The 700 K row reads Rwp 0.97 against 0.04 for its neighbours.
+# Its fit converged, so the status does not say what went wrong.
+# The background alone gives the number to compare with.
+
+# %%
+broken_stats = series_broken[4].statistics
+broken_stats.rwp, broken_stats.rwp_without_phases
+
+# %% [markdown]
+# The two are equal, so the LaB₆ phase explains nothing of this pattern.
+# Every attempt the ladder made ended there, and the chain [stepped over the pattern](https://rietx.org/docs/stable/reference/series.html#quarantine): it seeds no successor, and its Rwp stays out of the median.
+# `carried` records that.
+
+# %%
+series_broken[4].carried
+
+# %% [markdown]
 # The entry still records how far the Rwp sits above the median of the patterns accepted before it.
 
 # %%
@@ -359,7 +397,6 @@ series_broken[4].diagnostics
 
 # %% [markdown]
 # The fit put the LaB₆ scale on its floor of zero ([`FLOOR_HIT`](https://rietx.org/docs/stable/reference/diagnostics-refinement.html#floor-hit)).
-# [`MODEL_FAR_FROM_DATA`](https://rietx.org/docs/stable/reference/diagnostics-refinement.html#model-far-from-data) says not to read any of this pattern's values.
 # [`PHASE_UNCONSTRAINED`](https://rietx.org/docs/stable/reference/diagnostics-refinement.html#phase-unconstrained) says the cell was held, because a phase with no scale does not constrain it.
 # A held value is not a measurement, so the trajectory has no 700 K point.
 
@@ -375,7 +412,7 @@ series_broken.trajectory("phases.0.cell.a")
 series_broken[5].seeded_from
 
 # %% [markdown]
-# A fit that diverges on every attempt is quarantined the same way.
+# A fit that diverges on every attempt is stepped over the same way, and [`SEQUENTIAL_UNRECOVERED`](https://rietx.org/docs/stable/reference/diagnostics-series.html#sequential-unrecovered) names it.
 #
 # A hold or a tie belongs to one refinement, so a series declares it per pattern.
 # [Keep a parameter fixed or tied on every pattern](https://rietx.org/docs/stable/guides/series.html#keep-a-parameter-fixed-or-tied-on-every-pattern) shows how.

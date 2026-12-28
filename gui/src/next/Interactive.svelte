@@ -32,7 +32,7 @@
    * the new value is no longer an edit.
    */
   import { type Say } from "./console";
-  import { py } from "../lib/py";
+  import { py, warned } from "../lib/py";
   import { untrack } from "svelte";
   import type { Curves } from "rxplot";
 
@@ -67,6 +67,7 @@
   import { anodeOf, type Anode } from "./instrument";
   import { unitText } from "./words";
   import { tip } from "../lib/keys";
+  import { put, unsent } from "../lib/pending";
 
   let {
     head = null,
@@ -101,6 +102,8 @@
   let rows = $state<ParamRow[]>([]);
   let sliders = $state<Slider[]>([]);
   let edits = $state(new Map<string, number>());
+  /** the values an Apply on its way carries (`lib/pending.ts`), else null */
+  let sent: ReadonlyMap<string, number> | null = null;
   let error = $state("");
   /** the rows' load error, apart from a verb's refusal (gui/CLAUDE.md, WP-1014) */
   let loadError = $state("");
@@ -131,14 +134,18 @@
   /** the goniometer radius, mm, which a displacement's shift needs */
   let radiusMm = $state<number | null>(null);
 
+  /** an answer to a question asked before a newer set of rows came is dropped */
+  let asks = 0;
   async function load() {
+    const at = ++asks;
     try {
       const [params, instrument] = await Promise.all([
         api.params(), Promise.resolve().then(() => api.instrument()).catch(() => null)]);
-      rows = panelRows(params.parameters);
+      if (at === asks) rows = panelRows(params.parameters);
       radiusMm = instrument?.instrument?.geometry?.goniometer_radius_mm ?? null;
       loadError = "";
     } catch (exc) {
+      if (at !== asks) return;
       rows = [];
       loadError = exc instanceof ApiError && exc.empty ? "" : (exc as Error).message;
     }
@@ -176,7 +183,8 @@
       const next = new Map(edits);
       for (const [path, v] of edits) {
         const row = r.find((x) => x.path === path);
-        if (!row || !row.refinable || row.value === v) next.delete(path);
+        // (a value put back while an Apply is on its way waits for it to land)
+        if (!row || !row.refinable || (row.value === v && !sent?.has(path))) next.delete(path);
       }
       if (next.size !== edits.size) edits = next;
       if (edits.size) ask();
@@ -220,10 +228,7 @@
   }
 
   function set(s: Slider, v: number) {
-    const next = new Map(edits);
-    if (v === s.ref) next.delete(s.path);
-    else next.set(s.path, v);
-    edits = next;
+    edits = put(edits, s.path, v, v === s.ref, sent ?? undefined);
     ask();
   }
 
@@ -253,13 +258,27 @@
     if (event.key === "Escape") {
       typing = null;
       event.stopPropagation();
-    } else if (event.key === "Enter" && typed.trim() === opened) {
-      // the text as it opened is no edit, whatever the value's digits (WP-2223)
-      typing = null;
-    } else if (event.key === "Enter" && typedCheck && "value" in typedCheck) {
-      set(s, typedCheck.value);
-      typing = null;
+    } else if (event.key === "Enter") {
+      takeTyped(s);
     }
+  }
+
+  /** Take the typed number, or leave the box open on a refused one. */
+  function takeTyped(s: Slider) {
+    // the text as it opened is no edit, whatever the value's digits (WP-2223)
+    if (typed.trim() !== opened) {
+      if (!typedCheck || !("value" in typedCheck)) return;
+      set(s, typedCheck.value);
+    }
+    typing = null;
+  }
+
+  /** Leaving the box takes what it says, or drops a refused text, as an end's
+   *  field does. */
+  function typeBlur(s: Slider) {
+    if (typing !== s.path) return;
+    takeTyped(s);
+    typing = null;
   }
 
   function focusInput(node: HTMLInputElement) {
@@ -384,17 +403,28 @@
   /** Apply the slider values; true when there were none or they all landed. */
   export async function apply(): Promise<boolean> {
     if (!edits.size) return true;
-    const values = Object.fromEntries(edits);
+    const went = edits, values = Object.fromEntries(went);
+    sent = went;
+    let warnings: string[] = [];
     try {
-      await api.patchParams({ values });
+      const landed: any = await api.patchParams({ values });
+      warnings = warned(landed);
+      // the values as they now stand, so a slider put back from here on reads
+      // against them and not against the ones the Apply replaced
+      asks += 1;
+      rows = panelRows(landed.parameters);
     } catch (exc) {
       error = exc instanceof ApiError && exc.busy
         ? "a run is in flight — the values wait until it ends"
         : (exc as Error).message;
       return false;
+    } finally {
+      sent = null;
     }
     say("call", `ref.set_values(${py(values)})`);
-    edits = new Map();
+    for (const line of warnings) say("output", line);
+    // a slider moved since the request went keeps its value, still pending
+    edits = unsent(edits, went);
     error = "";
     ask();
     return true;
@@ -458,7 +488,7 @@
               <input class="typed mono" class:bad={typedCheck && "why" in typedCheck}
                 title={typedCheck && "why" in typedCheck ? typedCheck.why : tip("Type a value", "enter")}
                 aria-label={s.name} bind:value={typed} use:focusInput
-                onkeydown={(e) => typeKey(s, e)} onblur={() => (typing = null)} />
+                onkeydown={(e) => typeKey(s, e)} onblur={() => typeBlur(s)} />
             {/if}
             <button class="num mono tabular" class:ghosted={typing === s.path}
               aria-label={`Type a value for ${s.name}`} title="Click to type a value"

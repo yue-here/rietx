@@ -75,7 +75,8 @@ def nac_lebail(nac_inputs):
     """The single-phase Le Bail pass — the Rietveld model's starting point."""
     data, structure, instrument = nac_inputs
     ref_lb = rx.Refinement(structure, instrument)
-    return ref_lb, ref_lb.fit(data, mode="lebail", two_theta_limits=LIMITS)
+    return ref_lb, ref_lb.fit(data, mode="lebail", plan="profile_only",
+                             two_theta_limits=LIMITS)
 
 
 @pytest.fixture(scope="module")

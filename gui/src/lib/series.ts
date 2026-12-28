@@ -17,6 +17,7 @@
  * measurement set (WP-2003, C5), so a trajectory is ranked by its gap and
  * carries it, and the reader decides what size matters for their specimen.
  */
+import type { ReadNote } from "./readnotes";
 
 export interface SeriesPattern {
   upload: string;
@@ -30,6 +31,9 @@ export interface SeriesPattern {
   two_theta_range: [number, number];
   /** the *file* carried esds — a mixed series is fitted under two weightings */
   has_sigma: boolean;
+  /** what the reader repaired or assumed; none for a series read back from
+   *  the project, whose run says it per pattern */
+  diagnostics?: ReadNote[];
 }
 
 export interface SeriesSettings {
@@ -75,6 +79,8 @@ export interface SeriesSetup {
   /** the project's protocol every member is fitted under; the 2θ limits and
    *  excluded regions are quoted from the project (gui/CLAUDE.md § Series) */
   protocol: { mode: string; plan: string | null; n_stages: number;
+              /** the plan as the run's Python call passes it */
+              plan_arg?: string;
               limits?: [number, number] | null; excluded_regions?: [number, number][] };
   has_x: boolean;
   sigma_mixed: boolean;
@@ -119,8 +125,9 @@ export interface FirstFit {
     rwp: number | null; gof: number | null; iterations: number; warnings: number;
     /** why the fit no longer seeds the series: the walk starts at another
      *  pattern, the model or the project's settings moved since, or the fit
-     *  diverged or carries an error-level code, so a series reads no value
-     *  from it; null while it does */
+     *  diverged, carries an error-level code or fits no better than the
+     *  background alone, so a series starts nothing from it; null while it
+     *  does */
     stale: "pattern" | "model" | "settings" | "rejected" | null;
   } | null;
 }
@@ -158,7 +165,7 @@ export interface SeriesStep {
   indices: [number, number];
   /** later minus earlier, signed, in the path's own unit */
   step: number;
-  /** `step` over the later pattern's esd, signed; `null` where that esd is missing */
+  /** `step` over the two patterns' combined esd, signed; `null` where either esd is missing */
   size_esd: number | null;
   /** the same pair refitted cold over `step`; `null` where it was not re-measured */
   cold_ratio: number | null;
@@ -171,8 +178,11 @@ export interface Trajectory {
   value: number[];
   stderr: Array<number | null>;
   labels: string[];
-  /** the backward chain's values, aligned with `x`, when `direction="both"` ran */
-  backward: number[] | null;
+  /** the backward chain's values, aligned with `x`, when `direction="both"`
+   *  ran; `null` on a pattern that chain has no value for */
+  backward: Array<number | null> | null;
+  /** its values on the patterns the forward chain has none for */
+  backward_only?: Array<{ index: number; value: number }>;
   /** the largest forward/backward gap in combined esds; `null` when the
    *  comparison did not run or no gap of this path has an esd on both sides */
   n_sigma: number | null;
@@ -201,6 +211,14 @@ export interface SeriesEntry {
   node_id: string | null;
   tree_id: string | null;
   diagnostics: Array<{ level: string; code: string; message: string }>;
+}
+
+/** One row of `SeriesResult.failures`: a pattern on which every attempt
+ *  raised, so it has no entry. `exception` is the last one, as `repr` wrote it. */
+export interface SeriesFailure {
+  index: number;
+  label: string;
+  exception: string;
 }
 
 /** What the panel sends as one member of the list. */
@@ -488,7 +506,7 @@ export function stepCells(s: SeriesStep): { between: string; step: string;
 export function pointText(traj: Trajectory, i: number,
                           chain: "forward" | "backward"): string {
   const where = `${traj.labels[i] ?? i} at ${sig(traj.x[i], 6)}`;
-  if (chain === "backward") return `${where}: ${sig(traj.backward![i], 6)} (backward)`;
+  if (chain === "backward") return `${where}: ${sig(traj.backward![i]!, 6)} (backward)`;
   const e = traj.stderr[i];
   const esd = typeof e === "number" && Number.isFinite(e) ? ` ± ${sig(e, 2)}` : "";
   return `${where}: ${sig(traj.value[i], 6)}${esd}`;

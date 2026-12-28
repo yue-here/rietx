@@ -10,6 +10,7 @@ stale anchor caught at the next build; a tie from a rotation increment refused.
 
 from __future__ import annotations
 
+import itertools
 import math
 
 import numpy as np
@@ -30,6 +31,7 @@ from rietx.schemas.common import Parameter
 from rietx.schemas.structure import Atom, Cell, Phase, RigidBody, Structure
 from rietx.strategy.staged import RefinementPlan, Stage
 
+#: read by many tests here and in other files, so a test writes into a copy
 INS = Instrument.debye_scherrer(wavelength=1.5406)
 INS.profile.w.value = 8e-3
 CELL = (7.21, 8.13, 9.47, 84.3, 97.6, 104.2)          # WP-1803's triclinic cell
@@ -102,15 +104,15 @@ def test_a_body_over_placed_atoms_decodes_them_back():
     s = Structure(phases=[phase.model_copy(update={"rigid_bodies": [body]})])
     table = ParameterTable(s, INS)
     values = table.decode(table.x0())
-    for j, atom in enumerate(phase.atoms):
+    for atom in phase.atoms:
         for c in "xyz":
-            assert abs(values[f"phases.0.atoms.{j}.{c}"] - getattr(atom, c).value) < 1e-12
+            assert abs(values[f"phases.0.atoms.{atom.label}.{c}"] - getattr(atom, c).value) < 1e-12
     paths = {e.path: e for e in table.entries}
-    assert paths["phases.0.atoms.2.x"].locked
-    assert "phases.0.atoms.2.dof.0" not in paths
+    assert paths["phases.0.atoms.A2.x"].locked
+    assert "phases.0.atoms.A2.dof.0" not in paths
     assert {f"phases.0.rigid_bodies.0.rotation.{k}" for k in range(3)} <= set(paths)
     assert {f"phases.0.rigid_bodies.0.origin.dof.{k}" for k in range(3)} <= set(paths)
-    assert table.body_rows()["phases.0.atoms.4.z"] == "five"
+    assert table.body_rows()["phases.0.atoms.A4.z"] == "five"
 
 
 def test_a_body_atom_refuses_vary_and_shared_membership():
@@ -214,8 +216,8 @@ def test_a_body_atom_on_a_special_position_is_refused_naming_it(build, atom, ord
 def test_parameter_rows_say_which_body_holds_a_coordinate():
     ref = Refinement(body_structure(Q_TRUE), INS, history=False)
     rows = {r.path: r for r in ref.parameters()}
-    assert rows["phases.0.atoms.0.x"].body == "c6br"
-    assert "rigid body 'c6br'" in rows["phases.0.atoms.0.x"].held_because
+    assert rows["phases.0.atoms.C0.x"].body == "c6br"
+    assert "rigid body 'c6br'" in rows["phases.0.atoms.C0.x"].held_because
     assert rows["phases.0.rigid_bodies.0.rotation.0"].refinable
 
 
@@ -236,7 +238,7 @@ def test_body_esds_equal_the_central_fd_chain():
     corr = cov / np.outer(np.sqrt(np.diag(cov)), np.sqrt(np.diag(cov)))
     esd = table.stderr_physical(theta, s_int, corr)
     h = 1e-6
-    rows = [f"phases.0.atoms.{j}.{c}" for j in range(7) for c in "xyz"]
+    rows = [f"phases.0.atoms.{a.label}.{c}" for a in s.phases[0].atoms for c in "xyz"]
     jac = np.zeros((len(rows), len(theta)))
     for col in range(len(theta)):
         tp, tm = theta.copy(), theta.copy()
@@ -321,14 +323,14 @@ def test_ties_onto_a_body_row_or_from_an_increment_are_refused():
     s = body_structure(Q_TRUE)
     table = ParameterTable(s, INS)
     with pytest.raises(ValueError, match="locked"):
-        table.set_tie("phases.0.atoms.0.x",
+        table.set_tie("phases.0.atoms.C0.x",
                       AffineTie(terms=(("phases.0.scale", 1.0),)))
     with pytest.raises(ValueError, match="rotation.*restart"):
-        table.set_tie("phases.0.atoms.0.occ",
+        table.set_tie("phases.0.atoms.C0.occ",
                       AffineTie(terms=(("phases.0.rigid_bodies.0.rotation.0", 1.0),)))
     with pytest.raises(ValueError, match="restart"):
         table.set_tie("phases.0.rigid_bodies.0.rotation.0",
-                      AffineTie(terms=(("phases.0.atoms.0.occ", 1.0),)))
+                      AffineTie(terms=(("phases.0.atoms.C0.occ", 1.0),)))
     # one increment may follow another of its own kind
     table.set_tie("phases.0.rigid_bodies.0.rotation.1",
                   AffineTie(terms=(("phases.0.rigid_bodies.0.rotation.0", 1.0),)))
@@ -398,8 +400,9 @@ def test_the_recharted_outcome_matches_a_fresh_solve_at_zero_increment():
     recharted = rechart_outcome(outcome, table.x0(), chart)
     naive = replace(outcome, theta=table.x0())
     s = start.model_copy(deep=True)
-    table.apply_to_models(s, INS)
-    fresh_table = ParameterTable(s, INS)
+    ins = INS.model_copy(deep=True)
+    table.apply_to_models(s, ins)
+    fresh_table = ParameterTable(s, ins)
     fresh_table.set_vary(BODY_GLOBS, True)
     assert fresh_table.free_paths == table.free_paths
     # the same model: the origin DOFs differ only by where each table anchors
@@ -553,7 +556,7 @@ def test_the_series_fences_skip_the_rotation_increment():
 
     rel = _relative_paths(body_structure(Q_TRUE), INS)
     assert {f"phases.0.rigid_bodies.0.rotation.{k}" for k in range(3)} <= rel
-    assert "phases.0.atoms.0.x" not in rel
+    assert "phases.0.atoms.C0.x" not in rel
 
 
 # ------------------------------------------- the #773 follow-ups, in a body
@@ -583,7 +586,7 @@ def test_a_variable_driving_a_body_phase_cell_takes_an_exact_column():
     col = table.free_paths.index("vars.a")
     path, extras, _ = _column_identities(table, _column_extras(table))[col]
     assert path == "phases.0.cell.a"
-    assert "phases.0.atoms.3.y" in extras
+    assert "phases.0.atoms.C3.y" in extras
     model = compile_model(s, INS, pattern, mode="rietveld",
                           moving_paths=set(table.moving_paths))
     theta = table.x0()
@@ -605,14 +608,14 @@ def test_a_seeded_cell_length_moves_the_body_atoms_with_it():
     s = body_structure(Q_TRUE)
     s.phases[0].cell.a = Parameter(value=CELL[0], min=CELL[0])
     table = ParameterTable(s, INS)
-    before = table.decode(table.x0())["phases.0.atoms.0.x"]
+    before = table.decode(table.x0())["phases.0.atoms.C0.x"]
     table.set_vary(["phases.0.cell.a"], True)
     assert table.seed_floored(["phases.0.cell.a"], CELL[0] + 0.5)
     stored = {e.path: e.value for e in table.entries}
     block = table.derived[0]
     placed = block.evaluate(np.array([stored[q] for q in block.inputs]))
     assert np.array_equal(np.array([stored[q] for q in block.outputs]), placed)
-    assert stored["phases.0.atoms.0.x"] != before
+    assert stored["phases.0.atoms.C0.x"] != before
 
 
 def test_add_derived_checks_the_reach_shape_before_registering():
@@ -721,8 +724,9 @@ def test_a_linear_body_gets_two_rotation_dofs_and_recovers_its_axis():
     chart = table.commit(outcome.theta)
     recharted = rechart_outcome(outcome, table.x0(), chart)
     s = start.model_copy(deep=True)
-    table.apply_to_models(s, INS)
-    fresh_table = ParameterTable(s, INS)
+    ins = INS.model_copy(deep=True)
+    table.apply_to_models(s, ins)
+    fresh_table = ParameterTable(s, ins)
     fresh_table.set_vary(BODY_GLOBS, True)
     fresh = run_least_squares(model, fresh_table, max_iter=200)
     np.testing.assert_allclose(recharted.correlation, fresh.correlation, atol=2e-5)
@@ -772,7 +776,7 @@ def test_a_dof_the_pattern_cannot_see_is_named_rigid_body_unsupported():
 def test_a_hold_on_a_body_atom_row_raises_and_on_a_body_dof_holds():
     ref = Refinement(body_structure(Q_TRUE), INS, history=False)
     with pytest.raises(ValueError, match="placed by rigid body 'c6br'"):
-        ref.hold("phases.0.atoms.2.x")
+        ref.hold("phases.0.atoms.C2.x")
     with pytest.raises(ValueError, match="hold the body's own"):
         ref.hold("phases.0.atoms.*.y")
     # a twist is a body DOF too (WP-1808): the refusal names its glob, for
@@ -805,10 +809,10 @@ def test_a_site_glob_on_a_body_atom_names_the_owning_body_dofs():
     pattern = synthesize(body_structure(Q_TRUE))
     ref = Refinement(body_structure(_turned(Q_TRUE, 2.0)), INS, history=False)
     result = ref.fit(pattern, plan=RefinementPlan(stages=[
-        Stage("body", [*BODY_GLOBS, "phases.0.atoms.2.dof.*"])]))
+        Stage("body", [*BODY_GLOBS, "phases.0.atoms.C2.dof.*"])]))
     found = [d for d in result.diagnostics if d.code == "STAGE_PATH_NOT_FREE"]
-    assert [d.where for d in found] == [["phases.0.atoms.2.dof.*"]]
-    assert "Rigid body 'c6br' places phases.0.atoms.2." in found[0].message
+    assert [d.where for d in found] == [["phases.0.atoms.C2.dof.*"]]
+    assert "Rigid body 'c6br' places phases.0.atoms.C2." in found[0].message
     assert found[0].suggestion == (
         "Free the body's own origin, rotation and torsions instead "
         "(phases.0.rigid_bodies.0.origin.dof.*, phases.0.rigid_bodies.0.rotation.*, "
@@ -817,10 +821,10 @@ def test_a_site_glob_on_a_body_atom_names_the_owning_body_dofs():
 
 def test_the_public_tie_verb_refuses_a_body_row_and_a_rotation_source():
     ref = Refinement(body_structure(Q_TRUE), INS, history=False)
-    with pytest.raises(ValueError, match="phases.0.atoms.0.x"):
-        ref.tie("phases.0.atoms.0.x", "phases.0.scale")
+    with pytest.raises(ValueError, match="phases.0.atoms.C0.x"):
+        ref.tie("phases.0.atoms.C0.x", "phases.0.scale")
     with pytest.raises(ValueError, match="phases.0.rigid_bodies.0.rotation.0"):
-        ref.tie("phases.0.atoms.0.occ", "phases.0.rigid_bodies.0.rotation.0")
+        ref.tie("phases.0.atoms.C0.occ", "phases.0.rigid_bodies.0.rotation.0")
 
 
 def test_replay_reproduces_the_body():
@@ -830,9 +834,9 @@ def test_replay_reproduces_the_body():
     ref = Refinement(body_structure(_turned(Q_TRUE, 3.0)), INS)
     result = ref.fit(pattern, plan=RefinementPlan(stages=[Stage("body", BODY_GLOBS)]))
     again = replay(ref.history, ref.history.head, pattern)
-    for j in range(7):
+    for atom in ref.structure.phases[0].atoms:
         for c in "xyz":
-            p = f"phases.0.atoms.{j}.{c}"
+            p = f"phases.0.atoms.{atom.label}.{c}"
             assert again.parameter(p).value == pytest.approx(
                 result.parameter(p).value, abs=1e-12)
     assert again.statistics.rwp == pytest.approx(result.statistics.rwp, rel=1e-6)
@@ -919,7 +923,7 @@ def test_a_variable_at_a_non_unit_coefficient_takes_an_exact_column(target, c):
     v0 = table.decode(table.x0())[target]
     table.add_parameter("vars.b", v0 / c, vary=True)
     table.set_tie(target, AffineTie(terms=(("vars.b", c),)))
-    table.set_vary(["phases.0.atoms.0.biso"], True)
+    table.set_vary(["phases.0.atoms.C0.biso"], True)
     col = table.free_paths.index("vars.b")
     model = compile_model(s, ins, pattern, mode="rietveld",
                           moving_paths=set(table.moving_paths))
@@ -1017,9 +1021,9 @@ def test_a_body_atom_under_le_bail_names_the_mode():
     the mode is the reason that would still hold (#801)."""
     ref = Refinement(body_structure(Q_TRUE), INS, history=False)
     for mode in ("lebail", "pawley"):
-        row = {r.path: r for r in ref.parameters(mode=mode)}["phases.0.atoms.2.x"]
+        row = {r.path: r for r in ref.parameters(mode=mode)}["phases.0.atoms.C2.x"]
         assert row.held_because == "force-fixed by the intensity mode (lebail/pawley)"
-    row = {r.path: r for r in ref.parameters(mode="rietveld")}["phases.0.atoms.2.x"]
+    row = {r.path: r for r in ref.parameters(mode="rietveld")}["phases.0.atoms.C2.x"]
     assert row.held_because.startswith("placed by rigid body 'c6br'")
 
 
@@ -1066,8 +1070,8 @@ def _recharted_and_fresh(build, globs, tie=None, *, refuse=True):
     start = build(_turned(Q_TRUE, 10.0), origin=(0.33, 0.41, 0.26))
     model = compile_model(start, INS, pattern, mode="rietveld")
 
-    def table_for(structure):
-        table = ParameterTable(structure, INS)
+    def table_for(structure, ins=INS):
+        table = ParameterTable(structure, ins)
         table.set_vary(globs, True)
         if tie is not None:
             tie(table)
@@ -1079,8 +1083,9 @@ def _recharted_and_fresh(build, globs, tie=None, *, refuse=True):
     outcome = run_least_squares(model, table, max_iter=200)
     recharted = rechart_outcome(outcome, table.x0(), table.commit(outcome.theta))
     s = start.model_copy(deep=True)
-    table.apply_to_models(s, INS)
-    fresh_table = table_for(s)
+    ins = INS.model_copy(deep=True)
+    table.apply_to_models(s, ins)
+    fresh_table = table_for(s, ins)
     assert fresh_table.free_paths == table.free_paths
     fresh = run_least_squares(model, fresh_table, max_iter=200)
     rot = [c for c, p in enumerate(table.free_paths) if p.startswith(ROT)]
@@ -1121,17 +1126,28 @@ def test_the_refused_shape_has_no_re_chart_to_give():
     assert gap > 1e-3, gap
 
 
-@pytest.mark.parametrize("how", ["hold", "tie", "glob"])
+def test_a_hold_on_one_turn_direction_is_refused_and_the_whole_turn_is_not():
+    """A body's turn has one refine setting, ``rotation_vary`` (WP-2341), so a
+    hold on one direction cannot be honoured and is refused before any work,
+    naming the glob for the whole turn (DESIGN-RULES Rule 4); that glob fixes
+    all three."""
+    ref = Refinement(body_structure(_turned(Q_TRUE, 2.0)), INS, history=False)
+    with pytest.raises(ValueError, match=r"one refine setting.*rotation\.\*"):
+        ref.hold(f"{ROT}.2")
+    assert ref.structure.phases[0].rigid_bodies[0].rotation_vary is None
+    assert ref.hold(f"{ROT}.*") == [f"{ROT}.0", f"{ROT}.1", f"{ROT}.2"]
+    assert ref.structure.phases[0].rigid_bodies[0].rotation_vary is False
+
+
+@pytest.mark.parametrize("how", ["tie", "glob"])
 def test_two_free_turn_directions_of_three_are_refused_at_stage_start(how):
-    """Answer (c) on #801: a hold, a tie and a plan glob reach the refusal
-    alike, before the stage writes anything, naming the body, each rotation
-    DOF's state and the three remedies."""
+    """Answer (c) on #801: a tie and a plan glob reach the refusal alike,
+    before the stage writes anything, naming the body, each rotation DOF's
+    state and the three remedies."""
     pattern = synthesize(body_structure(Q_TRUE))
     ref = Refinement(body_structure(_turned(Q_TRUE, 2.0)), INS, history=False)
     globs = BODY_GLOBS
-    if how == "hold":
-        ref.hold(f"{ROT}.2")
-    elif how == "tie":
+    if how == "tie":
         ref.tie_equal([f"{ROT}.0", f"{ROT}.1"])
     else:
         globs = [*ORIGIN_GLOBS, f"{ROT}.0", f"{ROT}.1"]
@@ -1140,8 +1156,7 @@ def test_two_free_turn_directions_of_three_are_refused_at_stage_start(how):
                                          r"has 2 free turn directions of its 3") as err:
         ref.fit(pattern, plan=RefinementPlan(stages=[Stage("body", globs)]))
     message = str(err.value)
-    state = {"hold": "0 free, 1 free, 2 held", "tie": "0 free, 1 tied, 2 free",
-             "glob": "0 free, 1 free, 2 held"}[how]
+    state = {"tie": "0 free, 1 tied, 2 free", "glob": "0 free, 1 free, 2 held"}[how]
     assert f"({ROT}: {state})" in message
     for remedy in ("Free all 3", "hold all 3", "tie the turn to one axis",
                    f"Refinement.tie_equal('{ROT}.*')"):
@@ -1289,7 +1304,7 @@ def test_a_shared_turn_a_late_hold_could_split_is_refused_at_stage_start():
     for path in table.free_paths:
         if ".rotation." in path:
             moved = {p.split(".")[3] for p in reach[path] if ".atoms." in p}
-            assert moved == {str(j) for j in range(14)}, path
+            assert len(moved) == 14, path
 
 
 def test_a_fit_refuses_a_shared_turn_before_writing_anything():
@@ -1328,6 +1343,31 @@ def test_a_fit_refuses_a_shared_turn_before_writing_anything():
         assert ref.fit(pattern, plan=plan).status == "converged", remedy
 
 
+@pytest.mark.parametrize("path", ["phases.0.rigid_bodies.0.origin.dof.0",
+                                  f"{ROT}.0"])
+def test_a_body_s_increment_has_the_interval_its_covariance_gives(path):
+    """An origin or turn increment restarts at zero at every table build, so a
+    probe writes the step from where the refit stands (WP-2418).  Written as
+    an absolute value, the origin's ends read -0.95 and +2.00 esd.  The turn
+    is about one axis, the shape a refit accepts with it pinned."""
+    pattern = synthesize(body_structure(Q_TRUE))
+    counts = np.random.default_rng(3).poisson(
+        np.maximum(np.asarray(pattern.intensity), 0.0))
+    noisy = PatternData(two_theta=pattern.two_theta,
+                        intensity=counts.astype(float).tolist())
+    plan = RefinementPlan(stages=[Stage("body", BODY_GLOBS)])
+    ref = Refinement(body_structure(_turned(Q_TRUE, 2.0)), INS, history=False)
+    result = ref.fit(noisy, plan=plan)
+    if path.startswith(ROT):
+        ref.tie_equal(f"{ROT}.*")
+        result = ref.fit(noisy, plan=plan)
+    row = result.parameter(path)
+    interval = ref.profile_interval(noisy, path)
+    assert interval.lower_stop == interval.upper_stop == "threshold"
+    assert (interval.lower - row.value) / row.stderr == pytest.approx(-1.96, rel=0.03)
+    assert (interval.upper - row.value) / row.stderr == pytest.approx(1.96, rel=0.03)
+
+
 def test_a_profile_of_one_turn_direction_of_three_says_why_it_has_no_ends():
     """``profile_interval`` pins one DOF and refits the rest as stages, so on a
     three-direction body's rotation every refit is the refused shape.  Each
@@ -1354,35 +1394,41 @@ def test_a_pinned_turn_direction_names_every_body_it_splits():
     shared equal turn names both bodies, and a turn tied to one axis, or a
     pin off the turn, leaves every turn whole."""
     from rietx.strategy.parameter_interval import _pinned_turn
+    from rietx.strategy.pinned_start import ScanTable
 
     build, tie = _shared_turn(np.eye(3))
     table = ParameterTable(build(None), INS)
     table.set_vary(ORIGIN_GLOBS, True)
     tie(table)
-    reason = _pinned_turn(table, f"{ROT}.0", ())
+    reason = _pinned_turn([ScanTable(table)], f"{ROT}.0", ())
     assert ("rigid body 'A' free to turn in 2 of its 3 directions and rigid body 'B' "
             "free to turn in 2 of its 3") in reason
-    assert _pinned_turn(table, "phases.0.rigid_bodies.0.origin.dof.0", ()) is None
+    assert _pinned_turn([ScanTable(table)], "phases.0.rigid_bodies.0.origin.dof.0", ()) is None
     one_axis = ParameterTable(body_structure(Q_TRUE), INS)
     one_axis.set_vary(BODY_GLOBS, True)
     for k in (1, 2):
         one_axis.set_tie(f"{ROT}.{k}", AffineTie(terms=((f"{ROT}.0", 1.0),)))
-    assert _pinned_turn(one_axis, f"{ROT}.0", ()) is None
+    assert _pinned_turn([ScanTable(one_axis)], f"{ROT}.0", ()) is None
 
 
 def test_unsupported_advice_never_names_the_refused_hold():
     """``RIGID_BODY_UNSUPPORTED``'s suggestion (answer (c)): holding one blind
     turn DOF of three would leave two free, so it names the whole turn; two
     blind leave one, and a blind origin leaves the turn alone, so it names
-    just them.  Whatever it names, holding it passes the stage-start check."""
+    just them.  Whatever it names, holding it passes the stage-start check.
+    On a single fit the turn carries one refine setting (WP-2341), so any blind
+    turn direction names the whole turn there; a joint fit's hold is per row."""
     from rietx.refine import _unsupported_body_advice
 
     bbase = "phases.0.rigid_bodies.0"
-    for blind, whole in (([f"{ROT}.0"], True), ([f"{ROT}.0", f"{ROT}.1"], False),
-                         ([f"{bbase}.origin.dof.0"], False)):
+    cases = (([f"{ROT}.0"], True, True), ([f"{ROT}.0", f"{ROT}.1"], False, True),
+             ([f"{bbase}.origin.dof.0"], False, False))
+    for (blind, joint_whole, single_whole), verb in itertools.product(
+            cases, ("JointRefinement", "Refinement")):
+        whole = single_whole if verb == "Refinement" else joint_whole
         table = ParameterTable(body_structure(Q_TRUE), INS)
         table.set_vary(BODY_GLOBS, True)
-        advice = _unsupported_body_advice(table, bbase, blind)
+        advice = _unsupported_body_advice(table, bbase, blind, verb)
         assert (f"({ROT}.*)" in advice) is whole, advice
         table.set_vary([f"{ROT}.*"] if whole else blind, False)
         table.refuse_partial_turns()

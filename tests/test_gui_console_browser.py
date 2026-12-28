@@ -8,10 +8,11 @@ script" promises. A script that echoed a call it did not run, or missed one
 it did, lands on other values.
 
 Driven with real clicks and keys (the GUI's checks use real clicks). Skips
-without playwright, as every browser file does, so CI never runs it.
+without playwright, as every browser file does.
 """
 from __future__ import annotations
 
+import re
 import shutil
 import subprocess
 import sys
@@ -20,11 +21,11 @@ import pytest
 
 import rietx as rx
 from rietx.gui import GuiSession
-from rietx.gui.textdoc import TICKED_WORD
 from tests.test_gui_server import Client, _project, _start, _wait_idle
 
 pytest.importorskip("playwright")
 
+from tests.test_gui_inventory_browser import _run_answered  # noqa: E402
 from tests.test_gui_layout_browser import _frames, _keep_no_edits, browser  # noqa: E402, F401
 
 PATH = "instrument.zero_shift"
@@ -44,15 +45,29 @@ def test_the_exported_script_repeats_the_session_on_a_copy(browser, tmp_path,  #
     session = GuiSession(state_dir=root / "state")
     session.project_open({"path": str(root / "a" / "sample.rex")})
     httpd = _start(session)
-    client = Client(httpd.server_address[1])
+    client = Client(httpd.server_address[1], httpd.key.value)
     try:
         page = browser.new_page(viewport={"width": 1440, "height": 900})
         page.errors = []
         page.on("pageerror", lambda exc: page.errors.append(str(exc)))
         _keep_no_edits(page)
-        page.goto(f"http://127.0.0.1:{httpd.server_address[1]}/")
+        page.goto(httpd.link)
         page.wait_for_selector(".actions button.refine")
         page.evaluate("document.fonts.ready")
+        _frames(page)
+
+        # the phase to Pawley and back: each switch moves the stored plan with it
+        page.locator("section.model .tabs").get_by_role("tab", name="Parameters", exact=True).click()
+        for label in ("Pawley", "Rietveld"):
+            page.locator(".band .method").first.click()
+            with page.expect_response("**/api/structure/method"):
+                page.get_by_role("menuitemradio", name=label, exact=True).click()
+            page.locator(".band .method", has_text=label).first.wait_for()
+        # another built-in plan
+        page.locator("section.model .tabs [role=tab]").filter(has_text=re.compile("^Plan")).first.click()
+        page.locator("section[aria-label=plan] header button.mbtn").first.click()
+        with page.expect_response(lambda a: a.url.endswith("/api/plan") and a.request.method == "PUT"):
+            page.get_by_role("menuitemradio", name="Standard + structure", exact=True).click()
         _frames(page)
 
         # a value typed into the Parameters panel
@@ -71,13 +86,10 @@ def test_the_exported_script_repeats_the_session_on_a_copy(browser, tmp_path,  #
 
         # every ticked parameter in one fit, which applies the pending edit first, with the Console open
         page.locator("footer button.console").click()
-        head = client.get("/api/project")[1]["head"]
-        page.locator(".actions button", has_text=TICKED_WORD).click()
-        page.locator(".actions button.refine").click()
+        with _run_answered(page):
+            page.locator(".actions button.refine").click()
         page.wait_for_function(
-            "document.querySelector('section.console')?.textContent.includes('p.run_stage')")
-        while client.get("/api/project")[1]["head"] == head:
-            page.wait_for_timeout(50)
+            "document.querySelector('section.console')?.textContent.includes('p.fit(')")
         _wait_idle(client)
         # the page hears the run end on the stream: Refine comes back
         page.wait_for_selector(".actions button.refine:not([disabled])")
@@ -98,7 +110,7 @@ def test_the_exported_script_repeats_the_session_on_a_copy(browser, tmp_path,  #
         page.wait_for_function("!document.querySelector('[aria-labelledby=\"fm-title\"]')")
         assert script.is_file()
         text = script.read_text(encoding="utf-8")
-        for call in ("ref.set_values(", 'ref.set_vary("phases.0.scale", True)', "p.run_stage("):
+        for call in ("resolve_plan('pawley_default', 'pawley', ", '"mccusker_structural", "rietveld", ', "ref.set_values(", 'ref.set_vary("phases.0.scale", True)', "p.fit("):
             assert call in text, (call, text)
         assert not page.errors, page.errors
         page.close()
@@ -111,12 +123,18 @@ def test_the_exported_script_repeats_the_session_on_a_copy(browser, tmp_path,  #
         project = rx.Project.open(path)
         return {r.path: r.value for r in project.parameters()}
 
+    def settings(path):
+        project = rx.Project.open(path)
+        return project.doc.plan, project.doc.mode, project.refinement._head_id
+
     start = values(root / "copy.rex")
     run = subprocess.run([sys.executable, str(script), str(root / "copy.rex")],
                          capture_output=True, text=True, timeout=300, cwd=root)
     assert run.returncode == 0, run.stderr[-2000:]
     session_values = values(root / "a" / "sample.rex")
     script_values = values(root / "copy.rex")
+    # the plan, and as many steps, so that a later `ref.checkout` names the same one
+    assert settings(root / "copy.rex") == settings(root / "a" / "sample.rex")
     # the session moved the value it typed, so agreeing is not both standing still
     assert session_values[PATH] != start[PATH]
     assert session_values["phases.0.scale"] != start["phases.0.scale"]

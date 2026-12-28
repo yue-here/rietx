@@ -67,6 +67,11 @@ def _codes(recipe: Recipe) -> set[str]:
     return {d.code for d in recipe.diagnostics}
 
 
+def _freed(recipe: Recipe) -> set[str]:
+    """The paths the recipe's plan frees: its flags, now carried by the plan."""
+    return {p for stage in recipe.plan.stages for p in stage.turn_on}
+
+
 # --- both fixtures parse ----------------------------------------------------
 
 
@@ -78,8 +83,9 @@ def test_lab6_parses_into_the_declared_model(lab6):
     (phase,) = lab6.structure.phases
     assert phase.space_group == "P m -3 m"
     assert phase.cell.a.value == pytest.approx(4.15682)
-    assert not phase.cell.a.vary          # an SRM cell, held by the recipe
-    assert phase.scale.vary
+    # the recipe's flags are its plan; the model is left to it (WP-2341)
+    assert "phases.0.cell.a" not in _freed(lab6)   # an SRM cell, held by the recipe
+    assert "phases.0.scale" in _freed(lab6)
     assert [a.species for a in phase.atoms] == ["B", "La"]
 
 
@@ -88,9 +94,10 @@ def test_drx_parses_two_phases_with_the_flagged_cells_free(drx):
     cubic, mono = drx.structure.phases
     assert cubic.space_group == "F m -3 m"
     assert mono.space_group == "C2/m"
-    assert cubic.cell.a.vary
-    assert mono.cell.beta.vary
-    assert not mono.cell.alpha.vary       # symmetry-fixed, flagged false
+    freed = _freed(drx)
+    assert "phases.0.cell.a" in freed
+    assert "phases.1.cell.beta" in freed
+    assert "phases.1.cell.alpha" not in freed   # symmetry-fixed, flagged false
     assert mono.cell.beta.value == pytest.approx(109.96)
 
 
@@ -208,7 +215,8 @@ def test_an_interior_eta_frees_both_halves(drx_doc):
     total = SIZE_COEF_DEG * lam / math.pi
     assert phase.lor_size.value == pytest.approx(0.25 * total)
     assert phase.gauss_size.value == pytest.approx((0.75 * total) ** 2)
-    assert phase.lor_size.vary and phase.gauss_size.vary
+    freed = _freed(recipe)
+    assert "phases.0.lor_size" in freed and "phases.0.gauss_size" in freed
     assert "RECIPE_FLAG_TRANSLATED" in _codes(recipe)
 
 
@@ -216,12 +224,32 @@ def test_an_off_state_half_is_held_and_said(drx):
     """LG_eta = 1: the Gaussian half starts at 0, and freed there it splits the
     width in a way the data does not resolve (``io.recipe._split``), so it is
     held and the hold is said."""
-    for phase in drx.structure.phases:
-        assert phase.lor_size.vary
-        assert not phase.gauss_size.vary
+    freed = _freed(drx)
+    for i in range(len(drx.structure.phases)):
+        assert f"phases.{i}.lor_size" in freed
+        assert f"phases.{i}.gauss_size" not in freed
     dropped = [d for d in drx.diagnostics if d.code == "RECIPE_FLAG_DROPPED"]
     assert len(dropped) == 4          # size and strain, both phases
     assert all("off state" in d.message for d in dropped)
+
+
+@pytest.mark.parametrize("eta, freed_here", [(1.0, 1), (0.25, 2)])
+def test_a_magnitude_flagged_alone_frees_what_the_reference_frees(drx_doc, eta, freed_here):
+    """GSAS-II frees one parameter.  At LG_eta = 1 so does this reader, and it
+    says nothing; at an interior share it frees two, and says that."""
+    doc = _edit(drx_doc)
+    broadening = (doc["payload"]["phases"]["DRX_33"]["parameterization"]
+                  ["peak_broadening"])
+    broadening["size_broadening"]["LG_eta"] = [eta, False, None, None]
+    recipe = read_recipe(doc)
+    freed = _freed(recipe) & {"phases.0.lor_size", "phases.0.gauss_size"}
+    assert len(freed) == freed_here
+    here = [d for d in recipe.diagnostics if "DRX_33" in d.message
+            and "size_broadening" in d.message]
+    assert "RECIPE_FLAG_DROPPED" not in {d.code for d in here}
+    told = [d for d in here if d.code == "RECIPE_FLAG_TRANSLATED"]
+    assert len(told) == freed_here - 1
+    assert all("one more than the reference engine frees" in d.message for d in told)
 
 
 def test_the_sh_l_split_is_declared_not_measured(lab6, lab6_doc):
@@ -230,6 +258,80 @@ def test_the_sh_l_split_is_declared_not_measured(lab6, lab6_doc):
     assert g.axial_sl.value == pytest.approx(shl / 2.0)
     assert g.axial_hl.value == pytest.approx(shl / 2.0)
     assert "RECIPE_CONVENTION_ASSUMED" in _codes(lab6)
+    # unflagged in the fixture, so neither ratio is freed and the plan has none
+    assert not g.axial_sl.vary and not g.axial_hl.vary
+    note = next(d for d in lab6.diagnostics
+                if d.code == "RECIPE_CONVENTION_ASSUMED")
+    assert "held" not in note.message
+
+
+def test_a_flagged_sh_l_frees_s_l_alone(lab6_doc):
+    """GSAS-II refines one SH/L; the FCJ profile is symmetric under
+    S/L <-> H/L, so freeing both would let the fit report either assignment
+    (WP-2012).  The flag frees S/L and holds H/L at its half, as the lab
+    presets do, and the convention note says so."""
+    doc = _edit(lab6_doc)
+    shl = doc["payload"]["instrument"]["initialization"][0]["SH/L"][1]
+    corrections = doc["payload"]["instrument"]["parameterization"][
+        "corrections"]
+    corrections["axial_divergence"] = [None, True, None, None]
+    recipe = read_recipe(doc)
+    g = recipe.instrument.geometry
+    assert g.axial_sl.value == pytest.approx(shl / 2.0)
+    assert g.axial_hl.value == pytest.approx(shl / 2.0)
+    freed = _freed(recipe)
+    assert "instrument.geometry.axial_sl" in freed
+    assert "instrument.geometry.axial_hl" not in freed
+    note = next(d for d in recipe.diagnostics
+                if d.code == "RECIPE_CONVENTION_ASSUMED")
+    assert "only axial_sl is freed" in note.message
+    assert f"held at {shl / 2.0:g}" in note.message
+
+
+def test_an_sh_l_stated_only_on_the_entry_is_reported(lab6_doc):
+    """The split is reported wherever it is made: an ``axial_divergence``
+    entry carrying its own value, with Iparm's SH/L at zero, is split the
+    same way and must say so (WP-2012 review)."""
+    doc = _edit(lab6_doc)
+    doc["payload"]["instrument"]["initialization"][0]["SH/L"][1] = 0.0
+    doc["payload"]["instrument"]["parameterization"]["corrections"][
+        "axial_divergence"] = [0.002, False, None, None]
+    recipe = read_recipe(doc)
+    g = recipe.instrument.geometry
+    assert g.axial_sl.value == g.axial_hl.value == pytest.approx(0.001)
+    assert "RECIPE_CONVENTION_ASSUMED" in _codes(recipe)
+
+
+def test_a_flagged_sh_l_reports_its_bounds_once(lab6_doc):
+    """H/L copies S/L's bounds without a second ``_apply``, so the entry's
+    min/max is honoured once and reported once."""
+    doc = _edit(lab6_doc)
+    doc["payload"]["instrument"]["parameterization"]["corrections"][
+        "axial_divergence"] = [None, True, 0.0, 0.01]
+    recipe = read_recipe(doc)
+    g = recipe.instrument.geometry
+    freed = _freed(recipe)
+    assert "instrument.geometry.axial_sl" in freed
+    assert "instrument.geometry.axial_hl" not in freed
+    assert g.axial_hl.max == g.axial_sl.max == pytest.approx(0.005)
+    bound_notes = [d for d in recipe.diagnostics
+                   if d.code == "RECIPE_BOUND_HONOURED"
+                   and "axial_divergence" in d.where[0]]
+    assert len(bound_notes) == 1
+
+
+def test_a_flag_with_no_sh_l_claims_no_split(lab6_doc):
+    """A flag beside no stated SH/L starts both ratios at zero, and the note
+    does not invent an ``SH/L = 0`` the recipe never wrote."""
+    doc = _edit(lab6_doc)
+    doc["payload"]["instrument"]["initialization"][0]["SH/L"][1] = 0.0
+    doc["payload"]["instrument"]["parameterization"]["corrections"][
+        "axial_divergence"] = [None, True, None, None]
+    recipe = read_recipe(doc)
+    note = next(d for d in recipe.diagnostics
+                if d.code == "RECIPE_CONVENTION_ASSUMED")
+    assert "SH/L = 0 " not in note.message
+    assert "only axial_sl is freed" in note.message
 
 
 def test_this_pattern_cannot_distinguish_the_sh_l_split(lab6):
@@ -362,6 +464,44 @@ def test_a_pxc_recipe_is_unchanged_by_the_pnc_arm(lab6):
     assert source.polarization.value == 0.99
 
 
+def test_an_absent_polarization_is_reported(lab6, lab6_doc):
+    """K = 0.99 stands in where the recipe states none, and the read says so
+    (WP-2369).  A K stated in either place is the file's, and draws nothing."""
+    def read(entry=None, kind="PXC"):
+        doc = _as_type(lab6_doc, kind)
+        inst = doc["payload"]["instrument"]
+        del inst["initialization"][0]["Polariz."]
+        inst["parameterization"]["polarization"] = entry
+        recipe = read_recipe(doc)
+        return recipe.instrument.source.polarization.value, [
+            d for d in recipe.diagnostics if d.code == "RECIPE_VALUE_DEFAULTED"]
+
+    k, (said,) = read()
+    assert k == said.value == 0.99
+    assert (said.level, said.where) == ("warning", ["instrument.polarization"])
+    assert read([0.5, False, None, None]) == (0.5, [])
+    assert read(kind="PNC") == (1.0, [])
+    assert "RECIPE_VALUE_DEFAULTED" not in _codes(lab6)
+
+
+@pytest.mark.parametrize("stated", [True, False])
+def test_a_flagged_polarization_is_refined(lab6_doc, stated):
+    """The plan names K by its row in the parameter table, so a flagged K
+    moves.  It was named ``instrument.source.polarization``, which no row has,
+    and the fit held it."""
+    doc = _as_type(lab6_doc, "PXC")
+    inst = doc["payload"]["instrument"]
+    if not stated:
+        del inst["initialization"][0]["Polariz."]
+    inst["parameterization"]["polarization"] = [None, True, None, None]
+    recipe = read_recipe(doc)
+    assert "RECIPE_VALUE_DEFAULTED" not in [d.code for d in recipe.diagnostics]
+    named = {p for stage in recipe.plan.stages for p in stage.turn_on}
+    assert "instrument.polarization" in named
+    ref = rx.Refinement(recipe.structure, recipe.instrument)
+    assert named <= {row.path for row in ref.parameters()}
+
+
 @pytest.mark.parametrize("kind", ["PNT", "PXE"])
 def test_a_non_2theta_type_is_refused_with_its_own_reason(lab6_doc, kind):
     """The refusal names what is true of that type alone (issue #271)."""
@@ -421,6 +561,16 @@ def test_a_wide_hump_gamma_is_refused_and_a_narrow_one_dropped(
         read_recipe(doc)
 
 
+def test_a_background_peak_with_no_position_is_refused(lab6_doc):
+    """No placeholder position: 0.0 sat below any measured range (WP-2006
+    Ruling 11, after the 2026-11-02 ruling that a hump states its position)."""
+    doc = _edit(lab6_doc)
+    doc["payload"]["background"]["single_peaks"]["positions"] = [
+        [None, True, None, None]]
+    with pytest.raises(RecipeError, match=r"positions\[0\] is null"):
+        read_recipe(doc)
+
+
 def test_an_inverted_fit_range_is_refused(lab6_doc):
     doc = _edit(lab6_doc)
     doc["payload"]["fit_range"] = [15.0, 1.0]
@@ -464,20 +614,83 @@ def test_the_engine_default_is_declined_and_named(lab6):
     assert {d.value for d in declined} == {1.0, 1000.0}
 
 
-def test_dispersion_is_declined_off_the_table_and_said(lab6):
-    assert lab6.instrument.source.dispersion is None
-    (d,) = [x for x in lab6.diagnostics
+def _at_wavelength(doc, lam):
+    doc = _edit(doc)
+    doc["payload"]["instrument"]["initialization"][0]["Lam"] = [lam, lam, False]
+    doc["payload"]["instrument"]["parameterization"]["wavelength"] = [
+        lam, False, None, None]
+    return read_recipe(doc)
+
+
+def test_dispersion_stays_on_at_a_pdf_beamline(lab6):
+    """0.1665 Å is 74.5 keV, off the table until WP-1925."""
+    assert lab6.instrument.source.dispersion is not None
+    assert "RECIPE_DISPERSION_DECLINED" not in _codes(lab6)
+
+
+def test_dispersion_is_declined_off_the_table_and_said(lab6_doc):
+    recipe = _at_wavelength(lab6_doc, 0.05)
+    assert recipe.instrument.source.dispersion is None
+    (d,) = [x for x in recipe.diagnostics
             if x.code == "RECIPE_DISPERSION_DECLINED"]
-    assert "74.4" in d.message                        # E = 74.465 keV
+    assert "247.9" in d.message                       # E = 247.97 keV
+    assert "dispersion = None" not in d.message      # already taken: not advised
+    # no element has a value out there, so the way back names every one
+    assert d.level == "warning"
+    assert """Dispersion(overrides={"B": (f', f''), "La": (f', f'')})""" in d.message
+
+
+def test_dispersion_is_declined_on_an_absorption_edge(lab6_doc):
+    """One element on its edge declines for all, and the message says which."""
+    from rietx.crystallography.attenuation import _HC_EV_ANGSTROM
+    from rietx.crystallography.dispersion import edges
+
+    recipe = _at_wavelength(lab6_doc, _HC_EV_ANGSTROM / edges("La")[-1])
+    assert recipe.instrument.source.dispersion is None
+    (d,) = [x for x in recipe.diagnostics
+            if x.code == "RECIPE_DISPERSION_DECLINED"]
+    assert "absorption edge of La" in d.message
+    # f = f0 biases a fraction and a Biso with a good fit, so it is a warning
+    assert d.level == "warning" and "weight fraction" in d.message
+    assert """Dispersion(overrides={"La": (f', f'')})""" in d.message
+
+
+def test_the_way_back_from_an_absorption_edge_is_the_one_named(lab6_doc):
+    """The assignment the message gives is enough for the model to compile."""
+    from rietx.crystallography.attenuation import _HC_EV_ANGSTROM
+    from rietx.crystallography.dispersion import edges
+    from rietx.schemas.instrument import Dispersion
+
+    def curve(dispersion):
+        recipe.instrument.source.dispersion = dispersion
+        return rx.Refinement(recipe.structure, recipe.instrument,
+                             history=False).predict(recipe.pattern)
+
+    recipe = _at_wavelength(lab6_doc, _HC_EV_ANGSTROM / edges("La")[-1])
+    off = curve(None)
+    with pytest.raises(ValueError, match="absorption edge of La"):
+        curve(Dispersion())
+    assert not np.allclose(curve(Dispersion(overrides={"La": (-5.2, 2.0)})), off)
+
+
+def test_every_element_on_an_edge_is_named_at_once(lab6_doc, monkeypatch):
+    """Two elements on edges cost one read, never a second refusal."""
+    import rietx.io.recipe as module
+
+    def on_edge(sym, lam):
+        raise ValueError(f"E = 1 keV falls in an interval that contains an "
+                         f"absorption edge of {sym}; f' cannot be interpolated")
+
+    monkeypatch.setattr(module, "dispersion", on_edge)
+    recipe = _at_wavelength(lab6_doc, 1.5406)
+    (d,) = [x for x in recipe.diagnostics
+            if x.code == "RECIPE_DISPERSION_DECLINED"]
+    assert "absorption edge of B" in d.message and "absorption edge of La" in d.message
+    assert """{"B": (f', f''), "La": (f', f'')}""" in d.message
 
 
 def test_dispersion_stays_on_inside_the_table(lab6_doc):
-    doc = _edit(lab6_doc)
-    doc["payload"]["instrument"]["initialization"][0]["Lam"] = [1.5406, 1.5406,
-                                                                False]
-    doc["payload"]["instrument"]["parameterization"]["wavelength"] = [
-        1.5406, False, None, None]
-    recipe = read_recipe(doc)
+    recipe = _at_wavelength(lab6_doc, 1.5406)
     assert recipe.instrument.source.dispersion is not None
     assert "RECIPE_DISPERSION_DECLINED" not in _codes(recipe)
 
@@ -533,16 +746,148 @@ def test_the_scale_is_reseeded_not_carried(lab6, lab6_doc):
     assert lab6_doc["payload"]["phases"]["LaB6"]["parameterization"]["scale"][0] == 1
     (phase,) = lab6.structure.phases
     assert phase.scale.value != 1.0
-    assert "RECIPE_SCALE_RESEEDED" in _codes(lab6)
+    # the recipe refines it, so its start is no result and nothing is said
+    assert "RECIPE_SCALE_RESEEDED" not in _codes(lab6)
 
 
-def test_the_background_is_reseeded_with_the_count_and_the_flag(lab6, lab6_doc):
+def test_a_held_scale_is_reseeded_and_warned_about(drx_doc):
+    """The recipe holds the second phase's scale at 1, in another program's
+    units: the start put there is never refined, so it is said."""
+    doc = _edit(drx_doc)
+    key = list(doc["payload"]["phases"])[1]
+    doc["payload"]["phases"][key]["parameterization"]["scale"] = [1, False, None, None]
+    recipe = read_recipe(doc)
+    (said,) = [d for d in recipe.diagnostics if d.code == "RECIPE_SCALE_RESEEDED"]
+    phase = recipe.structure.phases[1]
+    assert said.level == "warning" and said.where == ["phases.1.scale"]
+    assert phase.name in said.message and said.value == phase.scale.value != 1.0
+    freed = _freed(recipe)
+    assert "phases.0.scale" in freed and "phases.1.scale" not in freed
+
+
+def test_the_background_carries_its_count_its_flag_and_its_curve(lab6, lab6_doc):
     cheb = lab6_doc["payload"]["background"]["chebyshev"]
     coefficients = lab6.instrument.background.coefficients
     assert len(coefficients) == cheb["num_coefficients"]
-    assert all(c.vary is cheb["refine_flag"] for c in coefficients)
-    assert all(c.value == 0.0 for c in coefficients)
-    assert "RECIPE_BACKGROUND_RESEEDED" in _codes(lab6)
+    freed = _freed(lab6)
+    assert all((f"instrument.background.c{n}" in freed) is cheb["refine_flag"]
+               for n in range(len(coefficients)))
+    assert any(c.value != 0.0 for c in coefficients)
+    assert "RECIPE_BACKGROUND_RESEEDED" not in _codes(lab6)
+
+
+def test_a_carried_background_is_gsas_ii_s_own_curve(drx_doc):
+    """The oracle is GSAS-II 5.8.4's own ``y_bkg`` column for this recipe,
+    evaluated at the coefficients its ``.lst`` printed (DRX_33 has no single
+    background peak, so the column is the Chebyshev alone).  The two codes'
+    domains differ by one channel at the upper limit, and carrying the
+    numbers unconverted misses by 0.033 counts; restated on this package's
+    domain they match to the coefficients' four printed figures (WP-2006
+    Ruling 21)."""
+    import numpy as np
+
+    from rietx.background.models import chebyshev_background
+
+    refined = [65.33, -2.436, 0.7135, 1.625, -0.7395, 2.373]   # dummy.lst, 4 s.f.
+    doc = _edit(drx_doc)
+    doc["payload"]["background"]["chebyshev"]["coefficients"] = refined
+    recipe = read_recipe(doc)
+    tt = np.asarray(recipe.pattern.two_theta)
+    lo, hi = recipe.limits
+    fitted = tt[recipe.pattern.in_range_mask() & (tt >= lo) & (tt <= hi)]
+    ours = chebyshev_background(
+        fitted, np.array([c.value for c in recipe.instrument.background.coefficients]),
+        fitted[0], fitted[-1])
+    rows = np.loadtxt(DRX / "output" / "fit_profile.txt", skiprows=1)
+    computed = rows[:, 3] != 0.0
+    gsas = dict(zip(np.round(rows[computed, 0], 5), rows[computed, 5]))
+    theirs = np.array([gsas[t] for t in np.round(fitted, 5)])
+    # the printed coefficients' own rounding reaches 0.0056 counts here
+    assert np.max(np.abs(ours - theirs)) < 0.01
+    assert "RECIPE_BACKGROUND_RESEEDED" not in _codes(recipe)
+
+
+@pytest.mark.parametrize("stated", ["absent", None, [], [None] * 6])
+def test_a_background_stating_only_its_count_starts_at_zero(lab6_doc, stated):
+    """Null, an empty list and a list of nulls state no coefficient either."""
+    doc = _edit(lab6_doc)
+    cheb = doc["payload"]["background"]["chebyshev"]
+    if stated == "absent":
+        del cheb["coefficients"]
+    else:
+        cheb["coefficients"] = stated
+    recipe = read_recipe(doc)
+    assert len(recipe.instrument.background.coefficients) == 6
+    assert all(c.value == 0.0 for c in recipe.instrument.background.coefficients)
+    (row,) = [d for d in recipe.diagnostics if d.code == "RECIPE_BACKGROUND_RESEEDED"]
+    assert row.level == "info"
+    assert "RECIPE_BACKGROUND_HELD_AT_ZERO" not in _codes(recipe)
+
+
+@pytest.mark.parametrize("flag", [False, None])
+def test_a_background_with_a_count_and_nothing_else_is_held_at_zero_and_warns(
+        lab6_doc, flag):
+    """No coefficients and no refinement: the recipe is read, and what it asks
+    for costs the scale and Biso, so it warns (WP-2006 § Rulings 21, settled
+    2026-12-22)."""
+    doc = _edit(lab6_doc)
+    cheb = doc["payload"]["background"]["chebyshev"]
+    del cheb["coefficients"]
+    if flag is None:
+        del cheb["refine_flag"]
+    else:
+        cheb["refine_flag"] = flag
+    recipe = read_recipe(doc)
+    coefficients = recipe.instrument.background.coefficients
+    assert len(coefficients) == cheb["num_coefficients"]
+    assert all(c.value == 0.0 and not c.vary for c in coefficients)
+    (row,) = [d for d in recipe.diagnostics
+              if d.code == "RECIPE_BACKGROUND_HELD_AT_ZERO"]
+    assert row.level == "warning"
+    assert "scale and Biso" in row.message
+    assert "coefficients" in row.suggestion and "refine_flag" in row.suggestion
+    assert "RECIPE_BACKGROUND_RESEEDED" not in _codes(recipe)
+
+
+@pytest.mark.parametrize("count", [5, 7])
+def test_a_background_stating_two_term_counts_is_refused(lab6_doc, tmp_path, count):
+    """The recipe holds six coefficients.  A count one either side states a
+    second background, and the refusal names the file, both numbers and the fix
+    (ruled 2026-12-22, WP-2006)."""
+    doc = _edit(lab6_doc)
+    cheb = doc["payload"]["background"]["chebyshev"]
+    assert len(cheb["coefficients"]) == 6
+    cheb["num_coefficients"] = count
+    path = tmp_path / "two_counts.json"
+    path.write_text(json.dumps(doc), encoding="utf-8")
+    with pytest.raises(RecipeError) as refused:
+        read_recipe(path)
+    message = str(refused.value)
+    assert message.startswith(f"{path}: ")
+    assert f"num_coefficients is {count} and coefficients holds 6" in message
+    assert "Set num_coefficients to 6" in message
+    with pytest.raises(RecipeError, match=f"num_coefficients is {count}"):
+        read_recipe(doc)
+
+
+def test_a_background_whose_count_matches_its_list_is_carried(lab6_doc):
+    """The other side of that line: the count dropped to five with its last
+    coefficient reads, with five carried terms."""
+    doc = _edit(lab6_doc)
+    cheb = doc["payload"]["background"]["chebyshev"]
+    cheb["num_coefficients"] = 5
+    del cheb["coefficients"][5:]
+    coefficients = read_recipe(doc).instrument.background.coefficients
+    assert len(coefficients) == 5
+    assert any(c.value != 0.0 for c in coefficients)
+
+
+def test_a_list_of_nulls_of_another_length_is_refused_too(lab6_doc):
+    doc = _edit(lab6_doc)
+    cheb = doc["payload"]["background"]["chebyshev"]
+    cheb["coefficients"] = [None] * 3
+    with pytest.raises(RecipeError, match="num_coefficients is 6 and coefficients holds 3"):
+        read_recipe(doc)
 
 
 def test_refinement_cycles_is_dropped_with_a_reason(lab6):
@@ -550,6 +895,21 @@ def test_refinement_cycles_is_dropped_with_a_reason(lab6):
                if d.code == "RECIPE_FIELD_DROPPED"
                and "refinement_cycles" in d.message]
     assert len(dropped) == 1
+
+
+def test_a_named_refinement_algorithm_is_dropped_at_info(lab6, lab6_doc):
+    """Every GSAS-II algorithm minimises the same weighted chi2, so a converged
+    answer does not depend on it, and the drop is one more info line under
+    RECIPE_FIELD_DROPPED (WP-2006 Ruling 10, as re-settled)."""
+    def named(found):
+        return [d for d in found if "refinement_algorithm" in d.message]
+
+    assert named(lab6.diagnostics) == []                  # the fixture writes null
+    doc = _edit(lab6_doc)
+    doc["payload"]["refinement_controls"]["refinement_algorithm"] = "LM"
+    (solver,) = named(read_recipe(doc).diagnostics)
+    assert (solver.code, solver.level, solver.suggestion) == (
+        "RECIPE_FIELD_DROPPED", "info", None)
 
 
 def test_an_unknown_schema_version_warns_rather_than_refusing(lab6_doc):
@@ -613,6 +973,23 @@ def test_a_recipe_that_flags_nothing_is_a_simulation(drx_doc):
 
 
 # --- the four tables --------------------------------------------------------
+
+
+@pytest.mark.parametrize("names, said", [
+    (["Al2O3: SRM 676a", "b"], "it holds :"), (["../a", "b"], "it holds /"),
+    (["LaB6", "lab6"], "only in case")])
+def test_a_phase_name_that_cannot_name_its_table_is_refused(tmp_path, drx, names, said):
+    """Before the folder is made, and ``phase_names=`` is the way out."""
+    from types import SimpleNamespace
+
+    one = drx.structure.phases[0]
+    two = SimpleNamespace(
+        result_=SimpleNamespace(two_theta=[1.0, 2.0], y_obs=[1.0, 1.0]),
+        fitted_structure=SimpleNamespace(
+            phases=[one.model_copy(update={"name": n}) for n in names]))
+    with pytest.raises(ValueError, match=said):
+        write_recipe_tables(two, tmp_path / "out")
+    assert not (tmp_path / "out").exists()
 
 
 @pytest.fixture(scope="module")

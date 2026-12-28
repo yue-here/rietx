@@ -17,7 +17,10 @@ with the whole diff shown to him once per release.  So `/pr-review` and
 last tag.
 
 **What it runs**: `examples/srm660c_lab.py`'s model and plan on the NIST LaB6
-pattern, about 5 s, then prints the result, the report and every diagnostic.
+pattern, about 5 s, then prints the result, the report and every diagnostic,
+and names the parameters `result.parameters` holds.  Those names are what a
+caller writes in a plan, and no other line of this fit names an atom's
+(WP-2140 respelled every one and the text did not move).
 Two runs of one tree print identical text on one machine, so any line in the
 diff is the change's.  It is one fit.  A field added to another result type
 shows in the generated `docs/skill/rietx/references/api*.md` instead.
@@ -59,14 +62,19 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 #: The standard fit's printout, pinned at what it printed on 2026-12-04
-#: (macOS arm64): 30 lines, 3 of them diagnostics' heads.  Raise it only in a
-#: change of its own (the module docstring).
-PRINTOUT_BUDGET: dict[str, int] = {"lines": 30, "diagnostics": 3}
+#: (macOS arm64): 30 lines, 3 of them diagnostics' heads, then 31 lines from
+#: the one ``at:`` line of ``CONSTRAINT_ACTIVE``'s ``where``.  Raise it only in
+#: a change of its own (the module docstring).
+PRINTOUT_BUDGET: dict[str, int] = {"lines": 31, "diagnostics": 3}
 
 #: Each diagnostic's text opens at column 0 with its level, after rustc's
 #: ``warning[CODE]:`` (``Diagnostic.__str__``).  The result's and the report's
 #: own lines are indented or open otherwise.
 DIAGNOSTIC_HEAD = re.compile(r"^(?:info|warning|error)\[", re.M)
+
+#: Opens the line of parameter names.  The fit does not print it, so
+#: :data:`PRINTOUT_BUDGET` does not count it.
+NAMES = "result.parameters: "
 
 #: A change touching none of these cannot move the printout.
 CAN_MOVE_IT = ("src/", "examples/", "tests/", "pyproject.toml")
@@ -86,6 +94,7 @@ def probe(root: Path) -> str:
     result = refinement.fit(data, plan=example.nist_protocol_plan())
     report = refinement.report(plan=example.nist_protocol_plan())
     lines = [str(result), str(report)] + [str(d) for d in result.diagnostics]
+    lines.append(NAMES + " ".join(p.path for p in result.parameters))
     return "\n".join(lines) + "\n"
 
 
@@ -122,7 +131,7 @@ def base_text(rev: str) -> tuple[str, str]:
 
 def counts(text: str) -> dict[str, int]:
     """The two numbers :data:`PRINTOUT_BUDGET` caps, read off a printout."""
-    return {"lines": len(text.splitlines()),
+    return {"lines": sum(not line.startswith(NAMES) for line in text.splitlines()),
             "diagnostics": len(DIAGNOSTIC_HEAD.findall(text))}
 
 

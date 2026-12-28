@@ -20,30 +20,30 @@ import pytest
 
 from rietx.capabilities import capabilities
 from rietx.gui import GuiSession
-from rietx.gui.plan_menu import GROUP_ORDER, PLAN_GROUPS, menu_plans, unavailable
+from rietx.gui.plan_menu import PLAN_GROUPS, menu_plans, unavailable
 from rietx.schemas.instrument import EmissionLine, NeutronSource, Source, TOFSource
 from rietx.strategy.staged import PLAN_PRESETS
 
 ROWS = [item.model_dump(mode="json") for item in capabilities().plans]
 
 #: The menu's order: each group in the maintainer's order, and within one the
-#: order the menu had before, ``capabilities()``'s by name.
+#: order the menu had when he ruled.  A preset's internal name decides nothing.
 ORDER = ["mccusker_default", "mccusker_structural", "pawley_default", "profile_only",
-         "lab_bragg_brentano", "lab_calibrate", "lab_sample_refine",
+         "lab_bragg_brentano", "instrument_calibrate", "sample_refine",
          "series_sample_refine",
          "magnetic_structural", "magnetic_width"]
-LAB = {"lab_bragg_brentano", "lab_calibrate", "lab_sample_refine"}
+LAB = {"lab_bragg_brentano", "instrument_calibrate", "sample_refine"}
 MAGNETIC = {"magnetic_structural", "magnetic_width"}
 
 
 def test_every_preset_has_one_group_and_no_other_name_does():
     assert set(PLAN_GROUPS) == set(PLAN_PRESETS)
-    assert set(PLAN_GROUPS.values()) == set(GROUP_ORDER)
 
 
 def test_the_menu_lists_general_then_lab_then_series_then_magnetic():
     listed = menu_plans(ROWS)
     assert [row["name"] for row in listed] == ORDER
+    assert menu_plans(ROWS[::-1]) == listed
     assert [row["group"] for row in listed] == [PLAN_GROUPS[n] for n in ORDER]
     # with no project open there is nothing to judge
     assert {row["unavailable"] for row in listed} == {None}
@@ -79,8 +79,8 @@ def test_a_synchrotron_capillary_keeps_its_lab_plans_but_one(examples):
     *_, reasons = examples["nac"]
     assert {n for n, why in reasons.items() if why} == (
         {"lab_bragg_brentano", "series_sample_refine"} | MAGNETIC)
-    assert reasons["lab_calibrate"] is None
-    assert reasons["lab_sample_refine"] is None
+    assert reasons["instrument_calibrate"] is None
+    assert reasons["sample_refine"] is None
 
 
 def _why(name, instrument, structure, n_series=0):
@@ -97,9 +97,13 @@ def test_only_a_neutron_source_is_certainly_no_tube(examples):
             assert _why(name, one, structure) is None, (name, wavelength)
     for source in (NeutronSource(wavelength=1.54), TOFSource(difc=5000.0, two_theta_bank_deg=90.0)):
         neutrons = instrument.model_copy(update={"source": source})
-        for name in LAB:
+        for name in ("lab_bragg_brentano",):
             assert _why(name, neutrons, structure) == (
                 "For an X-ray tube. This project's source is neutrons."), (name, source.kind)
+        # a calibration and its sample fit serve any constant wavelength (WP-2358)
+        for name in ("instrument_calibrate", "sample_refine"):
+            why = _why(name, neutrons, structure)
+            assert (why is None) == (source.kind == "neutron_cw"), (name, why)
 
 
 def test_only_the_bragg_brentano_plan_reads_the_stated_geometry(examples):
@@ -108,7 +112,7 @@ def test_only_the_bragg_brentano_plan_reads_the_stated_geometry(examples):
         "geometry": instrument.geometry.model_copy(update={"kind": "debye_scherrer"})})
     assert _why("lab_bragg_brentano", capillary, structure) == (
         "For a Bragg-Brentano flat plate. This project's geometry is a Debye-Scherrer capillary.")
-    assert _why("lab_calibrate", capillary, structure) is None
+    assert _why("instrument_calibrate", capillary, structure) is None
     # an unstated geometry is no evidence
     unstated = instrument.model_copy(update={
         "geometry": instrument.geometry.model_copy(update={"kind": "unstated"})})

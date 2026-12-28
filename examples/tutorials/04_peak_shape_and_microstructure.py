@@ -140,7 +140,7 @@ sample_data = rx.PatternData(
 # Start from a default copper instrument, as you would with a real diffractometer, and give it a four-term background.
 # The standard's cell is known.
 # On a real standard it comes from the certificate, and here we set it.
-# [Hold](https://rietx.org/docs/stable/guides/hold.html#hold-the-parameter) the cell, so that no stage of the plan refines it.
+# [Hold](https://rietx.org/docs/stable/guides/hold.html#fix-the-parameter) the cell, so that no stage of the plan refines it.
 # A held cell is what lets the fit separate the zero shift and the specimen displacement from the cell.
 # [How to calibrate an instrument on a standard and reuse it](https://rietx.org/docs/stable/guides/calibrate.html) gives this procedure as a guide.
 
@@ -153,13 +153,14 @@ calibration.hold(["phases.0.cell.*"])
 # %% [markdown]
 # `hold` returns the paths it now holds.
 #
-# The `lab_calibrate` plan refines the instrument's position corrections, widths and the axial-divergence ratio S/L, one group a stage.
-# It holds the other ratio, H/L, at the value you set, because swapping the two gives the same pattern.
-# [Plan presets](https://rietx.org/docs/stable/reference/plans.html#lab-calibrate) draws its stages.
+# The `instrument_calibrate` plan refines the instrument's position corrections, widths and the axial-divergence ratio S/L, one group a stage.
+# Swapping S/L with the other ratio, H/L, gives the same pattern, so the plan refines one number.
+# H/L is 0 here, which declares no receiving slit, so it follows S/L. An H/L you set stays at its value.
+# [Plan presets](https://rietx.org/docs/stable/reference/plans.html#instrument-calibrate) draws its stages.
 # The synthetic instrument has no axial divergence, so expect a warning about S/L.
 
 # %%
-calibrated = calibration.fit(standard_data, plan="lab_calibrate")
+calibrated = calibration.fit(standard_data, plan="instrument_calibrate")
 calibrated
 
 # %% [markdown]
@@ -202,18 +203,18 @@ calibrated_instrument = rx.load_instrument_profile(profile_file)
 calibrated_instrument.profile
 
 # %% [markdown]
-# No term is marked `(vary)`, so no plan will refine them.
+# `load_instrument_profile` fixes each calibration term (`vary=False`), so no plan will refine them.
 #
 # ## Measure the sample
 #
-# Give the loaded instrument a background of its own and fit the sample with [`lab_sample_refine`](https://rietx.org/docs/stable/reference/plans.html#lab-sample-refine).
+# Give the loaded instrument a background of its own and fit the sample with [`sample_refine`](https://rietx.org/docs/stable/reference/plans.html#sample-refine).
 # The plan refines the sample's four broadening terms, its cell, its specimen displacement, its scale, its background and its Biso.
 # The sample starts from the CIF, with no broadening, so the fit has to find it.
 
 # %%
 calibrated_instrument.background = rx.BackgroundChebyshev.with_terms(4)
 sample = rx.Refinement(ceo2, calibrated_instrument)
-result = sample.fit(sample_data, plan="lab_sample_refine")
+result = sample.fit(sample_data, plan="sample_refine")
 result
 
 # %% [markdown]
@@ -232,13 +233,10 @@ result.microstructure[0]
 # So each prints a one-sided 95 % bound in place of a value and esd: a size as `≥`, a strain as `≤`.
 # [A width the data cannot tell from zero](https://rietx.org/docs/stable/reference/derived.html#a-width-the-data-cannot-tell-from-zero) says when a term prints as a bound.
 #
-# The last two lines compare readings.
+# The last line compares readings.
 # [`size_agreement`](https://rietx.org/docs/stable/reference/derived.html#separating-size-from-strain) divides the Gaussian size by the Lorentzian one.
 # It and `strain_agreement` are `None` here, because a term that reads as a bound has no value to divide.
-# `separable` says whether size and strain can be told apart over the angles fitted.
-# A result does not assess it.
-# `sample.report()` attaches the verdict when its width trend has misfit regions to read, and this fit leaves none.
-# [Trends across the pattern](https://rietx.org/docs/stable/concepts/report.html#trends-across-the-pattern) describes that test.
+# With size and strain both free, as here, their esds already include the trade between them.
 #
 # `scherrer_k` is the constant the size was read with.
 # It depends on crystallite shape, so the size is a coherent domain size, quoted as an order of magnitude with its K.
@@ -253,7 +251,7 @@ skipped = rx.Instrument.bragg_brentano(radiation="CuKa")
 skipped.background = rx.BackgroundChebyshev.with_terms(4)
 uncalibrated = rx.Refinement(ceo2, skipped).fit(
     sample_data,
-    plan="lab_sample_refine",
+    plan="sample_refine",
 )
 uncalibrated
 

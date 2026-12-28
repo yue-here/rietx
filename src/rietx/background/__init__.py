@@ -1,11 +1,9 @@
 from .auto import BackgroundChoice, auto_background
 from .diagnostics import (
     ContaminationFlag,
-    CoverageRegion,
     DeadChannelRun,
     GhostControl,
     PatternDiagnostics,
-    SignalCutoff,
     background_envelope,
     contamination_flags_from_peaks,
     counting_coverage,
@@ -14,7 +12,6 @@ from .diagnostics import (
     ghost_control,
     ghost_p_value,
     identify_anode,
-    signal_cutoffs,
 )
 from .estimators import arpls, auto_lambda, snip, whittaker_solve
 from .models import (
@@ -35,11 +32,9 @@ __all__ = [
     "BackgroundChoice",
     "BackgroundSelection",
     "ContaminationFlag",
-    "CoverageRegion",
     "DeadChannelRun",
     "GhostControl",
     "PatternDiagnostics",
-    "SignalCutoff",
     "arpls",
     "auto_background",
     "auto_lambda",
@@ -59,7 +54,6 @@ __all__ = [
     "second_difference_matrix",
     "select_arpls_lambda",
     "select_chebyshev_order",
-    "signal_cutoffs",
     "snip",
     "whittaker_solve",
 ]

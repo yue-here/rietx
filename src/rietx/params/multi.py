@@ -4,9 +4,10 @@ A joint refinement fits one **shared** :class:`~rietx.schemas.structure.Structur
 against several patterns, each measured on its **own**
 :class:`~rietx.schemas.instrument.Instrument` (different wavelength, geometry,
 resolution, background).  Physically the split is instrument-vs-sample: the
-crystal (cell, coordinates, occupancies, ADPs, size/strain, extinction, texture)
-is one object seen by every pattern, while the instrument and the per-pattern
-scale (incident flux × illuminated volume) differ.
+crystal (cell, coordinates, occupancies, ADPs, size/strain, extinction)
+is one object seen by every pattern, while the instrument, the per-pattern
+scale (incident flux × illuminated volume) and the preferred orientation (how
+the powder sits in its holder) differ.
 
 :class:`MultiParameterTable` owns one ordinary :class:`ParameterTable` per
 pattern — so each keeps its crystal-system cell ties, Wyckoff DOFs and
@@ -30,17 +31,34 @@ from __future__ import annotations
 import copy
 import fnmatch
 import math
+import re
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 
 import numpy as np
 from pydantic import BaseModel
 
+from .. import _atom_paths
 from ..schemas.common import Parameter, refuse_retired_scope
 from ..schemas.instrument import Instrument
 from ..schemas.parametric import CoordinateTable, ParametricEquation
 from ..schemas.params import TieSpec
-from ..schemas.structure import Phase, Structure
-from .expression import RESERVED, Expression, ExpressionError, names_in
+from ..schemas.structure import (
+    BANK_SIZE_UNITS,
+    SCAN_SIZE_UNITS,
+    Atom,
+    Phase,
+    Structure,
+    ValueRestraint,
+)
+from .expression import (
+    RESERVED,
+    Expression,
+    ExpressionError,
+    names_in,
+    reading,
+    variable_remedy,
+)
 from .parametric import (
     GlobExpansion,
     ResolvedParametric,
@@ -53,11 +71,13 @@ from .parametric import (
 from .vector import (
     AffineTie,
     ParameterTable,
+    _follows_not_held,
     _is_wavelength,
     _tie_text,
     check_wavelength_freedom,
     is_literal_path,
     is_variable_path,
+    landed,
     unknown_paths_among,
 )
 
@@ -77,8 +97,8 @@ def _unscoped(path: str) -> str:
 #: WP-1131 found wrong with the sharing map, written as data so a new size term
 #: joins it in one line.  ``lor_size`` is a FWHM coefficient and goes as λ
 #: (Scherrer, ``(180/π)·K·λ/L``); ``gauss_size`` is a *variance* coefficient and
-#: goes as λ².  Everything else a phase carries — strain (both), Stephens Λ(hkl),
-#: extinction, texture, cell, coordinates, ADPs — is λ-free and stays shared as
+#: goes as λ².  Everything else a phase shares — strain (both), Stephens Λ(hkl),
+#: extinction, cell, coordinates, ADPs — is λ-free and stays shared as
 #: it always was, which is what makes the strain control of WP-1131 § Finding 2
 #: bit-identical across this change.
 #: ``magnetic_lor_size`` (WP-1343) joins in that one line and carries λ¹ for
@@ -102,25 +122,278 @@ def _phase_carries(phase, term: str) -> bool:
     return term not in MAGNETIC_SIZE_TERMS or phase.magnetic_symmetry is not None
 
 
-def _longest_wavelength(instrument: Instrument) -> float | None:
-    """The source's longest declared line (Å), or ``None`` if it has none.
+def _heaviest_line(lines) -> float | None:
+    """The λ of the heaviest of ``(λ, weight)`` pairs, or ``None`` for none.
 
-    A **deliberate second spelling** of
-    :func:`~rietx.optimize.least_squares._longest_line_wavelength`, not an
-    independent choice of "which λ": that one reads a *compiled* model and this
-    one a schema object, and the sharing map has to answer before anything is
-    compiled.  The two are held together by
-    ``tests/test_multi_histogram.py::test_the_two_wavelength_selectors_agree``
-    rather than by this comment — the same idiom the two ``_ZERO_BOUND``
-    copies in ``schemas.structure`` and ``schemas.instrument`` use.
-
-    **Longest** for the reason that function gives: every size surface in the
-    package attributes a coefficient to the longest line, so a Kα2 offset can
-    never move an attribution on its own.
+    The first of equal weights, and a line of no wavelength is no line.
     """
-    lams = [line.wavelength.value for line in instrument.source.lines
-            if line.wavelength.value > 0.0]
-    return max(lams) if lams else None
+    lines = [(lam, weight) for lam, weight in lines if lam > 0.0]
+    return max(lines, key=lambda line: line[1])[0] if lines else None
+
+
+def _main_wavelength(source) -> float | None:
+    """The λ a size coefficient is read at: the source's main line (Å).
+
+    A size coefficient is (180/π)·K·λ/L and one phase holds one of them,
+    whatever number of lines the source has.  The width the data show is the
+    width of the line that carries the intensity, so λ is that line's: the
+    **heaviest**, as TOPAS's reserved ``Lam`` is the λ of the line with the
+    largest ``la``.  For a Kα doublet it is Kα1.  ``None`` where the source
+    declares no line, as a time-of-flight bank does (T-5): every d is measured
+    at its own λ = 2d·sinθ_bank.
+
+    Until WP-1131's log of 2026-12-26 it was the longest line, which read a
+    size 0.25 % long on Cu Kα and 16 % long on a Cu tube with a declared trace
+    of Co Kα.
+
+    :func:`~rietx.optimize.least_squares._main_line_wavelength` is the same
+    choice for a compiled model, since the sharing map has to answer before
+    anything is compiled; both ask :func:`_heaviest_line`.
+    """
+    return _heaviest_line((line.wavelength.value, line.weight.value) for line
+                          in getattr(source, "lines", None) or ())
+
+
+#: The bank calibration term whose scale is the cell's: TOF = DIFC·d + …,
+#: so DIFC·(1 + ε) against d/(1 + ε) leaves every DIFC·d position unchanged.
+DIFC_PATH = "instrument.source.difc"
+
+
+def _is_cell_length(path: str) -> bool:
+    return ".cell." in path and path.rsplit(".", 1)[-1] in ("a", "b", "c")
+
+
+def _metric_paths(k: int) -> tuple[str, str]:
+    """The path prefixes that set phase ``k``'s d scale: its cell, or a parent's."""
+    return (f"phases.{k}.cell.", f"phases.{k}.parent_cell.")
+
+
+def _moves_d_scale(tail: str) -> bool:
+    """Whether the unscoped path ``tail`` moves a phase's d scale: a length of
+    its cell, or any row of a parent cell it is derived from."""
+    parts = tail.split(".")
+    if len(parts) < 4 or parts[0] != "phases":
+        return False
+    return parts[2] == "parent_cell" or (parts[2] == "cell" and _is_cell_length(tail))
+
+
+def _metric_free(moving: set[str], h: int, k: int) -> bool:
+    """Whether a path that can move changes phase ``k``'s d scale in pattern ``h``.
+
+    ``moving`` is the table's :attr:`MultiParameterTable.moving_paths`, the
+    free rows and the rows tied to them: a cell length moved only through a
+    tie (to a variable, say) moves the scale as a free one does.  A shared
+    path arrives bare and moves it in every pattern; a per-pattern one
+    arrives as ``pattern.{h}.…`` and moves it in that one only.
+    """
+    prefixes = _metric_paths(k)
+    scoped = f"pattern.{h}."
+    for p in moving:
+        if p.startswith("pattern.") and not p.startswith(scoped):
+            continue
+        tail = _unscoped(p)
+        if tail.startswith(prefixes) and _moves_d_scale(tail):
+            return True
+    return False
+
+
+def _metric_held(table: ParameterTable, k: int) -> bool:
+    """Whether phase ``k``'s cell lengths are **held** in ``table``: its d scale is known.
+
+    Every cell-length row is fixed, and none is set from outside the cell: a
+    tie to anything but the phase's own cell (a cubic b ← a stays inside it),
+    or a derived block's output (a parent cell, a formula), leaves the scale to
+    something else, which this function does not chase and so does not count.
+    A row that can move (:attr:`ParameterTable.moving_paths`, so a row moved
+    through a tie as well as a free one) is not held.
+    """
+    own = f"phases.{k}.cell."
+    derived = {p for block in table.derived for p in block.outputs}
+    moving = set(table.moving_paths)
+    rows = [e for e in table.entries
+            if e.path.startswith(own) and _is_cell_length(e.path)]
+    if not rows:
+        return False
+    for e in rows:
+        if e.path in moving or e.path in derived:
+            return False
+        if e.tie is not None and not all(src.startswith(own) for src, _ in e.tie.terms):
+            return False
+    return True
+
+
+def _driving_columns(mtable: "MultiParameterTable", h: int, k: int) -> list[str]:
+    """The free columns of pattern ``h``'s table that move phase ``k``'s d scale,
+    named as :attr:`MultiParameterTable.free_paths` names them.
+
+    A cell length moved through a tie has no column of its own: the column is
+    the one it follows, which may move another phase's cell as well.
+    """
+    prefixes = _metric_paths(k)
+    out = []
+    for col, reached in mtable.tables[h].column_reach().items():
+        if any(q.startswith(prefixes) and _moves_d_scale(q) for q in reached):
+            out.append(col if mtable.sharing.is_shared(col) else f"pattern.{h}.{col}")
+    return out
+
+
+def _present(mtable: "MultiParameterTable", free: set[str], h: int, k: int) -> bool:
+    """Whether phase ``k`` contributes to pattern ``h``: a non-zero or a free scale.
+
+    A joint fit of a standard and a sample lists every phase in every
+    pattern and holds the absent one's scale at zero.
+    """
+    phase = mtable.structures[h].phases[k]
+    return (phase.scale.value != 0.0 or f"pattern.{h}.phases.{k}.scale" in free
+            or f"phases.{k}.scale" in free)
+
+
+def check_calibration_freedom(mtable: "MultiParameterTable",
+                              combined_paths: list[str], *,
+                              cell_shared: bool = True,
+                              moving: set[str] | None = None) -> None:
+    """Refuse a bank DIFC free when nothing in the fit holds its d scale (T-5b).
+
+    The time-of-flight form of :func:`~rietx.params.vector.check_wavelength_freedom`.
+    A bank measures TOF = DIFC·d + DIFA·d² + TZERO + DIFB/d, so on one bank
+    DIFC and the d scale of every phase it sees enter as one product:
+    DIFC·(1 + ε) against d/(1 + ε) leaves every position unchanged.  The scale
+    is **pinned** in a bank by anything there whose d spacings are known:
+
+    * a held DIFC, or
+    * a phase present in the bank whose cell is held (a certified standard),
+      whose peaks then measure the DIFC, as in a single-bank calibration.
+
+    A free cell shared across patterns carries a pinned scale to every bank
+    that phase appears in, and that bank's DIFC is then measurable against it.
+    A constant-wavelength scan pins the phases it sees, because
+    ``check_wavelength_freedom`` guarantees a held λ whenever the list has one.
+
+    **The rule:** link each bank's DIFC to the free cell of every phase present
+    in it (one DIFC column when the DIFC is shared, one cell column per phase
+    when the cell is shared, else per pattern).  A set of linked columns that
+    reaches no pinned bank and no scan can be scaled together, DIFCs by
+    1/(1 + ε) and cells by 1 + ε, with every position unchanged: an exactly
+    flat direction, refused by name.  Any other free DIFC is a measurement.
+
+    Across N banks of one specimen sharing one cell, with no standard, this is
+    the N − 1 rule: "allowing all diffractometer constants, except that of the
+    highest-angle detectors, to vary simultaneously with the lattice
+    parameters" (McCusker et al. 1999, *J. Appl. Cryst.* 32, 36, p. 45).  With
+    a standard's cell held, every DIFC of a bank that sees the standard is
+    free to refine beside a sample's free cell, the standard-plus-sample joint
+    fit.  DIFA and DIFB break the flat direction only through the curvature of
+    the calibration, which is the near-flat direction this rule exists to keep
+    out of an answer, so only DIFC is counted; TZERO is an offset and no scale,
+    and every bank may free one.  A phase whose cell is set by a derived block
+    is neither a pin nor a link here.  One whose cell follows a tie is a link
+    through the free column it follows, and two phases whose cells follow one
+    column are one cell column.
+
+    ``moving`` is the set of paths the fit can move, scoped as
+    ``combined_paths`` is (:attr:`MultiParameterTable.moving_paths`): the free
+    columns and the rows tied to them.  A DIFC or a cell length that moves only
+    through a tie is as free here as one a column names, and read as held it
+    would pin a scale that is moving.  It defaults to ``combined_paths``.
+    """
+    kinds = [ins.source.kind for ins in mtable.instruments]
+    banks = [h for h, k in enumerate(kinds) if k == "neutron_tof"]
+    if not banks:
+        return
+    free = set(combined_paths) if moving is None else set(moving)
+    # what ``_metric_free`` counts below: a free cell length, or a free parent
+    # cell, which moves a subgroup phase's d scale as its own cell would
+    if not any(_moves_d_scale(_unscoped(p)) for p in free):
+        return
+    difc_shared = mtable.sharing.is_shared(DIFC_PATH)
+
+    def difc_free(h: int) -> bool:
+        return (DIFC_PATH in free and difc_shared) or f"pattern.{h}.{DIFC_PATH}" in free
+
+    free_banks = [h for h in banks if difc_free(h)]
+    if not free_banks:
+        return
+
+    parent: dict[tuple, tuple] = {}
+
+    def find(x: tuple) -> tuple:
+        parent.setdefault(x, x)
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    def union(a: tuple, b: tuple) -> None:
+        parent[find(a)] = find(b)
+
+    pinned = ("pinned",)
+
+    def difc_col(h: int) -> tuple:
+        return ("difc",) if difc_shared else ("difc", h)
+
+    def cell_col(h: int, k: int) -> tuple:
+        return ("cell", k) if cell_shared else ("cell", h, k)
+
+    free_cells: set[tuple] = set()
+    # phases whose d scales one free column moves together (a cell tied to
+    # another phase's, or both to one variable) are one cell column
+    driven: dict[str, list[tuple]] = {}
+    for h, kind in enumerate(kinds):
+        bank_h = kind == "neutron_tof"
+        if bank_h and not difc_free(h):
+            union(difc_col(h), pinned)
+        for k in range(len(mtable.structures[h].phases)):
+            if not _present(mtable, free, h, k):
+                continue
+            if _metric_free(free, h, k):
+                free_cells.add(cell_col(h, k))
+                union(cell_col(h, k), difc_col(h) if bank_h else pinned)
+                for col in _driving_columns(mtable, h, k):
+                    driven.setdefault(col, []).append(cell_col(h, k))
+            elif bank_h and _metric_held(mtable.tables[h], k):
+                union(difc_col(h), pinned)
+
+    for nodes in driven.values():
+        for node in nodes[1:]:
+            union(nodes[0], node)
+
+    root_pinned = find(pinned)
+    flat = [h for h in free_banks if find(difc_col(h)) != root_pinned
+            and any(find(c) == find(difc_col(h)) for c in free_cells)]
+    if not flat:
+        return
+    names = {k: mtable.structures[0].phases[k].name or f"phase {k}"
+             for c in free_cells for k in [c[-1]]
+             if any(find(c) == find(difc_col(h)) for h in flat)}
+    standard = ("or include a phase with a held cell (a certified standard) in "
+                "one of these banks")
+    if not cell_shared:
+        raise ValueError(
+            f"pattern.{flat[0]}.{DIFC_PATH} cannot vary while the cell is "
+            f"per-pattern and free: TOF = DIFC·d, so a bank's DIFC beside its "
+            f"own free cell is one product, an exactly flat direction. Share the "
+            f"cell (SharingMap's default does), hold the DIFC, {standard}")
+    angles = {h: mtable.instruments[h].source.two_theta_bank_deg for h in banks}
+    ref = max(flat, key=lambda h: angles[h])
+    if len(flat) == len(banks) and len(banks) == len(kinds):
+        raise ValueError(
+            f"{len(free_banks)} of {len(banks)} bank DIFCs are free beside a free "
+            f"cell; hold one. TOF = DIFC·d, so scaling every DIFC and the cell "
+            f"together leaves every position unchanged: across banks sharing one "
+            f"cell, one held DIFC pins the scale and the other N − 1 are measurable "
+            f"against it. Hold pattern.{ref}.{DIFC_PATH} (the highest-angle bank, "
+            f"2θ = {angles[ref]:g}°, least sensitive to the sample position: "
+            f"McCusker et al. 1999, p. 45) and leave the others free, hold the "
+            f"cell, {standard}.")
+    paths = ", ".join(f"pattern.{h}.{DIFC_PATH}" for h in flat)
+    raise ValueError(
+        f"{paths} {'is' if len(flat) == 1 else 'are'} free beside the free cell "
+        f"of {', '.join(sorted(names.values()))}, and no held DIFC, held cell or "
+        f"held-wavelength scan shares a phase with "
+        f"{'that bank' if len(flat) == 1 else 'those banks'}: TOF = DIFC·d, so "
+        f"scaling {'it' if len(flat) == 1 else 'them'} and that cell together "
+        f"leaves every position unchanged. Hold pattern.{ref}.{DIFC_PATH}, hold the "
+        f"cell, {standard}.")
 
 
 def size_value_scales(structure: Structure, instruments: list[Instrument],
@@ -128,10 +401,13 @@ def size_value_scales(structure: Structure, instruments: list[Instrument],
     """Per-pattern factors that turn a shared size column into one specimen.
 
     One entry per pattern, each mapping a size path to the factor between
-    **that pattern's** coefficient and the shared column's, which is carried
-    in pattern 0's wavelength (so pattern 0's map is empty and its numbers
-    are unchanged, and a reader of ``phases.0.lor_size`` is reading the
-    coefficient at λ₀).
+    **that pattern's** coefficient and the shared column's.  On a list of scans
+    the column is carried in pattern 0's wavelength (so pattern 0's map is
+    empty and its numbers are unchanged, and a reader of
+    ``phases.0.lor_size`` is reading the coefficient at λ₀).  When a
+    time-of-flight bank is listed the column is a bank's K/L in Å⁻¹
+    whichever pattern comes first, and :func:`_mixed_size_scales` builds the
+    map.
 
     **The physics, and why the Scherrer constant is not in it** (WP-1131).  A
     size coefficient is (180/π)·K·λ/L, so for one crystallite size L two
@@ -147,7 +423,10 @@ def size_value_scales(structure: Structure, instruments: list[Instrument],
     there is no λ to normalise by; and equal wavelengths, where every factor is
     exactly 1.0 — which is every joint fit that existed before this change.
     """
-    lams = [_longest_wavelength(ins) for ins in instruments]
+    banks = [getattr(ins.source, "kind", None) == "neutron_tof" for ins in instruments]
+    if any(banks):
+        return _mixed_size_scales(structure, instruments, sharing, banks)
+    lams = [_main_wavelength(ins.source) for ins in instruments]
     if len(lams) < 2 or any(lam is None for lam in lams):
         return [{} for _ in instruments]
     ref = lams[0]
@@ -167,17 +446,110 @@ def size_value_scales(structure: Structure, instruments: list[Instrument],
     return scales
 
 
+#: The two preferred-orientation blocks of a phase, March-Dollase and spherical
+#: harmonics: per pattern by default, since they describe the powder in its
+#: mount (ruled by Yue 2026-12-22, WP-2003).
+_ORIENTATION = re.compile(r"phases\.\d+\.(?:preferred_orientation|texture)(?:\.|$)")
+
+
+def size_unit(instrument: Instrument) -> float | None:
+    """One size coefficient's unit, per specimen K/L in Å⁻¹ (T-5c).
+
+    A time-of-flight bank holds ``lor_size`` as K/L in Å⁻¹ (T-3c,
+    :func:`~rietx.model.forward_tof.sample_broadening_terms`): 1.  A
+    constant-wavelength pattern holds (180/π)·K·λ/L in degrees (WP-1131): its
+    unit is (180/π)·λ, at the source's main line.  ``None`` for a source
+    with no declared line, which has no unit to convert by.
+    """
+    if getattr(instrument.source, "kind", None) == "neutron_tof":
+        return 1.0
+    lam = _main_wavelength(instrument.source)
+    return None if lam is None else math.degrees(lam)
+
+
+def _mixed_size_scales(structure, instruments, sharing, banks) -> list[dict[str, float]]:
+    """:func:`size_value_scales` for a list holding a time-of-flight bank (T-5c).
+
+    WP-1131's map with each pattern's own unit: the factor between pattern
+    h's coefficient and the shared column is u_h^p with :func:`size_unit`'s u
+    and ``SIZE_LAMBDA_POWER``'s p.  The column is a **bank's** unit, K/L in
+    Å⁻¹, whichever pattern is listed first (#2018 round 2): a bank's copy
+    is the column and a scan's at λ carries it times (180/π)·λ.  Pattern 0's
+    unit, the scan-only rule, would make the printed number depend on the list
+    order, about 88× at λ = 1.54 Å.  Every bank alone (all units 1) needs no
+    factor, nor does a source without a line, whose size the column cannot
+    convert (the pre-T-5 empty answer).
+    """
+    if all(banks):
+        return [{} for _ in instruments]
+    units = [size_unit(ins) for ins in instruments]
+    if any(u is None for u in units):
+        return [{} for _ in instruments]
+    scales: list[dict[str, float]] = []
+    for u in units:
+        ratio = u            # over a bank's unit, which is 1
+        one: dict[str, float] = {}
+        if ratio != 1.0:
+            for ip, ph in enumerate(structure.phases):
+                for term, power in SIZE_LAMBDA_POWER.items():
+                    if not _phase_carries(ph, term):
+                        continue
+                    path = f"phases.{ip}.{term}"
+                    if sharing.is_shared(path):
+                        one[path] = ratio ** power
+        scales.append(one)
+    return scales
+
+
+def _name_size_units(start: Structure, structures: list[Structure],
+                     instruments: list[Instrument],
+                     scales: list[dict[str, float]]) -> None:
+    """Each copy's shared size in its own pattern's unit **name** (T-5c).
+
+    :func:`_mixed_size_scales` puts a shared ``lor_size``/``gauss_size`` into
+    each pattern's unit by value; since #1942 the parameter also states its
+    unit (``deg`` on a scan, ``1/A`` on a bank), and each compiler refuses a
+    non-zero size stated in the other arm's.  So the copies a scaled path
+    reaches take their own arm's name.  The column is a bank's unit whenever
+    a bank is listed, and pattern 0's on a list of scans, so the
+    caller states it in that unit: where the start says otherwise (non-zero),
+    nothing is renamed, and the first pattern of the other arm refuses it by
+    name with the conversion, the single fit's message.
+    """
+    scaled = sorted(set().union(*(set(sc) for sc in scales)))
+    if not scaled:
+        return
+    arms = [BANK_SIZE_UNITS if getattr(ins.source, "kind", None) == "neutron_tof"
+            else SCAN_SIZE_UNITS for ins in instruments]
+    column = BANK_SIZE_UNITS if BANK_SIZE_UNITS in arms else arms[0]
+    for path in scaled:
+        _, ip, term = path.split(".")
+        if term not in BANK_SIZE_UNITS:
+            continue
+        stated = getattr(start.phases[int(ip)], term)
+        if stated.value != 0.0 and stated.unit != column[term]:
+            continue
+        for struct, arm in zip(structures, arms, strict=True):
+            getattr(struct.phases[int(ip)], term).unit = arm[term]
+
+
 @dataclass
 class SharingMap:
     """Which parameter paths are shared across patterns vs. per-pattern.
 
-    Default rule: a path is **per-pattern** iff it starts with ``instrument.``
-    or ends with ``.scale``; everything else (cell, coordinates, occupancies,
-    ADPs, size/strain, extinction, preferred orientation) is **shared** — one
-    specimen, one crystal.  ``per_histogram`` / ``shared`` are override glob
+    Default rule: a path is **per-pattern** iff it starts with ``instrument.``,
+    ends with ``.scale`` or is a preferred orientation
+    (``phases.N.preferred_orientation.*``, ``phases.N.texture.*``); everything
+    else (cell, coordinates, occupancies, ADPs, size/strain, extinction) is
+    **shared** — one specimen, one crystal.  Orientation is the mount's: the
+    same powder sits differently in a flat plate and in a capillary, and an
+    X-ray and a neutron pattern always come from two mounts.  GSAS-II, FullProf
+    and TOPAS keep it per pattern too (``docs/practice.md``).
+    ``per_histogram`` / ``shared`` are override glob
     lists (fnmatch on the bare unscoped path, no brackets), checked in that
-    order before the default, so a caller can e.g. give each pattern its own
-    preferred-orientation axis (``per_histogram=["phases.*.preferred_orientation.*"]``)
+    order before the default, so a caller can e.g. pool the orientation of
+    patterns taken on one mount
+    (``shared=["phases.*.preferred_orientation.*"]``)
     or tie a sample-displacement across mounts.
     """
 
@@ -191,7 +563,8 @@ class SharingMap:
             return False
         if any(fnmatch.fnmatchcase(path, g) for g in self.shared):
             return True
-        return not (path.startswith("instrument.") or path.endswith(".scale"))
+        return not (path.startswith("instrument.") or path.endswith(".scale")
+                    or _ORIENTATION.match(path))
 
 
 def row_shared(sharing: SharingMap, entry) -> bool:
@@ -344,7 +717,9 @@ def _target_refusal(table: ParameterTable, e) -> str | None:
         sources = ", ".join(src for src, _ in e.tie.terms)
         return (f"is tied: = {_tie_text(e.tie)}. A target must be a parameter "
                 f"that moves itself; declare the equation on {sources} instead")
-    if e.held:
+    # a refine setting of False is outranked by the caller's own equation
+    # (WP-2341, clause 7), so only the origin fix's hold refuses here
+    if e.held and not table.held_by_setting(e.path):
         return ("is held (Phase.floating_origin fixes it), so no stage frees it; "
                 "declare the equation on another coordinate of the phase")
     if table._body_increment_kind(e.path) is not None:
@@ -394,7 +769,8 @@ def _model_differences(a, b, path: str = ""):
             yield path, a, b
             return
         for k, (x, y) in enumerate(zip(a, b, strict=True)):
-            yield from _model_differences(x, y, f"{path}.{k}")
+            at = _atom_paths.segment(a, k) if isinstance(x, Atom) else k
+            yield from _model_differences(x, y, f"{path}.{at}")
         return
     if isinstance(a, dict) and isinstance(b, dict):
         for k in {**a, **b}:
@@ -514,6 +890,10 @@ class MultiParameterTable:
         #: what each glob target expanded to, in declaration order (WP-1965);
         #: empty when no target is a glob
         self.glob_expansions: list[GlobExpansion] = []
+        # before a glob is expanded: a place matches nothing, and the message
+        # there could not give the path to write
+        _atom_paths.refuse_numbered([e.target for e in declared if e.target is not None],
+                                    starts[0].phases)
         if any(is_glob(e.target) for e in declared):
             # the names as given are checked before the expansion renames them
             _refuse_clashing_declarations(declared, len(instruments), coordinates)
@@ -546,10 +926,6 @@ class MultiParameterTable:
         #: ``vars.{name}`` of each variable declared ``vary=False``, which a
         #: glob reaching an equation's target does not free
         self._fixed_variables: set[str] = set()
-        #: the caller's holds (WP-2103), by joint name: the one register
-        #: :meth:`unhold` reads, so a hold a table derives (the floating
-        #: origin, WP-1912) is never the caller's to release here
-        self.user_holds: set[str] = set()
         # (pattern, bare path) of every row ``set_values`` wrote, which
         # ``refit(result=)`` reads: a held row is the caller's value only if
         # the caller set it (WP-2103, round 2)
@@ -591,6 +967,8 @@ class MultiParameterTable:
                 param.min, param.max = -math.inf, math.inf
                 param.value = param.value * factor
                 param.min, param.max = lo, hi
+        _name_size_units(starts[0], self.structures, self.instruments,
+                         self.value_scales)
         self.tables: list[ParameterTable] = [
             ParameterTable(s, ins, joint=True)
             for s, ins in zip(self.structures, self.instruments, strict=True)]
@@ -615,6 +993,7 @@ class MultiParameterTable:
         if len({id(s) for s in starts}) > 1:
             self._check_starts_agree(starts)
         self._check_moment_frames_shared()
+        self._refuse_clashing_settings()
         self._rebuild_columns()
 
     # -- per-pattern starting values and parametric equations (WP-1325) -----
@@ -701,11 +1080,11 @@ class MultiParameterTable:
         off the nearest enclosing part of the model that holds table paths
         (:func:`_enclosed_paths`): a preferred-orientation axis shapes
         ``phases.i.preferred_orientation.r``; a magnetic symmetry or a
-        restraint, holding none of their own, shapes the phase.  Two axes under
-        one shared ``r`` are two models under one column, refused naming the
-        field.  Under ``Declaration(per_pattern=["phases.*.preferred_orientation.*"])``
-        each pattern has its own ``r`` and the axes may differ, as GSAS-II
-        keeps texture per pattern (``docs/practice.md``).
+        restraint, holding none of their own, shapes the phase.  By default each
+        pattern has its own ``r``, so the axes may differ, and one pattern may
+        declare the correction where another does not.  Two axes under one
+        ``r`` the caller shared are two models under one column, refused naming
+        the field.
 
         A shared path is one column, so it has one starting value: the column
         map writes each pattern's into it and keeps the last, which would
@@ -778,7 +1157,7 @@ class MultiParameterTable:
             linear_names=[e.name for e in linear])
         if linear:
             self._install_linear(linear, coordinates)
-        if expressions:
+        if expressions or variables:
             self._install_expressions(expressions, variables)
         resolved = {r.name: r.equation
                     for r in (*self.parametric, *self.expressions, *self.intermediates)}
@@ -823,7 +1202,7 @@ class MultiParameterTable:
             if not isinstance(param, Parameter):
                 raise ValueError(
                     f"variable {name!r} is a {type(param).__name__}: declare it as "
-                    f"rx.Parameter(value=…, vary=True)")
+                    f"rx.Parameter(value=…)")
             if not name.isidentifier():
                 raise ValueError(
                     f"variable name {name!r} must be a single identifier, so an "
@@ -962,14 +1341,25 @@ class MultiParameterTable:
                 f"parametric equation {idle[0]!r} has no target and no later "
                 "expression equation names it, so it would drive nothing; name it "
                 "in a later equation's expression, give it a target, or leave it out")
+        # a soft restraint gives a variable it reads a gradient too (WP-1995)
+        used.update(p[len("vars."):] for p in self._restrained_variables())
         unused = [v for v in variables if v not in used]
         if unused:
             raise ValueError(
                 f"variable {unused[0]!r} is declared but no expression equation names "
                 "it: an unused variable would be a column with no gradient. Use it in "
-                "an equation, or leave it out of variables=")
+                "an equation or a restraint, or leave it out of variables=")
         self.intermediates = intermediates
         return resolved
+
+    def _restrained_variables(self) -> list[str]:
+        """The variables the soft restraints read (WP-1995): the structure's own
+        rows, and a phase's ``ValueRestraint`` rows, which name any entry."""
+        paths = [p for s in self.structures for row in s.restraints
+                 for p in row._pulled_paths()]
+        paths += [row.path for s in self.structures for phase in s.phases
+                  for row in phase.restraints if isinstance(row, ValueRestraint)]
+        return [p for p in paths if is_variable_path(p)]
 
     def _install_expressions(self, resolved: list[ResolvedExpression],
                              variables: dict[str, Parameter]) -> None:
@@ -982,8 +1372,8 @@ class MultiParameterTable:
         map makes per-pattern (``Declaration.per_pattern`` naming
         ``vars.{name}``, an ordinary glob) is a column per pattern, Stinton &
         Evans's (2007) ΔT, and is added only to the tables of the patterns
-        whose expressions read it: anywhere else it would be a column no
-        residual moves.  Each starts at the ``Parameter``'s value.  What follows each
+        whose expressions read it, or to every one where a restraint does:
+        anywhere else it would be a column no residual moves.  Each starts at the ``Parameter``'s value.  What follows each
         target becomes per-pattern with it, as on the linear path, and the
         target in each subset pattern becomes the expression's derived row
         at that pattern's coordinates (``ParameterTable.add_expression``).
@@ -992,15 +1382,16 @@ class MultiParameterTable:
         for r in resolved:
             for path in r.paths:
                 readers.setdefault(path, set()).update(r.patterns)
+        for path in self._restrained_variables():      # every pattern compiles the row
+            readers[path] = set(range(self.n_patterns))
         for name, param in variables.items():
             path = f"vars.{name}"
             where = (range(self.n_patterns) if self.sharing.is_shared(path)
                      else sorted(readers.get(path, ())))
             for h in where:
                 table = self.tables[h]
-                table.add_parameter(path, float(param.value), vary=False,
-                                    lo=param.min, hi=param.max, unit=param.unit)
-            if not param.vary:
+                self._add_variable(table, path, param)
+            if param.vary is False:
                 self._fixed_variables.add(path)
         follows: dict[str, None] = {}
         reach_of: dict[int, dict[str, list[str]]] = {}
@@ -1112,7 +1503,7 @@ class MultiParameterTable:
                 unit = self.tables[r.patterns[0]]._units.get(r.target)
             for table in self.tables:
                 for path, c in zip(r.paths, coeffs, strict=True):
-                    table.add_parameter(path, float(c), vary=False, lo=lo, hi=hi,
+                    table.add_parameter(path, float(c), lo=lo, hi=hi,
                                         unit=unit)
             for k, h in enumerate(r.patterns):
                 tie = AffineTie(terms=tuple(
@@ -1166,7 +1557,7 @@ class MultiParameterTable:
         parts = r.target.split(".")
         if len(parts) != 3 or parts[0] != "phases" or parts[2] not in SIZE_LAMBDA_POWER:
             return
-        lams = {h: _longest_wavelength(self.instruments[h]) for h in r.patterns}
+        lams = {h: _main_wavelength(self.instruments[h].source) for h in r.patterns}
         if any(lam is None for lam in lams.values()) or len(set(lams.values())) < 2:
             return
         shown = ", ".join(f"{lam:g}" for lam in sorted(set(lams.values())))
@@ -1229,8 +1620,7 @@ class MultiParameterTable:
         :meth:`set_vary`'s matching rule.  The target is a tied or derived row,
         so the glob alone would free nothing; its coefficients, or the
         variables its expression names, are what carry it.  A variable
-        declared ``vary=False`` is left out: reaching a target never frees it,
-        and only a glob naming ``vars.{name}`` itself does.  Each is named as
+        declared ``vary=False`` is left out: it is fixed.  Each is named as
         :meth:`_canonical` names it, so a per-pattern variable is reached in
         the patterns whose target the glob matched, and nowhere else.
         """
@@ -1246,9 +1636,18 @@ class MultiParameterTable:
         # target is a tied row the glob alone would skip.  A held one frees
         # nothing: the hold is on the row, and the variable is what moves it
         for h, t, variables in self._user_tie_reach(path_globs):
-            if not self._entry(h, t).held:
+            if (not self._entry(h, t).held
+                    or self.tables[h].held_by_setting(t)):
                 out.update(variables)
         return out
+
+    def _reached_whatever_is_fixed(self, path_globs: list[str]) -> set[str]:
+        """:meth:`_parametric_reached`, variables set ``vary=False`` included."""
+        fixed, self._fixed_variables = self._fixed_variables, set()
+        try:
+            return self._parametric_reached(path_globs)
+        finally:
+            self._fixed_variables = fixed
 
     def _user_tie_reach(self, path_globs: list[str]):
         """``(h, path, variables)`` for each place of a caller's tie a glob reaches.
@@ -1305,7 +1704,7 @@ class MultiParameterTable:
         DOFs over a per-pattern cell are fine: each table re-seeds its own.
         """
         for base in self.tables[0].moment_frames():
-            _, ip, _, j = base.split(".")
+            ip = _atom_paths.split(base).phase
             frame_paths = [f"phases.{ip}.cell.{t}" for t in
                            ("a", "b", "c", "alpha", "beta", "gamma")]
             frame_paths += [f"{base}.{t}" for t in ("x", "y", "z")]
@@ -1397,23 +1796,28 @@ class MultiParameterTable:
         :meth:`set_vary` would have freed but for ``Entry.held``, under its
         matching rule (bare or scoped name), a shared row named once: the
         caller's own (:meth:`hold`, WP-2103) or a floating-origin hold its
-        tables derive from the structure (WP-1912).
+        tables derive from the structure (WP-1912).  A fixed coefficient or
+        variable is named where the globs reach a row it drives, since that
+        would have freed it.
         """
+        driven = self._reached_whatever_is_fixed(path_globs)
         blocked: dict[str, None] = {}
         for h, table in enumerate(self.tables):
             for e in table.entries:
                 if not e.held or e.tie is not None or e.locked:
                     continue
                 canon = self._canonical(h, e.path)
-                if any(fnmatch.fnmatchcase(canon, g)
-                       or fnmatch.fnmatchcase(e.path, g) for g in path_globs):
+                if canon in driven or any(
+                        fnmatch.fnmatchcase(canon, g)
+                        or fnmatch.fnmatchcase(e.path, g) for g in path_globs):
                     blocked[canon] = None
         # a held row the caller tied onto a variable: the glob would have
         # freed the variable, and the hold kept it fixed.  Not when the
         # variable is freed another way (a glob naming it, or an unheld row
         # tied onto it), since then the held row moves with it
         held_ties = [(h, t, v) for h, t, v in self._user_tie_reach(path_globs)
-                     if self._entry(h, t).held]
+                     if self._entry(h, t).held
+                     and not self.tables[h].held_by_setting(t)]
         if held_ties:
             coupled = self._parametric_reached(path_globs)
 
@@ -1447,8 +1851,17 @@ class MultiParameterTable:
                     hits.setdefault(row, []).append((h, e.path))
         return hits
 
+    def refuse_numbered(self, path_globs: Iterable[str], *, past_end: bool = False) -> None:
+        """:meth:`ParameterTable.refuse_numbered`, asked of every pattern's atoms."""
+        globs = list(path_globs)
+        for table in self.tables:
+            table.refuse_numbered(globs)
+        if past_end:
+            self.tables[0].refuse_numbered(globs, past_end=True)
+
     def _refuse_unknown_literals(self, globs: list[str]) -> None:
         """An unknown literal is a typo, refused as the single fit refuses it."""
+        self.refuse_numbered(globs, past_end=True)
         known = self.known_paths()
         for glob in globs:
             if is_literal_path(glob) and glob not in known:
@@ -1467,6 +1880,7 @@ class MultiParameterTable:
         name the spelling that is.  ``every`` reads a bare per-pattern path as
         every pattern's row, which is what a tie declared once means.
         """
+        self.refuse_numbered([name], past_end=True)
         if name.startswith("pattern."):
             parts = name.split(".", 2)
             h = int(parts[1]) if len(parts) == 3 and parts[1].isdigit() else -1
@@ -1492,6 +1906,15 @@ class MultiParameterTable:
     def _scale(self, h: int, path: str) -> float:
         """Pattern ``h``'s unit factor on ``path`` (WP-1131), 1 elsewhere."""
         return self.value_scales[h].get(path, 1.0) if h < len(self.value_scales) else 1.0
+
+    def column_scale(self, path: str) -> float:
+        """Pattern 0's factor on a shared ``path``: its copy over the column.
+
+        1 except for a shared size beside a bank with a scan listed first,
+        where the column is a bank's K/L in Å⁻¹ and pattern 0's copy
+        is (180/π)·λ times it.  A shared row read off pattern 0's table is
+        divided by it, value and esd alike, to print the column."""
+        return self._scale(0, path)
 
     def set_values(self, values: dict[str, float]) -> None:
         """Set values by joint row name, every refusal made before any write.
@@ -1534,33 +1957,48 @@ class MultiParameterTable:
                                      f"[{e.lo / self._scale(h, path)}, "
                                      f"{e.hi / self._scale(h, path)}]")
                 writes.append((h, path, v))
+        touched = sorted({h for h, _, _ in writes})
+        before = {h: {e.path: e.value for e in self.tables[h].entries}
+                  for h in touched}
         for h, path, v in writes:
             self._entry(h, path).value = v
-            if record:
-                self.user_set.add((h, path))
-        for h in sorted({h for h, _, _ in writes}):
+        for h in touched:
             self.tables[h].refresh_ties()
+        if record:
+            try:
+                for h in touched:
+                    self._refuse_past_limits(h, before[h])
+            except ValueError:
+                # these tables are the refinement's own: a refused edit
+                # leaves them as they were
+                for h in touched:
+                    for e in self.tables[h].entries:
+                        e.value = before[h][e.path]
+                    self.tables[h].refresh_ties()
+                raise
+            self.user_set.update((h, path) for h, path, _ in writes)
+        else:
+            for h in touched:
+                self.tables[h].holds_answer = True
         self.apply_to_models()
         self._rebuild_columns()
 
     def hold(self, path_globs: list[str] | str) -> list[str]:
-        """Declare rows that do not move, whatever a plan asks (WP-1435's verb).
+        """Fix rows, whatever a plan asks: :meth:`write_settings` with ``False``.
 
-        Globs match as :meth:`set_vary` matches them, so a shared row is held
-        in every pattern and ``pattern.<h>.…`` holds pattern ``h``'s own.  An
-        unknown literal raises; a pattern matching nothing is an empty sweep here,
-        and ``JointRefinement.hold`` warns for it, as ``Refinement.hold`` does.
-        Returns the joint names newly held, sorted.  A row a rigid body places
-        is refused, as the single fit refuses it.
+        Globs match as :meth:`set_vary` matches them, so a shared row is fixed
+        in every pattern and ``pattern.<h>.…`` fixes pattern ``h``'s own, and a
+        row an equation or a tie onto a variable computes passes the fix to
+        what it reads.  An unknown literal raises.  So does a literal naming a
+        row that follows others (cubic ``b`` follows ``a``), naming them, since
+        a fix there would stop nothing.  A pattern matching nothing is an empty
+        sweep here, and ``JointRefinement.hold`` warns for it, as
+        ``Refinement.hold`` does.  Returns the joint names newly fixed, sorted.
+        A row a rigid body places is refused, as the single fit refuses it.
         """
         globs = [path_globs] if isinstance(path_globs, str) else list(path_globs)
         self._refuse_unknown_literals(globs)
         hits = self._matches(globs)
-        for glob in globs:
-            if is_literal_path(glob) and not any(
-                    fnmatch.fnmatchcase(n, glob) or fnmatch.fnmatchcase(_unscoped(n), glob)
-                    for n in hits):
-                raise ValueError(f"{glob!r} names no row of this joint fit")
         for name, where in hits.items():
             for h, path in where:
                 owner = self.tables[h].body_rows().get(path)
@@ -1568,17 +2006,18 @@ class MultiParameterTable:
                     raise ValueError(
                         f"cannot hold {name!r}: placed by rigid body {owner!r}; "
                         "hold the body's own origin, rotation and torsions instead")
-        new = sorted(n for n in hits if n not in self.user_holds)
-        by_table: dict[int, list[str]] = {}
-        for name in new:
-            for h, path in hits[name]:
-                by_table.setdefault(h, []).append(path)
-        for h, paths in by_table.items():
-            self.tables[h].set_held(paths, True)
-        self.user_holds.update(new)
-        if new:
-            self._rebuild_columns()
-        return new
+        for glob in filter(is_literal_path, globs):
+            named = self._matches([glob])
+            if not named:
+                raise ValueError(f"{glob!r} names no row of this joint fit")
+            if self.setting_rows([glob]):
+                continue
+            for h, path in (place for where in named.values() for place in where):
+                e = self._entry(h, path)
+                if e.tie is not None and not e.locked:
+                    raise ValueError(_follows_not_held(
+                        glob, e, [self._canonical(h, src) for src, _ in e.tie.terms]))
+        return sorted(self.write_settings(globs, False))
 
     def held_by(self, name: str) -> str | None:
         """Who holds the joint row ``name``: ``"caller"``, ``"origin"`` or ``None``.
@@ -1586,49 +2025,40 @@ class MultiParameterTable:
         :meth:`ParameterTable.held_by <rietx.params.vector.ParameterTable.held_by>`
         asked of every table the row lives in (a bare per-pattern path is
         every pattern's row), so the answer is the tables', as the hold itself
-        is, never :attr:`user_holds` read at a call site.  ``"caller"`` wins
+        is.  ``"caller"`` wins
         where any table says so, as it does on one table.
         """
         who = {self.tables[h].held_by(p) for h, p in self.places(name, every=True)}
         return "caller" if "caller" in who else "origin" if "origin" in who else None
 
     def unhold(self, path_globs: list[str] | str) -> list[str]:
-        """Take back the caller's holds; returns the joint names released, sorted.
+        """Undo :meth:`hold`; returns the joint names released, sorted.
 
-        Globs match the declared holds only.  A literal that is not one is
-        refused with the reason.  A released row comes back **fixed** at its
-        value, never free.  A floating-origin hold (WP-1912) is the table's,
-        not the caller's: its literal is refused, naming
+        Globs reach the rows set ``False`` only, by the matching :meth:`hold`
+        uses, and their setting goes back to ``None``.  A literal that reaches
+        none is refused with the reason.  A released row stays at its value
+        until something frees it.  A floating-origin hold (WP-1912) is the
+        table's, not the caller's: its literal is refused, naming
         ``Phase.floating_origin``.
         """
         globs = [path_globs] if isinstance(path_globs, str) else list(path_globs)
-        # a register name matches as a stage glob matches a row: by its joint
-        # name or its bare path, so ``unhold`` takes back what ``hold`` took
-        def reached(n: str, g: str) -> bool:
-            return fnmatch.fnmatchcase(n, g) or fnmatch.fnmatchcase(_unscoped(n), g)
 
-        hits = sorted(n for n in self.user_holds if any(reached(n, g) for g in globs))
-        for glob in globs:
-            if not is_literal_path(glob) or any(reached(n, glob) for n in hits):
-                continue
+        def fixed(some: list[str]) -> set[str]:
+            return {self._canonical(h, p) for h, rows in self.setting_rows(some).items()
+                    for p in rows if self.tables[h].setting(p) is False}
+
+        for glob in filter(is_literal_path, globs):
             self._refuse_unknown_literals([glob])
+            if fixed([glob]):
+                continue
             origin = any(self._canonical(h, p) == glob
                          for h, t in enumerate(self.tables) for p in t.origin_holds)
             raise ValueError(
                 f"{glob!r} is held to fix a floating origin, which is the "
                 "structure's declaration: set Phase.floating_origin to None"
                 if origin else f"{glob!r} is not held by this refinement")
-        by_table: dict[int, list[str]] = {}
-        for name, where in self._matches(hits).items():
-            if name in hits:
-                for h, path in where:
-                    by_table.setdefault(h, []).append(path)
-        for h, paths in by_table.items():
-            self.tables[h].set_held(paths, False)
-        self.user_holds.difference_update(hits)
-        if hits:
-            self._rebuild_columns()
-        return hits
+        hits = sorted(fixed(globs))
+        return sorted(self.write_settings(hits, None)) if hits else []
 
     def _tie_place(self, target: str, source: str) -> list[tuple[int, str, str]]:
         """Where a tie of ``target`` onto ``source`` lands: ``(h, target, source)``
@@ -1729,7 +2159,9 @@ class MultiParameterTable:
             for h, (t, pairs) in by_h.items():
                 e = self._entry(h, t)
                 k = const * self._scale(h, t)
-                implied = k + sum(c * self._entry(h, s).value for s, c in pairs)
+                parts = [c * self._entry(h, s).value for s, c in pairs]
+                implied = landed(k + sum(parts), e.lo, e.hi,
+                                 abs(k) + sum(map(abs, parts)))
                 if not (e.lo <= implied <= e.hi):
                     f = self._scale(h, t)
                     raise ValueError(f"the tie puts {target}={implied / f:g} outside "
@@ -1768,6 +2200,41 @@ class MultiParameterTable:
         self.apply_to_models()
         return list(spec)
 
+    def tie_axial_ratios(self) -> dict[str, str]:
+        """Tie H/L to S/L in every pattern that declares no slit height (WP-2012).
+
+        ``Stage.tie_axial_ratios`` for a joint stage.  Each pattern's own pair decides
+        (:func:`~rietx.model.forward.axial_tie_fits`), since each instrument
+        has its own slit; a ratio the patterns share is one row, so there every
+        pattern must allow it.  Returns ``{tied row: the row it follows}``.
+        """
+        from ..model.forward import AXIAL_PATHS, axial_tie_fits
+
+        sl, hl = AXIAL_PATHS
+        fits = [h for h, table in enumerate(self.tables) if axial_tie_fits(table)]
+        if self.sharing.is_shared(hl):
+            whole = len(fits) == self.n_patterns and self.sharing.is_shared(sl)
+            rows = {hl: sl} if whole else {}
+        else:
+            rows = {self._canonical(h, hl): self._canonical(h, sl) for h in fits}
+        if rows:
+            self.tie({t: ([(s, 1.0)], 0.0) for t, s in rows.items()})
+        return rows
+
+    def axial_ties(self) -> dict[str, str]:
+        """The standing ties of H/L to S/L as one number, by joint row name.
+
+        What :meth:`tie_axial_ratios` makes, or a caller's own of the same form.
+        ``leave_one_out`` makes them again on each refit (WP-2012).
+        """
+        from ..model.forward import AXIAL_PATHS
+
+        sl, hl = AXIAL_PATHS
+        return {t: spec.terms[0][0] for t, spec in self.user_ties.items()
+                if _unscoped(t) == hl and spec.expression is None
+                and spec.const == 0.0 and len(spec.terms) == 1
+                and _unscoped(spec.terms[0][0]) == sl and spec.terms[0][1] == 1.0}
+
     def tie_expression(self, target: str, text: str) -> str:
         """Set ``target`` by a formula over named variables (WP-2118's ``expression=``).
 
@@ -1778,12 +2245,12 @@ class MultiParameterTable:
         once in each pattern's table, as a parametric expression is installed.
         A displacement from where the fit began (a site DOF, a rigid-body
         increment) is refused, since no formula sets it absolutely.  Checked
-        whole before any table is written, because a table cannot take a
-        formula back (:meth:`untie` refuses one).
+        whole before any table is written.
         """
         if not isinstance(text, str):
             raise TypeError(f"expression must be text, got {type(text).__name__}")
-        expr = Expression(text)
+        with reading(variable_remedy):
+            expr = Expression(text)
         if not expr.names:
             raise ValueError(
                 f"the expression {text!r} reads no variable, so it fixes "
@@ -1828,9 +2295,12 @@ class MultiParameterTable:
                     f"{target!r} is shared and the formula reads a variable per "
                     "pattern; make the target a row per pattern too with "
                     "Declaration(per_pattern=[...])")
-            value = float(expr.evaluate(
-                {n: self._entry(h, f"vars.{n}").value for n in expr.names}))
+            at = {n: self._entry(h, f"vars.{n}").value for n in expr.names}
+            value, slopes = expr.gradient(at, list(expr.names))
             e = self._entry(h, t)
+            value = landed(float(value), e.lo, e.hi, sum(
+                abs(float(g) * at[n])
+                for g, n in zip(slopes, expr.names, strict=True)))
             if not math.isfinite(value):
                 raise ValueError(f"the expression {text!r} gives {target}={value} "
                                  "at the variables' present values; set them "
@@ -1841,12 +2311,13 @@ class MultiParameterTable:
                                  f"[{e.lo:g}, {e.hi:g}]; loosen that bound or set "
                                  "the variables nearer")
         # the table's own refusals (a follower reading the target beside
-        # another source) are asked of a copy of every table first, because a
-        # table cannot take a formula back
+        # another source) are asked of a copy of every table first, so a
+        # refusal leaves every table as it was
         for live in (False, True):
             for h, t in where:
                 table = self.tables[h] if live else copy.deepcopy(self.tables[h])
-                held = table.entries[table._paths[t]].held
+                # ``Declaration.held``'s mark; a setting of False needs no lift
+                held = self._entry(h, t).held and not table.held_by_setting(t)
                 if held:
                     table.set_held([t], False)
                 table.add_expression(t, expr,
@@ -1859,7 +2330,7 @@ class MultiParameterTable:
         return target
 
     def untie(self, path_globs: list[str] | str) -> list[str]:
-        """Release the caller's linear ties; returns the joint names released.
+        """Release the caller's ties; returns the joint names released.
 
         Globs match the declared ties only, so symmetry and a parametric
         equation are never reached: a declared name by its joint name or its
@@ -1867,10 +2338,10 @@ class MultiParameterTable:
         pattern in the patterns a ``pattern.<h>.`` glob names (the others keep
         theirs, declared scoped).  A literal that is not a user tie is
         refused with the reason, and nothing is released unless all is.  An untied row comes back **fixed** at the
-        value its tie last gave it.  A formula tie is refused: a joint fit's
-        tables cannot take a formula back, so build the fit again without it.
+        value its tie last gave it.
         """
         globs = [path_globs] if isinstance(path_globs, str) else list(path_globs)
+        self.refuse_numbered(globs, past_end=True)
 
         # a declared name matches as ``unhold`` matches one: by its joint name
         # or its bare path, so a tie declared per pattern is released by the
@@ -1899,21 +2370,26 @@ class MultiParameterTable:
             raise ValueError(f"{glob!r} is not tied by this refinement; a tie "
                              "symmetry or a parametric equation holds is not "
                              "the caller's to release")
-        formula = [n for n in (*hits, *part) if self.user_ties[n].expression is not None]
-        if formula:
-            raise ValueError(
-                f"{formula[0]!r} follows a formula, which a joint fit's tables "
-                "cannot take back; build the JointRefinement again "
-                "without that tie")
         where = [(n, h, t) for n in hits for h, t in self.places(n, every=True)]
         where += [(n, h, n) for n, hs in part.items() for h in hs]
+        formula = {n for n in (*hits, *part) if self.user_ties[n].expression is not None}
         for n, h, t in where:
-            if self._entry(h, t).locked:
+            if n not in formula and self._entry(h, t).locked:
                 raise ValueError(
                     f"cannot untie {n!r}: its row in pattern {h} is structurally "
                     "fixed now, so nothing was released")
-        for _, h, t in where:
-            self.tables[h].set_tie(t, None)
+        before = {h: copy.deepcopy(self.tables[h]) for h in {h for _, h, _ in where}}
+        held = {h: table.model_values() for h, table in before.items()}
+        for n, h, t in where:
+            if n in formula:
+                self.tables[h].remove_expression(t)
+            else:
+                self.tables[h].set_tie(t, None)
+            # what the tie left past a limit stays where the model has it
+            e = self._entry(h, t)
+            if e.value != held[h][t]:
+                e.value = held[h][t]
+                self.tables[h].refresh_ties()
         kept: dict[str, TieSpec] = {}
         for n, spec in self.user_ties.items():
             if n in hits:
@@ -1924,11 +2400,60 @@ class MultiParameterTable:
                             if h not in part[n])
             else:
                 kept[n] = spec
+        if released:
+            try:
+                self._rebuild_columns()
+            except ValueError:
+                # a free column of the last fit's is refused without the tie
+                for h, table in before.items():
+                    self.tables[h] = table
+                self._rebuild_columns()
+                raise
+            self.apply_to_models()
         self.user_ties.clear()
         self.user_ties.update(kept)
-        if released:
-            self._rebuild_columns()
         return released
+
+    def remove_variable(self, name: str) -> str:
+        """Drop ``vars.<name>`` from every table; returns its path.
+
+        ``Refinement.remove_variable``'s refusals: a name never declared, and a
+        variable something follows, naming what does.  Here that is a caller's
+        tie or an expression equation, which holds for the life of the fit.  A
+        tie whose target is the variable goes with it.
+        """
+        path = f"vars.{name}"
+        coefficients = {p: r.name for r in self.parametric for p in r.paths}
+        if path in coefficients:
+            raise ValueError(f"{path!r} is a coefficient of the parametric equation "
+                             f"{coefficients[path]!r}, not a variable")
+        declared = sorted({e.path for t in self.tables for e in t.entries
+                           if is_variable_path(e.path)} - set(coefficients))
+        if path not in declared:
+            raise ValueError(f"no variable named {name!r}; declared: "
+                             f"{[p[len('vars.'):] for p in declared] or 'none'}")
+        if equations := [r.name for r in self.expressions if path in r.paths]:
+            raise ValueError(
+                f"{path!r} is read by the parametric equation {equations[0]!r}, which "
+                "this fit was built with; construct the JointRefinement again "
+                "without that equation")
+        dependents = sorted(t for t, spec in self.user_ties.items()
+                            if path in map(_unscoped, spec.sources))
+        if dependents:
+            raise ValueError(
+                f"{path!r} still has {len(dependents)} dependent(s) "
+                f"({', '.join(dependents[:5])}{'…' if len(dependents) > 5 else ''}); "
+                "untie them first, or the ties would be left naming a parameter "
+                "that no longer exists")
+        if own := [t for t in self.user_ties if _unscoped(t) == path]:
+            self.untie(own)
+        for table in self.tables:
+            if path in table._paths:      # a variable per pattern may skip one
+                table.remove_parameter(path)
+        self._fixed_variables.discard(path)
+        self.user_set = {place for place in self.user_set if place[1] != path}
+        self._rebuild_columns()
+        return path
 
     def add_variable(self, name: str, param: Parameter) -> str:
         """Add ``vars.<name>`` to every table, a column of the caller's own.
@@ -1945,12 +2470,131 @@ class MultiParameterTable:
         if any(path in t._paths for t in self.tables):
             raise ValueError(f"variable {name!r} already exists in this joint fit")
         for table in self.tables:
-            table.add_parameter(path, float(param.value), vary=False,
-                                lo=param.min, hi=param.max, unit=param.unit)
-        if not param.vary:
+            self._add_variable(table, path, param)
+        if param.vary is False:
             self._fixed_variables.add(path)
         self._rebuild_columns()
         return path
+
+    @staticmethod
+    def _add_variable(table: ParameterTable, path: str, param: Parameter) -> None:
+        """``param`` as ``path`` in one table, fixed until something frees it.
+
+        Its ``vary`` is the refine setting.  A ``True`` is written after the
+        entry, so no table holds a free column the others lack before a fit.
+        """
+        table.add_parameter(path, float(param.value),
+                            vary=False if param.vary is False else None,
+                            lo=param.min, hi=param.max, unit=param.unit)
+        if param.vary:
+            table.change_setting([path], True)
+
+    # -- the refine settings (WP-2341, the joint rule) ------------------
+    def _refuse_clashing_settings(self) -> None:
+        """Refuse a shared column two patterns give different refine settings.
+
+        A row per pattern takes its own pattern's.  A shared column is one
+        number, so it needs one answer; the structure gives every pattern the
+        same one, and a shared instrument path is where two can meet.
+        """
+        given: dict[str, dict[int, bool | None]] = {}
+        for h, table in enumerate(self.tables):
+            for e in table.entries:
+                if e.tie is None and not e.locked and self.sharing.is_shared(e.path):
+                    given.setdefault(e.path, {})[h] = table.setting(e.path)
+        for path, by_h in given.items():
+            if len(set(by_h.values())) > 1:
+                said = ", ".join(f"pattern {h} {v}" for h, v in by_h.items())
+                raise ValueError(
+                    f"{path} is one column every pattern shares, and the patterns "
+                    f"give it different refine settings ({said}). Give its vary "
+                    "one value on every pattern's model, or make it a row per "
+                    f"pattern with Declaration(per_pattern=[{path!r}])")
+
+    def setting_rows(self, path_globs: list[str], *, every_variable: bool = True
+                     ) -> dict[int, list[str]]:
+        """Pattern → the rows a setting given to ``path_globs`` lands on.
+
+        :meth:`set_vary`'s matching rule, and its reach: a glob matching the
+        target of an equation or of a tie onto a variable names the
+        coefficients or variables that carry it.  ``every_variable`` includes
+        the ones declared ``vary=False``, for a caller changing that.
+        """
+        carried = (self._reached_whatever_is_fixed(path_globs) if every_variable
+                   else self._parametric_reached(path_globs))
+        rows: dict[int, list[str]] = {}
+        for h, table in enumerate(self.tables):
+            for e in table.entries:
+                canon = self._canonical(h, e.path)
+                if canon in carried or (
+                        any(fnmatch.fnmatchcase(canon, g)
+                            or fnmatch.fnmatchcase(e.path, g) for g in path_globs)
+                        and table.takes_setting(e.path)
+                        and self._user_tie_at(h, e.path) is None):
+                    rows.setdefault(h, []).append(e.path)
+        return rows
+
+    def rows_with_setting(self, value: bool) -> set[str]:
+        """The joint rows whose refine setting is ``value``."""
+        return {self._canonical(h, p) for h, table in enumerate(self.tables)
+                for p in table.paths_with_setting(value)}
+
+    def write_settings(self, path_globs: list[str], vary: bool | None, *,
+                       undecided_only: bool = False) -> list[str]:
+        """Write the refine setting ``vary``; returns the joint rows it changed.
+
+        On each pattern's own models and table.  A variable or an equation's
+        coefficient has no ``Parameter`` on a model, so its setting lives here.
+        """
+        self._refuse_unknown_literals(path_globs)
+        rows = self.setting_rows(path_globs, every_variable=not undecided_only)
+        before = [{e.path: t.setting(e.path) for e in t.entries} for t in self.tables]
+        for h, paths in rows.items():
+            table = self.tables[h]
+            if undecided_only:
+                paths = [p for p in paths if table.setting(p) is None]
+            if vary is True:
+                literal = {q for q in path_globs if is_literal_path(q)}
+                at_zero = [e.path for e in table.entries
+                           if table._box_glob_skip(e, ["*"])]
+                paths = [p for p in paths if p not in at_zero or p in literal
+                         or self._canonical(h, p) in literal]
+            own = table.model_parameters(self.structures[h], self.instruments[h])
+            missed = set(table.write_setting(
+                self.structures[h], self.instruments[h],
+                [p for p in paths if not (p.startswith("vars.") and p not in own)], vary))
+            if missed:
+                raise RuntimeError(f"set_vary found no model field for {sorted(missed)[:5]}")
+            table.change_setting(paths, vary)
+            for p in paths:
+                if is_variable_path(p):
+                    (self._fixed_variables.add if vary is False
+                     else self._fixed_variables.discard)(p)
+        self._rebuild_columns()
+        changed: dict[str, None] = {}
+        for h, table in enumerate(self.tables):
+            for e in table.entries:
+                if (e.tie is None and not e.locked
+                        and before[h].get(e.path) != table.setting(e.path)):
+                    changed[self._canonical(h, e.path)] = None
+        return list(changed)
+
+    def would_free(self, path_globs: list[str]) -> list[str]:
+        """The joint rows :meth:`set_vary` would free, with nothing touched.
+
+        ``JointRefinement.fit`` also reads it, to settle a plan's ``"auto"``
+        closing window (#1854).
+        """
+        coupled = self._parametric_reached(path_globs)
+        out: dict[str, None] = {}
+        for h, table in enumerate(self.tables):
+            hit = [e.path for e in table.entries
+                   if e.tie is None and not e.locked and (
+                       self._canonical(h, e.path) in coupled or any(
+                           fnmatch.fnmatchcase(self._canonical(h, e.path), g)
+                           or fnmatch.fnmatchcase(e.path, g) for g in path_globs))]
+            out.update((self._canonical(h, p), None) for p in table.would_free(hit))
+        return list(out)
 
     def row_path(self, h: int, entry) -> str:
         """The name pattern ``h``'s ``entry`` goes by in the joint result.
@@ -1991,6 +2635,7 @@ class MultiParameterTable:
         some pattern or a scoped one (``pattern.1.instrument.zero_shift``), so
         ``pattern.7.…`` on a three-pattern fit is unknown however real its tail.
         """
+        self.refuse_numbered(path_globs)
         return unknown_paths_among(path_globs, self.known_paths())
 
     def unreached_patterns(self, path_globs: list[str]) -> dict[int, list[str]]:
@@ -2115,14 +2760,8 @@ class MultiParameterTable:
         def base(p: str) -> str:
             return p.rpartition(".microstrain.dof.")[0]
 
-        def per_histogram(b: str) -> bool:
-            # every DOF of the block, freed or not, is each pattern's own
-            n = max(len(t._strain_unit.get(b, ())) for t in self.tables)
-            return n > 0 and not any(
-                self.sharing.is_shared(f"{b}.microstrain.dof.{k}") for k in range(n))
-
         bases = {base(p) for w in wants for p in w}
-        own = {b for b in bases if per_histogram(b)}
+        own = {b for b in bases if self._stephens_per_pattern(b)}
         shared = bases - own
         declined = {b for b in shared for h, table in enumerate(self.tables)
                     if b not in table._stephens_seedable(
@@ -2139,6 +2778,41 @@ class MultiParameterTable:
         if seeded:
             self._rebuild_columns()
         return seeded
+
+    def _stephens_per_pattern(self, b: str) -> bool:
+        """Whether every DOF of phase base ``b``'s Stephens block, freed or
+        not, is each pattern's own (:meth:`seed_stephens`)."""
+        n = max(len(t._strain_unit.get(b, ())) for t in self.tables)
+        return n > 0 and not any(
+            self.sharing.is_shared(f"{b}.microstrain.dof.{k}") for k in range(n))
+
+    def move_stephens_onto_ray(self, outside: dict[int, list[str]],
+                               microstrain: float) -> dict[str, float]:
+        """Put each Stephens block that starts outside a pattern's cone on
+        the isotropic ray; see the single-pattern
+        :meth:`ParameterTable.move_stephens_onto_ray` (WP-2018 C12).
+
+        ``outside`` maps a pattern to the ``phases.i`` bases whose cone its
+        start violates.  :meth:`seed_stephens`' sharing rule holds: a block
+        with any DOF shared moves in every pattern, on pattern 0's ray, since
+        its shared column holds one value and that ray is inside every
+        pattern's cone; a block each pattern has whole moves in the pattern
+        whose cone it left, from that pattern's own cell.  Returns each joint
+        column written, at its value before the move.
+        """
+        shared = sorted({b for bases in outside.values() for b in bases
+                         if not self._stephens_per_pattern(b)})
+        moved: dict[str, float] = {}
+        for h, table in enumerate(self.tables):
+            mine = [b for b in outside.get(h, ()) if self._stephens_per_pattern(b)]
+            before = {**table.move_stephens_onto_ray(shared, microstrain,
+                                                     ray_from=self.tables[0]),
+                      **table.move_stephens_onto_ray(mine, microstrain)}
+            for p, v in before.items():
+                moved.setdefault(self._canonical(h, p), v)
+        if moved:
+            self._rebuild_columns()
+        return moved
 
     # -- combined column layout ----------------------------------------
     def _rebuild_columns(self) -> None:
@@ -2238,6 +2912,9 @@ class MultiParameterTable:
         check_wavelength_freedom(
             [p for p in combined_paths if _is_wavelength(_unscoped(p))],
             n_wavelengths, len(self.tables), cell_shared=cell_shared)
+        # its time-of-flight form, where a bank's DIFC is the d-scale (T-5b)
+        check_calibration_freedom(self, combined_paths, cell_shared=cell_shared,
+                                  moving=set(self._moving_scoped()))
 
         self.shared_paths = shared_order
         self.per_hist_paths = per_hist_paths
@@ -2253,9 +2930,8 @@ class MultiParameterTable:
 
         The constructor's "harmless overwrite" of a shared column holds only
         while every pattern reports the same bound for it, so a caller that
-        freezes cell windows must freeze the **same** set on every sub-table —
-        see ``optimize.least_squares._freeze_cell_windows_multi``, which decides
-        a phase is invisible only when it is invisible in all of them.
+        freezes a cap must freeze the **same** one on every sub-table — see
+        ``optimize.least_squares._freeze_strain_cap_multi``.
         """
         self._lo.fill(-np.inf)
         self._hi.fill(np.inf)
@@ -2265,10 +2941,40 @@ class MultiParameterTable:
             self._lo[idx] = np.maximum(self._lo[idx], loh)
             self._hi[idx] = np.minimum(self._hi[idx], hih)
 
+    def _moving_scoped(self) -> list[str]:
+        """Every path any pattern's table can move, named as :meth:`row_path` names a row.
+
+        A tied row is per pattern when its source is (:func:`row_shared`), so
+        ``b`` of a cell whose ``a`` is declared per pattern comes out as
+        ``pattern.h.…`` although no glob names it; a bare name reads as moving
+        in every pattern.
+        """
+        out: dict[str, None] = {}
+        for h, table in enumerate(self.tables):
+            moving = set(table.moving_paths)
+            for e in table.entries:
+                if e.path in moving:
+                    out[self.row_path(h, e)] = None
+        return list(out)
+
     # -- optimiser interface -------------------------------------------
     @property
     def free_paths(self) -> list[str]:
         return list(self._combined_paths)
+
+    @property
+    def moving_paths(self) -> list[str]:
+        """Every path the joint fit can move: the free columns and the rows tied to them.
+
+        :attr:`free_paths` names the columns of θ; this names what changes
+        when θ does, the way :attr:`ParameterTable.moving_paths` does for one
+        pattern, spelled as :meth:`row_path` spells a row (a shared row bare, a
+        per-pattern one, a tied row with a per-pattern source included, as
+        ``pattern.{h}.…``).  A check that asks whether a DIFC, a cell length
+        or a scale is held must ask this: a row moved only through a tie is not
+        in ``free_paths`` and is not held.
+        """
+        return self._moving_scoped()
 
     def x0(self) -> np.ndarray:
         return self._x0.copy()
@@ -2292,14 +2998,17 @@ class MultiParameterTable:
 
         :meth:`ParameterTable.free_values` across the stack (WP-1341).  Each
         combined path is read from the pattern that owns it, and a shared
-        one from pattern 0, whose value scale is 1 (WP-1131), which is
-        where the joint result reads a shared row's value too.
+        one from pattern 0 in the shared column's unit (:meth:`column_scale`),
+        which is where the joint result reads a shared row's value too.
         """
         decoded = self.decode(np.asarray(theta, dtype=np.float64))
         out = []
         for p in self.free_paths:
-            h = self._owner(p) or 0
-            out.append(float(decoded[h][self._unscope(h, p)]))
+            h = self._owner(p)
+            if h is None:
+                out.append(float(decoded[0][p]) / self.column_scale(p))
+            else:
+                out.append(float(decoded[h][self._unscope(h, p)]))
         return out
 
     def commit(self, theta: np.ndarray) -> np.ndarray | None:
@@ -2337,19 +3046,47 @@ class MultiParameterTable:
                                             else chart)
         return combined
 
-    def apply_to_models(self) -> None:
-        """Each pattern's table into its own model copies.
+    def no_room(self, path: str) -> str:
+        """:meth:`ParameterTable.no_room` for a joint column, read from a
+        pattern whose own table leaves the row none, else from the first that
+        holds it."""
+        held = [(h, self._unscope(h, path)) for h in range(len(self.tables))]
+        held = [(h, p) for h, p in held if p in self.tables[h].free_paths]
+        for h, p in held:
+            lo, hi = self.tables[h].free_bounds()[p]
+            if lo >= hi:
+                break
+        else:
+            h, p = held[0]
+        return f"in pattern {h}, {self.tables[h].no_room(p)}"
 
-        A parametric or expression target the coefficients put past its own
-        bounds is written at the bound it crossed (``clamp``): the fit
-        finishes, and ``PARAMETRIC_OUT_OF_RANGE`` reports the value the
-        equation gave it, which this table keeps (WP-1325).
-        """
-        for h, table in enumerate(self.tables):
-            targets = {r.target for r in (*self.parametric, *self.expressions)
-                       if h in r.patterns}
-            table.apply_to_models(self.structures[h], self.instruments[h],
-                                  clamp=targets)
+    def equation_targets(self, h: int) -> set[str]:
+        """The rows a declared parametric equation sets in pattern ``h``."""
+        return {r.target for r in (*self.parametric, *self.expressions)
+                if h in r.patterns}
+
+    def _refuse_past_limits(self, h: int, before: dict[str, float]) -> None:
+        """:meth:`ParameterTable.refuse_past_limits` for an edit of pattern
+        ``h``.  A declared equation's target is taken, as its start is: an
+        equation may cross a limit in some patterns, and
+        ``PARAMETRIC_OUT_OF_RANGE`` names them."""
+        table = self.tables[h]
+        taken = self.equation_targets(h)
+        for block in table.derived:
+            if taken.intersection(block.outputs):
+                taken.update(block.outputs)       # a cubic b and c beside a
+        table.refuse_past_limits({**before, **{
+            e.path: e.value for e in table.past_limits()
+            if e.path in taken or (e.tie is not None and any(
+                p in taken for p, _ in e.tie.terms))}})
+
+    def apply_to_models(self) -> None:
+        """Each pattern's table into its own model copies, a computed row past
+        its own bounds at the bound it crossed
+        (:meth:`ParameterTable.apply_to_models`)."""
+        for table, structure, instrument in zip(
+                self.tables, self.structures, self.instruments, strict=True):
+            table.apply_to_models(structure, instrument)
 
     def reframe_moments(self) -> list[str]:
         """:meth:`ParameterTable.reframe_moments` per pattern, at a stage start.

@@ -23,8 +23,8 @@ import {
   type SyncState,
 } from "./sync";
 
-const DOC = 'rxt 1\nproject "lab6"\nmode rietveld\n';
-const MOVED = 'rxt 1\nproject "lab6"\nmode lebail\n';
+const DOC = 'rxt 2\nproject "lab6"\nmode rietveld\n';
+const MOVED = 'rxt 2\nproject "lab6"\nmode lebail\n';
 
 /** Fold a script of events, so a test reads as the sequence it is about. */
 function run(events: SyncEvent[], from: SyncState = initial()): SyncState {
@@ -206,6 +206,30 @@ describe("apply", () => {
     expect(state.revision).toBe("r2");
     expect(state.notice).toBe("applied 1 change(s)");
     expect(canApply(state)).toBe(false);
+  });
+
+  /** Sent as MOVED, then typed into before the answer comes. */
+  const typedOn = (how: "current" | "stale" | undefined, buffer = MOVED + "limits 3 60\n") =>
+    run([{ kind: "edited", text: MOVED }, { kind: "applying" }, { kind: "edited", text: buffer },
+         { kind: "applied", text: MOVED + "# drawn\n", revision: "r2", verbs: ["v"], typedOn: how }],
+        loaded());
+
+  it("keeps what was typed since the text went, as an edit of the new rendering (WP-2378)", () => {
+    const state = typedOn("current");
+    expect(state).toMatchObject({ phase: "dirty", stale: false, revision: "r2",
+                                  buffer: MOVED + "limits 3 60\n", base: MOVED + "# drawn\n" });
+    expect(canApply(state)).toBe(true);
+  });
+
+  it("keeps it stale where the sent text no longer reads as the project (WP-2378)", () => {
+    const state = typedOn("stale");
+    expect(state).toMatchObject({ stale: true, notice: STALE_NOTICE, revision: "r1",
+                                  buffer: MOVED + "limits 3 60\n" });
+    expect(canApply(state)).toBe(false);
+  });
+
+  it("is clean where what was typed is the new rendering", () => {
+    expect(typedOn("stale", MOVED + "# drawn\n")).toMatchObject({ phase: "clean", stale: false });
   });
 
   it("re-applies cleanly after a conflict was resolved by re-reading", () => {

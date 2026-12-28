@@ -18,7 +18,7 @@ import time
 import pytest
 
 import rietx as rx
-from rietx.examples import build_example
+from rietx.examples import build_example, examples_dir
 from rietx.gui import GuiSession
 from rietx.gui import method as method_mod
 from rietx.gui import textdoc as td
@@ -36,10 +36,11 @@ from rietx.schemas.structure import (
     lebail_scaffold,
 )
 from rietx.strategy.staged import resolve_plan
+from rietx.viz.compare import STANDARD_BY_KEY
 
 pytestmark = pytest.mark.xdist_group("gui-method")
 
-TOGETHER = {"kind": "stage", "stage": {"name": "cycle", "turn_on": []}}
+TOGETHER = {"kind": "fit", "ticked": True}
 CELL = {"space_group": "P 63/m", "cell": {"a": 9.37, "c": 6.88}}
 
 
@@ -50,10 +51,13 @@ def built(tmp_path_factory):
 
 @pytest.fixture(scope="module")
 def fitted(built, tmp_path_factory):
-    """``fap`` fitted once by Rietveld with the example's own plan."""
+    """``fap`` fitted once by Rietveld with its standard's plan, which is no preset."""
     root = tmp_path_factory.mktemp("method-fitted") / "fap.rex"
     shutil.copytree(built, root)
     session = _session(root, tmp_path_factory.mktemp("method-state"))
+    session.project.doc.plan = PlanSpec.from_plan(
+        STANDARD_BY_KEY["fap"].build(examples_dir()).plan)
+    session.project.save()
     _run(session)
     session.close()
     return root
@@ -80,7 +84,7 @@ def _session(root, state) -> GuiSession:
 
 
 def _run(session, body=None) -> dict:
-    session.run(body or {"kind": "fit", "refit": "stages"})
+    session.run(body or {"kind": "fit", "staged": True})
     deadline = time.monotonic() + 300
     while session.run_state()["state"] != "idle":
         assert time.monotonic() < deadline, "run never returned to idle"
@@ -163,14 +167,14 @@ def test_the_placeholder_is_told_from_a_one_carbon_structure():
 # the round trip
 # ----------------------------------------------------------------------
 def test_a_round_trip_moves_no_atom_and_returns_to_the_rietveld_answer(opened, fitted):
-    """Acceptance 1 and 2.  ``fap`` carries an edited plan, so both methods run
+    """Acceptance 1 and 2.  ``fitted`` stores an edited plan, so both methods run
     it and no preset's stages move a parameter the other leaves (the 4.9 esd
     row of the WP's table).  0.1 esd is the WP's bar; 0.016 was measured."""
     session = opened(fitted)
     first = _rows(session)
     esd = session.project.history[session.project.refinement._head_id].metrics.stderr
     atoms, plan = _atoms(session), session.project.doc.plan
-    ticked = {p for p, r in first.items() if r.vary
+    ticked = {p for p, r in first.items() if r.free
               and (".atoms." in p or p == "phases.0.scale")}
     assert len(ticked) == 8
 
@@ -180,15 +184,15 @@ def test_a_round_trip_moves_no_atom_and_returns_to_the_rietveld_answer(opened, f
     assert session.project.doc.mode == "rietveld"
     _run(session)
     assert _atoms(session) == atoms
-    assert not any(_rows(session)[p].vary for p in ticked)
+    assert not any(_rows(session)[p].free for p in ticked)
 
     out = _switch(session, "rietveld")
     assert out["restored_from"] is None and set(out["ticks"]) == ticked
     assert _atoms(session) == atoms
-    assert {p for p, r in _rows(session).items() if r.vary} >= ticked
+    assert {p for p, r in _rows(session).items() if r.free} >= ticked
     # the Together run refines exactly the ticked rows
     assert _run(session, TOGETHER)["moves"]["n_free"] == sum(
-        r.vary for r in first.values())
+        r.free for r in first.values())
     _run(session)
     assert session.project.doc.plan == plan
     second = _rows(session)
@@ -204,7 +208,7 @@ def test_a_switch_with_the_ticks_still_on_commits_one_node(opened, fitted):
     free = session.params()["n_free"]
     _switch(session, "pawley")
     # the stored ticks stay, and no count calls them free
-    assert _rows(session)["phases.0.scale"].vary
+    assert _rows(session)["phases.0.scale"].free
     assert session.params()["n_free"] == free - 8
     out = _switch(session, "rietveld")
     assert out["ticks"] == [] and len(session.project.history) == n + 2
@@ -214,14 +218,46 @@ def test_a_switch_with_the_ticks_still_on_commits_one_node(opened, fitted):
     assert len(session.project.history) == n + 2
 
 
+def test_clearing_a_box_a_plan_ticked_stops_the_row_refining(opened, fitted):
+    """The plan freed it and nobody set it, so ``None`` alone changed nothing."""
+    session = opened(fitted)
+    path = "phases.0.cell.a"
+    row = _rows(session)[path]
+    assert row.free and row.vary is None
+    n = len(session.project.history)
+    changed = session.params_patch({"vary": {path: False}})["changed"]
+    assert changed["vary"][path]
+    row = _rows(session)[path]
+    assert not row.free and row.vary is None     # left to the plan, not fixed
+    assert len(session.project.history) == n + 1
+    _run(session, TOGETHER)
+    assert not _rows(session)[path].free
+
+
+def test_clearing_a_filters_boxes_leaves_a_padlocked_row_fixed(opened, fitted):
+    session = opened(fitted)
+    ref, path = session.project.refinement, "phases.0.cell.a"
+    ref.hold(path)
+    changed = session.params_patch({"vary": {"phases.*": False}})["changed"]
+    assert "phases.0.scale" in changed["vary"]["phases.*"]
+    assert path not in changed["vary"]["phases.*"]
+    row = _rows(session)[path]
+    assert row.vary is False and row.held
+
+
 def test_a_row_held_since_is_not_ticked_again(opened, fitted):
     session = opened(fitted)
     ref = session.project.refinement
     _switch(session, "pawley")
+    # untick the displacements and leave them to the plan, then fix one
+    # (WP-2341: ``False`` is a fix, so a row unticked but not fixed is one
+    # set ``False`` and back to ``None``)
     ref.set_vary("phases.0.atoms.*.biso", False)
-    ref.hold("phases.0.atoms.0.biso")
+    ref.set_vary("phases.0.atoms.*.biso", None)
+    ref.hold("phases.0.atoms.CA1.biso")
     out = _switch(session, "rietveld")
-    assert out["ticks"] == [f"phases.0.atoms.{j}.biso" for j in range(1, 7)]
+    assert out["ticks"] == sorted(
+        f"phases.0.atoms.{a.label}.biso" for a in ref.structure.phases[0].atoms[1:])
 
 
 # ----------------------------------------------------------------------
@@ -233,7 +269,7 @@ def test_switching_back_after_an_adopt_restores_the_structure(opened, fitted):
     ref = session.project.refinement
     before, source = ref.structure.model_copy(deep=True), ref._head_id
     ticked = {p for p, r in _rows(session).items()
-              if r.vary and p.startswith("phases.")}
+              if r.free and p.startswith("phases.")}
     adopted = _adopt(session)
     assert adopted["mode"] == "pawley"
     assert session.project.doc.mode == "rietveld"
@@ -252,7 +288,7 @@ def test_switching_back_after_an_adopt_restores_the_structure(opened, fitted):
     assert ref.structure.model_dump() == before.model_dump()
     assert ref.instrument.model_dump() == instrument
     assert {p for p, r in _rows(session).items()
-            if r.vary and p.startswith("phases.")} >= ticked
+            if r.free and p.startswith("phases.")} >= ticked
 
 
 def test_a_phase_added_after_the_adopt_stays_when_the_structure_returns(
@@ -346,7 +382,7 @@ def test_no_route_fits_the_placeholder_by_rietveld(opened, built):
     session.project.doc.mode = "rietveld"   # an older project, or a checkout
     for kind in ("fit", "stage", "series", "series_first"):
         _refused(lambda k=kind: session.run({"kind": k, **(
-            {"stage": TOGETHER["stage"]} if k == "stage" else {})}), code="NO_ATOMS")
+            {"stage": {"name": "cycle", "turn_on": []}} if k == "stage" else {})}), code="NO_ATOMS")
     # the switch is the way out: its structure is in the history
     assert _switch(session, "rietveld")["restored_from"] == "n0000"
 
@@ -544,6 +580,15 @@ def test_an_export_asks_the_phases_for_atoms(opened, built, tmp_path):
     refusal = _refused(lambda: session.export("gsas2", {"preview": True}),
                        code="EXPORT_UNAVAILABLE", status=409)
     assert "'indexed'" in refusal.message
+    # the drawing keeps the cell, and leaves the placeholder out
+    drawn = session.structure3d(0)
+    assert drawn["atoms"] == [] and drawn["edges"]
+    assert drawn["note"] == "No atoms"
+    # extracted intensities are the phase's own, and its atom still is not
+    phases = session.project.refinement.structure.phases
+    phases[-1] = phases[-1].model_copy(update={"intensities": "extracted"})
+    _refused(lambda: session.export("gsas2", {"preview": True}),
+             code="EXPORT_UNAVAILABLE", status=409)
 
 
 def test_a_refusal_part_way_leaves_everything_as_it_was(opened, fitted, monkeypatch):
@@ -553,13 +598,16 @@ def test_a_refusal_part_way_leaves_everything_as_it_was(opened, fitted, monkeypa
 
     session = opened(fitted)
     session.project_patch({"mode": "pawley"})
+    # unticked and left to the plan, so the switch back ticks it again
+    # (WP-2341: ``False`` alone would fix it, and a fixed row is not ticked)
     session.project.refinement.set_vary("phases.0.scale", False)
+    session.project.refinement.set_vary("phases.0.scale", None)
     before = _state(session)
 
     def refuse(self, *a, **k):
         raise ValueError("refused for the test")
 
-    monkeypatch.setattr(Refinement, "set_vary", refuse)
+    monkeypatch.setattr(Refinement, "_free_again", refuse)
     monkeypatch.setattr(method_mod, "ticks", lambda *a, **k: ["phases.0.scale"])
     _refused(lambda: _switch(session, "rietveld"), where=["phases.0.scale"])
     assert _state(session) == before
@@ -583,3 +631,74 @@ def test_the_route_refuses_mid_run_before_it_reads_the_body(opened, built):
     assert _state(session) == before
     out = route(session, {}, {"phase": 0, "method": "pawley"})
     assert out["api_call"] == "session.set_phase_method(0, 'pawley')"
+
+
+def test_the_structure_route_names_the_placeholder_and_no_other_atom(opened, built):
+    """The Parameters panel leaves the rows under these paths out (WP-2004)."""
+    session = opened(built)
+    assert session.structure()["placeholders"] == []
+    _adopt(session)
+    n = len(session.project.refinement.structure.phases)
+    assert session.structure()["placeholders"] == [f"phases.{n - 1}.atoms.X"]
+
+
+def test_a_stored_preset_follows_the_geometry_and_an_edited_plan_does_not(opened, built):
+    """#1409 item 7: a Rietveld preset stored on a flat plate frees the specimen
+    displacement, and on a capillary the zero.  Left as stored it fits the other
+    geometry's offset: 145 ppm on this specimen's cell, 20 of its esds."""
+    session = opened(built)
+    p = session.project
+    flat = _preset("mccusker_default", "rietveld", "bragg_brentano")
+    capillary = _preset("mccusker_default", "rietveld", "debye_scherrer")
+    assert flat != capillary
+
+    def set_geometry(**geometry):
+        body = p.refinement.instrument.model_dump(mode="json")
+        body["geometry"] = geometry
+        return session.instrument_patch({"instrument": body})["plan"]
+
+    session.plan_put({"preset": "mccusker_default"})
+    root = p.refinement._head_id
+    assert p.refinement.instrument.geometry.kind == "bragg_brentano"
+    assert p.doc.plan == flat
+    assert set_geometry(kind="debye_scherrer") == "mccusker_default"
+    assert p.doc.plan == capillary
+    assert session.plan()["preset"] == "mccusker_default"
+    stored = json.loads((p.path / "project.json").read_text(encoding="utf-8"))
+    assert PlanSpec.model_validate(stored["plan"]) == capillary
+    # a checkout across the edit takes the plan back with the geometry
+    session.history_checkout({"node_id": root})
+    assert p.doc.plan == flat
+
+    edited = flat.model_copy(update={"stages": flat.stages[:-1]})
+    for plan in (edited, None):
+        p.doc.plan = plan
+        assert set_geometry(kind="debye_scherrer") is None
+        assert p.doc.plan == plan
+        session.history_checkout({"node_id": root})
+        assert p.doc.plan == plan
+
+
+@pytest.mark.parametrize("before, after", [("bragg_brentano", "debye_scherrer"),
+                                           ("debye_scherrer", "bragg_brentano")])
+def test_a_geometry_change_keeps_the_preset_a_switch_back_returns_to(
+        opened, built, before, after):
+    """The Rietveld preset a Pawley switch set aside survives a geometry change,
+    and comes back expanded for the new geometry."""
+    session = opened(built)
+    p = session.project
+    radius = p.refinement.instrument.geometry.goniometer_radius_mm
+
+    def set_geometry(kind):
+        body = p.refinement.instrument.model_dump(mode="json")
+        body["geometry"] = {"kind": kind, "goniometer_radius_mm": radius}
+        session.instrument_patch({"instrument": body})
+
+    set_geometry(before)
+    session.plan_put({"preset": "mccusker_structural"})
+    _switch(session, "pawley")
+    set_geometry(after)
+    assert p.doc.plan == _preset("mccusker_default", "pawley", after)
+    assert p.doc.ui[method_mod.PLAN_KEY] == "mccusker_structural"
+    _switch(session, "rietveld")
+    assert p.doc.plan == _preset("mccusker_structural", "rietveld", after)

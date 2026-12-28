@@ -300,13 +300,13 @@ def largest_gap(series) -> float | None:
     return max(sized) if sized else None
 
 
-def _series_setup(refit: str, n: int, ppm: float):
+def _series_setup(staged: bool | None, n: int, ppm: float):
     from test_acceptance_qpa_roundrobin import qpa_plan
 
     patterns = [_trigger_pattern(seed=2000 + i, drift=i * ppm * 1e-6)
                 for i in range(n)]
     structure, instrument = _trigger_cold(patterns[0])
-    return patterns, structure, instrument, qpa_plan(), refit
+    return patterns, structure, instrument, qpa_plan(), staged
 
 
 def _collapsed_globs(plan) -> list[str]:
@@ -319,7 +319,7 @@ def _collapsed_globs(plan) -> list[str]:
 def _run_arm(arm: str, setup, direction: str) -> ArmRun:
     from rietx.sequential import refine_sequential
 
-    patterns, structure, instrument, plan, refit = setup
+    patterns, structure, instrument, plan, staged = setup
     if arm == "copy":
         pred = _Predictor()
         prepare = None
@@ -362,7 +362,7 @@ def _run_arm(arm: str, setup, direction: str) -> ArmRun:
         series = refine_sequential(patterns,
                                    structure.model_copy(deep=True),
                                    instrument.model_copy(deep=True),
-                                   plan=plan, refit=refit, direction=direction,
+                                   plan=plan, staged=staged, direction=direction,
                                    prepare=prepare, events=collect)
         wall = time.perf_counter() - t0
 
@@ -443,7 +443,7 @@ def _wasted(run: ArmRun) -> float:
 
     Every rung but the last one a pattern ran: the escalation happened because
     the fence rejected what came before, so that wall bought nothing.  This is
-    the quantity a predictor is bidding for, and on the ``refit="single"``
+    the quantity a predictor is bidding for, and on the ``staged=None``
     trigger series it is most of the band."""
     return sum(sum(row[7][:-1]) for row in run.per_pattern if len(row[7]) > 1)
 
@@ -509,7 +509,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--arms", default="copy,secant,tangent",
                     help="comma-separated: copy, secant, tangent")
     ap.add_argument("--repeats", type=int, default=3)
-    ap.add_argument("--refit", default="single", choices=("single", "stages"))
+    ap.add_argument("--staged", action="store_true", default=None)
     ap.add_argument("--direction", default="forward",
                     choices=("forward", "backward", "both"))
     ap.add_argument("--patterns", type=int, default=10)
@@ -520,10 +520,10 @@ def main(argv: list[str] | None = None) -> int:
     arms = [a.strip() for a in args.arms.split(",") if a.strip()]
     print(_header(args.repeats))
     print(f"trigger-shaped series (simulated): {args.patterns} patterns, "
-          f"{args.ppm:g} ppm/step ramp, refit={args.refit!r}, "
+          f"{args.ppm:g} ppm/step ramp, staged={args.staged!r}, "
           f"direction={args.direction!r}")
 
-    setup = _series_setup(args.refit, args.patterns, args.ppm)
+    setup = _series_setup(args.staged, args.patterns, args.ppm)
     base: ArmRun | None = None
     for arm in arms:
         runs = [_run_arm(arm, setup, args.direction) for _ in range(args.repeats)]

@@ -90,7 +90,7 @@ body[data-run="closed"] #run, body[data-run="closed"] #grip-list
 body[data-run="closed"] #runs { flex:1 1 auto; border-right:0; }
 /* Stacked, which is the same two panes and the same seam turned through a
    right angle (WP-1438). 859 px is where side by side stops being possible:
-   the list's 71ch floor measured 513 px at this font, its own border 1, the
+   the list's floor measured 513 px at this font, its own border 1, the
    grip 5, and the run pane keeps 340 for the picture. Below it the old page
    gave the list its declared 578 px and the run pane whatever was left, which
    at 420 px was nothing at all and 863 px of horizontal document scroll.

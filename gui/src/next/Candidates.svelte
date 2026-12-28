@@ -15,16 +15,16 @@
    * loud"). Then the candidates, ranked by rietx, each a row with its
    * relation to another marked rather than merged (calls 7, 8). A row chooses
    * the candidate and draws its lines on the Pattern graph (call 9). Never a
-   * confident singleton: the list is the answer, and the gate's pick is said
-   * in Judge beside Adopt (`src/rietx/indexing/CLAUDE.md`).
+   * confident singleton: the list is the answer, and no row is marked as
+   * rietx's pick (the maintainer, 2026-12-22).
    *
    * Judge (calls 10-12, 17). One candidate's evidence: its cell with esds,
    * its relation to another row, the grade and its caveats in words (a
    * refuting one in the danger colour), the Pawley check, every figure of
    * merit with its blind spot a click away, and the engines that found it.
    * Screen extinctions ranks the extinction classes by ΔBIC; a refuted class
-   * stays, muted, as evidence, and "rietx's pick" marks the class the gate
-   * names. A class offers its space groups, its representative first. Adopt
+   * stays, muted, as evidence. A class offers its space groups, its
+   * representative first. Adopt
    * takes any candidate (the maintainer's ruling B, 2026-11-08) with its
    * grade and caveats beside it, and is pending until Apply, which adopts the
    * cell as a Pawley start (the maintainer, 2026-11-23: Pawley is the
@@ -54,8 +54,9 @@
   import type { CandidateOverlay } from "../lib/plot";
   import { levelWord } from "../lib/report";
   import type { RunState } from "../lib/stream";
-  import { serverScript, type Say } from "./console";
+  import { structureScript, type Say } from "./console";
   import { tip } from "../lib/keys";
+  import { escapeDrops } from "../lib/typedbox";
 
   let {
     step = 2,
@@ -107,7 +108,10 @@
 
   const candidates = $derived<Candidate[]>(answer?.result?.candidates ?? []);
   const verdicts = $derived<AdoptVerdict[]>(answer?.adopt ?? []);
-  const indexing = $derived(busy && run?.run?.kind === "index");
+  /** `run` describes a run in flight. While the next one is only asked for,
+   *  `busy` is true and `run` is still the last one's. */
+  const live = $derived(run?.state === "running" || run?.state === "cancelling");
+  const indexing = $derived(live && run?.run?.kind === "index");
   const shortlists = $derived(foldSnapshots(snapshots));
 
   onMount(async () => {
@@ -150,9 +154,9 @@
   /** the last extinction screen, about one candidate (`extinction.candidate`) */
   let extinction = $state.raw<any>(null);
   const screen = $derived(extinction?.candidate === chosen ? extinction?.result ?? null : null);
-  const screening = $derived(busy && run?.run?.kind === "extinction");
-  /** the class and the space group chosen; until then the gate's pick and
-   *  its representative (calls 10, 12) */
+  const screening = $derived(live && run?.run?.kind === "extinction");
+  /** the class and the space group chosen; until then the first class not
+   *  refuted and its representative (calls 10, 12) */
   let chosenClass = $state<number | null>(null);
   let chosenGroup = $state<string | null>(null);
   /** Adopt pressed and not yet applied: the space group it will adopt in */
@@ -179,7 +183,7 @@
       || (x.c.screened ? x.c.delta_bic : Infinity) - (y.c.screened ? y.c.delta_bic : Infinity));
   });
   const activeClass = $derived<number | null>(chosenClass
-    ?? (screen ? extinction?.best ?? classOrder.find((x: any) => !x.c.refuted)?.k ?? null : null));
+    ?? classOrder.find((x: any) => !x.c.refuted)?.k ?? null);
   const activeGroups = $derived.by<string[]>(() => {
     const cls = activeClass === null ? null : screen?.candidates?.[activeClass];
     if (!cls) return [];
@@ -200,8 +204,8 @@
   async function screenExtinctions(i: number) {
     failure = "";
     try {
-      await api.screenExtinctions(i);
-      say("call", `screen = rx.determine_extinction_symbol(data, result.candidates[${i}], instrument)`, null);
+      const run: any = await api.screenExtinctions(i);
+      say("call", run.api_call, null);
     } catch (exc) {
       failure = (exc as Error).message;
     }
@@ -213,7 +217,11 @@
     try {
       // Pawley is the structure-free default (the maintainer, 2026-11-23)
       const a = await api.adoptCandidate(pending.index, pending.group ?? undefined, "pawley");
-      if (a?.api_call) say("call", a.api_call, serverScript(a.api_call));
+      // the candidate is this window's, so the script carries the cell adopted
+      if (a?.api_call) {
+        say("call", a.api_call, structureScript(a.structure));
+        for (const line of a.calls ?? []) say("call", line);
+      }
       pending = null;
       onadopted();
     } catch (exc) {
@@ -301,9 +309,15 @@
 
   let draft = $state<IndexingControls | null>(null);
   let formError = $state("");
+  /** Saves on their way, sent one at a time so the last press is the one the
+   *  server keeps. Until all are answered the form holds what was pressed: an
+   *  earlier answer would put a later press back (WP-2378). */
+  let saving = $state(0);
+  let wire: Promise<unknown> = Promise.resolve();
   $effect(() => {
     // re-synced from the document whenever it moves, refusals included
-    draft = doc ? clone(controlsFromDoc(doc)) : null;
+    const held = doc;
+    if (!saving) draft = held ? clone(controlsFromDoc(held)) : null;
   });
 
   const caps = $derived(capabilities ?? {});
@@ -328,15 +342,23 @@
     return l[0].toUpperCase() + l.slice(1);
   };
 
-  async function commit() {
+  function commit() {
     if (!draft) return;
     formError = "";
+    saving += 1;
+    const pressed = clone(draft);
+    wire = wire.then(() => save(pressed));
+  }
+
+  async function save(indexing: IndexingControls) {
     try {
-      onproject(await api.patchProject({ indexing: draft }));
+      onproject(await api.patchProject({ indexing }));
     } catch (exc) {
       formError = (exc as Error).message;
       // the document the server kept re-syncs the form
       try { onproject(await api.project()); } catch { /* the next head move does */ }
+    } finally {
+      saving -= 1;
     }
   }
 
@@ -422,10 +444,12 @@
   async function startIndex() {
     failure = "";
     try {
+      // the settings pressed just before are on their way: the search reads them
+      await wire;
       const sent = [...asked];
-      await api.index();
+      const run: any = await api.index();
       runAsked = sent;
-      say("call", "result = rx.index_pattern(peaks, data=data, instrument=instrument)", null);
+      say("call", run.api_call, null);
     } catch (exc) {
       failure = (exc as Error).message;
     }
@@ -552,7 +576,7 @@
         <div class="field">
           <span class="label"><Help for={searchHelp(field("max_volume"))}>Largest volume</Help></span>
           <input class="num" inputmode="decimal" placeholder="from data" disabled={busy}
-            aria-label="Largest cell volume" value={draft.search.max_volume ?? ""}
+            aria-label="Largest cell volume" use:escapeDrops value={draft.search.max_volume ?? ""}
             onchange={(ev) => setSearch("max_volume", numOrNull((ev.currentTarget as HTMLInputElement).value))}
             title="Search no cell larger than this volume" />
           <span class="u">Å³</span>
@@ -589,7 +613,7 @@
             <div class="field">
               <span class="label"><Help for={searchHelp(field(name))}>{label(name)}</Help></span>
               <input class="num" inputmode="decimal" disabled={busy} value={v ?? ""}
-                placeholder={field(name).optional ? "default" : undefined} aria-label={label(name)}
+                placeholder={field(name).optional ? "default" : undefined} aria-label={label(name)} use:escapeDrops
                 onchange={(ev) => setSearch(name, numOrNull((ev.currentTarget as HTMLInputElement).value)
                   ?? (field(name).optional ? null : v))} title="Set this limit. Empty uses the default." />
             </div>
@@ -612,14 +636,14 @@
           <div class="field">
             <span class="label"><Help for={searchHelp(field("check_top"))}>{label("check_top")}</Help></span>
             <input class="num" inputmode="numeric" disabled={busy} placeholder="default"
-              aria-label={label("check_top")} value={draft.check_top ?? ""}
+              aria-label={label("check_top")} use:escapeDrops value={draft.check_top ?? ""}
               onchange={(ev) => { draft!.check_top = numOrNull((ev.currentTarget as HTMLInputElement).value);
                                   void commit(); }} title="Set how many of the best cells to check" />
           </div>
           <div class="field">
             <span class="label"><Help for={searchHelp(field("formula"))}>{label("formula")}</Help></span>
             <input class="text" spellcheck="false" disabled={busy} placeholder="none"
-              aria-label="Formula" value={draft.formula ?? ""}
+              aria-label="Formula" use:escapeDrops value={draft.formula ?? ""}
               onchange={(ev) => { setFormula(draft!, (ev.currentTarget as HTMLInputElement).value);
                                   void commit(); }}
                                   title="Give the sample's formula, to judge each cell's volume" />
@@ -627,7 +651,7 @@
           <div class="field">
             <span class="label"><Help for={searchHelp(field("temperature"))}>{label("temperature")}</Help></span>
             <input class="num" inputmode="decimal" disabled={busy || draft.formula === null}
-              placeholder="default" aria-label={label("temperature")} value={draft.temperature ?? ""}
+              placeholder="default" aria-label={label("temperature")} use:escapeDrops value={draft.temperature ?? ""}
               onchange={(ev) => { draft!.temperature = numOrNull((ev.currentTarget as HTMLInputElement).value);
                                   void commit(); }} title="Set the temperature the pattern was measured at" />
           </div>
@@ -863,7 +887,7 @@
               <!-- a refuted class stays, muted, as evidence (call 17) -->
               <tr class:off={cls.refuted} class:sel={activeClass === k} data-class={k}
                 onclick={() => { chosenClass = k; chosenGroup = null; pending = null; }}>
-                <td><SpaceGroup symbol={cls.symbol} />{#if extinction?.best === k}<span class="mark">rietx's pick</span>{/if}</td>
+                <td><SpaceGroup symbol={cls.symbol} /></td>
                 <td class="r num">{cls.screened ? cls.delta_bic.toFixed(1) : "–"}</td>
                 <td class="r num">{#if cls.n_absent}{cls.screened ? cls.n_testable ?? "–" : "–"}<span
                   class="u">{" "}of {cls.n_absent}</span>{:else}–{/if}</td>
@@ -905,11 +929,11 @@
       {:else}
         <button disabled={busy} onclick={() => (pending = { index: i, group: activeGroup })} title="Choose this cell. Nothing changes until you apply it."
           >Adopt as a Pawley start</button>
-        <!-- the grade and its caveats beside Adopt, and the gate's own
-             sentence a click away (ruling B, WP-2124) -->
-        <span class="why">{#if verdicts[i]?.picked}rietx's pick, grade {c.confidence}{:else}<Help
+        <!-- the grade and its caveats beside Adopt, and the sentence an
+             adoption records a click away (ruling B, WP-2124) -->
+        <span class="why"><Help
           text={verdicts[i]?.why || "The grade and its caveats are recorded with the adoption."}
-          >Grade {c.confidence}{c.confidence_caveats.length ? `: ${c.confidence_caveats.map(caveat).join(", ")}` : ""}</Help>{/if}</span>
+          >Grade {c.confidence}{c.confidence_caveats.length ? `: ${c.confidence_caveats.map(caveat).join(", ")}` : ""}</Help></span>
       {/if}
     </div>
   {/if}
@@ -1309,12 +1333,6 @@
 
   .classes tr.off td {
     color: var(--muted);
-  }
-
-  /* "rietx's pick": the gate's class, in the accent's text role */
-  .mark {
-    margin-left: 8px;
-    color: var(--accent-ink);
   }
 
   .sgs {

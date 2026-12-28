@@ -67,6 +67,7 @@ from ...schemas.pattern import PatternData
 from .base import (
     PatternFormat,
     ascending,
+    divergence_slit,
     head,
     looks_binary,
     pattern_data,
@@ -187,8 +188,12 @@ def read_udf(path: str | Path, *,
     sigma = sigma_by_arithmetic(y, None, "", path=p, diagnostics=diagnostics)
     tt, y, sig = ascending(two_theta, y, sigma, path=p, fmt=UDF,
                            diagnostics=diagnostics)
+    # ``DivergenceSlit,Fixed, 1/2,/`` in every real file seen
+    slit = keys.get("DivergenceSlit", "").partition(",")[0].strip().lower()
     return pattern_data(
         p, tt, y, sig, source_file=p.name, format="udf",
+        **divergence_slit(slit if slit in {"fixed", "automatic"} else None,
+                          path=p, field="DivergenceSlit", diagnostics=diagnostics),
         title=keys.get("Title1") or None, sample=keys.get("SampleIdent") or None,
         anode=keys.get("Anode") or None,
         wavelength=keys.get("LabdaAlpha1") or None,
@@ -202,7 +207,7 @@ def looks_udf(p: Path) -> bool:
     the 19-key vocabulary: the vendorable fixture carries five keys and is a
     legal file, so a vocabulary test would reject the only fixture that can
     ship.  A real header is under 700 bytes, so both keys are always inside
-    ``head()``'s 4 kB.
+    ``head()``'s 64 kB.
     """
     h = head(p)
     if looks_binary(h):

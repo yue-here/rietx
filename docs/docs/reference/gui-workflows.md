@@ -122,16 +122,14 @@ cell from its partner` says how much more pattern would separate them.
 
 `Screen extinctions` fills the `Space group` table: one row per extinction class,
 its ΔBIC, how many groups were tested, and its groups. A class the data refutes
-stays, muted, and its `refuted` names the reflections that refute it. The class
-the gate picks carries `rietx's pick`. The teaching point is the package's own.
-The extinction symbol is what a powder measures, and a single space group out of
+stays, muted, and its `refuted` names the reflections that refute it. No class is
+marked as an answer. The extinction symbol is what a powder measures, and a single space group out of
 a class is a convention you choose rather than a measurement the table made.
 Choose a class, then a group in it under `Adopt in`.
 
 `Adopt as a Pawley start` turns the candidate into a phase with a cell and no atoms,
-fitted by Pawley. Every candidate can be adopted. Beside the button is
-`rietx's pick` with its grade, or, for any other row, its grade and caveats,
-which the adoption writes into the history node's label. `Apply` adopts it and
+fitted by Pawley. Every candidate can be adopted. Beside the button are the
+candidate's grade and caveats, which the adoption writes into the history node's label. `Apply` adopts it and
 returns to the Refinement workflow.
 
 ## Switching a phase between Rietveld and Pawley
@@ -178,7 +176,9 @@ count, its 2θ range and where its σ comes from. `Sort by` puts the files in th
 order of that axis. A click selects a pattern on every graph, and `↑` and `↓`
 move the selection. Under the table the step warns about what the files
 disagree on: the 2θ range, the step, the wavelength, or files that carry esds
-beside files that do not, which fits the series under two weightings.
+beside files that do not, which fits the series under two weightings. A file
+whose reading needed a correction is named there too, and
+`How the files were read` holds what the reader said.
 
 `Walk` sets the axis's name and the `Order`: `First to last`, `Last to first`, or
 `Both, and compare`. `Refined in each pattern` lists the groups the plan refines;
@@ -221,10 +221,12 @@ joined no median.
 
 ### Results
 
-`Converged` counts the fits. `Largest walk gap` gives the largest disagreement
-between the two walks in esds (the two walks' esds combined), with the value and
-pattern it sits at, and `Largest step` the largest change between neighbours.
-`Plot` beside either draws it on `Trends`. The `Patterns` table gives each
+`Converged` counts the fits. A pattern on which every attempt stopped with an
+error is `failed`, and selecting it gives the reason where the others give their
+warnings. `not fitted` is one a stopped run never reached. `Largest walk gap`
+gives the largest disagreement between the two walks in esds (the two walks' esds
+combined), with the value and pattern it sits at, and `Largest step` the largest
+change between neighbours. `Plot` beside either draws it on `Trends`. The `Patterns` table gives each
 pattern's Rwp, GoF, start and warning count, and a row selects that pattern on
 every graph.
 
@@ -235,7 +237,8 @@ the change in each value between neighbouring patterns, later minus earlier,
 with its size in esds, largest first. No step is called a jump, because what a
 jump is (a transition, a sample shift, a beam dump, a wrong model) depends on
 the sample's history, which no pattern records. `Save table…` writes one row
-per pattern, as File › Export's series table does.
+per pattern the run reached, a failed one included, with every value `Plot` lists, as File ›
+Export's series table does.
 
 A series is saved with its project as you edit it, and opening the project
 brings it back with its last run's answer. [Project and run
@@ -249,7 +252,8 @@ patterns together.
 
 `Trends` draws one small panel per value you plot, sharing the series axis, each
 point with its esd bar. With two walks, filled dots are the first walk and rings
-the second, and a panel's caption says how far the walks differ. The legend's
+the second. A panel's caption says how far the walks differ, in esds, where its
+values have an esd; Rwp, GoF and R<sub>Bragg</sub> have none. The legend's
 `First walk`, `Second walk` and `Lines` are switches. A value refined on only
 some patterns says so, as `7 of 17`, and has points only there. `Plot` adds a
 value, and `×` removes a panel. A click on a point selects its pattern.

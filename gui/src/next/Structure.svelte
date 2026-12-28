@@ -32,6 +32,7 @@
    * "Preview, not refined" as the Pattern graph's does (`gui/STYLE.md` § Layout:
    * a preview never reads as a changed fit).
    */
+  import type { Picked } from "./agent";
   import { type Say } from "./console";
   import { onDestroy, untrack } from "svelte";
 
@@ -66,6 +67,7 @@
     type Scene,
     type View,
   } from "../lib/structure3d";
+  import Choice from "./Choice.svelte";
   import Menu, { type MenuAt, type MenuEntry } from "./Menu.svelte";
   import type { StatusReadout } from "./readout";
   import { structureReadout, structureValues } from "./structure";
@@ -131,6 +133,10 @@
   /** Whether the drawing on screen is at unapplied values. */
   let previewShown = $state(false);
   let ready = $state(false);
+  const MODES: { id: Mode; label: string; title: string }[] = [
+    { id: "ball", label: "Balls", title: "Draw each atom as a ball" },
+    { id: "ellipsoid", label: "Ellipsoids", title: "Draw each atom's displacement ellipsoid" },
+  ];
   let mode = $state<Mode>("ball");
   let phase = $state(0);
   let tolerance = $state(1.15);
@@ -309,7 +315,7 @@
       return;
     }
     const style = getComputedStyle(document.body);
-    const cell = style.getPropertyValue("--accent").trim() || "#c65d0a";
+    const cell = style.getPropertyValue("--accent").trim();
     const built = buildScene(theme === "dark" ? onDarkGround(geometry) : geometry,
                        { mode, hidden, showBoundary, exaggeration, cell, polyhedra: shown,
                          fills: planarRings ? geometry.rings ?? [] : [] });
@@ -349,7 +355,7 @@
       el = el.parentElement;
     }
     const token = getComputedStyle(document.body).getPropertyValue("--bg").trim();
-    return rgb(token || "#fbfaf8");
+    return rgb(token);
   }
 
   /** The a, b, c letters and the selection ring, as DOM over the canvas. */
@@ -433,6 +439,13 @@
 
   function select(atom: AtomId | null) {
     selected = atom;
+  }
+
+  /** The selected atom, for the agent (WP-2401). */
+  export function selectedItems(): Picked[] {
+    if (!geo || selIndex < 0) return [];
+    const site = geo.sites[geo.atoms[selIndex].site];
+    return [{ path: site.path, words: `atom ${site.label}` }];
   }
 
   /** Show the selected atom's environment alone, or end it (WP-1468). */
@@ -649,8 +662,8 @@
 <svelte:window onpointerdown={windowDown} onkeydown={keydown} />
 
 <div class="structgraph">
-  <div class="ghead">
-    <div class="gtitle" title={[previewShown ? "Preview, not refined" : heading,
+  <div class="ghead" data-title-first>
+    <div class="gtitle" class:bare={!!geo && !geo.sites.length} title={[previewShown ? "Preview, not refined" : heading,
       previewError ? `Preview refused: ${previewError}` : "",
       geo && mode === "ellipsoid" ? `ellipsoids at ${pctText(geo.probability)}` : "",
       geo?.note ?? ""].filter(Boolean).join(". ")}>
@@ -680,21 +693,17 @@
             title="Look straight down {axis}"><span class="axis">{axis}</span></button>
         {/each}
       </span>
-      <span class="segmented" role="group" aria-label="Draw atoms as">
-        <button class:on={mode === "ball"} aria-pressed={mode === "ball"} disabled={!geo}
-          onclick={() => (mode = "ball")} title="Draw each atom as a ball">Balls</button>
-        <button class:on={mode === "ellipsoid"} aria-pressed={mode === "ellipsoid"} disabled={!geo}
-          onclick={() => (mode = "ellipsoid")}
-          title="Draw each atom's displacement ellipsoid">Ellipsoids</button>
-      </span>
+      <Choice label="Draw atoms as" options={MODES} value={mode} onchoose={(id) => (mode = id)}
+        disabled={!geo} hint="Choose how the atoms are drawn" />
       <button class="ib" bind:this={viewButton} data-structview aria-label="View" aria-haspopup="menu"
         aria-expanded={!!viewAt} disabled={!geo} onclick={openView} title="Choose how the structure is drawn">
         <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3.5" cy="8" r="1" /><circle cx="8" cy="8" r="1" /><circle cx="12.5" cy="8" r="1" /></svg>
       </button>
     </div>
   </div>
-  {#if geo}
-    <!-- the colour key: each entry a switch (row 76), polyhedra among them (row 77) -->
+  {#if geo && (entries.length || polyEntries.length)}
+    <!-- the colour key, which a phase with no atoms has nothing for (Yue,
+         2026-12-24): each entry a switch (row 76), polyhedra among them (row 77) -->
     <div class="key" role="group" aria-label="Colour key">
       <!-- the atoms' switch is a box heading the species, as the polyhedra's
            heads theirs (Yue, 2026-12-18) -->
@@ -861,6 +870,34 @@
     flex-direction: column;
     height: 100%;
     min-height: 0;
+  }
+
+  /* "No atoms" is read in full, so the heading gives way to it, down to the
+     floor every graph's title has: the line's floor is the two together */
+  .gtitle.bare {
+    display: flex;
+    min-width: 15em;
+  }
+
+  /* where the line needs two rows (`data-title-first` in `lib/foldline.ts`),
+     the title takes the first, with ⋯ at its end as on the Pattern graph */
+  .structgraph > :global(.ghead[data-wraps] > .gctl > :not(.ib)) {
+    order: 1;
+  }
+
+  .structgraph > :global(.ghead[data-wraps] > .gtitle) {
+    flex-basis: calc(100% - 4em);
+  }
+
+  .gtitle.bare > b {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .gtitle.bare > span {
+    flex: none;
   }
 
   .vg {

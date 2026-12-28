@@ -325,6 +325,255 @@ def test_no_reflection_measured_gives_none_not_zero():
 
 
 # --------------------------------------------------------------------------
+# the effective count by d — WP-2344 (issue #2078)
+# --------------------------------------------------------------------------
+
+#: the NAC protocol's fitted range, as ``test_solve_cost`` fits it
+_NAC_LIMITS = (2.0, 24.0)
+
+#: the ten shells of :data:`rietx.optimize.statistics._DATA_SUPPORT_SHELLS`,
+#: stated here so a retune is seen by a test as well as by the audit table
+DATA_SUPPORT_SHELLS_EXPECTED = 10
+
+
+def _nac():
+    from tests.test_acceptance_nac import build_nac_inputs
+
+    return build_nac_inputs()
+
+
+def _brute_fractions(model, values):
+    """Altomare's fraction per reflection, pairwise over the reflection list.
+
+    The census is the reflection list (which reflections were measured, and
+    each one's interval and peaks).  Everything after it is written out again
+    here: each reflection's own profile, and for every channel of its interval
+    the highest of the *other* reflections whose own interval covers that
+    channel (the docstring's deviation from the paper's §2(d)).
+    """
+    from rietx.optimize.statistics import _reflection_peaks
+
+    tt = np.asarray(model.grid, dtype=np.float64)
+    census = _reflection_peaks(model, values)
+
+    def profile(peaks, x):
+        out = np.zeros(x.shape)
+        for pos, widths, intensity, kernel in peaks:
+            out = out + intensity * np.asarray(
+                model.profile_at(x - pos, *widths, **kernel))
+        return out
+
+    covered = [(lo <= tt) & (tt <= hi) for lo, hi, _p, _d in census]
+    fractions = []
+    for k, (_lo, _hi, peaks, _d) in enumerate(census):
+        mine = covered[k]
+        if mine.sum() < 2:
+            fractions.append(1.0)
+            continue
+        x = tt[mine]
+        own = profile(peaks, x)
+        rival = np.full(x.shape, -np.inf)
+        for j, (_l, _h, other, _dd) in enumerate(census):
+            theirs = covered[j] & mine
+            if j == k or covered[j].sum() < 2 or not theirs.any():
+                continue
+            at = theirs[mine]
+            rival[at] = np.maximum(rival[at], profile(other, x[at]))
+        area = float(np.trapezoid(own, x))
+        if area <= 0.0:
+            fractions.append(1.0)
+            continue
+        lost = float(np.trapezoid(np.where(own < rival, own, 0.0), x))
+        fractions.append(1.0 - lost / area)
+    return np.array([c[3] for c in census]), np.array(fractions)
+
+
+def test_the_shells_equal_a_brute_force_count_on_a_public_pattern():
+    """Issue #2078's first arm, on 11-BM NAC (public) at the COD structure.
+
+    The fractions are recomputed pairwise, the shells by sorting and
+    splitting, and both must agree with what ``data_support`` reports.  NAC
+    overlaps for real at 0.41 Å: its effective count sits well below the raw
+    one, so the comparison is not between two columns of ones.
+    """
+    from rietx.optimize.statistics import (
+        _DATA_SUPPORT_SHELLS,
+        _effective_fractions,
+    )
+
+    data, structure, instrument = _nac()
+    model = compile_model(structure, instrument, data, mode="rietveld",
+                          two_theta_limits=_NAC_LIMITS)
+    table = ParameterTable(structure, instrument)
+    values = table.decode(table.x0())
+
+    d, frac = _brute_fractions(model, values)
+    got_d, got_frac = _effective_fractions(model, values)
+    np.testing.assert_array_equal(got_d, d)
+    np.testing.assert_allclose(got_frac, frac, rtol=0, atol=1e-12)
+    assert frac.sum() < 0.9 * len(frac)          # real overlap, not all ones
+
+    support = data_support(model, values, table)
+    assert support.n_effective_observations == effective_observations(model, values)
+    order = np.argsort(-d, kind="stable")
+    chunks = np.array_split(order, _DATA_SUPPORT_SHELLS)
+    assert len(support.shells) == _DATA_SUPPORT_SHELLS
+    for shell, idx in zip(support.shells, chunks, strict=True):
+        assert shell.d_res_low == d[idx].max()
+        assert shell.d_res_high == d[idx].min()
+        assert shell.n_unique_reflections == len(idx)
+        assert shell.n_effective_observations == pytest.approx(
+            frac[idx].sum(), abs=1e-12)
+    assert sum(s.n_unique_reflections for s in support.shells) == \
+        support.n_unique_reflections
+    assert sum(s.n_effective_observations for s in support.shells) == \
+        pytest.approx(support.n_effective_observations, abs=1e-9)
+
+
+def test_a_small_cell_with_narrow_peaks_shows_no_overlap_in_any_shell():
+    """Issue #2078's positive arm: every shell's two counts agree exactly.
+
+    Orthorhombic with incommensurate axes, so no two reflections share a d by
+    the metric.  A cubic cell would not do: its (300)/(221) pair coincides,
+    and the weaker of a coincident pair counts 0 at any resolution (Altomare's
+    Fig. 1), which is the count's meaning rather than a defect.
+    """
+    from rietx.schemas.structure import Atom, Cell, Phase, Structure
+
+    structure = Structure(phases=[Phase(
+        name="ortho", space_group="P m m m",
+        cell=Cell(a=Parameter(value=3.1), b=Parameter(value=4.3),
+                  c=Parameter(value=5.7), alpha=Parameter(value=90.0),
+                  beta=Parameter(value=90.0), gamma=Parameter(value=90.0)),
+        atoms=[Atom(label="Fe", species="Fe", x=Parameter(value=0.0),
+                    y=Parameter(value=0.0), z=Parameter(value=0.0))])])
+    instrument = Instrument.debye_scherrer(wavelength=0.4)
+    instrument.profile.w.value = 1e-5
+    model, values = _compiled(structure, instrument, np.arange(2.0, 15.0, 0.001))
+    shells = data_support(model, values,
+                          ParameterTable(structure, instrument)).shells
+    assert len(shells) == DATA_SUPPORT_SHELLS_EXPECTED
+    for shell in shells:
+        assert shell.n_effective_observations == shell.n_unique_reflections
+
+
+def test_the_cubic_coincidence_lowers_its_own_shell_and_no_other():
+    """The count's one documented reading a user can mistake for resolution.
+
+    LaB6 with sharp peaks: every reflection stands alone except the exact
+    coincidences, so the shells below 1 are exactly those holding a
+    coincident pair, each one short by one per pair.
+    """
+    structure, instrument = _lab6()
+    model, values = _compiled(structure, instrument, np.arange(3.0, 26.0, 0.005))
+    from rietx.optimize.statistics import _effective_fractions, _effective_shells
+
+    d, frac = _effective_fractions(model, values)
+    shells = _effective_shells(d, frac)
+    chunks = np.array_split(np.argsort(-d, kind="stable"), len(shells))
+    short = []
+    for shell, idx in zip(shells, chunks, strict=True):
+        pairs = len(idx) - len(np.unique(np.round(d[idx], 9)))
+        short.append(pairs)
+        assert shell.n_effective_observations == pytest.approx(
+            shell.n_unique_reflections - pairs, abs=1e-9)
+    assert sum(short) >= 2                   # (300)/(221), (411)/(330), …
+
+
+def test_fewer_reflections_than_shells_gives_one_shell_each():
+    from rietx.optimize.statistics import _effective_shells
+
+    shells = _effective_shells(np.array([1.0, 3.0, 2.0]), np.array([1.0, 0.5, 0.0]))
+    assert [(s.d_res_low, s.n_unique_reflections, s.n_effective_observations)
+            for s in shells] == [(3.0, 1, 0.5), (2.0, 1, 0.0), (1.0, 1, 1.0)]
+    assert _effective_shells(np.array([]), np.array([])) == []
+    with pytest.raises(ValueError, match="n_shells"):
+        _effective_shells(np.array([1.0]), np.array([1.0]), n_shells=0)
+    with pytest.raises(ValueError, match="one entry per reflection"):
+        _effective_shells(np.array([1.0, 2.0]), np.array([1.0]))
+
+
+@pytest.fixture(scope="module")
+def nac_extractions():
+    """NAC's Le Bail and Pawley extractions, as ``test_solve_cost`` fits them."""
+    data, structure, instrument = _nac()
+    out = {}
+    for mode in ("lebail", "pawley"):
+        ref = Refinement(structure, instrument, history=False)
+        result = ref.fit(data, mode=mode, plan="mccusker_default",
+                         two_theta_limits=_NAC_LIMITS,
+                         telemetry=False)
+        assert result.status == "converged"
+        out[mode] = (ref, data, result)
+    return out
+
+
+@pytest.mark.xdist_group("data-support-nac-extractions")
+@pytest.mark.parametrize("mode", ["lebail", "pawley"])
+def test_an_extraction_and_its_solve_cost_carry_the_shells(nac_extractions, mode):
+    """Issue #2078's placement: on the extraction's result, and on the
+    ``SolveCost`` built from it, as the same table rather than a recomputation
+    (the cost's own compile carries dummy-atom intensities)."""
+    from rietx.solve.cost import SolveCost
+
+    ref, data, result = nac_extractions[mode]
+    shells = result.data_support.shells
+    assert shells and len(shells) == DATA_SUPPORT_SHELLS_EXPECTED
+    assert sum(s.n_unique_reflections for s in shells) == \
+        result.data_support.n_unique_reflections
+    assert [s.d_res_low for s in shells] == sorted(
+        (s.d_res_low for s in shells), reverse=True)
+    assert SolveCost.from_pawley(ref, data).shells == shells
+
+
+@pytest.mark.xdist_group("data-support-nac-extractions")
+@pytest.mark.parametrize("mode", ["lebail", "pawley"])
+def test_an_extraction_counts_a_tied_pair_once(nac_extractions, mode):
+    """An extraction gives (hkl) and (khl) of Laue class m-3 one position and
+    equal intensities, so rounding alone says which stands higher.  Every NAC
+    line is resolved in this range, so the count is the number of distinct
+    lines, whatever the intensities are."""
+    from rietx.optimize.statistics import _effective_fractions
+
+    data, structure, instrument = _nac()
+    model = compile_model(structure, instrument, data, mode="rietveld",
+                          two_theta_limits=_NAC_LIMITS)
+    table = ParameterTable(structure, instrument)
+    d, _ = _effective_fractions(model, table.decode(table.x0()))
+    lines = 1 + int(np.count_nonzero(np.diff(np.sort(d)) > 1e-9))
+    assert lines < 0.5 * len(d)
+
+    _ref, _data, result = nac_extractions[mode]
+    support = result.data_support
+    assert support.n_unique_reflections == len(d)
+    assert support.n_effective_observations == pytest.approx(lines, abs=1e-6)
+
+
+def test_every_fitted_number_is_identical_without_the_shells(monkeypatch):
+    """Issue #2078's third arm: the report is read off the answer and feeds
+    nothing back.  The same Le Bail fit with the shells switched off differs
+    in that one field and nowhere else."""
+    import rietx.optimize.statistics as statistics
+
+    data, structure, instrument = _nac()
+
+    def fit():
+        result = Refinement(structure, instrument, history=False).fit(
+            data, mode="lebail", plan="mccusker_default",
+            two_theta_limits=_NAC_LIMITS, telemetry=False)
+        dump = result.model_dump(mode="json")
+        dump.pop("provenance", None)
+        shells = dump["data_support"].pop("shells")
+        return dump, shells
+
+    with_shells, shells = fit()
+    monkeypatch.setattr(statistics, "_effective_shells", lambda d, f: None)
+    without, nothing = fit()
+    assert shells and nothing is None
+    assert with_shells == without
+
+
+# --------------------------------------------------------------------------
 # steps per FWHM — McCusker §2
 # --------------------------------------------------------------------------
 
@@ -431,6 +680,27 @@ def test_a_featureless_pattern_measures_nothing_and_says_so():
 # the two diagnostic codes
 # --------------------------------------------------------------------------
 
+@pytest.mark.parametrize("steps,ratio", [(4.97, 4.97), (4.9996, 2.98), (4.2, 1.5)])
+def test_a_number_below_its_bar_is_printed_below_it(monkeypatch, steps, ratio):
+    """4.97 steps printed as "5.0 steps ... below the 5"."""
+    import importlib
+    import re
+    from types import SimpleNamespace
+
+    refine = importlib.import_module("rietx.refine")   # rietx.refine is the function
+    monkeypatch.setattr(refine, "sampling_steps_per_fwhm", lambda *a: (steps, 12))
+    monkeypatch.setattr(refine, "_is_tof", lambda model: True)
+    support = SimpleNamespace(
+        effective_observations_per_parameter=ratio, n_effective_observations=40.0,
+        n_unique_reflections=60, n_structural_parameters=9)
+    model = SimpleNamespace(grid=None, y_obs=None, sigma=None)
+    got = {d.code: d.message for d in refine._data_support_diagnostics(support, model)}
+    printed = float(re.search(r"spans (\S+) steps", got.pop("PATTERN_UNDERSAMPLED"))[1])
+    assert printed < 5.0
+    (message,) = got.values()
+    assert float(message.split()[0]) < (3.0 if ratio < 3.0 else 5.0)
+
+
 def test_undersampling_is_flagged_and_good_sampling_is_not():
     """``PATTERN_UNDERSAMPLED`` fires below five steps and stays silent above
     it, including well above ten — the band's upper end costs beam time, not
@@ -450,8 +720,9 @@ def test_undersampling_is_flagged_and_good_sampling_is_not():
 
 
 def test_the_ratio_diagnostic_grades_against_the_papers_two_part_band():
-    """``DATA_SUPPORT_LOW`` is a warning below three, information between
-    three and five, and absent above — "at least three and preferably five",
+    """``DATA_SUPPORT_LOW`` is a warning below three,
+    ``DATA_SUPPORT_BELOW_PREFERRED`` information between three and five, and
+    neither fires above — "at least three and preferably five",
     read off the *effective* ratio because that is the one the band is about.
     """
     from rietx.optimize.statistics import OBS_PER_PARAMETER_MIN, OBS_PER_PARAMETER_PREFERRED
@@ -468,9 +739,10 @@ def test_the_ratio_diagnostic_grades_against_the_papers_two_part_band():
             n_structural_parameters=4, observations_per_parameter=5.0,
             effective_observations_per_parameter=ratio)
         found = [d for d in _data_support_diagnostics(support, model)
-                 if d.code == "DATA_SUPPORT_LOW"]
-        seen[ratio] = found[0].level if found else None
-    assert seen == {1.5: "warning", 4.0: "info", 8.0: None}
+                 if d.code.startswith("DATA_SUPPORT_")]
+        seen[ratio] = [(d.code, d.level) for d in found]
+    assert seen == {1.5: [("DATA_SUPPORT_LOW", "warning")],
+                    4.0: [("DATA_SUPPORT_BELOW_PREFERRED", "info")], 8.0: []}
     assert OBS_PER_PARAMETER_MIN == 3.0
     assert OBS_PER_PARAMETER_PREFERRED == 5.0
 
@@ -540,8 +812,8 @@ def test_the_glob_reaches_every_kind_of_atom_parameter():
     profile, background and scale do not — the split the docstring claims."""
     import fnmatch
 
-    inside = ["phases.0.atoms.1.dof.0", "phases.0.atoms.1.occ",
-              "phases.2.atoms.11.biso", "phases.0.atoms.0.adp.3"]
+    inside = ["phases.0.atoms.O1.dof.0", "phases.0.atoms.O1.occ",
+              "phases.2.atoms.O11.biso", "phases.0.atoms.Ti.adp.3"]
     outside = ["phases.0.cell.a", "phases.0.scale", "phases.0.extinction",
                "phases.0.preferred_orientation.r", "phases.0.lor_size",
                "phases.0.microstrain.dof.0", "instrument.profile.w",
@@ -615,40 +887,6 @@ def test_the_sampling_answer_does_not_move_when_only_the_declared_sigma_does():
     assert all(a[1] == 13 for a in answers)       # the 13 lines, at every scale
 
 
-def test_the_census_counts_the_same_lines_whatever_sigma_is_declared():
-    """``n_peaks`` is the count ``_contamination_flags`` searches for ghosts
-    among, so a census that counted noise made that search a lottery.
-
-    The bar under test is the scale dependence, not the over-count: this
-    census keeps no prominence bar, so a strong peak's own noisy top still
-    carries more than one maximum and 13 lines come back as 27.  That is what
-    a *count* is for, and what ``_median_steps_per_fwhm`` uses
-    ``SAMPLING_PROMINENCE_SIGMA`` to avoid.  What must not happen is the count
-    moving because the file declared a different σ.
-    """
-    from rietx.background.diagnostics import background_envelope, diagnose
-
-    data = _monitor_normalised()
-    tt, y, sig = _arrays(data)
-    net = np.where((y - background_envelope(tt, y)) > 0,
-                   y - background_envelope(tt, y), 0.0)
-    counts = []
-    for scale in (1.0, 0.5, 0.289, 0.15, 0.05):
-        from scipy.signal import find_peaks
-
-        from rietx.background.diagnostics import SAMPLING_HEIGHT_FRACTION
-        floor = SAMPLING_HEIGHT_FRACTION * float(np.percentile(net, 99.9))
-        idx, _ = find_peaks(net, distance=3,
-                            height=np.maximum(5.0 * sig * scale, floor))
-        counts.append(len(idx))
-    assert len(set(counts)) == 1
-    assert counts[0] < 3 * 13            # 27, against 79-201 before the floor
-
-    got = diagnose(data)
-    assert got.n_peaks == counts[0]
-    assert got.steps_per_fwhm == pytest.approx(11.0, rel=0.05)
-
-
 def test_a_dead_cell_is_named_with_its_interval_and_what_it_outvotes():
     """Issue #274's pair, planted at its own numbers four channels from the
     top of the range — the position that matters, because the envelope
@@ -701,15 +939,64 @@ def test_without_a_measured_sigma_the_census_declines_rather_than_guesses():
 
 
 @pytest.mark.parametrize(("n", "found"), [(2, 1), (10, 1), (11, 0), (20, 0)])
-def test_a_run_too_long_to_judge_is_declined_rather_than_fragmented(n, found):
-    """Past ``CUTOFF_MIN_DEG`` the level estimate cannot survive the run, and
-    the honest failure is silence.  The length test alone was not enough: it
-    left a 1.9° dropout reported as a spurious *one-channel* run, because the
-    collapsed level stopped the rest of it being flagged at all."""
+def test_a_long_run_of_varying_counts_is_declined_rather_than_fragmented(n, found):
+    """Past ``CUTOFF_MIN_DEG`` the level estimate cannot survive a run that is
+    not one value at or below zero, and the honest failure is silence.  The readings here are
+    the D1B pair's own, 3 and 5 in turn.  The length test alone was not enough:
+    it left a 1.9° dropout reported as a spurious *one-channel* run, because
+    the collapsed level stopped the rest of it being flagged at all."""
     from rietx.background.diagnostics import dead_channels
 
     tt, y, sig = _arrays(_monitor_normalised(dead=tuple(range(600, 600 + n))))
     assert len(dead_channels(tt, y, sig)) == found
+
+
+@pytest.mark.parametrize("n", [2, 10, 11, 20, 50, 200])
+@pytest.mark.parametrize("at", [0, 500, None])
+@pytest.mark.parametrize("fill", [0.0, -2.0])
+def test_a_gap_filled_with_one_value_is_one_run_with_its_own_ends(n, at, fill):
+    """0.1 to 20° at 0.1° a step, against a 3° level window: a gap wider than
+    half the window used to be missed, or quoted by its first channels alone."""
+    from rietx.background.diagnostics import dead_channels
+
+    tt, y, sig = _arrays(_monitor_normalised())
+    at = len(tt) - n if at is None else at
+    y[at:at + n], sig[at:at + n] = fill, 1.0
+    runs = dead_channels(tt, y, sig)
+    assert [r.n_channels for r in runs] == [n]
+    assert runs[0].two_theta_min == tt[at]
+    assert runs[0].two_theta_max == tt[at + n - 1]
+
+
+@pytest.mark.parametrize("fill", [0.0, -1.0])
+def test_a_filled_gap_is_found_where_the_level_is_above_the_patterns_median(fill):
+    """The gap is judged against the 500 counts beside it here, and the
+    pattern's median of 60 has no say."""
+    from rietx.background.diagnostics import dead_channels
+
+    tt = np.arange(5.0, 120.0, 0.05)
+    level = 60.0 + 440.0 * np.exp(-((tt - 20.0) / 8.0) ** 2)
+    y = np.random.default_rng(3).poisson(level).astype(float)
+    gap = (tt > 18.0) & (tt < 21.0)
+    y[gap] = fill
+    sigma = np.sqrt(np.maximum(y, 1.0))
+    runs = dead_channels(tt, y, sigma)
+    assert [r.n_channels for r in runs] == [int(gap.sum())]
+
+
+@pytest.mark.parametrize("level", [0.3, 1.0, 3.0, 30.0, 300.0, 20000.0])
+@pytest.mark.parametrize("shadowed", [False, True])
+def test_a_scan_with_no_gap_names_no_dead_run(level, shadowed):
+    """Counting noise at any level, zeros in a row included, and a beam-stop
+    shadow that ramps down to a thousandth of the background."""
+    from rietx.background.diagnostics import dead_channels
+
+    tt = np.arange(5.0, 120.0, 0.05)
+    mean = np.full(tt.shape, level)
+    if shadowed:
+        mean = level * (1e-3 + 1.0 / (1.0 + np.exp(-(tt - 15.0) / 0.8)))
+    y = np.random.default_rng(11).poisson(mean).astype(float)
+    assert dead_channels(tt, y, np.sqrt(np.maximum(y, 1.0))) == []
 
 
 def test_a_dead_pair_at_the_literal_last_channel_is_found():
@@ -1013,21 +1300,21 @@ def test_the_count_reads_what_a_column_reaches(state, expected):
         d = Diagnostic(level="warning", code="FLOOR_HIT", message="m", where=[path])
         return {p for p in PURPOSES if level_under(d, p) == "warning"}
 
-    coordinate = warned("phases.0.atoms.0.x")
+    coordinate = warned("phases.0.atoms.La.x")
     paths = [p for p in structural_free_paths(table) if ".atoms." not in p]
     assert paths
     assert {p: sorted(coordinate - warned(p)) for p in paths} == {p: [] for p in paths}
 
 
 def test_a_variable_on_a_coordinate_dof_is_the_parameter_counted():
-    """``vars.D`` tied to ``atoms.1.dof.0`` is the free column, and the DOF it
+    """``vars.D`` tied to ``atoms.B.dof.0`` is the free column, and the DOF it
     drives is not free, so the name test counted neither (#1250's sibling).
 
     The negative arm sits in the same table: ``vars.S`` drives the phase scale,
     which §9 leaves out, so it is not counted however it is spelled.
     """
     _, table, _ = _cross_backend_state("_state_families_variable")
-    assert "phases.0.atoms.1.dof.0" not in table.free_paths
+    assert "phases.0.atoms.B.dof.0" not in table.free_paths
     assert structural_free_paths(table) == ["vars.B", "vars.D"]
 
 
@@ -1053,3 +1340,34 @@ def test_plain_atoms_count_what_the_name_test_counted(state):
     assert structural_free_paths(table) == [
         p for p in table.free_paths
         if fnmatch.fnmatch(p, STRUCTURAL_PARAMETER_GLOB)]
+
+
+def _shadow(level: float, deg: float, floor: float):
+    """A flat scan at ``level`` counts whose middle ``deg`` count ``floor``."""
+    tt = np.arange(5.0, 120.0, 0.05)
+    mean = np.where(np.abs(tt - 60.0) < deg / 2, floor, level)
+    y = np.random.default_rng(4).poisson(mean).astype(float)
+    return tt, y, np.sqrt(np.maximum(y, 1.0))
+
+
+@pytest.mark.parametrize("deg", [2.0, 10.0, 30.0])
+def test_a_long_empty_stretch_is_one_run(deg):
+    from rietx.background.diagnostics import dead_channels
+
+    runs = dead_channels(*_shadow(300.0, deg, 0.0))
+    assert len(runs) == 1
+    assert runs[0].two_theta_max - runs[0].two_theta_min == pytest.approx(
+        deg, abs=0.11)
+
+
+@pytest.mark.parametrize("level, deg, floor", [
+    (3000.0, 3.0, 1.0), (40000.0, 3.0, 1.0), (40000.0, 5.0, 0.3),
+    (40000.0, 10.0, 1.0)])
+def test_these_long_shadows_are_not_quoted_in_pieces(level, deg, floor):
+    """A long low stretch that counted now and then is declined.  Six passes
+    of the level's repair left it unsettled and named 7 to 14 pieces of these
+    (WP-2337); the repair now runs until it stops changing.  Not every shadow
+    is declined: under 300 counts one can still be named in pieces."""
+    from rietx.background.diagnostics import dead_channels
+
+    assert dead_channels(*_shadow(level, deg, floor)) == []

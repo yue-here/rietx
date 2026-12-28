@@ -1,6 +1,6 @@
 # WP-2140 — Every atom is named by its unique label
 
-Milestone: unscheduled · Status: 🔄 2026-12-11 — path-segment labels, GUI/edit agreement and op_index refusal landed (#2183); Yue ruled the bumps covered (Q1, 12-11), so restraints on labels and label paths are next; Q2 ruled 12-11: labels are ASCII letters, digits and `_` only
+Milestone: unscheduled · Status: 🔄 2026-12-26 — atom paths, stored files, manual and GUI name atoms by label, and the renumbering code that made dead is gone; an edit that moves a tie or a restraint to a new path says so; saved plans and saved series are read onto labels too
 Track: What fires, and what stays silent
 Depends on: —
 Priority: P2 2026-11-09 — the remedy for a class of silent wrong answers (a reference that lands on another atom after a reorder), ruled by the maintainer; a stored-format change, so it starts with an assessment
@@ -240,6 +240,163 @@ accepted:
   result is an answer already given, and `schemas/migrate.py` leaves `RefinementResult` outside
   `READ_POINTS` on purpose. Alternative: a fourth read point that migrates it like a project.
 
+## Design: restraints on labels (task 4, first half, 2026-12-25)
+
+Written before the code. Six of the seven kinds hold atoms: `BondRestraint`, `TetherRestraint`,
+`AntiBumpRestraint` (`atom_i`, `atom_j`), `AngleRestraint` (`atom_i`, `atom_j` the vertex,
+`atom_k`), `PlanarityRestraint` and `TorsionRestraint` (`atoms`). The seventh, `ValueRestraint`,
+holds a dot-path. It moves with the dot-paths in the next leg, as do `LinearRestraint` and
+`ExpressionRestraint`.
+
+**Names and types.** The ruling: "labels for everything, and make sure they're unique" (Yue,
+2026-11-09). The task as approved on 2026-12-11 (question 1, option a) reads "the seven restraint
+kinds on labels (fields typed `str`, a `mode="before"` validator reading the sibling atom list for
+old documents, the schema bump)". So the field names stay and the type changes: `int` to `str`,
+`list[int]` to `list[str]`. No new public name.
+
+| Where | Before | After |
+|---|---|---|
+| Python | `BondRestraint(atom_i=2, atom_j=4, target=1.54, sigma=0.01)` | `BondRestraint(atom_i="C1", atom_j="F1", target=1.54, sigma=0.01)` |
+| Python | `TorsionRestraint(atoms=[0, 1, 2, 3], target_deg=180, sigma=1)` | `TorsionRestraint(atoms=["C1", "C2", "C3", "C4"], target_deg=180, sigma=1)` |
+| Saved history (`history.jsonl`) | `"atom_i": 2, "atom_j": 4` | `"atom_i": "C1", "atom_j": "F1"` |
+| Value restraint, every surface | `phases.0.atoms.2.occ` | unchanged; next leg |
+| `project.json`, `.rxt` | hold no geometric restraint | unchanged, so neither format's version moves |
+| GUI model editor | draws no geometric restraint; it carries them through a structure edit | carries labels; nothing visible changes |
+| A result's `RestraintRow.atoms` | `[2, 4]` | `["C1", "F1"]` |
+
+**Practice** (`docs/practice.md` § Naming an atom). TOPAS restrains by site name
+(`Distance_Restrain`, `Angle_Restrain`, `Flatten`). GSAS-II's scripting `addDistRestraint` takes an
+atom object, an index or a label. FullProf's soft distance constraints are lines after `NDIST`, and
+a worked line on the SDPD mailing list (2004, msg00103) starts with the two atoms' labels; its
+manual's own field table was not reached.
+
+**An old file.** An atom field holding an integer can only be the old spelling, since a label is
+text. `Phase` reads it against the `atoms` list of the same document and writes the label
+(`schemas.structure._restraints_named_by_index`). The compiled rows hold the same indices as
+before, so no fit moves. The read happens for every document, a stored history or a dict the caller
+hands back, with one exception: an edit candidate, whose sender may count a list it is editing away
+from, is refused.
+
+Two old files need more:
+
+- *Two atoms share a label and a restraint numbers one of them.* The repeat is renamed as a
+  structure reader renames it (`O1` to `O1_2`), in memory only, and `ATOM_LABELS_RENAMED` says so
+  once per history. A repeated label no restraint numbers stays as stored. Outside a stored
+  document nothing would report the rename, so there the phase refuses the repeat as it always did.
+- *A number past the end of the list.* It is kept as the text `index 7`, which no label can be, and
+  `HISTORY_ATOM_REFERENCES_KEPT` names it. The next fit and the next edit refuse. The fit raised a
+  bare `IndexError` before.
+
+A saved `RefinementResult` holds no structure, so a `RestraintRow.atoms` of integers stays integers.
+
+**An index from a caller.** `BondRestraint(atom_i=2, ...)` raises where it is built. The message
+says that a restraint names its atom by label and shows `phase.atoms[2].label`.
+
+**A removed or renamed atom.** Removed by `Refinement.edit`: the restraint is dropped with a
+warning, as today (§ Tasks, "The GUI upload and `edit()` agree"). Renamed in place: the restraint
+follows its atom, and a warning now says so. Its label gone while another atom arrives: the edit is
+refused, since a rename and a removal read the same there, and the message asks for one change per
+edit.
+
+**What the next leg finds.** `Phase.atoms` order still carries `ValueRestraint.path`, the paths of
+`Structure.restraints`, ties, plan globs and dot-paths. `twins.carry_restraints` renumbers the first
+two alone. An edit that takes the label of a tied atom, or of one a
+`ValueRestraint` names, away beside an arrival still drops the tie or restraint with a warning. It
+should be refused the same way.
+
+## Design: paths on labels (tasks 4 and 5, second half, 2026-12-25)
+
+Written before the code. The form is the ruling's own: `phases.0.atoms.O1.biso` (Yue,
+2026-12-02). Everything after the label is spelled as it was (`dof.0`, `adp.1`,
+`moment.dof0`). The phase stays an index (§ Non-goals).
+
+**Size**, re-counted on `3ebc46309a`, since the November counts have grown:
+
+| What | Lines |
+|---|---|
+| `src` lines that build an atom path from an index | 143 in 38 files |
+| `src` lines that read an index back out of one | about 90 in 25 files: 25 regexes, the rest `split(".")` |
+| Tests holding an index path | 1654 in 175 files, 158 of them built in an f-string |
+| Docs, examples, tutorials, skill | about 125 in 38 files |
+| GUI front end | 40 in 11 source files, about 150 in its tests |
+
+That is three legs. Each merges alone.
+
+1. **One authority, the index still in the path** (built 2026-12-25). One module builds and reads
+   every atom path. No other place in `src` spells one, and a test holds that. Nothing a user sees
+   moves.
+2. **The switch.** The authority writes the label. Stored documents migrate at read, the formats
+   bump, and the tests, docs, examples, skill and GUI move with it. This is one change, since two
+   forms would otherwise stand side by side.
+3. **What the switch makes dead goes** (2026-12-25). The atom half of `twins`' renumbering and of
+   `_SeriesNumbering`. The refusal of an edit that takes a named label away beside an arrival
+   was listed here and is not dead: a label gone beside a new one is still a rename or a
+   removal, and the labels cannot say which.
+
+**The authority.** `src/rietx/_atom_paths.py`, private, as `_nearmiss.py` is. It imports nothing
+from the package, so `schemas` can use it. A builder takes the atom list and the place, never the
+place alone, so leg 2 respells a path by changing `segment` and `place` alone.
+`tests/test_atom_paths.py` tests that: it swaps the two for their label forms and refits PbSO₄ with
+a tie, a hold, a value restraint and a bond. Every value, esd and the Rwp are the same bits.
+
+**The hot loop.** A compiled model keeps indices. The forward model looks values up by path, so
+each phase carries its atoms' path bases (`CompiledPhase.atom_bases`), built once where a stage
+compiles.
+
+**What a reader sees after leg 2.** A row is 0.9 characters longer on average, and at most 3 (300
+sites in the committed CIFs: a label averages 2.4 characters, an index 1.5). The GUI's parameter
+tree already shows the label and never the path. Tables, `.rxt` rows and a report's paths change
+spelling and keep their order.
+
+**Settled for leg 2**, by Claude under the grounds named. A `decision-check` agent saw the evidence
+without the picks and chose the same option on all six.
+
+1. *An index a caller writes* is refused before any work, and the message names the label path. That
+   covers a literal and a glob whose atom segment is all digits. Grounds: Design Rule 4, and the
+   ruling of 2026-11-23 on `hist.` ("Rename, with refusal"). Alternative: read it as the atom now at
+   that place. Its edges: a plan refuses only where the index has an atom to name, and past the end
+   keeps `STAGE_PATH_UNKNOWN`. `result.parameter(path)` on a saved result matches that result's own
+   rows first. A lone `ValueRestraint` cannot know the label, so its message shows
+   `phase.atoms[3].label`. `phases.*.atoms.3.biso` lists each phase's label.
+2. *A stored glob that mixes digits and wildcards* (`atoms.1*`) is matched against the old index
+   paths of its own structure. It stays where the atoms are the same, and becomes one glob per atom
+   where they differ. Match the whole glob, since `*` crosses dots. A node's action reads its
+   parent's numbering, its state its own, and `TreeHeader.plan` the root's. Grounds: a saved plan
+   means what it meant. Alternative: refuse it at load.
+3. *`plans.json`* has no structure to read an index against, so an entry is translated when it is
+   loaded into a project (`gui/session.py`, `plan_put`). `save()` rewrites each entry under the
+   current version, so a mixed glob needs a mark per entry. Alternative: refuse old plans.
+4. *A plan in `project.json`* is read against the history's head, after `from_node` in
+   `Project.open`. It changes in memory, and `_saved` stays the bytes on disk. Alternative: the root.
+5. *A stored label that cannot be a segment, or repeats,* is renamed at read (Yue, 2026-12-11). The
+   rename reaches rigid bodies (`atoms`, `riding`, a torsion's `axis` and `moves`, a Z-matrix's
+   `atom`) and restraints. It runs before the site-twin merge and reuses the parent node's rename.
+6. *A stored index past the list* stays as written and is named in `HISTORY_ATOM_REFERENCES_KEPT`,
+   whose text gains the case. It does not stop a fit. Alternative: `index 7`, which a `.rxt` row
+   splits on its space.
+
+**Two formats the 2026-12-11 approval did not name.** Approved 2026-12-26: Yue, "15. yes", to "May the
+files that hold saved plans and saved series get a new format version?" The 2026-12-11 approval covered the history,
+project, `.rxt` and GUI-recovery formats. The saved plans (`plans.json`) and a saved series
+(`series.json` and `run.json`, whose `carry`, `held` and `plan` hold globs) came later.
+
+Each format goes from `"1"` to `"2"`, and a `"1"` file is still read. An entry of `plans.json`
+gains `counts_atoms`, true for one a `"1"` file held, since only the project it is loaded into
+says which atom a place is. `series.json` is read against the project's head and `run.json`
+against the models that run fitted. Neither format is in a release.
+
+**Found while building leg 2** (2026-12-25), each fixed there.
+
+- *A file read against the head goes stale at the next step.* `project.json` counted the atoms
+  of the step the project stood at, and opening writes nothing. An edit that reorders atoms,
+  then a reopen with no save between, read the plan against the new order. So the file is
+  written on labels before the first step this build appends
+  (`RefinementTree._before_append`, `Project._write_as_read`). Settings nobody saved stay unsaved.
+- *A project opened and saved kept format 1.7*, so its label globs were read as counted ones at
+  the next open. `Project.open` now sets the version of the document it holds.
+- *A rename changes the paths of the atom it renames.* An edit typed in the GUI while a rename is
+  on its way follows its atom (`Params.svelte`, `follow`).
+
 ## Non-goals
 
 - Phase keys. Phases are matched by name where unique (WP-1991), and `phases.0` stays an index
@@ -270,7 +427,9 @@ bumps and the renumbering record) and the path-segment task no longer wait on an
       rename. Split from the task above on 2026-12-02; unblocked by the (A) ruling the same day
       (§ Findings, 2026-12-02). (2026-12-11: `structure.label_segment_fault`, an empty label
       included; `twins.renamed_labels` for the five readers and the recipe, a CIF renaming in
-      every loop that names the label; `ATOM_LABELS_RENAMED` widened.)
+      every loop that names the label; `ATOM_LABELS_RENAMED` widened.) (2026-12-20: the
+      allow-list of question 2, `structure.LABEL_ALLOWED_CHARACTERS`, replaces the refuse-list;
+      `_label_stem` writes `_` for each other character.)
 - [x] **Labels unique per phase, at read.** (2026-12-02, #1956: renamed with
       `ATOM_LABELS_RENAMED` by `.gpx`, `.EXP`, `.pcr`, `.inp` and CIF; a CIF whose aniso or
       moment loop names a repeated label is refused; a recipe repeating a JSON key is refused.)
@@ -280,11 +439,27 @@ bumps and the renumbering record) and the path-segment task no longer wait on an
       silent rename.
 - [ ] **Every atom reference by label.** Restraints of all seven kinds, ties, holds, plan and
       stage globs, and whatever the assessment adds. Rigid bodies already comply.
-- [ ] **Migration at read.** Every old index-keyed file opens: projects, histories, saved plans,
+      (2026-12-25: the six geometric restraint kinds, § Design. The seventh, `ValueRestraint`,
+      holds a dot-path and moves with the ties, holds, globs and paths.)
+      Split into three legs in § Design: paths on labels:
+  - [x] **One module builds and reads an atom's path**, the index still in it. (2026-12-25,
+        `rietx._atom_paths`, held by `tests/test_atom_paths.py`.)
+  - [x] **The switch to the label**, with the migration, the format bumps, the tests, docs, skill
+        and GUI below, in one change. An index a caller writes is refused. (2026-12-25.)
+  - [x] **The renumbering the switch makes dead goes.** (2026-12-25.)
+- [x] **Migration at read.** Every old index-keyed file opens: projects, histories, saved plans,
       `.rxt`. A test opens a project saved before the change and fits from its head.
-- [ ] **Stored-format version bump** on each format touched, with the bump comment that is the
+      (2026-12-25: histories and structure documents whose geometric restraints hold integers,
+      `Phase._restraints_by_label`. Then every path: `schemas.migrate.AtomNumbering`, and
+      `tests/test_stored_atom_places.py` opens a project 1.14.0 wrote.)
+- [x] **Stored-format version bump** on each format touched, with the bump comment that is the
       changelog, and the change staged in the release record and notes on the day it lands.
-- [ ] **The renumbering record** for whatever keeps an index (Context, folded from WP-2121).
+      (2026-12-25: history, project 1.8, `.rxt` 2 and GUI recovery 2. 2026-12-26: saved plans
+      and saved series, § Design.)
+- [x] **The renumbering record** for whatever keeps an index (Context, folded from WP-2121).
+      (2026-12-25: a phase keeps its index. An edit that removes phase 0 carries a tie on phase 1
+      to `phases.0` without a word. A renamed atom's tie follows it in silence too.)
+      (2026-12-26: one warning from `Refinement.edit`, `twins.constraints_followed_message`.)
 - [x] **Construction checks every atom a restraint names**, and a saved history holding a bad
       reference opens with a warning (Context). (2026-12-02, #1956: all seven kinds, the
       `ValueRestraint` path at `Structure`; `HISTORY_ATOM_REFERENCES_KEPT` on load.)
@@ -295,10 +470,10 @@ bumps and the renumbering record) and the path-segment task no longer wait on an
 - [x] **`op_index` re-read** when an edit moves a restrained atom onto or off a special
       position, or a refusal that names the restraint. (2026-12-11: the refusal,
       `twins.restraint_images_moved`, called by `Refinement.edit` after the carry.)
-- [ ] Tests: a reorder, an insertion and a removal through each reference kind, an in-place
+- [x] Tests: a reorder, an insertion and a removal through each reference kind, an in-place
       mutation of `ref.structure`, a literal-index plan glob, a duplicate label at construction
-      and at read, an old project opening.
-- [ ] Skill: the path form an agent writes in a plan, tie or hold, if it changes; the uniqueness
+      and at read, an old project opening. (`tests/test_atom_paths.py`.)
+- [x] Skill: the path form an agent writes in a plan, tie or hold, if it changes; the uniqueness
       refusal's suggestion carries the rest.
 
 ## Acceptance
@@ -316,6 +491,376 @@ npm --prefix gui test
 - `docs/DESIGN.md` § Rules, rules 1 and 4.
 
 ## Handover log
+
+- **2026-12-26** — Yue's answers to the decision page, built on `yue-answers-1226` by a ghostshift runner. No PR.
+  *His words:* "1a. good. b. fine. c. fine. 2. yes 3. yes 4. yes 5. yes 7. yes 8. yes 9. looks reasonable but double check for
+  agent ambiguity first. 10 yes to all 15. yes", later "yes to removals", "6. show", "Yes, allow B" and "12a, it's fine."
+  *Where each is recorded:* 2 in WP-2211 and WP-1990; 3 and 4 in WP-2006 and WP-2418; 5 in WP-2005; 6 in WP-2004 and WP-2208; 7 in WP-2424;
+  8 in WP-2369; 9 in the WP of each name; 12 in WP-2418 and `docs/milestones/generality.md` § The rule; 13 in WP-2080; 15 in § Design here.
+  *Recorded here:* (1a) a phase with a cell and no atoms shows none. (1b) The Report tab lists every peak left in the difference curve
+  with its nearest reflection, and the count of leftover peaks is grey. (1c) The names `HISTORY_OTHER_CHANNELS` and
+  `SeriesEntry.carried`. (10) The ring on the second run of a series' trend, the padlock of a group whose rows are all fixed, the axis titles of
+  a saved picture and the wizard's monochromator angle.
+  *Name changed:* `StepSettings` is now `RecordedModeAndPlan`, chosen by Claude as the other names were ("looks reasonable but double check for agent ambiguity first").
+  It is a python type, and no file stores its name.
+  *Not answered, so nothing changed:* 11, the four pieces of advice in the guides and the brucite figure. 14, undoing a start value that raised χ².
+
+- **2026-12-26** — stack 23: what an import leaves out, the facts a file states, and the unmatched-peak count joined on
+  stack 22, by a ghostshift runner on `stack/2026-12-26-c4aacd-23`. No PR. Each branch's own entry is in the WP it worked on
+  (1314, 1911, 2007, 2425).
+  *Where they met:* the table of TOPAS constructs held `Variable_Divergence_Intensity` as a term rietx has no counterpart for, and
+  `Variable_Divergence` as a peak shape that changes no intensity. Both have a row now that names `geometry.divergence_slit`.
+  A second `generality-review` of WP-2425 failed two rows, and both warnings now rest on a tube's line (WP-2425 § Decisions).
+  `Sent0` and `PSD` of a `.pcr` are named by the import's own message alone. The rule on import losses left
+  `src/rietx/io/CLAUDE.md` for the docstring of `io/projects/import_loss.py`, which brings the rulebook under its limit.
+  *Waits on Yue:* the names of the five new codes, the wizard's monochromator box, and the briefs of WP-1911 and WP-2425.
+  *Waits on Mike:* the position error and the lattice symmetries near 90° (WP-2007).
+
+- **2026-12-26** — stack 22: the TOPAS and FullProf work, the closing batch, the counting times and the automatic slit joined
+  on stack 21, by a ghostshift runner on `stack/2026-12-26-c4aacd-22`. No PR. Each branch's own entry is in the WP it worked on
+  (1911, 1941, 1949, 2006, 2012, 2073 to 2075, 2326, 2382, 2394, 2402, 2424 and this one). `main` with PR #2646 is in.
+  *Where they met:* the table of what each project writer does with every instrument field did not hold
+  `Geometry.divergence_slit`. All five writers name it or refuse it, and the table says so now. Two branches had fixed the
+  case-blind glob in `report/layer2.py` and the sizes in the calibration guide, with the same result.
+  *Waits on Yue:* the automatic slit's names and who sets it (WP-2424), and the items of WP-1911, WP-2073 and WP-2326 listed in their entries. To drop the slit
+  setting, revert `706edc17d1`, `e7a485640d` and `e12a9e9ed8`, in that order. The readers' report of the slit stays, and its
+  advice is then to divide the data by sin θ. The reverts apply cleanly, and the tree's checks pass without the three.
+
+- **2026-12-26** — an edit says which constraints changed path, by a ghostshift runner on `closing-1226`. No PR.
+  *Done:* deleting phase 0 moved a tie, a `ValueRestraint` and a structure-level restraint on phase 1 to
+  `phases.0`, correctly and in silence. `Refinement.edit` now gives one `UserWarning` that lists each with its
+  old and new path. It covers a renamed atom's tie too, and a tie on a list entry whose number changed. A series'
+  `prepare` hook says the same for its restraints. Tests: `tests/test_restraint_renumbering.py`.
+  *Settled by Claude*, checked blind (decision-check picked the same on both). (1) A `UserWarning`, where the
+  2026-11-09 text said a `Diagnostic`. The same verb already warns this way for a dropped tie, a dropped
+  restraint and a restraint on a renamed atom, and the GUI shows those sentences. A new code would need a name
+  from Yue and says nothing more. (2) A fix is not listed. Since WP-2341 it is the parameter's own setting and
+  needs no renumbering, and a model can hold dozens.
+  *Open then:* the version steps of saved plans and saved series, approved later that day.
+
+- **2026-12-26** — stack 21: five branches of fixes joined on the label paths, by a ghostshift runner on
+  `stack/2026-12-26-c4aacd-21`. No PR. Each branch's own entry is in the WP it worked on (1131, 1933, 1947, 2003 to 2006, 2008, 2073, 2103,
+  2115, 2243, 2378, 2385 and this one).
+  *Where they met:* the new tests, documents and examples name atoms by label. The stopped-run test sent `restart`, a key the GUI's server has
+  refused since stack 19; no page sends it. A run stopped partway reports only the rows its finished stages freed as "already
+  refined". A suggestion on a row the person fixed is active in `report(plan=)`, and the GUI shows it without its Apply button, with the
+  row's own reason. One help sentence of the series failed the prose lint.
+  A series of one phase lists no gap between its walks' weight fractions, which are 100 % by definition (settled by Claude; the
+  alternative is a row of zeros a pattern). `layer2` matches a suggestion's glob with `fnmatchcase`, since `fnmatch.filter` read `FE1`
+  as `Fe1` on Windows. Eight stored test files name their atoms by label now, and no number in them moved.
+  *Waits on Yue:* the R_Bragg rule (`883ebe3c03`, WP-2005), and whether such a suggestion stays active (WP-2004). The files refused
+  by their column heading, and the code for missing points (WP-2006). Restore waited too
+  (the entry below). All answered on 2026-12-26.
+
+- **2026-12-26** — a plan pattern that picks no atom says so, by a ghostshift runner on `hunt5-fixes-1225`. No PR.
+  *Done:* `atoms.[0-3].biso` freed four atoms by place and nothing by label, and the fit ended in silence.
+  `STAGE_PATH_UNKNOWN` now covers a pattern that picks a phase or an atom the model lacks (`_atom_paths.picked`).
+  A test holds every glob of the shipped plans silent.
+  *Open, for Yue:* an atom labelled `cell`, `texture` or `microstrain` is freed by a shipped plan's
+  `phases.*.cell.*`, since a `*` crosses dots. Over the 10 presets those three words are all. By reading,
+  `purposes.py`'s patterns add `rigid_bodies`, `distortion_modes` and `preferred_orientation`. No real file has such
+  a label. The short fix refuses a phase's field names as labels, which adds to the ruling of 2026-12-11 on what a
+  label may hold. The blind check would leave it.
+
+- **2026-12-25** — merged into stack 20 beside the joint fit's new verbs, by a ghostshift runner on
+  `stack/2026-12-25-c4aacd-20`. No PR.
+  *Done:* what stacks 18 and 19 wrote by place is on labels (5 test files and one example).
+  Three calls newer than the switch did not give the label for a counted atom. `JointRefinement.profile_interval`
+  raised an `AttributeError` for any unknown path, `JointRefinement.untie` warned that a counted pattern matched
+  nothing, and `predict_then_verify` said that the model has no such parameter. All three refuse it now.
+  A stage pattern scoped to one pattern of a joint fit (`pattern.1.phases.0.atoms.O9.b*`) is reported too.
+  *Settled by Claude,* checked by a `decision-check` agent that chose the same but had seen the choice in this file:
+  a stage pattern over one atom its phase lacks is named by `STAGE_PATH_UNKNOWN` at `warning`, under Design Rule 4
+  and the ruling of 2026-11-22 on reader output. Alternatives: stay silent, a field alone, refuse the plan, or rewrite the
+  saved plan at the rename.
+  *Generality* (the `generality-review` judge, four rows): the behaviour stands on each. `ATOM_LABELS_RENAMED` and
+  `STAGE_PATH_UNKNOWN` were weak and `HISTORY_ATOM_REFERENCES_KEPT` failed as written, all for their words: the Jana reader
+  was missing, "no phase has it" is "its phase lacks it", and a stored pattern that is left out was not stated. Fixed in the
+  rows and the help. An old `phases.*.cell.*` is no longer left out where an atom is labelled `cell`. A test covers the note on a place past
+  the end. The refusal of a counted atom holds.
+  *Merged with it:* the Restore fix of `gui-server-1225` (`48e453927b`). Restore refused every step before an atom's
+  rename. It is Make current now, and a step stores its mode and plan (`RefinementState.settings`).
+  *Waits on Yue:* whether his ruling of 2026-12-24, that going back restores the previous state in full, covers the Restore
+  button and the plan. That it does is Claude's reading, and it changes his answer of 2026-11-21, "both verbs" (WP-2211,
+  Question 2). Built, not approved. (Answered 2026-12-26: "yes".)
+  *Listed, not fixed:* `*` crosses a dot, so a preset's `phases.*.cell.*` also reaches the rows of an atom labelled `cell`.
+  A plan written in code with `atoms.[0-3].biso` matches nothing and nothing says so; the release note does.
+
+- **2026-12-25, five faults the third hunt found in the window** — by a ghostshift runner on branch
+  `gui-server-1225`, off `label-cleanup-1225` (`b48253feea`). No PR.
+  *Done, one commit each:*
+  (1) Restore from a step before an atom was renamed was refused, since it compared the step with now by path. It is a
+  `checkout` now, and compares nothing. A round trip is tested over a rename, an atom added, removed and
+  replaced, a phase and a space group, through the API and the window. `RefinementState.settings` stores the
+  mode and plan of a project's step, so the plan comes back with it (`Project._put_back`).
+  (2) Deleting an atom dropped its ties and restraints, and only the server's stderr said so. Each route that edits
+  the model answers with `warnings`, and `api.ts` tells the window what any answer warned.
+  (3) After an applied edit the server said that no fit had been run. `_why_no_answer` names the last fit's
+  step. The File menu and the Report tab say that sentence. An edit from the Text tab keeps the curve, by
+  WP-2406's rule.
+  (4) A stopped or failed run left the curve from before it. `GuiSession._work` draws the head where it moved.
+  (5) Not every call the Console prints was Python: Windows paths, and a plan written as prose.
+  `test_gui_console_python.py` reads the calls off the page's source and compiles each.
+  *Settled by Claude under the ruling of 2026-12-24, asked of Yue:* that Restore moves the project there, and that the
+  plan comes back. **Approved by Yue on 2026-12-26: "yes".** The maintainer answered "both verbs" on 2026-11-21
+  ([WP-2211](2211-the-history-table.md), question 2): Restore loads values as pending edits, and Checkout moves the
+  head at once. `48e453927b` changes what that answer settled. `Make current` went on 2026-12-26 with his answer.
+  *Settled by Claude:* Compare values lists a renamed atom as gone and new, since no record says that it was a rename and
+  a guess could join two atoms. Pending edits stay pending through a Restore, as through Make current. `...` stands for a
+  plan or model in a printed call, and Copy writes the runnable form there.
+  *Not covered:* a fit's own `UserWarning`s still reach stderr alone. They are raised on the worker thread, and
+  catching them would hold Python's one filter list through the whole fit.
+  *Gates* ([dev], Windows 11, cpython 3.12, worktree `.venv`, three workers. No full suite.) GUI server, history, project,
+  manual and tree-wide files, slow rows in: 3987 passed. Its failures were one test that expected a warning on stderr, now
+  changed, five that need a git checkout and pass in the tree, and the two of `test_gui_dist.py` on the committed page.
+  44 more files that edit a model or go to a step, fast rows, with the server's again: 2646 passed, those two failed.
+  The 27 browser files on a page built outside the tree: 260 passed, 10 skipped, 2 failed. Both, in
+  `test_gui_agent_browser.py`, wait for the browser to lose focus, which headless Chromium here never reports.
+  vitest: 1346 passed. `svelte-check`, CI's lint steps and Vale's errors are clean. The reader's output is unchanged.
+
+- **2026-12-25** — the last of the three legs of label paths, by a ghostshift runner on branch
+  `label-cleanup-1225`, off `727f9ed85a` (leg 2 without its last commit). No PR.
+  *Done:* `twins.atom_moves` lists the atoms an edit renamed or removed and the phases it moved,
+  and no other atom. A series reads a pattern's paths through the phase's number alone. The page's
+  `withoutAtom` had no caller and is gone.
+  *Kept, with the reason:* what reads old documents (`migrate.AtomNumbering`,
+  `history/tree._paths_on_labels`, `Phase._restraints_by_label`, `_atom_paths.place_as_saved` and
+  `as_saved`, `textdoc._on_labels`, `session._draft_on_labels`). What follows a phase's number, a
+  coordinate direction's number (`dof.0`) or a list entry's. The refusal in § Design item 3.
+  *Found and fixed:* (1) the page's Delete atom removed the atom at the row's place in the list it had
+  drawn. Where the list had changed since, it deleted another atom. It finds the atom by label now.
+  (2) A label assigned in place (`phase.atoms[4].label = "O3"`) runs no validator, so two atoms shared
+  one path and an edit of it reached one of them. Every table refuses it now. (3) A stage's pattern
+  over an atom that was renamed (`phases.0.atoms.O5.dof.*`) matched nothing without a word, and the
+  coordinates stopped refining. `STAGE_PATH_UNKNOWN` names it. (4) `fnmatch.fnmatch` folds case on
+  Windows, so an `.rxt` line over `O3` reached `o3` too. Four files used it, and a test keeps it out.
+  *The reader-output check was blind.* The LaB6 fit prints no atom path, so leg 2's "unchanged" said
+  nothing about the respelling. It now ends with the names of `result.parameters`, outside the budget.
+  Against `aa284d55b7` that line alone differs: `atoms.0.biso` and `atoms.1.biso` became
+  `atoms.La.biso` and `atoms.B.biso`, so it reads each tree.
+  *Labels tried at the edges:* a dot, a space, a star, a bracket, a quote, digits only, an empty one, a
+  unicode prime and a repeat are refused by the phase, `edit` and the GUI's rename, and a CIF reader
+  renames each and says so. A 200-character label, `1e5`, `inf`, `cell`, `dof` and `x` pass every verb,
+  a save, a reopen and an `.rxt` round trip.
+  *Settled by Claude:* finding (3) warns and does not raise, as a missing literal does (Design Rule 4:
+  "A pattern the caller passed that matches nothing warns"). Alternatives: rewrite the saved plan when
+  an atom is renamed, or stay silent. It fires only where the pattern spells out the phase and the
+  atom, so a preset's `phases.*.atoms.*` stays silent.
+  *Listed, not fixed:* a CIF 2.0 file with an unquoted unicode prime in a label does not open, since
+  gemmi reads it as a wrong number of values (the same before this WP). A rigid body's members do not
+  follow a rename made through `edit`, which refuses it. An edit that takes a tied atom's label away
+  beside an arrival drops the tie with a warning, where a geometric restraint is refused. Both as before.
+  In `gui/src/lib/model.ts` and `table.ts` some helpers have no caller but their tests since the page
+  was replaced (`atomRows`, `positionEdits`, `phaseFields`, `varyOfAll` and others).
+  *Measured:* ([dev], Windows 11, cpython 3.12, worktree `.venv`, two to three workers. No full suite.)
+  59 files on history, projects, migration, edits, ties, holds, restraints, bodies, series and the GUI server:
+  2825 passed and 1 failed, whose expected record listed the atoms of a moved phase and now does not.
+  Slow rows of those files, the distortion ones left out: 25 passed. The other 200 files that name an atom:
+  11830 passed, 396 skipped, 28 xfailed and 4 failed. Two are `test_gui_dist.py`'s on the committed page, which
+  main rebuilds. Two expected the TOPAS writer's words for a bad label, which the new refusal now
+  comes before; their species half still reaches the writer. The failures outside
+  `test_gui_dist.py` pass now. `npm --prefix gui test`: 1335 passed. `svelte-check` is clean. CI's lint steps
+  pass, and Vale has no alert on a changed line.
+  *The version steps of saved plans and saved series* waited on Yue then. (Approved 2026-12-26.)
+  *Next:* the renumbering record (§ Tasks).
+
+- **2026-12-25** — the switch, the second of three legs of label paths, by a ghostshift runner on
+  branch `label-switch-1225`, off `aa284d55b7` (stack 17). No PR.
+  *Done:* a parameter path names its atom by label: `phases.0.atoms.O1.biso`, where it was
+  `phases.0.atoms.3.biso`. A path or a glob from a caller that counts atoms is refused before any
+  work, and the message gives the label. Old histories, projects, `.rxt` files and GUI recovery
+  copies are read onto labels (`schemas.migrate.AtomNumbering`). `tests/test_stored_atom_places.py`
+  opens a project that 1.14.0 wrote and refits it to the same bits. The manual, the examples, the
+  skill, the help keys, the release notes and the GUI follow.
+  *Settled by Claude:* the six calls of § Design, built as written. Two more came up in the build.
+  (1) `project.json` is put on labels before the first step this build appends, since it is read
+  against the history's head (§ Design, Found). Alternative: write it when the project opens,
+  against the rule that opening writes nothing. (2) `solve_magnetic` refuses a plan that counts
+  atoms at the call. Each class's own fit refused it, so the answer read as every class refused.
+  Alternative: leave it in each class's `refusal`.
+  *Found by the tests and fixed:* the note on where a stationary moment angle points read its atom by
+  number, so a fit of a phase in a magnetic cell would have raised (`report.magnetic`). The scan in
+  `tests/test_atom_paths.py` had missed it and sees that form now.
+  *Names that move with the path:* a sorted list of paths orders atoms by label. A
+  `ParametricEquation` over a pattern of atoms names its members `B_La_biso`, once `B_0_biso`.
+  *Measured:* ([dev], Windows 11, cpython 3.12, worktree `.venv`, three to four workers.)
+  The whole fast suite: 25538 passed, 629 skipped, 35 xfailed and 32 failed. The page rows (26 browser
+  rows and the two of `test_gui_dist.py`) fail on the committed page, which main rebuilds.
+  `test_tutorials.py` waits for the two notebooks below. The rest were a manual page over its size cap, a test helper that
+  could not read an annotated type and one respelled label. Each passes now, and so do
+  `test_manual.py` and `test_manual_api.py` whole. Slow rows of the 46 touched files that have any: 240 passed,
+  13 skipped, 5 xfailed. `npm --prefix gui test`: 1334 passed.
+  The hash that pins the constant-wavelength parameter tables moved, and with each label put back to
+  its place it is the old hash. `tests.reader_output` against `aa284d55b7`: unchanged. CI's lint
+  steps and Vale pass. Over a scratch build of the page, all browser rows ran: 390 passed, 10 skipped
+  and 2 failed (`test_gui_agent_browser.py`). Those two wait for the page to have the focus and fail
+  on `aa284d55b7` too.
+  *Limits:* a GUI recovery copy that holds an old Text draft comes back as a stale draft. A project
+  written by an unreleased build of stack 17 with a value restraint refits in stages where it
+  refitted warm. A `RefinementResult`, a `SeriesResult` and an `events.jsonl` written before keep
+  their old names.
+  *Not done:* the committed page (`gui/src` changed, so main rebuilds it), and the notebooks
+  `02_simple_rietveld.ipynb` and `02b_steering_a_refinement.ipynb`, which `examples/tutorials/build.py`
+  rebuilds.
+  *Waited on Yue, approved 2026-12-26:* the version steps of saved plans and saved series (§ Design). They are this
+  branch's last commit, which can be dropped alone.
+  *Next:* leg 3. Delete what § Design lists as dead: the atom half of `twins`' renumbering and of
+  `_SeriesNumbering`, and the refusal of an edit that takes a named label away beside an arrival.
+  The renumbering record (§ Tasks) closes with it.
+
+- **2026-12-25** — the first of three legs of label paths, by a ghostshift runner on branch
+  `label-paths-1225`, off `3ebc46309a` (stack 16). No PR.
+  *Done:* § Design: paths on labels gives the size, the split and what leg 2 does. This leg changes
+  no spelling: `phases.0.atoms.3.biso` is still the path. `src/rietx/_atom_paths.py` now builds and
+  reads every one, and 51 files of `src` call it. `tests/test_atom_paths.py` scans the syntax tree
+  of `src` for any other place that spells one. Two messages differ. A `ValueRestraint` whose path
+  has a label (`atoms.O3`) is refused where the structure is built, where the fit refused it before.
+  An atom address in a GUI request that has a label answers 404, not 400.
+  `parent_site_ties` takes the child's atoms, a new required argument.
+  `test_both_bars_keep_one_baseline` waits for the findings count.
+  *Settled by Claude, checked blind by a `decision-check` agent:* the six calls of leg 2, § Design.
+  The split into three legs is the runner's own, under the brief's size rule.
+  *Measured:* ([dev], Windows 11, cpython 3.12, worktree `.venv`, five workers.)
+  A project written by the code at `3ebc46309a` (PbSO₄, 47 rows, an anisotropic site, a tie, a hold, a
+  value restraint and a bond) refits here to the same result document, times and ids left out. So
+  does the same model built and fitted by each tree. Fast rows: 37 files gave 4 failures and 2272 passes, 41 gave 9 and 3100
+  passes, 82 more 29 and 2985, and 81 more (goldens, docs, manual, skill, API and GUI files) 2 and
+  4206. The 44 were a CIF rename and a FullProf call, both fixed, tests that call a helper whose arguments
+  changed, a missing audit entry, and the two rows of `test_gui_dist.py`. Those two ask for a
+  rebuilt page; this branch changes no file under `gui/`. The files that failed pass now, those two
+  apart. Slow rows of the restraint, history, series, plan, joint, solve, displacive, NAC and
+  cross-backend files: 55 passed, 11 skipped, 2 xfailed. The slow rows of the magnetic files from
+  a to k: 37 passed, 5 skipped. The full suite was not run, by the brief. `tests.reader_output`
+  against `3ebc46309a`: unchanged. The manual builds with `-W -E`. CI's lint steps pass. Vale was
+  not run: its style package is not installed here, and no file it reads in CI changed.
+  *The suite with the paths on labels:* a pytest plugin swapped `segment` and `place`, and three
+  groups of files ran. 7876 rows passed and 895 failed, some files counted twice. Every exception
+  raised in `src` was read by its line. One was a reader the scan had missed
+  (`refine._held_moment_diagnostics`), now fixed, and the scan sees its form. The others refuse an
+  index that a test writes. The failures that are plain assertions were sampled, not all read.
+  *Merged into stack 17, 2026-12-25:* the FullProf reader's overall-B findings and limits take their paths
+  from the module. The scan missed digits that stand in the text (`{path}.atoms.0.occ`,
+  `phases.{}.atoms.0.biso`), in three places. They are routed, and the scan sees that form.
+  *Not done:* the GUI's own 40 lines in 11 source files keep their spelling and move in leg 2, since
+  a rebuilt page for no visible change buys nothing. The scan reads `src` alone.
+  *Next:* leg 2, the switch. Change `segment` and `place`, then take § Design's six calls in order.
+  Run the suite with the two functions swapped first (`python -m pytest -p` a plugin that sets them),
+  and read the failures as the list of tests to respell. Ask Yue's answer on the two extra formats
+  before their version steps.
+
+- **2026-12-25** — the six geometric restraint kinds on labels, by a ghostshift runner on branch
+  `restraint-labels-1225`, off `7e9694f90f` (`fit-limits-1225`). No PR.
+  *Done:* § Design says what each surface holds. The fields keep their names and hold text.
+  Labels become list places once, where a stage compiles its rows
+  (`model.restraints.resolve_phase_restraints`), so the residual and the Jacobian are untouched.
+  The code that renumbered geometric restraints is gone from `twins.carry_restraints`; it still
+  renumbers a `ValueRestraint.path` and permutes distortion-mode rows. The hole that code could not
+  reach is closed: `ref.structure` changed in place now keeps each restraint on its atoms.
+  An "Also in 0.64" schema note and two release notes (`2140-restraint-labels.*.md`).
+  *Settled by Claude, checked blind by a `decision-check` agent, which saw a few docstring lines of
+  two of the calls:*
+  (1) An integer from a python caller is refused where the restraint is built, under Design Rule 4
+  ("a literal the call cannot honour raises before any work, naming the argument and the fix").
+  Alternative: accept it and convert at the phase.
+  (2) A dict or JSON document converts in every context but an edit candidate. A label is text, so
+  the integer is unambiguous there. Alternative: convert only a stored document. The exception was
+  the checker's, since a GUI page left open counts a list the server has moved on from.
+  (3) A stored phase repeating a label that a restraint numbers has the repeat renamed at read, in
+  memory, and reported (Yue's 2026-11-03 ruling, old files always open). Alternative: refuse.
+  (4) A stored number past the list is kept as the text `index 7` and the next fit refuses.
+  Alternative: drop the restraint at read.
+  (5) `RestraintRow.atoms` holds labels, and its type still admits integers so that a saved result
+  opens. Alternative: add a second field.
+  (6) An edit that takes a restrained atom's label away beside an arrival is refused. This is the
+  checker's pick over the author's, which dropped the restraint with a warning.
+  (7) `anti_bump_restraints(atoms=…)` and the pairs of `stale_anti_bump_pairs` are labels.
+  Alternative: leave the helpers on indices.
+  *Measured:* ([dev], Windows 11, cpython 3.12, worktree `.venv`, five workers.) A project written by the
+  code at `7e9694f90f`, with one restraint of each of the six kinds, opens here and refits to the
+  same bits: every value, esd and the Rwp, and all nine compiled rows. The fast rows of 146 files (GUI server, project,
+  history, `.rxt`, geometry, restraint, audit and docs files): 8656 passed, 308 skipped, 6 xfailed, 3
+  failed. The three were a constant with no audit row and two lines of `restrain.md`. After the fixes
+  the eight files holding or near them gave 546 passed, 1 skipped, and 54 further files with the
+  history and restraint files 3458 passed, 14 skipped, 4 xfailed. The slow rows of 11 files with a
+  restraint: 39 passed, 13 skipped, 3 xfailed. The full suite was not run, by the brief.
+  `tests.reader_output` against `7e9694f90f`: unchanged. The manual builds with `-W -E`. Vale gives no
+  error, and no warning on a changed line. CI lint steps pass. `gui/` did not move.
+  A `generality-review` agent read the two changed audit rows. It found a rename outside a
+  stored document that nothing reported, and texts wider than the code. Both are fixed.
+  *Next:* label paths. `ValueRestraint.path`, `Structure.restraints` paths, ties, holds, plan globs
+  and every `phases.*.atoms.<n>.*` path. An edit that takes a label a tie or a
+  value restraint names away beside an arrival should take call (6)'s refusal. `carry_restraints`, `renumber_path` and `atom_moves` go
+  with it, bar the distortion-mode permutation.
+
+- **2026-12-22** — PR #2421 merged at 04:30 UTC with PR #2410's stack, so the label rule below is
+  on `main`. `8708c934f` shortened the `ATOM_LABELS_RENAMED` skill row to fit its file's budget.
+  *Next:* unchanged, task 4. Recorded by a ghostshift runner in PR #2491.
+
+- **2026-12-20** — the label allow-list of question 2, by a ghostshift runner; PR #2421, which
+  lands in the stack on PR #2410 (2026-12-22). An
+  atom label is now ASCII letters, digits and `_`, with at least one character that is not a
+  digit, as Yue ruled on 2026-12-11. A phase built in python refuses any other label, and every
+  structure reader renames one (`O(1)` to `O_1_`, `C1'` to `C1_`, a space or a non-ASCII letter
+  to `_`) and says so, as it already did for `.` and the glob characters. A project saved
+  before this keeps its labels: it opens with a note, its values and fits work, and a structure
+  edit refuses until the label is renamed. So the next step, labels in restraints and paths,
+  meets one rule for every label.
+  *Done:* `structure.LABEL_ALLOWED_CHARACTERS` replaces `LABEL_FORBIDDEN_CHARACTERS` in
+  `label_segment_fault`; `twins._label_stem` writes `_` for each character off the list, so
+  every reader that calls `renamed_labels` (CIF, `.gpx`, `.EXP`, `.pcr`, `.inp`) meets the
+  rule with no change of its own. `cif.structure_from_cif` moves a caller's `moment_ions` and
+  `moment_g` keys onto a renamed label (`Mn(1)` reaches `Mn_1_`). The refusal texts (phase,
+  GUI label field, recipe site key), help, the audit row's evidence, the manual
+  (`structure-files.md`, `recipe.md`), the skill row and its two copies say the new rule. A
+  schema note "Also in 0.64" and a release note (`wp2140.code-to-check.md`).
+  `tests/test_cif_numbers.py`'s space-label writer test now builds its label the way a stored
+  history does (`model_copy`), since construction refuses `Mn 1`.
+  *Settled by Claude:* (1) the schema change takes an "Also in 0.64" note and no new number,
+  under `schemas/common.py`'s comment ("any change a consumer could observe"; one number per
+  release cycle, 0.64 being after 1.14.0) and the 0.16 → 0.17 precedent (a shrunk set of legal
+  constructions is observable). Alternative: no note, as #1956 and #2183 had none. (2) A
+  stored project holding such a label opens, fits and takes values, and `edit()` refuses it
+  until renamed, under Yue's 2026-11-03 ruling ("old files must always open … only a new write
+  is refused"), the mechanism #1956 built. Alternative: rename stored labels at read now,
+  which is task 5's per-node migration.
+  *Measured* ([dev], Windows 11, cpython 3.12, worktree `.venv`; fast suite at `-n 12
+  --dist loadgroup -m "not slow"` through the shift's serial lock): on `069235d5f`, 3 failed,
+  18945 passed, 608 skipped, 31 xfailed; the three were writer tests building a label a phase
+  now refuses (`Al 1`, `Fe#1` in `.pcr`) or round-tripping `Ca 1` through the `.EXP` reader,
+  fixed in `a5edd3c7e`. On the final tree merged with `origin/main` (`7d43933ee`): 18950
+  passed, 608 skipped, 31 xfailed, the 3 fixed plus the 2 tests added after the first run. No
+  base run, so no passed+skipped delta against main is quoted. `tests.added_test_times`: 3
+  added test functions, 0.23 s, the slowest 0.14 s. `tests/test_unique_labels.py` 45 → 59 cases;
+  `tests/test_magcif.py` +1, `tests/test_gui_server.py` +2 cases. The 300 atom-site labels of
+  the 21 CIF blocks under `tests/data`, `src/rietx/data`, `examples` and `docs/docs` all pass
+  the allow-list (re-measured; the 12-11 entry said 22 CIFs). `python -m tests.reader_output`:
+  unchanged (exit 0). CI's lint steps (ruff, format, skill caps, skill surface, code
+  references, rulebook limits, printout cap) pass; Vale: 0 errors, no warning on a line this
+  branch wrote.
+  *Review:* `/code-review high --fix` found two, both fixed in `069235d5f`: a caller's
+  `moment_ions={"Mn(1)": …}` was refused as a misspelling once the reader renamed the label,
+  and the branch staged no release note.
+  *Generality* (the `generality-review` judge, on `069235d5f`; verdicts and findings abridged,
+  the author's answers in italics): `ATOM_LABELS_RENAMED` **holds**: the credit to Yue's
+  ruling is accurate; the firing rate on outside CIFs (`O(1)`, primed labels) is not measured,
+  and a caller passing no `diagnostics=` hears nothing, as every reader repair. The
+  construction refusal **holds**: `(`, `)`, `'`, `+`, `-` rest on the ruling, not on a syntax
+  that breaks today, though the expression grammar's names are exactly letters, digits and
+  `_` (`params/expression.py:248-266`); the schema note's "already-written documents are
+  unaffected" overstated, since a stored project with `O(1)` cannot be edited until renamed
+  *(note reworded, release note extended, and a test opens such a project, sets a value, is
+  refused an edit and edits after the rename)*. The rename spelling and the `moment_ions`
+  re-keying **hold**, with three rare edges: a leading non-ASCII letter loses its element
+  (`Ö1` to `_1`), composed and decomposed Unicode spell one label two ways, and a caller
+  passing both spellings of one site gets the last *(left: each is visible in the rename
+  report, CIF 1.1 is ASCII-only, and the spelling is the ruling's "as now")*.
+  *Gotchas:* a `Phase` refuses `O(1)`, so a test that needs such a label on a model builds it
+  with `model_copy(update=...)`, which skips validation, or under `STORED_DOCUMENT`.
+  *Next:* task 4, the seven restraint kinds on labels with the schema bump (Q1 covers it),
+  then the label paths, the per-node migration at read (which also renames a stored `O(1)`,
+  closing the edit refusal above) and the other three format bumps. `model/restraints.py` is
+  edited by open PRs #1642, #2136, #2187 and #2234, so task 4 waits for them or rebases on
+  them.
 
 - **2026-12-11** — question 2 ruled, docs only, recorded by a cloud session. Asked whether to
   refuse spaces, commas and `#` too, Yue asked "should we just limit to alphanumeric?". Claude

@@ -2,9 +2,9 @@
 
 Two channels, each owed a test.  ``status`` is the optimiser's exit and
 ``diagnostics`` is the quality channel, and ``RefinementResult.usable`` reads
-both — so the #243 reproduction, which converges at an Rwp past
-``MODEL_FAR_FROM_DATA``, must read ``usable is False`` while its ``status``
-still says ``converged``.  And the indexing width census now runs on the fit:
+both.  The #243 reproduction converges at an Rwp no lower than its background
+alone reaches: ``Statistics.rwp_without_phases`` shows that, and no
+finding does since WP-2005.  And the indexing width census now runs on the fit:
 a broad pattern fitted with a narrow declared instrument and no size or strain
 terms names the width with ``PEAK_WIDTH_LAW_MISMATCH``, and the same pattern
 with the size term freed does not.
@@ -19,7 +19,7 @@ import pytest
 
 import rietx as rx
 from rietx import Instrument, PatternData, Refinement
-from rietx.indexing.peaks import detect_peaks, predicted_fwhm, width_census
+from rietx.indexing.peaks import detect_peaks, width_census
 from rietx.model.forward import PHASE_SUPPORT_SIGMA, compile_model
 from rietx.params.vector import ParameterTable
 from rietx.schemas.common import Diagnostic, Parameter
@@ -100,10 +100,6 @@ def test_a_narrow_declared_instrument_on_broad_data_names_the_width(broad):
     assert row.level == "warning"
     assert row.value is not None and row.value >= 3.0   # data broader than the model
     assert row.where[0] == "phases.0"
-    # the only width channels that existed before stay silent here, which is
-    # what made the case invisible: no size or strain term was refined
-    assert not {"SIZE_UNUSUALLY_SMALL", "STRAIN_UNUSUALLY_LARGE"} & {
-        d.code for d in result.diagnostics}
 
 
 def test_freeing_the_size_term_on_the_same_data_silences_it(broad):
@@ -111,6 +107,15 @@ def test_freeing_the_size_term_on_the_same_data_silences_it(broad):
     that can broaden and did is not told its instrument is wrong."""
     result = _fit(broad, PLAN_WITH_SIZE, lor_size_seed=0.02)
     assert not _width_rows(result), [d.message for d in _width_rows(result)]
+
+
+def test_the_finding_says_how_many_lines_it_measured(broad):
+    """LaB6 has three lines from 5 to 10.5°, so the median is not of twelve."""
+    keep = (broad.tt() >= 5.0) & (broad.tt() <= 10.5)
+    short = PatternData(two_theta=broad.tt()[keep].tolist(),
+                        intensity=broad.y()[keep].tolist())
+    (row,) = _width_rows(_fit(short, PLAN_NO_WIDTHS))
+    assert "most prominent lines, 3 here" in row.message
 
 
 def test_a_correctly_declared_instrument_is_silent():
@@ -125,11 +130,28 @@ def test_the_refinement_census_is_the_indexing_census(broad):
     structure, ins = _lab6()
     det = detect_peaks(broad, ins)
     tt, y, sig = broad.tt(), broad.y(), broad.sig()
-    census = width_census(tt, y, sig, predicted_fwhm(tt, ins))
+    census = width_census(tt, y, sig)
     assert census is not None
     positions, measured = census
     assert measured == det.fwhm_measured
     assert len(positions) == 12
+
+
+@pytest.mark.filterwarnings("error")
+def test_the_census_drops_a_pick_with_no_width():
+    """Picks are maxima of net/σ and widths are measured on net, so one
+    channel on a flank with a small σ is a pick with no width.  Four such
+    beside four lines 0.1° wide used to read 0.05°, and scipy's warning about
+    a peak of zero width reached the user."""
+    tt = np.arange(10.0, 60.0, 0.02)
+    y = 100.0 + sum(400.0 * np.exp(-4.0 * np.log(2.0) * ((tt - c) / 0.1) ** 2)
+                    for c in (20.0, 28.0, 35.0, 44.0))
+    sig = np.sqrt(y)
+    for flank in (20.1, 28.1, 35.1, 43.9):
+        sig[np.argmin(np.abs(tt - flank))] /= 40.0
+    positions, measured = width_census(tt, y, sig)
+    assert len(positions) == 8
+    assert measured == pytest.approx(0.1, rel=0.02)
 
 
 # -- a phase the data cannot see is not a width candidate (#585 follow-up) ----
@@ -220,29 +242,28 @@ def _nac(seeded: bool, n_stages: int | None = None):
     if seeded:  # as examples/nac_11bm.py seeds it
         ins.profile.w.value = 2e-5
         ins.profile.x.value = 2e-3
-    plan = rx.RefinementPlan.lab_sample_refine()
+    plan = rx.RefinementPlan.sample_refine()
     if n_stages is not None:
         plan = dataclasses.replace(plan, stages=plan.stages[:n_stages])
     return Refinement(structure, ins).fit(
         data, mode="lebail", plan=plan, two_theta_limits=(2.0, 24.0))
 
 
-def test_issue_243_reproduction_reads_unusable_while_converged():
+def test_issue_243_reproduction_converges_no_better_than_its_background():
     """The issue's script on the repo's own fixture.  ``status`` keeps its one
-    meaning — the solver's exit — and the two channels agree through the
-    documented reading: an error-level diagnostic makes the fit unusable.
+    meaning, the solver's exit, and the two Rwp say what it cannot.
 
     Three stages of the plan, not all six.  Unseeded, the fit is 150 % from
     the data by then, and every later stage wanders: a 1e-12 change to the
     FD step moved the final Rwp from 1.56 to 2243 and the last stage from
     22 to 112 iterations.  Linux py3.11 stopped on ``max_iter`` after #857.
     The first three stages reach Rwp 1.613518, ``converged`` and
-    ``MODEL_FAR_FROM_DATA`` at every one of eight nudges (macOS arm64)."""
+    no better than the background at every one of eight nudges (macOS arm64)."""
     result = _nac(seeded=False, n_stages=3)
     assert result.status == "converged"
-    errors = {d.code for d in result.diagnostics if d.level == "error"}
-    assert "MODEL_FAR_FROM_DATA" in errors
-    assert result.usable is False
+    assert not [d for d in result.diagnostics if d.level == "error"]
+    assert result.usable
+    assert result.statistics.rwp > result.statistics.rwp_without_phases
 
 
 def test_the_seeded_profile_reads_usable():
@@ -294,3 +315,49 @@ def test_a_joint_fit_names_the_width_on_the_histogram_it_belongs_to(broad):
     (single,) = _width_rows(_fit(broad, PLAN_NO_WIDTHS))
     assert row.message == single.message
     assert row.value == pytest.approx(single.value, rel=1e-6)
+
+
+def test_every_rwp_a_result_prints_stands_beside_the_background_alone(broad):
+    """The number is the whole message, so it must be hard to miss (WP-2005):
+    on one line with Rwp, wherever one prints."""
+    ref = Refinement(*_lab6(), history=False)
+    result = ref.fit(broad, plan=PLAN_NO_WIDTHS, telemetry=False)
+    s = result.statistics
+    pair = f"Rwp {s.rwp:.4f} (background alone {s.rwp_without_phases:.4f})"
+    assert s.rwp < s.rwp_without_phases
+    for text in (str(result), result.summary(), ref.summary(), str(ref)):
+        assert [ln for ln in text.splitlines() if pair in ln], text
+    series = rx.refine_sequential([broad], *_lab6(), plan=PLAN_NO_WIDTHS, telemetry=False)
+    e = series[0].statistics
+    assert (f"Rwp={e.rwp:.4f} (background alone {e.rwp_without_phases:.4f})"
+            in str(series))
+    # where it was never computed the line reads as it did
+    s.rwp_without_phases = None
+    assert "background alone" not in str(result) and f"Rwp {s.rwp:.4f} / Rexp" in str(result)
+
+
+def test_a_joint_fit_has_the_number_per_pattern_and_none_pooled(broad):
+    structure, ins = _lab6()
+    joint = rx.refine_joint([broad, _broad_pattern(0.0)], structure,
+                            [ins, ins.model_copy(deep=True)], plan=PLAN_NO_WIDTHS)
+    assert joint.statistics.rwp_without_phases is None
+    for pattern in joint.patterns:
+        assert 0.0 < pattern.statistics.rwp < pattern.statistics.rwp_without_phases
+
+
+def test_a_result_saved_with_the_old_error_still_opens_and_reads_as_it_did(broad):
+    """A document from before WP-2005: the removed code at ``error`` and no
+    background-only number."""
+    from rietx.report.layer2 import _beats_background
+    from rietx.schemas.results import RefinementResult
+
+    doc = _fit(broad, PLAN_NO_WIDTHS).model_dump(mode="json")
+    del doc["statistics"]["rwp_without_phases"]
+    doc["diagnostics"].append({"level": "error", "code": "MODEL_FAR_FROM_DATA",
+                               "message": "Rwp = 96.9 %", "where": []})
+    old = RefinementResult.model_validate(doc)
+    assert old.statistics.rwp_without_phases is None
+    assert "MODEL_FAR_FROM_DATA" in {d.code for d in old.diagnostics}
+    assert old.status == "converged" and not old.usable
+    assert "error[MODEL_FAR_FROM_DATA]" in old.summary()
+    assert _beats_background(old)       # never tested

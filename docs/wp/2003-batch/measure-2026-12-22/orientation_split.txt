@@ -1,0 +1,107 @@
+
+100 wt% | full | per pattern  status=['converged']
+  plate .80: r 0.799(0.006) 0.802(0.006) 0.803(0.006) 0.792(0.005) | scale err% -0.1(0.6) -0.0(0.5) +0.2(0.6) -0.7(0.6)
+  capil 1.05: r 1.037(0.015) 1.042(0.015) 1.039(0.015) 1.073(0.016) | scale err% +0.6(0.4) -0.2(0.4) -0.1(0.4) +0.1(0.4)
+
+100 wt% | full | shared  status=['converged']
+  plate .80: r 0.890(0.007) 0.891(0.007) 0.886(0.006) 0.885(0.007) | scale err% +2.7(0.5) +2.8(0.5) +2.9(0.5) +2.4(0.5)
+  capil 1.05: r 0.890(0.007) 0.891(0.007) 0.886(0.006) 0.885(0.007) | scale err% -1.0(0.5) -1.8(0.5) -1.8(0.5) -1.7(0.5)
+
+5 wt% | full | per pattern  status=['converged']
+  plate .80: r 0.795(0.045) 0.778(0.041) 0.804(0.047) 0.761(0.035) | scale err% -1.1(5.4) -4.7(5.5) -1.4(5.4) +2.3(5.2)
+  capil 1.05: r 1.047(0.155) 1.011(0.145) 1.089(0.160) 1.197(0.145) | scale err% +1.9(3.6) +1.4(3.7) +0.3(3.6) +3.5(3.9)
+
+5 wt% | full | shared  status=['converged']
+  plate .80: r 0.892(0.056) 0.895(0.056) 0.869(0.048) 0.839(0.038) | scale err% +5.0(4.2) +2.7(4.2) +3.0(4.3) +9.1(4.2)
+  capil 1.05: r 0.892(0.056) 0.895(0.056) 0.869(0.048) 0.839(0.038) | scale err% -1.1(4.2) -1.4(4.2) -3.5(4.3) -1.5(4.2)
+
+3 wt% | full | per pattern  status=['converged']
+  plate .80: r 0.785(0.064) 0.786(0.068) 0.833(0.085) 0.748(0.050) | scale err% +0.4(8.4) -6.8(8.8) +1.7(8.2) +2.7(8.3)
+  capil 1.05: r 0.815(0.075) 0.953(0.179) 1.227(0.232) 1.023(0.222) | scale err% -2.9(8.0) -5.2(6.9) +0.8(6.2) +7.5(5.3)
+
+3 wt% | full | shared  status=['converged']
+  plate .80: r 0.796(0.048) 0.856(0.071) 0.886(0.082) 0.824(0.053) | scale err% +1.6(6.9) -1.4(6.9) +5.1(6.5) +10.9(6.4)
+  capil 1.05: r 0.796(0.048) 0.856(0.071) 0.886(0.082) 0.824(0.053) | scale err% -4.5(6.9) -8.9(6.9) -1.4(6.5) -0.1(6.5)
+
+1 wt% | full | per pattern  status=['converged']
+  plate .80: r 1.755(0.621) 0.938(0.422) 0.754(0.171) 0.763(0.131) | scale err% +19.8(11.2) +10.6(18.6) -15.6(28.2) +16.8(20.3)
+  capil 1.05: r 0.671(0.105) 0.877(0.333) 0.771(0.164) 1.191(0.562) | scale err% -15.7(26.5) -14.1(24.2) -8.0(24.2) +19.6(13.7)
+
+1 wt% | full | shared  status=['converged']
+  plate .80: r 0.735(0.090) 0.919(0.284) 0.761(0.117) 0.851(0.151) | scale err% +6.9(18.0) +10.0(16.8) -15.0(21.3) +27.3(15.1)
+  capil 1.05: r 0.735(0.090) 0.919(0.284) 0.761(0.117) 0.851(0.151) | scale err% -5.1(18.4) -12.7(18.4) -9.1(20.2) +13.6(15.5)
+
+100 wt% | short plate | per pattern  status=['converged']
+  plate .80: r 0.794(0.008) 0.810(0.009) 0.811(0.009) 0.801(0.009) | scale err% -0.4(1.1) +0.5(1.1) -0.3(1.1) +0.5(1.1)
+  capil 1.05: r 1.050(0.016) 1.071(0.015) 1.071(0.016) 1.042(0.016) | scale err% -0.3(0.4) +0.1(0.4) +0.1(0.4) -0.9(0.4)
+
+100 wt% | short plate | shared  status=['converged']
+  plate .80: r 0.933(0.010) 0.975(0.012) 0.975(0.012) 0.948(0.011) | scale err% +8.1(0.8) +8.4(0.7) +7.4(0.8) +8.7(0.8)
+  capil 1.05: r 0.933(0.010) 0.975(0.012) 0.975(0.012) 0.948(0.011) | scale err% -1.1(0.5) -0.2(0.5) -0.2(0.5) -1.4(0.5)
+
+100 wt% | short plate, 1 line | per pattern  status=['converged']
+  plate .80: r 1.049(0.101) 1.031(0.110) nan(nan) 1.050(0.101) | scale err% +16.3(1.0) +15.2(1.4) +15.5(0.8) +16.3(1.0)
+  capil 1.05: r 1.026(0.015) 1.030(0.015) 1.051(0.016) 1.047(0.016) | scale err% -0.9(0.4) -0.2(0.4) -0.8(0.4) +0.4(0.4)
+  PHASE_HELD_IN_PATTERNS x1: ['pattern.0.phases.0.preferred_orientation.r']
+
+100 wt% | short plate, 1 line | shared  status=['converged']
+  plate .80: r 1.027(0.015) 1.030(0.015) 1.048(0.016) 1.047(0.016) | scale err% +16.0(0.8) +15.2(0.8) +16.2(0.8) +16.2(0.8)
+  capil 1.05: r 1.027(0.015) 1.030(0.015) 1.048(0.016) 1.047(0.016) | scale err% -0.9(0.4) -0.2(0.4) -0.8(0.4) +0.4(0.4)
+
+100 wt% | both short | per pattern  status=['converged']
+  plate .80: r 0.793(0.008) 0.810(0.009) 0.812(0.009) 0.801(0.009) | scale err% -0.4(1.1) +0.5(1.0) -0.2(1.1) +0.5(1.1)
+  capil 1.05: r 1.021(0.039) 1.000(0.033) 1.000(0.035) 1.110(0.063) | scale err% +0.6(0.8) -1.3(0.8) -1.1(0.9) -0.2(0.9)
+
+100 wt% | both short | shared  status=['converged']
+  plate .80: r 0.848(0.010) 0.857(0.009) 0.859(0.010) 0.861(0.011) | scale err% +4.3(1.0) +4.3(0.9) +3.4(0.9) +5.3(1.0)
+  capil 1.05: r 0.848(0.010) 0.857(0.009) 0.859(0.010) 0.861(0.011) | scale err% -6.3(1.1) -7.1(1.1) -6.8(1.1) -6.0(1.2)
+
+3 wt% | short plate | per pattern  status=['converged']
+  plate .80: r 0.746(0.093) 0.672(0.081) 0.774(0.106) 0.744(0.093) | scale err% -10.4(17.2) -26.3(21.7) -7.2(16.7) -6.7(17.4)
+  capil 1.05: r 0.791(0.071) 1.009(0.221) 0.827(0.084) 1.008(0.253) | scale err% -13.6(8.9) +3.8(5.5) -7.3(8.3) -9.1(6.3)
+
+3 wt% | short plate | shared  status=['converged']
+  plate .80: r 0.778(0.056) 0.912(0.110) 0.806(0.064) 0.930(0.135) | scale err% -5.9(10.0) +1.7(8.2) -3.2(9.7) +12.2(8.2)
+  capil 1.05: r 0.778(0.056) 0.912(0.110) 0.806(0.064) 0.930(0.135) | scale err% -14.7(8.2) +1.6(6.5) -8.9(7.8) -10.6(7.2)
+
+1 wt% | short plate | per pattern  status=['converged']
+  plate .80: r nan(nan) nan(nan) nan(nan) 0.850(0.383) | scale err% +11.8(14.2) -3.3(15.7) +3.8(15.0) +13.9(37.1)
+  capil 1.05: r 0.958(0.489) 0.762(0.167) 2.195(0.487) 0.939(0.473) | scale err% +3.4(18.1) -16.1(25.9) +2.9(13.9) -5.4(20.7)
+  PHASE_HELD_IN_PATTERNS x3: ['pattern.0.phases.0.preferred_orientation.r']
+
+1 wt% | short plate | shared  status=['converged']
+  plate .80: r 0.971(0.440) 0.675(0.110) 1.947(0.575) 0.925(0.349) | scale err% +11.7(18.2) -30.1(32.1) -6.7(15.7) +20.2(20.9)
+  capil 1.05: r 0.971(0.440) 0.675(0.110) 1.947(0.575) 0.925(0.349) | scale err% +3.7(16.0) -28.3(27.9) +0.3(12.7) -5.7(19.0)
+
+starts | 3 wt% | full
+  seed 0 start 0.6: r 0.783(0.064) scale +0.2(8.5)% | r 0.806(0.071) scale -3.7(8.1)% converged {}
+  seed 0 start 1.0: r 0.785(0.064) scale +0.4(8.4)% | r 0.815(0.075) scale -2.9(8.0)% converged {}
+  seed 0 start 1.5: r 0.784(0.064) scale +0.2(8.5)% | r 0.811(0.073) scale -3.2(8.1)% converged {}
+  seed 2 start 0.6: r 0.833(0.085) scale +1.7(8.2)% | r 1.233(0.231) scale +0.7(6.2)% converged {}
+  seed 2 start 1.0: r 0.833(0.085) scale +1.7(8.2)% | r 1.227(0.232) scale +0.8(6.2)% converged {}
+  seed 2 start 1.5: r 0.836(0.086) scale +2.2(8.2)% | r 1.289(0.229) scale -0.3(6.4)% converged {}
+
+starts | 1 wt% | full
+  seed 0 start 0.6: r 0.832(0.197) scale +20.6(19.8)% | r 0.668(0.104) scale -16.5(26.7)% converged {}
+  seed 0 start 1.0: r 1.755(0.621) scale +19.8(11.2)% | r 0.671(0.105) scale -15.7(26.5)% converged {}
+  seed 0 start 1.5: r 1.753(0.626) scale +18.9(11.3)% | r 1.432(0.605) scale +6.6(16.2)% converged {}
+  seed 2 start 0.6: r 0.747(0.166) scale -17.0(28.6)% | r 0.754(0.151) scale -9.8(24.7)% converged {}
+  seed 2 start 1.0: r 0.754(0.171) scale -15.6(28.2)% | r 0.771(0.164) scale -8.0(24.2)% converged {}
+  seed 2 start 1.5: r 1.727(0.821) scale -9.4(14.8)% | r 0.776(0.167) scale -7.0(23.9)% converged {}
+
+starts | 100 wt% | both short
+  seed 0 start 0.6: r 0.793(0.008) scale -0.4(1.1)% | r 1.020(0.039) scale +0.6(0.8)% converged {}
+  seed 0 start 1.0: r 0.793(0.008) scale -0.4(1.1)% | r 1.021(0.039) scale +0.6(0.8)% converged {}
+  seed 0 start 1.5: r 1.546(0.108) scale +0.3(1.7)% | r 1.020(0.049) scale +0.5(1.0)% converged {}
+  seed 2 start 0.6: r 0.812(0.009) scale -0.2(1.1)% | r 0.998(0.035) scale -1.1(0.9)% converged {}
+  seed 2 start 1.0: r 0.812(0.009) scale -0.2(1.1)% | r 1.000(0.035) scale -1.1(0.9)% converged {}
+  seed 2 start 1.5: r 1.511(0.107) scale -0.5(1.9)% | r 1.004(0.045) scale -1.0(1.1)% converged {}
+
+starts | 100 wt% | short plate, 1 line
+  seed 0 start 0.6: r 0.808(0.071) scale +1.4(9.3)% | r 1.026(0.015) scale -0.9(0.4)% converged {'HIGH_CORRELATION': ['pattern.0.phases.0.scale', 'pattern.0.phases.0.preferred_orientation.r']}
+  seed 0 start 1.0: r 1.049(0.101) scale +16.3(1.0)% | r 1.026(0.015) scale -0.9(0.4)% converged {}
+  seed 0 start 1.5: r 1.041(0.105) scale +16.3(1.1)% | r 1.026(0.015) scale -0.9(0.4)% converged {}
+  seed 2 start 0.6: r nan(nan) scale -38.4(0.8)% | r 1.051(0.016) scale -0.8(0.4)% converged {'PHASE_HELD_IN_PATTERNS': ['pattern.0.phases.0.preferred_orientation.r']}
+  seed 2 start 1.0: r nan(nan) scale +15.5(0.8)% | r 1.051(0.016) scale -0.8(0.4)% converged {'PHASE_HELD_IN_PATTERNS': ['pattern.0.phases.0.preferred_orientation.r']}
+  seed 2 start 1.5: r nan(nan) scale +7.3(0.8)% | r 1.051(0.016) scale -0.8(0.4)% converged {'PHASE_HELD_IN_PATTERNS': ['pattern.0.phases.0.preferred_orientation.r']}
+seconds 94

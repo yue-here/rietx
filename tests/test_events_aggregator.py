@@ -17,8 +17,8 @@ from __future__ import annotations
 
 import io
 import json
-import time
 from collections import Counter
+from types import SimpleNamespace
 
 import pytest
 
@@ -78,35 +78,46 @@ def test_an_opened_stream_writes_one_header_and_never_emits_it(tmp_path, pattern
 
 
 def test_a_rerun_into_one_path_is_two_runs_with_their_own_durations(
-        tmp_path, pattern):
+        tmp_path, pattern, monkeypatch):
     """The #223 case: the second run's clock no longer starts in the first's.
 
-    A pause between the runs makes a merged reading measurably wrong: the
-    whole file spans both fits and the pause, and each run's own wall clock
-    must not.  Each run's wall is held to the caller's own clock around its
-    fit, the independent check that caught the original 44.67x.
+    The stream reads a counted clock, one second per read, and 1000 s pass
+    between the runs.  So a merged reading spans the pause and each run's own
+    wall cannot, whatever the machine is doing: on the real clock this row
+    compared two sums of small overheads, and load failed it (WP-2413).  Each
+    run's wall is held to the caller's own reads of that clock around its fit,
+    the independent check that caught the original 44.67x.
     """
+    now = [1.0e9]
+
+    def clock():
+        now[0] += 1.0
+        return now[0]
+
+    monkeypatch.setattr("rietx.history.events.time",
+                        SimpleNamespace(time=clock))
     path = tmp_path / "events.jsonl"
     walls = []
     for _ in range(2):
-        t0 = time.time()
+        t0 = clock()
         with EventStream(path=path) as stream:
             _fit(pattern, stream)
-        walls.append(time.time() - t0)
-        time.sleep(0.5)
+        walls.append(clock() - t0)
+        now[0] += 1000.0
 
     summary = summarize_events(path)
     assert summary.n_runs == 2
     assert all(run.header is not None for run in summary.runs)
     assert len({run.header.run for run in summary.runs}) == 2
-    file_span = summary.runs[1].t_last - summary.runs[0].t_first
     for run, wall in zip(summary.runs, walls):
         assert run.n_fits == 1 and run.n_fits_ended == 1
-        assert 0.0 < run.wall_seconds <= wall
-        assert run.fit_seconds <= run.wall_seconds
+        # the header is the stream's first read and the last event its last,
+        # so the caller's two reads sit one tick outside on each side
+        assert run.wall_seconds == wall - 2.0
+        assert 0.0 < run.fit_seconds < run.wall_seconds
     # the merged reading the header exists to prevent
-    assert file_span > sum(walls) + 0.5 - 0.05
-    assert all(run.wall_seconds < file_span - 0.5 for run in summary.runs)
+    file_span = summary.runs[1].t_last - summary.runs[0].t_first
+    assert file_span == sum(walls) + 1000.0 - 1.0
 
 
 def test_a_headerless_log_reads_as_one_run_and_says_so(tmp_path, pattern,

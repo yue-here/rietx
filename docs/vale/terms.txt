@@ -26,6 +26,7 @@ antisite
 aragonite
 aromaticity
 attenuator
+backscattering
 bcc
 beamline
 beamstop
@@ -50,6 +51,7 @@ collinear
 collinearity
 conjugacy
 coset
+crenel
 cryostat
 crystallite
 crystallites
@@ -108,6 +110,7 @@ multiplet
 nanocrystalline
 NiAsS
 Niggli
+nitride
 nonbonding
 normaliser
 nuclide
@@ -134,9 +137,11 @@ pyridine
 pyroelectric
 rhombohedral
 rutile
+sawtooth
 scatterer
 scatterers
 Shubnikov
+sintered
 Sohncke
 spallation
 spinel
@@ -356,6 +361,7 @@ untransposed
 untruncated
 
 # Programs, libraries and formats.
+arXiv
 bintype
 bintypes
 Bruker
@@ -368,6 +374,7 @@ Fortran
 FullProf
 gemmi
 GSAS
+Dioptas
 Jmol
 Jupyter
 JupyterLab
@@ -429,6 +436,9 @@ ulp
 # People the manual names (start/this-manual.md).
 Yue
 
+# Authors the diagnostics cite (rietx.help).
+Paddison
+
 # Authors the tutorials cite (examples/tutorials).
 Dal
 Negro
@@ -442,6 +452,6 @@ aspherical
 covalency
 Kobayashi
 Nagao
-# The ICSD oxidation-state census a bare magnetic label is read through (#1806).
+# The ICSD oxidation-state census the refusal of a bare magnetic label quotes.
 Kumagai
 Oba

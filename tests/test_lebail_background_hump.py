@@ -45,8 +45,7 @@ import numpy as np
 import pytest
 
 import rietx as rx
-from rietx.background import diagnose, snip
-from rietx.background.auto import HUMP_TRIGGER
+from rietx.background import snip
 from rietx.schemas.plan import CLOSING_WINDOW_TOL
 from rietx.strategy.staged import PLAN_PRESETS
 from tests.test_auto_background_seed import _neutron, _phase
@@ -79,6 +78,17 @@ def _snip_held(data: rx.PatternData, half_window: int):
     return rx.BackgroundFixedPlusChebyshev.from_pattern(
         rx.PatternData(two_theta=data.two_theta, intensity=est.tolist()),
         source="snip")
+
+
+def _seeded_8_degree_spline(data: rx.PatternData) -> rx.BackgroundPSpline:
+    """The no-hump arm's background, declared: a knot every 8° from the 10th
+    percentile of the counts.  ``auto_background`` built it until 2026-12-27.  At
+    its 3° knots this draw's Y reads 0.053 against 0.030, both ± 0.014, with 0
+    simulated; over eight draws the two spacings give Y alike (0.033 and 0.029)."""
+    b = rx.BackgroundPSpline.for_range(data.two_theta[0], data.two_theta[-1], knot_step_deg=8.0)
+    for c in b.coefficients:
+        c.value = float(np.percentile(data.intensity, 10.0))
+    return b
 
 
 def _fit(data: rx.PatternData, background, name: str, hump: bool, zoom: bool = False):
@@ -116,8 +126,7 @@ def fits(hump):
         "seed": _fit(hump, seeded, "seed", True, zoom=True),
         "snip": _fit(hump, _snip_held(hump, 3 * FWHM_POINTS), "snip", True, zoom=True),
         "snip_wide": _fit(hump, _snip_held(hump, 60), "snip_wide", True),
-        "no_hump": _fit(flat, rx.auto_background(
-            flat, two_theta_limits=LIMITS, seed=True).background, "no_hump", False),
+        "no_hump": _fit(flat, _seeded_8_degree_spline(flat), "no_hump", False),
     }
 
 
@@ -154,10 +163,3 @@ def test_a_snip_window_as_wide_as_the_hump_clips_the_hump_too(fits):
     assert rwp > 2.0 * fits["snip"][0]
     assert at_centre < 0.8
     assert "x" in _widths_off(widths, fits["no_hump"][2])
-
-
-@pytest.mark.xdist_group("lebail-hump")
-def test_the_hump_score_sees_the_hump_and_not_the_pedestal(hump):
-    # 0.23 against 0.032; the trigger is 0.05
-    assert diagnose(hump).amorphous_hump_score > HUMP_TRIGGER
-    assert diagnose(_pattern(False)).amorphous_hump_score < HUMP_TRIGGER

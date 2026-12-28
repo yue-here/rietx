@@ -77,6 +77,7 @@ describe("the selected pattern", () => {
     expect(subText(300, 4, 17, 0.04313, false)).toBe("at 300, 5 of 17, Rwp 4.31 %");
     expect(subText(null, 0, 2, null, true)).toBe("1 of 2, fitting…");
     expect(subText(null, 0, 2, undefined, false)).toBe("1 of 2, not fitted");
+    expect(subText(550, 5, 11, null, false, "T (K)", true)).toBe("at 550 K, 6 of 11, failed");
   });
 
   it("asks again while an expected fit has not reached the route", async () => {

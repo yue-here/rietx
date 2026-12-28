@@ -41,7 +41,7 @@ AT, CT = 3.90, 3.939
 
 _SI = ("data_Si\n_cell_length_a 5.4311\n_cell_length_b 5.4311\n_cell_length_c 5.4311\n"
        "_cell_angle_alpha 90\n_cell_angle_beta 90\n_cell_angle_gamma 90\n"
-       "_space_group_IT_number 227\n_symmetry_space_group_name_H-M 'F d -3 m'\n"
+       "_space_group_IT_number 227\n_symmetry_space_group_name_H-M 'F d -3 m:2'\n"
        "loop_\n_atom_site_label\n_atom_site_type_symbol\n_atom_site_fract_x\n"
        "_atom_site_fract_y\n_atom_site_fract_z\n_atom_site_B_iso_or_equiv\n"
        "Si1 Si 0.125 0.125 0.125 0.5\n")
@@ -871,6 +871,97 @@ def test_the_excess_reads_the_density_against_the_cleanest_candidate():
     alone = screened("cubic", "I", a_i, 2, 20)
     absence_excess([alone])
     assert alone.pawley.predicted_but_absent_excess_in_window == 0.0
+
+
+def test_a_list_with_no_usable_line_reads_zero_width_rather_than_raising(si):
+    """#1468 item 1: ``fwhm_at`` interpolated over an empty ``obs_tt`` and numpy
+    raised; it answers zeros as ``half_width_at`` beside it does.  The list is
+    the issue's own: ``pick_peaks`` on a pattern divided by its maximum, with
+    no σ column, so the Poisson fallback puts every point under the noise.  A
+    direct ``validate_by_pawley`` reached the screen with it and raised.
+
+    Such a list leaves no predicted line testable, so validate_by_pawley
+    declines (maintainer's request, #1612): the four absence counts are
+    None and caveats_for caps the state, so the true cell and the
+    8-fold supercell cP 2a0 no longer read alike as "converged, 0 absent"."""
+    from rietx.indexing.screen import PatternScreen, screen_candidate
+    from rietx.indexing.workflow import validate_by_pawley
+
+    data, ins, _peaks = si
+    y = np.asarray(data.y(), dtype=np.float64)
+    norm = rx.PatternData(two_theta=list(data.tt()), intensity=list(y / y.max()))
+    peaks = pick_peaks(norm, ins, two_theta_limits=LIM)
+    assert not peaks.usable()
+    pattern = PatternScreen.from_peaks(peaks, q_match=absence_window(peaks),
+                                       data=norm, instrument=ins)
+    tt = np.array([20.0, 30.0, 40.0])
+    assert np.array_equal(pattern.fwhm_at(tt), np.zeros(3))
+    assert np.array_equal(pattern.half_width_at(tt), np.zeros(3))
+    assert pattern.fwhm_at(np.zeros(0)).shape == (0,)
+    system, centring, cell = SI_CELLS["truth cF"]
+    screen = screen_candidate(pattern, cell, system, centring)
+    assert len(screen.two_theta) and not screen.seen.any()
+    assert not screen.testable.any() and screen.n_lines_in_window == 0
+    for name in ("truth cF", "cP 2a0"):  # the right cell and a wrong one read alike
+        system, centring, cell = SI_CELLS[name]
+        assert not screen_candidate(pattern, cell, system, centring).testable.any()
+        v = validate_by_pawley(_candidate(system, centring, cell), norm, ins, peaks=peaks)
+        assert v.status == "converged" and v.absent_source == "line_screen"
+        assert v.predicted_but_absent is None
+        # the two lists keep the count's empty state: ``[]`` would say the
+        # check ran and found none absent
+        assert v.predicted_but_absent_two_theta is None
+        assert v.predicted_but_absent_hkl is None
+        assert v.predicted_but_absent_uncancellable is None
+        assert v.predicted_but_absent_uncancellable_in_window is None
+        assert v.n_lines_screened is None and v.n_lines_screened_in_window is None
+        assert v.predicted_but_absent_density_in_window is None
+        cand = _candidate(system, centring, cell)
+        cand.pawley = v
+        caveats = caveats_for(cand, engines_run=[], panel_disagrees=False,
+                              validated=True, search_complete={},
+                              shift_allowance_assumed=False)
+        assert "not_validated" in caveats
+
+
+def test_the_declined_state_is_not_printed_as_a_count_by_the_title_or_the_evidence(si):
+    """#1612 round 4: the declined state writes ``predicted_but_absent=None``,
+    not a count of 0 (WP-1076; WP-2329), so every reader carries the empty
+    state without a test of its own: ``CandidateEvidence`` copies the None,
+    ``plot_validation``'s title and the candidate line of ``str(IndexingResult)``
+    say it was not screened.  A screened validation still prints its count."""
+    from rietx.indexing.workflow import validate_by_pawley
+    from rietx.schemas.indexing import candidate_evidence
+    from rietx.viz.indexing import _validation_title
+
+    data, ins, peaks_ok = si
+    y = np.asarray(data.y(), dtype=np.float64)
+    norm = rx.PatternData(two_theta=list(data.tt()), intensity=list(y / y.max()))
+    peaks = pick_peaks(norm, ins, two_theta_limits=LIM)
+    assert not peaks.usable()
+    system, centring, cell = SI_CELLS["truth cF"]
+    cand = _candidate(system, centring, cell)
+    cand.pawley = validate_by_pawley(cand, norm, ins, peaks=peaks)
+    assert cand.pawley.predicted_but_absent is None
+    assert cand.pawley.predicted_but_absent_two_theta is None
+    assert cand.pawley.predicted_but_absent_hkl is None
+    title = _validation_title(cand.pawley)
+    assert "absences not screened (no usable line)" in title
+    assert "predicted but absent" not in title
+    assert "Rwp=" in title                      # the fit ran: its Rwp is a measurement
+    assert candidate_evidence(0, cand).predicted_but_absent is None
+    from rietx.schemas.common import Provenance
+    from rietx.schemas.indexing import IndexingResult
+    text = str(IndexingResult(candidates=[cand], engines_run=sorted(engine_names()),
+                              validated=True, provenance=Provenance(package_version="t")))
+    assert "absences not screened (no usable line)" in text
+    assert "check ok" not in text and "check converged" not in text
+    assert "0 of" not in text
+    # a screened validation keeps its count in both readers
+    cand.pawley = validate_by_pawley(cand, data, ins, peaks=peaks_ok)
+    assert "predicted but absent" in _validation_title(cand.pawley)
+    assert (candidate_evidence(0, cand).predicted_but_absent
+            == cand.pawley.predicted_but_absent)
 
 
 def test_the_absent_hkl_is_refused_out_of_step_with_its_positions():

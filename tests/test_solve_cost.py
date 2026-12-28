@@ -39,14 +39,17 @@ four refusals, every one turning the test aimed at it red.
 """
 
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
 import pytest
 
 import rietx as rx
+from rietx.background.diagnostics import _KBETA
 from rietx.model.forward import WINDOW_AREA_TOL, compile_model, d_spacings
 from rietx.params.vector import ParameterTable
+from rietx.schemas.instrument import EmissionLine
 from rietx.schemas.pattern import PatternData
 from rietx.solve import cost as solve_cost
 from rietx.solve.cost import ExtractionRefused, SolveCost
@@ -119,7 +122,8 @@ def nac_scaled(nac):
 def nac_lebail(nac):
     data, st, ins = nac
     ref = rx.Refinement(st, ins, history=False)
-    result = ref.fit(data, mode="lebail", two_theta_limits=LIMITS, telemetry=False)
+    result = ref.fit(data, mode="lebail", two_theta_limits=LIMITS, telemetry=False,
+                     plan="mccusker_default")
     assert result.status == "converged"
     return ref, data
 
@@ -155,7 +159,8 @@ def test_identity_from_a_lebail_extraction(nac_lebail, background):
     assert abs(chi - prof) <= IDENTITY_BAR * cost.c
     assert cost.chi2_floor < chi
     assert cost.records["extraction"] == {
-        "mode": "lebail", "status": "converged", "rwp": ref.result_.statistics.rwp}
+        "mode": "lebail", "status": "converged", "rwp": ref.result_.statistics.rwp,
+        "rwp_without_phases": ref.result_.statistics.rwp_without_phases}
 
 
 def test_floor_is_the_cost_s_own_unconstrained_solve(nac_lebail):
@@ -238,12 +243,12 @@ def _moved(values, structure, rng):
     """``values`` with every coordinate, site degree of freedom and Biso of
     phase 0 moved at random: the atoms change, the frozen profile does not."""
     w = dict(values)
-    for ia in range(len(structure.phases[0].atoms)):
+    for atom in structure.phases[0].atoms:
         for q in ("x", "y", "z", "dof.0", "dof.1", "dof.2"):
-            key = f"phases.0.atoms.{ia}.{q}"
+            key = f"phases.0.atoms.{atom.label}.{q}"
             if key in w:
                 w[key] += rng.normal(scale=0.02)
-        key = f"phases.0.atoms.{ia}.biso"
+        key = f"phases.0.atoms.{atom.label}.biso"
         if key in w:
             w[key] = abs(w[key] + rng.normal(scale=0.3))
     return w
@@ -331,8 +336,9 @@ def test_a_wrong_omega_fails_the_evaluate_row(moved_case):
 def test_refuses_an_unconverged_extraction(nac):
     data, st, ins = nac
     ref = rx.Refinement(st, ins, history=False)
+    # one pass declared: a second would converge from the first's end
     result = ref.fit(data, mode="lebail", two_theta_limits=(2.0, 12.0), telemetry=False,
-                     plan=rx.RefinementPlan(stages=[rx.Stage(
+                     plan=rx.RefinementPlan(lebail_passes=1, stages=[rx.Stage(
                          "cell", ["phases.*.cell.*", "instrument.background.*"],
                          max_iter=1)]))
     assert result.status == "max_iter"
@@ -341,8 +347,10 @@ def test_refuses_an_unconverged_extraction(nac):
     assert err.value.reason == "unconverged"
 
 
-def test_refuses_a_converged_fit_far_from_the_data(nac):
-    """A 3 % cell error: the solver reports ``converged`` at Rwp ≈ 29."""
+def test_an_extraction_on_a_wrong_cell_is_built_with_both_rwp_beside_it(nac):
+    """A 3 % cell error: the solver reports ``converged`` at Rwp ≈ 29, where
+    the background alone reaches 0.88.  No refusal says so (WP-2005); the
+    cost's record holds the two numbers."""
     data, st, ins = nac
     wrong = st.model_copy(deep=True)
     for k in ("a", "b", "c"):
@@ -350,10 +358,52 @@ def test_refuses_a_converged_fit_far_from_the_data(nac):
     ref = rx.Refinement(wrong, ins, history=False)
     result = ref.fit(data, mode="lebail", two_theta_limits=(2.0, 12.0), telemetry=False,
                      plan=rx.RefinementPlan(stages=[rx.Stage("b", ["instrument.background.*"])]))
-    assert result.status == "converged"
-    with pytest.raises(ExtractionRefused, match="carries MODEL_FAR_FROM_DATA") as err:
-        SolveCost.from_pawley(ref, data)
-    assert err.value.reason == "poor"
+    assert result.usable
+    record = SolveCost.from_pawley(ref, data).records["extraction"]
+    assert record["rwp"] == pytest.approx(29.1, abs=0.5)
+    assert record["rwp_without_phases"] == pytest.approx(0.883, abs=1e-3)
+
+
+@pytest.mark.parametrize("seed", [0, 1])
+def test_a_weak_phase_s_lebail_extraction_carries_a_cost_that_ranks_the_truth(seed):
+    """Why the refusal went (WP-2005): a phase 36σ strong on about 270
+    reflections, whose Le Bail partition ends above the background alone while
+    its cell is right to 0.1 %.  Its cost ranks the true structure above every
+    shuffle of its |F|², as the Pawley extraction's does."""
+    from rietx.schemas.common import Parameter
+    from tests import planted_series as ps
+
+    def weak():
+        phase = ps._perovskite(3.95).model_copy(deep=True)
+        phase.space_group = "P m m m"
+        phase.cell = rx.Cell(
+            a=Parameter(value=7.9, vary=True), b=Parameter(value=8.3),
+            c=Parameter(value=9.1), alpha=Parameter(value=90.0),
+            beta=Parameter(value=90.0), gamma=Parameter(value=90.0))
+        phase.atoms = [ps._atom("A", "Sr", 0, 0, 0, 0.6), ps._atom("B", "Sr", 0.5, 0, 0, 0.6)]
+        phase.scale.value = 4e-7
+        return rx.Structure(phases=[phase]), ps._instrument(ps.TRUE_BKG)
+
+    tt = np.arange(3.0, 20.0, 0.006)
+    y = rx.Refinement(*weak(), history=False).predict(tt)
+    data = rx.PatternData(two_theta=tt,
+                          intensity=np.random.default_rng(seed).poisson(y).astype(float))
+    S, inst = weak()
+    model = compile_model(S, inst, data, mode="rietveld")
+    truth = {tuple(np.abs(h)): f for h, f in
+             zip(model.phases[0].reflections.index, _f2(model, _values(S, inst)))}
+    for mode in ("lebail", "pawley"):
+        ref = rx.Refinement(*weak(), history=False)
+        result = ref.fit(data, mode=mode, plan="mccusker_default", telemetry=False)
+        assert result.status == "converged"
+        assert ref.fitted_structure.phases[0].cell.a.value == pytest.approx(7.9, rel=1.5e-3)
+        cost = SolveCost.from_pawley(ref, data)
+        record = cost.records["extraction"]
+        assert (record["rwp"] > record["rwp_without_phases"]) == (mode == "lebail")
+        f2 = np.array([truth.get(tuple(np.abs(h)), 0.0) for h in cost.hkl])
+        chi, _ = cost.chi2(f2)
+        rng = np.random.default_rng(0)
+        assert all(cost.chi2(rng.permutation(f2))[0] > chi for _ in range(200))
 
 
 def test_refuses_a_converged_extraction_carrying_any_error_level_code(nac_lebail,
@@ -541,6 +591,45 @@ def _blind_cost(ref, data, structure, nuisance="scale"):
                                        nuisance=nuisance)
 
 
+@pytest.mark.parametrize("nuisance", ["pawley", "scale"])
+@pytest.mark.parametrize("marked", [0, 1])
+def test_a_declared_pawley_phase_is_blinded_like_any_other(two_phase, nuisance, marked):
+    """``intensities="pawley"`` changes nothing in a structure-free fit, but the
+    blind compile is a Rietveld one and honoured it: the truth scored 702 times
+    the floor with the solved phase marked, and the ``"scale"`` floor rose 1400
+    times with the impurity marked."""
+    ref, _ = two_phase
+    plain = ref.fitted_structure
+    st = plain.model_copy(deep=True)
+    st.phases[marked].intensities = "pawley"
+    assert solve_cost.blind_structure(st, 0, nuisance) == \
+        solve_cost.blind_structure(plain, 0, nuisance)
+
+
+def test_an_hkl_phase_impurity_is_blinded_past_its_table(two_phase):
+    """CaF₂ 111 at 28.27° lies just below the range and its tail reaches in, so
+    a table extracted over the range has no row for it and draws it at zero.
+    The refusal names ``blind_structure``, which must then clear it."""
+    ref, data = two_phase
+    limits, ins = (28.35, 119.0), ref.fitted_instrument
+    r = rx.Refinement(ref.fitted_structure, ins, history=False)
+    r.fit(data, mode="pawley", telemetry=False, two_theta_limits=limits,
+          plan=rx.RefinementPlan(stages=[rx.Stage("b", ["instrument.background.*"])]))
+    st = rx.Structure(phases=[ref.fitted_structure.phases[0], r.extracted_phase(1)])
+
+    def built(structure, nuisance="pawley"):
+        model = compile_model(structure, ins, data, mode="rietveld", two_theta_limits=limits)
+        return SolveCost.from_model(model, _values(structure, ins), nuisance=nuisance)
+
+    with pytest.raises(ExtractionRefused, match=r"\(1, 1, 1\).*blind_structure"):
+        built(st)
+    cost = built(solve_cost.blind_structure(st, 0, "pawley"))
+    want = built(solve_cost.blind_structure(ref.fitted_structure, 0, "pawley"))
+    assert cost.chi2_floor == pytest.approx(want.chi2_floor, rel=1e-9)
+    # under "scale" the table is the impurity's profile and stays
+    assert solve_cost.blind_structure(st, 0, "scale").phases[1].intensities == "extracted"
+
+
 def test_chi2_does_not_depend_on_the_impurity_s_stored_scale(two_phase):
     """The stored impurity scale is a free nuisance coefficient, so χ² cannot
     depend on it.  Swept over eight decades (1e-4 is near the fixture's; 1 is
@@ -573,14 +662,15 @@ def test_chi2_does_not_depend_on_the_impurity_s_stored_scale(two_phase):
 
 
 def test_a_phase_with_restraints_is_blinded_without_them(two_phase):
-    """The dummy swap leaves one atom, so a restraint naming atom 1 would fail
+    """The dummy swap leaves one atom, so a restraint naming the second would fail
     the Phase validator on assignment; the cost reads no restraint row, so a
     blinded phase carries none.  A ``"scale"`` impurity keeps its atoms and
     its restraints."""
     ref, data = two_phase
     st = ref.fitted_structure.model_copy(deep=True)
     for ph in st.phases:
-        ph.restraints = [rx.BondRestraint(atom_i=0, atom_j=1, target=1.95, sigma=0.01)]
+        ph.restraints = [rx.BondRestraint(atom_i=ph.atoms[0].label,
+                                          atom_j=ph.atoms[1].label, target=1.95, sigma=0.01)]
     blind = solve_cost.blind_structure(st, 0, "scale")
     assert blind.phases[0].restraints == [] and len(blind.phases[0].atoms) == 1
     assert len(blind.phases[1].restraints) == 1 and len(blind.phases[1].atoms) == 2
@@ -725,6 +815,145 @@ def test_the_harmonic_is_not_refused_under_scale_or_on_the_solved_phase(harmonic
     # Scale 1 to rounding means every line's reflections are in the cost: one
     # dropped λ/2-only reflection leaves its peak unexplained and moves it.
     assert cost.chi2(_f2(model, v))[1] == pytest.approx(1.0, rel=1e-9)
+
+
+# -- a column the compiled atoms leave empty (#2081) ------------------------------
+#
+# Sr at (0, ¼, z) is the I m m a structure's first atom placed in I m m m, where
+# it sits on 8l with y = ¼: its images differ by (0, ½, 0), so every k-odd
+# reflection has |F|² = 0.  Four of the 38 come out of the sum at exactly 0 (the
+# rest at ~1e-28), and those four columns were dropped: a floor of 84.2 on
+# noise-free data whose floor is 0.
+
+_ORTHOHEX = (4.0 * 3 ** 0.5, 4.0, 9.0, 90, 90, 90)
+_DROPPED = ("(5, 1, 2)", "(1, 3, 2)", "(3, 3, 2)", "(6, 1, 3)")
+
+
+def _orthohex(group, atoms, cell=_ORTHOHEX):
+    return rx.Phase(name="t", space_group=group, cell=_cell(*cell), scale=rx.Parameter(value=1.0),
+                    atoms=[_atom(f"{s}{i}", s, x, y, z, 1.0) for i, (s, x, y, z) in enumerate(atoms)])
+
+
+@pytest.fixture(scope="module")
+def imma():
+    ins = rx.Instrument.bragg_brentano(radiation="CuKa1")
+    ins.source.dispersion = None
+    truth = rx.Structure(phases=[_orthohex("I m m a", [("Sr", 0.0, 0.25, 0.12),
+                                                         ("O", 0.25, 0.02, 0.25)])])
+    flat = _flat(8.0, 100.0)
+    y = np.asarray(compile_model(truth, ins, flat, mode="rietveld").evaluate(_values(truth, ins)))
+    y = y / y.max() * 1e4 + 300.0
+    data = PatternData(two_theta=flat.two_theta, intensity=list(y), sigma=list(np.sqrt(y)))
+    special = rx.Structure(phases=[_orthohex("I m m m", [("Sr", 0.0, 0.25, 0.12)])])
+    return ins, data, special
+
+
+def test_refuses_a_column_the_held_atoms_leave_empty_on_the_solved_phase(imma):
+    ins, data, special = imma
+    model = compile_model(special, ins, data, mode="rietveld")
+    with pytest.raises(ExtractionRefused, match="the solved phase has 4 reflection") as err:
+        SolveCost.from_model(model, _values(special, ins))
+    assert err.value.reason == "empty_column"
+    assert all(h in str(err.value) for h in _DROPPED)
+    assert "blind_structure" in str(err.value)
+
+
+def test_refuses_a_pawley_nuisance_column_the_held_atoms_leave_empty(imma):
+    """Under ``"pawley"`` the ``live`` filter dropped them (81 of 85 columns);
+    under ``"scale"`` the column is the impurity's own profile, zero there by
+    right, and the same phase is accepted."""
+    ins, data, _ = imma
+    other = _orthohex("P 1", [("O", 0.11, 0.17, 0.29)], cell=(5.1, 6.3, 7.7, 90, 90, 90))
+    st = rx.Structure(phases=[other, _orthohex("I m m m", [("Sr", 0.0, 0.25, 0.12)])])
+    model, v = compile_model(st, ins, data, mode="rietveld"), _values(st, ins)
+    with pytest.raises(ExtractionRefused, match="nuisance phase 1 has 4 reflection") as err:
+        SolveCost.from_model(model, v, background="held", nuisance="pawley")
+    assert err.value.reason == "empty_column"
+    assert all(h in str(err.value) for h in _DROPPED)
+    assert SolveCost.from_model(model, v, background="held", nuisance="scale").n_nuisance == 1
+
+
+@pytest.mark.parametrize("arm", ["generic", "blind"])
+def test_an_accepted_cost_is_byte_identical_with_the_empty_column_check(imma, arm, monkeypatch):
+    """The positive arms: a held atom on a general position, and the special
+    one through ``blind_structure``.  No column is empty, the floor is 0 to
+    rounding, and the check enters none of the arithmetic."""
+    ins, data, special = imma
+    st = (rx.Structure(phases=[_orthohex("I m m m", [("O", 0.11, 0.17, 0.29)])]) if arm == "generic"
+          else solve_cost.blind_structure(special, 0, "pawley"))
+    model, v = compile_model(st, ins, data, mode="rietveld"), _values(st, ins)
+    cost = SolveCost.from_model(model, v)
+    assert np.all(np.asarray(cost.M0.diagonal()) > 0)
+    assert abs(cost.chi2_floor) <= 1e-9 * cost.c
+    monkeypatch.setattr(solve_cost, "_refuse_empty_columns", lambda *a: None)
+    bare = SolveCost.from_model(model, v)
+    assert (cost.M0 != bare.M0).nnz == 0
+    assert np.array_equal(cost.V, bare.V) and np.array_equal(cost.b, bare.b)
+    assert cost.c == bare.c and cost.chi2_floor == bare.chi2_floor
+
+
+def test_a_zero_reflection_outside_the_fitted_range_is_not_refused(imma):
+    """#580: a reflection with no point to fit has a zero column and does not
+    move χ², so only the fitted range is read.  The compile lists only what
+    the range reaches, so the four are taken out of it by emptying their
+    frozen windows, the one thing ``_in_range`` reads."""
+    ins, data, special = imma
+    model, v = compile_model(special, ins, data, mode="rietveld"), _values(special, ins)
+    cp = model.phases[0]
+    zero = np.flatnonzero(_f2(model, v) == 0)
+    assert zero.size == 4 and np.all(_in_range(cp)[zero])
+    win = np.array(cp.win)
+    win[:, zero, 1] = win[:, zero, 0]
+    cp.win = win
+    assert not np.any(_in_range(cp)[zero])
+    solve_cost._refuse_empty_columns(model, v, 0, "pawley")
+
+
+@pytest.mark.parametrize("seen", [True, False], ids=["second-line", "neither-line"])
+def test_a_reflection_only_the_second_line_gives_intensity_is_not_refused(seen):
+    """Each line has an |F|² of its own where f′ differs between them
+    (WP-2416), so a column is empty only where every line's is zero.
+
+    Two Ni half a body diagonal apart cancel at h+k+l odd, on Cu Kα₁ and Cu Kβ
+    alike, and several of those sums are exactly 0.  A second f′ on one Ni at
+    Kβ alone leaves intensity there on that line
+    and none on line 0: :func:`omega_lines` carries it, so the check accepts it,
+    and Σ_l Ω_l·F_l reproduces the phase's curve.  With the f′ left alone both lines
+    are zero, and the reflections are refused."""
+    ins = rx.Instrument.bragg_brentano(radiation="CuKa1")
+    ins.source.lines.append(EmissionLine(wavelength=_KBETA["CuKa"],
+                                         weight=rx.Parameter(value=0.2, min=0.0)))
+    st = rx.Structure(phases=[_orthohex("P -1", [("Ni", 0.1, 0.2, 0.3), ("Ni", 0.6, 0.7, 0.8)],
+                                        cell=(4.2, 5.1, 6.3, 90, 90, 90))])
+    model, v = compile_model(st, ins, _flat(15, 90), mode="rietveld"), _values(st, ins)
+    cp = model.phases[0]
+    odd = np.asarray(cp.reflections.hkl).sum(axis=1) % 2 == 1
+    on_1 = cp.win[1, :, 1] > cp.win[1, :, 0]
+    if seen:
+        line0, line1 = cp.line_sites
+        cp.line_sites = (line0, replace(line1, f_anom=line1.f_anom + np.array([0.0, 2.0])))
+    f2 = [np.asarray(x) for x in model._line_f2(
+        0, d_spacings(cp.reflections.index, *solve_cost._cell(v, 0)), v,
+        solve_cost._cell(v, 0))]
+    empty = odd & (f2[0] == 0)
+    assert np.count_nonzero(empty & on_1) >= 5
+    if not seen:
+        with pytest.raises(ExtractionRefused, match="the solved phase has") as err:
+            solve_cost._refuse_empty_columns(model, v, 0, "pawley")
+        assert err.value.reason == "empty_column"
+        return
+    assert np.all(f2[1][empty] > 0.1)
+    # a reflection Kβ's fitted range misses has no line left: out of this case
+    win = np.array(cp.win)
+    win[0, empty & ~on_1, 1] = win[0, empty & ~on_1, 0]
+    cp.win = win
+    solve_cost._refuse_empty_columns(model, v, 0, "pawley")
+    lines = solve_cost.omega_lines(model, 0, v)
+    assert np.all(lines[0].getnnz(axis=0)[empty] == 0)
+    assert np.all(lines[1].getnnz(axis=0)[empty & on_1] > 0)
+    y = np.asarray(model.phase_component(0, v))
+    drawn = sum(om @ f for om, f in zip(lines, f2, strict=True))
+    assert np.max(np.abs(drawn - y)) <= OMEGA_BAR * np.max(np.abs(y))
 
 
 # -- texture at a stated March-Dollase r (WP-2109) --------------------------------

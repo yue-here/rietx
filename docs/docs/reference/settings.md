@@ -4,7 +4,7 @@ This page lists the names rietx uses besides its parameters, plans, diagnostic c
 
 The entries are generated from `rietx.help`, the one place each is written.
 The GUI puts the same sentence beside the same control, so this page and a tooltip cannot disagree.
-Parameters are on the [parameter map](parameters.md) and the [instrument parameter map](parameters-instrument.md), plans on [Plan presets](plans.md), diagnostic codes on [Diagnostic codes](diagnostics.md) and result fields on [Result fields](result-fields.md).
+Parameters are on the [parameter map](parameters.md) and the [instrument parameter map](parameters-instrument.md), plans on [Plan presets](plans.md), diagnostic codes on [Diagnostic codes](diagnostics.md) and result fields on [Result fields](result-fields.md) and [Series result fields](result-fields-series.md).
 
 ## Looking one up in code
 
@@ -14,7 +14,7 @@ It matches with `fnmatch`, as a stage's `turn_on` patterns do.
 ```python
 import rietx as rx
 
-entry = rx.help_for("phases.0.atoms.2.biso")
+entry = rx.help_for("phases.0.atoms.O2.biso")
 print(entry.title)
 print(entry.unit, entry.default)
 ```
@@ -33,8 +33,8 @@ A row carries the key and not the entry because an entry describes a family, so 
 ```python
 import rietx as rx
 
-print(rx.help_key_for("phases.0.atoms.3.biso"))
-print(rx.help_key_for("phases.0.atoms.3.nonsense"))
+print(rx.help_key_for("phases.0.atoms.O3.biso"))
+print(rx.help_key_for("phases.0.atoms.O3.nonsense"))
 ```
 
 ```text

@@ -75,17 +75,18 @@ def test_parameters_rebuilds_the_table_a_fixed_number_of_times(monkeypatch):
     assert counts[0] == counts[1]
 
 
-def test_a_tie_and_a_hold_each_add_one_rebuild_and_the_free_set_none(monkeypatch):
-    """``b0 + 1 + T + H + 1``: one per applied tie (``set_tie``) and one for
-    the whole hold register (``set_held`` takes every path in one call)."""
+def test_a_tie_adds_one_rebuild_and_a_hold_and_the_free_set_none(monkeypatch):
+    """``b0 + 1 + T + 1``: one per applied tie (``set_tie``).  A hold is the
+    setting ``vary=False`` on the model (WP-2341), which the constructor reads
+    as it builds, so it adds no rebuild."""
     counts = []
     for k in _SIZES:
         ref = _brucites(k)
-        ref.tie("phases.0.atoms.1.biso", "phases.0.atoms.0.biso")
+        ref.tie("phases.0.atoms.O.biso", "phases.0.atoms.Mg.biso")
         ref.hold("phases.0.scale")
         b0 = _constructor(monkeypatch, ref)
         n = _rebuilds(monkeypatch, ref.parameters)
-        assert n == b0 + 1 + 1 + 1 + 1, (k, n, b0)
+        assert n == b0 + 1 + 1 + 1, (k, n, b0)
         counts.append(n)
     assert counts[0] == counts[1]
 
@@ -114,11 +115,13 @@ def _one_path_a_call(ref: Refinement) -> ParameterTable:
     ref._declare_variables(table)
     table.set_vary(["*"], False)
     ref._apply_ties(table)
-    ref._apply_holds(table)
+    # the table holds a row set ``vary=False`` itself (WP-2341), so
+    # ``held_by`` declines it here as the restore does
     for p in ref._free_paths:
-        if (p not in ref._ties and p not in ref._user_holds
-                and table.held_by(p) is None):
+        if p not in ref._ties and table.held_by(p) is None:
             table.set_vary([p], True)
+    for p in table.paths_with_setting(True):
+        table.set_vary([p], True)
     return table
 
 
@@ -133,7 +136,7 @@ def _assert_same_table(new: ParameterTable, old: ParameterTable) -> None:
 
 def _tied() -> Refinement:
     ref = _brucites(3)
-    ref.tie("phases.0.atoms.1.biso", "phases.0.atoms.0.biso")
+    ref.tie("phases.0.atoms.O.biso", "phases.0.atoms.Mg.biso")
     ref.tie_equal("phases.*.cell.a")
     ref.hold("phases.1.scale")
     return ref
@@ -164,19 +167,17 @@ def test_one_call_restores_the_table_the_call_per_path_did(build):
 
 
 def test_a_free_cell_still_declines_lambda_in_one_call():
-    """The cell-before-λ order (``ParameterTable._cell_is_free``).  λ freed
-    while the cell was held, then the cell: the recorded set holds both.  The
-    one-at-a-time replay freed the cell first and declined λ, which the
-    restore reports as a declined path (WP-2357); one call does the same."""
+    """The cell-before-λ order (``ParameterTable._cell_is_free``).  λ set to
+    refine, then the cell: both settings are ``True``, and the restore frees
+    them in one call in entry order, so the cell is free before λ is asked
+    and λ is declined, as the one-at-a-time replay declined it."""
     ref = _brucites(1)
-    ref.set_vary("*", False)
+    ref.set_vary("*", None)
     lam = "instrument.source.lines.0.wavelength"
     assert ref.set_vary(lam, True) == [lam]
     ref.set_vary("phases.0.cell.a", True)
-    assert {lam, "phases.0.cell.a"} <= set(ref._free_paths)
-    with pytest.warns(UserWarning, match="cannot be freed") as caught:
-        new = ref._prepare_table(restore=True)
-    assert lam in str(caught[0].message)
+    new = ref._prepare_table(restore=True)
+    assert {lam, "phases.0.cell.a"} <= set(new.paths_with_setting(True))
     _assert_same_table(new, _one_path_a_call(ref))
     assert lam not in new.free_paths and "phases.0.cell.a" in new.free_paths
 
@@ -191,7 +192,7 @@ def test_a_literal_is_a_lookup_with_the_sweep_s_answer():
     ref = _tied()
     table = ref._prepare_table(restore=False)
     rows = [e.path for e in table.entries]
-    asked = [*rows[::-1], "phases.9.scale", "phases.0.atoms.1.biso"]
+    asked = [*rows[::-1], "phases.9.scale", "phases.0.atoms.O.biso"]
 
     def swept(globs, vary):
         return [e.path for e in table.entries
@@ -244,7 +245,7 @@ def _parent_cell_child() -> ParameterTable:
 def _formula() -> ParameterTable:
     ref = _brucites(1)
     ref.add_variable("t", 0.5)
-    ref.tie("phases.0.atoms.1.biso", expression="2*t + 0.1")
+    ref.tie("phases.0.atoms.O.biso", expression="2*t + 0.1")
     return ref._prepare_table(restore=True)
 
 
@@ -277,10 +278,10 @@ def _chained() -> ParameterTable:
     def at(paths):
         return [table.entries[table._paths[q]].value for q in paths]
 
-    first = ["phases.0.atoms.0.x", "phases.0.atoms.0.y"]
+    first = ["phases.0.atoms.Mg.x", "phases.0.atoms.Mg.y"]
     table.add_derived(Hold(["phases.0.cell.a", "phases.0.scale"], first,
                            [[True, False], [True, True]], at(first)))
-    second = ["phases.0.atoms.0.z"]
+    second = ["phases.0.atoms.Mg.z"]
     table.add_derived(Hold([first[0], "phases.0.cell.c"], second,
                            [[True, True]], at(second)))
     return table

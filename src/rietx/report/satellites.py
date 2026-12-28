@@ -1,8 +1,7 @@
 """The satellite arm of the unexplained-intensity report (WP-1326).
 
 The package already tells a user that the intensity its model puts nowhere
-*might* be magnetic — it is one of the causes ``HARMONIC_FRACTION`` names, and
-the manual repeats it in ``reference/refinement.md``.  Until this arm there was no
+*might* be magnetic — the manual names it in ``reference/refinement.md``.  Until this arm there was no
 way to test that.  Here it is, and it costs the user nothing they do not
 already have: **a satellite is a position**, so the test needs a cell, a
 symmetry and a wavelength, and no moment, no magnetic form factor and no
@@ -27,8 +26,8 @@ of the Brillouin zone drops in here without touching the arm.
 **Three places a residual peak can be, and the arm sorts them before it
 ranks anything.**  It does the split itself, from the positive residual peaks
 and the tick list, so that *one* radius — the validity radius — decides both
-halves.  Reusing Layer 0's ``unmatched_obs`` list instead would apply its
-tighter ``match_tol_deg`` to the tick test and the wider validity radius to the
+halves.  A tighter window on the tick test (0.08°, which Layer 0's list
+used until WP-2004) beside the wider validity radius on the
 satellite test, and a peak 0.10° from a nuclear line would be called
 unexplained and then "indexed" by a candidate whose satellite sits 0.14° away.
 
@@ -442,7 +441,7 @@ def analyse_satellites(model, values, *, residual_two_theta, ticks,
     (:func:`~rietx.report.layer0.residual_peak_indices`, so the arm and Layer 0
     cannot disagree about what a peak is) and ``ticks`` the calculated tick
     positions.  The split into the three places a peak can be, and why the arm
-    does it itself rather than reading Layer 0's ``unmatched_obs``, is in the
+    does it itself rather than reading Layer 0's list, is in the
     module docstring.
 
     ``generator`` is the candidate set (issue #257 A1): any callable taking a
@@ -488,7 +487,16 @@ def analyse_satellites(model, values, *, residual_two_theta, ticks,
         left = ~(on_tick | on_lattice)
         peaks = all_peaks[left]
         radius = all_radius[left]
-        candidates = tuple(generator(sg))
+        # The default set reads a child's lattice off its parent (#1688 (b));
+        # a caller's generator takes the group alone, as #257 A1 fixed it.
+        declared_parent = (structure.phases[ip].parent_cell
+                           if structure is not None and ip < len(structure.phases)
+                           else None)
+        if generator is zone_boundary_candidates and declared_parent is not None:
+            candidates = generator(sg, parent=(declared_parent.space_group,
+                                               declared_parent.transform))
+        else:
+            candidates = tuple(generator(sg))
         check_candidate_denominators(candidates)
         if len(peaks):
             positions = _satellite_positions(model, values, ip,

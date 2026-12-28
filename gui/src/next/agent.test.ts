@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { ageText, changes, changeText, doingText, feed, HEARD_AGE_AFTER, HELD_WORDS, liveText, noticeText,
-         outOfView, rowsText, turnTitle, type Doing, type Live, type Note, type Row, type Turn } from "./agent";
+import { ageText, changes, changeText, choseSomething, doingText, feed, HEARD_AGE_AFTER, HELD_WORDS, liveText, noticeText,
+         outOfView, rowsText, seesText, turnTitle, type Doing, type Live, type Note, type Row, type Seen, type Turn } from "./agent";
 import { differsMost } from "./compare";
 
 const turn = (over: Partial<Turn> = {}): Turn => ({
@@ -45,7 +45,7 @@ describe("the agent panel's one list (WP-2398)", () => {
   });
 
   it("names a phase's method where the phases differ", () => {
-    expect(changes(turn({ methods: { NAC: "pawley" }, n_phases: 2 }))).toEqual(["Fits NAC by Pawley"]);
+    expect(changes(turn({ methods: { NAC: "pawley" }, n_phases: 2 }))).toEqual(["Fits phase 'NAC' by Pawley"]);
     expect(changes(turn({ methods: { NAC: "rietveld", CaF2: "rietveld" }, n_phases: 2 }))).toEqual(["Fits by Rietveld"]);
   });
 
@@ -128,5 +128,33 @@ describe("where two fits differ most (WP-2398)", () => {
     const noise = fine.map((_, i) => Math.sin(i * 7));
     const same = { arrays: { ...curves.arrays, two_theta: fine, fitted: Int32Array.from(fine.keys()), delta: noise } } as never;
     expect(differsMost(same, { tt: fine.map((x) => Number(x.toFixed(5))), delta: noise })).toBeNull();
+  });
+});
+
+describe("what an attached agent sees, on the status bar (WP-2401)", () => {
+  const seen = (over: Partial<Seen> = {}): Seen => ({ graph: "pattern", two_theta: null, selected: [],
+    selected_peak: null, pattern_label: null, withheld: [], turned_off: false, ...over });
+  const named = new Map([["phases.0.atoms.O4", "atom O1"], ["phases.0.cell.a", "a"]]);
+  const said = (over: Partial<Seen>) => seesText(seen(over), named, "Pattern").replace("Agent sees: ", "");
+
+  it("names the range and the one thing selected, as the window does", () => {
+    expect(said({ two_theta: [24, 31], selected: ["phases.0.atoms.O4"] })).toBe("24.0–31.0° 2θ, atom O1");
+    expect(said({ selected: ["phases.0.atoms.O4", "phases.0.cell.a"] })).toBe("2 selected");
+    expect(said({ two_theta: [24, 31], selected_peak: 25.816 })).toBe("24.0–31.0° 2θ, peak at 25.82°");
+    expect(said({ pattern_label: "T300" })).toBe("pattern T300");
+  });
+
+  it("names the graph where nothing is chosen, since the agent reads that too", () => {
+    expect(said({})).toBe("Pattern graph");
+    expect(seesText(seen({ graph: null }), named, null)).toBe("Agent sees: no graph");
+    expect(choseSomething(seen())).toBe(false);
+  });
+
+  it("says what is withheld, and takes no second × for it", () => {
+    const kept = { selected: null, withheld: ["two_theta", "selected"] };
+    expect(said(kept)).toBe("Pattern graph, range and selection withheld");
+    expect(choseSomething(seen(kept))).toBe(false);
+    expect(said({ selected: ["phases.0.cell.a"], withheld: ["two_theta"] })).toBe("a, range withheld");
+    expect(said({ two_theta: [24, 31], selected: null, withheld: ["selected"] })).toBe("24.0–31.0° 2θ, selection withheld");
   });
 });

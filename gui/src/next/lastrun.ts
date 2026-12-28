@@ -14,7 +14,7 @@
  * or Pawley run refines intensities no parameter lists, so it is never said to
  * have changed or refined nothing: its numbers are given instead.
  */
-import { TICKED, TICKED_STAGE } from "../lib/refine";
+import { PLAN, TICKED, TICKED_STAGE } from "../lib/refine";
 import type { RunState } from "../lib/stream";
 
 /** The least time a run's words and the button's `Refining…` stay up. Android's
@@ -49,18 +49,17 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 /** The choice as the action bar names it, or the one stage run by hand. */
 function whatRan(r: RunState["run"]): string {
-  if (r.kind === "stage") {
-    return !r.name || r.name === TICKED_STAGE ? TICKED.ran : `Stage ${r.name}`;
-  }
-  if (r.how?.ran === "one_stage") return "Staged, in one stage";
+  if (r.name === TICKED_STAGE) return r.how?.reason === "asked" ? `${TICKED.ran}, all at once` : TICKED.ran;
+  if (r.kind === "stage") return r.name ? `Stage ${r.name}` : TICKED.ran;
+  if (r.how?.ran === "one_stage") return `${PLAN.ran}, in one stage`;
   const n = r.completed_stages?.length ?? 0;
-  return n ? `Staged, ${plural(n, "stage")}` : "Staged";
+  return n ? `${PLAN.ran}, ${plural(n, "stage")}` : PLAN.ran;
 }
 
 /** The same, as the subject of "failed". */
 function failing(r: RunState["run"]): string {
-  const what = whatRan({ ...r, completed_stages: [] });
-  return what === TICKED.ran ? TICKED.runs : what;
+  if (r.name === TICKED_STAGE) return TICKED.word;
+  return r.kind === "stage" ? whatRan(r) : PLAN.word;
 }
 
 const WHAT: Record<string, string> = {
@@ -95,7 +94,10 @@ export function lastRun(frame: RunState | null): LastRun | null {
   const rwp = r.rwp == null ? "" : `Rwp ${pct(r.rwp)} %`;
   const list = (...parts: string[]) => parts.filter(Boolean).join(", ");
   if (m && !m.intensities && m.n_free === 0 && m.n_moved === 0) {
-    return { text: `${what}: no parameter is free, so nothing was refined.`, detail: "", failed: false };
+    const none = r.name === TICKED_STAGE
+      ? `Nothing is ticked, so nothing was refined. Tick parameters, or press ${PLAN.word}.`
+      : `${what}: no parameter is free, so nothing was refined.`;
+    return { text: none, detail: "", failed: false };
   }
   if (m && !m.intensities && m.n_moved === 0 && r.status === "converged") {
     return { text: `${what}: no value changed. The fit had already converged. ${list(rwp, time)}`,

@@ -92,8 +92,8 @@ WIDTHS = [f"instrument.profile.{k}" for k in "uvwx"]
 COORD = "phases.0.atoms.*.dof.*"
 BISO = "phases.0.atoms.*.biso"
 #: modulus and polar angle of Mn2's moment; the azimuth (dof2) is held
-MOMENT = ["phases.0.atoms.1.moment.dof0", "phases.0.atoms.1.moment.dof1"]
-POLAR = "phases.0.atoms.1.moment.dof1"
+MOMENT = ["phases.0.atoms.Mn2.moment.dof0", "phases.0.atoms.Mn2.moment.dof1"]
+POLAR = "phases.0.atoms.Mn2.moment.dof1"
 
 _B = [SCALE, *BKG]
 NUCLEAR_STAGES = [
@@ -131,7 +131,9 @@ def _with_moment(structure: rx.Structure, bns: str) -> rx.Structure:
     s.phases[0].magnetic_symmetry = bns
     mn = s.phases[0].atoms[1]
     assert mn.label == "Mn2"
-    mn.moment = rx.Moment.from_values((1.0, 0.0, 1.0), "Mn3+", vary=True)
+    # left to the plan (WP-2341): MAGNETIC_STAGES frees two of its three
+    # directions, and a moment set to refine would need a stage freeing all
+    mn.moment = rx.Moment.from_values((1.0, 0.0, 1.0), "Mn3+")
     return rx.Structure.model_validate(s.model_dump())
 
 

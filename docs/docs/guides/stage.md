@@ -26,7 +26,7 @@ profile      converged  Rwp 0.0946
 Each call returns a full `RefinementResult` for the stage it ran, with the statistics, the parameters and their esds, and the diagnostics.
 Parameters freed in an earlier call stay free, so the `profile` stage refines the scale, background, specimen displacement and lattice parameters too.
 
-`run_stage` takes `two_theta_limits`, `mode`, `events`, `cancel` and `label` as `fit` does.
+`run_stage` takes a fit range, `mode`, `events`, `cancel` and `label` as `fit` does.
 It also takes its own `correlation_guard`, the correlation above which the fit reports a pair of parameters (0.98 by default), and its own `phase_support_sigma`, the number of esds a phase's scale must sit from zero for the stage to treat the phase as seen (3 by default, `None` for no significance hold; a phase with no line in range is still held), because no plan supplies them.
 
 ## Decide between stages
@@ -57,6 +57,7 @@ profile      Rwp 0.0946
 ```
 
 The instrument is Bragg-Brentano, so the preset frees the specimen displacement in place of the zero shift, in a stage named `displacement` ([Plans](../concepts/plans.md)).
+Its cell lands at a = 9.3723 Å, 64 ppm above the 9.371724 Å of the GSAS refinement the tutorial ships with this pattern, and 60 ppm of that is the wavelength: the `CuKa` preset's Kα1 is 1.5405929 Å, 60 ppm longer than the tutorial's 1.5405 Å, and a cell refined against the same peak positions scales with the wavelength.
 The preset's `profile` stage reaches Rwp 0.0946, and the hand-run `profile` stage 0.0946.
 The preset ends there, because a plan runs a closing stage only when it asks for one ([The closing stage](../reference/refinement.md#the-closing-stage)).
 The preset's earlier stages read a little higher than the hand-run ones.

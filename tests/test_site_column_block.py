@@ -48,7 +48,7 @@ def _numpy_path():
 #: every site column the fixture frees: the general atoms' coordinate DOFs,
 #: the anisotropic atoms' ADP DOFs, the isotropic Biso and the occupancies
 FREE = ("phases.0.atoms.*.dof.*", "phases.0.atoms.*.adp.*",
-        "phases.0.atoms.1.biso", "phases.0.atoms.3.biso",
+        "phases.0.atoms.C.biso", "phases.0.atoms.N.biso",
         "phases.0.atoms.*.occ", "phases.0.scale")
 
 
@@ -84,10 +84,10 @@ def _state(*, ties: bool, corrections: bool):
         assert table.set_vary([glob], True), glob
     if ties:
         for k in range(3):
-            table.set_tie(f"phases.0.atoms.3.dof.{k}",
-                          AffineTie.identity(f"phases.0.atoms.1.dof.{k}"))
-        table.set_tie("phases.0.atoms.3.occ", AffineTie(
-            terms=(("phases.0.atoms.1.occ", -1.0),), const=1.0))
+            table.set_tie(f"phases.0.atoms.N.dof.{k}",
+                          AffineTie.identity(f"phases.0.atoms.C.dof.{k}"))
+        table.set_tie("phases.0.atoms.N.occ", AffineTie(
+            terms=(("phases.0.atoms.C.occ", -1.0),), const=1.0))
         table.refresh_ties()
     table.apply_to_models(structure, ins)
     model = compile_model(structure, ins, pattern, mode="rietveld",

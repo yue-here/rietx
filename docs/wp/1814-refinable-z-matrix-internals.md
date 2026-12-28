@@ -73,6 +73,30 @@ The proposal (#759 § 1), taken as the plan on 2026-10-16:
 
 ## Handover log
 
+### 2026-12-25 — #2235 merged: the follow-ups to #1665
+
+A stage that frees a Z-matrix length or angle which moves no atom is now refused before it runs, in
+one more case. The case is a dummy atom that later lines use only as a direction: its length does not
+turn that direction. Such a stage used to run, then return the length with no esd and a
+`RIGID_BODY_UNSUPPORTED` warning. The message now names what to hold, including a named variable that
+drives the length.
+
+*Landed* (Mike's PR, merge `18e87acbd`)
+- `RIGID_BODY_INERT_INTERNAL` reads the exact tangent at the geometry the stage starts from. It judges
+  each free column once, so ties, variables and joint fits are covered. In a flat group it also refuses
+  an in-plane dummy's length or angle that is used only for dihedrals.
+- `_series_paths` builds one `ParameterTable` for a series' three path sets. The GUI's summary uses it too.
+- Tests: T1 asserts which lines it covered, and each recovery fit that runs writes its plot.
+- The Z-matrix docstrings cite Coelho 2015 with sections. Three restraint docstrings now say 2015 too.
+
+*Checked* (Windows, Python 3.12, `[dev,jax]`, merged onto main `5d53abe52`)
+- 17 nearby files with slow rows: 744 passed, 12 skipped. Acridine acceptance: 10 passed.
+- Fast suite: 24,499 passed, 391 skipped, 44 xfailed.
+- Whole single, joint and series Z-matrix fits equal main's in all but provenance and timing.
+
+*Open*: no work is owed here, and the WP stays closed. Mike's #2187 is still open. It holds the
+riding-length refusal and the tests for ties and for a dihedral crossing ±180°.
+
 ### 2026-12-08 — acceptance on acridine; closed (PR #2082)
 
 A rigid body built as a Z-matrix now has its acceptance on real data. On acridine form IX,

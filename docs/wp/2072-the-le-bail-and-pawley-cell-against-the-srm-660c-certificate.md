@@ -1,9 +1,9 @@
 # WP-2072 — The Le Bail and Pawley cell, validated against the SRM 660c certificate
 
-Milestone: unscheduled · Status: 🔄 2026-11-16 — quotations corrected; Sirota check open (paper not held); test and matrix row wait on WP-2010 (#1266)
+Milestone: unscheduled · Status: 🔄 2026-12-19 — test and matrix rows landed (PR #2389); Sirota check open (paper not held)
 Track: The fit has no reference
 Depends on: 2010 (the feature registry and the `reference_kind` join, PR #1266); 2015 soft (the shipped presets pass the bar only once the declared geometry picks the offset)
-Priority: P3 2026-11-25 — WP-2010 closed with its registry merged, so the test and the matrix row wait on nothing; still a validation row that changes no number a user gets
+Priority: P3 2026-12-19 — only the Sirota check is left, and it waits on the paper
 
 ## Goal
 
@@ -89,15 +89,20 @@ error: `tests/validation_matrix.py` lines 509 and 3096 ("+-8e-6", rendered into
 - [x] Correct the five quotations of the certificate's uncertainty (eight, see Context).
 - [ ] Check the temperature correction against Sirota et al. (1998); record the value.
       Arithmetic and the CIF checked 2026-11-16 (Context); Sirota is not held, so open.
-- [ ] The test: both modes under the NIST protocol within 50 ppm of 4.156780 Å; Pawley
+- [x] The test: both modes under the NIST protocol within 50 ppm of 4.156780 Å; Pawley
       and Le Bail agree within the esd; the λ × (1 ± 1e-4) positive arm fails the bar
       and the null arm passes. Shares the `srm660c` xdist group. obs/calc/diff PNGs to
-      `tests/output/`.
-- [ ] The validation-matrix row (`tests/validation_matrix.py`): `prediction`,
+      `tests/output/`. *Done 2026-12-19:* the band is the Rietveld test's 2e-4 Å
+      (48 ppm); the arms run in both modes.
+- [x] The validation-matrix row (`tests/validation_matrix.py`): `prediction`,
       `reference_kind="independent_measurement"`, the Le Bail/Pawley feature, dataset
       state `development`, mismatch in Å and ppm with the k = 2 uncertainty and the esd
       beside it, and the limits above; `docs/VALIDATION.md` regenerated.
-- [ ] Skill: none. The validation state is the matrix's own output.
+      *Done 2026-12-19, as a `certificate` row, not `prediction`:* the cell was
+      measured before this row was written, and `certificate` is the tier the
+      Rietveld row on the same counts carries. Both validate. The arms are a second,
+      `identity` row.
+- [x] Skill: none. The validation state is the matrix's own output.
 
 ## Acceptance
 
@@ -119,6 +124,57 @@ error: `tests/validation_matrix.py` lines 509 and 3096 ("+-8e-6", rendered into
   Phys. Solid State 40(11), 1856-1858, doi:10.1134/1.1130671 (not held, not confirmed).
 
 ## Handover log
+
+- **2026-12-19** — tasks 3, 4 and 5 (a ghostshift runner), PR #2389. The Le Bail and
+  Pawley cells from NIST's own SRM 660c certification counts now have an acceptance
+  test and a validation-matrix row. Both land about 25 ppm above NIST's 20.85 °C cell,
+  inside the 48 ppm interim band the Rietveld test uses and about 6 ppm outside the
+  certificate's 19 ppm (k = 2). The two modes agree with each other to a fifth of an
+  esd. A wavelength scaled by 1 ± 1e-4 moves either cell 100 ppm and out of the band,
+  so the band can fail. The validation page now reads the Le Bail and Pawley feature as
+  validated on development data. Only the Sirota check is left, and it waits on the
+  paper.
+  *Done.* `tests/test_acceptance_srm660c.py`: `_nist_extraction_plan` (the NIST plan
+  less its Biso stage), a module fixture fitting both modes once, and two tests: the
+  cell against the certificate with the modes' agreement, and the λ arms
+  (parametrised by mode, three cases). Both sit in the module's `srm660c` xdist group.
+  Six PNGs to `tests/output/srm660c_{pawley,lebail}_{fit,lowangle,highangle}.png`,
+  looked at: both fits follow the peaks; the (100) at 21.4° shows the known low-angle
+  asymmetry misfit, and the high-angle doublet is fitted. `tests/validation_matrix.py`:
+  two rows, `docs/VALIDATION.md` regenerated. WP-2306's `### Inherited` has a note on
+  the tier choice.
+  *Settled by Claude under the matrix's own tier rules.* Task 4 asked for a `prediction`
+  row with `reference_kind="independent_measurement"`. It landed as a `certificate` row
+  (with `own_result` and `ceiling`), the tier the Rietveld row on the same counts
+  carries. A `prediction` is a number written down before the measurement, and the
+  reporter measured this cell first. `test_the_predictions_that_verify_rather_than_validate`
+  also enumerates the validating predictions as the set the 2026-10-31 retier ruled.
+  Both tiers validate, so the feature's state is the same either way. The λ arms are a
+  separate `identity` row.
+  *Measured* (`[dev]` venv, Python 3.12.16, win32 x86-64, main `7bc07e112`): Pawley
+  a = 4.156882(11) Å, +1.02e-4 Å = +24.6 ppm, Rwp 7.90 %; Le Bail 4.156885(11) Å,
+  +25.2 ppm, Rwp 7.96 %; 2.4e-6 Å apart, 0.21 esd. The reporter's +23.6/+24.2 ppm
+  (main `44de0f62a`) were with esds 1.6e-5 Å; this plan's are 1.1e-5. The λ arms:
+  Pawley +124.6/−75.4 ppm, ratio off the scale by 4e-14, Rwp by 1e-12; Le Bail
+  +125.2/−74.8 ppm, 5e-11 and 4e-7 (its iterated intensities are path dependent).
+  Each fit takes about a second. Fast selection (`-m "not slow"`, through
+  ghostshift's serial lock, nothing else running): 18870 passed, 607 skipped,
+  31 xfailed, 13.5 min. The branch adds 16 fast cases, all in
+  `tests/test_validation_matrix.py` (1360 → 1376 collected, the guards' rows for the two
+  new claims); the 3 new acceptance cases are `slow`, so the fast tier gains no
+  test time. The full suite did not run: the change is test-only and moves no number a
+  user gets. The acceptance file (`-n auto --dist loadgroup`): 6 passed, 34 s.
+  *Review.* `/code-review high --fix` found nothing important and changed nothing.
+  *Gotchas.* On Windows, `python -m tests.validation_matrix` writes
+  `docs/VALIDATION.md` with CRLF; the guard reads it in text mode and passes, but the
+  diff is the whole file. Convert to LF before committing. `grep -c $'\r'` in Git Bash
+  did not see the CRs; `file` did.
+  **Lands through PR #2439** (2026-12-22, a ghostshift runner): #2389's head is merged into #2439's branch with five others, and merging #2439 merges it.
+  *Next:* (1) get Sirota et al. (1998), confirm it against the certificate's reference
+  list, record LaB6's α near 21.7 °C and tick task 2; that closes the WP. (2) The
+  shipped presets still miss on this tree: `pawley_default` and `profile_only` free the
+  zero and hold the displacement, and land at +69.0 and +69.2 ppm (Rwp 9.95 % and
+  11.32 %), as the reporter found. That is WP-2015's question, a non-goal here.
 
 - **2026-11-16** — tasks 1 and 2 (a ghostshift runner), PR #1595. The tree now quotes
   the SRM 660c certificate's uncertainty correctly: ±0.00008 Å (19 ppm, k = 2), where

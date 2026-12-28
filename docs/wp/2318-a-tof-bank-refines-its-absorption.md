@@ -1,9 +1,9 @@
 # WP-2318 — a time-of-flight bank refines its absorption factor
 
-Milestone: unscheduled · Status: 🔄 2026-12-08 — built by the reporter on his fork (`feat/tof-absorption-factor`); his PR waits on #2018; no runner builds it
+Milestone: unscheduled · Status: 🔄 2026-12-22 — built by the reporter on his fork (`feat/tof-absorption-factor`); #2018, which his PR waited on, has merged, and his PR is not open yet; no runner builds it
 Track: The specimen is not an angle, and the neutron follow-through
 Depends on: #1548 (merged 2026-12-01, `bf76c1009`)
-Priority: P2 2026-12-08 — a bank fit can bias Biso and occupancies with nothing to free (a P2 row, a path few fits run); the work is the reporter's PR to review once #2018 lands, never a runner's build
+Priority: P2 2026-12-08 — a bank fit can bias Biso and occupancies with nothing to free (a P2 row, a path few fits run); the work is the reporter's PR to review once it opens, never a runner's build
 
 ## Goal
 
@@ -86,6 +86,13 @@ ships **not yet validated**.
 
 ### Inherited
 
+- **2026-12-27, from the issue triage (#1467, item 1): no measured neutron µR is held, so the absorption
+  estimate is verified and not validated.** WP-1132 checked the estimate against a hand value from the same table
+  (µR = 0.135045). A constant-wavelength capillary fit cannot supply a measured one, since µR trades exactly with
+  scale and Biso. What would close it is a data set whose µR, or whose can radius, density and composition, was
+  measured apart from the fit. #1867, this WP's issue, names #1467 as the place for it. Whether to look for one is
+  the maintainer's. Item 2 of #1467 landed as `capabilities().radiations[].absorption_estimable` (PR #1611). Item 3,
+  a refusal that reads how far λ sits from a resonance, is on ROADMAP § v2+ with rung T-4.
 - **2026-12-01, from PR #1548's reviews (round 5 item 1).**
   `Instrument.tof_neutron_bank(mu_r=…)` accepts a value that every fit then
   refuses at compile. Checked at `bf76c1009`: `mu_r=0.3` constructs. Refusing
@@ -144,6 +151,9 @@ same bank without the factor shows the long-d misfit, and both misuses raise.
 
 ## Handover log
 
+- **2026-12-22** — PR #2018, the joint fit over several banks, merged at 19:43 UTC as `6d442fb57`.
+  The reporter's PR for this WP waited on it, and no such PR is open yet. Next: unchanged, review
+  his PR when it opens. Recorded by a ghostshift runner in PR #2518.
 - **2026-12-08 (second)** — the entry below reached `main` by the rulings PR, docs-only.
   Settled by Claude under the root CLAUDE.md's rule that a contributor's fork branch is
   invisible to `wp_claim.py`, so only an edit on `main` stops the next runner from building

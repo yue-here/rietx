@@ -300,7 +300,7 @@ def test_the_real_series_case_is_the_acceptance_chain(bench):
 
     assert single.patterns is not None and len(single.patterns) == len(SAMPLE1)
     assert len(single.patterns[0].two_theta) == 7251
-    assert single.refit == "single" and staged.refit == "stages"
+    assert single.staged is None and staged.staged is True
     assert [s.name for s in single.plan.stages] == [s.name for s in staged.plan.stages]
     assert len(single.structure.phases) == 3
 

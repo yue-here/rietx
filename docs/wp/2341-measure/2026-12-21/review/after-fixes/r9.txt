@@ -1,0 +1,17 @@
+['phases.0.scale', 'instrument.background.*'] phases.0.peak_equations.0.
+w0=1.0 flags converged rwp 0.04156 chi2 1.0845 n 6 stages ['scale_bkg', 'profile_w', 'profile', 'final'] refit None
+   plan eq_w,eq converged rwp 0.04156 chi2 1.0846 n 6 stages ['sb', 'e0', 'e1'] refit None
+   plan one shot converged rwp 0.19538 chi2 23.9661 n 6 stages ['sb', 'e0'] refit None
+   plan x then eq (= flags order) converged rwp 0.59807 chi2 224.5683 n 6 stages ['sb', 'x', 'e'] refit None
+w0=0.1 flags converged rwp 0.04156 chi2 1.0845 n 6 stages ['scale_bkg', 'profile_w', 'profile', 'final'] refit None
+   plan eq_w,eq converged rwp 0.04156 chi2 1.0846 n 6 stages ['sb', 'e0', 'e1'] refit None
+   plan one shot converged rwp 0.19538 chi2 23.9666 n 6 stages ['sb', 'e0'] refit None
+   plan x then eq (= flags order) converged rwp 0.04157 chi2 1.0848 n 6 stages ['sb', 'x', 'e'] refit None
+w0=0.01 flags converged rwp 0.04156 chi2 1.0845 n 6 stages ['scale_bkg', 'profile_w', 'profile', 'final'] refit None
+   plan eq_w,eq converged rwp 0.04156 chi2 1.0846 n 6 stages ['sb', 'e0', 'e1'] refit None
+   plan one shot converged rwp 0.04156 chi2 1.0846 n 6 stages ['sb', 'e0'] refit None
+   plan x then eq (= flags order) converged rwp 0.04156 chi2 1.0845 n 6 stages ['sb', 'x', 'e'] refit None
+w0=0.001 flags converged rwp 0.04156 chi2 1.0845 n 6 stages ['scale_bkg', 'profile_w', 'profile', 'final'] refit None
+   plan eq_w,eq converged rwp 0.04156 chi2 1.0846 n 6 stages ['sb', 'e0', 'e1'] refit None
+   plan one shot converged rwp 0.04156 chi2 1.0846 n 6 stages ['sb', 'e0'] refit None
+   plan x then eq (= flags order) converged rwp 0.04156 chi2 1.0846 n 6 stages ['sb', 'x', 'e'] refit None

@@ -34,7 +34,7 @@ def _misses(text: str, file: str = "src/rietx/refine.py") -> list[cr.Miss]:
     ":data:`SCHEMA_VERSION`",                        # a name defined elsewhere in rietx
     "``refine._build_result``",                      # the module the export shadows
     "``model.y_obs``",                               # a variable, not a module path
-    "``tests/test_bccg.py::test_cg_core_matches_direct_solve``",
+    "``tests/test_bccg.py::test_projected_cg_reaches_the_box_minimiser``",
     "``model/rows.py``",                             # relative to src/rietx
 ])
 def test_a_live_citation_resolves(text):
@@ -60,9 +60,9 @@ def test_a_deleted_test_file_fails():
 
 
 def test_a_renamed_test_fails_by_its_node():
-    found = _misses("``tests/test_bccg.py::test_unconstrained_matches_direct_solve``")
+    found = _misses("``tests/test_bccg.py::test_projected_cg_reaches_its_minimiser``")
     assert [m.cited for m in found] == [
-        "tests/test_bccg.py::test_unconstrained_matches_direct_solve"]
+        "tests/test_bccg.py::test_projected_cg_reaches_its_minimiser"]
 
 
 def test_a_stale_dotted_literal_fails():

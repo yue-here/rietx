@@ -407,7 +407,7 @@ Index, Judge), ruled 2026-11-08; PR #1526 built it inside today's Peaks tab.
 | 207 | Adopt on every row | Peaks tab | kept | the maintainer's ruling B, 2026-11-08 | |
 | 208 | A candidate's detail (caveats, partners, "collect to 2θ") | Peaks tab | the Judge step | prototype | |
 | 209 | Screen extinctions, its table, Adopt in a group | Peaks tab | the Judge step | prototype | |
-| 210 | "No candidate reaches the gate…" | Peaks tab | "rietx's pick" marks the gate's choice | #1526 | |
+| 210 | "No candidate reaches the gate…" | Peaks tab | removed | the maintainer, 2026-12-22 (WP-2007: no page names one cell) | |
 | 211 | `p` opens the peak picker | key | dropped; the workflow menu, the palette | rows 238-240 | |
 
 ### Start screen, New project, File menu

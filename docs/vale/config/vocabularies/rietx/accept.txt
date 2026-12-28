@@ -18,6 +18,7 @@ Altomare
 [aA]ragonite
 Armijo
 [aA]romaticity
+[aA]rXiv
 [aA]spherical
 [aA]symptote
 [aA]ttenuator
@@ -25,6 +26,7 @@ Armijo
 Avrami
 [bB]ackend
 [bB]ackends
+[bB]ackscattering
 [bB]cc
 [bB]eamline
 [bB]eamstop
@@ -91,6 +93,7 @@ Conograph
 [cC]ovalency
 [cC]ovariances
 Cracknell
+[cC]renel
 [cC]ryostat
 [cC]rystallite
 [cC]rystallites
@@ -116,6 +119,7 @@ DIFB
 DIFC
 [dD]iffractometer
 [dD]ihedral
+Dioptas
 [dD]isplacive
 [dD]ocstring
 [dD]ocstrings
@@ -249,6 +253,7 @@ Nagao
 Negro
 NiAsS
 Niggli
+[nN]itride
 [nN]m
 [nN]onbonding
 [nN]ormaliser
@@ -270,6 +275,7 @@ Olivero
 [oO]rthorhombic
 [oO]xygens
 P1
+Paddison
 PANalytical
 [pP]arameterisation
 [pP]arameterisations
@@ -335,6 +341,7 @@ Rp
 [rR]utile
 Rwp
 SARAh
+[sS]awtooth
 [sS]calings
 Scarlett
 [sS]catterer
@@ -346,6 +353,7 @@ Schwarzenbach
 [sS]emidefinite
 Shirane
 Shubnikov
+[sS]intered
 [sS]oftplus
 Sohncke
 [sS]pallation

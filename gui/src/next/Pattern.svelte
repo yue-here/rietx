@@ -52,15 +52,16 @@
    * mark and the danger mark are DOM marks, so pointing repaints no pane
    * (gui/CLAUDE.md § Plot). The verbs are the workflow panel's (`onpeakedit`).
    */
+  import { PLAN } from "../lib/refine";
   import { onDestroy, untrack } from "svelte";
 
   import { ApiError } from "../api";
   import { exportFigure, type ExportKind } from "../lib/exports";
   import { isShortcutTarget } from "../lib/palette";
+  import { phasesNamed } from "../lib/paramtree";
   import {
-    curveColors, curveToggles, dataOnlyHidden, isDataOnly, LENS_HEIGHT, LENS_WIDTH, mergeRegions,
-    normalizeRegion,
-    residual, shows, toggleCurve,
+    channelsIn, curveColors, curveToggles, dataOnlyHidden, isDataOnly, LENS_HEIGHT, LENS_WIDTH,
+    mergeRegions, normalizeRegion, residual, shows, toggleCurve,
     type CandidateOverlay, type Protocol, type ResidualKind, type Scale, type Window,
   } from "../lib/plot";
   import type { PreviewAnswer } from "../lib/interactive";
@@ -74,8 +75,9 @@
   import type { Member } from "./seriespattern";
   import { mergedCurves, togetherInk, type TogetherLine } from "./together";
   import { statusReadout, type StatusReadout } from "./readout";
-  import { CURVE_WORDS } from "./words";
+  import { CURVE_WORDS, UNFITTED, midline } from "./words";
   import { tip as withKey } from "../lib/keys";
+  import { escapeDrops } from "../lib/typedbox";
 
   let {
     result,
@@ -93,6 +95,7 @@
     onui = () => {},
     preview = null,
     previewError = "",
+    noAtoms = [],
     compared = null,
     live = null,
     onview = () => {},
@@ -154,6 +157,8 @@
     preview?: PreviewAnswer | null;
     /** the preview route's refusal, in its own words */
     previewError?: string;
+    /** the phases with a cell and no atoms, which a calculated curve leaves out */
+    noAtoms?: readonly string[];
     /** the curves each fetch drew, which the sliders' ranges are measured from */
     oncurves?: (curves: Curves | null) => void;
     /** the History tab's compared node: its number and step, and its curve on its
@@ -210,7 +215,8 @@
      *  save the figure as drawn, as the context menu's Save as PNG… does, with
      *  a count so the same request made twice saves twice */
     pictureAt?: { seq: number } | null;
-    /** the empty state's Refine (inventory row 54), the action bar's own verb */
+    /** the empty state's Run plan (inventory row 54): a project not yet fitted
+     *  may have nothing ticked */
     onrefine?: (() => void) | null;
     refineDisabled?: boolean;
   } = $props();
@@ -292,9 +298,9 @@
   const X_CHAR = 11 * 0.6;
   let tipTimer: ReturnType<typeof setTimeout> | undefined;
   let rowTipTimer: ReturnType<typeof setTimeout> | undefined;
-  /** An SVG export redraws the panes from their spec, and a figure that
-   *  leaves the window keeps its axis titles: the label functions return them
-   *  only while one is being made. */
+  /** An export redraws the panes from their spec, and a figure that leaves
+   *  the window keeps its axis titles: the label functions return them only
+   *  while one is being made. */
   let exporting = false;
   let colors = $state.raw<ReturnType<typeof curveColors> | null>(null);
   let viewAt = $state<MenuAt | null>(null);
@@ -340,10 +346,11 @@
   $effect(() => {
     if (!hasPreview) untrack(() => (shown = "preview"));
   });
-  const SHOWN: { id: "preview" | "last"; label: string; title: string }[] = [
+  const base = $derived(named ?? CURVE_WORDS.calc);
+  const SHOWN = $derived<{ id: "preview" | "last"; label: string; title: string }[]>([
     { id: "preview", label: "Preview", title: "Draw the pattern at the values not yet applied" },
-    { id: "last", label: "Last fit", title: "Draw the last fit, as it was before the edit" },
-  ];
+    { id: "last", label: base, title: `Draw the ${midline(base)}, as ${named === UNFITTED ? "they were" : "it was"} before the edit` },
+  ]);
   /** Whether the graph draws the preview. */
   const previewing = $derived(hasPreview && shown === "preview");
   /** Data only also hides the preview, which has no toggle in `toggles`. */
@@ -353,14 +360,19 @@
     && (!live || hidden.includes("live"))
     && (!candidate || hidden.includes("candidate")));
   const pct = (x: number | null | undefined) => (x == null ? "" : `${(x * 100).toFixed(2)} %`);
+  /** The phases the calculated curve leaves out, for the title line. */
+  const noAtomsText = $derived(noAtoms.length
+    ? `P${phasesNamed(noAtoms).slice(1)} ${noAtoms.length > 1 ? "have" : "has"} no atoms` : "");
+  const noAtomsTip = $derived(noAtomsText && (previewing || fitShown) && !nav
+    ? `. ${noAtomsText}. ${noAtoms.length > 1 ? "Their" : "Its"} reflection ticks alone are drawn.` : "");
   /** The whole title line as its tooltip, since the title is what gives way
    *  (B1); a refused preview's reason is said there, in the route's words. */
   const titleTip = $derived(nav?.together?.length ? nav.together.map((m) => m.name).join(", ")
     : nav ? `${nav.name}, ${nav.sub}`
-    : previewing ? "Preview, not refined"
+    : previewing ? `Preview, not refined${noAtomsTip}`
     : previewError ? `${title}. Preview refused: ${previewError}`
     : (held as Window | null)?.stale ? `${title}, fitted over other channels`
-    : fitShown && howText ? `${title}. ${howText}` : title);
+    : `${title}${fitShown && howText ? `. ${howText}` : ""}${noAtomsTip}`);
 
   // -- the chart ---------------------------------------------------------
 
@@ -461,12 +473,12 @@
       if (xAxis) {
         xAxis.label = () => (exporting ? "2θ (°)" : "");
         // a tick label and its tick under a shown ‹ or › give way, on screen
-        // only: an exported figure has no buttons (`relabel`)
+        // only: an exported figure has no buttons
         const values = xAxis.values, ticks = xAxis.ticks?.filter;
         const covered = (u: any, splits: number[], rest: unknown[]): boolean[] => {
           const labels: unknown[] = values(u, splits, ...rest);
           const ends = spanned(), sc = u.scales.x;
-          if (exporting || wholeAxis || !ends || !sc) return splits.map(() => false);
+          if (exporting || !ends || !sc) return splits.map(() => false);
           return mod.panCovered(splits.map((v) => u.valToPos(v, "x")),
             labels.map((l) => (l == null ? 0 : String(l).length)), u.bbox.width / devicePixelRatio,
             { left: sc.min > ends[0] + 1e-9, right: sc.max < ends[1] - 1e-9 }, PAN_WIDTH, X_CHAR);
@@ -735,7 +747,8 @@
   $effect(() => {
     void painted;
     const x = zoomed ? chart?.fig.panes.main.scales.x : null;
-    const range: [number, number] | null = x ? [x.min, x.max] : null;
+    // a chart just built has no ends until it draws
+    const range: [number, number] | null = x && x.min != null && x.max != null ? [x.min, x.max] : null;
     untrack(() => onview(range));
   });
   onDestroy(() => onview(null));
@@ -962,28 +975,13 @@
   }
 
   async function exportAs(what: ExportKind) {
-    exporting = what === "svg";
-    // a PNG and a copied image are the live canvases, which carry no ‹ ›:
-    // draw every tick label first, at once, so the capture inside this
-    // press sees them (Safari refuses a clipboard write after an await)
-    const live = what === "png" || what === "image";
-    if (live) relabel(true);
+    exporting = what !== "data";
     try {
       note = await exportFigure(what, chart?.fig ?? null, "pattern");
     } finally {
       exporting = false;
-      if (live) relabel(false);
     }
     setTimeout(() => (note = ""), 2500);
-  }
-
-  /** Draw the x axis with every tick label (`whole`), or with those under a
-   *  shown ‹ › given way, now rather than at the next frame. */
-  let wholeAxis = false;
-  function relabel(whole: boolean) {
-    wholeAxis = whole;
-    const u = chart?.fig.panes.ticks;
-    u?.batch?.(() => u.redraw(false, true));
   }
 
   /** The last picture request saved. One standing when the graph mounts is
@@ -1376,21 +1374,10 @@
     hiText = hiShown;
   });
 
-  /** The channels in [lo, hi], fitted and excluded together. */
-  function count(lo: number, hi: number): number {
-    let n = 0;
-    for (const xs of [held?.two_theta, held?.excluded?.two_theta]) {
-      if (!xs) continue;
-      for (let i = 0; i < xs.length; i++) if (xs[i] >= lo && xs[i] <= hi) n++;
-    }
-    return n;
-  }
-
   const counted = $derived.by(() => {
     if (!chosen || !selection) return "";
-    const total = (held?.two_theta?.length ?? 0) + (held?.excluded?.two_theta?.length ?? 0);
-    const n = count(chosen.lo, chosen.hi);
-    return selection.kind === "range" ? `${n} of ${total} channels` : `${n} channels`;
+    const n = channelsIn(held, chosen.lo, chosen.hi);
+    return selection.kind === "range" ? `${n} of ${held?.channels?.length ?? 0} channels` : `${n} channels`;
   });
 
   /** Send the typed bounds. Enter and the box's change both land here, so
@@ -1524,7 +1511,8 @@
              its Rwp is said beside the last fit's, as the prototype's is -->
         <b class="pv">Preview, not refined</b>
         <span class="stat">Rwp <span class="num">{pct(preview?.curves?.header?.rwp)}</span>{#if stats?.rwp != null},
-          last fit <span class="num">{pct(stats.rwp)}</span>{/if}</span>
+          {midline(base)} <span class="num">{pct(stats.rwp)}</span>{/if}</span>
+        {#if noAtomsText}<span>{noAtomsText}</span>{/if}
       {:else if nav}
         <!-- a series member: ‹ › step the one selection every view shares,
              then its name and the prototype's line (round 12, call 2) -->
@@ -1548,6 +1536,7 @@
         <!-- how the fit ran (WP-2227): one stage, or in stages and why -->
         {#if howText}<span class="how">{howText}</span>{/if}
       {/if}
+      {#if fitShown && noAtomsText}<span>{noAtomsText}</span>{/if}
       {#if held && !held.raw && immature}<span class="bad">Not a fit yet</span>{/if}
       {#if held?.stale}<span>fitted over other channels</span>{/if}
       {/if}
@@ -1568,7 +1557,7 @@
            Code's empty views): a series member is no fit to refine -->
       <p class="empty">No pattern to draw.{#if onrefine && !source}
         <button class="ghost" disabled={refineDisabled || busy} onclick={() => onrefine?.()}
-          title={withKey("Refine", "refine")}>Refine</button>{/if}</p>
+          title="Run the project's plan, which chooses the parameters">{PLAN.word}</button>{/if}</p>
     {:else if loadError}
       <p class="empty bad">{loadError}</p>
     {/if}
@@ -1736,11 +1725,11 @@
       {#if chosen && selection}
         <div class="selbar" style:left="{barLeft}px" bind:clientWidth={barWidth} role="toolbar"
           aria-label={selection.kind === "range" ? "Fitted range" : "Excluded region"}>
-          <input class="num" aria-label="From" bind:value={loText} disabled={busy}
+          <input class="num" aria-label="From" bind:value={loText} disabled={busy} use:escapeDrops
             onchange={typed} onkeydown={(e) => e.key === "Enter" && typed()}
             title={withKey("Move the lower edge", "enter")} />
           <span>–</span>
-          <input class="num" aria-label="To" bind:value={hiText} disabled={busy}
+          <input class="num" aria-label="To" bind:value={hiText} disabled={busy} use:escapeDrops
             onchange={typed} onkeydown={(e) => e.key === "Enter" && typed()}
             title={withKey("Move the upper edge", "enter")} />
           <span class="unit">° 2θ</span>
@@ -1998,7 +1987,7 @@
     display: flex;
     flex-direction: column;
     align-items: stretch;
-    width: 112px;
+    width: 132px;
     padding: 2px 0;
     /* a long list of patterns drawn together scrolls inside the plot */
     overflow-y: auto;
@@ -2043,7 +2032,7 @@
     align-items: center;
     gap: 6px;
     flex: none;
-    max-width: 112px;
+    max-width: 132px;
     height: 20px;
     padding: 0 4px;
     border: 0;

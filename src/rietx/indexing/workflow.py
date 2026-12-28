@@ -28,8 +28,8 @@ caps at ``"medium"`` and ``INDEX_NOT_VALIDATED`` fires — the *result* abstains
 rather than one field being quietly downgraded.
 
 **The plan's detector for (3) was measured wrong, and the replacement is
-measured.**  WP-1024's plan named Layer 0's ``unmatched_calc`` — its
-strong-negative-residual count — as ``predicted_but_absent``.  It cannot serve,
+measured.**  WP-1024's plan named Layer 0's strong-negative-residual
+count (``unmatched_calc`` in the fit report until WP-2004) as ``predicted_but_absent``.  It cannot serve,
 and the reason is structural rather than a threshold: Le Bail extraction sets each
 reflection's intensity from ``max(y_obs − y_bkg, 0)``, so a reflection predicted
 where there is nothing is assigned ~nothing and produces **no negative residual
@@ -38,7 +38,7 @@ to detect**.  A Pawley intensity at such a position refines to the same nothing
 WP-2011).  What the detector then finds is 5σ noise excursions that happen to
 sit near a tick.  Measured on a synthetic LaB₆ pattern (Poisson noise, 15-145° 2θ
 at 0.02°, the protocol ``tests/test_indexing_consensus.py`` pins),
-``unmatched_calc`` fired on **19 of the certified cell's own 28 reflections** and
+that count fired on **19 of the certified cell's own 28 reflections** and
 on 84 of a doubled cell's 153 — 68 % against 55 %, no more often on the wrong
 cell, so it does not separate them at all.  :func:`absent_reflections` asks the question directly instead — is there net
 intensity above the *fitted* background at this position? — and separates them
@@ -118,10 +118,11 @@ VALIDATION_METRIC_REL = 0.01
 #: other, recorded on every :class:`~rietx.schemas.indexing.PawleyValidation`
 #: it writes.  Pawley since WP-2011; :func:`validate_by_pawley` says why.
 VALIDATION_MODE = "pawley"
-#: Bounds on the derived slack: the floor keeps a short-range synchrotron
-#: validation from collapsing to tail-only windows (a candidate also carries
-#: zero-shift wrongness), the cap keeps tan θ from exploding near 180°.
-VALIDATION_SLACK_BOUNDS_DEG = (0.3, 6.0)
+#: The slack (°2θ) :func:`validation_plan` takes when its caller gives no upper
+#: angle to derive one from.  It is the derived slack of a pattern ending at
+#: 158° 2θ, so it captures a 1 % wrong metric on any shorter one.  No path in the
+#: package leaves the angle out.
+VALIDATION_SLACK_NO_RANGE_DEG = 6.0
 
 
 def validation_window_slack_deg(two_theta_max: float) -> float:
@@ -129,7 +130,7 @@ def validation_window_slack_deg(two_theta_max: float) -> float:
 
     Δ2θ = 2·tan θ·|Δd|/d is where a ±``VALIDATION_METRIC_REL`` metric error
     puts a line at the pattern's top angle — a lab pattern to 140° needs
-    ≈ 3.2°, a synchrotron pattern to 24° only the floor — so the slack is
+    ≈ 3.2°, a synchrotron pattern to 24° 0.24° — so the slack is
     derived from the range rather than fixed: a constant wide enough for the
     lab case makes a synchrotron validation absurdly wide (and measurably
     flips marginal weak lines of a *correct* cell to "absent" by moving the
@@ -138,16 +139,25 @@ def validation_window_slack_deg(two_theta_max: float) -> float:
     to serve this case — WP-1112 split the window's tail-coverage and
     capture-range jobs apart, and ``Stage.window_slack_deg`` is the capture
     half's declaration.
+
+    It has no floor and no cap since 2026-12-26 (#1059): five fits hold without
+    the 0.3° and 6° it was clipped to (Mike's session).
     """
-    lo, hi = VALIDATION_SLACK_BOUNDS_DEG
-    slack = np.degrees(2.0 * np.tan(np.radians(two_theta_max / 2.0))
-                       * VALIDATION_METRIC_REL)
-    return float(np.clip(slack, lo, hi))
+    return float(np.degrees(2.0 * np.tan(np.radians(two_theta_max / 2.0))
+                            * VALIDATION_METRIC_REL))
+
+
 #: Half-width of the integration window, in predicted FWHM.  Half a FWHM rather
 #: than a whole one: the question is whether there is intensity *at the position*,
 #: and a wider window on a dense supercell would collect a neighbour's tail and
-#: report a phantom reflection as present.
+#: report a phantom reflection as present.  :func:`_unmatched_observed` reads the
+#: same half from the other side: an observed peak within half a width of a
+#: predicted line is on it (ruled on #1059, 2026-12-25).
 ABSENT_WINDOW_FWHM = 0.5
+#: The wavelength, in Å, at which :func:`_unmatched_observed` uses the whole of
+#: ``LAYER0_MATCH_TOL_DEG``.  Shorter ones scale it down in proportion.  Every
+#: tabulated Cu Kα₁ is at or above 1.5405, so copper keeps the whole of it.
+_UNMATCHED_REFERENCE_ANGSTROM = 1.5405
 
 
 def structure_from_candidate(candidate: CellCandidate, *,
@@ -207,6 +217,50 @@ def validation_size(candidate: CellCandidate, wavelength: float,
                                                       candidate.centring)
     return len(generate_reflections(symbol, candidate.cell, wavelength, hi,
                                     lo).hkl)
+
+
+def _unmatched_observed(result, instrument: Instrument) -> list[float]:
+    """° 2θ of each observed peak with no calculated reflection nearby.
+
+    A positive residual peak, asked for its height alone
+    (``report.layer0.residual_peak_indices``).  This is the count's own rule:
+    the fit report lists every residual peak and matches none (WP-2004), and its
+    second condition, that a peak stand clear of the residual beside it, about
+    halves this count on real patterns, for right cells and wrong.
+
+    Nearby means no further from the nearest tick than
+
+        min(T, max(T·λ/1.5405 Å, FWHM/2)),   T = ``LAYER0_MATCH_TOL_DEG``
+
+    with FWHM the width ``instrument``, the fitted one, gives that line and the
+    half :data:`ABSENT_WINDOW_FWHM` (settled on #1059, 2026-12-25).  A fixed T
+    calls a wrong cell's peak matched at a short wavelength, where lines crowd:
+    on 11-BM NAC (0.41 Å) the right cell counts 83 and one 0.5 % too large 82.
+    λ alone undercuts a laboratory line's own width: on simulated Ag Kα lines
+    0.1° wide with an undeclared axial tail, the right cell counts 101 and an
+    unrelated cell 75 (WP-2007).
+    """
+    from ..report.layer0 import (
+        LAYER0_MATCH_TOL_DEG,
+        LAYER0_PEAK_SIGMA,
+        residual_peak_indices,
+    )
+    from .peaks import predicted_fwhm
+
+    tt = require_two_theta_grid(result, "validate_by_pawley()")
+    resid = (np.asarray(result.y_obs) - np.asarray(result.y_calc)) / result.sig()
+    at = tt[residual_peak_indices(resid, min_peak_sigma=LAYER0_PEAK_SIGMA)]
+    ticks = np.concatenate([np.asarray(v, dtype=np.float64)
+                            for v in result.ticks.values()] or [np.zeros(0)])
+    if not len(ticks) or not len(at):
+        return [float(t) for t in at]
+    gap = np.abs(at[:, None] - ticks[None, :])
+    nearest = np.argmin(gap, axis=1)
+    lam = instrument.source.lines[0].wavelength.value
+    tol = np.minimum(LAYER0_MATCH_TOL_DEG, np.maximum(
+        LAYER0_MATCH_TOL_DEG * lam / _UNMATCHED_REFERENCE_ANGSTROM,
+        ABSENT_WINDOW_FWHM * predicted_fwhm(ticks[nearest], instrument)))
+    return [float(t) for t in at[gap[np.arange(len(at)), nearest] > tol]]
 
 
 def absent_reflections(two_theta: np.ndarray, y_obs: np.ndarray,
@@ -353,9 +407,9 @@ def validation_plan(candidate: CellCandidate, instrument: Instrument,
     from ..strategy.staged import RefinementPlan, Stage
 
     # capture slack derived from the fitted range (see the function); a
-    # caller without a range gets the conservative cap
+    # caller without a range gets a wide one
     slack = (validation_window_slack_deg(two_theta_max)
-             if two_theta_max is not None else VALIDATION_SLACK_BOUNDS_DEG[1])
+             if two_theta_max is not None else VALIDATION_SLACK_NO_RANGE_DEG)
     stages = [
         Stage("bkg", ["instrument.background.*"], window_slack_deg=slack),
         Stage("shift", [_shift_path(candidate, instrument)],
@@ -526,9 +580,9 @@ def validate_by_pawley(candidate: CellCandidate, data: PatternData,
     # the modes the record can name, the alias its own field is typed with
     check_choice("mode", mode, get_args(ValidationMode))
     require_two_theta(data, "validate_by_pawley()", instrument=instrument)
+    not_screened = False
     from ..optimize.cancel import RefinementCancelled
     from ..refine import Refinement
-    from ..report.layer0 import build_layer0
     from .peaks import predicted_fwhm
 
     structure = structure_from_candidate(candidate, space_group=space_group)
@@ -536,7 +590,12 @@ def validate_by_pawley(candidate: CellCandidate, data: PatternData,
     ins = instrument
     if peaks is not None:
         ins, _seeded = seed_widths(ins, peaks)
-        if screen is None:
+        if screen is None and not peaks.usable():
+            # no usable line: nothing is testable, so a screen would count
+            # "0 absent" for every cell and the fitted-background detector
+            # reads every line absent.  Neither is a measurement (#1612)
+            not_screened = True
+        elif screen is None:
             from .screen import PatternScreen, screen_for
 
             if pattern_screen is None or not pattern_screen.has_pattern:
@@ -584,7 +643,15 @@ def validate_by_pawley(candidate: CellCandidate, data: PatternData,
 
     rows = [r for r in ref.reflection_table() if r.line == 0]
     extra: dict = {}
-    if screen is not None and screen.absent is not None:
+    if not_screened:
+        # the honest empty state is None, never a count (WP-1076): the
+        # absence count, its two lists and the four counts beside it stay
+        # None (``[]`` is a check that ran and found none absent),
+        # absent_source names the detector that was asked, and
+        # consensus.caveats_for reads that pair as capping
+        extra = dict(absent_source="line_screen")
+        absent_tt = absent_hkl = None
+    elif screen is not None and screen.absent is not None:
         absent_tt = screen.absent_two_theta
         # each absent line's reflection, built where its position is: the
         # screen's merged line carries its first member's hkl (WP-2329)
@@ -611,15 +678,14 @@ def validate_by_pawley(candidate: CellCandidate, data: PatternData,
         absent_hkl = [(int(r.h), int(r.k), int(r.l))
                       for r, b in zip(rows, bad, strict=True) if b]
 
-    layer0 = build_layer0(result)
-    unmatched = [u.two_theta for u in layer0.unmatched
-                 if u.kind == "unmatched_obs"]
+    unmatched = _unmatched_observed(result, ref.fitted_instrument)
     validation = PawleyValidation(
         rwp=float(result.statistics.rwp), gof=float(result.statistics.gof),
         space_group=symbol, n_reflections=len(rows),
-        predicted_but_absent=len(absent_tt),
+        predicted_but_absent=None if not_screened else len(absent_tt),
         unmatched_observed=len(unmatched),
-        predicted_but_absent_two_theta=[round(v, 4) for v in absent_tt],
+        predicted_but_absent_two_theta=(
+            None if absent_tt is None else [round(v, 4) for v in absent_tt]),
         predicted_but_absent_hkl=absent_hkl,
         unmatched_observed_two_theta=[round(float(v), 4) for v in unmatched],
         status=result.status, n_stages=len(result.stages),
@@ -694,9 +760,20 @@ def _restrict_to_supported(spec, quality):
     rule as :func:`_adopt_measured_shift`: the quality diagnostics still say
     those systems are under-determined, but an explicit request is not silently
     replaced by an empty search.
+
+    **A list of** :data:`~rietx.schemas.indexing.MIN_LINES_CUBIC` **lines is the
+    exception to both** (Mike, #1059 answer 4): it is searched in cubic alone,
+    and a cell must index every line, whatever count the caller declared.  A
+    request without cubic then searches nothing.
     """
+    from .quality import all_lines_must_fit
+
     if not getattr(quality, "fom_undefined", None):
         return spec
+    if all_lines_must_fit(quality):
+        return replace(spec, n_unindexed=0,
+                       n_search_lines=max(spec.n_search_lines, quality.n_usable),
+                       systems=tuple(s for s in spec.systems if s == "cubic"))
     supported = set(getattr(quality, "systems_supported", ()) or ())
     allowed = tuple(s for s in spec.systems if s in supported)
     if not allowed or allowed == tuple(spec.systems):
@@ -765,10 +842,23 @@ def index_pattern(peaks: PeakList | None = None, *,
                   validate: bool = True,
                   check_top: int | None = None,
                   two_theta_limits: tuple[float, float] | None = None,
+                  flag_contamination: bool = True,
                   formula: str | None = None, temperature: float = 298.0,
                   events=None, cancel=None):
     """Find the unit cell, or say in the shape of the answer that it cannot be found.
 
+    Parameters
+    ----------
+    flag_contamination
+        Handed to :func:`~rietx.indexing.pick_peaks` when the peaks are picked
+        here: ``True`` leaves Kβ and tungsten Lα copies of the strongest lines
+        out of the search, and ``PEAK_CONTAMINATION_LINE`` on the result names
+        each one and its evidence. Pass ``False`` when the beam cannot carry
+        those lines or a named line is real. With ``peaks=`` the choice was
+        made when the list was picked, so ``False`` is refused.
+
+    Notes
+    -----
     Give it a :class:`~rietx.schemas.indexing.PeakList`, or a ``data`` +
     ``instrument`` pair it will pick peaks from.  Supplying ``data`` is what turns
     Pawley validation on: without a pattern every candidate caps at
@@ -825,7 +915,7 @@ def index_pattern(peaks: PeakList | None = None, *,
 
     **Abstention is checked before any budget is spent, and it is about
     searchability, not scorability** (WP-1043).  A peak list that cannot support
-    a search *in any system* (``MIN_LINES_PER_DOF``) comes back with the
+    a search *in any system* (fewer than ``MIN_LINES_CUBIC`` usable lines) comes back with the
     candidates empty and ``INDEX_DATA_INSUFFICIENT`` from the quality gate,
     never as an exception and never as a ranked list with nothing behind it.  A
     list that is merely short of the twenty lines the classical figures of
@@ -854,7 +944,12 @@ def index_pattern(peaks: PeakList | None = None, *,
     from ..schemas.common import Provenance
     from ..schemas.indexing import IndexingResult
     from .consensus import CONSENSUS_CHECK_TOP, apply_gate, checked_indices, consensus
-    from .diagnostics import candidate_diagnostics, index_diagnostics
+    from .diagnostics import (
+        assumed_sigma_diagnostics,
+        candidate_diagnostics,
+        contamination_diagnostics,
+        index_diagnostics,
+    )
     from .engines import (
         DEFAULT_SEARCH_PRESET,
         INLIERS,
@@ -877,7 +972,7 @@ def index_pattern(peaks: PeakList | None = None, *,
         weak_line_retry_diagnostic,
     )
     from .pick import pick_peaks
-    from .quality import assess_peak_list
+    from .quality import all_lines_must_fit, assess_peak_list
 
     # the choices first, before a peak is picked (WP-2302)
     if preset is not None:
@@ -899,13 +994,24 @@ def index_pattern(peaks: PeakList | None = None, *,
         # Pawley validation below, so a TOF pattern handed in beside a
         # ready-made PeakList would still reach a whole-pattern fit.
         require_two_theta(data, "index_pattern()", instrument=instrument)
+    if peaks is not None and not flag_contamination:
+        raise ValueError(
+            "index_pattern: flag_contamination=False changes how peaks are "
+            "picked, and peaks= is already picked. Pass "
+            "pick_peaks(data, instrument, flag_contamination=False) as peaks=, "
+            "or leave peaks= out")
     if peaks is None:
         if data is None or instrument is None:
             raise ValueError(
                 "index_pattern needs a PeakList, or a data= + instrument= pair to "
                 "pick one from; it cannot index a pattern whose wavelength and "
                 "profile it does not know")
-        peaks = pick_peaks(data, instrument)
+        peaks = pick_peaks(data, instrument,
+                           flag_contamination=flag_contamination)
+    # which lines the search will not read, said on the result too: with the
+    # peaks picked here the list itself is never handed back (WP-2007)
+    left_out = contamination_diagnostics(peaks)
+    assumed_sigma = assumed_sigma_diagnostics(peaks)
     spec = spec or SearchSpec()
     preset_name = DEFAULT_SEARCH_PRESET if preset is None else preset
     ran_preset = preset_name
@@ -1015,10 +1121,10 @@ def index_pattern(peaks: PeakList | None = None, *,
             wavelength=peaks.wavelength, n_usable_lines=len(peaks.usable()),
             validated=False, provenance=provenance, preset=ran_preset,
             formula=formula, temperature=checked_at,
-            diagnostics=list(quality.diagnostics))
+            diagnostics=assumed_sigma + left_out + list(quality.diagnostics))
         out = result.model_copy(update={
             "diagnostics": list(result.diagnostics)
-            + index_diagnostics(result, instrument)})
+            + index_diagnostics(result)})
         _emit_end(stream, out)
         return out
 
@@ -1109,6 +1215,7 @@ def index_pattern(peaks: PeakList | None = None, *,
                     continue
                 if prev is not None:
                     now.candidates[:0] = prev.candidates
+                    now.n_first_pass = len(prev.candidates)
                     now.systems_searched += tuple(
                         s for s in prev.systems_searched
                         if s not in now.systems_searched)
@@ -1134,7 +1241,8 @@ def index_pattern(peaks: PeakList | None = None, *,
         t0 = time.monotonic()
         hit = dominant_zone_probe(peaks, systems=trial.systems_searched,
                                   spec=spec, quality=quality,
-                                  cancel=search_cancel, progress=progress)
+                                  cancel=search_cancel, progress=progress,
+                                  stats=trial.stats)
         trial.stats["probe.seconds"] = round(time.monotonic() - t0, 3)
         if hit is not None:
             trial.diagnostics.append(hit)
@@ -1159,7 +1267,11 @@ def index_pattern(peaks: PeakList | None = None, *,
                                          pair_seed=spec_caller.seed,
                                          instrument=instrument)
                         if set_aside else None)
-        if kept_quality is not None and kept_quality.supports_indexing:
+        # never on a list short enough that every line must fit: that rule is
+        # for what the pattern shows, and a floor that leaves four lines of a
+        # longer list would let them replace the answer to all of it
+        if kept_quality is not None and kept_quality.supports_indexing \
+                and not all_lines_must_fit(kept_quality):
             kept_spec = _restrict_to_supported(
                 _adopt_measured_shift(spec_caller, kept_quality), kept_quality)
             kept_systems = [s for s in ordered_systems if s in kept_spec.systems]
@@ -1198,7 +1310,8 @@ def index_pattern(peaks: PeakList | None = None, *,
     # unasked
     outcome = consensus(results, peaks, spec=spec, quality=quality, top=top,
                         cancel=run_cancel, priors=prior_cands,
-                        ambiguity=False, screen=pattern_screen)
+                        ambiguity=False, screen=pattern_screen,
+                        requested=names)
     if len(names) == 1:
         outcome.diagnostics.append(single_engine_diagnostic(names[0]))
     if prior_reports:
@@ -1303,11 +1416,12 @@ def index_pattern(peaks: PeakList | None = None, *,
         validated=validated, wavelength=peaks.wavelength,
         n_usable_lines=len(peaks.usable()), provenance=provenance,
         preset=ran_preset, formula=formula, temperature=checked_at,
-        diagnostics=list(quality.diagnostics) + outcome.diagnostics
+        diagnostics=assumed_sigma + left_out + list(quality.diagnostics)
+        + outcome.diagnostics
         + retry_diagnostics + _pair_shift_diagnostics(quality))
     out = result.model_copy(update={
         "diagnostics": list(result.diagnostics)
-        + index_diagnostics(result, instrument)})
+        + index_diagnostics(result)})
     _emit_end(stream, out)
     return out
 
@@ -1315,11 +1429,8 @@ def index_pattern(peaks: PeakList | None = None, *,
 def _emit_end(stream, result) -> None:
     if stream is None:
         return
-    best = result.best_or_none()
     stream.emit("index_end", n_candidates=len(result.candidates),
                 confidence=[c.confidence for c in result.candidates],
-                abstained=best is None,
-                cell=list(best.cell) if best is not None else None,
                 validated=result.validated)
 
 
@@ -1351,6 +1462,7 @@ def _spec_notes(spec, names: Sequence[str], quality,
     chairs handing identical controls to this run produce identical notes,
     which is what the WP's acceptance asserts.
     """
+    from .ambiguity import MAX_AMBIGUITY_INDEX
     from .engines import (
         ANCHOR_LINES,
         DEFAULT_N_UNINDEXED,
@@ -1394,6 +1506,9 @@ def _spec_notes(spec, names: Sequence[str], quality,
         "shift_allowance_deg": f"{spec.shift_allowance_deg:g}",
         "budget_seconds": f"{spec.budget_seconds:g}",
         "max_candidates": str(spec.max_candidates),
+        # the ambiguity walk's own end: an empty partner list is silent about
+        # every sublattice past this index (Mike on #1059, 2026-12-26)
+        "max_ambiguity_index": str(MAX_AMBIGUITY_INDEX),
         **{k: v for k, v in optional.items() if v is not None},
         "seed": str(spec.seed),
         "indexing_thresholds_version": quality.thresholds_version,

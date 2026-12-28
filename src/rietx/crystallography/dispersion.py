@@ -19,6 +19,23 @@ correction is included** — they showed Cromer-Liberman's relativistic term
 Cromer-Liberman with the same correction from an independent code path, and
 agrees with this table to 1e-4 e in f′ for every element checked including U.
 
+**Above 70 keV**, where the Cromer-Liberman tabulation ends, the values come
+from ``f1f2_EPDL2025_high.dat`` and reach 200 keV (WP-1925).  f″ there is the
+optical theorem applied to the photoelectric cross section of EPDL2025, the
+photon library of Lawrence Livermore National Laboratory.  f′ is its
+Kramers-Kronig integral, subtracted once at 70 keV::
+
+    f″(E) = σ_photo(E) / (2·r_e·λ)
+    f′(E) = f′_CL(E₀) + K(E) − K(E₀),   E₀ = 70 keV
+    K(E)  = (2/π) P∫ ω·f″(ω) / (E² − ω²) dω
+
+The constant is the last Cromer-Liberman row, so f′ has no step at 70 keV and
+carries the same Kissel-Pratt limit on both sides.  Kissel's S-matrix factors,
+an independent calculation, agree to 1.1 % in f″.  In f′ they agree to 0.17 e
+up to uranium, more than 5 % in energy from a K edge
+(``tests/test_dispersion_high_energy.py`` holds a sample).  No
+measured f′ or f″ above 70 keV has been compared.
+
 Cromer-Liberman is chosen for two reasons, neither of which is "best
 available".  It is the crystallographic *reference* calculation — what
 *International Tables* Vol. C §4.2.6 tabulates and what GSAS-II computes at
@@ -34,12 +51,12 @@ Its known weaknesses, recorded so they are not rediscovered as bugs:
 * **Near an edge it is wrong in principle.** From DABAX's own header, it "does
   not account for the effects of neighboring atoms, which can be critical near
   an absorption edge" — within a few tens of eV the true f″ is the XANES of
-  the *compound*, which no atomic table knows.  Hence :data:`NEAR_EDGE_EV` and
-  the ``overrides`` escape hatch on the schema block.
+  the *compound*, which no atomic table knows.  Hence the
+  ``overrides`` escape hatch on the schema block, and :func:`near_edge` for a
+  caller who wants to ask.
 * **It produces occasional spurious f′** at the extremes of its range;
   xraylarch, which ships both, recommends Chantler over it wherever the two
-  differ.  Between edges in the 3–70 keV powder band the two agree closely,
-  which is the regime this package models.
+  differ.  Between edges in the 3–70 keV powder band the two agree closely.
 
 **Edges are not interpolated across.**  f″ falls smoothly with energy between
 edges and jumps by nearly an order of magnitude at one (Fe K: 0.47 → 3.95 e
@@ -52,6 +69,10 @@ Reference
 Cromer, D. T. & Liberman, D. (1970). *J. Chem. Phys.* **53**, 1891–1898.
 Cromer, D. T. & Liberman, D. (1981). *Acta Cryst.* **A37**, 267–268.
 Kissel, L. & Pratt, R. H. (1990). *Acta Cryst.* **A46**, 170–175.
+Kissel, L., Zhou, B., Roy, S. C., Sen Gupta, S. K. & Pratt, R. H. (1995).
+*Acta Cryst.* **A51**, 271–288 (the dispersion integral and its limit).
+Cullen, D. E., Hubbell, J. H. & Kissel, L. (1997). *EPDL97*, UCRL-50400 vol. 6
+rev. 5; the data used are EPDL2025, <https://nuclear.llnl.gov/EPICS/>.
 """
 
 from __future__ import annotations
@@ -65,7 +86,9 @@ import numpy as np
 from .._about import DATA_PACKAGE as _DATA_PACKAGE
 from .attenuation import _HC_EV_ANGSTROM
 
-_DATA_FILE = "f1f2_CromerLiberman.dat"
+#: In energy order: the second file continues each element's grid above the
+#: first's last row, 70 keV.
+_DATA_FILES = ("f1f2_CromerLiberman.dat", "f1f2_EPDL2025_high.dat")
 
 #: Z = 1, 2 are absent from the Cromer-Liberman tabulation.  Hydrogen and
 #: helium have no absorption edge anywhere in the X-ray band (the H K edge is
@@ -74,18 +97,25 @@ _DATA_FILE = "f1f2_CromerLiberman.dat"
 #: hydrous phase (brucite, fluorapatite) refine with dispersion on.
 _ZERO_DISPERSION = frozenset({"H", "D", "He"})
 
-#: Within this distance of an absorption edge the *tabulation* is wrong in
-#: principle, not merely coarsely sampled: f″ there is the near-edge structure
-#: of the compound, which depends on coordination and oxidation state.  Values
-#: are still returned (they are the best atomic estimate available) but the
-#: caller is expected to warn, and to prefer a measured override.
-NEAR_EDGE_EV = 50.0
+#: The way out a refusal outside the tabulated band names (issue #661,
+#: WP-1532).  An agent at a 74 keV beamline met the refusal and found the
+#: escape only in the :class:`~rietx.schemas.instrument.Dispersion`
+#: docstring.  A caller that has already taken it (the recipe reader, which
+#: declines and says so) strips it with ``str.removesuffix``.  The cost of
+#: the escape is stated as it is: ``refine._dispersion_diagnostics`` reads
+#: this same table, so out of band DISPERSION_NEGLECTED names every element
+#: and sizes none (WP-2005).
+OUT_OF_BAND_ESCAPE = (
+    "; set `instrument.source.dispersion = None` to use f = f0 there "
+    "(DISPERSION_NEGLECTED then names the elements and cannot size the "
+    "neglect: it reads this same table), or supply a measured pair "
+    "through the source's dispersion overrides")
 
 
-@lru_cache(maxsize=1)
-def _load_table() -> dict[str, np.ndarray]:
-    """Parse the DABAX extract into {element: (n, 3) [E_eV, f′, f″]}."""
-    text = (resources.files(_DATA_PACKAGE) / _DATA_FILE).read_text(encoding="utf-8")
+@lru_cache(maxsize=None)
+def _read_blocks(name: str) -> dict[str, np.ndarray]:
+    """Parse one DABAX-layout file into {element: (n, 3) [E_eV, f′, f″]}."""
+    text = (resources.files(_DATA_PACKAGE) / name).read_text(encoding="utf-8")
     table: dict[str, np.ndarray] = {}
     element: str | None = None
     rows: list[list[float]] = []
@@ -101,8 +131,15 @@ def _load_table() -> dict[str, np.ndarray]:
     if element is not None and rows:
         table[element] = np.array(rows, dtype=np.float64)
     if not table:
-        raise RuntimeError("failed to parse the Cromer-Liberman f′/f″ table")
+        raise RuntimeError(f"failed to parse the f′/f″ table {name}")
     return table
+
+
+@lru_cache(maxsize=1)
+def _load_table() -> dict[str, np.ndarray]:
+    """{element: (n, 3) [E_eV, f′, f″]} over 3-200 keV, the two files joined."""
+    low, high = map(_read_blocks, _DATA_FILES)
+    return {sym: np.vstack([grid, high[sym]]) for sym, grid in low.items()}
 
 
 def normalize_element(species: str) -> str:
@@ -144,7 +181,7 @@ def edges(element: str) -> tuple[float, ...]:
     """Absorption-edge energies (eV) inside the tabulated band.
 
     Each is the geometric midpoint of the grid interval the jump falls in, so
-    it is only located to the ~0.4 % grid spacing — enough to say "the
+    it is only located to that interval's ~0.4 % width — enough to say "the
     wavelength is near an edge", not enough to quote as an edge energy.
     """
     return tuple(float(np.sqrt(lo * hi)) for lo, hi in edge_intervals(element))
@@ -154,14 +191,28 @@ def _table_for(sym: str) -> np.ndarray:
     table = _load_table()
     if sym not in table:
         raise KeyError(
-            f"no Cromer-Liberman dispersion data for element {sym!r} "
-            f"(the tabulation covers Z = 3-98)")
+            f"no tabulated f'/f'' for element {sym!r} "
+            "(the Cromer-Liberman tabulation and its continuation above "
+            "70 keV cover Z = 3-98)")
     return table[sym]
 
 
-def near_edge(element: str, wavelength: float,
-              window_ev: float = NEAR_EDGE_EV) -> float | None:
-    """The absorption edge within ``window_ev`` of this wavelength, or None."""
+def table_source(element: str, wavelength: float) -> str:
+    """The table :func:`dispersion` reads there, in the words a CIF states."""
+    low = _read_blocks(_DATA_FILES[0]).get(normalize_element(element))
+    if low is None or _HC_EV_ANGSTROM / wavelength <= low[-1, 0]:
+        return "Cromer & Liberman (1981)"
+    return "rietx, from EPDL2025"
+
+
+def near_edge(element: str, wavelength: float, window_ev: float) -> float | None:
+    """The absorption edge within ``window_ev`` of this wavelength, or None.
+
+    Near an edge f″ is the near-edge structure of the compound, which depends
+    on coordination and oxidation state, so the atomic values
+    :func:`dispersion` returns there are unreliable and a measured override is
+    better.  How near matters is the caller's, so the window has no default.
+    """
     energy = _HC_EV_ANGSTROM / wavelength
     for e in edges(element):
         if abs(energy - e) <= window_ev:
@@ -175,8 +226,9 @@ def dispersion(element: str, wavelength: float) -> tuple[float, float]:
     f′ is interpolated linearly in log E and f″ log-log, matching how each
     behaves: f″ is a near-power-law between edges (as the photoelectric cross
     section it is proportional to is), while f′ changes sign and cannot be
-    logged.  On the 0.4 %-spaced grid the choice is worth < 1e-4 e either way;
-    it is stated because a coarser table would make it matter.
+    logged.  To 70 keV, on the 0.4 %-spaced grid, the choice is worth < 1e-4 e
+    either way.  Above, the grid is 2 % apart and closes up around a K edge, and
+    interpolating costs at most 0.005 e in f′ and 0.1 % of f″.
 
     Raises ``KeyError`` for an untabulated element and ``ValueError`` outside
     the tabulated band or inside a grid interval containing an edge.
@@ -190,7 +242,8 @@ def dispersion(element: str, wavelength: float) -> tuple[float, float]:
     if not (e[0] <= energy <= e[-1]):
         raise ValueError(
             f"wavelength {wavelength} A (E = {energy / 1e3:.3f} keV) is outside "
-            f"the tabulated {e[0] / 1e3:.0f}-{e[-1] / 1e3:.0f} keV band for {sym}")
+            f"the tabulated {e[0] / 1e3:.0f}-{e[-1] / 1e3:.0f} keV band for {sym}"
+            + OUT_OF_BAND_ESCAPE)
     i = int(np.searchsorted(e, energy)) - 1
     i = max(0, min(i, len(e) - 2))
     if grid[i + 1, 2] > grid[i, 2]:
@@ -232,48 +285,56 @@ def dispersion_map(species: list[str], wavelength: float) -> dict[str, complex]:
     return {s: complex(*dispersion(s, wavelength)) for s in dict.fromkeys(species)}
 
 
-#: A single |F|² is shared across the source's emission lines, so f′/f″ are
-#: evaluated at the primary line only.  Cu Kα1 and Kα2 are 20 eV apart, which
-#: is nothing unless an edge lands between them — but a modelled Kβ line sits
-#: ~860 eV away, and there the assumption fails.  A line whose f′ or f″ differs
-#: from the primary's by more than this fraction of Z is refused rather than
-#: averaged.  (The fix, if a real dataset ever needs one, is cheap: the orbit
-#: sums in ``structure_factor`` are line-independent, so a per-line |F|² costs
-#: one extra combine per line, not a re-evaluation.)
-LINE_DISPERSION_TOL = 0.01
+#: An emission line takes its own f′/f″, and so its own |F|², where an
+#: element's f′ or f″ at the line differs from line 0's by more than this
+#: fraction of Z (:func:`resolve_lines`).  Below it the line shares line 0's
+#: |F|², which saves a structure factor.  At 0.5 % of Z sharing moves a phase
+#: scale by at most 0.4 %, so a weight fraction by at most 0.1 wt % (0.2
+#: where two phases move oppositely), and a Biso by at most 0.04 Å², over Z = 3-98, the six tabulated Kα doublets and
+#: a Kβ line at 14 % of its doublet (``tests/test_line_dispersion.py``).
+#: *(Chosen: WP-2416, 2026-12-23 — the round number that keeps that bar.)*
+LINE_SHARE_TOL = 0.005
 
 
-def resolve(species: list[str], wavelengths: tuple[float, ...],
+def resolve(species: list[str], wavelength: float,
             overrides: dict[str, tuple[float, float]] | None = None
             ) -> dict[str, complex]:
-    """{species label: f′ + i·f″} at the primary line, with the line guard.
+    """{species label: f′ + i·f″} at one wavelength (Å).
 
-    ``overrides`` maps an element symbol to a measured (f′, f″) pair; those
-    elements skip both the table lookup and the guard, which is the point —
-    an override is how a user supplies a value the table cannot give.
+    ``overrides`` maps an element symbol to a measured (f′, f″) pair, which
+    replaces the table for that element at every wavelength.  An override is
+    how a user supplies a value the table cannot give, inside an edge
+    interval above all.
     """
-    import gemmi
-
     overrides = overrides or {}
     out: dict[str, complex] = {}
     for label in dict.fromkeys(species):
         sym = normalize_element(label)
-        if sym in overrides:
-            out[label] = complex(*overrides[sym])
-            continue
-        primary = dispersion(sym, wavelengths[0])
-        z = float(gemmi.Element(sym).atomic_number) or 1.0
-        for lam in wavelengths[1:]:
-            other = dispersion(sym, lam)
-            drift = max(abs(other[0] - primary[0]), abs(other[1] - primary[1]))
-            if drift > LINE_DISPERSION_TOL * z:
-                raise ValueError(
-                    f"{sym} dispersion differs by {drift:.3f} e between the "
-                    f"source's {wavelengths[0]} A and {lam} A lines "
-                    f"({LINE_DISPERSION_TOL:.0%} of Z = {z:.0f} is the limit), "
-                    "so one structure factor cannot serve both: an absorption "
-                    "edge lies between them.  Refine the lines as separate "
-                    "patterns, drop the distant line, or supply a measured "
-                    "pair through the source's dispersion overrides")
-        out[label] = complex(*primary)
+        out[label] = complex(*(overrides[sym] if sym in overrides
+                               else dispersion(sym, wavelength)))
+    return out
+
+
+def resolve_lines(species: list[str], wavelengths: tuple[float, ...],
+                  overrides: dict[str, tuple[float, float]] | None = None
+                  ) -> list[dict[str, complex]]:
+    """:func:`resolve` per emission line, sharing line 0's where it serves.
+
+    An entry **is** line 0's dict where no species' f′ or f″ moves by more
+    than :data:`LINE_SHARE_TOL` of Z between the two lines.  Otherwise it is
+    the line's own, for every species.  An override holds one pair for all
+    lines, so an overridden element never splits a line; where another
+    element does, the pair enters that line's |F|² too.
+    """
+    import gemmi
+
+    first = resolve(species, wavelengths[0], overrides)
+    out = [first]
+    for lam in wavelengths[1:]:
+        own = resolve(species, lam, overrides)
+        apart = any(
+            max(abs(f.real - first[label].real), abs(f.imag - first[label].imag))
+            > LINE_SHARE_TOL * (gemmi.Element(normalize_element(label)).atomic_number or 1)
+            for label, f in own.items())
+        out.append(own if apart else first)
     return out

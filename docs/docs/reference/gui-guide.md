@@ -50,11 +50,11 @@ floor, so in a narrow window the table scrolls sideways. The Peaks and indexing
 workflow opens the model at 952 px for its candidate table. A width you dragged
 wins over both.
 
-Below an 817 px window the graphs and the model cannot both meet their floors,
-382 px of graph and 435 px of model, so they stack. The graphs go on top and
+Below an 852 px window the graphs and the model cannot both meet their floors,
+382 px of graph and 470 px of model, so they stack. The graphs go on top and
 the model below, and the sash then drags up and down. The floors follow
-Settings' density: at Reading the window stacks below 856 px, and at Compact
-below 777 px.
+Settings' density: at Reading the window stacks below 890 px, and at Compact
+below 815 px.
 
 A stacked window has the tabs as icons down its left side, the graphs' first. A
 click on the current icon hides its panel. If short too, it shows one panel.
@@ -68,8 +68,8 @@ File menu and Settings, and the action bar under the model.
 |---|---|---|
 | Open data | the start screen, or the File menu | `New project…` takes a data file and any CIFs; `Open…` opens a `.rex` folder; [the tutorial](../start/gui-quickstart.md#then-your-own-data) walks the dialog |
 | Set up the model | [Parameters](#parameters) | a phase band's space group and method change on a click; the instrument band's `⋯` opens `Source and geometry…` |
-| Choose what refines | [Parameters](#parameters) or [Plan](#plan) | tick boxes under `Together`; stages under `Staged` |
-| Refine | the action bar | `Refine`, `⌘⏎` or `r`; [How a Refine ran](gui-menus.md#how-a-refine-ran) says what it did |
+| Choose what refines | [Parameters](#parameters) or [Plan](#plan) | tick boxes for `Refine ticked`; stages for `Run plan` |
+| Refine | the action bar | `Refine ticked`, `⌘⏎` or `r`; or `Run plan`; [How a Refine ran](gui-menus.md#how-a-refine-ran) says what it did |
 | Read the result | [the Pattern graph](#the-pattern) and [Report](#report) | the title line's Rwp and GoF, the difference curve, then the findings count in the status bar |
 | Undo | anywhere outside a text field | `⌘Z`, described below |
 | Try something and compare | [History](#history) | `Branch from here…`, then `Compare` |
@@ -181,8 +181,9 @@ so.
 
 Right-click the plot for `Copy image`, `Copy data`, `Save as PNG…` and
 `Save as SVG…`. Each takes the plot as it is now, at your zoom, and the
-pictures leave your hidden curves out. The PNG is at your screen's pixel
-density, and the SVG is redrawn as vectors for a figure you will edit.
+pictures leave your hidden curves out. They carry the axis titles.
+The PNG is at your screen's pixel density, and the SVG is redrawn as vectors for
+a figure you will edit.
 `Copy data` copies every channel in view as tab-separated columns:
 `two_theta`, `y_obs`, `excluded` (1 for an excluded channel), `y_calc`,
 `y_background`, and the difference the axis shows. File › Export offers the
@@ -228,6 +229,7 @@ top. The curve is drawn at the working values, the ones the next run starts
 from.
 
 The shaded band is where the curve may move when the free parameters refine.
+A Pawley fit has [its own band](derived.md#pawley-band).
 It is the curve's esd at each channel, taken through the whole covariance of
 every free parameter: equation {eq}`est-derived` of
 [Esds of derived quantities](../theory/esds.md#esds-of-derived-quantities),
@@ -319,10 +321,12 @@ switch per polyhedron formula. Clearing `Atoms` hides every atom and keeps the
 bonds and polyhedra. The view menu, `⋯`, holds `Reset view`, `Drawing…`,
 `Save image…` and `Copy image`.
 
-The projection is parallel and there is no axis box, so the cell's own a, b, c
-edges are the frame of reference. Drag to rotate (a free trackball),
-`Shift`-drag or right-drag to pan, and scroll to zoom. Double-click resets the
-view. The status bar names the atom or bond under the pointer.
+A phase with a cell and no atoms is drawn as its bare cell, and the title line
+says `No atoms`. Parameters then lists none.
+
+The projection is parallel, and the cell's edges are the frame of reference.
+Drag to rotate, `Shift`-drag or right-drag to pan, and scroll to zoom.
+Double-click resets the view. The status bar names the atom or bond under the pointer.
 
 Click an atom to select it. Its bar holds `Show coordination`, which draws
 that atom's environment alone: its shell among every element, as Daams and
@@ -442,31 +446,31 @@ The rest fold into one line, such as `a = b, α = β = 90°, γ = 120°` for a
 hexagonal cell. Press that line to see the held rows behind it.
 
 A box stands beside each parameter it frees, and nowhere else. A group's
-heading has a box that frees or fixes every member at once; it shows a dash when
-only some are free. The atom table's column headings carry the same kind of box
-for every position, every occupancy and every Biso. An atom's position has one
+heading has a box that frees or fixes each member showing a box; it shows a dash
+when only some are free. The atom table's column headings carry the same box
+for every position, occupancy and Biso. An atom's position has one
 box per direction its site allows, beside the coordinate that direction moves.
 An anisotropic atom's displacement matrix stands one step in, under its atom.
 The box beside Uᵢⱼ frees or fixes every element the site symmetry allows, and
 a press on Uᵢⱼ folds the matrix away. To refine one element alone, use the
-matrix's own `⋯` or its right-click menu. With `Staged` chosen in the action bar, a group shows the plan stage that
-frees it in place of its box.
+matrix's `⋯` or right-click menu.
 
-A row that cannot be freed has no box. It carries a mark naming the reason it is
-held: it is locked by symmetry, tied to another parameter, fixed by the
+A row that cannot be freed has no box. It carries a mark naming why it is
+held: locked by symmetry, tied to another parameter, fixed by the
 intensity mode, or needs a held cell. Press the mark for the reason in the
 package's own words.
 
-The padlock is `hold`. A held parameter stays fixed even when a plan stage's
-glob names it, which `vary=False` alone does not do. An atom with a free site
+The padlock is `hold`, which sets `vary=False`. A fixed parameter stays fixed
+even when a plan stage's glob names it. An atom with a free site
 has a padlock beside its Wyckoff letter, which holds its whole position. A
-plain row shows its padlock in the box's place while it is held.
+plain row shows its padlock in the box's place while held.
+Where every row wears a padlock, the heading's padlock releases them all.
 
-Press a number to edit it. The editor opens over the number, wide enough for
-the whole value, so nothing else moves. `Enter` keeps the value, and `Esc` drops
-it. It opens in full, so `4.1568(2)` opens as `4.15678`. Unchanged text is no
-edit. Below the editor, `Limits` sets the value's lower and upper limit, and
-`Restrain` adds a restraint toward a target with a σ. A value at or near one
+Press a number to edit it. The editor opens over it with the value in full,
+so `4.1568(2)` opens as `4.15678`. Unchanged text is no edit. Below the editor, `Limits` sets the value's
+lower and upper limit, and `Restrain` adds a restraint toward a target with a σ.
+In any of these boxes `Enter`, `Tab` or a click elsewhere keeps what you typed,
+and `Esc` drops it. A value at or near one
 of its limits is drawn in another colour, with a mark on that side.
 
 A value can follow a formula, as a spreadsheet cell can. Press `=` on the
@@ -476,15 +480,16 @@ linear formula ties the value to the parameters it names, such as `= 2*La.biso`,
 `= (La.biso + B.biso)/2` or `= 1 - La.occ`. Any other formula may name user variables
 only, such as `= B0 * exp(B0)`. A parameter is named by its atom's label and field
 (`La.biso`), by its path inside the only phase (`cell.a`) or the instrument
-(`geometry.sample_displacement`), or by its full path. A tied value opens as its formula, and `Untie` beside the `=` releases
-it. The value then stays where the tie left it, fixed until you free it.
+(`geometry.sample_displacement`), or by its full path. An atom's new
+name works before `Apply` too. A tied value opens as its formula, and `Untie`
+beside the `=` releases it. The value then stays where the tie left it, fixed until you free it.
 
 While you type a formula, a list under it shows the names you can use: the
 user variables, the values a tie may follow, and the functions. Right after
 the `=` it shows them all. After that it shows the names that match what you
 type. The arrow keys move through it. `Tab` or `Enter` inserts a name.
 `Esc` puts the list away. You can also press another value in the tab to
-insert its name, scrolling to it first if you need to. The values a formula
+insert its name. The values a formula
 names are outlined with a dashed line. A name nothing defines is refused with
 `Create <name>`, which adds that user variable. A parameter in a formula that
 is not linear is refused with `Make <name> a user variable`. That adds
@@ -502,8 +507,7 @@ starting value. A variable has a box like any parameter, so a fit can refine
 it. Its row says how many values use it. Press its value to set its limits,
 or for `Delete variable`, which is refused while anything follows it. No verb
 changes a declared variable's limits, so `Apply` removes the variable and
-declares it again with the new ones. The ties that read it are released and
-declared again around that, so they stay as they were. Each step is a node in
+declares it again with the new ones. The ties that read it stay as they were. Each step is a node in
 History. Formulas, ties and variables are pending edits like the rest, and
 `Apply` sends them.
 
@@ -515,7 +519,7 @@ goes to all of them.
 The filter box (`/`) narrows the tab. Type a word, or a glob such as
 `phases.*.cell.*`; a bare word matches anywhere in a name. The count beside it,
 such as `20 free of 81`, counts what is shown. `⋯` beside it holds `Free all`
-and `Fix all`, each with its count. Each frees or fixes everything the filter
+and `Stop refining all`, each with its count. Each acts on everything the filter
 matches in one `set_vary` call, which is one history node, and so do `f` and
 `x`.
 
@@ -623,8 +627,8 @@ set is kept when a fit moves the values. Click the parameter's name for its
 unit, the `Scale` (`Linear` or `Logarithmic`) and `Default`, which gives the
 default range back.
 
-Click the number to type a value, which opens in full. `Enter` takes a change
-and `Esc` leaves it. It reads `1.5×10⁻³` too. A value outside the parameter's
+Click the number to type a value, which opens in full. `Enter` or a click
+elsewhere takes a change, and `Esc` leaves it. It reads `1.5×10⁻³` too. A value outside the parameter's
 bounds is refused with the bound it crossed. `↺` puts one slider back at the
 last fit, which the mark on the track shows.
 
@@ -709,11 +713,12 @@ the built-in ones, and holds `Save as new plan…` and `Plan settings…`
 the end. `Stage settings…` holds the stage's iteration budget, stopping tolerance, Le
 Bail cycles, seeds, restraint weight and peak-window margins.
 
+The arrow beside `Run plan` lists the same plans, from any tab.
 An edit to the plan waits in the action bar as one pending edit. `Apply` stores
-it, `Revert` drops it, and `Refine` stores it before running. A plan replaces
-the vary flags rather than continuing them, so a row you freed by hand that no
-stage names is held. The tab lists those rows as `N you freed by hand, held by
-the plan`.
+it, `Revert` drops it, and `Run plan` stores it before running. A row you
+ticked that no stage frees stops `Run plan` before it starts, and the
+message names the row. The tab lists those rows as `N ticked, freed by no
+stage`. `Refine ticked` refines them.
 
 The counts describe the plan the server holds. After an edit, the stages above
 the first change keep theirs, and every stage from that change down reads `not
@@ -744,8 +749,7 @@ using it belong here:
   applying it anyway would silently revert them.
 - Comments do not survive a re-render, because a document regenerated from the
   project has one authority and storing your comments would make two. The tab
-  warns when you have added some. Under `Together` the plan itself is written
-  as [comments](gui-power.md#the-plan-on-and-off).
+  warns when you have added some.
 
 ## Console
 
@@ -812,14 +816,14 @@ status, iterations, free count, Rwp and GoF, when it was made, its note and its
 diagnostics. After a Le Bail run that alternated, the details say which pass of
 the alternation the node belongs to and whether the fit kept it.
 
-Two buttons sit on every row but the root:
+Two buttons sit on a row:
 
 - `Compare` overlays that node's fit on the Pattern graph, recomputed at its
-  own values, with its own legend entry. Press it again to take it off.
-- `Restore` loads that node's values as pending edits. Nothing changes until
-  `Apply`, and `Revert` drops them as it drops any edit. Where the node's model
-  differs from the working one (an atom added, a phase removed), Restore cannot
-  express the difference as values, says so, and offers `Make current`.
+  own values, with its own legend entry. Press it again to take it off. The first
+  row has no fit, so it has no `Compare`.
+- `Restore` goes back to that node whole. Its atoms and
+  phases, values, ties, holds, restraints and [settings](gui-menus.md#a-node-you-move-to)
+  come back, and an edit not yet applied stays pending.
 
 ### A node's menu
 
@@ -829,7 +833,6 @@ with the Python call on its second line, and the Console echoes the call.
 | Item | Does | Python |
 |---|---|---|
 | `Compare values…` | shows which values differ from the current state | `p.history.diff(…)` |
-| `Make current` | makes this node the working state now | `ref.checkout(…)` |
 | `Branch from here…` | starts a new lane from this node, under a name | `ref.branch(…)` |
 | `Name…` | names the node | `history.tag(…)` |
 | `Note…` | attaches a note | `history.annotate(…)` |
@@ -837,23 +840,19 @@ with the Python call on its second line, and the Console echoes the call.
 `Compare values…` opens the comparison beside the list. It reads the Rwp and
 the free count of both nodes, then one row per differing parameter: `Parameter`,
 the two values, `Δ` and `Δ %`. Each side is printed at its own family's number
-of decimal places, and the percentage is taken against the first value. A
-filter box narrows the rows, a menu at the top chooses the node compared
-against, and `×` goes back to the details. Only Rwp is coloured for direction:
-a parameter difference has no good direction, and colouring one would be a
-claim. In a narrow window the comparison takes the list's place.
+of decimal places, and the percentage is taken against the first value. A renamed
+atom has a row under each label. A filter box narrows the rows, a menu at the top
+chooses the node compared against, and `×` goes back to the details. Only Rwp is
+coloured for direction. In a narrow window the comparison takes the list's place.
 
-`Make current` throws away the fitted curves, as any checkout does, and the
-graphs redraw at the node's values. The history is append-only, so exploring it
-cannot lose anything: making an old node current deletes nothing, and the newer
-nodes stay in the tree.
+The history is append-only, so exploring it cannot lose anything: making an old node
+current deletes nothing.
 
 ### When to branch
 
 A Rietveld refinement is a sequence of decisions that are hard to unmake. Free
 the wrong thing early and the fit slides into a minimum that looks fine and is
-wrong, and by the time the difference curve says so you have made ten more
-decisions on top of it.
+wrong, and you make more decisions on top of it.
 
 Branching turns that into an experiment you can run twice:
 
@@ -864,9 +863,8 @@ Branching turns that into an experiment you can run twice:
   told you something you can only see beside the other answer.
 - When the report could not separate two explanations, run a branch each and
   see whether they disagree about anything you care about.
-- Before anything irreversible in the model, such as a space-group change or a
-  replaced structure, because `Make current` restores the parameter count and
-  not only the values.
+- Before a large change to the model, such as a space-group change or a replaced
+  structure.
 
 ## Report
 
@@ -890,22 +888,20 @@ The tab opens with the summary sentence and a head line: Rwp, GoF, how many
 regions the statements cover, and counts of unindexed and unobserved peaks.
 `Diagnostics on open` lists what reading the project repaired or assumed: a
 scan reordered, rows dropped, intensities rescaled, or a parameter range
-restored to an old log or left off. Each changes the next fit, so it shows
-before any fit. `Fit diagnostics` lists the result's own. Errors come first and
+restored to an old log or left off. It does the same for the CIF and the
+instrument profile the model came from, until you undo that step. Each
+changes the next fit, so it shows before any fit. `Fit diagnostics` lists the result's own. Errors come first and
 open in full. Every other row folds to its code, paths and the purposes it is a
 warning under. Then come `Suggestions`, `Worst regions` and
-`Peaks with no partner`. A 2θ in any of them frames that window on the Pattern
+`Residual peaks`. A 2θ in any of them frames that window on the Pattern
 graph. Trends, attribution, texture and strain sit under `Advanced`.
 
-- A suggestion with no `Apply` button is still a suggestion. Four of the action
-  kinds are advice, and the note beside them is the deliverable. The
-  background-flexibility pair is the case to watch: a more flexible background
-  lowers Rwp while biasing displacement parameters up and scales down, so there
-  is no honest one-click version.
+- A suggestion with no `Apply` button is still a suggestion. The line under it
+  says why it cannot run here, such as a parameter that is held.
 - A greyed suggestion giving a veto's reason is the engine agreeing with you and
   having already handled it. It looks like a refusal and is the opposite.
 - `Could not rule out` is the headline. Where two explanations fit the misfit
-  equally well, the report names both and caps its confidence rather than
+  equally well, the report names both rather than
   choosing. On the package's own test case, applying a zero-shift correction to
   a fit whose cell was wrong improved Rwp from 21.6 % to 9.3 % by putting the
   error in the wrong parameter, and the report had said so in advance.
@@ -915,8 +911,7 @@ graph. Trends, attribution, texture and strain sit under `Advanced`.
 - `Apply` runs one stage, so it takes the same path as the Plan tab's
   `Run this stage` and records one history node. A note then reads
   `Applied` with the predicted and observed Δχ², and `Undo` puts the project
-  back where it stood. Undo is a checkout, which throws the fitted curves away
-  for the same reason `Make current` does.
+  back where it stood, and draws that fit again as `Restore` does.
 
 (peaks)=
 

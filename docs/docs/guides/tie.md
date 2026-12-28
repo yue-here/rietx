@@ -9,7 +9,7 @@ A restraint adds an observation and keeps every parameter; [How to restrain a bo
 
 ## Make parameters equal
 
-Pass `tie_equal` the parameters' names, such as `phases.0.atoms.4.biso`.
+Pass `tie_equal` the parameters' names, such as `phases.0.atoms.O5.biso`.
 A `*` in a name matches any run of characters, dots included, and [Parameter map](../reference/parameters.md) and [Instrument parameter map](../reference/parameters-instrument.md) list every name.
 The first match in table order becomes the source, and the call returns the others, which now follow it.
 
@@ -19,10 +19,10 @@ from rietx.examples import examples_dir
 
 structure = rx.Structure.from_cif(examples_dir() / "fluorapatite.cif")
 ref = rx.Refinement(structure, rx.Instrument.bragg_brentano(radiation="CuKa"))
-followers = ref.tie_equal(["phases.0.atoms.4.biso",
-                           "phases.0.atoms.5.biso",
-                           "phases.0.atoms.6.biso"])
-assert followers == ["phases.0.atoms.5.biso", "phases.0.atoms.6.biso"]
+followers = ref.tie_equal(["phases.0.atoms.O5.biso",
+                           "phases.0.atoms.O6.biso",
+                           "phases.0.atoms.O7.biso"])
+assert followers == ["phases.0.atoms.O6.biso", "phases.0.atoms.O7.biso"]
 ```
 
 Atoms 4, 5 and 6 are the three oxygens of fluorapatite's phosphate group.
@@ -41,14 +41,14 @@ This fit refines the GSAS-II tutorial fluorapatite pattern twice under one plan,
 
 <!-- output of examples/guides/tie.py -->
 ```text
-34 0.0893
-  phases.0.atoms.4.biso  0.264 ± 0.149
-  phases.0.atoms.5.biso  0.467 ± 0.157
-  phases.0.atoms.6.biso  0.385 ± 0.109
-32 0.0894
-  phases.0.atoms.4.biso  0.376 ± 0.076
-  phases.0.atoms.5.biso  0.376 ± 0.076
-  phases.0.atoms.6.biso  0.376 ± 0.076
+34 0.0896
+  phases.0.atoms.O5.biso  0.267 ± 0.149
+  phases.0.atoms.O6.biso  0.469 ± 0.157
+  phases.0.atoms.O7.biso  0.385 ± 0.108
+32 0.0897
+  phases.0.atoms.O5.biso  0.378 ± 0.076
+  phases.0.atoms.O6.biso  0.378 ± 0.076
+  phases.0.atoms.O7.biso  0.378 ± 0.076
 ```
 
 For each pair of free values, divide their difference by their combined esd, the square root of the sum of the two squared esds.
@@ -56,7 +56,7 @@ The script prints the three ratios:
 
 <!-- output of examples/guides/tie.py -->
 ```text
-pair gaps: 0.94, 0.66, 0.43
+pair gaps: 0.94, 0.65, 0.44
 ```
 
 All three are under 2, so the free fit does not contradict the claim that the three oxygens share one displacement parameter.
@@ -74,7 +74,7 @@ Two species sharing one site, with occupancies that sum to 1, are the common cas
 
 <!-- api-doc: no-exec — it needs a structure with two species on one site -->
 ```python
-ref.tie("phases.0.atoms.1.occ", "phases.0.atoms.0.occ", scale=-1.0, offset=1.0)
+ref.tie("phases.0.atoms.Al1.occ", "phases.0.atoms.Fe1.occ", scale=-1.0, offset=1.0)
 ```
 
 The dependent takes its new value at once, and every later fit keeps the relation.
@@ -90,8 +90,12 @@ Widen the dependent's limit if the source needs more room.
 
 - a parameter the space group already ties or fixes, such as `b` in a hexagonal cell;
 - a source that itself follows another parameter, which would make a chain;
-- a parameter the current intensity mode fixes, such as an atom's Biso when the fit is in Le Bail or Pawley mode;
 - a tie whose value would fall outside the dependent's own limits.
+
+A Le Bail or Pawley fit fixes every atom parameter, and you can still declare a tie on one before or after such a fit.
+So you can fit the profile with Pawley, tie the Biso values, then run the Rietveld fit on the same `Refinement`.
+Another Le Bail or Pawley fit in between leaves the tied values as they are.
+The exception is a tie whose source that fit refines, such as a variable that also sets a lattice parameter: the dependent follows its source.
 
 With `expression=`, `tie` also refuses:
 
@@ -115,13 +119,14 @@ structure = rx.Structure.from_cif(examples_dir() / "fluorapatite.cif")
 ref = rx.Refinement(structure, rx.Instrument.bragg_brentano(radiation="CuKa"))
 ref.tie_equal("phases.0.atoms.*.biso")
 released = ref.untie("phases.0.atoms.*.biso")
-assert released == [f"phases.0.atoms.{j}.biso" for j in range(1, 7)]
+assert released == [f"phases.0.atoms.{label}.biso"
+                    for label in ("Ca2", "P3", "F4", "O5", "O6", "O7")]
 ```
 
 ## Tie to a quantity of your own
 
 Sometimes the shared quantity is no single atom's.
-The three oxygens have one displacement parameter between them, and making atom 4 the source misrepresents that.
+The three oxygens have one displacement parameter between them, and making O5 the source misrepresents that.
 `Refinement.add_variable` declares the quantity in its own right:
 
 ```python
@@ -132,8 +137,8 @@ structure = rx.Structure.from_cif(examples_dir() / "fluorapatite.cif")
 ref = rx.Refinement(structure, rx.Instrument.bragg_brentano(radiation="CuKa"))
 
 path = ref.add_variable("B_phosphate", 0.5, min=0.0, max=25.0)
-for j in (4, 5, 6):
-    ref.tie(f"phases.0.atoms.{j}.biso", path)
+for label in ("O5", "O6", "O7"):
+    ref.tie(f"phases.0.atoms.{label}.biso", path)
 freed = ref.set_vary("vars.*", True)
 
 assert path == "vars.B_phosphate"
@@ -142,10 +147,10 @@ assert freed == ["vars.B_phosphate"]
 
 The path is `vars.` followed by the name.
 From there it behaves like any other parameter: `parameters()` lists it, `set_vary` and `set_values` reach it, and a fit refines it and reports its esd.
-A plan replaces the vary flags, and none of the preset plans frees a variable.
+None of the preset plans frees a variable.
 So a fit under a plan refines the variable only where a stage names it in `turn_on`, such as `rx.Stage("variables", ["vars.*"])`.
 Otherwise the variable keeps its start, and [`VARIABLE_NOT_FREED`](../reference/diagnostics-series.md#variable_not_freed) names it and the parameters that follow it.
-Hold the variable with `ref.hold("vars.<name>")` to say the start is meant, and the warning leaves it out.
+Fix the variable with `ref.set_vary("vars.<name>", False)` to say the start is meant, and the warning leaves it out.
 `Refinement.remove_variable` deletes one, and refuses while any parameter still follows it.
 
 A variable may follow other variables, so you can build a quantity from parts.
@@ -186,11 +191,11 @@ from rietx.examples import examples_dir
 structure = rx.Structure.from_cif(examples_dir() / "fluorapatite.cif")
 ref = rx.Refinement(structure, rx.Instrument.bragg_brentano(radiation="CuKa"))
 ref.add_variable("thD", 600.0, vary=True, min=100.0, max=3000.0)
-for j in (4, 5, 6):
-    ref.tie(f"phases.0.atoms.{j}.biso",
+for label in ("O5", "O6", "O7"):
+    ref.tie(f"phases.0.atoms.{label}.biso",
             expression="718.1 * 295 / thD^2 * (debye(thD / 295) + thD / (4 * 295))")
 
-row = {r.path: r for r in ref.parameters()}["phases.0.atoms.4.biso"]
+row = {r.path: r for r in ref.parameters()}["phases.0.atoms.O5.biso"]
 assert round(row.value, 4) == 0.6534
 assert row.held_because == (
     "tied: = 718.1 * 295 / thD^2 * (debye(thD / 295) + thD / (4 * 295))")
@@ -206,8 +211,8 @@ Tie the parameter to a variable, then name the variable in the formula:
 <!-- api-doc: no-exec — it needs a structure with two species on one site -->
 ```python
 ref.add_variable("x_Fe", 0.5, vary=True, min=0.0, max=1.0)
-ref.tie("phases.0.atoms.0.occ", "vars.x_Fe")
-ref.tie("phases.0.atoms.1.occ", expression="1 - x_Fe")
+ref.tie("phases.0.atoms.Fe1.occ", "vars.x_Fe")
+ref.tie("phases.0.atoms.Al1.occ", expression="1 - x_Fe")
 ```
 
 A formula always runs as a formula, even when it is linear, as `1 - x_Fe` is.
@@ -235,7 +240,7 @@ temperatures = [300.0, 600.0]
 def constrain(index, ref):
     T = temperatures[index]
     ref.add_variable("thD", 800.0, vary=True, min=100.0, max=3000.0)
-    ref.tie("phases.0.atoms.1.biso",
+    ref.tie("phases.0.atoms.O.biso",
             expression=f"1062.9 * {T} / thD^2 * (debye(thD / {T}) + thD / (4 * {T}))")
 ```
 

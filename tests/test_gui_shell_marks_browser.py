@@ -15,7 +15,7 @@
 
 Each check measures what the page drew, since jsdom has no layout. Driven
 through playwright, which is not a dependency, so the module skips where the
-package or a cached chromium is missing, as its siblings do. That includes CI.
+package or a cached chromium is missing, as its siblings do.
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ from pathlib import Path
 import pytest
 
 from rietx.gui import GuiSession
-from tests.test_gui_layout_browser import _keep_no_edits
+from tests.test_gui_layout_browser import _keep_choosers, _keep_no_edits
 from tests.test_gui_server import Client, _start
 
 playwright = pytest.importorskip("playwright")
@@ -40,16 +40,19 @@ def served(tmp_path_factory):
     session = GuiSession(state_dir=tmp_path_factory.mktemp("shell-marks"))
     session.example_open({"name": "fap"})
     httpd = _start(session)
-    client = Client(httpd.server_address[1])
+    client = Client(httpd.server_address[1], httpd.key.value)
     plan = client.get("/api/plan")[1]["plan"]
     status, _ = client.post("/api/plans/saved", {"name": "My plan", "plan": plan})
+    assert status == 200
+    # an unfitted project ticks nothing (WP-2341), and the band is a ticked background's
+    status, _ = client.patch("/api/params", {"vary": {"instrument.background.*": True}})
     assert status == 200
     with sync_playwright() as p:
         try:
             browser = p.chromium.launch(executable_path=_chromium() or None)
         except Exception as exc:  # noqa: BLE001 - any launch failure is a skip
             pytest.skip(f"no chromium to drive: {exc}")
-        yield browser, httpd.server_address[1]
+        yield browser, httpd
         browser.close()
     httpd.shutdown()
     session.close()
@@ -57,13 +60,14 @@ def served(tmp_path_factory):
 
 @pytest.fixture
 def page(served):
-    browser, port = served
+    browser, httpd = served
     page = browser.new_page(viewport={"width": 1440, "height": 900})
     errors: list[str] = []
     page.on("pageerror", lambda exc: errors.append(str(exc)))
     page.on("dialog", lambda dialog: dialog.dismiss())
     _keep_no_edits(page)
-    page.goto(f"http://127.0.0.1:{port}/")
+    _keep_choosers(page)
+    page.goto(httpd.link)
     page.wait_for_selector("section.model .tabs button")
     yield page
     page.close()
@@ -327,8 +331,8 @@ def test_the_formula_names_write_an_instrument_value_short(page, served):
     `instrument.geometry.sample_displacement`. Every short name the list shows
     is one the server's reader resolves back to its path, and fluorapatite's
     popover then fits: inside the window, no name or words cut."""
-    _browser, port = served
-    client = Client(port)
+    _browser, httpd = served
+    client = Client(httpd.server_address[1], httpd.key.value)
     rows = client.get("/api/params")[1]["parameters"]
     instrument = [r["path"] for r in rows if r["path"].startswith("instrument.")
                   and r["refinable"] and ".background." not in r["path"]]

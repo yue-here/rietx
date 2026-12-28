@@ -212,7 +212,7 @@ def test_each_howard_stokes_child_states_from_its_candidate(case):
     assert pc is not None and pc.space_group == parent.space_group
     assert pc.transform == record.transform
     assert all(s.value == 0.0 and not s.vary for s in pc.strain)
-    assert statement.biso_ties == D.parent_site_ties(statement.site_map)
+    assert statement.biso_ties == D.parent_site_ties(statement.site_map, phase.atoms)
     assert set(statement.site_map) <= {int(i) for i in cand.basis.parent_atoms}
     for atom, s in zip(phase.atoms, statement.site_map, strict=True):
         assert atom.species == parent.atoms[s].species
@@ -394,33 +394,54 @@ def test_distortion_candidates_reads_the_parent_cell_as_its_table_reads_it():
         assert set(re.findall(r"\b(\w+)=", message)) <= takes, message
 
 
-def test_an_operator_list_parent_is_refused_without_naming_reference():
-    """#2024 item 2, the second raise site: a parent stated by an operator list.
+def test_an_operator_list_parent_is_read_as_its_symbol_is_and_refused_past_the_band():
+    """A parent stated by an operator list: one reading of its cell.
 
-    It has no symbol to take ties from, so its cell is checked invariant under its
-    operations, to 1e-9 (relative; the bound is unchanged here).  Past it
-    ``distortion_candidates`` is refused with its own message, which names no
-    ``reference=``; the routes that take ``reference=`` still offer
-    ``reference='average'``.  Positive arm: the exact parent enumerates and its
-    candidates state.
+    Inside the parameter table's band its cell takes the Reynolds average over
+    its operations and every candidate states through ``candidate=``; past the
+    band it is refused at the drift its symbol is refused at, with
+    ``check_cell_ties``' own fix and no ``reference=`` from
+    ``distortion_candidates``, while the routes that take ``reference=`` still
+    offer ``reference='average'``.  Before, the list was refused past 1e-9
+    (relative) by every route, its symbol accepted to 1e-5, and nothing said so.
+    Positive arm: the exact parent is read unchanged.
     """
     ops = [op.triplet() for op in gemmi.SpaceGroup("P m -3 m").operations()]
     exact = perovskite(3.9475).model_copy(update={"symmetry_operations": ops})
     cands = I.distortion_candidates(exact, K_R, sites=["O"])
     assert cands and all(c.refusal is None for c in cands)
-    for c in cands:
-        D.displacive_statement(exact, candidate=c)
+    assert {c.parent_cell_reading.how for c in cands} == {"unchanged"}
+    records = {c.label: D.displacive_statement(exact, candidate=c).phase.model_dump()
+               for c in cands}
     for rel in (5e-9, 5e-6):
         parent = perovskite(3.9475).model_copy(update={"symmetry_operations": ops})
         parent.cell.c.value = 3.9475 * (1.0 + rel)
-        with pytest.raises(ValueError) as info:
-            I.distortion_candidates(parent, K_R, sites=["O"])
-        message = str(info.value)
-        assert message.startswith("REFERENCE_CELL_NOT_PARENT_SYMMETRIC: the parent phase's "
-                                  "cell is not invariant under its own group"), message
-        assert "reference" not in message and "leave unchanged" in message, message
-        with pytest.raises(ValueError, match=r"pass reference='average'"):
-            D.distortion_basis(parent, cands[0].child, cands[0].transform)
+        got = I.distortion_candidates(parent, K_R, sites=["O"])
+        assert [c.label for c in got] == list(records), rel
+        for c in got:
+            assert c.parent_cell_reading.how == "projection", rel
+            assert c.parent_cell_reading.moves["c"] == pytest.approx(-2 * rel / 3, rel=1e-3)
+            stated = D.displacive_statement(parent, candidate=c).phase
+            # the child is built at the projected cubic edge, 3.9475·(1 + rel/3)
+            before = records[c.label]["cell"]["a"]["value"]
+            assert stated.cell.a.value / before == pytest.approx(1 + rel / 3, rel=1e-9)
+    parent = perovskite(3.9475).model_copy(update={"symmetry_operations": ops})
+    parent.cell.c.value = 3.9475 * (1.0 + 5e-5)
+    with pytest.raises(ValueError) as info:
+        I.distortion_candidates(parent, K_R, sites=["O"])
+    message = str(info.value)
+    assert message.startswith("REFERENCE_CELL_NOT_PARENT_SYMMETRIC: "), message
+    assert "ties parent.cell.c to a" in message and "reference" not in message, message
+    with pytest.raises(ValueError, match=r"pass reference='average'"):
+        D.distortion_basis(parent, cands[0].child, cands[0].transform)
+    # a candidate's statement takes either reference, so its refusal offers neither
+    with pytest.raises(ValueError) as info:
+        D.displacive_statement(parent, candidate=cands[0], reference="average")
+    assert "ties parent.cell.c to a" in str(info.value) and "pass reference" not in str(info.value)
+    symbol = perovskite(3.9475)
+    symbol.cell.c.value = 3.9475 * (1.0 + 5e-5)
+    with pytest.raises(ValueError, match="ties parent.cell.c to a"):
+        I.distortion_candidates(symbol, K_R, sites=["O"])
 
 
 def test_a_symmetry_fixed_angle_is_refused_as_the_parameter_table_refuses_it():
@@ -548,8 +569,8 @@ def test_an_imported_childs_free_flags_come_back_held_and_recorded():
     assert statement.held == (
         *(D.HeldVary(f"phases.0.cell.{n}", CARRIERS) for n in ("a", "b", "c")),
         *(D.HeldVary(f"phases.0.cell.{n}", ()) for n in ("alpha", "beta", "gamma")),
-        D.HeldVary("phases.0.atoms.3.x", (amp,)), D.HeldVary("phases.0.atoms.3.y", (amp,)),
-        D.HeldVary("phases.0.atoms.3.z", ()))
+        D.HeldVary("phases.0.atoms.O2.x", (amp,)), D.HeldVary("phases.0.atoms.O2.y", (amp,)),
+        D.HeldVary("phases.0.atoms.O2.z", ()))
     (note,) = statement.diagnostics
     assert (note.level, note.code) == ("info", "CHILD_VARY_RESET")
     assert note.where == [h.path for h in statement.held] and note.value == 9.0
@@ -560,7 +581,7 @@ def test_an_imported_childs_free_flags_come_back_held_and_recorded():
     # angles read "nothing moves it"; O2's z is the one a mode would move but the group fixes
     assert ("phases.0.cell.alpha, phases.0.cell.beta, phases.0.cell.gamma "
             "(fixed by the child's group: nothing moves it); "
-            "phases.0.atoms.3.z (fixed by the child's group: no mode moves it)") in note.message
+            "phases.0.atoms.O2.z (fixed by the child's group: no mode moves it)") in note.message
     assert note.message.count("fixed by the child's group") == 2
     # the suggestion says "each row that has a carrier", since three reset rows have none
     assert "Free what carries each row that has a carrier instead" in note.suggestion
@@ -584,7 +605,7 @@ def test_the_reset_note_reads_true_for_one_row_and_for_rows_that_all_have_a_carr
     (note,) = D.displacive_statement(natao3_parent(), only_z, NATAO3_T).diagnostics
     assert note.suggestion == (
         "Nothing carries this row: the child's group fixes it, so there is nothing to free.")
-    assert "phases.0.atoms.3.z (fixed by the child's group: no mode moves it)" in note.message
+    assert "phases.0.atoms.O2.z (fixed by the child's group: no mode moves it)" in note.message
     only_abc = child.model_copy(update={"cell": child.cell.model_copy(update={
         n: getattr(child.cell, n).model_copy(update={"vary": True}) for n in ("a", "b", "c")})})
     (note,) = D.displacive_statement(natao3_parent(), only_abc, NATAO3_T).diagnostics
@@ -621,7 +642,7 @@ def test_held_because_names_what_carries_a_reset_cell_row_and_a_moved_coordinate
         angle = rows[f"phases.0.cell.{name}"]
         assert not angle.refinable and angle.carried_by == ()
         assert angle.held_because == "structurally fixed by symmetry or by the model"
-    x = rows["phases.0.atoms.3.x"]
+    x = rows["phases.0.atoms.O2.x"]
     assert not x.refinable and x.carried_by is None
     assert "phases.0.distortion_modes.modes.0.amplitude" in x.held_because
     assert rows["phases.0.parent_cell.cell.a"].carried_by is None
@@ -644,7 +665,7 @@ def test_a_parent_stated_by_its_operations_keeps_the_childs_cell_flags():
     statement = D.displacive_statement(listed, child, NATAO3_T)
     assert statement.phase.parent_cell is None
     assert statement.phase.cell == child.cell
-    assert all(h.path.startswith("phases.0.atoms.3.") for h in statement.held)
+    assert all(h.path.startswith("phases.0.atoms.O2.") for h in statement.held)
     (note,) = statement.diagnostics
     assert "phases.0.cell" not in note.message
     rows = {r.path: r for r in rx.Refinement(
@@ -700,7 +721,7 @@ def test_the_suggestion_names_only_what_carries_a_reset_row():
         a.model_copy(update={"z": a.z.model_copy(update={"vary": True})}) if j == 3 else a
         for j, a in enumerate(own.atoms)]})
     statement = D.displacive_statement(natao3_parent(), z_only, NATAO3_T)
-    assert statement.held == (D.HeldVary("phases.0.atoms.3.z", ()),)
+    assert statement.held == (D.HeldVary("phases.0.atoms.O2.z", ()),)
     (note,) = statement.diagnostics
     assert "nothing to free" in note.suggestion and "phases.*" not in note.suggestion
     assert "fixed by the child's group" in note.message

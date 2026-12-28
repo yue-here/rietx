@@ -83,7 +83,7 @@ from ._about import (
     TELEMETRY_ENV,
 )
 from ._writer import _once_closed
-from .history.events import EVENT_SCHEMA_VERSION, EventStream
+from .history.events import EVENT_SCHEMA_VERSION, EventStream, _with_preview, _without_preview
 from .schemas.common import Base
 
 #: The log every run has, and the only file this module needs to find one.
@@ -1389,6 +1389,8 @@ class RunRecorder(EventStream):
         self._lock_fh = None
         self._last_flush = 0.0
         self._closed = False
+        #: A series' chain was cancelled, so :meth:`close` says the run was.
+        self._stopped = False
         #: The stream :func:`attach` chained this onto, the callback it
         #: replaced, and the chain it installed — all three so that
         #: :meth:`close` can put the caller's object back the way it found it.
@@ -1431,6 +1433,9 @@ class RunRecorder(EventStream):
         try:
             self._fh = None
             self._status["error"] = self.error
+            if self._stopped and self._status.get("state") == "running":
+                # no answer is coming, and a latched ``close`` writes nothing
+                self._status["state"] = "cancelled"
             self._write_status()
         except Exception:
             pass       # the status file is where we would have said it
@@ -1541,6 +1546,15 @@ class RunRecorder(EventStream):
             self._token = _WatchedToken(self, inner)
         return self._token
 
+    def stopped(self) -> None:
+        """The series' chain was cancelled; :meth:`close` records it as the state.
+
+        A cancelled member's ``fit_end`` says the same (:meth:`_observe`). A
+        cancel read between two patterns abandons no fit, so no event carries
+        it, and the series has to say so itself.
+        """
+        self._stopped = True
+
     def poll_cancel(self) -> None:
         """Read :data:`CANCEL_FILE` if it is there; honour it or decline it.
 
@@ -1551,6 +1565,8 @@ class RunRecorder(EventStream):
         """
         if self.error is not None or self._closed or self._token is None:
             return
+        if self._stopped:
+            return      # the chain has ended: a request now stopped nothing
         try:
             path = self.dir / CANCEL_FILE
             if not path.exists():
@@ -1625,10 +1641,16 @@ class RunRecorder(EventStream):
             # ``rietx watch`` showed a live ramp as done, and ``close`` cannot
             # correct it afterwards (it applies a state only when nothing has
             # claimed one). The ``series_*`` stamp is on the event already, so
-            # this is still read off the data and never counted. A cancel is
-            # the exception: it ends the *chain*, not just this pattern.
+            # this is still read off the data and never counted. A cancelled
+            # member ends the *chain*, and the series still writes its answer:
+            # the state is the run's last word, so ``close`` says it. Said
+            # here, a window read the answer before it was there, and called a
+            # stopped series finished (WP-2378).
             if data.get("status") == "cancelled":
-                self._status["state"] = "cancelled"
+                if "series_index" in data:
+                    self._stopped = True
+                else:
+                    self._status["state"] = "cancelled"
             elif not {"series_index", "lebail_pass", "refit"} & data.keys():
                 # a Le Bail alternation's pass ends a pass, as a series'
                 # member ends a pattern (WP-1323), and so does a re-fit's
@@ -1664,8 +1686,12 @@ class RunRecorder(EventStream):
 
     # -- the EventStream surface ------------------------------------------
 
-    def emit(self, kind: str, **data) -> None:
-        """Record one event, then run the caller's callback outside the guard."""
+    def emit(self, kind: str, *, preview: dict | None = None, **data) -> None:
+        """Record one event, then run the caller's callback outside the guard.
+
+        A ``preview`` (WP-1949) goes to the callback alone, as
+        :meth:`EventStream.emit` hands it on; the log never carries it.
+        """
         event = {"record": "event", "v": EVENT_SCHEMA_VERSION,
                  "t": time.time(), "kind": kind, "data": data}
         if self.error is None:
@@ -1676,7 +1702,7 @@ class RunRecorder(EventStream):
         # Outside, and deliberately: a callback reached through ``events=`` is
         # the caller's code and its exception is theirs to see.
         if self.callback is not None:
-            self.callback(event)
+            self.callback(_with_preview(event, preview))
         self.n_written += 1
 
     def record(self, event: dict) -> None:
@@ -1686,11 +1712,15 @@ class RunRecorder(EventStream):
         ``events=`` of their own: their stream writes their file, and this
         writes ours. The dict arrives built, so there is no second ``t`` and
         the two logs agree about when everything happened.
+
+        A caller's ``EventStream(preview=True)`` hands this the dict its own
+        callback gets, so a ``preview`` key is dropped here: the log a fit
+        writes is byte-identical with the option on and off (WP-1949).
         """
         if self.error is not None or self._closed:
             return
         try:
-            self._write(event)
+            self._write(_without_preview(event))
         except BaseException as exc:
             self._latch(exc, "writing an event")
 
@@ -1757,15 +1787,17 @@ class RunRecorder(EventStream):
 
         ``state`` is applied only if nothing has claimed one yet, so a caller's
         ``close("failed")`` in an exception path cannot overwrite the
-        ``cancelled`` a ``fit_end`` already recorded. Idempotence is what lets
-        the exception path and the ``finally`` both call this.
+        ``cancelled`` a ``fit_end`` or :meth:`stopped` already recorded.
+        Idempotence is what lets the exception path and the ``finally`` both
+        call this.
         """
         if self._closed:
             return
         self._closed = True
         try:
             if self._status.get("state") == "running":
-                self._status["state"] = state or "done"
+                self._status["state"] = ("cancelled" if self._stopped
+                                         else state or "done")
             if self._fh is not None:
                 self._fh.flush()
                 self._fh.close()

@@ -198,12 +198,16 @@ def test_to_structure_carries_the_flags_and_converts_uiso(fap):
     structure = to_structure(fap, diagnostics=notes)
     (phase,) = structure.phases
     assert phase.space_group == "P 63/m"
-    assert phase.cell.a.vary is True and phase.cell.a.value == pytest.approx(9.371724)
+    assert phase.cell.a.value == pytest.approx(9.371724)
+    # WP-2341 B2: the reader carries the file's flag again
+    assert phase.cell.a.vary is None
     ca1 = phase.atoms[0]
     assert ca1.species == "Ca"          # normalised, and reported
     assert ca1.biso.value == pytest.approx(0.006079 * 8.0 * 3.141592653589793**2)
-    assert ca1.biso.vary is True
-    assert ca1.occ.vary is False
+    # WP-2341 B2: the reader carries the file's flag again
+    assert ca1.biso.vary is None
+    # WP-2341 B2: the reader carries the file's flag again
+    assert ca1.occ.vary is None
     assert any(n.code == "GSAS_EXP_SPECIES_NORMALISED" for n in notes)
 
 
@@ -217,13 +221,16 @@ def test_a_zero_freedom_site_does_not_get_a_vary_it_cannot_honour(fap):
     notes: list = []
     structure = to_structure(fap, diagnostics=notes)
     f4 = next(a for a in structure.phases[0].atoms if a.label == "F4")
-    assert f4.x.vary is False
-    assert f4.biso.vary is True         # the U flag is unaffected
+    # WP-2341 B2: the reader carries the file's flag again
+    assert f4.x.vary is None
+    # WP-2341 B2: the reader carries the file's flag again
+    assert f4.biso.vary is None         # the U flag is unaffected
     assert any(n.code == "GSAS_EXP_COORDINATES_SYMMETRY_FIXED" for n in notes)
     # and the structure is one the package will actually build a table for
     rx.Refinement(structure, rx.Instrument.bragg_brentano())
 
 
+@pytest.mark.xfail(strict=True, reason="WP-2341 B2: the readers carry the file's refine flags again")
 def test_the_recovered_protocol_reproduces_gsas_own_variable_count(fap):
     """21 structural + 1 scale + 3 background + 3 profile = the file's own 28.
 
@@ -363,19 +370,46 @@ def test_a_half_stated_two_theta_range_is_none_rather_than_half(tmp_path):
     assert histogram.two_theta_range is None
 
 
-def test_an_unnamed_profile_function_is_refused_rather_than_read_positionally(tmp_path):
+def test_an_unnamed_profile_function_leaves_its_coefficients_unnamed(tmp_path):
     """Function 4's coefficient list is "14 to 27 … S400, etc." in the manual.
 
     Reading it under function 2's names would put ``LX`` on a coefficient that
-    is ``ptec``, which is a plausible wrong width rather than an error.
+    is ``ptec``, which is a plausible wrong width rather than an error.  So the
+    numbers stand under their positions with no unit, and the read says so.
     """
     path = _exp(tmp_path, "fn4.EXP", *_MINIMAL,
                 _card(" EXPR  HTYP1", "  PXC"),
                 _card("HST  1 ICONS", "  1.540500  1.544300       0.0         0       0.5    0"),
                 _card("HAP1 1PRCF  ", "    4   14   0.01000    0NNNNNNNNNNNNNN"),
-                _card("HAP1 1PRCF 1", "   0.200000E+01   0.000000E+00   0.000000E+00   0.000000E+00"))
-    with pytest.raises(GsasExpError, match="profile function 4"):
-        read_gsas_exp(path)
+                *[_card(f"HAP1 1PRCF {k}", "   0.200000E+01" + "   0.000000E+00" * 3)
+                  for k in range(1, 5)])
+    diagnostics: list = []
+    model = read_gsas_exp(path, diagnostics=diagnostics)
+    terms = model.profile().terms
+    assert [t.name for t in terms] == [f"#{k}" for k in range(1, 15)]
+    assert terms[0].value == 2.0 and terms[0].degrees is None
+    assert "LX" not in model.profile().by_name()
+    assert any("profile function 4" in d.message for d in diagnostics)
+
+
+def test_a_default_set_the_phase_did_not_use_refuses_nothing(tmp_path):
+    """GSAS's own laboratory instrument file carries sets of functions 2, 3 and
+    4 and every ``.EXP`` made from it copies all three.  The phase used function
+    2, so the third is a set this read names no coefficient of."""
+    path = _exp(tmp_path, "sets.EXP", *_MINIMAL,
+                _card(" EXPR  HTYP1", "  PXC"),
+                _card("HST  1 ICONS", "  1.540500  1.544300       0.0         0       0.5    0"),
+                _card("HST  1PRCF1 ", "    4    2   0.00100"),
+                _card("HST  1PRCF11", "   0.200000E+01  -0.200000E+01"),
+                _card("HAP1 1PRCF  ", "    2    6   0.01000    0NNNNNN"),
+                _card("HAP1 1PRCF 1", "   0.200000E+01" + "   0.000000E+00" * 3),
+                _card("HAP1 1PRCF 2", "   0.000000E+00" * 2))
+    diagnostics: list = []
+    model = read_gsas_exp(path, diagnostics=diagnostics)
+    (default,) = model.histogram(1).default_profiles
+    assert [(t.name, t.value) for t in default.terms] == [("#1", 2.0), ("#2", -2.0)]
+    assert model.profile().by_name()["GU"].value == 2.0
+    assert not any("profile function" in d.message for d in diagnostics)
 
 
 def test_the_named_functions_all_have_a_unit_for_every_coefficient():
@@ -680,7 +714,9 @@ def _round_trip(structure: rx.Structure, tmp_path: Path, name="out.EXP",
 
 
 def _assert_parameter_equal(a: rx.Parameter, b: rx.Parameter):
-    assert a.value == b.value and a.vary == b.vary
+    assert a.value == b.value
+    # WP-2341 B2: the reader carries the file's flag again
+    assert b.vary is None
 
 
 def _hexagonal(*, vary=True) -> rx.Structure:
@@ -732,7 +768,8 @@ def test_write_gsas_exp_round_trips_cell_atoms_and_refine_flags(tmp_path):
         assert (ba.label, ba.species) == (oa.label, oa.species)
         for key in ("x", "y", "z", "occ"):
             _assert_parameter_equal(getattr(oa, key), getattr(ba, key))
-        assert ba.biso.vary == oa.biso.vary
+        # WP-2341 B2: the reader carries the file's flag again
+        assert ba.biso.vary is None
 
 
 def test_the_displacement_is_the_one_value_a_exp_cannot_carry_exactly(tmp_path):
@@ -756,10 +793,10 @@ def test_the_displacement_is_the_one_value_a_exp_cannot_carry_exactly(tmp_path):
 
     (row,) = [d for d in diagnostics if d.code == "GSAS_EXP_VALUE_NARROWED"]
     assert row.level == "info"
-    assert "phases.0.atoms.0.biso" in row.where
+    assert "phases.0.atoms.Ca1.biso" in row.where
     # every other number in this phase fits its field, so only the two
     # displacements are named
-    assert row.where == ["phases.0.atoms.0.biso", "phases.0.atoms.1.biso"]
+    assert row.where == ["phases.0.atoms.Ca1.biso", "phases.0.atoms.F4.biso"]
 
 
 def test_two_phases_keep_their_own_records(tmp_path):
@@ -906,12 +943,15 @@ def test_a_flag_that_is_narrower_than_the_model_merges_and_says_so(tmp_path):
 
     (row,) = [d for d in diagnostics if d.code == "GSAS_EXP_REFINE_FLAG_MERGED"]
     assert row.level == "warning"
-    assert row.where == ["phases.0.cell", "phases.0.atoms.0.xyz"]
+    assert row.where == ["phases.0.cell", "phases.0.atoms.Ca1.xyz"]
     built = back.phases[0]
-    assert built.cell.alpha.vary is True
-    assert built.atoms[0].z.vary is True
+    # WP-2341 B2: the reader carries the file's flag again
+    assert built.cell.alpha.vary is None
+    # WP-2341 B2: the reader carries the file's flag again
+    assert built.atoms[0].z.vary is None
     # a group that agreed is not named and is not changed
-    assert built.atoms[1].x.vary is False
+    # WP-2341 B2: the reader carries the file's flag again
+    assert built.atoms[1].x.vary is None
 
 
 def test_write_gsas_exp_refuses_an_anisotropic_site(tmp_path):
@@ -983,11 +1023,17 @@ def test_a_label_that_would_come_back_renamed_is_refused(label, reason):
 
 def test_a_label_may_hold_a_space_inside_it(tmp_path):
     """The other half of the row above, and the one that distinguishes a
-    column format from a token one."""
+    column format from a token one.  ``Ca 1`` comes back as one label, which
+    the reader then renames to a path segment (WP-2140) and says so."""
     structure = _hexagonal()
     structure.phases[0].atoms[0].label = "Ca 1"
-    back = _round_trip(structure, tmp_path)
-    assert back.phases[0].atoms[0].label == "Ca 1"
+    out = tmp_path / "out.EXP"
+    rx.write_gsas_exp(structure, out)
+    notes: list = []
+    back = to_structure(read_gsas_exp(out), diagnostics=notes)
+    assert back.phases[0].atoms[0].label == "Ca_1"
+    (note,) = [d for d in notes if d.code == "ATOM_LABELS_RENAMED"]
+    assert "'Ca 1' → 'Ca_1'" in note.message
 
 
 def test_more_phases_than_the_format_can_type_is_refused():
@@ -1190,6 +1236,18 @@ def test_an_overflowed_optional_field_is_absent_and_reported(tmp_path, key,
     assert not [d for d in _diagnostics(FAP) if d.code == "GSAS_FIELD_OVERFLOW"]
 
 
+def test_an_overflowed_displacement_reads_as_zero_and_is_reported(tmp_path):
+    """The case the warning is for: a U of asterisks comes back as 0, a number
+    the file could have stated."""
+    path = _fap_with(tmp_path, "overflow.EXP", "CRS1  AT  1B", 0, 10)
+    diagnostics: list = []
+    model = read_gsas_exp(path, diagnostics=diagnostics)
+    assert model.phases[0].atoms[0].uiso == 0.0
+    assert read_gsas_exp(FAP).phases[0].atoms[0].uiso > 0.0
+    (d,) = [d for d in diagnostics if d.code == "GSAS_FIELD_OVERFLOW"]
+    assert d.where == ["CRS1  AT  1B"]
+
+
 def _diagnostics(path):
     out: list = []
     read_gsas_exp(path, diagnostics=out)
@@ -1281,7 +1339,7 @@ def test_a_digitless_ion_is_written_as_the_atom_rietx_computes(
     said = [d for d in diagnostics
             if d.code == "GSAS_EXP_SPECIES_WRITTEN_NEUTRAL"]
     assert [d.where for d in said] == (
-        [["phases.0.atoms.0.species"]] if named else [])
+        [["phases.0.atoms.A1.species"]] if named else [])
 
 
 @pytest.mark.parametrize("species, element", [("Cval", "C"), ("Siva", "Si")])

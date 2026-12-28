@@ -43,6 +43,13 @@ describe("SpaceGroup.svelte, the one drawing of a symbol (WP-2250)", () => {
     expect(markup("P n - a")).toBe('<span class="sg" aria-label="P n - a"><i>Pn</i>–<i>a</i></span>');
   });
 
+  it("draws a label for an unnamed group as its symbol, then the bracket upright (WP-2221)", () => {
+    expect(markup("R-3m [unnamed in 2a,a+b,a+c]")).toBe(
+      '<span class="sg" aria-label="R-3m [unnamed in 2a,a+b,a+c]"><i>R</i><span class="bar">3</span>'
+      + '<i>m</i> [unnamed in 2a,a+b,a+c]</span>');
+    expect(markup("62")).toBe('<span class="sg" aria-label="62">62</span>');
+  });
+
   it("writes no space and no split italic run for any symbol the package spells", () => {
     const all = [...CORPUS.space_groups, ...CORPUS.extinction_symbols];
     expect(all.length).toBeGreaterThan(1200);

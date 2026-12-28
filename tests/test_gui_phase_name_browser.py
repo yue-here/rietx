@@ -3,12 +3,12 @@
 The maintainer's second review page (2026-12-17) caught the Interactive tab heading
 fluorapatite's sliders "Phase 1" after a History checkout, while Parameters said
 "fluorapatite". The Interactive tab read the names off the last fit's reflection
-ticks, and a checkout leaves no fit to draw, so no ticks. Parameters reads the
+ticks, and a checkout then left no curve to draw, so no ticks. Parameters reads the
 structure. Both now read the structure. This file checks out a node with a real
 right-click in History and reads the Interactive tab's heading.
 
 Driven through playwright, which is not a dependency, so the module skips where
-the package or a cached chromium is missing, as its siblings do. That includes CI.
+the package or a cached chromium is missing, as its siblings do.
 """
 
 from __future__ import annotations
@@ -44,7 +44,7 @@ def _model_tab(page, name: str) -> None:
 
 def test_a_checkout_leaves_the_interactive_tab_naming_the_phase(browser, tmp_path_factory):
     httpd, client = _serve(tmp_path_factory, "phase-name")
-    url = f"http://127.0.0.1:{httpd.server_address[1]}/"
+    url = httpd.link
     status, structure = client.get("/api/structure")
     assert status == 200, structure
     name = structure["structure"]["phases"][0]["name"]
@@ -76,9 +76,7 @@ def test_a_checkout_leaves_the_interactive_tab_naming_the_phase(browser, tmp_pat
         rows.first.wait_for()
         target = page.locator(f'table.hist tbody tr[data-node]:not([data-node="{before}"])').last
         target.scroll_into_view_if_needed()
-        target.click(button="right")
-        page.locator("[role=menu] [role^=menuitem]").filter(
-            has_text=re.compile(r"^\s*Make current")).first.click()
+        target.get_by_role("button", name="Restore", exact=True).click()
         for _ in range(100):
             if client.get("/api/history")[1]["head"] != before:
                 break
@@ -86,9 +84,8 @@ def test_a_checkout_leaves_the_interactive_tab_naming_the_phase(browser, tmp_pat
         _wait_idle(client)
         assert client.get("/api/history")[1]["head"] != before
 
-        # the checkout leaves no fit: the Pattern graph draws the data alone,
-        # from the curves the Interactive tab's names were read off
-        page.locator("section.graphs").get_by_text("Observed pattern", exact=True).wait_for()
+        # the graph has drawn the node, a first one no fit gave (WP-2406)
+        page.locator("section.graphs .gtitle").get_by_text("Current values", exact=True).wait_for()
         page.evaluate("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
         _model_tab(page, "Parameters")
         _model_tab(page, "Interactive")

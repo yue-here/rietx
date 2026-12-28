@@ -46,8 +46,12 @@ tells this file from FullProf's ``Ins = 0`` layout within the bounded head; the
 ``wavelength``, ``T`` as ``temperature_k`` and line 3's ``sample="…"`` as
 ``sample``.  The file states no unit for ``T``; SINQ records kelvin, and the
 NAC8 standard's 298.998 is its room-temperature run.  The format gives no
-wavelength esd and no instrument model, so none is made up.  The ``key=value``
-lines after the σ block are not read, as FullProf does not read them.
+wavelength esd and no instrument model, so none is made up.  ``probe`` is
+``neutron`` where the title opens with ``HRPT`` or ``DMC``: both are neutron
+diffractometers at SINQ, and nothing else in the file says so, since FullProf
+gives ``Ins = 8`` to a layout and not to a radiation.  The HRPT title is the
+NAC8 standard's.  No DMC file has been seen.  Another title records none.  The
+``key=value`` lines after the σ block are not read, as FullProf does not read them.
 
 **The file states no axis**: the manual builds 2θ from Ti and the step.  So
 this is § The axis is never trusted's fourth case, read as 2θ with no
@@ -63,7 +67,15 @@ import numpy as np
 
 from ...schemas.common import Diagnostic
 from ...schemas.pattern import PatternData
-from .base import HEAD_BYTES, PatternFormat, ascending, head, pattern_data
+from .base import (
+    HEAD_BYTES,
+    PatternFormat,
+    ascending,
+    head,
+    out_of_columns,
+    pattern_data,
+    stated_number,
+)
 
 #: One field of the ``(10F8.0)`` record: eight characters.
 FIELD_CHARS = 8
@@ -75,8 +87,6 @@ _LAMBDA_LINE = re.compile(rb"^\s*lambda\s*=\s*[-+]?(\d|\.\d)", re.I)
 #: ``key= value`` pairs on line 2, a value running to the next comma or the
 #: next ``key=``, so a line written without commas still gives each value.
 _PAIR = re.compile(r"(\w+)\s*=\s*(.*?)\s*(?=,|\s\w+\s*=|$)")
-#: A whitespace token of a data row, for the column check in :func:`_row`.
-_TOKEN = re.compile(r"\S+")
 #: Line 3's ``sample="…"``.
 _SAMPLE = re.compile(r"sample\s*=\s*\"([^\"]*)\"", re.I)
 
@@ -120,11 +130,9 @@ def _row(line: bytes) -> list[float] | None:
     """The values of a ``(10F8.0)`` record, or ``None`` where its columns do
     not each hold one number.
 
-    A whitespace token that crosses a column boundary must end on one: that
-    is two values filling their fields and fused.  A token ending inside a
-    later column is a value out of its columns, which column and token reads
-    split differently (``1234.5678`` across a boundary reads as 1234.56 and
-    78), so the row is refused.
+    A value out of its columns (:func:`~.base.out_of_columns`, the rule the
+    GSAS ``ESD`` reader shares) is refused too: column and token reads split
+    it differently (``1234.5678`` across a boundary reads as 1234.56 and 78).
     """
     text = line.decode("ascii").rstrip()
     fields = [text[i:i + FIELD_CHARS].strip()
@@ -132,11 +140,8 @@ def _row(line: bytes) -> list[float] | None:
     if len(fields) > FIELDS_PER_ROW or any(not f or len(f.split()) != 1
                                            for f in fields):
         return None
-    for token in _TOKEN.finditer(text):
-        first, last = token.start(), token.end()
-        if (first // FIELD_CHARS != (last - 1) // FIELD_CHARS
-                and last % FIELD_CHARS):
-            return None
+    if out_of_columns(text, FIELD_CHARS) is not None:
+        return None
     try:
         return [float(f) for f in fields]
     except ValueError:
@@ -240,6 +245,11 @@ def read_fullprof_ins8(path: str | Path, *,
                         format="fullprof_ins8", **_header(lines))
 
 
+#: A title opening with the name of one of SINQ's two neutron powder
+#: diffractometers, as a word of its own.
+_NEUTRON_TITLE = re.compile(r"(?:HRPT|DMC)(?![A-Za-z0-9])")
+
+
 def _header(lines: list[bytes]) -> dict[str, object]:
     """Line 1's title, line 2's λ and T, line 3's sample, where each reads."""
     text = [line.decode("utf-8", errors="replace").strip() for line in lines[:3]]
@@ -247,7 +257,8 @@ def _header(lines: list[bytes]) -> dict[str, object]:
     pairs = {k.lower(): v.strip() for k, v in _PAIR.findall(text[1])}
     sample = _SAMPLE.search(text[2])
     return {"title": text[0] or None,
-            "wavelength": _number(pairs.get("lambda")),
+            "probe": "neutron" if _NEUTRON_TITLE.match(text[0]) else None,
+            "wavelength": stated_number(pairs.get("lambda")),
             "temperature_k": _number(pairs.get("t")),
             "sample": sample.group(1).strip() or None if sample else None}
 

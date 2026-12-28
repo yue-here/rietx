@@ -1,0 +1,12 @@
+corundum scale plan f=1.0 sf=1.0 converged rwp 0.14575 chi2 2.6510 n 21 stages ['scale_bkg', 'zero_disp', 'cell', 'profile_w', 'profile', 'lines_axial', 'sample_broadening', 'biso'] refit None
+corundum scale flags f=1.0 sf=1.0 converged rwp 0.14574 chi2 2.6509 n 21 stages ['scale_bkg', 'positions', 'cell', 'profile_w', 'profile', 'lines_axial', 'sample_profile', 'displacement', 'final'] refit None
+corundum scale plan f=1.001 sf=1 converged rwp 0.14575 chi2 2.6510 n 21 stages ['scale_bkg', 'zero_disp', 'cell', 'profile_w', 'profile', 'lines_axial', 'sample_broadening', 'biso'] refit None
+corundum scale flags f=1.001 sf=1 converged rwp 0.14574 chi2 2.6509 n 21 stages ['scale_bkg', 'positions', 'cell', 'profile_w', 'profile', 'lines_axial', 'sample_profile', 'displacement', 'final'] refit None
+corundum scale plan f=1.0 sf=30.0 converged rwp 0.14575 chi2 2.6510 n 21 stages ['scale_bkg', 'zero_disp', 'cell', 'profile_w', 'profile', 'lines_axial', 'sample_broadening', 'biso'] refit None
+corundum scale flags f=1.0 sf=30.0 converged rwp 0.14574 chi2 2.6509 n 21 stages ['scale_bkg', 'positions', 'cell', 'profile_w', 'profile', 'lines_axial', 'sample_profile', 'displacement', 'final'] refit None
+corundum scale plan f=1.0 sf=0.03333333333333333 converged rwp 0.14575 chi2 2.6510 n 21 stages ['scale_bkg', 'zero_disp', 'cell', 'profile_w', 'profile', 'lines_axial', 'sample_broadening', 'biso'] refit None
+corundum scale flags f=1.0 sf=0.03333333333333333 converged rwp 0.14574 chi2 2.6509 n 21 stages ['scale_bkg', 'positions', 'cell', 'profile_w', 'profile', 'lines_axial', 'sample_profile', 'displacement', 'final'] refit None
+corundum cell plan f=1.0 sf=1.0 converged rwp 0.14575 chi2 2.6510 n 21 stages ['scale_bkg', 'zero_disp', 'cell', 'profile_w', 'profile', 'lines_axial', 'sample_broadening', 'biso'] refit None
+corundum cell flags f=1.0 sf=1.0 converged rwp 0.14574 chi2 2.6509 n 21 stages ['scale_bkg', 'positions', 'cell', 'profile_w', 'profile', 'lines_axial', 'sample_profile', 'displacement', 'final'] refit None
+corundum cell plan f=1.001 sf=1 converged rwp 0.14575 chi2 2.6510 n 21 stages ['scale_bkg', 'zero_disp', 'cell', 'profile_w', 'profile', 'lines_axial', 'sample_broadening', 'biso'] refit None
+corundum cell flags f=1.001 sf=1 converged rwp 0.14574 chi2 2.6509 n 21 stages ['scale_bkg', 'positions', 'cell', 'profile_w', 'profile', 'lines_axial', 'sample_profile', 'displacement', 'final'] refit None

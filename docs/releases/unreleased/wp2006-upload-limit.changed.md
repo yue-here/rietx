@@ -1,0 +1,1 @@
+- The window's refusal of a file over the 64 MB upload limit says how to open it all the same: create the project by the file's path from Python, then open it in the window.

@@ -22,10 +22,12 @@
    * is staged and read before anything is created, and only its token travels
    * in the create body.
    */
+  import { py } from "../lib/py";
   import Help from "../Help.svelte";
   import SpaceGroup from "../SpaceGroup.svelte";
   import { api } from "../api";
   import Browse from "./Browse.svelte";
+  import ReadNotes from "./ReadNotes.svelte";
   import {
     PRESET_FIELDS,
     PRESET_TITLES,
@@ -51,15 +53,19 @@
     type NewPhase,
   } from "../lib/wizard";
   import { tip } from "../lib/keys";
+  import type { HelpCorpus } from "../lib/help";
+  import { shortNotes } from "../lib/readnotes";
 
   let {
     capabilities = null,
+    corpus = null,
     busy = false,
     say = (_line: string) => {},
     onclose = () => {},
     onopened = async (_doc: any) => {},
   }: {
     capabilities?: any;
+    corpus?: HelpCorpus | null;
     busy?: boolean;
     say?: (line: string) => void;
     onclose?: () => void;
@@ -106,11 +112,11 @@
       if (kind === "pattern") takePattern(preview, true);
       else if (kind === "cif") {
         wiz.phases = [...wiz.phases, { kind: "cif", preview, aniso: false }];
-        say(`structure_from_cif("${preview.filename}")`);
+        say(`structure_from_cif(${py(preview.filename)})`);
       } else {
         wiz.instrument = preview;
         instrumentOpen = false;
-        say(`load_instrument_profile("${preview.filename}")`);
+        say(`rx.load_instrument_profile(${py(preview.filename)})`);
       }
     } catch (err) {
       error = (err as Error).message;   // the reader's own complaint
@@ -130,7 +136,7 @@
         // several scans and none named: the reader read nothing, and the
         // listing it refused with is the picker's (WP-2006)
         scanChoices = preview.scans;
-        say(`list_scans("${preview.filename}")  # ${preview.scans.length} scans; `
+        say(`list_scans(${py(preview.filename)})  # ${preview.scans.length} scans; `
           + "choose one to read");
         return;
       }
@@ -139,7 +145,7 @@
     }
     if (firstRead) {
       const scan = preview.reader_options?.scan;
-      say(`read_pattern("${preview.filename}"${scan === undefined ? "" : `, scan=${scan}`})`
+      say(`rx.read_pattern(${py(preview.filename)}${scan === undefined ? "" : `, scan=${py(scan)}`})`
         + `  # ${preview.format.name}, ${preview.n_points} points`);
     }
   }
@@ -210,7 +216,7 @@
       if (draft.symbol.trim() !== symbol) return;
       draft.facts = facts;
       draft.error = "";
-      say(`get_spacegroup("${symbol}")  # ${facts.constraints}`);
+      say(`get_spacegroup(${py(symbol)})  # ${facts.constraints}`);
     } catch (err) {
       if (draft.symbol.trim() !== symbol) return;
       draft.facts = null;
@@ -238,7 +244,7 @@
     creating = true;
     try {
       const doc = await api.newProject(createBody(wiz));
-      say(`Project.create("${projectPath(wiz)}", mode="${modeFor(wiz)}", …)`);
+      say(`rx.Project.create(${py(projectPath(wiz))}, ..., mode=${py(modeFor(wiz))})`);
       await onopened(doc);
     } catch (err) {
       error = (err as Error).message;
@@ -269,6 +275,27 @@
 </script>
 
 <svelte:window onkeydown={keydown} onclick={away} />
+
+<!-- a reader's whole notes, one paragraph each -->
+{#snippet readerSaid(notes: any[])}
+  {#each notes as note (note.code + note.message)}
+    <p class={note.level === "error" ? "bad" : note.level === "warning" ? "warn" : "muted"}>
+      <span class="mono">{note.code}</span> {note.message}
+    </p>
+  {/each}
+{/snippet}
+
+<!-- what reading a CIF or an instrument file changed: nothing where it changed
+     nothing (Yue, 2026-12-23) -->
+{#snippet fileNotes(notes: any[] | undefined, structure: any = null)}
+  {#if notes?.length}
+    <ReadNotes lines={shortNotes(notes, corpus, structure)} />
+    <details>
+      <summary class="muted" title="Show or hide what the reader changed">How the file was read</summary>
+      {@render readerSaid(notes)}
+    </details>
+  {/if}
+{/snippet}
 
 <div class="backdrop">
   <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="np-title"
@@ -323,6 +350,7 @@
               <span class="muted">of {scanCount(wiz.pattern)} in this file</span>
             </label>
           {/if}
+          <ReadNotes lines={shortNotes(wiz.pattern.diagnostics, corpus)} />
           <details>
             <summary class="muted" title="Show or hide the reader's settings">How the file was read</summary>
             <p class="muted">
@@ -341,11 +369,7 @@
                     title="Set this for the reader. The file is read again." />
               </label>
             {/each}
-            {#each wiz.pattern.diagnostics ?? [] as note (note.code + note.message)}
-              <p class={note.level === "error" ? "bad" : note.level === "warning" ? "warn" : "muted"}>
-                <span class="mono">{note.code}</span> {note.message}
-              </p>
-            {/each}
+            {@render readerSaid(wiz.pattern.diagnostics ?? [])}
           </details>
         {/if}
       </div>
@@ -368,6 +392,9 @@
           </div>
           {#if phase.kind === "cif" && (phase.preview.phases?.length ?? 0) > 1}
             <p class="muted">and {phase.preview.phases.length - 1} more phase(s) in this file</p>
+          {/if}
+          {#if phase.kind === "cif"}
+            {@render fileNotes(phase.preview.diagnostics, phase.preview.structure)}
           {/if}
           {#if phase.kind === "cif" && phase.preview.aniso_available}
             <label class="inline">
@@ -456,6 +483,7 @@
               >{instrumentOpen ? "Done" : "Change…"}</button>
           {/if}
         </div>
+        {#if wiz.instrument}{@render fileNotes(wiz.instrument.diagnostics)}{/if}
         {#if wiz.source === "header" && !wiz.instrument && wiz.pattern?.instrument_hint?.why}
           <p class="muted">{wiz.pattern.instrument_hint.why}</p>
         {/if}

@@ -205,12 +205,15 @@ def test_the_schema_refuses_what_draws_no_curve():
                          curve="pchip")
 
 
-def test_from_points_sorts_and_refines_every_height():
-    """A new point starts refined (the maintainer's ruling of 2026-12-17)."""
+def test_from_points_sorts_and_leaves_every_height_undecided():
+    """A new point is the plan's, or the caller's to set (WP-2341 D8, ruled
+    2026-12-22); the window ticks the ones a person places."""
     bkg = BackgroundManual.from_points([50.0, 10.0, 30.0], [5.0, 3.0, 4.0])
     assert bkg.two_theta == [10.0, 30.0, 50.0]
     assert [h.value for h in bkg.heights] == [3.0, 4.0, 5.0]
-    assert all(h.vary for h in bkg.heights)
+    assert all(h.vary is None for h in bkg.heights)
+    refined = BackgroundManual.from_points([10.0, 30.0], [3.0, 4.0], vary=True)
+    assert all(h.vary is True for h in refined.heights)
     assert bkg.curve == "cubic"
     again = rx.Instrument.model_validate_json(
         _instrument(bkg).model_dump_json())
@@ -275,8 +278,8 @@ def test_refined_points_recover_the_structure_on_broad_peaks():
     _ref, res, k, _pts = _fit(BROAD)
     _plot(res, "manual_background_broad_refined")
     P = {p.path: p for p in res.parameters}
-    for i, label in enumerate(BISO):
-        b = P[f"phases.0.atoms.{i}.biso"]
+    for label in BISO:
+        b = P[f"phases.0.atoms.{label}.biso"]
         assert abs(b.value - BISO[label]) < 2.0 * b.stderr, (label, b.value, b.stderr)
     assert abs(P["phases.0.scale"].value / k - 1) < 0.01
     assert not _codes(res, "BACKGROUND_POINTS_HELD")
@@ -290,7 +293,7 @@ def test_held_points_bias_broad_peaks_and_the_check_names_them():
     _ref, res, k, (xs, _hs) = _fit(BROAD, hold=["instrument.background.h*"])
     _plot(res, "manual_background_broad_held")
     P = {p.path: p for p in res.parameters}
-    assert P["phases.0.atoms.0.biso"].value - BISO["La"] > 0.3
+    assert P["phases.0.atoms.La.biso"].value - BISO["La"] > 0.3
     assert P["phases.0.scale"].value / k - 1 < -0.03
     held = _codes(res, "BACKGROUND_POINTS_HELD")
     assert len(held) == 1 and len(held[0].where) == 12
@@ -372,7 +375,8 @@ def test_the_fullprof_file_carries_the_points_and_their_codes(tmp_path, curve):
     ins = rx.Instrument.debye_scherrer(wavelength=0.7)
     ins.source.polarization.value = 0.5
     ins.background = BackgroundManual.from_points(xs, hs, curve=curve)
-    ins.background.heights[2].vary = False
+    for k, height in enumerate(ins.background.heights):
+        height.vary = k != 2
     path = tmp_path / "manual.pcr"
     diagnostics: list = []
     write_fullprof_pcr(rx.Structure(phases=[_phase(SHARP)]), path, instrument=ins,
@@ -412,15 +416,50 @@ def test_the_topas_pieces_draw_the_curve_rietx_fits(curve):
         assert np.max(np.abs(drawn - design[k])) <= 1e-9, k
 
 
-def test_a_joint_fit_refuses_it_by_name():
+def _joint(seeds, held):
+    """A joint fit of ``_fit``'s broad case, one manual background a pattern."""
     from rietx.joint import JointRefinement
 
-    data, _ = _simulate(SHARP)
-    xs, hs = _clicked(np.asarray(data.intensity))
-    manual = _instrument(BackgroundManual.from_points(xs, hs))
-    with pytest.raises(ValueError, match="manual background"):
-        JointRefinement(rx.Structure(phases=[_phase(SHARP)]),
-                        [_instrument(BackgroundChebyshev.with_terms(4)), manual])
+    data, instruments, structures = [], [], []
+    for h, seed in enumerate(seeds):
+        d, k = _simulate(BROAD, seed)
+        points = BackgroundManual.from_points(
+            *_clicked(np.asarray(d.intensity)), vary=False if h in held else None)
+        s = rx.Structure(phases=[_phase(BROAD, start=True)])
+        s.phases[0].scale.value = 1.1 * k
+        data.append(d)
+        instruments.append(_instrument(points))
+        structures.append(s)
+    S = rx.Stage
+    plan = rx.RefinementPlan(stages=[
+        S("scale", ["phases.*.scale", "instrument.background.*"]),
+        S("cell", ["phases.*.cell.*"]), S("biso", ["phases.*.atoms.*.biso"])])
+    ref = JointRefinement(structures, instruments)
+    return ref, ref.fit(data, plan=plan)
+
+
+def test_a_joint_fit_of_one_pattern_draws_the_single_fits_curve():
+    """One pattern fitted jointly is that pattern fitted alone (WP-2382)."""
+    single, alone, *_ = _fit(BROAD)
+    ref, res = _joint([0], held=())
+    fitted = [p.value for p in ref.mtable.instruments[0].background.heights]
+    for value, other in zip(fitted, single.instrument.background.heights, strict=True):
+        assert abs(value - other.value) < 0.01 * other.stderr
+    one = res.for_pattern(0)
+    _plot(one, "manual_background_joint_of_one")
+    assert one.statistics.rwp == pytest.approx(alone.statistics.rwp, rel=1e-6)
+
+
+def test_a_joint_fit_reads_each_patterns_held_points():
+    """The held-point check on the pattern whose points are held, and there only."""
+    ref, res = _joint([0, 1], held={1})
+    start = _clicked(np.asarray(_simulate(BROAD, 1)[0].intensity))[1]
+    assert [p.value for p in ref.mtable.instruments[1].background.heights] == start
+    for h in range(2):
+        one = res.for_pattern(h)
+        _plot(one, f"manual_background_joint_{h}")
+        assert len(_codes(one, "BACKGROUND_POINTS_HELD")) == h
+        assert len(_codes(one, "BACKGROUND_POINT_ABOVE_DATA")) == h
 
 
 def test_a_height_no_stage_freed_is_not_reported_as_held():
@@ -432,6 +471,25 @@ def test_a_height_no_stage_freed_is_not_reported_as_held():
     s.phases[0].scale.value = 1.1 * k
     ref = rx.Refinement(s, _instrument(BackgroundManual.from_points(xs, hs)),
                         history=False)
+    # a placed point is set to refine, which a plan freeing no height refuses
+    # (WP-2341, D1); left to the plan, the heights are what this test asks about
+    ref.set_vary("instrument.background.h*", None)
     plan = rx.RefinementPlan(stages=[rx.Stage("scale", ["phases.*.scale"])])
     res = ref.fit(data, plan=plan, telemetry=False)
     assert not _codes(res, "BACKGROUND_POINTS_HELD")
+
+
+def test_a_fit_from_the_flags_asks_about_points_nobody_decided():
+    """Held points put the scale 6 % low, so silence is not an answer (D8)."""
+    data, k = _simulate(BROAD)
+    xs, hs = _clicked(np.asarray(data.intensity))
+    s = rx.Structure(phases=[_phase(BROAD, start=True)])
+    s.phases[0].scale.value = 1.1 * k
+    ref = rx.Refinement(s, _instrument(BackgroundManual.from_points(xs, hs)),
+                        history=False)
+    ref.set_vary(["phases.0.scale", "phases.*.atoms.*.biso"], True)
+    with pytest.raises(ValueError, match=r"instrument\.background\.\*"):
+        ref.fit(data, telemetry=False)
+    ref.set_vary("instrument.background.*", True)
+    ref.fit(data, telemetry=False)
+    assert ref.structure.phases[0].scale.value == pytest.approx(k, rel=0.02)

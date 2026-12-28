@@ -35,7 +35,7 @@ not the symbol.**
 
 **8.11 Take a laboratory tube's wavelength from the `radiation=` preset.** All six
 anodes come from one evaluation (NIST SRD 128). Bearden's values are on another scale, 24-26
-ppm away at Mo and Ag. A specimen with an absorption edge between the Kα lines is
+ppm away at Mo and Ag. An element with an absorption edge at one of the Kα lines is
 refused (Ru at Ag Kα): supply a measured override. `contamination == []` means
 not checked when `contamination_searches == []`. `kbeta=None` is undeclared, not
 "no filter".
@@ -71,9 +71,10 @@ camera. Behind a synchrotron crystal analyser there is no such error to refine
 there comes with no action.
 
 **8.19 `Stage.restraint_weight_scale` weights the restraints per stage** (c_w of
-McCusker eq 7; 1.0 by default, 0.0 silences them). Start it high while the structure is approximate, then relax it. If the assumed
-coordination is wrong, a higher weight makes the fit worse. A fit can converge on an impossible
-bond at an ordinary Rwp, so read `result.restraints` and `RESTRAINT_TENSION`.
+McCusker eq 7; 1.0 by default, 0.0 silences them). Start it high, then relax it. If the assumed
+coordination is wrong, a higher weight makes the fit worse. A fit can reach an impossible
+bond at a good Rwp: read `result.restraints` for `deviation_over_sigma`.
+A penalty is an `rx.ExpressionRestraint`. Its row is squared, unlike TOPAS's `penalty`.
 
 **8.20 Only the last declared stage converges fully.** Earlier ones stop at
 `RefinementPlan.intermediate_ftol`.
@@ -97,19 +98,23 @@ reflection, the split between them is not a measurement.
 included, and nothing warns.** Re-declare the component after
 `load_instrument_profile`.
 
-**8.25 `vary=False` does not keep a parameter fixed.** A plan replaces the vary
-flags, and the model still reads `False` while a stage refines it. Use
-`Refinement.hold(globs)`. Otherwise a plan that frees the cell silently refines a certified one.
+**8.25 `fit(data)` refines the rows set `True`; `fit(data, plan=...)` lets the
+plan choose too.** `False` fixes a row in every fit, under a plan too. With no
+plan, a row at `None` (the default) keeps its value. A named plan may free it,
+and refuses, before any work, a row set `True` that none of its stages frees. A
+model read from another program's file leaves every row at `None`, with the
+file's flags on `model.stated`.
 
 **8.27 An empty `contamination` list does not mean a clean beam.** A Kβ leak
 under about 10 % can go unseen. Read `ContaminationFlag.leak_ratio`, fitted over
 all the supporting lines.
 
 **8.28 A glob that matches nothing is silent, because a plan names components a
-model may lack.** A misspelt literal path fires `STAGE_PATH_UNKNOWN`, and
-`set_vary` raises. A typo inside a glob (`phases.*.cel.*`) cannot be told from a
-healthy miss, so read `StageResult.freed` for each stage you wrote. In a joint
-fit the miss can hit one pattern only (`STAGE_FREED_NOTHING`).
+model may lack.** A misspelt literal path fires `STAGE_PATH_UNKNOWN`, as a glob
+picking an atom or phase the model lacks does, and `set_vary` raises. A typo inside a glob
+(`phases.*.cel.*`) cannot be told from a healthy miss, so read
+`StageResult.freed` for each stage you wrote. In a joint fit the miss can hit
+one pattern only (`STAGE_FREED_NOTHING`).
 
 **8.29 More background terms make a measured blank's scale worse while Rwp
 improves.** `BackgroundFixedPlusChebyshev.from_pattern(blank)` carries the
@@ -124,11 +129,10 @@ for phase 0 goes here as c*·D, with
 `tie("instrument.background.scale", "phases.0.scale")` (Measured: WP-1512).
 
 **8.30 A joint fit puts each pattern's findings on its own pattern.** Read every
-`result.patterns[h].diagnostics`. `result.diagnostics` holds the shared structure, solve and plan,
-plus each pattern's `BACKGROUND_ABSORPTION`, on both lists: count it once.
+`result.patterns[h].diagnostics`. `result.diagnostics` holds the shared structure, solve and plan.
 `DATA_SUPPORT_LOW` never fires on a joint fit. `ref.report(h)` is pattern h's
 report, `for_pattern(h).diagnostics` its findings. If the last stage broadened
-peaks, its curves cut their tails and Layer 0 lists the cuts as unmatched.
+peaks, its curves cut their tails and Layer 0 lists the cuts as residual peaks.
 With a neutron pattern, read [neutron](neutron.md) too.
 (Measured: WP-1312, WP-1344, WP-1341.)
 

@@ -210,7 +210,10 @@ def distortion_totals(table, theta, structure, values, *, stderr_internal=None,
     (Cov' = M·Cov·Mᵀ over the phase's amplitudes), and one
     ``DISTORTION_LATTICE_SHIFTED`` info is appended to ``diagnostics`` (when
     given) naming each such atom.  Elsewhere the parameters are read as
-    they stand.
+    they stand.  Where a shifted reading exists but is not settled (tied
+    images or pairings, or amplitudes that do not rebuild the crystal), the
+    blocks are the parameters' own too and a ``DISTORTION_READING_UNDECIDED``
+    warning says what was open: the caller decides.
     """
     out: list[DistortionTotal] = []
     any_modes = False
@@ -227,6 +230,8 @@ def distortion_totals(table, theta, structure, values, *, stderr_internal=None,
             phase, np.array([values[p] for p in all_paths], dtype=np.float64))
         if reading.shifted and diagnostics is not None:
             diagnostics.append(_lattice_shifted(ip, phase, values, all_paths, reading))
+        elif reading.unsettled is not None and diagnostics is not None:
+            diagnostics.append(_reading_undecided(ip, phase, values, all_paths, reading))
         for (irrep, k, group), modes in distortion_blocks(phase).items():
             if reading.shifted:
                 # the decomposed block, A' = M·A + b: its covariance goes through M's
@@ -319,10 +324,52 @@ def _lattice_shifted(ip, phase, values, paths, reading) -> Diagnostic:
                     f"decomposed amplitudes, ref.set_values({seat!r})."))
 
 
+def _reading_undecided(ip, phase, values, paths, reading) -> Diagnostic:
+    """``DISTORTION_READING_UNDECIDED``: a shifted reading exists and is not settled, so none is taken."""
+    labels = [a.label for a in phase.atoms]
+    opened = reading.unsettled
+    why = []
+    if opened.tied:
+        why.append("equally near images, as lattice translations in child fractions: " + "; ".join(
+            f"{labels[j]} {' or '.join(str(n) for n in images) or 'about another atom of its species'}"
+            for j, images in sorted(opened.tied.items())))
+    if opened.swapped:
+        why.append(f"a second pairing as short for {', '.join(labels[j] for j in opened.swapped)}")
+    if not opened.rebuilds:
+        why.append("the nearest images, taken atom by atom, do not rebuild the crystal")
+    atoms = set(opened.tied) | set(opened.swapped)
+    blocks = ", ".join(
+        f"{irrep}@{','.join(k)} {float(np.linalg.norm([values[paths[i]] for i in m])):.4f}"
+        for (irrep, k, _), m in distortion_blocks(phase).items())
+    own = float(np.linalg.norm([values[p] for p in paths]))
+    if opened.amplitudes is None:
+        suggestion = (f"The caller decides. Keep these amplitudes (|A| {own:.4f} A), or set a "
+                      "vector of your own and rerun. None is offered: only each atom's nearest "
+                      "image was tried, and a shorter vector of this crystal may exist.")
+    else:
+        # to 1e-12 A, so a zero prints as one
+        seat = {p: round(float(v), 12) + 0.0 for p, v in zip(paths, opened.amplitudes, strict=True)}
+        among = (", one of several, which can differ in length, taken by a fixed order and not "
+                 "by merit"
+                 if atoms else "")
+        suggestion = (f"The caller decides. Keep these amplitudes (|A| {own:.4f} A), or take a "
+                      f"shorter vector of the same crystal (|A| "
+                      f"{float(np.linalg.norm(opened.amplitudes)):.4f} A{among}): "
+                      f"ref.set_values({seat!r}), and rerun.")
+    return Diagnostic(
+        level="warning", code="DISTORTION_READING_UNDECIDED",
+        message=(f"phase {ip}'s mode amplitudes carry atoms past their nearest reference images, "
+                 f"and which smaller vector describes the structure is not settled "
+                 f"({', and '.join(why)}). The structure and the pattern are the fit's in either "
+                 "case. The distortion totals are the refined parameters' own, "
+                 f"A_tau {blocks} A."),
+        where=list(paths), value=float(len(atoms)), suggestion=suggestion)
+
+
 def block_comparison(chi2_restricted: float, chi2_full: float, n_points: int, m: int, *,
                      esd_inflation_restricted: float | None,
                      esd_inflation_full: float | None,
-                     chi2_red_full: float) -> tuple[float, float, float]:
+                     chi2_red_full: float) -> tuple[float | None, float, float]:
     """(ΔBIC, Λ, Λ's p) for m parameters held at 0, from the two fits' numbers.
 
     ΔBIC is :func:`~rietx.report.delta_bic` at N_eff = N/f², f the
@@ -331,7 +378,8 @@ def block_comparison(chi2_restricted: float, chi2_full: float, n_points: int, m:
     *J. Am. Stat. Assoc.* **90**, 773).  Λ = (χ²_r − χ²_f)/(χ²_red·f²) with
     χ²_red and f both of the **full** fit: Hamilton's (1965, *Acta Cryst.*
     **18**, 502) F form, the χ² difference on rietx's esd scale, read against
-    χ²_m for its upper-tail p.  Both χ² are the unreduced Σw·Δ².
+    χ²_m for its upper-tail p.  Both χ² are the unreduced Σw·Δ².  ΔBIC is
+    ``None`` where either is not positive.
     """
     from scipy.stats import chi2 as chi2_dist
 
@@ -541,12 +589,29 @@ def _free_paths(result) -> list[str]:
 
 
 def _fit_one_stage(ref, data, free: Iterable[str], *, mode, limits, name: str):
-    from ..strategy.staged import RefinementPlan, Stage
+    """Refit the trial ``ref`` in one stage freeing ``free``, measured as its fit was.
 
-    # the caller's fit's last-stage stop (``Refinement._plan_settings``,
-    # WP-2317 R6): the row reads this refit against that fit
-    plan = RefinementPlan(stages=[Stage(name=name, turn_on=list(free))],
-                          shift_over_esd_tol=ref._plan_settings["shift_over_esd_tol"])
+    Each χ² here is read against that fit's, so the refit takes the fit's
+    windows, restraint weight and plan settings, by the route
+    :meth:`~rietx.refine.Refinement.evaluate` takes.  On the default windows a
+    refit of a fit at ``window_slack_deg=0.5`` counted the peak tails between
+    the two as the held block's.  A stage's own ``ftol`` and
+    ``lorentz_window_tol`` are not taken.  Neither enters how a χ² is
+    measured, and a restart has to finish what they left short of the minimum.
+    """
+    from ..strategy.refit import _RestartPlan
+    from ..strategy.staged import refit_stage
+
+    # the settings of the caller's fit's last stage (``Refinement._plan_settings``,
+    # WP-2317 R6), its stop included
+    settings = ref._plan_settings
+    plan = _RestartPlan(
+        stages=[refit_stage(ref._answer_stage, name, free, to_minimum=True,
+                            lorentz_window_tol=None)],
+        window_tol=settings["window_area_tol"],
+        correlation_guard=settings["correlation_guard"],
+        phase_support_sigma=settings["phase_support_sigma"],
+        shift_over_esd_tol=settings["shift_over_esd_tol"])
     return ref.fit(data, mode=mode, plan=plan, two_theta_limits=limits, telemetry=False)
 
 
@@ -587,7 +652,7 @@ def _test_one(full, data, phase: int, keys: list[BlockKey], bar: float | None,
     ``covariance`` is :func:`_free_covariance` of ``full``, passed in by a
     caller testing several sets against one fit; ``False`` reads it here.
     """
-    from .layer2 import compare_freed
+    from .layer2 import _freed_comparison
 
     result = full.result_
     blocks = distortion_blocks(full.structure.phases[phase])
@@ -601,13 +666,20 @@ def _test_one(full, data, phase: int, keys: list[BlockKey], bar: float | None,
             + (f" and {len(missing) - 1} more" if len(missing) > 1 else "")
             + f" of block(s) {keys}, so holding them at 0 compares nothing; free every "
             "amplitude of a block the full fit is to be compared on")
+    # held at 0 by a pin on each amplitude, so a row the caller set to refine
+    # stays at 0 too; one the caller fixed is not moved (WP-2341, A9)
+    full._refuse_fixed_scan(paths, "a distortion block test")
     restricted = full._trial(record=False)
+    restricted._pin(paths)
     restricted.set_values({p: 0.0 for p in paths})
     t0 = time.perf_counter()
     _fit_one_stage(restricted, data, [p for p in free if p not in set(paths)],
-                   mode=result.mode, limits=full._two_theta_limits, name="restricted")
+                   mode=result.mode, limits=full._limits, name="restricted")
     wall = time.perf_counter() - t0
-    cmp = compare_freed(restricted, full)
+    # a bank solved on coarse Lorentzian windows is the restart's to finish
+    cmp = _freed_comparison(restricted.result_,
+                            {row.path: row.value for row in restricted.parameters()},
+                            full, restricted, lorentz=False)
     fs = result.statistics
     dbic, lam, p = block_comparison(
         cmp.chi2_restricted, cmp.chi2_full, cmp.n_points, cmp.n_added,
@@ -646,7 +718,7 @@ def _restart(full, restricted, data, phase: int, keys: list[BlockKey]):
     new = restricted._trial(record=False)
     new.set_values(seed)
     _fit_one_stage(new, data, _free_paths(full.result_), mode=full.result_.mode,
-                   limits=full._two_theta_limits, name="restart")
+                   limits=full._limits, name="restart")
     return new
 
 
@@ -703,9 +775,10 @@ def _reduce(full, data, phase: int, members: list[BlockKey]):
     zero = [k for k in _candidates(full, phase) if k not in members]
     paths = {_AMP.format(phase, i) for k in zero for i in blocks[k]}
     child = full._trial(record=False)
+    child._pin(sorted(paths))
     child.set_values(dict.fromkeys(sorted(paths), 0.0))
     _fit_one_stage(child, data, [p for p in _free_paths(full.result_) if p not in paths],
-                   mode=full.result_.mode, limits=full._two_theta_limits, name="reduced")
+                   mode=full.result_.mode, limits=full._limits, name="reduced")
     return child
 
 
@@ -738,10 +811,12 @@ def _retest_plan(rows, candidates, order) -> list[tuple[int, BlockKey, list[Bloc
     single = {(r.phase, tuple(r.held[0])): r for r in rows if len(r.held) == 1}
     out = []
     for (phase, block), row in single.items():
-        if not (row.delta_bic <= 0.0 and row.lambda_p >= DISTORTION_REDUCED_RETEST_P):
+        if row.delta_bic is None or not (
+                row.delta_bic <= 0.0 and row.lambda_p >= DISTORTION_REDUCED_RETEST_P):
             continue
         keep = {k for (p, k), r in single.items()
-                if p == phase and r.delta_bic > SOLVE_TIE_DELTA_BIC}
+                if p == phase and r.delta_bic is not None
+                and r.delta_bic > SOLVE_TIE_DELTA_BIC}
         keep |= {k for k in candidates[phase] if (phase, k) not in single}
         keep.add(block)
         members = [k for k in order[phase] if k in keep]
@@ -774,7 +849,8 @@ def distortion_block_tests(refinement, data, *, hold=None,
     ``refinement`` has been fitted on ``data`` with the blocks' amplitudes
     free.  Each held set gets one restricted refit: its amplitudes set to 0,
     everything else the full fit freed free again, from the full optimum, one
-    stage.  The row reads it against the full fit through
+    stage, on the peak windows and restraint weight that fit ended on, so both
+    χ² are measured alike.  The row reads it against the full fit through
     :func:`~rietx.report.compare_freed` (:func:`block_comparison` for the
     numbers), and carries both fits' statuses and last shifts,
     ``chi2_ordered``, and the held set's collinearity with the rest of the fit

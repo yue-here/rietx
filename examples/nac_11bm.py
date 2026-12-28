@@ -44,14 +44,14 @@ def run() -> tuple[rx.PatternData, rx.Refinement, rx.RefinementResult, rx.Refine
     # node, so `ref.history` ends up holding both refinements and the model
     # edit between them.  Pass history="nac.jsonl" to persist it.
     ref = rx.Refinement(structure, instrument)
-    pawley = ref.fit(data, mode="pawley", two_theta_limits=limits)
+    pawley = ref.fit(data, mode="pawley", plan="pawley_default", two_theta_limits=limits)
     ref.history.tag(pawley.node_id, "pawley")
     a_pw = ref.fitted_structure.phases[0].cell.a.value
     print(f"\nPawley:   status={pawley.status}  Rwp={pawley.statistics.rwp:.4f}  "
           f"GoF={pawley.statistics.gof:.2f}  a={a_pw:.6f} A")
 
     # --- Rietveld seeded with the Pawley cell/profile
-    # The Pawley FitReport flags unmatched observed peaks at 7.52, 12.30 and
+    # The Pawley FitReport lists residual peaks at 7.52, 12.30 and
     # 14.43 deg, each above 100 sigma — the fluorite 111/220/311 positions at
     # this wavelength: the classic CaF2 impurity in NAC synthesis.  Add it.
     structure2 = ref.fitted_structure.model_copy(deep=True)

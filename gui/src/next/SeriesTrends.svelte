@@ -32,7 +32,7 @@
   import type { StatusReadout } from "./readout";
   import type { SeriesAnswer } from "./seriesresults";
   import {
-    gappedSegment, hasCoordinates, lineRuns, nearestPattern, panelGap, panelsOf, plotGroups, powerOf, spanOf, ticks,
+    fittedPatterns, gappedSegment, hasCoordinates, lineRuns, nearestPattern, panelGap, panelsOf, plotGroups, powerOf, spanOf, ticks,
     tickText, trendOf, unitOf, unitText, xValues, type Against, type Panel, type Trend,
     type TrendPoint, type TrendsView,
   } from "./seriestrends";
@@ -81,7 +81,7 @@
   const coords = $derived(answer ? hasCoordinates(answer) : false);
   const along = $derived<Against>(coords ? against : "n");
   const xs = $derived(answer ? xValues(answer, along) : new Map<number, number>());
-  const twoWalks = $derived(!!answer?.trajectories.some((t) => t.backward));
+  const twoWalks = $derived(!!(answer?.backEntries?.length || answer?.trajectories.some((t) => t.backward)));
   const showFirst = $derived(!hidden.includes("first"));
   const showSecond = $derived(twoWalks && !hidden.includes("second"));
   const xLabel = $derived(along === "x" ? trends?.axis ?? "" : "Pattern");
@@ -156,9 +156,9 @@
     const style = getComputedStyle(cv);
     const read = (n: string) => style.getPropertyValue(n).trim();
     const c = curveColors(read);
-    const muted = read("--muted") || "#888", line = read("--line") || "#ddd";
-    const accent = read("--accent") || "#c65d0a", strong = read("--line-strong") || "#ccc";
-    const mono = read("--mono-family") || "monospace";
+    const muted = read("--muted"), line = read("--line");
+    const accent = read("--accent"), strong = read("--line-strong");
+    const mono = read("--mono-family");
     const top = 6, bot = H - (last ? AXIS : 6);
     const span = spanOf(p.trends);
     // the selected pattern, a band across every panel, and the hovered one
@@ -245,7 +245,7 @@
       for (const pt of t.points) {
         const X = xPx.get(pt.index);
         if (X === undefined) continue;
-        if (showFirst) {
+        if (showFirst && pt.value !== null) {
           ctx.lineWidth = 1;
           if (pt.esd) {
             ctx.beginPath();
@@ -370,11 +370,12 @@
 
   /** The hovered pattern in the status bar: its name, coordinate and Rwp. */
   function readoutOf(i: number): StatusReadout {
-    const e = answer!.entries.find((x) => x.index === i);
+    const e = fittedPatterns(answer!).find((x) => x.index === i);
+    const own = answer!.entries.find((x) => x.index === i);
     const items = [
       { id: "pattern", label: "Pattern", value: e?.label ?? `#${i + 1}`, slot: 16, left: true },
       { id: "x", label: trends?.axis ?? "x", value: e?.x == null ? "—" : String(e.x), slot: 8 },
-      { id: "rwp", label: "Rwp", value: e?.statistics ? `${(e.statistics.rwp * 100).toFixed(2)} %` : "—", slot: 8 },
+      { id: "rwp", label: "Rwp", value: own?.statistics ? `${(own.statistics.rwp * 100).toFixed(2)} %` : "—", slot: 8 },
     ];
     return { items, dropOrder: ["rwp"] };
   }

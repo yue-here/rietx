@@ -92,6 +92,9 @@ def test_an_expression_equation_round_trips_through_json():
 @pytest.mark.parametrize("kw, fragment", [
     (dict(expression="zero_a + ("), "ends where an operand is expected"),
     (dict(expression="zero_a + grad*"), "operand"),
+    (dict(expression="2*phases.0.cell.c"), "give phases.0.cell.c its own equation"),
+    (dict(expression="zero_a + vars.grad"), "write grad, the variable's own name"),
+    (dict(expression="zero_a", where="table.T < 800"), "coordinate table's columns only"),
     (dict(expression=None), "needs expression"),
     (dict(terms=[[], ["T"]]), "expression basis takes no terms"),
     (dict(design=[[1.0]]), "expression basis takes no design"),
@@ -132,7 +135,7 @@ def test_a_malformed_expression_equation_is_refused_at_construction(kw, fragment
      r"is tied: = 1·phases.0.cell.a"),
     (lambda: _table(parametric=[_expression(target="phases.0.cell.q")]),
      r"is not a parameter of pattern 0's model\. To list them.*\.parameters\(\)"),
-    (lambda: _table(parametric=[_expression(target="phases.0.atoms.0.x")]), "locked"),
+    (lambda: _table(parametric=[_expression(target="phases.0.atoms.La.x")]), "locked"),
     (lambda: _table(parametric=[_expression(patterns=[0, 5])]), "out of range"),
     (lambda: _table(coordinates=_coords(2)), "2 rows for 3 patterns"),
     (lambda: _table(parametric=[_expression(), ParametricEquation(
@@ -169,20 +172,20 @@ def test_each_pattern_reads_its_own_coordinate_and_the_followers_go_with_it():
 
 
 def test_one_variable_named_by_two_equations_is_one_column():
-    biso = ParametricEquation(name="b", target="phases.0.atoms.0.biso", basis="expression",
+    biso = ParametricEquation(name="b", target="phases.0.atoms.La.biso", basis="expression",
                               expression="b1*debye(theta/T)")
     mt = _table(parametric=[_expression(), biso],
                 variables=_variables(theta=rx.Parameter(value=400.0, vary=True),
                                      b1=rx.Parameter(value=0.5, vary=True)))
     mt.set_vary(["*"], False)
-    freed = mt.set_vary(["phases.*.cell.*", "phases.0.atoms.0.biso"], True)
+    freed = mt.set_vary(["phases.*.cell.*", "phases.0.atoms.La.biso"], True)
     assert sorted(freed) == ["vars.b1", "vars.grad", "vars.theta", "vars.zero_a"]
     assert mt.shared_paths.count("vars.theta") == 1
     assert len(mt.free_paths) == 4
     # each table's θ column reaches both targets: the cell edge and the Biso
     for t in mt.tables:
         reach = t.column_reach()["vars.theta"]
-        assert {"phases.0.cell.a", "phases.0.atoms.0.biso"} <= set(reach)
+        assert {"phases.0.cell.a", "phases.0.atoms.La.biso"} <= set(reach)
 
 
 def test_a_glob_on_the_target_frees_the_variables_bar_a_fixed_one():
@@ -193,8 +196,8 @@ def test_a_glob_on_the_target_frees_the_variables_bar_a_fixed_one():
     mt.set_vary(["*"], False)
     # scoped to one pattern, the glob still reaches the equation
     assert mt.set_vary(["pattern.1.phases.0.cell.a"], True) == ["vars.zero_a", "vars.grad"]
-    # a glob naming the fixed variable itself frees it
-    assert mt.set_vary(["vars.theta"], True) == ["vars.theta"]
+    # nor does a stage naming the fixed variable itself (WP-2341, clause 3)
+    assert mt.set_vary(["vars.theta"], True) == []
     # a plan's literal on the target is not "a row the stage cannot free"
     assert _joint_fixed_literals([Stage(name="cell", turn_on=["phases.0.cell.a"])], mt) == []
 
@@ -402,25 +405,35 @@ def _line_ramp():
 
 @pytest.mark.xdist_group("parametric-expression")
 def test_a_held_slope_is_named_and_the_rejection_names_it_first():
-    """WP-2101, ruled 2026-11-19: a formula's variable left at ``vary=False`` keeps
-    its start, so a right line reads as a wrong form.  ``VARIABLE_NOT_FREED`` names
+    """WP-2101, ruled 2026-11-19: a formula's variable no stage frees keeps its
+    start, so a right line reads as a wrong form.  ``VARIABLE_NOT_FREED`` names
     the slope, and the form rejection's suggestion names it before a rewrite.
-    Measured (macOS arm64): Rwp 0.043 with the slope free, 0.82 held."""
+    Measured (macOS arm64): Rwp 0.043 with the slope free, 0.82 held.  An
+    undecided slope refines with the target, and one set ``False`` is meant to
+    stay put, so neither message asks for it (WP-2341, WP-2350)."""
+    from rietx.strategy.staged import resolve_plan
     from tests.test_sequential import A0
 
     patterns, structure, instruments, coords = _line_ramp()
-    fits = {}
-    for vary in (True, False):
-        fits[vary] = refine_joint(
-            patterns, structure, instruments, plan="mccusker_default",
-            declare=rx.Declaration(shared=["instrument.zero_shift", "instrument.profile.*"],
-                                   parametric=[_expression(expression="a0 + a1*(T - 300)")]),
+    declare = rx.Declaration(shared=["instrument.zero_shift", "instrument.profile.*"],
+                             parametric=[_expression(expression="a0 + a1*(T - 300)")])
+    # a plan that names one coefficient where the preset names the target
+    one = resolve_plan("mccusker_default", "rietveld")
+    for stage in one.stages:
+        stage.turn_on = ["vars.a0" if ".cell." in g else g for g in stage.turn_on]
+    assert any("vars.a0" in s.turn_on for s in one.stages)
+
+    def fit(vary, plan="mccusker_default"):
+        return refine_joint(
+            patterns, structure, instruments, plan=plan, declare=declare,
             coordinates=coords,
-            variables={"a0": rx.Parameter(value=A0, vary=True),
+            variables={"a0": rx.Parameter(value=A0),
                        "a1": rx.Parameter(value=0.0, vary=vary)})
-    free, held = fits[True], fits[False]
+
+    free, held, caller = fit(None), fit(None, one), fit(False)
     _plot(held, "parametric_expression_held_slope", (0, 4))
     assert held.statistics.rwp > 5 * free.statistics.rwp
+    assert caller.statistics.rwp > 5 * free.statistics.rwp
     assert not [d for d in free.diagnostics if d.code in ("VARIABLE_NOT_FREED",
                                                           "PARAMETRIC_FORM_REJECTED")]
     (idle,) = [d for d in held.diagnostics if d.code == "VARIABLE_NOT_FREED"]
@@ -430,26 +443,13 @@ def test_a_held_slope_is_named_and_the_rejection_names_it_first():
         "its 2 coefficients. It kept the starting value (0), and the others were "
         "fitted with it held there.")
     assert idle.suggestion == ("A stage whose turn_on names phases.0.cell.a frees the "
-                               "formula's variables declared vary=True. One declared "
-                               "vary=False is freed only by a stage naming its path, "
-                               "such as vars.a1.")
+                               "formula's variables, and so does one naming vars.a1.")
     (rejected,) = [d for d in held.diagnostics if d.code == "PARAMETRIC_FORM_REJECTED"]
     assert rejected.suggestion.startswith(
         "No stage freed vars.a1, so it kept its starting value. Free it and refit "
         "before changing the equation. Revise the expression")
     # a fit-wide statement: every pattern's view carries it
     assert "VARIABLE_NOT_FREED" in {d.code for d in held.for_pattern(2).diagnostics}
-    # a slope the caller holds is meant to stay put: the rejection still fires but
-    # does not tell the caller to free it, as VARIABLE_NOT_FREED does not (WP-2350)
-    ref = JointRefinement(
-        structure, instruments,
-        declare=rx.Declaration(shared=["instrument.zero_shift", "instrument.profile.*"],
-                               parametric=[_expression(expression="a0 + a1*(T - 300)")]),
-        coordinates=coords,
-        variables={"a0": rx.Parameter(value=A0, vary=True),
-                   "a1": rx.Parameter(value=0.0, vary=False)})
-    assert ref.hold("vars.a1") == ["vars.a1"]
-    caller = ref.fit(patterns, plan="mccusker_default", telemetry=False)
     assert not [d for d in caller.diagnostics if d.code == "VARIABLE_NOT_FREED"]
     (rejected,) = [d for d in caller.diagnostics if d.code == "PARAMETRIC_FORM_REJECTED"]
     assert rejected.suggestion.startswith("Revise the expression")
@@ -463,7 +463,7 @@ def test_an_equation_on_a_target_no_stage_reaches_is_named():
     patterns, structure, instruments, coords = _line_ramp()
     cell = ParametricEquation(name="a", target="phases.0.cell.a", basis="polynomial",
                               terms=[[], ["T"]])
-    biso = ParametricEquation(name="b", target="phases.0.atoms.0.biso",
+    biso = ParametricEquation(name="b", target="phases.0.atoms.La.biso",
                               basis="polynomial", terms=[[], ["T"]])
     result = refine_joint(
         patterns, structure, instruments, plan="mccusker_default",
@@ -474,10 +474,10 @@ def test_an_equation_on_a_target_no_stage_reaches_is_named():
     assert (d.level, d.where, d.value) == ("warning", ["vars.b_0", "vars.b_1"], 2.0)
     start = structure.phases[0].atoms[0].biso.value
     assert d.message == (
-        "Parametric equation 'b' sets phases.0.atoms.0.biso, and no stage freed its "
+        "Parametric equation 'b' sets phases.0.atoms.La.biso, and no stage freed its "
         f"coefficients vars.b_0 and vars.b_1. They kept the starting values ({start:.6g}, "
         "0), so the equation is the one declared and the data did not measure it.")
-    assert d.suggestion == ("A stage whose turn_on names phases.0.atoms.0.biso frees "
+    assert d.suggestion == ("A stage whose turn_on names phases.0.atoms.La.biso frees "
                             "the coefficients with it.")
     rows = {p.path for p in result.parameters}
     assert {"vars.a_0", "vars.a_1"} <= rows and not rows & {"vars.b_0", "vars.b_1"}
@@ -763,7 +763,7 @@ def test_an_intermediate_feeds_the_cell_at_each_patterns_coordinate():
 def test_one_intermediate_feeds_two_equations():
     """One calibration feeds a cell edge and a Biso, so one c1 column reaches
     both targets in every pattern."""
-    biso = ParametricEquation(name="b", target="phases.0.atoms.0.biso", basis="expression",
+    biso = ParametricEquation(name="b", target="phases.0.atoms.La.biso", basis="expression",
                               expression="b0 + b1*T_true")
     mt = _fed_table(parametric=[_calibration(), _fed(), biso],
                     variables=_fed_variables(b0=rx.Parameter(value=0.3, vary=True),
@@ -771,17 +771,17 @@ def test_one_intermediate_feeds_two_equations():
     assert [r.name for r in mt.expressions] == ["a", "b"]
     # the Biso's glob frees the calibration with it, bar b1, declared vary=False
     mt.set_vary(["*"], False)
-    assert sorted(mt.set_vary(["phases.0.atoms.0.biso"], True)) == [
+    assert sorted(mt.set_vary(["phases.0.atoms.La.biso"], True)) == [
         "vars.b0", "vars.c0", "vars.c1"]
     for h, t in enumerate(mt.tables):
         temp = 300.0 + 150.0 * h
         t_true = temp + C0 + C1 * temp
         values = t.decode(t.x0())
         assert values["phases.0.cell.a"] == pytest.approx(4.15 + 2e-5 * t_true, rel=1e-12)
-        assert values["phases.0.atoms.0.biso"] == pytest.approx(0.3 + 2e-4 * t_true,
+        assert values["phases.0.atoms.La.biso"] == pytest.approx(0.3 + 2e-4 * t_true,
                                                                 rel=1e-12)
         reach = set(t.column_reach()["vars.c1"])
-        assert {"phases.0.cell.a", "phases.0.atoms.0.biso"} <= reach
+        assert {"phases.0.cell.a", "phases.0.atoms.La.biso"} <= reach
 
 
 def test_the_refinement_lists_an_intermediate_in_its_place():
@@ -851,8 +851,23 @@ def test_a_temperature_calibration_feeding_the_cell_recovers_its_coefficients():
         row = rows[f"pattern.{h}.phases.0.cell.a"]
         assert v.value == pytest.approx(row.value, rel=1e-13)
         assert v.esd == pytest.approx(row.stderr, rel=1e-6), h
+        # the verb finds the intermediate itself, and refused one before WP-2422
+        assert result.parametric_value("a", {"T": temp}).value == v.value
     with pytest.raises(ValueError, match="T_true"):
         by_name["a"].evaluate(mine, coordinates={"T": temps[0]})
+    with pytest.raises(KeyError, match="did you mean 'T_true'"):
+        result.parametric_value("T_tru", {"T": 300.0})
+    # an intermediate may name an equation with a target, which the result
+    # lists after it, so the definitions' order does not matter
+    calibration = by_name["T_true"]
+    late = calibration.model_copy(update={"equation": calibration.equation.model_copy(
+        update={"name": "late", "expression": "T_true - 0"})})
+    through = by_name["a"].model_copy(update={"equation": by_name["a"].equation.model_copy(
+        update={"expression": by_name["a"].equation.expression.replace("T_true", "late")})})
+    want = by_name["a"].evaluate(mine, coordinates={"T": temps[1]}, definitions=[calibration])
+    for order in ([late, calibration], [calibration, late]):
+        got = through.evaluate(mine, coordinates={"T": temps[1]}, definitions=order)
+        assert (got.value, got.esd) == (want.value, want.esd)
 
 
 # -- a preview without a fit (task 8) ----------------------------------------

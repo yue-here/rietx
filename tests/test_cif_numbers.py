@@ -71,9 +71,15 @@ def test_a_nan_coordinate_is_refused_before_any_file_is_written(tmp_path):
 
 
 def test_a_label_with_a_space_is_refused_naming_the_tag_and_the_label(tmp_path):
+    """A phase refuses ``Mn 1`` at construction (WP-2140), but a history
+    stored before that rule keeps one, so it arrives through ``model_copy``,
+    which does not validate, and the writer keeps its own refusal."""
+    structure = _monoclinic()
+    atom = structure.phases[0].atoms[0]
+    structure.phases[0].atoms[0] = atom.model_copy(update={"label": "Mn 1"})
     path = tmp_path / "space.cif"
     with pytest.raises(ValueError, match=r"_atom_site_label .*'Mn 1'"):
-        _monoclinic(label="Mn 1").to_cif(str(path))
+        structure.to_cif(str(path))
     assert not path.exists()
 
 

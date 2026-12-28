@@ -16,7 +16,7 @@ draw is in its face when a load of its first family ended before it.
 Instrument Sans.
 
 Driven through playwright, with a real click for the Background tab. Skips
-without playwright, as every browser file does, so CI never runs it.
+without playwright, as every browser file does.
 """
 from __future__ import annotations
 
@@ -63,7 +63,7 @@ def gui(tmp_path_factory):
     """A project with one fitted stage, served as ``rietx gui`` serves it."""
     httpd, client = _serve(tmp_path_factory, "fonts")
     try:
-        yield f"http://127.0.0.1:{httpd.server_address[1]}/", client
+        yield httpd.link, client
     finally:
         httpd.shutdown()
 

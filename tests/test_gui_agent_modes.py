@@ -11,7 +11,6 @@ import inspect
 import json
 import shutil
 import threading
-import time
 from typing import get_args
 
 import pytest
@@ -40,11 +39,11 @@ def fitted(tmp_path_factory):
 
 @pytest.fixture
 def window(fitted, tmp_path):
-    """A window on a copy of it: the session, its state dir and its port."""
+    """A window on a copy of it: the session, its state dir and its server."""
     shutil.copytree(fitted, tmp_path / "fap.rex")
     session = GuiSession(Project.open(tmp_path / "fap.rex"), state_dir=tmp_path / "state")
     server = serve(session, port=0, open_browser=False, block=False)
-    yield session, tmp_path / "state", server.server_address[1]
+    yield session, tmp_path / "state", server
     server.shutdown()
     session.close()
 
@@ -70,7 +69,7 @@ def test_approval_is_the_default_and_the_fit_waits(window):
     assert live.proposal_mode == "approval" and "approval mode" in str(live)
     mine = _head(session)
     copy = live.copy_project()
-    copy.fit()
+    copy.fit(plan=copy.doc.plan or "mccusker_default")
     out = live.propose(copy, "fitted again", title="A try")
     assert (out.status, out.waiting_because) == ("waiting", WAITING["approval"])
     assert _head(session) == mine
@@ -85,7 +84,7 @@ def test_accept_makes_it_current_with_its_fit_on_screen_and_go_back_returns(wind
     session, state, _ = window
     live = attach(state_dir=state)
     copy = live.copy_project()
-    copy.fit()
+    copy.fit(plan=copy.doc.plan or "mccusker_default")
     out = live.propose(copy, "fitted again", title="A try")
     # the person went on, so the branch does not start from where they are
     _edit(session.project, 0.001)
@@ -252,26 +251,34 @@ def test_auto_asks_when_the_person_has_gone_on(window):
 
 
 @pytest.mark.parametrize("mode", get_args(attached.AgentMode))
-def test_a_proposal_waits_for_a_running_fit_and_then_asks(window, mode):
+def test_a_proposal_waits_for_a_running_fit_and_then_asks(window, mode, monkeypatch):
     session, state, _ = window
     session.agent_mode({"mode": mode})
     live = attach(state_dir=state)
     copy = live.copy_project()
     _edit(copy, 0.002)
     session._state = "running"
+    # the fit ends once the proposal waits for it, never after a set time: a
+    # proposal slower than that time would meet an idle window (#2588)
+    asked, wait_for = threading.Event(), session._cond.wait_for
+
+    def seen(predicate, timeout=None):
+        asked.set()  # the lock is held here, so `end` runs only once this waits
+        return wait_for(predicate, timeout)
+
+    monkeypatch.setattr(session._cond, "wait_for", seen)
 
     def end():
-        time.sleep(0.3)
+        asked.wait(30)
         with session._cond:
             session._state = "idle"
             session._cond.notify_all()
 
     thread = threading.Thread(target=end)
     thread.start()
-    started = time.monotonic()
     out = live.propose(copy, "while you fitted", title="A try")
     thread.join()
-    assert time.monotonic() - started >= 0.25
+    assert asked.is_set()
     assert out.status == "waiting"
     assert out.waiting_because == WAITING["approval" if mode == "approval" else "running"]
 
@@ -305,7 +312,8 @@ def test_what_auto_took_is_said_while_an_older_proposal_waits(window):
     assert out.status == "current" and _head(session) == out.node
     answer = session.agent()
     assert answer["notice"]["node"] == waiting.node
-    assert answer["taken"] == {"node": out.node, "why": "another line", "from": mine}
+    assert answer["taken"] == {"node": out.node, "why": "another line", "from": mine,
+                               "kept": []}
 
 
 def test_a_proposal_that_ran_no_fit_shows_no_rwp_as_its_own(window):
@@ -388,7 +396,7 @@ def test_the_mode_is_the_open_projects_and_starts_at_approval(window):
 
 def test_no_verb_of_an_attached_window_reaches_the_mode_or_an_answer(window, monkeypatch):
     """Every public callable is called, and the requests it makes are read."""
-    session, state, port = window
+    session, state, _ = window
     live = attach(state_dir=state)
     copy = live.copy_project()
     _edit(copy, 0.002)
@@ -421,20 +429,24 @@ def test_no_verb_of_an_attached_window_reaches_the_mode_or_an_answer(window, mon
         live.proposal_mode = "auto"
     # nor does an argument slipped into the one thing it posts
     _edit(copy, 0.003)
-    real(live.url, "POST", "/api/history/propose",
-         {"copy": str(copy.path), "why": "x", "title": "x", "mode": "auto", "status": "accepted"})
+    with pytest.raises(AttachError, match="'mode', 'status'"):
+        real(live.url, "POST", "/api/history/propose",
+             {"copy": str(copy.path), "why": "x", "title": "x", "mode": "auto",
+              "status": "accepted"}, key=live._key)
     assert session.agent()["mode"] == "approval"
 
 
 @pytest.mark.parametrize("route", sorted(PERSON_ROUTES))
 def test_a_script_is_refused_the_persons_routes_and_a_page_is_not(window, route):
-    session, _, port = window
+    session, _, server = window
+    port = server.server_address[1]
+    client = Client(port, server.key.value)
     assert route in ROUTES
     body = {"mode": "auto", "node_id": "n0001", "answer": "accept"}
-    status, answer = Client(port).request(*route, body)
+    status, answer = client.request(*route, body)
     assert (status, answer["error"]["code"]) == (403, "PERSON_ONLY")
     assert session.agent()["mode"] == "approval"
-    status, _ = Client(port).request(
+    status, _ = client.request(
         *route, body, headers={"Origin": f"http://127.0.0.1:{port}"})
     assert status != 403
 

@@ -53,6 +53,9 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Iterable
 
+from ... import _atom_paths
+from ..._atom_paths import BASE
+
 #: TOPAS's scale over rietx's for a constant-wavelength neutron pattern: TOPAS
 #: states |F|² in barn (10² fm²) where rietx states it in fm² (module docstring).
 NEUTRON_SCALE_FACTOR = 100.0
@@ -181,17 +184,19 @@ def _rows_from(free: Any, structure=None
                                           float(r.tie.const))
         lo = -math.inf if r.lo is None else float(r.lo)
         hi = math.inf if r.hi is None else float(r.hi)
-        rows[r.path] = _Row(float(r.value), bool(r.vary) and tie is None, tie, lo, hi)
+        # a ParameterRow states its free state in `free` (its `vary` is the
+        # caller's setting, WP-2341); a table entry's `vary` is that state
+        free_now = getattr(r, "free", r.vary)
+        rows[r.path] = _Row(float(r.value), bool(free_now) and tie is None, tie, lo, hi)
     return rows, None, True
 
 
 _MOMENT_ANGLE = re.compile(r"\.moment\.dof[1-9]\d*$")
-_SITE_DOF = re.compile(r"^phases\.\d+\.atoms\.\d+\.(dof|adp)\.\d+$")
-_SITE_ROW = re.compile(
-    r"^phases\.(\d+)\.atoms\.(\d+)\.(x|y|z|u11|u22|u33|u12|u13|u23)$")
+_SITE_DOF = re.compile(rf"^{BASE}\.(dof|adp)\.\d+$")
+_SITE_ROW = re.compile(rf"^{BASE}\.(x|y|z|u11|u22|u33|u12|u13|u23)$")
 
 
-def stored_rows(structure) -> list:
+def stored_rows(structure, instrument=None) -> list:
     """The stored ``Parameter.vary`` flags read through one ``ParameterTable``:
     what a foreign writer states when ``free=`` is not given (#1853).
 
@@ -212,6 +217,10 @@ def stored_rows(structure) -> list:
     the site symmetry needs. A moment's modulus (``moment.dof0``) is
     free when any component's flag is; its angles are not. The TOPAS and
     ``.pcr`` writers both read these rows.
+
+    ``instrument`` adds its own rows, under ``instrument.``, with the flags
+    the table gives them. A free wavelength is read as a joint fit's, since
+    one pattern alone refuses it beside a free cell.
     """
     from collections import defaultdict
     from dataclasses import replace
@@ -219,8 +228,11 @@ def stored_rows(structure) -> list:
     from ...params.vector import ParameterTable
     from ...schemas.instrument import Instrument
 
-    table = ParameterTable(structure, Instrument.constant_wavelength_neutron(1.0))
-    entries = [e for e in table.entries if e.path.startswith("phases.")]
+    if instrument is None:
+        table = ParameterTable(structure, Instrument.constant_wavelength_neutron(1.0))
+        entries = [e for e in table.entries if e.path.startswith("phases.")]
+    else:
+        entries = ParameterTable(structure, instrument, joint=True).entries
     followers: dict[str, list[str]] = defaultdict(list)
     for e in entries:
         if e.tie is not None:
@@ -231,9 +243,10 @@ def stored_rows(structure) -> list:
         m = _SITE_ROW.match(path)
         if m is None:
             return None
-        atom = structure.phases[int(m[1])].atoms[int(m[2])]
-        holder = atom if m[3] in ("x", "y", "z") else atom.aniso
-        return None if holder is None else bool(getattr(holder, m[3]).vary)
+        ip, ia = _atom_paths.locate(path, structure.phases)
+        atom = structure.phases[ip].atoms[ia]
+        holder = atom if m[1] in ("x", "y", "z") else atom.aniso
+        return None if holder is None else bool(getattr(holder, m[1]).vary)
 
     def held(e) -> bool:
         if _MOMENT_ANGLE.search(e.path):
@@ -247,7 +260,6 @@ def stored_rows(structure) -> list:
 
 
 _NAME_CHARS = re.compile(r"[^A-Za-z0-9_]")
-_ATOM_PATH = re.compile(r"^phases\.(\d+)\.atoms\.(\d+)\.(.+)$")
 _PHASE_PATH = re.compile(r"^phases\.(\d+)\.(.+)$")
 
 
@@ -276,11 +288,19 @@ class RefinedSet:
         #: paths always written under their name, held (``prm !name``) or free:
         #: the phase terms a reader can find only by name (``topas_ties``)
         self.named: set[str] = set()
+        #: each such path that is tied, over what it follows: the file declares
+        #: it as ``prm name = equation;``, so the tie holds and the name is kept
+        self.equations: dict[str, Affine] = {}
         #: TOPAS value / rietx value of each named source, set by :func:`render_slots`
         self.source_factor: dict[str, float] = {}
         #: ``{TOPAS name: (source path, a, b)}``: the named TOPAS value is
         #: ``a·source + b`` (rietx units on the right), set by :func:`render_slots`
         self.carriers: dict[str, tuple[str, float, float]] = {}
+        #: free sources the file refines under no name of their own (a
+        #: Chebyshev background's one ``@``)
+        self.unnamed: set[str] = set()
+        #: held terms the file refines, since a free one shares their flag
+        self.freed: list[str] = []
 
     # ------------------------------------------------------------- the table
     def is_free(self, path: str) -> bool:
@@ -288,6 +308,26 @@ class RefinedSet:
             row = self.rows.get(path)
             return row is not None and row.vary
         return self.free_paths is not None and path in self.free_paths
+
+    def unwritten(self) -> list[str]:
+        """The free paths the rendered file does not refine.
+
+        A term tied to one of them is held with it, so it is listed too. A
+        free named variable is none of the model's own terms, so only what it
+        drives is listed.
+        """
+        written = {path for path, _, _ in self.carriers.values()} | self.unnamed
+        if self.rows is None:
+            return sorted((self.free_paths or set()) - written)
+        out = []
+        for path, row in self.rows.items():
+            if not row.vary or path in written:
+                continue
+            if path.startswith(("phases.", "instrument.")):
+                out.append(path)
+            out += [p for p, r in self.rows.items() if r.tie is not None
+                    and any(src == path for src, _ in r.tie[0])]
+        return list(dict.fromkeys(out))
 
     def source_value(self, path: str) -> float:
         if path in self._seen:
@@ -298,6 +338,11 @@ class RefinedSet:
         """The written quantity at ``path`` (now ``value``) over the free sources."""
         if path in self.named and not self.is_free(path):
             self._seen[path] = float(value)
+            row = (self.rows or {}).get(path)
+            if row is not None and row.tie is not None and path not in self.equations:
+                followed = self._followed(path, row, _depth)
+                if followed.terms:
+                    self.equations[path] = followed
             return Affine({path: 1.0}, 0.0)
         if self.rows is None:
             if self.free_paths is not None and path in self.free_paths:
@@ -308,24 +353,28 @@ class RefinedSet:
         if row is None:
             return Affine({}, float(value))
         if row.tie is not None:
-            if _depth > 8:
-                raise ValueError(f"the tie on {path!r} does not resolve: a cycle")
-            terms, const = row.tie
-            out = Affine({}, const)
-            for src, c in terms:
-                src_row = self.rows.get(src)
-                src_value = src_row.value if src_row is not None else 0.0
-                out = out + self.affine(src, src_value, _depth + 1) * c
-            return out
+            return self._followed(path, row, _depth)
         if row.vary:
             return Affine({path: 1.0}, 0.0)
         return Affine({}, float(value))
+
+    def _followed(self, path: str, row: _Row, _depth: int) -> Affine:
+        """What the tied ``row`` at ``path`` follows, over the free sources."""
+        if _depth > 8:
+            raise ValueError(f"the tie on {path!r} does not resolve: a cycle")
+        terms, const = row.tie
+        out = Affine({}, const)
+        for src, c in terms:
+            src_row = self.rows.get(src)
+            src_value = src_row.value if src_row is not None else 0.0
+            out = out + self.affine(src, src_value, _depth + 1) * c
+        return out
 
     # ------------------------------------------------------------- the names
     def name(self, path: str) -> str:
         """The TOPAS name a free source at ``path`` is written by.
 
-        ``phases.0.atoms.3.biso`` → ``Se2_biso`` (the atom's label), a phase
+        ``phases.0.atoms.Se2.biso`` → ``Se2_biso``, a phase
         quantity → ``p0_scale``, an instrument one → ``zero_shift``, ``u``….
         Characters TOPAS does not take in a name become ``_``; a second phase's
         atoms carry their phase index; a clash gets a numeric suffix.
@@ -333,16 +382,12 @@ class RefinedSet:
         if path in self._names:
             return self._names[path]
         raw = path
-        if m := _ATOM_PATH.match(path):
-            ip, ia, rest = int(m[1]), int(m[2]), m[3]
-            label = None
-            if self.structure is not None:
-                try:
-                    label = self.structure.phases[ip].atoms[ia].label
-                except (IndexError, AttributeError):
-                    label = None
-            label = label or f"a{ia}"
-            raw = (f"p{ip}_" if ip else "") + f"{label}_{rest}"
+        if (at := _atom_paths.split(path)) is not None and at.rest:
+            found = (None if self.structure is None
+                     else _atom_paths.locate(path, self.structure.phases))
+            label = (f"a{at.atom}" if found is None
+                     else self.structure.phases[found[0]].atoms[found[1]].label)
+            raw = (f"p{at.phase}_" if at.phase else "") + f"{label}_{at.rest}"
         elif m := _PHASE_PATH.match(path):
             raw = f"p{m[1]}_{m[2]}"
         elif path.startswith("instrument."):
@@ -471,14 +516,14 @@ def render_slots(items: Iterable[Any], refined: RefinedSet) -> list[str]:
     items = list(items)
     slots = [s for s in items if isinstance(s, Slot)]
     exprs = [s for s in items if isinstance(s, Expr)]
+    equations = refined.equations
     uses: dict[str, int] = {}
     for s in slots:
         for path in s.affine.terms:
             uses[path] = uses.get(path, 0) + 1
-    for e in exprs:
-        for part in e.parts:
-            for path in part.terms:
-                uses[path] = uses.get(path, 0) + 2   # an equation always needs the name
+    for part in [p for e in exprs for p in e.parts] + list(equations.values()):
+        for path in part.terms:
+            uses[path] = uses.get(path, 0) + 2   # an equation always needs the name
     # a source stated once, by one slot that depends on it alone: that slot
     # *is* the parameter, named after the quantity it writes (x Ba1_x 0.17)
     owned: dict[int, str] = {}
@@ -503,10 +548,9 @@ def render_slots(items: Iterable[Any], refined: RefinedSet) -> list[str]:
             continue
         for path in s.affine.terms:
             used.setdefault(path, s.factor)
-    for e in exprs:
-        for part in e.parts:
-            for path in part.terms:
-                used.setdefault(path, 1.0)
+    for part in [p for e in exprs for p in e.parts] + list(equations.values()):
+        for path in part.terms:
+            used.setdefault(path, 1.0)
     # a source no slot carries is declared in rietx's own units (a moment DOF
     # in μ_B, a tied scale as rietx's), so its esd reads as rietx's does
     source_factor = {p: carried.get(p, 1.0) for p in used}
@@ -578,7 +622,7 @@ def render_slots(items: Iterable[Any], refined: RefinedSet) -> list[str]:
     for path, f in used.items():
         if path in carried and carried[path] == f:
             continue
-        if path in carried:
+        if path in carried or path in equations:
             continue
         value = refined.source_value(path)
         held = not refined.is_free(path)
@@ -587,4 +631,7 @@ def render_slots(items: Iterable[Any], refined: RefinedSet) -> list[str]:
             f"prm {'!' if held else ''}{refined.name(path)} "
             f"{number(value * source_factor[path])}"
             f"{'' if held else bounds(path, source_factor[path])}")
+    declarations += [
+        f"prm {refined.name(path)} = {_affine_text(aff, 1.0, refined, source_factor)};"
+        for path, aff in equations.items() if path in used]
     return declarations

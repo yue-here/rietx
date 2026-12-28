@@ -3,7 +3,7 @@
 A first fit runs the plan.  A re-fit (the working state is an accepted fit's
 answer on the same pattern, mode and channels, with no value written since)
 runs the plan collapsed into one stage, ``warm_refit``, and falls back to the
-plan when that one stage is rejected.  ``refit="stages"`` is the fit as it was.
+plan when that one stage is rejected.  ``staged=True`` is the fit as it was.
 
 The reference for "keeps the answer" is the **first fit's** answer, never a
 staged re-fit's: a staged re-fit moves zincite's profile V about 2 esd to a
@@ -125,7 +125,7 @@ def test_a_refit_is_one_stage_and_keeps_the_first_answer(fitted):
     _plot(one, fitted.std.key)
 
     # the staged re-fit from the same converged state, for its cost alone
-    staged = fitted.at_answer().fit(refit="stages")
+    staged = fitted.at_answer().fit(staged=True)
     assert _declared(staged) == _declared(fitted.first)
     assert _evaluations(one) < 0.6 * _evaluations(staged), (
         _evaluations(one), _evaluations(staged))
@@ -134,7 +134,7 @@ def test_a_refit_is_one_stage_and_keeps_the_first_answer(fitted):
 @_ZINCITE
 def test_refit_stages_is_the_fit_without_a_refit_bit_for_bit(zincite):
     """``"stages"`` is the path a start that is not a re-fit takes."""
-    asked = zincite.fit(refit="stages")
+    asked = zincite.fit(staged=True)
     zincite.at_answer()
     zincite.ref._refit_key = None          # the state the package had before WP-2224
     plain = zincite.fit()
@@ -213,8 +213,8 @@ def test_a_rejected_one_stage_fit_falls_back_to_the_plan(monkeypatch, tmp_path, 
     """
     f = zincite
     start = f.ref._head_id
-    real = refine_mod._rejected
-    monkeypatch.setattr(refine_mod, "_rejected",
+    real = refine_mod._passed_over
+    monkeypatch.setattr(refine_mod, "_passed_over",
                         lambda fit: (any(s.name == "warm_refit" for s in fit.stages)
                                      or real(fit)))
     runs_root = tmp_path / "runs"
@@ -245,7 +245,7 @@ def test_a_rejected_one_stage_fit_falls_back_to_the_plan(monkeypatch, tmp_path, 
     status = json.loads((run_dirs[0] / "status.json").read_text(encoding="utf-8"))
     assert status["state"] == "done"
 
-    staged = f.at_answer().fit(refit="stages")
+    staged = f.at_answer().fit(staged=True)
     np.testing.assert_array_equal(fell.y_calc, staged.y_calc)
     assert ([(p.path, p.value) for p in fell.parameters]
             == [(p.path, p.value) for p in staged.parameters])
@@ -271,9 +271,11 @@ def test_a_reopened_tree_at_a_converged_answer_is_a_refit(tmp_path):
 
 
 @_ZINCITE
-def test_refit_rejects_an_unknown_mode(zincite):
-    with pytest.raises(ValueError, match="unknown refit .once.; refit takes"):
-        zincite.fit(refit="once")
+def test_staged_takes_a_bool_and_the_old_name_says_what_replaced_it(zincite):
+    with pytest.raises(ValueError, match="staged"):
+        zincite.fit(staged="once")
+    with pytest.raises(TypeError, match="staged=True for refit='stages'"):
+        zincite.fit(refit="stages")
 
 
 def test_the_one_stage_keeps_the_last_stages_objective_and_windows():
@@ -322,7 +324,7 @@ def test_a_plan_freeing_what_the_converged_fit_held_runs_staged(zincite):
         res = zincite.ref.fit(zincite.inputs.data, plan=plan, **zincite.kw)
     assert _declared(res) == [s.name for s in plan.stages]
     line = _summary_plan_line(zincite.ref)
-    assert "in stages, because this fit frees phases.0.atoms.0.dof.0" in line, line
+    assert "in stages, because this fit frees phases.0.atoms.O.dof.0" in line, line
     assert "which the last fit held" in line
 
     # that answer freed the coordinates, so fitting it again is a re-fit

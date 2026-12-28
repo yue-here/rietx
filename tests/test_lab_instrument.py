@@ -439,7 +439,7 @@ def test_one_aperture_pinned_at_zero_still_sizes_nodes():
 
 
 def _rutile_axial(axial: float, free: bool) -> rx.Refinement:
-    """Synthetic rutile with S/L = H/L = ``axial``, free or fixed (#774)."""
+    """Synthetic rutile with S/L = H/L = ``axial``, set to refine or left to the plan (#774)."""
     P = rx.Parameter
     cell = rx.Cell(a=P(value=4.5937), b=P(value=4.5937), c=P(value=2.9587),
                    alpha=P(value=90.0), beta=P(value=90.0), gamma=P(value=90.0))
@@ -453,7 +453,7 @@ def _rutile_axial(axial: float, free: bool) -> rx.Refinement:
     ins.profile.w.value = 8e-3
     g = ins.geometry
     g.axial_sl.value = g.axial_hl.value = axial
-    g.axial_sl.vary = g.axial_hl.vary = free
+    g.axial_sl.vary = g.axial_hl.vary = True if free else None   # else left to the plan
     return rx.Refinement(st, ins)
 
 
@@ -607,9 +607,12 @@ def test_the_lift_starts_off_the_partners_value_in_a_joint_fit():
     plan = rx.RefinementPlan(stages=[
         rx.Stage("axial", list(_AXIAL), max_iter=3)])
     res = rx.refine_joint(patterns, structure, instruments, plan=plan)
-    assert res.stages[0].seeded == {
-        f"pattern.{h}.{p}": v for p, v in ((_SL, 0.02), (_HL, 0.01))
-        for h in (0, 1)}
+    seeded = res.stages[0].seeded
+    assert set(seeded) == {f"pattern.{h}.{p}" for p in (_SL, _HL) for h in (0, 1)}
+    # each pattern sizes its own pair (WP-2012), the two apart by the same 2:1,
+    # and the shorter wavelength's lines sit lower and start on less
+    sl, hl = ([seeded[f"pattern.{h}.{p}"] for h in (0, 1)] for p in (_SL, _HL))
+    assert sl == pytest.approx([2 * v for v in hl]) and sl[0] < sl[1] < 0.02
 
 
 def test_an_aperture_an_earlier_stage_refined_is_not_lifted_again():
@@ -643,8 +646,7 @@ def test_an_aperture_an_earlier_stage_refined_is_not_lifted_again():
     data = rx.PatternData(two_theta=tt.tolist(), intensity=y.tolist(),
                           sigma=np.sqrt(y).tolist())
     ref = _rutile_axial(0.0, False)
-    ref.instrument.geometry.axial_hl = rx.Parameter(value=floor, min=floor,
-                                                 vary=False)
+    ref.instrument.geometry.axial_hl = rx.Parameter(value=floor, min=floor)
     ref.structure.phases[0].scale.value *= 1e4
     ref.instrument.background.coefficients[0].value = 50.0
     plan = rx.RefinementPlan(stages=[
@@ -676,8 +678,9 @@ def _suggest_on_zero_apertures(truth, seed, exclude=()):
     """``_noisy_rutile_pair`` converged with the apertures held on zero, its
     weighted SSR, and ``suggest``'s answer there."""
     start, data = _noisy_rutile_pair(truth, seed)
-    start.set_vary(["*"], False)
-    start.set_vary(_SUGGEST_BASE, True)
+    # every row left to the plan, so the stage frees the base and ``suggest``
+    # may score the rest; ``False`` would fix them through any plan (WP-2341)
+    start.set_vary(["*"], None)
     start.run_stage(data, rx.Stage("base", _SUGGEST_BASE, max_iter=60),
                     telemetry=False)
     res = start.suggest(data, top_n=50, exclude=list(exclude))
@@ -717,8 +720,7 @@ def test_suggest_scores_an_aperture_on_zero_from_the_stages_lift(truth, route):
     assert set(top) == set(freed), [m.path for g in res.groups[:2]
                                     for m in g.members]
     refit = rx.Refinement(start.structure, start.instrument)
-    refit.set_vary(["*"], False)
-    refit.set_vary([*_SUGGEST_BASE, *freed], True)
+    refit.set_vary(["*"], None)
     out = refit.run_stage(data, rx.Stage("axial", [*_SUGGEST_BASE, *freed],
                                          max_iter=60), telemetry=False)
     # the probe started where the stage did, and said so
@@ -819,7 +821,7 @@ def _fcj_constants(closing=False):
     if closing:
         return (m.CLOSING_NODES_PER_FWHM, m.CLOSING_MIN_NODES, m.CLOSING_MAX_NODES,
                 m.CLOSING_SKIP_EXTENT_FWHM_RATIO)
-    return (m.NODES_PER_FWHM, m.MIN_NODES, m.MAX_NODES, m.SKIP_EXTENT_FWHM_RATIO)
+    return (m.NODES_PER_FWHM, m.MIN_NODES, m.CLOSING_MAX_NODES, m.SKIP_EXTENT_FWHM_RATIO)
 
 
 @lru_cache(maxsize=4)
@@ -904,14 +906,6 @@ _RULE_FAILS = {
     ("synchrotron", 0.5): "NODES_PER_FWHM 6: 2.0e-3 at 2 deg, extent/FWHM 6.9 (bar 1.75e-4)",
     ("synchrotron", 1.0): "NODES_PER_FWHM 6: 4.7e-3 at 2 deg, extent/FWHM 6.9 (bar 1.75e-4)",
 }
-_CAP_FAILS = {
-    **{("lab", eta): (f"MAX_NODES 64 binds past extent/FWHM 10 (below about 6.2 deg at "
-                      f"S/L = H/L = 0.025, FWHM 0.07): {e} at 3 deg, extent/FWHM 70 "
-                      f"(bar 7.2e-4)")
-       for eta, e in ((0.0, 0.26), (0.5, 0.24), (1.0, 0.21))},
-    ("synchrotron", 0.5): "MAX_NODES 64: 4.2e-4 at 2 deg, extent/FWHM 13.5 (bar 1.75e-4)",
-    ("synchrotron", 1.0): "MAX_NODES 64: 9.9e-4 at 2 deg, extent/FWHM 13.5 (bar 1.75e-4)",
-}
 
 
 @pytest.mark.xdist_group("fcj-domain")
@@ -938,10 +932,29 @@ def test_fcj_nodes_per_fwhm_meets_the_bar(family, eta):
 
 
 @pytest.mark.xdist_group("fcj-domain")
-@pytest.mark.parametrize("family, eta", _fcj_cells(_CAP_FAILS))
-def test_fcj_max_nodes_meets_the_bar(family, eta):
-    """``MAX_NODES``: the cap, which binds on large extents at low angle."""
-    _assert_fcj_bar(family, "cap", eta)
+def test_a_tail_past_ten_fwhm_is_drawn_as_well_as_a_shorter_one():
+    """WP-2012: a cap of 64 drew these 83 cases as lumps, up to 0.26 of the
+    peak off.  ``CLOSING_MAX_NODES`` stops none of them, so what is left is
+    ``NODES_PER_FWHM``'s own error, at most 5.0e-3 (a lab Lorentzian)."""
+    rows = [r for r in _fcj_domain_cases(_fcj_constants()) if r[6] > 10]
+    assert len(rows) > 80 and {r[1] for r in rows} == {"rule"}
+    assert max(max(r[8].values()) for r in rows) < 6e-3
+
+
+def test_the_sizing_floor_spends_the_declared_cap_and_the_drawn_tail_its_own():
+    """WP-2012: a stage's room to refine the ratios into takes at most
+    ``MAX_NODES``, and a tail they draw already takes what it needs."""
+    from rietx.model.forward import AXIAL_SIZING_FLOOR as floor
+    m = fcj_module
+    at = (2.0, 0.034)
+    assert fcj_node_count(*at, floor, floor) > 4 * m.MAX_NODES
+    assert fcj_node_count(*at, 0.002, 0.002, floor=floor) == m.MAX_NODES
+    assert (fcj_node_count(*at, 0.03, 0.03, floor=floor)
+            == fcj_node_count(*at, 0.03, 0.03) > 4 * m.MAX_NODES)
+    assert fcj_node_count(*at, 0.002, 0.002, closing=True, floor=floor) > 8 * m.MAX_NODES
+    # a lab line's room is under the cap, and is the floor's own count
+    assert (fcj_node_count(21.4, 0.08, 0.0, 0.0, floor=floor)
+            == fcj_node_count(21.4, 0.08, floor, floor) > 0)
 
 
 @pytest.mark.slow  # 18-20 s serial for the 24 cells, on the fcj-domain worker

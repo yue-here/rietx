@@ -10,7 +10,7 @@ and a reachable one lands with the Biso. Every click is a mouse click and every
 key a keyboard press (gui-checks-use-real-clicks).
 
 Driven through playwright, which is not a dependency, so the module skips where
-the package or a cached chromium is missing. That includes CI.
+the package or a cached chromium is missing.
 """
 
 from __future__ import annotations
@@ -24,8 +24,8 @@ from playwright.sync_api import sync_playwright  # noqa: E402
 
 from tests.test_watch_browser import _chromium  # noqa: E402
 
-BISO = "phases.0.atoms.1.biso"
-X1 = "phases.0.atoms.2"
+BISO = "phases.0.atoms.B.biso"
+X1 = "phases.0.atoms.X1"
 
 
 @pytest.fixture(scope="module")
@@ -50,7 +50,7 @@ def served(tmp_path_factory):
          "y": {"value": 0.3}, "z": {"value": 0.3}})
     assert client.patch("/api/structure", {"structure": structure})[0] == 200
     try:
-        yield f"http://127.0.0.1:{httpd.server_address[1]}/", client
+        yield httpd.link, client
     finally:
         httpd.shutdown()
 

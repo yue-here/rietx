@@ -1,0 +1,1 @@
+- `write_gsas2_instprm` takes `strict=`, as the TOPAS, FullProf and GSAS writers do. With `strict=False` and `diagnostics=[]` an instrument whose geometry is unstated is written with no `Diff-type` line, and the note says which geometry GSAS-II will read instead. The GUI's export to GSAS-II uses it, so a project with no stated geometry exports where it was refused.

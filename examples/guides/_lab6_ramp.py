@@ -51,12 +51,15 @@ def _true_instrument():
     return instrument
 
 
-def simulate(a, seed):
+def simulate(a, seed, oxide_scale=0.0):
     """One pattern of the true specimen at cell edge `a`, with Poisson noise."""
     structure = lab6()
     for edge in "abc":
         getattr(structure.phases[0].cell, edge).value = a
     structure.phases[0].scale.value = 5e-4
+    if oxide_scale:
+        structure.phases += oxide().phases
+        structure.phases[1].scale.value = oxide_scale
     y = rx.Refinement(structure, _true_instrument()).predict(_TWO_THETA)
     counts = np.random.default_rng(seed).poisson(np.maximum(y, 1.0)).astype(float)
     return rx.PatternData(two_theta=_TWO_THETA, intensity=counts)
@@ -67,6 +70,24 @@ def ramp():
     return [simulate(a, seed=11 + k) for k, a in enumerate(TRUE_A)]
 
 
+def oxide():
+    """A CeO2 structure, the second phase of :func:`ramp_with_oxide`."""
+    p = rx.Parameter
+    return rx.Structure(phases=[rx.Phase(
+        name="CeO2", space_group="F m -3 m", cell=rx.Cell.cubic(5.4113),
+        atoms=[rx.Atom(label="Ce1", species="Ce", x=p(value=0), y=p(value=0), z=p(value=0),
+                       biso=p(value=0.4)),
+               rx.Atom(label="O1", species="O", x=p(value=0.25), y=p(value=0.25),
+                       z=p(value=0.25), biso=p(value=0.6))])])
+
+
+def ramp_with_oxide():
+    """The same ramp in air: CeO2 forms, and is there from 600 K up."""
+    patterns = [simulate(a, seed=21 + k, oxide_scale=0.0 if k < 3 else 2e-5 * (k - 2))
+                for k, a in enumerate(TRUE_A)]
+    return patterns
+
+
 def standard():
     """A LaB6 line-position standard on the same setup at 300 K, its
     certified cell edge `A0`, measured once before the series."""
@@ -75,11 +96,13 @@ def standard():
 
 def starting_model():
     """What you would have before the first fit: the cell 0.1 % off, no zero
-    shift, and W 50 % too large, so the peaks are about 20 % too wide."""
+    shift, and W 50 % too large, so the peaks are about 20 % too wide.  The
+    wavelength is fixed, because the patterns are made at exactly this one."""
     structure = lab6()
     for edge in "abc":
         getattr(structure.phases[0].cell, edge).value = A0 * 1.001
     instrument = rx.Instrument.debye_scherrer(wavelength=0.4139)
+    instrument.source.lines[0].wavelength.vary = False
     instrument.profile.w.value = 2.5e-4 * 1.5
     instrument.background = rx.BackgroundChebyshev.with_terms(3)
     return structure, instrument

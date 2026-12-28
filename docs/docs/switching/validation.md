@@ -198,6 +198,26 @@ At the measurement's temperature, 20.85 °C, rietx reads +24 ± 5 ppm against NI
 The remaining offset varies as cot θ and sin 2θ, which is the shape of instrument aberrations a fundamental-parameters peak would model.
 The round-robin tolerance is the spread of the published participants' results (Madsen *et al.*, 2001), because the esds of the fractions are several times smaller than the measured errors.
 
+## A ratio the programs disagree on
+
+On the round robin's sample 1, one number shows how far programs differ on the same mixtures.
+It is fluorite's weight fraction over zincite's, divided by the weighed ratio.
+A value of 1 matches the weighing.
+rietx's row fits corundum by [PONKCS](../reference/qpa.md#a-phase-with-no-known-structure-ponkcs), and the ratio does not involve corundum.
+The five mixtures hold at least 13 wt % of every phase.
+
+| Program | 1d | 1e | 1f | 1g | 1h | Source |
+| --- | --- | --- | --- | --- | --- | --- |
+| rietx | 1.016 | 1.021 | 1.047 | 1.014 | 1.026 | the acceptance suite, on the round robin's data |
+| TOPAS | | 0.999 | | | | Scarlett and Madsen (2006), Table I |
+| KoalaRiet | 1.004 | 1.010 | 1.004 | 1.005 | 1.011 | Madsen *et al.* (2001), Table 1 |
+| SR5 | | | | | | 0.978 to 0.998 over the five, same table |
+
+The KoalaRiet and SR5 rows are the organisers' fits to their own measurements of the mixtures.
+This table is a report, and no test holds rietx to it.
+rietx reads highest because fluorite's Biso refines higher in the mixtures than in the pure phase, and why it does is not known.
+The papers do not say how the other programs treated the displacement parameters, so their protocol cannot be matched.
+
 ## What has no comparison
 
 These parts of rietx have no comparison with another code.

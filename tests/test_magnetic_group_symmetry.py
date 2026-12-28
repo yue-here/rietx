@@ -450,5 +450,5 @@ def test_a_series_judges_the_statement_once_and_not_each_patterns_carried_state(
     def drift(index, pattern, structure, ins):          # the carried state
         structure.phases[0] = drifted.phases[0].model_copy(deep=True)
 
-    result = series.fit([data, data], prepare=drift)
+    result = series.fit([data, data], prepare=drift, plan="mccusker_default")
     assert len(result.entries) == 2

@@ -95,7 +95,7 @@ def test_rietveld_round_trip(synthetic_pattern):
 def test_lebail_round_trip(synthetic_pattern):
     structure, ins = perturbed_models()
     ref = Refinement(structure, ins)
-    result = ref.fit(synthetic_pattern, mode="lebail")
+    result = ref.fit(synthetic_pattern, mode="lebail", plan="mccusker_default")
 
     assert result.status == "converged"
     # Le Bail should fit at least as well as Rietveld (free intensities)
@@ -107,7 +107,7 @@ def test_lebail_round_trip(synthetic_pattern):
 def test_fit_report_layer0(synthetic_pattern):
     structure, ins = perturbed_models()
     ref = Refinement(structure, ins)
-    result = ref.fit(synthetic_pattern)
+    result = ref.fit(synthetic_pattern, plan="mccusker_default")
     report = build_report(result)
     assert report.rwp == pytest.approx(result.statistics.rwp)
     assert report.n_regions_total > 3
@@ -161,11 +161,13 @@ def test_impurity_peak_detected(synthetic_pattern):
 
     structure, ins = perturbed_models()
     ref = Refinement(structure, ins)
-    result = ref.fit(doped)
+    result = ref.fit(doped, plan="mccusker_default")
     report = build_report(result)
-    hits = [u for u in report.unmatched if u.kind == "unmatched_obs"
-            and abs(u.two_theta - 9.7) < 0.1]
-    assert hits, "injected impurity peak was not flagged"
+    hits = [p for p in report.residual_peaks if p.height_over_sigma > 0
+            and abs(p.two_theta - 9.7) < 0.1]
+    assert hits, "injected impurity peak was not listed"
+    # built from the result alone there is no compiled model, so no width
+    assert hits[0].hkl and hits[0].reflection_offset_fwhm is None
 
 
 # ------------------------------------------------------- the evaluate-only path
@@ -202,7 +204,7 @@ def test_predict_on_the_fit_grid_returns_the_fit_curve(synthetic_pattern, mode, 
     """
     structure, ins = perturbed_models()
     fitted = Refinement(structure, ins, history=history)
-    result = fitted.fit(synthetic_pattern, mode=mode)
+    result = fitted.fit(synthetic_pattern, mode=mode, plan="mccusker_default")
     tt = np.asarray(result.two_theta)
     y_calc = np.asarray(result.y_calc)
 
@@ -210,7 +212,7 @@ def test_predict_on_the_fit_grid_returns_the_fit_curve(synthetic_pattern, mode, 
     assert cut == WINDOW_AREA_TOL
     # the answer's compile, the record and the reading predict takes agree
     assert fitted._model.window_area_tol == cut
-    assert fitted._peak_cut()["window_area_tol"] == cut
+    assert fitted._answer_compile()["window_area_tol"] == cut
     assert np.array_equal(fitted.predict(), y_calc)
     assert np.array_equal(fitted.predict(tt), y_calc)
     assert np.array_equal(fitted.predict(PatternData(

@@ -116,7 +116,7 @@ def test_the_declarations_round_trip_through_json():
         _equation(patterns=[0, 2], reference={"T": 400.0}, scale={"T": 100.0}),
         ParametricEquation(name="c", target="instrument.background.c2", basis="constant"),
         _equation(name="w", where="T < 800 and x >= 0.1"),
-        ParametricEquation(name="d", target="phases.0.atoms.0.biso", basis="design",
+        ParametricEquation(name="d", target="phases.0.atoms.La.biso", basis="design",
                            design=[[1.0, 0.0], [0.5, 0.5], [0.0, 1.0]]),
     ]
     row = ParametricCoefficient(equation="a", target="phases.0.cell.a", term="T",
@@ -329,7 +329,7 @@ def test_a_ternary_with_an_intercept_is_refused_with_the_scheffe_fix():
     (_equation(target="phases.0.cell.q", basis="constant", terms=None), "not a parameter"),
     (_equation(target="phases.0.cell.b", basis="constant", terms=None),
      "is tied: = 1·phases.0.cell.a.*declare the equation on phases.0.cell.a"),
-    (_equation(target="phases.0.atoms.0.x", basis="constant", terms=None), "locked"),
+    (_equation(target="phases.0.atoms.La.x", basis="constant", terms=None), "locked"),
 ])
 def test_a_target_no_equation_can_drive_is_refused_naming_why(equation, fragment):
     s, _ = perturbed_inputs()
@@ -344,7 +344,7 @@ def test_a_held_target_is_refused():
     phase = _zno()
     phase.floating_origin = "hold"
     s = rx.Structure(phases=[phase])
-    equation = _equation(target="phases.0.atoms.0.dof.0", basis="constant", terms=None)
+    equation = _equation(target="phases.0.atoms.Zn.dof.0", basis="constant", terms=None)
     with pytest.raises(ValueError, match="is held"):
         MultiParameterTable(s, [rx.Instrument.bragg_brentano(radiation="CuKa")] * 2,
                             parametric=[equation])
@@ -362,7 +362,7 @@ def test_two_declarations_may_share_neither_a_name_nor_a_pattern_of_one_target()
             one.model_copy(update={"name": "b", "patterns": [1, 2]})])
     with pytest.raises(ValueError, match="two parametric equations are named 'a'"):
         MultiParameterTable(s, _lab6_instruments(2), parametric=[
-            one, one.model_copy(update={"target": "phases.0.atoms.0.biso"})])
+            one, one.model_copy(update={"target": "phases.0.atoms.La.biso"})])
 
 
 def test_two_phase_fields_take_an_equation_each_on_one_target():
@@ -438,14 +438,14 @@ def test_a_glob_target_expands_per_path_and_reports_what_it_skips():
     mt = MultiParameterTable(s, _lab6_instruments(3), coordinates=coords,
                              parametric=[cell, biso])
     assert [(r.name, r.target) for r in mt.parametric] == [
-        ("cell_a", "phases.0.cell.a"), ("B_0_biso", "phases.0.atoms.0.biso"),
-        ("B_1_biso", "phases.0.atoms.1.biso")]
-    assert [r.paths for r in mt.parametric][1:] == [["vars.B_0_biso_0", "vars.B_0_biso_1"],
-                                                    ["vars.B_1_biso_0", "vars.B_1_biso_1"]]
+        ("cell_a", "phases.0.cell.a"), ("B_La_biso", "phases.0.atoms.La.biso"),
+        ("B_B_biso", "phases.0.atoms.B.biso")]
+    assert [r.paths for r in mt.parametric][1:] == [["vars.B_La_biso_0", "vars.B_La_biso_1"],
+                                                    ["vars.B_B_biso_0", "vars.B_B_biso_1"]]
     for h in range(3):
         t = mt.tables[h]
-        for target, name in [("phases.0.atoms.0.biso", "B_0_biso"),
-                             ("phases.0.atoms.1.biso", "B_1_biso")]:
+        for target, name in [("phases.0.atoms.La.biso", "B_La_biso"),
+                             ("phases.0.atoms.B.biso", "B_B_biso")]:
             assert [src for src, _ in t.entries[t._paths[target]].tie.terms] == [
                 f"vars.{name}_0", f"vars.{name}_1"]
     (record, plain) = mt.glob_expansions
@@ -513,7 +513,7 @@ def test_a_glob_is_matched_on_every_pattern_of_its_subset():
 def test_a_glob_member_named_like_another_declaration_is_refused():
     s, _ = perturbed_inputs()
     glob = _equation(name="cell", target="phases.0.cell.*")
-    clash = _equation(name="cell_a", target="phases.0.atoms.0.biso", basis="constant",
+    clash = _equation(name="cell_a", target="phases.0.atoms.La.biso", basis="constant",
                       terms=None)
     with pytest.raises(ValueError, match="two parametric equations are named 'cell_a'"):
         MultiParameterTable(s, _lab6_instruments(2), coordinates=_coords(300.0, 400.0),
@@ -529,16 +529,16 @@ def test_the_expression_glob_refusals_first_route_gives_the_group_one_value():
     group, the same expression on each path (WP-2327): its variables are one
     column, so every path follows them and the paths stay equal."""
     s, _ = perturbed_inputs()
-    same = [ParametricEquation(name=f"biso{i}", target=f"phases.0.atoms.{i}.biso",
-                               basis="expression", expression="b0 + k*T") for i in (0, 1)]
+    same = [ParametricEquation(name=f"biso{i}", target=f"phases.0.atoms.{label}.biso",
+                               basis="expression", expression="b0 + k*T") for i, label in enumerate(("La", "B"))]
     mt = MultiParameterTable(s, _lab6_instruments(3), coordinates=_coords(300.0, 400.0, 500.0),
                              parametric=same, variables={"b0": Parameter(value=0.4),
                                                          "k": Parameter(value=1e-3)})
     assert mt.sharing.is_shared("vars.b0") and mt.sharing.is_shared("vars.k")
     for t, temp in zip(mt.tables, (300.0, 400.0, 500.0), strict=True):
         values = t.decode(t.x0())
-        assert values["phases.0.atoms.0.biso"] == values["phases.0.atoms.1.biso"]
-        assert values["phases.0.atoms.0.biso"] == pytest.approx(0.4 + 1e-3 * temp, rel=1e-14)
+        assert values["phases.0.atoms.La.biso"] == values["phases.0.atoms.B.biso"]
+        assert values["phases.0.atoms.La.biso"] == pytest.approx(0.4 + 1e-3 * temp, rel=1e-14)
 
 
 # -- the joint table's wiring ------------------------------------------------
@@ -632,7 +632,7 @@ def test_per_pattern_starting_structures_differ_only_where_a_path_is_per_histogr
     other.phases[0].scale.value = 7.0
     MultiParameterTable([start(4.15), other], _lab6_instruments(2))
     # a shared value may not, and the refusal names the path and the pattern
-    with pytest.raises(ValueError, match=r"disagree on phases.0.atoms.0.biso.*pattern 1"):
+    with pytest.raises(ValueError, match=r"disagree on phases.0.atoms.La.biso.*pattern 1"):
         MultiParameterTable([start(4.15), start(4.15, biso=0.7)], _lab6_instruments(2))
     with pytest.raises(ValueError, match="disagree on phases.0.cell.a"):
         MultiParameterTable([start(4.15), start(4.17)], _lab6_instruments(2))
@@ -650,17 +650,14 @@ def _start_with(edit) -> rx.Structure:
 
 
 @pytest.mark.parametrize("edit, where", [
-    (lambda ph: setattr(ph, "preferred_orientation",
-                        rx.schemas.structure.PreferredOrientation(axis=(1, 1, 1))),
-     "phases.0.preferred_orientation"),
     (lambda ph: setattr(ph, "extinction", Parameter(value=10.0, min=0.0)),
      "phases.0.extinction"),
     (lambda ph: ph.restraints.append(
-        rx.schemas.structure.BondRestraint(atom_i=0, atom_j=1, target=3.0, sigma=0.01)),
+        rx.schemas.structure.BondRestraint(atom_i="La", atom_j="B", target=3.0, sigma=0.01)),
      "phases.0.restraints"),
     # a declared Z is the QPA's formula unit: two starts, two mol % (WP-1340)
     (lambda ph: setattr(ph, "formula_units", 2), "phases.0.formula_units"),
-], ids=["texture-declared", "extinction-declared", "restraint", "formula-units"])
+], ids=["extinction-declared", "restraint", "formula-units"])
 def test_per_pattern_starts_must_agree_beyond_their_parameters(edit, where):
     """One model with different values: a field that is not a parameter and
     shapes a shared column is the model's, and two starts that disagree there
@@ -679,12 +676,12 @@ def test_two_texture_axes_under_one_r_column_are_refused():
         return edit
     with pytest.raises(ValueError, match=r"phases\.0\.preferred_orientation\.axis"):
         MultiParameterTable([_start_with(axis((0, 0, 1))), _start_with(axis((1, 1, 1)))],
-                            _lab6_instruments(2))
-    # each pattern its own r: the axes may differ, as GSAS-II keeps texture
-    # per pattern
+                            _lab6_instruments(2),
+                            sharing=SharingMap(shared=["phases.*.preferred_orientation.*"]))
+    # each pattern its own r, the default: the axes may differ, as GSAS-II
+    # keeps texture per pattern
     MultiParameterTable([_start_with(axis((0, 0, 1))), _start_with(axis((1, 1, 1)))],
-                        _lab6_instruments(2),
-                        sharing=SharingMap(per_histogram=["phases.*.preferred_orientation.*"]))
+                        _lab6_instruments(2))
     # a phase's name is a label, its particle radius never enters the fit, and
     # a parameter's bounds and vary flag are not the model's: none is refused
     def label_and_bounds(ph):
@@ -713,8 +710,7 @@ def test_a_texture_term_one_start_leaves_out_is_a_value_not_a_model():
         ph.texture = SphericalHarmonicTexture(order=4, coefficients={
             n: Parameter(value=0.01 * (k + 1)) for k, n in enumerate(reversed(names))})
 
-    MultiParameterTable([_start_with(bare), _start_with(fitted)], _lab6_instruments(2),
-                        sharing=SharingMap(per_histogram=["phases.*.texture.*"]))
+    MultiParameterTable([_start_with(bare), _start_with(fitted)], _lab6_instruments(2))
 
 
 def test_a_dependent_the_coefficients_put_out_of_range_is_named():
@@ -1111,7 +1107,7 @@ def test_a_stored_result_names_the_patterns_each_equation_took():
             parametric=[
                 ParametricEquation(name="a", target="phases.0.cell.a", basis="polynomial",
                                    terms=[[], ["T"]], where="T >= 500"),
-                ParametricEquation(name="B", target="phases.0.atoms.0.biso",
+                ParametricEquation(name="B", target="phases.0.atoms.La.biso",
                                    basis="constant")]),
         coordinates=coords)
     assert result.status == "converged"
@@ -1946,7 +1942,7 @@ def _pawley_joint(n: int, *, seed: int = 0, tt_max: float = 24.0):
     s, ins = _start_models()
     ref = _Probe(s, [ins] * n, coordinates=coords,
                  declare=rx.Declaration(shared=_RAMP_SHARED, parametric=[equation]))
-    result = ref.fit(patterns, mode="pawley", telemetry=False)
+    result = ref.fit(patterns, mode="pawley", telemetry=False, plan="mccusker_default")
     return ref, result, truth
 
 
@@ -1982,8 +1978,12 @@ def test_a_pawley_joint_fit_shares_a_parametric_cell():
     # no fraction off a force-fixed scale, the single Pawley fit's rule
     assert all(result.for_pattern(h).qpa is None for h in range(n))
     # the Pawley findings are each pattern's own, never the fit's
-    assert not {d.code for d in result.diagnostics} & {
-        "PAWLEY_OVERLAP_UNRESOLVED", "PAWLEY_OFF_DATA_RIDGED"}
+    assert "PAWLEY_OFF_DATA_RIDGED" not in {d.code for d in result.diagnostics}
+    assert result.overlap_groups is None
+    for h, b in enumerate(blocks):
+        rows = result.patterns[h].overlap_groups
+        assert [g.stderr for g in rows] == b.group_sum_stderr
+        assert result.for_pattern(h).overlap_groups == rows
 
 
 def test_a_pawley_joint_stage_drops_what_it_cannot_fit(monkeypatch):
@@ -2046,15 +2046,15 @@ def test_a_joint_fit_refuses_what_an_intensity_model_cannot_fit():
     s, ins = _start_models()
     ref = JointRefinement(s, [ins, ins])
     with pytest.raises(NotImplementedError, match="mode='pawley'"):
-        ref.fit([dummy, dummy], mode="lebail")
+        ref.fit([dummy, dummy], mode="lebail", plan="mccusker_default")
     alone = JointRefinement(s, [ins, ins], declare=rx.Declaration(per_pattern=["phases.*"]))
     with pytest.raises(NotImplementedError, match="2 single Pawley fits"):
-        alone.fit([dummy, dummy], mode="pawley")
+        alone.fit([dummy, dummy], mode="pawley", plan="mccusker_default")
     on_b = JointRefinement(
         s, [ins, ins], coordinates=_coords(300.0, 400.0),
-        declare=rx.Declaration(parametric=[_equation(target="phases.0.atoms.0.biso")]))
-    with pytest.raises(ValueError, match="force-fixes phases.0.atoms.0.biso"):
-        on_b.fit([dummy, dummy], mode="pawley")
+        declare=rx.Declaration(parametric=[_equation(target="phases.0.atoms.La.biso")]))
+    with pytest.raises(ValueError, match="force-fixes phases.0.atoms.La.biso"):
+        on_b.fit([dummy, dummy], mode="pawley", plan="mccusker_default")
 
 
 @pytest.mark.slow

@@ -102,6 +102,7 @@ from .base import (
     ScanInfo,
     ascending,
     check_axis,
+    fixed_incidence,
     head,
     pattern_data,
     require_scan,
@@ -277,6 +278,13 @@ def _unpack(fmt: str, buf: bytes, at: int, *, path: Path, what: str) -> tuple:
             "bytes claim") from None
 
 
+def _written(value: float) -> float:
+    """A float32 as the shortest decimal that names it: 0.2 s, not the
+    0.20000000298 s its four bytes hold, which a rate of 1e6 counts per second
+    turns into 0.003 counts."""
+    return float(str(np.float32(value)))
+
+
 def _text(buf: bytes, at: int, length: int) -> str:
     """A fixed-width NUL-padded field, decoded permissively.
 
@@ -340,10 +348,12 @@ def _v4_axis(scan_type: str, drives: tuple[_Drive, ...], start: float) -> _Axis:
     is the one both pick out.  A ``Locked Coupled`` scan moves θ and 2θ together
     and the flagged record is ``2Theta``, whose 10.0° is the start angle while
     ``Theta`` sits at 5.0 — so the position test is what separates the abscissa
-    from the drives that merely moved.
+    from the drives that merely moved.  The position test is absolute, 1e-6°
+    with no relative term, so a flagged drive near the start but not at it
+    leaves the answer to the scan type (WP-2006 Ruling 5).
     """
     candidates = [d for d in drives
-                  if d.flag and np.isclose(d.position, start, atol=1e-6)]
+                  if d.flag and np.isclose(d.position, start, rtol=0.0, atol=1e-6)]
     if len(candidates) != 1:
         # fall back to what the file calls the *kind* of scan.  Less specific —
         # it names the coupling rather than the axis — but it is a statement the
@@ -402,7 +412,8 @@ def _read_v4_range(buf: bytes, marker: int, *, path: Path) -> _Range:
 
     # milliseconds, and a scan whose step time is zero or absurd tells us nothing
     # about its counting statistics — so no counting time rather than a wrong one
-    time_s = step_time_ms / 1000.0 if 0.0 < step_time_ms < 1e9 else None
+    time_s = (_written(step_time_ms) / 1000.0 if 0.0 < step_time_ms < 1e9
+              else None)
     return _Range(axis=_v4_axis(scan_type, drives, start), label=scan_type,
                   start=start, step=step, n_points=n_points, count_time_s=time_s,
                   generator_kv=kv, generator_ma=ma, wavelength=wavelength,
@@ -635,7 +646,8 @@ def _read_v3(buf: bytes, *, path: Path) -> _File:
         ranges.append(_Range(
             axis=_v3_axis(code), label=_V3_SCAN_CODES.get(code, "?"),
             start=start, step=step, n_points=n_points,
-            count_time_s=step_time if 0.0 < step_time < 1e6 else None,
+            count_time_s=(_written(step_time) if 0.0 < step_time < 1e6
+                          else None),
             datum_size=record_len, data_at=data_at, end=end,
             two_theta_at=4 if varying & 1 else None,
             wavelength=wavelength,
@@ -748,6 +760,9 @@ def read_bruker_raw(path: str | Path, *, scan: int | None = None,
         wavelength_alpha2=alpha2,
         goniometer_radius_mm=parsed.goniometer_radius_mm,
         count_time_s=found.count_time_s,
+        **fixed_incidence(found.label.strip().lower() == "detector scan", path=p,
+                          field=f"scan type {found.label.strip()}",
+                          diagnostics=diagnostics),
         # v3 only: v4 range headers carry no such field.  It was parsed and
         # dropped until WP-1110, so an agent on a 68-pattern in-situ reel read
         # ``_Range.temperature_k`` off this module's private ``_parse`` to

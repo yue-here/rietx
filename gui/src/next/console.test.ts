@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   EVENT_CAP, LINE_CAP, LINE_KINDS, clock, copyText, entries, eventLine, foldSummary, makeLine,
-  pieces, pushLine, serverScript, sessionScript, sharedSay, stageScript, structureScript, type Line,
+  pieces, planScript, pushLine, serverScript, sessionScript, sharedSay, stageScript, structureScript, type Line,
   type LineKind,
 } from "./console";
 
@@ -72,10 +72,18 @@ describe("the runnable forms", () => {
       'ref.edit(structure=rx.Structure.model_validate_json("{\\"phases\\":[]}"))');
   });
 
+  it("carry the plan Refine ticked ran, and its one stage where nothing was ticked", () => {
+    const plan = { stages: [{ name: "scale_bkg", turn_on: ["vars.s"] }] };
+    expect(planScript(plan)).toBe(
+      `p.fit(plan=rx.PlanSpec.model_validate_json(${JSON.stringify(JSON.stringify(plan))}))`);
+    expect(planScript(plan, false)).toMatch(/, staged=False\)$/);
+    expect(planScript(undefined)).toBe(stageScript({ name: "cycle", turn_on: [] }));
+  });
+
   it("repeat a server's echo only on a bound receiver with nothing elided", () => {
     expect(serverScript("ref.set_values({'a': 1.0})")).toBeUndefined();
     expect(serverScript("p.doc.mode = 'lebail'")).toBeUndefined();
-    expect(serverScript("p.doc.plan = rx.PlanSpec(…3 stage(s))")).toBeNull();
+    expect(serverScript("p.doc.plan = rx.PlanSpec(stages=[...])")).toBeNull();
     expect(serverScript("session.move_peak(2, 31.4)")).toBeNull();
   });
 });
@@ -99,7 +107,8 @@ describe("every writer under next/", () => {
     const literal = calls.filter(({ args }) => /^"call", [`"']/.test(args));
     const unbound = literal.filter(({ args }) => {
       const text = args.slice('"call", '.length + 1);
-      return !/^(p|ref|rx)\.|^p = rx\.Project\.open/.test(text) && !args.includes("null");
+      return !/^(p|ref|rx)\.|^p = rx\.Project\.open/.test(text)
+        && !/\bnull\b|(structure|instrument|models)Script\(/.test(args);
     });
     expect(unbound).toEqual([]);
   });
@@ -198,6 +207,15 @@ describe("a line's drawing", () => {
                    makeLine("comment", "# x"), makeLine("call", "ref.hold('a')")];
     expect(copyText(lines)).toBe("p.fit()\nref.hold('a')\n");
     expect(copyText([])).toBe("");
+    // `...` stands for a plan or a model, which the runnable form holds (WP-2140)
+    const shown = "p.fit(plan=rx.PlanSpec(stages=[...]))  # the ticked parameters";
+    const run = 'p.fit(plan=rx.PlanSpec.model_validate_json("{}"))';
+    expect(copyText([makeLine("call", shown, run)])).toBe(run + "\n");
+    // a line on a model the preamble does not bind is copied as the edit it stands for
+    const edit = structureScript({ phases: [] });
+    expect(copyText([makeLine("call", 'structure.phases[0].name = "a"', edit)])).toBe(edit + "\n");
+    // a comment that stands for an act is copied as the act
+    expect(copyText([makeLine("comment", "# aniso on", edit), makeLine("comment", "# x")])).toBe(edit + "\n");
   });
 });
 
@@ -210,6 +228,7 @@ describe("the session as a script", () => {
       call("ref.set_values({\"a\": 1})"),
       call("ref.run_stage(...)", "p.run_stage(rx.StageSpec.model_validate_json(\"{}\").to_stage())"),
       makeLine("comment", "# view kept", undefined, 0),
+      makeLine("comment", "# aniso on", 'ref.edit(structure=1)', 0),
     ], "/w/fap.rex", new Date(2026, 10, 22));
     const lines = text.split("\n");
     expect(lines[0]).toBe("# fap: the rietx GUI session of 2026-11-22, as a script.");
@@ -218,8 +237,10 @@ describe("the session as a script", () => {
     // the Console's opening lines are the preamble's; a comment line is no call
     expect(text).not.toContain('Project.open("/w/fap.rex")');
     expect(text).not.toContain("view kept");
+    // unless it carries a call
     expect(text.endsWith('ref.set_values({"a": 1})\n'
-      + 'p.run_stage(rx.StageSpec.model_validate_json("{}").to_stage())\n\np.save()\n')).toBe(true);
+      + 'p.run_stage(rx.StageSpec.model_validate_json("{}").to_stage())\n'
+      + 'ref.edit(structure=1)\n\np.save()\n')).toBe(true);
     expect(text).not.toContain("steps are comments");
   });
 

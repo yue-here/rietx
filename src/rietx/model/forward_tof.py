@@ -111,13 +111,18 @@ from typing import ClassVar
 
 import numpy as np
 
+from .. import _atom_paths
 from ..backend import get_backend
 from ..crystallography.lattice import cell_volume, d_spacings
 from ..crystallography.structure_factor import (
     compile_phase_sites,
     structure_factors_squared,
 )
-from ..crystallography.symmetry import generate_reflections
+from ..crystallography.symmetry import (
+    _refuse_large_range,
+    generate_reflections,
+    resolve_group,
+)
 from ..schemas.instrument import HUMP_FIELDS, Instrument, TOFSource
 from ..schemas.pattern import (
     IntensityBasis,
@@ -126,7 +131,7 @@ from ..schemas.pattern import (
     require_intensity_basis,
 )
 from ..schemas.structure import Structure
-from .absorption import cylinder_absorption
+from .absorption import CYLINDER_MU_R_MAX, cylinder_absorption
 from .extinction import sabine_extinction
 from .forward import (
     CompiledPhase,
@@ -281,9 +286,8 @@ def sample_broadening_terms(ip: int, values: dict[str, float]) -> tuple:
     ``neutron_tof`` table ``lor_size`` holds K/L in Å⁻¹ and ``gauss_size``
     its square in Å⁻², the d-space form
     (:func:`~rietx.model.profiles.caglioti.apparent_size_from_d_size_coefficient`).
-    A joint fit sharing one size column between a bank and a scan has to
-    convert between the two units; that fit is not written yet, and
-    ``JointRefinement`` refuses a bank by name.
+    A joint fit sharing one size column between a bank and a scan converts
+    between the two units by (180/π)·λ (``params.multi.size_unit``, T-5c).
 
     The Gaussian pair are **variances** in both arms' units and are handed on
     as variances: (K/L)² in Å⁻² and (Δd/d)², which is what
@@ -422,6 +426,11 @@ class CompiledTOFModel:
     #: outside it at the other.
     mu_r_range: tuple[float, float] | None = None
 
+    #: The latest whole µs a fitted range may end at with µR inside the Rouse
+    #: domain.  ``None`` with the correction off, where the range is inside
+    #: already, and where ending there leaves too few channels to fit.
+    mu_r_domain_end: float | None = None
+
     #: Which σ rule weighted the fitted channels, counted over this compile's
     #: own window (``PatternData.sigma_rule``, WP-1952), as on
     #: ``CompiledModel``: what ``RefinementResult.sigma_rule`` carries.  ``None``
@@ -460,6 +469,10 @@ class CompiledTOFModel:
     #: tolerance a stage **ran** at, read off the model it ran on.
     lorentz_window_tol: float | None = None
 
+    #: The slack in µs a caller declared for every window side, or ``None`` for
+    #: the per-reflection default, so a later compile can take the same.
+    window_slack_us: float | None = None
+
     restraints: object | None = None
     restraint_weight_scale: float = 1.0
     #: Pawley is not wired on this arm (see :func:`compile_tof_model`); the
@@ -486,7 +499,7 @@ class CompiledTOFModel:
     #: constant-wavelength model is untouched and its columns are unchanged.
     analytic_jacobian: ClassVar[bool] = False
     #: A white beam is a continuum: there is no line list and no primary λ.
-    #: Empty rather than absent, because ``_longest_line_wavelength`` reads it
+    #: Empty rather than absent, because ``_main_line_wavelength`` reads it
     #: with ``getattr(..., ()) or ()`` and answers "this source states no
     #: wavelength", which is the true answer.
     line_wavelengths: ClassVar[tuple[float, ...]] = ()
@@ -516,6 +529,7 @@ class CompiledTOFModel:
     #: a *frozen scalar* correction ran, and on this arm none did.
     mu_r: ClassVar[float] = 0.0
     mu_t: ClassVar[None] = None
+    automatic_slit: ClassVar[bool] = False
     roughness: ClassVar[None] = None
     radius_mm: ClassVar[None] = None
     #: **Deliberately not one of the constant-wavelength geometry kinds.**  The
@@ -894,9 +908,7 @@ class CompiledTOFModel:
         else:
             # ⟨|F|²⟩ **before** the Lorentz factor and before the per-channel
             # spectrum and width factors ``phase_component`` applies.
-            f2 = structure_factors_squared(
-                cp.reflections.hkl, d, cp.sites,
-                *self._site_values(ip, values, cell))
+            f2 = self._nuclear_f2(ip, d, values, cell)
             mult = xp.asarray(cp.reflections.multiplicity, dtype=np.float64)
             intensity = (values[f"phases.{ip}.scale"] * mult * f2
                          * self.lorentz(d))
@@ -921,6 +933,22 @@ class CompiledTOFModel:
                     self.two_theta_bank_deg,
                     values[f"phases.{ip}.extinction"], neutron=True)
         return [(pos, alpha, beta, sigma, gamma, intensity)]
+
+    def _nuclear_f2(self, ip: int, d, values: dict[str, float], cell: tuple):
+        """⟨|F|²⟩ of every reflection of phase ``ip``: the one structure-factor
+        call :meth:`phase_peaks` multiplies into the intensity, and the one the
+        reflection table reads (issue #1985).
+
+        The name and signature are
+        :meth:`rietx.model.forward.CompiledModel._nuclear_f2`'s.  Nothing is
+        masked here, because a bank refuses both reasons the
+        constant-wavelength twin masks: a propagation vector and a magnetic
+        phase (:func:`compile_tof_model`).
+        """
+        cp = self.phases[ip]
+        return structure_factors_squared(
+            cp.reflections.hkl, d, cp.sites,
+            *self._site_values(ip, values, cell))
 
     def _site_values(self, ip: int, values: dict[str, float], cell: tuple):
         """(xyz, occ, biso, U^ij, a*) for the structure-factor call.
@@ -1153,6 +1181,12 @@ class CompiledTOFModel:
 # ----------------------------------------------------------------------
 # compilation
 # ----------------------------------------------------------------------
+def _list_margin(tof_max: float) -> float:
+    """How far (µs) past each end of a fitted range ending at ``tof_max`` the
+    reflection list runs, so a peak whose tail reaches the data is modelled."""
+    return max(WINDOW_MIN_US, WINDOW_SLACK_FRAC * tof_max) * 4.0
+
+
 def compile_tof_model(structure: Structure, instrument: Instrument,
                       pattern: PatternData, *, mode: Mode = "rietveld",
                       tof_limits: tuple[float, float] | None = None,
@@ -1230,6 +1264,7 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
              "no 2θ axis to place them on. Use a Chebyshev background on a "
              "time-of-flight bank.")
     require_intensity_basis(pattern, "compile_tof_model()")
+    structure._refuse_unstated_moment_ions()
     _require(restraint_weight_scale >= 0.0,
              f"restraint_weight_scale must be >= 0 "
              f"(got {restraint_weight_scale})")
@@ -1291,6 +1326,13 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
              "constant-wavelength line (WP-2351), and a time-of-flight bank's "
              "line carries its own rise and decay exponentials (profile_tof). "
              "Remove the tail_extent equation.")
+    # a row on the structure's own list (WP-1942) is refused as a phase's is
+    _require(not structure.restraints,
+             f"compile_tof_model(): the structure's restraints list holds "
+             f"{len(structure.restraints)} soft restraint(s) across phases "
+             f"and this arm does not assemble the restraint rows yet, so the "
+             f"fit would not be held to them. Remove them from the structure "
+             f"being fitted (structure.restraints = []) to fit this bank.")
     for ip, phase in enumerate(structure.phases):
         _require(phase.preferred_orientation is None,
                  f"compile_tof_model(): phases.{ip} declares preferred "
@@ -1401,7 +1443,21 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
         why = (f"; {sigma_rule.n_nonpositive_excluded} of them were left out "
                "because their σ is zero or below (nonpositive_sigma='exclude'), "
                "so set nonpositive_sigma='poisson' or sigma=None to weight them")
-    _require(len(tof) >= 10, f"fewer than 10 points remain in the fit range{why}")
+    if (tof_limits is not None and x_all.size
+            and (tof_limits[1] < x_all.min() or tof_limits[0] > x_all.max())):
+        # a caller who wrote degrees misses the bank altogether: say the unit
+        # and where the bank's channels are, so the next call can be written
+        # (#2135's review, item 5).  Asked of the window and not of the count:
+        # a window in µs that holds too few channels is already in the right
+        # unit, and what it needs is to be wider (#2175's review)
+        why += (f". tof_limits are flight "
+                f"times in µs, so {tuple(tof_limits)} was read as "
+                f"{tof_limits[0]:g} to {tof_limits[1]:g} µs, and this bank's "
+                f"channels run from {float(x_all.min()):g} to "
+                f"{float(x_all.max()):g} µs. Pass tof_limits in µs "
+                f"inside that range")
+    fewest = 10                                 # channels, as compile_model asks
+    _require(len(tof) >= fewest, f"fewer than {fewest} points remain in the fit range{why}")
     tof_min, tof_max = float(tof[0]), float(tof[-1])
 
     # W(T), and only where the *pattern* says one is owed.  Measured on the
@@ -1447,9 +1503,14 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
     # calibration.  Widened by the window slack so a reflection just outside the
     # ends still gets a (possibly empty) window rather than being absent from
     # the list: a peak whose tail reaches into the data must be modelled.
-    edge = max(WINDOW_MIN_US, WINDOW_SLACK_FRAC * tof_max) * 4.0
+    edge = _list_margin(tof_max)
+
+    def list_d_min(start: float) -> float:
+        """The list's d_min for a fitted range that starts at ``start`` µs."""
+        return float(src.d_from_tof(max(start - edge, 1e-6)))
+
     d_hi = float(src.d_from_tof(tof_max + edge))
-    d_lo = float(src.d_from_tof(max(tof_min - edge, 1e-6)))
+    d_lo = list_d_min(tof_min)
     _require(d_hi > d_lo > 0.0,
              f"compile_tof_model(): the fitted window {tof_min:.1f}-"
              f"{tof_max:.1f} µs maps to d = {d_lo:.4g}-{d_hi:.4g} Å under this "
@@ -1468,13 +1529,40 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
     _require(lorentz_tol is None or 0.0 < lorentz_tol < 0.5,
              f"compile_tof_model(): lorentz_window_tol = {lorentz_window_tol!r} "
              f"is a per-side fraction of a peak's area and must lie in (0, 0.5).")
+    # in the bank's words: the λ and 2θ passed below are stand-ins (#2173).
+    # The times are the range's start, the number crop takes; the list starts
+    # the margin above earlier
+    _refuse_large_range(
+        [(phase.cell.lengths_angles(), 1) for phase in structure.phases],
+        d_lo, list_d_min, math.floor(tof_min), math.floor(tof[-fewest]),
+        f"t={tof_min:.6g} µs on this bank, less {min(edge, tof_min):.4g} µs "
+        f"for a peak that starts before the range",
+        wrong="the bank's DIFC, DIFA or TZERO",
+        fix=lambda start: (
+            f"Start the range at {start} µs or later, with the same end "
+            f"(PatternData.crop or excluded_regions, both in µs here), which "
+            f"makes d_min larger, or use a smaller cell."),
+        none_fits=(
+            f"No later start that keeps {fewest} channels of the fitted range makes "
+            f"the list short enough, so the cell is the likely fault: it is "
+            f"collapsed or mis-scaled. Otherwise the bank's DIFC, DIFA or TZERO is "
+            f"wrong" + ("." if tof_max >= x_all[-1] else
+                        f", or the range ends too early: at {tof_max:.6g} µs, where "
+                        f"the pattern runs to {float(x_all[-1]):.6g} µs.")))
+
     phases: list[CompiledPhase] = []
     flat_windows: list[tuple[np.ndarray, np.ndarray]] = []
     for ip, phase in enumerate(structure.phases):
         cell = phase.cell.lengths_angles()
-        refl = generate_reflections(phase.space_group, cell, lam_gen,
-                                    two_theta_max=180.0,
-                                    two_theta_min=tt_gen_min)
+        # The phase's own operation list when it carries one, through the one
+        # place the choice is made (``resolve_group``): a child cell whose
+        # bracketed label no symbol generates has its absences and
+        # multiplicities in the list, as ``compile_model`` and the site orbits
+        # (``compile_phase_sites``) already read them.  ``None`` is the label's
+        # group, the same object as before.
+        refl = generate_reflections(
+            resolve_group(phase.space_group, phase.symmetry_operations), cell,
+            lam_gen, two_theta_max=180.0, two_theta_min=tt_gen_min)
         # A time-of-flight bank scatters off the same nuclei a constant-
         # wavelength neutron bank does, so the neutron scattering-length table
         # is the one that resolves — the branch T-1 already widened in
@@ -1597,7 +1685,8 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
         i1[~valid] = 0
         win[0, :, 0], win[0, :, 1] = i0, i1
 
-        cp = CompiledPhase(reflections=refl, sites=sites, win=win,
+        cp = CompiledPhase(reflections=refl, sites=sites,
+                           atom_bases=_atom_paths.bases(ip, phase.atoms), win=win,
                            fcj_n=np.zeros((1, n), dtype=np.int64))
         # The same off-state gate ``compile_model`` uses, and for the same
         # reason: ext = 0 makes Sabine's E exactly 1.0 in floating point, so a
@@ -1666,12 +1755,24 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
     # one exactly, which overstates the span by the window slack — a few parts
     # in a thousand, and in the safe direction for a domain warning.
     if absorption_terms is None:
-        mu_r_range = None
+        mu_r_range = mu_r_domain_end = None
     else:
         a_mu, b_mu = absorption_terms
         s_bank = math.sin(theta_bank)
         mu_r_range = (a_mu * 2.0 * d_lo * s_bank + b_mu,
                       a_mu * 2.0 * d_hi * s_bank + b_mu)
+        mu_r_domain_end = None
+        if mu_r_range[0] < CYLINDER_MU_R_MAX < mu_r_range[1]:
+            reach = float(src.tof_from_d(
+                (CYLINDER_MU_R_MAX - b_mu) / (a_mu * 2.0 * s_bank)))
+            # the end whose own list stops at ``reach``: each pass shrinks the
+            # error by the margin's slope, under 0.01
+            end = reach
+            for _ in range(8):
+                end = reach - _list_margin(end)
+            end = float(math.floor(end))
+            if np.count_nonzero(tof <= end) >= fewest:
+                mu_r_domain_end = end
     return CompiledTOFModel(
         intensity_basis=pattern.intensity_basis, channel_width=channel_width,
         tof=tof, y_obs=y_obs, sigma=sigma, tof_min=tof_min, tof_max=tof_max,
@@ -1684,6 +1785,7 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
         profile_kind=profile_kind,
         spectrum_itype=spectrum_itype, spectrum_paths=spectrum_paths,
         absorption_terms=absorption_terms, mu_r_range=mu_r_range,
+        mu_r_domain_end=mu_r_domain_end,
         sigma_rule=sigma_rule,
         reader_notes=tuple(pattern.diagnostics),
         sigma_measured=pattern.sigma is not None,
@@ -1693,6 +1795,8 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
         lorentz_window_tol=(None if profile_kind == "gaussian"
                             else TOF_WINDOW_AREA_TOL if lorentz_tol is None
                             else lorentz_tol),
+        window_slack_us=(None if window_slack_us is None
+                         else float(window_slack_us)),
     )
 
 

@@ -105,12 +105,14 @@ export const stepped = (index: number, delta: number, n: number) =>
   Math.min(Math.max(index + delta, 0), Math.max(n - 1, 0));
 
 /** The graph title's second half: the coordinate, the place, then the fit's
- *  Rwp, "fitting…" or "not fitted". */
+ *  Rwp, "fitting…", "failed" where every attempt on it raised, or "not
+ *  fitted" where none was made. */
 export function subText(x: number | null | undefined, index: number, n: number,
-                        rwp: number | null | undefined, fitting: boolean, axis = ""): string {
+                        rwp: number | null | undefined, fitting: boolean, axis = "",
+                        failed = false): string {
   const at = `${x == null ? "" : `at ${coordText(x, axis)}, `}${index + 1} of ${n}`;
   if (rwp != null) return `${at}, Rwp ${(rwp * 100).toFixed(2)} %`;
-  return `${at}, ${fitting ? "fitting…" : "not fitted"}`;
+  return `${at}, ${fitting ? "fitting…" : failed ? "failed" : "not fitted"}`;
 }
 
 /** Whether a packed curves payload carries a fit: its header's `fitted`. */

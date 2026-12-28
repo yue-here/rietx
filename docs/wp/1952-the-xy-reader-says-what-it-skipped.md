@@ -1,9 +1,8 @@
 # WP-1952 — the xy reader says what it skipped
 
-Milestone: unscheduled · Status: 🔄 2026-12-02 — counts warning and the TEMP decision merged (PR #1659); the pdCIF naming remains, with or after WP-1933's sniff
+Milestone: unscheduled · Status: ✅ 2026-12-25 — the column reader reports the lines it skipped, refuses a decimal comma, honours a stated σ and names a powder CIF it cannot read as columns
 Track: What fires, and what stays silent
 Depends on: —
-Priority: P3 2026-10-11 — a decimal-comma file reads as a different pattern with no word, and a dropped mid-file row goes unreported; a fine step usually trips the duplicate-2θ refusal, and the reporter keeps their own reader
 
 ## Goal
 
@@ -68,10 +67,6 @@ and headers) apart from a separate CSV importer for comma, tab and
 semicolon data (GSAS-II documentation, *Importers*). Read from its
 documentation only.
 
-### Inherited
-
-- **2026-11-08, from the issue triage (#1449): a pdCIF reaching this reader.** An IUCr `.rtv` profile is a pdCIF that `pdcif`'s suffix test misses, so it lands here and its `_pd_proc_point_id` column becomes 2θ (reproduced at `63d7c120a`). The issue is placed in [1933](1933-the-cif-module-beyond-the-structure-block.md)'s Inherited, which owns the sniff. The part that is this WP's: when a file opens with a `data_` block and a `loop_` of `_pd_` items, the refusal (task 3) or a report names pdCIF rather than a 2θ unit. Build it with 1933's sniff, or after it, since a content sniff above `xy` would leave this reader meeting a pdCIF only when the sniff misses.
-
 ## Non-goals
 
 - A CSV reader (a new format entry, if the decision below wants one).
@@ -121,10 +116,14 @@ documentation only.
       `temperature_k`, the one the manual names, and the others are not
       surfaced (`io/CLAUDE.md` § Metadata). No code change; the evidence is
       in `io/formats/xy.py`'s docstring and a test on two D1B files.
-- [ ] The pdCIF naming (Inherited, issue #1449): a file that opens with a
-      `data_` block and a `loop_` of `_pd_` items is refused, or reported,
-      as a pdCIF in place of a 2θ unit. Build it with WP-1933's content
-      sniff or after it.
+- [x] The pdCIF naming, the profiles the reader can read (issue #1449): a file of any
+      suffix that opens with `data_` and has one loop of a 2θ and an intensity item is
+      read by `pdcif` (`io/formats/pdcif.py::_looks_pdcif`, PR #2558).
+- [x] The pdCIF naming, the rest: a time-of-flight or fixed-step pdCIF, or one whose loop
+      starts past 64 kB, still reaches this reader under a suffix other than `.cif`.
+      Where `xy` already refuses such a file, its message can name pdCIF. Refusing one it
+      reads today as columns is Yue's trigger (docs/rulings.md, 2026-12-22). *(2026-12-25: the
+      message names it. What is read or refused is the same.)*
 
 ## Acceptance
 
@@ -144,6 +143,57 @@ same arrays and no new diagnostic.
 - Issue #1448, fixed by PR #1541.
 
 ## Handover log
+
+### 2026-12-25 — the refusal of a powder CIF with no columns names it (ghostshift runner)
+
+A powder CIF saved as `.txt` that holds no row of two numbers was refused with "no line reads as
+a row of numbers". The refusal now says that the file is a powder CIF, by its first `_pd_` item, and
+what to do: rename it to `.cif` if one loop holds 2θ and the intensity, else export it as columns.
+rietx reads no fixed-step or time-of-flight powder CIF.
+
+- *Unchanged.* What is read and what is refused. A time-of-flight powder CIF with plain numbers in its
+  loop still reads as columns under `.txt`, and is then refused for an axis past 180°. Refusing it
+  sooner, as a CIF, is Yue's call (docs/rulings.md, 2026-12-22), and nobody has asked for it.
+- *Test.* `tests/test_readers_robust.py::test_a_powder_cif_with_no_columns_is_named_as_one`: a fixed-step
+  file, a time-of-flight file with esds in parentheses, and a structure CIF, which is not called one.
+
+*Next*: none. Every task is done, so this WP is closed. Branch `small-fixes-b-1225`, no PR of its own.
+
+### 2026-12-23 — a pdCIF profile is recognised by its content (PR #2558, ghostshift runner)
+
+A powder CIF saved as `.rtv`, the suffix IUCr journals use for deposited profiles, or as
+`.txt`, now reads like the same file named `.cif`. Before, the plain-column reader took its
+point number as 2θ and its 2θ as the intensity.
+
+- *Built.* `_looks_pdcif` reads the first 64 kB. The first line that is no comment opens
+  `data_`, and one `loop_` names a 2θ and an intensity item the reader takes. `.rtv` joins
+  the format's `extensions`. gemmi stops at a byte-order mark, so such a file goes through
+  `read_string`. `xy.py` is untouched, since PR #2545 edits it.
+- *Measured.* The issue's snippet reads 5.00, 5.01, 5.02 with y₀ = 1000 under `.rtv`, `.txt`
+  and `.cif`. Of 3 967 tracked files, only `.cif` files match the content rule.
+- *Settled by Claude under* `io/CLAUDE.md`'s *dispatch on content*, with a blind
+  `decision-check`. The first draft claimed a file that named the two items anywhere. The
+  check found that it would claim a fixed-step profile and then refuse it, so the claim
+  asks for one loop. No diagnostic: the tags name the columns, and `metadata["format"]`
+  says `pdcif`. Alternatives: claim any `_pd_` tag, which refuses files read today; an
+  info line; the suffix alone, which misses `.txt`.
+- *Generality.* Judged **holds**: "the case for acting is much stronger." Its thin points:
+  no real `.rtv` is in the suite, and a file with several blocks still reads the first
+  without a word, as a `.cif` does.
+- *The weight column.* The deposit the issue cites was refused and now reads. Its weight
+  column holds esds, so its σ comes out about 26 times too small. The same PR reports that
+  with `PATTERN_WEIGHT_SCALES_AS_ESD`. Yue ruled on 2026-12-23, "Warn and read it", asked what
+  rietx should do when a CIF's weight column looks like esds. That approves the code and its
+  slope bar of 1/4. [1933](1933-the-cif-module-beyond-the-structure-block.md)'s entry of the
+  same day has the measurements. With both halves done, the PR closes #1449.
+
+- *Tests*, for the whole of PR #2558 (macOS arm64, Python 3.12, `[dev]`), on the final code
+  with main merged in: fast 20 523 passed, 592 skipped, 36 xfailed and 1 failed, a line wrap in
+  WP-1933's entry that is fixed since. Main moved during that run and was merged again; the
+  related files and the lint steps were rerun on that tree. The
+  slow suite was not run, since no fit's numbers move.
+
+*Next*: the unticked half of the naming task. Then this WP closes.
 
 ### 2026-12-02 — PR #1659 merged, Inherited pruned (close-only, ghostshift runner)
 

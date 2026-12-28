@@ -70,10 +70,10 @@ def calibration():
     data = _pattern(*TRUE_SCALES, seed=1)
     s, ins = _models(a_lab6=4.1580, a_si=5.4295)
     pawley = Refinement(s, ins)
-    pawley.fit(data, mode="rietveld")
+    pawley.fit(data, mode="rietveld", plan="mccusker_default")
     hkl = pawley.extracted_phase("LaB6")
     held = Refinement(*_with(hkl))
-    result = held.fit(data, mode="rietveld")
+    result = held.fit(data, mode="rietveld", plan="mccusker_default")
     w = _truth(*TRUE_SCALES)
     cal = held.calibrate_cell_mass("LaB6", standard="Si",
                                    weighed={"LaB6": 100 * w[0], "Si": 100 * w[1]})
@@ -151,7 +151,7 @@ def test_eq9_returns_the_weighed_ratio_on_its_own_mixture(calibration):
 def test_the_calibrated_phase_measures_another_mixture(calibration, scales, seed):
     *_r, cal, _d = calibration
     ref = Refinement(*_with(cal.calibrated_phase))
-    result = ref.fit(_pattern(*scales, seed=seed), mode="rietveld")
+    result = ref.fit(_pattern(*scales, seed=seed), mode="rietveld", plan="mccusker_default")
     truth = _truth(*scales)
     assert result.qpa.structure_free_phases == []
     for ip, row in enumerate(result.qpa.phases):
@@ -347,7 +347,7 @@ def test_the_table_holds_only_what_the_data_measured():
     s.phases[0].preferred_orientation = PreferredOrientation(
         axis=(0, 0, 1), r=Parameter(value=0.85))
     ref = Refinement(s, ins)
-    ref.fit(data, mode="rietveld")
+    ref.fit(data, mode="rietveld", plan="mccusker_default")
     held = ref.extracted_phase("LaB6")
 
     off = np.asarray(ref._model.phases[0].off_data, dtype=bool)
@@ -364,6 +364,37 @@ def test_the_table_holds_only_what_the_data_measured():
         compile_model(s2, ins2, longer, mode="rietveld")
 
 
+def test_a_line_inside_an_excluded_region_has_no_row_in_the_table(tmp_path):
+    """The extracting fit held LaB6 (2 0 0) at its flat start, and the table
+    carried that as |F|².  It is left out now.  A refit under the same excluded
+    region draws it at zero, and one that fits those points is refused."""
+    full = _pattern(*TRUE_SCALES, seed=1)
+    gap = full.model_copy(update={"excluded_regions": [(42.5, 44.5)]})
+    s, ins = _models(a_lab6=4.1580, a_si=5.4295)
+    ref = Refinement(s, ins)
+    ref.fit(gap, mode="rietveld", plan="mccusker_default")
+    held = ref.extracted_phase("LaB6")
+    assert (2, 0, 0) not in held.extracted_intensities.hkl
+    assert (2, 1, 0) in held.extracted_intensities.hkl
+
+    s2, ins2 = _with(held)
+    model = compile_model(s2, ins2, gap, mode="rietveld")
+    k = [tuple(h) for h in model.phases[0].reflections.hkl.tolist()].index((2, 0, 0))
+    assert model.phases[0].f2_table[k] == 0.0
+    # drawn at zero and unknown: blank in the held phase's table, not 0
+    refit = Refinement(s2, ins2)
+    refit.fit(gap, mode="rietveld", plan="mccusker_default")
+    rows = [r for r in refit.reflection_table() if r.phase == held.name]
+    lacks = {(r.h, r.k, r.l) for r in rows if r.intensity is None}
+    assert (2, 0, 0) in lacks
+    assert lacks.isdisjoint(held.extracted_intensities.hkl)
+    assert all((r.f_squared is None) == (r.intensity is None) for r in rows)
+    refit.write_cif(tmp_path / "held.cif")
+    refit.write_reflection_table(tmp_path / "held.csv")
+    with pytest.raises(ValueError, match=r"no row for 1 reflection.*\(2, 0, 0\)"):
+        compile_model(s2, ins2, full, mode="rietveld")
+
+
 @pytest.mark.parametrize("shift,end", [(0.1, 43.55), (-0.1, 43.45),
                                        (0.1, 43.45), (-0.1, 43.55)])
 def test_a_refit_of_the_extracting_data_is_never_refused(shift, end):
@@ -377,7 +408,7 @@ def test_a_refit_of_the_extracting_data_is_never_refused(shift, end):
     s, ins = _models(a_lab6=4.1580, a_si=5.4295)
     ins.zero_shift.value = shift
     ref = Refinement(s, ins)
-    ref.fit(data, mode="rietveld")
+    ref.fit(data, mode="rietveld", plan="mccusker_default")
     held = ref.extracted_phase("LaB6")
     answer = ref._answer["structure"]
     compile_model(Structure(phases=[held, answer.phases[1]]),
@@ -387,6 +418,6 @@ def test_a_refit_of_the_extracting_data_is_never_refused(shift, end):
 def test_a_le_bail_partition_is_not_extracted():
     s, ins = _models(a_lab6=4.1580, a_si=5.4295, pawley=False)
     ref = Refinement(s, ins)
-    ref.fit(_pattern(*TRUE_SCALES, seed=1), mode="lebail")
+    ref.fit(_pattern(*TRUE_SCALES, seed=1), mode="lebail", plan="mccusker_default")
     with pytest.raises(ValueError, match="Le Bail"):
         ref.extracted_phase("LaB6")

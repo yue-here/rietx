@@ -248,13 +248,19 @@ def chromium_path() -> str:
     the normal state of a machine that has run a browser pass before, and
     downloading a second copy to fix it is 150 MB for no difference in any
     picture.
+
+    The full browser, where one is cached: playwright's own choice is the
+    headless shell, whose every page keeps the focus, so a person's change of
+    window cannot be driven in it.
     """
     override = os.environ.get("PLAYWRIGHT_CHROMIUM")
     if override:
         return override
-    cache = Path.home() / "Library/Caches/ms-playwright"
-    if not cache.exists():
-        cache = Path.home() / ".cache/ms-playwright"
+    # macOS, Linux, Windows: playwright's own three places
+    caches = [Path.home() / "Library/Caches", Path.home() / ".cache",
+              Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData/Local")]
+    cache = next((c / "ms-playwright" for c in caches if (c / "ms-playwright").exists()),
+                 caches[0])
 
     def revision(build: Path) -> int:
         # The suffix is a build *number*, so it is sorted as one: lexically,
@@ -268,6 +274,8 @@ def chromium_path() -> str:
             build / "chrome-mac-arm64/Google Chrome for Testing.app/Contents"
             "/MacOS/Google Chrome for Testing",
             build / "chrome-linux/chrome",
+            build / "chrome-linux64/chrome",
+            build / "chrome-win64/chrome.exe",
         ):
             if candidate.exists():
                 return str(candidate)
@@ -283,7 +291,7 @@ def _serve(state_dir: Path):
     threading.Thread(
         target=httpd.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True
     ).start()
-    return httpd, f"http://127.0.0.1:{httpd.server_address[1]}/"
+    return httpd, httpd.url
 
 
 def _set_theme(page, url: str, theme: str) -> None:
@@ -324,15 +332,15 @@ def _wait_idle(page, url: str, head_before: str | None) -> None:
             raise TimeoutError("the run did not finish within 900 s")
         page.wait_for_timeout(500)
     if frame["head"] == head_before:
-        raise RuntimeError("Refine committed no node: the click did not run a fit")
+        raise RuntimeError("Run plan committed no node: the click did not run a fit")
     # the curves arrive on the run's own reload, one fetch after the state
     page.wait_for_timeout(2_500)
 
 
 def _refine(page, url: str) -> None:
-    """Press Refine in the action bar, with its default choice."""
+    """Press Run plan in the action bar."""
     head = page.request.get(f"{url}api/run/state").json()["head"]
-    page.click(".actions button.refine")
+    page.click(".actions button.plan")
     _wait_idle(page, url, head)
 
 
@@ -470,7 +478,9 @@ def main() -> int:
                 # The empty state, before any project is opened into this
                 # session: its subject is the absence of a project, so it
                 # cannot be taken after the others.
-                page.goto(url + PAGE)
+                # The key goes in with the first address and the browser keeps
+                # it, so no shot and no later address holds it.
+                page.goto(httpd.link)
                 page.wait_for_selector(".start", timeout=60_000)
                 _set_theme(page, url, theme)
                 page.wait_for_selector(".start", timeout=60_000)
@@ -491,8 +501,8 @@ def main() -> int:
                 _refine(page, url)
                 _pass(page, "refitted", theme)
 
-                # The curves die with the checkout, so every shot that shows
-                # them is already taken by here.
+                # The checkout moves the window to another step, so every shot
+                # of the whole fit is already taken by here.
                 _fork(page, url)
                 _pass(page, "forked", theme)
 

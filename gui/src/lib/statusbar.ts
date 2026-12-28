@@ -18,8 +18,8 @@ export function runWords(run: RunState | null): string {
   if (!run) return "";
   const r = run.run;
   if (run.state === "idle") return r.status ?? "idle";
-  // one stage, and the bar says what it refines, never the stage's name
-  if (r.kind === "stage" && r.name === TICKED_STAGE) return "Refining the ticked parameters";
+  // the bar says what it refines, never a stage's name
+  if (r.name === TICKED_STAGE) return "Refining the ticked parameters";
   let text = r.stage ?? "starting";
   if (r.stage_index) text += ` (${r.stage_index}/${r.n_stages})`;
   if (r.lebail?.pass) {

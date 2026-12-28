@@ -45,13 +45,13 @@ steps 7 and 10; rungs 1-2 skip it, being cheap to repeat.
   stays serial, so `-s` and pdb keep working. `--dist loadgroup` is not
   optional — it honours the `xdist_group` marks that keep a shared fixture on
   one worker, and `conftest.pytest_configure` refuses a run without it.
-- Fast unit/property tests always; real-data acceptance marked
-  `@pytest.mark.slow` (`test_acceptance_nac.py`, `_srm660c.py`, `_fap.py`,
-  `_capillary.py`, `_indexing.py`); what each dataset may be asked is § Key
-  test data below. Every test refinement also writes obs/calc/diff
-  PNGs to `tests/output/` (gitignored) for visual inspection — Rwp hides
-  locally-bad fits. **The indexing suite draws through
-  `tests/indexing_gallery.py`** rather than calling the renderers directly: it
+- Real-data acceptance is `slow` (`test_acceptance_nac.py`, `_srm660c.py`,
+  `_fap.py`, `_capillary.py`, `_indexing.py`). A change to the FitReport or
+  a diagnostic runs `tests/eval_report_agent/` and `test_suite_alarms.py`, whose
+  pins are slow. Every test refinement writes obs/calc/diff PNGs to
+  `tests/output/` (gitignored), since Rwp hides locally-bad fits. **The
+  indexing suite draws through `tests/indexing_gallery.py`**, not the renderers
+  directly: it
   writes a JSON sidecar per dataset (one writer per file, because these rows
   span five xdist groups), and `python -m tests.indexing_gallery` turns those
   into the scoreboard and a summary page. Declare a new dataset in its
@@ -261,11 +261,11 @@ WP-1506), so a new test reading that set (`PLANNING` in `ci.yml`) joins its
 list, or a docs-only PR skips it until the nightly. Branch protection requires
 `lint` and `ci-ok`, the job that says whether the suite `changes` chose passed.
 **A draft PR runs ruff alone**, the matrix waiting for `gh pr ready` (`ci.yml`'s
-header). Nightly (`nightly.yml`): the full suite `[dev,jax]` on Linux (3.13, not
-a gate), the fast suite on 3.12 and 3.13 and on Windows (the release pre-upload
-gate, `docs/RELEASING.md` step 4), macOS fast plus the informational goldens
-step, and `[torch]`. **Read spend from the Actions usage page or `gh run list`,
-never from comments or this file**: a written total rots (WP-1060).
+header). Nightly (`nightly.yml`): the full suite `[dev,jax]` on Linux, the fast
+suite on 3.12, 3.13 and Windows (all four gate a release, `docs/RELEASING.md`
+step 4), macOS fast plus the goldens, `[torch]`, and the browser files (alone with
+`-f scope=browser`). The full suite also follows merges (`slow-due.yml`). **Read spend from
+`gh run list`, never a comment or this file**: a written total rots (WP-1060).
 
 Two consequences for local work:
 

@@ -1,0 +1,12 @@
+srm660c scale plan f=1.0 sf=1.0 converged rwp 0.08752 chi2 3.5646 n 18 stages ['scale_bkg', 'disp', 'cell', 'profile_w', 'profile', 'lines_axial', 'biso'] refit None
+srm660c scale flags f=1.0 sf=1.0 converged rwp 0.08752 chi2 3.5646 n 18 stages ['scale_bkg', 'positions', 'cell', 'profile_w', 'profile', 'lines_axial', 'displacement', 'final'] refit None
+srm660c scale plan f=1.001 sf=1 converged rwp 0.08752 chi2 3.5646 n 18 stages ['scale_bkg', 'disp', 'cell', 'profile_w', 'profile', 'lines_axial', 'biso'] refit None
+srm660c scale flags f=1.001 sf=1 converged rwp 0.08752 chi2 3.5646 n 18 stages ['scale_bkg', 'positions', 'cell', 'profile_w', 'profile', 'lines_axial', 'displacement', 'final'] refit None
+srm660c scale plan f=1.0 sf=30.0 converged rwp 0.08752 chi2 3.5646 n 18 stages ['scale_bkg', 'disp', 'cell', 'profile_w', 'profile', 'lines_axial', 'biso'] refit None
+srm660c scale flags f=1.0 sf=30.0 converged rwp 0.08752 chi2 3.5646 n 18 stages ['scale_bkg', 'positions', 'cell', 'profile_w', 'profile', 'lines_axial', 'displacement', 'final'] refit None
+srm660c scale plan f=1.0 sf=0.03333333333333333 converged rwp 0.08752 chi2 3.5646 n 18 stages ['scale_bkg', 'disp', 'cell', 'profile_w', 'profile', 'lines_axial', 'biso'] refit None
+srm660c scale flags f=1.0 sf=0.03333333333333333 converged rwp 0.08752 chi2 3.5646 n 18 stages ['scale_bkg', 'positions', 'cell', 'profile_w', 'profile', 'lines_axial', 'displacement', 'final'] refit None
+srm660c cell plan f=1.0 sf=1.0 converged rwp 0.08752 chi2 3.5646 n 18 stages ['scale_bkg', 'disp', 'cell', 'profile_w', 'profile', 'lines_axial', 'biso'] refit None
+srm660c cell flags f=1.0 sf=1.0 converged rwp 0.08752 chi2 3.5646 n 18 stages ['scale_bkg', 'positions', 'cell', 'profile_w', 'profile', 'lines_axial', 'displacement', 'final'] refit None
+srm660c cell plan f=1.001 sf=1 converged rwp 0.08752 chi2 3.5646 n 18 stages ['scale_bkg', 'disp', 'cell', 'profile_w', 'profile', 'lines_axial', 'biso'] refit None
+srm660c cell flags f=1.001 sf=1 converged rwp 0.08752 chi2 3.5646 n 18 stages ['scale_bkg', 'positions', 'cell', 'profile_w', 'profile', 'lines_axial', 'displacement', 'final'] refit None

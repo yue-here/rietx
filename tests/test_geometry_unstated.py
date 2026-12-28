@@ -20,6 +20,7 @@ import pytest
 import rietx as rx
 from rietx.schemas.common import STORED_DOCUMENT
 from rietx.schemas.instrument import (
+    BRAGG_BRENTANO_RADIUS_MM,
     DEBYE_SCHERRER_POLARIZATION,
     EmissionLine,
     Geometry,
@@ -32,6 +33,12 @@ from tests.test_fitreport_layers import _truth
 _OUT = pathlib.Path(__file__).parent / "output"
 _DISPLACEMENT = "instrument.geometry.sample_displacement"
 _ZERO = "instrument.zero_shift"
+
+
+#: The general presets: each frees one peak offset, and the geometry picks it
+#: (Yue, 2026-11-16 for the first and 2026-12-26 for the other three).
+_GENERAL = ["mccusker_default", "mccusker_structural", "profile_only",
+            "pawley_default"]
 
 
 def _hand_built() -> Instrument:
@@ -89,12 +96,19 @@ def _turn_on(plan) -> set[str]:
     return {glob for stage in plan.stages for glob in stage.turn_on}
 
 
+@pytest.mark.parametrize("name", _GENERAL)
 @pytest.mark.parametrize("mode", ["rietveld", "lebail", "pawley"])
-def test_bragg_brentano_frees_the_displacement_and_holds_the_zero(mode):
-    """The default name under every mode it runs as, the Le Bail and Pawley
-    substitutions included (issue #1233's two structure-free presets).  Yue's
-    ruling of 2026-11-16: the displacement in place of the zero, never both."""
-    plan = resolve_plan("mccusker_default", mode, "bragg_brentano")
+def test_bragg_brentano_frees_the_displacement_and_holds_the_zero(mode, name):
+    """The general presets under every mode, the Le Bail and Pawley
+    substitutions of the default name included (issue #1233's two
+    structure-free presets).  Yue's ruling of 2026-11-16 on the default name:
+    the displacement in place of the zero, never both.  Only that stage
+    differs from the plan on any other geometry."""
+    plan = resolve_plan(name, mode, "bragg_brentano")
+    bare = resolve_plan(name, mode)
+    assert [(was.name, now.name) for was, now
+            in zip(bare.stages, plan.stages, strict=True) if was != now] == [
+        ("zero", "displacement")]
     stage = next(s for s in plan.stages if _DISPLACEMENT in s.turn_on)
     assert stage.name == "displacement"
     assert _ZERO not in _turn_on(plan)
@@ -106,24 +120,54 @@ def test_bragg_brentano_frees_the_displacement_and_holds_the_zero(mode):
 
 @pytest.mark.parametrize("geometry", [None, "unstated", "debye_scherrer",
                                       "flat_plate_transmission"])
+@pytest.mark.parametrize("name", _GENERAL)
 @pytest.mark.parametrize("mode", ["rietveld", "lebail", "pawley"])
-def test_every_other_geometry_runs_the_name_as_it_stands(geometry, mode):
+def test_every_other_geometry_runs_the_name_as_it_stands(geometry, mode, name):
     """B7: with no Bragg-Brentano geometry declared, nothing geometry-specific
     is freed, so the plan is the preset's own, stage for stage."""
-    plain = resolve_plan("mccusker_default", mode)
-    assert resolve_plan("mccusker_default", mode, geometry) == plain
+    plain = resolve_plan(name, mode)
+    assert resolve_plan(name, mode, geometry) == plain
     assert _DISPLACEMENT not in _turn_on(plain)
     assert _ZERO in _turn_on(plain)
 
 
-@pytest.mark.parametrize("mode", ["rietveld", "lebail", "pawley"])
-def test_a_stored_bragg_brentano_default_is_still_named_by_its_preset(mode):
+@pytest.mark.parametrize("plan", ["lab_bragg_brentano", "instrument_calibrate"])
+def test_a_preset_for_an_offset_pinned_elsewhere_still_frees_both(plan):
+    """A certified cell, or an offset pinned outside the fit, separates the pair."""
+    built = resolve_plan(plan, "rietveld", "bragg_brentano")
+    assert {_DISPLACEMENT, _ZERO} <= _turn_on(built)
+
+
+@pytest.mark.parametrize("first, then", [
+    ("mccusker_default", "mccusker_structural"),
+    ("mccusker_structural", "profile_only"),
+])
+def test_one_general_preset_added_to_another_never_frees_both(first, then):
+    """``use_preset`` adds rows, so two names that disagree set both offsets."""
+    structure, _, _ = _truth(lo=20.0, hi=60.0, step=0.1, axial=0.0)
+    ref = rx.Refinement(structure, Instrument.bragg_brentano())
+    ref.use_preset(first)
+    ref.use_preset(then)
+    on = {p.path for p in ref.parameters() if p.vary}
+    assert _DISPLACEMENT in on and _ZERO not in on
+
+
+@pytest.mark.parametrize("geometry", ["bragg_brentano", "debye_scherrer"])
+@pytest.mark.parametrize("name, mode", [
+    ("mccusker_default", "rietveld"), ("mccusker_structural", "rietveld"),
+    ("profile_only", "rietveld"), ("profile_only", "lebail"),
+    ("pawley_default", "pawley")])
+def test_a_stored_preset_is_still_named_by_its_preset(name, mode, geometry):
     """The GUI menu and the ``.rxt`` ``plan`` line read the name back off the
     stored spec, which on Bragg-Brentano carries the displacement the bare
     preset lacks: given the project's mode and geometry it is still found."""
-    spec = rx.PlanSpec.from_plan(
-        resolve_plan("mccusker_default", mode, "bragg_brentano"))
-    assert spec.preset_name(mode, "bragg_brentano") == "mccusker_default"
+    spec = rx.PlanSpec.from_plan(resolve_plan(name, mode, geometry))
+    assert spec.preset_name(mode, geometry) == name
+    # the default name runs as another preset's plan under the structure-free
+    # modes, so one spec has two names and wears the preset it is
+    twin = rx.PlanSpec.from_plan(resolve_plan("mccusker_default", mode, geometry))
+    if mode != "rietveld":
+        assert twin == spec and twin.preset_name(mode, geometry) == name
 
 
 @pytest.mark.parametrize("mode", ["rietveld", "lebail", "pawley"])
@@ -131,62 +175,225 @@ def test_a_stored_zero_only_expansion_is_no_longer_named_by_the_resolved_preset(
     """A Bragg-Brentano project created before WP-2015 stored the bare
     expansion of the default name, which frees the zero.  A fresh pick of the
     name now runs the displacement instead, so the stored plan must not wear
-    the name: given the geometry it reads as anything else (``None`` under
-    Rietveld, ``profile_only``, which has no swap, under the structure-free
-    modes)."""
+    the name: given the geometry it reads as an edited plan."""
     bare = rx.PlanSpec.from_plan(resolve_plan("mccusker_default", mode))
-    assert bare.preset_name(mode, "bragg_brentano") != "mccusker_default"
+    assert bare.preset_name(mode, "bragg_brentano") is None
     # with no geometry claimed, the bare preset is the plain match as before
     assert bare.preset_name(mode) is not None
 
 
-class _Resolved(Exception):
-    """Raised by the spy once the joint fit has resolved its plan."""
+def _joint_plan(kinds, plan="mccusker_default", mode="rietveld", **kw):
+    """The plan a joint fit of these instruments runs ``plan`` as, and the
+    rows it frees, read off the table without fitting."""
+    from rietx.joint import _resolve_joint_plan
 
-    def __init__(self, geometry, plan):
-        super().__init__(geometry)
-        self.geometry, self.plan = geometry, plan
-
-
-def _joint_plan_resolved(monkeypatch, instruments):
-    """The geometry ``JointRefinement.fit`` hands ``resolve_plan``, and the
-    plan that came back, read without running the fit."""
-    import rietx.joint as joint
-
-    real = joint.resolve_plan
-
-    def spy(plan, mode, geometry=None):
-        raise _Resolved(geometry, real(plan, mode, geometry))
-
-    monkeypatch.setattr(joint, "resolve_plan", spy)
-    structure, _, data = _truth(lo=20.0, hi=60.0, step=0.1, axial=0.0)
-    ref = rx.JointRefinement(structure, instruments)
-    with pytest.raises(_Resolved) as caught:
-        ref.fit([data, data], plan="mccusker_default")
-    return caught.value
+    made = {"bb": Instrument.bragg_brentano,
+            "capillary": lambda: Instrument.debye_scherrer(1.5406),
+            "plate": Instrument.flat_plate_transmission,
+            "unstated": _hand_built}
+    structure, _, _ = _truth(lo=20.0, hi=60.0, step=0.1, axial=0.0)
+    ref = rx.JointRefinement(structure, [made[k]() for k in kinds], **kw)
+    built = _resolve_joint_plan(plan, mode, ref.mtable)
+    freed = ref.mtable.would_free([g for st in built.stages for g in st.turn_on])
+    return built, {p for p in freed if p.endswith((_DISPLACEMENT, _ZERO))}
 
 
-def test_a_joint_fit_of_bragg_brentano_patterns_frees_displacement_not_zero(
-        monkeypatch):
-    """Every pattern states Bragg-Brentano, so the pair shares a geometry and
-    the default name swaps as a single fit's does."""
-    seen = _joint_plan_resolved(
-        monkeypatch, [Instrument.bragg_brentano(), Instrument.bragg_brentano()])
-    assert seen.geometry == "bragg_brentano"
-    on = _turn_on(seen.plan)
-    assert _DISPLACEMENT in on and _ZERO not in on
+@pytest.mark.parametrize("mode", ["rietveld", "lebail", "pawley"])
+def test_a_joint_fit_of_one_geometry_runs_the_single_fits_plan(mode):
+    """Where every pattern resolves the name alike there is nothing to route:
+    the plan is the single fit's, stage for stage."""
+    built, freed = _joint_plan(["bb", "bb"], mode=mode)
+    assert built == resolve_plan("mccusker_default", mode, "bragg_brentano")
+    assert freed == {f"pattern.0.{_DISPLACEMENT}", f"pattern.1.{_DISPLACEMENT}"}
+    built, freed = _joint_plan(["capillary", "unstated"], mode=mode)
+    assert built == resolve_plan("mccusker_default", mode)
+    assert freed == {f"pattern.0.{_ZERO}", f"pattern.1.{_ZERO}"}
 
 
-def test_a_joint_fit_of_mixed_geometries_runs_the_name_unchanged(monkeypatch):
-    """A Bragg-Brentano pattern beside a capillary one shares no geometry, so
-    no claim is made and the name runs stage for stage as the bare preset."""
-    seen = _joint_plan_resolved(
-        monkeypatch,
-        [Instrument.bragg_brentano(), Instrument.debye_scherrer(1.5406)])
-    assert seen.geometry is None
-    assert seen.plan == resolve_plan("mccusker_default", "rietveld")
-    on = _turn_on(seen.plan)
-    assert _ZERO in on and _DISPLACEMENT not in on
+@pytest.mark.parametrize("mode", ["rietveld", "lebail", "pawley"])
+@pytest.mark.parametrize("other", ["capillary", "plate", "unstated"])
+def test_a_mixed_joint_fit_routes_the_correction_by_each_patterns_geometry(
+        other, mode):
+    """WP-2369 (#1409 item 1): the Bragg-Brentano patterns free their
+    displacement and hold their zero, and the other pattern the reverse.
+    Nothing else of the plan moves."""
+    built, freed = _joint_plan(["bb", other, "bb"], mode=mode)
+    assert freed == {f"pattern.0.{_DISPLACEMENT}", f"pattern.1.{_ZERO}",
+                     f"pattern.2.{_DISPLACEMENT}"}
+    bare = resolve_plan("mccusker_default", mode)
+    changed = [(was, now) for was, now in zip(bare.stages, built.stages, strict=True)
+               if was != now]
+    assert [(was.name, now.name) for was, now in changed] == [("zero", "zero_disp")]
+
+
+@pytest.mark.parametrize("plan", ["lab_bragg_brentano", "sample_refine"])
+def test_a_preset_with_no_swap_is_unchanged_in_a_mixed_joint_fit(plan):
+    """Only the names the table lists swap, in a joint fit as in a single one."""
+    built, _ = _joint_plan(["bb", "capillary"], plan=plan)
+    assert built == resolve_plan(plan, "rietveld")
+
+
+def test_the_structural_preset_routes_a_mixed_joint_fit_as_the_default_does():
+    _, freed = _joint_plan(["bb", "capillary"], plan="mccusker_structural")
+    assert freed == {f"pattern.0.{_DISPLACEMENT}", f"pattern.1.{_ZERO}"}
+
+
+def test_a_joint_fit_runs_a_stored_plan_as_it_was_stored():
+    """A ``PlanSpec`` read back from a file is the caller's statement, for a
+    mixed pair as for a single fit."""
+    spec = rx.PlanSpec.from_plan(PLAN_PRESETS["mccusker_default"]())
+    built, freed = _joint_plan(["bb", "capillary"], plan=spec)
+    assert built == spec.to_plan()
+    assert freed == {f"pattern.0.{_ZERO}", f"pattern.1.{_ZERO}"}
+
+
+@pytest.mark.parametrize("joined", ["shared", "tied"])
+def test_a_zero_joined_across_geometries_leaves_the_displacement_held(joined):
+    """The capillary's zero is the Bragg-Brentano pattern's too, so freeing
+    the displacement beside it would free both, which the ruling excludes."""
+    from rietx.joint import _claimed_geometries
+
+    kinds = ["bb", "capillary"]
+    if joined == "shared":
+        built, freed = _joint_plan(kinds, declare=rx.Declaration(shared=[_ZERO]))
+        assert built == resolve_plan("mccusker_default", "rietveld")
+        assert freed == {_ZERO}
+        # one geometry has nothing to disagree about, so it still swaps
+        _, freed = _joint_plan(["bb", "bb"], declare=rx.Declaration(shared=[_ZERO]))
+        assert freed == {f"pattern.0.{_DISPLACEMENT}", f"pattern.1.{_DISPLACEMENT}"}
+        return
+    structure, _, _ = _truth(lo=20.0, hi=60.0, step=0.1, axial=0.0)
+    ref = rx.JointRefinement(structure, [Instrument.bragg_brentano(),
+                                         Instrument.debye_scherrer(1.5406)])
+    stated = ["bragg_brentano", "debye_scherrer"]
+    assert _claimed_geometries(stated, ref.mtable) == stated
+    ref.add_variable("zero", 0.0)
+    ref.tie(_ZERO, "vars.zero")         # one variable drives both patterns' rows
+    assert _claimed_geometries(stated, ref.mtable) == [None, None]
+    ref.set_vary("vars.zero", False)    # a zero that stays put joins nothing
+    assert _claimed_geometries(stated, ref.mtable) == stated
+
+
+@pytest.mark.parametrize("case, freed", [
+    ("a tie in the Bragg-Brentano pattern", [True, False, True]),
+    ("a tie in the capillary pattern", [True, False, True]),
+    ("a tie joining patterns 0 and 1", [False, False, True]),
+    ("an equation driving every zero", [False, False, False]),
+    ("a shared zero", [False, False, False]),
+    ("a shared zero the caller holds", [True, False, True]),
+])
+def test_a_displacement_is_withheld_only_where_its_zero_moves_with_anothers(case, freed):
+    """Per pattern: the zeros of patterns 0 and 2 (Bragg-Brentano) and 1
+    (capillary) are asked which move together, not whether anything is tied."""
+    from rietx.joint import _resolve_joint_plan
+
+    declare = {
+        "an equation driving every zero": rx.Declaration(parametric=[
+            rx.ParametricEquation(name="z", target=_ZERO, basis="constant")]),
+        "a shared zero": rx.Declaration(shared=[_ZERO]),
+        "a shared zero the caller holds": rx.Declaration(shared=[_ZERO])}.get(case)
+    structure, _, _ = _truth(lo=20.0, hi=60.0, step=0.1, axial=0.0)
+    ref = rx.JointRefinement(structure, [
+        Instrument.bragg_brentano(), Instrument.debye_scherrer(1.5406),
+        Instrument.bragg_brentano()], declare=declare)
+    ties = {"a tie in the Bragg-Brentano pattern": [0],
+            "a tie in the capillary pattern": [1],
+            "a tie joining patterns 0 and 1": [0, 1]}.get(case, [])
+    if ties:
+        ref.add_variable("zero", 0.0)
+    for h in ties:
+        ref.tie(f"pattern.{h}.{_ZERO}", "vars.zero")
+    if case.endswith("holds"):
+        ref.hold(_ZERO)
+    plan = _resolve_joint_plan("mccusker_default", "rietveld", ref.mtable)
+    moved = {p for s in plan.stages for p in ref.mtable.would_free(s.turn_on)}
+    assert [f"pattern.{h}.{_DISPLACEMENT}" in moved for h in range(3)] == freed
+
+
+def test_a_known_shared_zero_held_by_the_caller_leaves_the_displacement_to_refine():
+    """The preset, run by name, lands the planted displacement."""
+    from rietx.viz.plots import plot_result
+
+    structure, instruments, _ = _joint_pair(("doublet", "capillary"))
+    for ins in instruments:
+        ins.zero_shift.value = 0.02
+    instruments[0].geometry.sample_displacement.value = 0.10
+    grid = np.arange(20.0, 120.0, 0.04)
+    patterns = [rx.PatternData(
+        two_theta=grid.tolist(),
+        intensity=np.asarray(rx.Refinement(structure, i).predict(grid)).tolist())
+        for i in instruments]
+    instruments[0].geometry.sample_displacement.value = 0.0
+    ref = rx.JointRefinement(structure, instruments, declare=rx.Declaration(shared=[_ZERO]))
+    ref.hold(_ZERO)
+    result = ref.fit(patterns, plan="mccusker_default")
+    _OUT.mkdir(exist_ok=True)
+    for h in range(2):
+        plot_result(result.for_pattern(h),
+                    path=str(_OUT / f"wp2369_shared_zero_fixed_h{h}.png"))
+    rows = {p.path: p.value for p in result.parameters}
+    # noiseless data from the model fitted, as in the routed fit below
+    assert rows[f"pattern.0.{_DISPLACEMENT}"] == pytest.approx(0.10, abs=1e-4)
+    assert _ZERO not in rows
+
+
+def test_a_mixed_joint_fits_preset_flags_and_report_read_the_same_routing():
+    """``use_preset`` sets what the named plan frees, and the fit lands the
+    planted displacement and zero, each in its own pattern."""
+    from rietx.viz.plots import plot_result
+
+    structure, instruments, _ = _joint_pair(("doublet", "capillary"))
+    instruments[0].geometry.sample_displacement.value = 0.10
+    instruments[1].zero_shift.value = 0.02
+    grid = np.arange(20.0, 120.0, 0.04)
+    patterns = [rx.PatternData(
+        two_theta=grid.tolist(),
+        intensity=np.asarray(rx.Refinement(structure, i).predict(grid)).tolist())
+        for i in instruments]
+    truth = structure.phases[0].cell.a.value
+    instruments[0].geometry.sample_displacement.value = 0.0
+    instruments[1].zero_shift.value = 0.0
+
+    def build():
+        return rx.JointRefinement(structure.model_copy(deep=True),
+                                  [i.model_copy(deep=True) for i in instruments])
+
+    flagged = build().use_preset("mccusker_default")
+    ref = build()
+    result = ref.fit(patterns, plan="mccusker_default")
+    _OUT.mkdir(exist_ok=True)
+    for h in range(2):
+        plot_result(result.for_pattern(h),
+                    path=str(_OUT / f"wp2369_mixed_joint_h{h}.png"))
+    rows = {p.path: p.value for p in result.parameters}
+    displacement, zero = f"pattern.0.{_DISPLACEMENT}", f"pattern.1.{_ZERO}"
+    for name in (displacement, zero):
+        assert name in flagged and name in rows
+    for name in (f"pattern.0.{_ZERO}", f"pattern.1.{_DISPLACEMENT}"):
+        assert name not in flagged and name not in rows
+    # noiseless data from the model fitted: the planted values come back to
+    # the solver's own stop
+    assert rows[displacement] == pytest.approx(0.10, abs=1e-4)
+    assert rows[zero] == pytest.approx(0.02, abs=1e-5)
+    assert rows["phases.0.cell.a"] == pytest.approx(truth, rel=1e-6)
+    assert "STAGE_PATH_UNKNOWN" not in {d.code for d in result.diagnostics}
+    # each pattern's report resolves the name on that pattern's geometry
+    for h in range(2):
+        ref.report(h, plan="mccusker_default")
+
+
+def test_a_pattern_with_no_zero_row_is_not_written_into_the_routed_stage(monkeypatch):
+    """A row a pattern lacks (a time-of-flight bank has no zero in degrees)
+    would come back as ``STAGE_PATH_UNKNOWN`` if the routing named it."""
+    from rietx.params.multi import MultiParameterTable
+
+    real = MultiParameterTable._names
+    monkeypatch.setattr(MultiParameterTable, "_names", lambda self, h: {
+        n for n in real(self, h) if h == 0 or not n.endswith(_ZERO)})
+    built, _ = _joint_plan(["bb", "capillary"])
+    on = _turn_on(built)
+    assert f"pattern.0.{_DISPLACEMENT}" in on
+    assert not any(g.endswith(_ZERO) for g in on)
 
 
 def test_a_plan_object_is_run_as_given():
@@ -224,8 +431,73 @@ def test_a_bragg_brentano_fit_frees_the_displacement_and_lists_what_it_assumed(l
     assert not any(_ZERO in s.freed for s in result.stages)
     assert "GEOMETRY_UNSTATED" not in _codes(result)
     # the lab preset's Kα2 ratio, held by this plan, is the package's 0.5;
-    # the polarisation is the monochromator's and so is not listed
-    assert result.instrument_at_defaults == {"instrument.source.lines.1.weight": 0.5}
+    # the polarisation is the monochromator's and so is not listed; the radius
+    # is what the freed displacement's millimetres rest on
+    assert result.instrument_at_defaults == {
+        "instrument.source.lines.1.weight": 0.5,
+        "instrument.geometry.goniometer_radius_mm": BRAGG_BRENTANO_RADIUS_MM}
+
+
+@pytest.mark.parametrize("name, mode", [
+    ("mccusker_structural", "rietveld"), ("profile_only", "lebail"),
+    ("pawley_default", "pawley")])
+def test_on_a_loaded_calibration_the_planted_displacement_comes_back(
+        lab, tmp_path, name, mode):
+    """A calibration loads with its zero held, so a preset that frees only the
+    zero refines no offset at all and puts it in the cell.  Noiseless data
+    from the model fitted, with a 0.10 mm displacement; the same plan freeing
+    the zero is the control."""
+    from rietx.viz.plots import plot_result
+
+    structure, ins, _ = lab
+    save = tmp_path / "calibration.json"
+    rx.save_instrument_profile(ins, save)
+    shifted = ins.model_copy(deep=True)
+    shifted.geometry.sample_displacement.value = 0.10
+    grid = np.arange(20.0, 100.0, 0.04)
+    data = rx.PatternData(two_theta=grid.tolist(), intensity=np.asarray(
+        rx.Refinement(structure, shifted).predict(grid)).tolist())
+    truth = structure.phases[0].cell.a.value
+
+    def fit(plan):
+        ref = rx.Refinement(structure.model_copy(deep=True),
+                            rx.load_instrument_profile(save))
+        return ref.fit(data, plan=plan, mode=mode)
+
+    result = fit(name)
+    _OUT.mkdir(exist_ok=True)
+    plot_result(result, path=str(_OUT / f"wp2369_calibrated_{name}.png"))
+    a = result.parameter("phases.0.cell.a").value
+    assert result.parameter(_DISPLACEMENT).value == pytest.approx(0.10, abs=1e-3)
+    assert abs(a / truth - 1) * 1e6 < 1.0
+    bare = fit(resolve_plan(name, mode)).parameter("phases.0.cell.a").value
+    assert abs(bare / truth - 1) * 1e6 > 100.0
+
+
+@pytest.mark.parametrize("radius, start, vary, listed", [
+    (None, 0.0, False, False),      # no displacement: nothing rests on it
+    (None, 0.0, True, True),
+    (None, 0.05, False, True),      # held off zero, by the caller
+    (150.0, 0.05, True, False),     # the caller's own radius
+])
+def test_the_radius_is_listed_where_a_displacement_rests_on_it(
+        radius, start, vary, listed):
+    from types import SimpleNamespace
+
+    from rietx.refine import _instrument_at_defaults
+    from tests.test_schemas import make_lab6
+
+    ins = Instrument.bragg_brentano(
+        radiation="CuKa", **({} if radius is None else {"goniometer_radius_mm": radius}))
+    ins.geometry.sample_displacement.value = start
+    ins.geometry.sample_displacement.vary = vary
+    table = rx.Refinement(make_lab6(), ins)._working_table()
+    assert (_DISPLACEMENT in table.moving_paths) is vary
+    model = SimpleNamespace(geometry_kind="bragg_brentano",
+                            radius_mm=ins.geometry.goniometer_radius_mm)
+    path = "instrument.geometry.goniometer_radius_mm"
+    assert _instrument_at_defaults(model, table).get(path) == (
+        BRAGG_BRENTANO_RADIUS_MM if listed else None)
 
 
 def test_an_unstated_fit_frees_nothing_geometric_and_says_so(lab):
@@ -243,6 +515,25 @@ def test_an_unstated_fit_frees_nothing_geometric_and_says_so(lab):
     from rietx.schemas.results import level_under
     assert {level_under(finding, p) for p in ("cell", "phase_id")} == {"warning"}
     assert result.instrument_at_defaults["instrument.geometry.kind"] == "unstated"
+
+
+def test_a_weight_moved_through_a_tie_is_measured_and_never_listed():
+    """A Kα2 weight tied to a free variable is no column of θ, so
+    ``free_paths`` misses it; ``moving_paths`` is what can move (#1405's
+    review).  Asked before any fit, while the tied weight still reads 0.5."""
+    from types import SimpleNamespace
+
+    from rietx.refine import _instrument_at_defaults
+    from tests.test_schemas import make_lab6
+
+    weight = "instrument.source.lines.1.weight"
+    ref = rx.Refinement(make_lab6(), Instrument.bragg_brentano(radiation="CuKa"))
+    ref.add_variable("k2", 0.5, vary=True)
+    ref.tie(weight, "vars.k2")
+    table = ref._working_table()
+    assert weight not in table.free_paths and weight in table.moving_paths
+    model = SimpleNamespace(geometry_kind="bragg_brentano", radius_mm=None)
+    assert weight not in _instrument_at_defaults(model, table)
 
 
 def test_a_refined_fact_is_measured_and_never_listed():
@@ -263,6 +554,103 @@ def test_a_refined_fact_is_measured_and_never_listed():
                  rx.RefinementPlan(stages=[rx.Stage(
                      "scale_k", ["phases.*.scale", "instrument.polarization"])]))
     assert freed.instrument_at_defaults == {}
+
+
+def _joint_pair(kinds: tuple[str, str]):
+    """A structure and two noiseless patterns on its own model, one per
+    instrument: ``"capillary"`` (K = 0.99), ``"unstated"`` (K = 0.5) or
+    ``"doublet"`` (a Bragg-Brentano Kα1/Kα2 source, ratio 0.5)."""
+    structure, ins, data = _truth(lo=20.0, hi=60.0, step=0.04, axial=0.0)
+    grid = np.asarray(data.two_theta)
+    instruments, patterns = [], []
+    for kind in kinds:
+        made = {"capillary": lambda: Instrument.debye_scherrer(1.5405929),
+                "doublet": Instrument.bragg_brentano,
+                "unstated": _hand_built}[kind]()
+        made.profile = ins.profile.model_copy(deep=True)
+        made.background = ins.background.model_copy(deep=True)
+        y = np.asarray(rx.Refinement(structure, made).predict(grid))
+        instruments.append(made)
+        patterns.append(rx.PatternData(two_theta=grid.tolist(),
+                                       intensity=y.tolist()))
+    return structure, instruments, patterns
+
+
+def test_a_joint_fit_lists_each_patterns_held_defaults_under_its_own_scope():
+    """WP-2369 (#1409 item 6): a joint fit lists what each pattern held at a
+    package default, a pattern's own value keyed ``pattern.<h>.`` as its
+    rows are, and ``for_pattern`` hands each pattern its own unscoped.
+
+    Pattern 0's polarisation is freed, so it is measured and not listed;
+    pattern 1's is held at 0.5 on an unstated geometry, so both are."""
+    from rietx.joint import JointRefinement
+    from rietx.viz.plots import plot_result
+
+    structure, instruments, patterns = _joint_pair(("capillary", "unstated"))
+    plan = rx.RefinementPlan(stages=[rx.Stage(
+        "scale_k", ["phases.*.scale", "pattern.0.instrument.polarization"])])
+    result = JointRefinement(structure, instruments).fit(patterns, plan=plan)
+    _OUT.mkdir(exist_ok=True)
+    for h in range(2):
+        plot_result(result.for_pattern(h), path=str(_OUT / f"wp2369_joint_h{h}.png"))
+    assert any(p.path == "pattern.0.instrument.polarization"
+               for p in result.parameters)
+    assert result.instrument_at_defaults == {
+        "pattern.1.instrument.geometry.kind": "unstated",
+        "pattern.1.instrument.polarization": 0.5}
+    assert result.for_pattern(0).instrument_at_defaults == {}
+    assert result.for_pattern(1).instrument_at_defaults == {
+        "instrument.geometry.kind": "unstated",
+        "instrument.polarization": 0.5}
+
+
+def test_a_shared_held_default_is_listed_once_and_bare():
+    """A polarisation the caller declared shared is one value for the fit, so
+    it is listed once under its bare path, as ``parameters`` names a shared
+    row; each pattern's geometry stays its own."""
+    from rietx.joint import JointRefinement
+    from rietx.viz.plots import plot_result
+
+    structure, instruments, patterns = _joint_pair(("unstated", "unstated"))
+    plan = rx.RefinementPlan(stages=[rx.Stage("scale", ["phases.*.scale"])])
+    result = JointRefinement(
+        structure, instruments,
+        declare=rx.Declaration(shared=["instrument.polarization"]),
+    ).fit(patterns, plan=plan)
+    _OUT.mkdir(exist_ok=True)
+    for h in range(2):
+        plot_result(result.for_pattern(h),
+                    path=str(_OUT / f"wp2369_joint_shared_h{h}.png"))
+    assert result.instrument_at_defaults == {
+        "pattern.0.instrument.geometry.kind": "unstated",
+        "instrument.polarization": 0.5,
+        "pattern.1.instrument.geometry.kind": "unstated"}
+    assert result.for_pattern(1).instrument_at_defaults == {
+        "instrument.polarization": 0.5,
+        "instrument.geometry.kind": "unstated"}
+
+
+def test_a_shared_held_default_pattern_0_lacks_is_still_listed():
+    """A Kα2 weight declared shared, where pattern 0 has one line, lives in
+    pattern 1's table alone; it is listed once and bare all the same."""
+    from rietx.joint import JointRefinement
+    from rietx.viz.plots import plot_result
+
+    structure, instruments, patterns = _joint_pair(("unstated", "doublet"))
+    plan = rx.RefinementPlan(stages=[rx.Stage("scale", ["phases.*.scale"])])
+    result = JointRefinement(
+        structure, instruments,
+        declare=rx.Declaration(shared=["instrument.source.lines.1.weight"]),
+    ).fit(patterns, plan=plan)
+    _OUT.mkdir(exist_ok=True)
+    for h in range(2):
+        plot_result(result.for_pattern(h),
+                    path=str(_OUT / f"wp2369_joint_ka2_h{h}.png"))
+    assert result.instrument_at_defaults["instrument.source.lines.1.weight"] == 0.5
+    assert "pattern.1.instrument.source.lines.1.weight" not in (
+        result.instrument_at_defaults)
+    assert result.for_pattern(1).instrument_at_defaults[
+        "instrument.source.lines.1.weight"] == 0.5
 
 
 def test_the_cif_writes_an_unstated_geometry_as_unknown(lab, tmp_path):

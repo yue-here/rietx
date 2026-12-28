@@ -5,9 +5,11 @@ each carry a **time-reversal sign** ε = ±1.  There are 1651 of them; the moder
 statement of what they are and of the two settings they are tabulated in — the
 Belov-Neronova-Smirnova (BNS) and the Opechowski-Guccione (OG) — is
 Perez-Mato, Gallego, Tasci, Elcoro, de la Flor & Aroyo (2015), *Annu. Rev.
-Mater. Res.* **45**, 217.  The sequential numbering this module speaks in is the
-UNI numbering of Campbell, Stokes, Perez-Mato & Rodríguez-Carvajal (2022),
-*Acta Cryst.* A**78**, 99, which is also what spglib's database is keyed by.
+Mater. Res.* **45**, 217.  The sequential number this module speaks in (1 to
+1651, called the UNI number here) is the row order of the published tables, in
+BNS order, which spglib's database is keyed by.  Campbell, Stokes, Perez-Mato &
+Rodríguez-Carvajal (2022), *Acta Cryst.* A**78**, 99, define the unified
+symbol; they define no number and leave the BNS and OG numbering as it was.
 
 **The operator list is the stored form.**  A magnetic structure reaches this
 package as a list of magCIF strings — ``_space_group_symop_magn_operation.xyz``
@@ -350,10 +352,11 @@ def _as_fraction(value) -> Fraction:
 class MagneticSpaceGroupId:
     """What spglib recognised an operator list as.
 
-    ``uni_number`` is the 1-1651 sequential number of Campbell et al. (2022);
-    ``bns_number`` and ``og_number`` the two settings' tabulated numbers;
-    ``msg_type`` is 1-4 in the usual sense (I colourless, II grey, III
-    equi-class, IV black-and-white lattice).
+    ``uni_number`` is the 1-1651 sequential number, the row order of the
+    published tables in BNS order (module docstring); ``bns_number`` and
+    ``og_number`` the two settings' tabulated numbers; ``msg_type`` is 1-4
+    in the usual sense (I colourless, II grey, III equi-class, IV
+    black-and-white lattice).
     """
 
     uni_number: int
@@ -901,14 +904,30 @@ def magnetic_group(spec, *, hall_number: int = 0) -> MagneticGroup:
     """The magnetic space group named by a UNI, BNS or OG number.
 
     ``spec`` is a UNI number as an ``int`` (1-1651), or a number *string*: a
-    BNS number ``"136.499"``, an OG number ``"136.7.1159"``, or a UNI number
+    BNS number ``"136.499"``, an OG number ``"136.5.1156"``, or a UNI number
     ``"1159"``.  A Shubnikov **symbol** is refused by name — spglib publishes
     no symbol table and guessing one is how a fit ends up under the wrong
     group.
 
-    The operators come back in spglib's database setting, which is the **BNS**
-    setting for the default ``hall_number``; an OG number resolves to the same
-    group but *not* to OG-setting operators.  The BNS-setting machine-readable
+    The operators come back in spglib's database setting, in the **BNS**
+    description: an OG number resolves to the same group but *not* to
+    OG-setting operators.  For the default ``hall_number`` that setting is the
+    reference setting of the published tables for 1424 of the 1651 groups and
+    is **not** for 227, measured against the generators of Campbell, Stokes,
+    Perez-Mato & Rodríguez-Carvajal (2022), *Acta Cryst.* A**78**, 99,
+    supporting information Table S3, closed into groups.  The 218 groups built
+    on a space group with two origin choices come back in origin choice 1
+    where that table has choice 2; :func:`database_settings` lists the
+    settings on offer with the ``hall_number`` of each.  Nine orthorhombic
+    groups (BNS 16.3, 27.80, 32.137, 34.158, 35.167, 37.182, 42.221, 43.226,
+    44.231) come back as that table's generators with two axes exchanged (b
+    and c for 16.3, a and b for the rest), and no ``hall_number`` on offer
+    changes that, so a moment typed on the crystal axes is a different
+    structure in the two.  ``MagneticSymmetry`` refuses those nine by number
+    for that reason (:func:`_number_with_two_settings`); here they come back as
+    the database has them, and ``.transformed('b,a,c;0,0,0')``
+    (``'a,c,b;0,0,0'`` for 16.3) is the published setting.  The BNS-setting
+    machine-readable
     tables spglib carries are **Stokes & Campbell's** (Perez-Mato et al. 2015
     p. 220; Gallego et al. 2016a p. 1753); Litvin (2013), *Magnetic Group
     Tables*, numbers and organises its groups on the **Opechowski–Guccione**
@@ -1022,6 +1041,116 @@ def database_settings(spec) -> tuple[DatabaseSetting, ...]:
     return tuple(out)
 
 
+#: BNS numbers whose default database setting is the published generators with
+#: two axes exchanged, each with its symbol and the magCIF transform
+#: (P,p) that exchanges them, so no origin shift carries one setting to the
+#: other.  Measured: the default setting of each of the 1651 groups against the
+#: generators of Campbell, Stokes, Perez-Mato & Rodríguez-Carvajal (2022),
+#: *Acta Cryst.* A**78**, 99, supporting information Table S3, closed into
+#: groups; the symbols are that table's.  These nine are in none of the
+#: settings :func:`database_settings` offers.
+_AXES_EXCHANGED_BNS = {
+    "16.3": ("P2'2'2", "a,c,b;0,0,0"),
+    "27.80": ("Pc'c2'", "b,a,c;0,0,0"),
+    "32.137": ("Pb'a2'", "b,a,c;0,0,0"),
+    "34.158": ("Pn'n2'", "b,a,c;0,0,0"),
+    "35.167": ("Cm'm2'", "b,a,c;0,0,0"),
+    "37.182": ("Cc'c2'", "b,a,c;0,0,0"),
+    "42.221": ("Fm'm2'", "b,a,c;0,0,0"),
+    "43.226": ("Fd'd2'", "b,a,c;0,0,0"),
+    "44.231": ("Im'm2'", "b,a,c;0,0,0"),
+}
+
+
+def _two_settings(group: MagneticGroup):
+    """For one of the nine of :data:`_AXES_EXCHANGED_BNS`: its symbol, the
+    transform from the database's setting to the published one, the two axes
+    it exchanges (``"a and b"``), and the operations of the published and of
+    the database setting as xyz strings with time reversal.  ``None`` for any
+    other group.  Every text that names both settings takes them from here,
+    so the lists agree wherever they are printed."""
+    row = _AXES_EXCHANGED_BNS.get(group.bns_number)
+    if row is None:
+        return None
+    symbol, transform = row
+    pair = "b and c" if transform.startswith("a,c,b") else "a and b"
+    database, _ = group.xyz_strings()
+    published, _ = group.transformed(transform).xyz_strings()
+    return symbol, transform, pair, list(published), list(database)
+
+
+def _number_with_two_settings(group: MagneticGroup, spec) -> str | None:
+    """Why the number ``spec`` cannot stand for ``group`` alone, or ``None``.
+
+    Nine orthorhombic groups (:data:`_AXES_EXCHANGED_BNS`) are served by
+    spglib's database with two axes exchanged against the published reference
+    setting, the one the BNS symbol reads in: ``Pc'c2'`` (27.80) primes the
+    glide normal to **a**, and the database's operators prime the one normal
+    to **b**.  A moment typed on the crystal axes is a different magnetic
+    structure in the two, and a number says nothing about which is meant, so
+    :class:`~rietx.schemas.structure.MagneticSymmetry` refuses the number and
+    this is the text: both settings by their operators, and the operator list
+    that states each.  :func:`magnetic_group` itself still returns the
+    database's setting, as its docstring says; it is what both lists are
+    built from.
+    """
+    lists = _two_settings(group)
+    if lists is None:
+        return None
+    symbol, transform, pair, published, database = lists
+    return (
+        f"magnetic_symmetry={spec!r} names BNS {group.bns_number} ({symbol}; "
+        f"OG {group.og_number}, UNI {group.uni_number}), one of nine "
+        f"orthorhombic groups whose number alone does not say which of two "
+        f"settings is meant. The published reference setting, the one the "
+        f"symbol reads in (Campbell, Stokes, Perez-Mato & Rodríguez-Carvajal "
+        f"2022, Acta Cryst. A78, 99, supporting information Table S3), has "
+        f"the operations {'; '.join(published)}. spglib's database setting, "
+        f"which a number resolved to in rietx 1.14.0 and earlier, is that "
+        f"with {pair} exchanged: {'; '.join(database)}. The centring "
+        f"translations are the same in both. A moment given on the crystal "
+        f"axes is a different magnetic structure in the two, so state the "
+        f"setting the structure is in by its operator list: with g = "
+        f"rietx.crystallography.magnetic.operators.magnetic_group("
+        f"{group.bns_number!r}), the published setting is "
+        f"g.transformed({transform!r}) and the database setting is g itself; "
+        f"take operations, centerings = <that group>.xyz_strings() and pass "
+        f"MagneticSymmetry(operations=list(operations), centerings="
+        f"list(centerings), bns_number={group.bns_number!r}). A magCIF is "
+        f"read by its own operator loops and a saved structure keeps its "
+        f"operator list, so neither is affected")
+
+
+def _transform_to_reference_setting(uni: int) -> str | None:
+    """magCIF's ``transform_BNS_Pp_abc`` for the default database setting of a
+    group, where it is known: the identity, or ``None``.
+
+    ``_space_group_magn.transform_BNS_Pp_abc`` is the (P,p) from the setting
+    the operators are in to the BNS reference setting, so the identity is a
+    claim that the two are one.  It holds for 1424 of the 1651 groups and
+    fails for 227 (same measurement as :data:`_AXES_EXCHANGED_BNS`):
+
+    * the 218 groups whose BNS number is built on a space group with two
+      origin choices in spglib's Hall table (24 space groups).  The database
+      serves origin choice 1 and the published generators are in choice 2, so
+      the true transform is an origin shift.  Nothing here computes it;
+    * the nine of :data:`_AXES_EXCHANGED_BNS`, whose true transform exchanges
+      two axes.  A number that names one of them is refused before this is
+      asked (:func:`_number_with_two_settings`).
+
+    For those the answer is ``None``, "not known", which
+    ``MagneticSymmetry.setting`` already means and which the magCIF writer
+    renders by leaving the item out.  A transform nobody computed is not
+    written as the identity.
+    """
+    kind = spglib.get_magnetic_spacegroup_type(uni)
+    choices = {choice for _, _, choice
+               in _halls_by_number().get(int(kind.number), ())}
+    if {"1", "2"} <= choices or kind.bns_number in _AXES_EXCHANGED_BNS:
+        return None
+    return "a,b,c;0,0,0"
+
+
 def _resolve_uni(spec) -> int:
     """UNI number from a UNI int, or a UNI/BNS/OG number string."""
     if isinstance(spec, (int, np.integer)) and not isinstance(spec, bool):
@@ -1036,7 +1165,7 @@ def _resolve_uni(spec) -> int:
         raise ValueError(
             f"{text!r} is not a magnetic space-group number. This package takes "
             f"a UNI number (1-{N_MAGNETIC_SPACE_GROUPS}), a BNS number "
-            f"('136.499') or an OG number ('136.7.1159'), never a Shubnikov "
+            f"('136.499') or an OG number ('136.5.1156'), never a Shubnikov "
             f"symbol: spglib publishes no symbol table, so a symbol cannot be "
             f"resolved here. Give the number, or give the operator list")
     bns, og = _number_index()

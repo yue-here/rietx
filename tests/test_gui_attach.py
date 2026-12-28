@@ -79,7 +79,7 @@ def test_a_proposal_is_a_branch_and_moves_nothing(window, tmp_path):
     assert copy.path != live.path and not (copy.path / "live").exists()
     path = _free_path(copy)
     copy.refinement.set_vary(path, True)
-    copy.fit()
+    copy.fit(plan=copy.doc.plan or "mccusker_default")
     # the person goes on meanwhile, so the ids the copy minted are taken
     ref.set_vary(path, True)
     moved = ref._head_id
@@ -143,7 +143,7 @@ def test_a_setting_the_person_does_not_share_is_offered_or_refused(window, tmp_p
     copy = live.copy_project(tmp_path)
     copy.set_excluded_regions([(30.0, 31.0)])
     # neither the exclusion nor the range of this one fit is in a saved file
-    copy.fit(two_theta_limits=(20.0, 60.0))
+    copy.fit(plan="mccusker_default", two_theta_limits=(20.0, 60.0))
     n = len(session.project.history)
     with pytest.raises(AttachError, match="project_settings=") as refused:
         live.propose(copy, "a holder line", title="A try", project_settings=["excluded_regions"])
@@ -267,10 +267,10 @@ def test_a_path_names_one_folder_wherever_the_window_was_started(
         attach(tmp_path / "b" / here.name, state_dir=state)
     assert attach(here, state_dir=state).path == here
     # two windows on namesakes: the path chooses, the name cannot
-    both = [{"project": str(here), "url": "http://one/"},
-            {"project": version["project"], "url": "http://two/"}]
+    both = [{"project": str(here), "url": "http://one/", "key": None},
+            {"project": version["project"], "url": "http://two/", "key": None}]
     monkeypatch.setattr(attached, "_servers", lambda _: both)
-    monkeypatch.setattr(attached.AttachedGui, "_read", classmethod(lambda _, url: url))
+    monkeypatch.setattr(attached.AttachedGui, "_read", classmethod(lambda _, url, key: url))
     assert attach(version["project"]) == "http://two/"
     monkeypatch.chdir(tmp_path)  # where the name is no folder
     with pytest.raises(AttachError) as err:
@@ -350,6 +350,35 @@ def test_a_copy_stays_out_of_the_persons_folder(window, tmp_path):
         half.unlink()
 
 
+def test_another_machines_window_is_not_sent_its_key(tmp_path):
+    """A home folder shared by a cluster: that port is somebody else's here (WP-2403)."""
+    asked = []
+
+    class Other(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):  # noqa: N802 - stdlib API
+            asked.append(self.headers.get("Authorization"))
+            self.send_error(404)
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.HTTPServer(("127.0.0.1", 0), Other)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    folder = tmp_path / SERVERS_DIR_NAME
+    folder.mkdir()
+    try:
+        for host in ("node-a", attached.socket.gethostname()):
+            (folder / "1.json").write_text(json.dumps(
+                {"url": f"http://127.0.0.1:{server.server_address[1]}/", "key": "k", "pid": 1,
+                 "host": host}), encoding="utf-8")
+            with pytest.raises(AttachError, match="no rietx window") as none:
+                attach(state_dir=tmp_path)
+            assert ("node-a" in str(none.value)) == (host == "node-a")
+            assert asked == ([] if host == "node-a" else ["Bearer k"])
+    finally:
+        server.shutdown()
+
+
 def test_another_machines_record_is_left_alone(tmp_path, monkeypatch):
     import rietx.runs as runs
 
@@ -360,7 +389,7 @@ def test_another_machines_record_is_left_alone(tmp_path, monkeypatch):
         (folder / f"{pid}.json").write_text(json.dumps(
             {"url": "http://127.0.0.1:9/", "pid": pid, "host": host}),
             encoding="utf-8")
-    mine = attached.write_record(tmp_path, url="http://127.0.0.1:9/")
+    mine = attached.write_record(tmp_path, url="http://127.0.0.1:9/", key="k")
     assert {f.name for f in folder.iterdir()} == {"1.json", mine.name}
 
 

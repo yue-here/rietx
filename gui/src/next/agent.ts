@@ -1,9 +1,38 @@
 /** The words and the order of the agent panel's one list (WP-2392, WP-2398). */
 
 import { METHOD_WORDS, type PhaseMethod } from "../lib/method";
+import { phasesNamed } from "../lib/paramtree";
 import { rwpText, stepName, type HistoryNode } from "./history";
 
 export type AgentMode = "approval" | "auto";
+
+/** What the person has on screen (`rietx.gui.View`, WP-2401). */
+export interface OnScreen {
+  graph: string | null;
+  /** the zoom, null at full scale and on a graph with none */
+  two_theta: [number, number] | null;
+  /** the dot-paths selected */
+  selected: string[];
+  /** the selected picked peak's 2θ */
+  selected_peak: number | null;
+  /** the series' pattern drawn, null for the project's own */
+  pattern_label: string | null;
+}
+
+/** What an agent reads of it, as the server answers each report: less what the
+ *  person withholds. A field named in `withheld` is null, or for `selected`
+ *  holds what they chose since. */
+export interface Seen extends Omit<OnScreen, "selected"> {
+  selected: string[] | null;
+  withheld: string[];
+  turned_off: boolean;
+}
+
+/** A thing selected in a panel: its dot-path, and its name on screen. */
+export interface Picked {
+  path: string;
+  words: string;
+}
 
 /** One row for a stretch of the history (`rietx.gui.agent.turns`). */
 export interface Turn {
@@ -85,7 +114,9 @@ export interface Agent {
   /** why auto did not take one of them: a key of the server's `WAITING` */
   held: Record<string, string>;
   /** the proposal the person's fit stands at, and the step to go back to */
-  taken: { node: string; from: string; why: string } | null;
+  taken: { node: string; from: string; why: string;
+           /** the calls that keep the settings a plain `checkout` would change */
+           kept?: string[] } | null;
   attached: boolean;
   agent: Doing;
   notes: Note[];
@@ -157,6 +188,28 @@ export function feed(turns: readonly Turn[], notes: readonly Note[], rows: reado
 
 export const WHO: Record<string, string> = { agent: "Agent", person: "You" };
 
+/** What an attached agent can see now, for the status bar (WP-2401). `named`
+ *  gives a path its name on screen and `graph` is the name of the tab up. */
+export function seesText(seen: Seen, named: ReadonlyMap<string, string>, graph: string | null): string {
+  const paths = seen.selected ?? [];
+  const chosen = [
+    seen.pattern_label === null ? "" : `pattern ${seen.pattern_label}`,
+    seen.two_theta ? rangeText(seen.two_theta) : "",
+    paths.length > 1 ? `${paths.length} selected` : paths.map((p) => named.get(p) ?? p)[0] ?? "",
+    seen.selected_peak === null ? "" : `peak at ${seen.selected_peak.toFixed(2)}°`,
+  ].filter(Boolean);
+  const range = seen.withheld.includes("two_theta");
+  const rest = seen.withheld.some((name) => name !== "two_theta");
+  const kept = range && rest ? "range and selection withheld" : range ? "range withheld" : rest ? "selection withheld" : "";
+  if (!chosen.length) chosen.push(graph ? `${graph} graph` : "no graph");
+  return `Agent sees: ${[...chosen, kept].filter(Boolean).join(", ")}`;
+}
+
+/** Whether the line names something the person chose, which its × withholds. */
+export function choseSomething(seen: Seen): boolean {
+  return !!(seen.two_theta || seen.selected?.length || seen.selected_peak !== null || seen.pattern_label !== null);
+}
+
 /** What a turn did, in a few words. */
 export function turnTitle(t: Turn, nodes: ReadonlyMap<string, HistoryNode>): string {
   const tip = nodes.get(t.tip);
@@ -199,7 +252,7 @@ export function changes(t: Turn): string[] {
   const one = methods.length === t.n_phases && new Set(methods.map(([, m]) => m)).size === 1;
   for (const [name, m] of one ? methods.slice(0, 1) : methods) {
     const how = m === "extracted" ? "with its extracted intensities" : `by ${METHOD_WORDS[m]}`;
-    out.push(`Fits ${one ? "" : `${name} `}${how}`);
+    out.push(`Fits ${one ? "" : `${phasesNamed([name])} `}${how}`);
   }
   if (t.released.length) out.push(`Releases your hold on ${t.released.join(", ")}`);
   return out;

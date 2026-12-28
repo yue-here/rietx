@@ -201,6 +201,23 @@ choice for `auto_background` is a default, whose kind of ambiguity (DESIGN.md
 
 ### Inherited
 
+- **2026-12-27, from the issue triage (#2229, partly done): `FLAT_DIRECTION` on the axial pair can still name a direction
+  the data do separate.** The pattern is symmetric in S/L and H/L, so a stage that frees both from equal values stays on
+  S/L = H/L. Reproduced at `c00d000f8d` (Windows, `[dev]`) on the issue's rutile, planted at 0.05 and 0.01. From 0.03 and 0.03 the
+  stage ends `converged` at 0.03322 twice, at Rwp 0.1125, with `FLAT_DIRECTION` and `HIGH_CORRELATION`. From 0.035 and
+  0.025 it ends at 0.04997 and 0.00995, at Rwp 0.0438, with neither.
+  *Done* in WP-2012 (PR #2571): both lab presets tie the pair, and the message says to refit from unequal values first.
+  *Left.* The finding does not tell the trap from a pair that truly is equal. The issue measured what does: with
+  the sum held, χ² falls on both sides of the line at the trap and rises at a true equal pair (d = 0.01, four seeds,
+  synthetic only). Its designs are to report the probe, to step off the line and record it, or to split a
+  declared equal start. A second point is open too: near the line the linearised esds are too small (3.4 to 3.6 esd
+  off in one seed). The probe would fire on a threshold over χ², so `docs/rulings.md` § Triggers applies.
+- **From WP-1955 (2026-12-22, PR #2397, closed unmerged): zincite's row passes on an exact width column.**
+  `test_the_closing_stage_names_the_flat_width_triple_unresolved[zincite]` fails on main and passed on
+  that branch (macOS arm64, `[dev,jax,torch]`). The likely cause is that rounding in main's
+  finite-difference column fills the exact degeneracy 1/cos²θ = 1 + tan²θ. The eigenvalue was not
+  re-read. Main keeps that column, so the mark stays.
+
 - **From WP-2356 (2026-12-08): `_correlation_findings` is a Python double
   loop over every pair, and WP-2356 vectorises it.** It took 1.13 s at
   p = 3 000, and `top_correlations` 13.3 s (WP-2347's audit, site A6).

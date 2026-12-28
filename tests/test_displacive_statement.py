@@ -49,6 +49,7 @@ import pytest
 
 import rietx as rx
 from rietx.crystallography.cif import structure_from_cif
+from rietx.crystallography.magnetic.isotropy import distortion_candidates
 from rietx.crystallography.representation import distortion as D
 from rietx.params.vector import ParameterTable
 from rietx.schemas.structure import Structure
@@ -289,6 +290,133 @@ def test_a_seed_along_one_basis_mode_can_have_more_symmetry_than_the_child():
         assert order > n_h, group
 
 
+# --------------------------------------------------------------------------
+# the seed's check reads the child's lattice, not the choice of its axes
+# --------------------------------------------------------------------------
+
+def _undistorted_child(group, parent, big):
+    """``group`` on the cell ``big``, its columns the axes, with every parent atom unmoved."""
+    big = np.asarray(big, dtype=float)
+    ref = D._reference(parent, big, np.zeros(3))
+    g = big.T @ D._cell_metric(parent.cell) @ big
+    a, b, c = np.sqrt(np.diag(g))
+    angles = [math.degrees(math.acos(g[i, j] / math.sqrt(g[i, i] * g[j, j])))
+              for i, j in ((1, 2), (0, 2), (0, 1))]
+    cell = rx.Cell(a=P_(value=a), b=P_(value=b), c=P_(value=c), alpha=P_(value=angles[0]),
+                   beta=P_(value=angles[1]), gamma=P_(value=angles[2]))
+    return rx.Phase(name="child", space_group=group, cell=cell, atoms=[
+        _atom(f"{s}{i}", s, *x) for i, (x, s) in enumerate(zip(ref.child_frac, ref.species))])
+
+
+def _p4_parent():
+    return rx.Phase(name="parent", space_group="P 4", cell=_cell(4.0, 4.0, 6.0),
+                    atoms=[_atom("Cu", "Cu", 0, 0, 0)])
+
+
+def _pair_distances(phase) -> np.ndarray:
+    """The atom pair distances up to 9 Å, sorted: the crystal, whatever axes state it."""
+    metric = D._cell_metric(phase.cell)
+    xyz = np.array([[a.x.value, a.y.value, a.z.value] for a in phase.atoms])
+    out = []
+    for n in itertools.product(range(-7, 8), range(-7, 8), range(-2, 3)):
+        d = (xyz[None, :, :] + np.array(n) - xyz[:, None, :]).reshape(-1, 3)
+        out.append(np.sqrt(np.einsum("ni,ij,nj->n", d, metric, d)))
+    d = np.sort(np.concatenate(out))
+    return d[(d > 1e-6) & (d < 9.0)]
+
+
+@pytest.mark.parametrize("axes", [
+    [[2, 0, 0], [0, 1, 0], [0, 0, 1]],
+    [[2, 1, 0], [0, 1, 0], [0, 0, 1]],   # refused before: the 4-fold matched at the two atoms only
+])
+def test_one_child_is_seeded_whichever_axes_state_its_lattice(axes):
+    """P 4 → P 1 1 2 doubled along a, in two bases of one lattice: one seeded crystal.
+
+    The parent's 4-fold moves this lattice.  In the second basis its images of
+    the child cell's two atoms carry the seeded displacements all the same, and
+    counting it there read the child as more symmetric than it is.
+    """
+    parent = _p4_parent()
+    big = np.array(axes, dtype=float).T
+    statement = D.displacive_statement(
+        parent, _undistorted_child("P 1 1 2", parent, big), (big, np.zeros(3)))
+    assert math.sqrt(sum(v * v for v in statement.seed.values())) == pytest.approx(
+        D.DISTORTION_SEED, rel=1e-12)
+    straight = np.diag([2.0, 1.0, 1.0])
+    reference = D.displacive_statement(
+        parent, _undistorted_child("P 1 1 2", parent, straight), (straight, np.zeros(3)))
+    np.testing.assert_allclose(_pair_distances(statement.phase),
+                               _pair_distances(reference.phase), atol=1e-9)
+
+
+def test_the_seed_is_refused_exactly_where_the_parents_4_fold_keeps_the_child_lattice():
+    """Every right-handed in-plane basis, entries −2 to 2, of the index-2 lattices: 92.
+
+    The parent has one atom, on the axis, so a P 1 1 2 distortion of the doubled
+    cell moves its two atoms oppositely along c.  Where the 4-fold keeps the
+    lattice (the centred square, 20 bases) it keeps that pattern too, so P 1 1 2
+    states too little symmetry and is refused; in the 72 bases of the two
+    rectangular lattices the child is seeded.
+    """
+    parent = _p4_parent()
+    seen = {True: 0, False: 0}
+    for a, b, c, d in itertools.product(range(-2, 3), repeat=4):
+        if a * d - b * c != 2:
+            continue
+        # the 4-fold keeps {(x, y): x + y even}, and neither {x even} nor {y even}
+        square = (a + b) % 2 == 0 and (c + d) % 2 == 0
+        big = np.array([[a, c, 0], [b, d, 0], [0, 0, 1]], dtype=float)
+        child = _undistorted_child("P 1 1 2", parent, big)
+        seen[square] += 1
+        if square:
+            with pytest.raises(ValueError, match="has more symmetry than the stated child"):
+                D.displacive_statement(parent, child, (big, np.zeros(3)))
+        else:
+            assert D.displacive_statement(parent, child, (big, np.zeros(3))).seed
+    assert seen == {True: 20, False: 72}
+
+
+def _hexagonal_parent():
+    """P 6/m m m, one atom at the origin and one at ½ along c."""
+    return rx.Phase(name="parent", space_group="P 6/m m m", cell=rx.Cell(
+        a=P_(value=5.0), b=P_(value=5.0), c=P_(value=8.0), alpha=P_(value=90.0),
+        beta=P_(value=90.0), gamma=P_(value=120.0)),
+        atoms=[_atom("Mg", "Mg", 0, 0, 0), _atom("Al", "Al", 0, 0, 0.5)])
+
+
+def test_every_candidate_of_a_hexagonal_parent_at_m_is_seeded():
+    """A candidate's child is its driving irrep's isotropy group, so each has a seed.
+
+    The P m m n one was refused: four operations that move its cell matched at
+    its atoms, 12 against the 8 of the group.
+    """
+    parent = _hexagonal_parent()
+    candidates = distortion_candidates(parent, ("1/2", "0", "0"))
+    assert "P m m n:1" in {c.child.space_group for c in candidates}
+    for candidate in candidates:
+        assert D.displacive_statement(parent, candidate=candidate).seed, candidate.label
+
+
+@pytest.mark.parametrize("group, seeded", [("C m m 2", False), ("P 6 m m", True)])
+def test_a_centred_childs_lattice_includes_its_centring(group, seeded):
+    """P 6/m m m, two atoms sliding apart along c: P 6 m m seeds, C m m 2 lacks the 6-fold.
+
+    On the orthohexagonal cell the 6-fold keeps the C lattice, which is the
+    parent's own, and moves the lattice of the cell's edges.  A check that kept
+    only the operations of the edges would miss it and seed the wrong group.
+    """
+    parent = _hexagonal_parent()
+    big = np.eye(3) if seeded else np.array([[1.0, 1, 0], [0, 2, 0], [0, 0, 1]])
+    a, b, c = np.sqrt(np.diag(big.T @ D._cell_metric(parent.cell) @ big))
+    cell = parent.cell if seeded else _cell(a, b, c)
+    child = rx.Phase(name="child", space_group=group, cell=cell, atoms=parent.atoms)
+    if seeded:
+        assert D.displacive_statement(parent, child, (big, np.zeros(3))).seed
+    else:
+        with pytest.raises(ValueError, match="has more symmetry than the stated child"):
+            D.displacive_statement(parent, child, (big, np.zeros(3)))
+
+
 def test_seed_zero_states_the_child_at_the_parent_unseeded():
     statement = D.displacive_statement(natao3_parent(), natao3_child(0.0), NATAO3_T, seed=0.0)
     assert statement.seed == {}
@@ -337,11 +465,12 @@ def test_the_statements_biso_ties_are_the_one_helpers():
     """O2 follows O1 (one parent O) in NaTaO₃; O4 follows O3 in LaMnO₃."""
     for parent, child, transform, want in (
             (natao3_parent(), natao3_child(), NATAO3_T,
-             (("phases.0.atoms.3.biso", "phases.0.atoms.2.biso", 1.0, 0.0),)),
+             (("phases.0.atoms.O2.biso", "phases.0.atoms.O1.biso", 1.0, 0.0),)),
             (lamno3_parent(), lamno3_child(), LAMNO3_T,
-             (("phases.0.atoms.3.biso", "phases.0.atoms.2.biso", 1.0, 0.0),))):
+             (("phases.0.atoms.O4.biso", "phases.0.atoms.O3.biso", 1.0, 0.0),))):
         statement = D.displacive_statement(parent, child, transform)
-        assert statement.biso_ties == D.parent_site_ties(statement.site_map) == want
+        assert statement.biso_ties == D.parent_site_ties(
+            statement.site_map, child.atoms) == want
 
 
 def test_solve_magnetics_ties_are_byte_identical_after_the_move():
@@ -355,14 +484,15 @@ def test_solve_magnetics_ties_are_byte_identical_after_the_move():
     statement = magnetic_supercell(tetragonal(), truth, magnetic_species=["Mn1"],
                                    ion={"Mn1": "Mn3+"}, magnitude=3.0)
     # the body as it stood on main before the move, verbatim
+    labels = [a.label for a in statement.phase.atoms]
     first: dict[int, int] = {}
     before = []
     for i, (parent_atom, _coset) in enumerate(statement.site_map):
         if parent_atom not in first:
             first[parent_atom] = i
             continue
-        before.append((f"phases.0.atoms.{i}.biso",
-                       f"phases.0.atoms.{first[parent_atom]}.biso", 1.0, 0.0))
+        before.append((f"phases.0.atoms.{labels[i]}.biso",
+                       f"phases.0.atoms.{labels[first[parent_atom]]}.biso", 1.0, 0.0))
     assert repr(_parent_site_ties(statement)) == repr(tuple(before))
     assert before
 
@@ -413,8 +543,8 @@ def test_ten_unrelated_writes_leave_an_antiphase_pair_where_its_amplitude_put_it
     monkeypatch.setattr(Table, "rebase_anchored_dofs", lambda self, paths: [])
     drift = rx.Refinement(Structure(phases=[child]), neutron(), history=False)
     drift.add_variable("A", 0.01, min=-0.5, max=0.5)
-    drift.tie("phases.0.atoms.0.dof.2", "vars.A")
-    drift.tie("phases.0.atoms.1.dof.2", "vars.A", scale=-1.0)
+    drift.tie("phases.0.atoms.Sr1.dof.2", "vars.A")
+    drift.tie("phases.0.atoms.Sr2.dof.2", "vars.A", scale=-1.0)
     for _ in range(10):
         drift.set_values({"phases.0.scale": 0.02})
     moved = _pair_offsets(drift)
@@ -440,8 +570,8 @@ def test_a_second_fit_reports_the_amplitude_the_first_left(natao3_fit, natao3_da
     replayed = rx.replay(ref.history, two.node_id, natao3_data)
     rows = {p.path: p.value for p in replayed.parameters}
     o2 = ref.fitted_structure.phases[0].atoms[3]
-    assert rows["phases.0.atoms.3.x"] == pytest.approx(o2.x.value, abs=1e-14)
-    assert rows["phases.0.atoms.3.y"] == pytest.approx(o2.y.value, abs=1e-14)
+    assert rows["phases.0.atoms.O2.x"] == pytest.approx(o2.x.value, abs=1e-14)
+    assert rows["phases.0.atoms.O2.y"] == pytest.approx(o2.y.value, abs=1e-14)
 
 
 # --------------------------------------------------------------------------
@@ -604,7 +734,11 @@ def test_lamno3_from_its_parent_reaches_every_planted_a_tau(lamno3_data):
 
     Pass: each A_τ of the refined structure within 0.01 Å of the planted
     structure's own decomposition.  Measured 2026-10-21: the worst is 0.001 Å,
-    the first row of the interpretation table.
+    the first row of the interpretation table.  And the landing's class
+    (``AmplitudeAction.domain_map``): an image of the planted amplitudes, not a
+    representative of another block-sign class.  Measured 2026-12-04: 0.0007 Å
+    from the nearest image, against 0.17 Å for the nearest other class; the
+    landing differs from the planted amplitudes in the M and R blocks' signs.
     """
     parent, truth = lamno3_parent(), lamno3_child()
     start = at_parent(parent, truth, LAMNO3_T)
@@ -616,6 +750,30 @@ def test_lamno3_from_its_parent_reaches_every_planted_a_tau(lamno3_data):
     got = {(r.irrep, r.k): r.amplitude
            for r in D.mode_amplitudes(parent, ref.fitted_structure.phases[0], LAMNO3_T).rows}
     assert got == pytest.approx(planted, abs=0.01)
+
+    planted_modes = D.displacive_statement(parent, truth, LAMNO3_T).phase.distortion_modes.modes
+    modes = statement.phase.distortion_modes.modes
+    assert [(m.irrep, m.k, m.isotropy_group) for m in planted_modes] == [
+        (m.irrep, m.k, m.isotropy_group) for m in modes]
+    assert np.allclose([m.vectors for m in planted_modes], [m.vectors for m in modes], atol=1e-9)
+    a_true = np.array([m.amplitude.value for m in planted_modes])
+    a_fit = np.array([m.amplitude.value
+                      for m in ref.fitted_structure.phases[0].distortion_modes.modes])
+    dm = D.amplitude_action(statement.phase).domain_map()
+    full = []
+    for mats in dm.actions:
+        m = np.zeros((len(a_fit), len(a_fit)))
+        for idx, mat in zip(dm.modes, mats, strict=True):
+            m[np.ix_(idx, idx)] = mat
+        full.append(m)
+    distance = []
+    for rep in dm.representatives:
+        signed = a_fit.copy()
+        for idx, s in zip(dm.modes, rep, strict=True):
+            signed[list(idx)] *= s
+        distance.append(min(float(np.max(np.abs(m @ signed - a_true))) for m in full))
+    assert distance[0] <= 0.01                 # the landing is an image of the truth
+    assert min(distance[1:]) >= 0.1            # and no other class's representative
 
 
 @pytest.mark.slow
@@ -759,7 +917,7 @@ def test_the_shipped_bt1_pattern_refines_alike_on_coordinates_and_on_modes(bt1):
     assert res_m.statistics.rwp == pytest.approx(res_c.statistics.rwp, rel=1e-9)
     rows_c = {p.path: p for p in ref_c.parameters()}
     rows_m = {p.path: p for p in ref_m.parameters()}
-    for j in range(4):
+    for j in (a.label for a in ref_c.structure.phases[0].atoms[:4]):
         for c in "xyz":
             path = f"phases.0.atoms.{j}.{c}"
             assert rows_m[path].value == pytest.approx(rows_c[path].value, abs=1e-7), path
@@ -785,8 +943,8 @@ def test_a_mode_driven_coordinates_esd_is_its_amplitudes_through_the_vector(nata
     ((_, esd),) = amplitudes(result).values()
     v = statement.phase.distortion_modes.modes[0].vectors[3]
     rows = {p.path: p for p in ref.parameters()}
-    assert rows["phases.0.atoms.3.x"].esd == pytest.approx(abs(v[0]) * esd, rel=1e-12)
-    assert rows["phases.0.atoms.3.y"].esd == pytest.approx(abs(v[1]) * esd, rel=1e-12)
+    assert rows["phases.0.atoms.O2.x"].esd == pytest.approx(abs(v[0]) * esd, rel=1e-12)
+    assert rows["phases.0.atoms.O2.y"].esd == pytest.approx(abs(v[1]) * esd, rel=1e-12)
 
 
 # --------------------------------------------------------------------------

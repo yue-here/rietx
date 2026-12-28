@@ -30,15 +30,19 @@
     actionRows, diagnosticTone, headline, orderDiagnostics, predictionNote,
     underNote, worstRegions, zoomWindow, type Applied, type FitDiagnostic,
   } from "../lib/report";
+  import { formatHkl } from "../lib/peaks";
   import { num } from "../lib/table";
   import type { LineKind } from "./console";
 
   let {
     head = null,
     busy = false,
+    applying = false,
     watching = false,
     shown = true,
+    outdated = "",
     chi2 = null,
+    channels = null,
     diagnostics = [],
     read = [],
     applied = $bindable(null),
@@ -49,12 +53,20 @@
   }: {
     head?: string | null;
     busy?: boolean;
+    /** the window's edits are on their way: a step taken now would move what
+     *  they, or the run after them, start from (WP-2378) */
+    applying?: boolean;
     /** another process refines: `busy` for good, and every finished step reads */
     watching?: boolean;
     /** whether the tab is up: the report is read only then */
     shown?: boolean;
+    /** the server's sentence where the model was edited after the fit still drawn */
+    outdated?: string;
     /** the last result's χ², for the observed Δχ² of an applied action */
     chi2?: number | null;
+    /** the regions a moved-to step is drawn without, where its fit counted other
+     *  points (WP-1990): its Rwp is then not the curve's below. Null otherwise */
+    channels?: string | null;
     /** the result's own diagnostics (`/api/result`), which the frame holds */
     diagnostics?: FitDiagnostic[];
     /** what reading the project repaired or assumed, error first
@@ -81,8 +93,9 @@
    *  fields (gui/CLAUDE.md, WP-1014): a reload never clears a refusal */
   let loadError = $state("");
   let refusal = $state("");
-  /** the head the report on screen was read at */
+  /** the head and the channels the report on screen was read at */
   let readAt: string | null | undefined = undefined;
+  let readOn: string | null = null;
   /** bumped per read, so an answer overtaken by a later read is dropped
    *  (gui/CLAUDE.md, WP-1215) */
   let loadSeq = 0;
@@ -93,7 +106,11 @@
   const rows = $derived(report ? actionRows(report.suggested_actions ?? [], arms) : []);
   const fitDiagnostics = $derived(orderDiagnostics(diagnostics));
   const regions = $derived(report ? worstRegions(report.regions ?? []) : []);
-  const unmatched = $derived((report?.unmatched ?? []).slice(0, 10));
+  /** `+48` / `−75`: which side of the calculated curve a peak lies on is the sign */
+  const signed = (v: any, places: number) =>
+    (num(v) < 0 ? "−" : "+") + Math.abs(num(v)).toFixed(places);
+  // the report's list is largest first
+  const residualPeaks = $derived((report?.residual_peaks ?? []).slice(0, 10));
   // null until the applied run has ended and its result arrived: before then
   // `chi2` is still the χ² the action was applied at, and subtracting would
   // print a confident "0" for a measurement not yet made
@@ -102,20 +119,21 @@
       ? applied.chi2_before - chi2 : null);
 
   $effect(() => {
-    const at = head, up = shown, running = busy && !watching;
+    const at = head, on = channels, up = shown, running = busy && !watching;
     // idle only: Layers 1-2 read the compiled model a stage would be
     // rewriting, so mid-run the route 409s and the tab keeps what it has
-    if (!up || running || at === readAt) return;
+    if (!up || running || (at === readAt && on === readOn)) return;
     // a watched fit moves the head every stage, faster than a report is made:
     // one read at a time, then the newest
     if (watching && loading) return;
-    void load(at);
+    void load(at, on);
   });
 
   let loading = $state(false);
 
-  async function load(at: string | null) {
+  async function load(at: string | null, on: string | null) {
     readAt = at;
+    readOn = on;
     loading = true;
     const mine = ++loadSeq;
     try {
@@ -167,7 +185,8 @@
     if (!a) return;
     try {
       say("call", `ref.checkout(${JSON.stringify(a.undo)})`);
-      await api.checkout(a.undo);
+      const out = await api.checkout(a.undo, true);
+      for (const line of out.kept ?? []) say("call", line);
       applied = null;
       onmoved();
     } catch (exc) {
@@ -211,9 +230,8 @@
   </div>{/if}
 
   {#if !report}
-    <!-- a checkout (Undo among them) clears the fit server-side, so the
-         empty state says how to get one back (today's panel's sentence) -->
-    <p class="muted line1">{empty ? "No fit to report on. After a checkout, refine again to get one."
+    <!-- before any fit, or after an edit was applied -->
+    <p class="muted line1">{empty ? outdated || "No fit to report on. Refine to get one."
       : loadError ? "" : "Loading the report…"}</p>
   {:else}
     {@const hl = h!}
@@ -221,15 +239,10 @@
     <p class="head">
       <span>Rwp <span class="mono tabular">{(hl.rwp * 100).toFixed(3)} %</span></span>
       <span>GoF <span class="mono tabular">{hl.gof.toFixed(3)}</span></span>
+      {#if channels !== null}<span>fitted over other channels</span>{/if}
       <span class="muted">Layer 1 on <span class="mono tabular">{hl.gated}</span> regions</span>
-      <!-- two counts, not one: an observed peak with no tick is an impurity or a
-           wrong cell, a calculated peak with no intensity what a mispositioned
-           model produces at every peak -->
-      {#if hl.unindexed}
-        <span class="warn" title="Observed peaks with no calculated reflection nearby">{hl.unindexed} unindexed</span>
-      {/if}
-      {#if hl.unobserved}
-        <span class="muted" title="Calculated peaks with no observed intensity: a mispositioned or absent phase, not an impurity">{hl.unobserved} unobserved</span>
+      {#if hl.residualPeaks}
+        <span class="muted"><span class="mono tabular">{hl.residualPeaks}</span> residual peaks</span>
       {/if}
     </p>
 
@@ -273,7 +286,6 @@
       {@const tt = row.action.two_theta_range}
       <div class="action" class:off={!arm?.can_apply}>
         <div class="aline">
-          <span class="mono tabular" title="Confidence: importance × quality, capped where the report could not choose">{num(row.action.confidence).toFixed(2)}</span>
           <span class="kind">{row.action.kind}</span>
           {#if arm && arm.how !== "stage"}<span class="muted">{arm.how}</span>{/if}
           <span class="spacer"></span>
@@ -307,7 +319,7 @@
             <tr onclick={() => frame(r.two_theta_lo, r.two_theta_hi)}>
               <td><button class="pick mono" title="Frame this window on the pattern">{range(r.two_theta_lo, r.two_theta_hi)}</button></td>
               <td class="num mono">{(num(r.chi2_share) * 100).toFixed(1)} %</td>
-              <td class="num mono">{(num(r.local_rwp) * 100).toFixed(1)} %</td>
+              <td class="num mono">{r.local_rwp === null ? "—" : `${(num(r.local_rwp) * 100).toFixed(1)} %`}</td>
               <td class="num mono">{num(r.max_abs_delta_over_sigma).toFixed(0)}</td>
               <td class="num mono">{r.n_reflections}</td>
             </tr>
@@ -316,16 +328,20 @@
       </table>
     {/if}
 
-    {#if unmatched.length}
-      <h3>Peaks with no partner</h3>
+    {#if residualPeaks.length}
+      <h3>Residual peaks{#if hl && hl.residualPeaks > residualPeaks.length}{" "}<span class="muted">largest {residualPeaks.length} of {hl.residualPeaks}</span>{/if}</h3>
       <table class="rtable peaks">
-        <thead><tr><th>2θ</th><th class="num">Height</th><th>Kind</th></tr></thead>
+        <thead><tr><th>2θ</th>
+          <th class="num"><Help for="result_fields:ResidualPeak.height_over_sigma">Height</Help></th>
+          <th><Help for="result_fields:ResidualPeak.phase">Nearest reflection</Help></th>
+          <th class="num"><Help for="result_fields:ResidualPeak.reflection_offset_fwhm">Distance</Help></th></tr></thead>
         <tbody>
-          {#each unmatched as p (p.two_theta + p.kind)}
+          {#each residualPeaks as p (p.two_theta)}
             <tr onclick={() => frame(p.two_theta - 0.3, p.two_theta + 0.3)}>
               <td><button class="pick mono" title="Frame this peak on the pattern">{p.two_theta.toFixed(3)}°</button></td>
-              <td class="num mono">{num(p.height_over_sigma).toFixed(0)}σ</td>
-              <td>{p.kind === "unmatched_obs" ? "Observed, no reflection" : "Calculated, no intensity"}</td>
+              <td class="num mono">{signed(p.height_over_sigma, 0)}σ</td>
+              <td>{#if p.phase}{p.phase}{#if p.hkl}{" "}{formatHkl(p.hkl)}{/if}{/if}</td>
+              <td class="num mono">{#if p.reflection_offset_fwhm != null}{signed(p.reflection_offset_fwhm, 1)} FWHM{/if}</td>
             </tr>
           {/each}
         </tbody>
@@ -369,10 +385,15 @@
         </table>
       {/if}
       {#each (report.texture ?? []).filter((t: any) => t.detected) as t (t.phase_index)}
-        <p>Texture: phase {t.phase_index + 1} along {t.best_axis?.join("")}, <span class="mono">r = {num(t.march_coefficient).toFixed(3)}, R² {num(t.r2).toFixed(2)}</span></p>
+        <p>Texture: phase {t.phase_index + 1}{t.best_axis ? ` along ${t.best_axis.join("")}` : ", axis not settled"}, <span class="mono">{#if t.best_axis}r = {num(t.march_coefficient).toFixed(3)}{", "}{/if}R² {num(t.r2).toFixed(2)}</span></p>
       {/each}
-      {#each (report.strain ?? []).filter((s: any) => s.detected) as s (s.phase_index)}
-        <p>Strain: phase {s.phase_index + 1} directional by <span class="mono">{num(s.anisotropy).toFixed(1)}×</span>{s.separable ? "" : ", its patterns unresolved"}</p>
+      <!-- the numbers alone, where the width fits reached their minima: whether
+           a phase's widths are directional is the reader's to say (WP-2004) -->
+      {#each (report.strain ?? []).filter((s: any) => s.settled && s.delta_bic !== null) as s (s.phase_index)}
+        <p>Strain: phase {s.phase_index + 1},
+          {#if s.broadest_hkl}<Help for="result_fields:StrainAnalysis.anisotropy">broadest</Help> {formatHkl(s.broadest_hkl)}{#if s.anisotropy !== null}{" "}over narrowest {formatHkl(s.narrowest_hkl)} <span class="mono">{num(s.anisotropy).toFixed(2)}×</span>{/if},{/if}
+          <Help for="result_fields:StrainAnalysis.r2">R²</Help> <span class="mono">{num(s.r2).toFixed(2)}</span>,
+          <Help for="result_fields:StrainAnalysis.delta_bic">ΔBIC</Help> <span class="mono">{num(s.delta_bic).toFixed(0)}</span>, {s.n_reflections_used} reflections</p>
       {/each}
     </details>
   {/if}
@@ -383,7 +404,7 @@
     <span>Applied {applied.kind}</span>
     <span class="muted">Δχ² predicted <span class="mono tabular">{applied.predicted === null ? "—" : applied.predicted.toPrecision(4)}</span>,
       observed <span class="mono tabular">{observed === null ? "running…" : observed.toPrecision(4)}</span></span>
-    <button class="ghost" disabled={busy} onclick={undo}
+    <button class="ghost" disabled={busy || applying} onclick={undo}
       title="Go back to where the project stood before the action">Undo</button>
     <button class="ib" aria-label="Dismiss" title="Dismiss" onclick={() => (applied = null)}>
       <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" /></svg>

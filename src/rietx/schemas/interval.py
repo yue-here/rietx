@@ -1,4 +1,5 @@
-"""``Refinement.profile_interval()`` result schemas and constants (WP-1929).
+"""The result schemas and constants of ``profile_interval``, a verb of
+``Refinement`` and ``JointRefinement`` (WP-1929, #1649).
 
 A row on its bound keeps its value and its marginal esd and is flagged
 (``RefinedParameter.at_bound``), but a Wald esd is not a confidence interval
@@ -30,24 +31,15 @@ PARAMETER_INTERVAL_LEVEL = 0.95
 #: so.  Measured, a side costs 6-10 refits on the synthetic fixture
 #: (``tests/test_parameter_interval.py``) and 14-30 on the BT-1 neutron fit,
 #: two refits a probe at least, since the second is what says the first had
-#: settled (:data:`PARAMETER_INTERVAL_SETTLE_RUNS`).  The default is twice the
-#: most a side has measured.
+#: settled.  The default is twice the most a side has measured.  It moves no
+#: end: a side that runs out has none and reads ``"refits"``, a probe cut off
+#: while its χ² was still falling included.
 PARAMETER_INTERVAL_MAX_REFITS = 60
 
-#: The most refits one pinned value may take to settle.  A stage freezes its
-#: peak windows at compile (root CLAUDE.md, frozen-per-stage discreteness), so
-#: a refit in which a width moves far ends on windows sized for where it
-#: started, and a second refit at the same pinned value recompiles them.
-#: Measured on BT-1 with ``profile.x`` pinned one esd below the fit: Δχ² 28.3
-#: after one refit and 16.9 after two, against a threshold of 30.3.  A probe
-#: refits again while χ² falls by more than
-#: :data:`PARAMETER_INTERVAL_CHI2_TOL` of the threshold, and keeps the lowest
-#: χ² it reached.  Four, because a scan of 22 pinned values on BT-1 stopped
-#: falling within three refits at every one, and the two intervals there used
-#: the fourth only on a probe a whole esd from where its refit started.  At
-#: some values the windows alternate between two compiles 0.2-3 χ² apart
-#: however many refits run, which is where an end's own precision on that fit
-#: stops.
+#: The most refits one pinned value may take to settle beside a moment that
+#: shares its position (``strategy/cosited_support.py``).  A profile interval
+#: (:mod:`rietx.strategy.parameter_interval`) has no such cap: it refits until
+#: χ² stops falling, inside ``max_refits``.
 PARAMETER_INTERVAL_SETTLE_RUNS = 4
 
 #: The tolerance an interval's end is solved to, in units of the fit's esd for
@@ -61,25 +53,35 @@ PARAMETER_INTERVAL_XTOL = 1e-3
 #: The factor each probe's distance from the fit grows by while one side looks
 #: for a value past the Δχ² threshold, starting one esd out.  Doubling brackets
 #: an end within log₂ of its distance in esds, then the end is solved inside
-#: the bracket.  Where window recompiles give the profile several crossings,
-#: the growth can decide which one the bracket holds.  No stated source.
+#: the bracket, so on a side with one crossing the factor sets the cost and
+#: moves no end.  Where window recompiles give the profile several crossings,
+#: the growth can decide which one the bracket holds.
 PARAMETER_INTERVAL_BRACKET_GROWTH = 2.0
 
 #: A χ² difference the interval treats as nothing, as a fraction of the Δχ²
-#: threshold.  It decides two things: whether a probe has settled
-#: (:data:`PARAMETER_INTERVAL_SETTLE_RUNS`), and whether a probe that landed
+#: threshold.  It decides two things: whether a probe has settled, its last
+#: refit having lowered χ² by no more than this, and whether a probe that landed
 #: below the fit's χ² says the fit was not at its minimum along the path.
-#: **Chosen, not measured**: a minimum lower by δ moves each end by about
+#: A minimum lower by δ moves each end by about
 #: δ/(2·threshold) of its distance from the fit, so 1 % of the threshold is
 #: half a percent of the interval.  A refit converging to its own ftol lands a
 #: few parts in 10⁹ of χ² from the fit, far inside it.
 PARAMETER_INTERVAL_CHI2_TOL = 0.01
 
+#: How far above its minimum a profile's refit may stop, as a fraction of the
+#: Δχ² threshold (``optimize.lm.ProfileStop``).  A
+#: tenth of :data:`PARAMETER_INTERVAL_CHI2_TOL`, so two refits' χ² differ by
+#: what the search counts as nothing.  An end moves by about half this fraction
+#: of its distance from the fit, a thousandth of an esd.  Until 1.15 a refit ran
+#: to the solver's 1e-9 of χ², some thousandfold finer.
+PARAMETER_INTERVAL_STOP_TOL = 0.1 * PARAMETER_INTERVAL_CHI2_TOL
+
 #: Why one side of the interval stopped.  ``"threshold"``: the data's χ² rose
 #: by the threshold, and the end is that root.  ``"bound"``: the side reached
-#: the parameter's own limit first, so the end is the limit; a one-sided
-#: interval's bounded end always reads this.  ``"refits"``: the side spent
-#: its refit budget before it could say either, and has no end.
+#: the parameter's own limit first, or the one a tie's bounded dependent leaves
+#: it, so the end is the limit; a one-sided interval's bounded end always reads
+#: this.  ``"refits"``: the side spent its refit budget before it could say
+#: either, and has no end.
 #: ``"error"``: a refit raised, or the refits stepping back toward the fit
 #: did not come back down to its χ² (WP-2060), and the side has no end; the
 #: last point's ``error`` says which.  ``"period"``: a
@@ -97,11 +99,11 @@ class ParameterIntervalPoint(Base):
     ``delta_chi2`` is measured from :attr:`ParameterInterval.chi2_fit`, so it
     is negative where a probe found a lower χ² than the fit.  ``runs`` is how
     many refits the value took to settle
-    (:data:`PARAMETER_INTERVAL_SETTLE_RUNS`), and ``status`` and ``node_id``
+    (its χ² stopped falling), and ``status`` and ``node_id``
     belong to the one that reached ``chi2``; ``node_id`` is ``None`` where the
-    refits recorded no node: the caller disabled history, or the interval is
-    one a fit computed unasked (``RefinedParameter.interval``, WP-2002).  A
-    refit that raised records ``error``, and the
+    refits recorded no node: the caller disabled history, the fit is joint and
+    keeps none, or the interval is one a fit computed unasked
+    (``RefinedParameter.interval``, WP-2002).  A refit that raised records ``error``, and the
     numbers stay ``None`` when it was the first.
     """
 
@@ -124,7 +126,9 @@ class ParameterInterval(Base):
     mirror image)
     (``StageResult.moment_angle_tests``, WP-1929), whose profile steps from
     the half-width that record carries instead.  ``one_sided`` is ``True`` when
-    ``at_bound`` is, and for a moment's modulus on 0 whose sign the data
+    ``at_bound`` is, bar a row an inequality row alone holds
+    (``CONSTRAINT_ACTIVE``), which sits on no limit of its own and is
+    two-sided, and for a moment's modulus on 0 whose sign the data
     cannot see (WP-2060): the bound is one end, and the other is where the
     data's χ² has risen by ``delta_chi2_cut``.  That threshold is ``quantile`` × χ²_red
     × f², f the fit's ``esd_inflation``, with ``quantile`` the χ²₁ point at

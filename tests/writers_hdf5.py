@@ -121,3 +121,124 @@ def reel(n_scans=4, n_points=300, *, start=10.0, step=0.05, counts=True,
                     else np.round(expected))
     block = np.array(rows)
     return tt, (block if counts else block / 3.7)
+
+
+def write_legacy_nexus(path: Path, axis, block, *, axis_number=1,
+                       series=None, series_number=2, extra=None) -> Path:
+    """An NXdata group declared the pre-2014 way: ``@signal=1`` on the
+    intensity dataset and ``@axis=N`` on each axis dataset, no ``@axes``
+    anywhere (NeXus manual, "Rules for Storing Data Items", the
+    dimension-number method, whose example numbers the fastest-varying
+    dimension 1).
+
+    ``series`` is ``(name, values, units)``, marked ``@axis=series_number``;
+    ``extra`` is ``(name, values, axis, primary)``, a second scale sharing an
+    axis number, ``primary`` written only when not ``None``."""
+    import h5py
+
+    with h5py.File(path, "w") as f:
+        entry = f.create_group("entry")
+        entry.attrs["NX_class"] = "NXentry"
+        data = entry.create_group("data")
+        data.attrs["NX_class"] = "NXdata"
+        data["counts"] = np.asarray(block, dtype=np.float64)
+        data["counts"].attrs["signal"] = 1
+        data["two_theta"] = np.asarray(axis, dtype=np.float64)
+        data["two_theta"].attrs["units"] = "degrees"
+        data["two_theta"].attrs["axis"] = axis_number
+        if series is not None:
+            name, values, units = series
+            data[name] = np.asarray(values, dtype=np.float64)
+            data[name].attrs["units"] = units
+            data[name].attrs["axis"] = series_number
+        if extra is not None:
+            name, values, number, primary = extra
+            data[name] = np.asarray(values, dtype=np.float64)
+            data[name].attrs["axis"] = number
+            if primary is not None:
+                data[name].attrs["primary"] = primary
+    return path
+
+
+def add_count_time(path: Path, values, *, units="s", nx_class="NXdetector",
+                   group="entry/instrument/detector") -> Path:
+    """Write a ``count_time`` field, "elapsed actual counting time" in the
+    NeXus NXdetector and NXmonitor base classes, into a file
+    :func:`write_nexus` made: a scalar, or one value per scan."""
+    import h5py
+
+    with h5py.File(path, "a") as f:
+        g = f.require_group(group)
+        g.attrs["NX_class"] = nx_class
+        parent = f[group.rsplit("/", 1)[0]]
+        if parent.name != "/entry" and "NX_class" not in parent.attrs:
+            parent.attrs["NX_class"] = "NXinstrument"
+        g["count_time"] = np.asarray(values, dtype=np.float64)
+        if units is not None:
+            g["count_time"].attrs["units"] = units
+    return path
+
+
+def add_monochromator(path: Path, wavelength, *, units="angstrom",
+                      group="entry/instrument/monochromator") -> Path:
+    """Write an NXmonochromator's ``wavelength`` field into a file
+    :func:`write_nexus` made."""
+    import h5py
+
+    with h5py.File(path, "a") as f:
+        g = f.require_group(group)
+        g.attrs["NX_class"] = "NXmonochromator"
+        g["wavelength"] = np.asarray(wavelength, dtype=np.float64)
+        if units is not None:
+            g["wavelength"].attrs["units"] = units
+    return path
+
+
+def write_raw_spallation(path: Path, kind: str, *, focused=None) -> Path:
+    """A run as a spallation source records it, before any reduction.
+
+    ``kind`` is ``"events"`` (an ``NXevent_data`` group per bank, the SNS
+    layout), ``"histogram"`` (an ``NXdata`` of counts by period, spectrum and
+    flight time, the ISIS layout) or ``"summed"`` (an event file whose
+    ``NXdata`` holds each bank's counts summed over flight time, by pixel).
+    ``focused`` adds one ``NXdata`` of ``(axis name, units, axis, counts)``.
+    """
+    import h5py
+
+    def group(parent, name, nx_class):
+        g = parent.create_group(name)
+        g.attrs["NX_class"] = nx_class
+        return g
+
+    with h5py.File(path, "w") as f:
+        entry = group(f, "entry", "NXentry")
+        if kind == "histogram":
+            bank = group(entry, "detector_1", "NXdata")
+            bank["counts"] = np.ones((1, 6, 40), dtype=np.int32)
+            bank["counts"].attrs["signal"] = 1
+            bank["counts"].attrs["axes"] = "period_index,spectrum_index,time_of_flight"
+            bank["time_of_flight"] = np.linspace(100.0, 20000.0, 41)
+            bank["time_of_flight"].attrs["units"] = "microsecond"
+        else:
+            events = group(entry, "bank1_events", "NXevent_data")
+            events["event_id"] = np.arange(50, dtype=np.int32)
+            events["event_time_offset"] = np.linspace(200.0, 16000.0, 50)
+            events["event_time_offset"].attrs["units"] = "microsecond"
+            events["event_index"] = np.arange(0, 50, 5, dtype=np.int64)
+        if kind == "summed":
+            bank = group(entry, "bank1", "NXdata")
+            bank["data_x_y"] = np.ones((8, 16), dtype=np.int32)
+            bank["data_x_y"].attrs["signal"] = 1
+            bank["data_x_y"].attrs["axes"] = "x_pixel_offset,y_pixel_offset"
+            bank["x_pixel_offset"] = np.linspace(-0.2, 0.2, 8)
+            bank["y_pixel_offset"] = np.linspace(-0.4, 0.4, 16)
+        if focused is not None:
+            name, units, axis, counts = focused
+            bank = group(entry, "focused", "NXdata")
+            bank.attrs["signal"] = "counts"
+            bank.attrs["axes"] = [name]
+            bank["counts"] = np.asarray(counts)
+            bank["counts"].attrs["units"] = "counts"
+            bank[name] = np.asarray(axis, dtype=np.float64)
+            bank[name].attrs["units"] = units
+    return path

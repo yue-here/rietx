@@ -147,8 +147,8 @@ def _scores(result, holder_cell, offset):
     rows = {q.path: q for q in result.parameters}
     true = FLUORAPATITE.phases[0]
     coords = [(rows[path].value - getattr(atom, axis).value) / rows[path].stderr
-              for j, atom in enumerate(true.atoms) for axis in "xyz"
-              if (path := f"phases.0.atoms.{j}.{axis}") in rows]
+              for atom in true.atoms for axis in "xyz"
+              if (path := f"phases.0.atoms.{atom.label}.{axis}") in rows]
     out = {"a": _z(result, "phases.0.cell.a", true.cell.a.value),
            "c": _z(result, "phases.0.cell.c", true.cell.c.value),
            "coordinates": float(np.mean(coords)),
@@ -214,10 +214,10 @@ def _joint():
     wavelength = instruments[0].source.lines[0].wavelength.value
     radius = instruments[0].geometry.goniometer_radius_mm
     variables = {
-        "a_holder": rx.Parameter(value=4.05, vary=False, min=4.0, max=4.1, unit="Å"),
-        "offset": rx.Parameter(value=0.0, vary=False, min=-0.5, max=0.5, unit="mm"),
-        "zero": rx.Parameter(value=0.0, vary=False, min=-0.2, max=0.2, unit="deg"),
-        "height": rx.Parameter(value=0.0, vary=False, min=-0.5, max=0.5, unit="mm")}
+        "a_holder": rx.Parameter(value=4.05, min=4.0, max=4.1, unit="Å"),
+        "offset": rx.Parameter(value=0.0, min=-0.5, max=0.5, unit="mm"),
+        "zero": rx.Parameter(value=0.0, min=-0.2, max=0.2, unit="deg"),
+        "height": rx.Parameter(value=0.0, min=-0.5, max=0.5, unit="mm")}
     equations = [
         rx.ParametricEquation(name="zero_shift", target="instrument.zero_shift",
                               basis="expression", expression="zero"),

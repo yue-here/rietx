@@ -12,23 +12,20 @@ import numpy as np
 import pytest
 
 import rietx.refine  # noqa: F401  (the module, which ``rietx.refine`` shadows)
+import rietx.report as report_mod
 from rietx import Instrument, PatternData, Refinement, RefinementPlan, Stage, Structure
 from rietx.crystallography import satellites as crystal_satellites
 from rietx.crystallography import stephens
 from rietx.crystallography.symmetry import (
     get_spacegroup,
-    reflection_orbits,
     rotation_matrices,
 )
 from rietx.history.aggregate import _summarize_run
+from rietx.model import compiled, forward
 from rietx.model.forward import compile_model
-from rietx.model.preferred_orientation import (
-    cos2_alpha,
-    march_term,
-    orbit_layout,
-)
 from rietx.optimize import identifiability, lapack
 from rietx.params.vector import ParameterTable
+from rietx.report import layer0
 from rietx.report import strain as strain_mod
 from rietx.report import texture as texture_mod
 from rietx.strategy.staged import (
@@ -71,86 +68,96 @@ def _counting_lstsq(monkeypatch) -> list[tuple[int, int]]:
     return shapes
 
 
-def _live_count(model, values, weight) -> int:
-    """``analyse_strain``'s own count, for the unguarded oracle."""
-    _d, _g, _l, tan_theta, _c = strain_mod._components(model, values, 0)
-    live = (np.sqrt(weight) > 1e-6 * max(float(np.sqrt(weight.max(initial=0.0))),
-                                         1e-300)) \
-        & np.isfinite(tan_theta[0]) & (tan_theta[0] > 0.0)
-    return int(live.sum())
+def _counting_solves(monkeypatch) -> list[int]:
+    """The number of unknowns of each width fit the strain arm runs."""
+    sizes: list[int] = []
+    real = strain_mod._solve
+
+    def counted(drawn, amp, par, *rest, **cone):
+        sizes.append(len(amp) + len(par))
+        return real(drawn, amp, par, *rest, **cone)
+
+    monkeypatch.setattr(strain_mod, "_solve", counted)
+    return sizes
 
 
 def test_a_phase_below_the_reflection_floor_costs_no_solve(monkeypatch):
     model, values = _brucite_model(15.0, 36.0)
-    old_weight = strain_mod._strain_errors(model, values, 0)[1]
-    shapes = _counting_lstsq(monkeypatch)
+    sizes = _counting_solves(monkeypatch)
     (row,) = strain_mod.analyse_strain(model, values)
-    assert shapes == []
-    assert row.r2 == 0.0
-    assert not row.detected
-    # the count it records is the one the four-step path recorded
-    assert row.n_reflections_used == _live_count(model, values, old_weight) < 6
+    assert sizes == []
+    assert row.r2 is None and row.settled is None     # nothing was read (WP-2348)
+    assert row.delta_bic is None
+    assert 0 < row.n_reflections_used < 6
 
 
-def test_a_phase_above_the_floor_still_takes_every_gauss_newton_step(monkeypatch):
+def test_the_strain_arm_fits_three_width_models(monkeypatch):
+    """One Λ, the Laue-allowed patterns, a Λ per group: three fits a phase,
+    whatever the reflection count (WP-2004)."""
     model, values = _brucite_model(15.0, 120.0)
-    shapes = _counting_lstsq(monkeypatch)
-    strain_mod.analyse_strain(model, values)
-    solves = [s for s in shapes if s[0] == len(model.tt)]
-    assert len(solves) == strain_mod._GAUSS_NEWTON_ITERATIONS
+    sizes = _counting_solves(monkeypatch)
+    # the synthesis stands on a background of 40
+    values["instrument.background.c0"] = 40.0
+    (row,) = strain_mod.analyse_strain(model, values)
+    ng = strain_mod._Drawn(model, values, 0).n_group
+    assert row.instrument_y_included is False         # else the first two run twice
+    assert sizes == [ng + 1, ng + row.n_patterns, 2 * ng]
 
 
-def test_the_guard_changes_no_answer_above_the_floor():
+def test_the_width_fits_normal_matrix_is_the_same_in_blocks(monkeypatch):
+    """Summing the grid in blocks regroups one sum, against the dense product
+    of every column over the whole grid."""
     model, values = _brucite_model(15.0, 120.0)
-    plain = strain_mod._strain_errors(model, values, 0)
-    guarded = strain_mod._strain_errors(model, values, 0, min_reflections=6)
-    assert all(np.array_equal(a, b) for a, b in zip(plain, guarded, strict=True))
+    drawn = strain_mod._Drawn(model, values, 0)
+    amp = np.linspace(0.8, 1.2, drawn.n_group)
+    planes = drawn.planes(drawn.current + 0.05)
+    resid = drawn.residual(planes[0], amp)
+    jac = np.random.default_rng(1).random((len(drawn.group), 3))
+    for j in (None, jac):
+        got = drawn.normal(planes, amp, j, resid)
+        assert max(strain_mod._BLOCK_POINTS,
+                   np.median(drawn.lay.i1 - drawn.lay.i0)) < len(model.tt) / 5
+        monkeypatch.setattr(strain_mod, "_BLOCK_POINTS", len(model.tt))
+        whole = drawn.normal(planes, amp, j, resid)
+        monkeypatch.undo()
+        for x, y in zip(got, whole, strict=True):
+            np.testing.assert_allclose(x, y, rtol=1e-12,
+                                       atol=1e-12 * np.abs(y).max())
 
 
-def _score_axis_loop(f, w, cos2, seg, counts):
-    """The one-r-at-a-time loop ``_score_axis`` replaced: the oracle."""
-    W = float(w.sum())
-    if W <= 0.0:
-        return 1.0, 0.0
-    fbar = float((w * f).sum() / W)
-    base_ss = float((w * (f - fbar) ** 2).sum())
-    if base_ss <= 0.0:
-        return 1.0, 0.0
-    best_r, best_ss = 1.0, base_ss
-    for r in texture_mod._R_GRID:
-        term = march_term(cos2, r)
-        p = np.bincount(seg, weights=term, minlength=len(counts)) / counts
-        denom = float((w * p * p).sum())
-        if denom <= 0.0:
-            continue
-        s = float((w * f * p).sum() / denom)
-        if s <= 0.0:
-            continue
-        ss = float((w * (f - s * p) ** 2).sum())
-        if ss < best_ss:
-            best_ss, best_r = ss, float(r)
-    return best_r, 1.0 - best_ss / base_ss
+def test_a_phase_with_no_line_in_range_still_has_a_normal_matrix():
+    """Below brucite's first line, at 18.6°, no peak window reaches the data.
+    The report's height reading asks for the matrix all the same, so
+    ``Refinement.report`` on such a phase raised with a block sized on it."""
+    model, values = _brucite_model(10.0, 13.0)
+    drawn = strain_mod._Drawn(model, values, 0)
+    amp = np.ones(drawn.n_group)
+    omega = drawn.planes(drawn.current)
+    jtj, jtr, *_ = drawn.normal(omega, amp, None, drawn.residual(omega[0], amp))
+    assert not len(drawn.lay.i0) and not jtj.any() and not jtr.any()
+    assert len(texture_mod.analyse_texture(model, values)) == 1
 
 
-@pytest.mark.parametrize("symbol", ["P -3 m 1", "I 21 3", "P 1 21/c 1"])
-@pytest.mark.parametrize("rows", [None, 1, 50])
-def test_the_blocked_texture_grid_scores_bit_identically(symbol, rows, monkeypatch):
-    rng = np.random.default_rng(11)
-    hkl = rng.integers(-5, 6, size=(60, 3))
-    hkl = hkl[np.any(hkl != 0, axis=1)]
-    members, seg, counts = orbit_layout(reflection_orbits(get_spacegroup(symbol), hkl))
-    if rows is not None:
-        # blocks of one r, and of 50 r values with a short last block of 21,
-        # so a block's rows and the seams between blocks are both tested
-        monkeypatch.setattr(texture_mod, "_BLOCK_ELEMENTS", rows * len(members))
-    n = len(counts)
-    f = 1.0 + 0.3 * rng.standard_normal(n)
-    w = rng.random(n)
-    gstar = np.diag([0.1, 0.1, 0.05])
-    for axis in [(0, 0, 1), (1, 1, 0), (1, 2, 1)]:
-        cos2 = cos2_alpha(members, np.array(axis), gstar)
-        assert (texture_mod._score_axis(f, w, cos2, seg, counts)
-                == _score_axis_loop(f, w, cos2, seg, counts))
+@pytest.mark.parametrize("rows", [1, 50])
+def test_the_blocked_texture_grid_reads_the_same(rows, monkeypatch):
+    """Blocks of one r, and of 50 with a short last block of 21."""
+    members = 4000
+
+    class Heights:
+        def gain(self, p):
+            return (p * np.arange(1, len(p) + 1)[:, None]).sum(0)
+
+        def gain_between(self, factor, lo, hi):
+            return lambda x: float(self.gain(factor(np.exp([x])))[0])
+
+    def factor(rs):
+        x = np.log(np.asarray(rs))
+        return np.stack([1.0 - (x - 0.3) ** 2, 2.0 - np.abs(x - 0.3)])
+
+    whole = texture_mod._best_r(Heights(), factor, members)
+    monkeypatch.setattr(texture_mod, "_BLOCK_ELEMENTS", rows * members)
+    assert texture_mod._best_r(Heights(), factor, members) == whole
+    assert whole[0] == pytest.approx(np.exp(0.3), rel=1e-3)
 
 
 def test_the_strain_basis_is_computed_once_and_handed_out_as_a_copy():
@@ -331,25 +338,204 @@ def test_correlation_findings_match_the_loop_in_content_and_order():
             == [[(f.code, f.paths, f.value, str(f)) for f in side] for side in want]
 
 
-#: a runaway ceiling, never a timer (``tests/CLAUDE.md`` § Budgets in tests).
-#: The row's two calls, serial, darwin/arm64, three other suites running
-#: (2026-12-09): 0.05-0.07 s over five runs after WP-2356, and 3.7-3.9 s
-#: over two runs before it (WP-2356's handover entry has both)
-CORRELATION_LISTING_CEILING_SECONDS = 1.0
+def _lines_run(call) -> tuple[int, object]:
+    """How many Python lines ``call`` runs, and what it returned.  A loop
+    over pairs shows here at any speed, where a clock reads the machine."""
+    n = 0
+
+    def trace(frame, event, arg):
+        nonlocal n
+        n += event == "line"
+        return trace
+
+    before = sys.gettrace()
+    sys.settrace(trace)
+    try:
+        out = call()
+    finally:
+        sys.settrace(before)
+    return n, out
 
 
 def test_the_correlation_listings_run_in_array_time_at_joint_fit_size():
     """A joint fit lists the pairs of thousands of free paths every stage,
-    and the per-pair Python work was O(p² log p) (WP-2347, A6)."""
-    import time
+    and the per-pair Python work was O(p² log p) (WP-2347, A6).
 
+    Counted, not timed: a 1.0 s ceiling read 1.03 and 2.03 s on two nightlies'
+    macOS runner (WP-2413).  Both listings run the same few hundred lines at
+    any size, so fewer lines than free paths is the bound; the loop they
+    replaced runs one or more per pair, 4.5 million here.
+    """
     n = 3000
     corr = _planted_correlation(n)
     free = [f"p{i}" for i in range(n)]
-    start = time.perf_counter()
-    top = identifiability.top_correlations(corr, free)
-    high, _ = _correlation_findings(corr, free, 0.95)
-    elapsed = time.perf_counter() - start
+    lines_top, top = _lines_run(lambda: identifiability.top_correlations(corr, free))
+    lines_high, (high, _) = _lines_run(
+        lambda: _correlation_findings(corr, free, 0.95))
     assert len(top) == identifiability.TOP_CORRELATIONS_K
     assert len(high) == 8
-    assert elapsed < CORRELATION_LISTING_CEILING_SECONDS
+    assert lines_top < n and lines_high < n
+
+    # the counter does see a loop over pairs
+    m = 60
+    small = _planted_correlation(m)
+    lines_loop, _ = _lines_run(
+        lambda: _top_correlations_sorted(small, free[:m], 5))
+    assert lines_loop > m * (m - 1) // 2
+
+
+def test_the_arms_read_the_same_from_one_shared_drawing():
+    """``build_report`` draws each phase once for both arms (WP-2004)."""
+    model, values = _brucite_model(15.0, 120.0)
+    values["instrument.background.c0"] = 40.0
+    values["instrument.profile.y"] = 0.02             # the strain arm's second read
+    drawn = strain_mod.drawn_phases(model, values)
+    texture = texture_mod.analyse_texture(model, values, drawn=drawn)
+    strain = strain_mod.analyse_strain(model, values, drawn=drawn)
+    assert texture == texture_mod.analyse_texture(model, values)
+    assert strain == strain_mod.analyse_strain(model, values)
+
+
+def test_a_width_models_normal_matrix_is_the_groups_own_projected():
+    """One matrix over a Λ per group serves every width model (WP-2004)."""
+    model, values = _brucite_model(15.0, 120.0)
+    drawn = strain_mod._Drawn(model, values, 0)
+    width = drawn.current + 0.05
+    at = strain_mod._Trial(drawn, width, np.linspace(0.8, 1.2, drawn.n_group))
+    jac = np.random.default_rng(1).random((drawn.n_group, 3))[drawn.group]
+    direct = drawn.normal(drawn.planes(width), at.amp, jac, at.resid)
+    for x, y in zip(at.projected(jac), direct, strict=True):
+        np.testing.assert_allclose(x, y, rtol=1e-9, atol=1e-9 * np.abs(y).max())
+
+
+# --- the report draws nothing twice (WP-2004, the cost pass) ----------------
+
+
+def _overlapped_lebail(lo: float = 15.0):
+    """The brucite model in Le Bail mode, from the flat start the gap takes."""
+    model, values = _brucite_model(lo, 120.0)
+    model.mode = "lebail"
+    for cp in model.phases:
+        cp.mode = "lebail"
+        cp.hkl_intensity = np.full(len(cp.reflections), 50.0)
+    return model, values
+
+
+def _plain_cycle(model, values) -> tuple[np.ndarray, bool]:
+    """One partition as the cycle spelled it before it worked in place (the
+    oracle), and whether some window had channels on both sides of the cut."""
+    net = np.maximum(model.y_obs - model.background(values), 0.0)
+    (lines,) = model._partition_terms(values)
+    vec = model.phases[0].hkl_intensity
+    y = np.zeros(model.tt.shape)
+    curves = [(vec * line.weight)[line.owner] * line.omega for line in lines]
+    for line, curve in zip(lines, curves, strict=True):
+        np.add.at(y, line.channel, curve)
+    num, den = np.zeros_like(vec), np.zeros_like(vec)
+    split = False
+    for line, curve in zip(lines, curves, strict=True):
+        denom = y[line.channel]
+        good = denom > 1e-12
+        split |= bool((np.logical_or.reduceat(good, line.start)
+                       & ~np.logical_and.reduceat(good, line.start)).any())
+        taken = np.divide(curve, denom, out=np.zeros_like(curve),
+                          where=good) * net[line.channel]
+        num[line.first] += [taken[i0:i1].sum() for i0, i1 in line.spans]
+        den[line.first] += np.where(np.logical_or.reduceat(good, line.start),
+                                    line.w_line * line.mass, 0.0)
+    return np.maximum(np.divide(num, den, out=vec.copy(), where=den > 0.0), 1e-10), split
+
+
+@pytest.mark.parametrize("dark", [False, True])
+def test_a_partition_cycle_in_place_is_the_same_bits(dark):
+    """``dark`` empties one reflection whose window its neighbours only partly
+    share, so channels fall under the cut and the cycle takes its masked branch."""
+    model, values = _overlapped_lebail()
+    if dark:
+        model.phases[0].hkl_intensity[2] = 1e-30
+    want, split = _plain_cycle(model, values)
+    assert split is dark
+    model.lebail_update(values, n_cycles=1, tol=0.0)
+    assert np.array_equal(model.phases[0].hkl_intensity, want)
+
+
+def _counting_draws(monkeypatch) -> list:
+    drawn: list = []
+    real = forward.CompiledModel._draw_omega
+
+    def counted(self, lay, pos, w1, w2, finite, sl, hl, spell, *rest):
+        drawn.append((id(self), spell))
+        return real(self, lay, pos, w1, w2, finite, sl, hl, spell, *rest)
+
+    monkeypatch.setattr(forward.CompiledModel, "_draw_omega", counted)
+    return drawn
+
+
+def test_a_model_held_at_one_state_is_drawn_once_and_reads_the_same(monkeypatch):
+    model, values = _brucite_model(15.0, 120.0)
+    wider = {**values, "instrument.profile.w": 2.0 * values["instrument.profile.w"]}
+    want = [model.evaluate(v) for v in (values, wider)]
+    gap = layer0.lebail_gap(model, values, rwp_rietveld=0.1)
+    drawn = _counting_draws(monkeypatch)
+    with forward._holding_planes(model):
+        got = [model.evaluate(values), model.evaluate(values)]
+        held_gap = layer0.lebail_gap(model, values, rwp_rietveld=0.1)
+        assert len(drawn) == 1
+        # another state is drawn, and never read off the held one
+        assert np.array_equal(model.evaluate(wider), want[1])
+    assert len(drawn) == 2
+    assert all(np.array_equal(y, want[0]) for y in got) and held_gap == gap
+    model.evaluate(wider)
+    assert len(drawn) == 3              # nothing is held past the block
+
+
+def test_the_kernels_leave_the_pad_tail_zero():
+    """``_draw_omega`` masks the tail only where the numpy expression wrote it."""
+    model, values = _brucite_model(15.0, 120.0)
+    cp = model.phases[0]
+    lay, peaks = cp.batch, model.phase_peaks(0, values)
+    pos = lay.gather(peaks, 0)
+    omega = model._omega_batch(
+        lay, pos, lay.gather(peaks, 1), lay.gather(peaks, 2), np.isfinite(pos),
+        values["instrument.geometry.axial_sl"],
+        values["instrument.geometry.axial_hl"], compiled.SPELL_FORWARD)
+    pad = lay.mask == 0.0
+    assert pad.any() and not omega[pad].any()
+
+
+def test_the_heights_are_read_without_a_width(monkeypatch):
+    """The texture arm asks for the heights' own matrix: no profile is drawn
+    for it, and it is the heights' part of the width fits' matrix."""
+    model, values = _brucite_model(15.0, 120.0)
+    (drawn,) = strain_mod.drawn_phases(model, values)
+    draws: list[int] = []
+    real = strain_mod._Drawn.omega
+    monkeypatch.setattr(strain_mod._Drawn, "omega",
+                        lambda *a: draws.append(1) or real(*a))
+    jtj, jtr = drawn.heights()
+    assert draws == [] and jtj.shape == (drawn.n_group,) * 2
+    ng = drawn.n_group
+    for got, whole in ((jtj, drawn.start.normal[0][:ng, :ng]),
+                       (jtr, drawn.start.normal[1][:ng])):
+        np.testing.assert_allclose(got, whole, rtol=1e-12, atol=1e-12 * whole.max())
+    assert draws == [1]             # the slope's
+
+
+def test_a_rung_runs_no_arm_a_stage_report_has_no_field_for(monkeypatch):
+    """The texture, strain and satellite arms are over half of a report, and a
+    rung built with them is the same rung."""
+    ref = _fit(False, [])
+    kw = dict(model=ref._model, values=ref._answer["values"],
+              structure=ref._answer["structure"],
+              instrument=ref._answer["instrument"])
+    full = report_mod.build_report(ref.result_, **kw)
+    assert full.texture and full.strain and full.satellites is not None
+
+    def refuse(*args, **kwargs):
+        raise AssertionError("a rung ran an arm it drops")
+
+    for name in ("analyse_texture", "analyse_strain", "analyse_satellites"):
+        monkeypatch.setattr(report_mod, name, refuse)
+    rung = report_mod._built(ref.result_, rung=True, **kw)
+    assert rung.for_stage("s") == full.for_stage("s")
+    assert len(_fit(True, []).stage_reports_) == 2

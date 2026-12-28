@@ -38,11 +38,21 @@ from pydantic import ValidationError
 import rietx as rx
 from rietx.background import select_chebyshev_order
 from rietx.background.models import FIXED_RANGE_SLACK_STEPS, interpolate_fixed
-from rietx.model.forward import SCALE_PATH, compile_model
+from rietx.model.forward import (
+    SCALE_PATH,
+    background_curve,
+    compile_background,
+    compile_model,
+)
 from rietx.optimize.least_squares import _make_jacobian
 from rietx.params.vector import ParameterTable, background_parameters
 from rietx.refine import mode_fixed_path
-from rietx.schemas.instrument import BackgroundFixedPlusChebyshev, Instrument
+from rietx.schemas.common import Parameter
+from rietx.schemas.instrument import (
+    BackgroundChebyshev,
+    BackgroundFixedPlusChebyshev,
+    Instrument,
+)
 from rietx.schemas.pattern import PatternData
 from rietx.schemas.plan import StageSpec
 from rietx.strategy.staged import PLAN_PRESETS, RefinementPlan, Stage
@@ -150,12 +160,12 @@ def _plot(result, stem):
 # the schema
 # ----------------------------------------------------------------------
 def test_the_default_is_the_form_this_package_already_had():
-    """Declaring nothing must be ``bkg_file("f.xy")``: one, held, unbounded
-    below by nothing at all."""
+    """Declaring nothing must be ``bkg_file("f.xy")``: one, left to the plan
+    (WP-2341), unbounded below by nothing at all."""
     bkg = BackgroundFixedPlusChebyshev(fixed_two_theta=[10.0, 20.0],
                                        fixed_intensity=[100.0, 90.0])
     assert bkg.scale.value == 1.0
-    assert bkg.scale.vary is False
+    assert bkg.scale.vary is None
     assert bkg.scale.min == 0.0
     assert bkg.fixed_sigma is None and bkg.fixed_source is None
 
@@ -283,6 +293,30 @@ def test_a_free_scale_is_a_row_and_the_frozen_term_is_gone():
                               np.asarray(ins.background.fixed_two_theta),
                               np.asarray(ins.background.fixed_intensity))
     assert np.array_equal(model.bkg_design[-1], curve)
+
+
+@pytest.mark.parametrize("n_cheb", [1, 2, 3, 4, 5, 8, 13])
+def test_a_fitted_scale_and_the_same_scale_held_draw_one_curve(n_cheb):
+    """``predict`` on the fit's grid compiles with nothing free, so it folds a
+    scale the fit carried as a row, and the two must agree bit for bit.  With
+    the row inside the matrix product they parted by up to 32 ulp: OpenBLAS on
+    x86-64 did it from three Chebyshev terms, Accelerate from one."""
+    grid = np.arange(20.0, 100.0, 0.02)
+    coeffs = np.random.default_rng(0).normal(0.0, 30.0, n_cheb).tolist()
+    bkg = BackgroundFixedPlusChebyshev(
+        fixed_two_theta=[20.0, 60.0, 100.0], fixed_intensity=[400.0, 310.0, 200.0],
+        scale=Parameter(value=0.6025),
+        chebyshev=BackgroundChebyshev(
+            coefficients=[Parameter(value=c) for c in coeffs]))
+    values = {f"instrument.background.c{i}": c for i, c in enumerate(coeffs)}
+    values[SCALE_PATH] = 0.6025
+    curves = []
+    for moving in ({SCALE_PATH}, set()):
+        paths, design, fixed, _, _ = compile_background(
+            bkg, grid, grid[0], grid[-1], gate_off_states=True, moving_paths=moving)
+        assert (SCALE_PATH in paths) == bool(moving) == (fixed is None)
+        curves.append(background_curve(grid, paths, design, fixed, (), values))
+    np.testing.assert_array_equal(*curves)
 
 
 def test_the_row_and_the_fold_are_the_same_background_at_one():
@@ -495,7 +529,7 @@ def test_the_refusal_names_both_ranges():
                           np.full_like(curve_tt, 100.0))
     message = str(excinfo.value)
     assert "10.0000-49.9900" in message and "10.0000-69.9800" in message
-    assert "two_theta_max" in message
+    assert "two_theta_limits" in message     # the argument fit() takes
 
 
 # ----------------------------------------------------------------------
@@ -575,8 +609,7 @@ def test_the_scale_is_not_screened_against_the_block_it_belongs_to():
     ``background_absorption`` selected its targets by suffix, and this path ends
     in ``.scale``.  A background parameter screened against the background block
     is a column projected onto a span containing it: R² = 1.00, exactly, on
-    every fit that frees the scale, and ``BACKGROUND_ABSORPTION`` firing to say
-    the background can reproduce the background.  ``extra_peak_absorption``
+    every fit that frees the scale: the background can reproduce the background.  ``extra_peak_absorption``
     carried a copy of the same line, so both are now one anchored function.
     """
     data, blank, structure, ins = synthetic_blank_case()
@@ -587,7 +620,7 @@ def test_the_scale_is_not_screened_against_the_block_it_belongs_to():
     assert SCALE_PATH not in screened
     assert all(p.startswith("phases.") for p in screened)
     assert "phases.0.scale" in screened
-    assert not any(d.code == "BACKGROUND_ABSORPTION" for d in result.diagnostics)
+    assert max(screened.values()) < 0.25, screened
 
 
 @pytest.mark.xdist_group("measured-background")
@@ -621,7 +654,7 @@ def test_a_preset_plan_frees_the_scale():
     globs = [g for stage in stages for g in stage.turn_on]
     assert "instrument.background.*" in globs
 
-    _d, _s, _i, table, _m = _state(vary_scale=False)
+    _d, _s, _i, table, _m = _state(vary_scale=None)
     assert SCALE_PATH not in table.free_paths
     table.set_vary(["instrument.background.*"], True)
     assert SCALE_PATH in table.free_paths
@@ -710,33 +743,8 @@ def test_a_free_scale_costs_a_parameter_in_the_scan():
 
 def test_a_stage_spec_reaches_the_scale_by_name():
     """The other direction: a caller who wants only the scale can say so."""
-    _d, _s, _i, table, _m = _state(vary_scale=False)
+    _d, _s, _i, table, _m = _state(vary_scale=None)
     before = set(table.free_paths)
     spec = StageSpec(name="blank", turn_on=[SCALE_PATH])
     table.set_vary(list(spec.turn_on), True)
     assert set(table.free_paths) - before == {SCALE_PATH}
-
-
-def test_the_absorption_remedies_hold_a_measured_blank_never_an_estimate():
-    """A held curve has no free columns, so holding an estimate silences the
-    BACKGROUND_ABSORPTION screen without testing for the bias (#1657 round 3).
-    The three texts that hand the remedy to a reader name a measured blank;
-    the diagnostic's is read off the Diagnostic a fit builds from the guard's
-    finding, the string the reader gets."""
-    from rietx.help import DIAGNOSTIC_HELP
-    from rietx.refine import _guard_diagnostics
-    from rietx.report.apply import RECIPES
-    from rietx.strategy.staged import GuardFinding, GuardReport
-
-    guard = GuardReport(background_correlations=[
-        GuardFinding.background_absorption("phases.0.atoms.1.biso", 0.97)])
-    (diagnostic,) = _guard_diagnostics(guard)
-    assert diagnostic.code == "BACKGROUND_ABSORPTION"
-    suggestion = diagnostic.suggestion
-    help_text = DIAGNOSTIC_HELP["BACKGROUND_ABSORPTION"].description
-    note = RECIPES["decrease_background_flexibility"].note
-    assert "hold a measured blank fixed" in help_text
-    assert "hold a measured blank additively" in " ".join(note.split())
-    assert suggestion.endswith("or hold a measured blank additively.")
-    for text in (help_text, note, suggestion):
-        assert "hold an estimated" not in " ".join(text.split())

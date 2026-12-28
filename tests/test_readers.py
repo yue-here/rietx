@@ -280,6 +280,10 @@ def test_the_chi_point_count_line_is_no_longer_read_as_a_data_point(tmp_path):
     ("Q_A^-1", "scattering vector"),
     ("d (Angstrom)", "d-spacing"),
     ("d-spacing", "d-spacing"),
+    ("2th_rad", "radians"),
+    (r"Scattering angle $2\theta$ ($rad$)", "radians"),
+    ("r_mm", "detector coordinate"),
+    ("Azimuthal Angle (Degrees)", "azimuth"),
 ])
 def test_an_axis_that_is_recognisably_not_two_theta_is_refused(tmp_path, label, what):
     """Reading a q axis as 2θ gives a confident wrong cell from values that
@@ -314,17 +318,170 @@ def test_an_unrecognisable_axis_is_read_as_two_theta_and_says_so(tmp_path):
     assert data.metadata["x_label"] == "Angle"   # verbatim, never normalised
 
 
+def _pyfai(path, unit, x, y, *, heading=None):
+    """pyFAI's ``save1D`` layout (``pyFAI/io/integration_writer/default.py``):
+    ``#`` lines on the geometry, the file's own name, the column heading."""
+    lines = ["# == pyFAI calibration ==", "# Distance Sample to Detector: 0.2 m",
+             "# Wavelength: 7.000000e-11 m", "# Mask applied: False",
+             "# Polarization factor: None", "# Normalization factor: 1.0",
+             f"# --> {path.name}",
+             heading or f"#{unit:>14}  {'I':>14}  {'sigma':>14}"]
+    lines += [f"{a:14.6e}  {b:14.6e} {b ** 0.5:14.6e}" for a, b in zip(x, y)]
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return path
+
+
+@pytest.mark.parametrize("unit, what", [
+    ("q_nm^-1", "scattering vector"), ("q_A^-1", "scattering vector"),
+    ("2th_rad", "radians"), ("r_mm", "detector coordinate"),
+    ("d_A", "d-spacing"), ("d*2_A^-2", "1/d²"),
+    ("log10(q.m)_None", "scattering vector"), ("chi_deg", "azimuth"),
+])
+def test_a_pyfai_text_file_not_in_two_theta_is_refused(tmp_path, unit, what):
+    """Q is the default unit of pyFAI's ``integrate1d``, and its text file was
+    read as 2θ with no message: a peak at 20° was read at 31.17°."""
+    x = np.linspace(7.8, 61.4, 50)
+    p = _pyfai(tmp_path / "int.dat", unit, x, np.full(50, 100.0))
+    with pytest.raises(ValueError, match="column heading") as exc:
+        rx.read_pattern(p)
+    assert repr(unit) in str(exc.value) and what in str(exc.value)
+
+
+def test_a_pyfai_text_file_in_degrees_reads_and_an_unknown_unit_says_so(tmp_path):
+    x, y = np.linspace(5.0, 40.0, 50), np.arange(50.0) + 100.0
+    notes: list = []
+    data = rx.read_pattern(_pyfai(tmp_path / "a.dat", "2th_deg", x, y),
+                           diagnostics=notes)
+    assert notes == [] and data.two_theta[-1] == 40.0
+
+    # pyFAI 2025.12 to 2026.9 write the heading's format string where the file
+    # has a σ column, so the unit is in no line of the file
+    lost = "#{str(dim1_unit):14s}  {'I':14s}  {'sigma':14s}"
+    for heading, unit in ((lost, "dim1_unit"), (None, "qip_nm^-1")):
+        notes = []
+        rx.read_pattern(_pyfai(tmp_path / "b.dat", "qip_nm^-1", x, y,
+                               heading=heading), diagnostics=notes)
+        assert [d.code for d in notes] == ["PATTERN_X_AXIS_ASSUMED"]
+        assert unit in notes[0].message
+        # the caller's word settles an unreadable heading
+        notes = []
+        rx.read_pattern(tmp_path / "b.dat", axis="two_theta", diagnostics=notes)
+        assert notes == []
+
+
+@pytest.mark.parametrize("heading, what", [
+    ("# Q (1/A)  I", "scattering vector"), ("Q[nm-1],I(q)", "scattering vector"),
+    ("# d-spacing (A) I", "d-spacing"), ("# 2theta (rad)", "radians"),
+    ("# Q (1/A)", "scattering vector"), ("# d [Å]", "d-spacing"), ("# d / Å, I", "d-spacing"),
+    ("# Q\tI\n# 1/A\tcounts", "scattering vector"),
+    ("# theta I", None), ("# Position\tCounts", None),
+])
+def test_a_column_heading_states_the_axis(tmp_path, heading, what):
+    p = tmp_path / "h.xy"
+    p.write_text(heading + "\n1.0 10\n1.1 12\n1.2 11\n", encoding="utf-8")
+    notes: list = []
+    if what is None:
+        rx.read_pattern(p, diagnostics=notes)
+        assert "PATTERN_X_AXIS_ASSUMED" in [d.code for d in notes]
+        return
+    with pytest.raises(ValueError, match=what):
+        rx.read_pattern(p, diagnostics=notes)
+    with pytest.raises(ValueError, match="contradict"):
+        rx.read_pattern(p, axis="two_theta")
+
+
+@pytest.mark.parametrize("header", [
+    "# 2theta I", "# 2Theta (deg), Intensity (counts)", "# x y", "# Angle Intensity",
+    "# Raw counts", "# Q range 1 to 5 A-1, I think", "# Sample (batch 3)",
+    "# D", "# Q", "# D (batch 3)", "# chi",
+    "# d = 1.54 I = 100", "/*\n# PWDR a.xye Bank 1\n*/",
+    "# Q was not used\n# 2theta  I  esd",
+])
+def test_a_heading_in_two_theta_and_prose_above_the_data_read_in_silence(
+        tmp_path, header):
+    p = tmp_path / "h.xy"
+    p.write_text(header + "\n10.0 10\n10.1 12\n10.2 11\n", encoding="utf-8")
+    notes: list = []
+    assert rx.read_pattern(p, diagnostics=notes).two_theta == [10.0, 10.1, 10.2]
+    assert notes == []
+
+
 def test_the_count_gate_is_what_keeps_an_xy_with_a_prose_header_out(tmp_path):
     """The shape gate alone is not decisive — a three-line prose header over a
-    lone integer passes it — so line 4's own claim is checked against the rows
-    that follow.  That read is O(N) and is the one stated exemption to the
+    lone integer passes it — so where neither the suffix nor line 2 says
+    ``.chi``, line 4's own claim is checked against the rows that follow.  That read is O(N) and is the one stated exemption to the
     bounded-head rule; it runs only behind the shape gate."""
     tt, y = [10.0, 10.01, 10.02], [1.0, 2.0, 3.0]
     honest = write_chi(tmp_path / "real.chi", "2-Theta", tt, y)
-    lying = write_chi(tmp_path / "prose.xy", "2-Theta", tt, y, declared=999)
+    lying = write_chi(tmp_path / "prose.xy", "measured on Monday", tt, y, declared=999)
 
     assert identify_format(honest).name == "chi"
     assert identify_format(lying).name == "xy"   # falls through, as it should
+
+
+def _declares(kind, n, held):
+    """``held`` of ``n`` declared points, 10° on by 0.02°, in ``kind``'s layout."""
+    x = [10.0 + 0.02 * i for i in range(held)]
+    y = [100 + i % 7 for i in range(held)]
+    if kind == "chi":
+        return ".chi", "i.tif\n2-Theta Angle (Degrees)\nIntensity\n %d\n" % n + "".join(
+            f" {a:.6e} {b:.6e}\n" for a, b in zip(x, y))
+    if kind.startswith("uxd"):
+        width = int(kind[3:])
+        return ".uxd", ("_FILEVERSION=2\n_DRIVE='COUPLED'\n_STEPTIME=1.0\n"
+                        f"_STEPSIZE=0.02\n_START=10.0\n_STEPCOUNT={n}\n_COUNTS\n") + "".join(
+            "  ".join(map(str, y[i:i + width])) + "\n" for i in range(0, held, width))
+    bank = f"title\nBANK 1 {n} {n} CONS 1000.00 2.0 0 0 {kind.upper()}\n"
+    if kind == "fxye":
+        return ".fxye", bank + "".join(
+            f"{100 * a:15.6f}{b:15.4f}{b ** .5:12.5f}\n" for a, b in zip(x, y))
+    per, cell = {"std": (10, lambda b: f" 1{b:6d}"),
+                 "esd": (5, lambda b: f"{b:8.1f}{b ** .5:8.2f}")}[kind]
+    return ".gsas", bank + "".join("".join(map(cell, y[i:i + per])) + "\n"
+                                   for i in range(0, held, per))
+
+
+@pytest.mark.parametrize("kind", ["chi", "uxd10", "uxd8", "fxye", "std", "esd"])
+def test_a_file_holding_fewer_points_than_it_declares_says_so(tmp_path, kind):
+    """A copy cut short was read as a whole pattern with no message.
+
+    1003 is a multiple of neither row length, so the last row is a short one: a
+    whole ``.uxd`` of 1003 counts, 8 to a line, read as 378 points at wrong 2θ.
+    """
+    for held in (1003, 500):
+        suffix, text = _declares(kind, 1003, held)
+        p = tmp_path / f"{kind}{held}{suffix}"
+        p.write_text(text, encoding="utf-8")
+        notes: list = []
+        data = rx.read_pattern(p, diagnostics=notes)
+        # an ESD bank pads its last record with zero pairs, cut at the count
+        assert len(data.intensity) == held
+        assert data.two_theta[-1] == pytest.approx(10.0 + 0.02 * (held - 1))
+        if held == 1003:
+            assert notes == []
+        else:
+            assert [(d.code, d.value) for d in notes] == [("PATTERN_FEWER_POINTS_THAN_DECLARED", 503.0)]
+            assert "declares 1003 points" in notes[0].message
+
+
+def test_a_chi_cut_short_keeps_its_axis_and_its_sigma(tmp_path):
+    """A cut ``.chi`` fell to the text reader, which read Q as 2θ in silence."""
+    rows = "".join(f" {1 + .01 * i:.6e} 1.0e+02 1.0e+01\n" for i in range(50))
+    for name, tail in (("q.chi", ""), ("q.txt", "")):
+        p = tmp_path / name
+        p.write_text("i.tif\nQ (Inverse Nanometres)\nIntensity\n 1000\n" + rows + tail,
+                     encoding="utf-8")
+        assert identify_format(p).name == "chi"
+        with pytest.raises(ValueError, match="scattering vector"):
+            rx.read_pattern(p)
+    rows = rows.replace("1.0e+01", "9.0e+00", 1)      # not one σ on every point
+    for tail in (" 1.5", " 1.500000e+00 1.0e+02", " 1.500000e+00 1.0e"):
+        p = tmp_path / "t.chi"
+        p.write_text("i.tif\n2-Theta\nIntensity\n 1000\n" + rows + tail, encoding="utf-8")
+        notes: list = []
+        data = rx.read_pattern(p, diagnostics=notes)
+        assert len(data.intensity) == 50 and data.sigma[-1] == 10.0
+        assert [d.code for d in notes] == ["PATTERN_FEWER_POINTS_THAN_DECLARED"]
 
 
 # ---------------------------------------------------------------------- dif
@@ -388,14 +545,175 @@ def test_a_refusal_is_an_entry_in_capabilities_not_a_side_table():
                for f in PATTERN_FORMATS if f.refuses is None)
 
 
+@pytest.mark.parametrize("rows, claimed", [(0, False), (1, False), (2, False),
+                                            (3, True), (60, True)])
+def test_a_dif_is_a_peak_list_from_its_third_hkl_row(tmp_path, rows, claimed):
+    """``dif._MIN_ROWS``, from both sides.  A scan may open with a line or two
+    of numbers that read as a reflection row (start, stop, three integers); it
+    still opens, and those lines are dropped and named.  A table of three
+    reflections has no such reading, whatever stands around it."""
+    from rietx.io.formats.dif import looks_dif
+
+    scan = "".join(f"{10 + 0.02 * i:.2f} {500 + i % 7}\n" for i in range(60))
+    p = tmp_path / "s.dif"
+    p.write_text("10.0 11.18 0 1 2\n" * rows + scan, encoding="utf-8")
+    assert looks_dif(p) is claimed
+    if claimed:
+        with pytest.raises(ValueError, match="peak list"):
+            rx.read_pattern(p)
+        return
+    notes: list = []
+    data = rx.read_pattern(p, diagnostics=notes)
+    assert len(data.two_theta) == 60 and data.two_theta[0] == 10.0
+    assert [d.code for d in notes] == ["PATTERN_ROWS_DROPPED"] * bool(rows)
+
+
+def test_three_hkl_rows_are_the_shortest_whole_table_and_no_scan_has_one():
+    """Where ``dif._MIN_ROWS`` sits.  Below it is what a scan shows by accident;
+    at it is the whole table of a cubic metal under Cr Kα, three lines.
+    Diamond there holds two, so its table without column names opens as a scan."""
+    from rietx.crystallography.symmetry import generate_reflections
+    from rietx.io.formats.dif import _HKL_ROW, _MIN_ROWS
+
+    def lines(symbol, a):
+        return len(generate_reflections(symbol, (a, a, a, 90.0, 90.0, 90.0),
+                                        2.28970, 180.0).hkl)
+
+    metals = {("I m -3 m", 2.8665): 3, ("I m -3 m", 3.024): 3,      # Fe, V
+              ("I m -3 m", 3.165): 3, ("F m -3 m", 3.524): 3}       # W, Ni
+    assert {key: lines(*key) for key in metals} == metals
+    assert min(metals.values()) == _MIN_ROWS
+    assert lines("F d -3 m:1", 3.567) == 2                          # diamond
+
+    # measured column scans, by laboratory: none has a line that reads as one
+    scans = {"APS 11-BM": "11BM_*.xy*", "ILL D1B": "d1b_co3o4_quench/*.dat",
+             "ILL D1B, GSAS-II": "gsas2_d1b_ba6co6.xye",
+             "HFIR HB-2A": "gsas2_hb2a_*.dat", "LLB G4.1": "llb_g41_*.xy",
+             "CPD round robin": "qarr/*.prn", "X'Pert": "srm1976a_*.xy"}
+    for lab, pattern in scans.items():
+        files = sorted(DATA.glob(pattern))
+        assert files, lab
+        for p in files:
+            text = p.read_text(encoding="utf-8", errors="replace")
+            assert not any(map(_HKL_ROW.match, text.splitlines())), p.name
+
+
+# --------------------------------------------------------------- counts test
+@pytest.mark.parametrize("stored", ["float32", "4 decimals"])
+@pytest.mark.parametrize("t", [0.31, 1.0, 10.0])
+def test_a_rate_is_read_back_as_counts_through_its_storage(stored, t):
+    """``INTEGRAL_TOL`` covers what storing a rate does to ``y·t``.  A 4-byte
+    float is off by 6e-8 of itself, so 1e4 counts come back within 6e-4; four
+    printed decimals are off by 5e-5·t, 5e-4 at 10 s."""
+    from rietx.io.formats.base import integral, sigma_by_arithmetic
+
+    counts = np.arange(10_001, dtype=np.float64)
+    rate = counts / t
+    rate = (rate.astype(np.float32).astype(np.float64) if stored == "float32"
+            else np.round(rate, 4))
+    assert integral(rate * t)
+    notes: list = []
+    sigma = sigma_by_arithmetic(rate, t, "cps", path="r.raw", diagnostics=notes)
+    assert notes == []
+    if t != 1.0:      # at one second the stored values are the counts
+        assert sigma == pytest.approx(np.sqrt(np.maximum(rate * t, 1.0)) / t)
+
+
+def test_a_scale_that_is_no_counting_time_never_reads_as_counts():
+    """The other side of ``INTEGRAL_TOL``: a scan of 1000 points or more times a
+    factor that is no whole number leaves some point off an integer by ten
+    times as much or more (0.033 at 3 counts and a real `.ras`'s 84.3047 for
+    84), and σ is then withheld aloud, never derived from the wrong count.
+
+    A strong rate stored in 4 bytes fails the same way: from about 2e4 counts
+    the storage alone passes 1e-3, so the true time does not verify either, and
+    so does a rate printed to four decimals over more than about 20 s."""
+    from rietx.io.formats.base import INTEGRAL_TOL, integral, sigma_by_arithmetic
+
+    rng = np.random.default_rng(2006)
+    for level in (3, 100, 10_000):
+        counts = rng.poisson(level, 1000).astype(np.float64)
+        for factor in (0.5, 1.25, 0.31, 84.3047 / 84.0, np.pi, 100.0 / 3.0):
+            y = counts * factor
+            assert not integral(y), (level, factor)
+            assert np.abs(y - np.round(y)).max() > 10 * INTEGRAL_TOL
+    # four decimals hold a rate to 5e-5, which 20 s turns into the bar
+    slow = np.round(np.arange(1000, 2000) / 97.0, 4)
+    strong = np.full(1000, 1e5) + np.arange(1000)
+    rate = (strong / 0.31).astype(np.float32).astype(np.float64)
+    for y, t in ((counts * 0.31, 0.31), (rate, 0.31), (slow, 97.0)):
+        notes: list = []
+        assert sigma_by_arithmetic(y, t, "cps", path="r.raw",
+                                   diagnostics=notes) is None
+        assert [d.code for d in notes] == ["PATTERN_INTENSITY_SCALED"]
+
+
+@pytest.mark.slow
+def test_the_sniff_window_decides_no_committed_file(monkeypatch):
+    """``HEAD_BYTES`` bounds what a dispatch costs and no committed file's
+    reader rests on it: an eighth of the window and eight times it claim every
+    file under tests/data alike, the notes, scripts and archives aside.  What a file may put before its
+    evidence is bounded by the two tests that place it 6 kB and 32 kB in."""
+    import importlib
+    import pkgutil
+
+    import rietx.io.formats as formats
+    import rietx.io.projects as projects
+    from rietx.io import readers
+    from rietx.io.formats import base
+    from rietx.io.projects import registry
+
+    modules = [importlib.import_module(m.name) for package in (formats, projects)
+               for m in pkgutil.iter_modules(package.__path__, package.__name__ + ".")]
+    modules += [formats, projects, readers]
+    real, window = base.head, base.HEAD_BYTES
+    readers_of_head = [m for m in modules if getattr(m, "head", None) is real]
+    holders = [m for m in modules if hasattr(m, "HEAD_BYTES")]
+    assert base in readers_of_head and registry in readers_of_head
+
+    data = Path(__file__).parent / "data"
+    files = [p for p in sorted(data.rglob("*")) if p.is_file()
+             and p.suffix not in (".md", ".py", ".npz", ".json", ".pov")]
+    assert sum(p.stat().st_size > window for p in files) > 50
+
+    def claims(size):
+        def bounded(path, n=None):
+            return real(path, size if n is None else n)
+
+        out = {}
+        with monkeypatch.context() as mp:
+            for m in readers_of_head:
+                mp.setattr(m, "head", bounded)
+            for m in holders:
+                mp.setattr(m, "HEAD_BYTES", size)
+            for p in files:
+                for identify in (readers.identify_format,
+                                 registry.identify_project_format):
+                    try:
+                        found = identify(p).name
+                    except ValueError:
+                        found = None
+                    out[str(p.relative_to(data)), identify.__name__] = found
+        return out
+
+    here = claims(window)
+    assert len({v for v in here.values()}) > 10
+    assert claims(window // 8) == here == claims(window * 8)
+    # and the comparison can see a window that is too small
+    assert claims(1024) != here
+
+
 # --------------------------------------------------------------------- head
 def test_the_head_read_is_bounded_and_reports_the_mark(tmp_path):
     """A sniff may not cost O(file): the predecessor decoded a whole file and
-    then sliced 4 kB off it, once per registered format."""
+    then sliced the head off it, once per registered format."""
+    from rietx.io.formats.base import HEAD_BYTES
+
     p = tmp_path / "big.xy"
     p.write_text("BANK 1\n" + "0.0 1.0\n" * 40_000, encoding="utf-8")
+    assert p.stat().st_size > 4 * HEAD_BYTES
     h = head(p)
-    assert len(h.raw) == 4096 and h.encoding == "utf-8" and h.bom is False
+    assert len(h.raw) == HEAD_BYTES and h.encoding == "utf-8" and h.bom is False
     assert h.text.startswith("BANK 1")
 
 
@@ -524,6 +842,29 @@ def test_an_esd_field_that_is_not_a_number_is_refused_by_name(tmp_path):
         rx.read_pattern(p)
     assert "corrupt.gsa" in str(exc.value)
     assert "17-24" in str(exc.value) and "'n/a'" in str(exc.value)
+
+
+def test_an_esd_value_out_of_its_columns_is_refused_by_name(tmp_path):
+    """``1234.5678`` written across the boundary at character 16 is ten values
+    by column (1234.56, then 78) and nine by whitespace, so the record states
+    two different banks and the reader refuses it.  The PSI HRPT reader's rule
+    (``test_a_value_across_a_column_boundary_is_refused``): a token crossing a
+    boundary must end on one, which a full-width value fused to its neighbour
+    does (``test_an_esd_intensity_that_fills_its_field_keeps_its_own_number``).
+    """
+    p = write_gsas_esd(tmp_path / "across.gsa", [100.0] * 10, [10.0] * 10)
+    lines = p.read_text(encoding="utf-8").splitlines()
+    lines[3] = "     1.5 1234.5678      " + "   100.0" * 7
+    assert len(lines[3]) == 80
+    p.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    with pytest.raises(ValueError) as exc:
+        rx.read_pattern(p)
+    msg = str(exc.value)
+    assert msg.startswith("across.gsa: ")
+    assert "data record 2 of the ESD bank" in msg
+    assert "characters 10-18" in msg and "'1234.5678'" in msg
+    assert "1234.56 and 78" in msg
 
 
 def test_a_project_keeps_the_repairs_in_memory_and_out_of_project_json(tmp_path):
@@ -822,9 +1163,10 @@ def test_the_deposit_files_read_with_the_range_their_count_line_states(
         name, n, first, last, y0, zero_last):
     """WP-2309, issue #1834: the WinPLOTR files of the Mendeley deposit read as
     FullProf reads them, with FullProf's point counts (its ``.out`` files).
-    σ is √y, and a final count of 0 has no weight, as FullProf and GSAS-II fit
-    it.  That holds under WinPLOTR's sigma warning too: withheld, σ would
-    fall back to √max(y, 1) and fit that 0 as a measured zero."""
+    The file carries no σ, so none is read and every counted channel is
+    weighted by √y, as FullProf weights it (WP-2337).  A final count of 0 has
+    no weight, as FullProf and GSAS-II fit it: it becomes an excluded region,
+    since the fallback would fit it at σ = 1 as a measured zero."""
     path = DATA / "fullprof_ins0" / name
     found: list = []
     pattern = rx.read_pattern(path, diagnostics=found)
@@ -837,11 +1179,14 @@ def test_the_deposit_files_read_with_the_range_their_count_line_states(
     assert np.diff(tt) == pytest.approx(0.15, abs=1e-9)
     assert pattern.intensity[0] == y0
     y = np.asarray(pattern.intensity)
-    assert np.asarray(pattern.sigma)[y > 0] == pytest.approx(np.sqrt(y[y > 0]))
+    assert pattern.sigma is None
+    assert pattern.sig()[y > 0] == pytest.approx(np.sqrt(y[y > 0]))
     codes = [d.code for d in found]
-    assert ("PATTERN_SIGMA_NONPOSITIVE" in codes) is zero_last
-    assert list(np.flatnonzero(pattern.nonpositive_sigma_mask())) == (
+    assert "PATTERN_SIGMA_NONPOSITIVE" not in codes
+    assert ("PATTERN_ZERO_WEIGHT_EXCLUDED" in codes) is zero_last
+    assert list(np.flatnonzero(~pattern.in_range_mask())) == (
         [n - 1] if zero_last else [])
+    assert len(pattern.excluded_regions) == int(zero_last)
 
 
 def test_winplotr_s_sigma_warning_is_reported_with_the_file_it_came_from():
@@ -914,15 +1259,87 @@ def test_a_line_after_the_count_line_that_is_not_numbers_is_refused(tmp_path):
 
 def test_a_count_of_zero_or_below_has_no_weight(tmp_path):
     """FullProf fits a count of 0 or -5 at no weight ("Intensity fixed to 1.0
-    and variance to 1E6").  The value stays the file's."""
+    and variance to 1E6").  The run of them becomes one excluded region and is
+    reported as the reader's act, never as a σ the file wrote (WP-2337).  The
+    values stay the file's, and every other point keeps σ = √y."""
     p = _ins0(tmp_path, "! t\n 10.0 0.5 12.0\n9 0 -5 16 25\n")
     found: list = []
     pattern = rx.read_pattern(p, diagnostics=found)
     assert list(pattern.intensity) == [9, 0, -5, 16, 25]
-    assert list(pattern.sigma) == [3, 0, 0, 4, 5]
-    assert list(pattern.nonpositive_sigma_mask()) == [False, True, True, False,
-                                                      False]
-    assert "PATTERN_SIGMA_NONPOSITIVE" in {d.code for d in found}
+    assert pattern.sigma is None
+    assert pattern.excluded_regions == [(10.25, 11.25)]
+    assert list(pattern.in_range_mask()) == [True, False, False, True, True]
+    assert list(pattern.sig()[pattern.in_range_mask()]) == [3, 4, 5]
+    (note,) = [d for d in found if d.code == "PATTERN_ZERO_WEIGHT_EXCLUDED"]
+    assert note.level == "info" and note.value == 2.0
+    assert note.message == (
+        "f.dat: 2 of 5 points have a count of zero or below, at 2θ 10.5-11°. "
+        "FullProf gives such a point no weight, so they became 1 excluded "
+        "region(s); the counts stay as written.")
+    assert "PATTERN_SIGMA_NONPOSITIVE" not in {d.code for d in found}
+
+
+def test_an_ins0_file_reads_as_the_poisson_fallback_it_is(tmp_path):
+    """WP-2337: the format carries no σ, so the reader returns none, and the
+    checks that read a missing σ run.  A value no count can take is reported
+    by ``PATTERN_INTENSITY_NOT_COUNTS``, which a computed σ = √y used to
+    silence.  The count below zero is excluded and still counted, since one
+    such value shows the column is not raw counts (a background-subtracted
+    file).  ``nonpositive_sigma`` has no σ to act on and is reported as
+    ignored."""
+    p = _ins0(tmp_path, "! t\n 10.0 0.5 12.0\n0.5 -2 3 4 5\n")
+    found: list = []
+    pattern = rx.read_pattern(p, diagnostics=found, nonpositive_sigma="poisson")
+    assert pattern.sigma is None
+    (not_counts,) = [d for d in found if d.code == "PATTERN_INTENSITY_NOT_COUNTS"]
+    assert not_counts.value == 2.0
+    assert "1 between 0 and 1 and 1 below 0" in not_counts.message
+    assert "each fitted point is weighted" in not_counts.message
+    codes = [d.code for d in found]
+    assert "PATTERN_ZERO_WEIGHT_EXCLUDED" in codes
+    assert "READER_OPTION_IGNORED" in codes
+
+
+def _rate_scan(tmp_path, background, seed, *, dead=False, t=2.0):
+    """A Poisson scan written as a ``_2THETACPS`` block, so the reader derives
+    σ = √(y·t)/t: ``background`` raw counts a step under one peak."""
+    rng = np.random.default_rng(seed)
+    tt = 10 + 0.02 * np.arange(1500)
+    peak = np.exp(-4 * np.log(2) * ((tt - 20) / 0.1) ** 2)
+    counts = rng.poisson(background * (1 + 5 * peak)).astype(float)
+    if dead:
+        counts[750:752] = [2.0, 3.0]
+    path = write_uxd(tmp_path / f"b{background}-{seed}-{dead}.uxd", [dict(
+        drive="COUPLED", marker="_2THETACPS", steptime=t,
+        rows=[(f"{a:.4f}", f"{c / t:.4f}") for a, c in zip(tt, counts)])])
+    found: list = []
+    data = rx.read_pattern(path, diagnostics=found)
+    assert data.sigma is not None
+    return tt, data, [d for d in found if d.code == "PATTERN_DEAD_CHANNELS"]
+
+
+@pytest.mark.parametrize("background", [0.3, 1, 3, 10, 30, 100, 300, 2000])
+def test_honest_counting_never_looks_dead_under_a_derived_sigma(tmp_path, background):
+    """WP-2337, ruled 2026-12-22: the dead-channel check stays on for a σ the
+    reader derived from a counting time.  Its weight-ratio test needs a level
+    about 100 times the count, and Poisson scatter does not reach that at any
+    background, a channel that counted zero included."""
+    from rietx.background.diagnostics import diagnose
+
+    for seed in range(3):
+        _, data, warned = _rate_scan(tmp_path, background, seed)
+        assert not warned, (background, seed)
+        assert diagnose(data).dead_channels == []
+
+
+@pytest.mark.parametrize("background", [300, 2000])
+def test_a_dead_pair_is_found_under_a_derived_sigma(tmp_path, background):
+    """Two channels of 2-3 counts under a level whose own scatter is √level:
+    no live channel reads that, so the pair is reported at its 2θ."""
+    for seed in range(3):
+        tt, _, warned = _rate_scan(tmp_path, background, seed, dead=True)
+        (found,) = warned
+        assert f"{tt[750]:.2f}" in found.message, found.message
 
 
 def test_a_count_line_with_a_negative_step_reads_reversed(tmp_path):
@@ -1034,6 +1451,24 @@ def test_an_hrpt_file_reads_3220_points_with_its_own_sigma(footer, tmp_path):
     assert float(meta["temperature_k"]) == 298.998
     assert meta["sample"] == "NAC, synthetic"
     assert meta["title"].startswith("HRPT, NAC")
+    assert meta["probe"] == "neutron"
+
+
+@pytest.mark.parametrize("title, neutron", [
+    ("HRPT, NAC", True), ("DMC NAC 2.45", True), ("HRPT_NAC", True), ("\ufeffHRPT", True),
+    ("NAC, measured on HRPT", False), ("HRPTX", False), ("", False)])
+def test_a_psi_file_is_a_neutron_pattern_where_its_title_names_the_instrument(
+        title, neutron, tmp_path):
+    """FullProf's ``Ins = 8`` is a layout, so only the title can say.  The GUI's
+    import form pre-filled an X-ray instrument for an HRPT file (WP-2338)."""
+    from rietx.gui.imports import suggest_instrument
+
+    p = write_ins8(tmp_path / "t.dat", [100.0] * 20, [10.0] * 20)
+    _, rest = p.read_text(encoding="utf-8").split("\n", 1)
+    p.write_text(f"{title}\n{rest}", encoding="utf-8")
+    meta = rx.read_pattern(p).metadata
+    assert meta.get("probe") == ("neutron" if neutron else None)
+    assert (suggest_instrument(meta) is None) is neutron
 
 
 @pytest.mark.parametrize("change, held", [(-1, 6439), (+1, 6441)])
@@ -1280,6 +1715,16 @@ def test_the_pks_escape_survives_a_comment_header_and_a_short_scan(tmp_path):
         assert rx.io.readers.identify_format(p).name == "xy"
         assert len(rx.read_pattern(p).two_theta) == 40
 
+    footed = tmp_path / "footed.pks"        # a footer far below the opening rows
+    footed.write_text("".join(f"{10 + 0.02 * i:.2f} {100 + i % 7}\n"
+                              for i in range(1200)) + "End of data\n", encoding="utf-8")
+    assert len(rx.read_pattern(footed).two_theta) == 1200
+
+    # nor does NUL padding below the opening 4 kB make a text scan binary
+    padded = tmp_path / "padded.xy"
+    padded.write_bytes(footed.read_bytes().replace(b"End of data\n", b"\0" * 512))
+    assert rx.io.readers.identify_format(padded).name == "xy"
+
     # and a peak list is still one: its rows carry an hkl and its header is not
     # a comment marker either reader knows
     peaks = tmp_path / "real.pks"
@@ -1287,6 +1732,21 @@ def test_the_pks_escape_survives_a_comment_header_and_a_short_scan(tmp_path):
                      "  20.00    567   2 0 0\n", encoding="utf-8")
     with pytest.raises(ValueError, match="declined on its name"):
         rx.read_pattern(peaks)
+
+
+@pytest.mark.parametrize("rows, opens", [(0, False), (1, False), (7, False),
+                                         (8, True), (60, True)])
+def test_a_pks_of_numeric_rows_is_a_scan_from_its_eighth(tmp_path, rows, opens):
+    """``peaklist._MIN_ROWS``, both sides: a short table of positions and
+    heights keeps the refusal that points at ``index_pattern``."""
+    p = tmp_path / "bare.pks"
+    p.write_text("".join(f"{20 + 1.3 * i:.2f} {500 + 91 * i}\n" for i in range(rows)),
+                 encoding="utf-8")
+    if opens:
+        assert len(rx.read_pattern(p).two_theta) == rows
+    else:
+        with pytest.raises(ValueError, match="index_pattern"):
+            rx.read_pattern(p)
 
 
 # ---------------------------------------------------------- total scattering
@@ -1756,20 +2216,16 @@ def _gsas_behind_long_time_map(path, *, table_rows, data_rows=40):
 
 
 def test_a_bank_past_the_sniff_window_is_still_claimed_as_gsas(tmp_path):
-    """A ``TIME_MAP`` step table can push the first ``BANK`` record past the 4 kB
-    ``head`` window, and the sniff read only that window — so a real GSAS file
-    was not claimed and fell to the ``xy`` catch-all, which read its
-    fixed-format records as columns and refused with the wrong cause (a 2θ axis
-    it never had, and only a misread column running backwards kept that from
-    being a plausible *wrong pattern* instead).  The ``TIME_MAP`` token is
-    GSAS-shaped evidence and does land in the window, so a file showing it earns
-    one more bounded read to look past the table — the ``.chi`` count-check
-    discipline, not a widened window for every file.
+    """A ``TIME_MAP`` step table can push the first ``BANK`` record past 4 kB
+    (the real ``vnb5053.dat``: byte 6068), and the sniff once read only 4 kB —
+    so a real GSAS file was not claimed and fell to the ``xy`` catch-all, which
+    read its fixed-format records as columns and refused with the wrong cause
+    (a 2θ axis it never had).  The 64 kB window holds it (WP-2006 Ruling 19).
     """
     from rietx.io.formats.base import HEAD_BYTES
     p, bank_offset = _gsas_behind_long_time_map(
-        tmp_path / "vnb.dat", table_rows=HEAD_BYTES // 80 + 30)
-    assert bank_offset > HEAD_BYTES          # the fixture really is past-window
+        tmp_path / "vnb.dat", table_rows=4096 // 80 + 30)
+    assert 4096 < bank_offset < HEAD_BYTES   # past the old window, inside this one
     assert identify_format(p).name == "gsas"
 
 
@@ -1784,9 +2240,8 @@ def test_a_time_map_bank_past_the_window_refuses_by_name_not_as_missing(tmp_path
     it absent — a file plainly holding a ``BANK`` record told it had none, and
     the by-name refusal #142 built never reached.
     """
-    from rietx.io.formats.base import HEAD_BYTES
     p, _ = _gsas_behind_long_time_map(
-        tmp_path / "vnb.dat", table_rows=HEAD_BYTES // 80 + 30)
+        tmp_path / "vnb.dat", table_rows=4096 // 80 + 30)
     with pytest.raises(ValueError) as e:
         rx.read_pattern(p)
     msg = str(e.value)
@@ -1935,7 +2390,7 @@ def test_the_declared_intensity_unit_is_a_claim_and_does_not_decide_sigma(tmp_pa
     assert data.sigma is None
     assert data.metadata["intensity_unit"] == "counts"          # recorded verbatim
     scaled = [d for d in notes if d.code == "PATTERN_INTENSITY_SCALED"]
-    assert len(scaled) == 1 and "0.12 s per step" in scaled[0].message
+    assert len(scaled) == 1 and "0.12 s per point" in scaled[0].message
 
 
 def test_a_rocking_curve_is_refused_rather_than_refined_as_a_pattern(tmp_path):
@@ -2034,17 +2489,14 @@ def test_listing_scans_of_a_format_that_has_none_is_a_refusal_not_an_empty_list(
         list_scans(DATA / "nist_srm660c_100a.cif")
 
 
-def test_an_attenuator_column_is_reported_and_never_applied():
-    """No specification states whether column 2 is already corrected for it, and
-    applying it twice or not at all are both wrong — so the reader matches the
-    convention the other codes use and says which points it affects."""
+def test_a_constant_attenuator_column_is_read_in_silence():
+    """One factor over the whole scan scales every point alike, so nothing a
+    refinement of the scan reads rests on whether it was applied (WP-2004)."""
     notes: list = []
     data = rx.read_pattern(DATA / "rigaku_three_column.ras", diagnostics=notes)
 
     assert data.intensity == [250.0, 310.5, 480.2, 390.7]     # column 2, untouched
-    found = [d for d in notes if d.code == "RAS_ATTENUATOR_PRESENT"]
-    assert len(found) == 1
-    assert "10–11.5" in found[0].message and found[0].where == ["intensity", "sigma"]
+    assert "RAS_ATTENUATOR_PRESENT" not in [d.code for d in notes]
 
 
 def test_choosing_a_scan_and_enumerating_them_are_two_halves_of_one_fact():
@@ -2686,7 +3138,9 @@ def test_both_schema_versions_are_claimed_because_nothing_matches_the_namespace(
 
 def write_xrdml(path: Path, *, scan_axis="Gonio", start=10.0, end=13.0,
                 counts=(10, 20, 30, 40), element="counts", unit="counts",
-                attenuation=None, count_time="1.0", root="xrdMeasurements",
+                attenuation=None, count_time="1.0", count_times=None,
+                incident="", diffracted="", sample_mode=None, omega=None,
+                non_ambient="", root="xrdMeasurements",
                 namespace="http://www.xrdml.com/XRDMeasurement/2.1") -> Path:
     """A minimal but schema-shaped ``.xrdml`` — for the cases no fixture holds."""
     attn = ("" if attenuation is None else
@@ -2694,23 +3148,30 @@ def write_xrdml(path: Path, *, scan_axis="Gonio", start=10.0, end=13.0,
             "</beamAttenuationFactors>")
     time = "" if count_time is None else (
         f'<commonCountingTime unit="seconds">{count_time}</commonCountingTime>')
+    mode = "" if sample_mode is None else f' sampleMode="{sample_mode}"'
+    after = f"<diffractedBeamPath>{diffracted}</diffractedBeamPath>" if diffracted else ""
+    fixed = ("" if omega is None else '<positions axis="Omega" unit="deg">'
+             f"<commonPosition>{omega}</commonPosition></positions>")
+    if count_times is not None:
+        time = (f'<countingTimes unit="seconds">{" ".join(map(str, count_times))}'
+                "</countingTimes>")
     path.write_text(
         f'<?xml version="1.0" encoding="UTF-8"?>\n'
         f'<{root} xmlns="{namespace}">'
         f'<sample><id>S1</id><name></name></sample>'
-        f'<xrdMeasurement measurementType="Scan">'
+        f'<xrdMeasurement measurementType="Scan"{mode}>'
         f'<usedWavelength><kAlpha1 unit="Angstrom">1.5405980</kAlpha1>'
         f'<kAlpha2 unit="Angstrom">1.5444260</kAlpha2></usedWavelength>'
         f'<incidentBeamPath><radius unit="mm">240.00</radius>'
         f'<xRayTube><anodeMaterial>Cu</anodeMaterial></xRayTube>'
-        f'</incidentBeamPath>'
+        f'{incident}</incidentBeamPath>{after}'
         f'<scan scanAxis="{scan_axis}" status="Completed"><dataPoints>'
         f'<positions axis="2Theta" unit="deg">'
         f'<startPosition>{start}</startPosition>'
-        f'<endPosition>{end}</endPosition></positions>'
+        f'<endPosition>{end}</endPosition></positions>{fixed}'
         f'{time}{attn}'
         f'<{element} unit="{unit}">{" ".join(map(str, counts))}</{element}>'
-        f'</dataPoints></scan></xrdMeasurement></{root}>',
+        f'</dataPoints>{non_ambient}</scan></xrdMeasurement></{root}>',
         encoding="utf-8")
     return path
 
@@ -2857,7 +3318,7 @@ def write_rasx(path: Path, scans, *, manifest_only=(), omit_conditions=False,
                 f'<HWConfigurations><XrayGenerator><TargetName>Cu</TargetName>'
                 f'<WavelengthKalpha1>1.540593</WavelengthKalpha1>'
                 f'</XrayGenerator></HWConfigurations><ScanInformation>'
-                f'<AxisName>{scan.get("axis", "TwoTheta")}</AxisName>'
+                f'<AxisName>{scan.get("axis", "TwoThetaTheta")}</AxisName>'
                 f'<Step>{scan.get("step", 0.02)}</Step>'
                 f'<Speed>{scan.get("speed", 1.0)}</Speed>'
                 f'<SpeedUnit>deg/min</SpeedUnit>'
@@ -2905,7 +3366,9 @@ def test_the_declared_unit_is_refuted_by_arithmetic_in_this_container_too():
     truth = rx.read_pattern(DATA / "rigaku_zno_counts.rasx", diagnostics=honest)
 
     assert liar.metadata["intensity_unit"] == truth.metadata["intensity_unit"]
-    assert [d.code for d in lying] == ["PATTERN_INTENSITY_SCALED"]
+    # and the liar is a scan of 2θ alone, ω fixed at 10° (WP-2425)
+    assert [d.code for d in lying] == ["PATTERN_INTENSITY_SCALED",
+                                       "PATTERN_SCAN_AT_FIXED_INCIDENCE"]
     assert liar.sigma is None       # withheld, and said so
     assert honest == [] and truth.sigma is None   # withheld, and correct
     assert all(float(v).is_integer() for v in truth.intensity)
@@ -2985,7 +3448,9 @@ def test_a_zip_that_is_not_a_rasx_is_not_claimed(tmp_path):
 
 def test_the_attenuator_column_is_reported_here_exactly_as_in_ras(tmp_path):
     """One vendor's unstated convention, not one format's — so the two
-    containers share the contract and the code."""
+    containers share the contract and the code.  No specification states whether
+    column 2 is already corrected for the factor, and applying it twice or not at
+    all are both wrong, so the reader says which points a changing one affects."""
     p = write_rasx(tmp_path / "attn.rasx", [dict(
         rows=[(10.0, 5.0, 1.0), (10.02, 6.0, 10.0), (10.04, 7.0, 1.0)])])
 
@@ -2993,7 +3458,9 @@ def test_the_attenuator_column_is_reported_here_exactly_as_in_ras(tmp_path):
     data = rx.read_pattern(p, diagnostics=notes)
 
     assert data.intensity == [5.0, 6.0, 7.0]          # never applied
-    assert "RAS_ATTENUATOR_PRESENT" in [d.code for d in notes]
+    (found,) = [d for d in notes if d.code == "RAS_ATTENUATOR_PRESENT"]
+    assert "10.02" in found.message and "2 values" in found.message
+    assert found.where == ["intensity", "sigma"]
 
 
 def test_a_rocking_curve_in_a_rasx_is_refused_on_the_vendors_vocabulary(tmp_path):
@@ -3075,7 +3542,7 @@ def write_brml(path: Path, scans, *, manifest=None, unit="Counts") -> Path:
             '<TubeMaterial>Cu</TubeMaterial><WaveLength Unit="Å" Value="1.5406" />'
             f'<DataRoutes><DataRoute RouteFlag="{scan.get("flag", "Measured")}">'
             f'<ScanInformation ScanName="{scan.get("scan_name", "TwoThetaOmegaScan")}" />'
-            f'{rows}<DataViews>'
+            f'{rows}{scan.get("optics", "")}<DataViews>'
             '<RawDataView xsi:type="FixedRawDataView" Start="0" Length="1" '
             'LogicName="MeasuredTime" Unit="s" />'
             '<RawDataView xsi:type="FixedRawDataView" Start="1" Length="1" '
@@ -3532,6 +3999,25 @@ def test_an_unfamiliar_drive_is_read_as_two_theta_and_says_so(tmp_path):
     assert "PATTERN_X_AXIS_ASSUMED" in [x.code for x in diagnostics]
 
 
+def test_a_flagged_drive_counts_as_the_scanned_one_only_at_the_start_angle_itself(tmp_path):
+    """The drive test is absolute, 1e-6° and no relative term (WP-2006 Ruling 5).
+
+    numpy's default ``rtol`` would widen it to 1e-4° at a 10° start, enough to
+    take a flagged θ drive 5e-5° off the start as the scanned axis and refuse a
+    locked-coupled scan.  At the written tolerance the flag and the position
+    disagree, so the scan type answers, as for an unflagged file.
+    """
+    from tests.writers_xrd import write_raw4
+
+    p = write_raw4(tmp_path / "near.raw", [dict(
+        start=10.0, step=0.01, intensity=[500.0] * 50, step_time_ms=1000.0,
+        drives=(("2Theta", 10.0, 0), ("Theta", 10.00005, 2)))])
+
+    diagnostics = []
+    assert len(rx.read_pattern(p, diagnostics=diagnostics).two_theta) == 50
+    assert [x.code for x in diagnostics] == []
+
+
 def test_the_scan_type_answers_when_no_drive_record_is_flagged(tmp_path):
     """The flag is one file's evidence, so it is never the only statement asked.
 
@@ -3541,7 +4027,7 @@ def test_the_scan_type_answers_when_no_drive_record_is_flagged(tmp_path):
     from tests.writers_xrd import write_raw4
 
     p = write_raw4(tmp_path / "unflagged.raw", [dict(
-        start=10.0, step=0.01, intensity=[500.0] * 50,
+        start=10.0, step=0.01, intensity=[500.0] * 50, step_time_ms=1000.0,
         drives=(("2Theta", 10.0, 0), ("Theta", 5.0, 0)))])
 
     diagnostics = []
@@ -3560,6 +4046,7 @@ def test_the_scan_type_answers_when_no_drive_record_is_flagged(tmp_path):
     # only an *unfamiliar* one is assumed, which is this reader's ignorance
     unknown = write_raw4(tmp_path / "unflagged_odd.raw", [dict(
         start=10.0, step=0.01, intensity=[500.0] * 50, scan_type="Bespoke Sweep",
+        step_time_ms=1000.0,
         drives=(("2Theta", 10.0, 0),))])
     diagnostics = []
     rx.read_pattern(unknown, diagnostics=diagnostics)
@@ -3573,7 +4060,7 @@ def test_the_flagged_record_must_also_sit_at_the_ranges_start_angle(tmp_path):
     from tests.writers_xrd import write_raw4
 
     p = write_raw4(tmp_path / "parked.raw", [dict(
-        start=10.0, step=0.01, intensity=[500.0] * 50,
+        start=10.0, step=0.01, intensity=[500.0] * 50, step_time_ms=1000.0,
         drives=(("2Theta", 10.0, 0), ("Phi", 271.0, 2)))])
 
     diagnostics = []
@@ -3696,13 +4183,8 @@ def _pbso4_xray_from_the_gpx():
     """The X-ray histogram of ``gsas2_pbso4.gpx``: 6000 points, 10-159.975°."""
     import numpy as np
 
-    from rietx.io.projects.gsas2 import _read_tree
-
-    tree = _read_tree(DATA / "gsas2_pbso4.gpx")
-    hist = next(item[0] for item in tree if isinstance(item[0], list)
-                and str(item[0][0]).startswith("PWDR PBSO4.XRA"))
-    x, y = (np.asarray(a, dtype=float) for a in hist[1][1][:2])
-    return x, y
+    d = rx.read_pattern(DATA / "gsas2_pbso4.gpx", scan=1)
+    return np.asarray(d.two_theta), np.asarray(d.intensity)
 
 
 def test_a_v2_file_reads_to_the_counts_it_was_packed_with(tmp_path):
@@ -4238,6 +4720,142 @@ def test_a_net_column_reads_with_its_weights_and_is_reported(tmp_path):
     assert pat.metadata["intensity_item"] == "_pd_proc_intensity_net"
 
 
+def _deposit(point_ids=range(1, 7)) -> str:
+    """Issue #1449's shape: an IUCr profile whose first column is the point id."""
+    return ("# deposited profile\n\ndata_demo_profile\nloop_\n _pd_proc_point_id\n"
+            " _pd_proc_2theta_corrected\n _pd_proc_intensity_total\n"
+            " _pd_calc_intensity_total\n"
+            + "".join(f"{i} {t:.2f} {y:.1f} {0.98 * y:.1f}\n"
+                      for i, t, y in zip(point_ids, _TT, _Y, strict=True)))
+
+
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-8-sig", "utf-16"])
+@pytest.mark.parametrize("suffix", [".rtv", ".txt", ".TXT", ".dat", ""])
+def test_a_pdcif_profile_is_read_as_one_whatever_its_suffix(tmp_path, suffix, encoding):
+    """Issue #1449.  Read as plain columns the point id is 2θ and 2θ is the
+    intensity, and with ids under 180 nothing refuses it.  The ``block`` option
+    is honoured, so no ``READER_OPTION_IGNORED`` either."""
+    p = tmp_path / f"demo{suffix}"
+    p.write_text(_deposit(), encoding=encoding)
+    found: list = []
+    pat = rx.read_pattern(p, block="profile", diagnostics=found)
+    assert identify_format(p).name == pat.metadata["format"] == "pdcif"
+    assert pat.two_theta == _TT and pat.intensity == _Y
+    assert found == []
+
+
+@pytest.mark.parametrize("text", [
+    # a structure CIF names no profile
+    "data_s\n_cell_length_a 5.0\nloop_\n_atom_site_label\n_atom_site_occupancy\nC1 1.0\n",
+    # columns under a title that mentions the items without being a CIF
+    "from _pd_proc_2theta_corrected _pd_proc_intensity_net\n10 1\n11 2\n",
+    # an intensity loop whose range states no step
+    "data_r\n_pd_meas_2theta_range_min 10\n_pd_meas_2theta_range_max 11\n"
+    "loop_\n_pd_meas_counts_total\n"
+    + "".join(f"{100 + i}\n" for i in range(11)),
+    # a CIF-looking title over two plain columns
+    "data_run3\n" + "".join(f"{10 + 0.1 * i:.1f} {100 + i}\n" for i in range(12)),
+])
+def test_text_that_is_no_pdcif_profile_is_not_claimed_as_one(tmp_path, text):
+    p = tmp_path / "a.txt"
+    p.write_text(text, encoding="utf-8")
+    assert identify_format(p).name == "xy"
+
+
+def _constant_step(n: int, lo="10", hi="12", inc="0.02", family="_pd_meas",
+                   item="_pd_meas_counts_total", points: int | None = None) -> str:
+    """A profile whose 2θ is a range, the dictionary's place for a constant step."""
+    count = "" if points is None else f"{family}_number_of_points {points}\n"
+    return (f"data_run\n{family}_2theta_range_min {lo}\n{family}_2theta_range_max {hi}\n"
+            f"{family}_2theta_range_inc {inc}\n{count}loop_\n{item}\n"
+            + "".join(f"{100 + i % 7}\n" for i in range(n)))
+
+
+@pytest.mark.parametrize("family,item", [
+    ("_pd_meas", "_pd_meas_counts_total"), ("_pd_proc", "_pd_proc_intensity_total"),
+    # the intensity's own family states no range, so the other's is its axis
+    ("_pd_meas", "_pd_proc_intensity_total")])
+@pytest.mark.parametrize("suffix", [".cif", ".txt"])
+def test_a_constant_step_pdcif_reads_its_range(tmp_path, suffix, family, item):
+    p = tmp_path / f"run{suffix}"
+    p.write_text(_constant_step(101, family=family, item=item), encoding="utf-8")
+    found: list = []
+    pat = rx.read_pattern(p, diagnostics=found)
+    assert pat.metadata["format"] == "pdcif" and found == []
+    assert np.allclose(pat.two_theta, np.arange(101) * 0.02 + 10.0, atol=1e-12)
+    assert pat.intensity[:3] == [100.0, 101.0, 102.0]
+
+
+@pytest.mark.parametrize("lo,hi,inc,n,points", [
+    ("5", "50.0026", "0.009", 5000, 5000),        # COD 1567181: a rounded step
+    ("2.81000", "99.99191", "0.01", 9719, None),  # COD 1550439
+    ("2", "35", ".005", 6601, 6601),              # COD 2242872
+    ("10", "12.0098", "0.02", 101, None)])        # 100.49 steps, half a step at most
+def test_a_constant_step_range_as_deposited(tmp_path, lo, hi, inc, n, points):
+    """The range three deposits state beside their count, on a synthetic profile."""
+    p = tmp_path / "run.cif"
+    p.write_text(_constant_step(n, lo, hi, inc, points=points), encoding="utf-8")
+    tt = np.array(rx.read_pattern(p).two_theta)
+    assert (tt.size, tt[0], tt[-1]) == (n, float(lo), float(hi))
+    assert np.ptp(np.diff(tt)) < 1e-9
+
+
+@pytest.mark.parametrize("n,points,inc", [
+    (100, None, "0.02"), (90, 101, "0.02"), (101, 90, "0.02"), (90, 90, "0.02"),
+    # 100 points put the step at 0.0202, which rounds to 0.02 all the same
+    (100, 101, "0.02"), (101, None, "0"), (101, None, "-0.02"), (1, None, "0.02")])
+def test_a_constant_step_range_that_does_not_fit_its_points_is_refused(
+        tmp_path, n, points, inc):
+    p = tmp_path / "run.cif"
+    p.write_text(_constant_step(n, inc=inc, points=points), encoding="utf-8")
+    with pytest.raises(ValueError, match=r"run\.cif.*2θ from 10 to 12°"):
+        rx.read_pattern(p)
+    # 100.51 steps: past the half step that the deposited ranges above stay under
+    p.write_text(_constant_step(101, "10", "12.0102", "0.02"), encoding="utf-8")
+    with pytest.raises(ValueError, match="holds 101"):
+        rx.read_pattern(p)
+
+
+def test_a_2theta_column_outranks_a_range_beside_it(tmp_path):
+    p = tmp_path / "run.cif"
+    p.write_text(_constant_step(5) + _deposit().split("\n", 2)[2], encoding="utf-8")
+    pat = rx.read_pattern(p)
+    assert pat.metadata["block"] == "demo_profile" and pat.two_theta == _TT
+
+
+@pytest.mark.parametrize("positions,named", [
+    ("_pd_meas_time_of_flight", "times of flight"), ("_pd_proc_recip_len_Q", "values of Q"),
+    ("_pd_proc_d_spacing", "d-spacings"), ("_pd_proc_point_id", "no 2θ")])
+def test_a_pdcif_with_no_2theta_says_what_it_has(tmp_path, positions, named):
+    p = tmp_path / "bank.cif"
+    p.write_text(f"data_bank\nloop_\n{positions}\n_pd_proc_intensity_total\n"
+                 + "".join(f"{1 + i} {100 + i}\n" for i in range(30)), encoding="utf-8")
+    with pytest.raises(ValueError, match=named):
+        rx.read_pattern(p)
+
+
+def test_a_pdcif_cut_short_says_how_many_points_are_missing(tmp_path):
+    p = tmp_path / "cut.cif"
+    p.write_text(_deposit().replace("loop_", "_pd_proc_number_of_points 9\nloop_"),
+                 encoding="utf-8")
+    found: list = []
+    assert rx.read_pattern(p, diagnostics=found).two_theta == _TT
+    assert [(d.code, d.value) for d in found] == [("PATTERN_FEWER_POINTS_THAN_DECLARED", 3.0)]
+    # a count of the measurement says nothing about a processed column
+    p.write_text(_deposit().replace("loop_", "_pd_meas_number_of_points 9\nloop_"),
+                 encoding="utf-8")
+    found.clear()
+    rx.read_pattern(p, diagnostics=found)
+    assert found == []
+
+
+def test_the_pdcif_claim_is_case_blind_as_cif_is(tmp_path):
+    p = tmp_path / "upper.txt"
+    p.write_text(_deposit().replace("_pd_proc", "_PD_PROC")
+                 .replace("data_", "DATA_").replace("loop_", "LOOP_"), encoding="utf-8")
+    assert rx.read_pattern(p).two_theta == _TT
+
+
 def test_the_same_values_as_a_total_column_read_identically_and_say_nothing(tmp_path):
     """T2, the control: only the item's name differs, so only the report may."""
     net = _write_pdcif(tmp_path / "net.cif", {
@@ -4294,14 +4912,14 @@ def test_the_acridine_deposit_reads_its_weights_and_its_net_column_disagrees():
     assert np.median(wy[tt < 18.0]) == pytest.approx(1.05, abs=0.02)
     assert np.median(wy[(tt >= 26.0) & (tt < 30.0)]) == pytest.approx(5.1, abs=0.1)
     codes = [d.code for d in found]
-    assert codes == ["PATTERN_INTENSITY_NET", "PATTERN_NET_HAS_BACKGROUND"]
-    assert found[1].level == "warning"
-    assert found[1].value == pytest.approx(14.12, abs=0.01)
+    assert codes == ["PATTERN_INTENSITY_NET"]
+    assert found[0].level == "info"
+    assert found[0].value == pytest.approx(14.12, abs=0.01)
 
 
 def test_a_net_column_with_a_true_zero_baseline_is_only_reported(tmp_path):
-    """T6, the contradiction's negative arm: a subtracted pattern returns to
-    within noise of zero between its peaks, so only the info code fires."""
+    """A subtracted pattern returns to within noise of zero between its peaks,
+    and the note's value says so."""
     import numpy as np
 
     rng = np.random.default_rng(1806)
@@ -4316,86 +4934,24 @@ def test_a_net_column_with_a_true_zero_baseline_is_only_reported(tmp_path):
     found: list = []
     rx.read_pattern(p, diagnostics=found)
     assert [d.code for d in found] == ["PATTERN_INTENSITY_NET"]
+    assert found[0].value == np.min(y / sig) < 0.0
 
 
-def _offset_net(tmp_path, name, extra=None):
-    """A net column riding 300 counts above zero everywhere, with its weights."""
-    cols = {"_pd_proc_2theta_corrected": _TT, "_pd_proc_ls_weight": _W,
-            "_pd_proc_intensity_net": [v + 300.0 for v in _Y]}
-    cols.update(extra or {})
-    found: list = []
-    rx.read_pattern(_write_pdcif(tmp_path / name, cols), diagnostics=found)
-    return [d for d in found if d.code == "PATTERN_NET_HAS_BACKGROUND"]
-
-
-def test_the_suggestion_tells_the_two_readings_apart_and_prescribes_neither(tmp_path):
-    """T6c: whether a column still carries a background is a fact about the
-    file's history.  The warning gives the minimum and its 2θ and names both
-    readings; the suggestion says how to tell them apart (y against
-    y - bkg_calc where the file states one, an empty baseline otherwise) and
-    names each reading's fix, so it never says to hold the curve outright."""
-    plain, = _offset_net(tmp_path, "plain.cif")
-    assert "so the background was not subtracted" not in plain.message
-    assert "a background was left in" in plain.message
-    assert "no empty baseline" in plain.message
-    assert "2θ = " in plain.message
-    assert plain.suggestion.startswith("tell the two readings apart")
-    assert "look for an empty stretch of baseline" in plain.suggestion
-    assert "y - _pd_proc_intensity_bkg_calc" not in plain.suggestion
-    held, = _offset_net(tmp_path, "held.cif", {
-        "_pd_proc_intensity_bkg_calc": [300.0] * len(_TT)})
-    assert held.suggestion.startswith("tell the two readings apart")
-    assert "compare y with y - _pd_proc_intensity_bkg_calc" in held.suggestion
-    assert "BackgroundFixedPlusChebyshev" in held.suggestion
-    assert "already be subtracted" in held.suggestion
-
-
-def test_a_column_already_subtracted_by_the_files_curve_is_not_told_to_hold_it(
-        tmp_path):
-    """T6e: the depositor subtracted ``_pd_proc_intensity_bkg_calc`` and the
-    pattern is windowed onto a peak cluster, so the warning fires on a column
-    that is already net.  Holding the curve would count the background twice,
-    so the suggestion must not prescribe that, and must say how to see it."""
+def test_a_net_column_above_zero_gives_its_smallest_value(tmp_path):
+    """A column riding 300 counts above zero: the note says how far and where,
+    and picks neither of the two explanations."""
     import numpy as np
 
-    rng = np.random.default_rng(1806)
-    tt = np.round(np.arange(10.95, 11.05, 0.01), 4)
-    peak = 2000.0 * np.exp(-0.5 * ((tt - 11.0) / 0.03) ** 2)
-    sig = np.sqrt(peak + 100.0)
-    y = peak + rng.normal(0.0, 1.0, tt.size) * sig      # already net
-    p = _write_pdcif(tmp_path / "sub.cif", {
-        "_pd_proc_2theta_corrected": tt.tolist(),
-        "_pd_proc_ls_weight": (1.0 / sig ** 2).tolist(),
-        "_pd_proc_intensity_net": y.tolist(),
-        "_pd_proc_intensity_bkg_calc": [100.0] * tt.size})
+    y = np.array(_Y) + 300.0
     found: list = []
-    rx.read_pattern(p, diagnostics=found)
-    warn, = [d for d in found if d.code == "PATTERN_NET_HAS_BACKGROUND"]
-    assert not warn.suggestion.startswith("hold")
-    assert "compare y with y - _pd_proc_intensity_bkg_calc" in warn.suggestion
-    assert "when y - it reaches zero" in warn.suggestion
-    assert "may already be subtracted" in warn.suggestion
-
-
-def test_a_subtracted_pattern_windowed_onto_a_peak_cluster_misfires(tmp_path):
-    """T6d, the threshold's stated failure case: with no empty baseline in range
-    a truly subtracted column never nears zero, and the warning fires.  Pinned
-    so the limit stays written down in ``help.py`` and the skill row."""
-    import numpy as np
-
-    rng = np.random.default_rng(1806)
-    tt = np.round(np.arange(10.95, 11.05, 0.01), 4)
-    peak = 2000.0 * np.exp(-0.5 * ((tt - 11.0) / 0.03) ** 2)
-    sig = np.sqrt(peak + 100.0)
-    y = peak + rng.normal(0.0, 1.0, tt.size) * sig
-    p = _write_pdcif(tmp_path / "window.cif", {
-        "_pd_proc_2theta_corrected": tt.tolist(),
-        "_pd_proc_ls_weight": (1.0 / sig ** 2).tolist(),
-        "_pd_proc_intensity_net": y.tolist()})
-    found: list = []
-    rx.read_pattern(p, diagnostics=found)
-    assert [d.code for d in found] == ["PATTERN_INTENSITY_NET",
-                                       "PATTERN_NET_HAS_BACKGROUND"]
+    pat = rx.read_pattern(_write_pdcif(tmp_path / "offset.cif", {
+        "_pd_proc_2theta_corrected": _TT, "_pd_proc_ls_weight": _W,
+        "_pd_proc_intensity_net": y.tolist()}), diagnostics=found)
+    note, = [d for d in found if d.code == "PATTERN_INTENSITY_NET"]
+    z = y / np.array(pat.sigma)
+    assert note.value == pytest.approx(z.min(), rel=1e-12)
+    assert f"at 2θ = {_TT[int(z.argmin())]:.6g}°" in note.message
+    assert note.suggestion is None and "reads near 0 between its peaks" in note.message
 
 
 def test_a_calculated_net_column_alone_is_still_refused(tmp_path):
@@ -4429,6 +4985,106 @@ def test_a_single_zero_weight_excludes_that_point_and_keeps_the_column(tmp_path)
     assert [d.code for d in found] == ["PATTERN_ZERO_WEIGHT_EXCLUDED"]
     assert found[0].value == 1.0
     assert np.isfinite(pat.sigma).all()
+
+
+def _esd_deposit(weights=None, scale=1.0) -> str:
+    """Issue #1449's snippet: one peak on 1000 counts, the weight column √y."""
+    import numpy as np
+
+    tt = 5.0 + 0.01 * np.arange(41)
+    y = scale * (1000 + 500 * np.exp(-((tt - 5.2) / 0.03) ** 2))
+    w = scale * np.sqrt(y / scale) if weights is None else weights(y)
+    return ("data_demo_profile\nloop_\n _pd_proc_point_id\n"
+            " _pd_proc_2theta_corrected\n _pd_proc_intensity_net\n"
+            " _pd_calc_intensity_net\n _pd_proc_ls_weight\n"
+            + "".join(f"{i} {a:.2f} {b:.8g} {0.98 * b:.8g} {c:.8g}\n"
+                      for i, (a, b, c) in enumerate(zip(tt, y, w), 1)))
+
+
+def _read_text(path, text):
+    path.write_text(text, encoding="utf-8")
+    found: list = []
+    return rx.read_pattern(path, diagnostics=found), {d.code: d for d in found}
+
+
+@pytest.mark.parametrize("suffix", [".rtv", ".cif"])
+def test_a_weight_column_of_esds_is_read_and_reported(tmp_path, suffix):
+    """Issue #1449.  The column is still 1/σ², the dictionary's definition, and
+    the warning gives the σ that makes against √y.  The net column's own check
+    divides by the column itself, never by that σ."""
+    import numpy as np
+
+    pat, found = _read_text(tmp_path / f"demo{suffix}", _esd_deposit())
+    y = np.array(pat.intensity)
+    assert np.array(pat.sigma) == pytest.approx(y ** -0.25, rel=1e-6)
+    warn = found["PATTERN_WEIGHT_SCALES_AS_ESD"]
+    assert warn.level == "warning" and warn.where == ["_pd_proc_ls_weight"]
+    assert warn.value == pytest.approx(0.5, abs=1e-6)
+    assert "as y^0.50" in warn.message
+    assert "a median σ of 0.00562·√y" in warn.message
+    assert "own median is 1·√y" in warn.message
+    assert "original file again" in warn.suggestion
+    net = found["PATTERN_INTENSITY_NET"]
+    assert net.value == pytest.approx(1000 ** 0.5, rel=1e-6)
+    assert "with the weight column taken as σ" in net.message
+    assert found["PATTERN_WEIGHT_SCALES_AS_ESD"] in pat.diagnostics
+
+
+def test_the_advice_for_an_esd_column_gives_the_right_sigma(tmp_path):
+    """Written out as 2θ, intensity and σ, the file reads with σ = √y."""
+    import numpy as np
+
+    pat, _ = _read_text(tmp_path / "demo.cif", _esd_deposit())
+    esd = 1.0 / np.array(pat.sigma) ** 2
+    out = "".join(f"{a} {b} {c}\n" for a, b, c in
+                  zip(pat.two_theta, pat.intensity, esd, strict=True))
+    again, found = _read_text(tmp_path / "demo.xye", out)
+    assert again.sigma == pytest.approx(np.sqrt(pat.intensity), rel=1e-6)
+    assert found == {}
+
+
+@pytest.mark.parametrize("weights", [
+    lambda y: 1.0 / y,             # counts
+    lambda y: 100.0 / y,           # counts under a scaled weight
+    lambda y: 0.0 * y + 0.01,      # one weight for every point
+], ids=["counts", "scaled", "constant"])
+def test_a_column_of_weights_is_not_called_esds(tmp_path, weights):
+    pat, found = _read_text(tmp_path / "w.cif", _esd_deposit(weights))
+    assert "PATTERN_WEIGHT_SCALES_AS_ESD" not in found
+    assert "with the weight column" not in "".join(d.message for d in found.values())
+
+
+@pytest.mark.parametrize("w", ["31.623", "0.001"])
+def test_a_flat_pattern_says_nothing_about_its_weight_column(tmp_path, w):
+    """The stated limit: every intensity equal leaves no slope to read, and a
+    mean of equal logarithms that rounds must not make one."""
+    rows = "".join(f"{10 + 0.01 * i:.2f} 1000.1 {w}\n" for i in range(41))
+    _, found = _read_text(tmp_path / "flat.cif", (
+        "data_flat\nloop_\n_pd_proc_2theta_corrected\n_pd_proc_intensity_total\n"
+        "_pd_proc_ls_weight\n" + rows))
+    assert set(found) == {"PATTERN_SIGMA_CONSTANT"}
+
+
+@pytest.mark.parametrize("scale", [1e-6, 0.01, 1e5])
+def test_rescaled_intensities_and_esds_give_the_same_warning(tmp_path, scale):
+    """Intensity and σ scaled together are the same measurement."""
+    _, one = _read_text(tmp_path / "a.cif", _esd_deposit())
+    _, other = _read_text(tmp_path / "b.cif", _esd_deposit(scale=scale))
+    assert set(other) == set(one)
+    for code in ("PATTERN_WEIGHT_SCALES_AS_ESD", "PATTERN_INTENSITY_NET"):
+        assert other[code].value == pytest.approx(one[code].value, rel=1e-5)
+
+
+def test_the_slope_skips_points_with_no_logarithm():
+    """A net column can go below zero and a zero weight marks an unused point."""
+    import numpy as np
+
+    from rietx.io.formats.pdcif import weight_slope
+
+    y = np.array([-3.0, 0.0, 10.0, 100.0, 1000.0, 50.0])
+    w = np.array([5.0, 5.0, 10.0, 100.0, 1000.0, 0.0]) ** 0.5
+    assert weight_slope(y, w) == pytest.approx(0.5, rel=1e-12)
+    assert weight_slope(-y[2:5], w[2:5]) is None
 
 
 def _zero_weight_pdcif(path):
@@ -4552,6 +5208,132 @@ def test_a_cif_null_among_positive_weights_is_counted_as_missing(tmp_path, null)
     rx.read_pattern(p, diagnostics=found)
     assert found[0].value == 3.0
     assert "1 negative weight(s) and 2 missing weight(s)" in found[0].message
+
+
+def _left_out_pdcif(path, **columns):
+    """The authors fitted 10.01° to 10.03°: outside it the weight and the
+    calculated intensity are both ``.``, as GSAS writes a deposit."""
+    return _write_pdcif(path, {
+        "_pd_proc_2theta_corrected": _TT, "_pd_meas_intensity_total": _Y,
+        "_pd_proc_ls_weight": [".", *_W[1:4], ".", "."],
+        "_pd_calc_intensity_total": [".", 405.0, 890.0, 1190.0, ".", "."], **columns})
+
+
+def test_a_range_the_authors_left_out_is_excluded(tmp_path):
+    """WP-2006: the empty runs at the ends become excluded regions, and the
+    note counts the points, places them and says how to fit them.  An empty
+    weight still costs the column its σ (the ruling of 2026-10-26)."""
+    found: list = []
+    pat = rx.read_pattern(_left_out_pdcif(tmp_path / "e.cif"), diagnostics=found)
+    assert pat.two_theta == _TT and pat.intensity == _Y
+    assert pat.in_range_mask().tolist() == [False, True, True, True, False, False]
+    assert pat.sigma is None
+    dropped, note = found
+    assert (dropped.code, dropped.value) == ("PATTERN_WEIGHT_UNUSABLE", 3.0)
+    assert (note.level, note.code, note.value) == ("info", "PATTERN_ZERO_WEIGHT_EXCLUDED", 3.0)
+    assert note.where == ["_pd_proc_ls_weight", "_pd_calc_intensity_total"]
+    assert note.message == (
+        "e.cif: 3 of 6 points (50 %), at 2θ 10-10° and 10.04-10.05°, have neither a "
+        "weight nor a calculated intensity, so the file's authors left them out of "
+        "their fit. They became 2 excluded region(s). To fit them, set the pattern's "
+        "excluded_regions to [], or in a project call project.set_excluded_regions([]).")
+    pat.excluded_regions = []
+    assert pat.in_range_mask().all()
+
+
+def test_the_authors_own_words_on_the_range_are_quoted(tmp_path):
+    p = _left_out_pdcif(tmp_path / "q.cif")
+    p.write_bytes(p.read_bytes().rstrip() + b"\n\n_pd_proc_info_excluded_regions\n"
+                  b";\nBelow 10.01 deg:\n  beam stop.\n;\n")
+    found: list = []
+    rx.read_pattern(p, diagnostics=found)
+    assert found[-1].message.endswith(
+        "The file's _pd_proc_info_excluded_regions reads: 'Below 10.01 deg: beam stop.'.")
+
+
+@pytest.mark.parametrize("columns", [
+    # nothing beside the weight says the points were left out
+    {"_pd_calc_intensity_total": [400.0, 405.0, 890.0, 1190.0, 415.0, 400.0]},
+    # unknown, which marks nothing
+    {"_pd_proc_ls_weight": ["?", *_W[1:4], "?", "?"]},
+    # one of two calculated columns has a value there
+    {"_pd_calc_intensity_net": [4.0, 5.0, 6.0, 7.0, 8.0, 9.0]},
+])
+def test_any_other_missing_weight_excludes_nothing(tmp_path, columns):
+    found: list = []
+    pat = rx.read_pattern(_left_out_pdcif(tmp_path / "d.cif", **columns), diagnostics=found)
+    assert pat.sigma is None and pat.excluded_regions == []
+    assert [d.code for d in found] == ["PATTERN_WEIGHT_UNUSABLE"]
+
+
+def test_a_missing_weight_inside_the_scan_excludes_nothing(tmp_path):
+    """Only the runs that reach an end are left out."""
+    pat = rx.read_pattern(_left_out_pdcif(
+        tmp_path / "i.cif", _pd_proc_ls_weight=[".", _W[1], ".", _W[3], ".", "."],
+        _pd_calc_intensity_total=[".", 405.0, ".", 1190.0, ".", "."]))
+    assert pat.in_range_mask().tolist() == [False, True, True, True, False, False]
+
+
+def test_a_range_left_out_is_read_where_the_su_gives_sigma(tmp_path):
+    """55 of the 97 COD deposits with a range left out write the su on the
+    intensity, ``153(7)``.  It stays σ on every point, on a scan stored high
+    to low too."""
+    y = [f"{v:.0f}({k})" for v, k in zip(_Y, (21, 22, 31, 36, 23, 24))]
+    columns = {"_pd_proc_2theta_corrected": _TT, "_pd_meas_intensity_total": y,
+               "_pd_proc_ls_weight": [".", *_W[1:4], ".", "."],
+               "_pd_calc_intensity_total": [".", 405.0, 890.0, 1190.0, ".", "."]}
+    su = [21.0, 22.0, 31.0, 36.0, 23.0, 24.0]
+    found: list = []
+    pat = rx.read_pattern(_write_pdcif(tmp_path / "su.cif", columns), diagnostics=found)
+    assert pat.sigma == su
+    assert pat.in_range_mask().tolist() == [False, True, True, True, False, False]
+    assert [d.code for d in found] == ["PATTERN_ZERO_WEIGHT_EXCLUDED"]
+    back = rx.read_pattern(_write_pdcif(tmp_path / "back.cif",
+                                        {k: v[::-1] for k, v in columns.items()}))
+    assert back.sigma == su and back.excluded_regions == pat.excluded_regions
+
+
+def test_a_series_member_keeps_the_range_its_authors_left_out(tmp_path):
+    from types import SimpleNamespace
+
+    from rietx.gui import series as series_mod
+
+    p = _left_out_pdcif(tmp_path / "m.cif")
+    setup = SimpleNamespace(members=[SimpleNamespace(path=p, options={})])
+    member, = series_mod.read_members(setup, [])
+    assert member.in_range_mask().tolist() == [False, True, True, True, False, False]
+
+
+def test_a_project_from_before_keeps_its_fit_and_is_told(tmp_path):
+    """1.14.0 recorded no region for a range the authors left out.  Opening
+    such a project moves no number, and the note gives the call that leaves
+    the points out."""
+    import json
+
+    from tests.test_refine_synthetic import perturbed_models
+
+    structure, ins = perturbed_models()
+    project = rx.Project.create(tmp_path / "p.rex", structure=structure, instrument=ins,
+                                pattern=_left_out_pdcif(tmp_path / "e.cif"))
+    again = rx.Project.open(project.path)
+    assert again.data.in_range_mask().sum() == 3
+    assert "saved without" not in again.data_diagnostics[-1].message
+
+    doc = project.path / "project.json"
+    raw = json.loads(doc.read_text(encoding="utf-8"))
+    regions, raw["excluded_regions"] = raw["excluded_regions"], []
+    doc.write_text(json.dumps(raw), encoding="utf-8")
+    old = rx.Project.open(project.path)
+    assert old.data.in_range_mask().all()
+    note = old.data_diagnostics[-1]
+    assert "saved without 2 of these regions" in note.message
+    assert f"set_excluded_regions({[tuple(r) for r in regions]})" in note.message
+    assert old.data.diagnostics == old.data_diagnostics
+
+    # a wider region of the user's own already leaves every such point out
+    raw["excluded_regions"] = [[regions[0][0] - 1, regions[0][1]], [regions[1][0], 170.0]]
+    doc.write_text(json.dumps(raw), encoding="utf-8")
+    assert "saved without" not in rx.Project.open(project.path).data_diagnostics[-1].message
 
 
 def test_a_usable_weight_column_does_not_fire_the_fallback_code(tmp_path):

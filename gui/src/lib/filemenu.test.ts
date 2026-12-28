@@ -141,6 +141,26 @@ describe("the File menu", () => {
       .toBe("Shows the scratch copy. /w/real.rex is not written to.");
   });
 
+  // which file each kind may write of a step drawn from the history: only what
+  // the step can support (WP-2406), held to the server's by test_gui_server.py
+  it.each(EXPORT_KINDS.map((k) => [k.kind, k] as const))("gates %s at a step drawn from the history", (kind, k) => {
+    const needsTheFit = ["cif", "qpa", "html", "result_json"].includes(kind);
+    const ready = { ...OPEN, hasSeries: true };
+    expect(exportBlocked(k, ready)).toBeUndefined();
+    // the reason is the server's, whichever kinds it names (WP-1990)
+    const unwritable = needsTheFit ? { [kind]: "Step n0005 was fitted over other points" } : {};
+    expect(exportBlocked(k, { ...ready, unwritable })).toBe(unwritable[kind]);
+    expect(exportBlocked(k, { ...ready, unwritable: {} })).toBeUndefined();
+    expect(exportBlocked(k, { ...ready, unwritable, unfitted: true }))
+      .toBe(needsTheFit ? "Run a fit first" : undefined);
+  });
+
+  it.each(EXPORT_KINDS.map((k) => [k.kind, k] as const))("gates %s after an edit past the fit on screen", (_, k) => {
+    const outdated = "The model was edited after the last fit, step n0005";
+    const needsAnAnswer = !k.modelOnly && !("series" in k);
+    expect(exportBlocked(k, { ...OPEN, hasSeries: true, outdated })).toBe(needsAnAnswer ? outdated : undefined);
+  });
+
   it("offers the other programs through one row and one dialog (WP-2378, ruling of 2026-12-17)", () => {
     const sub = item(fileMenu({ ...OPEN, hasResult: false }), "export").sub!;
     const rows = sub.slice(sub.indexOf("-") + 1) as MenuItem[];

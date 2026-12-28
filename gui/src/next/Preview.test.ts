@@ -39,6 +39,7 @@ vi.mock("./pattern", async (original) => ({
 }));
 
 import Pattern from "./Pattern.svelte";
+import { UNFITTED, midline } from "./words";
 
 const RESULT = { statistics: { rwp: 0.0928, gof: 1.66 }, maturity: { immature: false } };
 let app: ReturnType<typeof mount> | null = null;
@@ -115,6 +116,13 @@ describe("the Pattern graph's title line", () => {
     expect(titleText()).toBe("Preview, not refined Rwp 30.01 %, last fit 9.28 %");
   });
 
+  it("calls the curve under a preview no fit's where none gave it (WP-2406)", async () => {
+    await draw({ named: UNFITTED, preview: { curves: { header: { rwp: 0.3001 }, arrays: {} }, sentAt: 0 } });
+    expect(titleText()).toBe(`Preview, not refined Rwp 30.01 %, ${midline(UNFITTED)} 9.28 %`);
+    const shown = [...document.querySelectorAll<HTMLButtonElement>(".legend .segmented button")];
+    expect(shown.map((b) => b.textContent)).toEqual(["Preview", UNFITTED]);
+  });
+
   it("says how the last fit ran beside its Rwp, and not over a preview", async () => {
     // WP-2227, the maintainer's ruling 1 of 2026-11-22
     const howText = "One stage: the model had converged";
@@ -125,6 +133,26 @@ describe("the Pattern graph's title line", () => {
     document.body.innerHTML = "";
     await draw({ howText, preview: { curves: { header: { rwp: 0.3001 }, arrays: {} }, sentAt: 0 } });
     expect(titleText()).toBe("Preview, not refined Rwp 30.01 %, last fit 9.28 %");
+  });
+
+  it("names a phase with no atoms, whose peaks no calculated curve draws", async () => {
+    const curves = { header: { rwp: 1 }, arrays: {} };
+    const tip = () => document.querySelector(".gtitle")!.getAttribute("title");
+    await draw({ result: null, noAtoms: ["cell only"], preview: { curves, sentAt: 0 } });
+    expect(titleText()).toBe("Preview, not refined Rwp 100.00 % Phase 'cell only' has no atoms");
+    expect(tip()).toBe("Preview, not refined. Phase 'cell only' has no atoms. Its reflection ticks alone are drawn.");
+    app && unmount(app);
+    document.body.innerHTML = "";
+    // a step the window moved to, whose curve is calculated too
+    await draw({ named: UNFITTED, noAtoms: ["a", "b"] });
+    expect(titleText()).toBe(`${UNFITTED} Rwp 9.28 % GoF 1.66 Phases 'a', 'b' have no atoms`);
+    expect(tip()).toBe(`${UNFITTED}. Phases 'a', 'b' have no atoms. Their reflection ticks alone are drawn.`);
+    app && unmount(app);
+    document.body.innerHTML = "";
+    // no curve is calculated, so there is nothing to say
+    await draw({ result: null, noAtoms: ["cell only"] });
+    expect(titleText()).toBe("Last fit");
+    expect(tip()).toBe("Last fit");
   });
 
   it("says a refused preview, the route's words in its tooltip", async () => {

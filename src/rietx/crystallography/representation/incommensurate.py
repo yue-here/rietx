@@ -6,7 +6,7 @@ declared line, k = r + Σλ_j d_j.  This module turns one of them into the
 one group for a one-dimensional irrep (the N = 1 rule), one per
 order-parameter direction (OPD) class otherwise (Perez-Mato, Ribeiro,
 Petříček & Aroyo, 2012, *J. Phys.: Condens. Matter* **24**, 163201, §§ 3-4,
-eqs (16)-(19); Gallego et al. 2016, *J. Appl. Cryst.* **49**, 1941, § 4).
+eqs (16)-(19); Gallego et al. 2016b, *J. Appl. Cryst.* **49**, 1941, § 4).
 The ``kind`` flag is :data:`.order_parameter.ORDER_PARAMETER_KINDS`'s:
 ``"magnetic"`` gives time reversal the −1 a moment carries, so every result
 contains {1′|000½} and is a magnetic superspace group; ``"displacive"`` gives
@@ -51,8 +51,8 @@ from .irreps import (
     LittleGroup,
     SmallIrrep,
     _is_reciprocal_lattice_vector,
+    _little_group_on_line,
     extended_little_group_on_line,
-    little_group_on_line,
     small_irreps_of,
 )
 from .order_parameter import ORDER_PARAMETER_KINDS
@@ -447,8 +447,8 @@ def isotropy_superspace_groups(lop: LineOrderParameter, *, seed: int = 0
 
     Isotropy subgroups of the order parameter, one per conjugacy class:
     Perez-Mato, Ribeiro, Petříček & Aroyo (2012), *J. Phys.: Condens. Matter*
-    **24**, 163201, §§ 3-4; Gallego, Tasci, de la Flor, Perez-Mato & Aroyo
-    (2016), *J. Appl. Cryst.* **49**, 1941, § 4.
+    **24**, 163201, §§ 3-4; Gallego, Perez-Mato, Elcoro, Tasci, Hanson, Aroyo &
+    Madariaga (2016b), *J. Appl. Cryst.* **49**, 1941, § 4.
     """
     elems = _elements(lop)
     dim = 2 * lop.dimension
@@ -503,7 +503,7 @@ def fixed_dimension(lop: LineOrderParameter, stabiliser) -> int:
 def line_irreps(space_group, q, lambdas) -> tuple[SmallIrrep, ...]:
     """The small irreps of G_k on a line, convenience for
     :func:`line_order_parameter`."""
-    return small_irreps_of(little_group_on_line(space_group, q, lambdas))
+    return small_irreps_of(_little_group_on_line(space_group, q, lambdas, "line_irreps"))
 
 
 __all__ = [

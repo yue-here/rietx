@@ -15,15 +15,15 @@ between each phase's ``Mustrain;mx`` and ``Mustrain;i``, then returns a
 **negative** crystallite size for the monoclinic phase, while TOPAS returns
 5×10⁸ µm — no size broadening at all.  ``tests/data/README.md`` § v1.3 has the
 full table.  What this suite measures is where this package lands in that
-argument, and the answer is close to TOPAS: **10-96 ppm on all five free cell
-parameters**, at Rwp 7.322 % against TOPAS's 7.326 %, while sitting the same
-365-2 570 ppm from GSAS-II that TOPAS does.
+argument, and the answer is close to TOPAS: **16-73 ppm on all five free cell
+parameters**, at Rwp 7.291 % against TOPAS's 7.326 %, while sitting the same
+362-2 595 ppm from GSAS-II that TOPAS does.
 
 LaB6 is the other kind of fixture — an instrument-profile calibration with the
 SRM cell **held**, so there is no cell to compare and the check is the profile
 itself: this fit's drawn peak widths against the widths GSAS-II's own
 ``y_calc`` shows, reflection by reflection.  Three model differences are stated
-rather than fitted around, and together they are why the Rwp is 8.80 % against
+rather than fitted around, and together they are why the Rwp is 8.44 % against
 GSAS-II's 6.53 % (and beside TOPAS's 8.52 %):
 
 1. GSAS-II's ``Z``, a constant Lorentzian term, has no counterpart here.
@@ -51,6 +51,7 @@ import pytest
 
 import rietx as rx
 from rietx.io.recipe import read_recipe, write_recipe_tables
+from rietx.schemas.instrument import Dispersion
 from rietx.strategy.staged import INTERMEDIATE_FTOL
 
 DATA = Path(__file__).parent / "data" / "powderline"
@@ -83,17 +84,15 @@ def _topas_rwp(path: Path) -> float:
 def _fit(name: str):
     recipe = read_recipe(DATA / name / "input.json")
 
-    # **Anomalous scattering is declined, and `read_recipe` declined it** —
-    # asserted here rather than inherited, because a suite whose numbers move
+    # **Anomalous scattering is on, and `read_recipe` left it on**.  It is
+    # declared here rather than inherited, because a suite whose numbers move
     # when a default moves is not pinning a protocol.  λ = 0.1665 Å is 74.5 keV,
-    # outside the bundled Cromer-Liberman table's 3-70 keV band, and every edge
-    # of every species in these recipes is more than an order of magnitude
-    # below it — so f = f₀ is the correct limit rather than a concession, and
-    # extrapolating the table is what would be wrong.  The reader says so with
-    # `RECIPE_DISPERSION_DECLINED`; setting it again makes the declaration
-    # local to the numbers below.
-    assert recipe.instrument.source.dispersion is None
-    recipe.instrument.source.dispersion = None
+    # 5 keV above the W K edge of the DRX_33 phases, where W has f′ = −1.98 and
+    # f″ = 2.92.  GSAS-II applies the same correction and prints it in both
+    # `dummy.lst` files.  Until WP-1925 the table stopped at 70 keV and the
+    # reader declined, which put 6 % on the W phase's scale.
+    assert recipe.instrument.source.dispersion == Dispersion()
+    recipe.instrument.source.dispersion = Dispersion()
 
     # **`intermediate_ftol` stays at the shipped value**, so these figures are
     # what a caller's own `read_recipe` → `fit` produces rather than a
@@ -103,9 +102,10 @@ def _fit(name: str):
     # affect how the intermediate stages hand over, which is exactly the thing
     # a user would meet.
     assert recipe.plan.intermediate_ftol == INTERMEDIATE_FTOL
-    # and the shipped closing-stage setting, for the same reason: none since
-    # WP-2222 (WP-2002 shipped one at CLOSING_WINDOW_TOL)
-    assert recipe.plan.closing_window_tol is None
+    # and the shipped closing-stage setting, for the same reason: "auto" since
+    # #1854, which this nuclear table settles to no closing stage (WP-2222;
+    # WP-2002 shipped one at CLOSING_WINDOW_TOL)
+    assert recipe.plan.closing_window_tol == "auto"
 
     ref = rx.Refinement(recipe.structure, recipe.instrument, history=False)
     result = ref.fit(recipe.pattern, plan=recipe.plan,
@@ -159,7 +159,10 @@ def test_drx_cells_land_inside_the_two_engines_envelope(drx):
 
 def test_drx_agrees_with_topas_far_more_closely_than_the_engines_agree(drx):
     """The finding, not just the gate: this package is on TOPAS's side of it."""
-    _, ref, _ = drx
+    _, ref, result = drx
+    # the cell rows the fit moved; a model's ``vary`` is the caller's
+    # setting, left to the plan here, never what the fit freed (WP-2341)
+    moved = {p.path for p in result.parameters}
     worst_to_topas = 0.0
     worst_engine_gap = 0.0
     for name in ("DRX_33", "Li4MgWO6_SG12"):
@@ -167,12 +170,13 @@ def test_drx_agrees_with_topas_far_more_closely_than_the_engines_agree(drx):
                          f"output/{name}_unit_cell_report.csv")
         t = _cell_report(DATA / "example_DRX_33" /
                          f"output/topas/{name}_unit_cell_report.csv")
-        phase = next(p for p in ref.fitted_structure.phases if p.name == name)
+        index, phase = next((i, p) for i, p in enumerate(ref.fitted_structure.phases)
+                            if p.name == name)
         mine = dict(zip(("cell_a", "cell_b", "cell_c",
                          "cell_alpha", "cell_beta", "cell_gamma"),
                         phase.cell.lengths_angles()))
         for key, value in mine.items():
-            if not getattr(phase.cell, key.split("_")[1]).vary:
+            if f"phases.{index}.cell.{key.split('_')[1]}" not in moved:
                 continue
             worst_to_topas = max(worst_to_topas,
                                  abs(1e6 * (value - t[key]) / t[key]))

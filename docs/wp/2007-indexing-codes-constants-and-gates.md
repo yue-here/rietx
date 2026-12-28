@@ -1,6 +1,6 @@
 # WP-2007 — Indexing: its codes, constants and gates
 
-Milestone: generality · Status: 🔄 2026-12-22 — the nine indexing questions went to Mike on #1059; tiers and demotions wait on the answers; three questions stay with Yue
+Milestone: generality · Status: 🔄 2026-12-27 — Mike's yes is dated into 83 audit rows and 65 stay open, most of them his to answer (reply drafted, not posted); his rulings 3 to 7 and 10 of that day are not built; the benchmark is owed; #2465 and #2525 are open
 Track: The audits
 Depends on: 2001
 Priority: P3 2026-10-19 — 2001 closed, so nothing blocks it; provisional by declaration, so a verdict here already carries a caveat; several sessions
@@ -39,6 +39,63 @@ than reports.
 ranking over one population and is the regression gate, not a family.
 
 ### Inherited
+
+- **2026-12-27, from the issue triage (#2650, a bug in two parts): one search does return both C lattices, and a centred
+  prior cell is listed as P.** Mike has a fix with tests on his fork (`fix/index-cc-merge-prior`) and asks that nobody
+  start on it. Both parts reproduce at `c00d000f8d` (Windows, `[dev]`).
+  1. *Two C lattices in one row.* This is the 2026-12-25 entry below, whose open question it answers. On 30 exact
+     lines of an F cell, 5.5 × 7.2 × 9.1 Å, `dichotomy` holds C 5.5, 7.2, 9.1 Å, and `svd` and `trial_error` hold
+     C 9.1, 7.2, 5.5 Å. The first row names all three engines, so its `found_by` counts an agreement that is not there.
+     The reporter finds such a row in 12 of 20 default searches on F and I lattices. The true lattice
+     was first in each (not re-run).
+  2. *A prior without its letter.* `prior_cells` takes no centring. The check keeps the first letter that indexes
+     the most lines, and P is tried first. So the C cell 5.1, 7.9, 11.3 Å given as a prior comes back as P, at twice the
+     volume per lattice point, with `prior` among its finders. Mike's branch lists every letter that indexes the
+     lines and picks none.
+- **2026-12-27, from the issue triage (#1468, items 2 and 3; item 1 landed in PR #1612): two readings WP-1956 left when it closed.** *Both
+  are Mike's.*
+  1. A pair with few extra lines is refuted on about half the draws. `SupercellEvidence.verdict` says
+     "refuted" where `n_seen <= n_extra * p0`. With `n_extra * p0` under 1, one chance hit blocks it. On the
+     tetragonal fixture of `tests/test_indexing_screen.py` the split read `refuted` on 4 of 8 seeds (the reporter's
+     count on PR #941). No wrong cell is promoted. The inequality is unchanged at `c00d000f8d`.
+  2. `fom_panel_disagrees` could compare lattices instead of cells. It was ruled to stay on 2026-11-07 (#916),
+     because the tolerance was safe only between 7e-4 and 2e-3. The revisit is due when a comparison has a margin of 10×.
+- **2026-12-25, from PR #2645 (listed there under "Not changed"): two C lattices on the same axes
+  merge into one row.** Duplicate removal compares the metrics of two candidates with one letter,
+  and a metric does not show which face is centred. So C 5.1, 7.9, 11.3 Å and C 7.9, 11.3, 5.1 Å
+  count as one lattice. The row keeps one of the two cells, and an engine that found the other
+  is counted as agreeing with it.
+  *Reproduced on this tree* (`engines.dedup_groups`, exact simulated lines): that pair,
+  C 5.1, 7.9, 11.3 with C 5.1, 11.3, 7.9 Å, and monoclinic C 9.0, 5.7, 10.4 with C 10.4, 5.7, 9.0 Å at
+  β = 95° each come back as one group. Their lines are up to 0.008 to 0.016 Å⁻² apart in 1/d².
+  Whether one search ever returns both was not measured.
+  *A likely fix.* `reduce.same_face_centred_lattice`, which PR #2645 added, tells such a pair apart.
+  `engines._dedup_admits` asks it only where the two letters differ. Asking it for C with C costs a
+  test per pair, in the pass whose cost [2415](2415-duplicate-removal-costs-more-than-the-search.md)
+  is about, and it can move a unit's digest. No issue is open for it.
+
+- **2026-12-23, from the issue triage (#2526, a bug): the ambiguity sweep loses LaB6's cubic
+  partner when the tetragonal cell is the fitted one.** The tetragonal P cell (a/√2, a/√2, a) gives
+  the same powder lines as cubic P a. On SRM 660c's picked list `ambiguity_partners` returns the
+  cubic partner for the exact cell and none for the cell the search fits, (2.93921, 2.93921,
+  4.15475), whose c/(a√2) is 4.6e-4 short. That candidate then reads as swept with nothing found.
+  *Reproduced at `a46df2922`* (Windows, `[dev]`) with the issue's script. It read `low` in that run
+  for other reasons, so no wrong grade is shown.
+  *Which test drops it, measured here.* The absent-extras refutation (`extras_absent_in_range`),
+  never the match against the observed lines.
+  - `_extra_mask` calls a partner's line "extra" once it is more than the median σ(Q) from every
+    line of the parent, 8.0e-6 Å⁻² here. The exact cell has no extra in range. A strain of 1e-5
+    already gives 9, all counted absent, and the fitted cell gives 26 with 24 absent.
+  - The same 3σ window fails the parent's own lines: 23 of the exact cell's 24, and 36 of the
+    fitted cell's 39, have no observed line inside it. The observed lines sit a median 0.026° from
+    the certified positions, and taking that offset out changes neither count much (23 and 38).
+  - So a partner is refuted for missing lines the parent misses as well. The exact cell keeps its
+    partner only because no line of the partner counts as extra.
+
+  **It bears on this WP's rows** for `AMBIGUITY_DISCREPANCY_SLACK` and `fom.MATCH_SIGMA`, both
+  `unaudited`: any count of how often the sweep finds a partner on a real list moves with the fix.
+  *A direction, not tested:* an extra counts as absent only where the parent's nearest line passes
+  the same window. Mike's to decide (indexing), and he offered to take it.
 
 - **2026-12-17, from [1924](1924-a-monoclinic-search-inside-its-ceiling.md) (closed): two
   dichotomy caps with no benchmark row, and an acceptance nobody has judged.**
@@ -130,27 +187,117 @@ ranking over one population and is the regression gate, not a family.
   audits that row, unless the maintainer brings the indexing schemas into
   `RECORD_SCHEMAS`. The three tier-3 Pawley constants' ground ("opt-in Pawley mode")
   no longer holds on `index_pattern`'s path, and `PAWLEY_OVERLAP_FWHM_FRAC` was already
-  read by the peak picker (WP-2011 § Tasks holds the ruling owed).
+  read by the peak picker (WP-2011 § Tasks holds the ruling owed). *2026-12-27:* the row names the mode.
 
-- **From WP-2002 (2026-10-21, 4th session): tier 2 names seven programs.** `docs/milestones/generality.md` § The rule's tier 2 now reads "by default in an established Rietveld program": GSAS-II, FullProf, TOPAS, RIETAN-FP, BGMN, MAUD and EasyDiffraction, the list rietx-bench runs (the maintainer's instruction). A row resting on a program default names the programs it checked and what each does; a program doing otherwise by default is a dissenter, one without the feature is neither. What each does on peak windows, staging, roughness starts, width limits, dispersion, solver, mode and background seed is in `docs/wp/2002-batch/practice.md`; where each program's manual or source sits is in the maintainer's memory (`foreign-code-sources-on-disk`), and rietx-bench's `tools/` holds BGMN, MAUD, RIETAN-FP and EasyDiffraction's environment beside GSAS-II and FullProf.
+- **From WP-2002 (2026-10-21, 4th session): tier 2 names seven programs.** `docs/milestones/generality.md` § The rule's tier 2 now reads "by default in an established Rietveld program": GSAS-II, FullProf, TOPAS, RIETAN-FP, BGMN, MAUD and EasyDiffraction, the list rietx-bench runs (the maintainer's instruction). A row resting on a program default names the programs it checked and what each does; a program doing otherwise by default is a dissenter, one without the feature is neither. *2026-12-22:* for indexing the list also holds DICVOL, ITO, TREOR and McMaille (§ Rulings, 2). What each does on peak windows, staging, roughness starts, width limits, dispersion, solver, mode and background seed is in `docs/wp/2002-batch/practice.md`; where each program's manual or source sits is in the maintainer's memory (`foreign-code-sources-on-disk`), and rietx-bench's `tools/` holds BGMN, MAUD, RIETAN-FP and EasyDiffraction's environment beside GSAS-II and FullProf.
 - **From WP-2001 (2026-10-19, PR #1047).** The table is `src/rietx/_audit.py`; this WP's rows are the ones `_audit.WALKED` and `_audit.DEFAULT_SEATS` map to 2007, plus the codes and suggestion rows of its subsystem. Auditing a row means giving it a tier and evidence in place and deleting its line from `UNAUDITED_BASELINE`; `tests/test_audit_table.py` fails until both are done. The walk sees module-level numbers and tuples of numbers only, so a number held in a dict, list or array is audited here by hand: `indexing.engines.SEARCH_PRESETS` holds the `quick` 120 s budget that way.
 - **From WP-2001's generality judge (2026-10-19).** `index_pattern`'s `preset=None` resolves to `DEFAULT_SEARCH_PRESET = "quick"`, a string the walk drops (numbers only), so WP-1042's default has a row only as the `None` it starts from. `SearchSpec` is now a seat, since `spec=None` resolves to it.
 - **From [2014](2014-a-heuristic-meets-the-judge-on-every-path.md) (2026-10-20, PR #1070): this WP owns `src/rietx/solve/`** (direct-space structure solution), the maintainer's ruling, and `"solve": 2007` is in `WALKED`. Outside PRs add rows here already tiered, since CI's `tests/audit_delta.py` fails a new name entered at `unaudited`. *2026-12-19:* PR #1016 merged with other constants than the six it first named; every solve number and default the walk sees is in the inventory.
 
-- **From WP-2002 (2026-10-19, PR #1050).** 2002's batch class B13 proposes handing 9 `background.diagnostics` constants to this WP, pending the maintainer's ruling: the seven `GHOST_*`, `_ANODE_MATCH_TOL` and `_KBETA`. `flag_ghosts` drops a flagged line from `PeakList.usable()` (`indexing/pick.py` ~55, 96, 191), which is an action, so their tiers are this WP's.
 - **From WP-1986 (2026-10-22, PR #1099), writing the indexing reference.** Two gate behaviours to rule on while tiering. (1) A candidate the ambiguity search never reached gets `geometric_ambiguity` (`indexing/consensus.py:627-632`), a refuting caveat, so under a binding whole-run ceiling every unreached candidate grades `low`; seven comments in `consensus.py`/`workflow.py` call that case *capping*, and `src/rietx/indexing/CLAUDE.md` § The scheduler says the streamed lists treat it as capping. Which is meant decides the wording WP-2013 fixes. (2) `VALIDATION_RESERVE_FRACTION` (`indexing/engines.py:2293-2309`) is there so the first click's shortlist arrives validated, and a default `index_pattern` on the bundled fluorapatite (2026-10-22, Linux `[dev]`, 130.7 s) validated none of its 12 candidates; the default qarr corundum run (121.3 s) entered four systems and ranked the certified R cell first.
 
 - 2026-10-26 issue triage: #1059 is the outside contributor's (mustachefeeling) claim on this WP. It starts after the gate ruling and after their open indexing PRs land, and runs `tests.bethanechol_benchmark` alone before and after. Checked against the tree at c0e32ab29: status ⬜, nothing started.
-- **2026-11-28, from the issue triage (issue #1629, WP-1448's follow-ups): two choices with no
-  record of their alternatives.** Checked against the tree at `300853e90`. (1)
-  `background.diagnostics.GHOST_RATIO_TOL` is still `unaudited`, and B13 above hands it here.
-  Its 1.3/1.5/2.0/3.0 sweep is written only in its docstring. When its row is tiered, the
-  row's `evidence` carries that sweep. A `*(Chosen: …)*` tag (root CLAUDE.md, WP-1448) may
-  then point at the record of that day. (2) `indexing.fom`'s ⟨ΔQ⟩ floor (the median σ(Q),
-  `fom.py` ~352-380) is "this package's own" and has no row and no record of what was
-  rejected. Settled by Claude 2026-11-28 under WP-1448's rule ("inventing a record for them
-  would be the failure this WP describes"): a record and a tag are written when the value is
+- **2026-11-28, from the issue triage (issue #1629, WP-1448's follow-ups).** `indexing.fom`'s ⟨ΔQ⟩
+  floor (the median σ(Q), `fom.py` ~352-380) is "this package's own" and has no row and no record
+  of what was rejected. Settled by Claude 2026-11-28 under WP-1448's rule ("inventing a record for
+  them would be the failure this WP describes"): a record and a tag are written when the value is
   next chosen, never reconstructed after the fact.
+
+## Rulings
+
+**2026-12-22, Yue, in chat**, on questions (2), (9) and (10) of the 2026-11-16 entry: "1. remove it.
+the value judgment is clearly weighted to No, imo. 2. A 3. A but make sure agentic callers can
+use/unuse it correctly."
+
+1. *The single-cell verdict goes.* The ranked list, grades and reasons stay. `rietx index` exits 0
+   when it lists any candidate and 1 when it lists none. `best_or_none()` stays for a caller who asks.
+   The GUI's space-group screen is treated the same way.
+2. *Indexing programs count as established practice (tier 2), for indexing only:* DICVOL, ITO, TREOR
+   and McMaille, where the program makes the same choice and its manual or source has been read.
+   McMaille's impurity allowance is not covered: it is part of a score there and a pass mark here.
+3. *The ghost-line exclusion stays*, with the condition quoted above. Domain: tested only on copper
+   lab data; detection proven only on simulated leaks.
+
+**2026-12-23, Mike, on [#1059](https://github.com/yue-here/rietx/issues/1059#issuecomment-7981787511)**,
+on the nine questions of the 2026-12-22 entry. The code changes are his to build, in the order he
+gives: 1, 2, 3 and 6 together; then #2525 and the time-limit message, after #2465; then the texts of 7
+and 9; then 8; then 4.
+
+1. An ambiguity question nobody asked caps under its own caveat. It does not refute.
+2. A validation fit that raises caps under its own name. When every fit raised, the result does not
+   read as validated.
+3. `fom_panel_disagrees` caps.
+4. Coarse lines are searched and capped. Four lines are searched in cubic only, and fewer are refused.
+   *Built 2026-12-24. The bar's value, 1e-3, stays, and its row stays open (2026-12-25, below).*
+5. The `quick` budgets hold at tier 3 once #2525 is fixed. The ranking order stays, and each cell records
+   which engines never finished its system. *The record is built 2026-12-24.*
+6. `MIN_AGREEMENT` stays 2, at tier 3, provisional until #2476. *Entered 2026-12-23.*
+7. `index_pattern` says once, under one code, that σ was assumed. The sentence "All σ values were
+   assumed" then leaves `PEAK_POSITION_PRECISION`, which has no other reason to fire since 2026-12-23.
+   *Built 2026-12-24; that code is now answer 4's coarse-line warning.*
+8. The weak-line retry is approved at tier 3, not 2, and keeps the list it replaced.
+   `INDEX_WEAK_LINE_RETRY`'s row still says 2, and moves with that change.
+9. A lowered `min_volume` does not silence `INDEX_VOLUME_TOO_SMALL`. *Built 2026-12-24.*
+
+Open: whether a confirmed Kβ or tungsten leak also removes the copies of weaker reflections (#2522).
+
+**2026-12-25, Mike, on #1059**, on three later questions.
+
+1. *The coarse-line bar stays at a median σ(Q)/Q of 1e-3, and its audit row stays open.* The cap changed none
+   of 232 grades in Mike's runs. It is taken up again when a real list holds a correct cell at `medium` by
+   `position_precision_low` alone. The five readings of answer 4 and 7 in the 2026-12-24 entry are what Mike
+   meant, and both names stay.
+2. *`PawleyValidation.unmatched_observed` counts by height alone.* The fit report's second condition, that a
+   peak stands clear on both its sides, does not reach it.
+3. *Its 0.08° scales with wavelength, never above 0.08°*, inside `_unmatched_observed` and not in
+   `LAYER0_MATCH_TOL_DEG`. It stays a printed number that no gate, caveat or rank reads. Mike asked for a
+   count on broad peaks at Mo or Ag Kα as well. *Counted 2026-12-25: it misleads there on one kind of pattern
+   (the entry of that date).* **Settled 2026-12-25, 21:59Z, by Claude on Mike's behalf:** scale it, and never
+   under half the line's predicted width. *Built 2026-12-26.*
+
+**2026-12-26, Mike, on [#1059](https://github.com/yue-here/rietx/issues/1059)**, on the 155 open rows and
+two questions about σ. The answer is yes to every proposal but eight, and it dates no row: Mike does that row by row.
+What follows is what binds. The evidence is in each row.
+
+1. *Kept against the proposal:* `VOLUME_ENVELOPE_SLACK` 1.5, `PEAK_ALIAS_RATIO_RANGE`, `TRIM_RETRY` 1,
+   `PAIR_NULL_REPLICATES` 200, `shift_template=None`, and `PAIR_REFUTE_K_FRACTION` 0.6 with its use in adopting
+   a shift law. The word "refuted" goes and each law's count is reported.
+2. *`INDEX_BRAVAIS_AMBIGUOUS` stays and prints the obliquity.* It also caps the grade, so dropping it is a
+   second decision. spglib is asked at one esd.
+3. *`_OCCUPANCY_RTOL` takes the nuclear occupancy check's rule*: warn past the printed digits, refuse from 0.5 %.
+4. *Gone:* the picker's separation and width-scale numbers, `PAIR_MAX_P`, the width quartile (now the median),
+   and both ends of the validation slack. Its 6° without an upper angle has its own name.
+5. *Waiting on something named:* `MOMENT_PAIR_DEGENERATE` reads the whole matrix after PR #1475, and checks its
+   sum first. The asymmetry and axial-tail messages go once the number on each line has its field.
+6. *0.95 (`MOMENT_PAIR_RHO_MIN`) and 0.01 (`PEAK_FDR_Q`) are not literature numbers* until someone has read the source.
+7. *A time budget of 0 is refused*, and the message names `preset="full"`.
+8. *σ on a picked position stays the counting error*, and the manual says what it leaves out. A term for the
+   line shape reopens on a second public laboratory list that gains a rank from it.
+9. *A lattice near a higher symmetry keeps today's width* (`UNCANCELLABLE_METRIC_RTOL`).
+
+*Built 2026-12-26 on `mike-answers-1059`, all but 5.*
+
+**2026-12-27, Mike, on [#1059](https://github.com/yue-here/rietx/issues/1059#issuecomment-8122799902)**, on the eight
+groups of the 2026-12-26 list, the choices made while building, and the questions beside them.
+
+1. *Yes to all eight groups except the rows he names, and "the numbers all stay".* He asked for the `grounds` before the
+   date, and for any row back whose grounds would claim more than its evidence. *Entered 2026-12-27.*
+2. *Left open by name:* `MAX_RELATIVE_SIGMA_Q`, `ABSENT_SIGMA`, `MAGNETIC_TICK_PURITY`, `SOLVE_D_MIN`, `_FWHM_FALLBACK_DEG`,
+   `SHIFT_ALLOWANCE_K_ESD`, `MAX_GRID_CELLS`, `MAX_ASSIGN_PER_BASE`, `CLASSIFY_RTOL`, `CLASSIFY_ATOL_DEG`,
+   `MAX_PRIOR_INDEX`, `PRIOR_DRIFT_MAX`. A made-up case that reaches each of the middle five would close it.
+3. *All seven building choices stay.* `preset="full"` keeps its 30 s a unit. `budget_seconds=float("inf")` is the way to ask
+   for no limit, so the refusal of a budget of 0 names the wrong call (it quotes ruling 7 of 2026-12-26).
+4. *The three changes on `hunt11-1226`: yes.* The reduced triclinic cell's docstring names the edition of *International
+   Tables* A it quotes (2016, § 3.1.1.4).
+5. *The extinction screen refutes at a one-sided level of 0.00135/n* for n positions tested, 3.9 σ for 30. The test for an
+   empty window stays at 3 σ.
+6. *Lines only the larger cell indexes* are counted on the result, and no verdict reads the count.
+7. *Observed lines the extinction screen's cell leaves out* are a count and not a warning, under the name and tolerance of
+   `unmatched_observed`.
+8. *The 120 s and the order of systems stay.* Glycine's behaviour at `z=(1, 8)` is expected.
+9. *Option B on the position error needs two more public lists*, since the X'Pert list's rank 5 came from the clock.
+10. *#2526:* hand the ambiguity sweep `absence_window`, as the ranking is, and nothing else. This replaces the untested
+    direction in § Inherited.
 
 ## Non-goals
 
@@ -175,16 +322,31 @@ ranking over one population and is the regression gate, not a family.
       Rule 1's token clause is the case for a bounded first search; the case against is a
       cell the bound leaves off the list. *2026-11-16:* proposed for every code (per part),
       constant and default in `2007-batch/judgements.json`; entered in `_audit.py` with the
-      rulings (task 5), since no tier moves before the batch.
+      rulings (task 5), since no tier moves before the batch. *2026-12-22:* 41 rows entered
+      whose tier follows from ruling 2, a paper, arithmetic or the caller; 119 constants, 19
+      defaults and 43 codes stay `unaudited`. *2026-12-23:* 104 more names cleared; 85 constants,
+      21 codes, 12 defaults and 3 suggestions stay, each with a `settles` line in `judgements.json`.
 - [x] `best_or_none()`: a first-kind pick on a second-kind ranking (the record § A pick
       on top of a ranking). Confirm no default path calls it, and tier its gate as the
       margin that makes the top candidate unanimous. *2026-11-16:* not confirmed: five
       default paths call the cell gate and one user-requested GUI route the extinction
       gate, all presenting or reporting, none applying (`2007-batch/README.md` § Task 3); the gate's rule proposed tier 1 over the grade.
+      *2026-12-22:* confirmed by removal (ruling 1): nothing under `src/` calls either gate.
 - [x] The clash table: grading × gating × the `best_or_none` gate. *2026-11-16:* eleven
       clashes, K1-K11, in [`2007-batch/clashes.md`](2007-batch/clashes.md), each with its question.
-- [ ] The batch to the maintainer; rulings dated into the table.
-- [ ] Approved demotions; a gate that refused now reports.
+- [ ] The batch to the maintainer; rulings dated into the table. *2026-12-22:* Yue's three are
+      in; Mike's nine are open on #1059. *2026-12-23:* Mike's nine are ruled (§ Rulings).
+- [ ] Approved demotions; a gate that refused now reports. *2026-12-23:*
+      `INDEX_IMPURITY_LINES` and `INDEX_CELL_SYSTEMATIC_UNQUANTIFIED` withdrawn to fields,
+      `PEAK_POSITION_PRECISION` narrowed. *2026-12-24:* answer 4 is built, so only a list under four lines is refused.
+      Answers 1 to 3 are on Mike's branch.
+- [ ] The validation count's tolerance at short wavelength (ruling 3 of 2026-12-25). It waits for Mike's
+      choice between three forms, which the 2026-12-25 entry gives.
+- [ ] Two C lattices on the same axes stay two rows (§ Inherited, 2026-12-25). The call is Mike's.
+- [x] Mike's yes of 2026-12-27 in the audit table, with grounds. *2026-12-27:* 83 rows dated, 65 still open; `DEDUP_VOLUME_RTOL` and `BASE_POOL_MIN` went back to him.
+- [ ] Mike's rulings 3 to 7 and 10 of 2026-12-27, not built.
+- [ ] A search whose *retry* the clock cut still reads as complete (`search_svd`'s trimmed second pass). Whether it should
+      is Mike's, with #2465 and #2525.
 - [ ] `tests/test_acceptance_indexing.py` green and the benchmark run once alone on the
       final tree, its ranking recorded against the last nightly's.
 - [ ] Tests; the fast count moved by exactly the tests added.
@@ -208,6 +370,439 @@ ranking over one population and is the regression gate, not a family.
   J. Appl. Cryst. 12, 60–65.
 
 ## Handover log
+
+### 2026-12-27 — Mike's yes dated into the audit table; svd stops claiming a search its clock cut (ghostshift runner, PR #2660, branch `wp2007-mikes-indexing-answers`)
+
+83 of indexing's and the picker's numbers and messages now say why they are what they are, with Mike's approval and what
+would go wrong if they moved. 65 rows stay open. One bug goes: a search that ran out of time on its last volume step told the
+reader it had looked everywhere. No number moved, so a search that finishes returns what it returned before.
+
+*Done.*
+- `search_svd` returns `False` for a system when the clock stops its last volume step, with a test that failed before. PR #2465
+  carries the same change and a test of the same name, so whichever lands second drops its copy.
+- The other engines return "not finished" wherever they read the clock. One path is left: see the second open task.
+- 83 rows dated, each with `grounds`. 13 open rows say what was tried and why they wait.
+- The explanations of `MAGNETIC_WIDTH_UNMEASURED` and `MAGNETIC_WIDTH_UNMODELLED` name what they were tried on, as the rule
+  for a rare feature asks (`../milestones/generality.md` § The rule).
+
+*Sent back to Mike.* `DEDUP_VOLUME_RTOL`: nothing has ever moved with it. `BASE_POOL_MIN`: the pool is
+`max(n_dof + 4, BASE_POOL_MIN)`, so it does nothing on a monoclinic list. The four monoclinic lists and the test of its size
+never tested it, no orthorhombic list was tried, and the comment above it still gives that reason.
+
+*Open, and named by neither list:* `INDEX_INLIER_RETRY`, `HUMP_TOO_NARROW` with its suggestion, `SearchSpec:max_volume` and
+`SearchSpec:shift_allowance_deg`. Each repeats a number Mike has dated. The draft asks him.
+
+*Measured* (Windows desktop, `[dev]`).
+- `tests/test_acceptance_indexing.py`: 45 passed, run on the svd fix and the first draft of the rows.
+- Fast suite, before the last merge of main: 28 260 passed, 655 skipped, 30 xfailed. One test is new and nothing is newly skipped by it.
+- `tests/test_indexing_engines.py` with its slow rows: 118 passed.
+- The new test takes about 20 s here, two whole hexagonal searches. A cubic list takes 3 s and passes without the fix, so it was not used.
+- On main at `0828dc9949` merged in: the audit, docs, help, portability and indexing files without slow rows, 1 133 passed, 1 skipped.
+- `python -m tests.reader_output`: unchanged. The slow suite was not started on the branch, by the shift's rule.
+
+*Calls settled by Claude,* checked by a fresh subagent that found the picks already in the tree, so not fully blind. It agreed with all four.
+1. The six rows of "the rest of that list" are dated under his yes. For three of them that is a lean.
+2. The five rows above stay open, since his yes names neither them nor their group (`docs/rulings.md`).
+3. A row he said yes to goes back where nothing has moved with it. He asked for that.
+4. The cut *retry* in `search_svd` is left alone. A budget that stopped it after 1 or 36 of its 37 trials still read as complete,
+   and `svd.py` also skips the retry without a word when the clock is spent. Both turn on what `search_complete` means.
+
+*Review.* `/code-review high` found one fault, the `BASE_POOL_MIN` row, which is the row sent back.
+
+*Generality* (the judge read the first draft of 84 rows: 6 fail, 23 weak, 55 hold). Every row it named was reworded from the code.
+It then read the six again and four of the weak ones: all ten hold. It has not reread the other 19.
+
+- `fails`, all on the text of the grounds and none on the number: `WIDTH_MISMATCH_RATIO` (it also sets where a check fit
+  starts), `INDEX_MIN_INDEXED_FRACTION` (two caveats, not one), `SUPERCELL_CHANCE_ALPHA` (its evidence came from a function no
+  search calls), `BASE_POOL_MIN` (above), `ANNEAL_FACTOR` (the rate, not the first width), `MOMENT_SUPPORT_SIGMA` (three uses unnamed).
+- Found on the way, not fixed: `INDEX_SHIFT_FROM_PAIRS` says "a shift of X° was measured" and prints the search window,
+  which is the shift plus three standard errors. The refusal of a budget of 0 still names `preset="full"` (ruling 3).
+
+*Not done.* `2007-batch/inventory.json` and `judgements.json` were not regenerated: `collate_inventory.py` stops on the
+magnetic k-search's names, and 83 `settles` lines there are now moot. The graded benchmark is owed on the final tree.
+
+*Next.*
+1. Post `reply-1059.md` (the ghostshift scratch folder `wp-2007-9db21f`; Mike's area, so no batch is needed).
+2. #2465: Mike answered its question on 2026-12-22 at 13:15Z on that PR. It waits for that answer to be built.
+3. Build his rulings 4 to 6 and 10, one PR each.
+
+### 2026-12-26 (3rd session) — Mike's answers on the 155 open rows built (ghostshift runner, branch `mike-answers-1059`)
+
+Indexing loses seven numbers of its own, the reader and the report three more, and one duplicate message goes.
+A search now says what its size caps left out. 144 rows stay open, each with its evidence, because Mike dated none.
+
+*Done*, one commit a theme, each reverting alone: the picker's separation and width-scale numbers; the channel count of a
+drawn window; one short-list code; the median width; the picker's numerical floor on its own row; the pair
+screen's word and p; one spglib tolerance and the printed obliquity; the validation slack; the refusal of a
+budget of 0; the misfit outside a bank's regions, printed always (WP-2004); the `.pcr` occupancy rule (WP-2006);
+the caps' counts and the ambiguity walk's end; the manual on σ; and the evidence in the rows.
+
+*Measured* (this Windows desktop, `[dev]`, development data).
+- `test_acceptance_indexing.py`: 45 passed before and after. Of its 25 searches 23 return the same list, cell for cell, with
+  the same grades. The other two are short lists, and only the name of their code changes.
+- spglib at 1 σ gives the sweep's answer in every field on 3 000 nearly symmetric cells. 3 σ alone moves the system on 629.
+- The numerical floor at a tenth and ten times its value moves no position by more than 0.002 σ on five patterns.
+- *The X'Pert list's rank 5 does not come back.* Its settings were `systems=("trigonal",)`, 30 s a unit, 90 s in all and
+  `validate=False`, on a list picked with `test_acceptance_srm1976a_texture`'s instrument between 20° and 118.6°. Run alone,
+  the known cell is first there, on this base, on this branch and on the tree of that day, from the same stored list. With 6 or 8 s a unit it is third,
+  found by the dichotomy alone, because svd is cut. The run that gave rank 5 had three searches going at once, so the
+  clock is the likely cause. That run called its search complete, and that is not explained.
+
+*Calls settled by Claude, for Mike to reverse.*
+- Names: `ReflectionPairScreen.n_clustered_by_template`, `BravaisOpinion.obliquity_deg` (the literature's word, after
+  Le Page) and `VALIDATION_SLACK_NO_RANGE_DEG`.
+- The magnetic match reuses `FULLPROF_OCCUPANCY_UNEQUAL`, since it is one rule at two sites.
+- `preset="full"` still leaves 30 s for each engine and system. The refusal says so.
+
+- Every indexing, peak, extinction and magnetic test file with its slow rows: 4 436 passed, 4 skipped, 8 xfailed. The
+  tree-wide files, sphinx and CI's lints pass. The standard fit's printout is unchanged against the stack's step 26.
+
+*Not run:* the full suite, and the graded benchmark (`tests.bethanechol_benchmark`), which is owed on the final tree.
+*Next:* Mike's date on each row; PR #1475 for the moment pairs; Yue's names for the two peak fields.
+
+### 2026-12-26 (2nd session) — the unmatched count scales with wavelength; why a picked line sits further off than its σ (ghostshift runner, branch `picked-sigma-1226`)
+
+At short wavelength the count of observed peaks on no line now tells a cell 0.5 % off from the right one. The error bar on a
+picked position turned out to be right for the noise. What it leaves out is the line shape and the 2θ zero.
+
+*Built.* `PawleyValidation.unmatched_observed` uses min(0.08°, max(0.08° × λ/1.5405, half the predicted width)). No gate,
+caveat or rank reads it. `LAYER0_MATCH_TOL_DEG` keeps its value. The reference wavelength has its own audit row, and
+`ABSENT_WINDOW_FWHM`'s row names both uses of the half and stays `unaudited`.
+
+*Findings* (development data, this Windows desktop, `[dev]`; tables in `2007-batch/README.md`):
+
+- With the right shape, σ is calibrated: the median distance is 0.4 to 0.7 σ for single lines, doublets, resolved pairs,
+  slopes and a declared axial tail.
+- An axial tail the instrument does not declare moves a line by 0.1 of its width. That is 4 to 42 σ.
+- On the laboratory patterns one smooth shift takes the median from 1.0-7.6 σ to 0.6-1.4 σ. Brucite's reference is too
+  poor to say. At 11-BM 3 to 4 σ remain, about 10⁻⁴°.
+- `UNCANCELLABLE_METRIC_RTOL` does admit 1.5° where it says 3°. Its 3° was a session's choice, never a ruling, and this file
+  already asks whether it costs too much power. So nothing changed but a test's docstring.
+
+*Waiting on Mike*, drafted and not sent: a floor under σ, or none; and which width a near-symmetry of the lattice counts at.
+
+*Not covered*: a monoclinic or triclinic pattern, and a floor's effect on the benchmark.
+
+### 2026-12-26 — the picker's and the engines' numbers halved and doubled on measured patterns (ghostshift runner, branch `audit-1226`)
+
+No audit row moved, and no code changed. The picker's `settles` lines asked for a second laboratory's patterns.
+`2007-batch/pick_sweep.py` supplies eleven, from seven instruments, and its README gives the counts in § The picker
+sweep and § The search sweep on real lists. The rows stay `unaudited` because their tiers are Mike's.
+
+*Findings*:
+
+- The asymmetry warning and the axial-tail warning fire on all eleven patterns.
+- `PEAK_ALIAS_RATIO_RANGE` moved no line on any pattern, so it is a candidate for removal.
+- σ on a picked position is too small by a factor of 1.3 to 11 in the median, so `MATCH_SIGMA` is not a Gaussian 3 σ on a
+  picked list.
+- Cr₂WO₆'s cell is found only through the inlier retry, a second family for that rule's numbers.
+
+*Not covered*: a monoclinic or triclinic search, the prior-cell numbers, and the validation fit.
+Next: Mike's word on each row. A proposal per row is drafted for them and not sent.
+
+### 2026-12-25 — Mike's three rulings recorded; the wavelength scaling is counted and not built (ghostshift runner, branch `mike-answers-1225`)
+
+The validation fit of a candidate cell counts the observed peaks that lie more than 0.08° from every line.
+At short wavelength 0.08° is a wide window, so a cell 0.5 % off reads like the right one. Mike ruled that the
+window scales with wavelength, and asked for a count where peaks are broad. That count found a pattern on
+which the scaled window counts more leftovers for the right cell than for two wrong ones. No code moved.
+
+*Measured* (this Windows desktop, `[dev]`, development data). Leftover peaks more than the tolerance from every
+line. The scaled tolerance is 0.08° × λ/1.5405, at most 0.08°. The wrong cells are 0.5 % and 1 % too large, and an
+unrelated cubic one.
+
+| pattern | line width | tolerance | right | wrong |
+|---|---|---|---|---|
+| CeO₂, broad, 0.70 Å, measured | 0.14° | 0.08° | 25 | 76, 78, 99 |
+| | | scaled | 26 | 81, 82, 102 |
+| CeO₂, broad, 0.40 Å, measured | 0.08° | 0.08° | 68 | 92, 113, 106 |
+| | | scaled | 71 | 109, 122, 114 |
+| LaB₆, 0.1665 Å, measured | 0.03° | 0.08° | 0 | 0, 8, 12 |
+| | | scaled | 0 | 29, 31, 28 |
+| NAC, Ag Kα, simulated, S/L = H/L = 0.03 | 0.1° | 0.08° | 19 | 69, 30, 29 |
+| | | scaled | 101 | 121, 81, 75 |
+| | | scaled, at least half a width | 20 | 69, 31, 38 |
+
+- Broad peaks alone do no harm. The failing pattern has an axial tail its instrument does not declare. It leaves
+  peaks 0.03° to 0.08° from a correct line. SRM 660c on a laboratory diffractometer refines to 0.037 and 0.025,
+  so the tail is an ordinary one. At S/L = H/L = 0.02 the scaled window still separates the cells (53 against 84).
+- At Mo Kα the same pattern reads 77 against 83, where 0.08° reads 14 against 36.
+- With lines of 0.2° and the same tail no window separates the cells at Ag Kα: 22 against 18 at 0.08°, 53 against 46 scaled.
+  Nor does any on the two-phase `example_DRX_33` at 0.1665 Å, where every cell fits at Rwp 0.32.
+- The reference is 1.5405 Å, since every tabulated Cu Kα₁ is at or above it and Cu then keeps 0.08° exactly.
+- A tolerance of one whole line width fails on LaB₆ (0 against 0 for the cell 0.5 % off).
+
+*Waiting on Mike:* scale it as ruled, scale it but never under half the line width, or keep 0.08° and say where the
+count holds. The lean is the second. The half is rietx's own number, and nothing between a half and a whole was tried.
+
+*Gates* on stack 14 at `20aced86b` (Windows, `[dev]`): 5662 passed, 10 skipped and 5 xfailed in the fast rows of the indexing,
+bank, report, magnetic, Pawley, tree-wide and docs files. CI's lints pass.
+*Not run:* the slow rows of `test_acceptance_indexing.py`, and the benchmark. No engine, gate or rank moved.
+
+### 2026-12-24 — four of Mike's rulings built: coarse and four-line lists are searched
+
+*2026-12-24:* merged in PR #2615. There `test_the_result_records_the_formula_and_temperature_it_checked`
+takes three lines for its refused list, since four are searched now.
+
+A list with coarse line positions, or with only four usable lines, used to stop before any search. Both
+are searched now, and no cell from them can grade above `medium`. A list that came as positions says once
+that its σ was not measured. Each cell also names the engines that never finished its crystal system.
+
+*Who builds what.* Mike's nine answers were checked at their source and none is withdrawn. Mike pushed three
+branches on 24 December, with no pull request yet, so their six items were not rebuilt.
+- `feat/index-caps-1059` holds answers 1, 2, 3 and 6.
+- `feat/index-weak-line-keeps-list` holds 8.
+- `fix/index-retry-reach-2525` holds the fault in 5.
+
+*Done*, one commit each.
+- **Answer 4.** `position_precision_low` is a new capping caveat, and `PEAK_POSITION_PRECISION` gives its
+  number. `MIN_LINES_CUBIC` = 4 is new. `INDEX_DATA_INSUFFICIENT` fires under four lines only.
+- **Answer 7.** One builder writes `PEAK_SIGMA_ASSUMED` for the picker and for `index_pattern`.
+- **Answer 9.** The caveat already tested 15 Å³ whatever the floor. A test holds that, and the text no longer
+  reads a small cell as a fraction of the true one.
+- **Answer 5's record.** `CellCandidate.engines_unfinished`. No rank or grade reads it.
+
+*Measured* (this Windows desktop, `[dev]`, loaded).
+- Four-line lists of a cubic P, F and I cell listed the true cell first or second, at `medium`, among 8 to
+  12 cells. A list with one line moved off the lattice did not list the true cell.
+- Six simulated lists of 24 to 30 lines, scattered by 0.05° or 0.1°, each used all 120 s of `quick`. The true
+  cell came first on three. On the other three its crystal system was never reached, and wrong cells led at
+  `low`.
+- 14 round-robin lab patterns, picked with a default instrument, read a median σ(Q)/Q of 3.1e-5 to 2.2e-4,
+  against the bar of 1e-3.
+
+*Waiting.*
+- The bar's value, 1e-3. Answer 4 ruled what it does and not the number, so `MAX_RELATIVE_SIGMA_Q` stays
+  `unaudited`. The question is drafted for Mike.
+- The two `quick` budget rows wait for #2525 to merge.
+- The time-limit message waits for #2465, still open.
+- The benchmark was not run. No ruling here needs it to close, and the WP's own acceptance still does.
+
+*Calls settled by Claude.*
+- `position_precision_low` and `engines_unfinished` are named after `indexed_fraction_low` and
+  `search_incomplete`. Mike may rename either.
+- Four lines with cubic not requested search nothing, on the words "cubic only". The alternative is the
+  5-to-19-line rule, which honours the request.
+- The weak-line retry still asks for five kept lines, on "searched as today".
+- The stored controls' table moved to `reference/project.md`, because `reference/indexing.md` went 150
+  characters over its cap.
+
+*Generality.* One run over the rows, on the commits above. Its six fixes are in.
+- `INDEX_DATA_INSUFFICIENT` **holds**, "two texts untrue": *both corrected.*
+- `PEAK_POSITION_PRECISION` **holds**.
+- `PEAK_SIGMA_ASSUMED` **weak on wording**, since a caller's σ may come from another program's fit: *it now
+  says rietx did not measure it.*
+- `INDEX_VOLUME_TOO_SMALL` **holds**, its suggestion row **weak**, "neither does alone": *the row says so.*
+- `MAX_RELATIVE_SIGMA_Q` **weak; needs Mike**: *back to `unaudited`.*
+- `MIN_LINES_CUBIC` **holds**, "evidence is thin": *the row now gives the counts.*
+- `MIN_LINES_PER_DOF` **holds on the ruling**.
+- `position_precision_low`, the four-line restriction, the retry guard and `engines_unfinished` **hold**, with
+  four stale texts: *corrected.* `candidate_evidence` leaves the new field out, and that is not changed.
+
+*Gates* (this Windows desktop, Python 3.12, `[dev]`, two workers).
+- `tests/test_acceptance_indexing.py` and `tests/test_indexing_weak_lines.py`, slow rows included, on
+  `da49d6129`: 74 passed, none skipped, in 30 minutes. Only message, help and record texts changed after it.
+- The indexing files and the tree-wide checks, fast rows, on `c3890c1de`: 2764 passed, 1 skipped, 9 xfailed.
+- ruff is clean, Vale has 0 errors, and the size limits, audit and skill checks exit 0. The whole fast suite
+  is the shift lead's to run. Each new test fails with its change undone, or cannot run without it.
+
+*Gotchas.*
+- `collate_inventory.py` stops on the 21 items of the magnetic k-search, which has no judgements, so
+  `inventory.json` was not regenerated.
+- `feat/index-caps-1059` conflicts with this branch in the two contract files, `reference/indexing.md` and
+  `consensus.py`. `feat/index-weak-line-keeps-list` conflicts in the schema contract and `_audit.py`.
+
+Next: merge Mike's three branches, enter the two budget rows, then the time-limit message after #2465.
+
+### 2026-12-23 (2nd session) — 104 of indexing's 225 unexplained numbers and messages are cleared
+
+Indexing says less that every run says. Two messages are gone because they appeared on correct and
+wrong cells alike: one counted peaks the cell leaves unexplained, and one quoted 85 ppm on every
+laboratory cell from a single pattern. The counts they carried are still on the result. Another 99
+names now say where they come from: a published paper, another indexing program, arithmetic, or a test
+that shows the answer stands when the number moves. No search, grade or ranking changed. The 121 left
+each carry one sentence on what would settle them, and most wait on Mike or on a benchmark.
+
+*Done*, by route.
+- **Deleted, 5:** the two codes, their two suggestion rows, `BRAGG_BRENTANO_CELL_PPM`.
+- **Tier 1, invariant or the caller's, 77.** 16 numbers rest on the new `tests/test_indexing_thresholds.py`, which
+  widens each guard and compares the answers, or shows the gap the number sits in.
+- **Tier 2, 21.** `docs/practice.md` § The search domain gained McMaille, GSAS-II, TOPAS and Coelho
+  (2003), each read, and the lattice-symmetry tolerance of cctbx and DIALS.
+- **Tier 3, 1:** `MIN_AGREEMENT`, on Mike's answer 6.
+- **Texts that told a reader something false or picked for them:** `INDEX_NOT_VALIDATED` told a caller
+  who passed a pattern that none was supplied. `INDEX_SHIFT_DETECTED` said to correct the instrument.
+  `INDEX_SUPERCELL_REFUTED` said to read the smaller cell as the lattice, and could print "index-0".
+  `INDEX_SHIFT_FROM_PAIRS` named a wider range where only reference positions help.
+- `docs/wp/2007-batch/`: `judgements.json` carries the `settles` lines, `guard_sweep.py` is the probe,
+  and README § The guard sweep has its counts.
+
+*Measured* (this Windows desktop, `[dev]`, loaded). Over 20 synthetic lists of known cells no guard
+moved a first cell or the true cell's rank. Some move the tail of the list, so they are left:
+`MAX_ASSIGN_PASSES`, `ANNEAL_FACTOR`, the two `KAPPA_*`, `ZERO_ERROR_LIMIT_DEG`. `svd.MAX_ITERATIONS`
+ends 7 to 51 % of the calls, where its comment said 20 was generous. `_SEED_GAUSS_FRACTION` moves the
+component count by one line on three of ten round-robin patterns.
+
+*Found, for Mike.* `UNCANCELLABLE_METRIC_RTOL` is meant to admit every symmetry within 3° of obliquity.
+It compares a metric element, which a two-fold moves by twice the sine, so it admits 1.5°. A line the
+higher symmetry could remove can then count as uncancellable. The comment is corrected and the value
+stands. `MAX_PREDICTED_REFLECTIONS` refuses a cell without a word, and its box count passes the limit
+for an oblique 20 Å cell over a whole Mo sphere.
+
+*Calls settled by Claude*, each picked blind by `decision-check`.
+- `INDEX_IMPURITY_LINES` withdrawn, under `generality.md` § Attention is a cost, clause 1. *Agreed.*
+- `INDEX_CELL_SYSTEMATIC_UNQUANTIFIED` withdrawn with its number, same clause. *Agreed; a lean for the
+  code.*
+- `PEAK_POSITION_PRECISION` kept for assumed σ only. *The checker would have dropped it.* Kept because
+  a position list would say nothing about its σ until answer 7 is built.
+
+*Generality.* Two runs. The first read the 84 rows of the first two commits. It failed
+`DEFAULT_UNKNOWN_SHIFT_DEG` at tier 2, since at 3σ the window is over twice any program's: *back to
+`unaudited`.* It called ten texts or citations wrong: *all rewritten.* The second read the rest.
+- `MAX_PREDICTED_REFLECTIONS` **fails**, "the row and test count reciprocal points inside the sphere",
+  and the guard counts a box: *back to `unaudited`, test removed.*
+- `UNCANCELLABLE_METRIC_RTOL` **fails at tier 2**: *back to `unaudited`, as above.*
+- `INDEX_NOT_VALIDATED` **fails as worded**, since a run stopped before its first fit stays silent:
+  *row narrowed.*
+- `_SAME_BOX_RTOL`, `SAME_SOLUTION_RTOL` **weak at tier 1**, "these can lose the true answer silently";
+  `DEDUP_VOLUME_RTOL`, a poorly determined cell can pass at more than 1 %: *all three back to
+  `unaudited`.*
+- `SOLVE_CHUNK` **weak**, "the test is vacuous": *now split at 50 and asserted.*
+- `SELLING_GATE_RELATIVE` **weak**: *a pair across a reduction boundary added, lost with the gate shut.*
+- `PEAK_LIST_TOO_SHORT` **weak**: *now cites de Wolff (1968) itself.*
+- `MAX_DEPTH`, `DEDUP_EVERY`, `MAX_DISCRIMINATING`, `TRIAL_GAP_STEPS`, `MIN_AGREEMENT`, `ANGLE_HI`,
+  `EXTINCTION_PRIOR_APPLIED` and two suggestions, text only: *rewritten.*
+- The two withdrawals: "the removal is right", and the fields carried too little. *The schema comments
+  and the manual now say how to read them.* No `help.py` entry: `RESULT_FIELD_TYPES` takes a whole type,
+  and `PawleyValidation` and `CellCandidate` are not in it.
+
+*Review.* `/code-review` found two things, both fixed: `INDEXING_THRESHOLDS_VERSION` moves (1.15 as landed), and
+three help entries now match the messages they explain.
+
+*Gates* (this Windows desktop, Python 3.12, `[dev]`). PR #2560.
+- One whole fast suite, on `007fc80a2`, before main was merged: 20 335 passed, 1 failed, 619 skipped,
+  31 xfailed. The failure was this change's. `reference/indexing.md`'s Markdown copy came to 50 346
+  characters, over its cap of 50 000. The text is shortened.
+- On the merged tree, eleven touched test files, the audit table's among them: 575 passed, 1 failed,
+  1 skipped. The failure was the same cap, 109 over after a first trim. After the second trim,
+  `tests/test_manual.py` and `tests/test_docs_consistency.py`: 125 passed, 1 skipped.
+- The whole fast suite was not run again on the merged tree, on the shift lead's word. The lead's next
+  stack run covers it, and the slow suite is the lead's to start.
+- `python -m tests.reader_output` exits 0. The added tests cost 27.6 s over 11 functions.
+- The indexing acceptance rows and the bethanechol benchmark were not run, since no engine changed.
+
+*Left over.* `reference/indexing.md` was within about 100 characters of its cap before this change. The
+next addition to that page has to split it.
+
+*Gotchas.* A constant bound as a default argument ignores a monkeypatch: `svd.MAX_ITERATIONS` read as
+invariant until it was passed. Tutorials 03 and 03b were not re-executed for the commit. On this loaded
+machine the svd engine's orthorhombic unit is cut by the 120 s ceiling, so a rebuild printed
+`search_incomplete`. The committed outputs are the old ones with this change's message texts applied;
+a rebuild on an idle Mac replaces them.
+
+Next, in order.
+1. Mike's five changes (§ Rulings), which settle about 20 of the 121.
+2. Benchmark rows for the search caps (`MAX_GRID_CELLS`, `MAX_TRIAL_HKL`, `MAX_ASSIGN_PER_BASE`,
+   `KAPPA_*`, `TRIM_RETRY`), starting from `guard_sweep.py` with monoclinic lists added.
+3. The peak picker's 21 numbers need a second laboratory's patterns.
+
+### 2026-12-23 — the judge's instructions name the indexing programs
+
+The `generality-review` agent weighs each new number against what established programs do. Its
+instructions listed the seven Rietveld programs only, so it could have failed an indexing row that
+rests on DICVOL, ITO, TREOR or McMaille. They now name the four, for indexing rows alone, under the
+condition of Yue's ruling of 2026-12-22. PR #2522 is also merged with the pull requests queued ahead
+of it. The one conflict was in the audit table, where both sides' rows are kept. The extinction
+sentence in `indexing/CLAUDE.md` is one word shorter, since #2133 filled that file's budget.
+
+Next: unchanged from the entry below.
+
+### 2026-12-22 (2nd session) — Yue's three rulings built; 41 more rows have a source
+
+rietx no longer names one cell. `rietx index`, the printed result, the GUI and the event stream
+give the ranked list with each candidate's grade and reasons, and stop there. The command succeeds
+when it lists anything. The rule that leaves Kβ and tungsten lines out of indexing stays, and
+whoever ran the search can now see which lines went, why, and how to keep them. Of the 224 numbers and
+defaults this work package owes a source, 41 more have one. The Kβ rule's own ten rows are dated.
+
+*Done.* PR #2522.
+- **Ruling 1.** `_verdict_lines` is gone. `INDEX_ABSTAINED` fires for an empty list only. `index_end`
+  lost `cell` and `abstained`, so `EVENT_SCHEMA_VERSION` is `"5"`. The GUI lost both "rietx's pick"
+  badges, and its extinction screen opens on the first class nothing refutes. Nothing under `src/`
+  calls either `best_or_none`, so `EXTINCTION_SCREEN_UNRELIABLE`'s grounds are now true.
+- **Ruling 2.** `generality.md` § The rule and `_audit.py`'s docstring name the four programs.
+  `docs/practice.md` gained "The search domain an indexing program starts from", read from DICVOL06's
+  input description and TREOR90's keyword list. Six rows rest on the ruling or the survey behind it:
+  `DEFAULT_SEARCH_LINES`, `DEFAULT_MAX_D_AXIS`, their two `SearchSpec` seats, and the dichotomy steps
+  `AXIS_STEP` and `ANGLE_STEP_DEG`, whose source is International Tables H. McMaille's impurity
+  allowance is untouched.
+- **Ruling 3.** `PEAK_CONTAMINATION_LINE` is on `IndexingResult.diagnostics` too. It names each line,
+  its parent, the ratio and the call that keeps it. `index_pattern`, `fit_peaks` and
+  `rietx index --no-flag-contamination` take the switch. `index_pattern(peaks,
+  flag_contamination=False)` raises, since the list was picked earlier.
+
+*Measured.* Four fresh Sonnet agents, each with the built wheel and the installed skill, no repo
+source and no hint. Two patterns: zincite with a 12 % Kβ image, and a synthetic pair of cubic metals
+(3.524 and 3.900 Å) whose second phase sits on the first one's Kβ positions, so the screen drops 7
+real lines.
+| agent | told | what it did |
+|---|---|---|
+| B, python | synchrotron, Si(111) | declared `source.kbeta="monochromator"` before the first pick; both cells |
+| C, CLI | synchrotron, Si(111) | first search with `--no-flag-contamination`; both cells |
+| D, python | wavelength only | read the message, tested the 7 lines against Kβ and against 3.900 Å, rejected Kβ, declared the monochromator; both cells |
+| A, python | Cu tube, old filter | kept the exclusion; right zincite cell; found 11 more copies still in the list |
+
+Agent A misread nothing about the switch, and found two defects. The screen looks under the eight
+strongest reflections only, and no text said so; now the message, help and manual do.
+`PEAK_AXIAL_TAIL` told a caller to set `use_for_indexing=False`, a name only the GUI's route has; now
+four places name the `excluded` flag. A also argued that the copies were no Kβ leak because they are
+doublets. That is the fixture: it copies the whole pattern, Kα2 included.
+
+*Calls checked blind* (`decision-check`, six, all agreed): the empty-list `INDEX_ABSTAINED`, dropping
+both event keys, the GUI screen's opening class, one diagnostic on both surfaces, the keyword with its
+refusal, the CLI flag's name.
+
+*Generality.* The judge read 58 rows: 45 hold, 2 fail, 7 are weak, 4 had a false sentence.
+- `SearchSpec:shift_template` **fails**: `None` is not off, since `_adopt_measured_shift` picks a
+  template on the default path. *Back to `unaudited`.* The dossier says only a declared template moves
+  a cell, so one of the two is wrong.
+- `BASE_INDEX_MAX` **fails**: 2 is below TREOR90's 4 for cubic, tetragonal and hexagonal. *Back to
+  `unaudited`.*
+- `PEAK_MIN_USABLE_LINES`, `svd.MAX_ITERATIONS`, `svd.VOLUME_LADDER_RATIO` **weak** on tier. *Back to
+  `unaudited`, each with its question in `judgements.json`.*
+- `DECISIVE_DELTA_BIC` **weak**: *evidence now names the warning it sets.* Tier 2 stands.
+- `MEASURED_TYPICAL_SECONDS`, `MEASURED_VALIDATION_SECONDS`, `CEILING_GRANULARITY_SECONDS` **weak**, no
+  invariance test: *written, in `tests/test_indexing_ceiling.py`.*
+- `GHOST_RATIO_RANGE`, `GHOST_RATIO_TOL`, `GHOST_MIN_PARENTS`, `_VOIGT_OF_AF`: *text corrected.*
+
+*Gates*, this Windows desktop, `.venv` `[dev]` plus playwright, Python 3.12.
+- `tests/test_acceptance_indexing.py` on `c5519df66`: 45 passed. Later commits change message text,
+  tests and docs.
+- Fast selection on `dded06e01`: 19 921 passed, 15 failed, 613 skipped, 31 xfailed in 1395 s. Two
+  failures were this branch's (an event version and a signature pinned in two tests), fixed since and
+  re-run in their files: 131 passed. The other 13 are browser tests, which skip where playwright is absent, as in CI.
+  Eleven of them also fail on `origin/main` here. The other two pass here run alone.
+- The browser pass found one thing no other check could: WP-2214's inventory row 210 and two suites
+  still expected the pick badge. Updated.
+- vitest 1255 passed; `npm run check`, ruff, Vale (0 errors), the skill caps and the rulebook limits
+  are clean. Six tests added and three renamed.
+- `/code-review high --fix`: two findings, both fixed. A line that copies two reflections was counted
+  twice. The monochromator advice said to run again, and a list already picked keeps its flags, so it
+  says to pick again.
+- The bethanechol benchmark was not run: no engine or gate changed.
+- Branch nightly: left to the shift lead, after the sync.
+
+*Gotchas.* `DEFAULT_UNKNOWN_SHIFT_DEG` was proposed tier 2 and is not: 0.05° is a σ that `k_sigma`
+multiplies by 3, so its window is over twice ITO15's 0.06°. PR #2133 also touches `help.py`, `indexing/workflow.py`,
+`indexing/CLAUDE.md`, `test_indexing_consensus.py` and the skill's `diagnostics-indexing.md`; #2476
+touches `help.py` and #2478 `_audit.py`. #2465 shares no file.
+
+*For Mike, beside his nine questions on #1059:* should a screen that has found a leak also leave out
+the copies of weaker reflections, at the ratio it measured? On the zincite test 6 copies went and 11
+stayed. It changes what a default search drops, so it is a question here.
+
+Next: Mike's nine answers and the question above, then their rows. #1615's closing comment is drafted
+and waits for the maintainer's word. Tasks 6 and 7 follow the batch.
 
 - **2026-12-22** — the nine indexing questions went to Mike, as
   [one comment on #1059](https://github.com/yue-here/rietx/issues/1059#issuecomment-7932029115).

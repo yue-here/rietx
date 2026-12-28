@@ -695,11 +695,11 @@ async function openGui(id) {
       payload = {error: String(err)};
     }
     if (ok && payload && payload.url) {
-      // a new tab, and the url stays in the strip: a popup blocker eats this
-      // silently, and a reader with no tab and no url has nothing to go on
-      window.open(payload.url, '_blank', 'noopener');
+      // the GUI opens its own tab, since only it holds the window's key
+      // (WP-2403), and prints the link for a reader in another browser
       setNotice({id: id, kind: 'gui',
-                 text: 'a frozen copy is open at ' + payload.url,
+                 text: 'a frozen copy is open at ' + payload.url +
+                       '. If no tab opened, use the link in the watcher\'s terminal',
                  stop: false, expires: Date.now() + 20000});
     } else {
       setNotice({id: id, kind: 'gui',
@@ -864,9 +864,10 @@ const SEAMS = {
   // The list. Its six declared columns are 66ch, and that is exactly the
   // table's whole min-content. The run column takes the remainder, so it
   // absorbs every narrowing on its own and reaches 0 px with the table
-  // overflowing the panel. `run` as a heading inks 36 px, so 66 + 5 is the
-  // width below which a column cannot show its own name. In `ch`, because the
-  // columns it is made of are.
+  // overflowing the panel. 66ch, the heading `run` and the 14 px its cell pads
+  // with is the width below which a column cannot show its own name. In `ch`,
+  // because the columns it is made of are, and the padding is not: as 71ch the
+  // floor held `run` in Menlo and drew `r…` in Windows' Consolas (WP-2378).
   //
   // It was 58 + 5 until WP-1428 gave the list a seventh column, the 8ch the
   // launch button needs. That column is the whole of the 8ch difference, and
@@ -874,7 +875,7 @@ const SEAMS = {
   // they had.
   list: {
     pane: 'runs', grip: 'grip-list', grow: 'right', prop: '--list',
-    minCh: 71,
+    minCh: 69, minPx: 14,
     // What the run pane keeps. A horizontal legend wraps *inside* the paper
     // (WP-1426), so a narrow pane loses picture instead of gaining height:
     // measured at 1400x900, the legend holds three rows down to a 340 px
@@ -891,7 +892,7 @@ const SEAMS = {
     // The same seam under the stylesheet's `--stacked` (WP-1438). Every
     // number is a different number, which is the whole reason this is a
     // second entry and not a flag: the floor is a heading and two rows
-    // (26.5 + 2×27, measured) rather than 71 columns, and what the pane next
+    // (26.5 + 2×27, measured) rather than the columns, and what the pane next
     // door keeps is the picture's declared 180 px min-height plus the
     // console's own 51 px floor plus the strip and the console's grip, not
     // 340 px of plot width.
@@ -987,7 +988,7 @@ function oneCh() {
 
 function floorOf(seam) {
   const base = seam.min !== undefined ? seam.min
-                                      : Math.round(seam.minCh * oneCh());
+                                      : Math.ceil(seam.minCh * oneCh() + seam.minPx);
   return base + (seam.chrome ? seam.chrome($(seam.pane)) : 0);
 }
 

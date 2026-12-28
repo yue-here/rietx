@@ -146,6 +146,46 @@ def test_texture_under_an_unstated_geometry_is_refused_by_name():
                 np.arange(10.0, 60.0, 0.05))
 
 
+@pytest.mark.parametrize("call", ["fit", "run_stage", "refine_sequential",
+                                  "refine_joint"])
+def test_a_fit_refuses_it_before_any_work(call, tmp_path):
+    """WP-2369: the compile inside the first stage said this, after the stage
+    had begun and, in a series, once per pattern."""
+    space_group, cell, truth = _RECOVERY[sorted(_RECOVERY)[0]]
+    ins = Instrument(source=Source(lines=[EmissionLine(wavelength=1.540598)]))
+    structure = Structure(phases=[_recovery_phase(space_group, cell, truth, vary=False)])
+    tt = np.arange(10.0, 60.0, 0.05)
+    data = rx.PatternData(two_theta=tt.tolist(), intensity=np.full(len(tt), 100.0).tolist())
+    plan = rx.RefinementPlan(stages=[rx.Stage("scale", ["phases.*.scale"])])
+    ref = rx.Refinement(structure, ins)
+    events: list = []
+    run = {
+        "fit": lambda mode: ref.fit(data, plan=plan, mode=mode, events=events.append),
+        "run_stage": lambda mode: ref.run_stage(data, plan.stages[0], mode=mode),
+        "refine_sequential": lambda mode: rx.refine_sequential(
+            [data, data], structure, ins, plan=plan, mode=mode),
+        "refine_joint": lambda mode: rx.refine_joint(
+            [data, data], structure, [ins, ins.model_copy(deep=True)], plan=plan, mode=mode),
+    }[call]
+    with pytest.raises(ValueError, match=(
+            rf"^{call}\(\): phases\.0\.texture needs the specimen geometry")):
+        run("rietveld")
+    assert events == []
+
+
+def test_a_le_bail_fit_leaves_an_unstated_texture_alone():
+    """It draws no texture, so its block needs no geometry."""
+    space_group, cell, truth = _RECOVERY[sorted(_RECOVERY)[0]]
+    ins = Instrument(source=Source(lines=[EmissionLine(wavelength=1.540598)]))
+    tt = np.arange(10.0, 60.0, 0.05)
+    data = rx.PatternData(two_theta=tt.tolist(), intensity=np.full(len(tt), 100.0).tolist())
+    result = rx.Refinement(Structure(phases=[_recovery_phase(
+        space_group, cell, truth, vary=False)]), ins).fit(
+            data, mode="lebail", plan=rx.RefinementPlan(stages=[
+                rx.Stage("background", ["instrument.background.*"])]))
+    assert result.mode == "lebail"
+
+
 def _textured_state():
     from tests.test_cross_backend import _state_texture
 
@@ -256,6 +296,13 @@ def test_the_inequality_rows_reproduce_p_at_the_start():
     cell = tuple(values[f"phases.0.cell.{k}"] for k in ("a", "b", "c", "alpha", "beta", "gamma"))
     p = np.asarray(model._texture_factors(0, values, cell))
     assert np.allclose(block.T @ x0 + block.c, p, rtol=0, atol=1e-12)
+
+    # a formula's row is written after C, so a row here would hold that
+    # coefficient at its start value: none is built (found with issue #2511)
+    path = model.phases[0].tex_paths[0]
+    table.add_parameter("vars.t", 1.0, vary=True)
+    table.add_expression(path, f"{values[path]!r} * t^2", variables={"t": "vars.t"})
+    assert texture_positivity_inequalities(model, table, table.x0()) == []
 
 
 def _negative_density_case(solver):
@@ -646,3 +693,63 @@ def test_the_order_screen_rank_tolerance_sits_in_a_gap(label):
     assert kept and min(kept) > 1e4 * _ORDER_RANK_TOL
     assert all(d < 1e-4 * _ORDER_RANK_TOL for d in dropped)
     assert bool(dropped) == (label in ("-3m1 Mg only", "-1 short range"))
+
+
+#: One group per Laue class, and rhombohedral axes: (group, cell).
+_LAUE_CASES = {
+    "-1": ("P -1", (5.1, 6.3, 7.7, 82.0, 97.0, 105.0)),
+    "2/m": ("P 1 2/m 1", (5.1, 6.3, 7.7, 90.0, 101.0, 90.0)),
+    "mmm": ("P m m m", (5.1, 6.3, 7.7, 90.0, 90.0, 90.0)),
+    "4/m": ("P 4/m", (5.1, 5.1, 7.7, 90.0, 90.0, 90.0)),
+    "4/mmm": ("P 4/m m m", (5.1, 5.1, 7.7, 90.0, 90.0, 90.0)),
+    "-3": ("P -3", (5.1, 5.1, 7.7, 90.0, 90.0, 120.0)),
+    "-3m1": ("P -3 m 1", (5.1, 5.1, 7.7, 90.0, 90.0, 120.0)),
+    "-31m": ("P -3 1 m", (5.1, 5.1, 7.7, 90.0, 90.0, 120.0)),
+    "R-3c": ("R -3 c:H", (4.76, 4.76, 12.99, 90.0, 90.0, 120.0)),
+    "6/m": ("P 6/m", (5.1, 5.1, 7.7, 90.0, 90.0, 120.0)),
+    "6/mmm": ("P 6/m m m", (5.1, 5.1, 7.7, 90.0, 90.0, 120.0)),
+    "m-3": ("P m -3", (6.1, 6.1, 6.1, 90.0, 90.0, 90.0)),
+    "m-3m": ("P m -3 m", (6.1, 6.1, 6.1, 90.0, 90.0, 90.0)),
+}
+
+
+@pytest.mark.parametrize("label", list(_LAUE_CASES))
+def test_the_equivalence_reference_r_decides_no_verdict(label):
+    """``_EQUIV_REF_R`` (0.5) only has to differ from 1: the axis pairs
+    ``_equivalent`` merges are the same at every r from 0.2 to 3, over every
+    Laue class, a full scan and one of five to a few dozen reflections.  On the
+    full scan they are exactly the pairs the class's own rotations relate.  A
+    short one can merge a few more (-3 and 6/m, up to 9 of 1176), whose
+    patterns its reflections cannot tell apart at any r."""
+    import itertools
+
+    from rietx.crystallography.lattice import reciprocal_metric_tensor
+    from rietx.crystallography.symmetry import generate_reflections, resolve_group
+    from rietx.report import texture as t
+
+    group, cell = _LAUE_CASES[label]
+    sg = resolve_group(group)
+    gstar = reciprocal_metric_tensor(*cell)
+    axes = t._candidate_axes(2)
+    pairs = list(itertools.combinations(range(len(axes)), 2))
+    rotations = {tuple(np.asarray(op.rot, dtype=int).ravel() // op.DEN)
+                 for op in sg.operations()}
+    images = [{tuple(s * np.array(a) @ np.reshape(r, (3, 3))) for r in rotations
+               for s in (1, -1)} for a in axes]
+    related = np.array([tuple(axes[j]) in images[i] for i, j in pairs])
+    for two_theta_max in (120.0, 45.0):
+        hkl = generate_reflections(group, cell, 1.5406, two_theta_max).hkl
+        assert len(hkl) >= 5
+        layout = t.orbit_layout(t.reflection_orbits(sg, hkl))
+        merged = None
+        for r in (t._EQUIV_REF_R, 0.2, 0.8, 0.95, 1.05, 1.5, 3.0):
+            p = np.array([t._p_pattern(a, gstar, *layout, r) for a in axes])
+            gap = np.array([np.max(np.abs(p[i] - p[j])) for i, j in pairs])
+            merged = gap < 1e-9 if merged is None else merged     # `_equivalent`'s test
+            np.testing.assert_array_equal(gap < 1e-9, merged, err_msg=f"r = {r}")
+            assert np.all(gap[merged] < 1e-10)      # rounding, 4e-12 at r = 0.2
+            assert gap[~merged].min() > 1e-4, (r, two_theta_max)
+        assert np.all(merged[related])
+        if two_theta_max > 100.0:
+            np.testing.assert_array_equal(merged, related)
+    assert t._EQUIV_REF_R != 1.0

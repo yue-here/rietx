@@ -1,7 +1,7 @@
 """WP-2350 probe: the suggestion gates at a standard's protocol answer.
 
 usage (from the repo root): RIETX_TELEMETRY=0 .venv/bin/python docs/wp/2350-measure/probe_suggest.py STANDARD_KEY OUT.json
-Keys run 2026-12-08: srm660c corundum fap nac.
+Keys run 2026-12-08 and 2026-12-22: srm660c corundum fap nac.
 
 1. Fit the standard's own acceptance protocol (viz.compare's baseline).
 2. suggest() at the answer, as Refinement.summary's "next:" line runs it.
@@ -44,6 +44,8 @@ def gated():
                     "absorption": [m.absorption for m in g.members]} for g in s.groups],
         "non_separable": [{"path": m.path, "absorption": m.absorption, "gain": m.gain}
                           for m in s.non_separable],
+        "bound_limited": [{"path": m.path, "gain": m.gain, "gain_unbounded": m.gain_unbounded}
+                          for m in s.bound_limited],
     }
 
 
@@ -75,7 +77,12 @@ finally:
     ss.block_projection_r2 = real_bpr
 floor = saved[0] * max(s.chi2_red, 1.0)
 cands = [(m.path, m.gain, m.absorption) for g in s.groups for m in g.members]
+unbounded = {m.path: m.gain_unbounded for g in s.groups for m in g.members}
 rec["ungated"] = {
+    # the statistic the 2026-12-08 tables were taken on: the gain with the bounds ignored
+    "n_over_floor_unbounded": sum(u > floor for u in unbounded.values()),
+    "moved_by_bounds": sorted((p, unbounded[p] / floor, g / floor)
+                              for p, g, _ in cands if unbounded[p] != g),
     "n_candidates": len(cands),
     "gain_over_floor_top10": sorted((g / floor for _, g, _ in cands), reverse=True)[:10],
     "n_over_floor": sum(g > floor for _, g, _ in cands),

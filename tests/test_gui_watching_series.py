@@ -21,7 +21,6 @@ from rietx.viz import series_files
 from tests.test_gui_watching import (  # noqa: F401 - fixtures
     Agent,
     _look,
-    _until,
     pattern_file,
     root,
     window,
@@ -30,12 +29,11 @@ from tests.test_refine_synthetic import perturbed_models
 
 pytestmark = pytest.mark.xdist_group("gui-watching")
 
-#: Four patterns off one file, and a callback that holds each stage's end so a
-#: look falls inside the run.
+#: Four patterns off one file.
 RAMP = ("rx.refine_sequential([data] * 4, p.refinement.structure, p.refinement.instrument,"
-        " x=[300, 320, 340, 360], x_label='Temperature (K)', label='ramp', telemetry={where!r},"
+        " plan='mccusker_default', x=[300, 320, 340, 360], x_label='Temperature (K)', label='ramp',"
+        " telemetry={where!r},"
         " events={events})")
-HOLD = "lambda e: e['kind'] == 'stage_end' and time.sleep(0.4)"
 
 
 @pytest.fixture
@@ -52,10 +50,12 @@ def test_a_series_is_drawn_as_it_runs_and_once_it_has_ended(agent, window, tmp_p
     runs.mkdir()
     session = window(runs)
     assert _look(session)["watch"]["waiting"]
-    agent.start("s = " + RAMP.format(where=str(runs), events=HOLD))
-    frame = _until(session, lambda f: f["watch"]["run"] and (f["watch"]["run"]["landed"] or 0) >= 1)
-    run = frame["watch"]["run"]
-    assert (run["kind"], run["label"], run["state"]) == ("series", "ramp", "running")
+    agent.start("s = " + RAMP.format(where=str(runs), events="held('fit_start')"))
+    steps = agent.steps()
+    next(steps), next(steps)  # the second pattern's fit begins
+    run = _look(session)["watch"]["run"]
+    assert (run["kind"], run["label"], run["state"], run["landed"]) == (
+        "series", "ramp", "running", 1)
     assert session.project_doc()["record"]
 
     # the list, in its order, with each file, its axis value and where they came from
@@ -67,15 +67,16 @@ def test_a_series_is_drawn_as_it_runs_and_once_it_has_ended(agent, window, tmp_p
 
     # what has landed is fitted, and what has not is its counts alone
     landed = session.series_result()["result"]["entries"]
-    assert 1 <= len(landed) < 4
+    assert len(landed) == 1
     assert session.series_pattern_curves(0).header["fit"]
     assert not session.series_pattern_curves(3).header["fit"]
     chart = session.series_map()
     assert chart.header["fitted"][0] and not chart.header["fitted"][3]
     assert len(chart.arrays["obs"]) == 4 * chart.header["n_cols"]
 
-    assert agent.answer() == "ok"
-    _until(session, lambda f: f["state"] == "idle" and f["watch"]["run"]["landed"] == 4)
+    assert agent.let_go() == "ok"
+    frame = _look(session)
+    assert frame["state"] == "idle" and frame["watch"]["run"]["landed"] == 4
     agent.do(f"open({str(tmp_path / 'answer')!r}, 'w').write(s.model_dump_json())")
     held = SeriesResult.model_validate_json((tmp_path / "answer").read_text(encoding="utf-8"))
     shown = session.series_result()["result"]
@@ -87,6 +88,43 @@ def test_a_series_is_drawn_as_it_runs_and_once_it_has_ended(agent, window, tmp_p
             refused()
 
 
+def test_a_stopped_series_is_running_until_its_answer_is_written(
+        agent, window, tmp_path):  # noqa: F811
+    """The page reads the answer once, as the run ends: read before the series
+    wrote it, a stopped series was called finished."""
+    runs = tmp_path / "runs"
+    runs.mkdir()
+    session = window(runs)
+    agent.start(RAMP.format(where=str(runs), events="held('fit_start', 'fit_end')"))
+    steps = agent.steps()
+    next(steps), next(steps), next(steps)  # one pattern has landed
+    _look(session)
+    assert session.cancel()["state"] == "cancelling"
+    assert next(steps) == "fit_end"  # the stopped fit's, before the series' own
+    frame = _look(session)
+    assert (frame["state"], frame["watch"]["run"]["state"]) == ("cancelling", "running")
+    assert agent.let_go() == "ok"
+    frame = _look(session)
+    assert (frame["state"], frame["watch"]["run"]["state"]) == ("idle", "cancelled")
+    result = session.series_result()["result"]
+    assert len(result["entries"]) == 1
+    assert "SEQUENTIAL_CANCELLED" in {d["code"] for d in result["diagnostics"]}
+
+
+def test_a_series_stopped_between_two_patterns_is_called_stopped(
+        agent, window, tmp_path):  # noqa: F811
+    """No fit is cancelled there, and the window reads the record's word alone."""
+    runs = tmp_path / "runs"
+    runs.mkdir()
+    session = window(runs)
+    agent.do("t = rx.CancelToken()")
+    agent.do(RAMP.format(where=str(runs), events="lambda e: e['kind'] == 'fit_end' "
+                         "and t.cancel(), cancel=t"))
+    frame = _look(session)
+    assert (frame["state"], frame["watch"]["run"]["state"]) == ("idle", "cancelled")
+    assert frame["watch"]["run"]["landed"] == 1
+
+
 def test_a_series_that_died_keeps_what_landed(agent, window, tmp_path):  # noqa: F811
     runs = tmp_path / "runs"
     runs.mkdir()
@@ -94,9 +132,8 @@ def test_a_series_that_died_keeps_what_landed(agent, window, tmp_path):  # noqa:
     agent.start(RAMP.format(where=str(runs), events="lambda e: e['kind'] == 'fit_start' "
                             "and e['data'].get('series_index') == 2 and os._exit(1)"))
     agent.proc.wait()
-    frame = _until(session, lambda f: f["watch"]["run"]
-                   and f["watch"]["run"]["state"] == "abandoned")
-    assert frame["watch"]["run"]["landed"] == 2
+    run = _look(session)["watch"]["run"]
+    assert (run["state"], run["landed"]) == ("abandoned", 2)
     assert len(session.series_result()["result"]["entries"]) == 2
     assert session.series_map().header["fitted"] == [True, True, False, False]
 
@@ -121,9 +158,10 @@ def test_a_run_with_no_view_shows_its_title_its_state_and_its_last_curve(
     runs = tmp_path / "runs"
     runs.mkdir()
     agent.do("r = " + {
-        "fit": "rx.Refinement(p.refinement.structure, p.refinement.instrument).fit(data,",
+        "fit": "rx.Refinement(p.refinement.structure, p.refinement.instrument).fit("
+               "data, plan='mccusker_default',",
         "joint": "rx.JointRefinement(p.refinement.structure, [p.refinement.instrument] * 2)"
-                 ".fit([data, data],"}[kind] + f" label='one of a batch', telemetry={str(runs)!r})")
+                 ".fit([data, data], plan='mccusker_default',"}[kind] + f" label='one of a batch', telemetry={str(runs)!r})")
     session = window(runs)
     run = _look(session)["watch"]["run"]
     assert (run["kind"], run["label"], run["state"]) == ("fit", "one of a batch", "done")
@@ -149,22 +187,20 @@ def test_the_stage_counted_and_the_stage_drawn_are_each_named(root, window):  # 
                  "plan = PlanSpec(stages=[StageSpec(name='scale', turn_on=['phases.*.scale']),"
                  " StageSpec(name='cell', turn_on=['phases.*.cell.*'])])")
         session = window(root)
-        agent.start(f"p.fit(plan=plan, events={HOLD})")
-        seen = set()
-
-        def ended(frame):
+        agent.start("p.fit(plan=plan, events=held('stage_start', 'stage_end'))")
+        seen = []
+        for kind in agent.steps():
+            frame = _look(session)
             at, drawn = frame["run"]["stage_index"], frame["watch"]["drawn_stage"]
-            if frame["state"] == "running" and at and at <= 2:
-                seen.add((at, drawn))
-                if drawn:
-                    node = session.project.history.nodes[frame["head"]]
-                    assert node.action.name == names[drawn - 1]
-            return seen and frame["state"] == "idle"
-
-        _until(session, ended)
+            seen.append((kind, at, drawn))
+            if drawn:
+                node = session.project.history.nodes[frame["head"]]
+                assert node.action.name == names[drawn - 1]
         # the first stage is counted before it has a curve, the second while
         # the first one's is drawn
-        assert {(1, None), (2, 1)} <= seen <= {(1, None), (1, 1), (2, 1), (2, 2)}
+        assert seen == [("stage_start", 1, None), ("stage_end", 1, None),
+                        ("stage_start", 2, 1), ("stage_end", 2, 1)]
+        assert _look(session)["watch"]["drawn_stage"] == 2
     finally:
         agent.end()
 
@@ -174,7 +210,8 @@ def test_a_series_record_that_cannot_be_written_stops_no_series(
     """The files are telemetry: none with it off, and a full disk ends them alone."""
     data = rx.read_pattern(pattern_file)
     structure, instrument = perturbed_models()
-    fit = dict(patterns=[data] * 2, structure=structure, instrument=instrument)
+    fit = dict(patterns=[data] * 2, structure=structure, instrument=instrument,
+               plan="mccusker_default")
     monkeypatch.setenv("RIETX_TELEMETRY", "1")
     monkeypatch.chdir(tmp_path)
     rx.refine_sequential(**fit, telemetry=False)
@@ -197,7 +234,8 @@ def test_a_series_files_are_sized_and_removed_with_their_run(
     monkeypatch.setenv("RIETX_TELEMETRY", "1")
     data = rx.read_pattern(pattern_file)
     structure, instrument = perturbed_models()
-    rx.refine_sequential([data] * 2, structure, instrument, telemetry=tmp_path)
+    rx.refine_sequential([data] * 2, structure, instrument, telemetry=tmp_path,
+        plan="mccusker_default")
     (folder,) = (f for f in tmp_path.iterdir() if f.is_dir())
     files = list(folder.iterdir())
     assert {"series.json", "series.jsonl", "series-0001.bin", "series_result.json"} <= {
@@ -222,7 +260,8 @@ def test_two_threads_looking_at_once_each_read_a_line_once(
     monkeypatch.setenv("RIETX_TELEMETRY", "1")
     data = rx.read_pattern(pattern_file)
     structure, instrument = perturbed_models()
-    rx.refine_sequential([data] * 2, structure, instrument, telemetry=tmp_path / "runs")
+    rx.refine_sequential([data] * 2, structure, instrument, telemetry=tmp_path / "runs",
+        plan="mccusker_default")
     (done,) = (f for f in (tmp_path / "runs").iterdir() if f.is_dir())
     first, second = (done / series_files.ENTRIES_FILE).read_bytes().splitlines(keepends=True)
     folder = tmp_path / "watched"

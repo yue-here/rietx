@@ -1,0 +1,30 @@
+
+## joint prototype: flags order as plan_from_flags would build
+named converged 0.04178643796904896
+plan_from_flags on joint paths converged 0.0417865216889383 ['cell', 'others', 'final']
+
+## series with constrain hook + literal plan
+[('converged', 0.0418, 'cold', ['CAPILLARY_OFFSET_UNAVAILABLE', 'PATTERN_UNDERSAMPLED']), ('converged', 0.0418, 'warm', ['CAPILLARY_OFFSET_UNAVAILABLE', 'PATTERN_UNDERSAMPLED']), ('converged', 0.0418, 'warm', ['CAPILLARY_OFFSET_UNAVAILABLE', 'PATTERN_UNDERSAMPLED'])] [SeriesCodeCount(code='CAPILLARY_OFFSET_UNAVAILABLE', path='instrument.geometry.goniometer_radius_mm', count=3, n_patterns=3, level='info'), SeriesCodeCount(code='PATTERN_UNDERSAMPLED', path=None, count=3, n_patterns=3, level='warning')]
+
+## add var via hook
+[('converged', 0.0418, 'cold'), ('converged', 0.0418, 'warm'), ('converged', 0.0418, 'warm')] [SeriesCodeCount(code='CAPILLARY_OFFSET_UNAVAILABLE', path='instrument.geometry.goniometer_radius_mm', count=3, n_patterns=3, level='info'), SeriesCodeCount(code='PATTERN_UNDERSAMPLED', path=None, count=3, n_patterns=3, level='warning'), SeriesCodeCount(code='VARIABLE_NOT_FREED', path='vars.B', count=3, n_patterns=3, level='warning')]
+
+## prepare setting a flag/adding a phase
+['self', 'patterns', 'x', 'x_label', 'labels', 'mode', 'plan', 'refit', 'two_theta_limits', 'direction', 'reseed', 'reseed_factor', 'first_rung_factor', 'verify_steps', 'declare', 'prepare', 'constrain', 'on_result', 'on_error', 'events', 'cancel', 'progress', 'telemetry', 'label']
+
+## undecided scale on var, codes, new default
+Traceback (most recent call last):
+  File "review/d1.py", line 26, in <module>
+    r=Refinement(*mk()); r.use_preset("mccusker_default"); r.add_variable("s",9e-4); r.tie("phases.0.scale","vars.s"); x=r.fit(d); show("",x,r); print([(q.code,q.level) for q in x.diagnostics])
+                                                                                                                         ^^^^^^^^
+  File "src/rietx/refine.py", line 3108, in marked
+    return method(self, *args, **kw)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "src/rietx/refine.py", line 7281, in fit
+    plan = (self._plan_from_flags(mode) if plan is None
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "src/rietx/refine.py", line 7373, in _plan_from_flags
+    _refuse_flags([flags], mode)
+  File "src/rietx/refine.py", line 16787, in _refuse_flags
+    raise ValueError(
+ValueError: nobody has said whether to refine vars.s, which phases.0.scale follows. A fit needs an answer for the background, for the scale of each phase, and for whatever a parameter set to refine follows. Refine them, ref.set_vary(['vars.s'], True), or keep the values they have, ref.set_vary(['vars.s'], False). A phase or a background added after the flags were set has none of its own: check its other parameters too, or call ref.use_preset("mccusker_default") again.

@@ -308,7 +308,7 @@ def test_hump_variant_declares_a_broad_peak_and_frees_it_late():
     variant's coefficients do.
 
     The width matters as much as the stage: the declared peak must be broad
-    enough that ``HUMP_TOO_NARROW`` is not the variant's own doing.
+    enough that a small ``hump_width_ratios`` is not the variant's own doing.
     """
     if not (DATA_DIR / "11BM_NAC.fxye").exists():
         pytest.skip("11-BM NAC dataset not present")
@@ -378,7 +378,7 @@ def test_fixed_curve_scale_variant_covers_the_range_it_will_be_asked_about():
     (WP-1309).  A variant that made ``compile_model`` raise would be a row
     nobody could run.
 
-    The scale is what the row is for: free, seeded at one, floored at zero so a
+    The scale is what the row is for: freed by the plan, seeded at one, floored at zero so a
     double-counted curve cannot reach the s − 1 that would hide it.
     """
     if not (DATA_DIR / "11BM_NAC.fxye").exists():
@@ -388,7 +388,7 @@ def test_fixed_curve_scale_variant_covers_the_range_it_will_be_asked_about():
 
     bkg = inputs.instrument.background
     assert isinstance(bkg, BackgroundFixedPlusChebyshev)
-    assert bkg.scale.vary is True
+    assert bkg.scale.vary is None  # left to the plan, whose background glob frees it (WP-2341)
     assert bkg.scale.value == 1.0 and bkg.scale.min == 0.0
     assert bkg.fixed_source and "arPLS" in bkg.fixed_source
 
@@ -863,7 +863,7 @@ def test_compare_runs_a_real_standard():
 
     def biso_o(record):
         return next(p["value"] for p in record.parameters
-                    if p["path"] == "phases.0.atoms.1.biso")
+                    if p["path"] == "phases.0.atoms.O.biso")
 
     assert abs(disp.rwp - base.rwp) < 0.005          # Rwp barely moves…
     assert biso_o(base) < 0.1                        # …and B(O) is absorbing f′

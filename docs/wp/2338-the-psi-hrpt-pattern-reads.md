@@ -73,6 +73,15 @@ maintainer's per-release reading (`python -m tests.reader_output`).
 
 ### Inherited
 
+- **2026-12-20, from [2394](2394-the-hdf5-readers-follow-ups.md): the HRPT reader records a
+  wavelength and no `probe`**, so the GUI's import form filled in an X-ray instrument for a
+  neutron pattern. **Built 2026-12-25** (branch `silent-reads-1225`): `probe` is `neutron` where
+  the title opens with `HRPT` or `DMC`. The FullProf manual ties `Ins = 8` to a layout and not to
+  a radiation, so a file titled otherwise records none and is pre-filled as before. No `DMC`
+  file has been seen. No other pattern reader has the gap: `gpx` and `hdf5` record the probe,
+  the rest that record a wavelength are X-ray laboratory formats, and `gsas`, `pdcif`, `xy` and
+  `fullprof_ins0` record none. Settled by Claude, checked blind.
+
 ## Non-goals
 
 - Other FullProf `Ins` values, and PSI's other instruments, unless the manual shows one

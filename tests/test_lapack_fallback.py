@@ -23,6 +23,47 @@ from tests.test_refine_synthetic import perturbed_models, synthesize
 RNG = np.random.default_rng(11)
 
 
+@pytest.mark.parametrize("order", ["C", "F"])
+@pytest.mark.parametrize("tile", [7, lapack._GRAM_TILE, 10_000])
+@pytest.mark.parametrize("n", [1, 96, 97, 230])
+def test_gram_is_the_plain_product_to_its_rounding_bound(monkeypatch, n, tile, order):
+    """The bit up to one block, k·eps·(|a| @ |a|.T) either side of the exact
+    sum past it, and symmetric to the bit at every size, whatever the block
+    (WP-1335)."""
+    monkeypatch.setattr(lapack, "_GRAM_TILE", tile)
+    a = np.asarray(np.random.default_rng(n).normal(size=(n, 300)), order=order)
+    got, plain = lapack.gram(a), a @ a.T
+    assert np.array_equal(got, got.T)
+    if n <= tile:
+        assert np.array_equal(got, plain)
+    bound = 2 * a.shape[1] * np.finfo(np.float64).eps * (np.abs(a) @ np.abs(a).T)
+    assert np.all(np.abs(got - plain) <= bound)
+
+
+def test_no_large_normal_matrix_is_formed_by_syrk():
+    """``x.T @ x`` in the solver, the covariance and the report's strain arm is
+    :func:`lapack.gram`: OpenBLAS's ``syrk`` on every logical core took a
+    300-column product from 5 ms to 0.3-0.6 s (WP-1335)."""
+    root = pathlib.Path(rx.__file__).parent
+    found = []
+    # the sparse products, which reach no BLAS
+    sparse = {"block", "Jp"}
+    for path in [*(root / "optimize").glob("*.py"), root / "report" / "strain.py",
+                 root / "solve" / "cost.py"]:
+        if path.name == "lapack.py":
+            continue
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if not (isinstance(node, ast.BinOp) and isinstance(node.op, ast.MatMult)):
+                continue
+            for x, y in ((node.left, node.right), (node.right, node.left)):
+                if (isinstance(x, ast.Attribute) and x.attr == "T"
+                        and ast.dump(x.value) == ast.dump(y)
+                        and ast.unparse(y) not in sparse):
+                    found.append(f"{path.name}:{node.lineno} {ast.unparse(node)}")
+    # the strain screen's few templates, one column each
+    assert [f.split(" ", 1)[1] for f in found] == ["norm.T @ norm"], found
+
+
 def _failing(monkeypatch, name):
     def fail(*args, **kwargs):
         raise np.linalg.LinAlgError(f"{name} did not converge (injected)")

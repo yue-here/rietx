@@ -35,11 +35,12 @@ print([note.code for note in notes])
 gsas_exp 0.1005
 ['GSAS_EXP_BACKGROUND_NOT_CARRIED']
 fap P 63/m 7
-['GSAS_EXP_SPECIES_NORMALISED', 'GSAS_EXP_COORDINATES_SYMMETRY_FIXED', 'GSAS_EXP_SCALE_NOT_COMPARABLE']
+['GSAS_EXP_SPECIES_NORMALISED', 'GSAS_EXP_COORDINATES_SYMMETRY_FIXED']
 ```
 
 `FAP.EXP` is GSAS's own refinement of the bundled fluorapatite pattern.
-The read reported the background function rietx does not carry, and the build reported three repairs of its own.
+The read reported the background function rietx does not carry, and the build reported two repairs of its own.
+The phase scale is a start value of 1e-3, since every program normalises its scale its own way. The file's own scales stay on the parsed model.
 
 Dispatch is on the content of the file and never on its extension.
 Several unrelated programs write `.inp` files, and a reader that claimed one by its suffix would return a plausible wrong model for a finite-element input deck.
@@ -53,7 +54,7 @@ The message names the formats this build reads and the three readers such a file
 fluorapatite.cif is not a refinement file this build can read. Supported: GSAS-II .gpx [.gpx], FullProf .pcr [.pcr], GSAS .EXP [.exp, .EXP], TOPAS .inp [.inp]. A powder pattern goes through read_pattern, a GSAS-I instrument-parameter file through read_gsas_prm, and a PowderLine recipe through read_recipe.
 ```
 
-A binary file gets "(it looks binary: …)" after its name, with how many NUL bytes its first 4 kB hold and where the first one is, since none of those three readers is the right advice for it. A text file with a stray NUL byte is told the NUL's offset and line instead, and is not called binary.
+A binary file gets "(it looks binary: …)" after its name, with how many NUL bytes its first 64 kB hold and where the first one is, since none of those three readers is the right advice for it. A text file with a stray NUL byte is told the NUL's offset and line instead, and is not called binary.
 
 A construct a reader cannot represent raises a `ValueError` naming the file.
 The reader never returns a half-built model.
@@ -78,8 +79,8 @@ It is not one shape with blanks where a file was silent, because a blank reads a
 
 | Format | Keywords |
 |---|---|
-| TOPAS `.inp` | `dataset=` picks one dataset of a multi-dataset file. `scale=` is `"file"` (the default) or `"rietx"`, which converts TOPAS's scale. `constraints=` collects the ties the file states. `aniso=True` builds a stated displacement tensor, which is otherwise refused. `cell_limits=False` drops the file's own cell bounds. `magnetic_symmetry=` names a magnetic group the file states as a symbol ([Structure files](structure-files.md#reading-a-magnetic-phase)) |
-| FullProf `.pcr` | `nuclear_only=True` builds the nuclear phases alone where a magnetic phase does not map. `drop_parameter_ties=True` accepts the model without a codeword tie on an atom that would otherwise refuse. `cell_limits=False` drops the file's own `Nre` limits on the cell, with no diagnostic; the limits on `Biso` and March `r` still apply |
+| TOPAS `.inp` | `dataset=` picks one dataset of a multi-dataset file. `scale=` is `"file"` (the default) or `"rietx"`, which converts TOPAS's scale. `constraints=` collects the ties the file states. `aniso=True` builds a stated displacement tensor, which is otherwise refused. `cell_limits=False` drops the file's own cell bounds. `magnetic_symmetry=` names a magnetic group the file states as a symbol ([Magnetic phases in TOPAS and FullProf files](foreign-magnetic.md#reading-a-magnetic-phase)) |
+| FullProf `.pcr` | `dataset=` picks one pattern of a multi-pattern (`NPATT`) file, counted from 0, so `dataset=0` is the file's `Pattern# 1`; such a file refuses a build without it and lists its patterns. `nuclear_only=True` builds the nuclear phases alone where a magnetic phase does not map. `drop_parameter_ties=True` accepts the model without a codeword tie on an atom that would otherwise refuse. `cell_limits=False` drops the file's own `Nre` limits on the cell, with no diagnostic; the limits on `Biso` and March `r` still apply. [`fullprof.to_joint_refinement`](#a-fullprof-joint-refinement) builds every pattern together |
 | GSAS `.EXP` | `phase=` picks a phase by number |
 | GSAS-II `.gpx` | `phase=` picks a phase by name or by number |
 
@@ -127,6 +128,19 @@ Pass a list to both calls to collect either half without knowing which format cl
 The read's half is also on `ProjectModel.diagnostics`, list or no list.
 For a format that reports only at build, that tuple is always empty and says nothing either way.
 
+### What a structure leaves out
+
+A project file states a whole experiment, and `to_structure` builds the phases.
+Two codes name what you would otherwise miss, with the file's own values:
+
+- [`IMPORT_CORRECTION_NOT_CARRIED`](diagnostics-projects.md#import_correction_not_carried), a warning. The file's fit used a term that changes the intensities, such as a March–Dollase ratio, an extinction or an absorption. The structure built here has none, so rietx computes other intensities until you declare the term. A `.gpx` carries a March-Dollase ratio, an extinction and a texture [where one conversion holds](foreign-models.md#size-strain-march-dollase-and-extinction). A CIF that counts attached hydrogens without giving their positions is named here too.
+  An X-ray polarisation is named where an `Instrument` preset sets another K at the file's wavelength: 0.5 at a tube's Kα line, 0.99 elsewhere. A wrong K moves every B and barely moves Rwp, so set the file's value on the instrument and hold it. `fullprof.to_instrument`, `gsas2.to_instrument` and `topas.to_instrument` set it for you.
+- [`IMPORT_FIELD_NOT_CARRIED`](diagnostics-projects.md#import_field_not_carried), an info. The file departs from the usual refinement, for example with an excluded region, an anisotropic broadening or a phase the fit did not use. It also names every record or key the reader does not know.
+
+A term at its off state, such as a ratio of 1, is not named.
+Neither is what most files state: the wavelength, the peak widths, the zero, the fitted range, the scale and the refine flags.
+A structure holds none of these. Read them on the parsed model, and set up your own instrument and stages.
+
 ### The registry entry
 
 `ProjectFormat` is the registry entry the arm is built from.
@@ -148,6 +162,46 @@ For a format that reports only at build, that tuple is always empty and says not
 It is `None` for a `.gpx`, which this build reads and does not write.
 A `False` there would be an answer about a format nobody had wired, so the empty value is `None`.
 
+## A FullProf joint refinement
+
+A multi-pattern (`NPATT`) `.pcr` refines one set of atoms against several patterns.
+`rietx.io.projects.fullprof.to_joint_refinement` builds the arguments [`refine_joint`](joint.md) takes, from the file and one instrument per pattern:
+
+<!-- api-doc: no-exec — reads a multi-pattern .pcr and two data files the user supplies; tests/test_projects_fullprof_instrument.py runs the same calls on a synthetic file -->
+```python
+import rietx as rx
+from rietx.io.projects import fullprof
+
+model = rx.read_fullprof_pcr("joint.pcr")
+notes = []
+joint = fullprof.to_joint_refinement(
+    model,
+    [rx.Instrument.constant_wavelength_neutron(wavelength=1.91),
+     rx.Instrument.bragg_brentano(radiation="CuKa")],
+    diagnostics=notes)
+result = rx.refine_joint(
+    [rx.read_pattern("neutron.dat"), rx.read_pattern("xray.dat")],
+    joint.structure, joint.instruments,
+    declare=joint.declare, weights=joint.weights, plan="mccusker_default")
+```
+
+Each instrument supplies what the file does not state, and [`to_instrument`](instrument-files.md#a-fullprof-profile) reads the rest.
+
+| Field | Holds |
+|---|---|
+| `FullProfJoint.structure` | one `Structure` per pattern, with the same phases and atoms in each |
+| `FullProfJoint.instruments` | one `Instrument` per pattern |
+| `FullProfJoint.declare` | the [`Declaration`](joint.md#shared-parameters). It refines a cell parameter per pattern where the file states different values or codewords for the patterns, with those the space group ties to it |
+| `FullProfJoint.weights` | the `W_PAT` weights divided by their mean, or `None` where they are equal. FullProf normalises them too, so only their ratios matter |
+
+A phase that the file leaves out of a pattern (`JCONTR = 0`) has a scale of 0 there, held, and [`FULLPROF_PHASE_HELD_AT_ZERO_IN_PATTERN`](diagnostics-projects.md#fullprof_phase_held_at_zero_in_pattern) names it.
+A scale, a March r or a cell parameter refined per pattern loses a codeword that tied it across patterns, and [`FULLPROF_TIE_DROPPED`](diagnostics-projects.md#fullprof_tie_dropped) names it.
+The fitted ranges and excluded regions stay on `model.patterns[N]`.
+`phase=` takes one name for every pattern, or a list with one per pattern.
+
+A phase's overall B (`Bov`) is added to each atom's B.
+`to_joint_refinement` refuses a single-pattern file, a phase whose overall B (`Bov`) differs between patterns, and an isotope to which one neutron pattern gives a scattering length and another does not.
+
 ## TOPAS constructs and their stances
 
 A TOPAS file states more than a structure, and dropping a construct can change the model.
@@ -165,24 +219,61 @@ The types live in `rietx.io.projects.coverage`.
 | `Feature.name`, `Feature.what`, `Feature.why` | one construct, what it is, and the argument for its stance |
 | `Feature.stance`, `Feature.keywords` | the stance, and the format keywords it governs |
 | `Feature.macros` | the library macros that state the same construct |
+| `Feature.changes_numbers` | for a reported construct, whether losing it changes a number of the built structure, and so raises a warning. `None` on every other stance |
 | `Hit.feature`, `Hit.keywords`, `Hit.phases` | one construct met in a file, the keywords and macros the file actually wrote, and the phases that stated it |
 | `Coverage.reported`, `Coverage.refused` | the hits of each kind |
-| `Coverage.partial` | whether the file states anything about the model this import does not carry: a reported or refused hit, or an unread call |
+| `Coverage.partial` | whether the file states anything about the model this import does not carry: a reported or refused hit, an unread call, or a word with no row |
 | `Coverage.unread_calls` | names the file calls as `name(…)` without defining them, for which the reader has no row and which the TOPAS Technical Reference does not list as an equation function or a standard macro: a macro from an include the reader has not seen, or one spelt wrongly |
 | `Coverage.summary`, `Coverage.summary_of` | the reported and refused hits in one line, and the same line for any list of hits |
 
-A bare keyword spelt wrongly, such as `lor_fwhmm 0.1`, is not caught by `Coverage.unread_calls`.
+A bare keyword spelt wrongly, such as `lor_fwhmm 0.1`, is not in `Coverage.unread_calls`.
+Where it opens a line, `to_structure` names it in [`IMPORT_FIELD_NOT_CARRIED`](diagnostics-projects.md#import_field_not_carried).
 
-The read names each reported construct, and each unread call, in [`TOPAS_FEATURES_NOT_IMPORTED`](diagnostics-projects.md#topas_features_not_imported).
+The read warns with [`TOPAS_FEATURES_NOT_IMPORTED`](diagnostics-projects.md#topas_features_not_imported) of each unread call, and of each reported construct whose loss changes the calculated intensities or the refined structure: a texture, a specimen correction, a restraint, a reflection control, a scattering-factor override, a scale modifier.
+A peak shape, a width, a 2θ correction or an emission profile is on `Coverage.reported` alone, because rietx fits its own. The list holds those stated outside a phase too.
 It names a refused one in [`TOPAS_FEATURE_REFUSED`](diagnostics-projects.md#topas_feature_refused) and returns the model, so the numbers stay readable on `TopasModel.phases`.
 `to_structure` then raises, naming the file and the construct, for any phase being built that states it.
 The constructs this build refuses are a rigid body, merged occupancies (`occ_merge`), a scaled occupancy (`scale_occ`), stacking faults and a magnetic-only phase (`mag_only`), because each would read back as numbers that describe another model.
 The one magnetic-only form that does build is the merged magnetic part described below.
 Without a `diagnostics=` list the read is silent and returns the same model.
 
+### Equations and `existing_prm`
+
+An equation's value is computed from the parameters the file declares, wherever in the file they stand.
+An equation may run over several lines, and a parameter in it may be spelled like a keyword, such as `q` or `s`.
+The number after an equation, as in `occ Ni = 1 - 0.25;: 0.75`, is what TOPAS wrote there at its last run (Technical Reference version 9, § 2.9).
+The reader uses that number only in two cases:
+
+- It cannot evaluate the equation, for example one with an `If`.
+- The equation names a parameter the file gives several values, as a `local` may have one for each phase, or one whose edits the reader left out.
+
+The edits `existing_prm a = …;`, `+=`, `-=`, `*=`, `/=` and `^=` are applied in the order of the file (§ 2.11).
+An edit inside a loop, a condition or a macro is not applied.
+Neither is one that names a parameter edited further down.
+
+A `: 0` after an equation is no value.
+It asks TOPAS to write one there, and TOPAS replaces it at the next run (§ 2.9).
+Where the reader cannot evaluate the equation, with a `: 0` after it or with nothing, it refuses the file and names the line, the equation and what stopped it.
+`TopasInpError` is raised at the read for an occupancy, B, a coordinate, an anisotropic displacement, a moment, a cell or a scale, and for an emission line with a `: 0`.
+Any other form the reader cannot read is refused there too, such as `occ Ni Half(1)`, `beq Foo(3)` or `scale = 0.5` with no `;`.
+So is a call of a macro the file defines, where the macro states one of these, a `site` or a whole `str`, and the phase does not.
+The error lists every such value of the file, each with its line, what stopped it and what to type.
+A profile, a radius or a time-of-flight term is refused by `to_instrument` or `to_tof_refinement`, and the structure still reads.
+A block the reader skips keeps the cell it states, so `to_structure` refuses to leave it out, whatever form the cell is written in.
+A `weight_percent` is read as no value, because no rietx model is built from it, and a cell's `min` or `max` as no limit.
+A limit over `Val`, TOPAS's name for the value of the moment, moves with every iteration, so it is read as no limit without a warning unless it stands in a function such as `Max(3.8, Val - 0.1)`.
+Run the file in TOPAS with `: 0` after the equation and read the output file, or write the value in place of the equation, which drops the relation it states.
+
+A value resting on an edit left out, or on a parameter with several values, is still read.
+An emission line's `la` or `lo` that the reader cannot read, with no `: 0`, is read as absent.
+`TopasModel.wavelength` is then `None` where the reference wavelength depends on it.
+`occ Ni n` with `n` declared nowhere, and `occ Ni q 0.5` where `q` is both a parameter and a keyword of a site, are read as an occupancy of 1.
+In all these cases, and for that `weight_percent` or limit, [`TOPAS_VALUE_UNSETTLED`](diagnostics-projects.md#topas_value_unsettled) names the value and the statement it came from.
+
 ## TOPAS constraints as ties
 
 A TOPAS file states constraints that its numbers alone do not carry: one parameter name written at several values, and equations over names (TOPAS Technical Reference § 2.3).
+A build without `constraints=` counts them in [`IMPORT_FIELD_NOT_CARRIED`](diagnostics-projects.md#import_field_not_carried) and applies none.
 `to_structure(constraints=TopasConstraints())` reads them as rietx ties, and `apply_ties` declares them on a `Refinement`:
 
 ```python
@@ -198,7 +289,7 @@ structure = rx.Structure.from_cif(examples_dir() / "fluorapatite.cif")
 instrument = rx.Instrument.bragg_brentano(radiation="CuKa")
 ref = rx.Refinement(structure, instrument)
 ref.set_vary(["phases.0.cell.*", "phases.0.atoms.*.biso"], True)
-ref.tie_equal(["phases.0.atoms.0.biso", "phases.0.atoms.1.biso"])
+ref.tie_equal(["phases.0.atoms.Ca1.biso", "phases.0.atoms.Ca2.biso"])
 path = Path(tempfile.mkdtemp()) / "fap.inp"
 rx.write_topas_inp(ref.fitted_structure, path, free=ref)
 
@@ -209,7 +300,7 @@ print(cons.skipped)
 ```
 
 ```text
-['phases.0.atoms.1.biso']
+['phases.0.atoms.Ca2.biso']
 ['phases.0.cell.b: not applied, already tied (symmetry or an earlier tie)']
 ```
 
@@ -234,6 +325,6 @@ It leaves a path as it is, and says why in `TopasConstraints.skipped`, when:
 
 `to_structure(scale="rietx")` converts TOPAS's scale from what the file states about its radiation: ÷ 100 under `neutron_data`, and ÷ K under `LP_Factor`.
 It refuses a file stating neither.
-A `"<name> magnetic part"` `str` of `mag_only` sites is merged back into its phase where it agrees with it ([Structure files](structure-files.md#reading-a-magnetic-phase)).
+A `"<name> magnetic part"` `str` of `mag_only` sites is merged back into its phase where it agrees with it ([Magnetic phases in TOPAS and FullProf files](foreign-magnetic.md#reading-a-magnetic-phase)).
 The magnetic widths and the extinction come back from parameters named `p<i>_magnetic_lor_size`, `p<i>_magnetic_lor_strain` and `p<i>_extinction`, since TOPAS has no keyword for them.
 A file whose own parameter carries one of those names is read as the phase term, so each one read is reported as [`TOPAS_PHASE_TERM_READ`](diagnostics-projects.md#topas_phase_term_read).

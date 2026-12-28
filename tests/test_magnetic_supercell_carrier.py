@@ -175,8 +175,9 @@ def test_vary_flags_stay_the_plans_call():
     parent.preferred_orientation.r.vary = True
     parent.lor_size = P(value=0.05, min=0.0, vary=True)
     child = _child(parent, HALF_A)
-    assert child.preferred_orientation.r.vary is False
-    assert child.lor_size.vary is False
+    # left to the plan (None since WP-2341, where False was the old spelling)
+    assert child.preferred_orientation.r.vary is None
+    assert child.lor_size.vary is None
 
 
 # ======================================================== the refusals, by name
@@ -191,7 +192,7 @@ def _refused_cases() -> dict:
         "texture": {"texture": _texture()},
         "rigid_bodies": {"rigid_bodies": [RigidBody.model_construct(
             name="FeO", atoms=["Fe", "O"])]},
-        "restraints": {"restraints": [BondRestraint(atom_i=0, atom_j=1,
+        "restraints": {"restraints": [BondRestraint(atom_i="Fe", atom_j="O",
                                                     target=2.0, sigma=0.01)]},
         "peak_equations": {"peak_equations": [_peak_equation()]},
         "tables": {"tables": {"G": _table()}},
