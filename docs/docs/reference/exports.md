@@ -41,16 +41,17 @@ It is `None` where no correlation was formed: fewer than two free parameters, a 
 
 A pair the data does not determine is `None` in `lower` and from `rho`, NaN in the array and an empty cell in the table, never a zero.
 One of its parameters lies on a direction the data does not resolve, or moves no channel, and the other does not.
-A parameter whose esd is withheld for another reason has no ρ with any other one.
-That is a cell parameter that the last stage put back after its final solve (`StageResult.cell_reset`), or a Stephens strain coefficient whose esd is missing because an internal floor sets it (`STEPHENS_ESD_UNAVAILABLE`).
-A cell parameter put back and held for a second solve has no row.
-Two parameters that both have no esd, because the covariance [discarded a direction](../concepts/correlations.md#why-a-direction-the-data-do-not-move-has-no-esd) they share, have no ρ between them.
-`FLAT_DIRECTION` or `COVARIANCE_DIRECTION_DISCARDED` names them, the first with the solver's ρ.
+A parameter with no esd has no ρ with any other one. There are three such kinds:
+
+- a parameter on a direction the covariance [discarded](../concepts/correlations.md#why-a-direction-the-data-do-not-move-has-no-esd). `FLAT_DIRECTION` or `COVARIANCE_DIRECTION_DISCARDED` names it, the first with the solver's ρ;
+- a cell parameter that the last stage put back after its final solve (`StageResult.cell_reset`). One put back and held for a second solve has no row;
+- a Stephens strain coefficient whose esd is missing because an internal floor sets it (`STEPHENS_ESD_UNAVAILABLE`).
+
 The diagonal is 1.
 
 Two cases keep a number that is not a measurement.
 Two parameters of one unresolved direction that the covariance kept have the solver's ρ, which is near ±1.
-A pair with a magnetic moment in it keeps the solver's ρ even where neither has an esd.
+A pair with a magnetic moment in it keeps the solver's ρ even where one has no esd.
 
 A Pawley fit's matrix covers the parameters, and is read against the whole solve, so a parameter the intensities can imitate counts as unresolved.
 

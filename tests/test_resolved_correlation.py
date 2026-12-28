@@ -294,6 +294,68 @@ def test_a_joint_pawley_block_jacobian_is_resolved_as_its_dense_twin():
     assert abs(b[0, 1]) > 1e-3
 
 
+@pytest.mark.parametrize("noise, flat", [(1e-6, True), (3e-6, True), (1e-5, False)])
+def test_a_flat_direction_through_a_shared_column_is_cut_alike_in_both_layouts(
+        noise, flat):
+    """A shared W against each pattern's own size and strain.  The border's Schur
+    complement gives such a direction several times the whole matrix's
+    eigenvalue, so at 3e-6 a cut on the complement's own kept what the dense
+    layout projects out."""
+    from rietx.optimize.blocked import BlockJacobian
+
+    rng = np.random.default_rng(0)
+    t = np.linspace(0.1, 1.1, 800)
+    blocks, maps = [], []
+    for h in range(2):
+        base = rng.standard_normal(800)
+        w = base + noise * np.linalg.norm(base) / np.sqrt(800) * rng.standard_normal(800)
+        other = rng.standard_normal((800, 2))
+        blocks.append(np.column_stack([w, other[:, 0], base / np.cos(t) ** 2,
+                                       base * np.tan(t) ** 2, other[:, 1],
+                                       rng.standard_normal((800, 30))]))
+        maps.append(np.r_[0:2, 2 + 3 * h:5 + 3 * h, 8 + 30 * h:38 + 30 * h])
+    bj = BlockJacobian(blocks, maps, [800, 800], [0, 0], 68)
+    dense = bj.toarray()
+    corr = _full(dense)[:8, :8]
+    a, gone_a = resolved_correlation(corr, bj, n_exact=60)
+    b, gone_b = resolved_correlation(corr, dense, [m[m < 8] for m in maps], n_exact=60)
+    assert list(np.flatnonzero(gone_b)) == ([0, 2, 3, 5, 6] if flat else [])
+    assert list(np.flatnonzero(gone_a)) == list(np.flatnonzero(gone_b))
+    np.testing.assert_allclose(a, b, atol=1e-6)
+
+
+def test_a_turned_body_keeps_a_pawley_solves_resolved_correlations():
+    """A rigid body's commit mixes its rotation columns (``rechart_outcome``).
+    The intensities' columns are not on the outcome, so the resolved matrix is
+    carried through the turn: it is what resolving J·T gives, blanks included."""
+    from rietx.optimize.least_squares import LSQOutcome, rechart_outcome
+
+    j = _pawley_jac()
+    turn = np.array([[0.9, -0.3], [0.4, 1.1]])
+
+    def outcome_of(jac):
+        cov, _ = normal_covariance(jac, np.ones(len(jac)), jac.shape[1])
+        sd = np.sqrt(np.diag(cov))[:5]
+        corr = cov[:5, :5] / np.outer(sd, sd)
+        return LSQOutcome(np.zeros(5), 1.0, 1.0, 1, "converged", jac[:, :5], sd, corr,
+                          n_aux=40, resolved=resolved_correlation(corr, jac, n_exact=40)[0])
+
+    # two resolved columns: the numbers of the turned solve
+    t = np.eye(5)
+    t[np.ix_([2, 3], [2, 3])] = turn
+    whole = np.eye(45)
+    whole[:5, :5] = t
+    got = rechart_outcome(outcome_of(j), np.zeros(5), t).resolved
+    want = outcome_of(j @ whole).resolved
+    assert np.array_equal(np.isnan(got), np.isnan(want)) and np.isnan(got[0, 2])
+    assert got[2, 3] == pytest.approx(want[2, 3], abs=1e-6)
+    # a resolved column mixed with an unresolved one has no ρ with either kind
+    t = np.eye(5)
+    t[np.ix_([1, 2], [1, 2])] = turn
+    got = rechart_outcome(outcome_of(j), np.zeros(5), t).resolved
+    assert np.isnan(got[2, [0, 1, 3, 4]]).all() and got[2, 2] == pytest.approx(1.0)
+
+
 def test_a_blocked_inverse_over_some_rows_is_that_block_of_the_whole():
     from rietx.optimize.blocked import BlockJacobian, _Arrow, _Schur
 
@@ -308,7 +370,7 @@ def test_a_blocked_inverse_over_some_rows_is_that_block_of_the_whole():
                                atol=1e-10)
 
 
-def test_two_parameters_with_no_esd_have_no_correlation_unless_one_is_a_moment():
+def test_a_parameter_with_no_esd_has_no_correlation_unless_a_moment_is_in_the_pair():
     """What the result quotes.  The guards' matrix keeps the number, and so does
     a pair of moments, which the magnetic evidence finds by its row."""
     from types import SimpleNamespace
@@ -321,5 +383,6 @@ def test_two_parameters_with_no_esd_have_no_correlation_unless_one_is_a_moment()
     out = quoted_correlation(
         corr, SimpleNamespace(stderr_internal=np.array([np.inf] * 4 + [1.0])), free)
     assert np.isnan(out[0, 1]) and np.isnan(out[1, 0]) and out[0, 0] == 1.0
-    assert out[2, 3] == out[0, 2] == out[0, 4] == 0.5
+    assert np.isnan(out[0, 4]) and np.isnan(out[4, 1])
+    assert out[2, 3] == out[0, 2] == out[2, 4] == 0.5
     assert corr[0, 1] == 0.5

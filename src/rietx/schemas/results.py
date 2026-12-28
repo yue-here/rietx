@@ -545,8 +545,8 @@ class CorrelationPair(Base):
     ``rho`` is the signed correlation from the solver's final undamped
     Jacobian, with any direction the Jacobian cannot resolve projected out
     (WP-2050, :func:`~rietx.optimize.statistics.resolved_correlation`).  It is
-    the matrix the ``HIGH_CORRELATION`` guard read, less the pairs where
-    neither parameter has an esd (:class:`CorrelationMatrix`); the list is ordered worst first.
+    the matrix the ``HIGH_CORRELATION`` guard read, less the pairs of
+    a parameter with no esd (:class:`CorrelationMatrix`); the list is ordered worst first.
     """
 
     path_a: str
@@ -571,15 +571,14 @@ class CorrelationMatrix(Base):
 
     ``None`` is a pair the data does not determine: one parameter lies on a
     direction the data does not resolve, or moves no channel, and the other
-    does not.  A parameter whose esd is withheld for another reason has
-    ``None`` against every other one: a cell parameter that the last stage put
-    back after its final solve (``StageResult.cell_reset``), and a Stephens
-    coefficient whose esd is absent because a floor sets it
+    does not.  A parameter with no esd has ``None`` against every other one.
+    That is one on a direction the covariance discarded, which
+    ``FLAT_DIRECTION`` (with the solver's ρ) or
+    ``COVARIANCE_DIRECTION_DISCARDED`` names; a cell parameter that the last
+    stage put back after its final solve (``StageResult.cell_reset``); and a
+    Stephens coefficient whose esd a floor sets
     (``STEPHENS_ESD_UNAVAILABLE``).  A cell parameter put back and held for a
-    second solve has no row.  Two parameters that both have no esd, because
-    the covariance discarded a direction they share, have ``None`` too.
-    ``FLAT_DIRECTION`` or ``COVARIANCE_DIRECTION_DISCARDED`` names them, the
-    first with the solver's ρ.
+    second solve has no row.
 
     Two cases keep a number that is no measurement.  Two parameters of one
     unresolved direction the covariance kept have the solver's ρ, near ±1.  A

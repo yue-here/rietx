@@ -456,7 +456,7 @@ class LSQOutcome:
     #: intensity block included, which only the solve holds
     #: (:func:`_pawley_resolved`).  ``None`` on any other solve, where the
     #: reader does the same off :attr:`jac` (``staged.answer_correlation``), and
-    #: where no covariance was computed or a chart matrix moved the columns.
+    #: where no covariance was computed.
     resolved: np.ndarray | None = None
     #: the esd of the background curve at each fitted channel from the data
     #: rows alone (WP-2368, :mod:`.background_band`), ``inf`` at a channel a
@@ -648,7 +648,8 @@ def rechart_outcome(outcome: LSQOutcome, theta: np.ndarray,
         # new Jacobian; the esds it marked stay absent (the block rule above)
         return replace(_rechart_matrix(outcome, theta, s),
                        moment_angle_tests=tests, discarded=None,
-                       discarded_subspace=None, resolved=None, bounds=box)
+                       discarded_subspace=None,
+                       resolved=_rechart_resolved(outcome, theta, s), bounds=box)
 
     def padded(n: int) -> np.ndarray:
         # a Pawley block rides after the table columns and never moves
@@ -814,6 +815,28 @@ def _rechart_matrix(outcome: LSQOutcome, theta: np.ndarray,
                    stderr_internal=stderr, correlation=corr, residual_cosine=cosine)
 
 
+def _rechart_resolved(outcome: LSQOutcome, theta: np.ndarray,
+                      t: np.ndarray) -> np.ndarray | None:
+    """:attr:`LSQOutcome.resolved` for a square chart matrix ``t``.
+
+    The Jacobian a Pawley solve resolved is not on the outcome, so its answer
+    moves as the solver's correlations do (:func:`_rechart_matrix`), on the
+    solver's esds.  A new column is a mixture of the old ones T⁻¹ joins, so it
+    has no ρ against a column any of them has none against."""
+    if outcome.resolved is None:
+        return None
+    rho = np.asarray(outcome.resolved, dtype=np.float64)
+    lost = np.isnan(rho)
+    moved = np.array(_rechart_matrix(
+        replace(outcome, correlation=np.where(lost, 0.0, rho), jac=None,
+                jac_all_rows=None, residual_cosine=None), theta, t).correlation)
+    joins = (np.linalg.inv(t) != 0.0).astype(np.float64)
+    gone = joins @ lost @ joins.T > 0.0
+    np.fill_diagonal(gone, False)
+    moved[gone] = np.nan
+    return moved
+
+
 #: Whether :func:`_guarded_covariance` eigensolves its matrix once for the
 #: covariance and the discard test together (WP-2315).  Off only for probes
 #: comparing against the two-solve path, as ``bccg._PRECONDITION_DENSE`` is.
@@ -879,14 +902,15 @@ def _shared_eigen(jac):
 def _pawley_resolved(jac, corr_full: np.ndarray, n_table: int, *, eigen=None,
                      col_maps=None) -> np.ndarray | None:
     """:attr:`LSQOutcome.resolved`: the ``n_table`` parameters' correlations
-    read against the whole Pawley matrix ``jac``, the one the covariance cut."""
+    read against the whole Pawley matrix ``jac``, the one the covariance cut.
+
+    Called only where the covariance formed, so an eigensolver failure here
+    stays loud, :func:`_guarded_covariance`'s rule for its discard test: a
+    ``None`` would hand the reader the solver's unresolved matrix unmarked."""
     from .statistics import resolved_correlation
 
-    try:
-        return resolved_correlation(corr_full[:n_table, :n_table], jac, col_maps,
-                                    n_exact=np.shape(jac)[1] - n_table, eigen=eigen)[0]
-    except np.linalg.LinAlgError:
-        return None
+    return resolved_correlation(corr_full[:n_table, :n_table], jac, col_maps,
+                                n_exact=np.shape(jac)[1] - n_table, eigen=eigen)[0]
 
 
 def _guarded_covariance(jac, fun, n_free: int, n_data: int, *,

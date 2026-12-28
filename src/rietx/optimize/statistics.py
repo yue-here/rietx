@@ -580,8 +580,9 @@ def resolved_correlation(corr: np.ndarray, jac: np.ndarray, col_maps=None, *,
     column is written exactly (``least_squares._pawley_intensity_columns``), so
     it adds no difference error, and *n* counts the parameters only: with an
     error matrix that is zero on the exact columns, the Frobenius bound is
-    ``√n·FD_STEP`` over the rest.  Counting several hundred intensities would
-    lift the cut to brucite's zero-shift/displacement direction.  ``eigen`` is
+    ``√n·FD_STEP`` over the rest.  Under Pawley the exact triple of brucite,
+    corundum and fluorite reads 0.09-0.40 times that cut, and the next direction
+    of any comparison standard over 8e5 times.  ``eigen`` is
     :func:`equilibrated_eigen` of ``jac``, which the covariance solve already
     has, so a dense Pawley fit pays no second eigensolve of that size.
 
@@ -595,6 +596,10 @@ def resolved_correlation(corr: np.ndarray, jac: np.ndarray, col_maps=None, *,
     three Biso shared, keeps the cut at 2.2e-11 against that direction's
     7.1e-10.  On brucite's seventh stage the triple
     reached 2.3× the cut under one nudge, so that stage reads it as resolved.
+    Zincite's triple reads 115× at the closing stage and 402× under Pawley
+    (Windows x86-64): W's difference step is ``FD_STEP·W``, and a reflection whose
+    Gaussian variance is 1/270 of W is curved over it, so W's column is off by
+    7e-5 (WP-1990 has the scan).
     Two unresolved directions leave a ρ between members of different ones set
     by two rounding eigenvalues.
 

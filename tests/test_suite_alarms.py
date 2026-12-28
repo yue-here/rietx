@@ -205,7 +205,7 @@ def test_a_joint_fit_carries_no_number_for_a_pair_the_data_do_not_determine(layo
     assert high
     no_esd = {p.path for p in result.parameters if p.stderr is None}
     for d in high:
-        if len(no_esd & set(d.where)) > 1:
+        if no_esd & set(d.where):
             continue
         rho = [corr.rho(a, b) for a, b in itertools.combinations(d.where, 2)]
         assert max(rho, key=abs) == pytest.approx(d.value, abs=1e-12), d.where
@@ -219,10 +219,10 @@ def test_a_joint_fit_carries_no_number_for_a_pair_the_data_do_not_determine(layo
 @pytest.mark.parametrize("key", [
     "brucite", "corundum", "fluorite",
     # not strict: no Linux run has read this protocol, and the row must not
-    # turn the nightly red on a reading WP-1460 has yet to explain
+    # turn the nightly red on a reading whose fix is WP-1990's open task
     pytest.param("zincite", marks=pytest.mark.xfail(
         raises=AssertionError,
-        reason="the cut misses the triple at zincite's closing stage (WP-1460)"))])
+        reason="W's difference step is too wide for one reflection (WP-1990)"))])
 def test_the_closing_stage_names_the_flat_width_triple_unresolved(key, monkeypatch):
     """WP-2050, ruled 2026-11-01: no message says which correlations the guard
     withheld, so this is the developer's signal.  At each round-robin
@@ -233,8 +233,9 @@ def test_the_closing_stage_names_the_flat_width_triple_unresolved(key, monkeypat
 
     Zincite is expected to fail: at its closing stage the triple's eigenvalue
     reads 105x the cut, against 0.07-0.14x at its declared stages (macOS
-    arm64, 2026-11-23), so the cut's premise fails there; WP-1460 holds the
-    finding (WP-2036)."""
+    arm64, 2026-11-23), so the cut's premise fails there.  W's column is off by
+    7e-5: its difference step is wide against one reflection's Gaussian
+    variance (WP-1990)."""
     import sys
 
     import rietx as rx

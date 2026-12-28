@@ -475,9 +475,13 @@ class _Schur:
     symmetric E), which is the dense path's answer.  ``Q`` is an
     orthonormal basis of those directions, ``None`` when nothing was
     discarded, so a fit that cuts nothing keeps its bits.
+
+    ``by_length=True`` holds the border's directions to ``cut`` as E's own
+    eigenvalues (:func:`_cut_pinv_by_length`), where an eigenvalue of S is
+    larger by z's squared length for a unit u.  The covariance keeps S's.
     """
 
-    def __init__(self, arrow: _Arrow, cut: float):
+    def __init__(self, arrow: _Arrow, cut: float, *, by_length: bool = False):
         self.arrow = arrow
         self.cut = cut
         self.pp_inv: list[np.ndarray] = []
@@ -492,7 +496,8 @@ class _Schur:
             self.y.append(y)
             s -= e_bp @ y
         s = 0.5 * (s + s.T)
-        self.s_inv, self.s_gone = _cut_pinv(s, cut)
+        self.s_inv, self.s_gone = (_cut_pinv_by_length(s, self.y, cut) if by_length
+                                   else _cut_pinv(s, cut))
         nb = len(arrow.b_idx)
         self._w = np.vstack([np.eye(nb), *[-y for y in self.y]])
         self.q = self._discarded_basis()
@@ -605,6 +610,26 @@ def _cut_pinv(a: np.ndarray, cut: float) -> tuple[np.ndarray, np.ndarray]:
     return 0.5 * (inv + inv.T), u[:, ~keep]
 
 
+def _cut_pinv_by_length(s: np.ndarray, ys: list[np.ndarray], cut: float
+                        ) -> tuple[np.ndarray, np.ndarray]:
+    """:func:`_cut_pinv` of the border's complement ``s``, each direction u
+    judged by what E gives the whole z = [u; −Y₀u; …] per unit length.
+
+    zᵀEz = uᵀSu and |z|² = uᵀMu with M = I + Σ YᵀY, so the values are those of
+    S·u = λ·M·u.  With M = L·Lᵀ they are the eigenvalues of L⁻¹·S·L⁻ᵀ, and
+    u = L⁻ᵀv.  A small λ is E's own eigenvalue to order λ.
+    """
+    if s.size == 0:
+        return _cut_pinv(s, cut)
+    m = np.eye(s.shape[0])
+    for y in ys:
+        m += lapack.gram(y.T)
+    l_inv = np.linalg.inv(np.linalg.cholesky(m))
+    a = l_inv @ s @ l_inv.T
+    inv, gone = _cut_pinv(0.5 * (a + a.T), cut)
+    return l_inv.T @ inv @ l_inv, l_inv.T @ gone
+
+
 def _schur(bj: BlockJacobian) -> _Schur:
     arrow = _Arrow(bj)
     return _Schur(arrow, PINV_RCOND * arrow.largest_eigenvalue())
@@ -647,9 +672,11 @@ def resolved_inverse(bj: BlockJacobian, n_table: int, cut: float
     them with every direction at or under ``cut`` projected out, and each one's
     Σv² over those directions.  ``None`` where there is no such direction.  It
     is the covariance's own Schur form at another cut (:class:`_Schur`), so it
-    costs what the covariance does and never the dense normal matrix.
+    costs what the covariance does and never the dense normal matrix.  The cut
+    is read ``by_length``, so a direction through a shared column is judged by
+    the eigenvalue the dense layout judges it by.
     """
-    sch = _Schur(_Arrow(bj), cut)
+    sch = _Schur(_Arrow(bj), cut, by_length=True)
     if sch.q is None:
         return None
     order = sch.arrow.order()

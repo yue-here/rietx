@@ -3427,7 +3427,8 @@ def _correlation_findings(corr, free: list[str], threshold: float
     joined into groups and each group is one finding (WP-1460: one degeneracy
     across n parameters was n(n-1)/2 rows).  The pairs at or above
     ``FLAT_DIRECTION_RHO`` are grouped the same way into flat directions.  Every
-    pair's own ρ stays in ``Identifiability.correlation``.
+    pair's own ρ stays in ``Identifiability.correlation``, ``None`` where a member
+    has no esd (:func:`quoted_correlation`).
 
     **A group is a connected component**, so a member is above the threshold
     against at least one other and not always against all of them.  It is no
@@ -3542,33 +3543,36 @@ def answer_correlation(outcome, free: list[str], *, col_maps=None,
 
 def quoted_correlation(corr, outcome, free: list[str]):
     """:func:`answer_correlation`'s matrix as the result quotes it: ``nan`` too
-    for two parameters that both have no esd (WP-1990).
+    for every pair of a parameter with no esd (WP-1990).
 
-    They lie on a direction the covariance solve discarded (WP-2219).  What the
-    pseudo-inverse gives such a pair is the spread along the directions it kept:
-    0.85, −0.58 and −0.06 on one fluorite triple, and +1.000 for two scales that
-    can only trade against each other.  That is no measurement of ρ.  The guards
+    What is left of those lie on a direction the covariance solve discarded
+    (WP-2219).  The pseudo-inverse gives such a parameter the spread along the
+    directions it kept, and its ρ rests on that spread: 0.85, −0.58 and −0.06
+    inside one fluorite triple, and +1.000 for two scales that can only trade
+    against each other.  That is no measurement of ρ.  The guards
     still threshold the number, since a |ρ| near 1 is how ``FLAT_DIRECTION``
     names an exact pair, and ``COVARIANCE_DIRECTION_DISCARDED`` leaves such a
     pair to it.
 
-    A pair holding a moment keeps its number:
+    A pair holding a moment keeps its number.
     ``report.magnetic._pair_degenerate_moments`` finds two moments the powder
     measures only together by their row in ``top_correlations``, on both esds
-    being absent.
+    being absent.  It reads pairs of moments alone, and the exception covers a
+    moment's other pairs too, because what a magnetic fit prints is the magnetic
+    path's owner's to change (#1075).
     """
     import numpy as np
 
     stderr = getattr(outcome, "stderr_internal", None)
     if corr is None or stderr is None or np.shape(stderr) != np.shape(corr)[:1]:
         return corr
-    both = [i for i, p in enumerate(free)
-            if not np.isfinite(stderr[i]) and ".moment." not in p]
-    if len(both) < 2:
+    moment = np.array([".moment." in p for p in free], dtype=bool)
+    gone = ~np.isfinite(np.asarray(stderr, dtype=float)) & ~moment
+    if not gone.any():
         return corr
     out = np.array(corr, dtype=float)
-    out[np.ix_(both, both)] = np.nan
-    out[both, both] = np.asarray(corr)[both, both]
+    out[(gone[:, None] | gone) & ~(moment[:, None] | moment)] = np.nan
+    np.fill_diagonal(out, np.diag(corr))
     return out
 
 
@@ -3608,7 +3612,7 @@ def measure_screens(report: GuardReport, table, outcome, model=None, *,
     gone = [i for i, p in enumerate(free) if p in absent]
     corr = answer_correlation(outcome, free, withheld=withheld)
     # measured once (WP-1056): the matrix the guards threshold, less the pairs
-    # with no esd on either side
+    # of a parameter with no esd
     if corr is not None and not gone:
         quoted = quoted_correlation(corr, outcome, free)
         report.measured_top_correlations = top_correlations(quoted, free)
