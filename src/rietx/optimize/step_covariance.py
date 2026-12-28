@@ -37,6 +37,7 @@ import numpy as np
 
 from ..model.origin import compile_origin
 from .least_squares import (
+    ResolvedTable,
     Uncertainties,
     _FiniteJacobianGuard,
     _jacobian_for,
@@ -81,7 +82,7 @@ class StepCovariance:
     face_esd_ratios: dict[str, float] | None
     #: a Pawley step's resolved table correlations, as
     #: :class:`~.least_squares.LSQOutcome` spells them
-    resolved: np.ndarray | None
+    resolved: ResolvedTable | None
     #: the free columns whose esd did not match the record, now absent
     withheld: list[str]
 
