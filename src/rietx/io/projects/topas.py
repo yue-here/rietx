@@ -529,8 +529,9 @@ class TopasModel:
     #: The profile's **reference** wavelength — the ``lo`` of the ``lo_ref``
     #: line, else of the line with the largest ``la`` (the reference's own rule
     #: for what ``Lam`` takes), and ``None`` where the file states no
-    #: ``la``/``lo`` profile at all, or where that line turns on an ``la`` or
-    #: ``lo`` this reader cannot read. Not the first line written.
+    #: ``la``/``lo`` profile at all, where that line turns on an ``la`` or
+    #: ``lo`` this reader cannot read, or where ``no_th_dependence`` makes
+    #: ``lo`` an angle in degrees 2θ. Not the first line written.
     wavelength: float | None = None
     #: Every emission line the file states, in file order — the grammar makes
     #: ``la``/``lo`` an array, and a doublet is two of them.
@@ -655,6 +656,10 @@ class TopasModel:
     #: ``(dataset, the call's text, the angle)`` per ``LP_Factor`` call, the
     #: angle ``None`` where it does not resolve (:func:`_lp_calls`).
     _lp_calls: list = field(default_factory=list, repr=False, compare=False)
+    #: ``(dataset, lines)`` per emission profile the file states, ``lines`` the
+    #: ``(wavelength, area)`` pairs with the reference line first, or ``None``
+    #: where the statement gives no lines (:func:`_emission_profiles`).
+    _profiles: list = field(default_factory=list, repr=False, compare=False)
     #: ``dataset -> (start_X, finish_X)`` (:func:`_fitted_ranges`), the range
     #: :func:`to_instrument` judges a width in.
     _ranges: dict = field(default_factory=dict, repr=False, compare=False)
@@ -3956,8 +3961,8 @@ def _emission_lines(active: str, masked: str,
     return lines, unread
 
 
-def _reference_wavelength(lines: list, unread=frozenset()) -> float | None:
-    """The profile's *reference* wavelength — the one TOPAS's ``Lam`` takes.
+def _reference_line(lines: list, unread=frozenset()) -> int | None:
+    """The index of the profile's *reference* line — the one TOPAS's ``Lam`` takes.
 
     The reference is explicit about which line that is: ``Lam`` "is taken from
     the emission profile line with the **largest ``la`` value**", and ``lo_ref``
@@ -3982,11 +3987,71 @@ def _reference_wavelength(lines: list, unread=frozenset()) -> float | None:
     if not stated:
         return None
     if marked := [i for i in stated if lines[i].lo_ref]:
-        return lines[marked[0]].wavelength
+        return marked[0]
     if len(stated) > 1 and any((i, "la") in unread for i in stated):
         return None
-    return lines[max(stated, key=lambda i: (
-        lines[i].area if lines[i].area is not None else -math.inf))].wavelength
+    return max(stated, key=lambda i: (
+        lines[i].area if lines[i].area is not None else -math.inf))
+
+
+#: A macro that states an emission profile whose lines the file does not give.
+_PROFILE_MACRO = re.compile(
+    rf"\b(?:{_EMISSION_MACRO.pattern}|" + "|".join(sorted(
+        next(f.macros for f in _coverage.FEATURES if f.name == "emission profile"),
+        key=len, reverse=True)) + r")\s*\(|\bNo_Th_Dependence\b")
+
+
+def _emission_profiles(masked: str, unquoted: str, openers: list, lines: list,
+                       ) -> tuple[list, set[int]]:
+    """``TopasModel._profiles``, and the indices of the lines whose ``lo`` is
+    an angle.
+
+    A profile is the ``la`` lines of one ``lam`` card. The reference line comes
+    first (:func:`_reference_line`), as the line whose weight
+    :class:`~rietx.schemas.instrument.EmissionLine` fixes at 1. One line whose
+    ``la`` or ``lo`` is unstated or unread, or that is no wavelength and area,
+    leaves the whole profile ``None``. So does ``no_th_dependence``, under
+    which TOPAS 6 draws a line ``lo`` degrees from the peak (issue #1650).
+    """
+    starts = [m.start() for m in re.finditer(r"\bla\b", masked)]
+    cards = [m.start() for m in re.finditer(r"\blam\b", masked)]
+    blocks = [o.start() for o in openers]
+
+    def last(offsets: list[int], at: int) -> int:
+        return max((o for o in offsets if o <= at), default=-1)
+
+    groups: dict[tuple[int, int], list[int]] = {}
+    for i, at in enumerate(starts):
+        groups.setdefault((last(blocks, at), last(cards, at)), []).append(i)
+    profiles, angles = [], set()
+    for (block, card), members in groups.items():
+        start = max(block, card, 0)
+        end = min((o for o in (*blocks, *cards) if o > starts[members[-1]]),
+                  default=len(masked))
+        stated = None
+        if re.search(r"\bno_th_dependence\b", masked[start:end]):
+            angles.update(members)
+        else:
+            own = [lines[i] for i in members]
+            if all(ln.area is not None and 0.0 <= ln.area < math.inf
+                   and ln.wavelength is not None and 0.0 < ln.wavelength < math.inf
+                   for ln in own):
+                first = own.pop(_reference_line(own))
+                if first.area > 0.0:
+                    stated = tuple((ln.wavelength, ln.area) for ln in (first, *own))
+        profiles.append((_dataset_at(openers, starts[members[0]]), stated))
+    profiles += [(_dataset_at(openers, m.start()), None)
+                 for m in _PROFILE_MACRO.finditer(unquoted)]
+    return profiles, angles
+
+
+def _the_lines(model: TopasModel, datasets: set) -> tuple | None:
+    """The emission lines the ``datasets`` state, as ``TopasModel._profiles``
+    holds them, or ``None`` where they state none that can be read, or several
+    different ones."""
+    stated = {lines for d, lines in model._profiles
+              if d is None or d in datasets or None in datasets}
+    return stated.pop() if len(stated) == 1 else None
 
 
 def _cell_macro(chunk: str, symbols: dict[str, float],
@@ -4641,8 +4706,15 @@ def read_topas_inp(path: str | Path, *,
     model.emission_lines, unread_lines = _emission_lines(active, masked, symbols)
     # An `la` or `lo` that does not read costs the wavelength and no more: no
     # model is built from it. A `: 0` nobody has run is refused in every slot.
-    model.wavelength = _reference_wavelength(
-        model.emission_lines, {(i, keyword) for i, keyword, *_ in unread_lines})
+    model._profiles, angles = _emission_profiles(
+        masked, _unq, openers, model.emission_lines)
+    # `no_th_dependence` makes `lo` an angle, so that line states no wavelength
+    reference = _reference_line(
+        [replace(ln, wavelength=None) if i in angles else ln
+         for i, ln in enumerate(model.emission_lines)],
+        {(i, keyword) for i, keyword, *_ in unread_lines if i not in angles})
+    if reference is not None:
+        model.wavelength = model.emission_lines[reference].wavelength
     for i, keyword, at, read in unread_lines:
         if _rests_on_request(read, symbols):
             refuse(f"cannot read {keyword} from line", keyword, at,
@@ -5972,7 +6044,12 @@ def to_structure(model: TopasModel, *, cell_limits: bool = True,
     about its own radiation: ÷ 100 under ``neutron_data`` (TOPAS's |F|² is in
     barn, rietx's in fm²), ÷ K under ``LP_Factor(c)`` for X-rays with
     K = 1/(1 + cos² c); a file stating neither is refused, since the constant
-    is then unknown (#722).
+    is then unknown (#722). It is multiplied by the ``la`` of the file's
+    reference emission line, where the file states its lines as ``la``/``lo``:
+    TOPAS's pattern grows with ``la`` (measured, issue #1650) and rietx's first
+    line has weight 1, as on the instrument :func:`to_instrument` builds. A
+    tube macro such as ``CuKa5(…)`` states no ``la``, and the scale then counts
+    that line's as 1.
 
     ``constraints=`` a :class:`~.topas_ties.TopasConstraints` to have the
     file's names and affine equations read back as ties
@@ -6033,6 +6110,8 @@ def to_structure(model: TopasModel, *, cell_limits: bool = True,
                 + (f"{', '.join(lp_open)} give no one angle" if lp_open else
                    "this file states neither")
                 + ", so TOPAS's scale cannot be converted")
+        if lines := _the_lines(model, {ph.dataset for ph in phases_in}):
+            scale_divisor /= lines[0][1]
     phases_in, magnetic_parts = split_magnetic_parts(phases_in, model.path or "<model>")
     merged_part_names = {p.name for p in magnetic_parts.values()}
 
@@ -6439,15 +6518,15 @@ def to_instrument(model: TopasModel, instrument, *,
                   phase: str | None = None, dataset: int | None = None,
                   radius_mm: float | None = None,
                   diagnostics: list[Diagnostic] | None = None):
-    """The ``Instrument`` a ``.inp``'s TCHZ profile, radius and polarisation state.
+    """The ``Instrument`` a ``.inp``'s TCHZ profile, radius and source state.
 
     Parameters
     ----------
     model
         The file as :func:`read_topas_inp` read it.
     instrument
-        What supplies everything the file's three do not, such as the
-        emission lines and the geometry kind. A changed copy is returned, and the one
+        What supplies everything the file does not state, such as the
+        geometry kind. A changed copy is returned, and the one
         passed in never changes.
     phase
         The phase whose ``TCHZ_Peak_Type`` call to take, where phases state
@@ -6478,8 +6557,16 @@ def to_instrument(model: TopasModel, instrument, *,
     ``geometry.goniometer_radius_mm`` is the file's secondary radius
     (``TopasModel.secondary_radii``) where it states one. An X-ray file's
     ``LP_Factor(c)`` sets ``source.polarization`` to 1/(1 + cos² c), measured
-    against TOPAS 6 (issue #661). ``instrument``
-    supplies the rest — the emission lines, the geometry kind and everything a
+    against TOPAS 6 (issue #661). The file's ``la``/``lo`` lines
+    replace the source's, the reference line (:attr:`TopasModel.wavelength`)
+    first at weight 1 and the others at their ``la`` over its. The lines passed
+    stay where the file states its lines through a tube macro such as
+    ``CuKa5(…)`` or with an ``la`` or ``lo`` that does not read, where the
+    datasets read state different ones, under ``no_th_dependence``, and where
+    file and instrument are not of the same radiation. A line's natural width
+    (``lh``, ``lg``) has no place on an instrument, so peaks come out narrower than
+    TOPAS's by it. ``instrument``
+    supplies the rest — the geometry kind and everything a
     ``TopasModel`` carries no field for — and is chosen from the radiation and
     the experiment, as ``TopasModel.geometry`` says. Every profile parameter
     comes back ``vary=False``, the contract of
@@ -6536,7 +6623,7 @@ def to_instrument(model: TopasModel, instrument, *,
     :func:`to_structure` reports its repairs.
     """
     from ...model.profiles.caglioti import _MIN_GAMMA_G2
-    from ...schemas.instrument import ProfileTCHZ
+    from ...schemas.instrument import EmissionLine, ProfileTCHZ
 
     where = model.path or "<model>"
 
@@ -6698,7 +6785,15 @@ def to_instrument(model: TopasModel, instrument, *,
             f"the {fitted[0]:g} to {fitted[1]:g}° the file fits"))
     if radius is not None:
         out.geometry.goniometer_radius_mm = radius
+    lines = _the_lines(model, {None} if scope is None else scope) or ()
+    if out.source.kind == "neutron_cw" and model.neutron and len(lines) == 1:
+        hold_at(out.source.wavelength, lines[0][0], floored=True)
     if out.source.kind == "xray_cw" and not model.neutron:
+        if lines:
+            out.source.lines = [EmissionLine(
+                wavelength=Parameter(value=lam, vary=False),
+                weight=Parameter(value=area / lines[0][1], min=0.0, vary=False))
+                for lam, area in lines]
         angle, unsettled = _the_lp_factor(model, {None} if scope is None else scope)
         if angle is not None:
             hold_at(out.source.polarization, _lp_polarization(angle))

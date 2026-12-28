@@ -297,7 +297,7 @@ The structure half of what GSAS-II imports is a phase CIF from `write_gsas2_phas
 ## A TOPAS TCHZ profile
 
 A TOPAS input often states its instrument profile as one `TCHZ_Peak_Type(…)` call: six (name, value) pairs.
-`rietx.io.projects.topas.to_instrument` reads that call from a parsed `.inp` into an `Instrument`, together with the secondary radius.
+`rietx.io.projects.topas.to_instrument` reads that call from a parsed `.inp` into an `Instrument`, together with the secondary radius and the source.
 
 ```python
 import tempfile
@@ -309,6 +309,10 @@ from rietx.io.projects import topas
 path = Path(tempfile.mkdtemp()) / "lab.inp"
 path.write_text("""xdd "lab.xy" xye_format
   Rp 217.5 Rs 240
+  lam ymin_on_ymax 0.001
+    la 0.66 lo 1.540596 lh 0.5
+    la 0.33 lo 1.544493 lh 0.5
+  LP_Factor(26.4)
 str
   phase_name "LaB6"
   space_group "P m -3 m"
@@ -321,16 +325,35 @@ model = topas.read_topas_inp(path)
 instrument = topas.to_instrument(model, rx.Instrument.bragg_brentano(radiation="CuKa"))
 print({name: round(getattr(instrument.profile, name).value, 6) for name in "uvwxy"})
 print(instrument.geometry.goniometer_radius_mm)
+print([(line.wavelength.value, line.weight.value) for line in instrument.source.lines])
+print(round(instrument.source.polarization.value, 4))
 ```
 
 ```text
 {'u': 0.005, 'v': -0.002, 'w': 0.004, 'x': 0.02, 'y': 0.008}
 240.0
+[(1.540596, 1.0), (1.544493, 0.5)]
+0.5548
 ```
 
-The instrument you pass supplies the emission lines and the geometry kind; the file supplies U, V, W, X and Y, and the radius where it states one.
-An X-ray file's `LP_Factor(c)` also sets the polarisation, K = 1/(1 + cos² c).
+The instrument you pass supplies the geometry kind and whatever the file does not state.
+The file supplies U, V, W, X and Y, and the radius, the emission lines and the polarisation where it states them.
 These parameters come back with `vary=False`.
+
+The lines are the file's `la` and `lo` values.
+The one marked `lo_ref`, or else the one with the largest `la`, comes first with weight 1, and each other line has its `la` over that one's.
+An X-ray file's `LP_Factor(c)` sets the polarisation, K = 1/(1 + cos² c).
+The lines of the instrument you pass stay in five cases, so pass an instrument of the right radiation:
+
+- the file names its tube with a macro such as `CuKa5(…)`, whose lines TOPAS keeps in its own library;
+- an `la` or `lo` does not read, or the largest `la` is zero;
+- the file's datasets state different lines and neither `dataset=` nor `phase=` chooses one;
+- the profile has `no_th_dependence`, where TOPAS reads `lo` as an angle;
+- one is X-ray and the other neutron, or a neutron file states several lines.
+
+A line's natural width (`lh`, `lg`) is left out, because an emission line has no width here.
+The peaks come out narrower than TOPAS's by that width.
+At 0.5 mÅ it is about 0.02° for Cu Kα at 60° 2θ.
 
 The six values are read by position, never by the names the file gives them.
 Those names are labels, and tutorial inputs call the fourth pair `pkx` in some files and `pkz` in others.

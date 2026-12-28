@@ -73,8 +73,9 @@ once measured.
 - [ ] Item 1: the zero-cycle pair from TOPAS, committed as fixtures with their inputs; then
       repair-and-record or keep the refusal, with the measurement in the message.
 - [x] Item 2: read `Radius(a, b)` by the measured order (issue #1650, 2026-12-25): b is Rs.
-- [ ] Item 3: the source from the file's emission lines and `LP_Factor`, against the
-      writer's measured mapping, with a round trip through the writer.
+- [x] Item 3: the source from the file's emission lines and `LP_Factor`, against the
+      writer's measured mapping, with a round trip through the writer. *(An instrument is still
+      passed, since a file names no geometry. `scale="rietx"` takes the reference `la` too.)*
 - [ ] Tests; the fast count moves by exactly the tests added.
 - [ ] Skill: the reader's row in the foreign-file reference, if a refusal it names changes;
       else none, said at handover.

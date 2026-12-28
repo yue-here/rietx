@@ -331,6 +331,8 @@ It leaves a path as it is, and says why in `TopasConstraints.skipped`, when:
 - the parameter table refuses the tie.
 
 `to_structure(scale="rietx")` converts TOPAS's scale from what the file states about its radiation: ÷ 100 under `neutron_data`, and ÷ K under `LP_Factor`.
+It also multiplies by the `la` of the file's reference emission line, because TOPAS's pattern grows with `la` and rietx's first line has weight 1.
+A tube macro such as `CuKa5(…)` states no `la`, and that factor is then left out.
 It refuses a file stating neither.
 A `"<name> magnetic part"` `str` of `mag_only` sites is merged back into its phase where it agrees with it ([Magnetic phases in TOPAS and FullProf files](foreign-magnetic.md#reading-a-magnetic-phase)).
 The magnetic widths and the extinction come back from parameters named `p<i>_magnetic_lor_size`, `p<i>_magnetic_lor_strain` and `p<i>_extinction`, since TOPAS has no keyword for them.
