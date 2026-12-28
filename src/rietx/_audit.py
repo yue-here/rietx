@@ -8012,7 +8012,7 @@ ROWS: tuple[Row, ...] = (
                   "raises; 144 = 24 x 6, a translation's grid times the largest elementary divisor "
                   "of I - W over the 230 types, per unit of the index. Measured 2026-12-28 (#2639): "
                   "the 10560 maximal subgroups of the 564 tabulated settings are the same as under "
-                  "the earlier max(48, 12 * index), and 5700 groups and t-subgroups with a moved "
+                  "the earlier max(48, 12 * index), and 15806 groups and t-subgroups with a moved "
                   "origin all standardise. tests/test_subgroups.py::"
                   "test_a_parent_with_its_origin_anywhere_on_the_grid_standardises and "
                   "test_an_isomorphic_series_standardises_past_the_floor_of_the_denominator_bound; "
