@@ -240,6 +240,25 @@ explain, and the median count of such lines.
 So the wider reading sees 4 of 120 doubled cells fewer between 91.6° and 93°, and about half the lines. The value stands
 and the choice is Mike's.
 
+### The ambiguity window (2026-12-28)
+
+`ambiguity_window.py`, for #2526: does the sweep for lattices with the same lines find a true partner, and does the wider
+window invent one? 0.005° of noise, about 12 % of the lines lost, no shift. The first question asks for the cubic partner of
+a half-volume tetragonal cell, on 42 lists of 14 cubic P cells from 3.6 to 6.2 Å.
+
+| c short by | Partner found at the bare σ | In `absence_window` |
+|---|---|---|
+| 0 | 42 | 42 |
+| 2.0e-4 | 0 | 42 |
+| 4.6e-4 (LaB6's fitted cell) | 0 | 37 |
+| 1.0e-3 | 0 | 3 |
+
+`AMBIGUITY_DISCREPANCY_SLACK` at 1.2, 1.5 and 3 gives the same counts. The median window sets the limit there, so the run
+does not test the slack. A cell a part in a thousand off still loses most of its partners.
+
+The second question asks 68 true cells for any partner: eight lists each of cubic, tetragonal, hexagonal, trigonal and
+orthorhombic lattices, 16 monoclinic and 12 triclinic. None has one in either window.
+
 ## The counts, at `4d5bea8b5` (2026-12-19)
 
 - **53 codes**, not the WP's 48, at 63 raise sites: 44 `unaudited`, 5 tier 3, 1 tier 2, 3 tier 1. Kind:

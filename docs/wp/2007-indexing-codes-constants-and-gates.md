@@ -1,6 +1,6 @@
 # WP-2007 — Indexing: its codes, constants and gates
 
-Milestone: generality · Status: 🔄 2026-12-27 — Mike's yes is dated into 83 audit rows and 65 stay open, most of them his to answer (reply drafted, not posted); his rulings 3 to 7 and 10 of that day are not built; the benchmark is owed; #2465 and #2525 are open
+Milestone: generality · Status: 🔄 2026-12-28 — Mike's rulings 3, 6, 7 and 10 of 27 December built; ruling 5 is his session's; 65 audit rows stay open, most his to answer (reply drafted, not posted); the benchmark is owed; #2465 and #2525 are open
 Track: The audits
 Depends on: 2001
 Priority: P3 2026-10-19 — 2001 closed, so nothing blocks it; provisional by declaration, so a verdict here already carries a caveat; several sessions
@@ -350,6 +350,48 @@ groups of the 2026-12-26 list, the choices made while building, and the question
   J. Appl. Cryst. 12, 60–65.
 
 ## Handover log
+
+### 2026-12-28 — four of Mike's rulings of 27 December built (ghostshift runner, PR #PRNUM, branch `wp2007-rulings-of-27-december`)
+
+A cell can have a rival with exactly the same lines, and no powder pattern can choose between the two. The package looks
+for such rivals and was missing real ones, because it compared a fitted cell with the lines more strictly than the ranking
+does. LaB6's cubic cell and a tetragonal cell of half its volume are the case: the smaller cell now says it has a rival.
+A reader also gets two new counts of lines a cell leaves out. A run can now be asked for with no time limit in every place
+that takes a time.
+
+*Done.*
+- Ruling 10 (#2526): the sweep for lattices with the same lines matches in `absence_window`. The test failed before.
+- Rulings 6 and 7: `SupercellCheck.n_indexed_beyond_parent` and `ExtinctionScreen.unmatched_observed`. Nothing reads either.
+- Ruling 3: the refusal of a budget of 0 names `budget_seconds=float("inf")` and `preset="full"`. Its sibling:
+  `total_budget_seconds=inf` raised on `nan` when a pattern was there to validate on, and now runs.
+- Ruling 4: the monoclinic sentence of `conventional_setting` names its edition (2002, § 9.3). The sentence he meant is on
+  `hunt11-1226`.
+
+*Not built.* Ruling 5. Mike's session wrote on PR #2649 that it builds it, and WP-1910 says the same. No branch shows on his fork yet.
+
+*What #2526 moves* on the lists of `tests/test_acceptance_indexing.py`: SWEEPS sweeps, and only LaB6 changes. Its two tetragonal
+rivals gain a cubic partner, so `geometric_ambiguity`. Both were `low` already. No cell loses a partner, none changes rank,
+and the true cell of every list still has none.
+One pin moved: `test_the_isospectral_rival_is_ranked_beside_the_truth` asserted that the rival lacks the caveat and said
+it ought to have it. It now asserts the caveat.
+On synthetic lists the window finds the cubic partner of a half-volume cell 4.6e-4 off on 37 of 42, where σ alone found none.
+It gives none of 68 true cells of all seven systems a false one (`2007-batch/README.md` § The ambiguity window).
+
+*Measured* (Windows desktop, `[dev]`, on main at `fab5fd156a` merged in; another session's suite ran beside the first acceptance run).
+GATES
+
+*Calls settled by Claude,* checked by a fresh subagent that had seen the picks in the tree, so not fully blind. It agreed with both.
+1. The refusal names `preset="full"` beside Mike's `inf`. With `inf` alone the default preset still stops the run at 120 s.
+2. The name `n_indexed_beyond_parent`, a lean. He gave none, so the PR asks him.
+
+*Review.* REVIEW
+
+*Generality.* No row is new and no tier moved. The judge: `MATCH_SIGMA` and the two counts hold. The slack row was weak,
+since the new measurement cannot test the slack, and the row now says so. The wider window was weak on evidence: it asked for false partners
+on low-symmetry cells, and the 68 cells answer it, on simulated lists. Three more rows name the window or the new count as it asked.
+
+*Next.* First the two open tasks above that wait on Mike: ruling 5 and `hunt11-1226`. Then the benchmark, run alone on the
+final tree. The slow suite was not started on this branch; the shift lead starts it after a sync.
 
 ### 2026-12-27 — Mike's yes dated into the audit table; svd stops claiming a search its clock cut (ghostshift runner, PR #2660, branch `wp2007-mikes-indexing-answers`)
 

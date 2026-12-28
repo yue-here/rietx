@@ -8527,10 +8527,11 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.indexing.ambiguity.AMBIGUITY_DISCREPANCY_SLACK", "constant", value=1.5,
         evidence=("1.2 and 3 give the known cell no partner on the lists of SRM 660c, fluorite and "
                   "zincite (the search sweep of 2026-12-26 (docs/wp/2007-batch/README.md)), nor on the "
-                  "known cells of eleven patterns (#1059's comment of 26 December). On a real "
-                  "ambiguity, the half-volume tetragonal cell of a cubic one, 1.2, 1.5 and 3 find the "
-                  "cubic partner on the same 40 of 42 synthetic lists, the cell 4.6e-4 off "
-                  "(2026-12-27, WP-2007). Mike keeps it (#1059, 2026-12-26); the row waits for a date")),
+                  "known cells of eleven patterns (#1059's comment of 26 December). Both ran "
+                  "before the sweep matched in absence_window (#2526). In it the three find the cubic "
+                  "partner of a half-volume tetragonal cell on the same lists, but there the median "
+                  "window sets the limit, so that does not test the slack "
+                  "(docs/wp/2007-batch/README.md, The ambiguity window). Mike keeps it (#1059, 2026-12-26); the row waits for a date")),
     Row("rietx.indexing.ambiguity.AMBIGUITY_EXTEND_FACTOR", "constant", tier="invariant", value=1.5,
         evidence=("how far past the range tie-breaking reflections are listed; at 1, 1.5 and "
                   "2 the partners, their transformations and so the grade are the same "
@@ -8538,7 +8539,8 @@ ROWS: tuple[Row, ...] = (
                   "partner")),
     Row("rietx.indexing.ambiguity.MAX_AMBIGUITY_INDEX", "constant", value=4,
         evidence=("2 and 8 give the known cell no partner; 8 ran two searches out of time (the search "
-                  "sweep of 2026-12-26 (docs/wp/2007-batch/README.md)). The result names the index the "
+                  "sweep of 2026-12-26 (docs/wp/2007-batch/README.md)), before the sweep matched in "
+                  "absence_window (#2526). The result names the index the "
                   "walk stopped at. Mike keeps it (#1059, 2026-12-26); the row waits for a date")),
     Row("rietx.indexing.ambiguity.MAX_DISCRIMINATING", "constant", tier="invariant", value=6,
         evidence=("a cap on two lists of where to look: a partner's tie-breaking lines, "
@@ -8811,6 +8813,8 @@ ROWS: tuple[Row, ...] = (
                  "added to each line's error bar and matched at three of them, so it reaches "
                  "about 0.15 deg, and a larger shift is not covered. It also caps the window "
                  "taken from the line widths, and a cell checked on its own always uses it. "
+                 "Since 2026-12-27 it also widens the window of the ambiguity sweep, which can "
+                 "refute a cell (#2526). "
                  "Ruled by Mike on #1059, 2026-12-27: 'The numbers all stay.'")),
     Row("rietx.indexing.engines.DEFAULT_VOLUME_CEILING", "constant", tier=2, value=8000.0,
         evidence=("read only where no quality report gives an envelope. Coelho (2003) places "
@@ -9704,7 +9708,8 @@ ROWS: tuple[Row, ...] = (
                   "tells the cells apart. The table is in docs/wp/2007-batch/README.md"),
         grounds=("Settled by Claude on Mike's behalf on #1059 (2026-12-25, option 2 of three): 'Of the "
                  "three it is the only one where the right cell counts fewest in all eight rows.' No "
-                 "gate, caveat or rank reads the count."),
+                 "gate, caveat or rank reads the count. ExtinctionScreen.unmatched_observed counts "
+                 "the same way since 2026-12-27, and nothing reads it either."),
         approved="2026-12-25", approved_by="checked"),
     Row("rietx.io.formats.pdcif.WEIGHT_ESD_MIN_SLOPE", "constant", tier=3, value=0.25,
         evidence=("the slope of ln w on ln y above which PATTERN_WEIGHT_SCALES_AS_ESD fires: "
