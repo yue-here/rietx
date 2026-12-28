@@ -33,6 +33,7 @@ path-dependent: the 3σ verdict that once set ``path_dependent`` is gone.
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -547,6 +548,12 @@ def refined_groups(rows: list, phase_names: list[str], frees: set[str],
 
     group_of = {path: next((g for g in named if fnmatchcase(path, g[0])), None)
                 or alone(path) for path in moving}
+    # two background peaks have one help title between them, so a title that
+    # repeats says which parameter each row is by its path
+    labels = Counter(label for _, label in set(group_of.values()))
+    group_of = {path: (glob, f"{label} ({path})" if glob == path and labels[label] > 1
+                       else label)
+                for path, (glob, label) in group_of.items()}
     # each phase's groups together, then the instrument's (the prototype's order)
     order = {g: k for k, g in enumerate(named)}
     groups = sorted(dict.fromkeys(group_of.values()), key=lambda g: order.get(g, len(order)))

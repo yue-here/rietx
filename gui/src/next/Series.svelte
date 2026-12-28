@@ -735,11 +735,14 @@
     if (ev.shiftKey && !(ev.target as HTMLElement).closest("input")) ev.preventDefault();
   }
 
-  /** ‹ › and ↑ ↓: the next pattern or the one before, in the list drawn. */
-  export function move(delta: number) {
-    if (!graphed) return;
-    const n = graphed.of === "run" ? rows.length : patterns.length;
-    choose(graphed.of, stepped(graphed.index, delta, n));
+  /** ‹ › and ↑ ↓: the next pattern or the one before, in the list drawn. The
+   *  Pattern graph steps from the pattern it draws; Trends and the Map step
+   *  from the one they mark (`marked`), which is ahead of it while following. */
+  export function move(delta: number, marked = false) {
+    const from = marked ? drawn : graphed;
+    if (!from) return;
+    const n = from.of === "run" ? rows.length : patterns.length;
+    choose(from.of, stepped(from.index, delta, n));
   }
 
   // during a run the selection is the pattern being fitted (call 9)

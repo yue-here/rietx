@@ -773,6 +773,15 @@ describe("the selected pattern", () => {
     app.event(ev(7, "fit_start", 2, { series_rung: "cold" }));
     flushSync();
     expect(view()!.name).toBe("T1");
+    // Trends and the Map step from the row they mark, T2, never from the graph's
+    app.move(-1, true);
+    flushSync();
+    expect(marked()).toContain("T1");
+    button("Follow the run").click();
+    flushSync();
+    app.move(-1);
+    flushSync();
+    expect(marked()).toContain("T0");
   });
 
   it("reads the run's list off the record when the staged list was edited after it", async () => {

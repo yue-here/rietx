@@ -142,7 +142,9 @@ export interface RunProgress {
   last: { index: number; label: string; pass: string } | null;
   /** the finished fit the run last moved on from, whose curves the server
    *  holds by then (WP-2430): what the graph draws while following. A fit a
-   *  restart is about to replace is not one, since its pattern is still on. */
+   *  restart is about to replace is not one, since its pattern is still on.
+   *  The server holds the first walk's curves alone, so a second walk's fit
+   *  counts only where the first walk fitted that pattern too. */
   landed: { index: number; label: string; pass: string } | null;
   /** each walk's finished fits by series index */
   fits: Record<string, Record<number, RunFit>>;
@@ -175,7 +177,7 @@ export function fold(p: RunProgress, event: EngineEvent): RunProgress {
     const current = { index, label, pass };
     const was = p.last;
     const landed = was && (was.index !== index || was.pass !== pass)
-      && p.fits[was.pass]?.[was.index] ? was : p.landed;
+      && p.fits[was.pass]?.[was.index] && p.fits[p.passes[0]]?.[was.index] ? was : p.landed;
     return { ...p, n, passes, current, last: current, landed,
              rungs: { ...p.rungs, [pass]: { ...p.rungs[pass], [index]: rung } } };
   }

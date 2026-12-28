@@ -17,6 +17,7 @@ from rietx.crystallography.cif import structure_from_cif
 from rietx.gui.series import constraints_of
 from rietx.gui.session import GuiSession
 from rietx.refine import replay
+from rietx.schemas.instrument import HumpComponent
 from rietx.sequential import SequentialRefinement
 from rietx.strategy.staged import PLAN_PRESETS
 from rietx.viz.plots import plot_result
@@ -180,6 +181,27 @@ def test_the_page_is_told_what_a_series_starts_from(told):
     ref.set_values({"phases.0.cell.a": 6.0})
     assert told.series()["starts_from"]["changed"] is True
     ref.checkout(head)
+
+
+def test_rows_with_one_help_title_are_told_apart(told):
+    """Two background peaks free the same three families, a row each.
+    After the tests that read the fit, since the edit drops the held result."""
+    ref, was = told.project.refinement, told.project.doc.plan
+    head = ref._head_id
+    instrument = ref.instrument.model_copy(deep=True)
+    instrument.extra_components = [
+        HumpComponent(position=rx.Parameter(value=at), height=rx.Parameter(value=5.0, min=0.0),
+                      fwhm=rx.Parameter(value=2.0, min=0.1)) for at in (6.0, 9.0)]
+    ref.edit(instrument=instrument)
+    told.plan_put({"preset": "mccusker_structural"})
+    try:
+        rows = told.series()["refined"]
+        assert len({g["label"] for g in rows}) == len(rows)
+        height = "instrument.extra_components.1.height"
+        assert _rows(told)[height]["label"] == f"Background-peak height ({height})"
+    finally:
+        ref.checkout(head)
+        told.plan_put({"plan": was.model_dump(mode="json")})
 
 
 def test_an_untold_fit_adds_no_hook():
