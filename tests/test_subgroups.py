@@ -47,10 +47,13 @@ checks P⁻¹HP against that setting exactly.  What is pinned, and against what:
 
 from __future__ import annotations
 
+import math
 from collections import Counter
 from fractions import Fraction
+from itertools import combinations
 
 import gemmi
+import numpy as np
 import pytest
 
 from rietx.crystallography.representation import subgroups as S
@@ -346,7 +349,7 @@ def test_every_maximal_subgroup_of_index_at_most_four_standardises_exactly(numbe
 @pytest.mark.parametrize("group, p", [
     ("P -1", 29), ("P -1", 53),
     ("P 6/m m m", 17), ("P 6/m m m", 29), ("P -3 m 1", 29)])
-def test_an_isomorphic_series_standardises_past_the_floor_of_the_denominator_bound(group, p):
+def test_an_isomorphic_series_of_a_large_index_standardises(group, p):
     """The inversion centre of a p-fold supercell sits at 1/2p in the child's axes, a
     hexagonal origin at 3p: the old bound of 48 failed the first from p = 29 (the
     hexagonal p = 17 row is a non-regression: spglib's float happened to round).
@@ -702,6 +705,33 @@ def test_every_splitting_row_at_index_at_most_four_conserves_multiplicity(number
 
 
 # ---------------------------------------------------------------- moved origins (#2639)
+
+def largest_elementary_divisor(rows):
+    """Of an integer matrix with three columns: d_r = gcd(r-minors) / gcd((r-1)-minors)."""
+    gcds = [1]
+    for r in (1, 2, 3):
+        minors = [round(np.linalg.det(np.array([[rows[i][j] for j in c] for i in k])))
+                  for k in combinations(range(len(rows)), r) for c in combinations(range(3), r)]
+        gcds.append(math.gcd(*minors))
+    gcds = [g for g in gcds if g]
+    return gcds[-1] // gcds[-2] if len(gcds) > 1 else 1
+
+
+def test_an_origins_denominator_is_at_most_six_times_the_grid():
+    """Moving the origin by p changes each translation by (I - W)p, so with translations on
+    1/24 p's denominator is 24 times an elementary divisor of the stacked I - W at most.
+    The generators' rows span every operation's: I - VW = (I - V) + V(I - W)."""
+    found = set()
+    for number in range(1, 231):
+        G = S._group_of(standard_symbol(number))
+        rows = []
+        for W in S._generators(list(G.reps)):
+            W = S._mm(S._mm(G.Linv, W), G.L)  # on the primitive lattice, so integral
+            rows += [[int(i == j) - int(W[i][j]) for j in range(3)] for i in range(3)]
+        found.add(largest_elementary_divisor(rows) if rows else 1)
+    assert found == {1, 2, 3, 4, 6}
+    assert S._PROBE_DENOMINATOR_PER_INDEX == gemmi.Op.DEN * max(found)
+
 
 def moved_origin(symbol, p):
     """``symbol``'s operations with the origin moved by p/24 along the axes."""
