@@ -1504,6 +1504,31 @@ ROWS: tuple[Row, ...] = (
         responds=("check the site's coordinates against the source before quoting an occupancy, "
                   'a density or a weight fraction, since the site now puts fewer atoms in the '
                   'cell')),
+    Row("CIF_SPECIES_NOT_IN_FORMULA", "code", tier=1, ambiguity=3, response="warning",
+        responds=("check the element of each atom named against the source before quoting an "
+                  "occupancy or a weight fraction: the calculated intensities use an element "
+                  "read off a label, and the file's own formula has no such element"),
+        evidence=("arithmetic on two statements of one file, a set membership with no "
+                  "tolerance (cif._doubtful_species): the element read off an atom label where "
+                  "the file has no type symbol, against the elements of "
+                  "_chemical_formula_sum. Silent where the file states a type symbol, and "
+                  "where the formula is absent, null, or not wholly element symbols with "
+                  "counts (cif._formula_elements; D and T count as H, and three capitals together "
+                  "have no one reading). The element is kept as read. It fired on none of 346 CIFs (COD and tests/data) whose elements "
+                  "came from labels, all 346 with a formula it could compare (2026-12-28)"),
+        grounds=("Which of the two is right depends on facts outside the file: a hydroxyl H "
+                 "labelled Ho1 is hydrogen, and a dopant the formula leaves out is the element "
+                 "read. So the reader reports the pair and picks neither (issue #752)")),
+    Row("CIF_SPECIES_UNREAD", "code", tier=1, ambiguity=3, response="warning",
+        responds=("name the element of each atom listed: no intensity can be calculated from "
+                  "the phase before that"),
+        evidence=("fires exactly where neither the X-ray form factor table nor the neutron "
+                  "scattering length table reads the species the reader kept "
+                  "(cif._names_no_scatterer), so every phase it names is refused when a "
+                  "pattern is calculated (model.forward._reraise_species_fault). The species is "
+                  "left as the file writes it"),
+        grounds=("What the atom is lies outside the file: Ow1 is a water oxygen to a reader, "
+                 "and M1 is any metal. No element is proposed (issue #752)")),
     Row("CIF_SPECIES_NORMALISED", "code", tier=1, ambiguity=1,
         evidence=('read the raise site at cif.py:1076-1085 and normalize_cif_species '
                   '(cif.py:131-160): fires exactly when an atom-type symbol in a sign-first '
@@ -5794,6 +5819,18 @@ ROWS: tuple[Row, ...] = (
         response="warning",
         responds=("quote no width or calibration from a fit of the built bank as the file's "
                   "refinement: the named coefficients were held; free them and refit first")),
+    Row("TOPAS_CELL_VALUE_MISSING", "code", tier=1, ambiguity=3, response="warning",
+        responds=("supply each cell value named before a fit: an absent edge was built as a and "
+                  "an absent angle as 90 deg, and neither is in the file"),
+        evidence=("the one site, topas._cell_values_missing: a cell key the str does not state "
+                  "and symmetry.free_cell_names leaves free in the phase's own setting. "
+                  "Silent for a value the setting ties or fixes, which is no choice: one built off "
+                  "what the setting fixes (gamma of P63/mmc) is refused at first use. The value "
+                  "built is the one built before the code existed. What TOPAS does with an "
+                  "absent angle of a str was not run"),
+        grounds=("The value is a measurement the file leaves out, so nothing in the file "
+                 "settles it; the reader says which and what stands there (Rule 1, an input "
+                 "that leaves a choice open is surfaced; WP-1455)")),
     Row("TOPAS_VALUE_UNSETTLED", "code", tier=1, ambiguity=1, response="warning",
         evidence=('read the one site, topas.read_topas_inp, and the four causes it reports, '
                   'each a sentence quoting the statement and the number used: an existing_prm '
@@ -17079,6 +17116,12 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: the value follows from the space group and a stated "
                   "number, so a source that gives another value contradicts one of the "
                   "two; names the comparison to make and does not say which is wrong")),
+    Row("CIF_SPECIES_NOT_IN_FORMULA.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("arithmetic: gives the assignment that restates each atom named, with the "
+                  "element left blank; conditional, since the element read may be right")),
+    Row("CIF_SPECIES_UNREAD.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("arithmetic: gives the assignment that restates each atom named, with the "
+                  "element left blank; proposes no element")),
     Row("CIF_OCCUPANCY_AVERAGED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("arithmetic: the composition and the density follow from the occupancies, "
                   "so the file's own formula or density tells the two readings apart; "
@@ -18092,6 +18135,9 @@ ROWS: tuple[Row, ...] = (
                   "refines against the file: a larger space where the coefficients "
                   "outnumber the file's refined names, the same size in other parameters "
                   "otherwise; ranks nothing")),
+    Row("TOPAS_CELL_VALUE_MISSING.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("arithmetic: names the two places a missing cell value can be stated, the "
+                  "file and the structure, with the value left blank; proposes none")),
     Row("TOPAS_VALUE_UNSETTLED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=('names two ways to settle it: a TOPAS run, which writes the value after '
                   'each equation the message quotes, and the value as a number in place of '

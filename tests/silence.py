@@ -201,6 +201,27 @@ def _parent_contradicted_silent() -> list:
     return _parent_contradicted(None) + _parent_contradicted("-")
 
 
+def _cif_labels(labels, formula) -> list:
+    """A CIF with no type column, so each element is read off its label
+    (``cif.py``'s ``_doubtful_species``)."""
+    from tests.test_cif_unread_species import cif
+
+    return _read_cif(cif(labels, formula=formula))
+
+
+def _topas_cell_missing(cell: str) -> list:
+    """A ``P21/c`` phase stating ``cell``, built (``topas._cell_values_missing``)."""
+    from rietx.io.projects.topas import read_topas_inp, to_structure
+    from tests.test_topas_missing_cell_value import inp
+
+    found: list = []
+    with tempfile.TemporaryDirectory() as tmp:
+        path = pathlib.Path(tmp) / "cell.inp"
+        path.write_text(inp("P21/c", cell), encoding="utf-8", newline="\n")
+        to_structure(read_topas_inp(path), diagnostics=found)
+    return found
+
+
 def _cell_filled_fires() -> list:
     """Rutile without its b: read as a and said (``cif.py``'s ``_fill_cell``)."""
     from tests.test_cif_cell_filled import RUTILE, cif
@@ -3386,6 +3407,14 @@ SILENCE: dict[str, Pair] = {
         "tests/test_robustness_external.py::test_a_reported_refined_angle_is_corrected_and_named"),
     "CIF_CELL_FILLED_FROM_SYMMETRY": Pair(
         _cell_filled_fires, _cell_filled_silent, "tests/test_cif_cell_filled.py"),
+    "CIF_SPECIES_NOT_IN_FORMULA": Pair(
+        functools.partial(_cif_labels, ("Ho1", "Cu1"), "H2 Cu O"),
+        functools.partial(_cif_labels, ("H1", "Cu1"), "H2 Cu O"),
+        "tests/test_cif_unread_species.py"),
+    "CIF_SPECIES_UNREAD": Pair(
+        functools.partial(_cif_labels, ("Ow1", "Cu1"), None),
+        functools.partial(_cif_labels, ("O1", "Cu1"), None),
+        "tests/test_cif_unread_species.py"),
     "CIF_CELL_TIE_CORRECTED": Pair(
         _cell_tie_fires, _cell_tie_silent, "tests/test_cell_ties.py"),
     "CIF_OCCUPANCY_AVERAGED": Pair(
@@ -3723,6 +3752,10 @@ SILENCE: dict[str, Pair] = {
         functools.partial(_topas_tof_flags, "@"),
         functools.partial(_topas_tof_flags, "!"),
         "tests/test_projects_topas_tof.py::test_a_refined_macro_argument_the_bank_cannot_carry_is_named"),
+    "TOPAS_CELL_VALUE_MISSING": Pair(
+        functools.partial(_topas_cell_missing, "a 5.1 b 5.2 c 5.3"),
+        functools.partial(_topas_cell_missing, "a 5.1 b 5.2 c 5.3 be 99"),
+        "tests/test_topas_missing_cell_value.py"),
     "TOPAS_VALUE_UNSETTLED": Pair(
         functools.partial(_topas_edit, "if 1 { existing_prm w = 0.25; }"),
         functools.partial(_topas_edit, "existing_prm w = 0.25;"),
