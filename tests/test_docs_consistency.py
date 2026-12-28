@@ -468,6 +468,12 @@ def test_the_kernel_wheel_s_licences_name_every_locked_crate_at_its_version():
         "regenerate kernels/LICENSE-3RD-PARTY.md (its header has the command): "
         f"locked but not named {sorted(locked - named)}, named but not locked "
         f"{sorted(named - locked)}")
+    # cargo-about writes its stock text, placeholders unfilled, for a crate
+    # whose licence file it cannot match; `about.toml` then needs a clarify.
+    for placeholder in ("<year>", "<copyright holders>"):
+        assert placeholder not in text, (
+            f"a template licence text ({placeholder}) stands where a crate's own "
+            "notice belongs: clarify that crate's file in kernels/about.toml")
     project = tomllib.loads((kernels / "pyproject.toml").read_text(encoding="utf-8"))
     assert "LICENSE-3RD-PARTY.md" in project["project"]["license-files"]
 
