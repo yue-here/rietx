@@ -279,7 +279,7 @@ The whole field is `None` outside a Pawley fit, on a joint fit, where no free pa
 
 <!-- api-doc: no-exec — it needs a crowded pattern and its model -->
 ```python
-result = ref.fit(data, mode="pawley", plan="pawley_default", pawley_intensity_penalty=0.3)
+result = ref.fit(data, mode="pawley", plan="pawley_default", pawley_intensity_penalty=w)
 ```
 
 The plan runs three times from the same start.
@@ -295,7 +295,8 @@ Your own refine settings come back afterwards.
 | `PawleyIntensityPenalty.weight` | the weight you gave |
 | `PawleyIntensityPenalty.chi2_free` | the first fit's sum of squared weighted residuals, which the weight is a fraction of |
 | `PawleyIntensityPenalty.held` | the background parameters the third fit held |
-| `PawleyIntensityPenalty.penalised_status` | how the second fit ended |
+| `PawleyIntensityPenalty.intensity_sum_free` | the first fit's sum of squared intensities, the other half of the scale; at 0 there was nothing to scale by and no penalty acted |
+| `PawleyIntensityPenalty.free_status`, `PawleyIntensityPenalty.penalised_status` | how the first and the second fit ended |
 
 `RefinementResult.pawley_intensity_penalty` holds this record, a `PawleyIntensityPenalty`, and is `None` on every other fit.
 The history shows the third fit alone, after a step that sets the background and a step that holds it.
@@ -328,11 +329,13 @@ Over 50 noise seeds of each of four simulated crowded patterns at a weight of 0.
 | lead iodide hybrid, 5 times | 100 % | 96 % | 100 % |
 | the same, 50 times | 100 % | 84 % | 100 % |
 
+Lower in the pattern the shares were 87 to 99 % with the penalty, against 96 to 100 % with the true background held.
 The fit without the penalty has the larger esds, which do cover the truth.
-Quote those beside an intensity of this fit: every sum that both fits grouped alike then lay within one such esd of the truth.
+Quote those beside an intensity of this fit: on the half of the sums that both fits grouped alike, every one then lay within one such esd of the truth.
 Wright {cite}`wright2004` likewise reports the weight matrix without the penalty.
 The intensities themselves came closer to the truth on all 200 patterns and were still too high.
 The net intensity of the last 3° was 119 to 517 % above the truth in the median, against 141 to 2663 % without the penalty.
+Away from the end the fit without the penalty was closer: fitted to 32°, its net intensity below 20° was within 5 % of the truth in the median of ten seeds, and below 25° within 4 % on three of the four and 25 % on the other.
 The cell's errors stayed near those with the true background held: 0.65 to 1.26 esd (root mean square), against 0.64 to 1.22.
 
 (pawley-band)=

@@ -3377,10 +3377,12 @@ class PawleyIntensityPenalty(Base):
 
     ``weight`` is w in the penalty w·χ²_R·ΣI²/ΣI₀² (Wright, 2004) and
     ``chi2_free`` is χ²_R, the sum of squared weighted residuals of the same plan
-    fitted first with no penalty.  ``held`` names the parameters of the background
+    fitted first with no penalty, and ``intensity_sum_free`` that fit's ΣI₀², in
+    ``ReflectionState.intensity``'s units squared.  Where it is 0 the first fit
+    found no intensity to scale by, and no penalty acted.  ``held`` names the parameters of the background
     curve, a declared hump's included, that were then held at the values the
     penalised fit found.
-    ``penalised_status`` is how that fit ended.
+    ``free_status`` and ``penalised_status`` are how the first two fits ended.
 
     Every esd beside this record is conditional on the held background.  None
     of them says how well the penalty placed it.
@@ -3388,7 +3390,9 @@ class PawleyIntensityPenalty(Base):
 
     weight: float
     chi2_free: float
+    intensity_sum_free: float
     held: list[str]
+    free_status: Literal["converged", "max_iter"]
     penalised_status: Literal["converged", "max_iter"]
 
 

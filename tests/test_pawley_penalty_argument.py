@@ -125,7 +125,8 @@ def test_the_answer_is_the_plain_fit_at_the_background_the_penalised_one_found(
 def test_the_result_says_what_ran_and_survives_json(fitted):
     _, res = fitted
     rec = res.pawley_intensity_penalty
-    assert (rec.weight, rec.held, rec.penalised_status) == (W, BKG, "converged")
+    assert (rec.weight, rec.held, rec.free_status, rec.penalised_status) == (
+        W, BKG, "converged", "converged")
     # a held curve has no esd of its own
     assert res.y_background_esd is None
     assert not {p.path for p in res.parameters} & set(BKG)
@@ -219,6 +220,7 @@ def test_a_first_fit_with_no_intensity_at_all_sets_no_scale(pattern):
     _, res = _fit(flat, W, plan=rx.RefinementPlan(stages=PLAN.stages[:1]),
                   two_theta_limits=(tt[0], 14.0))
     assert res.status == "converged"
+    assert res.pawley_intensity_penalty.intensity_sum_free == 0.0
 
 
 @pytest.mark.parametrize("at", ["first", "penalised"])

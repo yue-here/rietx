@@ -1,6 +1,6 @@
 # WP-2368 — a Pawley background that falls is shown, and a caller can stop it
 
-Milestone: unscheduled · Status: 🔄 2026-12-28 — claimed by @yue-here: Part B, the caller's `pawley_intensity_penalty`
+Milestone: unscheduled · Status: 🔄 2026-12-28 — Part B built and measured, PR #2679; waits on Yue: whether it ships (Decision 7)
 Track: What fires, and what stays silent
 Depends on: — (2062 soft: Pawley as the structure-free default widens who meets this)
 Priority: P2 2026-12-10 — a silent wrong answer on a path fewer fits run: on a crowded pattern the extracted intensities come out 1.4 to 57 times the truth at high angle, `usable`, Rwp unchanged
@@ -335,6 +335,22 @@ no penalty → penalty; cell errors in esd, root mean square, penalty / true bac
 - One reflection at a time hides it: 99 to 100 % within 2 esd over the last 3°, since neighbours trade. On few peaks
   the intensities read 0.5 to 0.6 esd low, 88 % within 2 esd over the last 3° against 100 %.
 
+- **Lower down the shares fall too**: 87 to 99 % within 2 esd between 3 and 29°, against 96 to 100 % with the
+  true background held.
+
+**Without the penalty, the fall is at the end of the range** (`penalty_range.py`, ten seeds, medians):
+
+| | Fitted to 32°: net over the last 3°, / below 25° / below 20° | Fitted to 25°: net over its own end / whole | Fitted to 20°: same |
+|---|---|---|---|
+| organic 5× | +2789 / +4 / −1 % | +133 / +11 % | +34 / +3 % |
+| organic 50× | +897 / +1 / 0 % | +27 / +2 % | +16 / +1 % |
+| hybrid 5× | +1484 / +25 / +5 % | +478 / +37 % | +52 / +10 % |
+| hybrid 50× | +141 / +2 / 0 % | +39 / +2 % | +3 / +1 % |
+
+Cutting the range moves the fall to the new end. Fitting the whole range and dropping the end's intensities
+does better. `DataSupport.shells` did not place the cut: no shell of a median run fell under half its reflections.
+`y_background_esd` reads 286 to 1378 % of the counts on the fits to 32°.
+
 **Real patterns**, end of the background against a Rietveld fit's, no penalty → penalty:
 
 | Pattern | Crowding | Background | `y_background_esd` there, % of counts |
@@ -354,7 +370,7 @@ no penalty → penalty; cell errors in esd, root mean square, penalty / true bac
   background (1.4 to 4.9 %).
 
 **Not asked for, nothing moves.** Seven standards in Rietveld, Pawley and Le Bail (21 fits) against
-`main` at `9d93fe024`, compared with ==: curves, σ, values, esds, Pawley and Le Bail intensities, status, codes and
+`main` at `9d93fe024`, compared with ==, run again after the review's fixes: curves, σ, values, esds, Pawley and Le Bail intensities, status, codes and
 the printed result are identical. The committed goldens are pinned to macOS and skip here.
 
 ### Inherited
@@ -394,9 +410,10 @@ Each comes with its measurement, at the task that needs it.
    title line says "No band yet" where the next Refine brings a band. (2) A pending hold shows no
    band, as built. (3) A stretch the data do not fix is a gap, as built.
 
-7. **What closes Part B** (asked 2026-12-28, the brief in that day's entry): whether the
-   acceptance rows on the cell and on the real patterns stand as measured, and whether the esds of an
-   answer whose background is held should carry that background's own uncertainty.
+7. **Whether Part B ships** (asked 2026-12-28, the brief in that day's entry): as it is, with the
+   intensity esds withheld or marked, or not at all. Two smaller answers wait on it: whether
+   `SeriesEntry` carries the penalty's record (a stored field), and whether the answer's esds take the background's
+   own uncertainty back.
 
 ## Non-goals
 
@@ -432,8 +449,7 @@ Each comes with its measurement, at the task that needs it.
 - [x] The remedy, recorded on the result: that it ran, its weight, what was held. Its esds by
       coverage of cell and intensity over at least 50 seeds: built 2026-12-28 as
       `fit(pawley_intensity_penalty=w)`, PR #2679 (§ Part B, the argument)
-- [ ] Decision 7: the two acceptance rows that fail, and whether the answer's esds take the
-      background's columns back
+- [ ] Decision 7: whether it ships, and in what form. Two acceptance rows fail as measured (cell, real patterns)
 - [x] Decision 3's build (ruled (a) and built 2026-12-23, PR #2577): on a fit with refined Pawley intensities the
       Background graph's band draws the result's `y_background_esd`. Every other fit keeps today's
       band. Serve the field and do not recompute it. Settle first what the graph shows where the
@@ -484,6 +500,91 @@ Each comes with its measurement, at the task that needs it.
 - `docs/practice.md` § The background in a structure-free fit.
 
 ## Handover log
+
+### 2026-12-28 — the penalty is built and measured, and Yue decides whether it ships
+
+A caller can now ask a Pawley fit to keep its background up where reflections crowd. It does part of the
+job. On simulated crowded patterns the intensities at the high-angle end come closer to the truth every time,
+and are still two to six times the truth. Their uncertainties come out too small. So the option improves the picture more
+than the numbers, and whether to ship it is Yue's call. PR #2679 is ready for review and should not be merged before that answer.
+
+*The brief (Decision 7).*
+
+1. **Source.** This WP's Part B, filed after Yue's request of 2026-12-10 that Pawley work on patterns with many peaks.
+   Claude wrote the WP. Yue ruled the argument's name on 2026-12-12. The measurements are this session's.
+2. **The decision.** Ship `pawley_intensity_penalty`, ship it with the intensity esds withheld or marked, or leave it
+   unmerged. It is a new argument on the main call, and its value turns on how people use Pawley intensities.
+3. **Why it matters.** Moderate. It touches only a user who types the argument. It decides whether rietx hands that user
+   high-angle intensities that look better than they are.
+4. **What a user would do with it.** They see a Pawley background dive under crowded peaks. They pass a weight, draw the
+   curve, and raise or lower the weight until it looks right, as TOPAS users do with a macro. The curve is then usable as a picture or as a
+   start for a Rietveld background. The intensities are not usable at the high-angle end. At weight 0.3 they are 119 to
+   517 % too high over the last 3° (141 to 2663 % without). In the middle of the range (15-29°) the excess drops from
+   7-161 % to 2-52 %. The cell gains little: its typical error goes from 0.66-1.56 to 0.65-1.26 of its uncertainty. The quoted uncertainty
+   of an overlapped group holds the truth within two esds for 44 to 97 % of groups, where 95 % is expected.
+5. **What a user can do today.**
+   - *Read `y_background_esd`.* It already says the end is not fixed by the data: 286 to 1378 % of the counts on these
+     fits, 637 % on real WO₃, against 1.4 to 4.9 % on healthy standards.
+   - *Fit the whole range and drop the end.* Without the penalty, the total intensity below 20° is within 5 % of the truth, and
+     below 25° within 4 % on three cases and 25 % on the fourth. Nothing is recovered beyond that. Cutting the range before the
+     fit is worse, since the fall moves to the new end.
+   - *Hold a measured background.* With the true curve held, the same end is −2 to +23 % off and the uncertainties
+     cover it. This needs a blank measurement. A Rietveld background needs the structure. Holding an estimated curve
+     (arPLS) was off by -5 to +288 % on the first probe's cases.
+6. **Options.**
+   - *Ship as it is.* The manual and the help say that the uncertainties are too small. A reader of a saved series is not told. Easy to
+     remove later, as no stored file depends on it.
+   - *Ship with the intensity esds withheld or marked.* Withheld means blank, rietx's usual sign for "not measured".
+     It is a small change, and it stops a wrong uncertainty travelling into a structure solution. The intensities stay too high.
+   - *Leave it unmerged.* Users keep the three routes above. The code stays on the branch.
+   - Dropped: tuning the weight until the rows pass, and a weight chosen by the package, which this WP rules out.
+7. **Practice.** Wright (2004) is the only paper found that uses this penalty. He reports uncertainties that include the background's, and
+   gives no rule for the weight. TOPAS has it as a user's macro, off unless written. GSAS-II and FullProf have none
+   (`docs/practice.md`). Holding the background, as this does, departs from Wright: with his penalty left on, cells moved by up to 18 esd.
+8. **Recommendation.** Leave it unmerged for now. This is a lean. The use that would justify it is trustworthy
+   high-angle intensities, and it does not give them; for the rest of the pattern, dropping the end already gives a few per cent. If it ships
+   anyway, withhold the esds. Three things would change the pick: uncertainties that carry the background's own (Wright's way) and
+   cover near 95 %; a real pattern where a user, choosing the weight by eye, gets intensities close to a Rietveld fit's;
+   or Yue valuing the better curve by itself, as TOPAS users seem to.
+
+*Done.*
+- `strategy/pawley_penalty.py` runs the three fits, `RefinementResult.pawley_intensity_penalty` records them, and
+  `fit`, `refine`, a series and a project take the argument. Joint fits, and Rietveld fits holding a Pawley phase, do not.
+- Manual (equation `fm-pawley-penalty`, `reference/derived.md` § Keeping the background up, `theory/esds.md`), help, skill row,
+  `_audit` rows, schema note. No schema version, project or history format changed.
+- The two crowded patterns and the low-count one, named before they ran and already on hand.
+
+*Measured.* § Part B, the argument. Two acceptance rows fail and stand as measured.
+
+*Settled by Claude*, checked blind by a `decision-check` agent, which agreed on all eight. Most open first:
+- The answer's esds are kept and labelled conditional on the held background, under the convention for any held parameter.
+  Alternatives: withhold them, or Wright's matrix (now part of Decision 7).
+- ΣI₀² comes from the free fit and not from each stage's start, so one weight means one thing whatever the plan.
+- The argument sits on the call, like `staged=`. A stage field would change a stored format.
+- Declared humps and variables tied to the curve are held too. Everything not offered is refused by name before any work; 0 is no penalty.
+
+*Review.* `/code-review high --fix` found eight, all important; seven are fixed: a background row that a later stage fixes was
+left out of the hold; a first fit with no intensity divided by zero; a stage starting from no intensity skipped the
+penalty; a stop was recorded as a failure; the run's summary was missing; a profile interval freed the held
+background; a series' first-rung bound did not see the two preparatory fits. Declined: the record on `SeriesEntry`, a stored field that
+waits for Decision 7.
+
+*Generality.* The `generality-review` agent, in its words per item: 1 `Refinement.fit` default **holds**; 2 `refine` default
+**holds**; 3 the series default **weak** ("a series that used the option does not say so in what it returns"); 4 the record
+in `OTHER_RECORD_FIELDS` **fails** ("the field's own text describes" an action); 5 the hold **weak** ("Taking the penalty out of
+the answer is well supported. Holding the curve as exact has a named dissenter"); 6 the scale from the first fit **holds**; 7 no
+rows where that scale is zero **weak** ("The result still reads as if the penalty had acted"); 8 the skill row **holds**.
+- To 4: moved to an `action` row, tier `caller`. To 7: the record carries `intensity_sum_free`, 0 where no penalty acted, and both
+  fits' statuses. To 1: the refusal no longer names 0.3. To 3 and 5: Decision 7.
+
+*Gotchas.*
+- The skill's `judging.md` is at its size budget. The next addition there pays with a cut.
+- `real_patterns.py` had `vary = False` in its inputs, which since WP-2341 holds a parameter against every plan. It now sets `None`.
+
+@@CHECKED@@
+
+*Next.* Yue's answer to Decision 7. Unmerged: close Part B as 🛑 and keep Part A. Shipped with esds withheld: blank
+`stderr` on `ReflectionState` and `OverlapGroup` of such a fit, then merge. The esd follow-up and the `SeriesEntry` field start only on Yue's word.
 
 ### 2026-12-27 — a narrow window folds a choice into a drop-down menu
 

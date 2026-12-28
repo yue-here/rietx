@@ -6072,7 +6072,7 @@ class CompiledModel:
             if not np.any(self.pawley_x0()[on] > LEBAIL_INTENSITY_FLOOR):
                 return
             total = self.pawley_intensity_sum()
-        elif not total > 0.0:
+        elif not total > LEBAIL_INTENSITY_FLOOR ** 2:
             return
         cols = np.flatnonzero(on).astype(np.intp)
         pb.penalty_cols = cols

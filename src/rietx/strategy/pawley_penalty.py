@@ -67,7 +67,7 @@ def check_pawley_intensity_penalty(value: object, mode: str) -> float | None:
         raise ValueError(
             "pawley_intensity_penalty is the weight w of the penalty "
             "w·χ²·ΣI²/ΣI₀² on the Pawley intensities, a finite number of 0 or "
-            f"more such as 0.3, or None for no penalty; got {value!r}")
+            f"more, or None for no penalty; got {value!r}")
     if value == 0.0:
         return None
     if mode != "pawley":
@@ -159,11 +159,11 @@ def fit_under_penalty(ref: Refinement, data: PatternData, weight: float, *,
         claim = ref._hold_project()
         try:
             first, free = _preparatory(ref, data, plan, window, staged, cancel, "first")
-            chi2 = _chi2(free)
+            chi2, total = _chi2(free), first._model.pawley_intensity_sum()
             under, penalised = _preparatory(
                 ref, data, plan, window, staged, cancel, "penalised",
                 dict(intensity_penalty=weight * chi2,
-                     intensity_sum=first._model.pawley_intensity_sum()))
+                     intensity_sum=total))
         except RefinementCancelled as exc:
             # the copies' stages are not the caller's, whose state never moved
             raise RefinementCancelled(str(exc), stage=exc.stage,
@@ -178,8 +178,8 @@ def fit_under_penalty(ref: Refinement, data: PatternData, weight: float, *,
             raise
         ref._penalty_stages = [*free.stages, *penalised.stages]
         result.pawley_intensity_penalty = PawleyIntensityPenalty(
-            weight=weight, chi2_free=chi2, penalised_status=penalised.status,
-            held=held)
+            weight=weight, chi2_free=chi2, intensity_sum_free=total,
+            free_status=free.status, penalised_status=penalised.status, held=held)
         if recorder is not None:
             recorder.write_summary(result)
         return result

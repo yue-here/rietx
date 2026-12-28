@@ -772,7 +772,6 @@ OTHER_RECORD_FIELDS: frozenset[str] = frozenset({
     "rietx.schemas.results.RefinementResult.parametric_equations",
     "rietx.schemas.results.RefinementResult.parametric_form",
     "rietx.schemas.results.RefinementResult.parametric_form_joint",
-    "rietx.schemas.results.RefinementResult.pawley_intensity_penalty",
     "rietx.schemas.results.RefinementResult.phase_agreement",
     "rietx.schemas.results.RefinementResult.provenance",
     "rietx.schemas.results.RefinementResult.radiation",
@@ -6798,6 +6797,15 @@ ROWS: tuple[Row, ...] = (
         evidence=("opt-in: Geometry.mu_r/mu_t or capillary_radius_mm/thickness_mm, default None "
                   "(off); choosing flat_plate_transmission applies sec theta; Rouse et al. (1970) "
                   "Acta Cryst. A26, 682 (docstring)")),
+    Row("rietx.schemas.results.RefinementResult.pawley_intensity_penalty", "action", tier="caller",
+        ambiguity=1,
+        evidence=("only on a fit whose caller gave a weight (WP-2368). The penalty is scaled by the "
+                  "first fit's chi2 and sum of squared intensities (Wright 2004, Z. Kristallogr. 219, "
+                  "791, p.794), and the background it finds is held for the answer, with no penalty "
+                  "on it: left on, w = 0.3 moved simulated cells by a median 3.2 esd. "
+                  "Wright instead keeps the background's correlations in the matrix he reports "
+                  "(p.795), so the answer's intensity esds are too small, which the field's help, "
+                  "the type and the manual state; held names every parameter")),
     Row("rietx.schemas.results.RefinementResult.fit_range", "action", tier="caller", ambiguity=1,
         evidence=("restates the caller's own act (WP-2075, #1219): two_theta_limits or d_limits handed to "
                   "fit and PatternData.excluded_regions, both off by default; n_fitted and "
@@ -16123,7 +16131,8 @@ ROWS: tuple[Row, ...] = (
                   "weight: no source has a rule for it (Wright 2004, Z. Kristallogr. 219, 791, "
                   "p.794, 'supplied by the user'; TOPAS's wiki macro is off unless written; "
                   "docs/practice.md § The background in a structure-free fit), and no one weight "
-                  "suits every pattern (WP-2368)")),
+                  "suits every pattern (WP-2368). The tier covers that choice alone: what a "
+                  "given weight sets off is RefinementResult.pawley_intensity_penalty's row")),
     Row("rietx.refine.Refinement.run_stage:mode", "default", tier=2, ambiguity=1, value=None,
         evidence=("None continues the Refinement's current mode (the last fit, run_stage or "
                   "checkout set it), 'rietveld' on a fresh one: GSAS-II LeBail False, checked"
