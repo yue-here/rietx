@@ -33,8 +33,8 @@ from tests.test_gui_inventory_browser import (  # noqa: E402
     _picture,
     _run_answered,
     _serve,
-    _wait_idle,
     _until,
+    _wait_idle,
     browser,  # noqa: F401 - the shared fixture
 )
 from tests.test_gui_server import _packed  # noqa: E402
