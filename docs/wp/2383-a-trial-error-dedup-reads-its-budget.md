@@ -40,6 +40,7 @@ A trial_error unit stops within seconds of its budget even when one base's dedup
 - [x] Tests: a unit cut inside its dedup stops within one dedup step of its budget, with the margin stated (a pass margin under 10× is a load sensor, `tests/CLAUDE.md` § Budgets in tests). *(2026-12-22: counted, not timed, 54 lattices against 2 010.)*
 - [x] The ranking's own dedup, met by a unit cut while scoring, takes the same stop (found here).
 - [x] Mike's two answers of 2026-12-22 on #1059: a unit whose last pass finished is complete, and `dichotomy`'s pass stays as it is, with a capped unit's cause read before it. *(2026-12-28.)*
+- [x] A finished search that runs in-loop passes compared cell by cell, since `tests.unit_replay` holds none. *(2026-12-28.)*
 - [x] Skill: none expected, since the change only makes a stop arrive sooner. *(None added.)*
 
 ## Acceptance
@@ -67,7 +68,7 @@ A trial_error unit stops within seconds of its budget even when one base's dedup
 
   **The same defect in `trial_error`, fixed with it.** Under his first answer a unit cut at its row cap can pass its budget in its last pass, and would have been filed under the clock. `engines.UnitSearch`, what the two loops now return, records whether the clock cut the unit where that happened. `svd` has no size cap.
 
-  **Merged** main at `fab5fd156a`. #2660 carries the `svd` completeness fix, so this branch's copy, its test and its release-note sentence are gone.
+  **Merged** main at `d28b1a59dc`. The seconds and digests below were read against `fab5fd156a`; no engine changed between the two. #2660 carries the `svd` completeness fix, so this branch's copy, its test and its release-note sentence are gone.
 
   **Measured** (Windows, Python 3.12, `[dev]`, one BLAS thread, CPU clock, loaded machine; both trees side by side). Bethanechol set F, manual mode, trial_error's monoclinic unit, with the budget made to expire at one fixed point of the work.
 
@@ -78,7 +79,18 @@ A trial_error unit stops within seconds of its budget even when one base's dedup
 
   The table below cut a later pass of the same unit, over 12 161 raw cells, on a Mac. Its harvest is the same on this main.
 
-  @@GATES@@
+  **A finished search is unchanged, by three comparisons of main with the branch.**
+  - `tests.unit_replay`: all 22 units give the same digest, candidate count and completeness. Each of them removes duplicates once, in the ranking, so none reaches the pass this WP changed. The next two do.
+  - Set F's list searched as orthorhombic (trial_error, manual mode's limits) runs 11 passes and finishes in 45 CPU s. After every pass the kept cells are the same bits: metric, covariance, cell, line count, χ² and centring, in order. So is the final ranked list of 60 (digest `726715ecf06a`), complete on both.
+  - Set F's monoclinic unit, the first 10 passes, up to 12 161 raw cells: the same digest of the kept cells after each.
+
+  The monoclinic unit was also started with no limit, and **was stopped before its end** after more than two hours, at 54 passes on each tree. Only counts were read there, cells in and lattices kept, and they agree on all 54. The last pass took in 37 844, kept 13 485 and ran 240 s. That this unit's finished answer is unchanged is therefore inferred and not observed.
+
+  **Gates** (Windows, Python 3.12, `[dev]`). On main at `d28b1a59dc` merged in: the fast indexing, extinction, audit, docs, name and portability files, 1 311 passed, 3 skipped. `tests/test_acceptance_indexing.py` 45 passed in 18 min, 6 workers, run alone. CI's lint steps pass, Vale with 0 errors. On `fab5fd156a`: the 8 slow rows of `tests/test_indexing_engines.py` passed. The full fast suite was left to CI. Two tests are new here since the last entry and one is gone to main; none is a new skip. `tests.reader_output` is unchanged and `tests.audit_delta` lists no row, so no generality review was due.
+
+  **Review.** `/code-review high --fix` found nothing. Each new assertion was seen to fail with its change undone.
+
+  **Beside PR #2667** (WP-2007, open): both edit `engines.py`, in different places, and a trial merge is clean.
 
   **Not done.** The passes' own cost is WP-2415's. Whether `svd`'s cut *retry* leaves the unit complete is open with Mike in WP-2007.
 
