@@ -94,7 +94,7 @@ A person who types a cell in nanometres now gets their fit back in half a second
 program worked for ever on a list of bonds, angles and torsions with billions of rows, and
 filled the memory. The result says how many rows it left out and why, and so does the CIF. The
 picture of such a structure had the same fault and is cured the same way. No structure in the
-test data loses a row, and nothing new judges whether a cell is right. PR #NNNN.
+test data loses a row, and nothing new judges whether a cell is right. PR #2682.
 
 **Done.** `model/geometry._phase_items` finds and counts every neighbour first. A listing past the
 phase's room (`_room`) is left out, with a note that opens "too many to list". The gate before the
