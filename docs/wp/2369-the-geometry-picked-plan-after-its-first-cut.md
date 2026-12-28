@@ -1,6 +1,6 @@
 # WP-2369 — The geometry-picked plan after its first cut: joint fits, importers and the open questions
 
-Milestone: generality · Status: 🔄 2026-12-26 — items 4, 5, 7 and K = 0.99 are closed and item 2 is down to one question for the maintainer; a joint fit of mixed geometries routes each pattern's position correction, issue #1555 is settled, and item 8 is ruled and built (2026-12-26); 2026-12-22 — a joint fit records `instrument_at_defaults` per pattern (PR #2258), and a value moved through a tie is no longer listed there (PR #2267); 2026-12-24 — items 3, 9 and 10 closed; left: the rulings on the recipe reader's geometry and on the import form's anode
+Milestone: generality · Status: 🔄 2026-12-28 — claimed by @yue-here: the import form's anode for a capillary, ruled 2026-12-28. Items 3, 4, 5, 7, 9 and 10, item 8, K = 0.99 and issue #1555 are closed; left: the recipe reader's geometry (item 2), the landing page's figure, and the approval of `SPECIMEN_DISPLACEMENT_HELD`
 Track: The audits
 Depends on: —
 Priority: P2 2026-12-13 — the leftovers of a P2 WP (2015): a joint fit of Bragg-Brentano histograms on the default plan still holds the specimen displacement and nothing says so, on a path few fits run; three items wait on a ruling
