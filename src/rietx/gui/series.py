@@ -21,7 +21,8 @@ from whatever the user has already got right — while ``carry``/``refit``/
 live.  ``carry`` is a *control*, not a tuning knob (WP-0505 measured that
 carrying everything costs 838 iterations against 904 for a narrower glob, with
 identical Rwp), and :data:`CARRY_HELP` is that sentence where the editor can
-show it.
+show it.  The models do not hold the user's ties and variables, so
+:func:`constraints_of` declares those again on every pattern (WP-2430).
 
 **The disagreement between the two chains is read off the series' record.**
 ``SeriesResult.direction_gaps`` holds every path's gap at every pattern in
@@ -90,12 +91,24 @@ DEFAULTS: dict[str, Any] = {
 #: order it lists them (round 12, call 27: a series frees or holds a whole
 #: cell or background, never one value of it).  ``{i}`` is a phase's place,
 #: and each glob is what an unticked group puts in ``Declaration.held``.
+#: A path a plan frees that no group here names has a row of its own
+#: (:func:`refined_groups`), so the list leaves nothing out.
 REFINED_GROUPS: tuple[tuple[str, str], ...] = (
     ("phases.{i}.scale", "{phase} scale"),
     ("phases.{i}.cell.*", "{phase} cell"),
+    ("phases.{i}.atoms.*", "{phase} atoms"),
+    ("phases.{i}.rigid_bodies.*", "{phase} rigid bodies"),
+    ("phases.{i}.distortion_modes.*", "{phase} distortion modes"),
+    ("phases.{i}.*_size", "{phase} size"),
+    ("phases.{i}.*_strain", "{phase} strain"),
+    ("phases.{i}.microstrain.*", "{phase} anisotropic strain"),
+    ("phases.{i}.texture.*", "{phase} texture"),
     ("instrument.background.*", "Background"),
     ("instrument.zero_shift", "Zero shift"),
     ("instrument.profile.*", "Profile"),
+    ("instrument.geometry.axial_*", "Axial divergence"),
+    ("instrument.geometry.surface_roughness.*", "Surface roughness"),
+    ("vars.*", "User variables"),
 )
 
 
@@ -487,37 +500,89 @@ def _where_kept_counts_began(ref) -> dict[str, tuple[float, float, float]]:
     return out
 
 
-def refined_groups(rows: list, phase_names: list[str], frees: list[str],
+def refined_groups(rows: list, phase_names: list[str], frees: set[str],
                    held: list[str]) -> list[dict]:
     """The Patterns step's "Refined in each pattern" list (WP-2243 task 10).
 
-    One row per :data:`REFINED_GROUPS` entry, phases expanded, that the plan
-    frees: a group none of whose refinable parameters a stage's ``turn_on``
-    names (``frees``) is left out, since its tick could change nothing.
-    ``members`` are those parameters' last words (``a``, ``c``, ``u``), and
-    ``held`` says every member is matched by a glob of the setup's held list,
-    which is what an unticked row means and what the run will hold, whether
-    the glob is the group's own or a wider one a client sent.  ``rows`` are
-    :class:`~rietx.refine.ParameterRow`\\ s, so a locked, tied or mode-fixed
-    parameter (a Le Bail phase's scale) is no member.
+    One row per :data:`REFINED_GROUPS` entry, phases expanded, that the run
+    moves, then a row for each freed parameter no group names.  ``frees`` are
+    the paths the plan's stages free, as ``GuiSession.plan_resolve`` finds them
+    with the table's own verb, so a fixed, locked, tied or mode-fixed parameter
+    (a Le Bail phase's scale) is no member, and a group with nothing in it has
+    no row, since its tick could change nothing.
+
+    ``members`` are the freed parameters by the last words of their paths
+    (``a``, ``c``, ``u``), and ``held`` says every one is matched by a glob of
+    the setup's held list, which is what an unticked row means and what the
+    run will hold, whether the glob is the group's own or a wider one a client
+    sent.  ``follows`` are the group's values tied by the user to something the
+    run frees: they move with it, so they are listed, and a group of nothing
+    else has nothing to tick.
     """
     from fnmatch import fnmatchcase
 
-    free = [row.path for row in rows if row.refinable
-            and any(fnmatchcase(row.path, g) for g in frees)]
-    # each phase's groups together, then the instrument's (the prototype's order)
+    from ..help import help_for
+
+    by_path = {row.path: row for row in rows}
     named = [(glob.format(i=i), label.format(phase=name))
              for i, name in enumerate(phase_names)
              for glob, label in REFINED_GROUPS if "{i}" in glob]
     named += [(glob, label) for glob, label in REFINED_GROUPS if "{i}" not in glob]
+
+    def moves(path: str) -> bool:
+        row = by_path.get(path)
+        if row is None or row.tie is None:
+            return path in frees
+        return any(moves(source) for source in row.tie.sources)
+
+    moving = [row.path for row in rows if row.path in frees
+              or (row.tie is not None and row.tie.user and moves(row.path))]
+
+    def alone(path: str) -> tuple[str, str]:
+        """The row of a freed path no group names, by its help title."""
+        entry = help_for(path)
+        title = path if entry is None else entry.title
+        i = path.split(".")[1] if path.startswith("phases.") else None
+        return path, title if i is None else f"{phase_names[int(i)]} {title.lower()}"
+
+    group_of = {path: next((g for g in named if fnmatchcase(path, g[0])), None)
+                or alone(path) for path in moving}
+    # each phase's groups together, then the instrument's (the prototype's order)
+    order = {g: k for k, g in enumerate(named)}
+    groups = sorted(dict.fromkeys(group_of.values()), key=lambda g: order.get(g, len(order)))
+
+    def leaf(path: str) -> str:
+        """``a`` of a cell, ``Cu biso`` of the atoms: what the group adds."""
+        stem = group_of[path][0].partition("*")[0]
+        rest = path[len(stem):] if stem.endswith(".") else path.rsplit(".", 1)[-1]
+        return rest.replace(".", " ")
+
+    def called(path: str) -> str:
+        """A tie's source as a reader knows it: ``CuCr2O4 scale``."""
+        if path.startswith("vars."):
+            return path.removeprefix("vars.")
+        if path not in group_of:
+            return path
+        glob, label = group_of[path]
+        return f"{label} {leaf(path)}" if "*" in glob else label
+
+    def rule(tie) -> str:
+        """The right-hand side of a user's tie, ``0.1 × CuCr2O4 scale``."""
+        if tie.expression is not None:
+            return tie.expression
+        terms = [called(p) if c == 1 else f"{c:g} × {called(p)}" for p, c in tie.terms]
+        return " + ".join(terms + ([f"{tie.const:g}"] if tie.const else []))
+
     out = []
-    for glob, label in named:
-        members = [path for path in free if fnmatchcase(path, glob)]
-        if members:
-            out.append({"glob": glob, "label": label,
-                        "members": [path.rsplit(".", 1)[-1] for path in members],
-                        "held": all(any(fnmatchcase(path, h) for h in held)
-                                    for path in members)})
+    for group in groups:
+        paths = [path for path in moving if group_of[path] == group]
+        free = [path for path in paths if path in frees]
+        out.append({
+            "glob": group[0], "label": group[1], "members": [leaf(p) for p in free],
+            "held": bool(free) and all(any(fnmatchcase(p, h) for h in held) for p in free),
+            "follows": [{"member": leaf(p), "rule": rule(by_path[p].tie),
+                         "sources": [called(q) for q in by_path[p].tie.sources]}
+                        for p in paths if p not in frees]})
     return out
 
 

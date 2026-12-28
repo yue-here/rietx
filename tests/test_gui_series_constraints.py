@@ -18,11 +18,15 @@ from rietx.gui.series import constraints_of
 from rietx.gui.session import GuiSession
 from rietx.refine import replay
 from rietx.sequential import SequentialRefinement
+from rietx.strategy.staged import PLAN_PRESETS
 from rietx.viz.plots import plot_result
 from tests.test_sequential import _B_START, B_DOF, B_X, _coordinate_plan, _start_models
 from tests.test_sequential import thermal_patterns as thermal_patterns  # a fixture
 from tests.test_site_multiplicity_kept import ALL, _refined_split_pair, _rwp
 from tests.test_site_multiplicity_kept import truth as truth  # a fixture
+
+#: one worker, since the project is one fit shared
+pytestmark = pytest.mark.xdist_group("gui-series-told")
 
 DATA = Path(__file__).parent / "data" / "seqrefine_cucr2o4"
 OUT = Path(__file__).parent / "output"
@@ -33,11 +37,9 @@ PLAN = {"stages": [
     {"name": "cell", "turn_on": ["phases.*.cell.*", "vars.*"]}]}
 
 
-@pytest.fixture(scope="module")
-def told(tmp_path_factory):
-    """A project whose fit was told four things: a tied scale, a displacement
+def told_session(root) -> GuiSession:
+    """A session on a project whose fit was told four things: a tied scale, a displacement
     that follows a variable, a variable held at a value, and a fixed cell edge."""
-    root = tmp_path_factory.mktemp("series-told")
     structure = rx.Structure(phases=[
         structure_from_cif(DATA / f"{name}.cif", phase_name=name).phases[0]
         for name in ("CuCr2O4", "CuO")])
@@ -60,6 +62,12 @@ def told(tmp_path_factory):
                              filename=f"OH_{k}.fxye") for k in ("00", "04")]
     session.series_put({"patterns": [{"upload": u["upload"]} for u in staged]})
     _run(session, "fit")
+    return session
+
+
+@pytest.fixture(scope="module")
+def told(tmp_path_factory):
+    session = told_session(tmp_path_factory.mktemp("series-told"))
     try:
         yield session
     finally:
@@ -112,6 +120,66 @@ def test_what_a_single_fit_was_told_holds_in_its_series(told, seeded):
                     two_theta_limits=(8.0, 11.0))
     # the project's own registers are not the series'
     assert set(ref._ties) == {"phases.0.atoms.Cu.biso", "phases.0.atoms.O.biso", SCALES[1]}
+
+
+def _rows(session):
+    return {g["glob"]: g for g in session.series()["refined"]}
+
+
+def test_the_list_is_what_the_run_frees(told):
+    """A fixed value has no row to tick, and a tied one says what it follows."""
+    rows = _rows(told)
+    assert rows["phases.0.cell.*"]["members"] == ["a", "b"]     # c is fixed
+    tied = rows[SCALES[1]]
+    assert tied["members"] == [] and tied["held"] is False
+    assert tied["follows"] == [{"member": "scale", "rule": "0.1 × CuCr2O4 scale",
+                                "sources": ["CuCr2O4 scale"]}]
+    # a follower of a fixed variable moves on no pattern, so it is not listed
+    assert [f["member"] for f in rows["phases.0.atoms.*"]["follows"]] == ["Cu biso"]
+    assert rows["vars.*"]["members"] == ["b_cu"]
+
+
+@pytest.mark.parametrize("preset", sorted(PLAN_PRESETS))
+def test_every_freed_parameter_is_in_one_row(told, preset):
+    was = told.project.doc.plan
+    told.plan_put({"preset": preset})
+    try:
+        freed = [p for s in told.plan_resolve()["stages"] for p in s["frees"]]
+        rows = told.series()["refined"]
+        assert sum(len(g["members"]) for g in rows) == len(set(freed)) > 0
+        assert len({g["glob"] for g in rows}) == len(rows)
+    finally:
+        told.plan_put({"plan": was.model_dump(mode="json")})
+
+
+def test_an_unticked_group_since_tied_does_not_stop_the_run(told):
+    """The run would refuse a fixed setting on a tied path, on every pattern."""
+    told._series_first = None
+    told.series_put({"held": [SCALES[1], "phases.1.cell.*"]})
+    try:
+        setup = told.series()
+        assert setup["held_unmatched"] == [SCALES[1]]
+        assert _rows(told)["phases.1.cell.*"]["held"] is True
+        _run(told, "series")
+        a = told.project.refinement.structure.phases[1].cell.a.value
+        runner = told._series_run["runner"]
+        assert [s.phases[1].cell.a.value for s in runner.fitted_structures] == [a, a]
+    finally:
+        told.series_put({"held": []})
+
+
+def test_the_page_is_told_what_a_series_starts_from(told):
+    ref = told.project.refinement
+    start = told.series()["starts_from"]
+    assert start.pop("rwp") == pytest.approx(ref.result_.statistics.rwp, rel=1e-4)
+    assert start.pop("fixed") >= 1
+    assert start == {"pattern": "OH_00", "changed": False, "ties": 3, "variables": 2}
+    head = ref._head_id
+    ref.set_vary("phases.0.cell.a", None)       # a setting moves no value
+    assert told.series()["starts_from"]["changed"] is False
+    ref.set_values({"phases.0.cell.a": 6.0})
+    assert told.series()["starts_from"]["changed"] is True
+    ref.checkout(head)
 
 
 def test_an_untold_fit_adds_no_hook():

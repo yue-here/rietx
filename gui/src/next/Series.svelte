@@ -50,7 +50,7 @@
   import { onMount, untrack } from "svelte";
 
   import { api } from "../api";
-  import { asRequest, groupNote, heldAfter, sortByX, type RefinedGroup, type SeriesEntry,
+  import { asRequest, groupNote, heldAfter, sortByX, type FirstFit, type RefinedGroup, type SeriesEntry,
            type SeriesPattern, type SeriesSetup } from "../lib/series";
   import { stageProgress, type EngineEvent, type RunState } from "../lib/stream";
   import type { Step } from "../lib/workflows";
@@ -79,7 +79,8 @@
   import { defaultPlotted, type TrendsView } from "./seriestrends";
   import { escapeDrops } from "../lib/typedbox";
   import {
-    fittingLine, modelText, planText, rangeText, seeds, startedFromAt, walkStart, warningsText,
+    fittingLine, keepsText, modelText, planText, rangeText, seeds, startText, startedFromAt, walkStart,
+    warningsText,
   } from "./seriesfirst";
 
   let {
@@ -576,14 +577,18 @@
   }
 
   /** The call the Console shows for a run, in the package's words. */
+  const told = $derived(!!(setup?.starts_from?.ties || setup?.starts_from?.variables));
+  const IMPORT_TOLD = "from rietx.gui.series import constraints_of; ";
   function callText(): string {
     const x = setup?.has_x ? `x=[...], x_label=${JSON.stringify(axis)}, ` : "";
     // the globs the run declares: never one it drops (`held_unmatched`)
     const held = (heldAsked ?? settings?.held ?? [])
       .filter((g) => !setup?.held_unmatched?.includes(g));
     const declare = held.length ? `declare=rx.Declaration(held=${JSON.stringify(held)}), ` : "";
-    return `rx.refine_sequential(patterns, structure, instrument, ${x}`
-      + `carry=${JSON.stringify(settings?.carry ?? ["*"])}, ${declare}`
+    // the ties and variables the models do not hold (WP-2430)
+    const constrain = told ? `constrain=constraints_of(${ffDone ? "first" : "p.refinement"}), ` : "";
+    return `${told ? IMPORT_TOLD : ""}rx.refine_sequential(patterns, structure, instrument, ${x}`
+      + `carry=${JSON.stringify(settings?.carry ?? ["*"])}, ${declare}${constrain}`
       + `direction=${JSON.stringify(settings?.direction ?? "forward")}, labels=[...], ${protocolArgs()}`
       + `${settings?.refit === "stages" ? ", staged=True" : ""})`;
   }
@@ -623,8 +628,9 @@
     failure = "";
     choose("staged", ffAt);
     try {
+      const made = "rx.Refinement(p.refinement.structure, p.refinement.instrument)";
       await onrun({ kind: "series_first" },
-        "rx.Refinement(p.refinement.structure, p.refinement.instrument)"
+        (told ? `${IMPORT_TOLD}first = ${made}; constraints_of(p.refinement)(${ffAt}, first); first` : made)
         + `.fit(patterns[${ffAt}], ${protocolArgs()})`, null);
     } catch (error) {
       failure = (error as Error).message;
@@ -857,6 +863,15 @@
   <span class="named" title={pathName(path, a)}>{#if n.owner}<span class="owner">{n.owner}</span>{" "}{/if}<span>{n.rest}</span></span>
 {/snippet}
 
+<!-- where the values come from, and what comes along beside them (WP-2430) -->
+{#snippet startsFrom(first: FirstFit | null)}
+  {#if setup?.starts_from}
+    {@const keeps = keepsText(setup.starts_from)}
+    {startText(setup.starts_from, first)}
+    {#if keeps}<span class="muted keeps">{keeps}</span>{/if}
+  {/if}
+{/snippet}
+
 <div class="steppane">
   {#if !steps[step]?.built}
     <div class="body" bind:this={body}><p class="box">{steps[step]?.body}</p></div>
@@ -936,6 +951,12 @@
         <p class="muted empty">No patterns yet.</p>
       {/if}
       <h3>Walk</h3>
+      {#if setup?.starts_from}
+        <div class="field starts">
+          <span class="label">Starts from</span>
+          <span>{@render startsFrom(ff)}</span>
+        </div>
+      {/if}
       <div class="field">
         <span class="label">Axis</span>
         <input class="axis" value={axis} disabled={!editable} aria-label="What the series coordinate is called"
@@ -960,12 +981,14 @@
         <table class="free">
           <tbody>
             {#each setup.refined as g (g.glob)}
-              <tr class:off={!editable} onclick={(ev) => {
-                if (editable && !(ev.target as HTMLElement).closest("input")) setRefined(g, isHeld(g)); }}>
-                <td class="ck"><input type="checkbox" checked={!isHeld(g)} disabled={!editable}
+              <!-- a group that only follows a tie has nothing to tick -->
+              {@const own = g.members.length > 0}
+              <tr class:off={!editable} class:tied={!own} onclick={(ev) => {
+                if (own && editable && !(ev.target as HTMLElement).closest("input")) setRefined(g, isHeld(g)); }}>
+                <td class="ck">{#if own}<input type="checkbox" checked={!isHeld(g)} disabled={!editable}
                   aria-label="Refine {g.label} in each pattern"
                   onchange={(ev) => setRefined(g, ev.currentTarget.checked)}
-                  title={isHeld(g) ? `Refine ${g.label} in each pattern` : `Hold ${g.label} in every pattern`} /></td>
+                  title={isHeld(g) ? `Refine ${g.label} in each pattern` : `Hold ${g.label} in every pattern`} />{/if}</td>
                 <td>{g.label}</td>
                 <td class="muted">{groupNote(g)}</td>
               </tr>
@@ -1024,6 +1047,9 @@
       {:else}
         <h3>First fit<span class="nt">{ffPattern.label}{#if ffPattern.x != null}{" "}at {coordText(ffPattern.x, axis)}{/if}</span></h3>
         <dl class="kv">
+          {#if setup?.starts_from}
+            <dt>Starts from</dt><dd>{@render startsFrom(null)}</dd>
+          {/if}
           <dt>Model</dt><dd>{modelText(ff?.phases ?? [], setup?.protocol.mode ?? "rietveld", ff?.intensities)}</dd>
           <dt>Plan</dt><dd>{planText(ff?.plan ?? null, setup?.protocol.n_stages ?? 0)}</dd>
           <dt>2θ</dt><dd>{rangeText(ff?.limits ?? null)}</dd>
@@ -1319,6 +1345,16 @@
     color: var(--muted);
   }
 
+  /* its second line sits under the first, clear of the label */
+  .field.starts {
+    flex-wrap: nowrap;
+    align-items: baseline;
+  }
+
+  .keeps {
+    display: block;
+  }
+
   /* as wide as the carried-over globs' box, so "Temperature (K)" shows whole */
   input.axis {
     width: 20ch;
@@ -1347,7 +1383,8 @@
     cursor: pointer;
   }
 
-  .free tr.off {
+  .free tr.off,
+  .free tr.tied {
     cursor: default;
   }
 

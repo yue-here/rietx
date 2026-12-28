@@ -215,6 +215,29 @@ describe("the Patterns step", () => {
     expect([...document.querySelectorAll<HTMLInputElement>("table.free input")][3].checked).toBe(true);
   });
 
+  it("says what the series starts from, and gives a tied group nothing to tick (WP-2430)", async () => {
+    stored = { ...setupOf([pattern("OH_00", 6), pattern("OH_04", 16)]),
+      refined: [
+        { glob: "phases.0.scale", label: "CuCr2O4 scale", members: ["scale"], held: false },
+        { glob: "phases.1.scale", label: "CuO scale", members: [], held: false,
+          follows: [{ member: "scale", rule: "0.1 × CuCr2O4 scale", sources: ["CuCr2O4 scale"] }] }],
+      starts_from: { pattern: "OH_00", rwp: 0.4703, changed: false, ties: 1, variables: 0, fixed: 0 } };
+    await boot();
+    expect(text(document.querySelector(".starts"))).toMatch(
+      /^Starts from\s+your last fit of OH_00, Rwp 47.03 %\s+with 1 tie$/);
+    const rows = [...document.querySelectorAll("table.free tbody tr")];
+    expect(rows.map((r) => r.querySelectorAll("input").length)).toEqual([1, 0]);
+    expect(text(rows[1])).toMatch(/CuO scale\s*= 0.1 × CuCr2O4 scale/);
+    (rows[1].children[1] as HTMLElement).click();
+    await settle();
+    expect(putSeries).not.toHaveBeenCalled();
+    // the Python call the Console shows declares the tie as the run does
+    button("Run series").click();
+    await settle();
+    expect(runs[0][1]).toContain("from rietx.gui.series import constraints_of; rx.refine_sequential(");
+    expect(runs[0][1]).toContain("constrain=constraints_of(p.refinement), ");
+  });
+
   it("builds a second tick on the first while the first is on the wire, and reverts a refused one", async () => {
     const groups = (held: string[]) => [
       { glob: "instrument.zero_shift", label: "Zero shift", members: ["zero_shift"] },

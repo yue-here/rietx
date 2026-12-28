@@ -4370,14 +4370,16 @@ class GuiSession:
             "excluded_regions": [list(r) for r in p.doc.excluded_regions],
             # the plan as the Console's line for the run passes it
             "plan_arg": "p.doc.plan" if p.doc.plan is not None else json.dumps(preset)}
-        # what each later pattern refines, by group (WP-2243 task 10)
+        # what each pattern refines, by group (WP-2243 task 10): the paths the
+        # plan's stages free, asked of the table a fit builds (WP-2430)
         payload["refined"] = series_mod.refined_groups(
             p.parameters(), [ph.name for ph in p.refinement.structure.phases],
-            [g for stage in plan.run_stages() for g in stage.turn_on],
+            {path for stage in self.plan_resolve()["stages"] for path in stage["frees"]},
             self._series.held)
         # a held glob this model has no parameter for, which the run drops
         payload["held_unmatched"] = self._series_held(p)[1]
         return {**payload, "first_fit": self._first_fit_payload(p, preset),
+                "starts_from": self._series_start(p),
                 "agreement": self._series_agreement(p),
                 "header_withheld": self._header_note(),
                 # the staged list or walk is not the one the last run used
@@ -4390,16 +4392,42 @@ class GuiSession:
                 # whole, or ``None`` when it was or none was saved
                 "saved_note": self._series_note}
 
+    def _series_start(self, p: Project) -> dict:
+        """What the First fit starts from, and a series with no first fit
+        (WP-2430): the project's model as it stands.
+
+        ``rwp`` is the last fit's on the way to the head, ``None`` before any,
+        and ``changed`` says a value or the model moved since, so that fit no
+        longer describes the start.  ``ties``, ``variables`` and ``fixed`` count
+        what comes along beside the values: the user's ties and named
+        variables (:func:`rietx.gui.series.constraints_of`), and the values
+        set not to refine.
+        """
+        ref = p.refinement
+        tree, rows = ref.history, p.parameters()
+        fit = tree._fit_behind(ref._head_id)
+        last = fit or next((n for n in reversed(tree.lineage(ref._head_id))
+                            if n.metrics.statistics is not None), None)
+        return {"pattern": Path(p.doc.patterns[0].filename).stem,
+                "rwp": None if last is None else last.metrics.statistics.rwp,
+                "changed": last is not None and fit is None,
+                "ties": sum(r.tie is not None and r.tie.user for r in rows),
+                "variables": len(ref._variables),
+                "fixed": sum(r.vary is False and r.tie is None and not r.locked
+                             for r in rows)}
+
     def _series_held(self, p: Project) -> tuple[list[str], list[str]]:
         """The staged held globs the run declares, and those it drops.
 
         A glob matching no parameter of the working model (an unticked group
         of a phase since deleted) is dropped rather than passed, since the
         series call raises on an unknown literal path and one stale glob
-        would refuse the whole run.  :meth:`series` names the dropped ones
+        would refuse the whole run.  A glob every parameter of which is tied
+        is dropped for the same reason: a tied value moves with its source and
+        cannot be held.  :meth:`series` names the dropped ones
         (``held_unmatched``), so the call the Console shows is the one made.
         """
-        paths = [row.path for row in p.parameters()]
+        paths = [row.path for row in p.parameters() if row.tie is None]
         kept, dropped = [], []
         for glob in self._series.held:
             (kept if any(fnmatchcase(q, glob) for q in paths) else dropped).append(glob)
