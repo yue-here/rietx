@@ -396,6 +396,70 @@ summary).
 
 ## Handover log
 
+### 2026-12-28 — closed: one stale golden re-pinned, the pictures looked at, the inbox emptied (ghostshift runner, PR #NNNN)
+
+Everything a series or a joint fit decides by itself between patterns now has a written reason, or is gone. The last
+check found one committed record that no longer matched the package. It is the long synthetic ramp with four planted events.
+Its table and its list of warnings had been overtaken by two later changes, and no test compared them. No fit was
+wrong: the values moved by less than a tenth of an esd, and they lie as close to the planted truth as before.
+
+*Done.*
+- **The golden** (`tests/data/planted_series/`). `table.csv` lacked the `carried` column of 2026-12-27.
+  `signals.json` listed `SEQUENTIAL_RESEED` on the blank frame, which that day's ruling silenced. Both are regenerated. The null
+  series' record came out identical. `test_the_full_length_series_reproduces_its_committed_signals` now compares the series
+  codes, the frames stepped over and the whole table. It fails on each old file.
+- **No other series golden pins a fitted number.** The other series tests assert planted truths, the weighed
+  round-robin compositions, or two chains against each other. Tutorial 05 was rebuilt on 2026-12-26 and 2026-12-27.
+- **Inherited emptied.** Its three entries were done on `main` or closed: the printed code line (`463c3c5ab`), the step over
+  both esds (`61540e3f8`), and the blank frame, closed by WP-2017 with nothing built.
+- **The 2026-12-24 *Next* is answered.** Tutorial 05 is rebuilt. The ladder does not climb on `max_iter`, because a plan's own budget
+  can stop a stage at a good answer. Telling the two apart takes an Rwp comparison, which Yue left to the caller on 2026-11-03 (C1).
+  `reseed_factor=2` fits that 800 K pattern, and the tutorial says so (`56f9e8636`).
+
+*Measured* (Windows, `[dev]` venv, the numpy path the fixture declares). Distances are rms over the patterns, in esds.
+"Old" is the 1e-9 stop of the committed table, rerun today. It reproduces every committed column to 0.001 esd, and the
+cell to its six printed figures (0.15 esd). So the whole move is WP-2317's stopping rule.
+
+| | patterns | old to truth | new to truth | cold fits to truth | largest move |
+|---|---|---|---|---|---|
+| cell a | 0-123 | 0.844 | 0.842 | 0.844 | 0.074 |
+| cell a | 124-247 | 2.395 | 2.400 | 2.387 | 0.044 |
+| scale | 0-123 | 0.997 | 0.996 | 0.986 | 0.028 |
+| scale | 124-247 | 3.499 | 3.500 | 3.498 | 0.014 |
+| zero shift | 0-123 | 0.838 | 0.836 | 0.839 | 0.057 |
+| zero shift | 124-247 | 1.357 | 1.354 | 1.363 | 0.040 |
+| W | 0-123 | 0.862 | 0.863 | 0.852 | 0.076 |
+| W | 124-247 | 0.380 | 0.381 | 0.377 | 0.064 |
+| background constant | 0-123 | 1.903 | 1.904 | 1.947 | 0.009 |
+| background constant | 124-247 | 0.644 | 0.644 | 0.642 | 0.004 |
+
+From pattern 124 the model lacks a phase, and from 186 it has the wrong symmetry, so those rows measure the planted misfit. Four of the
+ten distances are nearer than before. The other six are further, by at most 0.005 esd. Rule 5
+(*Arithmetic accuracy*) exempts a speed change from the pinned-number test, and this error is far under what a reader of a cell needs.
+
+*Tests.* TESTS
+
+*Review.* `/code-review high --fix`: four findings, all taken. The table check compared only 10 of 18 columns, and now
+holds Rwp, GoF and every esd to 1 %. The note to WP-2004 named the wrong code and had left out the bracket.
+The index was not yet committed. No heuristic was added, so no generality judge ran. No rulebook was edited.
+
+*Pictures.* Opened: the eight round-robin fits and their three cell trajectories, the CuCr₂O₄ ramp at the split, the thermal ramp with its
+holds, the absent and held phases, the joint ramps, and the planted series at patterns 10, 87, 150 and 200 with zooms on one peak. Each
+shows what its test says. The poor fits (Rwp 0.33 to 0.55) are the plans that free only a scale and a cell, or hold the cell on purpose. Pattern 200 shows
+the split peak under one broad calculated one, as planted.
+
+*Left with others.*
+- WP-2008: the agent run Yue deferred on 2026-11-22, for the two series demotions.
+- WP-2004: whether Mike's ruling of 2026-12-27 on the 3σ cut settles the tiers of the `SEQUENTIAL_MOMENT_*` codes that reopen with it. It is the
+  last item open on issue #1411, which stays open. The onset bracket as a field, expected by the 2026-12-14 entry, went with it.
+- The limit written on 2026-12-26 stands: a history node committed between two stages holds the value that stage ended on, so a
+  `run_stage` from there starts at it.
+
+*Settled by Claude.* The golden is re-pinned although six of those ten distances grew by up to 0.005 esd, under Rule 5. The
+alternative was to declare the 1e-9 stop in the fixture, which would no longer measure what a plain call gives.
+
+*Next.* Nothing on this WP. Mike's answer on #1411 closes that issue.
+
 ### 2026-12-27 (later) — a `carried` column, a code's patterns by label, and a guide section (ghostshift runner)
 
 Settled by Claude through the decision funnel, checked blind.

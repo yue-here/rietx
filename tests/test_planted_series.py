@@ -296,17 +296,24 @@ def _same_table(got: Path, committed: Path) -> None:
     """One table is the other: the same columns, the same words on every row,
     and each fitted value within half its esd.  Six figures round the cell by
     up to 0.15 esd in each file, and a fit may stop anywhere under a tenth of
-    an esd from its answer (``shift_over_esd_tol``).  The rung of a frame the
+    an esd from its answer (``shift_over_esd_tol``).  Rwp, GoF and each esd
+    agree to 1 %, as the ratios do: the change of stopping rule re-pinned on
+    2026-12-28 moved no esd by more than 0.21 %.  The rung of a frame the
     chain stepped over is left out, for the reason its reseed is."""
     with got.open(encoding="utf-8") as g, committed.open(encoding="utf-8") as c:
         new, old = list(csv.DictReader(g)), list(csv.DictReader(c))
     assert list(new[0]) == list(old[0])
     assert len(new) == len(old)
     for n, o in zip(new, old, strict=True):
-        words = ["index", "label", "status", "carried"]
+        words = ["index", "label", "T (K)", "status", "carried"]
         if o["carried"] == "True":
             words.append("rung")
         assert [n[w] for w in words] == [o[w] for w in words]
+        for col in ("rwp", "gof", *(f"{path}_esd" for path in TABLE_PATHS)):
+            assert bool(n[col]) == bool(o[col]), (o["label"], col)
+            if o[col]:
+                assert float(n[col]) == pytest.approx(float(o[col]), rel=1e-2), (
+                    o["label"], col)
         for path in TABLE_PATHS:
             assert bool(n[path]) == bool(o[path]), (o["label"], path)
             if o[f"{path}_esd"]:
