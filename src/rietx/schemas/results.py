@@ -854,7 +854,8 @@ class Identifiability(Base):
         of those parameters were held.
     extra_peak_absorption
         The same share for the declared sharp peaks. Empty where no parameter of
-        such a peak was free.
+        such a peak was free, or where every scale, occupancy and displacement
+        parameter was held.
     roughness_absorption
         How much of each surface roughness parameter the displacement parameters
         could imitate, and the other way round, from 0 to 1. The part that the scale
@@ -867,9 +868,9 @@ class Identifiability(Base):
         again.
     soft_modes
         The three combinations of parameters that the data holds least firmly, the
-        softest first. Empty where fewer than two free parameters change the
-        pattern, where the fit gave no covariance, and for a history step whose esds
-        could not all be worked out again.
+        softest first. A fit that gave no covariance can still have them. Empty where
+        fewer than two free parameters change the pattern, and for a history step
+        whose esds could not all be worked out again.
     exchangeability
         One row for each zero, sample offset, cell, scale, Biso or profile width
         parameter that was held, saying what could stand in for it. Empty where none
@@ -1224,11 +1225,14 @@ class AbsorptionCorrection(Base):
     mu_r
         µ times a length, with no unit. The length is the radius of a capillary or
         the thickness of a flat plate. 0 where the value could not be estimated, and
-        for a plate in transmission with no thickness given.
+        for a plate in transmission given no thickness or a ``Geometry.mu_t`` of 0,
+        which is a plate that absorbs nothing.
     mu_r_source
         ``estimated`` where rietx worked ``mu_r`` out from the composition, the
         packing and the length, or tried to. ``given`` everywhere else, a plate in
-        transmission with no thickness included.
+        transmission with no thickness included. Also ``given`` for a value that an
+        earlier fit worked out and stored on the instrument, as in a history step
+        drawn again.
     wavelength
         The wavelength of the primary emission line, in Å.
     equivalent_delta_biso
@@ -1257,7 +1261,8 @@ class AbsorptionCorrection(Base):
     intensity_fraction_of_optimal
         The intensity a plate in transmission gives, as a fraction of what the best
         thickness gives. The best is ``mu_r`` = 1. ``None`` for the other two
-        methods. A 0 beside a ``mu_r`` of 0 means that the thickness is not known.
+        methods. It is 0 where ``mu_r`` is 0. That says nothing of the specimen: the
+        thickness is not known, or the plate was declared to absorb nothing.
     """
 
     method: Literal["rouse_cylinder", "flat_plate_reflection",
@@ -1862,7 +1867,7 @@ class CellVolume(Base):
     stderr
         Its esd, in Å³, with the correlations between the cell parameters taken into
         account. ``None`` where the fit gave no covariance, where no cell parameter
-        of the phase was refined, and where one it depends on has no esd.
+        of the phase was refined, and where the data do not determine the volume.
     stderr_diagonal
         The esd with those correlations left out, in Å³. ``None`` where ``stderr``
         is. Also ``None`` where only a combination of the cell parameters was
@@ -1913,8 +1918,9 @@ class CellMassCalibration(Base):
         of the atoms.
     stderr
         The esd of ``cell_mass`` from the fit, in g/mol. It leaves out the error of
-        the weighing. ``None`` where the fit gave no covariance, and where a
-        quantity it depends on has no esd.
+        the weighing. ``None`` where the fit gave no covariance, and where the data
+        did not measure a refined quantity it depends on. A held one, such as an
+        occupancy of the standard, counts as exact.
     scale, scale_standard
         The refined scales of ``phase`` and of ``standard``.
     zmv_standard
@@ -3022,7 +3028,8 @@ class OverlapGroup(Base):
     stderr
         The esd of that sum. The esds of the separate reflections say less, because
         the split between them is not measured. ``None`` where the data does not
-        determine the sum or the fit gave no covariance.
+        determine the sum, where the fit gave no covariance, and for a history step
+        whose esds were not worked out again, as from ``rietx.replay``.
     """
 
     hkl: list[list[int]]
@@ -3821,9 +3828,11 @@ class OutsideSpan(Base):
     no null and no threshold; nothing reads them to decide anything.  "Beside
     the cut" is within :data:`~rietx.report.fit_range.CUT_WINDOW_DEG` of it.
 
-    The peak facts are a location, not a detection.  The envelope is a low
-    quantile and sits under the background, and the largest of N channels
-    exceeds any one, so a featureless span still reads several σ here.
+    The peak facts are a location, not a detection.  They are read from the
+    data less its envelope, a rolling low quantile
+    (:func:`~rietx.background.diagnostics.background_envelope`).  The envelope
+    sits under the background, and the largest of N channels exceeds any one,
+    so a featureless span still reads several σ here.
 
     ``reflections`` ignores intensity, and a declared sharp peak
     (``PeakComponent``) is not in it.  ``reflections_searched`` is approximate,
@@ -3867,9 +3876,10 @@ class OutsideSpan(Base):
         where the data outside go. ``None`` for the same reasons, read for the
         background there.
     peak_two_theta
-        The 2θ of the channel that stands highest above the background, in degrees.
+        The 2θ of the channel that stands the most σ above the low envelope of the
+        data, in degrees. The envelope lies a little under the background.
     peak_sigma
-        How far that channel stands above it, in σ. An empty span still reads
+        How far that channel stands above the envelope, in σ. An empty span still reads
         several σ, so compare it with another span rather than with a fixed limit.
     reflections
         The reflections the fitted model puts in the span or near its cut, in order
