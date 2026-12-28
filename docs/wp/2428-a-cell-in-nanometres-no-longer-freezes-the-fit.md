@@ -1,9 +1,8 @@
 # WP-2428 — A cell typed in nanometres no longer freezes the fit
 
-Milestone: unscheduled · Status: 🔄 2026-12-28
+Milestone: unscheduled · Status: ✅ 2026-12-28 — the geometry table, its CIF and the structure figure count before they list, and say what they leave out; a nanometre cell fits in half a second
 Track: What fires, and what stays silent
 Depends on: —
-Priority: P2 2026-12-28 — a fit that never returns on an ordinary typing slip, and no workaround until the slip is seen
 
 ## Goal
 
@@ -88,5 +87,57 @@ A cell in nanometres fits in about the time its right cell does, and the table o
 - SHELXL's `CONN` and CrysFML's `Allocate_Coordination_Type`, as read in `docs/practice.md`.
 
 ## Handover log
+
+### 2026-12-28 — a cell typed in nanometres fits and says what it left out
+
+A person who types a cell in nanometres now gets their fit back in half a second. Before, the
+program worked for ever on a list of bonds, angles and torsions with billions of rows, and
+filled the memory. The result says how many rows it left out and why, and so does the CIF. The
+picture of such a structure had the same fault and is cured the same way. No structure in the
+test data loses a row, and nothing new judges whether a cell is right. PR #NNNN.
+
+**Done.** `model/geometry._phase_items` finds and counts every neighbour first. A listing past the
+phase's room (`_room`) is left out, with a note that opens "too many to list". The gate before the
+search uses the atom density alone. `_room_notes` hands those notes to the CIF writer.
+`gui/structure3d._polyhedra` passes over a centre whose screen is too large.
+
+**Measured** (Windows, Python 3.12, `[dev]`, a Ryzen 3900X, other sessions running). Fits are
+rock salt under `profile_only`.
+
+| a (Å) | fit before | fit after |
+|---|---|---|
+| 1.5 | 15.7 s, 0.63 GB | 5.4 s, 0.22 GB |
+| 0.9 | stopped past 6 GB | 1.0 s, 0.17 GB |
+| 0.564 | stopped past 6 GB | 0.5 s, 0.17 GB |
+| 0.42 | stopped past 6 GB | 0.5 s, 0.17 GB |
+
+- A 43-atom and a 51-atom molecular CIF with the cell ÷ 10 fit in 1.9 s each.
+- The figure of rock salt takes 0.13 s at 0.564 Å (was 11 s) and 0.21 s at 0.42 Å (was past 6 GB).
+- 20 CIFs at 1, 0.6 and 0.45 times their cell give 60 tables. 59 are byte for byte main's. The other
+  is a molecule at 0.45, whose torsions are left out (4.7 million chains).
+- A table just inside its room takes 2-4 s (rock salt at 1.9 Å: 1.9 s, 1.6 million chains). The
+  search just inside the gate takes 1 s (0.105 Å).
+- Fast suite before the last merge of main: 28 423 passed, 655 skipped, 30 xfailed in 25 min. The 7
+  added tests (10 cases) take 1.4 s. Slow rows of the NAC, QPA round-robin and restraint files, before that merge: 31 passed, 1 warning in 109.57s (0:01:49).
+- `python -m tests.reader_output` exits 0.
+
+**What a user loses.** A cell of 1.5 Å used to return its 25 391 angles after 15 s. It is still
+listed in bonds, angles and contacts, and has no torsion. At 0.9 Å and below the fit passed 6 GB and was stopped.
+
+**Reviews.** `/code-review high` found one fault, now fixed: the CIF wrote the cut bond loop as
+if it were whole. The `generality-review` agent's verdicts, on the diff before the last commit:
+
+- *`_ROOM_BONDS_PER_ATOM`, tier 1:* `holds`. It asked for the three cases to be told apart in the
+  row and the manual, and for this file's empty decisions. Done.
+- *`_SCREEN_PAIRS`, not in the table:* `weak`, since the note did not count the centres passed over.
+  The note counts them now. `cut` gains no key: that would be a new output name.
+- *The gate before the search:* `weak`, since the note gave no count, and neither the row nor the
+  code said why the chain limit is the one used. All three are said now.
+
+**Left as they are.** The figure below 0.1 Å still fills the memory. `Refinement.geometry(request)`
+lists what is asked for. The older contact and torsion caps are still not stated in the CIF, because
+that would change the CIF of ordinary structures.
+
+**Next.** Nothing is left here. The slow suite was not started on the branch: the shift lead starts it.
 
 - **2026-12-28** — created from the shift's triage note, checked against main `9d93fe024a`.
