@@ -125,7 +125,13 @@ WP-1441 (issue #376), WP-2243 task 9 and 10, WP-2341, WP-2418.
 
   *Measured* (Windows, `[dev]` venv). CuO scale over CuCr₂O₄ scale, tied at 0.1, on
   `seqrefine_cucr2o4`: 0.156, 0.168 and 0.170 before, 0.1 on every pattern and in the First fit
-  after. MEASURED
+  after. On the old code the new ratio test and the new browser test both
+  fail. Fast suite before the second merge of main: 28609 passed, 655 skipped, 1 failed. The
+  failure was `test_gui_echo.py`, which wants each Console line under its known opening; the
+  line was changed and the file passes. On the merged tree, the GUI, series, manual and docs
+  files with the Series browser file: 1251 passed, 1 skipped. Seven browser files: 145 passed. Vitest: 1402
+  passed. Twelve tests were added in Python, 9.9 s for the eleven that run without a browser;
+  the twelfth is a skip where playwright is missing, as in CI.
 
   *Review.* `/code-review high --fix` found three faults and fixed them: ↑ ↓ on Trends and the
   Map stepped from the graph's pattern during a run; a second walk's fit with no first-walk
