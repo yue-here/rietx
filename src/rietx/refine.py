@@ -20365,6 +20365,18 @@ def _fit_range(data: PatternData, limits: tuple[float, float] | None,
 def estimate_mu_r(structure: Structure, instrument: Instrument) -> float | None:
     """Starting µR for a packed capillary, from composition and geometry.
 
+    Parameters
+    ----------
+    structure
+        The phases in the capillary. Their compositions, cells and scales set the
+        attenuation coefficient.
+    instrument
+        The instrument, whose geometry gives ``capillary_radius_mm`` and
+        ``packing_fraction`` and whose source gives the wavelength. The answer is
+        ``None`` for a geometry that is not a capillary or has no radius.
+
+    Notes
+    -----
     Combines each phase's linear attenuation coefficient — McMaster tables
     (:mod:`rietx.crystallography.attenuation`) on an X-ray source, Sears
     (1992) cross-sections (:mod:`rietx.crystallography.neutron`) on a
