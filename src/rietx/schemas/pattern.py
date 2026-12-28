@@ -112,6 +112,38 @@ class SigmaRule(Base):
 class PatternData(Base):
     """A powder pattern.
 
+    Attributes
+    ----------
+    two_theta
+        The scan angle 2θ of each point in degrees, strictly increasing. ``None`` on
+        a time-of-flight pattern.
+    tof
+        The neutron flight time of each point in µs, strictly increasing. ``None``
+        on a 2θ scan. A pattern carries one of the two axes.
+    intensity
+        The measured intensity, one value per point.
+    intensity_basis
+        On a time-of-flight pattern, ``counts`` per channel or a ``density``, counts
+        per µs. ``None`` means the file did not settle which, and a fit of a bank
+        refuses it. A 2θ scan ignores it.
+    sigma
+        The esd of each intensity, from the file. ``None`` means the file gave none,
+        and the fit then uses √max(y, 1), which is right only for raw counts.
+    nonpositive_sigma
+        What happens to a point whose ``sigma`` is zero or negative. ``exclude``
+        leaves it out of the fit, and ``poisson`` weights it by √max(y, 1).
+    excluded_regions
+        Intervals left out of the fit, ends included, each as (low, high) on the
+        pattern's own axis.
+    metadata
+        What the reader found in the file's header, as text. A fit takes no number from
+        it, and reports where the file and the model state different things.
+    diagnostics
+        What the reader repaired or noticed in the file. Empty on a clean file and
+        on a pattern built by hand.
+
+    Notes
+    -----
     Its abscissa is 2θ **or** a time of flight, never both.  Numbers out: ``x()``, ``y()``, ``sig()`` — numpy views of the abscissa,
     intensity and per-point σ; the fields themselves stay plain lists so the
     model round-trips through JSON.  ``tt()`` and ``tof_us()`` are the *typed*
