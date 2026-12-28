@@ -1,6 +1,6 @@
 # WP-2383 — trial_error's in-loop dedup reads its budget
 
-Milestone: unscheduled · Status: ✅ 2026-12-22 — both dedups a cut unit meets stop with its budget; finished units replay to their digests; PR #2465
+Milestone: unscheduled · Status: ✅ 2026-12-28 — both dedups a cut unit meets stop with its budget, and Mike's two answers are built; finished units replay to their digests; PR #2465
 Track: A long run is not one fit
 Depends on: —
 
@@ -22,7 +22,7 @@ A trial_error unit stops within seconds of its budget even when one base's dedup
 
 **What a fix must keep.** A finished search replays to its digests (`python -m tests.unit_replay`, WP-1519's harness, digests per platform). A dedup cut short must return a list the caller can still rank, and the unit must report itself incomplete, as the other cut returns do (`return found, _unit_stats(...), False`). Whether `Budget` can stand in for `cancel` in `dedup_groups`, or the loop reads the budget around the call, is this WP's first question.
 
-*Answered 2026-12-22:* it can, and it should. `Budget` gained the `__bool__` only its subclass `Deadline` had, which every `cancel=` reader asks. A read around the call would only move the cost: the ranking dedups the unit's harvest again, and an uncut list there is the whole pass a second time. With `keep` at the ranking's shortlist, the walk stops only where the rest cannot be ranked, so the list a cut unit returns is short and ranks the same.
+*Answered 2026-12-22, revised 2026-12-28:* it can, through a small token (`engines._BudgetStop`) that asks the budget and remembers having said yes, because the caller must know whether the pass was cut. A read around the call would only move the cost: the ranking dedups the unit's harvest again, and an uncut list there is the whole pass a second time. With `keep` at the ranking's shortlist, the walk stops only where the rest cannot be ranked, so the list a cut unit returns is short and ranks the same.
 
 **Siblings.** svd's in-loop dedup is the same shape. Check it with the same probe before deciding the fix covers trial_error alone.
 
@@ -39,6 +39,7 @@ A trial_error unit stops within seconds of its budget even when one base's dedup
 - [x] The same check on svd's in-loop dedup; fix it in the same change if it shows the gap. *(2026-12-22: set F's finished svd unit holds 471 candidates, so the pass never ran there; fixed all the same, since the code is the same.)*
 - [x] Tests: a unit cut inside its dedup stops within one dedup step of its budget, with the margin stated (a pass margin under 10× is a load sensor, `tests/CLAUDE.md` § Budgets in tests). *(2026-12-22: counted, not timed, 54 lattices against 2 010.)*
 - [x] The ranking's own dedup, met by a unit cut while scoring, takes the same stop (found here).
+- [x] Mike's two answers of 2026-12-22 on #1059: a unit whose last pass finished is complete, and `dichotomy`'s pass stays as it is, with a capped unit's cause read before it. *(2026-12-28.)*
 - [x] Skill: none expected, since the change only makes a stop arrive sooner. *(None added.)*
 
 ## Acceptance
@@ -55,6 +56,33 @@ A trial_error unit stops within seconds of its budget even when one base's dedup
 - WP-1924 (the budget reads and `dedup_groups(cancel=, keep=)`), WP-2110 (the measurement, `MAX_SEEN`), WP-1519 (the replay harness).
 
 ## Handover log
+
+- **2026-12-28** — PR #2465 brought up to main, with Mike's two answers built (a ghostshift runner, Windows desktop).
+
+  An indexing search that runs out of time while it removes duplicate cells now stops within a few seconds, and a search that had in fact finished no longer calls itself unfinished. A search that finishes returns what it returned before.
+
+  **Ruled by Mike**, #1059, 2026-12-22 13:15Z ("Yes to both"), <https://github.com/yue-here/rietx/issues/1059#issuecomment-7952300556>. This overturns call (1) of the entry below.
+  1. `search_complete` is `True` when the last pass finished, though the budget ran out during it. `dedup_harvest` returns whether its walk was cut, since `budget.expired()` afterwards cannot tell. The loop's own `complete` is returned, so a trial table cut at its row cap stays `False`. The ranking takes `deduped=True` where the harvest is exactly the last pass's output, or it would walk the list again with nothing reading the unit's clock.
+  2. `dichotomy`'s pass reads no budget, by his answer. Its time is in `engine_stats` as `<system>.seconds`. The defect he found beside it is fixed: a unit that stopped at `MAX_HARVEST` and passed its budget in that pass was told to raise `budget_seconds`. The cause is now read before the pass.
+
+  **The same defect in `trial_error`, fixed with it.** Under his first answer a unit cut at its row cap can pass its budget in its last pass, and would have been filed under the clock. `engines.UnitSearch`, what the two loops now return, records whether the clock cut the unit where that happened. `svd` has no size cap.
+
+  **Merged** main at `fab5fd156a`. #2660 carries the `svd` completeness fix, so this branch's copy, its test and its release-note sentence are gone.
+
+  **Measured** (Windows, Python 3.12, `[dev]`, one BLAS thread, CPU clock, loaded machine; both trees side by side). Bethanechol set F, manual mode, trial_error's monoclinic unit, with the budget made to expire at one fixed point of the work.
+
+  | Budget runs out | main: CPU s past it | branch | Ranked list |
+  |---|---|---|---|
+  | in the pass over 9 506 raw cells | 20.8 | 6.8 | digest `2f10a085` both |
+  | in scoring, 9 000 raw cells held | 22.8 | 10.0 | digest `2f10a085` both |
+
+  Main's harvest on this list has shrunk since 2026-12-22, so these seconds do not compare with the table below.
+
+  @@GATES@@
+
+  **Not done.** The passes' own cost is WP-2415's. Whether `svd`'s cut *retry* leaves the unit complete is open with Mike in WP-2007.
+
+  Next: nothing here. WP-2007's time-limit message was waiting for this PR.
 
 - **2026-12-22** — closed, PR #2465 (a ghostshift runner). It was built on PR #2242, which has since merged.
 
@@ -73,7 +101,7 @@ A trial_error unit stops within seconds of its budget even when one base's dedup
 
   **Found on the way, fixed here.** svd read `search_complete = True` when its budget expired before the last volume step's second round: 450 of 460 trials on a synthetic hexagonal list. `_search_system`'s docstring says a ladder the budget cut reports False. It broke out of the round where every other read returns.
 
-  **Settled by Claude.** (1) A unit whose last dedup completes after its budget has expired reports itself incomplete, though nothing was left to search. The grounds are DESIGN-RULES Rule 5, *Convention*: every other read of the budget in these loops does the same. (2) dichotomy is left alone. Its harvest is capped at 20 000 leaves, and its one dedup of a capped harvest took 3.5 and 6.0 CPU s on the same list, inside the "seconds" the Goal asks for.
+  **Settled by Claude.** *(Call 1 was overturned by Mike and call 2 confirmed: the entry above.)* (1) A unit whose last dedup completes after its budget has expired reports itself incomplete, though nothing was left to search. The grounds are DESIGN-RULES Rule 5, *Convention*: every other read of the budget in these loops does the same. (2) dichotomy is left alone. Its harvest is capped at 20 000 leaves, and its one dedup of a capped harvest took 3.5 and 6.0 CPU s on the same list, inside the "seconds" the Goal asks for.
 
   **Gates.** `tests.unit_replay` on macOS arm64: all 22 units of its four datasets give the base tree's digest, candidate count and completeness. svd's 7 were replayed again on the final code, with the same result. `tests/test_acceptance_indexing.py` 45 passed (781 s wall, machine loaded). The fast selection, on `b35c343c4`: 19 243 passed, 590 skipped, 31 xfailed. This WP adds 2 tests in 3 cases, all passes, no new skip. They took 8.6 s and 5.0 s in that run. The longer runs two whole hexagonal svd units, and stays fast because no slow row asks what a cut unit claims. `/code-review high --fix` found one defect, fixed: `tests/repro_1376.py --trace` wrapped the name this branch renamed. The new tests count reads and lattices and time nothing. Each fails with its change undone.
 
