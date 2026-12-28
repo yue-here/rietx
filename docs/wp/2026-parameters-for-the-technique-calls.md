@@ -1,6 +1,6 @@
 # WP-2026 — Parameters for the technique calls
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: 🔄 2026-12-28 — claimed by @yue-here
 Track: The repo's own process
 Depends on: 2024 (the format, the renderer and the gate); 2025 soft (the everyday page first)
 Priority: P3 2026-11-16 — WP-2024's format and gate are in its PR #1622
