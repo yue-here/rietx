@@ -1280,6 +1280,55 @@ def magnetic_supercell(parent: Phase, candidate=None, *, group=None,
                        ) -> SupercellStatement:
     r"""The nuclear phase of ``parent`` restated in the magnetic cell of a k.
 
+    Parameters
+    ----------
+    parent
+        The nuclear phase to restate. One with anisotropic displacements is refused.
+    candidate
+        A candidate from :func:`~.isotropy.candidates`, which brings its group and its
+        cell. Pass either this or ``group``.
+    group
+        The magnetic group's operations in the child cell, for a cell no candidate
+        covers. It needs ``transform``.
+    transform
+        The child's cell in the parent's, as a string such as ``"a,2b,c;0,0,0"``: the
+        three axes, then the origin. It goes with ``group``, and a candidate's own cell
+        takes its place.
+    k
+        The propagation vector to record beside ``group``. Nothing is computed from it,
+        and a candidate's own takes its place.
+    bns_number
+        The group's number in the Belov-Neronova-Smirnova list, as a check. One that is
+        not the group's is refused. ``None`` records the candidate's.
+    nuclear_group
+        The space group the child states. ``"parent"`` carries the parent's through, and
+        is refused where the child cell does not have that symmetry. ``"magnetic"``
+        takes the magnetic group's own, which leaves more coordinates independent.
+    magnetic_species
+        The species or atom labels that carry a moment. ``None`` is refused, except for
+        a candidate that describes a displacement.
+    ion
+        The ion whose magnetic form factor the moments use, such as ``"Mn2+"``, or a
+        mapping from species or label. Every site in ``magnetic_species`` needs one.
+    g
+        The Landé factor, as one number for every moment or as a mapping from the
+        parent's atom labels. ``None`` leaves it unset on each moment.
+    magnitude
+        The size every moment starts from, in μ_B.
+    vary
+        The refine setting of each moment. ``None`` leaves it to the plan, ``True``
+        refines it and ``False`` holds it.
+    name
+        The child phase's name. ``None`` uses the parent's name with the transform in
+        parentheses.
+    parent_cell
+        ``True`` states the child's cell through the parent's, so that a fit refines the
+        parent's cell. ``False`` gives the child six cell parameters of its own.
+        ``None`` does the second wherever the child's group has a tabulated name in
+        these axes.
+
+    Notes
+    -----
     **Two ways in, and only the first goes through** :func:`~.isotropy.candidates`.
 
     ``candidate`` is one of :func:`~.isotropy.candidates`'
