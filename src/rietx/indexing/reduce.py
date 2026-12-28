@@ -971,7 +971,8 @@ def equal_reduced_many(red_a: np.ndarray, reds_b: Sequence[np.ndarray], *,
 #: How far past :data:`CELL_EQUALITY_CHI2` one axis alone must put a pair before
 #: :func:`surely_distinct` answers for the χ² test (WP-2415).  The bound it reads
 #: is exact, so 1 would do in exact arithmetic, and the rest is room for the
-#: rounding of the computed χ².
+#: rounding of the computed χ².  Over 1.6 million pairs of four bethanechol
+#: harvests the computed χ² was never under 1.0000 times the bound.
 SCREEN_MARGIN = 2.0
 
 
@@ -987,18 +988,18 @@ def surely_distinct(mine: np.ndarray, theirs: np.ndarray) -> np.ndarray:
     :func:`_selling_gate` is that half's own first step, and a pair it stops is
     not looked at again.
 
-    The inequality needs e_k in the range of Σ.  A direction the
-    pseudo-inverse cuts is one the metric's symmetry fixes, where two vectors
-    differ by rounding, so an axis whose variance is rounding too is given a
-    floor of 1e-12 of the trace.  A NaN (no covariance, or a metric that is no
-    lattice) compares false, which asks the test or stops the gate.
+    The inequality holds for a Δ in the range of Σ, and two fits of one crystal
+    system give that: each vector lies in its own covariance's range, since both
+    come from one metric basis, and the range of a sum holds both.  A direction
+    the symmetry fixes is outside it, so an axis whose variance is rounding,
+    under 1e-12 of the trace, is not read.  A NaN (no covariance, or a metric
+    that is no lattice) compares false, which asks the test or stops the gate.
     """
     delta = mine[:6] - theirs[:, :6]
     var = mine[6:12] + theirs[:, 6:12]
-    limit = (SCREEN_MARGIN * CELL_EQUALITY_CHI2
-             * (var + 1e-12 * var.sum(axis=1, keepdims=True)))
-    return (np.any(delta * delta > limit, axis=1)
-            & ~_selling_gate(mine[12:], theirs[:, 12:]))
+    past = ((delta * delta > SCREEN_MARGIN * CELL_EQUALITY_CHI2 * var)
+            & (var > 1e-12 * var.sum(axis=1, keepdims=True)))
+    return np.any(past, axis=1) & ~_selling_gate(mine[12:], theirs[:, 12:])
 
 
 # ----------------------------------------------------------------------------

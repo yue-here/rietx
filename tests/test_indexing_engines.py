@@ -2042,6 +2042,13 @@ def test_the_stacked_dedup_groups_exactly_as_one_pair_at_a_time(monkeypatch):
     monkeypatch.setattr(reduce, "equal_reduced_many", recording)
     monkeypatch.setattr(reduce, "stacked_pinv_exact", lambda: True)
     assert ids(engines._dedup_groups(cands, fast=True)) == plain
+    # the axis screen leaves this band almost nothing to stack (WP-2415), so
+    # the stacks themselves are held with it off
+    assert sum(map(len, batches)) < 10, batches
+    batches.clear()
+    monkeypatch.setattr(reduce, "surely_distinct",
+                        lambda _mine, theirs: np.zeros(len(theirs), dtype=bool))
+    assert ids(engines._dedup_groups(cands, fast=True)) == plain
     first = engines.DEDUP_STACK_FIRST
     # the mid-band probe: a first stack of misses, then a match inside the
     # next one with admitted groups after it
@@ -2056,6 +2063,131 @@ def test_the_stacked_dedup_groups_exactly_as_one_pair_at_a_time(monkeypatch):
     assert ids(engines._dedup_groups(cands, fast=True)) == plain
     monkeypatch.setattr(reduce, "stacked_pinv_exact", lambda: False)
     assert ids(engines._dedup_groups(cands, fast=True)) == plain
+
+
+def test_the_screen_settles_a_monoclinic_harvest_in_few_tests(monkeypatch):
+    """WP-2415: many distinct metrics, few lattices, and nearly no χ² test.
+
+    The shape of a monoclinic trial-and-error harvest: lattices of one volume,
+    each met many times at a metric moved by its own error, in two settings, so
+    no verdict is cached and every candidate asks its whole volume band.  The
+    groups must be the plain pass's and the tests a small share of it.  Every
+    pair the screen settles must be one the test calls distinct, asked here of
+    each pair alone, matches a boundary apart included.
+    """
+    from rietx.indexing import engines, reduce
+    from rietx.indexing.qspace import cell_from_af
+
+    rng = np.random.default_rng(2415)
+    basis = np.asarray(metric_basis("monoclinic"))
+    cands = []
+    for i in range(40):
+        # one volume, a and c traded; every fourth lattice sits on a
+        # reduction boundary (a·c = 0), where a hair picks the reduced form
+        a, beta = 7.0 + 0.02 * i, 90.0 if i % 4 == 0 else 95.0 + 0.3 * i
+        c = 900.0 / (a * 11.0 * np.sin(np.radians(beta)))
+        af = np.asarray(af_from_cell((a, 11.0, c, 90.0, beta, 90.0)))
+        sigma = 1e-5 * af.max()
+        for k in range(12):
+            g = rng.normal(0.0, 0.3, (4, 4)) + np.eye(4)
+            cov = basis.T @ (g @ g.T) @ basis * sigma ** 2
+            cell = cell_from_af(af + rng.normal(0.0, sigma, 4) @ basis)
+            if k % 3 == 2:          # the same cell with a and c exchanged
+                swap = [2, 1, 0, 5, 4, 3]
+                cell, cov = tuple(np.asarray(cell)[swap]), cov[np.ix_(swap, swap)]
+            cands.append(_fitted(cell, cov, "monoclinic", "trial_error"))
+
+    asked = {"plain": 0, "fast": 0}
+    screened = []
+    real, real_many, real_screen = (reduce.equal_reduced, reduce.equal_reduced_many,
+                                    reduce.surely_distinct)
+
+    def one(*args, **kw):
+        asked["plain"] += 1
+        return real(*args, **kw)
+
+    def many(red_a, reds_b, **kw):
+        asked["fast"] += len(reds_b)
+        return real_many(red_a, reds_b, **kw)
+
+    def screen(mine, theirs):
+        out = real_screen(mine, theirs)
+        screened.extend((mine, row) for row in theirs[out])
+        return out
+
+    monkeypatch.setattr(reduce, "equal_reduced", one)
+    plain = engines._dedup_groups(cands, fast=False)
+    monkeypatch.setattr(reduce, "equal_reduced", real)
+    monkeypatch.setattr(reduce, "stacked_pinv_exact", lambda: True)
+    monkeypatch.setattr(reduce, "equal_reduced_many", many)
+    monkeypatch.setattr(reduce, "surely_distinct", screen)
+    fast = engines._dedup_groups(cands, fast=True)
+    assert [[id(c) for c in g] for g in fast] == [[id(c) for c in g] for g in plain]
+    assert 40 <= len(plain) < 60, len(plain)
+    assert asked["plain"] > 5000 and asked["fast"] < 3 * len(cands), asked
+
+    # the screen's own claim, pair by pair, on the covariances it saw
+    by_red = {}
+    for cand in cands:
+        red, t = reduce.reduction(cand.fit.af)
+        by_red[red.tobytes()] = (red, reduce.reduced_covariance(cand.fit.cov_af, t))
+    assert len(screened) > 5000, len(screened)
+    for mine, row in screened[::7]:
+        (red_a, cov_a), (red_b, cov_b) = (by_red[r[:6].tobytes()] for r in (mine, row))
+        same, _chi2 = real(red_a, red_b, cov_a=cov_a, cov_b=cov_b)
+        assert not same, (red_a, red_b)
+
+
+def test_the_screen_reads_no_axis_the_symmetry_fixes():
+    """WP-2415: an axis with no variance is outside Σ's range, where the χ²
+    test weighs nothing, so rounding there must not call one cell two; and a
+    candidate with no covariance is never settled by the screen."""
+    from rietx.indexing.reduce import _gate_inputs, surely_distinct
+
+    red = np.asarray(af_from_cell((7.0, 9.0, 11.0, 90.0, 90.0, 90.0)))
+    cov = np.diag([1e-14, 1e-14, 1e-14, 0.0, 0.0, 0.0])
+
+    def row(af, cov_af):
+        return np.concatenate([af, np.diagonal(cov_af), np.full(14, np.nan)])
+
+    moved = red + np.array([0.0, 0.0, 0.0, 1e-17, -1e-17, 1e-17])
+    far = red * 1.002
+    mine = row(red, cov)
+    assert surely_distinct(mine, np.stack([row(moved, cov), row(far, cov)])
+                           ).tolist() == [False, True]
+    assert not surely_distinct(
+        mine, row(far, np.full((6, 6), np.nan))[None]).any()
+    # a pair the Selling gate passes is always asked, whatever its axes say
+    gate = _gate_inputs(red, cov)
+    passed = np.concatenate([far, np.diagonal(cov), gate])
+    assert not surely_distinct(np.concatenate([mine[:12], gate]), passed[None]).any()
+
+
+def test_a_harvest_that_did_not_grow_is_not_walked_again(monkeypatch):
+    """WP-2415: once a pass keeps more than 2000 lattices its condition holds
+    after every later base, so a base that added none must not start another."""
+    from rietx.indexing import trial_error
+
+    passes, made = [], []
+    peaks, cell = synthetic_peaks("orthorhombic")
+
+    def score(*_args, **_kw):
+        if len(made) >= 2050:
+            return None
+        made.append(_fitted(cell, None, "orthorhombic", "trial_error"))
+        return made[-1]
+
+    def dedup(found, _spec, _budget):
+        passes.append(len(found))
+        return list(found), False
+
+    monkeypatch.setattr(trial_error, "_score", score)
+    monkeypatch.setattr(trial_error, "dedup_harvest", dedup)
+    monkeypatch.setattr(trial_error, "rank_candidates",
+                        lambda cands, *_a, **kw: made.append(kw["deduped"]) or [])
+    trial_error.search_trial_error(peaks, spec=spec_for("orthorhombic"), probe=False)
+    assert passes and len(set(passes)) == len(passes), passes
+    assert made[-1] is True
 
 
 def _fitted(cell: tuple, cov: np.ndarray, system: str, engine: str):

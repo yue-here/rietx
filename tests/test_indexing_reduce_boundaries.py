@@ -327,3 +327,30 @@ def test_a_metric_that_is_no_lattice_keeps_the_old_answer():
     same, chi2 = equal_reduced(red, red * 1.5)
     assert not same and np.isnan(chi2)
     assert not R._equal_as_given(red, red * 1.5, None, None)[0]
+
+
+def test_a_kept_description_list_is_the_one_built_afresh():
+    """WP-2415: a vector's descriptions are kept with the range of gate widths
+    they answer.  At every width, either side of each range's ends included,
+    the kept list must be the one a fresh search returns."""
+    asked = 0
+    for p in PAIRS["bethanechol"][:6]:
+        red, _b, cov, _covb = _arrays(p)
+        red, cov = np.ascontiguousarray(red), np.ascontiguousarray(cov)
+        form = R._selling_form(red.tobytes())
+        for depth in R._SELLING_DEPTH:
+            R._options_of.cache_clear()
+            sizes = np.sort(np.abs(form.s))
+            widths = [0.0, *sizes, *np.nextafter(sizes, 0.0), *np.nextafter(sizes, np.inf),
+                      *(sizes * 1.5)]
+            for near in [*widths, *widths[::-1]]:
+                kept = R._options(red.tobytes(), cov.tobytes(), near, depth)
+                v4s, scalars, lo, hi = R._selling_options(form, near, depth)
+                assert lo <= near < hi
+                assert np.array_equal(kept.v4, np.stack(v4s))
+                assert np.array_equal(kept.s, np.stack(scalars))
+                assert np.array_equal(kept.var, np.stack(
+                    [R._option_variance(form, v4, cov) for v4 in v4s]))
+                asked += 1
+            built = R._options_of(red.tobytes(), cov.tobytes(), depth)
+            assert 1 < len(built) < asked, (len(built), asked)

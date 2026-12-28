@@ -1976,8 +1976,8 @@ def dedup_groups(cands: Sequence[EngineCandidate], *, cancel=None,
     the membership is the answer and not a by-product.  :func:`dedup_candidates`
     is this function's first column.
 
-    **Three things a large harvest made expensive, and none changes a group**
-    (WP-1509, 1519; ``fast=False`` is the plain pass, held equal to this by
+    **Four things a large harvest made expensive, and none changes a group**
+    (WP-1509, 1519, 2415; ``fast=False`` is the plain pass, held equal to this by
     test):
 
     * *A raw harvest is mostly copies, and a copy is answered once.*  Sibling
@@ -2001,6 +2001,10 @@ def dedup_groups(cands: Sequence[EngineCandidate], *, cancel=None,
       walk then reads, and leaves the pass at ~7 s.  Only where ``reduce.stacked_pinv_exact`` measures
       every stacked χ² equal to the pair's own, bit for bit; elsewhere the
       pass asks one pair at a time, as before.
+    * *Nearly every one of those tests is a miss one number settles.*  A
+      monoclinic trial-and-error harvest of 10 718 cells asked 570 676 tests
+      for 8996 matches, and ``reduce.surely_distinct`` answers all but 16 337
+      from the six differences and their variances, before any pair is stacked.
 
     **A stop ends the walk only where the rest could not reach a shortlist
     of ``keep``** (WP-1924, #780).  The pass costs about n² over distinct
