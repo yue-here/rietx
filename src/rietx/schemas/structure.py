@@ -402,6 +402,16 @@ class SphericalHarmonicTexture(_InheritsDeclaredDefaults):
     everywhere is exactly P = 1, so a phase carrying this block unrefined is
     bit-identical to one without it.  The coefficients are unbounded, because
     P ≥ 0 couples them all and so cannot be a box.
+
+    Attributes
+    ----------
+    order
+        The highest degree of harmonic used, an even number from 2. A higher order
+        can follow a sharper texture and has more coefficients.
+    coefficients
+        The coefficients by name. ``c4_0`` is degree 4, term 0. 0 for every one is a
+        powder with no texture. A name that the symmetry allows and that is not here
+        starts at 0.
     """
 
     order: int
@@ -758,6 +768,24 @@ class BondRestraint(Base):
     resolves the *minimum image* at the stage's compile-time coordinates and
     freezes that choice for the stage (frozen-per-stage discreteness — the
     positions still move smoothly, only the discrete op/translation is fixed).
+
+    Attributes
+    ----------
+    atom_i, atom_j
+        The labels of the two atoms. ``atom_i`` sits where it is stored.
+    target
+        The distance to aim for, in Å.
+    sigma
+        How far from ``target`` counts as one σ, in Å. A smaller value pulls harder.
+    weight
+        A factor on the restraint's squared term. 0 turns the restraint off.
+    op_index
+        Which symmetry image of ``atom_j`` to measure to, counted from 0 in the list
+        of operations that give the atom's separate images. ``None`` takes the image
+        nearest ``atom_i``, chosen again at the start of each stage.
+    translation
+        The whole cells added to that image along a, b and c. Read only where
+        ``op_index`` is given.
     """
 
     atom_i: AtomLabel
@@ -781,6 +809,24 @@ class AngleRestraint(Base):
     time when the op index is ``None``, exactly as :class:`BondRestraint`.
     Angles near 0°/180° are ill-conditioned (cos θ is clamped just inside
     [−1, 1] before ``arccos``) and are not a supported target.
+
+    Attributes
+    ----------
+    atom_i, atom_j, atom_k
+        The labels of the three atoms. ``atom_j`` is the vertex, and it sits where
+        it is stored.
+    target_deg
+        The angle to aim for, in degrees. Values near 0 and 180 do not work well.
+    sigma
+        How far from ``target_deg`` counts as one σ, in degrees. A smaller value
+        pulls harder.
+    weight
+        A factor on the restraint's squared term. 0 turns the restraint off.
+    op_index_i, translation_i
+        Which image of ``atom_i`` to use, as in ``BondRestraint``. The nearest image
+        is the one nearest the vertex.
+    op_index_k, translation_k
+        The same for ``atom_k``.
     """
 
     atom_i: AtomLabel
@@ -800,6 +846,18 @@ class ValueRestraint(Base):
 
     ``path`` is any dot-path in the model tree (e.g. ``phases.0.atoms.O1.occ``);
     the row is √weight·(value − target)/sigma, linear in the physical value.
+
+    Attributes
+    ----------
+    path
+        The dot-path of the parameter, such as ``phases.0.atoms.O1.occ``.
+    target
+        The value to aim for, in the parameter's own unit.
+    sigma
+        How far from ``target`` counts as one σ, in the same unit. A smaller value
+        pulls harder.
+    weight
+        A factor on the restraint's squared term. 0 turns the restraint off.
     """
 
     path: AtomPath
@@ -828,7 +886,7 @@ class LinearRestraint(Base):
     is any dot-path in the model tree a fit's table holds, including another
     phase's, a ``vars.<name>`` or an instrument parameter.
 
-    ``label`` names the row in the report, for a reader; nothing reads it.
+    ``label`` names the row in the messages about it; no fit reads it.
     ``occupancies`` maps each occupancy path the coefficients were computed
     from to its value then
     (:func:`rietx.model.restraints.elemental_ratio_restraint` fills it).  The
@@ -836,6 +894,27 @@ class LinearRestraint(Base):
     moved from these values (in any stage, or carried in from a previous
     pattern) was held to a stale row, and reports so
     (``LINEAR_RESTRAINT_STALE``) rather than staying silent.
+
+    Attributes
+    ----------
+    terms
+        The parameters in the sum, as pairs of a dot-path and the factor that
+        multiplies it. No path may appear twice.
+    target
+        The value to aim for, in the unit of the sum.
+    sigma
+        How far from ``target`` counts as one σ, in the same unit. A smaller value
+        pulls harder.
+    weight
+        A factor on the restraint's squared term. 0 turns the restraint off.
+    label
+        A name for the restraint, shown in the messages about it. ``None`` is no
+        name.
+    occupancies
+        The occupancies that the factors were worked out from, by dot-path.
+        ``elemental_ratio_restraint`` fills it. A fit that ends with other values
+        for them warns with ``LINEAR_RESTRAINT_STALE``. Empty where the factors
+        depend on none.
     """
 
     terms: list[tuple[AtomPath, float]] = Field(min_length=1)
@@ -916,12 +995,31 @@ class ExpressionRestraint(Base):
     mistake is TOPAS's convention: its ``penalty = expr;`` adds ``expr``
     itself to χ², while this row is **squared**, so TOPAS's
     ``penalty = ((a - 7.3)/0.002)^2;`` is ``expression="a"``, ``target=7.3``,
-    ``sigma=0.002``.  ``label`` names the row for a reader; nothing reads it.
+    ``sigma=0.002``.  ``label`` names the row in the messages about it; no fit reads it.
 
     A fit refuses, before any stage, a name that is no variable and no path
     of the model, and a formula whose value or slope is not finite where the
     fit starts.  A formula whose every value the model fixes is kept with a
     warning, since no fit can change it.
+
+    Attributes
+    ----------
+    expression
+        The formula, such as ``max(0, a - 7.3)``. Its trigonometric functions take
+        radians.
+    paths
+        The dot-path that each name in the formula reads. A name left out is a
+        variable declared with ``add_variable``.
+    target
+        The value to aim for, in the unit of the formula.
+    sigma
+        How far from ``target`` counts as one σ, in the same unit. A smaller value
+        pulls harder.
+    weight
+        A factor on the restraint's squared term. 0 turns the restraint off.
+    label
+        A name for the restraint, shown in the messages about it. ``None`` is no
+        name.
     """
 
     expression: str
@@ -1078,6 +1176,22 @@ class BodyTorsion(Base):
     re-charting.  ``angle`` is the record: the twist *from the template*, kept
     in (−180, 180] **at the first commit**: a value written outside that range
     is stored as written and wrapped when a commit composes it.
+
+    Attributes
+    ----------
+    name
+        A name for the torsion. No two in one body share it.
+    axis
+        The labels of the two atoms on the line of rotation.
+    moves
+        The labels of the atoms that turn. Neither axis atom may be one.
+    angle
+        How far they are turned from ``RigidBody.template``, in degrees. Looking
+        from the first axis atom to the second, a positive angle turns them
+        clockwise. A fit writes the refined angle here.
+    vary
+        Whether a fit turns them. ``True`` refines the angle in every fit, ``False``
+        fixes it and ``None`` leaves it to the plan.
     """
 
     name: str
@@ -1118,6 +1232,18 @@ class ZLine(Base):
     Each internal is a ``Parameter`` that refines as an **absolute** entry,
     ``phases.i.rigid_bodies.b.zmatrix.k.{r,angle,dihedral}`` (unlike a
     torsion's twist, an increment): the value is the internal itself.
+
+    Attributes
+    ----------
+    atom
+        The label of the atom this line places. ``None`` is a dummy point, which
+        later lines may use and which is no atom of the body.
+    b, c, d
+        The earlier lines this one is placed from, counted from 0. ``r`` is the
+        distance to ``b``, ``angle`` is seen from ``b`` between this atom and ``c``,
+        and ``dihedral`` is about the line from ``b`` to ``c``, measured from ``d``.
+        ``None`` where a line has too few before it: the first has none of them, the
+        second only ``b`` and the third no ``d``.
     """
 
     #: the member atom's label; ``None`` for a dummy
@@ -1191,6 +1317,38 @@ class RigidBody(Base):
 
     Build one with ``rietx.crystallography.bodies`` (``body_from_atoms`` for
     atoms already placed, ``add_body`` to place a template as new atoms).
+
+    Attributes
+    ----------
+    name
+        A name for the body, shown in messages.
+    atoms
+        The labels of the body's atoms in ``Phase.atoms``, at least two.
+    template
+        The shape of the body: one point per atom, as x, y and z in Å from the
+        body's own origin.
+    origin
+        Where that origin sits in the unit cell, in fractional coordinates.
+    orientation
+        How the template is turned, as a quaternion (w, x, y, z) of length 1. (1, 0,
+        0, 0) puts x along a and y in the plane of a and b. A fit writes the refined
+        orientation here.
+    rotation_vary
+        Whether a fit turns the body. ``True`` refines the rotation in every fit,
+        ``False`` fixes it and ``None`` leaves it to the plan.
+    torsions
+        The turns of part of the body about a line through two of its atoms, applied
+        in order before the body is placed. Empty for a body that is rigid
+        throughout.
+    riding
+        The labels of the hydrogen atoms whose bond length was taken from a table. A
+        CIF marks them as riding. Empty where there are none.
+    zmatrix
+        The Z-matrix the template is built from, with one line for each atom and one
+        for each dummy point. Empty where the template was given as points.
+    zmatrix_origin
+        The point of the Z-matrix's own frame, in Å, that ``template`` is measured
+        from. Not used where ``zmatrix`` is empty.
     """
 
     name: str
@@ -1367,6 +1525,20 @@ class TetherRestraint(Base):
     Cryst.* 51, 210) as a residual row √weight·max(0, d − max_distance)/sigma (WP-1809):
     a free atom held near a body (a counter-ion beside an anion) without fixing the
     distance.  Images as :class:`BondRestraint`.
+
+    Attributes
+    ----------
+    atom_i, atom_j
+        The labels of the two atoms. ``atom_i`` sits where it is stored.
+    max_distance
+        The longest distance that costs nothing, in Å.
+    sigma
+        How far past ``max_distance`` counts as one σ, in Å. A smaller value pulls
+        harder.
+    weight
+        A factor on the restraint's squared term. 0 turns the restraint off.
+    op_index, translation
+        Which image of ``atom_j`` to measure to, as in ``BondRestraint``.
     """
 
     atom_i: AtomLabel
@@ -1390,6 +1562,20 @@ class AntiBumpRestraint(Base):
     structure, once, on the caller's side; rows in ``Phase.restraints`` stay
     for every stage, so the row count is fixed for a plan.  The engine does
     not rebuild or freeze the list itself.
+
+    Attributes
+    ----------
+    atom_i, atom_j
+        The labels of the two atoms. ``atom_i`` sits where it is stored.
+    min_distance
+        The shortest distance that costs nothing, in Å.
+    sigma
+        How far below ``min_distance`` counts as one σ, in Å. A smaller value pushes
+        harder.
+    weight
+        A factor on the restraint's squared term. 0 turns the restraint off.
+    op_index, translation
+        Which image of ``atom_j`` to measure to, as in ``BondRestraint``.
     """
 
     atom_i: AtomLabel
@@ -1425,6 +1611,26 @@ class PlanarityRestraint(Base):
     than the first with no ``op_index`` is refused rather than ignored.  A set whose two smallest scatter eigenvalues are degenerate (the
     points on a line or coincident, or spread alike in every direction like a
     regular tetrahedron's corners) has no plane, and compiling it raises.
+
+    Attributes
+    ----------
+    atoms
+        The labels of the atoms to keep in one plane, at least four. A label may
+        repeat for another image of the same atom.
+    sigma
+        How far an atom may be from the plane for one σ, in Å. A smaller value
+        flattens harder.
+    weight
+        A factor on the squared term of each atom. 0 turns the restraint off.
+    op_indices
+        Which image of each atom to use, one entry per atom, counted as ``op_index``
+        in ``BondRestraint``. An entry of ``None`` takes the image nearest the
+        middle of the atoms before it, and the first atom where it is stored.
+        ``None`` for the whole field does so for every atom.
+    translations
+        The whole cells added to each image along a, b and c, one entry per atom.
+        After the first atom, one that is not zero needs its entry in
+        ``op_indices``. ``None`` adds none.
     """
 
     atoms: list[AtomLabel] = Field(min_length=4)
@@ -1475,6 +1681,28 @@ class TorsionRestraint(Base):
     and the first sits where it is stored unless named.  A chain with a
     straight bond angle (A–B–C or B–C–D at 180°) has no torsion, so compiling
     one raises.
+
+    Attributes
+    ----------
+    atoms
+        The labels of the four atoms, in order along the chain.
+    target_deg
+        The torsion angle to aim for, in degrees. Looking along the middle bond, it
+        is positive where the first atom must turn clockwise to cover the last.
+    sigma
+        How far from ``target_deg`` counts as one σ, in degrees, going the short way
+        round. A smaller value pulls harder.
+    weight
+        A factor on the restraint's squared term. 0 turns the restraint off.
+    op_indices
+        Which image of each atom to use, one entry per atom, counted as ``op_index``
+        in ``BondRestraint``. An entry of ``None`` takes the image nearest the atom
+        before it, and the first atom where it is stored. ``None`` for the whole
+        field does so for every atom.
+    translations
+        The whole cells added to each image along a, b and c, one entry per atom.
+        After the first atom, one that is not zero needs its entry in
+        ``op_indices``. ``None`` adds none.
     """
 
     atoms: list[AtomLabel] = Field(min_length=4, max_length=4)
@@ -2082,6 +2310,24 @@ class ExtractedIntensities(Base):
     ``calibration`` is the calibration's own record, one line written by the
     verb, so a weight fraction built on the constant says where it came
     from.
+
+    Attributes
+    ----------
+    hkl
+        The reflections, one for each set of equivalent ones.
+    f_squared
+        The squared structure factor of each reflection in ``hkl``, in the same
+        order. The scale is arbitrary, so only the ratios mean anything.
+    cell_mass
+        The calibrated mass of the unit cell, in g/mol, on the scale of this table.
+        It is not the mass of the atoms. ``None`` leaves the phase without a weight
+        fraction.
+    cell_mass_stderr
+        The esd of ``cell_mass``, in g/mol. ``None`` where there is no ``cell_mass``
+        or its calibration gave no esd.
+    calibration
+        One line that says how ``cell_mass`` was found. ``None`` where
+        ``Refinement.calibrate_cell_mass`` did not write it.
     """
 
     hkl: list[tuple[int, int, int]]

@@ -3434,10 +3434,11 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         title="The setting is stated in the operators",
         description=(
             "GSAS-II and rietx read a bare symbol with two origin choices in opposite "
-            "ways. GSAS-II takes choice 2 and rietx takes choice 1. The CIF therefore "
-            "states the setting three times: a bare symbol for GSAS-II, a full symbol "
-            "for rietx, and the symmetry operators. Both programs can check the "
-            "operators. Each program reads the tag it understands."
+            "ways. GSAS-II takes choice 2 and rietx takes choice 1. The CIF states the "
+            "bare symbol, because GSAS-II cannot rely on a suffix, and the symmetry "
+            "operators. Both programs check the symbol against the operators. rietx reads "
+            "the phase back in the setting they state. GSAS-II moves an origin 1 phase "
+            "to origin 2, so its coordinates there differ from the ones in rietx."
         ),
     ),
     "GSAS2_CIF_SPECIES_WRITTEN_NEUTRAL": HelpEntry(
@@ -5025,7 +5026,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "the channel width: it says nothing usable, its y unit is a count divided "
             "by something other than the channel width (`Counts per microAmp.hour`), "
             "or, in a NeXus/HDF5 file, the signal's unit and the axis's "
-            "`@distribution` flag disagree, and the message quotes both. The two differ by the width W(T), which grows with the "
+            "`@distribution` flag disagree, and the message quotes both. The two differ by the channel width W(T), which grows with the "
             "flight time on most banks. That is a slope across the bank, not a scale, "
             "and a displacement parameter pays for it if it is wrong. Set "
             "`pattern.intensity_basis` by hand from how the bank was reduced: "
