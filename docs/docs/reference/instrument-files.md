@@ -297,7 +297,7 @@ The structure half of what GSAS-II imports is a phase CIF from `write_gsas2_phas
 ## A TOPAS TCHZ profile
 
 A TOPAS input often states its instrument profile as one `TCHZ_Peak_Type(…)` call: six (name, value) pairs.
-`rietx.io.projects.topas.to_instrument` reads that call from a parsed `.inp` into an `Instrument`, together with the secondary radius.
+`rietx.io.projects.topas.to_instrument` reads that call from a parsed `.inp` into an `Instrument`, together with the secondary radius and the source.
 
 ```python
 import tempfile
@@ -309,6 +309,10 @@ from rietx.io.projects import topas
 path = Path(tempfile.mkdtemp()) / "lab.inp"
 path.write_text("""xdd "lab.xy" xye_format
   Rp 217.5 Rs 240
+  lam ymin_on_ymax 0.001
+    la 0.66 lo 1.540596 lh 0.5
+    la 0.33 lo 1.544493 lh 0.5
+  LP_Factor(26.4)
 str
   phase_name "LaB6"
   space_group "P m -3 m"
@@ -321,16 +325,35 @@ model = topas.read_topas_inp(path)
 instrument = topas.to_instrument(model, rx.Instrument.bragg_brentano(radiation="CuKa"))
 print({name: round(getattr(instrument.profile, name).value, 6) for name in "uvwxy"})
 print(instrument.geometry.goniometer_radius_mm)
+print([(line.wavelength.value, line.weight.value) for line in instrument.source.lines])
+print(round(instrument.source.polarization.value, 4))
 ```
 
 ```text
 {'u': 0.005, 'v': -0.002, 'w': 0.004, 'x': 0.02, 'y': 0.008}
 240.0
+[(1.540596, 1.0), (1.544493, 0.5)]
+0.5548
 ```
 
-The instrument you pass supplies the emission lines and the geometry kind; the file supplies U, V, W, X and Y, and the radius where it states one.
-An X-ray file's `LP_Factor(c)` also sets the polarisation, K = 1/(1 + cos² c).
+The instrument you pass supplies the geometry kind and whatever the file does not state.
+The file supplies U, V, W, X and Y, and the radius, the emission lines and the polarisation where it states them.
 These parameters come back with `vary=False`.
+
+The lines are the file's `la` and `lo` values.
+The one marked `lo_ref`, or else the one with the largest `la`, comes first with weight 1, and each other line has its `la` over that one's.
+An X-ray file's `LP_Factor(c)` sets the polarisation, K = 1/(1 + cos² c).
+The lines of the instrument you pass stay in five cases, so pass an instrument of the right radiation:
+
+- the file names its tube with a macro such as `CuKa5(…)`, whose lines TOPAS keeps in its own library;
+- an `la` or `lo` does not read, or the largest `la` is zero;
+- the file's datasets state different lines and neither `dataset=` nor `phase=` chooses one;
+- the profile has `no_th_dependence`, where TOPAS reads `lo` as an angle;
+- one is X-ray and the other neutron, or a neutron file states several lines.
+
+A line's natural width (`lh`, `lg`) is left out, because an emission line has no width here.
+The peaks come out narrower than TOPAS's by that width.
+At 0.5 mÅ it is about 0.02° for Cu Kα at 60° 2θ.
 
 The six values are read by position, never by the names the file gives them.
 Those names are labels, and tutorial inputs call the fourth pair `pkx` in some files and `pkz` in others.
@@ -347,9 +370,11 @@ The Technical Reference prints the signature as `(u, uv, v, vv, w, wv, x, xv, y,
 Taken by position, that order does not reproduce what TOPAS computes, so it is not used here.
 In the reference's formula the tanθ Lorentzian term is X and the 1/cosθ one is Y, the opposite of this package's letters for the same physics.
 
-The secondary radius is the `Rs` keyword, or a `Radius(r)` call.
+The secondary radius is the `Rs` keyword, a `Radius(r)` call, or the second value of a `Radius(rp, rs)` call.
 It is the radius the reference divides a specimen displacement by, so it becomes `geometry.goniometer_radius_mm`.
-That reading is a hypothesis taken from the Technical Reference's text: both TOPAS runs behind the six values state `Rp` and `Rs` equal, so they cannot tell the two radii apart, and no run has measured it with `Rs` different from `Rp`.
+Both were measured in TOPAS 6 on a specimen displaced by 0.1 mm: the peak shifts gave 200 mm for `Radius(100, 200)` and for `Rp 100 Rs 200`, and 100 mm with the values exchanged ([issue #1650](https://github.com/yue-here/rietx/issues/1650)).
+A file that states no `Rs` leaves the instrument's own radius in place.
+Set it to your goniometer's: that TOPAS installation used 173 mm there, where the Technical Reference says 217.5.
 `radius_mm=` states the radius instead of reading it.
 
 A file with several datasets can state a profile and a radius for each, and an instrument describes one pattern.
@@ -367,7 +392,7 @@ Put the difference of a broader one on that phase of the structure: value 6 in `
 - a negative X, which the profile also bounds at zero. What TOPAS does with a negative X has not been measured;
 - a Gaussian variance U·tan²θ + V·tanθ + W that turns negative inside the range the dataset fits, from its `start_X` to its `finish_X`, or anywhere below 2θ = 180° where it states neither (a coefficient that is zero to rounding does not count), for the reason given for W, the message giving the angle, and a Lorentzian width X/cosθ + Y·tanθ that does;
 - with neither `dataset=` nor `phase=`, a file where only some datasets or phases state the call, or only some datasets state a radius, since no dataset or phase of the file then states the instrument that would come back;
-- unless `radius_mm=` is passed: two different secondary radii, an `Rs` or a `Radius(…)` whose value does not resolve to a number, a radius that is not positive, or a `Radius(a, b)` with two different values, whose argument order has not been measured.
+- unless `radius_mm=` is passed: two different secondary radii, an `Rs` or a `Radius(…)` whose value does not resolve to a number, or a radius that is not positive.
 
 ## A FullProf profile
 

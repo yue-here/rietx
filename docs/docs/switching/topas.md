@@ -261,6 +261,7 @@ Its `Strain_G(e)` adds a Gaussian FWHM e·tanθ, and rietx states the Gaussian F
 
 A rietx phase scale and a TOPAS scale differ by a convention.
 For X-rays TOPAS's value is rietx's times K, the polarisation constant, because `LP_Factor` states its own.
+TOPAS also multiplies the pattern by the `la` of its emission lines, where rietx gives the first line weight 1.
 For constant-wavelength neutrons it is 100 times rietx's, because TOPAS states |F|² in barn and rietx in fm².
 The neutron constant was measured against TOPAS 6.
 `write_topas_inp(..., scale="topas")` and `to_structure(scale="rietx")` convert, and a file that states neither radiation is refused rather than guessed.
@@ -415,7 +416,8 @@ TOPAS integrates whole Lorentzian tails and rietx's windows keep 98 % of a peak'
 | `beq` | `phases.*.atoms.*.biso` |
 | `r_wp`, `gof` | `RefinementResult.statistics` |
 
-The reader builds no `Instrument`, so the instrument rows are where an input's instrument goes.
+`read_project_model` builds no `Instrument`, so the instrument rows are where an input's instrument goes.
+Where the input has a `TCHZ_Peak_Type`, [`topas.to_instrument`](../reference/instrument-files.md#a-topas-tchz-profile) reads its widths, radius, emission lines and `LP_Factor` into one.
 The signs of `Zero_Error` and `Specimen_Displacement` and the `LP_Factor` relation were measured against TOPAS's output (issue #661).
 The `bkg` basis was not compared with TOPAS's, so give `BackgroundChebyshev` the file's number of terms (its default is 4) and check the fit.
 
