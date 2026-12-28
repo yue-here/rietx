@@ -106,6 +106,13 @@ and goes through the harness.
 
 ### Inherited
 
+- **From WP-2003 (2026-12-28, its close): one agent run is owed after rule 7 is rewritten.** Yue deferred it on
+  2026-11-22 (`docs/milestones/generality.md` § Decisions, "The agent run"): the contested demotions wait for one run on
+  `tests/eval_report_agent`, so one spend measures them together. He waived `HIGH_CORRELATION`'s share on 2026-12-23. What
+  is left is two series demotions: the removed `SEQUENTIAL_DISCONTINUITY`, whose number is `SeriesResult.steps`, and the
+  "half of the patterns" cut, whose number is `SeriesResult.code_counts`. The run is a spend, so it needs his approval of a
+  cost first, and he may waive this share too.
+
 - **2026-12-23, from the merge round: `references/diagnostics-reading.md` is 49 bytes over its
   budget on `main`** (22 149 B against 22 100 B, `tests/skill_caps.py`). WP-2337's row and PR
   #2328's each fitted alone, and merged together they pass it. The lint step fails only a pull
