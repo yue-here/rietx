@@ -62,11 +62,11 @@ redesign it: see § Open.
 ## Tasks
 
 - [x] 1. Ties and variables reach the First fit and every pattern of a series, with the siblings above.
-- [ ] 2. "Refined in each pattern" lists what the run frees, and a tied group says what it follows.
-- [ ] 3. The graph keeps the last finished fit while following a run.
-- [ ] 4. Patterns and First fit say what the series starts from.
-- [ ] Tests, with each new one failing on the code before.
-- [ ] Skill: none. The loss was in the window; the skill's series file already teaches `constrain`.
+- [x] 2. "Refined in each pattern" lists what the run frees, and a tied group says what it follows.
+- [x] 3. The graph keeps the last finished fit while following a run.
+- [x] 4. Patterns and First fit say what the series starts from.
+- [x] Tests, with each new one failing on the code before.
+- [x] Skill: none. The loss was in the window; the skill's series file already teaches `constrain`.
 
 ## Rulings
 
@@ -80,6 +80,13 @@ redesign it: see § Open.
 
 - **Yue's: the words and the place of "Starts from".** Built as a first version; pictures were
   taken for review.
+- **Yue's: the longer "Refined in each pattern" list.** The old list knew scales, cells,
+  background, zero, displacement and profile. It now shows whatever the plan frees, so a plan
+  that refines atoms, size, strain or texture adds one row for each such group.
+- **Trends still draws nothing until the run ends.** It reads the finished `SeriesResult`.
+  Drawing each fit as it lands needs the server to answer with a partial record, and the
+  page to hold a record that grows. That was judged too large for this WP. A watched series
+  already reads its landed fits (`readLanded`, WP-2391), which is the shape to copy.
 - **A Python series started from a `Refinement`.** Whether `refine_sequential` should take the
   `Refinement` itself, or say that a tie is not coming along, is a question about a top-level
   API and belongs to Yue.

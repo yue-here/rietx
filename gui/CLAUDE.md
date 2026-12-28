@@ -627,6 +627,9 @@ Each was found in a browser, and jsdom cannot see it.
   verb in a folder of the project, its own document versioned apart
   (`src/rietx/gui/series_store.py`, the maintainer's ruling of 2026-12-17), and a curve is
   replayed from its log, never stored.
+- **What a fit was told outside its two models reaches a series only through
+  `series.constraints_of`** (WP-2430): ties, user variables, a collapsed site's count, the
+  stated wavelength. A new such fact on `Refinement` is added there, or the page says it stays.
 - **The order is the series** (WP-1016): every edit is a whole-list `PUT`, each new file
   read there; a member already described is not re-read.
 - **The walks' disagreement is the record's number, read and never recomputed** (WP-2003):
