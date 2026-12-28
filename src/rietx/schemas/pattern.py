@@ -96,6 +96,18 @@ class SigmaRule(Base):
     each has to be recorded where it fired.  ``n_file_sigma + n_poisson_sigma``
     is the fit's channel count.  Built by :meth:`PatternData.sigma_rule`, the
     authority on both the rule and the mask.
+
+    Attributes
+    ----------
+    n_file_sigma
+        How many fitted points took their σ from the file.
+    n_poisson_sigma
+        How many fitted points took σ from the count, √max(y, 1). That is every
+        point where the file has no σ. With ``nonpositive_sigma="poisson"`` it is
+        the points whose σ is zero or negative.
+    n_nonpositive_excluded
+        How many points in the fitted range were left out because their σ is zero or
+        negative.
     """
 
     #: fitted channels weighted by the file's own σ

@@ -2246,17 +2246,20 @@ ROWS: tuple[Row, ...] = (
         responds=("nothing: the crystal and its pattern are the same; expect a hexagonal cell in "
                   "GSAS-II")),
     Row("GSAS2_CIF_SETTING_IN_OPERATORS", "code", tier=1, ambiguity=1,
-        evidence=('read the site at gsas2.py:2141: fires when the bare symbol would be read two '
+        evidence=('read the site in gsas2.from_structure: fires when the bare symbol would be read two '
                   'ways (setting_alternatives gives other origin choices) and the CIF states the '
-                  'setting in _symmetry_space_group_name_H-M, the alt name and the operators; R '
-                  "axes are excluded because they are restated. Measured on GSAS-II's own "
-                  'importer '
-                  '(tests/test_projects_gsas2.py::test_the_setting_travels_in_the_operations_and_in_the_alt_symbol)'),
-        grounds=('Writing the operators makes the importer read the stated setting, so the act '
-                 'is exact.'),
+                  'setting in the operators beside the bare symbol; R '
+                  "axes are excluded because they are restated. Run offline through GSAS-II's own "
+                  'importer at 5.6.3 and at its commit 6cce0570 (2026-12-25), 557 settings '
+                  '(WP-1933, handover of 2026-12-28): it moves an origin-1 phase to origin 2 with '
+                  'the site multiplicities kept, except P n -3, which it misreads and the '
+                  'message names'),
+        grounds=('Stating the operators is arithmetic. GSAS-II checks its own reading of the '
+                 'symbol against them, and without them it has no sign that a phase is in '
+                 'origin 1.'),
         response='info',
-        responds=('note that the setting travels in the operators, and nothing else, for the '
-                  'named phases')),
+        responds=('expect the atoms of a phase in origin 1 at shifted coordinates in GSAS-II; '
+                  'restate one in P n -3 in origin 2 first')),
     Row("GSAS2_CIF_SPECIES_WRITTEN_NEUTRAL", "code", tier=1, ambiguity=1,
         evidence=("the writer's report from scattering.written_neutral_diagnostics (called at "
                   "the end of the phase-CIF text): as "
@@ -11021,8 +11024,8 @@ ROWS: tuple[Row, ...] = (
                   "completeness (WP-2002)")),
     Row("rietx.model.geometry.MAX_CONTACTS_PER_ATOM", "constant", tier=1, value=24,
         evidence=("report scope (tier 1's cap clause, ruled 2026-10-21): the note counts "
-                  "exactly what the cap drops, the kept contacts are the nearest and bonds are "
-                  "never dropped (31 on corundum with the cap at 2, "
+                  "exactly what the cap drops, the kept contacts are the nearest and it drops "
+                  "no bond (31 on corundum with the cap at 2, "
                   "tests/test_geometry_table.py); tests/data's structures reach 20 a site "
                   "(WP-2002)")),
     Row("rietx.model.geometry.MAX_TORSIONS_PER_ATOM", "constant", tier=1, value=36,
@@ -11034,6 +11037,19 @@ ROWS: tuple[Row, ...] = (
                   "every chain of a molecule whose atoms have at most four bonds is listed "
                   "whole: the five molecular structures in tests/data never reach it, while "
                   "LaB6 (La with 24 B) has 4 374 chains (WP-1815)")),
+    Row("rietx.model.geometry._ROOM_BONDS_PER_ATOM", "constant", tier=1, value=24,
+        evidence=("report scope (tier 1's cap clause, ruled 2026-10-21), as the three caps "
+                  "above. 24 bonds on each of 200 atoms make 4 800 bonds, 55 200 angles and "
+                  "2 764 800 chains. A phase with more chains lists no torsion, one with more "
+                  "angles no angle either, one with more bonds only each atom's nearest 24, "
+                  "and one whose density puts more neighbours than that many chains within "
+                  "reach lists nothing. GeometryTable.notes and the CIF count what was left "
+                  "out, and a table that just fits is unchanged (tests/test_geometry_table.py). "
+                  "A runaway guard: a cell typed in nanometres has 1000 times the atom density, "
+                  "so 1e10 chains. 24 is LaB6's La, the most bonds of an atom in the structure "
+                  "CIFs of tests/data, where no phase asks for over 462 angles or 6 453 chains. "
+                  "SHELXL's CONN keeps the nearest 12 by default, and CrysFML sizes its lists "
+                  "from the search radius and stops where one overflows (WP-2428)")),
     Row("rietx.model.geometry.SYMMETRY_CODE_MAX_SHIFT", "constant", tier=1, value=4,
         evidence="format: CIF symmetry code digit = shift + 5, so -4..+4 (docstring)"),
     Row("rietx.model.geometry.VARIANCE_CANCELLATION_FLOOR", "constant", tier=1, value=1e-12,

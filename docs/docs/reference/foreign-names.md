@@ -86,4 +86,4 @@ Magnetic moment
 Phase scale
 : A GSAS-II or GSAS scale does not compare with rietx's, so rietx seeds its own on reading.
   TOPAS's `scale` is read as the file states it by default.
-  `to_structure(scale="rietx")` converts it with the file's `LP_Factor` or its neutron flag.
+  `to_structure(scale="rietx")` converts it with the file's `LP_Factor` or its neutron flag, and the `la` of its emission lines.

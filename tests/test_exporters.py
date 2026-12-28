@@ -7,6 +7,9 @@ structure) — export then re-read is the cheapest correctness test.
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import gemmi
 import numpy as np
 import pytest
@@ -36,6 +39,7 @@ from rietx.schemas.results import (
 )
 from tests.test_schemas import make_lab6
 
+DATA = Path(__file__).parent / "data"
 WAVELENGTH_CU = 1.5405929
 
 
@@ -701,6 +705,29 @@ def test_every_line_of_a_refinement_cif_fits_in_80_columns(fitted_lab6, tmp_path
     long = [line for line in out.read_text(encoding="utf-8").splitlines()
             if len(line) > 80]
     assert long == []
+
+
+def test_an_alert_checkcif_stopped_raising_stays_answered(fitted_lab6, tmp_path):
+    """Each alert the recorded checkCIF runs show gone (WP-1319, WP-1933) went
+    because the file states an item.  Every block that drew it still states it."""
+    from rietx.io.exporters import refinement_cif_doc
+
+    recorded = json.loads(
+        (DATA / "checkcif" / "alerts_2026-10-09.json").read_text(encoding="utf-8"))
+    ref, result, _data = fitted_lab6
+    fitted = refinement_cif_doc(result, ref.fitted_structure, ref.fitted_instrument)[0]
+    written = [fitted]
+    for name in ("cod_1000055", "fluorapatite", "cod_1000236"):
+        out = tmp_path / f"{name}.cif"
+        rx.Structure.from_cif(DATA / f"{name}.cif").to_cif(out)
+        written.append(gemmi.cif.read(str(out)).sole_block())
+    for row in recorded["answered"]:
+        for block in written if row["in"] == "structure" else [fitted]:
+            values = list(block.find_values(row["item"]))
+            assert values, (row["alerts"], block.name)
+            assert not any(gemmi.cif.is_null(v) for v in values), (row["alerts"], block.name)
+            if row.get("with_su"):
+                assert all("(" in v for v in values), row["alerts"]
 
 
 def test_refinement_result_arrays_are_faithful(fitted_lab6, tmp_path):

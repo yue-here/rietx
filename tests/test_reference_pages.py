@@ -414,9 +414,11 @@ def test_every_export_has_one_tier_in_the_api_reference():
     heads = [name.split(".")[1] for _, sections, _ in tiers for _, names in sections
              for name in names if name.count(".") == 1]
     assert set(rietx.__all__) <= set(heads), sorted(set(rietx.__all__) - set(heads))
-    # the last two tiers are the one "everything else" list, split by first letter
-    third = [n for _, s, _ in tiers[-2:] for _, names in s for n in names]
-    assert not set(third) & {n for _, s, _ in tiers[:-2] for _, ns in s for n in ns}
+    # the last tiers are the pages of types, one a page
+    cut = -len(reference_pages.TYPE_PAGES)
+    third = [n for _, s, _ in tiers[cut:] for _, names in s for n in names]
+    assert len(third) == len(set(third))
+    assert not set(third) & {n for _, s, _ in tiers[:cut] for _, ns in s for n in ns}
 
 
 #: A Python-domain directive's opening line: its kind, then its argument.
@@ -430,13 +432,8 @@ _FIELD = re.compile(r"^(\w+): (.*?)(?: = (.*))?$")
 
 
 def _api_bodies() -> str:
-    return "\n".join(f() for f in (reference_pages.api_everyday, reference_pages.api_refinement,
-                                   reference_pages.api_results,
-                                   reference_pages.api_indexing_export,
-                                   reference_pages.api_techniques,
-                                   reference_pages.api_files_magnetic,
-                                   reference_pages.api_everything_else,
-                                   reference_pages.api_everything_else_m_z))
+    return "\n".join(build() for name, build in reference_pages.BODIES.items()
+                     if name.startswith("api"))
 
 
 def _api_names() -> list[tuple[str, str | None]]:
@@ -504,32 +501,50 @@ def test_a_name_described_twice_is_indexed_once(monkeypatch):
                                  ("Results", []), ("Peaks and indexing", [])], None),
              ("A technique", [("Its calls", ["rx.read_pattern", "rx.diagnose"])], "series"),
              ("Another", [("Its calls", ["rx.diagnose"])], "io"),
-             ("Everything else in rx, A to L", [("", ["rx.capabilities"])], None),
-             ("Everything else in rx, M to Z", [("", ["rx.refine"])], None)]
+             ("A third", [("Its calls", ["rx.capabilities"])], "magnetic"),
+             ("api-types.md", [("", ["rx.refine"])], None)]
     monkeypatch.setattr(reference_pages, "api_tiers", lambda: tiers)
     assert ":no-index:" not in reference_pages.api_everyday()
     blocks = [b for b in reference_pages.api_techniques().split("\n\n") if "{py:" in b]
     assert [":no-index:" in b for b in blocks] == [True, False]
     # and a name the first technique page described is a repeat on the second
-    assert ":no-index:" in reference_pages.api_files_magnetic()
+    assert ":no-index:" in reference_pages.api_files()
 
 
-def test_the_two_technique_pages_hold_every_technique_once():
-    """`TECHNIQUE_PAGE_START` cuts the technique tiers into two pages."""
-    titles = [title for title, _, key in reference_pages.api_tiers() if key]
-    pages = [reference_pages.api_techniques(), reference_pages.api_files_magnetic()]
-    found = [re.findall(r"^## (.+)$", page, re.M) for page in pages]
-    assert found[0] + found[1] == titles
-    assert all(found)
+def test_the_technique_pages_hold_every_technique_name_once():
+    """`TECHNIQUE_PAGE_STARTS` cuts the technique tiers into three pages."""
+    def described(text):
+        return [m[2] for m in _PY_DIRECTIVE.finditer(text) if m[1] != "fields"]
+
+    names = [reference_pages._api_module(name)[1] for _, sections, key in reference_pages.api_tiers()
+             if key for _, listed in sections for name in listed]
+    pages = [described(build()) for build in (reference_pages.api_techniques, reference_pages.api_files,
+                                              reference_pages.api_magnetic)]
+    assert all(pages)
+    assert sum(pages, []) == names
 
 
-@pytest.mark.parametrize("keys", [["io", "magnetic"], ["series", "magnetic"]])
+def test_each_page_of_types_holds_its_own_modules_names(monkeypatch):
+    """`TYPE_PAGES` files a name under the longest module prefix, a row naming
+    the export first, and what no row holds under `rietx`."""
+    pages = {"a.md": (("Named", ("rx.PhaseQuantity",)), ("Other", ("rietx",))),
+             "b.md": (("Results", ("rietx.schemas.results",)),)}
+    monkeypatch.setattr(reference_pages, "TYPE_PAGES", pages)
+    names = ["rx.PhaseQuantity", "rx.CellVolume", "rx.TieSpec", "rx.__version__"]
+    assert reference_pages._type_tiers(names) == [
+        ("a.md", [("Named", ["rx.PhaseQuantity"]), ("Other", ["rx.TieSpec", "rx.__version__"])], None),
+        ("b.md", [("Results", ["rx.CellVolume"])], None)]
+    with pytest.raises(RuntimeError, match="TYPE_PAGES.*rietx.schemas.results"):
+        reference_pages._type_tiers(["rx.PhaseQuantity", "rx.TieSpec"])
+
+
+@pytest.mark.parametrize("keys", [["io"], ["io", "magnetic"], ["series", "magnetic", "io"]])
 def test_a_technique_page_start_that_is_gone_or_first_stops_the_build(monkeypatch, keys):
     monkeypatch.setattr(reference_pages, "api_tiers", lambda: [
         ("Everyday calls", [], None), *((key, [], key) for key in keys),
-        ("Everything else in rx, A to L", [], None), ("Everything else in rx, M to Z", [], None)])
-    for page in (reference_pages.api_techniques, reference_pages.api_files_magnetic):
-        with pytest.raises(RuntimeError, match="TECHNIQUE_PAGE_START"):
+        ("api-types.md", [], None)])
+    for page in (reference_pages.api_techniques, reference_pages.api_files, reference_pages.api_magnetic):
+        with pytest.raises(RuntimeError, match="TECHNIQUE_PAGE_STARTS"):
             page()
 
 
@@ -892,6 +907,31 @@ def test_a_models_fields_render_under_their_signatures():
     result = reference_pages._api_entry(index, "rx.RefinementResult")
     assert "described under [Result fields](result-fields.md#refinementresult)." in result
     assert ":field " not in result
+
+
+@dataclasses.dataclass
+class _Child(_Model):
+    """Summary of the child.
+
+    Attributes
+    ----------
+    b
+        The child's reading.
+    d
+        Its own.
+    """
+
+    d: int = 0
+
+
+def test_an_inherited_field_shows_its_base_s_entry_unless_the_subclass_has_one():
+    index = reference_pages._api_index()
+    assert reference_pages._field_text(index, "m.Child", _Child, ["a", "b", "c", "d"]).splitlines() == [
+        ":field a: Both of them, with `code`.", ":field b: The child's reading.",
+        ":field d: Its own."]
+    # the base's entry counts for the gate, and is not a stray name on the subclass
+    assert _field_baseline_problems({"m": _Child}, frozenset({"m.c"}), 1) == []
+    assert _stray_field_entries({"m": _Child}) == []
 
 
 @pytest.mark.parametrize("baseline, cap, fragment", [
