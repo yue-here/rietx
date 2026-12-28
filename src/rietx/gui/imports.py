@@ -724,10 +724,16 @@ def suggest_instrument(metadata: dict | None) -> dict | None:
     if radius is not None:
         found.append("the goniometer radius")
     # the angle that makes the preset set K and kbeta together, as its
-    # monochromator_two_theta does from Python (WP-2425)
-    angle = None if preset != "bragg_brentano" else _number(metadata, "monochromator_two_theta_deg")
+    # monochromator_two_theta does from Python (WP-2425).  The capillary's
+    # preset takes K itself, and kbeta follows from the file's own optics.
+    angle = None if through else _number(metadata, "monochromator_two_theta_deg")
     if angle:
-        spec["monochromator_two_theta"] = angle
+        if preset == "debye_scherrer":
+            from ..schemas.instrument import mosaic_crystal_polarization
+
+            spec["polarization"] = round(mosaic_crystal_polarization(angle), 4)
+        else:
+            spec["monochromator_two_theta"] = angle
         found.append("the monochromator")
     if mode in ("reflection", "transmission", "capillary"):
         found.append("the geometry")
