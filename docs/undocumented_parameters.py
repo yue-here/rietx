@@ -11,10 +11,7 @@ the everyday pages' lines, and WP-2026 empties the technique pages'; a line read
 """
 
 #: The most lines the set may hold: its size when the gate landed.
-UNDOCUMENTED_CAP = 3
+UNDOCUMENTED_CAP = 0
 
 UNDOCUMENTED_PARAMETERS = frozenset({
-    "rx.help_key_for(path)",
-    "rx.RefinementTree(header)",
-    "rx.RefinementTree(path)",
 })

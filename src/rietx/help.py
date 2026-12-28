@@ -9330,6 +9330,13 @@ def plan_help() -> dict[str, HelpEntry]:
 def help_key_for(path: str) -> str | None:
     """The family glob that claims a parameter dot-path, or ``None``.
 
+    Parameters
+    ----------
+    path
+        A parameter's dot-path, such as ``"phases.0.cell.a"``.
+
+    Notes
+    -----
     Matching is :func:`fnmatch.fnmatchcase` against the keys of
     :data:`PARAMETER_HELP`, the same call ``ParameterTable.set_vary`` makes.
     ``tests/test_help.py`` asserts that every path a live ``ParameterTable``
