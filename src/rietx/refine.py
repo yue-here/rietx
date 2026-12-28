@@ -4826,6 +4826,14 @@ class Refinement:
     def checkout(self, node_id: str) -> "Refinement":
         """Restore the state recorded at ``node_id`` (a node id or a tag).
 
+        Parameters
+        ----------
+        node_id
+            A step's id or tag, or ``"head"``, from this refinement's ``history``. An
+            unknown one raises ``KeyError``.
+
+        Notes
+        -----
         Mutates this object's working state, like ``git checkout``.  The node
         itself is untouched.  A project's log records the move, so it raises
         ``ProjectInUseError`` while another program writes the project.  To read
@@ -5027,6 +5035,14 @@ class Refinement:
     def branch(self, node_id: str | None = None) -> "Refinement":
         """A second working tree over the same history, for a rival strategy.
 
+        Parameters
+        ----------
+        node_id
+            The step the new tree starts from, by id or tag. ``None`` starts it where
+            this refinement stands.
+
+        Notes
+        -----
         ``node_id`` moves the new tree there, as :meth:`checkout` does, and the
         history's head with it.  So in a project it puts back the settings that
         step was made under, and ``fit(project.data)`` fits the step's channels.
@@ -7817,6 +7833,21 @@ class Refinement:
               label: str = "") -> str:
         """Three-way merge of another branch into the current state.
 
+        Parameters
+        ----------
+        other
+            The step to merge into the present state, by id or tag, normally the last
+            one of another branch.
+        prefer
+            Which side wins where both changed a parameter: ``"theirs"`` is ``other``
+            and ``"ours"`` the present state. That side also gives everything but the
+            parameter values, such as the phases, the background's type and which
+            parameters are free.
+        label
+            The history step's name. Empty names it after the merged step.
+
+        Notes
+        -----
         Parameter values are merged per dot-path against the two branches'
         **common ancestor** (git semantics): a path changed on only one side
         takes that side's value; a path changed on both takes ``prefer``
@@ -7875,13 +7906,21 @@ class Refinement:
     def cherry_pick(self, node_id: str, data: PatternData) -> RefinementResult:
         """Re-run another node's *stage action* on top of the current state.
 
+        Parameters
+        ----------
+        node_id
+            The step whose stage to run again, by id or tag. A step that ran no stage,
+            such as an edit, raises ``ValueError``.
+        data
+            The pattern to fit.
+
+        Notes
+        -----
         Takes the recorded action (stage name, turn-on globs, iteration
         budget, and the absent-phase threshold and correlation guard it ran
         at) — not the recorded parameter values — and executes it from
         here, exactly like ``git cherry-pick`` replays a commit's diff.  This
-        is the enabling verb for reusing a refined strategy on a different
-        branch (and, in v0.5, on a different sample via
-        ``SequentialRefinement``).
+        is the verb for reusing a stage on a different branch.
         """
         require_matched_axis(data, "Refinement.cherry_pick()",
                              instrument=self.instrument)
@@ -19460,6 +19499,18 @@ def _tie_refusal_text(path: str, refused: tuple[str, str]) -> str:
 def replay(tree: RefinementTree, node_id: str, data: PatternData) -> RefinementResult:
     """Recompute the curves and statistics of a recorded node.
 
+    Parameters
+    ----------
+    tree
+        The history that holds the step, such as ``ref.history``.
+    node_id
+        The step to recompute, by id or tag.
+    data
+        The pattern the history was recorded on. Another one raises. The step's own
+        excluded regions replace the pattern's.
+
+    Notes
+    -----
     The model is compiled fresh at the node's own parameter values, so the
     statistics returned here can differ marginally from
     ``node.metrics.statistics``, which the optimiser measured on a model

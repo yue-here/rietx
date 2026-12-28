@@ -11,7 +11,7 @@ the everyday page's lines and WP-2026 the techniques page's; a line reads
 """
 
 #: The most lines the set may hold: its size when the gate landed.
-UNDOCUMENTED_CAP = 340
+UNDOCUMENTED_CAP = 309
 
 UNDOCUMENTED_PARAMETERS = frozenset({
     "rx.SeriesResult.trajectory(path)",
@@ -67,37 +67,6 @@ UNDOCUMENTED_PARAMETERS = frozenset({
     "rx.JointRefinement.report(pattern)",
     "rx.JointRefinement.report(plan)",
     "rx.JointRefinement.report(**kw)",
-    "rx.Refinement.checkout(node_id)",
-    "rx.Refinement.branch(node_id)",
-    "rx.Refinement.merge(other)",
-    "rx.Refinement.merge(prefer)",
-    "rx.Refinement.merge(label)",
-    "rx.Refinement.cherry_pick(node_id)",
-    "rx.Refinement.cherry_pick(data)",
-    "rx.replay(tree)",
-    "rx.replay(node_id)",
-    "rx.replay(data)",
-    "rx.Project(path)",
-    "rx.Project(doc)",
-    "rx.Project(data)",
-    "rx.Project(refinement)",
-    "rx.Project(data_diagnostics)",
-    "rx.Project(history_diagnostics)",
-    "rx.Project.create(path)",
-    "rx.Project.create(pattern)",
-    "rx.Project.create(structure)",
-    "rx.Project.create(instrument)",
-    "rx.Project.create(mode)",
-    "rx.Project.create(plan)",
-    "rx.Project.create(two_theta_limits)",
-    "rx.Project.create(excluded_regions)",
-    "rx.Project.create(reader_options)",
-    "rx.Project.create(ui)",
-    "rx.Project.create(backend)",
-    "rx.Project.create(solver)",
-    "rx.Project.open(path)",
-    "rx.Project.open(backend)",
-    "rx.Project.open(solver)",
     "rx.pick_peaks(data)",
     "rx.pick_peaks(instrument)",
     "rx.pick_peaks(two_theta_limits)",

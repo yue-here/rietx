@@ -54,7 +54,7 @@ argument when this closes.
 
 - [x] Reading data (11 calls, 39 parameters)
 - [x] Fit report (4 calls, 11 parameters)
-- [ ] History, projects, with `Project`'s constructor (8 calls, 31 parameters)
+- [x] History, projects, with `Project`'s constructor (8 calls, 31 parameters)
 - [ ] Peaks and indexing (4 calls, 34 parameters)
 - [ ] Export and plots (8 calls, 39 parameters)
 - [ ] `UNDOCUMENTED_PARAMETERS` holds no everyday-page entry; the page(s) under `PAGE_CHAR_CAP`;
