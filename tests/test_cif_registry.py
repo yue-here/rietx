@@ -9,9 +9,7 @@ parsed back with gemmi.  The registry may not carry a tag no writer emits, so a
 row cannot outlive the code that wrote it.
 
 The dictionary side is ``tests/cif_dictionary.py``, because gemmi cannot read a
-CIF 2.0 dictionary.  The magCIF private tags and the two
-:data:`~rietx.io.cif.registry.KNOWN_VIOLATIONS` are the only exemptions, and
-the second set may only shrink.
+CIF 2.0 dictionary.  The magCIF private tags are the only exemption.
 """
 
 from __future__ import annotations
@@ -27,7 +25,6 @@ from rietx.crystallography.cif import structure_to_cif
 from rietx.crystallography.magnetic.operators import identify
 from rietx.io.cif.registry import (
     _TAGS,
-    KNOWN_VIOLATIONS,
     OUTPUT_KINDS,
     PRIVATE_TAGS,
     TAGS,
@@ -42,9 +39,6 @@ DATA = Path(__file__).parent / "data"
 
 # one worker builds the module's fits and dictionaries once (tests/CLAUDE.md)
 pytestmark = pytest.mark.xdist_group("cif-registry")
-
-#: The allow-list as C-a found it.  It may lose members, never gain one.
-_FOUND_AT_C_A = {"_pd_proc_intensity_total_su", "_symmetry_space_group_name_H-M"}
 
 
 @pytest.fixture(scope="module")
@@ -261,14 +255,11 @@ def test_the_registry_has_one_row_per_tag():
 # ---------------------------------------------------------------------------
 
 def test_every_registry_tag_is_defined_and_current(dictionaries):
-    found = dictionary_violations(TAGS, dictionaries)
-    assert set(found) - KNOWN_VIOLATIONS == set(), {
-        tag: why for tag, why in found.items() if tag not in KNOWN_VIOLATIONS}
+    assert dictionary_violations(TAGS, dictionaries) == {}
 
 
 def test_every_written_tag_is_defined_and_current(written, dictionaries):
-    found = dictionary_violations(set().union(*written.values()), dictionaries)
-    assert set(found) - KNOWN_VIOLATIONS == set(), found
+    assert dictionary_violations(set().union(*written.values()), dictionaries) == {}
 
 
 def test_each_row_states_the_dictionarys_definition_id_and_purpose(dictionaries):
@@ -288,23 +279,6 @@ def test_each_row_states_the_dictionarys_definition_id_and_purpose(dictionaries)
 def test_a_private_tag_is_one_no_dictionary_defines(dictionaries):
     assert PRIVATE_TAGS <= set(TAGS)
     assert all(dictionaries.lookup(tag) is None for tag in PRIVATE_TAGS)
-
-
-# ---------------------------------------------------------------------------
-# the allow-list only shrinks
-# ---------------------------------------------------------------------------
-
-def test_the_known_violations_only_shrink():
-    assert KNOWN_VIOLATIONS <= _FOUND_AT_C_A
-
-
-def test_each_known_violation_is_still_written_and_still_a_violation(
-        dictionaries):
-    """A fixed tag leaves the list: one kept after its writer stopped, or
-    after the dictionary came to define it, would excuse the next one."""
-    assert KNOWN_VIOLATIONS <= set(TAGS)
-    assert set(dictionary_violations(KNOWN_VIOLATIONS, dictionaries)) == \
-        KNOWN_VIOLATIONS
 
 
 # ---------------------------------------------------------------------------

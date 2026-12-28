@@ -70,7 +70,7 @@ A setting a reader already resolved is then not written back as an ambiguous sym
 - GSAS spells every setting, because its `SG SYM` record takes the whole symbol, so the `:2` or `:R` suffix travels.
 - FullProf's grammar has no origin or axis suffix, so a `.pcr` can state only the setting FullProf's bare-symbol convention prefers: origin choice 2, and rhombohedral axes only where the cell metric says so. A phase whose resolved setting differs, most often origin choice 1, is refused by name rather than written as the other setting.
 - A phase on rhombohedral axes is written on hexagonal axes for FullProf and for GSAS-II, with the restated cell and coordinates. FullProf reads `R -3 c` as hexagonal whatever the cell says, and GSAS-II's CIF import refuses the rhombohedral setting. [`FULLPROF_RHOMBOHEDRAL_RESTATED`](diagnostics-projects.md#fullprof_rhombohedral_restated) and [`GSAS2_CIF_RHOMBOHEDRAL_RESTATED`](diagnostics-gsas.md#gsas2_cif_rhombohedral_restated) report it. The first is a warning, because the `.pcr` states every restated parameter held.
-- The GSAS-II CIF states the setting three times, as [GSAS-II phase CIF](#gsas-ii-phase-cif) describes.
+- The GSAS-II CIF writes the symbol without its suffix and states the setting in the operations, as [GSAS-II phase CIF](#gsas-ii-phase-cif) describes.
 
 A phase whose group is only its own list of operations, under a bracketed label, is refused by every writer, since each format states a group as a symbol.
 
@@ -393,18 +393,20 @@ Refused by name:
 ## GSAS-II phase CIF
 
 `write_gsas2_phase_cif(structure, path)` writes the CIF GSAS-II's own importer reads.
-It keeps B (`_atom_site_B_iso_or_equiv`) where every other CIF from rietx writes U, and writes an anisotropic site as `Uani` with the `_atom_site_aniso_` loop.
+Its cell, symmetry items and sites are those of [every CIF from rietx](exports.md#the-structure-block): displacements are U, and an anisotropic site is `Uani` with the `_atom_site_aniso_` loop.
+It leaves out the formula, since GSAS-II names a phase after `_chemical_formula_sum` where a file states one, and the phase would lose its own name.
 
-It states the setting three times.
+The setting is in the operations.
 GSAS-II resolves a bare two-origin symbol such as `F d -3 m` to origin choice 2 and calls choice 1 a setting not compatible with it.
 gemmi, and so rietx, resolves the same string to choice 1.
-No single symbol satisfies both, so each tag carries the spelling its own reader takes:
+A suffix such as `:2` would tell gemmi, but GSAS-II 5.6.3 set a suffixed symbol to `P 1`.
+So `_space_group_name_H-M_alt` holds the bare symbol, and both programs check it against the `_space_group_symop_operation_xyz` loop.
+GSAS-II moves an origin-1 phase to origin 2, and `Structure.from_cif` takes the setting the loop states.
 
-| Tag | Holds | Read by |
-|---|---|---|
-| `_symmetry_space_group_name_H-M` | the bare symbol | GSAS-II, first; it sets a colon-suffixed symbol to `P 1` |
-| `_space_group_name_H-M_alt` | the resolved `xhm()` | gemmi, which prefers it when both are present |
-| `_space_group_symop_operation_xyz` | the operations themselves | both; GSAS-II checks its reading of the symbol against them |
+GSAS-II misreads one origin-1 phase: `P n -3`, whose atoms it leaves in place, so their multiplicities come out wrong.
+Restate that phase in origin 2 before you write it.
+It also has no equal of nine rarely used settings, such as `P 21 n m` and `C 2 2 2a`, and imports them wrongly or not at all.
+Both were found by running its importer at version 5.6.3 and at the source of 2026-12-25, on one test structure in each of 557 settings.
 
 [`GSAS2_CIF_SETTING_IN_OPERATORS`](diagnostics-gsas.md#gsas2_cif_setting_in_operators) names a phase whose symbol is ambiguous.
 No phase CIF states the refine flags, the phase scale or the sample broadening, so a GSAS-II project built from one starts with its own.
@@ -456,7 +458,7 @@ rietx's own FullProf reader declines such a file, and [`EXPORT_NOT_READ_BACK`](d
 
 A phase CIF and an `.instprm` beside it.
 
-- Exact: the phases, cells and sites, with B, and an anisotropic site as `Uani`; the setting, stated three ways; the wavelengths and the doublet ratio; the polarisation; the zero shift; the widths `U`, `V`, `W`, `X` and `Y`; the geometry.
+- Exact: the phases, cells and sites, with B written as U, and an anisotropic site as `Uani`; the setting, stated in the symmetry operations; the wavelengths and the doublet ratio; the polarisation; the zero shift; the widths `U`, `V`, `W`, `X` and `Y`; the geometry.
 - Approximate: axial divergence, as one `SH/L` where S/L and H/L differ; an `SH/L` below 0.002, which GSAS-II floors there; an exact Voigt, whose widths are written and whose shape is not; an ion rietx's table lacks, as the neutral atom rietx computes; a rhombohedral cell, on hexagonal axes with every value held.
 - Left out: a geometry the project does not state, which GSAS-II fills in from the number of wavelengths; the fitted 2θ range and the excluded regions; the refine flags, the phase scale and the sample broadening, which a CIF cannot state; a Stephens strain block, a preferred orientation, a texture, extinction, a peak equation, restraints and rigid bodies; the background, absorption, the displacement and the transparency, which an `.instprm` has no items for; an f′ and f″ you chose; a monochromator box, a peak tail and an extra component.
 
