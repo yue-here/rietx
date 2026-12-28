@@ -51,7 +51,9 @@ TITLE_LINES = {"Structure": ".structgraph .gtitle b", "Peaks": ".peaksgraph .gct
 
 def _press(page, selector: str) -> int:
     """Click, wait for the band's answer to be drawn, and count the paint."""
-    with page.expect_response(lambda r: "/api/background" in r.url, timeout=60000):
+    # the whole answer: the curve comes alone ahead of it (WP-2431)
+    with page.expect_response(lambda r: "/api/background" in r.url and "band=0" not in r.url,
+                              timeout=60000):
         page.locator(selector).click()
     page.wait_for_timeout(400)
     _frames(page, 4)
