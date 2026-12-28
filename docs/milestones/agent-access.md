@@ -43,6 +43,7 @@ out of it.
 | 3 See and point | the page shows an offer when it lands, with its Rwp, its reason, Compare and Make current; the page tells the server what the person has zoomed and selected, and the agent reads it | [2401](../wp/2401-an-attached-agent-reads-what-the-person-is-looking-at.md) (what the person looks at), [2402](../wp/2402-a-proposal-names-the-agent-that-made-it.md) (which agent proposed) |
 | 3a Two modes | approval or auto, set by the person in the window; the notice, Compare and Accept of piece 3 came with it | [2392](../wp/2392-approval-and-auto-modes.md) |
 | 3b The panel | one list in the right panel: notes, turns and proposals, the agent's fit drawn live | [2398](../wp/2398-the-agent-panel.md) |
+| 3c History beside it | One History tab in the right panel holds every step and the agent's work, in three views, and an offer declined or left can still be accepted | [2417](../wp/2417-history-in-the-right-panel-and-an-offer-accepted-after-all.md) |
 | 4 Take over | a project knows who is writing it, refuses a second writer, and hands over from agent to person | [2397](../wp/2397-one-writer-per-project.md) |
 | 5 A door with a key | every route of `rietx gui` asks for a key, one check in front of all of them; `attach` loses its provisional mark only after it. `rietx watch` and `rietx compare` ask for none (ruled 2026-12-22: "no key for now"), until people run rietx on shared machines | [2403](../wp/2403-every-gui-route-asks-for-a-key.md) |
 | 6 The extension | the Claude Desktop extension, for people who do not use Python | [2404](../wp/2404-the-claude-desktop-extension.md) |
@@ -179,7 +180,7 @@ What the trial found beyond his rulings:
 | A decline with no reason gives the agent nothing to act on | The skill says to stop and wait |
 | While the agent fits it cannot wait on the window, so the line says nobody is listening | The line needs a third state |
 | At full scale the proposal's curve covers the data and the last fit | Open, and his to judge |
-| Console and Report stay in the bottom panel in the prototype | Open, and his to judge |
+| Console and Report stay in the bottom panel in the prototype | They stay there. He moved History out of it on 2026-12-23: "I think the history panel should be moved out of console and into the right panel". The same day he chose one History tab for the steps and the agent's work, as a list, a graph or a table (WP-2417) |
 
 The two calls the prototype added, `working(title)` and `no_offer(title)`, carry prototype
 names. The names are the maintainer's, and he has ruled on them
@@ -224,7 +225,8 @@ He took each recommendation put to him:
 - the proposed fit is violet, and so is any step compared in History;
 - it lies over the last fit;
 - Console and Report stay in the bottom panel;
-- the Approval or Auto menu sits at the head of the Agent tab;
+- the Approval or Auto menu sits at the head of the Agent tab (since 2026-12-23 of History, which
+  holds the agent's work, WP-2417);
 - the names are `working`, `finish_without_proposal`, `wait_for_reply`, `Reply`, `unread`, `title`
   and `project_settings`, the last on `propose` and on `Proposal`.
 

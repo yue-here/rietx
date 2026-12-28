@@ -290,7 +290,7 @@
         const out = await api.export(d.kind.kind, {
           directory: d.where, filename: d.name, overwrite: d.replace,
           ...(d.kind.kind === "script" && script ? { script: script() } : {}) });
-        say(exportEcho(d.kind.kind, out.path));
+        say(exportEcho(d.kind.kind, out.path, out.title));
         // what the writer changed, narrowed or left out, in its own words (WP-2378)
         for (const note of out.notes ?? []) say(`# ${note.message}`);
         dialog = null;
@@ -307,31 +307,33 @@
   }
 
   /** The Python call an export makes, for the console. */
-  function exportEcho(kind: string, to: string): string {
+  function exportEcho(kind: string, to: string, title = ""): string {
+    const limits = project?.doc?.two_theta_limits;
+    const data = limits ? `p.data.crop(${limits.join(", ")})` : "p.data";
     const calls: Record<string, string> = {
       cif: `ref.write_cif(${py(to)})`,
       reflections: `ref.write_reflection_table(${py(to)})`,
       qpa: `ref.write_qpa_table(${py(to)})`,
-      html: `rx.viz.html.write_html(ref.result_, ${py(to)})`,
-      result_json: `open(${py(to)}, "w").write(ref.result_.model_dump_json(indent=2))`,
+      html: `rx.viz.write_html(ref.result_, ${py(to)})`,
+      result_json: `open(${py(to)}, "w", encoding="utf-8").write(ref.result_.model_dump_json(indent=2))`,
       instrument_profile: `rx.save_instrument_profile(ref.instrument, ${py(to)})`,
       script: `# the console written to "${to}" as a script`,
       // the run's call binds no name, so the echo is a comment (WP-2243 task 12)
       series_table: `# the series written to "${to}" by SeriesResult.write_csv`,
       // the other programs' inputs (WP-2378), as `examples/guides/foreign.py`
-      // writes them after a fit; `data` is the pattern cut to the limits
-      // `strict=False` writes what the format cannot state as its closest
-      // equivalent and lists it in `notes` (the dialog's list)
+      // writes them after a fit. `strict=False` writes what the format cannot
+      // state as its closest equivalent and lists it in `diagnostics` (the
+      // dialog's list)
       topas: `rx.write_topas_inp(ref.structure, ${py(to)}, free=ref, scale="topas", `
-        + `instrument=ref.instrument, pattern=data, strict=False, diagnostics=notes)`,
+        + `instrument=ref.instrument, pattern=${data}, strict=False, diagnostics=[])`,
       fullprof: `rx.write_fullprof_pcr(ref.structure, ${py(to)}, instrument=ref.instrument, `
-        + `write_zero_shift=True, strict=False, diagnostics=notes)`,
+        + `write_zero_shift=True, strict=False, diagnostics=[])`,
       gsas2: `rx.write_gsas2_phase_cif(ref.structure, ${py(to)}); `
         + `rx.write_gsas2_instprm(ref.instrument, ${py(to.replace(/\.cif$/, ".instprm"))}, `
-        + `strict=False, diagnostics=notes)`,
-      gsas: `rx.write_gsas_exp(ref.structure, ${py(to)}); `
+        + `strict=False, diagnostics=[])`,
+      gsas: `rx.write_gsas_exp(ref.structure, ${py(to)}${title ? `, title=${py(title)}` : ""}); `
         + `rx.write_gsas_prm(ref.instrument, ${py(to.replace(/\.EXP$/, ".prm"))}, `
-        + `strict=False, diagnostics=notes)`,
+        + `strict=False, diagnostics=[])`,
     };
     return calls[kind] ?? `# export ${kind} to ${to}`;
   }
@@ -624,8 +626,11 @@
   }
 
   /* a full Open recent scrolls in a window too short for it (WP-2386) */
+  /* a recent project's name is any length: it is cut, and the menu stays in
+     the window (its tooltip holds the whole path) */
   .fm-sub {
     box-sizing: border-box;
+    max-width: min(420px, 100vw - 16px);
     overflow-y: auto;
   }
 
@@ -651,6 +656,9 @@
 
   .label {
     flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .key {

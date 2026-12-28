@@ -1,9 +1,8 @@
 # WP-1974 — the texture screen says which order the misfit needs
 
-Milestone: unscheduled · Status: 🔄 2026-11-24 — tasks 1-2 merged (#1604); task 3 waits on the maintainer's thresholds
+Milestone: unscheduled · Status: ✅ 2026-12-27 — the order screen is merged and nothing calls it (#1604); the suggestion that names an order is dropped (Yue); the report field is not built until somebody needs the numbers
 Track: Candidates — named on a use case, not yet on a measurement
 Depends on: 1960 (the basis)
-Priority: P3 2026-10-15 — a workaround covers it: declare orders 4, 6 and 8 by hand and compare the fits
 
 ## Goal
 
@@ -70,7 +69,8 @@ TEXTURE_SAMPLE_PSI_DEG[geometry.kind])` for w_l.
       C_t = b_t/a. The rank is read on columns scaled to their unpartitioned
       norm, and each term's visibility ‖M·K_t‖/‖K_t‖ rides beside it.
       Measured in the handover entry; three tests in `tests/test_texture.py`.
-- [ ] The nested comparison per added order, and the record field it writes,
+- [x] *The field is not built, 2026-12-27 (settled by Claude, handover entry).*
+      The nested comparison per added order, and the record field it writes,
       with its writer named. *2026-11-16, half done:* the comparison is in
       `_order_screen` and measured (handover entry): per order, the F
       statistic and p on the rank the order adds, ΔBIC = n·ln(SS_hi/SS_lo) +
@@ -78,15 +78,19 @@ TEXTURE_SAMPLE_PSI_DEG[geometry.kind])` for w_l.
       parameter, and rms(P − 1) as the strength. The field is **proposed, not
       added**, since a report-schema change is the maintainer's: see the
       handover entry's questions.
-- [ ] The Layer-2 action naming an order, only past the gates. The
-      March-Dollase action stays where an axis explains as much.
-- [ ] Tests: an order-4 specimen fitted bare suggests 4, a March-Dollase one
+- [x] *Dropped, 2026-12-27.* The Layer-2 action naming an order, only past
+      the gates. Yue, asked whether to drop it: "drop it". The reason is the
+      one that dropped the March-Dollase action the same day (WP-2004,
+      PR #2657). A user finds an optional correction in the documentation,
+      and the fit does not propose it.
+- [x] *Dropped with task 3, 2026-12-27: these tests only checked the
+      suggestion.* Tests: an order-4 specimen fitted bare suggests 4, a March-Dollase one
       still suggests an axis, a random powder suggests nothing, and CPD-2
       brucite is the real case. PNGs to `tests/output/`.
-- [ ] Manual: the screen's section in Part 1, and Part 2 if the comparison is
+- [x] *Dropped with task 3, 2026-12-27: no user meets the screen.* Manual: the screen's section in Part 1, and Part 2 if the comparison is
       new arithmetic.
-- [ ] Skill: `numbers.md`'s `refine_preferred_orientation` row, which routes
-      between March-Dollase and an order today.
+- [x] *Dropped with task 3, 2026-12-27.* Skill: `numbers.md`'s
+      `refine_preferred_orientation` row, which went with that action.
 
 ## Acceptance
 
@@ -95,8 +99,10 @@ TEXTURE_SAMPLE_PSI_DEG[geometry.kind])` for w_l.
 .venv/bin/python -m ruff check src tests examples
 ```
 
-The bar: the three synthetic cases above suggest what they were built with,
-and CPD-2 brucite's suggestion is reported beside its weighed-fraction errors.
+The bar was that the three synthetic cases suggest what they were built with,
+and that CPD-2 brucite's suggestion is reported beside its weighed-fraction
+errors. It went with task 3 on 2026-12-27. The screen's own tests are in
+`tests/test_texture.py`.
 
 ## References
 
@@ -105,6 +111,27 @@ and CPD-2 brucite's suggestion is reported beside its weighed-fraction errors.
 - WP-1960, the basis and the CPD-2 numbers.
 
 ## Handover log
+
+- **2026-12-27** — closed. The report will not suggest a harmonic order. A
+  user who wants a spherical-harmonics texture finds it in the documentation.
+  No code changed, so no report and no fitted number moves.
+
+  - **Ruled by Yue, 2026-12-27:** "drop it", asked whether to drop the
+    planned suggestion that names an order (task 3). The preferred-orientation
+    suggestion went the same day for the same reason (WP-2004, PR #2657).
+  - **Dropped with it:** the tests, manual and skill tasks, and the acceptance
+    bar. Each only served the suggestion.
+  - **Settled by Claude, not by Yue** (DESIGN-RULES Rule 5, "nothing is built
+    before a case needs it"): task 2's report field, with what each order would
+    explain, is not built until somebody needs the numbers. The WP closes on
+    that, as WP-2074 did. The alternative was to keep it open for the field.
+  - **Kept:** `report.texture._order_screen` and its tests, unchanged.
+  - **The 2026-11-16 questions.** 2 and 4 only served the suggestion and are
+    closed. 1, 3, 5 and 6 are asked again only if the field is wanted. So are
+    the three items the 2026-11-24 entry lists as owed.
+
+  Next: nothing. A need for the numbers opens a new WP, which starts from the
+  2026-11-16 measurements.
 
 - **2026-11-24** — maintainer's post-merge entry, PR #1818. Mike's PR #1604
   merged on 2026-11-24 as `76f96e2f8`, after a second review round found
@@ -259,8 +286,8 @@ and CPD-2 brucite's suggestion is reported beside its weighed-fraction errors.
       - (ii) n against n_eff;
       - (iii) no axis-ΔBIC where no axis was scored, now NaN;
       - (iv) this entry.
-  - **Questions for the maintainer** (task 3 needs them; nothing here
-    decides them):
+  - **Questions for the maintainer** (nothing here decides them). *Dated
+    2026-12-27: none waits on him; the entry of that date says why.*
     1. **The record field.** Proposed:
        `TextureAnalysis.orders: list[TextureOrder] | None`, with `None`
        meaning not measured. Each row would hold order, n_terms, rank, r2,

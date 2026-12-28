@@ -24,7 +24,8 @@ none of which alters a fitted value:
 ``SEQUENTIAL_RESEED``
     the warm start was rejected (it diverged, carried an ``error``-level code
     or raised, or Rwp passed a fence the caller set) and the pattern was
-    refitted cold, so the chain cannot be poisoned silently.
+    refitted cold, so the chain cannot be poisoned silently.  Not raised on a
+    pattern the chain stepped over.
 ``SEQUENTIAL_UNRECOVERED``
     the pattern's kept fit was still rejected — diverged, or carrying an
     ``error``-level code — after every rung of the ladder below; it is
@@ -3461,7 +3462,14 @@ def _reseed_needed(result: RefinementResult, accepted_rwp: list[float],
 
 
 def _reseed_diagnostics(entry: SeriesEntry) -> list[Diagnostic]:
-    if not entry.reseeded:
+    """A cold fit the chain carried on, whose start was not its neighbour's.
+
+    Silent on a pattern the chain stepped over (``entry.carried``): nothing
+    starts from it, so it breaks no trajectory.  On a blank frame which of two
+    equal fits was kept turned on the last digit, and
+    ``SEQUENTIAL_UNRECOVERED`` names a rejected one.
+    """
+    if not entry.reseeded or _passed_over(entry):
         return []
     warm = entry.rwp_warm
     now = entry.statistics.rwp if entry.statistics else float("nan")
@@ -3471,29 +3479,14 @@ def _reseed_diagnostics(entry: SeriesEntry) -> list[Diagnostic]:
     # pattern could not use (WP-1333)
     how = (f"raised {entry.rungs_raised[first]}" if first in entry.rungs_raised
            else f"reached Rwp {warm:.4f} against {now:.4f} cold")
-    # a cold rung kept only as the least bad of several rejected ones is not
-    # "a good fit", which SEQUENTIAL_UNRECOVERED calls a failed fit on the
-    # same pattern
-    if _rejected(entry):
-        fit = (" The cold fit is kept only as the best attempt and was "
-               f"rejected too ({_rejection(entry)}).")
-        advice = "Read SEQUENTIAL_UNRECOVERED on this pattern first."
-    else:
-        # what the chain did next, with the number it did it on (WP-2005)
-        alone = (entry.statistics.rwp_without_phases if entry.statistics
-                 else None)
-        fit = ("" if entry.carried is not False or alone is None else
-               f" The background alone reaches {alone:.4f}, so no later "
-               "pattern started from this fit.")
-        advice = ("Check whether the specimen or the model changed at this "
-                  "point of the series.")
     return [Diagnostic(
         level="warning", code="SEQUENTIAL_RESEED",
         where=[_pattern_name(entry.index, entry.label)],
         message=(f"Pattern {entry.index} ({entry.label}) was refitted from the "
                  f"initial model, because warm-starting from its neighbour "
-                 f"{how}.{fit}"),
-        suggestion=advice,
+                 f"{how}."),
+        suggestion=("Check whether the specimen or the model changed at this "
+                    "point of the series."),
     )]
 
 
@@ -4017,7 +4010,7 @@ def _code_counts(series: SeriesResult) -> list[SeriesCodeCount]:
     choice (``DISPERSION_NEGLECTED`` on every pattern) is not promoted.
     """
     n = len(series.entries)
-    counts: dict[tuple[str, str], int] = {}
+    labels: dict[tuple[str, str], list[str]] = {}
     levels: dict[tuple[str, str], str] = {}
     for entry in series.entries:
         # once per pattern per (code, path): a code that fires twice in one
@@ -4031,17 +4024,17 @@ def _code_counts(series: SeriesResult) -> list[SeriesCodeCount]:
                 key = (d.code, _where_in_series_numbering(entry, p))
                 if key not in seen:
                     seen.add(key)
-                    counts[key] = counts.get(key, 0) + 1
+                    labels.setdefault(key, []).append(entry.label)
                 # `is None` rather than a default of "info": with a default,
                 # an all-info code never satisfies the comparison and the key
                 # is never written at all
                 worst = levels.get(key)
                 if worst is None or _LEVEL_RANK[d.level] > _LEVEL_RANK[worst]:
                     levels[key] = d.level
-    return [SeriesCodeCount(code=code, path=path or None, count=count,
-                            n_patterns=n, level=levels[(code, path)])
-            for (code, path), count in sorted(counts.items(),
-                                              key=lambda kv: (-kv[1], kv[0]))]
+    return [SeriesCodeCount(code=code, path=path or None, count=len(on),
+                            n_patterns=n, level=levels[(code, path)], labels=on)
+            for (code, path), on in sorted(labels.items(),
+                                           key=lambda kv: (-len(kv[1]), kv[0]))]
 
 
 def _moment_diagnostics(series: SeriesResult) -> list[Diagnostic]:

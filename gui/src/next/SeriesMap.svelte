@@ -40,6 +40,7 @@
   import type { Say } from "./console";
   import { fontLoads } from "./fonts";
   import { deliver, IMAGE_ITEMS, IMAGE_SCALE, picture } from "./graphimage";
+  import Choice from "./Choice.svelte";
   import Menu, { type MenuAt } from "./Menu.svelte";
   import { recomputeWords } from "../lib/statusbar";
   import type { StatusReadout } from "./readout";
@@ -111,6 +112,14 @@
   let failure = $state("");
   /** nothing is staged yet: the route's NO_SERIES, an empty state, not a failure */
   let empty = $state(false);
+  const MODES = [
+    { id: "map", label: "Map", title: "Draw the patterns as a colour map" },
+    { id: "waterfall", label: "Waterfall", title: "Draw the patterns as stacked curves" },
+  ] as const;
+  const SHOWS = [
+    { id: "obs", label: "Observed", title: "Show the measured intensity" },
+    { id: "diff", label: "Difference", title: "Show observed minus calculated" },
+  ] as const;
   let mode = $state<"map" | "waterfall">("map");
   let show = $state<"obs" | "diff">("obs");
   let cuts = $state(true);
@@ -843,18 +852,12 @@
       {:else if failure}<span class="bad">{failure}</span>{/if}
     </div>
     <div class="gctl">
-      <span class="segmented" role="group" aria-label="Draw">
-        <button class:on={mode === "map"} aria-pressed={mode === "map"}
-          onclick={() => (mode = "map")} title="Draw the patterns as a colour map">Map</button>
-        <button class:on={mode === "waterfall"} aria-pressed={mode === "waterfall"}
-          onclick={() => (mode = "waterfall")} title="Draw the patterns as stacked curves">Waterfall</button>
-      </span>
-      <span class="segmented" role="group" aria-label="Show">
-        <button class:on={show === "obs"} aria-pressed={show === "obs"}
-          onclick={() => (show = "obs")} title="Show the measured intensity">Observed</button>
-        <button class:on={show === "diff"} aria-pressed={show === "diff"}
-          onclick={() => (show = "diff")} title="Show observed minus calculated">Difference</button>
-      </span>
+      <!-- Draw folds first: people set it once and go between Observed and
+           Difference (WP-2368) -->
+      <Choice label="Draw" rank={1} options={MODES} value={mode} onchoose={(id) => (mode = id)}
+        hint="Choose how the patterns are drawn" />
+      <Choice label="Show" rank={2} options={SHOWS} value={show} onchoose={(id) => (show = id)}
+        hint="Choose which intensity to show" />
       <button class="ib" aria-pressed={flip} aria-label="Flip vertically"
         title="Flip vertically: first pattern at the bottom" onclick={() => (flip = !flip)}>
         <svg viewBox="0 0 16 16" aria-hidden="true"><path
@@ -895,10 +898,10 @@
     flex-direction: column;
   }
 
-  /* five controls stand here, so the title gives way to nothing before the
-     last of them is cut (B1) */
+  /* the most that stands beside five unfolded controls at the width the graphs
+     open with (`split` in `lib/workflows.ts`), under every other title's 9em */
   .ghead .gtitle {
-    min-width: 0;
+    min-width: 8em;
   }
 
   .gtitle > :first-child {

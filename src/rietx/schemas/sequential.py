@@ -856,6 +856,9 @@ class SeriesCodeCount(Base):
     n_patterns: int
     #: the worst level any occurrence carried
     level: Literal["info", "warning", "error"]
+    #: the :attr:`SeriesEntry.label` of each of those patterns, in series
+    #: order; ``None`` in a document written before the field
+    labels: list[str] | None = None
 
 
 def _more_paths(rows: list[SeriesCodeCount]) -> str:
@@ -1822,6 +1825,10 @@ class SeriesResult(Base):
         that *has* esds keeps its column even when this series estimated none,
         because there the blank carries information.
 
+        **The** ``carried`` **column is** :attr:`SeriesEntry.carried`: a blank
+        frame converges and is not carried.  It is ``None`` for a failed
+        pattern and in a document written before the field.
+
         **The axis column takes** :attr:`x_label`, **unless that name is
         already a column**, in which case it is ``x`` (WP-1076).  ``x_label``
         defaults to ``"index"`` — it is a human label, and it is the right axis
@@ -1832,9 +1839,9 @@ class SeriesResult(Base):
         saw it either way.
         """
         paths = self.paths() if paths is None else list(paths)
-        fixed = ["index", "label", "status", "rung", "rwp", "gof"]
+        fixed = ["index", "label", "status", "rung", "rwp", "gof", "carried"]
         x_col = "x" if self.x_label in fixed else self.x_label
-        header = ["index", "label", x_col, "status", "rung", "rwp", "gof"]
+        header = ["index", "label", x_col, "status", "rung", "rwp", "gof", "carried"]
 
         # One resolver, not two (WP-1310, issue #162).  Before this, the loop
         # below called ``SeriesEntry.value``, which scans ``parameters`` only —
@@ -1862,7 +1869,8 @@ class SeriesResult(Base):
         for i, (e, xv) in enumerate(zip(self.entries, self.x, strict=True)):
             row: list = [e.index, e.label, xv, e.status, e.rung,
                          e.statistics.rwp if e.statistics else None,
-                         e.statistics.gof if e.statistics else None]
+                         e.statistics.gof if e.statistics else None,
+                         e.carried]
             for p, esd in zip(paths, with_esd, strict=True):
                 value, stderr = resolved[p].get(i, (None, None))
                 row += [value, stderr] if esd else [value]
@@ -2027,8 +2035,10 @@ class SeriesResult(Base):
             e = self.entries[i]
             rwp = (f"{e.statistics.rwp:.4f}{_background_alone(e.statistics)}"
                    if e.statistics else "n/a")
+            carried = ("" if e.carried is None else
+                       f" carried={'yes' if e.carried else 'no'}")
             lines.append(f"    [{i + 1}/{n}] {e.label} x={self.x[i]:g} "
-                         f"{e.status} Rwp={rwp}")
+                         f"{e.status}{carried} Rwp={rwp}")
         if parametric is not None:
             if parametric.parametric is None:
                 raise ValueError(

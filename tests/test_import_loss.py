@@ -19,8 +19,14 @@ from pathlib import Path
 
 import pytest
 
+import rietx as rx
 from rietx.io.projects import gsas, gsas2, jana
-from rietx.io.projects.import_loss import CODE_INTENSITY, CODE_SETTING
+from rietx.io.projects.import_loss import (
+    CODE_INTENSITY,
+    CODE_SETTING,
+    polarization_left_out,
+    preset_polarization,
+)
 from tests.test_projects_gsas import _MINIMAL, _card, _exp
 from tests.test_reader_mfile import _keyed, m41, m50, write_set
 
@@ -217,9 +223,10 @@ _GSAS_FATES = {
         "damping": _DAMPING,
     },
     "GsasHistogram": {
-        **dict.fromkeys(("data_file", "instrument_file", "wavelengths", "zero",
-                         "polarization", "polarization_type", "ka2_ratio", "anode",
-                         "two_theta_range", "scale"), _USUAL),
+        **dict.fromkeys(("data_file", "instrument_file", "zero", "ka2_ratio",
+                         "anode", "two_theta_range", "scale"), _USUAL),
+        # K where a preset at this wavelength sets another, and IPOLA's code
+        **dict.fromkeys(("wavelengths", "polarization", "polarization_type"), "named"),
         **dict.fromkeys(("refine_zero", "refine_scale"), _FLAG),
         "excluded_regions": "named", "background": "named",
         "number": "named",
@@ -359,9 +366,10 @@ _GSAS2_FATES = {
         "multiplicity": "rietx takes it from the space group and the position",
     },
     "Gsas2Histogram": {
-        **dict.fromkeys(("excluded_regions", "background", "sample"), "named"),
-        **dict.fromkeys(("kind", "terms", "limits", "geometry", "gonio_radius"),
-                        _USUAL),
+        # the type and the terms where they state another K than a preset's
+        **dict.fromkeys(("excluded_regions", "background", "sample", "kind",
+                         "terms"), "named"),
+        **dict.fromkeys(("limits", "geometry", "gonio_radius"), _USUAL),
         "name": "the key the pair is found by, and the name in every note",
         "number": _LABEL,
         "measured_limits": "the range the data were loaded with; the fitted one is read",
@@ -369,7 +377,7 @@ _GSAS2_FATES = {
         "n_points": _COUNT,
     },
     "Gsas2Term": {
-        "name": _USUAL, "value": _USUAL, "refined": _FLAG,
+        "name": "named", "value": "named", "refined": _FLAG,
         "initial": "the start value of a coefficient whose last value is read too",
         "degrees": "the same number in degrees",
     },
@@ -449,9 +457,10 @@ _JANA_FATES = {
         "path": "named",
         "files": "the three paths, which only a refusal names",
         "title": "the set's title; a phase carries its own name",
-        **dict.fromkeys(("wavelength", "radtype", "experiment", "scale",
-                         "m41_header"), _USUAL),
-        **dict.fromkeys(("autkeys", "constraints", "refine_commands",
+        **dict.fromkeys(("wavelength", "scale", "m41_header"), _USUAL),
+        "radtype": "what says a monochromator angle is an X-ray beam's, and this "
+                   "file states no angle",
+        **dict.fromkeys(("experiment", "autkeys", "constraints", "refine_commands",
                          "m40_trailing", "m41_common", "m41_phases"), "named"),
         "phases": "refused",
         "sections": "the names of the other programs' sections, which hold the "
@@ -566,6 +575,7 @@ def _planted_project(where, key, value):
     ("phase", "RBModels", {"Residue": [{"RBId": 1}]}, "body"),
     ("General", "Modulated", True, "correction"),
     ("General", "Super", 1, "correction"),
+    ("General", "SpnIds", {"Ferrocene": 1}, "setting"),
     ("General", "SH Texture", {"Order": 4, "SH Coeff": [False, {"C(4,1,1)": 0.2}]},
      "correction"),
     ("HAP", "Babinet", {"BabA": [0.4, False], "BabU": [0.0, False]}, "correction"),
@@ -600,6 +610,92 @@ def test_every_reported_key_of_a_gsas2_project_has_a_case():
                 for key, row in rows.items() if row[0] is gsas2.Stance.REPORTED}
     mark, = test_a_gsas2_key_the_reader_does_not_carry_is_named.pytestmark
     assert reported == {(w, k) for w, k, *_ in mark.args[1] if k != "Not A Key"}
+
+
+# --- the polarisation -----------------------------------------------------------
+
+@pytest.mark.parametrize(("k", "wavelength", "said"), [
+    (0.5, 1.5406, False), (0.5, 1.5418, False), (0.99, 0.4131, False),
+    (0.5004, 1.5406, False),                       # 0.5 to a file's digits
+    (0.7, 1.5406, True), (0.99, 1.5406, True), (0.522, 1.5406, True),
+    (0.5, 0.4131, True), (1.0, 0.4131, True),
+    # no wavelength: silent where one of the two presets sets it
+    (0.5, None, False), (0.99, None, False), (0.7, None, True)])
+def test_a_polarisation_is_named_only_where_a_preset_sets_another(k, wavelength, said):
+    notes = []
+    polarization_left_out(notes, "a file", [(k, "its words", wavelength, "")])
+    assert [n.code for n in notes] == [CODE_INTENSITY] * said
+    if said:
+        [note] = notes
+        assert note.level == "warning" and note.value == k
+        assert note.where == ["instrument.polarization"]
+        assert f"instrument.source.polarization.value = {k:.4g}" in note.suggestion
+
+
+@pytest.mark.parametrize("k", [7.2777, -0.1, float("nan")])
+def test_a_polarisation_that_is_no_fraction_gives_no_value_to_type(k):
+    """A public GSAS-II project holds a refined ``Polariz.`` of 7.28."""
+    notes = []
+    polarization_left_out(notes, "a file", [(k, "Polariz. x", 1.54, "histogram 'a'")])
+    [note] = notes
+    assert note.value is None and "Polariz. x in histogram 'a'" in note.message
+
+
+def test_the_polarisation_presets_are_what_the_presets_set():
+    """The rule quotes the presets, so a preset that moves takes it along."""
+    for made in (rx.Instrument.bragg_brentano(), rx.Instrument.debye_scherrer(wavelength=0.4131)):
+        lam = made.source.lines[0].wavelength.value
+        assert preset_polarization(lam) == (made.source.polarization.value,)
+
+
+@pytest.mark.parametrize(("change", "words"), [
+    ({"polarization": 0.5}, None), ({"polarization": None}, None),
+    ({"polarization": 0.7}, "K = 0.7 (POLA 0.7) in histogram 1"),
+    ({"polarization": 0.7, "kind": "PNC"}, None),
+    ({"polarization_type": 1}, "POLA 0.5 under IPOLA 1 in histogram 1"),
+    ({"polarization_type": 1, "kind": "PNC"}, None)])
+def test_a_gsas_polarisation_is_named(tmp_path, change, words):
+    model = gsas.read_gsas_exp(_exp(tmp_path, "one.EXP", *_EXP_CARDS))
+    model = dataclasses.replace(model, histograms=tuple(
+        dataclasses.replace(h, **change) for h in model.histograms))
+    _check_polarisation(gsas.to_structure, model, words, phase=1)
+
+
+@pytest.mark.parametrize(("change", "words"), [
+    ({"Polariz.": 0.5}, None), ({"Polariz.": 0.7}, "K = 0.7 (Polariz. 0.7)"),
+    ({"Polariz.": 0.7, "Azimuth": 90.0}, "Polariz. 0.7 at Azimuth 90"),
+    ({"Polariz.": 0.0, "Type": "PNC"}, None)])
+def test_a_gsas2_polarisation_is_named(change, words):
+    model = gsas2.read_gsas2_gpx(DATA / "gsas2_pbso4.gpx")
+    change = {**change}
+    kind = change.pop("Type", "PXC")
+    terms = {**{t.name: t for h in model.histograms[:1] for t in h.terms}}
+    terms = {k: t for k, t in terms.items() if not k.startswith("Lam")}
+    for name, value in {**change, "Lam": 1.5406}.items():
+        terms[name] = gsas2.Gsas2Term(name, value, value, False)
+    model = dataclasses.replace(model, histograms=tuple(
+        dataclasses.replace(h, kind=kind, terms=tuple(terms.values()))
+        for h in model.histograms))
+    _check_polarisation(gsas2.to_structure, model, words)
+
+
+@pytest.mark.parametrize(("experiment", "radtype", "words"), [
+    ({"lpfactor": "1", "monangle": "0"}, 1, None), ({}, 1, None),
+    ({"lpfactor": "1", "monangle": "13.3"}, 1, "lpfactor 1 monangle 13.3"),
+    ({"lpfactor": "1", "monangle": "13.3"}, 2, None)])
+def test_a_jana_monochromator_is_named_in_its_own_words(tmp_path, experiment,
+                                                        radtype, words):
+    model = dataclasses.replace(_jana_model(tmp_path), experiment=experiment,
+                                radtype=radtype)
+    _check_polarisation(jana.to_structure, model, words, phase=0)
+
+
+def _check_polarisation(build, model, words, **kw):
+    notes = []
+    build(model, diagnostics=notes, **kw)
+    said = [n.message for n in notes if n.where == ["instrument.polarization"]]
+    assert len(said) == (words is not None)
+    assert words is None or words in said[0]
 
 
 def test_a_jana_section_that_states_an_intensity_is_a_warning(tmp_path):
@@ -747,12 +843,16 @@ N1 N 0 0 0 {n}
 """
 
 
-def _cif_notes(tmp_path, pairs="", n="."):
+def _cif_structure(tmp_path, pairs="", notes=None, n="."):
     from rietx.crystallography.cif import structure_from_cif
     path = tmp_path / "one.cif"
     path.write_text(_CIF.format(pairs=pairs, n=n), encoding="utf-8", newline="\n")
+    return structure_from_cif(path, diagnostics=notes)
+
+
+def _cif_notes(tmp_path, pairs="", n="."):
     notes = []
-    structure_from_cif(path, diagnostics=notes)
+    _cif_structure(tmp_path, pairs, notes, n)
     return [n for n in notes if n.code in (CODE_INTENSITY, CODE_SETTING)]
 
 
@@ -764,6 +864,119 @@ def test_hydrogens_a_cif_only_counts_are_a_warning(tmp_path):
     assert "N1 (4)" in note.message and note.where == ["phases.0.atoms.N1"]
     for off in ("0", ".", "?"):
         assert not _cif_notes(tmp_path, n=off)
+
+
+#: The tags Jana writes for a (3+1)D structure (issue #1450, synthetic numbers).
+_WAVE = """loop_
+_cell_wave_vector_seq_id
+_cell_wave_vector_x
+_cell_wave_vector_y
+_cell_wave_vector_z
+"""
+
+
+def test_a_modulated_cif_is_read_as_its_average_and_says_so(tmp_path):
+    """#1450: the wave vector and every amplitude were dropped with no word."""
+    plain = _cif_structure(tmp_path)
+    notes = []
+    built = _cif_structure(tmp_path, "_cell_modulation_dimension 1\n"
+                           "_space_group_ssg_name 'P1(\\a\\b\\g)0'\n"
+                           + _WAVE + "1 0.25 0 0.31(2)", notes)
+    assert built == plain
+    [note] = notes
+    assert (note.code, note.level, note.where) == (CODE_INTENSITY, "warning", ["phases.0"])
+    assert r"superspace group P1(\a\b\g)0 and wave vector (0.25, 0, 0.31(2))" in note.message
+    assert "average alone" in note.message
+
+
+@pytest.mark.parametrize(("stated", "said"), [
+    ("_cell_modulation_dimension 2", "_cell_modulation_dimension 2"),
+    (_WAVE + "1 0.2 0.2 0\n2 0.2 -0.2 0", "wave vectors (0.2, 0.2, 0), (0.2, -0.2, 0)"),
+    (_WAVE.replace("vector_", "vector.") + "1 0.2 0 0", "wave vector (0.2, 0, 0)"),
+    ("_superspace_group.name 'P1(a,b,g)0'", "superspace group P1(a,b,g)0"),
+    ("loop_\n_space_group_symop_ssg_id\n_space_group_symop_ssg_operation_algebraic\n"
+     "1 x1,x2,x3,x4", "superspace-group operators"),
+])
+def test_each_statement_of_a_modulation_is_enough(tmp_path, stated, said):
+    notes = []
+    _cif_structure(tmp_path, stated, notes)
+    [note] = notes
+    assert f"with {said}. " in note.message
+
+
+@pytest.mark.parametrize("stated", [
+    _WAVE + "? ? ? ?",
+    "_cell_modulation_dimension 0",
+    "_cell_modulation_dimension ?\n_space_group_ssg_name .",
+    "loop_\n_atom_site_occ_Fourier_atom_site_label\n_atom_site_occ_Fourier_param_cos\n? ?",
+])
+def test_a_modulation_tag_with_no_value_states_none(tmp_path, stated):
+    """Jana writes an unused modulation loop with a row of ``?``."""
+    notes = []
+    _cif_structure(tmp_path, stated, notes)
+    assert not notes
+
+
+def _composite(tmp_path, pairs="", codes="1 2", hm=True):
+    """Two sites, each with its ``_atom_site_subsystem_code``."""
+    one, two = codes.split()
+    text = _CIF.format(pairs=pairs, n=".").replace(
+        "_atom_site_attached_hydrogens\n", "_atom_site_subsystem_code\n").replace(
+        "N1 N 0 0 0 .", f"N1 N 0 0 0 {one}\nO1 O 0.5 0.5 0.5 {two}")
+    path = tmp_path / "two.cif"
+    path.write_text("".join(line for line in text.splitlines(True)
+                            if hm or "H-M" not in line), encoding="utf-8", newline="\n")
+    return path
+
+
+_SUBSYSTEMS = "loop_\n_cell_subsystem_code\n_cell_subsystem_description\n"
+
+
+@pytest.mark.parametrize(("pairs", "codes", "said"), [
+    ("", "1 2", "2 subsystems: 1 (N), 2 (O) (from _atom_site_subsystem_code)"),
+    ("_cell_subsystems_number 2", ". .", "2 subsystems (from _cell_subsystems_number 2)"),
+    ("_cell_subsystems.number 3", "1 2",
+     "3 subsystems: 1 (N), 2 (O) (from _cell_subsystems_number 3, _atom_site_subsystem_code)"),
+    (_SUBSYSTEMS + "NbS2 'the layer'\nLaS ?", ". .",
+     "2 subsystems: NbS2, LaS (from the _cell_subsystem loop)"),
+])
+@pytest.mark.parametrize("hm", [True, False])
+def test_a_composite_is_refused_naming_its_subsystems(tmp_path, pairs, codes, said, hm):
+    """#1450: each subsystem has a cell of its own, so sites built in one cell
+    are the wrong number of atoms (COD 7713484: 16 Ge for the formula's 6.568)."""
+    from rietx.crystallography.cif import structure_from_cif
+    path = _composite(tmp_path, pairs, codes, hm)
+    with pytest.raises(ValueError, match="a CIF of its own") as refused:
+        structure_from_cif(path)
+    assert f"{path} describes a composite crystal of {said}. " in str(refused.value)
+
+
+@pytest.mark.parametrize(("pairs", "codes"), [
+    ("", "1 1"), ("", "1 ."), ("_cell_subsystems_number 1", "1 1"),
+    ("_cell_subsystems_number ?", "? ?"),
+    (_SUBSYSTEMS + "1 'the only one'", "1 1"), (_SUBSYSTEMS + "? ?", ". ."),
+])
+def test_a_file_of_one_subsystem_reads(tmp_path, pairs, codes):
+    """What a composite's refusal advises, a file of one subsystem, reads."""
+    from rietx.crystallography.cif import structure_from_cif
+    notes = []
+    structure = structure_from_cif(_composite(tmp_path, pairs, codes), diagnostics=notes)
+    assert len(structure.phases[0].atoms) == 2 and not notes
+
+
+def test_a_superspace_group_alone_is_refused_by_its_own_name(tmp_path):
+    """The error was "no resolvable space group"; what it advises then reads."""
+    from rietx.crystallography.cif import structure_from_cif
+    text = _CIF.format(pairs="_space_group_ssg_name 'P1(a,b,g)0'", n=".")
+    path = tmp_path / "ssg.cif"
+    named = [line for line in text.splitlines() if "H-M" in line]
+    assert len(named) == 1
+    path.write_text(text.replace(named[0], ""), encoding="utf-8", newline="\n")
+    with pytest.raises(ValueError, match=r"superspace group P1\(a,b,g\)0.*_space_group_name_H-M_alt"):
+        structure_from_cif(path)
+    path.write_text(text.replace(named[0], "_space_group_name_H-M_alt 'P 1'"),
+                    encoding="utf-8", newline="\n")
+    assert structure_from_cif(path).phases[0].space_group == "P 1"
 
 
 @pytest.mark.parametrize(("pair", "path"), [

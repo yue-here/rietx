@@ -611,14 +611,14 @@ def test_the_answer_names_what_set_vary_changed(tmp_path_factory, tmp_path, monk
     session = GuiSession(project, state_dir=tmp_path)
     _declared(project)
     ins = session.instrument()["instrument"]
-    original = Refinement.set_vary
+    original = Refinement._write_vary
 
-    def partly(self, globs, vary=True):
+    def partly(self, globs, vary, **how):
         # the verb declines the last path it is offered, as it declines a held one
         globs = [globs] if isinstance(globs, str) else list(globs)
-        return original(self, globs[:-1], vary)
+        return original(self, globs[:-1], vary, **how)
 
-    monkeypatch.setattr(Refinement, "set_vary", partly)
+    monkeypatch.setattr(Refinement, "_write_vary", partly)
     answer = session.instrument_patch({"instrument": _with_terms(ins, 8)})
     # both new terms are set to refine on the model, so the verb changes
     # neither and the answer names none (WP-2341)
@@ -672,10 +672,10 @@ def test_a_refused_register_verb_leaves_everything_as_it_was(tmp_path_factory, t
     ins = session.instrument()["instrument"]
     head = project.refinement._head_id
 
-    def refuse(self, globs, flag):
+    def refuse(self, globs, flag, **how):
         raise ValueError("refused for the test")
 
-    monkeypatch.setattr(Refinement, "set_vary", refuse)
+    monkeypatch.setattr(Refinement, "_write_vary", refuse)
     # a P-spline whose terms the model leaves to the plan, under a declared
     # free set that names none of them: the verb fixes them, and refuses
     spline = BackgroundPSpline.for_range(20.0, 120.0).model_dump(mode="json")

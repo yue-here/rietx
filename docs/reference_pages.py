@@ -625,6 +625,8 @@ def diagnostic_index(root: _Path = SOURCE_ROOT) -> dict[str, dict[str, set]]:
 #: code carried its explanation, so codes are filed by where they are raised.
 #: The first area prefix a code's first file matches decides; "" takes the rest.
 DIAGNOSTIC_GROUPS = (
+    # out of the projects page, which reached the cap (WP-1911)
+    ("diagnostics-gsas", "GSAS and GSAS-II projects", ("rietx/io/projects/gsas",)),
     ("diagnostics-projects", "Other programs' projects", ("rietx/io/projects/",)),
     ("diagnostics-files", "Reading files", ("rietx/io/",)),
     # out of the files page, which reached the cap (WP-2006)
