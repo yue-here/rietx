@@ -137,6 +137,22 @@ return to an earlier one, and a second run.
 asked whether the folded Graph can be read, and whether Timeline, Graph and Table are the right
 names. He answered on 2026-12-28: "history tab is fine". Claude reads that as a yes to both.
 
+### Two faults the maintainer met on 2026-12-28
+
+He tried the add-on with a project of his own, and sent a picture.
+
+| What he saw | Cause | Now |
+|---|---|---|
+| His notes stood above two checks the agent had made before them | A check adds no step. With no step between a note and a check, every note went above every check | Notes and the agent's rows carry one shared count, `seq`, and stand in the order they happened, in Timeline and Graph. The Table shows neither |
+| The line said "Agent has read your note" over a note still marked `sent` | The state was of the last thing the agent read | The state is `read` only while no newer note waits |
+
+The messages live in the window's memory only, so no stored format changes. Fits the agent made one
+after another under one name are still one row, which stands where the first of them does.
+
+He also asked for other words than "Agent is not listening", which say when a note is picked up. The
+line is now "Agent checks notes when you message it". The wording is Claude's, at his request. It
+takes two lines at 382 px, at all three text sizes.
+
 ## Settled by Claude
 
 | Call | Grounds | The alternative |
@@ -169,6 +185,7 @@ Comparing three fits at once. The status bar's cut.
 - [x] The maintainer's answer on one tab or two
 - [x] One History tab with Timeline, Graph and Table, tried on a history of 60 steps
 - [x] The maintainer's word on the three names
+- [x] Notes and checks in the order they happened, and a line that speaks of the newest note
 - [x] Main's Restore, kept settings and printed calls brought into the one tab
 
 ## Acceptance
