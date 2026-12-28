@@ -396,7 +396,7 @@ summary).
 
 ## Handover log
 
-### 2026-12-28 — closed: one stale golden re-pinned, the pictures looked at, the inbox emptied (ghostshift runner, PR #NNNN)
+### 2026-12-28 — closed: one stale golden re-pinned, the pictures looked at, the inbox emptied (ghostshift runner, PR #2668)
 
 Everything a series or a joint fit decides by itself between patterns now has a written reason, or is gone. The last
 check found one committed record that no longer matched the package. It is the long synthetic ramp with four planted events.
@@ -437,7 +437,10 @@ From pattern 124 the model lacks a phase, and from 186 it has the wrong symmetry
 ten distances are nearer than before. The other six are further, by at most 0.005 esd. Rule 5
 (*Arithmetic accuracy*) exempts a speed change from the pinned-number test, and this error is far under what a reader of a cell needs.
 
-*Tests.* TESTS
+*Tests* (Windows, `[dev]` venv, other sessions running). The fourteen series, joint, absent-phase and audit files with their slow
+rows: 671 passed in 14 min. The extended slow test alone: 85 s. Fast selection on `dbf5c0047`: 28231 passed, 655 skipped, 30 xfailed in 22 min. No test
+was added, so the count moves by none. The full selection was not run, since no package code changed.
+Main moved after that run (PR #1475). On the merged tree the planted-series, series, docs and portability files give 281 passed, 1 skipped, 3 xfailed.
 
 *Review.* `/code-review high --fix`: four findings, all taken. The table check compared only 10 of 18 columns, and now
 holds Rwp, GoF and every esd to 1 %. The note to WP-2004 named the wrong code and had left out the bracket.
