@@ -1564,7 +1564,8 @@ def in_cell(group, supercell) -> CellSubgroups:
     manual's Theory page counts for the cells the tests pin (7082 in 1427
     classes for Pm-3m in 2a, 2b, 2c), and the memory with |G/L₀|².  Unequal
     axes make |G/L₀| large: Pm-3m in a, 2b, 3c has |G/L₀| = 10368 and needs
-    about 2 GB.
+    about 2 GB, and in a, 3b, 4c it has 82944, where the two tables of
+    products and conjugates alone would take 55 GB.
 
     Raises ``ValueError``, naming the fix, when ``supercell`` is not a 3×3
     matrix (a (P, p) pair included), has an entry that is not an integer or
