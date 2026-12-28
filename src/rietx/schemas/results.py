@@ -3382,17 +3382,26 @@ def _names_pattern(d: Diagnostic, h: int) -> bool:
 class PawleyIntensityPenalty(Base):
     """What ``fit(pawley_intensity_penalty=w)`` did before the fit it returns (WP-2368).
 
-    ``weight`` is w in the penalty w·χ²_R·ΣI²/ΣI₀² (Wright, 2004) and
-    ``chi2_free`` is χ²_R, the sum of squared weighted residuals of the same plan
-    fitted first with no penalty, and ``intensity_sum_free`` that fit's ΣI₀², in
-    ``ReflectionState.intensity``'s units squared.  Where it is 0 the first fit
-    found no intensity to scale by, and no penalty acted.  ``held`` names the parameters of the background
-    curve, a declared hump's included, that were then held at the values the
-    penalised fit found.
-    ``free_status`` and ``penalised_status`` are how the first two fits ended.
+    The penalty is w·χ²_R·ΣI²/ΣI₀² (Wright, 2004).  Every esd beside this record
+    is conditional on the held background.  None of them says how well the
+    penalty placed it.
 
-    Every esd beside this record is conditional on the held background.  None
-    of them says how well the penalty placed it.
+    Attributes
+    ----------
+    weight
+        The weight w that the call gave.
+    chi2_free
+        χ²_R, the sum of squared weighted residuals of the same plan fitted first
+        with no penalty.
+    intensity_sum_free
+        ΣI₀², that first fit's sum of squared intensities, in the square of
+        ``ReflectionState.intensity``'s units. At 0 there was nothing to scale by,
+        and no penalty acted.
+    held
+        The parameters of the background curve, a declared hump's included, held
+        at the values the penalised fit found.
+    free_status, penalised_status
+        How the first fit and the penalised fit ended.
     """
 
     weight: float

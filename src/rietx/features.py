@@ -499,6 +499,7 @@ FEATURES: dict[str, Feature] = {
         theory=(
             "forward-model § Le Bail mode",
             "forward-model § Pawley mode",
+            "forward-model § A penalty on the size of the intensities",
             "forward-model § A Pawley phase beside Rietveld phases",
         ),
     ),

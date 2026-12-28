@@ -7609,12 +7609,11 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         ),
     ),
     "RefinementResult.pawley_intensity_penalty": HelpEntry(
-        title="Penalty on the Pawley intensities",
+        title="Penalty on Pawley intensities",
         description=(
-            "What `fit(pawley_intensity_penalty=w)` did before the fit it returned: "
-            "the weight, and the background parameters it then held. Every esd on "
-            "the result takes that background as exact. `None` on a fit not asked "
-            "for it."
+            "The weight of `fit(pawley_intensity_penalty=w)`, and the background "
+            "parameters then held. Every esd takes them as exact. `None` without a "
+            "weight."
         ),
     ),
     "RefinementResult.sigma": HelpEntry(
@@ -7806,7 +7805,7 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "`ReflectionState.merged_groups`. An empty list means no reflections overlap. "
             "`None` outside a Pawley fit. A joint fit has one list per pattern, on "
             "`patterns[h].overlap_groups`. After `pawley_intensity_penalty`, `stderr` "
-            "leaves out the error of the background that fit held."
+            "leaves out the background's error."
         ),
     ),
     "RefinementResult.restraints": HelpEntry(

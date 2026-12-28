@@ -370,7 +370,7 @@ does better. `DataSupport.shells` did not place the cut: no shell of a median ru
   background (1.4 to 4.9 %).
 
 **Not asked for, nothing moves.** Seven standards in Rietveld, Pawley and Le Bail (21 fits) against
-`main` at `9d93fe024`, compared with ==, run again after the review's fixes: curves, σ, values, esds, Pawley and Le Bail intensities, status, codes and
+`main` at `6390b26e7e`, compared with ==, on the code after the review's fixes: curves, σ, values, esds, Pawley and Le Bail intensities, status, codes and
 the printed result are identical. The committed goldens are pinned to macOS and skip here.
 
 ### Inherited
@@ -530,10 +530,10 @@ than the numbers, and whether to ship it is Yue's call. PR #2679 is ready for re
      fit is worse, since the fall moves to the new end.
    - *Hold a measured background.* With the true curve held, the same end is −2 to +23 % off and the uncertainties
      cover it. This needs a blank measurement. A Rietveld background needs the structure. Holding an estimated curve
-     (arPLS) was off by -5 to +288 % on the first probe's cases.
+     (arPLS) was off by −5 to +288 % on the first probe's cases.
 6. **Options.**
-   - *Ship as it is.* The manual and the help say that the uncertainties are too small. A reader of a saved series is not told. Easy to
-     remove later, as no stored file depends on it.
+   - *Ship as it is.* The manual and the help say that the uncertainties are too small. A reader of a saved series is not told. Removing it
+     later is cheap: no project or history file carries it, only a result a user saved.
    - *Ship with the intensity esds withheld or marked.* Withheld means blank, rietx's usual sign for "not measured".
      It is a small change, and it stops a wrong uncertainty travelling into a structure solution. The intensities stay too high.
    - *Leave it unmerged.* Users keep the three routes above. The code stays on the branch.
@@ -561,7 +561,9 @@ than the numbers, and whether to ship it is Yue's call. PR #2679 is ready for re
   Alternatives: withhold them, or Wright's matrix (now part of Decision 7).
 - ΣI₀² comes from the free fit and not from each stage's start, so one weight means one thing whatever the plan.
 - The argument sits on the call, like `staged=`. A stage field would change a stored format.
-- Declared humps and variables tied to the curve are held too. Everything not offered is refused by name before any work; 0 is no penalty.
+- Declared humps and variables tied to the curve are held too. Everything not offered is refused before any work; 0 is no penalty.
+- The record holds the weight, the scale, the statuses and the held names. `SCHEMA_VERSION` stays 0.64, which no release carries.
+  A joint fit does not take the argument.
 
 *Review.* `/code-review high --fix` found eight, all important; seven are fixed: a background row that a later stage fixes was
 left out of the hold; a first fit with no intensity divided by zero; a stage starting from no intensity skipped the
@@ -581,7 +583,17 @@ rows where that scale is zero **weak** ("The result still reads as if the penalt
 - The skill's `judging.md` is at its size budget. The next addition there pays with a cut.
 - `real_patterns.py` had `vary = False` in its inputs, which since WP-2341 holds a parameter against every plan. It now sets `None`.
 
-@@CHECKED@@
+- The generated page `reference/result-fields` is within 50 characters of its 50 000 cap. The next result field splits it.
+
+*Checked.* Windows 11, Python 3.12.16, `[dev,jax]`.
+- Argument absent: the 21 fits of § Part B equal `main` at `6390b26e7e` with ==. The committed goldens are pinned to macOS and skip here.
+  One coverage seed on all five cases reproduces its first run exactly.
+- Fast suite on the tree with that `main` merged: 28 846 passed, 400 skipped, 30 xfailed, 4 failed. The four were registries the
+  new type and heading had not joined (feature list, field descriptions, page length). All four are fixed and pass; the whole suite was not run again.
+- No slow suite. The default path is bit-identical and no slow test passes the argument, so no slow row should move.
+- `tests.reader_output`: no printed text changes.
+- Open PRs, by a test merge: with #2533 one new conflict, in `theory/forward-model.md`. #2549 conflicts with
+  `main` already, in `docs/contracts/schema.md`, `joint.py` and `refine.py`.
 
 *Next.* Yue's answer to Decision 7. Unmerged: close Part B as 🛑 and keep Part A. Shipped with esds withheld: blank
 `stderr` on `ReflectionState` and `OverlapGroup` of such a fit, then merge. The esd follow-up and the `SeriesEntry` field start only on Yue's word.
