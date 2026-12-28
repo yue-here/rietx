@@ -1,6 +1,6 @@
 # WP-2368 — a Pawley background that falls is shown, and a caller can stop it
 
-Milestone: unscheduled · Status: 🔄 2026-12-27 — Part A built as `y_background_esd`; Part B's penalty rows built, no caller yet; decision 3 (the GUI band) ruled (a) and built 2026-12-23, its three looks ruled 2026-12-24 (PR #2577); a graph's title line folds its choices into menus in a narrow window, ruled 2026-12-27 (PR #2634); the remedy next
+Milestone: unscheduled · Status: 🔄 2026-12-28 — claimed by @yue-here: Part B, the caller's `pawley_intensity_penalty`
 Track: What fires, and what stays silent
 Depends on: — (2062 soft: Pawley as the structure-free default widens who meets this)
 Priority: P2 2026-12-10 — a silent wrong answer on a path fewer fits run: on a crowded pattern the extracted intensities come out 1.4 to 57 times the truth at high angle, `usable`, Rwp unchanged
