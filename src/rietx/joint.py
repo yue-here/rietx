@@ -94,7 +94,6 @@ from .optimize.least_squares import (
     _multi_closures,
     _refuse_joint_preview,
     covariance_estimates,
-    covariance_jacobian,
     rechart_outcome,
     run_multi_least_squares,
     stationary_columns,
@@ -103,10 +102,8 @@ from .optimize.least_squares import (
 from .optimize.lm import ProfileStop
 from .optimize.statistics import (
     background_absorption,
-    blank_unmeasured_pairs,
     compute_statistics,
     extra_peak_absorption,
-    resolved_correlation,
     roughness_absorption,
 )
 from .params.multi import (
@@ -332,6 +329,7 @@ from .strategy.staged import (
     Stage,
     _correlation_findings,
     _exact_active_bounds,
+    answer_correlation,
     biso_over_bound,
     bound_findings,
     check_adp_positive_definite,
@@ -345,6 +343,7 @@ from .strategy.staged import (
     current_preset,
     outcome_discarded_directions,
     pressed_tied_paths,
+    quoted_correlation,
     refit_stage,
     resolve_plan,
     row_findings,
@@ -4307,12 +4306,14 @@ class JointRefinement:
         # determine blanked as ``check_guards`` blanks it (WP-2050); ``None``
         # where it was not formed.  The esds below read the solver's own.
         free_joint = list(mt.free_paths)
-        resolved = _resolved_joint_correlation(
-            outcome, free_joint, [mt.col_map(h) for h in range(n)])
+        resolved = answer_correlation(
+            outcome, free_joint, col_maps=[mt.col_map(h) for h in range(n)],
+            withheld=self._withheld_columns(answer_runaway))
+        quoted = quoted_correlation(resolved, outcome, free_joint)
         joint_correlation = (
-            CorrelationMatrix.from_square(free_joint, resolved)
-            if resolved is not None and len(free_joint) > 1
-            and np.shape(resolved) == (len(free_joint),) * 2 else None)
+            CorrelationMatrix.from_square(free_joint, quoted)
+            if quoted is not None and len(free_joint) > 1
+            and np.shape(quoted) == (len(free_joint),) * 2 else None)
         n_data = [m.n_points for m in models]
         data_off = np.concatenate([[0], np.cumsum(n_data)]).astype(int)
 
@@ -4816,7 +4817,7 @@ class JointRefinement:
             # where nothing was screened, the single fit's empty state
             identifiability=_joint_identifiability(
                 outcome, mt.free_paths, absorption_table, peak_table,
-                rough_table, joint_correlation, resolved),
+                rough_table, joint_correlation, quoted),
             # every pattern's held package defaults, keyed as the rows
             # above: ``pattern.<h>.`` for a pattern's own (WP-2369)
             instrument_at_defaults=_joint_instrument_at_defaults(models, mt),
@@ -4926,6 +4927,32 @@ class JointRefinement:
                         vary=bool(e.vary), unit=table._units.get(path), reference=None))
         return rows
 
+    def _cell_withheld(self, answer_runaway) -> list[set[str]]:
+        """Per pattern, the paths whose esd the result withholds for a cell put
+        back, spelled as that pattern's table spells them.
+
+        The single-pattern rule (``refine._build_result``): a cell the
+        answer-producing stage's CELL_RUNAWAY names has its esd withheld,
+        and so does every path tied to it — asked of each pattern's own
+        table, because the ties are per table.  The finding scopes a
+        per-pattern path ``pattern.h.…`` and names a shared one bare
+        (``_reset_cell_runaway_multi``), so each table reads its own names.
+        """
+        named = [p for d in answer_runaway for p in d.where]
+        withheld = []
+        for h, table in enumerate(self.mtable.tables):
+            prefix = f"pattern.{h}."
+            local = [p[len(prefix):] if p.startswith(prefix) else p for p in named
+                     if p.startswith(prefix) or not p.startswith("pattern.")]
+            withheld.append(_cell_runaway_withheld(table, local))
+        return withheld
+
+    def _withheld_columns(self, answer_runaway) -> list[str]:
+        """:meth:`_cell_withheld` as ``free_paths`` spells the joint columns: a
+        shared one bare, a pattern's own ``pattern.h.…``."""
+        gone = self._cell_withheld(answer_runaway)
+        return [*gone[0], *(f"pattern.{h}.{p}" for h, own in enumerate(gone) for p in own)]
+
     def _parameters(self, at_bounds, per_esds, answer_runaway=(),
                     esd_inflation=None, undetermined=()) -> list[RefinedParameter]:
         """The result's rows; ``per_esds[h]`` is pattern ``h``'s
@@ -4934,19 +4961,7 @@ class JointRefinement:
         mt = self.mtable
         esd0 = per_esds[0] if per_esds else {}
         params: list[RefinedParameter] = []
-        # The single-pattern rule (``refine._build_result``): a cell the
-        # answer-producing stage's CELL_RUNAWAY names has its esd withheld,
-        # and so does every path tied to it — asked of each pattern's own
-        # table, because the ties are per table.  The finding scopes a
-        # per-pattern path ``pattern.h.…`` and names a shared one bare
-        # (``_reset_cell_runaway_multi``), so each table reads its own names.
-        named = [p for d in answer_runaway for p in d.where]
-        withheld = []
-        for h, table in enumerate(mt.tables):
-            prefix = f"pattern.{h}."
-            local = [p[len(prefix):] if p.startswith(prefix) else p for p in named
-                     if p.startswith(prefix) or not p.startswith("pattern.")]
-            withheld.append(_cell_runaway_withheld(table, local))
+        withheld = self._cell_withheld(answer_runaway)
         # The row path is the combined path — shared rows unprefixed,
         # per-pattern rows `pattern.h.…` — which is exactly how
         # `MultiParameterTable.free_paths` spells them, so the projection keys
@@ -5208,36 +5223,6 @@ class JointRefinement:
         report.at_bounds = at_bounds
         return (_guard_diagnostics(report) + _size_sharing_diagnostics(mt)
                 + _peak_equation_sharing_diagnostics(mt))
-
-
-def _resolved_joint_correlation(outcome, free: list[str],
-                                col_maps: list[np.ndarray]) -> np.ndarray | None:
-    """The joint solve's correlation matrix as ``check_guards`` reads a single
-    fit's (WP-2050): every direction the Jacobian cannot resolve projected out,
-    so a pair the data do not determine is ``nan`` and never a number.  The
-    result's matrix and the ``HIGH_CORRELATION`` loop both read this one, so
-    they cannot disagree (WP-1990).  ``None`` where no correlation was formed.
-    It is resolved on every row the covariance held, so a direction only a soft
-    restraint or a background penalty fixes stays determined, as in a single fit.
-    ``col_maps`` is each pattern's columns (``MultiParameterTable.col_map``), which
-    keep the cut from growing with the patterns in the dense layout as in the
-    blocked one (:func:`~rietx.optimize.statistics.error_columns`).
-
-    The single fit's guards, word for word: a Pawley solve (``n_aux``) keeps
-    the solver's matrix, a column that moved nothing is ``nan``, and a Gram that does not eigensolve is the stage's
-    ``COVARIANCE_UNAVAILABLE`` to report, not a second raise.
-    """
-    if outcome.correlation is None:
-        return None
-    corr = np.asarray(outcome.correlation)
-    if outcome.jac is not None and not outcome.n_aux and len(free) > 1:
-        try:
-            corr, _ = resolved_correlation(corr, covariance_jacobian(outcome, free),
-                                           col_maps)
-        except np.linalg.LinAlgError:
-            if getattr(outcome, "covariance_error", None) is None:
-                raise
-    return blank_unmeasured_pairs(corr, outcome.stderr_internal)
 
 
 def _refuse_pattern_count(result: RefinementResult, n: int) -> None:

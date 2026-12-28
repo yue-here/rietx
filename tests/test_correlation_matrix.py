@@ -103,6 +103,10 @@ def test_a_result_that_carries_no_matrix_is_refused_by_name():
     # a joint fit carries its matrix (ruled on #1475), so the refusal does not
     # offer one as a reason
     assert "joint" not in str(refused.value)
+    # every other way a result comes to carry none (reference/exports.md)
+    for case in ("fewer than two free parameters", "could not be computed,",
+                 "a history step", "rietx.replay", "stored before"):
+        assert case in str(refused.value), case
 
 
 def test_a_refused_export_leaves_the_earlier_file(tmp_path):

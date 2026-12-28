@@ -3865,7 +3865,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "be if the other were known, and already includes that. The two are not "
             "independent measurements. A finding that names more than two joins every pair "
             "that shares a parameter, and gives the lowest and highest |ρ| between any two "
-            "of them. identifiability.correlation.rho(a, b) on the result gives any one pair's. "
+            "of them. identifiability.correlation.rho(a, b) on the result gives any one pair's, "
+            "or None where one of the two has no esd. "
             "The finding asks for nothing."
         ),
     ),
