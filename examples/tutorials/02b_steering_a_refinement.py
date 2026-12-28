@@ -92,7 +92,7 @@ both = ref.fit(data, plan="lab_bragg_brentano", two_theta_limits=(15, 130))
 
 # %% [markdown]
 # Each correction refined to several esds from zero.
-# Ask the [diagnostics](https://rietx.org/docs/stable/reference/result.html#diagnostics) which pairs they found correlated with the zero shift.
+# Ask the [diagnostics](https://rietx.org/docs/stable/reference/result.html#diagnostics) what they found correlated with the zero shift.
 
 # %%
 [
@@ -102,14 +102,15 @@ both = ref.fit(data, plan="lab_bragg_brentano", two_theta_limits=(15, 130))
 ]
 
 # %% [markdown]
-# The first [`HIGH_CORRELATION`](https://rietx.org/docs/stable/reference/diagnostics-refinement.html#high-correlation) finding says the zero shift and the displacement move together completely.
+# The [`HIGH_CORRELATION`](https://rietx.org/docs/stable/reference/diagnostics-refinement.html#high-correlation) finding names one group: the cell's a and c, the zero shift and the displacement.
+# Its highest |ρ|, 1.000, is between the zero shift and the displacement.
 # The fit could trade one against the other without changing the pattern, so neither value is a measurement.
-# The cell's a and c are correlated with the zero shift too.
+# The lowest, 0.994, says a and c move with them.
 # [About correlations and esds](https://rietx.org/docs/stable/concepts/correlations.html#what-to-do-about-a-correlation) lists the ways out.
 #
-# ## Go back, and hold one of the pair
+# ## Go back, and hold one of the two shifts
 #
-# The cure is to hold one of the pair at a value known from outside this fit.
+# The cure is to hold one of the two at a value known from outside this fit.
 # GSAS's own refinement of this file held the zero shift at 0 and refined the displacement.
 # We do the same.
 #
