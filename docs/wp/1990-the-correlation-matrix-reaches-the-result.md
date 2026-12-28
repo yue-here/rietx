@@ -1,9 +1,9 @@
 # WP-1990 — the correlation matrix reaches the result
 
-Milestone: unscheduled · Status: 🔄 2026-12-28 — the matrix is on the result and can be written to a file (PR #1475, merged 2026-12-28), and a history step gives its fit's esds, findings and files (PRs #2590 and #2615); a Pawley fit's matrix and four smaller tasks are left
+Milestone: unscheduled · Status: 🔄 2026-12-28 — the matrix is on the result and can be written to a file (PR #1475, merged 2026-12-28), and a history step gives its fit's esds, findings and files (PRs #2590 and #2615); a Pawley fit's matrix no longer depends on rounding (PR #NNNN). The strain-surface band and zincite's width columns are left
 Track: Render what the fit already knows
 Depends on: 1318 soft (the strain-surface band only, issue #1624)
-Priority: P3 2026-12-28 — the matrix has landed; what is left is a ρ printed as a number where nothing measured it, in cases the manual already names, and a band on one figure
+Priority: P3 2026-12-28 — the matrix has landed and gives no ρ where nothing measured it, bar one lab standard's three width parameters; that and a band on one figure are left
 
 ## Goal
 
@@ -63,13 +63,6 @@ and the Bérar–Lelann factor cancel in it, and it is the matrix the
 disagree.
 
 ### Inherited
-
-- **2026-12-28, from WP-1460: zincite's exact degeneracy reads as resolved.** The Gaussian size, the Gaussian strain and W are
-  exactly degenerate (1/cos²θ = 1 + tan²θ). At zincite's closing stage their smallest eigenvalue sits at 105 times the cut of
-  `statistics.resolved_correlation`, so the matrix gives ρ between them as numbers (WP-2036, macOS arm64). On fluorite, corundum and brucite it
-  is 0.001 to 0.37 times the cut. The premise behind the cut, the error of a finite-difference column, does not hold at that stage. WP-1955's
-  exact width column (PR #2397, closed unmerged) made the row pass. `test_the_closing_stage_names_the_flat_width_triple_unresolved[zincite]` is a
-  non-strict xfail: remove the mark when the cut or the column is fixed.
 
 - **2026-11-21, issue triage (#1624 item 2): a second consumer, the strain surface's
   confidence band.** WP-1318 (PR #1620) draws the Stephens strain surface
@@ -162,7 +155,7 @@ disagree.
   past ten pairs.
   *2026-12-28:* that row went with its code (WP-2004). The `HIGH_CORRELATION` row of
   `references/diagnostics.md` names the field and its `None` now.
-- [ ] **A Pawley fit's matrix, resolved.** It is the solver's own today: `measure_screens`
+- [x] **A Pawley fit's matrix, resolved.** It is the solver's own today: `measure_screens`
   (`strategy/staged.py`) skips `resolved_correlation` where `outcome.n_aux` is set. Resolve
   it on the full Jacobian with its intensity columns. In the same change, blank the pairs
   inside one discarded direction. Show brucite's `HIGH_CORRELATION` rows before and after,
@@ -170,20 +163,38 @@ disagree.
   (`report/magnetic.py`) finds a pair of moments by both esds being absent in
   `top_correlations`, and gives their determined quadrature sum. So that report has to keep
   its pair, and not every pair with two absent esds may be blanked. How is Mike's call.
-- [ ] **ρ is `None` where its parameter's esd is withheld**: a cell put back after the last
+  *Done 2026-12-28.* The solve reads it against its own whole matrix (`LSQOutcome.resolved`). A pair with
+  no esd on either side is `None` on the result (`staged.quoted_correlation`). A pair holding a moment
+  keeps its number until Mike rules.
+- [x] **ρ is `None` where its parameter's esd is withheld**: a cell put back after the last
   solve (`StageResult.cell_reset`), and a Stephens coefficient whose esd a floor sets
   (`STEPHENS_ESD_UNAVAILABLE`). Both keep a number today, and `CorrelationMatrix`'s docstring
   and `reference/exports.md` say so. Settled in round 5 of PR #1475 under Design Rule 4: a
   person who reads the CSV never sees the manual's caveat. Show the `HIGH_CORRELATION` rows
   before and after.
-- [ ] **The export's refusal names every case.** `io.exporters._correlation_of` lists fewer than
+  *Done 2026-12-28*, in single, joint and reopened fits (`staged.answer_correlation`).
+- [x] **The export's refusal names every case.** `io.exporters._correlation_of` lists fewer than
   two free parameters, no correlation formed, and `rietx.replay`. A reopened step whose esds
   do not match the recorded ones has no matrix either. A clause such as "or a history step
   whose esds could not be computed again" covers it, there and in `reference/exports.md`.
-- [ ] **A comment in `tests/test_joint_report.py`**, above `joint_too`, says that each view
+  *Done 2026-12-28.*
+- [x] **A comment in `tests/test_joint_report.py`**, above `joint_too`, says that each view
   carries the joint matrix "whole". It carries its own block.
+  *Done 2026-12-28.*
 - [ ] **The confidence band on the strain surface** (§ Inherited, issue #1624 item 2), on
   `rx.viz.plot_strain_surface`. Its two conditions are met: PR #1620 and the field have landed.
+
+- [ ] **Zincite's flat width triple reads as resolved** (from WP-1460). The Gaussian size, the Gaussian strain
+  and W are exactly degenerate (1/cos²θ = 1 + tan²θ). At zincite's closing stage their eigenvalue is 115 times
+  the cut of `statistics.resolved_correlation`, so each one's ρ against the other 18 parameters prints as a
+  number. `FLAT_DIRECTION` names the three all the same. The cause is W's difference step (§ Handover log,
+  2026-12-28). Three ways to fix it: an exact width column, a smaller step for W, or a cut that reads each
+  column's own error. The first two move fitted numbers. PR #2397 built the first, and Yue closed it unmerged.
+  `test_the_closing_stage_names_the_flat_width_triple_unresolved[zincite]` is a non-strict xfail: remove
+  the mark with the fix.
+- [ ] **Two moments that both have no esd keep a ρ.** Mike's call (#1075): the report on moments finds such a
+  pair by its row in `top_correlations`. If it read the covariance instead, the pair could be `None` like
+  any other. The question is drafted, not posted (§ Handover log, 2026-12-28).
 
 ## Acceptance
 
@@ -200,6 +211,49 @@ disagree.
 - Issue #992.
 
 ## Handover log
+
+- **2026-12-28 (second session)** — the correlation table now leaves a cell blank where nothing was measured.
+  A Pawley fit was the main gap. Its table held numbers that rounding set: on brucite one of them read −0.61,
+  −0.48 or +0.28, from starting cells that differ by one part in 10¹³. Those cells are blank now, and every number that stays agrees
+  between the three starts. No refined value and no esd changes. One gap is left, on
+  the zincite standard, and its cause is known.
+
+  On branch `wp1990-matrix-follow-ups`, PR #NNNN (ghostshift runner, unattended). It is built on PR #2676 (WP-1460).
+
+  *Done.*
+  - **A withheld esd takes its ρ with it.** `staged.answer_correlation` is the one reading for single, joint
+    and reopened fits. It blanks a cell put back after the last solve and a Stephens coefficient whose
+    esd a floor sets.
+  - **A Pawley fit is resolved against its intensities.** The solve does it, because only the solve holds the
+    intensity columns, and it reuses the covariance's eigendecomposition. A blocked joint fit takes the
+    Schur form at the second cut (`blocked.resolved_inverse`). The cut counts the parameters alone.
+    An intensity's column is exact, so it carries no difference error.
+  - **A pair with no esd on either side is `None`** in the matrix and in `top_correlations`
+    (`staged.quoted_correlation`). The guards still read the number, so `FLAT_DIRECTION` goes on naming an exact pair.
+  - The export's refusal, `reference/exports.md` and the comment in `test_joint_report.py` say what is true.
+
+  *Measured* (Windows x86-64, `[dev]`, Python 3.12, against `4559eaf39a`).
+
+  | Fit | ρ before | ρ after |
+  |---|---|---|
+  | Stephens dof 3 at the floor, single / joint | 8 of 8 / 13 of 13 pairs a number, up to 0.060 | none |
+  | cell put back after the last solve, single / joint | 2 of 2 / 4 of 4, up to 0.0045 | none |
+  | brucite, Pawley, 3 starts | 0 of 153 pairs `None`; one pair moves by 0.89 | 45 `None`; none moves by over 3.3e-4 |
+  | brucite twice, joint Pawley, dense against blocked layout | differ by up to 0.49 | by up to 2.1e-4; 104 `None` |
+  | two identical phases' scales | +1.000, with no esd on either | `None` |
+
+  - `HIGH_CORRELATION` and `FLAT_DIRECTION` name the same sets in every one of these. On brucite under Pawley
+    the zero shift against the displacement moves from 0.99857 to 0.99858.
+  - Every value, esd and Rwp is equal to the last digit on brucite, zincite, fluorite, corundum and both
+    large-cell Pawley fits.
+  - **Time.** The largest Pawley fit in the tests (H-Nb₂O₅, 528 intensities) takes 13 to 20 s on this loaded
+    machine, and the new reading takes 0.001 s of it. In the blocked joint fit it is 0.05 s of 10 s.
+
+  *Zincite, the cause.* W is 0.0065 deg², so its difference step is 6.5e-9 deg². The fitted U is negative, and
+  the reflection at 139.3° keeps a Gaussian variance of only 2.4e-5 deg². The slope of √ changes over that
+  step, so W's column is off by 7e-5 where the cut assumes 1e-6. The eigenvalue falls with W's step alone:
+  115 times the cut as shipped, 25 at 3e-9, 2.8 at 1e-9, 0.31 at 3e-10. A different mechanism from the tasks
+  here, and its two direct fixes move fitted numbers, so it is a task.
 
 - **2026-12-28** — the correlation matrix is on `main` (PR #1475 by mustachefeeling, merged as
   `6bf2962559`). A finished fit now carries how strongly each pair of its refined parameters moved
