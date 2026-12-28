@@ -167,8 +167,8 @@ class RefinedParameter(Base):
         fit held has no row at all.
     at_bound
         ``True`` where a limit stopped the value and the data still pushed against
-        it. ``False`` where none did. ``None`` where nothing tested it, as on every
-        tied row.
+        it. ``False`` where none did. ``None`` where that is not known, as on a tied
+        row, unless the fit held the tied value on a limit of its own.
     equations
         The names of the equations across patterns that set the value ([Parametric
         refinement](parametric.md)). Empty where none did, and ``None`` on a result
@@ -197,9 +197,9 @@ class RefinedParameter(Base):
     which is evaluate-only, and any hand-built result); a history step the GUI
     draws again reads its own recorded findings, and where none names a width an
     inequality held (as Γ_G² ≥ 0 holds U, V and W; WP-1990), it does not know; and a **tied** row,
-    which is not in the free vector and so is never tested — its value
-    follows its sources, and it can sit on its own declared bound while every
-    source is interior; and a row at a corner where more limits meet than the
+    which is not in the free vector — its value follows its sources, and it reads
+    ``True`` only where the fit held it on its own declared bound (WP-1325,
+    ``staged.tied_bound_findings``), never ``False``; and a row at a corner where more limits meet than the
     gradient can tell apart, so that the load has no single split between this
     limit and the others (``staged.undetermined_bounds``, issue #2507).  A free scale or width on its floor of 0 is tested
     like any other bound (WP-1938), so an absent phase's scale reads ``True``

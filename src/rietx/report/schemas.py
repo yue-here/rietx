@@ -1936,7 +1936,7 @@ class FitReport(Base):
         on a time-of-flight bank.
     tof_regions
         The same as ``regions`` for a time-of-flight bank, in µs. Empty on a 2θ
-        scan.
+        scan, and on a report made from the result alone.
     tof_residual_peaks
         The same as ``residual_peaks`` for a time-of-flight bank, in µs. Empty on a
         2θ scan.
@@ -1945,11 +1945,12 @@ class FitReport(Base):
         Empty on a time-of-flight bank, and on a report made from the result alone.
     magnetic
         For each magnetic atom, how well its moment is measured. Empty where no
-        phase has a moment, and on X-ray data.
+        phase has a moment, on X-ray data, and on a report made from the result
+        alone.
     lebail_gap
         How far Rwp falls when the intensities are free, which tells a wrong
         structure from wrong positions or widths. ``None`` on a Le Bail or Pawley
-        fit, and on a time-of-flight bank.
+        fit, on a time-of-flight bank, and on a report made from the result alone.
     background
         Whether the background is too flexible or too stiff for the data. ``None``
         where the result has no background curve.
@@ -1960,13 +1961,15 @@ class FitReport(Base):
         The report in sentences, one a line. Read it first.
     attribution
         For each region, the errors in position, width or intensity that would
-        explain its misfit.
+        explain its misfit. Empty on a time-of-flight bank, and on a report made
+        from the result alone.
     trends
         How the errors in position, width and intensity change across the pattern,
         and what could cause each. Empty where ``layer1_available`` is ``False``.
     texture
         For each phase, whether its intensities show preferred orientation. Empty
-        outside a Rietveld fit, and on a time-of-flight bank.
+        outside a Rietveld fit, on a time-of-flight bank, and on a report made from
+        the result alone.
     strain
         For each phase, whether its peak widths depend on direction in the crystal.
         Empty where ``texture`` is.
@@ -1981,15 +1984,17 @@ class FitReport(Base):
     layer1_available
         ``True`` where the fit is good enough for its misfit to be traced to causes.
     abstained_reason
-        Why the misfit was not traced to causes. ``None`` where it was, and on a
-        report made from the result alone.
+        Why the misfit was not traced to causes. ``None`` where it was, and on a 2θ
+        scan's report made from the result alone. A time-of-flight bank always
+        gives a reason.
     abstained_kind
         ``immature`` means Rwp is still too high, so correct the model or its
         starting values first. ``unreadable`` means there is real misfit that cannot
         be read reliably. ``None`` in every other case.
     suggested_actions
-        What to try next, the one that answers the most misfit first. Empty where
-        ``layer1_available`` is ``False``.
+        What to try next, the one that answers the most misfit first. An
+        action whose ``vetoed_by`` is set is not worth applying, and that field says
+        why. Empty where ``layer1_available`` is ``False``.
     """
 
     thresholds_version: str = THRESHOLDS_VERSION
