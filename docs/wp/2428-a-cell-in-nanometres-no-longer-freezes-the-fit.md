@@ -40,7 +40,7 @@ the density.
 - A warning that a cell looks wrong. See *Decisions*.
 - A fence on small cells. Every cell that fits today still fits.
 - The restraint builder's row count. The caller asks for those rows, and they grow as the density.
-- The figure under 0.1 Å. No cell typed in nanometres is that small.
+- The figure under 0.1 Å. No cell typed in nanometres is that small. *Built after the close, 2026-12-28.*
 
 ## Tasks
 
@@ -88,6 +88,57 @@ A cell in nanometres fits in about the time its right cell does, and the table o
 
 ## Handover log
 
+### 2026-12-28 (2nd session) — the figure of a cell below 0.1 Å no longer fills the memory
+
+The picture of a cell far too small now comes back at once, however small the cell is. It was the one
+part this work left out. A structure at an ordinary density meets the new bound only with tens of thousands of
+atoms in its cell. PR #2690.
+
+**Done.** `gui/structure3d._orbit` counts the images it would list and lists none past `_ORBIT_IMAGES`,
+four million. The figure's note then says no polyhedron was looked for, in the words it already had.
+
+**Measured** (Windows, Python 3.12, `[dev]`, a Ryzen 3900X, other sessions running), rock salt:
+
+| a (Å) | before | after |
+|---|---|---|
+| 0.16 | 3.65 million images, listed | the same: 2.4 s, 0.54 GB at peak |
+| 0.09 | 15 s, 2.2 GB | 0.01 s |
+| 0.06, 0.05 | past 6 GB, stopped (0.06) | 0.01 s (0.05) |
+
+**Reviews.** Both judges read the first version and found the same fault. With no image listed only a
+metal counts as a cation, so silica had no centre and its note said nothing. The note now comes from the
+bound itself, and a test holds silica to it. The `decision-check` agent picked a bound with that fix. The
+`generality-review` agent gave the first version `weak`, and `fails` on its record, for that fault. Its
+other point, the comment's 148 000 atoms, is corrected.
+
+*Generality*, the judge's words on `aef217024a`, the version before the mend:
+
+`_ORBIT_IMAGES = 4_000_000` (src/rietx/gui/structure3d.py:174)
+**weak**: the case for the cap is stronger. But its firing is silent for a phase with no metal, because the cap also empties the list that decides which non-metals are cations. From reading the code; nothing run.
+
+| Question | Author's answer | Found | Verdict |
+|---|---|---|---|
+| 1 Decides | "Past `_ORBIT_IMAGES` no image is listed" (`_orbit` docstring) | It drops every polyhedron. **It also changes the cation choice, unstated:** `build` passes the empty list to `_cation_sites` (l. 806-808), which then returns metals only. So Si in SiO4 or P in PO4 stops being a centre, moves from `centre_elements` to `ligand_elements`, and loses the rule that hides metal-Si sticks. | weak |
+| 2 Ambiguity | "A cost bound and no verdict" (comment); no row, since `gui` is in `_audit.NOT_WALKED` ("payload caps") | Kind 1. The label is right for the cap, not for its effect on cations. | holds |
+| 3 Against acting | "a real cell meets it past 148 000 atoms" (comment) | No refiner found who wants the list on a 0.06 Å cell. The comment's inference is loose: 27 cells is the minimum, so 148 000 atoms guarantees firing. A cell with an axis under 6 Å, or a long ligand window, fires at fewer. At ordinary density that is still tens of thousands of atoms (my estimate). | holds |
+| 4 For acting | "rock salt at 0.06 Å asked for 7 × 10⁷ and passed 6 GB"; "4 million take about 3 s and 0.6 GB" (comment) | Strong: the alternative is a full memory. Both figures are in the comment only, with no machine or handover entry. | holds |
+| 5 Tier | none given | Tier 1's report-cap clause fits: complete inside the cap, and the notes count what is outside. `test_a_cell_too_small_to_list_its_images_is_drawn_without_them` shows the first half (LaB6 identical at 2 401 images). The second half fails for non-metal centres. | weak |
+| 6 Evidence | LaB6 at 2 401 and 2 400 images, and LaB6 with its cell ÷ 40 (same test) | Not a search heuristic; no families needed for a cost cap. LaB6's centre is a metal, so the test cannot see the fault. | weak |
+| 7 Record | "`_polyhedra` reports for each centre" (`_orbit` docstring) | `note` gives the centres and a density estimate (270 against 264 real). **Silica, or any phase with no metal, has no centre left, so `crowded` is empty and `note` says nothing.** A silicate with a metal counts only its metals. `cut` has no key, as for `_SCREEN_PAIRS`. | fails |
+
+Would change the verdict to `holds`: `note` reports the cap from `too_many` itself, or the cations are decided without the empty list, with a test on a phase with no metal (e.g. SiO2) past the cap. Also fix two stale lines in docs/wp/2428-a-cell-in-nanometres-no-longer-freezes-the-fit.md, which this diff does not touch: § Non-goals "The figure under 0.1 Å", and the handover's "The figure below 0.1 Å still fills the memory".
+
+The author's answer to row 7: mended in `1465cf5903`. The note comes from `too_many`, and the test holds silica to it.
+This entry corrects the closed file's own record and asks for no work.
+
+**Known.** Past the bound a non-metal is never read as a cation, so the lists of centre and ligand elements
+name Si as a ligand. Rock salt has no sticks left to draw at 0.2 Å.
+
+**Checked.** The fast suite: 28586 passed, 655 skipped, 30 xfailed in 1194 s. One test was added (0.14 s). The slow suite has not
+run on this branch; the shift lead starts it after the branch is synced.
+
+**Next.** Nothing is left here.
+
 ### 2026-12-28 — a cell typed in nanometres fits and says what it left out
 
 A person who types a cell in nanometres now gets their fit back in half a second. Before, the
@@ -134,7 +185,7 @@ if it were whole. The `generality-review` agent's verdicts, on the diff before t
 - *The gate before the search:* `weak`, since the note gave no count, and neither the row nor the
   code said why the chain limit is the one used. All three are said now.
 
-**Left as they are.** The figure below 0.1 Å still fills the memory. `Refinement.geometry(request)`
+**Left as they are.** The figure below 0.1 Å filled the memory, until the entry above. `Refinement.geometry(request)`
 lists what is asked for. The older contact and torsion caps are still not stated in the CIF, because
 that would change the CIF of ordinary structures.
 
