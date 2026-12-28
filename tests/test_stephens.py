@@ -19,7 +19,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from rietx import Instrument, JointRefinement, PatternData, Refinement
+from rietx import Declaration, Instrument, JointRefinement, PatternData, Refinement
 from rietx.crystallography.lattice import d_spacings
 from rietx.crystallography.stephens import (
     S_EXPONENTS,
@@ -1061,6 +1061,27 @@ def test_a_block_held_per_pattern_is_judged_pattern_by_pattern():
     assert {p for p, r in ratios.items() if floor_sets_esd(r)} == {l4}
     assert not any(p.startswith("pattern.0.") for p in ratios)
     assert _joint_face_ratios([off, off], per_pattern=True) == {}
+
+
+@pytest.mark.parametrize("glob", ["phases.*.microstrain.*",
+                                  "phases.*.microstrain.dof.*"])
+def test_a_per_pattern_strain_mark_names_rows_the_result_holds(glob):
+    """A block made per pattern through its coefficients alone still has a
+    row of S_HKL per pattern.  The mark names that row as the result spells
+    it, so a reader finds it by ``where`` under either glob."""
+    on, off = _brucite_coef(600.0), _brucite_coef(600.0)
+    on[_L4_ROW] = 0.0
+    data = [_synthetic(*_injection_state(c), seed=k) for c, k in ((off, 17), (on, 18))]
+    structure, ins = _injection_state(_brucite_coef(600.0))
+    result = JointRefinement(
+        structure, [ins, ins.model_copy(deep=True)],
+        declare=Declaration(per_pattern=[glob])).fit(data, plan=RefinementPlan(stages=[
+            Stage("scale_bkg", ["phases.*.scale", "instrument.background.*"]),
+            Stage("microstrain", ["phases.*.microstrain.dof.*"])]))
+    (mark,) = [d for d in result.diagnostics if d.code.startswith("STEPHENS_ESD")]
+    assert set(mark.where) == {f"pattern.1.phases.0.microstrain.dof.{_L4_ROW}",
+                               "pattern.1.phases.0.microstrain.s004"}
+    assert set(mark.where) <= {p.path for p in result.parameters}
 
 
 @pytest.mark.parametrize("on_face", [True, False])

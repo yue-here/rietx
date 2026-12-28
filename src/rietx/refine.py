@@ -13527,7 +13527,7 @@ def _strain_face_diagnostics(stage_name: str, outcome,
     one test (``least_squares._face_esd_ratios``), never re-derived.  One
     finding per Stephens column, ``where`` the column and every row it
     reaches (``column_reach``, the C that carries an absent esd to the
-    S_HKL rows; a joint fit's is ``joint._joint_column_reach``), ``value``
+    S_HKL rows; a joint fit's is ``joint._joint_row_reach``), ``value``
     the ratio.  Where the floor sets more than half
     the esd's variance (``floor_sets_esd``) the solve left it absent and
     ``STEPHENS_ESD_UNAVAILABLE`` says why: "if the number is meaningless and
