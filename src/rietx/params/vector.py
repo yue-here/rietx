@@ -4688,6 +4688,39 @@ class ParameterTable:
                     out.setdefault(ip, []).append(f)
         return out
 
+    def undeclared_slides(self, paths: Iterable[str]
+                          ) -> list[tuple[int, str, tuple[int, int, int]]]:
+        """``(phase, space group, direction)`` for each floating origin the
+        **free** columns walk and nobody declared, among ``paths``' phases.
+
+        :meth:`origin_slides`' question of the other phases, those whose
+        ``floating_origin`` is ``None``: asked where a finding names a set the
+        data do not fix, so its advice can say when that set is the origin of
+        a polar group.  A phase is listed only where one of ``paths`` is a DOF
+        moving it along the direction and the free columns can shift the whole
+        phase, alone or with the phases tied to it (:meth:`_origin_floats`).
+        """
+        asked = [p for p in paths if p in self._anchored_dofs]
+        rows = None
+        out: list[tuple[int, str, tuple[int, int, int]]] = []
+        for ip in sorted({int(p.split(".")[1]) for p in asked}):
+            if ip in self._origin:
+                continue
+            directions, coords = self._phase_floats(ip)
+            for f in directions:
+                if not any(coeff != 0.0 and f["xyz".index(c[-1])]
+                           for p in asked if p.startswith(f"phases.{ip}.")
+                           for c, coeff in self._anchored_dofs[p]):
+                    continue
+                if rows is None:
+                    rows = self._origin_rows()
+                rec = _OriginPhase(space_group=self._phase_groups[ip][0],
+                                   directions=directions, candidates={},
+                                   labels={}, coords=coords)
+                if self._origin_floats(rec, f, rows, free_only=True, phase=ip):
+                    out.append((ip, rec.space_group, f))
+        return out
+
     def refresh_ties(self) -> None:
         """Recompute every tied entry's value from its sources.
 

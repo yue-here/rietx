@@ -1892,12 +1892,14 @@ class GuardFinding:
     #: rendered form, identical to the pre-v1.0 list entry
     message: str
     #: a clause a *diagnostic* appends to its own sentence, already rendered.
-    #: Four writers, each read only where its own code builds the
+    #: Five writers, each read only where its own code builds the
     #: ``Diagnostic`` (WP-1076 wants both ends of a field named):
     #: :meth:`at_bound` and :meth:`tied_at_bound`, read by ``BOUND_HIT`` and
     #: ``FLOOR_HIT`` (WP-1434 gives that finding evidence to carry, WP-1325 a
     #: tied value's), :meth:`nonpositive_strain`, read by
-    #: ``STEPHENS_STRAIN_NOT_POSITIVE`` (the intensity share, WP-1467), and
+    #: ``STEPHENS_STRAIN_NOT_POSITIVE`` (the intensity share, WP-1467),
+    #: :func:`name_floating_origins`, read by ``FLAT_DIRECTION`` and
+    #: ``COVARIANCE_DIRECTION_DISCARDED`` (a polar group's origin, WP-2029), and
     #: :meth:`narrow_hump`, read by ``HUMP_TOO_NARROW`` (a bank's hump at
     #: the schema's default width, #1548 round 6).  It
     #: is deliberately not part of :meth:`__str__`, which is the pre-v1.0 text
@@ -3326,6 +3328,36 @@ def check_discarded_directions(jac, free: list[str],
     return [GuardFinding.discarded_direction(paths, n)]
 
 
+def name_floating_origins(findings: list[GuardFinding], tables,
+                          unscoped=lambda p: p) -> list[GuardFinding]:
+    """``findings`` with a polar group's walking origin named in ``detail``.
+
+    A flat pair or a discarded direction says the data fix only a combination
+    of its parameters.  Where that combination is a phase of a polar group
+    sliding along its axis, the advice both codes give (a wider range, a value
+    known independently) cannot help, because no pattern fixes an origin that
+    is a convention.  The table answers whether the free columns slide the
+    phase (``ParameterTable.undeclared_slides``), so nothing is read off the
+    names.  A pair is said so only where both of its members move along the
+    direction.  A joint fit passes every pattern's table, and a slide counts
+    where each of them allows it; ``unscoped`` turns its names into a table's.
+    """
+    out = []
+    for finding in findings:
+        paths = [unscoped(p) for p in finding.paths]
+        asked = [t.undeclared_slides(paths) for t in tables]
+        slides = [s for s in asked[0] if all(s in a for a in asked[1:])] if asked else []
+        if finding.code == "FLAT_DIRECTION":
+            slides = [s for s in slides
+                      if all(s in tables[0].undeclared_slides([p]) for p in paths)]
+        text = " ".join(
+            f"Phase {ip} ({sg}) has a floating origin along {list(f)}: its free "
+            f"coordinates can slide along it together and change no intensity."
+            for ip, sg, f in slides)
+        out.append(dataclasses.replace(finding, detail=text) if text else finding)
+    return out
+
+
 def outcome_discarded_directions(outcome, free: list[str],
                                  flat: list[GuardFinding]) -> list[GuardFinding]:
     """:func:`check_discarded_directions` on the directions the solve's own
@@ -3502,6 +3534,8 @@ def check_guards(table, outcome, threshold: float,
     if corr is not None:
         report.high_correlations, report.flat_directions = (
             _correlation_findings(corr, free, threshold))
+        report.flat_directions = name_floating_origins(
+            report.flat_directions, [table])
 
     if outcome.jac is not None and len(free) > 1:
         try:
@@ -3510,8 +3544,9 @@ def check_guards(table, outcome, threshold: float,
             # (WP-1929) is a zero column here too, and a Pawley solve's
             # intensity block, which ``outcome.jac`` omits, is in it (WP-2219)
             if outcome.correlation is not None:
-                report.discarded_directions = outcome_discarded_directions(
-                    outcome, free, report.flat_directions)
+                report.discarded_directions = name_floating_origins(
+                    outcome_discarded_directions(
+                        outcome, free, report.flat_directions), [table])
         except np.linalg.LinAlgError:
             # ``soft_modes``' rule above: the stage already said so
             if getattr(outcome, "covariance_error", None) is None:

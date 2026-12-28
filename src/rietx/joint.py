@@ -332,6 +332,7 @@ from .strategy.staged import (
     check_stephens_positive,
     check_texture_positive,
     current_preset,
+    name_floating_origins,
     outcome_discarded_directions,
     pressed_tied_paths,
     refit_stage,
@@ -5093,11 +5094,15 @@ class JointRefinement:
             report.high_correlations, report.flat_directions = (
                 _correlation_findings(np.asarray(outcome.correlation), free,
                                       correlation_guard))
+            report.flat_directions = name_floating_origins(
+                report.flat_directions, mt.tables, _unscoped)
         if outcome.jac is not None and len(free) > 1:
             try:
                 # the matrix the covariance cut (``check_guards``' rule)
-                report.discarded_directions = outcome_discarded_directions(
-                    outcome, free, report.flat_directions)
+                report.discarded_directions = name_floating_origins(
+                    outcome_discarded_directions(
+                        outcome, free, report.flat_directions),
+                    mt.tables, _unscoped)
             except np.linalg.LinAlgError:
                 if getattr(outcome, "covariance_error", None) is None:
                     raise

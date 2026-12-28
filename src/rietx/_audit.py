@@ -17126,7 +17126,10 @@ ROWS: tuple[Row, ...] = (
                   "settled by Claude 2026-12-24, checked blind (docs/wp/2005-batch/rulings.md)")),
     Row("COVARIANCE_DIRECTION_DISCARDED.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: names three levers, fewer free, held known values, a wider "
-                  "range; picks none")),
+                  "range; picks none. Where the free columns slide a polar phase along its axis "
+                  "(ParameterTable.undeclared_slides, a linear solve) it names that first and the "
+                  "field that holds one coordinate, since no data fix an origin (Flack & "
+                  "Schwarzenbach 1988)")),
     Row("COVARIANCE_UNAVAILABLE.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: the esd computation raised, so it names the two changes that shrink "
                   "or condition the matrix (fewer free parameters, a restraint) and a refit; it no "
@@ -17207,7 +17210,8 @@ ROWS: tuple[Row, ...] = (
                   "through _left_out, export_loss.intensities_not_written, constraints_left_out and "
                   "flags_left_out)")),
     Row("FLAT_DIRECTION.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
-        evidence=("arithmetic: names holding one at a known value, and picks neither; "
+        evidence=("arithmetic: names holding one at a known value, and picks neither; for two "
+                  "coordinates that slide a polar phase it names Phase.floating_origin; "
                   "staging them apart went (WP-2004), since the finding is the answer's, where both are free. For the axial pair it names holding H/L or the tie instead: "
                   "the FCJ weight is symmetric in the two, so staging cannot say which is which. A pair "
                   "started equal stays equal (#2229: truth 0.05 and 0.01 from 0.03 and 0.03 ends "

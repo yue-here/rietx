@@ -2794,7 +2794,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "Free fewer of "
             "the parameters in one stage, hold the ones you know independently, or widen "
             "the fitted range, and refit for their esds. Esds of other parameters are "
-            "unaffected."
+            "unaffected. In a polar space group the parameters can be the coordinates "
+            "along the polar axis, whose origin no data fix. The warning then says so, "
+            "and the remedy is to hold one coordinate with `Phase.floating_origin`."
         ),
     ),
     "COVARIANCE_UNAVAILABLE": HelpEntry(
@@ -3021,8 +3023,10 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "so it is large, and neither value is a measurement on its own. Where the data "
             "do not move their difference at all, neither has an esd. Fix one at an independently known value and refine "
             "the other. A wider range or a second "
-            "pattern can separate them. The two axial-divergence ratios are an "
-            "exception: swapping them gives the same pattern, so no data say which is "
+            "pattern can separate them. Two pairs are "
+            "exceptions. No data fix the origin along a polar axis, so for two "
+            "coordinates there hold one with `Phase.floating_origin`. For the two "
+            "axial-divergence ratios, swapping them gives the same pattern, so no data say which is "
             "which. Fix `axial_hl` at half the slit's height over the goniometer radius, "
             "or tie the two. A pair started at one value also stays there, so refit "
             "from unequal values before you tie them."

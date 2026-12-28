@@ -12943,6 +12943,15 @@ def _bound_message(finding) -> str:
     return f"{text}, and the fit would take it {'lower' if side == 'lower' else 'higher'}."
 
 
+#: What to do about an origin a finding's ``detail`` names
+#: (``staged.name_floating_origins``).  The field works in a joint fit too,
+#: which has no such verb.
+_HOLD_ORIGIN = (
+    " Set Phase.floating_origin = 'hold' and refit. "
+    "Refinement.hold_floating_origin() sets it on every such phase. One "
+    "coordinate is then held, and the others are read relative to it.")
+
+
 def _guard_diagnostics(guard) -> list[Diagnostic]:
     """Guard findings as diagnostics — one prose message per :class:`GuardFinding`.
 
@@ -13085,7 +13094,8 @@ def _guard_diagnostics(guard) -> list[Diagnostic]:
                 "value, first refit from unequal values: a pair started equal "
                 "stays equal, even where the data want two values. Do not "
                 "quote either as measured from this fit."
-                if axial else
+                if axial else finding.detail + _HOLD_ORIGIN
+                if finding.detail else
                 "Fix one at an independently known value and refine "
                 "the other, and say "
                 "in the result which one was held. Do not quote "
@@ -13096,9 +13106,14 @@ def _guard_diagnostics(guard) -> list[Diagnostic]:
             level="warning", code="COVARIANCE_DIRECTION_DISCARDED",
             where=list(finding.paths), value=finding.value,
             message=f"{finding.message}, so these parameters have no esd.",
-            suggestion="Free fewer of these parameters in one stage, hold the "
-                       "ones known independently, or widen the fitted range, "
-                       "and refit for their esds.",
+            suggestion=(finding.detail + _HOLD_ORIGIN
+                        + " If a parameter still has no esd, free fewer in "
+                          "one stage, hold the ones known independently, or "
+                          "widen the fitted range."
+                        if finding.detail else
+                        "Free fewer of these parameters in one stage, hold the "
+                        "ones known independently, or widen the fitted range, "
+                        "and refit for their esds."),
         ))
     for finding in guard.large_biso:
         msg = str(finding)
