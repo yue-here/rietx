@@ -76,6 +76,9 @@ class StepCovariance:
     jac: np.ndarray
     moment_angle_tests: list | None
     n_aux: int
+    #: the strain-face test's ratios, as :class:`~.least_squares.LSQOutcome`
+    #: spells them, for the ρ of a coefficient whose esd the floor sets
+    face_esd_ratios: dict[str, float] | None
     #: the free columns whose esd did not match the record, now absent
     withheld: list[str]
 
@@ -241,4 +244,5 @@ def covariance_at(model, table, recorded: dict[str, float],
                           jac=read.at.jac[:, :len(free)],
                           moment_angle_tests=read.unc.moment_angle_tests,
                           n_aux=len(read.at.x) - len(free),
+                          face_esd_ratios=read.unc.face_ratios,
                           withheld=[free[c] for c in read.bad])

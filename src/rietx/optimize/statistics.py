@@ -642,23 +642,27 @@ def resolved_correlation(corr: np.ndarray, jac: np.ndarray, col_maps=None
     return rho, unresolved
 
 
-def blank_unmeasured_pairs(corr: np.ndarray, stderr) -> np.ndarray:
-    """``corr`` with ``nan`` for every pair holding a column that moved nothing.
+def blank_unmeasured_pairs(corr: np.ndarray, stderr, withheld=()) -> np.ndarray:
+    """``corr`` with ``nan`` for every pair holding a column that moved nothing,
+    or one of the columns ``withheld`` indexes.
 
     The covariance gives a zero column an infinite variance, so its ρ against
     every other column is exactly 0 (``_without_columns``) and reads as
     "measured, and independent".  Such a column is the one whose esd is not
     finite and whose off-diagonal row is all zero.  A column a discarded
     direction touches has no finite esd either (WP-2219), but keeps the ρ that
-    names its partners.  The diagonal stays.
+    names its partners.  A ``withheld`` column measured something, and its esd is
+    absent because that number describes another point or a floor.  Its ρ rests
+    on the same number.  The diagonal stays.
     """
     corr = np.asarray(corr, dtype=float)
-    if stderr is None or np.shape(stderr) != corr.shape[:1]:
-        return corr
-    off = corr != 0.0
-    np.fill_diagonal(off, False)
-    dead = np.flatnonzero(~np.isfinite(np.asarray(stderr, dtype=float))
-                          & ~off.any(axis=1))
+    blank = np.zeros(corr.shape[0], dtype=bool)
+    blank[list(withheld)] = True
+    if stderr is not None and np.shape(stderr) == corr.shape[:1]:
+        off = corr != 0.0
+        np.fill_diagonal(off, False)
+        blank |= ~np.isfinite(np.asarray(stderr, dtype=float)) & ~off.any(axis=1)
+    dead = np.flatnonzero(blank)
     if not len(dead):
         return corr
     out = corr.copy()
