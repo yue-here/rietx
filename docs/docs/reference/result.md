@@ -381,9 +381,9 @@ A code names a view only where a fit firing it was drawn and the finding could b
 The codes are an open vocabulary on purpose, so a new correction ships with the diagnostic that states what it changed.
 Read them before the statistics, every time.
 
-A pair that stays correlated through a plan's stages gives one `HIGH_CORRELATION` finding, with the worst |ρ| kept and every stage it fired in named in the message.
-`FLAT_DIRECTION` is read off the answer alone, since it says not to quote the pair.
-`RefinementResult.diagnostics` keeps every finding.
+Correlated pairs that share a parameter give one `HIGH_CORRELATION` finding, whose `where` names every parameter in the group.
+Parameters that stay correlated through a plan's stages give one finding, with the worst |ρ| kept and every stage it fired in named in the message.
+`FLAT_DIRECTION` is read off the answer alone, since it says not to quote the parameters.
 A printed result shows at most ten `HIGH_CORRELATION` rows, worst first, and at most ten `FLAT_DIRECTION` rows.
 Past each cap one line gives the count left out and points at `RefinementResult.diagnostics`, which keeps every row.
 

@@ -5817,6 +5817,47 @@ def _magnetic_build_diagnostics(model: TopasModel, phases_in, specs,
     return out
 
 
+def _cell_values_missing(path, stated: dict, phase, ip: int) -> list[Diagnostic]:
+    """One warning where phase ``ip`` was built with a cell value its ``.inp``
+    does not state and its space group leaves free (WP-1455).
+
+    :func:`to_structure` builds an absent edge as ``a`` and an absent angle as
+    90°. Where symmetry ties or fixes the value that is no choice, and nothing is
+    said.
+    """
+    from ...crystallography.symmetry import (
+        cell_constraints,
+        constrained_cell,
+        free_cell_names,
+    )
+
+    found = constrained_cell(phase)
+    if found is None:           # the parameter table refuses the group by name
+        return []
+    free = free_cell_names(found[1])
+    missing = {key: name for key, name in _CELL_KEY_LONG.items()
+               if key not in stated and name in free}
+    if not missing:
+        return []
+    edges = [key for key in missing if key in ("b", "c")]
+    angles = [key for key in missing if key not in edges]
+    used = [f"{key} = a = {phase.cell.a.value:g} Å" for key in edges]
+    used += [f"{key} = 90°" for key in angles]
+    # a value tied to a missing one was built beside it, and is set with it
+    ties = cell_constraints(found[1]).ties
+    fixes = "; ".join(f"structure.phases[{ip}].cell.{name}.value = <{of}>"
+                      for of in missing.values()
+                      for name in (of, *(t for t, s in ties.items() if s == of)))
+    named = " or ".join(filter(None, [", ".join([*missing][:-1]), [*missing][-1]]))
+    return [Diagnostic(
+        level="warning", code="TOPAS_CELL_VALUE_MISSING",
+        where=[f"phases.{ip}.cell.{name}" for name in missing.values()],
+        message=(f"{path}: phase {phase.name!r} states no {named}, "
+                 f"which space group {phase.space_group!r} leaves free. The cell "
+                 f"was built with {', '.join(used)}."),
+        suggestion=f"Add what is missing to the file, or set it before a fit: {fixes}")]
+
+
 def to_structure(model: TopasModel, *, cell_limits: bool = True,
                  aniso: bool = False, dataset: int | None = None,
                  magnetic_symmetry=None,
@@ -5921,6 +5962,10 @@ def to_structure(model: TopasModel, *, cell_limits: bool = True,
     part site needs a nuclear counterpart, and the merge is reported as
     ``TOPAS_MAGNETIC_PART_MERGED``. Every other refusal the part states stays in
     force.
+
+    A cell value the ``str`` does not state is built as ``a`` (an edge) or 90°
+    (an angle), and ``TOPAS_CELL_VALUE_MISSING`` names each one that the space
+    group leaves free.
 
     ``scale="file"`` (the default) reads ``scale`` as the file states it.
     ``scale="rietx"`` converts it to rietx's convention from what the file says
@@ -6244,6 +6289,9 @@ def to_structure(model: TopasModel, *, cell_limits: bool = True,
             from ...crystallography.symmetry import check_phase_cell_ties
             check_group_is_structure_symmetry(phases[-1])
             check_phase_cell_ties(phases[-1], prefix=f"phases.{len(phases) - 1}")
+            if diagnostics is not None:
+                diagnostics.extend(_cell_values_missing(
+                    model.path or "<model>", c, phases[-1], len(phases) - 1))
         except TopasInpError:
             raise
         except Exception as exc:

@@ -59,7 +59,10 @@ from .crystallography.standards import (
     with_own_width,
 )
 from .crystallography.twins import (
+    as_stated_bodies,
     carry_constraints,
+    follow_the_cell,
+    keep_body_sites,
     keep_landed_tensors,
     merge_site_twins,
     numbering_moves,
@@ -127,6 +130,7 @@ from .params.parametric import (
 from .params.vector import clear_fixed_site_flags, is_variable_path
 from .refine import (
     _DISPLACEMENT_PATH,
+    _JUDGE_GROUPS,
     _PHASE_PREFIX,
     _VERSION,
     _WAVELENGTH_PINNED_BY_HELD_PATTERN,
@@ -155,6 +159,7 @@ from .refine import (
     _compile_for,
     _composed_phases,
     _constraint_diagnostics,
+    _counts_follow_bodies,
     _covariance_diagnostics,
     _crossed_limit_diagnostics,
     _data_support_diagnostics,
@@ -217,6 +222,7 @@ from .refine import (
     _range_text,
     _read_flags,
     _reader_diagnostics,
+    _refined_state,
     _refined_y,
     _refuse_flags,
     _refuse_part_of_a_rotation,
@@ -2205,6 +2211,10 @@ class JointRefinement:
         starts = _with_own_widths(starts, instruments, sharing)
         merged = {id(s): merge_site_twins(s, diagnostics=self._twin_findings)
                   for s in {id(s): s for s in starts}.values()}
+        if _JUDGE_GROUPS.get():
+            # a rigid body another fit left is this caller's statement here,
+            # as in ``Refinement``: this object counts its atoms' sites afresh
+            merged = {k: as_stated_bodies(s) for k, s in merged.items()}
         starts = [merged[id(s)] for s in starts]
         structure = (starts[0] if isinstance(structure, Structure) and len(merged) == 1
                      else starts)
@@ -2748,7 +2758,16 @@ class JointRefinement:
         still restarts from the fit that came before.
         """
         refuse_retired_scope(list(values), "JointRefinement.set_values")
+        was = [s.model_copy(deep=True) if any(p.rigid_bodies for p in s.phases) else None
+               for s in self.mtable.structures]
         self.mtable.set_values(values)
+        # a cell set here moves a body's atoms and leaves the body (WP-2418)
+        for h, (old, new) in enumerate(zip(was, self.mtable.structures, strict=True)):
+            if old is not None:
+                follow_the_cell(old, new)
+                if self._answer_splits:
+                    self._answer_splits[h] = _counts_follow_bodies(
+                        self._answer_splits[h], old, new)
         self._invalidate_fit()
 
     def refit(self, data: list[PatternData], *,
@@ -2778,7 +2797,8 @@ class JointRefinement:
         bank's, so under ``result=`` a cut bank raises until ``tof_limits``
         or ``d_limits`` is passed.  Excluded regions are the pattern's own: a
         scan that lacks the ones the result was fitted with raises, naming
-        them, unless its window is passed.
+        them, unless its window is passed.  A rigid body is turned to where
+        the result's atoms are (:func:`_write_restart`).
 
         The stage solves as the fit's closing stage did: at its ``ftol``
         (``StageResult.ftol``) and at the restraint weight c_w the result
@@ -2810,7 +2830,7 @@ class JointRefinement:
         if result is not None:
             _refuse_pattern_count(result, self.n_patterns)
             kw.update(_restart_windows(_saved_windows(result, data, kw), data, kw))
-            self.mtable.write_values(_restart_values(self.mtable, result), record=False)
+            _write_restart(self.mtable, result)
         else:
             if self._fit_limits is not None:
                 kw.update(_restart_windows(self._fit_limits, data, kw))
@@ -4224,6 +4244,8 @@ class JointRefinement:
         # the single fit's ``_settle_landed_sites``, once at the answer: every
         # stage here solves on the one table, so no build reads a flag between
         # stages (WP-2418)
+        for s, table in zip(self.mtable.structures, self.mtable.tables, strict=True):
+            keep_body_sites(s, table.body_sites)
         landed = [clear_fixed_site_flags(s, to=None) for s in self.mtable.structures]
         for s in self.mtable.structures:
             keep_landed_tensors(s)
@@ -5005,10 +5027,12 @@ class JointRefinement:
         for drop in range(n):
             keep = [h for h in range(n) if h != drop]
             index = {h: i for i, h in enumerate(keep)}
-            sub = JointRefinement(
-                _column_starts(mt, keep),
-                [copy.deepcopy(mt.instruments[h]) for h in keep],
-                declare=_declaration_of(mt.sharing), backend=self._backend, solver=self._solver)
+            with _refined_state():      # the answer's own, bodies it landed included
+                sub = JointRefinement(
+                    _column_starts(mt, keep),
+                    [copy.deepcopy(mt.instruments[h]) for h in keep],
+                    declare=_declaration_of(mt.sharing), backend=self._backend,
+                    solver=self._solver)
             # the refit numbers a site's DOFs from where it starts: the answer,
             # which may have landed the site on a special position, or the
             # position its constructor merged a site beside one onto
@@ -5328,6 +5352,50 @@ def _restart_values(mtable, result: RefinementResult) -> dict[str, float]:
             "for; build the object from the inputs (patterns and declaration) "
             "the result was fitted with")
     return out
+
+
+def _write_restart(mtable, result: RefinementResult) -> None:
+    """Put ``result``'s answer into the tables: :func:`_restart_values`, and
+    each rigid body turned to where that answer had it.
+
+    A body's rotation and torsion rows are in the result as the steps they
+    are, zero after every commit, so writing them back left the body at the
+    orientation and torsions this object was built with (WP-2418: started 10°
+    off, a refit moved its atoms by up to 0.47 Å).  Its atoms' rows hold the
+    pose, and a series carries one the same way
+    (:meth:`~rietx.params.vector.ParameterTable.turn_bodies_onto`).  A turn you
+    set and hold here stays yours, as any other row does.  A result whose body
+    cannot stand here is refused, with every value put back.
+    """
+    values = _restart_values(mtable, result)
+    before = [({e.path: e.value for e in t.entries}, t.holds_answer) for t in mtable.tables]
+    mtable.write_values(values, record=False)
+    rows = {row.path: float(row.value) for row in result.parameters}
+    turned = False
+    for h, table in enumerate(mtable.tables):
+        names = {e.path: mtable.row_path(h, e) for e in table.entries}
+        fitted = {path: rows[name] for path, name in names.items() if name in rows}
+        try:
+            turned |= bool(table.turn_bodies_onto(
+                fitted, lambda path, names=names: names[path] in values))
+        except ValueError as exc:
+            for t, (held, answer) in zip(mtable.tables, before, strict=True):
+                for e in t.entries:
+                    e.value = held[e.path]
+                t.holds_answer = answer
+                t.refresh_ties()
+            mtable.apply_to_models()
+            mtable._rebuild_columns()
+            raise ValueError(
+                f"result= in pattern {h}: {exc}; build the object from the inputs "
+                "(patterns and declaration) the result was fitted with") from None
+    if turned:
+        # composed into the record, as the fit's own commit left it: the
+        # restart's increments start at zero
+        mtable.commit(mtable.x0())
+        mtable.apply_to_models()
+        mtable._rebuild_columns()
+
 
 def _claimed_geometries(kinds: Sequence[str],
                         mtable: MultiParameterTable) -> list[str | None]:
