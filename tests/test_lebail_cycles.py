@@ -245,7 +245,7 @@ def test_the_partitions_hessian_is_the_same_in_blocks(monkeypatch):
         np.testing.assert_allclose(x, whole, rtol=1e-9)
 
 
-@pytest.mark.parametrize("block", [7, 64, 10**9])
+@pytest.mark.parametrize("block", [7, 64, 100, 10**9])
 def test_the_partitions_hessian_is_the_sum_it_states_to_rounding(monkeypatch, block):
     """Against the whole dense product, element by element, to its docstring's bound.
     The first phase's reflections reach a block as one run; a second phase's, a held

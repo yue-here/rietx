@@ -1184,9 +1184,10 @@ LEBAIL_MISFIT_STREAK = 3
 #: A block multiplies every column that reaches it, so one longer than the peaks'
 #: windows multiplies zeros: a block is as long as the median window, between half
 #: of this and this.  *(Chosen: WP-1335, 2026-12-28 — of 128, 256 and 512, on eight
-#: matrices with median windows of 103 to 4 603 points.  Under 320 points a block of
-#: 256 takes 0.5 to 0.9 of the time of 512.  On longer windows and few reflections it
-#: costs more, and so does splitting the matrix.  128 costs more again.)*
+#: matrices with median windows of 103 to 4 603 points.  Under 320 points and from
+#: 886 reflections up, a block of 256 takes 0.5 to 0.9 of the time of 512.  With 206
+#: reflections the two are within 0.2 ms a step.  On longer windows 256 costs
+#: as much or more, and 128 more again.)*
 _PARTITION_BLOCK = 512
 
 
