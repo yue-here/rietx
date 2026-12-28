@@ -354,7 +354,7 @@ groups of the 2026-12-26 list, the choices made while building, and the question
 
 ## Handover log
 
-### 2026-12-28 — four of Mike's rulings of 27 December built (ghostshift runner, PR #PRNUM, branch `wp2007-rulings-of-27-december`)
+### 2026-12-28 — four of Mike's rulings of 27 December built (ghostshift runner, PR #2667, branch `wp2007-rulings-of-27-december`)
 
 A cell can have a rival with exactly the same lines, and no powder pattern can choose between the two. The package looks
 for such rivals and was missing real ones, because it compared a fitted cell with the lines more strictly than the ranking
