@@ -1,6 +1,6 @@
 # WP-1933 — the CIF module beyond the structure block: the pattern block, the multi-block layout, and the validation hook
 
-Milestone: unscheduled · Status: 🔄 2026-12-28 — a cell item left out is filled from the space group or refused (PR #2499; a magCIF waits for Mike), and the GUI says so (2026-12-23); dotted (DDLm) names are read (PR #2474, 2026-12-24); two space-group symbols that contradict each other are refused where nothing settles them (#2548, PR #2614); a CIF's own operators are the group read at an origin no symbol names (2026-12-26); the rest of C-e waits on 1918's I-c; #752's label reading landed 2026-12-26 (`495130caa9`), and an unread label or an element the formula lacks is now named at read (2026-12-28); whether either is refused is Yue's; the GSAS-II CIF and the checkCIF fixture of C-g landed (2026-12-28), and its reply template waits on Yue
+Milestone: unscheduled · Status: 🔄 2026-12-28 — a cell item left out is filled from the space group or refused (PR #2499; a magCIF waits for Mike), and the GUI says so (2026-12-23); dotted (DDLm) names are read (PR #2474, 2026-12-24); two space-group symbols that contradict each other are refused where nothing settles them (#2548, PR #2614); a CIF's own operators are the group read at an origin no symbol names (2026-12-26); the rest of C-e waits on 1918's I-c; #752's label reading landed 2026-12-26 (`495130caa9`), and an unread label or an element the formula lacks is now named at read (2026-12-28); whether either is refused is Yue's; the GSAS-II CIF and the checkCIF fixture of C-g landed (2026-12-28, PR #2691), and its reply template waits on Yue
 Track: Coming from another code
 Depends on: 1319 (#756, #752)
 Priority: P2 2026-10-09 — was P3 until 1319 landed the registry, number rule and structure block it builds on; #756's later chunks, a named user waiting
@@ -340,7 +340,7 @@ the NAC + CaF₂ file reads back with its su.
 
 ## Handover log
 
-### 2026-12-28 (2nd session) — the GSAS-II CIF joins the other CIFs, and the checkCIF alerts are a fixture (PR #NNNN, ghostshift runner)
+### 2026-12-28 (2nd session) — the GSAS-II CIF joins the other CIFs, and the checkCIF alerts are a fixture (PR #2691, ghostshift runner)
 
 The CIF that rietx writes for GSAS-II no longer uses a space-group tag that the CIF dictionary retired in 2003. It
 states displacements as U, as every other CIF from rietx does. GSAS-II reads the same phase from it as before. What checkCIF said
