@@ -2,8 +2,8 @@
 
 A geometric restraint names its atoms by site label (WP-2140), so an edit that
 reorders, inserts or removes atoms leaves it on the atoms it was written for,
-and only a rename or a removal touches it.  A ``ValueRestraint.path`` still
-numbers its atom, and ``Refinement.edit`` renumbers it.  On PbSO₄ (Pb1 S2 O3 O4
+and only a rename or a removal touches it.  So does a path that names one, in a
+``ValueRestraint``, a structure's own restraint or a tie.  On PbSO₄ (Pb1 S2 O3 O4
 O5, ``tests/data/gsas2_pbso4.gpx``) each kind is moved by a swap and by a
 removal ahead of it, renamed, and dropped, with a warning, when its own atom goes.
 
@@ -33,17 +33,20 @@ from rietx.schemas.structure import (
     AngleRestraint,
     AntiBumpRestraint,
     BondRestraint,
+    ExpressionRestraint,
     LinearRestraint,
     PlanarityRestraint,
     TetherRestraint,
     TorsionRestraint,
     ValueRestraint,
+    lebail_scaffold,
     restraint_atoms,
 )
 
 DATA = Path(__file__).parent / "data"
 INSTRUMENT = rx.Instrument.constant_wavelength_neutron(1.5)
 LABELS = ["Pb1", "S2", "O3", "O4", "O5"]
+ONE_STAGE = rx.RefinementPlan(stages=[rx.Stage("scale", ["phases.*.scale"], max_iter=2)])
 
 
 @pytest.fixture(scope="module")
@@ -52,8 +55,7 @@ def pbso4() -> rx.Phase:
 
 
 def _restraint(kind: str, on: list[str]):
-    """A restraint of ``kind`` on the atoms labelled ``on``; a value restraint's path
-    numbers its atom, as PbSO₄ lists them."""
+    """A restraint of ``kind`` on the atoms labelled ``on``."""
     j = list(on)
     if kind == "bond":
         return BondRestraint(atom_i=j[0], atom_j=j[1], target=1.47, sigma=0.01)
@@ -229,12 +231,13 @@ def test_a_restraint_follows_an_atom_renamed_in_place(pbso4, kind):
 
 
 @pytest.mark.parametrize("kind", GEOMETRIC)
-def test_a_rename_beside_a_removal_refuses_the_edit(pbso4, kind):
-    """O5 is gone, O9 is new and the list is one shorter: O9 may be O5 renamed, and
+def test_a_changed_atom_with_a_new_label_beside_a_removal_refuses_the_edit(pbso4, kind):
+    """O5 is gone, O9 is new and holds another Biso: it may be O5 renamed, and
     dropping the restraint would lose one its caller still wants."""
     ref = _refinement(pbso4, _restraint(kind, KINDS[kind]))
     candidate = _removed(ref, "O3")
     candidate.phases[0].atoms[-1].label = "O9"
+    candidate.phases[0].atoms[-1].biso.value += 0.1
     with pytest.raises(ValueError, match="'O5'.*'O9'.*Make one change per edit"):
         ref.edit(structure=candidate)
     assert ref.structure.phases[0].restraints == [_restraint(kind, KINDS[kind])]
@@ -515,3 +518,299 @@ def test_a_tie_on_a_renamed_atom_is_named(pbso4):
     candidate.phases[0].atoms[4].label = "O5a"
     with pytest.warns(UserWarning, match=r"is now phases\.0\.atoms\.O3\.biso = 1.*O5a\.biso"):
         ref.edit(structure=candidate)
+
+
+#: what can name O5, one per kind that is carried its own way
+REFERENCES = ["bond", "value", "linear", "formula", "tie", "tie source", "formula tie"]
+_O5 = "phases.0.atoms.O5.biso"
+
+
+def _naming(pbso4, kind: str, label: str = "O5") -> rx.Refinement:
+    """PbSO₄ with one reference of ``kind`` to the atom ``label``."""
+    path, other = _O5.replace("O5", label), "phases.0.atoms.S2.biso"
+    phase, rows = pbso4.model_copy(deep=True), []
+    if kind == "bond":
+        phase.restraints = [_restraint("bond", ["S2", label])]
+    elif kind == "value":
+        phase.restraints = [ValueRestraint(path=path, target=0.5, sigma=0.1)]
+    elif kind == "linear":
+        rows = [LinearRestraint(terms=[(path, 1.0), (other, 1.0)], target=1.0, sigma=0.1)]
+    elif kind == "formula":
+        rows = [ExpressionRestraint(expression="max(0, b - 2)", paths={"b": path}, sigma=0.1)]
+    ref = rx.Refinement(Structure(phases=[phase], restraints=rows), INSTRUMENT, history=False)
+    if kind == "tie":
+        ref.tie(path, other)
+    elif kind == "tie source":
+        ref.tie(other, path)
+    elif kind == "formula tie":
+        ref.add_variable("b", 0.5)
+        ref.tie(path, expression="2 * b")
+    return ref
+
+
+def _names(ref: rx.Refinement) -> list[str]:
+    """The labels ``ref``'s one reference names, S2 apart."""
+    phase, rows = ref.structure.phases[0], ref.structure.restraints
+    paths = [p for t, s in ref._ties.items() for p in (t, *s.sources)]
+    paths += [p for r in rows for p in r._named_paths()]
+    labels = [p.split(".")[3] for p in paths if ".atoms." in p]
+    labels += [x for r in phase.restraints for x in _named(phase, r)]
+    return [x for x in labels if x != "S2"]
+
+
+def _new(atoms, label="Pb9"):
+    atom = atoms[0].model_copy(deep=True)
+    atom.label, atom.y.value, atom.occ.value = label, 0.6, 0.01
+    return atom
+
+
+def _place(atoms, label: str) -> int:
+    return [a.label for a in atoms].index(label)
+
+
+def _rename_and_append(atoms):
+    atoms[_place(atoms, "O5")].label = "X9"
+    atoms.append(_new(atoms))
+
+
+def _rename_and_insert_before(atoms):
+    atoms[_place(atoms, "O5")].label = "X9"
+    atoms.insert(0, _new(atoms))
+
+
+def _rename_and_remove(atoms):
+    atoms[_place(atoms, "O5")].label = "X9"
+    del atoms[_place(atoms, "O3")]
+
+
+def _rename_remove_and_append(atoms):
+    """As long as before, with Pb9 at the place O5 had."""
+    atoms[_place(atoms, "O5")].label = "X9"
+    del atoms[_place(atoms, "O4")]
+    atoms.append(_new(atoms))
+
+
+def _rename_two_and_trade_places(atoms):
+    i, j = _place(atoms, "O4"), _place(atoms, "O5")
+    atoms[i].label, atoms[j].label = "X8", "X9"
+    atoms[i], atoms[j] = atoms[j], atoms[i]
+
+
+@pytest.mark.parametrize("change", [_rename_and_append, _rename_and_insert_before, _rename_and_remove,
+                                    _rename_remove_and_append, _rename_two_and_trade_places])
+@pytest.mark.parametrize("kind", REFERENCES)
+def test_a_reference_follows_an_atom_renamed_beside_another_change(pbso4, kind, change):
+    """X9 holds all that O5 held, so it is O5.  A tie and a restraint on a path were dropped
+    and a bond refused the edit; where the list kept its length each moved to Pb9."""
+    ref = _naming(pbso4, kind)
+    candidate = ref.structure.model_copy(deep=True)
+    change(candidate.phases[0].atoms)
+    with pytest.warns(UserWarning, match="followed what they name.*X9"):
+        ref.edit(structure=candidate)
+    assert _names(ref) == ["X9"]
+
+
+def _replaced_at_its_place(atoms):
+    atoms[_place(atoms, "O5")] = _new(atoms)
+
+
+def _replaced_in_front(atoms):
+    del atoms[_place(atoms, "O5")]
+    atoms.insert(0, _new(atoms))
+
+
+def _renamed_and_moved(atoms):
+    atom = atoms[_place(atoms, "O5")]
+    atom.label, atom.x.value = "X9", atom.x.value + 0.001
+    atoms.append(_new(atoms))
+
+
+def _split_in_two(atoms):
+    j = _place(atoms, "O5")
+    atoms[j].label = "O5a"
+    atoms.append(atoms[j].model_copy(deep=True, update={"label": "O5b"}))
+
+
+@pytest.mark.parametrize("change", [_replaced_at_its_place, _replaced_in_front, _renamed_and_moved,
+                                    _split_in_two])
+@pytest.mark.parametrize("kind", REFERENCES)
+def test_an_edit_that_may_have_renamed_or_removed_the_atom_is_refused(pbso4, kind, change):
+    """Nothing says which new atom is O5, if any, so no kind is dropped and none is moved."""
+    ref = _naming(pbso4, kind)
+    before = ref.structure.model_copy(deep=True)
+    candidate = ref.structure.model_copy(deep=True)
+    change(candidate.phases[0].atoms)
+    with pytest.raises(ValueError, match="takes 'O5' out.* names 'O5'.*Make one change per edit"):
+        ref.edit(structure=candidate)
+    assert _names(ref) == ["O5"] and ref.structure == before
+
+
+@pytest.mark.parametrize("kind", REFERENCES)
+def test_a_reference_stays_with_its_label_when_two_labels_are_swapped(pbso4, kind):
+    """Both labels still name an atom, and the label is the atom's name (Yue, 2026-11-09)."""
+    ref = _naming(pbso4, kind)
+    candidate = ref.structure.model_copy(deep=True)
+    atoms = candidate.phases[0].atoms
+    atoms[2].label, atoms[4].label = "O5", "O3"
+    atoms.append(_new(atoms))
+    _edit_quietly(ref, candidate)
+    assert _names(ref) == ["O5"]
+
+
+@pytest.mark.parametrize("kind", REFERENCES)
+def test_a_reference_stays_with_its_label_when_another_atom_takes_it(pbso4, kind):
+    """O5 becomes X9 and O4 becomes O5 in one edit: the label O5 still names an atom."""
+    ref = _naming(pbso4, kind)
+    candidate = ref.structure.model_copy(deep=True)
+    atoms = candidate.phases[0].atoms
+    atoms[4].label, atoms[3].label = "X9", "O5"
+    _edit_quietly(ref, candidate)
+    assert _names(ref) == ["O5"]
+
+
+@pytest.mark.parametrize("kind", REFERENCES)
+def test_two_atoms_on_one_site_are_told_by_what_they_hold(pbso4, kind):
+    """Pb and Ba share a site, and both take new labels in the other order beside a new atom."""
+    phase = pbso4.model_copy(deep=True)
+    phase.atoms[0].occ.value = 0.5
+    phase.atoms.insert(1, phase.atoms[0].model_copy(deep=True, update={"label": "Ba1", "species": "Ba"}))
+    ref = _naming(phase, kind, "Ba1")
+    candidate = ref.structure.model_copy(deep=True)
+    atoms = candidate.phases[0].atoms
+    atoms[0].label, atoms[1].label = "M1", "M2"
+    atoms[0], atoms[1] = atoms[1], atoms[0]
+    atoms.insert(0, _new(atoms))
+    with pytest.warns(UserWarning, match="followed what they name.*M2"):
+        ref.edit(structure=candidate)
+    assert _names(ref) == ["M2"]
+    (named,) = (a for a in ref.structure.phases[0].atoms if a.label == "M2")
+    assert named.species == "Ba"
+
+
+@pytest.mark.parametrize("kind", REFERENCES)
+@pytest.mark.parametrize("renamed", [True, False], ids=["renamed", "removed"])
+def test_a_reference_to_an_atom_changed_in_place_is_refused(pbso4, kind, renamed):
+    """The list was changed where it stands, so nothing says which it was.  A tie was
+    dropped at the edit, and a fit ran without it."""
+    ref = _naming(pbso4, kind)
+    data = _pattern(ref)
+    atoms = ref.structure.phases[0].atoms
+    if renamed:
+        atoms[4].label = "X9"
+    else:
+        del atoms[4]
+    with pytest.raises(ValueError, match="O5"):
+        ref.edit(structure=ref.structure)
+    with pytest.raises(ValueError, match="O5"):
+        ref.fit(data, plan=ONE_STAGE)
+    with pytest.raises(ValueError, match="O5"):
+        ref.run_stage(data, ONE_STAGE.stages[0])
+    assert _names(ref) == ["O5"]
+    if "tie" in kind:
+        target, = ref._ties
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", UserWarning)      # the listing says it skips the tie
+            ref.untie(target)
+        ref.fit(data, plan=ONE_STAGE)
+
+
+@pytest.mark.parametrize("kind", REFERENCES)
+@pytest.mark.parametrize("beside", [False, True], ids=["alone", "beside an arrival"])
+def test_a_renamed_atom_the_edit_also_merges_keeps_its_reference(pbso4, kind, beside):
+    """A fit may leave O4 within the merge's reach of the mirror, and the next edit
+    moves it there.  That move is the package's, so O4 is still only renamed."""
+    ref = _naming(pbso4, kind, "O4")
+    ref.structure.phases[0].atoms[3].y.value = 0.2501
+    candidate = ref.structure.model_copy(deep=True)
+    candidate.phases[0].atoms[3].label = "X9"
+    if beside:
+        candidate.phases[0].atoms.append(_new(candidate.phases[0].atoms))
+    with pytest.warns(UserWarning, match="followed what they name.*X9"):
+        ref.edit(structure=candidate)
+    assert _names(ref) == ["X9"]
+    assert ref.structure.phases[0].atoms[3].y.value == 0.25
+    assert ref.structure.phases[0]._atoms_renamed is None
+
+
+@pytest.mark.parametrize("beside", [False, True], ids=["alone", "beside an arrival"])
+def test_a_renamed_atom_the_edit_also_merges_has_its_image_checked(pbso4, beside):
+    """The merge takes O4's orbit from 8 operations to 4, so ``op_index=5`` names none.
+    The check read the old structure by the new label, found no such restraint, and passed."""
+    phase = pbso4.model_copy(deep=True)
+    phase.restraints = [BondRestraint(atom_i="S2", atom_j="O4", target=1.47, sigma=0.01,
+                                      op_index=5)]
+    ref = rx.Refinement(Structure(phases=[phase]), INSTRUMENT, history=False)
+    ref.structure.phases[0].atoms[3].y.value = 0.2501
+    candidate = ref.structure.model_copy(deep=True)
+    candidate.phases[0].atoms[3].label = "X9"
+    if beside:
+        candidate.phases[0].atoms.append(_new(candidate.phases[0].atoms))
+    with pytest.raises(ValueError, match="op_index=5 of atom 'X9'.*from 8 to 4"):
+        ref.edit(structure=candidate)
+
+
+@pytest.mark.parametrize("kind", ["linear", "formula", "tie", "tie source", "formula tie"])
+@pytest.mark.parametrize("change", ["removed", "swapped"])
+def test_an_atom_lost_in_place_is_not_looked_for_in_another_phase(pbso4, kind, change):
+    """Phase B has an O5 too, and takes phase 0's number in the edit."""
+    ref = _naming(pbso4, kind)
+    other = pbso4.model_copy(deep=True, update={"name": "other"})
+    ref.edit(structure=ref.structure.model_copy(
+        deep=True, update={"phases": [ref.structure.phases[0], other]}))
+    ref.structure.phases[0].atoms[4].label = "X9"
+    candidate = ref.structure.model_copy(deep=True)
+    if change == "swapped":
+        candidate.phases.reverse()
+        with pytest.raises(ValueError, match="O5"):
+            ref.edit(structure=candidate)
+        assert _names(ref) == ["O5"]
+        return
+    del candidate.phases[0]
+    with pytest.warns(UserWarning, match="dropped"):
+        ref.edit(structure=candidate)
+    assert _names(ref) == []
+
+
+def test_a_placeholder_renamed_by_its_maker_keeps_its_tie(pbso4):
+    """The GUI states the names it was typed, a bare cell's placeholder among them."""
+    cell = [getattr(pbso4.cell, x).value for x in ("a", "b", "c", "alpha", "beta", "gamma")]
+    ref = rx.Refinement(lebail_scaffold(pbso4.space_group, cell), INSTRUMENT, history=False)
+    ref.tie("phases.0.atoms.X.biso", "phases.0.atoms.X.occ")
+    candidate = ref.structure.model_copy(deep=True)
+    candidate.phases[0].atoms[0].label = "Pb1"
+    candidate.phases[0]._atoms_renamed = {"X": "Pb1"}
+    with pytest.warns(UserWarning, match="followed what they name.*Pb1"):
+        ref.edit(structure=candidate)
+    assert list(ref._ties) == ["phases.0.atoms.Pb1.biso"]
+
+
+def test_a_cell_put_in_place_of_the_atoms_drops_what_named_them(pbso4):
+    """``lebail_scaffold``'s placeholder is no atom, so it is not O5 renamed."""
+    ref = _naming(pbso4, "tie")
+    cell = [getattr(pbso4.cell, x).value for x in ("a", "b", "c", "alpha", "beta", "gamma")]
+    bare = lebail_scaffold(pbso4.space_group, cell, name=pbso4.name)
+    with pytest.warns(UserWarning, match="no longer has"):
+        ref.edit(structure=bare)
+    assert not ref._ties
+
+
+def test_a_series_prepare_that_renames_an_atom_keeps_its_restraint(pbso4):
+    """The hook is handed the last pattern's values, so the atom it renames is
+    compared with those and not with the declared ones."""
+    ref = _naming(pbso4, "bond")
+    data = _pattern(ref)
+    named = []
+
+    def prepare(index, pattern, structure, instrument):
+        structure.phases[0].atoms[4].label = "X9"
+        structure.phases[0].atoms.append(_new(structure.phases[0].atoms))
+
+    def constrain(index, ref):
+        named.append(_names(ref))
+
+    series = rx.SequentialRefinement(ref.structure, INSTRUMENT, history=False)
+    with pytest.warns(UserWarning, match="after prepare.*X9"):
+        series.fit([data, data], plan=rx.RefinementPlan(stages=[
+            rx.Stage("s", ["phases.0.scale", "phases.0.atoms.*.biso"], max_iter=3)]),
+            prepare=prepare, constrain=constrain)
+    assert named and all(n == ["X9"] for n in named)
