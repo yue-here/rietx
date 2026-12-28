@@ -400,7 +400,7 @@ are out of its reach.
 
 ## Handover log
 
-- **2026-12-28** (ghostshift runner, branch `wp1910-margin-per-pattern`, PR #PRNUM) — The manual now says how wrong
+- **2026-12-28** (ghostshift runner, branch `wp1910-margin-per-pattern`, PR #2674) — The manual now says how wrong
   a cell may be before the extinction screen loses the true class. It gives the answer per pattern, in ppm and
   as the peak shift that means. The scan also found that the default can still name a wrong class with nothing to
   warn the user, on corundum at two cell errors near 1 %. That is Mike's to decide.
