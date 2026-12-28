@@ -873,7 +873,9 @@ def index_pattern(peaks: PeakList | None = None, *,
     shift_from_pairs
         ``True`` measures the systematic 2θ error of the peak list from pairs of
         reflections of one family of planes, and the search allows for it. ``False``
-        allows for an assumed one. It does nothing where ``quality`` is given.
+        allows for an assumed one. Where ``quality`` is given, the first search reads
+        that report instead, and this setting acts only on the repeat search without
+        the weak lines (``INDEX_WEAK_LINE_RETRY``).
     validate
         The search setting ``validate_candidates`` ([search
         settings](settings.md#indexing-search-settings)). Without ``data`` and

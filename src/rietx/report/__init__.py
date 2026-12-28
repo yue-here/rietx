@@ -408,8 +408,9 @@ def build_report(result: RefinementResult, *, model=None, values=None,
         rather than a second opinion about it.  ``None`` states no holds.
     top_n
         How many regions of the pattern ``FitReport.regions`` lists, largest share of χ²
-        first.  ``n_regions_total`` counts them all, and the list of residual peaks is
-        never cut.
+        first.  Layer 1 reads only the regions listed, so a small number can change
+        the suggested actions and whether the report abstains.  ``n_regions_total``
+        counts them all, and the list of residual peaks is never cut.
     min_peak_sigma
         How far a peak of the difference curve must rise to be listed in
         ``FitReport.residual_peaks``, in units of the esd of the intensity there.
