@@ -109,7 +109,7 @@ WP-1441 (issue #376), WP-2243 task 9 and 10, WP-2341, WP-2418.
 
 ## Handover log
 
-- **2026-12-28 (PR #PRNUM)** — A series run in the window now fits every pattern under the
+- **2026-12-28 (PR #2693)** — A series run in the window now fits every pattern under the
   ties, named variables and fixed values of the fit it starts from. Before this, a phase scale
   a user had tied was refined freely in every pattern and nothing said so, so the phase
   fractions of such a series were wrong. The Series page now says what it starts from, lists
