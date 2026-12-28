@@ -874,8 +874,8 @@ what it costs here.
       `/pr-review`'s contributor order, checked blind (handover, 2026-12-20).
       2026-12-22: #2018 merged, so the measurement can start.*
       *Measured 2026-12-28 (handover): no joint fit of measured data ends past its
-      tolerance (0.04 % lost at most against 2 %, or 8e-6 against 1e-3 after a closing
-      stage). Three synthetic X-ray + X-ray fits do, at their own plans. A
+      tolerance (0.083 % lost at most on a declared last stage against 2 %, and 2.5e-5
+      against 1e-3 on a closing stage). Three synthetic X-ray + X-ray fits do, at their own plans. A
       re-solve moves the specimen's size width by 2-3 esd in two of them,
       onto its known value in the one checked. Recommended: build R7's one
       re-solve in the joint runner. Its trigger on a time-of-flight bank,
@@ -1169,7 +1169,12 @@ Would change the verdict: a joint fit of two different patterns where an esd at 
 
 Would change the verdict to `holds`: one clause in the row, for example "in the joint fit of brucite's two halves it marks dof.1 (x0.774) and dof.2 (x0.743, at the line of 0.742; each single fit withholds dof.2)".
 
-**Checked.** CHECKED_LINE
+**Checked.** On this branch with main `1f316a780` merged in (the machine and venv above): the fast suite, 28267
+passed, 655 skipped, 30 xfailed. The 8 added cases pass, and none is a skip. `added_test_times` puts
+them at 2.6 s in one run. The slow rows of the Stephens, wavelength, PbSO₄ round robin, `test_multi_histogram`
+and `test_joint_report` files: 25 passed. `tests.reader_output` is unchanged, on its one single fit. CI's
+lint steps are clean, with Vale at 0 errors. The full suite was not run. The shift lead starts the branch
+nightly once the branch is synced.
 
 **In flight.** Draft PR #2556 adds a twin of this test for the Gaussian width's floor to
 `least_squares.py` and `joint.py`. It already conflicts with main there. This branch adds three
