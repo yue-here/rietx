@@ -895,7 +895,8 @@ def _search_system(peaks: PeakList, system: str, spec: SearchSpec,
                             v_hi, ze=out.ze, tally=tally) > -np.inf:
                         zes.append(out.ze)
             v1 *= VOLUME_LADDER_RATIO
-        if len(found) > 2000:
+        # a pass over the last one's own output is the identity (WP-2415)
+        if len(found) > 2000 and len(found) != n_deduped:
             found, cut = dedup_harvest(found, spec, budget)
             n_deduped = len(found)
             if cut:

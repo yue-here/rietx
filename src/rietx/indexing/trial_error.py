@@ -503,7 +503,9 @@ def _search_system(peaks: PeakList, system: str, basis: np.ndarray,
                               accept, tally=tally)
                 if cand is not None:
                     found.append(cand)
-            if len(found) > 2000:
+            # nothing added since the last pass: a second one over its output is
+            # the identity (WP-2415, as ``rank_candidates``' ``deduped``)
+            if len(found) > 2000 and len(found) != n_deduped:
                 found, cut = dedup_harvest(found, spec, budget)
                 n_deduped = len(found)
                 if cut:

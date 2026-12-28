@@ -860,7 +860,8 @@ def search_dichotomy(peaks: PeakList, *, spec: SearchSpec | None = None,
         # skipped one would only move to the ranking (Mike, #1059, 2026-12-22)
         # a stopped run leaves the dedup to ``rank_candidates``, whose pass
         # can stop early without moving the ranked list (WP-1924)
-        if len(raw) > DEDUP_EVERY and not (cancel is not None and bool(cancel)):
+        if (len(raw) > DEDUP_EVERY and not raw_deduped
+                and not (cancel is not None and bool(cancel))):
             raw = dedup_candidates(raw)
             raw_deduped = True
         result.search_complete[system] = complete

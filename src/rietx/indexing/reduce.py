@@ -1122,7 +1122,8 @@ def _selling_form(red: bytes) -> _SellingForm | None:
     v4 = _selling_vectors(g)
     if v4 is None:
         return None
-    dg = np.stack([-g @ e @ g for e in _gstar_units()])
+    minus_g = -g
+    dg = np.array([minus_g @ e @ g for e in _gstar_units()])
     s = _selling_scalars(v4, g)
     jac = np.column_stack([_selling_scalars(v4, d) for d in dg])
     return _SellingForm(g, dg, v4, s, np.argsort(s, kind="stable"), jac,
