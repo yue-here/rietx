@@ -17,6 +17,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from types import MappingProxyType
 from typing import NamedTuple
 
 import numpy as np
@@ -217,6 +218,211 @@ def restate_landed_tensors(structure) -> list[str]:
                 f"position's symmetry")
         structure.phases[i].atoms[j].aniso._landed_at = None
     return said
+
+
+def _body_stands(phase, body) -> tuple:
+    """What decides how a body's sites are read: its origin and each member
+    atom as a site count reads it, under the phase's group.  ``None`` stands for an
+    atom the phase lacks, as in an edit not checked yet, which refuses it."""
+    atoms = {a.label: _landed_here(a) for a in phase.atoms}
+    return (body.origin.values(), tuple(atoms.get(lab) for lab in body.atoms),
+            phase.space_group, tuple(phase.symmetry_operations or ()))
+
+
+def keep_body_sites(structure, began: Mapping[str, Sequence[float]] = MappingProxyType({})
+                    ) -> None:
+    """Mark each rigid body as the one a fit left where it stands (WP-2418).
+
+    For models a fit wrote.  A fit builds a body once, at its start, and may
+    carry it onto a symmetry element.  With an atom there and the origin off it,
+    a table refuses a body somebody states (``RIGID_BODY_NOT_INVARIANT``), since
+    a turn takes the atom off its site and the next stage counts more images.
+    A later call keeps the fit's count, so that reason is gone.  With the origin
+    there, a table gives the body the freedoms of the element, and the fit had
+    all of them: a tilt of a disordered body changes the curve to first order.
+
+    So a marked body is built as its fit built it, with the site symmetry of the
+    position the fit started from.  ``began`` gives that origin by
+    ``phases.i.rigid_bodies.b.origin`` (``ParameterTable.body_sites``).  A body it
+    does not name keeps the start it was marked with, else takes its own origin.
+    A body, an occupancy or a group changed since is the caller's statement.
+    """
+    kept = body_sites_kept(structure)
+    for i, phase in enumerate(structure.phases):
+        for b, body in enumerate(phase.rigid_bodies):
+            base = f"phases.{i}.rigid_bodies.{b}.origin"
+            start = began.get(base, kept.get(base, body.origin.values()))
+            body.origin._began_at = (tuple(float(v) for v in start),
+                                     _body_stands(phase, body))
+
+
+def body_sites_kept(structure) -> dict[str, tuple[float, float, float]]:
+    """``{origin base path: the origin its fit began from}`` of each body still
+    standing where a fit left it (:func:`keep_body_sites`)."""
+    return {f"phases.{i}.rigid_bodies.{b}.origin": mark[0]
+            for i, phase in enumerate(structure.phases)
+            for b, body in enumerate(phase.rigid_bodies)
+            if (mark := body.origin._began_at) is not None
+            and mark[1] == _body_stands(phase, body)}
+
+
+def body_partners(old, new) -> dict[tuple[int, int], tuple[int, int]]:
+    """``{(phase, body) in new: (phase, body) in old}``, matched by name."""
+    out = {}
+    for io, i in _phase_pairs(coordinate_snapshot(old), coordinate_snapshot(new)):
+        was = {body.name: b for b, body in enumerate(old.phases[io].rigid_bodies)}
+        out.update({(i, b): (io, was[body.name])
+                    for b, body in enumerate(new.phases[i].rigid_bodies)
+                    if body.name in was})
+    return out
+
+
+def _body_pose(phase, body) -> tuple:
+    """What states a body: :func:`_body_stands` with its pose for its atoms' places."""
+    occ = {a.label: a.occ.value for a in phase.atoms}
+    return (body.origin.values(), tuple(body.orientation),
+            tuple(t.angle for t in body.torsions), tuple(map(tuple, body.template)),
+            tuple(occ.get(lab) for lab in body.atoms),
+            phase.space_group, tuple(phase.symmetry_operations or ()))
+
+
+def same_body(old, was: tuple[int, int], new, now: tuple[int, int],
+              tol: float = 0.0) -> bool:
+    """Whether the body at ``now`` in ``new`` stands within ``tol`` of the one
+    at ``was`` in ``old``.
+
+    Its atoms are where they were, or its pose is.  A body keeps its size in Å,
+    so a change of the cell alone moves its atoms' fractions and restates
+    nothing about it.
+    """
+    (a, x), (b, y) = ((s.phases[i], s.phases[i].rigid_bodies[k])
+                      for s, (i, k) in ((old, was), (new, now)))
+    return (_nearly(_body_stands(a, x), _body_stands(b, y), tol)
+            or _nearly(_body_pose(a, x), _body_pose(b, y), tol))
+
+
+def same_body_atoms(old, new, tol: float = 0.0) -> dict[tuple[int, int], tuple[int, int]]:
+    """``{(phase, atom) in new: (phase, atom) in old}`` of each atom placed by a
+    body that is the same in both (:func:`same_body`)."""
+    out = {}
+    for (i, b), (io, bo) in body_partners(old, new).items():
+        body, was = new.phases[i].rigid_bodies[b], old.phases[io].rigid_bodies[bo]
+        if body.atoms == was.atoms and same_body(old, (io, bo), new, (i, b), tol):
+            now, then = ({a.label: j for j, a in enumerate(p.atoms)}
+                         for p in (new.phases[i], old.phases[io]))
+            out.update({(i, now[lab]): (io, then[lab]) for lab in body.atoms})
+    return out
+
+
+def follow_the_cell(old, new) -> None:
+    """Carry the marks of a landed body and of its atoms' tensors from ``old`` to
+    ``new``, where the cell alone has moved its atoms (:func:`same_body`)."""
+    kept = body_sites_kept(old)
+    for (i, b), (io, bo) in body_partners(old, new).items():
+        start = kept.get(f"phases.{io}.rigid_bodies.{bo}.origin")
+        if start is not None and same_body(old, (io, bo), new, (i, b)):
+            body = new.phases[i].rigid_bodies[b]
+            body.origin._began_at = (start, _body_stands(new.phases[i], body))
+    for (i, j), (io, jo) in same_body_atoms(old, new).items():
+        now, was = new.phases[i].atoms[j], old.phases[io].atoms[jo]
+        if (now.aniso is not None and keeps_landed_tensor(was)
+                and now.aniso.values() == was.aniso.values()):
+            now.aniso._landed_at = _landed_here(now)
+
+
+def _nearly(a, b, tol: float) -> bool:
+    """Whether two :func:`_body_stands` agree, each number to ``tol``."""
+    if isinstance(a, tuple) and isinstance(b, tuple):
+        return len(a) == len(b) and all(_nearly(x, y, tol)
+                                        for x, y in zip(a, b, strict=True))
+    if isinstance(a, float) and isinstance(b, float):
+        return abs(a - b) <= tol
+    return a == b
+
+
+def carry_body_sites(old, new, tol: float = 0.0) -> None:
+    """Carry the marks of :func:`keep_body_sites` onto ``new``, where each body
+    stands within ``tol`` of where ``old`` has it.
+
+    For an edit, whose document holds no mark, and for a series' next pattern,
+    which solves for the coordinates it takes over.  A body ``old`` lacks is the
+    caller's statement, whatever fit it was copied from.
+    """
+    kept = body_sites_kept(old)
+    partners = body_partners(old, new)
+    for i, phase in enumerate(new.phases):
+        for b, body in enumerate(phase.rigid_bodies):
+            io, bo = partners.get((i, b), (None, None))
+            start = kept.get(f"phases.{io}.rigid_bodies.{bo}.origin")
+            if start is not None and same_body(old, (io, bo), new, (i, b), tol):
+                body.origin._began_at = (start, _body_stands(phase, body))
+            elif start is not None or body.origin._began_at:
+                _as_stated(phase, body)
+
+
+def _as_stated(phase, body) -> None:
+    """Unmark ``body``, and unset ``vary=True`` on an origin its position fixes.
+
+    The fit set the flag down there, not the caller, and a table refuses it.
+    """
+    origin = body.origin
+    origin._began_at = None
+    sg = resolve_group(phase.space_group, phase.symmetry_operations)
+    if not len(coordinate_basis(stabilizer_rotations(sg, np.array(origin.values())))):
+        for param in (origin.x, origin.y, origin.z):
+            if param.vary:
+                param.vary = None
+
+
+def as_stated_bodies(structure):
+    """``structure`` with no body marked, a copy where one was.
+
+    For a constructor: a body another fit left is this caller's statement.
+    """
+    if not any(body.origin._began_at for phase in structure.phases
+               for body in phase.rigid_bodies):
+        return structure
+    structure = structure.model_copy(deep=True)
+    for phase in structure.phases:
+        for body in phase.rigid_bodies:
+            if body.origin._began_at:
+                _as_stated(phase, body)
+    return structure
+
+
+def off_body_site(sg, phase, atom):
+    """The rigid body of ``atom`` where its origin is off the atom's element, else ``None``."""
+    body = next((b for b in phase.rigid_bodies if atom.label in b.atoms), None)
+    if body is None:
+        return None
+    at = site_stabilizer_indices(sg, _landed_here(atom)[:3])
+    origin = site_stabilizer_indices(sg, body.origin.values())
+    return None if set(at) <= set(origin) else body
+
+
+def recount_bodies(structure, split) -> None:
+    """Unmark a body with an atom ``split`` counts afresh on an element its fit began off.
+
+    The refusal's reason then holds: a turn the fit had takes the atom off, and
+    the next stage would count other images.  Read at the start the mark holds,
+    since the origin may have landed on the element with the atom.
+    """
+    for phase, ops in zip(structure.phases, split, strict=True):
+        marked = {lab: b for b in phase.rigid_bodies if b.origin._began_at
+                  for lab in b.atoms}
+        if not marked:
+            continue
+        sg = resolve_group(phase.space_group, phase.symmetry_operations)
+        for atom, (rot, _) in zip(phase.atoms, ops, strict=True):
+            body = marked.get(atom.label)
+            if body is None or (mark := body.origin._began_at) is None:
+                continue
+            orbit = site_orbit(sg, np.array(_landed_here(atom)[:3]))
+            if len(orbit.stabilizer_ops) == 1 or len(rot) > orbit.multiplicity:
+                continue
+            if not {int(g) for g in orbit.stabilizer_ops} <= set(
+                    site_stabilizer_indices(sg, mark[0])):
+                _as_stated(phase, body)
 
 
 def _tensor_text(u6) -> str:

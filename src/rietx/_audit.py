@@ -5245,7 +5245,8 @@ ROWS: tuple[Row, ...] = (
                   "applies that average, with a UserWarning. tests/test_site_multiplicity_kept.py::"
                   "test_an_edit_that_leaves_a_site_keeps_its_count, "
                   "::test_a_series_carries_a_collapsed_pair, ::test_a_joint_fit_keeps_the_split_too, "
-                  "::test_a_tensor_the_position_forbids_is_kept_as_fitted; simulated patterns of "
+                  "::test_a_tensor_the_position_forbids_is_kept_as_fitted, and for a rigid body's "
+                  "atom tests/test_landed_bodies.py; simulated patterns of "
                   "one structure")),
     Row("SITE_TWINS_KEPT", "code", tier=1, ambiguity=3,
         response="warning",
@@ -14921,7 +14922,10 @@ ROWS: tuple[Row, ...] = (
         approved="2026-10-19"),
     Row("rietx.schemas.structure.RIGID_BODY_DRIFT_TOL", "constant", tier=1, value=1e-06,
         evidence=("numerical floor: roundoff drift measured at <= 1e-14 A, tolerance 1e-6 A "
-                  "(docstring); refusing at it protects against a hand-edited body atom")),
+                  "(docstring); refusing at it protects against a hand-edited body atom, and "
+                  "against a saved result of another template (ParameterTable.turn_bodies_onto, "
+                  "WP-2418: a pose read back from its own rows is within 1e-12 fractional, a "
+                  "template 5 % longer misses)")),
     Row("rietx.schemas.structure.RIGID_BODY_INVARIANCE_TOL", "constant", tier=1,
         evidence=("arithmetic on typed precision, as CIF_PRINTED_ROUNDING is: a coordinate "
                   "typed to 3 decimals in A is off by at most 0.5e-3 A per axis, so a point by "
@@ -18007,7 +18011,8 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: names the occupancy that keeps the fitted content on the "
                   "special position (occ x fitted / fresh multiplicity), only where it is at "
                   "most 1, and TWIN_COORD_TOL, read from the constant, as the distance that "
-                  "keeps the site split")),
+                  "keeps the site split; for an atom a rigid body places it names the same two "
+                  "numbers, and the origin the body needs there")),
     Row("SITE_TWINS_KEPT.suggestion", "suggestion", tier=1, ambiguity=1, value=2,
         evidence=("arithmetic: names the special-position occupancy each reading implies "
                   "(occ for one atom off its position, occ x before/after for a split pair) "
