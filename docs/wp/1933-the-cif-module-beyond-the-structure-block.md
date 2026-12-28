@@ -1,6 +1,6 @@
 # WP-1933 — the CIF module beyond the structure block: the pattern block, the multi-block layout, and the validation hook
 
-Milestone: unscheduled · Status: 🔄 2026-12-28 — a cell item left out is filled from the space group or refused (PR #2499; a magCIF waits for Mike), and the GUI says so (2026-12-23); dotted (DDLm) names are read (PR #2474, 2026-12-24); two space-group symbols that contradict each other are refused where nothing settles them (#2548, PR #2614); a CIF's own operators are the group read at an origin no symbol names (2026-12-26); the rest of C-e waits on 1918's I-c; #752's label reading landed 2026-12-26 (`495130caa9`), and an unread label or an element the formula lacks is now named at read (2026-12-28); whether either is refused is Yue's
+Milestone: unscheduled · Status: 🔄 2026-12-28 — a cell item left out is filled from the space group or refused (PR #2499; a magCIF waits for Mike), and the GUI says so (2026-12-23); dotted (DDLm) names are read (PR #2474, 2026-12-24); two space-group symbols that contradict each other are refused where nothing settles them (#2548, PR #2614); a CIF's own operators are the group read at an origin no symbol names (2026-12-26); the rest of C-e waits on 1918's I-c; #752's label reading landed 2026-12-26 (`495130caa9`), and an unread label or an element the formula lacks is now named at read (2026-12-28); whether either is refused is Yue's; the GSAS-II CIF and the checkCIF fixture of C-g landed (2026-12-28), and its reply template waits on Yue
 Track: Coming from another code
 Depends on: 1319 (#756, #752)
 Priority: P2 2026-10-09 — was P3 until 1319 landed the registry, number rule and structure block it builds on; #756's later chunks, a named user waiting
@@ -339,6 +339,56 @@ the NAC + CaF₂ file reads back with its su.
 - Toby, B. H. (2006), ITC Vol. G ch. 3.3 and 4.2 — the pdCIF block layout and items.
 
 ## Handover log
+
+### 2026-12-28 (2nd session) — the GSAS-II CIF joins the other CIFs, and the checkCIF alerts are a fixture (PR #NNNN, ghostshift runner)
+
+The CIF that rietx writes for GSAS-II no longer uses a space-group tag that the CIF dictionary retired in 2003. It
+states displacements as U, as every other CIF from rietx does. GSAS-II reads the same phase from it as before. What checkCIF said
+of our files on 2026-10-09 is now test data, so an alert it stopped raising cannot come back unseen. A template of
+replies to checkCIF is not built, since it needs a new public argument. It waits on Yue as a proposal.
+
+- *Done.* C-g (1): `gsas2.from_structure` writes the structure block's own cell, symmetry and site rows. The tag
+  `_space_group_name_H-M_alt` holds the bare symbol, beside the Hall symbol, the number and the operations.
+  `registry.KNOWN_VIOLATIONS` is gone. C-g (2): `tests/data/checkcif/alerts_2026-10-09.json` and
+  `test_an_alert_checkcif_stopped_raising_stays_answered`. The reports were never kept, so the file is a transcript of WP-1319 and this WP.
+- *Premise corrected.* B was no fault to GSAS-II. Its importer reads U and B alike, at least since 5.6.0. B went because of
+  #756's decision 5. The retired tag was the fault the dictionary confirms.
+- *Measured* (Windows 11, Python 3.12, `[dev]`), with GSAS-II's own importer, run offline at 5.6.3 and at commit
+  `6cce0570` (2026-12-25), on gemmi's 557 settings other than `:R`. The old file and the new one give the same group, cell,
+  atoms and warnings in every case. rietx reads its own file back to the same operations in all 557.
+- *Found, and older than this change.* GSAS-II moves the atoms of 32 of the 33 origin-1 settings to origin 2. It leaves
+  `P n -3` in place, because its table of shifts spells that key `p n -3`, so an atom at the origin gets
+  multiplicity 4 where it is 2. The note `GSAS2_CIF_SETTING_IN_OPERATORS` now says so, and names only the phases it is about. Nine more settings
+  (`P 21 n m`, `P 21212(a)`, `C 2 2 21a)`, `C 2 2 2a`, `F 2 2 2a`, `I 2 2 2a`, `P 42 21 2a`, `I 2 3a`, `A c a m`) have no
+  equal in GSAS-II and come in wrong or not at all. By its source, its window then says "Symmetry problem likely". The
+  manual names both. No warning code was added.
+- *Settled by Claude*, each picked alike by a blind `decision-check`, who could see the code: the bare symbol under
+  `_alt` alone, against keeping both tags (#756 decision 3) or the resolved symbol, which 5.6.3 reads as `P 1`. U against B
+  (decision 5). Formula, Z, density, atom types and multiplicity left out, because GSAS-II would name the phase after the formula and warn
+  of a wrong multiplicity on an origin-1 phase. `KNOWN_VIOLATIONS` removed against kept empty. A transcript now against no fixture until a new
+  report, a lean. *Settled without a check:* the `P n -3` sentence stays in an `info` note, against a warning code
+  of its own or a refusal, because the setting is rare and GSAS-II says so itself.
+- *For Yue: the checkCIF replies.* #756 § 2.5 (Mike) asked that the writer emit `_vrf_` records from a template. A
+  journal wants every A and B alert answered in the CIF. checkCIF's own report hands the author that form. Options: (a)
+  nothing; (b) a paragraph in the export guide naming the alerts a powder CIF draws, and why; (c)
+  `write_cif(path, replies={"PLAT197": "…"})`, the caller's text; (d) (c) with rietx's stock text. Recommended: (b), a lean, because
+  the alerts are known only after checkCIF has run, and a stock reply speaks for the author.
+- *The hook.* PR #2103 (Mike, open) already builds it as `verify=` on the writers, so nothing was built here.
+- *Overlap.* #2103, #2224 and #2528 edit the end of `write_structure_block`, `structure_document` and
+  `refinement_cif_doc`. This branch changes none of their lines.
+- *Reader output.* The standard fit prints the same text.
+- *Review.* `/code-review high --fix` found three texts still describing the old file, all fixed.
+- *Generality*, one row, `GSAS2_CIF_SETTING_IN_OPERATORS`: `weak` as first written. "The row's `grounds` ("the act is exact")
+  is contradicted by the author's own GSAS-II run. For `P n -3` in origin 1, GSAS-II builds the wrong structure, and rietx
+  says only "info"." *Answer:* the evidence, the grounds, the response and the message were rewritten to its four points.
+  The judge did not read the row again.
+- *Tests.* Fast suite on the branch with `main` at `99e72a6c5` merged, Windows 11, Python 3.12, `[dev]`: 28661 passed, 655
+  skipped, 30 xfailed. The new tests are 78 cases, 73 of them the settings read back, and two allow-list tests went. They cost
+  3.1 s together on one local run, the dearest file 2.6 s. The full suite did not run: no fitted number can move.
+- *Noted, not done.* GSAS-II takes `_pd_phase_name` for a phase's name before the formula (its source). Writing it would carry
+  a name such as `α-Fe`, which the block name respells.
+- *Next.* (1) Yue's answer on the replies. (2) C-g (5), one new checkCIF run on the FAP and NAC + CaF₂ refinement CIFs of
+  today's writer, with the whole report kept. (3) C-e, once WP-1918's I-c lands.
 
 ### 2026-12-28 — a CIF atom whose element is in doubt is named when the file is read (PR #2673, ghostshift runner)
 
