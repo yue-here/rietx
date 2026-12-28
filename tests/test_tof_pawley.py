@@ -23,6 +23,7 @@ from rietx.schemas.instrument import (
     ProfileTOF,
 )
 from rietx.schemas.pattern import PatternData
+from tests.test_pawley import _save
 
 P = rx.Parameter
 A, C, SCALE = 4.02, 4.05, 0.5
@@ -827,16 +828,24 @@ def answers(monkeypatch):
     return seen
 
 
-@pytest.mark.parametrize("off", [0.998, 1.004])
-def test_a_line_that_leaves_the_list_keeps_the_solves_columns(answers, data, off):
+@pytest.mark.parametrize("off, strain, gam1", [
+    (0.998, 0.12, 6.0), (1.004, 0.12, 6.0), (1.004, 2e-4, 0.0)])
+def test_a_line_that_leaves_the_list_keeps_the_solves_columns(answers, data, off, strain, gam1):
     """The scan's rule (``tests/test_structure_free_answer.py``), reached by a
     real cell shift: the solve's list and esds, on windows sized at the answer.
     The step is drawn again as the fit drew it.  Both raised a ``ValueError``
-    from the 2θ window sizing."""
-    ref = rx.Refinement(perovskite(A * off, C * off), bank((40.0, 0.0, 0.0, 0.0)))
+    from the 2θ window sizing.  The third bank is nearly Gaussian, where a
+    tolerance of 1e-4 passed by name sizes another window than the default."""
+    if not gam1:
+        true, _t, at = compiled(perovskite(strain=strain), bank(gam1=gam1),
+                                pattern(np.ones(len(GRID))))
+        data = pattern(np.random.default_rng(3).poisson(true.evaluate(at)))
+    ref = rx.Refinement(perovskite(A * off, C * off, strain),
+                        bank((40.0, 0.0, 0.0, 0.0), gam1=gam1))
     ref.run_stage(data, BKG, mode="pawley", telemetry=False)
     del answers[:]
     result = ref.run_stage(data, rx.Stage("cell", SHAPE[:2]), mode="pawley", telemetry=False)
+    _save(result, f"tof_pawley_moving_cell_{off}_{gam1:g}.png")
     (solved, fresh, out, values), = answers
     kept, own = windows(out), windows(fresh)
     assert set(kept) != set(own)

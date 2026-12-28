@@ -8278,8 +8278,8 @@ def window_loss(model: CompiledModel, values: dict[str, float], *,
     2 % tolerance, 73-99 % on the hostile series' runaway).
 
     ``None`` on a time-of-flight bank too.  ``window_area_tol`` is a scan's: a
-    bank's windows are sized per side by ``forward_tof.TOF_WINDOW_AREA_TOL``,
-    in every stage, so there is no loss to hold against it.
+    bank's windows are sized per side by ``forward_tof.TOF_WINDOW_AREA_TOL``
+    and a stage's own ``lorentz_window_tol``, so nothing here is held to it.
     """
     if is_tof_model(model):
         return None

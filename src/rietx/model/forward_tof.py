@@ -1382,14 +1382,14 @@ def _flatten_windows(win: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     i0, i1 = win[0, :, 0], win[0, :, 1]
     widths = i1 - i0
     n = len(widths)
-    return (np.concatenate([np.arange(i0[k], i1[k], dtype=np.int64)
+    return (np.concatenate([np.arange(i0[k], i1[k], dtype=np.intp)
                             for k in range(n) if widths[k] > 0])
-            if int(widths.sum()) else np.zeros(0, dtype=np.int64),
-            np.repeat(np.arange(n, dtype=np.int64), np.maximum(widths, 0)))
+            if int(widths.sum()) else np.zeros(0, dtype=np.intp),
+            np.repeat(np.arange(n, dtype=np.intp),
+                      np.maximum(widths, 0).astype(np.intp)))
 
 
 def rewindow_bank(model: CompiledTOFModel, values: dict[str, float], *,
-                  lorentz_window_tol: float | None = None,
                   window_slack_us: float | None = None) -> CompiledTOFModel:
     """``model`` with its windows sized at ``values``: the bank's
     :func:`~rietx.model.forward.rewindow`.
@@ -1400,9 +1400,10 @@ def rewindow_bank(model: CompiledTOFModel, values: dict[str, float], *,
     which no channel reaches.  The windows are :func:`_bank_windows`', so where
     a fresh compile at ``values`` lists the same lines they are its windows.
 
-    The two keywords are :func:`compile_tof_model`'s and default as they do
-    there, never to what ``model`` was compiled with: a stage may have solved
-    on coarse Lorentzian windows, which a result is never measured on (#193).
+    They are always at the answer tolerance, :func:`compile_tof_model`'s
+    ``lorentz_window_tol=None``: a stage may have solved on coarse Lorentzian
+    windows, and a result is never measured on those (#193).
+    ``window_slack_us`` is that function's keyword.
     """
     phases, flat = [], []
     for ip, cp in enumerate(model.phases):
@@ -1414,8 +1415,7 @@ def rewindow_bank(model: CompiledTOFModel, values: dict[str, float], *,
         fwhm_pv, eta, _s = tof_pseudovoigt_widths(sigma, np.maximum(gamma, 0.0))
         win = _bank_windows(model.tof, pos, alpha, beta, fwhm_pv, eta,
                             profile_kind=model.profile_kind,
-                            lorentz_tol=lorentz_window_tol,
-                            slack_us=window_slack_us)
+                            lorentz_tol=None, slack_us=window_slack_us)
         new = replace(cp, win=win)
         if cp.mode == "pawley":
             new.batch = _batch_layout(win, cp.fcj_n, model.tof)
@@ -1427,8 +1427,7 @@ def rewindow_bank(model: CompiledTOFModel, values: dict[str, float], *,
     return replace(
         model, phases=phases, flat_windows=flat, window_slack_us=window_slack_us,
         lorentz_window_tol=(None if model.profile_kind == "gaussian"
-                            else TOF_WINDOW_AREA_TOL if lorentz_window_tol is None
-                            else lorentz_window_tol))
+                            else TOF_WINDOW_AREA_TOL))
 
 
 def compile_tof_model(structure: Structure, instrument: Instrument,
