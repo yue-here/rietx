@@ -353,7 +353,11 @@ Each comes with its measurement, at the task that needs it.
       (2026-12-11, § Task 1; Decisions, item 5)
 - [ ] Two real, public, crowded patterns and one low-count one, none used above, each with its
       source and the structure for a Rietveld reference, named before running anything. Run
-      `real_patterns.py`'s measurements on them. Waits on Decisions, item 4
+      `real_patterns.py`'s measurements on them. Waits on Decisions, item 4. Named 2026-12-28,
+      before any was run, all three already on hand: crowded, acridine form IX (COD 2242872 in
+      `tests/data`, synchrotron, 0.70 Å) and WO₃ (the first scan of the TOPAS tutorial's series,
+      Cu Kα to 150°, `tests/local_data.py`); low-count, ZrP₂O₇ with Si and Al₂O₃ (the first scan of
+      that tutorial's series, a median of 8 counts a point)
 - [x] The check, in one place: `band_esd` moves out of the GUI and both surfaces read it. Verified
       against a brute-force inverse, and against the scatter over seeds where no intensity is on its
       bound. Its cost on a large cell. A flat direction is undetermined, never small; `None` where

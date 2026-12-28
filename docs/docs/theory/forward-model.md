@@ -243,6 +243,29 @@ warm refits early (WP-1459). The result names the ridged reflections, one
 and not the data's, so the reflection table leaves them blank and the history
 records an infinite esd.
 
+(sec-pawley-penalty)=
+### A penalty on the size of the intensities
+
+Free intensities bounded at zero can stand in for the background where reflections
+crowd, and the background then falls at almost no cost in χ² {cite}`wright2004`.
+`Refinement.fit(pawley_intensity_penalty=w)` adds Wright's term, one row per
+reflection centred on the data,
+
+```{math}
+:label: fm-pawley-penalty
+
+r_k \;=\; \sqrt{\frac{w\,\chi^2_R}{\sum_j I_{0j}^2}}\; I_k,
+\qquad \sum_k r_k^2 \;=\; w\,\chi^2_R\,\frac{\sum_k I_k^2}{\sum_j I_{0j}^2},
+```
+
+{source}`rietx.model.forward.CompiledModel.build_pawley_restraint`
+
+where $\chi^2_R$ is the data's sum of squares, and $I_0$ the intensities, of a fit
+of the same plan without the term. Wright writes the weight as λ. At $I = I_0$
+the rows add $w$ times $\chi^2_R$. The penalty pulls every intensity toward zero,
+so its fit serves only to place the background. The answer is a third fit, with
+the background held there and no penalty.
+
 ### A Pawley phase beside Rietveld phases
 
 In a Rietveld fit, a phase with `Phase.intensities = "pawley"` takes its

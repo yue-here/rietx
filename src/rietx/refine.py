@@ -4352,10 +4352,10 @@ class Refinement:
         #: a tube's fixed wavelength the calibration passed over, which
         #: ``HOLD_BLOCKED_PLAN`` leaves to ``StageResult.blocked_by_hold``
         self._tube_wavelength: frozenset[str] = frozenset()
-        #: P in P·ΣI²/ΣI₀² on every Pawley stage's rows, on the one copy whose
+        #: what every Pawley stage's rows are built with, set only on the copy whose
         #: background ``pawley_intensity_penalty`` holds (WP-2368); and the rows
         #: held for it while the answer is fitted, which ``HOLD_BLOCKED_PLAN`` skips
-        self._pawley_penalty: float | None = None
+        self._pawley_penalty: dict[str, float] = {}
         self._held_by_penalty: frozenset[str] = frozenset()
         self._sigma_from_file: bool | None = None
         #: ``None`` before any fit, and at a step that does not record them
@@ -8784,7 +8784,7 @@ class Refinement:
             # the off-data ridge, and the equal-split rows where their weight is
             # above its default of 0, scaled to the current intensities
             # (constant within the coming least-squares run)
-            model.build_pawley_restraint(intensity_penalty=self._pawley_penalty)
+            model.build_pawley_restraint(**self._pawley_penalty)
         # the grouping at the stage's start, read the way _run_stage reads it
         # at the answer (WP-2317): only a stage whose answer is final asks
         layout_start = (pawley_layout_at(model, table.decode(table.x0()))

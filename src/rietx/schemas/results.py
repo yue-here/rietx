@@ -3377,8 +3377,9 @@ class PawleyIntensityPenalty(Base):
 
     ``weight`` is w in the penalty w·χ²_R·ΣI²/ΣI₀² (Wright, 2004) and
     ``chi2_free`` is χ²_R, the sum of squared weighted residuals of the same plan
-    fitted first with no penalty.  ``held`` names the background parameters that
-    were then held, at the values the penalised fit found.
+    fitted first with no penalty.  ``held`` names the parameters of the background
+    curve, a declared hump's included, that were then held at the values the
+    penalised fit found.
     ``penalised_status`` is how that fit ended.
 
     Every esd beside this record is conditional on the held background.  None

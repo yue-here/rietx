@@ -7607,6 +7607,15 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "is `None` on any other fit."
         ),
     ),
+    "RefinementResult.pawley_intensity_penalty": HelpEntry(
+        title="Penalty on the Pawley intensities",
+        description=(
+            "What `fit(pawley_intensity_penalty=w)` did before the fit it returned: "
+            "the weight, and the background parameters it then held. Every esd on "
+            "the result takes that background as exact. `None` on a fit not asked "
+            "for it."
+        ),
+    ),
     "RefinementResult.sigma": HelpEntry(
         title="Channel weights",
         description=(

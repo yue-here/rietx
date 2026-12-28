@@ -52,15 +52,17 @@ def _rows(result):
     return [(p.path, p.value, p.stderr) for p in result.parameters]
 
 
+@pytest.mark.usefixtures("no_compile")
 @pytest.mark.parametrize("value", [-0.1, float("nan"), float("inf"), True, "0.3", [0.3]])
-def test_a_value_that_is_no_weight_is_refused_before_any_work(pattern, no_compile, value):
+def test_a_value_that_is_no_weight_is_refused_before_any_work(pattern, value):
     with pytest.raises(ValueError, match="pawley_intensity_penalty is the weight"):
         _fit(pattern, value)
 
 
+@pytest.mark.usefixtures("no_compile")
 @pytest.mark.parametrize("mode", ["rietveld", "lebail"])
 def test_a_mode_with_no_refined_intensity_is_refused_before_any_work(
-        pattern, no_compile, mode):
+        pattern, mode):
     s, ins = perturbed_models()
     with pytest.raises(ValueError, match="pawley_intensity_penalty acts on .*mode='pawley'"):
         rx.refine(pattern, s, ins, mode=mode, plan=PLAN, pawley_intensity_penalty=W)
@@ -69,7 +71,8 @@ def test_a_mode_with_no_refined_intensity_is_refused_before_any_work(
                              pawley_intensity_penalty=W)
 
 
-def test_a_fit_with_no_background_to_find_is_refused_before_any_work(pattern, no_compile):
+@pytest.mark.usefixtures("no_compile")
+def test_a_fit_with_no_background_to_find_is_refused_before_any_work(pattern):
     with pytest.raises(ValueError, match="refines no background parameter"):
         _fit(pattern, W, setup=lambda r: r.hold("instrument.background.*"))
 
@@ -98,7 +101,8 @@ def test_the_answer_is_the_plain_fit_at_the_background_the_penalised_one_found(
                          / np.asarray(first.sigma)) ** 2))
     assert res.pawley_intensity_penalty.chi2_free == chi2
     under = Refinement(*perturbed_models(), history=False)
-    under._pawley_penalty = W * chi2
+    under._pawley_penalty = dict(intensity_penalty=W * chi2,
+                                 intensity_sum=free._model.pawley_intensity_sum())
     second = under.fit(pattern, mode="pawley", plan=PLAN, telemetry=False)
     found = {p: second.parameter(p).value for p in BKG}
     assert all(found[p] != first.parameter(p).value for p in BKG)
@@ -174,6 +178,26 @@ def test_all_at_once_and_a_spline_background(pattern):
     _, res = _fit(pattern, W, setup=spline)
     assert res.status == "converged"
     assert len(res.pawley_intensity_penalty.held) > 3
+
+
+def test_the_whole_curve_is_held_and_a_variable_that_moves_it(pattern):
+    """A declared hump is drawn as background, so left free it would fall in the
+    fit that has no penalty.  A declared peak is not."""
+    def declare(ref):
+        P = rx.Parameter
+        ref.edit(instrument=ref.instrument.model_copy(update={"extra_components": [
+            rx.HumpComponent(position=P(value=12.0), height=P(value=5.0, min=0.0),
+                             fwhm=P(value=6.0, min=2.0)),
+            rx.PeakComponent(position=P(value=15.0), area=P(value=1.0, min=0.0))]}))
+        ref.tie_equal(BKG[1:], source=BKG[1])
+        ref.set_vary(["instrument.background.*", "phases.0.cell.a",
+                      "instrument.extra_components.*.height",
+                      "instrument.extra_components.*.area"], True)
+
+    ref, res = _fit(pattern, W, setup=declare, plan=None)
+    assert res.pawley_intensity_penalty.held == [
+        *BKG[:2], "instrument.extra_components.0.height"]
+    assert "instrument.extra_components.1.area" in {p.path for p in res.parameters}
 
 
 @pytest.mark.parametrize("at", ["first", "penalised"])

@@ -5918,7 +5918,8 @@ class CompiledModel:
 
     def build_pawley_restraint(self, overlap: float | None = None,
                                ridge: float | None = None,
-                               intensity_penalty: float | None = None) -> None:
+                               intensity_penalty: float | None = None,
+                               intensity_sum: float | None = None) -> None:
         """Build the Pawley restraint rows for the current intensities.
 
         ``overlap`` and ``ridge`` are the two weights, λ below, and default to
@@ -5929,7 +5930,9 @@ class CompiledModel:
         ``intensity_penalty`` is Wright's (2004, Z. Kristallogr. 219, 791,
         p.794) penalty on the size of the intensities, in χ² units: the sum
         of squares its rows add at the current intensities I₀, w·χ²_R in his
-        χ² = χ²_R + w·χ²_R·ΣI²/ΣI₀².  The caller computes w·χ²_R.  One row
+        χ² = χ²_R + w·χ²_R·ΣI²/ΣI₀².  The caller computes w·χ²_R, and may give
+        ΣI₀² as ``intensity_sum`` (:meth:`pawley_intensity_sum` of another
+        fit's model) where I₀ is not the current intensities.  One row
         per on-data column c, √(P/ΣI₀²)·√q_c·I_c, where the sum runs over
         reflections and q_c = Σ share² over the column's members, so a merged
         column (WP-2315) weighs as its reflections would.  Off-data columns
@@ -6008,7 +6011,7 @@ class CompiledModel:
             if not (np.isfinite(lam) and lam >= 0.0):
                 raise ValueError(f"build_pawley_restraint: {name} weight {lam!r} "
                                  "must be finite and >= 0 (0 builds no rows)")
-        self._build_pawley_penalty(lam_p)
+        self._build_pawley_penalty(lam_p, intensity_sum)
         groups = pb.groups if lam_g > 0.0 else []
         off_rows = pb.off_data if lam_r > 0.0 else []
         if not (groups or off_rows):
@@ -6044,7 +6047,16 @@ class CompiledModel:
                 rows.append(row)
         pb.restraint = np.array(rows, dtype=np.float64) if rows else None
 
-    def _build_pawley_penalty(self, weight: float) -> None:
+    def pawley_intensity_sum(self) -> float:
+        """ΣI² over the reflections centred on the data, at the current intensities."""
+        pb = self.pawley
+        on = np.ones(pb.n, dtype=bool)
+        on[pb.off_data] = False
+        # q_c: Σ share² over a column's reflections (1 for an unmerged column)
+        q = np.bincount(pb.refl_col, weights=pb.share ** 2, minlength=pb.n)
+        return float(np.sum(q[on] * self.pawley_x0()[on] ** 2))
+
+    def _build_pawley_penalty(self, weight: float, total: float | None = None) -> None:
         """:meth:`build_pawley_restraint`'s intensity-penalty rows (WP-2368)."""
         pb = self.pawley
         pb.penalty_cols = pb.penalty_scale = None
@@ -6053,13 +6065,13 @@ class CompiledModel:
             return
         on = np.ones(pb.n, dtype=bool)
         on[pb.off_data] = False
-        # q_c: Σ share² over a column's reflections (1 for an unmerged column)
         q = np.bincount(pb.refl_col, weights=pb.share ** 2, minlength=pb.n)
         x0 = self.pawley_x0()
         # nothing measured, read as the group rows read it: no I₀ to scale by
         if not np.any(x0[on] > LEBAIL_INTENSITY_FLOOR):
             return
-        total = float(np.sum(q[on] * x0[on] ** 2))
+        if total is None:
+            total = self.pawley_intensity_sum()
         cols = np.flatnonzero(on).astype(np.intp)
         pb.penalty_cols = cols
         pb.penalty_scale = np.sqrt(weight / total * q[cols])

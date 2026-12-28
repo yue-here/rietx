@@ -8,10 +8,15 @@ from the state the call starts in:
 
 1. the plan as it stands, whose χ² is χ²_R (:func:`_chi2`);
 2. the plan with the penalty in every stage's rows
-   (``CompiledModel.build_pawley_restraint``), I₀ being the intensities each
-   stage starts from;
+   (``CompiledModel.build_pawley_restraint``), I₀ being the first fit's
+   intensities;
 3. the plan with the background held at the curve the second fit found, and no
    penalty.  This one is the answer.
+
+χ²_R and ΣI₀² both come from the first fit, so a weight names one function
+whatever the plan.  Read from each stage's start, ΣI₀² fell as the penalty
+shrank the intensities, and one weight penalised more in three stages than in
+one (``docs/wp/2368-probe/penalty_scale.py``).
 
 The third is what keeps the penalty out of the answer.  Left on, w = 0.3 moved
 the simulated cells by a median 3.2 and at worst 17.7 of their esds; held and
@@ -35,6 +40,7 @@ import numpy as np
 
 from .. import _writer, runs
 from ..history.events import _attach_progress, as_event_stream
+from ..model.components import COMPONENT_AGGREGATE
 from ..optimize.cancel import RefinementCancelled
 from ..schemas.results import PawleyIntensityPenalty
 
@@ -43,10 +49,6 @@ if TYPE_CHECKING:
     from ..schemas.pattern import PatternData
     from ..schemas.results import RefinementResult
     from .staged import RefinementPlan
-
-#: The rows the third fit holds, by their dot-path's start.
-_BACKGROUND = "instrument.background."
-
 
 def check_pawley_intensity_penalty(value: object, mode: str) -> float | None:
     """``value`` as a fit's ``pawley_intensity_penalty``, or ``ValueError``.
@@ -79,8 +81,19 @@ def _chi2(result: RefinementResult) -> float:
 
 
 def _held_background(ref: Refinement, plan: RefinementPlan) -> list[str]:
-    """The background parameters ``plan`` refines, or a refusal where it has none."""
-    held = sorted(p for p in ref._plan_frees(plan) if p.startswith(_BACKGROUND))
+    """What ``plan`` refines that moves the background curve, or a refusal.
+
+    The curve is ``instrument.background`` and every declared hump, since the
+    result draws both as one; a declared peak is no part of it.  A variable the
+    curve is tied to counts, being what moves.
+    """
+    curve = ("instrument.background.", *(
+        f"instrument.extra_components.{i}."
+        for i, c in enumerate(ref.instrument.extra_components)
+        if COMPONENT_AGGREGATE[c.kind] == "background"))
+    reach = ref._table_for(ref.structure).entry_reach()
+    held = sorted(p for p in ref._plan_frees(plan)
+                  if any(q.startswith(curve) for q in (p, *reach.get(p, ()))))
     if not held:
         raise ValueError(
             "pawley_intensity_penalty finds the background and then holds it, "
@@ -92,7 +105,7 @@ def _held_background(ref: Refinement, plan: RefinementPlan) -> list[str]:
 
 def _preparatory(ref: Refinement, data: PatternData, plan: RefinementPlan,
                  window: dict, staged: bool | None, cancel, which: str,
-                 penalty: float | None = None) -> tuple[Refinement, RefinementResult]:
+                 penalty: dict[str, float] | None = None) -> tuple[Refinement, RefinementResult]:
     """One of the two fits that find the background, on a copy of ``ref``.
 
     Raises ``RuntimeError`` where it diverged: a background read off a fit that
@@ -105,7 +118,7 @@ def _preparatory(ref: Refinement, data: PatternData, plan: RefinementPlan,
     trial._answer_sigma = None
     trial._opened_limits = dict(ref._opened_limits)
     trial._carried_axial_hl = ref._carried_axial_hl
-    trial._pawley_penalty = penalty
+    trial._pawley_penalty = penalty or {}
     result = trial.fit(data, mode="pawley", plan=plan, staged=staged,
                        cancel=cancel, telemetry=False, **window)
     if result.status == "diverged" or not math.isfinite(_chi2(result)):
@@ -137,10 +150,12 @@ def fit_under_penalty(ref: Refinement, data: PatternData, weight: float, *,
     try:
         claim = ref._hold_project()
         try:
-            _, free = _preparatory(ref, data, plan, window, staged, cancel, "first")
+            first, free = _preparatory(ref, data, plan, window, staged, cancel, "first")
             chi2 = _chi2(free)
-            under, penalised = _preparatory(ref, data, plan, window, staged, cancel,
-                                            "penalised", weight * chi2)
+            under, penalised = _preparatory(
+                ref, data, plan, window, staged, cancel, "penalised",
+                dict(intensity_penalty=weight * chi2,
+                     intensity_sum=first._model.pawley_intensity_sum()))
         except RefinementCancelled as exc:
             # the copies' stages are not the caller's, whose state never moved
             raise RefinementCancelled(str(exc), stage=exc.stage,

@@ -772,6 +772,7 @@ OTHER_RECORD_FIELDS: frozenset[str] = frozenset({
     "rietx.schemas.results.RefinementResult.parametric_equations",
     "rietx.schemas.results.RefinementResult.parametric_form",
     "rietx.schemas.results.RefinementResult.parametric_form_joint",
+    "rietx.schemas.results.RefinementResult.pawley_intensity_penalty",
     "rietx.schemas.results.RefinementResult.phase_agreement",
     "rietx.schemas.results.RefinementResult.provenance",
     "rietx.schemas.results.RefinementResult.radiation",
@@ -16116,6 +16117,13 @@ ROWS: tuple[Row, ...] = (
         evidence=("answer-invariant: an observation channel; "
                   "tests/test_answer_invariant_defaults.py asserts the answer bit-identical with it"
                   " on")),
+    Row("rietx.refine.Refinement.fit:pawley_intensity_penalty", "default", tier="caller",
+        ambiguity=3, value=None,
+        evidence=("None adds no penalty and leaves every number as it was. The caller gives the "
+                  "weight: no source has a rule for it (Wright 2004, Z. Kristallogr. 219, 791, "
+                  "p.794, 'supplied by the user'; TOPAS's wiki macro is off unless written; "
+                  "docs/practice.md § The background in a structure-free fit), and no one weight "
+                  "suits every pattern (WP-2368)")),
     Row("rietx.refine.Refinement.run_stage:mode", "default", tier=2, ambiguity=1, value=None,
         evidence=("None continues the Refinement's current mode (the last fit, run_stage or "
                   "checkout set it), 'rietveld' on a fresh one: GSAS-II LeBail False, checked"
@@ -16257,6 +16265,10 @@ ROWS: tuple[Row, ...] = (
                   "by the maintainer 2026-11-19, 'Yes, by default'. The argument was refit= until "
                   "WP-2341; the maintainer ruled a run of the ticked parameters staged by default 2026-12-22, "
                   "'Staged by default', with staged=False the way to free everything at once")),
+    Row("rietx.refine.refine:pawley_intensity_penalty", "default", tier="caller",
+        ambiguity=3, value=None,
+        evidence=("as rietx.refine.Refinement.fit:pawley_intensity_penalty, which it passes "
+                  "on")),
     Row("rietx.refine.refine:two_theta_limits", "default", tier=2, ambiguity=1, value=None,
         evidence=("GSAS-II 5.8.4 GSASIIdataGUI.py:2192-2201: a histogram's Limits default to the "
                   "full data range on import (checked)"
@@ -16472,6 +16484,10 @@ ROWS: tuple[Row, ...] = (
                   "(docs/milestones/generality.md § Decisions); agrees with the maintainer's "
                   "2026-11-19 ruling on WP-2224 that a re-fit stages only when it frees what "
                   "the converged fit left fixed. The argument was refit= until WP-2341")),
+    Row("rietx.sequential.SequentialRefinement.fit:pawley_intensity_penalty", "default", tier="caller",
+        ambiguity=3, value=None,
+        evidence=("as rietx.refine.Refinement.fit:pawley_intensity_penalty, which it passes "
+                  "on")),
     Row("rietx.sequential.SequentialRefinement.fit:two_theta_limits", "default", tier=2,
         ambiguity=1, value=None,
         evidence=("the single fit's default (rietx.refine.Refinement.fit:two_theta_limits), "

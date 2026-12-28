@@ -1552,3 +1552,8 @@ Also in 0.64 (WP-2003): ``SeriesCodeCount.labels`` is new, the labels of the pat
 fired on, in series order.  It is ``None`` in a document stored before the field.
 ``SeriesResult.to_table`` has a ``carried`` column after ``gof``, and a printed series says
 ``carried=yes`` or ``carried=no`` on each pattern's line.  An older build refuses a series holding the key.
+
+Also in 0.64 (WP-2368): ``RefinementResult.pawley_intensity_penalty`` is new, a
+``PawleyIntensityPenalty`` on a fit asked for one and ``None`` on every other fit and in a
+document stored before the field.  A history node and a project hold nothing new.  An older
+build refuses a result holding the key.

@@ -37,6 +37,7 @@ A plan with no stages is refused, because it frees nothing.
 | `two_theta_limits`, `tof_limits`, `d_limits` | `Refinement.fit`, `Refinement.run_stage` and `refine` | the whole pattern; `run_stage` reuses the last call's range when given none. One at most: degrees 2θ on a scan, µs on a time-of-flight bank, or Å on either ([How to limit the fit range](../guides/range.md)) |
 | `plan`, `staged` | `Refinement.fit` and `refine` | `None` (refine the parameters set to refine, [What refines](../concepts/fit.md#what-refines)), `None` (in stages, or in one when repeating a converged fit) |
 | `events`, `cancel`, `telemetry`, `label` | `Refinement.fit`, `Refinement.run_stage` and `refine` | none; a run records itself unless told not to ([How to watch or stop a running fit](../guides/watch.md)) |
+| `pawley_intensity_penalty` | `Refinement.fit`, `refine` and a series' `fit` | `None`: no penalty. Under `mode="pawley"`, a weight that finds a background crowded reflections would pull down ([Keeping the background up](derived.md#pawley-penalty)) |
 | `stage_reports`, `progress` | `Refinement.fit` | off ([Reports at every stage](report.md#reports-at-every-stage), [Progress lines](result.md#progress-lines)) |
 | `correlation_guard`, `phase_support_sigma` | `Refinement.run_stage` | 0.98 and 3, since no plan supplies them; `Project.run_stage` passes the `phase_support_sigma` of the plan the project stores |
 
