@@ -1,6 +1,6 @@
 # WP-2018 — The clash table: actions that read or move the same parameter, measured both ways
 
-Milestone: generality · Status: 🔄 2026-12-24 — the corundum seed row restated after a red nightly (PR #2459); follow-ups #2264 (`b6db23ca5`) and #2273 (`c371c4774`) merged: owed groups (4) text and one test, (5) the March-Dollase floor and the ΔBIC half of (6) (Q14) are on `main`; PRs #2268-#2271, which carry groups (1), (2), (3) and the Q6 half of (6), are merged; every live pair has a verdict, C35 and the ramp halves of C3 and C18 included, and `compare_freed` and the rigid-body check charge a held column (PR #2523); the WP is complete but for the bound beside an active row (#2507) and Mike's answer on the distortion block test (#1075)
+Milestone: generality · Status: 🔄 2026-12-24 — the corundum seed row restated after a red nightly (PR #2459); follow-ups #2264 (`b6db23ca5`) and #2273 (`c371c4774`) merged: owed groups (4) text and one test, (5) the March-Dollase floor and the ΔBIC half of (6) (Q14) are on `main`; PRs #2268-#2271, which carry groups (1), (2), (3) and the Q6 half of (6), are merged; every live pair has a verdict, C35 and the ramp halves of C3 and C18 included, and `compare_freed` and the rigid-body check charge a held column (PR #2523); the bound beside an active row (#2507) is built; the WP is complete but for Mike's answer on the distortion block test (#1075)
 Track: The audits
 Depends on: —
 Priority: P3 2026-10-20 — split from WP-2002 by the maintainer; 38 candidate pairs found and none measured, and one past clash (WP-1320) changed a design
@@ -64,6 +64,28 @@ measuring, and drop a pair one of these changes dissolved, saying why.
   multipliers together and read the bound's own. Report `at_bound=None` where more limits meet than
   there are columns. `profile_interval` takes the side from the finding's limit, since the sign of
   the residual cosine can point the other way. Issue #2507 stays open until it is built.
+  *Built 2026-12-24.* `lm._limits_holding` solves the multipliers of the limits and the rows
+  together, wherever a row on its face reaches a column on its limit. A limit that carries load in
+  every split of the gradient holds, one that carries none in any split does not, and one that
+  differs between splits reads `at_bound=None`. A row the limits already imply is left out, so X and
+  Y on their floors keep their own flags. The rows' share is taken out of
+  `LSQOutcome.residual_cosine`, so the sign of a `BOUND_HIT`'s `value` is the finding's limit, and
+  `profile_interval` reads the side from it with no new field on `Diagnostic`.
+  *Measured* (Windows, `[dev]`). The issue's 3000 random problems: 119 missed before, 0 after, and
+  none reported that does not hold. The issue's site: the three seeds that read `False` read `True`.
+  The acceptance, tutorial and example fits made 2830 solves, 386 with a held limit, and 15 changed
+  their active set. None went from `False` to `True`. Eleven went from `True` to `False`, all a phase's
+  `gauss_strain` or `gauss_size` on 0 beside a Γ_G² row, where the row carries the whole load. Four
+  became undetermined: `profile.x` in the series guide and tutorial 05, and `profile.w` twice in the
+  acridine test. *On finished results* (128, from the five files that hold 14 of the 15), no row's `at_bound`
+  changed, because `CONSTRAINT_ACTIVE` names those widths. Eleven `FLOOR_HIT` warnings that repeated
+  it are gone.
+  *Judged on stack 14* (`generality-review`): `BOUND_HIT_COS_MIN` and `BOUND_HIT_ESD_FRAC` hold. `lm._ON_FACE` has a
+  second use here, the zero test on a multiplier, which its audit row did not say and nobody had measured. On 2987
+  random corners no flag moves between 1e-12 and 1e-7, one moves at 1e-6 and 50 at 1e-4. The row says so now.
+  *Left open there, fixed 2026-12-25:* `profile_interval` found no far end for a species in such a
+  three-way tie. A probe started with the other two where the fit left them, so the tied one started
+  below its floor, and the refit refused it (`upper_stop="error"`). § Handover log, 2026-12-25.
 - **2026-12-23, on PR #2523: the rigid-body check counts the parameters that were held.** Its
   Hamilton test takes that count in the number of parameters added and in its denominator, so
   `RIGID_BODY_MISFIT` can fire where it did not. No case in the test suite does. The PR's own entry
@@ -1090,6 +1112,104 @@ Every pair in `2002-batch/clashes.md` has a measured row or a stated reason it w
 - `docs/milestones/generality.md`, the plan review's clash-table requirement.
 
 ## Handover log
+
+- **2026-12-25 (two refusals over tied limits, a ghostshift runner)** — The two points the next entry left
+  open now say what to do. No fit that finished changes. Branch `trf-ties-1225`, on `tied-bound-1225`.
+  - *What trf did.* Data with Zr and Ca alone, and Zn = 1 - Zr - Ca: noise put Zn at -0.014 to -0.050 in 4 of
+    5 fits, and the write-back refused each. Fits whose answer is inside the limits agree with LM. The message
+    named the row, the limit and the tie, and nothing of the solver. The earlier stages are kept, in the
+    model and the history. A joint fit raises too, and a series drops the pattern.
+  - *Now* it adds that trf cannot hold that limit and the default can. The sentence comes only for a row LM
+    would hold: never for an edit, a tie with one free source or a formula.
+  - *What a row with no room did.* A stage that frees Ca on a site full of Zr, with Zr fixed, was refused in
+    one of three wordings, by solver and rounding, and most named no parameter. `min == max` does the same.
+    One message now names the stage, the row, the limits and the fixed row it trades with.
+  - *Where it asks.* `least_squares._refuse_no_room`, at the start of the solve, with the drivers' own test,
+    so it adds no threshold. Two limits that meet no longer raise from `set_vary` when they round past each
+    other (2 of 9 splits), which stopped a caller who would free the partner next.
+  - *Settled by Claude, blind check agreed on both.* (1) Say it better. Refusing every such trf fit before
+    work (WP-2302) would also refuse the ones that finish. Finishing with a warning, as the Stephens block
+    does, needs a model that can hold the value, and a `Parameter` checks its bounds. scipy's TRF takes only
+    a box, and a change of variables would move the numbers it is kept to reproduce. (2) Refuse by name.
+    The alternative was to hold the row and record it. The likeliest way in is a forgotten partner, and a
+    held row would hide that. Refusing before the first stage saves little, since earlier stages are kept.
+    *Replaced the same day by WP-2156:* (1) now finishes with `PARAMETRIC_OUT_OF_RANGE`, whose suggestion says it.
+  - *Differs from the check:* it would also refuse the one LM fit in nine that finishes because its two
+    limits round 5.6e-17 apart. That fit is left alone.
+  - *Open:* past 128 free columns the default solver takes a row with equal limits and finishes, and a tied one
+    reads `at_bound=False` with an esd, though its limits set it. Shown by lowering the cut; no real fit seen.
+    *Closed 2026-12-25:* the refusal by name now applies at every size. It is the answer the smaller fit
+    already gave. Past the cut, a Pawley fit of a synthetic fluorapatite pattern with 235 columns quoted
+    0.00011° for a zero shift whose limits were both 0, with `at_bound=True`. Settled by Claude under Rule 4,
+    *A new API* (a value the call cannot honour raises, naming the argument and the fix); the blind check
+    picked the same, over holding the row and over keeping it with no esd. A tied row whose two limits round
+    5.6e-17 apart still passes at any size.
+  - *Manual:* `parameter-table.md` said no solver holds a tie with several sources, stale since WP-1325.
+  - *Gates* (Windows, Python 3.12, `[dev]`, no jax or torch): parameter, tie, solver, interval, joint and
+    series files with slow rows, 1893 passed, 1 xfailed; 19 more files that fit under trf, jointly or in series,
+    with slow rows, 842 passed, 8 skipped, 3 xfailed; tree-wide and docs files, fast rows, 2317 passed,
+    1 skipped. CI's lints pass, Vale at error level included. `python -m tests.reader_output` is unchanged against `d98c07307f`.
+
+- **2026-12-25 (a tied value a rounding past its limit, a ghostshift runner)** — A fit no longer dies on its
+  own rounding where a tied parameter ends on its limit. Branch `tied-bound-1225`, on `small-defects-1225`.
+  - *The point that showed it.* `profile_fraction`'s fourth point in the two-phase fit of the entry below now
+    has a fraction, 0.0306, and the points beside it are the same to the last digit.
+  - *An ordinary `fit()` hits it.* Three occupancies tied to fill one site, started full: of 35 cases, 5 lost
+    the fit at the write-back, about one rounding past the tied one's floor (-5.6e-17 on 0), and 5 were
+    refused at `tie()`. Of 12 joint cases 2 were lost. A two-phase fit with a size tied to two strains was
+    lost too, though it started 0.05 inside. A tie with one source is lost where the source stops on the end
+    of its window, for one coefficient in 17 (5 of 5 fits that got there). A series raised at its first
+    pattern, from the declaration in its `constrain` hook.
+  - *The declaration had it too.* `tie()` refused 40 of 199 splits of a full site, and a formula 20 of 99.
+  - *Not reachable:* a size shared across wavelengths, since both patterns' limits bound the one column.
+  - *Fix.* `params.vector.landed`. The table stores a value it computes from a tie on the limit it crossed,
+    where the crossing is rounding. The write-back and its refusal are untouched, and so is the solver's
+    arithmetic. A fit that finished before keeps its numbers: the other 25 of the 35 print the same values,
+    flags and findings to the last digit. `tie()` and the joint table's two checks read the function too.
+  - *Settled by Claude, blind check agreed:* rounding is `lm._ROW_ROUNDING`, 1e-12 of the summed sizes of the
+    tie's terms, which the driver already counts as a row's rounding. The largest crossing in 48000
+    synthetic problems was 1.2e-14 of it. The alternatives were a few machine epsilons, which misses that tail,
+    and 1e-10, which would pass what the next item refuses. A polished step may cross by up to 1e-10 in
+    principle, so a crossing between the two is still refused; none was seen.
+  - *`at_bound` reads the same.* Starts that round either side of the limit give the same flag and finding.
+  - *One warning goes with it.* `PARAMETRIC_OUT_OF_RANGE` no longer names a linear equation's or a formula's
+    target that crossed its range by rounding, since that value now sits on the limit.
+  - *Not rounding, answered in the entry above:* `solver="trf"` holds no limit of a tie with several sources. In that corner its answer
+    ends 1e-11 to 0.7 past, and the fit is refused after the solve (64 of 72 with unit coefficients).
+  - *Not rounding, answered in the entry above:* a stage that frees a parameter its ties leave no room raises before the solve, under
+    both solvers ("cannot be reconciled", or scipy's "strictly less"). Example: Zr on a floor of 0.4 with Ca
+    held at 0.6 and the site full.
+  - *A limit on a formula's row still ends a profile's side on `"error"`.* The reach of a pin is a linear
+    program, a formula is not linear, and following one needs a nonlinear solver.
+  - *Gates* (Windows, Python 3.12, `[dev]`): params, ties, solver, interval and profile files with their slow
+    rows, 891 passed; the goldens, both solvers' files, series, joint and the validation matrix with slow
+    rows, 2685 passed, 312 skipped, 5 xfailed; tree-wide and docs files, fast rows, 3466 passed, 7 skipped.
+    No golden moved, and `python -m tests.reader_output` is unchanged. CI's lints pass; Vale was not run,
+    since no manual page changed. jax and torch are not installed here, so their rows are among the skips.
+
+- **2026-12-25 (the interval of a parameter in a three-way tie, a ghostshift runner)** — Three occupancies
+  tied to fill one site now each get both ends from `profile_interval`. Branch `small-defects-1225`.
+  - *Two causes.* (1) A refit pinned one species and started the others where the last solve left them. With
+    Zn = 1 − Zr − Ca at its floor of 0, raising Zr made Zn negative, and the model refused it. (2) Nothing
+    knew that Zr's floor and Zn's floor also stop Ca at 0.9, so a probe above that was refused too.
+  - *Fix.* `strategy/pinned_start.py`. A pin that would push a tied row past its bound also moves the free
+    rows it shares the tie with, by the least number of esds that keeps every bound. The limit a tie leaves a
+    parameter ends its side with `"bound"`. Any other pin starts as it did.
+  - *Known answer.* Which species is tied is bookkeeping, and tying Ca already worked. The two agree on the
+    far end: 0.1007772 both ways for Zr, on a floor of 0.1. Over 12 noise draws and both floors they differ by
+    at most 8e-4 of the interval, and no side ends on an error.
+  - *Sibling fixed.* `profile_fraction` pins a width the same way. In a two-phase fit with a width tied to two
+    others, the point at 0.1° had an error and now has a fraction. *Read and left:* `compare_rivals` and the
+    co-sited moment tests set a null or their own starts.
+  - *Seen, not touched.* A solve that starts on a tied row's bound can end 5.6e-17 past it, and the write-back
+    then refuses the answer (`writing … back to the model breaks its own bounds`). It cost one other point of
+    that same `profile_fraction`, before and after. `tied_bound_inequalities` drops its margin for a start
+    inside it, so an ordinary fit restarted from such an answer could raise the same way.
+  - *Settled by Claude:* `"bound"` covers a limit set by a tie, with no new word in `IntervalStop`. The
+    alternative was an error that says why. No threshold and no public name is added. A blind check agreed,
+    provided the manual says what is not covered: a tie written with `expression=`. The same limit ends a
+    side with `"bound"` when the tie is linear and with `"error"` when it is an expression (measured).
+  - *Not run:* `generality-review`. No audit row changed, and the new module has no constant.
 
 - **2026-12-24 (PR #2268 merged, by Mike, in PR #2615)** — A phase the data cannot see now gets one
   warning, and a width that a constraint holds is named. #2268 was the last of the four follow-ups

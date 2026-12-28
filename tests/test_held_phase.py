@@ -24,6 +24,8 @@ shared fixture and xdist unions the ``xdist_group`` marks on an item.
 
 from __future__ import annotations
 
+import re
+
 import numpy as np
 import pytest
 
@@ -31,6 +33,7 @@ from rietx import Refinement
 from rietx.model.forward import PHASE_SUPPORT_SIGMA, compile_model
 from rietx.params.vector import ParameterTable
 from rietx.refine import _unsupported_phase_paths
+from rietx.schemas.pattern import PatternData
 from rietx.schemas.plan import PlanSpec, StageSpec
 from rietx.schemas.structure import Structure
 from tests.test_absent_phase import _absent_phase_inputs
@@ -461,10 +464,7 @@ def _ramp_start(caf2_a: float = RAMP_CAF2_A, bounds=(5.30, 5.60),
                 scale: float = 1.0e-7):
     """The starting model, with the user cell bounds the agent added.
 
-    Those bounds are why ``cell_window`` could not save this run: a finite
-    stored bound is the caller's claim and suppresses the window on that side
-    (``params.vector.cell_window``), so the safeguard was switched off by the
-    very thing that was meant to replace it.
+    Those bounds kept the cell inside 0.3 Å and did not stop it wandering.
     """
     s = _ramp_host()
     s.phases[0].scale.value = 3.0e-5
@@ -936,7 +936,7 @@ def test_an_extracted_phase_is_not_unsupported_and_is_not_held(mode):
     under its predicted peaks and its cell keeps a live gradient: the phase is
     not one the data cannot see, it is one the model can always place.  The
     hold therefore does not fire, and that is the measurement rather than an
-    exception to it — reading it as "absent" is what ``PAWLEY_OVERLAP_UNRESOLVED``
+    exception to it — reading it as "absent" is what ``RefinementResult.overlap_groups``
     and the Le Bail warnings in the protocol are for.
     """
     import rietx as rx
@@ -954,7 +954,7 @@ def test_an_extracted_phase_is_not_unsupported_and_is_not_held(mode):
 def test_the_joint_path_holds_a_phase_no_histogram_can_see():
     """A joint fit's authority is every pattern, not any one of them.
 
-    ``_freeze_cell_windows_multi``'s rule, one tier up: a phase invisible in one
+    A phase invisible in one
     pattern may be plain in another, and a shared cell is then measured by the
     fit that pools them.  Only a phase below support in **all** of them is a
     flat direction — and until now the joint path was the one runner that never
@@ -1553,28 +1553,6 @@ def test_a_raised_threshold_holds_a_phase_the_default_releases(released_fit):
     assert "under the 50σ" in fired[0].message
 
 
-def test_the_cell_window_follows_the_plans_threshold():
-    """The window backs the hold, so it is spent on the phases the same
-    number calls unseen, and on none when the hold is off."""
-    from rietx.optimize.least_squares import _freeze_cell_windows
-
-    structure, ins = _absent_phase_inputs()
-    model = compile_model(structure, ins, synthesize(), mode="rietveld")
-    table = ParameterTable(structure, ins)
-    table.set_vary(["phases.*.cell.a"], True)
-    support = model.phase_support(table.decode(table.x0()))
-    assert support[1] < PHASE_SUPPORT_SIGMA <= support[0], "fixture moved"
-
-    _freeze_cell_windows(model, table)
-    assert table._cell_window_phases == {1}
-    _freeze_cell_windows(model, table, None)
-    assert table._cell_window_phases == set()
-    lo, hi = table.bounds()
-    assert np.all(np.isinf(lo)) and np.all(np.isinf(hi))
-    _freeze_cell_windows(model, table, 2.0 * float(support[0]))
-    assert table._cell_window_phases == {0, 1}
-
-
 def test_the_joint_path_takes_the_plans_threshold():
     """``JointRefinement.fit`` reads the same field: with the hold
     off, a phase no pattern can see is held in no stage, and the joint
@@ -1650,7 +1628,7 @@ def test_the_packages_own_trials_run_under_the_callers_settings(monkeypatch):
         "fraction": lambda: ref.profile_fraction(
             data, 0, axes=["phases.0.lor_size"], fwhm=[0.0]),
         "verify": lambda: predict_then_verify(ref, data, rx.SuggestedAction(
-            kind="refine_zero_shift", confidence=0.9, rationale="test",
+            kind="refine_zero_shift", rationale="test",
             parameter_paths=["instrument.zero_shift"])),
         "rivals": lambda: compare_rivals(
             ref, data, ("instrument.zero_shift",
@@ -1836,3 +1814,254 @@ def test_a_joint_fit_holds_the_blank_patterns_own_zero_shift(blank_frames):
     rows = {p.path: p for p in result.parameters}
     assert rows["pattern.0.instrument.zero_shift"].stderr is not None
     assert rows["phases.0.cell.a"].stderr is not None
+
+
+# ----------------------------------------------------------------------
+# where an unseen phase's values go back to
+
+
+#: the cell of a phase whose 111 line lies 0.3 % in d from the absent one's 110
+NEIGHBOUR_A = 6.39
+
+
+def _walked_inputs():
+    """LaB₆, the absent phase at 5.2 Å, and a face-centred phase.
+
+    The third phase is in the specimen, and its scale is free from the second
+    stage on.  So the first stage has lines to explain and only the absent
+    phase to explain them with, and walks its cell onto one of them.  Its
+    other lines fit nothing, so the later answer has no use for it.
+    """
+    structure, ins = _absent_phase_inputs()
+    host, absent = structure.phases
+    host.cell = type(host.cell).cubic(TRUE_A)
+    neighbour = absent.model_copy(deep=True)
+    neighbour.name, neighbour.space_group = "neighbour", "F m -3 m"
+    neighbour.atoms = neighbour.atoms[:1]
+    neighbour.cell = type(neighbour.cell).cubic(NEIGHBOUR_A)
+    neighbour.scale.value = 0.3 * host.scale.value
+    ins.background.coefficients[0].value = 100.0
+    two_theta = np.arange(4.0, 25.0, 0.01)
+    y = np.asarray(Refinement(Structure(phases=[host, neighbour]), ins,
+                              history=False).predict(two_theta))
+    counts = np.random.default_rng(1).poisson(y).astype(float)
+    pattern = PatternData(two_theta=two_theta.tolist(), intensity=counts.tolist(),
+                          sigma=np.sqrt(np.maximum(counts, 1.0)).tolist())
+    absent.scale.value = 0.03 * host.scale.value
+    neighbour.scale.value = 1e-3 * host.scale.value
+    structure.phases.append(neighbour)
+    return structure, ins, pattern
+
+
+_FIRST = StageSpec(name="first", turn_on=[
+    "phases.0.scale", "phases.1.scale", "instrument.background.*", "phases.1.cell.*"])
+_SECOND = StageSpec(name="second", turn_on=["phases.2.scale"])
+_THIRD = StageSpec(name="third", turn_on=["phases.2.cell.*"])
+
+
+@pytest.mark.parametrize("stages", [[_FIRST, _SECOND], [_FIRST, _SECOND, _THIRD]],
+                         ids=["unseen at the last stage", "unseen between stages"])
+def test_an_unseen_phase_goes_back_to_where_the_fit_began(stages, monkeypatch):
+    """The first stage walks the absent phase, and a later answer no longer
+    sees it.  Its cell is then the one the caller handed in, not the walked
+    one, and the fit is the one solved from there."""
+    structure, ins, pattern = _walked_inputs()
+    plan = PlanSpec(stages=stages)
+
+    def fit():
+        ref = Refinement(structure, ins, history=False)
+        return ref, ref.fit(pattern, plan=plan)
+
+    ref, result = fit()
+    assert "phases.1.cell.a" in result.stages[0].freed
+    assert "phases.1.cell.a" in result.stages[-1].held
+    # the second stage finds it gone, and the third holds it where the fit began
+    assert [s.collapsed for s in result.stages] == [
+        [], *[["phases.1.cell.a"]] * (len(stages) - 1)]
+    assert len(result.stages) == len(stages)
+    phase = ref.fitted_structure.phases[1]
+    assert (phase.cell.a.value, phase.cell.b.value, phase.cell.c.value) == (5.2,) * 3
+    assert "phases.1.cell.a" not in {p.path for p in result.parameters}
+
+    # without the rule the walked cell is what the fit hands back
+    monkeypatch.setattr(ParameterTable, "put_back", lambda self, start, paths: [])
+    walked, _ = fit()
+    assert abs(walked.fitted_structure.phases[1].cell.a.value - 5.2) > 0.001
+
+
+def test_the_joint_path_puts_an_unseen_phase_back_too():
+    """The joint twin, at the last stage and between stages."""
+    import rietx as rx
+
+    structure, ins, pattern = _walked_inputs()
+    for stages in ([_FIRST, _SECOND], [_FIRST, _SECOND, _THIRD]):
+        ref = rx.JointRefinement(structure, [ins, ins.model_copy(deep=True)])
+        result = ref.fit([pattern, pattern], plan=PlanSpec(stages=stages))
+        assert "phases.1.cell.a" in result.stages[0].freed
+        assert "phases.1.cell.a" in result.stages[-1].held
+        assert ["phases.1.cell.a" in s.collapsed for s in result.stages] == [
+            False, *[True] * (len(stages) - 1)]
+        assert len(result.stages) == len(stages)
+        assert [t.phases[1].cell.a.value for t in ref.mtable.structures] == [5.2, 5.2]
+
+
+def test_put_back_writes_nothing_where_nothing_moved():
+    structure, ins = _absent_phase_inputs()
+    table = ParameterTable(structure, ins)
+    start = table.fit_start()
+    assert table.put_back(start, ["phases.1.cell.a"]) == []
+    entry = next(e for e in table.entries if e.path == "phases.1.cell.a")
+    entry.value = 5.3
+    table.refresh_ties()
+    assert table.put_back(start, ["phases.1.cell.a"]) == ["phases.1.cell.a"]
+    values = table.decode(table.x0())
+    assert values == start[0]
+
+
+def test_a_series_hands_on_an_unseen_phase_as_it_was_handed_in():
+    """The rule across the pattern boundary.  A phase that falls out of sight
+    in the last solve ends free, so the carry source takes back what the
+    pattern was handed.  Its scale is a measurement, and is carried."""
+    from rietx.schemas.common import Diagnostic
+    from rietx.sequential import _unseen_as_handed_in
+
+    handed_in, _ = _absent_phase_inputs()
+    fitted = handed_in.model_copy(deep=True)
+    for phase in fitted.phases:
+        phase.cell = type(phase.cell).cubic(phase.cell.a.value + 0.05)
+        phase.lor_size.value = 12.0
+        phase.scale.value *= 2
+
+    same, none = _unseen_as_handed_in(fitted, handed_in, [])
+    assert same is fitted and none == set()
+    fired = Diagnostic(level="warning", code="PHASE_UNCONSTRAINED", message="",
+                       where=["phases.1.scale", "instrument.zero_shift"])
+    carried, put_back = _unseen_as_handed_in(fitted, handed_in, [fired])
+    assert put_back == {1}
+    assert carried.phases[0] == fitted.phases[0]
+    phase, began = carried.phases[1], handed_in.phases[1]
+    assert phase.cell == began.cell and phase.lor_size == began.lor_size
+    assert phase.scale.value == fitted.phases[1].scale.value
+    # the pattern's own model keeps what it reached
+    assert fitted.phases[1].lor_size.value == 12.0
+
+    # a site the fit merged has another numbering, so that phase is left alone
+    fitted.phases[1].atoms.pop()
+    same, none = _unseen_as_handed_in(fitted, handed_in, [fired])
+    assert same is fitted and none == set()
+
+
+def test_a_series_looks_for_a_phase_where_it_was_last_known():
+    """The first pattern walks the absent phase's cell and then loses it.  The
+    second pattern, which holds the phase, is started from the declared cell.
+    The finding says where the next pattern starts, and nothing where no
+    pattern follows or ``carry`` leaves the cell behind."""
+    import rietx as rx
+
+    structure, ins, without = _walked_inputs()
+    host, absent, _ = structure.phases
+    absent = absent.model_copy(deep=True)
+    absent.scale.value = 0.3 * host.scale.value
+    two_theta = np.asarray(without.two_theta)
+    y = np.asarray(Refinement(Structure(phases=[host, absent]), ins,
+                              history=False).predict(two_theta))
+    counts = np.random.default_rng(2).poisson(y).astype(float)
+    present = PatternData(two_theta=two_theta.tolist(), intensity=counts.tolist(),
+                          sigma=np.sqrt(np.maximum(counts, 1.0)).tolist())
+
+    series = rx.SequentialRefinement(structure, ins)
+    plan = PlanSpec(stages=[_FIRST, _SECOND])
+    result = series.fit([without, present, without, without], plan=plan)
+    first, second, *_ = series.fitted_structures
+    assert first.phases[1].cell.a.value == 5.2
+    row = {p.path: p for p in result.entries[1].parameters}["phases.1.cell.a"]
+    assert row.value == second.phases[1].cell.a.value
+    assert abs(row.value - 5.2) < 4 * row.stderr
+
+    def said(entry):
+        """What each ``PHASE_UNCONSTRAINED`` on the absent phase adds."""
+        return [d.message.partition(" The next pattern starts this phase from ")[2]
+                for d in entry.diagnostics if d.code == "PHASE_UNCONSTRAINED"
+                and "phases.1.cell.a" in d.where]
+
+    label = result.entries[1].label
+    assert [said(e) for e in result.entries] == [
+        ["a = 5.2000 Å, declared, with the scale fitted here. "
+         "Set another in `prepare=`."], [],
+        [f"a = {row.value:.4f} Å, last seen in {label}, with the scale fitted here. "
+         "Leave its cell out of `carry=` to start from the declared one, or set one "
+         "in `prepare=`."],
+        [""]]
+    # the last pattern holds the phase, so its cell is where it was started
+    assert series.fitted_structures[3].phases[1].cell.a.value == row.value
+    narrow = rx.SequentialRefinement(structure, ins, carry=["instrument.*"])
+    assert said(narrow.fit([without, present], plan=plan).entries[0]) == [""]
+
+
+def test_the_next_start_is_named_by_the_value_carried():
+    """A chain that saw the phase and then carries the declared cell, or one a
+    ``prepare`` hook set, says that and not "last seen"."""
+    from rietx.schemas.common import Diagnostic
+    from rietx.sequential import _say_next_start
+
+    declared, _ = _absent_phase_inputs()
+    fired = Diagnostic(level="warning", code="PHASE_UNCONSTRAINED", message="m",
+                       where=["phases.1.cell.a"])
+    name = declared.phases[1].name
+    a = declared.phases[1].cell.a.value
+
+    def source(carried_a, seen):
+        carried = declared.model_copy(deep=True)
+        carried.phases[1].cell = type(carried.phases[1].cell).cubic(carried_a)
+        (d,) = _say_next_start([fired], carried, declared, {1}, seen)
+        return d.message.partition(" Å, ")[2].partition(", with")[0]
+
+    assert source(a + 0.01, {name: ("p002", a + 0.01)}) == "last seen in p002"
+    assert source(a, {name: ("p002", a + 0.01)}) == "declared"
+    assert source(a, {}) == "declared"
+    assert source(a + 0.05, {name: ("p002", a + 0.01)}) == "the start this pattern was given"
+
+
+@pytest.mark.parametrize("joint", [False, True], ids=["single", "joint"])
+def test_a_scale_past_the_threshold_with_its_structure_held_is_not_called_unseen(joint):
+    """A weak phase whose structure went back to its start.  Its scale is over
+    3σ from zero there and under it with the structure free, and the message
+    gives both.  A phase that is not there keeps the plain sentence."""
+    import rietx as rx
+
+    def message(share):
+        structure, ins, _ = _walked_inputs()
+        host, weak, neighbour = structure.phases
+        truth = Structure(phases=[p.model_copy(deep=True) for p in structure.phases])
+        truth.phases[1].scale.value = share * host.scale.value
+        truth.phases[2].scale.value = 0.3 * host.scale.value
+        two_theta = np.arange(4.0, 25.0, 0.01)
+        y = np.asarray(Refinement(truth, ins, history=False).predict(two_theta))
+        counts = np.random.default_rng(1).poisson(y).astype(float)
+        pattern = PatternData(two_theta=two_theta.tolist(), intensity=counts.tolist(),
+                              sigma=np.sqrt(np.maximum(counts, 1.0)).tolist())
+        weak.scale.value = 1e-3 * host.scale.value
+        plan = PlanSpec(stages=[StageSpec(name="all", turn_on=[
+            "phases.*.scale", "instrument.background.*", "phases.*.cell.*",
+            "phases.*.lor_size", "phases.*.atoms.*.biso"])])
+        if joint:
+            ref = rx.JointRefinement(structure, [ins, ins.model_copy(deep=True)])
+            result = ref.fit([pattern, pattern], plan=plan)
+        else:
+            result = Refinement(structure, ins, history=False).fit(pattern, plan=plan)
+        assert "phases.1.cell.a" in result.stages[-1].collapsed
+        (d,) = [d for d in result.diagnostics if d.code == "PHASE_UNCONSTRAINED"]
+        assert "The fit had moved 4 of them and put them back" in d.message
+        assert d.value < 3.0
+        return d
+
+    weak = message(1e-4)
+    held = re.search(r"scale is ([\d.]+)σ from zero .* with its structural "
+                     r"parameters held", weak.message)
+    assert held and float(held[1]) >= 3.0, weak.message
+    assert "the data may show the phase" in weak.message
+    assert "absent" not in weak.suggestion
+
+    absent = message(0.0)
+    assert "with its structural parameters held" not in absent.message
+    assert "under the 3σ a phase needs to count as seen" in absent.message

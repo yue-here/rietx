@@ -1,6 +1,6 @@
 # WP-1419 — a child structure refined on its mode amplitudes
 
-Milestone: magnetic · Status: 🔄 2026-12-23 — #1998's follow-ups merged from outside as PR #2275 (`34159f957`); C1's mode basis (PR #950) and C2's `distortion_candidates` (PR #996) landed from outside, on C0a #842 and C0b #889, with #1002's `primary` fix (PR #1022); task 2 is next; chunk 4's first half (`RefinementResult.distortion_totals`) merged from outside as PR #1238 (`4a93e858`); `distortion_candidates` states a centred parent's children instead of raising, from outside as PR #1275 (`c1bc1975`, #1247); #996's follow-ups (refusals beside the answer) merged as PR #1135 (`f2ca3bc9`); C3a's mode-amplitude block merged as PR #1107 (`e016f187`); C2's derived cell (`Phase.parent_cell`) merged from outside as PR #1108 through #1528 (`8764de9e`), 2026-11-10; C3b's candidate route merged from outside as PR #1533 (`2545fdfd2`), 2026-12-03; the block tests' records (pre-restart rows, statuses, untested list, reduced-child retest, collinearity) merged from outside as PR #1916 (`45e87c26a`), 2026-12-05; the stated parent cell as the amplitude reference merged from outside as PR #2024 (`a05d5cad3`), and a centred parent's smaller child stated as PR #2046 (`f7cc67329`, #2026), 2026-12-07; a complex irrep checked against a printed AMPLIMODES table as PR #2008 (`dde20c7f9`), 2026-12-05; one pairing with its margin as PR #1998 (`1dc7d769b`) and `DistortionTotal.driving` renamed `primary` as PR #2058 (`fd9a5f4d9`, #2020), 2026-12-13; the totals read off the fitted structure, with `DISTORTION_LATTICE_SHIFTED`, as PR #2011 (`a8193e957`), 2026-12-14, and its message glossed as PR #2222 (`e16325a43`), 2026-12-20; a test's Howard & Stokes 1998 credit narrowed to the tilt children as PR #2226 (`e2dbf130e`), 2026-12-20; #1533's follow-up 4, a public inverse of `metric.child_metric` (`metric.strain_amplitudes`), as PR #2225 (`97de64548`), 2026-12-20; C4b (the verdict) remains
+Milestone: magnetic · Status: 🔄 2026-12-25 — the block tests' refits run at the tested fit's settings, merged from outside as PR #2647 (`60d452945`); #1998's follow-ups merged from outside as PR #2275 (`34159f957`); C1's mode basis (PR #950) and C2's `distortion_candidates` (PR #996) landed from outside, on C0a #842 and C0b #889, with #1002's `primary` fix (PR #1022); task 2 is next; chunk 4's first half (`RefinementResult.distortion_totals`) merged from outside as PR #1238 (`4a93e858`); `distortion_candidates` states a centred parent's children instead of raising, from outside as PR #1275 (`c1bc1975`, #1247); #996's follow-ups (refusals beside the answer) merged as PR #1135 (`f2ca3bc9`); C3a's mode-amplitude block merged as PR #1107 (`e016f187`); C2's derived cell (`Phase.parent_cell`) merged from outside as PR #1108 through #1528 (`8764de9e`), 2026-11-10; C3b's candidate route merged from outside as PR #1533 (`2545fdfd2`), 2026-12-03; the block tests' records (pre-restart rows, statuses, untested list, reduced-child retest, collinearity) merged from outside as PR #1916 (`45e87c26a`), 2026-12-05; the stated parent cell as the amplitude reference merged from outside as PR #2024 (`a05d5cad3`), and a centred parent's smaller child stated as PR #2046 (`f7cc67329`, #2026), 2026-12-07; a complex irrep checked against a printed AMPLIMODES table as PR #2008 (`dde20c7f9`), 2026-12-05; one pairing with its margin as PR #1998 (`1dc7d769b`) and `DistortionTotal.driving` renamed `primary` as PR #2058 (`fd9a5f4d9`, #2020), 2026-12-13; the totals read off the fitted structure, with `DISTORTION_LATTICE_SHIFTED`, as PR #2011 (`a8193e957`), 2026-12-14, and its message glossed as PR #2222 (`e16325a43`), 2026-12-20; a test's Howard & Stokes 1998 credit narrowed to the tilt children as PR #2226 (`e2dbf130e`), 2026-12-20; #1533's follow-up 4, a public inverse of `metric.child_metric` (`metric.strain_amplitudes`), as PR #2225 (`97de64548`), 2026-12-20; C4b (the verdict) remains
 Depends on: 1418 (the mode vectors: irreps, projection, isotropy subgroups);
 1327 soft (the operator-list phase both would share)
 Priority: P2 2026-12-05 — was P3: 1418's mode vectors landed (C1, PR #950), so this line's own "P2 when they land" applies; and #2026 is a raise that costs every double-perovskite user a workaround (`mode_amplitudes` with the fit's covariance), the rubric's P2 row
@@ -161,6 +161,15 @@ the transposed rotation set is a group too and passes any dimension count.
 
 ### Inherited
 
+- **2026-12-27, from the issue triage (#2641, a false refusal): `fit` refuses a model whose mode amplitudes put an atom
+  1·10⁻⁴ to 4·10⁻⁴ from a special position.** Reproduced at `c00d000f8d` (Windows, `[dev]`) on the LaMnO₃ statement of
+  `tests/test_displacive_statement.py`, with `mccusker_structural`. `set_values` on one amplitude moved O4 to
+  y = 0.2501, 0.25027 and 0.2504. Each was stored as 0.25, and `fit` raised `ValueError`. At 0.25001, 0.2506 and 0.251 the fit ran.
+  The message tells the caller to set the amplitudes, which they had just done.
+  *Cause.* `Refinement._merge_twins` moves a site onto a special position within `TWIN_COORD_TOL` (5·10⁻⁴), and it
+  does so for a site whose coordinates come from its modes. The parameter table then finds that the coordinate
+  and the amplitudes disagree. The reporter proposes to leave a mode-placed atom out of the merge (not built).
+  Who meets it: a search from random amplitudes (2 of 21,600 starts in the reporter's census). *The call is Mike's.*
 - **2026-12-23, ruled by Mike on
   [#1075](https://github.com/yue-here/rietx/issues/1075#issuecomment-7982896688): the distortion
   block test charges the block's own size, and its refits change too.** He builds it as his own PR
@@ -833,6 +842,19 @@ the reporter's fork.
       *Source* lines; Part 1 chapter.
 - [ ] Tests, including a synthetic zone-boundary superstructure whose
       published amplitude is recovered, with PNGs to `tests/output/`.
+- [ ] With a Pawley phase in the fit, find why a refit that frees nothing misses the fit's χ²
+      ([#2648](https://github.com/yue-here/rietx/issues/2648), found in PR #2647). Then ΔBIC is
+      compared with a χ² the refit reproduces. `Refinement.evaluate` misses it in the same way, so
+      the fault is wider than the block tests.
+  - *Mike's numbers, not re-run here* (four simulated SrTiO₃ children with no tilt and a weak
+    Pawley NaCl phase beside them): the fit's χ² was 3037.6, 3006.1, 3154.4 and 3011.5, and
+    `evaluate` gave 3048.8, 3005.7, 3168.6 and 3014.8. ΔBIC read +0.4 and +2.0 on two of them,
+    where −7 to −8 is right.
+  - *The issue's small case, re-run 2026-12-25* (CeO₂ and NaCl, Windows, Python 3.12): with both
+    phases Rietveld the two χ² agree to every printed digit. With NaCl fitted by Pawley the fit
+    read 4010.529 to 4010.626, by where W started, and `evaluate` 4010.524 to 4010.526. After
+    the same stage ran twice the two agree at 4010.524.
+  - *Cause not known.* Holding the Pawley phase's cell leaves the difference (Mike).
 
 ## Acceptance
 
@@ -864,6 +886,45 @@ every shipped fixture are bit-identical.
   `operator-list-basis`, as a reference implementation only.
 
 ## Handover log
+
+### 2026-12-25 — a block test refits under the settings of the fit it is read against (PR #2647)
+
+The test that asks whether a distortion is needed no longer reports a tilt that is not there after a
+fit with its own peak windows or restraint weight. It holds the distortion at 0, refits, and compares
+the two χ². The refit ran at the default windows and weight whatever the fit had used, and the
+difference was counted as the tilt's. Four kinds of fit were affected: another window width on the
+last stage, another restraint weight there, a closing stage asked for, and a magnetic width freed,
+which runs a closing stage unasked. A nuclear fit at the default settings gives the numbers it gave
+before.
+
+- *Done.* The test's three refits (block held, restart, reduced child) take the stage WP-2418's
+  `refit_stage` builds, in the one-stage `_RestartPlan` that `Refinement.evaluate` runs. They do
+  not take a coarse `ftol` or `lorentz_window_tol` from the fit's last stage. Neither enters how a χ²
+  is measured, and a restart has to finish what they left short of the minimum. PR #2629 left this
+  file to us.
+- *Measured* (simulated neutron patterns of SrTiO₃'s I 4/m c m child with no tilt, three seeds, macOS,
+  Python 3.12, on `main` `89a9936e1`). ΔBIC of the tilt, which should be about −ln N_eff:
+
+  | the fit's plan | before | after |
+  |---|---|---|
+  | `mccusker_structural` | −7.6 to −7.8 | the same |
+  | with `closing_window_tol=1e-3` | 58.9 to 106.3 | −7.4 to −7.8 |
+  | last stage `window_slack_deg=0.5` | 9.0 to 38.4 | −7.4 to −7.7 |
+  | last stage `window_slack_deg=3` | 53.8 to 109.8 | −7.4 to −7.8 |
+
+  With a restraint on one Biso and the last stage at `restraint_weight_scale=0`, one of the patterns
+  read +73.6 before and −7.7 after.
+
+  A real block stays found: LaMnO₃'s Γ child with planted modes and the closing stage read 115.8 to
+  118.4 before and 106.5 to 114.7 after. A refit that frees nothing now has the fit's own χ² to
+  1e-12 (`tests/test_distortion_block_machinery.py`). Ten default calls on four children give the
+  same numbers as before.
+- *Found, not changed.* With a Pawley phase fitted beside the child, a refit that frees nothing misses
+  the fit's χ² by up to 14, before and after this change, and `evaluate` misses it in the same way.
+  On two of four simulated patterns with no tilt, ΔBIC then read +0.4 and +2.0. The cause is not
+  known.
+- *Left.* `solve_magnetic` builds its reference fit with a bare stage too. That fix is a pull request
+  of its own, since the magnetic solver is being changed elsewhere. Task 2 is unchanged.
 
 ### 2026-12-23 — a parent whose atoms carry an irrep only as a translation is answered (#2509)
 

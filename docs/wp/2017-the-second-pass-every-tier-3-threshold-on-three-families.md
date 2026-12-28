@@ -1,6 +1,6 @@
 # WP-2017 — The second pass: every surviving tier-3 threshold measured on three families
 
-Milestone: generality · Status: 🔄 2026-12-20 — the list and group A landed (PR #1428); group A's hard starts and H in #1494; group G measured in #1577, unreached on real trace phases; group C measured in #1577, four of its seven constants unreachable from a fit; groups D, E and F measured in #1577, D's layouts agreeing to the noise floor, E's angle half over its threshold at ftol 1e-3, F's knot step not inert on a real hump; group D re-measured in #2415 on three joint families, one answer, its switch now answer-invariant; group I measured in #1577, no old position bound binding on three flat plates; group J measured in #1577, Pawley's line ratio agreeing with Rietveld's and Le Bail's not; group L measured in #1577, no magnetic-solve count changing a conclusion; group M measured in #1577, both starts invariant only behind the closing stage; group N measured in #1577, two hand rows holding and tested, two not; group Q measured in #1577, #1569's held-SNIP bias repeated on its synthetic and in direction on SRM 1976a and FAP; group O measured in #1577, the interval's five constants inside their domain but for the growth's overshoot and the fraction grid's three past the bar on its one graded case; group P measured in #1577, the stale-window warning silent on three runaways whose stale stages were intermediate, the other three window rows holding where their evidence said; group R measured in #1577, the width twin hold binding a specimen width on its floor on four multi-phase families and no real Y reaching the floor it lost; group S read in #1577, one of its three citations checked and supporting, and read again in #2435, whose sphere constant 0.892 this PR takes; B's column cut measured in #1577, the path moving two of three Pawley families past the bar; K's harness and thinned family in #1577; questions to the maintainer; 1 group open
+Milestone: generality · Status: 🔄 2026-12-26 — the list and group A landed (PR #1428); group A's hard starts and H in #1494; group G measured in #1577, unreached on real trace phases; group C measured in #1577, four of its seven constants unreachable from a fit; groups D, E and F measured in #1577, D's layouts agreeing to the noise floor, E's angle half over its threshold at ftol 1e-3, F's knot step not inert on a real hump; group D re-measured in #2415 on three joint families, one answer, its switch now answer-invariant; group I measured in #1577, no old position bound binding on three flat plates; group J measured in #1577, Pawley's line ratio agreeing with Rietveld's and Le Bail's not; group L measured in #1577, no magnetic-solve count changing a conclusion; group M measured in #1577, both starts invariant only behind the closing stage; group N measured in #1577, two hand rows holding and tested, two not; group Q measured in #1577, #1569's held-SNIP bias repeated on its synthetic and in direction on SRM 1976a and FAP; group O measured in #1577, the interval's five constants inside their domain but for the growth's overshoot and the fraction grid's three past the bar on its one graded case; group P measured in #1577, the stale-window warning silent on three runaways whose stale stages were intermediate, the other three window rows holding where their evidence said; group R measured in #1577, the width twin hold binding a specimen width on its floor on four multi-phase families and no real Y reaching the floor it lost; group S read in #1577, one of its three citations checked and supporting, and read again in #2435, whose sphere constant 0.892 this PR takes; B's column cut measured in #1577, the path moving two of three Pawley families past the bar; K's harness and thinned family in #1577; every row of ours sorted and the owed ones measured on the default fit (2026-12-26); two briefs with the maintainer and 103 rows with Mike open
 Track: The audits
 Depends on: 2002
 Priority: P2 2026-10-23 — 2002 closed with the width twin hold; the evidence every tier-3 approval in the single-fit audit was granted on the promise of, now with 2002's two owed domain tests
@@ -42,7 +42,7 @@ both phrases for the list). They group by the fits they share (§ The list, 19 g
   peak width off its database cell, whose scale reads under 3σ and whose held cell keeps
   it there.
 - **The cell window** (`CELL_WINDOW_*`, tier 3 since 2026-10-20): count the stages where it
-  binds; if none, remove it from single fits (B8's ruling).
+  binds; if none, remove it from single fits (B8's ruling). None did; removed 2026-12-24, from joint fits too.
 - **The position bounds' removal** (2026-10-20). One family, 11-BM NAC, where the bound
   acted as a prior that held. Owed: a flat-plate lab family with zero and displacement
   free over a narrow range.
@@ -97,17 +97,17 @@ different laboratory, instrument and material:
 | B. Bounded step | `lm._POLISH_FEASIBLE`, `_POLISH_STATIONARY`, `BVLS_MAX_COLUMNS` | each side | Stephens fits on qarr brucite and corundum and one more; FAP Pawley for the column cut | the two `_POLISH_*` constants closed at tier 3 on the rare-feature clause (2026-11-17), no further family owed; `BVLS_MAX_COLUMNS` measured 2026-11-19 (Q4): FAP, NAC and cpd-1a either side of the cut, the path moving FAP's and cpd-1a's c 1.27 and 1.19 plain esd, NAC unmoved; re-measured 2026-12-23 on smaller solves (WP-2315): the two paths agree within 0.063 plain esd on all three |
 | C. BCCG | `bccg._CONVERGED_FRACTION`, `_CONVERGED_RUNS`, `_SMALL_FACTOR`, `_SMALL_RUNS`, `_CAUCHY_ARMIJO`, `_PCG_TOL`, `_PCG_BUDGET_PER_VARIABLE` | each side | Pawley on `fap`, `nac` and `cpd1a` | measured 2026-11-16: four read only in an uncalled `bccg.solve`; `_PCG_TOL` at 1e-8 fails silently on FAP; cpd-1a never past the cut; re-measured 2026-12-23 (WP-2315's smaller solves): FAP alone passes the cut and 1e-8 is bit-identical to 1e-10 there |
 | D. Blocked solve | `blocked.DENSE_JACOBIAN_MAX_BYTES` | forced each way | ~~the four~~ three joint fits: PbSO4 X-ray + neutron, the 11-BM CuCr₂O₄ ramp, the synthetic LaB₆ ramp (re-chosen 2026-12-20 before running: only a joint fit reads it) | measured 2026-12-20: one answer, worst 2.9e-5 esd; `invariant` (`2017-batch/group_d_summary.md`) |
-| E. TRF | `least_squares.GTOL`, `XTOL`, `staged.BOUND_HIT_COS_MIN`, `BOUND_HIT_ESD_FRAC` | 1e-8 against 1e-12; the 32-case bound table on a third family | `cpd1a`, corundum Stephens, 11-BM Si SRM 640c | measured 2026-11-16: `GTOL` unreached, `XTOL` on one family; bound cases all fired, the angle half over its threshold at ftol 1e-3 |
+| E. TRF | `least_squares.GTOL`, `XTOL`, `staged.BOUND_HIT_COS_MIN`, `BOUND_HIT_ESD_FRAC` | 1e-8 against 1e-12; the 32-case bound table on a third family | `cpd1a`, corundum Stephens, 11-BM Si SRM 640c | measured 2026-11-16: `GTOL` unreached, `XTOL` on one family; bound cases all fired, the angle half over its threshold at ftol 1e-3; closed 2026-12-24: `GTOL` removed (TRF's gradient test switched off, no answer moved), `XTOL` tier 3 on a synthetic case that reaches it |
 | F. Background pick | `auto.HUMP_TRIGGER`, `AIR_SCATTER_TRIGGER`, `_KNOT_STEP_HUMPY_DEG`, `_KNOT_STEP_SMOOTH_DEG` | near the trigger, each way | the Kapton capillary for a real hump, qarr's weighed mixtures for air | measured 2026-11-16: on Si's Kapton hump 8° knots move Biso 3.0 esd from the measured blank; air flips ≤ 0.17 esd (≤ 0.56 in the 2026-12-23 re-run, whose Si arm frees the air term); a second real hump 2026-11-19: 11-BM LaB₆ + cBN scores 0.048 (0.028 over its fit range), 8° knots move X and Y 1.6-1.8 esd from the measured blank, 3° within 0.41 |
 | G. Absent phase | `plan.PHASE_SUPPORT_SIGMA`, its two defaults | 1σ, 3σ, off | a weighed trace phase (the cpd-1 suite), CuO on the CuCr₂O₄ ramp started one FWHM off, cpd-1a with zircon declared | measured 2026-11-16: unreached on real trace phases, acts on zircon alone; B1.1's case not produced; 2026-11-19 at 2 and 3 FWHM, NAC as the third family and a phase under 1 wt %: B1.1 reached in one intermediate stage on cpd-1a, released at the answer, no answer decided by the value |
-| H. Cell window | `vector.CELL_WINDOW_FRACTION`, `_ANGLE_DEG`, `_PAD_A` | count the stages where it binds | every fit of groups A and G | group A's 298 fits counted 2026-11-09: binds in none; group G's owed |
+| H. Cell window | `vector.CELL_WINDOW_FRACTION`, `_ANGLE_DEG`, `_PAD_A` | count the stages where it binds | every fit of groups A and G | group A's 298 fits counted 2026-11-09: binds in none; closed 2026-12-24: group G's 55 fits and its ramp bind in none either, nor does a joint fit, so the window and its constants are removed (B8) |
 | I. Position bounds | their removal, 2026-10-20 | free over a narrow range | lab flat plate: `fap`, `lab6`, SRM 1976a | measured 2026-11-16: no old bound binds on the three, bounded and free agree to 5e-6 esd; freeing the zero walks the cell 48-1000 ppm, past three esds on three of six |
 | J. Refined lines | Le Bail and Pawley Kα2/Kα1 | second standard, tabulated ratio | SRM 660c, SRM 1976a, FAP | measured 2026-11-16: Pawley within 0.34σ of Rietveld on all three; Le Bail 1.9σ and 2.8σ low on FAP and SRM 1976a; no tabulated reference for a fitted doublet weight |
 | K. Far from data | `refine.MODEL_FAR_FROM_DATA_RWP` | both directions; Rwp beside background-subtracted Rwp and Rwp/Rexp | WP-2086's reach table; a sparse-count family | measured 2026-11-19: the reach harness and the thinned family in the tree, the row's test pinning α between the correct fits' largest p and the collapses' smallest; 2026-12-09: a blank frame in a series now reads `MODEL_FAR_FROM_DATA` at `error` level, so the ladder climbs one cold rung for it and quarantines it (`SEQUENTIAL_UNRECOVERED`), where the Rwp > 0.8 bar let it seed its successor; settled as intended, `test_sequential.py`'s blank-frame test asserts it; 2026-12-23: partial captures above Rwp 0.8 can read usable in a series, and Pawley and Le Bail can flag a very weak correct phase |
 | L. Magnetic solve | `magnetic.SOLVE_MINIMUM_RTOL` (since replaced by `SOLVE_MINIMUM_MODULUS_SIGMA`, #1726), `SOLVE_TOP_K`, `SOLVE_K_TRIALS` | each side | the rare-feature clause: Ba₂FeSbSe₅, Cr₂WO₆, LaMnO₃ | measured 2026-11-16: no arm changed a conclusion; `SOLVE_MINIMUM_RTOL` unreached; `SOLVE_K_TRIALS` reached on Ba₂FeSbSe₅ only |
 | M. Starts | `structure.BISO_SEED`, `instrument.HARMONIC_WEIGHT_SEED` | the two starts with `closing_window_tol=None` | the four; the synthetic neutron corundum | measured 2026-11-16: both starts invariant only behind the closing stage; without it the Biso start moves FAP and LaB₆ 0.12 and 0.20 esd, the harmonic seed 0.26-1.44 on its one synthetic family |
 | N. Hand rows | Le Bail and Pawley intensity seed, `refine._FLAT_AXIS_TEST_DIRECTIONS`, `arpls`'s `max_iter` and `tol`, `vector.FLOOR_SEEDS` | a test for each claim of invariance | named by each test | measured 2026-11-16: the intensity seed and the flat-axis pair hold, now tested; arPLS picks unmoved but its stop unconverged on SRM 660c; `FLOOR_SEEDS` sets floor-row esds on cpd-1a |
-| O. Domain tests | `interval.PARAMETER_INTERVAL_*` (five), `fraction.FRACTION_PROFILE_FWHM_MIN`, `_N_FWHM`, `_FWHM_MAX_SPAN` | state a domain, then 0.1 σ of a point and 0.1 esd | the two-site Pnma fixtures; `fap`, `cpd1a` | measured 2026-11-16: the interval's five inside their domain but `BRACKET_GROWTH` 3 (0.52 half-widths), `MAX_REFITS` unreached; the fraction grid graded on one synthetic case, past the bar on every arm; cpd-1a's profiles not on the fit's model |
+| O. Domain tests | `interval.PARAMETER_INTERVAL_*` (five), `fraction.FRACTION_PROFILE_FWHM_MIN`, `_N_FWHM`, `_FWHM_MAX_SPAN` | state a domain, then 0.1 σ of a point and 0.1 esd | the two-site Pnma fixtures; `fap`, `cpd1a` | measured 2026-11-16: the interval's five inside their domain but `BRACKET_GROWTH` 3 (0.52 half-widths), `MAX_REFITS` unreached; 2026-12-24: the walk no longer depends on its far probe, and `XTOL`, `CHI2_TOL` and `MAX_REFITS` are tier 1 on `tests/test_parameter_interval.py`'s domain tests, `BRACKET_GROWTH` tier 3 where a side has several crossings, `SETTLE_RUNS` no longer read by an interval; the fraction grid was past the bar on every arm on one synthetic case; 2026-12-24: the profile now solves its ends and follows its dips, and `N_FWHM` and `FWHM_MIN` move no end past 0.003 esd on ten synthetic fits; all three stay tier 3, the first two for want of a second family that can grade them, `FWHM_MAX_SPAN` on a case that fails |
 | P. Window numerics | `forward.AXIAL_SIZING_FLOOR`, `REFLECTION_MARGIN_DEG`, `STAGE_WINDOWS_STALE`, `report.NOMINAL_AXIAL_APERTURE` | each side | the four; a second and third family that runs away | measured 2026-11-16: the floor ≤ 0.0095 esd behind the closing stage but for LaB₆'s two minima; a final polish at any margin ≤ 0.057 esd; `STAGE_WINDOWS_STALE` silent on three +3 % runaways, stale only on intermediate stages; the nominal aperture fires only below each family's own |
 | Q. Le Bail passes | `refine.LEBAIL_CONVERGED_REL`, `StageSpec:lebail_tol`, `report.schemas.LEBAIL_GAP_CYCLES` | each side | LaB₆ + cBN, `fap`, `cpd1a` | measured 2026-11-16: `LEBAIL_CONVERGED_REL` reached on none; `lebail_tol` moves cpd-1a 0.8 esd either side (0 on all three since WP-2316, re-run 2026-12-23); the gap not at its fixed point at 5 cycles on FAP and cpd-1a (`LEBAIL_GAP_CYCLES` removed by WP-2004 on 2026-12-23); the held SNIP (#1569) 8.8 esd high on its synthetic |
 | R. Width terms | `StageResult.width_twins_held`, `ProfileTCHZ:y` unfloored | the hold, none, the specimen side; Y ≥ 0; LM and TRF | LaB₆ + cBN, cpd-1a, 11-BM NAC, CuCr₂O₄ + CuO; the four; brucite, corundum | measured 2026-11-17: the hold binds a specimen width on its floor in every family, unheld Rwp lower and rows move up to 9.73 esd; no real Y reaches 0; nothing reaches ±180 under LM or TRF |
@@ -747,6 +747,17 @@ and have no free factor to measure, so this file's old list named them without c
   bound, `a` has no esd, Rwp does not move (0.143581 in both fits), and `ROUGHNESS_UNCONSTRAINED`
   fires. That is what the test asserts, so the mark is stale and should go, once a macOS run shows
   the same values.
+  *Closed 2026-12-24: the mark is gone.* The walk was a matter of rounding. At `89670a771`, which set
+  the mark, scaling the starting phase scale by between 1e-14 and 1 % sent the fit to one of three ends,
+  the walk among them (Windows, `[dev]`; the nominal start did not walk there, as it did on macOS).
+  Two changes removed the choice, each found by bisecting main's merges. `09c794b8d` (WP-1955, the
+  exact column for an aperture at zero, where corundum's S/L sits) ended the walk. `1904b6108`
+  (WP-2412, no step for a zero column) stopped `a` from landing on 0 or 1 by chance. Now eight starts
+  scaled by up to 1 % all end at `b` = 0 and `a` = 0.927, with the compiled kernels and without.
+  Roughness buys 2e-8 in Rwp against the test's bar of 5e-4. The walk's end is still a minimum, 5.6e-4
+  lower in Rwp: a start at `a` = 0.05, 0.3 or 0.8 with `b` seeded at 1.0 reaches it. So the test
+  covers its own start only, and its comment says so. macOS was not run on this tree. It passed
+  there on 2026-11-28, after the first change and before the second.
 - **From WP-2317 / WP-2316 (2026-11-27): group Q's `lebail_tol` has a cost
   measured on a large cell.**
   - On a synthetic large cell (899 / 1 601 reflections, Cu Kα), a Le
@@ -843,11 +854,11 @@ and have no free factor to measure, so this file's old list named them without c
       either side, grouped by the fits they share, written to a table in this file.
 - [x] Per group, the three families and the reference each is measured against, chosen
       before running (a family chosen after seeing its answer is not evidence).
-- [ ] Run each group; per row, the answer either side of the threshold and the reference
+- [x] Run each group; per row, the answer either side of the threshold and the reference
       distance, with obs/calc/diff PNGs to `tests/output/` for each refit used.
-- [ ] Each row's evidence line updated; a row a test now bounds moves to tier 1 or
+- [x] Each row's evidence line updated; a row a test now bounds moves to tier 1 or
       `invariant` with the test named; a row that fails goes to a batch for the maintainer.
-- [ ] Tell a blank frame with structure from a phase whose peaks missed (from WP-2086,
+- [x] Tell a blank frame with structure from a phase whose peaks missed (from WP-2086,
       PR #1406). *Moved 2026-12-09 to WP-2003's `### Inherited`, after WP-2081 closed without it.* WP-2086 holds the instrument on a frame where every phase reads unseen
       only when the residual is noise: Durbin-Watson d ≥ Q, Hill & Flack's (1987) 0.1 %
       point. Q is 1.91 at 4200 channels and 1.96 at 21 001. Fourteen blank frames with
@@ -869,7 +880,20 @@ and have no free factor to measure, so this file's old list named them without c
       one fixture set: no real blank frame has yet been seen to pass the check, and the one
       real frame here is from 11-BM. The threshold and anything the reader sees are the
       maintainer's calls.
-- [ ] The batch, in the register of `~/.claude/CLAUDE.md`, if any row failed.
+      *Closed 2026-12-26 with nothing built (settled by Claude under Rule 1's third kind, checked
+      blind).* A verdict is not rietx's to give: a real blank can carry holder or ice lines. The
+      caller has two numbers. Durbin-Watson d overlaps between the kinds. The count of positive
+      `FitReport.residual_peaks` read 1 on nine blank frames, one of them real, and 13 to 59 on
+      fourteen missed phases (`docs/wp/2017-batch/pass_20261226_blank_summary.md`). It is a number
+      to read and no test. `PHASE_UNCONSTRAINED` already sends the reader to look for peaks that
+      no phase explains. Still open to a reader: a zero shift refined on such a frame carries an
+      esd as a measurement does.
+- [ ] The batch, in the register of `~/.claude/CLAUDE.md`, if any row failed. *Two briefs went to
+      the maintainer (2026-12-26 entry): the knot spacing, and three pieces no fit needs. The second
+      is answered, "yes to removals", and built. `ARPLS_DW_FLOOR` stays, since the public
+      `select_arpls_lambda` uses it.*
+- [ ] The 103 rows of indexing, magnetic, time-of-flight and distortion-mode work, which are
+      Mike's to judge (`docs/wp/2017-batch/pass_20261226_rows.md` § Mike's).
 
 ## Acceptance
 
@@ -889,6 +913,238 @@ No row this WP lists still names the second pass as owed.
 - PR #1050's second read of the batch (Mike Gaultois, 2026-10-20).
 
 ## Handover log
+
+### 2026-12-27 — auto_background picks nothing for a P-spline (ghostshift runner)
+
+Yue, 2026-12-27, of the list of judgements rietx could drop: "10-13: drop them." Item 12.
+`auto_background` puts a knot every 3° on every pattern and declares no air-scatter term.
+This replaces Yue's rulings of 2026-10-20 and 2026-11-16 (decision 9), which kept the pick.
+`HUMP_TRIGGER`, `AIR_SCATTER_TRIGGER`, the 8° step, `AIR_GAIN_CHEBYSHEV_TERMS`, `amorphous_hump_score` and `air_scatter_gain` are gone.
+Not tested on neutron data or on very broad peaks.
+`2017-batch/always_3_20261227_summary.md` has the measurement.
+Settled by Claude: `diagnostics=`, `wavelength=` and `source=` leave the call, because they reached only `diagnose`, which the verb no longer runs. The alternative was to keep three arguments that do nothing.
+
+### 2026-12-26 — every tier-3 row sorted, and the owed ones measured on today's code (ghostshift runner)
+
+The table has 332 tier-3 rows. 229 are ours and 103 are Mike's.
+Of ours, one has no value beside the shipped one tried on real data.
+No value, tier or approval changed. Branch `wp2017-1226`, no PR.
+
+| Pile | Rows |
+|---|---|
+| Measured, and still true | 129 |
+| Measured on code that has changed, and measured again now | 36 |
+| Never measured | 32, of which 31 now are |
+| Off by default, so no pass is owed | 32 |
+| Mike's | 103 |
+
+The sorting is by hand, with a reason per group, in `docs/wp/2017-batch/pass_20261226_rows.md`.
+Of the 129, 31 rest on fewer than three families, because the tree holds no third.
+
+- **What was run.** Each number was halved and doubled in the source, with one process per value.
+  A default fit has had no closing stage since WP-2222, and the November groups measured behind one.
+  The families are SRM 660c, FAP, cpd-1a and 11-BM NAC, all development data, plus 11-BM patterns in Kapton for the background.
+  The summaries are `pass_20261226*_summary.md`. Evidence lines carry the numbers and say Claude measured them.
+- **One number fails: the knot trigger.** `auto_background` takes 8° knots where the pattern scores at or under 0.05 for a hump, and 3° elsewhere.
+  Four 11-BM patterns have a measured empty capillary. 3° lands nearer it on all four, and the trigger picks 8° on three of them.
+  The largest move of a row that is no background coefficient is 0.8, 0.3, 1.2 and 0.7 plain esd at 3°, against 4.5, 1.4, 5.1 and 2.1 at 8°.
+  Removing the trigger changes a default the maintainer ruled on (2026-11-16), so it is a brief.
+- **Numbers past the bar of 0.1 plain esd that stay.**
+  - The windows' area and least width move a default fit by up to 2.8. The ruling of 2026-11-19 (WP-2222) accepts that error.
+  - `PAWLEY_OFF_DATA_LAMBDA` moves the c axis of corundum, 1.15 wt % of cpd-1a, by 1.2 and 1.4. Its evidence, its grounds and the comment in `forward.py` now say so, and WP-2228 has the case.
+  - `BISO_SEED` moves SRM 660c and FAP by up to 0.17 and 0.12, and cpd-1a's fluorite strain width by 8.1. Weight fractions move by at most 0.05 wt %.
+  - `AXIAL_SIZING_FLOOR` passes it at both values, by 0.2 and 0.27. `NODES_PER_FWHM`, `SKIP_EXTENT_FWHM_RATIO`, `WINDOW_MOVE_FWHM` and `PAWLEY_OVERLAP_FWHM_FRAC` pass it at one value each, always the coarser, by 0.31 to 1.2.
+    The last is the windows again: at 1.0 the final stage is solved a second time on fresh ones (`pass_20261226_checks_summary.md`).
+  - The background's other numbers move Si, FAP or NAC by 0.29 to 1.6 where they move a score over a trigger. `_KNOT_STEP_HUMPY_DEG` moves Si 2.6 at 6°. `PSPLINE_LAMBDA_SMOOTH` moves Si's size by up to 0.59. Weight fractions move by at most 0.05 wt %.
+  - `CHEBYSHEV_MAX_ORDER` and `DW_STOP` act only on `kind="chebyshev"`. The cap is reached on four of five patterns and moves up to 3.0. No measurement picks another cap: Si's size is nearest its blank value at 8, one family.
+- **From nine starts far from the answer** no value of a solver number changes which starts reach it. Four do and five do not.
+- **The report's gates move no fitted number.** They trade silence against length. `MIN_REGION_CHI2_RED` at 3 reads slightly better than at 1.5, which development data cannot decide. At half and twice `MATURITY_MAX_RWP` the planted cause is about a quarter of the entries, as it is now.
+- **The Kβ screen holds on real lines.** On FAP a made-up wavelength reaches its bar of 5. The row had said none does.
+- **A blank frame against a missed phase: closed with nothing built** (§ Tasks).
+
+*The `generality-review` agent read the table.* It found the copied numbers right, and eleven sentences too strong or one-sided. It found six rows whose older text the new numbers contradict. All are corrected in the text, with no approval touched.
+The two knot steps' approval of 2026-10-20 rests on a sentence NAC now refutes, so brief 1 covers them too.
+`PAWLEY_OVERLAP_FWHM_FRAC` was already waiting for a re-approval (WP-2062), and its row now carries the 1.2 esd and its cause.
+
+*A second reading, on the stack `2026-12-26-c4aacd-24`.* The same agent read the corrected rows again and named eleven more places.
+The four node-count rows contradicted themselves on which fits have a closing stage. 34 Pawley rows listed SRM 660c, which has no Pawley fit in the pass.
+The ghost rows now say which of the 18 patterns reach the bar, from the raw run. All are corrected, and it passed them. No value, tier or approval changed.
+
+*Settled by Claude, checked blind by the `decision-check` agent, which agreed on all four and corrected the wording of three.*
+
+- The blank-frame box closes on fields that exist, under Rule 1's third kind. The alternative was a threshold on the peak count.
+- `PAWLEY_OFF_DATA_LAMBDA` stays at 1. No ridge lets such an intensity run to 1e8. Dropping the reflections leaves their tails unmodelled.
+- `BISO_SEED` stays at 0.5. Another start leaves another trace, and a tighter ending is what WP-2222 ruled out.
+- Solver rows that no fit used stay at tier 3 and say so, under the ruling of 2026-11-05.
+
+**Next.**
+
+1. The maintainer's answer on brief 1: always 3° knots. Brief 2 is answered, "yes to removals" (2026-12-26, below).
+2. Mike's 103 rows.
+3. `CELL_SAFETY_PAD_A` waited for an approval. It is removed (2026-12-26, below).
+
+### 2026-12-25 (3rd session) — a fraction profile is measured to its end, and the give-up window stays at 100 (ghostshift runner)
+
+Nothing in the code changed. Two calls on `profile_fraction` that the two sessions below left open are settled by Claude, on a blind reading by the `decision-check` agent.
+Branch `slow-refit-1225c`, off `slow-refit-1225b`, merged into stack 14.
+
+- **A profile goes on measuring its range after a refit beats the fit by more than the cut.** Settled under Rule 1 and Rule 5 *Convention*: carry on, flag it with `fit_admissible`, report.
+  The shift lead first picked "finish the coarse grid, and solve no end", to save corundum 11 of its 27 minutes. The checker picked doing nothing, and a measurement on the guide's first NAC + CaF₂ profile reversed the lead's pick.
+  - That profile pins a strain width the fit never freed. The better refit there means a missing parameter, and the range is right: 1.548-1.624 wt %, against 1.552-1.623 once the width is freed.
+  - With the ends left unsolved it reads 1.599 to 1.599 wt %, which is the collapsed range the 24 December change removed. It saves 3 of 9 seconds.
+  - The grid alone does not see the lower minimum at all, and reads `fit_admissible` True.
+  - `profile_interval` does not stop early either. It walks both sides to the end, and the magnetic caller then withholds a modulus's interval.
+  - Alternatives: stop at the first better refit, with no range; finish the coarse grid; do that only where the pinned width was free in the fit, which serves one mixture; return the range as `None`.
+- **The give-up window stays at 100, the slow-descent rule's.** Settled under Rule 5 *Arithmetic accuracy* and *Direction*. A shorter one can drop a width the pattern admits, and on corundum 20 does so more often.
+  Alternatives: a window of 20 for these refits, 6 to 7 minutes faster on fluorite and 4 on zincite; no rule at all; an argument for the caller.
+- *Open, for the maintainer.* Where a refit beats the fit, `QPA_FRACTION_RANGE` advises reading it as an unmodelled background. In the guide's case the remedy is to free the width. He ruled that wording on 2026-11-17, so it stands.
+
+### 2026-12-25 (2nd session) — corundum's profile, and refits that could not change the answer (ghostshift runner)
+
+`profile_fraction` on cpd-1a's corundum now finishes in 27 minutes. It took 39 before the two sessions, and over an hour after the first.
+Branch `slow-refit-1225b`, off `slow-refit-1225`, no PR. No audit row waits for approval.
+
+- *What slowed corundum.* Six widths on each of two axes, with one change switched off at a time.
+  The 0.01 esd stop costs nothing and the give-up saves time. The start rule costs a fifth on one axis and nothing on the other.
+  Keeping the fit's holds is what costs (Q30, settled). Refits took 403 s with them and 214 s without on `lor_size`, and 113 s and 88 s on `gauss_strain`.
+  Corundum's cell runs away while the phase is a hump under the background, and the cell reset puts it back.
+  The second solve then starts about 2·10⁵ up in χ² and takes 100-400 evaluations. Before, the collapse rule held the whole phase and the second solve took 3-12.
+  The holds stay, since without them the profile is of another model.
+- *The give-up has no number of its own now.* `_REACH_WINDOW` = 20 is gone, and `ProfileStop.out_of_reach` reads the slow-descent rule's approved window of 100.
+  Two forms with no window were tried and left (`out_of_reach`'s docstring). No rule at all took 1241 s on zincite, against 729 s at 100 and 429 s at 20.
+- *Refits that could not change the reported range are not made.* An end is solved only while it could widen the range by 0.25 % of itself, the farthest first.
+  A dip that is already admissible is followed only while it could lower the lowest χ². How far an end could still reach is an estimate from the last two admissible widths, so it is a guess where the profile bends sharply.
+- *Before and after.* Machine shared, one BLAS thread. "First session" is 94cc60f73. "At 20" is this code with the old window.
+
+  | Profile | Base | First session | Now | At 20 | Range now, wt % |
+  |---|---|---|---|---|---|
+  | cpd-1a corundum | 160 refits, 2354 s | 142, 3610 s, unfinished | 101, 1645 s | 99, 1801 s | 51.3-98.3, `fit_admissible` False |
+  | cpd-1a fluorite | 33, 2399 s, unfinished | 63, 534 s | 61, 890 s | 61, 494 s | 94.863-94.978 |
+  | cpd-1a zincite | 133, 2594 s | 60, 542 s | 58, 721 s | 58, 503 s | 3.266-3.453 |
+  | NAC + CaF₂ guide, first | 31 | 26, 14 s | 23, 13 s | | 1.5479-1.6239 |
+  | the same, width freed | 20 | 19, 11 s | 19, 12 s | | 1.5524-1.6227 |
+  | two-basin fixture | 17 | 17, 4 s | 12, 3 s | | 0.9298-77.064 |
+  | control fixture | 18 | 18, 4 s | 18, 4 s | | 3.0920-4.1572 |
+
+  Every end but corundum's equals the first session's to all stored digits, so 0 esd. Zincite and fluorite are slower than after the first session, and that is the price of the wider window.
+  Corundum's range depends on the path: 52.1-93.8 at the window of 20, 51.0-68.2 on the base. None of them is a range of the fraction.
+- *What a user gets when a lower minimum turns up.* The range, `excess`, how far below the fit χ² went, and the advice to read it as unmodelled background and fix the model.
+  The next step is to free the width or fix the background, refit and profile again, as the NAC + CaF₂ guide does. Nothing reported changed.
+- *A point's `status` now reads `chi2_out_of_reach`* where a refit was given up, so `max_iter` is a spent budget alone. It is an open string field, and the value is the solver's own word.
+  `FractionProfile`'s docstring and the manual say that a dip is skipped on an estimated slope and how to find one in `points`.
+- *The generality judge* read both constants and answered `holds` on each at tier 3, with corrections to the wording, which are in. `FRACTION_PROFILE_STOP_ESD` is approved `checked`, settled by Claude under Rule 5.
+  On `_REACH_WINDOW` it differed from the earlier judge about whether the row was the maintainer's to approve. The constant was deleted instead.
+  It also found that the four synthetic fits never give a refit up, so they were no evidence for that rule. The test no longer claims it.
+- *Tests.* The interval, fraction, QPA and co-sited files with their slow rows, 240 passed; the audit, docs, manual, help, skill, solver and tree-wide files, green (`[dev]`, Windows). No full suite.
+
+### 2026-12-25 — a fraction profile's slow refits (ghostshift runner)
+
+`profile_fraction` spent most of its time on refits that could not change its answer.
+Those refits now stop, and zincite's profile on cpd-1a takes 9 minutes where it took 43. Corundum's got slower, by at least half.
+Branch `slow-refit-1225`, off `constants-1224`, no PR.
+Two audit rows wait for the maintainer's approval, so `tests/test_audit_table.py` is red on them.
+
+- *Where the time went on cpd-1a.* Thread contention was not it: one BLAS thread gives the same picture. Four causes:
+  - A refit ran to the solver's 1e-9 of χ², against a cut of 79. An ordinary refit had its χ² within 0.5 after 3 of about 17 evaluations.
+  - A width far too broad left χ² 10⁴ to 3·10⁵ above the cut and still falling, so the refit used its whole budget of 400.
+  - In such a refit S/L walked to 6.09. The axial quadrature then takes 624 nodes a reflection and one evaluation takes 6 s.
+    The next width started from that state. The base commit spent 1701 s on one fluorite refit.
+  - Dips in χ² thousands above the cut were followed to their bottoms.
+- *Q30, built.* The refits hold what the fit held. The fit holds the instrument's Y when every phase's strain is free.
+  Pinning one strain released Y, which went negative and cancelled the pin, so fluorite read one χ² at every strain up to 57°.
+  Zincite's and fluorite's "lower minimum", 94 below the fit, was this. Both profiles now read `fit_admissible` True.
+- *The stop* (`optimize.lm.ProfileStop`). A refit ends when the χ² still to fall could move the fraction by 0.01 of its esd,
+  read off the Gauss-Newton step as MINUIT reads it. It also ends when its last 20 evaluations say the rest of its budget cannot reach the cut.
+  `profile_interval` and the co-sited moment test pass the first test alone, at a thousandth of their cut. No fit uses either.
+  The other callers that refit in a loop use the shift test already, so they never had the 1e-9 tail.
+- *Starts.* Each grid width starts from the last refit that finished or came under the cut. Each refit of an end starts from an
+  admissible neighbour, never from a probe past the cut, for the reason Q28 gives. The two-basin fixture keeps both basins.
+- *Before and after* (one BLAS thread, machine shared; process seconds in brackets where both were timed):
+
+  | Profile | Refits | Time, s | Ends moved, esd |
+  |---|---|---|---|
+  | cpd-1a zincite | 133 → 60 | 2594 → 541 | see below |
+  | cpd-1a fluorite | not finished → 63 | 2399 for its first 33 refits → 534 | see below |
+  | cpd-1a corundum | 160 → 142 when stopped by hand | 2354 [2023] → 3610 [2996], unfinished | not evidence |
+  | NAC + CaF₂ guide, first profile | 31 → 26 | 45-59 [43-46] → 19-26 [19-23] | 0.003 |
+  | the same, width freed | 20 → 19 | 32-43 [29-31] → 13-18 [16-17] | 0.004 |
+  | two-basin fixture | 17 → 17 | 10-18 [8-10] → 5-9 [4-6] | 0.009 |
+  | control fixture | 18 → 18 | 11-14 [8-11] → 5-6 [4-5] | 0.0001 |
+
+  Zincite's old total is the previous runner's. Its and fluorite's old ends belong to profiles with Y loose, so the comparison
+  there is with this code at a stop 100 times finer and a window of 40: 0.001 and 0.004 esd.
+
+  An interval on the small LaB₆ fixture is no faster, and none of its 16 ends moves by 0.001 esd.
+- *Corundum is slower and its range is not evidence.* Its lowest minimum lies about 1900 in χ² below the fit, at 55-90 wt %
+  where the weighed value is 1.15, and it is rough. Refits there take 35-176 s, many of them two long solves because the
+  first ends on peak windows the second has to recompile. Its longest was 140 s before. Keeping
+  the fit's holds costs it the time (isolated in the next session, above). The profile found χ² 1907 below the
+  fit, and 1934 at the finer stop. It reads `fit_admissible` False either way. Ending a profile there is a question for the maintainer.
+- *The generality judge* read the branch. It agreed with tier 3 for `_REACH_WINDOW`, and found the evidence of all three new rows short. It found that the proof behind the
+  0.01 covers one basin, so that row is tier 3 with corundum as its failing case. It also found the start rule refusing a good
+  refit that had only run out of budget, which is fixed. Three of its points are left open: `_dip_can_reach` estimates a slope the
+  cited bound assumes known, a skipped dip is not reported, and a point's `status` does not tell an abandoned refit from one
+  whose budget ran out.
+
+### 2026-12-24 (2nd session) — the owed constants, and a fraction range that is solved (ghostshift runner)
+
+`profile_fraction` now finds the ends of its range, where before it read them off a coarse grid.
+The per-stage cell window is gone, because nothing reaches it.
+No fitted value moves under the default solver.
+Branch `constants-1224`, no PR.
+
+- *The interval's five (group O).* Three are tier 1. A refit started from the last one, so an end depended on how far the walk had
+  stepped, and a bracket growth of 3 cut two ends by half a half-width. Each refit now restarts from the fit.
+  Over 14 rows on five fits, growths of 1.5, 2 and 3 agree within 3e-4 half-widths, and the shipped ends moved by at
+  most that. The manual's Biso example moves more: its lower end goes from 0.3677 to 0.3670, 0.010 esd, because the
+  refits there now settle 0.5 lower in χ² against a cut of 50. `PARAMETER_INTERVAL_SETTLE_RUNS` caps nothing in an interval any more: the settle runs until χ² stops
+  falling, and one the budget cuts off reads `stopped` "refits". `cosited_support` still reads it.
+- *The width grid (group O).* The grid steps by 2.3, and a width the pattern fixes well is admissible over a few
+  percent of itself. On nine synthetic fits with one basin the old ends sat 0.3-1.4 esd inside the profile's own, and
+  on four the fit was the only admissible point. The default grid now finds the basins. Refits between its points
+  follow each dip in χ² to its bottom and solve where Δχ² meets the cut. An axis costs 16-20 refits against 12.
+  With the ends solved, 7, 16 or 33 widths and a start of 0.003° or 0.03° move an end by at most 0.003 esd on ten
+  fits. The reach of the grid is still a choice: at 0.3 of the span the two-basin fixture's second basin is missed,
+  and its range ends at 1.4 wt % instead of 77. On three more fits, whose reported basin is not the lowest, the grid
+  settings do move the range. Those profiles already read `fit_admissible` False.
+- *Cost on a hard mixture.* cpd-1a's corundum profile takes 160 refits over its four width terms where the grid alone
+  took 48, and zincite's takes 133. Single refits past 5 degrees of width can take ten minutes there, on the base commit too.
+- *What it found on real data.* The guide's NAC + CaF₂ profile used to read "1.41 to 1.41 wt %", and the page called
+  the fraction determined. The plan never frees the CaF₂ strain width. A strain of 0.002° lowers χ² by seven cuts and
+  moves the fraction to 1.60 wt %, which the grid stepped over. The page now shows the finding, frees the width and
+  profiles again.
+- *`GTOL` (group E).* TRF's gradient test compares with an absolute number, so it depends on the parameters' units.
+  It is switched off. Group E's summary shows it ending four cpd-1a stages, each with its row on the bound. Rerun
+  without it, the four end on `ftol` with the same value, esd and bound flag to the bit. `XTOL` keeps tier 3 and names its synthetic case: a stage
+  that starts at its minimum stops in 3 evaluations, against 240-400 without it.
+- *The cell window (group H).* Two texts disagreed. B8's third round said no count was needed, on a tier-2 reading of
+  the row. The ruling of 2026-10-20 moved the row to tier 3 and asked for the count, with removal if it never binds.
+  The later one stands. It speaks of single fits, and joint fits were taken with them on the count. Counted: group A 298 fits and 2432 solves; group G 55 fits and its 17-frame ramp, 628 solves;
+  22 fast test files, 1297 single and 623 joint solves. No plan's cell reached an edge. A free cell was given a window
+  in two planted ties, two tests of the window itself and one plan, a Pawley phase beside a Rietveld one whose scale
+  the caller holds low. There the data see the phase. On four seeds of it the default solver gives the same bits with the
+  window on or off, and TRF moves the cell by at most 6e-4 esd. The tie case 2026-11-09 asked about: the visible
+  cell measures the column, so a window could only hold it off the truth. Without one it refines to the truth
+  (`test_a_visible_cell_tied_to_an_absent_ones_refines`).
+- *Kept from it:* the 0.05 Å pad, which the `CELL_RUNAWAY` check borrowed. It is now `CELL_SAFETY_PAD_A`, so that
+  trigger is where it was. The 1.5 Å floor is gone. It could act only on a cell under 1.9 Å.
+- *The generality judge, first reading.* It refused a `holds` to every tier-3 row but `_R_GRID_LIMIT`.
+  The grid's `N_FWHM` and `FWHM_MIN` stay at tier 3, since one family of synthetic mixtures graded them.
+  `BRACKET_GROWTH` is back at tier 3, because a profile that crosses the cut twice on one side still lets the growth
+  choose the end. `SETTLE_RUNS` now quotes its only reader: 93 settled points, at most three refits, so four never
+  binds. A profile's end search no longer has a silent budget.
+- *Its second reading, 2026-12-25, on the stack.* Two rows had carried the date of a ruling on something else, and now
+  carry none. `CELL_SAFETY_PAD_A` waits for the maintainer: his ruling of 2026-10-19 named 15 % and 6° and no pad.
+  *Settled by Claude, 2026-12-26, under that ruling:* the pad is gone, so the check fires at the 15 % that `CELL_RUNAWAY` and the
+  manual already print. With it a 4 Å cell needed 16 %. Yue approved it that day: "yes to removals".
+  `PARAMETER_INTERVAL_SETTLE_RUNS` waits for Mike, since only the test of two magnetic atoms on one position reads it.
+  Both values are as they were. `BRACKET_GROWTH` is approved on the judge's check. `CHI2_TOL` had been tested in one of
+  its three readers. It is now tested in all three, and 0.003 and 0.03 move nothing a reader would see.
+- *Met on the stack (2026-12-25).* A profile's refits go through `Refinement._run_refit` (WP-2418), so the refits
+  between the grid's points run under the fit's own peak windows. After a return to an earlier step, a limit held beside
+  a row and an absent phase's held cell give the same intervals to the bit (`tests/test_bounds_beside_rows.py`).
+- *Gotcha.* A minimiser that re-evaluates its bracket can land in another basin of the other parameters. Each search
+  starts from the refit it narrows in on.
 
 ### 2026-12-24 — PR #1577 goes into main with the c4aacd stack (ghostshift runner)
 
@@ -915,7 +1171,7 @@ A second reviewer, who had not seen the first round, tried to break the far-from
 - *Corrected text:* the docstring's range for a partial capture (0.2 to 25 % of the true scale, from `group_k_summary.md`), and the release note's cost of a blank frame (two extra fits by default).
 - *`SOLVE_TOP_K`:* Michael reworded the grounds and re-dated them. The count also cuts the k's a solve may try after a refusal, so "and not the pick" claimed too much.
 - *FAP's Pawley cell,* left untraced below: PR #1405 moved it. On Bragg-Brentano data the default plan frees the specimen displacement in place of the zero.
-- *Measured again:* groups E, G, I, J, L, M, N, P and R, and part of O, which the entry below lists as not run again. No conclusion changes. `2017-batch/remeasured_20261223.md` lists every number a row quotes that reads differently today. The rows still quote November. Three of its lines matter beyond a digit:
+- *Measured again:* groups E, G, I, J, L, M, N, P and R, and part of O, which the entry below lists as not run again. No conclusion changes. `2017-batch/remeasured_20261223.md` lists every number a row quotes that reads differently today. The rows quoted November until 2026-12-24, when their evidence took the new numbers; no tier, value, grounds or approval date moved, so grounds that cite a margin still cite November's. Three of its lines matter beyond a digit:
   - `STAGE_WINDOWS_STALE`: the runaway chain its row cites no longer runs away on `main`.
   - 11-BM NAC from a cell 3 % too large ends at Rwp 0.802 with no far-from-data error. The old bar would have flagged it.
   - `SOLVE_K_TRIALS`: on Ba₂FeSbSe₅ the runner-up k scores ΔBIC 122.9 against the winner's 147.9 (47.9 against 143.9 in November). The pick is the same. Not traced.
@@ -1189,7 +1445,7 @@ Group S turned out to be done already. PR #1577 read the three citations on 2026
 
   *Not done here, owed* (part B): Q1's B1.1 case and Q2's third family for group G; the second real hump near 0.05; Q4 `BVLS_MAX_COLUMNS` on three Pawley fits; Q16a's reach harness and thinned family. Q27's follow-up to WP-2004 was in neither part's brief. Checks: the touched test files plus the audit, help, hand-row and docs-consistency files on the Mac (macOS arm64, `.venv-test` with `PYTHONPATH` on this worktree): 334 passed, 1 skipped, 3 xfailed. ruff clean; `tests.audit_delta` 0 new at `unaudited`; Vale 0 errors; `tests.release_notes --check` clean. The fast suite on the workstation is in the PR comment.
 
-- **2026-11-18 (the maintainer's walk, applied to PR #1577)** — Group K is closed by a code change: `MODEL_FAR_FROM_DATA` now fires when the model's χ² is no better than a background-only fit's, by Hamilton's (1965) R-factor ratio test at α = 0.05 (`report.layer2.hamilton_justified`); the Rwp > 0.8 bar and `MODEL_FAR_FROM_DATA_RWP` are gone, not kept beside it. **This is an exception to DESIGN Rule 4** ("An Rwp comparison is never its evidence"), ruled by Yue on 2026-11-17: the comparison is a significance test against the nested background-only model, never a ranking of alternatives by Rwp. The ground is the 2026-11-16 probe: 0.8 missed a full collapse on unthinned FAP (Rwp 0.693, scale zero, reported usable) and flagged 15 of 96 correct fits at 0.05-0.2 counts a channel, where this test flags none; between α = 0.001 and 0.05 at most 2 of 260 probe rows change verdict. Toby (2006, *Powder Diffraction* 21, 67) notes a background-only fit "can give relatively small χ² or Rwp values". Known gap: a partial capture (scale 0.3-16 % of the true value, Rwp about 0.85) reads usable. The audit row is `MODEL_FAR_FROM_DATA_ALPHA`, `approved="2026-11-17"`, naming Rule 4 and these grounds.
+- **2026-11-18 (the maintainer's walk, applied to PR #1577)** — *(Superseded 2026-12-24 for the error, which is gone, since Yue ruled that a number is enough. The test stays under a series' retry, settled by Claude; WP-2005's handover log.)* Group K is closed by a code change: `MODEL_FAR_FROM_DATA` now fires when the model's χ² is no better than a background-only fit's, by Hamilton's (1965) R-factor ratio test at α = 0.05 (`report.layer2.hamilton_justified`); the Rwp > 0.8 bar and `MODEL_FAR_FROM_DATA_RWP` are gone, not kept beside it. **This is an exception to DESIGN Rule 4** ("An Rwp comparison is never its evidence"), ruled by Yue on 2026-11-17: the comparison is a significance test against the nested background-only model, never a ranking of alternatives by Rwp. The ground is the 2026-11-16 probe: 0.8 missed a full collapse on unthinned FAP (Rwp 0.693, scale zero, reported usable) and flagged 15 of 96 correct fits at 0.05-0.2 counts a channel, where this test flags none; between α = 0.001 and 0.05 at most 2 of 260 probe rows change verdict. Toby (2006, *Powder Diffraction* 21, 67) notes a background-only fit "can give relatively small χ² or Rwp values". Known gap: a partial capture (scale 0.3-16 % of the true value, Rwp about 0.85) reads usable. The audit row is `MODEL_FAR_FROM_DATA_ALPHA`, `approved="2026-11-17"`, naming Rule 4 and these grounds.
 
   *Also applied.* `HUMP_TRIGGER`'s grounds rewritten to the SRM 640c measurement, with the second real hump near 0.05 stated as owed (Q9, `approved` 2026-11-17). `_POLISH_FEASIBLE` and `_POLISH_STATIONARY` closed at tier 3 on the rare-feature clause; `LEBAIL_CONVERGED_REL` names WP-1323's case and cpd-1a as `lebail_tol`'s failing case; `BOUND_HIT_COS_MIN` gains the domain ftol ≤ 1e-6 with ftol 1e-3 as its failing case (all `approved` 2026-11-17). `LEBAIL_GAP_CYCLES` moves to tier 1 as a numerical setting and leaves `UNAUDITED_BASELINE`. `docs/docs/reference/instrument.md`'s "the esd grows" sentence is reworded to the measurement (Q12). `arpls`'s docstring says the stop moves the baseline 4.6σ under (500, 1e-6) (Q23). Tests: two in `tests/test_robustness_external.py` replace the bar's test; the audit and invariance files pass.
 

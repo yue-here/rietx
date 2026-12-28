@@ -101,16 +101,16 @@ def test_the_record_needs_one_base_and_one_vector_per_atom():
 def test_a_moved_coordinate_is_the_base_plus_the_amplitude_times_the_vector():
     """The row's constant is the record's base, never the stored coordinate."""
     table = _table(_phase(0.2))
-    x = table.entries[table._paths["phases.0.atoms.3.x"]]
+    x = table.entries[table._paths["phases.0.atoms.O2.x"]]
     assert x.tie is not None and x.tie.const == 0.25
     assert x.tie.terms == ((AMP, W),)
-    z = table.entries[table._paths["phases.0.atoms.3.z"]]
+    z = table.entries[table._paths["phases.0.atoms.O2.z"]]
     assert z.locked and z.tie is None
     # no displacement DOF exists for a moved atom, so nothing re-bases it
-    assert not any(p.startswith("phases.0.atoms.3.dof") for p in table._paths)
+    assert not any(p.startswith("phases.0.atoms.O2.dof") for p in table._paths)
     assert table.anchored_dof_paths == frozenset()
     values = table.decode(table.x0())
-    assert values["phases.0.atoms.3.x"] == pytest.approx(0.25 + 0.2 * W, abs=1e-15)
+    assert values["phases.0.atoms.O2.x"] == pytest.approx(0.25 + 0.2 * W, abs=1e-15)
 
 
 def test_the_write_back_derives_the_coordinates_from_the_amplitude():
@@ -124,11 +124,11 @@ def test_the_write_back_derives_the_coordinates_from_the_amplitude():
 
 
 def test_a_hand_edited_coordinate_is_refused_and_round_off_is_not():
-    with pytest.raises(ValueError, match=r"phases\.0\.atoms\.3 \('O2'\)\.x .* place it"):
+    with pytest.raises(ValueError, match=r"phases\.0\.atoms\.O2 \('O2'\)\.x .* place it"):
         _table(_phase(0.2, edit=1e-6))
     # within the bound, the rows win and the coordinate is rewritten from them
     table = _table(_phase(0.2, edit=0.1 * DISTORTION_DRIFT_TOL))
-    assert table.decode(table.x0())["phases.0.atoms.3.x"] == pytest.approx(
+    assert table.decode(table.x0())["phases.0.atoms.O2.x"] == pytest.approx(
         0.25 + 0.2 * W, abs=1e-15)
 
 
@@ -231,7 +231,7 @@ def test_an_amplitude_column_is_a_site_column_and_reaches_every_moved_atom(monke
     column equals a central difference of the residual.
     """
     model, table = _model_and_table(_phase(0.2))
-    assert table.column_reach()[AMP] == [AMP, "phases.0.atoms.3.x", "phases.0.atoms.3.y"]
+    assert table.column_reach()[AMP] == [AMP, "phases.0.atoms.O2.x", "phases.0.atoms.O2.y"]
     calls: dict[str, list[str]] = {"peak": [], "site": []}
     peak, site = LS._peak_chain_column, LS._site_df2
 
@@ -281,5 +281,5 @@ def test_a_moved_coordinates_esd_is_the_propagated_one():
     esd = table.stderr_physical(theta, sig, corr)
     cov = corr * np.outer(sig, sig)
     row = np.array([W, 0.5 * W])
-    assert esd["phases.0.atoms.3.x"] == pytest.approx(math.sqrt(row @ cov @ row), rel=1e-12)
-    assert "phases.0.atoms.3.z" not in esd
+    assert esd["phases.0.atoms.O2.x"] == pytest.approx(math.sqrt(row @ cov @ row), rel=1e-12)
+    assert "phases.0.atoms.O2.z" not in esd

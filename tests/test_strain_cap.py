@@ -169,7 +169,7 @@ def test_the_arming_test_has_hysteresis_so_a_capped_stage_stays_capped():
 def test_a_caller_declared_bound_outranks_the_cap_and_silences_it():
     """The one-line off switch: any finite ``Parameter.max`` is the claim.
 
-    ``cell_window``'s rule, and TOPAS's — *"user defined min/max limits
+    TOPAS's rule — *"user defined min/max limits
     override the defaults"*.  ±inf is what a Parameter carries when nobody set
     its bounds, so an infinite side is the only side on which no claim was
     made.
@@ -229,7 +229,7 @@ def test_a_term_past_the_cap_is_bounded_at_the_table():
 
 
 def test_no_claim_frozen_caps_nothing():
-    """``None`` is ``freeze_cell_windows``' convention and means no claim."""
+    """``None`` is ``moving_paths``' convention and means no claim."""
     table = _one_phase_table(1.1e5)
     table.freeze_strain_cap(None)
     _, hi = table.bounds()
@@ -398,20 +398,26 @@ def test_a_size_term_on_the_cap_is_bounded_at_the_table():
 # The one λ selector every size reading uses
 # ======================================================================
 def test_one_selector_answers_which_line_reads_a_size():
-    """Every reading of a size coefficient as a crystallite uses one λ: the
-    longest declared line, so a Kα2 offset is never the one chosen."""
-    from rietx.optimize.least_squares import _longest_line_wavelength
+    """Every reading of a size coefficient as a crystallite uses one λ, the
+    heaviest line's: Kα1 of a doublet, and never a trace line's."""
+    from rietx.optimize.least_squares import _main_line_wavelength
 
-    class _Model(_FakeModel):
-        def __init__(self, lines):
-            self.phases = [object()]
-            self.line_wavelengths = lines
-            self.tt_min, self.tt_max = 10.0, 80.0
+    def main(lines, weights):
+        model = _FakeModel()
+        model.line_wavelengths = lines
+        return _main_line_wavelength(model, {
+            f"instrument.source.lines.{i}.weight": w for i, w in enumerate(weights)})
 
-    assert _longest_line_wavelength(_Model((1.5406, 1.5444))) == 1.5444
+    assert main((1.5406, 1.5444), (1.0, 0.5)) == 1.5406
+    # a trace of a longer line, and one listed first
+    assert main((1.5406, 1.5444, 1.78897), (1.0, 0.5, 0.01)) == 1.5406
+    assert main((1.78897, 1.5406), (1.0, 100.0)) == 1.5406
+    # equal weights, or none stated: the first
+    assert main((1.5406, 1.5444), (1.0, 1.0)) == 1.5406
+    assert main((1.5406, 1.5444), ()) == 1.5406
     # a non-positive line is not a line
-    assert _longest_line_wavelength(_Model((0.0, 1.5406))) == 1.5406
-    assert _longest_line_wavelength(_Model(())) is None
+    assert main((0.0, 1.5406), (1.0, 0.5)) == 1.5406
+    assert main((), ()) is None
 
 
 # ======================================================================

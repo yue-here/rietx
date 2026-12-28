@@ -30,17 +30,17 @@ from rietx.model.profiles.caglioti import (
     strain_coefficient_for_microstrain,
 )
 from rietx.optimize.least_squares import (
-    _longest_line_wavelength,
+    _main_line_wavelength,
     _multi_closures,
 )
 from rietx.params.multi import (
     MultiParameterTable,
     SharingMap,
-    _longest_wavelength,
+    _main_wavelength,
     size_value_scales,
 )
 from rietx.params.vector import ParameterTable
-from rietx.schemas.instrument import BackgroundChebyshev
+from rietx.schemas.instrument import BackgroundChebyshev, EmissionLine
 from rietx.schemas.structure import Structure
 from rietx.strategy.staged import RefinementPlan, Stage
 from tests.test_schemas import make_lab6
@@ -209,16 +209,9 @@ def test_bad_histogram_shows_in_its_own_rwp(two_patterns):
         result.for_pattern(h).plot(OUT / f"multihist_bad_h{h}.png")
 
 
-def test_a_narrow_declared_peak_is_flagged_per_histogram(two_patterns):
-    """The joint path runs the width guard too (candidate 2).
-
-    A disguised-Bragg background peak — free position/height/width with a fitted
-    width at the resolution — declared on one pattern surfaces
-    ``HUMP_TOO_NARROW`` in *that pattern's* own diagnostics, the
-    channel a joint fit reports degeneracy evidence through.  Before this the
-    joint path was the only one that never called ``check_hump_width``,
-    so such a peak produced no warning anywhere.
-    """
+def test_a_declared_humps_width_ratio_is_its_own_patterns(two_patterns):
+    """A hump declared on one pattern has its width in that pattern's own
+    instrument widths, on that pattern's row, and nothing warns (WP-2004)."""
     from rietx.schemas.instrument import HumpComponent
 
     structure, instruments = perturbed_inputs()
@@ -232,10 +225,14 @@ def test_a_narrow_declared_peak_is_flagged_per_histogram(two_patterns):
     result = refine_joint(two_patterns, structure, instruments,
                           plan="mccusker_default")
 
-    codes0 = {d.code for d in result.patterns[0].diagnostics}
-    codes1 = {d.code for d in result.patterns[1].diagnostics}
-    assert "HUMP_TOO_NARROW" in codes0
-    assert "HUMP_TOO_NARROW" not in codes1   # no peak declared there
+    (ratio,) = result.patterns[0].hump_width_ratios.values()
+    assert 0.0 < ratio < 4.0
+    assert result.patterns[1].hump_width_ratios == {}   # no hump declared there
+    assert result.hump_width_ratios is None
+    assert result.for_pattern(0).hump_width_ratios == {
+        "instrument.extra_components.0.fwhm": ratio}
+    assert "HUMP_TOO_NARROW" not in {
+        d.code for p in result.patterns for d in p.diagnostics}
 
 
 def test_every_row_carries_a_bound_answer_or_says_it_has_none(two_patterns):
@@ -499,7 +496,7 @@ def test_a_joint_result_is_measured_on_a_compile_at_its_answer(size_fixture):
 
     The last stage frees ``lor_size``, so the peaks outgrow the windows sized
     where that stage started.  Measured on that stage's compile, the report
-    read the cut tails as unmatched peaks (WP-1341: 44 and 27); the closing
+    read the cut tails as residual peaks (WP-1341: 44 and 27); the closing
     stage hides that, so it is switched off here to leave the case bare.
     """
     patterns, _ = size_fixture
@@ -517,7 +514,9 @@ def test_a_joint_result_is_measured_on_a_compile_at_its_answer(size_fixture):
         np.testing.assert_allclose(result.patterns[h].y_calc,
                                    fresh.evaluate(table.decode(table.x0())),
                                    rtol=1e-12, atol=1e-9)
-        assert ref.report(h).unmatched == [], f"hist {h}: cut tails read as peaks"
+        off = [p for p in ref.report(h).residual_peaks if p.height_over_sigma > 0
+               and abs(p.two_theta - p.reflection_two_theta) > 0.08]
+        assert off == [], f"hist {h}: cut tails read as peaks"
     # the stage keeps its own compile's figure, so the result shows the gap
     assert result.stages[-1].rwp > result.statistics.rwp * 1.002
 
@@ -598,7 +597,7 @@ def test_the_lambda_free_strain_control_is_shared_exactly_as_before():
 
 
 def test_the_two_wavelength_selectors_agree():
-    """``params.multi._longest_wavelength`` is the compiled selector's twin.
+    """``params.multi._main_wavelength`` is the compiled selector's twin.
 
     Two spellings on purpose — one reads a schema object before anything is
     compiled, the other a ``CompiledModel`` — so the pin is here rather than in
@@ -611,12 +610,29 @@ def test_the_two_wavelength_selectors_agree():
         blank = PatternData(two_theta=tt.tolist(),
                             intensity=np.ones_like(tt).tolist())
         model = compile_model(make_lab6(), ins, blank, mode="rietveld")
-        assert _longest_wavelength(ins) == _longest_line_wavelength(model)
-    # a Kα1/Kα2 doublet: both selectors take the *longer* line
+        assert _main_wavelength(ins.source) == _main_line_wavelength(model, {}) == lam
+    # a Kα1/Kα2 doublet: the heavier line, Kα1
     ins = Instrument.bragg_brentano(radiation="CuKa")
     lams = [line.wavelength.value for line in ins.source.lines]
     assert len(lams) > 1
-    assert _longest_wavelength(ins) == max(lams)
+    assert _main_wavelength(ins.source) == lams[0] == min(lams)
+
+
+def test_a_trace_line_does_not_move_the_size_sharing():
+    """1 % of Co Kα on a Cu tube left a Cu/Co/Mo fit 9 % long in size and its
+    GoF at 1.205, against 1.044: the factors were taken from the trace line."""
+    def factors(trace):
+        tubes = [Instrument.bragg_brentano(radiation=r) for r in ("CuKa", "MoKa")]
+        if trace:
+            source = tubes[0].source
+            source.lines = [*source.lines,
+                            EmissionLine(wavelength=1.78897, weight=Parameter(value=0.01))]
+        structure = make_lab6()
+        return size_value_scales(structure, tubes, SharingMap())
+
+    clean = factors(False)
+    assert clean[1]["phases.0.lor_size"] == pytest.approx(0.7093 / 1.54059, rel=1e-3)
+    assert factors(True) == clean
 
 
 def test_equal_wavelengths_declare_no_scaling_at_all():
@@ -1084,6 +1100,11 @@ def test_the_joint_runners_reported_parameters_agree_with_its_statistics(
     assert result.stages[0].cell_reset == [ESCAPED, late]
     row = result.parameter(late)
     assert row.vary is True and row.stderr is None
+    # the single runner's rule (WP-1990): no esd, no ρ
+    c = result.identifiability.correlation
+    others = [p for p in c.paths if p != late]
+    assert late in c.paths and [c.rho(late, p) for p in others] == [None] * len(others)
+    assert any(c.rho(p, q) for p, q in zip(others, others[1:]))
     a = row.value
     assert a == pytest.approx(TRUE_A, rel=1e-14)
     for h in range(len(result.patterns)):

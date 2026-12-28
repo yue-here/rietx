@@ -5,6 +5,7 @@ from __future__ import annotations
 import functools
 import json
 import re
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, ClassVar, Literal
@@ -111,6 +112,27 @@ def require_two_theta_grid(result, where: str) -> np.ndarray:
                       dtype=np.float64)
 
 
+def one_pattern(result: RefinementResult, where: str, *,
+                also: str = "") -> RefinementResult:
+    """``result`` as a reader of one pattern's curves and statistics takes it.
+
+    A joint result's own curves mirror pattern 0 and its statistics pool every
+    pattern, so read as they stand they put one pattern's curve under another
+    number.  Several patterns are refused, naming the view to pass; a joint
+    result of one pattern is that pattern's view, and a single fit is itself.
+    ``where`` names the entry point, and ``also`` what else the caller must
+    pass for that pattern.
+    """
+    n = len(getattr(result, "patterns", ()))
+    if n > 1:
+        raise ValueError(
+            f"{where} takes one pattern, and this result is a joint fit of {n}: "
+            "its own curves are pattern 0's and its Rwp is pooled over all of "
+            f"them. Pass result.for_pattern(h){also}, h from 0 to {n - 1}, once "
+            "per pattern.")
+    return result.for_pattern(0) if n else result
+
+
 def _x_of(result) -> np.ndarray:
     """Whichever abscissa is set, as float64 — empty where neither is.
 
@@ -127,6 +149,37 @@ def _x_of(result) -> np.ndarray:
 class RefinedParameter(Base):
     """One row of :attr:`RefinementResult.parameters`.
 
+    Attributes
+    ----------
+    path
+        The parameter's name, such as ``phases.0.cell.a``.
+    value
+        The value the fit ended at, in the parameter's own unit.
+    stderr
+        The esd, widened for neighbouring residuals that rise and fall together.
+        ``None`` where the data could not measure one.
+    stderr_uncorrected
+        The same esd without that widening, as GSAS-II and FullProf print it.
+        Compare this one with theirs. ``None`` where ``stderr`` is, and on a result
+        from before 1.10.
+    vary
+        ``False`` marks a row that followed another through a tie. A parameter the
+        fit held has no row at all.
+    at_bound
+        ``True`` where a limit stopped the value and the data still pushed against
+        it. ``False`` where none did. ``None`` where that is not known, as on a tied
+        row, unless the fit held the tied value on a limit of its own.
+    equations
+        The names of the equations across patterns that set the value ([Parametric
+        refinement](parametric.md)). Empty where none did, and ``None`` on a result
+        from before 1.10.
+    interval
+        The 95 % interval found by refitting at fixed values, given for a magnetic
+        moment whose esd leaves out an angle of its direction. ``None`` on other
+        rows.
+
+    Notes
+    -----
     The membership filter **is the contract** (WP-1003, ratifying 1053): a row
     appears iff the fit could move it — a fixed parameter is *absent*, not
     present with ``vary=False``.  "Could move" is
@@ -139,14 +192,16 @@ class RefinedParameter(Base):
 
     **``at_bound`` has three states, and one of them is "nobody looked"**
     (WP-1076).  ``True``/``False`` are answers about a *measured* row;
-    ``None`` says the question was not asked of this row, which happens three
+    ``None`` says this row has no answer, which happens four
     ways: the result was assembled without a guard report (``refine.replay``,
     which is evaluate-only, and any hand-built result); a history step the GUI
-    draws again, which reads its own recorded findings, cannot say whether an
-    inequality held a width (as Γ_G² ≥ 0 holds U, V and W; WP-1990); and a **tied** row,
-    which is not in the free vector and so is never tested — its value
-    follows its sources, and it can sit on its own declared bound while every
-    source is interior.  A free scale or width on its floor of 0 is tested
+    draws again reads its own recorded findings, and where none names a width an
+    inequality held (as Γ_G² ≥ 0 holds U, V and W; WP-1990), it does not know; and a **tied** row,
+    which is not in the free vector — its value follows its sources, and it reads
+    ``True`` only where the fit held it on its own declared bound (WP-1325,
+    ``staged.tied_bound_findings``), never ``False``; and a row at a corner where more limits meet than the
+    gradient can tell apart, so that the load has no single split between this
+    limit and the others (``staged.undetermined_bounds``, issue #2507).  A free scale or width on its floor of 0 is tested
     like any other bound (WP-1938), so an absent phase's scale reads ``True``
     when the data push it onto that floor.  Before WP-1076 the field was
     ``bool = False`` and nothing wrote it, so every row of every result
@@ -219,8 +274,7 @@ class RefinedParameter(Base):
     one ratio and the identity is exact to rounding.  That f is measured on
     the solve's own last residual, and :attr:`Statistics.esd_inflation`
     re-measures it at the result's compile: on 11-BM NAC the two differ by
-    0.07 % (Rietveld) and 0.75 % (Le Bail), and by 4 % on a joint fit
-    weighted 1:4.  So ``stderr / Statistics.esd_inflation`` is close to this
+    0.07 % (Rietveld) and 0.75 % (Le Bail).  So ``stderr / Statistics.esd_inflation`` is close to this
     and not equal to it.  Two writers, each beside ``stderr``:
     ``refine._build_result`` and ``JointRefinement._parameters``; a
     series copies its fits' rows.  ``None`` wherever ``stderr`` is, and on a
@@ -246,14 +300,70 @@ class RefinedParameter(Base):
 class Statistics(Base):
     """Agreement indices, defined per Toby (2006), Powder Diffraction 21, 67.
 
+    Attributes
+    ----------
+    rwp
+        The weighted profile R factor, the misfit the refinement makes small. It is
+        a fraction, so 0.09 is 9 %.
+    rp
+        The profile R factor without weights, as a fraction. Strong peaks decide it.
+    rexp
+        The Rwp that counting noise alone would leave, as a fraction. It depends on
+        the esds of the data.
+    chi2
+        The reduced χ², the square of ``gof``. A value of 1 means the misfit is the
+        size the esds predict.
+    gof
+        The goodness of fit, ``rwp`` divided by ``rexp``.
+    rwp_background_subtracted
+        Rwp with the fitted background taken off the measured and calculated
+        patterns. Read it where the background is high, which makes ``rwp`` look
+        small.
+    rwp_without_phases
+        The Rwp of the background fitted alone. A ``rwp`` close to it means the
+        phases explain almost nothing. ``None`` where it was not computed, as on a
+        joint fit's combined statistics.
+    durbin_watson
+        About 2 where neighbouring residuals are independent. Well below 2, they run
+        together, a sign of misfit that Rwp does not show.
+    esd_inflation
+        The factor by which each ``stderr`` was widened for neighbouring residuals
+        that run together (Bérar and Lelann). Noise alone gives about 1.13.
+    n_points
+        The number of measured points fitted.
+    n_free_parameters
+        The number of parameters refined, a Pawley fit's intensities included. Tied
+        rows are not counted.
+    max_shift_over_esd
+        The largest last step of any parameter, as a fraction of its esd. A fit has
+        converged at 0.1 or below. ``None`` where no step was measured.
+
+    Notes
+    -----
     Per-fit only: ``n_iterations`` is on :class:`~rietx.schemas.sequential.SeriesEntry`
     (a series has one count per pattern, not one pooled figure here), and an
-    unmatched-peak count is the report's — ``FitReport.unmatched`` (rows) or
-    ``StageReport.n_unmatched_obs``/``n_unmatched_calc`` (counts), never here.
+    residual-peak count is the report's — ``FitReport.residual_peaks`` (rows) or
+    ``StageReport.n_positive_residual_peaks`` (a count), never here.
 
     ``rwp_background_subtracted`` re-evaluates Rwp with the background removed
     from both y_obs and y_calc, which Toby recommends as the more meaningful
     number when the background is a large fraction of the signal.
+
+    ``rwp_without_phases`` is the Rwp the declared background reaches with
+    no phase in the model (WP-2005): the reference a fit's own ``rwp`` is read
+    against, since a background-only fit "can give relatively small χ² or Rwp
+    values" (Toby 2006).  A ``rwp`` no lower says the phases explain nothing
+    of the pattern.  The two are over the same channels and σ, so
+    ``1 - (rwp/rwp_without_phases)**2`` is the share of the background-only
+    χ² the phases removed.  The background is refitted from scratch, a
+    coefficient the fit held staying held and a bounded one inside its limits;
+    declared humps and sharp peaks (``Instrument.extra_components``) stay at
+    the fit's values and count with the background.  It is a number
+    with no threshold and no finding, printed beside every Rwp a result prints.  Two writers, ``refine._build_result``
+    and ``JointRefinement`` per pattern, both through
+    ``refine._rwp_without_phases``.  ``None`` where it was not computed: a
+    joint fit's pooled statistics (each :class:`PatternResult` has its own), a
+    history node, a preview, and a result stored before the field.
 
     ``esd_inflation`` is the Bérar-Lelann serial-correlation factor, their
     homogeneous correction (Bérar & Lelann, 1991, J. Appl. Cryst. 24, 1,
@@ -265,8 +375,7 @@ class Statistics(Base):
     It is measured on the residual at the values this result reports, while
     the esds carry the factor the solve measured on its own last residual,
     so the two can differ slightly (WP-2002, B4, measured on 11-BM NAC:
-    0.07 % on a Rietveld fit, 0.75 % on a Le Bail fit, 4 % on a joint fit
-    weighted 1:4).  The raw χ²·(JᵀJ)⁻¹ esd of a row is
+    0.07 % on a Rietveld fit, 0.75 % on a Le Bail fit).  The raw χ²·(JᵀJ)⁻¹ esd of a row is
     :attr:`RefinedParameter.stderr_uncorrected`.
 
     ``max_shift_over_esd`` is McCusker et al. (1999) §7's convergence
@@ -282,7 +391,7 @@ class Statistics(Base):
     ``STAGE_MAX_ITER`` reports how far it was still moving, in esd units.
     ``run_least_squares`` computes it, ``refine`` copies it, nothing else
     derives it (WP-1076).  ``None`` wherever it cannot be measured: no
-    accepted step, no esds, or an evaluate-only ``replay``.  A joint
+    accepted step, no esds, or an evaluate-only ``replay``.  A
     joint fit has it too (WP-1341): one shift per column of the
     joint θ against the esd the joint covariance gives that column, so the
     pattern weights change the number and leave its meaning alone
@@ -298,6 +407,7 @@ class Statistics(Base):
     chi2: float
     gof: float
     rwp_background_subtracted: float | None = None
+    rwp_without_phases: float | None = None
     durbin_watson: float | None = None
     esd_inflation: float | None = None
     n_points: int
@@ -334,6 +444,17 @@ class DataSupportShell(Base):
     :attr:`DataSupport.n_effective_observations`, and the ratio of the two
     counts is the shell's mean fraction: 1 where every reflection stands
     alone, falling as overlap sets in.
+
+    Attributes
+    ----------
+    d_res_low, d_res_high
+        The largest and the smallest d of the reflections in the shell, in Å.
+    n_unique_reflections
+        The number of measured reflections in the shell.
+    n_effective_observations
+        What those reflections are worth as separate observations once overlap is
+        counted. It equals ``n_unique_reflections`` where every one of them stands
+        alone.
     """
 
     d_res_low: float
@@ -419,6 +540,31 @@ class DataSupport(Base):
     (300)/(221)) lowers it however sharp the peaks are.  It names no single
     d and cuts no data: which shells a solve or an extraction should trust is
     the reader's call.  ``None`` where ``n_effective_observations`` is.
+
+    Attributes
+    ----------
+    n_unique_reflections
+        The number of reflections measured, over all phases. A reflection counts
+        once, whichever emission lines show it. It counts where a fitted channel
+        holds the top of its peak.
+    n_effective_observations
+        The same count, with overlapping reflections worth less than one each.
+        ``None`` where no reflection was measured.
+    n_structural_parameters
+        The number of free parameters that set an atom's position, occupancy,
+        displacement or moment. Cell, scale, profile and background parameters are
+        not counted.
+    observations_per_parameter
+        ``n_unique_reflections`` over ``n_structural_parameters``. ``None`` where no
+        structural parameter was free.
+    effective_observations_per_parameter
+        ``n_effective_observations`` over ``n_structural_parameters``. McCusker et
+        al. (1999) ask for at least 3, and prefer 5. ``None`` where no structural
+        parameter was free or no reflection was measured.
+    shells
+        The two counts by range of d, the largest d first. Each shell holds about
+        the same number of reflections. ``None`` where ``n_effective_observations``
+        is.
     """
 
     n_unique_reflections: int
@@ -435,13 +581,130 @@ class CorrelationPair(Base):
     ``rho`` is the signed correlation from the solver's final undamped
     Jacobian, with any direction the Jacobian cannot resolve projected out
     (WP-2050, :func:`~rietx.optimize.statistics.resolved_correlation`).  It is
-    the same matrix the ``HIGH_CORRELATION`` guard read, so the two can never
-    disagree; the list is ordered worst first.
+    the matrix the ``HIGH_CORRELATION`` guard read, less the pairs of
+    a parameter with no esd (:class:`CorrelationMatrix`); the list is ordered worst first.
+
+    Attributes
+    ----------
+    path_a, path_b
+        The dot-paths of the two parameters.
+    rho
+        The correlation between them, from -1 to 1.
     """
 
     path_a: str
     path_b: str
     rho: float
+
+
+class CorrelationMatrix(Base):
+    """The full parameter correlation matrix at the answer (WP-1990).
+
+    ``paths`` are the free parameters in table order; ``lower`` is the
+    matrix's lower triangle, diagonal included, packed row by row:
+    ρ(0,0), ρ(1,0), ρ(1,1), ρ(2,0), … — P(P+1)/2 entries for P paths.  It is
+    the solver's final matrix, with any direction the Jacobian cannot resolve
+    projected out (WP-2050,
+    :func:`~rietx.optimize.statistics.resolved_correlation`), and the one the
+    ``HIGH_CORRELATION`` guard thresholds at the answer.  A pair in
+    ``top_correlations`` is its entry bit for bit.  A staged fit's
+    ``HIGH_CORRELATION`` row keeps the worst |ρ| of any stage that flagged the same
+    parameters, so its value can be above the entry.  A row over three or more parameters names the group and
+    its range of |ρ| (WP-1460), and each pair's own ρ is read here.
+
+    ``None`` is a pair the data does not determine: one parameter lies on a
+    direction the data does not resolve, or moves no channel, and the other
+    does not.  A parameter with no esd has ``None`` against every other one.
+    That is one on a direction the covariance discarded, which
+    ``FLAT_DIRECTION`` (with the solver's ρ) or
+    ``COVARIANCE_DIRECTION_DISCARDED`` names; a cell parameter that the last
+    stage put back after its final solve (``StageResult.cell_reset``); and a
+    Stephens coefficient whose esd a floor sets
+    (``STEPHENS_ESD_UNAVAILABLE``).  A cell parameter put back and held for a
+    second solve has no row.
+
+    Three cases keep a number that is no measurement.  Two parameters of one
+    unresolved direction the covariance kept have the solver's ρ, near ±1.  A
+    pair with a magnetic moment in it keeps the solver's ρ whatever its esds.
+    An exact direction whose columns are less accurate than the cut assumes
+    reads as resolved (zincite's width triple, ``statistics.resolved_correlation``).
+    A Pawley fit's matrix is read against the whole solve, its intensities
+    included.
+
+    ρ rather than the covariance, because it is unitless and χ²_red and the
+    Bérar-Lelann factor cancel in it.  It is carried on the result only,
+    never on a history node: at P = 300 the triangle is 45 150 numbers,
+    about 120 history nodes' worth (WP-1990's storage measurement).
+
+    On a joint fit's :meth:`RefinementResult.for_pattern` view the matrix
+    covers that pattern's own rows and the shared ones, spelled as the view's
+    ``parameters`` are.  A pair with another pattern's own row, and the
+    ``where`` of any diagnostic that keeps the ``pattern.<h>.`` spelling, is
+    looked up on the joint result's matrix, not the view's.
+
+    Attributes
+    ----------
+    paths
+        The dot-paths of the free parameters, in the order of the matrix's rows.
+    lower
+        The correlations from -1 to 1, as the matrix's lower triangle with its
+        diagonal, one row after another. ``rho()`` reads one pair and ``matrix()``
+        gives the whole array. ``None`` marks a pair that the data does not
+        determine, such as a parameter with no esd beside any other.
+    """
+
+    paths: list[str]
+    lower: list[float | None]
+
+    @model_validator(mode="after")
+    def _triangle_fits(self) -> CorrelationMatrix:
+        n = len(self.paths)
+        if len(self.lower) != n * (n + 1) // 2:
+            raise ValueError(
+                f"a packed lower triangle over {n} paths holds {n * (n + 1) // 2} "
+                f"entries, not {len(self.lower)}")
+        return self
+
+    @classmethod
+    def from_square(cls, paths: list[str], matrix) -> CorrelationMatrix:
+        """Pack a P×P matrix over ``paths``; ``nan`` becomes ``None``.
+
+        Each entry ρ(i, j), i ≥ j, is read from ``matrix[j, i]``, the upper
+        half: a correlation formed in floating point is symmetric only to an
+        ulp or so, and the upper half is the one the guard and
+        :func:`~rietx.optimize.identifiability.top_correlations` read, so a
+        pair quoted there is this entry bit for bit."""
+        m = np.asarray(matrix, dtype=float)
+        n = len(paths)
+        if m.shape != (n, n):
+            raise ValueError(f"a {m.shape} matrix over {n} paths")
+        rows, cols = np.tril_indices(n)
+        return cls(paths=list(paths),
+                   lower=[float(v) if np.isfinite(v) else None
+                          for v in m[cols, rows]])
+
+    def matrix(self) -> np.ndarray:
+        """The symmetric P×P array, ``nan`` where a pair is not determined."""
+        n = len(self.paths)
+        out = np.empty((n, n))
+        rows, cols = np.tril_indices(n)
+        vals = np.array([np.nan if v is None else v for v in self.lower], dtype=float)
+        out[rows, cols] = vals
+        out[cols, rows] = vals
+        return out
+
+    def rho(self, path_a: str, path_b: str) -> float | None:
+        """ρ between two free paths, ``None`` where the data does not
+        determine it.  Raises ``KeyError`` naming a path that is not one of this
+        matrix's paths."""
+        try:
+            i, j = self.paths.index(path_a), self.paths.index(path_b)
+        except ValueError:
+            missing = path_a if path_a not in self.paths else path_b
+            raise KeyError(f"{missing!r} is not one of this matrix's paths") from None
+        if i < j:
+            i, j = j, i
+        return self.lower[i * (i + 1) // 2 + j]
 
 
 class SoftMode(Base):
@@ -462,6 +725,17 @@ class SoftMode(Base):
     whatever their eigenvalues, softest first, so every mode left out is
     stiffer than the last one here.  Near 0 the named parameters trade freely,
     and their separate esds are not independent.
+
+    Attributes
+    ----------
+    eigenvalue
+        How firmly the data holds this combination of parameters. It has no unit. 0
+        means the data does not hold it at all. For two parameters alone it is 1
+        less the size of their correlation.
+    loadings
+        The parameters in the combination and the weight of each, by dot-path. The
+        signs say which move together and which move against each other. A weight
+        below 0.1 in size is left out.
     """
 
     eigenvalue: float
@@ -485,8 +759,20 @@ class ExchangeRow(Base):
     ``partners`` are the scale-free loadings of the held column's
     least-squares reconstruction in the free span (|loading| ≥ 0.05 kept,
     signed): the paths whose fitted values absorb the held parameter's
-    signature, magnitudes read as the share of the held column's norm each
-    partner supplies.
+    signature, magnitudes in units of the held column's norm.  Correlated
+    partners cancel, so one can pass 1.
+
+    Attributes
+    ----------
+    held
+        The dot-path of the parameter that was held.
+    r2
+        How much of its effect on the pattern the free parameters can imitate, from
+        0 to 1. Near 1, freeing it would hardly improve the fit.
+    partners
+        The free parameters that would imitate it, by dot-path, and how much of its
+        effect each supplies. A value can be larger than 1 where two partners work
+        against each other. A value below 0.05 in size is left out.
     """
 
     held: str
@@ -536,10 +822,7 @@ class Identifiability(Base):
     the other's job, and the coarse number is the one a reader checks first.
 
     Empty ⇔ nothing was measurable: fewer than two free parameters, no
-    Jacobian retained by the solver, or no pair/candidate to project
-    (``exchangeability`` is additionally empty in Pawley mode, where the
-    residual's θ carries the intensity block and the fitted span the scan
-    projects onto is not the table's — see the scan's docstring).  Absent
+    Jacobian retained by the solver, or no pair/candidate to project.  Absent
     (``None`` on the result) ⇔ nothing measured it — a ``replay`` of a
     history node (evaluate-only, no solve), or a step whose recorded esds its
     Jacobian does not reproduce.  Where only some of them come back, the three
@@ -557,17 +840,52 @@ class Identifiability(Base):
     the one that was solved, and named by the joint paths (shared bare, a
     pattern's own ``pattern.<h>.``); a view keeps each entry that touches its
     own rows or a shared one, whole, its own rows unscoped, and drops one made
-    only of other patterns' own rows.  ``exchangeability`` stays empty on a joint fit: not measured,
+    only of other patterns' own rows.  ``correlation`` is the joint solve's
+    whole matrix (WP-1990), and a view carries its block over its own and the
+    shared rows.  ``exchangeability`` stays empty on a joint fit: not measured,
     the same reading as ``None``.
+
+    Attributes
+    ----------
+    background_absorption
+        For each free scale, occupancy and displacement parameter, how much of its
+        effect the free background could imitate, from 0 to 1, by dot-path. A
+        declared broad hump counts as background. Empty where the background or all
+        of those parameters were held.
+    extra_peak_absorption
+        The same share for the declared sharp peaks. Empty where no parameter of
+        such a peak was free, or where every scale, occupancy and displacement
+        parameter was held.
+    roughness_absorption
+        How much of each surface roughness parameter the displacement parameters
+        could imitate, and the other way round, from 0 to 1. The part that the scale
+        and the background take is removed first. Empty where either kind was not
+        free.
+    top_correlations
+        The five pairs of parameters with the largest correlations, the largest
+        first. Empty where fewer than two parameters were free or the fit gave no
+        covariance, and for a history step whose esds could not all be worked out
+        again.
+    soft_modes
+        The three combinations of parameters that the data holds least firmly, the
+        softest first. A fit that gave no covariance can still have them. Empty where
+        fewer than two free parameters change the pattern, and for a history step
+        whose esds could not all be worked out again.
+    exchangeability
+        One row for each zero, sample offset, cell, scale, Biso or profile width
+        parameter that was held, saying what could stand in for it. Empty where none
+        was held, where fewer than two parameters were free, for a joint fit, and
+        for a history step whose esds could not all be worked out again.
+    correlation
+        The whole matrix that ``top_correlations`` is taken from. ``None`` where
+        fewer than two parameters were free or the fit gave no covariance, and for a
+        history step whose esds could not all be worked out again.
     """
 
     background_absorption: dict[str, float] = Field(default_factory=dict)
     #: The same statistic asked of the component seam's *other* member
     #: (WP-1103): R² of each screened structural column on the span of the
     #: **declared sharp peaks**.  Evidence only: no threshold fires on it.
-    #: ``EXTRA_PEAK_ON_REFLECTION`` carries the verdict this number is
-    #: evidence beside, and it is a *positional* test rather than a
-    #: correlational one.
     #:
     #: The two tables **partition** the declared components: a component is in
     #: one block or the other, never both, by its declared aggregate.  Empty
@@ -584,6 +902,15 @@ class Identifiability(Base):
     top_correlations: list[CorrelationPair] = Field(default_factory=list)
     soft_modes: list[SoftMode] = Field(default_factory=list)
     exchangeability: list[ExchangeRow] = Field(default_factory=list)
+    #: The whole matrix ``top_correlations`` is cut from (WP-1990).  ``None``
+    #: where it was not measured: fewer than two free parameters, a covariance
+    #: that could not be computed, or a history step whose esds could not be
+    #: computed again.  A joint multi-pattern fit carries the joint
+    #: solve's matrix, over the joint free paths, resolved as a single fit's
+    #: is; :meth:`RefinementResult.for_pattern` hands each view its own
+    #: block, unscoped.  Export it with
+    #: :func:`rietx.io.exporters.write_correlation_table`.
+    correlation: CorrelationMatrix | None = None
 
 
 class PhaseQuantity(Base):
@@ -660,6 +987,89 @@ class PhaseQuantity(Base):
     :attr:`QuantitativePhaseAnalysis.formula_unit_withheld` names it.  A
     calibrated phase measured alone is 100 % of the phases seen, as an
     ordinary one is, and reads 1.0 on both bases with nothing withheld.
+
+    Attributes
+    ----------
+    name
+        The name of the phase.
+    weight_fraction
+        Its weight fraction, from 0 to 1, of the phases that have one. ``None``
+        where the pattern does not measure it: no reflection in the fitted range, a
+        scale that the last stage held, or no known cell mass.
+        ``QuantitativePhaseAnalysis.unmeasured_phases`` lists such phases.
+    weight_fraction_stderr
+        That fraction's esd. A scale that the last stage did not refine adds nothing
+        to it, and ``conditional_on`` lists that scale on its own phase's row.
+        ``None`` where the fraction is, where the fit refined no scale or gave no
+        esds, where the data did not measure a refined scale, and where only this
+        phase of several has a fraction. It is 0 for the only phase of a model,
+        whose fraction is always 1.
+    mole_fraction, mole_fraction_stderr
+        The phase's mole fraction counted in unit cells, from 0 to 1, and its esd.
+        ``None`` where the weight fraction is, where the cell has no mass, where a
+        phase with a calibrated cell mass is measured beside another, and where a
+        negative scale leaves no positive total. The esd is also ``None`` where
+        ``weight_fraction_stderr`` is.
+    mole_fraction_formula_unit, mole_fraction_formula_unit_stderr
+        The same counted in formula units. ``None`` also where some phase's number
+        of formula units in the cell is not known.
+        ``QuantitativePhaseAnalysis.formula_unit_withheld`` names it.
+    weight_fraction_calibration_stderr
+        The part of the fraction's esd that comes from calibrated cell masses, which
+        ``weight_fraction_stderr`` leaves out. ``None`` where the weight fraction
+        is, where no measured phase has a calibrated mass, where a calibration gave
+        no esd, and where only this phase of several has a fraction.
+    scale
+        The scale of the phase that the fraction was formed from.
+    z
+        The number of formula units in the cell. ``None`` for a phase with a
+        calibrated cell mass or no atoms.
+    z_source
+        Where ``z`` came from. ``composition`` means the atoms in the cell, and
+        ``declared`` means ``Phase.formula_units``. ``unresolved`` means a site is
+        mixed or partly occupied, or the atoms do not add up to whole formula units.
+        Do not read ``z`` as a formula unit then. ``None`` where ``z`` is.
+    molar_mass
+        The mass of one formula unit, ``cell_mass`` over ``z``, in g/mol. ``None``
+        where ``z`` is.
+    cell_mass
+        The mass of the atoms in the unit cell, in g/mol, or the calibrated value.
+        ``None`` for a phase with no atoms.
+    cell_volume
+        The volume of the unit cell, in Å³.
+    zmv
+        ``cell_mass`` times ``cell_volume``, in g·Å³/mol. The weight fraction is
+        proportional to ``scale`` times this. ``None`` where ``cell_mass`` is.
+    element_counts
+        The number of atoms of each element in the unit cell, at the refined
+        occupancies. Empty for a calibrated phase. ``None`` for a phase with no
+        atoms, and in a file from a release that did not record it.
+    cell_mass_calibration
+        The record of the calibration that gave ``cell_mass``. ``None`` where the
+        mass comes from the atoms.
+    weight_fraction_corrected
+        The weight fraction after the Brindley correction for microabsorption, from
+        0 to 1. ``None``, as are the four fields below, where the correction did not
+        run.
+    brindley_tau
+        The phase's particle absorption factor τ, which divides its weight fraction.
+    mu_cm
+        The phase's linear attenuation coefficient µ at the first wavelength, in
+        cm⁻¹.
+    mu_r
+        µ times the particle radius. The correction holds up to 0.05.
+    particle_radius_um
+        The particle radius you gave, in µm.
+    support_sigma
+        How many esds from zero the phase's scale is. Near zero, the pattern cannot
+        tell whether the phase is there. Where ``conditional_on`` lists the scale,
+        this reads the scale the data would give and says nothing about the value
+        used. ``None`` where no fit measured it, as from ``Refinement.qpa``.
+    conditional_on
+        The phase's dot-paths that the last stage held or left on a limit, and its
+        scale where that stage did not refine it. The fraction depends on their
+        values, and no esd covers an error in them. An empty list means there were
+        none. ``None`` means nobody looked, as in ``Refinement.qpa``.
     """
 
     name: str                                       # matches Phase.name / ticks key
@@ -717,17 +1127,29 @@ class PhaseQuantity(Base):
     #: over the histograms, so one row may read low while no finding fires.
     #: A history step drawn again gives the threshold itself for a phase its fit
     #: held as unseen on a reading no node keeps, since it was under that.
+    #: Where the answer did not refine the scale (``conditional_on`` names it),
+    #: this reads the scale the data would give, never the value the fraction
+    #: is formed from (WP-2320), so a high reading says nothing for that value.
     #: ``None`` where no fit measured it (``Refinement.qpa``).
     support_sigma: float | None = None
     #: The phase's paths its fraction is conditional on at the answer: held at a
     #: handed-in value by the answer stage (``StageResult.held``, including the
     #: scale–B hold's columns) or on a bound (``BOUND_HIT``; not
     #: ``FLOOR_HIT``, a width on its zero floor being the correction off).
-    #: The phase's own ``scale`` is not listed (a held scale leaves no
-    #: fraction).  ``[]`` is a measurement: nothing was held and nothing was on
-    #: a bound; ``None`` is none made (``Refinement.qpa``, a replay with neither
-    #: a guard nor a stage record, or a history step drawn again where a free
-    #: column has no esd and nothing says why, WP-1990).
+    #: The phase's own ``scale`` is listed wherever the answer did not refine
+    #: it: a user's hold, ``vary=False``, or a plan that never freed it or turned
+    #: it off again.  A scale tied to a refined one is not listed, since the fit
+    #: moved it; the ratio is the tie's own.  An unrefined scale enters
+    #: every phase's fraction, since they sum to one, and no fraction's esd
+    #: carries an error for it; it is named on its own phase's row alone.  No
+    #: scale is listed on a row with no fraction, nor for the only phase
+    #: quoted one, which is 100 % whatever its scale.  Another path the caller
+    #: held (a cell, an occupancy) is not listed: it is on the parameter table.
+    #: ``[]`` is a measurement: the stage held none of the phase's paths, none
+    #: was on a bound, and no scale is one to list.  ``None`` is none made
+    #: (``Refinement.qpa``, a replay with neither a guard nor a stage record, or
+    #: a history step drawn again where a free column has no esd and nothing says
+    #: why, WP-1990).
     conditional_on: list[str] | None = None
 
 
@@ -739,6 +1161,17 @@ class MicroabsorptionCorrection(Base):
     modelled; the solid average is the conservative choice).  ``wavelength``
     is the primary emission line the attenuation was evaluated at — µ ∝ λ³
     makes the Kα₂ difference sub-percent in µ and smaller still in τ.
+
+    Attributes
+    ----------
+    method
+        The expression used, Brindley's for spherical particles.
+    wavelength
+        The wavelength the attenuation was looked up at, the primary emission
+        line's, in Å.
+    mu_mean_cm
+        The mean linear attenuation coefficient of the solid mixture, weighted by
+        volume, in 1/cm. Pores between the particles are not counted.
     """
 
     method: Literal["brindley_sphere"] = "brindley_sphere"
@@ -783,6 +1216,53 @@ class AbsorptionCorrection(Base):
     delivered as a fraction of the best it could have.  A specimen-preparation
     number no fit statistic can express, since a badly chosen thickness costs
     counting statistics and not accuracy.
+
+    Attributes
+    ----------
+    method
+        The expression used. ``rouse_cylinder`` is a capillary, and the other two
+        are a flat plate in reflection and in transmission.
+    mu_r
+        µ times a length, with no unit. The length is the radius of a capillary or
+        the thickness of a flat plate. 0 where the value could not be estimated, and
+        for a plate in transmission given no thickness or a ``Geometry.mu_t`` of 0,
+        which is a plate that absorbs nothing.
+    mu_r_source
+        ``estimated`` where rietx worked ``mu_r`` out from the composition, the
+        packing and the length, or tried to. ``given`` everywhere else, a plate in
+        transmission with no thickness included. Also ``given`` for a value that an
+        earlier fit worked out and stored on the instrument, as in a history step
+        drawn again.
+    wavelength
+        The wavelength of the primary emission line, in Å.
+    equivalent_delta_biso
+        How much a Biso refined without the correction is off, in Å². Add it to that
+        Biso. It can be negative for a flat plate, and there the true size of the
+        error is at least this much. 0 where nothing was applied, and for a flat
+        plate with fewer than two reflections in range.
+    skipped
+        Why ``mu_r`` could not be estimated. The fit then took no account of µ,
+        though a plate in transmission keeps the factor for its tilt. ``None`` where
+        nothing was skipped.
+    out_of_range
+        ``True`` where a capillary's µR is past the range the expression was fitted
+        for. The correction is applied all the same. Always ``False`` for a flat
+        plate.
+    unabsorbed_fraction
+        The part of a flat plate's correction that a free scale and a free Biso
+        cannot imitate, from 0 to 1. The larger it is, the less
+        ``equivalent_delta_biso`` says. ``None`` for a capillary, where a scale and
+        a Biso imitate all of it. Also ``None`` for a plate in reflection whose
+        thickness could not be estimated, and where no reflection is in range.
+    identifiable_fraction
+        The same share for a small change in µ times the thickness. A small value
+        means the pattern could not refine the thickness. ``None`` where
+        ``unabsorbed_fraction`` is.
+    intensity_fraction_of_optimal
+        The intensity a plate in transmission gives, as a fraction of what the best
+        thickness gives. The best is ``mu_r`` = 1. ``None`` for the other two
+        methods. It is 0 where ``mu_r`` is 0. That says nothing of the specimen: the
+        thickness is not known, or the plate was declared to absorb nothing.
     """
 
     method: Literal["rouse_cylinder", "flat_plate_reflection",
@@ -793,8 +1273,8 @@ class AbsorptionCorrection(Base):
     equivalent_delta_biso: float         # Å², bias incurred by omitting this
     #: set when the dimensionless product was requested but could not be
     #: estimated (absorption edge in the tabulation interval, element outside
-    #: the compilation, energy outside 2-120 keV) — the correction was then not
-    #: applied
+    #: the compilation, energy outside 2-120 keV) — µ was then not applied, and
+    #: a plate in transmission keeps its sec θ factor
     skipped: str | None = None
     #: set when µR exceeds the Rouse fit's stated range; the value was still
     #: used, since refusing outright would silently drop real absorption.
@@ -831,7 +1311,8 @@ class QuantitativePhaseAnalysis(Base):
     one fit from another on nothing).
 
     ``unmeasured_phases`` (WP-1958): the phases with no reflection in the
-    fitted range.  Each has no fraction, and the others sum to 1 over the
+    fitted range, with a scale the last stage held, or with no Z·M·V
+    (``structure_free_phases``).  Each has no fraction, and the others sum to 1 over the
     phases seen in range, so they are relative to those, not to the modelled
     content; a specimen known to hold the unmeasured phase has no absolute
     fractions from this range.  Empty when every phase was seen.
@@ -844,6 +1325,52 @@ class QuantitativePhaseAnalysis(Base):
     ``None``, never zero.  The whole matrix is ``None`` whenever the esds are:
     no scale esds, a scale the data could not see, or the lone phase seen
     beside unmeasured ones (100 % by definition).
+
+    Attributes
+    ----------
+    phases
+        One row per phase, in the structure's order.
+    method
+        How the fractions are formed. ``zmv`` is the only one: scale times cell mass
+        times cell volume (Hill & Howard, 1987).
+    crystalline_only
+        Always ``True``. The fractions leave out amorphous material and any phase
+        that the model lacks.
+    unmeasured_phases
+        The names of the phases with no fraction. The other fractions sum to 1
+        without them.
+    unmeasured_held
+        Those of them that have a reflection in the fitted range and whose scale the
+        last stage held. A wider range does not help them.
+    weight_fraction_covariance
+        The covariance of the weight fractions, before any Brindley correction, as a
+        square matrix in the order of ``phases``. The row and column of a phase with
+        no fraction hold ``None``. The whole matrix is ``None`` where the fractions
+        have no esds.
+    structure_free_phases
+        Those of ``unmeasured_phases`` with no known cell mass. A Pawley fit gave
+        their intensities, or they hold extracted intensities with no calibrated
+        cell mass, or they have no atoms.
+    microabsorption
+        The Brindley correction that was made. ``None`` where none was.
+    microabsorption_skipped
+        Why a correction you asked for was not made. ``None`` where it was made, or
+        where no phase has a ``particle_radius_um``.
+    formula_unit_withheld
+        Why no row has a ``mole_fraction_formula_unit``, naming the phase. Where
+        that phase has a calibrated cell mass, no row has a ``mole_fraction``
+        either. ``None`` where nothing was withheld.
+    esd_basis
+        What to know about the esds where they are not simply the fit's own: they
+        came from the covariance you gave ``Refinement.qpa``, or some are lost at
+        this step of the history. ``None`` otherwise.
+    scale_cov
+        The covariance of the scales that the fractions were formed from, in the
+        order of ``scale_cov_paths``. ``Refinement.qpa`` takes it as ``scale_cov=``.
+        The row and column of a scale that was not refined are 0. ``None`` where
+        there was none, or where the data did not measure a refined scale.
+    scale_cov_paths
+        The dot-path of each scale in ``scale_cov``. ``None`` where that is.
     """
 
     phases: list[PhaseQuantity]
@@ -925,9 +1452,25 @@ class PhaseAgreement(Base):
     empty there — the ``lebail_gap`` precedent, one rank down.
 
     ``r_bragg`` and ``r_f`` are ``None`` only for a phase with no partitionable
-    scattering power at all (see the function above); ``n_reflections`` is how
-    many reflections entered the sums, which is smaller than the phase's
-    reflection list whenever one falls off the Ewald sphere.
+    scattering power at all (see the function above) or no reflection that enters; ``n_reflections`` is how
+    many reflections entered the sums.  A reflection enters where a fitted
+    channel lies within half its FWHM of the centre of its primary line
+    (:func:`~rietx.optimize.statistics.primary_line_measured`), so one centred
+    past the end of the range or inside an excluded region is left out.
+
+    Attributes
+    ----------
+    name
+        The name of the phase.
+    r_bragg
+        R_Bragg, on the integrated intensities, as a fraction. 0.05 is 5 %. ``None``
+        where no reflection entered or the observed intensities add up to zero.
+    r_f
+        R_F, the same for the structure factor amplitudes, as a fraction. ``None``
+        where ``r_bragg`` is.
+    n_reflections
+        How many reflections entered both sums. A reflection enters where a fitted
+        channel holds the top of its peak on the primary line.
     """
 
     name: str                          # matches Phase.name / the ticks key
@@ -951,6 +1494,20 @@ class PhaseTexture(Base):
     Written by ``refine._phase_texture``, one row per phase that carries a
     texture block in Rietveld mode.  Empty otherwise, and empty for a joint
     fit, which does not compute the indices per pattern.
+
+    Attributes
+    ----------
+    name
+        The name of the phase.
+    texture_index
+        The texture index J. 1 is a powder with no preferred orientation, and a
+        larger value is a stronger texture. The specimen's own J is at least this.
+    min_p_reflections
+        The smallest intensity factor that the texture gives any of the phase's
+        reflections. 1 leaves an intensity as it is.
+    min_p_sphere
+        The smallest such factor over all directions, the reflections included. A
+        negative value is not physical, and ``TEXTURE_NOT_POSITIVE`` reports it.
     """
 
     name: str                         # matches Phase.name
@@ -967,8 +1524,10 @@ class RestraintRow(Base):
     ``deviation_over_sigma`` is the headline: a restraint fighting the data
     shows up as |deviation/σ| ≫ 1, read off the row with no threshold of
     rietx's own (WP-2005 removed the 3σ ``RESTRAINT_TENSION`` warning).
-    ``atoms`` (bond/angle) or ``path`` (value) names the target;
-    exactly one is set.  A ``linear`` row (WP-1942) is a structure-level
+    ``atoms`` (the geometric kinds, by site label) or ``path`` (value) names
+    the target; exactly one is set.  A result saved before schema 0.64
+    numbers its ``atoms`` instead, as places in the phase's list, and reads
+    back as it was written (WP-2140).  A ``linear`` row (WP-1942) is a structure-level
     ``LinearRestraint``: ``path`` is ``restraints.<index>``, its place in
     ``Structure.restraints``, ``phase_index`` is ``None`` and ``computed`` is
     Σ c·p.  An ``expression`` row (WP-1995) is a structure-level
@@ -976,12 +1535,48 @@ class RestraintRow(Base):
     formula's value.  A planarity restraint gives one row per atom: its
     signed distance to the plane (target 0), ``atoms`` listing that atom first
     and then the rest of the plane in restraint order.
+
+    Attributes
+    ----------
+    phase_index
+        The phase's place in ``Structure.phases``, counted from 0. ``None`` for
+        ``linear`` and ``expression``, which belong to no single phase.
+    kind
+        The kind of restraint. ``tether`` is an upper limit on a distance and
+        ``anti_bump`` a lower one.
+    atoms
+        The labels of the atoms, in the restraint's order. In a ``planarity`` row
+        the atom that the row is about comes first. A result saved before schema
+        0.64 gives places in the phase's atom list. ``None`` for ``value``,
+        ``linear`` and ``expression``.
+    path
+        The restrained parameter's dot-path for ``value``. For ``linear`` and
+        ``expression`` it is ``restraints.<index>``, the place in
+        ``Structure.restraints``. ``None`` for the other kinds.
+    computed
+        What the model gives at the end of the fit. It is in Å for a distance or a
+        distance from a plane, and in degrees for an angle or a torsion. The other
+        kinds have the unit of the parameter or formula.
+    target
+        What the restraint asks for, in the same unit. It is the limit for
+        ``tether`` and ``anti_bump``, and 0 for ``planarity``.
+    sigma
+        The restraint's own σ, in the same unit.
+    weight
+        The restraint's own weight.
+    deviation
+        ``computed`` less ``target``. It is 0 for a ``tether`` or an ``anti_bump``
+        inside its limit. For a torsion it is taken the short way round, from -180
+        to 180.
+    deviation_over_sigma
+        ``deviation`` over ``sigma``. ``weight`` does not enter.
     """
 
     phase_index: int | None = None
     kind: Literal["bond", "angle", "value", "tether", "anti_bump", "planarity",
                   "torsion", "linear", "expression"]
-    atoms: list[int] | None = None                  # bond (2) / angle (3) / torsion (4) indices
+    #: site labels: bond (2), angle (3, the vertex second), torsion (4)
+    atoms: list[str] | list[int] | None = None
     path: str | None = None                         # value-restraint dot-path
     computed: float                                 # Å (bond), deg (angle), or value
     target: float
@@ -1004,6 +1599,21 @@ class RestraintReport(Base):
     ``weight_scale · restraint_chi2``.  The deviations themselves are reported
     unscaled because "is this restraint satisfied?" is a question about the
     geometry, and c_w is a choice about how hard to insist on the answer.
+
+    Attributes
+    ----------
+    rows
+        One row per restraint. A planarity restraint gives one row for each of its
+        atoms.
+    restraint_chi2
+        The sum of ``weight`` times the square of ``deviation_over_sigma`` over the
+        rows. It is not part of the fit's χ² or Rwp.
+    n_restraints
+        The number of rows, so a planarity restraint counts once for each of its
+        atoms.
+    weight_scale
+        The factor that the last stage put on all the restraints. The fit minimised
+        ``restraint_chi2`` times this, added to the pattern's own sum.
     """
 
     rows: list[RestraintRow]
@@ -1020,8 +1630,8 @@ AtomRef = str | tuple[str, str]
 class GeometryDistance(Base):
     """One interatomic distance, bonding or nonbonding (WP-1072).
 
-    ``atom_1`` sits at its published coordinates (``symmetry_1`` is always
-    ``"."``); ``atom_2`` is the image reached by ``symmetry_2``, a CIF
+    ``atom_1`` sits at its published coordinates (``symmetry_1`` is ``"."``,
+    unless a :class:`GeometryRequest` gave it a code); ``atom_2`` is the image reached by ``symmetry_2``, a CIF
     ``n_klm`` code against the operation order
     :func:`~rietx.model.geometry.symmetry_operations` lists and the exported
     CIF carries.  ``None`` there means the image needs a lattice shift outside
@@ -1032,8 +1642,8 @@ class GeometryDistance(Base):
     an atom is its coordination number (see :mod:`rietx.model.geometry` for
     why that beats the CIF's one-direction convention here, and where the
     convention is restored).  ``atom_index_*`` index
-    ``structure.phases[phase_index].atoms``, the way ``RestraintRow.atoms``
-    does, so a consumer never has to match on a label.
+    ``structure.phases[phase_index].atoms``, so a consumer never has to
+    match on a label.
 
     ``stderr`` is McCusker §10's number — J·Cov·Jᵀ through the **whole**
     covariance, ties and cell included.  ``stderr_diagonal`` is the same
@@ -1050,6 +1660,34 @@ class GeometryDistance(Base):
     draws on a parameter a discarded direction touched while the data still
     determine the row (WP-2230): that parameter's own variance is not
     measured, so a diagonal sum would quote it.
+
+    Attributes
+    ----------
+    phase_index
+        The phase's position in the structure's list of phases, from 0.
+    atom_1, atom_2
+        The labels of the two atoms.
+    atom_index_1, atom_index_2
+        Their positions in the phase's list of atoms, from 0.
+    distance
+        The distance, in Å.
+    stderr
+        Its esd, in Å, from the fit's whole covariance. ``None`` where the fit gave
+        no covariance, where nothing the distance depends on was refined, where
+        symmetry or a rigid body fixes it, and where the data did not measure a
+        parameter it depends on.
+    stderr_diagonal
+        The esd with the correlations between refined parameters left out, for
+        comparison. Quote ``stderr``. ``None`` where that is, and where the data
+        measure the distance but not each parameter behind it.
+    symmetry_1, symmetry_2
+        Where each atom sits, as a CIF symmetry code such as ``2_655``. ``.`` is the
+        position in the structure. ``None`` where the atom is more than 4 cells
+        away, which the code cannot say.
+    bonded
+        ``True`` where the distance is at most the sum of the two covalent radii
+        plus ``GeometryTable.bond_slack``. Two metal atoms are never counted as
+        bonded.
     """
 
     phase_index: int
@@ -1078,6 +1716,23 @@ class GeometryAngle(Base):
     symmetry codes.  Only bonded arms are used, so a listed angle is one
     between two members of the vertex's coordination sphere.  esd conventions
     are :class:`GeometryDistance`'s exactly.
+
+    Attributes
+    ----------
+    phase_index
+        The phase's position in the structure's list of phases, from 0.
+    atom_1, atom_2, atom_3
+        The labels of the three atoms. The angle is at ``atom_2``.
+    atom_index_1, atom_index_2, atom_index_3
+        Their positions in the phase's list of atoms, from 0.
+    angle
+        The angle, in degrees.
+    stderr, stderr_diagonal
+        Its esd, in degrees, with and without the correlations, as for
+        ``GeometryDistance``. Both are also ``None`` at 0° and 180°, where the angle
+        has no esd of this kind.
+    symmetry_1, symmetry_2, symmetry_3
+        Where each atom sits, as a CIF symmetry code, as for ``GeometryDistance``.
     """
 
     phase_index: int
@@ -1114,6 +1769,24 @@ class GeometryTorsion(Base):
     refined, where symmetry or a rigid body's template holds it fixed (its
     variance cancels to roundoff), where a source measured nothing, or where
     no covariance was estimated.
+
+    Attributes
+    ----------
+    phase_index
+        The phase's position in the structure's list of phases, from 0.
+    atom_1, atom_2, atom_3, atom_4
+        The labels of the four atoms, in the order of the chain.
+    atom_index_1, atom_index_2, atom_index_3, atom_index_4
+        Their positions in the phase's list of atoms, from 0.
+    angle
+        The torsion angle, in degrees, above −180 and up to 180. Seen along the
+        middle bond, it is positive where the near bond turns clockwise to cover the
+        far one.
+    stderr, stderr_diagonal
+        Its esd, in degrees, with and without the correlations, as for
+        ``GeometryDistance``.
+    symmetry_1, symmetry_2, symmetry_3, symmetry_4
+        Where each atom sits, as a CIF symmetry code, as for ``GeometryDistance``.
     """
 
     phase_index: int
@@ -1147,6 +1820,24 @@ class GeometryRequest(Base):
     distance or a torsion and the vertex of an angle sit where they are
     stored unless a code is given.  ``phase_index`` says which phase the
     labels belong to.
+
+    Attributes
+    ----------
+    phase_index
+        Which phase the labels belong to, as its position in the structure's list of
+        phases, from 0.
+    distances
+        Pairs of atoms. Name each atom by its label, or by its label and a CIF
+        symmetry code, as in ``("C1", "2_655")``. With no code, the first atom is
+        where the structure stores it, and the second is at the image nearest to it.
+    angles
+        Triples of atoms with the vertex in the middle, named in the same way. With
+        no code, the vertex is where the structure stores it, and each end is at the
+        image nearest to it.
+    torsions
+        Chains of four atoms, named in the same way. With no code, the first atom is
+        where the structure stores it, and each of the others is at the image
+        nearest to the atom before it.
     """
 
     phase_index: int = 0
@@ -1166,6 +1857,21 @@ class CellVolume(Base):
     nothing the volume depends on was refined, or where a source measured
     nothing, and ``stderr_diagonal`` the number with the refined parameters'
     correlations dropped.
+
+    Attributes
+    ----------
+    phase_index
+        The phase's place in ``Structure.phases``, counted from 0.
+    volume
+        The volume of the unit cell, in Å³.
+    stderr
+        Its esd, in Å³, with the correlations between the cell parameters taken into
+        account. ``None`` where the fit gave no covariance, where no cell parameter
+        of the phase was refined, and where the data do not determine the volume.
+    stderr_diagonal
+        The esd with those correlations left out, in Å³. ``None`` where ``stderr``
+        is. Also ``None`` where only a combination of the cell parameters was
+        measured.
     """
 
     phase_index: int
@@ -1197,6 +1903,33 @@ class CellMassCalibration(Base):
     its table, ready to fit beside other phases in a mixture of unknown
     composition, where its weight fraction is then measured.  The constant
     has no physical meaning and belongs to that table.
+
+    Attributes
+    ----------
+    phase
+        The name of the phase that was calibrated.
+    standard
+        The name of the phase of known structure it was weighed against.
+    weight_ratio
+        The weighed amount of ``phase`` over the weighed amount of ``standard``.
+    cell_mass
+        The calibrated mass of the phase's unit cell, in g/mol. It makes weight
+        fractions come out right with this table of intensities. It is not the mass
+        of the atoms.
+    stderr
+        The esd of ``cell_mass`` from the fit, in g/mol. It leaves out the error of
+        the weighing. ``None`` where the fit gave no covariance, and where the data
+        did not measure a refined quantity it depends on. A held one, such as an
+        occupancy of the standard, counts as exact.
+    scale, scale_standard
+        The refined scales of ``phase`` and of ``standard``.
+    zmv_standard
+        The standard's cell mass times its cell volume, in g/mol·Å³.
+    cell_volume
+        The volume of the unit cell of ``phase``, in Å³.
+    calibrated_phase
+        A copy of the phase that carries the calibrated mass. Use it in a fit of
+        another mixture to get the phase's weight fraction.
     """
 
     phase: str
@@ -1317,8 +2050,8 @@ class GeometryTable(Base):
     where the dummy atom the mode requires is not a structure.  ``notes``
     records every place coverage was bounded — a per-atom contact cap, a phase
     too large to search, a torsion cap, a chain with a straight bond angle
-    and so no torsion — because a table that silently stopped early reads
-    exactly like one that found nothing more.
+    and so no torsion, a listing too long to make — because a table that
+    silently stopped early reads exactly like one that found nothing more.
 
     ``torsions`` (WP-1815) lists every torsion A–B–C–D over bonded chains
     (A–B, B–C and C–D each a bond of this table), once per chain and not
@@ -1326,7 +2059,33 @@ class GeometryTable(Base):
     about each asymmetric-unit atom.  The central bond's first atom B sits at its published
     position.  ``None`` means the listing never ran (an older document carries
     no ``torsions`` key); ``[]`` means it ran and found no torsion, as for a
-    structure with no chain of three bonds.
+    structure with no chain of three bonds, or that ``notes`` names the phase
+    it left out.
+
+    Attributes
+    ----------
+    distances
+        One row per neighbour of each atom, bonded or not. A bond between two sites
+        is listed from each end, so the bonded rows that start at an atom count its
+        neighbours. Two atoms that share one site each have a row, so count that
+        site once. A table asked for with a ``GeometryRequest`` holds only the rows
+        it names, here and in ``angles`` and ``torsions``.
+    angles
+        One row per pair of bonds at each atom, without the pairs that end on one
+        shared site.
+    torsions
+        One row per chain of three bonds. Empty where the structure has none, or
+        where ``notes`` says they were left out. ``None`` in a file from a release
+        that did not list them.
+    bond_slack
+        What was added to the sum of two covalent radii to decide which atoms are
+        bonded, in Å.
+    contact_max
+        How far the list of atoms that are not bonded reaches, in Å.
+    notes
+        What the lists leave out and why, such as contacts past the number kept for
+        one atom. ``geometry_table`` also notes an atom that it moved onto a special
+        position. Empty where there is nothing to say.
     """
 
     distances: list[GeometryDistance] = Field(default_factory=list)
@@ -1426,19 +2185,19 @@ class PhaseMicrostructure(Base):
     mixing coefficient — so nothing makes them agree and
     :attr:`size_agreement` / :attr:`strain_agreement` report whether they do.
 
-    ``separable`` is the caveat, carried **beside the number** rather than left
-    to a reader: over a narrow 2θ range the 1/cosθ and tanθ templates are
-    collinear (the Williamson-Hall problem) and a size quoted without saying so
-    is the confident wrong singleton the FitReport exists to refuse.  It is the
-    width ``TrendAnalysis``'s own ``separable``, attached when the report ran
-    Layer 1 and ``None`` — *no claim made* — otherwise; never recomputed here,
-    because a second opinion on one statistic is two statistics.
+    Over a narrow 2θ range 1/cosθ and tanθ are nearly collinear (the
+    Williamson-Hall problem).  What says whether the data settle a size *and* a
+    strain is each term's esd with **both** free, since it is marginal over the
+    other, and their pair in ``identifiability.top_correlations``.
+
+    The width misfit the fit **left over** is another question, and the width
+    ``TrendAnalysis`` in ``FitReport.trends`` answers it.
     """
 
     phase_index: int
     phase_name: str = ""
-    #: the λ the sizes were read at — the source's longest declared line, the
-    #: selector every size surface in the package shares
+    #: the λ the sizes were read at: the source's heaviest line, Kα1 of a
+    #: doublet, the selector every size surface in the package shares
     wavelength: float | None = None
     #: the Scherrer constant used, so a row can be rescaled without knowing
     #: which build produced it.  **Required, not defaulted** (WP-1076, and
@@ -1455,11 +2214,17 @@ class PhaseMicrostructure(Base):
     size_agreement: float | None = None
     #: the same ratio for the two strains
     strain_agreement: float | None = None
-    #: the width trend's own separability verdict, or None for "not assessed"
-    separable: bool | None = None
-    #: |correlation| between the 1/cosθ and tanθ templates over the sampled
-    #: range, carried with ``separable`` so a reader sees how close it came
-    size_strain_collinearity: float | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_leftover_verdict(cls, value: Any) -> Any:
+        """Open a result or a report stored while the width trend's verdict had
+        two fields here (1.14 and earlier).  It is on the trend itself, in
+        ``FitReport.trends``."""
+        gone = {"separable", "size_strain_collinearity"}
+        if isinstance(value, dict) and gone & value.keys():
+            value = {k: v for k, v in value.items() if k not in gone}
+        return value
 
     def term(self, name: str) -> MicrostructureTerm | None:
         """The term for a coefficient name (``"lor_size"``, …), or None."""
@@ -1470,7 +2235,7 @@ class PhaseMicrostructure(Base):
 
     def __str__(self) -> str:
         """One row a term, each reading with its esd or its reason, then the
-        agreement and separability fields (WP-1545). The generic tree spent
+        agreement fields (WP-1545). The generic tree spent
         five lines on a term and printed a size as an unrounded float."""
         from .._display import MICROSTRUCTURE_HEADER, microstructure_sections, table_text
         head, rows, tail = microstructure_sections(self)
@@ -1637,6 +2402,8 @@ class StageResult(Base):
     #: ``nfev`` on both drivers, and the unit ``Stage.max_iter`` × 4 caps
     #: (``NFEV_PER_ITERATION``, WP-1937)
     n_iterations: int
+    #: ½·Σ of the squared weighted residuals, restraint and penalty rows
+    #: included (scipy's convention), so χ² is twice it
     cost_initial: float
     cost_final: float
     freed: list[str] = Field(default_factory=list)
@@ -1783,11 +2550,14 @@ class StageResult(Base):
     #: last rate another 300 evaluations would have lowered χ² by less than
     #: one esd's worth), ``shift_over_esd`` (no free parameter's undamped
     #: shift reached :attr:`shift_over_esd_tol` of its esd, WP-2317) and
-    #: ``max_nfev`` (the budget ran out).  ``solver="trf"``
-    #: writes scipy's ``ftol``, ``xtol``, ``gtol``, ``ftol+xtol`` and
-    #: ``max_nfev``.  A model that stopped being finite writes
+    #: ``max_nfev`` (the budget ran out).  A profile's refit also writes
+    #: ``chi2_fall`` and ``chi2_out_of_reach`` (``optimize.lm.ProfileStop``);
+    #: no fit does, and ``FractionProfilePoint.status`` shows the second.
+    #: ``solver="trf"`` writes scipy's ``ftol``, ``xtol``, ``ftol+xtol`` and ``max_nfev``, and
+    #: until 1.15 ``gtol``.  A model that stopped being finite writes
     #: ``non_finite_residual`` or ``non_finite_jacobian`` (WP-2048).  The
-    #: status follows from it: ``max_nfev`` is ``"max_iter"``, a non-finite
+    #: status follows from it: ``max_nfev`` and ``chi2_out_of_reach`` are
+    #: ``"max_iter"``, a non-finite
     #: stop ``"diverged"``, the rest ``"converged"``, ``slow_descent`` included
     #: (Yue's ruling of 2026-11-03; ``STAGE_SLOW_DESCENT`` names such a stage).
     #: An open vocabulary, like a guard's ``code``.
@@ -1986,7 +2756,8 @@ class StageResult(Base):
     #: because that is how the shipped plans reach components a model may not
     #: declare, unless it is written under a spelling a release retired
     #: (``instrument.background_peaks.*``, WP-1102), which can only be a
-    #: rename the plan missed; nor is a row that exists and was declined (locked, tied or
+    #: rename the plan missed, or names one atom its phase lacks
+    #: (``phases.0.atoms.O5.dof.*``, WP-2140); nor is a row that exists and was declined (locked, tied or
     #: held), which :attr:`freed` omits and ``ParameterRow.held_because``
     #: explains.  On a joint fit, known means a bare path of some pattern or
     #: a scoped ``pattern.h.…`` one.  It feeds ``STAGE_PATH_UNKNOWN``.
@@ -2016,8 +2787,10 @@ class StageResult(Base):
     #: itself starts an FCJ axial ratio the stage newly frees on zero at
     #: :data:`~rietx.model.forward.AXIAL_SL_START` (S/L) or
     #: :data:`~rietx.model.forward.AXIAL_HL_START` (H/L), never at its
-    #: partner's value
-    #: (:func:`~rietx.model.forward.apertures_to_lift`, WP-1955), on every
+    #: partner's value, and a tied pair at the smaller of the two
+    #: (:func:`~rietx.model.forward.apertures_to_lift`, WP-1955), both less
+    #: where the pattern's peaks are too narrow or too low for that tail
+    #: (:func:`~rietx.model.forward.axial_start_scale`, WP-2012), on every
     #: stage and in both runners.  The stage's own
     #: :attr:`~rietx.strategy.staged.Stage.seed`, through
     #: :meth:`~rietx.params.vector.ParameterTable.seed_floored`, starts a
@@ -2109,7 +2882,8 @@ class StageResult(Base):
     #: ``phase_support_sigma`` there collapsed with its phase.  A moment
     #: direction whose turn no longer moves the pattern went flat while the
     #: stage ran.  The first solve's values for them were the walk, not a
-    #: measurement, and are gone.
+    #: measurement, and are gone.  A held column of a phase an earlier stage
+    #: walked is here too, on the stage that holds it back where the fit began.
     #:
     #: A subset of :attr:`held`, which also carries the columns held at stage
     #: start, so a column in ``held`` and not here was held before anything
@@ -2153,6 +2927,21 @@ class Radiation(Base):
     ``wavelengths`` are the refined values when a wavelength was freed, which
     is why a calibrated λ names no anode: only lines equal to a radiation
     table entry to the last digit do.
+
+    Attributes
+    ----------
+    kind
+        ``xray_cw`` and ``neutron_cw`` are X-rays and neutrons of fixed wavelength.
+        ``neutron_tof`` is a time-of-flight bank.
+    wavelengths
+        The wavelength of each emission line at the end of the fit, in Å, the
+        primary line first. Empty for a time-of-flight bank.
+    dispersion
+        The f′ and f″ used, in electrons. There is one list per phase, holding one
+        entry per emission line, and an entry gives ``(f′, f″)`` by species. A
+        phase's list is empty where no anomalous scattering was used, and the whole
+        field is empty for a time-of-flight bank. ``None`` in a result saved before
+        the field existed.
     """
 
     #: ``Source.kind`` of the pattern: ``"xray_cw"``, ``"neutron_cw"`` or
@@ -2181,6 +2970,19 @@ class LowAngleResidual(Base):
     channels, so what is left there is the background's, or signal the model
     does not hold.  A high ratio has several causes: air scatter, a beam-stop
     tail, a real diffuse component.  Nothing here says which.
+
+    Attributes
+    ----------
+    first_reflection
+        The 2θ of the lowest reflection that the data can see, in degrees.
+    below
+        The upper end of the region read, in degrees 2θ. It is ``first_reflection``
+        less two FWHM of the instrument's peak there.
+    n_channels
+        The number of fitted channels below it. With only a few, the ratio is noisy.
+    chi2_ratio
+        The mean of (Δ/σ)² over those channels, divided by the reduced χ² of the
+        whole fit. Near 1, this region fits about as well as the rest.
     """
 
     #: 2θ in degrees of the lowest reflection the data can see
@@ -2193,6 +2995,47 @@ class LowAngleResidual(Base):
     #: the mean squared weighted residual over those channels, over the whole
     #: pattern's reduced χ² (``Statistics.chi2``)
     chi2_ratio: float
+
+
+class OverlapGroup(Base):
+    """Reflections of a Pawley fit too close together to be measured apart.
+
+    One group of :meth:`rietx.model.forward.PawleyBlock.overlap_groups`:
+    neighbours whose centres are within
+    :data:`~rietx.model.forward.PAWLEY_OVERLAP_FWHM_FRAC` of their mean FWHM,
+    of one phase or of several.  ``intensity`` is their summed intensity, in
+    ``ReflectionState.intensity``'s units, and ``stderr`` its esd through the
+    members' covariance (#1852).  The members are negatively correlated, so
+    their own esds added in quadrature overstate it.  ``None`` where the data
+    do not determine the sum, and on every row where no covariance was
+    computed.
+
+    ``hkl`` and ``phase_index`` pair by index, one entry a reflection.  A
+    satellite's row is ``[h, k, l, m]``, :attr:`RefinementResult.tick_hkl`'s
+    spelling.  A group of two phases has a sum that belongs to neither alone.
+
+    Attributes
+    ----------
+    hkl
+        The indices of each reflection in the group. A satellite of a propagation
+        vector has its order as a fourth number.
+    phase_index
+        The phase of each reflection, in the same order, as a place in
+        ``Structure.phases``.
+    intensity
+        The summed intensity of the group, on the scale of the fit's other Pawley
+        intensities.
+    stderr
+        The esd of that sum. The esds of the separate reflections say less, because
+        the split between them is not measured. ``None`` where the data does not
+        determine the sum, where the fit gave no covariance, and for a history step
+        whose esds were not worked out again, as from ``rietx.replay``.
+    """
+
+    hkl: list[list[int]]
+    phase_index: list[int]
+    intensity: float
+    stderr: float | None = None
 
 
 class PatternResult(Base):
@@ -2261,9 +3104,15 @@ class PatternResult(Base):
     air_scatter_chi2_share: float | None = None
     #: this pattern's own :attr:`RefinementResult.roughness_intensity_decrease`
     roughness_intensity_decrease: float | None = None
+    #: this pattern's own :attr:`RefinementResult.hump_width_ratios`, against
+    #: its own instrument (WP-2004); ``for_pattern`` swaps it in.
+    hump_width_ratios: dict[str, float | None] | None = None
     #: this pattern's own :attr:`RefinementResult.low_angle_residual`
     #: (WP-2005); ``for_pattern`` swaps it in.
     low_angle_residual: "LowAngleResidual | None" = None
+    #: this pattern's own :attr:`RefinementResult.overlap_groups`, since each
+    #: pattern has its own Pawley intensities; ``for_pattern`` swaps it in.
+    overlap_groups: list[OverlapGroup] | None = None
     restraints: "RestraintReport | None" = None
     #: this pattern's own R_Bragg/R_F — the partition is of *these* counts
     phase_agreement: list[PhaseAgreement] = Field(default_factory=list)
@@ -2271,6 +3120,12 @@ class PatternResult(Base):
     #: :meth:`RefinementResult.for_pattern` swaps it in.  ``None`` on a
     #: result written before the field existed.
     sigma_rule: SigmaRule | None = None
+    #: which part of its own file this pattern fitted, as
+    #: :attr:`RefinementResult.fit_range` says it of a single fit (#1481): each
+    #: pattern has its own file, limits and excluded regions.
+    #: :meth:`RefinementResult.for_pattern` swaps it in.  ``None`` on a
+    #: time-of-flight bank, and on a result written before the field existed.
+    fit_range: "FitRange | None" = None
     diagnostics: list[Diagnostic] = Field(default_factory=list)
 
     @model_validator(mode="after")
@@ -2320,7 +3175,7 @@ def _stage_lines(stages: list[StageResult] | None, max_shift_over_esd: float | N
     return lines
 
 
-#: Above this many *distinct* pairs, a printed diagnostics list stops growing
+#: Above this many *distinct* pairs and groups, a printed diagnostics list stops growing
 #: and names the rest as one count instead (WP-1302). Display-only: it caps
 #: what `_diagnostic_lines` renders, never `RefinementResult.diagnostics`
 #: itself — `sequential._code_counts` counts `HIGH_CORRELATION`
@@ -2332,8 +3187,8 @@ def _stage_lines(stages: list[StageResult] | None, max_shift_over_esd: float | N
 HIGH_CORRELATION_MAX = 10
 
 
-#: The pair-keyed codes :func:`_cap_high_correlation` bounds, each as
-#: ``(code, its omitted-count code, what one row is called)``.
+#: The codes :func:`_cap_pairs` bounds, a row of each naming a pair or a group
+#: of parameters (WP-1460).
 #:
 #: **Each gets its own budget of** :data:`HIGH_CORRELATION_MAX`, never a shared
 #: one.  A flat direction emits a ``FLAT_DIRECTION`` *and* the
@@ -2341,52 +3196,34 @@ HIGH_CORRELATION_MAX = 10
 #: budget would make them compete for the same ten slots on a key that cannot
 #: separate them — which of the two survives would then be decided by sort
 #: stability rather than by anything about the fit.
-_CAPPED_PAIR_CODES = (
-    ("HIGH_CORRELATION", "HIGH_CORRELATION_OMITTED", "correlated pair"),
-    ("FLAT_DIRECTION", "FLAT_DIRECTION_OMITTED", "flat direction"),
-)
-
-#: The rows :func:`_cap_high_correlation` writes about what it left out.
-_OMITTED_CODES = frozenset(omitted for _, omitted, _ in _CAPPED_PAIR_CODES)
+_CAPPED_PAIR_CODES = ("HIGH_CORRELATION", "FLAT_DIRECTION")
 
 
-def _cap_one_code(diagnostics: list[Diagnostic], code: str, omitted_code: str,
-                  noun: str) -> list[Diagnostic]:
-    """One code's rows bounded at :data:`HIGH_CORRELATION_MAX`, worst |ρ| first."""
-    is_hit = [d.code == code for d in diagnostics]
-    if sum(is_hit) <= HIGH_CORRELATION_MAX:
-        return diagnostics
-    hits = sorted((d for d, hit in zip(diagnostics, is_hit) if hit),
-                  key=lambda d: abs(d.value) if d.value is not None else 0.0,
-                  reverse=True)
-    kept, omitted = hits[:HIGH_CORRELATION_MAX], hits[HIGH_CORRELATION_MAX:]
-    out = [d for d, hit in zip(diagnostics, is_hit) if not hit]
-    last_hit = max(i for i, hit in enumerate(is_hit) if hit)
-    insert_at = sum(not hit for hit in is_hit[:last_hit + 1])
-    out[insert_at:insert_at] = [*kept, Diagnostic(
-        level="info", code=omitted_code, where=[],
-        value=float(len(omitted)),
-        message=f"{len(omitted)} more {noun}(s) below the "
-                f"{HIGH_CORRELATION_MAX} shown here, none stronger than those shown.",
-        suggestion="Read result.diagnostics for every row: only this printed "
-                   "list is capped.",
-    )]
-    return out
+def _cap_pairs(rows: list["DiagnosticRow"]) -> list["DiagnosticRow | str"]:
+    """Each pair-keyed code's rows bounded at :data:`HIGH_CORRELATION_MAX`,
+    worst |ρ| first, for **rendering only**: see that constant's docstring for
+    why this must never be applied to a stored list.
 
-
-def _cap_high_correlation(diagnostics: list[Diagnostic]) -> list[Diagnostic]:
-    """Bound each pair-keyed code at :data:`HIGH_CORRELATION_MAX`, worst first,
-    for **rendering only** — see that constant's docstring for why this must
-    never be applied to a stored diagnostics list.
-
-    Every other code passes through untouched and in place; a bounded code's
-    entries are pulled out, ordered by |ρ|, truncated, and the survivors
-    appended where the last one used to sit.  Which codes, and why each has its
-    own budget: :data:`_CAPPED_PAIR_CODES`.
+    Every other row passes through untouched and in place.  A bounded code's
+    rows stand where its last one did, closed by one line of text counting the
+    rows left out.  The line is about the printout and not about the fit, so
+    it is no diagnostic: until WP-2004 it was two codes of its own.
     """
-    for code, omitted_code, noun in _CAPPED_PAIR_CODES:
-        diagnostics = _cap_one_code(diagnostics, code, omitted_code, noun)
-    return diagnostics
+    out: list[DiagnosticRow | str] = list(rows)
+    for code in _CAPPED_PAIR_CODES:
+        is_hit = [not isinstance(r, str) and r.diagnostic.code == code for r in out]
+        n = sum(is_hit) - HIGH_CORRELATION_MAX
+        if n <= 0:
+            continue
+        kept = sorted((r for r, hit in zip(out, is_hit, strict=True) if hit),
+                      key=lambda r: abs(r.diagnostic.value or 0.0),
+                      reverse=True)[:HIGH_CORRELATION_MAX]
+        last = max(i for i, hit in enumerate(is_hit) if hit)
+        at = last - sum(is_hit[:last])
+        out = [r for r, hit in zip(out, is_hit, strict=True) if not hit]
+        out[at:at] = [*kept, f"{n} more {code} row{'' if n == 1 else 's'}, none stronger; "
+                             "result.diagnostics holds every row"]
+    return out
 
 
 #: What ``summary(deliverable=…)`` accepts, on a result and on a series alike
@@ -2408,10 +3245,12 @@ _PATH_ROOTS = ("phases.", "instrument.", "vars.", "pattern.")
 
 def _bears_on(path: str, globs: tuple[str, ...]) -> bool:
     """Whether a ``where`` path names a parameter one of ``globs`` matches, or
-    an object holding one: ``phases.0.atoms.0`` is the whole site, so a glob
+    an object holding one: ``phases.0.atoms.O1`` is the whole site, so a glob
     over its coordinates matches it once cut to the path's own depth.  A
     ``vars.`` name bears on every purpose, because which paths it drives is
-    a fact of the table, not of the record (WP-1342's blind spot).  A bare
+    a fact of the table, not of the record (WP-1342's blind spot).  So does a
+    peak equation's parameter: it can drive a width, a position, an intensity
+    or a tail, and its path does not say which (WP-2004).  A bare
     ``pattern.{h}`` names one pattern of a joint fit as a whole (a bank
     whose misfit or σ is suspect), and every shared number is fitted to its
     points, so it bears on every purpose too: read as no path at all, it
@@ -2424,7 +3263,7 @@ def _bears_on(path: str, globs: tuple[str, ...]) -> bool:
         return True
     if path.startswith("pattern."):
         path = path.split(".", 2)[2] if path.count(".") >= 2 else path
-    if path.startswith("vars."):
+    if path.startswith("vars.") or "peak_equations" in path.split("."):
         return True
     path = path.removesuffix(".space_group").removesuffix(".species")
     depth = path.count(".") + 1
@@ -2452,9 +3291,11 @@ def level_under(diagnostic: Diagnostic, purpose: str) -> str:
     what the reader will quote.  So it is **derived**, never authored per code
     per purpose: the diagnostic's own level where any of its ``where`` paths
     is one the purpose's result numbers depend on
-    (:data:`rietx.purposes.PURPOSES`), ``info`` elsewhere.  A diagnostic
-    naming no parameter path falls back on its code's ``scope`` in the audit
-    table (the purposes it bears on, or ``("all",)``).  With neither it keeps
+    (:data:`rietx.purposes.PURPOSES`), ``info`` elsewhere.  A code that knows
+    its own reach declares it as ``scope`` in the audit table (the purposes it
+    bears on, or ``("all",)``), which counts beside the paths: a ``where``
+    can name no parameter, or a path the model does not hold, or a setting
+    that moves other numbers (WP-2004).  With neither it keeps
     its own level under every purpose: a pairing nobody checked must not read
     as "not your concern" (WP-1076).  Nor has any pairing of a code still on
     ``rietx._audit.RESPONSE_BASELINE`` been checked, so such a code keeps
@@ -2475,10 +3316,10 @@ def level_under(diagnostic: Diagnostic, purpose: str) -> str:
     # code: both keep the warning
     if scope is None or globs == ("*",):
         return "warning"
+    if scope == ("all",) or purpose in scope:
+        return "warning"
     paths = [w for w in diagnostic.where if w.startswith(_PATH_ROOTS)]
-    if paths:
-        return "warning" if any(_bears_on(w, globs) for w in paths) else "info"
-    if not scope or scope == ("all",) or purpose in scope:
+    if any(_bears_on(w, globs) for w in paths) or not (paths or scope):
         return "warning"
     return "info"
 
@@ -2579,7 +3420,7 @@ def diagnostic_view(diagnostics: list[Diagnostic],
     refused.
 
     Every row of ``diagnostics`` comes back, uncapped: a renderer that prints
-    bounds the pair-keyed codes first (:func:`_cap_high_correlation`), and
+    bounds the pair-keyed codes first (:func:`_cap_pairs`), and
     the stored list stays the one its counts are taken from.
     """
     if deliverable is not None:
@@ -2697,13 +3538,15 @@ def _diagnostic_header(rows: list[DiagnosticRow], deliverable: str | None) -> st
 
 def _diagnostic_parts(diagnostics: list[Diagnostic], deliverable: str | None = None,
                       levels: dict[str, str] | None = None
-                      ) -> tuple[str, list[tuple[DiagnosticRow, str | None]], str | None]:
+                      ) -> tuple[str, list[tuple[DiagnosticRow | None, str | None]],
+                                 str | None]:
     """The diagnostics section as its header, its printed rows each with its
-    one-line form (``None`` for a row printed in full), and the reading rule
+    one-line form (``None`` for a row printed in full; no row for a line that
+    counts the rows left out), and the reading rule
     that closes it (``None`` under a deliverable, or with nothing to print).
 
     The counts in the header are the *stored* list's, accurate and uncapped;
-    only the rows printed are bounded (:func:`_cap_high_correlation`), so a
+    only the rows printed are bounded (:func:`_cap_pairs`), so a
     header counting 23 rows can be followed by fewer lines without lying.
     The rows printed in full and the rows printed short are bounded apart, so
     a pair that is a warning under the deliverable is never cut to make room
@@ -2712,22 +3555,18 @@ def _diagnostic_parts(diagnostics: list[Diagnostic], deliverable: str | None = N
     stored = diagnostic_view(diagnostics, deliverable, levels)
     if not stored:
         return "  diagnostics: none", [], None
-    rows = []
-    for full in (True, False):
-        pool = [r for r in stored if r.full is full]
-        found = [r.diagnostic for r in pool]
-        capped = _cap_high_correlation(found)
-        rows += pool if capped is found else diagnostic_view(capped, deliverable, levels)
-    # the cap's own row says how many it left out, which its code alone does not
-    printed = [(r, None if r.full or r.diagnostic.code in _OMITTED_CODES
-                else _one_line(r, deliverable)) for r in rows]
+    rows = [r for full in (True, False)
+            for r in _cap_pairs([r for r in stored if r.full is full])]
+    printed = [(None, r) if isinstance(r, str) else
+               (r, None if r.full else _one_line(r, deliverable)) for r in rows]
     return (_diagnostic_header(stored, deliverable), printed,
             DIAGNOSTICS_READING_RULE if deliverable is None else None)
 
 
 def _diagnostic_lines(diagnostics: list[Diagnostic], deliverable: str | None = None,
                       *, notebook: bool = False,
-                      levels: dict[str, str] | None = None) -> list[str]:
+                      levels: dict[str, str] | None = None,
+                      label: str = "diagnostics") -> list[str]:
     """Section 2a: the first stop condition, as :func:`diagnostic_view` prints it.
 
     Present even at zero (WP-1302's acceptance: the stop-condition lines are
@@ -2737,11 +3576,16 @@ def _diagnostic_lines(diagnostics: list[Diagnostic], deliverable: str | None = N
     explanation as ``means:``, under ``help:`` on a full row and under the one
     line on a short one (:mod:`rietx._display`), so a notebook still says what
     each row means while ``print`` stays one line a row (WP-2039, WP-2037).
+    ``label`` names whose findings these are, where another block holds more:
+    a series' own list says nothing of its patterns' (WP-2003).
     """
     from .._display import diagnostic_lines, short_lines, wrapped_note
     header, printed, rule = _diagnostic_parts(diagnostics, deliverable, levels)
-    lines = [header]
+    lines = [f"  {label}" + header.removeprefix("  diagnostics")]
     for row, short in printed:
+        if row is None:
+            lines += wrapped_note(short, "    ", notebook=notebook)
+            continue
         # a full row prints the level the view gave it, which the caller's
         # map can have moved off the one the package raised
         d = (row.diagnostic if row.level == row.diagnostic.level
@@ -2846,13 +3690,66 @@ def _provenance_line(provenance: Provenance) -> str:
             f"backend={provenance.backend}, solver={provenance.solver}")
 
 
+def _background_alone(stats: Statistics) -> str:
+    """``rwp_without_phases`` as the words that follow a printed Rwp, empty
+    where it was not computed.  It prints beside every Rwp a result prints by
+    default (WP-2005): two equal numbers on one line are how a
+    reader learns that the phases explain nothing."""
+    alone = stats.rwp_without_phases
+    return "" if alone is None else f" (background alone {alone:.4f})"
+
+
 def _agreement_line(stats: Statistics) -> str:
-    """Section 5: agreement indices last, Rwp beside Rexp — their ratio is GoF."""
-    line = (f"  Rwp {stats.rwp:.4f} / Rexp {stats.rexp:.4f} (GoF {stats.gof:.2f}), "
+    """Section 5: agreement indices last, Rwp beside the background's own and
+    Rexp — Rwp/Rexp is GoF."""
+    line = (f"  Rwp {stats.rwp:.4f}{_background_alone(stats)} / Rexp {stats.rexp:.4f} (GoF {stats.gof:.2f}), "
             f"Rp {stats.rp:.4f}, χ² {stats.chi2:.1f}")
     if stats.durbin_watson is not None:
         line += f", DW {stats.durbin_watson:.2f}"
     return line
+
+
+def _pattern_codes(diagnostics: list[Diagnostic], deliverable: str | None,
+                   levels: dict[str, str] | None) -> list[tuple[str, str]]:
+    """``(code, level)`` of each row, in :func:`diagnostic_view`'s order."""
+    return [(row.diagnostic.code, row.level)
+            for row in diagnostic_view(diagnostics, deliverable, levels)]
+
+
+def _pattern_lines(patterns: list[PatternResult], deliverable: str | None = None,
+                   levels: dict[str, str] | None = None, *,
+                   max_entries: int = 5) -> list[str]:
+    """A joint result's patterns under its pooled agreement line: each one's
+    own Rwp and diagnostic codes, in a series' entry form and with its elision
+    (:meth:`~rietx.schemas.sequential.SeriesResult.summary`'s ``max_entries``).
+
+    The bracketed number is the ``h`` of ``for_pattern(h)``.  A pattern the
+    elision leaves out still has its codes in the tally above the rows.
+    """
+    n = len(patterns)
+    codes = [_pattern_codes(p.diagnostics, deliverable, levels) for p in patterns]
+    lines = []
+    shown: list[int | None] = list(range(n))
+    if n > 2 * max_entries:
+        shown = [*range(max_entries), None, *range(n - max_entries, n)]
+        order = ("error", "warning", "info")
+        fired = Counter(key for own in codes for key in dict.fromkeys(own))
+        tally = sorted(fired.items(), key=lambda t: (order.index(t[0][1]), -t[1]))
+        if tally:
+            lines.append("    codes, worst level first: " + ", ".join(
+                f"{code} ({level}) {count} of {n}" for (code, level), count in tally))
+    for h in shown:
+        if h is None:
+            lines.append(f"    … {n - 2 * max_entries} more …")
+            continue
+        p = patterns[h]
+        own = ", ".join(f"{code} ({level}){f' ×{k}' if k > 1 else ''}"
+                        for (code, level), k in Counter(codes[h]).items())
+        lines.append(f"    [{h}] {p.label} Rwp={p.statistics.rwp:.4f}"
+                     f"{_background_alone(p.statistics)}, "
+                     f"diagnostics: {own or 'none'}")
+    lines.append("    result.for_pattern(h).summary() prints pattern h in full")
+    return lines
 
 
 #: What :attr:`RefinementResult.n_extra_components` was called in v1.2, kept as
@@ -2869,6 +3766,17 @@ FINDINGS_IN_EVERY_VIEW = frozenset({
     "PARAMETRIC_FORM_REJECTED", "STAGE_PATH_UNKNOWN", "VARIABLE_NOT_FREED"})
 
 
+def _past_limit_rows(result: RefinementResult) -> list[RefinedParameter]:
+    """The rows ``PARAMETRIC_OUT_OF_RANGE`` names: values a tie or a formula put
+    past a limit of their own, which the model holds at that limit, and values
+    the package places, which the model holds as they are (WP-2156).
+    The rows keep the fitted value, and its esd.
+    """
+    named = {w for d in result.diagnostics
+             if d.code == "PARAMETRIC_OUT_OF_RANGE" for w in d.where}
+    return [p for p in result.parameters if p.path in named]
+
+
 class ReflectionOutside(Base):
     """One reflection the fitted model put at or past a cut (WP-2075).
 
@@ -2879,6 +3787,24 @@ class ReflectionOutside(Base):
     the answer, :meth:`~rietx.model.forward.CompiledModel.peak_gamma_eta`'s
     reading: an axial-divergence asymmetry is not in it, so a low-angle
     reflection's tail on its low side is understated.
+
+    Attributes
+    ----------
+    phase
+        The name of the phase the reflection belongs to.
+    hkl
+        The reflection's indices ``[h, k, l]``. A satellite of a propagation vector
+        has its order as a fourth number.
+    line
+        Which emission line draws it, counted from 0. 0 is the primary line.
+    two_theta
+        Where the fitted model draws its centre, in degrees 2θ.
+    fwhm
+        Its fitted FWHM, instrument and sample together, in degrees 2θ.
+    fraction_outside
+        The share of its area that falls in the cut stretch, from 0 to 1. It is read
+        from the symmetric peak shape, so the low-angle tail of an asymmetric peak
+        is counted short.
     """
 
     phase: str
@@ -2895,52 +3821,74 @@ class OutsideSpan(Base):
     only for a σ of zero or below (WP-1952's default) is in no span; the
     result's ``sigma_rule.n_nonpositive_excluded`` counts it.
 
-    ``kind`` says why: ``"below"`` runs from the file's first channel to the
-    fitted range's start, ``"above"`` from its end to the file's last channel,
-    and ``"excluded"`` is a stretch with fitted channels on both sides.  A
-    range end and an excluded region that touch are one span, because the
-    channels they leave out are one stretch.  ``lo``/``hi`` are its first and
-    last channels (° 2θ), ``n_points`` its channel count and ``count_share``
-    the share of the file's summed intensity it holds.
+    A range end and an excluded region that touch are one span, because the
+    channels they leave out are one stretch.
 
-    The rest are facts about the data and the cut, with no null and no
-    threshold; nothing reads them to decide anything.  Each ratio divides by
-    the median observed intensity over the fitted channels:
+    Past ``count_share`` the fields are facts about the data and the cut, with
+    no null and no threshold; nothing reads them to decide anything.  "Beside
+    the cut" is within :data:`~rietx.report.fit_range.CUT_WINDOW_DEG` of it.
 
-    * ``level_ratio``: the span's median, over the whole span;
-    * ``level_ratio_at_cut``: the median of the span's channels within
-      :data:`~rietx.report.fit_range.CUT_WINDOW_DEG` of the cut, and
-      ``level_ratio_far``: the same at the span's other end (a range end's
-      span only; ``None`` on an excluded band, which has a cut at each end);
-    * ``slope_at_cut``: the least-squares slope of the observed intensity over
-      that window, per degree, as a fraction of the window's mean, signed so
-      that positive rises away from the fitted range;
-    * ``background_slope_at_cut``: the fitted background's slope over the
-      same width *inside* the fitted range, in the same units and sign, so the
-      two say whether the background was heading where the data outside go;
-    * ``peak_two_theta`` / ``peak_sigma``: the span's largest excess over the
-      rolling low-quantile envelope
-      (:func:`~rietx.background.diagnostics.background_envelope`), in σ, and
-      where it is.  A location, not a detection: the envelope is a low
-      quantile and sits under the background, and the largest of N channels
-      exceeds any one, so a featureless span still reads several σ here;
-      compare spans, or read the value against the same number inside the
-      fitted range, never against a fixed bar;
-    * ``reflections``: every reflection the fitted model generated with its
-      centre in the span or within
-      :data:`~rietx.report.fit_range.STRADDLE_FWHM` FWHM of a cut, with the
-      share of its profile in the span.  The list ignores intensity, and a
-      declared sharp peak (``PeakComponent``) is not in it.
-      ``reflections_searched`` is the part of the span the model's reflection
-      list covers, approximately (the generation window is a Bragg angle at
-      the shortest line): every interior band, but past a range end only the
-      model's generation margin, so an empty list beyond it says nothing about
-      reflections further out.
+    The peak facts are a location, not a detection.  They are read from the
+    data less its envelope, a rolling low quantile
+    (:func:`~rietx.background.diagnostics.background_envelope`).  The envelope
+    sits under the background, and the largest of N channels exceeds any one,
+    so a featureless span still reads several σ here.
 
-    A fact the span cannot give is ``None``: a window holding fewer than two
-    channels, or a fit with no compiled model behind it (``reflections`` and
-    ``reflections_searched``).  An empty ``reflections`` is a list that was
-    read and holds no reflection.
+    ``reflections`` ignores intensity, and a declared sharp peak
+    (``PeakComponent``) is not in it.  ``reflections_searched`` is approximate,
+    since the generation window is a Bragg angle at the shortest line: it is
+    every interior band, but past a range end only the model's generation
+    margin, about half a degree.  So past a range end the list says which
+    reflections the cut touches, and its length is no count of the reflections
+    the cut left out.  On a Rietveld fit
+    ``Refinement.reflection_table(two_theta_limits=(lo, hi))`` lists every
+    reflection of any range.
+
+    Attributes
+    ----------
+    kind
+        ``below`` runs from the file's first channel to the fitted range, and
+        ``above`` from the fitted range to the file's last channel. ``excluded`` has
+        fitted channels on both sides.
+    lo, hi
+        The 2θ of its first and last channel, in degrees.
+    n_points
+        The number of channels in it.
+    count_share
+        The share of the file's summed intensity that it holds, from 0 to 1.
+    level_ratio
+        The median intensity in the span, over the median of the fitted channels.
+        ``None`` where the median of the fitted channels is not above zero.
+    level_ratio_at_cut
+        The same for the channels beside the cut. ``None`` where ``level_ratio`` is,
+        and for an ``excluded`` span, which has a cut at each end.
+    level_ratio_far
+        The same for the channels at the far end of the span. ``None`` where
+        ``level_ratio_at_cut`` is.
+    slope_at_cut
+        How fast the intensity changes beside the cut, per degree 2θ, as a fraction
+        of its mean there. Positive rises away from the fitted range. ``None`` for
+        an ``excluded`` span, where fewer than two channels lie there, and where
+        their mean is not above zero.
+    background_slope_at_cut
+        The slope of the fitted background just inside the fitted range, in the same
+        unit and with the same sign. It says whether the background was heading
+        where the data outside go. ``None`` for the same reasons, read for the
+        background there.
+    peak_two_theta
+        The 2θ of the channel that stands the most σ above the low envelope of the
+        data, in degrees. The envelope lies a little under the background.
+    peak_sigma
+        How far that channel stands above the envelope, in σ. An empty span still reads
+        several σ, so compare it with another span rather than with a fixed limit.
+    reflections
+        The reflections the fitted model puts in the span or near its cut, in order
+        of 2θ. Empty where it puts none. ``None`` where no list of reflections was
+        at hand.
+    reflections_searched
+        The part of the span, from low to high 2θ in degrees, where the model looked
+        for reflections. Past the end of the fitted range it covers only about half
+        a degree. ``None`` where it looked at none of the span.
     """
 
     kind: Literal["below", "above", "excluded"]
@@ -2964,7 +3912,8 @@ class FitRange(Base):
 
     The caller's own act, restated: the file's range and point count
     (``file_range``, ``n_file``), the 2θ limits asked for
-    (``limits_requested``, the ``two_theta_limits`` handed to ``fit``) and the
+    (``limits_requested``, the ``two_theta_limits`` handed to ``fit``, or the
+    degrees its ``d_limits`` became) and the
     span they left after clipping to the file (``limits_applied``), the
     excluded regions on the pattern (``excluded_declared``) and those that
     removed a channel the limits kept (``excluded_applied``, each clipped to
@@ -2987,11 +3936,48 @@ class FitRange(Base):
     said none of this: the fitted ends could be read off ``two_theta``, but
     not that a cut happened or what it removed.
 
-    Every angle is in degrees 2θ (``fit`` is a 2θ-only entry).  ``None`` on
-    the result for anything not built by :meth:`Refinement.fit
-    <rietx.refine.Refinement.fit>` or ``run_stage``: a joint
-    fit, a replay, a time-of-flight bank's fit, a result written before schema
-    0.63.
+    Every angle is in degrees 2θ, so a time-of-flight bank's fit has none.  A
+    joint fit has one per pattern, on ``PatternResult.fit_range``, and
+    ``None`` on its top level.  A replayed step has the record of the channels
+    its fit counted (:func:`rietx.replay`).  ``None`` on any other result not
+    built by a fit, and on one written before schema 0.63.
+
+    Attributes
+    ----------
+    file_range
+        The 2θ of the file's first and last channel, in degrees.
+    n_file
+        The number of channels in the file.
+    limits_requested
+        The 2θ limits the fit was given, in degrees, as given. Limits given in d are
+        here as the angles they became. ``None`` where no limits were set.
+    limits_applied
+        The same limits, cut back to the file's own range. ``None`` where no limits
+        were set.
+    excluded_declared
+        The excluded regions on the pattern, as (low, high) pairs in degrees 2θ.
+        Empty where there are none.
+    excluded_applied
+        The excluded regions that removed a channel the limits had kept, each cut
+        back to the limits. Empty where none did.
+    fitted_range
+        The 2θ of the first and last fitted channel, in degrees. Channels between
+        them can be missing from the fit.
+    n_fitted
+        The number of fitted channels, the length of ``RefinementResult.two_theta``.
+    counts_file, counts_fitted
+        The observed intensity summed over the file's channels and over the fitted
+        ones, in the file's own units.
+    outside
+        One row for each stretch of channels that the limits or an excluded region
+        cut, in order of 2θ. Empty where nothing was cut. A channel left out only
+        for its σ is in no row.
+    cut_window_deg
+        The width beside a cut over which the levels and slopes in ``outside`` were
+        read, in degrees 2θ. ``None`` where nothing was cut.
+    straddle_fwhm
+        How near a cut a reflection was listed in ``outside``, as a multiple of its
+        own FWHM. ``None`` where nothing was cut.
     """
 
     file_range: tuple[float, float]
@@ -3089,18 +4075,19 @@ class RefinementResult(Base):
     says the solver met its stopping test; it makes **no claim that the fit is
     any good**, and a model that matches nothing can converge — driving a
     phase scale to zero *is* a minimum (issue #243: ``converged`` at Rwp
-    84–235 % beside ``MODEL_FAR_FROM_DATA``).  The vocabulary is
+    84–235 %).  ``Statistics.rwp_without_phases`` is the number that says so:
+    it reads the Rwp with no phase at all.  The vocabulary is
     :class:`StageResult`'s three solver terminations, for the reason its
     docstring gives, which is why a fourth member such as
     ``"converged_with_findings"`` is not how this is said.
 
     **Quality is** :attr:`diagnostics`' **channel.**  Branch on the codes; a
     ``"warning"`` is a finding to answer before quoting what it names, and an
-    ``"error"`` means the parameter values and esds are not a refinement of
-    this model.  :attr:`usable` is the one-line reading of both channels a
-    batch driver wants: ``status == "converged"`` and no diagnostic at level
-    ``"error"``.  It is a gate against the unusable, not a certificate of the
-    rest — a ``True`` fit still owes an answer to each of its warnings.
+    ``"error"`` means the parameter values and esds are not to be read.
+    :attr:`usable` reads both channels: ``status == "converged"`` and no
+    diagnostic at level ``"error"``.  Since WP-2005 a refinement raises no
+    diagnostic at that level, so on a fit made today it equals
+    ``status == "converged"`` and says nothing about the match to the data.
     """
 
     #: ``result.rwp`` is the single most expensive miss in WP-1110's evidence,
@@ -3229,12 +4216,15 @@ class RefinementResult(Base):
 
     #: The instrument values this fit held at a value equal to a package
     #: default (WP-2015, the B9 ruling; named by the maintainer's ruling of
-    #: 2026-12-09): dot-path → the value.  Three can appear.
+    #: 2026-12-09): dot-path → the value.  Four can appear.
     #: ``instrument.geometry.kind`` when it is ``"unstated"``;
     #: ``instrument.polarization`` when held at 0.5 (the unpolarised beam
     #: every preset but the capillary one seeds) or at 0.99
-    #: (``DEBYE_SCHERRER_POLARIZATION``, APS 11-BM's); and each
-    #: ``instrument.source.lines.k.weight`` (k ≥ 1) held at ``KA2_RATIO``.
+    #: (``DEBYE_SCHERRER_POLARIZATION``, APS 11-BM's); each
+    #: ``instrument.source.lines.k.weight`` (k ≥ 1) held at ``KA2_RATIO``; and
+    #: ``instrument.geometry.goniometer_radius_mm`` at
+    #: ``BRAGG_BRENTANO_RADIUS_MM`` where the fit has a specimen displacement,
+    #: whose millimetres scale with the radius while the cell does not.
     #: Only the values are checked, not who supplied them: a caller who
     #: typed the same number is listed too.  A refined value is measured
     #: and never listed.  An empty dict is "no held value equals a
@@ -3263,6 +4253,18 @@ class RefinementResult(Base):
     #: where no roughness model is declared
     roughness_intensity_decrease: float | None = None
 
+    #: Each declared hump's FWHM over the instrument's FWHM at its position,
+    #: keyed by the hump's ``fwhm`` path (``refine._hump_width_ratios``).  Near
+    #: 1 the hump is as sharp as a reflection.  No threshold reads it: it
+    #: replaces what ``HUMP_TOO_NARROW`` said of an angle-scanned pattern
+    #: (WP-2004, DESIGN-RULES Rule 1).  An entry is ``None`` where the
+    #: instrument's width is not evaluable at that angle, and ``{}`` is no hump
+    #: declared.  ``None`` is "not asked here": a time-of-flight bank, which
+    #: keeps that code, a joint fit (each pattern has its own,
+    #: :attr:`PatternResult.hump_width_ratios`), or a result recorded before
+    #: the field.  One writer: ``refine._build_result``.
+    hump_width_ratios: dict[str, float | None] | None = None
+
     #: The fit's residual over the channels below its first reflection
     #: (:class:`LowAngleResidual`).  No threshold reads it and it asserts no
     #: verdict: it replaces the removed ``LOW_ANGLE_UNMODELLED`` code's number
@@ -3272,6 +4274,19 @@ class RefinementResult(Base):
     #: :attr:`PatternResult.low_angle_residual`), or a result recorded before
     #: the field.  One writer: ``refine._build_result``.
     low_angle_residual: LowAngleResidual | None = None
+
+    #: Every group of overlapping reflections of a Pawley fit
+    #: (:class:`OverlapGroup`), with its summed intensity and the sum's esd.
+    #: No limit chooses among them and none is called unresolved: it replaces
+    #: the removed ``PAWLEY_OVERLAP_UNRESOLVED`` code (WP-2004, DESIGN-RULES
+    #: Rule 1).  Reflections whose d-spacings agree in *every* cell of the
+    #: space group are refined as one intensity and are
+    #: ``ReflectionState.merged_groups``; one is here only beside a neighbour.
+    #: ``[]`` is a Pawley fit whose reflections all stand apart.  ``None`` is
+    #: "not asked here": another mode, a joint fit (each pattern has its own,
+    #: :attr:`PatternResult.overlap_groups`), or a result recorded before the
+    #: field.  One writer: ``refine._build_result``.
+    overlap_groups: list[OverlapGroup] | None = None
 
     # Soft-restraint summary (bond/angle/value deviations, pooled restraint χ²);
     # present only when a phase declared restraints (Rietveld-only), None
@@ -3441,10 +4456,11 @@ class RefinementResult(Base):
     #: (WP-2075) — see :class:`FitRange`.  Written by ``Refinement.fit`` and
     #: ``run_stage``, the places the whole
     #: :class:`~rietx.schemas.pattern.PatternData` is at hand; ``None`` for
-    #: any other result, for a time-of-flight bank's (its cuts are in
+    #: a joint fit (each pattern's is on ``PatternResult.fit_range``), for a
+    #: time-of-flight bank's (its cuts are in
     #: microseconds, and the record is in 2θ degrees), and for one written before
-    #: 0.63.  A history step the GUI draws again has it where the step's R_exp
-    #: shows the same channels are fitted now (WP-1990).
+    #: 0.63.  A history step replayed, or drawn again in the GUI, has it where
+    #: the step's R_exp shows the same channels are fitted now (WP-1990).
     fit_range: FitRange | None = None
 
     # Per-pattern slices of a joint refinement (WP-0308);
@@ -3460,8 +4476,15 @@ class RefinementResult(Base):
         An expression over :attr:`Diagnostic.level`, never a list of codes
         (WP-1037's rule for a derived flag): an error-level code added later is
         counted the day it is written, with nothing here to edit.  ``False``
-        means do not read the values; ``True`` is not a pass — the warnings
-        still name what each number may not be quoted as (class docstring).
+        means do not read the values.
+
+        **A refinement raises no diagnostic at ``"error"`` today** (WP-2005),
+        so on a new fit this equals ``status == "converged"``.  A fit whose
+        phases explain nothing of the pattern converges and reads ``True``.
+        To check for that, compare ``statistics.rwp`` with
+        ``statistics.rwp_without_phases``: equal means the phases explain
+        nothing.  The warnings still name what each number may not be quoted
+        as (class docstring).
 
         It reads nothing but the result, so a stored result answers the same
         on every machine, and the package's own readers (the structure
@@ -3469,7 +4492,7 @@ class RefinementResult(Base):
         who treats a code as blocking asks :meth:`usable_under` instead.
         """
         return (self.status == "converged"
-                and not any(d.level == "error" for d in self.diagnostics))
+                and not any(d.level == "error" for d in self._every_diagnostic()))
 
     def usable_under(self, levels: dict[str, str]) -> bool:
         """:attr:`usable` with the caller's per-code override applied
@@ -3489,7 +4512,13 @@ class RefinementResult(Base):
         """
         return (self.status == "converged"
                 and not any(row.level == "error"
-                            for row in diagnostic_view(self.diagnostics, None, levels)))
+                            for row in diagnostic_view(self._every_diagnostic(),
+                                                       None, levels)))
+
+    def _every_diagnostic(self) -> list[Diagnostic]:
+        """The result's own rows, then each pattern's on a joint fit, whose
+        findings about one pattern are on that pattern alone."""
+        return [*self.diagnostics, *(d for p in self.patterns for d in p.diagnostics)]
 
     # -- the abscissa ------------------------------------------------------
     @model_validator(mode="after")
@@ -3575,8 +4604,10 @@ class RefinementResult(Base):
         Paths are spelled as a single fit spells them (WP-1341).  The joint
         result scopes a per-pattern row ``pattern.<h>.``; the view keeps
         pattern ``h``'s rows, unscoped, and drops every other pattern's,
-        in ``parameters``, ``instrument_at_defaults`` and the background
-        screen alike.  A shared row
+        in ``parameters``, ``instrument_at_defaults``, the background screen
+        and the correlation matrix alike: the view's matrix is the joint
+        one's block over the rows its ``parameters`` keep, so
+        ``correlation.rho`` takes the view's own paths.  A shared row
         keeps the joint result's value, which for a WP-1131 size term is the
         shared column: a bank's K/L in Å⁻¹ when a bank is listed, otherwise
         the coefficient at pattern 0's wavelength.  A negative ``h`` counts from
@@ -3599,7 +4630,9 @@ class RefinementResult(Base):
         h %= n
         hr = self.patterns[h]
         prefix = f"pattern.{h}."
-        view = self.model_copy(deep=True)
+        # the joint matrix is P² numbers and the view takes a block of it, so
+        # it is cut from ``self`` below and never copied whole per view
+        view = self.model_copy(update={"identifiability": None}).model_copy(deep=True)
         view.parameters = [
             p.model_copy(update={"path": p.path[len(prefix):]})
             if p.path.startswith(prefix) else p
@@ -3626,6 +4659,8 @@ class RefinementResult(Base):
         view.sigma = list(hr.sigma)
         view.sigma_rule = (hr.sigma_rule.model_copy()
                            if hr.sigma_rule is not None else None)
+        view.fit_range = (hr.fit_range.model_copy(deep=True)
+                          if hr.fit_range is not None else None)
         view.ticks = dict(hr.ticks)
         view.radiation = (hr.radiation.model_copy(deep=True)
                           if hr.radiation is not None else None)
@@ -3637,8 +4672,12 @@ class RefinementResult(Base):
         view.qpa = hr.qpa.model_copy(deep=True) if hr.qpa is not None else None
         view.air_scatter_chi2_share = hr.air_scatter_chi2_share
         view.roughness_intensity_decrease = hr.roughness_intensity_decrease
+        view.hump_width_ratios = (None if hr.hump_width_ratios is None else
+                                  dict(hr.hump_width_ratios))
         view.low_angle_residual = (hr.low_angle_residual.model_copy()
                                    if hr.low_angle_residual is not None else None)
+        view.overlap_groups = (None if hr.overlap_groups is None else
+                               [g.model_copy(deep=True) for g in hr.overlap_groups])
         view.absorption = (hr.absorption.model_copy(deep=True)
                            if hr.absorption is not None else None)
         view.restraints = (hr.restraints.model_copy(deep=True)
@@ -3657,8 +4696,8 @@ class RefinementResult(Base):
         for d in self.diagnostics:
             if _names_pattern(d, h) and d not in view.diagnostics:
                 view.diagnostics.append(d.model_copy(deep=True))
-        if view.identifiability is not None:
-            ident = view.identifiability
+        if self.identifiability is not None:
+            ident = self.identifiability
 
             def mine(screen: dict[str, float]) -> dict[str, float]:
                 return {k[len(prefix):]: v for k, v in screen.items()
@@ -3684,7 +4723,9 @@ class RefinementResult(Base):
             # pattern's keeping theirs.  An entry made only of other
             # patterns' own rows is theirs and is dropped (a Caglioti trade-
             # off in pattern 0's instrument is no part of pattern 1's report).
-            view.identifiability = ident.model_copy(update={
+            update: dict = {
+                "exchangeability": [e.model_copy(deep=True)
+                                    for e in ident.exchangeability],
                 "background_absorption": mine(ident.background_absorption),
                 "extra_peak_absorption": mine(ident.extra_peak_absorption),
                 "roughness_absorption": mine(ident.roughness_absorption),
@@ -3696,7 +4737,22 @@ class RefinementResult(Base):
                 "soft_modes": [
                     m.model_copy(update={"loadings": {
                         spelt(k): v for k, v in m.loadings.items()}})
-                    for m in ident.soft_modes if seen(m.loadings)]})
+                    for m in ident.soft_modes if seen(m.loadings)]}
+            joint = ident.correlation
+            if joint is not None:
+                # and its block of the joint matrix, over the rows
+                # ``parameters`` keeps, spelled as they are (WP-1990): a
+                # pair with another pattern's own row stays on the joint
+                # result, since a view's matrix must match its parameters
+                keep = [i for i, p in enumerate(joint.paths)
+                        if p.startswith(prefix) or not p.startswith("pattern.")]
+                # ``keep`` ascends, so i ≥ j and ρ(i, j) is at i(i+1)/2 + j
+                update["correlation"] = (CorrelationMatrix(
+                    paths=[spelt(joint.paths[i]) for i in keep],
+                    lower=[joint.lower[i * (i + 1) // 2 + j]
+                           for a, i in enumerate(keep) for j in keep[:a + 1]])
+                    if len(keep) > 1 else None)
+            view.identifiability = ident.model_copy(update=update)
         view.patterns = []
         return view
 
@@ -3771,7 +4827,8 @@ class RefinementResult(Base):
 
     def __str__(self) -> str:
         """The termination view a bare result can answer (WP-1302): per-stage
-        status, every diagnostic, provenance, agreement indices last.  It takes
+        status, every diagnostic, provenance, agreement indices last, each
+        pattern's own beneath the pooled ones on a joint fit.  It takes
         no deliverable, so the diagnostics print as :func:`diagnostic_view`
         gives them without one: the errors in full, every other row on one
         line (WP-2037).
@@ -3812,12 +4869,20 @@ class RefinementResult(Base):
         explanation (:func:`_diagnostic_lines`)."""
         lines = [f"RefinementResult: {self.status} ({self.mode})"]
         lines += _stage_lines(self.stages, self.statistics.max_shift_over_esd)
-        lines += _diagnostic_lines(self.diagnostics, deliverable, notebook=notebook,
-                                   levels=levels)
+        own = _diagnostic_lines(self.diagnostics, deliverable, notebook=notebook,
+                                levels=levels, label="fit diagnostics"
+                                if self.patterns else "diagnostics")
+        if self.patterns:
+            # "none" here says nothing of the patterns' own findings
+            own[0] += "; each pattern's own are listed below"
+        lines += own
         if deliverable is not None:
             lines.append(f"    {RESULT_DELIVERABLE_NOTE}")
         lines += _parametric_lines(self.parametric, self.parametric_form,
                                    self.parametric_form_joint)
         lines.append(_provenance_line(self.provenance))
         lines.append(_agreement_line(self.statistics))
+        if self.patterns:
+            lines[-1] += f"; pooled over {len(self.patterns)} pattern(s):"
+            lines += _pattern_lines(self.patterns, deliverable, levels)
         return lines

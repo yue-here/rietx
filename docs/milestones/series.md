@@ -105,6 +105,9 @@ which. "Accepted" records the maintainer's answer in chat on 2026-11-16.
    a failed fit, and the series does not retry it on a goodness-of-fit comparison. The
    ratio is a field under rule 5 (WP-2080, option A, "Yes, field only"). DESIGN Rule 1,
    protecting work already done.
+   *Extended 2026-12-24 (WP-2005), approved by Yue, "Option 1 for the series":* a frame whose
+   fit is no better than its background alone is retried, and then starts no other frame. It is
+   not called failed. `SeriesEntry.carried` records it; the name is Claude's pick.
 
 ## Ruled after the open
 
@@ -159,7 +162,7 @@ Two were open, and both were the maintainer's. Answered 2026-11-22 under the mai
   (3) on #1075 (https://github.com/yue-here/rietx/issues/1075#issuecomment-7078724635).
   **Ruled by Mike 2026-11-25** (https://github.com/yue-here/rietx/issues/1075#issuecomment-7167375799):
   its levels are set by facts, and #1410 keeps the not-quotable warning. The 3σ under its
-  verdicts, `MOMENT_SUPPORT_SIGMA`, is unaudited, and reopens with #1411 item 9.
+  verdicts, `MOMENT_SUPPORT_SIGMA`, was unaudited until he ruled on 2026-12-27 that it stays (#1059).
 - **The audit label on today's default plan.**
   `SequentialRefinement.fit:plan` is recorded as unanimous (`ambiguity=1`), and the
   traditional calibrate-then-hold route is a named dissent. A named dissent fails the
@@ -241,8 +244,8 @@ corrections on 2026-11-18 (WP-2081's log). Rwp is reported and is no part of any
   6). Each remaining thresholded series code carries its owner's ruling. Three are left:
   `SEQUENTIAL_MOMENT_ONSET`, `SEQUENTIAL_MOMENT_ONSET_UNRESOLVED` and
   `SEQUENTIAL_MOMENT_HOLD`, each tier 1 on its own facts and ruled by the magnetic path's
-  owner (#1075, #1411). All three rest on one cut, `MOMENT_SUPPORT_SIGMA` (3σ), which the
-  audit table still holds in `UNAUDITED_BASELINE`.
+  owner (#1075, #1411). All three rest on one cut, `MOMENT_SUPPORT_SIGMA` (3σ), tier 3,
+  approved by him on 2026-12-27.
 - **The series call refuses what it cannot honour** (rule 2). A parameter declared common
   or by equation in the series call raises, and the message names the joint call. No series
   result holds a common value by freezing one pattern's.

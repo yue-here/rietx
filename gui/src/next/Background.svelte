@@ -65,6 +65,7 @@
   import { fontLoads } from "./fonts";
   import { ApiError, api, type InstrumentEdit } from "../api";
   import { isShortcutTarget } from "../lib/palette";
+  import Choice from "./Choice.svelte";
   import Menu, { type MenuAt, type MenuEntry } from "./Menu.svelte";
   import {
     BAND_LEVEL,
@@ -139,8 +140,19 @@
   let loadError = $state("");
   let loadedKey = "";
   let multiplier = $state<Multiplier>(1);
-  let pending = $state(false);
+  /** the instrument edits on their way, which go one at a time */
+  let sending = $state(0);
+  const pending = $derived(sending > 0);
+  let lastEdit: Promise<unknown> = Promise.resolve();
   let seq = 0;
+
+  const KINDS: { id: Kind; label: string; title: string }[] = [
+    { id: "chebyshev", label: "Chebyshev", title: "A Chebyshev polynomial, its terms refined" },
+    { id: "pspline", label: "P-spline", title: "A smooth spline co-refined under a stiffness penalty" },
+    { id: "manual", label: "Manual", title: "A curve through points placed on the graph, their heights refined" },
+  ];
+  const BANDS = BAND_MULTIPLIERS.map((m) => ({
+    id: m, label: `${BAND_LEVEL * m}`, alone: `±${BAND_LEVEL * m} esd`, title: `Draw the band at ±${BAND_LEVEL * m} esd` }));
 
   /** Every pending hold: the band is fetched with them. */
   const sentHolds = $derived(pendingHolds(holds));
@@ -168,6 +180,7 @@
       answer = next;
       loadedKey = key;
       loadError = "";
+      if (!pending) termsSent = stopSent = null;
     } catch (exc) {
       if (mine !== seq) return;
       loadError = exc instanceof ApiError ? exc.message : String(exc);
@@ -198,17 +211,26 @@
    *  server answers what it asked of the registers. Once it lands, the
    *  pending edits on the paths it ended are dropped, or the band and Apply
    *  would both be refused on a path the table no longer has, or land on the
-   *  new model's path of the same name. */
-  async function editInstrument(build: (instrument: any) => any, label: string,
-                                echo: string | ((instrument: any) => string)): Promise<boolean> {
-    if (pending) return false;
-    pending = true;
+   *  new model's path of the same name. An edit waits for the one before it.
+   *  Its control stays enabled meanwhile, since disabling the control that has
+   *  the focus sends the focus to the page, and the next arrow key nowhere. */
+  function editInstrument(build: (instrument: any) => any, label: string | (() => string),
+                          echo: string | ((instrument: any) => string)): Promise<boolean> {
+    sending += 1;
+    const mine = lastEdit.then(() => sendEdit(build, label, echo)).finally(() => (sending -= 1));
+    lastEdit = mine;
+    return mine;
+  }
+
+  async function sendEdit(build: (instrument: any) => any, label: string | (() => string),
+                          echo: string | ((instrument: any) => string)): Promise<boolean> {
     try {
       const { instrument } = await api.instrument();
       const next = build(instrument);
       if (next === null) return false;
       const said = typeof echo === "string" ? echo : echo(instrument);
-      const answer: InstrumentEdit = await api.patchInstrument(next, label);
+      const answer: InstrumentEdit = await api.patchInstrument(next,
+        typeof label === "string" ? label : label());
       for (const line of registerEcho(answer, said))
         say("call", line, line === said ? instrumentScript(next) : undefined);
       error = "";
@@ -223,8 +245,6 @@
     } catch (exc) {
       error = (exc as Error).message;
       return false;
-    } finally {
-      pending = false;
     }
   }
 
@@ -509,30 +529,57 @@
   const barTerm = $derived(barPoint ? terms.find((t) => t.path === barPoint.path)
     ?? header?.terms.find((t) => t.path === barPoint.path) ?? null : null);
 
-  /** The Terms slider's value while it is dragged; committed on release. */
+  /** The Terms slider's value while it is dragged; committed on release, and
+   *  on each arrow key. */
   let termsDrag = $state<number | null>(null);
-  const termCount = $derived(termsDrag ?? terms.length);
+  /** the value committed, shown until the answer that has it, so the next
+   *  arrow key steps from it */
+  let termsSent = $state<number | null>(null);
+  const termCount = $derived(termsDrag ?? termsSent ?? terms.length);
 
-  function commitTerms(n: number) {
+  /** Keys pressed while an edit is on its way go as one edit, at the last value. */
+  async function commitTerms(n: number) {
     termsDrag = null;
-    if (n === terms.length) return;
-    void editInstrument((ins) => withTerms(ins, n), `background: ${n} terms`,
-      termsEcho(terms.length, n));
+    if (n === (termsSent ?? terms.length)) return;
+    const waiting = termsWait;
+    termsSent = n;
+    termsWait = true;
+    if (waiting) return;
+    let to = n;
+    const count = (ins: any) => ins.background.coefficients?.length;
+    const landed = await editInstrument((ins) => {
+      termsWait = false;
+      to = termsSent ?? n;
+      return count(ins) === undefined || count(ins) === to ? null : withTerms(ins, to);
+    }, () => `background: ${to} terms`, (ins) => termsEcho(count(ins), to));
+    // no answer comes to take the committed value's place
+    if (!landed && !termsWait) termsSent = null;
   }
+  let termsWait = false;
 
   let stopDrag = $state<number | null>(null);
+  let stopSent = $state<number | null>(null);
   const lambda = $derived(header?.lambda_smooth ?? 1);
-  const stop = $derived(stopDrag ?? lambdaStop(lambda));
-  const lambdaShown = $derived(stopDrag !== null ? LAMBDA_STOPS[stopDrag] : lambda);
+  const stop = $derived(stopDrag ?? stopSent ?? lambdaStop(lambda));
+  const lambdaShown = $derived((stopDrag ?? stopSent) !== null ? LAMBDA_STOPS[(stopDrag ?? stopSent)!] : lambda);
   const intensityUnits = $derived(header?.lambda_units === "intensity");
 
-  function commitStop(k: number) {
+  async function commitStop(k: number) {
     stopDrag = null;
-    const next = LAMBDA_STOPS[k];
-    if (next === lambda) return;
-    void editInstrument((ins) => withLambda(ins, next), `background λ = ${next}`,
-      `instrument.background.lambda_smooth = ${next}`);
+    if (stopSent === null ? LAMBDA_STOPS[k] === lambda : stopSent === k) return;
+    const waiting = stopWait;
+    stopSent = k;
+    stopWait = true;
+    if (waiting) return;
+    let next = LAMBDA_STOPS[k];
+    const landed = await editInstrument((ins) => {
+      stopWait = false;
+      next = LAMBDA_STOPS[stopSent ?? k];
+      return [undefined, next].includes(ins.background.lambda_smooth) ? null : withLambda(ins, next);
+    }, () => `background λ = ${next}`, () => `instrument.background.lambda_smooth = ${next}`);
+    if (!landed && !stopWait) stopSent = null;
   }
+  let stopWait = false;
 
   /** A watching window holds nothing: its chips say which terms are held. */
   const holdsLabel = $derived(watching ? "Held terms" : "Hold at last fit");
@@ -712,35 +759,20 @@
       {:else if bandOwed}<span>No band yet</span>{/if}
     </div>
     <div class="gctl">
+      <!-- where the line runs out of room Type folds first, because people set it
+           once. Band folds last, because people go between 3, 15 and 60 while
+           they judge the curve (WP-2368) -->
       {#if kind === "chebyshev" || kind === "pspline" || kind === "manual"}
-        <span class="vg">Type
-          <span class="segmented" role="group" aria-label="Type">
-            <button class:on={kind === "chebyshev"} aria-pressed={kind === "chebyshev"}
-              disabled={busy || pending} title="A Chebyshev polynomial, its terms refined"
-              onclick={() => chooseKind("chebyshev")}>Chebyshev</button>
-            <button class:on={kind === "pspline"} aria-pressed={kind === "pspline"}
-              disabled={busy || pending} title="A smooth spline co-refined under a stiffness penalty"
-              onclick={() => chooseKind("pspline")}>P-spline</button>
-            <button class:on={kind === "manual"} aria-pressed={kind === "manual"}
-              disabled={busy || pending} title="A curve through points placed on the graph, their heights refined"
-              onclick={() => chooseKind("manual")}>Manual</button>
-          </span>
-        </span>
+        <Choice label="Type" before="Type" rank={1} options={KINDS} value={kind} onchoose={chooseKind}
+          disabled={busy} hint="Choose the kind of background" />
       {/if}
       <!-- each choice names the half-width it draws (Yue, 2026-12-18: "The
            total reads ± 3 ESD, but band drawn is indicated at X1. What does
            that mean?"), the ± written once before them (Yue, 2026-12-18:
            "Either use it once or not at all") -->
-      <span class="vg" title={header ? bandTitle(header, esd, watching) : null}>Band ±
-        <span class="segmented" role="group" aria-label="Band">
-          {#each BAND_MULTIPLIERS as m (m)}
-            <button class:on={multiplier === m} aria-pressed={multiplier === m} disabled={!esd}
-              aria-label={`±${BAND_LEVEL * m} esd`}
-              onclick={() => (multiplier = m)} title={`Draw the band at ±${BAND_LEVEL * m} esd`}>{BAND_LEVEL * m}</button>
-          {/each}
-        </span>
-        esd
-      </span>
+      <Choice label="Band" before="Band ±" after="esd" lead="Band" rank={2} options={BANDS} value={multiplier}
+        onchoose={(m) => (multiplier = m)} disabled={!esd} hint="Choose how wide the band is drawn"
+        about={header ? bandTitle(header, esd, watching) : ""} />
     </div>
   </div>
 
@@ -782,7 +814,7 @@
         <div class="bgctl">
           <span class="lab">Terms</span>
           <input type="range" min={TERMS_MIN} max={TERMS_MAX} step="1" aria-label="Terms"
-            value={termCount} disabled={busy || pending}
+            value={termCount} disabled={busy}
             oninput={(e) => (termsDrag = Number((e.currentTarget as HTMLInputElement).value))}
             onchange={(e) => commitTerms(Number((e.currentTarget as HTMLInputElement).value))}
             title="Drag to set how many terms the background has" />
@@ -808,10 +840,10 @@
           <span class="lab">Curve</span>
           <span class="segmented" role="group" aria-label="Curve">
             <button class:on={curve === "cubic"} aria-pressed={curve === "cubic"}
-              disabled={busy || pending} title="A natural cubic spline through the points"
+              disabled={busy} title="A natural cubic spline through the points"
               onclick={() => chooseCurve("cubic")}>Cubic spline</button>
             <button class:on={curve === "linear"} aria-pressed={curve === "linear"}
-              disabled={busy || pending} title="Straight lines between neighbouring points"
+              disabled={busy} title="Straight lines between neighbouring points"
               onclick={() => chooseCurve("linear")}>Straight lines</button>
           </span>
         </div>
@@ -822,7 +854,7 @@
                (`BackgroundPSpline.lambda_units`) one would move the
                stiffness by orders of magnitude, so the slider is shown, not offered -->
           <input type="range" min="0" max={LAMBDA_STOPS.length - 1} step="1" aria-label="Stiffness"
-            value={stop} disabled={busy || pending || intensityUnits}
+            value={stop} disabled={busy || intensityUnits}
             title={intensityUnits ? "λ is in intensity units here, and the stops are dimensionless" : "Drag to set how stiff the background is"}
             oninput={(e) => (stopDrag = Number((e.currentTarget as HTMLInputElement).value))}
             onchange={(e) => commitStop(Number((e.currentTarget as HTMLInputElement).value))} />
@@ -855,10 +887,11 @@
     margin-left: 0;
   }
 
-  /* and the line keeps no room for a title, so beside a model panel as wide
-     as the atom table needs its controls stay inside the graph (WP-2388) */
+  /* and the line keeps room for a state alone ("No band yet" is the widest
+     that stays). The room is kept while no state shows, so a click that brings
+     one moves nothing. */
   .gtitle {
-    min-width: 0;
+    min-width: 5.6em;
   }
 
   .view {

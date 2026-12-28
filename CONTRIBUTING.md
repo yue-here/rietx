@@ -71,6 +71,88 @@ fails before review reads it.
 - A new correction ships with a record field or a diagnostic stating what
   it changed — never an Rwp comparison as its evidence.
 
+## A Parameters section under each call
+
+A call on the manual's API pages (`docs/docs/reference/api*.md`) describes its
+arguments in a numpy-style **Parameters** section, the convention numpy and
+scipy use (numpydoc). `docs/reference_pages.py` renders that section, and only
+that section, under the signature as a list with one entry per argument. The
+rest of the docstring stays where `help()` and an IDE show it.
+
+- The section follows the summary: `Parameters` underlined with dashes, then
+  per argument its name alone on a line, and under it, indented four spaces,
+  one to three plain sentences saying what the argument does and what each
+  special value (`None`, `False`, a preset name) means.
+- **The name line carries no type.** The type and the default are in the
+  signature drawn above the list, so a second copy could only drift.
+  numpydoc's validator reports a bare name as PR04 ("has no type"); rietx
+  does not run that validator, and its own gate is the test below. Name a
+  variadic argument with its stars, `**kw`.
+- **The register is the user's; the reason goes below.** Why a default is
+  what it is, the measurement behind it and the WP that made it go under a
+  `Notes` heading after the section, which the manual does not render. Prose
+  after the Parameters section needs a heading of its own, because an
+  unindented line inside the section reads as another argument.
+- An argument that is a parameter dot-path, a stage field, a reader option or
+  an instrument preset field is described once, in `src/rietx/help.py`. The
+  entry says which of those it takes and links to the manual page generated
+  from help.py (`parameters.md`, `settings.md`), or for a plan preset to
+  `plans.md`; it never restates it.
+- An entry is one paragraph: a blank line inside it is dropped when it
+  renders. Double backticks and Sphinx roles (`:meth:`, `:class:`) render as
+  code. Keep literal blocks (`::`) and lists out of an entry.
+- **The gate**, `tests/test_reference_pages.py`: every name an entry gives is
+  an argument of its call, and every argument of a call on the API pages has
+  an entry. There are no exceptions, so a new argument lands with its entry.
+  An argument described twice fails too. The test does not check the register,
+  or a type on the name line, which is dropped when the entry renders.
+
+One worked entry, from `Refinement.fit`:
+
+```python
+def fit(self, data, *, ..., telemetry=None, ...):
+    """Run a staged refinement.
+
+    Parameters
+    ----------
+    telemetry
+        Where the run's directory is created, for ``rietx watch``. ``False``
+        records nothing. ``None`` is the project's ``live/``, else the directory
+        ``RIETX_RUNS_DIR`` or ``rietx.runs.set_root`` names, else ``.rietx/runs`` in
+        the working directory.
+
+    Notes
+    -----
+    A fit records itself whether or not ``events=`` was passed, because
+    the knob nobody had to switch on is the one an agent cannot switch
+    off by accident (WP-1322 measured three of three doing exactly that).
+    """
+```
+
+## An Attributes section under each model
+
+A pydantic model or a dataclass on the same pages says what its fields mean in a
+numpy-style **Attributes** section of its class docstring, as scipy's
+`OptimizeResult` does. `help(obj)` prints it, and the manual draws it as a list
+under the fields. The rules for a Parameters section hold for it, with these
+differences.
+
+- An entry says how to read the value: its unit, and what `None` or an empty
+  value means. Check both against the code that writes the field.
+- A field that `src/rietx/help.py` describes takes no entry. The page draws its
+  title, its unit and a link. `FIELD_PATHS` and `FIELD_ARMS` in
+  `docs/reference_pages.py` say which model sits at which parameter path, or
+  belongs to which arm of help.py.
+- The text goes in neither `Field(description=…)` nor a string under the field.
+  `help()` shows neither, and the first changes the JSON schema.
+- An inherited field takes its base's entry, and the page draws it on the
+  subclass too. Write one in the subclass only where the field means something
+  else there.
+- **The gate** is the same test file's. Every name an entry gives is a field,
+  no entry restates help.py, and every field is described or has a line in
+  `docs/undescribed_fields.py`. That set only shrinks: write the entry, delete
+  the line and lower the cap in one commit.
+
 ## A heuristic needs its tier
 
 Every decision rietx makes on its own has a row in `src/rietx/_audit.py`,

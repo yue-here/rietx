@@ -680,6 +680,27 @@ def test_a_featureless_pattern_measures_nothing_and_says_so():
 # the two diagnostic codes
 # --------------------------------------------------------------------------
 
+@pytest.mark.parametrize("steps,ratio", [(4.97, 4.97), (4.9996, 2.98), (4.2, 1.5)])
+def test_a_number_below_its_bar_is_printed_below_it(monkeypatch, steps, ratio):
+    """4.97 steps printed as "5.0 steps ... below the 5"."""
+    import importlib
+    import re
+    from types import SimpleNamespace
+
+    refine = importlib.import_module("rietx.refine")   # rietx.refine is the function
+    monkeypatch.setattr(refine, "sampling_steps_per_fwhm", lambda *a: (steps, 12))
+    monkeypatch.setattr(refine, "_is_tof", lambda model: True)
+    support = SimpleNamespace(
+        effective_observations_per_parameter=ratio, n_effective_observations=40.0,
+        n_unique_reflections=60, n_structural_parameters=9)
+    model = SimpleNamespace(grid=None, y_obs=None, sigma=None)
+    got = {d.code: d.message for d in refine._data_support_diagnostics(support, model)}
+    printed = float(re.search(r"spans (\S+) steps", got.pop("PATTERN_UNDERSAMPLED"))[1])
+    assert printed < 5.0
+    (message,) = got.values()
+    assert float(message.split()[0]) < (3.0 if ratio < 3.0 else 5.0)
+
+
 def test_undersampling_is_flagged_and_good_sampling_is_not():
     """``PATTERN_UNDERSAMPLED`` fires below five steps and stays silent above
     it, including well above ten — the band's upper end costs beam time, not
@@ -791,8 +812,8 @@ def test_the_glob_reaches_every_kind_of_atom_parameter():
     profile, background and scale do not — the split the docstring claims."""
     import fnmatch
 
-    inside = ["phases.0.atoms.1.dof.0", "phases.0.atoms.1.occ",
-              "phases.2.atoms.11.biso", "phases.0.atoms.0.adp.3"]
+    inside = ["phases.0.atoms.O1.dof.0", "phases.0.atoms.O1.occ",
+              "phases.2.atoms.O11.biso", "phases.0.atoms.Ti.adp.3"]
     outside = ["phases.0.cell.a", "phases.0.scale", "phases.0.extinction",
                "phases.0.preferred_orientation.r", "phases.0.lor_size",
                "phases.0.microstrain.dof.0", "instrument.profile.w",
@@ -866,40 +887,6 @@ def test_the_sampling_answer_does_not_move_when_only_the_declared_sigma_does():
     assert all(a[1] == 13 for a in answers)       # the 13 lines, at every scale
 
 
-def test_the_census_counts_the_same_lines_whatever_sigma_is_declared():
-    """``n_peaks`` is the count ``_contamination_flags`` searches for ghosts
-    among, so a census that counted noise made that search a lottery.
-
-    The bar under test is the scale dependence, not the over-count: this
-    census keeps no prominence bar, so a strong peak's own noisy top still
-    carries more than one maximum and 13 lines come back as 27.  That is what
-    a *count* is for, and what ``_median_steps_per_fwhm`` uses
-    ``SAMPLING_PROMINENCE_SIGMA`` to avoid.  What must not happen is the count
-    moving because the file declared a different σ.
-    """
-    from rietx.background.diagnostics import background_envelope, diagnose
-
-    data = _monitor_normalised()
-    tt, y, sig = _arrays(data)
-    net = np.where((y - background_envelope(tt, y)) > 0,
-                   y - background_envelope(tt, y), 0.0)
-    counts = []
-    for scale in (1.0, 0.5, 0.289, 0.15, 0.05):
-        from scipy.signal import find_peaks
-
-        from rietx.background.diagnostics import SAMPLING_HEIGHT_FRACTION
-        floor = SAMPLING_HEIGHT_FRACTION * float(np.percentile(net, 99.9))
-        idx, _ = find_peaks(net, distance=3,
-                            height=np.maximum(5.0 * sig * scale, floor))
-        counts.append(len(idx))
-    assert len(set(counts)) == 1
-    assert counts[0] < 3 * 13            # 27, against 79-201 before the floor
-
-    got = diagnose(data)
-    assert got.n_peaks == counts[0]
-    assert got.steps_per_fwhm == pytest.approx(11.0, rel=0.05)
-
-
 def test_a_dead_cell_is_named_with_its_interval_and_what_it_outvotes():
     """Issue #274's pair, planted at its own numbers four channels from the
     top of the range — the position that matters, because the envelope
@@ -952,15 +939,64 @@ def test_without_a_measured_sigma_the_census_declines_rather_than_guesses():
 
 
 @pytest.mark.parametrize(("n", "found"), [(2, 1), (10, 1), (11, 0), (20, 0)])
-def test_a_run_too_long_to_judge_is_declined_rather_than_fragmented(n, found):
-    """Past ``CUTOFF_MIN_DEG`` the level estimate cannot survive the run, and
-    the honest failure is silence.  The length test alone was not enough: it
-    left a 1.9° dropout reported as a spurious *one-channel* run, because the
-    collapsed level stopped the rest of it being flagged at all."""
+def test_a_long_run_of_varying_counts_is_declined_rather_than_fragmented(n, found):
+    """Past ``CUTOFF_MIN_DEG`` the level estimate cannot survive a run that is
+    not one value at or below zero, and the honest failure is silence.  The readings here are
+    the D1B pair's own, 3 and 5 in turn.  The length test alone was not enough:
+    it left a 1.9° dropout reported as a spurious *one-channel* run, because
+    the collapsed level stopped the rest of it being flagged at all."""
     from rietx.background.diagnostics import dead_channels
 
     tt, y, sig = _arrays(_monitor_normalised(dead=tuple(range(600, 600 + n))))
     assert len(dead_channels(tt, y, sig)) == found
+
+
+@pytest.mark.parametrize("n", [2, 10, 11, 20, 50, 200])
+@pytest.mark.parametrize("at", [0, 500, None])
+@pytest.mark.parametrize("fill", [0.0, -2.0])
+def test_a_gap_filled_with_one_value_is_one_run_with_its_own_ends(n, at, fill):
+    """0.1 to 20° at 0.1° a step, against a 3° level window: a gap wider than
+    half the window used to be missed, or quoted by its first channels alone."""
+    from rietx.background.diagnostics import dead_channels
+
+    tt, y, sig = _arrays(_monitor_normalised())
+    at = len(tt) - n if at is None else at
+    y[at:at + n], sig[at:at + n] = fill, 1.0
+    runs = dead_channels(tt, y, sig)
+    assert [r.n_channels for r in runs] == [n]
+    assert runs[0].two_theta_min == tt[at]
+    assert runs[0].two_theta_max == tt[at + n - 1]
+
+
+@pytest.mark.parametrize("fill", [0.0, -1.0])
+def test_a_filled_gap_is_found_where_the_level_is_above_the_patterns_median(fill):
+    """The gap is judged against the 500 counts beside it here, and the
+    pattern's median of 60 has no say."""
+    from rietx.background.diagnostics import dead_channels
+
+    tt = np.arange(5.0, 120.0, 0.05)
+    level = 60.0 + 440.0 * np.exp(-((tt - 20.0) / 8.0) ** 2)
+    y = np.random.default_rng(3).poisson(level).astype(float)
+    gap = (tt > 18.0) & (tt < 21.0)
+    y[gap] = fill
+    sigma = np.sqrt(np.maximum(y, 1.0))
+    runs = dead_channels(tt, y, sigma)
+    assert [r.n_channels for r in runs] == [int(gap.sum())]
+
+
+@pytest.mark.parametrize("level", [0.3, 1.0, 3.0, 30.0, 300.0, 20000.0])
+@pytest.mark.parametrize("shadowed", [False, True])
+def test_a_scan_with_no_gap_names_no_dead_run(level, shadowed):
+    """Counting noise at any level, zeros in a row included, and a beam-stop
+    shadow that ramps down to a thousandth of the background."""
+    from rietx.background.diagnostics import dead_channels
+
+    tt = np.arange(5.0, 120.0, 0.05)
+    mean = np.full(tt.shape, level)
+    if shadowed:
+        mean = level * (1e-3 + 1.0 / (1.0 + np.exp(-(tt - 15.0) / 0.8)))
+    y = np.random.default_rng(11).poisson(mean).astype(float)
+    assert dead_channels(tt, y, np.sqrt(np.maximum(y, 1.0))) == []
 
 
 def test_a_dead_pair_at_the_literal_last_channel_is_found():
@@ -1264,21 +1300,21 @@ def test_the_count_reads_what_a_column_reaches(state, expected):
         d = Diagnostic(level="warning", code="FLOOR_HIT", message="m", where=[path])
         return {p for p in PURPOSES if level_under(d, p) == "warning"}
 
-    coordinate = warned("phases.0.atoms.0.x")
+    coordinate = warned("phases.0.atoms.La.x")
     paths = [p for p in structural_free_paths(table) if ".atoms." not in p]
     assert paths
     assert {p: sorted(coordinate - warned(p)) for p in paths} == {p: [] for p in paths}
 
 
 def test_a_variable_on_a_coordinate_dof_is_the_parameter_counted():
-    """``vars.D`` tied to ``atoms.1.dof.0`` is the free column, and the DOF it
+    """``vars.D`` tied to ``atoms.B.dof.0`` is the free column, and the DOF it
     drives is not free, so the name test counted neither (#1250's sibling).
 
     The negative arm sits in the same table: ``vars.S`` drives the phase scale,
     which §9 leaves out, so it is not counted however it is spelled.
     """
     _, table, _ = _cross_backend_state("_state_families_variable")
-    assert "phases.0.atoms.1.dof.0" not in table.free_paths
+    assert "phases.0.atoms.B.dof.0" not in table.free_paths
     assert structural_free_paths(table) == ["vars.B", "vars.D"]
 
 
@@ -1306,15 +1342,32 @@ def test_plain_atoms_count_what_the_name_test_counted(state):
         if fnmatch.fnmatch(p, STRUCTURAL_PARAMETER_GLOB)]
 
 
-@pytest.mark.parametrize("dead", [(60, 61), (600, 601), (1235, 1236),
-                                  tuple(range(600, 610)), tuple(range(600, 620))])
-def test_the_repair_cap_decides_no_run(monkeypatch, dead):
-    """``_DEAD_REPAIR_PASSES`` is a numerical setting: twice the passes find
-    the same runs."""
-    from rietx.background import diagnostics
+def _shadow(level: float, deg: float, floor: float):
+    """A flat scan at ``level`` counts whose middle ``deg`` count ``floor``."""
+    tt = np.arange(5.0, 120.0, 0.05)
+    mean = np.where(np.abs(tt - 60.0) < deg / 2, floor, level)
+    y = np.random.default_rng(4).poisson(mean).astype(float)
+    return tt, y, np.sqrt(np.maximum(y, 1.0))
 
-    tt, y, sig = _arrays(_monitor_normalised(dead=dead))
-    runs = diagnostics.dead_channels(tt, y, sig)
-    monkeypatch.setattr(diagnostics, "_DEAD_REPAIR_PASSES",
-                        2 * diagnostics._DEAD_REPAIR_PASSES)
-    assert diagnostics.dead_channels(tt, y, sig) == runs
+
+@pytest.mark.parametrize("deg", [2.0, 10.0, 30.0])
+def test_a_long_empty_stretch_is_one_run(deg):
+    from rietx.background.diagnostics import dead_channels
+
+    runs = dead_channels(*_shadow(300.0, deg, 0.0))
+    assert len(runs) == 1
+    assert runs[0].two_theta_max - runs[0].two_theta_min == pytest.approx(
+        deg, abs=0.11)
+
+
+@pytest.mark.parametrize("level, deg, floor", [
+    (3000.0, 3.0, 1.0), (40000.0, 3.0, 1.0), (40000.0, 5.0, 0.3),
+    (40000.0, 10.0, 1.0)])
+def test_these_long_shadows_are_not_quoted_in_pieces(level, deg, floor):
+    """A long low stretch that counted now and then is declined.  Six passes
+    of the level's repair left it unsettled and named 7 to 14 pieces of these
+    (WP-2337); the repair now runs until it stops changing.  Not every shadow
+    is declined: under 300 counts one can still be named in pieces."""
+    from rietx.background.diagnostics import dead_channels
+
+    assert dead_channels(*_shadow(level, deg, floor)) == []

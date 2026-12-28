@@ -33,6 +33,7 @@
   import { FIGURE_MIN, firstPicks, gridShape, netCurve, peakWindows, shapeRange, SHOWN,
            windowRange, type PeakWindow } from "../lib/peakwin";
   import { curveColors } from "../lib/plot";
+  import Choice from "./Choice.svelte";
   import { midline } from "./words";
   import { fontLoads } from "./fonts";
   import type { Drawn } from "./pattern";
@@ -364,14 +365,8 @@
       {/if}
     </div>
     <div class="gctl">
-      <span class="vg">Show
-        <span class="segmented" role="group" aria-label="Show">
-          {#each SHOWS as s (s.id)}
-            <button class:on={show === s.id} aria-pressed={show === s.id} title={s.title}
-              disabled={!windows.length} onclick={() => (show = s.id)}>{s.label}</button>
-          {/each}
-        </span>
-      </span>
+      <Choice label="Show" before="Show" options={SHOWS} value={show} onchoose={(id) => (show = id)}
+        disabled={!windows.length} hint="Choose what each window draws" />
     </div>
   </div>
 

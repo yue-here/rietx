@@ -402,6 +402,7 @@ def test_nothing_the_caller_fixed_moves_in_the_new_axes(symbol, cell, sites):
     checked = moved = 0
     for P, _ in itertools.product(moves, range(12)):
         old = _phase(symbol, cell, sites)
+        labels = [a.label for a in old.atoms]
         for owner, names in [(old.cell, CELL), *((a, "xyz") for a in old.atoms)]:
             for name in names:
                 getattr(owner, name).vary = [None, None, False][rng.integers(3)]
@@ -420,9 +421,9 @@ def test_nothing_the_caller_fixed_moves_in_the_new_axes(symbol, cell, sites):
             G = Q.T @ _metric([values[f"phases.0.cell.{n}"] for n in CELL]) @ Q
             d = np.sqrt(np.diag(G))
             six = [*d, *(np.degrees(np.arccos(G[m, n] / d[m] / d[n])) for m, n in ((1, 2), (0, 2), (0, 1)))]
-            xyz = [Pf @ [values[f"phases.0.atoms.{j}.{c}"] for c in "xyz"] for j in range(len(sites))]
+            xyz = [Pf @ [values[f"phases.0.atoms.{lab}.{c}"] for c in "xyz"] for lab in labels]
             return {**{f"phases.0.cell.{n}": v for n, v in zip(CELL, six)},
-                    **{f"phases.0.atoms.{j}.{c}": v for j, x in enumerate(xyz) for c, v in zip("xyz", x)}}
+                    **{f"phases.0.atoms.{lab}.{c}": v for lab, x in zip(labels, xyz, strict=True) for c, v in zip("xyz", x)}}
 
         was, now = back(start), back(end)
         reference = _table(old)

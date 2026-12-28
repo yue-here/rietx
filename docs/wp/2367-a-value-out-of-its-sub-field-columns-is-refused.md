@@ -1,9 +1,8 @@
 # WP-2367 — A value out of its sub-field columns is refused
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: ✅ 2026-12-25 — no real file holds one, so both readers keep their reading and state the blind spot
 Track: The formats a lab still has
 Depends on: 2353 (the uniform-width rule, `base.out_of_columns`)
-Priority: P3 2026-12-10 — no real file is known to write a value across a column boundary in either grammar, so no pattern or model is known to read wrong; the change brings two readers into line with their siblings' refusal
 
 ## Goal
 
@@ -46,12 +45,12 @@ today. A time-of-flight `.prm` part goes to Mike (2026-12-09). No `_audit` row: 
 
 ## Tasks
 
-- [ ] Measure first: run a per-boundary gate over every vendored `.EXP`, `.prm` and `STD` bank
+- [x] Measure first: run a per-boundary gate over every vendored `.EXP`, `.prm` and `STD` bank
       (`tests/data/`) and the local corpus, and record what it would refuse.
-- [ ] `STD`: a failing test with synthetic numbers at `(I2,F6.0)`, then the refusal.
-- [ ] Project records: the same, or a written reason in `_num`'s docstring if the
-      measurement shows real files that a gate would refuse.
-- [ ] `src/rietx/io/CLAUDE.md`'s `gsas` row and § Project readers; `python -m tests.reader_output`.
+- [x] `STD`: no refusal; the blind spot is in `_std_fields`' docstring and the manual.
+- [x] Project records: no refusal; `_num`'s docstring already states the blind spot.
+- [x] `python -m tests.reader_output`. `src/rietx/io/CLAUDE.md`'s `gsas` row still says "not yet `STD`,
+      WP-2367"; the wording is left to the reviewer.
 
 ## Acceptance
 
@@ -72,3 +71,27 @@ today. A time-of-flight `.prm` part goes to Mike (2026-12-09). No `_audit` row: 
   WP over a stated limit: Rule 5 *Convention* rules out leaving it, and a different grammar
   with a refusal that could hit real project files needs its own measurement. Checked against
   `origin/main` `9b4230466`. Next: the measurement task.
+- **2026-12-25** — Measured, and closed with no change to what either reader accepts (ghostshift runner).
+  - *Count.* A per-boundary gate (`instrument_tof`'s rule, run on the columns each reader takes) over every
+    distinct GSAS file in `tests/data/`, `src/rietx/data/` and the local data root: 1 `.EXP`, 10 instrument
+    files and 2 `STD` banks, with 485 record fields and 8155 `STD` fields. The local data root on this
+    machine holds no GSAS record file. Then 17 more distinct files from GSAS-II's tutorial repository
+    (commit `a92182063`): 4 `.EXP`, 9 instrument files, 4 `STD` banks. **No value crosses a boundary in any
+    field read by column.** One real `.prm` (`11BM_LaB6_cBN_mg2044.prm`) writes its profile coefficients with
+    labels across the 15-column fields. The reader takes those by token and reads them right, so a gate on
+    that record would refuse a good file. Not measured: the maintainer's Mac, and any other corpus.
+  - *What happens today*, on `FAP.EXP`'s cell record. One column right: the next field holds `4 9.371724`,
+    refused naming the record, the columns and the text. One column left: read correctly. Too wide by two:
+    read as b = 129.37 with nothing said. The two numbers fuse up to a boundary, so the gate would pass it
+    too. On `STD`: ` 1234567` reads as 234567 with nothing said, and the gate passes it, because it is a
+    legal `(I2,F6.0)` field. A digit of 2 to 9 spilling into the next counter number is reported by
+    `PATTERN_INTENSITY_SCALED`; a 0 or a 1 is silent.
+  - *Practice.* GSAS-II slices the same columns and checks nothing (`GSASII/imports/G2pwd_fxye.py`
+    `GetSTDdata`, `G2phase.py` `ReadEXPPhase`, commit `ecf29b9f3`).
+  - *Settled by Claude* under Rule 5 *Direction* (nothing is built before a case needs it) and *Convention*'s
+    own exit (a departure names its reason in the WP): the readers stay as they are. The refusal would leave
+    the worst case, a value too wide for its field, as silent as now. The blind check picked the same, as a
+    lean, over refusing in both readers. One real file with a crossing value reopens it, and the refusal is
+    then Yue's call (`docs/rulings.md` § Triggers, 2026-12-22).
+  - *Corrected.* `reference/pattern-files.md` said a value across a boundary is refused without excepting
+    `STD`. It now says what an `STD` record does.

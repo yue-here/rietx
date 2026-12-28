@@ -22,7 +22,7 @@ The record of the walk is written to ``tests/output/gui-inventory/``, one JSON
 file per section, for the swap's PR.
 
 Driven through playwright, which is not a dependency, so the module skips where
-the package or a cached chromium is missing. That includes CI.
+the package or a cached chromium is missing.
 """
 
 from __future__ import annotations
@@ -36,6 +36,7 @@ from pathlib import Path
 import pytest
 
 from rietx.gui import GuiSession
+from tests.test_gui_layout_browser import _keep_choosers, _saved, _until
 from tests.test_gui_server import Client, _project, _start, _wait_idle
 
 playwright = pytest.importorskip("playwright")
@@ -85,7 +86,7 @@ STATES: dict[int, str] = {
     144: "a Text-tab notice, which shows only over a stale or refused buffer",
     165: "a report that suggests an action; the walk's fits suggest none",
     168: "a report that suggests an action, so a predicted Δχ² to bound",
-    170: "an unmatched peak in the report; the walk's fits have none",
+    170: "a residual peak in the report; the walk's fits have none",
     214: "the rebuilt page draws the start screen only with no project open, so there is "
          "no project for Back to go to",
     218: "an open the server refuses",
@@ -97,7 +98,7 @@ STATES: dict[int, str] = {
 PALETTE = ["Refine ticked", "Run the stage", "Undo", "Redo",
            "Stop the run", "Free the filtered parameters", "Stop refining the filtered parameters",
            "Filter the parameters", "Workflow: Peaks and indexing", "Run indexing",
-           "Workflow: Series", "Show the report", "Show the history", "Show the Text tab",
+           "Workflow: Series", "Show the report", "Show the History tab", "Show the Text tab",
            "Edit the instrument…", "Change space group", "Hide the graphs",
            "Hide the model", "Run plan: Standard (profile only)", "File: Open…", "Theme: Dark",
            "File: Save a copy…", "Pattern graph: Show only the data",
@@ -256,6 +257,7 @@ def _open(browser, url: str, *, width: int = 1440, keep_recovery: bool = False,
     page.errors = []
     page.on("pageerror", lambda exc: page.errors.append(str(exc)))
     page.on("dialog", lambda dialog: dialog.dismiss())
+    _keep_choosers(page)
     if not keep_recovery:
         # a recovery copy another probe left would hold every click behind its offer
         page.route("**/api/recovery", lambda route: route.fulfill(
@@ -511,6 +513,7 @@ def frame_probes(state):
     def r14(p):
         p.locator("footer.statusbar button.findings").click()
         _see(p.locator("section.bottom .tabs [role=tab][aria-selected=true]", has_text="Report"))
+        _see(p.locator("section.bottom p.summary"), timeout=30_000)
         if not p.get_by_text("LEBAIL_ALTERNATION", exact=False).count():
             raise Skip(STATES[14])
 
@@ -825,6 +828,7 @@ def graphs_probes(state):
 
     def r72(p):
         structure(p)
+        _see(p.locator(".structgraph .letters span"))  # hidden until the cell is drawn
         before = _picture(p, ".structgraph canvas")
         box = p.locator(".structgraph canvas").bounding_box()
         p.mouse.move(box["x"] + box["width"] * 0.5, box["y"] + box["height"] * 0.5)
@@ -933,14 +937,12 @@ def params_probes(state):
         _see(_item(p, "Free"))
         p.keyboard.press("Escape")
         p.mouse.click(5, 450)
-        before = p.locator(".params .count").inner_text()
-        with p.expect_response("**/api/params"):
-            p.keyboard.press("f")
-        _frames(p)
-        assert p.locator(".params .count").inner_text() != before, "f freed nothing"
-        with p.expect_response("**/api/params"):
-            p.keyboard.press("x")
-        _frames(p)
+        count = p.locator(".params .count")
+        for key, why in (("f", "f freed nothing"), ("x", "x fixed nothing")):
+            before = count.inner_text()
+            with p.expect_response("**/api/params"):
+                p.keyboard.press(key)
+            _until(p, lambda: count.inner_text() != before, why)
         f.fill("")
 
     def r86_88(p):
@@ -991,7 +993,7 @@ def params_probes(state):
         # a user variable at La Biso's own value, so the walk leaves the
         # model as it found it, from the section's own line
         start = next(r for r in client.get("/api/params")[1]["parameters"]
-                     if r["path"] == "phases.0.atoms.0.biso")["value"]
+                     if r["path"] == "phases.0.atoms.La.biso")["value"]
         add = _btn(p.locator("section.model"), "Add user variable")
         add.scroll_into_view_if_needed()
         p.wait_for_timeout(900)
@@ -1002,7 +1004,7 @@ def params_probes(state):
         _see(p.locator("section.model .row[data-row='vars.Bm']"))
         # La's Biso follows it: the = button, the variable's name, Enter
         open_band(p, "LaB6")
-        biso = p.locator("section.model button.ink[data-path='phases.0.atoms.0.biso']")
+        biso = p.locator("section.model button.ink[data-path='phases.0.atoms.La.biso']")
         biso.scroll_into_view_if_needed()
         p.wait_for_timeout(900)
         biso.click()
@@ -1046,7 +1048,7 @@ def params_probes(state):
         p.wait_for_function("!document.querySelector('#value-popover')", timeout=10_000)
         applied()
         tie = next(r for r in client.get("/api/params")[1]["parameters"]
-                   if r["path"] == "phases.0.atoms.0.biso")["tie"]
+                   if r["path"] == "phases.0.atoms.La.biso")["tie"]
         assert tie and tie["user"] and tie["terms"] == [["vars.Bm", 1.0]], tie
         _formula_editor(p, applied, start)
         # shown as tied: it opens as its formula, with Untie beside the =
@@ -1062,7 +1064,7 @@ def params_probes(state):
         _btn(p.locator("#value-popover"), "Untie").click()
         applied()
         tie = next(r for r in client.get("/api/params")[1]["parameters"]
-                   if r["path"] == "phases.0.atoms.0.biso")["tie"]
+                   if r["path"] == "phases.0.atoms.La.biso")["tie"]
         assert tie is None, tie
         # the variable goes too, from its own popover
         var = p.locator("section.model button.ink[data-path='vars.Bm']")
@@ -1073,7 +1075,7 @@ def params_probes(state):
         applied()
         rows = {r["path"]: r for r in client.get("/api/params")[1]["parameters"]}
         assert "vars.Bm" not in rows
-        assert rows["phases.0.atoms.0.biso"]["value"] == pytest.approx(start)
+        assert rows["phases.0.atoms.La.biso"]["value"] == pytest.approx(start)
 
     def _formula_editor(p, applied, start):
         """Row 94's rest (the prototype's rounds 10 and 10b), with La Biso
@@ -1105,12 +1107,12 @@ def params_probes(state):
         applied()
         now = rows()
         assert (now["vars.Bm"]["lo"], now["vars.Bm"]["hi"]) == (0.0, 10.0), now["vars.Bm"]
-        assert now["phases.0.atoms.0.biso"]["tie"]["terms"] == [["vars.Bm", 1.0]]
-        assert now["phases.0.atoms.0.biso"]["value"] == pytest.approx(start)
+        assert now["phases.0.atoms.La.biso"]["tie"]["terms"] == [["vars.Bm", 1.0]]
+        assert now["phases.0.atoms.La.biso"]["value"] == pytest.approx(start)
 
         # point mode: a click on another value inserts its name, and the
         # values the formula names are outlined
-        click_value("phases.0.atoms.1.biso")
+        click_value("phases.0.atoms.B.biso")
         _btn(pop, "Use a formula").click()
         p.keyboard.type("2*")
         # the pane scrolls to the value, and the formula stays open
@@ -1123,7 +1125,7 @@ def params_probes(state):
         assert not p.locator("section.model button.ink.ref").count()
 
         # Create on a name nothing defines: it is declared, pending
-        click_value("phases.0.atoms.1.biso")
+        click_value("phases.0.atoms.B.biso")
         _btn(pop, "Use a formula").click()
         p.keyboard.type("Bq")
         p.keyboard.press("Enter")
@@ -1135,7 +1137,7 @@ def params_probes(state):
 
         # a parameter in a formula that is not linear: made a
         # user variable, tied, and the formula reads the variable
-        click_value("phases.0.atoms.1.biso")
+        click_value("phases.0.atoms.B.biso")
         _btn(pop, "Use a formula").click()
         p.keyboard.type("exp(phases.0.scale)")
         p.keyboard.press("Enter")
@@ -1145,9 +1147,9 @@ def params_probes(state):
         _revert(p)
 
         # Make equal: two values picked with ⌘, one popover, one tie_equal
-        follower = "phases.1.atoms.1.biso"
+        follower = "phases.1.atoms.B.biso"
         was = rows()[follower]["value"]
-        for path in ("phases.0.atoms.1.biso", follower):
+        for path in ("phases.0.atoms.B.biso", follower):
             ink = p.locator(f"section.model button.ink[data-path='{path}']")
             ink.scroll_into_view_if_needed()
             p.wait_for_timeout(900)
@@ -1156,7 +1158,7 @@ def params_probes(state):
         _see(pop.get_by_text("2 values"))
         _btn(pop, "Make equal").click()
         applied()
-        assert rows()[follower]["tie"]["terms"] == [["phases.0.atoms.1.biso", 1.0]]
+        assert rows()[follower]["tie"]["terms"] == [["phases.0.atoms.B.biso", 1.0]]
         # a number typed over the tie unties it and puts the value back
         click_value(follower)
         editor.fill(repr(was))
@@ -1175,12 +1177,12 @@ def params_probes(state):
         assert hint.inner_text().startswith("A linear formula may name parameters, such as 2*"), \
             hint.inner_text()
         assert "Any other formula may name user variables only." in hint.inner_text()
-        p.keyboard.type("2*phases.0.atoms.1.biso")
+        p.keyboard.type("2*phases.0.atoms.B.biso")
         p.keyboard.press("Enter")
         p.wait_for_function("!document.querySelector('#value-popover')", timeout=10_000)
         applied()
         tie = rows()[follower]["tie"]
-        assert tie and tie["user"] and tie["terms"] == [["phases.0.atoms.1.biso", 2.0]], tie
+        assert tie and tie["user"] and tie["terms"] == [["phases.0.atoms.B.biso", 2.0]], tie
         click_value(follower)
         editor.fill(repr(was))
         p.keyboard.press("Enter")
@@ -1188,6 +1190,7 @@ def params_probes(state):
         assert rows()[follower]["tie"] is None
 
     def r95(p):
+        _see(p.locator(".params .count", has_text="free of"))
         if not p.locator("section.model button.ink.cue-lo, section.model button.ink.cue-hi").count():
             raise Skip(STATES[95])
 
@@ -1274,7 +1277,7 @@ def params_probes(state):
         # typed in the row since WP-2388, where the menu held both
         open_band(p, "LaB6")
         for field, text in (("label", "La"), ("species", "La")):
-            p.locator(f'.atomtab [data-path="phases.0.atoms.0.{field}"]').click()
+            p.locator(f'.atomtab [data-path="phases.0.atoms.La.{field}"]').click()
             editor = p.locator("input.editor")
             _see(editor)
             assert editor.get_attribute("aria-label") == field
@@ -1321,7 +1324,7 @@ def params_probes(state):
                             timeout=15_000)
         _wait_idle(client)
         free = {r["path"]: r["vary"] for r in client.get("/api/params")[1]["parameters"]
-                if r["path"].startswith("phases.0.atoms.0.adp.")}
+                if r["path"].startswith("phases.0.atoms.La.adp.")}
         assert free and all(free.values()), free
         # the matrix's ⋯ lists the free element; unticking it fixes the tensor
         more = _btn(p, "La Uij actions")
@@ -1658,21 +1661,21 @@ def bottom_probes(state):
         _see(p.locator("section.bottom > .grip"))
 
     def history(p):
-        _bottom(p, "History")
+        _model(p, "History")
         _btn(p.get_by_role("group", name="History view"), "Table").click()
         _see(p.locator("table.hist tbody tr[data-node]"))
 
     def r152_156(p):
         history(p)
-        _see(p.locator("section.bottom .tabs [role=tab]", has_text=re.compile(r"^History\s*\d")))
+        _see(p.locator(".htop .many", has_text=re.compile(r"^\d+ steps?$")))
         row = p.locator("table.hist tbody tr[data-node]").nth(1)
         # read before the pointer is on it: the window's tooltip then holds the words
         assert row.get_attribute("title"), "a row carries no API call in its tooltip"
         row.click()
-        _see(p.locator('aside[aria-label="Node details"]'))
+        _see(p.locator('section[aria-label="Step details"]'))
         _see(row.get_by_role("button", name="Compare"))
         row.click(button="right")
-        for item in ("Compare values", "Make current", "Branch from here", "Name", "Note"):
+        for item in ("Compare values", "Branch from here", "Name", "Note"):
             _see(_item(p, item))
         _item(p, "Compare values").first.click()
         aside = p.locator('aside[aria-label="Compare values"]')
@@ -1782,12 +1785,11 @@ def fresh_probes(state):
         _see(p.locator(".peaksgraph .empty, .peaksgraph p", has_text="No fitted peaks"))
 
     def r159(p):
-        _bottom(p, "History")
-        tab = p.locator("section.bottom .tabs [role=tab]", has_text=re.compile(r"^History"))
-        count = re.sub(r"\D", "", tab.inner_text())
-        if count and int(count) > 0:
+        _model(p, "History")
+        steps = p.locator(".htop .many", has_text=re.compile(r"[1-9]"))
+        _see(steps.or_(p.locator("section.model").get_by_text("No history")))
+        if steps.count():
             raise Skip(STATES[159])
-        _see(p.locator("section.bottom").get_by_text("No history"))
 
     return url, [(54, r54), (34, r34), (62, r62), (159, r159)]
 
@@ -1812,7 +1814,7 @@ def keys_probes(state):
     def r242(p):
         # a phase's command is named from the structure, which Parameters
         # reads after the page draws; a person opens the palette later than this.
-        # Two phases name one command each ("Change space group of second…").
+        # Two phases name one command each ("Change space group of phase 'second'…").
         _see(p.locator("section.model button.ink[data-path]").first)
         # "Run the stage" is named from the plan's selected stage, which on a
         # Windows machine loaded about a second after Parameters drew; wait
@@ -1888,14 +1890,12 @@ def keys_probes(state):
                            ("Structure", "About the Structure graph")):
             _graph(p, tab)
             _see(_btn(p, label))
-        for tab in ("Parameters", "Interactive", "Plan", "Text"):
+        for tab in ("Parameters", "Interactive", "Plan", "Text", "History"):
             _model(p, tab)
             _see(_btn(p, f"About the {tab} tab"))
-        _bottom(p, "History")
-        _see(_btn(p, "About the History tab"))
 
     def r249(p):
-        for name in ("Graphs", "Model", "Console, history and report"):
+        for name in ("Graphs", "Model", "Console and report"):
             if name.startswith("Console"):
                 _bottom(p, "Console")
             _see(p.get_by_role("tablist", name=name))
@@ -1917,15 +1917,15 @@ def keys_probes(state):
         p.mouse.move(x, y)
         p.mouse.down()
         p.mouse.move(x - 80, y, steps=10)
-        p.mouse.up()
-        _frames(p)
+        # a reload before the width is written would drop it
+        with _saved(p):
+            p.mouse.up()
         moved = p.locator("section.model").bounding_box()["width"]
         assert abs(moved - before) > 40, "the sash did not move"
         p.reload()
         p.wait_for_selector("section.graphs .tabs button")
-        _frames(p, 6)
-        kept = p.locator("section.model").bounding_box()["width"]
-        assert abs(kept - moved) < 2, f"width {moved:.0f} came back as {kept:.0f} after a reload"
+        _until(p, lambda: abs(p.locator("section.model").bounding_box()["width"] - moved) < 2,
+               f"the width of {moved:.0f} did not come back after a reload")
 
     def r252(p):
         _see(p.locator("section.model .band .run").filter(has=p.locator("sub, sup, i, em, span")))
@@ -2066,16 +2066,21 @@ def indexing_probes(state):
         _see(ring, timeout=1500)
         p.mouse.move(2, 2)
 
+    done = []
+
     def searched(p):
         picked(p)
         _step(p, "Index")
-        if not p.locator("table.cands tbody tr").count():
+        # the list of the search before comes back late, so an empty table is
+        # no sign that none ran
+        if not done:
             p.locator(".steppane:not(.gone) .foot").get_by_role(
                 "button", name=re.compile(r"^Index")).first.click()
             _see(p.locator(".steppane:not(.gone) h3", has_text=re.compile("Searching|Found so far")),
                  timeout=30_000)
             _see(p.locator(".steppane:not(.gone) .foot").get_by_role("button", name="Stop"))
         _see(p.locator("table.cands tbody tr"), timeout=180_000)
+        done.append(True)
 
     def r195_206(p):
         searched(p)
@@ -2096,11 +2101,13 @@ def indexing_probes(state):
     def r56(p):
         searched(p)
         _graph(p, "Pattern")
+        _see(p.locator(".legend .key button.gut"))
+        _frames(p)
         before = _picture(p, ".pattern .host")
         p.locator("table.cands tbody tr").nth(1).hover()
-        _frames(p, 4)
-        assert _changed(before, _picture(p, ".pattern .host")) >= CHANGED_PIXELS, \
-            "hovering a candidate draws no lines"
+        # its lines are the server's to compute
+        _until(p, lambda: _changed(before, _picture(p, ".pattern .host")) >= CHANGED_PIXELS,
+               "hovering a candidate draws no lines")
 
     def r207_209(p):
         searched(p)
@@ -2139,6 +2146,10 @@ def series_probes(state):
 
     def loaded(p):
         enter(p)
+        # Add files… is enabled once the server's list is on the page, so an
+        # empty table before it is no answer
+        p.wait_for_function("[...document.querySelectorAll('.wfsteps button')].some("
+                            "b => b.textContent.trim() === 'Add files…' && !b.disabled)")
         if not p.locator("table.rows tbody tr").count():
             with p.expect_file_chooser() as chooser:
                 _btn(p, "Add files…").click()
@@ -2158,15 +2169,20 @@ def series_probes(state):
         heads = " ".join(p.locator("table.rows thead th").all_inner_texts())
         assert "σ" in heads and "2θ" in heads, f"the table's columns are {heads!r}"
 
+    done = []
+
     def run(p):
         loaded(p)
-        if p.locator(".wfsteps").get_by_text("Not run yet").count() or not _results_ready(p):
+        # Results says "Not run yet" until the last run's record is read, so
+        # the page cannot say whether this walk has run the series
+        if not done:
             _step(p, "Run")
             p.locator(".steppane:not(.gone) .foot, .wfsteps .foot").get_by_role(
                 "button", name=re.compile(r"^Run")).first.click()
-            p.wait_for_function("!document.querySelector('footer .stopslot button:enabled')",
-                                timeout=300_000)
-            _frames(p)
+            # the press moves the strip to Run only once every edit has landed,
+            # so Results is asked for after the run and never beside it
+            _see(p.locator(".wfsteps .foot >> text=See results"), timeout=300_000)
+            done.append(True)
         _step(p, "Results")
         _see(p.locator(".wfsteps").get_by_text("Largest walk gap").or_(
             p.locator(".wfsteps dt")), timeout=60_000)
@@ -2205,11 +2221,6 @@ def series_probes(state):
                  (181, r176_181), (178, r178), (174, r174_191), (187, r174_191),
                  (185, r182_186), (182, r182_186), (183, r182_186), (184, r182_186),
                  (186, r182_186), (188, r188), (191, r191)]
-
-
-def _results_ready(p) -> bool:
-    _step(p, "Results")
-    return not p.locator(".wfsteps").get_by_text("Not run yet").count()
 
 
 def start_probes(url):

@@ -266,6 +266,18 @@ def absorption_in_use(geometry) -> tuple[str, str, str] | None:
     return None
 
 
+def automatic_slit_in_use(geometry) -> tuple[str, str, str] | None:
+    """``(path, refusal, message)`` where rietx multiplies the pattern by the
+    sin(theta) of an automatic divergence slit, which no writer states."""
+    if geometry.divergence_slit != "automatic":
+        return None
+    return ("instrument.geometry.divergence_slit",
+            "instrument.geometry.divergence_slit is 'automatic', so rietx "
+            "multiplies every reflection by sin(theta), and this writer states "
+            "no such factor, so the file would compute a different pattern",
+            "Automatic divergence slit. The file states none.")
+
+
 def plate_factor_alone(geometry) -> bool:
     """Whether a transmission plate's sec(theta) volume factor is all that
     :func:`absorption_in_use` finds: the geometry with no absorption stated."""

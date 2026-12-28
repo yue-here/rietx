@@ -76,9 +76,42 @@ class FigureReport:
     segments past its bond cap.  ``bonds`` and ``polyhedra`` are what
     :func:`~rietx.viz.keep` dropped from a kept atom, running over successive
     cuts, and ``polyhedra`` adds those the atom cap left out.  ``note`` is the
-    geometry's own note, the same losses in words.  ``warnings`` are
+    geometry's own note: the losses of its caps in words, and what else it could
+    not draw as asked.  ``warnings`` are
     sentences: one says so when either cap trimmed the cell, one counts the
     sites an ellipsoid figure drew as spheres for want of a displacement tensor.
+
+    Attributes
+    ----------
+    hidden
+        The share of the cell's atoms that something in front covers over more than
+        80 %, from 0 to 1.
+    hidden_atoms
+        Which atoms those are, by position in the geometry's ``atoms``.
+    stacked
+        The part of ``hidden`` that lies behind a copy of the same site, as it must
+        along a symmetry direction. ``hidden - stacked`` is what another view could
+        show.
+    dangling_bonds
+        How many bonds end where no atom is drawn.
+    label_overlaps
+        How many pairs of labels overlap. The letters a, b and c count, here and in
+        the next two.
+    label_atom_overlaps
+        How many times a label lies over an atom other than its own.
+    label_bond_overlaps
+        How many times a label lies over a bond.
+    empty
+        The share of the picture with nothing drawn on it, from 0 to 1.
+    cut
+        How many ``atoms``, ``neighbours``, ``segments``, ``bonds`` and
+        ``polyhedra`` were left out before drawing. All are 0 where nothing was.
+    note
+        What was left out, in words, with any displacement tensor that had to be
+        drawn flat. Empty where there is nothing to say.
+    warnings
+        What else to know about the picture, in sentences, such as sites drawn as
+        spheres for want of anisotropic displacements. Empty where there is nothing.
     """
     hidden: float
     hidden_atoms: list[int]

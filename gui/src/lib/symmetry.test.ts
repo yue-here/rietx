@@ -6,55 +6,8 @@ import {
   shortPath,
   siteLines,
   symbolChanged,
-  symmetryLine,
   wyckoffLabel,
-  type PhaseSymmetry,
 } from "./symmetry";
-
-const CUBIC: PhaseSymmetry = {
-  phase: 0, space_group: "P m -3 m", xhm: "P m -3 m", number: 221,
-  crystal_system: "cubic", laue_class: "m-3m", point_group: "m-3m",
-  centring: "P", ext: "", unique_axis: "", centrosymmetric: true,
-  reference_setting: true, setting: "P m -3 m is cubic",
-  ties: { b: "a", c: "a" }, fixed_angles: { alpha: 90, beta: 90, gamma: 90 },
-  constraints: "b = a, c = a, α = β = γ = 90°",
-};
-
-describe("symmetryLine", () => {
-  it("reads out what the symbol is, in the order a narrow column needs", () => {
-    expect(symmetryLine(CUBIC)).toBe(
-      "No. 221, cubic, Laue m-3m, P lattice, centrosymmetric");
-  });
-
-  it("names the setting wherever the crystal system is not enough", () => {
-    // WP-1036's whole finding: three settings disagree with the system alone,
-    // and a summary that shows only "monoclinic" or "trigonal" does not say
-    // which cell edges are tied — while every free-parameter *count* is right.
-    expect(symmetryLine({ ...CUBIC, xhm: "P 1 1 21/b", number: 14,
-                          crystal_system: "monoclinic", laue_class: "2/m",
-                          unique_axis: "c" }))
-      .toContain("unique axis c");
-    expect(symmetryLine({ ...CUBIC, xhm: "R -3 c:R", number: 167,
-                          crystal_system: "trigonal", laue_class: "-3m",
-                          centring: "R", ext: "R" }))
-      .toContain("rhombohedral axes");
-    expect(symmetryLine({ ...CUBIC, xhm: "R -3 c:H", ext: "H",
-                          crystal_system: "trigonal" }))
-      .toContain("hexagonal axes");
-  });
-
-  it("says non-centrosymmetric out loud rather than by omission", () => {
-    expect(symmetryLine({ ...CUBIC, centrosymmetric: false }))
-      .toContain("non-centrosymmetric");
-  });
-
-  it("renders an unresolvable symbol as the server's complaint", () => {
-    expect(symmetryLine({ phase: 0, space_group: "P q -7 z",
-                          error: "unknown space group symbol: 'P q -7 z'" }))
-      .toBe("unknown space group symbol: 'P q -7 z'");
-    expect(symmetryLine(null)).toBe("");
-  });
-});
 
 describe("noteTone", () => {
   it("separates the one kind that blocks from the ones that only warn", () => {
@@ -80,7 +33,7 @@ describe("entryLines", () => {
   });
 
   it("truncates the paths and never the count", () => {
-    const added = ["a", "b", "c", "d", "e", "f"].map((n) => `phases.0.atoms.0.${n}`);
+    const added = ["a", "b", "c", "d", "e", "f"].map((n) => `phases.0.atoms.La.${n}`);
     const [line] = entryLines({ added });
     expect(line.startsWith("6 parameter(s) appear: ")).toBe(true);
     expect(line.endsWith(" … +2")).toBe(true);
@@ -119,16 +72,16 @@ describe("siteLines", () => {
 
 describe("wyckoffLabel", () => {
   const letters = [
-    { path: "phases.0.atoms.0", atom: 0, label: "La", wyckoff: "1a",
+    { path: "phases.0.atoms.La", atom: 0, label: "La", wyckoff: "1a",
       site_symmetry: "m-3m", multiplicity: 1 },
-    { path: "phases.0.atoms.1", atom: 1, label: "B", error: "spglib disagreed" },
+    { path: "phases.0.atoms.B", atom: 1, label: "B", error: "spglib disagreed" },
   ];
 
   it("is empty until the letters are fetched, and stays empty on a failure", () => {
-    expect(wyckoffLabel(letters, "phases.0.atoms.0")).toBe("1a, m-3m");
-    expect(wyckoffLabel(letters, "phases.0.atoms.1")).toBe("");
-    expect(wyckoffLabel(letters, "phases.0.atoms.9")).toBe("");
-    expect(wyckoffLabel(undefined, "phases.0.atoms.0")).toBe("");
+    expect(wyckoffLabel(letters, "phases.0.atoms.La")).toBe("1a, m-3m");
+    expect(wyckoffLabel(letters, "phases.0.atoms.B")).toBe("");
+    expect(wyckoffLabel(letters, "phases.0.atoms.Gone")).toBe("");
+    expect(wyckoffLabel(undefined, "phases.0.atoms.La")).toBe("");
   });
 });
 
@@ -147,7 +100,7 @@ describe("symbolChanged", () => {
 
 describe("shortPath", () => {
   it("drops the prefix the panel is already inside", () => {
-    expect(shortPath("phases.0.atoms.1.dof.0")).toBe("atoms.1.dof.0");
+    expect(shortPath("phases.0.atoms.B.dof.0")).toBe("atoms.B.dof.0");
     expect(shortPath("instrument.profile.w")).toBe("profile.w");
     expect(shortPath("phases.12.cell.c")).toBe("cell.c");
   });

@@ -52,6 +52,7 @@ collinear
 collinearity
 conjugacy
 coset
+crenel
 cryostat
 crystallite
 crystallites
@@ -111,6 +112,7 @@ multiplet
 nanocrystalline
 NiAsS
 Niggli
+nitride
 nonbonding
 normaliser
 nuclide
@@ -137,9 +139,11 @@ pyridine
 pyroelectric
 rhombohedral
 rutile
+sawtooth
 scatterer
 scatterers
 Shubnikov
+sintered
 Sohncke
 spallation
 spinel
@@ -372,6 +376,7 @@ Fortran
 FullProf
 gemmi
 GSAS
+Dioptas
 Jmol
 Jupyter
 JupyterLab

@@ -54,10 +54,9 @@ diag = rx.diagnose(data, wavelength=1.5406)
 diag
 
 # %% [markdown]
-# The rows print under three headings.
+# The rows print under two headings.
 # The first group decides how this pattern can be fitted.
 #
-# - `signal_cutoffs` is `none`, so neither end of the scan falls below the level of the rest.
 # - `steps_per_fwhm` is below the five steps the IUCr guidelines ask for. No refinement recovers that, and the fit will report it again.
 # - `contamination` is `none`, so no Kβ or tungsten Lα line was found.
 # - `signal_to_background` compares the tallest peaks with the median background.
@@ -78,9 +77,7 @@ diag
 # Its constant term starts at the 5th percentile of the counts, and its other five terms at zero.
 # The plots below draw that start, so you can see where the background begins.
 # On this pattern a start at zero ends at the same fit.
-# [`rx.auto_background(data).background`](https://rietx.org/docs/stable/guides/check.html#size-the-background-from-the-diagnostics) would size a penalised spline instead.
-# On this pattern the spline reports hundreds of correlated coefficient pairs.
-# They would crowd the diagnostics below.
+# [`rx.auto_background(data).background`](https://rietx.org/docs/stable/guides/check.html#size-the-background) would size a penalised spline instead.
 
 # %%
 structure = rx.Structure.from_cif(examples_dir() / "fluorapatite.cif")
@@ -121,7 +118,9 @@ data.plot(model=ref, two_theta_limits=(25, 35))
 # %% [markdown]
 # The ticks include the Kα2 line of each reflection, so most peaks have a pair.
 # Each pair sits slightly to the right of its peak, by about the same angle across this range.
-# A gap that is the same at every angle is a zero shift, and the fit's `zero` stage corrects it.
+# A zero shift makes a gap that is the same at every angle.
+# A specimen above or below the diffractometer's axis makes one that shrinks as cos θ, and over this range the two look alike.
+# On this flat-plate instrument the fit corrects the gap as a specimen displacement, in its `displacement` stage.
 # A gap that grows with 2θ means the starting cell or the wavelength is wrong.
 # Least squares moves a tick only while it still overlaps its peak.
 # So correct the CIF or the instrument first when a tick sits a peak width or more from its peak.
@@ -129,8 +128,8 @@ data.plot(model=ref, two_theta_limits=(25, 35))
 # ## Fit
 #
 # `mode="pawley"` refines one intensity per reflection, in the same least-squares run as the cell and the peak shapes.
-# The `pawley_default` plan runs five stages, named `bkg`, `zero`, `cell`, `profile_w` and `profile`.
-# Each frees one more group and keeps the earlier groups free: the background, the zero shift, the cell, the Gaussian width term W, then the other width terms U, V, X and Y.
+# On this instrument the `pawley_default` plan runs five stages, named `bkg`, `displacement`, `cell`, `profile_w` and `profile`.
+# Each frees one more group and keeps the earlier groups free: the background, the specimen displacement, the cell, the Gaussian width term W, then the other width terms U, V, X and Y.
 # The last stage, `profile`, refines all of them together.
 # [Plan presets](https://rietx.org/docs/stable/reference/plans.html#pawley-default) draws its stages.
 # [`two_theta_limits`](https://rietx.org/docs/stable/guides/range.html) sets the channels the fit uses.
@@ -164,8 +163,6 @@ result
 #    [`RESOLUTION_UNCONSTRAINED`](https://rietx.org/docs/stable/reference/diagnostics-refinement.html#resolution-unconstrained) names U, V and W.
 #    It says the peak widths are not quotable until the instrument's own widths are calibrated on a standard.
 #    Notebook 04 does that calibration.
-#    Each [`PAWLEY_OVERLAP_UNRESOLVED`](https://rietx.org/docs/stable/reference/diagnostics-refinement.html#pawley-overlap-unresolved) row names reflections that lie too close together to split.
-#    Their summed intensity is measured, and its share among them is not.
 # 3. The agreement indices come last. Rwp compares two fits of the same data over the same channels, and says little on its own.
 #
 # The table under the summary is [every refined parameter](https://rietx.org/docs/stable/reference/parameter-table.html#refined-rows) with its esd.

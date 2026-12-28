@@ -438,13 +438,15 @@ def _refined_in(expr: str | None, reads: dict) -> list[str]:
     """The names ``expr`` reads that the file declares refined (``@``)."""
     if not expr:
         return []
-    return [n for n in dict.fromkeys(re.findall(r"[A-Za-z_]\w*", expr))
+    # `2k` is a product, and its `k` a name only once the product is written out
+    names = _topas._EQUATION_NAME.findall(explicit_products(expr))
+    return [n for n in dict.fromkeys(names)
             if (r := reads.get(n)) is not None and r.vary]
 
 
 def _keyword_flagged(text: str, keyword: str) -> bool:
     """Whether ``keyword`` carries the refine flag itself (``pv_fwhm @ 0.1``)."""
-    return re.search(rf"\b{keyword}\s*@", text) is not None
+    return re.search(rf"\b{keyword}\s*@", _topas._masked(text)) is not None
 
 
 #: Convolutions rietx's TOF peak has no counterpart for: the reference's
@@ -482,6 +484,7 @@ def _read_stack(bank, text) -> None:
     the same two exponentials in series; with ``scale_top_peak 3`` on a member
     it is a weighted pair, which rietx's peak is not.
     """
+    text = _topas._outside_equations(text)
     if not re.search(r"\b(?:" + "|".join(_STACK_WORDS) + r")\b", text):
         return
     for kw in ("scale_top_peak", "set_top_peak_area"):
@@ -516,7 +519,7 @@ def _macro_calls(text: str, name: str) -> list[list[str]]:
     """The argument lists of every ``name(...)`` call in ``text``, split at
     top-level commas."""
     out = []
-    for m in re.finditer(rf"\b{name}\s*\(", text):
+    for m in re.finditer(rf"\b{name}\s*\(", _topas._outside_equations(text)):
         depth, i, args, cur = 1, m.end(), [], []
         while i < len(text) and depth:
             ch = text[i]
@@ -566,14 +569,14 @@ def _param(read, unit: str | None = None) -> Parameter:
 
 def _keyword_values(text: str, keyword: str) -> list[str]:
     """Every value ``keyword`` states in ``text``: an equation's text, or the
-    value token(s) after it."""
+    value token(s) after it. One named in an equation is not a statement."""
     out = []
-    for m in re.finditer(rf"\b{keyword}\b", text):
+    for m in re.finditer(rf"\b{keyword}\b", _topas._masked(text)):
         tail = text[m.end():]
         if (eq := re.match(r"\s*(?:[@!]\s*)?(?:[A-Za-z_]\w*\s*)?=([^;]*);", tail)):
             out.append(eq.group(1))
         elif (val := re.match(r"\s*(?:[@!]\s*)?(?:[A-Za-z_]\w*\s+)?"
-                              r"([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)", tail)):
+                              rf"({_topas._NUM})", tail)):
             out.append(val.group(1))
         else:
             out.append(None)
@@ -597,13 +600,11 @@ def _stated_ends(text: str, keyword: str, names: dict) -> list[float]:
         return at
 
     out = []
-    for m in re.finditer(rf"\b{keyword}\b", text):
-        if re.search(r"\bGet\s*\(\s*$", text[:m.start()]):
-            continue                                    # read there, not stated
+    for m in re.finditer(rf"\b{keyword}\b", _topas._masked(text)):
         stated = re.match(
             r"\s*(?:[@!]\s*)?(?:(?!start_X|finish_X|extra_X)[A-Za-z_]\w*\s*)?"
             r"(?:=(?P<eq>[^;]*);"
-            r"|(?<=\s)(?P<num>[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?))",
+            rf"|(?<=\s)(?P<num>{_topas._NUM}))",
             text[m.end():])
         out.append(math.nan if stated is None else float(stated["num"])
                    if stated["num"] else value(stated["eq"]))
@@ -748,7 +749,9 @@ def read_tof_banks(stripped: str, active: str, time_of_flight: dict,
 
     ``unplaced`` is the reader's ``existing_prm`` edits it cannot place, and
     ``said`` its list of the values it could not settle, added to here."""
-    quoted = re.sub(r'"[^"\n]*"', lambda m: _topas._blank(m.group()), active)
+    # The quote marks stay: without them a `phase_name` reads as unquoted, and
+    # the mask blanks the cards after it on its line as its value.
+    quoted = re.sub(r'"([^"\n]*)"', lambda m: f'"{_topas._blank(m[1])}"', active)
     bodies = {}
     # macros whose body may not be the one the file runs: defined twice, or
     # holding a conditional, neither of which is resolved in ``stripped``
@@ -866,8 +869,9 @@ def _read_bank(k, constructs, span, bodies, in_file,
                          whole):
         if names.get(m[1]) is None:
             names[m[1]] = m[2]
+    masked = _topas._masked(whole)
     for kw in _UNCARRIED_SHAPE + _UNCARRIED_MODEL:
-        if re.search(rf"\b{kw}\b", whole):
+        if re.search(rf"\b{kw}\b", masked):
             bank.refuse(kw, "rietx's time-of-flight bank has no counterpart")
     for mac in _UNCARRIED_MACROS:
         if re.search(rf"\b{mac}\s*\(", whole):
@@ -879,7 +883,7 @@ def _read_bank(k, constructs, span, bodies, in_file,
         if m[1] != "pv":
             bank.refuse(f"peak_type {m[1]}", "the pseudo-Voigt is the only "
                         "shape rietx's time-of-flight peak blends")
-    if re.search(r"\b(?:la|lo|lh|lg)\s+[-+\d.@!]", whole):
+    if re.search(r"\b(?:la|lo|lh|lg)\s+[-+\d.@!]", masked):
         bank.refuse("lam", "an emission profile on a time-of-flight bank "
                     "offsets every peak by its `lo` (measured)")
 
@@ -1257,7 +1261,8 @@ def to_tof_refinement(model, *, dataset: int, two_theta_bank_deg: float,
     cannot carry: a coefficient the file refines through a macro's arguments
     or an expression (``TOF_PV``'s width, say) has no one declaration whose
     flag it is, so it arrives held, and ``TOPAS_TOF_FLAG_HELD`` names each at
-    ``warning`` with what it costs (:attr:`TopasTOFBank.held`).
+    ``warning`` with what it costs (:attr:`TopasTOFBank.held`).  The list gets
+    :func:`~.topas.to_structure`'s own reports as well.
     """
     from ...schemas.common import Diagnostic
     from ...schemas.instrument import BackgroundChebyshev, Instrument, ProfileTOF
@@ -1351,7 +1356,7 @@ def to_tof_refinement(model, *, dataset: int, two_theta_bank_deg: float,
             coefficients=list(bank.background))})
     factor = BARN_PER_FM2 / math.sin(math.radians(two_theta_bank_deg / 2.0))
     flat = replace(model, time_of_flight={})
-    structure = _topas.to_structure(flat, dataset=dataset)
+    structure = _topas.to_structure(flat, dataset=dataset, diagnostics=diagnostics)
     phases = []
     for ph in structure.phases:
         s = ph.scale

@@ -8,6 +8,7 @@ suite carries no third-party data; the measured stories live in the WP file.
 
 from __future__ import annotations
 
+import re
 from typing import get_args
 
 import numpy as np
@@ -111,7 +112,7 @@ def test_site_label_type_symbols_normalise_at_read(tmp_path):
     assert {d.code for d in diags} == {"CIF_SPECIES_NORMALISED"}
     assert all(d.level == "info" for d in diags)
     where = sorted(w for d in diags for w in d.where)
-    assert where == ["phases.0.atoms.0.species", "phases.0.atoms.1.species"]
+    assert where == ["phases.0.atoms.Cl1.species", "phases.0.atoms.Na1.species"]
 
 
 def test_sign_first_charges_normalise_keeping_the_ion(tmp_path):
@@ -425,8 +426,10 @@ def test_a_neutron_compile_names_the_atom_its_own_parse_pass_choked_on():
     assert "atom 1" in message and "'A1'" in message  # the real fault, not Xx
     assert "'123'" in message
     assert "cannot read a species" in message         # the pass that refused
-    assert "Xx" not in message                        # the parseable atom is not blamed
-    assert "scattering length" not in message         # nor the table pass one never reached
+    # the atom the compile stopped at comes first, then the other one (#752)
+    first, second = message.split("; ")
+    assert "Xx" not in first and "scattering length" not in first
+    assert "atom 0 ('A0')" in second and "scattering length" in second
 
 
 @pytest.mark.parametrize("spelling", ["Cu+1", "Fe+3"])
@@ -560,15 +563,240 @@ def test_every_hkl_grid_refusal_names_the_way_past_it():
             lambda: _parent_grid(get_spacegroup("P 1"), cell, lam, hi)):
         with pytest.raises(ValueError, match="or a smaller cell") as err:
             refused()
-        assert "Use a larger d_min (a smaller 2θ_max or a longer wavelength)" in str(err.value)
+        said = str(err.value)
+        assert "Use a larger d_min (a smaller 2θ_max or a longer wavelength)" in said
+        # the input can be right (#2173): a large cell, cut to a narrower range
+        assert "a large cell is being fitted to a high resolution" in said
+        assert "PatternData.crop or excluded_regions" in said
+        assert "λ=1.5406 Å, 2θ_max=100°" in said
+
+
+#: a limit a list of which compiles at once: ±28 on each axis of a cubic cell
+_SMALL_LIMIT = 200_000
+
+
+@pytest.fixture
+def small_grid_limit(monkeypatch):
+    monkeypatch.setattr("rietx.crystallography.symmetry.MAX_HKL_GRID_POINTS", _SMALL_LIMIT)
+
+
+def _large_cell_on_a_bank(first=2000.0, **calibration):
+    """A 40 Å cubic cell, a bank, and its pattern from ``first`` to 19995 µs."""
+    import rietx as rx
+
+    bank = rx.Instrument.tof_neutron_bank(
+        **{"difc": 10000.0, "two_theta_bank_deg": 150.0, **calibration})
+    bank.source.profile_tof.alpha0.value = bank.source.profile_tof.beta0.value = 0.1
+    tof = np.arange(first, 20000.0, 5.0)
+    data = rx.PatternData(tof=tof.tolist(), intensity=np.ones_like(tof).tolist(),
+                          sigma=np.ones_like(tof).tolist(), intensity_basis="density")
+    P = rx.Parameter
+    atom = rx.Atom(label="Si", species="Si", x=P(value=0.0), y=P(value=0.0), z=P(value=0.0))
+    structure = rx.Structure(phases=[rx.Phase(
+        name="large", space_group="P m -3 m", cell=rx.Cell.cubic(40.0), atoms=[atom])])
+    return structure, bank, data
+
+
+def test_a_bank_past_the_grid_limit_is_refused_in_flight_times():
+    """The bank's compile lists reflections with a stand-in λ and 2θ_max = 180°,
+    which no user set, so its refusal gives d_min's flight time (#2173)."""
+    from rietx.model.forward_tof import compile_tof_model
+
+    structure, bank, data = _large_cell_on_a_bank()
+    with pytest.raises(ValueError, match="refusing to enumerate reflections") as err:
+        compile_tof_model(structure, bank, data)
+    said = str(err.value)
+    assert "λ" not in said and "2θ" not in said and "wavelength" not in said
+    assert ("at d_min=0.184 Å (t=2000 µs on this bank, less 160 µs for a peak "
+            "that starts before the range)") in said
+    assert "a large cell is being fitted to a high resolution" in said
+    # and the way on works (at a smaller limit below, where a list is quick)
+    assert "Start the range at 2775 µs or later, with the same end (PatternData.crop" in said
+
+
+@pytest.mark.parametrize("calibration", [
+    {}, {"difa": -8.0, "tzero": 35.0, "difb": 6.0}])
+def test_the_flight_time_in_the_grid_refusal_is_the_number_to_crop_at(calibration, small_grid_limit):
+    """Cropped at the printed time, a longer pattern gives the list that starts
+    at the printed d_min: refused in the same words, and, for a cell small
+    enough to list, with its last reflections there (#2173)."""
+    import rietx as rx
+    from rietx.crystallography.lattice import d_spacings
+    from rietx.model.forward_tof import compile_tof_model
+
+    structure, bank, data = _large_cell_on_a_bank(first=4000.0, **calibration)
+
+    def refused(pattern, **window):
+        with pytest.raises(ValueError, match="refusing to enumerate") as err:
+            compile_tof_model(structure, bank, pattern, **window)
+        d, t, less = re.search(r"d_min=(\S+) Å \(t=(\S+) µs on this bank, less (\S+) µs",
+                               str(err.value)).groups()
+        return float(d), float(t), float(less)
+
+    d_min, t, less = refused(data, tof_limits=(8000.0, 20000.0))
+    assert t == 8000.0
+    assert refused(data.crop(t, 20000.0)) == (d_min, t, less)
+    assert refused(data)[0] < d_min                     # the pattern does run on
+    # the pair is the bank's own calibration, all four terms of it
+    assert float(bank.source.tof_from_d(d_min)) == pytest.approx(t - less, abs=1.0)
+
+    structure.phases[0].cell = rx.Cell.cubic(20.0)
+    model = compile_tof_model(structure, bank, data.crop(t, 20000.0))
+    d = d_spacings(model.phases[0].reflections.hkl, *structure.phases[0].cell.lengths_angles())
+    assert d.min() == pytest.approx(d_min, rel=2e-3)
+
+
+def test_a_joint_grid_refusal_gives_the_refused_banks_own_time(small_grid_limit):
+    import rietx as rx
+
+    structure, fits, data = _large_cell_on_a_bank(first=15500.0)
+    _, refused, other = _large_cell_on_a_bank(first=3000.0, difc=12000.0)
+    joint = rx.JointRefinement(structure, [fits, refused])
+    with pytest.raises(ValueError, match="pattern 1 of 2.*refusing to enumerate") as err:
+        joint.fit([data, other], plan="profile_only")
+    assert "(t=3000 µs on this bank" in str(err.value)
+    # ... and the start that bank needs, at which the fit runs
+    start = float(re.search(r"Start the range at (\d+) µs", str(err.value))[1])
+    assert joint.fit([data, other.crop(start, 20000.0)], plan="profile_only") is not None
+
+
+def _refusal(compiled, *args):
+    with pytest.raises(ValueError, match="refusing to enumerate") as err:
+        compiled(*args)
+    return str(err.value)
+
+
+@pytest.mark.parametrize("calibration", [
+    {}, {"difa": -8.0, "tzero": 35.0, "difb": 6.0}, {"difa": 300.0}, {"tzero": -400.0}])
+def test_a_bank_cropped_at_the_start_the_refusal_prints_compiles(calibration, small_grid_limit):
+    """The printed start passes the refusal's own test, with room for the cell
+    to grow while it refines, and is not needlessly late (#2173)."""
+    import rietx as rx
+    from rietx.model.forward_tof import compile_tof_model
+
+    structure, bank, data = _large_cell_on_a_bank(**calibration)
+    said = _refusal(compile_tof_model, structure, bank, data)
+    start = float(re.search(r"Start the range at (\d+) µs or later", said)[1])
+    assert compile_tof_model(structure, bank, data.crop(start, 20000.0)).tof_min >= start
+    cut = data.model_copy(update={"excluded_regions": [(0.0, start)]})
+    assert compile_tof_model(structure, bank, cut).tof_min >= start
+    # one index in 28 is 3.6 %: earlier than that it is refused
+    _refusal(compile_tof_model, structure, bank, data.crop(0.95 * start, 20000.0))
+    grown = structure.model_copy(deep=True)
+    grown.phases[0].cell = rx.Cell.cubic(40.0 * 1.01)
+    assert compile_tof_model(grown, bank, data.crop(start, 20000.0)) is not None
+
+    # a second, larger phase: the start is the one both fit, and its cell the one named
+    for at in (0, 1):
+        both = structure.model_copy(deep=True)
+        both.phases.insert(at, structure.phases[0].model_copy(
+            deep=True, update={"name": "larger", "cell": rx.Cell.cubic(48.0)}))
+        said = _refusal(compile_tof_model, both, bank, data)
+        assert "a=48," in said
+        later = float(re.search(r"Start the range at (\d+) µs or later", said)[1])
+        assert later > start
+        assert compile_tof_model(both, bank, data.crop(later, 20000.0)) is not None
+
+
+def test_a_start_with_no_room_to_grow_is_still_given(small_grid_limit):
+    """The spare index is dropped where the range is too short to give it: a
+    start that fits exists, so the message does not say there is none."""
+    from rietx.model.forward_tof import compile_tof_model
+
+    structure, bank, data = _large_cell_on_a_bank()
+    data = data.crop(5000.0, 14700.0)
+    start = float(re.search(r"Start the range at (\d+) µs or later",
+                            _refusal(compile_tof_model, structure, bank, data))[1])
+    assert compile_tof_model(structure, bank, data.crop(start, 14700.0)) is not None
+    _refusal(compile_tof_model, structure, bank, data.crop(start - 5.0, 14700.0))
+
+
+def _scan(**geometry):
+    import rietx as rx
+
+    ins = rx.Instrument.bragg_brentano(radiation="CuKa")
+    for name, value in geometry.items():
+        setattr(ins.geometry if name.startswith("sample") else ins, name, Parameter(value=value))
+    tt = np.arange(5.0, 140.0, 0.02)
+    return ins, PatternData(two_theta=tt.tolist(), intensity=np.ones_like(tt).tolist())
+
+
+@pytest.mark.parametrize("geometry, k", [
+    ({}, None), ({"zero_shift": 0.3, "sample_displacement": 0.4}, None),
+    ({"zero_shift": -0.3}, ("0", "0", "1/2"))])
+def test_a_scan_cropped_at_the_end_the_refusal_prints_compiles(geometry, k, small_grid_limit):
+    from rietx.model.forward import compile_model
+
+    structure, _, _ = _large_cell_on_a_bank()
+    structure.phases[0].propagation_vector = k
+    ins, data = _scan(**geometry)
+    said = _refusal(compile_model, structure, ins, data)
+    assert "2θ=139.98° at the end of the range" in said
+    end = float(re.search(r"End the range at 2θ = (\S+)° or lower", said)[1])
+    cropped = compile_model(structure, ins, data.crop(5.0, end))
+    assert end - 0.03 < cropped.tt_max <= end
+    # one index in 28 (27 with a k) in sin θ, so 1.05 of it is refused
+    past = 2 * np.degrees(np.arcsin(1.05 * np.sin(np.radians(end / 2))))
+    _refusal(compile_model, structure, ins, data.crop(5.0, float(past)))
+
+
+def test_a_phase_shift_widens_the_range_the_refusal_reckons_with(small_grid_limit):
+    """The list is generated again past the shift, so the second refusal's end
+    is lower by it, and passes too."""
+    import rietx as rx
+    from rietx.model.forward import compile_model
+
+    structure, _, _ = _large_cell_on_a_bank()
+    ins, data = _scan()
+
+    def end():
+        said = _refusal(compile_model, structure, ins, data)
+        return float(re.search(r"End the range at 2θ = (\S+)° or lower", said)[1])
+
+    unshifted = end()
+    structure.phases[0].peak_equations = [rx.PeakEquation(
+        target="shift", expression="c*d/d", coefficients={"c": Parameter(value=-4.0)})]
+    data = data.crop(5.0, unshifted)
+    assert end() == pytest.approx(unshifted - 4.0, abs=0.02)
+    assert compile_model(structure, ins, data.crop(5.0, end())) is not None
+
+
+def test_a_cell_no_range_can_fit_is_given_no_number():
+    """A narrower range is the wrong advice there: the cell is the likely fault."""
+    import rietx as rx
+    from rietx.model.forward import compile_model
+    from rietx.model.forward_tof import compile_tof_model
+
+    structure, bank, data = _large_cell_on_a_bank()
+    # beside a phase that fits, whose cell is not the one named
+    structure.phases.append(structure.phases[0].model_copy(
+        deep=True, update={"name": "collapsed", "cell": rx.Cell.cubic(56800.0)}))
+    ins, scan = _scan()
+    for said, advice in (
+            (_refusal(compile_tof_model, structure, bank, data), "No later start"),
+            (_refusal(compile_model, structure, ins, scan), "No lower 2θ end")):
+        assert "a=56800" in said and advice in said
+        closing = said.partition("(limit 3e+07). ")[2]
+        assert "the cell is the likely fault" in closing
+        assert "crop" not in closing and "high resolution" not in closing
+        assert re.findall(r"\d+", closing.replace("2θ", "")) == ["10"]   # the channels
+
+    # a sound cell over a range cut short: the message names the cut as a cause
+    del structure.phases[1]
+    assert ("or the range ends too early: at 2100 µs, where the pattern runs to 19995 µs."
+            in _refusal(lambda: compile_tof_model(structure, bank, data,
+                                                  tof_limits=(2000.0, 2100.0))))
+    structure.phases[0].cell = rx.Cell.cubic(200.0)
+    assert ("or the range starts too high: at 2θ = 90°, where the pattern starts at 5°."
+            in _refusal(lambda: compile_model(structure, ins, scan,
+                                              two_theta_limits=(89.99, 100.0))))
 
 
 def test_the_grid_limit_clears_every_physical_cell():
     from rietx.crystallography.symmetry import MAX_HKL_GRID_POINTS, generate_reflections
 
-    # a 100 Å protein-scale cell at d_min ≈ 1 Å implies a 201³ grid — the
-    # refusal must sit far above any physical powder problem, so pin the
-    # limit against that arithmetic, and enumerate a small P1 cell for real
+    # a 100 Å protein-scale cell at d_min ≈ 1 Å implies a 201³ grid.  The
+    # refusal must sit above that.  A small P1 cell is enumerated for real
     assert 201 ** 3 < MAX_HKL_GRID_POINTS
     refl = generate_reflections("P 1", (25.0, 25.0, 25.0, 90.0, 90.0, 90.0),
                                 wavelength=1.5406, two_theta_max=40.0)
@@ -613,19 +841,25 @@ def _nacl_pattern(tmp_path, *, cell_error=0.0):
     return start, ins, pattern
 
 
+def _beats(result) -> bool:
+    from rietx.report.layer2 import _beats_background
+    return _beats_background(result)
+
+
 # max_iter = 1 is what truncates a one-parameter stage now that the budget is
 # max_iter x NFEV_PER_ITERATION rather than max_iter x n_params (WP-1109): the
 # constant multiplier *loosens* the cap below four free parameters and tightens
 # it above, and this stage frees exactly one.  The row is about the status, not
-# the number — either exit must still report MODEL_FAR_FROM_DATA.  The
+# the number: either exit must still show the collapse.  The
 # truncated row runs TRF: the scale is linear, and the LM driver solves it in
 # two evaluations, inside any budget (WP-1938).
 @pytest.mark.parametrize("max_iter, expect_status, solver",
                          [(1, "max_iter", "trf"), (50, "converged", None)])
-def test_a_fit_nowhere_near_the_data_is_reported_however_the_solver_exited(
+def test_a_fit_nowhere_near_the_data_shows_beside_the_background_alone(
         tmp_path, max_iter, expect_status, solver):
     # the defect is the *converged* row: the refinement does not error, it
-    # returns status="converged" and a batch caller believes it
+    # returns status="converged" and a batch caller believes it.  The number
+    # that says so is a field, and no finding calls the model wrong (WP-2005)
     from rietx import Refinement
     from rietx.optimize.least_squares import DEFAULT_SOLVER
     from rietx.strategy.staged import Stage
@@ -637,69 +871,50 @@ def test_a_fit_nowhere_near_the_data_is_reported_however_the_solver_exited(
                                           max_iter=max_iter))
 
     assert result.status == expect_status
-    far = [d for d in result.diagnostics if d.code == "MODEL_FAR_FROM_DATA"]
-    assert len(far) == 1
-    assert far[0].level == "error"
-    # the cause is *measured*, not asserted: with every reflection outside its
-    # frozen window the calculated pattern is nearly all background
-    assert "above-background intensity" in far[0].message
-    assert "2θ range" in far[0].suggestion
+    assert not any(d.level == "error" for d in result.diagnostics)
+    stats = result.statistics
+    assert stats.rwp >= 0.99 * stats.rwp_without_phases
+    assert not _beats(result)
 
 
-def test_the_test_is_the_nested_background_only_ratio_not_an_rwp_bar():
-    # WP-2017 group K (Yue, 2026-11-17): Rwp > 0.8 is gone.  The zero-scale
-    # attractor (Rwp 0.99999) and a collapse at Rwp 0.693 are both "no better
-    # than the background alone"; a correct sparse fit at Rwp 0.8+ is not.
-    import importlib
-
-    rf = importlib.import_module("rietx.refine")   # ``rietx.refine`` the name is the function
-    assert not hasattr(rf, "MODEL_FAR_FROM_DATA_RWP")
-    assert rf.MODEL_FAR_FROM_DATA_ALPHA == 0.05
-
-
-def test_a_collapse_below_rwp_08_is_caught_and_a_high_rwp_good_fit_is_not(tmp_path):
-    import numpy as np
-
-    from rietx import Refinement
-    from rietx.refine import _far_from_data_diagnostics
-    from rietx.strategy.staged import Stage
-
-    start, ins, pattern = _nacl_pattern(tmp_path)
-    ref = Refinement(start, ins)
-    result = ref.run_stage(pattern, Stage(name="scale", turn_on=["phases.*.scale"],
-                                          max_iter=20))
-    assert "MODEL_FAR_FROM_DATA" not in {d.code for d in result.diagnostics}
-
-    class _S:           # the fields the test reads
-        rwp = 0.693
-        n_free_parameters = 3
-
+def _tested(rwp, alone, *, n=1000, n_free=3, n_background=1, esd_inflation=None):
+    """The fields the test reads, on a fit with that many free background terms."""
     from types import SimpleNamespace
-    y = np.asarray(result.y_obs, dtype=float)
-    sig = np.asarray(result.sigma, dtype=float)
-    model = SimpleNamespace(y_obs=y, sigma=sig, bkg_paths=("c0",),
-                            bkg_design=np.ones((1, len(y))),
-                            bkg_penalty=None, fixed_background=None)
-    flat = np.full_like(y, np.average(y, weights=1 / sig**2))
-    # a "collapsed" calc: just the (best constant) background, Rwp well under 0.8
-    out = _far_from_data_diagnostics(model, flat, flat, _S)
-    assert [d.code for d in out] == ["MODEL_FAR_FROM_DATA"]
-    # a weak pattern can draw the error with a right cell in Pawley and Le Bail,
-    # and the suggestion names each mode's own route only there
-    weak = {"pawley": "one free intensity per reflection",
-            "lebail": "the Le Bail partition"}
-    assert "too weak" not in out[0].suggestion
-    for mode in ("rietveld", "pawley", "lebail"):
-        model.phases = [SimpleNamespace(mode=mode)]
-        (d,) = _far_from_data_diagnostics(model, flat, flat, _S)
-        for other, text in weak.items():
-            assert (text in d.suggestion) == (other == mode)
-    model.phases = []
-    # and the real fit's own answer, noise and all, is not flagged
-    fitted = np.asarray(result.y_calc, dtype=float)
-    assert np.sum(((y - fitted) / sig) ** 2) > 0.5 * len(y)
-    assert not _far_from_data_diagnostics(
-        model, fitted, flat, SimpleNamespace(rwp=0.9, n_free_parameters=3))
+
+    from rietx.schemas.results import RefinedParameter, Statistics
+    return SimpleNamespace(
+        statistics=Statistics(rwp=rwp, rp=rwp, rexp=0.1, chi2=1.0, gof=1.0, n_points=n,
+                              n_free_parameters=n_free, rwp_without_phases=alone,
+                              esd_inflation=esd_inflation),
+        parameters=[RefinedParameter(path=f"instrument.background.c{k}", value=1.0)
+                    for k in range(n_background)])
+
+
+def test_the_background_test_is_a_nested_ratio_and_not_an_rwp_bar():
+    # a collapse at Rwp 0.693 (unthinned FAP) is no better than the background;
+    # a correct sparse fit at 0.92 beside 0.97 is
+    assert not _beats(_tested(0.693, 0.693))
+    assert _beats(_tested(0.92, 0.97, n=10_000))
+    assert not _beats(_tested(3.5, 0.8))                 # worse than the background
+    assert _beats(_tested(0.9, None))                    # never computed, never tested
+    assert _beats(_tested(0.0, 0.5))                     # an exact fit
+
+
+def test_the_background_test_counts_effective_observations():
+    # the same small gain, significant over 10 000 independent channels and not
+    # over the 10 000/3² the residual's correlation leaves
+    gain = dict(rwp=0.8595, alone=0.8600, n=10_000)
+    assert _beats(_tested(**gain))
+    assert not _beats(_tested(**gain, esd_inflation=3.0))
+
+
+def test_a_fit_with_no_degrees_of_freedom_left_compares_the_two_rwp():
+    # Hamilton's F is undefined at N <= P
+    assert _beats(_tested(0.01, 0.5, n=10, n_free=10))
+    assert not _beats(_tested(0.5, 0.5, n=10, n_free=10))
+    # and where only N/f² is spent, at N: a collapse lower by rounding is one
+    rounded = _tested(0.5 * (1 - 1e-9), 0.5, n=1000, n_free=60, esd_inflation=20.0)
+    assert not _beats(rounded)
 
 
 @pytest.mark.parametrize("n_terms", [1, 4])
@@ -723,14 +938,17 @@ def test_a_correct_phase_over_a_held_background_is_not_a_collapse(tmp_path, n_te
     result = Refinement(start, ins).run_stage(data, scale)
     row = result.parameter("phases.0.scale")
     assert abs(row.value - 20.0 * 3e-5) < 3.0 * row.stderr
-    assert "MODEL_FAR_FROM_DATA" not in {d.code for d in result.diagnostics}
+    assert result.statistics.rwp < 0.85 * result.statistics.rwp_without_phases
+    # the known price of counting N/f²: the background misfit correlates every
+    # channel, so a series retries this frame and starts nothing from it
+    assert not _beats(result)
 
     # the same held background under a cell 3 % off: the scale collapses, and says so
     off, ins_off, _ = _nacl_pattern(tmp_path, cell_error=0.03)
     ins_off.background = ins.background.model_copy(deep=True)
     ins_off.background.coefficients[0].value = 5250.0
     collapsed = Refinement(off, ins_off).run_stage(data, scale)
-    assert "MODEL_FAR_FROM_DATA" in {d.code for d in collapsed.diagnostics}
+    assert not _beats(collapsed)
 
 
 @pytest.mark.parametrize("kind", ["chebyshev", "manual", "fixed_scale"])
@@ -774,20 +992,20 @@ def test_a_correct_phase_over_a_bounded_background_is_not_a_collapse(tmp_path, k
     assert "BOUND_HIT" in codes                     # the limit is what the fit met
     row = result.parameter("phases.0.scale")
     assert abs(row.value - 20.0 * 3e-5) < 3.0 * row.stderr
-    assert "MODEL_FAR_FROM_DATA" not in codes
+    assert result.statistics.rwp < 0.85 * result.statistics.rwp_without_phases
 
     # a bounded background still leaves a collapse visible (cell 3 % off, scale to zero)
     off, ins_off, _ = _nacl_pattern(tmp_path, cell_error=0.03)
     ins_off.background = background(5300.0, 5250.0, 6000.0)
     collapsed = Refinement(off, ins_off).run_stage(data, stage)
-    assert "MODEL_FAR_FROM_DATA" in {d.code for d in collapsed.diagnostics}
+    assert not _beats(collapsed)
 
 
 @pytest.mark.parametrize("kind", ["pspline", "pspline_held", "hump", "bounded"])
 def test_a_fit_with_no_phase_in_it_is_its_own_background_only_fit(tmp_path, kind):
     # With every scale held at zero the fit *is* the background-only fit, so the two
-    # chi-squared must agree.  A penalty, a hump, a held coefficient or a limit left
-    # out of the refit moves its chi-squared and shows here, where the verdict on a
+    # Rwp must agree.  A penalty, a hump, a held coefficient or a limit left
+    # out of the refit moves its Rwp and shows here, where the test's answer on a
     # collapse would not change.
     from rietx import Refinement
     from rietx.schemas.instrument import (
@@ -796,7 +1014,6 @@ def test_a_fit_with_no_phase_in_it_is_its_own_background_only_fit(tmp_path, kind
         HumpComponent,
     )
     from rietx.strategy.staged import Stage
-    from tests.reach_harness import far_from_data_spy
 
     start, ins, pattern = _nacl_pattern(tmp_path)
     start.phases[0].scale.value = 0.0
@@ -817,39 +1034,19 @@ def test_a_fit_with_no_phase_in_it_is_its_own_background_only_fit(tmp_path, kind
     else:
         ins.background = BackgroundChebyshev(coefficients=[
             Parameter(value=200.0, min=0.0, max=230.0), Parameter(value=0.0)])
-    records: list[dict] = []
     ref = Refinement(start, ins)
     held = "instrument.background.c20"
     if kind == "pspline_held":
         ref.hold(held)
-    with far_from_data_spy(records):
-        result = ref.run_stage(data, Stage(
-            name="background", turn_on=["instrument.background.*",
-                                        "instrument.extra_components.*"], max_iter=100))
+    result = ref.run_stage(data, Stage(
+        name="background", turn_on=["instrument.background.*",
+                                    "instrument.extra_components.*"], max_iter=100))
     # the arm acts: the coefficient is held, the limit binds
     assert (held in {p.path for p in result.parameters}) == (kind == "pspline")
     assert ("BOUND_HIT" in {d.code for d in result.diagnostics}) == (kind == "bounded")
-    test = records[-1]
-    assert test["chi2_bkg"] == pytest.approx(test["chi2_full"], rel=1e-6)
-    assert "MODEL_FAR_FROM_DATA" in {d.code for d in result.diagnostics}
-
-
-def test_a_fit_with_no_degrees_of_freedom_left_is_not_called_a_collapse():
-    # Hamilton's F is undefined at N <= P; the fit below is far better than the
-    # background alone, so "no better than the background" would be false.
-    from types import SimpleNamespace
-
-    from rietx.refine import _far_from_data_diagnostics
-
-    y = np.array([10.0, 10, 11, 40, 90, 95, 42, 12, 10, 10])
-    model = SimpleNamespace(y_obs=y, sigma=np.sqrt(y), bkg_paths=("c0",),
-                            bkg_design=np.ones((1, len(y))), bkg_penalty=None,
-                            fixed_background=None)
-    flat = np.full_like(y, 10.0)
-    stats = SimpleNamespace(rwp=0.01, n_free_parameters=len(y))
-    assert not _far_from_data_diagnostics(model, y + 0.1, flat, stats)
-    collapsed = _far_from_data_diagnostics(model, flat, flat, stats)
-    assert [d.code for d in collapsed] == ["MODEL_FAR_FROM_DATA"]
+    stats = result.statistics
+    assert stats.rwp_without_phases == pytest.approx(stats.rwp, rel=1e-6)
+    assert not _beats(result)
 
 
 def test_a_declared_sharp_peak_does_not_hide_a_collapse(tmp_path):
@@ -877,7 +1074,7 @@ def test_a_declared_sharp_peak_does_not_hide_a_collapse(tmp_path):
                                "instrument.extra_components.*"], max_iter=40))
     area = result.parameter("instrument.extra_components.0.area")
     assert area.value > 3.0 * area.stderr       # the peak is fitted, the phase is not
-    assert "MODEL_FAR_FROM_DATA" in {d.code for d in result.diagnostics}
+    assert not _beats(result)
 
 
 def test_a_fit_on_the_data_reports_neither_robustness_diagnostic(tmp_path):
@@ -896,7 +1093,7 @@ def test_a_fit_on_the_data_reports_neither_robustness_diagnostic(tmp_path):
 
     assert result.statistics.rwp < 0.01
     codes = {d.code for d in result.diagnostics}
-    assert "MODEL_FAR_FROM_DATA" not in codes
+    assert _beats(result)
     assert "STAGE_MAX_ITER" not in codes
 
 
@@ -1196,9 +1393,8 @@ def test_the_missing_qpa_arrives_as_a_diagnostic_naming_the_dead_scales(
 
 
 def test_a_stage_that_stopped_on_its_budget_is_surfaced_as_a_diagnostic():
-    # StageResult.status has always carried "max_iter"; what was missing is a
-    # diagnostic, because the *result's* status is the last stage's and can
-    # still read "converged"
+    # the last stage alone: every reported value comes from its solve, and an
+    # earlier stage's stop is StageResult.status (WP-2004)
     from rietx.refine import _max_iter_diagnostics
     from rietx.schemas.results import StageResult
 
@@ -1212,9 +1408,27 @@ def test_a_stage_that_stopped_on_its_budget_is_surfaced_as_a_diagnostic():
                                  stage("profile", "max_iter")])
     assert [d.code for d in one] == ["STAGE_MAX_ITER"]
     assert "'profile'" in one[0].message and "iteration budget" in one[0].message
+    assert _max_iter_diagnostics([stage("scale", "max_iter"),
+                                  stage("profile", "converged")]) == []
 
-    both = _max_iter_diagnostics([stage("scale", "max_iter"),
-                                  stage("profile", "max_iter")])
-    assert "'scale', 'profile'" in both[0].message
-    assert "iteration budgets" in both[0].message
+
+def test_a_budget_stop_is_said_for_the_stage_a_fixed_value_came_from():
+    """A ``turn_off`` leaves a path at the value an earlier stage gave it, and
+    the closing stage fixes it again rather than solving it (WP-2208), so that
+    earlier stage's stop is the answer's (WP-2004)."""
+    from rietx.refine import _answer_stages, _max_iter_diagnostics
+    from rietx.schemas.results import StageResult
+
+    def stage(name, status="converged", freed=(), fixed=()):
+        return StageResult(name=name, status=status, n_iterations=1, cost_initial=1.0,
+                           cost_final=1.0, freed=list(freed), fixed=list(fixed))
+
+    run = [stage("scale", "max_iter", ["s"]), stage("widths", "max_iter", ["w"]),
+           stage("cell", freed=["a"], fixed=["w"]), stage("closing", fixed=["w"])]
+    assert [s.name for s in _answer_stages(run)] == ["widths", "closing"]
+    (d,) = _max_iter_diagnostics(run)
+    assert "'widths'" in d.message and "'scale'" not in d.message
+    # freed again by a later stage, the value is that stage's
+    again = [*run[:3], stage("widths_again", freed=["w"]), stage("closing")]
+    assert _max_iter_diagnostics(again) == []
 
