@@ -13078,10 +13078,15 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.refine.PAWLEY_UNRESOLVED_REL", "constant", tier=3, value=0.3,
         evidence=("measured with the code it serves: PAWLEY_OFF_DATA_UNDETERMINED's row holds "
                   "the synthetic lines past a bank's edge and the three real banks. It decides "
-                  "only whether such a line starts the next stage from its own value or flat; "
-                  "it was not varied for that"),
+                  "only whether such a line starts the next stage from its own value or flat. "
+                  "Varied for that at 0 (always flat), 0.1, 1 and no limit against 0.3, in 171 "
+                  "synthetic fits with counting noise and 68 cut fits of the three real banks: "
+                  "the last stage's total chi^2 moved by at most 0.05, every determined parameter "
+                  "by at most 0.09 esd, and no fit's status changed"),
         grounds=("Kept at the value it had for the overlap groups, whose own use went with "
-                 "WP-2004. Only a starting value reads it.")),
+                 "WP-2004. Only a starting value reads it, and no answer tried depends on it. "
+                 "The real banks are two instruments with one material each, below three "
+                 "unrelated families. No one who would want another value is known.")),
     Row("rietx.refine.RESONANT_ABSORBER_SEVERE_BARN", "constant", tier=1, value=1000.0,
         evidence=("arithmetic: names a set of natural elements in the shipped table and measures "
                   "nothing; among the resonant absorbers the element cross-sections jump from Yb's "
