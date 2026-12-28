@@ -2853,6 +2853,25 @@ How a structure-solution program biases a torsion instead:
 
 **Practice adds up to.** Every molecular code that checks contacts inside a molecule decides which pairs from the bond graph, and none uses one distance for every pair. The pairs one and two bonds apart are excluded everywhere the rule could be read. The torsion's own ends, three bonds apart, split the field. The classical force fields keep them at a scaled weight (AMBER, OPLS-AA, CHARMM's special 1-4 pairs, GROMACS's `[ pairs ]`), because their torsion terms were fitted with that 1-4 term present. Rosetta and Probe exclude them, and Rosetta gives the reason: its torsion preference is a separate term. A crystallographic restraint package with no fitted torsion potential is closer to Rosetta's position. The structure-solution programs put the torsion preference in a prior (DASH's MDB) rather than in a contact term. The one Rietveld program read in source, FOX, selects pairs by atom type with no bond filter.
 
+## A geometry table on a cell far too small
+
+Surveyed 2026-12-28 for WP-2428. The question is what a program does when the cell packs so many
+atoms together that its list of distances and angles has no useful length, as a cell typed in
+nanometres does.
+
+| Program | What bounds the list | What it says of such a cell | Mark |
+|---|---|---|---|
+| SHELXL | `CONN bmax`, "the maximum coordination number bmax for all atoms (which defaults to 12 if there is no CONN instruction)". Past it "the list is pruned so that only the bmax shortest are retained". Angles are listed over that list, and torsions only on request (`CONF`) | nothing found | checked (manual), shelxl_html |
+| CrysFML (the FullProf Suite's library) | `Allocate_Coordination_Type` sizes the list before filling it: the larger of (d_max/0.4 Å)³ and the atoms in the cell. An atom past it stops the calculation | "Too many distances around atom" | checked (source), `CFML_Geometry_Calc.f90`, easyscience/crysfml |
+| GSAS-II | the search looks at 5 × 5 × 5 cells whatever their size, and lists every pair of the neighbours found as an angle, on request only | nothing. A distance under 0.5 Å is left out | checked (source), `GSASIIstrMain.RetDistAngle` |
+| pymatgen | nothing | `Structure.is_valid()` is `False` with two sites closer than 0.5 Å. It is asked for, and `Structure` checks it only with `validate_proximity=True` | checked (source), `core/structure.py` |
+| checkCIF / PLATON | not determined | compares the reported density with the calculated one (PLAT044) and flags a calculated density by its size (PLAT049) | search excerpt; the IUCr pages refused the fetch |
+| TOPAS, FullProf's own `.pcr` route | not determined | not determined | not found |
+
+**Practice adds up to.** The two programs that bound the list do it by a count for each atom, and
+one of them computes the room before the search. Both say or document what was cut. None read
+here judges the cell from its distances unasked.
+
 ## A named set of starting values, limits and refine flags
 
 Surveyed 2026-11-15 for WP-2020 (opt-in sets of bounds and defaults for one kind of
