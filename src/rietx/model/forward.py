@@ -1219,17 +1219,25 @@ def _split_product(b: sp.csr_matrix) -> Callable[[np.ndarray], np.ndarray]:
 def _partition_blocks(b: sp.csr_matrix) -> list[tuple[slice, np.ndarray, np.ndarray]]:
     """``b`` a block of points at a time, dense over the columns whose windows reach
     it: ``(points, columns, values)``.  A Lorentzian's window covers much of a
-    pattern, where a dense product costs a tenth of a sparse one (WP-2004)."""
-    reached = np.bincount(b.indices)
-    window = int(np.median(reached[reached > 0])) if reached.size else 0
+    pattern, where a dense product costs a tenth of a sparse one (WP-2004).
+    ``b`` holds each entry once."""
+    points, n = b.shape
+    reached = np.bincount(b.indices, minlength=n)
+    window = int(np.median(reached[reached > 0])) if reached.any() else 0
     length = min(max(window, _PARTITION_BLOCK // 2), _PARTITION_BLOCK)
     blocks = []
-    for lo in range(0, b.shape[0], length):
-        rows = b[lo:lo + length]
-        reach = np.unique(rows.indices)
-        if reach.size:
-            blocks.append((slice(lo, lo + rows.shape[0]), reach,
-                           rows[:, reach].toarray()))
+    place = np.empty(n, dtype=np.intp)      # a column's place among a block's own
+    for lo in range(0, points, length):
+        rows = b.indptr[lo:lo + length + 1]
+        entries = slice(rows[0], rows[-1])
+        reach = np.flatnonzero(np.bincount(b.indices[entries], minlength=n))
+        if not reach.size:
+            continue
+        place[reach] = np.arange(reach.size)
+        dense = np.zeros((rows.size - 1, reach.size))
+        dense[np.repeat(np.arange(rows.size - 1), np.diff(rows)),
+              place[b.indices[entries]]] = b.data[entries]
+        blocks.append((slice(lo, lo + rows.size - 1), reach, dense))
     return blocks
 
 
