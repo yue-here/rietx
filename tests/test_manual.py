@@ -1996,21 +1996,21 @@ def test_the_api_pages_signatures_carry_their_token_classes(built_docs_tree):
     out, result = built_docs_tree
     assert result.returncode == 0, "manual did not build — see test_manual_builds_warning_free"
     pages = {name: _PRE.sub(r"\1", (out / "reference" / f"{name}.html").read_text(encoding="utf-8"))
-             for name in ("api", "api-results", "api-indexing-export", "api-techniques",
+             for name in ("api", "api-refinement", "api-results", "api-indexing-export", "api-techniques",
                           "api-files-magnetic", "api-types", "api-types-m-z")}
     for name, html in pages.items():
         signatures = html.count('<dt class="sig sig-object py')
         assert signatures > (3 if name == "api-indexing-export" else 30), name
         assert html.count('<dt class="sig sig-object py highlight"') == signatures, name
 
-    def signature(ident: str) -> str:
-        html = pages["api"]
+    def signature(ident: str, page: str = "api") -> str:
+        html = pages[page]
         start = html.index(f'id="{ident}"')
         return html[start:html.index("</dt>", start)]
 
-    fit = signature("rx.Refinement.fit")
+    fit = signature("rx.Refinement.fit", "api-refinement")
     for fragment in ('<span class="sig-name descname nf">fit</span>',
-                     '<a class="nc reference internal" href="#rx.PatternData"',
+                     '<a class="nc reference internal" href="api.html#rx.PatternData"',
                      '<span class="default_value s">\'rietveld\'</span>',
                      '<span class="nb">tuple</span><span class="p">[</span><span class="nb">float</span>',
                      '<span class="kc">None</span></span>',
