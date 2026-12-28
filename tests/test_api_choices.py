@@ -24,6 +24,7 @@ naming a registry asserts that every member is quoted in the message.
 
 from __future__ import annotations
 
+import functools
 import sys
 import typing
 from types import SimpleNamespace
@@ -96,7 +97,13 @@ def _admits_str(annotation) -> bool:
         _admits_str(arg) for arg in typing.get_args(annotation))
 
 
-def _callables():
+@functools.lru_cache(maxsize=None)
+def _callables() -> tuple:
+    """The public callables, derived once: it takes 12 s and three tests read it."""
+    return tuple(_derived_callables())
+
+
+def _derived_callables():
     import inspect
 
     surface = api_surface.derive_surface()
@@ -341,6 +348,20 @@ def test_a_near_miss_names_the_choice_it_was_close_to(ctx, no_compile):
         rx.refine(ctx.data, *perturbed_models(), mode="rietvled", plan="mccusker_default")
 
 
+@pytest.mark.parametrize("call", [
+    lambda c: rx.refine(c.data, *perturbed_models(), plan="mccusker_default",
+                        staged="no"),
+    lambda c: rx.refine_sequential([c.data] * 2, *perturbed_models(),
+                                   plan="mccusker_default", staged="no"),
+    lambda c: _joint(c, staged="no"),
+], ids=["refine", "refine_sequential", "refine_joint"])
+def test_a_bad_staged_is_refused_before_any_work(call, ctx, no_compile):
+    """``staged`` holds no ``str``, so the derivation above cannot find it; it
+    reaches the fit's own check through every one-call form (issue #2562)."""
+    with pytest.raises(ValueError, match="staged takes True, False or None"):
+        call(ctx)
+
+
 #: callables whose ``path`` is a parameter dot-path and whose docstring is not
 #: the place to say so, with why
 PATH_DOC_EXEMPT = {
@@ -369,3 +390,52 @@ def test_every_path_argument_says_which_path_it_is():
     assert not unclear, (
         "a `path` argument that does not say which path it is: type a file "
         "`str | Path`, or name a dot-path in the docstring: " + ", ".join(unclear))
+
+
+def _unread_arguments(func) -> set[str]:
+    """The named arguments ``func``'s body never reads; none for a refusal.
+
+    A body that only raises (``JointRefinement.run_stage``) takes a single
+    fit's arguments so that the refusal is what its caller meets.
+    """
+    import ast
+    import inspect
+    import textwrap
+
+    (node,) = ast.parse(textwrap.dedent(inspect.getsource(func))).body
+    body = node.body[1:] if ast.get_docstring(node) is not None else node.body
+    if all(isinstance(stmt, ast.Raise) for stmt in body):
+        return set()
+    read = {n.id for stmt in body for n in ast.walk(stmt)
+            if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)}
+    named = [a.arg for a in (*node.args.posonlyargs, *node.args.args,
+                             *node.args.kwonlyargs, node.args.vararg,
+                             node.args.kwarg) if a is not None]
+    return {a for a in named if a not in ("self", "cls")} - read
+
+
+def _public_bodies():
+    """Every public callable written in python, the constructors included."""
+    import inspect
+
+    for name, obj in _callables():
+        if inspect.isfunction(inspect.unwrap(obj)):
+            yield name, inspect.unwrap(obj)
+    for name, cls in sorted(api_surface.reachable_types().items()):
+        init = vars(cls).get("__init__")
+        # a dataclass's generated ``__init__`` has no source and reads every field
+        if inspect.isfunction(init) and init.__code__.co_filename != "<string>":
+            yield f"{name}.__init__", init
+
+
+def test_every_public_argument_is_read():
+    """``refine_joint(staged=False)`` was accepted and dropped, and the fit ran
+    in stages without a word (issue #2562)."""
+    bodies = dict(_public_bodies())
+    assert {"refine", "refine_joint", "refine_sequential", "JointRefinement.fit",
+            "JointRefinement.__init__"} <= set(bodies)
+    dropped = sorted((name, a) for name, func in bodies.items()
+                     for a in _unread_arguments(func))
+    assert not dropped, (
+        f"a public call takes an argument it never reads: {dropped}. Pass it on, "
+        "or drop it from the signature")

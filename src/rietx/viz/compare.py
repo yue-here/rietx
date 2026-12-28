@@ -28,7 +28,7 @@ views, in increasing order of how much they actually settle:
 
 Alongside them go the statistics **and the structured diagnostics**, because a
 variant can win panel 3 and still be inadmissible (`STEPHENS_STRAIN_NOT_POSITIVE`,
-`ROUGHNESS_UNCONSTRAINED`, `BACKGROUND_ABSORPTION` …).  See the agent skill
+`ROUGHNESS_UNCONSTRAINED` …).  See the agent skill
 §7-8 (`docs/skill/rietx/references/diagnostics.md` and `surprises.md`).
 
 The standards mirror the acceptance suites' protocols exactly — same phases,
@@ -649,8 +649,8 @@ def _with_hump(inputs: StandardInputs) -> None:
     across standards that share no 2θ range.  **None of these standards has a
     known hump**, which is what makes this variant informative in the honest
     direction: three free parameters over a background that is already right
-    should buy essentially nothing, and the panel that says so is
-    BACKGROUND_ABSORPTION plus HUMP_TOO_NARROW — not Rwp, which a
+    should buy essentially nothing, and what says so is
+    ``identifiability.background_absorption`` plus ``hump_width_ratios`` — not Rwp, which a
     free peak can always improve.
 
     The stage is appended rather than merged into ``scale_bkg`` for the reason
@@ -868,6 +868,13 @@ def _with_flat_plate_absorption(inputs: StandardInputs) -> None:
     inputs.instrument.geometry.mu_t = 0.5
 
 
+def _with_automatic_slit(inputs: StandardInputs) -> None:
+    """Declares a slit no standard here was measured with, so it shows the size
+    of the mistake: the calculated peaks are multiplied by sin θ, and Biso and
+    the scale absorb what they can of it."""
+    inputs.instrument.geometry.divergence_slit = "automatic"
+
+
 VARIANTS: tuple[Variant, ...] = (
     Variant("baseline", "Baseline",
             "The standard's own acceptance protocol, unmodified. Every other "
@@ -888,7 +895,8 @@ VARIANTS: tuple[Variant, ...] = (
             _with_voigt),
     Variant("pspline", "+ P-spline background",
             "Penalised spline (8° knots) instead of Chebyshev-6. If Rwp improves "
-            "a lot, check BACKGROUND_ABSORPTION before believing it — a "
+            "a lot, read identifiability.background_absorption before "
+            "believing it — a "
             "background flexible enough to imitate peaks biases ADPs up and "
             "scales down while Rwp falls.",
             _with_pspline),
@@ -906,10 +914,11 @@ VARIANTS: tuple[Variant, ...] = (
             "One broad Gaussian (6° FWHM, a third of the way up the range) "
             "added on top of the standard's own background, freed in a late "
             "stage. None of these standards has a known hump, so the expected "
-            "answer is 'buys nothing': read BACKGROUND_ABSORPTION and "
-            "HUMP_TOO_NARROW, never Rwp — three free parameters "
+            "answer is 'buys nothing': read "
+            "identifiability.background_absorption and "
+            "hump_width_ratios, never Rwp — three free parameters "
             "with an unconstrained position improve Rwp whether or not there "
-            "is anything there, which is why the width guard exists.",
+            "is anything there.",
             _with_hump),
     Variant("tail", "+ one-sided tail",
             "Every line convolved with a one-sided exponential of constant "
@@ -923,14 +932,14 @@ VARIANTS: tuple[Variant, ...] = (
             "baseline's seconds.",
             _with_tail),
     Variant("roughness_suortti", "+ surface roughness (Suortti)",
-            "Low-angle intensity depression, Suortti (1972). Bounded ≤ 1 "
+            "Low-angle intensity decrease, Suortti (1972). Bounded ≤ 1 "
             "everywhere. Note b is bimodal — both b → 0 and b → ∞ are the "
-            "identity — so read ROUGHNESS_UNCONSTRAINED, not the value of b.",
+            "identity — so read result.roughness_intensity_decrease, not the value of b.",
             _with_roughness_suortti, geometries=("bragg_brentano",)),
     Variant("roughness_pitschke", "+ surface roughness (Pitschke)",
             "The same aberration, Pitschke et al. (1993). Empirical below "
-            "sinθ = 2τ and *amplifying* below sinθ = τ, which is what "
-            "ROUGHNESS_OUTSIDE_REGIME reports.",
+            "sinθ = 2τ (ROUGHNESS_PAST_TURNOVER) and *amplifying* below "
+            "sinθ = τ (ROUGHNESS_OUTSIDE_REGIME).",
             _with_roughness_pitschke, geometries=("bragg_brentano",)),
     Variant("extinction", "+ primary extinction",
             "Sabine polycrystalline blend on the strongest low-angle reflections. "
@@ -977,6 +986,13 @@ VARIANTS: tuple[Variant, ...] = (
             "point is the scale of the Biso shift a mis-declared thickness "
             "causes, which reaches Å².",
             _with_flat_plate_absorption, geometries=("bragg_brentano",)),
+    Variant("automatic_slit", "+ automatic divergence slit",
+            "Declares an automatic divergence slit, so every calculated peak is "
+            "multiplied by sin θ. These standards were measured with a fixed slit, "
+            "so the shift of Biso is the size of the error of the opposite "
+            "mistake: an automatic-slit scan fitted as a fixed-slit one moves "
+            "Biso as far the other way.",
+            _with_automatic_slit, geometries=("bragg_brentano",)),
 )
 
 VARIANT_BY_KEY = {v.key: v for v in VARIANTS}

@@ -8,9 +8,10 @@ const turn = (over: Partial<Turn> = {}): Turn => ({
   id: "n0003", tip: "n0004", nodes: ["n0003", "n0004"], kind: "fit", who: "person", index: 3, n_stages: 2,
   rwp_before: 0.0925, rwp_after: 0.0907, freed: 0, held: 0, released: [], current: true, ...over,
 });
-const note = (id: number, after: number): Note => ({ id, after, text: `note ${id}`, two_theta: null, read: false });
+const note = (id: number, after: number, seq = id): Note =>
+  ({ id, seq, after, text: `note ${id}`, two_theta: null, read: false });
 const fit = (id: number, after: number, over: Partial<Row> = {}): Row =>
-  ({ id, after, kind: "fit", state: "done", stopped: false, rwp: 0.1, ...over });
+  ({ id, seq: id, after, kind: "fit", state: "done", stopped: false, rwp: 0.1, ...over });
 
 describe("the agent panel's one list (WP-2398)", () => {
   it("puts a note before the first step made after it", () => {
@@ -20,7 +21,7 @@ describe("the agent panel's one list (WP-2398)", () => {
 
   it("folds the fits an agent tried one after another, and stops at a row of another kind", () => {
     const items = feed([], [note(0, 2)], [fit(0, 1), fit(1, 1), fit(2, 2), fit(3, 2),
-                                          { id: 4, after: 2, kind: "no_proposal", title: "A smaller cell" }]);
+                                          { id: 4, seq: 4, after: 2, kind: "no_proposal", title: "A smaller cell" }]);
     expect(items.map((i) => ("rows" in i ? rowsText(i.rows) : i.key))).toEqual(
       ["2 fits", "n0", "2 fits", "A smaller cell"]);
     expect(rowsText([fit(0, 0, { stopped: true })])).toBe("Fit stopped");
@@ -28,6 +29,15 @@ describe("the agent panel's one list (WP-2398)", () => {
     // a try the agent named and never closed keeps its name, apart from the next
     expect(feed([], [], [fit(0, 1, { title: "A" }), fit(1, 1, { title: "A" }), fit(2, 1, { title: "B" })])
       .map((i) => "rows" in i && rowsText(i.rows))).toEqual(["A", "B"]);
+  });
+
+  it("puts checks and notes with no step between them in the order they happened", () => {
+    const check = (id: number, seq: number, title: string): Row => fit(id, 2, { seq, title });
+    const said = feed([turn({ id: "a", index: 1 }), turn({ id: "b", index: 2 })], [note(0, 2, 1), note(1, 2, 3)],
+                      [check(0, 0, "Strain"), check(1, 2, "Size")]);
+    expect(said.map((i) => ("rows" in i ? rowsText(i.rows) : i.key))).toEqual(["ta", "Strain", "n0", "Size", "n1", "tb"]);
+    // a note between two fits of one name keeps them apart
+    expect(feed([], [note(0, 2, 1)], [check(0, 0, "Strain"), check(1, 2, "Strain")]).length).toBe(3);
   });
 
   it("names a turn", () => {
@@ -46,7 +56,7 @@ describe("the agent panel's one list (WP-2398)", () => {
   });
 
   it("names a phase's method where the phases differ", () => {
-    expect(changes(turn({ methods: { NAC: "pawley" }, n_phases: 2 }))).toEqual(["Fits NAC by Pawley"]);
+    expect(changes(turn({ methods: { NAC: "pawley" }, n_phases: 2 }))).toEqual(["Fits phase 'NAC' by Pawley"]);
     expect(changes(turn({ methods: { NAC: "rietveld", CaF2: "rietveld" }, n_phases: 2 }))).toEqual(["Fits by Rietveld"]);
   });
 
@@ -60,7 +70,7 @@ describe("the agent panel's one list (WP-2398)", () => {
     const live: Live = { id: "r", stage: "cell", index: 1, n_stages: 5, stopping: false, written: 1,
                          drawn_rwp: 0.12, range: [25, 60] };
     expect(doingText(true, { state: "away", title: null }, live)).toBe("Agent is fitting");
-    expect(doingText(true, { state: "away", title: null }, null)).toBe("Agent is not listening");
+    expect(doingText(true, { state: "away", title: null }, null)).toBe("Agent checks notes when you message it");
     expect(doingText(false, null, null)).toBe("No agent yet");
     // a Decline or a Go back is an answer, never a note
     expect(doingText(true, { state: "read", title: null, heard: "answer" }, null)).toBe("Agent has read your answer");
@@ -82,7 +92,7 @@ describe("the agent panel's one list (WP-2398)", () => {
     expect(doingText(true, working, null, at + 2 * 3600 + 5)).toBe("Agent is working, last heard 2 h ago");
     // a wait still open is heard now, and `since` does not date the end of one
     expect(doingText(true, { state: "waiting", title: null, since: at }, null, at + 600)).toBe("Agent is waiting for you");
-    expect(doingText(true, { state: "away", title: null, since: at }, null, at + 600)).toBe("Agent is not listening");
+    expect(doingText(true, { state: "away", title: null, since: at }, null, at + 600)).toBe("Agent checks notes when you message it");
     // a live fit is followed live, and no time yet is no age
     expect(doingText(true, working, { id: "r", stage: null, n_stages: 1, stopping: false, written: null }, at + 600))
       .toBe("Agent is fitting");
@@ -154,12 +164,12 @@ describe("where two fits differ most (WP-2398)", () => {
 describe("what an attached agent sees, on the status bar (WP-2401)", () => {
   const seen = (over: Partial<Seen> = {}): Seen => ({ graph: "pattern", two_theta: null, selected: [],
     selected_peak: null, pattern_label: null, withheld: [], turned_off: false, ...over });
-  const named = new Map([["phases.0.atoms.4", "atom O1"], ["phases.0.cell.a", "a"]]);
+  const named = new Map([["phases.0.atoms.O4", "atom O1"], ["phases.0.cell.a", "a"]]);
   const said = (over: Partial<Seen>) => seesText(seen(over), named, "Pattern").replace("Agent sees: ", "");
 
   it("names the range and the one thing selected, as the window does", () => {
-    expect(said({ two_theta: [24, 31], selected: ["phases.0.atoms.4"] })).toBe("24.0–31.0° 2θ, atom O1");
-    expect(said({ selected: ["phases.0.atoms.4", "phases.0.cell.a"] })).toBe("2 selected");
+    expect(said({ two_theta: [24, 31], selected: ["phases.0.atoms.O4"] })).toBe("24.0–31.0° 2θ, atom O1");
+    expect(said({ selected: ["phases.0.atoms.O4", "phases.0.cell.a"] })).toBe("2 selected");
     expect(said({ two_theta: [24, 31], selected_peak: 25.816 })).toBe("24.0–31.0° 2θ, peak at 25.82°");
     expect(said({ pattern_label: "T300" })).toBe("pattern T300");
   });

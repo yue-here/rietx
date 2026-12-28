@@ -135,6 +135,26 @@ describe("the Pattern graph's title line", () => {
     expect(titleText()).toBe("Preview, not refined Rwp 30.01 %, last fit 9.28 %");
   });
 
+  it("names a phase with no atoms, whose peaks no calculated curve draws", async () => {
+    const curves = { header: { rwp: 1 }, arrays: {} };
+    const tip = () => document.querySelector(".gtitle")!.getAttribute("title");
+    await draw({ result: null, noAtoms: ["cell only"], preview: { curves, sentAt: 0 } });
+    expect(titleText()).toBe("Preview, not refined Rwp 100.00 % Phase 'cell only' has no atoms");
+    expect(tip()).toBe("Preview, not refined. Phase 'cell only' has no atoms. Its reflection ticks alone are drawn.");
+    app && unmount(app);
+    document.body.innerHTML = "";
+    // a step the window moved to, whose curve is calculated too
+    await draw({ named: UNFITTED, noAtoms: ["a", "b"] });
+    expect(titleText()).toBe(`${UNFITTED} Rwp 9.28 % GoF 1.66 Phases 'a', 'b' have no atoms`);
+    expect(tip()).toBe(`${UNFITTED}. Phases 'a', 'b' have no atoms. Their reflection ticks alone are drawn.`);
+    app && unmount(app);
+    document.body.innerHTML = "";
+    // no curve is calculated, so there is nothing to say
+    await draw({ result: null, noAtoms: ["cell only"] });
+    expect(titleText()).toBe("Last fit");
+    expect(tip()).toBe("Last fit");
+  });
+
   it("says a refused preview, the route's words in its tooltip", async () => {
     await draw({ previewError: "below the lower bound 0" });
     expect(titleText()).toBe("Last fit Preview refused Rwp 9.28 % GoF 1.66");

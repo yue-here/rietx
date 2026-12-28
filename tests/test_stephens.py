@@ -577,7 +577,7 @@ def test_guard_flags_coefficients_outside_the_physical_cone():
 
     diags = _guard_diagnostics(GuardReport(nonpositive_strain=flagged))
     assert [d.code for d in diags] == ["STEPHENS_STRAIN_NOT_POSITIVE"]
-    assert diags[0].where == ["phases.0.microstrain"]
+    assert diags[0].where == ["phases.0.microstrain", "phases.0.scale"]
 
 
 def test_the_finding_carries_the_intensity_share_the_clamp_zeroed():
@@ -792,8 +792,8 @@ def _fit_isotropic_only(data, *, seed_ppm: float) -> Refinement:
 
 def test_layer1_reports_the_width_direction_before_anyone_models_it():
     """The diagnostic the WP exists to enable: with only an isotropic strain
-    refined, the report must say the width misfit is *directional*, name the
-    broad direction, and quantify it."""
+    refined, the report must carry very strong evidence that the widths depend on
+    direction, name the broad one, and quantify it."""
     truth_coef = _brucite_coef(600.0)
     truth_coef[_L4_ROW] *= 12.0
     truth, inst = _injection_state(truth_coef)
@@ -801,12 +801,12 @@ def test_layer1_reports_the_width_direction_before_anyone_models_it():
 
     report = _fit_isotropic_only(data, seed_ppm=600.0).report()
     strain = report.strain[0]
-    assert strain.detected, strain
+    assert strain.settled and strain.delta_bic > 10.0, strain     # Kass & Raftery (1995)
     assert strain.r2 > 0.5
     assert strain.n_patterns == 4               # P-3m1
     assert strain.broadest_hkl[:2] == (0, 0)    # 00l is the injected direction
     assert abs(strain.narrowest_hkl[2]) <= 1    # a low-l one, which is untouched
-    assert strain.separable
+    assert strain.gram_condition < 100
     # the reported ratio must be the truth's ratio *at the pair it named* —
     # a diagnostic that names the right directions and mis-sizes the contrast
     # is still a wrong answer
@@ -823,7 +823,7 @@ def test_layer1_strain_stays_quiet_on_an_isotropic_specimen():
     truth, inst = _injection_state(_brucite_coef(700.0))
     data = _synthetic(truth, inst, seed=37)
     report = _fit_isotropic_only(data, seed_ppm=700.0).report()
-    assert not report.strain[0].detected, report.strain[0]
+    assert report.strain[0].delta_bic < 0.0, report.strain[0]
 
 
 def test_layer1_strain_agrees_with_the_refined_block():

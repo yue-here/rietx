@@ -61,16 +61,16 @@ rietx has three calls for the same jobs, `tie` taking either a source or an expr
 The three oxygen sites of fluorapatite share one displacement parameter in TOPAS like this (lines from a file rietx wrote, with each number cut to six significant figures):
 
 ```text
-site O5 x O5_x 0.324668 y O5_y 0.48485 z ! 0.25 occ O ! 1.0 beq O5_biso 0.382098
-site O6 x O6_x 0.591019 y O6_y 0.468993 z ! 0.25 occ O ! 1.0 beq O5_biso 0.382098
-site O7 x O7_x 0.339853 y O7_y 0.257712 z O7_z 0.0704376 occ O ! 1.0 beq O5_biso 0.382098
+site O5 x O5_x 0.324669 y O5_y 0.484848 z ! 0.25 occ O ! 1.0 beq O5_biso 0.382683
+site O6 x O6_x 0.591017 y O6_y 0.468992 z ! 0.25 occ O ! 1.0 beq O5_biso 0.382683
+site O7 x O7_x 0.33985 y O7_y 0.25771 z O7_z 0.0704388 occ O ! 1.0 beq O5_biso 0.382683
 ```
 
 In rietx it is one call:
 
 <!-- api-doc: no-exec — a fragment of a refinement that examples/switching.py runs and checks against the file it writes -->
 ```python
-ref.tie_equal(["phases.0.atoms.4.biso", "phases.0.atoms.5.biso", "phases.0.atoms.6.biso"])
+ref.tie_equal(["phases.0.atoms.O5.biso", "phases.0.atoms.O6.biso", "phases.0.atoms.O7.biso"])
 ```
 
 The space group ties the lattice parameters in both programs.
@@ -100,11 +100,11 @@ Each line of a TOPAS parametric input has its rietx spelling:
 | a phase's parameter under one name in every `xdd`, such as its `Strain_L` term or a coordinate | nothing: every pattern shares a phase's parameters unless `Declaration.per_pattern` names them, except its scale and preferred orientation, which `Declaration.shared` shares |
 | `TCHZ_Peak_Type` on a phase | the phase's `gauss_strain` for the Gaussian tan²θ term U, `gauss_size` for the Gaussian 1/cos²θ term Z, `lor_strain` for the Lorentzian tanθ term X and `lor_size` for the Lorentzian 1/cosθ term Y. A phase's own V and W have no spelling, because rietx's V and W belong to the instrument. |
 | `local height` and `th2_offset = -2 57.2957795 (height) Cos(Th) / Rs;` | `instrument.geometry.sample_displacement`, in mm with the same sign, one per pattern. This is TOPAS's `Specimen_Displacement` written out, and the instrument's `goniometer_radius_mm` takes the place of `Rs`. |
-| `local` on a phase's parameter, such as each temperature's `beq` | `declare=rx.Declaration(per_pattern=["phases.0.atoms.0.biso"])` |
+| `local` on a phase's parameter, such as each temperature's `beq` | `declare=rx.Declaration(per_pattern=["phases.0.atoms.La.biso"])` |
 | `local` on a scale, a `bkg` term, `th2_offset` or a specimen height | nothing: each phase scale, and every parameter under `instrument.`, is one per pattern already |
 | an instrument term under one name in every `xdd` | `declare=rx.Declaration(shared=["instrument.zero_shift"])` |
 | `Specimen_Displacement(h_si, =h_zrp2o7;)`, one height for every phase of a pattern | nothing: every phase of a pattern reads its `instrument.geometry.sample_displacement` |
-| `!` on a coordinate the site symmetry leaves free, such as `x !x_O1 0.3064` | a `PlanSpec` stage with `turn_off=["phases.2.atoms.1.dof.*"]` (below) |
+| `!` on a coordinate the site symmetry leaves free, such as `x !x_O1 0.3064` | a `PlanSpec` stage with `turn_off=["phases.2.atoms.O1.dof.*"]` (below) |
 | one B per pattern for every site: `local b` and `scale_pks = Exp(-2*b/(2 D_spacing)^2);` | a formula on each site's `biso` adding a per-pattern variable `b` (below) |
 | `be = b0*(1 + b1*1e-6*te + b2*1e-9*te^2);` on a monoclinic cell | a formula on `phases.0.cell.beta`, in degrees |
 | `a0 (1 + ax1 (T - 273))`, a product written with a space | `a0*(1 + ax1*(T - 273))`: a name before a parenthesis reads as a function call, and the formula is refused as an unknown function |
@@ -138,9 +138,9 @@ temperatures = [300.0, 450.0, 600.0, 750.0, 900.0]
 instruments = [rx.Instrument.debye_scherrer(wavelength=0.4139) for _ in temperatures]
 
 overall_b = [
-    rx.ParametricEquation(name="b_la", target="phases.0.atoms.0.biso", basis="expression",
+    rx.ParametricEquation(name="b_la", target="phases.0.atoms.La.biso", basis="expression",
                           expression="0.25 + b"),
-    rx.ParametricEquation(name="b_b", target="phases.0.atoms.1.biso", basis="expression",
+    rx.ParametricEquation(name="b_b", target="phases.0.atoms.B.biso", basis="expression",
                           expression="0.40 + b"),
 ]
 joint = rx.JointRefinement(
@@ -151,7 +151,7 @@ plan = PlanSpec(stages=[
     StageSpec(name="scale_bkg", turn_on=["phases.*.scale", "instrument.background.*"]),
     StageSpec(name="cell", turn_on=["phases.*.cell.*", "instrument.zero_shift"]),
     StageSpec(name="atoms", turn_on=["phases.*.atoms.*.dof.*", "phases.*.atoms.*.biso"],
-              turn_off=["phases.0.atoms.1.dof.*"]),
+              turn_off=["phases.0.atoms.B.dof.*"]),
 ])
 print([row.path for row in joint.parameters() if row.path.endswith("vars.b")])
 ```
@@ -162,10 +162,17 @@ print([row.path for row in joint.parameters() if row.path.endswith("vars.b")])
 
 `joint.fit(patterns, plan=plan)` then refines one `b` per pattern and keeps the boron coordinate where it started.
 
-Three things a TOPAS input does have no rietx spelling yet:
+A `penalty` is an `ExpressionRestraint` ([How to restrain a formula](../guides/restrain.md#restrain-a-formula)), in a single fit and in a joint one.
+TOPAS adds the equation to χ² as written, and rietx squares its row.
+So `penalty = ((a - 7.30)/0.002)^2;` becomes `expression="a"`, `target=7.30` and `sigma=0.002`, with `paths={"a": "phases.0.cell.a"}`.
+A one-sided `penalty = If(a > 3.6215, ((a - 3.6215)/0.000001)^2, 0);` becomes `expression="max(0, a - 3.6215)"` and `sigma=0.000001`, with the same `paths`.
+To limit one parameter, its own `max` is a hard limit and needs no `sigma` ([How to set limits on a parameter](../guides/limit.md#guide-limit)).
+Take the square out: a formula that keeps it is squared a second time, and no warning says so.
+TOPAS also scales its penalties against the data unless `pen_weight = 1;` fixes that, and rietx's `sigma` is never rescaled.
+
+Two things a TOPAS input does have no rietx spelling yet:
 
 - A command that holds, ties or sets a joint fit's parameters. `hold`, `tie` and `set_values` take a single refinement only. The `turn_off` stage above holds, and one formula variable read by several targets ties them.
-- A restraint or a `penalty` in a joint fit, which refuses soft restraints.
 - `fit_obj`, a term added to the calculated pattern.
 
 An equation over a reflection, such as `th2_offset` written in `Xo` or `lor_fwhm` written in `H` and `Th`, is a peak equation (next section).
@@ -217,7 +224,7 @@ rietx's harmonics are the texture's symmetrised ones, normalised as in {eq}`corr
 
 TOPAS flags each of `x`, `y` and `z`.
 rietx refines one `dof` for each direction the site symmetry allows, and the coordinates follow from them.
-Fluorapatite's O7 is on a general position, so it has three, as `phases.0.atoms.6.dof.0` to `phases.0.atoms.6.dof.2`.
+Fluorapatite's O7 is on a general position, so it has three, as `phases.0.atoms.O7.dof.0` to `phases.0.atoms.O7.dof.2`.
 Flagging `z` on its own frees all three.
 An atom on a mirror plane has two directions, and one on a three-fold axis has one.
 The [parameterisation chapter](../theory/parameterisation.md#site-symmetry-degrees-of-freedom) derives the directions.
@@ -304,19 +311,27 @@ apply_ties(ref, cons)
 >>> model.stated.phases[0].vary
 {'a': True, 'b': True, 'c': True, 'al': False, 'be': False, 'ga': False, 'scale': True}
 >>> [r.path for r in ref.parameters() if r.free][:4]
-['phases.0.cell.a', 'phases.0.cell.c', 'phases.0.scale', 'phases.0.atoms.0.dof.0']
+['phases.0.cell.a', 'phases.0.cell.c', 'phases.0.scale', 'phases.0.atoms.Ca1.dof.0']
 ```
 
 The reader builds a `Structure` alone.
 The wavelength, the emission lines, the background terms and the data file it finds are on `model.stated`, so you can build the `Instrument` to match.
-Both calls that read a file take a `diagnostics=` list, and the reader says what it did not carry:
+`model.stated.coverage` lists what the file states and the import does not carry:
 
-```text
-TOPAS_FEATURES_NOT_IMPORTED | refined.inp: this import is partial. The file states peak profile (Finger_et_al, peak_type, pv_fwhm, pv_lor) [fluorapatite], and none of it reaches the built structure.
+```pycon
+>>> model.stated.coverage.summary()
+'peak profile (Finger_et_al, peak_type, pv_fwhm, pv_lor) [fluorapatite]; 2θ corrections (th2_offset); weighting (weighting)'
 ```
+
+rietx fits its own peak shape and zero shift, and weights by the data file's esds, so nothing is owed here.
+Both calls that read a file also take a `diagnostics=` list.
+`TOPAS_FEATURES_NOT_IMPORTED` warns there of a construct whose loss changes a fraction, a displacement, an occupancy or a coordinate, such as a texture or an absorption correction.
 
 A construct the reader cannot carry without misrepresenting the file is refused by name.
 A rigid body, `occ_merge`, a stacking-fault phase and a time-of-flight dataset are refused, because the numbers read back fine and the model would be wrong.
+An equation the reader cannot evaluate, such as one with an `If`, needs its value in the file.
+Run the file in TOPAS with `: 0` after the equation and read the output file, or write the value in place of the equation.
+A file that still holds the bare `: 0` is refused, naming the line and the equation ([Equations and `existing_prm`](../reference/foreign-files.md#equations-and-existing_prm)).
 [Names in other programs](../reference/foreign-names.md) maps each rietx parameter to its TOPAS name and gives the unit conversions.
 
 ### Porting an input that does not read
@@ -330,7 +345,7 @@ The error names one construct and stops there, so it does not list what else the
 These steps port such an input:
 
 1. Call `rx.read_project_model(path, diagnostics=[])`.
-   If it returns, the `TOPAS_FEATURES_NOT_IMPORTED` diagnostics and `model.coverage` list what the import left out.
+   If it returns, `model.stated.coverage` lists what the import left out, and `TOPAS_FEATURES_NOT_IMPORTED` names what of it changes the numbers.
    The ZrMo₂O₈ ramp's input reads this way, as the first of its 68 runs, and `TOPAS_FIRST_RUN_READ` says so.
 2. If it raises, port from the input's text.
    Expand the macros and the loops first.
@@ -365,13 +380,14 @@ The held zero also moves the cell: the same fit with the zero free gives a = 9.3
 These lines are an excerpt, with each number cut to six significant figures:
 
 ```text
+prm geom_sample_displacement 0.0632315
 xdd "refined.xye" xye_format
   weighting = 1 / SigmaYobs^2;
-  bkg @ 154.767 -172.228 123.71 -71.9987 35.2467 -15.3097
+  bkg @ 154.768 -172.223 123.709 -71.999 35.2485 -15.3093
   th2_offset ! 0
-  th2_offset = -2*Rad*(0.0632199)*Cos(Th)/217.5;
+  th2_offset = -2*Rad*(geom_sample_displacement)*Cos(Th)/217.5;
 str
-  scale p0_scale 0.000470078 min 0
+  scale p0_scale 0.000470091 min 0
   a p0_cell_a 9.37331
   b p0_cell_a 9.37331
 ```

@@ -292,8 +292,8 @@ def test_jacobian_structural_columns_carry_the_po_factor():
     pat = PatternData(two_theta=grid.tolist(), intensity=np.zeros_like(grid).tolist())
     table = ParameterTable(s, ins)
     table.set_vary(["*"], False)
-    free = ["phases.0.preferred_orientation.r", "phases.0.atoms.1.dof.0",
-            "phases.0.atoms.0.adp.0", "phases.0.atoms.1.adp.1",
+    free = ["phases.0.preferred_orientation.r", "phases.0.atoms.O.dof.0",
+            "phases.0.atoms.Ti.adp.0", "phases.0.atoms.O.adp.1",
             "phases.0.extinction", "phases.0.scale", "phases.0.cell.a", "phases.0.cell.c"]
     for p in free:
         assert table.set_vary([p], True), p
@@ -468,21 +468,20 @@ def test_layer1_texture_identifies_the_injected_axis():
     gstar = reciprocal_metric_tensor(4.5937, 4.5937, 2.9587, 90.0, 90.0, 90.0)
     assert _equivalent(tx.best_axis, (0, 0, 1), gstar, members, seg, counts, tol=1e-6)
     # and the best axis clearly beats the nearest non-equivalent alternative
-    assert tx.r2 - tx.runner_up_r2 > 0.05
+    assert tx.candidates[1].delta_bic > 10
 
 
 def test_layer1_texture_quiet_on_an_untextured_pattern():
     """A texture-free rutile pattern reports detected = False with r ≈ 1 — no
-    *detection* is manufactured from noise.  Since WP-1054 ``best_axis`` stays
-    populated as evidence (the axis the failed detection scored highest), so
-    the quiet answer is ``detected=False`` at r ≈ 1, never a nulled axis."""
+    *detection* is manufactured from noise, and no axis is named.  The ranking
+    stays as evidence (WP-1054)."""
     pattern = _synthesize_textured_rutile((0, 0, 1), 1.0)  # r=1 ⇒ no texture
     texture = _detect_texture(pattern)
     assert len(texture) == 1
     tx = texture[0]
     assert not tx.detected
-    assert tx.best_axis is not None      # evidence, not a verdict (WP-1054)
-    assert tx.march_coefficient == pytest.approx(1.0, abs=0.1)
+    assert tx.best_axis is None and tx.march_coefficient is None
+    assert tx.candidates[0].march_coefficient == pytest.approx(1.0, abs=0.1)
 
 
 # -- Le Bail / Pawley: no calculated intensities to correct ------------

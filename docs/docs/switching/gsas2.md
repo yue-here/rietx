@@ -150,6 +150,7 @@ The `.instprm` states U = −1.59458 centidegrees², and rietx's own value is �
 GSAS-II states one axial divergence, `SH/L`, as the sum of the specimen and detector terms.
 rietx has two, `axial_sl` and `axial_hl`.
 Reading a file splits `SH/L` evenly between them, and writing sums them.
+With both left at 0, the `lab_bragg_brentano` and `instrument_calibrate` plans tie the two and refine one number, as GSAS-II does.
 [Names in other programs](../reference/foreign-names.md) lists the rest, among them Uiso against B = 8π²·Uiso, and the GSAS-II polarisation against rietx's K.
 
 ### A hump is a declared component
@@ -186,7 +187,9 @@ Set `geometry.kind` on the instrument before you fit ([Instrument files](../refe
 ### A phase
 
 `rx.read_project_model` opens a `.gpx` by its content, and `to_structure` builds the structure from the cell, the atoms and their displacement parameters.
-The reader builds a `Structure` alone, so the instrument comes from the `.instprm`.
+It also carries a size and a microstrain, a March-Dollase ratio, an extinction and a texture, where every histogram states the same one ([what is converted](../reference/foreign-models.md#size-strain-march-dollase-and-extinction)).
+`gsas2.to_instrument` builds the instrument of one constant-wavelength histogram ([A GSAS-II project](../reference/instrument-files.md#a-gsas-ii-project)).
+For a time-of-flight bank, the instrument comes from the `.instprm`.
 The reader refuses any name in the pickle that it does not recognise, and never runs one.
 There is no writer for a `.gpx`.
 `rx.write_gsas2_phase_cif` writes a phase as a CIF that GSAS-II's import reads, and refuses a phase with a magnetic moment or a propagation vector, because GSAS-II would drop it without a warning.

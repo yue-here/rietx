@@ -43,7 +43,13 @@ The conversions below the table are the ones the code applies.
 The GSAS-II `.gpx` reader and the TOPAS reader each build a `Structure` from the cell, the atoms and their displacement parameters.
 GSAS-II's instrument names come from its `.instprm` file, which `rietx` reads and writes separately.
 TOPAS's instrument and profile names, and FullProf's profile, zero and wavelength names, are written by rietx's exporters and not read back.
-A TOPAS file's size and strain macros, its 2θ corrections and its preferred orientation are reported when the file is read, and not carried.
+A TOPAS file's size and strain macros and its 2θ corrections are reported when the file is read, and not carried.
+
+A March-Dollase preferred orientation written as its equation over `str_hkl_angle` in `scale_pks` is read into `Phase.preferred_orientation`, with its axis, r and refine flag.
+The reader compares the equation with the March-Dollase one by value, so a different equation is reported and not read.
+The macros `PO(…)` and `Preferred_Orientation(…)` are reported and not read, because TOPAS's manual does not say whether their number is r or 1/r.
+Set `Phase.preferred_orientation` yourself after reading such a file.
+A second direction, a spherical-harmonics series and a second correction in one `str` are reported and not read.
 
 ## Conversions
 
@@ -69,7 +75,9 @@ Axial divergence
 
 Polarisation
 : GSAS-II's `Polariz.` is rietx's K.
+  GSAS's `POLA` is too, where `IPOLA` is 0.
   TOPAS states an angle c in `LP_Factor(c)`, and K = 1/(1 + cos² c).
+  FullProf states `Cthm`, and K = 1/(1 + `Cthm`) unless `Ilo` is 3.
 
 Magnetic moment
 : TOPAS's `mlx`, `mly` and `mlz` are components along the fractional axes.

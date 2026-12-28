@@ -19,14 +19,13 @@ from __future__ import annotations
 
 from rietx.refine import _dedup_high_correlations
 from rietx.schemas.common import Diagnostic
-from rietx.schemas.results import HIGH_CORRELATION_MAX, _cap_high_correlation
+from rietx.schemas.results import HIGH_CORRELATION_MAX, _cap_pairs, diagnostic_view
 
 
 def _corr(a: str, b: str, rho: float) -> Diagnostic:
-    return Diagnostic(level="warning", code="HIGH_CORRELATION",
+    return Diagnostic(level="info", code="HIGH_CORRELATION",
                       message=f"{a} ~ {b} (ρ={rho:+.3f})",
-                      where=[a, b], value=rho,
-                      suggestion="consider fixing one of the correlated parameters")
+                      where=[a, b], value=rho)
 
 
 def test_a_persistent_pair_across_five_stages_yields_one_diagnostic():
@@ -73,21 +72,19 @@ def test_distinct_pairs_stay_distinct_and_sort_worst_first():
 
 
 def test_cap_passes_a_short_list_through_unchanged():
-    diags = [_corr(f"a{i}", f"b{i}", 0.9) for i in range(HIGH_CORRELATION_MAX)]
-    assert _cap_high_correlation(diags) == diags
+    rows = diagnostic_view([_corr(f"a{i}", f"b{i}", 0.9)
+                            for i in range(HIGH_CORRELATION_MAX)])
+    assert _cap_pairs(rows) == rows
 
 
 def test_cap_keeps_the_worst_ten_and_names_the_rest():
     diags = [_corr(f"a{i}", f"b{i}", 0.90 + i * 0.001) for i in range(15)]
-    out = _cap_high_correlation(diags)
+    *rows, line = _cap_pairs(diagnostic_view(diags))
 
-    kept = [d for d in out if d.code == "HIGH_CORRELATION"]
-    omitted = [d for d in out if d.code == "HIGH_CORRELATION_OMITTED"]
+    kept = [r.diagnostic for r in rows]
     assert len(kept) == HIGH_CORRELATION_MAX
-    assert len(omitted) == 1
-    assert omitted[0].level == "info"
-    assert omitted[0].value == 5.0
-    assert "result.diagnostics" in omitted[0].suggestion
+    assert line == ("5 more correlated pairs, none stronger; "
+                    "result.diagnostics holds every row")
     # worst first, and nothing below the cap survived
     assert [round(d.value, 3) for d in kept] == sorted(
         (round(d.value, 3) for d in kept), reverse=True)
@@ -98,11 +95,12 @@ def test_cap_keeps_the_worst_ten_and_names_the_rest():
 def test_cap_leaves_every_other_code_untouched():
     other = Diagnostic(level="warning", code="BOUND_HIT", message="x refined to its bound",
                        where=["x"], value=None, suggestion="widen the bound")
-    diags = [other, *[_corr(f"a{i}", f"b{i}", 0.9) for i in range(12)]]
-    out = _cap_high_correlation(diags)
-    assert other in out
-    assert sum(1 for d in out if d.code == "HIGH_CORRELATION") == HIGH_CORRELATION_MAX
-    assert sum(1 for d in out if d.code == "HIGH_CORRELATION_OMITTED") == 1
+    after = other.model_copy(update={"level": "info", "where": ["y"]})
+    diags = [other, *[_corr(f"a{i}", f"b{i}", 0.9) for i in range(12)], after]
+    out = _cap_pairs(diagnostic_view(diags))
+    assert out[0].diagnostic is other and out[-1].diagnostic is after
+    assert out[-2].startswith("2 more correlated pairs")
+    assert len(out) == HIGH_CORRELATION_MAX + 3
 
 
 def test_the_cap_is_never_applied_to_a_stored_diagnostics_list():
@@ -111,7 +109,7 @@ def test_the_cap_is_never_applied_to_a_stored_diagnostics_list():
     countable by ``sequential._code_counts`` as "N of M" — which
     reads straight off ``RefinementResult.diagnostics``/``SeriesEntry.diagnostics``,
     never a rendered view. Only ``_diagnostic_lines`` (schemas/results.py,
-    what ``str(result)`` calls) applies :func:`_cap_high_correlation`.
+    what ``str(result)`` calls) applies :func:`_cap_pairs`.
     """
     from rietx.schemas.common import Provenance
     from rietx.schemas.results import RefinementResult, Statistics, _diagnostic_lines
@@ -127,17 +125,17 @@ def test_the_cap_is_never_applied_to_a_stored_diagnostics_list():
     assert sum(1 for d in result.diagnostics if d.code == "HIGH_CORRELATION") == 15
 
     # only the rendered view is bounded; the header counts the stored list
-    # (WP-2037: no deliverable, so each warning prints as one line)
+    # (WP-2037: no deliverable, so each row prints as one line)
     text = str(result)
     assert text.count("    HIGH_CORRELATION at ") == HIGH_CORRELATION_MAX
-    assert "HIGH_CORRELATION_OMITTED" in text
+    assert "    5 more correlated pairs, none stronger" in text
     assert "diagnostics: 15 rows, 0 errors;" in text
 
-    # under a deliverable each prints in full, and the count is still the stored one
+    # an info row prints as one line under a deliverable too, counted as stored
     lines = _diagnostic_lines(result.diagnostics, "structure")
-    assert lines[0] == "  diagnostics under structure: 15 warnings, 0 errors, 0 info"
-    assert sum(1 for ln in lines if "[HIGH_CORRELATION]:" in ln) == HIGH_CORRELATION_MAX
-    assert "    info[HIGH_CORRELATION_OMITTED]: 5 more correlated pair(s)" in "\n".join(lines)
+    assert lines[0] == "  diagnostics under structure: 0 warnings, 0 errors, 15 info"
+    assert sum(1 for ln in lines if "info: HIGH_CORRELATION at " in ln) == HIGH_CORRELATION_MAX
+    assert "    5 more correlated pairs, none stronger" in "\n".join(lines)
 
 
 # --- the routing (WP-1310) -----------------------------------------------

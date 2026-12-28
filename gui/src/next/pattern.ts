@@ -90,7 +90,8 @@ export function windowOf({ header, arrays }: Curves): Window {
   const out: number[] = [];
   for (let i = 0; i < tt.length; i++) if (!inKept[i]) out.push(i);
   const excluded = { two_theta: pick(tt, out), y_obs: pick(y, out) };
-  const common = { weighted: header.weighted, excluded, n_excluded: out.length };
+  const common = { weighted: header.weighted, excluded, n_excluded: out.length,
+                   channels: tt };
   if (!header.fit) return { raw: true, two_theta: pick(tt, kept), y_obs: pick(y, kept), ...common };
   const empty = new Float64Array(0);
   return {

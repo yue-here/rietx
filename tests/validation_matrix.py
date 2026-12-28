@@ -405,7 +405,6 @@ CLAIMS: tuple[Claim, ...] = (
                  "displacement since WP-1908, 0.039 deg higher than before; "
                  "1.9.0 read -0.2 and +6.3 ppm and 10.1x, before WP-2002's "
                  "width twin hold (#1113) moved the ignore arm's cell",
-        diagnostics=("EXTRA_PEAK_ON_REFLECTION",),
         features=("extra_components",),
     ),
     Claim(
@@ -655,8 +654,8 @@ CLAIMS: tuple[Claim, ...] = (
                   "and its rationale name the zero apertures; no accuracy "
                   "is asserted",
         measured="three gated regions below 40 deg read asymmetry +0.020 to "
-                 "+0.025 at 7-9 esd; refine_axial_asymmetry 0.50 first, "
-                 "increase_background_flexibility 0.49 (WP-2054)",
+                 "+0.025 at 7-9 esd; refine_axial_asymmetry 0.50 first "
+                 "(WP-2054)",
     ),
     Claim(
         "test_acceptance_srm660c", "test_srm660c_extinction_does_no_harm",
@@ -815,9 +814,10 @@ CLAIMS: tuple[Claim, ...] = (
                   "and 100 % Mustrain;mx/;i correlation on this recipe and "
                   "returns a negative crystallite size for phase 1, so "
                   "neither reference is truth here",
-        measured="worst deviation from TOPAS 96 ppm (bar 200) against an "
+        measured="worst deviation from TOPAS 73 ppm (bar 200) against an "
                  "engine-to-engine gap of 2668 ppm (bar 1000); the ratio "
-                 "asserted under a tenth; 1.9.0 read 98 ppm",
+                 "asserted under a tenth; 96 ppm before WP-1925 put "
+                 "dispersion on at 74.5 keV, 98 ppm on 1.9.0",
         features=("lattice_metric",),
     ),
     Claim(
@@ -831,7 +831,7 @@ CLAIMS: tuple[Claim, ...] = (
                   "3.5 percentage points on this specimen anyway.  The "
                   "assertion is a 0.15 ceiling plus a 0.01 band on TOPAS, "
                   "which is a sanity check and not an accuracy claim",
-        measured="Rwp 7.322 % against TOPAS's 7.326 % and GSAS-II's 10.83 % "
+        measured="Rwp 7.291 % against TOPAS's 7.326 % and GSAS-II's 10.83 % "
                  "(7.328 % on 1.9.0)",
     ),
     Claim(
@@ -890,7 +890,7 @@ CLAIMS: tuple[Claim, ...] = (
         reference="nothing, for the reason the DRX row gives; a 0.12 ceiling "
                   "and a 0.01 band on TOPAS, which shares neither Z nor the "
                   "negative-Y clamp with GSAS-II",
-        measured="Rwp 8.410 % against TOPAS's 8.519 % and GSAS-II's 6.53 %; "
+        measured="Rwp 8.439 % against TOPAS's 8.519 % and GSAS-II's 6.53 %; "
                  "1.9.0 read 8.801 %, before WP-2002's width twin hold and "
                  "floor removal (#1113)",
     ),
@@ -928,9 +928,9 @@ CLAIMS: tuple[Claim, ...] = (
                  "never meeting the solver's own convergence test: since "
                  "WP-1334 the slow-descent rule stops it at 123 evaluations "
                  "(STAGE_SLOW_DESCENT), the declared extra_components stage "
-                 "spending its 400 (STAGE_MAX_ITER); GSAS-II's own "
+                 "spending its 400 (its StageResult.status); GSAS-II's own "
                  "committed position 8.77e10 with esd exactly 0",
-        diagnostics=("HIGH_CORRELATION", "STAGE_MAX_ITER", "STAGE_SLOW_DESCENT"),
+        diagnostics=("HIGH_CORRELATION", "STAGE_SLOW_DESCENT"),
         features=("extra_components",),
     ),
     Claim(
@@ -1191,8 +1191,7 @@ CLAIMS: tuple[Claim, ...] = (
         "a phase the data *can* see is refined exactly as before the "
         "unsupported-phase hold existed (WP-1301)",
         reference="cpd-1c is 1.36 wt % fluorite by weighing — a trace phase "
-                  "that is genuinely there, and the counter-example "
-                  "params.vector.cell_window's docstring is built on: "
+                  "that is genuinely there: "
                   "windowing every phase rather than only the invisible ones "
                   "cost that fit its iteration budget and 2.7 wt % of its "
                   "corundum. A hold is stronger than a window, so the same "
@@ -1257,21 +1256,19 @@ CLAIMS: tuple[Claim, ...] = (
     ),
     Claim(
         "test_acceptance_qpa_roundrobin",
-        "test_flank_lobes_name_their_peak_and_buy_no_impurity",
+        "test_flank_lobes_name_their_peak",
         "qarr", ("characterisation",),
-        "on each of the eight weighed three-phase mixtures, every unmatched "
-        "observed peak within 0.5° of a strong reflection says it sits "
-        "unresolved on a drawn peak (UnmatchedPeak.flank), and Layer 2 "
-        "suggests no impurity phase",
+        "on each of the eight weighed three-phase mixtures, every residual "
+        "peak above the curve, over 0.08° from any tick and within 0.5° of a "
+        "strong reflection, says it sits "
+        "unresolved on a drawn peak (ResidualPeak.flank)",
         reference="**no accuracy band is claimed**.  The reference is the "
                   "weighing: each mixture holds exactly the three modelled "
-                  "phases, so any impurity suggestion is wrong.  0.5° and a "
+                  "phases, so no such peak is a foreign line.  0.5° and a "
                   "strong line's tenth of the tallest are the test's own "
                   "scope, set by the lobes WP-1977 measured at 0.15-0.38°",
         measured="2-6 rows a mixture on a drawn flank, 0.7-1.2 FWHM below "
-                 "the line, none near a strong line off one; no impurity "
-                 "call (main's rule, on the fits of 52cec09a1: cpd-1b suggested "
-                 "add_impurity_phase at 0.50 from two such rows)",
+                 "the line, none near a strong line off one",
     ),
     # ---- dispersion: the pre-registered prediction -----------------------
     Claim(
@@ -1621,12 +1618,30 @@ CLAIMS: tuple[Claim, ...] = (
         features=("stephens_strain",),
     ),
     Claim(
+        "test_acceptance_stephens",
+        "test_the_refined_surface_is_the_module_sum_and_shows_the_cone",
+        "qarr", ("identity",),
+        "the strain surface drawn over every direction is the module's own "
+        "strain variance, and the figure of the out-of-cone brucite block "
+        "draws its negative region (WP-1318)",
+        reference="sigma2_m itself: along every fitted reflection the surface "
+                  "equals sigma^2(M) d^4, with d from the lattice rather than "
+                  "the reciprocal frame, so a wrong frame cannot cancel",
+        measured="agrees to rtol 1e-10 on every fitted reflection; the "
+                 "figure states the negative region, which "
+                 "STEPHENS_STRAIN_NOT_POSITIVE also reports.  The block is "
+                 "the brucite_aniso_trf fixture the unconstrained control "
+                 "row swept, out of the cone at all four seeds (19/19/19/17)",
+        starts=4,
+        diagnostics=("STEPHENS_STRAIN_NOT_POSITIVE",),
+    ),
+    Claim(
         "test_acceptance_stephens", "test_corundum_is_reported_isotropic",
         "qarr", ("characterisation", "ceiling"),
-        "the control: an isotropic specimen must be reported isotropic, and "
-        "must never leave the cone",
-        reference="the Layer-1 strain diagnostic's own verdict (not "
-                  "detected, R^2 < 0.5) plus the derived pattern count for "
+        "the control: an isotropic specimen must show no evidence of widths "
+        "that depend on direction, and must never leave the cone",
+        reference="the Layer-1 strain diagnostic's own numbers (delta-BIC under "
+                  "0, R^2 < 0.5) plus the derived pattern count for "
                   "R-3c; the anisotropy ratio of an insignificant fit carries "
                   "no bar since WP-2002, having been a runaway guard at 6",
         measured="R^2 = 0.079, anisotropy at its 1e6 cap, 4 patterns, 64 "
@@ -2435,7 +2450,7 @@ CLAIMS: tuple[Claim, ...] = (
                  "[fom_panel_reduced] so the grade holds at medium and "
                  "best_or_none() still refuses -- the capping caveat is what "
                  "keeps a 17-line high unreachable",
-        diagnostics=("INDEX_PANEL_REDUCED",
+        diagnostics=("PEAK_LIST_TOO_SHORT",
                      "!INDEX_DATA_INSUFFICIENT"),
         features=("indexing",),
     ),
@@ -2759,8 +2774,9 @@ CLAIMS: tuple[Claim, ...] = (
                   "stated, and XND 1.42's +41.4 +- 0.9 ppm from it on the same scan "
                   "under its own asymmetry function.  The mismatch is reported "
                   "and not judged; the pin is on rietx's own value, for drift",
-        measured="+18.5 ppm from the header, esd 9.1 ppm, FCJ asymmetry with "
-                 "S/L refined and H/L 0, 1.997-49.996 deg; Rwp 0.0896, GoF 1.47",
+        measured="+30.3 ppm from the header, esd 7.3 ppm, FCJ asymmetry with "
+                 "S/L = H/L refined, 1.997-49.996 deg; Rwp 0.0905, GoF 1.49.  "
+                 "With H/L held at 0: +18.5, esd 9.1, Rwp 0.0896",
         features=("wavelength",),
     ),
     Claim(
@@ -2774,8 +2790,9 @@ CLAIMS: tuple[Claim, ...] = (
                   "SRM 660a, so the row compares two programs' answers on one "
                   "standard.  The mismatch is reported and not judged; the pin "
                   "is on rietx's own value, for drift",
-        measured="-10.0 ppm from the .prm, esd 1.3 ppm, FCJ asymmetry with "
-                 "S/L refined and H/L 0, 3-60 deg; Rwp 0.0808, GoF 1.32",
+        measured="-7.1 ppm from the .prm, esd 1.1 ppm, FCJ asymmetry with "
+                 "S/L = H/L refined, 3-60 deg; Rwp 0.0810, GoF 1.33.  "
+                 "With H/L held at 0: -10.0, esd 1.3, Rwp 0.0808",
         features=("wavelength",),
     ),
     # ---- Si SRM 640c: the single-pattern refinable wavelength ----------
@@ -2971,8 +2988,8 @@ CLAIMS: tuple[Claim, ...] = (
         "precision to the structural parameters rather than moving them",
         reference="the instrumental FWHM at the peak's own position from "
                   "CompiledModel.instrument_fwhm_deg -- the same function "
-                  "check_hump_width (HUMP_MIN_WIDTH_MULT) "
-                  "measures against, called rather than re-derived, so the two "
+                  "RefinementResult.hump_width_ratios "
+                  "divides by, called rather than re-derived, so the two "
                   "stay equal if a later revision frees the Lorentzian X/Y this "
                   "protocol holds at zero -- and the peak-free arm's own esds.  "
                   "The refined *position* is deliberately NOT referenced to the "
@@ -2981,11 +2998,10 @@ CLAIMS: tuple[Claim, ...] = (
                   "the envelope reads 4.98 deg, and the band here is wide "
                   "enough to say so",
         measured="FWHM 5.607(223) deg against an instrumental 0.00347 deg at "
-                 "4.162 deg -- 1618x, where the guard is 4x and the bar here "
-                 "1000x; Biso(Si) esd falls 6.4x and lambda's 6.3x while "
+                 "4.162 deg -- 1618x, against a bar here of 1000x; Biso(Si) "
+                 "esd falls 6.4x and lambda's 6.3x while "
                  "neither value moves by 0.12 of the wider esd.  1.9.0 read "
                  "5.567(220) at 4.178 deg, 1608x, 6.5x and 6.4x, and 0.11",
-        diagnostics=("!HUMP_TOO_NARROW",),
         features=("extra_components",),
     ),
     Claim(
@@ -3004,10 +3020,10 @@ CLAIMS: tuple[Claim, ...] = (
         measured="the peak moves from 4.16(9) deg / 5.61(22) deg with three "
                  "Chebyshev terms onto the envelope at 5.238(31) deg and "
                  "narrows to 1.92(8) deg with six, while Rwp moves only "
-                 "0.082134 -> 0.076711; zero HIGH_CORRELATION or "
-                 "HUMP_TOO_NARROW in either arm.  1.9.0 read 4.18(9) / "
+                 "0.082134 -> 0.076711; zero HIGH_CORRELATION in either "
+                 "arm.  1.9.0 read 4.18(9) / "
                  "5.57(22), 5.245(32) and 1.94(8), Rwp 0.082503 -> 0.077152",
-        diagnostics=("!HIGH_CORRELATION", "!HUMP_TOO_NARROW"),
+        diagnostics=("!HIGH_CORRELATION",),
         features=("background_curve", "extra_components"),
     ),
     # ---- the measured blank: the same container, scanned empty (WP-1309) ----
@@ -3464,32 +3480,31 @@ CLAIMS: tuple[Claim, ...] = (
         measured="worst |delta|/esd 38.7, 29 of 42 components over 4; "
                  "Rwp 0.0389 against 0.0282, GoF 1.37",
     ),
-    # ---- acridine form IX: the misfit check's verdict (WP-1989 part 2, #1008) ----
+    # ---- acridine form IX: the misfit check's numbers (WP-1989 part 2, #1008) ----
     Claim(
-        "test_acceptance_acridine_ix", "test_issue_1008s_stretched_body_fires_on_the_deposited_pattern",
+        "test_acceptance_acridine_ix", "test_issue_1008s_stretched_body_is_rejected_on_the_deposited_pattern",
         "acridine_ix", ("characterisation", "ceiling"),
         "the body with C2-C3 stretched 0.3 A (H3 moved with C3), refined under "
         "the same plan, is rejected by the misfit check: Hamilton and Delta-BIC "
-        "both fire with each riding H tied to its parent, and C2-C3 is named "
-        "first; the same fits with every member freed (63 parameters, the arm "
-        "1.11.0 fitted) stay under the Delta-BIC threshold, so the verdict is "
-        "the riding arm's",
-        reference="MISFIT_ALPHA 1e-3 and MISFIT_BIC 10 (Kass & Raftery 1995, "
-                  "'very strong'); the stretch is #1008's planted template error",
+        "both pass the test's bars with each riding H tied to its parent, and "
+        "C2-C3 ranks first; the same fits with every member freed (63 "
+        "parameters, the arm 1.11.0 fitted) stay under the Delta-BIC bar, so "
+        "the rejection is the riding arm's",
+        reference="the test's own bars, p 1e-3 and Delta-BIC 10 (Kass & Raftery "
+                  "1995, 'very strong'); the stretch is #1008's planted template "
+                  "error",
         measured="Hamilton p 9.3e-43, Delta-BIC +52.0 at N_eff 1191.5 (bar 10); "
                  "C2-C3 1.705 -> 1.463 A, -12.1 sigma; all-freed Delta-BIC "
                  "-111.3; the perturbed start reaches the same chi2 to 1e-9",
         starts=2,
-        diagnostics=("RIGID_BODY_MISFIT",),
     ),
     Claim(
-        "test_acceptance_acridine_ix", "test_the_deposited_body_does_not_fire_on_the_deposited_pattern",
+        "test_acceptance_acridine_ix", "test_the_deposited_body_is_not_rejected_on_the_deposited_pattern",
         "acridine_ix", ("characterisation",),
         "the deposited body, under the same plan and check, is not rejected",
-        reference="MISFIT_ALPHA 1e-3 and MISFIT_BIC 10, the thresholds the "
-                  "stretched row above fires on",
-        measured="Hamilton p 0.40 (bar 1e-3), Delta-BIC -233.1 (bar 10)",
-        diagnostics=("!RIGID_BODY_MISFIT",),
+        reference="p 1e-3 and Delta-BIC 0: neither test may favour the "
+                  "released atoms",
+        measured="Hamilton p 0.40 (bar 1e-3), Delta-BIC -233.1 (bar 0)",
     ),
     # ---- acridine form IX: a refined Z-matrix bond length (WP-1814) ----
     Claim(
@@ -3650,6 +3665,11 @@ START_DEPENDENCE_RULE = 3
 #: The TOF pair read a file and are never evaluated; the fit's refusal of a
 #: flight-time pattern is their fence and is named with them.
 FEATURE_TESTS: dict[str, tuple[str, ...]] = {
+    "fourier_maps": (
+        "test_fourier_map.py::test_a_model_partitioning_its_own_pattern_leaves_no_difference_density",
+        "test_fourier_map.py::test_the_atom_a_model_lacks_is_the_top_difference_peak",
+        "test_fourier_map.py::test_a_dispersive_source_states_its_phase_convention",
+    ),
     "manual_background": (
         "test_background_manual.py::test_the_cubic_rows_are_the_natural_spline_of_the_derivation",
         "test_background_manual.py::test_a_hundred_percent_step_reproduces_each_height_column",
@@ -3690,10 +3710,15 @@ FEATURE_TESTS: dict[str, tuple[str, ...]] = {
     "restraints": (
         "test_restraints.py::test_restraint_jacobian_matches_fd_per_kind",
         "test_restraints.py::test_bond_restraint_recovers_perturbed_coordinate",
+        "test_expression_restraint.py::test_a_cell_lands_where_the_data_and_the_row_balance",
     ),
     "flat_plate_absorption": (
         "test_flat_plate.py::test_reflection_matches_the_defining_integral",
         "test_flat_plate.py::test_transmission_matches_the_defining_integral",
+    ),
+    "automatic_divergence_slit": (
+        "test_divergence_slit.py::test_the_factor_is_the_beam_an_automatic_slit_lets_through",
+        "test_divergence_slit.py::test_the_declared_slit_recovers_biso_and_the_fractions",
     ),
     "surface_roughness": (
         "test_surface_roughness.py::test_suortti_matches_an_independent_transcription_of_the_published_form",
@@ -3714,6 +3739,12 @@ FEATURE_TESTS: dict[str, tuple[str, ...]] = {
     "satellites": (
         "test_satellites.py::test_the_manuals_two_worked_examples_on_a_c_lattice",
         "test_satellites.py::test_a_satellite_orbit_is_a_multiplicity",
+    ),
+    "propagation_vector_search": (
+        "test_indexing_kvector.py::test_the_poisson_binomial_tail_is_exact",
+        "test_indexing_kvector.py::test_the_bound_is_booles_arithmetic_over_the_k_scored",
+        "test_indexing_kvector.py::test_a_planted_line_k_scores_above_its_null",
+        "test_indexing_ksearch.py::test_the_crowding_p_is_the_exact_form_of_the_sampled_one",
     ),
     "background_estimation": (
         "test_profiles_background.py::test_the_whittaker_baseline_solves_its_defining_system",
@@ -3952,6 +3983,14 @@ GAPS: tuple[tuple[str, str], ...] = (
      "declares a Kb line.  What would close it: an unfiltered Cu pattern of a "
      "weighed mixture holding Ni, Co or Fe, whose fractions the composition "
      "checks."),
+    ("Anomalous scattering above 70 keV is not yet validated.",
+     "f' and f'' from 70 to 200 keV are computed from EPDL2025 cross sections "
+     "(WP-1925).  They are verified against Kissel's S-matrix factors, "
+     "GSAS-II's printed values at 74.5 keV and McMaster's cross sections "
+     "(tests/test_dispersion_high_energy.py): each is a calculation or a "
+     "compilation, and no measured f' or f'' is compared.  What would close "
+     "it: a pattern of a weighed mixture holding a Z > 56 phase, taken above "
+     "80 keV, whose fractions the composition checks."),
     ("The manual background is not yet validated.",
      "Its real-data rows compare it with the measured-blank arm on SRM 640c "
      "(WP-2382), and that arm's level is fitted: the blank's scale (0.84) "

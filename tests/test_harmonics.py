@@ -43,7 +43,6 @@ from rietx.crystallography.structure_factor import (
 from rietx.crystallography.symmetry import generate_reflections
 from rietx.model.forward import WINDOW_AREA_TOL, compile_model
 from rietx.params.vector import ParameterTable
-from rietx.refine import HARMONIC_ABSENT_FRAC
 from rietx.schemas.instrument import (
     BackgroundChebyshev,
     EmissionLine,
@@ -238,7 +237,7 @@ def test_xray_harmonics_are_refused_naming_the_way_round():
         Source(lines=[EmissionLine(wavelength=1.5406)], harmonics=[Harmonic(order=2)])
     msg = str(exc.value)
     assert "plain EmissionLine in source.lines" in msg   # the route that works
-    assert "HARMONIC_FRACTION" in msg                    # and what it forgoes
+    assert "not tied to the fundamental's" in msg       # and what it forgoes
 
 
 def test_the_xray_escape_route_the_refusal_names_actually_works():
@@ -458,7 +457,8 @@ class TestPublishedCu311Histogram:
         assert 100 * row.stderr == pytest.approx(0.19, abs=0.08)
         assert weight.value > 3 * row.stderr
         assert row.at_bound is False           # parked on neither bound
-        assert "HARMONIC_FRACTION" in {d.code for d in res.diagnostics}
+        # the refined weight is the report: no code restates it (WP-2005)
+        assert not {d.code for d in res.diagnostics if d.code.startswith("HARMONIC_")}
 
     def test_the_displacement_parameters_all_fall(self, fits):
         """The accuracy statement, and it is invisible in Rwp.
@@ -484,15 +484,17 @@ class TestPublishedCu311Histogram:
         assert abs(a_on - a_off) < 1e-3
 
     def test_the_half_wavelength_image_keeps_the_low_angle_boundary(self, fits):
-        """``LOW_ANGLE_UNMODELLED``'s boundary is judged per reflection over
+        """The low-angle residual's boundary is judged per reflection over
         every line image (WP-1458): the λ/2 (111) at 7.36° carries 0.095σ on
         its own, but its primary carries 2.86σ, so it still bounds the region
-        at 6.76° and the warning keeps firing.  Judged image by image it was
-        dropped and the region's ratio fell from 5.92 to 2.66."""
+        at 6.76°.  Judged image by image it was dropped and the region's ratio
+        fell from 5.92 to 2.66."""
         _, on = fits["on"]
-        found = [d for d in on.diagnostics if d.code == "LOW_ANGLE_UNMODELLED"]
-        assert len(found) == 1
-        assert "(7.36° − 2×FWHM = 6.76°)" in found[0].message
+        low = on.low_angle_residual
+        assert round(low.first_reflection, 2) == 7.36
+        assert round(low.below, 2) == 6.76
+        assert low.n_channels == 36
+        assert low.chi2_ratio == pytest.approx(5.92, abs=0.05)
 
 
 @pytest.mark.slow
@@ -518,10 +520,9 @@ class TestSyntheticNegativeControl:
     def test_the_harmonic_refines_to_nothing(self, clean):
         ref, res = clean["on"]
         weight = ref.instrument.source.harmonics[0].weight
-        assert weight.value < HARMONIC_ABSENT_FRAC
-        codes = {d.code for d in res.diagnostics}
-        assert "HARMONIC_ABSENT" in codes
-        assert "HARMONIC_FRACTION" not in codes
+        assert weight.value < 1e-3
+        # the weight and its esd are the report; no code restates them (WP-2005)
+        assert not {d.code for d in res.diagnostics if d.code.startswith("HARMONIC_")}
 
     def test_offering_the_line_costs_the_clean_fit_nothing(self, clean):
         """No χ² bought from the background by a line with nothing to fit."""
@@ -537,9 +538,7 @@ class TestSyntheticNegativeControl:
         res = ref.fit(clean["pattern"], plan="mccusker_structural",
                       two_theta_limits=LIMITS)
         codes = {d.code for d in res.diagnostics}
-        assert "HARMONIC_HELD" in codes
-        assert "HARMONIC_FRACTION" not in codes
-        assert "HARMONIC_ABSENT" not in codes
+        assert {c for c in codes if c.startswith("HARMONIC_")} == {"HARMONIC_HELD"}
 
 
 def test_a_derived_harmonic_follows_a_refining_fundamental():

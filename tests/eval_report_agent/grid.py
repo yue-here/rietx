@@ -33,7 +33,7 @@ import json
 import sys
 from pathlib import Path
 
-from tests.eval_report_agent.build_fixtures import CONDITIONS
+from tests.eval_report_agent.build_fixtures import CONDITIONS, RETIRED_CONDITIONS
 from tests.eval_report_agent.scorer import score_episode
 
 #: the two group tables (PROTOCOL.md 2.0 § Reading the grid); every expected
@@ -46,7 +46,7 @@ def _group(card: dict) -> str:
 
 
 def _expected_payload(condition: str) -> tuple[bool, bool]:
-    spec = CONDITIONS[condition]
+    spec = (CONDITIONS | RETIRED_CONDITIONS)[condition]
     return spec.report, spec.trajectory
 
 

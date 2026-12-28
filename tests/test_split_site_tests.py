@@ -229,6 +229,17 @@ def test_images_holding_more_than_one_atom_are_not_a_split_site():
     assert _merged(full, 1, ops, 0.78) is None
 
 
+@pytest.mark.parametrize("occ, split", [(0.17, True), (0.18, False)])
+def test_six_images_at_a_sixth_printed_to_two_decimals_are_one_split_site(occ, split):
+    """1/6 printed 0.17 sums to 1.02 over six images, and is still one atom."""
+    from rietx.crystallography.structure_factor import phase_orbit_split
+    from rietx.report.split_site import _merged
+
+    phase = _phase("P 6/m", (8.0, 8.0, 5.0, 90.0, 90.0, 120.0), (0.03, 0.0, 0.0, occ, None))
+    found = _merged(phase, 1, phase_orbit_split(phase)[1], 0.78)
+    assert (found is not None) == split
+
+
 @pytest.mark.parametrize("shape", ["prolate", "oblate"])
 def test_every_anisotropic_atom_on_an_inversion_centre_gets_a_row(shape):
     """Inversion reverses every axis, so the site symmetry cannot rule out a

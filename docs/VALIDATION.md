@@ -276,7 +276,7 @@ Rigid bodies (origin, rotation, torsions, Z-matrix internals; riding H).
 
 Soft restraints and their weighting (Phase.restraints).
 
-**Verified by:** unit tests `tests/test_restraints.py::test_restraint_jacobian_matches_fd_per_kind`, `tests/test_restraints.py::test_bond_restraint_recovers_perturbed_coordinate`
+**Verified by:** unit tests `tests/test_restraints.py::test_restraint_jacobian_matches_fd_per_kind`, `tests/test_restraints.py::test_bond_restraint_recovers_perturbed_coordinate`, `tests/test_expression_restraint.py::test_a_cell_lands_where_the_data_and_the_row_balance`
 
 **State:** not yet validated.
 
@@ -384,6 +384,14 @@ Flat-plate absorption (thin specimen).
 
 **State:** not yet validated.
 
+### `automatic_divergence_slit`
+
+Automatic (variable) divergence slit.
+
+**Verified by:** unit tests `tests/test_divergence_slit.py::test_the_factor_is_the_beam_an_automatic_slit_lets_through`, `tests/test_divergence_slit.py::test_the_declared_slit_recovers_biso_and_the_fractions`
+
+**State:** not yet validated.
+
 ### `surface_roughness`
 
 Surface roughness (Suortti, Pitschke).
@@ -437,6 +445,14 @@ Representation analysis and magnetic candidates (solve_magnetic).
 Satellites of a propagation vector (Phase.propagation_vector).
 
 **Verified by:** unit tests `tests/test_satellites.py::test_the_manuals_two_worked_examples_on_a_c_lattice`, `tests/test_satellites.py::test_a_satellite_orbit_is_a_multiplicity`
+
+**State:** not yet validated.
+
+### `propagation_vector_search`
+
+Propagation vectors ranked against satellite positions (search_kvector).
+
+**Verified by:** unit tests `tests/test_indexing_kvector.py::test_the_poisson_binomial_tail_is_exact`, `tests/test_indexing_kvector.py::test_the_bound_is_booles_arithmetic_over_the_k_scored`, `tests/test_indexing_kvector.py::test_a_planted_line_k_scores_above_its_null`, `tests/test_indexing_ksearch.py::test_the_crowding_p_is_the_exact_form_of_the_sampled_one`
 
 **State:** not yet validated.
 
@@ -626,6 +642,14 @@ Subgroups: t- and k-subgroups, conjugacy classes, standard settings.
 
 **State:** not yet validated.
 
+### `fourier_maps`
+
+Observed and difference Fourier maps of a Rietveld fit (fourier_maps).
+
+**Verified by:** unit tests `tests/test_fourier_map.py::test_a_model_partitioning_its_own_pattern_leaves_no_difference_density`, `tests/test_fourier_map.py::test_the_atom_a_model_lacks_is_the_top_difference_peak`, `tests/test_fourier_map.py::test_a_dispersive_source_states_its_phase_convention`
+
+**State:** not yet validated.
+
 ## The matrix
 
 ### `tests/test_acceptance_extra_peaks.py`
@@ -641,8 +665,6 @@ WP-1103's design case on real data: the SRM 660c protocol, contaminated by injec
 **Referenced to:** the *clean* arm of this same fixture, refined by the same protocol — not the NIST certificate, because what is being measured is what an unmodelled overlapping line does to the cell and its esd, and the protocol's own +24 ppm offset from the certificate is common to every arm and cancels
 
 **Measured:** declare -0.1 ppm against the clean arm, ignore -0.4 ppm (bar 20 ppm on declare); the ignore arm inflates the cell esd 9.9x (2.14e-05 -> 2.11e-04 A) against a bar of 5x, and Rwp 4.4x (0.0874 -> 0.3837).  An esd scales with the misfit, so the inflation measures no bias (WP-2036). The lines go in at the clean fit's ticks, which follow the displacement since WP-1908, 0.039 deg higher than before; 1.9.0 read -0.2 and +6.3 ppm and 10.1x, before WP-2002's width twin hold (#1113) moved the ignore arm's cell
-
-**Diagnostics:** `EXTRA_PEAK_ON_REFLECTION`
 
 #### `test_the_excluded_regions_alternative_is_quoted_and_never_gated`
 
@@ -820,7 +842,7 @@ The absolute lab anchor. NIST's own SRM 660c certification measurement, refined 
 
 **Referenced to:** the shape of a known systematic: the certification data carry axial divergence (the apertures refine to about 0.025 and 0.037 when declared), so the action must fire and its rationale name the zero apertures; no accuracy is asserted
 
-**Measured:** three gated regions below 40 deg read asymmetry +0.020 to +0.025 at 7-9 esd; refine_axial_asymmetry 0.50 first, increase_background_flexibility 0.49 (WP-2054)
+**Measured:** three gated regions below 40 deg read asymmetry +0.020 to +0.025 at 7-9 esd; refine_axial_asymmetry 0.50 first (WP-2054)
 
 #### `test_srm660c_extinction_does_no_harm`
 
@@ -898,7 +920,7 @@ The only fixtures carrying **two** reference engines, and they disagree: 2668 pp
 
 **Referenced to:** the two engines' own spread on the same five free cell parameters.  A one-sided claim on purpose: it asserts WHERE in the argument this answer falls, not that either engine is right.  GSAS-II reports two SVD singularities and 100 % Mustrain;mx/;i correlation on this recipe and returns a negative crystallite size for phase 1, so neither reference is truth here
 
-**Measured:** worst deviation from TOPAS 96 ppm (bar 200) against an engine-to-engine gap of 2668 ppm (bar 1000); the ratio asserted under a tenth; 1.9.0 read 98 ppm
+**Measured:** worst deviation from TOPAS 73 ppm (bar 200) against an engine-to-engine gap of 2668 ppm (bar 1000); the ratio asserted under a tenth; 96 ppm before WP-1925 put dispersion on at 74.5 keV, 98 ppm on 1.9.0
 
 #### `test_drx_rwp_is_reported_beside_both_engines_and_gated_at_neither`
 
@@ -908,7 +930,7 @@ The only fixtures carrying **two** reference engines, and they disagree: 2668 pp
 
 **Referenced to:** deliberately nothing: an Rwp comparison is never this package's evidence, and the two references disagree by 3.5 percentage points on this specimen anyway.  The assertion is a 0.15 ceiling plus a 0.01 band on TOPAS, which is a sanity check and not an accuracy claim
 
-**Measured:** Rwp 7.322 % against TOPAS's 7.326 % and GSAS-II's 10.83 % (7.328 % on 1.9.0)
+**Measured:** Rwp 7.291 % against TOPAS's 7.326 % and GSAS-II's 10.83 % (7.328 % on 1.9.0)
 
 #### `test_drx_phase_scales_are_the_same_answer_as_topas`
 
@@ -948,7 +970,7 @@ The only fixtures carrying **two** reference engines, and they disagree: 2668 pp
 
 **Referenced to:** nothing, for the reason the DRX row gives; a 0.12 ceiling and a 0.01 band on TOPAS, which shares neither Z nor the negative-Y clamp with GSAS-II
 
-**Measured:** Rwp 8.410 % against TOPAS's 8.519 % and GSAS-II's 6.53 %; 1.9.0 read 8.801 %, before WP-2002's width twin hold and floor removal (#1113)
+**Measured:** Rwp 8.439 % against TOPAS's 8.519 % and GSAS-II's 6.53 %; 1.9.0 read 8.801 %, before WP-2002's width twin hold and floor removal (#1113)
 
 #### `test_lab6_declares_the_three_model_differences_it_has`
 
@@ -970,9 +992,9 @@ The only fixtures carrying **two** reference engines, and they disagree: 2668 pp
 
 **Referenced to:** the two engines' own answers for the same peak, from opposite ends: GSAS-II let it run to 8.77e10 deg 2theta at esd 0 (off the pattern, unmeasured) and TOPAS kept it at 1.63 deg with an esd 188x its own value.  Here it correlates with the low-order background at |rho| = 1 and its stage spends its budget.  A measured failure recorded as a result: the recipe is over-parameterised and no fit of it can say otherwise
 
-**Measured:** HIGH_CORRELATION on the peak against the background, and the last stage freeing it, the closing stage since WP-2002, never meeting the solver's own convergence test: since WP-1334 the slow-descent rule stops it at 123 evaluations (STAGE_SLOW_DESCENT), the declared extra_components stage spending its 400 (STAGE_MAX_ITER); GSAS-II's own committed position 8.77e10 with esd exactly 0
+**Measured:** HIGH_CORRELATION on the peak against the background, and the last stage freeing it, the closing stage since WP-2002, never meeting the solver's own convergence test: since WP-1334 the slow-descent rule stops it at 123 evaluations (STAGE_SLOW_DESCENT), the declared extra_components stage spending its 400 (its StageResult.status); GSAS-II's own committed position 8.77e10 with esd exactly 0
 
-**Diagnostics:** `HIGH_CORRELATION`, `STAGE_MAX_ITER`, `STAGE_SLOW_DESCENT`
+**Diagnostics:** `HIGH_CORRELATION`, `STAGE_SLOW_DESCENT`
 
 #### `test_the_written_tables_reproduce_the_answer_they_came_from`
 
@@ -1130,7 +1152,7 @@ Quantitative phase analysis against weighed truth, at tolerances referenced to w
 
 **Claims:** a phase the data *can* see is refined exactly as before the unsupported-phase hold existed (WP-1301)
 
-**Referenced to:** cpd-1c is 1.36 wt % fluorite by weighing — a trace phase that is genuinely there, and the counter-example params.vector.cell_window's docstring is built on: windowing every phase rather than only the invisible ones cost that fit its iteration budget and 2.7 wt % of its corundum. A hold is stronger than a window, so the same restriction has to hold, and it is asserted on the record rather than on the outcome
+**Referenced to:** cpd-1c is 1.36 wt % fluorite by weighing — a trace phase that is genuinely there: windowing every phase rather than only the invisible ones cost that fit its iteration budget and 2.7 wt % of its corundum. A hold is stronger than a window, so the same restriction has to hold, and it is asserted on the record rather than on the outcome
 
 **Measured:** no phase path held and none released across all nine stages, the closing stage included, and no PHASE_UNCONSTRAINED; from sample_broadening on the width twin hold holds U, X and Y, which the test excludes (WP-2002; 1.9.0 ran eight stages and held nothing); the fractions are the row above's
 
@@ -1168,15 +1190,15 @@ Quantitative phase analysis against weighed truth, at tolerances referenced to w
 
 **Diagnostics:** `BRINDLEY_OUTSIDE_REGIME`
 
-#### `test_flank_lobes_name_their_peak_and_buy_no_impurity`
+#### `test_flank_lobes_name_their_peak`
 
 `characterisation` · dataset `qarr`
 
-**Claims:** on each of the eight weighed three-phase mixtures, every unmatched observed peak within 0.5° of a strong reflection says it sits unresolved on a drawn peak (UnmatchedPeak.flank), and Layer 2 suggests no impurity phase
+**Claims:** on each of the eight weighed three-phase mixtures, every residual peak above the curve, over 0.08° from any tick and within 0.5° of a strong reflection, says it sits unresolved on a drawn peak (ResidualPeak.flank)
 
-**Referenced to:** **no accuracy band is claimed**.  The reference is the weighing: each mixture holds exactly the three modelled phases, so any impurity suggestion is wrong.  0.5° and a strong line's tenth of the tallest are the test's own scope, set by the lobes WP-1977 measured at 0.15-0.38°
+**Referenced to:** **no accuracy band is claimed**.  The reference is the weighing: each mixture holds exactly the three modelled phases, so no such peak is a foreign line.  0.5° and a strong line's tenth of the tallest are the test's own scope, set by the lobes WP-1977 measured at 0.15-0.38°
 
-**Measured:** 2-6 rows a mixture on a drawn flank, 0.7-1.2 FWHM below the line, none near a strong line off one; no impurity call (main's rule, on the fits of 52cec09a1: cpd-1b suggested add_impurity_phase at 0.50 from two such rows)
+**Measured:** 2-6 rows a mixture on a drawn flank, 0.7-1.2 FWHM below the line, none near a strong line off one
 
 ### `tests/test_acceptance_dispersion.py`
 
@@ -1420,13 +1442,25 @@ Anisotropic strain, and the matrix's canonical inadmissibility result — an imp
 
 **Diagnostics:** `STEPHENS_STRAIN_NOT_POSITIVE`
 
+#### `test_the_refined_surface_is_the_module_sum_and_shows_the_cone`
+
+`identity` · dataset `qarr` · survives 4 starts
+
+**Claims:** the strain surface drawn over every direction is the module's own strain variance, and the figure of the out-of-cone brucite block draws its negative region (WP-1318)
+
+**Referenced to:** sigma2_m itself: along every fitted reflection the surface equals sigma^2(M) d^4, with d from the lattice rather than the reciprocal frame, so a wrong frame cannot cancel
+
+**Measured:** agrees to rtol 1e-10 on every fitted reflection; the figure states the negative region, which STEPHENS_STRAIN_NOT_POSITIVE also reports.  The block is the brucite_aniso_trf fixture the unconstrained control row swept, out of the cone at all four seeds (19/19/19/17)
+
+**Diagnostics:** `STEPHENS_STRAIN_NOT_POSITIVE`
+
 #### `test_corundum_is_reported_isotropic`
 
 `characterisation` `ceiling` · dataset `qarr`
 
-**Claims:** the control: an isotropic specimen must be reported isotropic, and must never leave the cone
+**Claims:** the control: an isotropic specimen must show no evidence of widths that depend on direction, and must never leave the cone
 
-**Referenced to:** the Layer-1 strain diagnostic's own verdict (not detected, R^2 < 0.5) plus the derived pattern count for R-3c; the anisotropy ratio of an insignificant fit carries no bar since WP-2002, having been a runaway guard at 6
+**Referenced to:** the Layer-1 strain diagnostic's own numbers (delta-BIC under 0, R^2 < 0.5) plus the derived pattern count for R-3c; the anisotropy ratio of an insignificant fit carries no bar since WP-2002, having been a runaway guard at 6
 
 **Measured:** R^2 = 0.079, anisotropy at its 1e6 cap, 4 patterns, 64 reflections, at chi2_red 2.65119: the width twin hold (#1113) keeps the instrument's Y, a reflection's specimen width clips to zero, and the ratio is infinite (lor_size 0.015).  1.9.0 read R^2 0.11 and 1.49x at 2.65202 (lor_size 0.043), and the closing stage (#1085) alone gave 4.52x, so the ratio rides the Lorentzian split's flat direction; never leaves the cone at any seed
 
@@ -1794,7 +1828,7 @@ The only externally *graded* feature in the package. Bergmann et al. (2004) publ
 
 **Measured:** 17 usable; supports_indexing True with m20/f_n absent for cause; four systems searched to completion; 12 candidates, certified cell first at -18 ppm, caveats exactly [fom_panel_reduced] so the grade holds at medium and best_or_none() still refuses -- the capping caveat is what keeps a 17-line high unreachable
 
-**Diagnostics:** `INDEX_PANEL_REDUCED`, `INDEX_DATA_INSUFFICIENT` asserted *absent*
+**Diagnostics:** `PEAK_LIST_TOO_SHORT`, `INDEX_DATA_INSUFFICIENT` asserted *absent*
 
 #### `test_a_hexagonal_lab_pattern_recovers_its_lattice`
 
@@ -1968,7 +2002,7 @@ The instrument_calibrate preset as a user runs it, on two APS 11-BM standards wi
 
 **Referenced to:** the scan header's 0.412359 A, whose uncertainty is not stated, and XND 1.42's +41.4 +- 0.9 ppm from it on the same scan under its own asymmetry function.  The mismatch is reported and not judged; the pin is on rietx's own value, for drift
 
-**Measured:** +18.5 ppm from the header, esd 9.1 ppm, FCJ asymmetry with S/L refined and H/L 0, 1.997-49.996 deg; Rwp 0.0896, GoF 1.47
+**Measured:** +30.3 ppm from the header, esd 7.3 ppm, FCJ asymmetry with S/L = H/L refined, 1.997-49.996 deg; Rwp 0.0905, GoF 1.49.  With H/L held at 0: +18.5, esd 9.1, Rwp 0.0896
 
 #### `test_the_wavelength_from_lanthanum_hexaboride`
 
@@ -1978,7 +2012,7 @@ The instrument_calibrate preset as a user runs it, on two APS 11-BM standards wi
 
 **Referenced to:** the .prm's 0.4131280 A, which the beamline calibrated on SRM 660a, so the row compares two programs' answers on one standard.  The mismatch is reported and not judged; the pin is on rietx's own value, for drift
 
-**Measured:** -10.0 ppm from the .prm, esd 1.3 ppm, FCJ asymmetry with S/L refined and H/L 0, 3-60 deg; Rwp 0.0808, GoF 1.32
+**Measured:** -7.1 ppm from the .prm, esd 1.1 ppm, FCJ asymmetry with S/L = H/L refined, 3-60 deg; Rwp 0.0810, GoF 1.33.  With H/L held at 0: -10.0, esd 1.3, Rwp 0.0808
 
 ### `tests/test_acceptance_si640c.py`
 
@@ -2086,11 +2120,9 @@ The single-pattern refinable wavelength, on NIST SRM 640c silicon at APS 11-BM, 
 
 **Claims:** the fitted term is a *background* term -- its width comes from disorder and not from the goniometer -- and describing it returns precision to the structural parameters rather than moving them
 
-**Referenced to:** the instrumental FWHM at the peak's own position from CompiledModel.instrument_fwhm_deg -- the same function check_hump_width (HUMP_MIN_WIDTH_MULT) measures against, called rather than re-derived, so the two stay equal if a later revision frees the Lorentzian X/Y this protocol holds at zero -- and the peak-free arm's own esds.  The refined *position* is deliberately NOT referenced to the halo: a symmetric Gaussian over 2-50 deg also absorbs the residual direct-beam rise, so it lands at 4.16(9) deg where the envelope reads 4.98 deg, and the band here is wide enough to say so
+**Referenced to:** the instrumental FWHM at the peak's own position from CompiledModel.instrument_fwhm_deg -- the same function RefinementResult.hump_width_ratios divides by, called rather than re-derived, so the two stay equal if a later revision frees the Lorentzian X/Y this protocol holds at zero -- and the peak-free arm's own esds.  The refined *position* is deliberately NOT referenced to the halo: a symmetric Gaussian over 2-50 deg also absorbs the residual direct-beam rise, so it lands at 4.16(9) deg where the envelope reads 4.98 deg, and the band here is wide enough to say so
 
-**Measured:** FWHM 5.607(223) deg against an instrumental 0.00347 deg at 4.162 deg -- 1618x, where the guard is 4x and the bar here 1000x; Biso(Si) esd falls 6.4x and lambda's 6.3x while neither value moves by 0.12 of the wider esd.  1.9.0 read 5.567(220) at 4.178 deg, 1608x, 6.5x and 6.4x, and 0.11
-
-**Diagnostics:** `HUMP_TOO_NARROW` asserted *absent*
+**Measured:** FWHM 5.607(223) deg against an instrumental 0.00347 deg at 4.162 deg -- 1618x, against a bar here of 1000x; Biso(Si) esd falls 6.4x and lambda's 6.3x while neither value moves by 0.12 of the wider esd.  1.9.0 read 5.567(220) at 4.178 deg, 1608x, 6.5x and 6.4x, and 0.11
 
 #### `test_the_chebyshev6_arm_relaxes_the_peak_onto_the_envelope`
 
@@ -2100,9 +2132,9 @@ The single-pattern refinable wavelength, on NIST SRM 640c silicon at APS 11-BM, 
 
 **Referenced to:** this package's own two peak arms under the one protocol: the Chebyshev-3 arm, whose short polynomial cannot take the residual direct-beam rise, against the Chebyshev-6 arm, whose can.  Not referenced to any external number -- the halo's position is separate evidence (the blank and the envelope)
 
-**Measured:** the peak moves from 4.16(9) deg / 5.61(22) deg with three Chebyshev terms onto the envelope at 5.238(31) deg and narrows to 1.92(8) deg with six, while Rwp moves only 0.082134 -> 0.076711; zero HIGH_CORRELATION or HUMP_TOO_NARROW in either arm.  1.9.0 read 4.18(9) / 5.57(22), 5.245(32) and 1.94(8), Rwp 0.082503 -> 0.077152
+**Measured:** the peak moves from 4.16(9) deg / 5.61(22) deg with three Chebyshev terms onto the envelope at 5.238(31) deg and narrows to 1.92(8) deg with six, while Rwp moves only 0.082134 -> 0.076711; zero HIGH_CORRELATION in either arm.  1.9.0 read 4.18(9) / 5.57(22), 5.245(32) and 1.94(8), Rwp 0.082503 -> 0.077152
 
-**Diagnostics:** `HIGH_CORRELATION` asserted *absent*, `HUMP_TOO_NARROW` asserted *absent*
+**Diagnostics:** `HIGH_CORRELATION` asserted *absent*
 
 #### `test_a_measured_blank_beats_the_polynomial_and_the_fitted_hump`
 
@@ -2414,29 +2446,25 @@ WP-1806: the rigid body on acridine form IX (COD 2242872, CC0), whose synchrotro
 
 **Measured:** worst |delta|/esd 38.7, 29 of 42 components over 4; Rwp 0.0389 against 0.0282, GoF 1.37
 
-#### `test_issue_1008s_stretched_body_fires_on_the_deposited_pattern`
+#### `test_issue_1008s_stretched_body_is_rejected_on_the_deposited_pattern`
 
 `characterisation` `ceiling` · dataset `acridine_ix` · survives 2 starts
 
-**Claims:** the body with C2-C3 stretched 0.3 A (H3 moved with C3), refined under the same plan, is rejected by the misfit check: Hamilton and Delta-BIC both fire with each riding H tied to its parent, and C2-C3 is named first; the same fits with every member freed (63 parameters, the arm 1.11.0 fitted) stay under the Delta-BIC threshold, so the verdict is the riding arm's
+**Claims:** the body with C2-C3 stretched 0.3 A (H3 moved with C3), refined under the same plan, is rejected by the misfit check: Hamilton and Delta-BIC both pass the test's bars with each riding H tied to its parent, and C2-C3 ranks first; the same fits with every member freed (63 parameters, the arm 1.11.0 fitted) stay under the Delta-BIC bar, so the rejection is the riding arm's
 
-**Referenced to:** MISFIT_ALPHA 1e-3 and MISFIT_BIC 10 (Kass & Raftery 1995, 'very strong'); the stretch is #1008's planted template error
+**Referenced to:** the test's own bars, p 1e-3 and Delta-BIC 10 (Kass & Raftery 1995, 'very strong'); the stretch is #1008's planted template error
 
 **Measured:** Hamilton p 9.3e-43, Delta-BIC +52.0 at N_eff 1191.5 (bar 10); C2-C3 1.705 -> 1.463 A, -12.1 sigma; all-freed Delta-BIC -111.3; the perturbed start reaches the same chi2 to 1e-9
 
-**Diagnostics:** `RIGID_BODY_MISFIT`
-
-#### `test_the_deposited_body_does_not_fire_on_the_deposited_pattern`
+#### `test_the_deposited_body_is_not_rejected_on_the_deposited_pattern`
 
 `characterisation` · dataset `acridine_ix`
 
 **Claims:** the deposited body, under the same plan and check, is not rejected
 
-**Referenced to:** MISFIT_ALPHA 1e-3 and MISFIT_BIC 10, the thresholds the stretched row above fires on
+**Referenced to:** p 1e-3 and Delta-BIC 0: neither test may favour the released atoms
 
-**Measured:** Hamilton p 0.40 (bar 1e-3), Delta-BIC -233.1 (bar 10)
-
-**Diagnostics:** `RIGID_BODY_MISFIT` asserted *absent*
+**Measured:** Hamilton p 0.40 (bar 1e-3), Delta-BIC -233.1 (bar 0)
 
 #### `test_a_freed_bond_length_lands_where_the_free_atom_control_puts_it`
 
@@ -2591,5 +2619,7 @@ should know about before trusting a number, each with what would close it.
 - **CI reports; it does not gate.** Branch protection needs a paid plan or a public repository, so nothing stops a red push landing on main today.  Every number in this document was produced by a green tree, but the enforcement that would keep it that way arrives with the v1.0 release (WP-1003).
 
 - **An emission line's own |F|^2 is not yet validated.** A line whose f' or f'' differs from line 0's by more than 0.5 % of Z gets a structure factor of its own (WP-2416).  It is verified against the one-line path, central differences and simulated patterns (tests/test_line_dispersion.py), and no measured pattern in tests/data declares a Kb line.  What would close it: an unfiltered Cu pattern of a weighed mixture holding Ni, Co or Fe, whose fractions the composition checks.
+
+- **Anomalous scattering above 70 keV is not yet validated.** f' and f'' from 70 to 200 keV are computed from EPDL2025 cross sections (WP-1925).  They are verified against Kissel's S-matrix factors, GSAS-II's printed values at 74.5 keV and McMaster's cross sections (tests/test_dispersion_high_energy.py): each is a calculation or a compilation, and no measured f' or f'' is compared.  What would close it: a pattern of a weighed mixture holding a Z > 56 phase, taken above 80 keV, whose fractions the composition checks.
 
 - **The manual background is not yet validated.** Its real-data rows compare it with the measured-blank arm on SRM 640c (WP-2382), and that arm's level is fitted: the blank's scale (0.84) and three Chebyshev terms.  So they verify the curve against another of this package's backgrounds.  What would close it: a background known without a refinement, such as an empty-container scan at the specimen scan's own monitor count with the specimen's transmission measured, so that its scale is computed rather than fitted.

@@ -24,9 +24,8 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import TYPE_CHECKING, NamedTuple
 
-from ..schemas.common import Diagnostic, Mode, phase_modes
+from ..schemas.common import Diagnostic
 from ..schemas.instrument import _is_a_tubes
-from ..schemas.structure import is_scaffold_phase
 from .refit import _collapse
 from .staged import PRIMARY_WAVELENGTH, RefinementPlan, Stage
 
@@ -34,7 +33,6 @@ if TYPE_CHECKING:
     from ..params.multi import MultiParameterTable
     from ..params.vector import ParameterTable
     from ..schemas.instrument import Instrument
-    from ..schemas.structure import Structure
 
 
 class Settled(NamedTuple):
@@ -162,25 +160,6 @@ def settle_joint_wavelengths(plan: RefinementPlan, mtable: "MultiParameterTable"
     return Settled(_listing(plan, listed),
                    wavelength_held_in_joint_diagnostic(undecided) if undecided else None,
                    frozenset(tubes))
-
-
-def check_calibrant(plan: RefinementPlan, structure: "Structure",
-                    mode: Mode) -> None:
-    """Refuse a Rietveld calibration on a phase that states no atoms.
-
-    Such a phase carries one placeholder atom
-    (:func:`~rietx.schemas.structure.lebail_scaffold`), and intensities
-    calculated from it are not the standard's.
-    """
-    if not _is_calibration(plan):
-        return
-    for phase, how in zip(structure.phases, phase_modes(structure, mode),
-                          strict=True):
-        if how == "rietveld" and is_scaffold_phase(phase):
-            raise ValueError(
-                f"phase {phase.name!r} states a cell and no atoms, so a "
-                "Rietveld calibration has no intensities to calculate. Pass "
-                "mode='pawley', which refines them")
 
 
 def wavelength_held_diagnostic(wavelength: float, cells: list[str], *,

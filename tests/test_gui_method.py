@@ -254,9 +254,10 @@ def test_a_row_held_since_is_not_ticked_again(opened, fitted):
     # set ``False`` and back to ``None``)
     ref.set_vary("phases.0.atoms.*.biso", False)
     ref.set_vary("phases.0.atoms.*.biso", None)
-    ref.hold("phases.0.atoms.0.biso")
+    ref.hold("phases.0.atoms.CA1.biso")
     out = _switch(session, "rietveld")
-    assert out["ticks"] == [f"phases.0.atoms.{j}.biso" for j in range(1, 7)]
+    assert out["ticks"] == sorted(
+        f"phases.0.atoms.{a.label}.biso" for a in ref.structure.phases[0].atoms[1:])
 
 
 # ----------------------------------------------------------------------
@@ -579,6 +580,15 @@ def test_an_export_asks_the_phases_for_atoms(opened, built, tmp_path):
     refusal = _refused(lambda: session.export("gsas2", {"preview": True}),
                        code="EXPORT_UNAVAILABLE", status=409)
     assert "'indexed'" in refusal.message
+    # the drawing keeps the cell, and leaves the placeholder out
+    drawn = session.structure3d(0)
+    assert drawn["atoms"] == [] and drawn["edges"]
+    assert drawn["note"] == "No atoms"
+    # extracted intensities are the phase's own, and its atom still is not
+    phases = session.project.refinement.structure.phases
+    phases[-1] = phases[-1].model_copy(update={"intensities": "extracted"})
+    _refused(lambda: session.export("gsas2", {"preview": True}),
+             code="EXPORT_UNAVAILABLE", status=409)
 
 
 def test_a_refusal_part_way_leaves_everything_as_it_was(opened, fitted, monkeypatch):
@@ -621,3 +631,74 @@ def test_the_route_refuses_mid_run_before_it_reads_the_body(opened, built):
     assert _state(session) == before
     out = route(session, {}, {"phase": 0, "method": "pawley"})
     assert out["api_call"] == "session.set_phase_method(0, 'pawley')"
+
+
+def test_the_structure_route_names_the_placeholder_and_no_other_atom(opened, built):
+    """The Parameters panel leaves the rows under these paths out (WP-2004)."""
+    session = opened(built)
+    assert session.structure()["placeholders"] == []
+    _adopt(session)
+    n = len(session.project.refinement.structure.phases)
+    assert session.structure()["placeholders"] == [f"phases.{n - 1}.atoms.X"]
+
+
+def test_a_stored_preset_follows_the_geometry_and_an_edited_plan_does_not(opened, built):
+    """#1409 item 7: a Rietveld preset stored on a flat plate frees the specimen
+    displacement, and on a capillary the zero.  Left as stored it fits the other
+    geometry's offset: 145 ppm on this specimen's cell, 20 of its esds."""
+    session = opened(built)
+    p = session.project
+    flat = _preset("mccusker_default", "rietveld", "bragg_brentano")
+    capillary = _preset("mccusker_default", "rietveld", "debye_scherrer")
+    assert flat != capillary
+
+    def set_geometry(**geometry):
+        body = p.refinement.instrument.model_dump(mode="json")
+        body["geometry"] = geometry
+        return session.instrument_patch({"instrument": body})["plan"]
+
+    session.plan_put({"preset": "mccusker_default"})
+    root = p.refinement._head_id
+    assert p.refinement.instrument.geometry.kind == "bragg_brentano"
+    assert p.doc.plan == flat
+    assert set_geometry(kind="debye_scherrer") == "mccusker_default"
+    assert p.doc.plan == capillary
+    assert session.plan()["preset"] == "mccusker_default"
+    stored = json.loads((p.path / "project.json").read_text(encoding="utf-8"))
+    assert PlanSpec.model_validate(stored["plan"]) == capillary
+    # a checkout across the edit takes the plan back with the geometry
+    session.history_checkout({"node_id": root})
+    assert p.doc.plan == flat
+
+    edited = flat.model_copy(update={"stages": flat.stages[:-1]})
+    for plan in (edited, None):
+        p.doc.plan = plan
+        assert set_geometry(kind="debye_scherrer") is None
+        assert p.doc.plan == plan
+        session.history_checkout({"node_id": root})
+        assert p.doc.plan == plan
+
+
+@pytest.mark.parametrize("before, after", [("bragg_brentano", "debye_scherrer"),
+                                           ("debye_scherrer", "bragg_brentano")])
+def test_a_geometry_change_keeps_the_preset_a_switch_back_returns_to(
+        opened, built, before, after):
+    """The Rietveld preset a Pawley switch set aside survives a geometry change,
+    and comes back expanded for the new geometry."""
+    session = opened(built)
+    p = session.project
+    radius = p.refinement.instrument.geometry.goniometer_radius_mm
+
+    def set_geometry(kind):
+        body = p.refinement.instrument.model_dump(mode="json")
+        body["geometry"] = {"kind": kind, "goniometer_radius_mm": radius}
+        session.instrument_patch({"instrument": body})
+
+    set_geometry(before)
+    session.plan_put({"preset": "mccusker_structural"})
+    _switch(session, "pawley")
+    set_geometry(after)
+    assert p.doc.plan == _preset("mccusker_default", "pawley", after)
+    assert p.doc.ui[method_mod.PLAN_KEY] == "mccusker_structural"
+    _switch(session, "rietveld")
+    assert p.doc.plan == _preset("mccusker_structural", "rietveld", after)

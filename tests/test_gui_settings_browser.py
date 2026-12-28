@@ -11,8 +11,7 @@ checks where jsdom cannot see them (it has no layout and no ``::placeholder``):
 
 Each control is pressed with a real click (`gui/STYLE.md` § Interaction).
 Driven through playwright, which is not a dependency, so the module skips where
-the package or a cached chromium is missing, as its siblings do. That includes
-CI.
+the package or a cached chromium is missing, as its siblings do.
 """
 
 from __future__ import annotations
@@ -79,6 +78,7 @@ def _open(browser, url: str):
     page.goto(url)
     page.wait_for_selector("section.graphs .tabs button")
     page.evaluate("document.fonts.ready")
+    page.wait_for_selector("[data-path]")  # the Parameters rows come with their answer
     page.wait_for_timeout(300)
     return page
 

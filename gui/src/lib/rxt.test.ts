@@ -44,8 +44,8 @@ describe("the scanner", () => {
   });
 
   it("colours the flag words and keeps the hyphen in mode-fixed", () => {
-    expect(tokens("  atoms.0.biso     0.5  locked")).toEqual([
-      ["path", "atoms.0.biso"], ["number", "0.5"], ["flag", "locked"]]);
+    expect(tokens("  atoms.Ca1.biso     0.5  locked")).toEqual([
+      ["path", "atoms.Ca1.biso"], ["number", "0.5"], ["flag", "locked"]]);
     expect(tokens("  scale   1  mode-fixed  held")).toEqual([
       ["path", "scale"], ["number", "1"], ["flag", "mode-fixed"], ["flag", "held"]]);
   });
@@ -85,7 +85,7 @@ describe("the scanner", () => {
   });
 
   it("emits spans in order, non-overlapping, inside the line", () => {
-    const line = '  atoms.1.x       0.1993  = 0.1993 + 1·phases.0.atoms.1.dof.0   # B B';
+    const line = '  atoms.O1.x       0.1993  = 0.1993 + 1·phases.0.atoms.O1.dof.0   # B B';
     let at = 0;
     for (const span of spans(line)) {
       expect(span.from).toBeGreaterThanOrEqual(at);
@@ -123,7 +123,7 @@ describe("the highlighter never claims validity", () => {
 
   it("never throws, on any line of a real document or on any prefix of one", () => {
     const document = [
-      "rxt 1", 'project "doc"', "mode rietveld", "limits none", "excluded none", "",
+      "rxt 2", 'project "doc"', "mode rietveld", "limits none", "excluded none", "",
       "plan mccusker_default", "guard 0.98",
       "stage scale_bkg  free phases.*.scale, instrument.background.*", "",
       'phase 0 "LaB6"', "  cell.a        @ 4.1606  min 0.1",
@@ -146,8 +146,8 @@ describe("commentLines", () => {
   });
 
   it("is what tells the pane a re-render would drop the user's notes", () => {
-    const base = 'rxt 1\nproject "doc"\n';
-    const annotated = 'rxt 1  # my note\nproject "doc"\n# checked 2026-07-30\n';
+    const base = 'rxt 2\nproject "doc"\n';
+    const annotated = 'rxt 2  # my note\nproject "doc"\n# checked 2026-07-30\n';
     expect(commentLines(annotated) - commentLines(base)).toBe(2);
   });
 });

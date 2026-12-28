@@ -29,15 +29,18 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from ..optimize import lapack
 from ..optimize.statistics import (
+    _group_columns,
     _off_span,
+    _scaled_column,
     _span_basis,
     block_projection_r2,
-    column_rescale,
     effective_sample_size,
     one_parameter_gains,
 )
 from ..schemas.suggest import (
+    KNOWN_FROM_THE_OPTICS,
     SUGGEST_ABSORPTION_MAX,
     SUGGEST_GROUP_R2,
     SUGGEST_MIN_GAIN,
@@ -45,55 +48,53 @@ from ..schemas.suggest import (
     ParameterCandidate,
     SuggestionResult,
 )
-from .staged import ROUGHNESS_SEED, STRAIN_SEED_PPM
 
-#: Probe seeds, per family.  Two kinds of floor candidate are scored at the
-#: seed the corresponding stage would start its solve from (the
-#: ``strategy/staged.py`` constants: :data:`~.staged.ROUGHNESS_SEED` and
-#: :data:`~.staged.STRAIN_SEED_PPM`), and report ``seeded=True``.  A Stephens block at
-#: S ≡ 0 sits on √Σ's unbounded slope (an FD there returns an h-dependent
-#: value, not a derivative).  Suortti roughness at b = 0 is the *identity*,
-#: and 0.3 is ``_ROUGHNESS_STAGE``'s measured start.
-#:
-#: **An FCJ axial ratio on zero is scored at the stage's lift** (WP-1955):
-#: :func:`~rietx.model.forward.axial_lift_start`, S/L first, so the pair is
-#: never probed on the S/L = H/L line, and no seed constant of this module's
-#: own.  The FCJ profile is quadratic in an aperture at zero, so its exact
-#: column there is nearly zero, and scored from it the pair came second to
-#: the {zero, displacement} tie at 0.63 to 0.81 of the Δχ² a refit realised
-#: (synthetic rutile at lab counts, truths 0.03/0.02, 0.05/0.01 and
-#: 0.035/0.025, four noise seeds each, both ratios free or S/L alone).  From
-#: the lift it led at 0.75 to 0.98 of the refit, never above it; on data with
-#: both ratios at zero it stayed under the noise floor (gains 0.00 to 1.02
-#: against 9.4 to 9.8; ``tests/test_lab_instrument.py``).  On the GSAS-II
-#: tutorial fluorapatite (``examples/guides/next.py``) the exact column was
-#: further off: after the cell stage it scored S/L 14, under a floor of 693,
-#: where freeing it realised Δχ² 157 929 (seeded: 97 210); after the widths it
-#: read the pair as non-separable (absorption 0.956), where S/L freed alone
-#: realised 932 at t = 33.  Seeded, the pair leads there at 1385 and 1141, so a
-#: seeded gain can overstate one refit by up to 1.5× on real data.
-#:
-#: **A width on its floor is scored where it is, from its physical column.**
-#: Until WP-1938 a width at 0 was probed from 1e-3, because its softplus
-#: column there came out of the FD chain as rounding noise.  Kept after the
-#: physical coordinates arrived, that seed manufactured suggestions.  On BT-1
-#: X-ray it put ``phases.0.lor_size`` (predicted gain 18 910),
-#: ``lor_strain`` (15 040), ``gauss_size`` (11 000) and ``gauss_strain``
-#: (7 348) at the top.  On Si 640c it put ``instrument.profile.x`` (1 465)
-#: and ``profile.y`` (1 228) there.  Freed and refitted, every one of them
-#: stayed on its floor and χ² did not move (Δχ² = 0.000).  Unseeded, the top
-#: suggestion on BT-1 X-ray is ``phases.0.atoms.2.occ`` (predicted gain
-#: 946.6, refitted Δχ² −945.5) and on Si 640c ``phases.0.extinction``
-#: (predicted 757.9, refitted −2478.9).
-#:
-#: The seeds live in a **second** probe build whose only contribution is
-#: those columns — never in the shared residual: measured on the layers
-#: suite's truth fixture, seeding the shared state instead broadens every
-#: peak, moves probe χ²_red from 1.01 to 7.1, and hands every width
-#: parameter a spurious gain ≈ 3×10⁴ at a *converged* fit
-#: (``Refinement.suggest`` implements the split and tells the same story).
-SUGGEST_SEED_ROUGHNESS = ROUGHNESS_SEED
-SUGGEST_SEED_STEPHENS = STRAIN_SEED_PPM
+# Probe seeds, per family.  Two kinds of floor candidate are scored at the
+# seed the corresponding stage would start its solve from (the
+# ``strategy/staged.py`` constants :data:`~.staged.ROUGHNESS_SEED` and
+# :data:`~.staged.STRAIN_SEED_PPM`, which ``Refinement.suggest`` reads),
+# and report ``seeded=True``.  A Stephens block at
+# S ≡ 0 sits on √Σ's unbounded slope (an FD there returns an h-dependent
+# value, not a derivative).  Suortti roughness at b = 0 is the *identity*,
+# and 0.3 is ``_ROUGHNESS_STAGE``'s measured start.
+#
+# **An FCJ axial ratio on zero is scored at the stage's lift** (WP-1955):
+# :func:`~rietx.model.forward.axial_lift_start`, S/L first, so the pair is
+# never probed on the S/L = H/L line, and no seed constant of this module's
+# own.  The FCJ profile is quadratic in an aperture at zero, so its exact
+# column there is nearly zero, and scored from it the pair came second to
+# the {zero, displacement} tie at 0.63 to 0.81 of the Δχ² a refit realised
+# (synthetic rutile at lab counts, truths 0.03/0.02, 0.05/0.01 and
+# 0.035/0.025, four noise seeds each, both ratios free or S/L alone).  From
+# the lift it led at 0.75 to 0.98 of the refit, never above it; on data with
+# both ratios at zero it stayed under the noise floor (gains 0.00 to 1.02
+# against 9.4 to 9.8; ``tests/test_lab_instrument.py``).  On the GSAS-II
+# tutorial fluorapatite (``examples/guides/next.py``) the exact column was
+# further off: after the cell stage it scored S/L 14, under a floor of 693,
+# where freeing it realised Δχ² 157 929 (seeded: 97 210); after the widths it
+# read the pair as non-separable (absorption 0.956), where S/L freed alone
+# realised 932 at t = 33.  Seeded, the pair leads there at 1385 and 1141, so a
+# seeded gain can overstate one refit by up to 1.5× on real data.
+#
+# **A width on its floor is scored where it is, from its physical column.**
+# Until WP-1938 a width at 0 was probed from 1e-3, because its softplus
+# column there came out of the FD chain as rounding noise.  Kept after the
+# physical coordinates arrived, that seed manufactured suggestions.  On BT-1
+# X-ray it put ``phases.0.lor_size`` (predicted gain 18 910),
+# ``lor_strain`` (15 040), ``gauss_size`` (11 000) and ``gauss_strain``
+# (7 348) at the top.  On Si 640c it put ``instrument.profile.x`` (1 465)
+# and ``profile.y`` (1 228) there.  Freed and refitted, every one of them
+# stayed on its floor and χ² did not move (Δχ² = 0.000).  Unseeded, the top
+# suggestion on BT-1 X-ray is ``phases.0.atoms.O3.occ`` (predicted gain
+# 946.6, refitted Δχ² −945.5) and on Si 640c ``phases.0.extinction``
+# (predicted 757.9, refitted −2478.9).
+#
+# The seeds live in a **second** probe build whose only contribution is
+# those columns — never in the shared residual: measured on the layers
+# suite's truth fixture, seeding the shared state instead broadens every
+# peak, moves probe χ²_red from 1.01 to 7.1, and hands every width
+# parameter a spurious gain ≈ 3×10⁴ at a *converged* fit
+# (``Refinement.suggest`` implements the split and tells the same story).
 
 
 @dataclass(frozen=True)
@@ -174,13 +175,6 @@ def _box_offsets(c: Candidate) -> tuple[float, float] | None:
     return float(c.lo) - float(c.value), float(c.hi) - float(c.value)
 
 
-def _scaled(col: np.ndarray) -> tuple[np.ndarray, float]:
-    """A column brought into range by :func:`column_rescale`, and its factor."""
-    s = column_rescale(col[:, None])
-    f = 1.0 if s is None else float(s[0])
-    return (col if s is None else col * f), f
-
-
 def _bounded_single(proj: np.ndarray, rt: np.ndarray, c: Candidate,
                     gain: float) -> float:
     """The one-parameter gain reachable inside ``c``'s box (WP-1998).
@@ -199,7 +193,7 @@ def _bounded_single(proj: np.ndarray, rt: np.ndarray, c: Candidate,
     if room is None or gain <= 0.0:
         return gain
     # ``proj`` is the Jacobian with the free block already projected out
-    jt, f = _scaled(np.asarray(proj[:, c.index], dtype=np.float64))
+    jt, f = _scaled_column(np.asarray(proj[:, c.index], dtype=np.float64))
     denom = float(jt @ jt)
     if denom <= 0.0:
         return gain
@@ -213,7 +207,7 @@ def _bounded_single(proj: np.ndarray, rt: np.ndarray, c: Candidate,
     return gain if alpha == 1.0 else gain * alpha * (2.0 - alpha)
 
 
-def _bounded_group(proj: np.ndarray, rt: np.ndarray,
+def _bounded_group(jac: np.ndarray, q: np.ndarray | None, rt: np.ndarray,
                    members: Sequence[Candidate], gain: float) -> float:
     """A group's joint gain reachable inside its members' boxes (WP-1998).
 
@@ -221,27 +215,23 @@ def _bounded_group(proj: np.ndarray, rt: np.ndarray,
     the unconstrained least-squares step already lies inside it the joint gain
     is returned unchanged; otherwise the bounded problem is solved exactly
     (Lawson & Hanson's bounded-variable least squares, Stark & Parker 1995,
-    *Comput. Stat.* 10, 129, as ``scipy.optimize.lsq_linear(method="bvls")``)
-    on unit-norm columns, and the gain is what that answer reaches, never more
-    than the unbounded joint gain.
+    *Comput. Stat.* 10, 129, as ``scipy.optimize.lsq_linear(method="bvls")``),
+    and the gain is what that answer reaches, never more than the unbounded
+    joint gain.  Both solves take the columns the unbounded gain was computed
+    from (:func:`~rietx.optimize.statistics._group_columns`, WP-2115), so a
+    member with no column there takes no part here.
     """
     rooms = [_box_offsets(c) for c in members]
     if all(r is None for r in rooms) or gain <= 0.0:
         return gain
-    cols, scales = zip(*(_scaled(np.asarray(proj[:, c.index], dtype=np.float64))
-                         for c in members))
-    b = np.column_stack(cols)
-    norms = np.linalg.norm(b, axis=0)
-    if not np.all(norms > 0.0):
-        return gain
-    b = b / norms
-    # u_i (column units) = w_i · scale_i / norm_i
-    to_w = norms / np.asarray(scales)
+    b, kept, unit = _group_columns(jac, [c.index for c in members], q,
+                                   len(jac) * np.finfo(np.float64).eps ** 2)
+    rooms = [rooms[k] for k in kept]
     # a value outside its own box leaves a side of the wrong sign: no room
     # that way, as in :func:`_bounded_single`
-    lo = np.minimum([-np.inf if r is None else r[0] for r in rooms], 0.0) * to_w
-    hi = np.maximum([np.inf if r is None else r[1] for r in rooms], 0.0) * to_w
-    w, *_ = np.linalg.lstsq(b, -rt, rcond=None)
+    lo = np.minimum([-np.inf if r is None else r[0] for r in rooms], 0.0) / unit
+    hi = np.maximum([np.inf if r is None else r[1] for r in rooms], 0.0) / unit
+    w, *_ = lapack.lstsq(b, -rt, rcond=None)
     if np.all((w >= lo) & (w <= hi)):
         return gain
     from scipy.optimize import lsq_linear
@@ -253,7 +243,7 @@ def _bounded_group(proj: np.ndarray, rt: np.ndarray,
 
 
 def _matched_action_kind(path: str, actions: Sequence) -> str | None:
-    """First (highest-confidence) action whose paths match this candidate.
+    """First action, in the report's order, whose paths match this candidate.
 
     The two-way fnmatch mirrors :func:`rietx.report.apply_strategy_veto`:
     either side of the comparison may be the glob.
@@ -276,7 +266,7 @@ def build_suggestion(jac: np.ndarray, resid: np.ndarray, free: list[int],
     table (free ∪ candidates — penalty and restraint rows included, or
     absorption is overstated); ``free`` indexes the currently-free columns.
     ``actions`` are FitReport Layer-2 ``SuggestedAction``s (duck-typed:
-    ``.kind`` and ``.parameter_paths``), already confidence-sorted, used only
+    ``.kind`` and ``.parameter_paths``), in the report's order, used only
     to annotate agreement between the two methods.
 
     Every gain is the one **reachable inside the candidate's box** (WP-1998;
@@ -295,12 +285,12 @@ def build_suggestion(jac: np.ndarray, resid: np.ndarray, free: list[int],
     jac = np.asarray(jac)
     resid = np.asarray(resid, dtype=np.float64)
     targets = [(c.index, c.path) for c in candidates]
-    gains = one_parameter_gains(jac, resid, free, targets)
-    absorption = block_projection_r2(jac, free, targets) if free else {}
-    skipped = [c.path for c in candidates if c.path not in gains]
-    # the free-block projection every bounded gain is measured in, the one
-    # ``one_parameter_gains`` built its own from
+    # the free block's one QR: every gain and absorption below reads it, a
+    # tie's joint gain included (WP-2115)
     q = _span_basis(jac, free) if free else None
+    gains = one_parameter_gains(jac, resid, free, targets, basis=q)
+    absorption = block_projection_r2(jac, free, targets, basis=q) if free else {}
+    skipped = [c.path for c in candidates if c.path not in gains]
     rt = _off_span(q, resid) if q is not None else resid
     # the projected columns, built once: the bounded gains read them here and
     # the candidate-vs-candidate ties below
@@ -318,7 +308,10 @@ def build_suggestion(jac: np.ndarray, resid: np.ndarray, free: list[int],
     for c in candidates:
         if c.path not in gains:
             continue
-        gradient = 2.0 * float(jac[:, c.index] @ resid)
+        # on the χ² the gain is read on, the free block re-solved, so the row
+        # names one direction (WP-2115); 0 where that block absorbs the column
+        gradient = (2.0 * float(proj[:, c.index] @ rt)
+                    if gains[c.path] > 0.0 else 0.0)
         gain_c = _bounded_single(proj, rt, c, gains[c.path])
         scored.append((c, ParameterCandidate(
             path=c.path, gain=gain_c, gain_unbounded=gains[c.path],
@@ -376,8 +369,9 @@ def build_suggestion(jac: np.ndarray, resid: np.ndarray, free: list[int],
             gain = members[0].gain
         else:
             cols = [survivors[i][0].index for i in comp]
-            gain = one_parameter_gains(jac, resid, free, [(cols, "g")])["g"]
-            gain = _bounded_group(proj, rt, [survivors[i][0] for i in comp],
+            gain = one_parameter_gains(jac, resid, free, [(cols, "g")],
+                                       basis=q)["g"]
+            gain = _bounded_group(jac, q, rt, [survivors[i][0] for i in comp],
                                   gain)
         groups.append(CandidateGroup(
             members=members, gain=gain, resolved=len(members) == 1,
@@ -387,6 +381,7 @@ def build_suggestion(jac: np.ndarray, resid: np.ndarray, free: list[int],
             delta_bic_raw_n=_predicted_delta_bic(gain, len(members),
                                                  chi2_state, n_rows)))
     groups.sort(key=lambda g: (-g.gain, g.members[0].path))
+    n_cut = len(groups[top_n:])
     groups = groups[:top_n]
     # read after the cut, so an absorbed twin whose group ``top_n`` dropped is
     # still reported
@@ -399,15 +394,16 @@ def build_suggestion(jac: np.ndarray, resid: np.ndarray, free: list[int],
         skipped=skipped, n_evaluated=len(scored), chi2_red=chi2_red,
         noise_floor=floor, n_effective=n_eff,
         summary=_summary(groups, floor, len(scored), len(absorbed),
-                         len(skipped), n_rows, n_eff,
-                         n_bound_limited=len(bound_limited),
+                         len(skipped), n_rows, n_eff, chi2=chi2_state,
+                         n_bound_limited=len(bound_limited), n_cut=n_cut,
                          n_admitted_below=sum(
-                             pc.delta_bic > 0.0
+                             pc.delta_bic is not None and pc.delta_bic > 0.0
                              for pc in (*bound_limited, *below_floor))))
 
 
 def _predicted_delta_bic(gain: float, n_added: int, chi2_state: float,
-                         n_rows: int, n_effective: float | None = None) -> float:
+                         n_rows: int, n_effective: float | None = None
+                         ) -> float | None:
     """Schwarz's ΔBIC for freeing ``n_added`` parameters, predicted not fitted.
 
     The package's one BIC form (:func:`rietx.report.layer2.delta_bic`,
@@ -424,13 +420,18 @@ def _predicted_delta_bic(gain: float, n_added: int, chi2_state: float,
 
 def _summary(groups: list[CandidateGroup], floor: float, n_evaluated: int,
              n_non_separable: int, n_skipped: int, n_rows: int,
-             n_eff: float | None = None, *, n_bound_limited: int = 0,
-             n_admitted_below: int = 0) -> str:
+             n_eff: float | None = None, *, chi2: float, n_bound_limited: int = 0,
+             n_cut: int = 0, n_admitted_below: int = 0) -> str:
     """One deterministic sentence a human or agent can quote.
 
     The sentence carries both numbers because they answer different questions
     and can disagree: ``Δχ²`` is the leverage that ranks, ΔBIC is whether the
-    leverage pays for the parameter at this ``N`` (WP-1305).
+    leverage pays for the parameter at this ``N`` (WP-1305).  The gain is also
+    given as a share of the state's χ², penalty and restraint rows included
+    as they are in the gain (WP-2004): where the cause is no row of the model
+    (an absent atom, a wrong cell, a texture block not declared) the leader is
+    only the held row nearest to it.  At a χ²_red well above 1 a small share
+    says that no single held row explains most of the misfit.
 
     Both are printed no finer than a rerun reproduces them (WP-2002): three
     significant figures of Δχ² and one decimal of ΔBIC.  Both move with where the fit stopped.  On the
@@ -441,14 +442,17 @@ def _summary(groups: list[CandidateGroup], floor: float, n_evaluated: int,
 
     A resolved leader ΔBIC refuses is said to *lead*, never to be freed next
     (WP-1998): :meth:`~rietx.schemas.suggest.SuggestionResult.best_or_none`
-    returns ``None`` for it, and the sentence says the same thing.  The
+    returns ``None`` for it, and the sentence says the same thing.  So with a
+    leading group that holds the polarisation fraction (WP-2004).  The
     candidates a bound kept below the floor are counted in the tail only when
-    there are any, so a box that changed nothing changes no text.
+    there are any, so a box that changed nothing changes no text.  So are the
+    groups ``top_n`` cut, whose members are in no list (WP-2115).
     """
     tail = (f"{n_evaluated} candidate(s) evaluated, {n_non_separable} "
             f"non-separable from the free set, {n_skipped} without leverage"
             + (f", {n_bound_limited} held back by a bound"
                if n_bound_limited else "")
+            + (f", {n_cut} lower group(s) past top_n" if n_cut else "")
             + f"; noise floor {floor:.4g}")
     if not groups and n_admitted_below:
         # ln N_eff under the floor's 9 (uncorrelated residuals, up to about
@@ -459,21 +463,34 @@ def _summary(groups: list[CandidateGroup], floor: float, n_evaluated: int,
         return ("nothing clears the noise floor — the fit is converged for "
                 f"every separable held parameter ({tail})")
     top = groups[0]
+    dbic = top.delta_bic
+    said = ("ΔBIC undefined, since the predicted χ² is not positive"
+            if dbic is None else f"ΔBIC {dbic:+.1f}")
+    optics = any(pc.path == KNOWN_FROM_THE_OPTICS for pc in top.members)
+    share = top.gain / chi2 if chi2 > 0.0 else 0.0
+    gain = (f"Δχ² {top.gain:.3g} "
+            f"({'under 1%' if share < 0.01 else f'{share:.0%}'} of χ²)")
     if top.resolved:
-        verb = ("free {} next" if top.delta_bic > 0.0 else "{} leads")
-        head = (verb.format(top.members[0].path) + ": predicted "
-                f"Δχ² {top.gain:.3g}, ΔBIC {top.delta_bic:+.1f}")
+        verb = ("free {} next" if dbic is not None and dbic > 0.0 and not optics
+                else "{} leads")
+        head = (verb.format(top.members[0].path)
+                + f": predicted {gain}, {said}")
         if top.members[0].action_kind:
             head += f" (Layer 2 agrees: {top.members[0].action_kind})"
     else:
         paths = ", ".join(pc.path for pc in top.members)
         head = (f"the data cannot separate {paths}: joint predicted "
-                f"Δχ² {top.gain:.3g}, ΔBIC {top.delta_bic:+.1f} — free one, "
+                f"{gain}, {said} — free one, "
                 "not on this evidence alone")
-    if top.delta_bic <= 0.0:
+    if dbic is not None and dbic <= 0.0:
         head += (f"; ΔBIC refuses it — the predicted gain does not pay for "
                  f"{len(top.members)} parameter(s) at "
                  + (f"N={n_rows}" if n_eff is None else
                     f"N_eff={n_eff:.0f} ({n_rows} rows over the squared "
                     f"esd inflation)"))
+    if optics:
+        head += (f"; {KNOWN_FROM_THE_OPTICS} is known from the beam optics, and a "
+                 "wrong Biso, absorption or surface roughness looks the same: set "
+                 "it from the optics, fix it with set_vary(path, False), and ask "
+                 "again")
     return f"{head} ({tail})"

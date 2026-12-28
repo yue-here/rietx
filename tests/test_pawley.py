@@ -11,6 +11,7 @@ Two structures on purpose:
 
 from __future__ import annotations
 
+import csv
 from pathlib import Path
 
 import numpy as np
@@ -155,10 +156,9 @@ def test_pawley_recovers_overlapped_sum_and_flags_split():
     assert len(rows) == 2 and rows[0].merged_group is not None
     assert rows[0].merged_group == rows[1].merged_group
 
-    # a merge is not an unresolved overlap: no diagnostic names the pair
-    named = " ".join(w for dg in result.diagnostics
-                     if dg.code == "PAWLEY_OVERLAP_UNRESOLVED" for w in dg.where)
-    assert "(2, 2, 1)" not in named and "(3, 0, 0)" not in named
+    # a merge is one measured intensity, not an overlap: no group holds the pair
+    assert not any(h in ([2, 2, 1], [3, 0, 0])
+                   for g in result.overlap_groups for h in g.hkl)
 
     _save(result, "pawley_lab6_overlapped.png")
 
@@ -190,14 +190,18 @@ def weighted_pairs(restrained_pairs, monkeypatch):
     monkeypatch.setattr(fwd, "PAWLEY_OVERLAP_LAMBDA", 1.0)
 
 
-def test_an_unmerged_overlap_comes_back_flagged_with_its_split_unresolved(
-        restrained_pairs):
+def _group_of(result, *hkls):
+    """The one ``result.overlap_groups`` row holding every reflection named."""
+    (row,) = [g for g in result.overlap_groups if all(list(h) in g.hkl for h in hkls)]
+    return row
+
+
+def test_an_unmerged_overlap_is_listed_with_its_split_unmeasured(restrained_pairs):
     """An overlap left as two columns rather than merged, as an accidental
-    one is: the split is not resolved and the result names the pair.  This
-    is the end-to-end check of ``PAWLEY_OVERLAP_UNRESOLVED`` the merged
-    test above no longer reaches.  Since WP-2062's 10th session no restraint
-    row weighs the split, so its direction is one the covariance discards and
-    each member's esd is absent, which the message says."""
+    one is: the split is not resolved, and the result lists the pair with its
+    sum.  Since WP-2062's 10th session no restraint row weighs the split, so
+    its direction is one the covariance discards and each member's esd is
+    absent, while the sum's is there."""
     pattern, _, _ = _synth_overlapped()
     s, ins = _overlapped_lab6(a=4.160, w=1e-2)
     ref = Refinement(s, ins, history=False)
@@ -209,23 +213,66 @@ def test_an_unmerged_overlap_comes_back_flagged_with_its_split_unresolved(
     idx = [k for k in range(len(d)) if abs(d[k] - 1.3855) < 1e-3]
     rel = np.asarray(pb.stderr)[idx] / np.maximum(ref._model.pawley_x0()[idx], 1e-9)
     assert float(rel.min()) > 0.3, f"split reported too confidently (rel esd {rel})"
-    flagged = [dg for dg in result.diagnostics
-               if dg.code == "PAWLEY_OVERLAP_UNRESOLVED"]
-    named = " ".join(w for dg in flagged for w in dg.where)
-    assert "(2, 2, 1)" in named and "(3, 0, 0)" in named
-    assert any("has no esd" in dg.message for dg in flagged)
+    assert np.all(np.isinf(np.asarray(pb.stderr)[idx]))
+    row = _group_of(result, (2, 2, 1), (3, 0, 0))
+    assert row.phase_index == [0, 0] and 0.0 < row.stderr < 0.05 * row.intensity
+    assert len(result.overlap_groups) == len(pb.overlap_groups())
 
 
-def _quoted_sum(message: str) -> tuple[float, float | None]:
-    """The summed intensity and its esd as ``PAWLEY_OVERLAP_UNRESOLVED`` quotes them."""
-    import re
+def test_a_structure_solver_reads_each_overlapping_sum_off_the_result(restrained_pairs):
+    """What the removed ``PAWLEY_OVERLAP_UNRESOLVED`` told a program that
+    solves a structure from Pawley intensities: which reflections it must use
+    as a sum, and that sum's esd.  It now joins ``overlap_groups`` to the
+    recorded intensities by phase and hkl, and the two agree.  Nothing is
+    printed for it."""
+    pattern, _, _ = _synth_overlapped()
+    s, ins = _overlapped_lab6(a=4.160, w=1e-2)
+    ref = Refinement(s, ins)
+    result = ref.fit(pattern, mode="pawley", plan="mccusker_default")
+    (state,) = ref.snapshot().reflections
+    own = {tuple(h): (i, e) for h, i, e in zip(
+        state.hkl, state.intensity, state.stderr, strict=True)}
+    assert result.overlap_groups
+    grouped = set()
+    for g in result.overlap_groups:
+        assert g.phase_index == [state.phase_index] * len(g.hkl) and len(g.hkl) >= 2
+        members = [tuple(h) for h in g.hkl]
+        assert sum(own[h][0] for h in members) == pytest.approx(g.intensity, rel=1e-12)
+        assert not grouped & set(members)        # a reflection is in one sum only
+        grouped |= set(members)
+    # every member the data gave no intensity of its own is in a group
+    assert {h for h, (_i, e) in own.items() if not np.isfinite(e)} <= grouped
+    # a saved result keeps the table, and one saved before it still opens
+    doc = result.model_dump(mode="json")
+    assert type(result).model_validate(doc).overlap_groups == result.overlap_groups
+    doc.pop("overlap_groups")
+    doc["diagnostics"].append(dict(level="info", code="PAWLEY_OVERLAP_UNRESOLVED",
+                                   where=["LaB6 (2, 2, 1)"], message="m", suggestion="s"))
+    old = type(result).model_validate(doc)
+    assert old.overlap_groups is None and "PAWLEY_OVERLAP_UNRESOLVED" in str(old)
+    # and the history record, whose format did not change, holds no such list
+    assert "overlap_groups" not in ref.history[ref.history.head].model_dump_json()
 
-    hit = re.search(r"summed intensity, (\S+) ± (\S+), is", message)
-    if hit:
-        return float(hit.group(1)), float(hit.group(2))
-    hit = re.search(r"do not determine their summed intensity \((\S+)\) either", message)
-    assert hit, message
-    return float(hit.group(1)), None
+
+def test_a_group_the_data_split_well_is_listed_too():
+    """Every group is listed whatever its members' esds: the 30 % limit that
+    chose which ones to name is gone (WP-2004)."""
+    from rietx.model.forward import PawleyBlock
+    from rietx.refine import _overlap_group_rows
+
+    pb = PawleyBlock(n=2, phase_slices=[(0, 2)], groups=[[0, 1]])
+    pb.stderr, pb.group_sum_stderr = np.array([0.1, 0.2]), [0.15]
+    (row,) = _overlap_group_rows(_hand_model(pb))
+    assert (row.intensity, row.stderr) == (30.0, 0.15)
+    pb.groups, pb.group_sum_stderr = [], []
+    assert _overlap_group_rows(_hand_model(pb)) == []
+
+
+def test_only_a_pawley_fit_has_overlap_groups():
+    s, ins = _overlapped_lab6(a=4.157, w=1e-2)
+    result = Refinement(s, ins, history=False).fit(
+        _synth_overlapped()[0], mode="lebail", plan="profile_only")
+    assert result.overlap_groups is None
 
 
 def test_an_exact_overlap_quotes_the_sum_with_the_merged_columns_esd(monkeypatch):
@@ -243,16 +290,14 @@ def test_an_exact_overlap_quotes_the_sum_with_the_merged_columns_esd(monkeypatch
     s, ins = _overlapped_lab6(a=4.160, w=1e-2)
     ref = Refinement(s, ins, history=False)
     result = ref.fit(pattern, mode="pawley", plan="mccusker_default")
-    flagged = [dg for dg in result.diagnostics if dg.code == "PAWLEY_OVERLAP_UNRESOLVED"
-               and "(2, 2, 1)" in " ".join(dg.where)]
-    assert len(flagged) == 1
+    row = _group_of(result, (2, 2, 1), (3, 0, 0))
     model, pb = ref._model, ref._model.pawley
     d = model.phases[0].reflections.d
     pair = sorted(k for k in range(len(d)) if abs(d[k] - 1.3855) < 1e-3)
     (k,) = [k for k, (g, _own) in enumerate(pb.overlap_groups()) if sorted(g) == pair]
     assert np.all(np.isinf(np.asarray(pb.stderr)[pair]))   # no member has an esd
     esd, total = pb.group_sum_stderr[k], float(model.pawley_x0()[pair].sum())
-    assert _quoted_sum(flagged[0].message) == pytest.approx((total, esd), abs=0.05)
+    assert (row.intensity, row.stderr) == pytest.approx((total, esd), rel=1e-12)
 
     monkeypatch.undo()                     # back to the merging builder
     s, ins = _overlapped_lab6(a=4.160, w=1e-2)
@@ -298,7 +343,7 @@ def _ortho_pair_pattern():
 
 
 def test_a_near_overlap_quotes_the_sum_with_its_esd_through_the_correlation(monkeypatch):
-    """#1852: the diagnostic names the group's sum as the datum, so the sum's
+    """#1852: the result gives the group's sum as the datum, so the sum's
     esd travels with it (Rule 4).  On a near overlap the members are strongly
     anticorrelated, and adding their esds in quadrature, the only sum a
     caller could form before, overstates the datum's esd many times.  The
@@ -322,18 +367,15 @@ def test_a_near_overlap_quotes_the_sum_with_its_esd_through_the_correlation(monk
     # the solve whose esds the answer carries, whatever ran after it
     (stderr, corr, subspace), = [(o[0], o[1], o[5]) for o in seen if o[0] is not None
                                  and np.array_equal(o[0][-pb.n:], pb.stderr)]
-    flagged = [dg for dg in result.diagnostics if dg.code == "PAWLEY_OVERLAP_UNRESOLVED"
-               and "ortho (0, 1, 2)" in dg.where]
-    assert len(flagged) == 1 and "ortho (1, 0, 2)" in flagged[0].where
+    row = _group_of(result, (0, 1, 2), (1, 0, 2))
     hkl = [tuple(int(v) for v in row) for row in model.phases[0].reflections.hkl]
     cols = [int(pb.refl_col[hkl.index(h)]) for h in [(0, 1, 2), (1, 0, 2)]]
     (k,) = [k for k, (g, _own) in enumerate(pb.overlap_groups()) if sorted(g) == cols]
     # one phase's own group, whose sum is a datum of that phase
     assert all(own for _g, own in pb.overlap_groups())
-    assert flagged[0].suggestion == "Use the group's summed intensity as the datum."
     esd = pb.group_sum_stderr[k]
     total = float(model.pawley_x0()[cols].sum())
-    assert _quoted_sum(flagged[0].message) == pytest.approx((total, esd), abs=0.05)
+    assert (row.intensity, row.stderr) == pytest.approx((total, esd), rel=1e-12)
     full = [len(stderr) - pb.n + c for c in cols]
     sd = (np.asarray(subspace.stderr) if subspace is not None
           else np.asarray(stderr))[full]
@@ -345,50 +387,28 @@ def test_a_near_overlap_quotes_the_sum_with_its_esd_through_the_correlation(monk
     assert quadrature > 3.0 * esd
 
 
-def test_a_sum_the_data_do_not_determine_is_named_no_datum():
-    """Where the covariance does not determine the group's sum either, the
-    message says it has no esd and the suggestion names no datum, since a
-    value with no measured uncertainty is not one (Rule 4)."""
+def _hand_model(pb):
+    """A stand-in compiled model: two reflections of one phase, at 10 and 20."""
+    from types import SimpleNamespace
+
+    refl = SimpleNamespace(hklm=np.array([[1, 0, 0, 0], [0, 1, 0, 0]]))
+    return SimpleNamespace(pawley=pb, phases=[SimpleNamespace(reflections=refl)],
+                           pawley_x0=lambda: np.array([10.0, 20.0]))
+
+
+def test_a_sum_the_data_do_not_determine_has_no_esd():
+    """Where the covariance does not determine the group's sum either, its
+    ``stderr`` is ``None``, never the infinity of its members (Rule 4)."""
     from rietx.model.forward import PawleyBlock
-    from rietx.refine import _pawley_unresolved_diagnostics
-
-    class _Phase:
-        name = "p"
-
-    class _Refl:
-        hklm = np.array([[1, 0, 0, 0], [0, 1, 0, 0]])
-
-    class _Compiled:
-        reflections = _Refl()
+    from rietx.refine import _overlap_group_rows
 
     pb = PawleyBlock(n=2, phase_slices=[(0, 2)], groups=[[0, 1]])
     pb.stderr = np.array([np.inf, np.inf])
-    pb.group_sum_stderr = [None]
-
-    class _Model:
-        pawley = pb
-        phases = [_Compiled()]
-
-        @staticmethod
-        def pawley_x0():
-            return np.array([10.0, 20.0])
-
-    class _Structure:
-        phases = [_Phase()]
-
-    (dg,) = _pawley_unresolved_diagnostics(_Model(), _Structure())
-    assert _quoted_sum(dg.message) == (30.0, None)
-    assert dg.suggestion == "Use neither the individual values nor their sum as a datum."
-
-
-def test_a_quoted_sum_is_never_rounded_past_its_own_esd():
-    """The value is printed to the esd's last digit: a ``.4g`` value would
-    round 12345.6 to 1.235e+04, ten of its own esds away."""
-    from rietx.refine import _value_pm_esd
-
-    assert _value_pm_esd(12345.6, 0.53) == "12345.60 ± 0.53"
-    assert _value_pm_esd(834.13, 4.533) == "834.1 ± 4.5"
-    assert _value_pm_esd(83412.0, 123.0) == "83412 ± 123"
+    for sums in ([None], None):          # not estimable, and no covariance formed
+        pb.group_sum_stderr = sums
+        (row,) = _overlap_group_rows(_hand_model(pb))
+        assert (row.intensity, row.stderr) == (30.0, None)
+        assert row.hkl == [[1, 0, 0], [0, 1, 0]]
 
 
 def _unit_fit(pattern: PatternData, *, intensity_factor: float = 1.0,
@@ -477,14 +497,14 @@ def test_a_one_stage_pawley_fit_from_a_background_far_above_the_data_is_not_lock
     assert int((model.pawley_x0() < 1e-6).sum()) == 0
 
 
-def test_reflections_of_two_phases_at_one_position_come_back_flagged():
+def test_reflections_of_two_phases_at_one_position_are_one_group():
     """WP-2062.  Overlap groups were built per phase, so two phases' lines at
     one 2θ were neither restrained nor named.  A second cubic phase at
     a·√(3/2) puts its (111) on LaB6's (110), its (222) on (220), and more.
     Measured on this fixture: each pair's sum is fitted, one member often
     sits on zero, and every member's esd exceeds the pair's sum, so the split
-    is honest but unnamed.  The pairs must come back as
-    ``PAWLEY_OVERLAP_UNRESOLVED``, each naming both phases, and no restraint
+    is honest but unnamed.  The pairs must come back in
+    ``overlap_groups``, each naming both phases, and no restraint
     row may join them, since two phases' F² share no equal-split target."""
     from rietx.schemas.structure import Atom, Cell, Phase
     from tests.test_refine_synthetic import TRUE_SCALE
@@ -513,14 +533,10 @@ def test_reflections_of_two_phases_at_one_position_come_back_flagged():
     # no column is in two reported groups, so no line is quoted in two sums
     reported = [c for g, _own in pb.overlap_groups() for c in g]
     assert len(reported) == len(set(reported))
-    found = [dg for dg in result.diagnostics if dg.code == "PAWLEY_OVERLAP_UNRESOLVED"]
-    for dg in found:
-        mixed = len({w.split(" ")[0] for w in dg.where}) > 1
-        assert ("datum for neither phase alone" in dg.suggestion) is mixed
-    flagged = [dg.where for dg in found]
-    pair = next(w for w in flagged if any(x.startswith("X ") for x in w))
-    assert any(x.startswith("LaB6 ") for x in pair)
-    assert "LaB6 (1, 1, 0)" in pair and "X (1, 1, 1)" in pair
+    mixed = [g for g in result.overlap_groups if len(set(g.phase_index)) > 1]
+    assert len(mixed) == len(pb.cross_groups)
+    named = [set(zip(g.phase_index, map(tuple, g.hkl), strict=True)) for g in mixed]
+    assert any({(0, (1, 1, 0)), (1, (1, 1, 1))} <= g for g in named)
     rows = pb.restraint if pb.restraint is not None else np.zeros((0, pb.n))
     for g in pb.cross_groups:
         lab6, x = [c for c in g if c < b0], [c for c in g if c >= b0]
@@ -846,7 +862,41 @@ def fap_series(n: int, span: int = 10) -> list[PatternData]:
     return out
 
 
-def test_pawley_intensity_centred_off_the_data_stays_bounded():
+def test_a_partition_divides_by_the_share_of_a_line_on_the_data():
+    """An excluded region leaves a third, a tenth or 1e-3 of the fluorapatite
+    (0 0 2) at 25.9°, whose neighbours are far.  On a pattern with no noise a
+    Le Bail partition returns the whole pattern's intensity each time, so what
+    makes such a number poor in a measured pattern is the noise, divided by
+    the same share (docs/wp/2005-batch/rulings.md)."""
+    from rietx import Structure
+
+    s, ins = Structure.from_cif(str(FAP_CIF)), _fap_instrument(True)
+    s.phases[0].scale.value = 2e-3
+    blank = PatternData(two_theta=FAP_TT.tolist(), intensity=[0.0] * len(FAP_TT))
+    m, t = compile_model(s, ins, blank), ParameterTable(s, ins)
+    values = t.decode(t.x0())
+    drawn = m.evaluate(values).tolist()
+    hkls = [tuple(h) for h in m.phases[0].reflections.hkl.tolist()]
+    peaks = m.phase_peaks(0, values)[0]
+    centre, fwhm = (float(peaks[j][hkls.index((0, 0, 2))]) for j in (0, 1))
+    intensity, share = {}, {}
+    for edge in (None, 0.0, 0.5, 2.0):          # FWHM the centre is inside
+        data = PatternData(two_theta=FAP_TT.tolist(), intensity=drawn)
+        if edge is not None:
+            data.excluded_regions = [(centre - edge * fwhm, centre + 1.5)]
+        lb = compile_model(s, ins, data, mode="lebail")
+        cp = lb.phases[0]
+        k = [tuple(h) for h in cp.reflections.hkl.tolist()].index((0, 0, 2))
+        lb.lebail_update(values, 25000, tol=1e-7)
+        lines = lb._partition_terms(values, [0])[0]
+        share[edge] = sum(float(ln.w_line * ln.mass[ln.first == k].sum()) for ln in lines)
+        intensity[edge] = float(cp.hkl_intensity[k])
+    assert share[0.0] < 0.6 * share[None] and share[2.0] < 2e-3 * share[None], share
+    for edge in (0.0, 0.5, 2.0):
+        assert intensity[edge] == pytest.approx(intensity[None], rel=0.01), intensity
+
+
+def test_pawley_intensity_centred_off_the_data_stays_bounded(tmp_path):
     """WP-1459 (issue #440): a reflection whose every line is centred past the
     last channel meets the data only through a tail, and as a free linear
     column it refined to 1.45e8 against a median of 81.  The list keeps it
@@ -875,8 +925,7 @@ def test_pawley_intensity_centred_off_the_data_stays_bounded():
     ridge = R[-len(off_cols):]
     assert (np.count_nonzero(ridge, axis=1) == 1).all()
     assert sorted(np.flatnonzero(ridge.any(axis=0))) == off_cols
-    # ...and the result names them, once for the phase (the review of #453):
-    # a caller exporting intensities must see which ones are the ridge's
+    # ...and the result names them, once for the phase (the review of #453)
     ridged = [dg for dg in result.diagnostics if dg.code == "PAWLEY_OFF_DATA_RIDGED"]
     assert len(ridged) == 1 and ridged[0].level == "info"
     name = ref.structure.phases[0].name
@@ -885,6 +934,112 @@ def test_pawley_intensity_centred_off_the_data_stays_bounded():
                 for c in off_cols]
     assert ridged[0].where == expected
     assert any("(6, 0, 2)" in w for w in ridged[0].where)
+    assert "leaves them blank" in ridged[0].message
+
+    # the table leaves exactly those blank, on every line, and so does its CSV
+    blank = {hkl[k] for k in np.flatnonzero(off)}
+    rows = ref.reflection_table()
+    assert {(r.h, r.k, r.l) for r in rows if r.intensity is None} == blank
+    for r in rows:
+        assert (r.intensity is None) == ((r.h, r.k, r.l) in blank)
+        assert (r.relative_intensity is None) == (r.intensity is None)
+    ref.write_reflection_table(tmp_path / "r.csv")
+    with (tmp_path / "r.csv").open(newline="", encoding="utf-8") as fh:
+        written = list(csv.DictReader(fh))
+    assert {(int(w["h"]), int(w["k"]), int(w["l"])) for w in written
+            if w["intensity"] == w["relative_intensity"] == ""} == blank
+
+    # the history keeps the number a restore starts from, under an infinite
+    # esd, and a stored step reads it back
+    node = ref.history[ref._head_id]
+    state, = type(node).model_validate_json(node.model_dump_json()).state.reflections
+    assert np.isfinite(state.intensity).all()
+    # the solve's own, which the result extracts once more on the answer's
+    # windows (#2648): 1.6e-3 relative at most here, on an off-data line.  Four
+    # lines past the data end at nothing: 0.0 on one platform, and 5e-13 against
+    # 2e-13 on another.  So 1e-9 of the largest line, 3e-6 here, counts as equal.
+    # The smallest line with an intensity of its own is 0.36.
+    np.testing.assert_allclose(state.intensity, cp.hkl_intensity, rtol=5e-3,
+                               atol=1e-9 * float(cp.hkl_intensity.max()))
+    merged = {tuple(h) for g in state.merged_groups for h in g.hkl}
+    assert {tuple(h) for h, sd in zip(state.hkl, state.stderr, strict=True)
+            if np.isinf(sd)} == blank | merged
+    for g in state.merged_groups:
+        assert np.isinf(g.stderr) == (tuple(g.hkl[0]) in blank)
+    assert any(tuple(g.hkl[0]) in blank for g in state.merged_groups)
+
+
+def test_a_le_bail_intensity_centred_off_the_data_is_blank():
+    """Le Bail holds a reflection no line of which is centred on the data at
+    its flat start or at its share of a tail: the fluorapatite (6 0 2) at
+    75.44° read 214 against a phase median of 67, on data ending at 74.99°.
+    The table leaves it blank, as a Pawley fit's does."""
+    from rietx import Structure
+
+    data = fap_series(1)[0]
+    ref = Refinement(Structure.from_cif(str(FAP_CIF)), _fap_instrument(False))
+    ref.fit(data, mode="lebail", plan="profile_only")
+    first = {}
+    for r in ref.reflection_table():        # line 0 is the lower 2θ of the two
+        first.setdefault((r.h, r.k, r.l), r)
+    lo, hi = data.two_theta[0], data.two_theta[-1]
+    off = {h for h, r in first.items() if not lo <= r.two_theta <= hi}
+    assert (6, 0, 2) in off
+    assert {(r.h, r.k, r.l) for r in ref.reflection_table()
+            if r.intensity is None} == off
+    state, = ref.history[ref._head_id].state.reflections
+    assert state.stderr is None and np.isfinite(state.intensity).all()
+
+
+@pytest.mark.parametrize("mode", ["pawley", "lebail"])
+def test_an_intensity_inside_an_excluded_region_is_blank(mode, tmp_path):
+    """No fitted point lies under either line of the fluorapatite (4 0 1) and
+    (4 -2 2), at 46.6° and 46.9°, once 46 to 48° is excluded.  Both modes held
+    them at the flat start, 215, where the whole pattern gives 14 and 1262.
+    Excluding 39 to 41° takes the points of (4 -1 0) at 40.0° and leaves the
+    flank of (4 -2 1) at 40.6°, which keeps its number."""
+    from rietx import Structure
+
+    data = fap_series(1)[0].model_copy(deep=True)
+    data.excluded_regions = [(39.0, 41.0), (46.0, 48.0)]
+    ref = Refinement(Structure.from_cif(str(FAP_CIF)), _fap_instrument(False))
+    ref.fit(data, mode=mode, plan="profile_only")
+    first = {}
+    for r in ref.reflection_table():        # line 0 is the lower 2θ of the two
+        first.setdefault((r.h, r.k, r.l), r)
+    lo, hi = data.two_theta[0], data.two_theta[-1]
+    past = {h for h, r in first.items() if not lo <= r.two_theta <= hi}
+    hidden = {(4, -1, 0), (4, -3, 0), (4, 0, 1), (4, -2, 2)}
+    assert past and all(39.0 < first[h].two_theta < 41.0
+                        or 46.0 < first[h].two_theta < 48.0 for h in hidden)
+    rows = ref.reflection_table()
+    assert {(r.h, r.k, r.l) for r in rows if r.intensity is None} == past | hidden
+    assert all((r.relative_intensity is None) == (r.intensity is None) for r in rows)
+    assert 40.5 < first[4, -2, 1].two_theta < 41.0
+    assert first[4, -2, 1].intensity is not None
+    ref.write_reflection_table(tmp_path / "r.csv")
+    with (tmp_path / "r.csv").open(newline="", encoding="utf-8") as fh:
+        assert {(int(w["h"]), int(w["k"]), int(w["l"])) for w in csv.DictReader(fh)
+                if w["intensity"] == w["relative_intensity"] == ""} == past | hidden
+
+    # the step keeps the number a restore starts from
+    state, = ref.history[ref._head_id].state.reflections
+    assert np.isfinite(state.intensity).all()
+    if mode == "lebail":
+        assert state.stderr is None
+        return
+    merged = {tuple(h) for g in state.merged_groups for h in g.hkl}
+    unmeasured = {tuple(h) for h, sd in zip(state.hkl, state.stderr, strict=True)
+                  if np.isinf(sd)}
+    assert past | hidden <= unmeasured <= past | hidden | merged | {(3, -1, 2), (3, -2, 2)}
+    for g in state.merged_groups:
+        if tuple(g.hkl[0]) in past | hidden:
+            assert np.isinf(g.stderr)
+    # an esd a caller's penalty would give them is not the data's either
+    pb = ref._model.pawley
+    pb.stderr = np.ones(pb.n)
+    own = dict(zip(map(tuple, state.hkl), pb.member_stderr(0), strict=True))
+    assert {h for h, sd in own.items() if np.isinf(sd)} == past | hidden | merged
 
 
 @pytest.mark.parametrize("floor", ["binds", "off"])

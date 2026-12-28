@@ -66,8 +66,10 @@ from tests.test_satellite_positions import (
 
 # ================================================ the WP-1326 fixtures, rows
 
-#: rows of the 133 cases whose parent ``satellite_reflections`` names outside
-#: the reciprocal lattice (18 cases, all on centred lattices), of 41 709
+#: rows of the 132 cases whose parent ``satellite_reflections`` names outside
+#: the reciprocal lattice (18 cases, all on centred lattices), of 41 678.
+#: ``R -3 c:H`` at (⅓, ⅓, ½), 31 rows and none of these, left the set with
+#: WP-2221: an R lattice has no H point
 RESPELLED_ROWS = 1061
 
 
@@ -80,7 +82,7 @@ def test_every_wp1326_fixture_gives_todays_rows_and_positions_bit_for_bit():
     can name a parent outside the lattice (it writes Q = H − k as
     (H − 2k, +1) whenever 2k is integral); those rows, counted here, come
     back as the index on the lattice, at the same Q exactly."""
-    assert len(RATIONAL_CASES) == 133, len(RATIONAL_CASES)
+    assert len(RATIONAL_CASES) == 132, len(RATIONAL_CASES)
     respelled_cases = respelled_rows = 0
     for i, (sym, cell, lam, (lo, hi), kk) in enumerate(RATIONAL_CASES):
         line, values = _on_axis(kk, i % 3)

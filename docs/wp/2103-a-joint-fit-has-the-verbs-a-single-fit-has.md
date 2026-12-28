@@ -1,6 +1,6 @@
 # WP-2103 — a joint fit has the verbs a single fit has
 
-Milestone: parametric · Status: 🔄 2026-12-22 — a joint fit holds, ties, sets values and restarts from its answer in one stage (PRs #1643, #2238, merged); four verbs it lacks are refused by name (PR #2454); left, all waiting on WP-2341 / PR #2129: `set_vary`, a held coefficient's hold report, the joint scan recipe (follow-ups #1649)
+Milestone: parametric · Status: ✅ 2026-12-23 — a joint fit holds, ties, sets, frees and restarts as a single fit does, `refine_joint` passes on `staged=` (#2562), and the scan recipe runs (PRs #1643, #2238, #2454, #2464, #2578; follow-ups #1649)
 Depends on: 2102 soft; 2081 soft (how a series holds what the setup fixes)
 
 ## Goal
@@ -57,20 +57,6 @@ coefficient the same way, read off every table the row lives in through
 warns. `test_joint_verbs.py::test_a_held_coefficient_is_not_named_as_one_no_stage_freed`
 goes red with the filter removed.
 
-### Inherited
-
-- **From WP-2305 (2026-11-25): the joint call's names changed.** `MultiHistogramRefinement`
-  is `JointRefinement` (module `rietx.joint`), `n_histograms` is `n_patterns`, and the
-  per-pattern scope is `pattern.N.`. A caller's path or glob starting with `hist.` is
-  refused by `schemas.common.refuse_retired_scope`, called today from `JointRefinement.fit`,
-  `MultiParameterTable.set_vary` and `RefinementResult.parameter`. Each verb this WP adds
-  that takes a path (`tie`, `set_values`, `hold`, …) calls it too, or an old `hist.` path
-  given to it is the silent miss that function exists to stop.
-  *Done (2026-12-05, merging main into this PR):* `hold`, `unhold`, `tie` (target and
-  source), `tie_equal`, `untie` and `set_values` call it, and
-  `test_joint_verbs.py::test_a_verb_given_the_retired_hist_scope_refuses_naming_pattern`
-  goes red without the calls.
-
 ## Non-goals
 
 - A history DAG for a joint fit.
@@ -96,10 +82,9 @@ goes red with the filter removed.
   name with the reason, as the parametric milestone's row for this WP asks
   (`docs/milestones/parametric.md` § Acceptance). A test calls each. WP-2332's
   `check_rigid_bodies` refusal is the shape copied. (Added 2026-12-13, split 2026-12-21.)
-- [ ] `set_vary` gets the same answer, a refusal or a verb. It still raises Python's plain
-  `AttributeError`. **Waits on [WP-2341](2341-a-parameter-is-refined-fixed-or-left-to-the-plan.md)
-  / PR #2129**, which replaces the holds with a refine setting per parameter and takes the
-  joint fit after that. (Split from the task above, 2026-12-21.)
+- [x] `set_vary` gets the same answer, a refusal or a verb. *(A verb. WP-2341 built it in
+  PR #2464, merged 2026-12-23; its tests are the joint ones in `test_fit_from_flags.py`.)*
+  (Split from the task above, 2026-12-21.)
 - [x] `refit`'s restart stage runs at the last stage's `restraint_weight_scale` and
   `ftol`, as a single fit's warm refit does (`strategy/refit.py`). `StageResult`
   records neither weight, so the object keeps what it needs from the fit. A test
@@ -113,9 +98,13 @@ goes red with the filter removed.
 - [x] `reference/joint.md` § Profile scan said `JointRefinement` "keeps no history and
   has no `set_values` or `hold` verb", false since PR #1643. The sentence now says only
   that it keeps no history. Mike flagged it in PR #2238. (Added 2026-12-20.)
-- [ ] Rewrite the joint scan recipe around the verb that keeps a row fixed, and run it.
-  **Waits on WP-2341 / PR #2129**, which decides that verb. (Split from the task above,
-  2026-12-21.)
+- [x] Rewrite the joint scan recipe around the verb that keeps a row fixed, and run it.
+  The recipe is `guides/scan.md`, run by `examples/guides/scan.py`, and
+  `reference/joint.md` § Profile scan links it. (Split from the task above, 2026-12-21.)
+- [x] Issue #1649 item 1: `profile_interval` on a joint fit, behind the single fit's
+  search. (Added and done 2026-12-25.)
+- [x] Issue #2562: `refine_joint` takes `staged=` and drops it. Pass it on, find any other
+  public argument that is dropped, and add the test that sees one. (Added 2026-12-23.)
 
 ### The survey (2026-11-17)
 
@@ -137,15 +126,16 @@ rerun from stored values, `load_save_locals`), and the WO₃ protocol of
 
 **Declined**, each with its reason:
 
-- `set_vary`: a plan replaces the vary flags (WP-1208), so a joint fit frees through its
+- `set_vary` (*superseded 2026-12-23: WP-2341 gave a joint fit the verb*): a plan replaces the vary flags (WP-1208), so a joint fit frees through its
   plan's globs and keeps a row fixed through `hold` (#1205's ruling stays for this verb).
 - `run_stage`: `refit` is the cheaper shape for the restart task (one stage at the
   answer's window fraction) and a plan stage covers the rest (Non-goals).
 - A history (`checkout`, nodes): a Non-goal; `parameters()` carries `held` and `user`
   ties, and the stages carry `blocked_by_hold`, in its place.
-- `profile_interval`: the Goal names it, but no task does, and a joint profile refits the
+- `profile_interval` (*superseded 2026-12-25: built, #1649 item 1*): the Goal names it, but no task does, and a joint profile refits the
   whole stack per point. Filed as a follow-up issue.
-- `remove_variable`: a variable lives in every pattern's table, which cannot drop a row
+- `remove_variable` (*superseded 2026-12-25: built, with `untie` of a formula, #1649
+  item 2*): a variable lives in every pattern's table, which cannot drop a row
   without a rebuild; no task asks for it. The same limit makes `untie` refuse a formula
   tie (the follow-up issue covers both).
 - GSAS-II's "Copy flags" across patterns: a bare glob already reaches every pattern's
@@ -163,6 +153,125 @@ rerun from stored values, `load_save_locals`), and the WO₃ protocol of
 - WP-1325 (the joint path), WP-1435 (the hold), WP-1070 (user ties), WP-2081.
 
 ## Handover log
+
+- **2026-12-25 (a saved result's ranges)** — A joint fit restarted from a saved result now fits
+  each scan over the range that result records. It stopped and asked for the range before. By a
+  ghostshift runner, branch `leftovers-1225`.
+  - *Settled by Claude under the weights' own convention* (Rule 5, Convention): the restart already
+    reads the weights from the result, and `PatternResult.fit_range` has held the range since
+    schema 0.63. A bank's range is in no result, so a cut bank still asks. The caller's own
+    range wins, for the patterns of the axis it names.
+  - *Siblings.* Passing `tof_limits` alone to a mixed fit's restart dropped the scans' ranges, in
+    process too. A scan read again without its excluded regions was asked for a range the fit never
+    had, and the refusal now names the regions. A single fit restarts from its history, whose
+    state holds the range, and a series has no restart from a saved result.
+  - *Next.* Nothing here.
+
+- **2026-12-25 (the interval)** — A joint fit can now give the refined range of one parameter,
+  shared or a pattern's own. Issue #1649 item 1, by a ghostshift runner, on branch
+  `joint-interval-1225`, stacked on `joint-untie-1225` with `refit-scatter-1225` merged in.
+  - *Done.* One search serves both fits. `strategy/parameter_interval.py` asks the fit for its
+    tables, a trial, a refit and the statistics its threshold is scaled from, and
+    `JointRefinement` answers. A refit runs on the fit's own peak windows, σ and weights.
+    `profile_interval` takes `cancel=` on both fits.
+  - *Settled by Claude, with a blind check agreeing on all six.* The threshold is scaled by
+    χ²_red·f² of the weighted sum the solve minimises, as the joint esd is (Rule 5,
+    Convention). Since 2026-12-25 f is read on Δ/σ, without the weights, in both. The esd keeps its one scale. No diagnostic for unequal patterns, since each
+    pattern's χ²_red is on the result. A refit holds what the fit held (WP-2018 Q8). `node_id`
+    is `None`.
+  - *Measured* (Windows, Python 3.12, `[dev]`; `2103-measure/interval_coverage.py`, 100 seeds a
+    case). The 95 % interval held the truth for 97 % of interior rows with right σ, 99 % with the
+    X-ray σ halved, 97 % with that balanced by weights, and 94 % at weights (1, 4), where the
+    oxygen x fell to 87 %. With f read on Δ/σ (2026-12-25) the two weighted cases read 98 % and
+    92 %, the oxygen x 86 %. A width with its truth on the floor of 0: 99-100 %, and 99 % with
+    the truth one esd above it. Predicted by the sandwich and found, sd of (value − truth)/esd
+    for the oxygen x: 0.60 and 0.55 with the X-ray σ halved, 1.17 and 1.24 at weights (1, 4).
+    20 refits and 1.0-1.1 s for a two-sided interval, 14 parameters and 4000 points. A single
+    fit's two intervals are bit-identical to the base's.
+  - *Not built.* A joint fit computes no interval unasked beside a moment angle. That is Mike's.
+  - *Gates.* Joint, multi, comparison, interval, window, limits, bounds and example files with slow
+    rows: 1059 passed, 9 xfailed, 2 failed. Tree-wide, manual, audit, skill, QPA, moment and
+    rigid files, fast rows: 2783 passed, 69 skipped, 5 failed. All seven were fixed and passed on
+    a rerun. One was not this change's: `_lebail_at_cap` (`refit-scatter-1225`) had no row
+    in `joint.DIAGNOSTIC_SCOPES`, added here. Not run: the full suite. The printout is unchanged
+    against the base. Sphinx `-W -E`, ruff, Vale and CI's delta checks are clean.
+  - *Next.* Nothing here. Whether the joint esd should take a scale per parameter is written up
+    for Yue, with a pick of no change.
+
+- **2026-12-25** — A joint fit can now take back a formula tie and a named variable, as a
+  single fit can. Before, the caller had to build the fit again. Issue #1649 item 2, by a
+  ghostshift runner, on branch `joint-untie-1225`. Item 1, a joint profile interval, is open.
+  - *Done.* No table is rebuilt. `ParameterTable.remove_expression` drops the formula's block
+    and gives each follower (a cubic `b` and `c`) the tie it had, and `remove_parameter` drops
+    the variable's row. A fit after both equals, bit for bit, the fit of an object built
+    afresh at the same values
+    (`test_untie_releases_a_formula_and_the_symmetry_ties_come_back`).
+  - *Done.* An `untie` the column build refuses now puts every table back. A row set
+    `vary=False`, given a formula and released, can be freed again: the formula had left a
+    second hold on it that nothing cleared.
+  - *The joint fit's own refusal.* A variable that a parametric equation reads stays, since
+    the equation lasts as long as the fit.
+  - *Gates* (Windows, Python 3.12, `[dev]`, no jax or torch; the whole branch): joint, multi, tie,
+    variable, suggest, solver-bound and GSAS reader files with slow rows, 2766 passed, 195 skipped,
+    2 xfailed. Tree-wide, report, solver and Pawley files, fast rows: 4645 passed, 8 skipped, 1 xfailed
+    and 1 failed, the joint page 15 characters over its size cap. It was cut, and the manual, docs and
+    skill files then gave 381 passed, 1 skipped. The printout is unchanged against the stack.
+
+- **2026-12-23** — This WP is closed. Asking the one-call joint fit to refine everything at
+  once now does that. Before, it accepted the request and refined in stages without a word.
+  A test now fails if any public call takes an argument and never uses it, and this was the
+  only one. The manual has a guide to scanning one parameter of a joint fit: it shows how χ²
+  rises on each side of the answer, and so whether the quoted esd can be trusted. The old
+  recipe told the reader to stop at a rise of the wrong size. PR #2578, by a ghostshift
+  runner. It merged on 2026-12-24 through #2598.
+  - *Done.* `refine_joint` passes `staged=` to `fit` (issue #2562). Two tests failed on the
+    parent for the reason the issue gives: `test_staged_reaches_the_fit_through_every_one_call_form`
+    and `test_every_public_argument_is_read`. A value `staged` cannot take is now refused by
+    each one-call form before a model is compiled (`test_a_bad_staged_is_refused_before_any_work`).
+    The default `staged=None` is unchanged, so no call that left it out moves.
+  - *Done.* `set_vary` needed only a check. `JointRefinement.set_vary` came with PR #2464 and
+    its joint tests pass. `reference/joint.md` still said a joint fit has none. That sentence
+    is gone. The two faults the 2026-12-22 entry left (a hold on an equation's target, the
+    1σ rise) are closed too, the first by WP-2341 and the second here.
+  - *Done.* The scan is `guides/scan.md` with the script `examples/guides/scan.py`. It fixes
+    the row with `set_vary(path, False)`, then calls `set_values` and `refit(result=best)` at
+    each grid value. It is a guide because the reference page passed the manual's
+    50 000-character page cap with it. `JointRefinement.profile_interval`'s refusal names the
+    guide.
+  - *Measured* (Windows 11, worktree `.venv`, `[dev]`, Python 3.12). On the guide's X-ray and
+    neutron corundum pair, B(O) scanned at -2, -1, 0, 1 and 2 esd gives rises of 3.86, 1.00,
+    0, 0.97 and 3.99 in the unit χ²_red·f², f being `esd_inflation`. A parabola gives 4, 1,
+    0, 1, 4, so the scan and the esd agree.
+  - *Measured.* A restart moves a fit whose last stage moved its peaks. In that pair the
+    wavelength stage shifts the neutron peaks by 300 ppm inside frozen windows, and `refit`
+    then moves `pattern.1.instrument.profile.y` by 0.28 esd. A second wavelength stage, or a
+    correctly declared wavelength, brings the move to 0. So the 0.01 esd bar holds for a fit
+    whose windows stand where its peaks ended, and the guide starts its scan from a `refit`.
+  - *Not generalised.* The new test reads public functions, methods and constructors. It sees
+    an argument the body never names. It does not see one that is read and then not passed
+    on, or one in a private helper. `ruff --select ARG` lists 56 unread arguments in `src`,
+    and `staged` was the only one on a public call. An option a wrapper lacks altogether
+    (`refine_joint` has no `leave_one_out=`) raises `TypeError`, so it is no silent miss.
+  - *Settled by Claude.* The 1σ rise is χ²_red·f² and not 1, under Rule 5, *Convention*:
+    `Refinement.profile_interval` and the reported esds use it. The recipe is a guide and not
+    a reference section, under the manual's page cap.
+  - *Review.* `/code-review high --fix` found nothing in `src` and six points in the page, the
+    script and the tests, all taken. The page gained the reading for a fit with `weights`, the
+    row to scan when a row follows another, and the way back after a scan.
+  - *Checks.* The fast suite, on the branch with `main` `a3cef7741` merged: 21294 passed, 632
+    skipped, 36 xfailed, 0 failed. After it, `test_api_choices.py` began to derive the public
+    surface once for its three readers (the file went from 60 s to 19 s, 62 passed) and a later
+    `main` was merged, which touches only the HDF5 reader outside `docs/`. The suite was not
+    repeated. The five added cases cost 2.6 s with the surface derived.
+    The joint tests, slow rows included, with the acceptance command's files: 500 passed. The
+    manual, guide-script and docs tests with the touched files: 372 passed, 1 skipped. Ruff
+    and Vale report no error, and `tests.reader_output` exits 0. The full suite was not run
+    here. The shift lead starts the branch nightly.
+  - *Generality.* No heuristic added; `tests.audit_delta` shows no change.
+  - *Next.* Nothing here. Issue #1649 holds what is left: a joint profile interval, taking a
+    formula or a variable back, and the mirrored WO₃ run. PR #1622 documents `staged` on
+    `refine_joint` as "accepted and not passed on", which this makes false, so its owner
+    drops that text.
 
 - **2026-12-22** — A person who calls a single fit's verb that a joint fit does not have now
   reads what to do instead, for four of the five verbs. The manual no longer says a joint

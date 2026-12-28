@@ -370,19 +370,46 @@ def test_a_half_stated_two_theta_range_is_none_rather_than_half(tmp_path):
     assert histogram.two_theta_range is None
 
 
-def test_an_unnamed_profile_function_is_refused_rather_than_read_positionally(tmp_path):
+def test_an_unnamed_profile_function_leaves_its_coefficients_unnamed(tmp_path):
     """Function 4's coefficient list is "14 to 27 … S400, etc." in the manual.
 
     Reading it under function 2's names would put ``LX`` on a coefficient that
-    is ``ptec``, which is a plausible wrong width rather than an error.
+    is ``ptec``, which is a plausible wrong width rather than an error.  So the
+    numbers stand under their positions with no unit, and the read says so.
     """
     path = _exp(tmp_path, "fn4.EXP", *_MINIMAL,
                 _card(" EXPR  HTYP1", "  PXC"),
                 _card("HST  1 ICONS", "  1.540500  1.544300       0.0         0       0.5    0"),
                 _card("HAP1 1PRCF  ", "    4   14   0.01000    0NNNNNNNNNNNNNN"),
-                _card("HAP1 1PRCF 1", "   0.200000E+01   0.000000E+00   0.000000E+00   0.000000E+00"))
-    with pytest.raises(GsasExpError, match="profile function 4"):
-        read_gsas_exp(path)
+                *[_card(f"HAP1 1PRCF {k}", "   0.200000E+01" + "   0.000000E+00" * 3)
+                  for k in range(1, 5)])
+    diagnostics: list = []
+    model = read_gsas_exp(path, diagnostics=diagnostics)
+    terms = model.profile().terms
+    assert [t.name for t in terms] == [f"#{k}" for k in range(1, 15)]
+    assert terms[0].value == 2.0 and terms[0].degrees is None
+    assert "LX" not in model.profile().by_name()
+    assert any("profile function 4" in d.message for d in diagnostics)
+
+
+def test_a_default_set_the_phase_did_not_use_refuses_nothing(tmp_path):
+    """GSAS's own laboratory instrument file carries sets of functions 2, 3 and
+    4 and every ``.EXP`` made from it copies all three.  The phase used function
+    2, so the third is a set this read names no coefficient of."""
+    path = _exp(tmp_path, "sets.EXP", *_MINIMAL,
+                _card(" EXPR  HTYP1", "  PXC"),
+                _card("HST  1 ICONS", "  1.540500  1.544300       0.0         0       0.5    0"),
+                _card("HST  1PRCF1 ", "    4    2   0.00100"),
+                _card("HST  1PRCF11", "   0.200000E+01  -0.200000E+01"),
+                _card("HAP1 1PRCF  ", "    2    6   0.01000    0NNNNNN"),
+                _card("HAP1 1PRCF 1", "   0.200000E+01" + "   0.000000E+00" * 3),
+                _card("HAP1 1PRCF 2", "   0.000000E+00" * 2))
+    diagnostics: list = []
+    model = read_gsas_exp(path, diagnostics=diagnostics)
+    (default,) = model.histogram(1).default_profiles
+    assert [(t.name, t.value) for t in default.terms] == [("#1", 2.0), ("#2", -2.0)]
+    assert model.profile().by_name()["GU"].value == 2.0
+    assert not any("profile function" in d.message for d in diagnostics)
 
 
 def test_the_named_functions_all_have_a_unit_for_every_coefficient():
@@ -766,10 +793,10 @@ def test_the_displacement_is_the_one_value_a_exp_cannot_carry_exactly(tmp_path):
 
     (row,) = [d for d in diagnostics if d.code == "GSAS_EXP_VALUE_NARROWED"]
     assert row.level == "info"
-    assert "phases.0.atoms.0.biso" in row.where
+    assert "phases.0.atoms.Ca1.biso" in row.where
     # every other number in this phase fits its field, so only the two
     # displacements are named
-    assert row.where == ["phases.0.atoms.0.biso", "phases.0.atoms.1.biso"]
+    assert row.where == ["phases.0.atoms.Ca1.biso", "phases.0.atoms.F4.biso"]
 
 
 def test_two_phases_keep_their_own_records(tmp_path):
@@ -916,7 +943,7 @@ def test_a_flag_that_is_narrower_than_the_model_merges_and_says_so(tmp_path):
 
     (row,) = [d for d in diagnostics if d.code == "GSAS_EXP_REFINE_FLAG_MERGED"]
     assert row.level == "warning"
-    assert row.where == ["phases.0.cell", "phases.0.atoms.0.xyz"]
+    assert row.where == ["phases.0.cell", "phases.0.atoms.Ca1.xyz"]
     built = back.phases[0]
     # WP-2341 B2: the reader carries the file's flag again
     assert built.cell.alpha.vary is None
@@ -1209,6 +1236,18 @@ def test_an_overflowed_optional_field_is_absent_and_reported(tmp_path, key,
     assert not [d for d in _diagnostics(FAP) if d.code == "GSAS_FIELD_OVERFLOW"]
 
 
+def test_an_overflowed_displacement_reads_as_zero_and_is_reported(tmp_path):
+    """The case the warning is for: a U of asterisks comes back as 0, a number
+    the file could have stated."""
+    path = _fap_with(tmp_path, "overflow.EXP", "CRS1  AT  1B", 0, 10)
+    diagnostics: list = []
+    model = read_gsas_exp(path, diagnostics=diagnostics)
+    assert model.phases[0].atoms[0].uiso == 0.0
+    assert read_gsas_exp(FAP).phases[0].atoms[0].uiso > 0.0
+    (d,) = [d for d in diagnostics if d.code == "GSAS_FIELD_OVERFLOW"]
+    assert d.where == ["CRS1  AT  1B"]
+
+
 def _diagnostics(path):
     out: list = []
     read_gsas_exp(path, diagnostics=out)
@@ -1300,7 +1339,7 @@ def test_a_digitless_ion_is_written_as_the_atom_rietx_computes(
     said = [d for d in diagnostics
             if d.code == "GSAS_EXP_SPECIES_WRITTEN_NEUTRAL"]
     assert [d.where for d in said] == (
-        [["phases.0.atoms.0.species"]] if named else [])
+        [["phases.0.atoms.A1.species"]] if named else [])
 
 
 @pytest.mark.parametrize("species, element", [("Cval", "C"), ("Siva", "Si")])

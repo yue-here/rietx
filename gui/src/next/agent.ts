@@ -1,6 +1,7 @@
 /** The words and the order of the agent panel's one list (WP-2392, WP-2398). */
 
 import { METHOD_WORDS, type PhaseMethod } from "../lib/method";
+import { phasesNamed } from "../lib/paramtree";
 import { isBehind, LEFT, rwpText, stepName, type HistoryNode } from "./history";
 
 export type AgentMode = "approval" | "auto";
@@ -63,9 +64,11 @@ export interface Turn {
   reason?: string | null;
 }
 
-/** A note of the person's. `after` is how many steps there were. */
+/** A note of the person's. `after` is how many steps there were, and `seq`
+ *  its place among the notes and the agent's rows. */
 export interface Note {
   id: number;
+  seq: number;
   after: number;
   text: string;
   two_theta: [number, number] | null;
@@ -75,6 +78,7 @@ export interface Note {
 /** Work of the agent's that added no step. */
 export interface Row {
   id: number;
+  seq: number;
   after: number;
   kind: "no_proposal" | "fit";
   /** what closed the try, or what the agent called its work as the fit ended */
@@ -113,7 +117,9 @@ export interface Agent {
   /** why auto did not take one of them: a key of the server's `WAITING` */
   held: Record<string, string>;
   /** the proposal the person's fit stands at, and the step to go back to */
-  taken: { node: string; from: string; why: string } | null;
+  taken: { node: string; from: string; why: string;
+           /** the calls that keep the settings a plain `checkout` would change */
+           kept?: string[] } | null;
   attached: boolean;
   agent: Doing;
   notes: Note[];
@@ -183,15 +189,17 @@ export type Item =
   | { key: string; rows: Row[] };
 
 /** Every row, oldest first. A step's time is kept to the second, so a note
- *  takes its place by how many steps there were when it was written. Fits the
- *  agent made one after another, under one name, are one row. */
+ *  takes its place by how many steps there were when it was written, and the
+ *  notes and agent's rows with no step between them stand as they happened.
+ *  Fits the agent made one after another, under one name, are one row. */
 export function feed(turns: readonly Turn[], notes: readonly Note[], rows: readonly Row[]): Item[] {
-  const placed: { at: number; kind: number; id: number; item: Item }[] = [
-    ...turns.map((turn) => ({ at: turn.index, kind: 2, id: 0, item: { key: `t${turn.id}`, turn } })),
-    ...notes.map((note) => ({ at: note.after, kind: 0, id: note.id, item: { key: `n${note.id}`, note } })),
-    ...rows.map((row) => ({ at: row.after, kind: 1, id: row.id, item: { key: `r${row.id}`, rows: [row] } })),
+  const placed: { at: number; seq: number; item: Item }[] = [
+    // a step made after them comes below them all
+    ...turns.map((turn) => ({ at: turn.index, seq: Infinity, item: { key: `t${turn.id}`, turn } })),
+    ...notes.map((note) => ({ at: note.after, seq: note.seq, item: { key: `n${note.id}`, note } })),
+    ...rows.map((row) => ({ at: row.after, seq: row.seq, item: { key: `r${row.id}`, rows: [row] } })),
   ];
-  placed.sort((a, b) => a.at - b.at || a.kind - b.kind || a.id - b.id);
+  placed.sort((a, b) => a.at - b.at || (a.seq < b.seq ? -1 : a.seq > b.seq ? 1 : 0));
   const out: Item[] = [];
   for (const { item } of placed) {
     const last = out[out.length - 1];
@@ -268,7 +276,7 @@ export function changes(t: Turn): string[] {
   const one = methods.length === t.n_phases && new Set(methods.map(([, m]) => m)).size === 1;
   for (const [name, m] of one ? methods.slice(0, 1) : methods) {
     const how = m === "extracted" ? "with its extracted intensities" : `by ${METHOD_WORDS[m]}`;
-    out.push(`Fits ${one ? "" : `${name} `}${how}`);
+    out.push(`Fits ${one ? "" : `${phasesNamed([name])} `}${how}`);
   }
   if (t.released.length) out.push(`Releases your hold on ${t.released.join(", ")}`);
   return out;
@@ -313,7 +321,7 @@ export function doingText(attached: boolean, doing: Doing | null, live: Live | n
   if (live) return "Agent is fitting";
   if (!attached || !doing) return "No agent yet";
   const words = { working: "Agent is working", read: `Agent has read ${HEARD[doing.heard ?? "note"]}`,
-                  waiting: "Agent is waiting for you", away: "Agent is not listening" }[doing.state];
+                  waiting: "Agent is waiting for you", away: "Agent checks notes when you message it" }[doing.state];
   const age = now ? heardAge(doing, now) : "";
   return age ? `${words}, ${age}` : words;
 }

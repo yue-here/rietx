@@ -1,6 +1,6 @@
 # WP-2417 — History in the right-hand panel, and an offer accepted after all
 
-Milestone: agent-access · Status: 🔄 2026-12-23 — one History tab built and in review; its three names are the maintainer's to confirm (§ For the maintainer)
+Milestone: agent-access · Status: 🔄 2026-12-23 — one History tab built, approved by the maintainer on 2026-12-28, and in PR #2593
 Depends on: 2401
 
 ## Goal
@@ -69,8 +69,10 @@ is in `docs/practice.md` § Showing a history with many branches.
 - **A row's words wrap and its right end does not move.** Rwp, Compare and Restore stand in one
   place in every row. A note runs under its step in at most three lines. Where the tab is narrow,
   the two buttons take a second line at the same right edge.
-- **A click opens a row in place**, with its whole note, its facts, and Make current and
-  Compare values… as buttons. Both were in a right-click menu only.
+- **A click opens a row in place**, with its whole note, its facts, and Compare values… as a
+  button. It was in a right-click menu only.
+- **Restore goes back to a step whole**, on every row and the first one too. WP-2140 made it so on
+  main, by the maintainer's rulings of 2026-12-24 and 2026-12-26, and dropped Make current.
 - **An offer keeps Compare and Accept** after a decline or a Go back. Once the person's fit has
   moved on, a line says: "Accepting goes to this proposal's own fit. Your later steps stay in
   History." The agent reads the new answer from `wait_for_reply()`.
@@ -121,20 +123,35 @@ return to an earlier one, and a second run.
 
 | Where a person had to hunt | Now |
 |---|---|
-| Make current was in a right-click menu only | a button in the opened row |
+| Make current was in a right-click menu only | Restore does its work, in every row (WP-2140) |
 | An answered offer had no buttons | fixed |
-| Restore puts its values into Parameters as pending edits, on a tab out of sight | the list says how many edits wait and that Apply or Refine sets them |
+| Restore put its values into Parameters as pending edits, on a tab out of sight | Restore goes back to the step at once (WP-2140) |
 | A long history opened at its first step, with the current one out of view | it opens at the current step, and follows it while it is in view |
 | The Agent tab gave a run's title, History its steps, and neither named the other | one tab |
 | Compare holds two fits, so three are compared by switching between them | **open**: the Table, sorted by Rwp, is all that shows three at once |
 | "Not refined. No stage of the plan frees …, which is ticked" is cut off in the status bar after a return to a step whose ticks the plan does not free | **open**: seen at 1440 px, where the way out is the part that is cut |
-| Compare and Restore stand side by side, and only the tooltip says that Restore changes nothing yet | **open**: Restore is the first GUI's word |
 
-## For the maintainer
+### The maintainer's ruling on the views
 
-**The names Timeline, Graph and Table.** History is his own word, and the three views' names are
-not. Pictures of each view are on
-[the review page](https://github.com/yue-here/rietx-review/blob/ae5401c9a007b03dd879b4396a75cc6f21ea26b4/2417/README.md).
+[The review page](https://github.com/yue-here/rietx-review/blob/ae5401c9a007b03dd879b4396a75cc6f21ea26b4/2417/README.md)
+asked whether the folded Graph can be read, and whether Timeline, Graph and Table are the right
+names. He answered on 2026-12-28: "history tab is fine". Claude reads that as a yes to both.
+
+### Two faults the maintainer met on 2026-12-28
+
+He tried the add-on with a project of his own, and sent a picture.
+
+| What he saw | Cause | Now |
+|---|---|---|
+| His notes stood above two checks the agent had made before them | A check adds no step. With no step between a note and a check, every note went above every check | Notes and the agent's rows carry one shared count, `seq`, and stand in the order they happened, in Timeline and Graph. The Table shows neither |
+| The line said "Agent has read your note" over a note still marked `sent` | The state was of the last thing the agent read | The state is `read` only while no newer note waits |
+
+The messages live in the window's memory only, so no stored format changes. Fits the agent made one
+after another under one name are still one row, which stands where the first of them does.
+
+He also asked for other words than "Agent is not listening", which say when a note is picked up. The
+line is now "Agent checks notes when you message it". The wording is Claude's, at his request. It
+takes two lines at 382 px, at all three text sizes.
 
 ## Settled by Claude
 
@@ -167,7 +184,9 @@ Comparing three fits at once. The status bar's cut.
 - [x] The one-tab prototype, drawn and kept out of the branch
 - [x] The maintainer's answer on one tab or two
 - [x] One History tab with Timeline, Graph and Table, tried on a history of 60 steps
-- [ ] The maintainer's word on the three names
+- [x] The maintainer's word on the three names
+- [x] Notes and checks in the order they happened, and a line that speaks of the newest note
+- [x] Main's Restore, kept settings and printed calls brought into the one tab
 
 ## Acceptance
 
@@ -177,6 +196,28 @@ npm --prefix gui test && npm --prefix gui run check
 ```
 
 ## Handover log
+
+- **2026-12-28 (ready)** — The maintainer has approved the tab, and two faults he met in it are fixed.
+  PR #2593 is ready to merge. It replaces #2575, and #2537 is already in main.
+
+  *Done.* Main at `fab5fd156` is merged in. What main gained in the same files is kept: a Restore that
+  goes back to a step whole, the settings an answer keeps, and the printed calls. Notes and checks
+  stand in the order they happened, and the agent's line speaks of the newest note, in new words.
+  The manual's four pictures of History are retaken, since the first row has a Restore now.
+
+  *Measured* (`[dev]` venv plus playwright, Windows x86-64, Python 3.12, with another session's suite
+  on the machine for part of it): vitest 1385 passed; `svelte-check` 0 errors; the GUI's other Python
+  files with the audit, docs, manual and portability files, 1190 passed and 1 skipped; the browser files that reach History, the agent, undo or proposals, 257 passed, 10 skipped and 5 failed. The 5 were three cases of the old Restore and a missing import in the tests, and with those fixed the six files concerned gave 79 passed.
+  The manual built with warnings as errors. No full suite has run.
+
+  *Gotchas.* Two messages with no step between them are ordered by `seq`, never by `id`: a note's `id` is
+  its place in the list the agent reads from, and a row's is counted apart. A fit of the agent's that
+  has ended is given its row before a note is sent, or the row would come after the note. The state `away` can
+  follow `waiting` by a few seconds (`WAIT_GRACE`), so a browser test of the new words waits for it.
+
+  *Not done.* The status bar's cut, and comparing three fits at once (§ A first walk through it).
+
+  *Next.* The merge.
 
 - **2026-12-23 (one tab)** — History is one tab with three views, on the maintainer's answer. The work
   is in draft PR #2593, which replaces #2575, holds its commits and sits on #2537.

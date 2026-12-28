@@ -26,19 +26,19 @@ Each `Diagnostic` has a level, a code, a message with the numbers behind it, the
 Layer 0 makes no assumption about the model being right.
 It gives the agreement indices and the cumulative χ² along the pattern, whose steep stretches show where the misfit lies (David 2004).
 It cuts the pattern into regions around peak clusters and ranks them by their share of χ².
-It lists observed peaks no calculated reflection accounts for, and calculated reflections with no observed peak.
-An observed peak must stand {{ LAYER0_PEAK_SIGMA }} esds above the calculated curve to be listed.
-Each listed observed peak also says whether it sits on the flank of a calculated peak, with no valley as deep as {{ LAYER0_PEAK_SIGMA }} esds between them.
+It lists the peaks of the difference curve, above it and below, largest first.
+A peak must stand {{ LAYER0_PEAK_SIGMA }} esds from the calculated curve, and as far beyond the residual on both its sides, to be listed.
+Each entry names the nearest calculated reflection and says how many of its widths away the peak lies.
+Each peak above the curve also says whether it sits on the flank of a calculated peak, with no valley as deep as {{ LAYER0_PEAK_SIGMA }} esds between them.
 The data do not resolve such a shoulder from its peak, and five causes leave one: a misfit of the peak's shape, an unmodelled Kα2 line, a symmetry lower than the model's, a class of lines drawn narrower than it is, and a foreign line.
 A class drawn too narrow leaves a lobe on both sides of each line of that class and on no other line.
 Magnetic satellites of a structure with a short correlation length are the published physical case (Rodríguez-Carvajal 1993).
 The entry carries the evidence that separates them, and a line of a measured blank counts as a calculated peak.
-Layer 2 suggests an impurity phase only for a peak above {{ IMPURITY_SIGMA }} esds that the data resolve from every calculated peak.
 
 Layer 0 can say where the misfit is and how much of χ² it carries.
 It cannot say why.
-Its unmatched-peak list has one entry per local maximum of the residual.
-A broad unindexed feature can give several entries, so the length of the list is not a count of peaks.
+Its list of residual peaks holds what a reader of the difference curve would look at, and names no entry as foreign.
+A broad feature can give several entries, so the length of the list is not a count of missing peaks.
 
 ## Layer 1: what the misfit looks like
 
@@ -62,8 +62,11 @@ It also abstains when the misfitting regions carry more than {{ MATURITY_MIN_MIS
 `FitReport.abstained_kind` says which case applies:
 
 - `immature`, an Rwp above the limit;
-- `unreadable`, most failing regions too far off for a first-order description;
-- `resolution_limited`, most failing regions with shapes the data cannot tell apart, which is not evidence that the model is wrong.
+- `unreadable`, too little of the misfit in regions that pass the checks.
+
+`RegionAttribution.gate_failures` says which check each region failed.
+Shifts too large for a first-order description go with a wrong cell or a large zero error.
+On broad overlapped peaks the data cannot tell the shapes apart, and that is not evidence that the model is wrong.
 
 ### Trends across the pattern
 
@@ -77,14 +80,16 @@ The shapes on offer depend on the geometry, so a capillary fit is never offered 
 ## Layer 2: what to change
 
 Layer 2 turns the readings into `SuggestedAction` objects.
-Each has a kind, a confidence between 0 and 1, the reasoning, and the parameters it would free.
+Each has a kind, the reasoning, and the parameters it would free.
+The list follows the share of χ² behind each reading, largest first.
+Axial asymmetry comes after the rest, because its evidence has no such share.
 When the evidence fits more than one kind, the action lists the alternatives.
 Most kinds free parameters in a new stage.
-One asks for the cell to be re-indexed, and the rest are advice: add an impurity phase, make the background more flexible or less, or collect better data.
+One kind is only ever an alternative, making the background more flexible.
 
 A suggestion changes nothing by itself.
 `rietx.report.predict_then_verify` tries one on a branch of the refinement and accepts it if χ² falls by more than 1 %.
-The working state stays where it was.
+Your refinement keeps its own fit either way, and an accepted outcome names the call that makes the change.
 
 Whether a freed parameter is worth its place is a separate question.
 rietx answers it with the change in the Bayesian information criterion (BIC), which weighs the fall in χ² against the extra parameter.
@@ -117,7 +122,7 @@ Each row names the passage that explains the check, and does not repeat it.
 | A broad feature under the peaks belongs to no phase | [Humps](parameters.md#humps) |
 | A peak no phase accounts for | [Layer 0](#layer-0-where-the-misfit-is), and [Monochromator harmonics](../reference/instrument.md#monochromator-harmonics) for a beam that carries λ/n |
 | Low-angle reflections are too strong in a framework with pores | [Disordered content in the pores of a framework](parameters.md#disordered-content-in-the-pores-of-a-framework) |
-| Some reflections are too strong and others too weak, by hkl | [Why parameters correlate](correlations.md#why-parameters-correlate), where preferred orientation and occupancy trade |
+| Some reflections are too strong and others too weak, by hkl | [How to correct for preferred orientation](../guides/preferred_orientation.md), and [Why parameters correlate](correlations.md#why-parameters-correlate), where preferred orientation and occupancy trade |
 | The correlation between two parameters is close to 1 | [What rietx reports](correlations.md#what-rietx-reports) and [What to do about a correlation](correlations.md#what-to-do-about-a-correlation) |
 | A parameter has no esd | [Why a direction the data do not move has no esd](correlations.md#why-a-direction-the-data-do-not-move-has-no-esd) |
 | A parameter ended on its bound | [Parameters on a bound](correlations.md#parameters-on-a-bound) and [How to quote a parameter that ended on its bound](../guides/interval.md) |

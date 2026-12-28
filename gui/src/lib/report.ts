@@ -18,7 +18,8 @@ import { num } from "./table";
 export interface Region {
   two_theta_lo: number;
   two_theta_hi: number;
-  local_rwp: number;
+  /** `null` where every count in the region is zero */
+  local_rwp: number | null;
   chi2_share: number;
   max_abs_delta_over_sigma: number;
   n_reflections: number;
@@ -54,7 +55,6 @@ export interface GateFailure {
 
 export interface Suggestion {
   kind: string;
-  confidence: number;
   rationale: string;
   parameter_paths: string[];
   expected_delta_chi2: number | null;
@@ -66,7 +66,7 @@ export interface Suggestion {
 /** One entry of `GET /api/report`'s `apply` arm — the server's own judgement. */
 export interface ApplyArm {
   kind: string;
-  how: "stage" | "index" | "advice";
+  how: "stage" | "advice";
   note: string;
   can_apply: boolean;
   refusal: string;
@@ -78,20 +78,18 @@ export interface ApplyArm {
 export interface Row {
   action: Suggestion;
   arm: ApplyArm | null;
-  /** confidence band, for the colour — three bands, not a gradient */
-  tone: "high" | "medium" | "low";
 }
 
 /**
  * Suggestions in the order a panel should list them, paired with their arm.
  *
- * The pairing is **positional**, because that is how the server sends it: a kind
- * is not a unique key (two textured phases emit two
- * `refine_preferred_orientation` actions), so keying by kind here would attach one
- * phase's applicability to the other phase's button.
+ * The pairing is **positional**, because that is how the server sends it: nothing
+ * makes a kind unique in the list, so keying by kind here could attach one
+ * phase's applicability to another phase's button.
  *
  * Order: what you can act on, then what the engine vetoed, then what is only
- * advice — and within each group by confidence.  A vetoed action is never dropped:
+ * advice — and within each group the report's own order, by the share of χ²
+ * behind each.  A vetoed action is never dropped:
  * the veto *is* the reasoning, and hiding it would leave the panel implying the
  * report saw nothing (Layer 2's rule, one level up).
  */
@@ -100,25 +98,8 @@ export function actionRows(actions: readonly Suggestion[],
   const rank = (row: Row) =>
     row.arm?.can_apply ? 0 : row.action.vetoed_by ? 1 : 2;
   return actions
-    .map((action, i) => ({
-      action,
-      arm: arms[i] ?? null,
-      tone: confidenceTone(num(action.confidence)),
-    }))
-    .sort((a, b) => rank(a) - rank(b) || num(b.action.confidence) - num(a.action.confidence));
-}
-
-/** Three bands rather than a continuous colour ramp.
- *
- * The thresholds are the report's own vocabulary, not taste: Layer 2 caps a
- * non-separable attribution's confidence at 0.3 and a texture action with an
- * unresolved axis at 0.4, so everything below 0.4 is something the report is
- * explicitly declining to call, and drawing it in the same green as a 0.9 would
- * erase that. */
-export function confidenceTone(confidence: number): "high" | "medium" | "low" {
-  if (!(confidence > 0)) return "low";
-  if (confidence >= 0.6) return "high";
-  return confidence >= 0.4 ? "medium" : "low";
+    .map((action, i) => ({ action, arm: arms[i] ?? null }))
+    .sort((a, b) => rank(a) - rank(b));
 }
 
 /**
@@ -152,11 +133,8 @@ export interface Headline {
   gated: string;
   /** the gates that refused, worst first, as `name ×n` */
   refusedBy: string[];
-  /** observed peaks with no calculated tick — an impurity, or a wrong cell */
-  unindexed: number;
-  /** calculated peaks with no observed intensity — the opposite diagnosis, and
-   *  the one a mispositioned model produces at *every* peak */
-  unobserved: number;
+  /** how many peaks of the difference curve the report lists, above and below */
+  residualPeaks: number;
   /** null when Layer 1 spoke; the reason when it abstained */
   abstained: string | null;
   /** the *report-level* predicted Δχ², or null — see `predictionNote` */
@@ -170,14 +148,6 @@ export interface Headline {
  * "eleven regions failed the validity radius" and "eleven regions failed
  * significance" mean opposite things: the first says the model is far enough off
  * that linearising is wrong, the second says there is nothing there to attribute.
- *
- * The two `unmatched` kinds are counted **separately** for the same reason, and
- * this one was found by looking at a real report rather than a fixture: a single
- * "15 unindexed" badge sat beside a summary reading "0 unmatched observed peak(s)"
- * on a fit whose cell was 0.0005 Å off.  All fifteen were `unmatched_calc` —
- * calculated peaks with no observed intensity, which is what a *mispositioned*
- * model produces at every peak — and calling them unindexed would point a user at
- * an impurity that is not there.
  */
 export function headline(report: any): Headline {
   const attribution: Attribution[] = report?.attribution ?? [];
@@ -190,7 +160,6 @@ export function headline(report: any): Headline {
   const predicted = (report?.suggested_actions ?? [])
     .map((a: Suggestion) => a.expected_delta_chi2)
     .find((v: number | null) => v !== null && v !== undefined);
-  const unmatched: Array<{ kind: string }> = report?.unmatched ?? [];
   return {
     rwp: num(report?.rwp),
     gof: num(report?.gof),
@@ -198,8 +167,7 @@ export function headline(report: any): Headline {
     refusedBy: [...counts.entries()]
       .sort((a, b) => b[1] - a[1])
       .map(([name, n]) => `${name} ×${n}`),
-    unindexed: unmatched.filter((u) => u.kind === "unmatched_obs").length,
-    unobserved: unmatched.filter((u) => u.kind === "unmatched_calc").length,
+    residualPeaks: (report?.residual_peaks ?? []).length,
     abstained: report?.abstained_reason ?? null,
     predicted: predicted === undefined ? null : num(predicted),
   };

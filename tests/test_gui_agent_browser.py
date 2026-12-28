@@ -6,7 +6,7 @@ under an edit just typed; a way back that lands elsewhere; a control that moves
 when a proposal arrives; a curve nobody can tell from the last fit; a note that
 says the agent looks at a range when the person looks at everything.
 
-Skips without playwright, as every browser file does, so CI never runs it.
+Skips without playwright, as every browser file does.
 """
 
 from __future__ import annotations
@@ -339,7 +339,7 @@ def test_a_note_is_sent_read_and_answered_with_a_title(window):
     expect(page.locator(".atop .doing")).to_have_text("Agent is waiting for you")
     wait.join()
     # with no event to say so
-    expect(page.locator(".atop .doing")).to_have_text("Agent is not listening", timeout=12000)
+    expect(page.locator(".atop .doing")).to_have_text("Agent checks notes when you message it", timeout=12000)
     # a zoom goes with the note, and the notes stay in the order written
     over = page.locator("section.graphs .u-over").first.bounding_box()
     y = over["y"] + over["height"] / 2
@@ -563,6 +563,71 @@ def test_a_waiting_row_scrolled_out_of_view_is_said_on_the_status_bar(window, he
     assert page.evaluate(ANSWERS)["inside"]
 
 
+@pytest.mark.parametrize("view", ["Timeline", "Graph"])
+def test_checks_and_notes_stand_in_the_order_they_happened(window, view):
+    """Two notes stood above two checks made before them, and the line said
+    "Agent has read your note" over one still marked "sent" (2026-12-28). A
+    check adds no step, so no step separates the four. The Table has steps alone."""
+    session, state, page = window
+    live = attach(state_dir=state)
+    _tab(page)
+    page.get_by_role("group", name="History view").get_by_role("button", name=view, exact=True).click()
+    box, doing = page.get_by_label("Note to the agent"), page.locator(".atop .doing")
+    says = page.locator(".feed .says .words")
+
+    def send(text: str) -> None:
+        box.click()
+        page.keyboard.type(text)
+        page.keyboard.press("Enter")
+        expect(says.filter(has_text=text)).to_have_count(1)
+
+    want = []
+    for k in range(2):
+        live.finish_without_proposal(f"Check {k}")
+        send(f"note {k}")
+        want += [f"Check {k}", f"note {k}"]
+        expect(says).to_have_text(want)
+        if not k:
+            assert [r.text for r in live.wait_for_reply(1)] == ["note 0"]
+            expect(doing).to_have_text("Agent has read your note")
+    # for a few seconds after a wait it may be about to wait again (`WAIT_GRACE`)
+    expect(doing).to_have_text("Agent checks notes when you message it", timeout=12000)
+    marks = page.locator(".feed [data-note] .state")
+    expect(marks).to_have_text(["read", "sent"])
+    page.reload()
+    page.wait_for_selector(".hview", state="attached")
+    _tab(page)
+    expect(says).to_have_text(want)
+    live.wait_for_reply(1)
+    expect(marks).to_have_text(["read", "read"])
+    expect(doing).to_have_text("Agent has read your note")
+
+
+@pytest.mark.parametrize("density", ["reading", "default", "compact"])
+@pytest.mark.parametrize("width", [1440, 382])
+def test_the_agents_line_is_whole_beside_the_mode(window, width, density):
+    """The longest state wraps where the panel is narrow, and is never cut."""
+    session, state, page = window
+    session.settings_patch({"ui": {"density": density}})
+    page.reload()
+    page.wait_for_selector(".hview", state="attached")
+    page.set_viewport_size({"width": width, "height": 1000})
+    attach(state_dir=state)
+    _tab(page)
+    doing = page.locator(".atop .doing")
+    expect(doing).to_have_text("Agent checks notes when you message it")
+    _frames(page)
+    got = page.evaluate("""() => { const e = document.querySelector('.atop .doing');
+      const r = document.createRange(); r.selectNodeContents(e);
+      const ink = r.getBoundingClientRect(), bar = document.querySelector('.atop').getBoundingClientRect();
+      const mode = document.querySelector('.atop .mode').getBoundingClientRect();
+      const list = document.querySelector('.hwrap').getBoundingClientRect();
+      return {gap: mode.left - ink.right, left: ink.left, top: ink.top - bar.top, below: bar.bottom - ink.bottom,
+              mode: mode.right, list: list.top - bar.bottom}; }""")
+    assert got["gap"] >= 0 and got["left"] >= 0 and got["mode"] <= width, got
+    assert got["top"] >= 0 and got["below"] >= 0 and got["list"] >= -0.5, got
+
+
 def test_the_head_adds_the_age_of_its_words_after_a_minute(window):
     """`gui/STYLE.md` § Layout and panels: the agent's line keeps its words
     and adds their age after a minute without news (WP-2409). The page counts
@@ -620,10 +685,10 @@ def test_an_agent_reads_the_zoom_and_the_row_the_person_has(window):
     lo, hi = _view_is(state, graph="pattern", two_theta=any).two_theta
     assert 30 < lo < hi < 100
 
-    atom = page.locator("tr[data-atom='phases.0.atoms.0']")
+    atom = page.locator("tr[data-atom='phases.0.atoms.CA1']")
     atom.locator("td").nth(2).click()  # its Wyckoff letter, which is no control
     expect(atom).to_have_attribute("aria-selected", "true")
-    _view_is(state, two_theta=(lo, hi), selected=["phases.0.atoms.0"])
+    _view_is(state, two_theta=(lo, hi), selected=["phases.0.atoms.CA1"])
     # the person goes to their agent's window to ask about it
     cdp = page.context.new_cdp_session(page)
     cdp.send("Emulation.setFocusEmulationEnabled", {"enabled": False})
@@ -631,7 +696,7 @@ def test_an_agent_reads_the_zoom_and_the_row_the_person_has(window):
     other.bring_to_front()
     page.wait_for_function("!document.hasFocus()")
     time.sleep(0.6)  # past the page's own wait, so a cleared row would be told
-    _view_is(state, selected=["phases.0.atoms.0"])
+    _view_is(state, selected=["phases.0.atoms.CA1"])
     expect(atom).to_have_attribute("aria-selected", "true")
     other.close()
     page.bring_to_front()
@@ -680,7 +745,7 @@ def test_an_agent_reads_the_atom_the_point_and_the_peak_picked_on_a_graph(window
     assert bar.count(), "no atom under any click"
     atom, = _view_is(state, graph="structure", selected=any).selected
     assert atom.startswith("phases.0.atoms.") and f"{atom}.x" in paths
-    label = session.project.refinement.structure.phases[0].atoms[int(atom.split(".")[-1])].label
+    label = atom.split(".")[-1]
     assert label in bar.inner_text()
 
     page.locator("button.mbtn.wf").click()
@@ -709,8 +774,7 @@ def test_a_selection_an_undo_removes_is_not_told(window):
     session, state, page = window
     _fit_on_screen(session, page)
     page.get_by_role("tab", name="Parameters", exact=True).click()
-    n = len(session.project.refinement.structure.phases[0].atoms)
-    new = f"phases.0.atoms.{n}"
+    new = "phases.0.atoms.O9"
     page.get_by_role("button", name="fluorapatite actions", exact=True).click()
     page.get_by_role("menuitem", name="Add atom").click()
     form = page.locator('form[aria-label="Add an atom"]')
@@ -737,7 +801,7 @@ def test_a_selected_atom_an_agent_removes_meanwhile_is_not_told(window):
     _choose(page, "Auto")
     page.get_by_role("tab", name="Parameters", exact=True).click()
     atoms = session.project.refinement.structure.phases[0].atoms
-    last = f"phases.0.atoms.{len(atoms) - 1}"
+    last = f"phases.0.atoms.{atoms[-1].label}"
     row = page.locator(f"tr[data-atom='{last}']")
     row.locator("td").nth(2).click()
     _view_is(state, selected=[last])
@@ -763,14 +827,14 @@ def test_the_person_sees_what_the_agent_sees_and_withholds_it(window):
     session, state, page = window
     _fit_on_screen(session, page)
     _drag(page, 0.3, 0.5)
-    rows = [page.locator(f"tr[data-atom='phases.0.atoms.{k}']") for k in (0, 1)]
     labels = [a.label for a in session.project.refinement.structure.phases[0].atoms]
+    rows = [page.locator(f"tr[data-atom='phases.0.atoms.{label}']") for label in labels[:2]]
     rows[0].locator("td").nth(2).click()
     line = page.locator("footer .sees .words")
     time.sleep(0.6)  # past the page's own wait
     expect(line).to_have_count(0)  # no agent is attached
 
-    lo, hi = _view_is(state, selected=["phases.0.atoms.0"]).two_theta
+    lo, hi = _view_is(state, selected=["phases.0.atoms.CA1"]).two_theta
     zoom = f"{lo:.1f}–{hi:.1f}° 2θ"
     expect(line).to_have_text(f"Agent sees: {zoom}, atom {labels[0]}")
     keep = page.get_by_role("button", name="Withhold from the agent")
@@ -788,7 +852,7 @@ def test_the_person_sees_what_the_agent_sees_and_withholds_it(window):
     rows[0].locator("td").nth(2).click()
     _view_is(state, selected=None)
     rows[1].locator("td").nth(2).click()
-    _view_is(state, two_theta=None, selected=["phases.0.atoms.1"])
+    _view_is(state, two_theta=None, selected=["phases.0.atoms.CA2"])
     expect(line).to_have_text(f"Agent sees: atom {labels[1]}, range withheld")
 
     # a narrow bar shortens the words and keeps the × whole

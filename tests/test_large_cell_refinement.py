@@ -124,12 +124,12 @@ def tie_co_sited(ref: rx.Refinement, phase_index: int = 0) -> int:
     paths = {row.path for row in ref.parameters()}
     made = 0
     for j, i in co_sited(phase):
-        src = f"phases.{phase_index}.atoms.{i}."
+        src = f"phases.{phase_index}.atoms.{phase.atoms[i].label}."
         for path in sorted(p for p in paths if p.startswith(src + "dof.")):
             suffix = path[len(src):]
-            ref.tie(f"phases.{phase_index}.atoms.{j}.{suffix}", path)
+            ref.tie(f"phases.{phase_index}.atoms.{phase.atoms[j].label}.{suffix}", path)
             made += 1
-        ref.tie(f"phases.{phase_index}.atoms.{j}.biso", src + "biso")
+        ref.tie(f"phases.{phase_index}.atoms.{phase.atoms[j].label}.biso", src + "biso")
         made += 1
     return made
 
@@ -344,10 +344,11 @@ def test_a_large_cell_rietveld_fit_recovers_its_coordinates(cif, scale, two_thet
     true_xyz = _coordinates(rx.Structure(phases=[truth]))
     fit_xyz = _coordinates(ref.structure)
     z_fit = []
+    labels = [a.label for a in ref.structure.phases[0].atoms]
     for row in result.parameters:
         parts = row.path.split(".")
         if len(parts) == 5 and parts[2] == "atoms" and parts[4] in "xyz" and row.stderr:
-            j, k = int(parts[3]), "xyz".index(parts[4])
+            j, k = labels.index(parts[3]), "xyz".index(parts[4])
             assert fit_xyz[j, k] == pytest.approx(row.value)
             z_fit.append((row.value - true_xyz[j, k]) / row.stderr)
     assert len(z_fit) >= len(displaced), (len(z_fit), len(displaced))

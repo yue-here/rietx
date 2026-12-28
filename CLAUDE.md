@@ -198,8 +198,8 @@ a new writer of `history.jsonl` goes through `RefinementTree._append`.
 **Entry points**: `Refinement.fit()` / `refine()` in `refine.py`. Modes: `"rietveld"`;
 `"lebail"` (intensity partitioning in `CompiledModel.lebail_update`); `"pawley"` (per-hkl
 intensities as an off-table θ block — `model.forward.PawleyBlock`, appended in
-`run_least_squares`; overlapped groups get equal-split restraints and come back flagged
-`PAWLEY_OVERLAP_UNRESOLVED` rather than confidently split).
+`run_least_squares`; nothing restrains an overlapped group's split, and
+`RefinementResult.overlap_groups` carries each group's sum with its esd).
 
 **There is one integration surface and it is the python API** (WP-1303): call
 `Refinement.fit`, dump with `model_dump(mode="json")`, and a failure *raises*. **A dedicated
@@ -278,11 +278,10 @@ projects: `gui/CLAUDE.md`, loaded under `gui/`.
   goes active.
 - **A phase the data cannot see is a flat direction, held for the stage rather than bounded**
   (WP-1301). At a floored scale nothing of it moves Rwp while its cell leaves the physical range;
-  a bound only narrows that walk and is suppressed by a caller's own
-  (`params.vector.cell_window`). `_run_stage` holds every free structural path of such a phase —
+  a bound only narrows that walk and is suppressed by a caller's own. `_run_stage` holds every free structural path of such a phase —
   never its `scale`, bar a phase with no line in range (WP-1958: held, no QPA fraction) — and
   `StageResult.held` records it. Support is re-measured at the answer: a phase that appeared is
-  *released*; one that **collapsed** while solving is restored to where the stage found it and
+  *released*; one that **collapsed** while solving is restored to where the fit began and
   held (one extra solve, never a third). **A value that is not a measurement is the caller's**:
   held paths and their ties leave `RefinementResult.parameters` (its rows are `moving_paths`,
   WP-1999), and a trajectory starts at the onset. Unseen means a scale under 3σ of its
@@ -312,7 +311,7 @@ projects: `gui/CLAUDE.md`, loaded under `gui/`.
   readings separately with exact single-parameter esds and *compares* them (`size_agreement`),
   never combining them into a number whose esd it could not honestly give. Conversions stay in
   `caglioti.py`; the answer is a **coherent domain size**, never `particle_radius_um`, quoted as
-  an order of magnitude with its K and beside its separability verdict.
+  an order of magnitude with its K.
 - **Weights**: the file's esd column when present (readers), Poisson √max(y,1) only as fallback; a
   σ ≤ 0 is no weight and leaves the fit, never a floor (WP-1952). Subtract no background: hold a
   measured blank (`BackgroundFixedPlusChebyshev`), co-refine an estimate (`BackgroundPSpline`); a held one biases Biso (#1657).
@@ -343,8 +342,8 @@ projects: `gui/CLAUDE.md`, loaded under `gui/`.
   `at_bound` says where it sits, and a refit holding it is the conditional reading. **A column is
   squared only via `statistics.column_rescale`** (WP-1463). A moment angle a Δχ² test puts at a
   symmetry-fixed direction is zeroed **for the covariance alone** (WP-1929; read
-  `covariance_jacobian`) and carries a profile interval (`RefinedParameter.interval`, WP-2002),
-  which costs refits per angle: a trial not built by `_trial` sets `_auto_intervals = False`.
+  `covariance_jacobian`); its site's modulus carries a profile interval, the angle's opt-in (WP-2354),
+  which costs refits: a trial not built by `_trial` sets `_auto_intervals = False`.
 - **A declared name is a claim, and an absent writer fails no test** (WP-1076). Two shapes: a
   field whose empty state reads as an *answer* (`RefinedParameter.at_bound` was `bool = False`,
   so every result said "not at a bound" about parameters nothing had checked); a `Literal` member
@@ -456,8 +455,8 @@ projects: `gui/CLAUDE.md`, loaded under `gui/`.
 - **The FitReport must never return a confident wrong singleton.** Every Layer-1 statement passes
   four region gates (`GateCode`: local-χ²_red significance, the basis's local R², resolvability on
   the *scale-normalised* Gram, 0.4·FWHM validity radius) and share-based global maturity. Collinear angular templates are compared
-  as *nested single fits* and reported non-separable. Confidence weights importance (share of χ²),
-  not just statistical significance.
+  as *nested single fits* and reported non-separable. Suggestions are ordered by their trend's
+  share of χ², not by statistical significance.
 - **A new correction, default or automatic action answers by its kind** (Rules 1 and 4). **Never
   an Rwp comparison as its evidence**: several corrections cannot move Rwp, or move it the wrong
   way when right (`docs/milestones/v0.5.md`). **Nor an R_Bragg comparison** (WP-1069): I(obs) is
@@ -693,7 +692,7 @@ projects: `gui/CLAUDE.md`, loaded under `gui/`.
   `phases.i.atoms.j.adp.k` patterns from `wyckoff.adp_basis`, freed by the
   `phases.*.atoms.*.adp.*` glob every displacement stage carries alongside `…biso`. Unlike
   coordinate DOFs they are **absolute** (U = Σₖ θₖ·Bₖ), enforcing the site symmetry exactly; a
-  tensor outside the allowed subspace raises rather than being symmetrised. Three representations,
+  caller's tensor outside the allowed subspace raises rather than being symmetrised. Three representations,
   all named in `crystallography/adp.py`: the stored CIF **U^ij**; the fractional-space **U\*** =
   U^ij·a\*ᵢa\*ⱼ that the structure factor uses (U\* is what transforms as R·U·Rᵀ, making `Rᵀh` on
   the parent *identically* the image's tensor); **U_cart**, where eigenvalues and U_eq are

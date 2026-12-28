@@ -95,13 +95,13 @@
     {"id": "n0059", "tip": "n0059", "nodes": ["n0059"], "kind": "proposal", "who": "agent", "index": 59, "name": "adp", "n_stages": 1, "rwp_before": 0.0833, "rwp_after": 0.0821, "freed": 0, "held": 0, "released": [], "current": false, "title": "Refine the phosphorus anisotropically", "why": "Its displacement is larger along c.", "settings": {}, "methods": {}, "n_phases": 1, "answer": null, "reason": null}
   ],
   "notes": [
-    {"id": 0, "kind": "note", "after": 21, "text": "Is the shoulder near 32° real?", "two_theta": [31.2, 33.4], "read": true},
-    {"id": 1, "kind": "note", "after": 41, "text": "Occupancy above 1, so not this one.", "two_theta": null, "read": true},
-    {"id": 2, "kind": "note", "after": 46, "text": "Please look at the low-angle peaks next.", "two_theta": [8.0, 24.0], "read": true}
+    {"id": 0, "seq": 0, "kind": "note", "after": 21, "text": "Is the shoulder near 32° real?", "two_theta": [31.2, 33.4], "read": true},
+    {"id": 1, "seq": 1, "kind": "note", "after": 41, "text": "Occupancy above 1, so not this one.", "two_theta": null, "read": true},
+    {"id": 2, "seq": 2, "kind": "note", "after": 46, "text": "Please look at the low-angle peaks next.", "two_theta": [8.0, 24.0], "read": true}
   ],
   "rows": [
-    {"id": 0, "kind": "fit", "after": 33, "title": "A second phase of hydroxyapatite", "state": "done", "stopped": false, "rwp": 0.08470000000000001},
-    {"id": 1, "kind": "fit", "after": 59, "title": "A split fluorine site", "state": "done", "stopped": false, "rwp": 0.0833}
+    {"id": 0, "seq": 3, "kind": "fit", "after": 33, "title": "A second phase of hydroxyapatite", "state": "done", "stopped": false, "rwp": 0.08470000000000001},
+    {"id": 1, "seq": 4, "kind": "fit", "after": 59, "title": "A split fluorine site", "state": "done", "stopped": false, "rwp": 0.0833}
   ],
   "waiting": ["n0038", "n0059"]
 }

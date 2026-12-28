@@ -8,7 +8,7 @@ structure. Both now read the structure. This file checks out a node with a real
 right-click in History and reads the Interactive tab's heading.
 
 Driven through playwright, which is not a dependency, so the module skips where
-the package or a cached chromium is missing, as its siblings do. That includes CI.
+the package or a cached chromium is missing, as its siblings do.
 """
 
 from __future__ import annotations
@@ -74,9 +74,7 @@ def test_a_checkout_leaves_the_interactive_tab_naming_the_phase(browser, tmp_pat
         rows.first.wait_for()
         target = page.locator(f'table.hist tbody tr[data-node]:not([data-node="{before}"])').last
         target.scroll_into_view_if_needed()
-        target.click(button="right")
-        page.locator("[role=menu] [role^=menuitem]").filter(
-            has_text=re.compile(r"^\s*Make current")).first.click()
+        target.get_by_role("button", name="Restore", exact=True).click()
         for _ in range(100):
             if client.get("/api/history")[1]["head"] != before:
                 break

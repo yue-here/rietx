@@ -171,7 +171,7 @@ describe("every display of a refined value follows the Numbers choice (WP-2378)"
  * file that writes more than its count. The count may fall.
  */
 const OWN_FORMAT: Record<string, [number, string]> = {
-  "lib/background.ts": [3, "a background's misfit in counts, and tick steps"],
+  "lib/background.ts": [1, "tick steps"],
   "lib/controls.ts": [2, "an indexing form's prior cell, typed by the person"],
   "lib/gl3d.ts": [1, "a shader constant"],
   "lib/history.ts": [4, "a family's fixed places, asking sciAllowed first"],
@@ -202,7 +202,7 @@ const OWN_FORMAT: Record<string, [number, string]> = {
   "next/lastrun.ts": [4, "the last run's Rwp, its time and its largest shift in esd"],
   "next/plan.ts": [1, "Rwp"],
   "next/readout.ts": [1, "the hover readout's places"],
-  "next/Report.svelte": [25, "the report's statistics and template coefficients"],
+  "next/Report.svelte": [27, "the report's statistics and template coefficients"],
   "next/rxplot.mjs": [3, "axis tick labels"],
   "next/Scans.svelte": [1, "a point count"],
   "next/Series.svelte": [7, "a 2θ range, progress, GoF and point counts"],

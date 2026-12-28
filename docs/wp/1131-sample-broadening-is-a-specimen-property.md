@@ -485,6 +485,26 @@ and put them in this file's handover entry.
 
 ## Handover log
 
+### 2026-12-26 (ghostshift runner) — a source with several lines has one line for a size
+
+Branch `hunt5-fixes-1225` on stack 20, no PR. The fifth hunt planted 400 Å on a Cu tube with 1 % of Co Kα.
+A joint fit read 438(4) Å with GoF 1.205, because every size surface took the longest declared line.
+It reads 402(2) Å with GoF 1.044 now, and a single pattern reads 404.5 where it read 469.8.
+
+**Which wavelength each place means.**
+
+| place | line |
+|---|---|
+| reported size, joint sharing of a size, size units, a size equation, the report's width clause, a standard's own width | the heaviest (`params.multi._heaviest_line`) |
+| positions, ticks, d-spacing, indexing, µR and µt, microabsorption, exporters, plots | line 0, which the weights are relative to |
+| the low-angle cut of the reflection list | the longest, which is right there |
+| a peak equation's `wavelength` | each line's own |
+
+The report's width clause and a standard's own width had read line 0.
+Ties go to the first line listed. TOPAS's reserved `Lam` is the wavelength of the line with the largest area.
+*Measured:* a Kα doublet's size falls by its splitting, planted at 400 Å: Cu 405.4 → 404.4, Co 405.4 → 404.5,
+Mo 406.3 → 403.9.
+
 ### 2026-09-02 (2nd) — the handover run properly, and what the first pass missed
 
 **What this means.** The first pass reproduced the handover protocol from

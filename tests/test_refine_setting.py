@@ -18,6 +18,7 @@ import pytest
 
 import rietx as rx
 from rietx.params.vector import ParameterTable
+from rietx.refine import replay
 from rietx.schemas.common import Parameter
 from rietx.schemas.instrument import Instrument
 from rietx.schemas.structure import Atom, Cell, Phase, Structure
@@ -77,7 +78,7 @@ def test_a_derived_row_takes_its_setting_from_the_sources_it_moves(settings, exp
     """Fixed if any source is fixed, refined if any is set to refine and none
     is fixed, else left to the plan (§ Rows that have no ``Parameter``)."""
     table = ParameterTable(_body_diagonal(*settings), Instrument.debye_scherrer(wavelength=1.5406))
-    dof = "phases.0.atoms.0.dof.0"
+    dof = "phases.0.atoms.O.dof.0"
     assert table.setting(dof) is expected
     entry = table.entries[table._paths[dof]]
     assert entry.vary is (expected is True)
@@ -88,11 +89,11 @@ def test_each_dof_reads_only_the_coordinates_it_moves():
     """Fixing x fixes the DOF moving x and leaves the others alone."""
     table = ParameterTable(_general_site(x=False, y=True, z=None),
                            Instrument.debye_scherrer(wavelength=1.5406))
-    assert [table.setting(f"phases.0.atoms.0.dof.{k}") for k in range(3)] == [
+    assert [table.setting(f"phases.0.atoms.O.dof.{k}") for k in range(3)] == [
         False, True, None]
-    dofs = {f"phases.0.atoms.0.dof.{k}" for k in range(3)}
-    assert dofs & set(table.paths_with_setting(True)) == {"phases.0.atoms.0.dof.1"}
-    assert dofs & set(table.paths_with_setting(False)) == {"phases.0.atoms.0.dof.0"}
+    dofs = {f"phases.0.atoms.O.dof.{k}" for k in range(3)}
+    assert dofs & set(table.paths_with_setting(True)) == {"phases.0.atoms.O.dof.1"}
+    assert dofs & set(table.paths_with_setting(False)) == {"phases.0.atoms.O.dof.0"}
 
 
 def test_a_fixed_row_is_held_and_a_glob_skips_it():
@@ -239,8 +240,73 @@ def test_a_row_set_to_refine_that_the_mode_fixes_is_recorded(data):
         rx.Stage("one", ["phases.*.scale", "instrument.background.*",
                          "phases.*.atoms.*.biso"])])
     result = ref.run_stage(data, plan.stages[0], mode="lebail", telemetry=False)
-    assert result.stages[-1].fixed_by_mode == ["phases.0.atoms.0.biso"]
-    assert "phases.0.atoms.0.biso" not in {p.path for p in result.parameters}
+    assert result.stages[-1].fixed_by_mode == ["phases.0.atoms.La.biso"]
+    assert "phases.0.atoms.La.biso" not in {p.path for p in result.parameters}
+
+
+_STRUCTURE = ["phases.*.scale", "phases.*.atoms.*.biso"]
+_PROFILE = ["instrument.background.*", "phases.*.cell.*"]
+
+
+def _is_structural(path):
+    return path.endswith((".scale", ".biso"))
+
+
+@pytest.mark.parametrize("mode", ["lebail", "pawley"])
+def test_a_row_an_earlier_stage_left_free_is_not_counted_under_a_mode_that_fixes_it(
+        data, mode):
+    """WP-2062: a Rietveld stage's scale and Biso stayed columns of a Le Bail or
+    Pawley stage after it.  They moved nothing, had no esd and were counted, so
+    chi2_red and every esd read high."""
+    ref = rx.Refinement(*perturbed_models())
+    ref.run_stage(data, rx.Stage("one", [*_STRUCTURE, *_PROFILE]), telemetry=False)
+    was_free = {r.path for r in ref.parameters() if r.free}
+    # the same stage from the same values, with nothing left free before it
+    fresh = rx.Refinement(ref.structure.model_copy(deep=True),
+                          ref.instrument.model_copy(deep=True), history=False)
+    alone = fresh.run_stage(data, rx.Stage("two", _PROFILE), mode=mode, telemetry=False)
+
+    # naming one of them asks for nothing more: it was free, and it stays so
+    after = ref.run_stage(data, rx.Stage("two", ["phases.*.scale", *_PROFILE]),
+                          mode=mode, telemetry=False)
+    assert after.statistics.n_free_parameters == alone.statistics.n_free_parameters
+    assert after.statistics.chi2 == pytest.approx(alone.statistics.chi2, rel=1e-9)
+    assert not [p.path for p in after.parameters if _is_structural(p.path)]
+    for row in alone.parameters:
+        assert after.parameter(row.path).stderr == pytest.approx(row.stderr, rel=1e-6)
+    after.plot(OUT / f"refine_setting_after_rietveld_{mode}.png")
+
+    # the settings and the working free set are the caller's, and stand
+    rows = {r.path: r for r in ref.parameters()}
+    assert {p for p, r in rows.items() if r.free} == was_free
+    assert all(rows[p].mode_fixed and rows[p].vary is None
+               for p in was_free if _is_structural(p))
+    # the step drawn again is the fit's
+    ref.checkout(after.node_id)
+    ref.report()
+    assert ref.result_ is not after
+    assert ref.result_.statistics.n_free_parameters == after.statistics.n_free_parameters
+    assert ref.result_.statistics.chi2 == pytest.approx(after.statistics.chi2, rel=1e-9)
+    back = ref.run_stage(data, rx.Stage("three", ["instrument.zero_shift"]),
+                         mode="rietveld", telemetry=False)
+    assert {p.path for p in back.parameters if p.vary} == {
+        *was_free, "instrument.zero_shift"}
+
+
+@pytest.mark.parametrize("schema", ["0.63", "0.64"])
+def test_a_step_from_before_the_mode_fixed_every_row_is_drawn_as_its_fit_was(
+        data, schema):
+    """A release up to 1.14 counted the structural rows (0.63), and so did a
+    development version (0.64), whose own count of parameters says so."""
+    ref = rx.Refinement(*perturbed_models())
+    ref.run_stage(data, rx.Stage("one", [*_STRUCTURE, *_PROFILE]), telemetry=False)
+    after = ref.run_stage(data, rx.Stage("two", _PROFILE), mode="lebail", telemetry=False)
+    node = ref.history[after.node_id]
+    counted = after.statistics.n_free_parameters + 3     # the scale and two Biso
+    node.schema_version = schema
+    node.metrics.statistics.n_free_parameters = counted
+    drawn = replay(ref.history, node.id, data)
+    assert drawn.statistics.n_free_parameters == counted
 
 
 def test_the_warm_refit_gate_counts_a_row_set_to_refine():
@@ -277,13 +343,13 @@ def test_a_dof_writes_through_to_the_coordinates_it_moves_one_dof_at_a_time():
     """§ Rows that have no ``Parameter``: fixing one DOF does not fix the site."""
     ref = rx.Refinement(_general_site(), Instrument.debye_scherrer(wavelength=1.5406),
                         history=False)
-    assert ref.set_vary("phases.0.atoms.0.dof.1", False) == ["phases.0.atoms.0.dof.1"]
+    assert ref.set_vary("phases.0.atoms.O.dof.1", False) == ["phases.0.atoms.O.dof.1"]
     atom = ref.structure.phases[0].atoms[0]
     assert (atom.x.vary, atom.y.vary, atom.z.vary) == (None, False, None)
     # an (x, x, x) site: its one DOF moves all three coordinates
     diag = rx.Refinement(_body_diagonal(), Instrument.debye_scherrer(wavelength=1.5406),
                          history=False)
-    diag.set_vary("phases.0.atoms.0.dof.0", True)
+    diag.set_vary("phases.0.atoms.O.dof.0", True)
     atom = diag.structure.phases[0].atoms[0]
     assert (atom.x.vary, atom.y.vary, atom.z.vary) == (True, True, True)
 
@@ -321,8 +387,8 @@ def test_a_coordinate_takes_a_setting_and_a_symmetry_tie_does_not():
     takes none (measured 2026-12-07: ``set_vary(x, True)`` returned ``[]``)."""
     ref = rx.Refinement(_general_site(), Instrument.debye_scherrer(wavelength=1.5406),
                         history=False)
-    hits = ref.set_vary("phases.0.atoms.0.x", True)
-    assert hits == ["phases.0.atoms.0.x", "phases.0.atoms.0.dof.0"]
+    hits = ref.set_vary("phases.0.atoms.O.x", True)
+    assert hits == ["phases.0.atoms.O.x", "phases.0.atoms.O.dof.0"]
     assert ref.structure.phases[0].atoms[0].x.vary is True
     cubic = rx.Refinement(_body_diagonal(), Instrument.debye_scherrer(wavelength=1.5406),
                           history=False)
@@ -352,8 +418,8 @@ def test_unhold_still_withdraws_a_floating_origin():
     ref.hold_floating_origin()
     assert ref.structure.phases[0].floating_origin == "hold"
     with pytest.raises(ValueError, match="floating origin"):
-        ref.set_vary("phases.0.atoms.0.dof.0", True)
-    assert ref.unhold("phases.0.atoms.0.dof.0") == ["phases.0.atoms.0.dof.0"]
+        ref.set_vary("phases.0.atoms.Zn.dof.0", True)
+    assert ref.unhold("phases.0.atoms.Zn.dof.0") == ["phases.0.atoms.Zn.dof.0"]
     assert ref.structure.phases[0].floating_origin is None
 
 
@@ -449,7 +515,7 @@ def test_a_trial_pin_holds_its_row_alone_and_outranks_a_setting():
     tree carries no pin, and a tree built from the trial starts with none."""
     _, ins = perturbed_models()
     ref = rx.Refinement(_general_site(True, True, True), ins, history=False)
-    dofs = [f"phases.0.atoms.0.dof.{k}" for k in range(3)]
+    dofs = [f"phases.0.atoms.O.dof.{k}" for k in range(3)]
     trial = ref._trial(record=False)
     trial._pin([dofs[0]])
     free = set(trial._working_table().free_paths)
@@ -477,9 +543,37 @@ def test_a_trial_refuses_to_move_a_row_the_caller_fixed(data):
         compare_rivals(ref, data, (ZERO, "instrument.geometry.sample_displacement"))
     with pytest.raises(ValueError, match=refused):
         predict_then_verify(ref, data, rx.SuggestedAction(
-            kind="refine_zero_shift", confidence=0.9, rationale="test",
+            kind="refine_zero_shift", rationale="test",
             parameter_paths=[ZERO]))
     assert (ref.instrument, ref._free_paths) == before
+
+
+def test_a_verify_trial_names_a_glob_whose_every_match_the_caller_fixed(data):
+    """The glob freed nothing and the outcome read as a trial that gained
+    nothing (``+0.00%; rejected``).  A glob with a row left to free stays
+    silent about the fixed one, as a plan's glob does."""
+    from rietx.report import predict_then_verify
+
+    ref = _ref()
+    ref.fit(data, plan=PLAN, telemetry=False)
+    biso, cell = "phases.*.atoms.*.biso", "phases.*.cell.*"
+
+    def reason(*globs):
+        return predict_then_verify(ref, data, rx.SuggestedAction(
+            kind="refine_biso", rationale="test",
+            parameter_paths=list(globs)))
+
+    ref.set_vary("phases.0.atoms.La.biso", False)
+    assert biso not in reason(biso).reason
+    ref.set_vary(biso, False)
+    out = reason(biso)
+    assert (out.accepted, out.observed_delta_chi2, out.comparison) == (False, 0.0, None)
+    assert out.reason.startswith(f"nothing was freed, so no trial ran: {biso}: every match "
+                                 "is held (fixed by its refine setting (vary=False)")
+    out = reason(cell, biso)
+    assert out.reason.startswith("χ² ") and f"; {biso}: every match is held" in out.reason
+    out = reason("phases.*.preferred_orientation.r")
+    assert "no parameter in this model matches it" in out.reason
 
 
 def test_suggest_offers_no_row_the_caller_fixed(data):
@@ -492,6 +586,32 @@ def test_suggest_offers_no_row_the_caller_fixed(data):
     assert ref.suggest(data, include=[ZERO]).n_evaluated == 0
 
 
+def test_the_exchange_scan_measures_a_row_the_caller_fixed(data):
+    """A row fixed with ``False`` and one the plan never frees sit at one value
+    in one fit, so the scan reads the same exchange for both.  The hold
+    behind ``False`` hid the row from the scan until 2026-12-24."""
+    plan = rx.RefinementPlan(stages=[
+        PLAN.stages[0], rx.Stage("two", ["phases.*.cell.*"])])
+    left, fixed = _ref(), _ref(zero_shift=False)
+    rows = [{r.held: r for r in ref.fit(data, plan=plan, telemetry=False)
+             .identifiability.exchangeability} for ref in (left, fixed)]
+    assert "phases.0.cell.a" in rows[0][ZERO].partners
+    assert rows[1] == rows[0]
+
+
+def test_the_exchange_scan_puts_the_hold_back():
+    from rietx.optimize.identifiability import exchangeability_scan
+    from tests.test_report_cost import _scan_fixture
+
+    model, table = _scan_fixture()
+    table.set_held(["instrument.profile.u"], True)
+    free = list(table.free_paths)
+    held = {r.held for r in exchangeability_scan(model, table)}
+    assert "instrument.profile.u" in held
+    assert table.entries[table._paths["instrument.profile.u"]].held
+    assert table.free_paths == free
+
+
 def test_a_verify_trial_without_a_history_leaves_the_caller_where_it_was(data):
     """Without a history the verify stage ran on the caller's own tree and
     left it standing on the trial's answer; it runs on a copy now."""
@@ -502,7 +622,7 @@ def test_a_verify_trial_without_a_history_leaves_the_caller_where_it_was(data):
     before = (ref.structure.model_copy(deep=True),
               ref.instrument.model_copy(deep=True), list(ref._free_paths))
     out = predict_then_verify(ref, data, rx.SuggestedAction(
-        kind="refine_biso", confidence=0.9, rationale="test",
+        kind="refine_biso", rationale="test",
         parameter_paths=["phases.*.atoms.*.biso"]))
     assert out.observed_delta_chi2 != 0.0
     assert (ref.structure, ref.instrument, ref._free_paths) == before
@@ -615,7 +735,7 @@ def test_a_row_set_to_refine_that_the_plan_never_frees_is_refused_on_nac(nac_dat
     """D1, ruled 2026-12-07: no join rule; the refusal names the row and the
     fix, before any work.  No preset frees a site occupancy."""
     ref = rx.Refinement(*_nac())
-    path = "phases.0.atoms.0.occ"
+    path = "phases.0.atoms.Ca1.occ"
     assert ref.set_vary(path, True) == [path]
     if plan == "custom":
         plan = rx.RefinementPlan(stages=[rx.Stage("scale", ["phases.*.scale"])])

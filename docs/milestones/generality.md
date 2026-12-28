@@ -279,8 +279,8 @@ clauses give the aim teeth.
    paths its result numbers depend on, as globs in one table, each row citing the physics
    that couples the number to the path. A diagnostic's level under a purpose is then
    computed: its response where any of its `where` paths matches the purpose's globs,
-   `info` elsewhere. A code with no `where` declares its scope in its audit row (the
-   purposes it bears on, or all), and a code with neither fails a test rather than
+   `info` elsewhere. A code whose `where` cannot carry that declares its scope in its
+   audit row (the purposes it bears on, or all), which counts beside the paths (approved by Yue 2026-12-26, "Yes, allow B"), and a code with neither fails a test rather than
    reading `info` by default: by WP-1076's rule, a pairing nobody checked must not read as
    "not your concern". A level is never authored per code per purpose, and a new purpose
    is one row.
@@ -347,7 +347,9 @@ harness is `tests/eval_report_agent` and `tests/eval_skill`; a run is registered
 made and its cells are a spend the maintainer approves per session. A poor result does not
 hold the demotion back. Rule 1's line does not move with agent performance, so the
 demotion lands, and a poor result sends the number's explanation back for work in the same
-WP, with one more round on the new wording (ruled 2026-10-19). The harness checks the
+WP, with one more round on the new wording (ruled 2026-10-19). On 2026-12-23 the maintainer
+waived the run for WP-2004's twelve limits and `HIGH_CORRELATION` ("skip it"), and the rule
+stands for every other contested demotion. The harness checks the
 explanation and gates nothing. At eight runs it cannot tell seven of eight from five of
 eight (Fisher's exact test, p = 0.57).
 
@@ -876,7 +878,8 @@ reverse it knowing what it would be giving up.
   that § The rule asks of a contested demotion, a spend. **Ruled by Yue 2026-11-22:** deferred. The contested
   demotions (`HIGH_CORRELATION` and this one) wait for one agent run on
   `tests/eval_report_agent` after WP-2008 rewrites skill rule 7, so one spend measures both.
-  It flips if the warning is found causing harm in fits today.
+  It flips if the warning is found causing harm in fits today. **Ruled by Yue 2026-12-23:** the run is
+  waived for `HIGH_CORRELATION`, which is `info` from that day (WP-2004).
 
 ## The two reviews at the open
 

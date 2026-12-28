@@ -40,6 +40,7 @@
   import type { Say } from "./console";
   import { fontLoads } from "./fonts";
   import { deliver, IMAGE_ITEMS, IMAGE_SCALE, picture } from "./graphimage";
+  import Choice from "./Choice.svelte";
   import Menu, { type MenuAt } from "./Menu.svelte";
   import { recomputeWords } from "../lib/statusbar";
   import type { StatusReadout } from "./readout";
@@ -51,6 +52,7 @@
   import { axisParts, coordText } from "./seriesrun";
   import type { Against } from "./seriestrends";
   import { CURVE_WORDS } from "./words";
+  import { escapeDrops } from "../lib/typedbox";
 
   interface MapHeader {
     n_rows: number;
@@ -59,6 +61,8 @@
     x: (number | null)[];
     axis: string;
     fitted: boolean[];
+    /** the rows on which every attempt raised */
+    failed?: boolean[];
     rwp: (number | null)[];
     running: boolean;
     /** fits a saved series has still to recompute (WP-2376): asked again
@@ -108,6 +112,14 @@
   let failure = $state("");
   /** nothing is staged yet: the route's NO_SERIES, an empty state, not a failure */
   let empty = $state(false);
+  const MODES = [
+    { id: "map", label: "Map", title: "Draw the patterns as a colour map" },
+    { id: "waterfall", label: "Waterfall", title: "Draw the patterns as stacked curves" },
+  ] as const;
+  const SHOWS = [
+    { id: "obs", label: "Observed", title: "Show the measured intensity" },
+    { id: "diff", label: "Difference", title: "Show observed minus calculated" },
+  ] as const;
   let mode = $state<"map" | "waterfall">("map");
   let show = $state<"obs" | "diff">("obs");
   let cuts = $state(true);
@@ -446,7 +458,8 @@
       if (diff && !these.length) {
         ctx.fillStyle = tok("--muted");
         ctx.textAlign = "left";
-        ctx.fillText("Not fitted yet", Lm + 8, pT + 18);
+        ctx.fillText(averaged.length && averaged.every((i) => h.failed?.[i]) ? "Failed" : "Not fitted yet",
+                     Lm + 8, pT + 18);
       } else if (cells) {
         const per = these.map((i) => rowColumns(cells, i * m, cssRanges, diff));
         const lo = new Float64Array(w).fill(NaN), hi = new Float64Array(w).fill(NaN);
@@ -622,14 +635,17 @@
     // the colour key: in the corner the two profiles leave empty, else in a
     // strip under the map
     if (!wf) {
-      const kw = corner ? Math.min(Vw - 6, 150) : 130, kx = corner ? R + G : R - kw - 46;
+      const lo = diff ? `−${DIFF_LIMIT}` : "0", hi = diff ? `+${DIFF_LIMIT} esd` : countLabel(top);
+      const most = hi + (diff ? "" : " (log)");
+      // 46 px holds a short label, and a longer one moves the key left
+      const kw = corner ? Math.min(Vw - 6, 150) : 130;
+      const kx = corner ? R + G : Math.min(R - kw - 46, W - kw - 10 - Math.ceil(ctx.measureText(most).width));
       const ky = corner ? pB - 22 : H - 15;
       for (let k = 0; k < kw; k++) {
         const f = k / kw, rgb = diff ? diverging((f * 2 - 1) * DIFF_LIMIT, ground) : cividis(f);
         ctx.fillStyle = `rgb(${rgb.join(",")})`;
         ctx.fillRect(kx + k, ky, 1.2, 8);
       }
-      const lo = diff ? `−${DIFF_LIMIT}` : "0", hi = diff ? `+${DIFF_LIMIT} esd` : countLabel(top);
       ctx.fillStyle = tok("--muted");
       if (corner) {
         ctx.textAlign = "left";
@@ -642,7 +658,7 @@
         ctx.textAlign = "right";
         ctx.fillText(lo, kx - 6, ky + 8);
         ctx.textAlign = "left";
-        ctx.fillText(hi + (diff ? "" : " (log)"), kx + kw + 6, ky + 8);
+        ctx.fillText(most, kx + kw + 6, ky + 8);
       }
     }
   }
@@ -820,31 +836,28 @@
     }
     const rwp = h.rwp[row];
     if (rwp != null) items.push({ id: "rwp", label: "Rwp", value: `${(rwp * 100).toFixed(2)} %`, slot: 7 });
+    // the word the strip's readout gives it
+    if (h.failed?.[row]) items.push({ id: "marks", label: "Flagged", value: "failed", slot: 7, left: true });
     return { items, dropOrder: ["rwp", "x"] };
   }
 </script>
 
 <div class="mapgraph">
   <div class="ghead">
-    <div class="gtitle">
+    <div class="gtitle" title={header ? [titleLabel, titleX].filter(Boolean).join(", ")
+      : empty ? "No patterns yet. Add them in the Patterns step." : failure}>
       {#if header}
         <b>{titleLabel}</b>{#if titleX}<span>{titleX}</span>{/if}
       {:else if empty}<span>No patterns yet. Add them in the Patterns step.</span>
       {:else if failure}<span class="bad">{failure}</span>{/if}
     </div>
     <div class="gctl">
-      <span class="segmented" role="group" aria-label="Draw">
-        <button class:on={mode === "map"} aria-pressed={mode === "map"}
-          onclick={() => (mode = "map")} title="Draw the patterns as a colour map">Map</button>
-        <button class:on={mode === "waterfall"} aria-pressed={mode === "waterfall"}
-          onclick={() => (mode = "waterfall")} title="Draw the patterns as stacked curves">Waterfall</button>
-      </span>
-      <span class="segmented" role="group" aria-label="Show">
-        <button class:on={show === "obs"} aria-pressed={show === "obs"}
-          onclick={() => (show = "obs")} title="Show the measured intensity">Observed</button>
-        <button class:on={show === "diff"} aria-pressed={show === "diff"}
-          onclick={() => (show = "diff")} title="Show observed minus calculated">Difference</button>
-      </span>
+      <!-- Draw folds first: people set it once and go between Observed and
+           Difference (WP-2368) -->
+      <Choice label="Draw" rank={1} options={MODES} value={mode} onchoose={(id) => (mode = id)}
+        hint="Choose how the patterns are drawn" />
+      <Choice label="Show" rank={2} options={SHOWS} value={show} onchoose={(id) => (show = id)}
+        hint="Choose which intensity to show" />
       <button class="ib" aria-pressed={flip} aria-label="Flip vertically"
         title="Flip vertically: first pattern at the bottom" onclick={() => (flip = !flip)}>
         <svg viewBox="0 0 16 16" aria-hidden="true"><path
@@ -865,7 +878,7 @@
       {#if fieldAt && cuts && cut != null}
         <label class="width" style:left="{fieldAt.x}px" style:top="{fieldAt.y}px">mean over
           <input class="num" inputmode="decimal" aria-label="Cut width in degrees 2θ"
-            value={String(roundWidth(width, step))} onchange={typed}
+            value={String(roundWidth(width, step))} onchange={typed} use:escapeDrops
             title="Set how wide a strip of 2θ the cut averages" />°</label>
       {/if}
     </div>
@@ -889,6 +902,10 @@
      last of them is cut (B1) */
   .ghead .gtitle {
     min-width: 0;
+  }
+
+  .gtitle > :first-child {
+    margin-left: 0;
   }
 
   .view {

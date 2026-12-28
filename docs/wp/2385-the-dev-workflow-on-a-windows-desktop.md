@@ -55,6 +55,8 @@ maintainer, and their tests stay red:
 - **A tab close sends no recovery write** (`test_gui_recovery_browser.py`): `pagehide`
   fires, the keepalive fetch never arrives. Not checked in a headed Chrome.
 
+*2026-12-25: no row above is red any more, in the full Chromium the tests now drive here.*
+
 The tier of each rule this WP adds: none. It changes tooling and tests, and adds no flag,
 threshold or automatic action to the package.
 
@@ -131,6 +133,8 @@ None open.
   distortion-mode work (`docs/rulings.md` § Triggers); the question goes on #1075
 - [ ] The GUI's Windows behaviour (§ Found by the browser tests) is fixed as the maintainer rules, each a visual
   call; the three in today's page close with WP-2378's swap if it deletes that page first. The maintainer ruled 2026-12-18 that all six wait until the GUI swap's session has reconciled them with its own work; none is ruled before then
+- [x] The browser rows that failed now and then on this machine pass (2026-12-23): of four causes two were
+  the page's, one the test's, and one the port a server was given
 - [x] Tests (unit/property; acceptance if this WP carries it) + obs/calc/diff PNGs to `tests/output/` — no refinement is touched, so no PNG
 - [x] Skill: none — nothing here reaches an agent driving rietx
 
@@ -147,6 +151,62 @@ run passes; a fresh `EnterWorktree` on Windows reports `[dev] venv built`.
   placeholders, `WorktreeRemove` input.
 
 ## Handover log
+
+### 2026-12-25 — the browser tests drive the full browser on Windows
+
+Two rows of `test_gui_agent_browser.py` failed on every run here, the page being right. Both put another window in
+front and wait for the page to lose the focus. Playwright's default browser is its headless shell, where every page
+keeps the focus for good: `document.hasFocus()` stayed true in four orders of the same steps. In the full Chromium
+beside it in the cache the focus goes, as on the Mac.
+
+- *The cause.* The tests take their browser from `chromium_path()` in `make_screenshots.py`. It looked only in the
+  Mac's and Linux's cache folders, found none, and left the choice to playwright. It now looks in Windows' own, and
+  knows the folder newer Linux builds use.
+- *Measured.* Each row passed 20 of 20 in the full browser, and both failed in the shell on the same tree and page.
+- *Reach.* Every browser test on this desktop now drives the full browser. All 32 files ran once: 391 passed,
+  10 skipped (no Firefox here) and 1 failed. The rows § Found by the browser tests lists as red passed. The
+  recovery one passes in the shell too. The page was the day's built copy, not rebuilt from this branch, which
+  changes nothing under `gui/`.
+- *The one failure was the test's.* `test_a_pawley_band_leaves_with_a_pending_hold_and_returns` compares painted
+  pixels exactly. In the full browser the first count was 209870 and every later one with the band 210025. With the
+  GPU canvas off, all counts agree, so the row now turns it off. It then passed 11 of 11.
+
+Next: the open tasks above, unchanged.
+
+### 2026-12-23 — the browser rows that failed now and then
+
+Browser tests failed now and then on this machine, and CI runs no browser. Two of the causes were the page's:
+a user could meet both. Next: the open tasks above, unchanged.
+
+- *The run's words* (`test_gui_refine_browser.py`, three rows; the page). WP-2341 made Refine ticked a fit with
+  no stage name, so the slot said "starting" until the server answered, and the hold of half a second (WP-2389)
+  counted for that word. The words a test waits for were up for 500 ms less the answer's latency: 465 ms,
+  measured 325 to 470. A timer's resolution had no part in it. Two worse effects came with an answer later than
+  half a second: the last run's result came back as if it were the new one, and Run plan said "Running" after
+  a press on Refine ticked. `Frame.svelte` now keeps what was asked for (`asked`) until the answer. A refusal
+  also gives way to a run from elsewhere that ended between two frames, a sibling found by reading.
+- *The plan menu's keyboard* (`test_gui_plan_menu_browser.py`; the page). A menu opened before
+  `GET /api/plans` had answered put the focus on "Save as new plan…", the plans then arrived above it, and Tab
+  led out of the menu. `Menu.svelte` moves the focus to the first row as rows arrive, until the person
+  presses something. It is the one menu, so the action bar's plan list has it too.
+- *The button's colour* (the test). The pointer rested on Run plan, whose hover is a deeper tint.
+- *The port* (the package). This Windows hands out ports 1024 to 15000 (`netsh int ipv4 show dynamicport tcp`;
+  the default starts at 49152), and Chrome opens no page on 17 of them. `_http.LocalServer`, the class behind
+  `rietx gui`, `watch` and `compare`, passes them over when asked for any free port. The browser tests' own
+  servers are that class now, and a test holds them to it. `rietx compare --port 0` printed and opened port 0. A port
+  the caller names is kept, refused or not.
+- *The layout sweep at 700 px* (`test_gui_layout_browser.py`; the test). It listed a panel's controls before the
+  panel's data had arrived, pressed 19 where it wants over 100, and failed. Without a load it still missed 18
+  controls of the Report and 5 of the Structure graph. It also pressed a control by its
+  place in the list, which moved when more rows arrived. It now does both once the page's requests are answered.
+- *Not here*: a nightly that fails on a stale GUI build is PR #2537's.
+- *Measured* (Windows 11, Python 3.12, `[dev]` + playwright), failures out of runs. Before, alone: the held
+  words 9 of 11, the skipped tick 6 of 11, the colours 9 of 11, the plan menu on nac 2 of 11 and on fap 1 of 10.
+  Before, beside a load of two to four busy processes: 4 of 6, 5 of 6, 4 of 5, 2 of 5 and 0 of 5. After: 0 of 10
+  alone and 0 of 5 beside the load, for each. Other sessions' suites ran throughout. All the browser files once:
+  380 passed, 10 skipped, and the 700 px sweep above, which passes since.
+- *Settled by Claude*: the changed words are WP-2389's own, restored, so no new design was brought.
+
 
 ### 2026-12-22 — the detached copy stays (PR #2447)
 
