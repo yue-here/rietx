@@ -10,9 +10,10 @@ BSD-3, neither on the licensing fence.
 **Two independent opinions on Bravais, and their tolerances are not the same
 kind of number.**  gemmi's is a Le Page **obliquity in degrees**; spglib's is a
 distance **``symprec`` in Å**.  They parameterise the same question differently,
-so both are run and the tolerance is *swept* — and the reported answer is the
-highest symmetry **stable across the sweep**.  Symmetry that appears only at the
-loosest tolerance is ``INDEX_BRAVAIS_AMBIGUOUS``, not an answer.  The device
+so both are run.  gemmi's is *swept* and spglib's is the cell's own esd, and the
+reported answer is the highest symmetry **stable across both**.  Symmetry that
+appears only at a looser obliquity is ``INDEX_BRAVAIS_AMBIGUOUS``, not an answer,
+and the obliquity at which it appears is reported with it.  The device
 is ``sequential.py``'s ``direction="both"`` and the cross-backend Jacobian matrix
 one rank up: agreement between two independent methods is the confidence, and
 disagreement is reported rather than averaged.
@@ -122,11 +123,6 @@ CELL_EQUALITY_RELATIVE = 5e-3
 NIGGLI_EPS_RELATIVE = 1e-5
 #: Le Page obliquities (degrees) swept by :func:`bravais_screen`.
 BRAVAIS_OBLIQUITIES: tuple[float, ...] = (0.5, 1.0, 2.0, 3.0)
-#: Multiples of the cell's own esd used as spglib ``symprec`` values.  Tying the
-#: sweep to the *measured* precision rather than to a fixed distance is the
-#: per-line-σ rule again: 1e-3 Å is generous on a synchrotron cell and tight on a
-#: lab one, and a fixed value would make the two opinions incomparable.
-BRAVAIS_SYMPREC_SIGMAS: tuple[float, ...] = (1.0, 3.0, 10.0)
 
 #: Space-group number ranges → crystal system, the standard division.  Used to
 #: read spglib's answer in the same vocabulary gemmi's operation count gives.
@@ -186,13 +182,16 @@ class BravaisScreen:
 
     reduced: ReducedCell
     by_obliquity: dict[float, str] = field(default_factory=dict)
-    by_symprec: dict[float, str] = field(default_factory=dict)
-    spglib_symbols: dict[float, str] = field(default_factory=dict)
-    #: the more conservative of the two methods' *tightest*-tolerance answers —
+    #: spglib's symbol for the bare lattice, "" where it declined the cell
+    spglib_symbol: str = ""
+    #: the more conservative of gemmi's *tightest*-obliquity answer and spglib's —
     #: the symmetry that survives the whole sweep
     system: str = "triclinic"
-    #: highest symmetry any tolerance of either method reported
+    #: highest symmetry either method reported at any tolerance
     system_loosest: str = "triclinic"
+    #: smallest obliquity (degrees) at which gemmi's search reports
+    #: :attr:`system_loosest`; ``None`` where only spglib reports it
+    obliquity_deg: float | None = None
     ambiguous: bool = False
     #: each method's tightest-tolerance answer, kept separately: their tolerances
     #: are different *kinds* of number (degrees of obliquity against Å), so a
@@ -440,12 +439,15 @@ def _system_from_number(number: int) -> str:
 def bravais_screen(cell: tuple[float, ...], centring: str = "P", *,
                    cell_esd: np.ndarray | float = 1e-3,
                    obliquities: tuple[float, ...] = BRAVAIS_OBLIQUITIES,
-                   symprec_sigmas: tuple[float, ...] = BRAVAIS_SYMPREC_SIGMAS,
                    ) -> BravaisScreen:
-    """Lattice symmetry from gemmi and spglib, over a tolerance sweep.
+    """Lattice symmetry from gemmi over a sweep of obliquities, and from spglib.
 
-    ``cell_esd`` scales the spglib ``symprec`` sweep, so the tolerance is a
-    multiple of the *measured* precision rather than a fixed distance.
+    ``cell_esd`` is spglib's ``symprec``, so its tolerance is the *measured*
+    precision rather than a fixed distance: 1e-3 Å is generous on a synchrotron
+    cell and tight on a laboratory one.  Until 2026-12-26 it was swept over 1, 3
+    and 10 esd.  One esd gives that sweep's answer in every field on 3 000
+    nearly symmetric cells of nine lattices, and 3 esd alone moves ``system`` on
+    629 of them (measured here; Mike's session found the same on 1 200, #1059).
     """
     import gemmi
     import spglib
@@ -456,7 +458,7 @@ def bravais_screen(cell: tuple[float, ...], centring: str = "P", *,
     # :func:`~rietx.indexing.consensus.bravais_opinion` can decline
     esd = float(np.max(np.atleast_1d(np.asarray(cell_esd, dtype=np.float64))[:3]))
     if not np.isfinite(esd):
-        raise ValueError(f"cell_esd must be finite to scale the symprec sweep; "
+        raise ValueError(f"cell_esd must be finite to be spglib's symprec; "
                          f"got {cell_esd!r}")
     reduced = reduce_cell(cell, centring)
     uc = gemmi.UnitCell(*reduced.cell)
@@ -476,35 +478,51 @@ def bravais_screen(cell: tuple[float, ...], centring: str = "P", *,
 
     esd = max(esd, 1e-6)
     lat = lattice_vectors(reduced.cell)
-    by_symprec, symbols = {}, {}
-    for k in symprec_sigmas:
-        try:
-            data = spglib.get_symmetry_dataset((lat.tolist(), [[0.0, 0.0, 0.0]], [1]),
-                                               symprec=k * esd)
-        except SPGLIB_REFUSALS:       # the same refusal, the other error mode
-            data = None
-        if data is None:
-            by_symprec[k], symbols[k] = "triclinic", ""
-            continue
-        by_symprec[k] = _system_from_number(int(data.number))
-        symbols[k] = str(data.international)
+    try:
+        data = spglib.get_symmetry_dataset((lat.tolist(), [[0.0, 0.0, 0.0]], [1]),
+                                           symprec=esd)
+    except SPGLIB_REFUSALS:           # the same refusal, the other error mode
+        data = None
+    if data is None:
+        system_spglib, symbol = "triclinic", ""
+    else:
+        system_spglib = _system_from_number(int(data.number))
+        symbol = str(data.international)
 
     # loosening a tolerance can only *add* symmetry (asserted in
     # tests/test_indexing_reduce.py), so "stable across the sweep" is exactly the
     # tightest tolerance's answer, and the ambiguity is whether a looser one says
     # something higher
     gemmi_tight = by_obliquity[min(obliquities)]
-    spglib_tight = by_symprec[min(symprec_sigmas)]
     inverse = {v: k for k, v in SYSTEM_RANK.items()}
-    tightest = min(SYSTEM_RANK[gemmi_tight], SYSTEM_RANK[spglib_tight])
-    loosest = max(max(SYSTEM_RANK[s] for s in by_obliquity.values()),
-                  max(SYSTEM_RANK[s] for s in by_symprec.values()))
+    tightest = min(SYSTEM_RANK[gemmi_tight], SYSTEM_RANK[system_spglib])
+    loosest = max(SYSTEM_RANK[system_spglib],
+                  *(SYSTEM_RANK[s] for s in by_obliquity.values()))
     return BravaisScreen(
-        reduced=reduced, by_obliquity=by_obliquity, by_symprec=by_symprec,
-        spglib_symbols=symbols, system=inverse[tightest],
-        system_loosest=inverse[loosest], ambiguous=loosest != tightest,
-        system_gemmi=gemmi_tight, system_spglib=spglib_tight,
-        methods_disagree=gemmi_tight != spglib_tight)
+        reduced=reduced, by_obliquity=by_obliquity, spglib_symbol=symbol,
+        system=inverse[tightest], system_loosest=inverse[loosest],
+        obliquity_deg=_obliquity_of(uc, loosest, max(obliquities)),
+        ambiguous=loosest != tightest,
+        system_gemmi=gemmi_tight, system_spglib=system_spglib,
+        methods_disagree=gemmi_tight != system_spglib)
+
+
+def _obliquity_of(uc, rank: int, limit: float) -> float | None:
+    """Smallest obliquity (degrees) up to ``limit`` at which the reduced cell
+    has a lattice group of at least ``rank`` rotations, else ``None``.
+
+    The group can only change at the obliquity of one of the lattice's own
+    twofold axes (Le Page 1982), so those are the only values tried.  Each is
+    nudged up by 1e-6°: gemmi's search compares cosines, and at a tolerance of
+    1e-9° it returns no axis of an exact cubic cell.
+    """
+    import gemmi
+
+    for d in (0.0, *sorted(d for _op, d in gemmi.find_lattice_2fold_ops(uc, limit))):
+        ops = gemmi.find_lattice_symmetry(uc, "P", d + 1e-6)
+        if len(ops.sym_ops) >= rank:
+            return float(d)
+    return None
 
 
 def cell_from_vectors(lattice: np.ndarray
@@ -637,7 +655,8 @@ def af_map(change: Sequence[Sequence[int]]) -> np.ndarray:
 
 #: Gauss steps a monoclinic re-set may take before it is declared stuck.  One
 #: step at least halves |a·c| or shortens a vector, so a cell needing more
-#: than this is not a metric any engine returns.
+#: than this is not a metric any engine returns.  An I re-set takes about
+#: a/|a + c| steps where a + c is short, and 200 covers a = 400 Å on 3 Å.
 _SETTING_STEPS = 200
 
 #: Relative size below which a·c, or a² − c², is rounding rather than a
@@ -656,7 +675,8 @@ def _gauss_step(ratio: float) -> int:
     return int(np.rint(ratio))
 
 
-def conventional_setting(af: np.ndarray, system: str, centring: str = "P"
+def conventional_setting(af: np.ndarray, system: str, centring: str = "P", *,
+                         c_asked: bool = False
                          ) -> tuple[tuple[int, int, int], ...] | None:
     """The change of basis to the conventional setting, or ``None`` if none is
     needed (WP-1923).
@@ -673,6 +693,9 @@ def conventional_setting(af: np.ndarray, system: str, centring: str = "P"
     * **C**: the centring (a + b)/2 must survive, so a' = p·a + q·c needs q
       even, and a and c cannot be swapped.  The same alternation runs inside
       that group: c reduced against a, a against 2c.
+    * **I**: the centring (a + b + c)/2 survives a ↔ c and even steps, so c is
+      reduced against 2a, then a ≤ c (#2635).  β can stay far from 90° where
+      a + c is short; on C axes such a lattice is less oblique.
 
     Then β is made obtuse by a → −a, and b → ±b keeps the basis
     right-handed.  Both rules reproduce spglib's ``std_lattice``
@@ -690,15 +713,19 @@ def conventional_setting(af: np.ndarray, system: str, centring: str = "P"
 
     * **monoclinic A**: the centring is (b + c)/2, so a ↔ c turns it into
       (a + b)/2, and the C reduction above runs from there.
+    * **monoclinic I**, with ``c_asked``: a + c for a turns the centring into
+      (a + b)/2.  I is a letter a caller asks for, so it is kept unless the
+      search asks for C too; one lattice is then named once, in C.
     * **orthorhombic A, B**: the centred face's two axes become a and b,
       shorter first, and the third becomes c with the sign that keeps the
       basis right-handed.  A C description is left as found.
 
-    The caller relabels the candidate's centring to ``"C"`` with the change.
+    The change goes with the letter :func:`conventional_centring` names, and
+    only with it: these axes under the old letter are another lattice (#2635).
     """
     if system == "orthorhombic" and centring in _FACE_AXES:
         return _orthorhombic_to_c(af, centring)
-    if system != "monoclinic" or centring not in ("P", "C", "A"):
+    if system != "monoclinic" or centring not in ("P", "C", "A", "I"):
         return None
     from .qspace import gstar_from_af
     af = np.asarray(af, dtype=np.float64)
@@ -721,11 +748,15 @@ def conventional_setting(af: np.ndarray, system: str, centring: str = "P"
 
     if centring == "A":
         apply(np.array([[0, 1], [1, 0]]))            # a ↔ c: A becomes C
+    if centring == "I" and c_asked:
+        apply(np.array([[1, 1], [0, 1]]))            # a ← a + c: I becomes C
+        centring = "C"
+    step = 2 if centring == "I" else 1               # of c along a
     for _ in range(_SETTING_STEPS):
-        k = _gauss_step(plane[0, 1] / plane[0, 0])
+        k = step * _gauss_step(plane[0, 1] / (step * plane[0, 0]))
         if k:
             apply(np.array([[1, 0], [-k, 1]]))       # c ← c − k·a
-        if centring == "P":
+        if centring in ("P", "I"):
             if plane[1, 1] < plane[0, 0] * (1.0 - _SETTING_TIE):
                 apply(np.array([[0, 1], [1, 0]]))    # swap a and c
                 continue
@@ -749,6 +780,45 @@ def conventional_setting(af: np.ndarray, system: str, centring: str = "P"
 
 #: The two axes of each centred face, by the centring's letter
 _FACE_AXES = {"A": (1, 2), "B": (0, 2)}
+
+
+def conventional_centring(system: str, centring: str = "P", *,
+                          c_asked: bool = False) -> str:
+    """The centring letter of a lattice in its conventional setting (#2635).
+
+    The letter half of :func:`conventional_setting`: monoclinic A, and
+    orthorhombic A and B, are C there, and every other letter is itself.  So
+    those letters name the lattices C names, and a search for one is a search
+    for C (``SearchSpec.search_centrings``).  Monoclinic I names them too, and
+    is C where the search asks for C as well (``c_asked``).
+    """
+    if system == "monoclinic" and centring == "I" and c_asked:
+        return "C"
+    if (system == "orthorhombic" and centring in _FACE_AXES
+            or system == "monoclinic" and centring == "A"):
+        return "C"
+    return centring
+
+
+#: The reciprocal basis of a C cell's primitive cell, rows on a*, b*, c*:
+#: that of (a+b)/2, (b−a)/2, c
+_C_PRIMITIVE = np.array([[1, 1, 0], [-1, 1, 0], [0, 0, 1]])
+
+
+def same_face_centred_lattice(af_a: np.ndarray, af_b: np.ndarray, *,
+                              cov_a: np.ndarray | None = None,
+                              cov_b: np.ndarray | None = None) -> bool:
+    """Do two **C** cells centre the same face of one lattice (#2635)?
+
+    :func:`same_lattice` on the two metrics cannot say: a metric does not show
+    which face is centred, and C (5.1, 7.9, 11.3) is not C (7.9, 11.3, 5.1).
+    Asked of the primitive cells, the same test can.
+    """
+    t = _af_map_of_inverse(_C_PRIMITIVE)
+    same, _chi2 = same_lattice(t @ np.asarray(af_a), t @ np.asarray(af_b),
+                               cov_a=None if cov_a is None else t @ cov_a @ t.T,
+                               cov_b=None if cov_b is None else t @ cov_b @ t.T)
+    return same
 
 
 def _orthorhombic_to_c(af: np.ndarray, centring: str
@@ -1267,10 +1337,11 @@ def same_lattice(af_a: np.ndarray, af_b: np.ndarray, *,
                          cov_b=reduced_covariance(cov_b, t_b))
 
 
-__all__ = ["BRAVAIS_OBLIQUITIES", "BRAVAIS_SYMPREC_SIGMAS",
+__all__ = ["BRAVAIS_OBLIQUITIES",
            "CELL_EQUALITY_CHI2", "CELL_EQUALITY_RELATIVE", "SELLING_GATE_RELATIVE",
            "SELLING_GATE_SIGMAS", "SYSTEM_RANK",
            "BravaisScreen", "ReducedCell", "af_map", "bravais_screen",
-           "cell_from_vectors", "conventional_cell", "conventional_setting", "equal_reduced", "lattice_vectors",
+           "cell_from_vectors", "conventional_cell", "conventional_centring",
+           "conventional_setting", "equal_reduced", "lattice_vectors",
            "reduce_cell", "reduced_af", "reduced_covariance", "reduction",
-           "same_lattice"]
+           "same_face_centred_lattice", "same_lattice"]

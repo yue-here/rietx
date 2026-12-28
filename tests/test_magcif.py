@@ -260,6 +260,30 @@ def _read(tmp_path, key, **overrides):
                               moment_ions=_IONS[key])
 
 
+def test_a_magcif_without_a_cell_item_is_refused_by_name(tmp_path):
+    """A magCIF states its cell under the same six core items, and one left out
+    lost the cell in silence there too (WP-1933).  The nuclear arm fills an item
+    its space group gives; whether this one may is issue #1075's to rule."""
+    path = _fixture(tmp_path, "LaMnO3")
+    text = path.read_text(encoding="utf-8")
+    path.write_text("\n".join(line for line in text.split("\n")
+                              if not line.startswith("_cell_length_b")),
+                    encoding="utf-8")
+    with pytest.raises(ValueError, match="fills in no cell item of a magnetic CIF"):
+        structure_from_cif(str(path), moment_ions=_IONS["LaMnO3"])
+
+
+def test_a_magcif_with_a_null_cell_length_is_refused_by_name(tmp_path):
+    """As PR #2240 left it: a null here is not filled, tied or not (#1075)."""
+    path = _fixture(tmp_path, "LaMnO3")
+    text = path.read_text(encoding="utf-8")
+    path.write_text("\n".join("_cell_length_b ?" if line.startswith("_cell_length_b")
+                              else line for line in text.split("\n")),
+                    encoding="utf-8")
+    with pytest.raises(ValueError, match=r"_cell_length_b is '\?', which CIF reads"):
+        structure_from_cif(str(path), moment_ions=_IONS["LaMnO3"])
+
+
 def _without_parent(structure):
     """``structure`` with every phase's ``MagneticSymmetry.parent`` cleared.
 
@@ -390,6 +414,60 @@ def test_the_transform_to_the_bns_setting_is_carried_and_not_applied(tmp_path):
     # ...and the two really are the same group, related by that transform.
     assert (identify(ms.group()).uni_number
             == identify(database.group()).uni_number)
+
+
+@pytest.mark.parametrize("stated", [
+    "a,b,c",                        # no origin part
+    "BNS standard setting",         # prose (#610's form)
+    "a,b;0,0,0",                    # two basis expressions
+    "a,b,c;0,0",                    # two origin components
+    "a,,b,c;0,0,0",                 # an empty expression inside the basis
+    "a,b,c,;0,0",                   # a closing comma and two origin components
+    "a,b,c,;0,0,0",                 # a comma closing the basis (a held file's form)
+    "b,-a,c,;0,0,0",
+    "a,b,c+1/2;0,0,0",              # a constant in a basis expression
+    "a,a,c;0,0,0",                  # singular
+])
+def test_a_transform_with_no_transform_reading_is_refused_by_name(
+        tmp_path, stated):
+    """A stated ``transform_BNS_Pp_abc`` that is not a (P,p) transform is
+    refused naming the file and the value, as an unreadable child transform
+    already is; a stray comma is not repaired either.  On the base each of
+    these read as a ``setting`` the writer then dropped, with no word."""
+    path = _fixture(tmp_path, "Cr2WO6", transform=stated)
+    with pytest.raises(magcif.MagCifError) as err:
+        structure_from_cif(str(path), moment_ions=_IONS["Cr2WO6"])
+    message = str(err.value)
+    assert str(path) in message
+    assert "_space_group_magn.transform_BNS_Pp_abc" in message
+    assert repr(stated) in message
+    assert "'?'" in message   # the one-step fix for a file that does not know
+
+
+def test_a_transform_in_decimals_is_refused_saying_to_write_fractions(tmp_path):
+    """``0.5a`` is a transform a person can read and the parser cannot, so the
+    refusal does not call it none and names the spelling that reads.  The same
+    transform in fractions reads (the control)."""
+    decimal = _fixture(tmp_path, "Cr2WO6", transform="0.5a,b,2c;0.25,0,0")
+    with pytest.raises(magcif.MagCifError) as err:
+        structure_from_cif(str(decimal), moment_ions=_IONS["Cr2WO6"])
+    assert "1/2, not 0.5" in str(err.value)
+    assert "is not a (P,p) transform" not in str(err.value)
+    fraction = _fixture(tmp_path, "Cr2WO6", transform="1/2a,b,2c;1/4,0,0")
+    read = structure_from_cif(str(fraction), moment_ions=_IONS["Cr2WO6"])
+    assert read.phases[0].magnetic_symmetry.setting == "1/2a,b,2c;1/4,0,0"
+
+
+@pytest.mark.parametrize("stated", ["?", "."])
+def test_a_transform_stated_as_unknown_reads_as_no_setting(tmp_path, stated):
+    """``?`` and ``.`` state no transform: the file reads with no setting,
+    as on the base."""
+    text = _fixture(tmp_path, "Cr2WO6").read_text(
+        encoding="utf-8").replace("'b,-a,c;0,0,0'", stated)
+    path = tmp_path / "unknown.mcif"
+    path.write_text(text, encoding="utf-8")
+    structure = structure_from_cif(str(path), moment_ions=_IONS["Cr2WO6"])
+    assert structure.phases[0].magnetic_symmetry.setting is None
 
 
 # ===========================================================================
@@ -812,8 +890,8 @@ def test_a_spherical_rows_su_is_named_where_it_is_not_carried(tmp_path):
     assert "Mn1" in named.message
     assert "2.910(5)" in named.message and "90.0(3)" in named.message
     assert "azimuthal = 90.0" not in named.message     # no su, nothing dropped
-    j = next(i for i, a in enumerate(read.phases[0].atoms) if a.moment)
-    assert named.where == [f"phases.0.atoms.{j}.moment"]
+    label = next(a.label for a in read.phases[0].atoms if a.moment)
+    assert named.where == [f"phases.0.atoms.{label}.moment"]
 
     both = _moment_loop([("Mn1", "1.6801", "3.3602", "0.0",
                           "2.910(5)", "90.0(3)", "90.0")],
@@ -3053,7 +3131,7 @@ def test_a_refined_lande_g_is_reported_held(tmp_path, mg, refined):
         return
     (d,) = held
     assert d.level == "warning"
-    assert d.where == ["phases.0.atoms.0.moment.g"]
+    assert d.where == ["phases.0.atoms.Cr1.moment.g"]
     assert "'Cr1' (g = 1.9)" in d.message and "held" in d.message
 
 
@@ -3143,7 +3221,7 @@ def test_a_stated_moment_component_that_cannot_be_resolved_refuses(tmp_path):
     somewhere else, and |F_m|^2 is quadratic in it, so the error does not
     announce itself as an obviously broken pattern."""
     text = _TOPAS_MAG.replace("mly @ 2.35", "mly = Get(nothing);")
-    with pytest.raises(TopasInpError, match="could not resolve mly"):
+    with pytest.raises(TopasInpError, match="cannot read mly from site line"):
         read_topas_inp(_inp(tmp_path, text))
 
 
@@ -3675,6 +3753,153 @@ def _refined_oblique(tmp_path, *, sites, moments, cell, angle, esd, parent,
     return rx.Phase.model_validate(phase.model_dump())
 
 
+def _moment_row(path) -> dict[str, str]:
+    """The first ``_atom_site_moment`` row of a written file, by column name."""
+    import gemmi
+
+    block = gemmi.cif.read(str(path)).sole_block()
+    names = ["label", "crystalaxis_x", "crystalaxis_y", "crystalaxis_z",
+             "crystalaxis_x_su", "crystalaxis_y_su", "crystalaxis_z_su",
+             "magnitude", "magnitude_su"]
+    table = block.find("_atom_site_moment.", names)
+    return dict(zip(names, (table[0][i] for i in range(len(names))),
+                    strict=True))
+
+
+def _write_refined(tmp_path, phase, esds, name="refined.cif"):
+    import gemmi
+
+    from rietx.crystallography.cif import write_structure_block
+
+    doc = gemmi.cif.Document()
+    write_structure_block(doc.add_new_block("refined"), phase,
+                          moment_magnitude_esds=esds)
+    out = tmp_path / name
+    doc.write_file(str(out))
+    return out
+
+
+def _one_site_magnetic(parent, cell6, label, moment):
+    """A phase on ``parent``'s site 1a under the k = 0 candidate ``label``."""
+    from rietx.crystallography.magnetic.isotropy import candidates
+    from rietx.schemas.structure import MagneticSymmetry, Moment
+    from tests.test_magnetic import atom, cell
+
+    (found,) = [c for c in candidates(parent, (0.0, 0.0, 0.0), (0, 0, 0))
+                .candidates if c.label == label]
+    ops, cent = found.group.xyz_strings()
+    return rx.Phase(
+        name="oblique", space_group=parent, cell=cell(*cell6),
+        atoms=[atom("M1", "Fe", (0.0, 0.0, 0.0),
+                    moment=Moment.from_values(moment, "Fe3+"))],
+        magnetic_symmetry=MagneticSymmetry(operations=list(ops),
+                                           centerings=list(cent)))
+
+
+def test_a_moment_along_a_symmetry_fixed_axis_writes_its_component_su(
+        tmp_path):
+    """MnF2 (136.499): symmetry fixes the Mn moment along c, so the modulus
+    is its one degree of freedom and ``crystalaxis_z`` *is* the modulus.  Its
+    su is ``magnitude_su``, written in the component's own ``_su`` column;
+    the two components symmetry fixes at zero keep ``.``.  On the base every
+    component su was ``.``, so a reader taking the components and their su
+    columns got a refined moment with no uncertainty.  The file reads back
+    through the magCIF reader with that su on the component, and a rewrite is
+    a fixed point."""
+    from tests.test_magnetic import _mnf2
+
+    phase = _mnf2((0.0, 0.0, 4.648772416080094))
+    out = _write_refined(tmp_path, phase, {"Mn": 0.022203386387162478})
+    row = _moment_row(out)
+    assert row["crystalaxis_z_su"] == row["magnitude_su"] == "0.022203386387162478"
+    assert row["crystalaxis_x_su"] == row["crystalaxis_y_su"] == "."
+    back = structure_from_cif(str(out), moment_ions={"Mn": "Mn2+"})
+    m = back.phases[0].atoms[0].moment
+    assert m.crystalaxis_z.stderr == 0.022203386387162478
+    assert m.crystalaxis_x.stderr is None and m.crystalaxis_y.stderr is None
+    again = tmp_path / "again.cif"
+    structure_to_cif(back, str(again))
+    assert _moment_row(again)["crystalaxis_z_su"] == "0.022203386387162478"
+
+
+@pytest.mark.parametrize("parent, cell6, label, moment, share", [
+    # P4/mmm, BNS 65.486 on 1a: basis (1,-1,0); |m| = t*sqrt(2), so each
+    # nonzero component carries su(|m|)/sqrt(2)
+    ("P 4/m m m", (4.0, 4.0, 5.0, 90.0, 90.0, 90.0), "S10(rank 1)#2",
+     (1.3, -1.3, 0.0), (1 / math.sqrt(2), 1 / math.sqrt(2), None)),
+    # P6/mmm, BNS 65.486 on 1a: basis (1,1,0); gamma = 120 deg makes a + b a
+    # vector of length a, so |m| = t and both components carry the full su
+    ("P 6/m m m", (4.0, 4.0, 5.0, 90.0, 90.0, 120.0), "S12(rank 1)#2",
+     (1.7, 1.7, 0.0), (1.0, 1.0, None)),
+])
+def test_an_oblique_symmetry_fixed_direction_writes_each_component_share(
+        tmp_path, parent, cell6, label, moment, share):
+    """The rule is su(m_i) = |u_i|·su(|m|), u = m/|m| in the file's own
+    crystal-axis components under the cosine metric ``cif_mag.dic`` defines,
+    not a Cartesian cosine.  The shares here are worked by hand from the cell,
+    not read from the writer: on the hexagonal cell the two components are
+    both the modulus, so each carries the whole su."""
+    phase = _one_site_magnetic(parent, cell6, label, moment)
+    from rietx.crystallography.magnetic.operators import MagneticGroup
+    basis = MagneticGroup.from_xyz(
+        phase.magnetic_symmetry.operations,
+        phase.magnetic_symmetry.centerings).allowed_moment_basis(
+            (0.0, 0.0, 0.0))
+    assert len(basis) == 1, "the fixture must fix the direction"
+    su = 0.0371
+    row = _moment_row(_write_refined(tmp_path, phase, {"M1": su}))
+    for axis, want in zip("xyz", share, strict=True):
+        got = row[f"crystalaxis_{axis}_su"]
+        if want is None:
+            assert got == "."
+        else:
+            assert float(got) == pytest.approx(want * su, rel=1e-12, abs=0)
+    assert float(row["magnitude_su"]) == su
+
+
+def test_a_moment_with_free_directions_keeps_its_component_su_unwritten(
+        tmp_path):
+    """Two or more free directions need the full covariance, which is a
+    larger change: every component su stays ``.``, and the file is
+    byte-identical to one written without the rule (the same phase with no
+    modulus esd differs only in ``magnitude_su``)."""
+    phase = _one_site_magnetic("P 4/m m m", (4.0, 4.0, 5.0, 90.0, 90.0, 90.0),
+                               "S10(a,b)", (1.1, 0.4, 0.0))
+    row = _moment_row(_write_refined(tmp_path, phase, {"M1": 0.05}))
+    assert [row[f"crystalaxis_{a}_su"] for a in "xyz"] == [".", ".", "."]
+    assert row["magnitude_su"] == "0.05"
+
+
+def test_a_direction_the_fit_held_keeps_its_component_su_unwritten(tmp_path):
+    """The narrow reading's separating case.  The cubic collinear moment has
+    one free parameter after the fit, the modulus, because both angles are
+    held: the powder cannot see the direction (Shirane 1959, *Acta Cryst.*
+    12, 282, p. 284).  Two starts give components 2.1 mu_B apart at the same
+    modulus, so a share of su(|m|) on each would be two files contradicting
+    each other, each "measured".  Symmetry does not fix this direction, so
+    all three stay ``.``; ``magnitude_su`` is written as before.  This fails
+    under the wide reading (any moment with one free parameter)."""
+    from tests.test_magnetic import _cubic_phase, _fit
+
+    rows = []
+    for k, start in enumerate(((2.0, 0.5, 0.5), (0.5, 0.5, 2.0))):
+        ref, result = _fit(_cubic_phase((3.0, 0.0, 0.0)), _cubic_phase(start))
+        assert set(result.stages[-1].held) == {
+            "phases.0.atoms.M.moment.dof1", "phases.0.atoms.M.moment.dof2"}
+        out = tmp_path / f"cubic{k}.cif"
+        ref.write_cif(str(out))
+        row = _moment_row(out)
+        assert [row[f"crystalaxis_{a}_su"] for a in "xyz"] == [".", ".", "."]
+        assert row["magnitude_su"] != "."
+        rows.append(row)
+    # the two files' components really are far apart at one modulus
+    gap = max(abs(float(rows[0][f"crystalaxis_{a}"])
+                  - float(rows[1][f"crystalaxis_{a}"])) for a in "xyz")
+    assert gap > 2.0
+    assert float(rows[0]["magnitude"]) == pytest.approx(
+        float(rows[1]["magnitude"]), abs=1e-6)
+
+
 def _round_trip_twice(tmp_path, phase, esds=None, diagnostics=None):
     """write -> read -> write -> read, the first write through the exporter's
     own block writer so a ``magnitude_su`` can be supplied per site."""
@@ -3756,7 +3981,7 @@ def test_a_fixed_moment_beside_a_refined_one_reads_back(tmp_path):
         assert got.moment.values() == want.moment.values()
     assert [d.where for d in diagnostics
             if d.code == "CIF_MAGNETIC_MAGNITUDE_ESD_NOT_STORED"] == [
-        ["phases.0.atoms.0.moment"]]
+        ["phases.0.atoms.Fe1.moment"]]
     assert _stored(first.phases[0]) == _stored(phase)
     assert first.model_dump() == second.model_dump() == third.model_dump()
     assert out1.read_bytes() == out2.read_bytes()
@@ -3808,13 +4033,13 @@ def test_the_modulus_esd_comes_from_the_dof_row_and_nowhere_else(tmp_path):
             self.path, self.stderr = path, stderr
 
     class _Result:
-        parameters = [_Row("phases.0.atoms.1.moment.dof0", 0.3275),
-                      _Row("phases.0.atoms.1.dof.0", 0.001)]
+        parameters = [_Row("phases.0.atoms.Mn1.moment.dof0", 0.3275),
+                      _Row("phases.0.atoms.Mn1.dof.0", 0.001)]
 
     assert _moment_esds(_Result(), 0, phase) == {"Mn1": pytest.approx(0.3275)}
 
     class _NoEsd:
-        parameters = [_Row("phases.0.atoms.1.moment.dof0", None)]
+        parameters = [_Row("phases.0.atoms.Mn1.moment.dof0", None)]
 
     assert _moment_esds(_NoEsd(), 0, phase) == {}
     assert magcif._number_or_dot(None) == "."

@@ -33,7 +33,8 @@ taken out of the solve (a monkeypatch), 15 of 15 reached one answer.
 **The tier of each rule this WP adds.** Tier 1, first kind: a column of exact zeros carries no
 information about its parameter, so no step along it is supported. No threshold is involved.
 
-**Not covered here.** A column that is small and not zero, which WP-1955 and WP-1953 treat.
+**Not covered here.** A column that is small and not zero, which WP-1955 and WP-1953 treated (both
+closed).
 
 ## Tasks
 

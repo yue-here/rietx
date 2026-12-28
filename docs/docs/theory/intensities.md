@@ -59,6 +59,34 @@ another Rietveld code attributable. The Kissel & Pratt high-energy-limit
 correction {cite}`kissel1990` is applied on top of it, and reaches −1.3 e at
 uranium.
 
+That tabulation ends at 70 keV. From there to 200 keV rietx uses values it
+computed itself from the photoelectric cross section
+$\sigma_\mathrm{ph}$ of EPDL2025, the 2025 release of the Evaluated Photon
+Data Library {cite}`cullen1997`:
+
+```{math}
+:label: int-dispersion-high
+
+f''(E) = \frac{\sigma_\mathrm{ph}(E)}{2 r_e \lambda},
+\qquad
+f'(E) = f'_\mathrm{CL}(E_0) + K(E) - K(E_0),
+\qquad
+K(E) = \frac{2}{\pi}\, \mathrm{P}\!\!\int_0^\infty
+\frac{\omega\, f''(\omega)}{E^2 - \omega^2}\, d\omega
+```
+
+{source}`rietx.crystallography.dispersion`
+
+The integral and its high-energy limit are in {cite}`kissel1995`. $r_e$ is the
+classical electron radius and $E_0$ = 70 keV. $f'_\mathrm{CL}(E_0)$ is the last
+Cromer-Liberman value. So $f'$ has no step at $E_0$ and keeps the same
+high-energy limit on both sides. The two sources' $f''$ differ there by at most
+0.05 e, at californium, and the first interval above $E_0$ takes the difference
+up. An independent S-matrix calculation {cite}`kissel2000` agrees to 1.1 % in
+$f''$. In $f'$ it agrees to 0.17 e up to uranium, more than 5 % in energy away
+from a K edge. No measured $f'$ or $f''$ above 70 keV has been compared, so the
+range is not yet validated.
+
 Absorption edges are never interpolated across, since $f''$ jumps by nearly an
 order of magnitude across one grid interval at the Fe K edge. A wavelength
 inside the interval that holds the edge is refused. The table's values are
@@ -463,6 +491,24 @@ one measures only the angle to its unique axis {cite}`shirane1959`; those are
 moment direction a flat direction of the least-squares problem
 ({ref}`sec-moment-dofs`).
 
+### When the data support a moment
+
+The support test of the [moment tables](../reference/magnetic.md) is a ratio, except on a mixed-occupancy position.
+Refine a moment against a pattern above the ordering temperature and the modulus has nowhere to go, because |F<sub>m</sub>|² ∝ m² and the only way to lower χ² is to remove the magnetic intensity.
+Where it stops depends on the rest of the model, so a small value is not a measurement.
+On the Cr<sub>2</sub>WO<sub>6</sub> tutorial pattern at 150 K, refined from the ideal trirutile positions with the protocol in `tests/test_acceptance_magnetic.py`, the modulus stops at 0.059 μ<sub>B</sub> with an esd of 0.39, so `supported` is false.
+At 4 K the same model gives 2.125 ± 0.045 μ<sub>B</sub>, a ratio of 47, and `supported` is true.
+
+On a position two magnetic atoms share it is a likelihood ratio.
+After the fit, rietx refits a copy with Σ occ·m held at 0 and reads
+
+Δχ²(0) = [χ²(M = 0) − χ²<sub>fit</sub>] / (χ²<sub>red</sub>·f²) > 9 = `MOMENT_SUPPORT_SIGMA`²
+
+(`COSITED_SUPPORT_DELTA_CHI2`; {cite}`hamilton1965`), with f the Bérar-Lelann factor.
+It is not an exact 3σ point: on |M| = 0 the null is a χ̄² mixture {cite}`self1987`. Calibrated on synthetic positions only; not yet validated.
+A refit a full profile cut below the fit withholds the verdict; the note says where to refit from.
+A flagged position's profile interval is on |Σ occ·m|, not on either modulus.
+
 ### The magnetic component's own width
 
 Everything above adds $p^2\langle|F_\perp|^2\rangle$ to
@@ -533,6 +579,11 @@ reflections, so a $\mathbf{k} \neq 0$ structure with magnetic-only
 satellites measures them and a $\mathbf{k} = 0$ collinear one generally
 cannot; the report says which happened rather than quoting a number for both
 ({ref}`sec-magnetic-width`).
+
+Freeing a width $w$ beside a moment moves the moment. In the linear regime, with
+$\rho$ their correlation, the shift in units of the held fit's esd is
+$\rho/\sqrt{1-\rho^2}$ times $w/\sigma_w$: it measures how strongly the two are
+correlated, not whether the width is real.
 
 {source}`rietx.model.forward` (`phase_peaks`, `_width_block`)
 

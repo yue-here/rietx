@@ -60,9 +60,9 @@ def test_the_fixture_is_as_correlated_as_the_issue_s_patterns(correlated):
 def test_a_parameter_within_two_sigma_is_decisive_at_raw_n_and_not_at_n_eff(
         correlated):
     ref, data = correlated
-    c = _freed(ref, data, "phases.0.atoms.1.biso")
+    c = _freed(ref, data, "phases.0.atoms.B.biso")
     [p] = c.freed
-    assert p.path == "phases.0.atoms.1.biso" and p.held_at == 0.5
+    assert p.path == "phases.0.atoms.B.biso" and p.held_at == 0.5
     assert abs(p.t_ratio) < 2.0
     assert c.delta_bic_raw_n > 10.0      # #270: raw N blesses it
     assert c.delta_bic < 0.0
@@ -105,17 +105,31 @@ def test_a_coordinate_dof_is_measured_on_its_coordinate_row(truth):
 
     c = compare_freed(restricted, full)
     [p] = c.freed
-    assert p.path == "phases.0.atoms.1.dof.0"
-    x = full.result_.parameter("phases.0.atoms.1.x")
+    assert p.path == "phases.0.atoms.B.dof.0"
+    x = full.result_.parameter("phases.0.atoms.B.x")
     assert p.t_ratio == pytest.approx((x.value - 0.205) / x.stderr, rel=1e-9)
     assert p.held_at == pytest.approx(-0.005, abs=1e-12)
+
+
+def test_a_step_of_the_history_is_refused_since_it_keeps_no_stage_record(truth):
+    """What a stage held is charged off its record.  A step drawn again has
+    none, so a held column would go uncharged in silence (WP-1990)."""
+    structure, ins, data = truth
+    restricted = _fit(structure, ins.model_copy(deep=True), data)
+    full = _fit(structure, ins.model_copy(deep=True), data,
+                extra=["phases.0.atoms.B.biso"])
+    assert compare_freed(restricted, full).n_added == 1
+    full.checkout(full._head_id)
+    full.report()
+    with pytest.raises(RuntimeError, match="full refinement is at a step"):
+        compare_freed(restricted, full)
 
 
 def test_what_is_not_nested_is_refused(truth):
     structure, ins, data = truth
     ref = _fit(structure, ins.model_copy(deep=True), data)
     trial = ref.branch()
-    trial.run_stage(data, rx.Stage("add", ["phases.0.atoms.1.biso"]),
+    trial.run_stage(data, rx.Stage("add", ["phases.0.atoms.B.biso"]),
                     telemetry=False)
     with pytest.raises(ValueError, match="nothing added"):
         compare_freed(ref, ref)
@@ -123,7 +137,7 @@ def test_what_is_not_nested_is_refused(truth):
         compare_freed(trial, ref)
     # another pattern on the same grid, as two members of a series are
     s2, i2, other = _truth(seed=18)
-    elsewhere = _fit(s2, i2, other, extra=["phases.0.atoms.1.biso"])
+    elsewhere = _fit(s2, i2, other, extra=["phases.0.atoms.B.biso"])
     with pytest.raises(ValueError, match="different intensities"):
         compare_freed(ref, elsewhere)
     # a moved value drops the result, so held values are never read off a
@@ -178,7 +192,7 @@ def _plot(result, name):
     plot_result(result, path=str(out / f"compare_freed_{name}.png"))
 
 
-BISO = "phases.0.atoms.0.biso"
+BISO = "phases.0.atoms.La.biso"
 
 
 @pytest.fixture(scope="module")
@@ -240,18 +254,20 @@ def test_ordering_alone_fires_where_status_says_converged():
                                    where=["x"]) is None
 
 
-def test_the_ordering_margin_is_two_cost_units_at_any_scale():
+def test_the_ordering_margin_is_two_in_chi2_at_any_scale():
     """The margin is absolute, in the units ΔBIC is read in (ruled
     2026-11-20): an excess just under 2 is ordered, just over is not, on a
-    small cost and on a large one alike, and on the stage-less fallback."""
+    small χ² and on a large one alike, and on the stage-less fallback.  A
+    stage records half of χ² (``StageResult.cost_final``), so the margin is
+    1 there: compared with it as it stood, a fuller fit could end 4 above."""
     from types import SimpleNamespace as NS
 
     from rietx.report.layer2 import NESTED_COST_MARGIN, _chi2_ordered
 
     assert NESTED_COST_MARGIN == 2.0
 
-    def staged(cost):
-        return NS(stages=[NS(cost_final=cost)])
+    def staged(chi2):
+        return NS(stages=[NS(cost_final=0.5 * chi2)])
 
     def bare(chi2_red, n_points, n_free):
         return NS(stages=[], statistics=NS(chi2=chi2_red, n_points=n_points,
@@ -295,7 +311,7 @@ def test_a_gain_over_a_short_caller_fit_is_not_judged(biso_pair):
     short.set_values({"phases.0.cell.a": 4.1586})
     short.run_stage(data, rx.Stage("all", BASE, max_iter=1), telemetry=False)
     assert short.result_.status == "max_iter"
-    action = rx.SuggestedAction(kind="refine_biso", confidence=0.9,
+    action = rx.SuggestedAction(kind="refine_biso",
                                 rationale="test", parameter_paths=[BISO])
     out = predict_then_verify(short, data, action)
     assert out.observed_delta_chi2 > 0.01 * short.result_.statistics.chi2
@@ -303,7 +319,7 @@ def test_a_gain_over_a_short_caller_fit_is_not_judged(biso_pair):
     assert "not judged" in out.reason and "caller's fit" in out.reason
     # and on the converged caller the same action is judged, and passes
     out = predict_then_verify(ref, data, action)
-    assert out.accepted is True and out.reason.endswith("accepted")
+    assert out.accepted is True and "); accepted; " in out.reason
 
 
 PEAK = [f"instrument.extra_components.0.{n}" for n in ("area", "center", "fwhm")]
@@ -357,3 +373,117 @@ def test_a_position_on_its_bound_is_marked():
     assert rows["center"].t_ratio is not None      # computed, and marked
     assert c.n_identified == 2
     assert _projected(c, full)
+
+
+# -------------------------------------------- what a stage held (WP-2018, C22)
+def _priced(c) -> float:
+    """ΔBIC written out from the record, charging ``n_charged``."""
+    return (c.n_effective * math.log(c.chi2_restricted / c.chi2_full)
+            - c.n_charged * math.log(c.n_effective))
+
+
+@pytest.fixture(scope="module")
+def absent_phase():
+    """LaB6 beside a phase the pattern has none of, whose cell a stage holds."""
+    from tests.test_absent_phase import _absent_phase_inputs
+    from tests.test_refine_synthetic import synthesize
+
+    structure, ins = _absent_phase_inputs()
+    data = synthesize()
+    ref = rx.Refinement(structure, ins)
+    ref.fit(data, plan=rx.RefinementPlan(stages=[
+        rx.Stage("scale_bkg", BASE[:2]),
+        rx.Stage("all", BASE[:3] + ["phases.0.cell.*"])]))
+    return ref, data
+
+
+def test_a_freed_column_the_fuller_fit_held_is_charged(absent_phase):
+    """The hold drops the absent phase's cell from the solver's count, and the
+    fuller model is still charged for it."""
+    ref, data = absent_phase
+    full = ref.branch()
+    full.run_stage(data, rx.Stage("add", ["phases.1.cell.a", "phases.0.atoms.La.biso"]),
+                   telemetry=False)
+    _plot(full.result_, "wp2018_held")
+    assert "phases.1.cell.a" in full.result_.stages[-1].held
+    c = compare_freed(ref, full)
+    assert (c.n_added, c.n_charged) == (1, 2)
+    assert c.delta_bic == pytest.approx(_priced(c), rel=1e-12)
+    rows = {p.path: p for p in c.freed}
+    assert set(rows) == {"phases.1.cell.a", "phases.0.atoms.La.biso"}
+    cell = rows["phases.1.cell.a"]
+    assert cell.value == cell.held_at == 5.2
+    assert cell.esd is None and cell.t_ratio is None and "held it" in cell.t_reason
+    assert c.n_identified == 1
+
+
+def test_a_model_whose_every_new_column_is_held_is_priced(absent_phase):
+    """Before the charge this pair was refused as adding nothing."""
+    ref, data = absent_phase
+    full = ref.branch()
+    full.run_stage(data, rx.Stage("add", ["phases.1.cell.a"]), telemetry=False)
+    c = compare_freed(ref, full)
+    assert (c.n_added, c.n_charged, c.n_identified) == (0, 1, 0)
+    assert c.delta_bic == pytest.approx(_priced(c), rel=1e-12)
+    # an unmoved χ² leaves the charge alone, against the added column
+    assert c.delta_bic == pytest.approx(-math.log(c.n_effective), abs=0.1)
+
+
+def test_a_column_the_restricted_fit_held_is_not_charged_to_the_fuller():
+    """A support bar no phase clears makes the restricted fit hold the cell it
+    freed; the fuller fit refines it, and it is no new parameter."""
+    structure, ins, data = _truth()
+    ref = rx.Refinement(structure, ins)
+    ref.fit(data, plan=rx.RefinementPlan(
+        stages=[rx.Stage("all", [*BASE[:2], "phases.*.cell.*"])],
+        phase_support_sigma=1e9))
+    assert ref.result_.stages[-1].held == ["phases.0.cell.a"]
+    full = ref.branch()
+    full.run_stage(data, rx.Stage("add", ["phases.0.atoms.La.biso"]), telemetry=False)
+    c = compare_freed(ref, full)
+    assert {p.path for p in c.freed} == {"phases.0.cell.a", "phases.0.atoms.La.biso"}
+    assert (c.n_added, c.n_charged) == (2, 1)
+    assert c.delta_bic == pytest.approx(_priced(c), rel=1e-12)
+    # the same model again, with its cell now refined: nothing is added
+    same = ref.branch()
+    same.run_stage(data, rx.Stage("again", ["phases.0.cell.a"]), telemetry=False)
+    with pytest.raises(ValueError, match="freed and held"):
+        compare_freed(ref, same)
+
+
+def test_a_column_only_the_restricted_fit_stated_is_not_nested():
+    """The restricted fit held the cell it freed and the other fit never freed
+    it, so neither model contains the other."""
+    structure, ins, data = _truth()
+    held = rx.Refinement(structure, ins)
+    held.fit(data, plan=rx.RefinementPlan(
+        stages=[rx.Stage("all", [*BASE[:2], "phases.*.cell.*"])],
+        phase_support_sigma=1e9))
+    assert held.result_.stages[-1].held == ["phases.0.cell.a"]
+    other = rx.Refinement(structure, ins)
+    other.fit(data, plan=rx.RefinementPlan(
+        stages=[rx.Stage("all", [*BASE[:2], "phases.0.atoms.La.biso"])]))
+    with pytest.raises(ValueError, match=r"not nested.*cell\.a.*held it"):
+        compare_freed(held, other)
+
+
+def test_a_result_is_refused_at_the_call(correlated):
+    """``fit`` returns the result, so handing that over is the likeliest mistake
+    (WP-2004).  Each function names itself, the argument where it takes two, and
+    the fix, before any work."""
+    from rietx.report import predict_then_verify
+    from rietx.report.body_misfit import rigid_body_misfit
+    from rietx.report.layer2 import compare_rivals
+
+    result = rx.RefinementResult.model_construct()
+    ref, _ = correlated
+    fix = "pass the Refinement that ran the fit"
+    for pair, argument in (((result, ref), "restricted"), ((ref, result), "full")):
+        with pytest.raises(TypeError, match=(
+                f"^compare_freed got RefinementResult for {argument}: {fix}")):
+            compare_freed(*pair)
+    for call, name in ((lambda: predict_then_verify(result, None, None), "predict_then_verify"),
+                       (lambda: compare_rivals(result, None, ("a", "b")), "compare_rivals"),
+                       (lambda: rigid_body_misfit(result, None), "rigid_body_misfit")):
+        with pytest.raises(TypeError, match=f"^{name} got RefinementResult: {fix}"):
+            call()

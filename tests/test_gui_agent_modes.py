@@ -11,7 +11,6 @@ import inspect
 import json
 import shutil
 import threading
-import time
 from typing import get_args
 
 import pytest
@@ -100,7 +99,40 @@ def test_accept_makes_it_current_with_its_fit_on_screen_and_go_back_returns(wind
     back = session.agent_answer({"node_id": out.node, "answer": "go_back"})
     assert back["head"] == _head(session) == mine and back["notice"] is None
     assert out.node in session.project.history.nodes
-    assert "(declined)" in str(attach(state_dir=state))
+    # they accepted it and left it, which is no decline (WP-2417)
+    assert "(was current, and they left it)" in str(attach(state_dir=state))
+    assert _answers(session.project, out.node) == ["accepted"]
+
+
+@pytest.mark.parametrize("first", ["decline", "go_back"])
+def test_an_answered_proposal_can_be_accepted_later(window, first):
+    """A changed mind, after the person's own work has gone on (WP-2417)."""
+    session, state, _ = window
+    live = attach(state_dir=state)
+    copy = live.copy_project()
+    before = list(session.project.doc.excluded_regions)
+    copy.set_excluded_regions([(15.0, 20.0)])
+    _edit(copy, 0.002)
+    out = live.propose(copy, "a zero shift", title="A try", project_settings=["excluded_regions"])
+    if first == "go_back":
+        session.agent_answer({"node_id": out.node, "answer": "accept"})
+    session.agent_answer({"node_id": out.node, "answer": first, "reason": "not yet"})
+    assert list(session.project.doc.excluded_regions) == before
+    _edit(session.project, 0.001)
+    mine = _head(session)
+    live.wait_for_reply(0)
+    again = session.agent_answer({"node_id": out.node, "answer": "accept"})
+    assert again["head"] == _head(session) == out.node and again["taken"]["from"] == mine
+    # the settings offered with it come back too, and nothing is lost
+    assert [tuple(r) for r in session.project.doc.excluded_regions] == [(15.0, 20.0)]
+    assert mine in session.project.history.nodes
+    # the agent is told, and the reason given with the first answer is not this one's
+    assert [(r.kind, r.node) for r in live.wait_for_reply(0)] == [("accepted", out.node)]
+    assert not session.project.history[out.node].notes.get("proposal_reason")
+    assert "(current)" in str(attach(state_dir=state))
+    # one that is current, or that the person works on from, has no second Accept
+    with pytest.raises(GuiError, match="not what the window asks about"):
+        session.agent_answer({"node_id": out.node, "answer": "accept"})
 
 
 def test_decline_moves_nothing_and_deletes_nothing(window):
@@ -252,26 +284,34 @@ def test_auto_asks_when_the_person_has_gone_on(window):
 
 
 @pytest.mark.parametrize("mode", get_args(attached.AgentMode))
-def test_a_proposal_waits_for_a_running_fit_and_then_asks(window, mode):
+def test_a_proposal_waits_for_a_running_fit_and_then_asks(window, mode, monkeypatch):
     session, state, _ = window
     session.agent_mode({"mode": mode})
     live = attach(state_dir=state)
     copy = live.copy_project()
     _edit(copy, 0.002)
     session._state = "running"
+    # the fit ends once the proposal waits for it, never after a set time: a
+    # proposal slower than that time would meet an idle window (#2588)
+    asked, wait_for = threading.Event(), session._cond.wait_for
+
+    def seen(predicate, timeout=None):
+        asked.set()  # the lock is held here, so `end` runs only once this waits
+        return wait_for(predicate, timeout)
+
+    monkeypatch.setattr(session._cond, "wait_for", seen)
 
     def end():
-        time.sleep(0.3)
+        asked.wait(30)
         with session._cond:
             session._state = "idle"
             session._cond.notify_all()
 
     thread = threading.Thread(target=end)
     thread.start()
-    started = time.monotonic()
     out = live.propose(copy, "while you fitted", title="A try")
     thread.join()
-    assert time.monotonic() - started >= 0.25
+    assert asked.is_set()
     assert out.status == "waiting"
     assert out.waiting_because == WAITING["approval" if mode == "approval" else "running"]
 
@@ -305,7 +345,8 @@ def test_what_auto_took_is_said_while_an_older_proposal_waits(window):
     assert out.status == "current" and _head(session) == out.node
     answer = session.agent()
     assert answer["notice"]["node"] == waiting.node
-    assert answer["taken"] == {"node": out.node, "why": "another line", "from": mine}
+    assert answer["taken"] == {"node": out.node, "why": "another line", "from": mine,
+                               "kept": []}
 
 
 def test_a_proposal_that_ran_no_fit_shows_no_rwp_as_its_own(window):
@@ -421,9 +462,10 @@ def test_no_verb_of_an_attached_window_reaches_the_mode_or_an_answer(window, mon
         live.proposal_mode = "auto"
     # nor does an argument slipped into the one thing it posts
     _edit(copy, 0.003)
-    real(live.url, "POST", "/api/history/propose",
-         {"copy": str(copy.path), "why": "x", "title": "x", "mode": "auto", "status": "accepted"},
-         key=live._key)
+    with pytest.raises(AttachError, match="'mode', 'status'"):
+        real(live.url, "POST", "/api/history/propose",
+             {"copy": str(copy.path), "why": "x", "title": "x", "mode": "auto",
+              "status": "accepted"}, key=live._key)
     assert session.agent()["mode"] == "approval"
 
 

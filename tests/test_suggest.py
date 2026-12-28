@@ -13,7 +13,7 @@ from rietx.schemas.suggest import (
     ParameterCandidate,
     SuggestionResult,
 )
-from rietx.strategy.suggest import SUGGEST_SEED_STEPHENS
+from rietx.strategy.staged import STRAIN_SEED_PPM
 from tests.test_fitreport_layers import _report_for, _result_for, _truth
 
 
@@ -216,6 +216,124 @@ def test_build_collinear_pair_is_one_unresolved_group():
     assert res.groups[0].gain == pytest.approx(max(singles), rel=0.05)
 
 
+def test_build_a_group_keeps_the_rho2_it_was_merged_on():
+    """``rho2`` is the correlation the fit would report were both freed: read
+    here off the covariance of [free | pair], and for a chain of three it is
+    the weakest link the group needs (WP-2350)."""
+    rng = np.random.default_rng(37)
+    m = 400
+    jac = rng.standard_normal((m, 6))
+    jac[:, 4] = jac[:, 3] + 0.10 * rng.standard_normal(m)
+    jac[:, 5] = jac[:, 4] + 0.15 * rng.standard_normal(m)
+    r = rng.standard_normal(m) + 60.0 * jac[:, 4] / np.linalg.norm(jac[:, 4])
+
+    def reported(i, j):
+        a = jac[:, [0, 1, 2, i, j]]
+        cov = np.linalg.inv(a.T @ a)
+        return cov[3, 4] ** 2 / (cov[3, 3] * cov[4, 4])
+
+    pair = _build(jac, r, [0, 1, 2], [("a", 3, {}), ("b", 4, {})])
+    [g] = pair.groups
+    assert g.rho2 == pytest.approx(reported(3, 4), rel=1e-9) and g.rho2 > 0.95
+    chain = _build(jac, r, [0, 1, 2], [("a", 3, {}), ("b", 4, {}), ("c", 5, {})])
+    [g] = chain.groups
+    pairs = sorted([reported(3, 4), reported(4, 5), reported(3, 5)])
+    assert len(g.members) == 3 and g.rho2 == pytest.approx(pairs[1], rel=1e-9)
+    alone = _build(jac, r, [0, 1, 2], [("a", 3, {})])
+    assert alone.groups[0].resolved and alone.groups[0].rho2 is None
+
+
+def _twins_either_side_of_the_absorption_gate():
+    """Two candidates one direction apart once the free block is removed, one
+    of them mostly the free column: NAC's two CaF₂ occupancies in miniature."""
+    rng = np.random.default_rng(59)
+    m = 400
+    q, _ = np.linalg.qr(rng.standard_normal((m, 4)))
+    free, own, _, _ = q.T
+    jac = np.column_stack([free, own + free, own + 6.0 * free])
+    r = rng.standard_normal(m) + 40.0 * own
+    return jac, r
+
+
+def test_build_a_twin_the_absorption_gate_took_still_ties():
+    """A listed candidate whose twin is absorbed by the free block is a tie,
+    never the data's one choice; every scored candidate stays in one list."""
+    jac, r = _twins_either_side_of_the_absorption_gate()
+    res = _build(jac, r, [0], [("listed", 1, {}), ("absorbed", 2, {})])
+    [g] = res.groups
+    assert {pc.path: pc.absorption > 0.95 for pc in g.members} == {
+        "listed": False, "absorbed": True}
+    assert not g.resolved and g.rho2 == pytest.approx(1.0)
+    assert res.non_separable == [] and res.best_or_none() is None
+    assert "1 non-separable from the free set" in res.summary
+    # the absorbed one alone is no group: it does not lead a tie of its own
+    alone = _build(jac, r, [0], [("absorbed", 2, {})])
+    assert alone.groups == [] and [p.path for p in alone.non_separable] == ["absorbed"]
+
+
+def test_build_an_absorbed_twin_survives_the_top_n_cut():
+    """``top_n`` cuts the tie, and the absorbed member is still reported."""
+    jac, r = _twins_either_side_of_the_absorption_gate()
+    lead = np.random.default_rng(67).standard_normal(len(r))
+    lead -= jac[:, :2] @ np.linalg.lstsq(jac[:, :2], lead, rcond=None)[0]
+    lead /= np.linalg.norm(lead)
+    jac, r = np.column_stack([jac, lead]), r + 80.0 * lead
+    cands = [("listed", 1, {}), ("absorbed", 2, {}), ("lead", 3, {})]
+    cut = _build(jac, r, [0], cands, top_n=1)
+    assert _member_paths(cut) == ["lead"]
+    assert [pc.path for pc in cut.non_separable] == ["absorbed"]
+    full = _build(jac, r, [0], cands)
+    assert [len(g.members) for g in full.groups] == [1, 2] and full.non_separable == []
+
+
+def test_build_rho2_reads_the_link_between_two_absorbed_members():
+    """One listed candidate and two absorbed ones: the group holds together
+    up to its second-strongest link, wherever that link is."""
+    rng = np.random.default_rng(71)
+    m = 400
+    q, _ = np.linalg.qr(rng.standard_normal((m, 4)))
+    free, own, e1, e2 = q.T
+    dirs = [own, own + 0.20 * e1, own + 0.22 * e1 + 0.03 * e2]
+    jac = np.column_stack([free, dirs[0], dirs[1] + 8.0 * free, dirs[2] + 8.0 * free])
+    r = rng.standard_normal(m) + 60.0 * own
+    [g] = _build(jac, r, [0], [("a", 1, {}), ("b", 2, {}), ("c", 3, {})]).groups
+    r2 = sorted((u @ v) ** 2 / ((u @ u) * (v @ v))
+                for u, v in [(dirs[0], dirs[1]), (dirs[0], dirs[2]), (dirs[1], dirs[2])])
+    assert len(g.members) == 3 and r2[0] < r2[1] - 1e-3
+    assert g.rho2 == pytest.approx(r2[1], rel=1e-9)
+
+
+def test_build_lists_what_the_floor_keeps_out_and_says_when_bic_admits_it():
+    """White residuals on 200 points: ln N is under the floor's 9, so a
+    planted gain of 7 is below the floor and ΔBIC still admits it (WP-2350)."""
+    rng = np.random.default_rng(61)
+    m = 200
+    q, _ = np.linalg.qr(rng.standard_normal((m, 4)))
+    r = rng.standard_normal(m)
+    r -= q @ (q.T @ r)
+    r *= np.sqrt(m) / np.linalg.norm(r)
+    jac = np.column_stack([q[:, 0], q[:, 1], q[:, 2], np.zeros(m)])
+    r = r + np.sqrt(7.0) * q[:, 1] + 1.0 * q[:, 2]
+    res = _build(jac, r, [0], [("small", 2, {}), ("pays", 1, {}), ("dead", 3, {})])
+    assert res.groups == [] and res.best_or_none() is None
+    assert [pc.path for pc in res.below_floor] == ["pays", "small"]
+    assert res.below_floor[0].gain == pytest.approx(7.0) and res.noise_floor >= 9.0
+    assert res.below_floor[0].delta_bic > 0.0 > res.below_floor[1].delta_bic
+    assert res.skipped == ["dead"] and res.n_evaluated == 2
+    assert "converged" not in res.summary and "1 candidate(s) below it" in res.summary
+
+
+def test_build_answers_where_the_residual_is_exactly_zero():
+    """Noise-free data at its answer leave χ² = 0, so no ΔBIC is defined
+    (WP-2018).  The candidate below the floor carries ``None`` and is not
+    counted as one ΔBIC admits."""
+    jac = np.eye(20)[:, :2]
+    res = _build(jac, np.zeros(20), [0], [("still", 1, {})])
+    assert [(pc.path, pc.delta_bic) for pc in res.below_floor] == [("still", None)]
+    assert res.best_or_none() is None and res.summary.startswith("nothing clears")
+    assert "below it" not in res.summary
+
+
 def test_build_absorbed_candidate_never_wins():
     """A candidate the free block can imitate is non-separable, whatever its
     apparent gain — the 1/(1−R²) blow-up must not buy it the top slot."""
@@ -261,13 +379,52 @@ def test_build_zero_column_skipped_seed_reported():
 
 
 def test_build_gradient_physical_units():
-    """gradient = 2(Jᵀr)_j, sign preserved: the column is already in the
-    parameter's own units (WP-1938)."""
+    """gradient is the slope of χ² with the free block re-solved, sign
+    preserved: the column is already in the parameter's own units (WP-1938).
+    A central difference is exact on a quadratic."""
     jac, r = _planted(signal=30.0)
     res = _build(jac, r, [0, 1, 2], [("c0", 3, {})])
-    expected = 2.0 * float(jac[:, 3] @ r)
     pc = res.groups[0].members[0]
-    assert pc.gradient == pytest.approx(expected, rel=1e-12)
+    up, down = (_ssr(jac[:, :3], r + s * jac[:, 3]) for s in (1.0, -1.0))
+    assert pc.gradient == pytest.approx((up - down) / 2.0, rel=1e-9)
+
+
+def test_build_gradient_names_the_way_the_gain_moves():
+    """WP-2115: a free column off its minimum turned the sign of 2·jᵀr, so a
+    parameter its floor stops read as one that wants to grow."""
+    rng = np.random.default_rng(3)
+    basis, _ = np.linalg.qr(rng.standard_normal((200, 2)))
+    f, u = basis.T
+    c = 0.6 * f + 0.8 * u
+    jac, r = np.column_stack([f, c]), -50.0 * f + 20.0 * u
+    assert jac[:, 1] @ r < 0.0          # what the plain derivative said
+    res = _build(jac, r, [0], [("c", 1, dict(value=0.0, lo=0.0, hi=np.inf))])
+    [held] = res.bound_limited
+    assert held.gain == 0.0 and held.gradient > 0.0
+    # the unbounded step, off the row's own two numbers, is a refit's
+    step = -2.0 * held.gain_unbounded / held.gradient
+    assert step == pytest.approx(np.linalg.lstsq(jac, -r, rcond=None)[0][1])
+    # a column the free block absorbs has no direction to name
+    absorbed = _build(np.column_stack([f, f]), r, [0], [("c", 1, {})])
+    assert absorbed.non_separable[0].gradient == 0.0
+
+
+def test_build_a_member_its_bound_stops_is_still_charged():
+    """WP-2115: the refit this predicts frees and counts both
+    (``FreedComparison.n_charged``), so the prediction does."""
+    rng = np.random.default_rng(3)
+    basis, _ = np.linalg.qr(rng.standard_normal((200, 2)))
+    a, b = basis.T
+    twin = 0.99999 * a + np.sqrt(1 - 0.99999**2) * b
+    r = -20.0 * a + 0.5 * b             # the pair wants the twin to go down
+    box = dict(value=1.0, lo=0.5, hi=np.inf)
+    res = _build(np.column_stack([a, twin]), r, [],
+                 [("a", 0, {}), ("b", 1, box)])
+    [group] = res.groups
+    assert len(group.members) == 2 and group.gain < float(r @ r) - 0.1
+    from rietx.report.layer2 import delta_bic
+    chi2 = float(r @ r)
+    assert group.delta_bic == pytest.approx(delta_bic(chi2, chi2 - group.gain, 200, 2))
 
 
 def test_build_action_kind_cross_reference():
@@ -300,6 +457,11 @@ def test_build_top_n_truncates_groups():
                  top_n=2)
     assert len(res.groups) == 2
     assert res.n_evaluated == 6
+    # and the sentence says how many it cut, whose members are in no list
+    assert ", 4 lower group(s) past top_n;" in res.summary
+    whole = _build(jac, r, [0, 1], [(f"c{i}", 2 + i, {}) for i in range(6)],
+                   top_n=6)
+    assert len(whole.groups) == 6 and "past top_n" not in whole.summary
 
 
 # ----------------------------------------------------------------------
@@ -408,6 +570,94 @@ def test_build_a_groups_joint_gain_is_bounded_by_its_members_boxes():
     assert res.groups[0].delta_bic < ref.groups[0].delta_bic
 
 
+@pytest.mark.parametrize("scale", [1.0, 1e-12, 1e-14, 1e-20])
+@pytest.mark.parametrize("boxed", [False, True])
+def test_build_a_groups_gain_does_not_depend_on_its_members_units(scale, boxed):
+    """The joint gain, the box check and the bounded solve read one set of
+    unit-norm columns (WP-2115).  Least squares on the raw ones cut a member
+    1e13 smaller than its twin, and the pair's gain came out below a member's
+    own."""
+    rng = np.random.default_rng(3)
+    m = 400
+    f, p, d = rng.standard_normal((3, m))
+    r = rng.standard_normal(m) - 30 * p / np.linalg.norm(p) - 30 * d / np.linalg.norm(d)
+    jac = np.column_stack([f, p, p + 0.1 * d])
+    box = {"value": 0.0, "lo": -0.1, "hi": 0.1} if boxed else {}
+    one = _build(jac, r, [0], [("p", 1, box), ("q", 2, {})])
+    jac = jac * [1.0, 1.0, scale]
+    res = _build(jac, r, [0], [("p", 1, box), ("q", 2, {})])
+    [g] = res.groups
+    assert len(g.members) == 2
+    assert g.gain == pytest.approx(one.groups[0].gain, rel=1e-9)
+    assert g.gain >= max(pc.gain for pc in g.members)
+    if scale == 1.0:
+        assert g.gain == pytest.approx(_bounded_oracle(
+            jac, r, [0], [1, 2], [-0.1 if boxed else -np.inf, -np.inf],
+            [0.1 if boxed else np.inf, np.inf]), rel=1e-8)
+
+
+def test_build_factors_the_free_block_once(monkeypatch):
+    """Every gain and absorption reads one QR of the free block, a tie's joint
+    gain included, and the numbers are the ones each function gives from a QR
+    of its own (WP-2115).  It was 11 on a fluorapatite fit, a fifth of the call."""
+    from rietx.optimize import statistics
+    from rietx.strategy import suggest
+
+    jac, r = _planted(n_cand=2, signal=30.0)
+    jac = np.column_stack([jac, jac[:, 3] + 1e-3 * jac[:, 4]])
+    free, plain = [0, 1, 2], statistics._span_basis
+    blocks = []
+
+    def counted(j, cols):
+        blocks.append(list(cols))
+        return plain(j, cols)
+
+    monkeypatch.setattr(statistics, "_span_basis", counted)
+    monkeypatch.setattr(suggest, "_span_basis", counted)
+    res = _build(jac, r, free, [("a", 3, {}), ("b", 4, {}), ("c", 5, {})])
+    assert blocks.count(free) == 1
+    tie = next(g for g in res.groups if len(g.members) == 2)
+    assert {pc.path for pc in tie.members} == {"a", "c"}
+    targets = [([3, 5], "g"), (3, "a")]
+    own = one_parameter_gains(jac, r, free, targets)
+    assert tie.gain == own["g"]
+    basis = plain(jac, free)
+    assert own == one_parameter_gains(jac, r, free, targets, basis=basis)
+    assert (block_projection_r2(jac, free, targets[1:], basis=basis)
+            == block_projection_r2(jac, free, targets[1:]))
+    with pytest.raises(ValueError, match="nuisance"):
+        block_projection_r2(jac, free, targets[1:], nuisance=[4], basis=basis)
+
+
+def test_build_a_partner_on_its_floor_is_no_alternative_to_the_one_that_moves():
+    """``q`` wants to grow and ``p``, on its floor with the opposite column,
+    could only help by going below it.  Freeing ``p`` alone gains nothing, so
+    the two are no tie: ``q`` is resolved at exactly what a stage freeing ``q``
+    reaches, and ``p`` is in ``bound_limited``.  A stage freeing both gains
+    more, since ``p`` can then grow against ``q``; that is what the next call
+    scores, with ``q`` free (WP-2115 item 1)."""
+    rng = np.random.default_rng(3)
+    m = 400
+    p, d = rng.standard_normal((2, m))
+    p, d = p / np.linalg.norm(p), d / np.linalg.norm(d)
+    q = p + 0.3 * d
+    r = -(120.0 * q - 90.0 * p) + rng.standard_normal(m)
+    jac = np.column_stack([q, -p])
+    floored = {"value": 0.0, "lo": 0.0}
+    res = _build(jac, r, [], [("q", 0, {}), ("p", 1, floored)])
+    [g] = res.groups
+    assert [pc.path for pc in g.members] == ["q"] and g.resolved
+    assert [(pc.path, pc.gain) for pc in res.bound_limited] == [("p", 0.0)]
+    alone = _bounded_oracle(jac, r, [], [0], [-np.inf], [np.inf])
+    both = _bounded_oracle(jac, r, [], [0, 1], [-np.inf, 0.0], [np.inf, np.inf])
+    assert g.gain == pytest.approx(alone, rel=1e-8)
+    assert both > alone + 50 * res.noise_floor
+    then = _build(jac, r, [0], [("p", 1, floored)])
+    scored = [pc for grp in then.groups for pc in grp.members] or then.non_separable
+    assert [pc.path for pc in scored] == ["p"]
+    assert scored[0].gain == pytest.approx(both - alone, rel=1e-8)
+
+
 def test_build_a_groups_box_that_holds_the_joint_step_changes_no_bit():
     """A box wider than every step the group or its members take is the
     unbounded answer to the bit."""
@@ -451,6 +701,7 @@ def test_suggestion_result_json_round_trip():
         non_separable=[_candidate("phases.0.scale", 5.0, absorption=0.99)],
         bound_limited=[_candidate("phases.0.extinction", 0.0,
                                   gain_unbounded=96.1)],
+        below_floor=[_candidate("phases.0.atoms.La.occ", 3.0)],
         skipped=["phases.0.biso"], n_evaluated=5)
     back = SuggestionResult.model_validate_json(res.model_dump_json())
     assert back == res
@@ -493,6 +744,23 @@ def test_best_or_none_gates():
     assert best is not None and best.path == "instrument.zero_shift"
 
 
+def test_the_polarisation_leads_and_is_never_the_answer():
+    """WP-2004: the optics fix K, and Biso, absorption and roughness imitate it."""
+    k = "instrument.polarization"
+    top = CandidateGroup(members=[_candidate(k)], gain=120.0, resolved=True,
+                         delta_bic=104.0)
+    biso = CandidateGroup(members=[_candidate("phases.0.atoms.0.biso")],
+                          gain=100.0, resolved=True, delta_bic=90.0)
+    assert _result([top, biso]).best_or_none() is None       # and none promoted
+    assert _result([biso, top]).best_or_none().path == "phases.0.atoms.0.biso"
+    # the sentence says the same thing, and gives the next call
+    jac, r = _planted(signal=30.0)
+    said = _build(jac, r, [0, 1, 2], [(k, 3, {})])
+    assert said.groups[0].delta_bic > 0 and said.best_or_none() is None
+    assert said.summary.startswith(f"{k} leads: ")
+    assert "known from the beam optics" in said.summary
+
+
 @pytest.mark.parametrize("delta_bic", [-1.3, 0.0])
 def test_best_or_none_never_names_what_delta_bic_refuses(delta_bic):
     """WP-1998: the resolved leader of a result whose own ΔBIC refuses it is
@@ -513,6 +781,10 @@ def test_summary_says_a_refused_leader_leads_and_an_admitted_one_is_next():
     assert admitted.groups[0].delta_bic > 0
     assert admitted.summary.startswith("free c0 next: ")
     assert admitted.best_or_none().path == "c0"
+    # how much of the misfit the leader would remove (WP-2004)
+    share = admitted.groups[0].gain / float(r @ r)
+    assert 0.01 < share < 1.0
+    assert f"({share:.0%} of χ²), ΔBIC" in admitted.summary
     # a gain over the floor that does not pay for itself at N_eff = N/3²
     jac, r = _planted(signal=4.5)
     refused = _build(jac, r, [0, 1, 2], [("c0", 3, {})], esd_inflation=3.0)
@@ -589,6 +861,28 @@ def test_injected_zero_shift_ranks_top_as_its_honest_tie(truth):
         "instrument.zero_shift", "instrument.geometry.sample_displacement"}
     assert not top.resolved and res.best_or_none() is None
     assert top.gain > 100 * res.noise_floor  # ~4 orders above a converged state
+
+
+def test_every_scored_parameter_is_in_exactly_one_list(truth):
+    """WP-2350: with ``top_n`` out of the way nothing scored is lost, each
+    entry with its gain, ΔBIC and overlap.  The default ``top_n`` cuts groups
+    and leaves their members in no list, which ``n_evaluated`` shows."""
+    r, data = _refinement(truth)
+    r.instrument.zero_shift.value = 0.02
+
+    def listed(res):
+        return [*(pc for g in res.groups for pc in g.members), *res.non_separable,
+                *res.bound_limited, *res.below_floor]
+
+    full = r.suggest(data, top_n=10**6)
+    paths = [pc.path for pc in listed(full)]
+    assert len(paths) == len(set(paths)) == full.n_evaluated
+    assert all(pc.delta_bic is not None and 0.0 <= pc.absorption <= 1.0
+               for pc in listed(full))
+    cut = r.suggest(data, top_n=1)
+    assert cut.n_evaluated == full.n_evaluated and len(cut.groups) == 1
+    missing = set(paths) - {pc.path for pc in listed(cut)}
+    assert missing and missing <= {pc.path for g in full.groups[1:] for pc in g.members}
 
 
 def test_a_pattern_matching_nothing_warns_naming_it(truth):
@@ -853,7 +1147,7 @@ def test_pawley_floor_seed_that_changes_the_overlap_groups_still_suggests(monkey
     # on the all-zero block moves the restraint block
     seeded = start()
     seeded.phases[0].microstrain = StephensStrain.isotropic(
-        SUGGEST_SEED_STEPHENS, seeded.phases[0].cell)
+        STRAIN_SEED_PPM, seeded.phases[0].cell)
     assert restraint_rows(start()) != restraint_rows(seeded)
 
     specimen = lebail_scaffold("P 1 21/c 1", cell)
@@ -871,10 +1165,9 @@ def test_pawley_floor_seed_that_changes_the_overlap_groups_still_suggests(monkey
         stages=[Stage(name="background", turn_on=["instrument.background.*"])]))
     assert all(getattr(r.structure.phases[0], n).value == 0.0 for n in widths)
     assert not any(r.structure.phases[0].microstrain.values())
-    assert "free one only if it means something physically" in r.summary()
 
     # a seeded column reaches the result, not only the return: the probe on
-    # the fitted channels (the ones summary() asks about) reports the block's
+    # the fitted channels reports the block's
     # DOFs probed from the seed, and the planted width probed where it sits
     m = r._model
     res = r.suggest(rx.PatternData(two_theta=m.tt.tolist(),

@@ -1,10 +1,8 @@
 # WP-1460 — one degeneracy, one finding
 
-Milestone: unscheduled · Status: 🔄 2026-11-28 — task 1 done; Yue ruled 2026-11-17 that groups replace the pair
-rows, built per stage (handover log); the grouping waits on PR #1475
+Milestone: unscheduled · Status: ✅ 2026-12-28 — correlated parameters are one row per group, built per stage, and the two workarounds are undone (PR #2676)
 Track: What fires, and what stays silent
-Depends on: 1990 (PR #1475; Yue 2026-11-17: the grouping lands after it); 1454 soft (it removed the commonest source); 1302 soft (the render cap)
-Priority: P3 2026-09-24 — a correct report said once per pair, up to hundreds of times, burying the rows beside it; `summary()` already caps the view and dropping the rows is the workaround
+Depends on: 1990 soft (its PR #1475, which the grouping waited for, merged 2026-12-28; its Pawley task can remove rows); 1454 soft (it removed the commonest source); 1302 soft (the render cap)
 
 ## Goal
 
@@ -199,60 +197,71 @@ adds no threshold if it stays with those; task 2 confirms that. Task 4's
 choice for `auto_background` is a default, whose kind of ambiguity (DESIGN.md
 § Rules, 1) task 4 names.
 
-### Inherited
+**The decision (task 2, 2026-12-28).** Settled by Claude under Yue's ruling of 2026-11-17, the design
+rules and the measurements below. A fresh subagent given the evidence without the pick chose the same on
+all four calls.
 
-- **From WP-2356 (2026-12-08): `_correlation_findings` is a Python double
-  loop over every pair, and WP-2356 vectorises it.** It took 1.13 s at
-  p = 3 000, and `top_correlations` 13.3 s (WP-2347's audit, site A6).
-  WP-2356 replaces the loop with a mask and lands a runaway-ceiling row at
-  p = 3 000 for both functions. The grouping this WP lands rewrites
-  `_correlation_findings`: keep it to array operations over the pairs, and
-  keep that row green. *Landed 2026-12-09 (WP-2356):* the mask is in, and
-  the ceiling row is
-  `tests/test_report_cost.py::test_the_correlation_listings_run_in_array_time_at_joint_fit_size`
-  (1.0 s; the two calls take 0.05-0.07 s on an arm64 Mac). Its equality row
-  `test_correlation_findings_match_the_loop_in_content_and_order` pins
-  today's content and order, so the grouping rewrites that row with it.
-- **From WP-2036 (2026-11-23), the cut misses an exact degeneracy on zincite.**
-  The comparison standards now run their suites' closing stage. At zincite's
-  closing stage the Gaussian-size, Gaussian-strain and W triple, which is exactly
-  degenerate (1/cos²θ = 1 + tan²θ), has its smallest eigenvalue at 105× the
-  resolution cut of `statistics.resolved_correlation`. At its declared stages it
-  reads 0.07-0.14×, and on fluorite, corundum and brucite 0.001-0.37× at the
-  closing stage (macOS arm64, `[dev]`). So on zincite the guard reports ρ between
-  the triple's members as determined, and the error premise behind the cut
-  (`FD_COLUMN_ERROR` × `FD_STEP` per column) does not hold at that stage. The
-  findings did not move under seven 1e-14 start nudges. Zincite's case of the
-  nightly row `test_the_closing_stage_names_the_flat_width_triple_unresolved` is
-  a non-strict xfail; when this WP fixes the cut, remove the mark.
-- **From the 2026-11-19 issue triage (issue #1704), a flat direction whose third member is the
-  cell.** Checked against the tree at `dccc45bdb` (macOS arm64, `[dev]` venv) with the
-  `lab6` protocol of `tests/test_window_domain.py`: SRM 660c over 20.3-84.6° 2θ, the zero shift
-  freed in the displacement's stage. Reproduced to the digit of the issue's Linux numbers. The
-  cell lands −984 ppm from the CIF, 6.48 reported esds (17.6 plain). Its reported esd is
-  152 ppm, 16× the zero-held fit's 9.6 ppm, so the esd did grow, but not enough to cover the walk.
-  The zero lands at −0.344 ± 0.052° and the displacement at −0.690 ± 0.093 mm against the CIF's
-  −0.079 mm. `FLAT_DIRECTION` names only `zero_shift ~ sample_displacement` (ρ = 0.99991). The
-  cell sits in two `HIGH_CORRELATION` rows, ρ 0.99887 with the zero and 0.99817 with the
-  displacement, just under `FLAT_DIRECTION_RHO`. So the finding a reader sees names the pair and
-  not the number the reader quotes. A grouping by component would report {zero, displacement,
-  cell} as one finding; that is this WP's task 2 with a real fixture. Over the full range
-  (20.3-150.9°) the same arm is −23 ppm, 1.76 reported esds, with no `FLAT_DIRECTION`.
-  The walk is larger than the esd because the esd measures counting noise only, and a nearly
-  flat direction amplifies any systematic misfit along it. That is not WP-2219's case: no
-  direction falls under `PINV_RCOND`, and every esd here is finite. Three texts promise more
-  than the fit gives, and the grouping's skill task should fix them together:
-  `help.py`'s `sample_displacement` entry ("the cell's esd grows to show it", rendered into
-  `reference/parameters.md`), which PR #1577 does not touch while it corrects the manual's twin
-  sentence in `reference/instrument.md`; `help.py`'s `FLAT_DIRECTION` entry ("Each esd is
-  conditional on the other parameter being right"), whereas `statistics.normal_covariance`
-  inverts the whole matrix, so the esds are marginal; and the skill's `FLAT_DIRECTION` row
-  ("Quote either member as measured, and do not read the esds"), which never reaches a third
-  parameter outside the pair. The preset is not this WP's to change: the `lab_bragg_brentano`
-  plan text already says to free both only where something pins one. Priority stays P3: a flag
-  fired, on the pair. To reproduce: `test_window_domain._protocol("lab6")`, append
-  `instrument.zero_shift` to the stage whose `turn_on` holds the displacement, and fit with
-  `two_theta_limits=(20.3, 84.6)` (about a minute).
+1. *A group is a connected component* of the pairs above the guard. Its row names the members, their number, and the
+   lowest and highest |ρ| between any two of them. A group of two keeps the text a pair always had. The row says
+   "group" and never "one degeneracy", since a component can hold two directions.
+2. *A set that grew folds into the larger one.* Groups are built per stage. A set inside a larger set last seen at a
+   later stage adds no row of its own. A set that shrank keeps both rows. The first draft also printed the stages that had flagged
+   part of the group. A blind reader check found that no reader could act on that, so it went. Each stage's own rows stay on its history node.
+3. *`COVARIANCE_DIRECTION_DISCARDED` keeps its reach.* It is dropped only where it names one pair that a flat finding holds,
+   alone or within a group. A set of three or more is always reported.
+4. *A flat group asks for one hold at a time*: fix one member, refit, and fix another where the refit still
+   reports a flat direction. A group that holds the axial pair S/L and H/L still says to tie that pair.
+
+*Re-measured, 2026-12-28* (Windows, `[dev]`, unmodified main at `25be9094e3`; development data). Two sets: the comparison
+standards with their variants, plus FAP and the #1704 fit, and ten test files that held the September table's fixtures.
+
+| members | pair rows | calls, real fits | calls, test files | what |
+|---|---|---|---|---|
+| 2 | 1 | 76 | 62 | everywhere |
+| 3 | 2 | 2 | 8 | chains |
+| 3 | 3 | 32 | 85 | zero shift, displacement and cell; the Gaussian size, strain and W |
+| 4 | 4 to 6 | 6 | 8 | both cell lengths with the two shifts; the capillary offsets |
+| 6 | 15 | | 10 | brucite: cell, Biso, two shifts, S/L |
+| 9 | 36 | 1 | 2 | corundum with a hump: the hump and six background terms; joint widths |
+| 23 | 45 | | 5 | the spline a stiff penalty makes rigid |
+| 24 | 276 | | 5 | a zero air term declared on purpose |
+
+The September table's worst row, 35 parameters in 569 pairs, is gone. WP-2017 changed `auto_background` to a knot every 3°
+and no air term.
+
+*The candidates on those fits.*
+
+| candidate | what it gave |
+|---|---|
+| components | every pair is in a row. The weakest \|ρ\| inside a group is 0.978 or more on every real fit |
+| components with an eigen-count | the count misleads: it reads one for brucite's six and for the four capillary parameters, where two must be held before no pair is above 0.98, and two for chains where one hold is enough |
+| eigen-directions (Belsley, Kuh & Welsch: condition index 30 or more, half of the variance) | 42 of 980 pairs in no row; 56 members of the real fits' rows and 34 of the test files' in no pair; brucite's second dependency hidden behind its first |
+| complete linkage (every pair in a group above the guard) | 36 of 980 pairs in no row; the rigid spline splits into about eleven |
+
+*Across stages*, over 54 fits: 708 pair rows; 133 distinct groups; 100 with the fold. No two sets overlapped without one
+holding the other.
+
+*What a joint fit's caller gets.* The same rows, built once at the answer, since a joint fit reads its correlations there.
+`Identifiability.correlation` holds its matrix since WP-1990, so every resolved pair keeps its ρ. The audit's "`None` on a joint
+fit" is superseded. On the holder guide's five patterns, the zero shift and the five heights are now one `FLAT_DIRECTION`
+instead of five or more, and one `HIGH_CORRELATION` names those six with the two cell lengths.
+
+*What a caller loses.* An earlier stage's \|ρ\| of a pair that a larger group later took in is no longer on the result, even
+where it was the higher. The answer's is in the matrix.
+
+**The air term (task 4) was decided elsewhere.** WP-2017 (2026-12-27, Yue) removed it from `auto_background`, so the default declares
+none and the path that declared one over 40-110° is gone. FAP.XRA with the default spline now gives no
+`HIGH_CORRELATION` under `mccusker_structural`, `profile_only` or a Pawley fit, where it gave 770 and 832.
+
+**What this WP leaves, and who has it.**
+
+- Where `COVARIANCE_DIRECTION_DISCARDED` is dropped beside a flat pair, `report/layer2.py` gives a false reason for the
+  missing esd: WP-2004 § Inherited.
+- Zincite's exactly degenerate widths read as resolved at the closing stage, and the xfail that marks it: WP-1990 § Inherited.
+- `FLAT_DIRECTION` on the axial pair cannot tell a fit stuck at S/L = H/L from a pair that is equal (#2229, open): WP-2117 § Inherited.
+- #1704's fit still moves the cell by −984 ppm at 6.5 reported esds. Its `HIGH_CORRELATION` row now names the cell with the two
+  shifts. Its `FLAT_DIRECTION` still names the shifts alone, since the cell's |ρ| (0.9989) is under that bar. The skill now says to read
+  such a cell from the refit that holds a member at a known value.
 
 ## Non-goals
 
@@ -264,19 +273,21 @@ choice for `auto_background` is a default, whose kind of ambiguity (DESIGN.md
 - [x] Audit the readers above, and write here which of them count rows, key on
       a pair, or print them. Done 2026-11-16: § The reader audit, and the
       question for Yue under it, which task 2 waits on.
-- [ ] Decide the grouping: components, eigen-directions, or components
+- [x] Decide the grouping: components, eigen-directions, or components
       annotated with their eigen-count. Write the decision and its evidence
-      here. The table above is the fixture set.
-- [ ] Land it. A group names its parameters and its |ρ| range, and the pair
-      rows stay reachable, since a caller already keys on `where`.
-- [ ] The declared air term beside a P-spline. On public data (NAC, round-robin
+      here. The table above is the fixture set. Done 2026-12-28: § The decision.
+- [x] Land it. A group names its parameters and its |ρ| range, and the pair
+      rows stay reachable, since a caller already keys on `where`. Under the ruling they are
+      reachable through `Identifiability.correlation`, on a joint fit too.
+- [x] The declared air term beside a P-spline. On public data (NAC, round-robin
       sample 2, a pattern with a real low-angle rise), measure what the term
       buys against the spline alone at `auto_background`'s knot spacings.
       Then decide whether `auto_background` still declares it with a spline,
       couples it to the knots, or leaves it to the caller.
-- [ ] Skill: the `HIGH_CORRELATION` and `FLAT_DIRECTION` rows in
+      Moot 2026-12-28: WP-2017 declares none.
+- [x] Skill: the `HIGH_CORRELATION` and `FLAT_DIRECTION` rows in
       `references/diagnostics.md`, if the shape changes.
-- [ ] Once the grouping lands, undo the two workarounds the flood forced.
+- [x] Once the grouping lands, undo the two workarounds the flood forced.
       The skill's worked example uses `auto_background(..., kind="chebyshev")`
       (`docs/skill/rietx/SKILL.md`), because the P-spline default on FAP.XRA
       under `mccusker_structural` reported 770 `HIGH_CORRELATION` and two
@@ -306,6 +317,41 @@ reachable.
   render cap), WP-1311 (`FLAT_DIRECTION`), WP-1103 (the reader audit).
 
 ## Handover log
+
+- **2026-12-28** — A set of parameters that the data cannot tell apart is now reported once, as a group, where it used to
+  fill one line for every pair in it. The fluorapatite example drops from six lines to one, and that line names the cell
+  lengths, the zero shift and the specimen displacement together, with the range of their correlations. No fitted number
+  changes, and the correlation of any two parameters is still on the result.
+
+  *Done.* § The decision has the grouping, its evidence and what a joint fit's caller gets. The skill's worked example takes
+  `auto_background`'s default spline again, and tutorial 01 no longer gives the flood as its reason. Tutorial 02b reads the group row.
+  `docs/practice.md` § How many findings several tangled parameters make is the survey. The air-term task was already decided by WP-2017.
+
+  *Measured* (Windows, `[dev]`, no jax). Fast suite on current main merged in: 28305 passed, 655 skipped, 30 xfailed. Main's own count was
+  not measured here. Nine tests are new, 0.02 s together, and one was renamed. The slow rows of 13 files that read these codes: 88 passed, 1 xfailed.
+  The full suite did not run. The ten fixture files re-run with the grouping in place: 2204 flagged pairs became 187 rows, one for each component, on every call.
+  The suite-alarm pin moved, since
+  each pair row was a warning under a purpose: warnings per standard fall from 4.125 to 2.75 under calibration, and from 1.0 to 0.5
+  under cell. On the worked example the spline gives the Chebyshev's cell to 0.1 esd and every Biso within 1.4, with no correlation row
+  either way. Its Layer 1 report abstains where the Chebyshev's did not. FAP.XRA's last channel reads zero counts and pulls both
+  backgrounds down there.
+
+  *Review.* `/code-review high --fix` found three, all fixed: a joint group's axial advice named one pattern's pair, chosen by hash order;
+  tutorial 02b quoted 0.994 where the output says 0.993; a test in `test_magnetic.py` searched a message for a path the group row shortens.
+  A blind reader check judged every line to belong but one, "Part of it was flagged in stages", which went. It also asked for full paths in
+  the message. Declined: the row spells them as a printed `where` does, and `Diagnostic.where` holds them in full.
+
+  *Generality* (the `generality-review` agent; the full report is in the session, its verdicts here). `HIGH_CORRELATION`, `FLAT_DIRECTION`,
+  `FLAT_DIRECTION.suggestion`, `COVARIANCE_DIRECTION_DISCARDED`, the grouping, the fold and the skill rows: holds.
+  `_dedup_high_correlations.suggestion`: weak on its text, which said it hands on `FLAT_DIRECTION`'s suggestion. It reads one code, so the text was
+  corrected. Its other wording points were taken: the matrix holds ρ *at the answer*, a group fixes *combinations*, the refit holds a
+  member *at a known value*, and the worst ρ kept is of the same set. It would change its verdict for a real fit where a chain joins two
+  members with |ρ| far below 0.9. None was seen: the lowest on a real fit is 0.978.
+
+  *Gotchas.* `HIGH_CORRELATION`'s `where` can hold more than two paths, so code that unpacks a pair breaks; the release note says so.
+  The branch's slow nightly was not dispatched: the shift lead starts it once the branch is synced.
+
+  Next: nothing in this WP. #1704 can be read against the new row by `/issue-review`.
 
 - **2026-11-28** — post-merge bookkeeping for PR #1597 (maintainer side, ghostshift runner; PR
   #1889). PR #1597 merged today as `0f4894d58`. Yue answered the question task 2 was waiting on, on

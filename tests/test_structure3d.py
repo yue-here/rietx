@@ -26,7 +26,15 @@ from rietx.crystallography.adp import principal_values, u_cartesian
 from rietx.crystallography.cif import structure_from_cif
 from rietx.crystallography.symmetry import expand_orbit, expand_positions, get_spacegroup
 from rietx.gui import structure3d as s3
-from rietx.schemas.structure import AnisoU, Atom, Cell, Parameter, Phase, Structure
+from rietx.schemas.structure import (
+    AnisoU,
+    Atom,
+    Cell,
+    Parameter,
+    Phase,
+    Structure,
+    lebail_scaffold,
+)
 from rietx.viz.figure3d import scene as sc
 
 DATA = Path(__file__).parent / "data"
@@ -62,6 +70,25 @@ def monoclinic(**atom_kw) -> Structure:
              Atom(label="O1", species="O", x=_p(0.0), y=_p(0.0), z=_p(0.0))]
     return Structure(phases=[Phase(name="mono", space_group="P 1 21/c 1",
                                    cell=cell, atoms=atoms)])
+
+
+# ----------------------------------------------------------------------
+# a phase with a cell and no atoms
+# ----------------------------------------------------------------------
+@pytest.mark.parametrize("extent", [None, ((0, 2), (0, 1), (0, 1))])
+def test_a_cell_only_phase_is_drawn_as_its_bare_cell(extent):
+    """The scaffold's placeholder carbon is rietx's own, so no picture shows it
+    (WP-2004), and the model it was read from still holds it."""
+    structure = lebail_scaffold("R -3 c", (4.7591, 4.7591, 12.9918, 90, 90, 120))
+    geo = s3.build(structure, extent=extent)
+    assert geo["sites"] == geo["atoms"] == geo["bonds"] == geo["polyhedra"] == []
+    assert geo["note"].startswith("No atoms")
+    assert len(geo["edges"]) == 12 and len(geo["corners"]) == 8
+    assert geo["cell"] == [4.7591, 4.7591, 12.9918, 90, 90, 120]
+    assert len(structure.phases[0].atoms) == 1
+    # one carbon a person placed, under a name of its own, is a structure
+    structure.phases[0].atoms[0].label = "C1"
+    assert s3.build(structure, extent=extent)["atoms"]
 
 
 # ----------------------------------------------------------------------
@@ -501,7 +528,7 @@ def test_the_payload_carries_the_paths_the_parameter_table_owns(lab6):
     """A click on an atom must reach the row that already exists for it."""
     payload = s3.build(lab6, phase=0)
     assert [site["path"] for site in payload["sites"]] == [
-        "phases.0.atoms.0", "phases.0.atoms.1"]
+        "phases.0.atoms.La", "phases.0.atoms.B"]
     assert payload["phases"] == [lab6.phases[0].name]
 
 
@@ -544,6 +571,32 @@ def test_bond_segments_past_the_cap_are_counted(lab6, monkeypatch):
     assert len(payload["bonds"]) == 10
     assert payload["cut"]["segments"] == full - 10
     assert f"{full} bond segments trimmed to 10" in payload["note"]
+
+
+def test_a_centre_with_too_many_ligands_is_drawn_without_its_polyhedron(lab6, monkeypatch):
+    """A cell typed in nanometres puts thousands of ligands round each centre,
+    and the pairs its screen compares filled the memory at 0.42 Å (WP-2428).
+
+    La's 24 bonded B against the 264 in its window is the most any structure
+    here asks for.  At that bound the picture is unchanged, one under it La
+    alone loses its polyhedron, and the note says why.
+    """
+    whole = s3.build(lab6)
+    la = next(k for k, site in enumerate(whole["sites"]) if site["element"] == "La")
+    assert any(p["site"] == la for p in whole["polyhedra"])
+    monkeypatch.setattr(s3, "_SCREEN_PAIRS", 24 * 264)
+    assert s3.build(lab6) == whole
+    monkeypatch.setattr(s3, "_SCREEN_PAIRS", 24 * 264 - 1)
+    crowded = s3.build(lab6)
+    assert not any(p["site"] == la for p in crowded["polyhedra"])
+    n_la = sum(p["site"] == la for p in whole["polyhedra"])
+    assert f"round {n_la} atom(s) with up to 264 possible ligands" in crowded["note"]
+    monkeypatch.undo()
+    nanometres = lab6.model_copy(deep=True)
+    for k in "abc":
+        getattr(nanometres.phases[0].cell, k).value /= 10.0
+    drawn = s3.build(nanometres)
+    assert drawn["atoms"] and drawn["polyhedra"] == [] and "possible ligands" in drawn["note"]
 
 
 def test_every_bond_ends_on_an_atom_that_is_drawn(lab6):
@@ -717,6 +770,7 @@ def test_a_split_partner_makes_no_cation(fap):
     shell and lost its Ca sticks.
     """
     c = 6.8859
+    fap = fap.model_copy(deep=True)          # the fixture is the module's
     phase = fap.phases[0]
     (fluorine,) = [a for a in phase.atoms if a.species == "F"]
     fluorine.occ = Parameter(value=0.5)

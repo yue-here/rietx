@@ -91,7 +91,7 @@ def test_the_field_round_trips_and_survives_the_series_collapse():
 def test_the_calibration_preset_keeps_the_tight_stop():
     # WP-2222's first compounding place: a held instrument carries the
     # calibration's error into every later fit
-    assert rx.RefinementPlan.lab_calibrate().shift_over_esd_tol is None
+    assert rx.RefinementPlan.instrument_calibrate().shift_over_esd_tol is None
     assert rx.RefinementPlan.mccusker_default().shift_over_esd_tol == SHIFT_OVER_ESD_TOL
 
 

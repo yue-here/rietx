@@ -27,7 +27,7 @@ many things at once, and it is a format you can read.
 ### The shape of it
 
 ```text
-rxt 1
+rxt 2
 project "fap"
 pattern "FAP.XRA"                 # gsas, sha256 b567c0…, 5753 pts, 15–130.04°
 mode rietveld
@@ -45,7 +45,7 @@ phase 0 "fluorapatite"            # P 63/m (No. 176), hexagonal, Laue 6/m
   cell.b                  9.3717  min 1  = 1·phases.0.cell.a
   cell.alpha                  90  locked
   scale                    0.001  min 0
-  atoms.0.z             0.001913  = 0.001913 + 1·phases.0.atoms.0.dof.0   # Ca1 Ca
+  atoms.Ca1.z           0.001913  = 0.001913 + 1·phases.0.atoms.Ca1.dof.0   # Ca1 Ca
 
 instrument
   profile.u                                0.0002  min -0.05  max 1
@@ -77,18 +77,18 @@ Document-level keywords:
 
 | Keyword | Takes |
 |---|---|
-| `rxt` | the format version, first line |
+| `rxt` | the format version, first line; a document that starts `rxt 1` numbers its atoms, and is read against the model's own list |
 | `project` | the project name, quoted |
 | `pattern` | the data file name, quoted; the comment beside it carries the reader, digest, point count and range |
 | `mode` | `rietveld`, `lebail` or `pawley` |
 | `limits` | the fitted 2θ range, or `none` |
-| `excluded` | one excluded region, low then high; repeatable |
+| `excluded` | the excluded regions, each low then high, or `none`; repeatable, and the lines add up |
 | `plan` | the plan preset name, or `custom` for any other plan |
 | `tolerance` | the intermediate-stage convergence tolerance, or `none` |
-| `passes` | the Le Bail cap (`lebail_passes`); written only above 1, and absent means one pass |
+| `passes` | the Le Bail cap (`lebail_passes`); written only away from the default, and absent means 10 |
 | `support` | the absent-phase hold's threshold in esds (`phase_support_sigma`), or `none` for no significance hold (a phase with no line in range is still held); written only away from 3, and absent means 3 |
 | `closing` | the closing stage's window area fraction (`closing_window_tol`), `auto` for the fit's table to decide (1e-3 where it frees a magnetic width), or `none` for no closing stage; always written, and absent means `auto` |
-| `stage` | one stage: its name, then `free` and a comma-separated glob list, then optionally `fix` and the globs the stage fixes after its frees (`turn_off`) |
+| `stage` | one stage: its name, double-quoted where it holds a space or a `#`, then `free` and a comma-separated glob list (empty for a stage that frees nothing), then optionally `fix` and the globs the stage fixes after its frees (`turn_off`) |
 | `phase` | opens a phase block: its index, then its name quoted, then `intensities pawley` while the phase is fitted by Pawley (or `intensities extracted`); to read, not to edit |
 | `instrument` | opens the instrument block |
 | `peaks` | opens the picked-line block |
@@ -131,12 +131,18 @@ less precision than the project. That is safe, because a typed number is compare
 value rather than the stored one. Apply an untouched document and it emits no
 verbs at all. Only a row whose text you actually changed becomes a call.
 
-Three consequences:
+Five consequences:
 
 - A read-only field is an error only when it differs. Everything can be shown
   without a "look, don't touch" syntax, because leaving it alone is not an edit.
 - Every refusal is the verb's own words, with a line number attached. It is the
   same sentence the form would have given you.
+- A word rietx does not know is refused with the word it is close to. On a
+  `stage` line every word before the first key has to be a parameter path or a
+  glob, so a misspelled key there is refused too.
+- A keyword, a phase block or a parameter row written twice is refused, with
+  the number of the line that already has it. `excluded` and `stage` lines
+  repeat, and `plan` follows the rule above.
 - A glob line is bulk sugar. Writing `profile.* @` frees everything the glob
   matches; the next render expands it into one line per parameter.
 
@@ -165,7 +171,7 @@ Mac:
 | `⌘.` | stop the run |
 | `⌘Z` / `⇧⌘Z` | undo / redo (`Ctrl+Y` too, off a Mac) the newest edit in the window; past the pending edits, check out the node before an applied edit or a run |
 | `⌃1` to `⌃9` | the tab at that place, the graphs' tabs first and then the model's; `Alt+1` to `Alt+9` off a Mac |
-| `⌃⇧1` to `⌃⇧3` | Console, History and Report, and again to close the panel; `Alt+Shift+1` to `Alt+Shift+3` off a Mac |
+| `⌃⇧1`, `⌃⇧2` | Console and Report, and again to close the panel; `Alt+Shift+1` and `Alt+Shift+2` off a Mac |
 | `←` `→` `Home` `End` | the next, previous, first or last tab, on a focused tab; `↑` and `↓` where the tabs are a column |
 | `⌘B` | hide or show the graphs |
 | `⌥⌘B` | hide or show the model |
@@ -179,7 +185,7 @@ Mac:
 | `↑` / `↓` | the previous or next pattern, in the Series workflow |
 | `Esc` | back out of the menu, dialog or gesture in progress |
 
-`⌃1` to `⌃9` work from a text field too. The tabs' numbers are their places, as
+These keys work from a text field too. The tabs' numbers are their places, as
 in VS Code, so in the Series workflow `⌃2` is Trends. `⌘1` to `⌘9` stay the
 browser's.
 
@@ -210,8 +216,10 @@ too.
 
 The same echo prints in the Console when you click a control. Anything you did
 by pointing, you can look up as the call that did it. When a call warns, a
-`warning:` line under it says what Python would have printed. The usual case
-is a pattern that matches no parameter. A session of clicking
+`warning:` line under it says what Python would have printed. A pattern that
+matches no parameter is one case. Another is an atom deleted with a tie or a
+restraint on it, which go too. The status bar shows a model edit's warning for
+a few seconds. A session of clicking
 leaves a console you can read top to bottom as the script you could have
 written, and the objects it names are the ones [](../concepts/fit.md) and
 [](../guides/branch.md) describe. File › Export › `Console as a Python script`
@@ -246,6 +254,37 @@ for reply in live.wait_for_reply():    # your notes, and your answer
 What the window then shows is [Working with your agent](gui-agent.md).
 `live.proposal_mode` reads the mode you chose, and `proposal.status` is `waiting` or
 `current`. `current` says the window took it in Auto, and you may not have looked yet.
+
+`live.view` says what is on your screen, so you can ask about "this peak" in your agent's
+own window and type no number. With the Pattern graph zoomed and an atom selected,
+`print(live)` has the line:
+
+```text
+  on the person's screen: the pattern graph at 31.60 to 32.20 degrees 2theta; selected phases.0.atoms.O5
+```
+
+| Field | Holds |
+|---|---|
+| `graph` | the graph that is up, or `None` while the graphs are hidden |
+| `two_theta` | the 2θ range it is zoomed to, or `None` at full scale and on a graph with no zoom |
+| `selected` | the paths of the values and the atom you have selected in the Parameters panel, the atom in the Structure graph, or the background point |
+| `selected_peak` | the 2θ of the line you have selected in Peaks and indexing |
+| `pattern_label` | the label of the pattern of a series the Pattern graph draws or the Map marks, which `result()` does not read |
+
+It holds what shows at that moment, and `attach` reads it once, so the agent attaches again
+for a later look. A selection on a tab you have left is not in it. `view` is `None` once you
+close the page. With the project open in two browser tabs, it is the tab you used last. The
+view is kept in the window's memory and written to no file.
+
+A person can keep any of it from the agent ({ref}`gui-agent-sees`). `view.withheld` then
+lists the names of those fields. Each is `None`, but `selected` lists what they have
+selected since. `view.turned_off` is true once they have turned the view off in Settings,
+and every field is withheld. So check `withheld` before you read `None` as "nothing", and
+ask the person what they mean. `print(live)` says both in words:
+
+```text
+  on the person's screen: the pattern graph; the person withheld two_theta, selected
+```
 
 An agent that fits with another mode, 2θ range or excluded region names it, as in
 `project_settings=["excluded_regions"]`. Accepting then changes the setting with the fit. A
@@ -298,6 +337,9 @@ leaves the model and the history as they were. The refusal names the path in
 cannot reach is refused with the nearest position it can reach. `POST /api/project`, `PUT /api/textdoc` and
 `POST /api/history/branch` follow the same rule.
 
+A key in the request body that the route does not read is refused with 400, and
+`where` names it. Nothing in that request is applied.
+
 Non-finite floats are spelled as strings (`"Infinity"`, `"-Infinity"`, `"NaN"`)
 in responses and event frames alike, because `JSON.parse` rejects the bare
 tokens Python writes by default.
@@ -317,7 +359,7 @@ indices int32, so a browser reads each array without copying it.
 | `GET /api/help` | the help corpus the popovers and the [parameter map](parameters.md) are written from |
 | `GET /api/spacegroup` | what one symbol constrains; the New project dialog's typed cell needs it before a project exists |
 | `GET /api/spacegroups` | every space-group setting gemmi's tables hold, each with its number, symbol and crystal system; the Change space group dialog searches it |
-| `GET /api/settings` · `POST /api/settings` | the person's own settings, the theme among them, stored beside the recent list rather than in the project; not behind the 409 |
+| `GET /api/settings` · `POST /api/settings` | the person's own settings, the theme among them, stored beside the recent list rather than in the project; not behind the 409. `agent_view` is a page's to set, and a script that sends it gets 403 `PERSON_ONLY` |
 | `GET /api/recent` | the list of recently opened projects, newest first, with a project that has moved marked `missing` |
 | `POST /api/recent/remove` | take one path off that list; a path that is not on it is no error |
 | `POST /api/recent/clear` | empty that list |
@@ -330,7 +372,7 @@ indices int32, so a browser reads each array without copying it.
 | Route | Is |
 |---|---|
 | `POST /api/project/new` · `POST /api/project/open` | create; open, replacing the session's. A project [another program holds](project.md#who-may-write) answers 409 `PROJECT_IN_USE` with who and since when; `copy: true` opens a temporary copy instead, and `take_over: true` takes it from another window |
-| `GET /api/project` · `POST /api/project` | the project document; a merge into its settings. The document carries `data_diagnostics` and `history_diagnostics`, what the pattern reader and the history reader repaired or assumed when this session read the project (a reversed scan, a declared range restored or left off), as diagnostics with `code`, `level`, `message` and `where`; empty for a project that needed nothing |
+| `GET /api/project` · `POST /api/project` | the project document; a merge into its settings. The document carries `data_diagnostics` and `history_diagnostics`, what the pattern reader and the history reader repaired or assumed when this session read the project (a reversed scan, a declared range restored or left off), as diagnostics with `code`, `level`, `message` and `where`; empty for a project that needed nothing. `file_diagnostics` is the same for the CIFs and the instrument profile the current step's model came from. `without_atoms` names each Rietveld phase with a cell and no atoms |
 | `POST /api/project/save` | write the settings file |
 | `POST /api/project/copy` | copy the `.rex` folder, history included, to a `directory` under a `name`; the session stays on the original |
 | `POST /api/project/rename` · `POST /api/project/move` | rename the folder in place; move it into another `directory` |
@@ -363,8 +405,8 @@ indices int32, so a browser reads each array without copying it.
 | `GET /api/result` | the fit's numbers, without the curves |
 | `GET /api/result/curves` | every channel of the pattern and, after a fit, its curves on the channels it kept |
 | `GET /api/result/whole` | the whole `RefinementResult` as one document, curves included, as a script reads it |
-| `POST /api/preview` | the calculated curve, the background, each phase, the three residuals and the ticks at values sent in the body and never applied; writes nothing, and says whether it evaluated the last compile, resized its windows or compiled afresh. Every compile cuts the peak tails where the last fit did, so at the head's values the curve and Rwp are the fit's |
-| `GET /api/background` | the background curve at the working state's values, the observed pattern, and the curve's esd at each fitted channel through the whole covariance of the free parameters; `?hold=` names paths held for that answer alone, so the band shows what a pending hold would give; writes nothing |
+| `POST /api/preview` | the calculated curve, the background, each phase, the three residuals and the ticks at values sent in the body and never applied; writes nothing, and says whether it evaluated the last compile, resized its windows or compiled afresh. Every compile cuts the peak tails where the last fit did, so at the head's values the curve and Rwp are the fit's. A Rietveld phase with a cell and no atoms adds nothing to the curve, and its ticks stay |
+| `GET /api/background` | the background curve at the working state's values, the observed pattern, and the curve's esd at each fitted channel through the whole covariance of the free parameters, or on a Pawley fit the last fit's own `y_background_esd`, which the header's `band_from` tells apart; where there is no band, `band_absent` says why; `?hold=` names paths held for that answer alone, so the band shows what a pending hold would give; writes nothing |
 | `GET /api/report` · `POST /api/report/apply` | the `FitReport`; run the stage one of its suggestions names |
 
 ### Peaks and indexing
@@ -392,11 +434,12 @@ indices int32, so a browser reads each array without copying it.
 | `GET /api/history/diff` · `GET /api/history/compare` | one node against its parent; two nodes against each other |
 | `GET /api/history/curves` | one node's calculated curve, recomputed at its own values, and its difference from the data in esd, for Compare |
 | `POST /api/history/propose` | add the steps made in a copy of the project as a branch; `copy` is its folder, `node` its step and `why` the sentence shown beside it; `status` in the answer is `current` where the window made it so, or `waiting`, with the reason in `waiting_because`; waits up to a minute for a run in flight |
-| `GET /api/agent` | whether a proposal waits (`approval`) or is taken (`auto`), the proposal the window has a notice about, in `taken` the one the fit stands at and the step before it, every one that can be answered (`waiting`, and why in `held`), and the notes and rows of the Agent tab |
+| `GET /api/agent` | whether a proposal waits (`approval`) or is taken (`auto`), the proposal the window has a notice about, in `taken` the one the fit stands at and the step before it, every one that can be answered (`waiting`, and why in `held`), and the notes and rows History draws |
 | `POST /api/agent/mode` · `POST /api/agent/answer` | set that mode; `accept`, `decline` or `go_back` for the proposal `node_id`, with a `reason`; a page's to call, and a script gets 403 `PERSON_ONLY` |
 | `POST /api/agent/note` · `POST /api/agent/stop` | the person's note, with the `two_theta` range they look at; stop the fit `run` in the agent's copy; a page's to call too |
+| `POST /api/agent/view` | what the page shows, as `project`, `page` (which browser tab says it) and `view`: the first five fields of `live.view`, or null as that tab closes. `withhold` keeps what that view has chosen from the agent. The answer is what an agent would read; a page's to call too |
 | `GET /api/agent/live` | the fit running in one of the agent's copies, with the curve and difference of its last finished stage, and what the agent is doing |
-| `GET /api/agent/wait_for_reply` | the notes and answers the agent has not read, waiting up to `seconds` for one |
+| `GET /api/agent/wait_for_reply` | the notes and answers the agent has not read, waiting up to `seconds` for one. `look=1` answers at once, marks none read, and is the one route that gives the `view` |
 | `POST /api/agent/working` · `POST /api/agent/finish_without_proposal` | a `title` for what the agent is doing, or for a try it proposes nothing from |
 | `POST /api/agent/copies` | the folder the window follows an agent's copies in |
 | `POST /api/history/checkout` · `POST /api/history/branch` | restore a state; fork from one |
@@ -412,7 +455,7 @@ indices int32, so a browser reads each array without copying it.
 | `POST /api/export/script` | the console as a Python script; the page holds the session's calls, so the body carries the text as `script` and the route only writes it |
 | `POST /api/export/topas` · `POST /api/export/fullprof` | the working model as another program's input, through `write_topas_inp` (a whole input, the data beside it as `.xye`) and `write_fullprof_pcr`, both under `strict=False`; refused for a Le Bail project and for a phase with a cell and no atoms. `notes` lists each setting the file changed or left out, as `level`, `code`, `message` and `where`. With `"preview": true` the route writes nothing and answers `notes`, `lost` and `manual`: `lost` is the export dialog's list, groups of `setting` and `instead` (`null` for a setting left out), and `manual` the link to that program's part of the manual |
 | `POST /api/export/gsas2` · `POST /api/export/gsas` | the phases with the instrument file beside them: `write_gsas2_phase_cif` and `write_gsas2_instprm`, or `write_gsas_exp` and `write_gsas_prm` (the instrument files under `strict=False`); the answer lists both files, `notes` holds what each writer left out, and `"preview": true` answers `notes`, `lost` and `manual` as above |
-| `POST /api/export/series_table` | the last series answer, one row per pattern, as `SeriesResult.write_csv` writes it; refused with `NO_SERIES_RESULT` until a series has completed |
+| `POST /api/export/series_table` | the last series answer, one row per pattern the run reached, as `SeriesResult.write_csv` writes it; refused with `NO_SERIES_RESULT` until a series has completed |
 | `POST /api/upload/pattern` · `POST /api/upload/cif` · `POST /api/upload/instrument` | the three routes whose body is raw bytes rather than JSON: a file goes up as itself, with its name and reader options in the query string |
 | `GET /api/upload/pattern/scans` | what each scan in a multi-scan file is, fetched when the picker is opened |
 

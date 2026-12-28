@@ -52,6 +52,7 @@ import re
 
 import numpy as np
 
+from .. import _atom_paths
 from ..schemas.common import Diagnostic, Parameter
 from ..schemas.structure import Moment
 
@@ -248,15 +249,32 @@ REFUSED_TAGS: tuple[tuple[str, str], ...] = (
      "a magnetic superspace group's name or number"),
     ("_space_group_magn_ssg",
      "a magnetic superspace group's name, number or setting transforms"),
+    # the same three statements in the modulated-structures dictionary's names
+    # (cif_ms.dic), which Jana writes for a nuclear structure (#1450).
+    # ``_space_group_ssg_*`` and ``_space_group_symop_ssg_*`` are that
+    # dictionary's DDL1 aliases of the ``_superspace_group`` items above
+    ("_space_group_ssg",
+     "a superspace group's name or number"),
+    ("_space_group_symop_ssg",
+     "a superspace-group operator list"),
+    ("_cell_modulation_dimension",
+     "the number of modulation wave vectors"),
+    ("_cell.modulation_dimension",
+     "the number of modulation wave vectors"),
 )
 
 #: The :data:`REFUSED_TAGS` prefixes that name a *magnetic* superspace group
-#: (``cif_mag.dic``'s items) rather than state a modulation.  A file whose
-#: refusal rests on these alone states no modulation, so
-#: :func:`refuse_modulation` names the contradiction instead of calling the
-#: structure modulated.
+#: (``cif_mag.dic``'s items).
 _SUPERSPACE_GROUP_PREFIXES = frozenset({
     "_space_group_magn.ssg", "_space_group_magn_ssg"})
+
+#: The :data:`REFUSED_TAGS` prefixes that call the structure modulated without
+#: stating its modulation, each refused only where one of its items holds a
+#: value.  A file whose refusal rests on these alone states no modulation, so
+#: :func:`refuse_modulation` names the contradiction instead.
+_CALLED_MODULATED_PREFIXES = _SUPERSPACE_GROUP_PREFIXES | {
+    "_space_group_ssg", "_space_group_symop_ssg",
+    "_cell_modulation_dimension", "_cell.modulation_dimension"}
 
 #: The items of ``cif_mag.dic``'s ``_space_group_magn_transforms`` loop.
 _TRANSFORM_LOOP_ITEMS = ("id", "Pp", "Pp_abc", "source", "description",
@@ -620,6 +638,14 @@ def _k_scan_text(text: str) -> str:
     return _without_comments(_without_text_fields(text))
 
 
+#: A line's indent under ``(?m)``, for a tag that must be the first thing on
+#: its line.  ``^\s*`` finds the same tags and crosses line ends, so on a run of
+#: blank lines, which is what :func:`_without_text_fields` leaves of a field, it
+#: rescans the rest of the run from each line: quadratic in the field's length
+#: (WP-2006).
+_INDENT = r"^[^\S\n]*"
+
+
 def _without_text_fields(text: str) -> str:
     """``text`` with the content of every semicolon-delimited text field blanked.
 
@@ -840,11 +866,19 @@ def _stated_tags(block, wanted) -> list[str]:
 
     Decided from the parsed items, so the layout of the file does not matter:
     a value on the line after its tag, an item second on its line, a tag in a
-    save frame.  An item stated ``?`` or ``.`` states nothing.  A looped tag
+    save frame.  An item stated ``?`` or ``.`` states nothing, and a
+    ``_cell_modulation_dimension`` of 0 states no modulation.  A looped tag
     states a value where any of its rows does, so a loop whose only row is
     ``? ? ?`` states nothing.
     """
+    import gemmi
+
     found: list[str] = []
+
+    def says(tag: str, value: str) -> bool:
+        return not _states_nothing(value) and not (
+            _flat(tag).lower() == "_cell_modulation_dimension"
+            and gemmi.cif.as_number(gemmi.cif.as_string(value)) == 0)
 
     def walk(items) -> None:
         for item in items:
@@ -852,13 +886,13 @@ def _stated_tags(block, wanted) -> list[str]:
                 walk(item.frame)
             elif item.pair is not None:
                 tag, value = item.pair
-                if wanted(tag) and not _states_nothing(value):
+                if wanted(tag) and says(tag, value):
                     found.append(tag)
             elif item.loop is not None:
                 loop = item.loop
                 for k, tag in enumerate(loop.tags):
                     if wanted(tag) and any(
-                            not _states_nothing(loop[r, k])
+                            says(tag, loop[r, k])
                             for r in range(loop.length())):
                         found.append(tag)
 
@@ -898,35 +932,44 @@ def refuse_modulation(block, text: str, path: str) -> None:
     complete, which is the failure the whole coverage discipline exists to
     prevent (WP-1118).
 
-    A superspace group's name or number written ``?`` or ``.`` names no group,
-    so it contradicts nothing and refuses nothing.  Whether one states a value
+    An item of :data:`_CALLED_MODULATED_PREFIXES` (a superspace group, its
+    operators, a modulation dimension) written ``?`` or ``.`` says nothing, so
+    it contradicts nothing and refuses nothing, and a modulation dimension of
+    0 says the structure is not modulated.  Whether one states a value
     is read from the parsed items of ``block`` (:func:`_stated_tags`), in
     whatever layout the file writes them.
     """
     plain = _without_text_fields(text)
     found = [(tag, what) for tag, what in REFUSED_TAGS
-             if tag not in _SUPERSPACE_GROUP_PREFIXES
-             and re.search(rf"(?mi)^\s*{re.escape(tag)}[._]", plain)]
-    superspace = _on_a_decodable_block(
-        lambda b: _stated_tags(b, lambda t: t.lower().startswith(
-            tuple(f"{p}{c}" for p in _SUPERSPACE_GROUP_PREFIXES
-                  for c in "._"))), block, path)
-    stated = {tag: sorted({t for t in superspace
-                           if t.lower().startswith((f"{tag}.", f"{tag}_"))})
-              for tag in _SUPERSPACE_GROUP_PREFIXES}
+             if tag not in _CALLED_MODULATED_PREFIXES
+             and re.search(rf"(?mi){_INDENT}{re.escape(tag)}[._]", plain)]
+
+    def under(item: str, prefix: str) -> bool:
+        low = item.lower()
+        return low == prefix or low.startswith((f"{prefix}.", f"{prefix}_"))
+
+    calls = _on_a_decodable_block(
+        lambda b: _stated_tags(b, lambda t: any(
+            under(t, p) for p in _CALLED_MODULATED_PREFIXES)), block, path)
+    stated = {tag: sorted({t for t in calls if under(t, tag)})
+              for tag in _CALLED_MODULATED_PREFIXES}
     found += [(tag, what) for tag, what in REFUSED_TAGS
               if stated.get(tag)]
     found.sort(key=lambda f: [t for t, _w in REFUSED_TAGS].index(f[0]))
     if not found:
         return
     named = "; ".join(f"{tag}* ({what})" for tag, what in found)
-    if {tag for tag, _what in found} <= _SUPERSPACE_GROUP_PREFIXES:
-        stated = sorted(set().union(*(stated[tag] for tag, _what in found)))
+    tags = {tag for tag, _what in found}
+    if tags <= _CALLED_MODULATED_PREFIXES:
+        stated = sorted(set().union(*(stated[tag] for tag in tags)))
+        says = ("names a magnetic superspace group"
+                if tags <= _SUPERSPACE_GROUP_PREFIXES
+                else "calls its structure modulated")
         raise MagCifError(
-            f"{path} names a magnetic superspace group ({', '.join(stated)}) "
+            f"{path} {says} ({', '.join(stated)}) "
             f"and states no modulation item: no modulation wave vector, no "
-            f"Fourier amplitude or special function and no superspace "
-            f"operator, so its operator loops describe a "
+            f"Fourier amplitude or special function and no magnetic superspace "
+            f"operator, so its magnetic operator loops describe a "
             f"commensurate structure while these items say it is a section of "
             f"a modulated one ({named}). Both cannot hold, and this reader "
             f"will not choose: read as commensurate, the superspace statement "
@@ -1086,6 +1129,45 @@ def refuse_other_transform_spellings(block, path: str) -> None:
         f"as _space_group_magn.transform_BNS_Pp_abc.")
 
 
+def read_setting(block, path: str) -> str | None:
+    """``_space_group_magn.transform_BNS_Pp_abc`` where it is a (P,p) transform.
+
+    The item is the transform from the file's own setting to the BNS setting,
+    and the phase keeps it as ``MagneticSymmetry.setting``, a record that is
+    never applied.  ``None`` where the file states none (absent, ``?`` or
+    ``.``).  A value that parses
+    (:func:`~rietx.crystallography.magnetic.operators.parse_transform`) is
+    kept verbatim.
+
+    A value that does **not** parse is refused, naming the file, the value and
+    what the parser could not read, as :func:`_transform_determinant` already
+    does for an unreadable child transform: kept, it would be a setting no
+    reader can apply, and the writer leaves it out (:func:`_transform_or_none`),
+    so a rewrite would state no transform at all.  No malformed value is
+    repaired, a stray comma included: which reading the file meant is not
+    this reader's to choose.
+    """
+    value = _value(block, "_space_group_magn.transform_BNS_Pp_abc")
+    if value is None:
+        return None
+    from .magnetic.operators import parse_transform
+
+    try:
+        parse_transform(value)
+    except ValueError as exc:
+        raise MagCifError(
+            f"{path} states _space_group_magn.transform_BNS_Pp_abc "
+            f"{value!r}, which does not read as a (P,p) transform: {exc}. The "
+            f"item is the transform from the file's setting to the BNS setting, "
+            f"three basis expressions and three origin components separated by "
+            f"';' ('a,b,c;0,0,0' for a file already in the BNS setting), its "
+            f"numbers written as integers or fractions (1/2, not 0.5). "
+            f"Kept as it stands it would be a setting nothing can apply, "
+            f"and a rewrite would state no transform. Correct the value, or "
+            f"write '?' where the transform is not known.") from None
+    return value
+
+
 def refuse_draft_tags(text: str, path: str) -> None:
     """Raise naming every :data:`DRAFT_TAGS` tag the file states.
 
@@ -1095,10 +1177,11 @@ def refuse_draft_tags(text: str, path: str) -> None:
     written wholly in these tags has none under the dictionary's names and was
     refused as "no atom sites found", which names the wrong cause.
     """
+    plain = _without_text_fields(text)
     found = sorted({match.group(1) for tag, _what in DRAFT_TAGS
                     for match in re.finditer(
-                        rf"(?mi)^\s*({re.escape(tag)}[A-Za-z0-9_.\-]*)",
-                        _without_text_fields(text))})
+                        rf"(?mi){_INDENT}({re.escape(tag)}[A-Za-z0-9_.\-]*)",
+                        plain)})
     if not found:
         return
     families = "; ".join(f"{tag}* ({what})" for tag, what in DRAFT_TAGS
@@ -1150,6 +1233,7 @@ def read_magnetic_symmetry(block, text: str, path: str, *,
     operations = _column(block, "_space_group_symop_magn_operation.xyz")
     if not operations:
         return None
+    setting = read_setting(block, path)
     centerings = _column(block, "_space_group_symop_magn_centering.xyz")
     if not centerings:
         # magCIF's centring loop is not optional in practice, but a file that
@@ -1184,7 +1268,7 @@ def read_magnetic_symmetry(block, text: str, path: str, *,
         bns_number=bns,
         og_number=og,
         symbol=symbol,
-        setting=_value(block, "_space_group_magn.transform_BNS_Pp_abc"),
+        setting=setting,
         uni_number=None if found is None else found.uni_number,
         parent=read_parent(block, text, path),
     )
@@ -1513,18 +1597,28 @@ def refuse_a_magnetic_supercell(block, text: str, path: str) -> None:
 PARENT_HM_UNDEFINED = "_parent_space_group.name_H-M"
 
 
-def _same_symbol(one: str, two: str) -> bool:
-    """Whether two H-M symbols name one setting: the same text up to spacing,
-    or one gemmi entry, looked up as :func:`resolve_nuclear_symmetry` does."""
+def _setting_of(symbol: str) -> str | None:
+    """The Hall symbol of the gemmi entry a symbol names, looked up as
+    :func:`resolve_nuclear_symmetry` does, or ``None`` where gemmi cannot read
+    it (it reads no long symbol such as ``P 21/n 21/m 21/a``)."""
     from .symmetry import get_spacegroup
 
+    try:
+        return get_spacegroup(symbol.replace("_", "")).hall
+    except ValueError:
+        return None
+
+
+def _same_symbol(one: str, two: str) -> bool | None:
+    """Whether two H-M symbols name one setting: the same text up to spacing,
+    or one gemmi entry.  ``None`` where either cannot be read, which is no
+    difference: the caller says which one was not read."""
     if "".join(one.split()) == "".join(two.split()):
         return True
-    try:
-        return (get_spacegroup(one.replace("_", "")).hall
-                == get_spacegroup(two.replace("_", "")).hall)
-    except ValueError:
-        return False
+    first, second = _setting_of(one), _setting_of(two)
+    if first is None or second is None:
+        return None
+    return first == second
 
 
 def parent_space_group(block, path: str, *,
@@ -1543,7 +1637,10 @@ def parent_space_group(block, path: str, *,
     absent that tag is read and ``CIF_MAGNETIC_PARENT_TAG_UNDEFINED`` (info)
     names it.  Where both are present and name different settings the file
     contradicts itself, and the reader cannot tell which is wrong, so it
-    raises :class:`MagCifError` quoting both.
+    raises :class:`MagCifError` quoting both.  Two symbols differ only if both
+    can be read: one gemmi cannot read (a long symbol such as
+    ``P 21/n 21/m 21/a``) is named as unread and the file is not refused for
+    it; the dictionary's item is the one used.
     """
     stated = _value(block, "_parent_space_group.name_H-M_alt")
     other = _value(block, PARENT_HM_UNDEFINED)
@@ -1563,13 +1660,33 @@ def parent_space_group(block, path: str, *,
                          f"it was read as _parent_space_group.name_H-M_alt, "
                          f"the item that tag can only mean.")))
         return other
-    if not _same_symbol(stated, other):
+    same = _same_symbol(stated, other)
+    if same is False:
         raise MagCifError(
             f"{path} names two parent space groups: "
             f"_parent_space_group.name_H-M_alt {stated!r} and "
             f"{PARENT_HM_UNDEFINED} {other!r}. The file contradicts itself and "
             f"the reader cannot tell which is wrong; remove the one that does "
             f"not describe the structure.")
+    if same is None:
+        # two symbols differ only where both can be read: one that cannot is
+        # said to be unread and is no difference.  The dictionary's item is
+        # always the one taken, never the undefined tag's over it, so no side
+        # is picked here; an unreadable ``_alt`` is then said to be unread
+        # where the symbol is looked up.
+        unread = [f"{tag} {value!r}" for tag, value in
+                  (("_parent_space_group.name_H-M_alt", stated),
+                   (PARENT_HM_UNDEFINED, other)) if _setting_of(value) is None]
+        if diagnostics is not None:
+            diagnostics.append(Diagnostic(
+                level="info", code="CIF_MAGNETIC_PARENT_TAG_UNDEFINED",
+                where=["phases.0.space_group"],
+                message=(f"{path} names its parent space group twice, "
+                         f"_parent_space_group.name_H-M_alt {stated!r} and "
+                         f"{PARENT_HM_UNDEFINED} {other!r}. Not read: "
+                         f"{' and '.join(unread)}. The two are not taken to "
+                         f"differ, and the dictionary's item, "
+                         f"_parent_space_group.name_H-M_alt, is the one used.")))
     return stated
 
 
@@ -2472,7 +2589,10 @@ def write_magnetic_block(block, phase, *,
       *modulus*, which is where WP-1327 puts a moment's uncertainty (the
       component ``stderr`` of a refined moment is ``None`` by design, because
       the components are written back from the DOFs and the DOF that carries
-      the esd is the modulus).  Keyed by site label;
+      the esd is the modulus).  Keyed by site label.  Where symmetry fixes
+      the site's moment direction, each component's ``_su`` is its exact
+      share of it, |u_i|·su(|m|) (:func:`_fixed_direction_sus`); everywhere
+      else a component with no ``stderr`` is written ``.``;
     * the ion and the Landé g under :data:`PRIVATE_TAGS`, which no magnetic
       dictionary defines and without which a round trip loses which form factor
       the refinement used.
@@ -2501,16 +2621,20 @@ def write_magnetic_block(block, phase, *,
     esds = magnitude_esds or {}
     axes = ("crystalaxis_x", "crystalaxis_y", "crystalaxis_z")
     rows, private = [], []
+    group = magnetic.group() if sites else None
     for atom in sites:
         m, where = atom.moment, atom.label
         components = [getattr(m, n) for n in axes]
+        magnitude = moment_magnitude(m.values(), cell6)
+        shares = _fixed_direction_sus(group, atom, magnitude,
+                                      esds.get(atom.label))
         rows.append(
             [text("_atom_site_moment.label", where)]
             + [_moment_number(f"_atom_site_moment.{n}", p.value, where)
                for n, p in zip(axes, components, strict=True)]
-            + [_number_or_dot(p.stderr) for p in components]
-            + [_moment_number("_atom_site_moment.magnitude",
-                              moment_magnitude(m.values(), cell6), where),
+            + [_number_or_dot(p.stderr if p.stderr is not None else share)
+               for p, share in zip(components, shares, strict=True)]
+            + [_moment_number("_atom_site_moment.magnitude", magnitude, where),
                _number_or_dot(esds.get(atom.label))])
         private.append([
             text("_rietx_atom_site_moment.label", where),
@@ -2593,6 +2717,46 @@ def _printed_cell(block, phase) -> tuple[float, ...]:
     if any(v is None for v in values):
         return phase.cell.lengths_angles()
     return tuple(gemmi.cif.as_number(v) for v in values)
+
+
+def _fixed_direction_sus(group, atom, magnitude: float,
+                         magnitude_su: float | None) -> list[float | None]:
+    """Each crystal-axis component's su where symmetry fixes the moment's
+    direction, else ``None`` for all three.
+
+    Where the site's allowed moment basis
+    (:meth:`~rietx.crystallography.magnetic.operators.MagneticGroup.allowed_moment_basis`,
+    the construction the parameter table builds the moment's DOFs from) is one
+    vector, the direction is fixed and the modulus is the moment's one degree
+    of freedom, so each component is a fixed multiple of it:
+    m_i = u_i·|m|, with u = m/|m| the unit direction in the file's own
+    crystal-axis components and |m| computed under the cosine metric
+    ``cif_mag.dic`` defines (the ``magnitude`` written beside them).  Then
+    su(m_i) = |u_i|·su(|m|) exactly, with no covariance needed: symmetry fixes
+    the metric ratios the shares depend on.  A component the basis fixes at
+    zero has no su (``None``, written ``.``).
+
+    Every other site keeps ``None``: two or three free directions need the
+    full covariance, and a direction the *fit* held (a cubic collinear moment,
+    whose direction the powder cannot see; Shirane 1959, *Acta Cryst.* **12**,
+    282, p. 284) is where the fit started, not a measurement, so its components
+    stated to the modulus's precision would be two files contradicting each
+    other from one dataset.  No modulus su, a zero modulus or a setting whose
+    integer action is not the crystal-axis action (the basis refuses it) also
+    give ``None``: the file then says what it said before.
+    """
+    if magnitude_su is None or group is None or not magnitude:
+        return [None, None, None]
+    xyz = (atom.x.value, atom.y.value, atom.z.value)
+    try:
+        basis = group.allowed_moment_basis(xyz)
+    except ValueError:
+        return [None, None, None]
+    if len(basis) != 1:
+        return [None, None, None]
+    values = atom.moment.values()
+    return [None if basis[0][i] == 0
+            else abs(values[i]) / magnitude * magnitude_su for i in range(3)]
 
 
 def _number_or_dot(value: float | None) -> str:
@@ -2679,11 +2843,11 @@ def magnetic_diagnostics(path: str, moments, magnetic, atoms_by_label,
         atom = atoms_by_label.get(label)
         if atom is None:
             continue
-        index = atom[0]
+        base = _atom_paths.base(0, list(atoms_by_label), atom[0])
         if row.get("magnitude_su") is not None:
             out.append(Diagnostic(
                 level="info", code="CIF_MAGNETIC_MAGNITUDE_ESD_NOT_STORED",
-                where=[f"phases.0.atoms.{index}.moment"],
+                where=[f"{base}.moment"],
                 value=parse_su(row["magnitude_su"])[0],
                 message=(f"{path} states _atom_site_moment.magnitude_su = "
                          f"{row['magnitude_su']} mu_B for site {label!r}. A "
@@ -2695,7 +2859,7 @@ def magnetic_diagnostics(path: str, moments, magnetic, atoms_by_label,
         if dropped:
             out.append(Diagnostic(
                 level="info", code="CIF_MAGNETIC_SPHERICAL_ESD_NOT_STORED",
-                where=[f"phases.0.atoms.{index}.moment"],
+                where=[f"{base}.moment"],
                 message=(f"{path} states site {label!r}'s moment in the "
                          f"spherical form only, with standard uncertainties "
                          f"({'; '.join(dropped)}). They are not propagated, "
@@ -2711,7 +2875,7 @@ def magnetic_diagnostics(path: str, moments, magnetic, atoms_by_label,
             level = "info" if stated in (None, derived) else "warning"
             out.append(Diagnostic(
                 level=level, code="CIF_MAGNETIC_SYMMFORM",
-                where=[f"phases.0.atoms.{index}.moment"],
+                where=[f"{base}.moment"],
                 value=None if stated is None else float(stated),
                 message=(f"{path} states symmform {symmform!r} for site "
                          f"{label!r} ({'unreadable' if stated is None else stated} "

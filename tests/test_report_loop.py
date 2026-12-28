@@ -46,10 +46,6 @@ _OUT = Path(__file__).parent / "output"
 
 #: hard stop on loop rounds — a runaway guard (tests/CLAUDE.md), never a timer
 ROUND_CAP = 4
-#: strict > over the collinearity cap (``confidence = min(confidence, 0.3)`` on
-#: non-separable trends, layer2.py) — the loop never acts on an attribution the
-#: report itself flagged non-separable
-CONFIDENCE_FLOOR = 0.3
 #: two consecutive rejections mean the report has nothing left worth trying
 REJECTION_STOP = 2
 
@@ -61,6 +57,11 @@ POSITION_FAMILY = {"refine_zero_shift", "refine_sample_displacement",
 WIDTH_FAMILY = {"refine_profile_widths", "refine_sample_size_broadening",
                 "refine_sample_strain_broadening"}
 SCALE_FAMILY = {"refine_scale", "refine_biso"}
+
+
+def _unseparable(action) -> bool:
+    """True where the report says it could not tell this shape from its rivals."""
+    return "NOT separable" in action.rationale
 
 
 # ----------------------------------------------------------------------
@@ -119,25 +120,16 @@ class EpisodeResult:
         """Kinds passed over at the stopping round, report order."""
         return [k for k, _ in self.rounds[-1].blocked]
 
-    def top_blocked_nonstage(self) -> str | None:
-        """Highest-ranked action refused at the stopping round for not being
-        a stage (the advice/index kinds) — what the loop points a human at
-        when it stops itself."""
-        for kind, why in self.rounds[-1].blocked:
-            if why.startswith("how="):
-                return kind
-        return None
-
 
 def _select(report: FitReport, rejected: set[str]):
-    """First surviving action in report order (= confidence desc), with the
+    """First surviving action in report order, with the
     reasons everything ranked above it was passed over.
 
     The four rules, in order: (i) active — ``Refinement.report()`` passes the
     working free set, so every previously-accepted action is auto-vetoed
-    "already free", the built-in anti-thrash; (ii) a stage recipe — the index
-    and advice kinds inform, they are not one ``run_stage``; (iii) strictly
-    above the collinearity cap; (iv) not already rejected this episode
+    "already free", the built-in anti-thrash; (ii) a stage recipe — the advice
+    kinds inform, they are not one ``run_stage``; (iii) not one
+    the report calls inseparable from its rivals; (iv) not already rejected this episode
     (loop-local memory; correct for single-cause episodes only).
     """
     blocked: list[tuple[str, str]] = []
@@ -146,9 +138,8 @@ def _select(report: FitReport, rejected: set[str]):
             blocked.append((action.kind, f"vetoed: {action.vetoed_by}"))
         elif recipe(action.kind).how != "stage":
             blocked.append((action.kind, f"how={recipe(action.kind).how}"))
-        elif not action.confidence > CONFIDENCE_FLOOR:
-            blocked.append((action.kind,
-                            f"confidence {action.confidence} <= {CONFIDENCE_FLOOR}"))
+        elif _unseparable(action):
+            blocked.append((action.kind, "its trend is not separable"))
         elif action.kind in rejected:
             blocked.append((action.kind, "rejected earlier this episode"))
         else:
@@ -244,13 +235,13 @@ def _assert_dag_hygiene(episode: EpisodeResult) -> None:
     whose ``history.compare`` row shows it improved < 1 % over its parent —
     the acceptance criterion, read back out of the record.  (A trial that
     *failed* to solve is a rejection with no node, so the leaf count is the
-    count of "rolled back" rejections, not of all rejections.)
+    count of the rejections whose reason states a trial's χ², not of all.)
     """
     tree = episode.ref.history
     leaves = _dead_verify_leaves(tree)
     rolled_back = [r for r in episode.rounds
                    if r.outcome is not None and not r.outcome.accepted
-                   and "rolled back" in r.outcome.reason]
+                   and r.outcome.reason.startswith("χ² ")]
     assert len(leaves) == len(rolled_back), (
         f"{len(rolled_back)} rolled-back rejections but {len(leaves)} dead "
         f"verify leaves: {[n.id for n in leaves]}")
@@ -276,7 +267,7 @@ def _assert_prediction_band(episode: EpisodeResult) -> None:
     ``expected_delta_chi2`` is one number per report, stamped on every
     Layer-1 action, so later rounds' predictions describe misfit the earlier
     accepted action already removed.  Skipped when the report carried no
-    prediction (texture actions; abstained reports)."""
+    prediction."""
     outcome = episode.first_accepted
     if outcome is None or outcome.predicted_delta_chi2 is None:
         return
@@ -452,8 +443,8 @@ def test_e2_one_json_call_names_the_cause(truth):
       parameter that carries the error is not even in ``result.parameters``
       (the vary-or-tie filter: ``sample_displacement`` was never freed).  What
       it *does* say is WP-1056's: ``zero_shift`` stands ~128σ from zero and is
-      exchangeable with the held displacement — a stated ambiguity, not a
-      cause;
+      the held displacement's column lies inside the free span — two numbers,
+      not a cause;
     * the **first rung** of the same call's trajectory resolves it: over
       18–125° the cosθ template fits at R² ≈ 1.00 and ``refine_sample_``
       ``displacement`` comes back at ~0.997, because at that state the two are
@@ -487,7 +478,7 @@ def test_e2_one_json_call_names_the_cause(truth):
         p["path"] for p in out["result"]["parameters"]]
     exchange = next(e for e in out["report"]["identifiability"]["exchanges"]
                     if e["held"] == "instrument.geometry.sample_displacement")
-    assert exchange["exchangeable"] is True
+    assert exchange["r2"] > 0.99
     assert exchange["partner"] == "instrument.zero_shift"
     assert exchange["partner_significance"] > 100.0
 
@@ -498,7 +489,7 @@ def test_e2_one_json_call_names_the_cause(truth):
     assert kinds[0] in POSITION_FAMILY, kinds
     assert "refine_sample_displacement" in kinds, kinds
     top = rung["actions"][0]
-    assert top["confidence"] > CONFIDENCE_FLOOR, top
+    assert "NOT separable" not in top["rationale"], top
     assert top["parameter_paths"] == ["instrument.geometry.sample_displacement"]
 
     # the answer is still an ordinary result: it round-trips and it plots
@@ -522,8 +513,8 @@ def test_e3_width_error_loop(truth):
     deficit, χ²_red ≈15.1 → ≈4.3, and stalls there because a Lorentzian FWHM
     cannot reproduce a Gaussian variance deficit.  Round two takes the
     instrument-side peer the same width trend now carries
-    (``refine_profile_widths`` over the Gaussian U/V/W — emitted at half the
-    sample action's confidence, the calibrate-on-a-standard protocol
+    (``refine_profile_widths`` over the Gaussian U/V/W — listed after the
+    sample action, the calibrate-on-a-standard protocol
     discount), frees the planted parameter, and lands the noise floor:
     measured 4.30 → 1.0105 against a truth floor of 1.0099, with w back at
     3.95e-3 and the proxy's ``lor_size`` collapsed to ~1.4e-4.  Before the
@@ -619,18 +610,16 @@ def test_e4_scale_error_baseline(truth):
 
 
 # ----------------------------------------------------------------------
-# E5 — impurity spike: the loop must stop and point at the advice
+# E5 — impurity spike: the loop must stop and leave the peak in the report
 # ----------------------------------------------------------------------
 def test_e5_impurity_stops_the_loop(truth):
     """A Gaussian spike no reflection accounts for: nothing to refine, so the
-    loop keeps nothing and stops with ``add_impurity_phase`` as the top
-    refused non-stage kind — the hand-back to a caller who can name a phase.
+    loop keeps nothing and stops, and the peak stands in the report it hands
+    back, for a caller who can name a phase.
 
-    Rejections are budgeted, not forbidden: measured here, the spike's
-    intensity misfit reads as a March-Dollase texture false-positive
-    (``refine_preferred_orientation`` at confidence ≈0.76), which
-    ``predict_then_verify`` rejects at +0.00 % — the verify machinery doing
-    exactly its job on an incidental sub-cause.
+    Rejections are budgeted, not forbidden: the intensity trend carries 0.01 %
+    of the misfit here, so its two actions are listed and
+    ``predict_then_verify`` rejects both, at −0.02 % and −0.04 % of χ².
     """
     structure, ins, data = truth
     tt = np.asarray(data.two_theta)
@@ -641,17 +630,11 @@ def test_e5_impurity_stops_the_loop(truth):
 
     episode = _run_report_loop(structure, ins, doped)
 
-    # pre-loop: the model-free evidence survives the bootstrap
-    report0 = episode.rounds[0].report
-    assert "add_impurity_phase" in _actions_in_order(report0)
-
     assert episode.accepted == [], (episode.accepted, episode.stop_reason)
-    assert episode.stop_reason == "no_action", episode.stop_reason
-    assert episode.top_blocked_nonstage() == "add_impurity_phase", (
-        episode.rounds[-1].blocked)
+    assert episode.stop_reason in ("no_action", "two_rejections"), episode.stop_reason
     # the peak is still in the final report — stopping did not bury it
-    assert any(u.kind == "unmatched_obs" and abs(u.two_theta - 29.35) < 0.15
-               for u in episode.final_report.unmatched)
+    assert any(p.height_over_sigma > 0 and abs(p.two_theta - 29.35) < 0.15
+               for p in episode.final_report.residual_peaks)
 
     _assert_dag_hygiene(episode)
     _plot(episode, "report_loop_e5")
@@ -666,20 +649,10 @@ def test_e6_wrong_cell_applies_no_position_action(truth):
 
     Measured (2026-08-11): after the background bootstrap the whole report
     **abstains** (Rwp 0.716 > 0.35) — 11 of 15 regions trip the validity
-    radius, and abstention outranks per-region gating.  WP-1052 recorded a
-    finding here: ``reindex_or_recheck_cell`` was emitted only by the mature
-    branch (``far and rwp > 0.2``), so the abstained report surfaced
-    ``add_impurity_phase`` at 0.9 alone — the phantom-phase invitation a real
-    model consumed in WP-1053's pilot.  **WP-1054 is the fix of that
-    finding**, and this test now pins the fixed behaviour: the shared emitter
-    (``layer2.reindex_action``, on widespread validity failure — measured
-    here 11 of 15 misfitting regions, count fraction 0.73) emits the reindex
-    pointer on the abstained branch, top-ranked at 0.4, carrying the whole
-    position family in ``alternatives``; the impurity call is capped at 0.3
-    because every strong unmatched peak pairs with a missing calculated line
-    (32 displaced pairs measured at 0.12–0.82°).  Both are non-stage kinds
-    (``index``/``advice``), so the loop still selects nothing and stops — but
-    the hand-back now points a caller at re-indexing, not at a phantom phase.
+    radius, and abstention outranks per-region gating.  The report suggests
+    nothing, so the loop selects nothing and stops.  Until WP-2004 it offered
+    ``add_impurity_phase`` here, the phantom-phase invitation a real model
+    consumed in WP-1053's pilot.
 
     Baseline (recorded, not asserted — the contrast is the point): the blunt
     ``mccusker_default`` cell stage *rescues* this start — a → 4.156604
@@ -689,8 +662,6 @@ def test_e6_wrong_cell_applies_no_position_action(truth):
     statement about this start being inside the cell stage's basin, not about
     the refusal being wrong.
     """
-    from rietx.report.schemas import IMPURITY_SHIFT_CAP
-
     structure, ins, data = truth
     start = structure.model_copy(deep=True)
     start.phases[0].cell = rx.Cell.cubic(4.1568 * 1.004)
@@ -711,16 +682,7 @@ def test_e6_wrong_cell_applies_no_position_action(truth):
             "an abstained report emitted a position action")
     assert episode.stop_reason == "no_action", episode.stop_reason
 
-    # the WP-1052 finding, fixed by WP-1054: the abstained report leads with
-    # the reindex pointer, and the loop's hand-back names it
-    final = episode.final_report
-    assert _actions_in_order(final)[0] == "reindex_or_recheck_cell", (
-        _actions_in_order(final))
-    assert episode.top_blocked_nonstage() == "reindex_or_recheck_cell", (
-        episode.rounds[-1].blocked)
-    impurity = final.action("add_impurity_phase")
-    assert impurity.confidence <= IMPURITY_SHIFT_CAP, impurity
-    assert impurity.alternatives[0] == "reindex_or_recheck_cell", impurity
+    assert episode.final_report.suggested_actions == []
 
     _assert_dag_hygiene(episode)
     _plot(episode, "report_loop_e6")
@@ -756,19 +718,16 @@ def test_e7_hopeless_start_abstains_and_stops(truth):
 
 
 # ----------------------------------------------------------------------
-# E8 — collinear window: the confidence cap holds the line
+# E8 — collinear window: no position action is taken
 # ----------------------------------------------------------------------
 def test_e8_collinear_window_applies_no_position_action():
     """Over 20–56° 2θ the position templates are collinear (measured
-    |r| ≈ 0.9995 in the layers suite): every position action is capped at
-    exactly 0.3, the strict ``>`` floor refuses them all, and no position
+    |r| ≈ 0.9995 in the layers suite): the trend is not separable, the loop refuses every position action, and no position
     kind is ever applied — never-a-confident-wrong-singleton, closed-loop.
 
     The measured incidental (allowed by design, worth knowing): the axial-
     divergence shape term absorbs much of a constant 0.02° shift over this
-    short window — ``refine_axial_asymmetry`` (fixed confidence 0.5, a
-    different observable from the position trend, so the collinearity cap
-    never sees it) is accepted at χ²_red 170.8 → 51.3.  The keep-threshold
+    short window — ``refine_axial_asymmetry`` (a different observable from the position trend) is accepted at χ²_red 170.8 → 51.3.  The keep-threshold
     is doing its job on a genuinely-improving proxy; the line the episode
     holds is that no *position* attribution the report itself called
     non-separable is ever acted on.
@@ -779,14 +738,14 @@ def test_e8_collinear_window_applies_no_position_action():
 
     episode = _run_report_loop(structure, start, data)
 
-    # pre-loop: the cap held at the bootstrap state (the layers suite skips
+    # pre-loop: the trend is not separable at the bootstrap state (the layers suite skips
     # when this state abstains; measured here it does not — assert, so a
     # future abstention is a visible change rather than a silent skip)
     report0 = episode.rounds[0].report
     assert report0.layer1_available, report0.abstained_reason
     for action in report0.suggested_actions:
         if action.kind in POSITION_FAMILY:
-            assert action.confidence <= CONFIDENCE_FLOOR, action
+            assert _unseparable(action), action
 
     for r in episode.rounds:
         assert r.selected not in POSITION_FAMILY, r.selected
@@ -806,26 +765,20 @@ def test_e8_collinear_window_applies_no_position_action():
 @pytest.mark.slow
 @pytest.mark.xdist_group("srm660c")
 def test_srm660c_degraded_zero_is_refused(srm660c_baseline):
-    """Real data, and the cap holds where the true cause is *in* the capped
-    set: the NIST SRM 660c converged state (CuKα doublet, measured esd
+    """Real data, where the true cause is *in* a set the report cannot
+    separate: the NIST SRM 660c converged state (CuKα doublet, measured esd
     column) with its zero knocked to +0.01° — and the loop refuses to act.
 
-    Measured (2026-08-11): every position action comes back at or under the
-    0.3 collinearity cap (displacement at exactly 0.3, zero at 0.254) — on
+    Measured (2026-08-11): the position trend comes back not separable — on
     this pattern a constant shift is genuinely not separable from the
     protocol's fitted −0.08 mm displacement, unlike the synthetic 18–125°
-    fixture where the same injection separates cleanly.  So the loop stops at
-    round 0 and χ²_red stays at the degraded 16.1: **safe, not complete**.  A
+    fixture where the same injection separates cleanly.  So the loop stops
+    with no position action tried and χ²_red stays at the degraded 16.1: **safe, not complete**.  A
     preset's zero/displacement stage would fix this start; the loop's refusal
     is the never-act-on-a-non-separable-attribution rule paying its real
-    price, and the report hands the capped pair (with alternatives) to a
+    price, and the report hands the pair (with alternatives) to a
     caller who can hold one of the two — the skill's §6
     (`references/abstention.md`), closed-loop.
-
-    (``add_impurity_phase`` at 0.4 outranks the capped family — the shift's
-    derivative-shaped residuals read as unindexed lines — but it is advice,
-    so selection skips it; on synthetic starts the same false positive never
-    outranks the planted family.)
     """
     data, baseline_ref, _ = srm660c_baseline
     structure = baseline_ref.structure.model_copy(deep=True)
@@ -840,9 +793,10 @@ def test_srm660c_degraded_zero_is_refused(srm660c_baseline):
                 if a.kind in POSITION_FAMILY]
     assert position, "the position family must at least be suggested"
     for action in position:
-        assert action.confidence <= CONFIDENCE_FLOOR, action
+        assert _unseparable(action), action
 
-    assert episode.accepted == [] and episode.rejected == [], (
+    # the width reading, 2 % of χ², is tried and rejected; no position action is
+    assert episode.accepted == [] and not set(episode.rejected) & POSITION_FAMILY, (
         episode.accepted, episode.rejected)
     assert episode.stop_reason == "no_action", episode.stop_reason
     # nothing moved: the injection survives, bit for bit
@@ -857,8 +811,8 @@ def test_srm660c_degraded_zero_is_refused(srm660c_baseline):
 @pytest.mark.xdist_group("srm660c")
 def test_srm660c_degraded_scale_loop(srm660c_baseline):
     """And the loop *closes* on real data when the cause is separable: the
-    same converged state with scale ×0.90 — ``refine_scale`` top-ranked
-    (0.85), accepted (χ²_red 6.90 → 3.48, this protocol's own converged
+    same converged state with scale ×0.90 — ``refine_scale`` top-ranked,
+    accepted (χ²_red 6.90 → 3.48, this protocol's own converged
     floor), the scale recovered to ppm of the fixture's converged value, and
     a clean stop.  Together with the zero episode above this is the honest
     real-data pair: refusal where the report cannot separate, recovery where

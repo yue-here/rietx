@@ -250,7 +250,7 @@ def test_the_sharing_defaults_are_the_practice_split(two_bank_fit):
                  "instrument.source.profile_tof.alpha1",
                  "instrument.source.profile_tof.sig1"):
         assert not sharing.is_shared(path), path
-    for path in ("phases.0.cell.a", "phases.0.atoms.0.biso",
+    for path in ("phases.0.cell.a", "phases.0.atoms.Si.biso",
                  "phases.0.extinction", "phases.0.lor_size",
                  "phases.0.gauss_strain"):
         assert sharing.is_shared(path), path
@@ -331,6 +331,31 @@ def test_each_bank_reports_its_own_rwp_and_its_own_channel_width(two_bank_fit):
         assert hist.statistics.chi2 < 1.3
         codes = {d.code for d in hist.diagnostics}
         assert "TOF_CHANNEL_WIDTH_APPLIED" in codes
+
+
+def test_each_banks_view_plots_and_writes_its_cif(two_bank_fit, tmp_path):
+    """#1985 on the joint path.  A joint fit has no reflection table and no
+    ``write_cif`` for any kind of pattern, so what a bank of one has after the
+    fit is its view: ``for_pattern(h)`` draws on its own flight times with no
+    ``x_axis``, and its refinement CIF names neutrons.  Both read the single
+    fit's code, which took 2θ and X-rays for granted."""
+    import gemmi
+
+    from rietx.io.exporters import write_refinement_cif
+
+    ref, result = two_bank_fit
+    for h in range(2):
+        view = result.for_pattern(h)
+        ax = view.plot().get_axes()[0]
+        assert "flight" in ax.get_xlabel()
+        write_refinement_cif(view, ref.fitted_structures[h],
+                             ref.fitted_instruments[h], tmp_path / f"{h}.cif")
+        block = gemmi.cif.read(str(tmp_path / f"{h}.cif"))[0]
+        assert block.find_value("_diffrn_radiation_probe") == "neutron"
+        assert all(gemmi.cif.as_string(v).startswith("Sears")
+                   for v in block.find_loop("_atom_type_scat_source"))
+    with pytest.raises(ValueError, match=r"for_pattern\(h\)"):
+        result.plot()
 
 
 def test_a_joint_fit_report_builds_per_bank(two_bank_fit):
@@ -830,6 +855,49 @@ def test_a_standard_pins_only_the_banks_it_shares_a_phase_with(
             plan=_anchor_plan(difc="instrument.source.difc"), telemetry=False)
 
 
+def test_a_two_phase_joint_fit_returns_each_banks_weight_fractions():
+    """#2073 on the joint path.  Each bank's result is built by the single
+    fit's ``_quantify_phases``, so a mixture on two banks raised there as it
+    did on one.  Each bank keeps its own scales, and both see one specimen, so
+    each bank's fractions are the generating ones.  Both phases are Si with
+    Z·M equal: W₀ = S₀V₀/(S₀V₀ + S₁V₁)."""
+    from rietx.model.forward_tof import compile_tof_model
+
+    a_b = 5.6
+
+    def mixture(s0: float, s1: float) -> Structure:
+        st = silicon()
+        st.phases.append(silicon(a_b).phases[0].model_copy(update={"name": "Si-b"}))
+        st.phases[0].scale.value, st.phases[1].scale.value = s0, s1
+        return st
+
+    data = []
+    for seed, (gen, grid, k) in enumerate(((BANK_90, GRID_90, 1.0),
+                                           (BANK_150, GRID_150, 0.5)), start=21):
+        lo, hi, step = grid
+        x = np.arange(lo, hi + 0.5 * step, step)
+        blank = PatternData(tof=x.tolist(), intensity=[1.0] * len(x),
+                            intensity_basis="counts")
+        ins = bank(**gen)
+        ins.background.coefficients[0].value = 40.0
+        # the banks' absolute scales differ and the ratio of the phases does not
+        truth = mixture(12.0 * k, 6.0 * k)
+        y = _poisson_from(compile_tof_model(truth, ins, blank), truth, ins, seed)
+        data.append(PatternData(tof=x.tolist(), intensity=y.tolist(),
+                                sigma=np.sqrt(np.maximum(y, 1.0)).tolist(),
+                                intensity_basis="counts"))
+    result = rx.JointRefinement(
+        mixture(8.0, 8.0), [bank(**BANK_90), bank(**BANK_150)]).fit(
+            data, plan=rx.RefinementPlan(stages=[rx.Stage(
+                "scale_bkg", ["phases.*.scale", "instrument.background.c*"])]),
+            telemetry=False)
+    s0v0, s1v1 = 2.0 * A_GEN ** 3, a_b ** 3
+    for h, pattern in enumerate(result.patterns):
+        assert pattern.axis == "tof" and pattern.qpa is not None, h
+        assert [p.weight_fraction for p in pattern.qpa.phases] == pytest.approx(
+            [s0v0 / (s0v0 + s1v1), s1v1 / (s0v0 + s1v1)], abs=5e-3), h
+
+
 # ----------------------------------------------------------------------
 # 5. what the joint fit says about its banks (report.tof_banks)
 # ----------------------------------------------------------------------
@@ -882,11 +950,13 @@ def test_leave_one_out_frees_the_answers_free_set_whatever_is_set_to_refine(
     refuses; the trial runs, and the caller's settings stay as they were."""
     ref = rx.JointRefinement(
         started_structure(), [started_bank(**BANK_90), started_bank(**BANK_150)])
-    ref.fit(offset_patterns, plan=_position_plan([]), telemetry=False)
-    ref.mtable.write_settings(["phases.0.atoms.0.occ"], True)
+    plan = _position_plan([])
+    ref.fit(offset_patterns, plan=plan, telemetry=False)
+    ref.mtable.write_settings(["phases.0.atoms.Si.occ"], True)
     before = [t.paths_with_setting(True) for t in ref.mtable.tables]
     assert any(before)
-    rows = ref._leave_one_out(offset_patterns, [None, None], [1.0, 1.0], None, None)
+    rows = ref._leave_one_out(offset_patterns, [None, None], [1.0, 1.0], None, None,
+                              plan)
     assert len(rows) == 2 and not [d.message for d in rows if "did not run" in d.message]
     assert [t.paths_with_setting(True) for t in ref.mtable.tables] == before
 
@@ -1064,12 +1134,12 @@ def test_a_bank_result_restarts_and_its_range_is_read_in_microseconds(
     lo, hi, _step = GRID_90
     limits = [(lo, lo + 0.6 * (hi - lo)), None]
     part = fresh().fit(patterns[:2], plan=joint_plan(), telemetry=False,
-                       two_theta_limits=limits)
+                       tof_limits=limits)
     with pytest.raises(ValueError, match=r"fitted pattern 0 on \d+ channels, "
                                          r"8000-30200 µs, and this pattern has more"):
         fresh().refit(patterns[:2], result=part, telemetry=False)
     assert fresh().refit(patterns[:2], result=part, telemetry=False,
-                         two_theta_limits=limits).status == "converged"
+                         tof_limits=limits).status == "converged"
 
 
 def test_leave_one_out_reads_no_shift_from_a_phase_the_refit_holds(
@@ -1228,6 +1298,15 @@ def test_a_mixed_list_shares_the_cell_and_keeps_both_axes(mixed_fit):
     assert abs(a.value - A_GEN) < 3.0 * a.stderr
     assert result.patterns[2].two_theta is not None
     assert result.patterns[2].tof is None
+
+
+def test_each_pattern_of_a_mixed_fit_plots_on_its_own_axis(mixed_fit):
+    """The view's own axis, not pattern 0's (#1985)."""
+    _ref, result = mixed_fit[:2]
+    for h, pattern in enumerate(result.patterns):
+        label = result.for_pattern(h).plot().get_axes()[0].get_xlabel()
+        assert ("flight" in label) == (pattern.axis == "tof"), (h, label)
+        assert ("theta" in label) == (pattern.axis == "two_theta"), (h, label)
 
 
 def test_the_shared_column_is_the_full_finite_difference_on_a_mixed_pair(mixed_fit):
@@ -1442,18 +1521,43 @@ def test_the_fitted_range_beside_a_scan_is_one_span_per_axis():
     assert _range_text(b90, scan, b150) == "15-120° and 8000-5.2e+04 µs"
 
 
-def test_one_window_across_two_axes_is_refused(patterns):
+def test_a_joint_fits_windows_each_name_their_axis(patterns):
+    """Degrees for the scan, µs for the bank, or one window in Å for both
+    (WP-2075, #2174)."""
     ref = rx.JointRefinement(
         started_structure(), [started_bank(**BANK_90), cw_instrument()])
-    with pytest.raises(ValueError, match="do not share an abscissa"):
-        ref.fit([patterns[0], patterns[2]], plan=joint_plan(cw=True),
-                two_theta_limits=(20.0, 90.0), telemetry=False)
-    result = ref.fit([patterns[0], patterns[2]], plan=joint_plan(cw=True),
-                     two_theta_limits=[(10000.0, 30000.0), (20.0, 90.0)],
-                     telemetry=False)
+    pair, kw = [patterns[0], patterns[2]], dict(plan=joint_plan(cw=True), telemetry=False)
+    for window in ({"two_theta_limits": (20.0, 90.0)}, {"tof_limits": (10000.0, 30000.0)}):
+        with pytest.raises(ValueError, match="do not share an abscissa") as caught:
+            ref.fit(pair, **window, **kw)
+        assert "one d_limits=(low, high) in Å for all of them" in str(caught.value)
+    with pytest.raises(ValueError, match=r"pattern 0 of 2: two_theta_limits is a "
+                                         r"window in degrees 2θ, and this pattern is "
+                                         r"a time-of-flight bank"):
+        ref.fit(pair, two_theta_limits=[(10000.0, 30000.0), (20.0, 90.0)], **kw)
+    with pytest.raises(ValueError, match="pattern 1 of 2: two_theta_limits and "
+                                         "d_limits are each a window"):
+        ref.fit(pair, two_theta_limits=[None, (20.0, 90.0)],
+                d_limits=[None, (1.0, 3.0)], **kw)
+    with pytest.raises(ValueError, match="tof_limits has 1 entries for 2 patterns"):
+        ref.fit(pair, tof_limits=[(10000.0, 30000.0)], **kw)
+
+    result = ref.fit(pair, tof_limits=[(10000.0, 30000.0), None],
+                     two_theta_limits=[None, (20.0, 90.0)], **kw)
     assert min(result.patterns[0].tof) >= 10000.0
     assert max(result.patterns[0].tof) <= 30000.0
     assert min(result.patterns[1].two_theta) >= 20.0
+    again = ref.refit(pair, telemetry=False)
+    assert [len(p.x()) for p in again.patterns] == [len(p.x()) for p in result.patterns]
+
+    one = rx.JointRefinement(
+        started_structure(), [started_bank(**BANK_90), cw_instrument()]).fit(
+            pair, d_limits=(1.0, 2.4), **kw)
+    d_bank = started_bank(**BANK_90).source.d_from_tof(np.array(one.patterns[0].tof))
+    d_scan = CW_LAMBDA / (2 * np.sin(np.radians(0.5 * np.array(one.patterns[1].two_theta))))
+    for d in (d_bank, d_scan):
+        assert d.min() == pytest.approx(1.0, abs=0.002) and d.min() >= 1.0
+        assert d.max() == pytest.approx(2.4, abs=0.02) and d.max() <= 2.4
 
 
 def test_the_sigma_message_states_the_weight_as_the_ratio_squared():

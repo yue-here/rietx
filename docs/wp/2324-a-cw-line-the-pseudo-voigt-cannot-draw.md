@@ -91,41 +91,6 @@ measurement of an instrument's true line shape is held.
   on both. A criterion adds a threshold and an audit row; Michael left the call to the
   maintainer.
 
-- **2026-12-17, from [2374](2374-the-agent-written-tests-measured.md) (the planted-error
-  measurement of the agent-written tests): the box windows, a shift equation's column and
-  the tail's root-finder each have results no fast test checks (PR #2025, #2278, #2286).**
-  WP-2351, which wrote the tail and the shift-equation change, is closed. This work package
-  owns the box and holds the tail's other note, so all three are filed here. WP-2374 planted
-  small errors, one at a time, in the lines PR #2025, PR #2278 and PR #2286 wrote and ran
-  every fast test that executes each line. Each error below changes a result or a message,
-  and no test fails. These are missing tests: no defect was found in the code. The judge's
-  reading of each, and the test that would catch it, are in
-  `2374-measure/rulings/rulings-*.json` under the fault id (the five in `tail.py` were ruled
-  by WP-2374's first session and have rows in `2374-measure/results/stage1-faults.json`
-  only). Line numbers are those of `4e4e190eb`. Checked on main at `28b7054f2` (2026-12-17):
-  every faulted line is still there and none is caught by a test changed since (how:
-  WP-2374's handover entry of that date).
-  - Window sizing with the box live (`model/forward.py`: `window_sizing`, 2025-03 and -04;
-    `compile_model`'s `_size_family`, 2025-06; medium confidence on two). The compile adds
-    half the box width to each window half-width and `window_sizing` repeats the rule. The
-    half can become 0.505, the `+` a `-`, or the term can be dropped when the box is on, and
-    nothing fails: the box fits are checked for recovery within 3 esd and for
-    `loss < WINDOW_AREA_TOL`. Broad high-angle lines then lose tail intensity. Missing: with
-    the box live, `window_sizing` at the compile's values reproduces `CompiledPhase.win`
-    exactly, the box twin of the check in `tests/test_window_slack.py`.
-  - `peak_equation_partials` (`model/forward.py`, 2278-03, medium confidence). No test frees
-    a phase `shift` peak-equation coefficient beside a live box or tail. Its analytic column
-    must also carry the box width or tail extent read at the drawn position, and a short
-    column changes the esd. Missing: that model in the comparison
-    `test_every_analytic_column_matches_fd_with_the_box_live` makes, and its tail twin.
-  - `_illinois` (`model/profiles/tail.py` line 380; 2286-01, -05, -12). No test drives the
-    root-finder into its bisection fallback, `0.5 * (a + b)`, so three errors on that line
-    pass.
-  - `tailed_fwhm` (same file, lines 437 and 452; 2286-11, -16). It is tested at one Γ, so a
-    bracket tolerance of `tol/Γ` in place of `tol·Γ` passes. The tolerance is far under any
-    test's at that Γ either way. Missing: a width at a much smaller Γ, held to the same
-    relative tolerance.
-
 - **2026-12-16, from WP-2351 (closed, PR #2311): a compiled tail kernel belongs with the
   compiled box kernels.** The compiled tier declines a live tail to numpy as it does a box.
   A residual on a lab pattern takes 0.6-0.9 s with a tail against 3 ms without, and one
@@ -140,6 +105,8 @@ measurement of an instrument's true line shape is held.
   with `box_b ≠ 0` that column was short with no error raised; it now declines its exact
   form under a live box (and a tail), as `peak_equation_partials` already did for a phase
   shift. No cross-backend config combines a box with an instrument equation, so add one.
+  *(2026-12-23: the numpy column is checked against finite differences by
+  `test_a_shift_equation_column_carries_the_box`; the jax and torch row is still to add.)*
   (2) Fixed there too: `report/magnetic.py` `_line_profile` called `_reflection_profile`
   without `box=`, so a live box on a magnetic phase raised `_need_box`'s AssertionError
   there (loud, not silent); it now passes the box and WP-2351's `tail=` beside it. No test
@@ -237,6 +204,32 @@ the fast suite's counts move by exactly the tests added; every existing golden u
 - Thompson, P., Cox, D. E. & Hastings, J. B. (1987). *J. Appl. Cryst.* 20, 79-83.
 
 ## Handover log
+
+- **2026-12-23** — the tests WP-2374 found missing for the box and the tail are written, by a
+  ghostshift runner (PR #2557, tests only). A wrong window around a flat-topped line, a wrong
+  derivative of a peak shift beside a live box or tail, and five errors in the tail's width
+  search would now each fail a test. Nothing was found wrong in the code.
+  *Done.* The note's nine planted errors were planted again on main at `8ca0f1d03`, passed the
+  old tests, and each fails a new one.
+  - Windows (2025-03, -04, -06): `test_the_windows_grow_by_half_the_box_width_each_way`
+    compares a model with a box against the same model without one. Every half-width of
+    `window_sizing` grows by b/2 to 1e-12°, and the compile's window edges move by b/2 to one
+    grid point. The note's own idea, `window_sizing` reproducing `CompiledPhase.win`, was not
+    used: both could carry the same error.
+  - Four siblings outside WP-2374's sample were planted too. The compile's own half-width
+    could lose 1 % of b/2 or change its sign, and `window_sizing` could change the sign of the
+    tail's |m|, with the old tests passing. The test above and
+    `test_the_window_keeps_a_long_tail`, which now reads `window_sizing`, catch them. The
+    compile's tail term was already caught.
+  - The shift column (2278-03): `test_a_shift_equation_column_carries_the_box`, for a phase and
+    for the instrument, and
+    `test_a_phase_shift_column_declines_its_exact_form_under_a_tail`.
+  - `tailed_fwhm` (2286-11, -16): `test_tailed_fwhm_scales_with_the_line`. Scaling Γ and m by a
+    power of two scales the width to the bit.
+  - `_illinois` (2286-01, -05, -12):
+    `test_the_root_finder_bisects_where_the_secant_leaves_the_bracket`, on closed-form roots.
+  *Next:* unchanged. The compiled box and tail kernels, the code, the structured fields, the
+  calibration plan and the Bérar–Baldinozzi term remain.
 
 - **2026-12-15** — a correction to the 2026-12-13 entry, in a bookkeeping PR (#2255) written by
   a ghostshift runner; it changes no code. That entry said the four calls proposed on

@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import type { SeriesEntry, Trajectory } from "../lib/series";
 import {
-  answerOf, countText, gapAt, groupOfPath, largestGap, nameParts, pathName, seriesWarnings, sizedSteps,
+  answerOf, countText, failedText, failureAt, failureLines, failureText, gapAt, groupOfPath, largestGap, nameParts, pathName, seriesWarnings, sizedSteps,
   valueGroups, valueTag, warningsOf,
 } from "./seriesresults";
 
@@ -32,7 +32,7 @@ const payload = {
         size_esd: 4.26, cold_ratio: null },
     ],
     direction_gaps: [
-      { path: "phases.0.atoms.1.biso", label: "T1", index: 1, forward: 0.5, backward: 0.4,
+      { path: "phases.0.atoms.B1.biso", label: "T1", index: 1, forward: 0.5, backward: 0.4,
         gap: 0.1, gap_esd: null, forward_rung: "warm", backward_rung: "warm" },
       { path: "phases.0.cell.a", label: "T1", index: 1, forward: 4.1, backward: 4.1,
         gap: 1e-4, gap_esd: -0.83, forward_rung: "warm", backward_rung: "warm" },
@@ -47,7 +47,7 @@ const payload = {
   },
   trajectories: [
     traj("phases.0.cell.a", ["T0", "T1"], [4.15692, 4.15901], [0.00002, 0.00003]),
-    traj("phases.0.atoms.1.biso", ["T1"], [0.41], [0.05]),
+    traj("phases.0.atoms.B1.biso", ["T1"], [0.41], [0.05]),
     traj("qpa.LaB6", ["T0", "T1"], [100, 100], [0, 0]),
   ],
 };
@@ -85,9 +85,9 @@ describe("the Results step's helpers", () => {
 
   it("names a path by its phase, its atom and its leaf", () => {
     expect(pathName("phases.0.cell.a", a)).toBe("LaB6 cell.a");
-    expect(pathName("phases.0.atoms.1.biso", a)).toBe("LaB6 B1 biso");
+    expect(pathName("phases.0.atoms.B1.biso", a)).toBe("LaB6 B1 biso");
     // the phase is the part a narrow place may cut; the rest says which value
-    expect(nameParts("phases.0.atoms.1.biso", a)).toEqual({ owner: "LaB6", rest: "B1 biso" });
+    expect(nameParts("phases.0.atoms.B1.biso", a)).toEqual({ owner: "LaB6", rest: "B1 biso" });
     expect(nameParts("phases.0.cell.a", a)).toEqual({ owner: "LaB6", rest: "cell.a" });
   });
 
@@ -95,7 +95,7 @@ describe("the Results step's helpers", () => {
     const two = { phaseNames: ["x".repeat(300), "CuO"], atomLabels: [["Cu1"], []] };
     expect(valueTag("phases.0.cell.c", two)).toBe("phase 1 cell.c");
     expect(valueTag("phases.1.cell.beta", two)).toBe("phase 2 cell.beta");
-    expect(valueTag("phases.0.atoms.0.biso", two)).toBe("phase 1 Cu1 biso");
+    expect(valueTag("phases.0.atoms.Cu1.biso", two)).toBe("phase 1 Cu1 biso");
     expect(valueTag("instrument.profile.v", two)).toBe("instrument profile.v");
     // one phase alone needs no number
     expect(valueTag("phases.0.cell.a", a)).toBe("cell.a");
@@ -119,5 +119,52 @@ describe("the Results step's helpers", () => {
     expect(warningsOf(a.entries[0])).toEqual([]);
     expect(seriesWarnings(a.codes).map((c) => [c.code, countText(c)]))
       .toEqual([["BOUND_HIT", "1 of 2"], ["FLAT_DIRECTION", "every pattern"]]);
+  });
+});
+
+describe("a weight fraction's second walk", () => {
+  it("scales an agreement index's to percent, and names a fraction by its phase's number", () => {
+    const t = { ...traj("r_bragg.LaB6", ["T0"], [0.05], []), backward: [0.07, null],
+                backward_only: [{ index: 2, value: 0.5 }] };
+    const a = answerOf({ result: { phase_names: ["LaB6", "a long phase name"], backward: { entries: [entry(0, 0.2)] } },
+                         trajectories: [t] });
+    expect(a.trajectories[0].backward!.map((v) => v && Math.round(v))).toEqual([7, null]);
+    expect(a.trajectories[0].backward_only).toEqual([{ index: 2, value: 50 }]);
+    expect(a.backEntries).toHaveLength(1);
+    expect(valueTag("qpa.a long phase name", a)).toBe("phase 2 qpa");
+  });
+});
+
+describe("a pattern that failed", () => {
+  const fail = (index: number, exception: string) => ({ index, label: `T${index}`, exception });
+
+  it("is told from one the run never reached, in either walk", () => {
+    const a = answerOf({ result: { entries: [entry(0, 0.05)], failures: [fail(1, "ValueError('every count is zero')")],
+                                   backward: { failures: [fail(0, "LinAlgError('SVD did not converge')")] } } });
+    expect(failureAt(a.failures, 1)?.label).toBe("T1");
+    expect(failureAt(a.failures, 2)).toBeNull();
+    expect(failureLines(a, 1)).toEqual(["every count is zero"]);
+    expect(failureLines(a, 0)).toEqual(["Second walk: SVD did not converge"]);
+    expect(failureLines(a, 2)).toEqual([]);
+    // both walks raising one thing on it is one reason
+    a.backFailures = a.failures;
+    expect(failureLines(a, 1)).toEqual(["every count is zero"]);
+    expect([failedText(a.failures), failedText([]), failedText(undefined)]).toEqual([", 1 failed", "", ""]);
+  });
+
+  it("gives a sentence without its class, and keeps what says nothing alone", () => {
+    expect(failureText(fail(0, `ValueError("the file's range is empty")`))).toBe("the file's range is empty");
+    expect(failureText(fail(0, "ValueError('it\\'s \"empty\"')"))).toBe(`it's "empty"`);
+    expect(failureText(fail(0, "KeyError('phases')"))).toBe("KeyError('phases')");
+    expect(failureText(fail(0, "RuntimeError()"))).toBe("RuntimeError()");
+    expect(failureText(fail(0, "OSError(2, 'No such file')"))).toBe("OSError(2, 'No such file')");
+  });
+});
+
+describe("an answer saved before a path held the atom's label (WP-2140)", () => {
+  it("reads the place in the answer's own list, and a label as itself", () => {
+    const a = { phaseNames: ["zincite"], atomLabels: [["Zn1", "O1"]] };
+    expect(pathName("phases.0.atoms.1.biso", a)).toBe("zincite O1 biso");
+    expect(pathName("phases.0.atoms.O1.biso", a)).toBe("zincite O1 biso");
   });
 });

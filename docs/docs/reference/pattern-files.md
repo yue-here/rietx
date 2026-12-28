@@ -60,7 +60,7 @@ The two peak-list refusals and the total-scattering refusal come next, then the 
 | Bruker/Siemens DIFFRAC-AT export | `uxd` | `.uxd` | `scan` | Poisson for a `_COUNTS` block, √(y·t)/t from `_STEPTIME` for a `_CPS` block |
 | PANalytical/Malvern XRDML | `xrdml` | `.xrdml` | `scan` | through the attenuation factor and counting time the file names |
 | PANalytical scan | `udf` | `.udf` | none | Poisson |
-| Powder CIF | `pdcif` | `.cif` | `block`, `nonpositive_sigma` | an `_su` or `_esd` loop, then an uncertainty in parentheses on every intensity, then `_pd_proc_ls_weight` read as 1/σ², else Poisson |
+| Powder CIF | `pdcif` | `.cif`, `.rtv` | `block`, `nonpositive_sigma` | an `_su` or `_esd` loop, then an uncertainty in parentheses on every intensity, then `_pd_proc_ls_weight` read as 1/σ² ([`PATTERN_WEIGHT_SCALES_AS_ESD`](diagnostics-files.md#pattern_weight_scales_as_esd) warns when it looks like esds), else Poisson; a point the file marks as unused is excluded ([`PATTERN_ZERO_WEIGHT_EXCLUDED`](diagnostics-files.md#pattern_zero_weight_excluded)) |
 | GSAS raw powder data | `gsas` | `.fxye`, `.gsas`, `.gda`, `.xra`, `.raw` | `bank`, `nonpositive_sigma` | the third column of an `FXYE` record or the second of an `ESD` record; Poisson for `STD` |
 | FIT2D or pyFAI integrated pattern | `chi` | `.chi` | `nonpositive_sigma` | the third column where written, else Poisson |
 | PSI HRPT or DMC counts and σ, FullProf `Ins = 8` | `fullprof_ins8` | `.dat` | `nonpositive_sigma` | the file's σ block |
@@ -96,14 +96,15 @@ Every reader drops a point whose 2θ, count or σ is NaN or infinite, and report
 
 - `bruker_raw` reads versions 2 (`RAW2`), 3 (`RAW1.01`) and 4 (`RAW4.00`). Version 1 is refused by name, because no description of it exists. A version 2 file is read when it holds one range and its header and counts account for its size exactly; a version 2 file with more than one range is refused by name. A version 3 file whose declared ranges leave non-zero bytes over is refused, naming the offset. A trailing run of zeros is accepted.
 - `philips_rd` stores each intensity √-compressed, and the reader decodes it as counts = v²//100. The header states the file's length twice and its maximum intensity once, and a disagreement is refused.
-- `hdf5` is recognised by the HDF5 signature at offset 0, and reading it needs h5py, which `pip install 'rietx[hdf5]'` installs; without it the file is refused with that line. The patterns are the signal an `NXdata` group declares, read against the axis its `@axes` names, one scan per row or column as the declaration says; `@default` picks the group when there are several. An older file that marks each axis dataset with `@axis=N` instead is read too: the length of each marked axis says which dimension it labels, because the NeXus manual counts N from the fastest-varying dimension and some writers count from the first. A square block marked this way is refused, since the two counts disagree there. A file with no `NXdata` group is searched for the one 2-D block whose dimension matches a monotonic 1-D axis spanning what a 2θ scan can, and reads with [`PATTERN_X_AXIS_ASSUMED`](diagnostics-files.md#pattern_x_axis_assumed), since nothing in the file declared it. An axis whose name or units say it is Q, a d-spacing, ω, φ, or an angle in radians is refused, and so is a found axis too narrow for a 2θ scan whose span fits Q in Å⁻¹; an unnamed found axis that spans what 2θ can is read as 2θ, with the warning. A block no axis fits, such as a file of square weight matrices, is refused, and so is an `NXdata` group whose only declared axis is a temperature. A declared axis of the other dimension labels each scan in `list_scans`, and a temperature in kelvin becomes `temperature_k`.
+- `hdf5` is recognised by the HDF5 signature at offset 0, and reading it needs h5py, which `pip install 'rietx[hdf5]'` installs; without it the file is refused with that line. The patterns are the signal an `NXdata` group declares, read against the axis its `@axes` names, one scan per row or column as the declaration says; `@default` picks the group when there are several. An older file that marks each axis dataset with `@axis=N` instead is read too: the length of each marked axis says which dimension it labels, because the NeXus manual counts N from the fastest-varying dimension and some writers count from the first. A square block marked this way is refused, since the two counts disagree there. A file with no `NXdata` group is searched for the one 2-D block whose dimension matches a monotonic 1-D axis spanning what a 2θ scan can, and reads with [`PATTERN_X_AXIS_ASSUMED`](diagnostics-files.md#pattern_x_axis_assumed), since nothing in the file declared it. An axis whose name or units say it is Q, a d-spacing, ω, φ, or an angle in radians is refused, and so is a found axis too narrow for a 2θ scan whose span fits Q in Å⁻¹; an unnamed found axis that spans what 2θ can is read as 2θ, with the warning. A raw run from a spallation source (an `NXevent_data` group, or counts by detector pixel and flight time) is refused with what to do: focus it with Mantid, save each bank with `SaveGSS`, and read that file. A block no axis fits, such as a file of square weight matrices, is refused, and so is an `NXdata` group whose only declared axis is a temperature. A declared axis of the other dimension labels each scan in `list_scans`, and a temperature in kelvin becomes `temperature_k`.
 - `gsas2_gpx` reads the observed data of one powder histogram in a GSAS-II project; `scan` counts the project's histograms from 0 in file order, and `list_scans` names them. The file is opened through the same allow-list of names as `rx.read_gsas2_gpx`, which refuses any other name the pickle stream carries. σ is 1/√w from the histogram's stored weight, a scale checked against the project's own stored Rwp; a zero weight excludes its point, as `pdcif`'s does. The project's limits and excluded regions are its protocol and stay on the `read_gsas2_gpx` model. Only constant-wavelength histograms are read; a time-of-flight one is refused by name.
-- `rasx` and `ras` read an attenuator column and never apply it. [`RAS_ATTENUATOR_PRESENT`](diagnostics-files.md#ras_attenuator_present) names the 2θ range it covers.
+- `rasx` and `ras` read an attenuator column and never apply it. [`RAS_ATTENUATOR_PRESENT`](diagnostics-files.md#ras_attenuator_present) names the 2θ range it covers where the factor changes along the scan. One factor over the whole scan is read without a word, since it scales every point alike; the scales of two scans taken with different factors then do not compare.
 - `brml` locates every column from the file's own data views. A detector frame (a recorded view longer than one point) is refused.
 - `zip_collection` reads a plain `.zip` whose members are patterns, without extracting it. A member is a pattern when another reader claims it, and `scan=k` reads the k-th pattern in sorted member-name order. Directory entries, files whose name starts with a dot (lock files among them), a zip inside the zip, a member no reader claims and a member only a refusal claims are skipped and not counted. The member is read by the reader that claims it, which decides its σ and axis, and the other reader options are passed to that reader. `list_scans` labels each pattern with its member name, and `PatternData.metadata["source_file"]` is that name. A member that only the ASCII catch-all or a `.cif` suffix claims is a pattern only when it holds a row of two numbers or a `_pd_meas`, `_pd_proc` or `_pd_calc` tag, so a log, a parameter file or a structure CIF is skipped and not counted.
-- `xrdml` applies the beam attenuation factor and reports [`XRDML_ATTENUATOR_APPLIED`](diagnostics-files.md#xrdml_attenuator_applied).
+- `xrdml` applies the beam attenuation factor and reports [`XRDML_ATTENUATOR_APPLIED`](diagnostics-files.md#xrdml_attenuator_applied). It divides counts by a counting time that differs from point to point, as in a pre-set counts scan, and reports [`PATTERN_COUNTS_DIVIDED_BY_TIME`](diagnostics-files.md#pattern_counts_divided_by_time).
 - `udf` states no scanned axis, so 2θ is assumed without a diagnostic. Its 2θ values are rebuilt from the stated range and step, and a point count that disagrees with them is refused.
-- `gsas` reads `STD`, `ESD` and `FXYE` records and refuses `ALT` and `FXY` by name. A file whose only bank record is behind a `#` is read from that record, with [`GSAS_BANK_COMMENTED`](diagnostics-files.md#gsas_bank_commented).
+- `gsas` reads `STD`, `ESD` and `FXYE` records and refuses `ALT` and `FXY` by name. A file whose only bank record is behind a `#` is read from that record, with [`GSAS_BANK_COMMENTED`](diagnostics-files.md#gsas_bank_commented). An `ESD` record and a `TIME_MAP` step table are read by column, eight characters to a field. A value that fills its field and touches its neighbour reads as its own number. In those two, a value written across a field boundary is refused, naming the file, the record and the characters, because read by column and read by whitespace it gives different numbers. `fullprof_ins8` refuses the same shape. An `STD` record is read by column too, as a counter number of two characters and a value of six, and a value too wide for its six is not refused. Its first digits read as the counter number, so `1234567` in one field reads as 234567. A digit above 1 landing in a counter number is reported by [`PATTERN_INTENSITY_SCALED`](diagnostics-files.md#pattern_intensity_scaled).
+- `pdcif` claims every `.cif`, and a file under any other suffix whose text opens with a `data_` block and has one loop of a 2θ item and an intensity item within its first 64 kB, or an intensity loop and a constant-step range. IUCr journals deposit Rietveld profiles as pdCIF under `.rtv`.
 - `chi` requires the point count in its four-line header to match the rows.
 - `fullprof_ins0` reads FullProf's `Ins = 0` layout: header lines, a line of 2θ start, step and end, then the counts in free format, any number to a line. Any line above the count line is header, as in FullProf, NUL bytes included. The number of counts must be the one the count line gives (`INT((end − start)/step + 1.5)`, the FullProf manual's rule), and a file holding another number is refused, since another of FullProf's layouts or a wrong step gives the same disagreement. The file carries no σ, so the pattern has none and each point is weighted by the Poisson σ = √max(y, 1), as FullProf weights it. A count of zero or below has no weight in FullProf or GSAS-II, so each run of them becomes an excluded region, reported by [`PATTERN_ZERO_WEIGHT_EXCLUDED`](diagnostics-files.md#pattern_zero_weight_excluded). A header line in which WinPLOTR writes `Sigmas will not be rigourously right` is reported by [`PATTERN_INTENSITY_SCALED`](diagnostics-files.md#pattern_intensity_scaled). The file states no axis, so 2θ is assumed without a diagnostic. Of FullProf's other `Ins` layouts, `Ins = 8` is read by `fullprof_ins8` and `Ins = 10` (`XYDATA`) by `xy`. A file with a line 2 opening `lambda=` is claimed by `fullprof_ins8`, which refuses one holding a single block of counts.
 - `fullprof_ins8` reads the file PSI's HRPT diffractometer writes, FullProf's `Ins = 8`: a title, a line opening `lambda=`, a line of 2θ start, step and end, then the counts and then their σ, ten to a line in fields of 8 characters. The file must hold exactly twice the count line's number of points (`INT((end − start)/step + 1.005)`, the FullProf manual's rule), and each block starts a new line. Any other layout is refused naming the line or both counts. σ is the file's. `lambda` and `T` are recorded as `wavelength` and `temperature_k`, and never used.
@@ -121,7 +122,7 @@ Every reader drops a point whose 2θ, count or σ is NaN or infinite, and report
 : Which measurement to read, counting from 0, in a vendor file that holds several, or which pattern in a zip of patterns. The ranges are selected and never concatenated, because two ranges are usually two counting regimes. A file holding several, read without `scan`, is refused, and the refusal lists each scan's range and step. `list_scans(path)` returns the same listing.
 
 `block`
-: The pdCIF data block to read, matched against any part of the block's name. Without it, the first block holding a 2θ and an intensity loop is read. A file with a `_meas` and a `_calc` block is a different pattern depending on which one you ask for. `read_pdcif` reads a pdCIF directly with the same option.
+: The pdCIF data block to read, matched against any part of the block's name. Without it, the first block holding a 2θ and an intensity loop is read, and where no block has a 2θ column, the first with a constant-step range. A file with a `_meas` and a `_calc` block is a different pattern depending on which one you ask for. `read_pdcif` reads a pdCIF directly with the same option.
 
 `bank`
 : The GSAS bank to read, by the number its `BANK` record declares. A file holding more than one bank is refused until `bank` names one, because each bank is a different detector. `rietx.io.formats.gsas.gsas_banks` lists each bank's bintype, record layout, channel count and range, or the reason it cannot be read.
@@ -129,7 +130,7 @@ Every reader drops a point whose 2θ, count or σ is NaN or infinite, and report
 `nonpositive_sigma`
 : What a point whose esd in the file is zero or negative becomes. `"exclude"`, the default, leaves the point out of the fit and reports it with [`PATTERN_SIGMA_NONPOSITIVE`](diagnostics-files.md#pattern_sigma_nonpositive). `"poisson"` weights it by σ = √max(y, 1), one count at a zero count, for a file that wrote σ = √0 for a channel that counted nothing. The value is stored as `PatternData.nonpositive_sigma`, and the file's numbers stay in `PatternData.sigma` either way. Taken by the formats whose σ is a column of the file.
 
-An option no format takes is a typo and raises.
+An option no format takes is a typo and raises, naming the option it is close to.
 An option this file's format does not take is dropped, and reported as [`READER_OPTION_IGNORED`](diagnostics-files.md#reader_option_ignored).
 `None` means not given.
 
@@ -148,6 +149,8 @@ A deviation that makes the measurement ambiguous is refused.
 | a step that changes along the scan | reads it unchanged |
 | an axis at or below 0° | reads it, [`PATTERN_X_AXIS_IMPLAUSIBLE`](diagnostics-files.md#pattern_x_axis_implausible) |
 | an axis past 180° | refuses, naming the file, the reader and the range |
+| fewer points than its header declares (GSAS, `.uxd`, `.chi`, pdCIF) | reads the points that are there, [`PATTERN_FEWER_POINTS_THAN_DECLARED`](diagnostics-files.md#pattern_fewer_points_than_declared) |
+| the same, where the count also fixes every 2θ (`.udf`, `.rd`, FullProf, a fixed-step pdCIF) | refuses, giving both counts |
 | the same σ on every point | keeps it, [`PATTERN_SIGMA_CONSTANT`](diagnostics-files.md#pattern_sigma_constant) |
 | a σ of zero or below on some points | keeps the values and leaves the points out of the fit, [`PATTERN_SIGMA_NONPOSITIVE`](diagnostics-files.md#pattern_sigma_nonpositive) |
 | a σ column with no positive entry | does not read the column, so the Poisson σ applies, [`PATTERN_SIGMA_NONPOSITIVE`](diagnostics-files.md#pattern_sigma_nonpositive) |
@@ -169,8 +172,22 @@ The Poisson fallback is right for raw counts and wrong by a factor √t for a ra
 So a reader decides which of the two a file holds:
 
 - A unit the format states structurally is trusted. `.uxd` names it in the token that opens the data block, and `.xrdml` in an attribute of the data element.
-- A unit stated as free text is checked by arithmetic. Counts are whole numbers, and so is a rate multiplied by its counting time. A real `.ras` file declares counts and stores 84.3047.
+- A unit stated as free text is checked by arithmetic. Counts are whole numbers, and so is a rate multiplied by its counting time. A real `.ras` file declares counts and stores 84.3047. The counting time is tried first, because a rate over 0.2 s is five times a count and so a whole number too. Whole numbers stated as counts per second over more than 1 s contradict the unit, since a rate over 2 s holds halves, and σ is then withheld.
 - Where neither settles it, σ is withheld and the reader reports [`PATTERN_INTENSITY_SCALED`](diagnostics-files.md#pattern_intensity_scaled).
+
+A counting time that differs from point to point puts the counts of two regions on different scales.
+The `.xrdml` schema and the pdCIF item `_pd_meas_counts_total` define their numbers as raw counts, so the reader divides each point and its σ by its own time, as TOPAS does, and reports [`PATTERN_COUNTS_DIVIDED_BY_TIME`](diagnostics-files.md#pattern_counts_divided_by_time).
+No public document says whether a `.brml` or an HDF5 file has done so already.
+Those two readers keep the values and report the times, unless the times differ by so little that no point is off by its own √counts.
+The pdCIF reader does the same for `_pd_meas_intensity_total`, and for counts beside a column that gives σ.
+
+A beam monitor that changes from point to point does the same.
+A scan with a position-sensitive detector has fewer counts at both ends, where fewer detector positions reach each angle, and its monitor column falls with them.
+The pdCIF reader divides `_pd_meas_counts_total` and its σ by the point's `_pd_meas_counts_monitor` or `_pd_meas_intensity_monitor`, multiplies all of them by the median monitor count, and reports [`PATTERN_COUNTS_DIVIDED_BY_MONITOR`](diagnostics-files.md#pattern_counts_divided_by_monitor).
+A monitor that moves no point by its own √counts is left alone.
+The monitor's own counting noise is not added to σ, so a monitor that counts less than the detector gives esds that are too small.
+Four cases keep their values and are reported with `PATTERN_INTENSITY_SCALED`: `_pd_meas_intensity_total`, counts beside a column that gives σ, a scan with a point that states no monitor count, and a `_pd_meas_intensity_monitor`, which may be a rate, beside a counting time that also varies.
+There, divide each intensity and its σ by the point's monitor count before the fit.
 
 The fallback's floor is where a scaled column goes wrong.
 An intensity between 0 and 1, or below 0, is no count, and √max(y, 1) gives it σ = 1.
@@ -185,6 +202,37 @@ The `.xrdml` and `.brml` answers were measured on files where the factor varies,
 No obtainable `.ras` or `.rasx` file has a varying attenuator, so those two readers report it and leave the choice to you.
 Whichever way it goes, σ goes through the same factor.
 
+### An automatic divergence slit
+
+An automatic divergence slit opens with angle to keep the same length of specimen in the beam.
+Its intensities are a fixed slit's times sin θ, and a structure model assumes a fixed slit.
+A Rietveld fit of the uncorrected scan gives Biso too low and wrong phase fractions.
+A reader reports the slit where the file states one, with [`PATTERN_MEASURED_WITH_AUTOMATIC_SLIT`](diagnostics-files.md#pattern_measured_with_automatic_slit), and changes no value.
+`PatternData.metadata` then holds `divergence_slit` and, where stated, `irradiated_length_mm`.
+
+| format | what states an automatic slit |
+|---|---|
+| `xrdml` | `<divergenceSlit>` of the type `automaticDivergenceSlitType` |
+| `brml` | a primary-side motorised slit in the mode `FixedSampleIllumination` |
+| `uxd` | `_VARDIVERGENCE='V6'`, a slit held on 6 mm of the specimen |
+| `udf` | `DivergenceSlit,Automatic`, inferred from the `DivergenceSlit,Fixed` of real files |
+| `pdcif` | `_pd_instr_cons_illum_flag yes` |
+
+The other formats are silent on the point as rietx reads them.
+A Bruker `.raw` has slit fields whose meaning no public document gives, and no Rigaku file measured with an automatic slit has been found.
+A program that converts a scan to a fixed slit can leave the statement in the file.
+Where nothing has converted it, set [`Geometry.divergence_slit`](instrument.md#divergence-slit) to `"automatic"` for a Rietveld fit.
+
+### A scan of 2θ alone
+
+A capillary is measured with the detector moving and nothing else.
+A flat plate measured that way, as in a grazing-incidence scan, keeps the incident beam at one angle α.
+A thick plate's intensities are then the symmetric scan's times 2 sin β/(sin α + sin β), with β = 2θ − α.
+rietx models the symmetric scan alone, so Biso comes out low, by 0.05 Å² at α = 1° and 0.45 Å² at 10° in a simulated corundum.
+A reader that finds the statement in the file reports it with [`PATTERN_SCAN_AT_FIXED_INCIDENCE`](diagnostics-files.md#pattern_scan_at_fixed_incidence) and changes no value.
+`incident_angle_deg` holds α where the file gives it.
+A fit with a `debye_scherrer` instrument drops the note.
+
 The package never subtracts an estimated background from the intensities.
 Hold a measured background additively with `BackgroundFixedPlusChebyshev`, or refine it under a smoothness penalty with `BackgroundPSpline` ([Background models](background.md)).
 
@@ -198,12 +246,16 @@ A non-2θ scan parses cleanly and refines to a wrong cell, so a format that stat
 - any other recognisable axis, such as a q or d axis, a rocking curve or a pole-figure ring, is refused, naming what the file holds;
 - an axis the reader cannot identify is read as 2θ, with [`PATTERN_X_AXIS_ASSUMED`](diagnostics-files.md#pattern_x_axis_assumed) quoting what the file says.
 
-A format that states no axis at all, `.udf` and an `.xy` file with no unit comment, is read as 2θ without a diagnostic, unless `axis="tof"` declares an `.xy` file's x column a flight time.
+A plain two- or three-column file states its axis in a unit comment or in the column heading above its data.
+pyFAI and Dioptas write the heading: `q_nm^-1`, `q_A^-1`, `2th_rad` and `r_mm` are refused, and `2th_deg` is read.
+Q is pyFAI's default, so integrate with `unit="2th_deg"`, or convert the column with the wavelength.
+A format that states no axis at all, `.udf` and an `.xy` file with no unit comment or heading, is read as 2θ without a diagnostic, unless `axis="tof"` declares an `.xy` file's x column a flight time.
 A flight-time axis is taken only from a statement of the unit, never from the size of the numbers.
 A range of 1000 to 10000 µs passes every check a 10-100° scan passes.
 
-The file's own wavelength goes into `PatternData.metadata` and is never used.
+The file's own wavelength goes into `PatternData.metadata` and sets nothing.
 The instrument sets the wavelength.
+A fit warns where the two name different X-ray tubes ([`WAVELENGTH_DIFFERS_FROM_FILE`](diagnostics-refinement.md#wavelength_differs_from_file)).
 
 ## Time-of-flight patterns
 
@@ -216,7 +268,7 @@ Each does it because the file states the unit, or, for a plain ASCII file, becau
 | GSAS bank, `RALF` or `SLOG` bintype | the bintype and an `FXYE` record layout, which writes its own x column. Mantid's `SaveGSS` writes this, `RALF` by default. Under `ESD` or `STD` the axis would have to be rebuilt from the bank's four coefficients, and the bank is refused by name. |
 | `.xy` or `.xye` with a Mantid header | the line `' The X-axis unit is: Time-of-flight`. |
 | `.xy`, `.xye` or `.dat` with no unit line | the caller's `axis="tof"`, recorded as `metadata["declared_axis"]`. |
-| NeXus/HDF5 `NXdata` group | an `@axes` dataset named `tof` or `time_of_flight` whose `@units` state microseconds (`us`, `µs`, `usec`, `microsecond`), or one whose unit is Mantid's word `TOF`. An axis in `us` or `microsecond` under any other name (`delay`, `time`, `x`) is refused, since the unit does not say what was timed: if it is the flight time, rename the dataset to `tof`, with its `@axes` entry and any `@<axis>_indices`. A flight-time name with no unit or another unit is refused, and so is a flight time the reader found by search. On a 2-D signal a declared 2θ axis is the abscissa whatever the other axis is, so a 2θ reel against a delay in µs reads one pattern per delay. |
+| NeXus/HDF5 `NXdata` group | an `@axes` dataset named `tof` or `time_of_flight` whose `@units` state microseconds (`us`, `µs`, `usec`, `microsecond`), or one whose unit is Mantid's word `TOF`. An axis in any of these units under any other name (`delay`, `time`, `x`) is refused, since the unit does not say what was timed: if it is the flight time, rename the dataset to `tof`, with its `@axes` entry and any `@<axis>_indices`. A flight-time name with no unit or another unit is refused, and so is a flight time the reader found by search. On a 2-D signal a declared 2θ axis is the abscissa whatever the other axis is, so a 2θ reel against a delay in µs reads one pattern per delay. |
 
 The GSAS manual says a `RALF` step varies irregularly about a constant Δt/t.
 Rebuilding a real ISIS GEM bank's axis from its own coefficients reproduces the file's explicit column only to about 9 × 10⁻³ µs.
@@ -281,7 +333,7 @@ A reader refuses to write any other key, because the GUI's import wizard and a p
 | `scan_count` | how many scans the file holds |
 | `probe` | the radiation the file states, `xray` or `neutron`; the GUI's import wizard pre-fills no X-ray instrument for a neutron pattern |
 | `anode` | the X-ray target element the file names |
-| `wavelength` | the primary wavelength in Å the file states, such as a NeXus file's `NXmonochromator` `wavelength` in Å; recorded and never used |
+| `wavelength` | the primary wavelength in Å the file states, such as a NeXus file's `NXmonochromator` `wavelength` in Å; it sets nothing |
 | `wavelength_alpha2` | the Kα2 wavelength in Å the file states; a stated zero says no doublet was used |
 | `intensity_item` | the pdCIF intensity item read, where its definition says more than a count (`_pd_proc_intensity_net`, defined as background-subtracted); a label, not a measurement |
 | `intensity_unit` | the intensity unit the file declares, a claim the reader checks before trusting |
@@ -289,7 +341,10 @@ A reader refuses to write any other key, because the GUI's import wizard and a p
 | `temperature_k` | the specimen temperature in kelvin that the file states: a Bruker `.raw` version 3 range header, the `TEMP` line of a FullProf `XYDATA` file, `T` in an `Ins = 8` file, an HDF5 file's temperature, or the `# Temp (K) =` line of an APS 11-BM `.fxye` or `.xye` file. It is the series coordinate of an in-situ run. A value of zero or below is dropped |
 | `goniometer_radius_mm` | the goniometer radius the file records, in mm |
 | `beam_optics` | the optic elements the file lists in its beam paths, named only |
+| `sample_mode` | `reflection`, `transmission` or `capillary`, how an `.xrdml` says the specimen was mounted; the GUI's import wizard reads it |
+| `incident_angle_deg` | the angle between the beam and the specimen surface, where the scan moved 2θ alone |
 | `diffracted_beam_optics` | the part of `beam_optics` after the sample, which sets `Source.kbeta` in the GUI's import wizard |
+| `monochromator_two_theta_deg` | the 2θ in degrees of a monochromator after the sample: the file's own, or for the graphite reflection an `.xrdml` names, its Bragg angle at the file's Kα1 |
 | `total_flight_path_m` | a time-of-flight bank's total flight path in metres, from the comment line Mantid writes before the bank; recorded and never used |
 | `two_theta_bank_deg` | that bank's scattering angle in degrees, from the same line; recorded and never used |
 | `difc_geometric` | the DIFC that line states, computed from the flight path and angle; recorded and never used as the calibration, which an instrument file's `ICONS` DIFC is |
@@ -299,9 +354,11 @@ from rietx.io.formats.base import METADATA_KEYS
 
 assert list(METADATA_KEYS) == [
     "source_file", "format", "block", "title", "sample", "x_label",
-    "scan_axis", "declared_axis", "scan", "scan_count", "probe", "anode",
-    "wavelength", "wavelength_alpha2", "intensity_item", "intensity_unit",
-    "count_time_s", "temperature_k", "goniometer_radius_mm", "beam_optics",
-    "diffracted_beam_optics", "total_flight_path_m", "two_theta_bank_deg",
-    "difc_geometric"]
+    "scan_axis", "declared_axis", "scan", "scan_count", "probe",
+    "sample_mode", "incident_angle_deg", "anode", "wavelength",
+    "wavelength_alpha2", "intensity_item", "intensity_unit",
+    "count_time_s", "temperature_k", "goniometer_radius_mm",
+    "divergence_slit", "irradiated_length_mm", "beam_optics",
+    "diffracted_beam_optics", "monochromator_two_theta_deg",
+    "total_flight_path_m", "two_theta_bank_deg", "difc_geometric"]
 ```

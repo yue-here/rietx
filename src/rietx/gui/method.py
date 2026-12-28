@@ -29,7 +29,12 @@ from ..schemas.common import Mode, phase_modes
 from ..schemas.history import HistoryNode
 from ..schemas.plan import PlanSpec
 from ..schemas.project import ProjectDoc
-from ..schemas.structure import Phase, Structure, is_scaffold_phase
+from ..schemas.structure import (
+    Structure,
+    fitted_without_atoms,
+    is_scaffold_phase,
+    needs_atoms,
+)
 from ..strategy.staged import PLAN_INFO, resolve_plan
 
 #: The two ways the switch offers, as the route spells them.
@@ -89,21 +94,14 @@ def changed(before: Structure, mode_before: str, after: Structure,
             if ph.name in then and then[ph.name] != m}
 
 
-def needs_atoms(phase: Phase) -> bool:
-    """Whether ``phase`` is a cell with no structure behind it.  One holding
-    extracted intensities carries the same placeholder atom and needs none."""
-    return phase.intensities != "extracted" and is_scaffold_phase(phase)
-
-
 def conflict(structure: Structure, mode: str) -> str | None:
     """Why this model cannot be fitted under ``mode``, or ``None``.
 
-    ``phase_modes`` refuses the same pairs at the fit, in the python API's
-    words, and knows nothing of the placeholder.
+    ``phase_modes`` and ``refine._refuse_without_atoms`` refuse the same pairs
+    at the fit, in the python API's words.
     """
     if mode == "rietveld":
-        bare = [ph.name for ph, m in zip(structure.phases, phase_modes(
-            structure, "rietveld")) if m == "rietveld" and needs_atoms(ph)]
+        bare = fitted_without_atoms(structure, "rietveld")
         if bare:
             return (f"{_named(bare)} a cell and no atoms, and cannot be refined in "
                     "rietveld mode; add the atoms from a CIF, or fit by Pawley")
@@ -230,26 +228,33 @@ def _from_structure(node: HistoryNode, i: int, name: str) -> bool:
 def follow_plan(doc: ProjectDoc, was: Mode, now: Mode, *, geometry_was: str,
                 geometry: str) -> bool:
     """Expand ``doc``'s stored preset again once the effective method has gone
-    from ``was`` to ``now``; ``True`` when the plan changed.
+    from ``was`` to ``now``, or the instrument's geometry from
+    ``geometry_was`` to ``geometry``; ``True`` when the plan changed.
 
     Left alone, Pawley's stages would run on a Rietveld phase and never free
-    its scale.  A preset that is not for ``now`` gives way to the default one,
+    its scale, and a capillary's would run on a flat plate and refine the zero
+    in place of the specimen displacement (WP-2369).  A preset that is not for ``now`` gives way to the default one,
     and its name is kept under :data:`PLAN_KEY` so that a switch back to
     Rietveld brings it back.  An edited plan, and no plan, stay as they are.
     """
-    if doc.plan is None or was == now:
+    if doc.plan is None or (was, geometry_was) == (now, geometry):
         return False
-    kept = doc.ui.pop(PLAN_KEY, None) if now == "rietveld" else None
-    name = doc.plan.preset_name(was, geometry_was)
+    kept = doc.ui.get(PLAN_KEY)
+    if now == "rietveld" and was != now:
+        doc.ui.pop(PLAN_KEY, None)
+    # the plan is still the one that stood in for the kept preset
+    stands_in = kept in PLAN_INFO and doc.plan == PlanSpec.from_plan(
+        resolve_plan("mccusker_default", was, geometry_was))
+    name = ("mccusker_default" if stands_in
+            else doc.plan.preset_name(was, geometry_was))
     if name is None:
         return False
     if now not in PLAN_INFO[name].modes:
         if was == "rietveld":
             doc.ui[PLAN_KEY] = name
         name = "mccusker_default"
-    if (kept in PLAN_INFO and now in PLAN_INFO[kept].modes and doc.plan
-            == PlanSpec.from_plan(resolve_plan("mccusker_default", was, geometry_was))):
-        name = kept     # the plan is still the one that stood in for it
+    if stands_in and now == "rietveld" and was != now:
+        name = kept
     new = PlanSpec.from_plan(resolve_plan(name, now, geometry))
     if new == doc.plan:
         return False

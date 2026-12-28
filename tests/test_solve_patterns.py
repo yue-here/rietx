@@ -87,8 +87,8 @@ def _instrument(probe: str, wavelength=1.909):
     return ins
 
 
-def _cost(ins, counts, phase=None):
-    model, v = _simulate(phase or _phase(), ins, tt=(10.0, 90.0, 0.05), counts=counts)
+def _cost(ins, counts, phase=None, tt=(10.0, 90.0, 0.05)):
+    model, v = _simulate(phase or _phase(), ins, tt=tt, counts=counts)
     return SolveCost.from_model(model, v)
 
 
@@ -257,6 +257,55 @@ def test_a_checkpoint_belongs_to_its_weights(pbh, tmp_path):
 
 
 # ===================================================================================
+# what the one-pattern solver checks, over every pattern (WP-1997, #2076 and #2077)
+# ===================================================================================
+def test_a_structure_with_nothing_to_search_is_scored_over_every_pattern(pbh):
+    """Both atoms held: one ``score`` unit, whose χ² is each cost's own at the
+    declared weights, evaluated here apart from the solver (#2077)."""
+    general = pbh.units[0].site_class
+    units = [pbh.units[0], FreeSite("H", _held(general, H), "H", 1.0, 1.0)]
+    got = wf.solve_structure(
+        [pbh.cost["xray"], pbh.cost["neutron"]], pbh.phase,
+        instrument=[pbh.ins["xray"], pbh.ins["neutron"]], priors=_priors(), units=units,
+        weights=[1.0, 2.5], spec=_spec(seeds=(0,), control_seeds=(0,), sweeps=1000),
+        telemetry=False)
+    assert [r.kind for r in got.records] == ["score"]
+    truth = np.array([[PB, H]])
+    apart = [float(pbh.cost[p].chi2_batch(pbh.scattering(p).f2(truth))[0])
+             for p in ("xray", "neutron")]
+    (best,), (state,) = got.candidates, got.records[0].polished
+    np.testing.assert_allclose(state.chi2_patterns, apart, rtol=1e-11)
+    assert best.chi2_data == pytest.approx(apart[0] + 2.5 * apart[1], rel=1e-11)
+    np.testing.assert_allclose(
+        best.pattern_chi2_ratio,
+        [x / pbh.cost[p].chi2_floor for x, p in zip(apart, ("xray", "neutron"), strict=True)],
+        rtol=1e-11)
+    # the record alone gives the answer back in a merge
+    assert wf.merge_seed_results([got]).comparable_json() == got.comparable_json()
+
+
+def test_a_candidate_group_is_checked_against_every_patterns_list(pbh, monkeypatch):
+    """P 1 21 1 allows the h0l, h + l odd, reflections P 1 21/n 1 extinguishes.
+    Over the neutron pattern's 22-26° there is none, so only the X-ray
+    list shows it, and the refusal names that pattern wherever it stands
+    (#2076).  On two lists extracted in P 1 21 1 both groups can be raced."""
+    x, n = pbh.ins["xray"], pbh.ins["neutron"]
+    pair, both = [_cost(n, 1e4, tt=(22.0, 26.0, 0.05)), pbh.cost["xray"]], [GROUP, "P 1 21 1"]
+    assert wf._list_misfit(pair[0], pbh.phase, "P 1 21 1") is None
+    monkeypatch.setattr(wf, "_searches", lambda *a, **k: pytest.fail("a search was built"))
+    for costs, ins, at in ((pair, [n, x], 1), (pair[::-1], [x, n], 0)):
+        with pytest.raises(wf.SolveRefused, match="lowest common list") as err:
+            wf.solve_structure(costs, pbh.phase, instrument=ins, priors=_priors(),
+                               composition={"Pb": 4, "H": 4}, biso=1.0, space_groups=both,
+                               spec=_spec(seeds=(0,), control_seeds=(), sweeps=1000,
+                                          race_sweeps=1000), telemetry=False)
+        assert f"'P 1 21 1': in pattern {at}, it allows" in str(err.value)
+    low = _phase(group="P 1 21 1")
+    common = JointCost((_cost(x, XRAY_COUNTS, low), _cost(n, 1e4, low)), (1.0, 1.0))
+    wf._refuse_list_misfits(common, low, both)
+
+
+# ===================================================================================
 # the refusals
 # ===================================================================================
 def _refused(pbh, cost, instrument, monkeypatch, **kw) -> str:
@@ -354,7 +403,8 @@ def test_pbso4_oxygens_from_xray_and_neutron_in_every_seed():
     for scan, build, limits in ((1, _xray, XRAY_LIMITS), (0, _neutron, NEUTRON_LIMITS)):
         data = rx.read_pattern(GPX, scan=scan)
         ref = rx.Refinement(_single_crystal_structure(), build(data), history=False)
-        res = ref.fit(data, mode="pawley", two_theta_limits=limits, telemetry=False)
+        res = ref.fit(data, mode="pawley", two_theta_limits=limits, telemetry=False,
+                      plan="mccusker_default")
         assert res.status == "converged"
         costs.append(SolveCost.from_pawley(ref, data))
         instruments.append(ref.fitted_instrument)

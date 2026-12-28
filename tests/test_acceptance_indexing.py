@@ -301,7 +301,7 @@ def qpa_mixture_index():
 #:
 #: **The tier is `consistency`, never `certificate`, and brucite is the proof
 #: it has to be**: its specimen's *a* sits **+1750 ppm** from Zigan &
-#: Rothbauer's cell, which is 30× the ±85 ppm goniometer-radius floor and far
+#: Rothbauer's cell, which is far
 #: outside anything the measurement could resolve.  A literature cell is a cell
 #: for *the mineral*, and a real specimen has its own composition, its own
 #: solid solution and its own temperature.  So these rows assert the lattice
@@ -1329,7 +1329,7 @@ def test_a_short_clean_list_is_searched_ranked_and_reported_unscored(
     assert set(res.search_complete) == set(res.systems_searched)
     codes = {d.code for d in res.diagnostics}
     assert "INDEX_DATA_INSUFFICIENT" not in codes, sorted(codes)
-    assert "INDEX_PANEL_REDUCED" in codes, sorted(codes)
+    assert "PEAK_LIST_TOO_SHORT" in codes, sorted(codes)
 
     # the certified cell, ranked first by the reduced panel
     assert res.candidates

@@ -42,10 +42,10 @@ reads as an answer (WP-1076).
 **Profile coefficients are named per function type, and the types disagree.**
 CW function 2's fourth coefficient is ``LX`` and function 3's fourth is ``GP``,
 so an index-to-name map that did not ask the type would mis-assign every width
-in the file.  :data:`CW_PROFILE_COEFFICIENTS` is that map, and a type this
-module cannot name is **refused by name** rather than read positionally — the
-Bruker ``.raw`` v3 precedent in ``io/CLAUDE.md``, that an uncorroborated layout
-is how a reader comes to return a plausible wrong model.
+in the file.  :data:`CW_PROFILE_COEFFICIENTS` is that map, and the coefficients
+of a type this module cannot name keep their positions for names (``#1``) and
+carry no unit.  A phase that used such a type is reported.  An unused default
+set is not, since GSAS copies every set of the instrument file into the ``.EXP``.
 
 **Two places where the specification contradicts itself, settled by GSAS's own
 output.**  Both are recorded here because the next reader of the manual will
@@ -84,14 +84,25 @@ from __future__ import annotations
 import contextvars
 import math
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from ... import _atom_paths
 from ...crystallography.symmetry import setting_diagnostics
 from ...crystallography.twins import labels_renamed, merge_site_twins, renamed_labels
 from ...model.profiles.caglioti import GAUSSIAN_VARIANCE_TO_FWHM_SQUARED
 from ...schemas.common import Diagnostic
+from .coverage import Stance
+from .import_loss import (
+    Item,
+    corrections_left_out,
+    listed,
+    polarization_left_out,
+    polarization_unread,
+    settings_left_out,
+)
 
 if TYPE_CHECKING:
     from ...schemas import Structure
@@ -115,7 +126,7 @@ IRAD_ANODES: tuple[str, ...] = ("Cr", "Fe", "Cu", "Mo", "Ag", "Ti", "Co", "Ta", 
 #: Coefficient names per constant-wavelength profile function, from the
 #: manual's own naming sentences.  **The order differs between types** — type 2
 #: has ``LX`` fourth and type 3 has ``GP`` fourth — which is why this is keyed
-#: by type and why a type absent from here is refused rather than read.
+#: by type and why the coefficients of a type absent from here stay unnamed.
 #:
 #: Types 4 and upward are deliberately absent.  The manual describes type 4 as
 #: "between 14 and 27 coefficients … ``S400``, etc.", which does not enumerate
@@ -522,6 +533,12 @@ class GsasHap:
     #: therefore reads its flag as ``False`` (column 53 falls inside its second
     #: ``I5``).  Which quantity the first letter and first integer are is not
     #: established by any file here, and nothing downstream reads either.
+    #: **So the ratio is named at the build and not carried** (WP-1911).  LAUR
+    #: 86-748 p. 136 prints the correction as rietx computes it, then a second
+    #: form for an axis along the beam and a sum over several axes.  One field
+    #: chooses between the forms, and no public file with a ratio other than 1
+    #: and a computed pattern says which.  GSAS-II's importer of an ``.EXP``
+    #: (``ReadEXPPhase``) reads the harmonic records alone.
     preferred_orientation: tuple[tuple[float, tuple[float, float, float], bool, int], ...] = ()
     extinction: float | None = None
     refine_extinction: bool = False
@@ -816,17 +833,10 @@ def _profile(payload: str, coefficients: list[float], *, path: str,
         raise GsasExpError(
             f"{path}: {where} states no profile function type — the "
             f"coefficients below it cannot be named without one")
-    names = CW_PROFILE_COEFFICIENTS.get(function)
-    if names is None:
-        known = ", ".join(str(k) for k in sorted(CW_PROFILE_COEFFICIENTS))
-        raise GsasExpError(
-            f"{path}: {where} uses constant-wavelength profile function "
-            f"{function}, whose coefficient order this build does not carry "
-            f"(it names functions {known}).  The coefficients differ in order "
-            f"between functions — type 2's fourth is LX and type 3's is GP — "
-            f"so reading them positionally under another function's names "
-            f"would mis-assign every width in the file.  The numbers are on "
-            f"the record and readable; what is refused is naming them")
+    # A function with no table keeps its numbers under their positions, ``#1``
+    # upward, with no unit: naming them by another function's list would
+    # mis-assign every width.
+    names = CW_PROFILE_COEFFICIENTS.get(function, ())
 
     if len(coefficients) < n_cof:
         raise GsasExpError(
@@ -1093,11 +1103,111 @@ def _read_histogram(number: int, block: dict[str, str], kind: str,
         rwp=_num(rpowd, 0, 10), rp=_num(rpowd, 10, 10))
 
 
+#: What this reader does with each kind of ``.EXP`` record (WP-1911), as a
+#: pattern over the 12-character key: ``coverage.py``'s rule and vocabulary.
+#: A key is matched after its trailing blanks are cut, with every phase, atom,
+#: histogram and continuation number written ``#``.  READ reaches
+#: :class:`GsasModel`.  IGNORED carries the argument for the silence.  REPORTED
+#: is named at read, where its first number is not zero.  A key no row matches
+#: is named too, since a meaning nobody established is never guessed.
+RECORD_STANCES: tuple[tuple[str, Stance, str], ...] = (
+    (r"VERSION|DESCR|EXPR  HTYP#+|EXPR NPHAS|REFN (GDNFT|RPOWD|STATS)",
+     Stance.READ, "the title, the phase and histogram types and the figures"),
+    (r"CRS# *(PNAM|ABC|ANGLES|ABCSIG|ANGSIG|CELVOL|SG SYM|CHMF ?#+|AT ?.*[AB])",
+     Stance.READ, "a phase: name, cell, symmetry and sites"),
+    (r"HST *#+ *(ICONS|EXC ?.*|CHANS|TRNGE|RPOWD|HSCALE|BAKGD ?#*|PRCF.*|IRAD"
+     r"|HFIL|IFIL|BANK)", Stance.READ, "a histogram and its instrument"),
+    (r"HAP# ?#+ ?(PRCF ?#*|PHSFR|EXTPOW|PREFO ?#+)", Stance.READ,
+     "a phase in a histogram: widths, fraction, extinction and orientation"),
+
+    (r"HSTRY *#+|GNLS .*|REFN .*|EXPR *(NHST|NATYP)|DSGL CDAT ?#+",
+     Stance.IGNORED, "the run's own log and counters, cycles and print options"),
+    (r"EXPR ATYP ?#+", Stance.IGNORED,
+     "the count, radii and colour of each atom type, for the program's tables "
+     "and drawings"),
+    (r"AFAC .*", Stance.IGNORED,
+     "the program's copy of its scattering-factor table, written for every "
+     "atom type; settings_left_out says rietx uses its own"),
+    (r"CRS# *(NATOM|SPAXIS)", Stance.IGNORED,
+     "a count of the AT records, and the axis a drawing or a magnetic phase "
+     "takes"),
+    (r"HAP# ?#+ ?(NAXIS|ZONE)", Stance.IGNORED,
+     "a count of the PREFO records, and a selection for a printed list"),
+    (r"HST *#+ *(HNAM|I HEAD|I ITYP|ICONR|EPHAS|NPHAS|NEXC|NFOBS|NREF|MAXRF"
+     r"|MNREF|BIGFO|R-FAC|WREXP|EXMNMX|ODMNMX|TRMNMX|RSP.*)", Stance.IGNORED,
+     "a title, a count, a residual, or the instrument file's starting value of "
+     "a record that is read"),
+    (r"HST *#+ *(CHI|OMEGA|PHI|DETAZM)", Stance.IGNORED,
+     "a specimen or detector angle, which only a texture's ODF reads, and an "
+     "ODF record is named"),
+
+    (r"HST *#+ *ABSCOR", Stance.REPORTED, "an absorption or roughness correction"),
+    (r"HAP# ?#+ ?RADDAM", Stance.REPORTED, "a radiation-damage correction"),
+)
+
+
+def record_stance(key: str) -> tuple[Stance, str] | None:
+    """This reader's stance on a 12-character record key, or ``None``."""
+    shape = re.sub(r"\d", "#", key.rstrip()).lstrip()
+    for pattern, stance, words in RECORD_STANCES:
+        if re.fullmatch(pattern, shape):
+            return stance, words
+    return None
+
+
+def _unread_records(records: list[tuple[str, str]], named: str,
+                    ) -> tuple[list[str], list[Diagnostic]]:
+    """The records this reader does not carry: lines for ``unsupported``, and
+    their diagnostics."""
+    corrections: dict[str, list[str]] = {}
+    unknown: list[str] = []
+    for key, payload in records:
+        if key == TERMINATOR or not key.strip():
+            continue
+        known = record_stance(key)
+        if known is None:
+            unknown.append(" ".join(key.split()))
+        elif known[0] is Stance.REPORTED:
+            values = [t for t in payload.split()[:2] if _nonzero(t)]
+            if values:
+                corrections.setdefault(known[1], []).append(
+                    f"{' '.join(key.split())} = {' '.join(values)}")
+    notes: list[Diagnostic] = []
+    lines = [f"{words} ({', '.join(where)})"
+             for words, where in corrections.items()]
+    corrections_left_out(notes, named, [(line, "", "") for line in lines],
+                         held="The records are in the file only.")
+    if unknown:
+        text = ("records this reader does not know: "
+                + listed(sorted(set(unknown)), 20))
+        lines.append(text)
+        settings_left_out(notes, named, [(text, "", "")],
+                          held="The records are in the file only.")
+    return lines, notes
+
+
+def _nonzero(token: str) -> bool:
+    try:
+        return float(token) != 0.0
+    except ValueError:
+        return False
+
+
 @_naming_the_file(GsasExpError)
 def read_gsas_exp(path: str | Path, *,
                   diagnostics: list[Diagnostic] | None = None) -> GsasModel:
     """Read a GSAS-I ``.EXP`` experiment file.
 
+    Parameters
+    ----------
+    path
+        The ``.EXP`` file.
+    diagnostics
+        A list that gains a :class:`Diagnostic` for each thing in the file that rietx
+        has no place for. ``None`` collects none.
+
+    Notes
+    -----
     Returns what the file states — phases with their refine flags, histograms
     with their wavelengths and excluded regions, and the profile coefficients
     each phase refined in each histogram.  Call :func:`to_structure` for a
@@ -1211,6 +1321,11 @@ def read_gsas_exp(path: str | Path, *,
             profile = _profile(
                 head, _continuation(block, "PRCF", path=p.name, where=where),
                 path=p.name, where=where)
+            if profile.function not in CW_PROFILE_COEFFICIENTS:
+                reported.append(
+                    f"{where} used profile function {profile.function}, whose "
+                    f"coefficients this build does not name. They are left "
+                    f"unnamed.")
         prefo = []
         for key in sorted(k for k in block if k.startswith("PREFO")):
             row = block[key]
@@ -1234,6 +1349,7 @@ def read_gsas_exp(path: str | Path, *,
 
     rpowd = overall.get("REFN RPOWD", "")
     gdnft = overall.get("REFN GDNFT", "")
+    unread, notes = _unread_records(records, str(p))
     model = GsasModel(
         title=_text(overall.get("DESCR", "")),
         version=_int(overall.get("VERSION", ""), 0, 5),
@@ -1247,10 +1363,11 @@ def read_gsas_exp(path: str | Path, *,
         # a reader returns a plausible wrong number (``io/CLAUDE.md``).
         n_observations=_n_observations(overall.get("REFN STATS", "")),
         path=str(p),
-        unsupported=tuple(reported))
+        unsupported=(*reported, *unread))
 
     if diagnostics is not None:
-        _report(model, diagnostics)
+        _report(model, diagnostics, unread)
+        diagnostics.extend(notes)
     return model
 
 
@@ -1303,17 +1420,24 @@ def _n_observations(record: str) -> int | None:
     return None
 
 
-def _report(model: GsasModel, diagnostics: list[Diagnostic]) -> None:
+def _report(model: GsasModel, diagnostics: list[Diagnostic],
+            unread: Iterable[str] = ()) -> None:
     """Append one diagnostic per thing the read could not carry across.
+
+    ``unread`` holds the lines of ``model.unsupported`` about records, which
+    :func:`_unread_records` reports.
 
     Every message names the construct rather than describing it generally, so
     a caller learns *what* is missing from their model and not merely that
     something is.
     """
     named = model.path or "<model>"
+    unread = set(unread)
     for text in model.unsupported:
+        if text in unread:
+            continue
         diagnostics.append(Diagnostic(
-            level="warning", code="GSAS_EXP_HISTOGRAM_NOT_READ",
+            level="info", code="GSAS_EXP_HISTOGRAM_NOT_READ",
             message=f"{named}: {text}"))
     for hist in model.histograms:
         bkg = hist.background
@@ -1361,6 +1485,69 @@ def _report(model: GsasModel, diagnostics: list[Diagnostic]) -> None:
                 # with the file's name on it; listing what a read could not
                 # carry must not raise
                 pass
+
+
+#: The coefficients of an anisotropic broadening, zero in an isotropic fit.
+_ANISOTROPIC_TERMS = frozenset({"stec", "ptec", "L11", "L22", "L33", "L12", "L13",
+                                "L23"})
+
+
+def _left_out(model: GsasModel, chosen: GsasPhase,
+              diagnostics: list[Diagnostic]) -> None:
+    """Name what the file states of ``chosen`` and its histograms beyond the
+    structure (WP-1911), by :mod:`.import_loss`'s rule."""
+    named = model.path or "<model>"
+    corrections: list[Item] = []
+    settings: list[Item] = []
+    for (ph, hs), hap in sorted(model.hap.items()):
+        if ph != chosen.number:
+            continue
+        at = f"histogram {hs}"
+        for ratio, axis, _, _ in hap.preferred_orientation:
+            if ratio != 1.0:
+                corrections.append((
+                    f"a March-Dollase ratio of {ratio:g} along "
+                    f"({' '.join(f'{v:g}' for v in axis)}) "
+                    "(GSAS's manual prints rietx's formula and a second one, for "
+                    "an axis along the beam, and which this record uses is not "
+                    "established)",
+                    "phases.0.preferred_orientation", at))
+        if hap.extinction:
+            corrections.append((f"an extinction parameter of {hap.extinction:g}",
+                                "phases.0.extinction", at))
+        terms = [f"{t.name} {t.value:g}" for t in (hap.profile.terms if hap.profile
+                                                   else ())
+                 if t.name in _ANISOTROPIC_TERMS and t.value]
+        if terms:
+            settings.append((f"an anisotropic broadening ({', '.join(terms)})",
+                             "phases.0.microstrain", at))
+    for hist in model.histograms:
+        # GSAS writes the end of the fitted range as a region too (to 1000)
+        first, last = hist.two_theta_range or (float("-inf"), float("inf"))
+        inside = [(lo, hi) for lo, hi in hist.excluded_regions
+                  if lo > first and hi < last]
+        if inside:
+            settings.append(("excluded regions "
+                             + ", ".join(f"{lo:g} to {hi:g}" for lo, hi in inside),
+                             "", f"histogram {hist.number}"))
+    corrections_left_out(diagnostics, named, corrections,
+                         held="The numbers are on model.hap[...].")
+    beams = [h for h in model.histograms if h.is_powder and h.is_constant_wavelength
+             and h.kind[1:2] == "X" and h.polarization is not None
+             and (not model.hap or (chosen.number, h.number) in model.hap)]
+    # IPOLA 0 is the convention read_gsas_prm takes POLA in, as rietx's K
+    polarization_left_out(diagnostics, named, [
+        (h.polarization, f"POLA {h.polarization:g}",
+         h.wavelengths[0] if h.wavelengths else None, f"histogram {h.number}")
+        for h in beams if not h.polarization_type])
+    if typed := [h for h in beams if h.polarization_type]:
+        polarization_unread(
+            diagnostics, named, listed(f"POLA {h.polarization:g} under IPOLA "
+                                       f"{h.polarization_type} in histogram {h.number}"
+                                       for h in typed),
+            "what an IPOLA other than 0 means is not established here")
+    settings_left_out(diagnostics, named, settings,
+                      held="The numbers are on model.histograms and model.hap.")
 
 
 #: Uiso (Å²) → Biso (Å²).  GSAS stores U on the ``ATmmmB`` record and rietx's
@@ -1454,6 +1641,10 @@ def to_structure(model: GsasModel, *, phase: int | None = None,
     title-cased to IUCr spelling (``CA`` → ``Ca``), reported as
     ``GSAS_EXP_SPECIES_NORMALISED`` where ``diagnostics=`` is passed — the channel
     and code shape ``structure_from_cif`` uses.
+
+    **The phase scale is a start value**, 1e-3 on every build.  GSAS's
+    ``model.histograms[...].scale`` and ``model.hap[...].phase_fraction`` are
+    on its own normalisation, so neither is copied.
 
     ``phase`` picks one of a multi-phase file; with several phases and none
     named this raises rather than taking the first, following ``read_pattern``'s
@@ -1567,13 +1758,12 @@ def to_structure(model: GsasModel, *, phase: int | None = None,
             f"({exc}).  The cell and sites are on `model.phases`") from exc
     frozen: list[int] = []
 
-    rewrites: dict[str, tuple[str, list[str]]] = {}
+    rewrites: dict[str, tuple[str, list[int]]] = {}
     sites: list[dict] = []
     for i, atom in enumerate(chosen.atoms):
         species = normalize_species(atom.species)
         if species != atom.species:
-            rewrites.setdefault(atom.species, (species, []))[1].append(
-                f"phases.0.atoms.{i}.species")
+            rewrites.setdefault(atom.species, (species, []))[1].append(i)
         xyz = np.array([atom.x, atom.y, atom.z])
         movable = len(coordinate_basis(stabilizer_rotations(sg, xyz))) > 0
         if atom.refine_xyz and not movable:
@@ -1598,10 +1788,11 @@ def to_structure(model: GsasModel, *, phase: int | None = None,
                              [site["species"] for site in sites])
     for k, _, new in renames:
         sites[k]["label"] = new
+    labels = [site["label"] for site in sites]
     if renames and diagnostics is not None:
         diagnostics.append(labels_renamed(
             model.path or "<model>", chosen.name or f"phase {chosen.number}",
-            renames))
+            renames, labels))
     try:
         structure = rx.Structure(phases=[rx.Phase(
             name=chosen.name or f"phase {chosen.number}",
@@ -1641,7 +1832,7 @@ def to_structure(model: GsasModel, *, phase: int | None = None,
                                  source=model.path or "<model>")
     if diagnostics is not None:
         named = model.path or "<model>"
-        for raw, (canonical, wheres) in rewrites.items():
+        for raw, (canonical, places) in rewrites.items():
             why = ("The isotope number after the underscore is the mass "
                    "number, now in front." if "_" in raw else
                    "The upper-case token is now in IUCr spelling.")
@@ -1649,7 +1840,7 @@ def to_structure(model: GsasModel, *, phase: int | None = None,
                 level="info", code="GSAS_EXP_SPECIES_NORMALISED",
                 message=f"Species {raw!r} in {named} was read as "
                         f"{canonical!r}. {why}",
-                where=wheres))
+                where=[f"{_atom_paths.base(0, labels, i)}.species" for i in places]))
         if frozen:
             diagnostics.append(Diagnostic(
                 level="info", code="GSAS_EXP_COORDINATES_SYMMETRY_FIXED",
@@ -1657,15 +1848,8 @@ def to_structure(model: GsasModel, *, phase: int | None = None,
                     f"{named}: {len(frozen)} site(s) carry GSAS's X refine "
                     f"flag but sit on fully fixed special positions "
                     f"({', '.join(sites[i]['label'] for i in frozen)})."),
-                where=[f"phases.0.atoms.{i}.x" for i in frozen]))
-        diagnostics.append(Diagnostic(
-            level="info", code="GSAS_EXP_SCALE_NOT_COMPARABLE",
-            message=(
-                f"{named}: phase {chosen.number}'s scale is seeded at 1e-3. "
-                f"The file's GSAS histogram scale is "
-                f"{model.histograms[0].scale if model.histograms else '?'}."),
-            suggestion="Refine the scale before you trust it.",
-            where=["phases.0.scale"]))
+                where=[f"{_atom_paths.base(0, labels, i)}.x" for i in frozen]))
+        _left_out(model, chosen, diagnostics)
     return structure
 
 
@@ -1844,6 +2028,72 @@ def _write_label(text: str, *, what: str) -> str:
     return f"{text:<{_WRITE_LABEL}}"
 
 
+def _unwritten_terms(phase) -> list[tuple[str, str, str, str, list[str]]]:
+    """The phase terms away from their off state that this writer leaves out.
+
+    GSAS keeps the widths, March-Dollase and extinction with a histogram
+    (``HAPp h PRCF``, ``PREFO``, ``EXTPOW``), and the file has none.  It keeps
+    a spherical-harmonics texture on the phase, in ``CRSp  OD`` records
+    (EXPGUI's ``readexp.tcl``, ``ODF*-get``/``-set``, revision 1.2 at
+    https://github.com/ccdc-opensource/dash/blob/5f72b6f6e078/expcli/readexp.tcl),
+    which this writer does not write.
+
+    One row per term: its words in a message, its value there (empty where it
+    is not a number or two), its line in the export dialog and that line's
+    path under the phase, and its parameters' paths there.  A Stephens block
+    replaces ``lor_strain``, whose stored value rietx then ignores
+    (``CompiledModel.lor_strain_term``).
+    """
+    from ...help import UNIT_DISPLAY
+
+    def unit(param) -> str:
+        return f" {UNIT_DISPLAY.get(param.unit, param.unit)}" if param.unit else ""
+
+    block = phase.microstrain
+    broadening: list[str] = []
+    values: list[str] = []
+    for shape, prefix in (("Lorentzian", "lor"), ("Gaussian", "gauss")):
+        widths = {word: getattr(phase, f"{prefix}_{word}")
+                  for word in ("size", "strain")
+                  if getattr(phase, f"{prefix}_{word}").value != 0.0
+                  and not (f"{prefix}_{word}" == "lor_strain" and block is not None)}
+        if not widths:
+            continue
+        broadening += [f"{prefix}_{word}" for word in widths]
+        # the pair shares a unit on a 2θ axis, said once; on a flight-time one not
+        units = [unit(p) for p in widths.values()]
+        tail = units[0] if len(set(units)) == 1 else ""
+        said = [f"{word} {p.value:.3g}{'' if tail else u}"
+                for (word, p), u in zip(widths.items(), units, strict=True)]
+        values.append(f"{shape} {', '.join(said)}{tail}")
+    if block is not None:
+        strain = [f"microstrain.{name}" for name in type(block).model_fields
+                  if getattr(block, name).value != 0.0]
+        broadening += strain
+        values += ["anisotropic strain"] if strain else []
+    po, texture, extinction = (phase.preferred_orientation, phase.texture,
+                               phase.extinction)
+    r = f"{po.r.value:.6g}" if po is not None else ""
+    if r == "1":  # six digits rounded it onto its off state
+        r = repr(po.r.value)
+    rows = [
+        ("sample broadening", "; ".join(values), "Sample broadening", "",
+         broadening),
+        ("preferred orientation", f"r = {r}",
+         "Preferred orientation", "preferred_orientation.r",
+         ["preferred_orientation.r"] if po is not None and po.r.value != 1.0
+         else []),
+        ("texture", "", "Spherical-harmonics texture", "texture",
+         [f"texture.{name}" for name, c in texture.coefficients.items()
+          if c.value != 0.0] if texture is not None else []),
+        ("extinction", (f"{extinction.value:.3g}{unit(extinction)}"
+                        if extinction is not None else ""), "Extinction", "extinction",
+         ["extinction"] if extinction is not None and extinction.value != 0.0
+         else []),
+    ]
+    return [row for row in rows if row[-1]]
+
+
 def from_structure(structure: Structure, *, title: str = "",
                    diagnostics: list[Diagnostic] | None = None) -> str:
     """Serialise ``structure`` as GSAS-I ``.EXP`` text — the inverse of
@@ -1892,9 +2142,16 @@ def from_structure(structure: Structure, *, title: str = "",
     figures of merit.  The file states ``EXPR NHST`` of zero, which is the
     honest shape rather than an omission: it is exactly what a ``.EXP`` written
     before any data was loaded looks like, and this reader already has a
-    sentence for one.  The phase scale does not carry either — the read drops
-    it in the other direction for the reason ``GSAS_EXP_SCALE_NOT_COMPARABLE``
-    gives.
+    sentence for one.  The phase scale does not carry either: the read seeds
+    it in the other direction, since GSAS's is on its own normalisation
+    (:func:`to_structure`).  Those are absent from every file written here, so no diagnostic
+    names them.  A phase's sample broadening, preferred orientation, texture
+    and extinction are left out too, and each one that is away from its off
+    state is named, ``EXPORT_FIELD_NOT_WRITTEN`` (:func:`_unwritten_terms` has
+    where GSAS keeps each, #2582).  The same code names a phase whose
+    intensities rietx does not take from its atoms
+    (:func:`~.export_loss.intensities_not_written`), a peak equation, which is
+    not translated, and the restraints and rigid bodies (WP-1911).
 
     A species is written as the atom rietx computes, in the manual's type
     grammar (:func:`gsas_species`).  Where rietx computes the neutral atom for
@@ -1922,7 +2179,9 @@ def from_structure(structure: Structure, *, title: str = "",
         refuse_parent_cell,
         refuse_propagation_vector,
     )
+    from .export_loss import refuse_without_atoms
 
+    refuse_without_atoms(structure, "write_gsas_exp()")
     if len(structure.phases) > _WRITE_MAX_PHASES:
         raise ValueError(
             f"a .EXP states its phase types on one 'EXPR NPHAS' record of "
@@ -1983,7 +2242,7 @@ def from_structure(structure: Structure, *, title: str = "",
 
         contents: dict[str, float] = {}
         for i, atom in enumerate(phase.atoms):
-            site = f"{where}.atoms.{i}"
+            site = _atom_paths.under(where, phase.atoms, i)
             if atom.aniso is not None:
                 raise ValueError(
                     f"{site} ({atom.label!r}) is anisotropic, and to_structure "
@@ -2039,22 +2298,63 @@ def from_structure(structure: Structure, *, title: str = "",
 
     # a .EXP with no histogram holds no histogram-phase record, so the phase
     # scale and every term GSAS keeps there (the sample broadening, preferred
-    # orientation, extinction) are left out; the export dialog lists each in
-    # use (WP-2378)
-    from .export_loss import record
+    # orientation, extinction) are left out, as are the phase's texture
+    # records; the export dialog lists each in use (WP-2378), and a Python
+    # caller is told of each but the scale, which no file written here holds
+    # (#2582)
+    from .export_loss import (
+        CODE_NOT_WRITTEN,
+        PEAK_EQUATION,
+        and_list,
+        constraints_left_out,
+        intensities_not_written,
+        not_written,
+        peak_equations,
+        record,
+    )
+    left_out: list[str] = []
+    named: list[str] = []
+    terms: list[str] = []
     for i, phase in enumerate(structure.phases):
-        record(f"phases.{i}.scale", "Phase scale")
-        if any(getattr(phase, name).value for name in (
-                "lor_size", "lor_strain", "gauss_size", "gauss_strain")) \
-                or phase.microstrain is not None:
-            record(f"phases.{i}", "Sample broadening")
-        po = phase.preferred_orientation
-        if po is not None and po.r.value != 1.0:
-            record(f"phases.{i}.preferred_orientation.r", "Preferred orientation")
-        if phase.texture is not None:
-            record(f"phases.{i}.texture", "Spherical-harmonics texture")
-        if phase.extinction is not None and phase.extinction.value != 0.0:
-            record(f"phases.{i}.extinction", "Extinction")
+        at = f"phases.{i}"
+        record(f"{at}.scale", "Phase scale")
+        here: list[str] = []
+        for what, value, line, line_at, paths in _unwritten_terms(phase):
+            record(f"{at}.{line_at}" if line_at else at, line)
+            left_out += [f"{at}.{path}" for path in paths]
+            here.append(f"{what} ({value})" if value else what)
+            if what not in terms:
+                terms.append(what)
+        if here:
+            named.append(f"the {and_list(here)} of {phase.name!r}")
+    if left_out:
+        with_histogram = [t for t in terms if t != "texture"]
+        why = []
+        if with_histogram:
+            kept = ("such terms" if with_histogram == terms
+                    else f"the {and_list(with_histogram)}")
+            why.append(f"GSAS keeps {kept} with a histogram, and this file has none.")
+        if "texture" in terms:
+            why.append("rietx does not write GSAS's texture records.")
+        not_written(
+            diagnostics, where=left_out, file=".EXP",
+            what="; ".join(named),
+            instead=" ".join([*why, "The file holds nothing instead."]),
+            suggestion=("In GSAS, set what is missing after you add the data and "
+                        "before you compare results."))
+    equations = peak_equations(structure)
+    if equations:
+        for path, _ in equations:
+            record(path, PEAK_EQUATION)
+        not_written(
+            diagnostics, where=[path for path, _ in equations], file=".EXP",
+            what="; ".join(f"the {words}" for _, words in equations),
+            instead="rietx does not translate a peak equation into GSAS's terms.",
+            suggestion=("Refine without the equation in rietx before you compare "
+                        "results with GSAS."))
+    intensities_not_written(diagnostics, structure, file=".EXP", program="GSAS")
+    constraints_left_out(diagnostics, structure, code=CODE_NOT_WRITTEN,
+                         file=".EXP", program="GSAS")
     if diagnostics is not None:
         from ...help import _setting_words
 
@@ -2088,7 +2388,8 @@ def from_structure(structure: Structure, *, title: str = "",
                 where=list(merged)))
         from ...crystallography.scattering import written_neutral_diagnostics
         diagnostics.extend(written_neutral_diagnostics(
-            structure, code="GSAS_EXP_SPECIES_WRITTEN_NEUTRAL", program="GSAS"))
+            structure, level="info", code="GSAS_EXP_SPECIES_WRITTEN_NEUTRAL",
+            program="GSAS"))
     return "\r\n".join(cards) + "\r\n"
 
 
@@ -2096,6 +2397,21 @@ def write_gsas_exp(structure: Structure, path: str | Path, *, title: str = "",
                    diagnostics: list[Diagnostic] | None = None) -> None:
     """Write ``structure`` to ``path`` as a GSAS-I ``.EXP``.
 
+    Parameters
+    ----------
+    structure
+        The phases to write, with no instrument or data. A phase with a cell and no
+        atoms is refused, and so is an anisotropic site.
+    path
+        The file to write. An existing one is overwritten.
+    title
+        A line of your own for the experiment's title. Empty leaves it blank.
+    diagnostics
+        A list that gains a :class:`Diagnostic` naming what the file leaves out or
+        rounds to fit its columns. ``None`` collects none.
+
+    Notes
+    -----
     ``latin-1``, because a ``.EXP`` is a byte format — the same decoding
     :func:`_records` reads one with.  See :func:`from_structure` for exactly
     what carries and what does not.

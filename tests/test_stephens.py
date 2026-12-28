@@ -19,7 +19,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from rietx import Instrument, PatternData, Refinement
+from rietx import Declaration, Instrument, JointRefinement, PatternData, Refinement
 from rietx.crystallography.lattice import d_spacings
 from rietx.crystallography.stephens import (
     S_EXPONENTS,
@@ -577,7 +577,7 @@ def test_guard_flags_coefficients_outside_the_physical_cone():
 
     diags = _guard_diagnostics(GuardReport(nonpositive_strain=flagged))
     assert [d.code for d in diags] == ["STEPHENS_STRAIN_NOT_POSITIVE"]
-    assert diags[0].where == ["phases.0.microstrain"]
+    assert diags[0].where == ["phases.0.microstrain", "phases.0.scale"]
 
 
 def test_the_finding_carries_the_intensity_share_the_clamp_zeroed():
@@ -792,8 +792,8 @@ def _fit_isotropic_only(data, *, seed_ppm: float) -> Refinement:
 
 def test_layer1_reports_the_width_direction_before_anyone_models_it():
     """The diagnostic the WP exists to enable: with only an isotropic strain
-    refined, the report must say the width misfit is *directional*, name the
-    broad direction, and quantify it."""
+    refined, the report must carry very strong evidence that the widths depend on
+    direction, name the broad one, and quantify it."""
     truth_coef = _brucite_coef(600.0)
     truth_coef[_L4_ROW] *= 12.0
     truth, inst = _injection_state(truth_coef)
@@ -801,12 +801,12 @@ def test_layer1_reports_the_width_direction_before_anyone_models_it():
 
     report = _fit_isotropic_only(data, seed_ppm=600.0).report()
     strain = report.strain[0]
-    assert strain.detected, strain
+    assert strain.settled and strain.delta_bic > 10.0, strain     # Kass & Raftery (1995)
     assert strain.r2 > 0.5
     assert strain.n_patterns == 4               # P-3m1
     assert strain.broadest_hkl[:2] == (0, 0)    # 00l is the injected direction
     assert abs(strain.narrowest_hkl[2]) <= 1    # a low-l one, which is untouched
-    assert strain.separable
+    assert strain.gram_condition < 100
     # the reported ratio must be the truth's ratio *at the pair it named* —
     # a diagnostic that names the right directions and mis-sizes the contrast
     # is still a wrong answer
@@ -823,7 +823,7 @@ def test_layer1_strain_stays_quiet_on_an_isotropic_specimen():
     truth, inst = _injection_state(_brucite_coef(700.0))
     data = _synthetic(truth, inst, seed=37)
     report = _fit_isotropic_only(data, seed_ppm=700.0).report()
-    assert not report.strain[0].detected, report.strain[0]
+    assert report.strain[0].delta_bic < 0.0, report.strain[0]
 
 
 def test_layer1_strain_agrees_with_the_refined_block():
@@ -886,18 +886,25 @@ def _face_state(coef):
     return model, table, jacobian, x, fun, stderr
 
 
+def _single_ratios(model, table, jacobian, x, fun, stderr, *, backend="numpy"):
+    """The face test as a single fit asks it: one pattern, its own columns."""
+    from rietx.optimize.least_squares import _face_esd_ratios
+
+    return _face_esd_ratios([model], [table], [np.arange(len(x))], table.free_paths,
+                            jacobian, x, fun, [], stderr, backend=backend)
+
+
 def test_an_s_esd_the_tangents_floor_sets_moves_as_its_square_root():
     """With the l⁴ pattern at zero, brucite's 00l reflections sit on the
     face, σ² = 0, and only that pattern reaches them.  Its column's esd is
     then the floor's alone: lowered tenfold, the esd moves ×√0.1, and the
     test calls it set by the floor.  No other column moves that far."""
-    from rietx.optimize.least_squares import _face_esd_ratios, floor_sets_esd
+    from rietx.optimize.least_squares import floor_sets_esd
 
     coef = _brucite_coef(600.0)
     coef[_L4_ROW] = 0.0
     model, table, jacobian, x, fun, stderr = _face_state(coef)
-    ratios = _face_esd_ratios(model, table, jacobian, x, fun, [], stderr,
-                              backend="numpy")
+    ratios = _single_ratios(model, table, jacobian, x, fun, stderr)
     l4 = f"phases.0.microstrain.dof.{_L4_ROW}"
     assert ratios[l4] == pytest.approx(np.sqrt(0.1), rel=0.01)
     assert {p for p, r in ratios.items() if floor_sets_esd(r)} == {l4}
@@ -907,17 +914,13 @@ def test_no_reflection_at_the_floor_moves_no_esd_and_costs_no_jacobian():
     """The isotropic ray keeps every σ² well inside the cone, so the
     lowered Jacobian would be the same matrix: the answer is ``{}`` without
     one.  A backend without the floor is not asked (``None``)."""
-    from rietx.optimize.least_squares import _face_esd_ratios
-
     model, table, _jacobian, x, fun, stderr = _face_state(_brucite_coef(600.0))
 
     def refuse(_x):
         raise AssertionError("the lowered Jacobian was taken")
 
-    assert _face_esd_ratios(model, table, refuse, x, fun, [], stderr,
-                            backend="numpy") == {}
-    assert _face_esd_ratios(model, table, refuse, x, fun, [], stderr,
-                            backend="jax") is None
+    assert _single_ratios(model, table, refuse, x, fun, stderr) == {}
+    assert _single_ratios(model, table, refuse, x, fun, stderr, backend="jax") is None
 
 
 def test_a_fit_on_the_face_reports_that_esd_absent_and_says_why(monkeypatch):
@@ -952,6 +955,7 @@ def test_a_fit_on_the_face_reports_that_esd_absent_and_says_why(monkeypatch):
     assert rows["phases.0.microstrain.s004"].stderr is None
     assert all(rows[p].stderr is not None for p in rows
                if ".microstrain.dof." in p and p != l4)
+    assert _undetermined(result) == {l4}
 
     monkeypatch.setattr(ls, "_face_esd_ratios", lambda *a, **k: None)
     unmarked = fit()
@@ -959,6 +963,34 @@ def test_a_fit_on_the_face_reports_that_esd_absent_and_says_why(monkeypatch):
     assert unmarked.statistics.rwp == result.statistics.rwp
     assert {p.path: p.stderr for p in unmarked.parameters}[l4] > 0.0
     assert not any(d.code.startswith("STEPHENS_ESD") for d in unmarked.diagnostics)
+    assert _undetermined(unmarked) == set()
+
+
+def _undetermined(result) -> set[str]:
+    """The free parameters with no ρ against any other (WP-1990), after checking
+    that every other pair has one."""
+    c = result.identifiability.correlation
+    m = c.matrix()
+    np.fill_diagonal(m, np.nan)
+    gone = np.isnan(m).all(axis=1)
+    assert np.isfinite(c.matrix()[np.ix_(~gone, ~gone)]).all()
+    return {p for p, g in zip(c.paths, gone, strict=True) if g}
+
+
+def test_a_history_step_gives_that_coefficient_no_correlation_either():
+    """A step forms its matrix again (WP-1990), and the floor sets the same esd there."""
+    truth_coef = _brucite_coef(600.0)
+    truth_coef[_L4_ROW] = 0.0
+    truth, inst = _injection_state(truth_coef)
+    start, start_inst = _injection_state(_brucite_coef(600.0))
+    ref = Refinement(start, start_inst)
+    fitted = ref.fit(_synthetic(truth, inst), plan=RefinementPlan(stages=[
+        Stage("scale_bkg", ["phases.*.scale", "instrument.background.*"]),
+        Stage("microstrain", ["phases.*.microstrain.dof.*"])]))
+    ref.checkout(fitted.node_id)
+    ref.report()
+    l4 = f"phases.0.microstrain.dof.{_L4_ROW}"
+    assert _undetermined(fitted) == _undetermined(ref.result_) == {l4}
 
 
 def test_an_esd_the_floor_moves_in_part_keeps_its_number_with_a_mark():
@@ -987,11 +1019,149 @@ def test_an_esd_the_floor_moves_in_part_keeps_its_number_with_a_mark():
     assert floor_sets_esd(ratio(0.51)) and floor_sets_esd(0.63)
     assert not floor_sets_esd(ratio(0.49)) and not floor_sets_esd(0.94)
     outcome = SimpleNamespace(face_esd_ratios={l4: 0.32, other: 0.9})
-    found = {d.code: d for d in build("strain", outcome, table)}
     reach = table.column_reach()
+    found = {d.code: d for d in build("strain", outcome, reach)}
     gone = found["STEPHENS_ESD_UNAVAILABLE"]
     assert gone.level == "warning" and set(gone.where) == set(reach[l4])
     mark = found["STEPHENS_ESD_FACE_DEPENDENT"]
     assert mark.level == "info" and mark.value == 0.9
     assert set(mark.where) == set(reach[other]) and len(mark.where) > 1
-    assert build("strain", SimpleNamespace(face_esd_ratios=None), table) == []
+    assert build("strain", SimpleNamespace(face_esd_ratios=None), reach) == []
+
+
+def _joint_face_ratios(coefs, *, weights=None, per_pattern=False,
+                       layout="dense"):
+    """The face test of a joint solve at the truth, ``_face_state``'s twin:
+    one brucite pattern per entry of ``coefs``, whose block is shared unless
+    ``per_pattern``."""
+    from rietx.optimize.least_squares import (
+        _face_esd_ratios,
+        _guarded_covariance,
+        _multi_closures,
+    )
+    from rietx.params.multi import MultiParameterTable, SharingMap
+
+    states = [_injection_state(c) for c in coefs]
+    data = [_synthetic(*state) for state in states]
+    sharing = SharingMap(per_histogram=["phases.*.microstrain.*"] if per_pattern else [])
+    mt = MultiParameterTable([s for s, _ in states] if per_pattern else states[0][0],
+                             [i for _, i in states], sharing=sharing)
+    mt.set_vary(["*"], False)
+    mt.set_vary(["phases.*.microstrain.dof.*", "phases.*.scale"], True)
+    models = [compile_model(s, i, d, mode="rietveld", moving_paths=set(t.moving_paths))
+              for s, i, d, t in zip(mt.structures, mt.instruments, data, mt.tables,
+                                    strict=True)]
+    residual, jacobian, n_data = _multi_closures(models, mt, weights=weights,
+                                                 layout=layout)
+    x = mt.x0()
+    fun = residual(x)
+    row_weight = None if weights is None else np.concatenate(
+        [np.full(m.n_points, np.sqrt(w)) for m, w in zip(models, weights, strict=True)])
+    stderr = _guarded_covariance(jacobian(x), fun, len(x), n_data=n_data,
+                                 row_weight=row_weight)[0]
+    return _face_esd_ratios(models, mt.tables, [mt.col_map(h) for h in range(len(models))],
+                            mt.free_paths, jacobian, x, fun, [], stderr, backend="numpy",
+                            row_weight=row_weight)
+
+
+@pytest.mark.parametrize("weights,layout", [(None, "dense"), ((1.0, 4.0), "dense"),
+                                            ((1.0, 4.0), "blocked")])
+def test_one_pattern_twice_reads_the_single_fits_ratios(weights, layout):
+    """A pattern fitted beside its own copy on a shared block has the single
+    fit's normal matrix times Σw, so every ratio is the single fit's: an
+    identity that holds at any weights and in either Jacobian layout."""
+    coef = _brucite_coef(600.0)
+    coef[_L4_ROW] = 0.0
+    single = _single_ratios(*_face_state(coef))
+    joint = _joint_face_ratios([coef, coef], weights=weights, layout=layout)
+    assert single and set(joint) == set(single)
+    assert joint == pytest.approx(single, rel=1e-6)
+
+
+def test_a_block_held_per_pattern_is_judged_pattern_by_pattern():
+    """Two specimens, each pattern with its own block, and only pattern 1's
+    on the face: its column alone is marked, named with its pattern."""
+    from rietx.optimize.least_squares import floor_sets_esd
+
+    on, off = _brucite_coef(600.0), _brucite_coef(600.0)
+    on[_L4_ROW] = 0.0
+    ratios = _joint_face_ratios([off, on], per_pattern=True)
+    l4 = f"pattern.1.phases.0.microstrain.dof.{_L4_ROW}"
+    assert {p for p, r in ratios.items() if floor_sets_esd(r)} == {l4}
+    assert not any(p.startswith("pattern.0.") for p in ratios)
+    assert _joint_face_ratios([off, off], per_pattern=True) == {}
+
+
+@pytest.mark.parametrize("glob", ["phases.*.microstrain.*",
+                                  "phases.*.microstrain.dof.*"])
+def test_a_per_pattern_strain_mark_names_rows_the_result_holds(glob):
+    """A block made per pattern through its coefficients alone still has a
+    row of S_HKL per pattern.  The mark names that row as the result spells
+    it, so a reader finds it by ``where`` under either glob."""
+    on, off = _brucite_coef(600.0), _brucite_coef(600.0)
+    on[_L4_ROW] = 0.0
+    data = [_synthetic(*_injection_state(c), seed=k) for c, k in ((off, 17), (on, 18))]
+    structure, ins = _injection_state(_brucite_coef(600.0))
+    result = JointRefinement(
+        structure, [ins, ins.model_copy(deep=True)],
+        declare=Declaration(per_pattern=[glob])).fit(data, plan=RefinementPlan(stages=[
+            Stage("scale_bkg", ["phases.*.scale", "instrument.background.*"]),
+            Stage("microstrain", ["phases.*.microstrain.dof.*"])]))
+    (mark,) = [d for d in result.diagnostics if d.code.startswith("STEPHENS_ESD")]
+    assert set(mark.where) == {f"pattern.1.phases.0.microstrain.dof.{_L4_ROW}",
+                               "pattern.1.phases.0.microstrain.s004"}
+    assert set(mark.where) <= {p.path for p in result.parameters}
+
+
+@pytest.mark.parametrize("on_face", [True, False])
+def test_a_joint_fit_marks_the_esd_its_single_fits_mark(monkeypatch, on_face):
+    """Two patterns of one specimen fitted together, against each alone
+    (WP-2317 R11 in a joint fit).  With no 00l strain every fit names the l⁴
+    coefficient and S004, and the joint fit withholds their esds and moves no
+    other by a bit.  (Pattern 1 alone lands at 0.13(32), a hair off the face,
+    so its esd rests on the floor in part and keeps its number.)  Well inside the cone the joint fit's esds are those of a fit
+    without the test, to the bit.  The refined values never change."""
+    from rietx.optimize import least_squares as ls
+
+    truth_coef = _brucite_coef(600.0)
+    if on_face:
+        truth_coef[_L4_ROW] = 0.0
+    truth, inst = _injection_state(truth_coef)
+    data = [_synthetic(truth, inst, seed=k) for k in (17, 18)]
+    plan = RefinementPlan(stages=[
+        Stage("scale_bkg", ["phases.*.scale", "instrument.background.*"]),
+        Stage("microstrain", ["phases.*.microstrain.dof.*"])])
+
+    def start():
+        return _injection_state(_brucite_coef(600.0))
+
+    def joint():
+        structure, ins = start()
+        return JointRefinement(structure, [ins, ins.model_copy(deep=True)]).fit(
+            data, plan=plan)
+
+    def absent(result):
+        return {p.path for p in result.parameters
+                if ".microstrain." in p.path and p.stderr is None}
+
+    def marked(result):
+        return {d.code: set(d.where) for d in result.diagnostics
+                if d.code.startswith("STEPHENS_ESD")}
+
+    result = joint()
+    l4 = {f"phases.0.microstrain.dof.{_L4_ROW}", "phases.0.microstrain.s004"}
+    alone = [Refinement(*start(), history=False).fit(d, plan=plan) for d in data]
+    assert absent(result) == (l4 if on_face else set())
+    assert _undetermined(result) == (absent(result) & set(
+        result.identifiability.correlation.paths))
+    assert marked(result) == ({"STEPHENS_ESD_UNAVAILABLE": l4} if on_face else {})
+    assert [list(marked(r).values()) for r in alone] == [[l4] if on_face else []] * 2
+
+    monkeypatch.setattr(ls, "_face_esd_ratios", lambda *a, **k: None)
+    untested = joint()
+    assert [p.value for p in untested.parameters] == [p.value for p in result.parameters]
+    assert untested.statistics.rwp == result.statistics.rwp
+    before = {p.path: p.stderr for p in untested.parameters}
+    assert {p.path for p in result.parameters
+            if p.stderr != before[p.path]} == absent(result)
+    assert all(before[p] is not None for p in absent(result))

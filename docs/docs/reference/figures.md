@@ -5,6 +5,70 @@ This page gives the options of the fit figure `RefinementResult.plot`, and `rend
 [Exports and derived tables](exports.md) gives the curves and tick positions a figure is drawn from.
 [Objects in a notebook or a terminal](result.md#objects-in-a-notebook-or-a-terminal) says how a figure displays in a notebook, and `PatternData.plot` draws a pattern before any model exists ([Plotting a pattern](data.md#plotting-a-pattern)).
 
+## The keywords every figure shares
+
+Every figure function in `rietx.viz` takes these keywords, and each means the same thing on all of them.
+`RefinementResult.plot`, `PatternData.plot` and `SeriesResult.plot` pass theirs on to `plot_result`, `plot_pattern` and `plot_trajectory`.
+
+| Keyword | Default | Effect |
+|---|---|---|
+| `path` | `None` | writes the figure to that file as well, in the format the suffix names |
+| `style` | `"light"` | `"dark"` for a figure going onto a dark page |
+| `title` | `None` | adds your words above the figure, and removes nothing rietx wrote |
+| `figsize` | `None` | the page, `(width, height)` in inches; `None` is 7.6 in wide and as tall as the content needs |
+| `font_size` | 11 | the size of all the type, in points |
+| `dpi` | 300 | the pixels per inch of a PNG |
+| `annotate` | `True` | `False` leaves out the text rietx writes about the result; axis labels, tick labels, legends and colour bars stay |
+
+What `annotate=False` leaves out:
+
+| Function | Goes | Stays |
+|---|---|---|
+| `plot_result` | the line with the mode, Rwp and GoF | the curve and phase names in the margin |
+| `plot_trajectory` | the largest forward-backward gap in a panel's title | the parameter's name, and the marks `mark_diagnostics=` draws |
+| `plot_strain_surface` | the sentence under the surface | the axis letters |
+| `plot_peak_list` | the line with the count, source, wavelength and median σ | the legend with its counts |
+| `plot_candidates` | the line that says how to read the ticks, and each row's counts, M₂₀ and confidence | each row's rank, system, centring, a and V |
+| `plot_validation` | the line with Rwp, GoF and the absences | the legend with its counts |
+| `plot_for_vlm` | the panel titles and the region labels, so a model has no exact number to read | the legend |
+| `plot_pattern`, `render_structure` | nothing | |
+
+`plot_indexing` draws up to three figures, so `path="nac.png"` writes `nac_peaks.png`, `nac_candidates.png` and `nac_validation.png`.
+`plot_for_vlm` writes PNG only.
+
+Two figures keep a page of their own.
+`plot_strain_surface` is 6.4 in wide, since a surface needs a page as tall as it is wide.
+`plot_for_vlm` is 12.8 in wide with four regions, at 140 dpi, because a vision model reads it and scales a larger image down.
+
+A long line wraps to stay on the page, and the rows of `plot_candidates` make room for theirs.
+A legend stands above its panel, where it covers no mark.
+A file from `plot_result`, `plot_pattern` or `plot_strain_surface` is cropped to its ink, so its width differs from `figsize`: the NAC fit saves 7.1 in wide.
+The names in the margin can also run past the page, and that file is wider.
+
+A figure of one panel also takes `ax=`, your own matplotlib axes to draw in:
+
+<!-- api-doc: no-exec — needs a finished fit and its peak list -->
+```python
+import matplotlib.pyplot as plt
+from rietx.viz import plot_peak_list
+
+fig, (left, right) = plt.subplots(1, 2, figsize=(12, 4.5), layout="constrained")
+result.plot(ax=left)
+plot_peak_list(peaks, ax=right)
+fig.savefig("both.png")
+```
+
+`plot_result`, `plot_pattern`, `plot_peak_list`, `plot_validation` and `plot_strain_surface` take it, the last on axes made with `projection="3d"`.
+The page is then yours: `figsize=`, `dpi=` and `path=` raise beside `ax=`, and so does an argument that asks for a second panel, such as `weighted=True` or the `result` of `plot_validation`.
+`layout="constrained"` leaves room for the names in the right-hand margin of `plot_result` and `plot_pattern`.
+`style="dark"` picks the colours of what is drawn and leaves the ground to you.
+A notebook shows your figure as it is, without the dark copy rietx adds to its own.
+
+`render_structure` returns an image, so `size=` in pixels is its page and it takes no `figsize=` or `font_size=`.
+The default long side is 2280 px, the 7.6 in page at 300 dpi.
+Its `dpi=` only records a printed size in the file.
+`style="dark"` draws on the ground the other dark figures have, and `background=` sets another.
+
 ## The fit figure
 
 `RefinementResult.plot` draws the standard panel: the observed points, the calculated line, the `obs − calc` difference on the same axis at the same scale, and one row of reflection ticks per phase.
@@ -14,10 +78,10 @@ It forwards to `rietx.viz.plots.plot_result`.
 | Keyword | Default | Effect |
 |---|---|---|
 | `path` | `None` | writes the figure to that file as well |
-| `two_theta_limits` | the whole pattern | a window in the pattern's own abscissa unit, whatever the x axis: degrees 2θ on a scan, µs on a time-of-flight bank |
+| `two_theta_limits`, `tof_limits` | the whole pattern | a window, whatever the x axis: degrees 2θ on a scan, or µs on a time-of-flight bank |
 | `show_background` | `True` | draws the background curve |
 | `weighted` | `False` | draws Δ/σ in a panel of its own, with a ±3σ band |
-| `x_axis` | `"two_theta"` | `"q"` or `"d"` redraws against Q or d-spacing |
+| `x_axis` | the result's own axis: `"two_theta"`, or `"tof"` on a time-of-flight bank | `"q"` or `"d"` redraws a scan against Q or d-spacing |
 | `wavelength` | `None` | the λ in Å written on the 2θ axis in place of the recorded one, and the one Q and d are derived through |
 | `y_scale` | `"linear"` | `"sqrt"`, `"log"` or `"asinh"` |
 | `label_align` | `"bottom"` | `"curve"` puts each curve's name level with the end of its curve |
@@ -25,11 +89,12 @@ It forwards to `rietx.viz.plots.plot_result`.
 | `figsize`, `font_size` | 7.6 in wide, 11 pt | the size the figure is built at |
 | `dpi` | 300 | the raster resolution of a PNG |
 | `title` | `None` | words drawn above the data panel ([Printing a result](result.md#printing-a-result)) |
+| `annotate` | `True` | `False` leaves out the line with Rwp and GoF |
 
-`two_theta_limits` selects channels rather than cropping a whole-range figure.
+The window selects channels rather than cropping a whole-range figure.
 The intensity scale, the difference offset and the tick rows are built from what the window contains, so a zoom into a weak region is a figure of its own data.
 An argument that requests a window is named `two_theta_limits`, and a field that describes the span something covers is named `two_theta_range`, as `DataRef.two_theta_range` is.
-A window holding no points raises `ValueError`. Where it misses every fitted channel of a time-of-flight bank's result, the message gives the fitted range in µs.
+A window holding no points raises `ValueError`, and so does the other axis's keyword. Where the window lies outside the fitted channels, the message gives their range.
 
 `weighted=True` puts the residual on an absolute statistical scale.
 A raw difference shares the intensity axis, so the eye reads a small deviation on a strong peak as a large error.
@@ -43,6 +108,7 @@ The 2θ axis label names the radiation the fit used, which `RefinementResult.rad
 The label reads `2θ (degrees), Cu Kα, λ = 1.54059 Å`, by the rule `PatternData.plot` uses ([Plotting a pattern](data.md#plotting-a-pattern)).
 A refined wavelength, a synchrotron or a neutron source shows λ alone.
 A joint fit records each pattern's own in `PatternResult.radiation`, so `result.for_pattern(h).plot()` names pattern `h`'s.
+`plot` on the joint result itself raises, because it would draw one pattern under the pooled Rwp.
 A result saved by a version without the record has `radiation=None` and shows `2θ (degrees)`.
 `wavelength=` replaces the recorded λ.
 `x_axis="q"` and `x_axis="d"` raise without it, because the label converts nothing.
@@ -64,7 +130,7 @@ JupyterLab 4, Notebook 7 and JupyterLite switch it live, and this manual switche
 VS Code and Colab carry the same switch, read from their source and not yet seen running.
 A frontend that strips the switch shows the light figure: GitHub's notebook viewer, and JupyterLab on a notebook opened with its outputs until the cell runs again.
 What you add to the returned figure, such as an annotation, appears in both copies.
-A structure figure on the default white ground works the same way.
+A structure figure on a white ground works the same way.
 
 ## Structure pictures
 
@@ -135,10 +201,10 @@ Every view is fitted to the frame, and the projection is parallel.
 
 ### Size and resolution
 
-`size=` is the long side in pixels, 1000 by default, or a `(width, height)` pair.
+`size=` is the long side in pixels, 2280 by default, or a `(width, height)` pair.
 Line widths and letters grow with it, as they do in the GUI's export, so a larger picture is the same figure at a higher resolution.
 `dpi=` goes into the PNG's `pHYs` chunk, or sets the SVG's printed size.
-A 17 cm figure at 300 dpi is `size=2008, dpi=300`.
+It is 300 by default, so a 17 cm figure is `size=2008`.
 `supersample=` sets how many samples are taken along each side of a pixel, from 1 to 4, and 2 by default.
 More samples draw smoother edges.
 `path=` writes the file its suffix names: `.png` the picture, `.svg` the same picture as vector shapes (see Vector output below), or `.pov` and `.glb` the scene for a ray tracer ([A scene for a ray tracer](#a-scene-for-a-ray-tracer)).
@@ -167,7 +233,9 @@ The crop is part of the fit, so `atoms`, `letters`, `to_px` and `recipe` stay ri
 | `depth_cue` | `False` | fades each surface toward the background with its depth, as the GUI's toggle does; needs an opaque `background` |
 | `planar_rings` | `False` | `True` fills each flat ring of five or six bonded atoms in grey, as the GUI's "fill planar rings" does; a `"#rrggbb"` fills them in that colour |
 | `faces` | none | atom sets to fill, each a mask from `rietx.viz.select` or `rietx.viz.figure3d.cut`'s `plane`, `sphere` or `component`, or a `(mask, "#rrggbb")` pair |
-| `background` | `"white"` | `"white"`, `"black"`, `"#rrggbb"`, three channels from 0 to 1, or `None` for transparent |
+| `style` | `"light"` | `"dark"` draws the cell, the letters and carbon in the colours of a dark page |
+| `background` | `"auto"` | the ground: `"auto"` is `style`'s own, else `"white"`, `"black"`, `"#rrggbb"`, three channels from 0 to 1, or `None` for transparent |
+| `title` | `None` | your words above the structure, inside `size` |
 | `bond_tolerance` | 1.15 | the bond threshold, as a multiple of the sum of the two atoms' radii |
 | `max_atoms` | 400 | the most atoms the cell may draw, its face copies included |
 
@@ -175,6 +243,12 @@ A stick's radius is 0.08 Å in ball mode.
 In ellipsoid mode it is half the smallest drawn semi-axis, from 0.02 Å to 0.08 Å, and the 0.02 Å floor does not scale with `stick`.
 For paracetamol at 100 K (COD 2104364) that radius is 0.072 Å, and `stick=0.5` draws 0.036 Å.
 Up to `stick=1` a stick stays inside every ellipsoid it ends in, and above it a stick may show through the side of a small ellipsoid.
+
+Given both `style` and `background`, the ground is `background`'s and the colours are `style`'s, so `style="dark", background=None` is a transparent picture for a dark slide.
+A dark `background` alone takes the dark colours too.
+
+A title is drawn in the same strokes as the a, b and c, and a long one breaks at its spaces.
+They hold ASCII, °, Å, and digits, + and − as subscripts and superscripts, so `title="Na₂Ca₃Al₂F₁₄ at 250 °C"` works and a Greek letter raises.
 
 A name in `hidden` the phase does not have raises and lists the species it has.
 The other half of each bond to a hidden atom stays, as a stub.
@@ -197,6 +271,9 @@ An atom with more than four drawn bonds joins no ring, which keeps the search fa
 `faces=[mask]` fills the atoms a mask selects.
 A set within 0.1 Å of one plane is drawn as the convex polygon around it, and any other set as its convex hull.
 An atom the picture does not draw is left out of the face, and the report's `warnings` says how many were.
+
+A phase that states a cell and no atoms, as `rietx.schemas.structure.lebail_scaffold` builds, is drawn as its bare cell.
+The figure's `report.note` says so.
 
 From a structure, the cell is drawn whole or the call raises.
 `max_atoms` bounds the cell's own atoms with their copies on its faces, and a cell past it raises and names its count.
@@ -247,18 +324,22 @@ three cases:
 ### Vector output
 
 A `path` ending `.svg` writes the same picture as vector shapes.
-Each atom is an ellipse, each stick a run of short pieces, each polyhedron face a polygon at the viewer's translucency, and the letters are text.
+Each atom is an ellipse, each stick an outline, each polyhedron face a polygon at the viewer's translucency, and the letters are text.
 Every element carries a class naming its kind and its site (`atom Ca1`, `stick Ca1`, `cell`, and `face` with the polyhedron's formula), so a CSS rule such as `.Ca1` or a search by class finds every element of one site.
 User units are the PNG's pixels, so `.atoms` and `.letters` hold for both files, and `dpi=` sets the printed size.
 The returned figure's `.image` and `.report` are the PNG's either way.
 
 The shapes are sorted back to front rather than depth-tested.
-Sticks and lines are cut into pieces so that a bond passing behind an atom is hidden where it passes, but where a translucent face cuts an atom, or two large ellipsoids overlap, one is drawn whole in front of the other.
-Shading is a gradient per atom and per stick, so a depth-cued picture fades each element as a whole rather than each pixel.
+A stick is one shape unless something passes between its ends or `depth_cue=True` fades it along its length, and then it is cut into pieces.
+A bond passing behind an atom is hidden where it passes, a line of the cell frame running through an atom is hidden inside it, and a face starts where it leaves the atoms at its corners.
+Two large ellipsoids that overlap are each drawn whole, the nearer centre in front.
+Shading and the depth cue are gradients within each shape.
+The letters are set in the reader's own sans-serif font, and the PNG's are drawn strokes, so letters are where the two files differ most.
 
 ### Limits
 
-There is no PDF writer: the SVG is the vector form, and a vector editor converts it.
+There is no PDF writer.
+`rsvg-convert -f pdf -o figure.pdf figure.svg` turns the SVG into a PDF that keeps the shapes and gradients as vectors and embeds the letters' font.
 Perspective, shadows and ambient occlusion are not drawn either; a ray tracer draws the last two from the scene `render_structure` writes for it.
 The function follows the GUI's viewer, and the viewer is still changing, so its look and its keywords are {ref}`provisional <provisional-by-declaration>`.
 For a picture in another program's style, `Structure.to_cif` writes each phase with its anisotropic displacement loop, which VESTA and Jmol both read.
@@ -268,7 +349,7 @@ For a picture in another program's style, `Structure.to_cif` writes each phase w
 `path="figure.pov"` writes a POV-Ray 3.7 scene and `path="figure.glb"` a glTF 2.0 binary, in place of the PNG.
 Both carry the figure's atoms, sticks, rings, polyhedra, cell, letters, camera and key light, so the file opens framed as the picture is.
 The returned figure is the same `StructureFigure`, and its `path` names the file written.
-`outline=`, `depth_cue=`, `supersample=` and `dpi=` set how the picture is drawn, which a scene does not carry, so either scene suffix refuses them away from their defaults.
+`outline=`, `depth_cue=`, `supersample=`, `title=` and `dpi=` set how the picture is drawn, which a scene does not carry, so either scene suffix refuses them away from their defaults.
 A scene with nothing in it, every species hidden and `cell=False`, is refused too: as a `.glb` it would not be valid glTF.
 
 <!-- api-doc: no-exec — it takes the reader's own structure and writes two scene files into the working directory -->
@@ -404,7 +485,7 @@ periodicity: framework 3, one octahedron 0
 
 ## What the figure reports
 
-An image costs a model reading it about width × height / 750 tokens: 213 at 400 px and 1333 at 1000 px.
+An image costs a model reading it about width × height / 750 tokens: 213 at 400 px and 1333 at 1000 px, so give a picture that a model reads its own `size=`.
 `StructureFigure.report` holds the numbers a look would give, so a program can judge a picture without looking at it.
 There is no quality score: the report is evidence, and the judgement is the reader's.
 

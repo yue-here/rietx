@@ -455,6 +455,10 @@ def test_an_undeclared_bank_is_refused_before_any_work(tmp_path):
              "Refinement.predict() on a bare flight-time array with no "
              "fitted pattern to take a basis from")
     _refused(lambda: ref.suggest(data), "Refinement.suggest()")
+    _refused(lambda: ref.evaluate(data), "Refinement.evaluate()")
+    _refused(lambda: ref.reflection_table(data), "Refinement.reflection_table()")
+    _refused(lambda: ref.background(data), "Refinement.background()")
+    _refused(lambda: ref.qpa(data), "Refinement.qpa()")
     _refused(lambda: compile_tof_model(silicon(), bank(), data),
              "compile_tof_model()")
 
@@ -535,8 +539,8 @@ def test_leaving_out_the_channel_width_biases_biso_and_costs_rwp():
     right = _refit(silicon(1.0), bank(), data)
     wrong = _refit(silicon(1.0), bank(),
                    data.model_copy(update={"intensity_basis": "density"}))
-    b_right = {p.path: p for p in right.parameters}["phases.0.atoms.0.biso"]
-    b_wrong = {p.path: p for p in wrong.parameters}["phases.0.atoms.0.biso"]
+    b_right = {p.path: p for p in right.parameters}["phases.0.atoms.Si.biso"]
+    b_wrong = {p.path: p for p in wrong.parameters}["phases.0.atoms.Si.biso"]
 
     assert abs(b_right.value - generated_biso) < 3.0 * b_right.stderr
     assert b_wrong.value > generated_biso + 0.1
@@ -552,8 +556,8 @@ def test_declaring_counts_on_a_density_pattern_is_the_same_error_reversed():
     right = _refit(silicon(1.0), bank(), data)
     twice = _refit(silicon(1.0), bank(),
                    data.model_copy(update={"intensity_basis": "counts"}))
-    b_right = {p.path: p for p in right.parameters}["phases.0.atoms.0.biso"]
-    b_twice = {p.path: p for p in twice.parameters}["phases.0.atoms.0.biso"]
+    b_right = {p.path: p for p in right.parameters}["phases.0.atoms.Si.biso"]
+    b_twice = {p.path: p for p in twice.parameters}["phases.0.atoms.Si.biso"]
     assert abs(b_right.value - generated_biso) < 3.0 * b_right.stderr
     assert b_twice.value < generated_biso - 0.1
     assert twice.statistics.rwp > 1.2 * right.statistics.rwp
@@ -619,14 +623,11 @@ def test_the_constant_wavelength_arm_reports_nothing_about_it():
 
 
 # ------------------------------------------- what a rebuilt grid carries
-def test_predict_and_the_summary_probe_keep_a_counts_banks_channel_width(
-        monkeypatch):
-    """#1548 review, item 11.  ``predict(data)`` and the ``summary()`` probe
-    both rebuild a pattern from bare arrays; without the bank's basis they
-    compiled a counts bank as a density, so ``predict(data)`` returned the
-    Bragg sum without W(T) — a slope in flight time — and no longer
-    reproduced ``y_calc``.  Both forms of ``predict`` must, and the probe must
-    be handed a counts pattern."""
+def test_predict_keeps_a_counts_banks_channel_width():
+    """#1548 review, item 11.  ``predict(data)`` rebuilds a pattern from bare
+    arrays; without the bank's basis it compiled a counts bank as a density,
+    so it returned the Bragg sum without W(T) — a slope in flight time — and
+    no longer reproduced ``y_calc``.  Both forms of ``predict`` must."""
     data = _generated(silicon(0.5), bank(), "counts", seed=20260906)
     ref = rx.Refinement(silicon(0.5), bank(), history=False)
     plan = rx.RefinementPlan(stages=[
@@ -643,14 +644,3 @@ def test_predict_and_the_summary_probe_keep_a_counts_banks_channel_width(
     as_density = ref.predict(data.model_copy(update={"intensity_basis": "density"}))
     ratio = y_calc[y_calc > 1.0] / np.asarray(as_density)[y_calc > 1.0]
     assert ratio.max() / ratio.min() > 5.0
-
-    seen = []
-    real_suggest = rx.Refinement.suggest
-
-    def spy(self, pattern, *a, **kw):
-        seen.append(pattern.intensity_basis)
-        return real_suggest(self, pattern, *a, **kw)
-
-    monkeypatch.setattr(rx.Refinement, "suggest", spy)
-    ref.summary()
-    assert seen == ["counts"]

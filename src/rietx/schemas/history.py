@@ -44,6 +44,7 @@ from .instrument import Instrument
 from .params import TieSpec
 from .plan import CORRELATION_GUARD, PHASE_SUPPORT_SIGMA, SHIFT_OVER_ESD_TOL, PlanSpec
 from .plan import StageSpec as _StageSpec
+from .plan import TieAxialRatios as _TieAxialRatios
 from .results import Statistics
 from .structure import Structure
 
@@ -117,6 +118,10 @@ class NodeAction(Base):
     ``forward_tof.TOF_WINDOW_AREA_TOL``, and what every node off a bank and
     every node written before the field carries.
 
+    ``tie_axial_ratios`` (WP-2012) is the ``Stage`` field, so a cherry-pick of a lab
+    preset's axial stage ties the pair where that stage would.  Additive, with
+    ``False`` the behaviour of every stage written before it.
+
     ``ties``/``untied`` (WP-1070) are the ``"set_tie"`` action's own arguments,
     additive under the same rule.  They record what the action *did*, not the
     state it left: the whole tie register lives on
@@ -156,7 +161,8 @@ class NodeAction(Base):
     #: the area fraction the stage's windows dropped (``None``: the default)
     window_area_tol: float | None = None
     #: whether the stage's windows carried the movement slack sized from what
-    #: it frees (WP-2317 R7), which a plan gives a stage a later stage refits;
+    #: it frees (WP-2317 R7), which a plan gives a stage a later stage refits
+    #: unless the stage started over on the uniform slack;
     #: ``False`` is the uniform slack every node written before the field ran
     movement_slack: bool = False
     #: the absent-phase hold's threshold the stage ran at (``None``: the hold
@@ -172,6 +178,8 @@ class NodeAction(Base):
     #: *input* that ran (``None`` = the answer tolerance), so a cherry-pick of
     #: a coarse stage compiles the windows it compiled.  ``None`` off a bank.
     lorentz_window_tol: float | None = None
+    #: the stage's ``tie_axial_ratios`` option, as declared
+    tie_axial_ratios: _TieAxialRatios = False
     ties: dict[str, TieSpec] = Field(default_factory=dict)
     untied: list[str] = Field(default_factory=list)
     #: ``"set_variable"``'s own arguments (WP-1119), by the same rule as
@@ -216,6 +224,7 @@ class NodeAction(Base):
                  ("lebail_tol", self.lebail_tol,
                   _StageSpec.model_fields["lebail_tol"].default),
                  ("lorentz_window_tol", self.lorentz_window_tol, None),
+                 ("tie_axial_ratios", self.tie_axial_ratios, False),
                  # the stage's fixes (WP-2208), a stage's own as of that WP
                  ("turn_off", list(self.turn_off), []))
                 if v != off)
@@ -314,8 +323,9 @@ class MergedGroup(Base):
     Their d-spacings agree in every cell the space group allows, such as cubic
     (3 3 3) and (5 1 1), or (h k l) and (k h l) under 4/m, so the pattern
     measures only their sum.  ``intensity`` is that sum and ``stderr`` its esd
-    from the fit, ``None`` before one has run.  No member has a measured
-    intensity of its own.
+    from the fit, ``None`` before one has run and ``inf`` where the data did
+    not measure the group: it is centred off the data, or no fitted point lies
+    under it.  No member has a measured intensity of its own.
     """
 
     hkl: list[list[int]]  # the members, (M, 3)
@@ -354,7 +364,14 @@ class ReflectionState(Base):
     satellite_order: list[int] | None = None
     intensity: list[float] = Field(default_factory=list)  # (N,)
     kind: Literal["lebail_extracted", "pawley_refined"] = "lebail_extracted"
-    stderr: list[float] | None = None  # Pawley has esds; Le Bail does not
+    #: Pawley has esds; Le Bail does not.  ``inf`` where the data never measured
+    #: the row: a merged group's member, a reflection centred off the data,
+    #: whose ``intensity`` is the restraint's, or one no fitted point reaches
+    #: (an excluded region), whose ``intensity`` is the fit's start.  Both are
+    #: kept to seed a restore.
+    #: Under Le Bail nothing here marks such a reflection; the reflection
+    #: table leaves it blank
+    stderr: list[float] | None = None
     varied: bool = False  # were these free in θ?
     #: Pawley only: the phase's lattice-merged groups (WP-2315), written by
     #: ``refine._extract_reflections``.  A member's own ``intensity`` row is
@@ -365,6 +382,32 @@ class ReflectionState(Base):
     #: where no merge was examined: Le Bail, and a node written before
     #: WP-2315.
     merged_groups: list[MergedGroup] | None = None
+
+
+def _is_bank(instrument) -> bool:
+    """Whether an instrument, parsed or not, is a time-of-flight bank's."""
+    if isinstance(instrument, dict):
+        source = instrument.get("source")
+        return isinstance(source, dict) and source.get("kind") == "neutron_tof"
+    return getattr(getattr(instrument, "source", None), "kind", None) == "neutron_tof"
+
+
+def window_of(state: RefinementState) -> tuple[float, float] | None:
+    """A state's fit window on its pattern's own axis, whichever that is."""
+    return state.tof_limits if state.tof_limits is not None else state.two_theta_limits
+
+
+class RecordedModeAndPlan(Base):
+    """The project settings a step was made under that no other field holds.
+
+    The regions and the range are fields of the state, since a fit reads them.
+    """
+
+    #: the project's mode.  An edit's ``RefinementState.mode`` is the last fit's,
+    #: which says how its stored intensities are read, and can be another.
+    mode: Mode = "rietveld"
+    #: the project's stored plan, ``None`` where none was chosen.
+    plan: PlanSpec | None = None
 
 
 class RefinementState(Base):
@@ -382,7 +425,18 @@ class RefinementState(Base):
     # and the plan's free set now say everything it did, and nothing writes
     # it.
     free_declared: bool = False
+    # The fit window, under the name of its pattern's axis: degrees 2θ of a
+    # scan, or µs of a time-of-flight bank (WP-2075).  One at most is set.
     two_theta_limits: tuple[float, float] | None = None
+    tof_limits: tuple[float, float] | None = None
+    # The 2θ regions left out: a fit's own, and on any other step the ones in
+    # force when it was made (WP-1990).  ``[]`` is nothing excluded.  ``None``
+    # is a step whose regions are not on record, from before the field.
+    excluded_regions: list[tuple[float, float]] | None = None
+    # The mode and the plan of the project the step was made in (WP-2140), which
+    # going back to the step puts back.
+    # ``None`` outside a project, and on a step from before the field.
+    settings: RecordedModeAndPlan | None = None
     reflections: list[ReflectionState] = Field(default_factory=list)
     # User constraints (WP-1070), path → the affine dependence declared for it.
     # Carried for the same reason as ``free_paths``: a tie is not a property of
@@ -404,6 +458,21 @@ class RefinementState(Base):
     # restored models (``Refinement._settle_old_holds``), which is what the
     # hold meant.
     holds: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _bank_window_in_microseconds(cls, data):
+        """A bank's state stored before ``tof_limits`` held its µs window under
+        ``two_theta_limits``: read under the new name (WP-2075, #2174).
+
+        The instrument's source says which axis the numbers are on, so a scan's
+        window is left where it is.
+        """
+        if (isinstance(data, dict) and data.get("two_theta_limits") is not None
+                and _is_bank(data.get("instrument"))):
+            data = {**data, "tof_limits": data["two_theta_limits"],
+                    "two_theta_limits": None}
+        return data
 
     @model_validator(mode="before")
     @classmethod

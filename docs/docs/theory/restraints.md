@@ -1,7 +1,7 @@
 (ch-linear-restraint)=
-# Restraints on a sum of parameters
+# Restraints on a sum or a formula of parameters
 
-A soft restraint can hold a weighted sum of parameters near a target, across phases, and a conserved elemental ratio is one such sum. This page states the row, its partials and the ratio coefficients. The restraints on one atom's geometry are in [Parameterisation and constraints](parameterisation.md).
+A soft restraint can hold a weighted sum of parameters near a target, across phases, and a conserved elemental ratio is one such sum. It can also hold any formula of parameters near a target. This page states both rows, their partials and the ratio coefficients. The restraints on one atom's geometry are in [Parameterisation and constraints](parameterisation.md).
 
 A linear restraint names a sum of parameters rather than one, and
 its terms may belong to different phases, so it lives on the structure rather
@@ -41,3 +41,31 @@ the ratio and away from them a σ of $\sigma D_0/D$. The cell volumes and
 occupancies are frozen into $a_p$. A fit whose occupancies have moved from the
 declared ones reports so, and a refined volume moves a coefficient by its own
 relative change.
+
+## A formula
+
+An expression restraint names a formula $f$ of parameters, and its row is
+
+```{math}
+:label: par-expression-restraint
+
+r_{\mathrm{expr}} \;=\; \sqrt{w}\,
+\frac{f(p_1(\theta), \dots, p_n(\theta)) - \mathrm{target}}{\sigma},
+\qquad
+\frac{\partial r_{\mathrm{expr}}}{\partial p_k} \;=\;
+\frac{\sqrt{w}}{\sigma}\,\frac{\partial f}{\partial p_k}.
+```
+
+{source}`rietx.model.restraints.restraint_partials`
+
+It is squared in the cost with the rows of {eq}`par-restraint`, the observational
+form of a restraint {cite}`waser1963`. The partials are exact: the grammar holds
+one derivative rule per operator ([Expressions](../reference/expressions.md)),
+and they chain through the constraint matrix like every other row. With $f$
+linear the row is {eq}`par-linear-restraint`.
+
+The hinge $f = \max(0, p - b)$ has the value and the slope 0 below $b$, so a fit
+that stays there is the fit without the row. Above $b$ the row balances the
+data. If the data alone put $p$ at $p_0 > b$ with an unscaled uncertainty $s$,
+the fit ends at $b + (p_0 - b)\,\sigma^2/(\sigma^2 + w s^2)$, so $\sigma$ sets how far
+past the edge it can sit.

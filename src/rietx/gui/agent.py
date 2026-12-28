@@ -44,6 +44,18 @@ CHANNELS = {"two_theta_limits", "excluded_regions"}
 #: its next wait comes after a round of its own.
 WAIT_GRACE = 5.0
 
+#: The fields of a view that name what the person chose, which their × withholds.
+#: Which graph is up is not a choice of data, so an agent always reads it.
+CHOSEN = ("two_theta", "selected", "selected_peak", "pattern_label")
+
+#: The person's setting, a key of the app's own ``ui`` settings: whether an
+#: agent may read what is on their screen.
+AGENT_VIEW = "agent_view"
+
+#: What an agent reads while the person's setting is off: no field says a thing.
+VIEW_OFF = {"graph": None, **dict.fromkeys(CHOSEN),
+            "withheld": ["graph", *CHOSEN], "turned_off": True}
+
 
 class AgentDesk:
     """The messages between the person and their agent, in this window's memory.
@@ -57,6 +69,14 @@ class AgentDesk:
         #: what the person sent, oldest first, and how many the agent was given
         self.sent: list[dict] = []
         self.n_read = 0
+        #: what an agent may read of the person's screen, as their page last
+        #: said it (WP-2401): the fields of :class:`~rietx.gui.attached.View`,
+        #: or ``None``.  What they withheld is not in it.
+        self.view: dict | None = None
+        #: what they withheld, by field, kept to know it when a page says it again
+        self.withheld: dict = {}
+        #: which page said it, since a project can be open in two browser tabs
+        self.view_page: str | None = None
         #: what the agent says it is doing, ``None`` when it has said nothing
         #: since it last waited or proposed
         self.title: str | None = None
@@ -68,20 +88,62 @@ class AgentDesk:
         #: rows for the agent's work that left no step
         self.rows: list[dict] = []
         self._n_rows = 0
+        #: what the person sent and the agent's rows, counted together: the
+        #: order of two things no step stands between
+        self._n_said = 0
         self._waits = 0
         self._waited = -math.inf
 
     # -- the person's side -------------------------------------------------
     def send(self, kind: str, after: int, **fields) -> dict:
         """Put a note or an answer where the agent's next wait finds it."""
-        item = {"id": len(self.sent), "kind": kind, "after": after, **fields}
+        item = {"id": len(self.sent), "seq": self._said(), "kind": kind,
+                "after": after, **fields}
         self.sent.append(item)
         return item
+
+    def _said(self) -> int:
+        self._n_said += 1
+        return self._n_said - 1
 
     def notes(self) -> list[dict]:
         """The person's notes, each saying whether the agent has been given it."""
         return [{**i, "read": i["id"] < self.n_read}
                 for i in self.sent if i["kind"] == "note"]
+
+    def shows(self, view: dict | None, page: str | None, *, withhold: bool = False) -> None:
+        """Keep what a page says is on screen, less what the person withholds.
+
+        ``withhold`` is the person's ×: what this view has chosen is withheld.
+        It stays so while a page goes on saying the same, over a visit to
+        another tab too, until the person chooses something else in that field.
+        A path is withheld on its own, so adding a second value to a withheld
+        one tells of the second alone.
+        """
+        if view is None:
+            if page == self.view_page:
+                self.view = self.view_page = None
+            return
+        if withhold:
+            self.withheld |= {k: view[k] for k in CHOSEN if view[k]}
+        said, kept_back = dict(view), []
+        for name in CHOSEN:
+            now, was = view[name], self.withheld.get(name)
+            if not now or was is None:
+                continue
+            if name == "selected":
+                shown = [path for path in now if path not in was]
+                if shown:
+                    was = self.withheld[name] = [path for path in was if path in now]
+                hidden = len(shown) < len(now)
+            else:
+                shown, hidden = now, now == was
+            if hidden:
+                said[name] = shown if name == "selected" and shown else None
+                kept_back.append(name)
+            else:
+                del self.withheld[name]
+        self.view, self.view_page = {**said, "withheld": kept_back, "turned_off": False}, page
 
     # -- the agent's side --------------------------------------------------
     def unread(self) -> list[dict]:
@@ -114,8 +176,8 @@ class AgentDesk:
         self.title, self._thinking, self.since = None, False, time.time()
 
     def row(self, kind: str, after: int, **fields) -> None:
-        self.rows.append({"id": self._n_rows, "kind": kind, "after": after,
-                          **fields})
+        self.rows.append({"id": self._n_rows, "seq": self._said(), "kind": kind,
+                          "after": after, **fields})
         self._n_rows += 1
 
     def fits_told(self, copy: str | None = None) -> float | None:
@@ -137,14 +199,16 @@ class AgentDesk:
 
         ``working``: it named its work.  ``read``: it was given a note or an
         answer and has said nothing since, and ``heard`` says which (``note``,
-        ``answer`` or ``both``).  ``waiting``: the next note reaches
-        it at once.  ``away``: none of these, so a note waits for it.  A fit
+        ``answer`` or ``both``), and nothing newer of that kind, or no newer
+        note, is unread.  ``waiting``: the next note reaches it at once.  ``away``: none of these, so a note waits for it.  A fit
         running in its copy is told by ``GuiSession.agent_live``.
         """
+        # "has read your note" is of the newest note, and so of an answer
+        newer = any(i["kind"] == "note" or self._heard != "note" for i in self.unread())
         if self.title is not None:
             state = "working"
         elif self._thinking:
-            state = "read"
+            state = "away" if newer else "read"
         elif self._waits > 0 or time.monotonic() - self._waited < WAIT_GRACE:
             state = "waiting"
         else:
@@ -215,7 +279,7 @@ def _fixed(state) -> set[str]:
     from ..params.vector import VAR_PREFIX, ParameterTable
 
     try:
-        fixed = set(ParameterTable(state.structure, state.instrument)
+        fixed = set(ParameterTable(state.structure, state.instrument, recorded=True)
                     .paths_with_setting(False))
     except ValueError:   # a model no table builds fixes nothing it can name
         fixed = set()
@@ -261,7 +325,7 @@ def _turn(tree, kind: str, who: str | None, nodes: list, mine: set[str],
         after = None  # the turn ran no fit
     if (CHANNELS & settings.keys() or before is None or after is None
             or before.state.two_theta_limits != after.state.two_theta_limits
-            # an exclusion is in no step, but it changes the count
+            # an exclusion changes the count, and an older step records no more
             or before.metrics.statistics.n_points != after.metrics.statistics.n_points):
         rwp = [None, None if after is None else after.metrics.statistics.rwp]
     else:

@@ -1,9 +1,9 @@
 # WP-1335 — the report costs more than the fit
 
-Milestone: unscheduled · Status: 🔄 2026-12-23 — PR #1346 cut a stage report's cost by a third, bit-identically; no further cut of the stage reports (2026-11-02 rulings entry); a joint fit's `stage_reports=` is not built (settled 2026-11-23, PR #1364); the strain extraction's growth remains
+Milestone: unscheduled · Status: 🔄 2026-12-28 — a stop asked while a stage report is built is read within 3 s, where it waited for the whole report (minutes on a large cell); a report still costs more than its fit there; three items are left in Tasks
 Track: A long run is not one fit
 Depends on: —
-Priority: P2 2026-12-08 — was P3 (cost only, no user at the wall): the maintainer met the strain extraction's n_refl² growth on a large cell, where a report reaches minutes and a 4 GB design (WP-2347's Inherited entry)
+Priority: P3 2026-12-24 — was P2: the report of several minutes and the 4 GB design are gone, and what is left is cost alone, near a minute at 2 100 reflections
 
 ## Goal
 
@@ -120,95 +120,48 @@ flag whose name suggests it only adds output. The reporter turned it on for
 every fit of a multi-hundred-pattern batch because it seemed the diligent
 choice.
 
+### The strain screen on `main` *(2026-12-24)*
+
+WP-2004 replaced the four per-reflection solves this WP was re-rated for (PR #2601). The screen now
+fits three width models to the pattern, each a normal matrix summed over blocks of 2 048 points
+(`report/strain.py`). The points × 2·reflections design is gone. The step solve is a Cholesky
+factor of a matrix of twice the reflection count, so its cost still grows as the cube of that count
+and its memory as the square. The guard comes first: a phase under the reflection floor pays no
+solve. `tests/test_report_cost.py` holds the three solve sizes and the blocked sum.
+
 ### Inherited
 
-- **From WP-2347 (2026-12-08): the strain extraction's solves grow as
-  n_refl^2.6, and the report's misfit twin evaluates over windows a third of
-  the pattern wide.** WP-2347's scaling audit found both. The guard row
-  lands here with the fix (*The guard*, below).
-  - *The growth.* Each Gauss-Newton iteration is a `gelsd` on an
-    npts × 2·n_refl design, so its cost is O(npts·n_refl²) and its memory
-    about 3·npts·2·n_refl·8 B. This file records the solve as dense over the
-    whole pattern but never its growth with the reflection count.
-  - *Measured:* `analyse_strain` alone on the bench's bigcell, idle,
-    `OPENBLAS_NUM_THREADS=1` (`docs/wp/2347-probe/strain_scale.py`):
-
-    | 2θ max | reflections | time | each solve |
-    |---|---|---|---|
-    | 50° | 212 | 1.57 s | 0.07 s |
-    | 70° | 482 | 4.35 s | 0.5 s |
-    | 90° | 886 | 14.18 s | 2.3 s |
-    | 120° | 1 568 | 54.53 s | 11 s |
-
-    That is about n_refl^1.8 end to end over the range and n_refl^2.4 over
-    its last step, with the solves near n_refl^2.6. The probe compiles by
-    hand, so at `compile_model`'s own default, `CLOSING_WINDOW_TOL = 1e-3`;
-    at a fit's `WINDOW_AREA_TOL = 2e-2` the solves cost the same (2.0-2.6 s
-    at 90°, rechecked 2026-12-08) and the design is 3-5 % nonzero. At 50 000
-    points and 5 000 reflections the design is 4 GB.
-  - *Under load* (load average about 9, default OpenBLAS threading), the
-    50° solve took 4.9-5.6 s, 70-90× the idle single-threaded one. A report run beside other
-    work can pay that; a `threadpoolctl` limit around these solves is a
-    candidate.
-  - *The windows.* `report()` hands `analyse_strain` the fit's own model
-    (`report/__init__.py`, `report.strain = analyse_strain(model, values)`),
-    not a reading model. After a plan without a closing stage that model is
-    at 2e-2, so the strain design is already sparse there; it is 25-58 %
-    nonzero only at 1e-3 (the probe, or a plan with a closing stage). The
-    report's misfit twin (`report/__init__.py::_reading_models`) does compile
-    at `CLOSING_WINDOW_TOL = 1e-3`. There a pure Lorentzian window spans
-    ±318 FWHM (k = 1/(π·tol)), and the mean window is 38 % of the pattern on
-    bigcell at 120°. That makes Layer 1's misfit evaluation
-    O(n_refl·n_points): one `evaluate` at 57 500 points (a 0.002° step) took
-    5.8 s and 665 MB, against 0.55 s and 54 MB at 2e-2.
-  - *Fix order.* The strain solve's cost is the dense `gelsd`, whatever the
-    windows: split it into overlap clusters, scaling each cluster's rcond to
-    the global largest singular value so it reproduces the global cut. That
-    only regroups arithmetic. Narrowing the misfit twin's windows (an
-    O(FWHM) core plus an analytic or coarse-grid Lorentzian tail) is the
-    second fix, and the one that also makes a 1e-3 strain design sparse. The
-    tail change moves numbers, so it needs a ruling under DESIGN-RULES
-    Rule 5 *Arithmetic accuracy*.
-  - *The guard* (revised 2026-12-08). The fix lands with a count row beside
-    the ones already in `tests/test_report_cost.py`, in WP-2347's form: the
-    widest dense solve in `_strain_errors` is no wider than the largest
-    overlap cluster, read off `_counting_lstsq`'s operand shapes, and the row
-    is shown failing on the unfixed tree. The existing row
-    `test_a_phase_above_the_floor_still_takes_every_gauss_newton_step`
-    selects full-height solves, so the fix rewrites it. The windows have a
-    count too: the total of window points, frozen at compile, bounded by a
-    multiple of the summed FWHM once Rule 5 has given the tail's tolerance.
-    WP-2347's bench ladder (`bench_refinement.py --session --sweep`) is
-    where the report's seconds against the fit's are read at size, before
-    and after.
-
-- **From WP-2152 (2026-11-22): the strain report's θ may lag a refined λ.**
-  `report/strain.py::_components` takes each line's Bragg angle off
-  `model.line_wavelengths`, which is frozen at compile, through a clipped arcsin. A phase
-  peak equation reading `wavelength` binds 2·d·sinθ off that θ, so the report evaluates
-  it at the compile-time λ too. On a fit with λ refined, the report's widths would then
-  differ from the forward model's. Not measured: whether the model the report is built
-  from is compiled at the answer, which would make the gap zero, is the first check. It
-  lives in the function this WP's `_strain_errors` work already opens, so it is filed
-  here rather than as a WP of its own.
-
-- **2026-10-11, from the issue triage (#245): the reporter's three paired
-  timings of 2026-09-04 are not carried here.** Neutron CW, neither a
-  March-Dollase nor a Stephens block, 3 292 points: 2.81 s against about
-  0.55 s (5.1×). X-ray, one phase, isotropic broadening, 13 997 points: 2.92 s
-  against 0.80 s (3.65×). X-ray with March-Dollase and a Stephens block,
-  48 001 points: 298.22 s against 5.35 s (55.7×), with another arm at about
-  26× on about 49 000 points. The reporter withdrew "scales with N_points",
-  since the 13 997-point case sits below both others. They suspect the
-  per-reflection texture and strain analysis at every stage, not isolated; a
-  pair differing only in the Stephens block would isolate it. The same comment
-  measured the bracketed `stage_start` to `stage_end` time at 2.36 s of the
-  298.22 s, and says `y_obs`, `y_calc`, background and ticks are filled whether
-  or not `stage_reports` is on. Checked against the tree at 7d9be3cb:
-  `refine.py:4115` still says "≈2.5× the fit", `_strain_errors` is still called
-  first (`report/strain.py:301`), and `references/series.md` in the skill
-  already gives 6.5×.
-
+- **From WP-2004 (2026-12-23): the Le Bail gap now runs until its ratio settles, and a cheaper
+  Newton step would pay for it.** The gap costs 0.03-5 s on the standards, 7-16 s at 1 100
+  reflections and 66-73 s at 2 900, where the rest of the report costs about 123 s (Windows, loaded).
+  - *The stop.* It ends once the solve predicts under 0.1 % of the ratio still to gain, three
+    iterations running (`report.schemas.LEBAIL_GAP_TOL`, `model.forward.LEBAIL_MISFIT_STREAK`). A
+    Le Bail stage's own stop took 187-250 s at 2 900 reflections for a ratio at most 0.44 % away.
+    A tighter setting buys little: at 0.02 % the ratio still stops up to 0.39 % low, because the
+    prediction itself reads low there.
+  - *Where it goes.* On fluorapatite about 65 % of the solve is the sparse product that builds the
+    Hessian, in `model/forward._newton_partition`. A dense BLAS product, timed in a scratch copy,
+    takes fluorapatite from 1.9 to 0.8 s and gives the same ratio to 8 decimals. It is slower
+    where the matrix is sparse (LaMnO₃ at 3 % nonzero: 0.13 to 0.6 s; NAC at 11 %: 0.12 to 0.17 s),
+    so it needs a choice on density. It would move the rounding of every Le Bail fit.
+  - *A start from the Rietveld intensities* reaches the same ratio in 6-17 cycles where the flat
+    start takes 8-28 (NAC, corundum, fluorapatite, cpd-1c). It saves up to a third of the time.
+  - *Against the rest of the report, before that stop* (2026-12-23, Windows, four BLAS threads, a
+    loaded machine; one simulated P 2₁2₁2₁ phase). The gap, then the rest: 0.2 and 1.8 s at 294
+    reflections, 7 and 16 s at 1 030, 93 and 193 s at 2 608. The gap was the dearer half in two cases:
+    186 and 123 s at 2 904 reflections, and 12 and 8 s at 616 with a Lorentzian size width of 0.3°.
+  - *The start from the Rietveld intensities was tried and not taken.* On one BLAS thread it takes
+    66-95 % of the flat start's processor time on six of these patterns, and the ratio agrees to 6
+    parts in 10⁴ or better. The number of cycles can go up: 833 against 745 at 2 608 reflections. So
+    the product that builds the Hessian is the larger saving.
+- **From WP-2347 (2026-12-08): the report's misfit twin evaluates over windows a third of the
+  pattern wide.** `report/__init__.py::_reading_models` compiles it at `CLOSING_WINDOW_TOL` = 1e-3.
+  A pure Lorentzian window there spans ±318 FWHM (k = 1/(π·tol)), and the mean window is 38 % of
+  the pattern on the bench's bigcell at 120°. One `evaluate` at 57 500 points took 5.8 s and
+  665 MB, against 0.55 s and 54 MB at 2e-2. The candidate is a core of a few FWHM plus an analytic
+  or coarse-grid Lorentzian tail. That moves numbers, so it needs grounds under DESIGN-RULES Rule 5
+  *Arithmetic accuracy*. Its guard would be the total of window points, frozen at compile, bounded
+  by a multiple of the summed FWHM.
 - **From WP-1341 (2026-10-12): the joint fit waits on this WP for
   `stage_reports=`.** `MultiHistogramRefinement.fit` declines it, because one
   rung there is a report per histogram per stage, so the joint trajectory
@@ -219,65 +172,14 @@ choice.
   and `_run_plan` has the stage boundary. Those two sentences go when it is
   offered.
 
-- **2026-12-08, from the issue triage (#2104): on a large low-symmetry pattern
-  one report costs about 60× the fit, and the rungs about 1000×.** The
-  reporter's case is COD 1542181 (Ba₂SiO₄, Pnma, 443 Å³), simulated at
-  0.4137 Å over 1.5-50° at 0.001° (48 500 points, about 2 100 groups). A
-  1.5-3.1 s fit took 100-181 s for one `report()`. The same fit with
-  `stage_reports=True` took 1 626 s, of which `stage_report_seconds` was
-  1 623 s. Under `cProfile` 145 of 157 s were the four `lapack.lstsq` calls in
-  `_strain_errors`, each on a 48 500 × 4 282 design. The reporter's own fits
-  with rungs ran 1-4 h against 2-10 min of stages. They turned the rungs off,
-  and still want one report faster.
-  - *Reproduced at `2ad1d9234`*, on a substitute because COD was unreachable
-    from the sandbox: `tests/data/gsas2_bt1_lamno3.cif` (LaMnO₃, Pnma,
-    243 Å³) through the issue's own synthesis, 48 500 points, 1 175
-    reflections. The fit took 1.3-1.8 s and one report 73-89 s, of which the
-    solves were 59-72 s. `[dev]` venv, darwin arm64, single runs on a shared
-    machine. The scripts are `docs/wp/2348-probe/planted.py` and `chain.py`.
-  - *An overlap-cluster split buys nothing here.* On the same substitute the
-    peak windows chain the pattern: at the fit's window tolerance (2e-2) they
-    form 2 clusters, the larger holding 1 165 of 1 169 reflections, and at
-    1e-3 they form one. The reporter found the same in the solve: the normal
-    matrix AᵀA has two connected components, of 6 and 4 276 columns. So a
-    split into clusters that reproduces the global cut leaves the cost where
-    it is on a dense synchrotron pattern of a low-symmetry phase. Measure that
-    before building any split.
-  - *A route that gives nearly the same step.* The reporter solved the saved
-    designs through sparse AᵀA and Aᵀb and a dense `eigh`, keeping eigenvalues
-    above rcond²·λ_max. That took 11-15 s against 37-53 s per solve, and moved
-    the step by 0.9e-6 to 3.9e-6 relative. Solving each connected component
-    alone did no better (12.5 s). They found no gap at the cut: 254 of 4 282
-    eigenvalues fall under 1e-12 of the largest, and the spectrum runs
-    smoothly through it. So the cut is a regularisation, and its result needs
-    the whole spectrum.
-  - *Who decides.* This WP's 2026-11-02 entry sent any cut that moves a rung
-    number to the maintainer. DESIGN-RULES Rule 5, *Arithmetic accuracy*
-    (ruled 2026-11-19 to 11-27), now settles a speed change: it holds what a
-    user reads to that user's need, read in esd, and Rule 2's pinned-number
-    test does not apply. So the route above is this WP's call, settled in its
-    PR with a blind check.
-  - *Order.* WP-2348 (filed the same day, from #2105) finds that the same
-    solve loses the planted anisotropy as the reflection count grows, and
-    suspects the rcond cut on unequilibrated columns (their norms span about
-    ten decades here). Make the solve right there first, on its planted
-    fixture, and then make it cheaper here. A faster solve is checked against
-    that fixture, which the reporter asked for.
-  - *The cost a caller reads before choosing.* `refine.py`'s `stage_reports`
-    docstring and the skill's `references/series.md` give 4.7-5.7× on NAC.
-    The skill's `references/history.md:30` still gives "≈2.5–2.8× the fit's
-    wall clock" and calls the cost flat per stage, which is the figure the
-    reporter's scripts read. Its line 10 ("The first thing to do with a fit is
-    read the report at every stage") reads as a default for every fit, against
-    the same page's WP-1064 finding that unasked rungs bought no better
-    decisions. None says that the cost grows with the square of the reflection
-    count. Each should name that growth, about four solves of
-    npts × (2·n_group)² per phase per rung, and say to sample rungs on a large
-    cell. In the skill, as a direction without the evidence (Yue's ruling of
-    2026-11-30, `docs/rulings.md`).
-  - *Priority.* A user is now at the wall, which moves this WP's row from P3
-    to P2. PR #2106 makes the same re-rating on WP-2347's audit. The line is
-    left for that PR to change, so the two edits do not conflict.
+- **2026-12-08, from the issue triage (#2104): on a large low-symmetry pattern one report cost
+  about 60× the fit, and the rungs about 1000×.** The reporter's case is COD 1542181 (Ba₂SiO₄, Pnma),
+  48 500 points and about 2 100 reflection groups. A 1.5-3.1 s fit took 100-181 s for one `report()`
+  and 1 626 s with `stage_reports=True`. They turned the rungs off, and still want one report
+  faster. *Who decides:* a speed change is this WP's call under Rule 5 *Arithmetic accuracy*, settled
+  in its PR with a blind check. *What a caller reads:* the `fit` docstring, `reference/report.md`
+  and the skill's `series.md` give the cost on NAC, and none says that it grows with the reflection
+  count.
 
 ## Non-goals
 
@@ -346,6 +248,25 @@ choice.
       Both rows live elsewhere since the skill was split: the cost row in
       `references/series.md` (re-measured) and the sum row as § 9c.11 of
       `references/batch-operating.md` (now naming the new field).
+- [x] The strain extraction's growth with the reflection count (WP-2347, #2104).
+      **Done 2026-12-24 by WP-2004** (PR #2601), which replaced the extraction. PR #2591, this WP's
+      own cure for the old one, is superseded and not merged. The 2026-12-24 entry compares them.
+- [x] The strain screen is still most of a large cell's report: 36 of 42 s at 1 175 reflections, 26 s
+      of it the fit with a width per reflection. Look for a cheaper step in that fit. Ordered by
+      2θ, its normal matrix is zero between peaks that share no point, so measure its bandwidth first.
+      **Done 2026-12-26** (that entry): solved sparse where at most a quarter of it is nonzero.
+- [ ] The misfit twin's windows (Inherited, WP-2347).
+- [ ] A cheaper product for the Le Bail gap's Hessian, chosen on density (Inherited, WP-2004).
+- [x] `build_report` passes a `check` to the Le Bail gap, so a stop request is read while a stage
+      report is built (Inherited, WP-2004). **Done 2026-12-28** (that entry).
+- [x] A large normal matrix no longer costs 60 times more on many BLAS threads than on one
+      (`lapack.gram`, 2026-12-24).
+- [ ] `eigh` and `solve` still slow down on every logical core (2026-12-24 entry, *Left*). The cure
+      is a BLAS thread limit, which holds for the whole process, so it is the maintainer's call.
+- [x] Say that a report's cost grows with the reflection count where the cost is given: the `fit`
+      docstring, `reference/report.md` and the skill's `series.md` (#2104). **Done 2026-12-27.**
+- [x] The strain screen finishes on a pattern whose peaks nearly all overlap (COD 4002100). **Done
+      2026-12-27** (that entry): each step is solved on a working set.
 
 ## Acceptance
 
@@ -365,6 +286,282 @@ with Rwp bit-identical; a `summary()` + `report()` pair builds one report.
   platform, never as a figure.
 
 ## Handover log
+
+### 2026-12-28 — a stop is read while a stage report is built (ghostshift runner)
+
+A person who stops a fit while it builds a stage report no longer waits for the whole report. On a
+simulated pattern of 8 156 reflections the wait was minutes and is now at most 3 s. No fitted
+number changed. A stop there never loses the stage it follows, because that stage has already finished.
+
+*Measured* (Windows 11, Ryzen 3900X, `[dev]`, Python 3.12, four BLAS threads, one run each; the
+simulated phase is P 2₁2₁2₁ with 20 atoms, and the plan has two stages). Other shifts loaded the
+machine, so read the waits as sizes. The wait runs from the stop to the exception. The 209 s and the
+16 s were read on the tree before #2657.
+
+| reflections, points | stop asked | before | now |
+|---|---|---|---|
+| 3 335, 5 800 | 1 to 3 s into the Le Bail gap | 35 s (16 s in a quieter run) | 0.5 s |
+| 8 156, 29 000 | 0.3 to 1 s into the gap | 209 s (the whole gap takes 98 s in a quieter run) | 0.3-0.9 s |
+| 8 156, 29 000 | 15 s into the gap | not run | 1.5-3.0 s |
+| 8 156, 29 000 | as the report starts | not run | 0.6-1.8 s |
+
+- *Where a stage report spends its time* at 8 156 reflections: the gap 98 s, the two model compiles
+  1.2 s, the regions 1.0 s, the transient result 0.7 s. The texture screen took 5 s and left stage
+  reports with #2657, which merged during this work. So the gap is the one part that needed a check.
+- *No cancel asked.* On 11-BM NAC with six stages, `main` and this branch give the same bytes for
+  the result, the models, every stage report, the final report and every history node, with history
+  on and off, and with an unset token and none. Processor time for four such fits, three runs each:
+  26-29 s on `main`, 24-27 s here.
+
+*Done.*
+- `report._built` takes a private `check` and hands it to `lebail_gap`, which passes it to
+  `lebail_update`. It is the check the solver already uses (`_cancel_check`). It is also read before
+  and after the two compiles.
+- A cancel read there drops that stage report alone. The stage's node is recorded. The next stage
+  reads the same token and is the one abandoned, through the existing path.
+- *A sibling, found on the way.* With `history=False` a cancel in stage 2 put the models back to
+  where stage 1 started, though `completed_stages` listed stage 1. Finished values are now written
+  back at the end of every stage, as they were with history on.
+- *From the code review.* A stop pressed in `rietx watch` during the last stage's report left
+  `cancelled_by` beside a `done` run, and the GUI's agent panel printed "Fit stopped" for it. The
+  recorder now drops the field once a run is done. The review's second point is the first call below.
+- Three tests (four cases) in `tests/test_report_cost.py`. They count the gap's cycles and time nothing. Before the
+  change, both stop tests failed, with history on and off.
+
+*Settled by Claude*, checked blind by a fresh agent, which picked the same three:
+- **A stop during the last stage's report returns the result**, one stage report short. The
+  alternative was to raise with every stage listed as finished. Grounds: the refits a fit runs after
+  its last stage already swallow a cancel this way, and a series would lose the whole pattern to an
+  exception. The cost is that the caller's token stays set. A script that reuses one token over
+  several fits gets `RefinementCancelled` from the next one unless it calls `reset()`.
+- **The write-back happens with history off whether or not a token is given.** The alternative was
+  only with a token, which would make the state after an error depend on the token.
+- **`Refinement.report()` takes no `cancel=`.** Nothing can ask it to stop today: the GUI's stop acts
+  on a run, and its report request is not one. Grounds: DESIGN-RULES Rule 5, Direction. It reopens
+  when a script or the GUI needs to stop one, and the strain screen would then need a check too.
+
+*Every other caller.* A joint fit builds no stage reports. A series passes no `stage_reports=`. A
+Le Bail or Pawley fit has no gap to compute.
+
+*Left.* After its last stage a Le Bail fit extracts its intensities once more on the answer's windows
+(`_on_answer_windows`), and that partition reads no token. It is part of the result, so stopping it
+needs a decision on what the fit returns. It was not timed.
+
+*Reader output*: unchanged. *Generality*: no heuristic was added, so the judge was not run.
+
+*Gates.* PR #2662. The fast selection on `main` at `fab5fd156` merged in: 28 229 passed, 653 skipped,
+30 xfailed (Windows 11, `[dev]`, Python 3.12, eight workers). No skip is new. The added tests took
+1.7 s together in that run. CI's lint steps pass, Vale included. The slow suite was not run here, since
+no measured number moves; it was started on the branch.
+
+Next: the three open tasks. The Hessian's product comes first, since the gap is now most of a stage
+report. It moves the rounding of every Le Bail fit.
+
+### 2026-12-27 — the strain screen finishes on a pattern whose peaks nearly all overlap (ghostshift runner)
+
+COD 4002100 has 5 129 reflections and 49 499 points to 150°. Its fit takes 135 s alone, on four BLAS
+threads, and took 337 s on a loaded machine. Its report had not finished after 14 minutes. It now takes 251 s alone and
+took 394 s loaded. So on this pattern the report still costs more than the fit.
+
+*The cause.* Each step of the strain screen's three width fits summed the products of every height and
+width with every other, a matrix of 10 258 square, and solved over them all. Its memory grows as the
+square of the reflection count. The work of a step grows between the square and the cube. On this
+pattern most heights sit on zero, because the peaks are too close for the data to tell them apart.
+
+*The cure.* A step is solved on a working set, the columns that are not held on their bounds
+(`optimize/working_set.py`; Lawson & Hanson 1974, Portugal, Júdice & Vicente 1994). It is returned
+only when the optimality conditions hold over every column, so it is the whole problem's step. A
+pattern whose peaks are mostly apart keeps the old solve and its numbers. The choice is
+`_Drawn.whole`. Two siblings got cheaper by exact means:
+
+- The texture screen multiplies by blocks of its overlap matrix. Between two grid values of r it
+  reads a polynomial through eight points, where it had formed some twenty products an axis. One
+  pass at 8 285 reflections went from 40 s to 6.
+- The Le Bail gap's line search tries step lengths in batches, and its products are split over the
+  kernel pool. Its ratio is the same to the last bit.
+
+*Measured* (Windows 11, Ryzen 3900X, `[dev]`, Python 3.12, eight BLAS threads, one run each, seconds).
+"Resident" is the peak memory held. Every pattern is a public COD deposit.
+
+| COD | reflections | fit | report, before | report, now | strain screen | Le Bail gap | resident, GB |
+|---|---|---|---|---|---|---|---|
+| 4002100 | 5 129 | 135 | not finished in 14 min | 251 | 182 | 99 to 58 | 7.3 now |
+| 4003695 | 2 513 | 432 | 74 | 75 | 58 to 63 | 1.8 | not read |
+| 2022527 | 8 285 | over 1 200 | 574 | 456 | 365 to 345 | 116 to 87 | 16.1 to 9.1 |
+| 2243204 | 8 593 | over 300 | 730 | 695 | 515 to 560 | 126 to 107 | 17.5 to 9.9 |
+
+The last two reports read a state its fit was stopped at, after 300 s. Their "now" figures predate the
+change in the next paragraph, so they are too long by about 160 to 200 s.
+
+*The first step.* It now holds every bounded column and grows the set. On COD 2022527 it had let go of
+8 285 heights at once, and the box solver walked them back one face at a time in 190 s. It takes
+4 s now, to the same predicted gain. The isotropic fit there went from 168 s to 7.
+
+*Not measured:* the whole report on 2022527 and 2243204 after that change, the old tree's resident
+memory on 4002100, and a fit of 2022527 or 2243204 to its end.
+
+*Every section of the report was timed.* Those that can pass a fit's own time are the strain screen
+and the Le Bail gap. The texture screen, the regions and the misfit twin take under 15 s each at
+8 285 reflections. `summary(report=)` takes 0.1 s. The misfit twin and the regions hold most of the
+memory: 7.1 of the 7.3 GB on COD 4002100, before the strain screen starts. That is the open task on
+the twin's windows, and a cure there moves numbers.
+
+*The answers.* Twenty trial patterns, eleven COD deposits and nine from series, were reported by
+both trees at the same BLAS threads. Every number agrees to 2.1e-7 relative, apart from values below
+1e-12 in size. One phase (portlandite) has texture axes tied exactly, and they swap places in the
+candidate list. On COD 4002100 the three width fits end on the χ² the old solver reached in the
+fits it finished.
+
+*Settled by Claude* under DESIGN-RULES Rule 5 *Arithmetic accuracy*:
+
+- The working set starts past a quarter of the peak pairs sharing a point, or past 6 000 unknowns.
+  Using it everywhere was tried. It took 98 s in the strain screen against 63 on COD 4003695, whose peaks are mostly apart.
+- The fit over the Stephens coefficients runs to its own tolerance. Stopping it at a share of the
+  answer's fall would save about 8 of its 26 steps on COD 4002100 and move r² by up to 5e-4
+  relative. It would not bring the report under the fit, so it was left.
+
+*Left.* The Le Bail gap is 59 to 87 s here: 202 Newton iterations, each halving its step some
+twelve times on COD 4002100. A better direction would save most of that, and it would move the
+rounding of every Le Bail fit. The task on the Hessian's product stays open beside it.
+
+`tests/test_cost_growth.py` counts the matrices and products, never seconds. Three of its counts
+fail on the code before this entry.
+
+### 2026-12-26 — the strain screen solves its matrix sparse where it is mostly zeros (ghostshift runner)
+
+The screen takes about half the time it did on a pattern whose peaks do not all overlap. Its largest
+fit has a height and a width per reflection, and two peaks that share no point have a zero between
+them. `report/strain._as_solved` hands that matrix to the step solve as sparse, which the solve already
+takes for a Pawley fit (WP-2315), and each step starts from the bounds the last one ended on.
+
+*Measured* (Windows 11, Ryzen 3900X, `[dev]`, Python 3.12, processor seconds of the screen alone, one
+run each; other work ran on the machine). The Lorentzian width is `instrument.profile.x` on a
+4 000-point Cu Kα pattern.
+
+| reflections | width | share nonzero | dense | sparse |
+|---|---|---|---|---|
+| 834 | 0.03 | not read | 13.0 | 8.4 |
+| 834 | 0.1 | 0.13-0.24 | 12.5 | 6.5 |
+| 834 | 0.4 | 0.35-0.54 | 17.8 | 18.0 |
+| 834 | 1.5 | 0.76-0.98 | 41 | 65 |
+| 1 653 | 0.03 | not read | 60 | 23 |
+| 1 653 | 0.1 | not read | 47 | 27 |
+
+So the switch is at a quarter nonzero (`_SPARSE_FILL`), and a pattern of very broad peaks keeps the
+dense solve. Both solves stop at the same tolerance. The screen's r², ΔBIC and condition number
+agree to 1e-9 on these patterns.
+
+*Left.* What remains at 1 653 reflections is spread over real iterations: 667 sparse factorisations,
+the solve over the strain cone and the summing of the matrix. No part of it repeats another.
+The other half of a large report is the Le Bail gap and the misfit twin, whose tasks stay open.
+WP-2347's entry of the same day has the sweep that measured this.
+
+### 2026-12-24 (second) — a large product stalled on every BLAS thread (ghostshift runner)
+
+A report on a large structure took up to five times longer on a PC with many cores than it needed
+to, and most of that is gone. The cause was one matrix product. numpy forms `A @ A.T` with BLAS
+`syrk`. Once the matrix has 8 rows a thread, OpenBLAS runs `syrk` on every logical core and the
+threads wait on one another, so any other work on the machine stalls them all. `lapack.gram` forms
+the same matrix in blocks of 96 rows, off the diagonal with `gemm`, and that did not stall.
+
+*Measured* (Windows 11, Ryzen 3900X, 12 cores and 24 threads, `[dev]`, Python 3.12, OpenBLAS 0.3.34;
+seconds of wall time, one to three runs a cell; other work ran on the machine, which moved a repeat
+by up to 25 %). In the last column's session one thread took 35 s for the acridine fit and 32 s for its
+report.
+
+| | 1 thread | 4 threads | 24 (the default), before | 24, after |
+|---|---|---|---|---|
+| nac, SRM 660c, cpd-1a: fit | 1.0, 1.2, 3.9 | 1.0, 1.3, 3.7 | 1.1, 1.2, 3.7 | as before |
+| cpd-1a report | 3.1 | 3.3 | 3.7 | 4.0 |
+| acridine form IX (COD 2242872): fit | 26 | 27 | 26 | 31 |
+| the same, report | 25 | 24 | 39 | 33 |
+| the same report, four processes at once | 44 | 43 | 233 | 51 |
+| Nb₁₈W₁₆O₉₃, 886 reflections: report | 13 | 8.6 | 64 | 16 |
+| Nb₁₈W₁₆O₉₃, 886 Pawley intensities: fit | 10 | 9.8 | 91 | 43 |
+| the same fit, four at once | 13 | 15 | not run | 127 |
+
+- *By size*, at 24 threads against one: `syrk` of 300 × 2 048, 5 ms to 300-630 ms; `solve` of 100
+  unknowns, 0.06 ms to 32-64 ms; `eigh` of 60, 0.3 ms to 1.6 ms; `cholesky` of 300, 0.4 ms to 1 ms.
+  From 1 to 12 threads the worst was `solve`, 30 times.
+- *Numbers.* Up to 96 columns the product is numpy's own call. nac, SRM 660c, cpd-1a and acridine
+  are the same bits. The structural fit of the large cell moved by at most 1e-7 esd, and its esds
+  by 3e-8 of themselves. A thread count already moves more: 3e-6 esd, 4e-5 of an esd.
+- *The kernels' own pool* (`model/compiled.py`) makes no BLAS call and is untouched.
+
+*Left.* What remains at 24 threads is inside LAPACK's `eigh` and `solve`, where no call site can
+choose. It is 40 of the large Pawley fit's 43 s. A limit on BLAS threads during a fit would cure it,
+and on OpenBLAS that limit holds for the whole process. The embedding guide names the variable.
+`docs/practice.md` § BLAS threads in one process has what other packages do. The magnetic and
+distortion-mode modules form a few products of the same shape. They are small and were left.
+
+*Generality* (the `generality-review` judge, on the merge into stack 13). `lapack._GRAM_TILE`: weak as written at tier 1,
+holds with its replacement row, which is applied. The setting moves time and no answer, so its tier is `invariant`, as the
+table's other block sizes are. The row now says that at 12 logical cores or fewer a block still runs threaded.
+- The test now also runs with blocks of 7 rows and of 10 000. The comment on the constant gives the cost at 4 and 12 threads.
+- The embedding guide said "16 or more logical cores". Only a 24-thread PC was timed, so it now gives that timing.
+- Not changed: the judge reads `report.strain._BLOCK_POINTS`, at tier 1, as the same kind of setting and so misfiled. It also
+  notes that Macs run the blocks too, with Apple's library, and that nobody has timed that.
+
+### 2026-12-24 — the strain extraction was replaced on main, and this WP stays open for the rest
+
+The part of the report that made a large cell wait minutes is gone. WP-2004 replaced it for another
+reason, that its verdict moved with the number of steps, and the new one is also cheaper. This WP's
+own cure sped up the old extraction, so it has nothing left to act on and is not merged. A report on
+a large cell is still far dearer than its fit, 42 s against 2 s, so the Goal is not met and the WP
+does not close. Docs only, PR #2613.
+
+*Measured.* `analyse_strain` on the simulated LaMnO₃ of `2348-probe/planted.py`, one BLAS thread,
+loaded Windows PC, with the memory it adds. The two cures were timed in separate sessions, so read
+the columns as sizes and not as a race. The #2601 times are CPU seconds (WP-2004's 2026-12-24 entry),
+and the last cell is another shift's.
+
+| reflections, points | old extraction | PR #2591 | PR #2601, on `main` |
+|---|---|---|---|
+| 1 175, 48 500 | 189 s, 3.5 GB | 44-58 s, 115 MB | 40 s, 248 MB |
+| 2 097, 60 500 | not run | 180 s, 309 MB | 64 s, 693 MB |
+
+Run again on `main` at `652a88196`, the first row, one run under `cProfile`: fit 2.0 s, report 42.3 s
+wall and 36.2 s CPU. The strain screen is 35.6 s of it, the Le Bail gap 4.3 s and the texture screen
+1.2 s.
+
+*Why #2591 was not merged.* It made the old extraction cheaper and kept every number the same.
+PR #2601 removed that extraction, so the two change the same function and only one can stand. The
+draft uses less memory, and more time at 2 097 reflections.
+
+*What #2591's branch learned* (`wp1335-strain-extraction-growth`, head `c311be982`), kept here because
+the branch will not merge. It took the old design to a triangle by QR over successive ranges of rows
+(Lawson & Hanson 1974, ch. 27), then solved the triangle by LAPACK's truncated solve at the same cut.
+That is exact, and applies to any least-squares design whose columns are zero outside a window.
+Between 2 % and 40 % of the directions fell under the cut on the designs measured. The routes it
+dropped, each measured:
+- *The normal equations* (#2104's route: AᵀA, `eigh`, a cut at `rcond`²). They were 2-20 times faster
+  than the dense solve. They moved one amplitude step by 0.03 to 0.67 on four designs, where a step
+  is held to 0.5. The cut sits at 1e-12 of the largest eigenvalue, so rounding exchanges the
+  directions beside it. `main`'s screen does solve normal matrices. It compares χ² at a minimum,
+  which does not depend on where along such a direction the widths sit.
+- *Overlapping windows*, each solved alone and compared with its neighbour. With a margin of 225
+  reflections the 1 175-reflection pattern agreed to 4e-9 and took 5.9 s. A margin read off the local
+  overlap failed on the same patterns, by up to 0.5. On WP-2347's large cell no margin up to a third
+  of the pattern worked.
+- *Blocks that share no rows.* The windows chain these patterns into one block, as #2104 found.
+- *Where it did not help.* With 886 reflections on 4 250 points it took 13-42 s against 36-46 s. The
+  saving was the part of the cost that grew with the pattern's length.
+- *Threads.* With OpenBLAS at its default on a loaded machine, one dense 18 500 × 178 solve took 36 s
+  against 0.4 s on one thread. A slow report on a shared machine can be that.
+
+*Inherited pruned.* Gone, because the code they describe is gone: WP-2348's two entries on the step
+limits and the shared steps, WP-2347's growth table and its cluster split, and the measurements in
+the #2104 entry. WP-2152's question is answered. The final report's model carries the refined
+wavelength exactly. A stage report's model carries the one its stage started from. On a stage that
+moved λ by 290 ppm that was the whole gap, and its effect on a width was not measured. The October
+note on #245's extra timings is dropped too, since it recorded what this file does not carry.
+
+*Settled by Claude:* the WP stays open and drops to P3. Grounds: the Goal, and the items below that no
+other open WP owns. The alternative was to close it and file each item. A blind check on PR #2591 had
+already picked staying open.
+
+*Next.* The sentence on the cost's growth is the smallest task. The per-reflection fit is the one that
+would shorten a wait.
 
 - **2026-12-23** — PR #1364 merged as `a4aae64d5` and changes text only: `JointRefinement.fit`'s
   docstring, `reference/joint.md` and WP-2028's non-goal now say the report's cost is this WP's

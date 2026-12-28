@@ -1,11 +1,9 @@
 # WP-1447 — a threshold each pattern sets for itself
 
-Milestone: unscheduled · Status: 🔄 2026-11-16 — the control and its p-value landed (#1609); whether
-the screen reads them by default, and with which numbers, waits on the
-maintainer (#1615)
+Milestone: unscheduled · Status: 🛑 2026-12-23 — not wired in: the screen's fixed count stays (Yue,
+2026-12-22, WP-2007 § Rulings 3); the control and its p-value landed (#1609) and stay for a caller
 Track: What fires, and what stays silent
 Depends on: — (1442 soft)
-Priority: P3 2026-09-23 — a threshold that works on copper and is not the pattern's own
 
 ## Goal
 
@@ -65,18 +63,6 @@ maximum over N draws grows with N and would make the threshold a function of
 how many draws were taken. p = (1 + #{control ≥ observed}) / (1 + K), report
 when p ≤ α. At K = 199 the smallest achievable p is 0.005.
 
-### Inherited
-
-From **WP-1448** (closed 2026-11-23, PR #1628): the comment above
-`GHOST_MIN_PARENTS` in `background/diagnostics.py` now ends with the tag
-`*(Chosen: WP-1447, 2026-09-22 — a fixed bar over a control run per
-pattern)*`. It replaced the words "decided 2026-09-22 with the maintainer".
-PR #1609 rewrites the same comment, so its merge with `main` conflicts
-there. Keep the tag and add #1609's sentence. `tests/test_chosen_values.py`
-fails a tag whose record is wrong, but a dropped tag fails nothing. If this
-WP later replaces the fixed bar as the default, the tag gets a new date and
-the 2026-09-22 entry stays.
-
 ## Non-goals
 
 - Changing what the screen looks for, the ratio window, or the prominence gate
@@ -86,6 +72,9 @@ the 2026-09-22 entry stays.
   agreeing reflections.
 
 ## Tasks
+
+*Closed 2026-12-23 with tasks 2 to 5 unbuilt. They built the per-pattern threshold into the default
+screen, which keeps its fixed count.*
 
 - [x] The control, deterministic: a fixed grid of ratios excluding the
       near-unity band and a margin around each real ghost ratio, derived from
@@ -135,6 +124,25 @@ the 2026-09-22 entry stays.
   unfiltered tube leaks, which is what the floor has to catch.
 
 ## Handover log
+
+### 2026-12-23 — closed: the screen keeps its fixed count
+
+The indexing screen goes on leaving out suspected Kβ and W Lα copies when at least five of the
+eight strongest reflections carry one. A pattern does not set that count for itself. Entry from the
+2026-12-23 merge round, docs only (PR #2567).
+
+- *What Yue ruled* (2026-12-22, [2007](2007-indexing-codes-constants-and-gates.md) § Rulings 3):
+  the exclusion stays as it is, and an agent must be able to see it and undo it. PR #2522 does the
+  second half: `PEAK_CONTAMINATION_LINE` names each line left out and the two ways back.
+- *What Claude concluded from it.* The per-pattern control is not wired into the default screen, so
+  tasks 2 to 5 fall and this WP closes. Yue agreed to close issue #1615 on that text on 2026-12-23.
+  Closing this file with it is Claude's step.
+- *What stays.* `rietx.background.ghost_control` and `ghost_p_value`, with every number the caller's
+  own argument. The `*(Chosen: WP-1447, 2026-09-22 …)*` tag on `GHOST_MIN_PARENTS` stays, since the
+  fixed count is still the choice.
+- *What would open it again.* A real leaking pattern, or a clean one that the screen misreads.
+- *Asked of Mike, on #1615:* whether a confirmed leak should also remove the copies of weaker
+  reflections. WP-2007 holds that question.
 
 ### 2026-11-16 — the control and its p-value, built and not switched on
 

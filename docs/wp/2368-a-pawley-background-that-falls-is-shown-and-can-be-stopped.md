@@ -1,6 +1,6 @@
 # WP-2368 — a Pawley background that falls is shown, and a caller can stop it
 
-Milestone: unscheduled · Status: 🔄 2026-12-20 — Part A built as `y_background_esd`; Part B's penalty rows built, no caller yet; decision 3 (the GUI band) asked 2026-12-20; the remedy next
+Milestone: unscheduled · Status: 🔄 2026-12-27 — Part A built as `y_background_esd`; Part B's penalty rows built, no caller yet; decision 3 (the GUI band) ruled (a) and built 2026-12-23, its three looks ruled 2026-12-24 (PR #2577); a graph's title line folds its choices into menus in a narrow window, ruled 2026-12-27 (PR #2634); the remedy next
 Track: What fires, and what stays silent
 Depends on: — (2062 soft: Pawley as the structure-free default widens who meets this)
 Priority: P2 2026-12-10 — a silent wrong answer on a path fewer fits run: on a crowded pattern the extracted intensities come out 1.4 to 57 times the truth at high angle, `usable`, Rwp unchanged
@@ -322,7 +322,8 @@ Each comes with its measurement, at the task that needs it.
    the second entry of that date): the field is `y_background_esd`, the penalty's argument
    `pawley_intensity_penalty`.
 3. **The GUI's Background tab**, whose band looks confident on a fallen P-spline: what it draws
-   (asked 2026-12-20; the brief is in that day's entry).
+   (asked 2026-12-20, the brief in that day's entry; ruled (a) 2026-12-23: on a Pawley fit it draws
+   `y_background_esd`, the esd from the data alone, and no second band).
 4. **Real crowded data** (asked 2026-12-11; ruled "go" 2026-12-11, fetched, neither crowded: see
    the second 2026-12-11 entry). Two real crowded patterns and one low-count one,
    public, each with a structure. None is on this machine, and fetching one needs the
@@ -330,6 +331,10 @@ Each comes with its measurement, at the task that needs it.
 5. **What Part A promises** (asked 2026-12-11; ruled (a) 2026-12-11, see the third entry of that date), after the PbSO₄ X-ray rerun: a number for a
    background the data cannot fix, or for one that is wrong. The handover entry of 2026-12-11
    carries the brief.
+6. **The Pawley band where there is none to draw** (asked 2026-12-23, the brief in the third entry
+   of that date; ruled by Yue 2026-12-24, all three as recommended: "Go with your lean"). (1) The
+   title line says "No band yet" where the next Refine brings a band. (2) A pending hold shows no
+   band, as built. (3) A stretch the data do not fix is a gap, as built.
 
 ## Non-goals
 
@@ -360,7 +365,11 @@ Each comes with its measurement, at the task that needs it.
       (`PawleyBlock.penalty_cols`/`penalty_scale`), row `pawley_penalty` (§ Part B rows)
 - [ ] The remedy, recorded on the result: that it ran, its weight, what was held. Its esds by
       coverage of cell and intensity over at least 50 seeds
-- [ ] Decision 3
+- [x] Decision 3's build (ruled (a) and built 2026-12-23, PR #2577): on a fit with refined Pawley intensities the
+      Background graph's band draws the result's `y_background_esd`. Every other fit keeps today's
+      band. Serve the field and do not recompute it. Settle first what the graph shows where the
+      field is absent: a reopened project before its next Refine, a channel whose element is
+      `None`, and a pending hold (Decisions, item 6). [The review page](https://github.com/yue-here/rietx-review/blob/03c9054f136c384a3abb163e2162f2f7119f1bfe/2368/README.md) has the pictures
 - [ ] Manual: the equation with its source and its limits. `_audit` rows. One skill reference row.
       Part A's half landed 2026-12-12: equation `est-background` in `theory/esds.md`, the field and
       its two blind spots in `reference/derived.md` § The background of a Pawley fit, one row in
@@ -380,6 +389,7 @@ Each comes with its measurement, at the task that needs it.
 ```sh
 .venv/bin/python docs/wp/2368-probe/background_band.py . /tmp/band.csv
 .venv/bin/python docs/wp/2368-probe/stress.py .
+.venv/bin/python docs/wp/2368-probe/band_like_for_like.py .
 .venv/bin/python docs/wp/2368-probe/penalty_shift.py .
 .venv/bin/python docs/wp/2368-probe/standards_band.py .
 .venv/bin/python docs/wp/2368-probe/intensities.py .
@@ -401,6 +411,273 @@ Each comes with its measurement, at the task that needs it.
 - `docs/practice.md` § The background in a structure-free fit.
 
 ## Handover log
+
+### 2026-12-27 — a narrow window folds a choice into a drop-down menu
+
+In a narrow window the controls above a graph now stay on one row where they can. A choice such as `Type`
+becomes one button that shows its value and opens a menu. This replaces the second row that the entry of
+2026-12-24 built. Yue asked for a drop-down on 2026-12-26 and ruled it on 2026-12-27, on pictures of
+the Background graph ("Drop down looks good"). PR #2634.
+
+*Done.*
+- `next/Choice.svelte` draws a choice as buttons or as a menu button. `lib/foldline.ts` measures the line and
+  says which. A choice folds only where that saves a row. Type folds before Band, and Map or Waterfall before
+  Observed or Difference.
+- WP-2378 had meanwhile solved the same cut on `main` with a second row and fixed-width container queries. In the
+  merge the ruled menu wins on Background. Three things of WP-2378's stay: a title line keeps its height with no
+  words in it, Type stays enabled while an edit is on its way, and Structure's two rows put the title and ⋯ first.
+- Structure's two-row layout now follows the measured rule (`data-wraps`, `data-title-first`). At a fixed width it
+  came in at 504 px of graph, while the menu still kept one row there, so 1280 px had both.
+
+*Measured*, one pixel at a time at the default density (chromium). Widths are the window's, with the model panel
+beside the graphs. Below 852 px the panels stack and the graphs have the whole width again.
+
+| Graph | First choice folds | Second folds | Two rows |
+|---|---|---|---|
+| Background | 1382 px, Type | 1212 px, Band | none |
+| Structure | 1317 px, Balls or Ellipsoids | | 1278 px and below |
+| Peaks | 1254 px, Show | | none |
+| series Map | 1335 px, Map or Waterfall | 1297 px, Observed or Difference | 1225 px and below |
+
+So Structure takes two rows below 1279 px, and the Map takes two at 1024 px. With no atoms, Structure keeps "No
+atoms" readable, so it folds at 1401 px and takes two rows from 1362 px. A line on two rows beside the model panel has
+room for the buttons, so nothing there is folded. No line takes a third row in those windows, and no control is cut down to the narrowest window, 382 px. The Background pictures at 1440,
+1366, 1280 and 1024 px match the sheet Yue ruled on.
+
+*Checked.* Windows 11, `[dev]`, Python 3.12, on a local build of the merged tree. vitest 1375 passed, `svelte-check`
+0 errors, ruff clean, Vale 0 errors. Every `tests/test_gui_*browser.py`, `test_structure3d_browser.py`,
+`test_gui_manual.py`, `test_gui_dist.py`, `test_docs_consistency.py`, `test_no_stale_name.py` and
+`test_portability.py`: 416 passed, 11 skipped, 3 failed.
+- One was the menu's doing: `test_structure3d_browser.py` waited for the buttons on a line that now shows the menu.
+  The test takes either form, and its file passes.
+- `test_gui_panel_width_browser.py` missed its bar by 2 px with six workers. It passes alone.
+- `test_gui_access_browser.py::test_pasting_the_key_opens_the_window_and_the_browser_remembers` found the key box
+  without the focus. It failed twice, and then passed 15 of 15 runs alone here and 15 of 15 on `main`. The branch
+  does not touch that page, and the test reads the focus once without waiting.
+
+The two failures of 2026-12-24 in `test_gui_agent_browser.py` did not come back. The full fast selection and the
+slow suite did not run.
+
+*Left.* Part B stays open: the remedy, its manual text and `_audit` rows, and the crowded public patterns
+(§ Tasks).
+
+*Next.* The remedy, the first open task of Part B (2026-12-20, **Next**). Nothing here waits on the maintainer.
+
+### 2026-12-24 (2nd session) — the Band buttons and "No band yet" are whole in a narrow window
+
+In a window 1280 px wide or narrower, the controls above the Background graph were cut off, and at 1024 px
+the three buttons that choose the band's width could not be pressed. A control with no room now takes a second
+row. "No band yet" stays whole too. The Structure, Peaks and series Map graphs were cut the same way, and
+the same change fixes them. PR #2634.
+
+*Done.*
+- `gui/src/next/next.css`: a graph's title line (`.ghead`) wraps once its title is at its narrowest. This is
+  the action bar's way, and what `gui/STYLE.md` already implied. The guide now says it, marked inferred.
+- `Background.svelte`: the line keeps 5.6em for a state at all times, so no click that brings or removes the
+  words moves a control. Under `27.8em + 175px` of room, Type takes the first row and the state stands beside
+  Band on the second.
+
+*Measured* (chromium, the simulated crowded project, default density; light and dark agree):
+
+| Window | Graph | Rows | Cut before |
+|---|---|---|---|
+| 1440 px | 655 px | 1 | nothing |
+| 1366 px | 581 px | 2 | "No band yet" |
+| 1280 px | 495 px | 2 | "esd"; the words were gone |
+| 1024 px | 382 px | 2 | all three Band buttons; the words were gone |
+| 760 px, stacked | 716 px | 1 | nothing |
+
+- The second row is 24 px taller. A sweep one pixel at a time found nothing cut on this line from 1440 to 380 px,
+  at the three densities.
+- Siblings, before: Structure lost its View button at 1280 px and Balls and Ellipsoids at 1024. Peaks
+  lost "Peak shape alone" at 1024. The Map lost Show all at 1280 px and Cuts at 1024.
+
+*Checked.* Windows 11, `[dev]`, Python 3.12. vitest 1317 passed, `svelte-check` 0 errors, ruff clean. Every
+`tests/test_gui*.py` and `test_docs_consistency.py`, without `slow`, on a local build: 1094 passed, 11 skipped, 3
+failed. Two are the known pair in `test_gui_agent_browser.py`, which wait for the page to lose focus. The third,
+`test_gui_in_use_browser.py::test_go_to_that_window`, passes when its file runs alone. The three new cases and the
+Map's added check fail without the fix. `/code-review high --fix` found nothing. `tests.reader_output` is
+unchanged. No heuristic was added. The full fast selection and the slow suite did not run.
+
+*Left.* A long title on Structure still ends in an ellipsis, as the guide rules.
+
+*Next.* The remedy, the first open task of Part B (2026-12-20, **Next**). For the maintainer, not blocking: from
+1366 px down the words now cost the graph a second row, where before they gave way.
+
+### 2026-12-24 — the three looks ruled: "No band yet" above a Pawley curve without its band
+
+A Pawley background with no uncertainty band now says so. The words "No band yet" stand above the
+graph, at the left, until the next Refine measures the band. Before this a reopened project showed a sunken
+curve that looked sure. Decision 3 is finished, and PR #2577 is ready.
+
+**Ruled by Yue, 2026-12-24** ("Go with your lean"), on
+[the review page](https://github.com/yue-here/rietx-review/blob/de21d519afed1479f3bddd3f45a7e415e0f38b84/2368/absent/README.md):
+1. *No band yet.* Add the words. Built here.
+2. *A term held but not yet applied.* No band, as built.
+3. *A stretch the data do not fix.* A gap, as built.
+
+**When the words show** (`lib/background.ts:noBandYet`): the model has refined Pawley intensities, a
+background term is free, and no finished fit describes the curve. That is a reopened project, a step
+reopened from History, or a changed value, an applied hold, a new fit range or a cancelled fit.
+**When they do not:**
+- The band is drawn, gaps included, or the fit is not a Pawley fit.
+- The next Refine would bring no band: no background term is free, or the last fit could not measure it.
+- A hold is pending. The line keeps "Preview" alone, as look 2 was drawn. The page did not draw a
+  reopened project with a pending hold, and it follows the same rule.
+- The window only watches. It never gets a band, so "yet" would be false. The page did not draw this one.
+- A refusal or "waiting for the run" takes the place.
+
+The line's tooltip gives the reason, in the words of the one on `Band`.
+
+**On a narrow graph the words give way.** They need 77 px. On the crowded project, whose atom table opens the
+model panel wide, the title line has 137 px in a 1440 px window. It has 63 px at 1366, so the words end
+in an ellipsis. At 1280 and below it has none, and the words are not seen. The `Band` control is itself cut there, before and
+after this change. A stacked window (760 px) has 198 px. This follows `gui/STYLE.md` (Yue, 2026-11-09): the
+title gives way before the controls do. "Preview" and the two refusals share the limit. The greyed
+buttons and the tooltip on `Band` remain. `/code-review high --fix` raised it as its one finding, and changed nothing.
+
+**Checked.** Windows 11, `[dev]`, Python 3.12, `origin/main` at `18f6499fa` merged in.
+- `npm --prefix gui test`: 1317 passed, 3 of them new. `svelte-check`: 0 errors. ruff clean. Vale: 0 errors.
+- Every `tests/test_gui*.py`, `test_docs_consistency.py` and the two manual files, on a local build, without
+  `slow`: 1173 passed, 11 skipped, 4 failed, all four in browser files this change does not touch. Rerun alone, two
+  of them pass. The other two fail again, both in `test_gui_agent_browser.py`, where each waits for the page to lose focus
+  (`!document.hasFocus()`), which never happens in this machine's headless
+  chromium. Another branch met the same two here, and they came with PR #2537.
+- `test_gui_background_browser.py`: 2 passed, one new. It opens a reopened project with real clicks, measures the
+  words' ink against their room at 1440 px, and sees them go once the fit is there.
+- By eye, light and dark, at 1440, 1024 and 760 px, with and without the band on the simulated crowded pattern.
+- `tests.reader_output` is unchanged. No heuristic was added. The full fast selection and the slow suite did not run.
+
+*Next.* The remedy, the first open task of Part B (2026-12-20, **Next**). For the maintainer, not blocking:
+whether the state words should keep their width on a graph too narrow for the title line's controls.
+
+### 2026-12-23 (3rd session) — decision 3 built: the band shows what the data alone fix
+
+On a Pawley fit, the Background graph now looks as uncertain as the background is. On the simulated
+crowded pattern the band opens where the curve starts to sink, and it contains the true background at
+every point of the last tenth. On measured corundum it is about 1.8 times as wide
+as before. The cost is that the band belongs to a finished fit. A reopened project draws the curve
+without one until the next Refine. PR #2577.
+
+**Built.** `GET /api/background` serves `RefinementResult.y_background_esd` where the model has
+refined Pawley intensities, and never recomputes it (`gui.background.fitted_band`). Its header says
+which band it is (`band_from`: `"fit"` or `"working state"`). `band_absent` gained `"no finished fit"`. Every
+other fit takes the old path. The manual's text is in
+`reference/derived.md` § Its band in the GUI. `gui-guide.md` holds one linked sentence, since it is at the
+50 000-character page cap.
+
+**The field is there only while the fit describes the curve** (`_standing_fit`). It is gone after a
+changed value, an applied hold, a tie or a new fit range, at a step reopened from History, in a
+window that only watches, and in a reopened project. Ticking a parameter keeps it.
+**A cancelled later fit was the trap**: `result_` stays the earlier fit's while the completed stages have
+moved the curve, so serving `result_` alone would draw the old band round a new curve. The guard compares
+the result's node with `history._fit_behind(head)`. Its test fails without the guard.
+
+**Settled by Claude**, checked by a `decision-check` that agreed on the first two (it had met the code of the
+first, so that one was not fully blind; `docs/rulings.md`, step 3):
+- No standing fit draws no band, greys the buttons and gives the reason in the tooltip on `Band`.
+  Grounds: the shape `band_absent` already has. The alternative, the old band, is what decision 3 dropped.
+- The dist is not in this PR. Grounds: `gui/CLAUDE.md`, with `GUI_DIST_PUBLISH` on, so `publish`
+  rebuilds `main` after the merge. Until then `main` serves the new route to the old page.
+- The tooltip writes sizes in plain digits (±13000), through `plainFigures`.
+
+**For Yue: three looks**, each built in its plainest form. Source: this task's three absent cases, found by
+the previous Claude session. They come to Yue because a user sees them. The page with
+pictures: https://github.com/yue-here/rietx-review/blob/de21d519afed1479f3bddd3f45a7e415e0f38b84/2368/absent/README.md
+1. *No band yet.* Built: grey buttons and a tooltip. Alternative: also the words "No band yet" on the title
+   line. Lean: add the words. Without them a reopened crowded fit shows a sunken curve that looks sure, and
+   that case is the band's purpose. A longer sentence does not fit at 1440 px.
+2. *A term held but not yet applied.* Built: no band, since applying the hold drops the fit it came
+   from. Alternative: keep the last fit's band. Lean: as built, because the title line says `Preview` and the
+   old band previews nothing.
+3. *A stretch the data do not fix at all* (`None` in the field). Built: a gap. Alternative: the band at full
+   height. Lean: as built, absent where nothing was measured. No real fit here has such a stretch, so its
+   pictures are staged.
+
+**Measured** (Windows 11, `[dev]`, Python 3.12, real clicks in headless chromium). The served band equals the
+field exactly on corundum, on corundum with an 8-term Chebyshev, and on "crowded" seed 1. Over the
+last tenth ±3 esd is 12.3 counts on a background of 22.7 for corundum, and 6400 on 26 for the crowded fit. Both
+pictures match option (a) on the review page.
+
+Gates on this branch, with `origin/main` at `05b436ec1` merged in:
+- The touched and named Python test files: 627 passed, 1 skipped, 2 failed. Both failures were the GUI guide
+  over its page cap. With the text moved, the manual, docs and background files gave 196 passed, 1 skipped.
+- `npm --prefix gui test`: 1293 passed. `svelte-check`: 0 errors. ruff clean. Vale: 0 errors.
+- Eight `*_browser.py` files against a fresh local build: 108 passed, 10 skipped, 1 failed. The failure is a
+  timing check in `test_gui_refine_browser.py` (a message held 466 ms for 480) with four workers running.
+  That file passes alone. The other browser files, the full fast selection and the slow suite did not run.
+- `tests/test_gui_background.py` goes from 32 to 40 test functions, and `test_gui_background_browser.py` is new
+  with one. CI has no browser, so it skips there.
+
+**Review.** An independent review after the build found no way to draw a stale or misaligned band. It found
+two false reasons in the tooltip, both fixed with tests that fail without the fix. Ticking the background
+after a fit that held it fixed said no term was free. Setting the project's mode to Pawley after another
+fit blamed the data. Both now read `"no finished fit"`. No heuristic
+was added and `_audit.py` is untouched, so no generality check is owed. `tests.reader_output` is unchanged.
+
+*Next.* (1) Yue's answers on the three looks; each is a small change to `Background.svelte` or
+`lib/background.ts`. (2) The remedy, the first open task of Part B (2026-12-20, **Next**).
+
+### 2026-12-23 (2nd session) — decision 3 ruled: the data-only band
+
+The shaded band on a Pawley fit's Background graph will show only what the data can fix, so a
+background that has sunk under crowded peaks looks as uncertain as it is. Yue ruled option (a) on
+2026-12-23 ("go with your leans"), after asking what the band measures and why today's is narrow,
+and called the warning on the crowded fit useful. Option (c), both bands, is dropped: it keeps the
+narrow band that misleads. Nothing is built.
+
+What the answer rested on, for the manual's paragraph: the band is ±3 esd of the curve, a
+precision and not a distance from the truth. Today's counts the smoothness penalty as evidence, and
+on a crowded pattern the penalty alone holds the curve. The data-only band is wide where the data
+do not fix the background. Its width is no estimate of the error, and a narrow one is no proof the
+curve is right (PbSO₄: 16-17 % low at an esd of 4.5-6.3 %).
+
+*Next.* Decision 3's build, starting with the three absent cases its task names. A choice among
+visible options there goes to Yue with pictures. Then the remedy.
+
+### 2026-12-23 — decision 3 drawn: a review page with today's band, (a) and (c)
+
+The maintainer can now choose the Pawley background band from pictures. **The choice waits on
+the maintainer**, and nothing in the product changed. The page is
+[2368 in rietx-review](https://github.com/yue-here/rietx-review/blob/03c9054f136c384a3abb163e2162f2f7119f1bfe/2368/README.md). It shows today's band, option (a) and
+option (c) on two fits, each refined in the real GUI: measured corundum with an
+`auto_background` P-spline, and seed 1 of the probe's "crowded" case. Options (b), (e) and (f)
+are in words, and (d) is dropped there in one line.
+
+**Measured, the healthy fit like for like** (`band_like_for_like.py` and its `.txt`, Windows 11,
+`[dev]`, Python 3.12). Both esds come from one Pawley fit, on the last solve's own columns, as a %
+of the fitted background. This is the number the brief of 2026-12-20 said was missing.
+
+| One esd, median over the channels | Every row (today) | Data alone (a) | Ratio |
+|---|---|---|---|
+| corundum, whole range | 5.0 % | 9.2 % | 1.8 |
+| corundum, last tenth | 7.7 % | 17.6 % | 2.3 |
+| seven standards, whole range | 0.6 to 5.0 % | 1.0 to 9.2 % | 1.6 to 1.9 |
+| seven standards, last tenth | 1.3 to 7.7 % | 1.8 to 17.6 % | 1.6 to 2.6 |
+| "crowded" seeds 1 and 2, last tenth | 25 to 28 % | 7400 to 8100 % | about 290 |
+
+**What the pictures show**, at ±3 esd. On corundum (a) is wider and bumpier, and it leaves the top
+of the graph only in the last degree. On the crowded fit the true background over the last tenth
+is about 205 counts and the fitted one 26. Today's band there is ±22 counts and contains the true
+background at no channel. Under (a) it is ±6400 counts, off the graph from about 24°, and contains it at every
+channel. The options differ visibly at the page's size on the crowded case. On corundum the
+zoom is needed. The page recommends (a), and the pictures strengthen the lean. (c) wins if
+corundum's wider band reads as alarming.
+
+**For whoever builds (a): serve the result's field. Do not recompute it in the route.** The
+GUI's working table frees `instrument.profile.u`, `.x` and `.y` on corundum, and the last solve
+had held them. Recomputed on the working table, the data-only esd reads 248 % over the last
+tenth, against the field's 17.6 %. The same three columns take today's drawn band from 7.7 to
+13.2 %, so corundum's drawn band widens by 1.3 there. Two gaps follow from serving the field:
+a reopened project has no result until the next Refine, and a pending hold (`?hold=`)
+cannot move a stored number. Neither is designed.
+
+**How the pictures were made.** A local patch to `gui/session.py` and `next/Background.svelte`
+served and drew the second array. It was never committed. Page, probe script and this file are
+the whole change. PR #2530.
+
+*Next.* The maintainer's answer on decision 3, then its build. Part B's remedy does not wait on
+it (2026-12-20, **Next**).
 
 ### 2026-12-20 — Part B's penalty rows built; the GUI band goes to the maintainer
 

@@ -24,19 +24,17 @@ result = ref.fit(data)
 `Refinement.fit` refines the parameters set to refine from the current values, or runs the plan you name.
 Without a plan it raises a `ValueError` before any work where nothing is set to refine, and where nobody has set the background or a phase's scale.
 `Refinement.use_preset(name)` sets every parameter a preset frees to refine, except those you fixed, and returns the paths it changed.
-It refuses `lab_calibrate`: pass that one as `plan=`.
+It refuses `instrument_calibrate`: pass that one as `plan=`.
 `Refinement.run_stage` runs one `Stage` from the current values and stops ([How to run a plan one stage at a time](../guides/stage.md)).
 A plan with no stages is refused, because it frees nothing.
 `Refinement.predict` evaluates the model without refining it.
-
-A setting that decides how every fit in the object is computed belongs to the constructor.
-A setting about one pattern, or one run in flight, belongs to the call.
 
 | Setting | Taken by | Default |
 |---|---|---|
 | `backend`, `solver` | `Refinement(...)` and `refine` | `"numpy"` and `"lm"` |
 | `history` | `Refinement(...)` and `refine` | on for `Refinement`, off for `refine`, which discards the tree with the object ([The refinement history](history.md)) |
-| `mode`, `two_theta_limits` | `Refinement.fit`, `Refinement.run_stage` and `refine` | `"rietveld"` and the whole pattern; `run_stage` reuses the last call's when given `None`. The limits are in the pattern's own abscissa unit: degrees 2θ on a scan, µs on a time-of-flight bank |
+| `mode` | `Refinement.fit`, `Refinement.run_stage` and `refine` | `"rietveld"`; `run_stage` reuses the last call's when given `None` |
+| `two_theta_limits`, `tof_limits`, `d_limits` | `Refinement.fit`, `Refinement.run_stage` and `refine` | the whole pattern; `run_stage` reuses the last call's range when given none. One at most: degrees 2θ on a scan, µs on a time-of-flight bank, or Å on either ([How to limit the fit range](../guides/range.md)) |
 | `plan`, `staged` | `Refinement.fit` and `refine` | `None` (refine the parameters set to refine, [What refines](../concepts/fit.md#what-refines)), `None` (in stages, or in one when repeating a converged fit) |
 | `events`, `cancel`, `telemetry`, `label` | `Refinement.fit`, `Refinement.run_stage` and `refine` | none; a run records itself unless told not to ([How to watch or stop a running fit](../guides/watch.md)) |
 | `stage_reports`, `progress` | `Refinement.fit` | off ([Reports at every stage](report.md#reports-at-every-stage), [Progress lines](result.md#progress-lines)) |
@@ -58,8 +56,11 @@ A backend whose optional dependency is missing raises `ImportError` with the ins
 | Mode | Intensities | For |
 |---|---|---|
 | `"rietveld"` | computed from the structure | refining a structural model |
-| `"lebail"` | extracted from the data between solves | the best profile fit a cell and a space group can give, with no structure |
-| `"pawley"` | refined, one parameter per reflection | as Le Bail, with the intensities as parameters that carry esds |
+| `"pawley"` | refined, one parameter per reflection | a fit with no structure: a cell, widths, or intensities that carry esds |
+| `"lebail"` | extracted from the data between solves | the same fit from a cell and widths already close, for a comparison with a program that uses Le Bail |
+
+For a fit with no structure, start with `"pawley"`.
+A Le Bail fit needs a cell and peak widths near the answer, and it ends at a higher Rwp than Pawley on the same pattern ([Le Bail against Pawley](le-bail.md#le-bail-against-pawley)).
 
 Le Bail and Pawley fix every atom parameter, every phase scale and every texture coefficient, because the data do not constrain them in those modes.
 The emission-line weights and a wavelength refine in both modes: the doublet's ratio is a shape the per-reflection intensities cannot absorb.
@@ -69,58 +70,7 @@ The preset name `"mccusker_default"` runs as `profile_only` in Le Bail mode and 
 
 `RefinementResult.mode` records the mode a result was produced under, and `Capabilities.modes` lists the three.
 
-### Le Bail passes
-
-Le Bail mode extracts the intensities before and after each stage's solve and holds them fixed during it.
-One run of the plan therefore alternates between the intensities and the profile a fixed number of times, and running the plan again continues the alternation.
-The alternation does not descend one objective.
-From a good start Rwp falls to a fixed point, and from a poor one it can rise for as many passes as you allow.
-
-`RefinementPlan.lebail_passes`, mirrored by `PlanSpec.lebail_passes`, caps the passes.
-At 1, the default, `fit` runs the plan once.
-Above 1 under `mode="lebail"`, `fit` runs the plan again from where it ended and stops at the first pass that does not lower Rwp.
-A pass that lowers Rwp by less than 1e-4 of its value counts as a fixed point.
-The fit then restores the pass with the lowest Rwp, and `LEBAIL_ALTERNATION_STOPPED` in `RefinementResult.diagnostics` gives the stop reason, the Rwp of every pass and the pass kept.
-
-<!-- api-doc: no-exec — it refines the reader's own pattern -->
-```python
-import dataclasses
-
-plan = dataclasses.replace(rx.PLAN_PRESETS["profile_only"](), lebail_passes=8)
-result = ref.fit(data, mode="lebail", plan=plan)
-stop = next(d for d in result.diagnostics if d.code == "LEBAIL_ALTERNATION_STOPPED")
-print(stop.message)
-```
-
-On the 11-BM LaB<sub>6</sub> + cBN pattern, fitted from 5.1° to 25° 2θ with `profile_only` and a cap of 8, the cell start decides the shape:
-
-| Lattice parameters at start | Rwp per pass (%) | Kept |
-|---|---|---|
-| exact | 13.952, 13.936, 13.937 | pass 2, a fixed point |
-| 0.15 % short | 19.206, 14.214, 13.958, 13.938, 13.937 | pass 5, a fixed point |
-| 0.36 % long | 13.918, 13.932 | pass 1 |
-| 2 % long | 807.219, 188.584, 209.594 | pass 2 |
-
-The answer depends on the start, so check the lattice parameters and the background before you read a kept pass.
-Measured on macOS arm64 with the `[dev]` install, 2026-10-20.
-
-A background that starts too low can stall the alternation as well.
-The first extraction hands the reflections the counts the background lacks.
-Broad Lorentzian tails can hold those counts, so the background rises a little each pass and can stop short.
-The fit then comes back with `RefinementResult.usable` True.
-On a synthetic LaB<sub>6</sub> pattern with such tails, Cu Kα and a held blank, Le Bail with eight passes and Pawley gave these fits:
-
-| Start | Le Bail Rwp | Pawley Rwp |
-|---|---|---|
-| Gaussian, W = (0.6H)² | the reference | the reference |
-| half Gaussian, half Lorentzian: W = (0.6H)², X = 0.6H | 34 × | 0.99 × |
-| the reference widths, held | 7.2 × | 1.00 × |
-
-H is the median FWHM of the strongest picked peaks, and each mode is compared with its own Gaussian start.
-A measured lab pattern of NIST SRM 660c stalled from the same two starts, at 6 and 9 times.
-Pawley refines the intensities and the background in one solve, so it has no alternation to stall.
-For a structure-free fit of lab data with Lorentzian peaks, use `mode="pawley"`.
-Measured on macOS arm64 with the `[dev]` install, 2026-12-13.
+[Le Bail fits](le-bail.md) gives the passes a Le Bail fit makes and how it compares with Pawley.
 
 Calibrating an instrument on a standard whose structure is known is one staged Rietveld fit, because the structure fixes the intensities and there is nothing to alternate.
 
@@ -135,13 +85,13 @@ import rietx as rx
 
 assert set(rx.PLAN_INFO) == set(rx.PLAN_PRESETS)
 
-info = rx.PLAN_INFO["lab_calibrate"]
+info = rx.PLAN_INFO["instrument_calibrate"]
 print(info.title)
 print(info.modes)
 ```
 
 ```text
-Lab: calibrate on a standard
+Calibrate the instrument on a standard
 ('rietveld',)
 ```
 
@@ -161,9 +111,9 @@ A `RefinementPlan` holds its stages and six settings.
 | Field | Default | Holds |
 |---|---|---|
 | `RefinementPlan.stages` | required | the `Stage` list, in order |
-| `RefinementPlan.correlation_guard` | 0.98 | the \|ρ\| above which a stage reports a correlated pair |
+| `RefinementPlan.correlation_guard` | 0.98 | the \|ρ\| above which a stage reports two parameters as correlated |
 | `RefinementPlan.intermediate_ftol` | 1e-6 | the tolerance every declared stage but the last stops at ([Stage tolerances](stopping.md)) |
-| `RefinementPlan.lebail_passes` | 1 | the cap on Le Bail passes ([Le Bail passes](#le-bail-passes)) |
+| `RefinementPlan.lebail_passes` | 10 | the cap on Le Bail passes ([Le Bail passes](le-bail.md#le-bail-passes)) |
 | `RefinementPlan.phase_support_sigma` | 3 | the number of esds a phase's scale must sit from zero for the stage to treat the phase as seen; `None` skips the test ([Held parameters](#held-parameters)) |
 | `RefinementPlan.closing_window_tol` | `"auto"` | the share of each peak the closing stage's windows drop; `None` runs none ([The closing stage](#the-closing-stage)) |
 | `RefinementPlan.shift_over_esd_tol` | 0.1 | the last stage stops once no free parameter's undamped shift reaches this fraction of its esd; `None` stops on the solver's 1e-9 alone ([The shift test](stopping.md#the-shift-test)) |
@@ -175,7 +125,7 @@ plan = rx.RefinementPlan.mccusker_default()
 strict = rx.RefinementPlan(stages=plan.stages, correlation_guard=0.9)
 ```
 
-Lowering `correlation_guard` reports more pairs and leaves the fit unchanged, because the guard measures the fit and constrains nothing.
+Lowering `correlation_guard` reports more correlations and leaves the fit unchanged.
 
 (strategy-harmonics)=
 ### Monochromator harmonic stage
@@ -196,19 +146,17 @@ assert plan.stages[-1].name == "harmonic"
 
 Check for a harmonic whenever the monochromator does not filter its higher orders.
 The harmonic diffracts the same hkl from a smaller d, so its peaks sit at lower 2θ than the fundamental's.
-The signature is extra intensity there, with a goodness of fit worse than a clean pattern of the same specimen, while Rwp may look better.
+The signature is extra intensity there, with a respectable Rwp and a goodness of fit far from 1.
 Rwp is dominated by the strong peaks, and the harmonic's are weak peaks where the model has nothing.
-The goodness of fit measures the misfit against σ, so a fit with a respectable Rwp and a goodness of fit far from 1 is the case to suspect.
 
 The weight is a small fraction, it correlates with the background, and the scale and the displacement parameters can each imitate part of it.
 Freed early, it takes intensity that belongs to the profile, and nothing in the result shows that it did.
 Freed after the profile and the scale have settled, it gets only the intensity nothing else claimed.
 
-Three diagnostics report the outcome.
-
-- [`HARMONIC_FRACTION`](diagnostics-corrections.md#harmonic_fraction) gives the refined weight as a percentage of the fundamental with its esd. The fractions reported for real instruments are a few per cent. Above 15 % it is reported at `warning`, since a fraction that large usually means the line is absorbing something else: an unindexed impurity, a magnetic contribution or a background too stiff to follow.
-- [`HARMONIC_ABSENT`](diagnostics-corrections.md#harmonic_absent) means the weight refined below 0.1 % of the fundamental. The beam carries no measurable order-n component, as a monochromator whose nth order is extinct must give, and the declaration can be dropped.
-- [`HARMONIC_HELD`](diagnostics-corrections.md#harmonic_held) means the weight was never freed, so the reported fraction is the declared value and is not a result.
+The refined weight is the outcome: its value is the fraction of the fundamental, since line 0's weight is held at 1, and it comes back with its esd in `result.parameters`.
+The fractions reported for real instruments are a few per cent, and a fraction far above that usually means the line is absorbing something else: an unindexed impurity, a magnetic contribution or a background too stiff to follow.
+A weight within its esd of zero says the beam carries no measurable order-n component, as a monochromator whose nth order is extinct must give.
+[`HARMONIC_HELD`](diagnostics-corrections.md#harmonic_held) means the weight was never freed, so the reported fraction is the declared value and is not a result.
 
 `diagnose(data)` runs a related check before any fit ([Contamination](pattern-diagnostics.md#contamination)).
 It asks whether several strong reflections carry a Kβ or tungsten Lα line at one common ratio, and needs no structure.
@@ -220,11 +168,11 @@ The harmonic stage needs a converged model, and it finds a contamination whose p
 A plan can end with one more stage than it declares.
 The closing stage compiles the model again at the answer, with peak windows that drop `RefinementPlan.closing_window_tol` of each peak's area, and solves once more with every pattern any declared stage freed.
 The default, `closing_window_tol="auto"`, lets the fit's parameter table decide when the fit starts.
-A fit that frees no magnetic width runs no closing stage, as every fit has since 1.13.
+A fit that frees no magnetic width runs no closing stage.
 A fit whose table frees a [magnetic width](magnetic.md#magnetic-peak-width) runs one at 1e-3.
 The fit records the number its closing stage ran at, never `"auto"`.
 A project file, a `PlanSpec` and the [text document](gui-power.md) spell the default `"auto"` too.
-`lab_calibrate` keeps it, since every later fit inherits a calibration's error.
+`instrument_calibrate` keeps it, since every later fit inherits a calibration's error.
 So does a Pawley series carrying intensities, as each pattern starts from the last one's error; `carry_hkl_intensities=False` turns both off.
 Ask for it with `CLOSING_WINDOW_TOL`, 1e-3, for an answer you will publish:
 
@@ -298,7 +246,10 @@ assert stage.lebail_tol == 1e-7
 
 `Stage.max_iter` bounds the solver's work.
 Both drivers count residual evaluations, so the bound is four evaluations per iteration, the measured worst case.
-A stage that reaches it ends with status `max_iter` and reports [`STAGE_MAX_ITER`](diagnostics-stages.md#stage_max_iter), a result to read and not an exception.
+A stage that reaches it ends with status `max_iter`, a result to read and not an exception.
+Where a stage the answer comes from does, the fit reports [`STAGE_MAX_ITER`](diagnostics-stages.md#stage_max_iter).
+That is the last stage, or the one that last refined a parameter a later `turn_off` fixed.
+Any other stage's stop is in `StageResult.status` and the printed summary alone, because the last stage refines its parameters again.
 
 `Stage.ftol` overrides the plan's schedule for one stage: an early stage whose answer the next is unusually sensitive to, or a one-stage fit that must converge as hard as a last stage.
 
@@ -335,7 +286,7 @@ assert spec.correlation_guard == plan.correlation_guard
 
 `PlanSpec.from_plan` and `PlanSpec.to_plan` convert a plan, and `StageSpec.from_stage` and `StageSpec.to_stage` a stage.
 `PlanSpec.stages` is a list of `StageSpec`.
-A `StageSpec` carries every `Stage` field under the same name: `StageSpec.name`, `StageSpec.turn_on`, `StageSpec.turn_off`, `StageSpec.lebail_tol`, `StageSpec.max_iter`, `StageSpec.ftol`, `StageSpec.lebail_cycles`, `StageSpec.seed`, `StageSpec.strain_seed`, `StageSpec.restraint_weight_scale` and `StageSpec.window_slack_deg`.
+A `StageSpec` carries every `Stage` field under the same name: `StageSpec.name`, `StageSpec.turn_on`, `StageSpec.turn_off`, `StageSpec.lebail_tol`, `StageSpec.max_iter`, `StageSpec.ftol`, `StageSpec.lebail_cycles`, `StageSpec.seed`, `StageSpec.strain_seed`, `StageSpec.restraint_weight_scale`, `StageSpec.window_slack_deg` and `StageSpec.tie_axial_ratios`.
 `PlanSpec.correlation_guard`, `PlanSpec.intermediate_ftol`, `PlanSpec.lebail_passes`, `PlanSpec.phase_support_sigma` and `PlanSpec.shift_over_esd_tol` carry five of the plan's settings.
 
 Anything that takes one of the pair takes the other.
@@ -352,8 +303,8 @@ assert rx.PlanSpec.model_validate(plan) == rx.PlanSpec.from_plan(plan)
 Neither class has a `model_dump`, and asking for one raises an `AttributeError` that names `PlanSpec.from_plan`.
 
 A project file and a history tree store the expanded plan, every stage in full, because that is what runs.
-No field records which preset a plan came from, since such a field could disagree with the stages beside it.
-`PlanSpec.preset_name` answers by comparison instead, returning the preset the plan equals, or `None` once it has been edited:
+No field records which preset a plan came from.
+`PlanSpec.preset_name` compares, and returns the preset the plan equals, or `None` once it has been edited:
 
 ```python
 import rietx as rx
@@ -383,7 +334,7 @@ for stage in result.stages:
 | `StageResult.name` | the stage's name, as the plan gave it |
 | `StageResult.status` | `converged` or `max_iter` |
 | `StageResult.n_iterations` | residual evaluations the solve made, the start included |
-| `StageResult.cost_initial`, `StageResult.cost_final` | the cost the stage started from and the cost it reached |
+| `StageResult.cost_initial`, `StageResult.cost_final` | half χ², restraint and penalty rows included, where the stage started and where it stopped |
 | `StageResult.freed` | the parameters this stage's patterns freed, less any the stage held |
 | `StageResult.ftol` | the tolerance it ran at; `None` is the solver default |
 | `StageResult.shift_over_esd_tol` | the shift test it ran, as a fraction of each esd; `None` when it ran none ([The shift test](stopping.md#the-shift-test)) |
@@ -401,14 +352,15 @@ for stage in result.stages:
 | `StageResult.fixed_by_mode` | parameters set to refine (`vary=True`) that the stage's Le Bail or Pawley mode fixed, since those modes fit no structure |
 | `StageResult.unknown_paths` | literal names in `turn_on` naming no parameter of this model, or under a retired spelling |
 | `StageResult.unreached_patterns` | joint fits: per pattern, the patterns that freed parameters of another pattern and matched none of this one; `{}` on a single pattern |
-| `StageResult.seeded` | each parameter this stage lifted before solving, with the value it started from, `Stage.strain_seed`'s Stephens DOFs included, a block it moved onto the isotropic ray too |
-| `StageResult.strain_start_moved` | each Stephens DOF of a block the stage moved onto the isotropic ray before solving, because under the LM driver it started outside the positivity cone, with the value it held when the stage first moved it; `{}` when nothing moved ([Positivity cone](../theory/microstructure.md#the-positivity-cone-the-seed-and-the-guard)) |
+| `StageResult.seeded` | each parameter this stage lifted before solving, with the value it started from, `Stage.strain_seed`'s Stephens DOFs included |
+| `StageResult.tied` | each parameter `Stage.tie_axial_ratios` tied, with the one it follows |
+| `StageResult.strain_start_moved` | each Stephens DOF of a block the stage moved onto the isotropic ray before solving, with the value it held when the stage first moved it; `{}` when nothing moved ([Positivity cone](../theory/microstructure.md#the-positivity-cone-the-seed-and-the-guard)) |
 | `StageResult.cell_reset` | the free cell parameters this stage put back at their starting values because their phase's cell left the safety window ([`CELL_RUNAWAY`](diagnostics-refinement.md#cell_runaway) says more) |
-| `StageResult.collapsed` | the parameters in `held` put back at their starting values because the stage's first solve found them flat ([Held parameters](#held-parameters)) |
+| `StageResult.collapsed` | the parameters in `held` put back at their starting values because the stage's first solve found them flat, or at the value the fit began with because an earlier stage had moved a phase no longer seen ([Held parameters](#held-parameters)) |
 | `StageResult.moment_flat_axes`, `StageResult.moment_turned` | magnetic sites whose moment direction the stage held about a flat axis ([Magnetic refinement](magnetic.md#directions-a-powder-cannot-see)) |
 | `StageResult.moment_angle_tests` | each round of the stationary-angle test, one `MomentAngleTest` per round; `None` when no test ran ([Magnetic refinement](magnetic.md#an-angle-at-a-symmetry-direction)) |
 
-`StageResult.scale_b_held`, `unknown_paths`, `unreached_patterns`, `seeded`, `strain_start_moved`, `cell_reset`, `collapsed` and `width_twins_held` are `None` on a result stored before the field existed, meaning that nothing looked.
+`StageResult.scale_b_held`, `unknown_paths`, `unreached_patterns`, `seeded`, `tied`, `strain_start_moved`, `cell_reset`, `collapsed` and `width_twins_held` are `None` on a result stored before the field existed, meaning that nothing looked.
 The status type also admits `diverged`, which neither driver produces today.
 Both drivers accept a step only when it lowers the cost, so `cost_final` never exceeds `cost_initial`.
 
@@ -416,26 +368,31 @@ Both drivers accept a step only when it lowers the cost, so `cost_final` never e
 
 `StageResult.freed` is the field to read when a stage did nothing.
 A pattern that matches no parameter is not an error, because that is how the built-in plans reach a component your model may not declare.
-`lab_sample_refine` frees `phases.*.microstrain.dof.*` whether or not a phase carries a Stephens block.
+`sample_refine` frees `phases.*.microstrain.dof.*` whether or not a phase carries a Stephens block.
 
 A literal name, with no `*`, `?` or `[`, names one parameter.
 If the model has no such parameter the plan is wrong, through a typo or a renamed path.
 `StageResult.unknown_paths` lists it, and [`STAGE_PATH_UNKNOWN`](diagnostics-stages.md#stage_path_unknown) reports it at `warning` with the nearest real name: `instrument.source.lines.0.wavelength` for a stage that names the wavelength without its line index.
 It is a diagnostic and not an exception, because one plan runs every pattern of a series.
+The built-in plans name widths and a zero that only a constant-wavelength pattern has.
+On a time-of-flight bank one row lists them together and says where the bank keeps its own.
+A pattern that picks a phase or an atom the model lacks is reported the same way.
+Examples are `phases.0.atoms.O5.dof.*` after O5 was renamed, and `phases.1.cell.*` on a model of one phase.
 A wrongly spelt family name inside a pattern looks like one that correctly matched nothing, so no rule can report it, and `freed` is the place to look.
 
 A pattern under a spelling a release retired is reported too.
 A saved project, history tree or `.rxt` file is migrated as it is read, but a plan built in code is not.
 A pattern under the instrument's `background_peaks`, the name up to v1.2, matches nothing and leaves a declared hump at its start value.
 `STAGE_PATH_UNKNOWN` gives its current spelling, `instrument.extra_components.*`.
+A stage that names an atom by its place in the list (`phases.0.atoms.3.biso`) is refused before the fit starts, and the message gives the name with the atom's label.
 
 A literal phase name can also name a parameter the model will not free.
-An atom's coordinates refine along the directions its site symmetry allows, as `phases.0.atoms.2.dof.*`, and its `x`, `y` and `z` are each fixed or follow those directions.
+An atom's coordinates refine along the directions its site symmetry allows, as `phases.0.atoms.O1.dof.*`, and its `x`, `y` and `z` are each fixed or follow those directions.
 A cubic cell's `b` follows `a`.
 A stage naming such a parameter frees nothing for it, so [`STAGE_PATH_NOT_FREE`](diagnostics-stages.md#stage_path_not_free) reports it at `warning` before the first stage runs, with the names that would free it.
-For an oxygen on 16h in I4<sub>1</sub>/amd, `phases.0.atoms.2.x` is fixed at 0, and `y` and `z` follow `dof.0` and `dof.1`.
+For an oxygen on 16h in I4<sub>1</sub>/amd, `phases.0.atoms.O1.x` is fixed at 0, and `y` and `z` follow `dof.0` and `dof.1`.
 A name you tied yourself is not reported, and neither is an instrument name: the built-in plans name `instrument.geometry.sample_displacement`, which a capillary geometry locks.
-A pattern can reach too far the other way: `phases.0.atoms.2.*` frees the site's `occ` and `biso` beside its directions, so write `phases.0.atoms.2.dof.*` for the position alone.
+A pattern can reach too far the other way: `phases.0.atoms.O1.*` frees the site's `occ` and `biso` beside its directions, so write `phases.0.atoms.O1.dof.*` for the position alone.
 
 A joint fit has one more way to do nothing, which is to do it on one pattern only ([How to fit an X-ray and a neutron pattern together](../guides/joint.md)).
 A pattern written for one instrument's parameter names reaches only the patterns that have them.
@@ -460,20 +417,23 @@ A variable driving two phases is held only while the data can see neither of the
 
 A hold on an invisible phase is decided per stage.
 Each stage of a plan after the first also reads the previous stage's answer, and holds again from the start a phase that answer could not see.
+Beside a phase fitted by Pawley, the phase must also fail the screen.
 `Refinement.run_stage`, `Refinement.cherry_pick` and the GUI's stage-by-stage path have no previous answer, so they decide from the screen alone.
 If the phase appears while a stage solves, the stage lifts the hold, solves a second time, and lists the parameters in `StageResult.released`.
 It never solves a third time.
 `n_iterations` counts both solves, and `cost_initial` is still the cost the stage started at.
+An early stage can take an absent phase for a present one while the background is still rough, and refine its cell on that misfit.
+When a stage's answer no longer sees the phase, its held parameters go back to the values the fit started from, or to the seed a stage gave them.
+If that happens at the last stage, the stage solves once more with the phase held there.
+`StageResult.collapsed` of the stage that holds them lists them, and `PHASE_UNCONSTRAINED` says how many went back.
 A displacement hold is never lifted within a stage, because a phase with one d-spacing in range keeps it whatever the solve does.
-
-Both lists are empty on every fit whose phases are all visible.
 
 The line between seen and unseen is `RefinementPlan.phase_support_sigma`, mirrored by `PlanSpec.phase_support_sigma`.
 A phase counts as seen when its scale sits at least that many esds from zero, the esd taken against the counting noise.
-Where no stage refines the scale, as in a plan of your own that frees none or with the scale held by `Refinement.hold`, the stored value is the one you gave, not a measurement.
-The test then reads the scale the data give: one least-squares step from the stage's answer with the scale freed.
-Beside a phase fitted by Pawley, that step keeps the Pawley intensities at the stage's answer.
-`PHASE_UNCONSTRAINED` says when its reading took that scale.
+Where no stage refines the scale, because the plan frees none or `Refinement.hold` holds it, the test reads the scale the data give: one least-squares step from the stage's answer with the scale freed.
+`PHASE_UNCONSTRAINED` says when it did.
+Beside a phase fitted by Pawley, the test also frees the Pawley intensities, which can draw any line they cover.
+A phase wholly under Pawley lines then usually reads as unseen, present or not, and one with lines in the clear is read on those.
 The default is {{ PHASE_SUPPORT_SIGMA }}.
 A higher number holds more phases, and `None` skips the significance test:
 
@@ -508,7 +468,7 @@ Nonzero in the last stage, it also raises [`CONSTRAINT_ACTIVE`](diagnostics-refi
 
 `StageResult.n_degenerate_cell_probes` counts trials, never the answer.
 `Cell` declares no bounds, so a poorly determined cell stage can reach a zero- or negative-volume metric while searching.
-Each such trial is pushed back and counted rather than crashing the stage or returning a silent NaN.
+Each such trial is pushed back and counted.
 A nonzero count is the ordinary outcome on a poorly determined cell, and [`CELL_DEGENERATE_PROBE`](diagnostics-refinement.md#cell_degenerate_probe) sums it over the stages that ran.
 
 ## Guards
@@ -542,25 +502,23 @@ instrument.zero_shift ~ instrument.geometry.sample_displacement (ρ=-0.997)
 | `GuardFinding.message` | the rendered finding; `str(finding)` returns it |
 | `GuardFinding.detail` | a clause a bound finding adds to its diagnostic, empty on every other kind |
 | `GuardFinding.limit` | the bound that held the parameter, such as `("lower", 0.0)`, on a bound finding only |
-| `GuardFinding.bank` | on a hump finding, `True` when it is stated in a time-of-flight bank's unit, µs, and `False` on a constant-wavelength pattern; `None` on every other kind, which is no hump finding |
+| `GuardFinding.bank` | `True` on a hump finding, which only a time-of-flight bank gives and which is stated in µs; `None` on every other kind |
 
-A program reads `paths` to offer a link and `value` to sort, so nothing has to take a string apart.
-Each kind has one constructor, so each format string is written once:
+Each kind has one constructor:
 
 | Constructor | Code | Fires when | `value` |
 |---|---|---|---|
-| `GuardFinding.correlation` | `HIGH_CORRELATION` | two free parameters correlate above the plan's `correlation_guard` | ρ |
-| `GuardFinding.flat_direction` | `FLAT_DIRECTION` | a correlated pair reaches \|ρ\| = 1.000 to the three decimals the message prints, so the data do not separate them | ρ |
+| `GuardFinding.correlation` | `HIGH_CORRELATION` | two free parameters correlate above the plan's `correlation_guard`; pairs that share a parameter are one finding | ρ of the strongest pair |
+| `GuardFinding.flat_direction` | `FLAT_DIRECTION` | a correlated pair reaches \|ρ\| = 1.000 to the three decimals the message prints, so the data do not separate them; grouped the same way | ρ of the strongest pair |
 | `GuardFinding.discarded_direction` | `COVARIANCE_DIRECTION_DISCARDED` | three or more parameters share a direction the covariance solve discards, which no pairwise correlation shows, so none of them has an esd | the number of directions |
 | `GuardFinding.at_bound`, `GuardFinding.tied_at_bound` | `BOUND_HIT`, or `FLOOR_HIT` on a lower bound at 0 | a bound carried load at the answer, on a free or a tied parameter | the residual's cosine with the column, or `None` |
-| `GuardFinding.background_absorption` | `BACKGROUND_ABSORPTION` | the background could largely reproduce a structural parameter's column | the block R² |
-| `GuardFinding.roughness_absorption` | `ROUGHNESS_ABSORPTION` | the surface-roughness correction could | the block R² |
+| `GuardFinding.constraint_active` | `CONSTRAINT_ACTIVE` | an inequality holds it, as Γ<sub>G</sub>² ≥ 0 | `None` |
 | `GuardFinding.nonpositive_adp` | `ADP_NOT_POSITIVE_DEFINITE` | an anisotropic displacement tensor is not positive definite | the smallest eigenvalue |
 | `GuardFinding.nonpositive_strain` | `STEPHENS_STRAIN_NOT_POSITIVE` | a Stephens block gives a negative σ²(M) for some reflection | the worst σ²(M) |
 | `GuardFinding.nonpositive_texture` | `TEXTURE_NOT_POSITIVE` | a spherical-harmonics texture gives a negative pole density somewhere on the sphere | the lowest value on the sphere |
 | `GuardFinding.nonpositive_resolution` | `RESOLUTION_NOT_POSITIVE` | an instrument width, Γ<sub>G</sub>² or Γ<sub>L</sub>, goes below zero in the fitted range; the model clamps Γ<sub>G</sub> to a floor | the worst Γ<sub>G</sub>² or Γ<sub>L</sub> |
 | `GuardFinding.unsupported_resolution` | `RESOLUTION_UNCONSTRAINED` | the Gaussian resolution terms were refined on a pattern whose peaks are mostly Lorentzian | the Gaussian share of the width |
-| `GuardFinding.narrow_hump` | `HUMP_TOO_NARROW` | a declared hump has narrowed below four times the instrumental width, where it is a reflection rather than a background feature | its width over the instrumental width |
+| `GuardFinding.narrow_hump` | `HUMP_TOO_NARROW` | on a time-of-flight bank, a declared hump is narrower than four instrumental widths, as a reflection is | its width over the instrumental width |
 | `GuardFinding.large_biso` | `BISO_UNUSUALLY_LARGE` | an isotropic displacement parameter is past the Lindemann melting bound computed from its phase's cell | B |
 | `GuardFinding.negative_biso` | `BISO_NEGATIVE` | an isotropic displacement parameter is below zero; `Atom.biso` has no default bound | B |
 
@@ -651,6 +609,7 @@ token.reset()
 `CancelToken.reset` clears the token for the next run.
 
 The fit reads the token between residual evaluations, so it never stops part-way through one.
+It also reads it while a [stage report](report.md#reports-at-every-stage) is built.
 The stage in flight is abandoned: it commits no history node, and the structure and instrument go back to the values that stage started from.
 That restore matters for a seeding stage, which writes to the models before it solves.
 The fit then raises `RefinementCancelled`, which carries what completed:

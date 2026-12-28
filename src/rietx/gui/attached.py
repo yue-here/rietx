@@ -9,6 +9,7 @@ works there with the whole Python API, and offers what it found::
 
     live = attach()
     print(live)                    # the project, where it stands, unapplied edits
+    live.view                      # the 2theta range and the row they are looking at
     live.report()                  # the FitReport of the fit on the person's screen
     p = live.copy_project()        # a Project of your own, at the same step
     p.refinement.use_preset("mccusker_default")      # what a standard fit refines
@@ -71,7 +72,8 @@ PROPOSED_FROM_NOTE = "proposed_from"
 #: The words of its row in the window (WP-2398), on the step offered; the
 #: settings offered with it, as JSON, ``name -> [theirs, yours]``; and what
 #: became of it, absent while it waits (WP-2392).  ``accepted``: it was made current, by Accept, by auto or by a move
-#: to its step.  ``declined``: by Decline or Go back.
+#: to its step, whether or not they stand there now.  ``declined``: by Decline.
+#: Accepting a declined one overwrites it.  Until WP-2417 Go back wrote ``declined`` too.
 PROPOSED_SETTINGS_NOTE = "proposed_settings"
 PROPOSAL_ANSWER_NOTE = "proposal_answer"
 PROPOSED_TITLE_NOTE = "proposed_title"
@@ -84,6 +86,10 @@ PROPOSAL_REASON_NOTE = "proposal_reason"
 #: A proposal's steps are marked as its own, and any other step says nothing.
 MADE_BY_NOTE = "made_by"
 PERSON = "person"
+#: Who wrote a step's label (WP-2417): :data:`PERSON` where it is a note written
+#: in the window, since an edit's label is the window's own words for it.  The
+#: History tab's graph keeps a branch in sight that has one.
+NOTED_BY_NOTE = "noted_by"
 
 #: A title is one row of a narrow panel.
 TITLE_MAX = 60
@@ -385,7 +391,8 @@ class Reply:
     """
 
     #: ``"note"``: they wrote one.  ``"accepted"``, ``"declined"``: their answer
-    #: to a proposal.  ``"went_back"``: they left one that was current.
+    #: to a proposal, and the last one stands: an accept can follow a decline or
+    #: a return.  ``"went_back"``: they left one that was current.
     #: ``"stopped"``: they stopped a fit in your copy.
     kind: Literal["note", "accepted", "declined", "went_back", "stopped"]
     #: The note, or the reason they gave; empty when they gave none.
@@ -409,6 +416,66 @@ class Reply:
             return line
         return line + (f": {self.text}" if self.text else
                        ", and gave no reason: stop, and wait for a note")
+
+
+@dataclass(frozen=True)
+class View:
+    """What the person has on screen, as their page last said it (WP-2401).
+
+    Read it when they say "this peak" or "this atom".  The reflections in
+    ``two_theta`` are in ``result().ticks``, and ``result().tick_hkl`` beside
+    them.  It holds what shows: a choice made on a tab they have left is not in
+    it.  It follows the page within a second, and a browser that crashed leaves
+    its last one.
+
+    The person can keep any of it from you, and ``withheld`` says which.  Ask
+    them what they mean then, and do not guess it from the fit.
+    """
+
+    #: The graph that is up, such as ``"pattern"`` or ``"structure"``; ``None``
+    #: when the graphs are hidden.
+    graph: str | None
+    #: The 2theta range that graph is zoomed to.  ``None``: all of it, or a
+    #: graph with no zoom, so read it with ``graph``.
+    two_theta: tuple[float, float] | None
+    #: The dot-paths of the parameters and atoms they have selected, as
+    #: ``"phases.0.atoms.O5"``.  ``[]``: none.  ``None``: withheld.
+    selected: list[str] | None
+    #: The 2theta of the peak they have selected in the peak list.
+    selected_peak: float | None
+    #: The label of the series' pattern that is drawn, or marked on the
+    #: ``"map"``.  ``None`` on ``"pattern"``: the project's own, which
+    #: :meth:`AttachedGui.result` reads.  ``"trends"`` draws no one pattern.
+    pattern_label: str | None
+    #: The names of the fields above that the person withheld.  Each is ``None``
+    #: and says nothing of the screen, but ``selected`` holds what they chose since.
+    withheld: list[str] = field(default_factory=list)
+    #: The person turned this off in the window's Settings, so every field is withheld.
+    turned_off: bool = False
+
+    def __str__(self) -> str:
+        if self.turned_off:
+            return ("not told: the person turned this off in the window's Settings. "
+                    "Ask them what they mean")
+        at = ("" if self.graph is None else f"the {self.graph} graph" + (
+            "" if self.two_theta is None else
+            " at {:.2f} to {:.2f} degrees 2theta".format(*self.two_theta)))
+        if self.pattern_label is not None:
+            at += f", drawing {self.pattern_label} of a series, which result() does not read"
+        chosen = list(self.selected or [])
+        if self.selected_peak is not None:
+            chosen.append(f"the peak at {self.selected_peak:.3f}")
+        return "; ".join(filter(None, [
+            at, "selected " + ", ".join(chosen) if chosen else "",
+            f"the person withheld {', '.join(self.withheld)}" if self.withheld else "",
+        ])) or "no graph"
+
+
+def _view(said: dict | None) -> "View | None":
+    if said is None:
+        return None
+    return View(**{**said, "two_theta": tuple(said["two_theta"])
+                   if said["two_theta"] else None})
 
 
 def _replies(items: list[dict]) -> "list[Reply]":
@@ -440,7 +507,8 @@ class AttachedGui:
     url: str
     #: The project's folder.  Read it through :meth:`copy_project`; the window writes it.
     path: Path
-    #: The step the person's working state stands at.
+    #: The step the person's working state stands at, or the one a watching
+    #: window shows: what :meth:`result` answers for.
     head: str
     #: The history, one dict per step as ``GET /api/history`` serves it.
     nodes: list[dict]
@@ -461,8 +529,14 @@ class AttachedGui:
     #: What the person has sent and :meth:`wait_for_reply` has not brought you yet.
     #: Looking here does not mark it read.
     unread: "list[Reply]"
+    #: What the person has on screen: the 2theta range and what they have
+    #: selected.  ``None`` when no page has said, as after they close it.  What
+    #: they keep from you is named in its ``withheld`` and is never ``None`` here.
+    view: "View | None"
     #: What every call carries, kept out of the repr.
     _key: str | None = field(default=None, repr=False)
+    #: The project's own head, where a watching window shows another step.
+    _newest: str | None = field(default=None, repr=False)
 
     def _call(self, method: str, path: str, body: dict | None = None, *,
               timeout: float = _TIMEOUT) -> dict:
@@ -475,14 +549,23 @@ class AttachedGui:
 
         doc = ask("/api/project")
         tree = ask("/api/history")
+        # a watching window's history has the other program's head, and its
+        # project the step it draws (WP-2402)
+        watch = doc.get("watch") or {}
+        shown = tree["head"] if watch.get("following", True) else doc["head"]
+        # one look: what waits to be read, and what is on the person's screen
+        look = ask("/api/agent/wait_for_reply?look=1")
         return cls(url=url, path=Path(ask("/api/version")["project"]),
-                   head=tree["head"], nodes=tree["nodes"],
+                   head=shown, nodes=tree["nodes"],
+                   _newest=None if shown == tree["head"] else tree["head"],
                    running=ask("/api/run/state")["state"],
                    proposal_mode=ask("/api/agent")["mode"],
                    project_settings={k: doc["doc"][k] for k in SETTINGS},
                    unapplied=ask("/api/recovery")["draft"],
                    scratch_of=doc.get("scratch_of"),
-                   unread=_replies(ask("/api/agent/wait_for_reply?look=1")["items"]),
+                   unread=_replies(look["items"]),
+                   # a window of an earlier rietx does not say
+                   view=_view(look.get("view")),
                    _key=key)
 
     def __getattr__(self, name: str):
@@ -510,7 +593,12 @@ class AttachedGui:
                  "Call attach() again for the state now.",
                  f"  at {self.head} ({at['name'] or at['kind']}{fit}), "
                  f"{len(self.nodes)} steps, {self.running}"]
+        if self._newest is not None:
+            lines.append(f"  the window watches another program's project; "
+                         f"the newest step is {self._newest}")
         lines.append("  " + ", ".join(f"{k} {v}" for k, v in self.project_settings.items()))
+        if self.view is not None:
+            lines.append(f"  on the person's screen: {self.view}")
         if self.scratch_of:
             lines.append(f"  a scratch copy of {self.scratch_of}")
         if self.unapplied:
@@ -538,7 +626,7 @@ class AttachedGui:
 
     def _on_head_line(self, node_id: str) -> bool:
         parents = {n["id"]: n["parents"] for n in self.nodes}
-        line, todo = set(), [self.head]
+        line, todo = set(), [self._newest or self.head]
         while todo:
             at = todo.pop()
             if at not in line:
@@ -605,7 +693,10 @@ class AttachedGui:
         log = dest / HISTORY_FILE
         raw = log.read_bytes()
         log.write_bytes(raw[:raw.rfind(b"\n") + 1])
-        return Project.open(dest)
+        project = Project.open(dest)
+        if self._newest is not None:
+            project.refinement.checkout(self.head)
+        return project
 
     def propose(self, project: "Project | str | Path", why: str, *, title: str,
                 project_settings: Sequence[str] = (), node: str = "head") -> Proposal:

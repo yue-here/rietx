@@ -69,6 +69,7 @@ LOOKING: frozenset[tuple[str, str]] = frozenset({
     ("POST", "/api/project/reveal"),
     ("POST", "/api/settings"),
     ("POST", "/api/cancel"),
+    ("POST", "/api/agent/view"),
     ("POST", "/api/watch/show"),
     ("POST", "/api/watch/copy"),
 })
@@ -206,7 +207,8 @@ class WatchSession(GuiSession):
         if log != self._log or picked not in tree.nodes:
             picked = None  # another project at this path: its ids mean other nodes
         if picked is not None:
-            project.refinement.checkout(picked)
+            # the settings on screen stay the other program's
+            project.refinement._move_to(picked)
         before, was = self.project, self._stamp
         same_settings = was is not None and was[0] == stamp[0]
         if before is not None and log == self._log and same_settings and (

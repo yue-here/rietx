@@ -103,6 +103,11 @@ unweighted, so a reflection the weighted fit barely constrains counts as much as
 one that dominates it. No weighted variant is computed here, and a trace phase's
 $R_B$ does not compare with the major phase's.
 
+A reflection enters both sums where a fitted point lies within half its FWHM of
+the centre of its primary line. A reflection centred past the end of the range, or inside an excluded
+region, leaves only a tail on the data. Its $I_o$ would be the counts under the
+tail over the tail's calculated share, which is mostly noise.
+
 ## The effective observation count
 
 $N$ in {eq}`est-indices` counts profile steps, and the steps across one peak
@@ -199,7 +204,11 @@ a row binding, the step is solved by bounded-variable least squares
 {cite}`stark1995`, so a parameter the step puts on a bound lands on it. Above
 128 parameters, a size only a Pawley block reaches, that solve grows too slow.
 There the step is projected conjugate gradients from the Cauchy point
-{cite}`more1991,lin1999`, every segment of which lowers the model. The step
+{cite}`more1991,lin1999`, every segment of which lowers the model. Where most
+peaks overlap, those stop short of the minimum. The same bounded problem is
+then solved by a primal-dual interior point
+{cite}`mehrotra1992,portugal1994`, whose step count hardly grows with the
+number of reflections ({source}`rietx.optimize.interior.solve_box`). The step
 there until 1.9 was the bound-constrained conjugate gradient of
 {cite}`coelho2005` (conjugate gradients per {cite}`hestenes1952,polak1971`).
 On the Pawley fits measured, it raised the model at most damped steps and
@@ -248,7 +257,11 @@ The other is the floor on the Gaussian width at every reflection,
 solved again over the bounds and the rows together. That is a least-squares
 problem with linear inequality constraints. It is solved exactly by Lawson and
 Hanson's reduction to a least-distance problem and then to non-negative least
-squares {cite}`lawson1974`. A step that crosses no row is the bounded step
+squares {cite}`lawson1974`. A large Pawley fit first eliminates the
+intensities no row reaches, each held on its floor or solved for. Where two
+reflections coincide, that elimination has no unique solution, and the step is
+reached through a sequence of slightly damped problems, whose damping vanishes at the
+answer {cite}`rockafellar1976`. A step that crosses no row is the bounded step
 unchanged. The rule before truncated the bounded step at the first row it
 crossed, and that stalled wherever the optimum lay on a row's face. The
 Stephens cone keeps its iterates off the face instead. A reflection's width there goes
@@ -309,8 +322,8 @@ in fp32. Three properties set that asymmetry.
 
 The FitReport reads the converged state in three layers. Layer 0 is model-free:
 cumulative-χ² breakpoints localise where misfit lives {cite}`david2004`, and
-unindexed peaks are flagged against the tick positions of every emission line
-(an impurity must clear {{ IMPURITY_SIGMA }}σ). Layer 1 attributes per-region
+unindexed peaks are listed against the tick positions of every emission line.
+Layer 1 attributes per-region
 misfit to profile shape derivatives. Each region passes four gates: local-χ²
 significance, a local R² showing the shape basis explains the region's misfit,
 resolvability on the scale-normalised Gram, and a validity radius. A global
@@ -358,7 +371,7 @@ a noise floor of {{ SUGGEST_MIN_GAIN }} · max(χ²_red, 1). That is the 3σ poi
 of $\chi^2_1$, with the same floor-at-one convention as the covariance scale.
 Two gates keep the ranking honest, the Layer-1 discipline one call over. The
 free block absorbs some candidates' columns, and those are reported
-non-separable and carry no score; the same projection caps the $1/(1-R^2)$
+non-separable instead of ranked, unless one is a ranked candidate's twin; the same projection caps the $1/(1-R^2)$
 inflation of near-collinear gains. Indistinguishable columns form one
 unresolved group with a joint gain, a tie. A bound caps a gain at
 $\alpha(2-\alpha)\,\Delta\chi^2_j$, $\alpha=\min(1,d/|\delta^\ast|)$ for room $d$,

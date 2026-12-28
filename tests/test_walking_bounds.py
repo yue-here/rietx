@@ -1,7 +1,7 @@
 """Bounds and flags for the walking parameters the width caps do not cover.
 
 WP-1311. The width caps (PR #144) own strain and size, and
-``PHASE_UNCONSTRAINED`` plus ``cell_window`` own a walking cell. What is left
+``PHASE_UNCONSTRAINED`` plus ``reset_cell_runaway`` own a walking cell. What is left
 gets at most a bound from physics or a flag, never a tuned cap, and each
 signal has to fire on its own motivating configuration while staying silent on
 a healthy fit.
@@ -21,7 +21,9 @@ import pytest
 from rietx.model.forward import compile_model
 from rietx.model.profiles.caglioti import _MIN_GAMMA_G2, gaussian_fwhm
 from rietx.params.vector import ParameterTable
-from rietx.schemas.instrument import Instrument
+from rietx.refine import _hump_width_ratios
+from rietx.schemas.common import Parameter
+from rietx.schemas.instrument import HumpComponent, Instrument
 from rietx.schemas.pattern import PatternData
 from rietx.strategy.staged import (
     FLAT_DIRECTION_RHO,
@@ -30,7 +32,6 @@ from rietx.strategy.staged import (
     RESOLUTION_CONE_TOL,
     biso_melting_bound,
     check_biso_plausible,
-    check_hump_width,
     check_resolution_positive,
     check_resolution_supported,
 )
@@ -50,7 +51,8 @@ HEALTHY_NEGATIVE_V = {"u": 0.02, "v": -0.012, "w": 0.008}
 WAVELENGTH = 1.5406
 
 
-def _state(*, u=0.0, v=0.0, w=1e-3, lo=15.0, hi=110.0, step=0.05):
+def _state(*, u=0.0, v=0.0, w=1e-3, lo=15.0, hi=110.0, step=0.05,
+           humps=()):
     """A compiled LaB6 model over a flat pattern at a given resolution."""
     structure = make_lab6()
     structure.phases[0].scale.value = 3e-4
@@ -59,6 +61,7 @@ def _state(*, u=0.0, v=0.0, w=1e-3, lo=15.0, hi=110.0, step=0.05):
     ins.profile.u.value = u
     ins.profile.v.value = v
     ins.profile.w.value = w
+    ins.extra_components = list(humps)
     tt = np.arange(lo, hi, step)
     data = PatternData(two_theta=tt.tolist(),
                        intensity=np.full_like(tt, 200.0).tolist())
@@ -139,6 +142,20 @@ def test_the_tolerance_is_relative_and_one_sided():
         "RESOLUTION_NOT_POSITIVE"]
 
 
+def test_the_way_out_on_a_standard_is_said_of_the_gaussian_width_only():
+    """Holding U and V at 0 leaves one constant Gaussian width; the Lorentzian
+    finding names X and Y, which that does not touch."""
+    from rietx.refine import _guard_diagnostics
+    from rietx.strategy.staged import GuardFinding, GuardReport
+
+    for width, said in (("gaussian", True), ("lorentzian", False)):
+        report = GuardReport()
+        report.nonpositive_resolution = [
+            GuardFinding.nonpositive_resolution(1, 2, -1.0, 10.0, width=width)]
+        (row,) = _guard_diagnostics(report)
+        assert ("hold U and V at 0" in row.suggestion) is said
+
+
 def test_the_guard_is_silent_without_a_model():
     """The ``check_stephens_positive`` convention: no fitted axis, no claim.
 
@@ -167,16 +184,19 @@ def test_the_range_is_the_fitted_one_not_all_of_theta():
     assert check_resolution_positive(table, model) == []
 
 
-def test_the_hump_guard_abstains_exactly_where_this_one_speaks():
-    """The hand-off ``check_hump_width``'s docstring promises.
+def test_the_hump_ratio_is_absent_exactly_where_this_one_speaks():
+    """The hand-off ``_hump_width_ratios``'s docstring promises.
 
-    It abstains when the instrument width has collapsed to the floor, saying
-    the unphysical instrument "is a separate, more fundamental defect and not
-    this guard's to name". Nothing named it until this guard. The two must not
-    both be silent on the same model.
+    It gives no ratio when the instrument width has collapsed to the floor,
+    saying ``RESOLUTION_NOT_POSITIVE`` names the defect. The two must not both
+    be silent on the same model.
     """
-    table, model = _state(**COLLAPSED)
-    assert check_hump_width(table, model) == []  # abstains, declares nothing
+    hump = HumpComponent(position=Parameter(value=30.0, unit="deg"),
+                         fwhm=Parameter(value=5.0, min=0.1, unit="deg"))
+    table, model = _state(**COLLAPSED, humps=(hump,))
+    values = {e.path: e.value for e in table.entries}
+    assert _hump_width_ratios(model, values) == {
+        "instrument.extra_components.0.fwhm": None}
     assert check_resolution_positive(table, model), "nobody named the defect"
 
 
@@ -249,7 +269,7 @@ def test_an_ordinary_biso_is_silent_and_a_molten_one_is_reported():
     # the fixture's own starting B, an ordinary 0.5 Å²
     assert check_biso_plausible(table, model) == []
 
-    path = "phases.0.atoms.0.biso"
+    path = "phases.0.atoms.La.biso"
     table.entries[table._paths[path]].value = 1.5 * bound
     findings = check_biso_plausible(table, model)
     assert [f.code for f in findings] == ["BISO_UNUSUALLY_LARGE"]
@@ -279,7 +299,7 @@ def test_with_no_ceiling_the_melting_bound_is_what_flags_a_large_b():
 def test_the_biso_guard_is_silent_without_a_model():
     """The ``check_stephens_positive`` convention, again: no model, no claim."""
     table, _model = _state()
-    table.entries[table._paths["phases.0.atoms.0.biso"]].value = 50.0
+    table.entries[table._paths["phases.0.atoms.La.biso"]].value = 50.0
     assert check_biso_plausible(table, None) == []
 
 
@@ -288,15 +308,15 @@ def test_the_biso_finding_reaches_the_diagnostics():
     from rietx.strategy.staged import GuardReport
 
     table, model = _state()
-    table.entries[table._paths["phases.0.atoms.0.biso"]].value = 50.0
+    table.entries[table._paths["phases.0.atoms.La.biso"]].value = 50.0
     report = GuardReport()
     report.large_biso = check_biso_plausible(table, model)
 
     diags = [d for d in _guard_diagnostics(report)
              if d.code == "BISO_UNUSUALLY_LARGE"]
     assert len(diags) == 1
-    assert diags[0].level == "warning"
-    assert diags[0].where == ["phases.0.atoms.0.biso"]
+    assert diags[0].level == "info"      # WP-2005: the value is quoted anyway
+    assert diags[0].where == ["phases.0.atoms.La.biso"]
     assert diags[0].value == pytest.approx(50.0)
 
 
@@ -307,7 +327,7 @@ def test_a_negative_biso_is_reported_and_zero_is_not():
     from rietx.strategy.staged import GuardReport, check_biso_negative
 
     table, model = _state()
-    path = "phases.0.atoms.0.biso"
+    path = "phases.0.atoms.La.biso"
     table.entries[table._paths[path]].value = 0.0
     assert check_biso_negative(table, model) == []
     assert check_biso_negative(table, None) == []
@@ -401,28 +421,6 @@ def test_the_flat_finding_reaches_the_diagnostics():
     assert "ρ=-1.000" in diags[0].message
 
 
-def test_the_two_codes_do_not_evict_each_other_in_the_dedup():
-    """Both are keyed by pair; before WP-1311 the key was the pair alone.
-
-    A flat pair produces one of each, so a pair-only key would have dropped
-    whichever arrived second and the loss would be silent.
-    """
-    from rietx.refine import _dedup_high_correlations
-    from rietx.schemas.results import Diagnostic
-
-    where = ["instrument.profile.axial_sl", "instrument.profile.axial_hl"]
-    hits = {
-        ("HIGH_CORRELATION", frozenset(where)): [
-            ("widths", Diagnostic(level="warning", code="HIGH_CORRELATION",
-                                  message="hi", where=where, value=-1.0))],
-        ("FLAT_DIRECTION", frozenset(where)): [
-            ("widths", Diagnostic(level="warning", code="FLAT_DIRECTION",
-                                  message="flat", where=where, value=-1.0))],
-    }
-    codes = sorted(d.code for d in _dedup_high_correlations(hits))
-    assert codes == ["FLAT_DIRECTION", "HIGH_CORRELATION"]
-
-
 def test_each_pair_keyed_code_is_capped_on_its_own_budget():
     """Finding 9 of this WP's review pass: FLAT_DIRECTION bypassed the cap.
 
@@ -433,7 +431,8 @@ def test_each_pair_keyed_code_is_capped_on_its_own_budget():
     from rietx.schemas.results import (
         HIGH_CORRELATION_MAX,
         Diagnostic,
-        _cap_high_correlation,
+        _cap_pairs,
+        diagnostic_view,
     )
 
     n = HIGH_CORRELATION_MAX + 4
@@ -445,25 +444,40 @@ def test_each_pair_keyed_code_is_capped_on_its_own_budget():
         rows.append(Diagnostic(level="warning", code="FLAT_DIRECTION",
                                message=f"fd{i}", where=pair, value=-1.0))
 
-    capped = _cap_high_correlation(rows)
-    codes = [d.code for d in capped]
+    capped = _cap_pairs(diagnostic_view(rows))
+    lines = [r for r in capped if isinstance(r, str)]
+    codes = [r.diagnostic.code for r in capped if not isinstance(r, str)]
     assert codes.count("HIGH_CORRELATION") == HIGH_CORRELATION_MAX
     assert codes.count("FLAT_DIRECTION") == HIGH_CORRELATION_MAX
-    assert codes.count("HIGH_CORRELATION_OMITTED") == 1
-    assert codes.count("FLAT_DIRECTION_OMITTED") == 1
+    assert sorted(ln.split(",")[0] for ln in lines) == [
+        "4 more FLAT_DIRECTION rows", "4 more HIGH_CORRELATION rows"]
 
-    omitted = {d.code: d.value for d in capped if d.code.endswith("_OMITTED")}
-    assert omitted["HIGH_CORRELATION_OMITTED"] == pytest.approx(4.0)
-    assert omitted["FLAT_DIRECTION_OMITTED"] == pytest.approx(4.0)
+
+def test_a_flat_group_asks_for_one_hold_at_a_time():
+    """A group can hold more than one flat direction, so the suggestion fixes
+    one, refits and looks again, and never says which (WP-1460)."""
+    from rietx.refine import _guard_diagnostics
+    from rietx.strategy.staged import GuardReport, _correlation_findings
+
+    names = ["phases.0.cell.a", "phases.0.cell.c", "instrument.zero_shift"]
+    _, flat = _correlation_findings(np.ones((3, 3)), names, 0.98)
+    (d,) = _guard_diagnostics(GuardReport(flat_directions=flat))
+    assert d.where == names
+    assert d.message == ("Flat direction: phases.0.cell.a, .c, instrument.zero_shift "
+                         "(3 parameters, |ρ| 1.000 between any two; the data does not separate them).")
+    assert d.suggestion.startswith(
+        "Fix one at an independently known value and refine the others.")
+    assert "still reports a flat direction" in d.suggestion
 
 
 def test_the_cap_leaves_a_short_list_alone():
-    """Below the budget nothing is rewritten, and no OMITTED row appears."""
-    from rietx.schemas.results import Diagnostic, _cap_high_correlation
+    """Below the budget nothing is rewritten, and no counting line appears."""
+    from rietx.schemas.results import Diagnostic, _cap_pairs, diagnostic_view
 
     rows = [Diagnostic(level="warning", code="FLAT_DIRECTION",
                        message="fd", where=["a", "b"], value=-1.0)]
-    assert _cap_high_correlation(rows) == rows
+    view = diagnostic_view(rows)
+    assert _cap_pairs(view) == view
 
 
 # ----------------------------------------------------------------------
@@ -601,7 +615,7 @@ def test_the_finding_reaches_the_diagnostics_naming_the_remedy():
     assert len(diags) == 1
     assert diags[0].where == list(GAUSSIAN_RESOLUTION_PATHS)
     # the remedy the paper prescribes, named as the workflow that implements it
-    assert "lab_calibrate" in diags[0].suggestion
+    assert "instrument_calibrate" in diags[0].suggestion
     assert "load_instrument_profile" in diags[0].suggestion
 
 
@@ -643,15 +657,15 @@ def test_an_occupancy_above_one_refines_and_is_reported():
     ref, data = _lab6_with_occupancy(2.2)
     plan = rx.RefinementPlan(stages=[
         rx.Stage("scale", ["phases.*.scale", "instrument.background.*"]),
-        rx.Stage("occ", ["phases.0.atoms.0.occ"])])
+        rx.Stage("occ", ["phases.0.atoms.La.occ"])])
     result = ref.fit(data, plan=plan)
-    occ = result.parameter("phases.0.atoms.0.occ")
+    occ = result.parameter("phases.0.atoms.La.occ")
     assert occ.value > 1.5 and occ.at_bound is not True
     assert occ.value == pytest.approx(2.2, abs=4 * occ.stderr)
     [flag] = [d for d in result.diagnostics if d.code == "OCCUPANCY_ABOVE_ONE"]
     # an info record: noise alone puts a free full site above 1 half the time
     assert (flag.level, flag.where, flag.value) == (
-        "info", ["phases.0.atoms.0.occ"], occ.value)
+        "info", ["phases.0.atoms.La.occ"], occ.value)
     assert "esd above a full site" in flag.message
     assert "site scattering" in flag.suggestion
 
@@ -662,7 +676,7 @@ def test_the_occupancy_flag_is_silent_at_one_and_on_a_held_value():
     from rietx.refine import _occupancy_flag_diagnostics
 
     structure = make_lab6()
-    path = "phases.0.atoms.0.occ"
+    path = "phases.0.atoms.La.occ"
     assert _occupancy_flag_diagnostics({path: 1.0}, {path}, structure) == []
     assert _occupancy_flag_diagnostics({path: 1.2}, set(), structure) == []
     [above] = _occupancy_flag_diagnostics({path: 1.2}, {path}, structure,

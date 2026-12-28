@@ -228,7 +228,7 @@ def test_export_into_a_chosen_folder_asks_before_replacing(served, tmp_path_fact
         "directory": str(root / "data"), "filename": "lab.json", "overwrite": True})
     assert status == 200 and target.read_text(encoding="utf-8") != "{}"
 
-    for filename in ("../up.json", ".hidden", "a/b.json"):
+    for filename in ("../up.json", ".hidden", "a/b.json", "300 K: a.json", "nul.json"):
         status, payload = client.post("/api/export/instrument_profile", {
             "directory": str(root / "data"), "filename": filename})
         assert status == 400 and payload["error"]["where"] == ["filename"], (filename, payload)
@@ -243,6 +243,24 @@ def test_export_into_a_chosen_folder_asks_before_replacing(served, tmp_path_fact
     # without a folder it goes to exports/ as before, replacing its namesake
     assert client.post("/api/export/instrument_profile")[0] == 200
     assert client.post("/api/export/instrument_profile")[0] == 200
+
+
+def test_the_folder_the_menu_starts_in_is_one_the_server_accepts(served, monkeypatch, tmp_path):
+    """A project outside the two roots had its own folder suggested, and Export then refused it."""
+    session, client, root = served
+    assert client.get("/api/project")[1]["save_in"] == str(root / "work")
+    home = root / "home"
+    home.mkdir()
+    monkeypatch.setattr(GuiSession, "_fs_roots", lambda self: [home])
+    save_in = client.get("/api/project")[1]["save_in"]
+    assert save_in == str(home)
+    status, payload = client.post("/api/export/instrument_profile",
+                                  {"directory": save_in, "filename": "profile.json"})
+    assert status == 200 and payload["path"] == str(home / "profile.json")
+    status, payload = client.post("/api/export/instrument_profile",
+                                  {"directory": str(root / "work"), "filename": "profile.json"})
+    assert status == 400 and payload["error"]["where"] == ["directory"]
+    assert f"Choose {home} (your home folder), or a folder inside it" in payload["error"]["message"]
 
 
 def test_the_console_script_is_written_as_the_page_sent_it(served):
@@ -312,7 +330,7 @@ def test_reveal_runs_the_platforms_own_command_on_the_open_project(
         served, monkeypatch, platform, command):
     """The maintainer's note of 2026-12-17: "We should have show in Finder. Or
     show location, I guess, for Windows or Linux." The route takes no path
-    from the request: a path in the body is ignored, and the command names
+    from the request: a path in the body is refused, and the command names
     the open project's own folder."""
     import rietx.gui.session as gui_session
 
@@ -321,7 +339,8 @@ def test_reveal_runs_the_platforms_own_command_on_the_open_project(
     monkeypatch.setattr(gui_session.sys, "platform", platform)
     monkeypatch.setattr(gui_session.subprocess, "Popen",
                         lambda cmd, **kw: ran.append(cmd))
-    status, payload = client.post("/api/project/reveal", {"path": "/etc"})
+    assert client.post("/api/project/reveal", {"path": "/etc"})[0] == 400 and not ran
+    status, payload = client.post("/api/project/reveal")
     assert status == 200, payload
     project = root / "work" / "sample.rex"
     want = [part.format(p=project, parent=project.parent) for part in command]
@@ -596,6 +615,25 @@ def test_the_export_dialog_names_settings_in_words(example, change, tmp_path):
                 assert not families & seen.get(note["code"], set()), (kind, note)
                 seen.setdefault(note["code"], set()).update(families)
         assert lines >= 4
+    finally:
+        session.close()
+
+
+def test_a_transmission_plate_still_exports_to_topas(tmp_path):
+    """The writer refuses that geometry at its default (WP-1911). The dialog asks
+    for the file, so it is written, and the note beside it gives the size."""
+    from rietx.examples import build_example
+
+    path = build_example("fap", tmp_path / "ex").path
+    session = GuiSession(state_dir=tmp_path / "state")
+    try:
+        session.project_open({"path": str(path)})
+        session.project.refinement.instrument.geometry.kind = "flat_plate_transmission"
+        assert "Absorption correction" in _lost_lines(
+            session.export("topas", {"preview": True}))
+        written = session.export("topas", {"filename": "plate.inp"})
+        assert Path(written["path"]).exists()
+        assert any("raises the intensity" in n["message"] for n in written["notes"])
     finally:
         session.close()
 

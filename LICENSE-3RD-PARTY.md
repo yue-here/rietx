@@ -2,10 +2,18 @@
 
 The wheel and sdist bundle the built GUI frontend (`src/rietx/gui/static`),
 which contains compiled code from the MIT-licensed JavaScript packages below,
-and a vendored copy of uPlot (`src/rietx/viz/static`).
+and a vendored copy of uPlot (`src/rietx/viz/static`). One data table is
+computed from a library licensed CC BY 4.0, first below.
 `ATTRIBUTION.md` has the provenance table; each licence text here is the
 verbatim `LICENSE` file of the package it names, deduplicated where several
 packages of one author ship an identical text.
+
+## EPDL2025 photoelectric cross sections (source of `src/rietx/data/f1f2_EPDL2025_high.dat`)
+
+The Evaluated Photon Data Library, 2025 release, part of EPICS2025, by D. E. Cullen, Lawrence Livermore National
+Laboratory, <https://nuclear.llnl.gov/EPICS/>. Licensed under the Creative Commons Attribution 4.0 International
+Public License, <https://creativecommons.org/licenses/by/4.0/>, which disclaims all warranties. rietx changed the
+material: it converted the cross sections to anomalous scattering factors, as the data file's header states.
 
 ## uPlot (vendored as `src/rietx/viz/static/uPlot.iife.min.js` and `uPlot.min.css`)
 ```

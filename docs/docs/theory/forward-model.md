@@ -132,6 +132,14 @@ intensity, 1 on counts. Where $y \approx n$, $H$ is the Poisson information of t
 intensities in counts, so the decrement is the squared distance left in their esds. At $\mathrm{tol} = 0$ the cycles are plain
 {eq}`fm-lebail` and their number is fixed.
 
+The fit report's Le Bail gap reads the partition's $R_{wp}$ and no intensity, so its
+partition can stop earlier. In counts the decrement is the fall in $\chi^2$ still
+to come, and half of it over $\chi^2$ is the relative fall in $R_{wp}$. The gap stops
+once that prediction is under {{ LEBAIL_GAP_TOL }} for {{ LEBAIL_MISFIT_STREAK }}
+Newton iterations running. The prediction can read low while reflections are
+still leaving the floor. On 504 partitions of up to 4 003
+reflections the ratio stopped at most 0.44 % from its settled value.
+
 Two reflections the data barely separate are two variables, and the solve takes
 their split to the maximum of the likelihood. That split is the data's, and its
 esd is large. On fluorapatite one such pair lies $10^{-4}$ Å apart. Plain cycles
@@ -179,8 +187,8 @@ set it (weight $\lambda_g$ = {{ PAWLEY_OVERLAP_LAMBDA }}, WP-2062). Any
 restraint toward equal $F^2$ pulls the cell toward the equal split. On a
 pseudo-symmetric cell it also reports a monoclinic $\beta$ the data cannot
 determine as determined. Where the data cannot split a group, the covariance
-discards that direction, the members' esds are absent, and the group comes
-back flagged `PAWLEY_OVERLAP_UNRESOLVED`. A weight $\lambda_g > 0$, passed to
+discards that direction and the members' esds are absent. The sum's esd is on
+the result, in `RefinementResult.overlap_groups`. A weight $\lambda_g > 0$, passed to
 the builder below, adds one soft row per member $k$ of a group $g$,
 
 ```{math}
@@ -231,8 +239,9 @@ that order. One the data do reach has a column far more precise than a prior
 that wide. Without the ridge, a synthetic series refined one such intensity to
 $10^{12}$, and TRF's step test, which is relative to $\lVert x\rVert$, ended
 warm refits early (WP-1459). The result names the ridged reflections, one
-`PAWLEY_OFF_DATA_RIDGED` diagnostic per phase, because their intensities are
-the ridge's and not the data's.
+`PAWLEY_OFF_DATA_RIDGED` diagnostic per phase. Their intensities are the ridge's
+and not the data's, so the reflection table leaves them blank and the history
+records an infinite esd.
 
 ### A Pawley phase beside Rietveld phases
 
@@ -347,8 +356,11 @@ the per-(line, reflection) evaluation windows, and the FCJ quadrature node
 counts. A window extends ±(k(η) · estimated FWHM + a floor + the FCJ smear
 extent), with k(η) sized so that the discarded pseudo-Voigt area stays at or
 below {{ WINDOW_AREA_TOL }} (`rietx.model.forward.window_fwhm_mult`). That is
-a declared stage's fraction. A plan's closing stage, a stage run by hand and
-any model evaluated outside a fit use {{ CLOSING_WINDOW_TOL }}. Each phase's
+the fraction of a declared stage and of a stage run by hand, and
+`Refinement.evaluate` uses it before a fit. A plan's closing stage,
+`compile_model` called directly and `Refinement.predict` before a fit use
+{{ CLOSING_WINDOW_TOL }}. After a fit, `evaluate` and `predict` keep the
+fraction of the fit's last stage. Each phase's
 reflections are generated 0.5° past either edge of the range
 (`rietx.model.forward.REFLECTION_MARGIN_DEG`), so a peak centred outside
 the range still adds its tail.

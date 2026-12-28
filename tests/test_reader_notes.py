@@ -249,6 +249,35 @@ def test_a_varying_sigma_settles_the_constant_sigma_note(truth, tmp_path):
     assert "PATTERN_SIGMA_CONSTANT" not in _codes(result.diagnostics)
 
 
+def _esd_weights(data, tmp_path):
+    """The truth as a pdCIF whose weight column holds √y (issue #1449)."""
+    y = np.maximum(np.round(data.y()), 1.0)
+    path = tmp_path / "esds.cif"
+    path.write_text(
+        "data_t\nloop_\n_pd_proc_2theta_corrected\n_pd_proc_intensity_total\n"
+        "_pd_proc_ls_weight\n"
+        + "".join(f"{a:.4f} {b:.0f} {b ** 0.5:.6f}\n" for a, b in zip(data.tt(), y)),
+        encoding="utf-8")
+    return path
+
+
+@pytest.mark.parametrize("how", ["as read", "corrected", "poisson", "uniform"])
+def test_a_sigma_set_right_settles_the_esd_column_note(how, truth, tmp_path):
+    """The warning reaches the fit it spoils, and leaves once σ is right."""
+    data = rx.read_pattern(_esd_weights(truth, tmp_path))
+    assert "PATTERN_WEIGHT_SCALES_AS_ESD" in _codes(data.diagnostics)
+    if how == "corrected":
+        data.sigma = list(np.sqrt(data.y()))
+    elif how == "uniform":
+        data.sigma = [0.3] * data.y().size
+    elif how == "poisson":
+        data.sigma = None
+    structure, instrument = _models()
+    result = Refinement(structure, instrument, history=False).fit(data, plan=PLAN)
+    assert ("PATTERN_WEIGHT_SCALES_AS_ESD" in _codes(result.diagnostics)) == (
+        how == "as read")
+
+
 def _ins0_winplotr(data, tmp_path):
     """The truth as a WinPLOTR ``Ins = 0`` file, with its "σ not right" line."""
     tt, y = data.tt(), np.round(data.y())

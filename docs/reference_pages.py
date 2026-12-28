@@ -368,15 +368,18 @@ _RESULT_TYPE_LEADS = {
     "SeriesResult": (
         "What a sequential refinement returns: one entry per pattern, and what the "
         "chain found about the series as a whole."),
-    "UnmatchedPeak": (
-        "One row of `FitReport.unmatched`: a residual peak with no calculated tick "
-        "near it, or a calculated line with no intensity under it."),
-    "TOFUnmatchedPeak": (
-        "One row of `FitReport.tof_unmatched`: an `UnmatchedPeak` of a "
+    "ResidualPeak": (
+        "One row of `FitReport.residual_peaks`: a peak of the difference curve, and "
+        "the reflection nearest it."),
+    "TOFResidualPeak": (
+        "One row of `FitReport.tof_residual_peaks`: a `ResidualPeak` of a "
         "time-of-flight bank, in µs."),
     "FlankEvidence": (
-        "An `unmatched_obs` row's `flank`: where the residual peak sits against the "
+        "A positive row's `flank`: where the residual peak sits against the "
         "peaks the model draws."),
+    "StrainAnalysis": (
+        "One phase's row of `FitReport.strain`: whether its peak widths depend on "
+        "direction, and what the ratio was read from."),
 }
 
 
@@ -385,8 +388,8 @@ _RESULT_TYPE_LEADS = {
 #: `diagnostics-series.md`'s naming.
 RESULT_FIELD_PAGES = {
     "result-fields.md": (
-        "RefinementResult", "StageResult", "UnmatchedPeak", "TOFUnmatchedPeak",
-        "FlankEvidence"),
+        "RefinementResult", "StageResult", "ResidualPeak", "TOFResidualPeak",
+        "FlankEvidence", "StrainAnalysis"),
     "result-fields-series.md": ("SeriesEntry", "SeriesResult"),
 }
 
@@ -622,9 +625,12 @@ def diagnostic_index(root: _Path = SOURCE_ROOT) -> dict[str, dict[str, set]]:
 #: code carried its explanation, so codes are filed by where they are raised.
 #: The first area prefix a code's first file matches decides; "" takes the rest.
 DIAGNOSTIC_GROUPS = (
+    # out of the projects page, which reached the cap (WP-1911)
+    ("diagnostics-gsas", "GSAS and GSAS-II projects", ("rietx/io/projects/gsas",)),
     ("diagnostics-projects", "Other programs' projects", ("rietx/io/projects/",)),
-    # the history log's reader too: a file read, not a fit (WP-2031)
-    ("diagnostics-files", "Reading files", ("rietx/io/", "rietx/history/")),
+    ("diagnostics-files", "Reading files", ("rietx/io/",)),
+    # out of the files page, which reached the cap (WP-2006)
+    ("diagnostics-history", "Refinement history", ("rietx/history/",)),
     ("diagnostics-indexing", "Peaks and indexing", ("rietx/indexing/",)),
     # not `rietx/schemas/`: the codes raised there are a result's capped
     # correlation counts and a stored file's migrated ranges, not structure
@@ -941,6 +947,10 @@ def _directive(kind: str, argument: str, body: str, *, options: dict[str, str] |
     fence = "````" if children else "```"
     lines = [f"{fence}{{py:{kind}}} {argument}".rstrip()]
     lines += [f":{key}: {value}".rstrip() for key, value in options.items()]
+    if body.startswith(":"):
+        # a body opening on a doc field (a call with no summary line) would
+        # otherwise be read as more options
+        lines.append("")
     if body:
         lines += [body]
     for child in children:
@@ -949,10 +959,257 @@ def _directive(kind: str, argument: str, body: str, *, options: dict[str, str] |
     return "\n".join(lines) + "\n"
 
 
+#: A numpy-style section's underline (`CONTRIBUTING.md` § A Parameters section
+#: under each call).
+_SECTION_RULE = _re.compile(r"^-{3,}$")
+
+
+def _own_doc(obj) -> str:
+    """The object's own docstring, dedented; a class's is never inherited."""
+    import inspect
+
+    doc = obj.__doc__ if inspect.isclass(obj) else inspect.getdoc(obj)
+    return inspect.cleandoc(doc) if doc else ""
+
+
+def parameter_entries(obj) -> list[tuple[str, str]]:
+    """(argument, description) per entry of the docstring's numpy-style
+    **Parameters** section, in the order written; [] when there is none."""
+    return _section_entries(obj, "Parameters")
+
+
+def field_entries(cls) -> list[tuple[str, str]]:
+    """(field, description) per entry of the **Attributes** section of a
+    model's or a dataclass's docstring (WP-2027), read as `parameter_entries`
+    reads a call's."""
+    return _section_entries(cls, "Attributes")
+
+
+def _section_entries(obj, section: str) -> list[tuple[str, str]]:
+    """The entries of one numpy-style section.
+
+    A name line sits at the docstring's own indentation and may carry
+    numpydoc's ` : type`, which is dropped (the signature has the type); a
+    line `a, b` documents both.  The description is every indented line under
+    it, joined into one paragraph (a blank line inside one is dropped).  The
+    section ends at the next underlined heading, so an unindented line before
+    one reads as another argument, which the gate then reports as a name the
+    signature lacks.
+
+    Raises `ValueError` where the page would print the wrong thing without a
+    word: a second such section (only one would render), a section with
+    no summary line above it (the section would render as the summary), and an
+    underlined heading indented into an entry (its prose would be published).
+    An Attributes name line with a type is refused too: some of the package's
+    own classes put the description there, `shift : float — the largest …`,
+    and dropping it would lose the sentence.
+    """
+    lines = _own_doc(obj).splitlines()
+    starts = [i for i in range(len(lines) - 1)
+              if lines[i] == section and _SECTION_RULE.match(lines[i + 1])]
+    if not starts:
+        return []
+    if len(starts) > 1:
+        raise ValueError(f"{obj!r}: two {section} sections, and a page renders one")
+    if starts[0] == 0:
+        raise ValueError(f"{obj!r}: a {section} section with no summary line above it")
+    entries: list[tuple[list[str], list[str]]] = []
+    for i in range(starts[0] + 2, len(lines)):
+        line = lines[i]
+        if not line.strip():
+            continue
+        if (not line[0].isspace() and i + 1 < len(lines)
+                and _SECTION_RULE.match(lines[i + 1])):
+            break
+        if not line[0].isspace():
+            if section == "Attributes" and " : " in line:
+                raise ValueError(f"{obj!r}: the Attributes name line {line!r} says more than "
+                                 "the name; the type is in the signature, and the "
+                                 "description goes on the next line")
+            names = line.split(" : ", 1)[0].rstrip(":").strip()
+            entries.append(([n.strip() for n in names.split(",")], []))
+        elif _SECTION_RULE.match(line.strip()):
+            raise ValueError(f"{obj!r}: the heading {lines[i - 1].strip()!r} is indented "
+                             f"into a {section} entry")
+        elif entries:
+            entries[-1][1].append(line.strip())
+        else:
+            raise ValueError(f"{obj!r}: a {section} description before any name")
+    return [(name, " ".join(text)) for names, text in entries for name in names]
+
+
+def _entry_text(index, text: str) -> str:
+    """A description as the page renders it: roles and ``code`` as code."""
+    text = index._RST_ROLE.sub(lambda m: f"`{m.group(1)}`", text).replace("``", "`")
+    return _notation(text)
+
+
+def _parameter_fields(index, obj) -> str:
+    """The Parameters section as Sphinx doc fields, which the Python domain
+    draws under the signature as a "Parameters" list; "" when there is none.
+    A variadic name keeps its stars, escaped so they are not emphasis."""
+    return "\n".join(f":param {name.replace('*', chr(92) + '*')}: {_entry_text(index, text)}"
+                     for name, text in parameter_entries(obj))
+
+
+def documented_call(obj) -> bool:
+    """Whether the API pages draw `obj` with a signature, so its arguments
+    are owed a Parameters entry: a function, a method, or a class that is
+    neither an exception nor a model or dataclass (`documented_model`, whose
+    fields are drawn instead)."""
+    import inspect
+
+    if inspect.isclass(obj):
+        return not (issubclass(obj, BaseException) or documented_model(obj))
+    return callable(obj)
+
+
+def call_arguments(obj) -> list[str]:
+    """The arguments a call's signature names, `self`/`cls` left out and a
+    variadic one with its stars, as a Parameters entry names it."""
+    import inspect
+
+    out = []
+    for i, p in enumerate(inspect.signature(obj).parameters.values()):
+        if i == 0 and p.name in ("self", "cls"):
+            continue
+        out.append({p.VAR_POSITIONAL: "*", p.VAR_KEYWORD: "**"}.get(p.kind, "") + p.name)
+    return out
+
+
+#: Where `rietx.help` describes a model's parameters: the dot-path the model
+#: sits at, for each model with a field that is itself a parameter.  A field
+#: the path resolves is drawn from its help entry and takes no Attributes entry
+#: (the root CLAUDE.md: what a name is, is written in `help.py` and nowhere else).
+FIELD_PATHS = {
+    "rx.Phase": "phases.0",
+    "rx.Cell": "phases.0.cell",
+    "rx.Atom": "phases.0.atoms.O1",
+    "rx.AnisoU": "phases.0.atoms.O1",
+    "rx.PreferredOrientation": "phases.0.preferred_orientation",
+    "rx.StephensStrain": "phases.0.microstrain",
+    "rx.Instrument": "instrument",
+    "rx.Source": "instrument",
+    "rx.NeutronSource": "instrument.source.lines.0",
+    "rx.Geometry": "instrument.geometry",
+    "rx.ProfileTCHZ": "instrument.profile",
+    "rx.BackgroundFixedPlusChebyshev": "instrument.background",
+}
+
+#: Models all of whose fields an arm of `rietx.help` describes under the
+#: field's bare name: the arm, and the page section that prints it.
+FIELD_ARMS = {
+    "rx.Stage": ("STAGE_FIELD_HELP", "[Stage settings](settings.md#stage-settings)"),
+    "rx.StageSpec": ("STAGE_FIELD_HELP", "[Stage settings](settings.md#stage-settings)"),
+}
+
+#: The one model whose plain fields are instrument preset fields under the
+#: same names, each a constructor argument the preset copies onto it.
+_PRESET_FIELD_MODEL = "rx.Geometry"
+
+
+@_functools.cache
+def _parameter_homes() -> dict[str, str]:
+    """Family glob -> a link to the parameter-map section that describes it."""
+    page_of = {heading: page for page, headings in PARAMETER_PAGES.items()
+               for heading in headings}
+    homes = {}
+    for heading, _, leaves in parameter_groups():
+        for subheading, _, members in leaves:
+            section = subheading or heading
+            anchor = section.lower().replace(" ", "-")
+            for entry in members:
+                for path in entry["paths"]:
+                    homes[path] = f"[{section}]({page_of[heading]}#{anchor})"
+    return homes
+
+
+def field_names(cls) -> list[str]:
+    """A model's or a dataclass's fields, in order, private ones left out."""
+    names = (cls.model_fields if hasattr(cls, "model_fields")
+             else [f.name for f in _dataclasses.fields(cls)])
+    return [name for name in names if not name.startswith("_")]
+
+
+def fields_owner(dotted: str) -> str | None:
+    """The page section that describes every field of this model from
+    `rietx.help`, as a link; None where no arm owns the whole model."""
+    from rietx.help import RESULT_FIELD_TYPES
+
+    name = dotted.rpartition(".")[2]
+    if name in RESULT_FIELD_TYPES:
+        page = next(p for p, types in RESULT_FIELD_PAGES.items() if name in types)
+        return f"[Result fields]({page}#{name.lower()})"
+    return FIELD_ARMS[dotted][1] if dotted in FIELD_ARMS else None
+
+
+def owned_fields(dotted: str, cls) -> dict[str, tuple[object, str]]:
+    """field -> (its `HelpEntry`, a link to the section that prints it), for
+    the fields of a model that `rietx.help` describes one by one."""
+    from rietx.help import INSTRUMENT_FIELD_HELP, PARAMETER_HELP, help_key_for
+
+    out = {}
+    if dotted in FIELD_PATHS:
+        for name in field_names(cls):
+            if "Parameter" not in str(cls.model_fields[name].annotation):
+                continue
+            key = help_key_for(f"{FIELD_PATHS[dotted]}.{name}")
+            if key is not None:
+                out[name] = (PARAMETER_HELP[key], _parameter_homes()[key])
+    if dotted == _PRESET_FIELD_MODEL:
+        for name in field_names(cls):
+            if name in INSTRUMENT_FIELD_HELP:
+                out[name] = (INSTRUMENT_FIELD_HELP[name],
+                             "[Instrument preset fields](settings.md#instrument-preset-fields)")
+    return out
+
+
+def documented_model(obj) -> bool:
+    """Whether the API pages draw `obj` as a list of fields: a pydantic model
+    or a dataclass."""
+    import inspect
+
+    from pydantic import BaseModel
+
+    return inspect.isclass(obj) and (issubclass(obj, BaseModel)
+                                     or _dataclasses.is_dataclass(obj))
+
+
+def _field_text(index, dotted: str, cls, shown: list[str]) -> str:
+    """What the fields a page shows mean, as the `:field:` list `py:fields`
+    draws under their signatures; "" when nothing describes them.
+
+    A field `rietx.help` owns is its title, its unit and a link.  Neighbours
+    that share one help entry share a line.
+    """
+    owner = fields_owner(dotted)
+    if owner:
+        return f"Each field is described under {owner}."
+    owned = owned_fields(dotted, cls)
+    entries = dict(field_entries(cls))
+    lines: list[tuple[list[str], object, str]] = []
+    for name in shown:
+        if name in owned:
+            entry, link = owned[name]
+            if lines and lines[-1][1] is entry:
+                lines[-1][0].append(name)
+                continue
+            unit = f" ({_notation(entry.unit)})" if entry.unit else ""
+            lines.append(([name], entry, f"{_notation(entry.title)}{unit}. See {link}."))
+        elif name in entries:
+            lines.append(([name], None, _entry_text(index, entries[name])))
+    return "\n".join(f":field {', '.join(names)}: {text}" for names, _, text in lines)
+
+
+def _with_fields(doc: str, fields: str) -> str:
+    return "\n\n".join(part for part in (doc, fields) if part)
+
+
 def _api_entry(index, dotted: str, technique: str | None = None, *,
                no_index: bool = False) -> str:
     """One name as a Python-domain object: its signature, its summary line
-    and, for a model or a dataclass, its fields in one `py:fields`."""
+    and, for a model or a dataclass, its fields in one `py:fields` with what
+    each means under them."""
     import inspect
 
     from pydantic import BaseModel
@@ -973,7 +1230,7 @@ def _api_entry(index, dotted: str, technique: str | None = None, *,
         return _directive("data", name, "A constant.", options={**options, "value": repr(obj)},
                           no_index=no_index)
     doc = _notation(index._doc_line(obj))
-    if inspect.isclass(obj) and (issubclass(obj, BaseModel) or _dataclasses.is_dataclass(obj)):
+    if documented_model(obj):
         if issubclass(obj, BaseModel):
             skip = (index.TECHNIQUE_FIELDS.get(dotted, frozenset()) if technique is None
                     else frozenset())
@@ -983,9 +1240,12 @@ def _api_entry(index, dotted: str, technique: str | None = None, *,
         # `py:fields` (docs/py_fields.py): one signature line a field.
         lines = [f"{field}: {ann}" + (f" = {default}" if default is not None else "")
                  for field, ann, default in parts]
-        fields = [_directive("fields", "", "\n".join(lines), no_index=no_index)] if parts else []
+        body = _with_fields("\n".join(lines),
+                            _field_text(index, dotted, obj, [field for field, _, _ in parts]))
+        fields = [_directive("fields", "", body, no_index=no_index)] if parts else []
         return _directive("class", name, doc, options=options, children=fields,
                           no_index=no_index)
+    doc = _with_fields(doc, _parameter_fields(index, obj))
     if inspect.isclass(obj):
         return _directive("class", name + index._signature(obj, drop_self=False), doc,
                           options=options, no_index=no_index)
@@ -1043,13 +1303,46 @@ def api_tiers() -> list[tuple[str, list[tuple[str, list[str]]], str | None]]:
                ("Everything else in rx, M to Z", [("", [f"rx.{name}" for name in second])], None)])
 
 
-def _api_body(start: int, stop: int | None) -> str:
+#: The everyday tier is read as one run of sections and cut into four pages
+#: (three in WP-2024 when the one page went over `PAGE_CHAR_CAP`, and the
+#: `Refinement` calls' own page in WP-2027 when the fields got their entries).
+#: Each later page opens at the section named here, so a section added between
+#: two of them lands on the page before it and the page boundaries stay
+#: where the reading order puts them.  Page 1 is `api.md`, which keeps its URL.
+EVERYDAY_PAGE_STARTS = ("Refinement", "Results", "Peaks and indexing")
+
+
+def _everyday_cut(sections: list, page: int) -> list:
+    """Page `page` (0-based) of the everyday tier's sections: from the section
+    the previous page's `EVERYDAY_PAGE_STARTS` names to the next one's.
+
+    Raises when a named section is missing or out of order: a renamed one
+    would empty its page and repeat its sections on another.
+    """
+    titles = [title for title, _ in sections]
+    found = [title for title in titles[1:] if title in EVERYDAY_PAGE_STARTS]
+    if found != list(EVERYDAY_PAGE_STARTS):
+        raise RuntimeError(
+            "EVERYDAY_PAGE_STARTS in docs/reference_pages.py must name sections of the "
+            f"everyday tier after its first, in reading order: it names "
+            f"{list(EVERYDAY_PAGE_STARTS)}, the tier has {titles}")
+    cuts = [0, *(titles.index(s) for s in EVERYDAY_PAGE_STARTS), len(sections)]
+    return sections[cuts[page]:cuts[page + 1]]
+
+
+def _api_body(start: int, stop: int | None, everyday_page: int | None = None) -> str:
     """The tiers `api_tiers()[start:stop]`.  A name an earlier tier, or an
-    earlier section here, already described is a repeat (`_directive`)."""
+    earlier section here, already described is a repeat (`_directive`).
+    `everyday_page` writes one of the everyday tier's four pages instead."""
     index = _api_index()
     every = api_tiers()
     seen = {name for _, sections, _ in every[:start] for _, names in sections for name in names}
     tiers = every[start:stop]
+    if everyday_page is not None:
+        heading, sections, technique = tiers[0]
+        earlier = [s for p in range(everyday_page) for s in _everyday_cut(sections, p)]
+        seen |= {name for _, names in earlier for name in names}
+        tiers = [(heading, _everyday_cut(sections, everyday_page), technique)]
     out = [_BANNER.format(source="docs/skill/make_api_index.py's selection and rietx.__all__"), ""]
     # One tier is the page itself, so its sections take the H2 level.
     level = "##" if len(tiers) == 1 else "###"
@@ -1067,13 +1360,61 @@ def _api_body(start: int, stop: int | None) -> str:
 
 
 def api_everyday() -> str:
-    """The body of `reference/api.md`: the calls a session making a fit needs."""
-    return _api_body(0, 1)
+    """The body of `reference/api.md`: reading data and the model objects, the
+    first of the everyday tier's four pages."""
+    return _api_body(0, 1, 0)
+
+
+def api_refinement() -> str:
+    """The body of `reference/api-refinement.md`: the Refinement calls, a plan,
+    a stage and a parameter's row."""
+    return _api_body(0, 1, 1)
+
+
+def api_results() -> str:
+    """The body of `reference/api-results.md`: results, the fit report, series,
+    history and projects."""
+    return _api_body(0, 1, 2)
+
+
+def api_indexing_export() -> str:
+    """The body of `reference/api-indexing-export.md`: peaks, indexing, export
+    and plots."""
+    return _api_body(0, 1, 3)
+
+
+#: The technique whose tier opens the second technique page, by its key in
+#: `make_api_index.TECHNIQUES` (WP-2026, when every argument got its entry and
+#: the one page went over `PAGE_CHAR_CAP`).  `api-techniques.md` keeps its URL
+#: and the tiers before it.
+TECHNIQUE_PAGE_START = "io"
+
+
+def _technique_cut() -> int:
+    """The index in `api_tiers()` of the tier that opens the second page.
+
+    Raises when no technique after the first has the key: a renamed one would
+    empty a page.
+    """
+    keys = [key for _, _, key in api_tiers()]
+    if TECHNIQUE_PAGE_START not in keys[2:]:
+        raise RuntimeError(
+            "TECHNIQUE_PAGE_START in docs/reference_pages.py must be the key of a "
+            f"technique after the first: it is {TECHNIQUE_PAGE_START!r}, the keys are "
+            f"{[key for key in keys if key]}")
+    return keys.index(TECHNIQUE_PAGE_START)
 
 
 def api_techniques() -> str:
-    """The body of `reference/api-techniques.md`: one tier per technique."""
-    return _api_body(1, -2)
+    """The body of `reference/api-techniques.md`: series, batches, time of flight
+    and figures, one tier per technique."""
+    return _api_body(1, _technique_cut())
+
+
+def api_files_magnetic() -> str:
+    """The body of `reference/api-files-magnetic.md`: other programs' files,
+    magnetic structures and Fourier maps, one tier per technique."""
+    return _api_body(_technique_cut(), -2)
 
 
 def api_everything_else() -> str:
@@ -1098,7 +1439,11 @@ BODIES = {
     "project.md": project_tree,
     "roadmap.md": roadmap_page,
     "api.md": api_everyday,
+    "api-refinement.md": api_refinement,
+    "api-results.md": api_results,
+    "api-indexing-export.md": api_indexing_export,
     "api-techniques.md": api_techniques,
+    "api-files-magnetic.md": api_files_magnetic,
     "api-types.md": api_everything_else,
     "api-types-m-z.md": api_everything_else_m_z,
 }

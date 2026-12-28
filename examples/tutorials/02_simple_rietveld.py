@@ -92,7 +92,7 @@ result.stages[6].freed
 # Pick out the rows for one oxygen site, O7, which sits on a general position.
 
 # %%
-[row for row in ref.parameters() if row.path.startswith("phases.0.atoms.6.")]
+[row for row in ref.parameters() if row.path.startswith("phases.0.atoms.O7.")]
 
 # %% [markdown]
 # Each row gives the path, the value with its esd, and what the parameter is doing.

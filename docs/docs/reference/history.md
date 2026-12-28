@@ -48,7 +48,7 @@ A `RefinementTree` passed to the constructor takes new nodes on top of its head,
 | `HistoryNode.action` | `NodeAction` | the operation that produced it |
 | `HistoryNode.state` | `RefinementState` | everything needed to restore the refinement |
 | `HistoryNode.metrics` | `NodeMetrics` | the agreement the solver reached, empty where no fit ran |
-| `HistoryNode.diagnostics` | `list[Diagnostic]` | what the stage reported |
+| `HistoryNode.diagnostics` | `list[Diagnostic]` | what the stage reported; on a fit's last step, also what the whole fit reported about its run, such as a stage that reached its iteration limit |
 | `HistoryNode.label` | `str` | a short name from `Refinement.edit`, `Refinement.merge` or `RefinementTree.annotate` |
 | `HistoryNode.created_utc` | `str` | when it was committed, as `2026-10-19T23:58:38Z` |
 | `HistoryNode.scores` | `dict[str, float]` | numbers attached to the node afterwards |
@@ -120,6 +120,7 @@ These are the fields of `Stage`, and [stage settings](settings.md#stage-settings
 | `NodeAction.ftol` | `None` | the tolerance the stage stopped at; `None` is the solver's 1e-9 |
 | `NodeAction.window_slack_deg` | `None` | the extra 2θ on each side of a reflection's window, in degrees |
 | `NodeAction.lorentz_window_tol` | `None` | a bank's Lorentzian window tolerance the plan handed the stage; `None` is the answer's 1e-4, and every stage off a bank |
+| `NodeAction.tie_axial_ratios` | `False` | `"auto"` where the stage could tie the axial-divergence ratio H/L to S/L; the node's state holds the tie it made |
 
 `NodeAction.ftol` records the tolerance the stage ran at, which can differ from the one it declared.
 A stage that takes the plan's schedule (`RefinementPlan.intermediate_ftol`) declares nothing and stops at 1e-6.
@@ -130,7 +131,7 @@ A stage node also records the two plan settings its stage ran under, so a cherry
 | Field | Default | Holds |
 |---|---|---|
 | `NodeAction.phase_support_sigma` | `3.0` | the absent-phase hold's threshold in esds; `None` means the significance hold was off (a phase with no line in range is held either way) |
-| `NodeAction.correlation_guard` | `0.98` | the \|ρ\| above which the stage reported a correlated pair |
+| `NodeAction.correlation_guard` | `0.98` | the \|ρ\| above which the stage reported two parameters as correlated |
 | `NodeAction.window_area_tol` | `None` | the fraction of each peak's area the stage's windows dropped; a plan's closing stage records `closing_window_tol`, a stage run by hand the fraction it ran at, and `None` a declared stage's 2 % |
 | `NodeAction.shift_over_esd_tol` | `None` | the shift test the stage stopped on, as a fraction of each esd; `None` means it stopped on its `ftol` alone ([Stage tolerances](stopping.md#the-shift-test)) |
 
@@ -138,7 +139,9 @@ A node written before 1.10 has neither field and reads as the defaults, which ar
 `api_call()` adds either setting to the stage's line only where it differs from the default.
 
 `NodeAction.movement_slack` (default `False`) records whether the stage's windows had their movement slack sized from what the stage freed.
-A plan gives that slack to every stage a later stage refits, and `replay` compiles the node's model with the same windows.
+A plan gives that slack to every stage a later stage refits.
+A stage whose peaks outgrew those windows without fitting better than its start ran again from its start on the uniform slack, and its node records `False`.
+`replay` compiles the node's model with the windows the stage's answer was solved on.
 `False` is the uniform slack, which every node written before the field also ran with.
 
 ## Actions as calls
@@ -163,7 +166,7 @@ A node written before 1.13 records no shift test, so its line names `shift_over_
 
 The line is computed from the fields, so it cannot disagree with them.
 A stage's line always carries `max_iter`.
-It carries `seed`, `strain_seed`, `restraint_weight_scale`, `ftol`, `window_slack_deg`, `lebail_cycles`, `lebail_tol` and `lorentz_window_tol` where they differ from the `Stage` default.
+It carries `seed`, `strain_seed`, `restraint_weight_scale`, `ftol`, `window_slack_deg`, `lebail_cycles`, `lebail_tol`, `lorentz_window_tol` and `tie_axial_ratios` where they differ from the `Stage` default.
 The `Stage` default is compared, not the `NodeAction` one, so a node written without the two partition settings renders the `3` and `0.0` it ran at.
 Two kinds render a line that does not run.
 An `edit_model` node renders a comment naming the edit, because the models it installed are in its state and in no argument.
@@ -181,13 +184,20 @@ A `merge` renders `ref.merge(...)` followed by its name as a comment.
 | `RefinementState.mode` | `rietveld`, `lebail` or `pawley` |
 | `RefinementState.free_paths` | the dot-paths the plan left free at this node |
 | `RefinementState.free_declared` | read from an old log and ignored |
-| `RefinementState.two_theta_limits` | the fitted range in the pattern's own abscissa unit (degrees 2θ on a scan, µs on a time-of-flight bank), or `None` for the whole pattern |
+| `RefinementState.two_theta_limits`, `RefinementState.tof_limits` | the fitted range, in degrees 2θ for a scan or in µs for a time-of-flight bank; both `None` for the whole pattern |
+| `RefinementState.excluded_regions` | the regions left out, as `(low, high)` pairs. An empty list says nothing was excluded. `None` is a node that does not record them, from rietx 1.14 or earlier |
+| `RefinementState.settings` | in a project, the mode and the plan the node was made under, as a `RecordedModeAndPlan`. `None` outside a project, and on a node from rietx 1.14 or earlier |
 | `RefinementState.ties` | the ties you declared, by dependent path |
 | `RefinementState.variables` | the named variables, by bare name |
 | `RefinementState.holds` | an old log's held paths, written onto the models as `False` at a checkout |
 | `RefinementState.reflections` | the intensities of each Le Bail or Pawley phase |
 
-The models do not hold the last six fields, so the node carries them.
+| Field | Holds |
+|---|---|
+| `RecordedModeAndPlan.mode` | the project's mode, which at an edit can differ from `RefinementState.mode`, the last fit's |
+| `RecordedModeAndPlan.plan` | the project's stored plan, or `None` where none was chosen |
+
+The models do not hold the last seven fields of the state, so the node carries them.
 A refine setting survives in the models, but the free set a plan's globs produced does not.
 A symmetry tie is derived again from the space group on every table build.
 A tie you declared follows from nothing in the models.
@@ -204,6 +214,17 @@ A checkout starts without it, and the next stage decides again.
 
 A checkout restores every field in the table.
 It also drops the last fit's result (`Refinement.result_`), moves this refinement's position to the node and moves the tree's `head` ref there.
+At a node a fit ended on, `Refinement.report`, `Refinement.summary`, `Refinement.geometry`, `Refinement.write_cif` and the other writers compute the result again on the last fit's pattern, with no fit, and `result_` holds it from then on.
+The result is computed on the regions the node's fit left out.
+At a node that does not record them, these calls raise `RuntimeError` where the pattern's regions have changed since the fit, because its Rwp counts other points.
+
+On a project's refinement a checkout also puts back the project's excluded regions, 2θ range, mode and plan, for the next `Project.fit` or `Project.run_stage`.
+A node no fit ran at, such as an edit, records the settings in force when it was made.
+A `UserWarning` says what changed.
+`Refinement.branch` with a node id does the same, since it moves the project's history to that node.
+A node from rietx 1.14 or earlier records no plan, so the project's stays.
+`Refinement.merge` changes no setting.
+`Project.save` writes the settings put back to the project's file.
 The wavelengths that the `WAVELENGTH_CALIBRATION` check measures a refined λ against stay the ones the `Refinement` was built with.
 
 ### Extracted intensities
@@ -225,7 +246,7 @@ The wavelengths that the `WAVELENGTH_CALIBRATION` check measures a refined λ ag
 |---|---|
 | `MergedGroup.hkl` | the member reflections, one triple each |
 | `MergedGroup.intensity` | the group's summed intensity, which the data measure |
-| `MergedGroup.stderr` | the esd of that sum, or `None` before a fit |
+| `MergedGroup.stderr` | the esd of that sum, infinite where the data did not measure it (below), or `None` before a fit |
 
 Le Bail intensities start flat and are refined by a fixed-point loop, so they depend on the path the fit took.
 The structure, the instrument and the pattern cannot reproduce them, so a Le Bail checkpoint can be restored only because the node stores them.
@@ -233,6 +254,10 @@ A Pawley fit refines reflections whose d-spacings agree in every cell of the spa
 A phase whose model reads the indices keeps one intensity per reflection, since its members' peaks differ: a Stephens strain block, a peak equation, satellites or a magnetic component.
 The pattern measures only their sum, which `MergedGroup.intensity` records with its esd.
 Each member's row in `ReflectionState.intensity` is its share of the sum by multiplicity, and its `ReflectionState.stderr` row is infinite, because no member's own intensity is measured.
+A Pawley reflection with no emission line centred between the ends of the data has an infinite `ReflectionState.stderr` too.
+So has one with no fitted point under any of its lines, as inside an excluded region.
+The intensity of the first came from a restraint and that of the second is the fit's start, and both are kept because a restored fit starts from them.
+A Le Bail fit has no esds, so nothing on the step marks such a reflection: read `Refinement.reflection_table`, which leaves it blank.
 
 In the walkthrough of [A first fit in Python](../start/first-fit.md#worked-example-a-synchrotron-pattern-with-an-impurity), the Pawley node carries 129 refined intensities, among them 37 merged groups, and the Rietveld nodes carry none.
 
@@ -263,7 +288,7 @@ A large difference means the stage moved far enough for its fixed reflection lis
 The `RefinementResult` a fit returns is measured the second way, by one more compile at the values it returns.
 So a result reproduces from its own parameters.
 The node it produced keeps the as-optimised figure.
-When the two χ² differ by more than 1 %, the result carries [`FROZEN_COMPILE_STALE`](diagnostics-refinement.md#frozen_compile_stale).
+`StageResult.rwp` of the last stage is that figure too, so a result shows both without its history.
 
 A node that ran no fit has empty metrics: `root`, `set_vary`, `set_value`, `set_tie`, `set_variable`, an old `set_hold`, `edit_model` and `merge`.
 A stage whose globs matched nothing is not one of them.
@@ -390,7 +415,7 @@ Nothing in the package writes scores, so they are free for your own bookkeeping.
 A search over strategies can score each leaf as it commits, and sort the leaves afterwards without a table of node ids anywhere else.
 
 The package writes notes in two places.
-A Le Bail fit with `RefinementPlan.lebail_passes` above 1 marks every node a pass created with `lebail_pass`, and with `lebail_kept` or `lebail_discarded`.
+A Le Bail fit with `RefinementPlan.lebail_passes` above 1, as the default is, marks every node a pass created with `lebail_pass`, and with `lebail_kept` or `lebail_discarded`.
 A series marks each pattern's root with `series_position` and `series_label`.
 It adds `series_warm_start_tree` and `series_warm_start_node`, naming where that pattern's starting values came from.
 
@@ -448,10 +473,15 @@ result = rx.replay(ref.history, "lebail", data)
 print(result.statistics.rwp, result.node_id, result.tree_id)
 ```
 
-It runs no least squares and no Le Bail update, because inspecting a checkpoint must not change it.
+It refines no parameter, and it never changes the node.
+A Le Bail or Pawley node holds the intensities its solve ended on, and `replay` extracts them once more on the fresh compile, as the fit's own result does.
 It commits no node.
 The result's `node_id` and `tree_id` name the node replayed.
 A node that ran no fit replays with status `converged`.
+The channels are the node's own: its range, and the regions it left out.
+A node that does not record its regions is replayed on the ones `data` keeps.
+Where its fit counted others, the result carries `HISTORY_OTHER_CHANNELS`, which gives both Rwp values.
+`RefinementResult.fit_range` is the [record](fit-range.md) that fit made, and `None` where the channels differ or the node ran no fit.
 
 The model is compiled afresh at the node's own values, so the statistics can differ from the node's as-optimised `NodeMetrics.statistics`.
 On the walkthrough's last node the replayed Rwp is 0.0933034 against the node's 0.0933036, a difference of 2.4e-7.
@@ -561,17 +591,17 @@ A file with no header line raises `ValueError` saying it is not a history log.
 A file that holds more than one tree loads its last tree.
 Releases before 1.11 could write such a file, by appending a second run to a reused path.
 The last tree is the most recent run, and a node committed on it is appended at the end of the file, inside that tree.
-Each earlier tree is skipped and reported as a [`HISTORY_EARLIER_TREE_SKIPPED`](diagnostics-files.md#history_earlier_tree_skipped) warning naming its lines and its node count.
+Each earlier tree is skipped and reported as a [`HISTORY_EARLIER_TREE_SKIPPED`](diagnostics-history.md#history_earlier_tree_skipped) warning naming its lines and its node count.
 Pass `diagnostics=[]` to collect it.
 Nothing is deleted from the file, so an earlier tree is read by copying its lines into a file of their own and loading that.
 A line that does not parse raises `ValueError` naming the file and the line number.
 The exception is a last line with no line break, which a crash in the middle of a write leaves.
-It is skipped and reported as a [`HISTORY_LAST_LINE_SKIPPED`](diagnostics-files.md#history_last_line_skipped) warning.
+It is skipped and reported as a [`HISTORY_LAST_LINE_SKIPPED`](diagnostics-history.md#history_last_line_skipped) warning.
 The next write moves it to `history.jsonl.torn` beside the log.
 
 A log can also hold one step number on two lines.
 Two programs could write one log at the same time before 1.15, and each numbered its next step by its own count.
-The later line of each number is loaded, and the steps left out are reported in one [`HISTORY_CLASHING_STEP_SKIPPED`](diagnostics-files.md#history_clashing_step_skipped) warning with their lines.
+The later line of each number is loaded, and the steps left out are reported in one [`HISTORY_CLASHING_STEP_SKIPPED`](diagnostics-history.md#history_clashing_step_skipped) warning with their lines.
 The file does not record which program wrote a line, so the loaded steps can come from both, and a step's parent, tag or note can be the other program's.
 The steps left out stay in the file.
 To read them, delete the lines the warning's suggestion names from a copy, and load the copy, which can mix the two programs' steps in the same way.
@@ -591,7 +621,14 @@ Release 1.2 renamed the instrument field `background_peaks` to `extra_components
 A stage glob under the old name would otherwise load cleanly and free nothing.
 The rename raises no diagnostic.
 
-The second restores declared ranges.
+The second reads an atom's name.
+Up to release 1.14 a parameter's name held the atom's place in the list, `phases.0.atoms.3.biso`, and it now holds the atom's label, `phases.0.atoms.O4.biso`.
+Each node's fixed rows, ties and restraints are read against that node's own atoms, and each step's globs against the atoms of the node it started from.
+The log keeps what it held, and every value and fit is unchanged.
+A stored name that numbers an atom past the end of the list is kept, and [`HISTORY_ATOM_REFERENCES_KEPT`](diagnostics-history.md#history_atom_references_kept) names it.
+A stored stage pattern that reached no atom by its place and would reach one by its label (`O*` for the atom) is left out, and the same diagnostic names it.
+
+The third restores declared ranges.
 Each field holding a `Parameter` declares a range and a unit, and a `Parameter` you supply inherits the parts you left out ([Patterns and structures](data.md#parameter)).
 A release before a class inherited wrote such a parameter with the bounds it then carried, (−inf, inf) and no unit.
 A log like that would reopen unbounded, because every key is present and nothing is inherited from a key that is there.

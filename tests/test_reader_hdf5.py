@@ -27,6 +27,7 @@ from tests.writers_hdf5 import (
     write_bare_hdf5,
     write_legacy_nexus,
     write_nexus,
+    write_raw_spallation,
     write_weights_hdf5,
 )
 
@@ -267,15 +268,18 @@ def test_a_2theta_axis_in_radians_is_refused_not_read_as_degrees(units, scale,
         rx.read_pattern(path)
 
 
-@pytest.mark.parametrize("name,refused", [("2th_deg", False), ("q_nm^-1", True),
-                                          ("q_A^-1", True)])
+@pytest.mark.parametrize("name,refused", [("2th_deg", None),
+                                          ("q_nm^-1", "momentum transfer Q"),
+                                          ("q_A^-1", "momentum transfer Q"),
+                                          ("r_mm", "a detector coordinate"),
+                                          ("d*2_A^-2", "spacing squared")])
 def test_a_unit_suffixed_axis_name_is_classified(name, refused, tmp_path):
     """pyFAI writes the unit into the axis name."""
     tt, block = reel(n_scans=1)
     path = write_nexus(tmp_path / "s.nxs", tt, block[0], axis_name=name,
                        axis_units=None)
     if refused:
-        with pytest.raises(ValueError, match="momentum transfer Q"):
+        with pytest.raises(ValueError, match=refused):
             rx.read_pattern(path)
     else:
         pat, found = _read(path)
@@ -951,28 +955,41 @@ def test_a_flight_time_without_a_microsecond_unit_is_refused(name, units, what,
     assert str(listing.value) == str(refusal.value)
 
 
-@pytest.mark.parametrize("name,units,codes", [
-    ("x", "usec", ["PATTERN_X_AXIS_ASSUMED"]),
-    ("delay", "microsec", ["PATTERN_X_AXIS_ASSUMED"]),
-    ("two_theta", "usec", []), ("two_theta", "TOF", [])])
-def test_a_spelling_of_microseconds_new_to_the_reader_refuses_nothing_it_read(
-        name, units, codes, tmp_path):
-    """Negative arm: ``usec``, ``microsec`` and ``TOF`` were unknown units
-    before flight times were read, so an axis within 180 under a name that is
-    no flight time read as 2θ.  They declare a flight time under its name (or
-    ``TOF`` under one that says nothing) and refuse nothing."""
+@pytest.mark.parametrize("units", ["us", "µs", "usec", "usecs", "microsec",
+                                   "microsecs", "microsecond", "microseconds"])
+@pytest.mark.parametrize("name,why", [
+    ("x", "does not say what was timed"), ("delay", "does not say what was timed"),
+    ("two_theta", "a time by its unit and not by its name")])
+def test_every_spelling_of_microseconds_is_refused_under_another_name(
+        name, why, units, tmp_path):
+    """Positive arm: an axis within 180 in ``usec`` or ``microsec`` read as 2θ
+    in degrees, where the same axis in ``us`` was refused.  One unit has one
+    rule, and ``list_scans`` refuses in the same words."""
+    tt, block = reel(n_scans=1)
+    path = write_nexus(tmp_path / "u.nxs", tt, block[0], axis_name=name,
+                       axis_units=units)
+    with pytest.raises(ValueError, match=why) as refusal:
+        rx.read_pattern(path)
+    with pytest.raises(ValueError) as listing:
+        list_scans(path)
+    assert str(listing.value) == str(refusal.value)
+
+
+def test_a_2theta_name_outranks_the_unit_word_tof(tmp_path):
+    """Negative arm: ``TOF`` declares a flight time under a name that says
+    nothing, and refuses nothing under one that says 2θ."""
     tt, block = reel(n_scans=1)
     pat, found = _read(write_nexus(tmp_path / "u.nxs", tt, block[0],
-                                   axis_name=name, axis_units=units))
-    assert pat.two_theta == pytest.approx(list(tt))
-    assert [d.code for d in found] == codes
+                                   axis_name="two_theta", axis_units="TOF"))
+    assert pat.two_theta == pytest.approx(list(tt)) and found == []
 
 
-@pytest.mark.parametrize("name,units", [("time", "usec"), ("channel", "TOF")])
+@pytest.mark.parametrize("name,units", [("time", "us"), ("time", "usec"),
+                                        ("channel", "TOF")])
 def test_a_found_2theta_is_still_read_beside_a_time_of_its_length(name, units,
                                                                   tmp_path):
-    """Negative arm: the search tier still takes the one axis whose name says
-    2θ over a bystander whose unit it did not know."""
+    """Negative arm: the search tier takes the one axis whose name says 2θ over
+    a bystander in µs, which says nothing of what was timed."""
     tt, block = reel(n_scans=2)
     path = write_bare_hdf5(tmp_path / "b.h5", tt, block)
     with h5py.File(path, "a") as f:
@@ -1738,3 +1755,48 @@ def test_an_axis_in_microradians_is_refused_as_radians(tmp_path):
                            axis_units=units)
         with pytest.raises(ValueError, match="radians"):
             rx.read_pattern(path)
+
+
+@pytest.mark.parametrize("kind, evidence", [
+    ("events", "/entry/bank1_events is an NXevent_data group"),
+    ("histogram", "/entry/detector_1/counts"),
+    ("summed", "/entry/bank1_events is an NXevent_data group"),
+])
+def test_a_raw_spallation_run_is_refused_by_name(kind, evidence, tmp_path):
+    """A run straight from the instrument holds no pattern, and the refusal says what
+    to do with it (#1446, WP-2394).  The summed layout declares a 2-D signal against
+    pixel offsets, and its refusal was about those names."""
+    path = write_raw_spallation(tmp_path / "run.nxs", kind)
+    for call in (rx.read_pattern, list_scans):
+        with pytest.raises(ValueError, match="run.nxs holds raw detector data") as r:
+            call(path)
+        assert evidence in str(r.value)
+        assert "Mantid" in str(r.value) and "SaveGSS" in str(r.value)
+
+
+def test_a_focused_pattern_beside_raw_events_reads(tmp_path):
+    """The raw data in a file does not hide a pattern the file declares."""
+    x = np.linspace(1000.0, 20000.0, 400)
+    path = write_raw_spallation(tmp_path / "both.nxs", "events",
+                                focused=("tof", "us", x, np.full(400, 7.0)))
+    assert len(rx.read_pattern(path).tof) == 400
+
+
+def test_an_undeclared_reel_beside_raw_events_still_reads(tmp_path):
+    """The search reads it with its warning, as it did before the refusal."""
+    tt = np.linspace(10.0, 60.0, 300)
+    path = write_raw_spallation(tmp_path / "bare.nxs", "events")
+    with h5py.File(path, "a") as f:
+        f["reduced/tth"], f["reduced/counts"] = tt, np.full((4, 300), 9)
+    data, found = _read(path, scan=0)
+    assert len(data.two_theta) == 300
+    assert "PATTERN_X_AXIS_ASSUMED" in [d.code for d in found]
+
+
+def test_a_fault_in_a_focused_pattern_is_the_one_named_beside_raw_events(tmp_path):
+    """A d-spacing axis keeps its own refusal: the pattern is there, on the wrong axis."""
+    x = np.linspace(0.5, 3.0, 400)
+    path = write_raw_spallation(tmp_path / "d.nxs", "events",
+                                focused=("d", "angstrom", x, np.full(400, 7.0)))
+    with pytest.raises(ValueError, match="a d-spacing"):
+        rx.read_pattern(path)

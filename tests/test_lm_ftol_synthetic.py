@@ -86,7 +86,7 @@ def fit_misfit_lab6(pattern: PatternData, ftol: float | None = None, *,
     """Fit ``pattern`` with a Gaussian profile and a zero shift: scale and background,
     then cell, zero and W in the last stage, which stops on ``ftol`` (``None``: the
     solver default, ``lm.FTOL``).  ``shift_over_esd_tol=None`` leaves ``FTOL`` the
-    stage's only stop, as ``lab_calibrate`` declares it; ``nudge`` moves the start
+    stage's only stop, as ``instrument_calibrate`` declares it; ``nudge`` moves the start
     scale and cell by that fraction (the noise arm)."""
     structure = make_lab6()
     structure.phases[0].scale.value = 4e-3 * (1.0 + nudge)

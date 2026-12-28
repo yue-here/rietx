@@ -8,13 +8,14 @@ pixel. It opened the first page's Model tab until the swap, and the Structure
 graph since (WP-2378).
 
 Driven through playwright, which is not a dependency, so the module skips where
-the package or a cached chromium is missing, as its siblings do. That includes
-CI. Headless chromium draws with SwiftShader, a CPU rasteriser.
+the package or a cached chromium is missing, as its siblings do.
+Headless chromium draws with SwiftShader, a CPU rasteriser.
 """
 
 from __future__ import annotations
 
 import io
+import re
 import time
 from pathlib import Path
 
@@ -30,6 +31,7 @@ playwright = pytest.importorskip("playwright")
 imread = pytest.importorskip("matplotlib.image").imread
 from playwright.sync_api import sync_playwright  # noqa: E402
 
+from tests.test_gui_layout_browser import _choose  # noqa: E402
 from tests.test_watch_browser import _chromium  # noqa: E402
 
 DATA = Path(__file__).parent / "data"
@@ -38,7 +40,7 @@ DATA = Path(__file__).parent / "data"
 pytestmark = pytest.mark.xdist_group("structure3d-browser")
 
 
-def _serve(tmp_path_factory, cif: str, aniso: bool):
+def _serve(tmp_path_factory, cif: str | None, aniso: bool, structure=None):
     """A GUI over one CIF and any pattern: the viewer draws the model and
     never reads the data."""
     from tests.test_project import _write_xye
@@ -46,7 +48,8 @@ def _serve(tmp_path_factory, cif: str, aniso: bool):
 
     data = _write_xye(tmp_path_factory.mktemp("viewer-data") / "synth.xye", synthesize())
     _, instrument = perturbed_models()
-    structure = structure_from_cif(str(DATA / cif), aniso=aniso)
+    if structure is None:
+        structure = structure_from_cif(str(DATA / cif), aniso=aniso)
     project = rx.Project.create(tmp_path_factory.mktemp("viewer") / "phase.rex",
                                 pattern=data, instrument=instrument,
                                 structure=structure, plan="mccusker_default")
@@ -90,7 +93,8 @@ def _open(browser, url: str):
     page.on("request", lambda r: asked.append(r.url))
     page.goto(url)
     page.locator("section.graphs .tabs").get_by_role("tab", name="Structure", exact=True).click()
-    page.wait_for_selector(".structgraph .key")
+    # the choice is folded into its menu button where a phase has no atoms
+    page.wait_for_selector(".structgraph .choice button:enabled:visible")
     _first_drawing(page)
     page.asked = asked
     yield page
@@ -119,8 +123,9 @@ def _view_menu(page, item: str) -> None:
 
 
 def _mode(page, name: str) -> None:
-    """Draw the atoms as ``Balls`` or ``Ellipsoids``."""
-    page.get_by_role("group", name="Draw atoms as").get_by_role("button", name=name, exact=True).click()
+    """Draw the atoms as ``Balls`` or ``Ellipsoids``. Beside a wide atom table the
+    choice is folded into its menu button."""
+    _choose(page, "Draw atoms as", name)
 
 
 def _drawing(page):
@@ -404,9 +409,118 @@ def test_the_python_renderer_draws_the_viewers_picture(request, case):
         assert near < 0.5 * far, (near, far)
 
 
+def _rasterised(browser, path: Path) -> np.ndarray:
+    """An SVG file as chromium draws it, one CSS pixel to one of its units, 8-bit
+    RGB.  A figure states its size in inches at 300 dpi, so a copy in pixels is
+    what is drawn; a bare scene is already in pixels."""
+    text = path.read_text(encoding="utf-8")
+    w, h = (int(v) for v in re.search(r'viewBox="0 0 (\d+) (\d+)"', text).groups())
+    text = re.sub(r'width="[\d.]+in" height="[\d.]+in"', f'width="{w}" height="{h}"', text,
+                  count=1)
+    path = path.with_name("in_pixels.svg")
+    path.write_text(text, encoding="utf-8")
+    page = browser.new_page(viewport={"width": w, "height": h})
+    try:
+        page.goto(path.resolve().as_uri())
+        return np.round(np.asarray(imread(io.BytesIO(page.screenshot())))[..., :3] * 255)
+    finally:
+        page.close()
+
+
+#: The mean difference in 8-bit levels between the SVG as chromium draws it
+#: and the PNG at 16 samples a pixel, worst of the corpus's 21 phases, 500 px
+#: (WP-1536, chromium 1259, macOS): balls 1.64 (median 0.86), with polyhedra
+#: 1.30 (0.80), ellipsoids 2.28 (0.98), all three grossular.  The PNG at its
+#: default 4 samples is 1.48, 1.02 and 2.06 from the same pictures, so what is
+#: left is mostly how edges antialias.  Before issue #1614's repairs the
+#: three scored 4.05, 3.84 and 2.61, and each bar is set to fail that.
+SVG_PARITY_LEVELS = {"ball": 2.2, "polyhedra": 1.8, "ellipsoid": 2.5}
+
+
+@pytest.mark.parametrize("name", list(SVG_PARITY_LEVELS))
+def test_the_svg_is_the_pngs_picture_on_every_measured_phase(browser, tmp_path, name):
+    """The 21 phases of ``polyhedra_phases.json``, the vector file against the
+    picture; the three furthest apart are written side by side, the PNG on the
+    left and three times the difference on the right."""
+    from rietx.viz import render_structure
+    from rietx.viz.figure3d.render import _png
+    from tests.test_structure3d import MEASURED, measured
+
+    kw = {"mode": "ellipsoid"} if name == "ellipsoid" else {"polyhedra": name == "polyhedra"}
+    rows = []
+    for row in MEASURED:
+        path = tmp_path / "phase.svg"
+        fig = render_structure(measured(row), size=500, supersample=4, path=path, **kw)
+        png, svg = fig.image[..., :3].astype(float), _rasterised(browser, path)
+        assert svg.shape == png.shape
+        off = np.abs(svg - png)
+        rows.append((float(off.mean()), row["name"], np.concatenate(
+            [png, svg, 255 - np.clip(3 * off, 0, 255)], axis=1)))
+    rows.sort(key=lambda r: -r[0])
+    out = Path(__file__).parent / "output" / "figure3d"
+    out.mkdir(parents=True, exist_ok=True)
+    for k, (_, _, picture) in enumerate(rows[:3]):
+        rgba = np.concatenate([picture, np.full(picture.shape[:2] + (1,), 255.0)], axis=-1)
+        _png(out / f"svg_parity_{name}_{k + 1}.png", rgba.astype(np.uint8), None)
+    print(f"svg parity {name}: " + ", ".join(f"{n} {v:.2f}" for v, n, _ in rows))
+    assert rows[0][0] < SVG_PARITY_LEVELS[name]
+
+
+@pytest.mark.parametrize("sign", [1.0, -1.0], ids=["behind", "in-front"])
+def test_a_bond_crossing_a_ball_is_drawn_on_its_own_side(browser, tmp_path, sign):
+    """WP-1470's crossing fault, read off the pixels: where the red bond
+    passes the grey ball it is hidden behind it, or drawn over it."""
+    from rietx.viz.figure3d import raster, vector
+    from tests.test_render_structure import _crossing
+
+    scene, geo = _crossing(sign)
+    frame = raster.Frame(width=300, height=300, x0=-3.0, y0=3.0, ppa=50.0, px_scale=1.0)
+    items = vector.joined(vector.display_list(scene, geo, np.eye(3), frame))
+    path = tmp_path / "crossing.svg"
+    path.write_text(vector.svg(items, frame, background=(1.0, 1.0, 1.0)), encoding="utf-8")
+    shown = _rasterised(browser, path)
+    # along the bond's axis, over the ball's 30 px radius and clear of its rim
+    across = shown[149:151, 124:176]
+    red = (across[..., 0] > 2.0 * across[..., 1]).mean()
+    assert red == (0.0 if sign > 0 else 1.0)
+    beside = shown[149:151, 200:230]
+    assert (beside[..., 0] > 2.0 * beside[..., 1]).all()
+
+
 def test_the_png_is_rendered_again_at_3000_pixels(page, tmp_path):
     path = tmp_path / "structure.png"
     _save_png(page).save_as(path)
     image = np.asarray(imread(path), dtype=float)[..., :3]
     assert max(image.shape[:2]) == 3000
     assert _drawn(image) > 0.02
+
+
+@pytest.fixture(scope="module")
+def cell_only_gui(tmp_path_factory):
+    """A cell typed with no atoms, whose one stored atom is a placeholder."""
+    from rietx.schemas.structure import lebail_scaffold
+
+    yield from _serve(tmp_path_factory, None, aniso=False, structure=lebail_scaffold(
+        "R -3 c", (4.7591, 4.7591, 12.9918, 90, 90, 120), name="corundum"))
+
+
+def test_a_cell_only_phase_is_the_bare_cell(browser, cell_only_gui):
+    """The frame alone is drawn, the title line says why, and the view still
+    turns and still takes ellipsoids (WP-2004)."""
+    opened = _open(browser, cell_only_gui)
+    page = next(opened)
+    title = page.locator(".structgraph .gtitle")
+    note = title.get_by_text("No atoms", exact=True)
+    inside = """(e) => { const t = e.closest('.gtitle').getBoundingClientRect(), n = e.getBoundingClientRect();
+      return n.left >= t.left && n.right <= t.right + 0.5; }"""
+    assert note.evaluate(inside)
+    assert page.locator(".structgraph .key").count() == 0
+    first = _picture(page)
+    assert (first < 0.9).any()
+    page.get_by_title("Look straight down c").click()
+    _settle(page)
+    assert (_picture(page) != first).any()
+    _mode(page, "Ellipsoids")
+    _settle(page)
+    with pytest.raises(StopIteration):
+        next(opened)

@@ -36,7 +36,7 @@ print(peaks)
 | `shoulders` | `True` | also proposes shoulder seeds from the curvature, not only maxima |
 | `flag_contamination` | `True` | flags Kβ and tungsten Lα lines; they stay in the list and leave the usable set, and nothing is subtracted ([Kβ and tungsten lines](#kbeta-and-tungsten-lines)) |
 
-The instrument is read for four things: the primary wavelength and the emission lines (the positions and the doublet constraint), the U, V, W, X, Y width law (the separation floor and the width seeds), `ProfileTCHZ.shape` (so the list and the refinement after it share one peak shape), and the axial apertures, applied and held.
+The instrument is read for four things: the primary wavelength and the emission lines (the positions and the doublet constraint), the U, V, W, X, Y width law (the width seeds), `ProfileTCHZ.shape` (so the list and the refinement after it share one peak shape), and the axial apertures, applied and held.
 Its declared beam also decides the contamination search: a neutron source, or an X-ray source with `kbeta="monochromator"`, skips both ghost searches, because neither line reaches the detector.
 
 `pick_peaks` raises `ValueError` for a time-of-flight pattern or a time-of-flight source, and when fewer than 16 points survive the excluded regions and `two_theta_limits`.
@@ -94,6 +94,14 @@ Each entry in `PeakList.peaks` is an `ObservedPeak`: one fitted component, with 
 | `ObservedPeak.chi2_red` | reduced χ² of that group's fit; NaN on a list built from positions |
 | `ObservedPeak.flags` | what the fit or the screens noticed about this line ([The flags](#the-flags)) |
 | `ObservedPeak.origin` | `"fitted"` (detection proposed it), `"manual"` (a person placed it) or `"edited"` (a person moved a fitted line and its group was refitted) |
+
+An esd on a position is counting error, and it leaves out two things.
+It does not include an error in the line shape, such as an axial tail the instrument does not declare.
+It does not include an error in the 2θ zero or a displaced specimen either.
+Where the shape is right the distance from the true position has a median of 0.5 to 0.7 esd, as counting noise alone gives.
+On simulated patterns with an undeclared axial tail it was 3 to 39 esd, and χ²_red need not show it.
+So do not read a position's esd as its whole error.
+The search does not either: it adds a shift allowance to each line's esd ([The systematic shift](#the-systematic-shift-and-the-window-it-opens)).
 
 Two properties derive from these: `ObservedPeak.d` is the d-spacing in Å, and `ObservedPeak.usable` is true when no flag refuses the line.
 
@@ -205,7 +213,8 @@ assert abs(peaks.peaks[0].d - 4.1569) < 1e-3
 
 Every line is flagged `sigma_assumed` and `PeakList.source` reads `"positions"`, because an assumed σ is not a measurement: it must not be quoted as a precision, and a gate weighting lines by 1/σ² is handed a constant.
 Each line also carries `eta` 0.5, an infinite `intensity_esd` and a NaN `chi2_red`.
-The list carries no diagnostics: `rietx.indexing.diagnostics.peak_diagnostics` translates such a list into the picker's codes, [`PEAK_SIGMA_ASSUMED`](diagnostics-indexing.md#peak_sigma_assumed) among them.
+The list carries no diagnostics.
+`index_pattern` says once that rietx did not measure the σ, as [`PEAK_SIGMA_ASSUMED`](diagnostics-indexing.md#peak_sigma_assumed), and quotes the σ the list carries, because every cell esd rests on it and on the shift allowance added to it.
 
 Pass `intensity=` when the source quotes relative intensities, because a search is driven by the strongest lines and the intensities decide which those are.
 A list of equal intensities drives the search with its lowest-angle lines.
@@ -269,7 +278,7 @@ A position where detection found nothing gets a fresh window, sized as detection
 - an empty list of positions;
 - a position named twice, since two components at one 2θ cannot be told apart;
 - a position outside the picked range: `2θ = 5.0000° is outside the picked range 15.0000–129.9800°`;
-- a window holding too few channels, in a gap or an excluded region, with a message that names the position or the span of a cluster of positions.
+- a window holding fewer channels than its fit has parameters (two widths, then a position and an intensity for each named line), as in a gap or an excluded region, with a message that names the position or the span of a cluster of positions.
 
 ### A position with no peak
 
@@ -413,7 +422,7 @@ assert report.shift.source == "unavailable"
 | `shift_from_pairs` | `False` | measure the shift from harmonic reflection pairs, with no reference; `index_pattern` passes `True` |
 | `pair_seed` | `0` | the seed the pair screen's structureless replicates are drawn with |
 | `envelope_n` | `20` | which line Smith's volume estimate is taken at |
-| `instrument` | `None` | the instrument the list was picked with; it changes no verdict, and an abstention's suggestion names what it leaves at default |
+| `instrument` | `None` | the instrument the list was picked with; it changes no verdict, and a coarse list's suggestion names what it leaves at default |
 
 When more than one shift road is given, references win over pairs, and pairs over a declared floor.
 
@@ -428,7 +437,7 @@ When more than one shift road is given, references win over pairs, and pairs ove
 | `DataQualityReport.relative_sigma_q_median` | median σ(Q)/Q, a resolving power {eq}`idx-sigma-q` |
 | `DataQualityReport.sigma_over_spacing` | median σ(Q) over the mean spacing between neighbouring Q; above about 1 the lines are not resolved in Q |
 | `DataQualityReport.lines_per_dof` | usable lines over the metric's degrees of freedom, per crystal system |
-| `DataQualityReport.systems_supported` | the systems with at least 5 usable lines per degree of freedom |
+| `DataQualityReport.systems_supported` | the systems with at least 5 usable lines per degree of freedom; `["cubic"]` on four lines |
 | `DataQualityReport.fom_undefined` | figures of merit this list is too short for, name to reason |
 | `DataQualityReport.volume_envelope` | Smith's volume estimate, Å³, per system |
 | `DataQualityReport.shift` | the systematic-shift screen, a `ShiftScreen` |
@@ -443,26 +452,28 @@ A list with fewer than two usable lines comes back at once: `supports_indexing` 
 The metric has one free parameter in cubic, two in tetragonal, hexagonal and trigonal, three in orthorhombic, four in monoclinic and six in triclinic {eq}`idx-subspace`, so one list can be over-determined for one system and short for another.
 A system is supported at 5 usable lines per degree of freedom: 5 lines for cubic, 30 for triclinic.
 
-The list abstains for one of three reasons, each written into `DataQualityReport.abstained_reason` and reported as [`INDEX_DATA_INSUFFICIENT`](diagnostics-indexing.md#index_data_insufficient):
+A list of exactly four usable lines is searched in cubic only, and a cell must index all four, whatever `SearchSpecSpec.n_unindexed` you declared.
+Eight or more cubic cells passed that test on each of three simulated lists, so read the whole list of candidates.
+Fewer than four lines are refused: the reason is written into `DataQualityReport.abstained_reason` and reported as [`INDEX_DATA_INSUFFICIENT`](diagnostics-indexing.md#index_data_insufficient).
 
-- fewer than two usable lines;
-- no system supported;
-- a fitted list whose median σ(Q)/Q is above 1e-3, where cells differing by 0.1 % in a lattice parameter cannot be told apart.
+A fitted list whose median σ(Q)/Q is above 1e-3 is searched, and close cells are hard to tell apart on it.
+The number says how finely the lines were counted, so it cannot see a shift or a wrong line shape.
+[`PEAK_POSITION_PRECISION`](diagnostics-indexing.md#peak_position_precision) gives the number, and every candidate is capped by `position_precision_low`.
 
-On a fitted list picked with a laboratory source, a tube's Kα doublet or one line at an anode's Kα1, Kα2 or weighted-mean wavelength (to 5e-4 Å, so `1.5405929`, `1.5406` and a vendor header's `1.5418` all read as Cu), whose axial apertures or profile were left at their defaults, the suggestion names declaring them first, since a re-pick is the cheapest remedy.
+On a coarse list picked with a laboratory source, a tube's Kα doublet or one line at an anode's Kα1, Kα2 or weighted-mean wavelength (to 5e-4 Å, so `1.5405929`, `1.5406` and a vendor header's `1.5418` all read as Cu), whose axial apertures or profile were left at their defaults, the suggestion names declaring them first, since a re-pick is the cheapest remedy.
 The list records those blocks at its pick, in `PeakList.instrument_undeclared`, so `index_pattern(peaks)` with no instrument still names them.
 On a synchrotron or neutron source the defaults are what a correct declaration looks like, so nothing is named.
 
 The precision test runs only on a list whose σ was measured.
-On a list built from positions every σ is the assumed 0.02°, and refusing on it would quote an assumed precision as a measured one.
+On a list built from positions σ is the assumed 0.02° or the one you passed, and capping on it would quote an unmeasured precision as a measured one.
 All ten sets of a published indexing benchmark {cite}`bergmann2004` arrive as bare positions, and every one of them would fail the test.
-`relative_sigma_q_median` is still reported, and [`PEAK_POSITION_PRECISION`](diagnostics-indexing.md#peak_position_precision) still states it.
+`relative_sigma_q_median` is still reported.
 
 Whether a list can be searched and whether its candidates can be scored are separate questions.
 Below 20 usable lines the classical figures are not computed: de Wolff's M₂₀ is defined on twenty lines {eq}`idx-m20`, and $F_N$ is scored at twenty as this package's own choice, since Smith and Snyder define it for any N and recommend thirty {eq}`idx-fn`.
 The search still runs, over the requested systems the list supports, and ranks on the reduced panel.
-Where none of the requested systems is supported, it runs over the request as given.
-`DataQualityReport.fom_undefined` names each missing figure with its reason, [`INDEX_PANEL_REDUCED`](diagnostics-indexing.md#index_panel_reduced) says so, and the candidates' confidence is capped below `high` ([The confidence gate](indexing.md#the-confidence-gate)).
+Where none of the requested systems is supported, it runs over the request as given; a four-line list is the exception, and searches nothing unless cubic was requested.
+`DataQualityReport.fom_undefined` names each missing figure with its reason, [`PEAK_LIST_TOO_SHORT`](diagnostics-indexing.md#peak_list_too_short) says so on the result too, and the candidates' confidence is capped below `high` ([The confidence gate](indexing.md#the-confidence-gate)).
 
 `DataQualityReport.volume_envelope` is Smith's (1977) estimate of the cell volume from the d-spacing of the N-th line {eq}`idx-volume`, with N the smaller of `envelope_n` and the usable count.
 It is per system because the estimate differs by up to 96× across them: a cubic F lattice shows far fewer distinct lines than a primitive triclinic one of the same volume.
@@ -515,7 +526,7 @@ On certified SRM 660c they read 0.0078° and 0.037°, a factor of 4.3, and a sea
 So `SearchSpecSpec.shift_allowance_deg` takes the allowance, never the scatter.
 A window wider than the shift fails the other way: at 0.060° the same certified pattern returns a cell 293 000 ppm from its certificate, graded `high`.
 
-`index_pattern` sizes its window in this order: a declared `SearchSpecSpec.shift_allowance_deg`; a screen allowance from either measured road; a picked list's own lower-quartile FWHM, capped at 0.05°; and 0.05° otherwise.
+`index_pattern` sizes its window in this order: a declared `SearchSpecSpec.shift_allowance_deg`; a screen allowance from either measured road; a picked list's own median FWHM, capped at 0.05°; and 0.05° otherwise.
 The last two are assumed, which [`INDEX_SHIFT_ALLOWANCE`](diagnostics-indexing.md#index_shift_allowance) reports and which caps the grade ([The confidence gate](indexing.md#the-confidence-gate)).
 
 `ShiftScreen.best` names a cause, and `ShiftScreen.separable` says whether the name means anything; over a limited angular range it often does not.
@@ -538,10 +549,10 @@ The method's failure mode is accidental agreement, so the evidence is reported i
 | `ReflectionPairScreen.z`, `ReflectionPairScreen.p_value` | the standardised gap from that null, and the empirical p |
 | `ReflectionPairScreen.null_replicates`, `ReflectionPairScreen.seed` | how many replicates (200), and the seed that drew them |
 | `ReflectionPairScreen.scatter_deg` | scatter of the clustered pairs about the reported amplitude, ° 2θ |
-| `ReflectionPairScreen.refuted_templates` | templates the data reject: their concentration is not significant (p above 0.01) and under 60 % of the best template's count |
+| `ReflectionPairScreen.n_clustered_by_template` | the same count under each template, `constant`, `cos_theta` and `sin_2theta` |
 | `ReflectionPairScreen.declined_reason` | why no shift was reported, when none was |
 
-A shift is reported only when the concentration clears z ≥ 4 and p ≤ 0.01 with at least three pairs in agreement.
+A shift is reported only when the concentration clears z ≥ 4 with at least three pairs in agreement.
 When the screen declines, `ShiftScreen.source` reads `"unavailable"` and `ShiftScreen.pairs` still carries the evidence and the reason.
 On the published benchmark's bare twenty-line position lists the pairs number one to seven, and the screen declines.
 
@@ -549,5 +560,6 @@ On the fluorapatite list of 135 usable lines the pair screen took about two seco
 It examined 3721 candidate triples, admitted 100 pairs and clustered 31, against a null of 8.8 ± 1.9 (z = 11.5, and p = 0.005, the smallest 200 replicates can give).
 `constant` and `cos_theta` tied at 31 clustered pairs each with amplitudes of −0.038° and −0.036°, `cos_theta` named best on the tighter cluster, `separable` false, and the allowance 0.038°.
 
-The pair method may refute a cause and may not choose between the two that stay collinear.
-Read `ReflectionPairScreen.refuted_templates` as "not this one", never as "so that one".
+The pair method does not name a cause.
+Read the ratios of `ReflectionPairScreen.n_clustered_by_template`: a cause that gathers a third of the most pairs fits the shift less well, and two within a pair of each other are not told apart.
+A cause is treated as separate only where no other reaches 60 % of its count.

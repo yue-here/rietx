@@ -171,7 +171,7 @@ describe("every display of a refined value follows the Numbers choice (WP-2378)"
  * file that writes more than its count. The count may fall.
  */
 const OWN_FORMAT: Record<string, [number, string]> = {
-  "lib/background.ts": [3, "a background's misfit in counts, and tick steps"],
+  "lib/background.ts": [1, "tick steps"],
   "lib/controls.ts": [2, "an indexing form's prior cell, typed by the person"],
   "lib/gl3d.ts": [1, "a shader constant"],
   "lib/history.ts": [4, "a family's fixed places, asking sciAllowed first"],
@@ -187,7 +187,8 @@ const OWN_FORMAT: Record<string, [number, string]> = {
   "lib/structure3d.ts": [13, "drawing scales and the 3D readout's atom coordinates, always plain"],
   "lib/wizard.ts": [7, "a pattern file's range and step, and an SVG path"],
   "next/ActionBar.svelte": [2, "Rwp and GoF"],
-  "next/agent.ts": [2, "the ends of a 2θ range"],
+  "next/agent.ts": [3, "the ends of a 2θ range, and a picked peak's 2θ"],
+  "next/Background.svelte": [1, "a background point's 2θ, named for the agent's line"],
   "next/Candidates.svelte": [10, "indexing figures of merit and a candidate's cell volume"],
   "next/formula.ts": [1, "a tie's constant and factors in formula text the server reads back"],
   "next/Frame.svelte": [1, "Rwp in the console"],
@@ -201,7 +202,7 @@ const OWN_FORMAT: Record<string, [number, string]> = {
   "next/lastrun.ts": [4, "the last run's Rwp, its time and its largest shift in esd"],
   "next/plan.ts": [1, "Rwp"],
   "next/readout.ts": [1, "the hover readout's places"],
-  "next/Report.svelte": [25, "the report's statistics and template coefficients"],
+  "next/Report.svelte": [27, "the report's statistics and template coefficients"],
   "next/rxplot.mjs": [3, "axis tick labels"],
   "next/Scans.svelte": [1, "a point count"],
   "next/Series.svelte": [7, "a 2θ range, progress, GoF and point counts"],

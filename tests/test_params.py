@@ -13,7 +13,7 @@ import numpy as np
 import pytest
 
 from rietx import Instrument
-from rietx.params.vector import AffineTie, ParameterTable, cell_window
+from rietx.params.vector import AffineTie, ParameterTable, strain_cap_hi
 from rietx.schemas.common import Parameter
 from rietx.schemas.structure import Atom, Cell, Phase, Structure
 from tests.test_schemas import make_lab6
@@ -366,35 +366,35 @@ def make_bounded_table() -> ParameterTable:
 
 def test_a_dependents_own_ceiling_becomes_its_sources_ceiling():
     table = make_bounded_table()
-    table.set_vary(["phases.0.atoms.0.biso"], True)          # B is [0, 25]
-    table.set_tie("phases.0.atoms.1.biso",
-                  AffineTie(terms=(("phases.0.atoms.0.biso", 2.0),)))
+    table.set_vary(["phases.0.atoms.La.biso"], True)          # B is [0, 25]
+    table.set_tie("phases.0.atoms.B.biso",
+                  AffineTie(terms=(("phases.0.atoms.La.biso", 2.0),)))
     lo, hi = table.bounds()
-    k = table.free_paths.index("phases.0.atoms.0.biso")
+    k = table.free_paths.index("phases.0.atoms.La.biso")
     assert (lo[k], hi[k]) == (0.0, 12.5)                     # bitwise: 25 / 2
 
 
 def test_a_negative_coefficient_swaps_the_ends():
     table = make_bounded_table()
-    table.set_vary(["phases.0.atoms.0.biso"], True)
-    table.set_tie("phases.0.atoms.1.biso",
-                  AffineTie(terms=(("phases.0.atoms.0.biso", -1.0),), const=20.0))
+    table.set_vary(["phases.0.atoms.La.biso"], True)
+    table.set_tie("phases.0.atoms.B.biso",
+                  AffineTie(terms=(("phases.0.atoms.La.biso", -1.0),), const=20.0))
     lo, hi = table.bounds()
-    k = table.free_paths.index("phases.0.atoms.0.biso")
+    k = table.free_paths.index("phases.0.atoms.La.biso")
     # 0 ≤ 20 − s ≤ 25  ⇒  −5 ≤ s ≤ 20, intersected with biso's own [0, 25]
     assert (lo[k], hi[k]) == (0.0, 20.0)
 
 
 def test_windows_intersect_over_every_dependent_of_one_source():
     table = make_bounded_table()
-    table.set_vary(["phases.0.atoms.0.biso"], True)
-    table.set_tie("phases.0.atoms.1.biso",
-                  AffineTie(terms=(("phases.0.atoms.0.biso", 2.0),)))
+    table.set_vary(["phases.0.atoms.La.biso"], True)
+    table.set_tie("phases.0.atoms.B.biso",
+                  AffineTie(terms=(("phases.0.atoms.La.biso", 2.0),)))
     table.add_parameter("synthetic.dep", 0.0, lo=0.0, hi=2.5)
     table.set_tie("synthetic.dep",
-                  AffineTie(terms=(("phases.0.atoms.0.biso", 0.5),)))
+                  AffineTie(terms=(("phases.0.atoms.La.biso", 0.5),)))
     lo, hi = table.bounds()
-    k = table.free_paths.index("phases.0.atoms.0.biso")
+    k = table.free_paths.index("phases.0.atoms.La.biso")
     assert (lo[k], hi[k]) == (0.0, 5.0)     # the tighter of 12.5 and 5, not the last
 
 
@@ -426,12 +426,12 @@ def test_a_second_source_widens_the_window_to_an_outer_box():
     def window(u_lo: float, u_hi: float) -> tuple[float, float]:
         table = make_bounded_table()
         table.add_parameter("synthetic.u", 1.0, vary=True, lo=u_lo, hi=u_hi)
-        table.set_vary(["phases.0.atoms.0.biso"], True)
-        table.set_tie("phases.0.atoms.1.biso",
-                      AffineTie(terms=(("phases.0.atoms.0.biso", 1.0),
+        table.set_vary(["phases.0.atoms.La.biso"], True)
+        table.set_tie("phases.0.atoms.B.biso",
+                      AffineTie(terms=(("phases.0.atoms.La.biso", 1.0),
                                        ("synthetic.u", 1.0))))
         lo, hi = table.bounds()
-        k = table.free_paths.index("phases.0.atoms.0.biso")
+        k = table.free_paths.index("phases.0.atoms.La.biso")
         return lo[k], hi[k]
 
     assert window(-np.inf, np.inf) == (0.0, 25.0)   # nothing known: biso's own
@@ -444,54 +444,53 @@ def test_two_bounds_that_cannot_both_hold_are_refused_not_clipped():
     table.add_parameter("synthetic.big", 30.0, vary=True, lo=30.0, hi=40.0)
     # and it names the *dependent*, which is where the fix usually is: the
     # window is on the source, and widening the source is the wrong move.
-    with pytest.raises(ValueError, match=r"'phases\.0\.atoms\.1\.biso' follows "
+    with pytest.raises(ValueError, match=r"'phases\.0\.atoms\.B\.biso' follows "
                                          r"'synthetic\.big'.*\[0, 12\.5\].*"
                                          r"\[30, 40\]"):
-        table.set_tie("phases.0.atoms.1.biso",
+        table.set_tie("phases.0.atoms.B.biso",
                       AffineTie(terms=(("synthetic.big", 2.0),)))
 
 
-def test_a_bound_broken_on_write_back_names_the_path_and_the_tie():
-    """The multi-source corner the outer box cannot close, made attributable.
-
-    Before this it arrived as a bare pydantic ``ValidationError`` naming no
-    path, no phase and no tie, from inside ``apply_to_models`` after the solve.
-    """
+def test_a_tied_row_past_its_bound_is_written_at_the_bound():
+    """The multi-source corner the outer box cannot close: a fit that ends
+    there finishes, its table keeps the value, and an edit that goes there is
+    refused by name (WP-2156)."""
     table = make_bounded_table()
-    table.set_vary(["phases.0.atoms.0.biso"], True)
-    table.set_tie("phases.0.atoms.1.biso",
-                  AffineTie(terms=(("phases.0.atoms.0.biso", 2.0),)))
-    table.entries[table._paths["phases.0.atoms.1.biso"]].value = 40.0
+    table.set_vary(["phases.0.atoms.La.biso"], True)
+    table.set_tie("phases.0.atoms.B.biso",
+                  AffineTie(terms=(("phases.0.atoms.La.biso", 2.0),)))
+    table.entries[table._paths["phases.0.atoms.B.biso"]].value = 40.0
     structure, instrument = bounded_lab6(), Instrument.debye_scherrer(wavelength=0.4139)
-    with pytest.raises(ValueError, match=r"phases\.0\.atoms\.1\.biso=40.*"
-                                         r"\[0, 25\].*2·phases\.0\.atoms\.0\.biso"):
-        table.apply_to_models(structure, instrument)
+    table.apply_to_models(structure, instrument)
+    assert structure.phases[0].atoms[1].biso.value == 25.0
+    assert table.entries[table._paths["phases.0.atoms.B.biso"]].value == 40.0
+    before = {e.path: e.value for e in table.entries} | {"phases.0.atoms.B.biso": 0.5}
+    with pytest.raises(ValueError, match=r"phases\.0\.atoms\.B\.biso=40.*"
+                                         r"\[0, 25\].*2·phases\.0\.atoms\.La\.biso"):
+        table.refuse_past_limits(before)
 
 
-def test_the_tie_window_narrows_after_the_cell_window_not_before_it():
-    """Order between the four derived bounds, and it is load-bearing.
+def test_the_tie_window_narrows_after_the_strain_cap_not_before_it():
+    """Order between the three derived bounds, and it is load-bearing.
 
-    ``cell_window`` treats a **finite** stored side as a claim the caller made
-    and leaves it alone, applying its runaway default only where the side is
+    ``strain_cap_hi`` treats a **finite** stored side as a claim the caller
+    made and leaves it alone, applying its default only where the side is
     infinite.  A tie window handed to it first would look exactly like such a
-    claim — a finite bound nobody wrote — and would switch off the guard that
-    keeps an unsupported phase's cell from wandering.  Applied last it cannot:
-    the three defaults each read the stored bounds, and the intersection is
-    tighter than any of them.
+    claim — a finite bound nobody wrote — and would switch the cap off.
+    Applied last it cannot, and the intersection is tighter than either.
     """
     table = make_table()
-    table.set_vary(["phases.0.cell.a"], True)
-    table.add_parameter("synthetic.dep", 0.0, lo=0.0, hi=100.0)
+    table.set_vary(["phases.0.lor_strain"], True)
+    entry = table.entries[table._paths["phases.0.lor_strain"]]
+    entry.value = 50.0                          # past the cap, so it is armed
+    table.add_parameter("synthetic.dep", 50.0, lo=0.0, hi=100.0)
     table.set_tie("synthetic.dep",
-                  AffineTie(terms=(("phases.0.cell.a", 1.0),)))
-    table.freeze_cell_windows({0})              # the phase the data cannot see
+                  AffineTie(terms=(("phases.0.lor_strain", 1.0),)))
+    table.freeze_strain_cap(20.0)
     lo, hi = table.bounds()
-    k = table.free_paths.index("phases.0.cell.a")
-    a = table.entries[table._paths["phases.0.cell.a"]].value
-    # the cell window's own answer, not the tie's [0, 100] passed through
-    assert (lo[k], hi[k]) == cell_window("a", a, -np.inf, np.inf,
-                                         path="phases.0.cell.a")
-    assert (lo[k], hi[k]) != (0.0, 100.0)
+    k = table.free_paths.index("phases.0.lor_strain")
+    # the cap's own answer, not the tie's 100 passed through
+    assert hi[k] == strain_cap_hi("lor_strain", 50.0, np.inf, 20.0) < 100.0
 
 
 def test_a_mixed_sites_occupancies_bound_each_other():
@@ -503,11 +502,11 @@ def test_a_mixed_sites_occupancies_bound_each_other():
     the box the stage runs against.
     """
     table = make_table()
-    table.set_vary(["phases.0.atoms.0.occ"], True)
-    table.set_tie("phases.0.atoms.1.occ",
-                  AffineTie(terms=(("phases.0.atoms.0.occ", -1.0),), const=1.0))
+    table.set_vary(["phases.0.atoms.La.occ"], True)
+    table.set_tie("phases.0.atoms.B.occ",
+                  AffineTie(terms=(("phases.0.atoms.La.occ", -1.0),), const=1.0))
     lo, hi = table.bounds()
-    k = table.free_paths.index("phases.0.atoms.0.occ")
+    k = table.free_paths.index("phases.0.atoms.La.occ")
     assert (lo[k], hi[k]) == (0.0, 1.0)         # not occ's own [0, inf)
 
 

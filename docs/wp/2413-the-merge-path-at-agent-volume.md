@@ -1,6 +1,6 @@
 # WP-2413 — the merge path at agent volume
 
-Milestone: unscheduled · Status: 🔄 2026-12-22 — the nightly reds counted and five load-sensitive tests fixed; D1, D3 and D4 ruled and built; the stack trial waits on a shift
+Milestone: unscheduled · Status: 🔄 2026-12-28 — a ready PR can no longer pass on its draft's CI run; the stack trial waits on a shift
 Depends on: —
 Priority: P2 2026-12-22 — the merge path now limits how fast finished work reaches `main`
 
@@ -38,6 +38,14 @@ tier did catch defects in authors' own runs and, after merging, in the nightly.
 5. Scale the checking agents to the risk of the change. The blind check is part of the
    decision funnel, so it goes to the maintainer.
 
+### Inherited
+
+- **2026-12-24, from the issue triage in PR #2595: #2588, a pointer.**
+  `test_a_proposal_waits_for_a_running_fit_and_then_asks[auto]` (`tests/test_gui_agent_modes.py`)
+  fails when the proposal arrives after 0.3 s. Reproduced at `0b6208092` with the issue's 0.5 s
+  delay. Another shift is fixing it (its claim is `browser-flakes-and-nightly-dist`), and the issue
+  holds a suggested fix. Nothing to do here once that merges.
+
 ## Tasks
 
 - [x] Record the practice (`docs/practice.md` § Merging and testing at agent volume)
@@ -51,6 +59,8 @@ tier did catch defects in authors' own runs and, after merging, in the nightly.
       on 2026-12-22 (see the entry); then judge the trial on the next shifts' numbers
 - [x] The tests that fail under load: each one, its count, and its cause fixed or its timing
       taken out of the assertion. (Done 2026-12-22, second entry; one cause inferred)
+- [x] A ready PR whose tests never ran reads as mergeable (#2672, 2026-12-28): fixed in `ci.yml`
+      and `kernels.yml`, PR #2675
 - [x] Ideas 3 to 5 to the maintainer, with task 2's numbers (brought 2026-12-22, § Decisions)
 
 ## Decisions for the maintainer (brought and answered 2026-12-22)
@@ -100,6 +110,68 @@ Cutting the CI matrix: CI is free on a public repository and its jobs run in par
 ```
 
 ## Handover log
+
+### 2026-12-28 — a ready PR cannot pass on its draft's run
+
+A pull request could be merged without its tests having run, and GitHub showed nothing wrong. It
+happened when the author pushed and marked the PR ready within a few seconds, which is how a
+handover normally ends. Of the last 260 merged PRs, 13 were left in that state. Seven of them
+were merged with no test run on their tree. Two of the seven changed code. Both were covered by a
+green run on `main` within half an hour. Now such a PR runs its tests, and if a run is ever lost the
+merge stays blocked.
+
+*Cause.* `ci.yml` skipped the tests, and `ci-ok` with them, when the event said the PR was a
+draft. The event holds the state from the moment it was made. The push and the `gh pr ready` start
+two runs in one concurrency group, and GitHub does not guarantee their order ("Control workflow
+concurrency"). The push's run then cancelled the ready one, or was the only run made, as on #2672.
+Why GitHub made one run there is not known. A job skipped by an `if` reports success to branch
+protection ("Troubleshooting required status checks").
+
+*Done.* PR #2675.
+
+- In `ci.yml`, `changes` always runs. Where the event says draft, it asks the API whether the PR
+  still is one, and the tests follow that answer.
+- On a draft the closing job reports as "draft, tests not run". The required `ci-ok` is then
+  unreported, which GitHub documents as blocking the merge. Branch protection did not change.
+- `kernels.yml` skipped its wheel builds the same way, and now asks the API too. `gui.yml` has no
+  draft guard and runs on every push, so it never had the fault.
+- One test in `tests/test_workflow_hooks.py` refuses a job condition that reads the event's draft
+  flag, in any workflow. A sentence in `tests/CLAUDE.md` was replaced.
+
+*Measured.*
+
+- **The count**, over PRs merged 2026-12-17 to 12-28: the newest pull-request run on the merged
+  head was a draft's, on a PR that had been marked ready. #2672, #2617, #2613, #2586, #2580,
+  #2555, #2516, #2430, #2429, #2424, #2420, #2362, #2360. No suite before the merge: #2360 and
+  #2362 (code), #2613, #2430, #2429, #2424 and #2420 (planning files only). The other six had a
+  green run by hand, by a stack or by the planning tests. The scripts are `count.py` and
+  `classify.py` in `~/.cache/ghostshift/rietx/wp-2413/` (outside the repo, the Windows machine).
+- **On this PR.** The draft's run 52262978479 ran `lint` and two jobs of 14 s and 3 s. Push and
+  ready 2 s apart, twice: run 52263280907 was the push's, its event said draft, the API said not,
+  and all nine fast jobs started. Run 52263962657 was the ready one, and Kernels 52263962676
+  started its builds. A re-run of a push's stale run (52263959698) started the tests too. Each was
+  cancelled once the tests had started. The third try is the push that carries this entry.
+- The `scope` step's own script, run in Git Bash with a stub `gh`, gave the expected scope in
+  eight cases, a failed API call among them (it runs the tests).
+- *Tests* (Windows 11, `[dev]`, Python 3.12, merged with `origin/main` at `def28f0b0`): nine
+  files that read the workflows, hooks and planning set, `-m "not slow"`, 355 passed and 2
+  skipped. One test was added. Reader output unchanged.
+  No full suite: only workflows, one test and one rulebook line changed.
+
+*Settled by Claude* under GitHub's documentation and the sibling rule in `docs/rulings.md`: both
+halves in `ci.yml`, and the API read in `kernels.yml`. The alternatives were the draft flag in the
+concurrency group's key, a red `ci-ok` on every draft, and no draft guard. The `decision-check`
+agent picked the same two. Its searches had shown it part of the change, so the check was not
+fully blind. It asked that a ready event never be overruled by a lagging API answer, and that was
+adopted.
+
+*Review.* `/code-review high --fix` found nothing. It ran before the lagging-answer change, which
+the eight cases cover.
+
+*Gotchas.* A PR marked ready before this merges can still carry a draft's skipped `ci-ok` as
+passed until its next run. Read its jobs, or re-run it.
+
+*Next.* The stack trial still waits on a shift.
 
 ### 2026-12-22 (3rd session) — the slow suite moves behind the merge
 

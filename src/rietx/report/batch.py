@@ -135,10 +135,27 @@ def diagnostics_summary(results: Iterable[RefinementResult],
     rate, the warning rows a result carries per purpose, and the codes ranked
     by their share of the warnings (WP-2037).
 
+    Parameters
+    ----------
+    results
+        The results to count over, such as a list of :class:`RefinementResult`. A
+        ``SeriesResult`` counts as one result with its series diagnostics only, and a
+        joint result as one with every pattern's.
+    deliverable
+        The purpose the warnings are counted for, one of :data:`rietx.purposes.PURPOSES`
+        such as ``"qpa"``. ``None`` counts each code at the level it was raised at, and
+        the warnings per result for every purpose but ``"series"``.
+    levels
+        Per-code overrides, ``{code: "allow" | "warn" | "deny"}``, which replace the
+        audited level but never lower an error. ``None`` overrides nothing.
+
+    Notes
+    -----
     ``results`` is any iterable of objects carrying ``.diagnostics``, such as
     a list of :class:`~rietx.schemas.results.RefinementResult`.  A
     :class:`~rietx.schemas.sequential.SeriesResult` counts as one result, with
-    its own series rows.  ``deliverable`` and ``levels`` mean what they mean
+    its own series rows.  A joint result counts as one too, with the fit's own
+    rows and every pattern's, so its warnings are summed over its patterns.  ``deliverable`` and ``levels`` mean what they mean
     to ``summary()``, and an unknown deliverable, code or level word is
     refused the same way, even on an empty batch.  An ``allow`` or ``warn``
     that would lower an error is refused too, and
@@ -158,7 +175,9 @@ def diagnostics_summary(results: Iterable[RefinementResult],
     warnings: Counter[str] = Counter()
     refused: dict[str, str] = {}
     for result in batch:
-        rows = diagnostic_view(result.diagnostics, deliverable, levels)
+        found = [*result.diagnostics,
+                 *(d for p in getattr(result, "patterns", ()) for d in p.diagnostics)]
+        rows = diagnostic_view(found, deliverable, levels)
         for row in rows:
             by_level.setdefault(row.diagnostic.code, Counter())[row.level] += 1
             if row.refused is not None:

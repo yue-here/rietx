@@ -628,7 +628,7 @@ def test_lambdas_given_as_a_mapping_are_refused_as_one_value(door, lambdas):
 
 
 # every public entry point that reads λ through ``irreps._line_group``, and the
-# call its refusal names (``line_irreps`` is a convenience over the first)
+# call its refusal names: its own, the one the caller wrote
 LINE_DOORS = {
     "little_group_on_line": (
         "little_group_on_line",
@@ -637,7 +637,7 @@ LINE_DOORS = {
         "extended_little_group_on_line",
         lambda sg, q, lam: ir.extended_little_group_on_line(sg, q, lambdas=lam)),
     "line_irreps": (
-        "little_group_on_line",
+        "line_irreps",
         lambda sg, q, lam: inc.line_irreps(sg, q, lam)),
 }
 

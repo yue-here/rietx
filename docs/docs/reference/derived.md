@@ -1,8 +1,8 @@
 # Derived quantities
 
-This page gives the quantities a fit computes from its refined parameters: interatomic distances, angles and torsion angles, each phase's cell volume, each phase's crystallite size and microstrain in physical units, and the esd of a Pawley fit's background curve, each with its esd.
+This page gives the quantities a fit computes from its refined parameters: interatomic distances, angles and torsion angles, each phase's cell volume, each phase's crystallite size and microstrain in physical units, the summed intensity of each overlapping group of a Pawley fit, and that fit's background curve, each with its esd.
 
-All four are fields of the `RefinementResult` a fit returns.
+All are fields of the `RefinementResult` a fit returns.
 [The refinement result](result.md) gives the rest of the result.
 Each esd is propagated through the parameter covariance, as [Esds of derived quantities](../theory/esds.md#esds-of-derived-quantities) derives in equation {eq}`est-derived`.
 [About correlations and esds](../concepts/correlations.md#derived-quantities) explains why the whole covariance matters.
@@ -29,11 +29,20 @@ Past the slack a pair is still listed, as a contact, out to `GeometryTable.conta
 The guidelines ask for both kinds: "interatomic distances (both bonding and nonbonding) should be reasonable" {cite}`mccusker1999`.
 The slack and the search radius are conventions rather than physical constants, and the table records the values it used.
 
-Four limits write a note at fit close.
+Five limits write a note at fit close.
 Each atom keeps its 24 nearest contacts, and a note counts the contacts the cap dropped.
 Each atom keeps 36 torsions about the bonds it starts, and a note counts the torsions that cap dropped.
 A chain with a straight bond angle has no torsion, and a note counts those chains.
 At fit close a phase with more than 200 asymmetric-unit atoms is not searched, and a note names it; `rietx.geometry_table` lifts that cap.
+A phase has room for 4 800 bonds, 55 200 angles and 2 764 800 chains to search for torsions, which is what 24 bonds on each of 200 atoms make.
+A listing that needs more is left out, and a note that says "too many to list" counts it.
+Where the bonds need more, each atom keeps its 24 nearest.
+Where the neighbours alone outnumber the chains, the phase is not searched and lists nothing.
+An exported CIF repeats these notes in `_geom_special_details`.
+
+Read such a note as a question about the cell.
+No structure rietx is tested on comes near those numbers.
+A cell typed in nanometres does, because it packs 1000 times the atoms into each cubic ångström.
 
 A row's value is `GeometryDistance.distance` in ångströms, or `GeometryAngle.angle` in degrees.
 Each row names its atoms twice.
@@ -97,13 +106,15 @@ got.torsions[0].angle, got.torsions[0].stderr
 
 The answer has esds while the last fit's covariance is still live, which is from the end of `Refinement.fit` or `Refinement.run_stage` to the next edit.
 The esds come from the covariance the fit's parameter esds were read off, with the Bérar-Lelann factor already in it, so a row the table lists carries the same numbers in both.
-With no live fit, before one, after an edit or a checkout, the values are the current model's and every esd is `None`.
+After a checkout to a fitted node, the covariance is computed again at the node's values.
+With no live fit, before one or after an edit, the values are the current model's and every esd is `None`.
 The verb returns `None` in Le Bail and Pawley mode, as the result does.
 
 A distance prints on one line, such as `Ca1–O5  2.3898(50) Å  5_565` from the fluorapatite tutorial fit.
 
 Geometry is computed for a Rietveld fit only.
 In Le Bail and Pawley mode `RefinementResult.geometry` is `None`, because the dummy atom those modes require is not a structure to measure.
+For the same reason a phase that states a cell and no atoms has no rows beside Rietveld phases, and a note names it.
 The table is computed when the fit closes.
 The covariance it needs comes from the final Jacobian, and the Jacobian is not stored.
 
@@ -201,6 +212,30 @@ The refinement CIF writes the volume with this esd.
 `RefinementResult.cell_volumes` is `None` on a result that did not come from a fit.
 
 (pawley-background)=
+## Overlapping reflections of a Pawley fit
+
+A Pawley fit refines one intensity per reflection.
+Where reflections overlap, the data fix their summed intensity better than how it divides among them.
+`RefinementResult.overlap_groups` lists every group of reflections whose neighbours lie within half a peak width of each other, one `OverlapGroup` each.
+
+| Field | Holds |
+|---|---|
+| `OverlapGroup.hkl` | the reflections, one `[h, k, l]` each, or `[h, k, l, m]` for a satellite |
+| `OverlapGroup.phase_index` | which phase each belongs to, paired by index |
+| `OverlapGroup.intensity` | their summed intensity |
+| `OverlapGroup.stderr` | the esd of that sum, or `None` where the data do not determine it |
+
+The esd of the sum goes through the whole covariance.
+The members are negatively correlated, so their own esds added in quadrature overstate it.
+Whether a member's own intensity is good enough is for you to judge from its esd, in `ReflectionState.stderr`.
+A sum over two phases belongs to neither phase alone.
+
+Reflections whose d-spacings agree in every cell of the space group, such as cubic (3 3 3) and (5 1 1), are refined as one intensity.
+They are in `ReflectionState.merged_groups`, and in this list only where another reflection lies beside them.
+
+The list is empty where no reflections overlap, and `None` outside a Pawley fit.
+A joint fit has one list per pattern, on `PatternResult.overlap_groups`.
+
 ## The background of a Pawley fit
 
 In a Pawley fit every reflection's intensity is free and bounded at zero.
@@ -209,6 +244,7 @@ The background then falls while the high-angle intensities grow, and Rwp hardly 
 `RefinementResult.y_background_esd` shows how firmly the data fix the curve: the esd of `RefinementResult.y_background` at each channel, in counts.
 It is equation {eq}`est-background`, from the data rows alone and marginal over every other free parameter, the intensities included.
 [The background curve of a Pawley fit](../theory/esds.md#the-background-curve-of-a-pawley-fit) derives it.
+In the GUI it is [the band of the Background graph](#pawley-band).
 
 Read it against the observed intensity over the high-angle end of the range, where reflections crowd most:
 
@@ -245,6 +281,20 @@ Two failures pass it.
 An element is `None` where a direction the data do not fix reaches that channel, because such a channel's esd is undetermined, never small.
 The whole field is `None` outside a Pawley fit, on a joint fit, where no free parameter reaches the background, and where no covariance was computed.
 
+(pawley-band)=
+### Its band in the GUI
+
+On a Pawley fit the shaded band of the [Background graph](gui-guide.md#the-background) is this esd, times the number chosen at `Band`.
+On every other fit the band also counts a P-spline's stiffness as evidence.
+Around a background that has sunk under crowded peaks, such a band stays narrow, because the stiffness still holds the sunken curve steady.
+Where an element is `None` the band has a gap.
+
+Only a finished fit measures it, and the project does not store it.
+There is no band after a changed value, a hold, a new fit range or a cancelled fit, and none in a reopened project or at a step reopened from the History tab.
+Until the next Refine draws it, the graph's title line says `No band yet`.
+A term held but not yet applied takes the band away too, and releasing the term brings it back.
+A window that only watches draws none.
+
 ## Size and strain
 
 A refined profile width is a number of degrees, and a number of degrees does not transfer between instruments.
@@ -262,12 +312,10 @@ Each reads the four sample-broadening coefficients as the two quantities behind 
 | `MicrostructureTerm.value`, `MicrostructureTerm.esd` | the reading and its esd | `None` for a cause that `MicrostructureTerm.unavailable` names |
 | `MicrostructureTerm.lower`, `MicrostructureTerm.upper` | a one-sided 95 % bound, a size's `lower` or a strain's `upper` | set where the data cannot tell the width from zero, and printed in place of the value and esd; `None` where the width is measured or has no esd. [A width the data cannot tell from zero](#a-width-the-data-cannot-tell-from-zero) says when |
 | `MicrostructureTerm.path` | the parameter it came from | such as `phases.0.lor_size`, so the row joins `RefinementResult.parameters` and any diagnostic's `where` |
-| `PhaseMicrostructure.wavelength`, `PhaseMicrostructure.scherrer_k` | the two constants the size reading used | the source's longest declared line, and the Scherrer K, so a size can be rescaled to another convention |
+| `PhaseMicrostructure.wavelength`, `PhaseMicrostructure.scherrer_k` | the two constants the size reading used | the wavelength of the source's heaviest line (Kα1 of a doublet), and the Scherrer K, so a size can be rescaled to another convention |
 | `PhaseMicrostructure.size_agreement`, `PhaseMicrostructure.strain_agreement` | the Gaussian reading divided by the Lorentzian one | 1 means the two independent columns describe one specimen; `None` when either reading is absent or reads as a bound |
-| `PhaseMicrostructure.separable`, `PhaseMicrostructure.size_strain_collinearity` | whether size and strain are distinguishable over the range measured | read [Separating size from strain](#separating-size-from-strain) before quoting either number |
 
-`FitReport.microstructure` is a copy of the same list on the report, so a reader working from `Refinement.report()` need not go back to the result.
-The report adds one thing to its copy, the separability verdict.
+`FitReport.microstructure` is the same list on the report, so a reader working from `Refinement.report()` need not go back to the result.
 
 A coherent domain size is the length over which the lattice diffracts in phase.
 It is not a particle size and must not be reported as one.
@@ -281,17 +329,28 @@ Quote the size as an order of magnitude, with the K the row carries.
 ### Separating size from strain
 
 Over a short 2θ range 1/cosθ and tanθ are nearly the same curve, so a fit can trade a size against a strain with no change in Rwp.
-That is the Williamson-Hall problem, and it is why a size is reported with `PhaseMicrostructure.separable` beside it.
-The verdict is the width trend's own: `TrendAnalysis.separable` on the `"width"` observable, with `PhaseMicrostructure.size_strain_collinearity` carrying the correlation it was decided on.
-So the report holds one opinion about it.
+That is the Williamson-Hall problem.
+To quote both numbers, refine both, and read two things from the result:
 
-The report writes the verdict on its own copy, `FitReport.microstructure`.
-On `RefinementResult.microstructure` both fields stay `None`.
-On the report they are `None`, meaning no claim made, when Layer 1 abstained or no width trend was fitted.
+- the esds. With `lor_size` and `lor_strain` both free, each `MicrostructureTerm.esd` already includes the trade with the other. An esd that is a large part of its value says the pattern does not settle that number.
+- the correlation. `RefinementResult.identifiability.top_correlations` lists the strongest pairs, and a size against its strain is usually among them.
 
-Where it says `False`, quote neither number alone.
-Refining one of the pair and holding the other does not help, because the answer then depends on which one was held.
-Measuring over a wider range does.
+A number refined with the other held at zero has a small esd that means little, because it takes the other's broadening as its own.
+On calculated Mo Kα patterns with a planted size of 400 Å and a planted strain of 1.0 × 10<sup>−3</sup>, over three noise seeds:
+
+| Freed | 2θ range | Size (Å) | Strain (10<sup>−3</sup>) | Correlation |
+|---|---|---|---|---|
+| both | 5° to 42° | 397(3) to 400(3) | 0.95(3) to 0.99(3) | −0.91 |
+| both | 5° to 20° | 403(7) to 407(7) | 1.05(11) to 1.14(10) | −0.98 |
+| size alone | 5° to 42° | 328(1) | 0, held | |
+| strain alone | 5° to 42° | none, held | 6.1(1) | |
+
+The size refined alone is 18 % low, some 60 of its own esds.
+Where the esds are too large to use, measure over a wider 2θ range.
+
+The width misfit the fit left over is a separate question.
+The report fits what remains with one 1/cosθ curve and one tanθ curve, and gives the answer as the `"width"` entry of `FitReport.trends` ([Trends across regions](report.md#trends-across-regions)).
+Where one curve explains the remainder much better than the other, it points to the term to free next.
 
 ### Esds and absent readings
 

@@ -173,6 +173,17 @@ row, evidence only, any retier going to WP-2017; and, accepted 2026-11-17, the g
 
 ### Inherited
 
+- **2026-12-22, from WP-1955 (closing): the closing-stage xfail is this WP's mechanism.**
+  `tests/test_window_domain.py::test_the_closing_stage_meets_the_bar[lab6]` fails by 0.55 plain esd
+  on `u` (Windows, `[dev]`, 2026-12-19). WP-1955 had blamed the finite-difference width column at the
+  floor. An exact column leaves the gap at 0.553 against 0.555. The closing answer leaves two used
+  reflections at Γ_G² = −0.6 ε. The polish the test compares with drops their rows as violated and
+  takes them to −2.7e4 ε, χ² 3.5577 → 3.5489 (0.25 %), `u` −5.055e-4 → −5.431e-4. Further polishes
+  move nothing. That is the row kept or dropped of § Findings, so task 2's ruling decides this test
+  too. Its reason now cites this WP. The comment on `schemas/plan.py`'s `CLOSING_WINDOW_TOL`, two
+  `_audit.py` rows and a `tests/validation_matrix.py` note still say 0.908 esd from the clamp and cite
+  WP-1955. Correct them with that ruling.
+
 - **2026-12-22, from the issue triage: #2473, points the LM width rows do not hold.**
   mustachefeeling reports two gaps in `least_squares.gaussian_width_inequalities`, the rows that
   keep Γ_G² at or above ε = 1e-8 deg² inside the default solver's step. Both are stated in its
@@ -205,7 +216,8 @@ row, evidence only, any retier going to WP-2017; and, accepted 2026-11-17, the g
   reports a slope there that the clamped model does not have, which is WP-1955's. Zeroing that
   slope makes the fit converge and leaves the reflection under the floor. Moving the rows with
   the cell would keep the reflection out and leave the slope wrong for any stage that starts
-  there. Priority unchanged: the warning fires in every case seen.
+  there. *Decided 2026-12-22 (Yue, PR #2397 closed):* the slope stays as it is on main, since zeroing it
+  cost series their restarts (WP-1955, that day's fourth entry). Priority unchanged: the warning fires in every case seen.
 
 ## Tasks
 

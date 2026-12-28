@@ -44,6 +44,20 @@ export function readNumberFormat(value: unknown): NumberFormat {
   return NUMBER_FORMATS.some(([f]) => f === value) ? (value as NumberFormat) : "sci";
 }
 
+/** Whether an attached agent may read what is on screen (WP-2401): yes until
+ *  the person says no. Anything stored but `true` is no, as the server reads it. */
+export function readAgentView(value: unknown): boolean {
+  return value === undefined || value === true;
+}
+
+/** The History tab's view (WP-2417), kept with the person's settings. */
+export type HistoryView = "timeline" | "graph" | "table";
+export const HISTORY_VIEW_KEY = "history_view";
+
+export function readHistoryView(value: unknown): HistoryView {
+  return value === "graph" || value === "table" ? value : "timeline";
+}
+
 /** Stamp the density where `next.css` reads it. */
 export function applyDensity(density: Density, root: HTMLElement): void {
   root.dataset.density = density;

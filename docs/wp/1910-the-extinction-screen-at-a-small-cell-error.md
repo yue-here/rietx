@@ -1,9 +1,9 @@
 # WP-1910 — the extinction screen at a small cell error, and the other centring
 
-Milestone: unscheduled · Status: 🔄 2026-11-01 — the default flip and the gate (PR #939), the margin scan's rows and the PNGs (PR #1178) and the gate's texts and real-family assertions (PR #1170, `3defa3b6`, #939's follow-ups) merged; open: the second screen ruled for the default's confident misses, the contract's prose, point 2, the skill recipe
+Milestone: unscheduled · Status: 🔄 2026-12-28 — the margin per pattern is in the manual and the docstring, and the skill's recipe states the contract; open, all with Mike: the default's wrong class on corundum at ×0.993 and ×0.985 (found 2026-12-28), a refutation limit that allows for the count of positions (his session builds it), and point 2
 Track: What fires, and what stays silent
 Depends on: —
-Priority: P2 2026-10-26 — a silent wrong answer on a path few fits run: with the default cell refinement, certified corundum's class hangs on one forbidden position read at 2.8-3.1 σ against a 3 σ bar (#1172), and the margin scan, point 2 and the skill recipe remain
+Priority: P3 2026-12-28 — the default names a wrong class on a path few runs take (the P2 row), down a rung because every open item waits on Mike
 
 ## Goal
 
@@ -327,11 +327,11 @@ and is not proposed here. No code is ported.
 
 ## Tasks
 
-- [ ] A failing row: the corundum fixture at ×1.0008 refutes `R - c -` today.
+- [x] A failing row: the corundum fixture at ×1.0008 refutes `R - c -` today.
       Add the margin both ways at finer steps, and the same scan on FAP
       (`P 63 - -`) and the synthetic monoclinic, so the contract quotes a
-      margin per pattern, not one number. *Rows pinned by PR #1178; the
-      contract's prose waits for #1170 and #1140.*
+      margin per pattern, not one number. *Rows pinned by PR #1178; margins
+      re-measured and written 2026-12-28 (entry of that day).*
 - [x] Maintainer decision on point 1, recorded here: document only; refine
       the cell in the shared fit; a caution (code name settled at review);
       or a combination. *Decided 2026-10-06 on PR #747: document the
@@ -339,6 +339,18 @@ and is not proposed here. No code is ported.
       the caution is not decided.*
 - [x] Land it. If the shared fit changes, the FAP, NAC and corundum rows of
       `tests/test_extinction_symbol.py` must keep their classes.
+- [x] High counts: the class fits end in a closing stage, so a neighbour's
+      tail past the 2 % cut no longer refutes the true class.
+- [x] The answers on that default at 1.4 to 4 times the time, on a strong line in
+      a window a tail fills, and on 3σ over many positions. Answered by Mike's
+      session on 2026-12-25; the handover log of 2026-12-26 has them.
+- [ ] A refutation limit that allows for how many positions are asked. Mike's
+      session builds it.
+- [ ] Mike's decision on the default's wrong class on corundum, found 2026-12-28.
+      Handed the cell 0.675-0.725 % or 1.5 % too short, the default returns
+      `R - - -` from `best_or_none()`. The cell-free fit ends 1.8 % or 5.7 % short in
+      a, and `reference_rwp_net` reads 0.677-0.705 under the 0.707 bound. The
+      entry of 2026-12-28 has the options. No row pins it.
 - [ ] Mike's decision on point 2 (indexing calls are his since the
       2026-12-15 ruling in `docs/rulings.md`; re-routed by the 2026-12-20
       issue triage): a new caveat or screen diagnostic for a centring twin in
@@ -346,11 +358,13 @@ and is not proposed here. No code is ported.
       to name a centring. Then land it.
 - [x] Manual Part 1, § The extinction symbol: the contract, and the corundum
       numbers re-measured.
-- [ ] Skill: `references/diagnostics-indexing.md`'s recipe screens the
+- [x] Skill: `references/diagnostics-indexing.md`'s recipe screens the
       Le Bail-refined cell (or states the contract), inside
-      `tests/skill_caps.py`'s budget; a diagnostic code adds its row.
+      `tests/skill_caps.py`'s budget; a diagnostic code adds its row. *It states
+      the contract: the screen's default refines the cell first.*
 - [x] Tests, with obs/calc/diff PNGs to `tests/output/`. *PR #1178.*
-- [ ] The default's confident misses (PR #1178's four strict xfails). *Ruled
+- [x] The default's confident misses (PR #1178's four strict xfails). *Out of date
+      2026-12-25, not built: WP-2076 cured all four.* *Ruled
       2026-10-26: (c).* Screen again at the prefit's cell, held, from the
       declared instrument, and report a finding when the two return different
       decisive classes; a held screen with no decisive class is recorded, not
@@ -386,6 +400,92 @@ are out of its reach.
 
 ## Handover log
 
+- **2026-12-28** (ghostshift runner, branch `wp1910-margin-per-pattern`, PR #2674) — The manual now says how wrong
+  a cell may be before the extinction screen loses the true class. It gives the answer per pattern, in ppm and
+  as the peak shift that means. The scan also found that the default can still name a wrong class with nothing to
+  warn the user, on corundum at two cell errors near 1 %. That is Mike's to decide.
+  - *Measured* (Windows x86-64, `[dev]`, compiled tier, steps of 50 to 250 ppm, a, b and c scaled together; 34 edge and
+    centre points re-run after merging `25be9094e`, none moved). Range over which the true class ranks first, unrefuted, in ppm:
+
+    | pattern | cell held | default | FWHM at the top of the range |
+    |---|---|---|---|
+    | synthetic P 2₁/c | −550 to +1700 | −2800 to +2600 | 0.065° at 70° |
+    | FAP | −6250 to +3000 | −5750 to +7000 | 0.11° at 90° |
+    | corundum | −5100 to +8500 | −5000 to +14250 | 0.22° at 90° |
+
+    FAP's `best_or_none()` is `None` throughout, the right cell included, on its one testable line.
+  - *Past the edges.* The synthetic held at −600 to −2800 and at +1750 to +2600 returns a wrong class. So do corundum
+    held at −9750 to −10500 and FAP held at −10000.
+  - *The finding on the default.* Corundum handed at −6750, −7000, −7250 and −15000 ppm returns `R - - -`, whose members
+    exclude `R -3 c`. The status is `converged`, and the only codes are `EXTINCTION_GROUPS_NOT_SEPARABLE` and
+    `LAUE_CLASS_NOT_SEPARABLE`, both `info`. What a reader could notice is `profile_rwp` 0.60-0.62, where a right cell reads
+    0.134, and `screen.cell` 1.8 % or 5.7 % short in a. The neighbours at −6500, −7500 and −14750 abstain or are right.
+    So WP-2076 cured the four misses that were pinned and not the class of them. Options, none tried: leave it
+    documented; move the gate's bound; report how far the cell-free fit moved the cell; start that fit again
+    from another cell when its fit is poor. PR #2667's `ExtinctionScreen.unmatched_observed` may show it, not measured.
+  - *Every pinned row holds.* Four rows were added inside the new edges, none for the wrong class.
+  - *Corrected.* The manual and the docstring said that corundum held at ×1.0012 returns `R - - -`. That stopped being
+    true with WP-2076. The gate's text said that a cell out of reach lands on an abstention; it now says usually.
+  - *The skill.* The recipe screens the indexed cell and says that the screen refines it first. Handing over the
+    recipe's own refined cell was the alternative. It repeats what the default does.
+  - *Review.* `/code-review high --fix` found the gate's sentence and that corundum's zero is the SRM 676a cell, which the
+    specimen is not. Both are fixed.
+  - *Not run:* the fast suite, the full suite and `test_acceptance_indexing.py`. The change is a docstring, prose and
+    four test parameters.
+  - *Next:* Mike's answer on the default, then his two older items above. The scan is `tests/test_extinction_margin._screen`
+    over a list of factors.
+
+- **2026-12-26** (ghostshift runner, branch `mike-repairs-1226`) — The two questions of the entry below were
+  answered by Mike's session on 2026-12-25, on [PR #2649](https://github.com/yue-here/rietx/pull/2649).
+  - *The closing stage stays the default.* The absence test reads the tails, so the 2 % cut is an error in the
+    answer. On 35 measured patterns with a known space group, no answer changed at the default settings. With the
+    cell held within 0.25 %, the true class was refuted in 64 of 107 runs, where it was 74. These are that session's runs.
+  - *A line in a filled window becomes a number.* `ExtinctionCandidate.filled_residual_sigma` is the class's
+    largest residual, in σ, over the windows its own fit fills. It is signed, enters no score and refutes nothing, and
+    the screen does not abstain on it. On synthetic PbSO₄ at 10⁵ counts, the leading class `P c - a` reads 590 and the
+    true class 3.0. A line over 3σ also stands against the true class in 9 of the 35 patterns.
+  - *Not built here.* Mike's session builds the refutation limit that allows for how many positions are asked.
+    It also names two ideas for an issue of their own, measured against each other: the residual over the
+    reference fit's GoF, and #726's local baseline.
+  - *Open:* the field's name, which is in Mike's area.
+
+- **2026-12-25, second entry.** The class fits end in a closing stage, so high counts no longer refute the
+  true class. The fix is Claude's proposal and is not merged. Mike decides it, since it changes a default.
+  - *The defect.* On synthetic PbSO₄ at its true cell and instrument, 10⁵ counts at the strongest channel gave a
+    wrong class in 5 of 15 runs. The class fits stopped each peak where 2 % of its area was left. A
+    neighbour's tail past the cut was missing from the model, so `_model_is_quiet` passed the window and
+    the tail refuted the true class.
+  - *The change.* `_screen_plan` now has `closing_window_tol=CLOSING_WINDOW_TOL` (0.1 % of the area). It
+    reverses a WP-2002 choice of Claude's, which left the stage out because a screen returns no refined
+    value.
+  - *The map.* Ten structures, two wavelengths, 10⁴ to 10⁶ counts, data drawn with uncut tails. Over the
+    207 rows run both ways, right / None / wrong went from 79 / 103 / 25 to 86 / 116 / 5, and the true class was
+    refuted in 65 rows before and 5 after. No right answer was lost. What stays wrong is a chance 3σ
+    hit at 10⁴ counts, or an axial tail the declared instrument lacks.
+  - *Built and taken out.* A window a neighbour's tail fills is never read, so a class forbidding a line seen
+    at 598σ is not refuted. Reading it against twice the tail gave 2 more right answers. It also refuted the true class of
+    corundum at ×0.995 and ×0.9975 and of the synthetic P 2₁/c at ×1.0004 to ×1.0012 with the cell held,
+    where the screen had been right. This WP's non-goal on the absence test stands.
+  - *The cost.* A screen takes 1.4 to 4 times as long. The lab PbSO₄ pattern went from 119 s to 470 s on a busy
+    Windows desktop.
+  - *Re-pinned.* The lab PbSO₄ rows, the guide's ΔBIC column and the manual's corundum numbers. The corundum
+    class keeps its place at ΔBIC −30.7 on four testable lines, where it had −45.8 on six.
+  - *Checked.* The `decision-check` agent first picked both changes, then the closing stage alone once it had the
+    held-cell rows. The `generality-review` agent kept `CLOSING_WINDOW_TOL` at tier 1.
+  - *Next:* Mike's answer on the default and its cost, then on the two gaps above: a filled window, and 3σ asked
+    of up to 60 positions at once.
+
+- **2026-12-25** — The last code task here is out of date, and nothing was built for it. It asked for a
+  second screen at a held cell, because the default screen named a wrong class with confidence on
+  four rows of the margin scan. WP-2076 (closed 2026-11-29) cured the cause. Its compared fits are
+  Pawley, and a class is scored on its testable forbidden lines only. All four rows now return the
+  true class or abstain, and they run as plain rows
+  (`tests/test_extinction_margin.py::test_the_default_never_returns_a_wrong_class_confidently`). No
+  `xfail` is left in that file. This entry read the tests and did not re-run the scan.
+  - *Next:* point 2, the centring twin, waits on Mike. The task was ruled for on 2026-10-26, so he may
+    also reopen it. The contract's margin per pattern and the skill recipe are prose. The skill's
+    `EXTINCTION_FORBIDDEN_INTENSITY` row already says that a held cell can refute the true class and that the
+    default refines it first.
 - **2026-10-05** — created, from the 2026-10-05 issue triage (issue #726).
   Checked against the tree at 32ef5a6: on the suite's corundum fixture the
   certified class survives to ×1.0004 and is refuted from ×1.0006, and a P

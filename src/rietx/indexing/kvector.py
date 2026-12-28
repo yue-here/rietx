@@ -67,11 +67,12 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from fractions import Fraction
 from functools import lru_cache
-from typing import Literal
+from typing import Literal, get_args
 
 import gemmi
 import numpy as np
 
+from .._nearmiss import check_choice
 from ..crystallography.lattice import direct_metric_tensor
 from ..crystallography.representation.irreps import (
     K_MAX_DENOMINATOR,
@@ -83,6 +84,8 @@ from ..crystallography.representation.irreps import (
     star,
 )
 from ..crystallography.satellites import (
+    _ORDERS,
+    _check_code_width,
     format_kvector,
     lattice_two_theta,
     reciprocal_lattice_mask,
@@ -464,7 +467,7 @@ def kgrid_strata(space_group, *, denominator: int) -> tuple[KStratum, ...]:
     if n > K_MAX_DENOMINATOR:
         raise ValueError(
             f"denominator {n} exceeds K_MAX_DENOMINATOR = {K_MAX_DENOMINATOR}, the "
-            "largest a commensurate k is read with; a finer search is a real-k search")
+            "finest grid this search takes; a finer search is a real-k search")
     sg = space_group if isinstance(space_group, gemmi.SpaceGroup) else get_spacegroup(str(space_group))
     return _kgrid_strata(sg.xhm(), n)
 
@@ -761,7 +764,7 @@ def score_kvector(peaks, parent: KParent, k, *, radius: float, band_deg: float,
     N_poss up to Q_N).  The local band, the covered measure in place of a line
     count and the Poisson-binomial tail are ours (issue #795).  The band
     half-width has no default: 5° is the value measured on synthetic CW-neutron
-    patterns (Pnma, λ 2.41 Å), untested beyond them.
+    patterns of three cells (Pnma, R-3c and P2₁/c, λ 2.41 Å), untested beyond them.
 
     ``harmonics`` names the satellite orders the hypothesis includes; ``(1,)``
     is the definition of a first-order hypothesis.  ``(2,)`` or ``(3,)``
@@ -803,6 +806,11 @@ def score_kvector(peaks, parent: KParent, k, *, radius: float, band_deg: float,
         raise ValueError(f"k = {format_kvector(kk)} is a reciprocal-lattice vector "
                          "(k = 0): its satellites are the nuclear lines")
     lo, hi = parent_.two_theta_min, parent_.two_theta_max
+    lat = _lattice(parent_.space_group)
+    for m in orders:                       # the check satellite_d_spacings makes, by this name
+        _check_code_width(sg, parent_.cell, parent_.wavelength, hi,
+                          _reduced(lat, tuple(m * c for c in kk)),  # type: ignore[arg-type]
+                          _ORDERS, caller="score_kvector", names="k")
     pairs, allowed = _scoring_exclusions(exclude, tt, lo, hi)
     pos = _positions(parent_, [kk], orders)[0]
     matched, p, n, big_p, score = _score_rows(_windows([pos], r, lo, hi), tt, lo, hi, band,
@@ -917,8 +925,16 @@ def _grid_step(strata: Sequence[KStratum], searched: Sequence[str],
     return max(s.grid_step for s in ([s for s in strata if s.name in scored] or strata))
 
 
-def _expired(budget) -> bool:
-    return budget is not None and bool(budget.expired())
+def _expired(budget, n_scored: int = 0) -> bool:
+    if budget is None:
+        return False
+    cap = getattr(budget, "max_k", None)
+    return (cap is not None and n_scored >= cap) or bool(budget.expired())
+
+
+def _budget_seconds(budget) -> float | None:
+    seconds = None if budget is None else getattr(budget, "seconds", None)
+    return None if seconds is None else float(seconds)
 
 
 # --------------------------------------------------------------------------
@@ -1033,7 +1049,10 @@ def score_kgrid(peaks, parent: KParent, strata, *, radius: float, band_deg: floa
     the deadline adds no block size of its own); ``None`` sets no cap.  A
     budget that expires stops the search at the next block boundary, so a
     deadline also bounds a stratum of tens of thousands of k, overshooting it
-    by at most one block's scoring.  A stratum stopped part-way is reported in
+    by at most one block's scoring.  A budget carrying ``max_k`` (the
+    k-search's evaluation count) also stops at the first block boundary at
+    which that many k have been scored: a count, so one input stops at the same
+    k on any machine and under any load.  A stratum stopped part-way is reported in
     ``strata_cut`` with the points it scored, ``strata_left`` names every
     stratum not started, as ``INDEX_BUDGET_EXHAUSTED`` does for a cell search,
     and ``coverage`` says both in words.  With no cut the rows are those of an
@@ -1056,7 +1075,7 @@ def score_kgrid(peaks, parent: KParent, strata, *, radius: float, band_deg: floa
     for i, st in enumerate(strata_):
         pos = None
         for c in range(0, st.n_points, _CHUNK):
-            if _expired(budget):
+            if _expired(budget, len(rows)):
                 if c:
                     cut.append((st.name, c, st.n_points))
                     left.extend(s.name for s in strata_[i + 1:])
@@ -1084,7 +1103,7 @@ def score_kgrid(peaks, parent: KParent, strata, *, radius: float, band_deg: floa
         denominators=tuple(s.denominator for s in strata_ if s.name in set(searched)),
         strata_searched=tuple(searched), strata_cut=tuple(cut), strata_left=tuple(left),
         coverage=_coverage(strata_, searched, left, cut),
-        budget_seconds=None if budget is None else float(budget.seconds),
+        budget_seconds=_budget_seconds(budget),
         budget_expired=bool(left or cut), elapsed_seconds=time.perf_counter() - t0)
 
 
@@ -1146,9 +1165,8 @@ class KNull:
                 f"grid step {self.grid_step:.4g}; {self.coverage})")
 
 
-def _exclude_windows(exclude, lo: float, hi: float) -> tuple[tuple[tuple[float, float], ...], np.ndarray]:
-    """The exclusion windows as (centre, half-width) pairs, and the allowed
-    intervals of [lo, hi] they leave, as an (m, 2) array."""
+def _exclude_pairs(exclude) -> tuple[tuple[float, float], ...]:
+    """The exclusion windows as (centre, half-width) pairs, checked."""
     arr = np.asarray(exclude, dtype=np.float64)
     if arr.size == 0:
         arr = arr.reshape(0, 2)
@@ -1156,7 +1174,13 @@ def _exclude_windows(exclude, lo: float, hi: float) -> tuple[tuple[tuple[float, 
         raise ValueError("exclude must be (centre, half_width) pairs in ° 2θ")
     if (arr[:, 1] < 0).any():
         raise ValueError("an exclusion half-width is negative")
-    pairs = tuple((float(c), float(h)) for c, h in arr)
+    return tuple((float(c), float(h)) for c, h in arr)
+
+
+def _exclude_windows(exclude, lo: float, hi: float) -> tuple[tuple[tuple[float, float], ...], np.ndarray]:
+    """The exclusion windows as (centre, half-width) pairs, and the allowed
+    intervals of [lo, hi] they leave, as an (m, 2) array."""
+    pairs = _exclude_pairs(exclude)
     ivs = sorted((c - h, c + h) for c, h in pairs)
     allowed, cur = [], lo
     for a, b in ivs:
@@ -1333,8 +1357,9 @@ def kgrid_bound(scores: KGridScores, *, alpha: float, weighting: Weighting) -> K
     **The guarantee.**  Every row's P is a valid p-value under the local null
     :func:`score_kvector` writes out (peaks independent, each uniform on the
     allowed part of its band), so P(P_k ≤ t) ≤ t for each k scored.  Boole's
-    inequality, P(A₁ ∪ … ∪ A_N) ≤ Σ P(Aⱼ) for any events (the Bonferroni
-    correction), bounds the chance that *any* k reaches its stratum's
+    inequality, P(A₁ ∪ … ∪ A_N) ≤ Σ P(Aⱼ) for any events (Boole, G. (1854),
+    *An Investigation of the Laws of Thought* (London: Walton and Maberly); in
+    multiple testing, the Bonferroni correction), bounds the chance that *any* k reaches its stratum's
     threshold: with n_s k scored in stratum s and thresholds
     log₁₀(n_s / (wₛ·α)),
 
@@ -1376,9 +1401,7 @@ def kgrid_bound(scores: KGridScores, *, alpha: float, weighting: Weighting) -> K
     a = float(alpha)
     if not 0.0 < a < 1.0:
         raise ValueError(f"alpha must lie in (0, 1), got {alpha!r}")
-    if weighting not in ("flat", "stratum"):
-        raise ValueError(f"weighting must be 'flat' (wₛ = n_s/N) or 'stratum' (wₛ = 1/S), "
-                         f"got {weighting!r}")
+    check_choice("weighting", weighting, get_args(Weighting))
     counts: dict[str, int] = {}
     for row in scores.rows:
         counts[row.stratum] = counts.get(row.stratum, 0) + 1

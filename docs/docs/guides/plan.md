@@ -9,6 +9,7 @@ Each stage frees the parameters it names and keeps every parameter earlier stage
 ## Add a stage at the end
 
 `mccusker_default` frees the scale, background, zero shift, lattice parameters and peak widths, and never the atoms.
+On a flat plate in reflection it frees the specimen displacement in place of the zero shift.
 This fit appends a stage that frees every atom's Biso, on the GSAS-II tutorial fluorapatite pattern that ships with rietx:
 
 ```{literalinclude} ../../../examples/guides/plan.py
@@ -124,14 +125,14 @@ Free an intensity correction late, or it takes intensity that belongs to the str
 
 ## Use a preset by name
 
-`fit` also takes a preset's name, as `plan="lab_calibrate"`.
+`fit` also takes a preset's name, as `plan="instrument_calibrate"`.
 `PLAN_INFO` maps each name to its title, description, fit modes and when to use it, so a program can offer the choice without its own list:
 
 ```python
 import rietx as rx
 
-info = rx.PLAN_INFO["lab_calibrate"]
-assert info.title == "Lab: calibrate on a standard"
+info = rx.PLAN_INFO["instrument_calibrate"]
+assert info.title == "Calibrate the instrument on a standard"
 assert set(rx.PLAN_INFO) >= {"mccusker_default", "mccusker_structural", "profile_only"}
 ```
 

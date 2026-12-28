@@ -8,19 +8,25 @@ over a dict.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator, Sequence
+import re
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from contextlib import contextmanager, nullcontext
+from contextvars import ContextVar
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from .. import _writer
-from .._nearmiss import check_choice
+from .. import _atom_paths, _writer
+from .._atom_paths import SEGMENT
+from .._nearmiss import check_choice, did_you_mean
 from ..crystallography.twins import (
     carry_action_constraints,
     carry_state_constraints,
+    labels_renamed,
+    matched_labels,
     merge_site_twins,
     numbering_moves,
+    renamed_labels,
 )
 from ..schemas.common import SCHEMA_VERSION, Diagnostic
 from ..schemas.history import (
@@ -34,13 +40,17 @@ from ..schemas.history import (
     TreeHeader,
 )
 from ..schemas.migrate import (
+    LABEL_PATHS_SINCE,
     UNSTAMPED_SCHEMA,
+    AtomNumbering,
     declared_range_repairs,
     newest_declared_since,
+    respelled,
     restore_declared_ranges,
     schema_key,
 )
 from ..schemas.pattern import PatternData
+from ..schemas.structure import Phase
 from .store import (
     LogEnd,
     append_record,
@@ -54,10 +64,116 @@ from .store import (
 
 HEAD = "head"
 
+#: The steps that put another model in place of the one before, so that nothing
+#: a fit said of its values reaches past them.  A site an edit leaves alone keeps
+#: the count its fit used (``refine._fitted_sites``, WP-2418).
+NEW_MODEL_KINDS = ("edit_model", "merge")
+
 #: The ``HistoryNode.notes`` key that says which steps one ``fit`` or
 #: ``run_stage`` call made: the id of the call's first step (WP-2398).  Nothing
 #: else in a step says it.
 CALL_NOTE = "call"
+#: The marks on a step whose structure or instrument was read from a file, each
+#: holding the file's name.  The step's diagnostics are what the reader said.
+#: An empty name ends an earlier file's list: the model came from no file.
+STRUCTURE_FILE_NOTE = "structure_file"
+INSTRUMENT_FILE_NOTE = "instrument_file"
+#: The files one step read: for each of the two marks, a name and the reader's list.
+FilesRead = dict[str, tuple[str, list[Diagnostic]]]
+_FILES_READ: ContextVar[FilesRead] = ContextVar("_FILES_READ")
+
+
+@contextmanager
+def model_read_from(read: FilesRead) -> Iterator[None]:
+    """The step committed inside takes its model from the files in ``read``.
+
+    A file's name goes in the step's notes and what its reader said in the
+    step's diagnostics.  Every step already has both fields, so nothing stored
+    changes shape.  Said around the call and not to it, since the call is a
+    caller's own verb (``Project.create``, ``Refinement.edit``) and the GUI
+    alone reads the model's files.
+    """
+    token = _FILES_READ.set(read)
+    try:
+        yield
+    finally:
+        _FILES_READ.reset(token)
+
+
+_PHASE_PATH = re.compile(rf"^phases\.(\d+)(?:\.atoms\.({SEGMENT}))?")
+
+
+def _rows_now(rows: list[Diagnostic], then, now) -> list[Diagnostic]:
+    """``rows`` with each path at its phase's present index and its atom's present label.
+
+    A phase is followed by name and an atom by its label within the phase.  A
+    renamed one stands where it stood.  A phase of another name that shares no
+    atom label with the old one is another phase, such as an indexed cell
+    adopted in its place.  A row whose phases or atoms have all been removed
+    is dropped, and so is one about phases of one name once any of them goes.
+    An assignment a suggestion spells out (``structure.phases[0].atoms[1]``) is
+    renumbered with them, and the suggestion is left out once a phase or an atom
+    it names is gone.
+    """
+    was, names = [p.name for p in then.phases], [p.name for p in now.phases]
+    had = [[a.label for a in p.atoms] for p in then.phases]
+    has = [[a.label for a in p.atoms] for p in now.phases]
+
+    def phase_now(i: int) -> int | None:
+        at = [k for k, name in enumerate(names) if name == was[i]]
+        if at:
+            # two files can name their phases alike: paired in order, and
+            # where one of them is gone the names do not say which
+            return at[was[:i].count(was[i])] if len(at) >= was.count(was[i]) else None
+        renamed = (i < len(names) and names[i] not in was
+                   and not set(had[i]).isdisjoint(has[i]))
+        return i if renamed else None
+
+    def atom_now(old: list[str], new: list[str], label: str) -> str | None:
+        if label in new:
+            return label
+        now = new[old.index(label)] if len(new) == len(old) else label
+        return None if now in old else now
+
+    def path_now(path: str) -> str | None:
+        m = _PHASE_PATH.match(path)
+        if m is None:
+            return path
+        i = int(m[1])
+        k = phase_now(i)
+        if k is None:
+            return None
+        if m[2] is None:
+            return f"phases.{k}{path[m.end():]}"
+        label = atom_now(had[i], has[k], m[2])
+        return None if label is None else _atom_paths.base(k, [label], 0) + path[m.end():]
+
+    def advice_now(text: str | None) -> str | None:
+        # a reader's row is about one phase, so its assignments are too
+        m = re.search(r"\bstructure\.phases\[(\d+)\]", text or "")
+        if m is None:
+            return text
+        i = int(m[1])
+        k = phase_now(i) if i < len(was) else None
+        if k is None:
+            return None
+        at: dict[str, int] = {}
+        for j in re.findall(r"\batoms\[(\d+)\]", text):
+            label = atom_now(had[i], has[k], had[i][int(j)]) if int(j) < len(had[i]) else None
+            if label is None:
+                return None
+            at[j] = has[k].index(label)
+        text = re.sub(r"\batoms\[(\d+)\]", lambda m: f"atoms[{at[m[1]]}]", text)
+        return re.sub(r"\bstructure\.phases\[\d+\]", f"structure.phases[{k}]", text)
+
+    out = []
+    for d in rows:
+        where = [w for w in map(path_now, d.where) if w is not None]
+        if where or not d.where:
+            out.append(d.model_copy(update={
+                "where": where, "suggestion": advice_now(d.suggestion)}))
+    return out
+
 
 def _utcnow() -> str:
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -192,17 +308,168 @@ def _merge_stored_twins(pending: Sequence[Any]) -> list[Diagnostic]:
     return out
 
 
+def _parent_first(steps: Sequence[HistoryNode]) -> list[HistoryNode]:
+    """``steps`` with each after its first parent, which a clashing log can hold later."""
+    by_id = {node.id: node for node in steps}
+    done: dict[str, HistoryNode] = {}
+    for node in steps:
+        line = []
+        while node is not None and node.id not in done and node not in line:
+            line.append(node)
+            node = by_id.get(node.parents[0]) if node.parents else None
+        done.update((n.id, n) for n in reversed(line))
+    return list(done.values())
+
+
+def _labels_of(phase: Phase, parent: tuple[list[str], list[str]] | None,
+               ) -> tuple[list[str], list[str]]:
+    """A stored phase's atom labels, as its log holds them and as they are read.
+
+    A label a phase now refuses is renamed (:func:`~.crystallography.twins.
+    renamed_labels`; Yue's ruling of 2026-12-11).  An atom the ``parent`` step's
+    phase holds takes the name it was given there, so one atom keeps one name
+    down a history.
+    """
+    held = [a.label for a in phase.atoms]
+    for k, old, _ in phase._labels_from_indices:
+        held[k] = old
+    read = list(held)
+    for k, _, new in renamed_labels(held, [a.species for a in phase.atoms]):
+        read[k] = new
+    if parent is not None and read != held:
+        given = dict(matched_labels(parent[0], held))
+        there = {k: parent[1][j] for j, k in given.items()}
+        if len({there.get(k, x) for k, x in enumerate(read)}) == len(read):
+            read = [there.get(k, x) for k, x in enumerate(read)]
+    return held, read
+
+
+def _paths_on_labels(steps: Sequence[HistoryNode], header: TreeHeader, written: str,
+                     numbered: set[str]) -> list[Diagnostic]:
+    """Read every atom a stored step names by its place onto its label (WP-2140).
+
+    A path numbered its atom until :data:`~.schemas.migrate.LABEL_PATHS_SINCE`.
+    A step's state counts its own atoms and its action the atoms of the state it
+    acted on, its parent's.  The header's plan counts the first step's.  In
+    memory only: the log keeps what it held, and no number moves.  ``numbered``
+    holds the steps whose line names an atom by its place, so a log written
+    since costs no walk.
+
+    Before the paths, each atom whose label a phase now refuses takes one it can
+    hold, in the atom, the restraints and the rigid bodies of its phase, and
+    that is said once per phase and renaming (``ATOM_LABELS_RENAMED``).
+    """
+    cache: dict[tuple, AtomNumbering] = {}
+    labels: dict[str, list[tuple[list[str], list[str]]]] = {}
+    phase_names: dict[str, list[str]] = {}
+    renamed: dict[tuple, list[HistoryNode]] = {}
+    lost: dict[str, None] = {}
+
+    def on_labels(owner, fields: Sequence[str], count: AtomNumbering, places: bool) -> None:
+        for field in fields:
+            globs = getattr(owner, field)
+            gone: list[str] = []
+            now = count.globs(globs, places=places, lost=gone)
+            lost.update(dict.fromkeys(gone))
+            if now != globs:
+                setattr(owner, field, now)
+
+    for item in _parent_first(steps):
+        places = schema_key(item.schema_version or written) < schema_key(LABEL_PATHS_SINCE)
+        phases = list(item.state.structure.phases)
+        before = dict(zip(phase_names.get(item.parents[0], ()), labels[item.parents[0]],
+                          strict=True)) if item.parents and item.parents[0] in labels else {}
+        phase_names[item.id] = [ph.name for ph in phases]
+        names = labels[item.id] = [_labels_of(ph, before.get(ph.name)) for ph in phases]
+        for i, (ph, (held, read)) in enumerate(zip(phases, names, strict=True)):
+            if read == held:
+                continue
+            renames = tuple((k, a, b) for k, (a, b) in
+                            enumerate(zip(held, read, strict=True)) if a != b)
+            phases[i] = ph._with_labels(read)
+            renamed.setdefault((i, ph.name, renames), []).append(item)
+        if any(read != held for held, read in names):
+            item.state.structure = item.state.structure.model_copy(update={"phases": phases})
+        if not places and item.id not in numbered:
+            continue
+        key = tuple(tuple(read) for _, read in names)
+        count = cache.setdefault(key, AtomNumbering(key))
+        acted_on = count
+        if item.parents and item.parents[0] in labels:
+            parent = tuple(tuple(read) for _, read in labels[item.parents[0]])
+            acted_on = cache.setdefault(parent, AtomNumbering(parent))
+        action = item.action
+        on_labels(action, ("turn_on", "turn_off", "unset", "untied", "held", "unheld"),
+                  acted_on, places)
+        # both hold frozen parts a caller may share, so each is replaced whole
+        item.action = respelled(action, acted_on.text)
+        item.state = respelled(item.state, count.text)
+        item.metrics = respelled(item.metrics, count.text)
+        item.diagnostics = respelled(item.diagnostics, count.text)
+        item.notes = respelled(item.notes, count.text)
+    if header.plan is not None and steps:
+        root = tuple(tuple(read) for _, read in labels[steps[0].id])
+        count = cache.setdefault(root, AtomNumbering(root))
+        for stage in header.plan.stages:
+            on_labels(stage, ("turn_on", "turn_off"), count,
+                      schema_key(written) < schema_key(LABEL_PATHS_SINCE))
+    out: list[Diagnostic] = []
+    for (ip, name, renames), nodes in renamed.items():
+        note = labels_renamed("this history", name, renames,
+                              nodes[0].state.structure.phases[ip].atoms, f"phases.{ip}")
+        held_in = "" if len(nodes) == 1 else f" (stored in {len(nodes)} nodes)"
+        out.append(note.model_copy(update={
+            "message": note.message + held_in,
+            "suggestion": "Refer to these atoms by their new labels."}))
+    if lost:
+        out.append(Diagnostic(
+            level="info", code="HISTORY_ATOM_REFERENCES_KEPT",
+            message=(f"this history records {len(lost)} stage pattern(s) that counted "
+                     f"atoms by their place and reached none: {', '.join(lost)}. "
+                     "Each is left out, since the atom labels now in a path would "
+                     "make it reach some."),
+            suggestion="Nothing the history fitted changes.",
+            value=float(len(lost))))
+    return out
+
+
+def _stored_places_kept(steps: Sequence[HistoryNode]) -> list[Diagnostic]:
+    """Name each stored path that counts an atom its structure does not have.
+
+    An earlier release kept such a path and it reached nothing; it still does,
+    so it stops no fit (WP-2140).
+    """
+    found: dict[str, None] = {}
+
+    def look(text: str) -> str:
+        if _atom_paths.is_numbered(text):
+            found[text] = None
+        return text
+
+    for item in steps:
+        for part in (item.action, item.state.free_paths, item.state.holds, item.state.ties):
+            respelled(part, look)
+    if not found:
+        return []
+    return [Diagnostic(
+        level="info", code="HISTORY_ATOM_REFERENCES_KEPT",
+        message=(f"this history holds {len(found)} path(s) counting an atom past the "
+                 f"end of the list, which reach nothing: {', '.join(found)}."),
+        suggestion="Nothing to do: a fit passes over them.",
+        value=float(len(found)))]
+
+
 def _stored_atom_references(pending: Sequence[Any]) -> list[Diagnostic]:
     """Say where a stored structure names its atoms as construction now refuses.
 
-    Construction refuses a repeated atom label within a phase, a label that
-    cannot be a path segment, and a restraint naming an atom the phase lacks
-    (WP-2140).  A history written before either
-    rule may hold one, and an old file always opens, so its reader skips both
-    checks (:data:`~rietx.schemas.common.STORED_DOCUMENT`) and this says so,
+    Construction refuses a restraint naming an atom the phase lacks
+    (WP-2140).  A history written before the
+    rule may hold one, and an old file always opens, so its reader skips the
+    check (:data:`~rietx.schemas.common.STORED_DOCUMENT`) and this says so,
     once per finding, as ``HISTORY_ATOM_REFERENCES_KEPT``.  Nothing is
-    repaired and no number moves: a fit of such a node does what it did before
-    this release, and the next edit refuses until the structure is put right.
+    repaired and no number moves.  The next edit refuses until the structure is
+    put right, and so does a Rietveld fit where a restraint names no atom, which the
+    index error of an earlier release stopped too.
     ``info``, since the finding guards no result number.
     """
     found: dict[str, list[str]] = {}
@@ -221,9 +488,7 @@ def _stored_atom_references(pending: Sequence[Any]) -> list[Diagnostic]:
             level="info", code="HISTORY_ATOM_REFERENCES_KEPT",
             message=(f"this history's structure in {held} breaks a rule a new "
                      f"structure is held to, and is read as stored: {message}."),
-            suggestion=("To edit this structure, first give each atom of a "
-                        "phase its own label, one that can be a path segment, "
-                        "and point each restraint at an "
+            suggestion=("To edit this structure, first point each restraint at an "
                         "atom the phase has, then apply it with "
                         "Refinement.edit, which refuses until then."),
             value=float(len(nodes))))
@@ -254,19 +519,21 @@ def _stored_moment_ions(pending: Sequence[Any], head: str | None) -> list[Diagno
     """
     from ..crystallography.magnetic.form_factor import bare_label_error, stored_bare_ion
 
-    sites: dict[tuple[int, int, str, str], list[str]] = {}
+    sites: dict[tuple[int, int, str, str, str], list[str]] = {}
     said: dict[tuple[int, int], str] = {}
     for item in pending:
         if not isinstance(item, HistoryNode):
             continue
+        phases = item.state.structure.phases
         for ip, j, label, ion in item.state.structure._unstated_moment_ions():
-            sites.setdefault((ip, j, label, ion), []).append(item.id)
+            path = f"{_atom_paths.base(ip, phases[ip].atoms, j)}.moment.ion"
+            sites.setdefault((ip, j, label, ion, path), []).append(item.id)
             for d in item.diagnostics:
                 if (d.code == "MAGNETIC_ION_ASSUMED"
-                        and d.where == [f"phases.{ip}.atoms.{j}.moment.ion"]):
+                        and d.where == [path]):
                     said.setdefault((ip, j), d.message)
     out: list[Diagnostic] = []
-    for (ip, j, label, ion), nodes in sites.items():
+    for (ip, j, label, ion, path), nodes in sites.items():
         if head not in nodes:
             continue
         held = (f"node {nodes[0]}" if len(nodes) == 1 else
@@ -280,7 +547,7 @@ def _stored_moment_ions(pending: Sequence[Any], head: str | None) -> list[Diagno
                 f"it did not read a bare label that way.")
         out.append(Diagnostic(
             level="warning", code="HISTORY_MOMENT_ION_UNSTATED",
-            where=[f"phases.{ip}.atoms.{j}.moment.ion"],
+            where=[path],
             message=(f"site {label!r} (phases[{ip}].atoms[{j}]) in {held} states its "
                      f"moment's ion as the bare {ion!r}, which this release refuses "
                      f"and picks no ion for. The history opens as stored and its "
@@ -381,6 +648,17 @@ def _clashing_steps_skipped(path: str | Path,
 class RefinementTree:
     """A record of every state a refinement passed through, and how.
 
+    Parameters
+    ----------
+    header
+        What identifies the tree and the pattern it was fitted to. :meth:`for_data`
+        builds one from a pattern.
+    path
+        The JSONL file that each later step is appended to. The header itself is not
+        written, and :meth:`for_data` writes it. ``None`` keeps the tree in memory.
+
+    Notes
+    -----
     Nodes are append-only and never mutated in place except through
     :meth:`annotate`, which is itself recorded as an overlay.  ``refs`` maps
     names (``head`` and any user tags) to node ids.
@@ -400,6 +678,9 @@ class RefinementTree:
         #: where this process left the log, so a second writer is met at the
         #: next append rather than written over (WP-2397)
         self._end = LogEnd()
+        #: what must be written before this log's next line, each once: a
+        #: document beside it that counts atoms as the log's head did (WP-2140)
+        self._before_append: list[Callable[[], None]] = []
 
     # -- construction ---------------------------------------------------
     @classmethod
@@ -501,7 +782,8 @@ class RefinementTree:
         held: dict[str, list[tuple[int, HistoryNode]]] = {}
         earlier: list[tuple[TreeHeader, int, int, int]] = []
         last_line = 0
-        for lineno, rec in read_numbered_records(path, end=end):
+        by_place: set[int] = set()
+        for lineno, rec in read_numbered_records(path, end=end, by_place=by_place):
             if rec.record == "header" and rec.header is not None:
                 if header is not None:
                     earlier.append((header, header_line, last_line, sum(
@@ -529,6 +811,10 @@ class RefinementTree:
         # the release that began it (``HistoryNode.schema_version``)
         written = (header.schema_version if "schema_version" in header.model_fields_set
                    else UNSTAMPED_SCHEMA)
+        # first, so that every repair below reads and says labels
+        on_labels = _paths_on_labels(steps, header, written, {
+            node.id for rows in held.values() for line, node in rows[-1:]
+            if line in by_place})
         found: dict[str, list[tuple[str, dict]]] = {}
         if schema_key(written) < newest_declared_since():
             for item in steps:
@@ -543,7 +829,10 @@ class RefinementTree:
         notes.extend(restore_declared_ranges(found, "this history"))
         notes.extend(_tie_stored_cells(steps))
         notes.extend(_merge_stored_twins(steps))
+        notes.extend(on_labels)
         notes.extend(_stored_atom_references(steps))
+        if by_place:
+            notes.extend(_stored_places_kept(steps))
 
         tree = cls(header, path=path)
         tree._end = end
@@ -586,6 +875,9 @@ class RefinementTree:
             return
         with self._turn():
             self._check_writer()
+            while self._before_append:
+                self._before_append[0]()
+                del self._before_append[0]
             append_record(self.path, record, end=self._end)
 
     @contextmanager
@@ -628,6 +920,7 @@ class RefinementTree:
             if self._in_call:
                 self._call = self._call or self._next_id()
                 notes[CALL_NOTE] = self._call
+        read = _FILES_READ.get({})
         node = HistoryNode(
             schema_version=SCHEMA_VERSION,
             id=self._next_id(),
@@ -635,16 +928,42 @@ class RefinementTree:
             action=action,
             state=state,
             metrics=metrics or NodeMetrics(),
-            diagnostics=list(diagnostics),
+            diagnostics=[*diagnostics, *(d for _, said in read.values() for d in said)],
             label=label,
             created_utc=_utcnow(),
-            notes=dict(notes),
+            notes={**notes, **{mark: name for mark, (name, _) in read.items()}},
         )
         self._append(HistoryRecord(record="node", node=node))
         self.nodes[node.id] = node
         self.order.append(node.id)
         self.refs[HEAD] = node.id  # committing advances HEAD, as in git
         return node
+
+    def _file_diagnostics(self) -> list[Diagnostic]:
+        """What the readers of the working model's files repaired or assumed.
+
+        The project keeps no copy of a CIF or an instrument file, so the step
+        that read one keeps its reader's list.  For each of the two this is the
+        nearest such step at or above the head, along first parents: a later
+        file replaces an earlier one's list, and a step back past the file
+        takes its list away.  A row about a phase or an atom follows it to its
+        present place, and goes when it does.
+        """
+        out: list[Diagnostic] = []
+        wanted = [STRUCTURE_FILE_NOTE, INSTRUMENT_FILE_NOTE]
+        head = self.nodes.get(self.head or "")
+        node = head
+        while node is not None and wanted:
+            for note in [w for w in wanted if w in node.notes]:
+                wanted.remove(note)
+                rows = [d for d in node.diagnostics
+                        if any(w.startswith("instrument") for w in d.where)
+                        == (note == INSTRUMENT_FILE_NOTE)]
+                if note == STRUCTURE_FILE_NOTE:
+                    rows = _rows_now(rows, node.state.structure, head.state.structure)
+                out.extend(rows)
+            node = self.nodes.get(node.parents[0]) if node.parents else None
+        return out
 
     def annotate(self, node_id: str, *, label: str | None = None,
                  scores: dict[str, float] | None = None,
@@ -683,8 +1002,9 @@ class RefinementTree:
             return self.refs[key]
         if key in self.nodes:
             return key
-        raise KeyError(f"unknown node or ref {key!r}; "
-                       f"known refs: {sorted(self.refs)}")
+        hint = did_you_mean(key, [*self.refs, *self.nodes], n=1)
+        raise KeyError(f"unknown node or ref {key!r}; known refs: "
+                       f"{sorted(self.refs)}" + (f"; {hint}" if hint else ""))
 
     def __getitem__(self, key: str) -> HistoryNode:
         return self.nodes[self.resolve(key)]
@@ -717,6 +1037,16 @@ class RefinementTree:
     def children(self, node_id: str) -> list[HistoryNode]:
         target = self.resolve(node_id)
         return [self.nodes[n] for n in self.order if target in self.nodes[n].parents]
+
+    def _children_by_node(self) -> dict[str, list[HistoryNode]]:
+        """:meth:`children` of every node that has any, from one walk of the
+        tree.  A drawing of the whole tree reads this, since asking node by node
+        walks it once per node."""
+        out: dict[str, list[HistoryNode]] = {}
+        for node in [self.nodes[n] for n in self.order]:
+            for parent in dict.fromkeys(node.parents):
+                out.setdefault(parent, []).append(node)
+        return out
 
     def leaves(self) -> list[HistoryNode]:
         parented = {p for n in self.nodes.values() for p in n.parents}
@@ -814,7 +1144,7 @@ class RefinementTree:
         """
         node = self[node_id]
         while node.metrics.statistics is None:
-            if node.parent is None or node.action.kind in ("edit_model", "merge"):
+            if node.parent is None or node.action.kind in NEW_MODEL_KINDS:
                 return None
             node = self[node.parent]
         return None if node.id != node_id and self.diff(node.id, node_id) else node
@@ -823,7 +1153,8 @@ class RefinementTree:
     def _values(node: HistoryNode) -> dict[str, float]:
         from ..params.vector import VAR_PREFIX, ParameterTable
 
-        table = ParameterTable(node.state.structure, node.state.instrument)
+        table = ParameterTable(node.state.structure, node.state.instrument,
+                               recorded=True)
         values = {e.path: e.value for e in table.entries}
         # a named variable (WP-1119) has no model field, so a table built from
         # the structure and instrument alone has no row for it; its value is on
@@ -843,6 +1174,7 @@ class RefinementTree:
         40 levels deep and made the text wider than the screen (WP-1545).
         """
         head = self.head
+        children = self._children_by_node()
         lines = [f"{self.header.tree_id}  {len(self.order)} nodes"
                  f"  data={self.header.data_source or self.header.data_fingerprint[:8]}"]
 
@@ -859,11 +1191,11 @@ class RefinementTree:
             # a chain is a loop rather than a recursion, so its length is not
             # bounded by the interpreter's stack
             lines.append(line(node, first))
-            kids = self.children(node.id)
+            kids = children.get(node.id, [])
             while len(kids) == 1:
                 node = kids[0]
                 lines.append(line(node, rest))
-                kids = self.children(node.id)
+                kids = children.get(node.id, [])
             for i, kid in enumerate(kids):
                 last = i == len(kids) - 1
                 render(kid, rest + ("└─ " if last else "├─ "),

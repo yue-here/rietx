@@ -545,6 +545,11 @@ transcriptions were deliberately not copied. TOPAS is a black box.
       `transform_BNS_Pp_abc`, at zero strain (untested). Before ticking: a
       `slow` run over the reporter's MAGNDATA mirror counts how many of the
       91 read this way, and each read passes V-a's P1 check.
+      The displacive half is built (2026-12-22, #2466): a child with no moment is
+      written as a nuclear structure naming its parent, and
+      `crystallography/parent_record.py` splits the cell. What is left is the
+      magnetic child, whose file states no parent until WP-1911's C-f lands,
+      and the files with no parent block.
 - [ ] I-e: the 5d ⟨j₀⟩ table with its source row
 - [ ] I-f: the triplet parser
 - [ ] I-g: the two repairs, as decided
@@ -601,6 +606,35 @@ transcriptions were deliberately not copied. TOPAS is a black box.
   the CIF writer.
 
 ## Handover log
+
+- **2026-12-23** — A CIF saved in Latin-1 now reads as the same file in UTF-8 does (issue #2508, PR #2544). A file with an accented author name in one block and the structure in another raised a bare `UnicodeDecodeError` that named no file. The block chooser of PR #1257, recorded here, asks gemmi for every value of every block, and gemmi decodes a value as UTF-8 only when asked.
+  - *Done.* `cif._file_text` decodes a file that is not UTF-8 as Latin-1, and `structure_from_cif` parses that text. So every later read is covered, among them the space-group symbol of a one-block file and the item walk open PR #2334 adds to `magcif.py`. A gzipped file is decompressed first, since gemmi opens one by itself. `read_pattern`'s pdCIF reader asks only for numbers and the block name, and read or refused alike in both encodings.
+  - *Settled by Claude* under the one-block behaviour already on `main`: Latin-1 with no diagnostic, over `errors="replace"`, which merged two labels differing in one accent. A blind check picked the same.
+  - Next: unchanged by this entry, V-a first.
+
+- **2026-12-23** — A magnetic CIF now loses less on the way in, and says more when it is refused.
+  Four of Mike's PRs merged on 2026-12-23 through #2561. An uncertainty given in its own column is
+  read. A superspace group beside ordinary operator loops is refused by name, where it was dropped
+  without a word. A moment on a bare element label (`Mn`) is refused, and the message lists the
+  ions to choose from. No task is ticked. Entry from that merge round, docs only (PR #2567).
+  - *PR #2306.* `tests/test_magcif_dictionary_census.py` holds each of the magnetic dictionary's 179
+    items to one stance: read, ignored with a reason, refused by name, or open with an owner.
+    *Owed by PR #2224:* it drops `_parent_propagation_vector.id` from `IGNORED_TAGS` when it reads
+    that item.
+  - *PR #2334.* The moment components' `_su` columns are read as the inline form is. Superspace-group
+    items, and other spellings of the BNS transform, are refused (`REFUSED_TAGS`,
+    `REFUSED_SPELLINGS`). *Left:* a loop whose only row is `1 ? ?` is refused because of its id. An
+    `_su` column holding `n/a` stops the read without naming the file, and `-1` reads as 1. Mike has
+    taken the last two for another PR.
+  - *PR #2434 reverses one reading of PR #1806, in the 2026-12-15 entry below.* A bare label is no
+    longer read as the element's most common ion, and `MAGNETIC_ION_ASSUMED` is gone. **Ruled by
+    Mike, 2026-12-20.** A project 1.14.0 wrote with a bare ion still opens, and a fit refuses until
+    the ion is stated. *Left:* `to_cif` of such a stored label writes a file the reader refuses.
+  - *PR #2315, the magnetic group typed as a number,* is under
+    [1452](1452-spglib-to-moyo.md)'s `### Inherited`, with the rest of that question.
+  - *Measured.* Each review ran the magnetic test files on the merged tree. They are on the PRs and
+    were not run again here.
+  - *Next:* V-a (PR #2103), then I-c and I-d, as before.
 
 - **2026-12-15** — Mike's PR #1806 merged on 2026-12-15 as `0f5e2507b`, closing issues #1796 and #1804. Three magnetic form-factor fixes this file carried as Inherited notes are now on `main`. Past the range Brown fitted each row over, a form factor now blends onto a computed free-ion curve instead of growing without bound (Mn²⁺ ⟨j₀⟩ at s = 4 Å⁻¹ was 73, and is now about 2 × 10⁻⁵). The ten high-charge 4d ions of #1689 and #1691 read from computed tables, so `Ru4+` no longer raises. The printed `Pu3+` rows, which were a fit to the Pu⁵⁺ curve, are replaced by a computed Dirac-Fock table, and so is the `Pr3+` row. No task is ticked: the 4d rows were folded beside I-e, but I-e's own 5d Kobayashi table is not in the PR.
   - *Done (PR #1806, from its body and its five review rounds).* The #1796 range check, with Mike's 2026-11-23 refuse-or-warn policy replaced by the computed tails that retire it: each Brown row is unchanged bit for bit up to its s_end (1.5 Å⁻¹ for 3d, 4d and actinides, 1.2 for rare earths), blended over 0.2 Å⁻¹ onto its tail, and every row is refused past s = 6, directly and at a fit's first stage compile. The fit records one `info` diagnostic, `MAGNETIC_FORM_FACTOR_COMPUTED_TAIL`. The #1691 tables: 17 ions on s = 0-6 at 0.01 Å⁻¹ by cubic spline (Ru³⁺-Ru⁶⁺, Rh⁴⁺, Tc⁴⁺, Mo³⁺-Mo⁵⁺, Nb⁴⁺; neutral `Mo0`, `Tc0`, `Ru0`, `Rh0`, `Pd0`; `Pr3+` and `Pu3+`), in `src/rietx/data/mff_computed.dat`, labelled computed for rietx and not peer-reviewed, with the decks and driver in `tools/magnetic_form_factors/`. The #1804 fix: `Pu3+` ⟨j₀⟩ at s = 0.2 moves from 0.6267 to 0.5741. A bare element label on a moment now reads as the element's most common ICSD oxidation state with a `MAGNETIC_ION_ASSUMED` warning (Mike's ruling of 2026-11-24, which reverses the PR's earlier reading of a bare label as the neutral atom; the true neutral rows of his 2026-11-23 ruling above ship under `Mo0` and its siblings); the neutral atom is spelled `Fe0`, and bare `Pu` now reads as Pu⁴⁺.

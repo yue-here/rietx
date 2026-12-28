@@ -1,0 +1,1 @@
+- A powder CIF (pdCIF) profile is recognised by its content under any suffix. IUCr journals deposit profiles as `.rtv`, and such a file, or one saved as `.txt`, was read as plain columns: its point number became 2θ and its 2θ the intensity (WP-1952, #1449).
