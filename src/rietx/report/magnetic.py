@@ -92,12 +92,13 @@ def analyse_moments(model, values, structure=None, *,
     powder-degenerate pair (S2(a,b)-shaped: ``isotropy.determinable_amplitudes``
     would have called this the same rank deficiency, pre-fit, on the
     candidate's own amplitude Jacobian) — see :func:`_pair_degenerate_moments`.
-    Two rows listed there that both lack an esd pair at any ρ, when
-    ``covariance`` determines their quadrature sum.
-    ``None`` (the default) leaves every row exactly as before Q5: a fit whose
-    top-|ρ| list was not passed in, or that never measured one, reports each
-    modulus on its own, which is the honest state when nothing said otherwise
-    — never "these are not paired".
+    A row with no esd has no ρ there (WP-1990).  Its pairs are read from
+    ``covariance`` instead (:func:`_with_unmeasured_pairs`), and two rows that
+    both lack an esd pair at any ρ, when ``covariance`` determines their
+    quadrature sum.
+    With neither argument (the default) each modulus is reported on its own,
+    which is the honest state when nothing said otherwise — never "these are
+    not paired".
 
     ``flat_axes`` and ``turned`` are the last stage's
     ``StageResult.moment_flat_axes`` and ``.moment_turned`` (issue #599): the
@@ -152,9 +153,10 @@ def analyse_moments(model, values, structure=None, *,
                               nulls=nulls)
     if cosited:
         out = _fold_cosited(out, cosited, conditional or {}, structure)
-    if correlations:
+    pairs = _with_unmeasured_pairs(correlations or [], out, covariance)
+    if pairs:
         out = _pair_degenerate_moments(
-            out, correlations, {r.path: float(values[r.path]) for r in out},
+            out, pairs, {r.path: float(values[r.path]) for r in out},
             skip={p for c in cosited for p in c.paths}, covariance=covariance)
     return out
 
@@ -585,6 +587,52 @@ def _if_equal(m: float, esd_m: float) -> str:
             f"equal.")
 
 
+def _with_unmeasured_pairs(correlations: list, rows: list[MomentEvidence],
+                           covariance: tuple | None) -> list:
+    """``correlations`` and every pair of free moduli of which one has no esd,
+    read from the live covariance.
+
+    The result quotes no ρ for a parameter with no esd (WP-1990), so
+    ``correlations`` cannot name these pairs, and ``covariance`` is what says
+    whether their quadrature sum is measured (:func:`_estimable_pair_esd`).
+    The ρ given here is the pseudo-inverse's.  It ranks the candidates and is
+    never quoted, since it says nothing about the data.  A pair ``correlations``
+    already lists is not repeated, which is the solver's case
+    (``strategy.magnetic._moment_correlations`` reads every pair this way).
+    Without ``covariance``, or where it holds no discarded direction, nothing
+    is added.
+    """
+    from ..schemas.results import CorrelationPair
+
+    discarded = (covariance[5] if covariance is not None and len(covariance) > 5
+                 else None)
+    if discarded is None:
+        return list(correlations)
+    _result, table, theta, stderr_internal, correlation = covariance[:5]
+    if stderr_internal is None or correlation is None:
+        return list(correlations)
+    free = set(table.free_paths)
+    moduli = [r for r in rows if r.path in free]
+    if not any(r.magnitude_esd is None for r in moduli) or len(moduli) < 2:
+        return list(correlations)
+    listed = {frozenset((c.path_a, c.path_b)) for c in correlations}
+    cov = table.physical_covariance(theta, stderr_internal, correlation,
+                                    [r.path for r in moduli],
+                                    discarded=discarded)
+    out = list(correlations)
+    for i, a in enumerate(moduli):
+        for j, b in enumerate(moduli[i + 1:], i + 1):
+            if a.magnitude_esd is not None and b.magnitude_esd is not None:
+                continue
+            if frozenset((a.path, b.path)) in listed:
+                continue
+            if cov[i, i] > 0.0 and cov[j, j] > 0.0:
+                out.append(CorrelationPair(
+                    path_a=a.path, path_b=b.path,
+                    rho=float(cov[i, j] / math.sqrt(cov[i, i] * cov[j, j]))))
+    return out
+
+
 def _pair_degenerate_moments(rows: list[MomentEvidence], correlations: list,
                              signed: dict[str, float], *,
                              skip: set[str] = frozenset(),
@@ -675,8 +723,9 @@ def _pair_degenerate_moments(rows: list[MomentEvidence], correlations: list,
                      + g_b ** 2 * b.magnitude_esd ** 2
                      + 2.0 * g_a * g_b * cov_ab)
             esd_m = math.sqrt(max(var_m, 0.0))
+        # no ρ is quoted for a modulus with no esd (WP-1990)
         why = (f"are correlated at rho={c.rho:.3f}"
-               if abs(c.rho) >= MOMENT_PAIR_RHO_MIN else
+               if a.magnitude_esd is not None and b.magnitude_esd is not None else
                "have no esd of their own (a direction the solve discarded "
                "runs through both)")
         tail = (f"the powder measures their quadrature sum, sqrt(m_a^2 + "
