@@ -82,7 +82,7 @@ Counts are the baseline's on 2026-12-28, 236 lines in all.
 - [x] Magnetic structure and distortion modes (8 calls, 62 arguments)
 - [x] The two calls on the everything-else pages (3 arguments)
 - [x] The technique page cut in two if it passes `PAGE_CHAR_CAP`
-- [ ] The `scan` reader option's help agrees with what the readers do, held by a test
+- [x] The `scan` reader option's help agrees with what the readers do, held by a test
 - [ ] `UNDOCUMENTED_PARAMETERS` empty, and the gate tightened to no baseline; the manual builds `-W`
 - [ ] Skill: none expected (the technique indexes stay signature-only, WP-2024); re-check at close
 

@@ -6962,10 +6962,11 @@ READER_OPTION_HELP: dict[str, HelpEntry] = {
             "Which measurement to read from a file that holds several, counting from 0. "
             "A vendor file often stores a whole session. The scans of a multi-range "
             "file are separate measurements, so rietx reads one of them and never joins "
-            "them. Joining would mix two weighting regimes."
+            "them. Joining would mix two weighting regimes. A file with more than one "
+            "scan is refused until you name one, and the refusal lists each scan with "
+            "its range. In Python, `list_scans(path)` gives the same list."
         ),
-        default="0",
-        typical="0 unless a preview reports more than one scan",
+        typical="unset for a file of one scan; the scan's own number otherwise",
     ),
 }
 

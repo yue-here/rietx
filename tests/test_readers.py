@@ -2441,6 +2441,63 @@ def test_a_real_multi_scan_file_read_with_no_scan_is_refused():
     assert chosen == [] or all(d.where != ["scan"] for d in chosen)
 
 
+def _two_scans(name: str, tmp_path: Path) -> Path:
+    """A file of more than one scan in the format ``name``."""
+    from tests import writers_xrd
+
+    ramp = [100.0 + i % 7 for i in range(200)]
+    if name == "bruker_raw":
+        return writers_xrd.write_raw4(tmp_path / "two.raw", [
+            dict(start=10.0, step=0.02, intensity=ramp),
+            dict(start=40.0, step=0.02, intensity=ramp)])
+    if name == "hdf5":
+        pytest.importorskip("h5py")
+        from tests.writers_hdf5 import reel, write_nexus
+
+        return write_nexus(tmp_path / "two.nxs", *reel(n_scans=2))
+    if name == "gsas2_gpx":
+        return DATA / "gsas2_pbso4.gpx"
+    if name == "rasx":
+        return write_rasx(tmp_path / "two.rasx", [
+            dict(rows=[(lo, 5.0), (lo + 0.02, 6.0)]) for lo in (10.0, 20.0)])
+    if name == "brml":
+        return write_brml(tmp_path / "two.brml", [
+            dict(rows=[(1, 1, lo + 0.01 * i, 5.0, 100 + i) for i in range(4)])
+            for lo in (10.0, 30.0)])
+    if name == "ras":
+        return DATA / "rigaku_multiscan.ras"
+    if name == "uxd":
+        return write_uxd(tmp_path / "two.uxd", [
+            dict(drive="COUPLED", marker="_2THETACOUNTS", steptime=2.0,
+                 rows=[(lo + 0.1 * i, 40 + i) for i in range(4)]) for lo in (10.0, 20.0)])
+    if name == "xrdml":
+        return DATA / "panalytical_mesh.xrdml"
+    if name == "zip_collection":
+        from tests.test_reader_zip import write_zip_collection
+
+        return write_zip_collection(tmp_path / "two.zip", [
+            (f"{lo}.xy", "".join(f"{lo + 0.1 * i:.1f} {40 + i}\n" for i in range(40)))
+            for lo in (10, 30)])
+    raise AssertionError(f"{name} takes scan= and has no file of several scans here")
+
+
+@pytest.mark.parametrize(
+    "name", [f.name for f in PATTERN_FORMATS if "scan" in f.options])
+def test_no_reader_picks_a_scan_and_the_help_says_so(name, tmp_path):
+    """The help is one entry for every format, so each is asked (WP-2026): it
+    gave a default of 0 after every reader had begun to refuse."""
+    from rietx.help import READER_OPTION_HELP
+
+    path = _two_scans(name, tmp_path)
+    assert identify_format(path).name == name
+    with pytest.raises(ScanNotChosen):
+        rx.read_pattern(path)
+    assert rx.read_pattern(path, scan=0).x().size
+    entry = READER_OPTION_HELP["scan"]
+    assert entry.default is None
+    assert "refused until you name one" in entry.description
+
+
 def test_what_every_scan_shares_is_said_once():
     """A reel of 101 scans differing only in ω: the range, step and point count
     tell none of them apart, so they are said once and each line carries what
