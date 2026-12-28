@@ -365,6 +365,9 @@ read says so. No element is changed or guessed, and no fitted number moves.
     space group fixes needs no statement: `P63/mmc` with no `ga` is refused at first use. Left as they are: a caller with no
     `diagnostics=` list never hears of an element the formula lacks, and a hexagonal phase stating `a` alone
     is told of `c`, then refused by name for γ.
+- *Counts*, on the tree with `main` at `25be9094e3` merged in: the fast suite 28350 passed, 655 skipped, 30 xfailed (`-n 6`,
+  beside other sessions). 16 tests are new, 0.9 s together. No baseline was run, so the delta is not checked. No slow run:
+  no number moves. Sphinx `-W`, Vale and ruff are clean.
 - *Next.* Yue's two answers on #752. Neither blocks C-e.
 
 ### 2026-12-27 — the label reading #752 asked for is on `main` (PR #2658, docs only, ghostshift runner)
