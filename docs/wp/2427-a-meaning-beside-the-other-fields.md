@@ -1,6 +1,6 @@
 # WP-2427 — A meaning beside each field of the other models
 
-Milestone: unscheduled · Status: 🔄 2026-12-28 — claimed by @yue-here; the first slice is written, 213 fields of 27 models, and 1 159 are left
+Milestone: unscheduled · Status: 🔄 2026-12-28 — claimed by @yue-here; two slices are written, 436 fields of 48 models, and 936 are left
 Track: The repo's own process
 Depends on: 2027 (where the text lives, how the page shows it, the gate)
 Priority: P3 2026-12-28 — as WP-2027: a reader can still find most of these in the class's prose
@@ -14,15 +14,15 @@ gate in `tests/test_reference_pages.py` then takes no exceptions, as WP-2026 lef
 
 - WP-2027 settled the rules and wrote the everyday pages. Read `CONTRIBUTING.md` § An Attributes section under
   each model first. The text is a numpy `Attributes` section in the class docstring.
-- **What is left**, counted 2026-12-28 from the baseline: 1 159 fields of 127 models. By the module that holds them:
+- **What is left**, counted 2026-12-28 after the second slice: 936 fields of 106 models. By the module that holds them:
 
   | Module | Models | Fields |
   |---|---|---|
-  | `schemas/results.py` | 35 | 301 |
+  | `schemas/results.py` | 28 | 214 |
   | `schemas/indexing.py` | 20 | 263 |
   | `schemas/structure.py` | 21 | 123 |
-  | `schemas/sequential.py` | 9 | 98 |
-  | `schemas/history.py` | 10 | 89 |
+  | `schemas/sequential.py`: `DirectionGap`, and two magnetic models | 3 | 30 |
+  | `schemas/history.py`: `RefinementState` and `ReflectionState` | 2 | 21 |
   | `strategy/magnetic.py` | 4 | 76 |
   | `schemas/instrument.py`, three of its nine models time of flight | 9 | 46 |
   | `DistortionBlockTest` and `DistortionBlockTests` in `report/schemas.py` | 2 | 30 |
@@ -33,7 +33,7 @@ gate in `tests/test_reference_pages.py` then takes no exceptions, as WP-2026 lef
   The pages were cut by module at the first slice, and each holds its fields written in full under `PAGE_CHAR_CAP`.
   The largest will be `api-magnetic.md`, at about 45 000 of the 50 000 characters.
 - **One session writes about 200 fields**, each checked against the code that writes it and the code that reads
-  it. So five or six sessions are left, one group of models each, and the baseline shrinks in every commit.
+  it. So four or five sessions are left, one group of models each, and the baseline shrinks in every commit.
 - **Text that exists already and moves.** 38 `Field(description=...)` strings, in `schemas/plan.py` (18) and
   `schemas/indexing.py` (20). Some class docstrings put a field's text on the `name :` line, which the
   renderer refuses for a model that has an `Attributes` section. `#:` comments hold most of the rest, for a developer and not a reader.
@@ -44,6 +44,8 @@ gate in `tests/test_reference_pages.py` then takes no exceptions, as WP-2026 lef
 - **The mistake to expect.** Review found six of WP-2027's entries that gave only some of the reasons for an empty
   value, and one of the first slice's. Read every early return of the function that fills the model before writing what
   `None` means. Give each unit where one entry covers several values: that slice gave a squared width in degrees.
+- **A file with no open PR is rare**, and on 2026-12-28 only distortion and magnetic models had one. So choose by class: read which
+  classes each open PR's hunks fall in, take the others, then run `git merge-tree` against every PR's head.
 
 ## Non-goals
 
@@ -56,8 +58,10 @@ gate in `tests/test_reference_pages.py` then takes no exceptions, as WP-2026 lef
 - [x] Decide how an inherited field is shown: its base's entry, in place on the subclass
 - [x] The first slice, 213 fields of 27 models: intervals, fraction profiles, suggestions, parametric equations, the
   project file, recipes, other programs' files, batch summaries, region readings, peak equations, `FigureReport`
-- [ ] `schemas/results.py`: 35 models, 301 fields, so likely two sessions
-- [ ] `schemas/sequential.py` and `schemas/history.py`: 19 models, 187 fields
+- [x] The second slice, 223 fields of 21 models: the series and history models that no open PR edits, the weight
+  fractions and the geometry table
+- [ ] `schemas/results.py`: 28 models, 214 fields
+- [ ] `DirectionGap`, `RefinementState` and `ReflectionState`, once #2486, #2549 and #1843 have merged
 - [ ] `schemas/structure.py`, `schemas/instrument.py` without time of flight, and the small modules, without
   `DistortionCandidate` and `left_out.py`'s two (they serve the magnetic search)
 - [ ] `schemas/indexing.py`: 20 models, 263 fields
@@ -79,6 +83,48 @@ gate in `tests/test_reference_pages.py` then takes no exceptions, as WP-2026 lef
 - numpydoc, *Style guide* § Attributes, numpydoc.readthedocs.io/en/latest/format.html.
 
 ## Handover log
+
+### 2026-12-28 (3rd session) — the second slice
+
+The API pages now say what 223 more fields mean. They are what a reader meets when they follow a value along a series,
+look back through a refinement's history, quote a weight fraction or quote a bond length. An entry says when its value
+is missing and why, so a blank esd can be read without opening the source. No code path of the package changed. 936
+fields of 106 models are still without a meaning.
+
+*Done.*
+- `schemas/sequential.py`: `Trajectory` (its section also serves the weight-fraction and moment curves),
+  `QPATrajectory`, `SeriesStep`, `DirectionCost`, `SeriesCodeCount` and `SeriesFailure`.
+- `schemas/history.py`: every model but `RefinementState` and `ReflectionState`.
+- `schemas/results.py`: `PhaseQuantity`, `QuantitativePhaseAnalysis` and the five `Geometry*` models.
+- The baseline went from 1 159 to 936.
+
+*How the models were chosen.* The brief asked for files that no open PR touches. The only ones left hold distortion or
+magnetic models, which wait for Mike (mustachefeeling). So these models were chosen by class: no open PR edits any of
+them. `git merge-tree` against the heads of 16 open PRs, every one that edits a schema file here among them, gives the
+same conflicts with this branch as with `main`.
+
+*Text corrected on the way.* No field was found to hold a wrong value. Four sentences were wrong or incomplete, all
+fixed here:
+- `GeometryDistance`'s docstring said `symmetry_1` is always `.`. A `GeometryRequest` can give the first atom a code.
+- `QuantitativePhaseAnalysis`'s docstring gave one of the three reasons a phase has no fraction.
+- The history page's row for `NodeAction.turn_off` left out the parameters a stage fixes.
+- Its row for `HistoryNode.notes` left out the notes rietx writes itself.
+
+*Review.* `/code-review high --fix` found two wrong entries, and both were corrected:
+- `PhaseQuantity.weight_fraction_stderr` said the esd is missing where a scale has none. A scale that was fixed adds
+  nothing to the esd, and the esd is still given. `scale_cov` had the same mistake.
+- `GeometryTable.distances` said the bonded rows count an atom's neighbours. Two atoms on one site give two rows.
+
+*Measured.* On Windows 11, a Python 3.12 venv with `[dev]`, 4 workers. 969 passed and 1 skipped over 14 files: the history, series, schema, manual, help and tree-wide checks. The manual builds with no warning, and
+Vale gives no error. `tests.reader_output` is unchanged. No test was added.
+
+*Skipped, with the reason.* The fast and the full suites: with the docstrings taken out, every changed file under
+`src/` parses to the same tree as `main`'s, so no number can move. CI runs the fast suite once the PR is ready. The
+generality judge: no row of the audit table and no heuristic changed.
+
+*Next.* The remaining 28 models of `schemas/results.py`. `FitRange` and `AbsorptionCorrection` are large, and no open PR
+edits them. `PatternResult` waits for #2549. `MicrostructureTerm` waits for #2633 and #2556, and `PhaseMicrostructure`
+for #2633. This branch contains #2684's commits, so its PR stays a draft until #2684 merges. PR #PRNUM.
 
 ### 2026-12-28 (2nd session) — the first slice
 
