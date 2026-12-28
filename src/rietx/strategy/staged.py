@@ -534,6 +534,41 @@ def refit_later(path: str, later: Iterable[Stage]) -> bool:
 
 @dataclass
 class RefinementPlan:
+    """The stages of a fit, in order, with the settings that apply to all of them.
+
+    Attributes
+    ----------
+    stages
+        The stages, in the order they run. Each frees or fixes parameters and then
+        refines.
+    correlation_guard
+        The size of a correlation coefficient above which a fit reports the pair of
+        parameters as ``HIGH_CORRELATION``.
+    intermediate_ftol
+        The relative fall in the cost at which every stage but the last stops,
+        unless the stage sets its own ``ftol``. ``None`` uses the solver's 1e-9 in
+        every stage.
+    lebail_passes
+        The most times a Le Bail fit runs the plan. It stops at the first pass that
+        does not lower Rwp, and keeps the best. Other modes ignore it.
+    phase_support_sigma
+        How many esds a phase's scale must lie above zero for the data to count as
+        showing the phase. Below that, a stage holds everything of the phase but its
+        scale. ``None`` turns the test off.
+    closing_window_tol
+        The share of each peak's area that may fall outside its window in the
+        closing stage, a last refinement added after the plan's own. ``auto`` adds
+        the stage only where a magnetic peak width is refined, and ``None`` never
+        adds it.
+    shift_over_esd_tol
+        The last stage stops once every parameter's next step is below this fraction
+        of its esd. ``None`` leaves the solver's own tolerance to stop it.
+    intermediate_lorentz_window_tol
+        The share of a time-of-flight peak's Lorentzian area that may fall outside
+        its window in every stage but the last. Coarser windows are faster. ``None``
+        uses the last stage's windows throughout.
+    """
+
     stages: list[Stage]
     correlation_guard: float = CORRELATION_GUARD
     #: the tolerance every declared stage but the last runs at, unless that stage
@@ -1858,6 +1893,10 @@ def _at_zero_floor(limit: tuple[str, float] | None) -> bool:
             and 0.0 <= limit[1] <= _MIN_GAMMA_G2)
 
 
+#: what ``FLAT_DIRECTION`` says of a pair and of a group alike
+_FLAT_CLAIM = "; the data does not separate them"
+
+
 @dataclass(frozen=True)
 class GuardFinding:
     """One guard hit, as data: which parameters, which number, which code.
@@ -1925,6 +1964,24 @@ class GuardFinding:
     def correlation(cls, a: str, b: str, rho: float) -> "GuardFinding":
         return cls("HIGH_CORRELATION", (a, b), float(rho),
                    f"{a} ~ {b} (ρ={rho:+.3f})")
+
+    @classmethod
+    def _group(cls, code: str, paths: Sequence[str], rho: float, weakest: float,
+               claim: str = "") -> "GuardFinding":
+        """:meth:`correlation` or :meth:`flat_direction` over three or more
+        parameters, joined by pairs past the code's |ρ| (WP-1460).
+
+        ``rho`` is the strongest pair's, signed, and ``weakest`` the smallest
+        |ρ| between any two members.  The text gives both, because two members
+        can be joined through a third and not to each other.  It spells the
+        members as a printed ``where`` does."""
+        from ..schemas.results import _compress_paths
+
+        low, high = f"{abs(weakest):.3f}", f"{abs(rho):.3f}"
+        span = high if low == high else f"{low} to {high}"
+        return cls(code, tuple(paths), float(rho),
+                   f"{_compress_paths(list(paths))} ({len(paths)} parameters, "
+                   f"|ρ| {span} between any two{claim})")
 
     @classmethod
     def at_bound(cls, path: str, cos: float | None = None,
@@ -2024,7 +2081,7 @@ class GuardFinding:
     @classmethod
     def flat_direction(cls, a: str, b: str, rho: float) -> "GuardFinding":
         return cls("FLAT_DIRECTION", (a, b), float(rho),
-                   f"{a} ~ {b} (ρ={rho:+.3f}; the data does not separate them)")
+                   f"{a} ~ {b} (ρ={rho:+.3f}{_FLAT_CLAIM})")
 
     @classmethod
     def discarded_direction(cls, paths: tuple[str, ...],
@@ -2152,9 +2209,9 @@ class GuardReport:
     # predominantly Lorentzian, where they are not determined
     # (see check_resolution_supported)
     unsupported_resolution: list[GuardFinding] = field(default_factory=list)
-    # pairs whose |ρ| is 1.000 to the precision the report states it in — a
-    # rank statement about the data, reported beside the correlation rather
-    # than instead of it (see FLAT_DIRECTION_RHO)
+    # pairs, or groups joined by pairs, whose |ρ| is 1.000 to the precision the
+    # report states it in — a rank statement about the data, reported beside
+    # the correlation rather than instead of it (see FLAT_DIRECTION_RHO)
     flat_directions: list[GuardFinding] = field(default_factory=list)
     # parameters sharing a direction the covariance solve discards (WP-1535):
     # a combination of columns, which no pairwise ρ reaches
@@ -3312,9 +3369,10 @@ def check_discarded_directions(jac, free: list[str],
     """``COVARIANCE_DIRECTION_DISCARDED``: the parameters a direction the solve
     discards reaches, one finding for the solve (WP-1535).
 
-    A set already inside a pair ``FLAT_DIRECTION`` reported adds nothing, since
-    that finding says the same thing about the same two paths.  The statistic
-    and the derivation of *touched* are
+    One pair already inside a ``FLAT_DIRECTION`` finding adds nothing, since
+    that finding says the same thing about the same two paths.  A set of three
+    or more is always reported, since only this code says that none of them has
+    an esd.  The statistic and the derivation of *touched* are
     :func:`~rietx.optimize.statistics.discarded_directions`'.
     """
     from ..optimize.statistics import discarded_directions
@@ -3325,7 +3383,7 @@ def check_discarded_directions(jac, free: list[str],
     if n == 0:
         return []
     paths = tuple(free[i] for i in touched)
-    if any(set(paths) <= set(f.paths) for f in flat):
+    if len(paths) <= 2 and any(set(paths) <= set(f.paths) for f in flat):
         return []
     return [GuardFinding.discarded_direction(paths, n)]
 
@@ -3355,7 +3413,7 @@ def outcome_discarded_directions(outcome, free: list[str],
     paths = tuple(free[i] for i in touched if i < len(free))
     if n == 0 or not paths:
         return []
-    if any(set(paths) <= set(f.paths) for f in flat):
+    if len(paths) <= 2 and any(set(paths) <= set(f.paths) for f in flat):
         return []
     return [GuardFinding.discarded_direction(paths, n)]
 
@@ -3364,37 +3422,73 @@ def _correlation_findings(corr, free: list[str], threshold: float
                           ) -> tuple[list["GuardFinding"], list["GuardFinding"]]:
     """``high_correlations`` and ``flat_directions`` off one correlation matrix.
 
-    One loop for both runners, :func:`check_guards` and the joint fit's
-    ``_top_diagnostics`` (WP-2028 task 7): every pair above ``threshold`` is a
-    correlation, and one at or above ``FLAT_DIRECTION_RHO`` is a flat
-    direction as well.
+    One function for both runners, :func:`check_guards` and the joint fit's
+    ``_top_diagnostics`` (WP-2028 task 7).  The pairs above ``threshold`` are
+    joined into groups and each group is one finding (WP-1460: one degeneracy
+    across n parameters was n(n-1)/2 rows).  The pairs at or above
+    ``FLAT_DIRECTION_RHO`` are grouped the same way into flat directions.  Every
+    pair's own ρ stays in ``Identifiability.correlation``.
 
-    The pairs are thresholded as one mask over the upper triangle (WP-2356);
-    ``np.nonzero`` returns them row-major, the (i, j) order a double loop
-    appends in, and a ``nan`` pair fails both comparisons.
+    **A group is a connected component**, so a member is above the threshold
+    against at least one other and not always against all of them.  It is no
+    count of directions: a group can hold two, and the eigenvalues of its own
+    correlations do not say so (brucite's six members read as one, and two of
+    them must be held before no pair is above 0.98).  So the text claims a group
+    and gives the weakest |ρ| inside it.
+
+    The pairs are thresholded as one mask over the upper triangle (WP-2356),
+    which a ``nan`` pair fails.  Groups come in the order of their first member.
     """
     import numpy as np
 
     n = len(free)
     corr = np.asarray(corr)
-    high: list[GuardFinding] = []
-    flat: list[GuardFinding] = []
     if n < 2:
-        return high, flat
+        return [], []
+    upper = np.abs(corr[:n, :n])
     with np.errstate(invalid="ignore"):
-        over = np.triu(np.abs(corr[:n, :n]) > threshold, 1)
-    for i, j in zip(*(idx.tolist() for idx in np.nonzero(over)), strict=True):
-        rho = corr[i, j]
-        high.append(GuardFinding.correlation(free[i], free[j], rho))
-        # |ρ| = 1.000 is a rank statement, not a strong correlation, and
-        # saying so in the same vocabulary as ρ = 0.96 undersells it.
-        # Reported *beside* the correlation rather than instead of it: the
-        # series code-count precedent (WP-1110), where the sharper finding
-        # rides alongside the ones it sharpens, so no existing consumer loses
-        # a row it counts on.
-        if abs(rho) >= FLAT_DIRECTION_RHO:
-            flat.append(GuardFinding.flat_direction(free[i], free[j], rho))
-    return high, flat
+        over = np.triu(upper > threshold, 1)
+        flat = over & (upper >= FLAT_DIRECTION_RHO)
+    # |ρ| = 1.000 is a rank statement, not a strong correlation, and saying so
+    # in the same vocabulary as ρ = 0.96 undersells it.  Reported *beside* the
+    # correlation rather than instead of it: the series code-count precedent
+    # (WP-1110), where the sharper finding rides alongside the ones it sharpens,
+    # so no existing consumer loses a row it counts on.
+    return (_group_findings(corr, over, free, GuardFinding.correlation),
+            _group_findings(corr, flat, free, GuardFinding.flat_direction, _FLAT_CLAIM))
+
+
+def _group_findings(corr, linked, free: list[str], pair,
+                    claim: str = "") -> list["GuardFinding"]:
+    """One finding per connected component of ``linked``, an upper-triangle
+    mask: ``pair(a, b, ρ)`` for two members, and the same code's group for more."""
+    import numpy as np
+    from scipy.sparse import coo_array
+    from scipy.sparse.csgraph import connected_components
+
+    rows, cols = np.nonzero(linked)
+    if not len(rows):
+        return []
+    # the linked columns alone, so an unlinked one is no component to walk
+    members, at = np.unique(np.concatenate([rows, cols]), return_inverse=True)
+    graph = coo_array((np.ones(len(rows), dtype=np.int8),
+                       (at[:len(rows)], at[len(rows):])),
+                      shape=(len(members), len(members)))
+    _, label = connected_components(graph, directed=False)
+    order = np.argsort(label, kind="stable")
+    groups = np.split(members[order], np.flatnonzero(np.diff(label[order])) + 1)
+    out = []
+    for idx in sorted(groups, key=lambda g: g[0]):
+        i, j = np.triu_indices(len(idx), 1)
+        # the upper half, which ``CorrelationMatrix`` packs: a quoted ρ is its entry
+        rho = corr[idx[i], idx[j]]
+        mag = np.abs(rho)
+        found = pair(free[idx[0]], free[idx[-1]], rho[np.nanargmax(mag)])
+        if len(idx) > 2:
+            found = GuardFinding._group(found.code, [free[k] for k in idx],
+                                        found.value, np.nanmin(mag), claim)
+        out.append(found)
+    return out
 
 
 def measure_screens(report: GuardReport, table, outcome, model=None, *,

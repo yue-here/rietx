@@ -60,6 +60,14 @@ WP-1520 met the same question and asked Mike.
 to him with both lists. Tiers: none expected; the literal 2 000 is a cost setting, and a new value
 for it needs its row in `rietx._audit` if the table walks it.
 
+### Inherited
+
+- **From WP-2383, 2026-12-28.** The table above still holds: on main at `fab5fd156a` (Windows) the same four passes take in and keep the
+  same counts. The loop now holds `n_deduped`, the count the last pass left, so "this base added no cell" is `len(found) == n_deduped`.
+  This unit does not end near 205 s. Left without a limit it reached 54 passes in two hours and was stopped there, its last
+  pass 240 CPU s over 37 844 cells. `tests.unit_replay` holds no unit with an in-loop pass. Set F searched as orthorhombic
+  has 11 of them and finishes in 45 CPU s, so use it to show a fix keeps the bits.
+
 ## Non-goals
 
 - The budget read inside a pass (WP-2383).

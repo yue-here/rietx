@@ -209,6 +209,9 @@ from .crystallography.symmetry import resolve_group, site_stabilizer_indices, si
 from .crystallography.twins import (
     _fixed_by_symmetry,
     atom_moves,
+    body_partners,
+    body_sites_kept,
+    carry_body_sites,
     carry_restraints,
     constraints_followed_message,
     keep_landed_tensors,
@@ -237,6 +240,7 @@ from .refine import (
     _VERSION,
     Refinement,
     _check_declaration,
+    _counts_follow_bodies,
     _declared_wavelengths,
     _empty_match_findings,
     _extract_reflections,
@@ -274,6 +278,7 @@ from .schemas.structure import (
     MOMENT_FLOOR_MU_B,
     Atom,
     Phase,
+    RigidBody,
     Structure,
     repeated_labels,
 )
@@ -834,8 +839,11 @@ def _counts_carried(split: Mapping[str, tuple], source: Structure,
     sites = {path: _site_of(phase, atom) for ip, phase in enumerate(structure.phases)
              for path, atom in zip(_atom_paths.bases(ip, phase.atoms), phase.atoms,
                                    strict=True)}
-    return {path: (ops, here) for was, (ops, at) in split.items()
-            if (here := sites.get(path := renumber_path(was, atoms))) is not None
+    moved = _counts_follow_bodies(
+        {path: kept for was, kept in split.items()
+         if (path := renumber_path(was, atoms)) is not None}, source, structure, _HELD_TOL)
+    return {path: (ops, here) for path, (ops, at) in moved.items()
+            if (here := sites.get(path)) is not None
             and here[4:] == at[4:]
             and max(abs(a - b) for a, b in zip(here[:4], at[:4], strict=True)) <= _HELD_TOL}
 
@@ -859,6 +867,27 @@ def _counts_began(ref: Refinement, declared: Structure) -> dict[str, tuple]:
             if kept.get(path) == len(ops[0]):
                 a = phase.atoms[j]
                 out[path] = (a.x.value, a.y.value, a.z.value)
+    return out
+
+
+def _bodies_began(ref: Refinement, declared: Structure) -> dict[tuple[int, int], RigidBody]:
+    """``declared``'s pose of each body ``ref`` starts from on a symmetry element
+    the declaration has it off, for the root of this pattern's history."""
+    landed = body_sites_kept(ref.structure)
+    out = {}
+    for (i, b), (io, bo) in (body_partners(declared, ref.structure) if landed else {}).items():
+        phase, was = ref.structure.phases[i], declared.phases[io]
+        body, before = phase.rigid_bodies[b], was.rigid_bodies[bo]
+        if (f"phases.{i}.rigid_bodies.{b}.origin" not in landed
+                or body.atoms != before.atoms):
+            continue
+        sg = resolve_group(phase.space_group, phase.symmetry_operations)
+        at, stated = ({a.label: (a.x.value, a.y.value, a.z.value) for a in p.atoms}
+                      for p in (phase, was))
+        if any(set(site_stabilizer_indices(sg, y)) < set(site_stabilizer_indices(sg, x))
+               for x, y in [(body.origin.values(), before.origin.values()),
+                            *((at[lab], stated[lab]) for lab in body.atoms)]):
+            out[i, b] = before
     return out
 
 
@@ -1709,6 +1738,35 @@ def _entry_from_result(index: int, label: str, x: float | None,
 class SequentialRefinement:
     """Refine an ordered series of patterns, each warm-started from the last.
 
+    Parameters
+    ----------
+    structure
+        The phases the first pattern starts from. It is copied, so the object passed in
+        never changes; ``fitted_structures`` holds each pattern's refined copy.
+    instrument
+        The instrument every pattern was measured on, copied the same way; the refined
+        copies are ``fitted_instruments``.
+    backend
+        What computes the derivatives, as for :class:`Refinement`.
+    solver
+        The driver, ``"lm"`` or ``"trf"``, as for :class:`Refinement`.
+    carry
+        Globs over the parameter dot-paths naming the values that pass from one
+        pattern's answer to the next one's start. A parameter that none matches starts
+        every pattern at the value in ``structure`` or ``instrument``. The default
+        passes them all.
+    carry_hkl_intensities
+        ``True`` starts each Le Bail or Pawley pattern from the last accepted pattern's
+        reflection intensities. ``False`` extracts them afresh. It does nothing in a
+        Rietveld fit.
+    history
+        Where each pattern's stage history is kept: ``False`` keeps none, ``True`` keeps
+        it in memory on ``trees_``, and a directory also writes one ``<label>.jsonl``
+        per fit there. A directory that already holds a log this series would write is
+        refused before the first fit.
+
+    Notes
+    -----
     ``carry`` is a list of dot-path globs (fnmatch, the ``set_vary``
     convention) naming which parameters cross the pattern boundary; the default
     ``["*"]`` carries everything, and anything excluded restarts from the
@@ -2869,6 +2927,7 @@ class SequentialRefinement:
             displaced = _carry_into(structure, instrument, previous, self.carry,
                                     opened)
             keep_landed_tensors(structure)
+            carry_body_sites(previous[0], structure, _HELD_TOL)
         if prepare is not None:
             # the images are judged against the warm start, so a site the
             # previous fit landed on a mirror is not blamed on the hook
@@ -2903,6 +2962,7 @@ class SequentialRefinement:
         if previous is not None and previous_split:
             ref._answer_split = _counts_carried(previous_split, previous[0], ref.structure)
             ref._sites_began = _counts_began(ref, self.structure)
+        ref._bodies_began = _bodies_began(ref, self.structure)
         # in the atom numbering ``ref`` was built with, as its table reads it
         moves = numbering_moves(self.structure, ref.structure)
         ref._opened_limits = {new: lim for p, lim in opened.items()
@@ -4713,6 +4773,40 @@ def refine_sequential(patterns: Sequence[PatternData], structure: Structure,
                       **kw) -> SeriesResult:
     """One-shot functional API for a warm-started series.
 
+    Parameters
+    ----------
+    patterns
+        The patterns, in the order the chain walks them. Each must be on a 2θ axis; a
+        time-of-flight pattern is refused before the first fit.
+    structure
+        The phases the first pattern starts from. The object passed in never changes.
+    instrument
+        The instrument every pattern was measured on, which never changes either.
+    carry
+        Globs over the parameter dot-paths naming the values that pass from one
+        pattern's answer to the next one's start. A parameter that none matches starts
+        every pattern at the value in ``structure`` or ``instrument``. The default
+        passes them all.
+    carry_hkl_intensities
+        ``True`` starts each Le Bail or Pawley pattern from the last accepted pattern's
+        reflection intensities. ``False`` extracts them afresh. It does nothing in a
+        Rietveld fit.
+    backend
+        What computes the derivatives, as for :class:`Refinement`.
+    solver
+        The driver, ``"lm"`` or ``"trf"``, as for :class:`Refinement`.
+    history
+        A directory to write each pattern's stage history to, one ``<label>.jsonl`` per
+        fit. One that already holds a log this series would write is refused. ``False``
+        keeps none, and ``True`` keeps them in memory, where this call loses them.
+    **kw
+        Passed on to ``SequentialRefinement.fit``: the series coordinate ``x``, the
+        ``mode``, the ``plan``, ``direction`` and the rest, described in [Sequential
+        refinement](series.md#arguments-of-fit). ``events`` and ``cancel`` act on each
+        pattern in turn, and a cancelled series returns the patterns it finished.
+
+    Notes
+    -----
     ``refine_sequential(patterns, structure, instrument, x=temperatures)``.
     Keyword arguments beyond ``carry``/``carry_hkl_intensities``/``backend``/
     ``solver``/``history`` go to :meth:`SequentialRefinement.fit`.

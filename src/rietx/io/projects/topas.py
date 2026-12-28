@@ -4410,6 +4410,17 @@ def read_topas_inp(path: str | Path, *,
                    diagnostics: list[Diagnostic] | None = None) -> TopasModel:
     """Parse a ``.inp``. Raises :class:`TopasInpError` naming the file and line.
 
+    Parameters
+    ----------
+    path
+        The ``.inp`` file.
+    diagnostics
+        A list that gains a :class:`Diagnostic` for each spelling the read translated
+        and each block or value it left out. The model is the same without it. ``None``
+        collects none.
+
+    Notes
+    -----
     Pass ``diagnostics=`` a list to record the repairs this reader makes on a
     successful parse — the ones the model carries but a caller reading it back
     cannot tell from a stated value (the same channel
@@ -5806,6 +5817,47 @@ def _magnetic_build_diagnostics(model: TopasModel, phases_in, specs,
     return out
 
 
+def _cell_values_missing(path, stated: dict, phase, ip: int) -> list[Diagnostic]:
+    """One warning where phase ``ip`` was built with a cell value its ``.inp``
+    does not state and its space group leaves free (WP-1455).
+
+    :func:`to_structure` builds an absent edge as ``a`` and an absent angle as
+    90°. Where symmetry ties or fixes the value that is no choice, and nothing is
+    said.
+    """
+    from ...crystallography.symmetry import (
+        cell_constraints,
+        constrained_cell,
+        free_cell_names,
+    )
+
+    found = constrained_cell(phase)
+    if found is None:           # the parameter table refuses the group by name
+        return []
+    free = free_cell_names(found[1])
+    missing = {key: name for key, name in _CELL_KEY_LONG.items()
+               if key not in stated and name in free}
+    if not missing:
+        return []
+    edges = [key for key in missing if key in ("b", "c")]
+    angles = [key for key in missing if key not in edges]
+    used = [f"{key} = a = {phase.cell.a.value:g} Å" for key in edges]
+    used += [f"{key} = 90°" for key in angles]
+    # a value tied to a missing one was built beside it, and is set with it
+    ties = cell_constraints(found[1]).ties
+    fixes = "; ".join(f"structure.phases[{ip}].cell.{name}.value = <{of}>"
+                      for of in missing.values()
+                      for name in (of, *(t for t, s in ties.items() if s == of)))
+    named = " or ".join(filter(None, [", ".join([*missing][:-1]), [*missing][-1]]))
+    return [Diagnostic(
+        level="warning", code="TOPAS_CELL_VALUE_MISSING",
+        where=[f"phases.{ip}.cell.{name}" for name in missing.values()],
+        message=(f"{path}: phase {phase.name!r} states no {named}, "
+                 f"which space group {phase.space_group!r} leaves free. The cell "
+                 f"was built with {', '.join(used)}."),
+        suggestion=f"Add what is missing to the file, or set it before a fit: {fixes}")]
+
+
 def to_structure(model: TopasModel, *, cell_limits: bool = True,
                  aniso: bool = False, dataset: int | None = None,
                  magnetic_symmetry=None,
@@ -5910,6 +5962,10 @@ def to_structure(model: TopasModel, *, cell_limits: bool = True,
     part site needs a nuclear counterpart, and the merge is reported as
     ``TOPAS_MAGNETIC_PART_MERGED``. Every other refusal the part states stays in
     force.
+
+    A cell value the ``str`` does not state is built as ``a`` (an edge) or 90°
+    (an angle), and ``TOPAS_CELL_VALUE_MISSING`` names each one that the space
+    group leaves free.
 
     ``scale="file"`` (the default) reads ``scale`` as the file states it.
     ``scale="rietx"`` converts it to rietx's convention from what the file says
@@ -6233,6 +6289,9 @@ def to_structure(model: TopasModel, *, cell_limits: bool = True,
             from ...crystallography.symmetry import check_phase_cell_ties
             check_group_is_structure_symmetry(phases[-1])
             check_phase_cell_ties(phases[-1], prefix=f"phases.{len(phases) - 1}")
+            if diagnostics is not None:
+                diagnostics.extend(_cell_values_missing(
+                    model.path or "<model>", c, phases[-1], len(phases) - 1))
         except TopasInpError:
             raise
         except Exception as exc:
@@ -7249,7 +7308,9 @@ def from_structure(structure: Structure, *,
     one, one of the nine numbers that name two settings) reaches TOPAS.
     Every flag is written ``!``: the ties that made the
     copies one parameter are not stated, so TOPAS refines nothing until the
-    caller frees what they choose.
+    caller frees what they choose. The exception is a structure whose stored
+    flags the ``@`` form cannot state (:func:`_flags_misstate_the_table`),
+    which is written with its ties, as under **P1 with ties** below.
 
     **After a fit** (#722, #721 item 3): ``free=`` a ``Refinement`` writes the
     fit's free set and its ties instead of the stored flags, which a plan-driven
@@ -7746,10 +7807,38 @@ def write_topas_inp(structure: Structure, path: str | Path, *,
     With ``pattern=`` the data are written beside it as ``<stem>.xye`` (2θ,
     intensity and the σ rietx fits with), which the ``xdd`` line names.
 
-    The refusal policy is in :mod:`.export_loss`.
-
     Parameters
     ----------
+    structure
+        The phases to write. A phase with a cell and no atoms is refused.
+    path
+        The file to write. An existing one is overwritten.
+    diagnostics
+        A list that gains a :class:`Diagnostic` naming what the file leaves out or
+        states differently. ``None`` collects none.
+    p1_expand
+        ``True`` writes each phase as the atoms of its whole cell in ``P 1``, and
+        ``"auto"`` only a magnetic phase whose group TOPAS cannot state. ``False`` never
+        does, and such a phase is refused. The copies of an atom stay tied, except that
+        ``True`` with none of ``free``, ``scale``, ``instrument`` and ``pattern`` holds
+        every value, unless ``structure`` frees a sample width or a value that symmetry
+        ties.
+    free
+        Which parameters TOPAS refines. A :class:`Refinement` gives those its last fit
+        refined, with every tie; a ``RefinementResult`` gives them with the symmetry's
+        ties only; a list of dot-paths gives those and no ties. ``None`` takes the flags
+        stored on ``structure``, which a fit run by a plan does not set.
+    scale
+        ``"topas"`` multiplies each phase scale into TOPAS's own convention and needs
+        ``instrument``. ``"rietx"`` writes it unchanged. ``None`` is ``"topas"`` when
+        ``instrument`` is given.
+    instrument
+        Adds the peak shape and the extinction to each phase. ``None`` writes the
+        structure and the sample broadening alone.
+    pattern
+        Makes the file a whole input for TOPAS, with the background and corrections of
+        ``instrument``, which it needs. The data are written beside it as
+        ``<stem>.xye``. ``None`` leaves the file without data.
     strict
         ``True`` raises on a setting this writer refuses because the file cannot
         state it. ``False`` writes its closest equivalent, or leaves it out, and
@@ -7760,6 +7849,8 @@ def write_topas_inp(structure: Structure, path: str | Path, *,
 
     Notes
     -----
+    The refusal policy is in :mod:`.export_loss`.
+
     The name ``EXPORT_SETTING_CHANGED`` is provisional (WP-2378).
     """
     from .export_loss import policy

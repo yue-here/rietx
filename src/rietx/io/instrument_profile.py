@@ -504,6 +504,20 @@ def read_gsas_prm(path: str | Path, *, profile_set: int | None = None,
                   diagnostics: list[Diagnostic] | None = None) -> Instrument:
     """Read a GSAS-I ``.prm`` instrument-parameter file as a **frozen** ``Instrument``.
 
+    Parameters
+    ----------
+    path
+        The ``.prm`` file.
+    profile_set
+        Which of the file's profile coefficient sets to read, by the number the file
+        gives it. ``None`` reads set 1, and says so in ``diagnostics`` when the file
+        holds more. Only a set for profile function 3 can be read.
+    diagnostics
+        A list that gains a :class:`Diagnostic` for each record or field that was read
+        and not carried onto the instrument. ``None`` collects none.
+
+    Notes
+    -----
     Larson & Von Dreele (2004), *GSAS — General Structure Analysis System*,
     LAUR 86-748 (``ATTRIBUTION.md``: manual-as-spec, no code taken).  Reads
     the dominant case this format actually ships — a single ``BANK``,
@@ -1586,12 +1600,19 @@ def write_gsas_prm(instrument: Instrument, path: str | Path, *,
                    strict: bool = True) -> None:
     """Write ``instrument`` to ``path`` as a GSAS-I ``.prm``.
 
-    ``latin-1``, the encoding :func:`read_gsas_prm` decodes one with: the
-    ``I HEAD`` record holds whatever the experimenter typed.  See
-    :func:`from_instrument` for what carries and what does not.
-
     Parameters
     ----------
+    instrument
+        The instrument to write. The wavelengths, polarization, peak widths and axial
+        divergence are what a ``.prm`` holds. A neutron source and a time-of-flight bank
+        are refused.
+    path
+        The file to write. An existing one is overwritten.
+    header
+        A line of your own for the file's title record. Empty writes no title.
+    diagnostics
+        A list that gains a :class:`Diagnostic` naming what the file leaves out or
+        states differently. ``None`` collects none.
     strict
         ``True`` raises on a setting this writer refuses because the file cannot
         state it. ``False`` writes its closest equivalent, or leaves it out, and
@@ -1601,6 +1622,10 @@ def write_gsas_prm(instrument: Instrument, path: str | Path, *,
 
     Notes
     -----
+    ``latin-1``, the encoding :func:`read_gsas_prm` decodes one with: the
+    ``I HEAD`` record holds whatever the experimenter typed.  See
+    :func:`from_instrument` for what carries and what does not.
+
     The name ``EXPORT_SETTING_CHANGED`` is provisional (WP-2378).
     """
     from ..schemas.pattern import require_two_theta
@@ -1998,6 +2023,20 @@ def read_gsas2_instprm(path: str | Path, *, bank: int | None = None,
                        ) -> Instrument:
     """Read a GSAS-II ``.instprm`` file as a **frozen** ``Instrument``.
 
+    Parameters
+    ----------
+    path
+        The ``.instprm`` file.
+    bank
+        The number of the bank to read, for a file that holds several. ``None`` reads a
+        file's only bank, and is refused when there are more. A time-of-flight file is
+        read as one bank and refuses a number.
+    diagnostics
+        A list that gains a :class:`Diagnostic` for each value assumed and each item
+        read and not carried. ``None`` collects none.
+
+    Notes
+    -----
     The text half of GSAS-II's pair: a project is the binary ``.gpx``
     :func:`~rietx.read_gsas2_gpx` opens, while a calibration travels as this.
     Like :func:`read_gsas_prm` and :func:`load_instrument_profile` every
@@ -2358,12 +2397,17 @@ def write_gsas2_instprm(instrument: Instrument, path: str | Path, *,
                         strict: bool = True) -> None:
     """Write ``instrument`` to ``path`` as a GSAS-II ``.instprm``.
 
-    UTF-8, which is what GSAS-II writes and what :func:`read_gsas2_instprm`
-    decodes.  See :func:`from_instrument_gsas2` for what crosses and what does
-    not.
-
     Parameters
     ----------
+    instrument
+        The instrument to write. The wavelengths, polarization, peak widths, axial
+        divergence, zero shift and geometry are what a ``.instprm`` holds. The
+        background is not. A time-of-flight bank is refused.
+    path
+        The file to write. An existing one is overwritten.
+    diagnostics
+        A list that gains a :class:`Diagnostic` naming what the file leaves out or
+        states differently. ``None`` collects none.
     strict
         ``True`` raises on an instrument whose geometry is unstated. ``False``
         writes it with no ``Diff-type`` item, which GSAS-II fills in from the
@@ -2373,6 +2417,10 @@ def write_gsas2_instprm(instrument: Instrument, path: str | Path, *,
 
     Notes
     -----
+    UTF-8, which is what GSAS-II writes and what :func:`read_gsas2_instprm`
+    decodes.  See :func:`from_instrument_gsas2` for what crosses and what does
+    not.
+
     The names ``strict`` and ``EXPORT_SETTING_CHANGED`` are provisional
     (WP-2378).
     """

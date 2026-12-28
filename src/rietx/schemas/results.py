@@ -149,6 +149,37 @@ def _x_of(result) -> np.ndarray:
 class RefinedParameter(Base):
     """One row of :attr:`RefinementResult.parameters`.
 
+    Attributes
+    ----------
+    path
+        The parameter's name, such as ``phases.0.cell.a``.
+    value
+        The value the fit ended at, in the parameter's own unit.
+    stderr
+        The esd, widened for neighbouring residuals that rise and fall together.
+        ``None`` where the data could not measure one.
+    stderr_uncorrected
+        The same esd without that widening, as GSAS-II and FullProf print it.
+        Compare this one with theirs. ``None`` where ``stderr`` is, and on a result
+        from before 1.10.
+    vary
+        ``False`` marks a row that followed another through a tie. A parameter the
+        fit held has no row at all.
+    at_bound
+        ``True`` where a limit stopped the value and the data still pushed against
+        it. ``False`` where none did. ``None`` where that is not known, as on a tied
+        row, unless the fit held the tied value on a limit of its own.
+    equations
+        The names of the equations across patterns that set the value ([Parametric
+        refinement](parametric.md)). Empty where none did, and ``None`` on a result
+        from before 1.10.
+    interval
+        The 95 % interval found by refitting at fixed values, given for a magnetic
+        moment whose esd leaves out an angle of its direction. ``None`` on other
+        rows.
+
+    Notes
+    -----
     The membership filter **is the contract** (WP-1003, ratifying 1053): a row
     appears iff the fit could move it — a fixed parameter is *absent*, not
     present with ``vary=False``.  "Could move" is
@@ -166,9 +197,9 @@ class RefinedParameter(Base):
     which is evaluate-only, and any hand-built result); a history step the GUI
     draws again reads its own recorded findings, and where none names a width an
     inequality held (as Γ_G² ≥ 0 holds U, V and W; WP-1990), it does not know; and a **tied** row,
-    which is not in the free vector and so is never tested — its value
-    follows its sources, and it can sit on its own declared bound while every
-    source is interior; and a row at a corner where more limits meet than the
+    which is not in the free vector — its value follows its sources, and it reads
+    ``True`` only where the fit held it on its own declared bound (WP-1325,
+    ``staged.tied_bound_findings``), never ``False``; and a row at a corner where more limits meet than the
     gradient can tell apart, so that the load has no single split between this
     limit and the others (``staged.undetermined_bounds``, issue #2507).  A free scale or width on its floor of 0 is tested
     like any other bound (WP-1938), so an absent phase's scale reads ``True``
@@ -269,6 +300,46 @@ class RefinedParameter(Base):
 class Statistics(Base):
     """Agreement indices, defined per Toby (2006), Powder Diffraction 21, 67.
 
+    Attributes
+    ----------
+    rwp
+        The weighted profile R factor, the misfit the refinement makes small. It is
+        a fraction, so 0.09 is 9 %.
+    rp
+        The profile R factor without weights, as a fraction. Strong peaks decide it.
+    rexp
+        The Rwp that counting noise alone would leave, as a fraction. It depends on
+        the esds of the data.
+    chi2
+        The reduced χ², the square of ``gof``. A value of 1 means the misfit is the
+        size the esds predict.
+    gof
+        The goodness of fit, ``rwp`` divided by ``rexp``.
+    rwp_background_subtracted
+        Rwp with the fitted background taken off the measured and calculated
+        patterns. Read it where the background is high, which makes ``rwp`` look
+        small.
+    rwp_without_phases
+        The Rwp of the background fitted alone. A ``rwp`` close to it means the
+        phases explain almost nothing. ``None`` where it was not computed, as on a
+        joint fit's combined statistics.
+    durbin_watson
+        About 2 where neighbouring residuals are independent. Well below 2, they run
+        together, a sign of misfit that Rwp does not show.
+    esd_inflation
+        The factor by which each ``stderr`` was widened for neighbouring residuals
+        that run together (Bérar and Lelann). Noise alone gives about 1.13.
+    n_points
+        The number of measured points fitted.
+    n_free_parameters
+        The number of parameters refined, a Pawley fit's intensities included. Tied
+        rows are not counted.
+    max_shift_over_esd
+        The largest last step of any parameter, as a fraction of its esd. A fit has
+        converged at 0.1 or below. ``None`` where no step was measured.
+
+    Notes
+    -----
     Per-fit only: ``n_iterations`` is on :class:`~rietx.schemas.sequential.SeriesEntry`
     (a series has one count per pattern, not one pooled figure here), and an
     residual-peak count is the report's — ``FitReport.residual_peaks`` (rows) or
@@ -320,7 +391,7 @@ class Statistics(Base):
     ``STAGE_MAX_ITER`` reports how far it was still moving, in esd units.
     ``run_least_squares`` computes it, ``refine`` copies it, nothing else
     derives it (WP-1076).  ``None`` wherever it cannot be measured: no
-    accepted step, no esds, or an evaluate-only ``replay``.  A joint
+    accepted step, no esds, or an evaluate-only ``replay``.  A
     joint fit has it too (WP-1341): one shift per column of the
     joint θ against the esd the joint covariance gives that column, so the
     pattern weights change the number and leave its meaning alone
@@ -494,8 +565,9 @@ class CorrelationMatrix(Base):
     :func:`~rietx.optimize.statistics.resolved_correlation`), and the one the
     ``HIGH_CORRELATION`` guard thresholds at the answer.  A pair in
     ``top_correlations`` is its entry bit for bit.  A staged fit's
-    ``HIGH_CORRELATION`` row keeps the worst |ρ| of any stage, so its value can
-    be above the entry.
+    ``HIGH_CORRELATION`` row keeps the worst |ρ| of any stage that flagged the same
+    parameters, so its value can be above the entry.  A row over three or more parameters names the group and
+    its range of |ρ| (WP-1460), and each pair's own ρ is read here.
 
     ``None`` is a pair the data does not determine: one parameter lies on a
     direction the data does not resolve, or moves no channel, and the other
@@ -2524,7 +2596,7 @@ def _stage_lines(stages: list[StageResult] | None, max_shift_over_esd: float | N
     return lines
 
 
-#: Above this many *distinct* pairs, a printed diagnostics list stops growing
+#: Above this many *distinct* pairs and groups, a printed diagnostics list stops growing
 #: and names the rest as one count instead (WP-1302). Display-only: it caps
 #: what `_diagnostic_lines` renders, never `RefinementResult.diagnostics`
 #: itself — `sequential._code_counts` counts `HIGH_CORRELATION`
@@ -2536,8 +2608,8 @@ def _stage_lines(stages: list[StageResult] | None, max_shift_over_esd: float | N
 HIGH_CORRELATION_MAX = 10
 
 
-#: The pair-keyed codes :func:`_cap_pairs` bounds, each with what one row is
-#: called.
+#: The codes :func:`_cap_pairs` bounds, a row of each naming a pair or a group
+#: of parameters (WP-1460).
 #:
 #: **Each gets its own budget of** :data:`HIGH_CORRELATION_MAX`, never a shared
 #: one.  A flat direction emits a ``FLAT_DIRECTION`` *and* the
@@ -2545,8 +2617,7 @@ HIGH_CORRELATION_MAX = 10
 #: budget would make them compete for the same ten slots on a key that cannot
 #: separate them — which of the two survives would then be decided by sort
 #: stability rather than by anything about the fit.
-_CAPPED_PAIR_CODES = {"HIGH_CORRELATION": "correlated pair",
-                      "FLAT_DIRECTION": "flat direction"}
+_CAPPED_PAIR_CODES = ("HIGH_CORRELATION", "FLAT_DIRECTION")
 
 
 def _cap_pairs(rows: list["DiagnosticRow"]) -> list["DiagnosticRow | str"]:
@@ -2560,7 +2631,7 @@ def _cap_pairs(rows: list["DiagnosticRow"]) -> list["DiagnosticRow | str"]:
     it is no diagnostic: until WP-2004 it was two codes of its own.
     """
     out: list[DiagnosticRow | str] = list(rows)
-    for code, noun in _CAPPED_PAIR_CODES.items():
+    for code in _CAPPED_PAIR_CODES:
         is_hit = [not isinstance(r, str) and r.diagnostic.code == code for r in out]
         n = sum(is_hit) - HIGH_CORRELATION_MAX
         if n <= 0:
@@ -2571,7 +2642,7 @@ def _cap_pairs(rows: list["DiagnosticRow"]) -> list["DiagnosticRow | str"]:
         last = max(i for i, hit in enumerate(is_hit) if hit)
         at = last - sum(is_hit[:last])
         out = [r for r, hit in zip(out, is_hit, strict=True) if not hit]
-        out[at:at] = [*kept, f"{n} more {noun}{'' if n == 1 else 's'}, none stronger; "
+        out[at:at] = [*kept, f"{n} more {code} row{'' if n == 1 else 's'}, none stronger; "
                              "result.diagnostics holds every row"]
     return out
 

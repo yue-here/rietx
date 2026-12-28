@@ -2753,6 +2753,27 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "Fe3+17 is Fe3+, and C1A is C."
         ),
     ),
+    "CIF_SPECIES_NOT_IN_FORMULA": HelpEntry(
+        title="Element not in the file's chemical formula",
+        description=(
+            "The file has no element column, so each element was read off its atom label. "
+            "The file's chemical formula does not have the elements named here. A "
+            "label can also spell another element: the hydrogen of an OH group "
+            "labelled Ho1 reads as holmium. The atom keeps the element that was read, and "
+            "the calculated intensities use it. A minor element that the formula "
+            "leaves out gives the same message, and then the element is right."
+        ),
+    ),
+    "CIF_SPECIES_UNREAD": HelpEntry(
+        title="No element read for the atom",
+        description=(
+            "The file gives no element that the scattering tables know for these atoms. "
+            "Most often it has no element column, and the label is a name such as Ow1 or "
+            "Wat1 for water, or M1 for a metal site. The label is kept as the species, and "
+            "a pattern cannot be calculated until each atom has an element. A site that "
+            "two elements share needs one atom for each."
+        ),
+    ),
     "COMPARISON_UNCONVERGED": HelpEntry(
         title="A comparison rests on a fit short of its optimum",
         description=(
@@ -3013,10 +3034,11 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         ),
     ),
     "FLAT_DIRECTION": HelpEntry(
-        title="Two parameters the data cannot separate",
+        title="Parameters the data cannot separate",
         description=(
             "Two parameters are correlated so completely that the data measure only one "
-            "combination of them. This is a statement about the rank of the problem and "
+            "combination of them. A finding that names more than two joins every pair that "
+            "shares a parameter. This is a statement about the rank of the problem and "
             "not about a strong correlation. Each esd already includes the correlation, "
             "so it is large, and neither value is a measurement on its own. Where the data "
             "do not move their difference at all, neither has an esd. Fix one at an independently known value and refine "
@@ -3836,12 +3858,15 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         ),
     ),
     "HIGH_CORRELATION": HelpEntry(
-        title="Two parameters are strongly correlated",
+        title="Parameters are strongly correlated",
         description=(
             "Two refined parameters are strongly correlated, so the data constrain their "
             "combination better than either one alone. Each esd is larger than it would "
             "be if the other were known, and already includes that. The two are not "
-            "independent measurements. The finding asks for nothing."
+            "independent measurements. A finding that names more than two joins every pair "
+            "that shares a parameter, and gives the lowest and highest |ρ| between any two "
+            "of them. identifiability.correlation.rho(a, b) on the result gives any one pair's. "
+            "The finding asks for nothing."
         ),
     ),
     "HISTORY_ATOM_REFERENCES_KEPT": HelpEntry(
@@ -6104,6 +6129,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "component is held from then on, and a new `Refinement` refuses it. "
             "Restating the site as one atom gives it the tensor the position allows, "
             "with a warning that names both. "
+            "An atom a rigid body places can end there with the body's origin off the "
+            "position. The body keeps the freedoms it was fitted with, and a new "
+            "`Refinement` refuses it (`RIGID_BODY_NOT_INVARIANT`). "
             "The message gives the atoms per cell both ways. The suggestion gives the "
             "occupancy that keeps the fitted content on the special position, and the "
             "distance that keeps the site counted as split."
@@ -6415,6 +6443,16 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "group does not tie the two edges either, so they can refine apart. That is "
             "a different refinement from the one in the file. Tie the edges on the "
             "refinement before you fit."
+        ),
+    ),
+    "TOPAS_CELL_VALUE_MISSING": HelpEntry(
+        title="Cell value missing from the TOPAS file",
+        description=(
+            "The phase leaves out a cell length or angle that its space group does not "
+            "determine, such as be of a monoclinic cell. A missing length was read as a, "
+            "and a missing angle as 90°. Neither comes from the file. A wrong value moves "
+            "the peaks, and a fit started from it can stop at a wrong cell. A value the "
+            "space group determines, such as b of a cubic cell, is not reported."
         ),
     ),
     "TOPAS_FEATURES_NOT_IMPORTED": HelpEntry(
@@ -6973,10 +7011,11 @@ READER_OPTION_HELP: dict[str, HelpEntry] = {
             "Which measurement to read from a file that holds several, counting from 0. "
             "A vendor file often stores a whole session. The scans of a multi-range "
             "file are separate measurements, so rietx reads one of them and never joins "
-            "them. Joining would mix two weighting regimes."
+            "them. Joining would mix two weighting regimes. A file with more than one "
+            "scan is refused until you name one, and the refusal lists each scan with "
+            "its range. In Python, `list_scans(path)` gives the same list."
         ),
-        default="0",
-        typical="0 unless a preview reports more than one scan",
+        typical="unset for a file of one scan; the scan's own number otherwise",
     ),
 }
 
@@ -9341,6 +9380,13 @@ def plan_help() -> dict[str, HelpEntry]:
 def help_key_for(path: str) -> str | None:
     """The family glob that claims a parameter dot-path, or ``None``.
 
+    Parameters
+    ----------
+    path
+        A parameter's dot-path, such as ``"phases.0.cell.a"``.
+
+    Notes
+    -----
     Matching is :func:`fnmatch.fnmatchcase` against the keys of
     :data:`PARAMETER_HELP`, the same call ``ParameterTable.set_vary`` makes.
     ``tests/test_help.py`` asserts that every path a live ``ParameterTable``

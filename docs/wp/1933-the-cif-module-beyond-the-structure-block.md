@@ -1,6 +1,6 @@
 # WP-1933 — the CIF module beyond the structure block: the pattern block, the multi-block layout, and the validation hook
 
-Milestone: unscheduled · Status: 🔄 2026-12-24 — a cell item left out is filled from the space group or refused (PR #2499; a magCIF waits for Mike), and the GUI says so (2026-12-23); dotted (DDLm) names are read (PR #2474, 2026-12-24); two space-group symbols that contradict each other are refused where nothing settles them (#2548, PR #2614); a CIF's own operators are the group read at an origin no symbol names (2026-12-26); the rest of C-e waits on 1918's I-c; #752's label reading landed 2026-12-26 (`495130caa9`), its formula check and its refusal at read have not
+Milestone: unscheduled · Status: 🔄 2026-12-28 — a cell item left out is filled from the space group or refused (PR #2499; a magCIF waits for Mike), and the GUI says so (2026-12-23); dotted (DDLm) names are read (PR #2474, 2026-12-24); two space-group symbols that contradict each other are refused where nothing settles them (#2548, PR #2614); a CIF's own operators are the group read at an origin no symbol names (2026-12-26); the rest of C-e waits on 1918's I-c; #752's label reading landed 2026-12-26 (`495130caa9`), and an unread label or an element the formula lacks is now named at read (2026-12-28); whether either is refused is Yue's
 Track: Coming from another code
 Depends on: 1319 (#756, #752)
 Priority: P2 2026-10-09 — was P3 until 1319 landed the registry, number rule and structure block it builds on; #756's later chunks, a named user waiting
@@ -266,11 +266,17 @@ and alert lists are in 1319's Context.
       `CIF_SPECIES_NORMALISED`, and otherwise refuse naming the label. Alternative: keep
       the narrow `^[A-Za-z]{1,2}\d+$` rule. Handover entry of 2026-11-29. Built as
       `cif._label_species` (`495130caa9`, WP-2006, 2026-12-26), less the two parts below.*
-- [ ] #752, what that left. (1) The check against `_chemical_formula_sum`. In a file
-      whose formula is `Cu H O2 S`, the hydroxyl hydrogen `Ho1` still reads as holmium, with an info
-      note. (2) A label it cannot read (`Ow1`, `SiVI`, `CaX`, `LA`, `Wat1`) is kept as
-      written and refused when the scattering factor is looked up. Refusing at read is
-      the maintainer's, since `main` reads such a file today (the hunt 12 entry).
+- [x] #752, what that left. (1) The check against `_chemical_formula_sum`:
+      `CIF_SPECIES_NOT_IN_FORMULA` names the atom, the element read off its label and the
+      formula, and the element is kept. (2) A label no element can be read from
+      (`Ow1`, `SiVI`, `CaX`, `Wat1`): `CIF_SPECIES_UNREAD` lists every such atom at read,
+      and the refusal at fit time lists them all.
+      *Settled by Claude 2026-12-28 under `docs/rulings.md` (2026-12-22: a warning is
+      Claude's to add) and Rule 1 ("An input that leaves a choice open is surfaced"),
+      blind-checked. Alternatives, both Yue's and in the next task: refuse at read, or read
+      `Ho1` as hydrogen.*
+- [ ] #752, for Yue: whether a CIF with an unread label is refused at read, and whether an
+      element the formula lacks is replaced or refused. `main` reads both kinds of file.
 - [ ] C-g, the validation hook, the VRF template, the GSAS-II profile, the recorded
       reports as fixtures.
 - [ ] Tests for each, with the COD 9001547 file as a fixture if its licence allows
@@ -322,6 +328,47 @@ the NAC + CaF₂ file reads back with its su.
 - Toby, B. H. (2006), ITC Vol. G ch. 3.3 and 4.2 — the pdCIF block layout and items.
 
 ## Handover log
+
+### 2026-12-28 — a CIF atom whose element is in doubt is named when the file is read (PR #2673, ghostshift runner)
+
+A CIF with no element column has each element read off the atom's label. Where that gives no element, as for `Ow1`, the
+file used to read in silence and the fit then refused one atom at a time. The read now names every such atom, with the
+line of Python that repairs it. Where the label gives an element the file's own formula does not have, as `Ho1` on a hydroxyl hydrogen, the
+read says so. No element is changed or guessed, and no fitted number moves.
+
+- *Done.* `cif._doubtful_species` raises `CIF_SPECIES_UNREAD` and `CIF_SPECIES_NOT_IN_FORMULA`, at most one of each per
+  file. `forward._reraise_species_fault` lists every atom no table reads, later phases included, with the atom the
+  compile stopped at first. The GUI renumbers the phase in a suggestion as it does in `where`. The manual's plan table
+  (`gui-menus.md`) says when each lab plan is greyed, checked by running `plan_menu.unavailable` over the three sources.
+- *Settled by Claude* (`docs/rulings.md` 2026-12-22, blind-checked): the two warnings, against refusing at read and
+  against reading `Ho1` as hydrogen. Both alternatives are Yue's, and are a task of their own. Two codes
+  and not an extension of `CIF_SPECIES_NORMALISED`, because that one reports a species that *was* read.
+- *Measured* (Windows 11, Python 3.12, `[dev]`), over 2623 files: `tests/data`, the shipped data, and COD files
+  on this disk. Every model that reads is identical before and after, and no diagnostic was lost. `CIF_SPECIES_UNREAD` fires on
+  84, all with labels such as `MgM1` and `SiT`, or a type such as `Mn3.47+`, and by construction only where a fit
+  refuses. `CIF_SPECIES_NOT_IN_FORMULA` fires on none of the 346 files whose elements came from
+  labels, all with a formula it could compare. So it was not narrowed. A dopant the formula leaves out would set it off.
+- *Who sees it.* A caller who passes no `diagnostics=` sees nothing at read, and the full list in the refusal at fit time.
+  A GUI user sees a line where the file is chosen, and the row in Report. The GUI already refused a project with an
+  unread species.
+- *Reader output.* The standard fit prints the same text. A blind judge of the four texts passed all of them, two
+  with a wording change. Both were made, but the refusal at fit time gives no assignment, since it does not know which model the caller holds.
+- *Siblings, left.* FullProf, GSAS, GSAS-II, TOPAS and the recipe reader have a stated element field and keep an unreadable one as
+  written. The magCIF reader (`crystallography/magcif.py`) is Mike's. All reach the longer refusal at fit time.
+- *Left of the WP.* As before: C-e, which waits on WP-1918's I-c, then C-g.
+- *Review.* `/code-review high --fix` found five faults, all fixed: a formula in capitals (`CU2O`) lost its metal and set
+  the warning off on a right file, a count pattern could hang the read on a malformed formula, a removed atom left the
+  suggestion pointing at its neighbour (`history.tree._rows_now`), and two test-table slips.
+- *Generality* (the judge's verdicts). `CIF_SPECIES_UNREAD`, `CIF_SPECIES_NOT_IN_FORMULA`, `TOPAS_CELL_VALUE_MISSING` and
+  their three suggestions: hold, tier 1. `cif._formula_elements`: weak, because `AL2 O3` and `NA CL` gave no reading.
+  - Answer: they do now, each with a test. Two texts were corrected, which said a value the
+    space group fixes needs no statement: `P63/mmc` with no `ga` is refused at first use. Left as they are: a caller with no
+    `diagnostics=` list never hears of an element the formula lacks, and a hexagonal phase stating `a` alone
+    is told of `c`, then refused by name for γ.
+- *Counts*, on the tree with `main` at `25be9094e3` merged in: the fast suite 28350 passed, 655 skipped, 30 xfailed (`-n 6`,
+  beside other sessions). 16 tests are new, 0.9 s together. No baseline was run, so the delta is not checked. No slow run:
+  no number moves. Sphinx `-W`, Vale and ruff are clean.
+- *Next.* Yue's two answers on #752. Neither blocks C-e.
 
 ### 2026-12-27 — the label reading #752 asked for is on `main` (PR #2658, docs only, ghostshift runner)
 

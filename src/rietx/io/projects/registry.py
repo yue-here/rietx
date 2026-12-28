@@ -427,6 +427,14 @@ PROJECT_FORMATS: tuple[ProjectFormat, ...] = (
 def identify_project_format(path: str | Path) -> ProjectFormat:
     """Name the registered project format that claims ``path``.  Dispatch happens once, here.
 
+    Parameters
+    ----------
+    path
+        The file to identify, by its content. One that no reader claims raises
+        ``ValueError``.
+
+    Notes
+    -----
     Raises ``ValueError`` naming the formats this build does read.  Saying
     **which** is the whole difference between a message and a traceback, and it
     is built from the registry rather than written out, so a format added
@@ -456,6 +464,18 @@ def read_project_model(path: str | Path, *,
                        diagnostics: list[Diagnostic] | None = None) -> ProjectModel:
     """Read a refinement another program wrote, dispatching on *content*.
 
+    Parameters
+    ----------
+    path
+        The other program's project file. Its content decides which reader opens it.
+    diagnostics
+        A list that gains a :class:`Diagnostic` for each repair or assumption made while
+        reading. Pass the same list to ``ProjectModel.to_structure``, where some formats
+        report theirs. ``None`` collects none here, and the model returned carries its
+        own.
+
+    Notes
+    -----
     The one door for "someone handed me a file and I do not know what wrote it".
     Returns what the file stated, tagged with the format that claimed it; call
     :meth:`ProjectModel.to_structure` for a :class:`~rietx.schemas.Structure`.
