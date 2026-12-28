@@ -85,6 +85,8 @@ argument when this closes.
     `Refinement.cherry_pick` said a series uses it. Nothing in the package does.
   - *Filed.* `index_pattern`'s `two_theta_limits` bounds the validation fits and not the peak picking
     (WP-2007 § Inherited). The entry says so and gives the way round.
+  - *Page openings.* They no longer say the entries are only partly written. The results page no longer claims the series
+    calls, which are on the techniques page. Its title still does (WP-2008 § Inherited).
   - *Moved.* The note on what the series calls do with a forwarded argument went to WP-2026, which has them.
 
   *Measured* (Windows, `[dev]`, Python 3.12).
