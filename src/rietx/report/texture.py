@@ -62,7 +62,7 @@ from scipy.linalg import solveh_banded
 from scipy.optimize import minimize_scalar
 
 from ..crystallography.lattice import reciprocal_metric_tensor
-from ..crystallography.symmetry import reflection_orbits, resolve_group
+from ..crystallography.symmetry import _order_with_ties, reflection_orbits, resolve_group
 from ..model.forward import CompiledModel
 from ..model.preferred_orientation import cos2_alpha, march_term, orbit_layout
 from ..optimize import lapack
@@ -389,14 +389,17 @@ def analyse_texture(model: CompiledModel, values: dict[str, float], *,
             seen.append(pattern)
             r, gain = _best_r(heights, partial(factor, axis), len(seg))
             scored.append((max(heights.free - gain, floor), r, axis))
-        scored.sort(key=lambda t: t[0])
+        # axes that explain nothing are level to a rounding of χ², and keep the
+        # order they were tried in
+        scored = [scored[i] for i in _order_with_ties(
+            np.array([t[0] for t in scored]), tol=floor)]
         left = scored[0][0]
         candidates: list[TextureCandidate] = []
         for unexplained, r, axis in scored:
             candidates.append(TextureCandidate(
                 axis=axis, march_coefficient=r,
                 r2=1.0 - unexplained / none if none > floor else 0.0,
-                delta_bic=heights.n * float(np.log(unexplained / left))))
+                delta_bic=heights.n * max(0.0, float(np.log(unexplained / left)))))
             if candidates[-1].delta_bic >= TEXTURE_DELTA_BIC:
                 break
         best = candidates[0]

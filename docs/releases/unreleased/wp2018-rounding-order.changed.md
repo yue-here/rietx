@@ -1,0 +1,6 @@
+- **Rows with equal values keep one order** (WP-2018).
+  Neighbours at one distance, and reflections at one position such as (5 1 1) and (3 3 3) of a cubic phase, were ordered by the last digit of their computed values.
+  Twenty-five LaB₆ models whose cells differed by 1e-14 printed nine different bond tables.
+  The bond, angle and torsion tables, `RefinementResult.tick_hkl`, the d-shells of `data_support` and the axes of the report's texture ranking now list such rows in the order the model does.
+  A residual peak beside two reflections at one position names the first of them.
+  No fitted value changes.

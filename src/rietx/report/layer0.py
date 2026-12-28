@@ -26,6 +26,7 @@ import warnings
 import numpy as np
 from scipy.signal import find_peaks, peak_prominences, peak_widths
 
+from ..crystallography.symmetry import _order_with_ties, _ties
 from ..model.components import EXTRA_TICK_KEY
 from ..schemas.results import RefinementResult, one_pattern, require_two_theta_grid
 from ..strategy.staged import Stage
@@ -473,11 +474,14 @@ def _residual_peak_line(peaks: list, min_peak_sigma: float) -> str:
 
 def _nearest(sorted_values: np.ndarray, to: np.ndarray) -> np.ndarray:
     """Index into ``sorted_values`` of the entry nearest each of ``to``; the
-    first of equal entries."""
+    first of equal entries.  Two reflections of one d (cubic 511 and 333) stand
+    a rounding apart, so equal is ``symmetry._ties``'s."""
     k = np.clip(np.searchsorted(sorted_values, to), 0, len(sorted_values) - 1)
     below = np.maximum(k - 1, 0)
     nearer = np.abs(sorted_values[below] - to) < np.abs(sorted_values[k] - to)
-    return np.where(nearer, below, k)
+    first = np.concatenate([[True], ~_ties(sorted_values)])
+    start = np.maximum.accumulate(np.where(first, np.arange(len(first)), 0))
+    return start[np.where(nearer, below, k)]
 
 
 def _nearest_reflection(at: np.ndarray, result: RefinementResult, drawn,
@@ -513,7 +517,7 @@ def _nearest_reflection(at: np.ndarray, result: RefinementResult, drawn,
         line = order[_nearest(drawn[0][order], place)]
         place = np.where(phases, drawn[1][line], place)
         fwhm = np.where(phases, drawn[2][line], 0.0)
-    order = np.argsort(place, kind="stable")
+    order = _order_with_ties(place)
     untold = result.axis == "tof" and fwhm is None
     out = []
     for x, j in zip(at, order[_nearest(place[order], at)], strict=True):

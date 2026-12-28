@@ -32,6 +32,7 @@ import numpy as np
 
 from ..backend.linalg64 import require_fp64, to_host_fp64
 from ..crystallography.lattice import d_spacings
+from ..crystallography.symmetry import _order_by_d
 from ..schemas.results import DataSupport, DataSupportShell, Statistics
 from . import lapack
 
@@ -1949,8 +1950,8 @@ def _effective_shells(d: np.ndarray, fraction: np.ndarray, *,
                      ) -> list[DataSupportShell]:
     """:func:`_effective_fractions` binned by d, largest d first (WP-2344).
 
-    The reflections are sorted by d, descending (a stable sort, so equal d
-    keep census order), and split into ``min(n_shells, N)`` shells of equal
+    The reflections are sorted by d, descending (equal d keep census order,
+    ``symmetry._order_by_d``), and split into ``min(n_shells, N)`` shells of equal
     count as nearly as the count allows (the first ``N mod n`` shells take one
     more).  Each shell reports its d limits, its count and the sum of its
     fractions, the shell's share of M_ind.  Coincident reflections can fall
@@ -1970,7 +1971,7 @@ def _effective_shells(d: np.ndarray, fraction: np.ndarray, *,
             f"{d.shape} and {fraction.shape}: pass _effective_fractions' pair")
     if not len(d):
         return []
-    order = np.argsort(-d, kind="stable")
+    order = _order_by_d(d)
     shells = []
     for idx in np.array_split(order, min(int(n_shells), len(d))):
         shells.append(DataSupportShell(

@@ -59,7 +59,7 @@ import gemmi
 import numpy as np
 
 from .. import _atom_paths
-from ..crystallography.symmetry import as_group, resolve_group
+from ..crystallography.symmetry import _order_with_ties, as_group, resolve_group
 from ..optimize import lapack
 from ..params.derived import cartesian_frame
 from .restraints import (
@@ -318,8 +318,9 @@ def _neighbours(images: _Images, x_i: np.ndarray, g: np.ndarray,
             at = lo + m
             out.append((int(images.atom[at]), images.rot[at], images.tran[at],
                         base[m] + shifts[s], math.sqrt(float(d2[m, s]))))
-    out.sort(key=lambda row: row[4])
-    return out
+    # a shell's equal distances come out an ulp apart, so they keep the order
+    # they were found in: the table and its cut do not turn on that ulp
+    return [out[i] for i in _order_with_ties(np.array([row[4] for row in out]))]
 
 
 # ----------------------------------------------------------------------
