@@ -981,8 +981,19 @@ def parameter_entries(obj) -> list[tuple[str, str]]:
 def field_entries(cls) -> list[tuple[str, str]]:
     """(field, description) per entry of the **Attributes** section of a
     model's or a dataclass's docstring (WP-2027), read as `parameter_entries`
-    reads a call's."""
-    return _section_entries(cls, "Attributes")
+    reads a call's.
+
+    An inherited field takes its entry from the nearest base that has one
+    (WP-2427), as autodoc's `:inherited-members:` prints it in place: the page
+    lists the field among the subclass's own, so its meaning belongs there
+    too.  An entry of the subclass's own replaces the base's.
+    """
+    entries: list[tuple[str, str]] = []
+    for base in cls.__mro__:
+        held = {name for name, _ in entries}
+        entries += [entry for entry in _section_entries(base, "Attributes")
+                    if entry[0] not in held]
+    return entries
 
 
 def _section_entries(obj, section: str) -> list[tuple[str, str]]:

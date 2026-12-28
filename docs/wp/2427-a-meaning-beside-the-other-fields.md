@@ -46,7 +46,7 @@ gate in `tests/test_reference_pages.py` then takes no exceptions, as WP-2026 lef
 ## Tasks
 
 - [x] Cut the three pages that will not fit, before the text goes in
-- [ ] Decide how an inherited field is shown
+- [x] Decide how an inherited field is shown: its base's entry, in place on the subclass
 - [ ] `api-techniques.md` and `api-files-magnetic.md`: 27 models, 282 fields
 - [ ] The types pages, A to L: 54 models, 448 fields
 - [ ] The types pages, M to Z: 74 models, 642 fields

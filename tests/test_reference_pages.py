@@ -909,6 +909,31 @@ def test_a_models_fields_render_under_their_signatures():
     assert ":field " not in result
 
 
+@dataclasses.dataclass
+class _Child(_Model):
+    """Summary of the child.
+
+    Attributes
+    ----------
+    b
+        The child's reading.
+    d
+        Its own.
+    """
+
+    d: int = 0
+
+
+def test_an_inherited_field_shows_its_base_s_entry_unless_the_subclass_has_one():
+    index = reference_pages._api_index()
+    assert reference_pages._field_text(index, "m.Child", _Child, ["a", "b", "c", "d"]).splitlines() == [
+        ":field a: Both of them, with `code`.", ":field b: The child's reading.",
+        ":field d: Its own."]
+    # the base's entry counts for the gate, and is not a stray name on the subclass
+    assert _field_baseline_problems({"m": _Child}, frozenset({"m.c"}), 1) == []
+    assert _stray_field_entries({"m": _Child}) == []
+
+
 @pytest.mark.parametrize("baseline, cap, fragment", [
     (frozenset(), 0, "no Attributes entry"),
     (frozenset({"m.c", "m.a"}), 2, "described or gone"),
