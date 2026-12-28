@@ -89,7 +89,7 @@ A second `run_stage` with nothing freed after a collapse returns the same Rwp.
 
 ### 2026-12-28 — a rigid body keeps its fit
 
-Ghostshift runner, branch `wp2418-rigid-body-keeps-its-fit`, PR #PRNUM.
+Ghostshift runner, branch `wp2418-rigid-body-keeps-its-fit`, PR #2677.
 
 A joint fit restarted from a saved result now puts a rigid body where that result left it. Before, the body went back
 to the pose the new object was built with, and its atoms jumped by up to 0.47 Å for a start 10° off. A disordered body
@@ -181,7 +181,9 @@ given the four options blind and picked the same, a clear call with no trigger.
 - The refusal in `turn_bodies_onto`: holds. Its message now names the held rows a result lacks, and the constant's row
   names this use.
 
-*Gates* (Windows, `[dev]`, Python 3.12). GATELINE
+*Gates* (Windows, `[dev]`, Python 3.12). The fast suite on the final tree gives 28345 passed, 655
+skipped and 30 xfailed. The two new test files hold 49 cases, and they take about 90 s of worker time in all.
+
 Vale gives 0 errors, ruff and CI's other lint steps pass, and `python -m tests.reader_output` exits 0. The full suite and
 the slow tests did not run. The `slow` dispatch is not a runner's.
 
