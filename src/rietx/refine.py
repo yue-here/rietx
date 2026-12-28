@@ -9342,7 +9342,9 @@ class Refinement:
         stage_reports
             Build the report at every stage boundary and keep the reports on
             ``stage_reports_``. Each one costs a whole report build. It changes no
-            number the fit produces.
+            number the fit produces. A ``cancel`` set while one is built drops that
+            report and keeps its stage. After the last stage the fit then returns its
+            result.
         progress
             A text stream or a path that gets one line per stage boundary. ``None``
             writes none.
@@ -10197,7 +10199,7 @@ class Refinement:
             self._fit_cut = _compile_cut(model)
 
             diagnostics.extend(_strain_face_diagnostics(plan.run_stages()[-1].name,
-                                                        outcome, table))
+                                                        outcome, table.column_reach()))
             diagnostics.extend(_stage_run_diagnostics(
                 plan.stages, stage_results, outcome, guard, table,
                 self.instrument, tube=self._tube_wavelength))
@@ -10321,7 +10323,12 @@ class Refinement:
         completed stage to :attr:`stage_reports_`.  A cancelled run keeps the
         rungs of the stages that *did* complete, for the same reason
         :class:`~rietx.optimize.cancel.RefinementCancelled` carries them:
-        the in-flight stage is abandoned, the ones before it happened.
+        the in-flight stage is abandoned, the ones before it happened.  A
+        cancel read while a rung is built drops that rung and nothing else
+        (WP-1335): its stage has finished, so the node is recorded, and the
+        next stage reads the same token and is the one abandoned.  After the
+        last stage the fit returns its answer, as it does when a cancel lands
+        in the refits of ``attach_stationary_intervals``.
 
         ``HIGH_CORRELATION`` findings are collected as the loop runs
         (``correlation_hits``) rather than extended straight into
@@ -10555,19 +10562,26 @@ class Refinement:
             # rung and node (WP-2317 R11).  Kept out of ``restated``: a later
             # stage measures the face again, and the answer's is added below
             stage_record = stage_diagnostics + _strain_face_diagnostics(
-                stage.name, outcome, table)
+                stage.name, outcome, table.column_reach())
             if stage_reports:
                 t_report = time.perf_counter()
-                self.stage_reports_.append(self._stage_report(
-                    stage.name, plan, data, mode, table, model, outcome, guard,
-                    stage_record, significance=hold.significance,
-                    curves=hold.curves))
+                try:
+                    self.stage_reports_.append(self._stage_report(
+                        stage.name, plan, data, mode, table, model, outcome,
+                        guard, stage_record, significance=hold.significance,
+                        curves=hold.curves,
+                        check=(None if cancel is None
+                               else _cancel_check(cancel, stage.name))))
+                except RefinementCancelled:
+                    pass        # the rung alone: this stage's node is still owed
                 self._stage_report_seconds += time.perf_counter() - t_report
             for sink in sinks:
                 # live monitoring (viz.live.LiveSession): rewrite the snapshot
                 sink.write_snapshot(model, table, outcome, stage.name)
+            # before the next stage takes the copies a cancel goes back to: with
+            # no history they held the values this stage started from (WP-1335)
+            self._write_back_stage(table)
             if tree is not None:
-                self._write_back_stage(table)
                 action = NodeAction(
                     kind="stage", name=stage.name, turn_on=list(stage.turn_on),
                     turn_off=list(stage.turn_off),
@@ -10743,7 +10757,7 @@ class Refinement:
 
     def _stage_report(self, name, plan, data, mode, table, model, outcome,
                       guard, stage_diagnostics, *, significance=None,
-                      curves=None) -> StageReport:
+                      curves=None, check=None) -> StageReport:
         """One trajectory rung: the report at this stage's end (WP-1058).
 
         The result it reads is transient — built here from the state the stage
@@ -10763,6 +10777,7 @@ class Refinement:
 
         ``curves`` is the stage's own evaluation at its answer
         (``_StageHold.curves``), read rather than repeated (WP-2354, C2).
+        ``check`` raises to stop the build.
         """
         from .report import _built
 
@@ -10788,7 +10803,7 @@ class Refinement:
                         values=table.decode(outcome.theta), plan=plan,
                         structure=self.structure, instrument=self.instrument,
                         free_paths=list(table.free_paths),
-                        covariance=covariance)
+                        covariance=covariance, check=check)
         return report.for_stage(name)
 
     def _retry_specimen_absorption(self) -> None:
@@ -11009,7 +11024,8 @@ class Refinement:
                            + order + _guard_diagnostics(guard))
             diagnostics.extend(_covariance_diagnostics(stage.name, outcome,
                                                        answer=True))
-            diagnostics.extend(_strain_face_diagnostics(stage.name, outcome, table))
+            diagnostics.extend(_strain_face_diagnostics(stage.name, outcome,
+                                                        table.column_reach()))
             runaway_diag = _cell_runaway_diagnostic(hold.cell_runaway, hold.cell_runaway_unresolved)
             if runaway_diag is not None:
                 diagnostics.append(runaway_diag)
@@ -11716,8 +11732,7 @@ class Refinement:
             The plan the fit ran, its ``PlanSpec`` or its preset name, which the
             suggested actions are checked against. ``None`` checks none.
         **kw
-            Passed on to :func:`build_report`: ``top_n``, ``match_tol_deg`` and
-            ``min_peak_sigma``.
+            Passed on to :func:`build_report`: ``top_n`` and ``min_peak_sigma``.
 
         Notes
         -----
@@ -13558,14 +13573,15 @@ _STRAIN_ROW = re.compile(r"phases\.\d+\.microstrain\.")
 
 
 def _strain_face_diagnostics(stage_name: str, outcome,
-                             table: ParameterTable) -> list[Diagnostic]:
+                             column_reach: dict[str, list[str]]) -> list[Diagnostic]:
     """The marks on an S esd the strain tangent's floor moves (WP-2317 R11).
 
     Read off the answer-producing stage's ``LSQOutcome.face_esd_ratios``, the
     one test (``least_squares._face_esd_ratios``), never re-derived.  One
     finding per Stephens column, ``where`` the column and every row it
     reaches (``column_reach``, the C that carries an absent esd to the
-    S_HKL rows), ``value`` the ratio.  Where the floor sets more than half
+    S_HKL rows; a joint fit's is ``joint._joint_row_reach``), ``value``
+    the ratio.  Where the floor sets more than half
     the esd's variance (``floor_sets_esd``) the solve left it absent and
     ``STEPHENS_ESD_UNAVAILABLE`` says why: "if the number is meaningless and
     not useful for further work, we should not report it and indicate that
@@ -13574,10 +13590,9 @@ def _strain_face_diagnostics(stage_name: str, outcome,
     ``STEPHENS_ESD_FACE_DEPENDENT`` says so.
     """
     ratios = getattr(outcome, "face_esd_ratios", None) or {}
-    reach = table.column_reach() if ratios else {}
     out = []
     for path, ratio in sorted(ratios.items()):
-        rows = [q for q in reach.get(path, [path]) if q != path]
+        rows = [q for q in column_reach.get(path, [path]) if q != path]
         # an S row by its own short name; anything else a named variable
         # drives beside the block, by its whole path
         coefficients = ("the coefficients it sets ({})".format(", ".join(

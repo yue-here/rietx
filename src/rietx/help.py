@@ -6962,10 +6962,11 @@ READER_OPTION_HELP: dict[str, HelpEntry] = {
             "Which measurement to read from a file that holds several, counting from 0. "
             "A vendor file often stores a whole session. The scans of a multi-range "
             "file are separate measurements, so rietx reads one of them and never joins "
-            "them. Joining would mix two weighting regimes."
+            "them. Joining would mix two weighting regimes. A file with more than one "
+            "scan is refused until you name one, and the refusal lists each scan with "
+            "its range. In Python, `list_scans(path)` gives the same list."
         ),
-        default="0",
-        typical="0 unless a preview reports more than one scan",
+        typical="unset for a file of one scan; the scan's own number otherwise",
     ),
 }
 
@@ -9330,6 +9331,13 @@ def plan_help() -> dict[str, HelpEntry]:
 def help_key_for(path: str) -> str | None:
     """The family glob that claims a parameter dot-path, or ``None``.
 
+    Parameters
+    ----------
+    path
+        A parameter's dot-path, such as ``"phases.0.cell.a"``.
+
+    Notes
+    -----
     Matching is :func:`fnmatch.fnmatchcase` against the keys of
     :data:`PARAMETER_HELP`, the same call ``ParameterTable.set_vary`` makes.
     ``tests/test_help.py`` asserts that every path a live ``ParameterTable``

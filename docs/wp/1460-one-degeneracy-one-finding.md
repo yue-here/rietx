@@ -1,10 +1,10 @@
 # WP-1460 — one degeneracy, one finding
 
-Milestone: unscheduled · Status: 🔄 2026-11-28 — task 1 done; Yue ruled 2026-11-17 that groups replace the pair
-rows, built per stage (handover log); the grouping waits on PR #1475
+Milestone: unscheduled · Status: 🔄 2026-12-28 — task 1 done; Yue ruled 2026-11-17 that groups replace the pair
+rows, built per stage (handover log); the grouping can start, since PR #1475 has merged
 Track: What fires, and what stays silent
-Depends on: 1990 (PR #1475; Yue 2026-11-17: the grouping lands after it); 1454 soft (it removed the commonest source); 1302 soft (the render cap)
-Priority: P3 2026-09-24 — a correct report said once per pair, up to hundreds of times, burying the rows beside it; `summary()` already caps the view and dropping the rows is the workaround
+Depends on: 1990 soft (its PR #1475, which the grouping waited for, merged 2026-12-28; its Pawley task can remove rows); 1454 soft (it removed the commonest source); 1302 soft (the render cap)
+Priority: P3 2026-12-28 — unblocked by WP-1990's PR #1475, same tier: a correct report said once per pair, up to hundreds of times, burying the rows beside it; `summary()` already caps the view and dropping the rows is the workaround
 
 ## Goal
 
@@ -201,6 +201,12 @@ choice for `auto_background` is a default, whose kind of ambiguity (DESIGN.md
 
 ### Inherited
 
+- **From WP-1990 (2026-12-28): the grouping can start.** PR #1475 merged as `6bf2962559`. Three things
+  changed under this WP. A joint fit's pair rows are now read off the resolved matrix, as a single fit's
+  are. A parameter that moves no channel has no ρ, so it is in no pair. The whole matrix is on
+  `RefinementResult.identifiability.correlation`, so a pair row that is dropped still leaves its ρ
+  at the answer. A row keeps the worst ρ of any stage, and the matrix does not hold that.
+  WP-1990 still owes the same for a Pawley fit, which can remove rows there.
 - **2026-12-27, from the issue triage (#2229, partly done): `FLAT_DIRECTION` on the axial pair can still name a direction
   the data do separate.** The pattern is symmetric in S/L and H/L, so a stage that frees both from equal values stays on
   S/L = H/L. Reproduced at `c00d000f8d` (Windows, `[dev]`) on the issue's rutile, planted at 0.05 and 0.01. From 0.03 and 0.03 the

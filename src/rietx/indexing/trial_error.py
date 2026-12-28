@@ -48,8 +48,9 @@ from .engines import (
     EngineResult,
     SearchSpec,
     TrialIndex,
+    UnitSearch,
     assign_lines,
-    dedup_candidates,
+    dedup_harvest,
     effective_shift_allowance,
     incomplete_diagnostic,
     indexes_the_search_lines,
@@ -315,6 +316,8 @@ def search_trial_error(peaks: PeakList, *, spec: SearchSpec | None = None,
         return result
 
     raw: list[EngineCandidate] = []
+    #: ``raw`` is exactly one in-loop dedup's output (``UnitSearch.deduped``)
+    raw_deduped = False
     incomplete: list[str] = []
     capped: list[str] = []
     stopped: list[str] = []
@@ -334,9 +337,11 @@ def search_trial_error(peaks: PeakList, *, spec: SearchSpec | None = None,
         budget = Budget(spec.budget_seconds, cancel)
         basis = metric_basis(system)
         vol_max = search_volume_ceiling(spec, quality, system)
-        found, stats, complete = _search_system(
+        unit = _search_system(
             peaks, system, basis, spec, budget, q_all, sigma, tt_all, tt_max,
             vol_max)
+        found, stats, complete = unit.found, unit.stats, unit.complete
+        raw_deduped = unit.deduped if not raw else raw_deduped and not found
         raw.extend(found)
         result.search_complete[system] = complete
         for key, value in stats.items():
@@ -349,15 +354,15 @@ def search_trial_error(peaks: PeakList, *, spec: SearchSpec | None = None,
                     if key.startswith("reached.") and value == 0.0]
             if left:
                 unentered[system] = left
-            # the token (the run's ceiling or the caller) outranks the
-            # unit's own clock, and a unit neither stopped hit a size cap,
-            # where more time changes nothing (``incomplete_diagnostic``)
-            if cancel is not None and bool(cancel):
-                stopped.append(system)
-            elif budget.expired():
-                incomplete.append(system)
-            else:
+            # a unit nothing stopped hit a size cap, where more time changes
+            # nothing (``incomplete_diagnostic``), and the token (the run's
+            # ceiling or the caller) outranks the unit's own clock
+            if not unit.cut:
                 capped.append(system)
+            elif cancel is not None and bool(cancel):
+                stopped.append(system)
+            else:
+                incomplete.append(system)
         if progress is not None:
             progress.end(f"trial_error:{system}", engine="trial_error",
                          system=system, n_candidates=len(found),
@@ -365,12 +370,16 @@ def search_trial_error(peaks: PeakList, *, spec: SearchSpec | None = None,
                          provisional=provisional_payload(found))
 
     # the hand-off pool, not the reported cap — see ``SearchSpec.engine_pool``
+    # A unit its own clock cut while scoring hands over cells its loop never
+    # deduped, so the ranking's dedup takes the stop too, which moves no ranked
+    # cell (WP-2383)
     result.candidates = rank_candidates(raw, peaks, k_sigma=spec.k_sigma,
                                         n_unindexed=search_acceptance(
                                             peaks, search_line_order(peaks, spec),
                                             spec)[0],
                                         max_candidates=spec.engine_pool(),
-                                        q_match=sigma, cancel=cancel)
+                                        q_match=sigma, deduped=raw_deduped,
+                                        cancel=True if incomplete else cancel)
     result.stats["candidates.raw"] = float(len(raw))
     if len(result.candidates) >= spec.engine_pool():
         for system in result.systems_searched:
@@ -405,7 +414,7 @@ def _search_system(peaks: PeakList, system: str, basis: np.ndarray,
                    sigma: np.ndarray, tt_all: np.ndarray, tt_max: float,
                    vol_max: float, *,
                    index_max: int = BASE_INDEX_MAX,
-                   ) -> tuple[list[EngineCandidate], dict[str, float], bool]:
+                   ) -> UnitSearch:
     n_dof = basis.shape[0]
     search_lines = search_line_order(peaks, spec)
     accept = search_acceptance(peaks, search_lines, spec, system)
@@ -418,7 +427,7 @@ def _search_system(peaks: PeakList, system: str, basis: np.ndarray,
     # (``engines_disagree``); on the strongest-N pool both engines find it.
     pool = search_lines[:min(max(n_dof + 4, BASE_POOL_MIN), len(search_lines))]
     if len(pool) < n_dof:
-        return [], {"solves": 0.0}, True
+        return UnitSearch([], {"solves": 0.0}, True)
 
     from .dichotomy import _initial_box
 
@@ -426,6 +435,7 @@ def _search_system(peaks: PeakList, system: str, basis: np.ndarray,
     found: list[EngineCandidate] = []
     seen: set[tuple[object, ...]] = set()
     n_solved = 0
+    n_deduped = -1  # candidates the last dedup left; ``found`` only grows after it
     complete = True
     centrings = spec.search_centrings(system)
     reached: list[str] = []
@@ -434,6 +444,10 @@ def _search_system(peaks: PeakList, system: str, basis: np.ndarray,
     def stats() -> dict[str, float]:
         return {**_unit_stats(n_solved, budget, seen, centrings, reached),
                 **{key: float(n) for key, n in tally.items()}}
+
+    def unit(complete: bool = False, *, cut: bool = False) -> UnitSearch:
+        return UnitSearch(found, stats(), complete, cut=cut,
+                          deduped=len(found) == n_deduped)
 
     for centring in centrings:
         reached.append(centring)
@@ -454,7 +468,7 @@ def _search_system(peaks: PeakList, system: str, basis: np.ndarray,
             if budget.expired():
                 # the clock rides the cut return too: a reader telling a clock
                 # cut from a cap reads it (WP-1449)
-                return found, stats(), False
+                return unit(cut=True)
             lines = pool[list(base)]
             combos = _combos([per_line[int(i)] for i in lines])
             if not len(combos):
@@ -475,12 +489,12 @@ def _search_system(peaks: PeakList, system: str, basis: np.ndarray,
                 # ran one unit 282 s on a 60 s budget.  The read changes no
                 # arithmetic, so a finished search is the same bits
                 if budget.expired():
-                    return found, stats(), False
+                    return unit(cut=True)
                 # the memory bound (WP-2110): ``seen`` is the structure that
                 # grows, so a unit holding MAX_SEEN stops before adding one more.
                 # ``found`` returns as it stands, every candidate already built
                 if len(seen) >= MAX_SEEN:
-                    return found, stats(), False
+                    return unit()
                 seen.add(key)
                 cand = _score(basis, system, centring, spec, af, hkl_full,
                               dm_full, index_full, q_all, sigma,
@@ -490,8 +504,11 @@ def _search_system(peaks: PeakList, system: str, basis: np.ndarray,
                 if cand is not None:
                     found.append(cand)
             if len(found) > 2000:
-                found = dedup_candidates(found)
-    return found, stats(), complete
+                found, cut = dedup_harvest(found, spec, budget)
+                n_deduped = len(found)
+                if cut:
+                    return unit(cut=True)
+    return unit(complete)
 
 
 def _unit_stats(n_solved: int, budget: Budget, seen: set,
@@ -623,9 +640,10 @@ def _dominant_zone_probe(peaks: PeakList, spec: SearchSpec, q_all: np.ndarray,
         for wider in DOMINANT_ZONE_PROBE_LADDER:
             budget = Budget(min(spec.budget_seconds, DOMINANT_ZONE_PROBE_SECONDS),
                             cancel)
-            found, _stats, complete = _search_system(
+            unit = _search_system(
                 peaks, system, basis, spec, budget, q_all, sigma, tt_all, tt_max,
                 vol_max, index_max=wider)
+            found, complete = unit.found, unit.complete
             if complete and stats is not None:
                 stats[f"probe.{system}.index_max"] = float(wider)
             if found:

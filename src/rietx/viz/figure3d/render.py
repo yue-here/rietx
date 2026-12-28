@@ -803,6 +803,67 @@ def render_structure(structure, phase: int = 0, *, mode: str = "ball", view="ope
 
     Parameters
     ----------
+    structure
+        The :class:`Structure` to draw, or the dict ``rietx.gui.structure3d.build``
+        returns, which :func:`rietx.viz.keep` and :func:`rietx.viz.recolour` edit.
+    phase
+        Which phase to draw, counted from 0. A dict already holds one phase, so there it
+        does nothing.
+    mode
+        ``"ball"`` draws a sphere for each atom. ``"ellipsoid"`` draws the displacement
+        ellipsoid, and a sphere for an atom that has only an isotropic Biso.
+    view
+        The direction that points at you: ``"a"``, ``"b"``, ``"c"``, ``[u, v, w]``, the
+        plane normal ``{"hkl": (h, k, l)}`` or a 3×3 rotation. ``"opening"`` looks down
+        the body diagonal. ``"auto"`` picks the low-index direction that hides the
+        fewest atoms.
+    up
+        The direction kept upright, in the forms of ``view``. ``None`` is c, or b when
+        you look down c. A rotation as ``view`` refuses it.
+    turn
+        A further rotation about the screen's own axes, as ASE writes it:
+        ``"30y,-15x"``, applied in that order. ``None`` turns nothing.
+    size
+        The long side in pixels, or ``(width, height)``. Lines and letters grow with it.
+    supersample
+        How many samples each side of a pixel takes, 1 to 4. More draws smoother edges
+        and takes longer.
+    probability
+        The share of the atom's displacement each ellipsoid encloses, between 0 and 1.
+        ``None`` is 0.5. Refused with a dict.
+    bond_tolerance
+        Two atoms are bonded when they are closer than this multiple of the sum of their
+        radii. ``None`` is 1.15. Refused with a dict.
+    max_atoms
+        The most atoms the cell may hold, the copies on its faces included. A larger
+        cell raises and names its count. ``None`` is 400. Refused with a dict.
+    exaggeration
+        A scale on the size of the ellipsoids, on top of ``probability``. It is not a
+        probability, so state it beside the figure.
+    stick
+        A multiple of the bond sticks' radius. Above 1 a stick may show through a small
+        ellipsoid.
+    hidden
+        A species or element to leave out, or a list of them. Half of each bond to a
+        hidden atom stays; :func:`rietx.viz.keep` removes whole bonds.
+    boundary
+        ``False`` leaves out the atoms drawn outside the cell to complete its bonds and
+        polyhedra.
+    cell
+        ``False`` leaves out the cell's frame and its a, b and c, and the view is fitted
+        to the atoms alone.
+    polyhedra
+        ``True`` or ``False`` for all of them, or a switch for each formula, ``{"AlF₆":
+        False}``. ``None`` draws them with balls and not with ellipsoids.
+    axis_labels
+        ``False`` leaves out the a, b and c on the cell's edges.
+    atom_labels
+        ``True`` writes each site's label beside its atom.
+    outline
+        ``True`` inks the silhouettes.
+    depth_cue
+        ``True`` fades each surface toward the background with its depth. It needs an
+        opaque ``background``.
     ambient_occlusion
         ``True`` darkens each atom and stick by the share of ambient light that
         cannot reach it, each direction weighed by its cosine with the surface
@@ -815,10 +876,23 @@ def render_structure(structure, phase: int = 0, *, mode: str = "ball", view="ope
         GUI viewer's ``Drawing…`` choices have the same toggle. It draws on the
         numpy path, tens of times slower than the plain picture, and an ``.svg``
         or a scene file refuses it.
-    annotate
-        ``True`` and ``False`` draw the same picture, which carries no text about
-        a result. The figure functions share the keyword ([figures](figures.md)).
-        ``axis_labels`` and ``atom_labels`` switch the letters.
+    planar_rings
+        ``True`` fills each flat ring of five or six bonded atoms in grey, and a
+        ``"#rrggbb"`` in that colour. Flat within 0.1 Å is the only test, so a filled
+        ring need not be aromatic.
+    faces
+        Sets of atoms to fill with a face: a list of masks from :func:`rietx.viz.select`
+        and the calls beside it, or of ``(mask, "#rrggbb")`` pairs.
+    background
+        ``"white"``, ``"black"``, ``"#rrggbb"``, three channels from 0 to 1, or ``None``
+        for transparent. ``"auto"`` is the ground of ``style``.
+    pad
+        The share of the frame left empty on each side, from 0 to below 0.5. 0 crops the
+        picture to what is drawn.
+    path
+        A file to write. Its suffix picks the format: ``.png``, ``.svg``, or a scene for
+        a ray tracer, ``.pov`` or ``.glb``. A scene refuses the options that style the
+        picture. ``None`` writes none.
     style
         ``"light"`` or ``"dark"``: the colours, and the ground where
         ``background`` is not given.  A dark ``background`` alone takes the dark
@@ -827,6 +901,13 @@ def render_structure(structure, phase: int = 0, *, mode: str = "ball", view="ope
         Your words above the structure, inside ``size``.  They are drawn in the
         letters' strokes, which hold ASCII, °, Å, and digits, + and − as
         subscripts and superscripts; another character raises.
+    dpi
+        The printed resolution stored in a ``.png``, or the printed size of a ``.svg``.
+        It changes no pixel. ``None`` stores none.
+    annotate
+        ``True`` and ``False`` draw the same picture, which carries no text about
+        a result. The figure functions share the keyword ([figures](figures.md)).
+        ``axis_labels`` and ``atom_labels`` switch the letters.
 
     Notes
     -----

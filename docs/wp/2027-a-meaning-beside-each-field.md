@@ -51,6 +51,13 @@ measured.
   stay out of it (WP-2024's reasoning, and WP-2008 slims the skill).
 - Tier: documentation only.
 
+### Inherited
+
+- **From WP-2026 (2026-12-28).** The arguments are done, and the exception list `docs/undocumented_parameters.py`
+  is deleted. To copy its two-way gate for the fields, read `_baseline_problems` in `tests/test_reference_pages.py`
+  at 9bb7b77d. The technique page is now two, `api-techniques.md` and `api-files-magnetic.md`, at 32 and 38 thousand
+  characters against the cap of 50 000. `api-types-m-z.md` was 32 thousand.
+
 ## Non-goals
 
 - Fields on the techniques and everything-else pages, beyond what the decision needs to be

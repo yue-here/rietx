@@ -432,6 +432,7 @@ def _api_bodies() -> str:
     return "\n".join(f() for f in (reference_pages.api_everyday, reference_pages.api_results,
                                    reference_pages.api_indexing_export,
                                    reference_pages.api_techniques,
+                                   reference_pages.api_files_magnetic,
                                    reference_pages.api_everything_else,
                                    reference_pages.api_everything_else_m_z))
 
@@ -498,13 +499,35 @@ def test_a_name_described_twice_is_indexed_once(monkeypatch):
     earlier tier already described renders with `:no-index:`."""
     tiers = [("Everyday calls", [("Reading data", ["rx.read_pattern"]), ("Results", []),
                                  ("Peaks and indexing", [])], None),
-             ("A technique", [("Its calls", ["rx.read_pattern", "rx.diagnose"])], None),
+             ("A technique", [("Its calls", ["rx.read_pattern", "rx.diagnose"])], "series"),
+             ("Another", [("Its calls", ["rx.diagnose"])], "io"),
              ("Everything else in rx, A to L", [("", ["rx.capabilities"])], None),
              ("Everything else in rx, M to Z", [("", ["rx.refine"])], None)]
     monkeypatch.setattr(reference_pages, "api_tiers", lambda: tiers)
     assert ":no-index:" not in reference_pages.api_everyday()
     blocks = [b for b in reference_pages.api_techniques().split("\n\n") if "{py:" in b]
     assert [":no-index:" in b for b in blocks] == [True, False]
+    # and a name the first technique page described is a repeat on the second
+    assert ":no-index:" in reference_pages.api_files_magnetic()
+
+
+def test_the_two_technique_pages_hold_every_technique_once():
+    """`TECHNIQUE_PAGE_START` cuts the technique tiers into two pages."""
+    titles = [title for title, _, key in reference_pages.api_tiers() if key]
+    pages = [reference_pages.api_techniques(), reference_pages.api_files_magnetic()]
+    found = [re.findall(r"^## (.+)$", page, re.M) for page in pages]
+    assert found[0] + found[1] == titles
+    assert all(found)
+
+
+@pytest.mark.parametrize("keys", [["io", "magnetic"], ["series", "magnetic"]])
+def test_a_technique_page_start_that_is_gone_or_first_stops_the_build(monkeypatch, keys):
+    monkeypatch.setattr(reference_pages, "api_tiers", lambda: [
+        ("Everyday calls", [], None), *((key, [], key) for key in keys),
+        ("Everything else in rx, A to L", [], None), ("Everything else in rx, M to Z", [], None)])
+    for page in (reference_pages.api_techniques, reference_pages.api_files_magnetic):
+        with pytest.raises(RuntimeError, match="TECHNIQUE_PAGE_START"):
+            page()
 
 
 def test_the_everyday_tier_is_cut_into_three_pages_with_each_call_once(monkeypatch):
@@ -555,16 +578,8 @@ def test_a_page_start_that_is_renamed_or_moved_stops_the_build(monkeypatch, titl
 
 # ----------------------------------------------------------------------
 # A Parameters list under each call (WP-2024): the parser, the rendering and
-# the both-ways gate with its shrink-only baseline
+# the gate that every argument has an entry
 # ----------------------------------------------------------------------
-
-def _undocumented_baseline() -> tuple[frozenset[str], int]:
-    spec = importlib.util.spec_from_file_location(
-        "_undocumented_parameters", DOCS_DIR / "undocumented_parameters.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module.UNDOCUMENTED_PARAMETERS, module.UNDOCUMENTED_CAP
-
 
 def _documented(a, b=2, *rest, **kw):
     """Summary line.
@@ -656,28 +671,11 @@ def _stray_entries(calls: dict) -> list[str]:
     return stray
 
 
-def _baseline_problems(calls: dict, baseline: frozenset[str], cap: int) -> list[str]:
-    """Both ways, the shape of `test_help.py`, plus the size: an argument with
-    no entry and no baseline line, a baseline line whose argument is now
-    documented or gone, and a baseline whose size is not its cap."""
-    missing = {f"{name}({arg})" for name, obj in calls.items()
-               for arg in reference_pages.call_arguments(obj)
-               if arg not in {a for a, _ in reference_pages.parameter_entries(obj)}}
-    problems = []
-    if missing - baseline:
-        problems.append(
-            "arguments with no Parameters entry (CONTRIBUTING.md § A Parameters section "
-            "under each call):\n" + "\n".join(sorted(missing - baseline)))
-    if baseline - missing:
-        problems.append(
-            "documented or gone, so delete their lines from docs/undocumented_parameters.py:\n"
-            + "\n".join(sorted(baseline - missing)))
-    if len(baseline) != cap:
-        problems.append(
-            f"docs/undocumented_parameters.py holds {len(baseline)} lines against its cap "
-            f"of {cap}: the baseline only shrinks, so a new argument gets an entry, and "
-            f"a deleted line lowers UNDOCUMENTED_CAP in the same commit")
-    return problems
+def _undescribed(calls: dict) -> list[str]:
+    """`name(argument)` for each argument of a call that has no entry."""
+    return sorted(f"{name}({arg})" for name, obj in calls.items()
+                  for arg in reference_pages.call_arguments(obj)
+                  if arg not in {a for a, _ in reference_pages.parameter_entries(obj)})
 
 
 def test_every_parameters_entry_names_an_argument_of_its_call():
@@ -689,14 +687,12 @@ def test_every_parameters_entry_names_an_argument_of_its_call():
                        + "\n".join(stray))
 
 
-def test_every_argument_on_the_api_pages_has_an_entry_or_a_baseline_line():
-    """An argument with no entry fails unless the shrink-only
-    `UNDOCUMENTED_PARAMETERS` holds it, a line there whose argument is now
-    documented or gone fails, and the set may not pass `UNDOCUMENTED_CAP`, so
-    it only shrinks."""
-    baseline, cap = _undocumented_baseline()
-    problems = _baseline_problems(_api_calls(), baseline, cap)
-    assert not problems, "\n\n".join(problems)
+def test_every_argument_on_the_api_pages_has_an_entry():
+    """With no exceptions: WP-2026 emptied the baseline the gate landed with."""
+    missing = _undescribed(_api_calls())
+    assert not missing, (
+        "arguments with no Parameters entry (CONTRIBUTING.md § A Parameters section "
+        "under each call):\n" + "\n".join(missing))
 
 
 def _empty_entry(a, b):
@@ -763,37 +759,8 @@ def test_the_window_tolerance_entry_states_the_code_s_default():
     assert f"``None`` takes {WINDOW_AREA_TOL}," in entries["window_area_tol"]
 
 
-@pytest.mark.parametrize("baseline, cap, fragment", [
-    # an argument documented nowhere
-    (frozenset(), 0, "arguments with no Parameters entry"),
-    # a stale line: `a` is documented, so its line must go
-    (frozenset({"f(a)", "f(b)"}), 2, "delete their lines"),
-    # growth: a new undocumented argument, its line added beside it, past the cap
-    (frozenset({"f(b)"}), 0, "against its cap of 0"),
-    # room left behind: a line deleted without lowering the cap
-    (frozenset({"f(b)"}), 2, "against its cap of 2"),
-])
-def test_the_baseline_gate_refuses(baseline, cap, fragment):
-    problems = _baseline_problems({"f": _undocumented_b}, baseline, cap)
-    assert len(problems) == 1 and fragment in problems[0], problems
-
-
-def test_the_baseline_gate_passes_a_baseline_at_its_cap():
-    assert _baseline_problems({"f": _undocumented_b}, frozenset({"f(b)"}), 1) == []
-
-
-def test_the_refinement_section_is_documented_in_full():
-    """WP-2024's pilot: no call of the everyday page's Refinement section is
-    left in the baseline."""
-    index = reference_pages._api_index()
-    names = dict((title, names) for title, _, names in index.SECTIONS)["Refinement"]
-    left = sorted(line for line in _undocumented_baseline()[0]
-                  if line.split("(")[0] in names)
-    assert not left, left
-    calls = _api_calls()
-    drawn = [name for name in names if name in calls]
-    assert len(drawn) >= 19, drawn
-    assert all(reference_pages.parameter_entries(calls[name]) for name in drawn)
+def test_the_gate_names_an_argument_with_no_entry():
+    assert _undescribed({"f": _undocumented_b}) == ["f(b)"]
 
 
 # ----------------------------------------------------------------------
