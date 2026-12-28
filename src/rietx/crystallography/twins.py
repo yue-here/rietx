@@ -1041,7 +1041,8 @@ def unplaced_atoms(old: Structure, new: Structure) -> dict[str, str]:
             out.update({_atom_paths.base(io, before, j):
                         f"this change takes {x!r} out of phase {new.phases[pn].name!r} and "
                         f"brings in {_listed(arrived)}, and nothing says which of them, if "
-                        f"any, is {x!r}" for j, x in enumerate(lo)
+                        f"any, is {x!r}: an atom counts as renamed where it alone holds "
+                        f"exactly what {x!r} holds in the working structure" for j, x in enumerate(lo)
                         if x not in ln and x not in now})
     return out
 
@@ -1057,8 +1058,8 @@ def refuse_unplaced(unplaced: Mapping[str, str], paths: Iterable[str], said: str
         if at is not None and at.base in unplaced:
             raise ValueError(
                 f"{unplaced[at.base]}. {said[0].upper()}{said[1:]} names {at.atom!r}. "
-                f"Make one change per edit: rename or remove that atom first, then make "
-                f"the rest of the change. Or take the reference off first, and declare it "
+                f"Make one change per edit, on a copy of the working structure: rename or "
+                f"remove that atom first, then make the rest of the change. Or take the reference off first, and declare it "
                 f"again after the change")
 
 

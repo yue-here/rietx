@@ -658,6 +658,17 @@ def test_a_reference_stays_with_its_label_when_two_labels_are_swapped(pbso4, kin
 
 
 @pytest.mark.parametrize("kind", REFERENCES)
+def test_a_reference_stays_with_its_label_when_another_atom_takes_it(pbso4, kind):
+    """O5 becomes X9 and O4 becomes O5 in one edit: the label O5 still names an atom."""
+    ref = _naming(pbso4, kind)
+    candidate = ref.structure.model_copy(deep=True)
+    atoms = candidate.phases[0].atoms
+    atoms[4].label, atoms[3].label = "X9", "O5"
+    _edit_quietly(ref, candidate)
+    assert _names(ref) == ["O5"]
+
+
+@pytest.mark.parametrize("kind", REFERENCES)
 def test_two_atoms_on_one_site_are_told_by_what_they_hold(pbso4, kind):
     """Pb and Ba share a site, and both take new labels in the other order beside a new atom."""
     phase = pbso4.model_copy(deep=True)
