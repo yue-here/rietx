@@ -3413,10 +3413,11 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         title="The setting is stated in the operators",
         description=(
             "GSAS-II and rietx read a bare symbol with two origin choices in opposite "
-            "ways. GSAS-II takes choice 2 and rietx takes choice 1. The CIF therefore "
-            "states the setting three times: a bare symbol for GSAS-II, a full symbol "
-            "for rietx, and the symmetry operators. Both programs can check the "
-            "operators. Each program reads the tag it understands."
+            "ways. GSAS-II takes choice 2 and rietx takes choice 1. The CIF states the "
+            "bare symbol, because GSAS-II cannot rely on a suffix, and the symmetry "
+            "operators. Both programs check the symbol against the operators. rietx reads "
+            "the phase back in the setting they state. GSAS-II moves an origin 1 phase "
+            "to origin 2, so its coordinates there differ from the ones in rietx."
         ),
     ),
     "GSAS2_CIF_SPECIES_WRITTEN_NEUTRAL": HelpEntry(
