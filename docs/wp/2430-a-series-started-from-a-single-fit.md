@@ -61,7 +61,7 @@ redesign it: see § Open.
 
 ## Tasks
 
-- [ ] 1. Ties and variables reach the First fit and every pattern of a series, with the siblings above.
+- [x] 1. Ties and variables reach the First fit and every pattern of a series, with the siblings above.
 - [ ] 2. "Refined in each pattern" lists what the run frees, and a tied group says what it follows.
 - [ ] 3. The graph keeps the last finished fit while following a run.
 - [ ] 4. Patterns and First fit say what the series starts from.

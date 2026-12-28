@@ -3141,6 +3141,10 @@ class GuiSession:
                 first = Refinement(p.refinement.structure, p.refinement.instrument,
                                    backend=self.backend, solver=self.solver,
                                    history=True)
+                # the ties and variables no model holds (WP-2430)
+                told = series_mod.constraints_of(p.refinement, p.data)
+                if told is not None:
+                    told(at, first)
 
             def call(stream, token):
                 try:
@@ -3162,7 +3166,8 @@ class GuiSession:
                         "result": result, "data": data, "limits": limits,
                         "has_sigma": member.has_sigma,
                         "structure": first.structure.model_copy(deep=True),
-                        "instrument": first.instrument.model_copy(deep=True)}
+                        "instrument": first.instrument.model_copy(deep=True),
+                        "constrain": series_mod.constraints_of(first, data)}
                 return result
 
             summarize = _summarize_first_fit
@@ -3222,6 +3227,11 @@ class GuiSession:
 
             held, _ = self._series_held(p)
             declare = Declaration(held=held) if held else None
+            # what the fit it starts from was told and no model holds: the
+            # ties and the variables, declared again on every pattern
+            # (WP-2430; WP-1441's hook).  Copied here, before the worker
+            constrain = (seed["constrain"] if seed is not None
+                         else series_mod.constraints_of(p.refinement, p.data))
             members = [m.as_dict() for m in setup.members]
             live = {"members": members, "data": data, "limits": limits,
                     "results": {}, "first_fit": seed is not None}
@@ -3242,7 +3252,7 @@ class GuiSession:
                         labels=setup.labels, mode=p.doc.mode, plan=plan,
                         staged=series_mod.STAGED_OF[setup.refit],
                         direction=setup.direction,
-                        declare=declare,
+                        declare=declare, constrain=constrain,
                         two_theta_limits=limits, events=stream, cancel=token,
                         on_result=landed,
                         # named, because a SequentialRefinement has no project
