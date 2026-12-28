@@ -39,12 +39,23 @@ from ..schemas.results import (
 class CodeTally(Base):
     """One code's firing over a batch.
 
-    ``n_results`` counts the results it fired on (one row or more), and
-    ``rate`` is that over the batch's size.  ``n_rows`` counts every row of the
-    code, and ``n_error``, ``n_warning`` and ``n_info`` split them by the level
-    :func:`~rietx.schemas.results.diagnostic_view` gives each: under the
+    The three counts by level read the level
+    :func:`~rietx.schemas.results.diagnostic_view` gives each row: under the
     summary's deliverable when it has one, else the level the row was raised
     at, with a caller's ``levels=`` word applied either way.
+
+    Attributes
+    ----------
+    code
+        The diagnostic code.
+    n_results
+        How many results it appeared in, once or more.
+    rate
+        That number as a share of the batch, from 0 to 1.
+    n_rows
+        How many times it appeared in all.
+    n_error, n_warning, n_info
+        How many of those were errors, warnings and information.
     """
 
     code: str
@@ -59,9 +70,16 @@ class CodeTally(Base):
 class ParetoRow(Base):
     """One code's share of a batch's warning rows, in Pareto order.
 
-    ``share`` is ``n_warning`` over every warning row in the batch, and
-    ``cumulative`` the running sum of the shares down the ranking, so the last
-    row reads 1.0.
+    Attributes
+    ----------
+    code
+        The diagnostic code.
+    n_warning
+        How many warnings it raised in the batch.
+    share
+        Its share of all the batch's warnings, from 0 to 1.
+    cumulative
+        The share of this code and every code above it. The last row reads 1.
     """
 
     code: str
@@ -87,6 +105,27 @@ class DiagnosticsSummary(Base):
     the code was raised at ``error`` in the batch: the word did not lower
     those rows, as :attr:`~rietx.schemas.results.DiagnosticRow.refused` says
     of one row.  An empty batch gives empty tallies.
+
+    Attributes
+    ----------
+    n_results
+        How many results were counted.
+    deliverable
+        The purpose the warnings were counted for, such as ``qpa``. ``None`` where
+        none was given, and each message then counts at the level it was raised at.
+    levels
+        The levels you set per code. Empty where you set none.
+    refused
+        Codes whose level you set and which still count as errors in places, because
+        an error is never lowered. Empty where there are none.
+    codes
+        One row per code that appeared, the one in most results first.
+    warnings_per_result
+        The mean number of warnings a result has, for each purpose. Empty for an
+        empty batch.
+    pareto
+        The codes that raised warnings, the most frequent first. Empty where none
+        did.
     """
 
     n_results: int
