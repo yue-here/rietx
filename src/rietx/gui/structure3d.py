@@ -159,6 +159,14 @@ POLYHEDRON_GAP = 1.15
 #: edge as that next distance, which can only understate the gap.
 SHELL_REACH = 3.0
 
+#: Ligand pairs one centre's screen measures, at most.  The pairs grow as the
+#: square of the atom density, so a cell typed in nanometres asked for 10⁸ round
+#: each centre and filled the memory.  A cost bound and no verdict: a million
+#: pairs is 24 MB and some 30 ms.  LaB6's La, the most crowded centre of the
+#: structures in ``tests/data``, asks for 6 336.  A centre past it is drawn with
+#: no polyhedron, and ``note`` says so.
+_SCREEN_PAIRS = 1_000_000
+
 #: The images the ligands are searched among reach at least this far, in Å.
 #: It covers the bond search that decides which non-metals are cations, and it
 #: grows when a large cation's window reaches further (Cs in CsCl, 10.7 Å).
@@ -811,9 +819,12 @@ def build(structure, phase: int = 0, *, probability: float = DEFAULT_PROBABILITY
         cut["neighbours"] = len(partners) - room
         partners = partners[:room]
     atoms.extend(partners)
-    polyhedra, corners, dropped = _polyhedra(sites, orbit, cations, atoms, n_cell, bonds,
-                                             basis, max(max_atoms - len(atoms), 0), codes,
-                                             centres, ligands)
+    polyhedra, corners, dropped, crowd = _polyhedra(sites, orbit, cations, atoms, n_cell, bonds,
+                                                    basis, max(max_atoms - len(atoms), 0),
+                                                    codes, centres, ligands)
+    if crowd:
+        notes.append(f"An atom has up to {crowd} possible ligands within reach, too many "
+                     "to look for its coordination polyhedron")
     if dropped:
         notes.append(f"{len(dropped)} coordination polyhedra not drawn: their ligands "
                      f"would take the drawing past {max_atoms} atoms")
@@ -1540,8 +1551,8 @@ def _polyhedra(sites: list[dict], orbit: dict[str, Any], cations: set[int],
                atoms: list[dict], n_cell: int, bonds: list[dict], basis: np.ndarray,
                room: int, codes: tuple[np.ndarray, ...] | None = None,
                centres: Sequence[str] | None = None, ligands: Sequence[str] | None = None,
-               ) -> tuple[list[dict], list[dict], list[dict]]:
-    """``(polyhedra, partners, dropped)`` for the first ``n_cell`` drawn atoms.
+               ) -> tuple[list[dict], list[dict], list[dict], int]:
+    """``(polyhedra, partners, dropped, crowd)`` for the first ``n_cell`` drawn atoms.
 
     A centre is a cation and its ligands are anions (:func:`_cation_sites`,
     :func:`is_ligand`).  The ligands are searched over the whole orbit
@@ -1584,12 +1595,14 @@ def _polyhedra(sites: list[dict], orbit: dict[str, Any], cations: set[int],
     would pass ``room`` is not drawn, and the shells drawn by default claim
     the room first.  It is listed in ``dropped`` by its centre's site and its
     ligands' elements, which is what the legend needs to show its formula as
-    unavailable (WP-1468).
+    unavailable (WP-1468).  ``crowd`` is the most ligands in the window of a
+    centre passed over because screening them would take more than
+    :data:`_SCREEN_PAIRS` pairs, and 0 where none was.
     """
     from scipy.spatial import ConvexHull, QhullError, cKDTree
 
     if not orbit["atoms"] or n_cell == 0:
-        return [], [], []
+        return [], [], [], 0
     # a centre is a cation and a ligand is an anion (P2), unless the caller's
     # lists say otherwise (WP-1468)
     anion = np.array([j not in cations for j in orbit["owner"]])
@@ -1648,6 +1661,7 @@ def _polyhedra(sites: list[dict], orbit: dict[str, Any], cations: set[int],
     out: list[dict] = []
     partners: list[dict] = []
     dropped: list[dict] = []
+    crowd = 0
     for c in range(n_cell):
         atom = atoms[c]
         if atom["site"] not in centre_sites:
@@ -1688,6 +1702,9 @@ def _polyhedra(sites: list[dict], orbit: dict[str, Any], cations: set[int],
         # and rounding had screened it round some of the Au and not others
         held = index[nonmetal[index]
                      & bonded(dist, own + radius[index], nonmetals=nonmetal[index] & (not metallic))]
+        if len(held) * len(index) > _SCREEN_PAIRS:
+            crowd = max(crowd, len(index))
+            continue
         if len(held):
             apart = np.linalg.norm(cart[index][:, None, :] - cart[held][None, :, :], axis=2)
             near = np.linalg.norm(cart[held] - centre, axis=1)
@@ -1781,4 +1798,4 @@ def _polyhedra(sites: list[dict], orbit: dict[str, Any], cations: set[int],
             "drawn_by_default": n in DEFAULT_SHELLS,
         })
     out.sort(key=lambda p: p["center"])
-    return out, partners, dropped
+    return out, partners, dropped, crowd
