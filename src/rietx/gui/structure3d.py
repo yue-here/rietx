@@ -170,7 +170,7 @@ _SCREEN_PAIRS = 1_000_000
 #: Images :func:`_orbit` lists, at most.  They grow as the atom density, so rock
 #: salt at 0.06 Å asked for 7 × 10⁷ and passed 6 GB before any screen was
 #: reached.  A cost bound and no verdict: 4 million take about 3 s and 0.6 GB.
-#: The list spans at least 27 cells, so a real cell meets it past 148 000 atoms.
+#: At ordinary density only a cell of tens of thousands of atoms meets it.
 _ORBIT_IMAGES = 4_000_000
 
 #: The images the ligands are searched among reach at least this far, in Å.
@@ -1535,7 +1535,8 @@ def _orbit(sites: list[dict], every: list[dict], basis: np.ndarray,
     1 + ⌊R·|a*_i| + tol⌋.  ``source`` maps each row of ``cart`` back to its image.
 
     Past :data:`_ORBIT_IMAGES` no image is listed and ``too_many`` is True, which
-    :func:`_polyhedra` reports for each centre.
+    :func:`_polyhedra` reports.  :func:`_cation_sites` then finds no bond, so the
+    metals alone are cations.
     """
     orbit = [a for a in every if not a["boundary"]]
     frac = np.array([a["frac"] for a in orbit], dtype=np.float64).reshape(-1, 3)
@@ -1608,8 +1609,9 @@ def _polyhedra(sites: list[dict], orbit: dict[str, Any], cations: set[int],
     ligands' elements, which is what the legend needs to show its formula as
     unavailable (WP-1468).  ``crowded`` holds, for each centre passed over
     because its screen would take more than :data:`_SCREEN_PAIRS` pairs, the
-    ligands in its window.  Where :func:`_orbit` lists no image, every centre is
-    passed over, and its count is the density's over a sphere of the orbit's radius.
+    ligands in its window.  Where :func:`_orbit` lists no image it holds every
+    drawn atom, since the cations are not known, and each count is the atoms the
+    density puts within the orbit's radius.
     """
     from scipy.spatial import ConvexHull, QhullError, cKDTree
 
@@ -1654,6 +1656,10 @@ def _polyhedra(sites: list[dict], orbit: dict[str, Any], cations: set[int],
             reach = max(reach, SHELL_REACH * float(dist.min()))
     if reach > orbit["radius"]:
         orbit = _orbit(sites, orbit["atoms"], basis, reach)
+    if orbit["too_many"]:
+        sphere = 4.0 / 3.0 * math.pi * orbit["radius"] ** 3
+        return [], [], [], [round(len(orbit["atoms"]) * sphere
+                                  / abs(np.linalg.det(basis)))] * n_cell
     occupancy, cart, source = orbit["occupancy"], orbit["cart"], orbit["source"]
     radius, nonmetal = radius_of[source], nonmetal_of[source]
     # each row's ``(site, turn)``, for the file's disorder groups
@@ -1665,8 +1671,6 @@ def _polyhedra(sites: list[dict], orbit: dict[str, Any], cations: set[int],
     for k, ends in enumerate(zip(_keys([b["a"] for b in bonds]), _keys([b["b"] for b in bonds]))):
         segments.setdefault(tuple(sorted(ends)), []).append(k)
     inverse = np.linalg.inv(basis)
-    # cells in a sphere of the orbit's radius
-    cells = 4.0 / 3.0 * math.pi * orbit["radius"] ** 3 / abs(np.linalg.det(basis))
     # rows of ``cart`` an element's centre may take as ligands, found once
     ligand_of: dict[str, np.ndarray] = {}
     centres = np.empty((n_cell, 3))
@@ -1684,7 +1688,7 @@ def _polyhedra(sites: list[dict], orbit: dict[str, Any], cations: set[int],
         if element not in ligand_of:
             ligand_of[element] = ligand_rows(element, orbit)
         index = ligand_of[element]
-        if not eligible[element].any():
+        if not len(index):
             continue
         centre = np.asarray(atom["pos"], dtype=np.float64)
         own, metallic = sites[atom["site"]]["radius"], sites[atom["site"]]["metal"]
@@ -1693,9 +1697,6 @@ def _polyhedra(sites: list[dict], orbit: dict[str, Any], cations: set[int],
             continue
         centres[n_centres] = centre
         n_centres += 1
-        if orbit["too_many"]:
-            crowded.append(round(eligible[element].sum() * cells))
-            continue
         dist = np.linalg.norm(cart[index] - centre, axis=1)
         # a ligand closer than the split floor is the centre itself, split
         kept = dist >= floor(sites[atom["site"]], index, orbit)

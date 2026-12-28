@@ -604,7 +604,9 @@ def test_a_cell_too_small_to_list_its_images_is_drawn_without_them(lab6, monkeyp
     listing them filled the memory before the screen's bound was reached.
 
     LaB6's widest search lists 2 401.  At that bound the picture is unchanged,
-    and one under it no polyhedron is drawn and the note counts the ligands.
+    and one under it no polyhedron is drawn and the note counts the atoms.
+    Silica has no metal, so with no image listed nothing says its Si is a
+    cation, and the note has to come without one.
     """
     listed = []
     orbit = s3._orbit
@@ -622,14 +624,25 @@ def test_a_cell_too_small_to_list_its_images_is_drawn_without_them(lab6, monkeyp
     monkeypatch.setattr(s3, "_ORBIT_IMAGES", 2400)
     cut = s3.build(lab6)
     assert cut["polyhedra"] == [] and cut["bonds"] == whole["bonds"]
-    # the density's estimate of the 264 B round La
-    assert "up to 270 possible ligands" in cut["note"], cut["note"]
+    # 7 atoms in 71.9 Å³, out to three times the La-B distance of 3.05 Å
+    assert (f"round {whole['n_cell']} atom(s) with up to 315 possible ligands"
+            in cut["note"]), cut["note"]
+    silica = Structure(phases=[Phase(
+        name="cristobalite", space_group="F d -3 m:1",
+        cell=Cell(a=_p(7.16), b=_p(7.16), c=_p(7.16),
+                  alpha=_p(90.0), beta=_p(90.0), gamma=_p(90.0)),
+        atoms=[Atom(label="Si", species="Si", x=_p(0.0), y=_p(0.0), z=_p(0.0)),
+               Atom(label="O", species="O", x=_p(0.125), y=_p(0.125), z=_p(0.125))])])
+    monkeypatch.setattr(s3, "_ORBIT_IMAGES", 24 * 27 - 1)
+    assert "possible ligands" in s3.build(silica)["note"]
     monkeypatch.setattr(s3, "_ORBIT_IMAGES", 4_000_000)
     # 11 million images unbounded: 1.4 GB, so a lost bound fails here and
     # does not fill the machine
     tiny = lab6.model_copy(deep=True)
     for k in "abc":
         getattr(tiny.phases[0].cell, k).value /= 40.0
+    whole = s3.build(silica)
+    assert whole["polyhedra"] and "possible ligands" not in whole["note"]
     listed.clear()
     drawn = s3.build(tiny)
     assert listed and max(listed) == 0
