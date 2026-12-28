@@ -5,8 +5,8 @@ missing from both its call's Parameters section and this set, on a line here
 whose argument is documented or gone, and on a set whose size is not
 `UNDOCUMENTED_CAP`.  Write the entry, delete the line and lower the cap in
 the same commit, so the room is not spent on a new argument
-(`CONTRIBUTING.md` § A Parameters section under each call).  WP-2025 empties
-the everyday page's lines and WP-2026 the techniques page's; a line reads
+(`CONTRIBUTING.md` § A Parameters section under each call).  WP-2025 emptied
+the everyday pages' lines, and WP-2026 empties the technique pages'; a line reads
 `<name as the page lists it>(<argument>)`, in the pages' reading order.
 """
 

@@ -75,9 +75,9 @@ def read_pattern(path: str | Path, *, diagnostics: list[Diagnostic] | None = Non
     ``.gsas``, ``.gda``, ``.xra``, ``.raw``, …) and the record is unambiguous.
 
     ``options`` are the reader keywords in :data:`READER_OPTIONS` — ``block``
-    for a pdCIF's data block, ``scan`` for a vendor file that holds several.  They are named rather than positional precisely so a
-    caller (or a project reopening its own pattern) need not know which reader
-    will claim the file: an option this format does not take is dropped, while
+    for a pdCIF's data block, ``scan`` for a vendor file that holds several.
+    They are named rather than positional precisely so a caller (or a project
+    reopening its own pattern) need not know which reader will claim the file: an option this format does not take is dropped, while
     an option *no* format takes is a typo and raises.  See
     :func:`~rietx.io.formats.base.reader_options_for` for that distinction.
 
