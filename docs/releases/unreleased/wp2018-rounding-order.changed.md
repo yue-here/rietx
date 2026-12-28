@@ -5,5 +5,4 @@
   So do the reflections `RefinementResult.fit_range` lists outside the range, and correlations of equal size.
   A residual peak beside two reflections at one position names the first of them.
   Two columns that are one to the accuracy of the Jacobian, such as the scales of two absent phases of one structure, share their loading in `exchangeability`, where they had a large opposite pair or none.
-  The effective number of observations counts overlapping reflections with no intensity once, so it falls for a cell with many superlattice lines the atoms leave empty (437 to 412 on a strained perovskite).
   No fitted value changes.

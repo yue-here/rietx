@@ -1992,18 +1992,25 @@ def _fractions_from_census(model: "CompiledModel", census) -> np.ndarray | None:
     """Each census entry's Altomare fraction, in census order.
 
     A channel belongs to the first reflection that reaches the highest profile
-    there to :data:`_TIE_RTOL`, and is lost to every other one.  Two profiles
-    under the strongest one's rounding are one height too: a superlattice line
-    the atoms leave no intensity carries 1e-29, and which of two such lines
-    stood higher was the last digit's to say (WP-2018).
+    there to :data:`_TIE_RTOL`, and is lost to every other one.
+
+    An intensity under the strongest one's rounding is no intensity: a
+    superlattice line the atoms leave empty carries 1e-29, and which of two
+    such lines stood higher was the last digit's to say.  All of them take one
+    equal height, so their positions and widths share out the overlap, as for
+    two lines of equal intensity (WP-2018).
     """
     tt = np.asarray(model.grid, dtype=np.float64)
     if not census or not len(tt):
         return None
 
+    nothing = np.finfo(np.float64).eps * max(
+        (abs(p[2]) for _lo, _hi, peaks, _d in census for p in peaks), default=0.0)
     profiles: list[tuple[int, int, np.ndarray]] = []
     top = np.full(len(tt), -np.inf)
     for lo, hi, peaks, _d in census:
+        peaks = [(pos, widths, nothing if abs(intensity) < nothing else intensity,
+                  kernel) for pos, widths, intensity, kernel in peaks]
         i0 = int(np.searchsorted(tt, lo, side="left"))
         i1 = int(np.searchsorted(tt, hi, side="right"))
         if i1 - i0 < 2:
@@ -2017,12 +2024,10 @@ def _fractions_from_census(model: "CompiledModel", census) -> np.ndarray | None:
 
     out = np.ones(len(profiles), dtype=np.float64)
     owned = np.zeros(len(tt), dtype=bool)
-    nothing = np.finfo(np.float64).eps * max(float(top.max()), 0.0)
     for k, (i0, i1, own) in enumerate(profiles):
         if len(own) < 2:
             continue
-        mine = ((own >= top[i0:i1] * (1.0 - _TIE_RTOL) - nothing)
-                & ~owned[i0:i1])
+        mine = (own >= top[i0:i1] * (1.0 - _TIE_RTOL)) & ~owned[i0:i1]
         owned[i0:i1] |= mine
         x = tt[i0:i1]
         area = float(np.trapezoid(own, x))

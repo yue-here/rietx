@@ -8423,7 +8423,10 @@ ROWS: tuple[Row, ...] = (
                   'apart, so 1e-12 relative is float equality and orders nothing the data could '
                   'separate; it only keeps such ties in orbit order (WP-2315, Linux swapped '
                   "LaB6's 221/300 between two compiles); tests/test_pawley_lattice_merge.py "
-                  '::test_equal_d_keeps_input_order_whichever_way_the_last_ulp_falls')),
+                  '::test_equal_d_keeps_input_order_whichever_way_the_last_ulp_falls. '
+                  'Since WP-2018 it orders every list keyed by such a value: neighbours, ticks, '
+                  'd-shells, position groups. 25 LaB6 cells within 1.2e-13 of each other gave 9 '
+                  'bond tables without it and give 1 (tests/test_rounding_order.py)')),
     Row("rietx.crystallography.symmetry._GAMMA_HEX", "constant", tier=1, value=120.0,
         evidence=('physics: a hexagonal or trigonal gamma on hexagonal axes is 120 deg by the '
                   "lattice's symmetry (symmetry.py:582-583)")),
@@ -12498,7 +12501,9 @@ ROWS: tuple[Row, ...] = (
                   "distinct lines) Le Bail, Pawley and Rietveld all read 50.00, and a start cell "
                   "moved by 1e-9 leaves it; without the tie Le Bail read 102.5 and 96.6 for the "
                   "same two starts (WP-2344 handover, 2026-12-22; "
-                  "tests/test_data_support.py::test_an_extraction_counts_a_tied_pair_once)")),
+                  "tests/test_data_support.py::test_an_extraction_counts_a_tied_pair_once). "
+                  "An intensity under machine rounding of the strongest is none, and all of "
+                  "those tie (WP-2018; tests/test_rounding_order.py)")),
     Row("rietx.optimize.statistics.EFFECTIVE_OBS_ALPHA", "constant", tier=2, value=2.0,
         evidence=("Altomare, Cascarano, Giacovazzo, Guagliardi, Moliterni, Burla & Polidori "
                   "(1995) J. Appl. Cryst. 28, 738-744, read in the paper (WP-2004, 2026-12-20): "
@@ -12510,6 +12515,10 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.optimize.statistics.FD_COLUMN_ERROR", "constant", tier=3, value=1.0,
         evidence=("the free factor of resolved_correlation's cut, n*(FD_COLUMN_ERROR*FD_STEP)^2 "
                   "on the unit-diagonal normal matrix (WP-2050, generality review 2026-11-01). "
+                  "Since WP-2018 the same accuracy says which correlations are equal, which "
+                  "component leads a soft mode and where the exchange scan's solve is cut "
+                  "(optimize.identifiability._column_accuracy); all three only order or share "
+                  "out what the report lists. "
                   "Mechanism tier 2: GSAS-II takes correlations off a pseudo-inverse truncated "
                   "on the unit-diagonal Hessian (SVDtol, GSASIImath.setHcorr; docs/practice.md). "
                   "For: brucite's exactly degenerate Gaussian size, Gaussian strain and W triple "
