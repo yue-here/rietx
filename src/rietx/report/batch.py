@@ -116,8 +116,8 @@ class DiagnosticsSummary(Base):
     levels
         The levels you set per code. Empty where you set none.
     refused
-        Codes whose level you set and which still count as errors in places, because
-        an error is never lowered. Empty where there are none.
+        Codes that still count as errors in places, because an error is never lowered,
+        each with the level you asked for. Empty where there are none.
     codes
         One row per code that appeared, the one in most results first.
     warnings_per_result
