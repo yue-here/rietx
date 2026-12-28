@@ -265,6 +265,15 @@ disagree.
   blanked. A failed eigensolver handed back the unresolved matrix without a word, and it now raises. A rigid
   body beside a Pawley phase dropped the reading when its commit turned the body.
 
+  *After the first CI run.* Linux read a turned ρ 6e-5 from the value the test expects. The turn used the solver's
+  own esds, and those hold the unresolved direction, whose size rounding sets. A 1e-14 nudge to the Jacobian
+  gives the same on Windows, in five cases of eleven. The solve now hands over the esds that go with its resolved
+  matrix (`least_squares.ResolvedTable`, `statistics.resolved_table`), and the turn uses them. The test asserts 1e-9
+  over five nudges, and fails on the old turn. No fit without both a turned rigid body and a Pawley phase is
+  touched. `test_a_member_pair_keeps_the_full_matrix_value` had its flat direction at the covariance's own cut, so
+  a nudge could turn it red. It now stands a hundred times clear. The other unparametrized tests of the file hold under twelve
+  nudged runs. The files that read the matrix, on Python 3.11: 814 passed.
+
   *Calls settled by Claude*, each checked blind with the pick withheld; all four picks agree.
   - The cut counts the parameters alone, on the arithmetic above. The alternative counts the intensities too.
   - A pair that shares a discarded direction is `None` on the result while the guards keep the number, on this

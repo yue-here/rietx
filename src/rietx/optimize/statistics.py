@@ -617,11 +617,7 @@ def resolved_correlation(corr: np.ndarray, jac: np.ndarray, col_maps=None, *,
     if n_exact:
         if np.shape(jac)[1] != n + n_exact:
             return corr, unresolved
-        got = _resolved_table_inverse(jac, n, col_maps, eigen)
-        if got is None:
-            return corr, unresolved
-        live, k, lost, cut = got
-        return _resolved_pairs(corr, live, k, lost / cut >= np.diag(k))
+        return resolved_table(corr, jac, col_maps, eigen)[:2]
     if _is_blocked(jac):
         if jac.n_cols != n:
             return corr, unresolved
@@ -656,6 +652,28 @@ def resolved_correlation(corr: np.ndarray, jac: np.ndarray, col_maps=None, *,
     lost_var = (vec[:, gone] ** 2).sum(axis=1) / cut
     k = (vec[:, ~gone] / np.abs(lam[~gone])) @ vec[:, ~gone].T
     return _resolved_pairs(corr, live, k, lost_var >= kept_var)
+
+
+def resolved_table(corr: np.ndarray, jac, col_maps=None, eigen=None
+                   ) -> tuple[np.ndarray, np.ndarray, np.ndarray | None]:
+    """:func:`resolved_correlation` of a Pawley solve, with the esds its ``rho`` goes with.
+
+    The third element is each parameter's esd with the unresolved directions
+    taken out, up to one factor common to them all, ``nan`` on a parameter those
+    directions dominate, and ``None`` where every direction is resolved.  The
+    solver's own esd does not go with a resolved ρ: it holds a loading on each
+    unresolved direction over an eigenvalue that rounding sets.
+    """
+    n = corr.shape[0]
+    got = _resolved_table_inverse(jac, n, col_maps, eigen)
+    if got is None:
+        return corr, np.zeros(n, dtype=bool), None
+    live, k, lost, cut = got
+    rho, unresolved = _resolved_pairs(corr, live, k, lost / cut >= np.diag(k))
+    esd = np.full(n, np.nan)
+    esd[live] = np.sqrt(np.diag(k)) / column_norms(jac)[:n][live]
+    esd[unresolved] = np.nan
+    return rho, unresolved, esd
 
 
 def _resolved_table_inverse(jac, n: int, col_maps, eigen

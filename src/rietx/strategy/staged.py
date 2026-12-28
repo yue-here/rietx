@@ -3524,7 +3524,7 @@ def answer_correlation(outcome, free: list[str], *, col_maps=None,
         return None
     corr = np.asarray(outcome.correlation)
     if getattr(outcome, "resolved", None) is not None:
-        corr = np.asarray(outcome.resolved)
+        corr = np.asarray(outcome.resolved.rho)
     elif outcome.jac is not None and not outcome.n_aux and len(free) > 1:
         try:
             corr, _ = resolved_correlation(
