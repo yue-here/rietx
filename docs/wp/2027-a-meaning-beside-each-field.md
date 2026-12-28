@@ -77,8 +77,8 @@ measured.
 - [x] Decide the rendering and the types page's split under `PAGE_CHAR_CAP`, measured on a
   built page
 - [x] Renderer and the both-ways gate with a shrink-only baseline
-- [ ] The everyday page's 34 models written (335 fields), help.py-owned ones generated or linked
-- [ ] File the follow-up WP for the other ~110 models, sized from this one's rate
+- [x] The everyday pages' 33 models written: 377 fields, of which help.py owns and links 168 and 209 have an entry
+- [x] File the follow-up WP for the other models, sized from this one's rate: WP-2427, 155 models and 1 372 fields
 - [ ] Skill: none expected; re-check at close
 
 ## Acceptance
