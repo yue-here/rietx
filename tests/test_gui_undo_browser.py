@@ -187,8 +187,14 @@ def test_undo_leaves_the_model_alone_while_a_run_is_on_its_way(browser, fitted_o
         page.close()
 
 
+def _history(page) -> None:
+    """The History tab's Table, which has a row for each step."""
+    _model(page, "History")
+    page.get_by_role("group", name="History view").get_by_role("button", name="Table").click()
+
+
 def _restore(page, node: str) -> None:
-    page.locator(f'section.bottom [data-node="{node}"]').first.get_by_role(
+    page.locator(f'section.model tr[data-node="{node}"]').get_by_role(
         "button", name="Restore", exact=True).click()
 
 
@@ -244,7 +250,7 @@ def test_restore_draws_the_step_it_lands_on(browser, edited):  # noqa: F811
         _wait_head(client, node)
 
     try:
-        _bottom(page, "History")
+        _history(page)
         restore(fit)
         fitted = _curve_is(page, client, fit, "Last fit")
         restore(edit)
@@ -281,7 +287,7 @@ def test_restore_offers_the_fits_html_report(browser, edited, monkeypatch):  # n
         return item
 
     try:
-        _bottom(page, "History")
+        _history(page)
         entry_at(fit).click()
         dialog = page.get_by_role("dialog", name=re.compile(r"^Export"))
         dialog.wait_for(state="visible")
@@ -404,7 +410,7 @@ def test_a_step_brings_its_regions_and_undo_takes_one_thing_at_a_time(
         _wait_head(client, b)
         assert _regions(client) == out
 
-        _bottom(page, "History")
+        _history(page)
         for node, want, words in ((a, [], "Excluded regions put back: none."),
                                   (b, out, "Excluded regions put back: ")):
             _restore(page, node)
