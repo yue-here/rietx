@@ -2093,6 +2093,39 @@ def _solved_statistics(patterns: Sequence[tuple], weights: Sequence[float],
 class JointRefinement:
     """Joint Rietveld refinement of a shared structure against several patterns.
 
+    Parameters
+    ----------
+    structure
+        The phases, which every pattern shares. A list gives each pattern its own
+        starting values for the same phases and atoms. They are copied; the refined
+        copies are ``fitted_structures``, one per pattern.
+    instruments
+        One instrument for each pattern, in the order :meth:`fit` takes the patterns.
+        They are copied; the refined copies are ``fitted_instruments``.
+    declare
+        A ``Declaration`` of which parameters each pattern refines on its own, which
+        they share, which are held and which an equation computes. ``None`` gives each
+        pattern its own instrument, phase scales and preferred orientation, and shares
+        the rest ([Shared parameters](joint.md#shared-parameters)).
+    coordinates
+        The ``CoordinateTable`` of each pattern's temperature, pressure or other
+        coordinate, which the equations in ``declare`` read. ``None`` gives none, and an
+        equation that needs one is then refused.
+    variables
+        Named quantities an equation or a restraint reads, as ``{name: Parameter}``,
+        each refined as one value for every pattern under the path ``vars.<name>``. One
+        that nothing names is refused. ``None`` declares none.
+    backend
+        What computes the derivatives, as for :class:`Refinement`.
+    solver
+        The driver, ``"lm"`` or ``"trf"``, as for :class:`Refinement`.
+    **retired
+        Takes no setting. It catches ``sharing=`` and ``parametric=``, which raise
+        ``TypeError`` naming ``declare=``, and any other unknown keyword, which raises
+        too.
+
+    Notes
+    -----
     ``instruments`` is one instrument per pattern.  ``declare`` (a
     :class:`~rietx.schemas.declaration.Declaration`, WP-2300) says, by glob,
     which parameters each pattern refines on its own (``per_pattern``), which
@@ -2122,8 +2155,8 @@ class JointRefinement:
     equations name in their text beside the coordinate columns.  One variable
     named by several equations is one column.  A stage whose glob reaches an
     expression's target frees the variables it names, bar one declared
-    ``vary=False``, which stays fixed.  A variable no expression names is refused, and
-    so is one a coordinate column shadows.
+    ``vary=False``, which stays fixed.  A variable that no expression and no restraint
+    names is refused, and so is one a coordinate column shadows.
     """
 
     def __init__(self, structure: Structure | list[Structure],
@@ -3323,6 +3356,18 @@ class JointRefinement:
                **kw):
         """The :class:`~rietx.report.FitReport` for one pattern of the last fit.
 
+        Parameters
+        ----------
+        pattern
+            The pattern to report on, counted from 0 in the order :meth:`fit` took them.
+        plan
+            The plan the fit ran, its ``PlanSpec`` or its preset name, which the
+            suggested actions are checked against. ``None`` checks none.
+        **kw
+            Passed on to :func:`build_report`: ``top_n`` and ``min_peak_sigma``.
+
+        Notes
+        -----
         One report per pattern (WP-1341).  Every Layer 0-2 statement is
         about one pattern's residual against one compiled model, so each is
         asked of pattern ``pattern``: its curves and statistics through
@@ -6695,6 +6740,36 @@ def refine_joint(data: list[PatternData], structure: Structure | list[Structure]
 
     Parameters
     ----------
+    data
+        The patterns, one for each entry of ``instruments`` and in the same order.
+    structure
+        The phases, which every pattern shares. A list gives each pattern its own
+        starting values for the same phases and atoms. The objects passed in never
+        change.
+    instruments
+        One instrument for each pattern. The objects passed in never change.
+    plan
+        ``None`` refines the rows set ``True`` on the models (``Parameter.vary``), in
+        stages, and is refused while that leaves a choice open, such as nothing set or
+        an undecided background. A preset from the [plan presets](plans.md), a
+        ``RefinementPlan`` or its ``PlanSpec`` names the stages instead.
+    mode
+        ``"rietveld"`` refines the structure. ``"pawley"`` gives each pattern its own
+        reflection intensities, and is refused when the patterns share no other
+        parameter. ``"lebail"`` is refused.
+    declare
+        A ``Declaration`` of which parameters each pattern refines on its own, which
+        they share, which are held and which an equation computes. ``None`` gives each
+        pattern its own instrument, phase scales and preferred orientation, and shares
+        the rest ([Shared parameters](joint.md#shared-parameters)).
+    coordinates
+        The ``CoordinateTable`` of each pattern's temperature, pressure or other
+        coordinate, which the equations in ``declare`` read. ``None`` gives none, and an
+        equation that needs one is then refused.
+    variables
+        Named quantities an equation or a restraint reads, as ``{name: Parameter}``,
+        each refined as one value for every pattern under the path ``vars.<name>``. One
+        that nothing names is refused. ``None`` declares none.
     two_theta_limits
         ``(low, high)`` in degrees 2θ for every pattern, or a list with one entry per
         pattern, ``None`` for one it does not set. Refused on a time-of-flight bank.
@@ -6702,10 +6777,39 @@ def refine_joint(data: list[PatternData], structure: Structure | list[Structure]
         The same in µs, for time-of-flight banks.
     d_limits
         The same in Å, for scans and banks: one pair serves patterns on both axes.
+    weights
+        One positive number for each pattern, which multiplies its χ² in the sum that is
+        minimised. ``None`` is 1 for each, and is refused where one of several patterns
+        is a time-of-flight bank without measured esds.
+    backend
+        What computes the derivatives, as for :class:`Refinement`.
+    solver
+        The driver, ``"lm"`` or ``"trf"``, as for :class:`Refinement`.
+    events
+        Per-iteration events of the one joint solve: a path (appended as JSON lines), a
+        callable given each event as a dict, or an ``EventStream``. ``None`` sends none;
+        the run still records itself (``telemetry``).
+    cancel
+        A ``CancelToken`` another thread can set: the stage in flight is abandoned and
+        ``RefinementCancelled`` is raised. ``None``: no token.
+    telemetry
+        Where the run's one directory is created, for ``rietx watch``. ``False`` records
+        nothing. ``None`` is the directory ``RIETX_RUNS_DIR`` or ``rietx.runs.set_root``
+        names, else ``.rietx/runs`` in the working directory.
+    label
+        What the run is called in ``rietx watch``. ``None`` names it after the working
+        directory. It changes no number the fit produces.
+    progress
+        A text stream or a path that gets one line per stage boundary. ``None`` writes
+        none.
     staged
         ``False`` frees everything the fit refines at once, and is refused for a
         plan with a ``turn_off`` stage. ``None``, the default, and ``True`` both
         free it in stages.
+    **retired
+        Takes no setting. It catches ``sharing=`` and ``parametric=``, which raise
+        ``TypeError`` naming ``declare=``, and any other unknown keyword, which raises
+        too.
     """
     refuse_retired("refine_joint()", retired, _RETIRED_KEYWORDS)
     check_mode(mode)

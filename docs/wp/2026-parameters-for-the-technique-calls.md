@@ -74,12 +74,16 @@ gate's "every argument documented" half holds with no exceptions.
 
 ## Tasks
 
-- [ ] Figures (9 calls, 61 parameters)
-- [ ] Other programs' files (17 calls, 50 parameters)
-- [ ] Magnetic structure (4 calls, 31 parameters)
-- [ ] The two calls on the everything-else page
-- [ ] `UNDOCUMENTED_PARAMETERS` empty once WP-2025 has closed too (else what remains is named in
-  the handover), and the gate tightened to no baseline; the manual builds `-W`
+Counts are the baseline's on 2026-12-28, 236 lines in all.
+
+- [x] Several patterns, and diagnostics over a batch (10 calls, 57 arguments)
+- [ ] Figures (9 calls, 65 arguments)
+- [ ] Other programs' files (17 calls, 50 arguments)
+- [ ] Magnetic structure and distortion modes (8 calls, 61 arguments)
+- [ ] The two calls on the everything-else pages (3 arguments)
+- [ ] The technique page cut in two if it passes `PAGE_CHAR_CAP`
+- [ ] The `scan` reader option's help agrees with what the readers do, held by a test
+- [ ] `UNDOCUMENTED_PARAMETERS` empty, and the gate tightened to no baseline; the manual builds `-W`
 - [ ] Skill: none expected (the technique indexes stay signature-only, WP-2024); re-check at close
 
 ## Acceptance
