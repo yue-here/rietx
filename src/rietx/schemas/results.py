@@ -875,6 +875,86 @@ class PhaseQuantity(Base):
     :attr:`QuantitativePhaseAnalysis.formula_unit_withheld` names it.  A
     calibrated phase measured alone is 100 % of the phases seen, as an
     ordinary one is, and reads 1.0 on both bases with nothing withheld.
+
+    Attributes
+    ----------
+    name
+        The name of the phase.
+    weight_fraction
+        Its weight fraction, from 0 to 1, of the phases that have one. ``None``
+        where the pattern does not measure it: no reflection in the fitted range, a
+        scale that the last stage held, or no known cell mass.
+        ``QuantitativePhaseAnalysis.unmeasured_phases`` lists such phases.
+    weight_fraction_stderr
+        That fraction's esd. ``None`` where the fraction is, where the fit gave no
+        esd for some phase's scale, and where only this phase of several has a
+        fraction. It is 0 for the only phase of a model, whose fraction is always 1.
+    mole_fraction, mole_fraction_stderr
+        The phase's mole fraction counted in unit cells, from 0 to 1, and its esd.
+        ``None`` where the weight fraction is, where the cell has no mass, where a
+        phase with a calibrated cell mass is measured beside another, and where a
+        negative scale leaves no positive total. The esd is also ``None`` where
+        ``weight_fraction_stderr`` is.
+    mole_fraction_formula_unit, mole_fraction_formula_unit_stderr
+        The same counted in formula units. ``None`` also where some phase's number
+        of formula units in the cell is not known.
+        ``QuantitativePhaseAnalysis.formula_unit_withheld`` names it.
+    weight_fraction_calibration_stderr
+        The part of the fraction's esd that comes from calibrated cell masses, which
+        ``weight_fraction_stderr`` leaves out. ``None`` where the weight fraction
+        is, where no measured phase has a calibrated mass, where a calibration gave
+        no esd, and where only this phase of several has a fraction.
+    scale
+        The scale of the phase that the fraction was formed from.
+    z
+        The number of formula units in the cell. ``None`` for a phase with a
+        calibrated cell mass or no atoms.
+    z_source
+        Where ``z`` came from. ``composition`` means the atoms in the cell, and
+        ``declared`` means ``Phase.formula_units``. ``unresolved`` means a site is
+        mixed or partly occupied, or the atoms do not add up to whole formula units.
+        Do not read ``z`` as a formula unit then. ``None`` where ``z`` is.
+    molar_mass
+        The mass of one formula unit, ``cell_mass`` over ``z``, in g/mol. ``None``
+        where ``z`` is.
+    cell_mass
+        The mass of the atoms in the unit cell, in g/mol, or the calibrated value.
+        ``None`` for a phase with no atoms.
+    cell_volume
+        The volume of the unit cell, in Å³.
+    zmv
+        ``cell_mass`` times ``cell_volume``, in g·Å³/mol. The weight fraction is
+        proportional to ``scale`` times this. ``None`` where ``cell_mass`` is.
+    element_counts
+        The number of atoms of each element in the unit cell, at the refined
+        occupancies. Empty for a calibrated phase. ``None`` for a phase with no
+        atoms, and in a file from a release that did not record it.
+    cell_mass_calibration
+        The record of the calibration that gave ``cell_mass``. ``None`` where the
+        mass comes from the atoms.
+    weight_fraction_corrected
+        The weight fraction after the Brindley correction for microabsorption, from
+        0 to 1. ``None``, as are the four fields below, where the correction did not
+        run.
+    brindley_tau
+        The phase's particle absorption factor τ, which divides its weight fraction.
+    mu_cm
+        The phase's linear attenuation coefficient µ at the first wavelength, in
+        cm⁻¹.
+    mu_r
+        µ times the particle radius. The correction holds up to 0.05.
+    particle_radius_um
+        The particle radius you gave, in µm.
+    support_sigma
+        How many esds from zero the phase's scale is. Near zero, the pattern cannot
+        tell whether the phase is there. Where ``conditional_on`` lists the scale,
+        this reads the scale the data would give and says nothing about the value
+        used. ``None`` where no fit measured it, as from ``Refinement.qpa``.
+    conditional_on
+        The phase's dot-paths that the last stage held or left on a limit, and its
+        scale where that stage did not refine it. The fraction depends on their
+        values, and no esd covers an error in them. An empty list means there were
+        none. ``None`` means nobody looked, as in ``Refinement.qpa``.
     """
 
     name: str                                       # matches Phase.name / ticks key
@@ -1058,7 +1138,8 @@ class QuantitativePhaseAnalysis(Base):
     one fit from another on nothing).
 
     ``unmeasured_phases`` (WP-1958): the phases with no reflection in the
-    fitted range.  Each has no fraction, and the others sum to 1 over the
+    fitted range, with a scale the last stage held, or with no Z·M·V
+    (``structure_free_phases``).  Each has no fraction, and the others sum to 1 over the
     phases seen in range, so they are relative to those, not to the modelled
     content; a specimen known to hold the unmeasured phase has no absolute
     fractions from this range.  Empty when every phase was seen.
@@ -1071,6 +1152,52 @@ class QuantitativePhaseAnalysis(Base):
     ``None``, never zero.  The whole matrix is ``None`` whenever the esds are:
     no scale esds, a scale the data could not see, or the lone phase seen
     beside unmeasured ones (100 % by definition).
+
+    Attributes
+    ----------
+    phases
+        One row per phase, in the structure's order.
+    method
+        How the fractions are formed. ``zmv`` is the only one: scale times cell mass
+        times cell volume (Hill & Howard, 1987).
+    crystalline_only
+        Always ``True``. The fractions leave out amorphous material and any phase
+        that the model lacks.
+    unmeasured_phases
+        The names of the phases with no fraction. The other fractions sum to 1
+        without them.
+    unmeasured_held
+        Those of them that have a reflection in the fitted range and whose scale the
+        last stage held. A wider range does not help them.
+    weight_fraction_covariance
+        The covariance of the weight fractions, before any Brindley correction, as a
+        square matrix in the order of ``phases``. The row and column of a phase with
+        no fraction hold ``None``. The whole matrix is ``None`` where the fractions
+        have no esds.
+    structure_free_phases
+        Those of ``unmeasured_phases`` with no known cell mass. A Pawley fit gave
+        their intensities, or they hold extracted intensities with no calibrated
+        cell mass, or they have no atoms.
+    microabsorption
+        The Brindley correction that was made. ``None`` where none was.
+    microabsorption_skipped
+        Why a correction you asked for was not made. ``None`` where it was made, or
+        where no phase has a ``particle_radius_um``.
+    formula_unit_withheld
+        Why no row has a ``mole_fraction_formula_unit``, naming the phase. Where
+        that phase has a calibrated cell mass, no row has a ``mole_fraction``
+        either. ``None`` where nothing was withheld.
+    esd_basis
+        What to know about the esds where they are not simply the fit's own: they
+        came from the covariance you gave ``Refinement.qpa``, or some are lost at
+        this step of the history. ``None`` otherwise.
+    scale_cov
+        The covariance of the scales that the fractions were formed from, in the
+        order of ``scale_cov_paths``. ``Refinement.qpa`` takes it as ``scale_cov=``.
+        ``None`` where there was none, or where the fit gave no esd for one of the
+        scales.
+    scale_cov_paths
+        The dot-path of each scale in ``scale_cov``. ``None`` where that is.
     """
 
     phases: list[PhaseQuantity]
@@ -1252,8 +1379,8 @@ AtomRef = str | tuple[str, str]
 class GeometryDistance(Base):
     """One interatomic distance, bonding or nonbonding (WP-1072).
 
-    ``atom_1`` sits at its published coordinates (``symmetry_1`` is always
-    ``"."``); ``atom_2`` is the image reached by ``symmetry_2``, a CIF
+    ``atom_1`` sits at its published coordinates (``symmetry_1`` is ``"."``,
+    unless a :class:`GeometryRequest` gave it a code); ``atom_2`` is the image reached by ``symmetry_2``, a CIF
     ``n_klm`` code against the operation order
     :func:`~rietx.model.geometry.symmetry_operations` lists and the exported
     CIF carries.  ``None`` there means the image needs a lattice shift outside
@@ -1282,6 +1409,34 @@ class GeometryDistance(Base):
     draws on a parameter a discarded direction touched while the data still
     determine the row (WP-2230): that parameter's own variance is not
     measured, so a diagonal sum would quote it.
+
+    Attributes
+    ----------
+    phase_index
+        The phase's position in the structure's list of phases, from 0.
+    atom_1, atom_2
+        The labels of the two atoms.
+    atom_index_1, atom_index_2
+        Their positions in the phase's list of atoms, from 0.
+    distance
+        The distance, in Å.
+    stderr
+        Its esd, in Å, from the fit's whole covariance. ``None`` where the fit gave
+        no covariance, where nothing the distance depends on was refined, where
+        symmetry or a rigid body fixes it, and where the data did not measure a
+        parameter it depends on.
+    stderr_diagonal
+        The esd with the correlations between refined parameters left out, for
+        comparison. Quote ``stderr``. ``None`` where that is, and where the data
+        measure the distance but not each parameter behind it.
+    symmetry_1, symmetry_2
+        Where each atom sits, as a CIF symmetry code such as ``2_655``. ``.`` is the
+        position in the structure. ``None`` where the atom is more than 4 cells
+        away, which the code cannot say.
+    bonded
+        ``True`` where the distance is at most the sum of the two covalent radii
+        plus ``GeometryTable.bond_slack``. Two metal atoms are never counted as
+        bonded.
     """
 
     phase_index: int
@@ -1310,6 +1465,23 @@ class GeometryAngle(Base):
     symmetry codes.  Only bonded arms are used, so a listed angle is one
     between two members of the vertex's coordination sphere.  esd conventions
     are :class:`GeometryDistance`'s exactly.
+
+    Attributes
+    ----------
+    phase_index
+        The phase's position in the structure's list of phases, from 0.
+    atom_1, atom_2, atom_3
+        The labels of the three atoms. The angle is at ``atom_2``.
+    atom_index_1, atom_index_2, atom_index_3
+        Their positions in the phase's list of atoms, from 0.
+    angle
+        The angle, in degrees.
+    stderr, stderr_diagonal
+        Its esd, in degrees, with and without the correlations, as for
+        ``GeometryDistance``. Both are also ``None`` at 0° and 180°, where the angle
+        has no esd of this kind.
+    symmetry_1, symmetry_2, symmetry_3
+        Where each atom sits, as a CIF symmetry code, as for ``GeometryDistance``.
     """
 
     phase_index: int
@@ -1346,6 +1518,24 @@ class GeometryTorsion(Base):
     refined, where symmetry or a rigid body's template holds it fixed (its
     variance cancels to roundoff), where a source measured nothing, or where
     no covariance was estimated.
+
+    Attributes
+    ----------
+    phase_index
+        The phase's position in the structure's list of phases, from 0.
+    atom_1, atom_2, atom_3, atom_4
+        The labels of the four atoms, in the order of the chain.
+    atom_index_1, atom_index_2, atom_index_3, atom_index_4
+        Their positions in the phase's list of atoms, from 0.
+    angle
+        The torsion angle, in degrees, above −180 and up to 180. Seen along the
+        middle bond, it is positive where the near bond turns clockwise to cover the
+        far one.
+    stderr, stderr_diagonal
+        Its esd, in degrees, with and without the correlations, as for
+        ``GeometryDistance``.
+    symmetry_1, symmetry_2, symmetry_3, symmetry_4
+        Where each atom sits, as a CIF symmetry code, as for ``GeometryDistance``.
     """
 
     phase_index: int
@@ -1379,6 +1569,24 @@ class GeometryRequest(Base):
     distance or a torsion and the vertex of an angle sit where they are
     stored unless a code is given.  ``phase_index`` says which phase the
     labels belong to.
+
+    Attributes
+    ----------
+    phase_index
+        Which phase the labels belong to, as its position in the structure's list of
+        phases, from 0.
+    distances
+        Pairs of atoms. Name each atom by its label, or by its label and a CIF
+        symmetry code, as in ``("C1", "2_655")``. With no code, the first atom is
+        where the structure stores it, and the second is at the image nearest to it.
+    angles
+        Triples of atoms with the vertex in the middle, named in the same way. With
+        no code, the vertex is where the structure stores it, and each end is at the
+        image nearest to it.
+    torsions
+        Chains of four atoms, named in the same way. With no code, the first atom is
+        where the structure stores it, and each of the others is at the image
+        nearest to the atom before it.
     """
 
     phase_index: int = 0
@@ -1560,6 +1768,29 @@ class GeometryTable(Base):
     no ``torsions`` key); ``[]`` means it ran and found no torsion, as for a
     structure with no chain of three bonds, or that ``notes`` names the phase
     it left out.
+
+    Attributes
+    ----------
+    distances
+        One row per neighbour of each atom, bonded or not. A bond between two sites
+        is listed from each end, so the bonded rows that start at an atom count its
+        neighbours. A table asked for with a ``GeometryRequest`` holds only the rows
+        it names, here and in ``angles`` and ``torsions``.
+    angles
+        One row per pair of bonds at each atom.
+    torsions
+        One row per chain of three bonds. Empty where the structure has none, or
+        where ``notes`` says they were left out. ``None`` in a file from a release
+        that did not list them.
+    bond_slack
+        What was added to the sum of two covalent radii to decide which atoms are
+        bonded, in Å.
+    contact_max
+        How far the list of atoms that are not bonded reaches, in Å.
+    notes
+        What the lists leave out and why, such as contacts past the number kept for
+        one atom. ``geometry_table`` also notes an atom that it moved onto a special
+        position. Empty where there is nothing to say.
     """
 
     distances: list[GeometryDistance] = Field(default_factory=list)
