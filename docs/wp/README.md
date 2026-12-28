@@ -1012,7 +1012,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2024](2024-a-parameters-list-under-each-call.md) | A Parameters list under each call: the format, the gate, and the Refinement calls | ✅ 2026-12-28 | — | — ([2023](2023-api-signatures-coloured-like-the-code-under-them.md) soft) |
 | [2025](2025-parameters-for-the-everyday-calls.md) | Parameters for the everyday calls | ✅ 2026-12-28 | — | [2024](2024-a-parameters-list-under-each-call.md) |
 | [2026](2026-parameters-for-the-technique-calls.md) | Parameters for the technique calls | ✅ 2026-12-28 | — | [2024](2024-a-parameters-list-under-each-call.md) ([2025](2025-parameters-for-the-everyday-calls.md) soft) |
-| [2027](2027-a-meaning-beside-each-field.md) | A meaning beside each field of a model | ⬜ | P3 | — ([2024](2024-a-parameters-list-under-each-call.md) soft) |
+| [2027](2027-a-meaning-beside-each-field.md) | A meaning beside each field of a model | ✅ 2026-12-28 | — | — ([2024](2024-a-parameters-list-under-each-call.md) soft) |
 | [2036](2036-main-is-green-on-every-nightly-leg.md) | Main is green on every nightly leg: a full suite that finishes, two Windows tooling tests, and answers that move with the platform | ✅ 2026-11-24 | — | [2045](2045-a-runaway-fit-ends-without-an-expensive-closing-stage.md), [2048](2048-a-non-finite-step-ends-a-stage-rather-than-the-fit.md), [2049](2049-a-frame-no-phase-is-seen-in-holds-the-instrument-too.md), [2050](2050-a-correlation-with-a-flat-direction-is-not-reported.md) ([2002](2002-the-single-fit-actions.md), [2012](2012-the-axial-ratios-are-interchangeable.md) soft) |
 | [2039](2039-a-tutorial-reads-without-decoding.md) | A tutorial reads without decoding: the maintainer's notes as rules, the quickstart's fixes, and the checks that hold them | ✅ 2026-10-24 | — | — ([1986](1986-guides-and-theory-move-over-and-the-old-tree-retires.md) soft) |
 | [2040](2040-the-tutorials-link-the-manual-at-first-mention.md) | The tutorials link the manual at each concept's first mention | ✅ 2026-10-24 | — | — ([1986](1986-guides-and-theory-move-over-and-the-old-tree-retires.md) soft) |
@@ -1046,6 +1046,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2374](2374-the-agent-written-tests-measured.md) | The agent-written tests, measured: can each fail, and whose number does it hold | ✅ 2026-12-17 | — | — |
 | [2377](2377-no-screenshots-in-the-repository.md) | No more screenshots in the repository, and the source archive is built from a list | ✅ 2026-12-16 | — | — |
 | [2385](2385-the-dev-workflow-on-a-windows-desktop.md) | The development workflow on a Windows desktop | 🔄 2026-12-22 | — | — |
+| [2427](2427-a-meaning-beside-the-other-fields.md) | A meaning beside each field of the other models | ⬜ | P3 | [2027](2027-a-meaning-beside-each-field.md) |
 
 ### <a id="unscheduled-candidates-named-on-a-use-case-not-yet-on-a-measurement"></a>Candidates — named on a use case, not yet on a measurement
 
