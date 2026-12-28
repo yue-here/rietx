@@ -342,6 +342,17 @@ def test_pnma_in_a_doubled_cell():
     assert named[(62, 1, 1)] == 1 and named[(14, 2, 1)] == 2 and named[(33, 4, 2)] == 1
 
 
+def test_the_same_group_at_another_origin_can_be_a_class_of_its_own():
+    """P-1 at 0,0,0 and at 1/2,0,0 in P-1's 2a, b, c: no operation of the parent joins them."""
+    r = in_cell("P -1", [[2, 0, 0], [0, 1, 0], [0, 0, 1]])
+    cell = ((2, 0, 0), (0, 1, 0), (0, 0, 1))
+    at = [[c for c in r.classes if c.describes("P -1", (cell, p))]
+          for p in ((0, 0, 0), (Fraction(1, 2), 0, 0))]
+    assert [len(c) for c in at] == [1, 1]
+    assert at[0][0].conjugacy_class != at[1][0].conjugacy_class
+    assert [c[0].class_size for c in at] == [1, 1]
+
+
 def test_a_fractional_cell_of_a_centred_parent_is_its_lattice():
     """Fd-3m's primitive cell is L itself: the 98 t-subgroups in 33 classes."""
     prim = cols((0, h, h), (h, 0, h), (h, h, 0))

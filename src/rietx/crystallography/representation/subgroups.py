@@ -1532,7 +1532,9 @@ def in_cell(group, supercell) -> CellSubgroups:
     combinations of the group's lattice, centrings included: [[1, 0, -1],
     [0, 2, 0], [1, 0, 1]] is a+c, 2b, −a+c.  Only its lattice L_c counts, so
     no origin is taken: each child's origin is its p, and the same group at
-    another origin is listed as a conjugate.  The three columns span the lattice
+    another origin is listed too, as a conjugate or, where no operation of
+    ``group`` carries one onto the other, as a class of its own (P-1 at 0,0,0
+    and at 1/2,0,0 in P-1's own 2a, b, c).  The three columns span the lattice
     that counts, so a centred child's conventional cell (I4/mcm's
     a+b, −a+b, 2c) spans less than the child's own lattice and lists every
     subgroup that fits that smaller lattice, the child among them; pass the
