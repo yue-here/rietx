@@ -149,17 +149,22 @@ class AgentDesk:
     def unread(self) -> list[dict]:
         return self.sent[self.n_read:]
 
-    def wait_begins(self) -> None:
+    def wait_begins(self, *, keep_title: bool = False) -> None:
         self._waits += 1
-        self.title, self._thinking = None, False
+        self.title, self._thinking = self.title if keep_title else None, False
         self.since = time.time()
 
-    def wait_ends(self, *, heard: bool) -> list[dict]:
-        """What the agent takes away, which is thereby read."""
+    def wait_ends(self, *, heard: bool, waited: bool = True) -> list[dict]:
+        """What the agent takes away, which is thereby read.
+
+        ``waited`` is false for one that asked and did not wait.  It may not ask
+        again, so the window must not say that it is waiting.
+        """
         self._waits -= 1
         if not heard:
             return []
-        self._waited = time.monotonic()
+        if waited:
+            self._waited = time.monotonic()
         taken, self.n_read = self.unread(), len(self.sent)
         if taken:
             self._thinking, self.since = True, time.time()

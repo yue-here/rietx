@@ -6175,14 +6175,17 @@ class GuiSession:
                 seconds = float((query.get("seconds") or ["0"])[0])
             except ValueError:
                 raise GuiError("seconds is a number", where=["seconds"]) from None
-            desk.wait_begins()
+            # a fit that has ended goes under the name it ran with, and one still
+            # running keeps its name when the agent only asks in passing
+            going = self._agent_runs(p)
+            desk.wait_begins(keep_title=bool(going) and seconds <= 0)
             self._agent_changed()
             end = time.monotonic() + min(max(seconds, 0.0), WAIT_MAX)
             while not (left := gone()) and not (
                     desk.unread() or self.closed or self.project is not p
                     or time.monotonic() >= end):
                 self._cond.wait(min(max(end - time.monotonic(), 0.0), 1.0))
-            items = desk.wait_ends(heard=not left)
+            items = desk.wait_ends(heard=not left, waited=seconds > 0)
             self._agent_changed()
             if self.project is not p and not self.closed:
                 self.agents_project(str(p.path))
@@ -6205,13 +6208,19 @@ class GuiSession:
         return self._need_fit()
 
     def agent_working(self, body: dict) -> dict:
-        """The agent names what it is doing; the panel shows it until it ends."""
-        title = _title(body)
+        """The agent names what it is doing; the panel shows it until it ends.
+
+        A null ``title`` says that it has ended.
+        """
+        title = None if body.get("title", "") is None else _title(body)
         with self._cond:
             # a fit that has ended belongs to the work named before this
             self._agent_runs(self.agents_project(body.get("project")))
             self._desk.attached = True
-            self._desk.working(title)
+            if title is None:
+                self._desk.done()
+            else:
+                self._desk.working(title)
             self._agent_changed()
         return {"title": title}
 

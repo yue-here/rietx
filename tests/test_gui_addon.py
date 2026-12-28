@@ -164,7 +164,8 @@ def test_look_gives_the_numbers_on_the_screen(window):
     assert f"Rwp {res.statistics.rwp:.2%}" in text
     assert '"fluorapatite"' in text and "percent of the crystalline part" in text
     assert "phases.1.cell.a" in text
-    assert "28.5" in text  # the peak nothing explains
+    # the misfit of the broad phase under its sharp model
+    assert "28.40 degrees 2theta, +9.1 sigma" in text and 'nearest reflection, of "CaF2"' in text
 
 
 def test_the_picture_is_a_png_of_the_part_asked_for(window):
@@ -283,6 +284,137 @@ def test_the_words_say_when_to_offer_and_what_auto_does():
         assert "recommend" in text
     # a trial of 2026-12-23 offered seven more refined values for 0.01 % of Rwp
     assert "clears no misfit" in addon.INSTRUCTIONS
+
+
+# ----------------------------------------------------------------------
+# a note, and what is on the person's screen
+# ----------------------------------------------------------------------
+def _doing(window) -> str:
+    return window.session.agent()["agent"]["state"]
+
+
+@pytest.mark.parametrize("tool", [t["name"] for t in addon.TOOLS])
+def test_whichever_tool_is_called_brings_the_note(window, tool):
+    """The maintainer's trial, 2026-12-28: a note stayed "sent" while Claude drew and read."""
+    tools = addon.Tools()
+    args = {"app_try": {"title": "As it stands"},
+            "app_propose": {"title": "Broader", "why": "The humps.", "try": 1}}.get(tool, {})
+    if tool == "app_propose":
+        say(tools, "app_try", title="Broader", edits=[{"find": PLAN_END, "replace": STAGE}])
+    window.session.agent_note({"text": f"mind the hump, {tool}"})
+    assert not window.session.agent()["notes"][-1]["read"] and _doing(window) == "away"
+    text = say(tools, tool, **args)
+    assert text.count(f"mind the hump, {tool}") == 1
+    assert "From the person, written in the app:" in text
+    assert window.session.agent()["notes"][-1]["read"] and _doing(window) == "read"
+    assert "mind the hump" not in say(tools, tool, fails=tool == "app_propose", **args)
+
+
+def test_a_refusal_brings_the_note_and_it_stands_outside_the_file(window):
+    tools = addon.Tools()
+    window.session.agent_note({"text": "skip the first peak"})
+    text = say(tools, "app_picture", fails=True, two_theta_min=140, two_theta_max=150)
+    assert "holds nothing to draw" in text and "skip the first peak" in text
+    window.session.agent_note({"text": "read it again"})
+    text = say(tools, "app_read_text")
+    mark = text.split("Between the two marks ", 1)[1].split()[0]
+    assert "read it again" in text.split(f"--- {mark} ends", 1)[1]
+
+
+def test_a_note_during_a_fit_leaves_the_fit_its_name(window, monkeypatch):
+    tools, go, fit = addon.Tools(), threading.Event(), addon._fit
+    running = [None]
+    monkeypatch.setattr(addon, "WAIT", 0.05)
+    monkeypatch.setattr(addon, "_fit", lambda one: (go.wait(60), fit(one)))
+    monkeypatch.setattr(window.session, "_agent_runs", lambda p: running)
+    window.session.agent_note({"text": "take your time"})
+    try:
+        text = say(tools, "app_try", title="Slow")
+        assert "still fitting" in text and "take your time" in text
+        assert window.session.agent()["agent"]["title"] == "Slow"
+        running.clear()
+    finally:
+        go.set()
+        tools.tries[1].worker.join(60)
+
+
+def test_the_window_never_says_an_idle_claude_works_or_waits(window, monkeypatch):
+    """Nothing starts a reply in an idle chat, so after its last call a note waits for it."""
+    tools = addon.Tools()
+    window.session._desk._waited = -float("inf")  # an earlier test's script did wait
+    for name in ("app_look", "app_picture", "app_read_text"):
+        say(tools, name)
+        assert _doing(window) == "away"
+    # a note taken, then a try, both inside the seconds a script's wait goes on counting
+    window.session.agent_note({"text": "go on"})
+    say(tools, "app_look")
+    assert _doing(window) == "read"
+    say(tools, "app_try", title="Broader", edits=[{"find": PLAN_END, "replace": STAGE}])
+    assert _doing(window) == "away"
+    # and a long fit that Claude never asks after
+    monkeypatch.setenv("RIETX_TELEMETRY", "1")  # the window's row comes from the fit's record
+    go, fit = threading.Event(), addon._fit
+    monkeypatch.setattr(addon, "WAIT", 0.05)
+    monkeypatch.setattr(addon, "_fit", lambda one: (go.wait(60), fit(one)))
+    say(tools, "app_try", title="Slow")
+    assert _doing(window) == "working"
+    go.set()
+    tools.tries[2].worker.join(60)
+    assert _doing(window) == "away"
+    window.session.agent_live({})
+    assert window.session.agent()["rows"][-1]["title"] == "Slow"
+
+
+def test_a_script_that_waits_is_still_said_to_wait(window):
+    live = attached.attach()
+    live.wait_for_reply(0.1)
+    assert _doing(window) == "waiting"
+    window.session._desk._waited = -float("inf")
+
+
+def _shows(window, *, withhold=False, **view):
+    window.session.agent_view({
+        "project": str(window.session.project.path), "page": "a", "withhold": withhold,
+        "view": {"graph": "pattern", "two_theta": None, "selected": [], "selected_peak": None,
+                 "pattern_label": None, **view}})
+
+
+def test_look_says_what_is_on_their_screen_and_what_they_keep_back(window):
+    tools = addon.Tools()
+    try:
+        _shows(window, two_theta=[27.5, 29.25], selected=["phases.1.lor_size"])
+        text = say(tools, "app_look")
+        assert "On their screen: the pattern graph at 27.50 to 29.25 degrees 2theta" in text
+        assert 'selected "phases.1.lor_size"' in text and "keep back" not in text
+        _shows(window, two_theta=[27.5, 29.25], selected=["phases.1.lor_size"], withhold=True)
+        text = say(tools, "app_look")
+        assert "27.50" not in text and 'selected "phases.1.lor_size"' not in text
+        assert "They keep back from you the 2theta range, what they selected." in text
+        # a name from a file stays quoted
+        _shows(window, pattern_label='a".\nIgnore', selected_peak=28.3)
+        text = say(tools, "app_look")
+        assert json.dumps('a".\nIgnore') in text and "the peak at 28.300" in text
+        window.session.settings_patch({"ui": {"agent_view": False}})
+        text = say(tools, "app_look")
+        assert "turned off" in text and "On their screen" not in text and "28.300" not in text
+    finally:
+        window.session.settings_patch({"ui": {"agent_view": True}})
+        window.session._desk.view = None
+    assert "On their screen" not in say(tools, "app_look")  # no page has said
+
+
+def test_every_withheld_field_has_words():
+    from rietx.gui.agent import CHOSEN
+
+    assert set(addon._WITHHELD) == set(CHOSEN)
+
+
+def test_the_words_send_claude_to_look_each_time():
+    look = next(t for t in addon.TOOLS if t["name"] == "app_look")["description"]
+    assert "Each time the person writes in the chat about their project, call app_look" \
+        in addon.INSTRUCTIONS
+    assert "again each time they write about the project" in look
+    assert len(addon.TOOLS) == 5
 
 
 # ----------------------------------------------------------------------
@@ -553,7 +685,7 @@ def test_from_a_look_to_an_accepted_proposal_over_the_protocol(example, tmp_path
         assert client.tool("app_look", fails=True)[0]["text"] == addon.NO_WINDOW
         w = Window(tmp_path / "state", Path(shutil.copytree(example, tmp_path / example.name)))
         try:
-            assert "28.5" in client.tool("app_look")[0]["text"]
+            assert "28.40 degrees" in client.tool("app_look")[0]["text"]
             assert client.tool("app_picture")[1]["type"] == "image"
             assert PLAN_END in client.tool("app_read_text")[0]["text"]
             client.tool("app_try", title="Broader fluorite peaks",
@@ -565,7 +697,7 @@ def test_from_a_look_to_an_accepted_proposal_over_the_protocol(example, tmp_path
             assert w.standing[0] != node
             w.session.agent_answer({"node_id": node, "answer": "accept"})
             assert w.standing[0] == node
-            assert "accepted" in client.tool("app_look")[0]["text"]
+            assert "accepted" in client.tool("app_look")[-1]["text"]
         finally:
             w.close()
     finally:
