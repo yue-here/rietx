@@ -1,4 +1,4 @@
-"""What names a phase stays on that phase, or the change is refused (WP-2140).
+"""What names a phase stays on that phase, or the change is refused (WP-2429).
 
 A path numbers its phase, so it is on another phase once the list changes.  An
 edit matches phases as it matches atoms: by name, a renamed phase by all it
@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import re
 import warnings
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -24,6 +25,7 @@ from rietx.schemas.structure import (
     lebail_scaffold,
 )
 
+DATA = Path(__file__).parent / "data"
 INSTRUMENT = rx.Instrument.constant_wavelength_neutron(1.5)
 TWO_THETA = np.arange(20.0, 100.0, 0.1)
 SCALES = rx.Stage("scale", ["phases.*.scale"], max_iter=2)
@@ -450,3 +452,71 @@ def test_a_reference_whose_label_another_atom_took_says_so(kind):
     # nothing named it, nothing is said
     ref = rx.Refinement(Structure(phases=[_phase("A", 4.0, "La")]), INSTRUMENT, history=False)
     assert _edit(ref, change) == []
+
+
+# -- the ordinary edits, on a project ------------------------------------------
+
+@pytest.fixture
+def project(tmp_path):
+    """A saved project of A and B with a tie and a restraint on B, fitted once."""
+    model = _model("linear")
+    data = _pattern(model)
+    (tmp_path / "x.xy").write_bytes("\n".join(
+        f"{x!r} {y!r}" for x, y in zip(data.two_theta, data.intensity, strict=True)).encode())
+    project = rx.Project.create(tmp_path / "p.rex", pattern=tmp_path / "x.xy",
+                                structure=model.structure, instrument=INSTRUMENT)
+    project.refinement.tie("phases.0.gauss_size", "phases.1.gauss_size")
+    project.refinement.run_stage(project.data, SCALES)
+    project.save()
+    return project
+
+
+def test_a_project_reopened_keeps_its_references(project):
+    again = rx.Project.open(project.path)
+    ref = again.refinement
+    ref.run_stage(again.data, SCALES)
+    _edit(ref, _rename_and_insert_in_front)
+    ref.run_stage(again.data, SCALES)
+    assert _names(ref) == {"A", "X"}
+
+
+def test_a_checkout_and_a_branch_see_the_phases_of_their_own_step(project):
+    ref = project.refinement
+    before = ref._head_id
+    _edit(ref, _trade_places)
+    ref.checkout(before)
+    ref.run_stage(project.data, SCALES)
+    side = ref.branch(before)
+    side.run_stage(project.data, SCALES)
+    assert _names(ref) == _names(side) == {"A", "B"}
+
+
+def test_a_cif_added_as_another_phase_moves_nothing(project):
+    ref = project.refinement
+    read = rx.Structure.from_cif(DATA / "cod_1000236.cif").phases[0]
+    ties = dict(ref._ties)
+    assert _edit(ref, lambda phases: phases.append(read)) == []
+    assert ref._ties == ties and len(ref.structure.phases) == 3
+
+
+def test_the_window_renames_a_phase_and_adds_one(project, tmp_path):
+    """The Parameters tab sends the whole structure back as JSON."""
+    from rietx.gui.session import GuiSession
+
+    session = GuiSession(project, state_dir=tmp_path / "state")
+    try:
+        ref = session.project.refinement
+        body = session.structure()["structure"]
+        body["phases"][1]["name"] = "X"
+        session.structure_patch({"structure": body, "label": "renamed"})
+        assert _names(ref) == {"A", "X"}
+        body = session.structure()["structure"]
+        body["phases"].append(_c().model_dump(mode="json"))
+        session.structure_patch({"structure": body, "label": "added"})
+        assert _names(ref) == {"A", "X"}
+        body = session.structure()["structure"]
+        del body["phases"][0]
+        answer = session.structure_patch({"structure": body, "label": "removed"})
+        assert _names(ref) == set() and any("were dropped" in w for w in answer["warnings"])
+    finally:
+        session.close()

@@ -346,6 +346,9 @@ It rings a point refitted from the starting models, crosses a `SEQUENTIAL_UNRECO
 Every path reads the phase numbers of the structure you gave and names an atom by its label, so a trajectory follows one atom.
 [Example](../guides/series.md#say-which-patterns-a-phase-exists-in).
 A repeated phase name, or atom label within a phase, raises `ValueError`.
+A fitted value goes to the next pattern with its own atom and phase, also where `prepare` renamed them.
+One that `prepare` replaces by a new object under a new name starts from the values you gave.
+A `prepare` that takes away a phase or atom a restraint names, and brings in a different one, raises `ValueError`.
 
 ### Paths to plot
 

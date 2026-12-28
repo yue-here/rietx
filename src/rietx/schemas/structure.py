@@ -3114,7 +3114,7 @@ class Structure(Base):
     # Old index to new of every phase an edit keeps, renamed ones included.
     # ``Refinement.edit`` writes it on its own copy
     # (``crystallography.twins.state_renames``) and takes it off once the edit is
-    # taken.  Private, as ``Phase._atoms_renamed`` is (WP-2140).
+    # taken.  Private, as ``Phase._atoms_renamed`` is (WP-2429).
     _phases_matched: dict[int, int] | None = PrivateAttr(default=None)
 
     @field_serializer("phases", mode="wrap")

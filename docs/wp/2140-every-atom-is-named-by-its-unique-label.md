@@ -440,11 +440,9 @@ with the declared one, whose values a fit has since moved.
    restraint in the same state already refused the fit. A lean, since a script that ignored the warning now
    stops. `parameters()` still skips such a tie with a warning.
 
-**Not generalised.** Where the values differ because a fit moved them, contents cannot match, so a series'
-carry between patterns and a history step applied to another state still use label, then place. Phases are
-matched by name (§ Non-goals): renaming phase B beside adding C drops the ties on B with a warning, and
-putting C in B's place leaves them on `phases.1` in silence. A fit whose last phase was removed in place still
-skips a tie on that phase, with a warning.
+**Not generalised here.** Phases, a phase list changed in place, a series' carry and a history step applied to
+another state still matched by place. [WP-2429](2429-what-names-a-phase-stays-on-it.md) closed those the same day, on
+Yue's ruling of 2026-12-28, and added the warning that the table's fourth row lacks.
 
 ## Non-goals
 

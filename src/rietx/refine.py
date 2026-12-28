@@ -4384,7 +4384,7 @@ class Refinement:
         self._refit_how: str | list[str] | None = None
         #: ``(name, phase)`` of each phase in the order the constraints number
         #: them, and each restraint then with the paths it names: how
-        #: :meth:`_settle_phases` sees a phase list changed in place (WP-2140)
+        #: :meth:`_settle_phases` sees a phase list changed in place (WP-2429)
         self._phases_known: list[tuple[str, Phase]] = []
         #: a series pattern's: where the declared paths are in this structure,
         #: past ``prepare``, and back (``twins.value_moves``)
@@ -5425,6 +5425,19 @@ class Refinement:
         refuses the edit, since a list changed in place re-ran no check.  So
         does a tie on an atom the working list lost in place, which a fit
         refuses too.
+
+        **Phases are matched the same way, by name** (WP-2429).  A phase's path
+        is its number, so what names one is renumbered when phases are added,
+        removed or reordered.  A phase under a new name that is otherwise
+        unchanged was renamed.  An edit that takes a phase away and brings in one
+        that is not it, unchanged, is refused where a tie or a restraint names
+        the missing phase.  A bare cell put in a model's place is no rename, so
+        what named the phase is dropped with a warning.  A reference stays with
+        its name or label: where the edit gives that to another phase or atom, a
+        warning says so.  A phase list reordered, or a phase taken out, in
+        ``ref.structure`` itself is refused here and by :meth:`fit`,
+        :meth:`run_stage` and :meth:`tie` where a constraint names a phase that
+        moved.
         A carried restraint whose ``op_index`` numbers an orbit the edit
         changed, by moving its atom onto or off a special position, refuses
         the edit too and names the restraint
@@ -5500,7 +5513,7 @@ class Refinement:
                                     f"the tie {path} = {spec.describe()}")
                     if any(unplaced.get(".".join(p.split(".")[:2]), "") is None
                            for p in [path, *spec.sources]):
-                        ties_lost[path] = spec      # a bare cell has its phase's place
+                        ties_lost[path] = spec      # its phase went, or a bare cell has its place
                 candidate, restraints_dropped, followed = carry_restraints(
                     self.structure, candidate)
             except ValueError as exc:
@@ -5636,7 +5649,7 @@ class Refinement:
 
     def _stays_with_a_taken_name(self, new: Structure) -> list[str]:
         """Each constraint on an atom or phase whose name ``new`` gives to another one,
-        in words (:func:`~.crystallography.twins.names_taken`, WP-2140)."""
+        in words (:func:`~.crystallography.twins.names_taken`, WP-2429)."""
         named = list(references(self.structure, self._ties))
         taken = names_taken(self.structure, new) if named else {}
         if not taken:
@@ -5679,7 +5692,7 @@ class Refinement:
         itself, or putting one in ahead of others, left every constraint on the
         later ones on the wrong phase, or skipped a tie with a warning.  An atom
         lost in place is refused the same way (:meth:`_refuse_ties_on_no_atom`,
-        WP-2140).  A restraint written since the change names what it says.  The
+        WP-2140, WP-2429).  A restraint written since the change names what it says.  The
         free set and the recorded intensities are nobody's declaration, so they
         follow their phases.
         """
@@ -8106,7 +8119,8 @@ class Refinement:
         Only parameter values merge; the model *composition* (which phases,
         background type, free set, mode) comes from ``prefer``'s side whole —
         merging a phase-added branch into a phase-removed one path-by-path is
-        not meaningful.  Returns the merge node's id.
+        not meaningful.  A value on an atom or phase that side does not have is
+        left out.  Returns the merge node's id.
         """
         self._before_write()
         check_choice("prefer", prefer, ("ours", "theirs"))
@@ -8123,7 +8137,7 @@ class Refinement:
 
         def values_of(node_id: str) -> dict[str, float]:
             """The step's values under the kept side's paths, since a phase
-            number may be another phase there (WP-2140)."""
+            number may be another phase there (WP-2429)."""
             moves = _paths_since(tree, node_id, kept, tree[kept].state.structure)
             return {now: v for p, v in tree._values(tree[node_id]).items()
                     if (now := renumber_path(p, moves)) is not None}

@@ -1,0 +1,134 @@
+# WP-2429 — What names a phase stays on that phase
+
+Milestone: unscheduled · Status: 🔄 2026-12-28 — PR open
+Track: What fires, and what stays silent
+Depends on: 2140 (the rule for atoms, which this extends)
+
+## Goal
+
+A tie, a restraint, a fitted value or a recorded intensity stays on the phase it was given for, through every
+way the phase list can change. Where rietx cannot tell which phase that is, it stops and says so.
+
+## Context
+
+- **Where it came from.** WP-2140 (PR #2681) closed this gap for atoms and listed four that stayed open: phases,
+  a phase taken out of the list in place, a label another atom takes, and values matched by place in a series
+  and in the history.
+- **The ruling.** Yue, 2026-12-28, was asked on PR #2681 whether `edit()`, `fit()` and `run_stage()` should stop where
+  rietx cannot tell which atom a tie or a restraint belongs to. The answer: "Atom labels: make it robust for the future, don't
+  worry about any existing fits". Yue spoke of atoms. Doing the same for phases, series and history steps is
+  Claude's decision. Its grounds are Design Rule 1, that an open choice is surfaced, and that a defect's
+  siblings are fixed with it.
+- **The mechanism.** A path numbers its phase (`phases.1.lor_size`), so it is on another phase once the list changes.
+
+## Design
+
+**One rule for atoms and phases** (`twins._same_items`). An item under the name it had is that item. An item under
+a new name is the old one renamed where it alone holds exactly what the old one held, the name apart. Two missing
+or two arrived items with the same contents name neither.
+
+Measured on `d3301a10a8`, with a reference on phase B of a model A, B. "Each kind" is a tie as target, as source or as
+a formula, a linear and a formula restraint, and a value restraint held by either phase.
+
+| The change | Before | Now |
+|---|---|---|
+| `edit`: B renamed beside a phase added or removed | dropped with a warning; a value restraint of B's own landed on A | follows, with a warning where the number changed |
+| `edit`: C, under a new name, where B stood | every kind on C, no word | refused |
+| `edit`: B gone and C elsewhere | dropped with a warning | refused |
+| `edit`: B removed, nothing added | dropped with a warning; a value restraint held by A stayed on `phases.1`, which was gone | dropped with a warning |
+| `edit`: a bare cell where B stood, as Adopt puts it | every kind on the cell, no word | dropped with a warning |
+| in place, then `fit`, `run_stage` or `edit`: insert, reorder, replace | every kind on another phase, no word | refused |
+| in place: the last phase removed | a tie skipped with a warning, and the fit ran | refused |
+| in place: B renamed or changed where it stands | follows | follows |
+| Le Bail or Pawley intensities of an earlier step, then a phase put in front | A's intensities started the new phase | each starts its own phase |
+| series: `prepare` renames N1 to X9 and replaces O1 by F1 | N1 took F1's occupancy, 0.95 for 0.80, on the next pattern | N1 takes X9's |
+| series: `prepare` replaces B by D | B took D's cell, 5.0 for 3.6 Å | B keeps its own |
+| `merge`: one branch replaced B by C, the other moved B's scale | C took it | C keeps its own |
+| `cherry_pick` of a stage on B, where C stands now | it freed C | the path is left out, with a warning |
+
+**In place, the phase object tells.** `Refinement` remembers which phase object each number was
+(`_phases_known`). `_settle_phases` compares at `fit`, `run_stage`, `edit` and `tie`. A restraint written since the
+change is read as written.
+
+**A series asks for the object first** (`twins.value_moves`), then the contents, then the label. A value belongs to
+an atom and not to its label.
+
+**A merge and a picked step walk the history** (`refine._paths_since`), so a rename is matched at the step that
+made it, before a fit moved the values.
+
+**A name another one took.** O5 renamed while O4 takes the label O5: a reference stays with the label (Yue,
+2026-11-09). A warning now says it is on another atom. The same holds for a phase's name.
+
+### What stops now
+
+With a tie or a restraint on phase B, each of these went through before.
+
+- An edit that renames B and also changes it.
+- An edit that puts another model where B stood, under a new name.
+- An edit that removes B and adds a phase.
+- An edit that renames B and appends an unchanged copy of it.
+- An edit that renames B on a structure kept from before a fit.
+- `edit`, `fit`, `run_stage` and `tie` after phases were inserted ahead of B, reordered, replaced or removed in
+  `ref.structure` itself.
+- A series whose `prepare` replaces a phase a restraint names, or renames and changes it.
+
+With nothing declared on B, each still goes through. So do a rename, a phase added, removed or
+moved in an edit, a model swapped under the same name, a bare cell in a model's place, the GUI's rename and add, a CIF
+added as another phase, and a project opened again (`tests/test_phase_references.py`).
+
+### Not generalised
+
+- A joint fit takes its structure once and has no edit.
+- A series' trajectories match a phase by its name alone, as WP-1991 built them, so a phase `prepare` renames is
+  a phase of its own there.
+- The free set and a site's count still follow the place where the list keeps its length. Both are read again: the
+  count at the site's coordinates, the free set by the next plan.
+
+### Settled by Claude
+
+A blind `decision-check` picked the same option on all seven. Most important first.
+
+1. **A phase list changed in place refuses, and is not followed.** Ground: Design Rule 1, and what a tie on an
+   atom lost in place already does. The object says where each phase went, so following is possible for a tie. A
+   restraint on a path is part of the structure being changed, and the caller may have corrected it already.
+   Alternative: renumber with a warning. The checker called this the closest of the seven.
+2. **An edit that takes a named phase away and brings another in is refused.** Ground: the atom rule and Design Rule 1.
+   Alternative: drop the constraint with a warning, which is kinder to a swap of one impurity model for another.
+3. **A name another atom or phase took gives a warning.** Ground: Design Rule 4, and the edit already names each
+   constraint that followed or was dropped. Alternative: silence, or a refusal, which Yue's 2026-11-09 ruling excludes.
+4. **A series never matches by place, and says nothing where a new atom starts from the declared values.**
+   Ground: a start value should not change the answer. Alternative: raise.
+5. **A merge follows names through each step.** Alternative: compare the two end states by name, which loses the values of a
+   phase renamed on one branch. A merge does not say which values it leaves out. The checker would add
+   that, and it is proposed to the maintainer, since nobody asked for a new message.
+6. **Recorded intensities and the free set follow in silence.** Nobody declared them.
+7. **A new WP, not WP-2140 reopened.** Ground: `TEMPLATE.md`, "what a closed WP's fix did not cover is a new WP".
+
+## Tasks
+
+- [x] Reproduce each gap, for each kind of reference and each call.
+- [x] One rule for atoms and phases, in `edit`.
+- [x] The phase list changed in place.
+- [x] A series, `merge` and `cherry_pick` stop matching by place.
+- [x] The warning for a name another one took.
+
+## Non-goals
+
+- A key for a phase in place of its number. A path stays `phases.0`.
+
+## Acceptance
+
+```sh
+.venv/bin/python -m pytest tests/test_phase_references.py tests/test_restraint_renumbering.py
+.venv/bin/python -m pytest -n auto --dist loadgroup -m "not slow"
+```
+
+## References
+
+- [WP-2140](2140-every-atom-is-named-by-its-unique-label.md) § Design: which old atom a new one is.
+- [WP-1991](1991-a-site-and-its-own-image-are-one-atom.md), which matched phases by name.
+
+## Handover log
+
+- **2026-12-28** — opened. A tie or a restraint on one phase could move to another when the list of phases changed. No open
+  WP owns this: WP-2140 and WP-1991 are closed.

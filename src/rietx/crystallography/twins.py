@@ -762,7 +762,7 @@ def _phase_pairs(old: Structure | CoordinateSnapshot, new: Structure | Coordinat
     ``placed`` adds a phase the change put where another stood, the list as long
     as before.  That is a new phase or the old one changed, and nothing says
     which.  It serves what is read again at the site or the plan (a site count,
-    the free set), never a constraint its caller declared (WP-2140).
+    the free set), never a constraint its caller declared (WP-2429).
 
     ``through`` states the answer: :func:`atom_moves` of a pair that differs
     from this one in values alone.
@@ -898,7 +898,7 @@ def value_moves(old: Structure, new: Structure,
     order than :func:`atom_moves`: the same object first, since a hook edits what
     it is given, then the contents, then the label (:func:`_same_items`).  Never
     the place: an atom the hook put where another stood took that one's values
-    (WP-2140).
+    (WP-2429).
     """
     def shared(before: Sequence, objects: Sequence, after: Sequence, field: str
                ) -> dict[int, int]:
@@ -1214,7 +1214,7 @@ def unplaced_items(old: Structure, new: Structure) -> dict[str, tuple[str, str] 
     nothing says which.  Any
     reference to it, whatever its kind, refuses the edit (:func:`refuse_unplaced`):
     dropping it could lose a constraint its caller still wants, and following
-    its place in the list put it on another atom or phase (WP-2140).
+    its place in the list put it on another atom or phase (WP-2140, WP-2429).
 
     ``None`` is a phase the edit removed bringing in none, or one a bare cell took
     the place of, or the reverse (:func:`~rietx.schemas.structure.is_scaffold_phase`):
