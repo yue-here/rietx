@@ -36,6 +36,7 @@ import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from numbers import Integral
+from typing import NamedTuple
 
 import numpy as np
 
@@ -786,9 +787,7 @@ class Budget:
 
     Deliberately the same posture as ``optimize.cancel.CancelToken`` (which it
     also carries): nothing is interrupted, the loop is simply not asked for more.
-    ``expired()`` is cheap enough to call per box.  ``bool(budget)`` is the same
-    question, so a unit's budget stands wherever a ``cancel=`` is read by
-    truth (WP-2383: :func:`dedup_harvest`).
+    ``expired()`` is cheap enough to call per box.
     """
 
     __slots__ = ("seconds", "_start", "_cancel")
@@ -814,14 +813,11 @@ class Budget:
             return True
         return self.seconds > 0.0 and self.elapsed >= self.seconds
 
-    def __bool__(self) -> bool:
-        return self.expired()
-
 
 class Deadline(Budget):
     """The whole-run wall clock, shaped as a cancel token (WP-1037).
 
-    A :class:`Budget`, which answers ``bool()``, that also answers ``is_set()`` the way
+    A :class:`Budget` that also answers ``bool()`` and ``is_set()`` the way
     :class:`~rietx.optimize.cancel.CancelToken` does — which is the entire
     design: every cooperative check in the indexing package reads
     ``bool(cancel)``, every per-system ``Budget`` the engines construct takes
@@ -855,6 +851,9 @@ class Deadline(Budget):
     """
 
     __slots__ = ()
+
+    def __bool__(self) -> bool:
+        return self.expired()
 
     def is_set(self) -> bool:
         return self.expired()
@@ -2208,22 +2207,59 @@ def dedup_candidates(cands: Sequence[EngineCandidate], *, cancel=None,
     return [group[0] for group in dedup_groups(cands, cancel=cancel, keep=keep)]
 
 
+class UnitSearch(NamedTuple):
+    """What one (engine × system) search loop hands back to its engine."""
+
+    found: list[EngineCandidate]
+    stats: dict[str, float]
+    #: the domain was exhausted; ``False`` for a clock cut and for a size cap
+    complete: bool
+    #: the budget (or the token it carries) stopped the loop with work left.
+    #: Recorded where it happened: a unit a size cap ended may pass its budget
+    #: afterwards, and more time changes nothing for it (Mike, #1059)
+    cut: bool = False
+    #: ``found`` is exactly the last :func:`dedup_harvest` output, so
+    #: :func:`rank_candidates` need not walk it again (``deduped``)
+    deduped: bool = False
+
+
+class _BudgetStop:
+    """A ``cancel=`` that reads ``budget`` and remembers having answered yes."""
+
+    __slots__ = ("budget", "stopped")
+
+    def __init__(self, budget: Budget) -> None:
+        self.budget = budget
+        self.stopped = False
+
+    def __bool__(self) -> bool:
+        self.stopped = self.stopped or self.budget.expired()
+        return self.stopped
+
+
 def dedup_harvest(found: Sequence[EngineCandidate], spec: SearchSpec,
-                  budget: Budget) -> list[EngineCandidate]:
-    """:func:`dedup_candidates` inside a unit's loop, stopped by its budget.
+                  budget: Budget) -> tuple[list[EngineCandidate], bool]:
+    """:func:`dedup_candidates` inside a unit's loop, stopped by its budget:
+    ``(survivors, cut)``.
 
     One pass over a large harvest read no clock and took 24.6 CPU seconds on
     12 161 raw candidates (bethanechol set F, monoclinic, manual mode; WP-2383).
     Once ``budget`` has expired the walk ends where :func:`dedup_groups` says a
     stop may, with ``keep`` the shortlist :func:`rank_candidates` takes of a
     unit's pool, so the list a cut unit returns ranks as the full pass's would.
-    **The caller reads the budget again after this**: a cut list is short of
-    lattices, so the unit returns there and reports itself incomplete.
+
+    ``cut`` says whether the walk was stopped.  Reading the budget afterwards
+    cannot: a pass that finished late lost nothing, and a unit whose last work
+    it was has searched its whole domain (Mike, #1059, 2026-12-22).  A cut list
+    is short of lattices, so there the unit returns and reports itself
+    incomplete.
     """
     pool = spec.engine_pool()
     # rank_candidates' own default, read off it so the two cannot drift apart
     shortlist = rank_candidates.__kwdefaults__["shortlist"]
-    return dedup_candidates(found, cancel=budget, keep=shortlist * pool)
+    # :func:`dedup_groups` ends its walk on the first yes and asks nothing after
+    stop = _BudgetStop(budget)
+    return dedup_candidates(found, cancel=stop, keep=shortlist * pool), stop.stopped
 
 
 def _reduced_volume(red: np.ndarray) -> float:

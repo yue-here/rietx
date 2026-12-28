@@ -725,10 +725,9 @@ def test_budget_expires_and_a_cancel_token_short_circuits_it():
     assert not Budget(0.0).expired(), "zero seconds means no deadline, not none left"
     token = CancelToken()
     budget = Budget(30.0, token)
-    assert not budget.expired() and not budget
+    assert not budget.expired()
     token.cancel()
-    # a unit's budget stands as the token its own dedup reads (WP-2383)
-    assert budget.expired() and budget
+    assert budget.expired()
 
 
 # ----------------------------------------------------------------------
@@ -1057,11 +1056,11 @@ def _trial_error_unit(monkeypatch, peaks, spec, system):
 
     with monkeypatch.context() as m:
         m.setattr(trial_error, "_score", score)
-        found, stats, complete = trial_error._search_system(
+        unit = trial_error._search_system(
             peaks, system, metric_basis(system), spec,
             Budget(spec.budget_seconds), q_all, sigma, tt_all,
             float(peaks.two_theta_max), search_volume_ceiling(spec, None, system))
-    return found, stats, complete, scored
+    return unit.found, unit.stats, unit.complete, scored
 
 
 def test_a_trial_error_unit_stops_at_its_seen_cap(monkeypatch):
@@ -1618,8 +1617,9 @@ def _run_with_a_long_harvest(monkeypatch, engine: str,
     50 of them index 20 lines and the rest 19, so the leading line count holds
     more than the shortlist of 40 and the walk may stop inside the second.  The budget
     counts the reads made inside the dedup in ``asks`` and expires on read
-    ``stop_at`` (never, for ``None``), or with ``"harvested"`` once the harvest
-    is in hand and the dedup not yet reached.  Counted, never timed.
+    ``stop_at`` (never, for ``None``), with ``"harvested"`` once the harvest
+    is in hand and the dedup not yet reached, or with ``"deduped"`` once the
+    dedup has returned.  Counted, never timed.
     """
     from rietx.indexing import svd, trial_error
 
@@ -1631,11 +1631,13 @@ def _run_with_a_long_harvest(monkeypatch, engine: str,
         if i >= 50:
             cand.line_index = np.arange(19)
         harvest.append(cand)
-    state = {"in_dedup": False, "asks": 0, "held": 0}
+    state = {"in_dedup": False, "deduped": False, "asks": 0, "held": 0}
 
     class CountedBudget(Budget):
         def expired(self) -> bool:
             state["asks"] += state["in_dedup"]
+            if stop_at == "deduped":
+                return state["deduped"]
             if stop_at == "harvested":
                 return state["held"] >= len(harvest) - 1
             return stop_at is not None and state["asks"] >= stop_at
@@ -1648,7 +1650,7 @@ def _run_with_a_long_harvest(monkeypatch, engine: str,
         try:
             return real_dedup(*args)
         finally:
-            state["in_dedup"] = False
+            state.update(in_dedup=False, deduped=True)
 
     peaks, _cell = synthetic_peaks("cubic")
     # one centring, so the harvest is the unit's last work and no later base or
@@ -1701,7 +1703,7 @@ def test_a_cut_unit_dedups_no_further_than_its_ranking_needs(monkeypatch, engine
     raw candidates of bethanechol set F.  A budget that expires on its fifth
     read inside the dedup must end the walk at that candidate, the 55th, with
     54 lattices kept.  An unread walk keeps all 2 010, so the margin is 37 times.
-    The unit reports itself incomplete though the harvest was its last work.
+    The unit reports itself incomplete.
 
     *In the ranking*, a unit cut while scoring hands over a harvest the loop
     never deduped, and that pass read only the run's token: 14.7 CPU seconds
@@ -1739,6 +1741,81 @@ def test_a_cut_unit_dedups_no_further_than_its_ranking_needs(monkeypatch, engine
     assert not cut.search_complete["cubic"]
     assert walked[-1][0] >= len(harvest) - 1 and walked[-1][1] == 50, walked
     assert [c.cell for c in cut.candidates] == [c.cell for c in full.candidates]
+
+
+def test_a_dedup_that_finished_late_leaves_its_unit_complete(monkeypatch):
+    """Ruled by Mike on #1059, 2026-12-22: a unit whose last pass walked its
+    whole harvest is complete though its budget ran out during that pass, and
+    the ranking does not walk the list again.  The budget expires the moment
+    the pass returns, with nothing left to search.
+
+    A unit whose trial table was cut at its row cap stays incomplete there, and
+    is filed under the cap: more time would change nothing.
+    """
+    from rietx.indexing import engines, trial_error
+
+    walked = []
+    real = engines.dedup_candidates
+
+    def recording(cands, **kw):
+        out = real(cands, **kw)
+        walked.append((len(cands), len(out)))
+        return out
+
+    monkeypatch.setattr(engines, "dedup_candidates", recording)
+    for engine in ("trial_error", "svd"):
+        full, _harvest, _asks = _run_with_a_long_harvest(monkeypatch, engine, None)
+        walked.clear()
+        late, harvest, _asks = _run_with_a_long_harvest(monkeypatch, engine,
+                                                        "deduped")
+        assert late.search_complete["cubic"], engine
+        assert "INDEX_SEARCH_INCOMPLETE" not in {d.code for d in late.diagnostics}
+        # the empty walk is trial_error's sizing run, before its harvest
+        assert [w for w in walked if w[0]] == [(len(harvest),) * 2], (engine, walked)
+        assert [c.cell for c in late.candidates] == [c.cell for c in full.candidates]
+        # what the skipped walk would have returned: the same list, in order
+        survivors = real(harvest)
+        assert [id(c) for c in real(survivors)] == [id(c) for c in survivors]
+
+    monkeypatch.setattr(trial_error, "_table_rows_allowed", lambda n_dof, n: n - 1)
+    capped, _harvest, _asks = _run_with_a_long_harvest(monkeypatch, "trial_error",
+                                                       "deduped")
+    assert not capped.search_complete["cubic"]
+    (diag,) = [d for d in capped.diagnostics if d.code == "INDEX_SEARCH_INCOMPLETE"]
+    assert "outgrew a size cap on cubic" in diag.message
+    assert "within" not in diag.message, diag.message
+
+
+def test_a_capped_dichotomy_unit_is_not_filed_under_the_clock(monkeypatch):
+    """A unit that stopped at ``MAX_HARVEST`` and passed its budget during the
+    dedup after it was told to raise ``budget_seconds``, which changes nothing
+    for a capped unit (Mike on #1059, 2026-12-22).  The budget expires the
+    moment that dedup starts.
+    """
+    from rietx.indexing import dichotomy
+
+    state = {"deduped": 0}
+
+    class LateBudget(Budget):
+        def expired(self) -> bool:
+            return state["deduped"] > 0
+
+    real = dichotomy.dedup_candidates
+
+    def dedup(cands, **kw):
+        state["deduped"] += 1
+        return real(cands, **kw)
+
+    monkeypatch.setattr(dichotomy, "Budget", LateBudget)
+    monkeypatch.setattr(dichotomy, "dedup_candidates", dedup)
+    monkeypatch.setattr(dichotomy, "MAX_HARVEST", 1)
+    monkeypatch.setattr(dichotomy, "DEDUP_EVERY", 0)
+    peaks, _cell = synthetic_peaks("tetragonal")
+    result = search_dichotomy(peaks, spec=spec_for("tetragonal"))
+    assert state["deduped"] == 1 and not result.search_complete["tetragonal"]
+    (diag,) = [d for d in result.diagnostics if d.code == "INDEX_SEARCH_INCOMPLETE"]
+    assert "outgrew a size cap on tetragonal" in diag.message
+    assert "within" not in diag.message, diag.message
 
 
 def test_svd_cut_on_its_last_rung_does_not_claim_the_whole_ladder(monkeypatch):

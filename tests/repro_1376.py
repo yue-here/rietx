@@ -115,10 +115,10 @@ class Counters:
             return cand
 
         def dedup_harvest(cands, *args, **kwargs):
-            out = dedup(cands, *args, **kwargs)
+            out, cut = dedup(cands, *args, **kwargs)
             self.dedups.append((len(cands), len(out)))
             self.held = len(out)
-            return out
+            return out, cut
 
         te._combos, te._score, te.dedup_harvest = _combos, _score, dedup_harvest
 
