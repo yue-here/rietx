@@ -120,6 +120,28 @@ dragged, which wins as it does now.
 
 ## Handover log
 
+- **2026-12-28** — A series opens with its graphs wide enough to read, and at the narrowest window
+  no Trends title or axis name is cut. The work is in PR #2664, which follows #2593 and
+  replaces #2552.
+
+  *Done.* Option (b), graphs first, on the maintainer's "go with current UI best practice"
+  (§ The ruling). The three faults in the graphs' own drawing.
+
+  *Measured* (`[dev]` venv plus playwright, Windows x86-64, Python 3.12): vitest 1386 passed; `svelte-check` 0 errors; the GUI's Python files
+  that open no browser, with the audit, docs, manual and portability files, 1190 passed and 1 skipped;
+  ten browser files, 163 passed, 10 skipped for want of Firefox and 2 failed. The 2 were cases that
+  held the old split. With them changed, the three files concerned gave 73 passed. The manual built
+  with warnings as errors.
+  No full suite has run.
+
+  *Gotchas.* A Trends canvas has `contain: size`. Without it the size it was last drawn at becomes the
+  least height of its panel. A graph title's `min-width` decides where the choices beside it fold
+  (`lib/foldline.ts`), so a change there is checked at the width the graphs open with.
+
+  *Not done.* A watched window has no browser case of its own here. At Reading a 382 px window scrolls
+  sideways by 16 px, since the graphs' floor there is 398: an older fault, left as it is.
+
+  *Next.* The merge, after #2593.
 - **2026-12-23** — The graphs of a series are too narrow because the window is divided for another
   view's table, and that is now measured. Map needs 668 px and gets 443 in a 1228 px window, while the
   run table uses 516 of its 785 px during a run. Three smaller faults are in the graphs' own drawing,
