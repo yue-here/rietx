@@ -737,7 +737,7 @@ describe("the selected pattern", () => {
     expect(seriesPattern).toHaveBeenLastCalledWith(0, "staged");
   });
 
-  it("follows the pattern being fitted until a row click, and Follow the run resumes", async () => {
+  it("keeps the last finished fit on the graph while the table follows the run, until a row click", async () => {
     stored = setupOf([pattern("T0", 10), pattern("T1", 20), pattern("T2", 30)]);
     await boot(2, { state: "running", run: { kind: "series" } } as RunState);
     app.event(ev(1, "fit_start", 0));
@@ -752,7 +752,10 @@ describe("the selected pattern", () => {
     expect(seriesPattern).toHaveBeenLastCalledWith(0, "run");
     app.event(ev(3, "fit_start", 1));
     flushSync();
-    expect(view()!.name).toBe("T1");
+    // T1 is being fitted and marked; the graph keeps T0's fit (WP-2430)
+    expect(view()).toMatchObject({ name: "T0", sub: "at 10 K, 1 of 3, Rwp 22.41 %" });
+    const marked = () => document.querySelector("table.rows tr.sel")?.textContent ?? "";
+    expect(marked()).toContain("T1");
     expect(button("Follow the run")).toBeUndefined();
     // a row click stops following
     (document.querySelectorAll("table.rows tbody tr")[0] as HTMLElement).click();
@@ -763,7 +766,13 @@ describe("the selected pattern", () => {
     expect(view()!.name).toBe("T0");
     button("Follow the run").click();
     flushSync();
-    expect(view()).toMatchObject({ name: "T2", sub: "at 30 K, 3 of 3, fitting…" });
+    expect(view()).toMatchObject({ name: "T1", sub: "at 20 K, 2 of 3, Rwp 23.00 %" });
+    expect(marked()).toContain("T2");
+    // a restart fits T2 again: the fit it replaces is not a finished one
+    app.event(ev(6, "fit_end", 2, { rwp: 0.9, gof: 9, status: "converged" }));
+    app.event(ev(7, "fit_start", 2, { series_rung: "cold" }));
+    flushSync();
+    expect(view()!.name).toBe("T1");
   });
 
   it("reads the run's list off the record when the staged list was edited after it", async () => {

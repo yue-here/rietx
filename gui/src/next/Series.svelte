@@ -41,7 +41,8 @@
    * One selected pattern links the tables and the Pattern graph (round 12,
    * calls 2 and 9; `seriespattern.ts`). A row click, ‹ › in the graph's title
    * and ↑ ↓ move it; during a run it follows the pattern being fitted until a
-   * row click, and "Follow the run" resumes. ⌘-click and Shift-click add rows,
+   * row click, and "Follow the run" resumes. Following, the graph keeps the
+   * last finished fit until the next one lands (`graphed`, WP-2430). ⌘-click and Shift-click add rows,
    * and the graph draws their observed patterns together (the maintainer,
    * 2026-12-16; `picked`). The panel hands the frame what
    * the graph draws (`onview`), mid-run too, and the Map the row it marks
@@ -70,7 +71,7 @@
     coordText, pointPads, spanOf, walksOf, withheldLine, type RunProgress,
   } from "./seriesrun";
   import {
-    drawnPlace, loadMember, markedIn, picked, rowsOf, sameMembers, stepped, subText,
+    drawnPlace, followed, loadMember, markedIn, picked, rowsOf, sameMembers, stepped, subText,
     type ListName, type Member, type Selection, type SeriesView,
   } from "./seriespattern";
   import Scans from "./Scans.svelte";
@@ -670,6 +671,9 @@
   /** the staged list holds the files the run fitted, in its places */
   const same = $derived(!ranOver || sameMembers(ranOver.patterns, patterns));
   const drawn = $derived(drawnPlace(sel, hasRun, same, rows.length, patterns.length));
+  /** what the graph draws, which lags the table's mark while following */
+  const graphed = $derived(followed(drawn, running && follow, progress.landed,
+    ranFromFirst ? ffAt : null));
   const markStaged = $derived(markedIn(drawn, "staged", same));
   const markRun = $derived(markedIn(drawn, "run", same));
   const stagedRows = $derived(rowsOf(markStaged));
@@ -733,9 +737,9 @@
 
   /** ‹ › and ↑ ↓: the next pattern or the one before, in the list drawn. */
   export function move(delta: number) {
-    if (!drawn) return;
-    const n = drawn.of === "run" ? rows.length : patterns.length;
-    choose(drawn.of, stepped(drawn.index, delta, n));
+    if (!graphed) return;
+    const n = graphed.of === "run" ? rows.length : patterns.length;
+    choose(graphed.of, stepped(graphed.index, delta, n));
   }
 
   // during a run the selection is the pattern being fitted (call 9)
@@ -764,8 +768,8 @@
   const atFailed = $derived(answer ? failureLines(answer, at) : []);
   const atName = $derived(atEntry ? `${atEntry.label}${atX == null ? "" : `, ${coordText(atX, axis)}`}` : "");
   const view = $derived.by((): SeriesView | null => {
-    if (!drawn) return null;
-    const { of, index } = drawn;
+    if (!graphed) return null;
+    const { of, index } = graphed;
     const list = of === "run" ? rows : patterns;
     const p = list[index];
     if (!p) return null;
@@ -789,7 +793,7 @@
                    busyHere, axis, of === "run" && !!failureAt(answer?.failures, index)),
       canPrev: index > 0,
       canNext: index < list.length - 1,
-      together: drawn.also ? rowsOf(drawn).map((k): Member => ({
+      together: graphed.also ? rowsOf(graphed).map((k): Member => ({
         key: `${of}:${k}:${list[k].upload}`, name: list[k].label,
         load: () => wire.then(() => api.seriesPattern(k, of)) })) : [],
     };

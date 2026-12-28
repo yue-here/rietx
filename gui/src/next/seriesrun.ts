@@ -140,6 +140,10 @@ export interface RunProgress {
   /** the fit that started last, kept between fits, so the status line still
    *  names a pattern while the next one starts */
   last: { index: number; label: string; pass: string } | null;
+  /** the finished fit the run last moved on from, whose curves the server
+   *  holds by then (WP-2430): what the graph draws while following. A fit a
+   *  restart is about to replace is not one, since its pattern is still on. */
+  landed: { index: number; label: string; pass: string } | null;
   /** each walk's finished fits by series index */
   fits: Record<string, Record<number, RunFit>>;
   /** the rung each pattern's fit is on now, per walk */
@@ -147,7 +151,7 @@ export interface RunProgress {
 }
 
 export const emptyProgress = (): RunProgress =>
-  ({ n: null, passes: [], current: null, last: null, fits: {}, rungs: {} });
+  ({ n: null, passes: [], current: null, last: null, landed: null, fits: {}, rungs: {} });
 
 /**
  * Fold one event into the progress. An event with no `series_index` is not a
@@ -169,7 +173,10 @@ export function fold(p: RunProgress, event: EngineEvent): RunProgress {
     const rung: Rung = d.series_rung ?? known[index]
       ?? (Object.keys(known).length === 0 ? "cold" : "warm");
     const current = { index, label, pass };
-    return { ...p, n, passes, current, last: current,
+    const was = p.last;
+    const landed = was && (was.index !== index || was.pass !== pass)
+      && p.fits[was.pass]?.[was.index] ? was : p.landed;
+    return { ...p, n, passes, current, last: current, landed,
              rungs: { ...p.rungs, [pass]: { ...p.rungs[pass], [index]: rung } } };
   }
   if (event.kind === "fit_end") {
