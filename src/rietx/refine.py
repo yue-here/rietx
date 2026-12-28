@@ -10199,7 +10199,7 @@ class Refinement:
             self._fit_cut = _compile_cut(model)
 
             diagnostics.extend(_strain_face_diagnostics(plan.run_stages()[-1].name,
-                                                        outcome, table))
+                                                        outcome, table.column_reach()))
             diagnostics.extend(_stage_run_diagnostics(
                 plan.stages, stage_results, outcome, guard, table,
                 self.instrument, tube=self._tube_wavelength))
@@ -10562,7 +10562,7 @@ class Refinement:
             # rung and node (WP-2317 R11).  Kept out of ``restated``: a later
             # stage measures the face again, and the answer's is added below
             stage_record = stage_diagnostics + _strain_face_diagnostics(
-                stage.name, outcome, table)
+                stage.name, outcome, table.column_reach())
             if stage_reports:
                 t_report = time.perf_counter()
                 try:
@@ -11024,7 +11024,8 @@ class Refinement:
                            + order + _guard_diagnostics(guard))
             diagnostics.extend(_covariance_diagnostics(stage.name, outcome,
                                                        answer=True))
-            diagnostics.extend(_strain_face_diagnostics(stage.name, outcome, table))
+            diagnostics.extend(_strain_face_diagnostics(stage.name, outcome,
+                                                        table.column_reach()))
             runaway_diag = _cell_runaway_diagnostic(hold.cell_runaway, hold.cell_runaway_unresolved)
             if runaway_diag is not None:
                 diagnostics.append(runaway_diag)
@@ -13573,14 +13574,15 @@ _STRAIN_ROW = re.compile(r"phases\.\d+\.microstrain\.")
 
 
 def _strain_face_diagnostics(stage_name: str, outcome,
-                             table: ParameterTable) -> list[Diagnostic]:
+                             column_reach: dict[str, list[str]]) -> list[Diagnostic]:
     """The marks on an S esd the strain tangent's floor moves (WP-2317 R11).
 
     Read off the answer-producing stage's ``LSQOutcome.face_esd_ratios``, the
     one test (``least_squares._face_esd_ratios``), never re-derived.  One
     finding per Stephens column, ``where`` the column and every row it
     reaches (``column_reach``, the C that carries an absent esd to the
-    S_HKL rows), ``value`` the ratio.  Where the floor sets more than half
+    S_HKL rows; a joint fit's is ``joint._joint_row_reach``), ``value``
+    the ratio.  Where the floor sets more than half
     the esd's variance (``floor_sets_esd``) the solve left it absent and
     ``STEPHENS_ESD_UNAVAILABLE`` says why: "if the number is meaningless and
     not useful for further work, we should not report it and indicate that
@@ -13589,10 +13591,9 @@ def _strain_face_diagnostics(stage_name: str, outcome,
     ``STEPHENS_ESD_FACE_DEPENDENT`` says so.
     """
     ratios = getattr(outcome, "face_esd_ratios", None) or {}
-    reach = table.column_reach() if ratios else {}
     out = []
     for path, ratio in sorted(ratios.items()):
-        rows = [q for q in reach.get(path, [path]) if q != path]
+        rows = [q for q in column_reach.get(path, [path]) if q != path]
         # an S row by its own short name; anything else a named variable
         # drives beside the block, by its whole path
         coefficients = ("the coefficients it sets ({})".format(", ".join(

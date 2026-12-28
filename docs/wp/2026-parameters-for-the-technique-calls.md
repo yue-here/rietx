@@ -3,7 +3,7 @@
 Milestone: unscheduled · Status: ⬜
 Track: The repo's own process
 Depends on: 2024 (the format, the renderer and the gate); 2025 soft (the everyday page first)
-Priority: P3 2026-11-16 — WP-2024's format and gate are in its PR #1622
+Priority: P3 2026-12-28 — same tier: WP-2024 and WP-2025 have closed, so nothing blocks it
 
 ## Goal
 
@@ -48,6 +48,11 @@ gate's "every argument documented" half holds with no exceptions.
 
 ### Inherited
 
+- **From WP-2024 (2026-12-28): the techniques page has to be cut before its entries are written.** Its built twin
+  (`reference/api-techniques.html.md`) is 40 351 characters against the cap of 50 000, and 233 of the
+  236 baseline lines are its own. At about 140 characters an entry, which is what WP-2025's entries cost, the
+  written page is about 73 000. The estimate of 43 000 below is from when the twin
+  was 16 913. The everyday page was cut by `EVERYDAY_PAGE_STARTS` in `docs/reference_pages.py`.
 - **From WP-2024 (2026-11-16).** The format is `CONTRIBUTING.md` § A Parameters section under
   each call; the gate is `tests/test_reference_pages.py`'s
   `test_every_argument_on_the_api_pages_has_an_entry_or_a_baseline_line`, and an entry's line

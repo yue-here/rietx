@@ -5493,8 +5493,11 @@ ROWS: tuple[Row, ...] = (
                   "merge of 2026-12-05 reads it x0.951; contributor 1 (the user's 41 deg fit) "
                   "two of six by 7 % and 11 %; acridine IX and four test_stephens fits none. "
                   "Development data, measured by a scratch patch of origin/main at "
-                  "f315b1311. Kind 3: it states the ratio and stops. Not run in a joint "
-                  "fit (joint.DIAGNOSTIC_SCOPES) or off the numpy backend")),
+                  "f315b1311. Kind 3: it states the ratio and stops. A joint fit runs it "
+                  "on the joint covariance since 2026-12-28: on brucite's two interleaved "
+                  "halves it marks dof.1 (x0.774) and dof.2 (x0.743, at the line of 0.742, "
+                  "where each half alone and the whole pattern withhold it). Not run off the "
+                  "numpy backend")),
     Row("STEPHENS_ESD_UNAVAILABLE", "code", tier=1, ambiguity=1,
         response="warning",
         responds=("quote the named anisotropic strain coefficients without an esd; their "
@@ -5514,9 +5517,12 @@ ROWS: tuple[Row, ...] = (
                   "shipped code after the main merge of 2026-12-05 reads x0.320 and x0.628) "
                   "and on contributor 6 (one of twelve); a synthetic brucite with its 00l strain "
                   "at zero lands on the face and shows it (tests/test_stephens.py). "
-                  "Development data. Not run in a joint fit (joint.DIAGNOSTIC_SCOPES says so) "
-                  "or off the numpy backend, whose Jacobian has no floor; both keep the old "
-                  "unmarked esd")),
+                  "Development data. A joint fit runs it on the joint covariance since "
+                  "2026-12-28: brucite's two interleaved halves fitted together read x0.344 "
+                  "on dof.0 where each half alone reads x0.345 and x0.322; dof.2, absent in "
+                  "each half (x0.731, x0.584), lands at x0.743 in the joint fit and is kept "
+                  "with the info mark. Not run off the numpy backend, whose Jacobian has no "
+                  "floor and which keeps the old unmarked esd")),
     Row("STEPHENS_STRAIN_NOT_POSITIVE", "code", tier=1, ambiguity=1,
         response="warning",
         responds=("do not quote the strain coefficients or a strain from them, and refit with a "
@@ -11852,7 +11858,9 @@ ROWS: tuple[Row, ...] = (
                   "2026-12-02 probe's ratios over the gate's 109 S esds: 0.32 (two), 0.63, "
                   "0.89, 0.93 and 0.94, every other within 0.97-1.03; at half, three are "
                   "absent and three marked, and any line from 0.24 to 0.67 gives the same "
-                  "split. Brucite + Stephens on the shipped code after the 2026-12-05 main "
+                  "split of those single fits. Brucite's interleaved halves (2026-12-28) put "
+                  "dof.2 at a share of 0.518 alone and 0.498 fitted together, so there the "
+                  "line does split. Brucite + Stephens on the shipped code after the 2026-12-05 main "
                   "merge: dof.0 (0.320) and dof.2 (0.628) absent, dof.3 (0.951) marked. "
                   "Development data, macOS arm64; two families (brucite, the user's data), "
                   "Stephens being a rare feature. Where it fails: an esd 45 % set by the floor "
