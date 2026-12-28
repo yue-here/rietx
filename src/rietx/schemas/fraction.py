@@ -171,8 +171,9 @@ class FractionProfile(Base):
         is the 95 % limit for one parameter, scaled as the fit's esds are.
     fit_admissible
         ``False`` where a refit found a χ² so much lower that the fit itself is not
-        admissible. The fit then stopped in the wrong minimum, so refit before
-        quoting the range.
+        admissible. Do not quote the range then. Check first whether the phase's
+        width took up background or a broad feature that the model lacks. Correct
+        the model, or refine the width if it was fixed, and fit again.
     points
         One row per refit, in order of axis and then of width.
     range_low, range_high

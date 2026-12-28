@@ -123,7 +123,8 @@ class ParameterIntervalPoint(Base):
         How the refit that reached ``chi2`` ended: ``converged``, ``max_iter`` or
         ``diverged``. ``None`` where ``chi2`` is.
     error
-        Why a refit failed. ``None`` where none did.
+        Why the search could not use this value: a refit failed, or the refits near
+        the fit did not come back down to its χ². ``None`` where neither happened.
     node_id
         The history node of the refit that reached ``chi2``. ``None`` where the
         refits recorded none: history is off, the fit is joint, the fit computed the
@@ -200,8 +201,8 @@ class ParameterInterval(Base):
     lower_stop, upper_stop
         Why the search on that side stopped. ``threshold`` means χ² rose enough, and
         ``bound`` means the parameter reached its limit. ``refits`` (none left),
-        ``error`` (a refit failed) and ``period`` (half a turn of a moment angle)
-        give no end.
+        ``error`` (a refit failed, or the refits near the fit did not come back down
+        to its χ²) and ``period`` (half a turn of a moment angle) give no end.
     chi2_fit
         The fit's χ², as a sum over the data that is not divided by the degrees of
         freedom.

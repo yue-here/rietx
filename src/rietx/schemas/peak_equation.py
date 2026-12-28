@@ -210,10 +210,11 @@ class PeakEquation(Base):
     Attributes
     ----------
     target
-        What the equation changes on each peak. ``lor_fwhm``, ``gauss_fwhm`` and
-        ``gauss_fwhm_squared`` add to its width, and ``shift`` moves it, all in
-        degrees 2θ. ``intensity_factor`` multiplies its intensity. ``tail_extent``
-        gives it a one-sided tail, on an instrument only.
+        What the equation changes on each peak. ``lor_fwhm`` and ``gauss_fwhm`` add
+        to its width and ``shift`` moves it, in degrees 2θ. ``gauss_fwhm_squared``
+        adds to the square of its Gaussian width, in degrees squared, and may be
+        negative. ``intensity_factor`` multiplies its intensity. ``tail_extent``
+        gives it a one-sided tail in degrees 2θ, on an instrument only.
     expression
         The formula, as text. It can use the reflection's ``h``, ``k``, ``l``, ``m``
         (multiplicity), ``d`` (Å), ``theta`` (radians), ``two_theta`` (degrees) and
