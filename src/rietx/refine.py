@@ -8100,8 +8100,8 @@ class Refinement:
         takes that side's value; a path changed on both takes ``prefer``
         ("ours" = current head, "theirs" = the merged branch).  The merged
         node records *both* parents — the reason ``HistoryNode.parents`` has
-        always been a list.  A path is read by its phase's name and its atom's
-        label, so a phase or atom one side renamed keeps ``prefer``'s values.
+        always been a list.  A path follows its phase and its atom through
+        every rename and reordering on either branch.
 
         Only parameter values merge; the model *composition* (which phases,
         background type, free set, mode) comes from ``prefer``'s side whole —
@@ -8119,16 +8119,14 @@ class Refinement:
         if base is None:
             raise ValueError(f"{ours_id} and {theirs_id} share no ancestor")
 
-        kept = tree[ours_id if prefer == "ours" else theirs_id].state.structure
+        kept = ours_id if prefer == "ours" else theirs_id
 
         def values_of(node_id: str) -> dict[str, float]:
-            """The step's values under the kept side's paths: a phase number may be
-            another phase there, so each is read by name (WP-2140)."""
-            moves = atom_moves(tree[node_id].state.structure, kept, placed=False)
-            n = len(kept.phases)
+            """The step's values under the kept side's paths, since a phase
+            number may be another phase there (WP-2140)."""
+            moves = _paths_since(tree, node_id, kept, tree[kept].state.structure)
             return {now: v for p, v in tree._values(tree[node_id]).items()
-                    if (now := renumber_path(p, moves)) is not None
-                    and not (now.startswith("phases.") and int(now.split(".")[1]) >= n)}
+                    if (now := renumber_path(p, moves)) is not None}
 
         values_base, values_ours, values_theirs = map(values_of, (base, ours_id, theirs_id))
 
@@ -8193,9 +8191,11 @@ class Refinement:
         # which a site on a special position here does not share (WP-2418)
         action = node.action
         if node.parents:
-            # by name alone: a phase or an atom at the same place is another one
-            moves = numbering_moves(tree[node.parents[0]].state.structure,
-                                    self.structure, placed=False)
+            # an atom or a phase that only has the same place is another one
+            before = node.parents[0]
+            moves = numbering_moves(
+                tree[before].state.structure, self.structure, placed=False,
+                through=_paths_since(tree, before, self._head_id or before, self.structure))
             if moves or moves.atoms:
                 action = action.model_copy(deep=True)
                 if moves.atoms:
@@ -20372,6 +20372,52 @@ def _body_sites_began(tree: RefinementTree, node: HistoryNode, structure: Struct
                     at = partner
                 step = before
     return out
+
+
+def _paths_since(tree: RefinementTree, start: str, end: str,
+                 now: Structure) -> dict[str, str | None]:
+    """Where each atom and phase of step ``start`` is in ``now``, the state after ``end``.
+
+    By name, read over each step between the two, up to the one they share and
+    down again.  A rename is exact at the step that made it
+    (:func:`~.crystallography.twins.atom_moves`) and no longer once a fit has
+    moved the values.  ``None`` is one that a step took out, or put another in
+    the place of.
+    """
+    def up(node_id: str, shared: str) -> list[Structure]:
+        """The states from ``node_id`` back to ``shared``."""
+        keep = tree.ancestors(shared) - {shared}
+        came: dict[str, str | None] = {node_id: None}
+        ahead = [node_id]
+        while shared not in came:
+            at = ahead.pop(0)
+            for parent in tree.nodes[at].parents:
+                if parent not in came and parent not in keep:
+                    came[parent] = at
+                    ahead.append(parent)
+        out, at = [], shared
+        while at is not None:
+            out.append(tree[at].state.structure)
+            at = came[at]
+        return out[::-1]
+
+    start, end = tree.resolve(start), tree.resolve(end)
+    shared = tree.common_ancestor(start, end)
+    if shared is None:
+        return atom_moves(tree[start].state.structure, now, placed=False)
+    states = [*up(start, shared), *up(end, shared)[-2::-1], now]
+    paths: dict[str, str | None] = {
+        path: path for i, phase in enumerate(states[0].phases)
+        for path in (f"phases.{i}", *_atom_paths.bases(i, phase.atoms))}
+    for was, after in zip(states, states[1:]):
+        if was is after:
+            continue
+        moves, n = atom_moves(was, after, placed=False), len(after.phases)
+        for path, at in paths.items():
+            if at is not None:
+                at = renumber_path(at, moves)
+                paths[path] = at if at and int(at.split(".")[1]) < n else None
+    return paths
 
 
 def _through_edit(old: Structure, new: Structure,

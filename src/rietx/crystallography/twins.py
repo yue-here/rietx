@@ -1216,16 +1216,16 @@ def unplaced_items(old: Structure, new: Structure) -> dict[str, tuple[str, str] 
     dropping it could lose a constraint its caller still wants, and following
     its place in the list put it on another atom or phase (WP-2140).
 
-    ``None`` is a phase a bare cell took the place of, or the reverse
-    (:func:`~rietx.schemas.structure.is_scaffold_phase`).  A cell is no model's
-    new name, so what named the phase is dropped.
+    ``None`` is a phase the edit removed bringing in none, or one a bare cell took
+    the place of, or the reverse (:func:`~rietx.schemas.structure.is_scaffold_phase`):
+    a cell is no model's new name.  What named such a phase is dropped.
     """
     out: dict[str, tuple[str, str] | None] = {}
     pairs = dict(_phase_pairs(old, new, placed=False))
     came = [p for i, p in enumerate(new.phases) if i not in pairs.values()]
     models = [p.name for p in came if not is_scaffold_phase(p)]
     for io, phase in enumerate(old.phases):
-        if came and io not in pairs:
+        if io not in pairs:
             out[f"phases.{io}"] = None if not models or is_scaffold_phase(phase) else (
                 phase.name, _may_hold("phase", phase.name, "the model", models))
     for io, pn in pairs.items():

@@ -1,0 +1,452 @@
+"""What names a phase stays on that phase, or the change is refused (WP-2140).
+
+A path numbers its phase, so it is on another phase once the list changes.  An
+edit matches phases as it matches atoms: by name, a renamed phase by all it
+holds.  A tie or a restraint on a phase the edit may have renamed or replaced
+refuses it, and one on a phase list changed in place refuses the next fit.
+"""
+
+from __future__ import annotations
+
+import re
+import warnings
+
+import numpy as np
+import pytest
+
+import rietx as rx
+from rietx.schemas import PatternData, Structure
+from rietx.schemas.structure import (
+    BondRestraint,
+    ExpressionRestraint,
+    LinearRestraint,
+    ValueRestraint,
+    lebail_scaffold,
+)
+
+INSTRUMENT = rx.Instrument.constant_wavelength_neutron(1.5)
+TWO_THETA = np.arange(20.0, 100.0, 0.1)
+SCALES = rx.Stage("scale", ["phases.*.scale"], max_iter=2)
+SIZE = "phases.1.lor_size"
+
+#: what a caller can point at a phase with: on B, in a two-phase model A, B
+DECLARED = ["tie", "tie source", "formula tie", "linear", "formula", "value", "value in A"]
+
+
+def _phase(name: str, a: float, species: str) -> rx.Phase:
+    def p(value):
+        return rx.Parameter(value=value)
+
+    def atom(label, species, x):
+        return rx.Atom(label=label, species=species, x=p(x), y=p(x), z=p(x), occ=p(1.0),
+                       biso=p(1.0))
+
+    return rx.Phase(
+        name=name, space_group="P m -3 m", scale=p(1.0),
+        cell=rx.Cell(a=p(a), b=p(a), c=p(a), alpha=p(90.0), beta=p(90.0), gamma=p(90.0)),
+        atoms=[atom(species + "1", species, 0.0), atom("O1", "O", 0.5)])
+
+
+def _c() -> rx.Phase:
+    return _phase("C", 4.4, "Pb")
+
+
+def _model(kind: str = "", **kw) -> rx.Refinement:
+    """Phases A and B with one reference of ``kind`` to B."""
+    a, b = _phase("A", 4.0, "La"), _phase("B", 3.6, "Ni")
+    rows = []
+    if kind == "linear":
+        rows = [LinearRestraint(terms=[(SIZE, 1.0), ("phases.0.lor_size", -1.0)], target=0.0,
+                                sigma=0.1)]
+    elif kind == "formula":
+        rows = [ExpressionRestraint(expression="max(0, b - 2)", paths={"b": SIZE}, sigma=0.1)]
+    elif kind.startswith("value"):
+        (a if kind == "value in A" else b).restraints = [
+            ValueRestraint(path=SIZE, target=0.5, sigma=0.1)]
+    ref = rx.Refinement(Structure(phases=[a, b], restraints=rows), INSTRUMENT,
+                        **{"history": False, **kw})
+    if kind == "tie":
+        ref.tie(SIZE, "phases.0.lor_size")
+    elif kind == "tie source":
+        ref.tie("phases.0.lor_size", SIZE)
+    elif kind == "formula tie":
+        ref.add_variable("v", 0.01)
+        ref.tie(SIZE, expression="2 * v")
+    return ref
+
+
+def _names(ref: rx.Refinement) -> set[str]:
+    """The phases the references name, by name."""
+    s = ref.structure
+    paths = [p for t, spec in ref._ties.items() for p in (t, *spec.sources)]
+    paths += [p for r in s.restraints for p in r._named_paths()]
+    paths += [r.path for phase in s.phases for r in phase.restraints]
+    return {s.phases[int(p.split(".")[1])].name for p in paths if p.startswith("phases.")}
+
+
+def _pattern(ref: rx.Refinement) -> PatternData:
+    y = 100.0 + 1e3 * np.asarray(ref.predict(TWO_THETA))
+    return PatternData(two_theta=TWO_THETA.tolist(), intensity=y.tolist(),
+                       sigma=np.sqrt(y).tolist())
+
+
+def _edit(ref: rx.Refinement, change) -> list[str]:
+    """``change`` made on a copy's phase list and taken by ``edit``; what it warned."""
+    candidate = ref.structure.model_copy(deep=True)
+    change(candidate.phases)
+    with warnings.catch_warnings(record=True) as said:
+        warnings.simplefilter("always")
+        ref.edit(structure=candidate)
+    return [str(w.message) for w in said]
+
+
+def _rename(phases):
+    phases[1].name = "X"
+
+
+def _rename_and_append(phases):
+    phases[1].name = "X"
+    phases.append(_c())
+
+
+def _rename_and_insert_in_front(phases):
+    phases[1].name = "X"
+    phases.insert(0, _c())
+
+
+def _insert_in_front(phases):
+    phases.insert(0, _c())
+
+
+def _trade_places(phases):
+    phases.reverse()
+
+
+def _replace(phases):
+    phases[1] = _c()
+
+
+def _replace_in_front(phases):
+    del phases[1]
+    phases.insert(0, _c())
+
+
+def _rename_and_change(phases):
+    phases[1].name = "X"
+    phases[1].scale.value = 2.0
+
+
+def _split_in_two(phases):
+    phases[1:] = [phases[1].model_copy(deep=True, update={"name": n}) for n in ("X", "Y")]
+
+
+@pytest.mark.parametrize("kind", DECLARED)
+@pytest.mark.parametrize("change, name", [
+    (_rename, "X"), (_rename_and_append, "X"), (_rename_and_insert_in_front, "X"),
+    (_insert_in_front, "B"), (_trade_places, "B")])
+def test_a_reference_follows_its_phase(kind, change, name):
+    ref = _model(kind)
+    _edit(ref, change)
+    assert name in _names(ref) and _names(ref) <= {"A", name}
+
+
+@pytest.mark.parametrize("kind", [k for k in DECLARED if k != "value"])
+@pytest.mark.parametrize("change", [_replace, _replace_in_front, _rename_and_change,
+                                    _split_in_two])
+def test_an_edit_that_may_have_renamed_or_removed_the_phase_is_refused(kind, change):
+    """Put C where B was and the tie on B was on C, with no word said."""
+    ref = _model(kind)
+    before = ref.structure.model_dump_json()
+    with pytest.raises(ValueError, match="names 'B'.*one change per edit"):
+        _edit(ref, change)
+    assert ref.structure.model_dump_json() == before and "B" in _names(ref)
+
+
+@pytest.mark.parametrize("change", [_replace, _replace_in_front, _rename_and_change])
+def test_what_nothing_names_may_be_replaced(change):
+    """A phase swapped for another structure, with nothing declared on it."""
+    ref = _model()
+    assert _edit(ref, change) == []
+
+
+@pytest.mark.parametrize("change", [_replace, _replace_in_front])
+def test_a_phase_replaced_takes_its_own_restraints_along(change):
+    ref = _model("value")
+    _edit(ref, change)
+    assert _names(ref) == set()
+
+
+@pytest.mark.parametrize("kind", DECLARED)
+def test_two_edits_make_the_change_one_edit_refuses(kind):
+    """What the refusal says to do, for a rename and a change in one."""
+    ref = _model(kind)
+    _edit(ref, _rename)
+
+    def change(phases):
+        phases[1].scale.value = 2.0
+
+    _edit(ref, change)
+    assert "X" in _names(ref)
+
+
+@pytest.mark.parametrize("kind", [k for k in DECLARED if k != "value"])
+def test_a_reference_to_a_removed_phase_is_dropped_and_named(kind):
+    ref = _model(kind)
+
+    def change(phases):
+        del phases[1]
+
+    said = _edit(ref, change)
+    assert _names(ref) == set()
+    assert len(said) == 1 and "phase this model no longer has" in said[0] and SIZE in said[0]
+
+
+@pytest.mark.parametrize("kind", [k for k in DECLARED if k != "value"])
+def test_a_bare_cell_in_a_phases_place_drops_what_named_it(kind):
+    """Indexing's cell is not the model renamed, and taking it is not refused."""
+    ref = _model(kind)
+
+    def change(phases):
+        phases[1] = lebail_scaffold("P m -3 m", (3.6, 3.6, 3.6, 90.0, 90.0, 90.0),
+                                    name="indexed").phases[0]
+
+    said = _edit(ref, change)
+    assert _names(ref) == set() and any("were dropped" in s for s in said)
+
+
+def test_the_free_set_follows_its_phase():
+    ref = _model()
+    ref._free_paths = [SIZE]
+    _edit(ref, _rename_and_insert_in_front)
+    assert ref._free_paths == ["phases.2.lor_size"]
+
+
+# -- a phase list changed in place ---------------------------------------------
+
+def _remove(phases):
+    del phases[1]
+
+
+@pytest.mark.parametrize("kind", DECLARED)
+@pytest.mark.parametrize("verb", ["fit", "run_stage", "edit", "tie"])
+@pytest.mark.parametrize("change", [_insert_in_front, _trade_places,
+                                    _rename_and_insert_in_front])
+def test_a_reference_the_list_moved_away_from_is_refused(kind, verb, change):
+    """Each of these fitted with the constraint on another phase."""
+    ref = _model(kind)
+    data = _pattern(ref)
+    change(ref.structure.phases)
+    call = {"fit": lambda: ref.fit(data, plan=rx.RefinementPlan(stages=[SCALES])),
+            "run_stage": lambda: ref.run_stage(data, SCALES),
+            "edit": lambda: ref.edit(structure=ref.structure),
+            "tie": lambda: ref.tie("phases.0.gauss_size", "phases.1.gauss_size")}[verb]
+    with pytest.raises(ValueError, match="the phase list was changed in place"):
+        call()
+
+
+@pytest.mark.parametrize("kind", [k for k in DECLARED if k != "value"])
+@pytest.mark.parametrize("change", [_remove, _replace])
+def test_a_reference_to_a_phase_lost_in_place_is_refused(kind, change):
+    """A tie on a last phase taken out was skipped with a warning, and the fit ran."""
+    ref = _model(kind)
+    data = _pattern(ref)
+    change(ref.structure.phases)
+    with pytest.raises(ValueError, match=f"names phase 'B' as {re.escape('phases.1')}"):
+        ref.run_stage(data, SCALES)
+
+
+@pytest.mark.parametrize("kind", DECLARED)
+def test_a_phase_renamed_or_changed_in_place_keeps_its_reference(kind):
+    ref = _model(kind)
+    data = _pattern(ref)
+    ref.structure.phases[1].name = "X"
+    ref.structure.phases[1].scale.value = 1.1
+    ref.structure.phases.append(_c())
+    ref.run_stage(data, SCALES)
+    assert "X" in _names(ref) and "C" not in _names(ref)
+
+
+def test_an_untied_reference_no_longer_refuses():
+    """The way out the message names."""
+    ref = _model("tie")
+    data = _pattern(ref)
+    _trade_places(ref.structure.phases)
+    with pytest.raises(ValueError, match=r"untie\('phases.1.lor_size'\)"):
+        ref.run_stage(data, SCALES)
+    ref.untie(SIZE)
+    ref.run_stage(data, SCALES)
+    ref.tie("phases.0.lor_size", "phases.1.lor_size")
+    assert _names(ref) == {"A", "B"}
+
+
+def test_a_restraint_written_after_the_change_is_taken_as_written():
+    ref = _model()
+    data = _pattern(ref)
+    _trade_places(ref.structure.phases)
+    ref.structure.restraints.append(
+        LinearRestraint(terms=[("phases.0.lor_size", 1.0)], target=0.0, sigma=0.1))
+    ref.run_stage(data, SCALES)
+    assert _names(ref) == {"B"}
+
+
+def test_two_phases_of_one_name_are_told_apart_in_place():
+    a, b = _phase("A", 4.0, "La"), _phase("A", 3.6, "Ni")
+    ref = rx.Refinement(Structure(phases=[a, b]), INSTRUMENT, history=False)
+    ref.tie(SIZE, "phases.0.lor_size")
+    ref.structure = ref.structure.model_copy(deep=True)
+    assert ref._phases_moved() == {}
+    _trade_places(ref.structure.phases)
+    assert set(ref._phases_moved().values()) in ({"phases.0", "phases.1"}, set())
+
+
+# -- recorded intensities, history and a series --------------------------------
+
+@pytest.mark.parametrize("mode", ["lebail", "pawley"])
+@pytest.mark.parametrize("how", ["edit", "in place"])
+def test_recorded_intensities_stay_with_their_phase(mode, how):
+    """A's intensities started the phase put in front of it."""
+    ref = _model(history=True)
+    ref.fit(_pattern(ref), mode=mode, plan=rx.RefinementPlan(
+        stages=[rx.Stage("bg", ["instrument.background.*"], max_iter=2)]))
+    ref.checkout(ref._head_id)
+
+    def by_name():
+        return {ref.structure.phases[r.phase_index].name: sum(r.intensity)
+                for r in ref._pending_reflections}
+
+    before = by_name()
+    assert set(before) == {"A", "B"}
+    if how == "edit":
+        _edit(ref, _insert_in_front)
+    else:
+        _insert_in_front(ref.structure.phases)
+        ref._settle_phases()
+    assert by_name() == before
+
+
+def _branched(change):
+    """A refinement at ``change``, and the step of a branch that moved B's size alone."""
+    ref = _model(history=True)
+    data = _pattern(ref)
+    ref.run_stage(data, SCALES)
+    shared = ref._head_id
+    ref.run_stage(data, rx.Stage("size", [SIZE], max_iter=2))
+    ref.set_values({SIZE: 0.25})
+    other = ref._head_id
+    ref.checkout(shared)
+    _edit(ref, change)
+    # a fit since leaves no phase holding what it held
+    ref.run_stage(data, SCALES)
+    return ref, data, other
+
+
+def _sizes(ref) -> dict[str, float]:
+    return {p.name: p.lor_size.value for p in ref.structure.phases}
+
+
+@pytest.mark.parametrize("change, name", [(_rename_and_insert_in_front, "X"),
+                                          (_trade_places, "B")])
+def test_a_merge_reads_a_value_onto_its_own_phase(change, name):
+    ref, _, other = _branched(change)
+    ref.merge(other, prefer="ours")
+    sizes = _sizes(ref)
+    assert sizes.pop(name) == 0.25 and set(sizes.values()) == {0.0}
+
+
+def test_a_merge_gives_a_new_phase_nothing():
+    ref, _, other = _branched(_replace)
+    ref.merge(other, prefer="ours")
+    assert _sizes(ref) == {"A": 0.0, "C": 0.0}
+
+
+def test_a_step_picked_from_another_branch_frees_its_own_phase():
+    ref, data, other = _branched(_rename_and_insert_in_front)
+    ref.cherry_pick(ref.history[other].parents[0], data)
+    assert ref.history[ref._head_id].action.turn_on == ["phases.2.lor_size"]
+    ref, data, other = _branched(_replace)
+    with pytest.warns(UserWarning, match="does not have, and they were dropped"):
+        ref.cherry_pick(ref.history[other].parents[0], data)
+    assert ref.history[ref._head_id].action.turn_on == []
+
+
+def _put_f_for_o(structure):
+    """The hook of #1264's kind: La1 renamed, O1 taken out, F1 written where it was."""
+    phase = structure.phases[0]
+    phase.atoms[0].label = "X9"
+    phase.atoms[1:] = [phase.atoms[1].model_copy(deep=True, update={
+        "label": "F1", "species": "F", "occ": rx.Parameter(value=0.9)})]
+
+
+def _take_a_label(structure):
+    phase = structure.phases[0]
+    phase.atoms[1].label, phase.atoms[0].label = "La1", "X9"
+
+
+def _change_the_phases(structure):
+    structure.phases[1].name = "X"
+    structure.phases.insert(0, _c())
+
+
+@pytest.mark.parametrize("hook, lost", [(_put_f_for_o, {"O1"}), (_take_a_label, set()),
+                                        (_change_the_phases, set())])
+def test_a_series_hands_a_value_to_its_own_atom(hook, lost):
+    """``prepare`` put F1 where O1 was, and O1 took F1's occupancy on the next pattern."""
+    declared = _model().structure
+    declared.phases[0].atoms[0].biso.value = 0.4
+    data = _pattern(rx.Refinement(declared, INSTRUMENT, history=False))
+    handed = []
+
+    def prepare(index, data, structure, instrument):
+        handed.append(structure.model_copy(deep=True))
+        if not index:
+            for j, phase in enumerate(structure.phases):
+                for k, atom in enumerate(phase.atoms):
+                    atom.biso.value = 0.5 + j + 0.1 * k
+                    atom.biso.vary = False
+        hook(structure)
+
+    series = rx.SequentialRefinement(declared, INSTRUMENT, history=False)
+    series.fit([data] * 2, plan=rx.RefinementPlan(stages=[SCALES]), prepare=prepare)
+    for j, (was, now) in enumerate(zip(declared.phases, handed[1].phases, strict=True)):
+        for k, (a, b) in enumerate(zip(was.atoms, now.atoms, strict=True)):
+            assert b.occ.value == a.occ.value
+            assert b.biso.value == (a.biso.value if a.label in lost and j == 0
+                                    else 0.5 + j + 0.1 * k)
+        assert now.cell.a.value == was.cell.a.value
+
+
+# -- a name another one took ---------------------------------------------------
+
+def test_a_reference_whose_name_another_phase_took_says_so():
+    """The reference stays with the name (Yue, 2026-11-09)."""
+    ref = _model("formula tie")
+
+    def change(phases):
+        phases[1].name = "X"
+        phases[0].name = "B"
+
+    said = [s for s in _edit(ref, change) if "stay with a name" in s]
+    assert _names(ref) == {"B"} and ref.structure.phases[0].name == "B"
+    assert len(said) == 1 and "what was 'B' is now 'X'" in said[0]
+
+
+@pytest.mark.parametrize("kind", ["bond", "tie"])
+def test_a_reference_whose_label_another_atom_took_says_so(kind):
+    phase = _phase("A", 4.0, "La")
+    if kind == "bond":
+        phase.restraints = [BondRestraint(atom_i="La1", atom_j="O1", target=3.4, sigma=0.1)]
+    ref = rx.Refinement(Structure(phases=[phase]), INSTRUMENT, history=False)
+    if kind == "tie":
+        ref.tie("phases.0.atoms.O1.biso", "phases.0.lor_size")
+
+    def change(phases):
+        new = phases[0].atoms[1].model_copy(deep=True, update={"label": "O1"})
+        phases[0].atoms[1].label = "O2"
+        new.biso.value, new.species = 3.0, "F"
+        phases[0].atoms.append(new)
+
+    said = [s for s in _edit(ref, change) if "stay with a name" in s]
+    assert len(said) == 1 and "what was 'O1' is now 'O2'" in said[0]
+    # nothing named it, nothing is said
+    ref = rx.Refinement(Structure(phases=[_phase("A", 4.0, "La")]), INSTRUMENT, history=False)
+    assert _edit(ref, change) == []
