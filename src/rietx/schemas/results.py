@@ -1542,8 +1542,8 @@ class GeometryTable(Base):
     where the dummy atom the mode requires is not a structure.  ``notes``
     records every place coverage was bounded — a per-atom contact cap, a phase
     too large to search, a torsion cap, a chain with a straight bond angle
-    and so no torsion — because a table that silently stopped early reads
-    exactly like one that found nothing more.
+    and so no torsion, a listing too long to make — because a table that
+    silently stopped early reads exactly like one that found nothing more.
 
     ``torsions`` (WP-1815) lists every torsion A–B–C–D over bonded chains
     (A–B, B–C and C–D each a bond of this table), once per chain and not

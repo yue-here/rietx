@@ -106,9 +106,10 @@ def test_contact_set_is_the_geometry_tables(row):
     for i in range(sites.n_asym):
         assert np.allclose(pos[chem.first[i]], xyz[i] - np.floor(xyz[i]))
         oracle = sorted(
-            (j, *np.round(rot @ xyz[j] + tran + n - xyz[i], 7))
-            for j, rot, tran, n, _d in _neighbours(
-                    images, xyz[i], g, shifts, CONTACT_MAX_ANG))
+            (int(images.atom[m]),
+             *np.round(images.rot[m] @ xyz[images.atom[m]] + images.tran[m] + n - xyz[i], 7))
+            for m, n, _d in zip(*_neighbours(images, xyz[i], g, shifts, CONTACT_MAX_ANG),
+                                strict=True))
         sel = found.a == chem.first[i]
         mine = sorted((int(chem.site_of[b]), *np.round(pos[b] + s - pos[chem.first[i]], 7))
                       for b, s in zip(found.b[sel], found.shift[sel]))

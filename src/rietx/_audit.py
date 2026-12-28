@@ -11033,6 +11033,18 @@ ROWS: tuple[Row, ...] = (
                   "every chain of a molecule whose atoms have at most four bonds is listed "
                   "whole: the five molecular structures in tests/data never reach it, while "
                   "LaB6 (La with 24 B) has 4 374 chains (WP-1815)")),
+    Row("rietx.model.geometry._ROOM_BONDS_PER_ATOM", "constant", tier=1, value=24,
+        evidence=("report scope (tier 1's cap clause, ruled 2026-10-21), as the three caps "
+                  "above: a phase whose bonds, angles or bonded chains outnumber what 24 bonds "
+                  "on each of 200 atoms make (4 800, 55 200 and 2 764 800) keeps each atom's "
+                  "nearest 24 bonds and leaves the angles or the torsions out, and "
+                  "GeometryTable.notes counts what was left out "
+                  "(tests/test_geometry_table.py). A runaway guard: a cell typed in nanometres "
+                  "has 1000 times the atom density, so 1e10 chains. 24 is LaB6's La, the most "
+                  "bonds of an atom in tests/data's 20 structure CIFs, where no phase asks for "
+                  "over 462 angles or 6 453 chains; SHELXL's CONN keeps the nearest 12 by "
+                  "default, and CrysFML sizes its lists from the search radius before filling "
+                  "them (WP-2428)")),
     Row("rietx.model.geometry.SYMMETRY_CODE_MAX_SHIFT", "constant", tier=1, value=4,
         evidence="format: CIF symmetry code digit = shift + 5, so -4..+4 (docstring)"),
     Row("rietx.model.geometry.VARIANCE_CANCELLATION_FLOOR", "constant", tier=1, value=1e-12,
