@@ -1187,6 +1187,12 @@ consumer that switched exhaustively on the background's ``kind`` now has a
 case it has never seen. Nothing existing changes meaning, and an older build
 refuses a document carrying the new kind.
 
+Also in 0.64 (WP-1990): ``Identifiability.correlation``, the full parameter
+correlation matrix at the answer as a ``CorrelationMatrix`` (paths in table
+order, packed lower triangle).  Additive and defaulted to ``None``, "not
+measured", the 0.25 → 0.26 rule; an older build refuses a result carrying
+the key.
+
 Also in 0.64 (WP-1418 K1b, the maintainer's ruling of 2026-12-10 on decision 3 of #795):
 ``rietx.indexing.ksearch.KSearchResult`` and its ``KCrowding`` row are schemas
 (``Base`` subclasses, frozen), where K1b first built them as frozen dataclasses.
