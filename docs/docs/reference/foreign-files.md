@@ -270,6 +270,12 @@ An emission line's `la` or `lo` that the reader cannot read, with no `: 0`, is r
 `occ Ni n` with `n` declared nowhere, and `occ Ni q 0.5` where `q` is both a parameter and a keyword of a site, are read as an occupancy of 1.
 In all these cases, and for that `weight_percent` or limit, [`TOPAS_VALUE_UNSETTLED`](diagnostics-projects.md#topas_value_unsettled) names the value and the statement it came from.
 
+A phase can also leave out a cell value altogether.
+A value that the space group ties or fixes needs no statement, such as `b` and the angles of a cubic cell.
+Where the space group leaves the value free, `to_structure` reads a missing length as `a` and a missing angle as 90°, and [`TOPAS_CELL_VALUE_MISSING`](diagnostics-projects.md#topas_cell_value_missing) names each one.
+A `P21/c` phase with no `be` is read with β = 90°, for example.
+Add the value to the file, or set it on the structure before a fit.
+
 ## TOPAS constraints as ties
 
 A TOPAS file states constraints that its numbers alone do not carry: one parameter name written at several values, and equations over names (TOPAS Technical Reference § 2.3).
