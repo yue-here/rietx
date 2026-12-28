@@ -9373,7 +9373,7 @@ class Refinement:
         so it is a tax on a fit called in a loop.  On 11-BM NAC (22 003
         channels, seven rungs) a fit with rungs took 4.7-5.7× the fit without
         them (WP-1335, 2026-11-02), and the multiple grows as fits get
-        faster.  Sample it: the first fit of a batch, the last, one you will
+        faster and with the number of reflections and their overlap.  Sample it: the first fit of a batch, the last, one you will
         plot.  The time the rungs took is ``fit_end``'s
         ``stage_report_seconds``, since no stage span holds it.  It changes
         **no** number the fit produces: the
@@ -16099,15 +16099,6 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
     # and each held point read against the data (WP-2382).
     diagnostics = diagnostics + _background_point_diagnostics(model, table, y_calc)
 
-    # What a declared sharp peak did, once the fit has an answer about it
-    # (WP-1103).  Built after ``ticks`` because "is this component sitting on a
-    # reflection" is asked against the same predicted positions Layer 0 uses,
-    # and the two must not disagree about where the model puts a line.  "On
-    # its floor" is the bound test's ``floors`` above, never a distance of its
-    # own (WP-2141).
-    diagnostics = diagnostics + _extra_peak_diagnostics(
-        model, values, ticks, floors=floors)
-
     # What the reader repaired or noticed in the file, last so that a code the
     # fit raised itself keeps the fit's reading (WP-2304).
     diagnostics = diagnostics + _reader_diagnostics(model, diagnostics)
@@ -17370,69 +17361,6 @@ def _rwp_without_phases(model: AnyCompiledModel, values: dict, y_bkg,
     return float(np.sqrt((resid @ resid) / (scaled @ scaled)))
 
 
-def _extra_peak_diagnostics(model: CompiledModel, values: dict,
-                            ticks: dict, *,
-                            floors: Collection[str]) -> list[Diagnostic]:
-    """What a declared sharp peak is owed beside a reflection (WP-1103).
-
-    It **reports and gates nothing.**  Declaring a peak the phases cannot
-    account for is a legitimate act — it is the whole point of the member, and
-    the alternative a caller would otherwise reach for (``excluded_regions``)
-    masks the sample peak underneath along with the intruder.  What the package
-    owes in return is honest evidence about what the declared peak then did.
-
-    ``EXTRA_PEAK_ON_REFLECTION`` — the component sits within Layer 0's match
-    tolerance of a position the model *already* predicts.  That is the
-    impurity-shortcut use, and it is a scale/intensity degeneracy by
-    construction: two terms describing one peak, with nothing in Rwp to say
-    which owns the counts.  It may be exactly right (a holder line genuinely
-    overlapping a reflection is the design case), which is why it is an
-    ``info`` record about interpretation and not a refusal: a refiner modelling
-    a shoulder or a stacking-fault peak at a Bragg position quotes the fit
-    anyway (WP-2005, settled 2026-11-22).
-
-    A peak whose area the data push onto its zero floor is ``FLOOR_HIT``'s,
-    whose advice there names the centre too.  Such a peak draws nothing, so no
-    reflection competes with it and this says nothing of it: ``floors`` holds
-    the paths whose ``FLOOR_HIT`` fired in the answer-producing stage, closed
-    over ties by :func:`~rietx.model.microstructure.floored_paths` (WP-2141).
-    An area a caller's negative ``min`` let refine below zero is its own
-    report, value and esd, and no code is raised for it.
-    """
-    from .report.layer0 import LAYER0_MATCH_TOL_DEG
-
-    out: list[Diagnostic] = []
-    if not model.peak_components:
-        return out
-
-    predicted = sorted(t for name, row in ticks.items()
-                       if name != EXTRA_TICK_KEY for t in row)
-    predicted_arr = np.asarray(predicted, dtype=np.float64)
-    for pc in model.peak_components:
-        name = pc.label or f"extra_components[{pc.index}]"
-        centre = float(values[pc.paths["center"]])
-        area_path = pc.paths["area"]
-        area = float(values[area_path])
-
-        if area <= 0.0 or area_path in floors:
-            continue
-
-        if len(predicted_arr):
-            gap = float(np.min(np.abs(predicted_arr - centre)))
-            if gap <= LAYER0_MATCH_TOL_DEG:
-                out.append(Diagnostic(
-                    level="info", code="EXTRA_PEAK_ON_REFLECTION",
-                    message=(
-                        f"Declared peak {name!r} sits {gap:.3f} deg from a "
-                        "position this model already predicts."),
-                    where=[pc.paths["center"], pc.paths["area"]],
-                    suggestion=(
-                        "If the component stands in for a misfitting "
-                        "reflection, fix the phase's scale, profile and "
-                        "preferred orientation instead.")))
-    return out
-
-
 #: Reader codes the fit asks again for itself, so the reader's copy is never
 #: handed on: ``PATTERN_DEAD_CHANNELS`` is judged on the fitted channels by
 #: :func:`_data_support_diagnostics`, and a dead cell the caller has since
@@ -17711,13 +17639,8 @@ def _low_angle_residual(model: CompiledModel, values: dict[str, float],
     that code; a withheld verdict leaves its statistic (DESIGN-RULES Rule 1).
     Nothing here compares it with a bar.
 
-    ``PatternDiagnostics.air_scatter_gain`` (``background/diagnostics.py``) is
-    a nested cubic-vs-cubic+1/x test on the background *envelope* over the
-    **whole** fitted range, so a tail a few tens of channels wide out of
-    several hundred barely moves it (measured on Ba₂FeSbSe₅ 1.5 K: 0.019; 19
-    tail channels out of 779 carry 0.3 % of the whole-range RSS the nested fit
-    compares).  This reads the fit's own residual, and only over the channels
-    no reflection — of any phase, any emission line, any declared peak — can
+    It is the fit's own residual, and only over the channels no reflection — of
+    any phase, any emission line, any declared peak — can
     reach: below ``first_tick − 2·FWHM``, so a peak's own low-angle flank is
     never counted.  ``first_tick`` is the lowest tick carrying calculated
     intensity the data can see (``support``; :func:`_first_reflection_fwhm`
@@ -17760,15 +17683,10 @@ def _air_scatter_chi2_share(model: CompiledModel, values: dict[str, float],
     clean patterns, #1215); a withheld verdict leaves its statistic
     (DESIGN-RULES Rule 1).  Nothing here compares it with a bar.
 
-    ``auto_background`` declares the term only on
-    ``PatternDiagnostics.air_scatter_gain``, a cubic-against-cubic+1/x test on
-    the rolling low-quantile envelope over the whole range, and a declined
-    term is absent (WP-1454).  That envelope is blind on exactly the pattern
-    the term is for: on a peak-dense synchrotron capillary scan its 3°
-    windows miss a rise confined to the first few degrees and read far above
-    the true background where the lines crowd (#636's synthetic pattern:
-    0.0035 with the rise, 0.047 without it).  :func:`_low_angle_residual` reads
-    the fit's residual instead, but only below the first reflection.
+    ``auto_background`` never declares the term, and an absent one has no path
+    (WP-1454), so a rise the spline cannot draw stays in the residual (#636).
+    :func:`_low_angle_residual` reads that residual, but only below the first
+    reflection.
 
     This reads the fit's whole residual, as a one-column score test.  With r
     the weighted residual, penalty rows appended, and a the weighted 1/(2θ)
@@ -18468,6 +18386,12 @@ def _range_text(*models) -> str:
     return " and ".join(span(g, u) for g, u in ((scans, "°"), (banks, " µs")) if g)
 
 
+#: ``PHASE_UNCONSTRAINED``'s way out, one text for a single fit and a series:
+#: a phase absent from one pattern is often there in the next.
+_TAKE_OUT = ("take it out of this pattern's model (in a series, with `prepare=`, "
+             "for the patterns where it does not exist)")
+
+
 def _phase_support_diagnostics(support_by_phase: np.ndarray,
                                line_counts: np.ndarray,
                                range_text: str,
@@ -18758,17 +18682,17 @@ def _phase_support_diagnostics(support_by_phase: np.ndarray,
             value=support,
             message=message,
             suggestion=(
-                "Take the phase out of the model, or widen the fitted range "
+                f"{_TAKE_OUT[0].upper()}{_TAKE_OUT[1:]}, or widen the fitted range "
                 "to cover one of its reflections."
                 if no_lines else
-                "Take the phase out of the model, or start the run where a "
+                f"{_TAKE_OUT[0].upper()}{_TAKE_OUT[1:]}, or start the run where a "
                 "reflection of it is already in range (or free the zero shift "
                 "first), so its scale refines from the first stage."
                 if scale_only else
                 "Treat those parameters as unmeasured: the scale rests on their "
                 "starting values. In a plot, look for peaks at this phase's tick "
-                "marks (its row in result.ticks). If there are none, take the "
-                "phase out of the model."
+                "marks (its row in result.ticks). No such peaks are expected "
+                f"where the phase has not formed yet: {_TAKE_OUT}."
                 if ip in structure_held else
                 # before "take it out", which would discard a phase that is
                 # there: missed peaks read as unseen too, and telling the two
@@ -18779,7 +18703,8 @@ def _phase_support_diagnostics(support_by_phase: np.ndarray,
                 "that no other phase explains. If there are some beside the "
                 "ticks, or displaced from all of them, its starting cell, the zero shift or the wavelength is "
                 "off: correct it and refit. If there are none, the phase is absent or too "
-                "weak to refine: take it out of the model."
+                "weak to refine, as expected where it has not formed yet: "
+                f"{_TAKE_OUT}."
                 + (" If Pawley lines cover its lines, only a line of it that "
                    "no Pawley line covers can show it, or a fit of the Pawley "
                    "phase from its structure." if hidden else "")),

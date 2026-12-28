@@ -1700,7 +1700,7 @@ def _ba2fesbse5_ramp_fits():
     # 3 deg knots), seeded; asymmetry stays at its default 0 (see the PR)
     inst.background = rx.auto_background(
         first, two_theta_limits=(BA_LOW, float(first.two_theta[-1])),
-        wavelength=BA_LAMBDA, seed=True).background
+        seed=True).background
 
     bkg = ["phases.0.scale", "instrument.background.c*"]
     width = [f"instrument.profile.{k}" for k in "uvwx"]

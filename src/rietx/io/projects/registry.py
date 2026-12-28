@@ -346,7 +346,9 @@ PROJECT_FORMATS: tuple[ProjectFormat, ...] = (
                      "which variables the run refined", "the instrument "
                      "coefficients and their flags", "the range fitted and any "
                      "excluded regions", "the sample broadening per phase and "
-                     "histogram", "the run's own Rwp and goodness of fit"),
+                     "histogram", "the run's own Rwp and goodness of fit",
+                     "a constant-wavelength histogram's instrument, built by "
+                     "gsas2.to_instrument"),
             reports_at="both",
             matches=_matches_gsas2_gpx,
             read=gsas2.read_gsas2_gpx,

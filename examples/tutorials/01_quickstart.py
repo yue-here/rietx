@@ -54,7 +54,7 @@ diag = rx.diagnose(data, wavelength=1.5406)
 diag
 
 # %% [markdown]
-# The rows print under three headings.
+# The rows print under two headings.
 # The first group decides how this pattern can be fitted.
 #
 # - `steps_per_fwhm` is below the five steps the IUCr guidelines ask for. No refinement recovers that, and the fit will report it again.
@@ -77,7 +77,7 @@ diag
 # Its constant term starts at the 5th percentile of the counts, and its other five terms at zero.
 # The plots below draw that start, so you can see where the background begins.
 # On this pattern a start at zero ends at the same fit.
-# [`rx.auto_background(data).background`](https://rietx.org/docs/stable/guides/check.html#size-the-background-from-the-diagnostics) would size a penalised spline instead.
+# [`rx.auto_background(data).background`](https://rietx.org/docs/stable/guides/check.html#size-the-background) would size a penalised spline instead.
 # On this pattern the spline reports hundreds of correlated coefficient pairs.
 # They would crowd the diagnostics below.
 

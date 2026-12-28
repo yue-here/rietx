@@ -311,7 +311,7 @@ def test_a_gain_over_a_short_caller_fit_is_not_judged(biso_pair):
     short.set_values({"phases.0.cell.a": 4.1586})
     short.run_stage(data, rx.Stage("all", BASE, max_iter=1), telemetry=False)
     assert short.result_.status == "max_iter"
-    action = rx.SuggestedAction(kind="refine_biso", confidence=0.9,
+    action = rx.SuggestedAction(kind="refine_biso",
                                 rationale="test", parameter_paths=[BISO])
     out = predict_then_verify(short, data, action)
     assert out.observed_delta_chi2 > 0.01 * short.result_.statistics.chi2

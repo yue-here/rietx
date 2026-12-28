@@ -243,7 +243,7 @@ def _bounded_group(jac: np.ndarray, q: np.ndarray | None, rt: np.ndarray,
 
 
 def _matched_action_kind(path: str, actions: Sequence) -> str | None:
-    """First (highest-confidence) action whose paths match this candidate.
+    """First action, in the report's order, whose paths match this candidate.
 
     The two-way fnmatch mirrors :func:`rietx.report.apply_strategy_veto`:
     either side of the comparison may be the glob.
@@ -266,7 +266,7 @@ def build_suggestion(jac: np.ndarray, resid: np.ndarray, free: list[int],
     table (free ∪ candidates — penalty and restraint rows included, or
     absorption is overstated); ``free`` indexes the currently-free columns.
     ``actions`` are FitReport Layer-2 ``SuggestedAction``s (duck-typed:
-    ``.kind`` and ``.parameter_paths``), already confidence-sorted, used only
+    ``.kind`` and ``.parameter_paths``), in the report's order, used only
     to annotate agreement between the two methods.
 
     Every gain is the one **reachable inside the candidate's box** (WP-1998;

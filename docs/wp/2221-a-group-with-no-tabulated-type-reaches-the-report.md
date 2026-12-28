@@ -1,9 +1,9 @@
 # WP-2221 — A phase whose group has no tabulated type still gets its report and its CIF
 
-Milestone: unscheduled · Status: 🔄 2026-12-24 — (a) and (b) are on `main` (PR #2404, merged through #2598), (c) is settled without the line (PR #2625), and what remains is Mike's answer to two wording questions on #1688
+Milestone: unscheduled · Status: 🔄 2026-12-27 — (a), (b) and (c) are on `main`; Mike answered the two wording questions on #1688 on 2026-12-24, and the second asks for one text change, (d), which he plans to build
 Track: What fires, and what stays silent
 Depends on: — (1918 soft: its I-d reads phases of this kind)
-Priority: P3 2026-12-24 — Mike's two rulings are built (PR #2404) and (c) is settled; what remains is two wording questions with Mike on #1688, which change text only
+Priority: P4 2026-12-27 — was P3: one sentence of a printed summary is left, for a magnetic phase in a cell of its own
 
 ## Goal
 
@@ -198,6 +198,14 @@ follow-up"). The ruling's measurements are on the issue.
       shift lead) on 2026-12-24, and the picture goes to Yue before the merge. Alternatives:
       leave it, or fix it in a WP of its own.
 
+**Ruled by Mike on #1688, 2026-12-24.**
+
+- [ ] (d) The summary's azimuth line follows the note's rule. It names the lattice direction of the parent, with the note's
+      sign, for example "azimuth held about [1, 1, 1] of the R -3 m:R parent ([-0.5, 1, 1] in this cell)". A phase without
+      a `parent_cell` gets the direction in its own cell, and the line says so. Text only. Today
+      `refine._magnetic_lines` prints the raw components of the unit axis. The other question, whether
+      the phase's name stays in front of the note, is answered yes, as built.
+
 ## Acceptance
 
 The issue's script runs to the end, and `report()` returns a FitReport whose sections are all
@@ -213,6 +221,12 @@ present.
 - Issue #1688; related #614, #612 (both closed), #757.
 
 ## Handover log
+
+- **2026-12-27** (PR #2658, docs only, by a ghostshift runner) — the WP looked finished and is not. Mike's answers came on
+  2026-12-24, on issue #1688, which is closed. One asks for a change to the printed summary, now task (d).
+  - *Checked* at `c00d000f8d`: `refine._magnetic_lines` still prints the unit axis's raw components.
+  - *Who builds it.* Mike wrote that they will, once their open pull requests are through, unless it is already in hand here. It is not.
+  - *Next.* Task (d), then close.
 
 - **2026-12-24 (second entry)** — A phase whose magnetic group has no standard name now has a
   readable label in the GUI. The header used to run its words together, as

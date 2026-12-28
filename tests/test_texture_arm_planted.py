@@ -116,9 +116,16 @@ def test_the_planted_axis_is_named_or_listed(key, axis, r, named):
     else:
         assert p.row.march_coefficient is None
     assert any(p.is_planted(c.axis) for c in p.alike), p.row
-    (action,) = [a for a in p.report.suggested_actions
-                 if a.kind == "refine_preferred_orientation"]
-    assert ("does not say along which axis" in action.rationale) is not named
+
+
+@pytest.mark.xdist_group("texture_arm")
+def test_a_texture_is_read_where_layer_1_abstains():
+    """An uncorrected texture is a common cause of a poor fit, so the arm still
+    answers there.  The report suggests no correction for it (WP-2004)."""
+    p = _Planted("corundum", (1, 0, 0), 0.5)
+    assert p.report.abstained_kind == "immature"
+    assert p.row.detected and p.is_planted(p.row.best_axis), p.row
+    assert p.report.suggested_actions == []
 
 
 @pytest.mark.xdist_group("texture_arm")

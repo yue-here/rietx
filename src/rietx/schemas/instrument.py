@@ -1754,9 +1754,7 @@ class BackgroundPSpline(Base):
     has ``len(breakpoints) + 2`` coefficients).
 
     ``air_scatter`` scales an additive 1/(2θ) term for the low-angle
-    air-scatter rise.  It is **absent** (``None``) unless something declares
-    it, and :func:`rietx.background.auto_background` declares it only when
-    the pattern diagnostics flag the rise (``rietx.background.diagnose``).
+    air-scatter rise.  It is **absent** (``None``) unless you declare it.
     Absent means no design row and no parameter path, which is what keeps it
     off: every preset frees ``instrument.background.*`` and a plan replaces
     the vary flags (WP-1208), so a term held at 0 with ``vary=False`` was

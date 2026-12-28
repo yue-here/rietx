@@ -280,6 +280,9 @@
 
   /** what the last put's answer said, which goes under its call */
   let putSaid: string[] = [];
+  /** the mode and geometry a preset's name was resolved under: the last put's
+   *  answer, since the page's own reading can be older than the project */
+  let putUnder = { mode: "rietveld", geometry: "" };
 
   /** Store a plan, and bring the stored one up on screen: with `picked`, as one
    *  undo step. A plan edited while the request was on its way stays on screen
@@ -297,6 +300,7 @@
       return false;
     }
     putSaid = warned(payload);
+    putUnder = { mode: payload.mode, geometry: payload.geometry };
     saved = payload.plan.stages;
     savedGuard = payload.plan.correlation_guard;
     const before = snapshot();
@@ -391,7 +395,7 @@
   async function pick(name: string): Promise<boolean> {
     const held = await put({ preset: name }, true);
     if (held) {
-      say("call", `p.doc.plan = rx.PlanSpec.from_plan(rx.strategy.staged.resolve_plan(${JSON.stringify(name)}, ${JSON.stringify(mode)}))`);
+      say("call", `p.doc.plan = rx.PlanSpec.from_plan(rx.strategy.staged.resolve_plan(${JSON.stringify(name)}, ${JSON.stringify(putUnder.mode)}, ${JSON.stringify(putUnder.geometry)}))`);
     }
     return held;
   }

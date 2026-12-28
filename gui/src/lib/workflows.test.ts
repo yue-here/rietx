@@ -36,6 +36,20 @@ describe("the workflows", () => {
     expect(panelWidth("index", 1440, 785, 360, 1000)).toBe(1000);
   });
 
+  it("open a series graphs first, and its table with the rest", () => {
+    // the Map's 668 px, then the run table between 516 and its whole 745 (WP-2411)
+    expect(panelWidth("series", 1228, 785, 382)).toBe(560);
+    expect(panelWidth("series", 1512, 785, 382)).toBe(745);
+    expect(panelWidth("series", 1150, 785, 382)).toBe(516);
+    expect(panelWidth("series", 880, 785, 382)).toBe(498);
+    expect(panelWidth("series", Infinity, 785, 382)).toBe(745);
+    // no atom table shows here, so its need widens nothing
+    expect(panelWidth("series", 1228, 785, 382, 823, 843)).toBe(560);
+    // at Reading both do not fit in 1228 px, and the table keeps its least
+    expect(panelWidth("series", 1228, 785, 398, 0, 0, "reading")).toBe(546);
+    expect(panelWidth("series", 1228, 785, 366, 0, 0, "compact")).toBe(588);
+  });
+
   it("mark every one not built in the rebuilt page, and only those", () => {
     expect(WORKFLOWS.filter((w) => isNotBuilt(w.id)).map((w) => w.id))
       .toEqual(["solve", "rigid"]);

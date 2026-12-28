@@ -98,7 +98,7 @@ Free parameters in groups, cumulatively, each group converged before the next (M
 | flat-plate µt · scale · Biso | mostly | compute µt, never refine it (§8.12) |
 | PO · occupancy | specific hkl | correct texture before you refine an occupancy |
 | overlapped intensities (Pawley) | identical | quote the sum; the split is undetermined. Between two phases, their widths and cells too (judging.md §2) |
-| extra peak · the reflection under it | identical | `EXTRA_PEAK_ON_REFLECTION`; declare one only for a real intruder (§8.23) |
+| extra peak · the reflection under it | identical | declare one only for a real intruder (§8.23) |
 
 5. **Free a group's second member only when something outside the fit pins the first.**
 6. **`HIGH_CORRELATION` (info) lists each pair above |ρ| = 0.98.** The data fix the pair better than either value, and each esd already carries it. Widening bounds does not help.
@@ -113,7 +113,7 @@ Free parameters in groups, cumulatively, each group converged before the next (M
 Judge in this order. Act on each warning `ref.summary(deliverable=…)` prints in full, then grep its code. The fields: [judging](references/judging.md).
 
 8. **Status and guards first.** `result.usable` says only `converged`. An Rwp equal to the background's alone: the phases explain nothing. Then `result.diagnostics`, then `result.statistics.max_shift_over_esd`. Above 0.1 under `converged`, a direction is still walking: bound it, or find its correlated partner (rule 6).
-9. **Read the difference curve by region**: `report.regions` (local Rwp, χ² share) and `cumulative_chi2_breakpoints`; TOF: `tof_regions` alone.
+9. **Read the difference curve by region**: `report.regions` (local Rwp, χ² share); TOF: `tof_regions` alone.
 10. **Read `report.residual_peaks`** (TOF: `tof_residual_peaks`), largest first, negative below the curve. Far off (`reflection_offset_fwhm`): a missing phase, wrong cell, shift or tube line (`rx.diagnose(wavelength=)`). Near: misfit or foreign line (`flank`, abstention.md). `result.tick_hkl` names `result.ticks` by index.
 11. **Check that the values are possible**: no negative Biso, no occupancy above 1, no cell moved further than its start could have been off, no non-ellipsoid ADP. Read the bonds and angles in `result.geometry` too, which nothing scores. A `None` esd means no covariance or fixed by symmetry, never zero.
 12. **Quote each esd with its trio.** Every esd already carries `statistics.esd_inflation`. Pass on `report.identifiability`'s raw χ²_red, the inflation and Durbin-Watson beside it.
@@ -135,13 +135,13 @@ Judge in this order. Act on each warning `ref.summary(deliverable=…)` prints i
 | Deliverable | Rows that decide it | Stop when |
 |---|---|---|
 | Phase ID | every positive residual peak (rule 10); `report.lebail_gap.ratio`, Rietveld over Le Bail Rwp: ≫ 1: every line indexed, the intensity model misfits | no strong one left. Abstention on broad overlapped peaks blocks nothing |
-| QPA | `result.qpa.phases` (`weight_fraction`, `zmv`); `report.background` absorption first, then absorption geometry, then impossible values. A large gap ratio means wrong fractions | fractions stable under a change of background flexibility, `worst_absorption` under its threshold, no unresolved scale or ZMV code, no trace-phase `ref.profile_fraction` finding. The esd is precision, not accuracy ([judging](references/judging.md)) |
+| QPA | `result.qpa.phases` (`weight_fraction`, `zmv`); `report.background` absorption first, a width per main phase (manual, `guides/qpa`), absorption geometry, impossible values | fractions stable under a change of background flexibility, `worst_absorption` under its threshold, no unresolved scale or ZMV code, no trace-phase `ref.profile_fraction` finding. The esd is precision, not accuracy ([judging](references/judging.md)) |
 | Microstructure | `result.microstructure`: size (Å), Δd/d, each esd, `size_agreement`; `BOUND_HIT` | size and strain were free together, their esds are small and the readings agree. Quote the size as an order of magnitude with its `scherrer_k`. Large esds ask for a wider 2θ range |
 | Structure | all of §4, plus `report.texture`, `report.strain`, restraint tension, ADP positive-definiteness, `report.identifiability.exchanges` | the three stop conditions (§10), with each exchange swapped (rule 13) |
 | Cell | `report.identifiability.exchanges` with zero, displacement | exchanges settled (rule 13); an absolute only against a standard |
 | Calibration | instrument terms; the certified cell held | the cell never freed (`instrument_calibrate`, rule 5) |
 
-Before you execute one of `report.suggested_actions`, verify it with `rx.report.predict_then_verify(ref, data, action)` or on a history branch (§9). Treat a capped confidence as an open question, and never run a vetoed action.
+Before you execute one of `report.suggested_actions`, verify it with `rx.report.predict_then_verify(ref, data, action)` or on a history branch (§9). Treat one whose `rationale` says "NOT separable" as an open question, and never run a vetoed action.
 
 ---
 

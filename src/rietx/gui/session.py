@@ -123,6 +123,7 @@ from .agent import (
 )
 from .attached import (
     MADE_BY_NOTE,
+    NOTED_BY_NOTE,
     PERSON,
     PROPOSAL_ANSWER_NOTE,
     PROPOSAL_REASON_NOTE,
@@ -1824,7 +1825,9 @@ class GuiSession:
                 "preset": effective.preset_name(*self._method_now(p)),
                 # the mode a preset's name is resolved under, so an all-Pawley
                 # project's is "pawley" whatever the document says (WP-2393)
-                "mode": self._method_now(p)[0]}
+                "mode": self._method_now(p)[0],
+                # and the geometry, the resolver's third argument
+                "geometry": self._method_now(p)[1]}
 
     def plan_put(self, body: dict) -> dict:
         """Select a preset (``{"preset": name}``) or an explicit plan spec.
@@ -2568,7 +2571,7 @@ class GuiSession:
         # body complaint, or a user retyping a structure never learns that the
         # real problem is the fit still running
         p = self._need_project()
-        was = self._method_now(p)
+        was, had = self._method_now(p), p._settings_in_force()
         typed = _is_typed_cell(body.get("structure"))
         if typed and was[0] == "rietveld":
             raise GuiError(
@@ -2593,7 +2596,8 @@ class GuiSession:
                                 label=body.get("label") or "structure edited",
                                 read=files.read)
         self._plan_follows(p, was)
-        return {"node_id": node, "warnings": said, **self.structure()}
+        return {"node_id": node, "warnings": said, "calls": self._followed(p, had),
+                **self.structure()}
 
     def structure_method(self, body: dict) -> dict:
         """Fit one phase by Rietveld or by Pawley (WP-2393).
@@ -2621,6 +2625,8 @@ class GuiSession:
         The answer names what came back: ``restored_from`` is the step the
         atoms were taken from, ``ticks`` the paths ticked again and ``plan`` the
         preset the stored plan now is (``None`` when it did not change).
+        ``calls`` are the public calls for those two, which the Console prints
+        after the edit's own.
         """
         self._require_idle()
         p = self._need_project()
@@ -2650,6 +2656,7 @@ class GuiSession:
         if row["method"] == wanted and source is None:
             return {"node_id": None, "changed": False, "restored_from": None,
                     "ticks": [], "plan": None, "warnings": [], "api_call": call,
+                    "calls": [],
                     **self.structure()}
 
         convert = method_mod.unconverted(ref.structure, p.doc.mode)
@@ -2683,6 +2690,7 @@ class GuiSession:
                 raise GuiError(str(exc), where=lost) from None
 
         was, n = self._method_now(p), len(p.history)
+        had = p._settings_in_force()
         rehearse(ref, apply)
         ticks, said = _warned(lambda: apply(ref))
         if convert:
@@ -2694,6 +2702,10 @@ class GuiSession:
             p.save()
         return {"node_id": ref._head_id, "changed": True, "restored_from": source,
                 "ticks": ticks, "plan": plan, "warnings": said, "api_call": call,
+                # the ticks go back into the plan's free set, which no public verb
+                # writes: this ticks the same rows and marks them to refine too
+                "calls": [*([f"ref.set_vary({json.dumps(ticks)}, True)"] if ticks else []),
+                          *self._followed(p, had)],
                 **self.structure()}
 
     @staticmethod
@@ -2725,6 +2737,15 @@ class GuiSession:
             return None
         p.save()
         return p.doc.plan.preset_name(mode, geometry)
+
+    def _followed(self, p: Project, had: tuple) -> list[str]:
+        """The calls that set what a model edit changed of the project's
+        settings, ``had`` being ``Project._settings_in_force`` before it.
+
+        ``ref.edit`` changes none of them, so the line that repeats the edit in
+        python needs these after it.
+        """
+        return _calls_setting(p._settings_in_force(), had, self._method_now(p))
 
     def instrument_patch(self, body: dict) -> dict:
         """Replace the instrument: one ``edit_model`` node, and what it asks
@@ -2759,7 +2780,7 @@ class GuiSession:
 
         A stored preset is expanded again where the edit changed the geometry,
         and ``plan`` names it, as a method switch's answer does
-        (:meth:`_plan_follows`).
+        (:meth:`_plan_follows`), with the call that stores it in ``calls``.
         """
         self._require_idle()
         p = self._need_project()
@@ -2771,7 +2792,7 @@ class GuiSession:
             # notes are about nothing in it
             files.add(INSTRUMENT_FILE_NOTE, "", [])
         label = body.get("label") or "instrument edited"
-        was = self._method_now(p)
+        was, had = self._method_now(p), p._settings_in_force()
         arms = _register_arms(p.refinement, instrument)
         #: what the two ``set_vary`` calls changed, on the last run of ``apply``
         changed: dict[str, list[str]] = {"freed": [], "fixed": []}
@@ -2794,10 +2815,10 @@ class GuiSession:
                     ref.hold(hold)
                     node = ref._head_id
                 if free:
-                    changed["freed"] = sorted(ref.set_vary(free, True))
+                    changed["freed"] = _tick(ref, free, True)
                     node = ref._head_id
                 if fix:
-                    changed["fixed"] = sorted(ref.set_vary(fix, False))
+                    changed["fixed"] = _tick(ref, fix, False)
                     node = ref._head_id
             except ValueError as exc:  # a register verb's refusal, in its words
                 raise GuiError(str(exc), where=release + free + fix + hold) from None
@@ -2812,6 +2833,7 @@ class GuiSession:
         return {"node_id": node, "released": release, "freed": changed["freed"],
                 "fixed": changed["fixed"], "release_after": tableless,
                 "held": hold, "renamed": renamed, "plan": plan,
+                "calls": self._followed(p, had),
                 "ended": ended, "warnings": said, **self.instrument()}
 
     def structure_position(self, body: dict) -> dict:
@@ -3043,6 +3065,7 @@ class GuiSession:
                     self._extinction = None
                 return result
 
+            shown = _index_call(controls, limits)
             summarize = _summarize_index
             label = "index"
             n_stages = len(run_engines or engine_names())
@@ -3077,6 +3100,12 @@ class GuiSession:
                     self._extinction = {"screen": screen, "candidate": index}
                 return screen
 
+            shown = ("screen = rx.determine_extinction_symbol(data, "
+                     f"result.candidates[{index}], instrument"
+                     + ("" if peak_list is None else ", peaks=peaks")
+                     + ("" if limits is None else f", two_theta_limits={limits!r}")
+                     + ("" if max_classes is None else f", max_classes={max_classes}")
+                     + ")")
             summarize = _summarize_extinction
             label = "extinction"
             n_stages = 1
@@ -3345,6 +3374,10 @@ class GuiSession:
             # and whether a bare ``p.fit()`` is this run: it reads the refine
             # settings, where a tick is what is free now, which a plan writes too
             frame["by_settings"] = by_settings
+        elif kind == "stage":
+            frame["stage_call"] = _stage_call(stage_spec)
+        elif kind in ("index", "extinction"):
+            frame["api_call"] = shown
         return frame
 
     def _with_moves(self, summarize, p: Project):
@@ -3715,14 +3748,14 @@ class GuiSession:
         tt = self._peak_number(body, "two_theta")
         return self._peak_edit(
             lambda ed, doc: ed.add(doc, tt),
-            api_call=f"session.add_peak({tt:g})", where=["two_theta"])
+            api_call=f"session.add_peak({tt:.12g})", where=["two_theta"])
 
     def peaks_move(self, body: dict) -> dict:
         index = self._peak_index(body)
         tt = self._peak_number(body, "two_theta")
         return self._peak_edit(
             lambda ed, doc: ed.move(doc, index, tt),
-            api_call=f"session.move_peak({index}, {tt:g})",
+            api_call=f"session.move_peak({index}, {tt:.12g})",
             where=["index", "two_theta"])
 
     def peaks_remove(self, body: dict) -> dict:
@@ -4268,7 +4301,7 @@ class GuiSession:
                  f"({candidate.system}, {space_group or candidate.lattice_group})"
                  f"; {_adoption_note(result, candidate)}")
         ref = p.refinement
-        was = self._method_now(p)
+        was, had = self._method_now(p), p._settings_in_force()
         convert = mode == "pawley" and method_mod.unconverted(ref.structure, p.doc.mode)
         if mode == "pawley":
             structure = method_mod.marked(structure, "pawley")
@@ -4295,6 +4328,7 @@ class GuiSession:
         sg += f", mode={mode!r}" if "mode" in body else ""
         return {"node_id": node, "mode": mode, "plan": plan, "warnings": said,
                 "api_call": f"session.adopt_candidate({index}{sg})",
+                "calls": self._followed(p, had),
                 **self.structure()}
 
     # ------------------------------------------------------------------
@@ -4323,7 +4357,9 @@ class GuiSession:
         payload["protocol"] = {
             **payload["protocol"],
             "limits": list(p.doc.two_theta_limits) if p.doc.two_theta_limits else None,
-            "excluded_regions": [list(r) for r in p.doc.excluded_regions]}
+            "excluded_regions": [list(r) for r in p.doc.excluded_regions],
+            # the plan as the Console's line for the run passes it
+            "plan_arg": "p.doc.plan" if p.doc.plan is not None else json.dumps(preset)}
         # what each later pattern refines, by group (WP-2243 task 10)
         payload["refined"] = series_mod.refined_groups(
             p.parameters(), [ph.name for ph in p.refinement.structure.phases],
@@ -5406,9 +5442,8 @@ class GuiSession:
         ``apply`` runs **parallel to** ``report["suggested_actions"]``, one entry
         per action in the same order, and says whether :meth:`report_apply` would
         act on it and what it would run.  Parallel rather than keyed by kind
-        because a kind is not unique — two textured phases emit two
-        ``refine_preferred_orientation`` actions — and served here rather than
-        computed in the client for the reason ``held_because`` travels on a
+        because nothing makes a kind unique in the list, and served here rather
+        than computed in the client for the reason ``held_because`` travels on a
         parameter row: a button's enabled-ness and the route's willingness to act
         must not be two answers.
         """
@@ -5473,7 +5508,6 @@ class GuiSession:
         before = p.refinement.result_.statistics.chi2
         frame = self.run({"kind": "stage", "stage": stage.model_dump(mode="json")})
         return {"applied": {"kind": action.kind,
-                            "confidence": action.confidence,
                             "rationale": action.rationale,
                             "expected_delta_chi2": action.expected_delta_chi2,
                             "stage": stage.model_dump(mode="json")},
@@ -5859,7 +5893,7 @@ class GuiSession:
                 # an earlier one.  Who made it, and a proposal made to the copy
                 # and its answer there, are not this window's
                 notes = {k: v for k, v in node.notes.items() if k not in (
-                    MADE_BY_NOTE, PROPOSED_NOTE, PROPOSED_TITLE_NOTE,
+                    MADE_BY_NOTE, NOTED_BY_NOTE, PROPOSED_NOTE, PROPOSED_TITLE_NOTE,
                     PROPOSED_SETTINGS_NOTE, PROPOSED_METHODS_NOTE,
                     PROPOSAL_ANSWER_NOTE, PROPOSAL_REASON_NOTE)}
                 mine = tree.add(
@@ -5925,6 +5959,7 @@ class GuiSession:
             taken = None
             if node is not None and node == p.refinement._head_id:
                 taken = {"node": node, "from": self._agent_taken["from"],
+                         "kept": self._agent_taken["kept"],
                          "why": _why(p.history.nodes[node])}
             desk, tips = self._desk, self._agent_waiting(p)[1]
             return {"mode": self._agent_mode, "notice": self._agent_notice(p),
@@ -5955,7 +5990,8 @@ class GuiSession:
     def agent_answer(self, body: dict) -> dict:
         """The person's answer to the proposal at ``node_id``.
 
-        ``accept`` makes a waiting proposal current.  ``decline`` leaves their
+        ``accept`` makes a proposal current: one that waits, or one they
+        declined or left before (WP-2417).  ``decline`` leaves their
         fit where it is.  ``go_back`` returns from what was made current to the
         step they were at.  Nothing is deleted: an answer is a note on the proposal's step.  ``reason`` is
         what the person says with a decline or a return, for the agent to act
@@ -5969,30 +6005,43 @@ class GuiSession:
                 raise GuiError(f"{answer!r} is no answer to a proposal",
                                where=["answer"])
             # the fit to go back from is the one on screen, whatever else waits
-            can = (self._agent_waiting(p)[1] if answer != "go_back" else
+            can = (self._agent_waiting(p)[1]
+                   + (self._agent_left(p) if answer == "accept" else [])
+                   if answer != "go_back" else
                    [self._agent_taken["node"]] if self._agent_taken is not None
                    and self._agent_taken["node"] == p.refinement._head_id else [])
             if node not in can:
                 raise GuiError(f"{node} is not what the window asks about now",
                                code="NOT_FOUND", status=409, where=["node_id"])
+            kept: list[str] = []
+            noted: dict[str, dict] = {}
             if answer == "accept":
                 self._require_idle()
                 self._agent_take(node, accepted=True)
+                kept = self._agent_taken["kept"]
                 self._desk.send("accepted", len(p.history), node=node)
             elif answer == "decline":
-                self._agent_note(self._proposals(node, p.refinement._head_id),
-                                 "declined")
+                declined = self._proposals(node, p.refinement._head_id)
+                self._agent_note(declined, "declined")
+                noted = {k: {PROPOSAL_ANSWER_NOTE: "declined"} for k in declined}
                 self._desk.send("declined", len(p.history), node=node, text=reason)
             else:
                 self._require_idle()
                 taken, self._agent_taken = self._agent_taken, None
-                self.history_checkout({"node_id": taken["from"]}, _by_window=True)
-                self._agent_note(self._proposals(node, taken["from"]), "declined")
+                kept = self.history_checkout({"node_id": taken["from"]},
+                                             _by_window=True)["kept"]
                 self._desk.send("went_back", len(p.history), node=node, text=reason)
-            if reason and answer != "accept":
-                p.history.annotate(node, notes={PROPOSAL_REASON_NOTE: reason})
+            # the reason is this answer's, so an earlier one's goes
+            said = reason if answer != "accept" else ""
+            if said != p.history.nodes[node].notes.get(PROPOSAL_REASON_NOTE, ""):
+                p.history.annotate(node, notes={PROPOSAL_REASON_NOTE: said})
+                if said:
+                    noted[node] = {**noted.get(node, {}), PROPOSAL_REASON_NOTE: said}
             self._agent_changed()
-            return {"head": p.refinement._head_id, **self.agent()}
+            return {"head": p.refinement._head_id, "kept": kept,
+                    # what was written on each step, as the Console repeats it
+                    "noted": [{"node": k, "notes": v} for k, v in noted.items()],
+                    **self.agent()}
 
     # -- what the two say to each other (WP-2398) ------------------------
     def agent_note(self, body: dict) -> dict:
@@ -6010,6 +6059,8 @@ class GuiSession:
             p = self._need_project()
             if not self._agent_may_look() or view == self._desk.withheld.get("two_theta"):
                 view = None
+            # a fit that has ended goes above it
+            self._agent_runs(p)
             self._desk.send("note", len(p.history), text=text, two_theta=view,
                             node=p.refinement._head_id)
             self._agent_changed()
@@ -6325,8 +6376,11 @@ class GuiSession:
         if accepted or before is None or before["node"] != head or before["accepted"]:
             before = {"from": head, "count": 0}
         waiting = self._proposals(tip, head)
-        self.history_checkout({"node_id": tip}, _by_window=True)
+        out = self.history_checkout({"node_id": tip}, _by_window=True)
         self._agent_taken = {"from": before["from"], "node": tip, "accepted": accepted,
+                             # what a plain ``checkout`` would have set otherwise,
+                             # for the Console
+                             "kept": out["kept"],
                              "count": before["count"] + len(waiting)}
 
     def _proposals(self, tip: str, since: str | None = None) -> list[str]:
@@ -6344,8 +6398,11 @@ class GuiSession:
         """
         p = self._need_project()
         for k in steps:
-            if p.history.nodes[k].notes.get(PROPOSAL_ANSWER_NOTE) != answer:
-                p.history.annotate(k, notes={PROPOSAL_ANSWER_NOTE: answer})
+            notes = p.history.nodes[k].notes
+            if notes.get(PROPOSAL_ANSWER_NOTE) != answer:
+                # a reason belongs to the answer it came with
+                stale = {PROPOSAL_REASON_NOTE: ""} if notes.get(PROPOSAL_REASON_NOTE) else {}
+                p.history.annotate(k, notes={PROPOSAL_ANSWER_NOTE: answer, **stale})
             self._agent_held.pop(k, None)
 
     def _agent_waiting(self, p: Project) -> tuple[list[str], list[str]]:
@@ -6359,6 +6416,13 @@ class GuiSession:
         # a proposal another one goes on from is part of that one
         behind = {k for tip in waiting for k in tree.ancestors(tip) if k != tip}
         return waiting, [k for k in waiting if k not in behind]
+
+    @staticmethod
+    def _agent_left(p: Project) -> list[str]:
+        """The answered proposals off the person's line, which Accept takes again."""
+        mine = p.history.ancestors(p.refinement._head_id)
+        return [k for k in p.history.order if k not in mine
+                and PROPOSED_NOTE in (notes := p.history.nodes[k].notes) and notes.get(PROPOSAL_ANSWER_NOTE)]
 
     def _agent_notice(self, p: Project) -> dict | None:
         tree, head = p.history, p.refinement._head_id
@@ -6418,9 +6482,11 @@ class GuiSession:
 
     def history_annotate(self, body: dict) -> dict:
         p = self._need_project()
+        # an edit's label is the window's, so a person's own says that it is
+        theirs = {} if body.get("label") is None else {NOTED_BY_NOTE: PERSON}
         try:
             p.history.annotate(_need(body, "node_id"), label=body.get("label"),
-                               notes=body.get("notes") or {},
+                               notes={**theirs, **(body.get("notes") or {})},
                                scores=body.get("scores") or {})
         except KeyError as exc:
             raise GuiError(str(exc), code="NOT_FOUND", status=404) from None
@@ -6554,6 +6620,8 @@ class GuiSession:
             # what rietx computed
             out["files"] = [target.name] + ([companion.name] if companion else [])
             out["notes"] = _export_notes(notes)
+            if kind == "gsas":
+                out["title"] = _gsas_title(target)
         return out
 
     def _export_preview(self, kind: str, p: Project) -> dict:
@@ -6908,6 +6976,56 @@ def _calls_setting(now: tuple, then: tuple, method: tuple) -> list[str]:
     return [call for call, a, b in zip(calls, now, then, strict=True) if a != b]
 
 
+def _tick(ref, paths: list[str], vary: bool) -> list[str]:
+    """``ref.set_vary`` over the paths it changes, which are returned.
+
+    ``set_vary`` records a step where it changed nothing.  The Console prints no
+    line for that one, so the script would number each later step one behind.
+    """
+    changed, said = ref._write_vary(paths, vary, record_unchanged=False)
+    for message in said:
+        warnings.warn(message, UserWarning, stacklevel=2)
+    return sorted(changed)
+
+
+def _stage_call(spec: StageSpec) -> str:
+    """A stage run as the Console prints it: each field that is not the
+    stage's default, so the line runs the stage that ran."""
+    fields = StageSpec.model_fields
+    extras = "".join(
+        f", {name}={value!r}" for name, value in spec
+        if name not in ("name", "turn_on", "turn_off") and value != fields[name].default)
+    off = f", turn_off={json.dumps(spec.turn_off)}" if spec.turn_off else ""
+    return (f"p.run_stage(rx.Stage({json.dumps(spec.name)}, "
+            f"{json.dumps(spec.turn_on)}{off}{extras}))")
+
+
+def _index_call(controls, limits: tuple | None) -> str:
+    """The search as the Console prints it: every setting of the search form
+    that is not its default, and the project's 2θ range."""
+    from ..schemas.indexing import SearchSpecSpec
+
+    said = {}
+    search = controls.search.model_dump(exclude_defaults=True)
+    preset = search.pop("preset", None)
+    if search:
+        fields = ", ".join(f"{name}={value!r}" for name, value in search.items())
+        said["spec"] = f"rx.{SearchSpecSpec.__name__}({fields}).to_spec()"
+    if preset is not None:
+        said["preset"] = repr(preset)
+    default = type(controls)()
+    for name, field in (("engines", "engines"), ("validate", "validate_candidates"),
+                        ("check_top", "check_top"), ("formula", "formula"),
+                        ("temperature", "temperature")):
+        value = getattr(controls, field)
+        if value != getattr(default, field):
+            said[name] = repr(value)
+    if limits is not None:
+        said["two_theta_limits"] = repr(limits)
+    return ("result = rx.index_pattern(peaks, data=data, instrument=instrument"
+            + "".join(f", {name}={value}" for name, value in said.items()) + ")")
+
+
 def _plan_as_python(plan: PlanSpec | None, method: tuple) -> str:
     """An expression that gives ``plan``: a preset by its name, any other whole."""
     if plan is None:
@@ -7250,11 +7368,10 @@ def _locate(message: str, text: str) -> dict:
 def _pick_action(report, kind: str, paths: Any = None):
     """The one suggestion ``kind`` (and optionally ``paths``) names.
 
-    ``FitReport.action`` returns the *first* match, which is wrong here: two
-    textured phases emit two ``refine_preferred_orientation`` actions with
-    different ``parameter_paths``, and applying the wrong one would free the wrong
-    phase's March coefficient.  So an ambiguous request is refused and told how to
-    disambiguate rather than resolved by position.
+    ``FitReport.action`` returns the *first* match, which is wrong here: nothing
+    makes a kind unique in the list, and applying the wrong one of two would free
+    another phase's parameters.  So an ambiguous request is refused and told how
+    to disambiguate rather than resolved by position.
     """
     hits = [a for a in report.suggested_actions if a.kind == kind]
     if not hits:
@@ -7349,6 +7466,17 @@ def _export_notes(notes: list) -> list[dict]:
              "where": list(d.where)} for d in notes]
 
 
+def _gsas_title(target: Path) -> str:
+    """The file's name as DESCR, a card's 66 latin-1 columns.
+
+    A name that does not fit leaves the title empty rather than refusing the
+    export over a field the person never set.
+    """
+    title = target.stem
+    fits = len(title) <= 66 and all(ord(c) < 256 and c.isprintable() for c in title)
+    return title if fits else ""
+
+
 def _write_foreign(kind: str, project: Project, target: Path,
                    companion: Path | None, notes: list) -> None:
     """Write the working model as another program's input (WP-2378).
@@ -7400,14 +7528,7 @@ def _write_foreign(kind: str, project: Project, target: Path,
             write_gsas2_instprm(ref.instrument, second, diagnostics=notes,
                                 strict=False)
         else:
-            # the file's name as DESCR, a card's 66 latin-1 columns: a name
-            # that does not fit leaves the title empty rather than refusing
-            # the export over a field the person never set
-            title = target.stem
-            if len(title) > 66 or not all(ord(c) < 256 and c.isprintable()
-                                          for c in title):
-                title = ""
-            write_gsas_exp(ref.structure, main, title=title,
+            write_gsas_exp(ref.structure, main, title=_gsas_title(target),
                            diagnostics=notes)
             write_gsas_prm(ref.instrument, second, diagnostics=notes,
                            strict=False)
@@ -7839,7 +7960,8 @@ def _redeclare_variable(ref, name: str, value: float, lo: float, hi: float) -> l
     # the declaration carries the variable's refine setting, which
     # ``set_vary`` writes (WP-2341), so a fixed one says ``vary=False``
     setting = "" if prm.vary is None else f", vary={prm.vary}"
-    calls.append(f'ref.add_variable("{name}", {value!r}{setting}{bounds})')
+    unit = "" if prm.unit is None else f", unit={json.dumps(prm.unit)}"
+    calls.append(f'ref.add_variable("{name}", {value!r}{setting}{bounds}{unit})')
     if vary != next(r.vary for r in ref.parameters() if r.path == path):
         # a guard: the setting is the declaration's own, so the two agree
         # unless a rule the table holds read it otherwise
@@ -7909,6 +8031,10 @@ def _apply_param_arms(ref, values: dict, vary: dict, hold: dict, limits: dict,
                 ref, limits, restraints, values)
             _edit_on(ref, structure=structure, instrument=instrument,
                      label="limits and restraints edited")
+        # the models it took, which the Console's script repeats it with
+        changed["edited"] = {
+            name: None if model is None else model.model_dump(mode="json")
+            for name, model in (("structure", structure), ("instrument", instrument))}
         changed["limits"] = sorted(limits)
         changed["restraints"] = sorted(restraints)
         for path in limits:

@@ -2,7 +2,7 @@
 
 Layer 1 says *what* is wrong in physical terms (peaks 0.01° low, 5 % weak).
 Layer 2 maps that onto a closed, versioned vocabulary of things a refinement
-can actually do, each with a confidence, the alternatives it could not rule
+can actually do, each with its evidence, the alternatives it could not rule
 out, and a predicted Δχ².  Three rules keep it honest:
 
 1. **The strategy engine holds the veto.**  :func:`apply_strategy_veto` marks
@@ -13,7 +13,7 @@ out, and a predicted Δχ².  Three rules keep it honest:
    the position templates (zero / displacement / cell) and the width templates
    (size / strain — the Williamson-Hall problem) are collinear.  When Layer 1
    says the templates are not separable, the competing actions all appear in
-   ``alternatives`` and confidence is capped.
+   ``alternatives`` and each rationale says so.
 3. **Predict, then verify.**  ``expected_delta_chi2`` comes from a linear
    model and is optimistic by construction; :func:`predict_then_verify`
    actually runs the stage, on a trial of its own, and says whether the
@@ -47,7 +47,6 @@ from ..schemas.instrument import Geometry
 from ..schemas.results import RefinementResult, one_pattern
 from .schemas import (
     MIN_COEF_SIGNIFICANCE,
-    TEXTURE_DELTA_BIC,
     ActionKind,
     ExchangeFinding,
     FreedComparison,
@@ -795,7 +794,7 @@ def _trend_actions(trend: TrendAnalysis,
                    mapping: dict[str, tuple[ActionKind, str]],
                    unit: str, *, wavelength: float | None = None
                    ) -> list[SuggestedAction]:
-    """Turn one trend analysis into actions, capping confidence on ambiguity.
+    """Turn one trend analysis into actions, the best-fitting template first.
 
     ``wavelength`` is used only to add :func:`_size_clause` to the width
     observable's size template; ``None`` (the default, and what a caller with no
@@ -809,19 +808,13 @@ def _trend_actions(trend: TrendAnalysis,
     if not hits:
         return []
 
-    quality = max(0.0, min(1.0, max((t.r2 for t in trend.templates), default=0.0)))
-    best = max(trend.templates, key=lambda t: t.r2).name
-    # importance, not just significance: an observable carrying 2 % of the
-    # misfit cannot be a high-confidence call however many σ it stands at
-    importance = min(1.0, trend.misfit_share / 0.25)
+    r2 = {t.name: t.r2 for t in trend.templates}
+    quality = max(0.0, min(1.0, max(r2.values(), default=0.0)))
+    hits.sort(key=lambda h: -r2[h[0]])
     peers: list[ActionKind] = [h[1] for h in hits]
     actions: list[SuggestedAction] = []
     for name, kind, path, coef, err in hits:
         alternatives = [k for k in peers if k != kind]
-        confidence = (quality * importance
-                      * min(1.0, abs(coef) / (MIN_COEF_SIGNIFICANCE * err) / 2.0))
-        if name != best:
-            confidence *= 0.5      # a runner-up template is not the headline
         rationale = (f"{trend.observable} error follows the {name} template "
                      f"({coef:+.4g} ± {err:.2g} {unit}, R²={quality:.2f}, "
                      f"{trend.misfit_share:.0%} of χ², "
@@ -829,83 +822,13 @@ def _trend_actions(trend: TrendAnalysis,
         rationale += _size_clause(name, coef, wavelength)
         if not trend.separable:
             # collinear over this range: keep every candidate, trust none
-            confidence = min(confidence, 0.3)
-            alternatives = [k for k in peers if k != kind]
             rationale += ("; templates are collinear over the 2θ range measured "
                           f"(|r|={trend.max_template_collinearity:.3f}) — this "
                           "attribution is NOT separable from its alternatives")
         actions.append(SuggestedAction(
-            kind=kind, confidence=round(float(confidence), 3), rationale=rationale,
+            kind=kind, rationale=rationale,
             parameter_paths=[path], alternatives=alternatives))
     return actions
-
-
-def texture_actions(texture, *, harmonic_phases=frozenset()
-                    ) -> list[SuggestedAction]:
-    """Actions from the March-Dollase texture diagnostic (the WP-0307 orphan,
-    claimed by WP-0602).
-
-    Emitted from :attr:`FitReport.texture` entries with ``detected=True`` —
-    in the abstained branch too, because uncorrected texture is a common
-    *cause* of an immature fit (the same reasoning that computes the analysis
-    before the maturity gate).  ``parameter_paths`` names the phase's March
-    coefficient whether or not a ``preferred_orientation`` block is declared:
-    the strategy veto marks the declared-and-planned case, and on an
-    undeclared phase ``predict_then_verify`` runs no trial and says why —
-    the rationale carries the axis and r so the agent knows what block to
-    declare first.  A phase in ``harmonic_phases`` carries a
-    spherical-harmonics texture, which excludes a March-Dollase block
-    (WP-1960), so its rationale names the order instead.  No
-    ``expected_delta_chi2``: the estimate comes from the gated region
-    attribution, and this analysis is per-reflection, not per-region.
-    """
-    from .texture import _R_GRID
-
-    out: list[SuggestedAction] = []
-    for t in texture or []:
-        if not t.detected:
-            continue
-        confidence = min(0.85, float(t.r2))
-        rationale = (f"peak heights of phase {t.phase_index} are wrong the way "
-                     "a March-Dollase texture makes them")
-        if t.best_axis is not None:
-            axis = "with this axis"
-            rationale += (f", along {tuple(t.best_axis)} "
-                          f"(r={t.march_coefficient:.3f}, R²={t.r2:.2f}, "
-                          f"{t.n_reflections_used} reflections)")
-        else:
-            axis = "on each of these axes in turn"
-            confidence = min(confidence, 0.4)
-            alike = [c for c in t.candidates if c.delta_bic < TEXTURE_DELTA_BIC]
-            shown = ", ".join(
-                f"{tuple(c.axis)} " + (
-                    f"no r inside {_R_GRID[0]:g}-{_R_GRID[-1]:g}" if c.march_coefficient is None
-                    else f"r={c.march_coefficient:.3f}") + f" R²={c.r2:.2f}"
-                for c in alike[:3])
-            rationale += (f" ({t.n_reflections_used} reflections), but the pattern does "
-                          f"not say along which axis: {shown}")
-            if len(alike) > 3:
-                rationale += f" and {len(alike) - 3} more fit about as well"
-            rationale += ("; the crystals' habit or cleavage can choose between "
-                          "them, so do not report an axis as measured")
-            if t.phase_index not in harmonic_phases:
-                # the opt-in that needs no single axis, named where the
-                # evidence says one axis does not fit (WP-1944 ruling 2)
-                rationale += ("; a texture with no single fibre axis takes "
-                              "Phase.texture = SphericalHarmonicTexture(order=4) "
-                              "instead")
-        if t.phase_index in harmonic_phases:
-            rationale += ("; the phase carries a spherical-harmonics texture, "
-                          "which excludes a preferred_orientation block, so "
-                          "raise its order rather than adding one")
-        else:
-            rationale += ("; if the phase declares no preferred_orientation "
-                          f"block, add one {axis} before freeing r")
-        out.append(SuggestedAction(
-            kind="refine_preferred_orientation",
-            confidence=round(confidence, 3), rationale=rationale,
-            parameter_paths=[f"phases.{t.phase_index}.preferred_orientation.r"]))
-    return out
 
 
 def _floored_width_kinds(trend: TrendAnalysis,
@@ -931,20 +854,17 @@ def _instrument_width_action(trend: TrendAnalysis,
     The paths are :data:`_INSTRUMENT_WIDTH_PATHS` — the Gaussian half only,
     for the reason on that constant.
 
-    Confidence is half the leading sample action's — the same runner-up
-    discount ``_trend_actions`` applies — for a protocol reason: instrument
+    It is listed after the sample actions for a protocol reason: instrument
     widths belong to a calibration standard (``instrument_calibrate``), so on an
     unknown the sample terms are the first reading, and this is the one to
     reach for when they leave the trend standing.
 
     ``floored`` names the peers :func:`suggest_actions` leaves out because
-    their widths are at their lower bound already.  They still set the
-    confidence, and with none of the rest left the text does not send the
-    reader to them.
+    their widths are at their lower bound already.  With none of the rest
+    left the text does not send the reader to them.
     """
     if not peers:
         return []
-    top = max(peers, key=lambda a: a.confidence)
     rest = [a for a in peers if a.kind not in floored]
     if rest:
         advice = ("Instrument widths belong to a "
@@ -960,7 +880,6 @@ def _instrument_width_action(trend: TrendAnalysis,
         peer.alternatives = list(peer.alternatives) + ["refine_profile_widths"]
     return [SuggestedAction(
         kind="refine_profile_widths",
-        confidence=round(0.5 * top.confidence, 3),
         rationale=(
             f"the same width trend read from the instrument side "
             f"({trend.misfit_share:.0%} of χ²): the Gaussian polynomial "
@@ -982,6 +901,11 @@ def suggest_actions(attributions: list[RegionAttribution],
                     fixed_by_mode: Collection[str] = ()
                     ) -> list[SuggestedAction]:
     """Build the typed action list from Layers 0-1.
+
+    The actions of a trend come first, by the share of χ² the trend carries
+    (:attr:`~.schemas.TrendAnalysis.misfit_share`), and within one trend by how
+    well each shape fits it.  Axial asymmetry follows them: its evidence is a
+    count of low-angle regions, which has no such share.
 
     ``geometry`` picks the position-action map (:data:`_POSITION_ACTIONS_BY_
     GEOMETRY`); ``None`` keeps the Bragg-Brentano one every caller got before
@@ -1019,15 +943,16 @@ def suggest_actions(attributions: list[RegionAttribution],
     moves nothing, so its action is not emitted and no alternative names it.
     The intensity trend stays on the report (WP-2004).
     """
-    actions: list[SuggestedAction] = []
+    by_trend: list[tuple[float, list[SuggestedAction]]] = []
     by_obs = {t.observable: t for t in trends}
     position_actions = _POSITION_ACTIONS_BY_GEOMETRY.get(geometry or "",
                                                          _POSITION_ACTIONS)
 
     if "position" in by_obs:
-        actions += _trend_actions(by_obs["position"], position_actions, "deg")
+        moved = _trend_actions(by_obs["position"], position_actions, "deg")
+        by_trend.append((by_obs["position"].misfit_share, moved))
         if capillary_offsets_held:
-            for action in actions:
+            for action in moved:
                 if action.kind in ("refine_capillary_offset_along_beam",
                                    "refine_capillary_offset_across_beam"):
                     action.rationale += (
@@ -1042,41 +967,43 @@ def suggest_actions(attributions: list[RegionAttribution],
         for action in width_actions:
             action.alternatives = [k for k in action.alternatives
                                    if k not in floored]
-        actions += [a for a in width_actions if a.kind not in floored]
+        by_trend.append((by_obs["width"].misfit_share,
+                         [a for a in width_actions if a.kind not in floored]))
 
     # intensity trend vs sin²θ/λ² is the ADP signature; its constant term is
     # a scale error
     intensity = by_obs.get("intensity")
     if intensity is not None and intensity.templates:
-        importance = min(1.0, intensity.misfit_share / 0.25)
-        best = max(intensity.templates, key=lambda t: t.r2).name
-        quality = max(0.0, min(1.0, max(t.r2 for t in intensity.templates)))
-
-        def _conf(name: str) -> float:
-            c = quality * importance
-            return round(float(c if name == best else 0.5 * c), 3)
-
+        r2 = {t.name: t.r2 for t in intensity.templates}
+        found: list[tuple[float, SuggestedAction]] = []
         fixed = {f"refine_{name}" for name in fixed_by_mode}
         adp = _significant(intensity.templates, "sin2_over_lambda2")
         if adp is not None and "refine_biso" not in fixed:
-            actions.append(SuggestedAction(
-                kind="refine_biso", confidence=_conf("sin2_over_lambda2"),
+            # Å²: a dimensionless relative error over sin²θ/λ² in Å⁻².  With
+            # I ∝ exp(−2B·sin²θ/λ²) it is twice the model's excess in Biso
+            found.append((r2["sin2_over_lambda2"], SuggestedAction(
+                kind="refine_biso",
                 rationale=(f"relative intensity error trends with sin²θ/λ² "
-                           f"({adp[0]:+.3g} ± {adp[1]:.2g} Å⁻²·rel, "
+                           f"({adp[0]:+.3g} ± {adp[1]:.2g} Å², "
                            f"{intensity.misfit_share:.0%} of χ²) — the atomic "
                            "displacement-parameter signature"),
                 parameter_paths=["phases.*.atoms.*.biso"],
                 alternatives=[k for k in ("increase_background_flexibility",
-                                          "refine_scale") if k not in fixed]))
+                                          "refine_scale") if k not in fixed])))
         const = _significant(intensity.templates, "constant")
         if const is not None and "refine_scale" not in fixed:
-            actions.append(SuggestedAction(
-                kind="refine_scale", confidence=_conf("constant"),
+            found.append((r2["constant"], SuggestedAction(
+                kind="refine_scale",
                 rationale=(f"intensities are uniformly {const[0]:+.1%} off across "
                            f"the pattern ({intensity.misfit_share:.0%} of χ²) — "
                            "an angle-independent scale error"),
                 parameter_paths=["phases.*.scale"],
-                alternatives=[k for k in ("refine_biso",) if k not in fixed]))
+                alternatives=[k for k in ("refine_biso",) if k not in fixed])))
+        found.sort(key=lambda row: -row[0])
+        by_trend.append((intensity.misfit_share, [a for _, a in found]))
+
+    by_trend.sort(key=lambda row: -row[0])
+    actions = [a for _, group in by_trend for a in group]
 
     # asymmetry: a significant coefficient in the low-angle regions
     low = [a for a in attributions if a.gates_passed and a.mean_two_theta < 40.0]
@@ -1094,7 +1021,7 @@ def suggest_actions(attributions: list[RegionAttribution],
                 "and run it again, since the widths and positions fitted "
                 "without it have absorbed part of it")
         actions.append(SuggestedAction(
-            kind="refine_axial_asymmetry", confidence=0.5,
+            kind="refine_axial_asymmetry",
             rationale=rationale,
             # S/L alone: the FCJ weight is symmetric under S/L <-> H/L, so
             # freeing both reaches one of two mirrored minima (WP-2012).  The
@@ -1104,7 +1031,6 @@ def suggest_actions(attributions: list[RegionAttribution],
             two_theta_range=(min(a.two_theta_lo for a in low),
                              max(a.two_theta_hi for a in low))))
 
-    actions.sort(key=lambda a: -a.confidence)
     return actions
 
 
@@ -1196,8 +1122,8 @@ def _veto_by_rows(actions: list[SuggestedAction], plan, table, *,
                   ) -> list[SuggestedAction]:
     """:func:`apply_strategy_veto`, asked of the fit's rows and not of globs.
 
-    A glob names rows the model may not have (``preferred_orientation.r`` on a
-    phase with no block) and rows the caller fixed, and no plan refines either.
+    A glob names rows the model may not have and rows the caller fixed, and no
+    plan refines either.
     So an action is "already refined" only where every row it could move was
     refined.  ``table`` is a :class:`~rietx.params.vector.ParameterTable` of the
     models the report reads, ``free_paths`` what the fit left free, a hold of

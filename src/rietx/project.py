@@ -387,6 +387,7 @@ class Project:
             ref_doc.options["scan"] = chosen_scan
         if ref_doc.reader == "fullprof_ins0" and ref_doc.has_sigma:
             _adopt_ins0_exclusions(doc, ref_doc, data)
+        data.diagnostics = notes = _as_saved(doc, ref_doc, data, notes)
         data.excluded_regions = [tuple(r) for r in doc.excluded_regions]
 
         history_path = root / doc.history_file
@@ -833,6 +834,34 @@ def _adopt_ins0_exclusions(doc: ProjectDoc, ref: DataRef, data: PatternData) -> 
         doc.excluded_regions = have + [r for r in data.excluded_regions
                                        if tuple(r) not in have]
     ref.has_sigma = False
+
+
+def _as_saved(doc: ProjectDoc, ref: DataRef, data: PatternData,
+              notes: list[Diagnostic]) -> list[Diagnostic]:
+    """The reader's notes, corrected where this project fits points the pdCIF
+    reader now leaves out (WP-2006).
+
+    A project keeps its own regions, so one saved before the reader read an
+    empty weight as such a mark, or one whose user took the region away, still
+    fits those points.  The reader's note says they were excluded, so it then
+    says that this project has them, and gives the call that leaves them out.
+    """
+    if ref.reader != "pdcif" or not data.excluded_regions:
+        return notes
+    have = [tuple(r) for r in doc.excluded_regions]
+    # a region counts as lacking where the next fit would still use a point in it
+    fits = fitted_mask(data.model_copy(update={"excluded_regions": have}),
+                       doc.two_theta_limits)
+    x = data.x()
+    lacks = [(lo, hi) for lo, hi in data.excluded_regions
+             if (fits & (x >= lo) & (x <= hi)).any()]
+    if not lacks:
+        return notes
+    more = (f" This project was saved without {len(lacks)} of these regions, so its "
+            f"fits use those points. "
+            f"project.set_excluded_regions({have + lacks}) leaves them out.")
+    return [note.model_copy(update={"message": note.message + more})
+            if note.code == "PATTERN_ZERO_WEIGHT_EXCLUDED" else note for note in notes]
 
 
 def _reader_options(ref: DataRef) -> dict[str, str]:
