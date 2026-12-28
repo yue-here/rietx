@@ -79,6 +79,7 @@ names hard dependencies, and *soft* marks a preferred order.
 | [2419](2419-one-set-of-rules-for-every-figure-function.md) | One set of rules for every figure function | 2026-12-24 | P3 | [Unscheduled](#unscheduled-render-what-the-fit-already-knows) |
 | [2425](2425-a-stated-fact-is-not-contradicted.md) | A fact the file or the call states is not contradicted in silence | 2026-12-26 | P2 | [Unscheduled](#unscheduled-the-specimen-is-not-an-angle-and-the-neutron-follow-through) |
 | [2427](2427-a-meaning-beside-the-other-fields.md) | A meaning beside each field of the other models | 2026-12-28 | P3 | [Unscheduled](#unscheduled-the-repo-s-own-process) |
+| [2431](2431-the-background-graph-keeps-up-with-the-mouse.md) | The Background graph keeps up with the mouse, and zooms | 2026-12-28 | P2 | [gui-overhaul](#gui-overhaul) |
 
 ## Next, by priority
 
@@ -571,6 +572,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2399](2399-the-space-group-dialogs-filters.md) | The space-group dialog filters by crystal system and centring | ✅ 2026-12-20 | — | — |
 | [2406](2406-make-current-and-undo-redraw-the-fit-they-land-on.md) | Make current and ⌘Z redraw the fit they land on | ✅ 2026-12-22 | — | — |
 | [2411](2411-a-series-graphs-get-the-width-they-need.md) | A series' graphs get the width they need, watched or not | ✅ 2026-12-28 | — | — ([2410](2410-icons-and-one-tooltip-for-the-window.md) soft) |
+| [2431](2431-the-background-graph-keeps-up-with-the-mouse.md) | The Background graph keeps up with the mouse, and zooms | 🔄 2026-12-28 | P2 | — |
 
 ## <a id="series"></a>series — a series a scientist can predict and drive
 

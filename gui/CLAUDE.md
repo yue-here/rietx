@@ -300,9 +300,10 @@ Each was found in a browser, and jsdom cannot see it.
   move (`WindowUndo.moved`): ⌘Z checks out the node it left, across a run or a merge too
   (`next/undo.ts:forward`), and past the list walks first parents from the head
   (`next/undo.ts:stepBack`). A move History makes is marked `jump` and not taken back
-  (the maintainer's ruling (b), 2026-12-17, WP-2378). A press during a step is queued
-  (`presses`), a held key's repeat is not (WP-2406). A text field and the Text editor
-  keep their own.
+  (the maintainer's ruling (b), 2026-12-17, WP-2378). A press waits its turn on
+  `next/edits.ts` behind every edit and step on its way, so it takes back the edit it
+  follows; a held key's repeat does not wait (WP-2431, WP-2406). A route that edits joins
+  `EDITS` there. A text field and the Text editor keep their own.
 - **A panel notes the edits it sent, and an Apply that lands drops only those still as sent**
   (WP-2378, `lib/pending.ts`): people type while a request is on its way. What sends an edit
   or moves the head waits on `busy`, which covers a run's request too.
