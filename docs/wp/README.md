@@ -76,7 +76,7 @@ names hard dependencies, and *soft* marks a preferred order.
 | [2385](2385-the-dev-workflow-on-a-windows-desktop.md) | The development workflow on a Windows desktop | 2026-12-22 | — | [Unscheduled](#unscheduled-the-repo-s-own-process) |
 | [2394](2394-the-hdf5-readers-follow-ups.md) | The NeXus/HDF5 reader's follow-ups: one group of several, a rate's σ, metadata, the legacy axis, a raw run refused | 2026-12-26 | P3 | [Unscheduled](#unscheduled-one-file-many-patterns) |
 | [2411](2411-a-series-graphs-get-the-width-they-need.md) | A series' graphs get the width they need, watched or not | 2026-12-28 | P3 | [gui-overhaul](#gui-overhaul) |
-| [2413](2413-the-merge-path-at-agent-volume.md) | The merge path at agent volume | 2026-12-22 | P2 | [Unscheduled](#unscheduled) |
+| [2413](2413-the-merge-path-at-agent-volume.md) | The merge path at agent volume | 2026-12-28 | P2 | [Unscheduled](#unscheduled) |
 | [2417](2417-history-in-the-right-panel-and-an-offer-accepted-after-all.md) | History in the right-hand panel, and an offer accepted after all | 2026-12-23 | — | [agent-access](#agent-access) |
 | [2418](2418-a-collapsed-split-pair-is-halved-at-the-next-call.md) | A collapsed split pair is halved again at the next call | 2026-12-28 | P3 | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
 | [2419](2419-one-set-of-rules-for-every-figure-function.md) | One set of rules for every figure function | 2026-12-24 | P3 | [Unscheduled](#unscheduled-render-what-the-fit-already-knows) |
@@ -612,7 +612,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2335](2335-a-vary-flag-set-before-a-fit-says-what-the-plan-did.md) | A vary flag set before a fit says what the plan did with it | ⬜ | P4 | — |
 | [2341](2341-a-parameter-is-refined-fixed-or-left-to-the-plan.md) | A parameter is refined, fixed or left to the plan, and the model says which | 🔄 2026-12-23 | P2 | — |
 | [2365](2365-a-loaded-calibration-holds-every-term.md) | A loaded calibration holds every term it carries | ✅ 2026-12-09 | — | — |
-| [2413](2413-the-merge-path-at-agent-volume.md) | The merge path at agent volume | 🔄 2026-12-22 | P2 | — |
+| [2413](2413-the-merge-path-at-agent-volume.md) | The merge path at agent volume | 🔄 2026-12-28 | P2 | — |
 
 ### <a id="unscheduled-coming-from-another-code"></a>Coming from another code
 
