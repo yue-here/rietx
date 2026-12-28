@@ -164,7 +164,7 @@ disagree.
   `top_correlations`, and gives their determined quadrature sum. So that report has to keep
   its pair, and not every pair with two absent esds may be blanked. How is Mike's call.
   *Done 2026-12-28.* The solve reads it against its own whole matrix (`LSQOutcome.resolved`). A pair with
-  no esd on either side is `None` on the result (`staged.quoted_correlation`). A pair holding a moment
+  no esd on one side is `None` on the result (`staged.quoted_correlation`). A pair holding a moment
   keeps its number until Mike rules.
 - [x] **ρ is `None` where its parameter's esd is withheld**: a cell put back after the last
   solve (`StageResult.cell_reset`), and a Stephens coefficient whose esd a floor sets
@@ -226,9 +226,9 @@ disagree.
     esd a floor sets.
   - **A Pawley fit is resolved against its intensities.** The solve does it, because only the solve holds the
     intensity columns, and it reuses the covariance's eigendecomposition. A blocked joint fit takes the
-    Schur form at the second cut (`blocked.resolved_inverse`). The cut counts the parameters alone.
+    Schur form at the second cut (`blocked.resolved_inverse`), and a rigid body's turn carries it. The cut counts the parameters alone.
     An intensity's column is exact, so it carries no difference error.
-  - **A pair with no esd on either side is `None`** in the matrix and in `top_correlations`
+  - **A parameter with no esd has no ρ** in the matrix and in `top_correlations`
     (`staged.quoted_correlation`). The guards still read the number, so `FLAT_DIRECTION` goes on naming an exact pair.
   - The export's refusal, `reference/exports.md` and the comment in `test_joint_report.py` say what is true.
 
@@ -254,6 +254,36 @@ disagree.
   step, so W's column is off by 7e-5 where the cut assumes 1e-6. The eigenvalue falls with W's step alone:
   115 times the cut as shipped, 25 at 3e-9, 2.8 at 1e-9, 0.31 at 3e-10. A different mechanism from the tasks
   here, and its two direct fixes move fitted numbers, so it is a task.
+
+  *The margin of the cut under Pawley.* On the closing solve of the eight comparison standards the flat triple
+  reads 0.09 times the cut on brucite, 0.40 on corundum, 0.11 on fluorite and 402 on zincite. The next
+  direction of any standard is over 8e5 times. FAP, NAC, SRM 660c and the LaB6 capillary have no flat direction.
+
+  *Review* (`/code-review high --fix`), three findings, all taken. The blocked layout judged a flat direction
+  through a shared column by a larger eigenvalue than the dense layout, so it kept numbers the dense one
+  blanked. A failed eigensolver handed back the unresolved matrix without a word, and it now raises. A rigid
+  body beside a Pawley phase dropped the reading when its commit turned the body.
+
+  *Calls settled by Claude*, each checked blind with the pick withheld; all four picks agree.
+  - The cut counts the parameters alone, on the arithmetic above. The alternative counts the intensities too.
+  - A pair that shares a discarded direction is `None` on the result while the guards keep the number, on this
+    WP's non-goal of leaving what `HIGH_CORRELATION` fires on. The alternative blanks it for the guards too.
+    `FLAT_DIRECTION` would then give way to `COVARIANCE_DIRECTION_DISCARDED` or not as rounding decides.
+  - A pair holding a moment is left as it was, because the magnetic path is Mike's.
+  - Zincite is filed and not fixed, on Rule 5. The alternative raises the cut for one standard.
+
+  *Proposal, not built* (from the blind check). `FLAT_DIRECTION` and `HIGH_CORRELATION` still print a signed ρ
+  for a pair with no esd, and for two identical phases' scales the sign is wrong (+1.000). The row could name
+  the two and print no number.
+
+  *Generality.* GENERALITY
+
+  *Gotchas.* A cold read of `top_correlations` finds no pair of a parameter without an esd, bar one with a moment.
+  A consumer that looks for a degenerate pair there reads `FLAT_DIRECTION` or the covariance instead.
+
+  *Next.* 1. Mike's answer on moment pairs decides whether the exception goes. 2. Zincite's width column is best
+  taken with WP-1955's record of PR #2397 open, since a fix there moves fitted numbers and needs Yue.
+  3. The strain-surface band waits on Yue's eye.
 
 - **2026-12-28** — the correlation matrix is on `main` (PR #1475 by mustachefeeling, merged as
   `6bf2962559`). A finished fit now carries how strongly each pair of its refined parameters moved
