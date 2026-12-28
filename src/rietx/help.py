@@ -2757,11 +2757,11 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         title="Element not in the file's chemical formula",
         description=(
             "The file has no element column, so each element was read off its atom label. "
-            "The file's chemical formula does not have the elements named here. The usual "
-            "cause is a label that also spells another element: a hydroxyl hydrogen "
+            "The file's chemical formula does not have the elements named here. A "
+            "label can also spell another element: the hydrogen of an OH group "
             "labelled Ho1 reads as holmium. The atom keeps the element that was read, and "
-            "the calculated intensities use it. A dopant that the formula leaves out gives "
-            "the same message, and then the element is right."
+            "the calculated intensities use it. A minor element that the formula "
+            "leaves out gives the same message, and then the element is right."
         ),
     ),
     "CIF_SPECIES_UNREAD": HelpEntry(

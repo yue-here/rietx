@@ -79,8 +79,8 @@ A file with no `_atom_site_type_symbol` has its species read off the atom labels
 Where no element can be read, as for the labels `Ow1`, `Wat1` and `M1`, the label is kept as the species, and [`CIF_SPECIES_UNREAD`](diagnostics-structures.md#cif_species_unread) lists each such atom with the assignment that names its element.
 A pattern cannot be calculated from the phase until every one is named.
 An element read off a label is compared with the file's `_chemical_formula_sum`, and [`CIF_SPECIES_NOT_IN_FORMULA`](diagnostics-structures.md#cif_species_not_in_formula) names an element the formula does not have.
-A hydroxyl hydrogen labelled `Ho1` reads as holmium, for example.
-The atom keeps the element that was read, because a formula can also leave out a dopant.
+The hydrogen of an OH group labelled `Ho1` reads as holmium, for example.
+The atom keeps the element that was read, because a formula can also leave out a minor element.
 
 Each atom of a phase needs its own label, because restraints, rigid bodies and a series find an atom by its label.
 A site label the file states twice is renamed for every repeat after the first (`O1` to `O1_2`), and reported as [`ATOM_LABELS_RENAMED`](diagnostics-structures.md#atom_labels_renamed).
