@@ -89,14 +89,18 @@ def _held_background(ref: Refinement, plan: RefinementPlan) -> list[str]:
 
     The curve is ``instrument.background`` and every declared hump, since the
     result draws both as one; a declared peak is no part of it.  A variable the
-    curve is tied to counts, being what moves.
+    curve is tied to counts, being what moves.  So does a row a later stage's
+    ``turn_off`` fixes: left out, the answer's fit would refine it unpenalised.
     """
     curve = ("instrument.background.", *(
         f"instrument.extra_components.{i}."
         for i, c in enumerate(ref.instrument.extra_components)
         if COMPONENT_AGGREGATE[c.kind] == "background"))
-    reach = ref._table_for(ref.structure).entry_reach()
-    held = sorted(p for p in ref._plan_frees(plan)
+    table = ref._table_for(ref.structure)
+    reach = table.entry_reach()
+    freed = {*table.would_free(plan._stage_globs()),
+             *table.would_free(table.paths_with_setting(True))}
+    held = sorted(p for p in freed
                   if any(q.startswith(curve) for q in (p, *reach.get(p, ()))))
     if not held:
         raise ValueError(
@@ -172,10 +176,18 @@ def fit_under_penalty(ref: Refinement, data: PatternData, weight: float, *,
         except RefinementCancelled as exc:
             exc.node_id = ref._head_id      # past the step that gives the settings back
             raise
+        ref._penalty_stages = [*free.stages, *penalised.stages]
         result.pawley_intensity_penalty = PawleyIntensityPenalty(
             weight=weight, chi2_free=chi2, penalised_status=penalised.status,
             held=held)
+        if recorder is not None:
+            recorder.write_summary(result)
         return result
+    except RefinementCancelled:
+        # the two fits on copies emit no ``fit_end`` for the recorder to read it off
+        if recorder is not None:
+            recorder.close("cancelled")
+        raise
     except BaseException:
         if recorder is not None:
             recorder.close("failed")

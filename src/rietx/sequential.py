@@ -260,7 +260,7 @@ from .schemas.history import ReflectionState
 from .schemas.instrument import Instrument
 from .schemas.pattern import PatternData, fit_window, require_two_theta
 from .schemas.plan import CLOSING_WINDOW_TOL, PlanSpec
-from .schemas.results import RefinementResult
+from .schemas.results import RefinementResult, StageResult
 from .schemas.sequential import (
     DirectionCost,
     DirectionGap,
@@ -618,13 +618,13 @@ def _first_rung_budget(accepted_first: list[int],
     return int(factor * max(accepted_first))
 
 
-def _stage_peak(result: RefinementResult) -> int:
+def _stage_peak(result: RefinementResult, also: Sequence[StageResult] = ()) -> int:
     """The evaluations of ``result``'s dearest stage, the closing one included.
 
     The quantity :func:`_first_rung_budget` samples and :func:`_bounded_plan`
-    caps (WP-2003, batch C3).
+    caps (WP-2003, batch C3).  ``also`` as in :func:`_cut_by_bound`.
     """
-    return max((s.n_iterations for s in result.stages), default=0)
+    return max((s.n_iterations for s in (*also, *result.stages)), default=0)
 
 
 def _bounded_plan(plan: "RefinementPlan | _FlagPlan", budget_nfev: int | None
@@ -654,7 +654,8 @@ def _bounded_plan(plan: "RefinementPlan | _FlagPlan", budget_nfev: int | None
 
 
 def _cut_by_bound(result: RefinementResult, plan: "RefinementPlan | _FlagPlan",
-                  bounded: "RefinementPlan | _FlagPlan") -> bool:
+                  bounded: "RefinementPlan | _FlagPlan",
+                  also: Sequence[StageResult] = ()) -> bool:
     """Did the first-rung bound stop any stage of ``result`` (WP-2003, C3)?
 
     Read off the rung's **own stages**, never ``result.status``: that is the
@@ -665,17 +666,19 @@ def _cut_by_bound(result: RefinementResult, plan: "RefinementPlan | _FlagPlan",
     chain; WP-2003's clash X1).  A stage counts only where the bound lowered
     its ``max_iter`` (the closing stage with the last declared one), since a
     stage that ran out of the *plan's* own budget is no truncation of this
-    ladder's.
+    ladder's.  ``also`` is the stages of the rung's fits whose result is not
+    returned, the two that find a ``pawley_intensity_penalty`` background.
     """
+    stages = [*also, *result.stages]
     if bounded is plan:
         return False
     if isinstance(plan, _FlagPlan):       # the bound lowered every stage's cap
-        return any(s.status == "max_iter" for s in result.stages)
+        return any(s.status == "max_iter" for s in stages)
     capped = {new.name for new, old in zip(bounded.stages, plan.stages, strict=True)
               if new.max_iter < old.max_iter}
     if bounded.stages and bounded.stages[-1].name in capped:
         capped.add(CLOSING_STAGE_NAME)
-    return any(s.status == "max_iter" and s.name in capped for s in result.stages)
+    return any(s.status == "max_iter" and s.name in capped for s in stages)
 
 
 def _rung_stamp(rung: str, *, escalation: bool) -> dict[str, Any]:
@@ -2679,13 +2682,14 @@ class SequentialRefinement:
                     continue
                 spent = sum(s.n_iterations for s in result.stages)
                 truncated = (not tried and budget is not None
-                             and _cut_by_bound(result, unbounded_plan, rung_plan))
+                             and _cut_by_bound(result, unbounded_plan, rung_plan,
+                                               ref._penalty_stages))
                 bound_hit = bound_hit or truncated
                 if warm and not tried:
                     gof_ratio = _gof_over_seed(result, previous_gof)
                 tried.append(rung)
                 rwp_of[rung] = result.statistics.rwp
-                rung_peak.append(_stage_peak(result))
+                rung_peak.append(_stage_peak(result, ref._penalty_stages))
                 iterations += spent
                 if _prefer(result, truncated, best, best_truncated, data):
                     best, best_ref, best_rung = result, ref, rung
@@ -2876,7 +2880,8 @@ class SequentialRefinement:
                 # bounds (_first_rung_budget).
                 if (warm and len(tried) == 1 and rung_peak
                         and not best_truncated and best.status == "converged"
-                        and all(s.status == "converged" for s in best.stages)):
+                        and all(s.status == "converged"
+                                for s in (*best_ref._penalty_stages, *best.stages))):
                     accepted_first.append(rung_peak[0])
             record = runs.recorder_of(stream) if publish else None
             if record is not None:

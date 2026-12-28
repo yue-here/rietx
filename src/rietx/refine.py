@@ -4357,6 +4357,11 @@ class Refinement:
         #: held for it while the answer is fitted, which ``HOLD_BLOCKED_PLAN`` skips
         self._pawley_penalty: dict[str, float] = {}
         self._held_by_penalty: frozenset[str] = frozenset()
+        #: on a :meth:`_trial`, the rows the answer it is read against held that
+        #: way, which :meth:`_run_refit` holds too; and the stages of the two
+        #: fits that found them, which a series' first-rung bound also caps
+        self._answer_held_by_penalty: tuple[str, ...] = ()
+        self._penalty_stages: list[StageResult] = []
         self._sigma_from_file: bool | None = None
         #: ``None`` before any fit, and at a step that does not record them
         self._excluded_regions: list[tuple[float, float]] | None = None
@@ -5167,6 +5172,9 @@ class Refinement:
         ref._auto_intervals = False
         ref._auto_support = False
         ref._answer_sigma = self._fitted_sigma()
+        penalty = getattr(self.result_, "pawley_intensity_penalty", None)
+        ref._answer_held_by_penalty = (self._answer_held_by_penalty if penalty is None
+                                       else tuple(penalty.held))
         if on_fit_windows:
             ref._answer_windows = (self._model if self._answer_windows is None
                                    else self._answer_windows)
@@ -5197,7 +5205,13 @@ class Refinement:
         fit's own stop, or on χ² where the trial carries a ``_profile_stop``
         (WP-2017).  ``telemetry=False``: the package discards the result,
         and a recorder would write a run directory per refit (WP-1403).
+
+        A background ``pawley_intensity_penalty`` held is held here too, whatever
+        its setting says since, except a row ``turn_on`` asks for (WP-2368).
         """
+        turn_on = list(turn_on)
+        self._pin(p for p in self._answer_held_by_penalty
+                  if not any(fnmatch.fnmatchcase(p, g) for g in turn_on))
         settings = dict(self._plan_settings)
         if to_minimum:
             settings["shift_over_esd_tol"] = None

@@ -6066,12 +6066,14 @@ class CompiledModel:
         on = np.ones(pb.n, dtype=bool)
         on[pb.off_data] = False
         q = np.bincount(pb.refl_col, weights=pb.share ** 2, minlength=pb.n)
-        x0 = self.pawley_x0()
-        # nothing measured, read as the group rows read it: no I₀ to scale by
-        if not np.any(x0[on] > LEBAIL_INTENSITY_FLOOR):
-            return
+        # nothing measured, read as the group rows read it: no I₀ to scale by.  A
+        # given sum is its own scale, whatever this stage starts from
         if total is None:
+            if not np.any(self.pawley_x0()[on] > LEBAIL_INTENSITY_FLOOR):
+                return
             total = self.pawley_intensity_sum()
+        elif not total > 0.0:
+            return
         cols = np.flatnonzero(on).astype(np.intp)
         pb.penalty_cols = cols
         pb.penalty_scale = np.sqrt(weight / total * q[cols])

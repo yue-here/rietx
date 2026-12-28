@@ -9,6 +9,7 @@ settings come back.  The penalty's rows are ``test_pawley_intensity_penalty.py``
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import numpy as np
@@ -200,6 +201,26 @@ def test_the_whole_curve_is_held_and_a_variable_that_moves_it(pattern):
     assert "instrument.extra_components.1.area" in {p.path for p in res.parameters}
 
 
+def test_a_background_row_a_later_stage_fixes_is_held_too(pattern):
+    """Left out, the answer's own first stage would refine it with no penalty."""
+    plan = rx.RefinementPlan(stages=[
+        rx.Stage("background", ["instrument.background.*"]),
+        rx.Stage("cell", ["phases.0.cell.a"], turn_off=[BKG[2]])])
+    _, res = _fit(pattern, W, plan=plan)
+    assert res.pawley_intensity_penalty.held == BKG
+    assert not any(set(s.freed) & set(BKG) for s in res.stages)
+
+
+def test_a_first_fit_with_no_intensity_at_all_sets_no_scale(pattern):
+    """Noise alone over a short range can leave every intensity on zero."""
+    tt = np.asarray(pattern.two_theta)
+    noise = np.random.default_rng(3).poisson(200, len(tt)).astype(float)
+    flat = pattern.model_copy(update={"intensity": list(noise), "sigma": None})
+    _, res = _fit(flat, W, plan=rx.RefinementPlan(stages=PLAN.stages[:1]),
+                  two_theta_limits=(tt[0], 14.0))
+    assert res.status == "converged"
+
+
 @pytest.mark.parametrize("at", ["first", "penalised"])
 def test_a_stop_while_the_background_is_sought_changes_nothing(pattern, monkeypatch, at):
     token = CancelToken()
@@ -237,6 +258,26 @@ def test_one_run_and_the_answers_events_alone(pattern, tmp_path, monkeypatch):
     starts = [e["data"]["stage"] for e in seen if e["kind"] == "stage_start"]
     assert starts == ["background", "cell and widths"]
     assert len([p for p in tmp_path.rglob("meta.json")]) == 1
+    assert len([p for p in tmp_path.rglob("summary.txt")]) == 1
+
+
+@pytest.mark.parametrize("at", ["first", "penalised"])
+def test_a_run_stopped_while_the_background_is_sought_is_recorded_as_cancelled(
+        pattern, tmp_path, monkeypatch, at):
+    monkeypatch.setenv("RIETX_TELEMETRY", "1")
+    token = CancelToken()
+    real = pawley_penalty._preparatory
+
+    def stop(*args):
+        if args[6] == at:
+            token.cancel()
+        return real(*args)
+
+    monkeypatch.setattr(pawley_penalty, "_preparatory", stop)
+    with pytest.raises(RefinementCancelled):
+        _fit(pattern, W, cancel=token, telemetry=str(tmp_path))
+    status, = tmp_path.rglob("status.json")
+    assert json.loads(status.read_text(encoding="utf-8"))["state"] == "cancelled"
 
 
 def test_a_project_and_a_series_take_it(pattern, tmp_path):
@@ -255,3 +296,36 @@ def test_a_project_and_a_series_take_it(pattern, tmp_path):
                         pawley_intensity_penalty=W)
     assert len(series.entries) == 2
     assert [r.pawley_intensity_penalty.weight for r in runner.results_] == [W, W]
+
+
+def test_a_refit_read_against_the_answer_holds_the_same_background(pattern):
+    """The setting is back to refine by then, and the refit would free the curve."""
+    def flags(ref):
+        ref.set_vary(["instrument.background.*", "phases.0.cell.a"], True)
+
+    ref, res = _fit(pattern, 3.0, setup=flags, plan=None)
+    trial = ref._trial(record=False)
+    refit = trial._run_refit(pattern, "refit")
+    assert refit.statistics.n_free_parameters == res.statistics.n_free_parameters
+    assert not {p.path for p in refit.parameters} & set(BKG)
+    # a refit that asks for a held row still gets it
+    freed = ref._trial(record=False)._run_refit(pattern, "free", [BKG[0]])
+    assert {p.path for p in freed.parameters} & set(BKG) == {BKG[0]}
+    # and the caller's next fit without the penalty holds nothing
+    again = ref.fit(pattern, mode="pawley", telemetry=False)
+    assert set(BKG) <= {p.path for p in again.parameters}
+    assert ref._trial(record=False)._answer_held_by_penalty == ()
+
+
+def test_a_series_bound_that_cuts_the_penalised_fit_escalates(pattern):
+    """The answer's own stages converge there, so they alone would hide the cut."""
+    tt = np.asarray(pattern.two_theta)
+    rng = np.random.default_rng(0)
+    hump = 20 * np.exp(-((tt - tt.mean()) / 8) ** 2)
+    patterns = [pattern.model_copy(update={"sigma": None, "intensity": list(
+        rng.poisson(np.maximum(np.asarray(pattern.intensity) + (k == 5) * hump, 1))
+        .astype(float))}) for k in range(6)]
+    series = rx.SequentialRefinement(*perturbed_models(), history=False).fit(
+        patterns, mode="pawley", plan=PLAN, telemetry=False,
+        pawley_intensity_penalty=3.0, first_rung_factor=0.3)
+    assert series.entries[-1].rungs_tried[:2] == ["warm", "warm_staged"]
