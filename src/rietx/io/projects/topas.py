@@ -4410,6 +4410,17 @@ def read_topas_inp(path: str | Path, *,
                    diagnostics: list[Diagnostic] | None = None) -> TopasModel:
     """Parse a ``.inp``. Raises :class:`TopasInpError` naming the file and line.
 
+    Parameters
+    ----------
+    path
+        The ``.inp`` file.
+    diagnostics
+        A list that gains a :class:`Diagnostic` for each spelling the read translated
+        and each block or value it left out. The model is the same without it. ``None``
+        collects none.
+
+    Notes
+    -----
     Pass ``diagnostics=`` a list to record the repairs this reader makes on a
     successful parse — the ones the model carries but a caller reading it back
     cannot tell from a stated value (the same channel
@@ -7746,10 +7757,37 @@ def write_topas_inp(structure: Structure, path: str | Path, *,
     With ``pattern=`` the data are written beside it as ``<stem>.xye`` (2θ,
     intensity and the σ rietx fits with), which the ``xdd`` line names.
 
-    The refusal policy is in :mod:`.export_loss`.
-
     Parameters
     ----------
+    structure
+        The phases to write. A phase with a cell and no atoms is refused.
+    path
+        The file to write. An existing one is overwritten.
+    diagnostics
+        A list that gains a :class:`Diagnostic` naming what the file leaves out or
+        states differently. ``None`` collects none.
+    p1_expand
+        ``True`` writes each phase as the atoms of its whole cell in ``P 1``, for a
+        magnetic phase whose group TOPAS cannot state. ``"auto"`` does it only for such
+        a phase. ``False`` never does, and that phase is then refused. With ``free``,
+        ``scale``, ``instrument`` or ``pattern`` the copies stay tied to one parameter.
+        Without them each value is written held.
+    free
+        Which parameters TOPAS refines. A :class:`Refinement` gives those its last fit
+        refined, with every tie; a ``RefinementResult`` gives them with the symmetry's
+        ties only; a list of dot-paths gives those and no ties. ``None`` takes the flags
+        stored on ``structure``, which a fit run by a plan does not set.
+    scale
+        ``"topas"`` multiplies each phase scale into TOPAS's own convention and needs
+        ``instrument``. ``"rietx"`` writes it unchanged. ``None`` is ``"topas"`` when
+        ``instrument`` is given.
+    instrument
+        Adds the peak shape and the extinction to each phase. ``None`` writes the
+        structure and the sample broadening alone.
+    pattern
+        Makes the file a whole input for TOPAS, with the background and corrections of
+        ``instrument``, which it needs. The data are written beside it as
+        ``<stem>.xye``. ``None`` leaves the file without data.
     strict
         ``True`` raises on a setting this writer refuses because the file cannot
         state it. ``False`` writes its closest equivalent, or leaves it out, and
@@ -7760,6 +7798,8 @@ def write_topas_inp(structure: Structure, path: str | Path, *,
 
     Notes
     -----
+    The refusal policy is in :mod:`.export_loss`.
+
     The name ``EXPORT_SETTING_CHANGED`` is provisional (WP-2378).
     """
     from .export_loss import policy
