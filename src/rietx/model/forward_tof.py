@@ -106,7 +106,7 @@ relation, the coefficient conventions and the d⁴·sin θ Lorentz factor.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import ClassVar
 
 import numpy as np
@@ -1333,6 +1333,104 @@ def _list_margin(tof_max: float) -> float:
     return max(WINDOW_MIN_US, WINDOW_SLACK_FRAC * tof_max) * 4.0
 
 
+def _bank_windows(tof: np.ndarray, pos, alpha, beta, fwhm_pv, eta, *,
+                  profile_kind: str, lorentz_tol: float | None,
+                  slack_us: float | None) -> np.ndarray:
+    """``(1, N, 2)``: the channels ``[i0, i1)`` each line's window holds.
+
+    The one rule a bank's windows are sized by, at a compile and at a fit's
+    answer (:func:`rewindow_bank`).  ``fwhm_pv`` and ``eta`` are the resolution
+    function's, ``lorentz_tol`` and ``slack_us`` are
+    :func:`compile_tof_model`'s ``lorentz_window_tol`` and ``window_slack_us``.
+    """
+    pos, n = np.asarray(pos, dtype=np.float64), len(pos)
+    # ``window_fwhm_mult``'s tolerance is the **two-sided** discard and
+    # this extent is added to each side, so the per-side fraction wanted
+    # is half of what is passed.
+    if lorentz_tol is None or profile_kind == "gaussian":
+        resolution = np.asarray(
+            window_fwhm_mult(np.asarray(eta), tol=2.0 * TOF_WINDOW_AREA_TOL)
+            * np.asarray(fwhm_pv), dtype=np.float64)
+    else:
+        resolution = np.asarray(
+            window_fwhm_mult_split(np.asarray(eta),
+                                   2.0 * TOF_WINDOW_AREA_TOL,
+                                   2.0 * lorentz_tol)
+            * np.asarray(fwhm_pv), dtype=np.float64)
+    slack = (WINDOW_MIN_US + WINDOW_SLACK_FRAC * np.abs(pos)
+             if slack_us is None else np.full(n, float(slack_us)))
+    # asymmetric by construction: α is the rise on the short-flight-time
+    # side and β the decay on the long one, and β < α is the normal case.
+    half_lo = TAIL_EFOLDS / np.maximum(alpha, _MIN_RATE) + resolution + slack
+    half_hi = TAIL_EFOLDS / np.maximum(beta, _MIN_RATE) + resolution + slack
+
+    win = np.zeros((1, n, 2), dtype=np.int64)
+    valid = np.isfinite(pos)
+    pos_v = np.where(valid, pos, 0.0)
+    i0 = np.searchsorted(tof, pos_v - np.where(valid, half_lo, 0.0),
+                         side="left")
+    i1 = np.searchsorted(tof, pos_v + np.where(valid, half_hi, 0.0),
+                         side="right")
+    i0[~valid] = 0
+    i1[~valid] = 0
+    win[0, :, 0], win[0, :, 1] = i0, i1
+    return win
+
+
+def _flatten_windows(win: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """One phase's entry of :attr:`CompiledTOFModel.flat_windows`."""
+    i0, i1 = win[0, :, 0], win[0, :, 1]
+    widths = i1 - i0
+    n = len(widths)
+    return (np.concatenate([np.arange(i0[k], i1[k], dtype=np.int64)
+                            for k in range(n) if widths[k] > 0])
+            if int(widths.sum()) else np.zeros(0, dtype=np.int64),
+            np.repeat(np.arange(n, dtype=np.int64), np.maximum(widths, 0)))
+
+
+def rewindow_bank(model: CompiledTOFModel, values: dict[str, float], *,
+                  lorentz_window_tol: float | None = None,
+                  window_slack_us: float | None = None) -> CompiledTOFModel:
+    """``model`` with its windows sized at ``values``: the bank's
+    :func:`~rietx.model.forward.rewindow`.
+
+    The reflection list, the sites and every frozen correction stay the
+    compile's.  What a compile reads off a window or a position follows it:
+    ``flat_windows``, and on a Pawley phase which lines lie past the data and
+    which no channel reaches.  The windows are :func:`_bank_windows`', so where
+    a fresh compile at ``values`` lists the same lines they are its windows.
+
+    The two keywords are :func:`compile_tof_model`'s and default as they do
+    there, never to what ``model`` was compiled with: a stage may have solved
+    on coarse Lorentzian windows, which a result is never measured on (#193).
+    """
+    phases, flat = [], []
+    for ip, cp in enumerate(model.phases):
+        pos, alpha, beta, sigma, gamma, _ = (
+            np.asarray(v, dtype=np.float64)
+            for v in model.phase_peaks(ip, values)[0])
+        # the solve holds γ(d) ≥ 0 on the lines in range; one the cell carried
+        # past the end has no such row
+        fwhm_pv, eta, _s = tof_pseudovoigt_widths(sigma, np.maximum(gamma, 0.0))
+        win = _bank_windows(model.tof, pos, alpha, beta, fwhm_pv, eta,
+                            profile_kind=model.profile_kind,
+                            lorentz_tol=lorentz_window_tol,
+                            slack_us=window_slack_us)
+        new = replace(cp, win=win)
+        if cp.mode == "pawley":
+            new.batch = _batch_layout(win, cp.fcj_n, model.tof)
+            new.tt_primary, new.fwhm_primary, on = model.pawley_peaks(ip, values)
+            new.off_data = ~on
+            new.unmeasured = win[0, :, 1] <= win[0, :, 0]
+        phases.append(new)
+        flat.append(_flatten_windows(win))
+    return replace(
+        model, phases=phases, flat_windows=flat, window_slack_us=window_slack_us,
+        lorentz_window_tol=(None if model.profile_kind == "gaussian"
+                            else TOF_WINDOW_AREA_TOL if lorentz_window_tol is None
+                            else lorentz_window_tol))
+
+
 def compile_tof_model(structure: Structure, instrument: Instrument,
                       pattern: PatternData, *, mode: Mode = "rietveld",
                       tof_limits: tuple[float, float] | None = None,
@@ -1823,37 +1921,9 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
 
         fwhm_pv, eta, _s = tof_pseudovoigt_widths(np.sqrt(np.maximum(var, 0.0)),
                                                   gam)
-        # ``window_fwhm_mult``'s tolerance is the **two-sided** discard and
-        # this extent is added to each side, so the per-side fraction wanted
-        # is half of what is passed.
-        if lorentz_tol is None or profile_kind == "gaussian":
-            resolution = np.asarray(
-                window_fwhm_mult(np.asarray(eta), tol=2.0 * TOF_WINDOW_AREA_TOL)
-                * np.asarray(fwhm_pv), dtype=np.float64)
-        else:
-            resolution = np.asarray(
-                window_fwhm_mult_split(np.asarray(eta),
-                                       2.0 * TOF_WINDOW_AREA_TOL,
-                                       2.0 * lorentz_tol)
-                * np.asarray(fwhm_pv), dtype=np.float64)
-        slack = (WINDOW_MIN_US + WINDOW_SLACK_FRAC * np.abs(pos)
-                 if window_slack_us is None
-                 else np.full(n, float(window_slack_us)))
-        # asymmetric by construction: α is the rise on the short-flight-time
-        # side and β the decay on the long one, and β < α is the normal case.
-        half_lo = TAIL_EFOLDS / np.maximum(alpha, _MIN_RATE) + resolution + slack
-        half_hi = TAIL_EFOLDS / np.maximum(beta, _MIN_RATE) + resolution + slack
-
-        win = np.zeros((1, n, 2), dtype=np.int64)
-        valid = np.isfinite(pos)
-        pos_v = np.where(valid, pos, 0.0)
-        i0 = np.searchsorted(tof, pos_v - np.where(valid, half_lo, 0.0),
-                             side="left")
-        i1 = np.searchsorted(tof, pos_v + np.where(valid, half_hi, 0.0),
-                             side="right")
-        i0[~valid] = 0
-        i1[~valid] = 0
-        win[0, :, 0], win[0, :, 1] = i0, i1
+        win = _bank_windows(tof, pos, alpha, beta, fwhm_pv, eta,
+                            profile_kind=profile_kind, lorentz_tol=lorentz_tol,
+                            slack_us=window_slack_us)
 
         cp = CompiledPhase(reflections=refl, sites=sites,
                            atom_bases=_atom_paths.bases(ip, phase.atoms), win=win,
@@ -1880,7 +1950,7 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
             cp.off_data = ~((pos >= tof_min) & (pos <= tof_max))
             # a bank ridges no line, so one centred past the data keeps the
             # value its tail gives; only one no fitted channel reaches has none
-            cp.unmeasured = i1 <= i0
+            cp.unmeasured = win[0, :, 1] <= win[0, :, 0]
         # The same off-state gate ``compile_model`` uses, and for the same
         # reason: ext = 0 makes Sabine's E exactly 1.0 in floating point, so a
         # phase that cannot move it off zero this stage skips the six-term Laue
@@ -1892,13 +1962,7 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
                                   and phase.extinction.value == 0.0
                                   and f"phases.{ip}.extinction" not in moving))
         phases.append(cp)
-        widths = (i1 - i0).astype(np.int64)
-        flat_windows.append((
-            np.concatenate([np.arange(i0[k], i1[k], dtype=np.int64)
-                            for k in range(n) if widths[k] > 0])
-            if int(widths.sum()) else np.zeros(0, dtype=np.int64),
-            np.repeat(np.arange(n, dtype=np.int64), np.maximum(widths, 0)),
-        ))
+        flat_windows.append(_flatten_windows(win))
 
     # Same gating/widening rule as ``compile_model`` (WP-1309): ``sigma`` may
     # widen here if the background carries its own counting statistics, and

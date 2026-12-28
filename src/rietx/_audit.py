@@ -4366,8 +4366,9 @@ ROWS: tuple[Row, ...] = (
                  "while the other 73 cuts came within 3 combined esds.  A cutoff on the esd does not say which values "
                  "are wrong, so every line is listed with its value and esd, as inside the "
                  "range, and every one is named.  Listing them all also makes a replay's "
-                 "curve the fit's.  A line with no part on the data is listed too, and the "
-                 "message says its value is no measurement.  A value whose esd is over 30 % "
+                 "curve the fit's.  A line with no part on the data is in the table "
+                 "with its intensity blank, and the message says it has no measured "
+                 "intensity.  A value whose esd is over 30 % "
                  "can be any number, since nothing holds it, so the next stage starts it "
                  "flat, as a first stage does.  Dissenter: a refiner whose peak shape is "
                  "known to be right, for whom the warning is noise; and one who wants no such "
@@ -13076,7 +13077,7 @@ ROWS: tuple[Row, ...] = (
         approved="2026-10-19"),
     Row("rietx.refine.PAWLEY_UNRESOLVED_REL", "constant", tier=3, value=0.3,
         evidence=("measured with the code it serves: PAWLEY_OFF_DATA_UNDETERMINED's row holds "
-                  "the synthetic lines past a bank's edge and the two real banks. It decides "
+                  "the synthetic lines past a bank's edge and the three real banks. It decides "
                   "only whether such a line starts the next stage from its own value or flat; "
                   "it was not varied for that"),
         grounds=("Kept at the value it had for the overlap groups, whose own use went with "

@@ -14,7 +14,7 @@ import numpy as np
 import pytest
 
 import rietx as rx
-from rietx.model.forward_tof import CompiledTOFModel, compile_tof_model
+from rietx.model.forward_tof import CompiledTOFModel, compile_tof_model, rewindow_bank
 from rietx.optimize.least_squares import _make_jacobian, _make_residual
 from rietx.params.vector import ParameterTable
 from rietx.schemas.instrument import (
@@ -772,6 +772,104 @@ def test_a_replay_draws_the_fits_own_curve(height, past):
     assert again.statistics.chi2 == pytest.approx(result.statistics.chi2, rel=1e-9)
     # the last channel's width is one-sided on a grid that ends there
     np.testing.assert_array_equal(ref.predict(result.tof)[:-1], result.y_calc[:-1])
+
+
+# ----------------------------------------------------------------------
+# a line the cell carries across the end of the list
+# ----------------------------------------------------------------------
+def by_line(model, column):
+    """``{hkl: column[k]}`` of the one phase's lines."""
+    return dict(zip(map(tuple, model.phases[0].reflections.hkl.tolist()), column, strict=True))
+
+
+def windows(model):
+    return by_line(model, map(tuple, model.phases[0].win[0].tolist()))
+
+
+@pytest.mark.parametrize("coarse", [None, 0.02])
+def test_windows_sized_at_values_are_a_compiles_there(coarse):
+    """``rewindow_bank`` on a cell and a strain moved off the compile's gives what
+    a compile at those values does, at the answer tolerance whatever the stage
+    ran at."""
+    ones = pattern(np.ones(len(GRID)))
+    moved = perovskite(A * 1.0004, C * 1.0004, 0.3)
+    fresh, _t, values = compiled(moved, bank(), ones, mode="pawley")
+    start = compile_tof_model(perovskite(), bank(), ones, mode="pawley",
+                              lorentz_window_tol=coarse)
+    np.testing.assert_array_equal(start.phases[0].reflections.hkl,
+                                  fresh.phases[0].reflections.hkl)
+    out = rewindow_bank(start, values)
+    was, new, want = start.phases[0], out.phases[0], fresh.phases[0]
+    assert (was.win != want.win).any()
+    np.testing.assert_array_equal(new.win, want.win)
+    for a, b in zip(out.flat_windows[0], fresh.flat_windows[0], strict=True):
+        np.testing.assert_array_equal(a, b)
+    np.testing.assert_array_equal(new.off_data, want.off_data)
+    np.testing.assert_array_equal(new.unmeasured, want.unmeasured)
+    np.testing.assert_allclose(new.fwhm_primary, want.fwhm_primary, rtol=1e-12)
+    assert out.lorentz_window_tol == fresh.lorentz_window_tol
+    # and the stage's own model is left as it ran
+    assert start.phases[0] is was and out.phases[0] is not was
+
+
+@pytest.fixture
+def answers(monkeypatch):
+    """``(solved, fresh, returned, values)`` of each compile at an answer."""
+    refine = importlib.import_module("rietx.refine")  # ``rietx.refine`` is a function
+    seen, inner = [], refine._on_answer_windows
+
+    def spy(solved, fresh, values, **kw):
+        out, capped = inner(solved, fresh, values, **kw)
+        seen.append((solved, fresh, out, values))
+        return out, capped
+
+    monkeypatch.setattr(refine, "_on_answer_windows", spy)
+    return seen
+
+
+@pytest.mark.parametrize("off", [0.998, 1.004])
+def test_a_line_that_leaves_the_list_keeps_the_solves_columns(answers, data, off):
+    """The scan's rule (``tests/test_structure_free_answer.py``), reached by a
+    real cell shift: the solve's list and esds, on windows sized at the answer.
+    The step is drawn again as the fit drew it.  Both raised a ``ValueError``
+    from the 2θ window sizing."""
+    ref = rx.Refinement(perovskite(A * off, C * off), bank((40.0, 0.0, 0.0, 0.0)))
+    ref.run_stage(data, BKG, mode="pawley", telemetry=False)
+    del answers[:]
+    result = ref.run_stage(data, rx.Stage("cell", SHAPE[:2]), mode="pawley", telemetry=False)
+    (solved, fresh, out, values), = answers
+    kept, own = windows(out), windows(fresh)
+    assert set(kept) != set(own)
+    np.testing.assert_array_equal(out.phases[0].reflections.hkl,
+                                  solved.phases[0].reflections.hkl)
+    assert out.pawley.stderr is solved.pawley.stderr
+    # each line both list has the window the answer's own compile gives it
+    both = set(kept) & set(own)
+    assert {h: kept[h] for h in both} == {h: own[h] for h in both}
+    assert kept != windows(solved)
+    # the flat layout the forward model sums over is those windows
+    intensity = out.phases[0].hkl_intensity
+    np.testing.assert_allclose(
+        out._phase_component_batched(0, values, intensity),
+        out._phase_component_scalar(0, values, intensity), rtol=1e-10, atol=1e-10)
+
+    again = rx.replay(ref.history, ref.history.head, data)
+    assert len(answers) == 2 and set(windows(answers[1][2])) == set(kept)
+    assert np.max(np.abs(np.asarray(again.y_calc) - result.y_calc) / solved.sigma) < 1e-6
+    assert again.statistics.chi2 == pytest.approx(result.statistics.chi2, rel=1e-9)
+
+
+def test_a_plan_that_ends_on_a_moving_cell_reaches_the_answer(answers, data):
+    """The review's script on #2533: background, then the cell from 0.2 % off."""
+    ref = rx.Refinement(perovskite(A * 0.998, C * 0.998, 0.12), bank((40.0, 0.0, 0.0, 0.0)),
+                        history=False)
+    result = ref.fit(data, plan=rx.RefinementPlan(stages=[
+        BKG, rx.Stage("cell", SHAPE[:2])]), mode="pawley", telemetry=False)
+    assert set(windows(answers[-1][0])) != set(windows(answers[-1][1]))
+    for axis, true in (("a", A), ("c", C)):
+        row = result.parameter(f"phases.0.cell.{axis}")
+        assert abs(row.value - true) < 4.0 * row.stderr
+    assert result.statistics.gof < 1.1
 
 
 def test_a_bank_stage_with_no_covariance_keeps_no_old_esds(pawley_fit, monkeypatch):

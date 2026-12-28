@@ -8277,9 +8277,9 @@ def window_loss(model: CompiledModel, values: dict[str, float], *,
     (WP-2047: 1.73 % at most on the four acceptance protocols' stages at the
     2 % tolerance, 73-99 % on the hostile series' runaway).
 
-    ``None`` on a time-of-flight bank too: :func:`rewindow` sizes
-    pseudo-Voigt windows in 2θ, and a bank's windows are sized per side by
-    ``forward_tof.TOF_WINDOW_AREA_TOL`` at compile, with no twin of it here.
+    ``None`` on a time-of-flight bank too.  ``window_area_tol`` is a scan's: a
+    bank's windows are sized per side by ``forward_tof.TOF_WINDOW_AREA_TOL``,
+    in every stage, so there is no loss to hold against it.
     """
     if is_tof_model(model):
         return None

@@ -133,7 +133,7 @@ from .model.forward import (
     share_windows,
     window_loss,
 )
-from .model.forward_tof import CompiledTOFModel, compile_tof_model
+from .model.forward_tof import CompiledTOFModel, compile_tof_model, rewindow_bank
 from .model.geometry import cell_volumes, fit_geometry_table
 from .model.microstructure import floored_paths, microstructure_table
 from .model.origin import (
@@ -16948,7 +16948,9 @@ def _on_answer_windows(solved: CompiledModel, fresh: CompiledModel,
     every esd were read off that Jacobian.  Where ``fresh`` lists other
     reflections for a Pawley phase, a line at the end of the range having
     moved in or out, those esds have no column to sit on, and the solved model
-    is returned on windows sized at ``values`` instead (:func:`rewindow`).
+    is returned on windows sized at ``values`` instead: :func:`rewindow` on a
+    scan, :func:`rewindow_bank` on a time-of-flight bank, there by the slack and
+    tolerance ``fresh`` was compiled with.
 
     The second item is the cycles a Le Bail partition ran when it stopped on
     its cap, ``None`` where it settled or nothing was asked of it.
@@ -16966,7 +16968,10 @@ def _on_answer_windows(solved: CompiledModel, fresh: CompiledModel,
             np.array_equal(a.reflections.hklm, b.reflections.hklm)
             and a.lattice_groups == b.lattice_groups)
             for a, b in zip(solved.phases, fresh.phases, strict=True)):
-        fresh = rewindow(solved, values)
+        fresh = (rewindow_bank(solved, values,
+                               lorentz_window_tol=fresh.lorentz_window_tol,
+                               window_slack_us=fresh.window_slack_us)
+                 if is_tof_model(solved) else rewindow(solved, values))
     # every line at its fitted value: one the solve left poorly known on a bank
     # restarts flat in the next stage, never in the answer
     _carry_lebail(solved, fresh, evaluate_only=True)
