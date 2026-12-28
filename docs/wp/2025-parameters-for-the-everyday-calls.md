@@ -1,9 +1,8 @@
 # WP-2025 — Parameters for the everyday calls
 
-Milestone: unscheduled · Status: 🔄 2026-12-28 — claimed by @yue-here
+Milestone: unscheduled · Status: ✅ 2026-12-28 — every argument on the three everyday API pages has an entry (PR #2665)
 Track: The repo's own process
 Depends on: 2024 (the format, the renderer, the gate and the page split)
-Priority: P3 2026-11-16 — WP-2024's format, gate and page split are in its PR #1622
 
 ## Goal
 
@@ -57,9 +56,9 @@ argument when this closes.
 - [x] History, projects, with `Project`'s constructor (8 calls, 31 parameters)
 - [x] Peaks and indexing (4 calls, 34 parameters)
 - [x] Export and plots (8 calls, 39 parameters)
-- [ ] `UNDOCUMENTED_PARAMETERS` holds no everyday-page entry; the page(s) under `PAGE_CHAR_CAP`;
+- [x] `UNDOCUMENTED_PARAMETERS` holds no everyday-page entry; the page(s) under `PAGE_CHAR_CAP`;
   the manual builds `-W`
-- [ ] Skill: none expected (the index stays signature-only, WP-2024); re-check at close
+- [x] Skill: none expected (the index stays signature-only, WP-2024); re-check at close
 
 ## Acceptance
 
@@ -75,5 +74,34 @@ argument when this closes.
 
 ## Handover log
 
+- **2026-12-28** — Closed in PR #2665. A reader of the manual's everyday API pages now finds one to
+  three plain sentences under every argument of every call. That was 154 arguments of 35 calls. Writing them
+  showed two statements in the docstrings that were wrong, and one place where the indexing call does less
+  than its argument's name suggests.
+
+  *Done.* One commit per section, each taking its lines out of the baseline, which fell from 390 to 236.
+  No line of an everyday call is left.
+  - *Docstrings corrected.* `read_pattern` said its `scan` option was still to come. It exists.
+    `Refinement.cherry_pick` said a series uses it. Nothing in the package does.
+  - *Filed.* `index_pattern`'s `two_theta_limits` bounds the validation fits and not the peak picking
+    (WP-2007 § Inherited). The entry says so and gives the way round.
+  - *Moved.* The note on what the series calls do with a forwarded argument went to WP-2026, which has them.
+
+  *Measured* (Windows, `[dev]`, Python 3.12).
+  - The syntax trees of the 19 changed modules, docstrings removed, equal those of `main` at 27c321a3.
+    No count or number of the suite can move, so the fast and full selections were not run.
+  - The nine test files of the gate: 516 passed, 1 skipped. No test was added.
+  - The manual builds with `-W`, and the three pages stay under the 50 000-character cap.
+  - The skill's generated index files came out unchanged.
+
+  *Review.* `/code-review high --fix` found two entries that said too little, and both are corrected.
+  `shift_from_pairs` still acts on the repeat search without the weak lines when `quality` is given.
+  `build_report`'s `top_n` limits what Layer 1 reads, so it can change the suggestions. The indexing page's table had the
+  first gap too.
+
+  *Gotchas.* A section that follows the entries needs a heading, so the older prose sits under `Notes`.
+  An argument that only passes to another call hides its meaning there: read that call too.
+
+  Next: WP-2026 takes the 236 lines left, all outside the everyday pages. WP-2027 then does the fields.
 - **2026-10-23** — created with 2024, 2026 and 2027, one split of one ask; no open WP owns
   argument descriptions (WP-2024's creation entry says why).

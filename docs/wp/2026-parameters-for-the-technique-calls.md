@@ -63,6 +63,10 @@ gate's "every argument documented" half holds with no exceptions.
   comes with them: `refine_sequential` forwards most of its keywords per pattern, and `events=`
   and `cancel=` are per pattern (root CLAUDE.md § Data flow, Series). Describe what the *series*
   does with each, which is not always what `fit` does.
+- **From WP-2025 (2026-12-28).** The everyday pages are done, and the baseline's 236 lines are all this page's
+  or the everything-else page's. Entries to copy the register from: `Project.create` and `index_pattern`. Check a
+  forwarded argument in the call it reaches, and look for a second use of it after the first: a review found one
+  such miss in each of two calls.
 
 ## Non-goals
 
