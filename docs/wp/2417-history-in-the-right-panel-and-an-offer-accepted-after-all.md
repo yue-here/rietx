@@ -197,6 +197,28 @@ npm --prefix gui test && npm --prefix gui run check
 
 ## Handover log
 
+- **2026-12-28 (ready)** — The maintainer has approved the tab, and two faults he met in it are fixed.
+  PR #2593 is ready to merge. It replaces #2575, and #2537 is already in main.
+
+  *Done.* Main at `fab5fd156` is merged in. What main gained in the same files is kept: a Restore that
+  goes back to a step whole, the settings an answer keeps, and the printed calls. Notes and checks
+  stand in the order they happened, and the agent's line speaks of the newest note, in new words.
+  The manual's four pictures of History are retaken, since the first row has a Restore now.
+
+  *Measured* (`[dev]` venv plus playwright, Windows x86-64, Python 3.12, with another session's suite
+  on the machine for part of it): vitest 1385 passed; `svelte-check` 0 errors; the GUI's other Python
+  files with the audit, docs, manual and portability files, 1190 passed and 1 skipped; the browser files that reach History, the agent, undo or proposals, 257 passed, 10 skipped and 5 failed. The 5 were three cases of the old Restore and a missing import in the tests, and with those fixed the six files concerned gave 79 passed.
+  The manual built with warnings as errors. No full suite has run.
+
+  *Gotchas.* Two messages with no step between them are ordered by `seq`, never by `id`: a note's `id` is
+  its place in the list the agent reads from, and a row's is counted apart. A fit of the agent's that
+  has ended is given its row before a note is sent, or the row would come after the note. The state `away` can
+  follow `waiting` by a few seconds (`WAIT_GRACE`), so a browser test of the new words waits for it.
+
+  *Not done.* The status bar's cut, and comparing three fits at once (§ A first walk through it).
+
+  *Next.* The merge.
+
 - **2026-12-23 (one tab)** — History is one tab with three views, on the maintainer's answer. The work
   is in draft PR #2593, which replaces #2575, holds its commits and sits on #2537.
 
