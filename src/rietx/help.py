@@ -4640,24 +4640,22 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "Phase.modulation holds one vector. A structure with two has mixed "
             "satellites at q1 ± q2 that nothing in rietx computes yet. Two vectors that "
             "a symmetry operation relates, such as (α,0,0) and (0,α,0) in a tetragonal "
-            "group, can come from domains that each carry one, or from one crystal "
-            "that carries both. If the pattern shows no satellite at q1 ± q2 of two such "
+            "group, can come from domains that each carry one, or from one crystal. "
+            "If the pattern shows no satellite at q1 ± q2 of two such "
             "vectors, declare one, and the reflection list generates the satellites of "
-            "every arm. If it does, or if no operation relates the two, rietx cannot fit "
-            "all of the phase's satellites yet."
+            "every arm. Otherwise rietx cannot fit all of the phase's satellites yet."
         ),
     ),
     "MODULATION_WITH_PROPAGATION_VECTOR": HelpEntry(
         title="Modulation beside a propagation vector",
         description=(
-            "Phase.propagation_vector is the commensurate k hypothesis on the nuclear "
-            "cell: satellites with no refinable position. Phase.modulation declares a "
+            "Phase.propagation_vector is a commensurate k that no fit moves, and "
+            "Phase.modulation declares a "
             "vector whose free components refine. One order label serves both, so on one phase "
-            "the satellites of k would be drawn at the positions of q. "
-            "Keep the propagation vector for a k with no refinable part, or the "
-            "modulation for a q that refines. A phase that really has both cannot be "
-            "fitted whole yet on this cell, because one set of its satellites is left "
-            "out. In the supercell of k the satellites of k are main reflections, so "
+            "the satellites of k would be drawn at the positions of q. Declare one. "
+            "A phase that really has both cannot be "
+            "fitted whole yet on this cell. "
+            "In the supercell of k the satellites of k are main reflections, so "
             "declare that cell with the modulation alone, its q in that cell's axes."
         ),
     ),
