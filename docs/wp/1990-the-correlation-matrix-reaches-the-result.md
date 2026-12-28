@@ -1,6 +1,6 @@
 # WP-1990 — the correlation matrix reaches the result
 
-Milestone: unscheduled · Status: 🔄 2026-12-28 — the matrix is on the result and can be written to a file (PR #1475, merged 2026-12-28), and a history step gives its fit's esds, findings and files (PRs #2590 and #2615); a Pawley fit's matrix gives no ρ where the data determine none, zincite's width columns excepted (PR #NNNN). The strain-surface band and zincite's width columns are left
+Milestone: unscheduled · Status: 🔄 2026-12-28 — the matrix is on the result and can be written to a file (PR #1475, merged 2026-12-28), and a history step gives its fit's esds, findings and files (PRs #2590 and #2615); a Pawley fit's matrix gives no ρ where the data determine none, zincite's width columns excepted (PR #2680). The strain-surface band and zincite's width columns are left
 Track: Render what the fit already knows
 Depends on: 1318 soft (the strain-surface band only, issue #1624)
 Priority: P3 2026-12-28 — the matrix has landed and gives no ρ where nothing measured it, bar one lab standard's three width parameters; that and a band on one figure are left
@@ -218,7 +218,7 @@ disagree.
   between the three starts. No refined value and no esd changes. One gap is left, on
   the zincite standard, and its cause is known.
 
-  On branch `wp1990-matrix-follow-ups`, PR #NNNN (ghostshift runner, unattended). It is built on PR #2676 (WP-1460).
+  On branch `wp1990-matrix-follow-ups`, PR #2680 (ghostshift runner, unattended). It is built on PR #2676 (WP-1460).
 
   *Done.*
   - **A withheld esd takes its ρ with it.** `staged.answer_correlation` is the one reading for single, joint
@@ -283,6 +283,13 @@ disagree.
   - `quoted_correlation`: **holds**, "for everything except pairs with a magnetic moment", on which it gives no verdict.
   - `answer_correlation`: **holds**. "ρ is built from the same variance the package already refuses to quote, and no
     new line is drawn." It notes that how far a Stephens ρ moves as the floor is lowered is not measured.
+
+  *Tests* (Windows x86-64, `[dev]`, Python 3.12, other suites on the machine). Fast selection at `ea17a6ab07`: 28423
+  passed, 655 skipped, 30 xfailed. Main then brought PR #2675 only, which touches CI files, planning files and
+  `test_workflow_hooks.py`. The workflow, docs, manual, portability and audit files on that merge: 421 passed,
+  2 skipped. Slow rows on it, 26 files and `eval_report_agent` that read the matrix, a Pawley fit or a covariance: 158 passed, 13 skipped,
+  4 xfailed. The nine fast tests this branch adds take 0.5 s together, and one slow test is added.
+  `tests.reader_output` exits 0.
 
   *Gotchas.* A cold read of `top_correlations` finds no pair of a parameter without an esd, bar one with a moment.
   A consumer that looks for a degenerate pair there reads `FLAT_DIRECTION` or the covariance instead.
