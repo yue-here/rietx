@@ -1,6 +1,6 @@
 # WP-2025 — Parameters for the everyday calls
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: 🔄 2026-12-28 — claimed by @yue-here
 Track: The repo's own process
 Depends on: 2024 (the format, the renderer, the gate and the page split)
 Priority: P3 2026-11-16 — WP-2024's format, gate and page split are in its PR #1622
