@@ -18,7 +18,7 @@
   import { onMount, tick, untrack } from "svelte";
 
   import { ApiError, api } from "../api";
-  import { py } from "../lib/py";
+  import { heard, py } from "../lib/py";
   import FileMenu from "../panels/FileMenu.svelte";
   import NewProject from "../panels/NewProject.svelte";
   import Palette from "../panels/Palette.svelte";
@@ -39,6 +39,7 @@
   import { FALLBACK_FWHM_DEG, type PreviewAnswer, type RangeContext } from "../lib/interactive";
   import { planMode } from "../lib/method";
   import { isShortcutTarget, menuCommands, type Command } from "../lib/palette";
+  import { phasesNamed } from "../lib/paramtree";
   import { peakWindows, widestFwhm } from "../lib/peakwin";
   import { findingCounts, findingWords, followApplied, readDiagnostics, type Applied } from "../lib/report";
   import Splitter from "../panels/Splitter.svelte";
@@ -61,7 +62,7 @@
   import ActionBar from "./ActionBar.svelte";
   import { choseSomething, noticeText, seesText, type Agent, type OnScreen, type Picked, type Seen } from "./agent";
   import Console from "./Console.svelte";
-  import { eventLine, makeLine, pushLine, planScript, serverScript, sessionScript, sharedSay, stageScript, type Line,
+  import { eventLine, makeLine, pushLine, planScript, repeated, serverScript, sessionScript, sharedSay, stageScript, type Line,
            type LineKind } from "./console";
   import type { Overlay as StepOverlay } from "./history";
   import HelpBox from "./HelpBox.svelte";
@@ -490,6 +491,11 @@
    *  asked for, or with `stopped` the one this window has lost. */
   let inUse = $state.raw<{ facts: InUseFacts; stopped: boolean } | null>(null);
   const stopped = $derived((run?.stopped ?? null) as InUseFacts | null);
+  // an edit that also dropped something says so where a step put back does
+  heard.warning = (line) => {
+    say("output", line);
+    noteUndo(line);
+  };
   // a run or an edit refused for it asks again, beside the line in the Console
   refused.inUse = (facts) => {
     if (project && stopped && facts) inUse = { facts, stopped: true };
@@ -518,6 +524,9 @@
    *  nothing (WP-2389). */
   let heldText = $state("");
   let holding = $state(false);
+  /** The run just asked for. Until the server answers, `run` is still the run
+   *  before it, whose words and button would be the wrong ones. */
+  let asked = $state.raw<RunState["run"] | null>(null);
   let holdTimer: ReturnType<typeof setTimeout> | undefined;
   $effect(() => {
     if (runNow) heldText = runNow;
@@ -526,10 +535,11 @@
    *  answers is reported by the stream first, and the answer, which says
    *  `running`, must not be drawn over that. */
   let ended = 0;
-  async function starting<T extends RunState>(name: string, ask: () => Promise<T>): Promise<T> {
+  async function starting<T extends RunState>(kind: string, name: string, ask: () => Promise<T>): Promise<T> {
     const at = ended;
     notRun = "";
-    heldText = runWords({ state: "running", run: { kind: "stage", name, stage: null } } as RunState);
+    asked = { kind, name, stage: null } as RunState["run"];
+    heldText = runWords({ state: "running", run: asked } as RunState);
     hold();
     asking = true;
     try {
@@ -548,18 +558,20 @@
     clearTimeout(holdTimer);
     holdTimer = setTimeout(() => (holding = false), MIN_RUN_MS);
   }
-  const runText = $derived(watch ? watchWords(watch, run) : runNow || (project && holding ? heldText : ""));
+  const runText = $derived(watch ? watchWords(watch, run) : runNow || (project && (holding || asking) ? heldText : ""));
   /** Why the last Refine did not start, or "": the line of the run before it
    *  would read as its answer (WP-2341). */
   let notRun = $state("");
-  // a run started elsewhere (an agent, another window) answers it too
+  // a run started elsewhere (an agent, another window) answers it too, and
+  // one too quick to be seen running does so where its end is read (`ended`)
   $effect(() => {
     if (underway) notRun = "";
   });
-  const refineRuns = $derived<RefineChoice | null>(
-    (underway && ["fit", "stage"].includes(run?.run?.kind ?? "")) || (holding && !underway)
-      ? run?.run?.name === TICKED_STAGE ? "ticked" : run?.run?.kind === "fit" ? "plan" : null
-      : null);
+  const refineRuns = $derived.by<RefineChoice | null>(() => {
+    const now = underway ? run?.run : holding || asking ? asked : null;
+    if (!["fit", "stage"].includes(now?.kind ?? "")) return null;
+    return now?.name === TICKED_STAGE ? "ticked" : now?.kind === "fit" ? "plan" : null;
+  });
   /** What the last run did, until the next one. */
   const last = $derived(!project || watching ? null
     : notRun ? { text: notRun, detail: "", failed: true } : lastRun(run));
@@ -884,8 +896,14 @@
   /** History moved the head from `from` to `node`: a jump, which ⌘Z does
    *  not take back. The run frame may have reported the move first, so the
    *  move is recorded already, and is marked; else it is still to come. A
-   *  branch at the head moves nothing, and marks nothing. */
-  function historyMoved(node: string, from: string | null) {
+   *  branch at the head moves nothing, and marks nothing. The step's regions,
+   *  range and mode came back with it, and `said` is the line that names them
+   *  (WP-1990): in the Console for good, in the status bar for a few seconds. */
+  function historyMoved(node: string, from: string | null, said: string) {
+    if (said) {
+      say("comment", `# ${said}`);
+      noteUndo(said);
+    }
     if (from !== node) {
       if (headWas?.head === node) undoHistory.markJump(node);
       else jumpTo = node;
@@ -917,12 +935,15 @@
   let applying = $state(false);
 
   /** Check `node` out as ⌘Z's or ⇧⌘Z's step: the Console shows the call,
-   *  and the head's move is this step's, never a new one. */
+   *  and the head's move is this step's, never a new one. The range and the
+   *  regions stay, since a change of one is a step of its own in this list;
+   *  the Console sets them again after a `checkout` that would not. */
   async function checkoutStep(node: string): Promise<boolean> {
     headTo.add(node);
     try {
       say("call", `ref.checkout(${JSON.stringify(node)})`);
-      await api.checkout(node);
+      const out = await api.checkout(node, true);
+      for (const line of out.kept ?? []) say("call", line);
     } catch (error) {
       headTo.delete(node);
       presses = []; // the rest would be refused too
@@ -1073,12 +1094,13 @@
   async function startRun(body: any, text: string, script?: string | null) {
     const line = write({ ...makeLine("call", text, script), run: true });
     try {
-      const ran: any = await starting(body.stage?.name ?? "", () => api.run(body));
+      const ran: any = await starting(body.kind, body.ticked ? TICKED_STAGE : body.stage?.name ?? "",
+                                      () => api.run(body));
       if (body.ticked) {
         const stages = body.staged !== false;
         runs(line, ran?.by_settings ? tickedCall(stages) : planScript(ran?.plan, stages),
              tickedCall(stages, !!ran?.by_settings));
-      }
+      } else if (ran?.stage_call && line.script) runs(line, line.script, ran.stage_call);
     } catch (error) {
       lines = lines.filter((l) => l !== line);
       calls = calls.filter((l) => l !== line);
@@ -1105,9 +1127,11 @@
     if (refining || applying || busy || !project) return null;
     const line = write({ ...makeLine("call", text, serverScript(text)), run: true });
     try {
-      const payload: any = await starting("", () => api.applyAction(kind, paths));
+      const payload: any = await starting("stage", "", () => api.applyAction(kind, paths));
       const stage = payload?.applied?.stage;
-      if (stage) runs(line, stageScript(stage));
+      // the project's own verb, which the route ran: the suggestion's line
+      // names a `data` nothing here binds
+      if (stage) runs(line, stageScript(stage), payload.stage_call);
       return payload;
     } catch (error) {
       lines = lines.filter((l) => l !== line);
@@ -1174,7 +1198,7 @@
       line = { ...line, entry };
     }
     lines = pushLine(lines, line);
-    if (line.kind === "call") calls = [...calls, line];
+    if (repeated(line)) calls = [...calls, line];
     return line;
   }
 
@@ -1520,6 +1544,9 @@
       if ("excluded_regions" in patch)
         say("call", `p.set_excluded_regions(${py(patch.excluded_regions)})`);
       protocolError = "";
+      // a step drawn over other channels than its fit's is drawn again on
+      // these, which may be its own (WP-1990)
+      if ("excluded_regions" in patch && result?.other_channels) await loadResult();
     } catch (error) {
       protocolError = (error as Error).message;
       say("refusal", `refused: ${(error as Error).message}`);
@@ -1552,6 +1579,33 @@
       // the panel reloads itself; the document answers next time
     }
     await loadResult();
+  }
+
+  /** The server's sentence once an edit left it no answer, while the page still
+   *  draws the fit before the edit (`applyPending`): the File menu and the
+   *  Report say it, so neither offers what the server would refuse. */
+  let noAnswer = $state.raw<{ of: any; why: string } | null>(null);
+  const outdated = $derived(noAnswer && result && noAnswer.of === result ? noAnswer.why : "");
+  $effect(() => {
+    const of = result;
+    void head;
+    if (!of || busy || watching) return;
+    api.result().then(() => { if (noAnswer?.of === of) noAnswer = null; }, (error) => {
+      if (error instanceof ApiError && error.empty)
+        noAnswer = { of, why: error.message[0].toUpperCase() + error.message.slice(1) };
+    });
+  });
+
+  /** The Text tab's edits are values, flags, settings and a plan, as the
+   *  Parameters tab's are, so the curve stays as it does there. The document
+   *  is read again: the text can set the mode, the range and the regions. */
+  async function textApplied() {
+    try {
+      project = await api.project();
+    } catch {
+      // the panel reloads itself; the document answers next time
+    }
+    if (result?.other_channels) await loadResult();
   }
 
   /** Apply the pending edits. A refusal is drawn in the panel that made
@@ -2037,7 +2091,7 @@
     const wait = !project || wf !== "refine" || !!paramsPanel?.structureWait();
     return names.map((name, i): Command => ({
       id: `spacegroup:${i}`,
-      label: names.length === 1 ? "Change space group…" : `Change space group of ${name}…`,
+      label: names.length === 1 ? "Change space group…" : `Change space group of ${phasesNamed([name])}…`,
       echo: "ref.edit(structure=…)", disabled: wait,
       run: () => { showModelTab("params"); paramsPanel?.changeSpaceGroup(i); } }));
   });
@@ -2305,7 +2359,7 @@
       (event: EngineEvent) => {
         if (event.kind === "edit") {
           // the stream replays its ring to a new page; the project line has those
-          if (event.t * 1000 >= openedAt) say("call", event.data.api_call);
+          if (event.t * 1000 >= openedAt) say("call", event.data.api_call, serverScript(event.data.api_call));
           return;
         }
         if (event.kind === "run") {
@@ -2330,6 +2384,7 @@
         const key = [frame.state, frame.run?.status, frame.run?.node_id, frame.run?.elapsed].join(":");
         if (seen !== null && key !== seen && frame.state === "idle" && frame.run?.status) {
           ended += 1;
+          notRun = "";
           // how the fit ran, as `Refinement.summary()` prints it (WP-2227)
           const comment = howComment(frame);
           if (comment) say("comment", comment);
@@ -2398,7 +2453,7 @@
     {workflow(wf).name}<svg class="chev" viewBox="0 0 16 16" aria-hidden="true"
       ><path d="M4.5 6.25 8 9.75l3.5-3.5" /></svg></button>
   <span class="proj">
-    <FileMenu bind:this={fileMenuRef} {project} {busy} hasResult={!!result} unfitted={result?.fitted === false} redrawn={!!result?.redrawn} hasSeries={!!seriesTrends} say={sayShared} script={() => sessionScript(calls, project?.path ?? "")}
+    <FileMenu bind:this={fileMenuRef} {project} {busy} hasResult={!!result} unfitted={result?.fitted === false} {outdated} unwritable={result?.unwritable} hasSeries={!!seriesTrends} say={sayShared} script={() => sessionScript(calls, project?.path ?? "")}
       onnew={() => (newOpen = true)} onopen={open}
       onproject={(doc) => (project = doc)} onclosed={closed}
       {pictures} onpicture={(id) => void savePicture(id)} />
@@ -2456,6 +2511,7 @@
               {protocolError} onprotocol={setProtocol} onreadout={(r) => (reading = r)}
               projectPath={project?.path ?? null} ui={project?.doc?.ui ?? null} onui={saveUi}
               preview={seriesShown ? null : previewAnswer} previewError={seriesShown ? "" : previewError}
+              noAtoms={seriesShown ? [] : project?.without_atoms ?? []}
               oncurves={(c) => { if (!seriesShown) baseCurves = c; }}
               source={seriesShown?.source ?? null}
               zoom={seriesZoom} onzoom={seriesShown ? (z) => (seriesZoom = z) : null}
@@ -2663,7 +2719,7 @@
           <Text bind:this={textPanel} head={readAt} {busy} readonly={watching} {say} dark={theme === "dark"}
             active={!wfSteps && showModel && modelTab === "text"}
             name={project?.path ? projectStem(project.path) : "project"}
-            onmoved={structureMoved} onapply={applyFromText}
+            onmoved={textApplied} onapply={applyFromText}
             onplanned={() => planPanel?.reread()}
             onpreview={(answer, why) => {
               textPreview = answer; textPreviewError = why;
@@ -2678,7 +2734,7 @@
           <History bind:this={historyPanel} stamp={run?.agent?.n ?? 0} {head} {busy} applying={applying || refining} active={historyUp}
             view={historyView} onview={(v) => void chooseHistoryView(v)} {watch} onshow={(id) => void showStep(id)} {say}
             compared={compared?.id ?? null} oncompare={(c) => { compared = c; if (c) showCompared(); }} range={noteRange}
-            onrestore={(plan) => paramsPanel?.loadRestore(plan)} onmoved={historyMoved} onanswered={() => void structureMoved()}
+            onmoved={historyMoved} onanswered={() => void structureMoved()}
             onlive={(c) => (agentFit = c)} onagent={(a) => (agentSaid = a)} onout={(out) => (agentOut = out)} />
         </div>
         {/if}
@@ -2746,7 +2802,8 @@
         {#key opens}
           <Report head={readAt} {busy} applying={applying || refining} {watching} {say} bind:applied shown={bottomTab === "report"}
             chi2={result?.statistics?.chi2 ?? null} diagnostics={result?.diagnostics ?? []}
-            read={readDiags} onapply={applySuggestion} onframe={frameWindow} onmoved={structureMoved} />
+            channels={result?.other_channels ? JSON.stringify(project?.doc?.excluded_regions ?? []) : null}
+            read={readDiags} {outdated} onapply={applySuggestion} onframe={frameWindow} onmoved={structureMoved} />
         {/key}
       </div>
       {/if}

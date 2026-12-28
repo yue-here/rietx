@@ -187,7 +187,7 @@ def _staging() -> Iterator[Path]:
         yield Path(directory)
 
 
-_PDCIF_TAG = re.compile(rb"^\s*_pd_(?:meas|proc|calc)_", re.I | re.M)
+_PDCIF_TAG = re.compile(rb"^[^\S\n]*_pd_(?:meas|proc|calc)_", re.I | re.M)
 
 
 def _has_profile(fmt: PatternFormat, raw: bytes) -> bool:

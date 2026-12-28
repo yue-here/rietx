@@ -4,13 +4,13 @@ A stage's compile freezes its windows and FCJ node counts at the values the
 stage *started* from, so a fit whose last stage moves a window-sizing
 parameter used to report numbers measured on that start-of-stage compile.
 ``Refinement._final_compile`` measures the result on one more compile at the
-returned values instead, and ``FROZEN_COMPILE_STALE`` says when the two
-differ by more than ``FROZEN_COMPILE_CHI2_REL``.
+returned values instead, and the last stage's record and the history node
+keep the frozen figure.
 
 The fixture is synthetic: the LaB6 pattern of ``test_refine_synthetic``, with
 ``w`` started at a tenth of its truth and the zero at -0.05° (truth 0.008°),
 both freed in the last stage, so its windows were sized for lines too narrow
-and in the wrong place: 1.65e-2 relative χ², above the 1e-2 threshold.
+and in the wrong place: 1.65e-2 relative χ².
 """
 
 from __future__ import annotations
@@ -25,13 +25,12 @@ import tests.test_refine_synthetic as synthetic
 from rietx.model import forward as fwd
 from rietx.model.forward import compile_model, recorded_window_tol
 from rietx.params.vector import ParameterTable
-from rietx.refine import FROZEN_COMPILE_CHI2_REL
 from tests.test_refine_synthetic import TRUE_W, perturbed_models, synthesize
 
 
 def _plan(closing_window_tol: float | None = None) -> rx.RefinementPlan:
     """No closing stage by default here: it starts at the answer, so its frozen
-    compile is the result's and the finding below has nothing to say."""
+    compile is the result's and the two figures agree."""
     common = ["phases.*.scale", "instrument.background.*"]
     return rx.RefinementPlan(stages=[
         rx.Stage("scale", common),
@@ -52,8 +51,8 @@ def declared_pattern():
     The subject below is a declared last stage's frozen compile, so the data
     carry the windows that stage fits with.  Drawn at the closing stage's 1e-3
     (``synthesize``'s own compile since WP-2002), the tails no declared compile
-    models add a floor to both χ², and the finding's ratio falls from 1.65e-2
-    to 6.4e-3, under its 1e-2 threshold.
+    models add a floor to both χ², and the gap falls from 1.65e-2
+    to 6.4e-3.
     """
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(synthetic, "compile_model", functools.partial(
@@ -99,28 +98,15 @@ def test_the_reported_chi2_is_reproduced_by_a_compile_at_the_result(
                                rtol=1e-12, atol=1e-9)
 
 
-def test_the_finding_names_the_frozen_figure_when_the_windows_mattered(
-        narrow_start):
-    _, result = narrow_start
-    hits = [d for d in result.diagnostics if d.code == "FROZEN_COMPILE_STALE"]
-    assert len(hits) == 1
-    hit = hits[0]
-    assert hit.level == "info"
-    assert hit.value > FROZEN_COMPILE_CHI2_REL
-    assert "frozen" in hit.message and "chi2" in hit.message
-
-
-def test_the_history_node_keeps_its_as_optimised_metrics(narrow_start):
-    """The node records what the solver saw; only the result is re-measured,
-    so the two differ by the finding's own fraction."""
+def test_the_stage_and_the_node_keep_the_as_optimised_figure(narrow_start):
+    """Only the result is re-measured, so its χ² and the node's differ by what
+    the frozen windows cut, and the last stage's Rwp is the node's."""
     ref, result = narrow_start
-    node = ref.history.nodes[result.node_id]
-    frozen = node.metrics.statistics.chi2
-    rel = next(d.value for d in result.diagnostics
-               if d.code == "FROZEN_COMPILE_STALE")
-    # one n and one n_free, so the reduced χ² carry the finding's ratio
-    assert abs(result.statistics.chi2 - frozen) / frozen == pytest.approx(
-        rel, rel=1e-9)
+    node = ref.history.nodes[result.node_id].metrics.statistics
+    gap = abs(result.statistics.chi2 - node.chi2) / node.chi2
+    assert gap == pytest.approx(1.65e-2, rel=0.05)
+    assert result.stages[-1].rwp == pytest.approx(node.rwp, rel=1e-12)
+    assert abs(result.stages[-1].rwp - result.statistics.rwp) > 1e-3 * node.rwp
 
 
 def test_the_closing_stage_leaves_no_stale_figure(pattern):
@@ -133,7 +119,7 @@ def test_the_closing_stage_leaves_no_stale_figure(pattern):
     ref = rx.Refinement(structure, instrument, history=False)
     result = ref.fit(pattern, plan=_plan(closing_window_tol=1e-3))
     assert result.stages[-1].window_area_tol == 1e-3
-    assert not [d for d in result.diagnostics if d.code == "FROZEN_COMPILE_STALE"]
+    assert result.stages[-1].rwp == pytest.approx(result.statistics.rwp, rel=5e-3)
     model, values = _rebuild(ref, pattern, result)
     stats = result.statistics
     reported = stats.chi2 * (stats.n_points - stats.n_free_parameters)
@@ -148,8 +134,7 @@ def test_a_result_is_silent_when_the_windows_did_not_matter(pattern):
     result = ref.fit(pattern, plan=rx.RefinementPlan(stages=[
         rx.Stage("scale", ["phases.*.scale", "instrument.background.*"])],
         closing_window_tol=None))
-    assert not [d for d in result.diagnostics
-                if d.code == "FROZEN_COMPILE_STALE"]
+    assert result.stages[-1].rwp == pytest.approx(result.statistics.rwp, rel=1e-6)
 
 
 def test_run_stage_reports_from_the_fresh_compile_too(pattern):

@@ -69,7 +69,10 @@ if (only) books = books.filter((b) => b.startsWith(only));
 // loopback too unless told not to, which would send this server's pages to it.
 const proxy = process.env.HTTPS_PROXY || process.env.https_proxy;
 if (proxy) process.env.PLAYWRIGHT_DISABLE_FORCED_CHROMIUM_PROXIED_LOOPBACK = "1";
-const browser = await chromium.launch(proxy ? { proxy: { server: proxy, bypass: "<local>" } } : {});
+// Chromium opens no page on some ports, and the system may have given one of them.
+const allow = [`--explicitly-allowed-ports=${server.address().port}`];
+const browser = await chromium.launch({
+  args: allow, ...(proxy ? { proxy: { server: proxy, bypass: "<local>" } } : {}) });
 const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
 
 let failed = false;

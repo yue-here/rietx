@@ -15,7 +15,7 @@
 
 Each check measures what the page drew, since jsdom has no layout. Driven
 through playwright, which is not a dependency, so the module skips where the
-package or a cached chromium is missing, as its siblings do. That includes CI.
+package or a cached chromium is missing, as its siblings do.
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ from pathlib import Path
 import pytest
 
 from rietx.gui import GuiSession
-from tests.test_gui_layout_browser import _keep_no_edits
+from tests.test_gui_layout_browser import _keep_choosers, _keep_no_edits
 from tests.test_gui_server import Client, _start
 
 playwright = pytest.importorskip("playwright")
@@ -66,6 +66,7 @@ def page(served):
     page.on("pageerror", lambda exc: errors.append(str(exc)))
     page.on("dialog", lambda dialog: dialog.dismiss())
     _keep_no_edits(page)
+    _keep_choosers(page)
     page.goto(httpd.link)
     page.wait_for_selector("section.model .tabs button")
     yield page

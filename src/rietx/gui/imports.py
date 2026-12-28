@@ -47,6 +47,7 @@ from typing import Any
 # the one package import at module level: every other one here is deferred into
 # its function, and ``_about`` imports nothing itself, so it cannot cost what
 # those defer
+from .. import _atom_paths
 from .._about import PROJECT_SUFFIX, PROJECTS_DIR_NAME, SERVER_TOKEN
 
 #: A refusal, not a limit anyone will meet: the largest patterns here are a few
@@ -522,7 +523,7 @@ def unknown_species(structure) -> list[dict]:
             try:
                 normalize_species(atom.species)
             except KeyError:
-                out.append({"path": f"phases.{i}.atoms.{j}",
+                out.append({"path": _atom_paths.base(i, phase.atoms, j),
                             "label": atom.label, "species": atom.species})
     return out
 
@@ -677,6 +678,10 @@ def suggest_instrument(metadata: dict | None) -> dict | None:
       whatever its wavelength: every preset here is an X-ray source, so any
       pre-fill would be that wrong one.
 
+    The geometry is Bragg-Brentano unless the file states a transmission
+    specimen (``sample_mode``).  A stated tube capillary is said and not filled
+    in, because the form's capillary takes one wavelength and no anode.
+
     ``goniometer_radius_mm`` rides along where the file records one, which is
     the actual win: two of ``bragg_brentano``'s four numbers then come from the
     file instead of from a person.
@@ -705,15 +710,36 @@ def suggest_instrument(metadata: dict | None) -> dict | None:
     # does not record the field at all says nothing, and gets the doublet
     silent = "wavelength_alpha2" not in metadata
     radiation = anode if silent or _number(metadata, "wavelength_alpha2") else anode + "1"
-    spec: dict[str, Any] = {"preset": "bragg_brentano", "radiation": radiation}
-    radius = _number(metadata, "goniometer_radius_mm")
+    # an .xrdml says how the specimen was mounted (WP-2425)
+    mode = metadata.get("sample_mode")
+    through = mode == "transmission"
+    spec: dict[str, Any] = {
+        "preset": "flat_plate_transmission" if through else "bragg_brentano",
+        "radiation": radiation}
+    # a transmission plate's only peak-moving error is the zero, so its preset
+    # takes no radius
+    radius = None if through else _number(metadata, "goniometer_radius_mm")
     if radius is not None:
         spec["goniometer_radius_mm"] = radius
     found = ([] if named is None else ["the anode"]) + ([] if matched is None else ["the wavelength"])
     if radius is not None:
         found.append("the goniometer radius")
+    # the angle that makes the preset set K and kbeta together, as its
+    # monochromator_two_theta does from Python (WP-2425)
+    angle = None if through else _number(metadata, "monochromator_two_theta_deg")
+    if angle:
+        spec["monochromator_two_theta"] = angle
+        found.append("the monochromator")
+    if mode in ("reflection", "transmission"):
+        found.append("the geometry")
     listed = found[0] if len(found) == 1 else f"{', '.join(found[:-1])} and {found[-1]}"
-    spec["why"] = f"The header gives {listed}. The geometry is assumed."
+    spec["why"] = f"The header gives {listed}."
+    if mode == "capillary":
+        spec["why"] += (" It says the specimen was a capillary. That geometry "
+                        "takes one wavelength here, and a tube's polarization "
+                        "is 0.5 there.")
+    elif found[-1] != "the geometry":
+        spec["why"] += " The geometry is assumed."
     return spec
 
 
@@ -750,8 +776,8 @@ def instrument_from_preset(spec: dict) -> Any:
     kwargs = {k: spec[k] for k in allowed if spec.get(k) is not None}
     if name == "debye_scherrer" and "wavelength" not in kwargs:
         raise UploadRefused(
-            "debye_scherrer needs a wavelength in Å — it is the one geometry "
-            "with no anode to read one from", where=["instrument.wavelength"])
+            "debye_scherrer needs a wavelength in Å: this form names no anode "
+            "for a capillary", where=["instrument.wavelength"])
     try:
         built = (Instrument.debye_scherrer(**kwargs) if name == "debye_scherrer"
                  else getattr(Instrument, name)(**kwargs))

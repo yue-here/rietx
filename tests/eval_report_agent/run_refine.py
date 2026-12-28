@@ -16,20 +16,13 @@ prompt; it cannot un-strip a response:
   workspace, PROTOCOL.md 2.0), never from the agent: they are set on the
   request (so the package never builds what this condition withholds) **and**
   popped from the response (so a package default can never leak one back in);
-- the 2.2 projections come from the same marker (PROTOCOL.md 2.2):
-  ``license_placement: "statistics"`` moves the identifiability clause from
-  ``report.summary`` into ``result.statistics["identifiability_clause"]``
-  (one renderer, byte-exact excision, loud failure), and
+- the 2.2 execution projection comes from the same marker (PROTOCOL.md 2.2):
   ``include_execution: false`` pops WP-1106's ``execution`` from every
-  delivered action — response *shape*, not withholding, and both inert when
-  the report is withheld.  Since WP-1108 the *package* delivers the
-  statistics field itself (``build_report``'s declared write), so on a real
-  response the projection's injection half is a checked no-op — a shipped
-  field disagreeing with the re-render fails the call — and the excision is
-  what still constructs the round's *moved* shape (the package ships the
-  copy).  A ``"summary"`` marker on a real response is therefore historical:
-  it delivers 1.2's summary placement *plus* the shipped field, and a future
-  round wanting a field-free arm must add a strip projection;
+  delivered action — response *shape*, not withholding, and inert when the
+  report is withheld.  Its sibling, the placement arm, moved the
+  identifiability sentence out of ``report.summary``.  The package stopped
+  writing that sentence in thresholds version 1.29, so a marker asking for
+  the arm is refused;
 - every call is appended to ``calls.jsonl`` (the record the scorer and the
   call count come from, never the agent's self-report), with the bulk curve
   arrays elided — the fit is deterministic from episode + overlay, so the
@@ -129,9 +122,6 @@ def run_request(request: dict) -> dict:
                          plan=plan,
                          two_theta_limits=tuple(limits) if limits else None,
                          stage_reports=trajectory)
-        # built before the result is dumped: building the report is what
-        # writes the identifiability clause into ``result.statistics``
-        # (WP-1108's declared write, and the 2.2 projection's no-op check)
         report = ref.report(plan=plan) if include_report else None
     except NoPhasesError as exc:
         return _refusal("NO_PHASES", str(exc))
@@ -187,61 +177,6 @@ def _condition_path(episode_dir: Path) -> Path:
     return path.parent / f"{path.name}.condition.json"
 
 
-def _project_license_placement(response: dict) -> dict | None:
-    """The 2.2 ``"statistics"`` placement (PROTOCOL.md 2.2): move the
-    identifiability clause from ``report.summary`` into
-    ``result.statistics["identifiability_clause"]`` — inside the block the
-    miners proved agents grep.
-
-    The clause is re-rendered from the *delivered* evidence by the package's
-    own renderer — one authority for the sentence, so the excision target is
-    the exact appended substring (``"\\n" + clause``, report/__init__.py) and
-    never string surgery on prose.  A render/excise mismatch returns a
-    refusal envelope: the registration invalidates the cell loudly, never a
-    silent fallback.  Returns None on success (including the no-clause case,
-    where there is nothing to move).
-
-    Since WP-1108 shipped the placement, a real response already carries the
-    field (``build_report`` writes the summary's clause to
-    ``result.statistics.identifiability_clause`` in the same build), so the
-    injection is a **checked no-op**: a shipped field that disagrees with
-    the re-render is the same mismatch one surface over, refused by the same
-    code.  What the projection still constructs is the round's *moved* shape
-    — the package ships the copy, the arm delivered one copy in one
-    location.  The equivalence with a real response is pinned from the package
-    side by ``tests/test_fitreport_layers.py::
-    test_a_serialized_answer_delivers_the_license_beside_the_numbers``.
-    """
-    from rietx.report import identifiability_clause
-    from rietx.report.schemas import IdentifiabilityEvidence
-
-    report = response.get("report")
-    if not isinstance(report, dict):
-        return None
-    evidence = report.get("identifiability")
-    clause = (identifiability_clause(
-        IdentifiabilityEvidence.model_validate(evidence))
-        if evidence is not None else None)
-    if clause is None:
-        return None
-    needle = "\n" + clause
-    summary = report.get("summary", "")
-    if needle not in summary:
-        return _refusal(
-            "PLACEMENT_PROJECTION_MISMATCH",
-            "the rendered identifiability clause is not in report.summary; "
-            "the cell is invalid (PROTOCOL.md 2.2)")
-    shipped = response["result"]["statistics"].get("identifiability_clause")
-    if shipped is not None and shipped != clause:
-        return _refusal(
-            "PLACEMENT_PROJECTION_MISMATCH",
-            "the shipped statistics.identifiability_clause disagrees with "
-            "the re-rendered clause; the cell is invalid (WP-1108)")
-    report["summary"] = summary.replace(needle, "", 1)
-    response["result"]["statistics"]["identifiability_clause"] = clause
-    return None
-
-
 def _strip_execution(response: dict) -> None:
     """The 2.2 ``include_execution: false`` projection: pop WP-1106's
     ``execution`` field from every delivered action.  The trajectory's rung
@@ -285,6 +220,11 @@ def run_episode(episode_dir: Path) -> dict:
                 "OVERLAY_KEY_REFUSED",
                 f"overlay key(s) {', '.join(bad)} refused; allowed: "
                 f"{', '.join(sorted(ALLOWED_OVERLAY_KEYS))}")
+    if refusal is None and condition.get("license_placement") == "statistics":
+        refusal = _refusal(
+            "CONDITION_RETIRED",
+            "the placement arm moved a sentence the package no longer writes "
+            "(thresholds version 1.29)")
     if refusal is None and _count_prior_calls(log_path) >= condition["max_calls"]:
         refusal = _refusal(
             "CALL_BUDGET_EXHAUSTED",
@@ -306,15 +246,9 @@ def run_episode(episode_dir: Path) -> dict:
         request["include_report"] = include_report
         request["report_trajectory"] = include_trajectory
         response = run_request(request)
-        # the 2.2 projections (PROTOCOL.md 2.2), applied before the pops so
-        # they see the report; ``.get`` defaults are the pre-2.2 shape, so a
-        # marker without the keys — an archived round's — means status quo
-        if (include_report and response.get("ok")
-                and condition.get("license_placement", "summary")
-                == "statistics"):
-            failure = _project_license_placement(response)
-            if failure is not None:
-                response = failure
+        # the 2.2 projection (PROTOCOL.md 2.2), applied before the pops so it
+        # sees the report; the ``.get`` default is the pre-2.2 shape, so a
+        # marker without the key — an archived round's — means status quo
         if include_report and not condition.get("include_execution", True):
             _strip_execution(response)
         # asked for on the request, popped again here: the shim's guarantee is

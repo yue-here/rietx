@@ -34,7 +34,7 @@ They differ in which aberrations exist at all, and none of them frees anything.
 
 | Constructor | Geometry | Radiation | Other arguments |
 |---|---|---|---|
-| `Instrument.debye_scherrer` | capillary | one wavelength you pass | `polarization` (default 0.99), goniometer and capillary radii, packing fraction, µR |
+| `Instrument.debye_scherrer` | capillary | one wavelength you pass, or an anode name as `radiation` | `polarization` (default 0.99 with a wavelength, 0.5 with an anode), `ka2_ratio` (default 0.5), goniometer and capillary radii, packing fraction, µR |
 | `Instrument.bragg_brentano` | flat plate, reflection | an anode name (default `"CuKa"`), Kα1 and Kα2 | goniometer radius (default 217.5 mm), `ka2_ratio` (default 0.5), monochromator angle, µt, thickness |
 | `Instrument.flat_plate_transmission` | flat plate, transmission | an anode name (default `"CuKa1"`, Kα1 alone) | µt, thickness, packing fraction, `ka2_ratio` |
 | `Instrument.constant_wavelength_neutron` | capillary | one neutron wavelength | goniometer and capillary radii, µR, `fwhm_deg`, `harmonics` |
@@ -55,9 +55,17 @@ assert lab.source.kbeta == "monochromator"
 26.6° is graphite (002) at Cu Kα.
 The same crystal sits near 12.1° at Mo Kα, where K is 0.511, so compute the angle for the anode in use.
 Without a monochromator, K is 0.5.
+A crystal before the specimen polarises the beam by the same formula, and no preset sets K for it: 0.559 for Ge (111) at Cu Kα1, 27.3°.
+Type it in `source.polarization.value`.
+A Rietveld fit that held K at 0.5 or 0.99 against the wavelength, `Source.kbeta` or the optics its pattern file lists warns with [`POLARIZATION_DEFAULT_CONTRADICTED`](diagnostics-refinement.md#polarization_default_contradicted) and gives the number to type.
 
 The anode names are `AgKa`, `CoKa`, `CrKa`, `CuKa`, `FeKa` and `MoKa`, and each has a Kα1-only form such as `CuKa1`, for a beam monochromated before the sample.
 `Capabilities.anodes` lists them for the version you run.
+
+An anode name fixes the wavelength (`vary=False`), because an emission line is a property of the element.
+A wavelength typed as a number stays undecided, so a plan of your own that lists λ refines it.
+`instrument_calibrate` leaves the wavelength alone where the source's lines equal an anode's tabulated lines exactly, however the instrument was made.
+On a laboratory capillary, name the anode: `Instrument.debye_scherrer(radiation="CuKa1")`.
 
 `Instrument.debye_scherrer` applies no capillary absorption until you give a capillary radius or µR.
 Its capillary offsets can refine only once you give the goniometer radius.
@@ -79,7 +87,7 @@ Its capillary offsets can refine only once you give the goniometer radius.
 `None` means undeclared, and the screen runs.
 `"monochromator"` skips both searches.
 `"filter"` and `"mirror"` are recorded and change nothing, because the screen still finds an injected leak at 2 % of Kα behind either.
-The screen reads the field where it is handed the source: `pick_peaks`, `diagnose(source=)` and `auto_background(source=)`.
+The screen reads the field where it is handed the source: `pick_peaks` and `diagnose(source=)`.
 The GUI's import wizard fills `kbeta` from the file's header.
 A monochromator after the sample gives `"monochromator"`, otherwise a filter gives `"filter"` and a mirror `"mirror"`.
 A file that lists a monochromator before the sample stays `None`.
@@ -94,14 +102,14 @@ A file that lists a monochromator before the sample stays `None`.
 | `EmissionLine.wavelength` | `Parameter` | required | λ in Å, positive |
 | `EmissionLine.weight` | `Parameter` | 1.0, at or above 0 | intensity relative to line 0 |
 
-A bare number is accepted for the wavelength, so `EmissionLine(wavelength=1.5406)` builds one bounded below at 1e-3 Å.
+A bare number is accepted for the wavelength, so `EmissionLine(wavelength=1.5406)` builds one bounded below at 1e-3 Å and left to the plan.
 Line 0's weight is locked at 1, because it is degenerate with the phase scales.
 The presets give a Kα2 line a weight of `ka2_ratio`, in [0, 1].
 Each line diffracts at its own Bragg angle, so a doublet's splitting grows with tan θ {eq}`pos-doublet` and is never a fixed 2θ offset.
 
 ### Wavelength refinement
 
-No preset plan frees `EmissionLine.wavelength` or `NeutronSource.wavelength`.
+`instrument_calibrate` is the only preset plan that frees `EmissionLine.wavelength` or `NeutronSource.wavelength`, and only against a standard whose cell is fixed.
 Bragg's law {eq}`pos-bragg` fixes only the product of λ with the reciprocal cell, so on one pattern a free λ beside a free cell is an exactly flat direction.
 With the cell held, λ refines on one pattern.
 That is how a beamline's wavelength is calibrated: a standard of certified cell, such as NIST SRM 640c silicon, holds the scale the cell would otherwise trade against λ.
@@ -134,6 +142,10 @@ else:
     raise AssertionError("a free λ beside a free cell was accepted")
 ```
 
+An instrument built from an anode name has a fixed λ, and a plan of your own that lists it reports `HOLD_BLOCKED_PLAN`.
+`instrument_calibrate` passes over a tube's λ without that finding, and `StageResult.blocked_by_hold` lists it.
+To refine it anyway, free it first with `Refinement.set_vary("instrument.source.lines.0.wavelength", None)`.
+
 Patterns of one specimen fitted together share one cell, and that breaks the degeneracy too.
 Hold one wavelength and free at most N − 1 of N, holding the wavelength of the pattern that determines the cell best.
 A free wavelength also needs its pattern's cell shared with a pattern whose wavelength is held.
@@ -153,11 +165,12 @@ A `Harmonic` declared on a neutron source is derived from the fundamental and fo
 
 | Field | Type | Default | Meaning |
 |---|---|---|---|
-| `Dispersion.table` | `"cromer_liberman"` | `"cromer_liberman"` | the tabulation f′ and f″ come from |
+| `Dispersion.table` | `"cromer_liberman"` | `"cromer_liberman"` | where f′ and f″ come from: the Cromer-Liberman tabulation to 70 keV, and its continuation computed from EPDL2025 cross-sections to 200 keV |
 | `Dispersion.overrides` | `dict[str, tuple[float, float]]` | `{}` | measured (f′, f″) per element, such as `{"Zn": (-3.1, 0.5)}` |
 
 f′ and f″ are constants of the element and the wavelength, looked up once when a stage compiles, and never refined.
 An override key is a bare element symbol, because f′ and f″ are core-level effects.
+An override for an element that no atom of the model is changes nothing, and the fit warns, naming it.
 Near an absorption edge the table is wrong in principle, since f″ there depends on the compound.
 A wavelength inside an absorption-edge interval of the table raises, and an override lifts that refusal for its element.
 Each emission line takes f′ and f″ at its own wavelength.
@@ -389,9 +402,9 @@ In the diamond structure of Si and Ge, a reflection on all-odd indices has its s
 | `Harmonic.wavelength_factor` | `float` | derived | 1/n, the factor on the fundamental wavelength |
 
 The weight starts at 1 %, below every value reported for a real beamline, so the fit has to move it to reach one.
-A weight that refines far above a few per cent says the peaks it fills are not harmonic peaks, and [`HARMONIC_FRACTION`](diagnostics-corrections.md#harmonic_fraction) reports it at `warning` above 15 %.
+A weight that refines far above a few per cent says the peaks it fills are not harmonic peaks.
 Free the weights with `instrument.source.lines.*.weight` once the profile and the scale are settled, never in the first stage.
-[`HARMONIC_FRACTION`](diagnostics-corrections.md#harmonic_fraction) reports the refined fraction.
+The refined weight, with its esd, is the fraction of the fundamental, and [`HARMONIC_HELD`](diagnostics-corrections.md#harmonic_held) says when it was never freed.
 
 `Source.harmonics_supported` and `NeutronSource.harmonics_supported` say whether a radiation accepts a declaration at all: `False` and `True`.
 The refusal reads them, and so does `RadiationCapability.harmonic_contamination`, the answer `capabilities().radiations` gives.
@@ -418,14 +431,15 @@ A diamond-structure crystal cut on all-odd indices, such as Ge(733), cancels its
 
 ## Geometry
 
-`Geometry.kind` is one of `"debye_scherrer"`, `"bragg_brentano"` and `"flat_plate_transmission"`, and it decides which other fields apply.
+`Geometry.kind` is `"unstated"`, `"debye_scherrer"`, `"bragg_brentano"` or `"flat_plate_transmission"`, and it decides which other fields apply.
+A fit on an unstated geometry applies no geometry correction and warns with [`GEOMETRY_UNSTATED`](diagnostics-refinement.md#geometry_unstated).
 A field that belongs to another geometry is refused.
 
 Every geometry:
 
 | Field | Type | Default | Meaning |
 |---|---|---|---|
-| `Geometry.kind` | one of three strings | `"debye_scherrer"` | which of the three geometries |
+| `Geometry.kind` | one of four strings | `"unstated"` | which geometry, or that none was stated |
 | `Geometry.goniometer_radius_mm` | `float` or `None` | `None` | R in mm; required for `bragg_brentano`, and what {eq}`pos-capillary` divides by |
 | `Geometry.axial_sl`, `Geometry.axial_hl` | `Parameter` | 0.0, at or above 0 | Finger-Cox-Jephcoat axial divergence: the specimen and receiving-slit half-lengths over R |
 | `Geometry.packing_fraction` | `float` | 0.6, in (0, 1] | the solid fraction of the specimen, used to estimate µR and µt |
@@ -447,17 +461,34 @@ A flat plate, `kind="bragg_brentano"` or `kind="flat_plate_transmission"`:
 | `Geometry.sample_transparency` | `Parameter` | 0.0, at or above 0 | penetration into the specimen, as sin 2θ, {eq}`pos-transparency` |
 | `Geometry.mu_t` | `float` or `None` | `None` | µt of the specimen, {eq}`corr-fp2` and {eq}`corr-fp3a` |
 | `Geometry.thickness_mm` | `float` or `None` | `None` | the specimen thickness in mm, used to estimate µt |
+| `Geometry.divergence_slit` | `"fixed"` or `"automatic"` | `"fixed"` | an automatic slit's intensities are multiplied by sin θ, {eq}`corr-auto-slit`; `bragg_brentano` only |
 | `Geometry.surface_roughness` | `RoughnessSuortti`, `RoughnessPitschke` or `None` | `None` | low-angle intensity loss, {eq}`corr-suortti` or {eq}`corr-pitschke`; `bragg_brentano` and X-rays only |
 
 A transmission plate has no displacement or transparency model: only `Instrument.zero_shift` moves its peaks.
 No position correction carries a default bound, and the transparency and the axial ratios keep their floor of 0.
 Before 1.10, `Instrument.zero_shift` was held to ±0.5°, a displacement and each capillary offset to ±1 mm, and the transparency to 0.05.
-Where a scan cannot separate a position error from the cell, the fit reports [`FLAT_DIRECTION`](diagnostics-refinement.md#flat_direction) and the cell's esd grows to show it, with or without a bound.
+Where a scan cannot separate a position error from the cell, the fit reports [`FLAT_DIRECTION`](diagnostics-refinement.md#flat_direction), but its esd may not grow to show it (WP-2017 group I), with or without a bound.
 On 11-BM NAC over 2-24° 2θ with the zero shift and both capillary offsets free, 1.9.0's bounded fit put the cell 1097 ppm from its reference with an esd of 2610 ppm.
-The unbounded fit lets the offsets slide to +4.86 and +2.12 mm, puts the cell 5111 ppm away, and reports an esd of 2544 ppm.
-Both fits reported the same two `FLAT_DIRECTION` findings.
-The bound acted as a prior that the mount is aligned, which held on 11-BM, and it left the esd as wide as before.
+The unbounded fit lets the offsets slide to +4.86 and +2.12 mm, puts the cell 5111 ppm away with an esd of 2544 ppm, and both fits reported the same two `FLAT_DIRECTION` findings.
+The bound acted as a prior that the mount is aligned, which held on 11-BM, and left the esd as wide.
 That prior is a fact about your instrument, so state a bound yourself where you know the mount.
+
+### Divergence slit
+
+An automatic divergence slit keeps the irradiated length constant, and its intensities are a fixed slit's times sin θ.
+State it with `Geometry.divergence_slit = "automatic"` and fit the data as measured.
+rietx never sets the field from a file.
+A scan that another program converted to a fixed slit can still name the slit it was measured with, and then the correction would be applied twice.
+So the reader reports the slit ([`PATTERN_MEASURED_WITH_AUTOMATIC_SLIT`](diagnostics-files.md#pattern_measured_with_automatic_slit)) and the field is yours to set.
+A saved instrument profile keeps the field, so use one profile per slit setting.
+[An automatic divergence slit](../theory/corrections.md#an-automatic-divergence-slit) gives the equation and what it leaves out.
+
+A fixed slit's beam grows longer than the specimen below 2θ₀ = 2·asin(R·δ/L), with δ the slit's opening in radians, R the goniometer radius and L the specimen's length along the beam.
+A 1° slit at R = 240 mm overfills a 20 mm specimen below 24°.
+Lines below 2θ₀ are measured too weak, by sin θ/sin θ₀, and rietx has no term for it.
+Start the fitted range above 2θ₀, or measure with a narrower slit.
+In a simulated mixture of 5.71 wt% gypsum, whose strongest line lies at 11.6°, leaving the overfilled range in gave 4.57(9) wt%.
+Correct the counts for the detector's dead time before reading the file: losing 10 % of the strongest line lowered Biso by 0.1 Å² in a simulated corundum.
 
 ### Absorption
 
@@ -505,8 +536,11 @@ Each is exactly no correction at its default values.
 | `RoughnessPitschke.tau` | 0.05 | [0, 0.3] | the dimensionless roughness τ |
 
 `RoughnessSuortti.b` gives the same loss at two values, one on each side of a peak, and past about 3 the correction does nothing.
-[`ROUGHNESS_UNCONSTRAINED`](diagnostics-corrections.md#roughness_unconstrained) reports either dead branch.
-[`ROUGHNESS_OUTSIDE_REGIME`](diagnostics-corrections.md#roughness_outside_regime) reports a τ above sin θ of the lowest fitted angle.
+`RefinementResult.roughness_intensity_decrease` is the largest fraction of intensity the correction removes at any reflection, so it reads near zero on either dead branch.
+`Identifiability.roughness_absorption` is the fraction of each roughness parameter's effect that the displacement parameters can reproduce, and the reverse.
+Read it beside the esds, which already carry that overlap.
+[`ROUGHNESS_UNCONSTRAINED`](diagnostics-corrections.md#roughness_unconstrained) reports a Suortti correction that ended exactly off.
+[`ROUGHNESS_OUTSIDE_REGIME`](diagnostics-corrections.md#roughness_outside_regime) reports a τ above sin θ of the lowest reflection, and [`ROUGHNESS_PAST_TURNOVER`](diagnostics-corrections.md#roughness_past_turnover) one between half of it and all of it.
 `RoughnessSuortti.kind` and `RoughnessPitschke.kind` name the model, so a saved instrument comes back as the model it was.
 
 ## Peak width
@@ -612,8 +646,8 @@ Most presets free `instrument.background.*` in their first stage, and that patte
 `mccusker_structural` frees declared components in its `extra_components` stage, and nothing in the package adds one.
 `save_instrument_profile` leaves them out, because a component belongs to the specimen and its holder.
 
-A hump that refines narrower than {{ HUMP_MIN_WIDTH_MULT }} times the instrumental width at its position raises [`HUMP_TOO_NARROW`](diagnostics-corrections.md#hump_too_narrow).
-At that width it is a reflection with no cell behind it, and its parameters cannot be quoted.
+`RefinementResult.hump_width_ratios` holds each hump's fitted width divided by the instrumental width at its position ([Hump widths](#hump-widths)).
+On a time-of-flight bank a hump narrower than {{ HUMP_MIN_WIDTH_MULT }} instrumental widths raises [`HUMP_TOO_NARROW`](diagnostics-corrections.md#hump_too_narrow) instead.
 
 :::{note}
 Before 1.4.0 the field was `background_peaks` and the class `BackgroundPeak`.
@@ -621,3 +655,17 @@ A project, history tree or `.rxt` written then still opens, and its saved plan s
 The stored parameter names are migrated on read as well as the values, because a value under a vanished name fails loudly while a pattern under one quietly stops matching.
 Code that assigns the old attribute raises.
 :::
+
+### Hump widths
+
+`RefinementResult.hump_width_ratios` holds each declared hump's fitted width divided by the instrument's peak width at the hump's position.
+Both are full widths at half maximum, and the instrument's leaves out every phase's size and strain broadening.
+The table is keyed by the hump's width parameter, such as `instrument.extra_components.0.fwhm`.
+
+The scattering a hump stands for is usually many peak widths wide.
+A value near 1 is as sharp as a reflection, and the hump may sit on a line of a phase you have not declared.
+rietx sets no limit, because a real feature can be a few peak widths wide.
+
+An entry is `None` where the instrument's width cannot be evaluated at that angle.
+The table is empty where no hump is declared, and `None` on a time-of-flight bank, where [`HUMP_TOO_NARROW`](diagnostics-corrections.md#hump_too_narrow) reports a narrow hump.
+A joint fit has one table per pattern, on `PatternResult.hump_width_ratios`.

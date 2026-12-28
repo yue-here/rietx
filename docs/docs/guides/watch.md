@@ -62,7 +62,8 @@ Where the other process has changed a value since its last fit, the curve is cal
 `Open a working copy` starts an ordinary GUI window on a copy of the project as it stands.
 
 The report is recomputed from the history, which keeps each parameter's esd and no covariance.
-So the window shows no correlations, and distances and phase fractions have no esd.
+The window computes the covariance again, so distances and phase fractions have the esds the fit gave them.
+It shows no table of correlations.
 A fit made without a project is followed in its folder, as below.
 
 ## Watch a series, a batch or a fit with no project
@@ -143,6 +144,22 @@ The kinds are `fit_start` and `fit_end`, `stage_start` and `stage_end`, and `eva
 Read `data` with `.get`, because a later version of rietx may add fields to a kind.
 A cancelled fit's `fit_end` carries no statistics.
 An exception raised in your function stops the fit, since the function is yours.
+
+## Draw the fit as it runs
+
+To draw the curve and the atoms while the fit runs, pass `events=rietx.history.EventStream(callback=draw, preview=True)`.
+Each accepted `eval` then reaches `draw` with a `preview` key beside `data`.
+`preview["two_theta"]` and `preview["y_calc"]` are arrays on the grid the stage fits.
+On a time-of-flight bank the grid is `preview["tof"]`, in µs, as `RefinementResult.tof` is.
+`preview["values"]` holds every parameter that can move in the stage, by its path, with the atom coordinates and lattice parameters as absolute values.
+On a magnetic fit the moment components are not among them, because they are refreshed only when a stage commits (issue #1626).
+So `draw` needs no second refinement and no `predict()` call, which compiles a model on every frame.
+In a Le Bail fit, `y_calc` uses the intensities extracted before the stage's solve, so it moves when the stage ends and they are extracted again.
+
+The preview reaches your function and nothing else.
+The file you name, the run directory and `progress=` write the same lines with it on and off.
+Copy an array you keep after `draw` returns.
+`preview=True` without a callback raises `ValueError`, and so does a joint fit given one.
 
 ## Switch recording off
 

@@ -89,7 +89,7 @@ unphysical answer — which is the "never a confident wrong singleton" rule
 applied to the solver.
 
 Corundum is the control the brucite result needs to be readable: on the same
-instrument and protocol the Layer-1 diagnostic reports ``detected=False`` with
+instrument and protocol the Layer-1 diagnostic finds no evidence of direction, with
 a 1.5× fitted spread and R² = 0.11 against the isotropic baseline (1.9.0), so
 the machine is not simply calling everything anisotropic.
 
@@ -155,7 +155,7 @@ def _plan(*, texture: bool, stephens: bool) -> rx.RefinementPlan:
     # the Stephens patterns are freed *in* the sample-broadening stage, since a
     # block locks lor_strain and would otherwise leave the isotropic width
     # unrefined until the moment four correlated patterns turn on at once
-    # (`RefinementPlan.lab_sample_refine` does the same)
+    # (`RefinementPlan.sample_refine` does the same)
     broadening = ["phases.*.lor_size", "phases.*.lor_strain",
                   "phases.*.gauss_size", "phases.*.gauss_strain"]
     if stephens:
@@ -163,7 +163,7 @@ def _plan(*, texture: bool, stephens: bool) -> rx.RefinementPlan:
     stages.append(rx.Stage("sample_broadening", broadening,
                            seed=1e-4, strain_seed=800.0))
     stages.append(
-        rx.Stage("biso", ["phases.0.atoms.0.biso", "phases.0.atoms.1.biso"]))
+        rx.Stage("biso", ["phases.0.atoms.Al.biso", "phases.0.atoms.O.biso"]))
     plan = rx.RefinementPlan(stages=stages)
     # WP-1123: the shipped convergence schedule, named rather than inherited.
     # Every stage but the last stops at 1e-6 and the last at the solver's own
@@ -317,7 +317,7 @@ def test_brucite_improvement_is_justified_but_leaves_the_physical_cone(
     #    cone, and the guard can.
     fired = [d for d in ani.diagnostics if d.code == "STEPHENS_STRAIN_NOT_POSITIVE"]
     assert fired, "the out-of-cone refinement was not reported"
-    assert fired[-1].where == ["phases.0.microstrain"]
+    assert fired[-1].where == ["phases.0.microstrain", "phases.0.scale"]
     assert not [d for d in iso.diagnostics if d.code == "STEPHENS_STRAIN_NOT_POSITIVE"]
 
     # the offending direction: hk0 is pushed to zero strain while 00l broadens.
@@ -335,6 +335,38 @@ def test_brucite_improvement_is_justified_but_leaves_the_physical_cone(
 
 
 @pytest.mark.slow
+@pytest.mark.xdist_group("stephens-brucite")
+def test_the_refined_surface_is_the_module_sum_and_shows_the_cone(brucite_aniso_trf):
+    """WP-1318's bar on a refined block: the surface along every fitted
+    reflection is ``sigma2_m``'s own value over M², and the figure of this
+    out-of-cone block draws its region."""
+    import matplotlib.pyplot as plt
+
+    from rietx.crystallography.lattice import d_spacings
+    from rietx.crystallography.stephens import directional_sigma2, reciprocal_frame
+    from rietx.viz import plot_strain_surface
+
+    ref, result = brucite_aniso_trf
+    phase = ref.fitted_structure.phases[0]
+    s = np.array(phase.microstrain.values())
+    cell = phase.cell.lengths_angles()
+    hkl = np.asarray(ref._model.phases[0].reflections.hklm, dtype=float)[:, :3]
+    q = (reciprocal_frame(cell) @ hkl.T).T
+    surface = directional_sigma2(s, cell, q / np.linalg.norm(q, axis=1)[:, None])
+    # d from the lattice, not from the frame, so a wrong frame cannot cancel
+    sigma2 = _sigma2_of(ref)
+    assert np.allclose(surface, sigma2 * d_spacings(hkl, *cell) ** 4, rtol=1e-10,
+                       atol=1e-10 * np.abs(sigma2).max() * d_spacings(hkl, *cell).max() ** 4)
+
+    assert [d for d in result.diagnostics if d.code == "STEPHENS_STRAIN_NOT_POSITIVE"]
+    fig = plot_strain_surface(ref.fitted_structure,
+                              path=str(OUT / "stephens_brucite_aniso_surface.png"))
+    text = " ".join(" ".join(t.get_text() for t in fig.texts).split())
+    assert "σ²(M) < 0 over" in text
+    plt.close(fig)
+
+
+@pytest.mark.slow
 @pytest.mark.xdist_group("stephens-corundum")
 def test_corundum_is_reported_isotropic(corundum_plain):
     """The control: a well-crystallised specimen on the same instrument and
@@ -342,7 +374,7 @@ def test_corundum_is_reported_isotropic(corundum_plain):
     ref, result = corundum_plain
     assert result.statistics.rwp == pytest.approx(0.144, abs=0.01)
     strain = ref.report().strain[0]
-    assert not strain.detected
+    assert strain.settled and strain.delta_bic < 0.0, strain
     assert strain.r2 < 0.5              # nothing directional beyond isotropic
     # No bar on ``strain.anisotropy``: the ratio of an *insignificant*
     # diagnostic fit (r² 0.079) is noise, and it rode the instrument/specimen
@@ -414,7 +446,7 @@ def test_corundum_block_is_inert_and_hamilton_blesses_it_only_at_raw_n(
                 if d.code == "STEPHENS_STRAIN_NOT_POSITIVE"]
     assert np.isfinite(block.statistics.rwp)
     # …while the diagnostic, which is not fitting free parameters, stays quiet
-    assert not block_ref.report().strain[0].detected
+    assert block_ref.report().strain[0].delta_bic < 0.0
 
 
 @pytest.mark.slow

@@ -255,12 +255,42 @@ def test_random_trees_round_trip_and_match_complex_step():
     assert checked > 300
 
 
+@pytest.mark.parametrize("text, path", [
+    ("2*phases.0.cell.a", "phases.0.cell.a"), ("phases.*.scale + 1", "phases.*.scale"),
+    ("vars.q", "vars.q"), ("a.5", None), ("a.5*b.c", "b.c"), ("a*b.c", "b.c")])
+def test_a_dotted_path_is_named_and_a_missing_operator_is_not_one(text, path):
+    with pytest.raises(ExpressionError) as err:
+        parse(text)
+    assert err.value.dot_path == path
+    assert err.value.code == ("syntax" if path else "implied_multiplication")
+
+
 @pytest.mark.parametrize("x", [0.0, 1e-8, -1e-8, 0.05, 0.0999, 0.1, 0.5, 3.0, 9.99,
                                10.0, 25.0, -12.0])
 def test_debye_derivative_matches_complex_step(x):
     h = 1e-30
     want = float(np.imag(debye(np.complex128(complex(x, h))))) / h
     assert float(debye_derivative(x)) == pytest.approx(want, rel=1e-12, abs=1e-15)
+
+
+def test_the_debye_quadrature_is_exact_to_rounding(monkeypatch):
+    """``_DEBYE_NODES``: twice the nodes give the same D₁ and slope, up to the
+    switch to the exponential tail.  Eight nodes miss by 1e-8, so the
+    comparison can fail."""
+    from rietx.params import expression
+
+    x = np.linspace(-expression._DEBYE_TAIL, expression._DEBYE_TAIL, 401)[:-1]
+    shipped = debye(x), debye_derivative(x)
+
+    def off(nodes: int) -> float:
+        u, w = np.polynomial.legendre.leggauss(nodes)
+        monkeypatch.setattr(expression, "_GL_U", (u + 1.0) / 2.0)
+        monkeypatch.setattr(expression, "_GL_W", w / 2.0)
+        return max(np.abs(debye(x) - shipped[0]).max(),
+                   np.abs(debye_derivative(x) - shipped[1]).max())
+
+    assert off(2 * expression._DEBYE_NODES) < 1e-14
+    assert off(8) > 1e-9
 
 
 @pytest.mark.parametrize("text, point, wrt, want", [

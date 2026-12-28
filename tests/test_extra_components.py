@@ -52,6 +52,7 @@ from rietx.optimize.statistics import (
     extra_peak_absorption,
 )
 from rietx.params.vector import AffineTie, ParameterTable, extra_component_parameters
+from rietx.refine import _hump_width_ratios
 from rietx.schemas.common import Parameter
 from rietx.schemas.instrument import (
     COMPONENT_FIELDS,
@@ -70,8 +71,6 @@ from rietx.schemas.migrate import READ_POINTS, migrate_document_text
 from rietx.schemas.pattern import PatternData
 from rietx.schemas.plan import PlanSpec, StageSpec
 from rietx.strategy.staged import (
-    BACKGROUND_ABSORPTION_GUARD,
-    HUMP_MIN_WIDTH_MULT,
     PLAN_PRESETS,
     check_hump_width,
 )
@@ -527,41 +526,38 @@ def test_the_residual_sees_the_peak():
 # ----------------------------------------------------------------------
 # the width guard — the feature's physical content
 # ----------------------------------------------------------------------
-def test_a_broad_peak_trips_nothing_and_a_narrow_one_is_reported():
-    _s, _i, _d, table, model = _state(peaks=(_peak(fwhm=7.0),))
-    assert check_hump_width(table, model) == []
+def _ratios(table, model):
+    return _hump_width_ratios(model, {e.path: e.value for e in table.entries})
 
+
+def test_a_humps_width_is_given_in_instrument_widths_and_judged_by_nobody():
+    """WP-2004: a scan's narrow hump is a ratio on the result, never a finding.
+    Broad and narrow are both listed, and the guard that a time-of-flight bank
+    keeps says nothing about either."""
+    _s, _i, _d, table, model = _state(peaks=(_peak(fwhm=7.0),))
     values = {e.path: e.value for e in table.entries}
     gamma = float(model.instrument_fwhm_deg(values[PEAK_PATHS[0]], values))
-    assert 7.0 / gamma > HUMP_MIN_WIDTH_MULT
+    assert _ratios(table, model) == {PEAK_PATHS[2]: pytest.approx(7.0 / gamma)}
 
-    narrow = 0.5 * HUMP_MIN_WIDTH_MULT * gamma
-    table.entries[table._paths[PEAK_PATHS[2]]].value = narrow
-    findings = check_hump_width(table, model)
-    assert [f.code for f in findings] == ["HUMP_TOO_NARROW"]
-    assert findings[0].paths == (PEAK_PATHS[2],)
-    assert findings[0].value == pytest.approx(narrow / gamma)
-    assert "instrumental" in str(findings[0])
-
-
-def test_the_guard_is_silent_without_a_model_or_without_peaks():
-    """The ``check_stephens_positive`` convention: no model, no claim."""
-    _s, _i, _d, table, model = _state(peaks=())
+    table.entries[table._paths[PEAK_PATHS[2]]].value = 1.5 * gamma
+    assert _ratios(table, model) == {PEAK_PATHS[2]: pytest.approx(1.5)}
     assert check_hump_width(table, model) == []
+
+
+def test_no_hump_is_an_empty_table_and_no_model_is_no_claim():
+    _s, _i, _d, table, model = _state(peaks=())
+    assert _ratios(table, model) == {}
     assert check_hump_width(table, None) == []
 
 
-def test_the_width_guard_abstains_where_the_resolution_is_not_evaluable():
-    """Report-or-abstain, never guess a physical floor.
+def test_a_hump_has_no_ratio_where_the_resolution_is_not_evaluable():
+    """An unmeasured value is ``None``, never a number that reads as one.
 
     A schema-legal but ill-conditioned Caglioti quadratic Γ_G² = U·tan²θ +
     V·tanθ + W can dip negative; ``gaussian_fwhm`` then clamps Γ_G² to its
     numerical floor, and with no Lorentzian X/Y left to carry a width the total
-    instrumental resolution collapses to ~1e-4°.  Judging a peak against that
-    would silently *endorse* it (any real width clears 4·1e-4°), so the guard
-    abstains rather than pass.  Pins the abstention against the rejected
-    alternative — flooring Γ_instrument at an invented physical value, which
-    would start flagging here.
+    instrumental resolution collapses to ~1e-4°.  A width over that would read
+    as thousands of instrument widths, so the entry is ``None``.
     """
     structure = make_lab6()
     structure.phases[0].scale.value = 3e-4
@@ -583,25 +579,32 @@ def test_the_width_guard_abstains_where_the_resolution_is_not_evaluable():
                           moving_paths=set(table.moving_paths))
     values = {e.path: e.value for e in table.entries}
     assert float(model.instrument_fwhm_deg(150.0, values)) < 1e-3  # collapsed
-    assert check_hump_width(table, model) == []          # abstained
+    assert _ratios(table, model) == {PEAK_PATHS[2]: None}
+
+
+def test_an_instrument_with_no_width_gives_a_hump_no_ratio():
+    """U, V, W, X and Y all 0 leave the numerical floor as the width, with
+    Γ_G² = 0 and not negative, and a ratio to that floor says nothing."""
+    _s, _i, _d, table, model = _state(peaks=(_peak(fwhm=7.0),))
+    for name in "uvwxy":
+        table.entries[table._paths[f"instrument.profile.{name}"]].value = 0.0
+    assert _ratios(table, model) == {PEAK_PATHS[2]: None}
 
 
 def test_findings_are_in_the_diagnostic_emission_order():
     """``findings()`` promises 'the order the diagnostics are emitted in'
-    (``refine._guard_diagnostics``): a narrow-peak finding is emitted *before*
-    the background- and roughness-absorption findings, so it must sort there."""
+    (``refine._guard_diagnostics``): a large-B finding is emitted *before*
+    the narrow-peak findings, so it must sort there."""
     from rietx.strategy.staged import GuardFinding, GuardReport
 
     r = GuardReport()
     narrow = GuardFinding.narrow_hump(
         "instrument.extra_components.0.fwhm", 0.2, 0.1, 30.0)
-    bg = GuardFinding.background_absorption("phases.0.scale", 0.9)
-    rough = GuardFinding.background_absorption("phases.0.atoms.0.biso", 0.95)
+    large = GuardFinding.large_biso("phases.0.atoms.La.biso", 40.0, 20.0)
     r.narrow_humps = [narrow]
-    r.background_correlations = [bg]
-    r.roughness_correlations = [rough]
+    r.large_biso = [large]
     flat = r.findings()
-    assert flat.index(narrow) < flat.index(bg) < flat.index(rough)
+    assert flat.index(large) < flat.index(narrow)
 
 
 def test_the_width_bound_is_measured_against_the_instrument_alone():
@@ -662,11 +665,10 @@ def test_a_zero_column_is_dropped_from_a_projection_span():
 
 
 def test_a_non_finite_column_withholds_the_statistic_rather_than_reporting_nan():
-    """The opposite of the zero column: it *silences* the guard.
+    """The opposite of the zero column: it withholds every number.
 
     A zero column saturates every R² at 1; one NaN entry poisons the QR and
-    every R² comes back ``nan``, which compares ``False`` against the
-    threshold — so ``BACKGROUND_ABSORPTION`` never fires and
+    every R² comes back ``nan``, so
     ``FitReport.background.worst_absorption`` carries ``nan`` instead of a
     number.  ``np.any`` does not catch it, NaN being truthy.  Absence is a
     state every consumer already handles (WP-1130).
@@ -776,7 +778,7 @@ def test_a_hump_is_a_roughness_nuisance_too():
     assert _roughness_nuisance("instrument.extra_components.3.position", none)
     assert _roughness_nuisance("instrument.background.c2", none)
     assert _roughness_nuisance("phases.0.scale", none)
-    assert not _roughness_nuisance("phases.0.atoms.0.biso", none)
+    assert not _roughness_nuisance("phases.0.atoms.La.biso", none)
     assert not _roughness_nuisance(
         "instrument.geometry.surface_roughness.suortti_b", none)
 
@@ -837,7 +839,7 @@ def test_no_plan_and_no_estimator_ever_adds_a_peak():
                        intensity=(200.0 + 400.0 * np.exp(
                            -0.5 * ((tt - 25.0) / 6.0) ** 2)).tolist())
     for kind in ("chebyshev", "pspline"):
-        bkg = rx.auto_background(data, kind=kind, wavelength=WAVELENGTH).background
+        bkg = rx.auto_background(data, kind=kind).background
         assert not hasattr(bkg, "extra_components")
 
 
@@ -927,8 +929,10 @@ def test_a_known_hump_comes_back_within_its_esds():
         assert row.stderr is not None and row.stderr > 0.0, name
         assert abs(row.value - truth[name]) <= 2.0 * row.stderr, (
             f"{name}: {row.value} vs truth {truth[name]} ± {row.stderr}")
-    assert not [d for d in result.diagnostics
-                if d.code == "HUMP_TOO_NARROW"]
+    (ratio,) = result.hump_width_ratios.values()
+    assert ratio > 10.0
+    assert type(result).model_validate_json(
+        result.model_dump_json()).hump_width_ratios == result.hump_width_ratios
     assert result.n_extra_components == 1
 
 
@@ -1774,9 +1778,9 @@ def _holder_fit(area=900.0, centre=43.55, *, declare=True, free=True,
 def test_declared_peaks_reach_the_tick_list_under_one_reserved_key():
     """Clause 2's destination, end to end.
 
-    Layer 0 reads `ticks` to decide what is unindexed, so a declared peak that
-    is not in it is reported as an impurity by a fit that put intensity there
-    on purpose — the Kα2-ticks bug one member over.  Every emission line's
+    The figures, the satellite search and the indexing count read `ticks` for
+    what the model draws, so a declared peak that is not in it reads as a line
+    the model lacks, the Kα2-ticks bug one member over.  Every emission line's
     image is listed, for exactly that reason.
     """
     result, _truth = _holder_fit()
@@ -1792,9 +1796,8 @@ def test_a_joint_fit_writes_the_same_reserved_key_as_a_single_one():
     """The tick list has two result builders, and both owe clause 2's
     destination.
 
-    A declared peak missing from a joint fit's ticks is reported as an
-    unindexed impurity by every pattern's Layer 0 — the identical failure
-    the test above pins for a single pattern.  `joint.JointRefinement`
+    A declared peak missing from a joint fit's ticks reads as a line the model
+    lacks in every pattern, the identical failure the test above pins for a single pattern.  `joint.JointRefinement`
     had its own tick builder until WP-2028 task 7; both paths now call
     `refine._tick_rows`, which reads `CompiledModel.extra_peak_tick_positions`,
     so they cannot disagree about where the images fall.
@@ -2153,7 +2156,7 @@ def _clean_lab6(seed=1, lo=20.0, hi=90.0, step=0.02, boost_at=None,
 
     ``boost_at`` adds intensity to a single reflection that no parameter of the
     model can produce, which is the state a caller reaches for a declared peak
-    in as a *shortcut* — the use `EXTRA_PEAK_ON_REFLECTION` exists to name.
+    in as a *shortcut*.
     """
     rng = np.random.default_rng(seed)
     structure = make_lab6()
@@ -2205,50 +2208,17 @@ def test_a_declared_peak_the_data_cannot_see_says_so():
     result = _fit_with_peak(structure, ins, data, peak,
                             ["instrument.extra_components.*"])
 
-    codes = [d.code for d in result.diagnostics]
-    assert "EXTRA_PEAK_NO_INTENSITY" in codes
-    assert "EXTRA_PEAK_ON_REFLECTION" not in codes
-
-    fired = next(d for d in result.diagnostics
-                 if d.code == "EXTRA_PEAK_NO_INTENSITY")
-    assert any(p.endswith(".center") for p in fired.where)
-    assert any(p.endswith(".area") for p in fired.where)
+    # one cause, one finding: the floor's, whose advice names the centre
+    # (WP-2004; ``EXTRA_PEAK_NO_INTENSITY`` was a second one)
+    fired = next(d for d in result.diagnostics if d.code == "FLOOR_HIT"
+                 and d.where == ["instrument.extra_components.0.area"])
+    assert "centre" in fired.suggestion and "Remove the component" in fired.suggestion
 
     rows = {p.path.rsplit(".", 1)[1]: p for p in result.parameters
             if p.path.startswith("instrument.extra_components.0.")}
     assert rows["area"].value == 0.0 and rows["area"].at_bound is True
     assert rows["area"].stderr is not None and rows["area"].stderr > 0.0
     assert rows["center"].stderr is None          # unmeasured, not precise
-
-
-@pytest.mark.parametrize("area, lo, floored, fires", [
-    (1e-6, 0.0, True, True),      # TRF's stopping point, the floor carried load
-    (1e-6, 0.0, False, False),    # the same number, the bound test declined
-    (0.0, 0.0, False, True),      # stored as zero reads as zero
-    (-2.0, -5.0, False, True),    # off below its identity, not "at" a bound
-    (5.0, 5.0, False, False),     # on a positive bound: BOUND_HIT, counts remain
-])
-def test_no_intensity_is_the_bound_tests_floor_and_not_a_distance(
-        area, lo, floored, fires):
-    """WP-2141: ``EXTRA_PEAK_NO_INTENSITY`` reads ``FLOOR_HIT``.
-
-    The default LM driver lands a floored area on 0.0.  ``solver="trf"``
-    stops strictly inside the box, so a distance window of the function's
-    own could disagree with the finding beside it.  The rule is pinned here
-    directly, on numbers no solver chose.
-    """
-    from rietx.refine import _extra_peak_diagnostics
-
-    peak = make_peak(center=40.0, span=0.4, area=Parameter(
-        value=area, min=lo, vary=True, unit="counts*deg"))
-    _s, _i, _d, table, model = _peak_state(peak)
-    values = table.decode(table.x0())
-    area_path = "instrument.extra_components.0.area"
-    floors = {area_path} if floored else set()
-
-    found = _extra_peak_diagnostics(model, values, {}, table, floors=floors)
-    assert [d.code for d in found] == (
-        ["EXTRA_PEAK_NO_INTENSITY"] if fires else [])
 
 
 def _floor_plan() -> PlanSpec:
@@ -2276,9 +2246,8 @@ def test_either_driver_reports_a_declared_peak_on_its_floor(solver):
 
     Only the area is freed.  The peak sits on a LaB6 line the phase already
     fits, so the fit drives the area to its floor of zero.  Where TRF stops
-    above that floor moves with platform libm, so the test pins the decision.
-    The code fires exactly where the area is stored at or below zero or
-    ``FLOOR_HIT`` names it, and a replay of the node reads the recorded
+    above that floor moves with platform libm, so the test pins the decision:
+    ``FLOOR_HIT`` names the area, and a replay of the node reads the recorded
     finding the same way.  ``_floor_plan`` says why its stage stops early.
     """
     from rietx.refine import replay
@@ -2295,13 +2264,9 @@ def test_either_driver_reports_a_declared_peak_on_its_floor(solver):
 
     area_path = "instrument.extra_components.0.area"
     for res in (result, again):
-        area = next(p.value for p in res.parameters if p.path == area_path)
         floors = {p for d in res.diagnostics if d.code == "FLOOR_HIT"
                   for p in d.where}
-        fired = any(d.code == "EXTRA_PEAK_NO_INTENSITY"
-                    for d in res.diagnostics)
-        assert fired == (area <= 0.0 or area_path in floors), (solver, area)
-    assert any(d.code == "EXTRA_PEAK_NO_INTENSITY" for d in result.diagnostics)
+        assert floors == {area_path}, solver
 
 
 @pytest.mark.parametrize("solver", ["lm", "trf"])
@@ -2332,57 +2297,7 @@ def test_a_joint_fit_judges_a_declared_peak_after_the_bound_test(solver):
 
     floors = {p for d in joint.diagnostics if d.code == "FLOOR_HIT"
               for p in d.where}
-    fired = []
-    for h, hist in enumerate(joint.patterns):
-        scoped = f"pattern.{h}.instrument.extra_components.0.area"
-        area = next(p.value for p in joint.parameters if p.path == scoped)
-        fired.append(any(d.code == "EXTRA_PEAK_NO_INTENSITY"
-                         for d in hist.diagnostics))
-        assert fired[h] == (area <= 0.0 or scoped in floors), (solver, h, area)
-    assert fired == [True, False], solver
-
-
-def test_a_declared_peak_on_a_predicted_line_is_named_as_a_degeneracy():
-    """The impurity-shortcut use, reported and never refused.
-
-    It may be exactly right — a holder line overlapping a sample peak is the
-    design case — so the finding is about *interpretation*: two terms describe
-    one peak and nothing in Rwp says which owns the counts.
-    """
-    _s, _i, _d, strong = _clean_lab6()          # where the strongest line is
-    structure2, ins2, data2, _ = _clean_lab6(seed=1, boost_at=strong)
-
-    peak = make_peak(center=strong, span=0.5, area=50.0)
-    result = _fit_with_peak(structure2, ins2, data2, peak,
-                            ["instrument.extra_components.0.area",
-                             "instrument.extra_components.0.fwhm"])
-
-    fired = [d for d in result.diagnostics
-             if d.code == "EXTRA_PEAK_ON_REFLECTION"]
-    assert len(fired) == 1
-    assert "deg from a position this model already predicts" in fired[0].message
-    assert fired[0].level == "warning"
-    assert any(p.endswith(".center") for p in fired[0].where)
-    # reported, never refused: the fit completed and carries an answer
-    assert result.status == "converged"
-    area = next(p for p in result.parameters if p.path.endswith(".area"))
-    assert area.value > 0.0
-
-
-def test_the_match_tolerance_is_layer_zeros_own_constant():
-    """Two consumers of one question must not answer it with two numbers.
-
-    A component inside Layer 0's tolerance is a component Layer 0 would have
-    matched to that reflection, so the diagnostic has to use Layer 0's number
-    and not a second one that happens to be similar.
-    """
-    import inspect
-
-    from rietx.report.layer0 import LAYER0_MATCH_TOL_DEG, build_layer0
-
-    assert LAYER0_MATCH_TOL_DEG == 0.08
-    sig = inspect.signature(build_layer0)
-    assert sig.parameters["match_tol_deg"].default == LAYER0_MATCH_TOL_DEG
+    assert floors == {"pattern.0.instrument.extra_components.0.area"}, solver
 
 
 def test_the_evidence_channel_never_refuses_a_declared_peak():
@@ -2394,7 +2309,7 @@ def test_the_evidence_channel_never_refuses_a_declared_peak():
     channels in it, and a phase name collision — both of which are tested
     elsewhere and neither of which is about whether the peak is plausible.
     """
-    structure, ins, data, strong = _clean_lab6(seed=1, boost_at=None)
+    structure, ins, data, strong = _clean_lab6(seed=1)
     peak = make_peak(center=strong, span=0.5, area=50.0)
     result = _fit_with_peak(structure, ins, data, peak,
                             ["instrument.extra_components.*"])
@@ -2456,8 +2371,8 @@ def test_the_peak_absorption_statistic_separates_the_three_cases():
     assert healthy is not None and parasitic is not None
     assert healthy < 0.01
     assert parasitic > 20 * max(healthy, 1e-6)
-    # and the borrowed background threshold would have missed it
-    assert parasitic < BACKGROUND_ABSORPTION_GUARD
+    # and a line at 0.25, the background code's own until WP-2005, misses it
+    assert parasitic < 0.25
 
 
 def test_the_two_declared_counts_split_when_the_members_do():
@@ -2576,7 +2491,7 @@ def test_a_declared_peak_unclaims_the_two_instrument_paths_it_widens():
 
 
 def test_an_inert_declaration_is_not_reported_as_having_refined_to_nothing():
-    """`EXTRA_PEAK_NO_INTENSITY` is about what the *fit* did.
+    """A finding about a floored area is about what the *fit* did.
 
     A declared peak's area defaults to 0 and stays there unless a stage frees
     it, which is the ordinary case — declare now, free later, or never.  Firing
@@ -2593,8 +2508,8 @@ def test_an_inert_declaration_is_not_reported_as_having_refined_to_nothing():
     result = ref.fit(data, plan=rx.RefinementPlan(stages=[
         rx.Stage(name="bkg", turn_on=["instrument.background.*"], max_iter=2)]))
 
-    assert not [d for d in result.diagnostics
-                if d.code.startswith("EXTRA_PEAK")]
+    assert not [d for d in result.diagnostics if d.code.startswith("EXTRA_PEAK")
+                or any("extra_components" in p for p in d.where)]
 
 
 def test_the_cif_background_description_counts_humps_only():

@@ -233,3 +233,72 @@ its own stabiliser gives one group.
 
 {source}`rietx.crystallography.representation.incommensurate.isotropy_superspace_groups`
 
+
+## The waves a group allows on a site
+
+A modulation of atom $\mu$ is a Fourier series in the internal coordinate,
+$A_\mu(x_4) = \sum_n [A_{\mu,nc}\cos 2\pi n x_4 + A_{\mu,ns}\sin 2\pi n x_4]$,
+with $x_4 = \mathbf{q}\cdot(\mathbf{L} + \mathbf{r}_\mu) + t$ taken at the full
+basic position of the atom {cite}`perezmato2012` and shifted by a global phase
+$t$ {cite}`dewolff1981`. An operation
+$(R, \theta \mid \mathbf{v}, \delta)$ of the group that takes atom $\nu$ to atom
+$\mu$ plus a lattice vector imposes
+
+```{math}
+:label: ss-wave-invariance
+
+A_\mu(\varepsilon x_4 + \delta + M\cdot\mathbf{r}_\nu) \;=\; T(R, \theta)\, A_\nu(x_4),
+```
+
+{source}`rietx.crystallography.superspace.constraints.allowed_waves`
+
+with $T = \theta \det(R)\,R$ for a moment, $R$ for a displacement and $1$ for a
+scalar such as an occupation {cite}`perezmato2012`. In this lattice basis $\delta$ is the
+internal translation of the operation and $M$ the integer row of
+{eq}`ss-operator`. $R$ acts on the vector components untransposed, as it does on
+a site's coordinates. For the $n$-th harmonic, with $a = 2\pi n(\delta +
+M\cdot\mathbf{r}_\nu)$, the rule maps the coefficients as
+
+```{math}
+:label: ss-wave-map
+
+\begin{pmatrix} A_{\mu,nc} \\ A_{\mu,ns} \end{pmatrix}
+\;=\;
+\begin{pmatrix} \cos a & -\varepsilon \sin a \\ \sin a & \varepsilon \cos a \end{pmatrix}
+\otimes T
+\begin{pmatrix} A_{\nu,nc} \\ A_{\nu,ns} \end{pmatrix},
+```
+
+{source}`rietx.crystallography.superspace.constraints.allowed_waves`
+
+so $\varepsilon = -1$ reflects the pair (with no shift it reverses the sine
+part alone), and an internal shift $c$ rotates the pair by $2\pi n c$. The operations that keep the
+site fix its free coefficients: the average of the map over them is a
+projector onto the coefficients they allow. The other operations carry those
+coefficients onto each member of the orbit, which gives the sign patterns that
+published tables print. The test suite asserts the patterns of
+{cite}`stokes2022` on $A2_1'2'2(0,0,\gamma)000$ and those of
+{cite}`perezmato2012`, among them a helix forced by an internal shift of
+$\tfrac14$ on a fourfold axis, where a wrong sign of the shift gives the
+other hand. A site and a group
+in different settings are refused unless a transformation between them is
+given.
+
+For a parent group, a line of $\mathbf{q}$ and a kind, the groups the small
+irreps give are listed with the number of free parameters each allows on each
+site. A group smaller than the parent splits a site's orbit into several.
+Each split orbit has its own free coefficients, so the list gives a
+representative position, a multiplicity and a count for each one, and their
+total. The position comes with the tolerance to read it back at. On $P4/mmm$ along $(0,0,\gamma)$, a moment on the general position has
+6 free parameters at $n = 1$ where the group keeps all 16 positions in one
+orbit. It has 48 where the group splits them into eight orbits of two.
+
+Some irreps are not built: those that an operation taking $\mathbf{k}$ to
+$-\mathbf{k}$ pairs with a different irrep, as inversion does with the two
+complex irreps of $P4/m$ along $(0,0,\gamma)$, and those where the
+matrix relating the two arms squares to the wrong sign, as on $P\bar4$ along
+$(0,0,\gamma)$. Each is named with its reason, and the list is then marked
+incomplete. A line where no irrep can be built is refused. The list is not
+ranked.
+
+{source}`rietx.crystallography.representation.wave_candidates.candidate_groups`

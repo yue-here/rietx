@@ -69,6 +69,10 @@ CI runs no GUI browser tests, so the handover lists the browser files it ran and
 
 ## Handover log
 
+- **2026-12-25** — two more places follow this WP's rule, from WP-2140's branch `gui-server-1225`. A run that was stopped
+  or failed draws the last stage it kept. An edit applied from the Text tab keeps the curve on screen, as one from the
+  Parameters tab does, and `Export` and the Report tab then name the fit's step.
+
 - **2026-12-22, closing** — the name is ruled, and nothing else is open. Yue chose "Current
   values" on 2026-12-22 from `Current values`, `Calculated` and `Not refined`, drawn on the review
   page. That was his whole answer. The build already carried it, so no code changed. The watching

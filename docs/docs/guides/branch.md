@@ -111,8 +111,6 @@ w_first   recorded 0.0945  replayed 0.0945
 
 A replay rebuilds the reflection list and windows at the stage's final values, so it can differ from the record.
 The `RefinementResult` a stage returns is computed as a replay is, so `together.statistics.rwp` is 0.0945.
-A result carries `FROZEN_COMPILE_STALE` when its χ² and its node's differ by more than 1 %.
-Neither does here.
 Each `profile` stage widened its peaks past the windows it started on, so it solved once more on windows sized at its answer.
 `StageResult.window_refit_loss` records the 2.2 to 2.3 % of the intensity the first windows dropped.
 

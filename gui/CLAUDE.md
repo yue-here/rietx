@@ -151,7 +151,7 @@ visual question is a page in `yue-here/rietx-review`: `docs/wp/TEMPLATE-screensh
 
 ## The `.rxt` document
 
-`src/rietx/gui/textdoc.py` (`rxt 1`), `lib/rxt.ts`, `lib/sync.ts`, `next/Text.svelte`.
+`src/rietx/gui/textdoc.py` (`rxt 2`), `lib/rxt.ts`, `lib/sync.ts`, `next/Text.svelte`.
 
 - **A delta is diffed against the live project, never against the old text** (WP-1009).
   `render` → `parse` → `changes` → `apply`. An untouched document emits no verbs. A
@@ -423,11 +423,12 @@ Each was found in a browser, and jsdom cannot see it.
   hold, degenerate (`needs_held_cell`). An unknown reason still draws a mark.
   `tests/test_gui_server.py` reads `ParameterRow.refinable`'s fields and `lib/table.ts`'s
   branches, so a sixth fails on both sides (WP-1214).
+  A head's box (`headBox`) acts on the rows showing one (WP-2341).
 - **An editor opens on the stored value; its text as opened is no edit** (WP-2223, WP-1009).
 - **A flag is set beside the value it is about** (WP-1214), in the same
   `PATCH /api/params` as the value edits and before the model patches.
 - **A vary key is a path or a glob** (WP-1215): a site's DOFs are freed together as
-  `phases.i.atoms.j.dof.*`, one node; a group that disagrees draws `indeterminate`.
+  `phases.0.atoms.O1.dof.*`, one node; a group that disagrees draws `indeterminate`.
 - **A field's parameter path is not always its model path prefixed** (WP-1214):
   `Field.param` carries it and `fieldParam` is what every lookup asks.
 - **The plan resolution is the real verb** (WP-1208): `GET /api/plan/resolve` runs
@@ -599,14 +600,16 @@ Each was found in a browser, and jsdom cannot see it.
   `GET /api/report` serves `apply` positionally parallel to `suggested_actions`.
 - **`expected_delta_chi2` is one number per report** (WP-1012): print it once, saying it
   bounds only the misfit inside the gated regions.
-- **The two `unmatched` kinds are opposite diagnoses** (WP-1012): an observed peak with no
-  reflection is an impurity; a calculated peak with no intensity is a mispositioned model.
 - **A checkout from the window draws the step it lands on, under the session's lock**
   (WP-2406, `GuiSession.history_checkout`), so no state frame names a head whose curve is
   not ready. `/api/result`'s `fitted` is false where no fit gave the values: the page names
   the curve `next/words.ts:UNFITTED`. An export that states esds or an Rwp is refused
-  there and at a fit redrawn from its node, which keeps no covariance (`_need_own_fit`;
-  the reflection table is `_EXPORT_AT_A_STEP`).
+  there. At a fitted step it is refused only where the step cannot vouch for a number:
+  `Refinement._cannot_write` is the one gate, shared with Python's writers, and
+  `/api/result`'s `unwritable` carries its reason per kind (WP-1990). A new export is one of
+  `_EXPORT_OF_A_FIT` unless a set above it names it, and takes no test of its own.
+  The step's regions, 2θ range and fit mode become the project's (`Project._put_back`), and the
+  answer's `put_back` says so; `⌘Z` and a proposal's moves send or mean `"settings": "keep"`.
 - **A line runs down its lane and turns once, never on a slope** (WP-1217,
   `historyGraph.ts:rails`); only a second parent is dashed.
 - **Lanes are half a palette in each place** (WP-1217): `LANE_HUES`, lightness and chroma

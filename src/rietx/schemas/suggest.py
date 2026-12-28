@@ -50,6 +50,11 @@ SUGGEST_ABSORPTION_MAX = 0.95
 #: value as :attr:`CandidateGroup.rho2`.
 SUGGEST_GROUP_R2 = 0.95
 
+#: The candidate the beam optics decide and the pattern does not (WP-2004): an
+#: error in Biso, absorption or surface roughness scores on it as an error of
+#: its own does.  It is ranked, and never the answer.
+KNOWN_FROM_THE_OPTICS = "instrument.polarization"
+
 
 class ParameterCandidate(Base):
     """One held-but-refinable parameter, scored at the current state.
@@ -61,13 +66,16 @@ class ParameterCandidate(Base):
     box, which is 0 for a parameter on its floor whose gradient points
     through it.  ``gain_unbounded`` is the same prediction with the box
     ignored; the two are equal whenever the bound is farther than the step.
-    ``gradient`` is ∂χ²/∂p in the
-    parameter's physical units, sign included, so a consumer sees which way
-    the parameter wants to move.  ``absorption`` is the R² of the candidate's
+    ``gradient`` is the derivative of χ² along the parameter with the free
+    parameters re-solved, in the parameter's physical units: freed, it moves
+    the other way.  That is the χ² ``gain`` is read on, so the two agree on
+    the direction; the plain 2·jᵀr can have the other sign where a free
+    parameter is off its minimum, as after ``set_values`` (WP-2115).  0.0
+    where the free block absorbs the column.  ``absorption`` is the R² of the candidate's
     column on the span of the currently-free block (0.0 when nothing is
     free).  ``delta_bic`` is ``gain`` read as :attr:`CandidateGroup.delta_bic`
-    reads a group's, for this parameter alone; ``None`` in a result stored
-    before the field.
+    reads a group's, for this parameter alone; ``None`` where that is, and in
+    a result stored before the field.
 
     ``seeded`` marks a candidate whose stored value sits on a floor the probe
     lifts it off (surface roughness at 0, a Stephens block at S ≡ 0, an FCJ
@@ -116,7 +124,8 @@ class CandidateGroup(Base):
     (Schwarz 1978) — the package's one BIC form — evaluated at the
     Gauss-Newton *prediction* of what freeing this group reaches:
     ``chi2_restricted`` the probe's own weighted SSR, ``chi2_full`` that SSR
-    minus :attr:`gain`, ``n_added`` the number of members, and — since #270 —
+    minus :attr:`gain`, ``n_added`` the number of members, one its bound stops
+    included (a refit freeing the group counts it too), and — since #270 —
     N the **effective** count :attr:`SuggestionResult.n_effective`, the probe
     residual's length divided by the square of its own Bérar-Lelann factor
     (:func:`~rietx.optimize.statistics.effective_sample_size`).  Raw N let any
@@ -133,8 +142,8 @@ class CandidateGroup(Base):
 
     Predicted, not measured: the linearisation is the same one ``gain`` is,
     and a group whose predicted ``chi2_full`` reaches zero leaves the linear
-    regime entirely, where layer2's own guard returns ``0.0`` — no claim
-    rather than an infinite one.
+    regime entirely, and ``delta_bic`` is then ``None``: no claim rather than
+    an infinite one.
 
     A positive ``gain`` above the noise floor with ``delta_bic`` at or below
     zero is not a contradiction and is the common case on a long pattern: the
@@ -146,11 +155,12 @@ class CandidateGroup(Base):
     members: list[ParameterCandidate] = Field(min_length=1)
     gain: float
     resolved: bool
-    delta_bic: float
+    delta_bic: float | None
     #: the same ΔBIC at the raw residual row count, the pre-#270 figure: an
     #: upper bound on the evidence, which the serial correlation measured in
     #: :attr:`SuggestionResult.n_effective` says to discount.  ``None`` where
-    #: the group was not built by ``suggest`` (written by ``build_suggestion``).
+    #: the group was not built by ``suggest`` (written by ``build_suggestion``),
+    #: and where :attr:`delta_bic` is.
     delta_bic_raw_n: float | None = None
     #: how alike the members are: the squared correlation a pair would report
     #: if both were freed, and for a larger group the smallest one it needs to
@@ -201,12 +211,17 @@ class SuggestionResult(Base):
     #: which case the groups' ΔBIC is at the raw count.
     n_effective: float | None = None
 
+    def _optics_lead(self) -> bool:
+        """Whether the top group holds :data:`KNOWN_FROM_THE_OPTICS`."""
+        return bool(self.groups) and any(
+            pc.path == KNOWN_FROM_THE_OPTICS for pc in self.groups[0].members)
+
     def best_or_none(self) -> ParameterCandidate | None:
         """The one defensible winner, or ``None``.
 
         ``None`` whenever there is nothing above the noise floor, the top
         group is an unresolved tie, or the top group's own ``delta_bic`` is
-        at or below zero (WP-1998) — never a confident singleton the gates
+        ``None`` or at or below zero (WP-1998) — never a confident singleton the gates
         cannot defend, and never a parameter the same result's ΔBIC refuses.
         The ΔBIC gate is Schwarz's (1978) criterion, which the summary
         already applied to the same group ("ΔBIC refuses it"); it is read on
@@ -214,8 +229,16 @@ class SuggestionResult(Base):
         promoted — the groups are ranked by Δχ², and choosing among them on
         a second statistic is the caller's.  A caller who wants the full
         evidence reads ``groups`` directly.
+
+        ``None`` too where the top group holds ``instrument.polarization``
+        (WP-2004).  The beam optics fix that fraction, and a wrong Biso, an
+        absorption or a surface roughness raises the same gain on it.  Set it
+        from the optics, fix it with ``set_vary``, and the next ranking
+        leaves it out.
         """
         if (not self.groups or not self.groups[0].resolved
+                or self._optics_lead()
+                or self.groups[0].delta_bic is None
                 or self.groups[0].delta_bic <= 0.0):
             return None
         return self.groups[0].members[0]

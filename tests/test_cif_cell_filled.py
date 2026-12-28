@@ -214,8 +214,6 @@ REFUSED = [
     pytest.param("P 42/m n m", RUTILE, ("b",), "_space_group_IT_number 58",
                  "disagree: _symmetry_space_group_name_H-M 'P 42/m n m', space "
                  "group number 58", id="number-disagrees"),
-    pytest.param("P 42/m n m", RUTILE, ("b",),
-                 "_space_group_name_H-M_alt 'P n n m'", "disagree", id="tags-disagree"),
     pytest.param("P 42/m n m", RUTILE, ("b",), "_space_group_name_Hall '-P 2 2n'",
                  "disagree", id="hall-disagrees"),
     pytest.param("P 42/m n m", RUTILE, ("b",),

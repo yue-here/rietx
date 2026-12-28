@@ -18,16 +18,15 @@
    * - **Compare** overlays a step's fit on the Pattern graph, through
    *   `GET /api/history/curves`, which replays the step. One step at a time;
    *   a second press clears it. It changes nothing, so it echoes nothing.
-   * - **Restore** loads a step's values into the action bar as pending edits
-   *   (`./history.ts:restorePlan`). Nothing is written until Apply. A step
-   *   whose model differs from the working one cannot be loaded that way, and
-   *   the refusal offers Make current instead.
+   * - **Restore** goes back to the step whole, as undo does in any program
+   *   (Yue, 2026-12-24 and 2026-12-26). Nothing is compared, since a checkout
+   *   replaces the model. It is on the first row too, which has no fit to compare.
    * - **Accept, Decline… and Go back…** answer an agent's offer.
    * - **A row's menu** (right-click, or the context-menu key) holds the verbs
    *   that act at once. Each tooltip says what the click does with the Python
-   *   call on its second line, and the Console echoes the call. Make current
-   *   and Compare values… are in an open step's details too, since a menu on
-   *   right-click is found by nobody who was not told.
+   *   call on its second line, and the Console echoes the call. Compare
+   *   values… is in an open step's details too, since a menu on right-click is
+   *   found by nobody who was not told.
    *
    * While an agent is attached the tab says what it is doing, holds what its
    * offers do here (Approval or Auto) and takes notes to it. It never shows the
@@ -40,7 +39,7 @@
   import { onDestroy, tick, untrack } from "svelte";
   import { api } from "../api";
   import type { LineKind } from "./console";
-  import { normalize, type ParamRow } from "../lib/table";
+  import { py } from "../lib/py";
   import { laneColor, passVerdict } from "../lib/history";
   import type { HistoryView } from "../lib/prefs.svelte";
   import Ask, { type AskField } from "./Ask.svelte";
@@ -49,8 +48,8 @@
   import NoteBox from "./NoteBox.svelte";
   import {
     DIFF_W, answerText, freeText, gofText, nodeFacts, NARROW_W, nodeName, noteText, overlay, paneSpot,
-    restoreCount, restorePlan, LANE_PX, ROW_PX, ROW_W, TIGHT_RAIL, rwpText, sortNodes, stepName, WIDE_W, whenText,
-    type HistoryNode, type HistoryPayload, type Overlay, type RestorePlan, type SortBy,
+    LANE_PX, ROW_PX, ROW_W, TIGHT_RAIL, rwpText, sortNodes, stepName, WIDE_W, whenText,
+    type HistoryNode, type HistoryPayload, type Overlay, type SortBy,
   } from "./history";
   import {
     AGED, HELD_WORDS, MODES, WHO, changeText, changes, doingText, feed, isLeft, liveText, movedOnText, outOfView,
@@ -71,7 +70,6 @@
     say,
     onview = () => {},
     oncompare,
-    onrestore,
     onmoved,
     onanswered = () => {},
     onlive = () => {},
@@ -100,11 +98,10 @@
     onview?: (view: HistoryView) => void;
     /** overlay a step's curve, or clear it with null */
     oncompare: (compare: Overlay | null) => void;
-    /** put a step's values into the pending edits */
-    onrestore: (plan: RestorePlan) => void;
     /** the head moved from `from` to `node`: the window re-reads the
-     *  project, and ⌘Z does not take this move back (`undo.ts`) */
-    onmoved: (node: string, from: string | null) => void;
+     *  project, and ⌘Z does not take this move back (`undo.ts`). `said`: the
+     *  settings that came back with the step, in words */
+    onmoved: (node: string, from: string | null, said: string) => void;
     /** an answer to an offer, or Auto, moved the head: ⌘Z takes it back */
     onanswered?: () => void;
     /** the agent's running fit at its last stage, for the graphs */
@@ -444,6 +441,7 @@
     if (turn) openTurns = flip(openTurns, turn.id, true);
     say("comment", `# An agent's proposal became the current step: ${a.taken!.why}`);
     say("call", `ref.checkout(${JSON.stringify(at)})`);
+    for (const line of a.taken!.kept ?? []) say("call", line);
     onanswered();
   }
 
@@ -526,50 +524,15 @@
     }
   }
 
-  async function restore(node: HistoryNode) {
-    note = "";
-    if (!current || node.id === current) return;
-    let plan: RestorePlan;
-    try {
-      const [diff, params] = await Promise.all([api.historyDiff(node.id, current), api.params()]);
-      plan = restorePlan(diff.diff, normalize(params.parameters) as ParamRow[]);
-    } catch (exc) {
-      note = `Restore refused: ${(exc as Error).message}`;
-      return;
-    }
-    if (plan.missing.length) {
-      const n = plan.missing.length;
-      note = `${node.id} has a different model: ${n} parameter${n === 1 ? "" : "s"} exist in only one of the two`
-        + ` (${plan.missing.slice(0, 3).join(", ")}${n > 3 ? ", …" : ""}). Make current loads it whole.`;
-      offer = node.id;
-      return;
-    }
-    const count = restoreCount(plan);
-    if (!count) {
-      note = `${node.id} has the working values already.`;
-      return;
-    }
-    onrestore(plan);
-    // the edits land on a tab that is not up, so the list says what the press did
-    note = `${node.id}'s values are ${count} pending edit${count === 1 ? "" : "s"} now. Apply or Refine sets them.`;
-    say("comment", `# ${node.id}'s values loaded as ${count} pending edit${count === 1 ? "" : "s"}; Apply sets them`);
-  }
-
-  /** The step a refused Restore offers to make current, in the note's button. */
-  let offer = $state<string | null>(null);
-  $effect(() => {
-    if (!note) offer = null;
-  });
-
-  async function makeCurrent(id: string) {
+  async function restore(id: string) {
     note = "";
     // read before the call: the run frame may report the move first
     const from = head;
     try {
-      await api.checkout(id);
+      const out = await api.checkout(id);
       say("call", `ref.checkout(${JSON.stringify(id)})`);
       went = true;
-      onmoved(id, from);
+      onmoved(id, from, out.put_back ?? "");
     } catch (exc) {
       note = (exc as Error).message;
     }
@@ -585,16 +548,18 @@
     const { tip } = turn, from = agent?.taken?.from;
     const overlaid = compared !== null && compared === (what === "go_back" ? from : tip);
     try {
-      take(await api.agentAnswer(tip, what, reason), null, what !== "decline");
+      const answered = await api.agentAnswer(tip, what, reason);
+      take(answered, null, what !== "decline");
       // what it was held against is on screen now, or is no longer offered
       if (overlaid) oncompare(null);
-      if (what === "decline") {
-        say("call", `p.history.annotate(${JSON.stringify(tip)}, notes={"proposal_answer": "declined"})`);
-      } else {
+      if (what !== "decline") {
         went = true;
         say("call", `ref.checkout(${JSON.stringify(what === "accept" ? tip : from)})`);
-        onanswered();
+        for (const line of answered.kept ?? []) say("call", line);
       }
+      for (const step of answered.noted ?? [])
+        say("call", `p.history.annotate(${JSON.stringify(step.node)}, notes=${py(step.notes)})`);
+      if (what !== "decline") onanswered();
       return "";
     } catch (exc) {
       return (note = (exc as Error).message);
@@ -724,9 +689,6 @@
         title: isHead ? "This is the current state"
           : `Show which values differ from the current state\np.history.diff(${call(node.id)}, ${call(current ?? "")})` },
       "-",
-      { id: "current", label: "Make current", disabled: busy || applying || isHead,
-        title: isHead ? "This is the current state"
-          : `Make this the working state now\nref.checkout(${call(node.id)})` },
       { id: "branch", label: "Branch from here…", disabled: busy || applying,
         title: `Make this current and name it: the next run starts a branch here\nref.checkout(${call(node.id)})` },
       "-",
@@ -742,7 +704,6 @@
     if (!target) return;
     if (id === "values") openDiff(target.node);
     else if (id === "show") show(target.node);
-    else if (id === "current") void makeCurrent(target.node.id);
     else ask = { at: target.at, node: target.node, verb: id as "name" | "note" | "branch" };
   }
 
@@ -768,11 +729,11 @@
         await load();
       } else {
         const from = head;
-        await api.branch(id, text);
+        const out = await api.branch(id, text);
         if (text) say("call", `p.history.tag(${call(id)}, ${JSON.stringify(text)})`);
         say("call", `ref.checkout(${call(id)})`);
         went = true;
-        onmoved(id, from);
+        onmoved(id, from, out.put_back ?? "");
       }
       return "";
     } catch (exc) {
@@ -813,11 +774,12 @@
     <!-- a curve is a replay, refused while a run is in flight; taking one off is not -->
     <button class="ib words act" aria-pressed={compared === node.id} disabled={busy && !watch && compared !== node.id}
       title="Overlay this fit on the pattern" onclick={() => compare(node)}>Compare</button>
-    {#if !watch}
-    <button class="ib words act" disabled={busy || node.id === current} title={node.id === current
-      ? "This is the current state" : "Load this fit's values as pending edits"}
-      onclick={() => restore(node)}>Restore</button>
-    {/if}
+  {/if}
+  {#if !watch}
+    <button class="ib words act" disabled={busy || applying || node.id === current} title={node.id === current
+      ? "This is the current state"
+      : `Go back to this step: its model, plan and fitted range\nref.checkout(${call(node.id)})`}
+      onclick={() => restore(node.id)}>Restore</button>
   {/if}
   {#if watch}
     <button class="ib words act" aria-pressed={node.id === head}
@@ -867,8 +829,6 @@
     {/each}
     {#if n.id !== current}
       <p class="more">
-        {#if !watch}<button class="ghost" disabled={busy || applying} onclick={() => makeCurrent(n.id)}
-          title={`Make this the working state now\nref.checkout(${call(n.id)})`}>Make current</button>{/if}
         <button class="ghost" onclick={() => openDiff(n)}
           title="Show which values differ from the current state">Compare values…</button>
       </p>
@@ -1061,10 +1021,6 @@
   <!-- floats over the list, so a refusal appearing moves no row -->
   <div class="hnote" role="status">
     <span>{note}</span>
-    {#if offer}
-      <button class="ghost" disabled={busy || applying} onclick={() => offer && makeCurrent(offer)}
-        title={`Make this the working state now\nref.checkout(${call(offer)})`}>Make current</button>
-    {/if}
     <button class="ib words" aria-label="Dismiss" onclick={() => (note = "")} title="Dismiss this message">×</button>
   </div>
 {/if}

@@ -1,6 +1,7 @@
 /** The words and the order of the agent panel's one list (WP-2392, WP-2398). */
 
 import { METHOD_WORDS, type PhaseMethod } from "../lib/method";
+import { phasesNamed } from "../lib/paramtree";
 import { isBehind, LEFT, rwpText, stepName, type HistoryNode } from "./history";
 
 export type AgentMode = "approval" | "auto";
@@ -113,7 +114,9 @@ export interface Agent {
   /** why auto did not take one of them: a key of the server's `WAITING` */
   held: Record<string, string>;
   /** the proposal the person's fit stands at, and the step to go back to */
-  taken: { node: string; from: string; why: string } | null;
+  taken: { node: string; from: string; why: string;
+           /** the calls that keep the settings a plain `checkout` would change */
+           kept?: string[] } | null;
   attached: boolean;
   agent: Doing;
   notes: Note[];
@@ -268,7 +271,7 @@ export function changes(t: Turn): string[] {
   const one = methods.length === t.n_phases && new Set(methods.map(([, m]) => m)).size === 1;
   for (const [name, m] of one ? methods.slice(0, 1) : methods) {
     const how = m === "extracted" ? "with its extracted intensities" : `by ${METHOD_WORDS[m]}`;
-    out.push(`Fits ${one ? "" : `${name} `}${how}`);
+    out.push(`Fits ${one ? "" : `${phasesNamed([name])} `}${how}`);
   }
   if (t.released.length) out.push(`Releases your hold on ${t.released.join(", ")}`);
   return out;

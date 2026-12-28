@@ -55,22 +55,18 @@ second one.
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from functools import partial
 from pathlib import Path
 
 import numpy as np
 
 from .._about import DIST_NAME
-from ..schemas.results import RefinementResult
+from ..schemas.pattern import WINDOW_KEYWORDS, fit_window
+from ..schemas.results import RefinementResult, one_pattern
 from ..schemas.sequential import _rejected
+from ._page import DPI, FONT_SIZE, WIDTH, check_annotate
 from .theme import PHASE_COLOURS
-
-#: One type size for the whole figure, in points, sized for the ~7.6 in wide
-#: panel :func:`plot_result` builds by default (a report column or a screen).
-#: The figure is built at the size it is read; scaling it in the document
-#: afterwards divides this by the same factor, which is where most unreadable
-#: figures come from.  ``font_size=`` moves it for another exposure surface.
-BASE = 11.0
 
 #: The x axis a pattern may be drawn against.  2θ is a constant-wavelength
 #: measurement's own coordinate and is meaningless without the wavelength
@@ -207,6 +203,8 @@ def _rc(font_size: float) -> dict:
         "xtick.labelsize": font_size,
         "ytick.labelsize": font_size,
         "legend.fontsize": font_size,
+        "axes.titlesize": font_size,
+        "figure.titlesize": font_size,
         "axes.grid": False,
         "axes.spines.top": False,
         "axes.spines.right": False,
@@ -363,7 +361,7 @@ def _check_panel_args(style: str, x_axis: str, y_scale: str,
                          "wavelength; pass wavelength=")
 
 
-def _pyplot():
+def _pyplot(ax=None):
     """``matplotlib.pyplot``, or an error naming what to install.
 
     Matplotlib is a dependency since WP-1545; an install made with
@@ -374,11 +372,12 @@ def _pyplot():
     backend is left alone (WP-1544). Forcing Agg there made every rietx
     figure display as ``<Figure size …>`` text, and the next ``plt.show()``
     in the session warned that Agg "cannot be shown", whichever was imported
-    first.
+    first.  With a caller's ``ax`` the backend is left alone too, since the
+    window it is drawn in is theirs to show.
     """
     try:
         import matplotlib
-        if not _in_kernel():
+        if ax is None and not _in_kernel():
             matplotlib.use("Agg", force=False)
         import matplotlib.pyplot as plt
     except ImportError as exc:  # pragma: no cover
@@ -559,9 +558,12 @@ def _darkened(fig):
         if isinstance(colour, str) and colour.lower() in ("none", "auto"):
             return colour
         rgba = to_rgba(colour)
+        if rgba[3] == 0:
+            # an artist with an alpha of its own gives any colour but this one that alpha
+            return "none"
         key = to_hex(rgba[:3])
         for table in maps:
-            if key in table and rgba[3] > 0:
+            if key in table:
                 return to_rgba(table[key], rgba[3])
         return colour
 
@@ -623,21 +625,144 @@ def _in_kernel() -> bool:
     return "ipykernel" in sys.modules
 
 
-def _style_context(plt, style: str, font_size: float):
+#: What each keyword that ``ax=`` cannot honour does, and where to do it.
+_OWN_FIGURE = {"figsize": ("sets the page", "size the figure where you make it"),
+               "dpi": ("sets the page's resolution", "set it where you make the figure"),
+               "path": ("writes the whole page", "save it with ax.figure.savefig()")}
+
+
+def _check_ax(ax, draws, projection: str = "rectilinear", **given) -> None:
+    """Refuse axes ``draws`` cannot draw in, and each keyword of ``given`` that
+    acts on a page rietx would have made.  ``None`` is a page of its own."""
+    from matplotlib.axes import Axes
+
+    if ax is None:
+        return
+    if not isinstance(ax, Axes):
+        raise ValueError(f"ax= takes one matplotlib Axes, not {type(ax).__name__}")
+    if ax.name != projection:
+        raise ValueError(f"ax= is a {ax.name!r} Axes, and {draws.__name__} draws in one made "
+                         f"with projection={projection!r}")
+    for name, value in given.items():
+        default = draws.__kwdefaults__[name]
+        if value is not default and (default is None or value != default):
+            does, instead = _OWN_FIGURE[name]
+            raise ValueError(f"{name}= {does}, and with ax= the page is yours: {instead}")
+
+
+def _axes_context(plt, style: str, sizes: dict):
+    """The style context for a caller's axes: the type's size, and on dark the
+    colour of the words.  The typeface and the ground are the caller's."""
+    ink = {} if style == "light" else {"text.color": PALETTES[style]["fg"]}
+    return plt.style.context({**sizes, **ink})
+
+
+def _dress(ax, size: float) -> None:
+    """Give a caller's axes the figure's type size, which their labels and
+    tick numbers took from the caller's settings when they were made."""
+    ax.tick_params(labelsize=size)
+    for axis in (ax.xaxis, ax.yaxis):
+        axis.label.set_size(size)
+        axis.get_offset_text().set_size(size)
+
+
+def _height_in(ax) -> float:
+    """The height of ``ax`` in inches, on a page of ours or the caller's."""
+    return ax.get_window_extent().height / ax.figure.dpi
+
+
+def _style_context(plt, style: str, font_size: float, ax=None):
     """The panel's style context: the house rc, and on dark the page's ground."""
+    if ax is not None:
+        return _axes_context(plt, style, {k: v for k, v in _rc(font_size).items()
+                                          if k.endswith("size")})
     hue = PALETTES[style]
     return plt.style.context([_rc(font_size)] if style == "light"
                              else ["dark_background", _rc(font_size), _ground_rc(hue)])
 
 
-def _ground_context(plt, style: str):
-    """The trajectory's and the indexing figures' style context: the page's
-    ground on dark, and on light nothing, since those figures predate the house
-    rc and keep their own type."""
-    if style == "light":
-        from contextlib import nullcontext
-        return nullcontext()
-    return plt.style.context(["dark_background", _ground_rc(PALETTES[style])])
+@contextmanager
+def _paged_context(plt, style: str, font_size: float, ax=None):
+    """:func:`_style_context` for the figures :func:`_fit_to_page` lays out.
+    All their ink is on the page, so a saved file is the page, uncropped."""
+    with _style_context(plt, style, font_size, ax):
+        if ax is None:
+            plt.rcParams["savefig.bbox"] = None
+        yield
+
+
+def _legend(ax) -> None:
+    """The legend of a figure :func:`_paged_context` draws, above the axes in as
+    few rows as fit, with the axes' own title over it.
+
+    Never inside: at the body size it covers marks on any pattern that reaches
+    its corner.  Called after the title is set, since that is what moves."""
+    handles, labels = ax.get_legend_handles_labels()
+    cell, room = ax.get_subplotspec(), ax.bbox.width
+    if cell is not None and cell.is_first_col() and cell.is_last_col():
+        room = max(room, 0.88 * ax.figure.bbox.width)    # nothing stands beside it
+    for columns in range(len(labels), 0, -1):
+        legend = ax.legend(handles, labels, loc="lower center", bbox_to_anchor=(0.5, 1.0),
+                           ncols=columns, frameon=False, borderaxespad=0.2, borderpad=0.2,
+                           columnspacing=1.4, handlelength=1.6)
+        box = legend.get_window_extent()
+        if box.width <= room:
+            break
+    above = (box.y1 - ax.bbox.y1) * 72.0 / ax.figure.dpi + 5.0
+    for loc in ("left", "center", "right"):
+        if text := ax.get_title(loc=loc):
+            ax.set_title(text, loc=loc, pad=above)
+
+
+def _wrapped(fig, text: str, size: float, room: float) -> str:
+    """``text`` broken at its spaces into lines at most ``room`` pixels wide."""
+    probe = fig.text(0.0, 0.0, "", fontsize=size)
+    out = []
+    for line in text.split("\n"):
+        kept = ""
+        for word in line.split(" "):
+            longer = f"{kept} {word}" if kept else word
+            probe.set_text(longer)
+            if kept and probe.get_window_extent().width > room:
+                out.append(kept.rstrip())
+                longer = word
+            kept = longer
+        out.append(kept)
+    probe.remove()
+    return "\n".join(out)
+
+
+def _stacked(ax, labels) -> None:
+    """Move each of ``labels``, annotations on ``ax``, below the ones it covers."""
+    placed = []
+    for label in sorted(labels, key=lambda one: one.xy[0]):
+        box = label.get_window_extent()
+        while hits := [b for b in placed if box.overlaps(b)]:
+            box = box.translated(0.0, min(b.y0 for b in hits) - box.y1 - 1.0)
+        dy = box.y0 - label.get_window_extent().y0
+        x, y = ax.transData.transform(label.xyann)
+        label.xyann = tuple(ax.transData.inverted().transform((x, y + dy)))
+        placed.append(box)
+
+
+def _fit_to_page(fig, heads) -> None:
+    """Lay ``fig`` out with each line in ``heads`` wrapped to stay on the page.
+
+    A head over a panel that shares its row stays over that panel."""
+    settle = fig.tight_layout if fig.get_layout_engine() is None else fig.draw_without_rendering
+    settle()
+    page, pad = fig.bbox.width, 0.1 * fig.dpi
+    for head in heads:
+        room = page - 2.0 * pad
+        if head.axes is not None:
+            box, cell = head.axes.bbox, head.axes.get_subplotspec()
+            middle = 0.5 * (box.x0 + box.x1)
+            room = (2.0 * min(middle, page - middle) - 2.0 * pad
+                    if head.get_ha() == "center" else page - box.x0 - pad)
+            if not (cell.is_first_col() and cell.is_last_col()):
+                room = min(room, 1.1 * box.width)
+        head.set_text(_wrapped(fig, head.get_text(), head.get_fontsize(), room))
+    settle()
 
 
 def _title(ax, title: str | None, font_size: float) -> None:
@@ -651,6 +776,11 @@ def _title(ax, title: str | None, font_size: float) -> None:
     """
     if title is not None:
         ax.set_title(title, fontsize=font_size, pad=0.6 * font_size)
+
+
+def _headed(title: str | None, line: str | None) -> str:
+    """The caller's title above rietx's own line, whichever of them there are."""
+    return "\n".join(t for t in (title, line) if t)
 
 
 #: Where a gutter label starts, as a fraction of the axes width.
@@ -788,17 +918,38 @@ def _intensity_axis(ax, y_scale: str, forward, inverse, base: float, top: float,
     return u_bottom
 
 
-def plot_result(result: RefinementResult, *, path: str | Path | None = None,
+def plot_result(result: RefinementResult, *,
                 two_theta_limits: tuple[float, float] | None = None,
+                tof_limits: tuple[float, float] | None = None,
                 show_background: bool = True, weighted: bool = False,
-                style: str = "light", wavelength: float | None = None,
+                wavelength: float | None = None,
                 x_axis: str | None = None, y_scale: str = "linear",
                 label_align: str = "bottom",
-                figsize: tuple[float, float] | None = None,
-                font_size: float = BASE, dpi: int = 300,
-                title: str | None = None):
+                path: str | Path | None = None, style: str = "light",
+                title: str | None = None, figsize: tuple[float, float] | None = None,
+                font_size: float = FONT_SIZE, dpi: int = DPI, annotate: bool = True,
+                ax=None):
     """Standard Rietveld panel: observed, calculated, difference, tick rows.
 
+    Parameters
+    ----------
+    two_theta_limits
+        ``(low, high)`` in degrees 2θ, for a scan: only the channels between them are
+        drawn. ``None`` draws them all.
+    tof_limits
+        The same in µs, for a time-of-flight bank, which refuses
+        ``two_theta_limits``.
+    annotate
+        ``False`` leaves out the line with Rwp and GoF, for a figure whose
+        caption gives them ([figures](figures.md)).
+    ax
+        Your own matplotlib axes to draw into, whose figure is returned. It is
+        refused beside ``figsize``, ``dpi`` or ``path``, which act on the whole
+        page, and beside ``weighted=True`` or a nonlinear ``y_scale``, which need
+        a second panel. ``None`` makes a figure.
+
+    Notes
+    -----
     The difference is the classic ``obs − calc`` on the intensity axis, at the
     intensity's own scale and never magnified, sitting a small fixed gap under
     the data's floor so it can be read against the peaks it belongs to.  The
@@ -832,13 +983,14 @@ def plot_result(result: RefinementResult, *, path: str | Path | None = None,
     ``"curve"`` puts each name level with where its curve ends, which reads
     better when the curves stay apart.
 
-    ``two_theta_limits`` is a window on the pattern, not a crop of a whole-range
+    ``two_theta_limits`` (degrees 2θ, on a scan) and ``tof_limits`` (µs, on a
+    time-of-flight bank) are a window on the pattern, not a crop of a whole-range
     figure: the intensity scale, the residual offset and the tick rows are all
     built from what the window contains, so a zoom is a figure of its own data.
-    It is in the pattern's own abscissa unit, degrees 2θ on a scan and µs on a
-    time-of-flight bank, whatever ``x_axis`` is, because it selects channels
-    rather than describing the drawing.  The name says *limits* because it requests a window;
-    a field named ``two_theta_range`` describes the span something covers
+    It keeps that unit whatever ``x_axis`` is, because it selects channels
+    rather than describing the drawing, and the other axis's keyword is refused.
+    The name says *limits* because it requests a window; a field named
+    ``two_theta_range`` describes the span something covers
     (``DataRef.two_theta_range``).
 
     The 2θ axis names the radiation the fit used, which
@@ -852,7 +1004,10 @@ def plot_result(result: RefinementResult, *, path: str | Path | None = None,
 
     ``figsize``/``font_size`` are the exposure surface: build the figure at the
     width it will be read at rather than scaling it afterwards.  The defaults
-    suit a report column or a screen at roughly 7.6 in.  ``dpi`` is high enough
+    suit a report column or a screen at roughly 7.6 in.  A file written here is
+    cropped to its ink, so it is narrower than ``figsize`` by the empty margin,
+    0.5 in for a fit with two phases at the default page, and wider where a name
+    in the margin runs past the page.  ``dpi`` is high enough
     that the type and the reflection marks do not fringe on a retina display;
     a ``.svg`` or ``.pdf`` ``path`` sidesteps the question entirely.
 
@@ -862,8 +1017,23 @@ def plot_result(result: RefinementResult, *, path: str | Path | None = None,
     ``title`` names the figure above the data panel, in the panel's own type.
     It is off by default and the default figure is unchanged by it: a panel for
     a report takes its title from the caption, and the fit statistics stay a
-    corner annotation either way.
+    corner annotation either way.  With ``annotate=False`` the room above the
+    tallest peak stays, so the two figures line up.
+
+    In axes of your own the names in the right-hand margin sit outside the
+    axes, and a figure made with ``layout="constrained"`` leaves room for them.
+    The rows of ticks are spaced for the axes' height at the call.
+
+    A joint result of several patterns is refused, because its own curves are
+    pattern 0's and its Rwp is pooled: plot ``result.for_pattern(h)``.
     """
+    result = one_pattern(result, "plot_result()")
+    check_annotate(annotate)
+    _check_ax(ax, plot_result, figsize=figsize, dpi=dpi, path=path)
+    if ax is not None and (weighted or y_scale != "linear"):
+        asked = "weighted=True" if weighted else f"y_scale={y_scale!r}"
+        raise ValueError(f"ax= is one panel, and {asked} draws the residual in a second one: "
+                         "leave ax= out for a figure with both")
     if x_axis is None:
         # a result with no curve has no abscissa to follow, and keeps the
         # scan's default
@@ -894,7 +1064,7 @@ def plot_result(result: RefinementResult, *, path: str | Path | None = None,
         raise ValueError(
             "x_axis='tof': this result's abscissa is 2θ in degrees, not a "
             "flight time. Use 'two_theta', 'q' or 'd'.")
-    plt = _pyplot()
+    plt = _pyplot(ax)
     from matplotlib.ticker import MaxNLocator
 
     tt = result.x()
@@ -902,22 +1072,13 @@ def plot_result(result: RefinementResult, *, path: str | Path | None = None,
     y_calc = np.asarray(result.y_calc, dtype=float)
     y_bkg = np.asarray(result.y_background, dtype=float)
     sigma = result.sig()
-    if two_theta_limits is not None:
-        keep = (tt >= two_theta_limits[0]) & (tt <= two_theta_limits[1])
+    limits = None if axis is None else fit_window(
+        result, "plot_result()", two_theta_limits=two_theta_limits,
+        tof_limits=tof_limits)
+    if limits is not None:
+        keep = (tt >= limits[0]) & (tt <= limits[1])
         if not keep.any():
-            bank = ""
-            if axis == "tof" and tt.size and (max(two_theta_limits) < tt.min()
-                                              or min(two_theta_limits) > tt.max()):
-                # the keyword says 2θ and a bank's channels are flight times:
-                # name the unit and the range the next call can choose from.
-                # A window between two channels, or written high to low over
-                # the bank, is in the right unit already
-                bank = (f". On a time-of-flight bank the limits are flight "
-                        f"times in µs, and this result's channels run from "
-                        f"{float(tt.min()):g} to {float(tt.max()):g} µs. Pass "
-                        f"two_theta_limits in µs inside that range")
-            raise ValueError(
-                f"two_theta_limits {two_theta_limits} contains no points{bank}")
+            raise ValueError(f"{WINDOW_KEYWORDS[axis]} {limits} contains no points")
         tt, y_obs, y_calc = tt[keep], y_obs[keep], y_calc[keep]
         sigma = sigma[keep]
         y_bkg = y_bkg[keep] if y_bkg.size == keep.size else y_bkg[:0]
@@ -943,13 +1104,18 @@ def plot_result(result: RefinementResult, *, path: str | Path | None = None,
     # a raw difference is negative by construction, so it can share the
     # intensity axis only while that axis is linear
     inline = not weighted and y_scale == "linear"
+    own_figure = ax is None
 
-    with _style_context(plt, style, font_size):
+    with _style_context(plt, style, font_size, ax):
         line_in = 1.35 * font_size / 72.0
         if figsize is None:
-            figsize = (7.6, 4.4) if inline else (7.6, 5.6)
+            figsize = (WIDTH, 4.4) if inline else (WIDTH, 5.6)
         left, right, top_m, bottom_m = 0.13, 0.805, 0.965, 0.125
-        if inline:
+        if not own_figure:
+            fig, axd = ax.figure, None
+            _dress(ax, font_size)
+            ax.spines[["top", "right"]].set_visible(False)
+        elif inline:
             fig, ax = plt.subplots(figsize=figsize, dpi=dpi, FigureClass=_figure_class())
             axd = None
             hspace = 0.0
@@ -969,8 +1135,9 @@ def plot_result(result: RefinementResult, *, path: str | Path | None = None,
         # explicit margins rather than tight_layout: the gutter on the right is
         # reserved for the labels, and the row spacing below needs to know the
         # axes height in inches *before* anything is drawn
-        fig.subplots_adjust(left=left, right=right, top=top_m, bottom=bottom_m,
-                            hspace=hspace)
+        if own_figure:
+            fig.subplots_adjust(left=left, right=right, top=top_m, bottom=bottom_m,
+                                hspace=hspace)
 
         # observed data is markers, never a line — it is discrete counts
         ax.plot(x, y_obs, marker="x", ms=0.24 * font_size, mew=0.6,
@@ -1003,9 +1170,8 @@ def plot_result(result: RefinementResult, *, path: str | Path | None = None,
         # one on a log axis, which cannot reach zero at all
         base = floor if y_scale == "log" else min(floor, 0.0)
 
-        fig_h = fig.get_size_inches()[1]
         row_axes = ax if inline else axd
-        row_h_in = row_axes.get_position().height * fig_h
+        row_h_in = _height_in(row_axes)
         # a row carries a gutter label, so the gap between rows must clear a
         # line of type.  The axes range is itself linear in the gap, so solve
         # for it rather than guessing a fraction of the data that stops working
@@ -1065,10 +1231,11 @@ def plot_result(result: RefinementResult, *, path: str | Path | None = None,
         # can never collide with a peak; in axes coordinates, as the y label
         # is, so a caller's zoom keeps it in the corner
         s = result.statistics
-        ax.text(0.0, (u_top + 0.055 * u_span - u_bottom) / (u_head - u_bottom),
-                f"{result.mode}    $R_\\mathrm{{wp}}$ = {s.rwp:.4f}"
-                f"    GoF = {s.gof:.2f}", ha="left", va="bottom",
-                transform=ax.transAxes)
+        if annotate:
+            ax.text(0.0, (u_top + 0.055 * u_span - u_bottom) / (u_head - u_bottom),
+                    f"{result.mode}    $R_\\mathrm{{wp}}$ = {s.rwp:.4f}"
+                    f"    GoF = {s.gof:.2f}", ha="left", va="bottom",
+                    transform=ax.transAxes)
 
         # one label convention for the whole figure: the right-hand gutter
         tail = slice(-max(5, x.size // 50), None)
@@ -1076,7 +1243,7 @@ def plot_result(result: RefinementResult, *, path: str | Path | None = None,
                 (float(y_calc[tail].mean()), "calculated", hue["calc"])]
         if has_bkg:
             ends.append((float(y_bkg[tail].mean()), "background", hue["bkg"]))
-        ax_h_in = ax.get_position().height * fig_h
+        ax_h_in = _height_in(ax)
         min_gap = 1.15 * font_size * (u_head - u_bottom) / (ax_h_in * 72.0)
         if label_align == "bottom":
             # one block, bottom-aligned with the data it names.  Its lowest
@@ -1139,7 +1306,7 @@ def plot_result(result: RefinementResult, *, path: str | Path | None = None,
 
         if path is not None:
             fig.savefig(path)
-    return _handed_back(fig, style)
+    return _handed_back(fig, style) if own_figure else fig
 
 
 def _starting_model(ref, data):
@@ -1223,15 +1390,29 @@ def _stated_radiation(model, data, recorded=None) -> tuple[float | None, str | N
             name)
 
 
-def plot_pattern(data, *, path: str | Path | None = None,
+def plot_pattern(data, *, model=None,
                  two_theta_limits: tuple[float, float] | None = None,
                  x_axis: str = "two_theta", wavelength: float | None = None,
-                 y_scale: str = "linear", style: str = "light",
-                 figsize: tuple[float, float] | None = None,
-                 font_size: float = BASE, dpi: int = 300,
-                 title: str | None = None, model=None):
+                 y_scale: str = "linear",
+                 path: str | Path | None = None, style: str = "light",
+                 title: str | None = None, figsize: tuple[float, float] | None = None,
+                 font_size: float = FONT_SIZE, dpi: int = DPI, annotate: bool = True,
+                 ax=None):
     """A measured pattern on its own, before any model exists.
 
+    Parameters
+    ----------
+    annotate
+        ``True`` and ``False`` draw the same figure, since a pattern carries no
+        text about a result. The figure functions share the keyword
+        ([figures](figures.md)).
+    ax
+        Your own matplotlib axes to draw into, whose figure is returned. It is
+        refused beside ``figsize``, ``dpi`` or ``path``, which act on the whole
+        page. ``None`` makes a figure.
+
+    Notes
+    -----
     The data panel of :func:`plot_result` with nothing modelled in it: the same
     margins, gutter, intensity axis and keywords, built from the same helpers,
     so the pattern read from a file and the fit of it are one style and the
@@ -1250,7 +1431,8 @@ def plot_pattern(data, *, path: str | Path | None = None,
     ``two_theta_limits``, ``x_axis``/``wavelength``, ``y_scale``, ``style``,
     ``figsize``/``font_size``/``dpi`` and ``title`` mean exactly what they
     mean on :func:`plot_result`; the default size is the result panel's own,
-    so a before-and-after pair lines up.
+    so a before-and-after pair lines up.  ``ax`` works on every ``y_scale``
+    here, since nothing needs a second panel.
 
     A notebook output has no caption, so the 2θ label names the radiation
     whenever something states it (WP-2039): ``2θ (degrees), Cu Kα, λ =
@@ -1284,11 +1466,13 @@ def plot_pattern(data, *, path: str | Path | None = None,
     from ..schemas.pattern import require_two_theta
 
     require_two_theta(data, "plot_pattern()")
+    check_annotate(annotate)
+    _check_ax(ax, plot_pattern, figsize=figsize, dpi=dpi, path=path)
     _check_panel_args(style, x_axis, y_scale, wavelength)
     if model is not None and y_scale != "linear":
         raise ValueError("model= draws its tick rows below the data floor, "
                          "which only a linear intensity axis has room for")
-    plt = _pyplot()
+    plt = _pyplot(ax)
     from matplotlib.ticker import MaxNLocator
 
     tt = np.asarray(data.two_theta, dtype=float)
@@ -1315,12 +1499,17 @@ def plot_pattern(data, *, path: str | Path | None = None,
     bkg_tt, y_bkg = bkg_tt[inside], y_bkg[inside]
     # zero everywhere is the default instrument's background: nothing to check
     has_bkg = bool(y_bkg.size and np.any(y_bkg))
+    own_figure = ax is None
 
-    with _style_context(plt, style, font_size):
-        if figsize is None:
-            figsize = (7.6, 4.4)
-        fig, ax = plt.subplots(figsize=figsize, dpi=dpi, FigureClass=_figure_class())
-        fig.subplots_adjust(left=0.13, right=0.805, top=0.965, bottom=0.125)
+    with _style_context(plt, style, font_size, ax):
+        if own_figure:
+            fig, ax = plt.subplots(figsize=figsize or (WIDTH, 4.4), dpi=dpi,
+                                   FigureClass=_figure_class())
+            fig.subplots_adjust(left=0.13, right=0.805, top=0.965, bottom=0.125)
+        else:
+            fig = ax.figure
+            _dress(ax, font_size)
+            ax.spines[["top", "right"]].set_visible(False)
 
         x0, x1 = float(x.min()), float(x.max())
         t0, t1 = float(tt.min()), float(tt.max())
@@ -1379,8 +1568,7 @@ def plot_pattern(data, *, path: str | Path | None = None,
             # the data: the first row sits a small gap under the floor
             head = float(inverse(u_head))
             span = top - floor or 1.0
-            line_frac = (1.35 * font_size / 72.0) / (ax.get_position().height
-                                                     * fig.get_size_inches()[1])
+            line_frac = (1.35 * font_size / 72.0) / _height_in(ax)
             denom = 1.0 - line_frac * (n_rows + 0.6)
             rows_top = floor - 0.03 * span
             row_gap = (line_frac * (head - rows_top) / denom if denom > 0.35
@@ -1404,8 +1592,7 @@ def plot_pattern(data, *, path: str | Path | None = None,
 
         # the gutter convention: the curve names as one block at the foot of
         # the data, as the result panel's default block, background lowest
-        fig_h = fig.get_size_inches()[1]
-        ax_h_in = ax.get_position().height * fig_h
+        ax_h_in = _height_in(ax)
         min_gap = 1.15 * font_size * (u_head - u_bottom) / (ax_h_in * 72.0)
         anchor = max(u_bottom, float(forward(floor))) + 0.55 * min_gap
         names = [("observed", hue["obs"])]
@@ -1422,33 +1609,69 @@ def plot_pattern(data, *, path: str | Path | None = None,
 
         if path is not None:
             fig.savefig(path)
-    return _handed_back(fig, style)
+    return _handed_back(fig, style) if own_figure else fig
 
 
-def plot_for_vlm(result: RefinementResult, report=None, *,
-                 path: str, n_regions: int = 4, dpi: int = 140):
+#: The two inks of :func:`plot_for_vlm` that are no role of :data:`PALETTES`:
+#: its Δ/σ line and its region labels.  Dark's are the nearest roles there.
+_VLM_INK = {"light": ("#333333", "#8a6d00"),
+            "dark": (PALETTES["dark"]["index_diff"], PALETTES["dark"]["absent"])}
+#: The montage's page and pixels are its reader's and nobody prints it.  12.8 in
+#: at 140 is 1792 px.  At :data:`DPI` it is 3840 px: past the 3000 px a request
+#: with over 20 images may carry, and past the 2576 px the largest models see
+#: (platform.claude.com, *Vision*, read 2026-12-24).
+_VLM_DPI = 140
+
+
+def plot_for_vlm(result: RefinementResult, report=None, *, n_regions: int = 4,
+                 path: str | Path | None = None, style: str = "light",
+                 title: str | None = None, figsize: tuple[float, float] | None = None,
+                 font_size: float = FONT_SIZE, dpi: int = _VLM_DPI, annotate: bool = True):
     """Annotated multi-panel montage drawn for a vision-language model to read.
 
+    Parameters
+    ----------
+    style
+        ``"light"`` or ``"dark"``: the palette and the page's ground.
+    title
+        A line of your own above the montage. ``None`` writes none.
+    figsize
+        The page in inches, ``(width, height)``. ``None`` is 8.5 high, and as
+        wide as the zoomed regions need.
+    font_size
+        Moves all the type in proportion. At the default the montage draws 7 to
+        10 pt type.
+    annotate
+        ``False`` leaves out the panel titles and the region labels, so a model
+        that reads the picture has no exact number to read
+        ([figures](figures.md)).
+
+    Notes
+    -----
     VLM benchmarks (CharXiv, ChartMuseum) show frontier models fail precise
     value extraction from dense single-panel plots, so this montage trades
     density for annotated redundancy: a full-pattern overview, a Δ/σ panel
     (model error in noise units — flat ±3 band means done), and the worst-N
     misfit regions auto-zoomed from the FitReport, each titled with its exact
-    numbers so the model reads text, not pixels.  Unmatched observed peaks
-    are marked explicitly.
+    numbers so the model reads text, not pixels.  Residual peaks above
+    the calculated curve are marked under the overview.
 
     PNG only, high contrast — JPEG's block artifacts shred one-pixel peak
     outlines and difference curves, which is precisely the evidence a VLM is
     asked to judge.
 
-    There is no ``title=`` here, and a call passing one is refused by name
-    (WP-1444).  Every panel title in the montage is already evidence the model
-    reads as text — the overview's carries Rwp, GoF and the legend of the
-    shading — so a caller's words prefixed to it would push those numbers
-    further from the start of the line or across a wrap, the one place this
-    figure cannot afford to lose them.  A batch keys its montages by ``path``.
+    ``title`` is written on a line of its own above the montage.  The panel
+    titles are the evidence a model reads as text, so their numbers keep the
+    start of the line.  ``annotate=False`` leaves those titles and the region
+    labels out, and a model then has no exact number to read.  ``style`` and
+    ``font_size`` are those of :func:`plot_trajectory`.  The page is 12.8 by
+    8.5 in at 140 dpi when you set neither, not the other figures' page and
+    resolution, since a model scales a larger image down.
     """
-    if not str(path).lower().endswith(".png"):
+    result = one_pattern(result, "plot_for_vlm()")
+    hue = _palette(style)
+    check_annotate(annotate)
+    if path is not None and not str(path).lower().endswith(".png"):
         raise ValueError("plot_for_vlm writes PNG only (JPEG artifacts destroy "
                          "thin peak/difference lines); pass a .png path")
     plt = _pyplot()
@@ -1470,76 +1693,101 @@ def plot_for_vlm(result: RefinementResult, report=None, *,
     delta = y_obs - y_calc
 
     # the list the report filled, in the abscissa plotted: a bank's regions and
-    # unmatched peaks are in ``tof_*``, in µs (#1978)
+    # residual peaks are in ``tof_*``, in µs (#1978)
     if result.axis == "tof":
         regions = [(r.tof_lo, r.tof_hi, r) for r in report.tof_regions]
-        unmatched = [(u.tof, u.kind) for u in report.tof_unmatched]
+        peaks = [p.tof for p in report.tof_residual_peaks if p.height_over_sigma > 0]
     else:
         regions = [(r.two_theta_lo, r.two_theta_hi, r) for r in report.regions]
-        unmatched = [(u.two_theta, u.kind) for u in report.unmatched]
+        peaks = [p.two_theta for p in report.residual_peaks if p.height_over_sigma > 0]
     regions = sorted(regions, key=lambda t: -t[2].chi2_share)[:n_regions]
     n_cols = max(len(regions), 1)
-    fig = plt.figure(figsize=(3.2 * max(n_cols, 3), 8.5), dpi=dpi, FigureClass=_figure_class())
-    gs = fig.add_gridspec(3, n_cols, height_ratios=[2.2, 1.0, 1.6], hspace=0.45)
+    residual_ink, region_ink = _VLM_INK[style]
+    with _paged_context(plt, style, font_size):
+        fig = plt.figure(figsize=figsize or (3.2 * max(n_cols, 3), 8.5), dpi=dpi,
+                         FigureClass=_figure_class())
+        heads, marks = [], []
+        # each row's own words set its room: one hspace for all, sized for the
+        # regions' lines, would leave the pattern a strip
+        fig.set_layout_engine("constrained")
+        gs = fig.add_gridspec(3, n_cols, height_ratios=[2.2, 1.0, 1.6])
 
-    # -- panel 1: full pattern
-    ax = fig.add_subplot(gs[0, :])
-    ax.plot(tt, y_obs, ".", ms=1.6, color="#1f5fa8", label="observed")
-    ax.plot(tt, y_calc, "-", lw=0.9, color="#c23b22", label="calculated")
-    for i, (lo, hi, _region) in enumerate(regions):
-        ax.axvspan(lo, hi, color="#f2c14e", alpha=0.45, lw=0)
-        ax.annotate(f"R{i + 1}", ((lo + hi) / 2,
-                                  ax.get_ylim()[1] * 0.95),
-                    ha="center", fontsize=9, fontweight="bold", color="#8a6d00")
-    for at, kind in unmatched:
-        if kind == "unmatched_obs":
-            ax.axvline(at, color="#7a1fa8", lw=0.8, ls=":", alpha=0.8)
-    s = result.statistics
-    ax.set_title(f"{result.mode}: Rwp={s.rwp:.4f}, GoF={s.gof:.2f}; "
-                 f"shaded = worst regions, dotted = unmatched observed peaks",
-                 fontsize=10)
-    ax.set_ylabel("intensity")
-    ax.legend(loc="upper right", fontsize=8, frameon=False)
-    # the panel's name in rietx.help.DIAGNOSTIC_VIEWS, which a diagnostic's
-    # ``view`` points at (WP-1133)
-    ax.set_gid("plot_for_vlm.overview")
+        # -- panel 1: full pattern
+        ax = fig.add_subplot(gs[0, :])
+        ax.plot(tt, y_obs, ".", ms=1.6, color=hue["index_obs"], label="observed")
+        ax.plot(tt, y_calc, "-", lw=0.9, color=hue["index_calc"], label="calculated")
+        for i, (lo, hi, _region) in enumerate(regions):
+            ax.axvspan(lo, hi, color=hue["absent"], alpha=0.45, lw=0)
+            if annotate:
+                marks.append(ax.annotate(f"R{i + 1}", ((lo + hi) / 2,
+                                                       ax.get_ylim()[1] * 0.95),
+                                         ha="center", fontweight="bold",
+                                         color=region_ink))
+        # under the baseline: a strong pattern has one at most lines, and drawn
+        # full height they cover the data
+        for at in peaks:
+            ax.axvline(at, ymax=0.04, color=hue["unmatched"], lw=0.9)
+        s = result.statistics
+        if annotate:
+            # the key names what is drawn: a bank's report built from the
+            # result alone cuts no region (#2584), a clean fit marks no peak
+            key = ", ".join(text for text, drawn in (
+                ("shaded = worst regions", regions),
+                ("marks below = residual peaks above the curve", peaks)) if drawn)
+            heads.append(ax.set_title(
+                f"{result.mode}: Rwp={s.rwp:.4f}, GoF={s.gof:.2f}"
+                + (f"; {key}" if key else "")))
+        ax.set_ylabel("intensity")
+        _legend(ax)             # the title is set by now, or absent
+        # the panel's name in rietx.help.DIAGNOSTIC_VIEWS, which a diagnostic's
+        # ``view`` points at (WP-1133)
+        ax.set_gid("plot_for_vlm.overview")
 
-    # -- panel 2: Δ/σ across the pattern
-    ax = fig.add_subplot(gs[1, :])
-    ax.set_gid("plot_for_vlm.residual")
-    ax.plot(tt, delta / sigma, "-", lw=0.5, color="#333333")
-    ax.axhspan(-3, 3, color="#2a9d2a", alpha=0.15, lw=0)
-    ax.set_ylabel(r"$\Delta/\sigma$")
-    ax.set_xlabel(x_label)
-    ax.set_title(r"model error in noise units (green band = ±3$\sigma$; "
-                 "a correct model stays inside)", fontsize=9)
+        # -- panel 2: Δ/σ across the pattern
+        ax = fig.add_subplot(gs[1, :])
+        ax.plot(tt, delta / sigma, "-", lw=0.5, color=residual_ink)
+        ax.axhspan(-3, 3, color=hue["band"], alpha=0.15, lw=0)
+        ax.set_ylabel(r"$\Delta/\sigma$")
+        ax.set_xlabel(x_label)
+        if annotate:
+            heads.append(ax.set_title(
+                r"model error in noise units (green band = ±3$\sigma$; "
+                "a correct model stays inside)"))
 
-    # -- panels 3..: worst regions zoomed
-    for i, (r_lo, r_hi, region) in enumerate(regions):
-        axr = fig.add_subplot(gs[2, i])
-        pad = 0.1 * (r_hi - r_lo)
-        lo, hi = r_lo - pad, r_hi + pad
-        m = (tt >= lo) & (tt <= hi)
-        axr.plot(tt[m], y_obs[m], ".", ms=2.5, color="#1f5fa8")
-        axr.plot(tt[m], y_calc[m], "-", lw=1.1, color="#c23b22")
-        span = float(y_obs[m].max() - y_obs[m].min()) if np.any(m) else 1.0
-        axr.plot(tt[m], delta[m] - 0.15 * span, "-", lw=0.8, color="#4a4a4a")
-        ends = (f"{r_lo:.0f}-{r_hi:.0f} " + chr(956) + "s"
-                if result.axis == "tof" else f"{r_lo:.2f}-{r_hi:.2f}°")
-        axr.set_title(f"R{i + 1}: {ends}\n"
-                      f"local Rwp={region.local_rwp:.3f}, "
-                      f"{region.chi2_share:.0%} of χ², "
-                      f"max|Δ/σ|={region.max_abs_delta_over_sigma:.0f}",
-                      fontsize=8)
-        axr.tick_params(labelsize=7)
+        # -- panels 3..: worst regions zoomed
+        for i, (r_lo, r_hi, region) in enumerate(regions):
+            axr = fig.add_subplot(gs[2, i])
+            pad = 0.1 * (r_hi - r_lo)
+            lo, hi = r_lo - pad, r_hi + pad
+            m = (tt >= lo) & (tt <= hi)
+            axr.plot(tt[m], y_obs[m], ".", ms=2.5, color=hue["index_obs"])
+            axr.plot(tt[m], y_calc[m], "-", lw=1.1, color=hue["index_calc"])
+            span = float(y_obs[m].max() - y_obs[m].min()) if np.any(m) else 1.0
+            axr.plot(tt[m], delta[m] - 0.15 * span, "-", lw=0.8, color=hue["index_diff"])
+            ends = (f"{r_lo:.0f}-{r_hi:.0f} " + chr(956) + "s"
+                    if result.axis == "tof" else f"{r_lo:.2f}-{r_hi:.2f}°")
+            local = ("no counts" if region.local_rwp is None
+                     else f"local Rwp={region.local_rwp:.3f}")
+            if annotate:
+                heads.append(axr.set_title(
+                    f"R{i + 1}: {ends}\n"
+                    f"{local}, "
+                    f"{region.chi2_share:.0%} of χ², "
+                    f"max|Δ/σ|={region.max_abs_delta_over_sigma:.0f}"))
 
-    fig.savefig(path, format="png")
+        if title is not None:
+            heads.append(fig.suptitle(title))
+        _fit_to_page(fig, heads)
+        _stacked(ax, marks)      # two regions can sit closer than their labels
+        if path is not None:
+            fig.savefig(path, format="png")
     return _handed_back(fig)
 
 
-def plot_trajectory(series, paths, *, path: str | Path | None = None,
-                    dpi: int = 150, mark_diagnostics: bool = True,
-                    title: str | None = None, style: str = "light"):
+def plot_trajectory(series, paths, *, mark_diagnostics: bool = True,
+                    path: str | Path | None = None, style: str = "light",
+                    title: str | None = None, figsize: tuple[float, float] | None = None,
+                    font_size: float = FONT_SIZE, dpi: int = DPI, annotate: bool = True):
     """Parameter trajectories across a sequential series (WP-0505).
 
     One stacked panel per requested display path, resolved through
@@ -1572,7 +1820,8 @@ def plot_trajectory(series, paths, *, path: str | Path | None = None,
     (WP-2003), so a mark would draw one the package does not hold.  For the
     same reason a panel's title quotes the path's largest forward-backward gap
     from ``SeriesResult.direction_gaps`` as a number, under ``direction="both"``
-    alone.
+    alone.  ``annotate=False`` leaves that number out.  The rings, the crosses
+    and the shaded steps are ``mark_diagnostics``', which writes no text.
 
     ``title`` names the whole figure above its stacked panels, whose own
     left-hand titles stay the parameter each one draws; absent by default,
@@ -1580,8 +1829,12 @@ def plot_trajectory(series, paths, *, path: str | Path | None = None,
 
     ``style="dark"`` draws on the dark page's ground in the dark palette's
     trajectory roles (WP-1970), as :func:`plot_result`'s does.
+
+    ``figsize`` is the page in inches for the whole stack, 7.6 by 2.4 for each
+    path when not given, and ``font_size`` the size of the type.
     """
     hue = _palette(style)
+    check_annotate(annotate)
     plt = _pyplot()
 
     if isinstance(paths, str):
@@ -1607,9 +1860,10 @@ def plot_trajectory(series, paths, *, path: str | Path | None = None,
     # the points SEQUENTIAL_UNRECOVERED names
     unrecovered = {e.label for e in series.entries if _rejected(e)}
 
-    with _ground_context(plt, style):
-        fig, axes = plt.subplots(len(paths), 1, figsize=(8, 2.4 * len(paths)),
+    with _paged_context(plt, style, font_size):
+        fig, axes = plt.subplots(len(paths), 1, figsize=figsize or (WIDTH, 2.4 * len(paths)),
                                  dpi=dpi, FigureClass=_figure_class(), sharex=True, squeeze=False)
+        heads = []
         for ax, name in zip(axes[:, 0], paths, strict=True):
             traj = series.resolve_trajectory(name)
             x, value, sd = traj.arrays()
@@ -1647,8 +1901,6 @@ def plot_trajectory(series, paths, *, path: str | Path | None = None,
                     ax.plot(x[blind_ix], value[blind_ix], "x", ms=7,
                             color=hue["held"], mew=1.2, ls="none",
                             label="no verdict")
-                if held_ix or blind_ix:
-                    ax.legend(fontsize=7, loc="best", frameon=False)
                 onset = getattr(traj, "onset", None)
                 if onset is not None and onset.x is not None:
                     ax.axvspan(onset.bracket[0], onset.bracket[1],
@@ -1667,14 +1919,16 @@ def plot_trajectory(series, paths, *, path: str | Path | None = None,
                                    x[traj.labels.index(last)],
                                    color=hue["reseeded"], alpha=0.10, lw=0)
             flag = (f"  [largest forward-backward gap {largest_gap[name]:.1f}σ]"
-                    if name in largest_gap else "")
-            ax.set_ylabel(name.split(".")[-1] if len(name) > 24 else name, fontsize=8)
-            ax.set_title(f"{name}{flag}", fontsize=9, loc="left")
-            ax.tick_params(labelsize=8)
+                    if annotate and name in largest_gap else "")
+            # the title over the panel has the whole path, longer than its height
+            ax.set_ylabel(name.split(".")[-1])
+            heads.append(ax.set_title(f"{name}{flag}", loc="left"))
+            if ax.get_legend_handles_labels()[1]:
+                _legend(ax)
         axes[-1, 0].set_xlabel(series.x_label)
         if title is not None:
-            fig.suptitle(title, fontsize=10)
-        fig.tight_layout()
+            heads.append(fig.suptitle(title))
+        _fit_to_page(fig, heads)
         if path is not None:
             fig.savefig(path)
     return _handed_back(fig, style)

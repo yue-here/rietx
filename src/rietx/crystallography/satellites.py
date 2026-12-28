@@ -44,8 +44,8 @@ cannot depend on a tolerance.  Only the d-spacings are floating point.
 pluggable generator** (issue #257 A1).  :func:`zone_boundary_candidates` is
 the default WP-1326 fixes — the points where k ≡ −k on the phase's own
 lattice ({0, ½}³ minus the origin on a P lattice, the classes of L*/2L* on a
-centred one), plus the two third-order points on a hexagonal or trigonal
-lattice — reduced to one representative per **star**, since every arm of a star generates the identical
+centred one), plus the two third-order points on a hexagonal P lattice
+— reduced to one representative per **star**, since every arm of a star generates the identical
 satellite list.  A successor that scans the special points and lines of the
 Brillouin zone (Wills, A. S. (2009). *Z. Kristallogr. Suppl.* **30**, 39;
 Hinuma, Y., Pizzi, G., Kumagai, Y., Oba, F. & Tanaka, I. (2017). *Comput.
@@ -78,6 +78,7 @@ import math
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
+from typing import Literal
 
 import gemmi
 import numpy as np
@@ -93,12 +94,11 @@ from .representation.irreps import (
 )
 from .symmetry import (
     D_RANGE_SLACK,
-    HKL_GRID_FIX,
-    MAX_HKL_GRID_POINTS,
     OperatorGroup,
     ReflectionSet,
     _laue_rotations,
     _order_by_d,
+    _refuse_large_grid,
     get_spacegroup,
 )
 
@@ -310,13 +310,8 @@ def lattice_two_theta(space_group,
     sg = _resolve(space_group)
     d_min = wavelength / (2.0 * np.sin(np.radians(two_theta_max / 2.0)))
     bounds = [int(np.floor(cell[i] / d_min)) + 1 for i in range(3)]
-    n_grid = np.prod([2 * b + 1 for b in bounds])
-    if n_grid > MAX_HKL_GRID_POINTS:
-        raise ValueError(
-            f"refusing to enumerate the reciprocal lattice for cell "
-            f"a={cell[0]:g}, b={cell[1]:g}, c={cell[2]:g} Å at "
-            f"d_min={d_min:.4g} Å: {n_grid:.2e} grid points "
-            f"(limit {MAX_HKL_GRID_POINTS:.0e}). {HKL_GRID_FIX}")
+    _refuse_large_grid(cell, d_min, f"λ={wavelength:g} Å, 2θ_max={two_theta_max:g}°",
+                       what="the reciprocal lattice")
     grids = np.meshgrid(*[np.arange(-b, b + 1) for b in bounds], indexing="ij")
     hkl = np.column_stack([g.ravel() for g in grids]).astype(np.int64)
     hkl = hkl[~np.all(hkl == 0, axis=1)]
@@ -358,14 +353,8 @@ def _parent_grid(sg, cell, wavelength: float, two_theta_max: float, *,
     hmax = int(np.floor(a / d_min)) + margin
     kmax = int(np.floor(b / d_min)) + margin
     lmax = int(np.floor(c / d_min)) + margin
-    n_grid = (2 * hmax + 1) * (2 * kmax + 1) * (2 * lmax + 1)
-    if n_grid > MAX_HKL_GRID_POINTS:
-        raise ValueError(
-            f"refusing to enumerate satellites for cell a={a:g}, b={b:g}, "
-            f"c={c:g} Å at d_min={d_min:.4g} Å (λ={wavelength:g} Å, "
-            f"2θ_max={two_theta_max:g}°): index ranges ±{hmax}, ±{kmax}, "
-            f"±{lmax} span {n_grid:.2e} grid points "
-            f"(limit {MAX_HKL_GRID_POINTS:.0e}). {HKL_GRID_FIX}")
+    _refuse_large_grid(cell, d_min, f"λ={wavelength:g} Å, 2θ_max={two_theta_max:g}°",
+                       what="satellites", margin=margin)
 
     rng = [np.arange(-n, n + 1) for n in (hmax, kmax, lmax)]
     H, K, L = np.meshgrid(*rng, indexing="ij")
@@ -498,7 +487,7 @@ def satellite_reflections(sg_symbol,
     sg = _resolve(sg_symbol)
     kk = check_propagation_vector(sg, k)
     _check_code_width(sg, cell, wavelength, two_theta_max, kk, _ORDERS,
-                      caller="satellite_reflections")
+                      caller="satellite_reflections", names="k")
     parents = _parent_grid(sg, cell, wavelength, two_theta_max,
                            apply_structure_absences=apply_structure_absences)
     orbits = _satellite_orbits(sg, cell, parents, kk, wavelength,
@@ -550,13 +539,14 @@ def satellite_d_spacings(space_group,
     which ``tests/test_satellites.py`` asserts.
     """
     sg = _resolve(space_group)
-    parents = _parent_grid(sg, cell, wavelength, two_theta_max)
     images = _laue_images(sg)
-    out: list[np.ndarray] = []
-    for k in ks:
-        kk = check_propagation_vector(sg, k)
+    checked = [check_propagation_vector(sg, k) for k in ks]
+    for kk in checked:
         _check_code_width(sg, cell, wavelength, two_theta_max, kk, _ORDERS,
-                          images=images, caller="satellite_d_spacings")
+                          images=images, caller="satellite_d_spacings", names="k")
+    parents = _parent_grid(sg, cell, wavelength, two_theta_max)
+    out: list[np.ndarray] = []
+    for kk in checked:
         orbits = _satellite_orbits(sg, cell, parents, kk, wavelength,
                                    two_theta_max, two_theta_min)
         if orbits is None:
@@ -654,7 +644,7 @@ def _two_theta_window(two_theta_range, where: str) -> tuple[float, float]:
 def _row_orbits(images_op: np.ndarray, cell, parents: np.ndarray, rational,
                 free, lambdas, orders: tuple[int, ...], wavelength: float,
                 two_theta_max: float, two_theta_min: float, keep=None, *,
-                caller: str = "satellite_positions"):
+                caller: str):
     """The orbits of the rows Q = H + m·q in range, merged exactly.
 
     q = q_r + Σ_j λ_j f_j with ``rational`` the exact q_r, ``free`` the
@@ -771,7 +761,8 @@ def _position_orbits(sg, cell, parents: np.ndarray, rational, free, lambdas,
     The d column of :func:`_row_orbits` under the Laue group of ``sg``.
     """
     found = _row_orbits(_laue_images(sg), cell, parents, rational, free, lambdas,
-                        orders, wavelength, two_theta_max, two_theta_min)
+                        orders, wavelength, two_theta_max, two_theta_min,
+                        caller="satellite_positions")
     if found is None:
         return np.zeros(0, dtype=np.float64)
     d_reps = found[2][found[3]]
@@ -779,9 +770,13 @@ def _position_orbits(sg, cell, parents: np.ndarray, rational, free, lambdas,
 
 
 def _check_code_width(sg, cell, wavelength: float, two_theta_max: float,
-                      rational, orders: tuple[int, ...], *, images=None,
-                      caller: str = "satellite_positions") -> None:
+                      rational, orders: tuple[int, ...], *, caller: str,
+                      images=None, names: Literal["q", "k"] = "q") -> None:
     """Refuse a q whose exact part cannot be coded in int64, before any work.
+
+    ``caller`` is the call the refusal names, and ``names`` the argument that
+    call takes: a line ``q`` with its λ, or a commensurate ``k`` with none, so
+    the refusal never advises a λ to a call that has no such argument.
 
     A row is den·(H + m·q_r) and is coded with ``radix`` digits per component
     (:func:`_position_orbits`), so den·(reach of H and m·q_r) must keep
@@ -799,6 +794,14 @@ def _check_code_width(sg, cell, wavelength: float, two_theta_max: float,
     radix = 2 * (ops_max * rows_max + 1) + 1
     if radix ** 3 >= 2 ** 62:
         shown = ", ".join(f"{float(c):g}" for c in rational)
+        if names == "k":
+            raise ValueError(
+                f"{caller}: k = ({shown}) has denominator {den}, too large to code "
+                "its orbits exactly (they are int64 integers). Pass a shorter "
+                "rational (a Fraction built from a float, such as Fraction(0.691), "
+                "has denominator 2**53; Fraction(691, 1000) has 1000). "
+                "satellite_positions lists the positions of an incommensurate "
+                "vector, a line q with a float λ")
         raise ValueError(
             f"{caller}: the exact part of q, ({shown}), has denominator {den}, "
             "too large to code its orbits exactly (they are int64 integers). "
@@ -870,7 +873,7 @@ def satellite_positions(space_group,
     two_theta_min, two_theta_max = _two_theta_window(two_theta_range, name)
     if all(isinstance(v, Fraction) for v in values):
         kk = check_propagation_vector(sg, line.value(*values))
-        _check_code_width(sg, cell, wavelength, two_theta_max, kk, orders)
+        _check_code_width(sg, cell, wavelength, two_theta_max, kk, orders, caller=name)
         if orders == _ORDERS:
             # today's exact path, untouched: the positions the report arm
             # and the k-grid already read
@@ -896,7 +899,8 @@ def satellite_positions(space_group,
         exact = line.value(*(Fraction(v) for v in values))
         if all(Fraction(c).denominator == 1 for c in exact):
             check_propagation_vector(sg, exact)
-        _check_code_width(sg, cell, wavelength, two_theta_max, rational, orders)
+        _check_code_width(sg, cell, wavelength, two_theta_max, rational, orders,
+                          caller=name)
         shift = np.asarray(lams, dtype=np.float64) @ np.asarray(free, dtype=np.float64)
         reach = [abs(float(c) + s) for c, s in zip(rational, shift)]
     # H = Q − m·q, so each index range reaches ⌈max|m·q_i|⌉ past the sphere,
@@ -1375,8 +1379,11 @@ class KCandidate:
 #: drops into the report arm without touching it.
 CandidateGenerator = Callable[[object], Sequence[KCandidate]]
 
-#: The third-order points WP-1326 adds on a hexagonal or trigonal lattice, in
-#: conventional reciprocal coordinates.  Two literals rather than a rule, and
+#: The third-order points WP-1326 adds on a hexagonal P lattice, in
+#: conventional reciprocal coordinates: K and H, which are points of symmetry
+#: of that lattice alone (Bradley & Cracknell 1972, Table 3.6; Hinuma et al.
+#: 2017, Tables 84-86).  On an R lattice they are not, in either setting
+#: (ruled by Mike on #1688, WP-2221).  Two literals rather than a rule, and
 #: that is the WP's choice: this rung enumerates, it does not search.
 _TRIGONAL_POINTS = ((Fraction(1, 3), Fraction(1, 3), Fraction(0)),
                     (Fraction(1, 3), Fraction(1, 3), Fraction(1, 2)))
@@ -1466,12 +1473,27 @@ def _order_two_kvectors(space_group) -> tuple[KVector, ...]:
     return tuple(sorted(classes))
 
 
-def zone_boundary_candidates(space_group) -> tuple[KCandidate, ...]:
+def zone_boundary_candidates(space_group, *,
+                             parent: tuple[str, str] | None = None,
+                             ) -> tuple[KCandidate, ...]:
     """The enumerated candidate set WP-1326 fixes — the default generator.
 
     The points where k ≡ −k on the phase's **own** lattice
     (:func:`_order_two_kvectors`), plus (⅓, ⅓, 0) and (⅓, ⅓, ½) on a hexagonal
-    or trigonal lattice, reduced to **one representative per star**.  The star
+    P lattice, reduced to **one representative per star**.  Those two are the
+    K and H points, points of symmetry of the hexagonal P lattice only
+    (Bradley, C. J. & Cracknell, A. P. (1972). *The Mathematical Theory of
+    Symmetry in Solids*, Table 3.6; Hinuma et al. 2017, Tables 84-86).  An R
+    group gets neither, in either setting, so ``:H``, ``:R`` and a child of
+    either list the same stars, T, L and F (ruled by Mike on #1688).  The
+    lattice is read from the tabulated setting, never from the crystal system,
+    which takes in the R lattice too.
+
+    ``parent`` is a child's ``(Phase.parent_cell.space_group,
+    Phase.parent_cell.transform)``.  Given, the lattice is the **parent's**,
+    and its K and H are carried into the child's axes through (P, p): a
+    reciprocal vector transforms as k′ = k·P.  An operation list in axes no
+    tabulated setting has, given no parent, gets neither point.  The star
     reduction is not a convenience: every arm of a star generates the
     identical satellite list (the enumeration merges over the whole Laue
     group), so keeping all of them would put exact ties in a ranking that is
@@ -1495,10 +1517,11 @@ def zone_boundary_candidates(space_group) -> tuple[KCandidate, ...]:
     (WP-1335).  The tuple and its candidates are immutable.
     """
     sg = _resolve(space_group)
-    key = (("hall", sg.hall) if isinstance(sg, gemmi.SpaceGroup) else ("ops", sg))
+    key = (("hall", sg.hall) if isinstance(sg, gemmi.SpaceGroup) else ("ops", sg),
+           parent)
     held = _ZONE_BOUNDARY_CACHE.get(key)
     if held is None:
-        held = _ZONE_BOUNDARY_CACHE[key] = _zone_boundary_candidates(sg)
+        held = _ZONE_BOUNDARY_CACHE[key] = _zone_boundary_candidates(sg, parent)
     return held
 
 
@@ -1507,7 +1530,36 @@ def zone_boundary_candidates(space_group) -> tuple[KCandidate, ...]:
 _ZONE_BOUNDARY_CACHE: dict[tuple, tuple[KCandidate, ...]] = {}
 
 
-def _zone_boundary_candidates(sg) -> tuple[KCandidate, ...]:
+def _hexagonal_p_points(sg, parent) -> list[KVector]:
+    """K and H in ``sg``'s axes where the lattice is hexagonal P, else none.
+
+    The lattice letter is the tabulated setting's (``hm``'s first letter): an
+    R group reads ``R`` in both settings, where gemmi's centring type reads
+    ``P`` on rhombohedral axes.  With ``parent`` the setting is the parent's
+    and the points are mapped by its (P, p).
+    """
+    if parent is not None:
+        from .magnetic.operators import parse_transform
+
+        setting = gemmi.SpaceGroup(parent[0])
+        p_matrix, _ = parse_transform(parent[1])
+    else:
+        try:
+            setting = sg.closest_type if isinstance(sg, OperatorGroup) else sg
+        except ValueError:
+            return []
+        p_matrix = None
+    if setting is None or setting.hm[0] != "P" or \
+            setting.crystal_system_str() not in ("hexagonal", "trigonal"):
+        return []
+    if p_matrix is None:
+        return list(_TRIGONAL_POINTS)
+    return [tuple(sum((k[j] * p_matrix[j][i] for j in range(3)), Fraction(0))
+                  for i in range(3))
+            for k in _TRIGONAL_POINTS]
+
+
+def _zone_boundary_candidates(sg, parent=None) -> tuple[KCandidate, ...]:
     stars: dict[frozenset[KVector], KVector] = {}
     for kk in _order_two_kvectors(sg):
         arms = frozenset(star(sg, kk))
@@ -1515,15 +1567,12 @@ def _zone_boundary_candidates(sg) -> tuple[KCandidate, ...]:
         if held is None or _shortest_spelling_key(kk) < _shortest_spelling_key(held):
             stars[arms] = kk
     raw: list[KVector] = sorted(stars.values())
-    # (⅓, ⅓, ·) is K/H only on a tabulated setting's axes.  An operation list's
-    # own crystal system is basis-free (issue #1688), so read the setting: an
-    # unnamed child's axes are no tabulated setting's, and there it is no point.
-    try:
-        setting = sg.closest_type if isinstance(sg, OperatorGroup) else sg
-    except ValueError:
-        setting = None
-    if setting is not None and setting.crystal_system_str() in ("hexagonal", "trigonal"):
-        raw.extend(_TRIGONAL_POINTS)
+    # (⅓, ⅓, ·) is K/H only on a hexagonal P lattice (ruled by Mike on #1688).
+    # A parent's K or H carried into a child that lost the parent's
+    # translations (a √3 × √3 cell) can land on the child's reciprocal
+    # lattice, k ≡ 0, where every satellite sits on a nuclear line.
+    raw.extend(kk for kk in _hexagonal_p_points(sg, parent)
+               if not equivalent_kvectors(sg, kk, (0, 0, 0)))
     out: list[KCandidate] = []
     seen: set[frozenset[KVector]] = set()
     for kk in raw:

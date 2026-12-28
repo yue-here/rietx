@@ -54,8 +54,9 @@
   import type { CandidateOverlay } from "../lib/plot";
   import { levelWord } from "../lib/report";
   import type { RunState } from "../lib/stream";
-  import { serverScript, type Say } from "./console";
+  import { structureScript, type Say } from "./console";
   import { tip } from "../lib/keys";
+  import { escapeDrops } from "../lib/typedbox";
 
   let {
     step = 2,
@@ -203,8 +204,8 @@
   async function screenExtinctions(i: number) {
     failure = "";
     try {
-      await api.screenExtinctions(i);
-      say("call", `screen = rx.determine_extinction_symbol(data, result.candidates[${i}], instrument)`, null);
+      const run: any = await api.screenExtinctions(i);
+      say("call", run.api_call, null);
     } catch (exc) {
       failure = (exc as Error).message;
     }
@@ -216,7 +217,11 @@
     try {
       // Pawley is the structure-free default (the maintainer, 2026-11-23)
       const a = await api.adoptCandidate(pending.index, pending.group ?? undefined, "pawley");
-      if (a?.api_call) say("call", a.api_call, serverScript(a.api_call));
+      // the candidate is this window's, so the script carries the cell adopted
+      if (a?.api_call) {
+        say("call", a.api_call, structureScript(a.structure));
+        for (const line of a.calls ?? []) say("call", line);
+      }
       pending = null;
       onadopted();
     } catch (exc) {
@@ -442,9 +447,9 @@
       // the settings pressed just before are on their way: the search reads them
       await wire;
       const sent = [...asked];
-      await api.index();
+      const run: any = await api.index();
       runAsked = sent;
-      say("call", "result = rx.index_pattern(peaks, data=data, instrument=instrument)", null);
+      say("call", run.api_call, null);
     } catch (exc) {
       failure = (exc as Error).message;
     }
@@ -571,7 +576,7 @@
         <div class="field">
           <span class="label"><Help for={searchHelp(field("max_volume"))}>Largest volume</Help></span>
           <input class="num" inputmode="decimal" placeholder="from data" disabled={busy}
-            aria-label="Largest cell volume" value={draft.search.max_volume ?? ""}
+            aria-label="Largest cell volume" use:escapeDrops value={draft.search.max_volume ?? ""}
             onchange={(ev) => setSearch("max_volume", numOrNull((ev.currentTarget as HTMLInputElement).value))}
             title="Search no cell larger than this volume" />
           <span class="u">Å³</span>
@@ -608,7 +613,7 @@
             <div class="field">
               <span class="label"><Help for={searchHelp(field(name))}>{label(name)}</Help></span>
               <input class="num" inputmode="decimal" disabled={busy} value={v ?? ""}
-                placeholder={field(name).optional ? "default" : undefined} aria-label={label(name)}
+                placeholder={field(name).optional ? "default" : undefined} aria-label={label(name)} use:escapeDrops
                 onchange={(ev) => setSearch(name, numOrNull((ev.currentTarget as HTMLInputElement).value)
                   ?? (field(name).optional ? null : v))} title="Set this limit. Empty uses the default." />
             </div>
@@ -631,14 +636,14 @@
           <div class="field">
             <span class="label"><Help for={searchHelp(field("check_top"))}>{label("check_top")}</Help></span>
             <input class="num" inputmode="numeric" disabled={busy} placeholder="default"
-              aria-label={label("check_top")} value={draft.check_top ?? ""}
+              aria-label={label("check_top")} use:escapeDrops value={draft.check_top ?? ""}
               onchange={(ev) => { draft!.check_top = numOrNull((ev.currentTarget as HTMLInputElement).value);
                                   void commit(); }} title="Set how many of the best cells to check" />
           </div>
           <div class="field">
             <span class="label"><Help for={searchHelp(field("formula"))}>{label("formula")}</Help></span>
             <input class="text" spellcheck="false" disabled={busy} placeholder="none"
-              aria-label="Formula" value={draft.formula ?? ""}
+              aria-label="Formula" use:escapeDrops value={draft.formula ?? ""}
               onchange={(ev) => { setFormula(draft!, (ev.currentTarget as HTMLInputElement).value);
                                   void commit(); }}
                                   title="Give the sample's formula, to judge each cell's volume" />
@@ -646,7 +651,7 @@
           <div class="field">
             <span class="label"><Help for={searchHelp(field("temperature"))}>{label("temperature")}</Help></span>
             <input class="num" inputmode="decimal" disabled={busy || draft.formula === null}
-              placeholder="default" aria-label={label("temperature")} value={draft.temperature ?? ""}
+              placeholder="default" aria-label={label("temperature")} use:escapeDrops value={draft.temperature ?? ""}
               onchange={(ev) => { draft!.temperature = numOrNull((ev.currentTarget as HTMLInputElement).value);
                                   void commit(); }} title="Set the temperature the pattern was measured at" />
           </div>

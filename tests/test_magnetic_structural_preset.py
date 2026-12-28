@@ -61,7 +61,7 @@ TRUE_M, START_M, DB = 3.0, 3.6, 0.3
 TRUE_BISO = {"Mn": 0.4, "O": 0.6}
 GRID = np.arange(5.0, 120.0, 0.05)
 CODE = "PLAN_FREES_NO_MOMENT"
-MODULI = ["phases.0.atoms.0.moment.dof0", "phases.0.atoms.1.moment.dof0"]
+MODULI = ["phases.0.atoms.Mn1_1.moment.dof0", "phases.0.atoms.Mn1_2.moment.dof0"]
 
 
 def _parent() -> Phase:
@@ -197,8 +197,8 @@ def test_the_preset_recovers_the_moment_and_every_biso(arms):
     m = rows[MODULI[0]]
     assert m.stderr is not None and abs(m.value - TRUE_M) <= 2 * m.stderr
     assert _moduli(ref) == pytest.approx([m.value, m.value], rel=1e-12)
-    for i, atom in enumerate(ref.fitted_structure.phases[0].atoms):
-        b = rows[f"phases.0.atoms.{i}.biso"]
+    for atom in ref.fitted_structure.phases[0].atoms:
+        b = rows[f"phases.0.atoms.{atom.label}.biso"]
         assert abs(b.value - TRUE_BISO[atom.species]) <= 2 * b.stderr, atom.label
 
 
@@ -209,7 +209,7 @@ def test_the_held_moment_is_the_one_mccusker_structural_spends_biso_on(arms):
     where the solver stopped, so the claim is the esd, not the value."""
     held = {p.path: p for p in arms["mccusker_structural"][1].parameters}
     freed = {p.path: p for p in arms["magnetic_structural"][1].parameters}
-    o = "phases.0.atoms.2.biso"
+    o = "phases.0.atoms.O1_1.biso"
     assert freed[o].stderr is not None and held[o].stderr is not None
     assert held[o].stderr > 100 * freed[o].stderr
     assert abs(freed[o].value - TRUE_BISO["O"]) < 0.1

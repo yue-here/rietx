@@ -22,7 +22,7 @@ import math
 import numpy as np
 import pytest
 
-from rietx.crystallography.dispersion import OUT_OF_BAND_ESCAPE, dispersion
+from rietx.crystallography.dispersion import OUT_OF_BAND_ESCAPE, dispersion, resolve
 from rietx.crystallography.lattice import d_spacings
 from rietx.crystallography.scattering import f0
 from rietx.crystallography.structure_factor import (
@@ -37,6 +37,7 @@ from rietx.crystallography.symmetry import (
     reflection_orbits,
 )
 from rietx.schemas.common import Parameter
+from rietx.schemas.instrument import Dispersion
 from rietx.schemas.structure import AnisoU, Atom, Cell, Phase
 
 #: f′, f″ at Cu Kα1 (International Tables for Crystallography Vol. C,
@@ -512,28 +513,26 @@ def test_out_of_band_wavelength_is_refused():
     with pytest.raises(ValueError, match="outside the tabulated"):
         dispersion("Fe", 6.0)      # 2.07 keV, below the 3 keV floor
     with pytest.raises(ValueError, match="outside the tabulated"):
-        dispersion("Fe", 0.1)      # 124 keV, above the 70 keV ceiling
+        dispersion("Fe", 0.05)     # 248 keV, above the 200 keV ceiling
 
 
 def test_the_out_of_band_refusal_names_the_way_out():
     """The refusal says ``dispersion = None`` and what it costs (WP-1532).
 
-    Issue #661: an agent at 74 keV found the escape only in the
-    ``Dispersion`` docstring.  The cost stated is the true one: out of band
-    no ``DISPERSION_NEGLECTED`` sizes the neglect (WP-1532 review), so the
-    message must not promise one.  The fit check below pins that silence
-    against a positive arm in band; when WP-1925 makes it speak, this test
-    fails and the message changes with it.
+    Issue #661: an agent at 74 keV, then out of band, found the escape only
+    in the ``Dispersion`` docstring.  The cost stated is the true one: out of band
+    ``DISPERSION_NEGLECTED`` names the element and cannot size the neglect
+    (WP-1532 review; it was silent there until WP-2005), so the message must
+    not promise a size.  The check below pins that against an arm in band.
     """
     import rietx as rx
     from rietx.refine import _dispersion_diagnostics
 
     with pytest.raises(ValueError) as caught:
-        dispersion("Si", 0.1665)   # 74.5 keV, a PDF beamline
+        dispersion("Si", 0.05)     # 248 keV
     assert str(caught.value).endswith(OUT_OF_BAND_ESCAPE)
     assert "`instrument.source.dispersion = None`" in OUT_OF_BAND_ESCAPE
-    assert "no DISPERSION_NEGLECTED then sizes the neglect" in OUT_OF_BAND_ESCAPE
-    assert "then reports DISPERSION_NEGLECTED" not in OUT_OF_BAND_ESCAPE
+    assert "then names the elements and cannot size the neglect" in OUT_OF_BAND_ESCAPE
 
     tungsten = rx.Structure(phases=[rx.Phase(
         name="W", space_group="I m -3 m", cell=rx.Cell(
@@ -543,12 +542,14 @@ def test_the_out_of_band_refusal_names_the_way_out():
         atoms=[rx.Atom(label="W1", species="W", x=rx.Parameter(value=0.0),
                        y=rx.Parameter(value=0.0), z=rx.Parameter(value=0.0),
                        biso=rx.Parameter(value=0.2))])])
-    codes = {}
-    for lam in (0.20, 0.1665):     # 62 keV in band, 74.5 keV out of band
+    values = {}
+    for lam in (0.20, 0.05):       # 62 keV in band, 248 keV out of band
         ins = rx.Instrument.debye_scherrer(wavelength=lam)
         ins.source.dispersion = None
-        codes[lam] = [d.code for d in _dispersion_diagnostics(tungsten, ins)]
-    assert codes == {0.20: ["DISPERSION_NEGLECTED"], 0.1665: []}
+        (diag,) = _dispersion_diagnostics(tungsten, ins)
+        assert diag.code == "DISPERSION_NEGLECTED"
+        values[lam] = diag.value
+    assert values[0.20] > 0.0 and values[0.05] is None
 
 
 def test_the_fullprof_pair_check_drops_the_way_out():
@@ -560,7 +561,7 @@ def test_the_fullprof_pair_check_drops_the_way_out():
     """
     from rietx.io.projects.fullprof import _dispersion_disagreement
 
-    why = _dispersion_disagreement("Si", 0.0, 0.0, 0.1665)
+    why = _dispersion_disagreement("Si", 0.0, 0.0, 0.05)
     assert "outside the tabulated" in why
     assert "dispersion = None" not in why
 
@@ -584,7 +585,7 @@ def test_the_fullprof_writer_does_not_advise_what_it_refuses():
             alpha=p(90.0), beta=p(90.0), gamma=p(90.0)),
         atoms=[rx.Atom(label="Si1", species="Si", x=p(0.125), y=p(0.125),
                        z=p(0.125), biso=p(0.5))])])
-    ins = rx.Instrument.debye_scherrer(wavelength=0.1665)     # 74.5 keV
+    ins = rx.Instrument.debye_scherrer(wavelength=0.05)       # 248 keV
     with pytest.raises(ValueError, match="outside the tabulated") as caught:
         fullprof.from_structure(silicon, instrument=ins)
     assert "dispersion = None" not in str(caught.value)
@@ -696,7 +697,7 @@ def _anodes():
 
 
 def test_every_anode_is_inside_the_tabulated_band():
-    """The bundled Cromer-Liberman extract spans 3-70 keV and *refuses*
+    """The Cromer-Liberman extract spans 3-70 keV and the table *refuses*
     out-of-band rather than extrapolating, so every shipped anode has to be
     asserted inside it, not assumed."""
     from rietx.crystallography.attenuation import _HC_EV_ANGSTROM
@@ -770,7 +771,8 @@ def test_the_neglected_dispersion_message_is_anode_dependent():
         assert len(diags) == 1 and diags[0].code == "DISPERSION_NEGLECTED"
         assert f"{_KA_DOUBLETS[name][0]:.5f}" in diags[0].message
         levels[name] = diags[0].level
-    assert levels == {"CoKa": "warning", "MoKa": "info"}
+    # one info record with no threshold (WP-2005): the size is in the message
+    assert levels == {"CoKa": "info", "MoKa": "info"}
 
 
 def test_override_supplies_a_value_the_table_cannot():
@@ -821,8 +823,26 @@ def test_neglected_dispersion_is_reported():
     diags = _dispersion_diagnostics(ref.structure, ref.instrument)
     assert len(diags) == 1
     assert diags[0].code == "DISPERSION_NEGLECTED"
-    assert diags[0].level == "warning"      # Zn moves |f|² by ~10 %
+    assert diags[0].level == "info"         # no threshold between levels (WP-2005)
     assert "Zn" in diags[0].message
+    assert diags[0].value == pytest.approx(0.1, abs=0.05)   # Zn moves |f|² by ~10 %
+
+
+def test_an_element_the_table_cannot_give_is_named_and_not_left_out():
+    """On the Zn K edge the table refuses Zn, the element whose change is the
+    largest, so a record of O alone would read as "1 % at most" (WP-2005)."""
+    import rietx as rx
+    from rietx.crystallography.attenuation import _HC_EV_ANGSTROM
+    from rietx.crystallography.dispersion import edges
+    from rietx.refine import _dispersion_diagnostics
+
+    ref, _ = _fit_zincite(None)
+    ins = rx.Instrument.debye_scherrer(_HC_EV_ANGSTROM / edges("Zn")[0])
+    ins.source.dispersion = None
+    (diag,) = _dispersion_diagnostics(ref.structure, ins)
+    assert "by O " in diag.message
+    assert "For Zn the table has no value" in diag.message
+    assert diag.value is None, "the largest change is the unknown one"
 
 
 def test_no_report_when_the_block_is_present():
@@ -833,8 +853,9 @@ def test_no_report_when_the_block_is_present():
     assert _dispersion_diagnostics(ref.structure, ref.instrument) == []
 
 
-def test_no_report_for_a_light_structure_at_short_wavelength():
-    """11-BM at 0.414 Å: nothing in NAC moves 2 %, so stay quiet."""
+def test_a_light_structure_at_short_wavelength_reports_its_small_change():
+    """11-BM at 0.414 Å: nothing in NAC moves 2 %.  The record has no threshold
+    (WP-2005), so it says how little each element changes."""
     from pathlib import Path
 
     import rietx as rx
@@ -843,16 +864,80 @@ def test_no_report_for_a_light_structure_at_short_wavelength():
     cif = Path(__file__).parent / "data" / "cod_1000236.cif"
     structure = structure_from_cif(str(cif))
     ins = rx.Instrument.debye_scherrer(wavelength=0.4139090)
-    assert _dispersion_diagnostics(structure, ins) == []
+    assert _dispersion_diagnostics(structure, ins) == []   # on by default
+    ins.source.dispersion = None
+    (diag,) = _dispersion_diagnostics(structure, ins)
+    assert 0.0 < diag.value < 0.02
+    assert "To restore it, set Dispersion()" in diag.suggestion
 
 
-def test_lookup_failure_never_blocks_a_refinement():
-    """An untabulated element is skipped, not raised: describing the omission
-    must not be able to break a fit that would otherwise run."""
+def test_a_wavelength_off_the_table_is_said_and_never_blocks():
+    """At 248 keV the table holds nothing: the record names the elements, and
+    points at the override, since `Dispersion()` alone is refused there."""
     import rietx as rx
     from rietx.refine import _dispersion_diagnostics
 
-    structure = _zincite_structure()
-    structure.phases[0].atoms[1].species = "He"      # absent from the table
-    ins = rx.Instrument.debye_scherrer(wavelength=6.0)   # outside 3-70 keV
-    assert _dispersion_diagnostics(structure, ins) == []
+    ins = rx.Instrument.debye_scherrer(wavelength=0.05)     # outside 3-200 keV
+    ins.source.dispersion = None
+    (diag,) = _dispersion_diagnostics(_zincite_structure(), ins)
+    assert "For Zn, O the table has no value" in diag.message
+    assert diag.value is None
+    assert "overrides" in diag.suggestion
+    assert "set Dispersion()" not in diag.suggestion
+
+
+# ----------------------------------------------------------------------
+# an override nothing uses
+# ----------------------------------------------------------------------
+@pytest.mark.parametrize("key", ["zn", " Zn", "ZN"])
+def test_an_override_key_is_read_as_the_element_it_names(key):
+    """The key passed the check as Zn and then matched no atom, in silence."""
+    d = Dispersion(overrides={key: (-3.0, 0.5)})
+    assert d.overrides == {"Zn": (-3.0, 0.5)}
+    assert resolve(["Zn2+"], 1.5, d.overrides) == {"Zn2+": -3.0 + 0.5j}
+
+
+def test_two_override_keys_for_one_element_are_refused():
+    with pytest.raises(ValueError, match="twice"):
+        Dispersion(overrides={"Zn": (-3.0, 0.5), "zn": (-2.0, 0.5)})
+
+
+def _overridden(element):
+    from tests.test_refine_synthetic import perturbed_models, synthesize
+
+    structure, instrument = perturbed_models()
+    instrument.source.dispersion = Dispersion(overrides={element: (-3.0, 0.5)})
+    return structure, instrument, synthesize()
+
+
+@pytest.mark.parametrize("verb", ["fit", "run_stage", "joint"])
+def test_an_override_for_an_element_no_atom_is_warns(verb):
+    """``Dispersion(overrides={"Ni": ...})`` on a model with no nickel changed
+    nothing and nothing said so.  It warns and is kept, because one calibrated
+    instrument serves several specimens."""
+    import rietx as rx
+
+    structure, instrument, data = _overridden("Ni")
+    stage = rx.Stage("scale", ["phases.*.scale"])
+    plan = rx.RefinementPlan([stage])
+    with pytest.warns(UserWarning, match=r"Dispersion\.overrides.* for Ni, and no atom") as said:
+        if verb == "joint":
+            result = rx.JointRefinement(structure, [instrument, instrument]).fit(
+                [data, data], plan=plan)
+        elif verb == "fit":
+            result = rx.Refinement(structure, instrument, history=False).fit(data, plan=plan)
+        else:
+            result = rx.Refinement(structure, instrument, history=False).run_stage(data, stage)
+    assert len([w for w in said if "overrides" in str(w.message)]) == (
+        2 if verb == "joint" else 1)            # each pattern has an instrument
+    assert result is not None
+
+
+def test_an_override_an_atom_uses_is_not_warned_about(recwarn):
+    import rietx as rx
+
+    structure, instrument, data = _overridden("La")
+    assert any(a.species.startswith("La") for a in structure.phases[0].atoms)
+    rx.Refinement(structure, instrument, history=False).fit(
+        data, plan=rx.RefinementPlan([rx.Stage("scale", ["phases.*.scale"])]))
+    assert not [w for w in recwarn if "overrides" in str(w.message)]

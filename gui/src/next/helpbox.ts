@@ -27,7 +27,7 @@ export const MODEL_HELP: Record<ModelTab, HelpBoxEntry> = {
     items: [
       "Timeline is in the order things were done. Graph draws what came from what. Table lists every step, and a click on a heading sorts it.",
       "Compare overlays a fit on the pattern. Press it again to take it off.",
-      "Restore loads its values as pending edits. Nothing changes until Apply.",
+      "Restore goes back to that step: its model, plan and fitted range. Every later step stays in the list.",
       "Right-click a row to branch from it, name it or write a note on it.",
       "Your coding agent joins this window with rietx.gui.attach(). Its offers land here, and you can send it notes.",
     ],
@@ -138,8 +138,6 @@ export const GRAPH_HELP: Record<GraphTab, HelpBoxEntry> = {
   },
 };
 
-/** The bottom panel's History tab (WP-2211), in the design's words, with the
- *  node's menu named where the screen cannot say it. */
 /** What the Report tab's `?` box says (WP-2247). */
 export const REPORT_HELP: HelpBoxEntry = {
   title: "Report",

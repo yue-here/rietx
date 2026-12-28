@@ -72,16 +72,16 @@ def test_an_agent_reads_what_the_person_has_on_screen(window):  # noqa: F811
     status, _ = client.post(
         "/api/agent/view", {"project": str(session.project.path), "view": {
             **WHOLE, "two_theta": [31.200000000000003, 32.9],
-            "selected": ["phases.0.atoms.4"]}},
+            "selected": ["phases.0.atoms.O5"]}},
         headers={"Origin": f"http://127.0.0.1:{client.port}"})
     assert status == 200
     assert live.view is None  # read once, as every field is
     live = attach(state_dir=state)
     assert live.view == View(graph="pattern", two_theta=(31.2, 32.9),
-                             selected=["phases.0.atoms.4"], selected_peak=None,
+                             selected=["phases.0.atoms.O5"], selected_peak=None,
                              pattern_label=None)
     assert ("on the person's screen: the pattern graph at 31.20 to 32.90 degrees 2theta; "
-            "selected phases.0.atoms.4\n") in str(live)
+            "selected phases.0.atoms.O5\n") in str(live)
     # nothing was written, and no page is told to ask again
     assert session.project.history.path.read_bytes() == log
     assert session.agent() == {**told, "attached": True}
@@ -149,7 +149,7 @@ def _read(state) -> View:
 def test_what_the_person_withholds_comes_back_when_they_choose_something_else(window):  # noqa: F811
     session, state, _ = window
     path = str(session.project.path)
-    atom, other = "phases.0.atoms.4", "phases.0.atoms.1"
+    atom, other = "phases.0.atoms.O5", "phases.0.atoms.CA2"
     seen = {**WHOLE, "two_theta": [31.2, 32.9], "selected": [atom]}
 
     def says(view, **more):
@@ -188,7 +188,7 @@ def _off(session, on=False):
 
 def test_turned_off_the_view_says_so_and_never_reads_as_empty(window):  # noqa: F811
     session, state, _ = window
-    seen = {"two_theta": [31.2, 32.9], "selected": ["phases.0.atoms.4"]}
+    seen = {"two_theta": [31.2, 32.9], "selected": ["phases.0.atoms.O5"]}
     _shows(session, **seen)
     _off(session)
     for _ in range(2):  # before the page says anything more, and after
@@ -283,9 +283,9 @@ COMMITS = {
         "structure": s.project.refinement.structure.model_dump(mode="json")},
     ("PATCH", "/api/instrument"): lambda s: {
         "instrument": s.project.refinement.instrument.model_dump(mode="json")},
-    ("POST", "/api/structure/aniso"): lambda s: {"path": "phases.0.atoms.0", "on": True},
+    ("POST", "/api/structure/aniso"): lambda s: {"path": "phases.0.atoms.CA1", "on": True},
     ("POST", "/api/structure/position"): lambda s: {
-        "atom": "phases.0.atoms.4", "xyz": [0.33, 0.48, 0.25]},
+        "atom": "phases.0.atoms.O5", "xyz": [0.33, 0.48, 0.25]},
     ("POST", "/api/structure/method"): lambda s: {"phase": 0, "method": "pawley"},
     ("POST", "/api/structure/symmetry"): lambda s: {
         "phase": 0, "space_group": "P 63", "cell": None},
@@ -474,7 +474,7 @@ def test_a_setting_the_person_changed_since_stays_theirs(window):  # noqa: F811
     start = _head(session)
     session.agent_answer({"node_id": out.node, "answer": "accept"})
     session.project_patch({"excluded_regions": [[0.0, 22.0]]})
-    session.history_checkout({"node_id": start})
+    session.history_checkout({"node_id": start, "settings": "keep"})    # ⌘Z
     assert session.project.doc.excluded_regions == [(0.0, 22.0)]
 
 
@@ -490,8 +490,31 @@ def test_going_back_returns_what_they_had_as_they_took_it(window):  # noqa: F811
     start = _head(session)
     session.agent_answer({"node_id": out.node, "answer": "accept"})
     assert session.project.doc.excluded_regions == [(0.0, 20.0)]
-    session.history_checkout({"node_id": start})
+    session.history_checkout({"node_id": start, "settings": "keep"})    # ⌘Z
     assert session.project.doc.excluded_regions == [(120.0, 130.0)]
+    session.history_checkout({"node_id": out.node, "settings": "keep"})
+    assert session.project.doc.excluded_regions == [(0.0, 20.0)]
+    session.agent_answer({"node_id": out.node, "answer": "go_back"})
+    assert session.project.doc.excluded_regions == [(120.0, 130.0)]
+
+
+def test_restore_across_a_proposal_takes_each_steps_own_settings(window):  # noqa: F811
+    """WP-1990: a step goes back whole, whoever set its regions, and ⌘Z over the
+    same proposal still returns what the person had."""
+    session, state, _ = window
+    live = attach(state_dir=state)
+    mine, start = list(session.project.doc.excluded_regions), _head(session)
+    copy = live.copy_project()
+    copy.set_excluded_regions([(0.0, 20.0)])
+    copy.fit(plan=copy.doc.plan or "mccusker_default")
+    out = live.propose(copy, "w", title="t", project_settings=["excluded_regions"])
+    session.project_patch({"excluded_regions": [[120.0, 130.0]]})
+    taken = session.history_checkout({"node_id": out.node})
+    assert session.project.doc.excluded_regions == [(0.0, 20.0)]
+    assert taken["put_back"] == "Excluded regions put back: 0-20°."
+    back = session.history_checkout({"node_id": start})
+    assert session.project.doc.excluded_regions == mine
+    assert back["put_back"].startswith("Excluded regions put back: ")
 
 
 def test_every_step_of_a_proposal_stands_under_its_settings(window):  # noqa: F811

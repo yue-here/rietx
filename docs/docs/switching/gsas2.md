@@ -150,6 +150,7 @@ The `.instprm` states U = −1.59458 centidegrees², and rietx's own value is �
 GSAS-II states one axial divergence, `SH/L`, as the sum of the specimen and detector terms.
 rietx has two, `axial_sl` and `axial_hl`.
 Reading a file splits `SH/L` evenly between them, and writing sums them.
+With both left at 0, the `lab_bragg_brentano` and `instrument_calibrate` plans tie the two and refine one number, as GSAS-II does.
 [Names in other programs](../reference/foreign-names.md) lists the rest, among them Uiso against B = 8π²·Uiso, and the GSAS-II polarisation against rietx's K.
 
 ### A hump is a declared component
@@ -186,7 +187,9 @@ Set `geometry.kind` on the instrument before you fit ([Instrument files](../refe
 ### A phase
 
 `rx.read_project_model` opens a `.gpx` by its content, and `to_structure` builds the structure from the cell, the atoms and their displacement parameters.
-The reader builds a `Structure` alone, so the instrument comes from the `.instprm`.
+It also carries a size and a microstrain, a March-Dollase ratio, an extinction and a texture, where every histogram states the same one ([what is converted](../reference/foreign-models.md#size-strain-march-dollase-and-extinction)).
+`gsas2.to_instrument` builds the instrument of one constant-wavelength histogram ([A GSAS-II project](../reference/instrument-files.md#a-gsas-ii-project)).
+For a time-of-flight bank, the instrument comes from the `.instprm`.
 The reader refuses any name in the pickle that it does not recognise, and never runs one.
 There is no writer for a `.gpx`.
 `rx.write_gsas2_phase_cif` writes a phase as a CIF that GSAS-II's import reads, and refuses a phase with a magnetic moment or a propagation vector, because GSAS-II would drop it without a warning.
@@ -214,11 +217,12 @@ ref = rx.Refinement(model.to_structure(), rx.Instrument.bragg_brentano(radiation
 >>> atom.refine_xyz, atom.refine_u, atom.refine_occupancy
 (True, True, False)
 >>> [row.path for row in ref.parameters() if row.vary is not None]
-[]
+['instrument.source.lines.0.wavelength', 'instrument.source.lines.1.wavelength']
 >>> for d in model.diagnostics: print(d.code, "|", d.message)
 GSAS_EXP_BACKGROUND_NOT_CARRIED | FAP.EXP: histogram 1 fitted GSAS background function 5 (reciprocal expansion in Q², for low-angle air scatter) with 3 terms. The coefficients are on model.histograms[...].background.
 ```
 
+Both rows are the tube's Kα1 and Kα2 wavelengths, which naming the anode fixes.
 Seven of the 28 variables belong to the instrument and the pattern: the histogram's scale, three background terms and three profile terms.
 The rest are on the structure, and a plan decides which of them a rietx fit refines.
 The read reports the background function it did not carry, with its terms, so that you can set an equivalent background.

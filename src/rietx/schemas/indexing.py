@@ -32,6 +32,7 @@ from typing import Annotated, Literal
 import numpy as np
 from pydantic import Field, field_validator, model_validator
 
+from .._nearmiss import check_choice
 from .common import Base, Diagnostic, Parameter, Provenance
 from .structure import Cell
 
@@ -154,13 +155,6 @@ PEAK_MIN_PROMINENCE_SIGMA = 3.0
 #: far worse here than a missed shoulder: it is the "confident wrong singleton"
 #: the FitReport gates exist to prevent, one rank down.
 PEAK_SHOULDER_MIN_SIGMA = 5.0
-#: Detection separation floor as a fraction of the *narrowest* predicted FWHM
-#: in range.  Deliberately smaller than
-#: ``model.forward.PAWLEY_OVERLAP_FWHM_FRAC`` (0.5, the point past which least
-#: squares cannot apportion intensity): detection should *offer* a shoulder at
-#: 0.3 FWHM as a seed and let grouping plus the ΔBIC test decide whether the
-#: component survives, rather than never seeing it.
-PEAK_DETECT_SEPARATION_FWHM_FRAC = 0.25
 #: A candidate is an **Kα2 alias** — the same reflection's second emission line,
 #: not a line of its own — if it sits within this fraction of a FWHM of the
 #: Bragg-predicted Kα2 position of a stronger candidate.  Why this filter has to
@@ -203,15 +197,18 @@ PEAK_WIDTH_CENSUS_N = 12
 #: 4-23x stronger line, and freeing the bound moved seven of the eight further
 #: from any lattice line (WP-2055).
 PEAK_POSITION_BOUND_FWHM = 0.5
-#: Bounds on each fitted **component** FWHM (Γ_G, Γ_L separately), as multiples
-#: of the group's seed combined Γ.  The lower one is a *positivity floor*, not a
+#: Lower bound on each fitted **component** FWHM (Γ_G, Γ_L separately), as a
+#: multiple of the group's seed combined Γ.  It is a *positivity floor*, not a
 #: physical constraint, and it is tiny on purpose: a genuinely Lorentzian line
 #: has Γ_G → 0 and a genuinely Gaussian one has Γ_L → 0, so a floor at a
 #: fraction like 0.2 would forbid both limits.  All it has to do is keep Γ
 #: strictly positive, since the profile is (1/Γ)·f(x/Γ) — which is the only thing
 #: a softplus reparameterisation was ever buying here, and native trust-region
 #: bounds keep the analytic Jacobian in physical units with no chain factor.
-PEAK_WIDTH_BOUND_FACTORS = (1e-4, 5.0)
+PEAK_WIDTH_FLOOR_FACTOR = 1e-4
+#: Both bounds on the same widths, in the same unit.  A component on the upper
+#: one is flagged ``width_capped`` and left out of ``usable()``.
+PEAK_WIDTH_BOUND_FACTORS = (PEAK_WIDTH_FLOOR_FACTOR, 5.0)
 #: Half-width of a group's fitting window, in seed FWHM beyond the outermost
 #: seed.  Far narrower than the refinement's area-criterion windows
 #: (``forward.WINDOW_AREA_TOL``; up to tens of FWHM at high η), and for
@@ -222,13 +219,6 @@ PEAK_WIDTH_BOUND_FACTORS = (1e-4, 5.0)
 #: unit-area and *not* renormalised over the window — it costs precision on the
 #: Lorentzian fraction, which is why the window is not narrower still.
 PEAK_WINDOW_FWHM_MULT = 4.0
-#: Bounds on the global broadening factor that calibrates the instrument width
-#: law to the measured width census.  A factor above 1 is ordinary sample
-#: broadening; below 1 means the declared instrument is broader than the data,
-#: which is a mis-declared instrument rather than physics — allowed, but not
-#: without limit, and the range is what stops a pathological census (all
-#: shoulders, or one saturated line) from setting every window.
-PEAK_WIDTH_SCALE_BOUNDS = (0.5, 50.0)
 #: Re-seeding (adding a component to a group whose residual demands one) is an
 #: explicit extra pass, capped at this many.  The component count per group is
 #: frozen *before* each fit and never changes inside it: a fitter that adds or
@@ -289,10 +279,18 @@ METRIC_DOF: dict[str, int] = {
 #: dependent: 20 lines is 20× over-determined for cubic and 3.3× for triclinic,
 #: which is why "enough lines" is not a single number.
 MIN_LINES_PER_DOF = 5.0
-#: Median σ(Q)/Q above which the position precision is reported as too poor to
-#: separate candidate cells.  Read it as a *resolving power*: at 1e-3 two cells
-#: differing by 0.1 % in a lattice parameter are indistinguishable, which is the
-#: scale at which derivative-lattice ambiguity (Mighell & Santoro 1975) lives.
+#: Fewest usable lines a list is searched with at all (Mike, #1059 answer 4).
+#: Under :data:`MIN_LINES_PER_DOF` in every system, a list this long is searched
+#: in cubic alone, whose metric has one parameter, and a cell must index every
+#: line.  A shorter one is refused.
+MIN_LINES_CUBIC = 4
+#: Median σ(Q)/Q above which a *fitted* list's positions are too coarse to
+#: separate close candidate cells.  Read it as a *resolving power*: Q goes as
+#: 1/a², so 1e-3 in Q is 0.05 % in a cubic a, on one line.  It measures how finely
+#: the lines were counted, and cannot see a shift or a wrong line shape (Mike on
+#: #1059, 2026-12-26).  It caps each
+#: candidate (``position_precision_low``) and refuses no search: until #1059's
+#: answer 4 it did.
 MAX_RELATIVE_SIGMA_Q = 1e-3
 #: The three physical causes of a systematic 2θ shift, in the *same* names
 #: ``report/layer2.py``'s ``_POSITION_ACTIONS`` uses, so one physical cause has
@@ -340,29 +338,20 @@ PAIR_NULL_REPLICATES = 200
 #: z ≈ 0.  So 4 admits all seven real lists at a measured false-positive rate of
 #: 1 in 3600, and the gap on either side of it is wide rather than tuned.
 PAIR_MIN_Z = 4.0
-#: Empirical p a concentration must also clear, and the **only** gate used when
-#: judging a *losing* template.  z and p say the same thing while the null counts
-#: are many and spread; they part company when the counts are few and discrete,
-#: where the null's own σ can collapse to a fraction of a count and make z an
-#: artefact of the draw rather than a measurement.  That is not hypothetical: it
-#: let ``sin_2theta`` escape refutation on SRM 660c at k = 3 against a null mean of
-#: 1.2, on one rng sequence and not another.  So detection requires **both** bars
-#: — z carries the measured false-positive rate, p carries the robustness — and
-#: refutation, which lives entirely in the small-count regime, uses p alone.
-PAIR_MAX_P = 0.01
 #: Pairs that must agree before an amplitude is quoted at all, independent of the
 #: null.  Dong (1999) §3: "at least three reflection pairs should be used and the
 #: calculated zero shifts ... should be close to one another."
 PAIR_MIN_CLUSTERED = 3
-#: A template is **refuted** only if its concentration is both insignificant
-#: (below :data:`PAIR_MIN_Z`) *and* this far below the winner's.  The second half
-#: is what stops a one-pair difference reading as evidence: on zircon
-#: ``constant`` reaches k = 7 against ``cos_theta``'s 8, which straddles the z bar
-#: and would report the zero-point cause refuted on the strength of a single
-#: accidental pair.  Measured across the corpus the real separation is not
-#: marginal — ``sin_2theta`` sits at 0.30-0.50 of the winner wherever a shift
-#: exists — so a bar at 0.6 refutes transparency everywhere it should and never
-#: separates the two collinear templates.
+#: Share of the leading template's clustered pairs at which another template
+#: still **competes** with it.  Where one competes, the shift's cause is not
+#: nameable (``ShiftScreen.separable``), so its law is adopted into the search
+#: only if the competing laws predict the same correction
+#: (``workflow._adopt_measured_shift``).  A margin rather than a comparison: on
+#: zircon ``constant`` reaches k = 7 against ``cos_theta``'s 8, one accidental
+#: pair.  Across the corpus ``sin_2theta`` sits at 0.30-0.50 of the winner
+#: wherever a shift exists.  Mike's session measured the adoption on 1 439
+#: simulated lists carrying a shift (#1059, 2026-12-26): at 0.6 a single law is
+#: left on one list, the right one; at 0.95 on 234, of which 83 are the wrong law.
 PAIR_REFUTE_K_FRACTION = 0.6
 #: Standard errors of the fitted amplitude carried into
 #: :attr:`ShiftScreen.allowance_deg` on top of the amplitude itself.  **One
@@ -481,7 +470,8 @@ Confidence = Literal["high", "medium", "low"]
 #: symmetry appears only at a loose tolerance, or the two methods disagree.
 #: ``volume_too_small`` — the volume is below
 #: :data:`~rietx.indexing.engines.DEFAULT_MIN_VOLUME`, the floor a search keeps
-#: by default.  ``volume_too_large`` — the volume is over
+#: by default; a caller's lower ``min_volume`` leaves the test at the default
+#: (Mike, #1059 answer 9).  ``volume_too_large`` — the volume is over
 #: :data:`~rietx.indexing.quality.VOLUME_ENVELOPE_SLACK` times Smith's (1977)
 #: estimate, so the cell predicts many more lines than the pattern shows down
 #: to its N-th line's d-spacing.  One caveat until 1.13 (``volume_unphysical``);
@@ -504,11 +494,16 @@ Confidence = Literal["high", "medium", "low"]
 #: stands, the scoring does not, and ``"high"`` stays exactly as unreachable as
 #: the pre-WP-1043 abstention made it — capping, not refuting, because a short
 #: list is not evidence *against* a cell.
+#: ``position_precision_low`` — a fitted list's median σ(Q)/Q is above
+#: :data:`MAX_RELATIVE_SIGMA_Q`, so close cells fit these lines alike
+#: (``PEAK_POSITION_PRECISION`` names the number); capping for the same reason,
+#: a list of assumed σ never raises it.
 IndexCaveat = Literal[
     "engines_disagree",
     "geometric_ambiguity",
     "fom_panel_disagrees",
     "fom_panel_reduced",
+    "position_precision_low",
     "not_validated",
     "validation_failed",
     "predicted_but_absent",
@@ -924,7 +919,7 @@ class PeakList(Base):
     #: Empty when the source is a lab tube and nothing was left at default;
     #: ``None`` when nothing was checked: the source is not a lab tube, no picker
     #: recorded it (a position list), or the list was picked before 0.60.  It is how ``index_pattern(peaks)`` with no instrument
-    #: can still name the instrument first in ``INDEX_DATA_INSUFFICIENT``.
+    #: can still name the instrument first in ``PEAK_POSITION_PRECISION``.
     instrument_undeclared: dict[str, str] | None = None
     thresholds_version: str = INDEXING_THRESHOLDS_VERSION
     diagnostics: list[Diagnostic] = Field(default_factory=list)
@@ -1188,11 +1183,17 @@ class BravaisOpinion(Base):
     either — it is what genuine pseudosymmetry looks like.  ``system`` is the
     symmetry that survives the whole tolerance sweep; ``system_loosest`` is the
     highest any tolerance reported, and the two differing is
-    ``INDEX_BRAVAIS_AMBIGUOUS``.
+    ``INDEX_BRAVAIS_AMBIGUOUS``.  ``obliquity_deg`` is how near the higher one is.
     """
 
     system: str
     system_loosest: str
+    #: smallest obliquity, in degrees, at which the lattice has the symmetry
+    #: ``system_loosest``: the angle between a lattice direction and the plane
+    #: normal it would have to lie along as a twofold axis (Le Page 1982).
+    #: ``None`` where gemmi does not report that symmetry within its sweep, or
+    #: on a record written before thresholds 1.15
+    obliquity_deg: float | None = None
     system_gemmi: str
     system_spglib: str
     ambiguous: bool = False
@@ -1290,8 +1291,12 @@ class PawleyValidation(Base):
     #: for the count.  Written by ``index_pattern``; reported only
     predicted_but_absent_excess_in_window: float | None = None
     #: observed peaks with no calculated reflection nearby — impurity content, or
-    #: a wrong cell.  Layer 0's ``unmatched_obs``.  Compare it between
-    #: candidates only: a correct cell reads from 0 to tens on a real pattern.
+    #: a wrong cell: each stands 5 esds above the calculated curve with no
+    #: tick within 0.08°·λ/1.5405 Å or half a line's width, the larger of the
+    #: two and never over 0.08° (``indexing.workflow``).  Compare the count
+    #: between cells on one pattern: a correct cell reads from 0 to tens.  A
+    #: laboratory instrument whose axial divergence is not declared leaves extra
+    #: peaks beside correct lines, so a difference of a few peaks says nothing.
     #: For a second phase read the candidate's ``unindexed_two_theta``.
     #: ``None`` when the check did not run, as for ``predicted_but_absent``
     unmatched_observed: int | None = None
@@ -1354,7 +1359,7 @@ class CellCandidate(Base):
     cell: tuple[float, float, float, float, float, float]
     #: the precision of the line positions, never the accuracy: a displaced
     #: specimen can move the cell by many esds.  Calibrate the instrument on a
-    #: standard with its certified cell held (``lab_calibrate``) before quoting
+    #: standard with its certified cell held (``instrument_calibrate``) before quoting
     cell_esd: tuple[float, float, float, float, float, float]
     system: str
     centring: str = "P"
@@ -1392,6 +1397,14 @@ class CellCandidate(Base):
     #: residue a second-phase pass would index next.  Same writer and the same
     #: ``None`` as :attr:`n_search_unindexed`
     unindexed_two_theta: list[float] | None = None
+    #: the engines asked for that never finished searching this cell's crystal
+    #: system under the rule the answer rests on: stopped inside it, by a clock,
+    #: a cancel or a size cap, or never reached it.  Such an engine missing
+    #: from ``found_by`` is no evidence against the cell (Mike, #1059 answer
+    #: 5).  ``[]`` when every engine finished; it moves no rank and no grade.
+    #: Written by :func:`~rietx.indexing.consensus.consensus`; ``None`` = not
+    #: recorded
+    engines_unfinished: list[str] | None = None
     chi2_red: float = 0.0
     shift_template: str | None = None
     shift_coefficient: float = 0.0
@@ -1525,13 +1538,23 @@ class ReflectionPairScreen(Base):
     seed: int
     #: scatter (° 2θ) of the clustered pairs about the reported amplitude
     scatter_deg: float
-    #: templates the pair evidence **refutes** — those whose own concentration is
-    #: not significant.  The method may refute (``sin_2theta`` collapses from
-    #: k = 10 to 3 on corundum) and may **not** choose between ``constant`` and
-    #: ``cos_theta``, which tie to within one pair on every dataset measured.
-    refuted_templates: list[str] = Field(default_factory=list)
+    #: :attr:`n_clustered` under each template of :data:`SHIFT_TEMPLATES`.  Their
+    #: ratios are what the pairs say about the cause: on corundum
+    #: ``sin_2theta`` gathers 3 pairs where the others gather 10, and
+    #: ``constant`` and ``cos_theta`` tie to within one pair on every dataset
+    #: measured.  Empty on a record written before thresholds 1.15.
+    n_clustered_by_template: dict[str, int] = Field(default_factory=dict)
     #: why no shift was reported, when none was
     declined_reason: str | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_refuted_templates(cls, data):
+        """A record written before thresholds 1.15 still loads.  Its list of
+        templates called refuted has no field now (#1059, 2026-12-26)."""
+        if isinstance(data, dict) and "refuted_templates" in data:
+            data = {k: v for k, v in data.items() if k != "refuted_templates"}
+        return data
 
 
 class ShiftScreen(Base):
@@ -1600,8 +1623,8 @@ class DataQualityReport(Base):
     """Is this peak list fit to index, and what does it already say?
 
     ``supports_indexing`` answers "can this list be **searched**" — the
-    per-system :data:`MIN_LINES_PER_DOF` question plus the precision floor —
-    and is read by ``index_pattern`` before any budget is spent.  **Abstention
+    per-system :data:`MIN_LINES_PER_DOF` question, with
+    :data:`MIN_LINES_CUBIC` lines enough for a cubic search — and is read by ``index_pattern`` before any budget is spent.  **Abstention
     is a result**: a list that cannot support a search in any system comes back
     with ``supports_indexing = False`` and a reason, never as an exception and
     never as a ranked list of cells with nothing behind it.  "Can it be
@@ -1634,7 +1657,8 @@ class DataQualityReport(Base):
     #: usable lines ÷ metric DOF, per system — the system-dependent half of
     #: "enough lines" (:data:`MIN_LINES_PER_DOF`)
     lines_per_dof: dict[str, float] = Field(default_factory=dict)
-    #: systems this list can support a search in at all
+    #: systems this list can support a search in at all; ``["cubic"]`` on a list
+    #: of :data:`MIN_LINES_CUBIC` lines, where a cell must index every line
     systems_supported: list[str] = Field(default_factory=list)
     #: figures of merit undefined on this list, name → reason (WP-1043).  A
     #: property of the *peak list* — its line count — not of any candidate, so
@@ -1687,9 +1711,11 @@ class SearchSpecSpec(Base):
         "stop"))
     centrings: dict[str, list[str]] | None = Field(None, description=(
         "Bravais centrings to try, per system (e.g. {'cubic': ['P', 'I']}); "
-        "None or an absent system = every centring that system admits. An "
+        "None or an absent system = the centrings searched by default. "
+        "Monoclinic also takes 'A' and 'I', and orthorhombic 'A' and 'B', which "
+        "only a caller who asks gets; A and B are reported as C. An "
         "empty list is refused — omitting the key is how a system keeps its "
-        "full set, and skipping a system entirely is `systems`' job"))
+        "default set, and skipping a system entirely is `systems`' job"))
     min_d_axis: float = Field(2.0, gt=0.0, description=(
         "shortest principal d-spacing (Å) to consider — a bound on d(100), which "
         "for an oblique cell is slightly stronger than a bound on a"))
@@ -1805,42 +1831,34 @@ class SearchSpecSpec(Base):
     @field_validator("systems")
     @classmethod
     def _known_systems(cls, v):
-        from ..indexing.engines import SYSTEM_ORDER
+        from ..indexing.engines import check_search_words
 
-        for name in v or ():
-            if name not in SYSTEM_ORDER:
-                raise ValueError(f"unknown crystal system {name!r}; "
-                                 f"available: {', '.join(SYSTEM_ORDER)}")
+        check_search_words(systems=v)
         return v
 
     @field_validator("centrings")
     @classmethod
     def _known_centrings(cls, v):
-        from ..indexing.engines import CENTRINGS, SYSTEM_ORDER
+        from ..indexing.engines import check_search_words
 
-        for system, letters in (v or {}).items():
-            if system not in SYSTEM_ORDER:
-                raise ValueError(f"unknown crystal system {system!r}; "
-                                 f"available: {', '.join(SYSTEM_ORDER)}")
-            allowed = CENTRINGS.get(system, ("P",))
-            if not letters:
-                raise ValueError(
-                    f"empty centring list for {system!r} — a system with no "
-                    "centrings would be silently skipped; omit the key to "
-                    "keep its full set, or drop the system from `systems`")
-            for c in letters:
-                if c not in allowed:
-                    raise ValueError(
-                        f"centring {c!r} is not admitted by {system} "
-                        f"(available: {', '.join(allowed)})")
+        check_search_words(centrings=v)
+        return v
+
+    @field_validator("budget_seconds", "total_budget_seconds", mode="before")
+    @classmethod
+    def _a_time_above_zero(cls, v, info):
+        from ..indexing.engines import check_time_budget
+
+        if isinstance(v, (int, float)):       # pydantic answers for the rest
+            check_time_budget(info.field_name, v)
         return v
 
     @field_validator("shift_template")
     @classmethod
     def _known_template(cls, v):
-        if v is not None and v not in SHIFT_TEMPLATES:
-            raise ValueError(f"unknown shift template {v!r}; "
-                             f"available: {', '.join(SHIFT_TEMPLATES)}")
+        from ..indexing.engines import check_search_words
+
+        check_search_words(shift_template=v)
         return v
 
     @field_validator("preset")
@@ -1848,9 +1866,8 @@ class SearchSpecSpec(Base):
     def _known_preset(cls, v):
         from ..indexing.engines import SEARCH_PRESETS
 
-        if v is not None and v not in SEARCH_PRESETS:
-            raise ValueError(f"unknown search preset {v!r}; "
-                             f"available: {', '.join(SEARCH_PRESETS)}")
+        if v is not None:
+            check_choice("preset", v, SEARCH_PRESETS)
         return v
 
     def to_spec(self):
@@ -1918,9 +1935,7 @@ class IndexingControls(Base):
         from ..indexing.engines import engine_names
 
         for name in v or ():
-            if name not in engine_names():
-                raise ValueError(f"unknown indexing engine {name!r}; "
-                                 f"available: {', '.join(engine_names())}")
+            check_choice("engines", name, engine_names())
         return v
 
     @model_validator(mode="after")
@@ -2471,6 +2486,15 @@ class ExtinctionCandidate(Base):
     #: until :attr:`screened`
     tested_hkl: list[tuple[int, int, int]] = Field(default_factory=list)
     tested_two_theta: list[float] = Field(default_factory=list)
+    #: the largest net residual, in σ, over the windows left out of
+    #: :attr:`n_testable` because this class's own fit fills them with a
+    #: neighbour's tail (#2649).  Signed: observed minus this class's calculated
+    #: pattern, summed over the window the absence test reads, over the σ of the
+    #: same channels.  It refutes nothing and enters no score.  A forbidden line
+    #: under a tail raises it, and so does a neighbour the model misplaces or
+    #: misshapes, so it can be large for the true class.  ``None`` before the
+    #: class's fit, and where no window is filled
+    filled_residual_sigma: float | None = None
     #: whole-pattern Pawley fit of this class (WP-2076; Le Bail before it);
     #: ``inf`` when the class was never fitted (:attr:`screened` False) or its
     #: fit raised

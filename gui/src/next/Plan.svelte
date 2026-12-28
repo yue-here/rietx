@@ -26,7 +26,7 @@
   import { tick } from "svelte";
 
   import Help from "../Help.svelte";
-  import { py } from "../lib/py";
+  import { py, warned } from "../lib/py";
   import { ApiError, api } from "../api";
   import type { HelpCorpus } from "../lib/help";
   import { resolve as helpEntry } from "../lib/help";
@@ -34,7 +34,7 @@
     type Stage, Undo, asStored, dropIndex, moveStage, newStageName, planDiffers, resolvedPrefix, slideOffset,
   } from "../lib/plan";
   import type { PlanDraft } from "../lib/recovery";
-  import { STAGE_INT_WORDS, STAGE_NULLABLE_WORDS, STAGE_WORDS } from "../lib/rxt";
+  import { STAGE_INT_WORDS, STAGE_NULLABLE_WORDS, STAGE_WORD_KEYS, STAGE_WORDS } from "../lib/rxt";
   import Ask from "./Ask.svelte";
   import Menu, { type MenuAt, type MenuLine } from "./Menu.svelte";
   import {
@@ -278,6 +278,12 @@
   /** The plan on screen as the last request left it. An edit since then differs. */
   let asSent = "";
 
+  /** what the last put's answer said, which goes under its call */
+  let putSaid: string[] = [];
+  /** the mode and geometry a preset's name was resolved under: the last put's
+   *  answer, since the page's own reading can be older than the project */
+  let putUnder = { mode: "rietveld", geometry: "" };
+
   /** Store a plan, and bring the stored one up on screen: with `picked`, as one
    *  undo step. A plan edited while the request was on its way stays on screen
    *  instead, pending over the stored one. False when the server refused it. */
@@ -293,6 +299,8 @@
         : (exc as Error).message;
       return false;
     }
+    putSaid = warned(payload);
+    putUnder = { mode: payload.mode, geometry: payload.geometry };
     saved = payload.plan.stages;
     savedGuard = payload.plan.correlation_guard;
     const before = snapshot();
@@ -334,13 +342,19 @@
     savedRefused = payload?.refused ?? null;
   }
 
+  /** A stored plan's call. `...` stands for its stages, which the runnable form holds. */
+  function planEcho(n: number, guarding: unknown): string {
+    return `rx.PlanSpec(stages=[...], correlation_guard=${py(guarding)})  # ${n} stage${n === 1 ? "" : "s"}`;
+  }
+
   /** Load a saved plan into the project, as a preset pick does: one undo step. */
   async function pickSaved(name: string): Promise<boolean> {
     const held = await put({ saved: name }, true);
     if (held) {
       const plan = { ...extra, stages: $state.snapshot(saved), correlation_guard: savedGuard };
-      say("call", `p.doc.plan = rx.PlanSpec(stages=[${saved.length}], correlation_guard=${savedGuard})  # ${JSON.stringify(name)}`,
+      say("call", `p.doc.plan = ${planEcho(saved.length, savedGuard)}, ${JSON.stringify(name)}`,
           `p.doc.plan = rx.PlanSpec.model_validate_json(${JSON.stringify(JSON.stringify(plan))})`);
+      for (const line of putSaid) say("output", line);
     }
     return held;
   }
@@ -381,8 +395,7 @@
   async function pick(name: string): Promise<boolean> {
     const held = await put({ preset: name }, true);
     if (held) {
-      say("call", `p.doc.plan = rx.PlanSpec.from_plan(resolve_plan(${JSON.stringify(name)}, ${JSON.stringify(mode)}))`,
-          `p.doc.plan = rx.PlanSpec.from_plan(rx.strategy.staged.resolve_plan(${JSON.stringify(name)}, ${JSON.stringify(mode)}))`);
+      say("call", `p.doc.plan = rx.PlanSpec.from_plan(rx.strategy.staged.resolve_plan(${JSON.stringify(name)}, ${JSON.stringify(putUnder.mode)}, ${JSON.stringify(putUnder.geometry)}))`);
     }
     return held;
   }
@@ -392,7 +405,7 @@
   export async function save(): Promise<boolean> {
     if (!edited) return true;
     const plan = { ...extra, stages: $state.snapshot(stages), correlation_guard: guard };
-    const echo = `p.doc.plan = rx.PlanSpec(stages=[${stages.length}], correlation_guard=${guard})`;
+    const echo = `p.doc.plan = ${planEcho(stages.length, guard)}`;
     if (!(await put({ plan }))) return false;
     // echoed once stored: a refused plan ran nothing the script could repeat
     say("call", echo, `p.doc.plan = rx.PlanSpec.model_validate_json(${JSON.stringify(JSON.stringify(plan))})`);
@@ -695,7 +708,10 @@
   function openSettings(index: number | null, at: MenuAt) {
     const values: Record<string, string> = {};
     if (index === null) values.correlation_guard = String(guard);
-    else for (const key of FIELDS) values[key] = stages[index][key] == null ? "" : String(stages[index][key]);
+    else for (const key of FIELDS) {
+      const now = stages[index][key];
+      values[key] = now == null || now === false ? "" : String(now);
+    }
     settings = { index, at: { x: at.x, y: at.y }, values, error: "" };
     void tick().then(() => settingsEl?.querySelector<HTMLInputElement>("input")?.focus({ preventScroll: true }));
   }
@@ -727,6 +743,10 @@
     const next: Record<string, unknown> = {};
     for (const key of FIELDS) {
       const raw = boxText(s.values[key]);
+      if (key in STAGE_WORD_KEYS) {
+        next[key] = raw === "" ? false : raw;
+        continue;
+      }
       if (raw === "") {
         if (!STAGE_NULLABLE_WORDS.includes(key)) {
           s.error = `${titleOf(key)} needs a value.`;
@@ -1133,9 +1153,16 @@
       {:else}
         {#each FIELDS as key (key)}
           <label for="stage-{key}"><Help for="stage_fields:{key}">{titleOf(key)}</Help></label>
+          {#if key in STAGE_WORD_KEYS}
+            <select id="stage-{key}" bind:value={settings.values[key]} title="Set this for the stage">
+              <option value="">off</option>
+              {#each STAGE_WORD_KEYS[key] as word (word)}<option value={word}>{word}</option>{/each}
+            </select>
+          {:else}
           <input id="stage-{key}" class="textfield mono" type="number" step={STAGE_INT_WORDS.includes(key) ? 1 : "any"}
             min={key === "max_iter" ? 1 : undefined} placeholder={STAGE_NULLABLE_WORDS.includes(key) ? "default" : undefined}
             bind:value={settings.values[key]} title="Set this for the stage" />
+          {/if}
         {/each}
       {/if}
     </div>
@@ -1223,10 +1250,13 @@
     box-shadow: 0 6px 18px color-mix(in srgb, var(--fg) 16%, transparent);
   }
 
+  /* in the narrowest window the facts and buttons take a second line, so the
+     name keeps its floor */
   .stg1 {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
+    gap: 0 8px;
     min-height: 28px;
   }
 
@@ -1261,8 +1291,8 @@
   }
 
   .sn {
-    flex: 1 1 auto;
-    min-width: 0;
+    flex: 1 1 0;
+    min-width: 9em;
     height: 28px;
     box-sizing: border-box;
     margin-left: -7px;
@@ -1290,6 +1320,10 @@
   .title {
     flex: 1 1 auto;
     font-weight: 600;
+  }
+
+  .stg1 > .facts {
+    margin-left: auto;
   }
 
   .facts {
@@ -1472,7 +1506,15 @@
   }
 
   /* `button.op`, an option row, is drawn in `next.css` (WP-2246) */
+  /* a parameter's path is one long word: it breaks before the row outgrows
+     the list */
+  .op > :first-child {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
   .op .w {
+    flex: none;
     margin-left: auto;
     color: var(--muted);
     white-space: nowrap;
@@ -1493,7 +1535,8 @@
   }
 
   /* drawn as every dialog field is (`textfield`, next.css) */
-  .grid input {
+  .grid input,
+  .grid select {
     width: 100%;
   }
 

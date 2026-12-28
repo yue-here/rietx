@@ -77,6 +77,7 @@ here.
 
 from __future__ import annotations
 
+import functools
 import math
 import pickle
 import re
@@ -86,10 +87,20 @@ from typing import Any
 
 import numpy as np
 
+from ... import _atom_paths
 from ...crystallography.twins import labels_renamed, merge_site_twins, renamed_labels
 from ...model.profiles.caglioti import GAUSSIAN_VARIANCE_TO_FWHM_SQUARED
 from ...schemas.common import Diagnostic
+from ._held_widths import dip_outside, hold_at, judge_spans, negative_spans
 from .coverage import Stance
+from .import_loss import (
+    Item,
+    corrections_left_out,
+    listed,
+    polarization_left_out,
+    polarization_unread,
+    settings_left_out,
+)
 
 #: Which description of the format this reader was written against.  Stated
 #: rather than implied, so extending it to another edition is declared work.
@@ -162,6 +173,7 @@ def _numpy_globals() -> dict[tuple[str, str], Any]:
         ("numpy._core.multiarray", "_reconstruct"): np._core.multiarray._reconstruct,
         ("numpy._core.multiarray", "scalar"): np._core.multiarray.scalar,
         ("numpy.ma.core", "MaskedArray"): np.ma.core.MaskedArray,
+        ("numpy.ma", "MaskedArray"): np.ma.MaskedArray,
         ("numpy.ma.core", "_mareconstruct"): np.ma.core._mareconstruct,
     }
 
@@ -174,7 +186,9 @@ def _numpy_globals() -> dict[tuple[str, str], Any]:
 #: Measured on 34 GSAS-II tutorial projects (2026-09-16): eleven distinct globals
 #: appear, and the seven beyond ``ndarray``/``dtype``/``_reconstruct`` are not
 #: optional — ``numpy.ma`` appears in 19 of the 34, ``_codecs.encode`` in 12,
-#: the python-2 rebuild pair in 6 and ``G2VarObj`` in 10.
+#: the python-2 rebuild pair in 6 and ``G2VarObj`` in 10.  Those projects predate
+#: GSAS-II's move into a package.  Seven public ones saved since spell its module
+#: ``GSASII.GSASIIobj``, and numpy 2 spells the masked array ``numpy.ma``.
 ALLOWED_GLOBALS: dict[tuple[str, str], str] = {
     ("numpy", "ndarray"): "the pattern, the covariance matrix and the reflection lists",
     ("numpy", "dtype"): "an array's element type, rebuilt with the array",
@@ -185,12 +199,15 @@ ALLOWED_GLOBALS: dict[tuple[str, str], str] = {
     ("numpy._core.multiarray", "_reconstruct"): "the same hook under numpy 2's spelling",
     ("numpy._core.multiarray", "scalar"): "the same hook under numpy 2's spelling",
     ("numpy.ma.core", "MaskedArray"): "a pattern with points masked out",
+    ("numpy.ma", "MaskedArray"): "the same class under numpy 2's spelling",
     ("numpy.ma.core", "_mareconstruct"): "numpy's own masked-array rebuild hook",
     ("_codecs", "encode"): "bytes inside an array written under python 2",
     ("copy_reg", "_reconstructor"): "python 2's object rebuild hook, for a class that passed this gate",
     ("__builtin__", "object"): "python 2's spelling of `object`, the base in that rebuild",
     ("GSASIIobj", "G2VarObj"): "a constraint's variable reference, read as an inert stand-in",
     ("GSASIIobj", "ExpressionObj"): "a stored expression, read as an inert stand-in",
+    ("GSASII.GSASIIobj", "G2VarObj"): "the same under GSAS-II's packaged layout",
+    ("GSASII.GSASIIobj", "ExpressionObj"): "the same under GSAS-II's packaged layout",
 }
 
 #: The stand-ins and plain builtins in :data:`ALLOWED_GLOBALS`; the numpy half is
@@ -201,6 +218,8 @@ _STATIC_GLOBALS: dict[tuple[str, str], Any] = {
     ("__builtin__", "object"): object,
     ("GSASIIobj", "G2VarObj"): G2VarObj,
     ("GSASIIobj", "ExpressionObj"): ExpressionObj,
+    ("GSASII.GSASIIobj", "G2VarObj"): G2VarObj,
+    ("GSASII.GSASIIobj", "ExpressionObj"): ExpressionObj,
 }
 
 
@@ -539,6 +558,10 @@ class Gsas2Phase:
     #: data-object docs — so a site's scatterer is its type *and* this choice
     #: (issue #554)
     isotope: dict[str, str] = field(default_factory=dict)
+    #: the order of the file's ``General['SH Texture']``.  Above 0 GSAS-II
+    #: applies that texture in every histogram and reads no ``Pref.Ori.`` entry
+    #: (``GSASIIstrMath.GetIntensityCorr``)
+    harmonic_texture_order: int = 0
 
     @property
     def magnetic(self) -> bool:
@@ -652,9 +675,12 @@ class Gsas2Hap:
     mustrain: Gsas2Broadening | None = None
     hstrain: tuple[Gsas2Value, ...] = ()
     #: ``(model, value, refined, axis)`` of a March-Dollase entry, whose model
-    #: is ``MD``.  An ``SH`` entry is :attr:`texture` instead, and this is ``None``
+    #: is ``MD``: rietx's r and its axis, unchanged.  An ``SH`` entry is
+    #: :attr:`texture` instead, and this is ``None``
     preferred_orientation: tuple[str, float, bool, tuple[int, int, int]] | None = None
     texture: Gsas2Texture | None = None
+    #: the powder extinction coefficient, a squared block size in µm² as
+    #: ``Phase.extinction`` is
     extinction: Gsas2Value | None = None
     #: whether this pair's intensities were extracted rather than calculated
     lebail: bool = False
@@ -1019,7 +1045,13 @@ def _phase(name: str, data: dict) -> Gsas2Phase:
         number=data.get("pId") if isinstance(data.get("pId"), int) else None,
         magnetic_partner=(str(data["magPhases"])
                           if data.get("magPhases") else None),
-        isotope={str(k): str(v) for k, v in isotope.items()})
+        isotope={str(k): str(v) for k, v in isotope.items()},
+        harmonic_texture_order=_texture_order(general.get("SH Texture")))
+
+
+def _texture_order(entry: Any) -> int:
+    order = _float(entry.get("Order")) if isinstance(entry, dict) else None
+    return int(order) if order else 0
 
 
 #: The sample parameters GSAS-II stores as ``[value, flag]``, which is the set a
@@ -1340,6 +1372,8 @@ def read_gsas2_gpx(path: str | Path, *,
     hap: dict[tuple[str, str], Gsas2Hap] = {}
     hap_source: list[tuple[str, dict]] = []
     reported: list[str] = []
+    #: the lines of ``reported`` that have a code of their own
+    own: dict[str, Diagnostic] = {}
     constraints_payload: Any = None
     covariance: dict = {}
     controls: dict = {}
@@ -1372,11 +1406,34 @@ def read_gsas2_gpx(path: str | Path, *,
         elif kind == "Controls":
             controls = payload if isinstance(payload, dict) else {}
         elif kind == "Restraints":
-            if isinstance(payload, dict) and any(
-                    bool(v) for v in payload.values() if isinstance(v, dict)):
-                reported.append(
-                    "the project states restraints. This reader does not "
-                    "carry their targets and weights.")
+            restraints = _restraint_counts(payload)
+            if restraints:
+                stated = f"the project states restraints ({'; '.join(restraints)})"
+                line = f"{stated}. This reader does not carry their targets and weights."
+                reported.append(line)
+                own[line] = Diagnostic(
+                    level="warning", code="GSAS2_GPX_RESTRAINT_NOT_CARRIED",
+                    message=f"{p}: {stated}. None is applied.",
+                    suggestion="Take each target and weight from GSAS-II and "
+                               "declare it on Phase.restraints.",
+                    where=["restraints"])
+        elif kind == "Sequential results" and payload:
+            line = f"{label!r} is {what}. This reader does not carry it."
+            reported.append(line)
+            # GSAS-II's SeqRefine never calls SetPhaseData, so the cells and
+            # coordinates are the start model's.  Its SetSeqResult does write
+            # each pattern's fraction, widths and background to the histogram,
+            # and the last pattern's covariance (v5.11.2).
+            own[line] = Diagnostic(
+                level="warning", code="GSAS2_GPX_SEQUENTIAL_NOT_READ",
+                message=(f"{p}: the project holds the results of a sequential "
+                         f"fit, one set per histogram, and this reader does "
+                         f"not carry them. The cells and coordinates on "
+                         f"model.phases are the model the sequence started "
+                         f"from, and model.rwp is its last pattern's."),
+                suggestion="Read each histogram's values from GSAS-II's "
+                           "sequential results table.",
+                where=["sequential_results"])
         elif stance is Stance.REPORTED:
             reported.append(f"{label!r} is {what}. This reader does not carry it.")
         elif stance is None:
@@ -1428,6 +1485,29 @@ def read_gsas2_gpx(path: str | Path, *,
         if isinstance(data, dict) and isinstance(data.get("ranId"), int):
             ran_histograms[data["ranId"]] = data.get("hId", "?")
 
+    # each on the model too, for ``unsupported``'s reason
+    corrections, settings, bodies = _unread_keys(items)
+    for left_out, items_ in ((corrections_left_out, corrections),
+                             (settings_left_out, settings)):
+        notes: list[Diagnostic] = []
+        left_out(notes, str(p), items_, held="The keys are in the file only.")
+        for note in notes:
+            line = "the file states " + "; ".join(text for text, _, _ in items_)
+            reported.append(line)
+            own[line] = note
+    if bodies:
+        line = f"rigid bodies of {', '.join(bodies)}"
+        reported.append(line)
+        # a constraint, so the constraints' code: the atoms themselves are read
+        own[line] = Diagnostic(
+            level="warning", code="GSAS2_GPX_CONSTRAINT_NOT_CARRIED",
+            message=(f"{p}: a rigid body places atoms of {', '.join(bodies)}. The "
+                     f"atoms are read at the positions their list gives, and "
+                     f"nothing ties them together."),
+            suggestion="Declare the body on Phase.rigid_bodies, or restrain its "
+                       "distances and angles.",
+            where=["constraints"])
+
     rvals = covariance.get("Rvals", {}) if isinstance(covariance, dict) else {}
     model = Gsas2Model(
         phases=tuple(phases),
@@ -1454,7 +1534,7 @@ def read_gsas2_gpx(path: str | Path, *,
         unsupported=tuple(reported))
 
     if diagnostics is not None:
-        _report(model, diagnostics)
+        _report(model, diagnostics, own)
     return model
 
 
@@ -1508,13 +1588,204 @@ def _report_setting(named: str, phase: Gsas2Phase,
         return
 
 
-def _report(model: Gsas2Model, diagnostics: list[Diagnostic]) -> None:
-    """Append one diagnostic per thing the read could not carry across."""
+def _restraint_counts(payload: Any) -> list[str]:
+    """``"phase 'X': 12 Bonds, 3 Angles"`` for each phase that is restrained.
+
+    GSAS-II keeps one dict per phase and one per kind of restraint in it, each
+    ``{'wtFactor': 1.0, 'Use': True, 'Bonds': []}`` from the moment the
+    restraint page is opened.  So a filled dict is no restraint: only a kind
+    with a non-empty list, and not switched off, held anything.
+    """
+    out = []
+    for phase, kinds in (payload.items() if isinstance(payload, dict) else ()):
+        held = [f"{len(rows)} {name}"
+                for kind in (kinds.values() if isinstance(kinds, dict) else ())
+                if isinstance(kind, dict) and kind.get("Use", True)
+                for name, rows in kind.items()
+                if isinstance(rows, (list, tuple)) and rows]
+        if held:
+            out.append(f"phase {str(phase)!r}: {', '.join(held)}")
+    return out
+
+
+def _off_unless_order(value: Any) -> bool:
+    """``General['SH Texture']`` holds no texture below order 2 or with every
+    coefficient zero."""
+    if not isinstance(value, dict):
+        return not _states(value)
+    row = value.get("SH Coeff", [False, {}])
+    terms = row[1] if isinstance(row, (list, tuple)) and len(row) > 1 else {}
+    return (_float(value.get("Order")) or 0) < 2 or not _states(terms)
+
+
+def _states(value: Any) -> bool:
+    """Whether a value says anything: a number that is not zero, ``True``, a
+    string that is not blank, at any depth."""
+    if isinstance(value, dict):
+        return any(_states(v) for v in value.values())
+    if isinstance(value, (list, tuple, np.ndarray)):
+        return any(_states(v) for v in value)
+    if isinstance(value, str):
+        return bool(value.strip())
+    return value is not None and bool(value)
+
+
+_READ = (Stance.READ, "")
+_PROGRAM = (Stance.IGNORED, "the program's own drawing, table or bookkeeping")
+_FIGURE = (Stance.IGNORED, "a figure of the run, or an input to its plot")
+
+#: What this reader does with each key of the dictionaries it opens, one level
+#: down from :data:`TREE_ITEM_STANCE` (WP-1911).  A REPORTED key is named where
+#: its value is not at the off state; the third element, where present, is the
+#: test for that state, and ``_states`` is the default.  A key with no row is
+#: named as unknown, because a meaning nobody established is never guessed.
+#: ``Pawley ref`` and ``Peak List`` are single-peak and Pawley results, and a
+#: Pawley phase is refused by name.
+KEY_STANCES: dict[str, dict[str, tuple]] = {
+    "phase": {
+        **dict.fromkeys(("General", "Atoms", "Histograms", "pId", "magPhases"), _READ),
+        **dict.fromkeys(("Drawing", "Draw Atoms", "ranId", "MCSA", "RMC",
+                         "Pawley ref", "ISODISTORT"), _PROGRAM),
+        "RBModels": (Stance.REPORTED, "rigid bodies that place its atoms"),
+    },
+    "General": {
+        **dict.fromkeys(("Name", "Type", "Cell", "SGData", "AtomPtrs", "Isotope",
+                         "doPawley"), _READ),
+        **dict.fromkeys(("F000X", "F000N", "F000E", "Mydir", "MCSA controls", "BondRadii",
+                         "AngleRadii", "vdWRadii", "Color", "Map", "Flip",
+                         "NoAtoms", "HydIds", "Isotopes", "3Dproj", "Mass", "Z",
+                         "AtomTypes", "AtomMass", "Data plot type", "POhkl",
+                         "Pawley neg wt", "Pawley dmin", "Pawley dmax",
+                         "MagDmin", "Lande g", "doDysnomia", "Compare",
+                         "DisAglCtls"), _PROGRAM),
+        "SpnIds": (Stance.REPORTED, "a table of ids named SpnIds"),
+        "Super": (Stance.REPORTED, "a superspace (modulated) structure"),
+        "Modulated": (Stance.REPORTED, "a modulated structure"),
+        "SH Texture": (Stance.REPORTED, "a spherical-harmonics texture fitted "
+                       "to all its histograms", _off_unless_order),
+    },
+    "HAP": {
+        **dict.fromkeys(("Scale", "Size", "Mustrain", "HStrain", "Pref.Ori.",
+                         "Extinction", "LeBail", "Use"), _READ),
+        **dict.fromkeys(("Histogram", "Show", "newLeBail", "Fix FXU",
+                         "FixedSeqVars", "Type", "hId"), _PROGRAM),
+        "Babinet": (Stance.REPORTED, "a Babinet solvent correction"),
+        "Layer Disp": (Stance.REPORTED, "a layer displacement"),
+        "Flack": (Stance.REPORTED, "a Flack parameter"),
+        # the first row is the untwinned crystal
+        "Twins": (Stance.REPORTED, "twin laws", lambda rows: len(rows) < 2),
+    },
+    "Sample Parameters": {
+        **dict.fromkeys(("Scale", "Absorption", "DisplaceX", "DisplaceY", "Shift",
+                         "Transparency", "SurfRoughA", "SurfRoughB", "Layer Disp",
+                         "Type", "Gonio. radius", "Temperature"), _READ),
+        **dict.fromkeys(("Chi", "Phi", "Omega", "Azimuth"), (
+            Stance.IGNORED, "a goniometer angle, which only a texture reads")),
+        **dict.fromkeys(("Pressure", "Time", "FreePrm1", "FreePrm2", "FreePrm3"), (
+            Stance.IGNORED, "a condition of the measurement; no intensity reads it")),
+        **dict.fromkeys(("Contrast", "Trans", "SlitLen", "Thick", "Materials",
+                         "Diffuse"), (Stance.IGNORED, "small-angle scattering's")),
+        **dict.fromkeys(("ranId", "InstrName"), _PROGRAM),
+    },
+    "histogram": {
+        **dict.fromkeys(("Instrument Parameters", "Sample Parameters", "Limits",
+                         "Background"), _READ),
+        **dict.fromkeys(("Comments", "Peak List", "Index Peak List",
+                         "Unit Cells List", "Reflection Lists"), _FIGURE),
+    },
+    "histogram data": {
+        "hId": _READ,
+        **dict.fromkeys(("Yminmax", "Magnification", "Rb", "ranId", "sumwYo",
+                         "refDelt", "histTitle", "Nobs", "Offset", "wRmin", "Dummy",
+                         "wRb", "R", "delOffset", "Durbin-Watson", "wR",
+                         "refOffset", "ValidatedRange"), _FIGURE),
+        "wtFactor": (Stance.REPORTED, "a weight factor",
+                     lambda value: _float(value) == 1.0),
+        "BackFile": (Stance.REPORTED, "a measured background subtracted from it",
+                     lambda row: not (isinstance(row, (list, tuple)) and row
+                                      and str(row[0]).strip())),
+    },
+}
+
+#: The REPORTED keys that change the intensities the file computed.
+_KEYS_OF_INTENSITY = frozenset({"Super", "Modulated", "SH Texture",
+                                "Babinet", "Flack", "Twins", "BackFile"})
+
+
+def _unread_keys(items: list[list]) -> tuple[list[Item], list[Item], list[str]]:
+    """What the dictionaries of the tree state under a key this reader does not
+    carry: the corrections, the settings with the unknown keys last, and the
+    phases that hold a rigid body."""
+    bodies: list[str] = []
+    corrections: list[Item] = []
+    settings: list[Item] = []
+    unknown: set[str] = set()
+
+    def ask(level: str, held: Any, owner: str) -> None:
+        if not isinstance(held, dict):
+            return
+        for key, value in held.items():
+            key = str(key)
+            if level == "histogram data" and key.count(":") == 2:
+                continue          # ``p:h:Rf``: a figure per phase
+            row = KEY_STANCES[level].get(key)
+            if row is None:
+                unknown.add(f"{level} {key!r}")
+                continue
+            if row[0] is not Stance.REPORTED:
+                continue
+            off = row[2](value) if len(row) > 2 else not _states(value)
+            if not off and key == "RBModels":
+                bodies.append(owner)
+            elif not off:
+                (corrections if key in _KEYS_OF_INTENSITY else settings).append(
+                    (f"{row[1]} ({key!r}) on {owner}", "", ""))
+
+    for item in items:
+        labelled = _labelled(item)
+        if labelled is None:
+            continue
+        label, payload = labelled
+        kids = [c for c in item[1:] if isinstance(c, (list, tuple)) and len(c) == 2]
+        if item_kind(label) == "Phases":
+            for name, data in kids:
+                if not isinstance(data, dict):
+                    continue
+                owner = f"phase {str(name)!r}"
+                ask("phase", data, owner)
+                ask("General", data.get("General"), owner)
+                pairs = data.get("Histograms")
+                for hist, hap in (pairs.items() if isinstance(pairs, dict) else ()):
+                    ask("HAP", hap, f"{owner} in {str(hist)!r}")
+        elif item_kind(label) == "PWDR":
+            owner = f"histogram {label!r}"
+            ask("histogram", dict((str(k), v) for k, v in kids), owner)
+            if isinstance(payload, (list, tuple)) and payload:
+                ask("histogram data", payload[0], owner)
+            for name, data in kids:
+                if name == "Sample Parameters":
+                    ask("Sample Parameters", data, owner)
+    if unknown:
+        settings.append(("keys this reader does not know: "
+                         + listed(sorted(unknown), 20), "", ""))
+    return corrections, settings, bodies
+
+
+def _report(model: Gsas2Model, diagnostics: list[Diagnostic],
+            own: dict[str, Diagnostic]) -> None:
+    """Append one diagnostic per kind of thing the read could not carry across.
+
+    ``own`` holds the lines of ``model.unsupported`` with a code of their own,
+    each with its diagnostic: losing one changes what the built structure
+    means, and losing an image does not.
+    """
     named = model.path or "<model>"
-    for text in model.unsupported:
+    items = [text for text in model.unsupported if text not in own]
+    if items:
         diagnostics.append(Diagnostic(
-            level="warning", code="GSAS2_GPX_ITEM_NOT_READ",
-            message=f"{named}: {text}"))
+            level="info", code="GSAS2_GPX_ITEM_NOT_READ",
+            message=f"{named}: {' '.join(items)}"))
+    diagnostics.extend(own.values())
     for hist in model.histograms:
         if hist.background is None:
             continue
@@ -1585,6 +1856,109 @@ def _report(model: Gsas2Model, diagnostics: list[Diagnostic]) -> None:
             suggestion="Restore each equivalence with Refinement.tie_equal "
                        "and match the other constraints by hand.",
             where=["constraints"]))
+
+
+def _left_out(model: Gsas2Model, chosen: Gsas2Phase, terms: _Terms,
+              diagnostics: list[Diagnostic]) -> None:
+    """Name what the file states of ``chosen`` and its histograms beyond the
+    structure (WP-1911), by :mod:`.import_loss`'s rule."""
+    named = model.path or "<model>"
+    corrections = list(terms.corrections)
+    settings = list(terms.settings)
+    fitted = []
+    for (owner, hist), hap in model.hap.items():
+        if owner != chosen.name:
+            continue
+        at = f"histogram {hist!r}"
+        if not hap.used:
+            settings.append(("that the phase is not used", "", at))
+            continue
+        fitted.append(hist)
+        if hap.lebail:
+            settings.append(("that its intensities are extracted (Le Bail)", "", at))
+        for words, row, unit, path in (
+                ("size", hap.size, "µm", ""),
+                ("microstrain", hap.mustrain, "×10⁻⁶", "phases.0.microstrain")):
+            # a generalized microstrain is Stephens', which _pair_terms sorts
+            if row is not None and row.kind not in ("isotropic", "generalized"):
+                settings.append((f"an anisotropic {words}: "
+                                 f"{_broadening_phrase(row)} {unit}", path, at))
+        if any(v.value for v in hap.hstrain):
+            settings.append((
+                "a lattice strain of " + ", ".join(f"{v.value:g}" for v in hap.hstrain)
+                + ", which moves the cell away from the one read",
+                "phases.0.cell", at))
+    for hist in model.histograms:
+        if model.hap and hist.name not in fitted:
+            continue
+        at = f"histogram {hist.name!r}"
+        corrections += _specimen_corrections(hist, at)
+        if hist.excluded_regions:
+            settings.append(("excluded regions " + ", ".join(
+                f"{lo:g} to {hi:g}" for lo, hi in hist.excluded_regions), "", at))
+    corrections_left_out(diagnostics, named, corrections,
+                         held="The numbers are on model.hap[...] and "
+                              "model.histograms[...].sample.")
+    beams = [(h, h.by_name()) for h in model.histograms
+             if h.kind == "PXC" and (not model.hap or h.name in fitted)]
+    beams = [(h, terms) for h, terms in beams if "Polariz." in terms]
+
+    def turned(terms) -> float:
+        return terms["Azimuth"].value if "Azimuth" in terms else 0.0
+
+    polarization_left_out(diagnostics, named, [
+        (terms["Polariz."].value, f"Polariz. {terms['Polariz.'].value:g}",
+         h.wavelengths[0] if h.wavelengths else None, f"histogram {h.name!r}")
+        for h, terms in beams if not turned(terms)], reader="gsas2.to_instrument")
+    if mixed := [(h, terms) for h, terms in beams if turned(terms)]:
+        polarization_unread(
+            diagnostics, named, listed(
+                f"Polariz. {terms['Polariz.'].value:g} at Azimuth {turned(terms):g} "
+                f"in histogram {h.name!r}" for h, terms in mixed),
+            "GSAS-II mixes the beam's two components at an azimuth other than 0")
+    settings_left_out(diagnostics, named, settings,
+                      held="The numbers are on model.histograms and model.hap.")
+
+
+def _specimen_corrections(hist: Gsas2Histogram, at: str) -> list[Item]:
+    """The absorption or the surface roughness GSAS-II applied to ``hist``.
+
+    ``GSASIIstrMath.GetAbsorb`` reads ``Absorption`` in a Debye-Scherrer
+    histogram alone and the roughness pair in any other, so a value the
+    histogram's geometry never reads is not named.  Both belong to an
+    ``Instrument``, and none is built from a ``.gpx``.
+    """
+    def value(name: str) -> float:
+        entry = hist.sample.get(name)
+        return entry.value if entry is not None else 0.0
+
+    # a file that states no geometry leaves open which was read, so both are named
+    items: list[Item] = []
+    if value("Absorption") and "Bragg" not in hist.geometry:
+        what = ("a µR, which is Geometry.mu_r" if hist.constant_wavelength
+                else "µR per Å of wavelength")
+        items.append((f"an absorption of {value('Absorption'):g} ({what})",
+                      "instrument.geometry.mu_r", at))
+    # at B = 0 the roughness is 1 whatever A
+    if value("SurfRoughB") and "Debye" not in hist.geometry:
+        items.append((f"a surface roughness of A {value('SurfRoughA'):g} and B "
+                      f"{value('SurfRoughB'):g} (the a and b of RoughnessSuortti)",
+                      "instrument.geometry.surface_roughness", at))
+    return items
+
+
+def _rows(row: Gsas2Broadening) -> tuple[Gsas2Value, ...]:
+    """The numbers ``row.kind`` uses; the format writes both rows always."""
+    if row.kind in ("generalized", "ellipsoidal"):
+        return row.terms
+    return row.values[:1] if row.kind == "isotropic" else row.values
+
+
+def _broadening_phrase(row: Gsas2Broadening) -> str:
+    axis = (f" along ({' '.join(str(v) for v in row.axis)})"
+            if row.kind == "uniaxial" else "")
+    return (f"{row.kind}{axis} "
+            f"{'/'.join(f'{v.value:g}' for v in _rows(row))}")
 
 
 #: Uiso (Å²) → Biso (Å²).  GSAS-II stores U on the atom record and rietx's
@@ -1659,8 +2033,7 @@ def _gsas2_texture_defect(sg, n: int) -> str | None:
             "so on an oblique cell it is not an angle about the polar axis")
     if system == "trigonal" and sg.ext == "R":
         return "it puts the polar axis on c* rather than on [111] on rhombohedral axes"
-    parts = sg.hm.split()
-    if system == "trigonal" and len(parts) == 4 and parts[2] == "1" and n % 6 == 3:
+    if _is_31m(sg) and n % 6 == 3:
         return ("it gives -31m the sin 3β function of -3m1, which -31m's "
                 "operators do not leave invariant")
     return None
@@ -1686,21 +2059,29 @@ def _gsas2_texture(model: Gsas2Model, chosen: Gsas2Phase, sg,
     fitted = [(hist, hap.texture) for (owner, hist), hap in model.hap.items()
               if owner == chosen.name and hap.used and not hap.lebail]
     entries = [(hist, t) for hist, t in fitted if t is not None and t.order >= 2]
-    if not entries:
+    if not entries or chosen.harmonic_texture_order:
         return None, []
     texture = entries[0][1]
     hists = ", ".join(repr(h) for h, _ in entries)
 
-    def note(why: str, level: str = "warning"):
+    # GSAS-II's P is 1 at every reflection in every histogram, since each
+    # entry's coefficients are zero or its order is below a cubic class's first
+    # term.  Leaving such a texture out changes nothing, whatever kept it out.
+    floor = lowest_order(sg)
+    flat = all(t.order < floor or not any(t.coefficients.values())
+               for _, t in entries)
+
+    def note(why: str):
+        if flat:
+            return None, []
         return None, [Diagnostic(
-            level=level, code="GSAS2_GPX_TEXTURE_NOT_CARRIED",
+            level="warning", code="GSAS2_GPX_TEXTURE_NOT_CARRIED",
             message=(
                 f"{named}: phase {chosen.name!r} carries a spherical-harmonics "
                 f"texture of order {texture.order} in histogram(s) {hists}. "
                 f"It was not carried because {why}. The file's numbers are "
                 f"on model.hap[...].texture."),
-            suggestion=("Declare a texture yourself and refine it from zero."
-                        if level == "warning" else None),
+            suggestion="Declare a texture yourself and refine it from zero.",
             where=["phases.0"])]
 
     # The one flag is a protocol, not a texture: histograms that agree on the
@@ -1722,10 +2103,8 @@ def _gsas2_texture(model: Gsas2Model, chosen: Gsas2Phase, sg,
     if texture.order % 2:
         return note(f"order {texture.order} is odd and GSAS-II generates "
                     f"even orders only")
-    if texture.order < lowest_order(sg):
-        return note(f"a cubic class has no term below order {lowest_order(sg)}, "
-                    f"so GSAS-II's P is 1 at every reflection",
-                    level="info")
+    if texture.order < floor:
+        return None, []
     allowed = set(texture_names(sg, texture.order, chosen.cell))
     laue = sg.laue_str()
     values: dict[str, float] = {}
@@ -1770,6 +2149,227 @@ def _gsas2_texture(model: Gsas2Model, chosen: Gsas2Phase, sg,
     return (texture.order, values, any(t.refined for _, t in entries)), notes
 
 
+@dataclass(frozen=True)
+class _Terms:
+    """The terms of a phase's pairs that its structure takes, and the rest."""
+
+    march: tuple[float, tuple[int, int, int]] | None = None
+    extinction: float | None = None
+    #: the fifteen coefficients in ``crystallography.stephens.S_NAMES`` order
+    strain: tuple[float, ...] | None = None
+    #: ``lor_size`` and ``lor_strain``, degrees 2θ
+    size_deg: float | None = None
+    strain_deg: float | None = None
+    corrections: tuple[Item, ...] = ()
+    settings: tuple[Item, ...] = ()
+
+
+def _pair_terms(model: Gsas2Model, chosen: Gsas2Phase, sg) -> _Terms:
+    """March-Dollase, extinction, size and strain, as rietx takes them.
+
+    GSAS-II keeps each per phase and histogram and a phase here has one, so a
+    term is carried where every histogram the phase was fitted in states the
+    same number, the texture's rule.  Anything else is named with the reason.
+    GSAS-II's own functions give rietx's values (``tests/test_gsas2_corrections.py``):
+
+    * the March-Dollase ratio and its axis are rietx's unchanged;
+    * the extinction coefficient is rietx's, a squared block size in µm², for
+      constant-wavelength X-rays and neutrons.  GSAS-II evaluates the Laue part
+      by a truncated series and rietx by its closed form
+      (:mod:`rietx.model.extinction`);
+    * the Stephens coefficients are converted by :func:`_stephens`.
+
+    An isotropic size of s µm and microstrain of e ×10⁻⁶ are the Lorentzian
+    FWHMs (180/π)·λ/(10⁴·s)/cosθ and (180/π)·10⁻⁶·e·tanθ (Scherrer with K = 1;
+    Δd/d as an FWHM), ``lor_size`` and ``lor_strain``.  Those and the
+    instrument's X and Y give the widths 137 stored reflection lists hold,
+    within 0.1 % (WP-1911).
+    """
+    from ...schemas.structure import MARCH_R_MIN
+    kinds = {h.name: h.kind for h in model.histograms}
+    waves = {h.name: h.wavelengths[0] for h in model.histograms
+             if h.constant_wavelength and h.wavelengths}
+    pairs = [(hist, hap) for (owner, hist), hap in model.hap.items()
+             if owner == chosen.name and hap.used
+             # a single-crystal pair's extinction is another model, not a powder's
+             and not hist.startswith("HKLF")]
+    corrections: list[Item] = []
+    settings: list[Item] = []
+    DIFFERENT = "its histograms state different ones"
+
+    def agreed(stated: list[tuple[str, Any]], off: Any, why_not, into: list[Item],
+               path: str, words, differ=lambda values: DIFFERENT) -> Any:
+        """The one value every histogram states, or ``None`` with each named."""
+        if all(v == off for _, v in stated):
+            return None
+        values = [v for _, v in stated]
+        why = (differ(values) if any(v != values[0] for v in values[1:])
+               else next((w for hist, v in stated if (w := why_not(hist, v))), None))
+        if why is None:
+            return values[0]
+        into += [(f"{words(v)} (not carried: {why})", path, f"histogram {hist!r}")
+                 for hist, v in stated if v != off]
+        return None
+
+    def not_cw(hist: str, what: str) -> str | None:
+        kind = kinds.get(hist, "")
+        return None if kind in CW_TYPES else (
+            f"rietx has no {what} for a histogram of type {kind or 'unknown'}")
+
+    fitted = [(hist, hap) for hist, hap in pairs if not hap.lebail]
+    march = agreed(
+        [(hist, None if (po := hap.preferred_orientation) is None or po[1] == 1.0
+          else (po[1], po[3])) for hist, hap in fitted],
+        None,
+        lambda hist, v: (not_cw(hist, "March-Dollase correction")
+                         or (None if MARCH_R_MIN <= v[0] < math.inf and any(v[1])
+                             else "it has no meaning as a ratio and a direction")),
+        corrections, "phases.0.preferred_orientation",
+        lambda v: f"a March-Dollase ratio of {v[0]:g} along "
+                  f"({' '.join(str(h) for h in v[1])})",
+    ) if not chosen.harmonic_texture_order else None
+    extinction = agreed(
+        [(hist, hap.extinction.value if hap.extinction is not None else 0.0)
+         for hist, hap in fitted],
+        0.0,
+        lambda hist, v: (
+            "GSAS-II's extinction was compared with rietx's at constant wavelength "
+            "alone" if not_cw(hist, "") else None if 0.0 <= v < math.inf
+            else "a squared block size cannot be negative"),
+        corrections, "phases.0.extinction", lambda v: f"an extinction of {v:g} µm²")
+
+    def strain_why(hist: str, v) -> str | None:
+        return not_cw(hist, "Stephens strain") or _stephens(sg, *v)[1]
+
+    # a Le Bail pair's widths are fitted too, so its strain counts
+    strain = agreed(
+        [(hist, None if (row := hap.mustrain) is None or row.kind != "generalized"
+          or not any(t.value for t in row.terms)
+          else (tuple(t.value for t in row.terms),
+                row.values[2].value if len(row.values) > 2 else 1.0))
+         for hist, hap in pairs],
+        None, strain_why, settings, "phases.0.microstrain",
+        lambda v: "an anisotropic microstrain: generalized "
+                  f"{'/'.join(f'{t:g}' for t in v[0])} ×10⁻⁶")
+
+    def isotropic(row, degrees) -> tuple[float, float, float]:
+        """The file's number, its width in degrees and its Lorentzian share."""
+        if (row is None or row.kind != "isotropic" or not row.values
+                or not (stated := row.values[0].value)):
+            return (0.0, 0.0, 1.0)
+        return (stated, degrees(stated),
+                row.values[2].value if len(row.values) > 2 else 1.0)
+
+    def width_why(hist: str, v) -> str | None:
+        return ("a width is a positive number" if not 0.0 < v[1] < math.inf else
+                None if v[2] == 1.0 else
+                f"its Lorentzian share is {v[2]:g}, and that split was not checked")
+
+    def differing(values) -> str:
+        return ("one size is another width at each wavelength, and its histograms "
+                "have several" if len({v[::2] for v in values}) == 1 else DIFFERENT)
+
+    widths = {}
+    for row, words, unit, path, degrees in (
+            ("size", "size", "µm", "lor_size",
+             lambda hist, s: math.degrees(waves[hist] * 1e-4 / s)),
+            ("mustrain", "microstrain", "×10⁻⁶", "lor_strain",
+             lambda hist, e: math.degrees(1e-6 * e))):
+        said = f"an isotropic {words} of {{0:g}} {unit}".format
+        widths[path] = agreed(
+            [(hist, isotropic(getattr(hap, row), functools.partial(degrees, hist)))
+             for hist, hap in pairs if hist in waves], (0.0, 0.0, 1.0), width_why,
+            settings, f"phases.0.{path}",
+            lambda v, said=said, path=path:
+                f"{said(v[0])}, which is {path} {v[1]:.4g}°", differing)
+        for hist, hap in pairs:
+            # no width in degrees without a constant wavelength
+            if hist not in waves and (v := isotropic(
+                    getattr(hap, row), lambda _: 0.0))[0]:
+                settings.append((
+                    f"{said(v[0])} (not carried: {not_cw(hist, 'width in degrees')})",
+                    f"phases.0.{path}", f"histogram {hist!r}"))
+    size, spread = widths["lor_size"], widths["lor_strain"]
+    return _Terms(march=march, extinction=extinction,
+                  strain=None if strain is None else _stephens(sg, *strain)[0],
+                  size_deg=None if size is None else size[1],
+                  strain_deg=None if spread is None else spread[1],
+                  corrections=tuple(corrections), settings=tuple(settings))
+
+
+#: GSAS-II's names for the Stephens coefficients it refines, in its order, by
+#: gemmi's Laue class (``GSASIIspc.MustrainNames``, 5.12.0).  The monoclinic and
+#: trigonal rows depend on the setting, so :func:`_stephens` finishes them.
+_STEPHENS_NAMES: dict[str, str] = {
+    "-1": "400 040 004 220 202 022 310 103 031 130 301 013 211 121 112",
+    "2/m": "400 040 004 220 202 022",
+    "mmm": "400 040 004 220 202 022",
+    "4/m": "400 004 220 022", "4/mmm": "400 004 220 022",
+    "-3": "400 004 202", "-3m": "400 004 202",
+    "6/m": "400 004 202", "6/mmm": "400 004 202",
+    "m-3": "400 220", "m-3m": "400 220",
+}
+_STEPHENS_MONOCLINIC = {"a": " 013 031 211", "b": " 301 103 121", "c": " 130 310 112"}
+
+#: The integer GSAS-II writes in front of a monomial, by its sorted exponents
+#: (``GSASIIspc.MustrainCoeff``).  rietx's coefficients multiply the bare
+#: monomials, so each is GSAS-II's number times this.
+_STEPHENS_FACTOR = {(4, 0, 0): 1.0, (3, 1, 0): 2.0, (2, 2, 0): 3.0, (2, 1, 1): 4.0}
+
+
+def _stephens(sg, terms: tuple[float, ...], mix: float
+              ) -> tuple[tuple[float, ...] | None, str | None]:
+    """GSAS-II's generalized microstrain as rietx's fifteen S_HKL, or why not.
+
+    Both programs give the constant-wavelength width as
+    (180/π)·10⁻⁶·d²·√(Σ S·monomials)·tanθ (Stephens 1999, eq. 4), so one factor
+    per monomial converts.  GSAS-II splits the width by a mixing number, whose
+    1 is all Lorentzian and rietx's one shape.  Two of its terms take several
+    values on one set of equivalent reflections, measured on GSAS-II's own
+    function (``tests/data/gsas2_corrections.json``'s ``noninvariant``), so no
+    strain the symmetry allows reproduces them.
+    """
+    from ...crystallography.stephens import S_NAMES, stephens_basis
+    laue = sg.laue_str()
+    rhombohedral = laue in ("-3", "-3m") and sg.ext == "R"
+    names = ("400 220 310 211" if rhombohedral
+             else _STEPHENS_NAMES.get(laue, "")
+             + (_STEPHENS_MONOCLINIC.get(sg.monoclinic_unique_axis(), "")
+                if laue == "2/m" else "")
+             + (" 301" if _is_31m(sg) else "")).split()
+    if len(names) != len(terms):
+        return None, (f"GSAS-II refines {len(names)} coefficients in Laue class "
+                      f"{laue} and the file states {len(terms)}")
+    if mix != 1.0:
+        return None, (f"its Lorentzian share is {mix:g}, and rietx's Stephens "
+                      f"width is all Lorentzian")
+    stated = dict(zip(names, terms, strict=True))
+    if rhombohedral and stated["310"]:
+        return None, ("GSAS-II's S310 term on rhombohedral axes writes one of its "
+                      "six monomials twice and leaves one out")
+    if not rhombohedral and laue == "-3m" and stated.get("301"):
+        return None, ("GSAS-II's S301 term for -31m is one monomial, which the "
+                      "class's operators do not leave invariant")
+    basis = stephens_basis(sg)
+    out = np.zeros(len(S_NAMES))
+    for name, value in stated.items():
+        if not value:       # a term the class forbids has no row to look up
+            continue
+        column = S_NAMES.index(f"s{name}")
+        # one row holds each monomial, with the others its operators make of it
+        row = basis[np.flatnonzero(basis[:, column])[0]]
+        factor = _STEPHENS_FACTOR[tuple(sorted(map(int, name), reverse=True))]
+        out += value * factor * row / row[column]
+    return tuple(float(v) for v in out), None
+
+
+def _is_31m(sg) -> bool:
+    """Laue class -31m, on hexagonal axes with the mirror off the axes."""
+    parts = sg.hm.split()
+    return (sg.crystal_system_str() == "trigonal" and len(parts) == 4
+            and parts[2] == "1")
+
+
 def to_structure(model: Gsas2Model, *, phase: str | int | None = None,
                  diagnostics: list[Diagnostic] | None = None):
     """Build a :class:`~rietx.schemas.Structure` from a parsed ``.gpx``.
@@ -1787,6 +2387,15 @@ def to_structure(model: Gsas2Model, *, phase: str | int | None = None,
     ``General['Isotope']`` gives a mass number is built as that isotope
     (:func:`_isotope_species`: ``H`` with ``2`` is ``2H``), both reported as
     ``GSAS2_GPX_SPECIES_NORMALISED`` where ``diagnostics=`` is passed.
+
+    **The phase scale is a start value**, 1e-3 on every build.  GSAS-II splits
+    its scale between ``model.histograms[...].sample['Scale']`` and
+    ``model.hap[...].scale`` on a normalisation of its own, so neither is
+    copied.
+
+    **March-Dollase, extinction, the sample's size and strain, and texture are
+    carried** where every histogram of the phase states the same numbers, in rietx's
+    convention (:func:`_pair_terms`, :func:`_gsas2_texture`).
 
     ``phase`` picks one of a multi-phase file by name or by GSAS-II's own phase
     number; with several phases and none named this raises rather than taking
@@ -1823,6 +2432,7 @@ def to_structure(model: Gsas2Model, *, phase: str | int | None = None,
     import rietx as rx
 
     from ...crystallography.wyckoff import coordinate_basis, stabilizer_rotations
+    from ...schemas.structure import MARCH_R_MIN, StephensStrain
     named = model.path or "<model>"
     if not model.phases:
         raise Gsas2GpxError(
@@ -1887,15 +2497,15 @@ def to_structure(model: Gsas2Model, *, phase: str | int | None = None,
             f"{chosen.space_group!r}, which is not one this build resolves "
             f"({exc}).  The cell and sites are on `model.phases`") from exc
     carried, texture_notes = _gsas2_texture(model, chosen, sg, named)
+    terms = _pair_terms(model, chosen, sg)
 
-    rewrites: dict[str, tuple[str, list[str]]] = {}
+    rewrites: dict[str, tuple[str, list[int]]] = {}
     frozen: list[int] = []
     sites: list[dict] = []
     for i, atom in enumerate(chosen.atoms):
         species = _isotope_species(chosen, atom.species, named)
         if species != atom.species:
-            rewrites.setdefault(atom.species, (species, []))[1].append(
-                f"phases.0.atoms.{i}.species")
+            rewrites.setdefault(atom.species, (species, []))[1].append(i)
         # GSAS-II's X flag means "refine as permitted by symmetry", and rietx
         # models exactly that: coordinates enter θ as site-symmetry DOFs and a
         # site with none of them refuses a vary request outright.  So the flag
@@ -1925,8 +2535,9 @@ def to_structure(model: Gsas2Model, *, phase: str | int | None = None,
                              [site["species"] for site in sites])
     for k, _, new in renames:
         sites[k]["label"] = new
+    labels = [site["label"] for site in sites]
     if renames and diagnostics is not None:
-        diagnostics.append(labels_renamed(named, chosen.name or "phase", renames))
+        diagnostics.append(labels_renamed(named, chosen.name or "phase", renames, labels))
     try:
         a, b, c, alpha, beta, gamma = chosen.cell
         structure = rx.Structure(phases=[rx.Phase(
@@ -1951,6 +2562,16 @@ def to_structure(model: Gsas2Model, *, phase: str | int | None = None,
                 order=carried[0],
                 coefficients={name: rx.Parameter(value=c)
                               for name, c in carried[1].items()}),
+            preferred_orientation=None if terms.march is None
+            else rx.PreferredOrientation(
+                axis=terms.march[1],
+                r=rx.Parameter(value=terms.march[0], min=MARCH_R_MIN)),
+            extinction=terms.extinction,
+            microstrain=None if terms.strain is None
+            else StephensStrain.from_values(terms.strain),
+            lor_size=rx.Parameter(value=terms.size_deg or 0.0, min=0.0, unit="deg"),
+            lor_strain=rx.Parameter(value=terms.strain_deg or 0.0, min=0.0,
+                                    unit="deg"),
             scale=rx.Parameter(value=1e-3, min=0.0))])
     except ValueError as exc:
         raise Gsas2GpxError(
@@ -1968,7 +2589,7 @@ def to_structure(model: Gsas2Model, *, phase: str | int | None = None,
     structure = merge_site_twins(structure, diagnostics=diagnostics,
                                  source=named)
     if diagnostics is not None:
-        for raw, (canonical, wheres) in rewrites.items():
+        for raw, (canonical, places) in rewrites.items():
             choice = chosen.isotope.get(raw, _NATURAL)
             why = (f"The phase's General['Isotope'] sets isotope {choice} "
                    f"for that type."
@@ -1978,7 +2599,7 @@ def to_structure(model: Gsas2Model, *, phase: str | int | None = None,
                 level="info", code="GSAS2_GPX_SPECIES_NORMALISED",
                 message=f"Species {raw!r} in {named} was read as "
                         f"{canonical!r}. {why}",
-                where=wheres))
+                where=[f"{_atom_paths.base(0, labels, i)}.species" for i in places]))
         if frozen:
             diagnostics.append(Diagnostic(
                 level="info", code="GSAS2_GPX_COORDINATES_SYMMETRY_FIXED",
@@ -1986,18 +2607,281 @@ def to_structure(model: Gsas2Model, *, phase: str | int | None = None,
                     f"{named}: {len(frozen)} site(s) carry GSAS-II's X refine "
                     f"flag but sit on fully fixed special positions "
                     f"({', '.join(sites[i]['label'] for i in frozen)})."),
-                where=[f"phases.0.atoms.{i}.x" for i in frozen]))
-        diagnostics.append(Diagnostic(
-            level="info", code="GSAS2_GPX_SCALE_NOT_COMPARABLE",
-            message=(
-                f"{named}: phase {chosen.name!r}'s scale is seeded at 1e-3. "
-                f"The file's own scales are on "
-                f"model.histograms[...].sample['Scale'] and "
-                f"model.hap[...].scale."),
-            suggestion="Refine the scale before you trust it.",
-            where=["phases.0.scale"]))
+                where=[f"{_atom_paths.base(0, labels, i)}.x" for i in frozen]))
         diagnostics.extend(texture_notes)
+        _left_out(model, chosen, terms, diagnostics)
     return structure
+
+
+def _select_histogram(model: Gsas2Model, dataset: int | None, where: str
+                      ) -> tuple[Gsas2Histogram, str]:
+    """The histogram ``dataset`` counts to, from 0, and the words naming it."""
+    n = len(model.histograms)
+    if not n:
+        raise Gsas2GpxError(f"{where}: this project has no powder histogram, so "
+                            f"it states no instrument")
+    if dataset is None and n > 1 or dataset is not None and (
+            isinstance(dataset, bool) or not isinstance(dataset, int)
+            or not 0 <= dataset < n):
+        have = "; ".join(f"dataset={k}: {h.name} ({h.kind or 'no type'})"
+                         for k, h in enumerate(model.histograms))
+        raise Gsas2GpxError(
+            f"{where}: " + (f"this project has {n} histograms, and an instrument "
+                            f"describes one. Pass dataset=N to read one"
+                            if dataset is None else
+                            f"dataset={dataset!r} names none of this project's {n} "
+                            f"histogram{'' if n == 1 else 's'}, which are counted "
+                            f"from 0") + f": {have}")
+    hist = model.histograms[dataset or 0]
+    return hist, f"{where}: histogram {hist.name!r}"
+
+
+def to_instrument(model: Gsas2Model, instrument, *, dataset: int | None = None,
+                  diagnostics: list[Diagnostic] | None = None):
+    """The ``Instrument`` a ``.gpx``'s histogram states.
+
+    Parameters
+    ----------
+    model
+        The project as :func:`read_gsas2_gpx` read it.
+    instrument
+        What supplies everything the file does not, such as the background. A
+        changed copy is returned, and the one passed in never changes. Its
+        geometry is the file's kind: ``bragg_brentano`` for GSAS-II's
+        Bragg-Brentano, any other for its Debye-Scherrer.
+    dataset
+        The histogram of a project that has several, counted from 0.
+    diagnostics
+        A list that gets one ``GSAS2_GPX_INSTRUMENT_TERM_NOT_REPRODUCED``
+        (``warning``) per term of the file the returned instrument computes
+        differently, one ``GSAS2_GPX_ROUGHNESS_UNPHYSICAL`` (``warning``) for a
+        roughness that strengthens the low angles, one ``GSAS2_GPX_PROFILE_ADJUSTED`` (``info``) per bound of the
+        passed instrument widened and one for widths that go negative outside
+        the range the file fits, and the notes :func:`~rietx.read_gsas2_instprm`
+        gives on the same coefficients. ``None`` reads silently and returns the
+        same instrument.
+
+    Notes
+    -----
+    **The widths are the instrument's alone.** GSAS-II keeps the sample's size
+    and strain per phase, and :func:`to_structure` puts them on the phase, as
+    ``lor_size``, ``lor_strain`` or ``microstrain``. The two calls together
+    give GSAS-II's widths.
+
+    The file gives these, and each comes back held (``vary=False``). The first
+    three are read by :func:`~rietx.read_gsas2_instprm`'s rules, and refused by
+    them:
+
+    - the wavelength, or the two of an X-ray doublet with ``I(L2)/I(L1)`` as
+      the second line's weight, and the X-ray ``Polariz.``;
+    - ``zero_shift``, GSAS-II's ``Zero`` in degrees with the same sign;
+    - U, V, W, X, Y in degrees, and ``SH/L`` split evenly into ``axial_sl`` and
+      ``axial_hl``;
+    - on a Bragg-Brentano instrument, ``Shift`` (µm) as ``sample_displacement``
+      (mm), scaled by the two goniometer radii so that the shift of each peak
+      is the file's, and ``SurfRoughA`` and ``SurfRoughB`` as the a and b of
+      ``RoughnessSuortti``;
+    - on a capillary, ``Absorption`` as ``mu_r``.
+
+    The background is the passed instrument's, and
+    :func:`read_gsas2_gpx` reports the file's. Left out, each reported: a
+    ``Transparency``, which no project has shown the unit of; and a capillary's
+    ``DisplaceX`` and ``DisplaceY``. The peak positions stored in eleven projects have half the shift those numbers
+    give in a twelfth, saved by a later GSAS-II.
+    """
+    from ...model.corrections import surface_roughness_suortti
+    from ...schemas.instrument import (
+        EmissionLine,
+        Instrument,
+        ProfileTCHZ,
+        RoughnessSuortti,
+    )
+    from ..instrument_profile import _instprm_instrument
+
+    if not isinstance(instrument, Instrument):
+        raise TypeError(
+            f"instrument must be a rietx.Instrument, which gives what the file "
+            f"does not state, not {type(instrument).__name__}")
+    hist, where = _select_histogram(model, dataset, model.path or "<model>")
+    if not hist.constant_wavelength:
+        raise Gsas2GpxError(
+            f"{where}: is of type {hist.kind or 'unknown'}, and this call reads "
+            f"the constant-wavelength types ({', '.join(CW_TYPES)}). For a "
+            f"time-of-flight bank, save its instrument parameters from GSAS-II "
+            f"and read them with rx.read_gsas2_instprm")
+    kind, words, make = (
+        ("neutron_cw", "neutron", "rx.Instrument.constant_wavelength_neutron")
+        if hist.kind == "PNC" else
+        ("xray_cw", "X-ray", "rx.Instrument.bragg_brentano or "
+                             "rx.Instrument.debye_scherrer"))
+    if instrument.source.kind != kind:
+        raise Gsas2GpxError(
+            f"{where}: Type {hist.kind} is constant-wavelength {words} data, and "
+            f"the instrument passed has a {instrument.source.kind!r} source. "
+            f"Pass a constant-wavelength {words} instrument, from {make}")
+    if not isinstance(instrument.profile, ProfileTCHZ):
+        raise Gsas2GpxError(
+            f"{where}: the instrument passed has a "
+            f"{type(instrument.profile).__name__} profile, and GSAS-II's "
+            f"coefficients read into a ProfileTCHZ")
+    plate = instrument.geometry.kind == "bragg_brentano"
+    flat = "Bragg" in hist.geometry if hist.geometry else plate
+    if flat != plate:
+        raise Gsas2GpxError(
+            f"{where}: is {hist.geometry}, and the instrument passed is "
+            f"{instrument.geometry.kind!r}. The displacement, the absorption and "
+            f"the axial divergence mean another thing there. Pass "
+            + ("a bragg_brentano instrument" if flat else
+               "an instrument of another geometry, such as debye_scherrer"))
+
+    terms = {t.name: t.value for t in hist.terms}
+    items = {"Type": hist.kind, **{k: repr(float(v)) for k, v in terms.items()
+                                   if k not in ("Type", "Bank")}}
+    try:
+        stated = _instprm_instrument(items, _Named(where), diagnostics)
+    except ValueError as exc:       # one error type per format
+        raise Gsas2GpxError(str(exc)) from exc
+    widths = {k: getattr(stated.profile, k).value for k in "uvwxy"}
+    fitted = hist.limits
+    inside, outside = judge_spans(negative_spans(**widths), fitted)
+    if inside:
+        raise Gsas2GpxError(
+            f"{where}: the {' and the '.join(inside)}, inside the {fitted[0]:g} "
+            f"to {fitted[1]:g}° the file fits. A negative width is not a shape. "
+            f"Refine the instrument profile from rietx's own start instead")
+
+    out = instrument.model_copy(deep=True)
+
+    def hold(path: str, column: str, value: float, *, floored: bool = False) -> None:
+        param = out
+        for part in path.split("."):
+            param = getattr(param, part)
+        moved = hold_at(param, value, floored=floored)
+        if moved and diagnostics is not None:
+            diagnostics.append(Diagnostic(
+                level="info", code="GSAS2_GPX_PROFILE_ADJUSTED",
+                where=[f"instrument.{path}"],
+                message=(f"{where}: {column} gives {value:g}, " + "; and ".join(moved)
+                         + ". The value is held (vary=False).")))
+
+    if kind == "neutron_cw":
+        hold("source.wavelength", "Lam", stated.source.wavelength.value, floored=True)
+    else:
+        out.source.lines = [EmissionLine.model_validate(line.model_dump())
+                            for line in stated.source.lines]
+        hold("source.polarization", "Polariz.", stated.source.polarization.value)
+    hold("zero_shift", "Zero", stated.zero_shift.value)
+    for name, value in widths.items():
+        hold(f"profile.{name}", name.upper(), value, floored=name in "wx")
+    if outside and diagnostics is not None:
+        diagnostics.append(dip_outside(
+            "GSAS2_GPX_PROFILE_ADJUSTED", where, outside,
+            f"the {fitted[0]:g} to {fitted[1]:g}° the file fits" if fitted else
+            "the range the file fits, which it does not state"))
+    for name in ("axial_sl", "axial_hl"):
+        hold(f"geometry.{name}", "SH/L", getattr(stated.geometry, name).value)
+
+    def sample(name: str) -> float:
+        entry = hist.sample.get(name)
+        return entry.value if entry is not None else 0.0
+
+    left: list[tuple[str, str, float | None, str | None]] = []
+    geometry = out.geometry
+    if flat:
+        shift, radius = sample("Shift"), hist.gonio_radius
+        if shift and not radius:
+            left.append(("geometry.sample_displacement", (
+                f"Shift = {shift:g} µm displaces the specimen, and the file "
+                f"states no goniometer radius to turn it into an angle"), shift,
+                "Refine instrument.geometry.sample_displacement."))
+        elif shift or geometry.sample_displacement.value:
+            hold("geometry.sample_displacement", "Shift", 1e-3 * shift
+                 * float(geometry.goniometer_radius_mm) / float(radius or 1.0))
+        if clear := sample("Transparency"):
+            left.append(("geometry.sample_transparency", (
+                f"Transparency = {clear:g} shifts the peaks as sin2θ, and no "
+                f"project read so far shows its unit"), clear,
+                "Refine instrument.geometry.sample_transparency."))
+        elif geometry.sample_transparency.value:
+            hold("geometry.sample_transparency", "Transparency", 0.0)
+        rough_a, rough_b = sample("SurfRoughA"), sample("SurfRoughB")
+        if not rough_b:             # at B = 0 the factor is 1 whatever A
+            if geometry.surface_roughness is not None:
+                left.append(("geometry.surface_roughness", (
+                    "the file has no surface roughness, and the instrument passed "
+                    "has one, which is kept"), None, None))
+        else:
+            start = hist.limits[0] if hist.limits else 5.0
+            with np.errstate(all="ignore"):
+                factor = float(surface_roughness_suortti(
+                    np.array([max(start, 0.1)]), rough_a, rough_b)[0])
+            if 0.0 < factor < math.inf:
+                geometry.surface_roughness = RoughnessSuortti()
+                hold("geometry.surface_roughness.a", "SurfRoughA", rough_a)
+                hold("geometry.surface_roughness.b", "SurfRoughB", rough_b)
+                # GSAS-II bounds neither, and real projects hold A at 1000
+                if factor > 1.0 and diagnostics is not None:
+                    diagnostics.append(Diagnostic(
+                        level="warning", code="GSAS2_GPX_ROUGHNESS_UNPHYSICAL",
+                        where=["instrument.geometry.surface_roughness"], value=factor,
+                        message=(f"{where}: SurfRoughA {rough_a:g} and SurfRoughB "
+                                 f"{rough_b:g} multiply the intensity at 2θ = "
+                                 f"{start:g}° by {factor:.3g}, where a rough surface "
+                                 f"weakens it. The pair is read as stated, because "
+                                 f"the file's scale and B were fitted with it."),
+                        suggestion=("Before you quote B or a phase fraction, set "
+                                    "instrument.geometry.surface_roughness to None "
+                                    "and refit.")))
+            else:
+                left.append(("geometry.surface_roughness", (
+                    f"a surface roughness of A {rough_a:g} and B {rough_b:g} makes "
+                    f"the intensity zero or negative inside the range fitted"),
+                    rough_b, None))
+    else:
+        across, along = sample("DisplaceX"), sample("DisplaceY")
+        if across or along:
+            most = (f" and move peaks by up to "
+                    f"{math.degrees(5e-4 * math.hypot(across, along) / hist.gonio_radius):.3f}"
+                    f" or {math.degrees(1e-3 * math.hypot(across, along) / hist.gonio_radius):.3f}°"
+                    if hist.gonio_radius else "")
+            left.append(("geometry.capillary_offset_across_beam", (
+                f"DisplaceX = {across:g} and DisplaceY = {along:g} µm put the "
+                f"capillary off the centre{most}. GSAS-II's versions read the two "
+                f"numbers by factors 2 apart, and the project does not say by which"),
+                max(across, along, key=abs),
+                f"Refine instrument.geometry.capillary_offset_across_beam from "
+                f"{-5e-4 * across:.4g} mm and capillary_offset_along_beam from "
+                f"{5e-4 * along:.4g} mm, or from twice both, with "
+                f"goniometer_radius_mm set to the file's "
+                f"{hist.gonio_radius or 0.0:g}. A cell refined without them is "
+                f"biased."))
+        else:
+            for name, column in (("capillary_offset_across_beam", "DisplaceX"),
+                                 ("capillary_offset_along_beam", "DisplaceY")):
+                if getattr(geometry, name).value:
+                    hold(f"geometry.{name}", column, 0.0)
+        thick = sample("Absorption")
+        if thick > 0.0 and geometry.kind == "debye_scherrer":
+            geometry.mu_r = thick
+        elif thick != (geometry.mu_r or 0.0):
+            left.append(("geometry.mu_r", (
+                f"Absorption = {thick:g} is the file's µR, and the instrument "
+                f"passed is {geometry.kind!r} with mu_r = {geometry.mu_r}, which "
+                f"is kept"), thick, None))
+    if diagnostics is not None:
+        diagnostics.extend(Diagnostic(
+            level="warning", code="GSAS2_GPX_INSTRUMENT_TERM_NOT_REPRODUCED",
+            where=[f"instrument.{path}"], value=value,
+            message=f"{where}: {message}.", suggestion=advice)
+            for path, message, value, advice in left)
+    return out
+
+
+@dataclass(frozen=True)
+class _Named:
+    """What a reader of an ``.instprm`` calls its file, for a histogram."""
+
+    name: str
 
 
 def from_structure(structure, *,
@@ -2041,7 +2925,8 @@ def from_structure(structure, *,
     **What no phase CIF states**, for any model: the refine flags, the phase
     scale and the sample broadening, so a GSAS-II project built from this file
     starts with its own.  What this model carries beyond that and loses (Stephens
-    strain, preferred orientation, texture, extinction, restraints) is named in
+    strain, preferred orientation, texture, extinction, restraints, a rigid
+    body, a peak equation, intensities rietx does not take from the atoms) is named in
     ``GSAS2_CIF_FIELD_NOT_WRITTEN``, which is silent for a model carrying none
     (WP-2006 Ruling 9).
     An isotope other than deuterium is refused by name
@@ -2069,7 +2954,9 @@ def from_structure(structure, *,
     )
     from ..cif.blocks import block_name, cell_pairs, site_rows, write_sites
     from ..cif.numbers import text
+    from .export_loss import refuse_without_atoms
 
+    refuse_without_atoms(structure, "write_gsas2_phase_cif()")
     doc = gemmi.cif.Document()
     rhombohedral: list[str] = []
     ambiguous: list[str] = []
@@ -2109,9 +2996,9 @@ def from_structure(structure, *,
                 typed.append(gsas2_cif_species(atom.species))
             except ValueError as exc:
                 raise ValueError(
-                    f"phases.{index}.atoms.{j} ({atom.label!r}) in phase "
+                    f"{_atom_paths.base(index, phase.atoms, j)} ({atom.label!r}) in phase "
                     f"{phase.name!r}: {exc}") from None
-        deuterium.extend((f"phases.{index}.atoms.{j}", atom.species.strip())
+        deuterium.extend((_atom_paths.base(index, phase.atoms, j), atom.species.strip())
                          for j, (atom, sp) in enumerate(
                              zip(phase.atoms, typed, strict=True))
                          if sp == "D")
@@ -2154,10 +3041,13 @@ def from_structure(structure, *,
         _report_cif(structure, ambiguous, diagnostics, deuterium)
         if rhombohedral:
             diagnostics.append(rhombohedral_restated_diagnostic(
-                rhombohedral, code="GSAS2_CIF_RHOMBOHEDRAL_RESTATED", program="GSAS-II"))
+                where=rhombohedral, level="info", code="GSAS2_CIF_RHOMBOHEDRAL_RESTATED",
+                program="GSAS-II",
+                lost="The crystal and its pattern are the same.",
+                line="as hexagonal"))
         from ...crystallography.scattering import written_neutral_diagnostics
         diagnostics.extend(written_neutral_diagnostics(
-            structure, code="GSAS2_CIF_SPECIES_WRITTEN_NEUTRAL",
+            structure, level="info", code="GSAS2_CIF_SPECIES_WRITTEN_NEUTRAL",
             program="GSAS-II"))
     return doc.as_string()
 
@@ -2219,8 +3109,9 @@ def _refuse_unquotable(phase, index: int) -> None:
     shape by name, for the same reason one rank over.
     """
     for j, atom in enumerate(phase.atoms):
-        for what, text in ((f"phases.{index}.atoms.{j}.label", atom.label),
-                           (f"phases.{index}.atoms.{j}.species", atom.species)):
+        site = _atom_paths.base(index, phase.atoms, j)
+        for what, text in ((f"{site}.label", atom.label),
+                           (f"{site}.species", atom.species)):
             if not text.strip() or any(ch.isspace() for ch in text):
                 raise ValueError(
                     f"{what} is {text!r}, and a CIF loop carries a label and a "
@@ -2240,12 +3131,12 @@ def _refuse_non_finite(phase, index: int) -> None:
     numbers = [(f"phases.{index}.cell.{n}", getattr(phase.cell, n).value)
                for n in ("a", "b", "c", "alpha", "beta", "gamma")]
     for j, atom in enumerate(phase.atoms):
+        site = _atom_paths.base(index, phase.atoms, j)
         for name in ("x", "y", "z", "occ", "biso"):
-            numbers.append((f"phases.{index}.atoms.{j}.{name}",
-                            getattr(atom, name).value))
+            numbers.append((f"{site}.{name}", getattr(atom, name).value))
         if atom.aniso is not None:
             numbers.extend(
-                (f"phases.{index}.atoms.{j}.aniso.{n}", v)
+                (f"{site}.aniso.{n}", v)
                 for n, v in zip(("u11", "u22", "u33", "u12", "u13", "u23"),
                                 atom.aniso.values(), strict=True))
     for path, value in numbers:
@@ -2254,6 +3145,27 @@ def _refuse_non_finite(phase, index: int) -> None:
                 f"{path} is {value!r}, and a file states numbers a program can "
                 f"read: repr spells this 'inf' or 'nan' and no CIF reader "
                 f"parses that")
+
+
+def _carried_extras(phase) -> set[str]:
+    """The optional terms of ``phase`` that change its pattern or its fit: a
+    March r of 1, a texture or a strain block of zeros and an extinction of
+    zero change neither, so a file without them loses nothing."""
+    po, block, texture, extinction = (phase.preferred_orientation,
+                                      phase.microstrain, phase.texture,
+                                      phase.extinction)
+    here = {
+        "microstrain": block is not None and any(
+            getattr(block, name).value != 0.0 for name in type(block).model_fields),
+        "preferred_orientation": po is not None and po.r.value != 1.0,
+        "texture": texture is not None and any(
+            c.value != 0.0 for c in texture.coefficients.values()),
+        "extinction": extinction is not None and extinction.value != 0.0,
+        "restraints": bool(phase.restraints),
+        "rigid_bodies": bool(phase.rigid_bodies),
+        "peak_equations": bool(phase.peak_equations),
+    }
+    return {name for name, present in here.items() if present}
 
 
 def _report_cif(structure, ambiguous: list[str],
@@ -2292,32 +3204,45 @@ def _report_cif(structure, ambiguous: list[str],
         "texture": "the spherical-harmonics texture",
         "extinction": "the primary-extinction coefficient",
         "restraints": "the soft restraints",
+        "rigid_bodies": "the rigid bodies",
+        "peak_equations": "the peak equations",
     }
+    carried = [_carried_extras(p) for p in structure.phases]
     for name, what in extras.items():
         # a restraint across phases is the structure's, not a phase's (WP-1942)
-        if any(getattr(p, name, None) for p in structure.phases) or (
+        if any(name in c for c in carried) or (
                 name == "restraints" and structure.restraints):
             clauses.append(what)
     # the export dialog's lines (WP-2378), per phase
-    from .export_loss import record
+    from .export_loss import PEAK_EQUATION, intensities_not_written, record
+
+    intensities_not_written(diagnostics, structure, file="phase CIF",
+                            program="GSAS-II", code="GSAS2_CIF_FIELD_NOT_WRITTEN")
     words = {"microstrain": "Anisotropic strain",
              "preferred_orientation": "Preferred orientation",
              "texture": "Spherical-harmonics texture",
-             "extinction": "Extinction", "restraints": "Restraints"}
-    for i, phase in enumerate(structure.phases):
+             "extinction": "Extinction", "restraints": "Restraints",
+             "rigid_bodies": "Rigid body", "peak_equations": PEAK_EQUATION}
+    for i in range(len(structure.phases)):
         record(f"phases.{i}", "Refine flags")
         record(f"phases.{i}.scale", "Phase scale")
         record(f"phases.{i}", "Sample broadening")
         for name in extras:
-            if getattr(phase, name, None):
+            if name in carried[i]:
                 record(f"phases.{i}.{name}", words[name])
     if structure.restraints:
         record("restraints", words["restraints"])
     if clauses:
+        advice = []
+        if clauses != [extras["peak_equations"]]:
+            advice.append("Set these in GSAS-II before you compare results.")
+        if extras["peak_equations"] in clauses:
+            advice.append("rietx does not translate a peak equation into GSAS-II's "
+                          "terms, so refine without one before you compare.")
         diagnostics.append(Diagnostic(
             level="warning", code="GSAS2_CIF_FIELD_NOT_WRITTEN",
             message="The phase CIF does not state " + ", ".join(clauses) + ".",
-            suggestion="Set these in GSAS-II before you compare results.",
+            suggestion=" ".join(advice),
             where=["phases"]))
 
 

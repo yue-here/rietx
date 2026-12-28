@@ -506,7 +506,45 @@ RIETAN-FP's `NAUTO=2` and MAUD's wizard also order the stages for the user
 
 ### Inherited
 
-None open. The three entries were folded on 2026-12-21: see that day's handover entry.
+- **2026-12-27, from the issue triage (#2654, a bug): a `Parameter` inside a nested dict loses the range its field declares.** Mike has the fix
+  (`fix/nested-declared-bounds` on his fork). Its pull request was asked for on the issue on 2026-12-27, so nothing is built here.
+  Reproduced at `c00d000f8d` with pydantic 2.14.4: `Atom(occ={"value": 1}, …)` has `occ.min` 0, and the same dict
+  under `Structure.model_validate` has `occ.min` at −∞. `_inherit_declared_bounds` (`schemas/common.py`) takes
+  `info.field_name is not None` for an assignment, and pydantic 2.12 also sets that name on a nested model.
+  A file rietx wrote states every attribute and is unaffected. The same pull request raises the floor to `pydantic>=2.8`,
+  below which `import rietx` fails. Placed here because this WP owns what a `Parameter` holds when nobody stated it.
+  WP-2088, which built the seam, is closed.
+- **2026-12-24, what is left of #2574** (from the issue triage in PR #2595, narrowed by PR #2597): a function
+  that rebuilds a phase does not carry the refine setting over. `change_basis` and
+  `standard_setting` now do. Three places still do not:
+  1. `magnetic_supercell` (`crystallography/carrier.py::_restated`, and the cell in
+     `magnetic/supercell.py`) returns every parameter undecided, so a parameter the caller fixed on
+     the parent is freed on the child. That is its documented rule, and
+     `test_magnetic_supercell_carrier.py::test_vary_flags_stay_the_plans_call` pins it. Carrying the
+     setting there fails that test and two of `test_magnetic_supercell.py`. *Mike's*, with
+     `solve_magnetic` (#2585, filed on WP-1418).
+  2. `representation/distortion.py` builds amplitudes and strains as undecided, whatever the
+     child's coordinates and cell were set to. So a coordinate the caller fixed can move with its
+     amplitude (read, not run). *Mike's.*
+  3. `symmetry.restate_in_hexagonal_axes` holds every coordinate and cell edge. Only the FullProf and
+     GSAS-II writers call it, and their warning says so. Carrying the setting would change the
+     refinement codes in the written file, so it needs a check in each program.
+
+  | function | cell and coordinates | Biso, occupancy |
+  |---|---|---|
+  | `change_basis`, `standard_setting` (`crystallography/setting.py`, `_held`) | always `False` | kept |
+  | `restate_phase_in_p1` (`crystallography/magnetic/p1.py`, `_held`) | always `False` | always `False` |
+  | `magnetic_supercell` (`crystallography/carrier.py`, `_restated`) | always `None` | always `None` |
+
+  *Seen:* on synthetic Si + CeO₂ started 200 ppm high, silicon passed through `change_basis` with the
+  identity keeps its 200 ppm error, and `HOLD_BLOCKED_PLAN` reports a hold the caller never made. The
+  other direction frees what the caller fixed, against Yue's ruling of 2026-12-05 (`docs/rulings.md`
+  § Defaults and bounds). `representation/distortion.py` (two sites) and `crystallography/symmetry.py`
+  (`held`, the rhombohedral restatement) write `vary=False` the same way and were read, not run.
+  *Direction:* the rule for a mixed cell exists. A derived row is fixed when any source is fixed,
+  refined when any is set to refine and none is fixed, and left to the plan otherwise
+  (§ Rows that have no `Parameter`; `schemas.common.combined_setting`). Part B's kind of work, as one
+  change over every site. The magnetic child's half is Mike's and is filed on WP-1418.
 
 ## Rulings
 
@@ -1055,6 +1093,96 @@ measured number.
   (the package's per-stage hold).
 
 ## Handover log
+
+- **2026-12-25 (a trial that can free nothing says so, #1649)** — `predict_then_verify` applies one
+  suggested step in a trial fit. Where the caller had fixed every parameter the step names, the trial
+  freed nothing and answered "+0.00%; rolled back", which reads as a step that did not help. It now runs
+  no trial, and `reason` names each pattern and what holds it. Where only some patterns are fixed, the
+  trial runs and `reason` adds the fixed ones. By a ghostshift runner, on branch `joint-untie-1225`.
+  - *Settled by Claude* under Rule 5 *Convention*: `accepted=False` with a reason is what an action with
+    no paths already returned, and the words are `apply.unreachable`'s, which the window shows. The blind
+    check picked the same, over a raise (a loop would stop on a step the package wrote) and over a
+    warning (a refit that learns nothing). A step that names one fixed parameter in full still raises.
+  - *Limit.* A pattern over rows held for different reasons quotes the first one's reason, as the window
+    does.
+
+### 2026-12-25 (ghostshift runner) — a group whose rows are all held wears the padlock
+
+Branch `small-defects-1225`. After a calibration is loaded, every Peak shape row in the window is held.
+The group above them still drew a checkbox, which ticked when clicked and changed nothing.
+
+- **Done.** One drawing, `Params.svelte`'s `headBox`, now serves a group, the Occ, Biso and Position
+  columns of the atom table, and a Uij matrix. Its box acts on the rows that show a box. Where every row
+  wears the padlock, the head wears it too, and pressing it releases them all, pending until Apply.
+- **Siblings found.** Ticking every Biso, or every occupancy, also freed the rows the user had held,
+  because `set_vary(path, True)` replaces the setting. Those rows are now left alone. A coordinate held
+  on its own, as the floating-origin fix holds one, drew a box that did nothing and now draws the padlock.
+- **One change beside it.** A row whose release waits for Apply shows an open padlock and no box. A group's
+  box or a shift-click used to tick such a row out of sight, and no longer does.
+- **Position column.** With every atom's position held it draws nothing, as before. Each atom's own
+  padlock stands beside it.
+- *Settled by Claude under `gui/STYLE.md` § Components (the padlock means a parameter is held, the same on
+  every row):* the head's padlock can be pressed, as a row's can. The alternative was a mark that only
+  explains. A blind check agreed.
+- *Gates.* `gui/src/next/heldrows.test.ts`, 7 cases, 4 of which fail on the code before. Vitest 1332
+  passed and svelte-check has no errors. Chrome on a built copy: the group's row keeps its place and size
+  through hold, release and Apply. The dist is left to the bot.
+
+### 2026-12-24 (second, ghostshift runner) — the exchange scan reads a fixed row again
+
+PR #2621. `report.identifiability.exchanges` is where a reader learns that a parameter held in the fit
+could have carried what a refined one carries. PR #2464 made `vary=False` a hold. The scan frees each
+held parameter for one Jacobian, and `ParameterTable.set_vary` declines a hold. So every row the caller
+fixed left the list: by `set_vary(path, False)`, on the model, or by a loaded calibration.
+
+- **Found by** the nightly on `e2f6ed889`. On the SRM 660c window cut at 56°, the zero shift and the
+  sample displacement fit equally well. With the displacement refined and the zero fixed at 0, the zero's
+  row was gone (R² 0.99999, the displacement 19.8 esd from 0). Before #2464, and in 1.14.0, it was there.
+  The test missed it until 2026-12-24 because its old assertion was also met by the transparency's row.
+- **Done.** The scan lifts the hold for its one evaluation and puts it back, as the phase support test
+  does. No fitted number moves. A row the caller fixed and one the plan never frees now read the same
+  numbers, which is the test. `Refinement.hold` rows appear too. 1.14.0 left them out.
+- **Siblings read.** `suggest` leaves a fixed row out on purpose (A9). `compare_rivals` refuses one and
+  names `set_vary(path, None)`. `held_shift_over_esd` already lifts the hold. A joint fit has no scan.
+
+### 2026-12-24 (ghostshift runner) — a change of basis keeps each refine setting
+
+PR #2597, for the non-magnetic half of issue #2574. `change_basis` and `standard_setting` used to
+return every coordinate, cell parameter and U^ij fixed. A plan then refused to refine a cell
+nobody had fixed. Each number now keeps its setting: undecided, fixed or refine.
+
+- **The rule.** Where the new axes only relabel the old ones, each number keeps its own setting.
+  Where they mix axes, the numbers mixed together share one, by `schemas.common.combined_setting`:
+  fixed if any was fixed, else refined if any was set to refine, else undecided. One helper,
+  `setting._carried_settings`, does the cell, the coordinates and the tensors.
+- **Why the whole group shares it.** Reading only the numbers a new one is computed from would let a
+  fixed one move. With x′ = x − z and z′ = z, x fixed fixes x′. But x is x′ + z′, so a free z′ moves
+  it. The cost is that a free number mixed with a fixed one becomes fixed too.
+- **Symmetry.** A flag on a tied edge, or on an angle or coordinate symmetry fixes, is not read. The
+  parameter table does not read it either.
+- **Bounds.** A box on a cell parameter now goes with its axis where the axes are only relabelled or
+  multiplied. It used to be dropped always, which did no harm while the parameter came back fixed.
+  Where axes mix it is still dropped, and the docstring says so.
+- **Tied edges.** Edges or angles the new setting ties share one setting and the intersection of
+  their boxes (`setting._shared_by_ties`), after an independent review of the PR. A fix or a box could
+  land on the edge that follows, which a fit never reads. Two cases did: P 4/m m m given as
+  operations with the four-fold axis along a and only `c` fixed, and a hexagonal cell restated on
+  a + b, −a. Left as it is: a 90° angle fixed in such an operation list of a primitive C cell can
+  still fix a and b too.
+- **Settled by Claude under the module's own contract:** `restate_phase_in_p1` still fixes the cell
+  and every atom, whatever the original's settings. The issue names it among the functions to
+  change. Its docstring rules that "freeing a copy would refine a different model", since the ties
+  that made the copies one parameter are not stated in P1. Measured on synthetic rutile, all undecided,
+  under `mccusker_structural`: the original has 16 free parameters and GoF 1.05. Its P1 copy with the settings carried has
+  41 free, 16 of them with no esd, GoF 1.57 and γ = 89.993°.
+- **A hole in that contract, closed.** The P1 copy's tensors and moments came back undecided, so a
+  plan refined them even where the caller had fixed the original. They are now fixed.
+- **Checked.** 19 of the 23 new cases, in `test_crystallography_setting.py` and `test_magnetic_p1.py`,
+  fail on main's source. The other four start from everything fixed, which main returned anyway.
+  With the change both files pass (110, and five more for the tied edges, three failing without that step). One test moves every parameter the
+  new phase leaves free, at random, over four space groups and seven changes of basis, and finds
+  that nothing the caller fixed moves. Reader output is unchanged.
+- **Not done:** the three places under § Inherited. Issue #2574 stays open for them.
 
 ### 2026-12-23 (follow-up, ghostshift runner): a value a series hook writes wins on a merged site
 

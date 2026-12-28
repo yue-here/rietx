@@ -328,6 +328,75 @@ def test_a_c_monoclinic_lattice_with_a_longer_than_c_is_found():
     assert best.n_indexed == best.n_lines
 
 
+#: an I-centred monoclinic lattice, and a box that holds each of its settings
+#: with principal d-spacings between 5 and 11 Å
+I_CELL = (9.0, 5.7, 10.4, 90.0, 95.0, 90.0)
+
+
+def _spec_around_i_cell(letter: str) -> SearchSpec:
+    return SearchSpec(
+        systems=("monoclinic",), centrings={"monoclinic": (letter,)},
+        min_d_axis=5.0, max_d_axis=11.0, min_volume=200.0, max_volume=600.0,
+        shift_allowance_deg=1e-9, budget_seconds=BUDGET_SECONDS["monoclinic"])
+
+
+def _largest_miss(cand, peaks: PeakList) -> float:
+    """The worst distance in 2θ from an input line to the lines the reported
+    cell **and letter** predict.  A volume check passes a wrong letter (#2635)."""
+    from rietx.indexing.fom import lattice_group
+
+    seen = peaks.two_theta()
+    d = np.asarray(generate_reflections(
+        lattice_group(cand.system, cand.centring), cand.fit.cell, LAM,
+        float(seen.max()) + 0.5).d)
+    predicted = np.degrees(2.0 * np.arcsin(LAM / (2.0 * d)))
+    return max(float(np.abs(predicted - x).min()) for x in seen)
+
+
+@pytest.mark.parametrize("engine", [
+    "dichotomy",
+    pytest.param("svd", marks=pytest.mark.slow),
+    pytest.param("trial_error", marks=pytest.mark.slow),
+])
+def test_every_engine_finds_a_monoclinic_i_lattice_asked_for_as_i(engine):
+    """Mike, 2026-12-25 (PR #2616): a caller may ask for monoclinic I.  Each
+    engine returns the lattice first, in an I setting, and that cell with that
+    letter gives every input line.  The setting is the engine's own: a and c
+    may be exchanged."""
+    from rietx.crystallography.lattice import cell_volume
+    from rietx.indexing.engines import get_engine
+
+    peaks = _exact_list("I 1 2/m 1", I_CELL, 45.0)
+    result = get_engine(engine)(peaks, spec=_spec_around_i_cell("I"))
+
+    assert result.search_complete["monoclinic"]
+    best = result.candidates[0]
+    assert best.centring == "I"
+    assert best.fit.volume == pytest.approx(cell_volume(*I_CELL), rel=1e-4)
+    assert best.n_indexed == best.n_lines
+    assert _largest_miss(best, peaks) < 1e-3
+
+
+@pytest.mark.parametrize("system,group,cell", [
+    ("orthorhombic", "A m m m", (5.1, 7.9, 11.3, 90.0, 90.0, 90.0)),
+    ("orthorhombic", "B m m m", (5.1, 7.9, 11.3, 90.0, 90.0, 90.0)),
+    pytest.param("monoclinic", "A 1 2/m 1", I_CELL, marks=pytest.mark.slow),
+])
+def test_asking_for_c_finds_an_a_or_b_lattice(system, group, cell):
+    """The default letters hold every A and B lattice: C finds it, first, and
+    the cell and letter it reports give every input line."""
+    peaks = _exact_list(group, cell, 45.0)
+    result = search_dichotomy(peaks, spec=SearchSpec(
+        systems=(system,), centrings={system: ("C",)}, min_d_axis=4.0,
+        max_d_axis=12.0, min_volume=200.0, max_volume=700.0,
+        shift_allowance_deg=1e-9, budget_seconds=BUDGET_SECONDS["monoclinic"]))
+
+    best = result.candidates[0]
+    assert best.centring == "C"
+    assert best.n_indexed == best.n_lines
+    assert _largest_miss(best, peaks) < 1e-3
+
+
 def test_the_leaf_holding_a_dense_lists_truth_is_polished_onto_it():
     """#1258's B case, WP-2066: 381 exact lines of P 1 21/c 1 (13.8, 19.1,
     16.0, β 97.5°) over a narrow domain.  The leaf holding the truth is fine
@@ -1540,6 +1609,40 @@ def test_a_stopped_dedup_leaves_the_ranked_list_as_it_was(monkeypatch):
         assert ranked_ids(stop, n) == ranked_ids(None, n)
 
 
+def test_svd_cut_on_its_last_rung_does_not_claim_the_whole_ladder(monkeypatch):
+    """A budget that expired before the last rung's second round broke out of
+    the round only, and the unit read ``search_complete`` with 450 of its 460
+    trials run (#1059, 2026-12-27; PR #2465 found it first).  Counted, never
+    timed: the budget expires on the last read the search loop makes of it.
+    """
+    from rietx.indexing import svd
+
+    state = {"reads": 0, "trials": 0, "stop": None}
+
+    class CountedBudget(Budget):
+        def expired(self) -> bool:
+            state["reads"] += 1
+            return state["stop"] is not None and state["reads"] >= state["stop"]
+
+    real_trial = svd.svd_trial
+
+    def trial(*args, **kw):
+        state["trials"] += 1
+        return real_trial(*args, **kw)
+
+    monkeypatch.setattr(svd, "Budget", CountedBudget)
+    monkeypatch.setattr(svd, "svd_trial", trial)
+    peaks, _cell = synthetic_peaks("hexagonal")
+    whole = svd.search_svd(peaks, spec=spec_for("hexagonal"))
+    assert whole.search_complete["hexagonal"] and whole.candidates
+    trials = state["trials"]
+    state.update(stop=state["reads"], reads=0, trials=0)
+    cut = svd.search_svd(peaks, spec=spec_for("hexagonal"))
+    assert state["trials"] < trials, state
+    assert not cut.search_complete["hexagonal"]
+    assert [d.code for d in cut.diagnostics].count("INDEX_SEARCH_INCOMPLETE") == 1
+
+
 def test_the_fast_dedup_groups_exactly_as_the_plain_pass(monkeypatch):
     """WP-1509: ``dedup_groups``' verdict cache and volume index change no group.
 
@@ -2712,3 +2815,81 @@ def test_the_measured_zero_error_never_writes_the_reported_cell():
         f"{_off(plain.candidates[0]):.2e} — the undeclared run is supposed to "
         "carry the shift in its axes, which is what INDEX_SHIFT_ALLOWANCE warns "
         "about and what refine_with_shift exists to undo")
+
+
+# ----------------------------------------------------------------------
+# a size cap that drops single trials is counted (Mike on #1059, 2026-12-26)
+# ----------------------------------------------------------------------
+def test_a_search_no_cap_touched_carries_no_cap_count():
+    from rietx.indexing.svd import search_svd
+    from rietx.indexing.trial_error import search_trial_error
+
+    peaks, _cell = synthetic_peaks("cubic")
+    for search in (search_dichotomy, search_trial_error, search_svd):
+        res = search(peaks, spec=spec_for("cubic"))
+        assert res.candidates
+        assert "cubic.cells_over_reflection_cap" not in res.stats
+        assert "cubic.calls_at_box_cap" not in res.stats
+
+
+def test_svd_counts_the_starts_its_caps_gave_up(monkeypatch):
+    import rietx.indexing.svd as svd
+
+    peaks, _cell = synthetic_peaks("tetragonal")
+    spec = spec_for("tetragonal")
+    # the iteration count is a default argument, so the cap is patched through it
+    real = svd.svd_iterate
+    monkeypatch.setattr(svd, "svd_iterate",
+                        lambda *a, **kw: real(*a, **{**kw, "max_iterations": 1}))
+    res = svd.search_svd(peaks, spec=spec)
+    assert res.stats["tetragonal.calls_at_iteration_cap"] > 0
+    monkeypatch.setattr(svd, "svd_iterate", real)
+    monkeypatch.setattr(svd, "MAX_BOX_INDEX", 1)
+    res = svd.search_svd(peaks, spec=spec)
+    assert res.stats["tetragonal.calls_at_box_cap"] > 0
+
+
+@pytest.mark.parametrize("name", ["dichotomy", "trial_error", "svd"])
+def test_an_engine_counts_the_cells_the_reflection_ceiling_refused(
+        name, monkeypatch):
+    import importlib
+
+    module = importlib.import_module(f"rietx.indexing.{name}")
+    monkeypatch.setattr(module, "reflection_ceiling_ok", lambda *a, **k: False)
+    peaks, _cell = synthetic_peaks("cubic")
+    res = getattr(module, f"search_{name}")(peaks, spec=spec_for("cubic"))
+    assert not res.candidates
+    assert res.stats["cubic.cells_over_reflection_cap"] > 0
+
+
+def test_the_dominant_zone_probe_says_how_far_it_looked():
+    """No key for a system it did not probe, which is how silence is read."""
+    from rietx.indexing.trial_error import (
+        DOMINANT_ZONE_PROBE_LADDER,
+        dominant_zone_probe,
+    )
+
+    peaks, _cell = synthetic_peaks("cubic")
+    stats: dict[str, float] = {}
+    spec = SearchSpec(systems=("cubic", "monoclinic"), max_volume=15.5)
+    assert dominant_zone_probe(peaks, systems=("cubic", "monoclinic"),
+                               spec=spec, stats=stats) is None
+    assert stats == {"probe.cubic.index_max":
+                     float(DOMINANT_ZONE_PROBE_LADDER[-1])}
+
+
+def test_a_result_says_how_far_the_ambiguity_walk_goes():
+    from rietx.indexing import index_pattern
+    from rietx.indexing.ambiguity import MAX_AMBIGUITY_INDEX
+    from rietx.indexing.diagnostics import candidate_diagnostics
+    from rietx.schemas.indexing import AmbiguityPartner
+
+    peaks, _cell = synthetic_peaks("cubic")
+    res = index_pattern(peaks, engines=("dichotomy",), spec=spec_for("cubic"))
+    assert res.provenance.notes["max_ambiguity_index"] == str(MAX_AMBIGUITY_INDEX)
+    cand = res.candidates[0].model_copy(update={"ambiguity": [AmbiguityPartner(
+        cell=(4.0, 4.0, 8.0, 90.0, 90.0, 90.0), system="triclinic", volume=128.0,
+        transformation=[[1, 0, 0], [0, 1, 0], [0, 0, 2]], index=2)]})
+    said = next(d for d in candidate_diagnostics(cand)
+                if d.code == "INDEX_GEOMETRIC_AMBIGUITY")
+    assert f"index 2 to {MAX_AMBIGUITY_INDEX}" in said.message

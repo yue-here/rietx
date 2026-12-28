@@ -346,7 +346,9 @@ PROJECT_FORMATS: tuple[ProjectFormat, ...] = (
                      "which variables the run refined", "the instrument "
                      "coefficients and their flags", "the range fitted and any "
                      "excluded regions", "the sample broadening per phase and "
-                     "histogram", "the run's own Rwp and goodness of fit"),
+                     "histogram", "the run's own Rwp and goodness of fit",
+                     "a constant-wavelength histogram's instrument, built by "
+                     "gsas2.to_instrument"),
             reports_at="both",
             matches=_matches_gsas2_gpx,
             read=gsas2.read_gsas2_gpx,
@@ -366,7 +368,10 @@ PROJECT_FORMATS: tuple[ProjectFormat, ...] = (
                      "LINE-12 user scattering lengths, read as isotopes",
                      "the run's own chi2 and per-phase R_Bragg",
                      "a constant-wavelength multi-pattern (NPATT) file's "
-                     "patterns, each built alone with dataset=N",
+                     "patterns, each built alone with dataset=N, or together "
+                     "by fullprof.to_joint_refinement",
+                     "the wavelengths, zero and Npr = 7 widths, read by "
+                     "fullprof.to_instrument",
                      "the data file it points at"),
             reports_at="build",
             matches=_matches_fullprof_pcr,

@@ -79,7 +79,7 @@ def test_a_twin_a_variable_drives_is_still_a_twin(how):
 
 @pytest.mark.parametrize("target, twin", [
     ("phases.0.lor_size", "vars.s"),
-    ("phases.0.atoms.0.biso", "phases.0.lor_size"),
+    ("phases.0.atoms.La.biso", "phases.0.lor_size"),
 ])
 def test_a_formula_with_no_finite_slope_at_the_start_does_not_stop_the_stage(target, twin):
     """``sqrt(s)`` at s = 0 has slope inf, and nan in every other column of its
@@ -245,7 +245,7 @@ def test_the_answer_says_which_widths_the_hold_kept_and_whose_values(twin_fit):
     assert "twin" not in (found.message + found.suggestion).lower()
     assert "the ones the fit started from" not in found.message
     assert "The held value is the one the fit started from" in found.message
-    assert "lab_calibrate" in found.suggestion
+    assert "instrument_calibrate" in found.suggestion
 
 
 def test_a_width_seeded_then_held_names_the_seed_and_not_an_earlier_stage():

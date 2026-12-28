@@ -1,10 +1,9 @@
 // @vitest-environment jsdom
 // The History tab (WP-2211, WP-2417): a branched tree's rows, oldest first, in
 // the Timeline by default and the Graph and Table views on request; Compare
-// hands the step's replayed curve up; Restore hands its values up as pending
-// edits, and a step with another model is refused with Make current offered;
-// the row's menu speaks the ruled words. That no click moves the layout is a
-// real browser's question (`tests/test_gui_history_browser.py`).
+// hands the step's replayed curve up; Restore makes the step current, whatever
+// its model; the row's menu speaks the ruled words. That no click moves the
+// layout is a real browser's question (`tests/test_gui_history_browser.py`).
 import { flushSync, mount, tick, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -33,7 +32,7 @@ const TURNS = [["n0000"], ["n0001", "n0002"], ["n0003"], ["n0004"]].map((steps) 
 const NO_AGENT = { mode: "approval", notice: null, waiting: [], held: {}, taken: null, attached: false,
                    agent: { state: "away", title: null }, notes: [], rows: [] };
 const diff = vi.fn(async (a: string, _b: string) => (a === "n0001"
-  ? { diff: { "phases.0.atoms.3.biso": [0.5, null], "phases.0.scale": [2, 1] } }
+  ? { diff: { "phases.0.atoms.O3.biso": [0.5, null], "phases.0.scale": [2, 1] } }
   : { diff: { "phases.0.scale": [2, 1], "phases.0.cell.a": [9.37, 9.38] } }));
 const checkout = vi.fn(async (_id: string) => ({}));
 const annotate = vi.fn(async (_id: string, _body: unknown) => ({}));
@@ -68,12 +67,11 @@ async function settle() {
 const text = (el: Element | null) => (el?.textContent ?? "").replace(/\s+/g, " ").trim();
 
 function open(props: Record<string, unknown> = {}) {
-  const calls = { compared: undefined as any, restored: null as any, moved: 0, said: [] as string[],
+  const calls = { compared: undefined as any, moved: 0, said: [] as string[],
                   movedArgs: [] as unknown[] };
   app = mount(History, { target: document.body, props: {
     head: "n0004", say: (_kind: string, l: string) => calls.said.push(l),
     oncompare: (c: any) => (calls.compared = c),
-    onrestore: (p: any) => (calls.restored = p),
     onmoved: (...args: unknown[]) => { calls.moved += 1; calls.movedArgs = args; },
     ...props,
   } });
@@ -112,8 +110,8 @@ describe("the History tab", () => {
     expect(rows[3].classList.contains("cur")).toBe(true);
     expect(text(rows[3])).toContain("current");
     expect(rows.map((r) => text(r.querySelector(".from")))).toEqual(["", "", "", "from n0002"]);
-    // the root offers neither verb; the head cannot be restored onto itself
-    expect([...rows[0].querySelectorAll("button:not(.pick)")]).toEqual([]);
+    // the root has no fit to compare; the head cannot be restored onto itself
+    expect([...rows[0].querySelectorAll("button:not(.pick)")].map((b) => text(b))).toEqual(["Restore"]);
     const restoreHead = [...rows[3].querySelectorAll("button")].find((b) => b.textContent === "Restore")!;
     expect(restoreHead.disabled).toBe(true);
     // nothing of an agent's before one is attached
@@ -204,35 +202,20 @@ describe("the History tab", () => {
     expect(calls.compared).toBeNull();
   });
 
-  it("loads a node's values as pending edits on Restore", async () => {
-    const calls = open();
-    await settle();
-    await openRun();
-    const row = document.querySelector('[data-node="n0002"]')!;
-    [...row.querySelectorAll("button")].find((b) => b.textContent === "Restore")!.click();
-    await settle();
-    expect(diff).toHaveBeenCalledWith("n0002", "n0004");
-    expect(calls.restored.values).toEqual({ "phases.0.scale": "2", "phases.0.cell.a": "9.37" });
-    expect(calls.said[0]).toMatch(/^# n0002's values loaded as 2 pending edits/);
-  });
-
-  it("refuses a node with another model and offers Make current", async () => {
+  it("goes back to a node on Restore, though its model has other parameters", async () => {
     const calls = open();
     await settle();
     await openRun();
     const row = document.querySelector('[data-node="n0001"]')!;
     [...row.querySelectorAll("button")].find((b) => b.textContent === "Restore")!.click();
     await settle();
-    expect(calls.restored).toBeNull();
-    const note = document.querySelector(".hnote")!;
-    expect(text(note)).toContain("phases.0.atoms.3.biso");
-    [...note.querySelectorAll("button")].find((b) => b.textContent === "Make current")!.click();
-    await settle();
+    expect(document.querySelector(".hnote")).toBeNull();
+    expect(diff).not.toHaveBeenCalled();
     expect(checkout).toHaveBeenCalledWith("n0001");
     expect(calls.said).toContain('ref.checkout("n0001")');
     expect(calls.moved).toBe(1);
     // the window's ⌘Z needs both ends, to mark the move a jump (`undo.ts`)
-    expect(calls.movedArgs).toEqual(["n0001", "n0004"]);
+    expect(calls.movedArgs).toEqual(["n0001", "n0004", ""]);
   });
 
   it("opens the node's menu on right-click, in plain words", async () => {
@@ -243,13 +226,13 @@ describe("the History tab", () => {
     row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 40, clientY: 40 }));
     await settle();
     const items = [...document.querySelectorAll('[role="menu"] [role^="menuitem"]')].map((el) => text(el));
-    expect(items).toEqual(["Compare values…", "Make current", "Branch from here…", "Name…", "Note…"]);
-    const current = [...document.querySelectorAll('[role="menu"] [role^="menuitem"]')][1];
-    expect(current.getAttribute("title")).toContain('ref.checkout("n0002")');
+    expect(items).toEqual(["Compare values…", "Branch from here…", "Name…", "Note…"]);
+    const branch = [...document.querySelectorAll('[role="menu"] [role^="menuitem"]')][1];
+    expect(branch.getAttribute("title")).toContain('ref.checkout("n0002")');
   });
 
   it("opens a row's details under it, and closes them on a second click", async () => {
-    const calls = open();
+    open();
     await settle();
     await openRun();
     const pane = () => document.querySelector('section[aria-label="Step details"]');
@@ -271,10 +254,7 @@ describe("the History tab", () => {
     await settle();
     expect(row.contains(pane())).toBe(true);
     // the verb a right-click hides is in the open here
-    [...pane()!.querySelectorAll("button")].find((b) => text(b) === "Make current")!.click();
-    await settle();
-    expect(checkout).toHaveBeenCalledWith("n0003");
-    expect(calls.moved).toBe(1);
+    expect([...pane()!.querySelectorAll("button")].map((b) => text(b))).toEqual(["Compare values…"]);
     row.click();
     await settle();
     expect(pane()).toBeNull();
@@ -288,7 +268,7 @@ describe("the History tab", () => {
     const saved = NODES[2];
     NODES[2] = { ...saved, label: "size and strain freed", n_diagnostics: 1,
                  diagnostics: [{ level: "warning", code: "FLOOR_HIT", message: "biso rests on its floor",
-                                 where: ["phases.0.atoms.1.biso"] }] } as any;
+                                 where: ["phases.0.atoms.O1.biso"] }] } as any;
     try {
       asTable();
       await settle();
@@ -296,7 +276,7 @@ describe("the History tab", () => {
       await settle();
       const pane = document.querySelector('section[aria-label="Step details"]')!;
       expect(text(pane)).toContain("size and strain freed");
-      expect(text(pane.querySelector(".dg"))).toBe("FLOOR_HIT biso rests on its floor phases.0.atoms.1.biso");
+      expect(text(pane.querySelector(".dg"))).toBe("FLOOR_HIT biso rests on its floor phases.0.atoms.O1.biso");
       expect(pane.querySelector(".code")!.getAttribute("data-level")).toBe("warning");
     } finally {
       NODES[2] = saved;
