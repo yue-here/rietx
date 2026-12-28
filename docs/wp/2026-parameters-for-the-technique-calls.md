@@ -76,10 +76,10 @@ gate's "every argument documented" half holds with no exceptions.
 
 Counts are the baseline's on 2026-12-28, 236 lines in all.
 
-- [x] Several patterns, and diagnostics over a batch (10 calls, 57 arguments)
-- [ ] Figures (9 calls, 65 arguments)
+- [x] Several patterns, and diagnostics over a batch (10 calls, 56 arguments)
+- [x] Figures (9 calls, 65 arguments)
 - [ ] Other programs' files (17 calls, 50 arguments)
-- [ ] Magnetic structure and distortion modes (8 calls, 61 arguments)
+- [ ] Magnetic structure and distortion modes (8 calls, 62 arguments)
 - [ ] The two calls on the everything-else pages (3 arguments)
 - [ ] The technique page cut in two if it passes `PAGE_CHAR_CAP`
 - [ ] The `scan` reader option's help agrees with what the readers do, held by a test
