@@ -1504,6 +1504,31 @@ ROWS: tuple[Row, ...] = (
         responds=("check the site's coordinates against the source before quoting an occupancy, "
                   'a density or a weight fraction, since the site now puts fewer atoms in the '
                   'cell')),
+    Row("CIF_SPECIES_NOT_IN_FORMULA", "code", tier=1, ambiguity=3, response="warning",
+        responds=("check the element of each atom named against the source before quoting an "
+                  "occupancy or a weight fraction: the calculated intensities use an element "
+                  "read off a label, and the file's own formula has no such element"),
+        evidence=("arithmetic on two statements of one file, a set membership with no "
+                  "tolerance (cif._doubtful_species): the element read off an atom label where "
+                  "the file has no type symbol, against the elements of "
+                  "_chemical_formula_sum. Silent where the file states a type symbol, and "
+                  "where the formula is absent, null, or not wholly element symbols with "
+                  "counts (cif._formula_elements; D and T count as H, and three capitals together "
+                  "have no one reading). The element is kept as read. It fired on none of 346 CIFs (COD and tests/data) whose elements "
+                  "came from labels, all 346 with a formula it could compare (2026-12-28)"),
+        grounds=("Which of the two is right depends on facts outside the file: a hydroxyl H "
+                 "labelled Ho1 is hydrogen, and a dopant the formula leaves out is the element "
+                 "read. So the reader reports the pair and picks neither (issue #752)")),
+    Row("CIF_SPECIES_UNREAD", "code", tier=1, ambiguity=3, response="warning",
+        responds=("name the element of each atom listed: no intensity can be calculated from "
+                  "the phase before that"),
+        evidence=("fires exactly where neither the X-ray form factor table nor the neutron "
+                  "scattering length table reads the species the reader kept "
+                  "(cif._names_no_scatterer), so every phase it names is refused when a "
+                  "pattern is calculated (model.forward._reraise_species_fault). The species is "
+                  "left as the file writes it"),
+        grounds=("What the atom is lies outside the file: Ow1 is a water oxygen to a reader, "
+                 "and M1 is any metal. No element is proposed (issue #752)")),
     Row("CIF_SPECIES_NORMALISED", "code", tier=1, ambiguity=1,
         evidence=('read the raise site at cif.py:1076-1085 and normalize_cif_species '
                   '(cif.py:131-160): fires exactly when an atom-type symbol in a sign-first '
@@ -1565,8 +1590,8 @@ ROWS: tuple[Row, ...] = (
         responds=("do not quote these values, whether a width, a cell or a scale: the data fix "
                   "only a combination of them; hold one known independently and refit"),
         evidence=("arithmetic: names the parameters sharing a direction the covariance build "
-                  "dropped under PINV_RCOND (tier 1), a set no FLAT_DIRECTION pair already "
-                  "holds, whose esds the solve left absent (WP-2219; "
+                  "dropped under PINV_RCOND (tier 1), unless they are one pair a FLAT_DIRECTION already "
+                  "names, alone or within a group, whose esds the solve left absent (WP-2219; "
                   "least_squares._guarded_covariance, staged.outcome_discarded_directions); "
                   "a parameter that is not estimable has no standard error (Searle 1971 p. 169; "
                   "R lm prints NA), where GSAS-II and TOPAS quote the truncated-SVD esd "
@@ -1726,14 +1751,15 @@ ROWS: tuple[Row, ...] = (
                   "row waits for a date")),
     Row("FLAT_DIRECTION", "code", tier=1, ambiguity=1,
         response="warning",
-        responds=("quote neither value, whether a cell, a width or a scale: the data fix only a "
-                  "combination of the two; hold one at an independently known value and refit"),
+        responds=("quote none of these values, whether a cell, a width or a scale: the data fix only "
+                  "combinations of them; hold one at an independently known value and refit"),
         evidence=("arithmetic: fires at |rho| >= staged.FLAT_DIRECTION_RHO, 1 - 5e-4, the "
                   "half-width of rho's three-decimal print (tier 1), so it claims only "
                   "'1.000 as printed'; read off the answer's covariance alone since WP-2004 "
                   "(settled by Claude 2026-12-25, checked blind): of 16 pairs flat in some stage "
                   "of five bundled standards, the two flat early only had finite esds at the "
-                  "answer (|rho| 0.996 and 0.998)")),
+                  "answer (|rho| 0.996 and 0.998). Pairs that share a parameter are one finding "
+                  "since WP-1460, on the terms of HIGH_CORRELATION's row")),
     Row("FLOOR_HIT", "code", tier=1, ambiguity=1,
         evidence=("arithmetic: the zero-floor half of staged.bound_findings (a scale or "
                   "width that cannot go negative, or W's clamp), tested as BOUND_HIT is; the "
@@ -2790,6 +2816,11 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic past a limit: fires when a pair of free parameters has |rho| above "
                   "plan.correlation_guard (CORRELATION_GUARD, 0.98), rho "
                   "from the covariance the esds come from; the paths and rho are in where and value. "
+                  "Pairs that share a parameter are one finding, a connected component of the pairs "
+                  "(WP-1460; the maintainer ruled 2026-11-17 that a group replaces its pairs), which "
+                  "adds no threshold, claims no single direction, and prints the smallest and largest "
+                  "|rho| between any two members; every pair's rho at the answer stays in "
+                  "Identifiability.correlation, None where a member has no esd (WP-1990). "
                   "Practice (docs/practice.md, Correlations): GSAS-II 5.8.4 lists pairs in its log, "
                   "TOPAS v9 gives the matrix and flags nothing, FullProf 8.20 writes the matrix on "
                   "request and its manual advises refining separately any pair above about 50 %; "
@@ -5215,7 +5246,8 @@ ROWS: tuple[Row, ...] = (
                   "applies that average, with a UserWarning. tests/test_site_multiplicity_kept.py::"
                   "test_an_edit_that_leaves_a_site_keeps_its_count, "
                   "::test_a_series_carries_a_collapsed_pair, ::test_a_joint_fit_keeps_the_split_too, "
-                  "::test_a_tensor_the_position_forbids_is_kept_as_fitted; simulated patterns of "
+                  "::test_a_tensor_the_position_forbids_is_kept_as_fitted, and for a rigid body's "
+                  "atom tests/test_landed_bodies.py; simulated patterns of "
                   "one structure")),
     Row("SITE_TWINS_KEPT", "code", tier=1, ambiguity=3,
         response="warning",
@@ -5789,6 +5821,18 @@ ROWS: tuple[Row, ...] = (
         response="warning",
         responds=("quote no width or calibration from a fit of the built bank as the file's "
                   "refinement: the named coefficients were held; free them and refit first")),
+    Row("TOPAS_CELL_VALUE_MISSING", "code", tier=1, ambiguity=3, response="warning",
+        responds=("supply each cell value named before a fit: an absent edge was built as a and "
+                  "an absent angle as 90 deg, and neither is in the file"),
+        evidence=("the one site, topas._cell_values_missing: a cell key the str does not state "
+                  "and symmetry.free_cell_names leaves free in the phase's own setting. "
+                  "Silent for a value the setting ties or fixes, which is no choice: one built off "
+                  "what the setting fixes (gamma of P63/mmc) is refused at first use. The value "
+                  "built is the one built before the code existed. What TOPAS does with an "
+                  "absent angle of a str was not run"),
+        grounds=("The value is a measurement the file leaves out, so nothing in the file "
+                 "settles it; the reader says which and what stands there (Rule 1, an input "
+                 "that leaves a choice open is surfaced; WP-1455)")),
     Row("TOPAS_VALUE_UNSETTLED", "code", tier=1, ambiguity=1, response="warning",
         evidence=('read the one site, topas.read_topas_inp, and the four causes it reports, '
                   'each a sentence quoting the statement and the number used: an existing_prm '
@@ -12526,15 +12570,22 @@ ROWS: tuple[Row, ...] = (
                   "shared columns plus the largest single pattern's own, since two patterns' "
                   "own columns never share a row, so the cut does not grow with the patterns "
                   "(statistics.error_columns, WP-1990: brucite's closing Jacobian repeated as "
-                  "1 to 50 patterns); an exact Jacobian makes it loose. "
+                  "1 to 50 patterns); a Pawley fit's intensities are exact columns and do not "
+                  "count (WP-1990, Windows x86-64, 2026-12-28, the closing Pawley solve of the eight "
+                  "comparison standards, development data: the triple reads 0.09x the cut on "
+                  "brucite, 0.40x on corundum, 0.11x on fluorite and 402x on zincite, and the "
+                  "next direction of any standard at least 8e5x; SRM 660c, FAP, NAC and the LaB6 "
+                  "capillary have nothing within 2e8x); an exact Jacobian makes it loose. "
                   "Firing side one family: the four round-robin standards (qarr, lab CuKa, "
                   "development data), with the exact identity 1/cos^2 = 1 + tan^2 as the truth"
                   "; WP-2017, 2026-12-26 (docs/wp/2017-batch/pass_20261226_summary.md, by Claude "
                   "at cb7c37db1; half and twice, a default fit with no closing stage; SRM 660c, "
                   "FAP, cpd-1a and 11-BM NAC, development data): no parameter row, evaluation "
                   "count or code changes. The correlations it masks were not compared"),
-        grounds=("WP-2050's measured margins: at the closing stage of brucite, corundum, "
-                 "zincite and fluorite the flat triple reads 0.004-0.47x the cut, brucite's "
+        grounds=("WP-2050's measured margins: at the closing stage of brucite, corundum "
+                 "and fluorite the flat triple reads 0.004-0.47x the cut (zincite's has since "
+                 "read 105-115x there, because W's difference step is wide for one narrow "
+                 "reflection, WP-1990), brucite's "
                  "zero-shift/displacement direction >= 31x, and SRM 660c, FAP, NAC and the "
                  "LaB6 capillary nothing within 1000x; a correlation whose value is rounding "
                  "is not shown to a user, and tests/test_suite_alarms.py asserts the "
@@ -14879,7 +14930,10 @@ ROWS: tuple[Row, ...] = (
         approved="2026-10-19"),
     Row("rietx.schemas.structure.RIGID_BODY_DRIFT_TOL", "constant", tier=1, value=1e-06,
         evidence=("numerical floor: roundoff drift measured at <= 1e-14 A, tolerance 1e-6 A "
-                  "(docstring); refusing at it protects against a hand-edited body atom")),
+                  "(docstring); refusing at it protects against a hand-edited body atom, and "
+                  "against a saved result of another template (ParameterTable.turn_bodies_onto, "
+                  "WP-2418: a pose read back from its own rows is within 1e-12 fractional, a "
+                  "template 5 % longer misses)")),
     Row("rietx.schemas.structure.RIGID_BODY_INVARIANCE_TOL", "constant", tier=1,
         evidence=("arithmetic on typed precision, as CIF_PRINTED_ROUNDING is: a coordinate "
                   "typed to 3 decimals in A is off by at most 0.5e-3 A per axis, so a point by "
@@ -17074,6 +17128,12 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: the value follows from the space group and a stated "
                   "number, so a source that gives another value contradicts one of the "
                   "two; names the comparison to make and does not say which is wrong")),
+    Row("CIF_SPECIES_NOT_IN_FORMULA.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("arithmetic: gives the assignment that restates each atom named, with the "
+                  "element left blank; conditional, since the element read may be right")),
+    Row("CIF_SPECIES_UNREAD.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("arithmetic: gives the assignment that restates each atom named, with the "
+                  "element left blank; proposes no element")),
     Row("CIF_OCCUPANCY_AVERAGED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("arithmetic: the composition and the density follow from the occupancies, "
                   "so the file's own formula or density tells the two readings apart; "
@@ -17219,7 +17279,8 @@ ROWS: tuple[Row, ...] = (
                   "through _left_out, export_loss.intensities_not_written, constraints_left_out and "
                   "flags_left_out)")),
     Row("FLAT_DIRECTION.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
-        evidence=("arithmetic: names holding one at a known value, and picks neither; "
+        evidence=("arithmetic: names holding one at a known value, and picks none; over a group "
+                  "(WP-1460) it says to hold another where the refit still reports a flat direction; "
                   "staging them apart went (WP-2004), since the finding is the answer's, where both are free. For the axial pair it names holding H/L or the tie instead: "
                   "the FCJ weight is symmetric in the two, so staging cannot say which is which. A pair "
                   "started equal stays equal (#2229: truth 0.05 and 0.01 from 0.03 and 0.03 ends "
@@ -17958,7 +18019,8 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: names the occupancy that keeps the fitted content on the "
                   "special position (occ x fitted / fresh multiplicity), only where it is at "
                   "most 1, and TWIN_COORD_TOL, read from the constant, as the distance that "
-                  "keeps the site split")),
+                  "keeps the site split; for an atom a rigid body places it names the same two "
+                  "numbers, and the origin the body needs there")),
     Row("SITE_TWINS_KEPT.suggestion", "suggestion", tier=1, ambiguity=1, value=2,
         evidence=("arithmetic: names the special-position occupancy each reading implies "
                   "(occ for one atom off its position, occ x before/after for a split pair) "
@@ -18086,6 +18148,9 @@ ROWS: tuple[Row, ...] = (
                   "refines against the file: a larger space where the coefficients "
                   "outnumber the file's refined names, the same size in other parameters "
                   "otherwise; ranks nothing")),
+    Row("TOPAS_CELL_VALUE_MISSING.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("arithmetic: names the two places a missing cell value can be stated, the "
+                  "file and the structure, with the value left blank; proposes none")),
     Row("TOPAS_VALUE_UNSETTLED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=('names two ways to settle it: a TOPAS run, which writes the value after '
                   'each equation the message quotes, and the value as a number in place of '
@@ -18162,9 +18227,8 @@ ROWS: tuple[Row, ...] = (
                   "after the data are added, since GSAS keeps all but the texture with a "
                   "histogram and refines a texture against one; names no value")),
     Row("rietx.refine._dedup_high_correlations.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
-        evidence=("arithmetic: hands on the suggestion of the strongest hit on a pair, "
-                  "FLAT_DIRECTION's own (tiered on its row) or none for HIGH_CORRELATION; adds no "
-                  "advice")),
+        evidence=("arithmetic: hands on the suggestion of the strongest hit on a pair or group, "
+                  "which HIGH_CORRELATION, the one code it reads, never has; adds no advice")),
 )
 
 #: The names allowed at ``unaudited``, sorted.  Written once at the open

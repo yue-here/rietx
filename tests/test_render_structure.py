@@ -262,7 +262,7 @@ def test_the_committed_scene_corpus_is_current():
         rewrite = _corpus(payloads)
         where = _drift(json.loads(_dump(rewrite)), committed)
     if where:
-        FIXTURE.write_text(_dump(rewrite), encoding="utf-8")
+        FIXTURE.write_text(_dump(rewrite), encoding="utf-8", newline="\n")
         raise AssertionError(
             f"{FIXTURE.relative_to(DATA.parent.parent)} was stale at {where}, and has "
             "been rewritten; commit it, and run `npm --prefix gui test` (the vitest "

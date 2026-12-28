@@ -315,6 +315,14 @@ class AnisoU(_InheritsDeclaredDefaults):
 class PreferredOrientation(_InheritsDeclaredDefaults):
     """Single-axis March-Dollase preferred-orientation correction (Dollase 1986).
 
+    Attributes
+    ----------
+    axis
+        The direction the grains align along, as the whole-number hkl of a plane
+        whose normal it is.
+
+    Notes
+    -----
     Multiplies each reflection's intensity by the March factor averaged over
     the reflection's symmetry orbit; ``axis`` is the crystallographic direction
     of preferred alignment given as **integer hkl indices** (a reciprocal-
@@ -589,6 +597,28 @@ BISO_SEED = 0.5
 class Atom(_InheritsDeclaredDefaults):
     """One site in the asymmetric unit.
 
+    Attributes
+    ----------
+    label
+        The site's label, such as ``O1``. It names the atom in every parameter path.
+    species
+        The element or ion whose scattering factor the site takes, such as ``La`` or
+        ``Fe3+``.
+    aniso
+        Anisotropic displacement, as U components in Å². While it is set, ``biso``
+        has no effect. ``None`` leaves the atom isotropic.
+    moment
+        The magnetic moment, along the crystal axes in μ_B. It needs
+        ``Phase.magnetic_symmetry``. ``None`` is no moment.
+    disorder_assembly
+        The cluster of disordered sites this one belongs to, as a CIF names it. A
+        picture reads it and a fit does not. ``None`` is an ordered site.
+    disorder_group
+        The alternative within the cluster. Sites of different groups in one cluster
+        are never occupied together. ``None`` is an ordered site.
+
+    Notes
+    -----
     Displacement is isotropic (``biso``) unless ``aniso`` is set, which is an
     opt-in *per atom*: a structure may mix isotropic and anisotropic sites.
     When ``aniso`` is present it alone drives the Debye-Waller factor and
@@ -1014,6 +1044,11 @@ class BodyOrigin(Base):
     x: Parameter
     y: Parameter
     z: Parameter
+    # ``(start, body)`` where a fit wrote this body: the origin its site
+    # symmetry was read at, and where the fit left it
+    # (``crystallography.twins.keep_body_sites``, WP-2418).  Private for
+    # ``AnisoU._landed_at``'s reason
+    _began_at: tuple[tuple[float, float, float], tuple] | None = PrivateAttr(default=None)
 
     def values(self) -> tuple[float, float, float]:
         return (self.x.value, self.y.value, self.z.value)
@@ -2120,7 +2155,78 @@ def label_segment_fault(label: str) -> str | None:
 
 
 class Phase(_InheritsDeclaredDefaults):
-    """A crystalline phase: symmetry, cell, atoms, scale, sample broadening."""
+    """A crystalline phase: symmetry, cell, atoms, scale, sample broadening.
+
+    Attributes
+    ----------
+    name
+        The phase's label in results, plots and exported files.
+    space_group
+        A Hermann-Mauguin symbol such as ``F m -3 m``, or the group's number as
+        text. Beside ``symmetry_operations`` it is a label.
+    symmetry_operations
+        The operations as ``x,y,z`` triplets, for a group that no symbol names in
+        this cell. ``None`` takes them from ``space_group``.
+    cell
+        The lattice parameters.
+    atoms
+        The atoms of the asymmetric unit. At least one is needed. A Le Bail or
+        Pawley fit does not use them.
+    intensities
+        Where the reflection intensities come from in a Rietveld fit. ``structure``
+        computes them from the atoms, ``pawley`` refines one per reflection, and
+        ``extracted`` holds the values in ``extracted_intensities``.
+    extracted_intensities
+        The held |F|² values of an ``extracted`` phase, from an earlier extraction.
+        ``None`` for the other two choices.
+    preferred_orientation
+        The March-Dollase correction for preferred orientation about one axis.
+        ``None`` applies none.
+    texture
+        The spherical-harmonics correction for preferred orientation. ``None``
+        applies none, and a phase takes one of the two corrections at most.
+    microstrain
+        Stephens' strain broadening that depends on hkl. It replaces ``lor_strain``.
+        ``None`` applies none.
+    particle_radius_um
+        The particle radius in µm, from a micrograph or a size analysis, for
+        Brindley's microabsorption correction to the weight fractions. It is not the
+        crystallite size. ``None`` applies no correction.
+    formula_units
+        Formula units per cell, for a solid solution whose occupancies do not reduce
+        to whole numbers. ``None`` lets rietx work it out from the occupancies.
+    propagation_vector
+        A commensurate propagation vector k as three fractions, such as ``('1/2',
+        '0', '0')``. It adds satellite reflections at H ± k. A Le Bail or Pawley fit
+        gives them intensity, and a Rietveld fit computes none there. ``None`` adds
+        none.
+    magnetic_symmetry
+        The magnetic space group. Atoms can carry a moment only where it is set.
+        ``None`` is a phase with no magnetic scattering.
+    restraints
+        Soft restraints on this phase's bond lengths, angles and parameter values.
+        They act in a Rietveld fit alone.
+    rigid_bodies
+        Groups of this phase's atoms that move as one unit. Empty means every atom
+        refines by itself.
+    floating_origin
+        What fixes the origin along a polar axis, where the whole structure can
+        slide without changing the pattern. ``hold`` holds one coordinate,
+        ``centroid`` restrains the centre of the sites, and ``None`` does nothing.
+    distortion_modes
+        The structure stated as its parent plus the amplitudes of symmetry-adapted
+        modes, which refine in place of the coordinates they move. ``None`` refines
+        the coordinates.
+    peak_equations
+        Terms you write for this phase's peak widths, positions or intensities
+        ([Peak equations](data.md#peak-equations)). Empty adds none.
+    tables
+        Tables of one variable that the phase's peak equations call by name, as in
+        ``G(two_theta)``. They are fixed data.
+    parent_cell
+        The cell stated as the parent's cell plus the strains the group allows,
+        which refine in place of ``cell``. ``None`` refines the cell.
+    """
 
     _declared_optional: ClassVar[dict] = {"extinction": _declared_extinction}
 
@@ -2226,6 +2332,12 @@ class Phase(_InheritsDeclaredDefaults):
     # known.  Private, so no document stores it: a dump made before that warns
     # (``Structure._dump_phases``).  ``None`` on every other phase.
     _own_width: Any = PrivateAttr(default=None)
+    # Old label to new of every atom an edit renames.  The GUI states its typed
+    # names, which may change the species too.  Where it is ``None``,
+    # ``Refinement.edit`` fills it on its own copy from the atoms
+    # (``crystallography.twins.state_renames``).  It sets it back once the edit
+    # is taken, and it is private, so no document stores it (WP-2140).
+    _atoms_renamed: dict[str, str] | None = PrivateAttr(default=None)
     # WP-1343.  The **magnetic** component's own extra Lorentzian broadening,
     # in the same deg-2θ units and under the same two laws as the pair above:
     # ``magnetic_lor_size`` as 1/cosθ (Scherrer, with the magnetic coherence
@@ -2958,6 +3070,22 @@ _LINEAR_PHASE_PATH = re.compile(r"^phases\.(\d+)(?=\.|$)")
 class Structure(Base):
     """The phases refined against one pattern.  The list may be empty.
 
+    Attributes
+    ----------
+    phases
+        The phases, in the order their paths count them (``phases.0``,
+        ``phases.1``). Empty is allowed, for peak finding and indexing, but a
+        refinement needs one.
+    schema_version
+        The version of the stored form this structure was written in. rietx fills it
+        in.
+    restraints
+        Soft restraints that may join several phases: a weighted sum of parameters,
+        or a formula. One inside a single phase goes in that phase's own
+        ``restraints``.
+
+    Notes
+    -----
     A declared cell (``structure.phases[i].cell.a.value``, in Å) rather than
     a fitted one — read a phase's refined cell off the *result*'s
     ``parameters`` rows or ``Refinement.parameters()``, never here.

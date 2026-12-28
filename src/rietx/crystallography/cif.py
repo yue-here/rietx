@@ -393,6 +393,112 @@ def _label_species(label: str) -> tuple[str, str | None]:
     return element, "the element its atom site label starts with"
 
 
+def _names_no_scatterer(species: str) -> bool:
+    """True where neither scattering table reads ``species``, so that no fit of
+    either radiation can use the atom."""
+    from .neutron import b_coh
+    from .scattering import normalize_species
+
+    for lookup in (normalize_species, b_coh):
+        try:
+            lookup(species)
+        except KeyError:
+            continue
+        return False
+    return True
+
+
+def _formula_elements(formula: str) -> frozenset[str] | None:
+    """The elements of a ``_chemical_formula_sum``, or None where it is not
+    wholly element symbols with counts.
+
+    ``D`` and ``T`` count as H.  Two capitals together in a word without lower
+    case give every reading that is made of elements: ``AL2`` is Al, and
+    ``CO2`` is C, O and Co.  Three together (``CUSO4``) have no one reading and
+    give None.
+    """
+    def known(symbol: str) -> bool:
+        return symbol in ("D", "T") or gemmi.Element(symbol).atomic_number > 0
+
+    found: set[str] = set()
+    for word in formula.split():
+        if word.islower():          # a formula in lower case: "cu o2"
+            word = word.capitalize()
+        if (re.search(r"[A-Z]{3}", word)
+                or not re.fullmatch(r"(?:[A-Z][a-z]?(?:\d+(?:\.\d*)?|\.\d+)?)+", word)):
+            return None
+        for token in re.findall(r"[A-Z][a-z]|[A-Z]{2}(?![a-z])|[A-Z]", word):
+            readings = [list(token) if token.isupper() else [token]]
+            if len(token) == 2 and word.isupper():
+                readings.append([token.capitalize()])
+            real = [s for symbols in readings if all(map(known, symbols)) for s in symbols]
+            if not real:
+                return None
+            found.update(real)
+    return frozenset("H" if s in ("D", "T") else s for s in found) or None
+
+
+def _doubtful_species(path: str, block, atoms: list[Atom], from_label: set[str]
+                      ) -> list[Diagnostic]:
+    """What the reader could not settle about the atoms' elements, each fact in
+    one warning (issue #752).
+
+    ``CIF_SPECIES_UNREAD`` lists the atoms no element was read for.
+    ``CIF_SPECIES_NOT_IN_FORMULA`` lists those of ``from_label``, whose element
+    came from the atom label, where the file's own formula has no such element.
+    """
+    from .dispersion import normalize_element
+
+    def fixes(found) -> str:
+        """Four assignments in full, then the index alone: a mineral file can
+        name sixty such atoms."""
+        spelt = [f'structure.phases[0].atoms[{k}].species = "<element>"'
+                 for k in list(found)[:4]]
+        rest = ", ".join(f"atoms[{k}]" for k in list(found)[4:])
+        return "; ".join([*spelt, *([f"and the same for {rest}"] if rest else [])])
+
+    def where(found) -> list[str]:
+        return [f"{_atom_paths.base(0, atoms, k)}.species" for k in found]
+
+    out: list[Diagnostic] = []
+    unread = [k for k, a in enumerate(atoms) if _names_no_scatterer(a.species)]
+    if unread:
+        named = ", ".join(
+            repr(atoms[k].label) + ("" if atoms[k].species == atoms[k].label
+                                    else f" (species {atoms[k].species!r})")
+            for k in unread)
+        out.append(Diagnostic(
+            level="warning", code="CIF_SPECIES_UNREAD", where=where(unread),
+            message=f"{path}: no element could be read for {named}.",
+            suggestion=f"Name each element before a fit: {fixes(unread)}"))
+    formula = " ".join(gemmi.cif.as_string(
+        block.find_value("_chemical_formula_sum")
+        or block.find_value("_chemical_formula.sum") or "?").split())
+    elements = _formula_elements(formula)
+    if elements is None:
+        return out
+    foreign: dict[int, str] = {}
+    for k, atom in enumerate(atoms):
+        if atom.label not in from_label:
+            continue
+        try:
+            element = normalize_element(atom.species)
+        except KeyError:            # unread, or a form only the neutron table reads
+            continue
+        if element not in elements:
+            foreign[k] = element
+    if foreign:
+        named = ", ".join(f"{atoms[k].label!r} was read as {element}"
+                          for k, element in foreign.items())
+        out.append(Diagnostic(
+            level="warning", code="CIF_SPECIES_NOT_IN_FORMULA", where=where(foreign),
+            message=(f"{path}: the file's formula {formula!r} does not have every "
+                     f"element read from its atom labels: {named}."),
+            suggestion=("If an atom is another element, name it before a fit: "
+                        + fixes(foreign))))
+    return out
+
+
 def species_spelling_hint(species: str) -> str:
     """A refusal-message suffix naming the spelling that would resolve, or ``""``.
 
@@ -2470,7 +2576,11 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
     failing at the first stage compile.  Pass ``diagnostics=`` a list to
     record what changed: each species the rewritten forms came to appends one
     ``CIF_SPECIES_NORMALISED`` diagnostic naming the forms, with
-    ``where`` carrying every affected atom path.
+    ``where`` carrying every affected atom path.  An atom whose element could
+    not be read keeps its label as its species, and one ``CIF_SPECIES_UNREAD``
+    (warning) lists them all.  An element read off a label that the file's
+    ``_chemical_formula_sum`` does not have is kept, with
+    ``CIF_SPECIES_NOT_IN_FORMULA`` (warning).
 
     A **modulated structure** is read as its average, and ``diagnostics`` says so
     with ``IMPORT_CORRECTION_NOT_CARRIED`` (warning).  A site that exists over a
@@ -2745,6 +2855,7 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
     cell = small.cell
     atoms: list[Atom] = []
     rewrites: dict[str, tuple[str, str, list[str]]] = {}
+    from_label: set[str] = set()
     # CIF tags are case-insensitive, so the gate that spares an ordered file its
     # second parse is too
     disorder = (_disorder_columns(source)
@@ -2783,6 +2894,7 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
         else:
             raw = written.get(site.label, site.label)
             species, note = _label_species(raw)
+            from_label.add(site.label)
         if note is not None:
             rewrites.setdefault(raw, (species, note, []))[2].append(site.label)
         # an occupancy the file leaves out, or writes as a null ('?' or
@@ -3006,6 +3118,7 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
                          f"{canonical!r} ({note})."),
                 where=[f"{_atom_paths.base(0, atoms, index[label])}.species"
                        for label in labels if label in index]))
+        diagnostics.extend(_doubtful_species(path, source, atoms, from_label))
         diagnostics.extend(snap_diagnostics(
             sg, [(a.label, (a.x.value, a.y.value, a.z.value)) for a in atoms],
             source=path, prefix="phases.0"))

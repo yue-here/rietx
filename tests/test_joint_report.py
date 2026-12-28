@@ -1530,7 +1530,7 @@ def test_the_reader_list_holds_every_function_annotated_for_a_result():
     from rietx.viz import html, plots
 
     #: the first counts every pattern's rows; the other two write the joint
-    #: solve's own matrix, which spans the patterns and which each view carries whole
+    #: solve's own matrix, which spans the patterns; each view carries its own block of it
     joint_too = {"diagnostics_summary", "correlation_table_csv",
                  "write_correlation_table"}
     found = set()

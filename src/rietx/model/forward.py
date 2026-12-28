@@ -6404,8 +6404,8 @@ class DerivativeBases:
         return out
 
 
-def _reraise_species_fault(phase, disp, lams, exc, *, neutron=False):
-    """Name the phase, atom and label behind a species lookup that failed.
+def _reraise_species_fault(phase, disp, lams, exc, *, neutron=False, later=()):
+    """Name the phase, atom and label behind each species lookup that failed.
 
     ``species`` is validated when the model *compiles*, not when the object is
     built (``docs/docs/reference/data.md`` § Atom): the scattering lookups are the
@@ -6419,7 +6419,9 @@ def _reraise_species_fault(phase, disp, lams, exc, *, neutron=False):
 
     So this re-walks the atoms **in whichever table the compile actually
     consulted**, to find the one it choked on, and re-raises naming the index,
-    label and species.  That table is decided by the source, exactly as
+    label and species, of that atom first and then of every other no table
+    reads (#752).  ``later`` is the phases the compile had not reached, each with
+    its own ``disp``.  That table is decided by the source, exactly as
     ``compile_phase_sites`` decides it: a ``neutron_cw`` source resolves bound
     coherent scattering lengths (``neutron.b_coh``, keyed by nuclide), and every
     other source resolves X-ray form factors (``resolve_dispersion`` then
@@ -6472,40 +6474,55 @@ def _reraise_species_fault(phase, disp, lams, exc, *, neutron=False):
     table with full confidence, which is worse than the anonymous ``KeyError``
     it replaced.
     """
-    def _name_atom(index, atom, atom_exc):
-        # ``str(KeyError(...))`` re-quotes its arg; take the message itself
-        reason = atom_exc.args[0] if atom_exc.args else str(atom_exc)
-        hint = "" if neutron else species_spelling_hint(atom.species)
-        raise ValueError(
-            f"phase {phase.name!r} atom {index} ({atom.label!r}): "
-            f"{reason}{hint}") from exc
+    def _passes(disp):
+        """The compile's lookups over one phase, in its order."""
+        if neutron:
+            # The parse pass, then the table pass — compile_phase_sites' own
+            # two, in its order.  b_coh does both in one call, which is why the
+            # lookup pass alone is not enough: it would refuse a
+            # parseable-but-untabulated species before the parse pass had
+            # reached a later unreadable label.
+            return [neutron_normalize_species, neutron_b_coh]
+        # X-ray: the dispersion pass first (all atoms), then the form-factor
+        # pass (all atoms) — matching compile_model's two passes, so the atoms
+        # named are the ones the compile actually choked on and in the table it
+        # choked in.
+        lines = [] if disp is None else [
+            lambda species, lam=lam: resolve_dispersion([species], lam, disp.overrides)
+            for lam in lams]
+        return [*lines, normalize_species]
 
-    def _walk(check):
-        """One full pass of ``check`` over the atoms, naming the first to fail."""
-        for index, atom in enumerate(phase.atoms):
-            try:
-                check(atom.species)
-            except (KeyError, ValueError) as atom_exc:
-                _name_atom(index, atom, atom_exc)
+    def _faults(phase, disp):
+        """``(error, atom, reason)`` of each atom a lookup stops at, the one the
+        compile choked on first."""
+        found: dict[int, tuple[Exception, str, str]] = {}
+        for check in _passes(disp):
+            for index, atom in enumerate(phase.atoms):
+                if index in found:
+                    continue
+                try:
+                    check(atom.species)
+                except (KeyError, ValueError) as atom_exc:
+                    # ``str(KeyError(...))`` re-quotes its arg; take the message itself
+                    reason = atom_exc.args[0] if atom_exc.args else str(atom_exc)
+                    hint = "" if neutron else species_spelling_hint(atom.species)
+                    found[index] = (atom_exc, f"atom {index} ({atom.label!r})",
+                                    f"{reason}{hint}")
+        return list(found.values())
 
-    if neutron:
-        # The parse pass, then the table pass — compile_phase_sites' own two,
-        # in its order.  b_coh does both in one call, which is why the lookup
-        # pass alone is not enough: it would refuse a parseable-but-untabulated
-        # species before the parse pass had reached a later unreadable label.
-        _walk(neutron_normalize_species)
-        _walk(neutron_b_coh)
+    found = _faults(phase, disp)
+    if not found:
         raise exc
-
-    # X-ray: the dispersion pass first (all atoms), then the form-factor pass
-    # (all atoms) — matching compile_model's two passes, so the atom named is
-    # the one the compile actually choked on and in the table it choked in.
-    if disp is not None:
-        for lam in lams:
-            _walk(lambda species, lam=lam: resolve_dispersion(
-                [species], lam, disp.overrides))
-    _walk(normalize_species)
-    raise exc
+    # A species no table reads (a KeyError) is the caller's to restate, so every
+    # one is listed, in later phases too.  A ValueError is about the wavelength
+    # and can hold for every atom, so the first says it.
+    said = [(phase, found[:1])]
+    if isinstance(found[0][0], KeyError):
+        said = [(p, [fault for fault in faults if isinstance(fault[0], KeyError)])
+                for p, faults in [(phase, found), *((p, _faults(p, d)) for p, d in later)]]
+    raise ValueError("; ".join(
+        f"phase {p.name!r} " + "; ".join(f"{atom}: {reason}" for _, atom, reason in faults)
+        for p, faults in said if faults)) from exc
 
 
 # ----------------------------------------------------------------------
@@ -7452,7 +7469,10 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
                 phase, None if lines_anom is None else lines_anom[0], neutron=neutron,
                 ops=None if orbit_split is None else orbit_split[ip])
         except (KeyError, ValueError) as exc:
-            _reraise_species_fault(phase, phase_disp, lams, exc, neutron=neutron)
+            _reraise_species_fault(
+                phase, phase_disp, lams, exc, neutron=neutron,
+                later=[(structure.phases[k], disp if pmodes[k] == "rietveld" else None)
+                       for k in range(ip + 1, len(structure.phases))])
         line_sites = None
         if lines_anom is not None and any(f is not lines_anom[0] for f in lines_anom):
             line_sites = tuple(

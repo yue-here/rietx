@@ -129,6 +129,27 @@ def fit(self, data, *, ..., telemetry=None, ...):
     """
 ```
 
+## An Attributes section under each model
+
+A pydantic model or a dataclass on the same pages says what its fields mean in a
+numpy-style **Attributes** section of its class docstring, as scipy's
+`OptimizeResult` does. `help(obj)` prints it, and the manual draws it as a list
+under the fields. The rules for a Parameters section hold for it, with these
+differences.
+
+- An entry says how to read the value: its unit, and what `None` or an empty
+  value means. Check both against the code that writes the field.
+- A field that `src/rietx/help.py` describes takes no entry. The page draws its
+  title, its unit and a link. `FIELD_PATHS` and `FIELD_ARMS` in
+  `docs/reference_pages.py` say which model sits at which parameter path, or
+  belongs to which arm of help.py.
+- The text goes in neither `Field(description=…)` nor a string under the field.
+  `help()` shows neither, and the first changes the JSON schema.
+- **The gate** is the same test file's. Every name an entry gives is a field,
+  no entry restates help.py, and every field is described or has a line in
+  `docs/undescribed_fields.py`. That set only shrinks: write the entry, delete
+  the line and lower the cap in one commit.
+
 ## A heuristic needs its tier
 
 Every decision rietx makes on its own has a row in `src/rietx/_audit.py`,

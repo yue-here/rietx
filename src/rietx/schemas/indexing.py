@@ -2094,6 +2094,55 @@ def _candidate_label(c: CellCandidate) -> str:
 class IndexingResult(Base):
     """What :func:`rietx.index_pattern` returns: a list of candidates, with no ``.cell`` or ``.best``.
 
+    Attributes
+    ----------
+    candidates
+        The cells found, best first, each with its grade and its evidence. Empty
+        where none was found, or where the lines were too poor to search.
+    engines_run
+        The search methods that ran. A cell that several of them found has better
+        support.
+    systems_searched
+        The crystal systems at least one method searched.
+    search_complete
+        By crystal system, ``True`` where every method finished its search. Under
+        ``False``, finding no cell there proves nothing.
+    engine_stats
+        Counts from each method, named ``method.counter``, such as how many trial
+        cells it tested.
+    fom_panel_disagrees
+        ``True`` where the figures of merit put different cells first. Every
+        candidate is then graded ``low``.
+    quality
+        What the line list itself allows: how many lines are usable, and how precise
+        their positions are.
+    validated
+        ``True`` where a pattern was given, so the leading cells were also fitted to
+        it. Without one, no cell is graded above ``medium``.
+    wavelength
+        The wavelength the lines were read at, in Å.
+    n_usable_lines
+        The number of lines good enough to search with.
+    provenance
+        The rietx version, the time and every search setting.
+    preset
+        The preset that set the time limit, such as ``quick``. ``custom`` means your
+        own limit did, and ``None`` is a result from before presets.
+    formula
+        The chemical formula you gave, which each candidate's formula units per cell
+        were worked out from. It does not narrow the search. ``None`` where you gave
+        none.
+    temperature
+        The temperature in K for the atomic volumes used with ``formula``. ``None``
+        without a formula.
+    thresholds_version
+        The version of the rules behind the grades. Grades compare only between
+        results that share it.
+    diagnostics
+        Findings about the whole run, such as a search that ran out of time.
+
+    Notes
+    -----
     **The founding rule is enforced by the type.**  There is no ``.cell``, no
     ``.best`` and no ``.solution`` attribute; :attr:`candidates` is always a list,
     and the only singleton accessor is :meth:`best_or_none`, which returns a cell

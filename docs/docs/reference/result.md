@@ -244,7 +244,7 @@ It is computed when the fit runs, from the final Jacobian, an N × P array that 
 | Field | Is |
 |---|---|
 | `CorrelationPair.path_a`, `CorrelationPair.path_b` | the two dot-paths |
-| `CorrelationPair.rho` | their signed correlation, from the final Jacobian the `HIGH_CORRELATION` check read, so the two always agree |
+| `CorrelationPair.rho` | their signed correlation, from the final Jacobian the `HIGH_CORRELATION` check read. A pair of a parameter with no esd is left out |
 | `SoftMode.eigenvalue` | an eigenvalue of ĴᵀĴ with every column normalised to unit length, so it is dimensionless; for a single pair with correlation ρ it is 1 − \|ρ\|, and 0 is exact degeneracy |
 | `SoftMode.loadings` | dot-path → component of the unit eigenvector, kept above 0.1 and signed so the largest is positive |
 | `ExchangeRow.held` | the held parameter's dot-path |
@@ -381,9 +381,9 @@ A code names a view only where a fit firing it was drawn and the finding could b
 The codes are an open vocabulary on purpose, so a new correction ships with the diagnostic that states what it changed.
 Read them before the statistics, every time.
 
-A pair that stays correlated through a plan's stages gives one `HIGH_CORRELATION` finding, with the worst |ρ| kept and every stage it fired in named in the message.
-`FLAT_DIRECTION` is read off the answer alone, since it says not to quote the pair.
-`RefinementResult.diagnostics` keeps every finding.
+Correlated pairs that share a parameter give one `HIGH_CORRELATION` finding, whose `where` names every parameter in the group.
+Parameters that stay correlated through a plan's stages give one finding, with the worst |ρ| kept and every stage it fired in named in the message.
+`FLAT_DIRECTION` is read off the answer alone, since it says not to quote the parameters.
 A printed result shows at most ten `HIGH_CORRELATION` rows, worst first, and at most ten `FLAT_DIRECTION` rows.
 Past each cap one line gives the count left out and points at `RefinementResult.diagnostics`, which keeps every row.
 

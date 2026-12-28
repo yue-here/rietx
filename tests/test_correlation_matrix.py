@@ -12,6 +12,7 @@ pays for.
 from __future__ import annotations
 
 import csv
+import itertools
 
 import numpy as np
 import pytest
@@ -102,6 +103,10 @@ def test_a_result_that_carries_no_matrix_is_refused_by_name():
     # a joint fit carries its matrix (ruled on #1475), so the refusal does not
     # offer one as a reason
     assert "joint" not in str(refused.value)
+    # every other way a result comes to carry none (reference/exports.md)
+    for case in ("fewer than two free parameters", "could not be computed,",
+                 "a history step", "rietx.replay", "stored before"):
+        assert case in str(refused.value), case
 
 
 def test_a_refused_export_leaves_the_earlier_file(tmp_path):
@@ -230,7 +235,8 @@ def test_a_one_stage_fits_high_correlation_rows_are_its_entries():
     high = [d for d in result.diagnostics if d.code == "HIGH_CORRELATION"]
     assert high
     for d in high:
-        assert c.rho(*d.where) == d.value
+        rho = [c.rho(a, b) for a, b in itertools.combinations(d.where, 2)]
+        assert max(rho, key=abs) == d.value
 
 
 @pytest.mark.xdist_group("correlation-lab6")

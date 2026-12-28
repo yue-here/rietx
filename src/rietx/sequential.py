@@ -209,6 +209,9 @@ from .crystallography.symmetry import resolve_group, site_stabilizer_indices, si
 from .crystallography.twins import (
     _fixed_by_symmetry,
     atom_moves,
+    body_partners,
+    body_sites_kept,
+    carry_body_sites,
     carry_restraints,
     constraints_followed_message,
     keep_landed_tensors,
@@ -237,6 +240,7 @@ from .refine import (
     _VERSION,
     Refinement,
     _check_declaration,
+    _counts_follow_bodies,
     _declared_wavelengths,
     _empty_match_findings,
     _extract_reflections,
@@ -274,6 +278,7 @@ from .schemas.structure import (
     MOMENT_FLOOR_MU_B,
     Atom,
     Phase,
+    RigidBody,
     Structure,
     repeated_labels,
 )
@@ -834,8 +839,11 @@ def _counts_carried(split: Mapping[str, tuple], source: Structure,
     sites = {path: _site_of(phase, atom) for ip, phase in enumerate(structure.phases)
              for path, atom in zip(_atom_paths.bases(ip, phase.atoms), phase.atoms,
                                    strict=True)}
-    return {path: (ops, here) for was, (ops, at) in split.items()
-            if (here := sites.get(path := renumber_path(was, atoms))) is not None
+    moved = _counts_follow_bodies(
+        {path: kept for was, kept in split.items()
+         if (path := renumber_path(was, atoms)) is not None}, source, structure, _HELD_TOL)
+    return {path: (ops, here) for path, (ops, at) in moved.items()
+            if (here := sites.get(path)) is not None
             and here[4:] == at[4:]
             and max(abs(a - b) for a, b in zip(here[:4], at[:4], strict=True)) <= _HELD_TOL}
 
@@ -859,6 +867,27 @@ def _counts_began(ref: Refinement, declared: Structure) -> dict[str, tuple]:
             if kept.get(path) == len(ops[0]):
                 a = phase.atoms[j]
                 out[path] = (a.x.value, a.y.value, a.z.value)
+    return out
+
+
+def _bodies_began(ref: Refinement, declared: Structure) -> dict[tuple[int, int], RigidBody]:
+    """``declared``'s pose of each body ``ref`` starts from on a symmetry element
+    the declaration has it off, for the root of this pattern's history."""
+    landed = body_sites_kept(ref.structure)
+    out = {}
+    for (i, b), (io, bo) in (body_partners(declared, ref.structure) if landed else {}).items():
+        phase, was = ref.structure.phases[i], declared.phases[io]
+        body, before = phase.rigid_bodies[b], was.rigid_bodies[bo]
+        if (f"phases.{i}.rigid_bodies.{b}.origin" not in landed
+                or body.atoms != before.atoms):
+            continue
+        sg = resolve_group(phase.space_group, phase.symmetry_operations)
+        at, stated = ({a.label: (a.x.value, a.y.value, a.z.value) for a in p.atoms}
+                      for p in (phase, was))
+        if any(set(site_stabilizer_indices(sg, y)) < set(site_stabilizer_indices(sg, x))
+               for x, y in [(body.origin.values(), before.origin.values()),
+                            *((at[lab], stated[lab]) for lab in body.atoms)]):
+            out[i, b] = before
     return out
 
 
@@ -2898,6 +2927,7 @@ class SequentialRefinement:
             displaced = _carry_into(structure, instrument, previous, self.carry,
                                     opened)
             keep_landed_tensors(structure)
+            carry_body_sites(previous[0], structure, _HELD_TOL)
         if prepare is not None:
             # the images are judged against the warm start, so a site the
             # previous fit landed on a mirror is not blamed on the hook
@@ -2906,12 +2936,14 @@ class SequentialRefinement:
             _refuse_duplicate_names(
                 structure, f"pattern {index} ({label!r}), after prepare")
             # the hook edits a copy of the declared structure, whose restraints
-            # still name its atoms as declared (WP-2140); the message names
+            # still name its atoms as declared (WP-2140), at the warm values, so
+            # it is compared with those: an atom it renamed is otherwise
+            # unchanged.  The message names
             # no pattern, so a hook that does this to every pattern warns once
             # and then the checks a list changed in place skipped, as
             # ``Refinement.edit`` runs them, so a broken hook is named here
             try:
-                structure, dropped, followed = carry_restraints(self.structure, structure)
+                structure, dropped, followed = carry_restraints(warm, structure)
                 structure._check_atom_references()
                 moved = restraint_images_moved(warm, structure)
                 if moved:
@@ -2932,6 +2964,7 @@ class SequentialRefinement:
         if previous is not None and previous_split:
             ref._answer_split = _counts_carried(previous_split, previous[0], ref.structure)
             ref._sites_began = _counts_began(ref, self.structure)
+        ref._bodies_began = _bodies_began(ref, self.structure)
         # in the atom numbering ``ref`` was built with, as its table reads it
         moves = numbering_moves(self.structure, ref.structure)
         ref._opened_limits = {new: lim for p, lim in opened.items()

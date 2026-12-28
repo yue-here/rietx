@@ -1,9 +1,9 @@
 # WP-1990 — the correlation matrix reaches the result
 
-Milestone: unscheduled · Status: 🔄 2026-12-28 — the matrix is on the result and can be written to a file (PR #1475, merged 2026-12-28), and a history step gives its fit's esds, findings and files (PRs #2590 and #2615); a Pawley fit's matrix and four smaller tasks are left
+Milestone: unscheduled · Status: 🔄 2026-12-28 — the matrix is on the result and can be written to a file (PR #1475, merged 2026-12-28), and a history step gives its fit's esds, findings and files (PRs #2590 and #2615); a Pawley fit's matrix gives no ρ where the data determine none, zincite's width columns excepted (PR #2680). The strain-surface band and zincite's width columns are left
 Track: Render what the fit already knows
 Depends on: 1318 soft (the strain-surface band only, issue #1624)
-Priority: P3 2026-12-28 — the matrix has landed; what is left is a ρ printed as a number where nothing measured it, in cases the manual already names, and a band on one figure
+Priority: P3 2026-12-28 — the matrix has landed and gives no ρ where nothing measured it, bar one lab standard's three width parameters; that and a band on one figure are left
 
 ## Goal
 
@@ -155,7 +155,7 @@ disagree.
   past ten pairs.
   *2026-12-28:* that row went with its code (WP-2004). The `HIGH_CORRELATION` row of
   `references/diagnostics.md` names the field and its `None` now.
-- [ ] **A Pawley fit's matrix, resolved.** It is the solver's own today: `measure_screens`
+- [x] **A Pawley fit's matrix, resolved.** It is the solver's own today: `measure_screens`
   (`strategy/staged.py`) skips `resolved_correlation` where `outcome.n_aux` is set. Resolve
   it on the full Jacobian with its intensity columns. In the same change, blank the pairs
   inside one discarded direction. Show brucite's `HIGH_CORRELATION` rows before and after,
@@ -163,20 +163,38 @@ disagree.
   (`report/magnetic.py`) finds a pair of moments by both esds being absent in
   `top_correlations`, and gives their determined quadrature sum. So that report has to keep
   its pair, and not every pair with two absent esds may be blanked. How is Mike's call.
-- [ ] **ρ is `None` where its parameter's esd is withheld**: a cell put back after the last
+  *Done 2026-12-28.* The solve reads it against its own whole matrix (`LSQOutcome.resolved`). A pair with
+  no esd on one side is `None` on the result (`staged.quoted_correlation`). A pair holding a moment
+  keeps its number until Mike rules.
+- [x] **ρ is `None` where its parameter's esd is withheld**: a cell put back after the last
   solve (`StageResult.cell_reset`), and a Stephens coefficient whose esd a floor sets
   (`STEPHENS_ESD_UNAVAILABLE`). Both keep a number today, and `CorrelationMatrix`'s docstring
   and `reference/exports.md` say so. Settled in round 5 of PR #1475 under Design Rule 4: a
   person who reads the CSV never sees the manual's caveat. Show the `HIGH_CORRELATION` rows
   before and after.
-- [ ] **The export's refusal names every case.** `io.exporters._correlation_of` lists fewer than
+  *Done 2026-12-28*, in single, joint and reopened fits (`staged.answer_correlation`).
+- [x] **The export's refusal names every case.** `io.exporters._correlation_of` lists fewer than
   two free parameters, no correlation formed, and `rietx.replay`. A reopened step whose esds
   do not match the recorded ones has no matrix either. A clause such as "or a history step
   whose esds could not be computed again" covers it, there and in `reference/exports.md`.
-- [ ] **A comment in `tests/test_joint_report.py`**, above `joint_too`, says that each view
+  *Done 2026-12-28.*
+- [x] **A comment in `tests/test_joint_report.py`**, above `joint_too`, says that each view
   carries the joint matrix "whole". It carries its own block.
+  *Done 2026-12-28.*
 - [ ] **The confidence band on the strain surface** (§ Inherited, issue #1624 item 2), on
   `rx.viz.plot_strain_surface`. Its two conditions are met: PR #1620 and the field have landed.
+
+- [ ] **Zincite's flat width triple reads as resolved** (from WP-1460). The Gaussian size, the Gaussian strain
+  and W are exactly degenerate (1/cos²θ = 1 + tan²θ). At zincite's closing stage their eigenvalue is 115 times
+  the cut of `statistics.resolved_correlation`, so each one's ρ against the other 18 parameters prints as a
+  number. `FLAT_DIRECTION` names the three all the same. The cause is W's difference step (§ Handover log,
+  2026-12-28). Three ways to fix it: an exact width column, a smaller step for W, or a cut that reads each
+  column's own error. The first two move fitted numbers. PR #2397 built the first, and Yue closed it unmerged.
+  `test_the_closing_stage_names_the_flat_width_triple_unresolved[zincite]` is a non-strict xfail: remove
+  the mark with the fix.
+- [ ] **Two moments that both have no esd keep a ρ.** Mike's call (#1075): the report on moments finds such a
+  pair by its row in `top_correlations`. If it read the covariance instead, the pair could be `None` like
+  any other. The question is drafted, not posted (§ Handover log, 2026-12-28).
 
 ## Acceptance
 
@@ -193,6 +211,102 @@ disagree.
 - Issue #992.
 
 ## Handover log
+
+- **2026-12-28 (second session)** — the correlation table now leaves a cell blank where nothing was measured.
+  A Pawley fit was the main gap. Its table held numbers that rounding set: on brucite one of them read −0.61,
+  −0.48 or +0.28, from starting cells that differ by one part in 10¹³. Those cells are blank now, and every number that stays agrees
+  between the three starts. No refined value and no esd changes. One gap is left, on
+  the zincite standard, and its cause is known.
+
+  On branch `wp1990-matrix-follow-ups`, PR #2680 (ghostshift runner, unattended). It is built on PR #2676 (WP-1460).
+
+  *Done.*
+  - **A withheld esd takes its ρ with it.** `staged.answer_correlation` is the one reading for single, joint
+    and reopened fits. It blanks a cell put back after the last solve and a Stephens coefficient whose
+    esd a floor sets.
+  - **A Pawley fit is resolved against its intensities.** The solve does it, because only the solve holds the
+    intensity columns, and it reuses the covariance's eigendecomposition. A blocked joint fit takes the
+    Schur form at the second cut (`blocked.resolved_inverse`), and a rigid body's turn carries it. The cut counts the parameters alone.
+    An intensity's column is exact, so it carries no difference error.
+  - **A parameter with no esd has no ρ** in the matrix and in `top_correlations`
+    (`staged.quoted_correlation`). The guards still read the number, so `FLAT_DIRECTION` goes on naming an exact pair.
+  - The export's refusal, `reference/exports.md` and the comment in `test_joint_report.py` say what is true.
+
+  *Measured* (Windows x86-64, `[dev]`, Python 3.12, against `4559eaf39a`).
+
+  | Fit | ρ before | ρ after |
+  |---|---|---|
+  | Stephens dof 3 at the floor, single / joint | 8 of 8 / 13 of 13 pairs a number, up to 0.060 | none |
+  | cell put back after the last solve, single / joint | 2 of 2 / 4 of 4, up to 0.0045 | none |
+  | brucite, Pawley, 3 starts | 0 of 153 pairs `None`; one pair moves by 0.89 | 45 `None`; none moves by over 3.3e-4 |
+  | brucite twice, joint Pawley, dense against blocked layout | differ by up to 0.49 | by up to 2.1e-4; 104 `None` |
+  | two identical phases' scales | +1.000, with no esd on either | `None` |
+
+  - `HIGH_CORRELATION` and `FLAT_DIRECTION` name the same sets in every one of these. On brucite under Pawley
+    the zero shift against the displacement moves from 0.99857 to 0.99858.
+  - Every value, esd and Rwp is equal to the last digit on brucite, zincite, fluorite, corundum and both
+    large-cell Pawley fits.
+  - **Time.** The largest Pawley fit in the tests (H-Nb₂O₅, 528 intensities) takes 13 to 20 s on this loaded
+    machine, and the new reading takes 0.001 s of it. In the blocked joint fit it is 0.05 s of 10 s.
+    An extinction screen on PbSO4 forms 271 of them: 0.03 s, in 393 s against 386 s before, one run each.
+
+  *Zincite, the cause.* W is 0.0065 deg², so its difference step is 6.5e-9 deg². The fitted U is negative, and
+  the reflection at 139.3° keeps a Gaussian variance of only 2.4e-5 deg². The slope of √ changes over that
+  step, so W's column is off by 7e-5 where the cut assumes 1e-6. The eigenvalue falls with W's step alone:
+  115 times the cut as shipped, 25 at 3e-9, 2.8 at 1e-9, 0.31 at 3e-10. A different mechanism from the tasks
+  here, and its two direct fixes move fitted numbers, so it is a task.
+
+  *The margin of the cut under Pawley.* On the closing solve of the eight comparison standards the flat triple
+  reads 0.09 times the cut on brucite, 0.40 on corundum, 0.11 on fluorite and 402 on zincite. The next
+  direction of any standard is over 8e5 times. FAP, NAC, SRM 660c and the LaB6 capillary have no flat direction.
+
+  *Review* (`/code-review high --fix`), three findings, all taken. The blocked layout judged a flat direction
+  through a shared column by a larger eigenvalue than the dense layout, so it kept numbers the dense one
+  blanked. A failed eigensolver handed back the unresolved matrix without a word, and it now raises. A rigid
+  body beside a Pawley phase dropped the reading when its commit turned the body.
+
+  *After the first CI run.* Linux read a turned ρ 6e-5 from the value the test expects. The turn used the solver's
+  own esds, and those hold the unresolved direction, whose size rounding sets. A 1e-14 nudge to the Jacobian
+  gives the same on Windows, in five cases of eleven. The solve now hands over the esds that go with its resolved
+  matrix (`least_squares.ResolvedTable`, `statistics.resolved_table`), and the turn uses them. The test asserts 1e-9
+  over five nudges, and fails on the old turn. No fit without both a turned rigid body and a Pawley phase is
+  touched. `test_a_member_pair_keeps_the_full_matrix_value` had its flat direction at the covariance's own cut, so
+  a nudge could turn it red. It now stands a hundred times clear. The other unparametrized tests of the file hold under twelve
+  nudged runs. The files that read the matrix, on Python 3.11: 814 passed.
+
+  *Calls settled by Claude*, each checked blind with the pick withheld; all four picks agree.
+  - The cut counts the parameters alone, on the arithmetic above. The alternative counts the intensities too.
+  - A pair that shares a discarded direction is `None` on the result while the guards keep the number, on this
+    WP's non-goal of leaving what `HIGH_CORRELATION` fires on. The alternative blanks it for the guards too.
+    `FLAT_DIRECTION` would then give way to `COVARIANCE_DIRECTION_DISCARDED` or not as rounding decides.
+  - A pair holding a moment is left as it was, because the magnetic path is Mike's.
+  - Zincite is filed and not fixed, on Rule 5. The alternative raises the cut for one standard.
+
+  *Proposal, not built* (from the blind check). `FLAT_DIRECTION` and `HIGH_CORRELATION` still print a signed ρ
+  for a pair with no esd, and for two identical phases' scales the sign is wrong (+1.000). The row could name
+  the two and print no number.
+
+  *Generality* (the `generality-review` judge). On its first reading it called two of three items weak, and both were reworked.
+  - `FD_COLUMN_ERROR`, value unchanged, now used on Pawley fits: **holds**. "A Pawley intensity's column is written
+    exactly, so it adds no difference error and n rightly leaves it out." No new reading by the maintainer:
+    "the value is unchanged and carries his date".
+  - `quoted_correlation`: **holds**, "for everything except pairs with a magnetic moment", on which it gives no verdict.
+  - `answer_correlation`: **holds**. "ρ is built from the same variance the package already refuses to quote, and no
+    new line is drawn." It notes that how far a Stephens ρ moves as the floor is lowered is not measured.
+
+  *Tests* (Windows x86-64, `[dev]`, Python 3.12, other suites on the machine). Fast selection at `ea17a6ab07`: 28423
+  passed, 655 skipped, 30 xfailed. Main then brought PR #2675 only, which touches CI files, planning files and
+  `test_workflow_hooks.py`. The workflow, docs, manual, portability and audit files on that merge: 421 passed,
+  2 skipped. Slow rows on it, 26 files and `eval_report_agent` that read the matrix, a Pawley fit or a covariance: 158 passed, 13 skipped,
+  4 xfailed. The nine fast tests this branch adds take 0.5 s together, and one slow test is added.
+  `tests.reader_output` exits 0.
+
+  *Gotchas.* A cold read of `top_correlations` finds no pair of a parameter without an esd, bar one with a moment.
+  A consumer that looks for a degenerate pair there reads `FLAT_DIRECTION` or the covariance instead.
+
+  *Next.* 1. Mike's answer on moment pairs decides whether the exception goes. 2. Zincite's width column is best
+  taken with WP-1955's record of PR #2397 open, since a fix there moves fitted numbers and needs Yue.
+  3. The strain-surface band waits on Yue's eye.
 
 - **2026-12-28** — the correlation matrix is on `main` (PR #1475 by mustachefeeling, merged as
   `6bf2962559`). A finished fit now carries how strongly each pair of its refined parameters moved
