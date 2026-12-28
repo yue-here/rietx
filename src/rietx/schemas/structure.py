@@ -827,7 +827,7 @@ class LinearRestraint(Base):
     is any dot-path in the model tree a fit's table holds, including another
     phase's, a ``vars.<name>`` or an instrument parameter.
 
-    ``label`` names the row in the report, for a reader; nothing reads it.
+    ``label`` names the row in the messages about it; no fit reads it.
     ``occupancies`` maps each occupancy path the coefficients were computed
     from to its value then
     (:func:`rietx.model.restraints.elemental_ratio_restraint` fills it).  The
@@ -915,7 +915,7 @@ class ExpressionRestraint(Base):
     mistake is TOPAS's convention: its ``penalty = expr;`` adds ``expr``
     itself to χ², while this row is **squared**, so TOPAS's
     ``penalty = ((a - 7.3)/0.002)^2;`` is ``expression="a"``, ``target=7.3``,
-    ``sigma=0.002``.  ``label`` names the row for a reader; nothing reads it.
+    ``sigma=0.002``.  ``label`` names the row in the messages about it; no fit reads it.
 
     A fit refuses, before any stage, a name that is no variable and no path
     of the model, and a formula whose value or slope is not finite where the

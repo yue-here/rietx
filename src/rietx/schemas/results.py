@@ -444,6 +444,17 @@ class DataSupportShell(Base):
     :attr:`DataSupport.n_effective_observations`, and the ratio of the two
     counts is the shell's mean fraction: 1 where every reflection stands
     alone, falling as overlap sets in.
+
+    Attributes
+    ----------
+    d_res_low, d_res_high
+        The largest and the smallest d of the reflections in the shell, in Å.
+    n_unique_reflections
+        The number of measured reflections in the shell.
+    n_effective_observations
+        What those reflections are worth as separate observations once overlap is
+        counted. It equals ``n_unique_reflections`` where every one of them stands
+        alone.
     """
 
     d_res_low: float
@@ -529,6 +540,31 @@ class DataSupport(Base):
     (300)/(221)) lowers it however sharp the peaks are.  It names no single
     d and cuts no data: which shells a solve or an extraction should trust is
     the reader's call.  ``None`` where ``n_effective_observations`` is.
+
+    Attributes
+    ----------
+    n_unique_reflections
+        The number of reflections measured, over all phases. A reflection counts
+        once, whichever emission lines show it. It counts where a fitted channel
+        holds the top of its peak.
+    n_effective_observations
+        The same count, with overlapping reflections worth less than one each.
+        ``None`` where no reflection was measured.
+    n_structural_parameters
+        The number of free parameters that set an atom's position, occupancy,
+        displacement or moment. Cell, scale, profile and background parameters are
+        not counted.
+    observations_per_parameter
+        ``n_unique_reflections`` over ``n_structural_parameters``. ``None`` where no
+        structural parameter was free.
+    effective_observations_per_parameter
+        ``n_effective_observations`` over ``n_structural_parameters``. McCusker et
+        al. (1999) ask for at least 3, and prefer 5. ``None`` where no structural
+        parameter was free or no reflection was measured.
+    shells
+        The two counts by range of d, the largest d first. Each shell holds about
+        the same number of reflections. ``None`` where ``n_effective_observations``
+        is.
     """
 
     n_unique_reflections: int
@@ -547,6 +583,13 @@ class CorrelationPair(Base):
     (WP-2050, :func:`~rietx.optimize.statistics.resolved_correlation`).  It is
     the matrix the ``HIGH_CORRELATION`` guard read, less the pairs of
     a parameter with no esd (:class:`CorrelationMatrix`); the list is ordered worst first.
+
+    Attributes
+    ----------
+    path_a, path_b
+        The dot-paths of the two parameters.
+    rho
+        The correlation between them, from -1 to 1.
     """
 
     path_a: str
@@ -598,6 +641,16 @@ class CorrelationMatrix(Base):
     ``parameters`` are.  A pair with another pattern's own row, and the
     ``where`` of any diagnostic that keeps the ``pattern.<h>.`` spelling, is
     looked up on the joint result's matrix, not the view's.
+
+    Attributes
+    ----------
+    paths
+        The dot-paths of the free parameters, in the order of the matrix's rows.
+    lower
+        The correlations from -1 to 1, as the matrix's lower triangle with its
+        diagonal, one row after another. ``rho()`` reads one pair and ``matrix()``
+        gives the whole array. ``None`` marks a pair that the data does not
+        determine, such as a parameter with no esd beside any other.
     """
 
     paths: list[str]
@@ -672,6 +725,17 @@ class SoftMode(Base):
     whatever their eigenvalues, softest first, so every mode left out is
     stiffer than the last one here.  Near 0 the named parameters trade freely,
     and their separate esds are not independent.
+
+    Attributes
+    ----------
+    eigenvalue
+        How firmly the data holds this combination of parameters. It has no unit. 0
+        means the data does not hold it at all. For two parameters alone it is 1
+        less the size of their correlation.
+    loadings
+        The parameters in the combination and the weight of each, by dot-path. The
+        signs say which move together and which move against each other. A weight
+        below 0.1 in size is left out.
     """
 
     eigenvalue: float
@@ -695,8 +759,20 @@ class ExchangeRow(Base):
     ``partners`` are the scale-free loadings of the held column's
     least-squares reconstruction in the free span (|loading| ≥ 0.05 kept,
     signed): the paths whose fitted values absorb the held parameter's
-    signature, magnitudes read as the share of the held column's norm each
-    partner supplies.
+    signature, magnitudes in units of the held column's norm.  Correlated
+    partners cancel, so one can pass 1.
+
+    Attributes
+    ----------
+    held
+        The dot-path of the parameter that was held.
+    r2
+        How much of its effect on the pattern the free parameters can imitate, from
+        0 to 1. Near 1, freeing it would hardly improve the fit.
+    partners
+        The free parameters that would imitate it, by dot-path, and how much of its
+        effect each supplies. A value can be larger than 1 where two partners work
+        against each other. A value below 0.05 in size is left out.
     """
 
     held: str
@@ -768,6 +844,41 @@ class Identifiability(Base):
     whole matrix (WP-1990), and a view carries its block over its own and the
     shared rows.  ``exchangeability`` stays empty on a joint fit: not measured,
     the same reading as ``None``.
+
+    Attributes
+    ----------
+    background_absorption
+        For each free scale, occupancy and displacement parameter, how much of its
+        effect the free background could imitate, from 0 to 1, by dot-path. A
+        declared broad hump counts as background. Empty where the background or all
+        of those parameters were held.
+    extra_peak_absorption
+        The same share for the declared sharp peaks. Empty where no parameter of
+        such a peak was free.
+    roughness_absorption
+        How much of each surface roughness parameter the displacement parameters
+        could imitate, and the other way round, from 0 to 1. The part that the scale
+        and the background take is removed first. Empty where either kind was not
+        free.
+    top_correlations
+        The five pairs of parameters with the largest correlations, the largest
+        first. Empty where fewer than two parameters were free or the fit gave no
+        covariance, and for a history step whose esds could not all be worked out
+        again.
+    soft_modes
+        The three combinations of parameters that the data holds least firmly, the
+        softest first. Empty where fewer than two free parameters change the
+        pattern, where the fit gave no covariance, and for a history step whose esds
+        could not all be worked out again.
+    exchangeability
+        One row for each zero, sample offset, cell, scale, Biso or profile width
+        parameter that was held, saying what could stand in for it. Empty where none
+        was held, where fewer than two parameters were free, for a joint fit, and
+        for a history step whose esds could not all be worked out again.
+    correlation
+        The whole matrix that ``top_correlations`` is taken from. ``None`` where
+        fewer than two parameters were free or the fit gave no covariance, and for a
+        history step whose esds could not all be worked out again.
     """
 
     background_absorption: dict[str, float] = Field(default_factory=dict)
@@ -1049,6 +1160,17 @@ class MicroabsorptionCorrection(Base):
     modelled; the solid average is the conservative choice).  ``wavelength``
     is the primary emission line the attenuation was evaluated at — µ ∝ λ³
     makes the Kα₂ difference sub-percent in µ and smaller still in τ.
+
+    Attributes
+    ----------
+    method
+        The expression used, Brindley's for spherical particles.
+    wavelength
+        The wavelength the attenuation was looked up at, the primary emission
+        line's, in Å.
+    mu_mean_cm
+        The mean linear attenuation coefficient of the solid mixture, weighted by
+        volume, in 1/cm. Pores between the particles are not counted.
     """
 
     method: Literal["brindley_sphere"] = "brindley_sphere"
@@ -1093,6 +1215,49 @@ class AbsorptionCorrection(Base):
     delivered as a fraction of the best it could have.  A specimen-preparation
     number no fit statistic can express, since a badly chosen thickness costs
     counting statistics and not accuracy.
+
+    Attributes
+    ----------
+    method
+        The expression used. ``rouse_cylinder`` is a capillary, and the other two
+        are a flat plate in reflection and in transmission.
+    mu_r
+        µ times a length, with no unit. The length is the radius of a capillary or
+        the thickness of a flat plate. 0 where the value could not be estimated, and
+        for a plate in transmission with no thickness given.
+    mu_r_source
+        ``estimated`` where rietx worked ``mu_r`` out from the composition, the
+        packing and the length, or tried to. ``given`` everywhere else, a plate in
+        transmission with no thickness included.
+    wavelength
+        The wavelength of the primary emission line, in Å.
+    equivalent_delta_biso
+        How much a Biso refined without the correction is off, in Å². Add it to that
+        Biso. It can be negative for a flat plate, and there the true size of the
+        error is at least this much. 0 where nothing was applied, and for a flat
+        plate with fewer than two reflections in range.
+    skipped
+        Why ``mu_r`` could not be estimated. The fit then took no account of µ,
+        though a plate in transmission keeps the factor for its tilt. ``None`` where
+        nothing was skipped.
+    out_of_range
+        ``True`` where a capillary's µR is past the range the expression was fitted
+        for. The correction is applied all the same. Always ``False`` for a flat
+        plate.
+    unabsorbed_fraction
+        The part of a flat plate's correction that a free scale and a free Biso
+        cannot imitate, from 0 to 1. The larger it is, the less
+        ``equivalent_delta_biso`` says. ``None`` for a capillary, where a scale and
+        a Biso imitate all of it. Also ``None`` for a plate in reflection whose
+        thickness could not be estimated, and where no reflection is in range.
+    identifiable_fraction
+        The same share for a small change in µ times the thickness. A small value
+        means the pattern could not refine the thickness. ``None`` where
+        ``unabsorbed_fraction`` is.
+    intensity_fraction_of_optimal
+        The intensity a plate in transmission gives, as a fraction of what the best
+        thickness gives. The best is ``mu_r`` = 1. ``None`` for the other two
+        methods. A 0 beside a ``mu_r`` of 0 means that the thickness is not known.
     """
 
     method: Literal["rouse_cylinder", "flat_plate_reflection",
@@ -1103,8 +1268,8 @@ class AbsorptionCorrection(Base):
     equivalent_delta_biso: float         # Å², bias incurred by omitting this
     #: set when the dimensionless product was requested but could not be
     #: estimated (absorption edge in the tabulation interval, element outside
-    #: the compilation, energy outside 2-120 keV) — the correction was then not
-    #: applied
+    #: the compilation, energy outside 2-120 keV) — µ was then not applied, and
+    #: a plate in transmission keeps its sec θ factor
     skipped: str | None = None
     #: set when µR exceeds the Rouse fit's stated range; the value was still
     #: used, since refusing outright would silently drop real absorption.
@@ -1287,6 +1452,20 @@ class PhaseAgreement(Base):
     channel lies within half its FWHM of the centre of its primary line
     (:func:`~rietx.optimize.statistics.primary_line_measured`), so one centred
     past the end of the range or inside an excluded region is left out.
+
+    Attributes
+    ----------
+    name
+        The name of the phase.
+    r_bragg
+        R_Bragg, on the integrated intensities, as a fraction. 0.05 is 5 %. ``None``
+        where no reflection entered or the observed intensities add up to zero.
+    r_f
+        R_F, the same for the structure factor amplitudes, as a fraction. ``None``
+        where ``r_bragg`` is.
+    n_reflections
+        How many reflections entered both sums. A reflection enters where a fitted
+        channel holds the top of its peak on the primary line.
     """
 
     name: str                          # matches Phase.name / the ticks key
@@ -1310,6 +1489,20 @@ class PhaseTexture(Base):
     Written by ``refine._phase_texture``, one row per phase that carries a
     texture block in Rietveld mode.  Empty otherwise, and empty for a joint
     fit, which does not compute the indices per pattern.
+
+    Attributes
+    ----------
+    name
+        The name of the phase.
+    texture_index
+        The texture index J. 1 is a powder with no preferred orientation, and a
+        larger value is a stronger texture. The specimen's own J is at least this.
+    min_p_reflections
+        The smallest intensity factor that the texture gives any of the phase's
+        reflections. 1 leaves an intensity as it is.
+    min_p_sphere
+        The smallest such factor over all directions, the reflections included. A
+        negative value is not physical, and ``TEXTURE_NOT_POSITIVE`` reports it.
     """
 
     name: str                         # matches Phase.name
@@ -1337,6 +1530,41 @@ class RestraintRow(Base):
     formula's value.  A planarity restraint gives one row per atom: its
     signed distance to the plane (target 0), ``atoms`` listing that atom first
     and then the rest of the plane in restraint order.
+
+    Attributes
+    ----------
+    phase_index
+        The phase's place in ``Structure.phases``, counted from 0. ``None`` for
+        ``linear`` and ``expression``, which belong to no single phase.
+    kind
+        The kind of restraint. ``tether`` is an upper limit on a distance and
+        ``anti_bump`` a lower one.
+    atoms
+        The labels of the atoms, in the restraint's order. In a ``planarity`` row
+        the atom that the row is about comes first. A result saved before schema
+        0.64 gives places in the phase's atom list. ``None`` for ``value``,
+        ``linear`` and ``expression``.
+    path
+        The restrained parameter's dot-path for ``value``. For ``linear`` and
+        ``expression`` it is ``restraints.<index>``, the place in
+        ``Structure.restraints``. ``None`` for the other kinds.
+    computed
+        What the model gives at the end of the fit. It is in Å for a distance or a
+        distance from a plane, and in degrees for an angle or a torsion. The other
+        kinds have the unit of the parameter or formula.
+    target
+        What the restraint asks for, in the same unit. It is the limit for
+        ``tether`` and ``anti_bump``, and 0 for ``planarity``.
+    sigma
+        The restraint's own σ, in the same unit.
+    weight
+        The restraint's own weight.
+    deviation
+        ``computed`` less ``target``. It is 0 for a ``tether`` or an ``anti_bump``
+        inside its limit. For a torsion it is taken the short way round, from -180
+        to 180.
+    deviation_over_sigma
+        ``deviation`` over ``sigma``. ``weight`` does not enter.
     """
 
     phase_index: int | None = None
@@ -1366,6 +1594,21 @@ class RestraintReport(Base):
     ``weight_scale · restraint_chi2``.  The deviations themselves are reported
     unscaled because "is this restraint satisfied?" is a question about the
     geometry, and c_w is a choice about how hard to insist on the answer.
+
+    Attributes
+    ----------
+    rows
+        One row per restraint. A planarity restraint gives one row for each of its
+        atoms.
+    restraint_chi2
+        The sum of ``weight`` times the square of ``deviation_over_sigma`` over the
+        rows. It is not part of the fit's χ² or Rwp.
+    n_restraints
+        The number of rows, so a planarity restraint counts once for each of its
+        atoms.
+    weight_scale
+        The factor that the last stage put on all the restraints. The fit minimised
+        ``restraint_chi2`` times this, added to the pattern's own sum.
     """
 
     rows: list[RestraintRow]
@@ -1609,6 +1852,21 @@ class CellVolume(Base):
     nothing the volume depends on was refined, or where a source measured
     nothing, and ``stderr_diagonal`` the number with the refined parameters'
     correlations dropped.
+
+    Attributes
+    ----------
+    phase_index
+        The phase's place in ``Structure.phases``, counted from 0.
+    volume
+        The volume of the unit cell, in Å³.
+    stderr
+        Its esd, in Å³, with the correlations between the cell parameters taken into
+        account. ``None`` where the fit gave no covariance, where no cell parameter
+        of the phase was refined, and where one it depends on has no esd.
+    stderr_diagonal
+        The esd with those correlations left out, in Å³. ``None`` where ``stderr``
+        is. Also ``None`` where only a combination of the cell parameters was
+        measured.
     """
 
     phase_index: int
@@ -1640,6 +1898,32 @@ class CellMassCalibration(Base):
     its table, ready to fit beside other phases in a mixture of unknown
     composition, where its weight fraction is then measured.  The constant
     has no physical meaning and belongs to that table.
+
+    Attributes
+    ----------
+    phase
+        The name of the phase that was calibrated.
+    standard
+        The name of the phase of known structure it was weighed against.
+    weight_ratio
+        The weighed amount of ``phase`` over the weighed amount of ``standard``.
+    cell_mass
+        The calibrated mass of the phase's unit cell, in g/mol. It makes weight
+        fractions come out right with this table of intensities. It is not the mass
+        of the atoms.
+    stderr
+        The esd of ``cell_mass`` from the fit, in g/mol. It leaves out the error of
+        the weighing. ``None`` where the fit gave no covariance, and where a
+        quantity it depends on has no esd.
+    scale, scale_standard
+        The refined scales of ``phase`` and of ``standard``.
+    zmv_standard
+        The standard's cell mass times its cell volume, in g/mol·Å³.
+    cell_volume
+        The volume of the unit cell of ``phase``, in Å³.
+    calibrated_phase
+        A copy of the phase that carries the calibrated mass. Use it in a fit of
+        another mixture to get the phase's weight fraction.
     """
 
     phase: str
@@ -2637,6 +2921,21 @@ class Radiation(Base):
     ``wavelengths`` are the refined values when a wavelength was freed, which
     is why a calibrated λ names no anode: only lines equal to a radiation
     table entry to the last digit do.
+
+    Attributes
+    ----------
+    kind
+        ``xray_cw`` and ``neutron_cw`` are X-rays and neutrons of fixed wavelength.
+        ``neutron_tof`` is a time-of-flight bank.
+    wavelengths
+        The wavelength of each emission line at the end of the fit, in Å, the
+        primary line first. Empty for a time-of-flight bank.
+    dispersion
+        The f′ and f″ used, in electrons. There is one list per phase, holding one
+        entry per emission line, and an entry gives ``(f′, f″)`` by species. A
+        phase's list is empty where no anomalous scattering was used, and the whole
+        field is empty for a time-of-flight bank. ``None`` in a result saved before
+        the field existed.
     """
 
     #: ``Source.kind`` of the pattern: ``"xray_cw"``, ``"neutron_cw"`` or
@@ -2665,6 +2964,19 @@ class LowAngleResidual(Base):
     channels, so what is left there is the background's, or signal the model
     does not hold.  A high ratio has several causes: air scatter, a beam-stop
     tail, a real diffuse component.  Nothing here says which.
+
+    Attributes
+    ----------
+    first_reflection
+        The 2θ of the lowest reflection that the data can see, in degrees.
+    below
+        The upper end of the region read, in degrees 2θ. It is ``first_reflection``
+        less two FWHM of the instrument's peak there.
+    n_channels
+        The number of fitted channels below it. With only a few, the ratio is noisy.
+    chi2_ratio
+        The mean of (Δ/σ)² over those channels, divided by the reduced χ² of the
+        whole fit. Near 1, this region fits about as well as the rest.
     """
 
     #: 2θ in degrees of the lowest reflection the data can see
@@ -2695,6 +3007,22 @@ class OverlapGroup(Base):
     ``hkl`` and ``phase_index`` pair by index, one entry a reflection.  A
     satellite's row is ``[h, k, l, m]``, :attr:`RefinementResult.tick_hkl`'s
     spelling.  A group of two phases has a sum that belongs to neither alone.
+
+    Attributes
+    ----------
+    hkl
+        The indices of each reflection in the group. A satellite of a propagation
+        vector has its order as a fourth number.
+    phase_index
+        The phase of each reflection, in the same order, as a place in
+        ``Structure.phases``.
+    intensity
+        The summed intensity of the group, on the scale of the fit's other Pawley
+        intensities.
+    stderr
+        The esd of that sum. The esds of the separate reflections say less, because
+        the split between them is not measured. ``None`` where the data does not
+        determine the sum or the fit gave no covariance.
     """
 
     hkl: list[list[int]]
@@ -3452,6 +3780,24 @@ class ReflectionOutside(Base):
     the answer, :meth:`~rietx.model.forward.CompiledModel.peak_gamma_eta`'s
     reading: an axial-divergence asymmetry is not in it, so a low-angle
     reflection's tail on its low side is understated.
+
+    Attributes
+    ----------
+    phase
+        The name of the phase the reflection belongs to.
+    hkl
+        The reflection's indices ``[h, k, l]``. A satellite of a propagation vector
+        has its order as a fourth number.
+    line
+        Which emission line draws it, counted from 0. 0 is the primary line.
+    two_theta
+        Where the fitted model draws its centre, in degrees 2θ.
+    fwhm
+        Its fitted FWHM, instrument and sample together, in degrees 2θ.
+    fraction_outside
+        The share of its area that falls in the cut stretch, from 0 to 1. It is read
+        from the symmetric peak shape, so the low-angle tail of an asymmetric peak
+        is counted short.
     """
 
     phase: str
@@ -3468,55 +3814,71 @@ class OutsideSpan(Base):
     only for a σ of zero or below (WP-1952's default) is in no span; the
     result's ``sigma_rule.n_nonpositive_excluded`` counts it.
 
-    ``kind`` says why: ``"below"`` runs from the file's first channel to the
-    fitted range's start, ``"above"`` from its end to the file's last channel,
-    and ``"excluded"`` is a stretch with fitted channels on both sides.  A
-    range end and an excluded region that touch are one span, because the
-    channels they leave out are one stretch.  ``lo``/``hi`` are its first and
-    last channels (° 2θ), ``n_points`` its channel count and ``count_share``
-    the share of the file's summed intensity it holds.
+    A range end and an excluded region that touch are one span, because the
+    channels they leave out are one stretch.
 
-    The rest are facts about the data and the cut, with no null and no
-    threshold; nothing reads them to decide anything.  Each ratio divides by
-    the median observed intensity over the fitted channels:
+    Past ``count_share`` the fields are facts about the data and the cut, with
+    no null and no threshold; nothing reads them to decide anything.  "Beside
+    the cut" is within :data:`~rietx.report.fit_range.CUT_WINDOW_DEG` of it.
 
-    * ``level_ratio``: the span's median, over the whole span;
-    * ``level_ratio_at_cut``: the median of the span's channels within
-      :data:`~rietx.report.fit_range.CUT_WINDOW_DEG` of the cut, and
-      ``level_ratio_far``: the same at the span's other end (a range end's
-      span only; ``None`` on an excluded band, which has a cut at each end);
-    * ``slope_at_cut``: the least-squares slope of the observed intensity over
-      that window, per degree, as a fraction of the window's mean, signed so
-      that positive rises away from the fitted range;
-    * ``background_slope_at_cut``: the fitted background's slope over the
-      same width *inside* the fitted range, in the same units and sign, so the
-      two say whether the background was heading where the data outside go;
-    * ``peak_two_theta`` / ``peak_sigma``: the span's largest excess over the
-      rolling low-quantile envelope
-      (:func:`~rietx.background.diagnostics.background_envelope`), in σ, and
-      where it is.  A location, not a detection: the envelope is a low
-      quantile and sits under the background, and the largest of N channels
-      exceeds any one, so a featureless span still reads several σ here;
-      compare spans, or read the value against the same number inside the
-      fitted range, never against a fixed bar;
-    * ``reflections``: every reflection the fitted model generated with its
-      centre in the span or within
-      :data:`~rietx.report.fit_range.STRADDLE_FWHM` FWHM of a cut, with the
-      share of its profile in the span.  The list ignores intensity, and a
-      declared sharp peak (``PeakComponent``) is not in it.
-      ``reflections_searched`` is the part of the span the model's reflection
-      list covers, approximately (the generation window is a Bragg angle at
-      the shortest line): every interior band, but past a range end only the
-      model's generation margin, about half a degree.  So past a range end the
-      list says which reflections the cut touches, and its length is no count
-      of the reflections the cut left out.  On a Rietveld fit
-      ``Refinement.reflection_table(two_theta_limits=(lo, hi))`` lists every
-      reflection of any range.
+    The peak facts are a location, not a detection.  The envelope is a low
+    quantile and sits under the background, and the largest of N channels
+    exceeds any one, so a featureless span still reads several σ here.
 
-    A fact the span cannot give is ``None``: a window holding fewer than two
-    channels, or a fit with no compiled model behind it (``reflections`` and
-    ``reflections_searched``).  An empty ``reflections`` is a list that was
-    read and holds no reflection.
+    ``reflections`` ignores intensity, and a declared sharp peak
+    (``PeakComponent``) is not in it.  ``reflections_searched`` is approximate,
+    since the generation window is a Bragg angle at the shortest line: it is
+    every interior band, but past a range end only the model's generation
+    margin, about half a degree.  So past a range end the list says which
+    reflections the cut touches, and its length is no count of the reflections
+    the cut left out.  On a Rietveld fit
+    ``Refinement.reflection_table(two_theta_limits=(lo, hi))`` lists every
+    reflection of any range.
+
+    Attributes
+    ----------
+    kind
+        ``below`` runs from the file's first channel to the fitted range, and
+        ``above`` from the fitted range to the file's last channel. ``excluded`` has
+        fitted channels on both sides.
+    lo, hi
+        The 2θ of its first and last channel, in degrees.
+    n_points
+        The number of channels in it.
+    count_share
+        The share of the file's summed intensity that it holds, from 0 to 1.
+    level_ratio
+        The median intensity in the span, over the median of the fitted channels.
+        ``None`` where the median of the fitted channels is not above zero.
+    level_ratio_at_cut
+        The same for the channels beside the cut. ``None`` where ``level_ratio`` is,
+        and for an ``excluded`` span, which has a cut at each end.
+    level_ratio_far
+        The same for the channels at the far end of the span. ``None`` where
+        ``level_ratio_at_cut`` is.
+    slope_at_cut
+        How fast the intensity changes beside the cut, per degree 2θ, as a fraction
+        of its mean there. Positive rises away from the fitted range. ``None`` for
+        an ``excluded`` span, where fewer than two channels lie there, and where
+        their mean is not above zero.
+    background_slope_at_cut
+        The slope of the fitted background just inside the fitted range, in the same
+        unit and with the same sign. It says whether the background was heading
+        where the data outside go. ``None`` for the same reasons, read for the
+        background there.
+    peak_two_theta
+        The 2θ of the channel that stands highest above the background, in degrees.
+    peak_sigma
+        How far that channel stands above it, in σ. An empty span still reads
+        several σ, so compare it with another span rather than with a fixed limit.
+    reflections
+        The reflections the fitted model puts in the span or near its cut, in order
+        of 2θ. Empty where it puts none. ``None`` where no list of reflections was
+        at hand.
+    reflections_searched
+        The part of the span, from low to high 2θ in degrees, where the model looked
+        for reflections. Past the end of the fitted range it covers only about half
+        a degree. ``None`` where it looked at none of the span.
     """
 
     kind: Literal["below", "above", "excluded"]
@@ -3569,6 +3931,43 @@ class FitRange(Base):
     ``None`` on its top level.  A replayed step has the record of the channels
     its fit counted (:func:`rietx.replay`).  ``None`` on any other result not
     built by a fit, and on one written before schema 0.63.
+
+    Attributes
+    ----------
+    file_range
+        The 2θ of the file's first and last channel, in degrees.
+    n_file
+        The number of channels in the file.
+    limits_requested
+        The 2θ limits the fit was given, in degrees, as given. Limits given in d are
+        here as the angles they became. ``None`` where no limits were set.
+    limits_applied
+        The same limits, cut back to the file's own range. ``None`` where no limits
+        were set.
+    excluded_declared
+        The excluded regions on the pattern, as (low, high) pairs in degrees 2θ.
+        Empty where there are none.
+    excluded_applied
+        The excluded regions that removed a channel the limits had kept, each cut
+        back to the limits. Empty where none did.
+    fitted_range
+        The 2θ of the first and last fitted channel, in degrees. Channels between
+        them can be missing from the fit.
+    n_fitted
+        The number of fitted channels, the length of ``RefinementResult.two_theta``.
+    counts_file, counts_fitted
+        The observed intensity summed over the file's channels and over the fitted
+        ones, in the file's own units.
+    outside
+        One row for each stretch of channels that the limits or an excluded region
+        cut, in order of 2θ. Empty where nothing was cut. A channel left out only
+        for its σ is in no row.
+    cut_window_deg
+        The width beside a cut over which the levels and slopes in ``outside`` were
+        read, in degrees 2θ. ``None`` where nothing was cut.
+    straddle_fwhm
+        How near a cut a reflection was listed in ``outside``, as a multiple of its
+        own FWHM. ``None`` where nothing was cut.
     """
 
     file_range: tuple[float, float]
