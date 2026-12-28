@@ -1,9 +1,9 @@
 # WP-2140 — Every atom is named by its unique label
 
-Milestone: unscheduled · Status: 🔄 2026-12-26 — atom paths, stored files, manual and GUI name atoms by label, and the renumbering code that made dead is gone; an edit that moves a tie or a restraint to a new path says so; saved plans and saved series are read onto labels too
+Milestone: unscheduled · Status: 🔄 2026-12-28 — every reference names its atom by label and stays on it through a reorder, an insertion or a removal; left: an edit that renames an atom beside another change drops its tie, where a bond restraint refuses the edit, and one question for Yue
 Track: What fires, and what stays silent
 Depends on: —
-Priority: P2 2026-11-09 — the remedy for a class of silent wrong answers (a reference that lands on another atom after a reorder), ruled by the maintainer; a stored-format change, so it starts with an assessment
+Priority: P3 2026-12-28 — was P2: the silent wrong answers are gone, and what is left warns when it happens
 
 ## Goal
 
@@ -105,6 +105,8 @@ still opens.
   its caller fixed (`docs/rulings.md`, 2026-12-05). Atoms still drop such a hold with a warning:
   `_matched_atoms` leaves "a rename beside a removal" without a partner. Whether atoms take the
   same refusal, or label paths make the case moot, is this WP's to decide.
+  *2026-12-28:* moot for a hold, which since WP-2341 is the parameter's own setting and moves with its atom.
+  Not moot for a tie (§ Tasks, the open part of "Every atom reference by label").
 
 ## Findings: the assessment (task 1, 2026-11-16)
 
@@ -447,6 +449,23 @@ bumps and the renumbering record) and the path-segment task no longer wait on an
   - [x] **The switch to the label**, with the migration, the format bumps, the tests, docs, skill
         and GUI below, in one change. An index a caller writes is refused. (2026-12-25.)
   - [x] **The renumbering the switch makes dead goes.** (2026-12-25.)
+  - [ ] **What names a lost atom by a path refuses the edit, as a bond does.** Where one edit takes a named
+        label away and brings another in, the labels cannot say whether the atom was renamed or removed. The six
+        geometric restraints refuse the edit. A tie, a `ValueRestraint`, a `LinearRestraint` and an
+        `ExpressionRestraint` are dropped with a warning. § Design (restraints) already says that they "should
+        be refused the same way". The call, on the PbSO₄ of `tests/test_atom_paths.py`:
+
+        ```python
+        ref.tie("phases.0.atoms.O5.biso", "phases.0.atoms.O3.biso")
+        s = ref.structure.model_copy(deep=True)
+        s.phases[0].atoms[4].label = "X9"            # O5 renamed
+        new = s.phases[0].atoms[0].model_copy(deep=True)
+        new.label, new.occ.value, new.y.value = "Pb9", 0.01, 0.6
+        s.phases[0].atoms.append(new)                # and another atom added
+        ref.edit(structure=s)                        # warns, and X9 has no tie
+        ```
+
+        With a bond on S2–O5 in place of the tie, the same edit raises and asks for one change per edit.
 - [x] **Migration at read.** Every old index-keyed file opens: projects, histories, saved plans,
       `.rxt`. A test opens a project saved before the change and fits from its head.
       (2026-12-25: histories and structure documents whose geometric restraints hold integers,
@@ -470,6 +489,12 @@ bumps and the renumbering record) and the path-segment task no longer wait on an
 - [x] **`op_index` re-read** when an edit moves a restrained atom onto or off a special
       position, or a refusal that names the restraint. (2026-12-11: the refusal,
       `twins.restraint_images_moved`, called by `Refinement.edit` after the carry.)
+- [ ] **An atom labelled `cell`, `texture` or `microstrain`** (for Yue, open since the 2026-12-26 entry on
+      plan patterns). `ref.set_vary("phases.*.cell.*")` on PbSO₄ with Pb1 renamed `cell` returns the three cell
+      edges and also `phases.0.atoms.cell.x`, `.z`, `.dof.0`, `.dof.1`, `.occ` and `.biso`, since a `*` crosses
+      dots. A shipped plan frees them the same way. Refusing the words as labels would add to Yue's ruling of
+      2026-12-11 on what a label may hold. No real file is known with such a label, and the blind check of
+      2026-12-26 would leave it as it is.
 - [x] Tests: a reorder, an insertion and a removal through each reference kind, an in-place
       mutation of `ref.structure`, a literal-index plan glob, a duplicate label at construction
       and at read, an old project opening. (`tests/test_atom_paths.py`.)
@@ -491,6 +516,47 @@ npm --prefix gui test
 - `docs/DESIGN.md` § Rules, rules 1 and 4.
 
 ## Handover log
+
+- **2026-12-28** — each kind of reference was checked again, to see whether this work could close. It cannot
+  yet. A restraint, a tie, a fixed parameter or a plan stays on its atom whatever is added, removed or moved
+  beside it, and no reference landed on a wrong atom. One case still loses something: rename an atom and add
+  another in the same edit, and a tie on the first atom is dropped. A warning says so. A bond restraint in the same
+  place stops the edit and asks for one change at a time.
+
+  This entry is bookkeeping, by a ghostshift runner. It changes no code.
+
+  *Checked* at `6bf2962559`, on PbSO₄, by a script over the public calls. Every change was made through `edit` and
+  again on `ref.structure` in place.
+
+  | Reference | Reorder, insertion, removal of another atom |
+  |---|---|
+  | the seven restraint kinds | same atoms and same computed value, all 42 cases |
+  | a tie, a tie to a named variable, a fixed row, a row set to refine | on its atom, all 6 changes each |
+  | a stage naming three atoms, one of them fixed | frees the two others |
+  | a rigid body | its four atoms stay where they were |
+  | a project saved after a reorder and opened again | tie, fix and bond on their atoms |
+  | a series: `held`, `carry`, and a tie from `constrain`, the second pattern reordered | same values in both patterns |
+  | a joint fit: `per_pattern` and `held` | on the named atom |
+
+  `tests/test_atom_paths.py` covers the linear and formula restraints. `tests/test_stored_atom_places.py`
+  covers what 1.14.0 saved: a history, a plan, an `.rxt` and a recovery copy. With the four other files on restraints,
+  twins and the matrix, 363 passed (Windows 11, `[dev]`, Python 3.12).
+
+  A path that counts atoms (`phases.0.atoms.4.biso`) was tried in 14 calls, and each refuses it. They are a
+  linear and a formula restraint, a tie and its source, `suggest`, a stage's `turn_off`, `result.parameter`, a series' `held`, `carry` and
+  plan, and a joint fit's `per_pattern`, `shared` and `held`.
+
+  *Not covered.* The page was not driven in a browser. A distortion-mode record holds one row per atom, in the
+  list's order. `edit` moves the rows with their atoms. The one swap tried in place, Ta with O2 on NaTaO₃, is refused, with a
+  message about coordinates that does not name the swap. That record is Mike's area.
+
+  *Stale text seen, not changed here:* the opening docstring of `tests/test_restraint_renumbering.py`, and
+  `_restraint`'s, still say that a `ValueRestraint` numbers its atom.
+
+  *Review.* `/code-review` was skipped, since only prose changed.
+
+  Next: the refusal, in `crystallography.twins` for the restraints and in `Refinement.edit` for a tie. Then Yue's
+  answer on the three words, and the WP closes.
 
 - **2026-12-26** — Yue's answers to the decision page, built on `yue-answers-1226` by a ghostshift runner. No PR.
   *His words:* "1a. good. b. fine. c. fine. 2. yes 3. yes 4. yes 5. yes 7. yes 8. yes 9. looks reasonable but double check for
