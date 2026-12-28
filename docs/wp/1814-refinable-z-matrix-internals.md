@@ -73,6 +73,32 @@ The proposal (#759 § 1), taken as the plan on 2026-10-16:
 
 ## Handover log
 
+### 2026-12-28 — two calls that worked on main and raised here (PR #2187)
+
+Yue's second review of #2187 found two calls that `main` answers and the branch refused. Both work
+again. A riding hydrogen in a flat ring, or beside a nitrile, can be given its neutron or X-ray
+length where another atom is placed from it and does not move. `check_rigid_bodies` returns its row
+after a fit that refined a torsion and a dihedral about one bond in turn.
+
+*Done*
+- `set_riding_lengths` places the Z-matrix at the old and the new length, one H at a time, and refuses
+  where another line's point moves by more than `RIGID_BODY_DRIFT_TOL`, the 1e-6 Å within which a
+  template and its Z-matrix are one geometry. `_moved_by` now only supplies the names for the message.
+- `body_misfit._one_per_bond` keeps, of a torsion and the dihedrals about its bond, the one the fit freed
+  last. It reads each row with the rows tied to it, so a dihedral that moves by its tie counts.
+- The manual and the skill say what to do where `deviations` are small and the fit held a torsion: refine
+  it and run the check again. A torsion changes no template bond or angle, so `deviations` barely show it.
+
+*Measured* (macOS arm64, Python 3.12)
+- Yue's flat ring: H3 moves 0.153 Å and C4 2e-17 Å. Over 6000 random Z-matrices the placement and the
+  reference rule agree on every one. Over 6000 flat ones, the reference rule refused 244 where nothing
+  moves. A point that stays put moves by at most 1e-13 Å, and the others by at least 8e-6 Å.
+- With H3 0.1° out of the ring's plane C4 moves by 2e-4 Å, so that length is still refused.
+
+*Next*
+- A dihedral at 180° whose write-back rounds up by one bit reads as −180° and is named as moved, as a
+  torsion is on `main`. The fix is one wrapped comparison in both places.
+
 ### 2026-12-25 — #2235 merged: the follow-ups to #1665
 
 A stage that frees a Z-matrix length or angle which moves no atom is now refused before it runs, in

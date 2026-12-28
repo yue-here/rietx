@@ -264,6 +264,45 @@ def test_a_riding_length_on_an_h_another_line_is_placed_from_is_refused(lines, r
     assert "Place each such line from heavy atoms (its b, c and d)" in str(err.value)
 
 
+#: a flat ring's four carbons and an H: C4 is placed from H3 as its d, and H3's
+#: parent C0 is neither C4's b nor its c
+FLAT = [("C",), ("C", 0, 1.39), ("C", 1, 1.39, 0, 120.0), ("H", 0, 0.93, 1, 120.0, 2, 180.0),
+        ("C", 2, 1.39, 1, 120.0, 3, 180.0)]
+#: a nitrile whose N, on the line C1–C4, is placed from H3 the same way
+NITRILE = [("C",), ("C", 0, 1.50), ("O", 0, 1.36, 1, 120.0), ("H", 0, 0.93, 1, 100.0, 2, 120.0),
+           ("C", 1, 1.45, 2, 130.0, 0, 180.0), ("N", 4, 1.15, 1, 180.0, 3, 0.0)]
+
+
+@pytest.mark.parametrize("lines", [FLAT, NITRILE], ids=["flat", "nitrile"])
+def test_a_riding_length_that_moves_nothing_in_a_plane_or_on_a_line_is_set(lines):
+    """R6 refuses what a length moves, not what its references could move: the
+    H stays in the plane its line's dihedral is read from, or the line's angle
+    is 180° and no dihedral counts, so the H moves alone."""
+    body = zbody_structure(lines).phases[0].rigid_bodies[0]
+    rode = set_riding_lengths(body, {"H3": "aromatic_CH"}, "neutron")
+    before, after = _zpos(body), _zpos(rode)
+    assert np.linalg.norm(after["H3"] - before["H3"]) == pytest.approx(0.153, abs=1e-9)
+    for lab in set(before) - {"H3"}:
+        assert np.abs(after[lab] - before[lab]).max() < 1e-12, lab
+    assert rode.riding == ["H3"]
+    # the same references out of the plane: C4 would move, and it is named
+    if lines is FLAT:
+        bent = [*FLAT[:3], ("H", 0, 0.93, 1, 120.0, 2, 150.0), FLAT[4]]
+        with pytest.raises(ValueError, match=r"'H3' is the d of line 4 \(C4\), so"):
+            set_riding_lengths(zbody_structure(bent).phases[0].rigid_bodies[0],
+                               {"H3": "aromatic_CH"}, "neutron")
+
+
+def test_a_refused_riding_length_names_the_h_that_moves_a_line_and_no_other():
+    """Two H at once: H3 moves alone, H5 moves the line placed from it, so H5
+    is named and H3, whose reference in the plane holds, is not."""
+    lines = [*FLAT, ("H", 2, 0.93, 1, 118.0, 0, 5.0), ("O", 5, 1.80, 2, 170.0, 1, 0.0)]
+    body = zbody_structure(lines).phases[0].rigid_bodies[0]
+    with pytest.raises(ValueError) as err:
+        set_riding_lengths(body, {"H3": "aromatic_CH", "H5": "aromatic_CH"}, "neutron")
+    assert "'H5' is the b of line 6 (O6)" in str(err.value) and "H3" not in str(err.value)
+
+
 def test_an_h_that_starts_the_zmatrix_is_refused_for_having_no_parent():
     """The first line has no length to set, whatever else is placed from it."""
     body = zbody_structure([("H",), ("O", 0, 0.90), ("C", 1, 1.43, 0, 109.0)]
@@ -1215,6 +1254,52 @@ def test_the_misfit_body_arm_frees_a_torsion_only_where_the_fit_did(fit_frees):
     ref.set_vary(other, True)
     refined = _body_arm(ref, pattern)
     assert rows[fit_frees] in refined and other not in refined
+
+
+TWIST, DIHEDRAL = f"{B0}.torsions.0.twist", f"{B0}.zmatrix.7.dihedral"
+
+
+@pytest.mark.parametrize("stages, kept, tied", [
+    ([[TWIST], [DIHEDRAL]], DIHEDRAL, None),
+    ([[DIHEDRAL], [TWIST]], TWIST, None),
+    # nothing about the bond is free at the end: the one freed last
+    ([[TWIST], [DIHEDRAL], []], DIHEDRAL, None),
+    # line 7's dihedral moves by its tie to line 4's, on another bond
+    ([[TWIST], [f"{B0}.zmatrix.4.dihedral"]], f"{B0}.zmatrix.4.dihedral", DIHEDRAL),
+    ([[f"{B0}.zmatrix.4.dihedral"], [TWIST]], TWIST, DIHEDRAL),
+])
+def test_a_torsion_and_a_dihedral_refined_in_turn_leave_the_last_in_the_body_arm(
+        stages, kept, tied):
+    """A plan may refine the two in different stages, each with the other off.
+    The fit refined both, and the arm frees them in one stage, which refuses
+    the pair (RIGID_BODY_TORSION_REACH): it keeps the one freed last."""
+    s = zbody_structure(torsions=[BodyTorsion(name="t", axis=("C1", "C3"),
+                                              moves=["H6", "H7"])])
+    pattern = synthesize(s)
+    ref = Refinement(s, INS, history=False)
+    if tied:
+        ref.tie(tied, stages[0][0] if stages[1] == [TWIST] else stages[1][0], offset=-70.0)
+    rows = [p for globs in stages for p in globs]
+    ref.fit(pattern, plan=RefinementPlan(stages=[
+        Stage(f"s{k}", ["phases.*.scale", *globs], max_iter=3,
+              turn_off=[p for p in rows if p not in globs])
+        for k, globs in enumerate(stages)]))
+    refined = _body_arm(ref, pattern)
+    assert {p for p in refined if p in rows} == {kept}
+
+
+def test_the_misfit_check_returns_a_row_after_a_torsion_and_a_dihedral_in_turn():
+    """The whole check on Yue's two-stage plan, which raised in its body refit."""
+    s = zbody_structure(torsions=[BodyTorsion(name="t", axis=("C1", "C3"),
+                                              moves=["H6", "H7"])])
+    pattern = synthesize(s)
+    ref = Refinement(s, INS, history=False)
+    ref.fit(pattern, plan=RefinementPlan(stages=[
+        Stage("a", ["phases.*.scale", TWIST]), Stage("b", [DIHEDRAL], turn_off=[TWIST])]))
+    (row,) = ref.check_rigid_bodies(
+        pattern, on_arm=lambda body, arm, res: _save_fit_png(res, f"zmatrix_in_turn_{arm}")).rows
+    # the right body, so the released atoms gain no more than their parameters
+    assert row.p_value > 0.01 and row.delta_bic < 0
 
 
 # ----------------------------------------------------------------------- T6c

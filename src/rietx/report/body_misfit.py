@@ -43,6 +43,10 @@ plain and a Z body.  It does not read ``BodyTorsion.vary`` or an internal's
 and a torsion the caller fixed at a wrong value, freed here, could fit the data
 and give a false all-clear (R8, ruled by Yue 2026-12-15; after the 2026-12-05
 ruling that a parameter a person fixed is never freed later by the package).
+A torsion and a dihedral about one bond are never free together
+(``RIGID_BODY_TORSION_REACH``), so where different stages refined the two, the
+arm frees the one the fit freed last and holds the other at the fit's value
+(:func:`_one_per_bond`).
 
 **What riding by tie is.**  The tie is on the coordinate DOFs, which are
 displacements in fractional coordinates, so at a held cell the parent–H
@@ -444,6 +448,33 @@ def _later_bodies(ip: int, b: int):
     return hit
 
 
+def _one_per_bond(ref, body, base: str, last: dict[str, int]) -> set[str]:
+    """The paths of ``last`` one stage can free together, for one body.
+
+    ``last`` is the body's twists and Z internals the caller's fit refined, each
+    with the last stage that freed it.  A torsion and a dihedral about the same
+    bond may not be free together (``RIGID_BODY_TORSION_REACH``,
+    ``ParameterTable.refuse_free_internals``), but a fit may refine them in
+    turn, so ``last`` can hold both.  Of such a pair the one freed last stays,
+    which is the one the fit left free where it left either.  A row is read
+    with the rows tied to it, since a tied dihedral moves with its source.
+    """
+    keep = set(last)
+    if not (body.torsions and body.zmatrix):
+        return keep
+    reach = ref._table_for(ref.fitted_structure).entry_reach()
+    for t, torsion in enumerate(body.torsions):
+        dihedrals = {f"{base}.zmatrix.{k}.dihedral" for k, z in enumerate(body.zmatrix)
+                     if z.dihedral is not None
+                     and {body.zmatrix[z.b].atom, body.zmatrix[z.c].atom} == set(torsion.axis)}
+        twist = [p for p in keep if f"{base}.torsions.{t}.twist" in reach.get(p, [p])]
+        turns = [p for p in keep if dihedrals & set(reach.get(p, [p]))]
+        if twist and turns:
+            keep -= set(turns if max(last[p] for p in twist) > max(last[p] for p in turns)
+                        else twist)
+    return keep
+
+
 def _fit(ref, structure, data, globs, max_iter, drop=None, ties=None):
     """One arm: a trial over the caller's declarations, on ``structure``.
 
@@ -543,9 +574,11 @@ def rigid_body_misfit(ref, data, *, free: tuple[str, ...] = (
 
     # every path any stage of the caller's fit freed (R8), and every row the
     # last one left free: a ``run_stage`` result holds its own stage alone, and
-    # ``freed`` names only what a stage added to the rows already free
-    refined = ({path for st in ref.result_.stages for path in st.freed}
-               | {p.path for p in ref.result_.parameters if p.vary})
+    # ``freed`` names only what a stage added to the rows already free.  Each
+    # maps to the last stage that freed it, a row left free to past the last
+    stages = ref.result_.stages
+    refined = {path: k for k, st in enumerate(stages) for path in st.freed}
+    refined |= {p.path: len(stages) for p in ref.result_.parameters if p.vary}
     base: Structure = ref.fitted_structure.model_copy(deep=True)
     rows: list[BodyMisfitRow] = []
     diagnostics: list[Diagnostic] = []
@@ -563,16 +596,14 @@ def rigid_body_misfit(ref, data, *, free: tuple[str, ...] = (
             # internal's vary say what the model declares, not what the fit
             # refined, and a torsion the caller held at a wrong value would
             # be freed here, fit the data and give a false all-clear
-            internals = [f"{bb}.zmatrix.{k}.{name}"
-                         for k, line in enumerate(body.zmatrix)
-                         for name, _p in line.internals()
-                         if f"{bb}.zmatrix.{k}.{name}" in refined]
-            twists = [f"{bb}.torsions.{t}.twist"
-                      for t in range(len(body.torsions))
-                      if f"{bb}.torsions.{t}.twist" in refined]
+            own = [f"{bb}.torsions.{t}.twist" for t in range(len(body.torsions))]
+            own += [f"{bb}.zmatrix.{k}.{name}" for k, line in enumerate(body.zmatrix)
+                    for name, _p in line.internals()]
+            kept = _one_per_bond(ref, body, bb, {q: refined[q] for q in own if q in refined})
+            shape = [q for q in own if q in kept]
             ref_a, res_a, _ = _fit(ref, base.model_copy(deep=True), data,
                                [*free, f"{bb}.origin.dof.*", f"{bb}.rotation.*",
-                                *twists, *internals], max_iter)
+                                *shape], max_iter)
             if on_arm is not None:
                 on_arm(body.name, "body", res_a)
             # the released arm: same model, this body's heavy atoms freed and

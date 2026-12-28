@@ -14947,7 +14947,10 @@ ROWS: tuple[Row, ...] = (
                   "(docstring); refusing at it protects against a hand-edited body atom, and "
                   "against a saved result of another template (ParameterTable.turn_bodies_onto, "
                   "WP-2418: a pose read back from its own rows is within 1e-12 fractional, a "
-                  "template 5 % longer misses)")),
+                  "template 5 % longer misses).  riding.set_riding_lengths refuses a length "
+                 "that moves another Z-matrix line's point past it: over 12 000 random "
+                 "Z-matrices of 4 to 7 lines, half of them flat, a point the length left alone "
+                 "moved by <= 1e-13 A and one it moved by >= 8e-6 A")),
     Row("rietx.schemas.structure.RIGID_BODY_INVARIANCE_TOL", "constant", tier=1,
         evidence=("arithmetic on typed precision, as CIF_PRINTED_ROUNDING is: a coordinate "
                   "typed to 3 decimals in A is off by at most 0.5e-3 A per axis, so a point by "
