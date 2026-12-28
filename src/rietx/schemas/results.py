@@ -545,8 +545,8 @@ class CorrelationPair(Base):
     ``rho`` is the signed correlation from the solver's final undamped
     Jacobian, with any direction the Jacobian cannot resolve projected out
     (WP-2050, :func:`~rietx.optimize.statistics.resolved_correlation`).  It is
-    the same matrix the ``HIGH_CORRELATION`` guard read, so the two can never
-    disagree; the list is ordered worst first.
+    the matrix the ``HIGH_CORRELATION`` guard read, less the pairs where
+    neither parameter has an esd (:class:`CorrelationMatrix`); the list is ordered worst first.
     """
 
     path_a: str
@@ -576,11 +576,16 @@ class CorrelationMatrix(Base):
     back after its final solve (``StageResult.cell_reset``), and a Stephens
     coefficient whose esd is absent because a floor sets it
     (``STEPHENS_ESD_UNAVAILABLE``).  A cell parameter put back and held for a
-    second solve has no row.  Two cases keep a number that is no measurement.
-    Two parameters of the same unresolved direction keep the solver's ρ, near ±1 or, where the
-    covariance discarded the direction and their esds are ``None``, any value.
-    A Pawley fit's matrix is the solver's own, not resolved, so a ρ against
-    such a direction is set by rounding there.
+    second solve has no row.  Two parameters that both have no esd, because
+    the covariance discarded a direction they share, have ``None`` too.
+    ``FLAT_DIRECTION`` or ``COVARIANCE_DIRECTION_DISCARDED`` names them, the
+    first with the solver's ρ.
+
+    Two cases keep a number that is no measurement.  Two parameters of one
+    unresolved direction the covariance kept have the solver's ρ, near ±1.  A
+    pair with a magnetic moment in it keeps the solver's ρ whatever its esds.
+    A Pawley fit's matrix is read against the whole solve, its intensities
+    included.
 
     ρ rather than the covariance, because it is unitless and χ²_red and the
     Bérar-Lelann factor cancel in it.  It is carried on the result only,

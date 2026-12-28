@@ -44,11 +44,15 @@ One of its parameters lies on a direction the data does not resolve, or moves no
 A parameter whose esd is withheld for another reason has no ρ with any other one.
 That is a cell parameter that the last stage put back after its final solve (`StageResult.cell_reset`), or a Stephens strain coefficient whose esd is missing because an internal floor sets it (`STEPHENS_ESD_UNAVAILABLE`).
 A cell parameter put back and held for a second solve has no row.
+Two parameters that both have no esd, because the covariance [discarded a direction](../concepts/correlations.md#why-a-direction-the-data-do-not-move-has-no-esd) they share, have no ρ between them.
+`FLAT_DIRECTION` or `COVARIANCE_DIRECTION_DISCARDED` names them, the first with the solver's ρ.
 The diagonal is 1.
 
 Two cases keep a number that is not a measurement.
-Two parameters of the same unresolved direction keep the solver's ρ, which is near ±1, or any value where their esds are `None`.
-A Pawley fit's matrix is the solver's own, so a ρ against an unresolved direction is set by rounding there.
+Two parameters of one unresolved direction that the covariance kept have the solver's ρ, which is near ±1.
+A pair with a magnetic moment in it keeps the solver's ρ even where neither has an esd.
+
+A Pawley fit's matrix covers the parameters, and is read against the whole solve, so a parameter the intensities can imitate counts as unresolved.
 
 The matrix is on the result only: a history node does not carry it, because 300 parameters make 45 150 numbers.
 Its size grows with the square of the parameter count: over 1000 parameters it takes a few tenths of a second to build and adds about 10 MB to the result's JSON (random numbers, macOS arm64), which a joint fit of some hundred patterns reaches.

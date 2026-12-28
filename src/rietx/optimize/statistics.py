@@ -517,7 +517,8 @@ def error_columns(live: np.ndarray, col_maps=None) -> int:
         (int(own[cm].sum()) for cm in maps), default=0)
 
 
-def resolved_correlation(corr: np.ndarray, jac: np.ndarray, col_maps=None
+def resolved_correlation(corr: np.ndarray, jac: np.ndarray, col_maps=None, *,
+                         n_exact: int = 0, eigen: EquilibratedEigen | None = None
                          ) -> tuple[np.ndarray, np.ndarray]:
     """The correlation matrix with every direction the Jacobian cannot resolve
     projected out, and the columns those directions dominate (WP-2050).
@@ -572,6 +573,18 @@ def resolved_correlation(corr: np.ndarray, jac: np.ndarray, col_maps=None
     joint fit's correlation matrix is resolved whichever layout its solve
     took (WP-1990).
 
+    **A Pawley fit's intensities** are the last ``n_exact`` columns of ``jac``,
+    and ``corr`` covers the others.  The directions are the whole matrix's, so a
+    parameter the intensities can imitate reads as unresolved, and the answer is
+    for the parameters alone.  The model is linear in an intensity and its
+    column is written exactly (``least_squares._pawley_intensity_columns``), so
+    it adds no difference error, and *n* counts the parameters only: with an
+    error matrix that is zero on the exact columns, the Frobenius bound is
+    ``√n·FD_STEP`` over the rest.  Counting several hundred intensities would
+    lift the cut to brucite's zero-shift/displacement direction.  ``eigen`` is
+    :func:`equilibrated_eigen` of ``jac``, which the covariance solve already
+    has, so a dense Pawley fit pays no second eigensolve of that size.
+
     **Limits, measured or by construction.**  The error premise holds for the
     width columns it was measured on; ``FD_STEP``'s audit row records other
     columns up to 2.5e-4 from a Richardson oracle, and a direction set by such
@@ -596,6 +609,14 @@ def resolved_correlation(corr: np.ndarray, jac: np.ndarray, col_maps=None
     corr = np.asarray(corr, dtype=float)
     n = corr.shape[0]
     unresolved = np.zeros(n, dtype=bool)
+    if n_exact:
+        if np.shape(jac)[1] != n + n_exact:
+            return corr, unresolved
+        got = _resolved_table_inverse(jac, n, col_maps, eigen)
+        if got is None:
+            return corr, unresolved
+        live, k, lost, cut = got
+        return _resolved_pairs(corr, live, k, lost / cut >= np.diag(k))
     if _is_blocked(jac):
         if jac.n_cols != n:
             return corr, unresolved
@@ -628,9 +649,52 @@ def resolved_correlation(corr: np.ndarray, jac: np.ndarray, col_maps=None
         return corr, unresolved
     kept_var = (vec[:, ~gone] ** 2 / np.abs(lam[~gone])).sum(axis=1)
     lost_var = (vec[:, gone] ** 2).sum(axis=1) / cut
-    member = lost_var >= kept_var
-    unresolved[live[member]] = True
     k = (vec[:, ~gone] / np.abs(lam[~gone])) @ vec[:, ~gone].T
+    return _resolved_pairs(corr, live, k, lost_var >= kept_var)
+
+
+def _resolved_table_inverse(jac, n: int, col_maps, eigen
+                            ) -> tuple[np.ndarray, np.ndarray, np.ndarray, float] | None:
+    """``(live, K, lost, cut)`` over a Pawley solve's ``n`` parameters, or
+    ``None`` where fewer than two are live or no direction is unresolved
+    (:func:`resolved_correlation`)."""
+    from .least_squares import FD_STEP
+
+    if _is_blocked(jac):
+        from .blocked import resolved_inverse
+
+        maps = [cm[cm < n] for cm in jac.col_maps]
+        live = column_norms(jac)[:n] > 0.0
+    else:
+        if eigen is None:
+            eigen = equilibrated_eigen(jac)
+        else:
+            _check_eigen(eigen, jac)
+        maps, live = col_maps, eigen.live[:n]
+    if live.sum() < 2:
+        return None
+    cut = error_columns(live, maps) * (FD_COLUMN_ERROR * FD_STEP) ** 2
+    if _is_blocked(jac):
+        got = resolved_inverse(jac, n, cut)
+        return None if got is None else (*got, cut)
+    rows = np.flatnonzero(live)
+    gone = np.abs(eigen.lam) <= cut
+    vec = eigen.vec[rows]
+    # a dead column is an eigenvector of its own at zero, with no loading on a
+    # live row
+    lost = (vec[:, gone] ** 2).sum(axis=1)
+    if not lost.any():
+        return None
+    k = (vec[:, ~gone] / np.abs(eigen.lam[~gone])) @ vec[:, ~gone].T
+    return rows, k, lost, cut
+
+
+def _resolved_pairs(corr: np.ndarray, live: np.ndarray, k: np.ndarray,
+                    member: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """:func:`resolved_correlation`'s answer from the kept inverse ``k`` over the
+    ``live`` columns and which of them the removed directions dominate."""
+    unresolved = np.zeros(corr.shape[0], dtype=bool)
+    unresolved[live[member]] = True
     sd = np.sqrt(np.diag(k))
     rho = np.array(corr, copy=True)
     res = live[~member]
@@ -650,8 +714,8 @@ def blank_unmeasured_pairs(corr: np.ndarray, stderr, withheld=()) -> np.ndarray:
     every other column is exactly 0 (``_without_columns``) and reads as
     "measured, and independent".  Such a column is the one whose esd is not
     finite and whose off-diagonal row is all zero.  A column a discarded
-    direction touches has no finite esd either (WP-2219), but keeps the ρ that
-    names its partners.  A ``withheld`` column measured something, and its esd is
+    direction touches has no finite esd either (WP-2219); its pairs are
+    ``staged.quoted_correlation``'s.  A ``withheld`` column measured something, and its esd is
     absent because that number describes another point or a floor.  Its ρ rests
     on the same number.  The diagonal stays.
     """

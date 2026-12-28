@@ -3510,6 +3510,9 @@ def answer_correlation(outcome, free: list[str], *, col_maps=None,
     tangent's floor sets (``face_esd_ratios``), and the paths in ``withheld``,
     which the caller names because only the runner knows a cell was put back
     after the last solve (``StageResult.cell_reset``).
+
+    A Pawley solve resolved its own matrix, whose intensity columns are not on
+    the outcome (``LSQOutcome.resolved``).
     """
     import numpy as np
 
@@ -3519,7 +3522,9 @@ def answer_correlation(outcome, free: list[str], *, col_maps=None,
     if outcome.correlation is None:
         return None
     corr = np.asarray(outcome.correlation)
-    if outcome.jac is not None and not outcome.n_aux and len(free) > 1:
+    if getattr(outcome, "resolved", None) is not None:
+        corr = np.asarray(outcome.resolved)
+    elif outcome.jac is not None and not outcome.n_aux and len(free) > 1:
         try:
             corr, _ = resolved_correlation(
                 corr, covariance_jacobian(outcome, free), col_maps)
@@ -3533,6 +3538,38 @@ def answer_correlation(outcome, free: list[str], *, col_maps=None,
     gone.update(withheld)
     return blank_unmeasured_pairs(corr, getattr(outcome, "stderr_internal", None),
                                   [i for i, p in enumerate(free) if p in gone])
+
+
+def quoted_correlation(corr, outcome, free: list[str]):
+    """:func:`answer_correlation`'s matrix as the result quotes it: ``nan`` too
+    for two parameters that both have no esd (WP-1990).
+
+    They lie on a direction the covariance solve discarded (WP-2219).  What the
+    pseudo-inverse gives such a pair is the spread along the directions it kept:
+    0.85, −0.58 and −0.06 on one fluorite triple, and +1.000 for two scales that
+    can only trade against each other.  That is no measurement of ρ.  The guards
+    still threshold the number, since a |ρ| near 1 is how ``FLAT_DIRECTION``
+    names an exact pair, and ``COVARIANCE_DIRECTION_DISCARDED`` leaves such a
+    pair to it.
+
+    A pair holding a moment keeps its number:
+    ``report.magnetic._pair_degenerate_moments`` finds two moments the powder
+    measures only together by their row in ``top_correlations``, on both esds
+    being absent.
+    """
+    import numpy as np
+
+    stderr = getattr(outcome, "stderr_internal", None)
+    if corr is None or stderr is None or np.shape(stderr) != np.shape(corr)[:1]:
+        return corr
+    both = [i for i, p in enumerate(free)
+            if not np.isfinite(stderr[i]) and ".moment." not in p]
+    if len(both) < 2:
+        return corr
+    out = np.array(corr, dtype=float)
+    out[np.ix_(both, both)] = np.nan
+    out[both, both] = np.asarray(corr)[both, both]
+    return out
 
 
 def measure_screens(report: GuardReport, table, outcome, model=None, *,
@@ -3570,12 +3607,14 @@ def measure_screens(report: GuardReport, table, outcome, model=None, *,
         return None
     gone = [i for i, p in enumerate(free) if p in absent]
     corr = answer_correlation(outcome, free, withheld=withheld)
-    # measured once (WP-1056): the same matrix the guards threshold
+    # measured once (WP-1056): the matrix the guards threshold, less the pairs
+    # with no esd on either side
     if corr is not None and not gone:
-        report.measured_top_correlations = top_correlations(corr, free)
-        if corr.shape == (len(free), len(free)):
+        quoted = quoted_correlation(corr, outcome, free)
+        report.measured_top_correlations = top_correlations(quoted, free)
+        if quoted.shape == (len(free), len(free)):
             # and the whole of it, which top_correlations cuts to five (WP-1990)
-            report.measured_correlation = CorrelationMatrix.from_square(free, corr)
+            report.measured_correlation = CorrelationMatrix.from_square(free, quoted)
 
     if outcome.jac is not None:
         jac = outcome.jac

@@ -337,6 +337,7 @@ from .strategy.staged import (
     current_preset,
     outcome_discarded_directions,
     pressed_tied_paths,
+    quoted_correlation,
     refit_stage,
     resolve_plan,
     row_findings,
@@ -4286,10 +4287,11 @@ class JointRefinement:
         resolved = answer_correlation(
             outcome, free_joint, col_maps=[mt.col_map(h) for h in range(n)],
             withheld=self._withheld_columns(answer_runaway))
+        quoted = quoted_correlation(resolved, outcome, free_joint)
         joint_correlation = (
-            CorrelationMatrix.from_square(free_joint, resolved)
-            if resolved is not None and len(free_joint) > 1
-            and np.shape(resolved) == (len(free_joint),) * 2 else None)
+            CorrelationMatrix.from_square(free_joint, quoted)
+            if quoted is not None and len(free_joint) > 1
+            and np.shape(quoted) == (len(free_joint),) * 2 else None)
         n_data = [m.n_points for m in models]
         data_off = np.concatenate([[0], np.cumsum(n_data)]).astype(int)
 
@@ -4793,7 +4795,7 @@ class JointRefinement:
             # where nothing was screened, the single fit's empty state
             identifiability=_joint_identifiability(
                 outcome, mt.free_paths, absorption_table, peak_table,
-                rough_table, joint_correlation, resolved),
+                rough_table, joint_correlation, quoted),
             # every pattern's held package defaults, keyed as the rows
             # above: ``pattern.<h>.`` for a pattern's own (WP-2369)
             instrument_at_defaults=_joint_instrument_at_defaults(models, mt),

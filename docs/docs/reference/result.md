@@ -244,7 +244,7 @@ It is computed when the fit runs, from the final Jacobian, an N × P array that 
 | Field | Is |
 |---|---|
 | `CorrelationPair.path_a`, `CorrelationPair.path_b` | the two dot-paths |
-| `CorrelationPair.rho` | their signed correlation, from the final Jacobian the `HIGH_CORRELATION` check read, so the two always agree |
+| `CorrelationPair.rho` | their signed correlation, from the final Jacobian the `HIGH_CORRELATION` check read. A pair where neither parameter has an esd is left out |
 | `SoftMode.eigenvalue` | an eigenvalue of ĴᵀĴ with every column normalised to unit length, so it is dimensionless; for a single pair with correlation ρ it is 1 − \|ρ\|, and 0 is exact degeneracy |
 | `SoftMode.loadings` | dot-path → component of the unit eigenvector, kept above 0.1 and signed so the largest is positive |
 | `ExchangeRow.held` | the held parameter's dot-path |
