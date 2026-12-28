@@ -7260,7 +7260,9 @@ def from_structure(structure: Structure, *,
     one, one of the nine numbers that name two settings) reaches TOPAS.
     Every flag is written ``!``: the ties that made the
     copies one parameter are not stated, so TOPAS refines nothing until the
-    caller frees what they choose.
+    caller frees what they choose. The exception is a structure whose stored
+    flags the ``@`` form cannot state (:func:`_flags_misstate_the_table`),
+    which is written with its ties, as under **P1 with ties** below.
 
     **After a fit** (#722, #721 item 3): ``free=`` a ``Refinement`` writes the
     fit's free set and its ties instead of the stored flags, which a plan-driven
@@ -7767,11 +7769,12 @@ def write_topas_inp(structure: Structure, path: str | Path, *,
         A list that gains a :class:`Diagnostic` naming what the file leaves out or
         states differently. ``None`` collects none.
     p1_expand
-        ``True`` writes each phase as the atoms of its whole cell in ``P 1``, for a
-        magnetic phase whose group TOPAS cannot state. ``"auto"`` does it only for such
-        a phase. ``False`` never does, and that phase is then refused. With ``free``,
-        ``scale``, ``instrument`` or ``pattern`` the copies stay tied to one parameter.
-        Without them each value is written held.
+        ``True`` writes each phase as the atoms of its whole cell in ``P 1``, and
+        ``"auto"`` only a magnetic phase whose group TOPAS cannot state. ``False`` never
+        does, and such a phase is refused. The copies of an atom stay tied, except that
+        ``True`` with none of ``free``, ``scale``, ``instrument`` and ``pattern`` holds
+        every value, unless ``structure`` frees a sample width or a value that symmetry
+        ties.
     free
         Which parameters TOPAS refines. A :class:`Refinement` gives those its last fit
         refined, with every tie; a ``RefinementResult`` gives them with the symmetry's
