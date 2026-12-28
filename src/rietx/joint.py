@@ -247,6 +247,7 @@ from .refine import (
     _species_fallback_diagnostics,
     _split_by_site,
     _start_support,
+    _strain_face_diagnostics,
     _symmetry_silence_diagnostics,
     _tick_rows,
     _tie_terms,
@@ -549,10 +550,10 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
         (ABSENT,), "_lebail_cap_diagnostics' one finding, which the single "
                    "fit's answer partition words too (#2648)"),
     "_strain_face_diagnostics": (
-        (ABSENT,), "not built for the joint solve (WP-2317 R11): its S esds on "
-                   "the cone's face keep the floor's number, unmarked, since "
-                   "the ruling's probe saw single fits only; an open WP-2317 "
-                   "task"),
+        (FIT,), "read off the one joint covariance (WP-2317 R11), each pattern's "
+                "strain variances at its own floor; a pattern's own coefficient "
+                "is named with its pattern, and a time-of-flight bank refuses "
+                "the block at compile"),
     "_slow_descent_diagnostics": (
         (FIT,), "the slow-descent rule reads the one joint solve's cost"),
     "_absorb_second_codes": (
@@ -4560,6 +4561,8 @@ class JointRefinement:
             # reported esd is read off (WP-1333)
             diagnostics = diagnostics + _covariance_diagnostics(
                 stage_results[-1].name, outcome, answer=True)
+            diagnostics = diagnostics + _strain_face_diagnostics(
+                stage_results[-1].name, outcome, _joint_column_reach(mt))
             # the single fit's builder, off the same stage's record (WP-1929).
             # The rows carry no interval: a joint fit computes none unasked, and
             # the finding says so (WP-2002).  ``profile_interval`` has it on request

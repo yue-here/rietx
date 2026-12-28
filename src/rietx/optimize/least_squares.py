@@ -445,9 +445,9 @@ class LSQOutcome:
     #: one; the rest keep theirs.  ``{}`` where the test ran and moved no
     #: esd, or found no reflection reading the floor.  ``None`` where it did
     #: not run: no free column reaches a Stephens block, no covariance was
-    #: computed, a joint solve (not built), or the lowered Jacobian or its
-    #: covariance failed.  Written by :func:`run_least_squares` alone;
-    #: ``refine`` turns it into ``STEPHENS_ESD_UNAVAILABLE`` and
+    #: computed, or the lowered Jacobian or its covariance failed.  A joint
+    #: solve's paths are the joint columns'.  ``refine`` and ``joint`` turn
+    #: it into ``STEPHENS_ESD_UNAVAILABLE`` and
     #: ``STEPHENS_ESD_FACE_DEPENDENT``.
     face_esd_ratios: dict[str, float] | None = None
     #: the esd of the background curve at each fitted channel from the data
@@ -1767,9 +1767,11 @@ def floor_sets_esd(ratio: float) -> bool:
 _STRAIN_BLOCK = re.compile(r"phases\.(\d+)\.microstrain\.")
 
 
-def _face_esd_ratios(model: CompiledModel, table: ParameterTable, jacobian,
+def _face_esd_ratios(models: list[CompiledModel], tables: list[ParameterTable],
+                     col_maps: list[np.ndarray], free_paths: list[str], jacobian,
                      x: np.ndarray, fun: np.ndarray, stationary: list[int],
-                     stderr: np.ndarray, *, backend: str
+                     stderr: np.ndarray, *, backend: str,
+                     row_weight: np.ndarray | None = None
                      ) -> dict[str, float] | None:
     """Which S esds the strain tangent's floor moves, by how much (WP-2317 R11).
 
@@ -1785,6 +1787,12 @@ def _face_esd_ratios(model: CompiledModel, table: ParameterTable, jacobian,
     (:meth:`~rietx.params.vector.ParameterTable.column_reach`), so a named
     variable driving the block is tested too.
 
+    A single fit is one model, its table and the identity map.  A joint fit
+    hands every pattern's, ``col_maps[h]`` laying pattern h's free columns on
+    the joint ones that ``free_paths`` names, with the ``row_weight`` its
+    covariance was read with.  Each pattern's floor is its own, off its own
+    reflections' σ², and a column is judged once, on the joint covariance.
+
     Returns ``{path: lowered/computed}`` for the columns moved by more than
     :data:`_FACE_TEST_MOVE`, and ``{}`` where no reflection of a free block
     reads the floor at ``x``: the lowered Jacobian is then the same matrix,
@@ -1796,28 +1804,32 @@ def _face_esd_ratios(model: CompiledModel, table: ParameterTable, jacobian,
     whole-model difference builds (``_column_extras``) reads no floor and is
     not moved here.
     """
-    n_table = len(table.free_paths)
-    blocks: set[int] = set()
-    columns: list[int] = []
-    for i, reach in enumerate(table.column_reach().values()):
-        hit = {int(m.group(1)) for q in reach if (m := _STRAIN_BLOCK.match(q))}
-        if hit:
-            blocks |= hit
-            columns.append(i)
+    blocks: list[set[int]] = [set() for _ in models]
+    columns: set[int] = set()
+    for table, cols, hits in zip(tables, col_maps, blocks, strict=True):
+        for k, reach in zip(cols, table.column_reach().values(), strict=True):
+            hit = {int(m.group(1)) for q in reach if (m := _STRAIN_BLOCK.match(q))}
+            if hit:
+                hits |= hit
+                columns.add(int(k))
     if not columns or backend != "numpy":
         return None
-    values = table.decode(np.asarray(x[:n_table], dtype=np.float64))
 
-    def reads_floor(ip: int) -> bool:
-        mono = model.phases[ip].strain_monomials
-        if mono is None:
-            return False
-        s = np.array([values[f"phases.{ip}.microstrain.{n}"] for n in S_NAMES],
-                     dtype=np.float64)
-        var = np.asarray(mono, dtype=np.float64) @ s
-        return bool(np.any(var < _tangent_face(var)))
+    def reads_floor(model: CompiledModel, table: ParameterTable, cols: np.ndarray,
+                    hits: set[int]) -> bool:
+        values = table.decode(np.asarray(x[cols], dtype=np.float64)) if hits else {}
+        for ip in sorted(hits):
+            mono = model.phases[ip].strain_monomials
+            if mono is None:
+                continue
+            s = np.array([values[f"phases.{ip}.microstrain.{n}"] for n in S_NAMES],
+                         dtype=np.float64)
+            var = np.asarray(mono, dtype=np.float64) @ s
+            if np.any(var < _tangent_face(var)):
+                return True
+        return False
 
-    if not any(reads_floor(ip) for ip in sorted(blocks)):
+    if not any(map(reads_floor, models, tables, col_maps, blocks)):
         return {}
     token = _FLOOR_FACTOR.set(_FACE_TEST_FLOOR_FACTOR)
     try:
@@ -1827,17 +1839,28 @@ def _face_esd_ratios(model: CompiledModel, table: ParameterTable, jacobian,
     finally:
         _FLOOR_FACTOR.reset(token)
     low = _guarded_covariance(_without_columns(lowered, stationary), fun, len(x),
-                              n_data=model.n_points)[0]
+                              n_data=sum(m.n_points for m in models),
+                              row_weight=row_weight)[0]
     if low is None:
         return None
     out: dict[str, float] = {}
-    for i in columns:
+    for i in sorted(columns):
         if not (np.isfinite(stderr[i]) and np.isfinite(low[i]) and stderr[i] > 0.0):
             continue
         ratio = float(low[i] / stderr[i])
         if abs(math.log(ratio)) > math.log1p(_FACE_TEST_MOVE):
-            out[table.free_paths[i]] = ratio
+            out[free_paths[i]] = ratio
     return out
+
+
+def _without_face_esds(ratios: dict[str, float] | None, free_paths: list[str],
+                       stderr: np.ndarray, subspace: DiscardedSubspace | None
+                       ) -> tuple[np.ndarray, DiscardedSubspace | None]:
+    """``stderr`` and ``subspace`` with each S esd the tangent's floor sets
+    absent, marked as a discarded column's is (ruled 2026-12-02, WP-2317 R11)."""
+    col = {p: i for i, p in enumerate(free_paths)}
+    absent = [col[p] for p, r in (ratios or {}).items() if floor_sets_esd(r)]
+    return without_esd(stderr, subspace, absent) if absent else (stderr, subspace)
 
 
 def _strain_tangent(model: CompiledModel, ip: int, values: dict[str, float],
@@ -5546,14 +5569,11 @@ def measure_uncertainties(model: CompiledModel, table: ParameterTable,
     if stderr_full is None:
         return Uncertainties(covariance_error=covariance_error,
                              moment_angle_tests=moment_angle_tests)
-    # an S esd the tangent's floor sets is absent, marked as a
-    # discarded column's is (ruled 2026-12-02, WP-2317 R11)
-    face_ratios = _face_esd_ratios(model, table, face_jacobian, x, fun,
+    face_ratios = _face_esd_ratios([model], [table], [np.arange(n_table)],
+                                   table.free_paths, face_jacobian, x, fun,
                                    stationary, stderr_full, backend=backend)
-    col = {p: i for i, p in enumerate(table.free_paths)}
-    absent = [col[p] for p, r in (face_ratios or {}).items() if floor_sets_esd(r)]
-    if absent:
-        stderr_full, subspace = without_esd(stderr_full, subspace, absent)
+    stderr_full, subspace = _without_face_esds(face_ratios, table.free_paths,
+                                               stderr_full, subspace)
     if model.pawley is not None:
         model.pawley.stderr = stderr_full[n_table:]
         model.pawley.group_sum_stderr = _group_sum_stderr(
@@ -5997,6 +6017,9 @@ def run_multi_least_squares(models: list[CompiledModel],
     # the outcome the guards exist to prevent.
     cell_guard = _DegenerateCellGuard(residual)
     residual = cell_guard
+    # the face test's own, outside the degenerate-cell guard for
+    # :func:`run_least_squares`' reason (WP-2317 R11)
+    face_jacobian = _FiniteJacobianGuard(jacobian)
     jacobian = _DegenerateCellJacobianGuard(jacobian, cell_guard)
     jacobian = _FiniteJacobianGuard(jacobian)
     n_cols = n_table + n_aux
@@ -6102,7 +6125,7 @@ def run_multi_least_squares(models: list[CompiledModel],
                   np.concatenate([np.full(m.n_points, np.sqrt(w))
                                   for m, w in zip(models, weights, strict=True)]))
     stderr = corr = covariance_error = moment_angle_tests = esd_inflation = None
-    stderr_full = discards = subspace = corr_full = subspace_full = None
+    stderr_full = discards = subspace = corr_full = subspace_full = face_ratios = None
     if compute_uncertainties and res.jac is not None and len(res.fun) > len(res.x):
         # the single-pattern rule (WP-1929) on the stacked residual: a
         # moment angle's column is every pattern's rows of it, and a shared
@@ -6120,6 +6143,14 @@ def run_multi_least_squares(models: list[CompiledModel],
          subspace) = _guarded_covariance(_without_columns(res.jac, stationary),
                                          res.fun, len(res.x), n_data=n_data_total,
                                          row_weight=row_weight)
+        if stderr_full is not None:
+            face_ratios = _face_esd_ratios(
+                models, mtable.tables,
+                [mtable.col_map(h) for h in range(len(mtable.tables))],
+                mtable.free_paths, face_jacobian, res.x, res.fun, stationary,
+                stderr_full, backend=backend, row_weight=row_weight)
+            stderr_full, subspace = _without_face_esds(
+                face_ratios, mtable.free_paths, stderr_full, subspace)
         corr_full, subspace_full = corr, subspace
         if stderr_full is not None:
             stderr, corr = stderr_full[:n_table], corr[:n_table, :n_table]
@@ -6159,6 +6190,7 @@ def run_multi_least_squares(models: list[CompiledModel],
                       discarded_subspace=subspace,
                       esd_inflation=esd_inflation,
                       moment_angle_tests=moment_angle_tests,
+                      face_esd_ratios=face_ratios,
                       jacobian_layout=layout,
                       jac_all_rows=jac_table,
                       # the single fit's count (WP-1938 D8): without it a

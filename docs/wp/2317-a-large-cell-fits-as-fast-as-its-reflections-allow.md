@@ -964,7 +964,7 @@ what it costs here.
       turns it into `STEPHENS_ESD_UNAVAILABLE` and `STEPHENS_ESD_FACE_DEPENDENT`.
       The line moved to half the variance on 2026-12-05, as ruled (option (c),
       `_FACE_ABSENT_SHARE`).*
-- [ ] R11 in a joint fit. `run_multi_least_squares` forms its covariance
+- [x] R11 in a joint fit. `run_multi_least_squares` forms its covariance
       without the test, so a joint Stephens fit's S esds on the face keep the
       floor's number, unmarked (`multi.DIAGNOSTIC_SCOPES` says so). The test
       needs each histogram's σ² at the answer and the combined free paths;
@@ -975,6 +975,10 @@ what it costs here.
       contributor order, checked blind; build it if #2018 stalls a week while
       a joint Stephens user exists (handover, 2026-12-20).
       2026-12-22: #2018 merged, so this can start.*
+      *Done 2026-12-28 (joint runner, handover): `run_multi_least_squares` runs
+      the single fit's `_face_esd_ratios` on the joint covariance, each
+      pattern's σ² at its own floor. A time-of-flight bank has no σ²(M):
+      its compile refuses a Stephens block, so nothing goes to Mike.*
 - [x] `backend="jax"` on the three bench cases once, under a runaway guard: wall,
       compile time, Rwp.
       *Done 2026-12-10 (measurement runner): none of the three finished a stage

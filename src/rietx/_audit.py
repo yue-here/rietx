@@ -5493,8 +5493,8 @@ ROWS: tuple[Row, ...] = (
                   "merge of 2026-12-05 reads it x0.951; contributor 1 (the user's 41 deg fit) "
                   "two of six by 7 % and 11 %; acridine IX and four test_stephens fits none. "
                   "Development data, measured by a scratch patch of origin/main at "
-                  "f315b1311. Kind 3: it states the ratio and stops. Not run in a joint "
-                  "fit (joint.DIAGNOSTIC_SCOPES) or off the numpy backend")),
+                  "f315b1311. Kind 3: it states the ratio and stops. A joint fit runs it "
+                  "on the joint covariance since 2026-12-28. Not run off the numpy backend")),
     Row("STEPHENS_ESD_UNAVAILABLE", "code", tier=1, ambiguity=1,
         response="warning",
         responds=("quote the named anisotropic strain coefficients without an esd; their "
@@ -5514,9 +5514,10 @@ ROWS: tuple[Row, ...] = (
                   "shipped code after the main merge of 2026-12-05 reads x0.320 and x0.628) "
                   "and on contributor 6 (one of twelve); a synthetic brucite with its 00l strain "
                   "at zero lands on the face and shows it (tests/test_stephens.py). "
-                  "Development data. Not run in a joint fit (joint.DIAGNOSTIC_SCOPES says so) "
-                  "or off the numpy backend, whose Jacobian has no floor; both keep the old "
-                  "unmarked esd")),
+                  "Development data. A joint fit runs it on the joint covariance since "
+                  "2026-12-28: brucite's two interleaved halves fitted together read x0.344 "
+                  "where each half alone reads x0.345 and x0.322. Not run off the numpy "
+                  "backend, whose Jacobian has no floor and which keeps the old unmarked esd")),
     Row("STEPHENS_STRAIN_NOT_POSITIVE", "code", tier=1, ambiguity=1,
         response="warning",
         responds=("do not quote the strain coefficients or a strain from them, and refit with a "
