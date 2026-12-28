@@ -40,7 +40,7 @@ the density.
 - A warning that a cell looks wrong. See *Decisions*.
 - A fence on small cells. Every cell that fits today still fits.
 - The restraint builder's row count. The caller asks for those rows, and they grow as the density.
-- The figure under 0.1 Å. No cell typed in nanometres is that small.
+- The figure under 0.1 Å. No cell typed in nanometres is that small. *Built after the close, 2026-12-28.*
 
 ## Tasks
 
@@ -88,6 +88,34 @@ A cell in nanometres fits in about the time its right cell does, and the table o
 
 ## Handover log
 
+### 2026-12-28 (2nd session) — the figure of a cell below 0.1 Å no longer fills the memory
+
+The picture of a cell far too small now comes back at once, however small the cell is. It was the one
+part this work left out. A structure at an ordinary density meets the new bound only with tens of thousands of
+atoms in its cell. PR #PRNUM.
+
+**Done.** `gui/structure3d._orbit` counts the images it would list and lists none past `_ORBIT_IMAGES`,
+four million. The figure's note then says no polyhedron was looked for, in the words it already had.
+
+**Measured** (Windows, Python 3.12, `[dev]`, a Ryzen 3900X, other sessions running), rock salt:
+
+| a (Å) | before | after |
+|---|---|---|
+| 0.16 | 3.65 million images, listed | the same: 2.4 s, 0.54 GB at peak |
+| 0.09 | 15 s, 2.2 GB | 0.01 s |
+| 0.06, 0.05 | past 6 GB, stopped (0.06) | 0.01 s (0.05) |
+
+**Reviews.** Both judges read the first version and found the same fault. With no image listed only a
+metal counts as a cation, so silica had no centre and its note said nothing. The note now comes from the
+bound itself, and a test holds silica to it. The `decision-check` agent picked a bound with that fix. The
+`generality-review` agent gave the first version `weak`, and `fails` on its record, for that fault. Its
+other point, the comment's 148 000 atoms, is corrected.
+
+**Known.** Past the bound a non-metal is never read as a cation, so the lists of centre and ligand elements
+name Si as a ligand. Rock salt has no sticks left to draw at 0.2 Å.
+
+**Next.** Nothing is left here.
+
 ### 2026-12-28 — a cell typed in nanometres fits and says what it left out
 
 A person who types a cell in nanometres now gets their fit back in half a second. Before, the
@@ -134,7 +162,7 @@ if it were whole. The `generality-review` agent's verdicts, on the diff before t
 - *The gate before the search:* `weak`, since the note gave no count, and neither the row nor the
   code said why the chain limit is the one used. All three are said now.
 
-**Left as they are.** The figure below 0.1 Å still fills the memory. `Refinement.geometry(request)`
+**Left as they are.** The figure below 0.1 Å filled the memory, until the entry above. `Refinement.geometry(request)`
 lists what is asked for. The older contact and torsion caps are still not stated in the CIF, because
 that would change the CIF of ordinary structures.
 

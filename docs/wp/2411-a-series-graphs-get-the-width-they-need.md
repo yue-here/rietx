@@ -1,8 +1,7 @@
 # WP-2411 — a series' graphs get the width they need, watched or not
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-28 — built graphs first, in a PR that follows #2593 and replaces #2552
+Milestone: gui-overhaul · Status: ✅ 2026-12-28 — a series opens graphs first, wide enough that nothing in Map is cut, and no Trends title is cut in a narrow window (PR #2664)
 Depends on: 2410 soft (the tab strips, whose icons take part of the graphs' width)
-Priority: P3 2026-12-21 — a drag fixes it for one window, and no number is at stake
 
 ## Goal
 
@@ -120,6 +119,13 @@ dragged, which wins as it does now.
 
 ## Handover log
 
+- **2026-12-28 (closed)** — The wider graphs are in main, and nothing is left to build here. PR #2664
+  merged on 2026-12-28 at 02:02 UTC. This closes the file (PR #PRNUM).
+
+  *Checked.* Every task is ticked and main holds the merge. The one older fault this work met, a 382 px
+  window that scrolls sideways by 16 px at Reading, went to [2378](2378-the-gui-swap.md)'s mailbox.
+
+  *Next.* None.
 - **2026-12-28** — A series opens with its graphs wide enough to read, and at the narrowest window
   no Trends title or axis name is cut. The work is in PR #2664, which follows #2593 and
   replaces #2552.

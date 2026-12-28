@@ -212,6 +212,25 @@ disagree.
 
 ## Handover log
 
+- **2026-12-28 (third session)** — The browser tests no longer fail because a slow machine answers late. The race this
+  file recorded on 2026-12-24 was already mended that evening (`d49a562cf3`), in the page and in the test, and no
+  one had written it here. A search for its siblings found twelve more places where a test read the page once and
+  too early. Nothing in the program changed. PR #PRNUM, a ghostshift runner.
+  *How they were found.* A plugin kept outside the repo made the GUI's server give every `GET /api/` answer 0.4 s late, and all 30
+  `test_gui_*_browser.py` files ran against it. The series case passed. Five rows in four other sections of the
+  inventory failed (56, 72, 85 with 233, 159, 251), and seven tests in six other files.
+  *Done.* Each now waits for what the page shows once the answer is in (`_until` and `_saved` in
+  `test_gui_layout_browser.py`). The inventory remembers that it ran its indexing search and its series. It used to
+  ask the page, which says "Not run yet" while it is still reading the last record.
+  *Measured* (Windows x86-64, a Ryzen 3900X shared with other sessions, Python 3.12, `[dev]` plus playwright 1.66.1, chromium).
+  `test_gui_inventory_browser.py`, 16 tests: eleven runs of eleven pass. Five ran on their own (142 to
+  182 s each) and six beside twenty busy processes on 24 threads (173 to 564 s). The load ended early in one of the six.
+  With the answers 0.4 s late, its 16 tests and the seven others pass.
+  *Gotchas.* CI runs no browser test on a pull request, so these runs are the only gate. A write such as a dragged width is
+  lost if the page reloads before it is answered, so a test that reloads waits on `_saved`.
+  *Filed.* The page's own "Not run yet." over a series that has run went to [2378](2378-the-gui-swap.md)'s mailbox.
+  *Next:* the open boxes in § Tasks, as before.
+
 - **2026-12-28 (second session)** — the correlation table now leaves a cell blank where nothing was measured.
   A Pawley fit was the main gap. Its table held numbers that rounding set: on brucite one of them read −0.61,
   −0.48 or +0.28, from starting cells that differ by one part in 10¹³. Those cells are blank now, and every number that stays agrees
