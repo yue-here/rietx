@@ -1,6 +1,6 @@
 # WP-2427 — A meaning beside each field of the other models
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: 🔄 2026-12-28 — claimed by @yue-here; the first slice is written, 213 fields of 27 models, and 1 159 are left
 Track: The repo's own process
 Depends on: 2027 (where the text lives, how the page shows it, the gate)
 Priority: P3 2026-12-28 — as WP-2027: a reader can still find most of these in the class's prose
@@ -14,29 +14,36 @@ gate in `tests/test_reference_pages.py` then takes no exceptions, as WP-2026 lef
 
 - WP-2027 settled the rules and wrote the everyday pages. Read `CONTRIBUTING.md` § An Attributes section under
   each model first. The text is a numpy `Attributes` section in the class docstring.
-- **What is left**, counted 2026-12-28 from the baseline: 1 372 fields of 155 models. The counts per page follow.
-  The last column adds the 121 characters a described field cost on the everyday pages (209 fields).
+- **What is left**, counted 2026-12-28 from the baseline: 1 159 fields of 127 models. By the module that holds them:
 
-  | Page | Models | Fields | Characters now | Characters when written |
-  |---|---|---|---|---|
-  | `api-techniques.md` | 8 | 65 | 32 412 | 40 000 |
-  | `api-files-magnetic.md` | 19 | 217 | 37 728 | 64 000 |
-  | `api-types.md` | 54 | 448 | 21 562 | 76 000 |
-  | `api-types-m-z.md` | 74 | 642 | 31 788 | 109 000 |
+  | Module | Models | Fields |
+  |---|---|---|
+  | `schemas/results.py` | 35 | 301 |
+  | `schemas/indexing.py` | 20 | 263 |
+  | `schemas/structure.py` | 21 | 123 |
+  | `schemas/sequential.py` | 9 | 98 |
+  | `schemas/history.py` | 10 | 89 |
+  | `strategy/magnetic.py` | 4 | 76 |
+  | `schemas/instrument.py`, three of its nine models time of flight | 9 | 46 |
+  | `DistortionBlockTest` and `DistortionBlockTests` in `report/schemas.py` | 2 | 30 |
+  | `solve/fourier.py` | 3 | 24 |
+  | `crystallography/representation/distortion.py` | 3 | 23 |
+  | `ReflectionRow` 17, `StructureFigure` 12, `left_out.py` 12, `GuardFinding` and `PlanInfo` 11, `Provenance` 8, `PlanSpec` 8, `HelpEntry` 7, `DistortionCandidate` 7, `TieSpec` 4 | 11 | 86 |
 
-  `PAGE_CHAR_CAP` is 50 000, so three of the four pages split again. The two types pages are cut by first letter
-  today. A cut by module puts models that are read together on one page.
+  The pages were cut by module at the first slice, and each holds its fields written in full under `PAGE_CHAR_CAP`.
+  The largest will be `api-magnetic.md`, at about 45 000 of the 50 000 characters.
 - **One session writes about 200 fields**, each checked against the code that writes it and the code that reads
-  it. So this is about seven sessions, one group of models each, and the baseline shrinks in every commit.
+  it. So five or six sessions are left, one group of models each, and the baseline shrinks in every commit.
 - **Text that exists already and moves.** 38 `Field(description=...)` strings, in `schemas/plan.py` (18) and
   `schemas/indexing.py` (20). Some class docstrings put a field's text on the `name :` line, which the
   renderer refuses for a model that has an `Attributes` section. `#:` comments hold most of the rest, for a developer and not a reader.
-- **Inherited fields.** `rx.MagneticTrajectory` and `rx.QPATrajectory` inherit theirs from `rx.Trajectory`. Decide
-  whether the renderer reads the base's section or links to it, before writing them.
+- **Inherited fields.** A subclass's page shows its base's entry, unless the subclass writes its own. So
+  `rx.Trajectory`'s section also serves `rx.MagneticTrajectory` and `rx.QPATrajectory`.
 - **Fields `rietx.help` owns** are linked and never restated. `FIELD_PATHS` and `FIELD_ARMS` in
   `docs/reference_pages.py` hold the links. `rx.TOFSource` and the indexing controls (`SEARCH_FIELD_HELP`) need a row.
 - **The mistake to expect.** Review found six of WP-2027's entries that gave only some of the reasons for an empty
-  value. Read every early return of the function that fills the model before writing what `None` means.
+  value, and one of the first slice's. Read every early return of the function that fills the model before writing what
+  `None` means. Give each unit where one entry covers several values: that slice gave a squared width in degrees.
 
 ## Non-goals
 
@@ -45,11 +52,16 @@ gate in `tests/test_reference_pages.py` then takes no exceptions, as WP-2026 lef
 
 ## Tasks
 
-- [ ] Cut the three pages that will not fit, before the text goes in
-- [ ] Decide how an inherited field is shown
-- [ ] `api-techniques.md` and `api-files-magnetic.md`: 27 models, 282 fields
-- [ ] The types pages, A to L: 54 models, 448 fields
-- [ ] The types pages, M to Z: 74 models, 642 fields
+- [x] Cut the three pages that will not fit, before the text goes in
+- [x] Decide how an inherited field is shown: its base's entry, in place on the subclass
+- [x] The first slice, 213 fields of 27 models: intervals, fraction profiles, suggestions, parametric equations, the
+  project file, recipes, other programs' files, batch summaries, region readings, peak equations, `FigureReport`
+- [ ] `schemas/results.py`: 35 models, 301 fields, so likely two sessions
+- [ ] `schemas/sequential.py` and `schemas/history.py`: 19 models, 187 fields
+- [ ] `schemas/structure.py`, `schemas/instrument.py` without time of flight, and the small modules, without
+  `DistortionCandidate` and `left_out.py`'s two (they serve the magnetic search)
+- [ ] `schemas/indexing.py`: 20 models, 263 fields
+- [ ] Magnetic, distortion and time of flight, with Mike (mustachefeeling), who has open PRs in those files
 - [ ] Move the 38 `Field(description=...)` strings
 - [ ] Delete `docs/undescribed_fields.py` and its half of the gate
 
@@ -67,5 +79,54 @@ gate in `tests/test_reference_pages.py` then takes no exceptions, as WP-2026 lef
 - numpydoc, *Style guide* § Attributes, numpydoc.readthedocs.io/en/latest/format.html.
 
 ## Handover log
+
+### 2026-12-28 (2nd session) — the first slice
+
+The API pages now say what 213 more fields mean, in a plain line or two beside each name. They belong to the models a
+reader meets when they check a parameter's range, a phase fraction, a suggestion, a parametric equation or a saved
+project. The pages of types are grouped by what is read together, where they were cut by first letter. No code path of
+the package changed. 1 159 fields of 127 models are still without a meaning.
+
+*Done.*
+- `TYPE_PAGES` in `docs/reference_pages.py` cuts the types into six pages by module, and a new export finds its page
+  without a row. The other programs' files and the magnetic calls are two pages.
+- `field_entries` walks the class's bases, so an inherited field shows its base's entry.
+- 213 fields of 27 models, and the baseline from 1 372 to 1 159. The models were chosen in files no open PR touched.
+
+*Text corrected on the way.* No field was found to hold a wrong value. Three sentences were wrong, all fixed here:
+- `RefinedParametricEquation`'s docstring said `span` is empty for every basis but a polynomial. An expression fills it.
+- `FigureReport.note` also says what could not be drawn as asked, beside what was left out.
+- The manual's row for `SuggestedAction.parameter_paths` named an action no report makes since WP-2004.
+
+*Not fixed.* `docs/docs/reference/parameter-table.md` lists why an interval's search stops. It has no row for `period`,
+and its `error` row omits the case where the refits do not come back down to the fit's χ². Open PRs #2659, #2556, #1575
+and #2533 touch that file, so the session that writes `RefinedParameter`'s neighbours in `schemas/results.py` takes it.
+
+*Review.* `/code-review high --fix` found three wrong entries, and all three were corrected:
+- `PeakEquation.target` gave the squared Gaussian width in degrees, and it is in degrees squared.
+- The `error` of a parameter interval gave one of its two reasons.
+- `FractionProfile.fit_admissible` said to refit, and the model needs checking first (`QPA_FRACTION_RANGE`).
+
+*Settled by Claude*, each checked blind by `decision-check`, which picked the same three. It saw the first two already built.
+- The types are cut by module with a catch-all page, under DESIGN-RULES Rule 5, *Convention*: the other API pages are
+  cut by subject. The alternatives were more pages by first letter, and a hand-written list of names.
+- An inherited field shows its base's entry in place, as autodoc's `:inherited-members:` does. The alternatives were a
+  link to the base, and the text repeated in the subclass.
+- The two pages that went, `api-types-m-z` and `api-files-magnetic`, get no redirect. Neither was in a release, and the
+  content of each went to several pages. The alternative was a `RENAMED` row to the page that holds most of it. A
+  lean: a link from outside the repository would flip it.
+
+*Measured.* On Windows 11, a Python 3.12 venv with `[dev]`, 4 workers. The acceptance suites passed, 533 tests. The
+fast suite gave 28 565 passed, 655 skipped and 30 expected failures in 45 minutes, before `main`'s WP-2326 was merged
+in. The branch adds two tests net, since one of three replaces another, and they take 0.04 s together. The manual builds
+with no warning, and Vale gives no error. `tests.reader_output` is unchanged.
+
+*Skipped, with the reason.* The full suite: with the docstrings taken out, every changed file under `src/` parses to the
+same tree as `main`'s, so no measured number can move. The generality judge: no row of the audit table and no
+heuristic changed.
+
+*Next.* `schemas/sequential.py` and `schemas/history.py`, if no open PR touches them that day, since they fill two
+pages with one subject each. `schemas/results.py` follows in two sessions. The indexing and magnetic models wait for
+Mike's open PRs there. PR #2684.
 
 - **2026-12-28** — created at WP-2027's close, which its Goal asked for. No open WP owns field descriptions.
