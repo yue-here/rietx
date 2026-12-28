@@ -103,14 +103,9 @@ rest of the docstring stays where `help()` and an IDE show it.
   code. Keep literal blocks (`::`) and lists out of an entry.
 - **The gate**, `tests/test_reference_pages.py`: every name an entry gives is
   an argument of its call, and every argument of a call on the API pages has
-  an entry or a line in the shrink-only baseline `UNDOCUMENTED_PARAMETERS`
-  (`docs/undocumented_parameters.py`). Write the entry, delete the line and
-  lower `UNDOCUMENTED_CAP` in the same commit; a baseline line whose argument
-  is documented or gone fails, and so does a baseline whose size is not its cap.
-  An argument described twice fails too. The test reads one tree, so it cannot
-  see a line added beside a raised cap, or in place of a deleted one: review
-  refuses those. It does not check the register, or a type on the name line,
-  which is dropped when the entry renders.
+  an entry. There are no exceptions, so a new argument lands with its entry.
+  An argument described twice fails too. The test does not check the register,
+  or a type on the name line, which is dropped when the entry renders.
 
 One worked entry, from `Refinement.fit`:
 

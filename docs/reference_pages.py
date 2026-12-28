@@ -1233,9 +1233,38 @@ def api_indexing_export() -> str:
     return _api_body(0, 1, 2)
 
 
+#: The technique whose tier opens the second technique page, by its key in
+#: `make_api_index.TECHNIQUES` (WP-2026, when every argument got its entry and
+#: the one page went over `PAGE_CHAR_CAP`).  `api-techniques.md` keeps its URL
+#: and the tiers before it.
+TECHNIQUE_PAGE_START = "io"
+
+
+def _technique_cut() -> int:
+    """The index in `api_tiers()` of the tier that opens the second page.
+
+    Raises when no technique after the first has the key: a renamed one would
+    empty a page.
+    """
+    keys = [key for _, _, key in api_tiers()]
+    if TECHNIQUE_PAGE_START not in keys[2:]:
+        raise RuntimeError(
+            "TECHNIQUE_PAGE_START in docs/reference_pages.py must be the key of a "
+            f"technique after the first: it is {TECHNIQUE_PAGE_START!r}, the keys are "
+            f"{[key for key in keys if key]}")
+    return keys.index(TECHNIQUE_PAGE_START)
+
+
 def api_techniques() -> str:
-    """The body of `reference/api-techniques.md`: one tier per technique."""
-    return _api_body(1, -2)
+    """The body of `reference/api-techniques.md`: series, batches, time of flight
+    and figures, one tier per technique."""
+    return _api_body(1, _technique_cut())
+
+
+def api_files_magnetic() -> str:
+    """The body of `reference/api-files-magnetic.md`: other programs' files,
+    magnetic structures and Fourier maps, one tier per technique."""
+    return _api_body(_technique_cut(), -2)
 
 
 def api_everything_else() -> str:
@@ -1263,6 +1292,7 @@ BODIES = {
     "api-results.md": api_results,
     "api-indexing-export.md": api_indexing_export,
     "api-techniques.md": api_techniques,
+    "api-files-magnetic.md": api_files_magnetic,
     "api-types.md": api_everything_else,
     "api-types-m-z.md": api_everything_else_m_z,
 }
