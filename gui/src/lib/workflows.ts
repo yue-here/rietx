@@ -14,6 +14,8 @@
  * The steps and their words are the design round's (round 4, 2026-11-07),
  * restated in WP-2204.
  */
+import type { Density } from "./prefs.svelte";
+
 export type WorkflowId = "refine" | "index" | "series" | "solve" | "rigid";
 
 export interface Step {
@@ -41,6 +43,9 @@ export interface Workflow {
   /** the model panel's opening width in px, where a step's widest table
    *  needs more than the frame's default; measured, never chosen */
   panel?: number;
+  /** the workflow opens graphs first (WP-2411): the graphs get `graphs` px and
+   *  the panel the rest, from `least` to `whole`; at each density, measured */
+  split?: Record<Density, { graphs: number; least: number; whole: number }>;
 }
 
 export const WORKFLOWS: readonly Workflow[] = [
@@ -70,6 +75,14 @@ export const WORKFLOWS: readonly Workflow[] = [
     name: "Series",
     built: true,
     graphs: ["pattern", "trends", "map"],
+    // `graphs` cuts nothing on the Map, the widest of the three; `least` is the
+    // run table up to Started from, the columns a run fills, and `whole` its
+    // every column (chromium, 2026-12-23, WP-2411 § What was measured)
+    split: {
+      reading: { graphs: 696, least: 546, whole: 790 },
+      default: { graphs: 668, least: 516, whole: 745 },
+      compact: { graphs: 640, least: 487, whole: 701 },
+    },
     steps: [
       { name: "Patterns", body: "The files in series order, and what each pattern after the first refines.", built: true },
       { name: "First fit", body: "Refine the walk's first pattern alone; the series starts from that result.", built: true },
@@ -115,9 +128,12 @@ export const GRAPHS_WHOLE = 1.4;
  *  `need`s it (WP-2378), never below the frame's `fallback`, and never
  *  leaving the graphs less than the splitter's `keep` of a `frame` that wide
  *  (WP-2240). `fitted` is the width the table needs once its coordinates are
- *  refined, and only graphs with `GRAPHS_WHOLE` × `keep` to spare give it. */
+ *  refined, and only graphs with `GRAPHS_WHOLE` × `keep` to spare give it.
+ *  A workflow with a `split` shows no atom table and opens by it alone. */
 export function panelWidth(id: WorkflowId, frame: number, fallback: number, keep: number,
-  need = 0, fitted = 0): number {
+  need = 0, fitted = 0, density: Density = "default"): number {
+  const split = workflow(id).split?.[density];
+  if (split) return Math.min(Math.max(split.least, Math.min(split.whole, frame - split.graphs)), frame - keep);
   const want = Math.max(workflow(id).panel ?? fallback, need,
     Math.min(fitted, Math.floor(frame - GRAPHS_WHOLE * keep)));
   return Math.max(fallback, Math.min(want, frame - keep));
