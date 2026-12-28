@@ -61,6 +61,7 @@ from .crystallography.standards import (
 from .crystallography.twins import (
     as_stated_bodies,
     carry_constraints,
+    follow_the_cell,
     keep_body_sites,
     keep_landed_tensors,
     merge_site_twins,
@@ -158,6 +159,7 @@ from .refine import (
     _compile_for,
     _composed_phases,
     _constraint_diagnostics,
+    _counts_follow_bodies,
     _covariance_diagnostics,
     _crossed_limit_diagnostics,
     _data_support_diagnostics,
@@ -2756,7 +2758,16 @@ class JointRefinement:
         still restarts from the fit that came before.
         """
         refuse_retired_scope(list(values), "JointRefinement.set_values")
+        was = [s.model_copy(deep=True) if any(p.rigid_bodies for p in s.phases) else None
+               for s in self.mtable.structures]
         self.mtable.set_values(values)
+        # a cell set here moves a body's atoms and leaves the body (WP-2418)
+        for h, (old, new) in enumerate(zip(was, self.mtable.structures, strict=True)):
+            if old is not None:
+                follow_the_cell(old, new)
+                if self._answer_splits:
+                    self._answer_splits[h] = _counts_follow_bodies(
+                        self._answer_splits[h], old, new)
         self._invalidate_fit()
 
     def refit(self, data: list[PatternData], *,

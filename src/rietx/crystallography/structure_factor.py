@@ -271,11 +271,17 @@ def _multiplicity_kept_diagnostics(structure, split: list, *, joint: bool = Fals
                 # the one-atom reading only where it is one atom: above 1
                 # the fitted content does not fit on the position
                 suggestion=(
-                    f"if the body sits on the special position as a whole, put its "
-                    f"origin there (body_from_atoms(..., origin={atom.label!r})) and "
-                    f"list one atom per image; if it is one of a split pair the data "
-                    f"do not resolve, start a new {new} from a body that places this "
-                    f"atom more than {TWIN_COORD_TOL:g} (fractional) from the position."
+                    (f"if the body sits on the special position as a whole, put its "
+                     f"origin there (body_from_atoms(..., origin={atom.label!r})), "
+                     f"list one atom per image and state this one at occupancy "
+                     f"{on_position:g}, which keeps its fitted content; if"
+                     if on_position <= 1.0 else
+                     f"the fitted content is {m_fit * occ:g} atoms per cell, more than "
+                     f"one atom on the special position holds, so this one is split or "
+                     f"its occupancy is wrong; if")
+                    + f" it is one of a split pair the data do not resolve, start a "
+                    f"new {new} from a body that places it more than "
+                    f"{TWIN_COORD_TOL:g} (fractional) from the position."
                     if body is not None else
                     (f"if the site is one atom on the special position, state "
                      f"it there at occupancy {on_position:g}, which keeps the "

@@ -240,6 +240,7 @@ from .refine import (
     _VERSION,
     Refinement,
     _check_declaration,
+    _counts_follow_bodies,
     _declared_wavelengths,
     _empty_match_findings,
     _extract_reflections,
@@ -838,8 +839,11 @@ def _counts_carried(split: Mapping[str, tuple], source: Structure,
     sites = {path: _site_of(phase, atom) for ip, phase in enumerate(structure.phases)
              for path, atom in zip(_atom_paths.bases(ip, phase.atoms), phase.atoms,
                                    strict=True)}
-    return {path: (ops, here) for was, (ops, at) in split.items()
-            if (here := sites.get(path := renumber_path(was, atoms))) is not None
+    moved = _counts_follow_bodies(
+        {path: kept for was, kept in split.items()
+         if (path := renumber_path(was, atoms)) is not None}, source, structure, _HELD_TOL)
+    return {path: (ops, here) for path, (ops, at) in moved.items()
+            if (here := sites.get(path)) is not None
             and here[4:] == at[4:]
             and max(abs(a - b) for a, b in zip(here[:4], at[:4], strict=True)) <= _HELD_TOL}
 

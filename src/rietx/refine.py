@@ -81,6 +81,7 @@ from .crystallography.twins import (
     constraints_followed_message,
     coordinate_snapshot,
     entry_moves,
+    follow_the_cell,
     keep_body_sites,
     keep_landed_tensors,
     keeps_landed_tensor,
@@ -94,6 +95,7 @@ from .crystallography.twins import (
     restraint_images_moved_message,
     restraints_dropped_message,
     same_body,
+    same_body_atoms,
     site_of,
 )
 from .crystallography.wyckoff import axial_basis, coordinate_basis, stabilizer_rotations
@@ -3803,6 +3805,22 @@ def _split_by_site(split: list, structure: Structure) -> dict[str, tuple]:
             for j, (atom, ops) in enumerate(zip(phase.atoms, splits, strict=True))}
 
 
+def _counts_follow_bodies(answer: Mapping[str, tuple], old: Structure, new: Structure,
+                          tol: float = 0.0) -> dict[str, tuple]:
+    """``answer`` (:func:`_split_by_site`, by ``new``'s paths) with the atoms of a
+    body ``new`` has as ``old`` does read where it puts them (WP-2418).
+
+    A cell edit moves their fractions and leaves the body, so the count stays.
+    """
+    out = dict(answer)
+    for (i, j), (was, k) in same_body_atoms(old, new, tol).items():
+        path = _atom_paths.base(i, new.phases[i].atoms, j)
+        kept = out.get(path)
+        if kept is not None and kept[1] == _site_of(old.phases[was], old.phases[was].atoms[k]):
+            out[path] = (kept[0], _site_of(new.phases[i], new.phases[i].atoms[j]))
+    return out
+
+
 def _kept_split(structure: Structure, answer: Mapping[str, tuple]) -> list:
     """Each site's orbit split, with ``answer``'s (:func:`_split_by_site`) at a
     site standing as that answer left it with more images than it has now."""
@@ -5434,6 +5452,7 @@ class Refinement:
             candidate = candidate.model_copy(deep=True)
             carry_landed_tensors(self.structure, candidate)
             carry_body_sites(self.structure, candidate)
+            follow_the_cell(self.structure, candidate)
             candidate = merge_site_twins(candidate, diagnostics=merged)
             restated = restate_landed_tensors(candidate)
             # A restraint follows an atom the edit renamed and goes with one it
@@ -5571,9 +5590,9 @@ class Refinement:
         self._orbit_split = None
         if isinstance(self._answer_split, dict):
             moves = atom_moves(self.structure, new)
-            self._answer_split = {
+            self._answer_split = _counts_follow_bodies({
                 now: kept for was, kept in self._answer_split.items()
-                if (now := renumber_path(was, moves)) is not None}
+                if (now := renumber_path(was, moves)) is not None}, self.structure, new)
 
     def _refuse_unsure_entries(self, unsure: set[str], moves) -> None:
         """Refuse an edit that leaves a tied list entry unidentifiable.
@@ -6193,7 +6212,14 @@ class Refinement:
             table.holds_answer = True
         else:
             table.refuse_past_limits(before)
+        was = (self.structure.model_copy(deep=True)
+               if any(p.rigid_bodies for p in self.structure.phases) else None)
         self._write_back(table)
+        if was is not None:
+            follow_the_cell(was, self.structure)
+            if isinstance(self._answer_split, dict):
+                self._answer_split = _counts_follow_bodies(
+                    self._answer_split, was, self.structure)
         if past_limits:
             self._opened_limits = table.opened_limits()
         if any(_is_wavelength(p) for p in values):
@@ -6209,6 +6235,8 @@ class Refinement:
             action=NodeAction(kind="set_value", values=dict(values)),
             state=self._edit_state())
         self._head_id = node.id
+        if isinstance(self._answer_split, str):
+            self._answer_split = node.id    # still to look up, through the edit
 
     def _refuse_value_edits(self, table: ParameterTable,
                             values: dict[str, float]) -> dict:
@@ -9836,6 +9864,7 @@ class Refinement:
         # as the step stored them: a site merged or edited since differs
         kept = _split_by_site(
             found.split or [phase_orbit_split(p) for p in structure.phases], structure)
+        kept = _counts_follow_bodies(kept, structure, tree[moved_to].state.structure)
         self._warn_unsure_counts(step.id, found.unsure, kept)
         self._answer_split = {p: k for p, k in kept.items() if p not in found.unsure}
 
@@ -20105,16 +20134,19 @@ def _through_edit(old: Structure, new: Structure,
 
     A site is left out where the edit from ``old`` to ``new`` added its atom or
     changed what decides its count: its coordinates, its occupancy or its group.
+    An atom a rigid body places stays with the body, as the cell moves it.
     """
     moves = atom_moves(old, new)
+    placed = same_body_atoms(old, new)
     source = {renumber_path(_atom_paths.base(iw, phase.atoms, jw), moves): (iw, jw)
               for iw, phase in enumerate(old.phases) for jw in range(len(phase.atoms))}
     out = {}
     for site, (i, j) in at.items():
         phase = new.phases[i]
         was = source.get(_atom_paths.base(i, phase.atoms, j))
-        if was is not None and _site_of(phase, phase.atoms[j]) == _site_of(
-                old.phases[was[0]], old.phases[was[0]].atoms[was[1]]):
+        if was is not None and (placed.get((i, j)) == was or _site_of(
+                phase, phase.atoms[j]) == _site_of(
+                old.phases[was[0]], old.phases[was[0]].atoms[was[1]])):
             out[site] = was
     return out
 

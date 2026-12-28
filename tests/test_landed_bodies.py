@@ -11,14 +11,15 @@ import numpy as np
 import pytest
 
 import rietx as rx
-from rietx.crystallography.bodies import body_from_atoms
+from rietx.crystallography.bodies import body_from_atoms, place_body_atoms
 from rietx.crystallography.structure_factor import phase_orbit_split
 from rietx.crystallography.twins import body_sites_kept, keep_body_sites, recount_bodies
 from rietx.history.tree import RefinementTree
 from rietx.params.vector import ParameterTable
 from rietx.refine import replay
-from rietx.schemas.structure import Phase, RigidBody
+from rietx.schemas.structure import AnisoU, Phase, RigidBody
 from rietx.sequential import SequentialRefinement
+from tests.test_body_pose_from_rows import _methyl
 from tests.test_rigid_body import _save_fit_png
 from tests.test_site_multiplicity_kept import GRID, HOLD, P, _instrument, _loaded, _toy
 
@@ -95,6 +96,7 @@ def test_a_landed_body_goes_on_as_its_fit_built_it(case, tmp_path, call):
         assert "Rigid body 'pair' places this atom" in said[0].message
         assert "a new Refinement refuses it there" in said[0].message
         assert "body_from_atoms(..., origin='O1')" in said[0].suggestion
+        assert "state this one at occupancy 1, which keeps its fitted" in said[0].suggestion
     ref.report()
     dofs = {r.path for r in ref.parameters() if r.path.startswith(BODY) and (
         ".dof." in r.path or ".rotation." in r.path)}
@@ -142,6 +144,67 @@ def test_a_body_stated_there_is_read_as_before(case):
         next(a for a in restated.phases[0].atoms if a.label == "O1").occ.value = 1.0
         with pytest.raises(ValueError, match="RIGID_BODY_NOT_INVARIANT"):
             ref.edit(structure=restated)
+
+
+@pytest.mark.parametrize("path", ["phases.0.cell.a", "phases.0.cell.b"])
+def test_a_cell_set_after_a_landing_leaves_the_body(case, tmp_path, path):
+    """The body keeps its size in Å, so its atoms' fractions move and it does not.
+
+    Its mark compared the fractions: every call after the value raised, or the
+    body went on with the mirror's 3 freedoms for its fit's 5.
+    """
+    start, data, _, _ = case
+    log = tmp_path / "h.jsonl"
+    ref = rx.Refinement(start(), _instrument(), history=log)
+    res = ref.fit(data, plan=PLAN)
+    free = res.statistics.n_free_parameters
+    was = getattr(ref.structure.phases[0].cell, path[-1]).value
+    ref.set_values({path: 1.001 * was})
+    step = ref.history.head
+    moved = ref.run_stage(data, HOLD)
+    assert moved.statistics.n_free_parameters == free
+    ref.set_values({path: was})
+    back = ref.run_stage(data, HOLD)
+    assert (_rwp(back), back.statistics.n_free_parameters) == (
+        pytest.approx(_rwp(res), rel=1e-6), free)
+    # the same after a return, from the file, by an edit and in a joint fit
+    returned = rx.Refinement.from_node(_loaded(log), res.node_id)
+    returned.set_values({path: 1.001 * was})
+    doc = ref.checkout(res.node_id).structure.model_copy(deep=True)
+    getattr(doc.phases[0].cell, path[-1]).value *= 1.001
+    edit = ref.edit(structure=rx.Structure(phases=[place_body_atoms(doc.phases[0])]))
+    for other in (ref, returned, rx.Refinement.from_node(_loaded(log), step),
+                  rx.Refinement.from_node(_loaded(log), edit)):
+        again = other.run_stage(data, HOLD)
+        assert again.statistics.n_free_parameters == free
+        assert _rwp(again) == pytest.approx(_rwp(moved), rel=1e-6)
+    joint = rx.JointRefinement(start(), [_instrument(), _instrument()])
+    joint.fit([data] * 2, plan=PLAN)
+    joint.set_values({path: 1.001 * was})
+    pair = joint.fit([data] * 2, plan=PLAN)
+    assert pair.statistics.rwp == pytest.approx(_rwp(moved), rel=1e-3)
+
+
+@pytest.mark.parametrize("verb", ["set_values", "edit"])
+def test_a_cell_set_after_a_landing_leaves_a_landed_tensor(verb):
+    """O1 lands with a U12 the mirror forbids to one atom."""
+    start, landed, _ = CASES["atom"]
+    doc, data = start(), _pattern(landed())
+    atom = next(a for a in doc.phases[0].atoms if a.label == "O1")
+    atom.aniso = AnisoU(**{k: P(value=v) for k, v in zip(
+        ("u11", "u22", "u33", "u12", "u13", "u23"), (0.0076,) * 3 + (1e-4, 0.0, 0.0),
+        strict=True)})
+    ref = rx.Refinement(rx.Structure.model_validate(doc.model_dump()), _instrument())
+    ref.fit(data, plan=PLAN)
+    if verb == "set_values":
+        ref.set_values({"phases.0.cell.a": 1.001 * ref.structure.phases[0].cell.a.value})
+    else:
+        doc = ref.structure.model_copy(deep=True)
+        doc.phases[0].cell.a.value *= 1.001
+        ref.edit(structure=rx.Structure(phases=[place_body_atoms(doc.phases[0])]))
+    ref.run_stage(data, HOLD)
+    assert next(a for a in ref.structure.phases[0].atoms if a.label == "O1"
+                ).aniso.u12.value == 1e-4
 
 
 def test_a_joint_fit_and_its_next_call_keep_the_body(case):
@@ -242,6 +305,47 @@ def test_a_series_carries_a_landed_body(case):
         assert back.statistics.n_free_parameters == 6
 
 
+def test_a_series_that_carries_the_body_and_not_the_cell_keeps_it(case):
+    start, data, _, which = case
+    wide = start()
+    wide.phases[0].cell.a.value *= 1.0005
+    wide = rx.Structure(phases=[place_body_atoms(wide.phases[0])])
+    plan = rx.RefinementPlan([rx.Stage("all", [*POSE, "phases.*.cell.a"], max_iter=200)])
+    series = SequentialRefinement(wide, _instrument(), history=True,
+                                  carry=["phases.*.scale", "phases.*.rigid_bodies.*"])
+    res = series.fit([data, data], plan=plan)
+    assert [e.rung for e in res.entries] == ["cold", "warm"]
+    assert [e.statistics.n_free_parameters for e in res.entries] == [7, 7]
+    assert _rwp(res.entries[1]) == pytest.approx(_rwp(res.entries[0]), rel=1e-3)
+
+
+def test_a_saved_series_that_frees_y_and_the_turn_keeps_them(tmp_path):
+    """A warm start sets the origin on the mirror, so the turn's esds tell alone."""
+    data = _pattern(_on_origin(0.0, body=False))
+    series = SequentialRefinement(_on_origin(), _instrument(), history=True)
+    res = series.fit([data, data], plan=rx.RefinementPlan([rx.Stage(
+        "y", ["phases.*.scale", "phases.*.rigid_bodies.*.origin.dof.1",
+              "phases.*.rigid_bodies.*.rotation.*"], max_iter=200)]))
+    assert [e.rung for e in res.entries] == ["cold", "warm"]
+    for entry, tree in zip(res.entries, series.trees_, strict=True):
+        assert _off_mirror(tree[entry.node_id].state.structure, "origin") < 5e-5
+        tree.save(log := tmp_path / f"{entry.index}.jsonl")
+        back = rx.Refinement.from_node(RefinementTree.load(log), entry.node_id)
+        assert sum(r.path.startswith(BODY) and (".dof." in r.path or ".rotation." in r.path)
+                   for r in back.parameters()) == 5
+
+
+def test_a_leave_one_out_refit_keeps_a_landed_body(case):
+    """Its refits start from the answer, so a landed body is no statement there."""
+    start, data, _, _ = case
+    joint = rx.JointRefinement(start(), [_instrument()] * 2)
+    res = joint.fit([data] * 2, plan=PLAN, leave_one_out=True)
+    said = [d for d in res.diagnostics if d.code == "BANK_LEAVE_ONE_OUT"]
+    assert len(said) == 2
+    for d in said:
+        assert d.value < 0.1 and "special position" not in d.message, d.message
+
+
 def test_a_body_begun_on_a_mirror_keeps_the_mirrors_freedoms():
     """The start is what is kept, not a general position: an origin declared on
     the mirror that ends on the centre-and-mirror site of C2/m still moves in
@@ -272,6 +376,21 @@ def test_a_body_begun_on_a_mirror_keeps_the_mirrors_freedoms():
     assert len(dofs(ParameterTable(landed, _instrument()))) == 1
     keep_body_sites(landed, begun.body_sites)
     assert dofs(ParameterTable(landed, _instrument())) == dofs(begun)
+
+
+def test_a_torsion_a_hook_added_does_not_stop_a_series():
+    """A series' root step restates the body as declared, torsions by name."""
+    landed, declared = (_methyl("P 1 m 1", y, "C1") for y in (0.0, 0.25))
+    landed.phases[0].rigid_bodies[0].torsions[0].angle = 25.0
+    landed = rx.Structure(phases=[place_body_atoms(landed.phases[0])])
+    before = declared.phases[0].rigid_bodies[0]
+    for torsions, angle in ((before.torsions, 0.0), ([], 25.0)):
+        ref = rx.Refinement(landed, _instrument())
+        ref._bodies_began = {(0, 0): before.model_copy(update={"torsions": torsions})}
+        state, values = ref._where_counts_began()
+        body = state.structure.phases[0].rigid_bodies[0]
+        assert (body.origin.y.value, body.torsions[0].angle) == (0.25, angle)
+        assert values
 
 
 @pytest.fixture(scope="module")

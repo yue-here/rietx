@@ -276,13 +276,57 @@ def body_partners(old, new) -> dict[tuple[int, int], tuple[int, int]]:
     return out
 
 
+def _body_pose(phase, body) -> tuple:
+    """What states a body: :func:`_body_stands` with its pose for its atoms' places."""
+    occ = {a.label: a.occ.value for a in phase.atoms}
+    return (body.origin.values(), tuple(body.orientation),
+            tuple(t.angle for t in body.torsions), tuple(map(tuple, body.template)),
+            tuple(occ[lab] for lab in body.atoms),
+            phase.space_group, tuple(phase.symmetry_operations or ()))
+
+
 def same_body(old, was: tuple[int, int], new, now: tuple[int, int],
               tol: float = 0.0) -> bool:
     """Whether the body at ``now`` in ``new`` stands within ``tol`` of the one
-    at ``was`` in ``old``."""
+    at ``was`` in ``old``.
+
+    Its atoms are where they were, or its pose is.  A body keeps its size in Å,
+    so a change of the cell alone moves its atoms' fractions and restates
+    nothing about it.
+    """
     (a, x), (b, y) = ((s.phases[i], s.phases[i].rigid_bodies[k])
                       for s, (i, k) in ((old, was), (new, now)))
-    return _nearly(_body_stands(a, x), _body_stands(b, y), tol)
+    return (_nearly(_body_stands(a, x), _body_stands(b, y), tol)
+            or _nearly(_body_pose(a, x), _body_pose(b, y), tol))
+
+
+def same_body_atoms(old, new, tol: float = 0.0) -> dict[tuple[int, int], tuple[int, int]]:
+    """``{(phase, atom) in new: (phase, atom) in old}`` of each atom placed by a
+    body that is the same in both (:func:`same_body`)."""
+    out = {}
+    for (i, b), (io, bo) in body_partners(old, new).items():
+        body, was = new.phases[i].rigid_bodies[b], old.phases[io].rigid_bodies[bo]
+        if body.atoms == was.atoms and same_body(old, (io, bo), new, (i, b), tol):
+            now, then = ({a.label: j for j, a in enumerate(p.atoms)}
+                         for p in (new.phases[i], old.phases[io]))
+            out.update({(i, now[lab]): (io, then[lab]) for lab in body.atoms})
+    return out
+
+
+def follow_the_cell(old, new) -> None:
+    """Carry the marks of a landed body and of its atoms' tensors from ``old`` to
+    ``new``, where the cell alone has moved its atoms (:func:`same_body`)."""
+    kept = body_sites_kept(old)
+    for (i, b), (io, bo) in body_partners(old, new).items():
+        start = kept.get(f"phases.{io}.rigid_bodies.{bo}.origin")
+        if start is not None and same_body(old, (io, bo), new, (i, b)):
+            body = new.phases[i].rigid_bodies[b]
+            body.origin._began_at = (start, _body_stands(new.phases[i], body))
+    for (i, j), (io, jo) in same_body_atoms(old, new).items():
+        now, was = new.phases[i].atoms[j], old.phases[io].atoms[jo]
+        if (now.aniso is not None and keeps_landed_tensor(was)
+                and now.aniso.values() == was.aniso.values()):
+            now.aniso._landed_at = _landed_here(now)
 
 
 def _nearly(a, b, tol: float) -> bool:
