@@ -22,7 +22,9 @@ from rietx.gui import AttachError, GuiSession, attach, attached, serve
 def renamed(monkeypatch):
     """Call it to join another network."""
     if _machine.machine_id() is None:  # not a Mac: stand in for one
-        monkeypatch.setattr(_machine, "machine_id", lambda: "this one")
+        for module in (_machine, _writer, runs, attached):  # each writer has the name
+            if hasattr(module, "machine_id"):
+                monkeypatch.setattr(module, "machine_id", lambda: "this one")
     return lambda: monkeypatch.setattr(socket, "gethostname", lambda: "wifi-guest-17")
 
 

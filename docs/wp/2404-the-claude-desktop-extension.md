@@ -347,7 +347,11 @@ ghostshift runner, draft PR #2550, with main merged.
 *Done.* § The maintainer's second trial and § On Windows. Each change has a test. One drives the page
 with real clicks through three notes, each taken by a different tool.
 
-*Measured.* The gates' counts come with the next commit.
+*Measured.* The add-on, agent, attach, History and docs test files, two of them in a browser (`[dev]` venv
+plus playwright, Windows 11, Python 3.12, the page built here): 685 passed, 3 skipped and 3 failed. The
+three were in `test_machine.py`, whose stand-in for a Mac never reached the code on another system. The
+test is mended, and its file then gave 4 passed and 1 skipped. No full or fast suite was run. CI's lint
+steps pass, and Vale gives 0 errors on the changed page.
 
 *Settled by Claude, not checked blind.*
 
