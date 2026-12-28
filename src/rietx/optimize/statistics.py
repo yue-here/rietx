@@ -1992,7 +1992,10 @@ def _fractions_from_census(model: "CompiledModel", census) -> np.ndarray | None:
     """Each census entry's Altomare fraction, in census order.
 
     A channel belongs to the first reflection that reaches the highest profile
-    there to :data:`_TIE_RTOL`, and is lost to every other one.
+    there to :data:`_TIE_RTOL`, and is lost to every other one.  Two profiles
+    under the strongest one's rounding are one height too: a superlattice line
+    the atoms leave no intensity carries 1e-29, and which of two such lines
+    stood higher was the last digit's to say (WP-2018).
     """
     tt = np.asarray(model.grid, dtype=np.float64)
     if not census or not len(tt):
@@ -2014,10 +2017,12 @@ def _fractions_from_census(model: "CompiledModel", census) -> np.ndarray | None:
 
     out = np.ones(len(profiles), dtype=np.float64)
     owned = np.zeros(len(tt), dtype=bool)
+    nothing = np.finfo(np.float64).eps * max(float(top.max()), 0.0)
     for k, (i0, i1, own) in enumerate(profiles):
         if len(own) < 2:
             continue
-        mine = (own >= top[i0:i1] * (1.0 - _TIE_RTOL)) & ~owned[i0:i1]
+        mine = ((own >= top[i0:i1] * (1.0 - _TIE_RTOL) - nothing)
+                & ~owned[i0:i1])
         owned[i0:i1] |= mine
         x = tt[i0:i1]
         area = float(np.trapezoid(own, x))

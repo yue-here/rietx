@@ -19,13 +19,24 @@ import rietx as rx
 from rietx.crystallography.symmetry import _order_with_ties
 from rietx.model.forward import compile_model
 from rietx.model.geometry import fit_geometry_table
-from rietx.optimize.statistics import _effective_shells
+from rietx.optimize.identifiability import (
+    exchangeability_scan,
+    soft_modes,
+    top_correlations,
+)
+from rietx.optimize.statistics import (
+    _effective_shells,
+    _fractions_from_census,
+    _reflection_peaks,
+)
 from rietx.params.vector import ParameterTable
 from rietx.refine import _tick_rows
+from rietx.report.fit_range import _Reflection, describe_outside
 from rietx.report.layer0 import _nearest, _nearest_reflection
 from rietx.report.localisation import _position_groups
 from rietx.report.texture import analyse_texture
 from rietx.schemas.pattern import PatternData
+from rietx.schemas.results import FitRange, OutsideSpan
 from rietx.viz.snapshot import stage_ticks
 from tests.test_schemas import make_lab6
 
@@ -108,3 +119,98 @@ def test_axes_that_explain_nothing_keep_the_order_they_were_tried_in():
 def test_order_with_ties(tol, expected):
     x = np.array([1.0 + 2e-16, 1.0, 2.3, 2.0])
     assert _order_with_ties(x, tol).tolist() == expected
+
+
+def test_the_reflections_a_cut_left_out_are_listed_in_one_order():
+    """(3 3 3) and (5 1 1) outside the fitted range, by either's last digit."""
+    grid = np.linspace(10.0, 60.0, 1001)
+    data = PatternData(two_theta=grid.tolist(),
+                       intensity=np.full_like(grid, 20.0).tolist())
+    record = FitRange(
+        file_range=(10.0, 60.0), n_file=grid.size, fitted_range=(10.0, 40.0),
+        n_fitted=600, counts_file=1.0, counts_fitted=1.0,
+        outside=[
+        OutsideSpan(lo=40.0, hi=60.0, kind="above", n_points=400,
+                    count_share=0.4)])
+    orders = set()
+    for nudge in (-1e-14, 0.0, 1e-14):
+        pair = [_Reflection(phase="LaB6", hkl=hkl, line=0, two_theta=tt, fwhm=0.1,
+                            eta=0.5)
+                for hkl, tt in (((5, 1, 1), 50.0), ((3, 3, 3), 50.0 * (1.0 + nudge)))]
+        (span,) = describe_outside(record, data, (10.0, 40.0), [], pair,
+                                   (10.0, 60.0)).outside
+        orders.add(tuple(tuple(r.hkl) for r in span.reflections))
+    assert orders == {((5, 1, 1), (3, 3, 3))}
+
+
+def test_equal_correlations_are_listed_in_one_order_and_cut_in_one_place():
+    """Two histograms of one specimen carry one ρ each, last digits apart."""
+    free = [f"p{i}" for i in range(6)]
+    listed = set()
+    for nudge in np.random.default_rng(0).normal(scale=1e-13, size=(25, 3)):
+        corr = np.eye(6)
+        for (i, j), e in zip(((0, 1), (2, 3), (4, 5)), nudge, strict=True):
+            corr[i, j] = corr[j, i] = -0.8 * (1.0 + e)
+        listed.add(tuple((c.path_a, c.path_b) for c in top_correlations(corr, free, 2)))
+    assert listed == {(("p0", "p1"), ("p2", "p3"))}
+
+
+def test_a_pairs_soft_mode_keeps_its_sign():
+    """Two columns in one mode load ±0.7071; the first is the positive one."""
+    rng = np.random.default_rng(1)
+    a, b = rng.normal(size=(2, 50))
+    leads = set()
+    for nudge in rng.normal(scale=1e-13, size=25):
+        jac = np.column_stack([a, a * (1.0 + nudge) + 0.1 * b + nudge * b])
+        (mode,) = soft_modes(jac, ["p", "q"], k=1)
+        leads.add((mode.loadings["p"] > 0, mode.loadings["q"] > 0))
+    assert leads == {(True, False)}
+
+
+def test_two_columns_that_are_one_share_a_partners_loading():
+    """Two phases of one structure have one scale column to rounding.
+
+    How a held candidate's loading splits between them is not in the data.
+    Cut at machine rounding, the solve gave them a large opposite pair of
+    loadings or none.  They now share it.
+    """
+    for k in range(6):
+        structure = make_lab6()
+        first = structure.phases[0]
+        second = first.model_copy(deep=True)
+        second.name = "again"
+        second.scale.value = first.scale.value * 0.37
+        second.cell.a.value = second.cell.b.value = second.cell.c.value = (
+            first.cell.a.value * (1.0 + k * 1e-13))
+        structure.phases.append(second)
+        instrument = rx.Instrument.debye_scherrer(wavelength=0.7107)
+        tt = np.arange(8.0, 80.0, 0.02)
+        model = compile_model(structure, instrument, PatternData(
+            two_theta=tt.tolist(), intensity=np.full_like(tt, 10.0).tolist()),
+            mode="rietveld")
+        table = ParameterTable(structure, instrument)
+        table.set_vary(["phases.*.scale", "instrument.background.*"], True)
+        rows = exchangeability_scan(model, table)
+        assert any("phases.0.scale" in r.partners for r in rows)
+        for r in rows:
+            assert r.partners.get("phases.0.scale") == pytest.approx(
+                r.partners.get("phases.1.scale"), rel=1e-4)
+
+
+def test_lines_with_no_intensity_are_counted_in_one_way():
+    """Two overlapping lines the atoms leave no intensity carry a rounding, and
+    which of them stands higher is not in the data."""
+    _structure, model, _table, values = _compiled(A)
+    entry = _reflection_peaks(model, values)[3]
+    lo, hi, peaks, d = entry
+    pos, widths, _intensity, kernel = peaks[0]
+    far = 20.0                      # clear of the strong line
+
+    def empty(shift, intensity):
+        return (lo + far + shift, hi + far + shift,
+                [(pos + far + shift, widths, intensity, kernel)], d)
+
+    counts = {tuple(np.round(_fractions_from_census(
+        model, [entry, empty(0.0, 4.4e-29 * e1), empty(0.01, 4.4e-29 * e2)]), 9))
+        for e1, e2 in ((1.0, 1.01), (1.01, 1.0), (0.3, 1.0), (1.0, 0.3))}
+    assert len(counts) == 1

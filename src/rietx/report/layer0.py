@@ -551,8 +551,7 @@ def _residual_peaks(x: np.ndarray, y_obs: np.ndarray, y_calc: np.ndarray,
     peaks = [row(**{at: float(x[i])}, height_over_sigma=float(h), **n,
                  flank=flank.get(int(i)))
              for i, h, n in zip(idx, height, near, strict=True)]
-    peaks.sort(key=lambda p: -abs(p.height_over_sigma))
-    return peaks
+    return [peaks[i] for i in _order_with_ties(-np.abs(height))]
 
 
 def build_layer0(result: RefinementResult, *, top_n: int = 15,
