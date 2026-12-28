@@ -7014,7 +7014,7 @@ READER_OPTION_HELP: dict[str, HelpEntry] = {
 #: owns the physics that follows.
 INSTRUMENT_FIELD_HELP: dict[str, HelpEntry] = {
     "radiation": HelpEntry(
-        title="Anode",
+        title="Radiation",
         description=(
             "The tube anode that the pattern was measured with. It selects the Kα1 and "
             "Kα2 wavelengths from the package's NIST-scale table, and the weight of the "
@@ -7022,7 +7022,7 @@ INSTRUMENT_FIELD_HELP: dict[str, HelpEntry] = {
             "setting. Read it off the instrument, because the peak positions cannot "
             "tell you."
         ),
-        typical="`CuKa`, `MoKa`, `CoKa`, `CrKa`, `FeKa`, `AgKa`, or the "
+        typical="`CuKa`, `MoKa`, `CoKa`, `AgKa`, `CrKa`, `FeKa`, or the "
                 "`…Ka1` variant of any of them for a Kα1-only beam",
         anchor="theory/peak-positions.html#wavelength-scales",
     ),
@@ -7031,7 +7031,7 @@ INSTRUMENT_FIELD_HELP: dict[str, HelpEntry] = {
         description=(
             "The incident wavelength. Only the Debye-Scherrer preset takes it, in "
             "place of an anode. In the New project form, choose `Custom wavelength` "
-            "in the anode list to type it. A synchrotron or neutron "
+            "in the `Radiation` list to type it. A synchrotron or neutron "
             "beamline states it in the data file or the beamline record."
         ),
         unit="Å",

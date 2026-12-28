@@ -18,8 +18,8 @@
  * the anode, the polarization constant from the monochromator angle. With
  * nothing better known the decision is Bragg-Brentano with a Cu Kα1/Kα2 anode,
  * and the row says it was assumed (`InstrumentSource`). A capillary may stand on
- * a tube or on a beamline, so its form offers the anodes with "Custom wavelength"
- * after them (WP-2369), and opens on that.
+ * a tube or on a beamline, so its form offers "Custom wavelength" beside the anodes
+ * (WP-2369), and opens on that.
  *
  * Which cell parameters a typed symbol leaves free is crystallography, so the
  * form asks `GET /api/spacegroup` and draws the boxes it names (WP-1206).
@@ -43,9 +43,35 @@ export interface PresetField {
   initial?: string;
 }
 
-/** The entry after the anodes, for a source that is no tube (the maintainer,
- *  2026-12-28, WP-2369). Every list of anodes uses these words. */
+/** The entry for a source that is no tube (the maintainer, 2026-12-28,
+ *  WP-2369). Every radiation list uses these words. */
 export const CUSTOM_WAVELENGTH = "Custom wavelength";
+
+/** An anode name: its target, and a 1 where Kα1 is alone. */
+const LINES = /^([A-Z][a-z]?)Ka(1?)$/;
+
+/** The tube targets, commonest first (the maintainer, 2026-12-28: Cu, custom,
+ *  then Mo). Those after Mo go by the powder entries of the Crystallography
+ *  Open Database on that day: Co 54, Ag 2, Cr 2, Fe 0 (WP-2369). */
+const TARGETS = ["Cu", "Mo", "Co", "Ag", "Cr", "Fe"];
+
+/**
+ * A radiation list in the order every form draws it: Cu, `CUSTOM_WAVELENGTH`
+ * where the list offers it (`null` here), then the other targets, each Kα
+ * doublet before its Kα1 alone. An anode this order does not know goes last,
+ * so one the package gains is still offered.
+ */
+export function radiationChoices<A extends { name: string }>(
+  anodes: readonly A[], custom: boolean): (A | null)[] {
+  const rank = (name: string) => {
+    const m = LINES.exec(name);
+    const at = m ? TARGETS.indexOf(m[1]) : -1;
+    return at < 0 ? 2 * TARGETS.length : 2 * at + (m![2] ? 1 : 0);
+  };
+  const sorted: (A | null)[] = [...anodes].sort((a, b) => rank(a.name) - rank(b.name));
+  if (custom) sorted.splice(anodes.filter((a) => rank(a.name) < 2).length, 0, null);
+  return sorted;
+}
 
 /**
  * The corpus key that describes one preset field (WP-1203).
@@ -67,7 +93,7 @@ export function presetHelp(field: PresetField): string {
 /** The three geometries, and the arguments each one takes. */
 export const PRESET_FIELDS: Record<string, PresetField[]> = {
   debye_scherrer: [
-    { name: "radiation", label: "anode", kind: "anode" },
+    { name: "radiation", label: "radiation", kind: "anode" },
     { name: "wavelength", label: "wavelength", kind: "number", unit: "Å" },
     { name: "polarization", label: "polarization", kind: "optnumber" },
     { name: "goniometer_radius_mm", label: "radius", kind: "optnumber", unit: "mm" },
@@ -77,7 +103,7 @@ export const PRESET_FIELDS: Record<string, PresetField[]> = {
     { name: "packing_fraction", label: "packing", kind: "optnumber" },
   ],
   bragg_brentano: [
-    { name: "radiation", label: "anode", kind: "anode", initial: "CuKa" },
+    { name: "radiation", label: "radiation", kind: "anode", initial: "CuKa" },
     { name: "goniometer_radius_mm", label: "radius", kind: "optnumber", unit: "mm" },
     { name: "monochromator_two_theta", label: "2θ monochromator", kind: "optnumber",
       unit: "°" },
@@ -86,7 +112,7 @@ export const PRESET_FIELDS: Record<string, PresetField[]> = {
     { name: "thickness_mm", label: "thickness", kind: "optnumber", unit: "mm" },
   ],
   flat_plate_transmission: [
-    { name: "radiation", label: "anode", kind: "anode", initial: "CuKa1" },
+    { name: "radiation", label: "radiation", kind: "anode", initial: "CuKa1" },
     { name: "mu_t", label: "µt", kind: "optnumber" },
     { name: "thickness_mm", label: "thickness", kind: "optnumber", unit: "mm" },
     { name: "packing_fraction", label: "packing", kind: "optnumber" },
@@ -439,7 +465,7 @@ export const SHORT_TITLES: Record<string, string> = {
 
 /** An anode name as a line list: `CuKa` is Cu Kα1/Kα2, `CuKa1` is Cu Kα1. */
 export function anodeLabel(name: string): string {
-  const m = /^([A-Z][a-z]?)Ka(1?)$/.exec(name);
+  const m = LINES.exec(name);
   return m ? `${m[1]} Kα1${m[2] ? "" : "/Kα2"}` : name;
 }
 

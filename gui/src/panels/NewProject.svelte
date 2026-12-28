@@ -39,6 +39,7 @@
     blocked,
     cellBlocked,
     chooseAnode,
+    radiationChoices,
     createBody,
     emptyWizard,
     freeCellFields,
@@ -515,14 +516,15 @@
                   <select value={anodeChoice(wiz)}
                     onchange={(e) => setAnode((e.currentTarget as HTMLSelectElement).value)}
                     title="Choose the X-ray tube's anode">
-                    {#each anodes as anode (anode.name)}
-                      <option value={anode.name}>
-                        {anode.name} ({anode.wavelengths.map((w: number) => w.toFixed(5)).join(", ")} Å)
-                      </option>
+                    {#each radiationChoices(anodes, takesWavelength(wiz.preset)) as anode (anode?.name ?? "")}
+                      {#if anode}
+                        <option value={anode.name}>
+                          {anode.name} ({anode.wavelengths.map((w: number) => w.toFixed(5)).join(", ")} Å)
+                        </option>
+                      {:else}
+                        <option value="">{CUSTOM_WAVELENGTH}</option>
+                      {/if}
                     {/each}
-                    {#if takesWavelength(wiz.preset)}
-                      <option value="">{CUSTOM_WAVELENGTH}</option>
-                    {/if}
                   </select>
                 {:else}
                   <input class="textfield mono" value={wiz.values[f.name] ?? ""}

@@ -34,6 +34,7 @@ import {
   presetFields,
   presetHelp,
   presetSpec,
+  radiationChoices,
   projectPath,
   scanCount,
   scanRequired,
@@ -203,6 +204,28 @@ describe("the instrument is assumed and says so (round 9)", () => {
     expect(basic).toEqual(["radiation", "goniometer_radius_mm"]);
     expect(PRESET_FIELDS.debye_scherrer.filter(basicField).map((f) => f.name))
       .toEqual(["radiation", "wavelength", "goniometer_radius_mm"]);
+  });
+});
+
+describe("the order of a radiation list (WP-2369)", () => {
+  /** as `GET /api/capabilities` sends them: by name, and one the order does not know */
+  const served = ["AgKa", "AgKa1", "CoKa", "CoKa1", "CrKa", "CrKa1", "CuKa", "CuKa1",
+                  "FeKa", "FeKa1", "MoKa", "MoKa1", "WLa"].map((name) => ({ name }));
+  const drawn = (list: { name: string }[], custom: boolean) =>
+    radiationChoices(list, custom).map((a) => a?.name ?? "custom");
+
+  it("is Cu, a custom wavelength, Mo, then the rest, and drops nothing", () => {
+    expect(drawn(served, true)).toEqual(
+      ["CuKa", "CuKa1", "custom", "MoKa", "MoKa1", "CoKa", "CoKa1", "AgKa", "AgKa1",
+       "CrKa", "CrKa1", "FeKa", "FeKa1", "WLa"]);
+    expect(drawn(served, false)).toEqual(drawn(served, true).filter((n) => n !== "custom"));
+    expect(served[0].name).toBe("AgKa");
+  });
+
+  it("keeps the order where the Instrument window lists one kind of source", () => {
+    const alone = served.filter((a) => a.name.endsWith("1"));
+    expect(drawn(alone, true).slice(0, 3)).toEqual(["CuKa1", "custom", "MoKa1"]);
+    expect(drawn([], true)).toEqual(["custom"]);
   });
 });
 

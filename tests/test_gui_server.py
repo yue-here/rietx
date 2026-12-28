@@ -1480,7 +1480,7 @@ def test_every_instrument_preset_argument_is_the_constructors_own():
     from rietx.gui.imports import INSTRUMENT_PRESETS
     from rietx.schemas.instrument import Instrument
 
-    # The capillary form gained its anode list and nothing else (the
+    # The capillary form gained its radiation list and nothing else (the
     # maintainer, 2026-12-28, WP-2369), so its doublet keeps the usual ratio.
     not_offered = {"debye_scherrer": {"ka2_ratio"}}
     for name, declared in INSTRUMENT_PRESETS.items():
@@ -1494,7 +1494,7 @@ def test_every_instrument_preset_argument_is_the_constructors_own():
                       indent=2) + "\n"
     if not fixture.is_file() or fixture.read_text(encoding="utf-8") != text:
         fixture.parent.mkdir(parents=True, exist_ok=True)
-        fixture.write_text(text, encoding="utf-8")
+        fixture.write_text(text, encoding="utf-8", newline="\n")
         raise AssertionError(
             f"{fixture.relative_to(Path(__file__).parent.parent)} was stale and "
             "has been regenerated; re-run `npm --prefix gui test` and commit it")

@@ -130,10 +130,11 @@ def test_a_capillary_takes_an_anode_or_a_custom_wavelength(page, pattern_file): 
     dialog.get_by_role("button", name="Change…").click()
     dialog.get_by_label("Geometry").select_option("debye_scherrer")
 
-    anode = dialog.locator("label.fld", has_text="Anode").locator("select")
+    anode = dialog.locator("label.fld", has_text="Radiation").locator("select")
     wavelength = dialog.locator("label.fld", has_text="Wavelength").locator("input")
     create = dialog.get_by_role("button", name="Create project", exact=True)
-    assert anode.locator("option").last.inner_text() == "Custom wavelength"
+    drawn = [text.split(" (")[0].strip() for text in anode.locator("option").all_inner_texts()]
+    assert drawn[:4] == ["CuKa", "CuKa1", "Custom wavelength", "MoKa"], drawn
     assert anode.input_value() == "" and wavelength.is_visible() and create.is_disabled()
 
     anode.focus()

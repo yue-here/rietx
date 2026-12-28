@@ -226,11 +226,11 @@ four rows:
    tab keeps both after the project is made.
 3. `Instrument`. One line says the geometry and the source, and a tag says
    where that came from: the data file's header, a saved instrument profile, or
-   `assumed`. `Change…` opens the form. Its `Anode` list names the tube.
-   A capillary's list ends with `Custom wavelength`, for a synchrotron or any
-   other source, and you type the value in Å. The form starts there unless the
-   file's header names an anode. An instrument profile that needed a correction
-   says so as a CIF does.
+   `assumed`. `Change…` opens the form. Its `Radiation` list names the
+   tube, commonest first. A capillary's list also has `Custom wavelength`, for a
+   synchrotron or any other source, and you type the value in Å. The form starts
+   there unless the file's header names an anode. An instrument profile that
+   needed a correction says so as a CIF does.
 4. `Project`. The name and the folder the `.rex` directory goes in. Both follow
    the data file until you type in them.
 
