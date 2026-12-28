@@ -933,12 +933,49 @@ def plot_result(result: RefinementResult, *,
 
     Parameters
     ----------
+    result
+        The fit's result. For a joint fit, pass one pattern's,
+        ``result.for_pattern(h)``.
     two_theta_limits
         ``(low, high)`` in degrees 2θ, for a scan: only the channels between them are
         drawn. ``None`` draws them all.
     tof_limits
         The same in µs, for a time-of-flight bank, which refuses
         ``two_theta_limits``.
+    show_background
+        ``False`` leaves out the background curve.
+    weighted
+        ``True`` draws the difference divided by the esd of each point, in a panel of its
+        own with a band at ±3. ``False`` draws observed minus calculated under the
+        pattern.
+    wavelength
+        In Å. ``x_axis="q"`` and ``"d"`` need it. On a 2θ axis it replaces the radiation
+        and wavelength the axis label takes from the result.
+    x_axis
+        ``"two_theta"``, ``"q"`` or ``"d"`` for a scan, and ``"tof"`` for a
+        time-of-flight bank. ``None`` is the axis the pattern was measured on.
+    y_scale
+        ``"linear"``, ``"sqrt"``, ``"log"`` or ``"asinh"`` for the intensity axis.
+        ``"asinh"`` also draws points at or below zero. Any but ``"linear"`` puts the
+        difference in a panel of its own.
+    label_align
+        ``"bottom"`` lists the curve names together at the bottom right. ``"curve"`` puts
+        each name level with the end of its curve.
+    path
+        A file to save the figure to, in the format of its suffix, such as ``.png``,
+        ``.svg`` or ``.pdf``. ``None`` saves none. The figure is returned either way.
+    style
+        ``"light"`` or ``"dark"``: the palette and the page's ground.
+    title
+        A line of your own above the figure. ``None`` writes none.
+    figsize
+        The page in inches, ``(width, height)``. ``None`` is 7.6 wide, and taller where
+        the difference has its own panel. A saved file is cropped to what is drawn.
+    font_size
+        The size of the type, in points.
+    dpi
+        The resolution of the figure, in dots per inch. It does not act on a ``.svg`` or
+        ``.pdf`` file.
     annotate
         ``False`` leaves out the line with Rwp and GoF, for a figure whose
         caption gives them ([figures](figures.md)).
@@ -1631,6 +1668,18 @@ def plot_for_vlm(result: RefinementResult, report=None, *, n_regions: int = 4,
 
     Parameters
     ----------
+    result
+        The fit's result. For a joint fit, pass one pattern's,
+        ``result.for_pattern(h)``.
+    report
+        The fit's report, from :meth:`Refinement.report`, whose regions are drawn.
+        ``None`` finds the regions from ``result`` alone, and finds none on a
+        time-of-flight bank.
+    n_regions
+        How many regions to zoom, largest share of χ² first.
+    path
+        A ``.png`` file to save the montage to. Any other suffix raises. ``None`` saves
+        none. The figure is returned either way.
     style
         ``"light"`` or ``"dark"``: the palette and the page's ground.
     title
@@ -1641,6 +1690,8 @@ def plot_for_vlm(result: RefinementResult, report=None, *, n_regions: int = 4,
     font_size
         Moves all the type in proportion. At the default the montage draws 7 to
         10 pt type.
+    dpi
+        The resolution, in dots per inch.
     annotate
         ``False`` leaves out the panel titles and the region labels, so a model
         that reads the picture has no exact number to read

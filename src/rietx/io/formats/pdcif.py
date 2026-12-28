@@ -135,6 +135,20 @@ def read_pdcif(path: str | Path, *, block: str | None = None,
                diagnostics: list[Diagnostic] | None = None) -> PatternData:
     """Read a powder pattern from a pdCIF file.
 
+    Parameters
+    ----------
+    path
+        The pdCIF file.
+    block
+        The reader option of that name ([reader options](settings.md#reader-options)).
+        ``None`` reads the first block with an intensity column and a 2θ column, else
+        the first that states a constant-step range.
+    diagnostics
+        A list that collects what the reader repaired or assumed. ``None`` drops those
+        notes; ``read_pattern`` keeps them on the pattern.
+
+    Notes
+    -----
     ``block`` selects a data block by substring match on its name (a pdCIF
     often carries several — e.g. the NIST SRM certification files hold both a
     ``…_meas`` and a ``…_calc`` block with identical tags); by default the

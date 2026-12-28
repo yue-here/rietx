@@ -214,6 +214,18 @@ def reflection_table(model: CompiledModel, values: dict[str, float],
                      structure: Structure) -> list[ReflectionRow]:
     """Reflection rows for every (emission line, reflection) of every phase.
 
+    Parameters
+    ----------
+    model
+        The ``CompiledModel`` of the fit. :meth:`Refinement.reflection_table` supplies
+        all three arguments itself.
+    values
+        The refined value of every parameter, by dot-path, in the parameter's own unit.
+    structure
+        The structure the model was compiled from. It gives the phases their names.
+
+    Notes
+    -----
     On a time-of-flight bank, one row per reflection placed by its flight
     time, with no wavelength or 2θ (:class:`ReflectionRow`, issue #1985).
 
@@ -356,6 +368,19 @@ def write_reflection_table(rows: list[ReflectionRow], path: str | Path, *,
                            delimiter: str | None = None) -> None:
     """Write reflection rows to CSV/TSV (delimiter inferred from suffix).
 
+    Parameters
+    ----------
+    rows
+        The rows, from :meth:`Refinement.reflection_table`. Rows of a scan and of a
+        time-of-flight bank cannot share a file.
+    path
+        The file to write. An existing file is replaced.
+    delimiter
+        The character between columns. ``None`` is a tab for a ``.tsv`` or ``.tab`` file
+        and a comma for any other.
+
+    Notes
+    -----
     A bank's rows are written under :data:`BANK_REFLECTION_COLUMNS`, with the
     flight time where a scan's table has its line, wavelength and 2θ."""
     p = Path(path)
@@ -523,7 +548,18 @@ def qpa_table_csv(qpa: QuantitativePhaseAnalysis, *, delimiter: str = ",") -> st
 
 def write_qpa_table(qpa: QuantitativePhaseAnalysis, path: str | Path, *,
                     delimiter: str | None = None) -> None:
-    """Write the QPA table to CSV/TSV (delimiter inferred from suffix)."""
+    """Write the QPA table to CSV/TSV (delimiter inferred from suffix).
+
+    Parameters
+    ----------
+    qpa
+        The phase fractions, from ``result.qpa``.
+    path
+        The file to write. An existing file is replaced.
+    delimiter
+        The character between columns. ``None`` is a tab for a ``.tsv`` or ``.tab`` file
+        and a comma for any other.
+    """
     p = Path(path)
     if delimiter is None:
         delimiter = "\t" if p.suffix.lower() in (".tsv", ".tab") else ","
@@ -1527,6 +1563,23 @@ def write_refinement_cif(result: RefinementResult, structure: Structure,
                          pattern: PatternData | None = None) -> None:
     """Write a refinement CIF: structure, fit and pattern.
 
+    Parameters
+    ----------
+    result
+        The fit's result. A joint result of several patterns is refused.
+    structure
+        The refined phases with their esds: ``Refinement.fitted_structure``.
+    instrument
+        The refined instrument: ``Refinement.fitted_instrument``.
+    path
+        The file to write. An existing file is replaced.
+    pattern
+        The pattern the fit was given. With it the file lists every measured point, and
+        marks those the fit left out with a weight of 0. ``None`` lists only the fitted
+        points.
+
+    Notes
+    -----
     The structure carries its esds.  The fit is its R factors, wavelength,
     and profile and background models.
 
@@ -1545,9 +1598,7 @@ def write_refinement_cif(result: RefinementResult, structure: Structure,
     ``result.for_pattern(h)`` with that pattern's
     ``JointRefinement.fitted_structures[h]`` and ``fitted_instruments[h]``.
 
-    ``pattern`` is the pattern the fit was given.  With it the profile loop
-    carries every measured point, a weight of 0 marking each the fit did not
-    use; without it, only the fitted points (:mod:`rietx.io.cif.powder`).
+    :mod:`rietx.io.cif.powder` writes the profile loop.
     :meth:`~rietx.Refinement.write_cif` also writes the ``_refln`` loop, from
     the reflection table only a fit's compiled model can build
     (:func:`refinement_cif_doc`'s ``reflections``).

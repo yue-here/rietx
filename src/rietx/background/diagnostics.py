@@ -1045,6 +1045,20 @@ def diagnose(data: PatternData, *, wavelength: float | None = None,
              source: object | None = None) -> PatternDiagnostics:
     """:class:`PatternDiagnostics` of a raw pattern.
 
+    Parameters
+    ----------
+    data
+        The raw pattern, on a 2θ axis. A time-of-flight pattern is refused.
+    wavelength
+        The primary wavelength in Å. The search for Kβ and tungsten Lα lines runs only
+        where it is a laboratory tube's Kα1. ``None`` skips the search.
+    source
+        The instrument's ``source``, which says whether those lines can be in the beam.
+        The search is skipped for a neutron source or one behind a monochromator.
+        ``None`` searches for both.
+
+    Notes
+    -----
     ``source`` is the declared beam, which the contamination screen asks what
     it can carry (:func:`ghost_searches`); ``None`` leaves the screen to the
     wavelength alone, as before.  A neutron source skips it.
