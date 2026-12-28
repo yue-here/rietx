@@ -565,8 +565,9 @@ class CorrelationMatrix(Base):
     :func:`~rietx.optimize.statistics.resolved_correlation`), and the one the
     ``HIGH_CORRELATION`` guard thresholds at the answer.  A pair in
     ``top_correlations`` is its entry bit for bit.  A staged fit's
-    ``HIGH_CORRELATION`` row keeps the worst |ρ| of any stage, so its value can
-    be above the entry.
+    ``HIGH_CORRELATION`` row keeps the worst |ρ| of any stage that flagged the same
+    parameters, so its value can be above the entry.  A row over three or more parameters names the group and
+    its range of |ρ| (WP-1460), and each pair's own ρ is read here.
 
     ``None`` is a pair the data does not determine: one parameter lies on a
     direction the data does not resolve, or moves no channel, and the other
@@ -2595,7 +2596,7 @@ def _stage_lines(stages: list[StageResult] | None, max_shift_over_esd: float | N
     return lines
 
 
-#: Above this many *distinct* pairs, a printed diagnostics list stops growing
+#: Above this many *distinct* pairs and groups, a printed diagnostics list stops growing
 #: and names the rest as one count instead (WP-1302). Display-only: it caps
 #: what `_diagnostic_lines` renders, never `RefinementResult.diagnostics`
 #: itself — `sequential._code_counts` counts `HIGH_CORRELATION`
@@ -2607,8 +2608,8 @@ def _stage_lines(stages: list[StageResult] | None, max_shift_over_esd: float | N
 HIGH_CORRELATION_MAX = 10
 
 
-#: The pair-keyed codes :func:`_cap_pairs` bounds, each with what one row is
-#: called.
+#: The codes :func:`_cap_pairs` bounds, a row of each naming a pair or a group
+#: of parameters (WP-1460).
 #:
 #: **Each gets its own budget of** :data:`HIGH_CORRELATION_MAX`, never a shared
 #: one.  A flat direction emits a ``FLAT_DIRECTION`` *and* the
@@ -2616,8 +2617,7 @@ HIGH_CORRELATION_MAX = 10
 #: budget would make them compete for the same ten slots on a key that cannot
 #: separate them — which of the two survives would then be decided by sort
 #: stability rather than by anything about the fit.
-_CAPPED_PAIR_CODES = {"HIGH_CORRELATION": "correlated pair",
-                      "FLAT_DIRECTION": "flat direction"}
+_CAPPED_PAIR_CODES = ("HIGH_CORRELATION", "FLAT_DIRECTION")
 
 
 def _cap_pairs(rows: list["DiagnosticRow"]) -> list["DiagnosticRow | str"]:
@@ -2631,7 +2631,7 @@ def _cap_pairs(rows: list["DiagnosticRow"]) -> list["DiagnosticRow | str"]:
     it is no diagnostic: until WP-2004 it was two codes of its own.
     """
     out: list[DiagnosticRow | str] = list(rows)
-    for code, noun in _CAPPED_PAIR_CODES.items():
+    for code in _CAPPED_PAIR_CODES:
         is_hit = [not isinstance(r, str) and r.diagnostic.code == code for r in out]
         n = sum(is_hit) - HIGH_CORRELATION_MAX
         if n <= 0:
@@ -2642,7 +2642,7 @@ def _cap_pairs(rows: list["DiagnosticRow"]) -> list["DiagnosticRow | str"]:
         last = max(i for i, hit in enumerate(is_hit) if hit)
         at = last - sum(is_hit[:last])
         out = [r for r, hit in zip(out, is_hit, strict=True) if not hit]
-        out[at:at] = [*kept, f"{n} more {noun}{'' if n == 1 else 's'}, none stronger; "
+        out[at:at] = [*kept, f"{n} more {code} row{'' if n == 1 else 's'}, none stronger; "
                              "result.diagnostics holds every row"]
     return out
 

@@ -1590,8 +1590,8 @@ ROWS: tuple[Row, ...] = (
         responds=("do not quote these values, whether a width, a cell or a scale: the data fix "
                   "only a combination of them; hold one known independently and refit"),
         evidence=("arithmetic: names the parameters sharing a direction the covariance build "
-                  "dropped under PINV_RCOND (tier 1), a set no FLAT_DIRECTION pair already "
-                  "holds, whose esds the solve left absent (WP-2219; "
+                  "dropped under PINV_RCOND (tier 1), unless they are one pair a FLAT_DIRECTION already "
+                  "names, alone or within a group, whose esds the solve left absent (WP-2219; "
                   "least_squares._guarded_covariance, staged.outcome_discarded_directions); "
                   "a parameter that is not estimable has no standard error (Searle 1971 p. 169; "
                   "R lm prints NA), where GSAS-II and TOPAS quote the truncated-SVD esd "
@@ -1751,14 +1751,15 @@ ROWS: tuple[Row, ...] = (
                   "row waits for a date")),
     Row("FLAT_DIRECTION", "code", tier=1, ambiguity=1,
         response="warning",
-        responds=("quote neither value, whether a cell, a width or a scale: the data fix only a "
-                  "combination of the two; hold one at an independently known value and refit"),
+        responds=("quote none of these values, whether a cell, a width or a scale: the data fix only "
+                  "combinations of them; hold one at an independently known value and refit"),
         evidence=("arithmetic: fires at |rho| >= staged.FLAT_DIRECTION_RHO, 1 - 5e-4, the "
                   "half-width of rho's three-decimal print (tier 1), so it claims only "
                   "'1.000 as printed'; read off the answer's covariance alone since WP-2004 "
                   "(settled by Claude 2026-12-25, checked blind): of 16 pairs flat in some stage "
                   "of five bundled standards, the two flat early only had finite esds at the "
-                  "answer (|rho| 0.996 and 0.998)")),
+                  "answer (|rho| 0.996 and 0.998). Pairs that share a parameter are one finding "
+                  "since WP-1460, on the terms of HIGH_CORRELATION's row")),
     Row("FLOOR_HIT", "code", tier=1, ambiguity=1,
         evidence=("arithmetic: the zero-floor half of staged.bound_findings (a scale or "
                   "width that cannot go negative, or W's clamp), tested as BOUND_HIT is; the "
@@ -2815,6 +2816,10 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic past a limit: fires when a pair of free parameters has |rho| above "
                   "plan.correlation_guard (CORRELATION_GUARD, 0.98), rho "
                   "from the covariance the esds come from; the paths and rho are in where and value. "
+                  "Pairs that share a parameter are one finding, a connected component of the pairs "
+                  "(WP-1460; the maintainer ruled 2026-11-17 that a group replaces its pairs), which "
+                  "adds no threshold, claims no single direction, and prints the smallest and largest "
+                  "|rho| between any two members; every pair's rho at the answer stays in Identifiability.correlation. "
                   "Practice (docs/practice.md, Correlations): GSAS-II 5.8.4 lists pairs in its log, "
                   "TOPAS v9 gives the matrix and flags nothing, FullProf 8.20 writes the matrix on "
                   "request and its manual advises refining separately any pair above about 50 %; "
@@ -17262,7 +17267,8 @@ ROWS: tuple[Row, ...] = (
                   "through _left_out, export_loss.intensities_not_written, constraints_left_out and "
                   "flags_left_out)")),
     Row("FLAT_DIRECTION.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
-        evidence=("arithmetic: names holding one at a known value, and picks neither; "
+        evidence=("arithmetic: names holding one at a known value, and picks none; over a group "
+                  "(WP-1460) it says to hold another where the refit still reports a flat direction; "
                   "staging them apart went (WP-2004), since the finding is the answer's, where both are free. For the axial pair it names holding H/L or the tie instead: "
                   "the FCJ weight is symmetric in the two, so staging cannot say which is which. A pair "
                   "started equal stays equal (#2229: truth 0.05 and 0.01 from 0.03 and 0.03 ends "
@@ -18208,9 +18214,8 @@ ROWS: tuple[Row, ...] = (
                   "after the data are added, since GSAS keeps all but the texture with a "
                   "histogram and refines a texture against one; names no value")),
     Row("rietx.refine._dedup_high_correlations.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
-        evidence=("arithmetic: hands on the suggestion of the strongest hit on a pair, "
-                  "FLAT_DIRECTION's own (tiered on its row) or none for HIGH_CORRELATION; adds no "
-                  "advice")),
+        evidence=("arithmetic: hands on the suggestion of the strongest hit on a pair or group, "
+                  "which HIGH_CORRELATION, the one code it reads, never has; adds no advice")),
 )
 
 #: The names allowed at ``unaudited``, sorted.  Written once at the open

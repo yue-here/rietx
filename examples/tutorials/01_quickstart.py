@@ -78,8 +78,6 @@ diag
 # The plots below draw that start, so you can see where the background begins.
 # On this pattern a start at zero ends at the same fit.
 # [`rx.auto_background(data).background`](https://rietx.org/docs/stable/guides/check.html#size-the-background) would size a penalised spline instead.
-# On this pattern the spline reports hundreds of correlated coefficient pairs.
-# They would crowd the diagnostics below.
 
 # %%
 structure = rx.Structure.from_cif(examples_dir() / "fluorapatite.cif")

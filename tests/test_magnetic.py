@@ -1838,7 +1838,7 @@ def test_a_flat_rotation_across_two_angles_is_held_and_named():
     assert rows[f"{base}.dof0"].stderr is not None
     assert not [d for d in result.diagnostics
                 if d.code in ("FLAT_DIRECTION", "HIGH_CORRELATION")
-                and f"{base}.dof1" in d.message], result.diagnostics
+                and f"{base}.dof1" in d.where], result.diagnostics
     fitted = ref.fitted_structure.phases[0].atoms[0].moment.values()
     assert _angle_to_111(fitted) == pytest.approx(_angle_to_111(truth),
                                                   abs=0.01)

@@ -64,6 +64,13 @@ disagree.
 
 ### Inherited
 
+- **2026-12-28, from WP-1460: zincite's exact degeneracy reads as resolved.** The Gaussian size, the Gaussian strain and W are
+  exactly degenerate (1/cos²θ = 1 + tan²θ). At zincite's closing stage their smallest eigenvalue sits at 105 times the cut of
+  `statistics.resolved_correlation`, so the matrix gives ρ between them as numbers (WP-2036, macOS arm64). On fluorite, corundum and brucite it
+  is 0.001 to 0.37 times the cut. The premise behind the cut, the error of a finite-difference column, does not hold at that stage. WP-1955's
+  exact width column (PR #2397, closed unmerged) made the row pass. `test_the_closing_stage_names_the_flat_width_triple_unresolved[zincite]` is a
+  non-strict xfail: remove the mark when the cut or the column is fixed.
+
 - **2026-11-21, issue triage (#1624 item 2): a second consumer, the strain surface's
   confidence band.** WP-1318 (PR #1620) draws the Stephens strain surface
   (`rx.viz.plot_strain_surface` over `crystallography.stephens.directional_sigma2`) with no
