@@ -1,6 +1,6 @@
 # WP-2368 — a Pawley background that falls is shown, and a caller can stop it
 
-Milestone: unscheduled · Status: ✅ 2026-12-28 — Part A shipped as `y_background_esd`, and the GUI's Background graph draws it (PRs #2577, #2634); Part B, the argument `pawley_intensity_penalty`, was built, measured and not shipped, ruled by Yue (code in PR #2679; record in PR #NNNN)
+Milestone: unscheduled · Status: ✅ 2026-12-28 — Part A shipped as `y_background_esd`, and the GUI's Background graph draws it (PRs #2577, #2634); Part B, the argument `pawley_intensity_penalty`, was built, measured and not shipped, ruled by Yue (code in PR #2679; record in PR #2688)
 Track: What fires, and what stays silent
 Depends on: — (2062 soft: Pawley as the structure-free default widens who meets this)
 
