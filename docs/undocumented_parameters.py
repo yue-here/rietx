@@ -11,7 +11,7 @@ the everyday page's lines and WP-2026 the techniques page's; a line reads
 """
 
 #: The most lines the set may hold: its size when the gate landed.
-UNDOCUMENTED_CAP = 351
+UNDOCUMENTED_CAP = 340
 
 UNDOCUMENTED_PARAMETERS = frozenset({
     "rx.SeriesResult.trajectory(path)",
@@ -23,17 +23,6 @@ UNDOCUMENTED_PARAMETERS = frozenset({
     "rx.SeriesResult.summary(deliverable)",
     "rx.SeriesResult.summary(parametric)",
     "rx.SeriesResult.summary(levels)",
-    "rx.build_report(top_n)",
-    "rx.build_report(min_peak_sigma)",
-    "rx.report.compare_rivals(refinement)",
-    "rx.report.compare_rivals(data)",
-    "rx.report.compare_rivals(finding)",
-    "rx.report.predict_then_verify(refinement)",
-    "rx.report.predict_then_verify(data)",
-    "rx.report.predict_then_verify(action)",
-    "rx.report.predict_then_verify(min_improvement)",
-    "rx.report.compare_freed(restricted)",
-    "rx.report.compare_freed(full)",
     "rx.refine_sequential(patterns)",
     "rx.refine_sequential(structure)",
     "rx.refine_sequential(instrument)",

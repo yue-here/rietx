@@ -53,7 +53,7 @@ argument when this closes.
 ## Tasks
 
 - [x] Reading data (11 calls, 39 parameters)
-- [ ] Fit report (4 calls, 11 parameters)
+- [x] Fit report (4 calls, 11 parameters)
 - [ ] History, projects, with `Project`'s constructor (8 calls, 31 parameters)
 - [ ] Peaks and indexing (4 calls, 34 parameters)
 - [ ] Export and plots (8 calls, 39 parameters)
