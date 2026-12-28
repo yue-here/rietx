@@ -3195,7 +3195,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "An X-ray polarisation is named where a rietx preset sets another one. "
             "A CIF that counts hydrogens without their positions is named here too. So is "
             "a CIF of a modulated structure. rietx builds its average, which has no "
-            "satellite peaks, and cannot refine the modulation."
+            "satellite peaks, and cannot refine the modulation's waves. A Pawley fit can "
+            "refine its wave vector, declared as Phase.modulation."
         ),
     ),
     "IMPORT_FIELD_NOT_CARRIED": HelpEntry(

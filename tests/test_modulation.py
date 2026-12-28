@@ -183,7 +183,7 @@ def test_five_typed_decimals_are_read_as_the_lines_fraction(fraction):
 def test_a_rounded_tied_component_is_read_or_refused_by_name(line, const, factor, decimals,
                                                              refused):
     """Both components of one q, each rounded: five decimals always pass up to a factor of
-    3, whose worst miss is (3 + 1) half units of the fifth decimal, and four do not."""
+    3, whose worst miss is (3 + 1) half units of the fifth decimal.  Four need not."""
     free, tied = "qx", "qy"
     said = []
     for q in np.random.default_rng(1).uniform(0.05, 0.45, 300):

@@ -1094,6 +1094,7 @@ FIELD_PATHS = {
     "rx.AnisoU": "phases.0.atoms.O1",
     "rx.PreferredOrientation": "phases.0.preferred_orientation",
     "rx.StephensStrain": "phases.0.microstrain",
+    "rx.ModulationVector": "phases.0.modulation.vectors.0",
     "rx.Instrument": "instrument",
     "rx.Source": "instrument",
     "rx.NeutronSource": "instrument.source.lines.0",

@@ -644,7 +644,7 @@ NOT_FEATURES: dict[str, str] = {
     "forward-model § Discreteness frozen per stage": "machinery",
     "parameterisation § From tree to vector": "machinery (cell ties)",
     "method § Coelho (2018), equation (9)": "solver method note",
-    "superspace § The operators": "group mathematics; no modulated refinement ships",
+    "superspace § The operators": "group mathematics; no refinement of a modulated structure ships",
     "superspace § Generating the groups": "group mathematics",
     "superspace § Symbols": "group mathematics",
     "superspace § Commensurate sections": "group mathematics",

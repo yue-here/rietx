@@ -2201,6 +2201,10 @@ class Phase(_InheritsDeclaredDefaults):
         '0', '0')``. It adds satellite reflections at H ± k. A Le Bail or Pawley fit
         gives them intensity, and a Rietveld fit computes none there. ``None`` adds
         none.
+    modulation
+        A modulation vector that need not be commensurate, and the orders of its
+        satellites. A Pawley fit gives them intensity and refines the vector with
+        the cell. ``None`` adds none.
     magnetic_symmetry
         The magnetic space group. Atoms can carry a moment only where it is set.
         ``None`` is a phase with no magnetic scattering.

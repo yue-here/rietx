@@ -57,7 +57,7 @@ Q_GLOB = "phases.*.modulation.vectors.*.q*"
 #: 2e-5 passes every such pair up to a factor of 3.  The value is a hair above
 #: it, because a miss can be exactly 2e-5 and round-off would then decide.  A
 #: component given this far off moves its satellites by at most
-#: λ·m·2e-5·a*/cos θ in 2θ.
+#: λ·m·2e-5·a*/cos θ in 2θ, and two together by up to twice that.
 #: *(Chosen: WP-2420, 2026-12-28 — five typed decimals are enough and four of a
 #: third are not.)*
 LINE_COMPONENT_TOL = 2.001e-5
@@ -194,6 +194,12 @@ class ModulationVector(Base):
     refines it unless ``vary=False``; and :meth:`~rietx.Refinement.hold` keeps
     it fixed.  A tied or an exact one takes no setting of its own, as ``b`` of
     a tetragonal cell takes none.
+
+    Attributes
+    ----------
+    line
+        The line q lies on, in the conventional reciprocal basis: a letter for
+        what may move and a fraction for what is exact, as in ``"(1/2,0,γ)"``.
     """
 
     line: str
@@ -361,6 +367,14 @@ class Modulation(Base):
     The rows sit **beside** ``Phase.propagation_vector``, never in its place:
     that field stays the commensurate, non-refinable k hypothesis, and the
     two on one phase are refused (``MODULATION_WITH_PROPAGATION_VECTOR``).
+
+    Attributes
+    ----------
+    vectors
+        The modulation vectors, exactly one for now.
+    satellite_orders
+        The orders m, as positive whole numbers, whose satellites H ± m·q are
+        reflections of the phase, such as ``(1,)`` or ``(1, 2)``.
     """
 
     vectors: list[ModulationVector]

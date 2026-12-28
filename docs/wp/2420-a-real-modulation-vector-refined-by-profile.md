@@ -160,10 +160,19 @@ with the cell, and every fixture that declares no modulation is bit-identical.
   rounded to five decimals can miss a tie of factor n by (n + 1) × 0.5e-5, which is 2e-5 at 3. The
   constant is 2.001e-5, because a miss can be 2e-5 itself and floating point would then decide.
 
-  *Measured.* 20 000 random q on each of sixteen lines, each component between 0.05 and 0.45 and
-  rounded to five decimals. At 1e-5, 29 % of the pairs on `(α,2α,0)` and 40 % on `(α,3α,0)` were
-  refused. At 2.001e-5 none is, on fifteen lines of factor 1 to 5. At exactly 2e-5, 15 % on
-  `(α,4α,0)` were. The one line that still refuses a rounded pair is `(α,1/3+4α,0)`, 4 % of them.
+  *Judged.* The generality judge read the new row: it holds at tier 3, and the row is dated on that
+  (`approved_by="checked"`). The constant decides a refusal, which the rule's exception for warnings
+  and automatic actions does not name, so the PR says so and Yue can take the row back.
+
+  *Measured.* 20 000 random q on each of seventeen lines, each free component between 0.05 and 0.45
+  and all rounded to five decimals. At 1e-5, 29 % of the pairs on `(α,2α,0)` and 40 % on `(α,3α,0)`
+  were refused. At 2.001e-5 none is, on fifteen lines: all twelve of factor 1 to 3, and three of
+  factor 4 and 5. At exactly 2e-5, 15 % on `(α,4α,0)` were. A factor of 4 or more beside a third can
+  still be refused: 4 % on `(α,1/3+4α,0)` and 20 % on `(α,1/3+5α,0)`.
+
+  *Found by the merge.* `main` now requires every field on the API pages to be described, so
+  `Modulation`, `ModulationVector` and `Phase.modulation` have their Attributes entries. The texts
+  about a CIF of a modulated structure name `Phase.modulation` for its wave vector.
 
   *Also.* The refusal of Le Bail beside a Pawley phase no longer says to switch a modulated phase to
   Rietveld, which it cannot do. `main` is merged at `99e72a6c5f`, and the GUI is rebuilt.
