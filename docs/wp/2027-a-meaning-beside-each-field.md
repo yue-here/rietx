@@ -1,6 +1,6 @@
 # WP-2027 — A meaning beside each field of a model
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: 🔄 2026-12-28 — claimed by @yue-here
 Track: The repo's own process
 Depends on: 2024 soft (its register and gate are the pattern; fields render by `py:fields`, not `:param:`)
 Priority: P3 2026-11-16 — WP-2024 set the register (CONTRIBUTING.md § A Parameters section under each call, PR #1622)
@@ -27,18 +27,24 @@ measured.
   `PAGE_CHAR_CAP` = 50 000. A description per field costs more again, so **the rendering and
   the page split are this WP's first decision**, measured, not assumed: a description under
   each `py:fields` line, a collapsed block, or the types page split by module.
-- **Where the text lives — the three candidates, each with a cost to weigh:**
-  - `Field(description=…)`: travels into `model_json_schema()` and so into every JSON-schema
-    consumer, which is a benefit and an observable change. Check whether it moves anything a
-    test pins or `SCHEMA_VERSION` (`schemas/common.py`, "0.59") versions; the root CLAUDE.md
-    § `capabilities()` lists the schema as a versioned contract.
-  - An attribute docstring (`#:` before the field, or a string after it): Sphinx-native, free
-    at runtime, invisible to the schema and to `help()`.
-  - A numpy `Attributes` section in the class docstring: one place per class, the same parser
-    as WP-2024's Parameters, but a field renamed in the class and not in the section drifts
-    unless the gate covers it.
-  Whichever is chosen gets the same both-ways gate as WP-2024's (every described name is a
-  field; every field is described or in a shrink-only baseline).
+- **Where the text lives: a numpy `Attributes` section in the class docstring.** Settled by Claude
+  under Rule 5 *Convention* (WP-2024's Parameters section is the shape for the same job) and the
+  measurements below; a `decision-check` agent picked it blind, "clear call". Measured 2026-12-28 with
+  pydantic 2.14:
+
+  | Candidate | `help(Model)` | JSON schema | Dataclass | Other |
+  |---|---|---|---|---|
+  | `Field(description=…)` | no | a `description` per property | no equivalent before Python 3.14 | openff-interchange does this |
+  | string under the field, `use_attribute_docstrings` | no | as above | pydantic warns it misbehaves | `import rietx` 6.6-6.8 s to 7.2 s |
+  | string under the field, no config | no | unchanged | yes | only an IDE and a source parser see it |
+  | `Attributes` section | yes | the class's one `description` string grows | yes | scipy's `OptimizeResult`; napari's models use numpy sections |
+  | an entry in `help.py` | no | unchanged | yes | far from the class, and `/api/help` is already 465 kB |
+
+  An agent is told to call `help(obj)` (the skill's API index), so the runner-up, `help.py`, loses there.
+  A docstring's text is not a `SCHEMA_VERSION` bump. Settled by Claude on precedent: `0fffc9af` reworded a
+  schema class's docstring with no contract note, and nothing in the package calls `model_json_schema()`.
+- **How the page shows it: a "Fields" list under the stacked signatures**, the layout a call's Parameters
+  list has. The `Refinement` section moved to a page of its own, `api-refinement.md`, for room.
 - **help.py already describes some fields.** `StageSpec`'s fields are help.py's *stage fields*,
   and instrument presets are help.py's too (root CLAUDE.md § Conventions: what a name *is* is
   written in `help.py` and nowhere else). Those models are **generated from help.py** or link
@@ -66,11 +72,11 @@ measured.
 
 ## Tasks
 
-- [ ] Decide where field text lives (above), measured: a schema-dump diff, the `help()` and
+- [x] Decide where field text lives (above), measured: a schema-dump diff, the `help()` and
   IDE view, the parser cost; written down beside WP-2024's section in `CONTRIBUTING.md`
-- [ ] Decide the rendering and the types page's split under `PAGE_CHAR_CAP`, measured on a
+- [x] Decide the rendering and the types page's split under `PAGE_CHAR_CAP`, measured on a
   built page
-- [ ] Renderer and the both-ways gate with a shrink-only baseline
+- [x] Renderer and the both-ways gate with a shrink-only baseline
 - [ ] The everyday page's 34 models written (335 fields), help.py-owned ones generated or linked
 - [ ] File the follow-up WP for the other ~110 models, sized from this one's rate
 - [ ] Skill: none expected; re-check at close
