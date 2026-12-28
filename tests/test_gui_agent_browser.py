@@ -370,6 +370,7 @@ def test_the_line_over_a_claude_in_the_desktop_app(window, monkeypatch):
         assert not out["isError"], out["content"]
         return out["content"][-1].get("text", "")
 
+    _fit_on_screen(session, page)
     _tab(page)
     call("app_look")
     doing, box = page.locator(".atop .doing"), page.get_by_label("Note to the agent")

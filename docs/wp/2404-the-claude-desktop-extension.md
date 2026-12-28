@@ -1,6 +1,6 @@
 # WP-2404 — the Claude Desktop extension
 
-Milestone: agent-access · Status: 🔄 2026-12-23 — built with five tools and no way to run code (draft PR #2550); the maintainer's first trial changed when Claude offers, and he tries a third copy, with one History tab, before the two trials
+Milestone: agent-access · Status: 🔄 2026-12-28 — built with five tools and no way to run code (draft PR #2550); every tool now brings the person's notes, and it runs on Windows; the maintainer sees the words and tries a fourth copy before the two trials
 Depends on: 2403 (the key); 2398 (the window shows the offer); 2402 soft (which agent proposed)
 Priority: P2 2026-12-22 — was P3: WP-2403 and WP-2398 shipped, so the milestone's last piece can start
 
@@ -177,8 +177,7 @@ and it is one run, made before the review's fixes.
 **On the condition** nothing new was run. The wording kept is the one that gave 0 calls in 5 in
 November (§ The evidence on the condition).
 
-**What Windows needs**, none of it run. The manifest names macOS alone, so Windows refuses the file
-until these hold:
+**What Windows needs**, as listed on 2026-12-23. § On Windows has what was run on 2026-12-28:
 
 - the window sees a copy the add-on made (§ What follows for the build, the MSIX item). If not, the
   copies move beside the record, in the home folder;
@@ -251,6 +250,48 @@ went back to the plan, whose stage freed it, so two tries that said "fixed at ze
 `textdoc.apply(..., hold=True)` now holds it in the try, and the offer carries that. The window's own
 project text still gives an unmarked row back to the plan, as WP-2341 left it.
 
+### The maintainer's second trial, 2026-12-28
+
+He tried the third copy in Claude Desktop. His words: "mostly works", and "the note sending isn't very
+responsive". His first note was read when he next wrote in the chat. The second stayed "sent".
+
+**What Claude Desktop allows.** Read on 2026-12-28. The pages speak of connectors, and what a local
+add-on gets has not been confirmed in the app.
+
+| Way to reach an idle chat | What the page says | Source |
+|---|---|---|
+| A server asks Claude for a reply (sampling), or tells it that a resource changed | "Claude doesn't yet support" either | [building a server](https://claude.com/docs/connectors/building/index.md) |
+| A page of the add-on's own inside the chat (an MCP App) sends a message | "Send the message when the user clicks or presses a key in the view", and "Claude acts on a message only with the user's agreement" | [send messages](https://claude.com/docs/connectors/building/mcp-apps/send-messages.md) |
+| Channels | "push messages, alerts, and webhooks into your Claude Code session" | [channels](https://code.claude.com/docs/en/channels) |
+| MCP events, a public beta | "a local, interactive terminal session" of Claude Code | [MCP in Claude Code](https://code.claude.com/docs/en/mcp#subscribe-to-events-from-an-mcp-server) |
+
+So nothing found lets a local server start a reply in an idle Desktop chat. A note waits until the
+person writes there and Claude calls a tool. What follows was settled by Claude on that reading.
+
+| What was wrong | What changed |
+|---|---|
+| `app_picture` and `app_read_text` left a note unread. `app_propose` showed it and left it marked "sent". A refused call dropped it | The answer of every tool ends with what the person sent, whatever became of the call (`Tools.call`), and the note is then marked read |
+| Claude could answer from what it knew and never call a tool | The instructions and `app_look` say to call it each time the person writes about the project. There is no sixth tool |
+| The line over History said "Agent is waiting for you" for five seconds after a call, or "Agent is working" for good after a long fit that Claude never asked about | A call that asks and does not wait is no wait, and a try tells the window itself that its fit has ended. The line then reads "Agent checks notes when you message it" |
+| The status bar said "Agent sees: …" and the add-on read none of it | `app_look` gives the graph, the range and the selection. It names what the person withholds and never what that was |
+
+A merge brought a break as well. WP-2004 replaced the report's list of unmatched peaks, so `app_look`
+failed on main's report. It now lists `residual_peaks`.
+
+### On Windows, 2026-12-28
+
+Run on Windows 11 (22631) with Claude Desktop 20.3155.1, a packaged install. A command was started with
+that package's identity (`Invoke-CommandInDesktopPackage`), and the rietx window ran outside it.
+
+- **The window sees a copy the add-on makes.** A file written from inside the package, into a folder
+  that a program outside had made under the temporary folder, was there for the outside program. The
+  window makes that folder itself (`agent_copies`), so the copies stay where they are.
+- **The built file works from there.** A look, a note, a picture, the text, a try and an offer, through
+  the launcher. The person's part was real clicks in a browser. The offer was accepted and became the
+  current step. The launcher ended when its input closed.
+- **The manifest now names Windows.** The file has not been installed in Claude Desktop on Windows, and
+  Node was the machine's own and not the app's. Whether a console window flashes was not looked at.
+
 ### Inherited
 
 - From WP-2403 (2026-12-22, PR #2489): every route asks for the window's key. `attach()` finds and
@@ -275,8 +316,11 @@ project text still gives an unmarked row back to the plan, as WP-2341 left it.
 - [x] Fresh Claudes play his four messages on copies of his project: how many offer without asking
       (§ Six fresh Claudes).
 - [x] Take in WP-2417's one History tab, and give the two branches one set of words.
-- [ ] He tries it again.
-- [ ] Windows: the checks of § What Windows needs, then the manifest's platform list.
+- [x] He tries it again (§ The maintainer's second trial).
+- [x] Notes ride on every tool, `app_look` reads the view, and the line over History promises no more.
+- [ ] He sees the words, and tries the fourth copy.
+- [x] Windows: the checks of § What Windows needs, then the manifest's platform list (§ On Windows).
+- [ ] Windows: an install in Claude Desktop itself.
 - [ ] Trial, milestone session 5: a person with no Python completes session 2 through Claude
       Desktop, on a public example.
 - [ ] Trial, the condition: an agent doing a Python task in the desktop app's Code tab, with the
@@ -292,6 +336,34 @@ Milestone session 5 holds, as its row states, with the two trials' counts record
 ```
 
 ## Handover log
+
+### 2026-12-28 — notes arrive with any answer, and the add-on runs on Windows
+
+A note the person writes in rietx now reaches Claude with the next tool Claude calls, whichever it is.
+Nothing can wake an idle chat in Claude Desktop, so the window says that notes are read when the person
+writes there. Claude also reads what the person has on screen, less what they withhold. Written by a
+ghostshift runner, draft PR #2550, with main merged.
+
+*Done.* § The maintainer's second trial and § On Windows. Each change has a test. One drives the page
+with real clicks through three notes, each taken by a different tool.
+
+*Measured.* The gates' counts come with the next commit.
+
+*Settled by Claude, not checked blind.*
+
+- Claude is told to look each time the person writes about the project. The alternative was to wait for
+  a tool it needed anyway. A look costs about 2 300 characters.
+- A line that says "Agent has read your note" stays until Claude's next work or the next note. It says
+  what happened and promises nothing.
+
+*Gotchas.* The report's fields have moved under this branch once, and no test on main knows the add-on.
+**No Claude has been run on the new words.** The built page is not committed, since main rebuilds it.
+
+*Generality:* no heuristic was added.
+
+Next: he sees the pictures of the line and tries the fourth copy. Then the Code tab's five runs. The lost
+uncertainty of a weight fraction after Accept is still his call. It was reproduced on this tree: 0.19 wt%
+in the try, and none once accepted.
 
 ### 2026-12-24 — one History tab, for the maintainer's third copy
 

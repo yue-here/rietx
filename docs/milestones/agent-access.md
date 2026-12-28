@@ -135,7 +135,7 @@ and for a fit that began before a window was open.
 **The Claude Desktop user.** Claude's own sandbox runs on Anthropic's servers and cannot reach
 a server on the person's machine ([Cowork safety](https://claude.com/docs/cowork/safety.md), read
 2026-12-19). The extension runs on that machine. Nothing pushes into a Desktop chat, so Claude
-learns of a note when it next calls a tool. The extension presses five buttons in the window and
+learns of a note when it next calls a tool, and every tool brings it (WP-2404). The extension presses five buttons in the window and
 runs no code Claude writes (ruled 2026-12-23: "build a, and let me try it"). The choice was between
 that and Python through the app's own interpreter, as Blender's connector does inside Blender.
 
