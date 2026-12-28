@@ -2248,10 +2248,10 @@ ROWS: tuple[Row, ...] = (
     Row("GSAS2_CIF_SETTING_IN_OPERATORS", "code", tier=1, ambiguity=1,
         evidence=('read the site at gsas2.py:2141: fires when the bare symbol would be read two '
                   'ways (setting_alternatives gives other origin choices) and the CIF states the '
-                  'setting in _symmetry_space_group_name_H-M, the alt name and the operators; R '
+                  'setting in the operators beside the bare symbol; R '
                   "axes are excluded because they are restated. Measured on GSAS-II's own "
                   'importer '
-                  '(tests/test_projects_gsas2.py::test_the_setting_travels_in_the_operations_and_in_the_alt_symbol)'),
+                  '(tests/test_projects_gsas2.py::test_the_setting_travels_in_the_operations_beside_a_bare_symbol)'),
         grounds=('Writing the operators makes the importer read the stated setting, so the act '
                  'is exact.'),
         response='info',

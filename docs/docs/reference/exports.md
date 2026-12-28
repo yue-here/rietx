@@ -371,7 +371,7 @@ The resolved Hermann-Mauguin symbol goes under `_space_group_name_H-M_alt`, besi
 The full `_space_group_symop_` loop follows, which is the loop the geometry codes index.
 An H-M symbol cannot fix the origin, and the Hall symbol and the operations can, so a bare `F d -3 m` never reaches the file.
 The deprecated `_symmetry_space_group_name_H-M` is not written.
-The GSAS-II phase CIF is the one exception, since GSAS-II reads that tag first ([Files written for other programs](foreign-writers.md#gsas-ii-phase-cif)).
+The GSAS-II phase CIF writes the bare symbol, the only one GSAS-II parses in every release, beside the same Hall symbol and operations ([Files written for other programs](foreign-writers.md#gsas-ii-phase-cif)).
 
 Displacements are U (`_atom_site_U_iso_or_equiv`, with `_atom_site_adp_type` `Uiso` or `Uani`), with each site's multiplicity beside it.
 The block also states the formula in Hill order, Z, M<sub>r</sub>, the calculated density and the cell volume, an `_atom_type` loop, and the dictionaries it conforms to: `cif_core.dic` 3.3.0, plus `cif_pd.dic` 2.5.0 in a refinement CIF and `cif_mag.dic` 0.9.9 for a magnetic phase.
