@@ -795,7 +795,7 @@ class AttachedGui:
         after ``seconds``, which says only that the time passed.  Each is
         returned once.  At most :data:`WAIT_MAX`
         seconds: call it again to go on waiting.  The window shows the person
-        that you are waiting.  Raises :class:`AttachError` once they have opened
+        that you are waiting, and with 0 seconds you are not.  Raises :class:`AttachError` once they have opened
         another project.
         """
         if not 0 <= seconds <= WAIT_MAX:
