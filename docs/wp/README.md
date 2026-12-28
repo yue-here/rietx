@@ -79,7 +79,7 @@ names hard dependencies, and *soft* marks a preferred order.
 | [2411](2411-a-series-graphs-get-the-width-they-need.md) | A series' graphs get the width they need, watched or not | 2026-12-28 | P3 | [gui-overhaul](#gui-overhaul) |
 | [2413](2413-the-merge-path-at-agent-volume.md) | The merge path at agent volume | 2026-12-22 | P2 | [Unscheduled](#unscheduled) |
 | [2417](2417-history-in-the-right-panel-and-an-offer-accepted-after-all.md) | History in the right-hand panel, and an offer accepted after all | 2026-12-23 | — | [agent-access](#agent-access) |
-| [2418](2418-a-collapsed-split-pair-is-halved-at-the-next-call.md) | A collapsed split pair is halved again at the next call | 2026-12-26 | P3 | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
+| [2418](2418-a-collapsed-split-pair-is-halved-at-the-next-call.md) | A collapsed split pair is halved again at the next call | 2026-12-28 | P3 | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
 | [2419](2419-one-set-of-rules-for-every-figure-function.md) | One set of rules for every figure function | 2026-12-24 | P3 | [Unscheduled](#unscheduled-render-what-the-fit-already-knows) |
 | [2425](2425-a-stated-fact-is-not-contradicted.md) | A fact the file or the call states is not contradicted in silence | 2026-12-26 | P2 | [Unscheduled](#unscheduled-the-specimen-is-not-an-angle-and-the-neutron-follow-through) |
 
@@ -812,7 +812,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2412](2412-a-parameter-with-a-zero-column-takes-no-step.md) | A parameter whose column is exactly zero takes no step | ✅ 2026-12-23 | — | — |
 | [2414](2414-a-refusal-reaches-the-client-that-sent-it.md) | A refusal reaches the client that sent it | ✅ 2026-12-22 | — | — |
 | [2416](2416-a-line-with-its-own-scattering.md) | An emission line with its own f′ and f″ has its own structure factor | ✅ 2026-12-23 | — | — ([2006](2006-readers-crystallography-gui-and-the-dead-surface.md) soft) |
-| [2418](2418-a-collapsed-split-pair-is-halved-at-the-next-call.md) | A collapsed split pair is halved again at the next call | 🔄 2026-12-26 | P3 | — |
+| [2418](2418-a-collapsed-split-pair-is-halved-at-the-next-call.md) | A collapsed split pair is halved again at the next call | 🔄 2026-12-28 | P3 | — |
 | [2421](2421-a-misspelt-stored-word-is-named.md) | A misspelt word in a file or a command is answered with the right one | ✅ 2026-12-25 | — | — |
 | [2422](2422-a-limit-on-a-parameter-shown-and-a-missing-row-explained.md) | A limit on a parameter is shown in a guide, and a missing row says why it is missing | ✅ 2026-12-24 | — | — |
 
