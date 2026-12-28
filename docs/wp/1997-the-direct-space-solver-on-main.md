@@ -166,8 +166,8 @@ list and which Ω columns a cost carries), so #2081 goes first.
   coordinate is held by the search (`solve/moves.py:262`), so a pore centre on such a
   position already enters the solve cost as fixed content, at the occupancy and B declared.
   A pore centre on a position with a free coordinate has no way to be held, and its
-  occupancy and B never refine during a search. Whether either matters waits on Yue's
-  choice of form in WP-2343. Nothing to do until the ruling.
+  occupancy and B never refine during a search. WP-2343 closed on form A, a partly
+  occupied atom with a large Biso, and #2072 asked for nothing in the solver. So neither is needed today.
 - **2026-12-06, from WP-1515's close: notes for the S9 (#677) and S8 WPs when
   they are cut.** Both are this WP's non-goals and neither has a WP yet. (1) From WP-2109's close
   (2026-11-07): `SolveCost.from_model` builds the orbit layout whenever it gets a

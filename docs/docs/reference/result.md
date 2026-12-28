@@ -239,11 +239,12 @@ It is computed when the fit runs, from the final Jacobian, an N × P array that 
 | `Identifiability.top_correlations` | the pairs with the largest \|ρ\|, each a `CorrelationPair`, worst first | which two refined parameters moved together |
 | `Identifiability.soft_modes` | the softest directions of the scale-normalised normal matrix, each a `SoftMode` | the same problem where it involves three parameters or more, which no pairwise list can show |
 | `Identifiability.exchangeability` | one `ExchangeRow` per held parameter screened | whether a parameter you held could have been absorbed by the ones you refined |
+| `Identifiability.correlation` | the [whole matrix](exports.md#the-correlation-matrix) | every pair |
 
 | Field | Is |
 |---|---|
 | `CorrelationPair.path_a`, `CorrelationPair.path_b` | the two dot-paths |
-| `CorrelationPair.rho` | their signed correlation, from the final Jacobian the `HIGH_CORRELATION` check read, so the two always agree |
+| `CorrelationPair.rho` | their signed correlation, from the final Jacobian the `HIGH_CORRELATION` check read. A pair of a parameter with no esd is left out |
 | `SoftMode.eigenvalue` | an eigenvalue of ĴᵀĴ with every column normalised to unit length, so it is dimensionless; for a single pair with correlation ρ it is 1 − \|ρ\|, and 0 is exact degeneracy |
 | `SoftMode.loadings` | dot-path → component of the unit eigenvector, kept above 0.1 and signed so the largest is positive |
 | `ExchangeRow.held` | the held parameter's dot-path |
@@ -262,12 +263,12 @@ Its `ExchangeFinding` carries the fitted partner's value and esd beside the same
 
 The fields are empty when nothing was measurable: fewer than two free parameters, no Jacobian kept by the solver, or no pair or candidate to project.
 In Pawley mode each held candidate is projected onto the free parameters and the whole intensity block, the span the fit moved in.
-`RefinementResult.identifiability` is `None` when nothing measured it, as on a replay of a history node, which solves nothing.
+`RefinementResult.identifiability` is `None` when nothing measured it, as on a result from `rietx.replay`, which solves nothing.
 Read `None` as "not measured here", never as "no degeneracy".
 
 A joint fit screens each pattern's own rows.
 Its `Identifiability.background_absorption` keys carry a `pattern.<h>.` prefix, shared paths included, and `RefinementResult.for_pattern` hands one pattern's view its own rows without the prefix.
-A joint fit also runs the declared-peak and roughness screens per pattern, keyed `pattern.<h>.` like the background screen, and the correlation and soft-mode screens over the joint matrix, so `extra_peak_absorption`, `roughness_absorption`, `top_correlations` and `soft_modes` are filled there.
+A joint fit also runs the declared-peak and roughness screens per pattern, keyed the same way, and the correlation and soft-mode screens over the joint matrix.
 Only `exchangeability` stays empty, because its held-parameter scan re-compiles one model and a joint fit has one per pattern.
 
 ### Background component counts
@@ -285,7 +286,7 @@ A declared peak is freedom you granted, but it is not background freedom, and `I
 Declare no peaks and the two numbers are equal, which is every pattern written before v1.4.
 
 Both counts sit on the result, because they are declared values and `Identifiability` holds measurements.
-They are counted from what the compiled instrument carried, so they are there on a replayed node too, where `RefinementResult.identifiability` is `None`.
+They are counted from what the compiled instrument carried, so a result from `rietx.replay` has them too, where `RefinementResult.identifiability` is `None`.
 `0` means none was declared.
 `None` means nothing was counted: a joint fit, which has one count per pattern, or a result recorded before the field existed.
 
@@ -380,9 +381,9 @@ A code names a view only where a fit firing it was drawn and the finding could b
 The codes are an open vocabulary on purpose, so a new correction ships with the diagnostic that states what it changed.
 Read them before the statistics, every time.
 
-A pair that stays correlated through a plan's stages gives one `HIGH_CORRELATION` finding, with the worst |ρ| kept and every stage it fired in named in the message.
-`FLAT_DIRECTION` is read off the answer alone, since it says not to quote the pair.
-`RefinementResult.diagnostics` keeps every finding.
+Correlated pairs that share a parameter give one `HIGH_CORRELATION` finding, whose `where` names every parameter in the group.
+Parameters that stay correlated through a plan's stages give one finding, with the worst |ρ| kept and every stage it fired in named in the message.
+`FLAT_DIRECTION` is read off the answer alone, since it says not to quote the parameters.
 A printed result shows at most ten `HIGH_CORRELATION` rows, worst first, and at most ten `FLAT_DIRECTION` rows.
 Past each cap one line gives the count left out and points at `RefinementResult.diagnostics`, which keeps every row.
 
@@ -569,7 +570,7 @@ These objects print a view of their own:
 | Object | Prints |
 |---|---|
 | `PatternData` | the range and step, then whether σ came with the file |
-| `PatternDiagnostics` | every field under three headings, each number to three significant figures; an empty finding as `none`, and a check that could not run as `not checked` |
+| `PatternDiagnostics` | every field under two headings, each number to three significant figures; an empty finding as `none`, and a check that could not run as `not checked` |
 | `RefinementResult` | the termination view in [Printing a result](#printing-a-result) |
 | `RefinedParameter`, `ParameterRow` | `path  value(esd)  state` on one line, so `ref.parameters()` reads as a table |
 | `Diagnostic` | `level[CODE]: message`, then `at:` with the paths and `help:` with the suggestion |

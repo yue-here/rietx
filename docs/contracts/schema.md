@@ -1187,6 +1187,12 @@ consumer that switched exhaustively on the background's ``kind`` now has a
 case it has never seen. Nothing existing changes meaning, and an older build
 refuses a document carrying the new kind.
 
+Also in 0.64 (WP-1990): ``Identifiability.correlation``, the full parameter
+correlation matrix at the answer as a ``CorrelationMatrix`` (paths in table
+order, packed lower triangle).  Additive and defaulted to ``None``, "not
+measured", the 0.25 → 0.26 rule; an older build refuses a result carrying
+the key.
+
 Also in 0.64 (WP-1418 K1b, the maintainer's ruling of 2026-12-10 on decision 3 of #795):
 ``rietx.indexing.ksearch.KSearchResult`` and its ``KCrowding`` row are schemas
 (``Base`` subclasses, frozen), where K1b first built them as frozen dataclasses.
@@ -1552,3 +1558,8 @@ older build refuses a history carrying the key.  ``PatternResult.solved_lines`` 
 for a bank of a joint result, one list per phase in the phases' order, read by
 ``JointRefinement.refit(result=)``: ``None`` on a scan and in a result written before the
 field, whose restart lists its own.  An edit after the fit does not clear it.
+
+Also in 0.64 (WP-2003): ``SeriesCodeCount.labels`` is new, the labels of the patterns a code
+fired on, in series order.  It is ``None`` in a document stored before the field.
+``SeriesResult.to_table`` has a ``carried`` column after ``gof``, and a printed series says
+``carried=yes`` or ``carried=no`` on each pattern's line.  An older build refuses a series holding the key.

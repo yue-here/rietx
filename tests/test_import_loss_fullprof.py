@@ -406,10 +406,30 @@ def test_an_ordinary_file_gives_no_note(texts, read):
     assert _notes(model) == {}
 
 
-def test_a_polarisation_the_file_states_is_no_correction(texts, read):
-    """Ilo 3 is the standard factor with Rpolarz, which is an instrument's."""
+def test_a_polarisation_no_preset_sets_is_named(texts, read):
+    """Ilo 3 is the standard factor with Rpolarz, and eq. 3.26 gives its K."""
     text = _put(_xray(_ordinary(texts["nuclear"])), r"!Job Npr", 9, 3)
-    assert _notes(read(text)) == {}
+    model = read(text)
+    k = to_instrument(model, rx.Instrument.bragg_brentano()).source.polarization.value
+    notes = []
+    to_structure(model, diagnostics=notes)
+    [note] = [d for d in notes if d.where == ["instrument.polarization"]]
+    assert note.value == k and f"K = {k:.4g}" in note.message
+    assert "fullprof.to_instrument sets it" in note.suggestion
+
+
+@pytest.mark.parametrize(("lam", "cthm", "named"), [
+    (1.5406, 1.0, False), (1.5406, 0.8, True), (1.5406, 0.91, True),
+    (0.4131, 0.0, True), (0.4131, 0.0101, False)])
+def test_the_polarisation_is_named_only_where_it_differs(texts, read, lam, cthm, named):
+    """0.4131 Å is no tube's, so the preset there is a synchrotron's 0.99."""
+    text = _xray(_ordinary(texts["nuclear"]))
+    if lam < 1.0:
+        text = _put(_put(text, r"!Job Npr", 9, 3), r"! Lambda1", 8, 0.01)
+        cthm *= 1.0 if cthm == 0.0 else 100.0
+    text = _put(_put(_put(text, r"! Lambda1", 0, lam), r"! Lambda1", 1, lam),
+                r"! Lambda1", 5, cthm)
+    assert (CODE_INTENSITY in _notes(read(text))) == named
 
 
 def test_a_joint_file_names_each_pattern_apart(tmp_path):
@@ -423,6 +443,8 @@ def test_a_joint_file_names_each_pattern_apart(tmp_path):
              [rx.Instrument.constant_wavelength_neutron(1.91),
               rx.Instrument.bragg_brentano()], diagnostics=notes)
     said = [d for d in notes if d.code == CODE_INTENSITY]
+    # the second pattern's K is on the instrument built with it
+    assert not [d for d in said if "polarisation" in d.message]
     assert [f"pattern {k}:" in d.message for k, d in enumerate(said, 1)] == [True] * 2
     assert [d.where for d in said] == [[f"pattern.{k}.instrument.geometry.mu_r"]
                                        for k in (0, 1)]

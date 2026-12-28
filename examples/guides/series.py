@@ -48,6 +48,24 @@ for entry in series:
     print(f"{entry.label}  {entry.rung:<5} {entry.n_iterations:3d} evaluations")
 # guide: rungs end
 
+from _lab6_ramp import oxide, ramp_with_oxide  # noqa: E402
+
+in_air = ramp_with_oxide()  # the same ramp in air: CeO2 forms at 600 K
+
+# guide: phases start
+both = rx.Structure(phases=[structure.phases[0], oxide().phases[0]])
+
+
+def oxide_from_600_k(index, data, structure, instrument):
+    if TEMPERATURES[index] < 600:
+        del structure.phases[1]  # CeO2
+
+
+reacting = rx.refine_sequential(in_air, both, calibrated, plan="series_sample_refine",
+                                x=TEMPERATURES, x_label="T (K)", prepare=oxide_from_600_k)
+print(reacting.qpa_trajectory("CeO2"))
+# guide: phases end
+
 from _lab6_ramp import TRUE_A  # noqa: E402
 
 # The instrument is the calibration's on every pattern: the preset frees none of it.
@@ -79,3 +97,5 @@ assert [e.held_shift_over_esd for e in series] == [
     {"instrument.source.lines.0.wavelength": None}] * 7
 assert [round(e.held_shift_over_esd["instrument.zero_shift"], 2) for e in held] == [
     -1.2, -1.28, 1.1, 1.35, -0.18, -2.03, -1.74]
+assert [round(v, 1) for v in reacting.qpa_trajectory("CeO2").value] == [22.9, 37.2, 47.0, 54.1]
+assert [[p.name for p in e.qpa.phases] for e in reacting] == [["LaB6"]] * 3 + [["LaB6", "CeO2"]] * 4

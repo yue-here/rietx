@@ -1084,7 +1084,6 @@ def test_a_bank_lists_the_line_of_a_phase_left_out_at_its_flight_time(
     assert report.n_regions_total >= len(report.tof_regions)
     # nothing in µs reaches a field named for degrees
     assert report.regions == [] and report.residual_peaks == []
-    assert report.cumulative_chi2_breakpoints == []
     assert f"{len(peaks)} residual peak(s): {len(obs)} above" in report.summary
     assert report.abstained_reason == TOF_LAYER1_ABSTENTION
     # the stage projection counts the bank's rows

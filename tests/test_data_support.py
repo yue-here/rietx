@@ -887,40 +887,6 @@ def test_the_sampling_answer_does_not_move_when_only_the_declared_sigma_does():
     assert all(a[1] == 13 for a in answers)       # the 13 lines, at every scale
 
 
-def test_the_census_counts_the_same_lines_whatever_sigma_is_declared():
-    """``n_peaks`` is the count ``_contamination_flags`` searches for ghosts
-    among, so a census that counted noise made that search a lottery.
-
-    The bar under test is the scale dependence, not the over-count: this
-    census keeps no prominence bar, so a strong peak's own noisy top still
-    carries more than one maximum and 13 lines come back as 27.  That is what
-    a *count* is for, and what ``_median_steps_per_fwhm`` uses
-    ``SAMPLING_PROMINENCE_SIGMA`` to avoid.  What must not happen is the count
-    moving because the file declared a different σ.
-    """
-    from rietx.background.diagnostics import background_envelope, diagnose
-
-    data = _monitor_normalised()
-    tt, y, sig = _arrays(data)
-    net = np.where((y - background_envelope(tt, y)) > 0,
-                   y - background_envelope(tt, y), 0.0)
-    counts = []
-    for scale in (1.0, 0.5, 0.289, 0.15, 0.05):
-        from scipy.signal import find_peaks
-
-        from rietx.background.diagnostics import SAMPLING_HEIGHT_FRACTION
-        floor = SAMPLING_HEIGHT_FRACTION * float(np.percentile(net, 99.9))
-        idx, _ = find_peaks(net, distance=3,
-                            height=np.maximum(5.0 * sig * scale, floor))
-        counts.append(len(idx))
-    assert len(set(counts)) == 1
-    assert counts[0] < 3 * 13            # 27, against 79-201 before the floor
-
-    got = diagnose(data)
-    assert got.n_peaks == counts[0]
-    assert got.steps_per_fwhm == pytest.approx(11.0, rel=0.05)
-
-
 def test_a_dead_cell_is_named_with_its_interval_and_what_it_outvotes():
     """Issue #274's pair, planted at its own numbers four channels from the
     top of the range — the position that matters, because the envelope

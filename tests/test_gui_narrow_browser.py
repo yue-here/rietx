@@ -29,6 +29,7 @@ playwright = pytest.importorskip("playwright")
 
 from tests.test_gui_layout_browser import (  # noqa: E402
     FIVE_STAGES,
+    FORMS,
     _frames,
     _open_next,
     browser,  # noqa: F401
@@ -103,14 +104,20 @@ def _workflow(page, name: str) -> None:
     page.get_by_role("menuitemradio", name=name, exact=True).click()
 
 
+def _middle(locator) -> float:
+    box = locator.bounding_box()
+    return box["y"] + box["height"] / 2
+
+
 def _head(page) -> dict:
     return page.locator("section.graphs .ghead:visible").evaluate(OUTSIDE)
 
 
 @pytest.mark.parametrize("width", [1100, 852, 382])
 def test_every_graphs_title_line_keeps_its_controls_on_the_graph(browser, cell_only, width):  # noqa: F811
-    """The title gives way first and the controls then take a line of their own
-    (`gui/STYLE.md` § Layout and panels), so none leaves the graph."""
+    """The title gives way first, then a choice folds into a menu button, and a
+    control with no room even then takes a second row (`gui/STYLE.md` § Layout
+    and panels), so none leaves the graph."""
     page = _open(browser, cell_only, width)
     wrong = {}
     for name in ("Pattern", "Peaks", "Background", "Structure"):
@@ -143,10 +150,17 @@ def test_the_structure_title_is_read_beside_no_atoms(browser, cell_only, width):
     if width == 1100:
         assert not cut
     assert all(left >= 9 * em - 1 for left in cut.values()), cut
+    # the title and ⋯ take one row and the controls one more. The choice folds
+    # only where its buttons have no room on that row
+    look, more = page.locator(".structgraph .gctl > .vg"), page.get_by_role("button", name="View", exact=True)
+    drawn = page.locator(".structgraph .choice .segmented, .structgraph .choice .mbtn:not(.widest)").locator("visible=true")
+    assert abs(_middle(title) - _middle(more)) < 3 and abs(_middle(look) - _middle(drawn)) < 3
+    assert _middle(look) > _middle(title) + 20
+    assert page.evaluate(FORMS) == {"Draw atoms as": "buttons" if width == 1100 else "menu"}
     page.close()
 
 
-def test_a_preview_word_moves_no_plot_where_the_line_has_broken(browser, gui):  # noqa: F811
+def test_a_preview_word_moves_no_plot_where_the_choices_have_folded(browser, gui):  # noqa: F811
     """Principle 4: ticking a hold moves nothing, and "Preview" is a word that
     comes with it, on a graph with no other title."""
     page = _open(browser, gui[0], 1100)
@@ -155,9 +169,10 @@ def test_a_preview_word_moves_no_plot_where_the_line_has_broken(browser, gui):  
     term.wait_for()
     _frames(page)
     before = plot.bounding_box()
-    # the two choices stand over each other, so the line has broken
-    rows = [page.get_by_role("group", name=n, exact=True).bounding_box()["y"] for n in ("Type", "Band")]
-    assert rows[1] > rows[0] + 20, rows
+    # the line has no room for the two choices' buttons, and keeps one row
+    rows = [page.locator(".bggraph .ghead").get_by_role("button", name=f"{n}: ").bounding_box()["y"]
+            for n in ("Type", "Band")]
+    assert rows[0] == rows[1], rows
     term.click()
     page.locator(".bggraph .gtitle .pv").wait_for()
     _frames(page)

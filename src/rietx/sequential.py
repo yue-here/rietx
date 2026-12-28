@@ -24,7 +24,8 @@ none of which alters a fitted value:
 ``SEQUENTIAL_RESEED``
     the warm start was rejected (it diverged, carried an ``error``-level code
     or raised, or Rwp passed a fence the caller set) and the pattern was
-    refitted cold, so the chain cannot be poisoned silently.
+    refitted cold, so the chain cannot be poisoned silently.  Not raised on a
+    pattern the chain stepped over.
 ``SEQUENTIAL_UNRECOVERED``
     the pattern's kept fit was still rejected — diverged, or carrying an
     ``error``-level code — after every rung of the ladder below; it is
@@ -208,6 +209,9 @@ from .crystallography.symmetry import resolve_group, site_stabilizer_indices, si
 from .crystallography.twins import (
     _fixed_by_symmetry,
     atom_moves,
+    body_partners,
+    body_sites_kept,
+    carry_body_sites,
     carry_restraints,
     constraints_followed_message,
     keep_landed_tensors,
@@ -236,6 +240,7 @@ from .refine import (
     _VERSION,
     Refinement,
     _check_declaration,
+    _counts_follow_bodies,
     _declared_wavelengths,
     _empty_match_findings,
     _extract_reflections,
@@ -273,6 +278,7 @@ from .schemas.structure import (
     MOMENT_FLOOR_MU_B,
     Atom,
     Phase,
+    RigidBody,
     Structure,
     repeated_labels,
 )
@@ -833,8 +839,11 @@ def _counts_carried(split: Mapping[str, tuple], source: Structure,
     sites = {path: _site_of(phase, atom) for ip, phase in enumerate(structure.phases)
              for path, atom in zip(_atom_paths.bases(ip, phase.atoms), phase.atoms,
                                    strict=True)}
-    return {path: (ops, here) for was, (ops, at) in split.items()
-            if (here := sites.get(path := renumber_path(was, atoms))) is not None
+    moved = _counts_follow_bodies(
+        {path: kept for was, kept in split.items()
+         if (path := renumber_path(was, atoms)) is not None}, source, structure, _HELD_TOL)
+    return {path: (ops, here) for path, (ops, at) in moved.items()
+            if (here := sites.get(path)) is not None
             and here[4:] == at[4:]
             and max(abs(a - b) for a, b in zip(here[:4], at[:4], strict=True)) <= _HELD_TOL}
 
@@ -858,6 +867,27 @@ def _counts_began(ref: Refinement, declared: Structure) -> dict[str, tuple]:
             if kept.get(path) == len(ops[0]):
                 a = phase.atoms[j]
                 out[path] = (a.x.value, a.y.value, a.z.value)
+    return out
+
+
+def _bodies_began(ref: Refinement, declared: Structure) -> dict[tuple[int, int], RigidBody]:
+    """``declared``'s pose of each body ``ref`` starts from on a symmetry element
+    the declaration has it off, for the root of this pattern's history."""
+    landed = body_sites_kept(ref.structure)
+    out = {}
+    for (i, b), (io, bo) in (body_partners(declared, ref.structure) if landed else {}).items():
+        phase, was = ref.structure.phases[i], declared.phases[io]
+        body, before = phase.rigid_bodies[b], was.rigid_bodies[bo]
+        if (f"phases.{i}.rigid_bodies.{b}.origin" not in landed
+                or body.atoms != before.atoms):
+            continue
+        sg = resolve_group(phase.space_group, phase.symmetry_operations)
+        at, stated = ({a.label: (a.x.value, a.y.value, a.z.value) for a in p.atoms}
+                      for p in (phase, was))
+        if any(set(site_stabilizer_indices(sg, y)) < set(site_stabilizer_indices(sg, x))
+               for x, y in [(body.origin.values(), before.origin.values()),
+                            *((at[lab], stated[lab]) for lab in body.atoms)]):
+            out[i, b] = before
     return out
 
 
@@ -1708,6 +1738,35 @@ def _entry_from_result(index: int, label: str, x: float | None,
 class SequentialRefinement:
     """Refine an ordered series of patterns, each warm-started from the last.
 
+    Parameters
+    ----------
+    structure
+        The phases the first pattern starts from. It is copied, so the object passed in
+        never changes; ``fitted_structures`` holds each pattern's refined copy.
+    instrument
+        The instrument every pattern was measured on, copied the same way; the refined
+        copies are ``fitted_instruments``.
+    backend
+        What computes the derivatives, as for :class:`Refinement`.
+    solver
+        The driver, ``"lm"`` or ``"trf"``, as for :class:`Refinement`.
+    carry
+        Globs over the parameter dot-paths naming the values that pass from one
+        pattern's answer to the next one's start. A parameter that none matches starts
+        every pattern at the value in ``structure`` or ``instrument``. The default
+        passes them all.
+    carry_hkl_intensities
+        ``True`` starts each Le Bail or Pawley pattern from the last accepted pattern's
+        reflection intensities. ``False`` extracts them afresh. It does nothing in a
+        Rietveld fit.
+    history
+        Where each pattern's stage history is kept: ``False`` keeps none, ``True`` keeps
+        it in memory on ``trees_``, and a directory also writes one ``<label>.jsonl``
+        per fit there. A directory that already holds a log this series would write is
+        refused before the first fit.
+
+    Notes
+    -----
     ``carry`` is a list of dot-path globs (fnmatch, the ``set_vary``
     convention) naming which parameters cross the pattern boundary; the default
     ``["*"]`` carries everything, and anything excluded restarts from the
@@ -2868,6 +2927,7 @@ class SequentialRefinement:
             displaced = _carry_into(structure, instrument, previous, self.carry,
                                     opened)
             keep_landed_tensors(structure)
+            carry_body_sites(previous[0], structure, _HELD_TOL)
         if prepare is not None:
             # the images are judged against the warm start, so a site the
             # previous fit landed on a mirror is not blamed on the hook
@@ -2876,12 +2936,14 @@ class SequentialRefinement:
             _refuse_duplicate_names(
                 structure, f"pattern {index} ({label!r}), after prepare")
             # the hook edits a copy of the declared structure, whose restraints
-            # still name its atoms as declared (WP-2140); the message names
+            # still name its atoms as declared (WP-2140), at the warm values, so
+            # it is compared with those: an atom it renamed is otherwise
+            # unchanged.  The message names
             # no pattern, so a hook that does this to every pattern warns once
             # and then the checks a list changed in place skipped, as
             # ``Refinement.edit`` runs them, so a broken hook is named here
             try:
-                structure, dropped, followed = carry_restraints(self.structure, structure)
+                structure, dropped, followed = carry_restraints(warm, structure)
                 structure._check_atom_references()
                 moved = restraint_images_moved(warm, structure)
                 if moved:
@@ -2902,6 +2964,7 @@ class SequentialRefinement:
         if previous is not None and previous_split:
             ref._answer_split = _counts_carried(previous_split, previous[0], ref.structure)
             ref._sites_began = _counts_began(ref, self.structure)
+        ref._bodies_began = _bodies_began(ref, self.structure)
         # in the atom numbering ``ref`` was built with, as its table reads it
         moves = numbering_moves(self.structure, ref.structure)
         ref._opened_limits = {new: lim for p, lim in opened.items()
@@ -3461,7 +3524,14 @@ def _reseed_needed(result: RefinementResult, accepted_rwp: list[float],
 
 
 def _reseed_diagnostics(entry: SeriesEntry) -> list[Diagnostic]:
-    if not entry.reseeded:
+    """A cold fit the chain carried on, whose start was not its neighbour's.
+
+    Silent on a pattern the chain stepped over (``entry.carried``): nothing
+    starts from it, so it breaks no trajectory.  On a blank frame which of two
+    equal fits was kept turned on the last digit, and
+    ``SEQUENTIAL_UNRECOVERED`` names a rejected one.
+    """
+    if not entry.reseeded or _passed_over(entry):
         return []
     warm = entry.rwp_warm
     now = entry.statistics.rwp if entry.statistics else float("nan")
@@ -3471,29 +3541,14 @@ def _reseed_diagnostics(entry: SeriesEntry) -> list[Diagnostic]:
     # pattern could not use (WP-1333)
     how = (f"raised {entry.rungs_raised[first]}" if first in entry.rungs_raised
            else f"reached Rwp {warm:.4f} against {now:.4f} cold")
-    # a cold rung kept only as the least bad of several rejected ones is not
-    # "a good fit", which SEQUENTIAL_UNRECOVERED calls a failed fit on the
-    # same pattern
-    if _rejected(entry):
-        fit = (" The cold fit is kept only as the best attempt and was "
-               f"rejected too ({_rejection(entry)}).")
-        advice = "Read SEQUENTIAL_UNRECOVERED on this pattern first."
-    else:
-        # what the chain did next, with the number it did it on (WP-2005)
-        alone = (entry.statistics.rwp_without_phases if entry.statistics
-                 else None)
-        fit = ("" if entry.carried is not False or alone is None else
-               f" The background alone reaches {alone:.4f}, so no later "
-               "pattern started from this fit.")
-        advice = ("Check whether the specimen or the model changed at this "
-                  "point of the series.")
     return [Diagnostic(
         level="warning", code="SEQUENTIAL_RESEED",
         where=[_pattern_name(entry.index, entry.label)],
         message=(f"Pattern {entry.index} ({entry.label}) was refitted from the "
                  f"initial model, because warm-starting from its neighbour "
-                 f"{how}.{fit}"),
-        suggestion=advice,
+                 f"{how}."),
+        suggestion=("Check whether the specimen or the model changed at this "
+                    "point of the series."),
     )]
 
 
@@ -4017,7 +4072,7 @@ def _code_counts(series: SeriesResult) -> list[SeriesCodeCount]:
     choice (``DISPERSION_NEGLECTED`` on every pattern) is not promoted.
     """
     n = len(series.entries)
-    counts: dict[tuple[str, str], int] = {}
+    labels: dict[tuple[str, str], list[str]] = {}
     levels: dict[tuple[str, str], str] = {}
     for entry in series.entries:
         # once per pattern per (code, path): a code that fires twice in one
@@ -4031,17 +4086,17 @@ def _code_counts(series: SeriesResult) -> list[SeriesCodeCount]:
                 key = (d.code, _where_in_series_numbering(entry, p))
                 if key not in seen:
                     seen.add(key)
-                    counts[key] = counts.get(key, 0) + 1
+                    labels.setdefault(key, []).append(entry.label)
                 # `is None` rather than a default of "info": with a default,
                 # an all-info code never satisfies the comparison and the key
                 # is never written at all
                 worst = levels.get(key)
                 if worst is None or _LEVEL_RANK[d.level] > _LEVEL_RANK[worst]:
                     levels[key] = d.level
-    return [SeriesCodeCount(code=code, path=path or None, count=count,
-                            n_patterns=n, level=levels[(code, path)])
-            for (code, path), count in sorted(counts.items(),
-                                              key=lambda kv: (-kv[1], kv[0]))]
+    return [SeriesCodeCount(code=code, path=path or None, count=len(on),
+                            n_patterns=n, level=levels[(code, path)], labels=on)
+            for (code, path), on in sorted(labels.items(),
+                                           key=lambda kv: (-len(kv[1]), kv[0]))]
 
 
 def _moment_diagnostics(series: SeriesResult) -> list[Diagnostic]:
@@ -4720,6 +4775,40 @@ def refine_sequential(patterns: Sequence[PatternData], structure: Structure,
                       **kw) -> SeriesResult:
     """One-shot functional API for a warm-started series.
 
+    Parameters
+    ----------
+    patterns
+        The patterns, in the order the chain walks them. Each must be on a 2θ axis; a
+        time-of-flight pattern is refused before the first fit.
+    structure
+        The phases the first pattern starts from. The object passed in never changes.
+    instrument
+        The instrument every pattern was measured on, which never changes either.
+    carry
+        Globs over the parameter dot-paths naming the values that pass from one
+        pattern's answer to the next one's start. A parameter that none matches starts
+        every pattern at the value in ``structure`` or ``instrument``. The default
+        passes them all.
+    carry_hkl_intensities
+        ``True`` starts each Le Bail or Pawley pattern from the last accepted pattern's
+        reflection intensities. ``False`` extracts them afresh. It does nothing in a
+        Rietveld fit.
+    backend
+        What computes the derivatives, as for :class:`Refinement`.
+    solver
+        The driver, ``"lm"`` or ``"trf"``, as for :class:`Refinement`.
+    history
+        A directory to write each pattern's stage history to, one ``<label>.jsonl`` per
+        fit. One that already holds a log this series would write is refused. ``False``
+        keeps none, and ``True`` keeps them in memory, where this call loses them.
+    **kw
+        Passed on to ``SequentialRefinement.fit``: the series coordinate ``x``, the
+        ``mode``, the ``plan``, ``direction`` and the rest, described in [Sequential
+        refinement](series.md#arguments-of-fit). ``events`` and ``cancel`` act on each
+        pattern in turn, and a cancelled series returns the patterns it finished.
+
+    Notes
+    -----
     ``refine_sequential(patterns, structure, instrument, x=temperatures)``.
     Keyword arguments beyond ``carry``/``carry_hkl_intensities``/``backend``/
     ``solver``/``history`` go to :meth:`SequentialRefinement.fit`.
