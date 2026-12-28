@@ -115,16 +115,18 @@ fixed here:
   nothing to the esd, and the esd is still given. `scale_cov` had the same mistake.
 - `GeometryTable.distances` said the bonded rows count an atom's neighbours. Two atoms on one site give two rows.
 
-*Measured.* On Windows 11, a Python 3.12 venv with `[dev]`, 4 workers. 969 passed and 1 skipped over 14 files: the history, series, schema, manual, help and tree-wide checks. The manual builds with no warning, and
-Vale gives no error. `tests.reader_output` is unchanged. No test was added.
+*Measured.* On Windows 11, a Python 3.12 venv with `[dev]`, 4 workers: 969 passed and 1 skipped over 14 files, which
+are the history, series, schema, manual, help and tree-wide checks. The manual builds with no warning, and Vale gives no
+error. `tests.reader_output` is unchanged. No test was added.
 
 *Skipped, with the reason.* The fast and the full suites: with the docstrings taken out, every changed file under
 `src/` parses to the same tree as `main`'s, so no number can move. CI runs the fast suite once the PR is ready. The
 generality judge: no row of the audit table and no heuristic changed.
 
-*Next.* The remaining 28 models of `schemas/results.py`. `FitRange` and `AbsorptionCorrection` are large, and no open PR
-edits them. `PatternResult` waits for #2549. `MicrostructureTerm` waits for #2633 and #2556, and `PhaseMicrostructure`
-for #2633. This branch contains #2684's commits, so its PR stays a draft until #2684 merges. PR #PRNUM.
+*Next.* The remaining 28 models of `schemas/results.py`. `OutsideSpan`, `FitRange` and `AbsorptionCorrection` are
+the largest that no open PR edits. `PatternResult` waits for #2549. `MicrostructureTerm` waits for #2633 and #2556, and
+`PhaseMicrostructure` for #2633. This branch contains #2684's commits, so its PR stays a draft until #2684 merges.
+PR #2686.
 
 ### 2026-12-28 (2nd session) — the first slice
 
