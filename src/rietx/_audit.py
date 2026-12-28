@@ -5215,7 +5215,8 @@ ROWS: tuple[Row, ...] = (
                   "applies that average, with a UserWarning. tests/test_site_multiplicity_kept.py::"
                   "test_an_edit_that_leaves_a_site_keeps_its_count, "
                   "::test_a_series_carries_a_collapsed_pair, ::test_a_joint_fit_keeps_the_split_too, "
-                  "::test_a_tensor_the_position_forbids_is_kept_as_fitted; simulated patterns of "
+                  "::test_a_tensor_the_position_forbids_is_kept_as_fitted, and for a rigid body's "
+                  "atom tests/test_landed_bodies.py; simulated patterns of "
                   "one structure")),
     Row("SITE_TWINS_KEPT", "code", tier=1, ambiguity=3,
         response="warning",

@@ -61,7 +61,11 @@ from ..crystallography.symmetry import (
     rotation_matrices,
     site_orbit,
 )
-from ..crystallography.twins import coordinate_snapshot, keeps_landed_tensor
+from ..crystallography.twins import (
+    body_sites_kept,
+    coordinate_snapshot,
+    keeps_landed_tensor,
+)
 from ..crystallography.wyckoff import (
     adp_basis,
     adp_projection,
@@ -1312,7 +1316,7 @@ def clear_fixed_site_flags(structure: Structure, to: bool | None
     hold (WP-2341), for a caller who asked; a fit that landed there passes ``None``.
     """
     cleared: list[tuple[str, str, Parameter]] = []
-    for base, site in fixed_sites_asking_to_vary(structure):
+    for base, site in fixed_sites_asking_to_vary(structure, body_sites_kept(structure)):
         for axis in ("x", "y", "z"):
             param = getattr(site, axis)
             if param.vary:
@@ -1458,7 +1462,11 @@ class ParameterTable:
         #: at its start, so an atom it carried onto a special position keeps
         #: the freedoms it began with.  A history step drawn again hands in
         #: where that fit started (``refine._fitted_sites``, WP-1990).
-        self._site_positions = dict(site_positions or {})
+        #: A rigid body's origin is in it too, where a fit left the body on a
+        #: special position (``twins.keep_body_sites``, WP-2418).
+        self._site_positions = {**body_sites_kept(structure), **(site_positions or {})}
+        #: body origin base path → the position its site symmetry was read at
+        self.body_sites: dict[str, tuple[float, float, float]] = {}
         #: ``True`` for the models of a history step.  A step holds no mark of
         #: :func:`~rietx.crystallography.twins.keep_landed_tensors`, and a
         #: tensor there that its position forbids is one a fit ended with.
@@ -2577,12 +2585,19 @@ class ParameterTable:
 
         bbase = f"{base}.rigid_bodies.{b}"
         xyz = np.array(body.origin.values(), dtype=np.float64)
-        origin = site_orbit(sg, xyz)
+        # the site symmetry is read where the fit that left the body here began
+        # (``twins.keep_body_sites``), which is its own origin for every other body
+        began = _symmetry_position(f"{bbase}.origin", body.origin, self._site_positions)
+        self.body_sites[f"{bbase}.origin"] = tuple(float(v) for v in began)
+        origin = site_orbit(sg, began)
         index = {a.label: j for j, a in enumerate(phase.atoms)}
-        sites = self._refuse_body_off_its_sites(sg, phase, body, index, origin)
+        # each member's rotations on its own element
+        sites = self._refuse_body_off_its_sites(
+            sg, phase, body, index, origin,
+            left_by_a_fit=self._recorded or f"{bbase}.origin" in self._site_positions)
         # the members on a special position, which a free Z-matrix internal
         # may not move (``refuse_free_internals``, WP-1814)
-        on_site = frozenset(lab for lab, o in sites.items() if len(o.stabilizer_ops) > 1)
+        on_site = frozenset(lab for lab, rots in sites.items() if len(rots) > 1)
         self._refuse_body_image_overlap(sg, phase, body, index)
         # W, the axial directions the origin's site fixes, carried into the
         # Cartesian frame at the stored cell: cell-independent in every
@@ -2594,12 +2609,12 @@ class ParameterTable:
             w = (m @ axial.T.astype(np.float64)).reshape(3, len(axial))
             site_axes = w / np.linalg.norm(w, axis=0) if len(axial) else w
         if len(origin.stabilizer_ops) > 1:
-            snap = origin.position - xyz
+            snap = site_orbit(sg, xyz).position - xyz
             centre = xyz + snap - np.round(snap)
             at = np.array([[getattr(phase.atoms[index[lab]], c).value for c in "xyz"]
                            for lab in body.atoms], dtype=np.float64)
             site_points = whole_body_points(m, at - centre, origin.stabilizer,
-                                            [sites[lab].stabilizer for lab in body.atoms])
+                                            [sites[lab] for lab in body.atoms])
         member = {label: i for i, label in enumerate(body.atoms)}
         zmap = None
         if body.zmatrix:
@@ -2673,10 +2688,13 @@ class ParameterTable:
         if zpaths:
             self._zmatrix_bodies[bbase] = (body, on_site)
             from ..crystallography.bodies import zmatrix_image_standins
-            self._zmatrix_standins[bbase] = zmatrix_image_standins(phase, body)
+            self._zmatrix_standins[bbase] = (
+                zmatrix_image_standins(phase, body)
+                if len(origin.stabilizer_ops) > 1 else [])
         self._bodies.append((bbase, body.name, block))
 
-    def _refuse_body_off_its_sites(self, sg, phase, body, index, origin) -> dict:
+    def _refuse_body_off_its_sites(self, sg, phase, body, index, origin, *,
+                                   left_by_a_fit: bool = False) -> dict:
         """``RIGID_BODY_NOT_INVARIANT``: the invariance rule (WP-1807, D4a, D7, D8).
 
         Every member atom's site symmetry G_i must lie inside its origin's
@@ -2693,7 +2711,13 @@ class ParameterTable:
         turn with α, so a body held to them inside a stage would leave its
         own site as the cell refines.
 
-        Returns each member atom's ``SiteOrbit``, by label.
+        **A body a fit left here is not refused** (``left_by_a_fit``, WP-2418).
+        The fit's count of each site is kept for the calls after it, so the
+        next stage counts what the fit did.  An atom on an element of its own
+        is then general to the body, as it was when the fit began.
+
+        Returns the rotations that hold each member atom to its place in the
+        body, by label: the identity alone for a general atom.
         """
         from ..crystallography.symmetry import SITE_TOL, _group_arrays, group_key
 
@@ -2705,8 +2729,15 @@ class ParameterTable:
             atom = phase.atoms[index[label]]
             at = np.array([atom.x.value, atom.y.value, atom.z.value], dtype=np.float64)
             orbit = site_orbit(sg, at)
-            sites[label] = orbit
+            sites[label] = orbit.stabilizer
             extra = [int(i) for i in orbit.stabilizer_ops if int(i) not in g_o]
+            if left_by_a_fit:
+                d = at - np.array(where, dtype=np.float64)
+                sites[label] = [
+                    r for g, r in zip(orbit.stabilizer_ops, orbit.stabilizer, strict=True)
+                    if int(g) in g_o and float(np.abs(rots[int(g)] @ d - d).max())
+                    <= _BODY_SITE_MISS_FACTOR * SITE_TOL]
+                continue
             if not extra:
                 # membership mod the lattice is not enough: a turn about the
                 # origin keeps the atom on its element only if R(p − o) = p − o
@@ -2744,7 +2775,7 @@ class ParameterTable:
                     "state the structure in a subgroup where its site is general")
         for torsion in body.torsions:
             for label in torsion.moves:
-                order = len(sites[label].stabilizer_ops)
+                order = len(sites[label])
                 if order > 1:
                     raise ValueError(
                         f"RIGID_BODY_NOT_INVARIANT: rigid body {body.name!r} has "

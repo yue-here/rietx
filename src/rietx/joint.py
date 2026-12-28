@@ -60,6 +60,7 @@ from .crystallography.standards import (
 )
 from .crystallography.twins import (
     carry_constraints,
+    keep_body_sites,
     keep_landed_tensors,
     merge_site_twins,
     numbering_moves,
@@ -4164,6 +4165,8 @@ class JointRefinement:
         # the single fit's ``_settle_landed_sites``, once at the answer: every
         # stage here solves on the one table, so no build reads a flag between
         # stages (WP-2418)
+        for s, table in zip(self.mtable.structures, self.mtable.tables, strict=True):
+            keep_body_sites(s, table.body_sites)
         landed = [clear_fixed_site_flags(s, to=None) for s in self.mtable.structures]
         for s in self.mtable.structures:
             keep_landed_tensors(s)

@@ -65,7 +65,7 @@ the end of every call. The split-site test reads the fit's own split
       report's veto. Snapping the tensor instead would change the answer.
 
 - [x] An edit, a series' next pattern and a second `JointRefinement.fit` keep the count of a site they leave alone.
-- [ ] A disordered rigid body that lands on a symmetry element makes `fit` raise `RIGID_BODY_NOT_INVARIANT` after it
+- [x] (2026-12-28: kept as its fit began, `twins.keep_body_sites`.) A disordered rigid body that lands on a symmetry element makes `fit` raise `RIGID_BODY_NOT_INVARIANT` after it
       has converged. Two cases, both reproduced (2026-12-26 entry). One of its atoms lands on a mirror its origin is not
       on: the refusal's reason, that the next stage counts twice the images, no longer holds for a kept count. Or its
       origin lands there: its rotation then has one parameter in place of three, so the block has to be built as the fit

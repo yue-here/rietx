@@ -45,6 +45,7 @@ from .background.diagnostics import (
     dead_channels,
     sampling_steps_per_fwhm,
 )
+from .crystallography.bodies import place_body_atoms
 from .crystallography.magnetic.moments import (
     MOMENT_DIRECTION_SUPPORT,
 )
@@ -64,11 +65,14 @@ from .crystallography.symmetry import (
     resolve_group,
     rotation_matrices,
     site_orbit,
+    site_stabilizer_indices,
 )
 from .crystallography.twins import (
     NumberingMoves,
     atom_moves,
+    body_partners,
     carry_action_constraints,
+    carry_body_sites,
     carry_constraints,
     carry_landed_tensors,
     carry_restraints,
@@ -76,18 +80,22 @@ from .crystallography.twins import (
     constraints_followed_message,
     coordinate_snapshot,
     entry_moves,
+    keep_body_sites,
     keep_landed_tensors,
     keeps_landed_tensor,
     merge_site_twins,
     numbering_moves,
+    recount_bodies,
     renumber_entry,
     renumber_path,
     restate_landed_tensors,
     restraint_images_moved,
     restraint_images_moved_message,
     restraints_dropped_message,
+    same_body,
     site_of,
 )
+from .crystallography.wyckoff import coordinate_basis, stabilizer_rotations
 from .help import help_key_for, undeclared_opt_in
 from .history.events import _attach_progress, as_event_stream
 from .history.store import fingerprint, refuse_existing_log
@@ -295,6 +303,7 @@ from .schemas.structure import (
     ExpressionRestraint,
     LinearRestraint,
     Phase,
+    RigidBody,
     Structure,
     ValueRestraint,
     fitted_without_atoms,
@@ -4074,6 +4083,10 @@ class Refinement:
             for atom in (a for p in self.structure.phases for a in p.atoms
                          if a.aniso is not None):
                 atom.aniso._landed_at = None
+            # and so is a rigid body it left
+            for phase in self.structure.phases:
+                for body in phase.rigid_bodies:
+                    body.origin._began_at = None
         self._merge_twins()
         # A magnetic group has to be a symmetry of the structure it decorates
         # (issue #597).  Judged here, where a statement enters a fit, and not
@@ -4283,6 +4296,8 @@ class Refinement:
         #: ``{atom path: xyz}`` where the counts this object was handed were
         #: decided, for its history's root (:meth:`_where_counts_began`)
         self._sites_began: dict[str, tuple[float, float, float]] = {}
+        #: the same for a rigid body, by (phase, body): the pose it is stated at
+        self._bodies_began: dict[tuple[int, int], RigidBody] = {}
         #: this refinement's own constraints (WP-1070), path → the affine
         #: dependence declared for it.  The one authority for *which* ties
         #: ``untie`` can release: the symmetry ties are rederived by every
@@ -4380,17 +4395,37 @@ class Refinement:
         coordinates follow as a step of their own (WP-2418).  Also returned: the
         values that step sets.  ``(None, {})`` for every other history.
         """
-        if not self._sites_began:
+        if not (self._sites_began or self._bodies_began):
             return None, {}
         state = self._edit_state()
-        warm = {}
+        warm, turns, twists, bases = {}, {}, {}, set(self._sites_began)
+        placed = set()
+        for (ip, b), before in self._bodies_began.items():
+            phase, base = state.structure.phases[ip], f"phases.{ip}.rigid_bodies.{b}"
+            body = phase.rigid_bodies[b]
+            bases |= {f"{base}.origin", base}
+            placed |= {_atom_paths.base(ip, phase.atoms, j)
+                       for j, a in enumerate(phase.atoms) if a.label in body.atoms}
+            turns[base], body.orientation = body.orientation, before.orientation
+            twists[base] = [t.angle for t in body.torsions]
+            for torsion, was in zip(body.torsions, before.torsions, strict=True):
+                torsion.angle = was.angle
+            for axis in "xyz":
+                param = getattr(body.origin, axis)
+                warm[f"{base}.origin.{axis}"] = param.value
+                param.value = getattr(before.origin, axis).value
+            state.structure.phases[ip] = place_body_atoms(phase)
         for path, xyz in self._sites_began.items():
+            if path in placed:
+                continue
             ip, j = _atom_paths.locate(path, state.structure.phases)
             for axis, value in zip("xyz", xyz, strict=True):
                 param = getattr(state.structure.phases[ip].atoms[j], axis)
                 warm[f"{path}.{axis}"], param.value = param.value, value
         table = ParameterTable(state.structure, state.instrument, recorded=True)
-        moved = table.displace_anchored_dofs(warm, lambda p: site_of(p) in self._sites_began)
+        moved = table.displace_anchored_dofs(
+            warm, lambda p: site_of(p) in bases or p.partition(".rotation.")[0] in bases
+            or p.partition(".torsions.")[0] in bases, turns, twists)
         by_path = {e.path: e.value for e in table.entries}
         return state, {p: by_path[p] for p in moved}
 
@@ -4862,6 +4897,7 @@ class Refinement:
         if node.id != tree.head:    # moving the head is a write; opening is not
             self._before_write()
         self._restore_state(node.state)
+        keep_body_sites(self.structure, _body_sites_began(tree, node, node.state.structure))
         self._head_id = node.id
         self._answer_split = node.id        # its fit's site counts come back too
         self._refit_key = _node_refit_key(tree, node.id)
@@ -5025,6 +5061,7 @@ class Refinement:
                            for n, v in state.variables.items()}
         # a step read from a file has lost the mark a fit left
         keep_landed_tensors(self.structure)
+        keep_body_sites(self.structure)
         if state.holds:
             self._settle_old_holds(state.holds)
         self._pending_reflections = [r.model_copy(deep=True) for r in state.reflections]
@@ -5395,6 +5432,7 @@ class Refinement:
             # a copy, since the next lines write marks and tensors on it
             candidate = candidate.model_copy(deep=True)
             carry_landed_tensors(self.structure, candidate)
+            carry_body_sites(self.structure, candidate)
             candidate = merge_site_twins(candidate, diagnostics=merged)
             restated = restate_landed_tensors(candidate)
             # A restraint follows an atom the edit renamed and goes with one it
@@ -8041,6 +8079,7 @@ class Refinement:
         held = list(self._held)
         self._write_back(table)
         self._held = held
+        keep_body_sites(self.structure, table.body_sites)
         self._settle_landed_sites()
         self._record_free_paths(table, kept)
 
@@ -8057,6 +8096,8 @@ class Refinement:
         (:meth:`_carry_twin_moves`), and this is the same rule on the flag.
         A later stage that moves the site off again gets the flag back.  A
         site the caller states there is still refused, at the call's start.
+        A rigid body keeps its flags with all its freedoms
+        (:func:`~.crystallography.twins.keep_body_sites`).
         """
         for _, _, param in self._landed_sites:
             param.vary = True
@@ -9756,6 +9797,7 @@ class Refinement:
             for j in landed:
                 if len(split[j][0]) <= len(fresh[j][0]):
                     phase.atoms[j].aniso._landed_at = None
+        recount_bodies(self.structure, self._orbit_split)
         return True
 
     def _settle_split(self, data: PatternData | None = None) -> None:
@@ -19628,8 +19670,9 @@ def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData, *,
     dropped: list[str] = []
     if sites.positions:
         state, dropped = _in_fit_numbering(node, state, structure, sites.positions)
-    table = ParameterTable(structure, instrument, site_positions=sites.positions,
-                           recorded=True)
+    table = ParameterTable(
+        structure, instrument, recorded=True,
+        site_positions={**_body_sites_began(tree, node, state.structure), **sites.positions})
     for name, prm in state.variables.items():
         # ``Refinement._declare_variables`` one rank down, and for its reason:
         # a named variable (WP-1119) has no model field, so a table rebuilt
@@ -19987,6 +20030,50 @@ def _fitted_sites(tree: RefinementTree, node: HistoryNode, state: RefinementStat
     return _FittedSites(split_at(*found), {
         path: _xyz(was[at[site][0]].atoms[at[site][1]])
         for site, path in base.items() if path not in merged}, merged, unsure)
+
+
+def _body_sites_began(tree: RefinementTree, node: HistoryNode, structure: Structure
+                      ) -> dict[str, tuple[float, float, float]]:
+    """Where the fit behind ``node`` began each rigid body it carried onto a
+    symmetry element (WP-2418).
+
+    ``ParameterTable``'s ``site_positions``.  The curve is the same wherever the
+    body began, so the Rwp :func:`_fitted_sites` chooses by cannot tell, and the
+    steps' esds do: they name the fit's own directions, and one the element does
+    not allow says the fit had it.  The origin is then the nearest one before it
+    off the element.  A step that restates the body ends the search.
+    """
+    out: dict[str, tuple[float, float, float]] = {}
+    for ip, phase in enumerate(structure.phases):
+        for b, body in enumerate(phase.rigid_bodies):
+            sg = resolve_group(phase.space_group, phase.symmetry_operations)
+            here = set(site_stabilizer_indices(sg, body.origin.values()))
+            if len(here) == 1:
+                continue
+            allowed = len(coordinate_basis(stabilizer_rotations(sg, body.origin.values())))
+            step, at, wider = node, (ip, b), False
+            while True:
+                base = f"phases.{at[0]}.rigid_bodies.{at[1]}.origin"
+                xyz = step.state.structure.phases[at[0]].rigid_bodies[at[1]].origin.values()
+                wider |= any(f"{base}.dof.{k}" in step.metrics.stderr
+                             for k in range(allowed, 3))
+                if wider and set(site_stabilizer_indices(sg, xyz)) < here:
+                    out[f"phases.{ip}.rigid_bodies.{b}.origin"] = xyz
+                    break
+                if step.parent is None or step.action.kind == "merge":
+                    break
+                before = tree[step.parent]
+                if step.metrics.statistics is None:
+                    was, now = before.state.structure, step.state.structure
+                    partner = body_partners(was, now).get(at)
+                    # a value set on the body is the caller's statement of it, but
+                    # for a series' warm start, whose fit had the wider body
+                    if partner is None or not (same_body(was, partner, now, at) or (
+                            wider and step.action.kind == "set_value")):
+                        break
+                    at = partner
+                step = before
+    return out
 
 
 def _through_edit(old: Structure, new: Structure,

@@ -17,6 +17,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from types import MappingProxyType
 from typing import NamedTuple
 
 import numpy as np
@@ -217,6 +218,123 @@ def restate_landed_tensors(structure) -> list[str]:
                 f"position's symmetry")
         structure.phases[i].atoms[j].aniso._landed_at = None
     return said
+
+
+def _body_stands(phase, body) -> tuple:
+    """What decides how a body's sites are read: its origin and each member
+    atom as a site count reads it, under the phase's group."""
+    atoms = {a.label: a for a in phase.atoms}
+    return (body.origin.values(), tuple(_landed_here(atoms[lab]) for lab in body.atoms),
+            phase.space_group, tuple(phase.symmetry_operations or ()))
+
+
+def keep_body_sites(structure, began: Mapping[str, Sequence[float]] = MappingProxyType({})
+                    ) -> None:
+    """Mark each rigid body as the one a fit left where it stands (WP-2418).
+
+    For models a fit wrote.  A fit builds a body once, at its start, and may
+    carry it onto a symmetry element.  With an atom there and the origin off it,
+    a table refuses a body somebody states (``RIGID_BODY_NOT_INVARIANT``), since
+    a turn takes the atom off its site and the next stage counts more images.
+    A later call keeps the fit's count, so that reason is gone.  With the origin
+    there, a table gives the body the freedoms of the element, and the fit had
+    all of them: a tilt of a disordered body changes the curve to first order.
+
+    So a marked body is built as its fit built it, with the site symmetry of the
+    position the fit started from.  ``began`` gives that origin by
+    ``phases.i.rigid_bodies.b.origin`` (``ParameterTable.body_sites``).  A body it
+    does not name keeps the start it was marked with, else takes its own origin.
+    A body, an occupancy or a group changed since is the caller's statement.
+    """
+    kept = body_sites_kept(structure)
+    for i, phase in enumerate(structure.phases):
+        for b, body in enumerate(phase.rigid_bodies):
+            base = f"phases.{i}.rigid_bodies.{b}.origin"
+            start = began.get(base, kept.get(base, body.origin.values()))
+            body.origin._began_at = (tuple(float(v) for v in start),
+                                     _body_stands(phase, body))
+
+
+def body_sites_kept(structure) -> dict[str, tuple[float, float, float]]:
+    """``{origin base path: the origin its fit began from}`` of each body still
+    standing where a fit left it (:func:`keep_body_sites`)."""
+    return {f"phases.{i}.rigid_bodies.{b}.origin": mark[0]
+            for i, phase in enumerate(structure.phases)
+            for b, body in enumerate(phase.rigid_bodies)
+            if (mark := body.origin._began_at) is not None
+            and mark[1] == _body_stands(phase, body)}
+
+
+def body_partners(old, new) -> dict[tuple[int, int], tuple[int, int]]:
+    """``{(phase, body) in new: (phase, body) in old}``, matched by name."""
+    out = {}
+    for io, i in _phase_pairs(coordinate_snapshot(old), coordinate_snapshot(new)):
+        was = {body.name: b for b, body in enumerate(old.phases[io].rigid_bodies)}
+        out.update({(i, b): (io, was[body.name])
+                    for b, body in enumerate(new.phases[i].rigid_bodies)
+                    if body.name in was})
+    return out
+
+
+def same_body(old, was: tuple[int, int], new, now: tuple[int, int],
+              tol: float = 0.0) -> bool:
+    """Whether the body at ``now`` in ``new`` stands within ``tol`` of the one
+    at ``was`` in ``old``."""
+    (a, x), (b, y) = ((s.phases[i], s.phases[i].rigid_bodies[k])
+                      for s, (i, k) in ((old, was), (new, now)))
+    return _nearly(_body_stands(a, x), _body_stands(b, y), tol)
+
+
+def _nearly(a, b, tol: float) -> bool:
+    """Whether two :func:`_body_stands` agree, each number to ``tol``."""
+    if isinstance(a, tuple) and isinstance(b, tuple):
+        return len(a) == len(b) and all(_nearly(x, y, tol)
+                                        for x, y in zip(a, b, strict=True))
+    return abs(a - b) <= tol if isinstance(a, float) else a == b
+
+
+def carry_body_sites(old, new, tol: float = 0.0) -> None:
+    """Carry the marks of :func:`keep_body_sites` onto ``new``, where each body
+    stands within ``tol`` of where ``old`` has it.
+
+    For an edit, whose document holds no mark, and for a series' next pattern,
+    which solves for the coordinates it takes over.
+    """
+    kept = body_sites_kept(old)
+    for (i, b), (io, bo) in body_partners(old, new).items():
+        phase = new.phases[i]
+        body = phase.rigid_bodies[b]
+        start = kept.get(f"phases.{io}.rigid_bodies.{bo}.origin")
+        body.origin._began_at = (
+            (start, _body_stands(phase, body))
+            if start is not None and same_body(old, (io, bo), new, (i, b), tol) else None)
+
+
+def off_body_site(sg, phase, atom):
+    """The rigid body of ``atom`` where its origin is off the atom's element, else ``None``."""
+    body = next((b for b in phase.rigid_bodies if atom.label in b.atoms), None)
+    if body is None:
+        return None
+    at = site_stabilizer_indices(sg, _landed_here(atom)[:3])
+    origin = site_stabilizer_indices(sg, body.origin.values())
+    return None if set(at) <= set(origin) else body
+
+
+def recount_bodies(structure, split) -> None:
+    """Unmark a body with an atom on an element of its own that ``split`` counts afresh.
+
+    The refusal's reason then holds: the next stage would count other images.
+    """
+    for phase, ops in zip(structure.phases, split, strict=True):
+        if not any(b.origin._began_at for b in phase.rigid_bodies):
+            continue
+        sg = resolve_group(phase.space_group, phase.symmetry_operations)
+        for atom, (rot, _) in zip(phase.atoms, ops, strict=True):
+            orbit = site_orbit(sg, np.array(_landed_here(atom)[:3]))
+            if len(orbit.stabilizer_ops) == 1 or len(rot) > orbit.multiplicity:
+                continue
+            if (body := off_body_site(sg, phase, atom)) is not None:
+                body.origin._began_at = None
 
 
 def _tensor_text(u6) -> str:

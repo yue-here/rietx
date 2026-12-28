@@ -1014,6 +1014,11 @@ class BodyOrigin(Base):
     x: Parameter
     y: Parameter
     z: Parameter
+    # ``(start, body)`` where a fit wrote this body: the origin its site
+    # symmetry was read at, and where the fit left it
+    # (``crystallography.twins.keep_body_sites``, WP-2418).  Private for
+    # ``AnisoU._landed_at``'s reason
+    _began_at: tuple[tuple[float, float, float], tuple] | None = PrivateAttr(default=None)
 
     def values(self) -> tuple[float, float, float]:
         return (self.x.value, self.y.value, self.z.value)
