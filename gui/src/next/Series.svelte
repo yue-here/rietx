@@ -577,18 +577,19 @@
     void put({ held: heldAsked });
   }
 
-  /** The call the Console shows for a run, in the package's words. */
+  /** the project's fit was told what its two models do not hold */
   const told = $derived(!!(setup?.starts_from?.ties || setup?.starts_from?.variables));
-  const IMPORT_TOLD = "from rietx.gui.series import constraints_of; ";
+  /** The call the Console shows for a run, in the package's words. */
   function callText(): string {
     const x = setup?.has_x ? `x=[...], x_label=${JSON.stringify(axis)}, ` : "";
     // the globs the run declares: never one it drops (`held_unmatched`)
     const held = (heldAsked ?? settings?.held ?? [])
       .filter((g) => !setup?.held_unmatched?.includes(g));
     const declare = held.length ? `declare=rx.Declaration(held=${JSON.stringify(held)}), ` : "";
-    // the ties and variables the models do not hold (WP-2430)
+    // the ties and variables the models do not hold (WP-2430), declared by
+    // `rietx.gui.series.constraints_of`
     const constrain = told ? `constrain=constraints_of(${ffDone ? "first" : "p.refinement"}), ` : "";
-    return `${told ? IMPORT_TOLD : ""}rx.refine_sequential(patterns, structure, instrument, ${x}`
+    return `rx.refine_sequential(patterns, structure, instrument, ${x}`
       + `carry=${JSON.stringify(settings?.carry ?? ["*"])}, ${declare}${constrain}`
       + `direction=${JSON.stringify(settings?.direction ?? "forward")}, labels=[...], ${protocolArgs()}`
       + `${settings?.refit === "stages" ? ", staged=True" : ""})`;
@@ -631,7 +632,7 @@
     try {
       const made = "rx.Refinement(p.refinement.structure, p.refinement.instrument)";
       await onrun({ kind: "series_first" },
-        (told ? `${IMPORT_TOLD}first = ${made}; constraints_of(p.refinement)(${ffAt}, first); first` : made)
+        (told ? `first = ${made}; constraints_of(p.refinement)(${ffAt}, first); first` : made)
         + `.fit(patterns[${ffAt}], ${protocolArgs()})`, null);
     } catch (error) {
       failure = (error as Error).message;

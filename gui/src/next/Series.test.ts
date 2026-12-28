@@ -234,7 +234,7 @@ describe("the Patterns step", () => {
     // the Python call the Console shows declares the tie as the run does
     button("Run series").click();
     await settle();
-    expect(runs[0][1]).toContain("from rietx.gui.series import constraints_of; rx.refine_sequential(");
+    expect(runs[0][1]).toMatch(/^rx\.refine_sequential\(/);
     expect(runs[0][1]).toContain("constrain=constraints_of(p.refinement), ");
   });
 
