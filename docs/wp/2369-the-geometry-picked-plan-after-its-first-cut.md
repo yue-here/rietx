@@ -150,7 +150,9 @@ WP-2015's `### Inherited`, which the close consumed. None was ruled here.
     `POLARIZATION_DEFAULT_CONTRADICTED` says `Cu Kα1/Kα2, in Python radiation='CuKa'`.
   - *Left.* The refusal of an unknown anode lists the Python names, and no form can send one. The macros a TOPAS file names, such as
     `CuKa5`, are the file's words. Code in the Console and the manual is Python.
-  - *Checked.* CHECKS
+  - *Checked*, on Windows 11, Python 3.12. Vitest 1394 passed and svelte-check is clean. The help, manual, docs, GUI server and
+    neighbouring test files: 1041 passed, 1 skipped. Both forms' open lists were looked at in Chromium, driven by real clicks. `/code-review high`
+    found nothing. **Paused before the end**: the browser test files and CI's lint steps after ruff have not finished on this tree.
   - *Next.* The merge. Then the recipe reader's geometry (item 2), the landing page's figure and `SPECIMEN_DISPLACEMENT_HELD`,
     each waiting on Yue.
 
