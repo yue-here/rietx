@@ -1,6 +1,6 @@
 # WP-2369 — The geometry-picked plan after its first cut: joint fits, importers and the open questions
 
-Milestone: generality · Status: 🔄 2026-12-28 — the import form offers a capillary an X-ray tube, under `Radiation`, commonest first (PR #2678), and both windows write a tube as `Cu Kα1/Kα2` (PR #NNNN). Items 3, 4, 5, 7, 9 and 10, item 8, K = 0.99 and issue #1555 are closed; left: the recipe reader's geometry (item 2), the landing page's figure, and the approval of `SPECIMEN_DISPLACEMENT_HELD`
+Milestone: generality · Status: 🔄 2026-12-28 — the import form offers a capillary an X-ray tube, under `Radiation`, commonest first (PR #2678), and both windows write a tube as `Cu Kα1/Kα2` (PR #2692). Items 3, 4, 5, 7, 9 and 10, item 8, K = 0.99 and issue #1555 are closed; left: the recipe reader's geometry (item 2), the landing page's figure, and the approval of `SPECIMEN_DISPLACEMENT_HELD`
 Track: The audits
 Depends on: —
 Priority: P2 2026-12-13 — the leftovers of a P2 WP (2015): a joint fit of Bragg-Brentano histograms on the default plan still holds the specimen displacement and nothing says so, on a path few fits run; three items wait on a ruling
@@ -117,7 +117,7 @@ WP-2015's `### Inherited`, which the close consumed. None was ruled here.
 - [x] Items 4, 5 and 7 and the K = 0.99 case: each built, ruled, or recorded as declined with
       its reason (2026-12-25, the third entry).
 - [x] The import form's anode for a capillary, ruled by Yue 2026-12-28 (seventh and eighth entries, PR #2678).
-- [x] New project writes its tubes as the Instrument window does, ruled by Yue 2026-12-28 (ninth entry, PR #NNNN).
+- [x] New project writes its tubes as the Instrument window does, ruled by Yue 2026-12-28 (ninth entry, PR #2692).
 - [ ] Tests + obs/calc/diff PNGs to `tests/output/`.
 - [x] Skill: the `lab_bragg_brentano` clause (#1555) and the `RECIPE_VALUE_DEFAULTED` row. The
       GUI plan and `TopasModel.geometry` need none: neither is a call an agent makes to fit.
@@ -139,7 +139,7 @@ WP-2015's `### Inherited`, which the close consumed. None was ruled here.
 
 ## Handover log
 
-- **2026-12-28 (ninth entry)** — New project writes a tube's lines in full, by a ghostshift runner. PR #NNNN.
+- **2026-12-28 (ninth entry)** — New project writes a tube's lines in full, by a ghostshift runner. PR #2692.
   Its `Radiation` list reads `Cu Kα1/Kα2 (1.54059, 1.54443 Å)` and `Cu Kα1 (1.54059 Å)`, as the Instrument window's does. It read `CuKa` and
   `CuKa1` before.
   - *Ruled by Yue 2026-12-28*, on the eighth entry's open question, with the lean to the Instrument window's form: "go with your lean".
@@ -152,7 +152,8 @@ WP-2015's `### Inherited`, which the close consumed. None was ruled here.
     `CuKa5`, are the file's words. Code in the Console and the manual is Python.
   - *Checked*, on Windows 11, Python 3.12. Vitest 1394 passed and svelte-check is clean. The help, manual, docs, GUI server and
     neighbouring test files: 1041 passed, 1 skipped. Both forms' open lists were looked at in Chromium, driven by real clicks. `/code-review high`
-    found nothing. **Paused before the end**: the browser test files and CI's lint steps after ruff have not finished on this tree.
+    found nothing. With PR #2688's branch merged in, the five browser test files that open New project: 42 passed. CI's lint steps
+    pass, Vale included. The slow suite was not run: only screen text and one suggestion string changed.
   - *Next.* The merge. Then the recipe reader's geometry (item 2), the landing page's figure and `SPECIMEN_DISPLACEMENT_HELD`,
     each waiting on Yue.
 
