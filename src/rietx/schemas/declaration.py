@@ -61,26 +61,12 @@ class Declaration(Base):
     model before any fit: an unknown literal path raises, and a glob that
     matches no parameter warns.
 
-    ``per_pattern``
-        Refined separately on each pattern.  The series call refines every
-        parameter this way, so there it changes nothing.  In the joint call it
-        overrides the default split.
-    ``shared``
-        Refined as one value for every pattern.  The joint call only.
-    ``held``
-        Fixed on every pattern at the value the models passed in carry, whatever
-        a plan's stage frees.  The series call writes the refine setting
-        ``False`` on each pattern (:meth:`Refinement.set_vary
-        <rietx.refine.Refinement.set_vary>`), which is what ``vary=False`` on
-        the models passed in does too (WP-2341), so a series keeps the value
-        on every rung, the cold one included (series rule 6).  The joint call
-        holds the paths on its joint table.  A path both held and named by
-        ``per_pattern`` or
-        ``shared`` is refused, since a parameter is one kind.  In the joint
-        call a held parameter spans the patterns by the default split.
-    ``parametric``
-        :class:`~rietx.schemas.parametric.ParametricEquation` declarations, each
-        target computed from the pattern's coordinates.  The joint call only.
+    A held path keeps its value because the series call writes the refine setting
+    ``False`` on each pattern (:meth:`Refinement.set_vary
+    <rietx.refine.Refinement.set_vary>`), which is what ``vary=False`` on the
+    models passed in does too (WP-2341), so a series keeps the value on every rung,
+    the cold one included (series rule 6).  The joint call holds the paths on its
+    joint table, where a held parameter spans the patterns by the default split.
 
     Undeclared parameters keep each call's default.  The series call refines
     them on each pattern.  The joint call refines an ``instrument.`` path, a
@@ -94,6 +80,22 @@ class Declaration(Base):
     phase but its scale.
     A parametric target is refined per pattern through its equation, whatever
     either list says.
+
+    Attributes
+    ----------
+    per_pattern
+        Parameters refined separately on each pattern. The series call does this for
+        every parameter, so there the list changes nothing.
+    shared
+        Parameters refined as one value for every pattern. The series call refuses
+        it.
+    held
+        Parameters fixed on every pattern at the value the models carry, whatever a
+        plan's stage refines. A path here may not also be in ``per_pattern`` or
+        ``shared``.
+    parametric
+        Equations that compute a parameter from each pattern's coordinates, such as
+        its temperature. The series call refuses them.
     """
 
     per_pattern: list[str] = Field(default_factory=list)

@@ -105,6 +105,29 @@ class ParameterIntervalPoint(Base):
     keeps none, or the interval is one a fit computed unasked
     (``RefinedParameter.interval``, WP-2002).  A refit that raised records ``error``, and the
     numbers stay ``None`` when it was the first.
+
+    Attributes
+    ----------
+    value
+        The value the parameter was pinned at.
+    runs
+        How many refits it took for χ² to stop falling. 0 means the model refused
+        the value.
+    chi2
+        The lowest χ² the refits reached, as a sum over the data that is not divided
+        by the degrees of freedom. ``None`` where no refit finished.
+    delta_chi2
+        How far ``chi2`` is above the fit's. Below 0 means the refit found a better
+        fit. ``None`` where ``chi2`` is.
+    status
+        How the refit that reached ``chi2`` ended: ``converged``, ``max_iter`` or
+        ``diverged``. ``None`` where ``chi2`` is.
+    error
+        Why a refit failed. ``None`` where none did.
+    node_id
+        The history node of the refit that reached ``chi2``. ``None`` where the
+        refits recorded none: history is off, the fit is joint, the fit computed the
+        interval itself, or no refit finished.
     """
 
     value: float
@@ -146,6 +169,52 @@ class ParameterInterval(Base):
     from the fit, are too wide.  ``points`` holds one row per pinned value in
     the order they ran, and ``n_refits`` is the refits they took, the sum of
     their ``runs``.
+
+    Attributes
+    ----------
+    path
+        The dot-path of the parameter. On an interval for the summed moment of two
+        atoms on one site, it is the first atom's.
+    value
+        The fitted value.
+    stderr
+        Its esd. ``None`` where the fit gave none, as for a moment angle that
+        symmetry fixes.
+    at_bound
+        Whether the fit left the parameter on its limit, copied from the result.
+        ``None`` where that was not tested.
+    level
+        The confidence level, 0.95 for 95 %.
+    one_sided
+        ``True`` where one end is a limit the fit already sat on, so only the other
+        end was searched for.
+    quantile
+        The rise in χ² that ``level`` stands for with ideal weights. At 95 % it is
+        3.84 for two ends and 2.71 for one.
+    delta_chi2_cut
+        The rise in χ² that sets an end in this fit: ``quantile`` scaled as the
+        fit's esds are.
+    lower, upper
+        The ends of the interval. ``None`` where that side found no end, and
+        ``lower_stop`` or ``upper_stop`` says why.
+    lower_stop, upper_stop
+        Why the search on that side stopped. ``threshold`` means χ² rose enough, and
+        ``bound`` means the parameter reached its limit. ``refits`` (none left),
+        ``error`` (a refit failed) and ``period`` (half a turn of a moment angle)
+        give no end.
+    chi2_fit
+        The fit's χ², as a sum over the data that is not divided by the degrees of
+        freedom.
+    chi2_lowest
+        The lowest χ² of the fit and its refits.
+    fit_is_minimum
+        ``False`` where a refit found a clearly lower χ² than the fit. The fit had
+        not reached its minimum and the interval is too wide, so refit before
+        quoting it.
+    points
+        One row per value tried, in the order they ran.
+    n_refits
+        How many refits the search took.
     """
 
     path: str

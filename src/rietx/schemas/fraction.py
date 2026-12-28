@@ -70,6 +70,40 @@ class FractionProfilePoint(Base):
     evaluations, and ``"chi2_out_of_reach"`` was given up because the rest of
     them could not have brought χ² under the cut.  Either way ``chi2`` is an
     upper bound.
+
+    Attributes
+    ----------
+    axis
+        The dot-path of the width parameter that was pinned.
+    value
+        The value it was pinned at, in the parameter's own unit.
+    fwhm
+        The same width as a peak FWHM at the middle of the fitted range, in degrees
+        2θ. It is on one scale for every axis.
+    admissible
+        ``True`` where χ² here is low enough that the data allow this fraction.
+    weight_fraction
+        The phase's weight fraction with the width pinned here, from 0 to 1.
+        ``None`` where the refit failed or left no fraction to read.
+    chi2
+        The χ² the refit reached, as a sum over the data that is not divided by the
+        degrees of freedom. ``None`` where the refit failed.
+    delta_chi2
+        How far ``chi2`` is above the profile's ``chi2_best``. ``None`` where
+        ``weight_fraction`` is.
+    rwp
+        The refit's weighted profile R factor, as a fraction. ``None`` where the
+        refit failed.
+    status
+        How the refit ended. ``max_iter`` means it used all its evaluations.
+        ``chi2_out_of_reach`` means it was stopped because it could not become
+        admissible. After either, ``chi2`` is an upper bound. ``None`` where the
+        refit failed.
+    error
+        Why there is no weight fraction. ``None`` where there is one.
+    node_id
+        The history node the refit recorded. ``None`` where the refit failed, or
+        where history is off.
     """
 
     axis: str
@@ -114,6 +148,43 @@ class FractionProfile(Base):
     wherever ``excess`` is defined, and nothing otherwise.  Until 1.10 it held
     ``QPA_FRACTION_UNDETERMINED``, a warning only past an excess of 2, a
     number chosen rather than measured (WP-2002, B12).
+
+    Attributes
+    ----------
+    phase
+        The name of the phase.
+    phase_index
+        Its position in the structure's list of phases, from 0.
+    axes
+        The dot-paths of the width parameters that were scanned.
+    weight_fraction
+        The weight fraction of the fit that was profiled, from 0 to 1.
+    weight_fraction_stderr
+        That fraction's esd. ``None`` where the fit gave none.
+    chi2_fit
+        The fit's χ², as a sum over the data that is not divided by the degrees of
+        freedom.
+    chi2_best
+        The lowest χ² of the fit and its refits.
+    delta_chi2_cut
+        How far above ``chi2_best`` a point's χ² may be and still be admissible. It
+        is the 95 % limit for one parameter, scaled as the fit's esds are.
+    fit_admissible
+        ``False`` where a refit found a χ² so much lower that the fit itself is not
+        admissible. The fit then stopped in the wrong minimum, so refit before
+        quoting the range.
+    points
+        One row per refit, in order of axis and then of width.
+    range_low, range_high
+        The lowest and highest admissible weight fractions. The true range can be
+        wider, because only the widths in ``points`` were tried.
+    excess
+        How far the range reaches from the fit's fraction, in units of 1.96 esd. Up
+        to about 1, the esd describes the range. Well above 1, quote the range
+        instead. ``None`` where the fit gave no esd.
+    diagnostics
+        A ``QPA_FRACTION_RANGE`` message that states the range. Empty where
+        ``excess`` is ``None``.
     """
 
     phase: str
