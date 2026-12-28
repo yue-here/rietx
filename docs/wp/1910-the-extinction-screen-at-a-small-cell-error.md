@@ -1,9 +1,9 @@
 # WP-1910 — the extinction screen at a small cell error, and the other centring
 
-Milestone: unscheduled · Status: 🔄 2026-12-25 — the default flip and the gate (PR #939), the margin scan's rows and the PNGs (PR #1178) and the gate's texts and real-family assertions (PR #1170, `3defa3b6`, #939's follow-ups) merged; the default's confident misses cured by WP-2076; high counts no longer refute the true class, and a filled window's residual is a field (answered by Mike's session, PR #2649); open: a limit that allows for the count of positions (Mike's session builds it), point 2 (Mike's), the contract's prose, the skill recipe
+Milestone: unscheduled · Status: 🔄 2026-12-28 — the margin per pattern is in the manual and the docstring, and the skill's recipe states the contract; open, all with Mike: the default's wrong class on corundum at ×0.993 and ×0.985 (found 2026-12-28), a refutation limit that allows for the count of positions (his session builds it), and point 2
 Track: What fires, and what stays silent
 Depends on: —
-Priority: P3 2026-12-25 — was P2 for the default's confident wrong class, which WP-2076 cured; point 2 waits on Mike, and the rest is prose
+Priority: P3 2026-12-28 — the default names a wrong class on a path few runs take (the P2 row), down a rung because every open item waits on Mike
 
 ## Goal
 
@@ -346,6 +346,11 @@ and is not proposed here. No code is ported.
       session on 2026-12-25; the handover log of 2026-12-26 has them.
 - [ ] A refutation limit that allows for how many positions are asked. Mike's
       session builds it.
+- [ ] Mike's decision on the default's wrong class on corundum, found 2026-12-28.
+      Handed the cell 0.675-0.725 % or 1.5 % too short, the default returns
+      `R - - -` from `best_or_none()`. The cell-free fit ends 1.8 % or 5.7 % short in
+      a, and `reference_rwp_net` reads 0.677-0.705 under the 0.707 bound. The
+      entry of 2026-12-28 has the options. No row pins it.
 - [ ] Mike's decision on point 2 (indexing calls are his since the
       2026-12-15 ruling in `docs/rulings.md`; re-routed by the 2026-12-20
       issue triage): a new caveat or screen diagnostic for a centring twin in
@@ -394,6 +399,41 @@ are out of its reach.
   WP-1449 (ranking on the screen).
 
 ## Handover log
+
+- **2026-12-28** (ghostshift runner, branch `wp1910-margin-per-pattern`, PR #PRNUM) — The manual now says how wrong
+  a cell may be before the extinction screen loses the true class. It gives the answer per pattern, in ppm and
+  as the peak shift that means. The scan also found that the default can still name a wrong class with nothing to
+  warn the user, on corundum at two cell errors near 1 %. That is Mike's to decide.
+  - *Measured* (Windows x86-64, `[dev]`, compiled tier, steps of 50 to 250 ppm, a, b and c scaled together; 34 edge and
+    centre points re-run after merging `25be9094e`, none moved). Range over which the true class ranks first, unrefuted, in ppm:
+
+    | pattern | cell held | default | FWHM at the top of the range |
+    |---|---|---|---|
+    | synthetic P 2₁/c | −550 to +1700 | −2800 to +2600 | 0.065° at 70° |
+    | FAP | −6250 to +3000 | −5750 to +7000 | 0.11° at 90° |
+    | corundum | −5100 to +8500 | −5000 to +14250 | 0.22° at 90° |
+
+    FAP's `best_or_none()` is `None` throughout, the right cell included, on its one testable line.
+  - *Past the edges.* The synthetic held at −600 to −2800 and at +1750 to +2600 returns a wrong class. So do corundum
+    held at −9750 to −10500 and FAP held at −10000.
+  - *The finding on the default.* Corundum handed at −6750, −7000, −7250 and −15000 ppm returns `R - - -`, whose members
+    exclude `R -3 c`. The status is `converged`, and the only codes are `EXTINCTION_GROUPS_NOT_SEPARABLE` and
+    `LAUE_CLASS_NOT_SEPARABLE`, both `info`. What a reader could notice is `profile_rwp` 0.60-0.62, where a right cell reads
+    0.134, and `screen.cell` 1.8 % or 5.7 % short in a. The neighbours at −6500, −7500 and −14750 abstain or are right.
+    So WP-2076 cured the four misses that were pinned and not the class of them. Options, none tried: leave it
+    documented; move the gate's bound; report how far the cell-free fit moved the cell; start that fit again
+    from another cell when its fit is poor. PR #2667's `ExtinctionScreen.unmatched_observed` may show it, not measured.
+  - *Every pinned row holds.* Four rows were added inside the new edges, none for the wrong class.
+  - *Corrected.* The manual and the docstring said that corundum held at ×1.0012 returns `R - - -`. That stopped being
+    true with WP-2076. The gate's text said that a cell out of reach lands on an abstention; it now says usually.
+  - *The skill.* The recipe screens the indexed cell and says that the screen refines it first. Handing over the
+    recipe's own refined cell was the alternative. It repeats what the default does.
+  - *Review.* `/code-review high --fix` found the gate's sentence and that corundum's zero is the SRM 676a cell, which the
+    specimen is not. Both are fixed.
+  - *Not run:* the fast suite, the full suite and `test_acceptance_indexing.py`. The change is a docstring, prose and
+    four test parameters.
+  - *Next:* Mike's answer on the default, then his two older items above. The scan is `tests/test_extinction_margin._screen`
+    over a list of factors.
 
 - **2026-12-26** (ghostshift runner, branch `mike-repairs-1226`) — The two questions of the entry below were
   answered by Mike's session on 2026-12-25, on [PR #2649](https://github.com/yue-here/rietx/pull/2649).
