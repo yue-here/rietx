@@ -1,9 +1,9 @@
-# API: everything else, A to L
+# API: types of a model
 
-This page lists every name `rietx` exports that the everyday and technique API pages do not, alphabetically, from A to L.
-The rest are on [API: everything else, M to Z](api-types-m-z.md).
+This page lists the types a `Structure`, an `Instrument`, a parameter and a plan are made of, and the exported names that belong to no other page, each with its fields.
 
-Most are the types a result, a report or a project is made of.
+The calls that make them are on the everyday pages, from [API: everyday calls](api.md) on.
+The [reference index](index.md) names the other pages of types.
 
 ```{include} ../_generated/api-types.md
 ```

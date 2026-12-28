@@ -673,6 +673,37 @@ class RegionAttribution(Base):
     (WP-2004).  Where Layer 1 speaks, ``gates_passed`` is the field to branch
     on: when it is False the coefficients are reported for transparency but
     must not be read as causes.  ``gate_failures`` names which gate(s) refused.
+
+    Attributes
+    ----------
+    two_theta_lo, two_theta_hi
+        Where the region starts and ends, in degrees 2θ.
+    n_reflections
+        How many peaks lie in it. Each emission line's peak counts.
+    chi2_share
+        The region's share of the pattern's χ², from 0 to 1.
+    mean_two_theta
+        The mean position of its peaks in degrees 2θ, weighted by intensity.
+    mean_fwhm
+        The mean calculated FWHM of its peaks in degrees 2θ, weighted by intensity.
+    coefficients
+        How far the peaks are off in intensity, position, width, shape and
+        asymmetry. Read them only where ``gates_passed`` is ``True``.
+    r2
+        How much of the region's misfit those errors explain, from 0 to 1.
+    gram_condition
+        How alike the effects of those errors are here. A large value means the data
+        cannot tell them apart.
+    chi2_reduced
+        The region's misfit per point. Near 1 it is no more than noise.
+    has_significant_misfit
+        ``False`` where the region already fits to within the noise, so there is
+        nothing to explain.
+    gates_passed
+        ``True`` where the reading can be used, provided the report's
+        ``abstained_reason`` is ``None``.
+    gate_failures
+        Why the reading cannot be used. Empty where ``gates_passed`` is ``True``.
     """
 
     two_theta_lo: float
@@ -991,6 +1022,34 @@ class SuggestedAction(Base):
     in prose reached agent context in 2 of 12 measured cells (WP-1065: agents
     pipe the response to a file and grep statistics back).  ``None`` marks an
     action that never went through ``build_report``.
+
+    Attributes
+    ----------
+    kind
+        What to do, such as ``refine_zero_shift``.
+    rationale
+        The evidence for it, in words.
+    parameter_paths
+        The dot-paths of the parameters to refine, with ``*`` for any phase or atom.
+        Empty where ``execution`` is ``advice``.
+    expected_delta_chi2
+        How far the reduced χ² would fall if every misfit the report explains were
+        removed. It is the same on every action of a report, so do not rank by it.
+        ``None`` where no region could be read, and on an action the report did not
+        make.
+    alternatives
+        Other actions the same evidence supports. Empty where it supports only this
+        one.
+    two_theta_range
+        Where the evidence is, in degrees 2θ. Only axial asymmetry has one, and it
+        is ``None`` for every other action.
+    vetoed_by
+        Why the action is not worth applying, for example because the fit already
+        refined the parameter. ``None`` means it still applies.
+    execution
+        ``stage`` where refining ``parameter_paths`` carries it out, and ``advice``
+        where you change the model yourself. ``None`` on an action the report did
+        not make.
     """
 
     kind: ActionKind
