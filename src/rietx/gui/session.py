@@ -8537,7 +8537,12 @@ class ModelFiles:
         if phases:
             said = [d.model_copy(update={"where": [
                 re.sub(r"^phases\.(\d+)", lambda m: f"phases.{int(m[1]) + phases}", w)
-                for w in d.where]}) for d in said]
+                for w in d.where],
+                # an assignment the reader spells out counts phases too
+                "suggestion": d.suggestion and re.sub(
+                    r"\bstructure\.phases\[(\d+)\]",
+                    lambda m: f"structure.phases[{int(m[1]) + phases}]", d.suggestion)})
+                for d in said]
         self.read[note] = (f"{names}, {name}" if names else name, rows + said)
 
 
