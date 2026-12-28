@@ -8005,27 +8005,26 @@ ROWS: tuple[Row, ...] = (
                   "ratio to double precision (their spacing is 1/48^2 = 4e-4, float error 1e-16), so "
                   "any tolerance between those gives the same accepted values; a farther float is "
                   "refused, never snapped")),
-    Row("rietx.crystallography.representation.subgroups._PROBE_DENOMINATOR_FLOOR", "constant", tier=1,
-        value=48,
-        evidence=("arithmetic: as _FLOAT_DENOMINATOR_MAX, the denominator of a (P, p) over a "
-                  "t-subgroup (index <= 4) divides 48; the 230-type sweep in tests/test_subgroups.py "
-                  "standardises every one exactly; rietx.crystallography.magnetic.isotropy."
-                  "_standard_child bounds its setting the same way, as max(48, 12 * index), so 48 "
-                  "binds only at index <= 4, the range that evidence covers; "
-                  "tests/test_distortion_candidates.py::"
+    Row("rietx.crystallography.representation.subgroups._PROBE_DENOMINATOR_PER_INDEX", "constant",
+        tier="invariant", value=144,
+        evidence=("answer-invariant: the bound only recovers the rational spglib's float stands for "
+                  "(measured float error 7e-16), and the exact Fraction check then accepts it or "
+                  "raises; 144 = 24 x 6, a translation's grid times the largest elementary divisor "
+                  "of I - W over the 230 types, per unit of the index. Measured 2026-12-28 (#2639): "
+                  "the 10560 maximal subgroups of the 564 tabulated settings are the same as under "
+                  "the earlier max(48, 12 * index), and 5700 groups and t-subgroups with a moved "
+                  "origin all standardise. tests/test_subgroups.py::"
+                  "test_a_parent_with_its_origin_anywhere_on_the_grid_standardises and "
+                  "test_an_isomorphic_series_standardises_past_the_floor_of_the_denominator_bound; "
+                  "rietx.crystallography.magnetic.isotropy._standard_child bounds its setting the "
+                  "same way, and tests/test_distortion_candidates.py::"
                   "test_the_child_setting_is_read_by_the_subgroups_standardiser pins that the "
                   "child's setting goes through the same standardiser; "
                   "rietx.crystallography.representation.subgroups._spglib_letters rounds spglib's "
                   "transformation matrix and origin shift for a Hall setting to a denominator of at "
-                  "most 48, the floor alone, and tests/test_subgroups.py::"
+                  "most 144, index 1, and tests/test_subgroups.py::"
                   "test_the_letters_follow_spglibs_frame_and_not_the_input_order reaches it in the "
                   "17 settings whose frame permutes letters")),
-    Row("rietx.crystallography.representation.subgroups._PROBE_DENOMINATOR_PER_INDEX", "constant",
-        tier="invariant", value=12,
-        evidence=("answer-invariant: the bound only recovers the rational spglib's float stands for, "
-                  "and the exact Fraction check then accepts it or raises; a larger factor costs "
-                  "nothing and changes no accepted (P, p). tests/test_subgroups.py::"
-                  "test_an_isomorphic_series_standardises_past_the_floor_of_the_denominator_bound")),
     Row("rietx.crystallography.representation.subgroups._WYCKOFF_GRID", "constant", tier=1,
         value=24,
         evidence=("theory and measurement: every fixed coordinate of a special position in an ITA "

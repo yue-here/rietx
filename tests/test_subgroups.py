@@ -55,6 +55,7 @@ import pytest
 
 from rietx.crystallography.representation import subgroups as S
 from rietx.crystallography.representation.subgroups import MaximalSubgroup, is_maximal, maximal
+from rietx.crystallography.symmetry import OperatorGroup
 from tests.subgroups_benchmark import standard_symbol
 
 I3 = ((1, 0, 0), (0, 1, 0), (0, 0, 1))
@@ -698,3 +699,37 @@ def test_every_splitting_row_at_index_at_most_four_conserves_multiplicity(number
         assert [g for g, _ in result.rows] == list(m_g)
         for g, hs in result.rows:
             assert sum(m_h[h] for h in hs) == m_g[g] * det, (group, str(s), g, hs)
+
+
+# ---------------------------------------------------------------- moved origins (#2639)
+
+def moved_origin(symbol, p):
+    """``symbol``'s operations with the origin moved by p/24 along the axes."""
+    ops = []
+    for op in gemmi.SpaceGroup(symbol).operations():
+        op.tran = [(op.tran[i] + p[i] - sum(op.rot[i][j] // 24 * p[j] for j in range(3)))
+                   % 24 for i in range(3)]
+        ops.append(op.triplet())
+    return OperatorGroup(label=f"{symbol}, origin moved", xyz=tuple(ops))
+
+
+@pytest.mark.parametrize("symbol, p", [
+    ("P m -3 m", (1, 0, 0)), ("P m -3 m", (5, 7, 11)), ("F d -3 m:2", (1, 2, 3)),
+    ("I 41/a c d:2", (1, 0, 5)), ("R -3 c:H", (1, 3, 5)), ("P 63/m m c", (7, 1, 1))])
+def test_a_parent_with_its_origin_anywhere_on_the_grid_standardises(symbol, p):
+    """An origin on an odd 1/24 puts a child's on 1/72 of its axes, past the old bound of
+    48.  The children are the tabulated parent's, one for one."""
+    group = moved_origin(symbol, p)
+    result = maximal(group)
+    assert Counter((s.kind, s.index, s.symbol) for s in result) == Counter(
+        (s.kind, s.index, s.symbol) for s in maximal(symbol))
+    assert all(is_maximal(group, s.symbol, s.transform) for s in result)
+
+
+@pytest.mark.parametrize("symbol, cell", [
+    ("P -1", (5, 1, 1)), ("P -1", (13, 1, 1)), ("P 63/m m c", (1, 1, 7))])
+def test_a_moved_parents_isomorphic_series_standardises(symbol, cell):
+    """The bound grows with the index: 12 per unit of it, and 48, failed each of these."""
+    group = moved_origin(symbol, (1, 0, 5))
+    result = maximal(group, supercell=diag(*cell), kind="k")
+    assert result and all(is_maximal(group, s.symbol, s.transform) for s in result)
