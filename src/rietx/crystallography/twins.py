@@ -874,7 +874,7 @@ def atom_moves(old: Structure | CoordinateSnapshot, new: Structure | CoordinateS
         if pn != io:
             out[f"phases.{io}"] = f"phases.{pn}"
         ln = labels[1][pn]
-        if lo == ln:
+        if lo == ln and through is None:      # stated, one label can be two atoms
             continue
         partner = dict(_matched_atoms(old, io, new, pn, placed=placed, through=through))
         for jo, label in enumerate(lo):
