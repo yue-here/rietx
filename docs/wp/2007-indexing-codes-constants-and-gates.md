@@ -276,6 +276,7 @@ groups of the 2026-12-26 list, the choices made while building, and the question
 8. *The 120 s and the order of systems stay.* Glycine's behaviour at `z=(1, 8)` is expected.
 9. *Option B on the position error needs two more public lists*, since the X'Pert list's rank 5 came from the clock.
 10. *#2526:* hand the ambiguity sweep `absence_window`, as the ranking is, and nothing else. *Built 2026-12-27.*
+    It also gives 5 of 68 true cells a false partner at 0.4139 Å. That question is back with Mike (§ Tasks).
 
 ## Non-goals
 
@@ -324,6 +325,8 @@ groups of the 2026-12-26 list, the choices made while building, and the question
 - [x] Mike's yes of 2026-12-27 in the audit table, with grounds. *2026-12-27:* 83 rows dated, 65 still open; `DEDUP_VOLUME_RTOL` and `BASE_POOL_MIN` went back to him.
 - [x] Mike's rulings 3, 6, 7 and 10 of 2026-12-27. *2026-12-27:* built, #2526 with a test that failed before.
 - [ ] Ruling 5 of 2026-12-27, the refutation level that counts the positions tested. Mike's session builds it (PR #2649).
+- [ ] The wider window's false partners at short wavelength (ruling 10, found by `/code-review` on 2026-12-28). Mike's call:
+      leave it, or judge the partner's extra lines at one peak width and keep the wide window for the cell's own lines.
 - [ ] Ruling 4's edition goes into the docstring when `hunt11-1226` lands: "*ITA* A (2016) § 3.1.1.4", where it says § 9.3.
 - [ ] A search whose *retry* the clock cut still reads as complete (`search_svd`'s trimmed second pass). Whether it should
       is Mike's, with #2465 and #2525.
@@ -375,7 +378,8 @@ and the true cell of every list still has none.
 One pin moved: `test_the_isospectral_rival_is_ranked_beside_the_truth` asserted that the rival lacks the caveat and said
 it ought to have it. It now asserts the caveat.
 On synthetic lists the window finds the cubic partner of a half-volume cell 4.6e-4 off on 37 of 42, where σ alone found none.
-It gives none of 68 true cells of all seven systems a false one (`2007-batch/README.md` § The ambiguity window).
+Its cost is new to the ruling. Of 68 true cells of all seven systems it gives none a false partner with Cu Kα, and five at
+0.4139 Å. σ alone gave none (`2007-batch/README.md` § The ambiguity window). A true cell with a false partner grades `low`.
 
 *Measured* (Windows desktop, `[dev]`, on main at `fab5fd156a` merged in; another session's suite ran beside the first acceptance run).
 GATES
@@ -384,11 +388,12 @@ GATES
 1. The refusal names `preset="full"` beside Mike's `inf`. With `inf` alone the default preset still stops the run at 120 s.
 2. The name `n_indexed_beyond_parent`, a lean. He gave none, so the PR asks him.
 
-*Review.* REVIEW
+*Review.* `/code-review high` found one fault, the false partners above, on a tetragonal cell 0.5 % from cubic at 0.4139 Å.
+It reproduces. It is not fixed, since the ruling says "nothing else": it is an open task and a question in the PR.
 
 *Generality.* No row is new and no tier moved. The judge: `MATCH_SIGMA` and the two counts hold. The slack row was weak,
 since the new measurement cannot test the slack, and the row now says so. The wider window was weak on evidence: it asked for false partners
-on low-symmetry cells, and the 68 cells answer it, on simulated lists. Three more rows name the window or the new count as it asked.
+on low-symmetry cells, and the 68 cells give the counts, on simulated lists. Three more rows name the window or the new count as it asked.
 
 *Next.* First the two open tasks above that wait on Mike: ruling 5 and `hunt11-1226`. Then the benchmark, run alone on the
 final tree. The slow suite was not started on this branch; the shift lead starts it after a sync.

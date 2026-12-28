@@ -257,7 +257,13 @@ a half-volume tetragonal cell, on 42 lists of 14 cubic P cells from 3.6 to 6.2 �
 does not test the slack. A cell a part in a thousand off still loses most of its partners.
 
 The second question asks 68 true cells for any partner: eight lists each of cubic, tetragonal, hexagonal, trigonal and
-orthorhombic lattices, 16 monoclinic and 12 triclinic. None has one in either window.
+orthorhombic lattices, 16 monoclinic and 12 triclinic. The bare σ gives none. The wider window gives none with Cu Kα and five
+at 0.4139 Å with 0.001° of noise: one tetragonal, one monoclinic, three triclinic. There the assumed shift of 0.05° reaches
+0.15°, wider than the gap between many neighbouring lines, so the partner's extra lines count as seen.
+
+A cell close to a higher symmetry shows the same. The half-volume tetragonal cell of 2.9395 Å with c longer than √2·a by
+0.5 % is not cubic, and its lines split by up to 0.15° at 0.4139 Å (5-30°). The wider window calls the cubic cell its partner.
+It stops doing so between 0.5 % and 1 % there, and between 0.1 % and 0.2 % with Cu Kα (18-120°). The bare σ splits them at 0.1 %.
 
 ## The counts, at `4d5bea8b5` (2026-12-19)
 

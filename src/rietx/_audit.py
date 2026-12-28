@@ -8814,7 +8814,8 @@ ROWS: tuple[Row, ...] = (
                  "about 0.15 deg, and a larger shift is not covered. It also caps the window "
                  "taken from the line widths, and a cell checked on its own always uses it. "
                  "Since 2026-12-27 it also widens the window of the ambiguity sweep, which can "
-                 "refute a cell (#2526). "
+                 "refute a cell (#2526): at 0.4139 A it gives 5 of 68 true cells a false partner, "
+                 "and none with Cu Ka (docs/wp/2007-batch/README.md, The ambiguity window). "
                  "Ruled by Mike on #1059, 2026-12-27: 'The numbers all stay.'")),
     Row("rietx.indexing.engines.DEFAULT_VOLUME_CEILING", "constant", tier=2, value=8000.0,
         evidence=("read only where no quality report gives an envelope. Coelho (2003) places "
