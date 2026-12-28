@@ -199,6 +199,7 @@ if cell is None:
 phase = rietx.indexing.structure_from_candidate(cell)  # dummy atom, lattice group
 result = rietx.refine(data, phase, instrument, mode="pawley", plan="pawley_default")
 
+# the indexed cell goes in as it is: the screen refines it first (refine_cell=True)
 screen = rietx.determine_extinction_symbol(data, cell, instrument)
 klass  = screen.best_or_none()          # an extinction *class*, never one group
 if klass is not None:
