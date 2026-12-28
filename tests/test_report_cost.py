@@ -521,20 +521,20 @@ def test_the_heights_are_read_without_a_width(monkeypatch):
     assert draws == [1]             # the slope's
 
 
-def test_a_rung_runs_neither_arm_a_stage_report_has_no_field_for(monkeypatch):
-    """The strain and satellite arms are over half of a report, and a rung
-    built with them is the same rung."""
+def test_a_rung_runs_no_arm_a_stage_report_has_no_field_for(monkeypatch):
+    """The texture, strain and satellite arms are over half of a report, and a
+    rung built with them is the same rung."""
     ref = _fit(False, [])
     kw = dict(model=ref._model, values=ref._answer["values"],
               structure=ref._answer["structure"],
               instrument=ref._answer["instrument"])
     full = report_mod.build_report(ref.result_, **kw)
-    assert full.strain and full.satellites is not None
+    assert full.texture and full.strain and full.satellites is not None
 
     def refuse(*args, **kwargs):
         raise AssertionError("a rung ran an arm it drops")
 
-    for name in ("analyse_strain", "analyse_satellites"):
+    for name in ("analyse_texture", "analyse_strain", "analyse_satellites"):
         monkeypatch.setattr(report_mod, name, refuse)
     rung = report_mod._built(ref.result_, rung=True, **kw)
     assert rung.for_stage("s") == full.for_stage("s")
