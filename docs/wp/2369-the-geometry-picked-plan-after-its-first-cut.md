@@ -1,6 +1,6 @@
 # WP-2369 — The geometry-picked plan after its first cut: joint fits, importers and the open questions
 
-Milestone: generality · Status: 🔄 2026-12-28 — the import form offers a capillary an X-ray tube, under `Radiation`, commonest first (PR #2678, waits on Yue's second look). Items 3, 4, 5, 7, 9 and 10, item 8, K = 0.99 and issue #1555 are closed; left: the recipe reader's geometry (item 2), the landing page's figure, and the approval of `SPECIMEN_DISPLACEMENT_HELD`
+Milestone: generality · Status: 🔄 2026-12-28 — the import form offers a capillary an X-ray tube, under `Radiation`, commonest first (PR #2678), and both windows write a tube as `Cu Kα1/Kα2` (PR #NNNN). Items 3, 4, 5, 7, 9 and 10, item 8, K = 0.99 and issue #1555 are closed; left: the recipe reader's geometry (item 2), the landing page's figure, and the approval of `SPECIMEN_DISPLACEMENT_HELD`
 Track: The audits
 Depends on: —
 Priority: P2 2026-12-13 — the leftovers of a P2 WP (2015): a joint fit of Bragg-Brentano histograms on the default plan still holds the specimen displacement and nothing says so, on a path few fits run; three items wait on a ruling
@@ -116,7 +116,8 @@ WP-2015's `### Inherited`, which the close consumed. None was ruled here.
       `SPECIMEN_DISPLACEMENT_HELD`, which waits on the maintainer's approval (2026-12-25, fourth entry).
 - [x] Items 4, 5 and 7 and the K = 0.99 case: each built, ruled, or recorded as declined with
       its reason (2026-12-25, the third entry).
-- [x] The import form's anode for a capillary, ruled by Yue 2026-12-28 (seventh and eighth entries; PR #2678 waits on the second look).
+- [x] The import form's anode for a capillary, ruled by Yue 2026-12-28 (seventh and eighth entries, PR #2678).
+- [x] New project writes its tubes as the Instrument window does, ruled by Yue 2026-12-28 (ninth entry, PR #NNNN).
 - [ ] Tests + obs/calc/diff PNGs to `tests/output/`.
 - [x] Skill: the `lab_bragg_brentano` clause (#1555) and the `RECIPE_VALUE_DEFAULTED` row. The
       GUI plan and `TopasModel.geometry` need none: neither is a call an agent makes to fit.
@@ -137,6 +138,21 @@ WP-2015's `### Inherited`, which the close consumed. None was ruled here.
 - McCusker, L. B. et al. (1999). J. Appl. Cryst. 32, 36-50, § 5 and p. 41.
 
 ## Handover log
+
+- **2026-12-28 (ninth entry)** — New project writes a tube's lines in full, by a ghostshift runner. PR #NNNN.
+  Its `Radiation` list reads `Cu Kα1/Kα2 (1.54059, 1.54443 Å)` and `Cu Kα1 (1.54059 Å)`, as the Instrument window's does. It read `CuKa` and
+  `CuKa1` before.
+  - *Ruled by Yue 2026-12-28*, on the eighth entry's open question, with the lean to the Instrument window's form: "go with your lean".
+  - *Done.* The list calls `gui/src/lib/wizard.ts:anodeLabel`, which the Instrument window already used. The option's value, the API,
+    `capabilities()`, saved projects, the order and `Custom wavelength` stay.
+  - *Siblings changed.* Two more texts the GUI shows printed `CuKa` alone. The help box on `Radiation` (`rietx.help`, so the manual's
+    settings page too) gives the written name first and then the Python one. The suggestion of
+    `POLARIZATION_DEFAULT_CONTRADICTED` says `Cu Kα1/Kα2, in Python radiation='CuKa'`.
+  - *Left.* The refusal of an unknown anode lists the Python names, and no form can send one. The macros a TOPAS file names, such as
+    `CuKa5`, are the file's words. Code in the Console and the manual is Python.
+  - *Checked.* CHECKS
+  - *Next.* The merge. Then the recipe reader's geometry (item 2), the landing page's figure and `SPECIMEN_DISPLACEMENT_HELD`,
+    each waiting on Yue.
 
 - **2026-12-28 (eighth entry)** — The row is `Radiation` and its list opens with Cu, by a ghostshift runner. PR #2678 again,
   after Yue saw the seventh entry's pictures.
