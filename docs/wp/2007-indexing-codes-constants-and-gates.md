@@ -372,17 +372,20 @@ that takes a time.
 
 *Not built.* Ruling 5. Mike's session wrote on PR #2649 that it builds it, and WP-1910 says the same. No branch shows on his fork yet.
 
-*What #2526 moves* on the lists of `tests/test_acceptance_indexing.py`: SWEEPS sweeps, and only LaB6 changes. Its two tetragonal
-rivals gain a cubic partner, so `geometric_ambiguity`. Both were `low` already. No cell loses a partner, none changes rank,
-and the true cell of every list still has none.
+*What #2526 moves* in `tests/test_acceptance_indexing.py`, over 25 searches and 80 candidate cells: only LaB6 changes. Its two
+tetragonal rivals gain a cubic partner, so `geometric_ambiguity`, and both were `low` already. No other candidate had a
+partner before or has one now. The order cannot move, since this search runs after the ranking.
 One pin moved: `test_the_isospectral_rival_is_ranked_beside_the_truth` asserted that the rival lacks the caveat and said
 it ought to have it. It now asserts the caveat.
 On synthetic lists the window finds the cubic partner of a half-volume cell 4.6e-4 off on 37 of 42, where σ alone found none.
 Its cost is new to the ruling. Of 68 true cells of all seven systems it gives none a false partner with Cu Kα, and five at
 0.4139 Å. σ alone gave none (`2007-batch/README.md` § The ambiguity window). A true cell with a false partner grades `low`.
 
-*Measured* (Windows desktop, `[dev]`, on main at `fab5fd156a` merged in; another session's suite ran beside the first acceptance run).
-GATES
+*Measured* (Windows desktop, `[dev]`).
+- `tests/test_acceptance_indexing.py`: 44 passed, 2 skipped (corundum, where the per-unit time limit stopped one engine, so the order is not read). Run with main at `fab5fd156a`; the later merge of main touches no indexing file.
+- Fast suite on the same tree: 28 226 passed, 653 skipped, 30 xfailed, 2 failed. Both failures are fixed since: a manual page over its size limit, and a missing row for the new acceptance test in `tests/validation_matrix.py`.
+- After merging main at `3750989564`: the manual, docs, audit, help, skill, extinction and indexing files without slow rows: 3 107 passed, 3 skipped, 1 failed (that page, 10 characters over). It passes after a second trim.
+- Three tests are new, 4.5 s together. `python -m tests.reader_output`: unchanged. Ruff clean. Vale: 0 errors.
 
 *Calls settled by Claude,* checked by a fresh subagent that had seen the picks in the tree, so not fully blind. It agreed with both.
 1. The refusal names `preset="full"` beside Mike's `inf`. With `inf` alone the default preset still stops the run at 120 s.
@@ -395,7 +398,7 @@ It reproduces. It is not fixed, since the ruling says "nothing else": it is an o
 since the new measurement cannot test the slack, and the row now says so. The wider window was weak on evidence: it asked for false partners
 on low-symmetry cells, and the 68 cells give the counts, on simulated lists. Three more rows name the window or the new count as it asked.
 
-*Next.* First the two open tasks above that wait on Mike: ruling 5 and `hunt11-1226`. Then the benchmark, run alone on the
+*Next.* Mike's answer on the false partners comes before the merge. Then the two open tasks above that wait on Mike: ruling 5 and `hunt11-1226`. Then the benchmark, run alone on the
 final tree. The slow suite was not started on this branch; the shift lead starts it after a sync.
 
 ### 2026-12-27 — Mike's yes dated into the audit table; svd stops claiming a search its clock cut (ghostshift runner, PR #2660, branch `wp2007-mikes-indexing-answers`)

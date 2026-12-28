@@ -172,7 +172,7 @@ assert spec.max_volume == 600.0
 The model refuses, as `SearchSpec` does, rather than narrowing in silence.
 It raises a `ValidationError` naming the live vocabulary for an unknown crystal system, centring, shift template, preset or space-group symbol, and for a centring its system does not take.
 An empty centring list is refused: leave the key out to keep the default set, and drop a system through `systems`.
-A prior cell with an axis at or below zero, or an angle outside (0, 180)°, is refused too, as are a zero or negative time budget (for no time limit, ask `budget_seconds=float("inf")` with `preset="full"`), d-spacing or volume floor, and `n_search_lines` below 2.
+A prior cell with an axis at or below zero, or an angle outside (0, 180)°, is refused too, as are a zero or negative time budget (for no limit, `budget_seconds=float("inf")` with `preset="full"`), d-spacing or volume floor, and `n_search_lines` below 2.
 
 `SearchSpecSpec.shift_allowance_deg` takes the shift's amplitude, `ShiftScreen.allowance_deg`, never the scatter `ShiftScreen.sigma_sys_deg`.
 An assumed window caps every candidate ([The systematic shift, and the window it opens](peaks.md#the-systematic-shift-and-the-window-it-opens)).
@@ -382,8 +382,7 @@ Either flag raises [`INDEX_BRAVAIS_AMBIGUOUS`](diagnostics-indexing.md#index_bra
 A powder pattern carries only the length of a reciprocal vector, so distinct lattices can produce the same line positions {eq}`idx-hnf`.
 Those are reported, never resolved, as `AmbiguityPartner` entries.
 The search walks the derivative lattices of index 2 to 4 (`Provenance.notes["max_ambiguity_index"]`), so an empty list says nothing about a higher index.
-Lines are matched in the window the ranking uses, never the bare counting error.
-A partner counts when it indexes at least as many observed lines with a mean discrepancy no more than 1.5 times worse, and no extra line it predicts inside the measured range is missing from the pattern.
+A partner counts when, in the window the ranking uses, it indexes at least as many observed lines with a mean discrepancy no more than 1.5 times worse, and no extra line it predicts inside the measured range is missing from the pattern.
 
 | Field | Holds |
 |---|---|
@@ -434,12 +433,12 @@ The verdict is one of three, at a significance level of 0.01:
 - undecided: even seeing every extra could not have reached the level (at `p0_power`), or the extras are seen beyond chance only on lines the smaller cell already explains, as on a pseudo-symmetric description of the smaller cell's own lattice. Nothing moves.
 
 Nothing else in the order changes.
-A non-significant test does not establish the null, so extras seen above chance but not significantly leave the verdict `"undecided"`.
+Extras seen above chance but not significantly leave the verdict `"undecided"`.
 The check needs only the peak list, so it runs on a bare list too.
 
 Which pairs are asked is a question about the lines, not the volumes.
 A cell is asked as the larger one whenever every observed line the smaller cell indexes it indexes too, and its own line set is the denser.
-That reaches a sublattice pair, and it reaches pairs that are not: a cubic I cell at √2 the edge of a cubic F truth, whose primitive volume is 5.66 times the truth's, and a trigonal description with the truth's own volume, which outranked it on a synthetic silicon pattern.
+That reaches more than sublattice pairs: a cubic I cell at √2 the edge of a cubic F truth, whose primitive volume is 5.66 times the truth's, and a trigonal description with the truth's own volume, which outranked it on a synthetic silicon pattern.
 
 | Field | Holds |
 |---|---|
@@ -447,18 +446,18 @@ That reaches a sublattice pair, and it reaches pairs that are not: a cubic I cel
 | `SupercellCheck.index` | how many of the parent's primitive cells one of this cell's holds; 0 when the parent is not a sublattice |
 | `SupercellCheck.relation` | `"sublattice"`, or `"containment"` when the smaller cell only indexes a subset of this one's lines |
 | `SupercellCheck.n_extra`, `SupercellCheck.n_seen` | the extra lines in range no extinction could remove, and how many sit on an observed line |
-| `SupercellCheck.n_seen_unexplained` | of those seen, the ones on an observed line the parent cannot index; `None` in a record from before thresholds version 1.7 |
-| `SupercellCheck.n_indexed_beyond_parent` | the observed lines this cell indexes and the parent does not. The verdict does not read it, because a small cell that fits poorly leaves lines out too; `None` in an older record |
+| `SupercellCheck.n_seen_unexplained` | of those seen, the ones on a line the parent cannot index; `None` before thresholds version 1.7 |
+| `SupercellCheck.n_indexed_beyond_parent` | the observed lines this cell indexes and the parent does not. No verdict reads it; `None` in an older record |
 | `SupercellCheck.p0` | the chance that a position with no line reads as seen |
 | `SupercellCheck.p0_power` | the power check's chance rate, at the assumed shift bound |
 | `SupercellCheck.p_value` | the binomial chance of seeing at least `n_seen` of `n_extra`, had the extra lines not existed |
 | `SupercellCheck.verdict` | `"refuted"`, `"supported"` or `"undecided"` |
-| `SupercellCheck.absent_two_theta` | where the extras nothing was seen at would be, on the pattern's own 2θ axis, lowest first and at most six |
+| `SupercellCheck.absent_two_theta` | 2θ of the extras nothing was seen at, lowest first, at most six |
 
-On the round-robin corundum scan all three engines find the c/2 subcell of SRM 676a's certified cell, which leaves 10 of the usable lines unexplained, and corroboration ranks it above the certified cell, which fewer engines find.
+On the round-robin corundum scan all three engines find the c/2 subcell of SRM 676a's certified cell. It leaves 10 usable lines unexplained, yet ranks above the certified cell, which fewer engines find.
 The certified cell's 18 extras over the subcell are seen 8 times, all on lines the subcell cannot index, where chance gives 2.7, so the check is `supported` and the certified cell moves to first.
 
-A real superstructure whose extra lines are too weak to pick is what this check cannot see.
+The check cannot see a real superstructure whose extra lines are too weak to pick.
 Before discarding a refuted cell whose chemistry makes it likely, look at the pattern at `SupercellCheck.absent_two_theta`.
 
 (the-whole-profile-test)=
@@ -466,7 +465,7 @@ Before discarding a refuted cell whose chemistry makes it likely, look at the pa
 
 Four of the panel's members read only the first twenty lines, and none of the seven sees intensity.
 A Pawley fit against the whole pattern sees three things the panel cannot: lines beyond the twentieth, reflections predicted where there is no intensity, and impurity content.
-The middle one is the classic doubled-cell false positive, which is why validation is part of the default run.
+The middle one is the classic doubled-cell false positive, so the default run validates.
 
 | Field | Holds |
 |---|---|
