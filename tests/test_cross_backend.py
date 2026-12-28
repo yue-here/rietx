@@ -2616,12 +2616,19 @@ def test_the_aperture_columns_meet_jax_at_synchrotron_scale_and_under_the_cap(
     between steps of 1e-6 and 1e-5, so nothing here resolves which is right.
     Beside a partner of 0.02 all three agree to 4e-3, and the lift starts a
     freed aperture there.
+
+    jax takes one column a call here.  A row under the cap has 1024 FCJ nodes
+    a point, so 22 to 27 million profile images, 0.2 GB for each array of
+    them.  The default block of 32 tangents, seven of them real, took the
+    process to 8.7 GB; one tangent takes it to 3.2 GB (WP-2319).
     """
     pytest.importorskip("jax")
+    from rietx.backend.jax_backend import make_jax_jacobian
+
     model, table = _synchrotron_axial_state(sl, hl, two_theta)
     theta = table.x0()
     cols = [list(table.free_paths).index(p) for p in sorted(KINK_PATHS)]
-    exact = _jacobian_for(model, table, "jax")(theta)[:, cols]
+    exact = make_jax_jacobian(model, table, chunk_size=1)(theta)[:, cols]
     assert np.all(np.isfinite(exact)), "jax's aperture columns are not finite"
     col = _jacobian_for(model, table, "numpy")(theta)[:, cols]
     _assert_columns(exact, col, sorted(KINK_PATHS), rel_max=APERTURE_JAX_REL_MAX,
