@@ -523,7 +523,7 @@ npm --prefix gui test
   another in the same edit, and a tie on the first atom is dropped. A warning says so. A bond restraint in the same
   place stops the edit and asks for one change at a time.
 
-  This entry is bookkeeping, by a ghostshift runner. It changes no code.
+  This entry is bookkeeping, by a ghostshift runner (PR #2669). It changes no code.
 
   *Checked* at `6bf2962559`, on PbSO₄, by a script over the public calls. Every change was made through `edit` and
   again on `ref.structure` in place.

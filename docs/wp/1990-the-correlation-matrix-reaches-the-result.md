@@ -200,7 +200,7 @@ disagree.
   cell marks a pair the data do not determine. In a few cases a number still stands where nothing
   was measured. The manual names them, and they are the work left here.
 
-  This entry is bookkeeping, written by a ghostshift runner after the merge. It changes no code.
+  This entry is bookkeeping, written by a ghostshift runner after the merge (PR #2669). It changes no code.
 
   *Done.* The tasks above are ticked for what merged. Two of them describe the
   `HIGH_CORRELATION_OMITTED` and `FLAT_DIRECTION_OMITTED` rows. WP-2004 removed both, and each task

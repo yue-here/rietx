@@ -147,7 +147,7 @@ WP-2025 and WP-2026 then write the rest without deciding anything.
   decide, which was this work's purpose.
 
   PR #1622 merged on 2026-12-26 (`a4c25e24de`), and the header still called it open. This entry is
-  bookkeeping, written by a ghostshift runner. It changes no code.
+  bookkeeping, written by a ghostshift runner (PR #2669). It changes no code.
 
   *Checked*, each ticked task against `main` `1f316a7802`:
   - The format is in `CONTRIBUTING.md` § A Parameters section under each call, with the worked entry.
