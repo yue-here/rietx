@@ -534,6 +534,41 @@ def refit_later(path: str, later: Iterable[Stage]) -> bool:
 
 @dataclass
 class RefinementPlan:
+    """The stages of a fit, in order, with the settings that apply to all of them.
+
+    Attributes
+    ----------
+    stages
+        The stages, in the order they run. Each frees or fixes parameters and then
+        refines.
+    correlation_guard
+        The size of a correlation coefficient above which a fit reports the pair of
+        parameters as ``HIGH_CORRELATION``.
+    intermediate_ftol
+        The relative fall in the cost at which every stage but the last stops,
+        unless the stage sets its own ``ftol``. ``None`` uses the solver's 1e-9 in
+        every stage.
+    lebail_passes
+        The most times a Le Bail fit runs the plan. It stops at the first pass that
+        does not lower Rwp, and keeps the best. Other modes ignore it.
+    phase_support_sigma
+        How many esds a phase's scale must lie above zero for the data to count as
+        showing the phase. Below that, a stage holds everything of the phase but its
+        scale. ``None`` turns the test off.
+    closing_window_tol
+        The share of each peak's area that may fall outside its window in the
+        closing stage, a last refinement added after the plan's own. ``auto`` adds
+        the stage only where a magnetic peak width is refined, and ``None`` never
+        adds it.
+    shift_over_esd_tol
+        The last stage stops once every parameter's next step is below this fraction
+        of its esd. ``None`` leaves the solver's own tolerance to stop it.
+    intermediate_lorentz_window_tol
+        The share of a time-of-flight peak's Lorentzian area that may fall outside
+        its window in every stage but the last. Coarser windows are faster. ``None``
+        uses the last stage's windows throughout.
+    """
+
     stages: list[Stage]
     correlation_guard: float = CORRELATION_GUARD
     #: the tolerance every declared stage but the last runs at, unless that stage

@@ -372,6 +372,28 @@ def block_comparison(chi2_restricted: float, chi2_full: float, n_points: int, m:
                      chi2_red_full: float) -> tuple[float | None, float, float]:
     """(ΔBIC, Λ, Λ's p) for m parameters held at 0, from the two fits' numbers.
 
+    Parameters
+    ----------
+    chi2_restricted
+        χ² of the fit with the m parameters held at 0, as Σw·Δ² and not divided by the
+        points.
+    chi2_full
+        χ² of the fit with them free, on the same points.
+    n_points
+        The number of points fitted.
+    m
+        How many parameters the first fit holds.
+    esd_inflation_restricted
+        ``Statistics.esd_inflation`` of the fit that holds them. ΔBIC counts the points
+        divided by its square. ``None`` counts them all.
+    esd_inflation_full
+        ``Statistics.esd_inflation`` of the fit that frees them. Λ is divided by its
+        square. ``None`` divides by 1.
+    chi2_red_full
+        Reduced χ² of the fit that frees them.
+
+    Notes
+    -----
     ΔBIC is :func:`~rietx.report.delta_bic` at N_eff = N/f², f the
     **restricted** fit's ``esd_inflation``, as :func:`~rietx.report.compare_freed`
     charges it (Schwarz 1978, *Ann. Statist.* **6**, 461; Kass & Raftery 1995,
@@ -413,6 +435,22 @@ def detectability_amplitude(lambdas, exponents, target: float, *,
                             probe: float) -> float | None:
     """A_det = min_j probe·(target/λ_j)^(1/p_j), Å; ``None`` where no mode moves the pattern.
 
+    Parameters
+    ----------
+    lambdas
+        For each mode, how much χ² changes when its amplitude alone is moved to
+        ``probe``. A mode at 0 is left out.
+    exponents
+        For each mode, the power of the amplitude that change grows with: 4 or 2. The
+        order is that of ``lambdas``.
+    target
+        The change in χ² that counts as detected, from :func:`detectability_target`. At
+        or below 0 the answer is 0.
+    probe
+        The amplitude ``lambdas`` was computed at, in Å.
+
+    Notes
+    -----
     ``lambdas[j]`` is Σ((y(A_j = probe) − y)/σ)² for mode j, one predict
     each, and ``exponents[j]`` is p_j, 4 (:data:`EVEN_EXPONENT`) or 2
     (:data:`LINEAR_EXPONENT`).  Since λ_j(A) = λ_j(probe)·(A/probe)^p_j to

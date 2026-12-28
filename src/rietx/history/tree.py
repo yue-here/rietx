@@ -626,6 +626,17 @@ def _clashing_steps_skipped(path: str | Path,
 class RefinementTree:
     """A record of every state a refinement passed through, and how.
 
+    Parameters
+    ----------
+    header
+        What identifies the tree and the pattern it was fitted to. :meth:`for_data`
+        builds one from a pattern.
+    path
+        The JSONL file that each later step is appended to. The header itself is not
+        written, and :meth:`for_data` writes it. ``None`` keeps the tree in memory.
+
+    Notes
+    -----
     Nodes are append-only and never mutated in place except through
     :meth:`annotate`, which is itself recorded as an overlay.  ``refs`` maps
     names (``head`` and any user tags) to node ids.

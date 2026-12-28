@@ -731,6 +731,23 @@ def _isotropy(field_frac, ref: _Reference, metric) -> tuple[str, int | None, int
 def distortion_basis(parent, child, transform, *, reference: str = "parent") -> ModeBasis:
     """Every symmetry-adapted mode a child of ``parent`` admits, in Å.
 
+    Parameters
+    ----------
+    parent
+        The undistorted phase.
+    child
+        The distorted phase. Its cell and space group are read, and its atoms are not.
+    transform
+        The child's cell in the parent's, as ``(P, p)``. The columns of the 3 × 3 matrix
+        P are the child's axes and p is its origin, both in fractions of the parent
+        cell.
+    reference
+        The undistorted cell the modes are normalised in. ``"parent"`` takes the cell of
+        ``parent``. ``"average"`` takes the child's cell averaged over the parent's
+        symmetry.
+
+    Notes
+    -----
     The modes are the displacement fields of the parent structure, periodic
     on the child lattice and invariant under the child's group H, split by
     the irreps of the parent group G: for each k of the parent that is a
@@ -936,6 +953,25 @@ def mode_amplitudes(parent, child, transform, *, reference: str = "parent",
                     tolerance: float = 1.5) -> ModeDecomposition:
     """Decompose a child structure into ``A_τ`` per (k, irrep, direction), in Å.
 
+    Parameters
+    ----------
+    parent
+        The undistorted phase.
+    child
+        The distorted phase, in its own cell and space group.
+    transform
+        The child's cell in the parent's, as ``(P, p)``. The columns of the 3 × 3 matrix
+        P are the child's axes and p is its origin, both in fractions of the parent
+        cell.
+    reference
+        The undistorted cell the amplitudes are measured in. ``"parent"`` takes the cell
+        of ``parent``. ``"average"`` takes the child's cell averaged over the parent's
+        symmetry, for a parent whose cell nobody measured.
+    tolerance
+        The furthest a child atom may lie from the parent atom it is paired with, in Å.
+
+    Notes
+    -----
     The child's atoms are paired one to one with the parent's images in the
     child cell (same element, nearest in the reference metric, at most
     ``tolerance`` Å apart), the mean displacement is removed (the polar
@@ -1811,6 +1847,36 @@ def displacive_statement(parent, child=None, transform=None, *, candidate=None,
                          tolerance: float = 1.5) -> DisplaciveStatement:
     """State ``child`` as ``parent`` plus refinable mode amplitudes (WP-1419).
 
+    Parameters
+    ----------
+    parent
+        The undistorted phase.
+    child
+        The distorted phase, in its own cell and space group. ``None`` only with
+        ``candidate``.
+    transform
+        The child's cell in the parent's, as ``(P, p)``. The columns of the 3 × 3 matrix
+        P are the child's axes and p is its origin, both in fractions of the parent
+        cell. ``None`` only with ``candidate``.
+    candidate
+        A :func:`~rietx.crystallography.magnetic.isotropy.distortion_candidates`
+        entry, read in place of ``child`` and ``transform``. Its child, its
+        (P, p) and its mode basis are used as they come, and the seed lies in
+        the driving irrep alone. A candidate the probe refused, or whose
+        isotropy group failed verification, is refused with its reason.
+    seed
+        The size of the displacement, in Å, given to a child that sits at its parent's
+        positions, so that a fit can move it. A child already distorted keeps its own.
+        With 0 none is given, and a fit then refuses to free the amplitudes.
+    reference
+        The undistorted cell the amplitudes are measured in. ``"parent"`` takes the cell
+        of ``parent``. ``"average"`` takes the child's cell averaged over the parent's
+        symmetry, for a parent whose cell nobody measured.
+    tolerance
+        The furthest a child atom may lie from the parent atom it is paired with, in Å.
+
+    Notes
+    -----
     The child's coordinates become x_j = base_j + Σ_ν A_ν·v_νj, with one
     absolute amplitude A_ν (Å) per symmetry-adapted mode of
     :func:`distortion_basis`, so a fit refines the amplitudes and the
@@ -1902,15 +1968,6 @@ def displacive_statement(parent, child=None, transform=None, *, candidate=None,
     ``_reference``), as are atoms that do not pair one to one
     (``CHILD_ATOMS_UNPAIRED``) and a paired field the child's own modes do not
     reach (``CHILD_FIELD_UNREACHED``).
-
-    Parameters
-    ----------
-    candidate
-        A :func:`~rietx.crystallography.magnetic.isotropy.distortion_candidates`
-        entry, read in place of ``child`` and ``transform``. Its child, its
-        (P, p) and its mode basis are used as they come, and the seed lies in
-        the driving irrep alone. A candidate the probe refused, or whose
-        isotropy group failed verification, is refused with its reason.
     """
     from ...schemas.common import Parameter
     from ...schemas.structure import DistortionMode, DistortionModes
