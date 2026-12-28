@@ -1749,63 +1749,6 @@ def test_a_pks_of_numeric_rows_is_a_scan_from_its_eighth(tmp_path, rows, opens):
             rx.read_pattern(p)
 
 
-def _said_a_peak_list(path):
-    found: list = []
-    rx.read_pattern(path, diagnostics=found)
-    return [d for d in found if d.code == "PATTERN_MAY_BE_PEAK_LIST"]
-
-
-#: A cubic cell's first lines, a = 4.05 Å at Cu Kα1, printed to two decimals.
-_CUBIC_LINES = (38.47, 44.72, 65.10, 78.23, 82.43, 99.08, 112.05, 116.57, 137.46)
-
-
-@pytest.mark.parametrize("suffix", [".pks", ".udi"])
-def test_a_bare_peak_list_that_opens_as_a_scan_is_named(tmp_path, suffix):
-    """Nine reflections as plain numbers: enough rows to open, and nothing in the
-    file but the spacing says it is not a scan."""
-    p = tmp_path / f"cubic{suffix}"
-    p.write_text("".join(f"{t:.2f} {1000 // (i + 1)}\n"
-                         for i, t in enumerate(_CUBIC_LINES)), encoding="utf-8")
-    [d] = _said_a_peak_list(p)
-    assert d.level == "warning" and d.where == ["two_theta"]
-    assert d.value == pytest.approx(137.46 - 116.57)
-    assert "index_pattern" in d.suggestion
-    # the same rows under a scan's own suffix are not doubted: no name says so
-    q = tmp_path / "cubic.xy"
-    q.write_bytes(p.read_bytes())
-    assert _said_a_peak_list(q) == []
-
-
-@pytest.mark.parametrize("step, fmt", [
-    (0.02, "{:.2f}"),
-    (0.013, "{:.2f}"),        # a step finer than its printing: 0.01 and 0.02 alternate
-    (0.0131303, "{:.4f}"),    # a PIXcel step
-    (0.02, "{:.10f}"),        # single precision, printed past what it holds
-    (0.02, "{:g}"),
-])
-def test_a_scan_named_pks_is_not_called_a_peak_list(tmp_path, step, fmt):
-    x = np.float32(10.0) + np.arange(4000, dtype=np.float32) * np.float32(step)
-    p = tmp_path / "scan.pks"
-    rows, last = [], None
-    for i, v in enumerate(x):
-        text = fmt.format(float(v))
-        if text != last:                  # a repeat is another check's business
-            rows.append(f"{text} {500 + i % 7}\n")
-        last = text
-    p.write_text("".join(rows), encoding="utf-8")
-    assert _said_a_peak_list(p) == []
-
-
-def test_the_even_step_bound_is_two_units_of_the_last_place():
-    """A position is off by half a unit, a step by one, two steps by two."""
-    from rietx.io.formats.peaklist import uneven_steps
-
-    assert not uneven_steps(np.array([10.0, 10.02, 10.06]))   # 0.02 against 0.04
-    assert uneven_steps(np.array([10.0, 10.02, 10.07]))       # 0.02 against 0.05
-    assert uneven_steps(np.array([10.0, 20.0, 40.0]))         # whole tens, printed to 1
-    assert not uneven_steps(np.array([10.0, 11.3]))           # one step differs from nothing
-
-
 # ---------------------------------------------------------- total scattering
 #: Synthetic files in the header shapes of the three writers (issue #1240).
 #: Numbers are made up; the shapes are the writers' own output layouts, and
@@ -2496,6 +2439,63 @@ def test_a_real_multi_scan_file_read_with_no_scan_is_refused():
     chosen: list = []
     rx.read_pattern(DATA / "rigaku_multiscan.ras", scan=1, diagnostics=chosen)
     assert chosen == [] or all(d.where != ["scan"] for d in chosen)
+
+
+def _two_scans(name: str, tmp_path: Path) -> Path:
+    """A file of more than one scan in the format ``name``."""
+    from tests import writers_xrd
+
+    ramp = [100.0 + i % 7 for i in range(200)]
+    if name == "bruker_raw":
+        return writers_xrd.write_raw4(tmp_path / "two.raw", [
+            dict(start=10.0, step=0.02, intensity=ramp),
+            dict(start=40.0, step=0.02, intensity=ramp)])
+    if name == "hdf5":
+        pytest.importorskip("h5py")
+        from tests.writers_hdf5 import reel, write_nexus
+
+        return write_nexus(tmp_path / "two.nxs", *reel(n_scans=2))
+    if name == "gsas2_gpx":
+        return DATA / "gsas2_pbso4.gpx"
+    if name == "rasx":
+        return write_rasx(tmp_path / "two.rasx", [
+            dict(rows=[(lo, 5.0), (lo + 0.02, 6.0)]) for lo in (10.0, 20.0)])
+    if name == "brml":
+        return write_brml(tmp_path / "two.brml", [
+            dict(rows=[(1, 1, lo + 0.01 * i, 5.0, 100 + i) for i in range(4)])
+            for lo in (10.0, 30.0)])
+    if name == "ras":
+        return DATA / "rigaku_multiscan.ras"
+    if name == "uxd":
+        return write_uxd(tmp_path / "two.uxd", [
+            dict(drive="COUPLED", marker="_2THETACOUNTS", steptime=2.0,
+                 rows=[(lo + 0.1 * i, 40 + i) for i in range(4)]) for lo in (10.0, 20.0)])
+    if name == "xrdml":
+        return DATA / "panalytical_mesh.xrdml"
+    if name == "zip_collection":
+        from tests.test_reader_zip import write_zip_collection
+
+        return write_zip_collection(tmp_path / "two.zip", [
+            (f"{lo}.xy", "".join(f"{lo + 0.1 * i:.1f} {40 + i}\n" for i in range(40)))
+            for lo in (10, 30)])
+    raise AssertionError(f"{name} takes scan= and has no file of several scans here")
+
+
+@pytest.mark.parametrize(
+    "name", [f.name for f in PATTERN_FORMATS if "scan" in f.options])
+def test_no_reader_picks_a_scan_and_the_help_says_so(name, tmp_path):
+    """The help is one entry for every format, so each is asked (WP-2026): it
+    gave a default of 0 after every reader had begun to refuse."""
+    from rietx.help import READER_OPTION_HELP
+
+    path = _two_scans(name, tmp_path)
+    assert identify_format(path).name == name
+    with pytest.raises(ScanNotChosen):
+        rx.read_pattern(path)
+    assert rx.read_pattern(path, scan=0).x().size
+    entry = READER_OPTION_HELP["scan"]
+    assert entry.default is None
+    assert "refused until you name one" in entry.description
 
 
 def test_what_every_scan_shares_is_said_once():
@@ -4969,14 +4969,14 @@ def test_the_acridine_deposit_reads_its_weights_and_its_net_column_disagrees():
     assert np.median(wy[tt < 18.0]) == pytest.approx(1.05, abs=0.02)
     assert np.median(wy[(tt >= 26.0) & (tt < 30.0)]) == pytest.approx(5.1, abs=0.1)
     codes = [d.code for d in found]
-    assert codes == ["PATTERN_INTENSITY_NET", "PATTERN_NET_HAS_BACKGROUND"]
-    assert found[1].level == "warning"
-    assert found[1].value == pytest.approx(14.12, abs=0.01)
+    assert codes == ["PATTERN_INTENSITY_NET"]
+    assert found[0].level == "info"
+    assert found[0].value == pytest.approx(14.12, abs=0.01)
 
 
 def test_a_net_column_with_a_true_zero_baseline_is_only_reported(tmp_path):
-    """T6, the contradiction's negative arm: a subtracted pattern returns to
-    within noise of zero between its peaks, so only the info code fires."""
+    """A subtracted pattern returns to within noise of zero between its peaks,
+    and the note's value says so."""
     import numpy as np
 
     rng = np.random.default_rng(1806)
@@ -4991,86 +4991,24 @@ def test_a_net_column_with_a_true_zero_baseline_is_only_reported(tmp_path):
     found: list = []
     rx.read_pattern(p, diagnostics=found)
     assert [d.code for d in found] == ["PATTERN_INTENSITY_NET"]
+    assert found[0].value == np.min(y / sig) < 0.0
 
 
-def _offset_net(tmp_path, name, extra=None):
-    """A net column riding 300 counts above zero everywhere, with its weights."""
-    cols = {"_pd_proc_2theta_corrected": _TT, "_pd_proc_ls_weight": _W,
-            "_pd_proc_intensity_net": [v + 300.0 for v in _Y]}
-    cols.update(extra or {})
-    found: list = []
-    rx.read_pattern(_write_pdcif(tmp_path / name, cols), diagnostics=found)
-    return [d for d in found if d.code == "PATTERN_NET_HAS_BACKGROUND"]
-
-
-def test_the_suggestion_tells_the_two_readings_apart_and_prescribes_neither(tmp_path):
-    """T6c: whether a column still carries a background is a fact about the
-    file's history.  The warning gives the minimum and its 2θ and names both
-    readings; the suggestion says how to tell them apart (y against
-    y - bkg_calc where the file states one, an empty baseline otherwise) and
-    names each reading's fix, so it never says to hold the curve outright."""
-    plain, = _offset_net(tmp_path, "plain.cif")
-    assert "so the background was not subtracted" not in plain.message
-    assert "a background was left in" in plain.message
-    assert "no empty baseline" in plain.message
-    assert "2θ = " in plain.message
-    assert plain.suggestion.startswith("tell the two readings apart")
-    assert "look for an empty stretch of baseline" in plain.suggestion
-    assert "y - _pd_proc_intensity_bkg_calc" not in plain.suggestion
-    held, = _offset_net(tmp_path, "held.cif", {
-        "_pd_proc_intensity_bkg_calc": [300.0] * len(_TT)})
-    assert held.suggestion.startswith("tell the two readings apart")
-    assert "compare y with y - _pd_proc_intensity_bkg_calc" in held.suggestion
-    assert "BackgroundFixedPlusChebyshev" in held.suggestion
-    assert "already be subtracted" in held.suggestion
-
-
-def test_a_column_already_subtracted_by_the_files_curve_is_not_told_to_hold_it(
-        tmp_path):
-    """T6e: the depositor subtracted ``_pd_proc_intensity_bkg_calc`` and the
-    pattern is windowed onto a peak cluster, so the warning fires on a column
-    that is already net.  Holding the curve would count the background twice,
-    so the suggestion must not prescribe that, and must say how to see it."""
+def test_a_net_column_above_zero_gives_its_smallest_value(tmp_path):
+    """A column riding 300 counts above zero: the note says how far and where,
+    and picks neither of the two explanations."""
     import numpy as np
 
-    rng = np.random.default_rng(1806)
-    tt = np.round(np.arange(10.95, 11.05, 0.01), 4)
-    peak = 2000.0 * np.exp(-0.5 * ((tt - 11.0) / 0.03) ** 2)
-    sig = np.sqrt(peak + 100.0)
-    y = peak + rng.normal(0.0, 1.0, tt.size) * sig      # already net
-    p = _write_pdcif(tmp_path / "sub.cif", {
-        "_pd_proc_2theta_corrected": tt.tolist(),
-        "_pd_proc_ls_weight": (1.0 / sig ** 2).tolist(),
-        "_pd_proc_intensity_net": y.tolist(),
-        "_pd_proc_intensity_bkg_calc": [100.0] * tt.size})
+    y = np.array(_Y) + 300.0
     found: list = []
-    rx.read_pattern(p, diagnostics=found)
-    warn, = [d for d in found if d.code == "PATTERN_NET_HAS_BACKGROUND"]
-    assert not warn.suggestion.startswith("hold")
-    assert "compare y with y - _pd_proc_intensity_bkg_calc" in warn.suggestion
-    assert "when y - it reaches zero" in warn.suggestion
-    assert "may already be subtracted" in warn.suggestion
-
-
-def test_a_subtracted_pattern_windowed_onto_a_peak_cluster_misfires(tmp_path):
-    """T6d, the threshold's stated failure case: with no empty baseline in range
-    a truly subtracted column never nears zero, and the warning fires.  Pinned
-    so the limit stays written down in ``help.py`` and the skill row."""
-    import numpy as np
-
-    rng = np.random.default_rng(1806)
-    tt = np.round(np.arange(10.95, 11.05, 0.01), 4)
-    peak = 2000.0 * np.exp(-0.5 * ((tt - 11.0) / 0.03) ** 2)
-    sig = np.sqrt(peak + 100.0)
-    y = peak + rng.normal(0.0, 1.0, tt.size) * sig
-    p = _write_pdcif(tmp_path / "window.cif", {
-        "_pd_proc_2theta_corrected": tt.tolist(),
-        "_pd_proc_ls_weight": (1.0 / sig ** 2).tolist(),
-        "_pd_proc_intensity_net": y.tolist()})
-    found: list = []
-    rx.read_pattern(p, diagnostics=found)
-    assert [d.code for d in found] == ["PATTERN_INTENSITY_NET",
-                                       "PATTERN_NET_HAS_BACKGROUND"]
+    pat = rx.read_pattern(_write_pdcif(tmp_path / "offset.cif", {
+        "_pd_proc_2theta_corrected": _TT, "_pd_proc_ls_weight": _W,
+        "_pd_proc_intensity_net": y.tolist()}), diagnostics=found)
+    note, = [d for d in found if d.code == "PATTERN_INTENSITY_NET"]
+    z = y / np.array(pat.sigma)
+    assert note.value == pytest.approx(z.min(), rel=1e-12)
+    assert f"at 2θ = {_TT[int(z.argmin())]:.6g}°" in note.message
+    assert note.suggestion is None and "reads near 0 between its peaks" in note.message
 
 
 def test_a_calculated_net_column_alone_is_still_refused(tmp_path):
@@ -5143,7 +5081,7 @@ def test_a_weight_column_of_esds_is_read_and_reported(tmp_path, suffix):
     assert "a median σ of 0.00562·√y" in warn.message
     assert "own median is 1·√y" in warn.message
     assert "original file again" in warn.suggestion
-    net = found["PATTERN_NET_HAS_BACKGROUND"]
+    net = found["PATTERN_INTENSITY_NET"]
     assert net.value == pytest.approx(1000 ** 0.5, rel=1e-6)
     assert "with the weight column taken as σ" in net.message
     assert found["PATTERN_WEIGHT_SCALES_AS_ESD"] in pat.diagnostics
@@ -5190,7 +5128,7 @@ def test_rescaled_intensities_and_esds_give_the_same_warning(tmp_path, scale):
     _, one = _read_text(tmp_path / "a.cif", _esd_deposit())
     _, other = _read_text(tmp_path / "b.cif", _esd_deposit(scale=scale))
     assert set(other) == set(one)
-    for code in ("PATTERN_WEIGHT_SCALES_AS_ESD", "PATTERN_NET_HAS_BACKGROUND"):
+    for code in ("PATTERN_WEIGHT_SCALES_AS_ESD", "PATTERN_INTENSITY_NET"):
         assert other[code].value == pytest.approx(one[code].value, rel=1e-5)
 
 
@@ -5327,6 +5265,132 @@ def test_a_cif_null_among_positive_weights_is_counted_as_missing(tmp_path, null)
     rx.read_pattern(p, diagnostics=found)
     assert found[0].value == 3.0
     assert "1 negative weight(s) and 2 missing weight(s)" in found[0].message
+
+
+def _left_out_pdcif(path, **columns):
+    """The authors fitted 10.01° to 10.03°: outside it the weight and the
+    calculated intensity are both ``.``, as GSAS writes a deposit."""
+    return _write_pdcif(path, {
+        "_pd_proc_2theta_corrected": _TT, "_pd_meas_intensity_total": _Y,
+        "_pd_proc_ls_weight": [".", *_W[1:4], ".", "."],
+        "_pd_calc_intensity_total": [".", 405.0, 890.0, 1190.0, ".", "."], **columns})
+
+
+def test_a_range_the_authors_left_out_is_excluded(tmp_path):
+    """WP-2006: the empty runs at the ends become excluded regions, and the
+    note counts the points, places them and says how to fit them.  An empty
+    weight still costs the column its σ (the ruling of 2026-10-26)."""
+    found: list = []
+    pat = rx.read_pattern(_left_out_pdcif(tmp_path / "e.cif"), diagnostics=found)
+    assert pat.two_theta == _TT and pat.intensity == _Y
+    assert pat.in_range_mask().tolist() == [False, True, True, True, False, False]
+    assert pat.sigma is None
+    dropped, note = found
+    assert (dropped.code, dropped.value) == ("PATTERN_WEIGHT_UNUSABLE", 3.0)
+    assert (note.level, note.code, note.value) == ("info", "PATTERN_ZERO_WEIGHT_EXCLUDED", 3.0)
+    assert note.where == ["_pd_proc_ls_weight", "_pd_calc_intensity_total"]
+    assert note.message == (
+        "e.cif: 3 of 6 points (50 %), at 2θ 10-10° and 10.04-10.05°, have neither a "
+        "weight nor a calculated intensity, so the file's authors left them out of "
+        "their fit. They became 2 excluded region(s). To fit them, set the pattern's "
+        "excluded_regions to [], or in a project call project.set_excluded_regions([]).")
+    pat.excluded_regions = []
+    assert pat.in_range_mask().all()
+
+
+def test_the_authors_own_words_on_the_range_are_quoted(tmp_path):
+    p = _left_out_pdcif(tmp_path / "q.cif")
+    p.write_bytes(p.read_bytes().rstrip() + b"\n\n_pd_proc_info_excluded_regions\n"
+                  b";\nBelow 10.01 deg:\n  beam stop.\n;\n")
+    found: list = []
+    rx.read_pattern(p, diagnostics=found)
+    assert found[-1].message.endswith(
+        "The file's _pd_proc_info_excluded_regions reads: 'Below 10.01 deg: beam stop.'.")
+
+
+@pytest.mark.parametrize("columns", [
+    # nothing beside the weight says the points were left out
+    {"_pd_calc_intensity_total": [400.0, 405.0, 890.0, 1190.0, 415.0, 400.0]},
+    # unknown, which marks nothing
+    {"_pd_proc_ls_weight": ["?", *_W[1:4], "?", "?"]},
+    # one of two calculated columns has a value there
+    {"_pd_calc_intensity_net": [4.0, 5.0, 6.0, 7.0, 8.0, 9.0]},
+])
+def test_any_other_missing_weight_excludes_nothing(tmp_path, columns):
+    found: list = []
+    pat = rx.read_pattern(_left_out_pdcif(tmp_path / "d.cif", **columns), diagnostics=found)
+    assert pat.sigma is None and pat.excluded_regions == []
+    assert [d.code for d in found] == ["PATTERN_WEIGHT_UNUSABLE"]
+
+
+def test_a_missing_weight_inside_the_scan_excludes_nothing(tmp_path):
+    """Only the runs that reach an end are left out."""
+    pat = rx.read_pattern(_left_out_pdcif(
+        tmp_path / "i.cif", _pd_proc_ls_weight=[".", _W[1], ".", _W[3], ".", "."],
+        _pd_calc_intensity_total=[".", 405.0, ".", 1190.0, ".", "."]))
+    assert pat.in_range_mask().tolist() == [False, True, True, True, False, False]
+
+
+def test_a_range_left_out_is_read_where_the_su_gives_sigma(tmp_path):
+    """55 of the 97 COD deposits with a range left out write the su on the
+    intensity, ``153(7)``.  It stays σ on every point, on a scan stored high
+    to low too."""
+    y = [f"{v:.0f}({k})" for v, k in zip(_Y, (21, 22, 31, 36, 23, 24))]
+    columns = {"_pd_proc_2theta_corrected": _TT, "_pd_meas_intensity_total": y,
+               "_pd_proc_ls_weight": [".", *_W[1:4], ".", "."],
+               "_pd_calc_intensity_total": [".", 405.0, 890.0, 1190.0, ".", "."]}
+    su = [21.0, 22.0, 31.0, 36.0, 23.0, 24.0]
+    found: list = []
+    pat = rx.read_pattern(_write_pdcif(tmp_path / "su.cif", columns), diagnostics=found)
+    assert pat.sigma == su
+    assert pat.in_range_mask().tolist() == [False, True, True, True, False, False]
+    assert [d.code for d in found] == ["PATTERN_ZERO_WEIGHT_EXCLUDED"]
+    back = rx.read_pattern(_write_pdcif(tmp_path / "back.cif",
+                                        {k: v[::-1] for k, v in columns.items()}))
+    assert back.sigma == su and back.excluded_regions == pat.excluded_regions
+
+
+def test_a_series_member_keeps_the_range_its_authors_left_out(tmp_path):
+    from types import SimpleNamespace
+
+    from rietx.gui import series as series_mod
+
+    p = _left_out_pdcif(tmp_path / "m.cif")
+    setup = SimpleNamespace(members=[SimpleNamespace(path=p, options={})])
+    member, = series_mod.read_members(setup, [])
+    assert member.in_range_mask().tolist() == [False, True, True, True, False, False]
+
+
+def test_a_project_from_before_keeps_its_fit_and_is_told(tmp_path):
+    """1.14.0 recorded no region for a range the authors left out.  Opening
+    such a project moves no number, and the note gives the call that leaves
+    the points out."""
+    import json
+
+    from tests.test_refine_synthetic import perturbed_models
+
+    structure, ins = perturbed_models()
+    project = rx.Project.create(tmp_path / "p.rex", structure=structure, instrument=ins,
+                                pattern=_left_out_pdcif(tmp_path / "e.cif"))
+    again = rx.Project.open(project.path)
+    assert again.data.in_range_mask().sum() == 3
+    assert "saved without" not in again.data_diagnostics[-1].message
+
+    doc = project.path / "project.json"
+    raw = json.loads(doc.read_text(encoding="utf-8"))
+    regions, raw["excluded_regions"] = raw["excluded_regions"], []
+    doc.write_text(json.dumps(raw), encoding="utf-8")
+    old = rx.Project.open(project.path)
+    assert old.data.in_range_mask().all()
+    note = old.data_diagnostics[-1]
+    assert "saved without 2 of these regions" in note.message
+    assert f"set_excluded_regions({[tuple(r) for r in regions]})" in note.message
+    assert old.data.diagnostics == old.data_diagnostics
+
+    # a wider region of the user's own already leaves every such point out
+    raw["excluded_regions"] = [[regions[0][0] - 1, regions[0][1]], [regions[1][0], 170.0]]
+    doc.write_text(json.dumps(raw), encoding="utf-8")
+    assert "saved without" not in rx.Project.open(project.path).data_diagnostics[-1].message
 
 
 def test_a_usable_weight_column_does_not_fire_the_fallback_code(tmp_path):

@@ -90,6 +90,26 @@ def _sha256(path: Path) -> str:
 class Project:
     """A refinement session stored on disk, which you can open and save.
 
+    Parameters
+    ----------
+    path
+        The project's directory. :meth:`create` and :meth:`open` build the object from
+        one, and are the way to make it.
+    doc
+        The project's settings, as ``project.json`` holds them.
+    data
+        The pattern the project fits.
+    refinement
+        The working state, whose history is the project's.
+    data_diagnostics
+        What the reader repaired or assumed in the pattern file, kept under the same
+        name. ``None`` keeps an empty list.
+    history_diagnostics
+        What was repaired when the history was read, kept under the same name. ``None``
+        keeps an empty list.
+
+    Notes
+    -----
     ``project.refinement`` is the working state (positioned at the history head)
     and ``project.data`` the pattern it is fitted against; :meth:`fit` and
     :meth:`run_stage` are thin wrappers that supply both plus the project's own
@@ -157,12 +177,53 @@ class Project:
                backend: str = "numpy", solver: str = DEFAULT_SOLVER) -> "Project":
         """Create a project directory around a pattern file and a model.
 
+        Parameters
+        ----------
+        path
+            The directory to make. One that already holds a project raises
+            ``FileExistsError``.
+        pattern
+            The path of the pattern file, which is copied into the directory unchanged.
+            A :class:`PatternData` is not taken. A time-of-flight pattern is refused.
+        structure
+            The phases. ``None`` makes a project with none, for picking peaks and
+            indexing; a refinement needs a phase added first.
+        instrument
+            The instrument and its source.
+        mode
+            The mode :meth:`fit` runs in unless told otherwise: ``"rietveld"``,
+            ``"lebail"`` or ``"pawley"``.
+        plan
+            The plan the project keeps: a preset from the [plan presets](plans.md), a
+            ``RefinementPlan`` or its ``PlanSpec``. A preset is stored as the stages it
+            runs in this mode and geometry. :meth:`fit` runs it only when asked, with
+            ``plan=project.doc.plan``. ``None`` keeps none.
+        two_theta_limits
+            The ``(low, high)`` range in degrees 2θ that the project's fits use.
+            ``None`` is the whole pattern.
+        excluded_regions
+            ``(low, high)`` ranges in degrees 2θ to leave out of every fit, added to any
+            that the pattern file marks itself.
+        reader_options
+            Options for reading the file, as a dict: ``{"scan": 1}`` ([reader
+            options](settings.md#reader-options)). The ones this format takes are
+            stored, so :meth:`open` reads the file the same way. ``None`` passes none.
+        ui
+            The GUI's own settings, stored as given. No fit reads them.
+        backend
+            As for :class:`Refinement`. The project does not store it, so pass it to
+            :meth:`open` too.
+        solver
+            As for :class:`Refinement`, and not stored either.
+
+        Notes
+        -----
         ``pattern`` is a **path**, not a :class:`PatternData`: a project's
         pattern is the file as measured, and copying the bytes is what keeps the
         reader's esd-column semantics intact.  A caller holding data in memory
         writes it out first, and thereby chooses the format its esds live in.
 
-        ``structure=None`` — the default — creates a **pattern-only** project:
+        ``structure=None``, the default, creates a **pattern-only** project:
         zero phases, which is a project whose phase is not yet known rather than
         an unfinished one (WP-1207).  Peak picking, indexing and the instrument
         and background parameters all work over it, and the routes out of it —
@@ -276,6 +337,13 @@ class Project:
 
         Parameters
         ----------
+        path
+            The project's directory, or the ``project.json`` in it.
+        backend
+            As for :class:`Refinement`. A project does not store the one it was made
+            with.
+        solver
+            As for :class:`Refinement`, and not stored either.
         read_only
             ``True`` opens the project to look at: nothing done to it reaches
             its directory. Its history moves in memory alone, and :meth:`save`,
@@ -388,6 +456,7 @@ class Project:
             ref_doc.options["scan"] = chosen_scan
         if ref_doc.reader == "fullprof_ins0" and ref_doc.has_sigma:
             _adopt_ins0_exclusions(doc, ref_doc, data)
+        data.diagnostics = notes = _as_saved(doc, ref_doc, data, notes)
         data.excluded_regions = [tuple(r) for r in doc.excluded_regions]
 
         history_path = root / doc.history_file
@@ -835,6 +904,34 @@ def _adopt_ins0_exclusions(doc: ProjectDoc, ref: DataRef, data: PatternData) -> 
         doc.excluded_regions = have + [r for r in data.excluded_regions
                                        if tuple(r) not in have]
     ref.has_sigma = False
+
+
+def _as_saved(doc: ProjectDoc, ref: DataRef, data: PatternData,
+              notes: list[Diagnostic]) -> list[Diagnostic]:
+    """The reader's notes, corrected where this project fits points the pdCIF
+    reader now leaves out (WP-2006).
+
+    A project keeps its own regions, so one saved before the reader read an
+    empty weight as such a mark, or one whose user took the region away, still
+    fits those points.  The reader's note says they were excluded, so it then
+    says that this project has them, and gives the call that leaves them out.
+    """
+    if ref.reader != "pdcif" or not data.excluded_regions:
+        return notes
+    have = [tuple(r) for r in doc.excluded_regions]
+    # a region counts as lacking where the next fit would still use a point in it
+    fits = fitted_mask(data.model_copy(update={"excluded_regions": have}),
+                       doc.two_theta_limits)
+    x = data.x()
+    lacks = [(lo, hi) for lo, hi in data.excluded_regions
+             if (fits & (x >= lo) & (x <= hi)).any()]
+    if not lacks:
+        return notes
+    more = (f" This project was saved without {len(lacks)} of these regions, so its "
+            f"fits use those points. "
+            f"project.set_excluded_regions({have + lacks}) leaves them out.")
+    return [note.model_copy(update={"message": note.message + more})
+            if note.code == "PATTERN_ZERO_WEIGHT_EXCLUDED" else note for note in notes]
 
 
 def _reader_options(ref: DataRef) -> dict[str, str]:

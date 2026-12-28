@@ -75,7 +75,9 @@ Axial divergence
 
 Polarisation
 : GSAS-II's `Polariz.` is rietx's K.
+  GSAS's `POLA` is too, where `IPOLA` is 0.
   TOPAS states an angle c in `LP_Factor(c)`, and K = 1/(1 + cos² c).
+  FullProf states `Cthm`, and K = 1/(1 + `Cthm`) unless `Ilo` is 3.
 
 Magnetic moment
 : TOPAS's `mlx`, `mly` and `mlz` are components along the fractional axes.
@@ -84,4 +86,4 @@ Magnetic moment
 Phase scale
 : A GSAS-II or GSAS scale does not compare with rietx's, so rietx seeds its own on reading.
   TOPAS's `scale` is read as the file states it by default.
-  `to_structure(scale="rietx")` converts it with the file's `LP_Factor` or its neutron flag.
+  `to_structure(scale="rietx")` converts it with the file's `LP_Factor` or its neutron flag, and the `la` of its emission lines.

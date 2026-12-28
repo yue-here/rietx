@@ -573,6 +573,32 @@ def test_bond_segments_past_the_cap_are_counted(lab6, monkeypatch):
     assert f"{full} bond segments trimmed to 10" in payload["note"]
 
 
+def test_a_centre_with_too_many_ligands_is_drawn_without_its_polyhedron(lab6, monkeypatch):
+    """A cell typed in nanometres puts thousands of ligands round each centre,
+    and the pairs its screen compares filled the memory at 0.42 Å (WP-2428).
+
+    La's 24 bonded B against the 264 in its window is the most any structure
+    here asks for.  At that bound the picture is unchanged, one under it La
+    alone loses its polyhedron, and the note says why.
+    """
+    whole = s3.build(lab6)
+    la = next(k for k, site in enumerate(whole["sites"]) if site["element"] == "La")
+    assert any(p["site"] == la for p in whole["polyhedra"])
+    monkeypatch.setattr(s3, "_SCREEN_PAIRS", 24 * 264)
+    assert s3.build(lab6) == whole
+    monkeypatch.setattr(s3, "_SCREEN_PAIRS", 24 * 264 - 1)
+    crowded = s3.build(lab6)
+    assert not any(p["site"] == la for p in crowded["polyhedra"])
+    n_la = sum(p["site"] == la for p in whole["polyhedra"])
+    assert f"round {n_la} atom(s) with up to 264 possible ligands" in crowded["note"]
+    monkeypatch.undo()
+    nanometres = lab6.model_copy(deep=True)
+    for k in "abc":
+        getattr(nanometres.phases[0].cell, k).value /= 10.0
+    drawn = s3.build(nanometres)
+    assert drawn["atoms"] and drawn["polyhedra"] == [] and "possible ligands" in drawn["note"]
+
+
 def test_every_bond_ends_on_an_atom_that_is_drawn(lab6):
     """Found by looking at the picture, not at the payload.
 

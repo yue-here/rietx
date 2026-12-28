@@ -66,12 +66,6 @@ for name in ("center", "area", "fwhm"):
     print(f"{name:<6} {rx.format_su(p.value, p.stderr)}")
 # guide: line end
 
-# guide: diagnostic start
-for d in result.diagnostics:
-    if d.code.startswith("EXTRA_PEAK"):
-        print(d)
-# guide: diagnostic end
-
 # guide: residual start
 for name in ("ignored", "declared"):
     report = rx.build_report(results[name])
@@ -121,8 +115,9 @@ assert [rx.format_su(p.value, p.stderr) for p in line.values()] == ["44.6507(79)
 assert all(abs(line[n].value - true) / line[n].stderr < 1.5
            for n, true in (("center", CENTER), ("area", AREA), ("fwhm", FWHM)))
 assert round(line["area"].value / line["area"].stderr) == 11  # "eleven esds from zero"
-assert [d.code for d in result.diagnostics if d.code.startswith("EXTRA_PEAK")] == [
-    "EXTRA_PEAK_ON_REFLECTION"]
+# The page: 0.04° from the Kα2 image of (400) at 44.69°.
+assert round(min(abs(t - line["center"].value) for name, ticks in result.ticks.items()
+                 if name != "(extra)" for t in ticks), 2) == 0.04
 # The page: excluding 44.3-45.1° drops (400) and costs at most 4 % on any esd.
 esd_before = {p.path: p.stderr for p in before.values() if p.stderr}
 growth = max(p.stderr / esd_before[p.path] for p in results["excluded"].parameters

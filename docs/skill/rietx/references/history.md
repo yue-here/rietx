@@ -14,7 +14,7 @@ handed over unasked bought no better decisions at more calls:
 ```python
 ref.fit(data, plan="mccusker_default", stage_reports=True)
 for rung in ref.stage_reports_:
-    print(rung.stage, rung.rwp, [(a.kind, a.confidence) for a in rung.actions])
+    print(rung.stage, rung.rwp, [a.kind for a in rung.actions])
 ```
 
 Each rung is the same three-layer report, projected (`FitReport.for_stage`) to

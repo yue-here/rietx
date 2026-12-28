@@ -358,7 +358,8 @@ Technical Reference only. It is public at
   better-conditioned model for one fibre axis.
 - **Choosing the order automatically.** The order scan over `report/texture.py`'s
   extracted corrections is
-  [WP-1974](1974-the-texture-screen-says-which-order-the-misfit-needs.md).
+  [WP-1974](1974-the-texture-screen-says-which-order-the-misfit-needs.md),
+  closed 2026-12-27: the report will not suggest an order.
 - **The pole-figure render.** WP-1318 builds the directional surface for
   Stephens strain; an inherited note there says the two share it.
 - **GSAS-I `.EXP` texture terms.** No file in the tree carries one.

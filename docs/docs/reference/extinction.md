@@ -97,9 +97,33 @@ Each class's representative, the member whose reflections are generated, is the 
 
 By default the screen refines the cell before it screens anything: a `pawley_default` Pawley fit of the lattice group with the zero shift and the cell free on every geometry, from a seeded background when the instrument's is the preset's all-zero start (`ExtinctionScreen.prefit_rwp` is its Rwp).
 Every class is then screened at that cell, and the classes still differ only in their reflection sets.
-A held cell has to be good.
-With `refine_cell=False` a cell off by a few parts in 10⁴ leaves a tan θ position error that the shared fit's one shift cannot absorb, and a line the true class forbids then shows intensity at its position.
-On the IUCr round-robin corundum (`tests/data/qarr/corundum.prn`, a corundum specimen rather than SRM 676a), the SRM 676a certified cell gives `R - c -` and the same cell scaled by 1.0012 gives `R - - -`, whose members exclude `R -3 c`.
+With `refine_cell=False` a cell error leaves a tan θ position error that the shared fit's one shift cannot absorb, and a line the true class forbids can then show intensity at its position.
+
+How wrong the cell may be before the screen loses the true class depends on the pattern.
+The table gives the error up to which the true class still ranked first and was not refuted.
+It was measured in December 2026 on three patterns, by scaling a, b and c together in steps of 50 to 250 ppm.
+A negative error is a cell too short.
+The shift is how far the error at each end moves a line at the top of the fitted range, and the FWHM is the refined peak width there.
+
+| Pattern | True class | FWHM | Cell held | Shift | Cell refined first (default) | Shift |
+|---|---|---|---|---|---|---|
+| synthetic P 2₁/c, 15–70° | `P 1 21/c 1` | 0.065° | −550 to +1700 ppm | 0.04°, 0.14° | −2800 to +2600 ppm | 0.22°, 0.21° |
+| GSAS-II fluorapatite, 15–90° | `P 63 - -` | 0.11° | −6250 to +3000 ppm | 0.72°, 0.34° | −5750 to +7000 ppm | 0.66°, 0.79° |
+| round-robin corundum, 20–90° | `R - c -` | 0.22° | −5100 to +8500 ppm | 0.59°, 0.96° | −5000 to +14250 ppm | 0.58°, 1.60° |
+
+The errors are counted from the cell the pattern was computed with, GSAS's refined cell and the SRM 676a certified cell.
+The corundum specimen is not SRM 676a (`tests/data/qarr/corundum.prn`), so that cell is a reference point and not a certified value for this specimen.
+The cell-free fit of the default lands 14, 165 and 271 ppm short of those.
+On fluorapatite `best_or_none` returns `None` over the whole range, the right cell included, because [one testable line](#on-real-data) is too little evidence.
+
+Past the range the screen often abstains, but it can also return a wrong class.
+On the synthetic pattern a held cell 600 ppm short does so: the shift is 0.05°, three quarters of a peak width, and `best_or_none` returns `P 1 21 1`, which excludes the true group.
+The default did so on corundum, with `R - - -`, from cells about 0.7 % and 1.5 % too short.
+The cell-free fit had ended more than 1.7 % off there, and `ExtinctionScreen.reference_rwp_net` read 0.677–0.705, under the gate's bound of 0.707.
+
+These are three patterns, and the ranges are no guarantee for another one.
+The screen does not check the error of the cell it is given.
+
 On the X-ray pattern of `tests/data/gsas2_pbso4.gpx` at a cell 0.06-0.18 % long, the cell-free fit brings each axis to within 0.014 % of GSAS-II's refined cell.
 From an unseeded background it lands on the same cell to 3 parts in 10⁶.
 The screen abstains either way: `P c - a` leads the specimen's `P c - n` by ΔBIC 17, under the bar of 2·ln N + d that [When the screen answers](#when-the-screen-answers) sets, and the two differ at only two positions.
@@ -109,13 +133,13 @@ The screen abstains either way: `P c - a` leads the specimen's `P c - n` by ΔBI
 When the absence-free class's own fit leaves more than half of the net signal's weighted power unexplained, every absence test would read that misfit.
 `ExtinctionScreen.reference_rwp_net` is that quantity, the weighted misfit over the net signal, taken against the peak picker's background envelope so no fit can move it, and `rietx.indexing.extinction.REFERENCE_NET_RWP_MAX` is the bound (1/√2, after Toby {cite}`toby2006`).
 Above it the screen still ranks the classes, sets `ExtinctionScreen.status` to `"unreliable"`, says [`EXTINCTION_SCREEN_UNRELIABLE`](diagnostics-indexing.md#extinction_screen_unreliable), and `ExtinctionScreen.best_or_none` returns `None`.
-A cell outside the basin the screen can refine it from lands there rather than on a confident wrong class.
+A cell outside the basin the screen can refine it from usually lands there rather than on a confident wrong class.
 On a synthetic Si pattern at synchrotron resolution that basin ends between 1 % and 1.5 % long with the cell-free fit, and below 0.4 % with the cell held; the two out-of-basin cells read 0.78 and 0.79 against 0.02 at the true cell.
 Real patterns behave the same way.
 The round-robin corundum at 1.02 times the SRM 676a certified cell reads 0.87, where the certified cell reads 0.15.
 The GSAS-II fluorapatite at 0.99 times its cell reads 0.85, where its own cell reads 0.11.
 In both the cell-free fit leaves the cell more than 1 % off.
-The gate is not proved to catch every such cell.
+The gate does not catch every such cell: corundum about 0.7 % and 1.5 % too short passes it, as [above](#the-cell-it-is-screened-at).
 Under the Le Bail pre-fit the screen ran before 1.14, the PbSO₄ X-ray pattern at 0.99 times its index cell was left 0.2 % short and read 0.26, under the bound.
 The Pawley pre-fit brings that cell back to within 0.014 %, where it reads 0.12.
 

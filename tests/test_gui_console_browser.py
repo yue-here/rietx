@@ -12,6 +12,7 @@ without playwright, as every browser file does.
 """
 from __future__ import annotations
 
+import re
 import shutil
 import subprocess
 import sys
@@ -55,6 +56,20 @@ def test_the_exported_script_repeats_the_session_on_a_copy(browser, tmp_path,  #
         page.evaluate("document.fonts.ready")
         _frames(page)
 
+        # the phase to Pawley and back: each switch moves the stored plan with it
+        page.locator("section.model .tabs").get_by_role("tab", name="Parameters", exact=True).click()
+        for label in ("Pawley", "Rietveld"):
+            page.locator(".band .method").first.click()
+            with page.expect_response("**/api/structure/method"):
+                page.get_by_role("menuitemradio", name=label, exact=True).click()
+            page.locator(".band .method", has_text=label).first.wait_for()
+        # another built-in plan
+        page.locator("section.model .tabs [role=tab]").filter(has_text=re.compile("^Plan")).first.click()
+        page.locator("section[aria-label=plan] header button.mbtn").first.click()
+        with page.expect_response(lambda a: a.url.endswith("/api/plan") and a.request.method == "PUT"):
+            page.get_by_role("menuitemradio", name="Standard + structure", exact=True).click()
+        _frames(page)
+
         # a value typed into the Parameters panel
         page.locator("section.model .tabs").get_by_role("tab", name="Parameters", exact=True).click()
         # and the scale freed, so the cycle has something to refine
@@ -95,7 +110,7 @@ def test_the_exported_script_repeats_the_session_on_a_copy(browser, tmp_path,  #
         page.wait_for_function("!document.querySelector('[aria-labelledby=\"fm-title\"]')")
         assert script.is_file()
         text = script.read_text(encoding="utf-8")
-        for call in ("ref.set_values(", 'ref.set_vary("phases.0.scale", True)', "p.fit("):
+        for call in ("resolve_plan('pawley_default', 'pawley', ", '"mccusker_structural", "rietveld", ', "ref.set_values(", 'ref.set_vary("phases.0.scale", True)', "p.fit("):
             assert call in text, (call, text)
         assert not page.errors, page.errors
         page.close()
@@ -108,12 +123,18 @@ def test_the_exported_script_repeats_the_session_on_a_copy(browser, tmp_path,  #
         project = rx.Project.open(path)
         return {r.path: r.value for r in project.parameters()}
 
+    def settings(path):
+        project = rx.Project.open(path)
+        return project.doc.plan, project.doc.mode, project.refinement._head_id
+
     start = values(root / "copy.rex")
     run = subprocess.run([sys.executable, str(script), str(root / "copy.rex")],
                          capture_output=True, text=True, timeout=300, cwd=root)
     assert run.returncode == 0, run.stderr[-2000:]
     session_values = values(root / "a" / "sample.rex")
     script_values = values(root / "copy.rex")
+    # the plan, and as many steps, so that a later `ref.checkout` names the same one
+    assert settings(root / "copy.rex") == settings(root / "a" / "sample.rex")
     # the session moved the value it typed, so agreeing is not both standing still
     assert session_values[PATH] != start[PATH]
     assert session_values["phases.0.scale"] != start["phases.0.scale"]

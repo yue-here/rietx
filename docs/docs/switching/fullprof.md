@@ -133,12 +133,12 @@ A multi-pattern file (`NPATT`) opens as one model per pattern.
 The reader refuses these by name:
 
 - an anisotropic displacement block, because the conversion needs a convention no file settles, and a wrong factor of 2 is a wrong Debye–Waller factor;
-- an occupancy column whose sites differ by 0.5 % or more;
+- an occupancy column whose sites differ by 0.5 % or more, after the atoms at one position are added;
 - a refined value whose codeword is missing, because the file does not say whether FullProf refined it;
 - FullProf's generalised size and strain models and its spherical-harmonic size, because rietx has no form for them;
 - a magnetic phase that does not map onto a nuclear one.
 
-A smaller difference is read as fully occupied. `FULLPROF_OCCUPANCY_UNEQUAL` warns of one that the printed digits do not explain.
+A smaller difference is read as fully occupied. On a mixed site each atom's occupancy is its part of the site. `FULLPROF_OCCUPANCY_UNEQUAL` warns of one that the printed digits do not explain.
 A magnetic phase's scale times its squared occupancy factor is held to the nuclear phase's by the same rule.
 A phase's overall B (`Bov`) is added to each atom's B, as FullProf adds it, and `FULLPROF_OVERALL_B_ADDED_TO_ATOMS` gives the value.
 A magnetic phase states its own `Bov`, and a file whose two phases give one site different values of `Biso` plus `Bov` is refused, with both named.

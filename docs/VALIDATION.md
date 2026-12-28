@@ -666,8 +666,6 @@ WP-1103's design case on real data: the SRM 660c protocol, contaminated by injec
 
 **Measured:** declare -0.1 ppm against the clean arm, ignore -0.4 ppm (bar 20 ppm on declare); the ignore arm inflates the cell esd 9.9x (2.14e-05 -> 2.11e-04 A) against a bar of 5x, and Rwp 4.4x (0.0874 -> 0.3837).  An esd scales with the misfit, so the inflation measures no bias (WP-2036). The lines go in at the clean fit's ticks, which follow the displacement since WP-1908, 0.039 deg higher than before; 1.9.0 read -0.2 and +6.3 ppm and 10.1x, before WP-2002's width twin hold (#1113) moved the ignore arm's cell
 
-**Diagnostics:** `EXTRA_PEAK_ON_REFLECTION`
-
 #### `test_the_excluded_regions_alternative_is_quoted_and_never_gated`
 
 `own_result` `ceiling` · dataset `srm660c`

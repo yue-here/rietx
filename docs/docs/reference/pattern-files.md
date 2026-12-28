@@ -60,7 +60,7 @@ The two peak-list refusals and the total-scattering refusal come next, then the 
 | Bruker/Siemens DIFFRAC-AT export | `uxd` | `.uxd` | `scan` | Poisson for a `_COUNTS` block, √(y·t)/t from `_STEPTIME` for a `_CPS` block |
 | PANalytical/Malvern XRDML | `xrdml` | `.xrdml` | `scan` | through the attenuation factor and counting time the file names |
 | PANalytical scan | `udf` | `.udf` | none | Poisson |
-| Powder CIF | `pdcif` | `.cif`, `.rtv` | `block`, `nonpositive_sigma` | an `_su` or `_esd` loop, then an uncertainty in parentheses on every intensity, then `_pd_proc_ls_weight` read as 1/σ² ([`PATTERN_WEIGHT_SCALES_AS_ESD`](diagnostics-files.md#pattern_weight_scales_as_esd) warns when it looks like esds), else Poisson |
+| Powder CIF | `pdcif` | `.cif`, `.rtv` | `block`, `nonpositive_sigma` | an `_su` or `_esd` loop, then an uncertainty in parentheses on every intensity, then `_pd_proc_ls_weight` read as 1/σ² ([`PATTERN_WEIGHT_SCALES_AS_ESD`](diagnostics-files.md#pattern_weight_scales_as_esd) warns when it looks like esds), else Poisson; a point the file marks as unused is excluded ([`PATTERN_ZERO_WEIGHT_EXCLUDED`](diagnostics-files.md#pattern_zero_weight_excluded)) |
 | GSAS raw powder data | `gsas` | `.fxye`, `.gsas`, `.gda`, `.xra`, `.raw` | `bank`, `nonpositive_sigma` | the third column of an `FXYE` record or the second of an `ESD` record; Poisson for `STD` |
 | FIT2D or pyFAI integrated pattern | `chi` | `.chi` | `nonpositive_sigma` | the third column where written, else Poisson |
 | PSI HRPT or DMC counts and σ, FullProf `Ins = 8` | `fullprof_ins8` | `.dat` | `nonpositive_sigma` | the file's σ block |
@@ -75,7 +75,6 @@ The two peak-list refusals and the total-scattering refusal come next, then the 
 | Unrecognised binary `.raw` | `raw_unclaimed` | `.raw` | six vendors write `.raw`, and this file matched none of the readers |
 
 A file misnamed `.dif`, `.pks` or `.udi` that reads as a plain profile still reaches the ASCII reader.
-A `.pks` or `.udi` read that way whose positions are not evenly spaced is reported as a possible peak list, [`PATTERN_MAY_BE_PEAK_LIST`](diagnostics-files.md#pattern_may_be_peak_list).
 A 2θ scan that only carries a `.gr`, `.sq` or `.fq` suffix opens under any other name.
 `capabilities()` lists the formats in the order they are tried:
 
@@ -147,7 +146,7 @@ A deviation that makes the measurement ambiguous is refused.
 | a repeated 2θ with the same intensity | drops the repeat, [`PATTERN_DUPLICATE_POINTS`](diagnostics-files.md#pattern_duplicate_points) |
 | a repeated 2θ with a different intensity | refuses, naming the 2θ |
 | a 2θ column that is not monotonic | refuses, and names `scan=` where the format has it |
-| a step that changes along the scan | reads it unchanged; in a `.pks` or `.udi` file, reports [`PATTERN_MAY_BE_PEAK_LIST`](diagnostics-files.md#pattern_may_be_peak_list) |
+| a step that changes along the scan | reads it unchanged |
 | an axis at or below 0° | reads it, [`PATTERN_X_AXIS_IMPLAUSIBLE`](diagnostics-files.md#pattern_x_axis_implausible) |
 | an axis past 180° | refuses, naming the file, the reader and the range |
 | fewer points than its header declares (GSAS, `.uxd`, `.chi`, pdCIF) | reads the points that are there, [`PATTERN_FEWER_POINTS_THAN_DECLARED`](diagnostics-files.md#pattern_fewer_points_than_declared) |

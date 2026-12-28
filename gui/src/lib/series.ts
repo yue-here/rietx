@@ -79,6 +79,8 @@ export interface SeriesSetup {
   /** the project's protocol every member is fitted under; the 2θ limits and
    *  excluded regions are quoted from the project (gui/CLAUDE.md § Series) */
   protocol: { mode: string; plan: string | null; n_stages: number;
+              /** the plan as the run's Python call passes it */
+              plan_arg?: string;
               limits?: [number, number] | null; excluded_regions?: [number, number][] };
   has_x: boolean;
   sigma_mixed: boolean;

@@ -344,6 +344,7 @@ It rings a point refitted from the starting models, crosses a `SEQUENTIAL_UNRECO
 
 `prepare` may add or remove a phase or an atom.
 Every path reads the phase numbers of the structure you gave and names an atom by its label, so a trajectory follows one atom.
+[Example](../guides/series.md#say-which-patterns-a-phase-exists-in).
 A repeated phase name, or atom label within a phase, raises `ValueError`.
 
 ### Paths to plot
@@ -351,12 +352,11 @@ A repeated phase name, or atom label within a phase, raises `ValueError`.
 `SeriesResult.paths` lists every parameter path present anywhere in the series, in first-seen order.
 `varied_only=True` drops the tied paths.
 The default keeps them, because a hexagonal `cell.b` is not free but is as measured as `cell.a`.
-On the round-robin series that is 49 paths, 41 of them varied.
 
 `SeriesResult.moved_paths` returns at most `n` display paths (default 6), largest movement first.
-Movement is a path's peak-to-peak spread divided by the median of its own esds, so a cell edge does not outrank a weight fraction for being larger in its units.
+Movement is a path's peak-to-peak spread divided by the median of its own esds.
 Only paths that moved at least `min_sigma` esds (default 3) are returned.
-The list goes straight to `SeriesResult.plot`:
+`SeriesResult.plot` takes the list:
 
 <!-- api-doc: no-exec — it reads a series the reader has fitted -->
 ```python
@@ -376,8 +376,9 @@ Both are `None` in a document written before they existed, and `moved_paths` the
 
 `SeriesResult.to_table` returns `(header, rows)` in wide form, one row per pattern attempted with a value and an esd per parameter.
 `SeriesResult.write_csv` writes it, with a tab delimiter for a `.tsv` or `.tab` suffix and a comma otherwise.
-The columns are `index`, `label`, the axis, `status`, `rung`, `rwp` and `gof`, then each path followed by its `_esd` column.
+The columns are `index`, `label`, the axis, `status`, `rung`, `rwp`, `gof` and `carried`, then each path followed by its `_esd` column.
 `rung` travels beside `status`, because a point refitted from the starting models is a good fit whose start did not come from its neighbour.
+`carried` is `False` where the chain [stepped over](#quarantine) the pattern, which a `converged` blank frame can be.
 
 `paths=` takes the derived kinds too.
 `to_table(paths=["qpa.LaB6"])` exports the weight-fraction curve, and `r_bragg.` and `r_f.` export the agreement indices, all resolved by `SeriesResult.resolve_trajectory`.
@@ -496,7 +497,7 @@ These diagnostics fence that, and none of them alters a fitted value.
 
 | Code | Says |
 |---|---|
-| `SEQUENTIAL_RESEED` | the warm start was rejected and the pattern was refitted cold |
+| `SEQUENTIAL_RESEED` | the warm start was rejected and the pattern was refitted cold; not raised on a pattern the chain stepped over |
 | `SEQUENTIAL_UNRECOVERED` | the pattern's fit was rejected on every attempt; it seeded no successor and joined no median |
 | `SEQUENTIAL_PATH_CHECK_NOT_RUN` | under `direction="both"`, the comparison did not run |
 | `SEQUENTIAL_PATH_CHECK_INCOMPLETE` | under `direction="both"`, the comparison ran on fewer patterns or paths than the series has |
@@ -515,8 +516,8 @@ One `BOUND_HIT` is a pattern that hit a bound, while a `BOUND_HIT` in most patte
 `SeriesCodeCount.code` and `SeriesCodeCount.path` name the pair, and `path` is `None` for a code that named no parameter.
 A code that names a position in its own pattern, a 2θ span or a line of the file, also has `path` `None`: the positions usually differ from file to file, so they stay on each entry's diagnostic. `rietx.sequential.PLACED_IN_ITS_PATTERN` lists those codes.
 `SeriesCodeCount.count` is the patterns it fired on, `SeriesCodeCount.n_patterns` the patterns in the series, and `SeriesCodeCount.level` the worst level among them.
-The summary prints three codes in its trajectory block, the worst level first and the largest count within a level, each with its first path and the number of its other paths, and the entries still carry every occurrence.
-No count is called persistent, and no diagnostic fires on one.
+`SeriesCodeCount.labels` lists those patterns' labels, `None` in an older document.
+The summary prints three codes in its trajectory block, the worst level first and the largest count within a level, each with its first path and the number of its other paths.
 A code about how a pattern was measured, listed in `rietx.sequential.NOT_A_SERIES_FINDING`, is never counted.
 
 ### Steps between patterns

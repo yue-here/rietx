@@ -1454,9 +1454,10 @@ def test_an_instrument_preset_supplies_the_wavelengths_it_is_not_given(blank):
         instrument_from_preset({"preset": "bragg_brentano", "radiation": "UnobtaniumKa"})
     with pytest.raises(ValueError, match="does not take"):
         instrument_from_preset({"preset": "debye_scherrer", "wavelength": 1.0,
-                                "radiation": "CuKa"})
-    with pytest.raises(ValueError, match="needs a wavelength"):
-        instrument_from_preset({"preset": "debye_scherrer"})
+                                "ka2_ratio": 0.5})
+    for both_or_neither in ({}, {"wavelength": 1.0, "radiation": "CuKa"}):
+        with pytest.raises(ValueError, match="takes one of wavelength= .* and radiation="):
+            instrument_from_preset({"preset": "debye_scherrer", **both_or_neither})
     with pytest.raises(ValueError, match="unknown instrument preset"):
         instrument_from_preset({"preset": "neutron_tof"})
 
@@ -1479,10 +1480,9 @@ def test_every_instrument_preset_argument_is_the_constructors_own():
     from rietx.gui.imports import INSTRUMENT_PRESETS
     from rietx.schemas.instrument import Instrument
 
-    # A capillary on a tube (WP-2358 R3) needs the form to ask for a wavelength
-    # or an anode, a layout the maintainer has not seen.  Until then the form
-    # builds the synchrotron half only.
-    not_offered = {"debye_scherrer": {"radiation", "ka2_ratio"}}
+    # The capillary form gained its radiation list and nothing else (the
+    # maintainer, 2026-12-28, WP-2369), so its doublet keeps the usual ratio.
+    not_offered = {"debye_scherrer": {"ka2_ratio"}}
     for name, declared in INSTRUMENT_PRESETS.items():
         signature = inspect.signature(getattr(Instrument, name))
         expected = tuple(p for p in signature.parameters if p != "cls")
@@ -1494,7 +1494,7 @@ def test_every_instrument_preset_argument_is_the_constructors_own():
                       indent=2) + "\n"
     if not fixture.is_file() or fixture.read_text(encoding="utf-8") != text:
         fixture.parent.mkdir(parents=True, exist_ok=True)
-        fixture.write_text(text, encoding="utf-8")
+        fixture.write_text(text, encoding="utf-8", newline="\n")
         raise AssertionError(
             f"{fixture.relative_to(Path(__file__).parent.parent)} was stale and "
             "has been regenerated; re-run `npm --prefix gui test` and commit it")
@@ -3430,6 +3430,11 @@ def test_result_carries_no_curves_and_the_curves_route_serves_them(fitted):
     assert status == 200
     result = payload["result"]
     assert "two_theta" not in result and "y_obs" not in result
+    # nor the P² correlation matrix, which no view reads (WP-1990); the whole
+    # document has it
+    assert "correlation" not in result["identifiability"]
+    whole = client.get("/api/result/whole")[1]
+    assert whole["identifiability"]["correlation"]["paths"]
     assert result["statistics"]["rwp"] < 0.2
     n_points = result["curves"]["n_points"]
     assert n_points == len(project.data.two_theta)
@@ -4113,7 +4118,7 @@ def test_checkout_moves_the_working_state_and_branch_names_the_fork(
                                    "notes": {"why": "lowest Rwp"}})
     assert status == 200
     assert project.history[head_before].notes == {
-        "why": "lowest Rwp", "made_by": "person", "call": head_before}
+        "why": "lowest Rwp", "made_by": "person", "call": head_before, "noted_by": "person"}
     assert client.post("/api/history/checkout", {"node_id": "n9999"})[0] == 404
 
 

@@ -34,6 +34,17 @@ def hold_at(param, value: float, *, floored: bool = False) -> list[str]:
     return moved
 
 
+def one_width_for_every_phase(size: str, strain: str) -> str:
+    """What choosing one phase's shape does to the others, and where each one's
+    own width goes. ``size`` and ``strain`` are the file's names for the 1/cosθ
+    and tanθ Lorentzian terms, which add to the instrument's."""
+    return (f". The instrument then gives every phase that one width. Choose the "
+            f"narrowest, and give a broader phase i the rest: "
+            f"structure.phases[i].lor_size.value is its {size} less the chosen "
+            f"phase's, and lor_strain.value its {strain} less the chosen "
+            f"phase's. Neither goes below 0")
+
+
 def gaussian_negative_above(u: float, v: float, w: float) -> float:
     """The 2θ (degrees) above which the Gaussian FWHM² U·tan²θ + V·tanθ + W
     is negative, ``inf`` where it stays at or above zero below 2θ = 180°.

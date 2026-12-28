@@ -48,7 +48,12 @@ rietx reports a correlation at three strengths:
 - `COVARIANCE_DIRECTION_DISCARDED`, for a combination of several parameters the data do not constrain.
   No parameter in the group has an esd.
 
+Under the first two codes, correlated pairs that share a parameter are one finding.
+It names the whole group, with the lowest and highest |ρ| between any two members.
+The zero shift, the specimen displacement and the cell often form such a group.
+
 `FitReport.identifiability` lists the strongest correlations and the combinations the data fix least well.
+`RefinementResult.identifiability.correlation.rho(path_a, path_b)` gives ρ for any one pair.
 
 ## Why a direction the data do not move has no esd
 

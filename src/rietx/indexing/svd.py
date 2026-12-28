@@ -168,8 +168,9 @@ from .engines import (
     EngineCandidate,
     EngineResult,
     SearchSpec,
+    UnitSearch,
     assign_lines,
-    dedup_candidates,
+    dedup_harvest,
     effective_shift_allowance,
     incomplete_diagnostic,
     indexes_the_search_lines,
@@ -686,6 +687,8 @@ def search_svd(peaks: PeakList, *, spec: SearchSpec | None = None,
     search_lines = search_line_order(peaks, spec)
     systems = [s for s in SYSTEM_ORDER if s in spec.systems]
     raw: list[EngineCandidate] = []
+    #: ``raw`` is exactly one in-loop dedup's output (``UnitSearch.deduped``)
+    raw_deduped = False
     incomplete: list[str] = []
     capped: list[str] = []
     stopped: list[str] = []
@@ -699,9 +702,10 @@ def search_svd(peaks: PeakList, *, spec: SearchSpec | None = None,
         if progress is not None:
             progress.start(f"svd:{system}", engine="svd", system=system)
         budget = Budget(spec.budget_seconds, cancel)
-        found, stats, complete = _search_system(
+        unit = _search_system(
             peaks, system, spec, budget, q_all, sigma, tt_all, inten, tt_max,
             search_lines, quality)
+        found, stats, complete = unit.found, unit.stats, unit.complete
         if not found and not budget.expired():
             # The retry that explains a silence, and it pays for itself only when
             # there is a silence to explain (module docstring, rule 4).  It shares
@@ -711,38 +715,44 @@ def search_svd(peaks: PeakList, *, spec: SearchSpec | None = None,
             # claim is that the per-system budgets are hard ceilings the engines
             # enforce.  So the retry runs on what the search left over, and gets
             # nothing when the search used it all — which is the right answer.
-            more, more_stats, _c = _search_system(
+            retry = _search_system(
                 peaks, system, spec, budget, q_all,
                 sigma, tt_all, inten, tt_max, search_lines, quality,
                 trim=TRIM_RETRY)
-            found = more
-            for key, value in more_stats.items():
+            found = retry.found
+            unit = unit._replace(deduped=retry.deduped)
+            for key, value in retry.stats.items():
                 stats[f"trim.{key}"] = value
+        raw_deduped = unit.deduped if not raw else raw_deduped and not found
         raw.extend(found)
         result.search_complete[system] = complete
         for key, value in stats.items():
             result.stats[f"{system}.{key}"] = value
         if not complete:
-            # the token (the run's ceiling or the caller) outranks the
-            # unit's own clock, and a unit neither stopped hit a size cap,
-            # where more time changes nothing (``incomplete_diagnostic``)
-            if cancel is not None and bool(cancel):
-                stopped.append(system)
-            elif budget.expired():
-                incomplete.append(system)
-            else:
+            # a unit nothing stopped hit a size cap, where more time changes
+            # nothing (``incomplete_diagnostic``), and the token (the run's
+            # ceiling or the caller) outranks the unit's own clock
+            if not unit.cut:
                 capped.append(system)
+            elif cancel is not None and bool(cancel):
+                stopped.append(system)
+            else:
+                incomplete.append(system)
         if progress is not None:
             progress.end(f"svd:{system}", engine="svd", system=system,
                          n_candidates=len(found), complete=complete,
                          provisional=provisional_payload(found))
 
     # the hand-off pool, not the reported cap — see ``SearchSpec.engine_pool``
+    # A unit its own clock cut while scoring hands over cells its loop never
+    # deduped, so the ranking's dedup takes the stop too, which moves no ranked
+    # cell (WP-2383)
     result.candidates = rank_candidates(raw, peaks, k_sigma=spec.k_sigma,
                                         n_unindexed=search_acceptance(
                                             peaks, search_lines, spec)[0],
                                         max_candidates=spec.engine_pool(),
-                                        q_match=sigma, cancel=cancel)
+                                        q_match=sigma, deduped=raw_deduped,
+                                        cancel=True if incomplete else cancel)
     result.stats["candidates.raw"] = float(len(raw))
     if len(result.candidates) >= spec.engine_pool():
         for system in result.systems_searched:
@@ -761,7 +771,7 @@ def search_svd(peaks: PeakList, *, spec: SearchSpec | None = None,
 def _search_system(peaks: PeakList, system: str, spec: SearchSpec,
                    budget: Budget, q_all: np.ndarray, sigma: np.ndarray,
                    tt_all: np.ndarray, inten: np.ndarray, tt_max: float,
-                   search_lines: np.ndarray, quality, *, trim: int = 0):
+                   search_lines: np.ndarray, quality, *, trim: int = 0) -> UnitSearch:
     """Coelho's Table 2 over one crystal system: the volume ladder.
 
     ``search_complete`` is **False whenever the ladder was not walked to its
@@ -790,8 +800,13 @@ def _search_system(peaks: PeakList, system: str, spec: SearchSpec,
     seen: set[tuple[int, ...]] = set()
     zes: list[float] = []
     calls = 0
+    n_deduped = -1  # candidates the last dedup left; ``found`` only grows after it
     tally: Counter = Counter()
-    complete = True
+
+    def unit(*, cut: bool = False) -> UnitSearch:
+        # the ladder has no size cap, so only a cut leaves it unfinished
+        return UnitSearch(found, _stats(calls, budget, zes, tally), not cut,
+                          cut=cut, deduped=len(found) == n_deduped)
 
     # analogue priors seed the starting basin (WP-1045): each prior metric of
     # this system is one deliberate Table-1 start per centring, run BEFORE the
@@ -803,7 +818,7 @@ def _search_system(peaks: PeakList, system: str, spec: SearchSpec,
     for centring in spec.search_centrings(system):
         for af_p in prior_seed_afs(spec, system, centring):
             if budget.expired():
-                return found, _stats(calls, budget, zes, tally), False
+                return unit(cut=True)
             out = svd_trial(_project(af_p, basis), q_search, tt_search,
                             i_search, basis, centring, peaks.wavelength,
                             sigma=sig_search, trim=trim)
@@ -832,7 +847,7 @@ def _search_system(peaks: PeakList, system: str, spec: SearchSpec,
         best_af, best_score = None, -np.inf
         while v1 <= v_hi:
             if budget.expired():
-                return found, _stats(calls, budget, zes, tally), False
+                return unit(cut=True)
             for _ in range(n1):
                 af0 = _project(scale_to_volume(
                     _random_af(system, rng, spec.min_d_axis, spec.max_d_axis),
@@ -852,8 +867,12 @@ def _search_system(peaks: PeakList, system: str, spec: SearchSpec,
                 if score > best_score:
                     best_af, best_score = out.af, score
             for _ in range(n2 - 1):
-                if best_af is None or budget.expired():
+                if best_af is None:
                     break
+                # returned, not broken out of: on the last rung nothing after
+                # it reads the budget, and the unit would claim a whole ladder
+                if budget.expired():
+                    return unit(cut=True)
                 theta = np.linalg.lstsq(basis.T, best_af, rcond=None)[0]
                 for k in range(n1):
                     # Coelho Table 2 step (ii): R uniform on
@@ -877,8 +896,11 @@ def _search_system(peaks: PeakList, system: str, spec: SearchSpec,
                         zes.append(out.ze)
             v1 *= VOLUME_LADDER_RATIO
         if len(found) > 2000:
-            found = dedup_candidates(found)
-    return found, _stats(calls, budget, zes, tally), complete
+            found, cut = dedup_harvest(found, spec, budget)
+            n_deduped = len(found)
+            if cut:
+                return unit(cut=True)
+    return unit()
 
 
 def _stats(calls: int, budget: Budget, zes: list[float],
