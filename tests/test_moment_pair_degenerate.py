@@ -31,7 +31,7 @@ import pytest
 
 import rietx as rx
 from rietx.report.magnetic import _pair_degenerate_moments, moment_pair_diagnostics
-from rietx.report.schemas import MOMENT_PAIR_RHO_MIN, MomentEvidence
+from rietx.report.schemas import MomentEvidence
 from rietx.schemas.common import Parameter
 from rietx.schemas.results import CorrelationPair
 from rietx.schemas.structure import Atom, Cell, MagneticSymmetry, Moment, Phase
@@ -126,12 +126,10 @@ def test_two_starting_splits_report_the_same_moment_per_position(degenerate_patt
     for ref, result, tag in ((ref_a, result_a, "a"), (ref_b, result_b, "b")):
         assert result.status == "converged", (tag, result.status)
         assert result.identifiability is not None, tag
-        rhos = {frozenset([c.path_a, c.path_b]): c.rho
-               for c in result.identifiability.top_correlations}
         pair_key = frozenset(["phases.0.atoms.Mn1.moment.dof0",
                               "phases.0.atoms.Mn2.moment.dof0"])
-        assert pair_key in rhos, (tag, rhos)
-        assert abs(rhos[pair_key]) >= MOMENT_PAIR_RHO_MIN, (tag, rhos[pair_key])
+        # neither modulus has an esd, so the result quotes no ρ for the pair (#1075)
+        assert result.identifiability.correlation.rho(*sorted(pair_key)) is None, tag
 
     from rietx.params.vector import ParameterTable
     from rietx.report.magnetic import analyse_moments
@@ -235,6 +233,45 @@ def test_a_collinear_cosited_pair_from_equal_starts_is_never_quadrature_paired(
     combined_sigma = math.hypot(equal.cosited_magnitude_esd,
                                 lopsided.cosited_magnitude_esd)
     assert abs(equal.cosited_magnitude - lopsided.cosited_magnitude) <= combined_sigma
+
+
+def cube_pair_phase(m1: float, m2: float, name="pair") -> Phase:
+    """Two *distinct* Mn sites on a cube, moments along x and y.  (h, k, l) and
+    (−h, k, l) share a line, so the cross term cancels and the powder measures
+    m1² + m2² alone: the exact pair of the quadrature fold, not co-sited."""
+    phase = degenerate_pair_phase(m1, m2)
+    phase.atoms[0].z.value, phase.atoms[1].z.value = 0.0, 0.5
+    phase.name = name
+    return phase
+
+
+def test_a_distinct_pair_with_no_esd_is_found_from_the_covariance():
+    """#1075: the result quotes no ρ for two moduli the solve could not separate,
+    and the report still folds them, through the live covariance.  Without it
+    (a result read back from its file) nothing is folded, as before."""
+    from rietx.params.vector import ParameterTable
+    from rietx.report.magnetic import analyse_moments
+
+    data = simulate(cube_pair_phase(TRUE_M1, TRUE_M2), neutron())
+    ref = rx.Refinement(rx.Structure(phases=[cube_pair_phase(1.75, 1.75)]), neutron())
+    result = ref.fit(data, plan=PLAN)
+    a, b = (f"phases.0.atoms.{x}.moment.dof0" for x in ("Mn1", "Mn2"))
+    assert result.parameter(a).stderr is None is result.parameter(b).stderr
+    assert result.identifiability.correlation.rho(a, b) is None
+    assert not any({c.path_a, c.path_b} & {a, b}
+                   for c in result.identifiability.top_correlations)
+
+    rows = [r for r in ref.report().magnetic if r.paired_with]
+    assert [r.path for r in rows] == [a, b]
+    assert rows[0].paired_magnitude == pytest.approx(
+        TRUE_QUADRATURE, abs=3 * rows[0].paired_magnitude_esd)
+    # the note quotes no ρ the result withholds
+    assert "have no esd of their own" in rows[0].note and "rho=" not in rows[0].note
+
+    table = ParameterTable(ref.structure, ref.instrument)
+    bare = analyse_moments(ref._model, table.decode(table.x0()), ref.structure,
+                           correlations=result.identifiability.top_correlations)
+    assert len(bare) == 2 and not any(r.paired_with for r in bare)
 
 
 def test_pair_degenerate_moments_quadrature_and_esd_are_correct():

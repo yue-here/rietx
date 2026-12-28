@@ -383,9 +383,9 @@ def test_a_blocked_inverse_over_some_rows_is_that_block_of_the_whole():
                                atol=1e-10)
 
 
-def test_a_parameter_with_no_esd_has_no_correlation_unless_a_moment_is_in_the_pair():
-    """What the result quotes.  The guards' matrix keeps the number, and so does
-    a pair of moments, which the magnetic evidence finds by its row."""
+def test_a_parameter_with_no_esd_has_no_correlation_a_moment_included():
+    """What the result quotes.  The guards' matrix keeps the number, and the
+    magnetic report finds a pair of moments through the live covariance (#1075)."""
     from types import SimpleNamespace
 
     from rietx.strategy.staged import quoted_correlation
@@ -397,5 +397,6 @@ def test_a_parameter_with_no_esd_has_no_correlation_unless_a_moment_is_in_the_pa
         corr, SimpleNamespace(stderr_internal=np.array([np.inf] * 4 + [1.0])), free)
     assert np.isnan(out[0, 1]) and np.isnan(out[1, 0]) and out[0, 0] == 1.0
     assert np.isnan(out[0, 4]) and np.isnan(out[4, 1])
-    assert out[2, 3] == out[0, 2] == out[2, 4] == 0.5
+    assert np.isnan(out[2, 3]) and np.isnan(out[0, 2]) and np.isnan(out[2, 4])
+    assert (np.diag(out) == 1.0).all()
     assert corr[0, 1] == 0.5
