@@ -65,7 +65,9 @@ _U_ORDER = {"11": 0, "22": 1, "33": 2, "12": 3, "13": 4, "23": 5}
 _DISPLACEMENT_GLOBS = ["phases.*.atoms.*.biso", "phases.*.atoms.*.adp.*"]
 #: What a preset's cell stage frees: the cell, and the free components of a
 #: modulated phase's q (WP-2420), which place the satellites as the cell places
-#: the main reflections.  The second glob matches nothing on any other phase.
+#: the main reflections.  ``vary=False`` holds either.  The second glob matches
+#: nothing on any other phase.  *(Yue, 2026-12-27, on PR #2528: the presets free
+#: q with the cell.)*
 _CELL_GLOBS = ("phases.*.cell.*", Q_GLOB)
 
 

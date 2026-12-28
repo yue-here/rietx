@@ -125,9 +125,13 @@ def conflict(structure: Structure, mode: str) -> str | None:
                 "would refine again; keep the mode 'rietveld'")
     marked = [ph.name for ph in structure.phases if ph.intensities == "pawley"]
     if marked and mode == "lebail":
+        # a phase with a modulation has no Rietveld to be switched to (WP-2420)
+        way_out = ("" if any(ph.modulation is not None for ph in structure.phases
+                             if ph.intensities == "pawley")
+                   else ", or switch it to Rietveld first")
         return (f"Le Bail and Pawley do not mix in one fit, and {', '.join(map(repr, marked))} "
                 "is set to Pawley; keep the mode 'rietveld', which fits it by "
-                "Pawley, or switch it to Rietveld first")
+                f"Pawley{way_out}")
     return modulation_conflict(structure, mode)
 
 

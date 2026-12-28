@@ -154,7 +154,7 @@ def test_a_component_that_contradicts_the_line_is_refused_naming_both(line, give
 @pytest.mark.parametrize("fraction", ["1/3", "2/3", "1/6", "5/6", "1/12"])
 def test_five_typed_decimals_are_read_as_the_lines_fraction(fraction):
     """0.33333 typed for 1/3 is no contradiction, and the fit uses the fraction.
-    0.3333 is one: LINE_COMPONENT_TOL sits between the two misses, 3 times from each."""
+    0.3333 is one: LINE_COMPONENT_TOL sits between the two misses."""
     exact = float(Fraction(fraction))
 
     def vector(typed):
@@ -168,19 +168,23 @@ def test_five_typed_decimals_are_read_as_the_lines_fraction(fraction):
     with pytest.raises(ValidationError, match=f"at exactly {fraction}"):
         vector(round(exact, 4))
     misses = [abs(exact - round(exact, n)) for n in (5, 4)]
-    assert 2.9 * misses[0] < LINE_COMPONENT_TOL < misses[1] / 2.9
+    assert 6 * misses[0] < LINE_COMPONENT_TOL < misses[1] / 1.6
 
 
-@pytest.mark.parametrize("line, factor, decimals, refused", [
-    ("(1/3-α,α,0)", -1.0, 5, False),
-    ("(α,2α,0)", 2.0, 6, False),
-    ("(α,2α,0)", 2.0, 4, True),
+@pytest.mark.parametrize("line, const, factor, decimals, refused", [
+    ("(1/3+α,α,0)", -1 / 3, 1.0, 5, False),
+    ("(α,2α,0)", 0.0, 2.0, 5, False),
+    ("(α,1/3-2α,0)", 1 / 3, -2.0, 5, False),
+    ("(α,1/3+3α,0)", 1 / 3, 3.0, 5, False),
+    # a pair misses by exactly 2e-5 here, so a tolerance of 2e-5 leaves it to round-off
+    ("(α,4α,0)", 0.0, 4.0, 5, False),
+    ("(α,2α,0)", 0.0, 2.0, 4, True),
 ])
-def test_a_rounded_tied_component_is_read_or_refused_by_name(line, factor, decimals, refused):
-    """Both components of one q, each rounded.  At a factor of 2 and five decimals a pair
-    can miss by the tolerance itself, so round-off decides there: the audit row says so."""
-    const = 1 / 3 if factor < 0 else 0.0
-    free, tied = ("qy", "qx") if factor < 0 else ("qx", "qy")
+def test_a_rounded_tied_component_is_read_or_refused_by_name(line, const, factor, decimals,
+                                                             refused):
+    """Both components of one q, each rounded: five decimals always pass up to a factor of
+    3, whose worst miss is (3 + 1) half units of the fifth decimal, and four do not."""
+    free, tied = "qx", "qy"
     said = []
     for q in np.random.default_rng(1).uniform(0.05, 0.45, 300):
         given = {free: round(q, decimals), tied: round(const + factor * q, decimals)}
@@ -808,6 +812,22 @@ def _gui_refusal(call, code=None):
         call()
     if code is not None:
         assert caught.value.code == code
+
+
+def test_le_bail_beside_pawley_offers_rietveld_only_to_a_phase_that_can_take_it():
+    """A modulated phase cannot be switched to Rietveld, so nothing says to."""
+    from rietx.gui.method import conflict
+
+    def refusal(*phases):
+        marked = [ph.model_copy(update={"name": f"P{i}", "intensities": "pawley"})
+                  for i, ph in enumerate(phases)]
+        return conflict(rx.Structure(phases=marked), "lebail")
+
+    plain, modulated = _phase(), _phase(_mod())
+    assert refusal(plain).endswith("fits it by Pawley, or switch it to Rietveld first")
+    for phases in ((modulated,), (plain, modulated)):
+        text = refusal(*phases)
+        assert "do not mix" in text and text.endswith("fits it by Pawley")
 
 
 @pytest.mark.parametrize("mode", ["rietveld", "lebail"])

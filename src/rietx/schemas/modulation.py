@@ -52,14 +52,15 @@ Q_GLOB = "phases.*.modulation.vectors.*.q*"
 #: Furthest a stored component of q may be, in reciprocal lattice units, from
 #: the value its line gives it, before the vector is refused.  The component is
 #: built from the line and never read, so this decides which typed decimals are
-#: the line's fraction: 0.33333 is 1/3 and 0.3333 is not.  For thirds and
-#: sixths any value from 3.4e-6 to 3.3e-5 decides the same.  A component given
-#: this far off moves its satellites by at most λ·m·1e-5·a*/cos θ in 2θ.
-#: *(Chosen: WP-2420, 2026-12-27 — five typed decimals of a third are enough and
-#: four are not.  A component tied by a factor of 2 can miss by one unit of the
-#: fifth decimal, which is this value, and is then refused or read by round-off;
-#: six decimals always pass.)*
-LINE_COMPONENT_TOL = 1e-5
+#: the line's fraction: 0.33333 is 1/3 and 0.3333 is not.  Two components
+#: rounded to five decimals can miss a tie of factor n by (n + 1) · 0.5e-5, so
+#: 2e-5 passes every such pair up to a factor of 3.  The value is a hair above
+#: it, because a miss can be exactly 2e-5 and round-off would then decide.  A
+#: component given this far off moves its satellites by at most
+#: λ·m·2e-5·a*/cos θ in 2θ.
+#: *(Chosen: WP-2420, 2026-12-28 — five typed decimals are enough and four of a
+#: third are not.)*
+LINE_COMPONENT_TOL = 2.001e-5
 
 
 @dataclass(frozen=True)

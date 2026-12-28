@@ -50,7 +50,7 @@ the seam and the allowed waves. #1452 asked for this rung.
   `(1/2,0,γ)`), and the parameter table treats them as it treats the edges of a cell. An exact
   component is read from the line's fraction, never from the stored float. A tied or an exact
   one may be left out, and one that disagrees with the line by more than `LINE_COMPONENT_TOL`
-  (1e-5 reciprocal lattice units) is refused.
+  (2e-5 reciprocal lattice units) is refused.
 - `Modulation.satellite_orders` declares the orders |m| that get Pawley rows. It is a choice
   of reflections and not a term of a wave. It comes from this step's row of the 2026-12-17
   table ("the vectors, the declared harmonics, λ refined"), and has no default because the
@@ -70,7 +70,8 @@ uniform slack, because q moves a satellite by its own order and direction.
 
 Every preset's cell stage frees q unless its `vary` is `False`, and a `fit()` that names no plan
 frees it only where `vary` is `True` (WP-2341). That is the convention for a cell edge (Rule 5)
-and rietx's own choice, tier 3. A refiner can be named who would not: one with q known from a
+and rietx's own choice, tier 3, decided by Yue on 2026-12-27
+([PR #2528](https://github.com/yue-here/rietx/pull/2528#issuecomment-8128577482)). A refiner can be named who would not: one with q known from a
 single crystal and a laboratory pattern with few weak satellites. `vary=False` or
 `Refinement.hold` serves that case, the manual says so, and `StageResult.freed` records what was
 freed.
@@ -150,6 +151,22 @@ with the cell, and every fixture that declares no modulation is bit-identical.
 - Werhahn et al. (2026), *Nat. Commun.* **17**, 11331 (Ca₂CoN₂, the q at 5 K).
 
 ## Handover log
+
+- **2026-12-28** — Two components of q typed to five decimals are now read as the line's on every
+  line up to a factor of 3, and the manual says when to hold q (PR #2528).
+
+  *Decided.* Yue: the presets free q with the cell, and `vary=False` holds it (2026-12-27).
+  `LINE_COMPONENT_TOL` goes from 1e-5 to 2e-5, as the third review of the PR asked: two numbers
+  rounded to five decimals can miss a tie of factor n by (n + 1) × 0.5e-5, which is 2e-5 at 3. The
+  constant is 2.001e-5, because a miss can be 2e-5 itself and floating point would then decide.
+
+  *Measured.* 20 000 random q on each of sixteen lines, each component between 0.05 and 0.45 and
+  rounded to five decimals. At 1e-5, 29 % of the pairs on `(α,2α,0)` and 40 % on `(α,3α,0)` were
+  refused. At 2.001e-5 none is, on fifteen lines of factor 1 to 5. At exactly 2e-5, 15 % on
+  `(α,4α,0)` were. The one line that still refuses a rounded pair is `(α,1/3+4α,0)`, 4 % of them.
+
+  *Also.* The refusal of Le Bail beside a Pawley phase no longer says to switch a modulated phase to
+  Rietveld, which it cannot do. `main` is merged at `99e72a6c5f`, and the GUI is rebuilt.
 
 - **2026-12-27** — The GUI now refuses a fit of a modulated phase before the run starts, and
   draws no curve that lacks its satellites (PR #2528).
