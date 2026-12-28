@@ -134,6 +134,9 @@ disagree.
     absent (a cancelled run, a held phase, a bound, Pawley) already have their tests in `test_step_covariance.py`.
   - **Python.** `Refinement.checkout` computes nothing, and `report`, `geometry` and the writers compute the step's
     answer when they are called (PR #2615), so a script pays only where it reads one.
+  - **Gates**, Windows 11, Python 3.12, `[dev]` with playwright, `-n 3`, fast selection: the agent browser, agent modes,
+    step covariance, audit, docs, reference, manual and portability files, 268 passed, 1 skipped. Ruff clean, and the
+    printout is unchanged. Not run: the whole suite.
 
 - **2026-12-25, a step keeps the two findings on a moment** — on branch `magnetic-notes-1225`, from the fifteenth
   stack (ghostshift runner, unattended). No PR yet: the shift lead merges it.
