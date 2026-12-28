@@ -571,16 +571,16 @@ class CorrelationMatrix(Base):
 
     ``None`` is a pair the data does not determine: one parameter lies on a
     direction the data does not resolve, or moves no channel, and the other
-    does not.  Four cases keep a number that is no measurement.  Two parameters
-    of the same unresolved direction keep the solver's ρ, near ±1 or, where the
+    does not.  A parameter whose esd is withheld for another reason has
+    ``None`` against every other one: a cell parameter that the last stage put
+    back after its final solve (``StageResult.cell_reset``), and a Stephens
+    coefficient whose esd is absent because a floor sets it
+    (``STEPHENS_ESD_UNAVAILABLE``).  A cell parameter put back and held for a
+    second solve has no row.  Two cases keep a number that is no measurement.
+    Two parameters of the same unresolved direction keep the solver's ρ, near ±1 or, where the
     covariance discarded the direction and their esds are ``None``, any value.
     A Pawley fit's matrix is the solver's own, not resolved, so a ρ against
-    such a direction is set by rounding there.  A cell parameter that the last
-    stage put back after its final solve (``StageResult.cell_reset``) has no
-    esd, and its ρ is that of the value where the solve stopped; one held for a
-    second solve has no row.  A Stephens coefficient whose esd is absent because
-    a floor sets it (``STEPHENS_ESD_UNAVAILABLE``) keeps a ρ that rests on the
-    same floor.
+    such a direction is set by rounding there.
 
     ρ rather than the covariance, because it is unitless and χ²_red and the
     Bérar-Lelann factor cancel in it.  It is carried on the result only,
@@ -785,8 +785,9 @@ class Identifiability(Base):
     soft_modes: list[SoftMode] = Field(default_factory=list)
     exchangeability: list[ExchangeRow] = Field(default_factory=list)
     #: The whole matrix ``top_correlations`` is cut from (WP-1990).  ``None``
-    #: where it was not measured: fewer than two free parameters, no
-    #: correlation formed.  A joint multi-pattern fit carries the joint
+    #: where it was not measured: fewer than two free parameters, a covariance
+    #: that could not be computed, or a history step whose esds could not be
+    #: computed again.  A joint multi-pattern fit carries the joint
     #: solve's matrix, over the joint free paths, resolved as a single fit's
     #: is; :meth:`RefinementResult.for_pattern` hands each view its own
     #: block, unscoped.  Export it with

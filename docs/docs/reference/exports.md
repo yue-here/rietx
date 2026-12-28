@@ -29,7 +29,7 @@ Both work on a base install.
 `Identifiability.top_correlations` is cut from it ([Identifiability](result.md#identifiability)).
 The [`HIGH_CORRELATION`](diagnostics-refinement.md#high_correlation) check reads it too, and keeps the worst ρ of any stage that flagged the same parameters, so its value can be above the matrix's.
 A finding over three or more parameters gives only its range of |ρ|, and the matrix holds each pair's.
-It is `None` where no correlation was formed: fewer than two free parameters, a covariance that could not be computed, or a result from `rietx.replay`.
+It is `None` where no correlation was formed: fewer than two free parameters, a covariance that could not be computed, a history step whose esds could not be computed again, a result from `rietx.replay`, or a result stored before the matrix was kept.
 
 | Name | Is |
 |---|---|
@@ -41,13 +41,14 @@ It is `None` where no correlation was formed: fewer than two free parameters, a 
 
 A pair the data does not determine is `None` in `lower` and from `rho`, NaN in the array and an empty cell in the table, never a zero.
 One of its parameters lies on a direction the data does not resolve, or moves no channel, and the other does not.
+A parameter whose esd is withheld for another reason has no ρ with any other one.
+That is a cell parameter that the last stage put back after its final solve (`StageResult.cell_reset`), or a Stephens strain coefficient whose esd is missing because an internal floor sets it (`STEPHENS_ESD_UNAVAILABLE`).
+A cell parameter put back and held for a second solve has no row.
 The diagonal is 1.
 
-Four cases keep a number that is not a measurement.
+Two cases keep a number that is not a measurement.
 Two parameters of the same unresolved direction keep the solver's ρ, which is near ±1, or any value where their esds are `None`.
 A Pawley fit's matrix is the solver's own, so a ρ against an unresolved direction is set by rounding there.
-A cell parameter that the last stage put back after its final solve (`StageResult.cell_reset`) has no esd, and its ρ is that of the value where the solve stopped, not of the one returned. One put back and held for a second solve has no row.
-A Stephens strain coefficient whose esd is missing because an internal floor sets it (`STEPHENS_ESD_UNAVAILABLE`) keeps a ρ that rests on the same floor.
 
 The matrix is on the result only: a history node does not carry it, because 300 parameters make 45 150 numbers.
 Its size grows with the square of the parameter count: over 1000 parameters it takes a few tenths of a second to build and adds about 10 MB to the result's JSON (random numbers, macOS arm64), which a joint fit of some hundred patterns reaches.
