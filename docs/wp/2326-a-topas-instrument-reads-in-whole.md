@@ -72,7 +72,7 @@ once measured.
 
 - [ ] Item 1: the zero-cycle pair from TOPAS, committed as fixtures with their inputs; then
       repair-and-record or keep the refusal, with the measurement in the message.
-- [ ] Item 2: the zero-cycle run with Rp ≠ Rs; read `Radius(a, b)` by the measured order.
+- [x] Item 2: read `Radius(a, b)` by the measured order (issue #1650, 2026-12-25): b is Rs.
 - [ ] Item 3: the source from the file's emission lines and `LP_Factor`, against the
       writer's measured mapping, with a round trip through the writer.
 - [ ] Tests; the fast count moves by exactly the tests added.

@@ -347,9 +347,11 @@ The Technical Reference prints the signature as `(u, uv, v, vv, w, wv, x, xv, y,
 Taken by position, that order does not reproduce what TOPAS computes, so it is not used here.
 In the reference's formula the tanθ Lorentzian term is X and the 1/cosθ one is Y, the opposite of this package's letters for the same physics.
 
-The secondary radius is the `Rs` keyword, or a `Radius(r)` call.
+The secondary radius is the `Rs` keyword, a `Radius(r)` call, or the second value of a `Radius(rp, rs)` call.
 It is the radius the reference divides a specimen displacement by, so it becomes `geometry.goniometer_radius_mm`.
-That reading is a hypothesis taken from the Technical Reference's text: both TOPAS runs behind the six values state `Rp` and `Rs` equal, so they cannot tell the two radii apart, and no run has measured it with `Rs` different from `Rp`.
+Both were measured in TOPAS 6 on a specimen displaced by 0.1 mm: the peak shifts gave 200 mm for `Radius(100, 200)` and for `Rp 100 Rs 200`, and 100 mm with the values exchanged ([issue #1650](https://github.com/yue-here/rietx/issues/1650)).
+A file that states no `Rs` leaves the instrument's own radius in place.
+Set it to your goniometer's: that TOPAS installation used 173 mm there, where the Technical Reference says 217.5.
 `radius_mm=` states the radius instead of reading it.
 
 A file with several datasets can state a profile and a radius for each, and an instrument describes one pattern.
@@ -367,7 +369,7 @@ Put the difference of a broader one on that phase of the structure: value 6 in `
 - a negative X, which the profile also bounds at zero. What TOPAS does with a negative X has not been measured;
 - a Gaussian variance U·tan²θ + V·tanθ + W that turns negative inside the range the dataset fits, from its `start_X` to its `finish_X`, or anywhere below 2θ = 180° where it states neither (a coefficient that is zero to rounding does not count), for the reason given for W, the message giving the angle, and a Lorentzian width X/cosθ + Y·tanθ that does;
 - with neither `dataset=` nor `phase=`, a file where only some datasets or phases state the call, or only some datasets state a radius, since no dataset or phase of the file then states the instrument that would come back;
-- unless `radius_mm=` is passed: two different secondary radii, an `Rs` or a `Radius(…)` whose value does not resolve to a number, a radius that is not positive, or a `Radius(a, b)` with two different values, whose argument order has not been measured.
+- unless `radius_mm=` is passed: two different secondary radii, an `Rs` or a `Radius(…)` whose value does not resolve to a number, or a radius that is not positive.
 
 ## A FullProf profile
 

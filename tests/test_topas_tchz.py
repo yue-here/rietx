@@ -206,8 +206,10 @@ def test_the_secondary_radius_is_read(tmp_path):
 
 @pytest.mark.parametrize("cards, match", [
     ("Rs 200\n  Radius(217.5)", "secondary radius two ways"),
-    ("Radius(217.5, 200)", "not read as one secondary radius"),
-    ("Radius(rr)", "not read as one secondary radius"),
+    ("Rs 217.5\n  Radius(217.5, 200)", "secondary radius two ways"),
+    ("Radius(rr)", "gives no secondary radius"),
+    ("Radius(217.5, rr)", "gives no secondary radius"),
+    ("Radius(1, 2, 3)", "gives no secondary radius"),
     ("Rs -5", "not a radius"),
     # an Rs with no value this reader can read is not "no radius stated"
     ("Rp 217.5 Rs rr", "Rs whose value does not resolve"),
@@ -224,6 +226,12 @@ def test_a_radius_stated_two_ways_or_not_a_radius_is_refused(tmp_path, cards, ma
     ("Rp 217.5 Rs\n    200", [200.0]),                 # a line break is space
     ("Radius(200.)", [200.0]),
     ("Radius(2 * 100)", [200.0]),
+    # Radius(rp, rs): the second is Rs, as TOPAS 6 divides by it (issue #1650:
+    # 200.00 and 100.00 mm read off the peak shifts of these two calls)
+    ("Radius(100, 200)", [200.0]),
+    ("Radius(200, 100)", [100.0]),
+    ("Rs 200\n  Radius(217.5, 200)", [200.0, 200.0]),
+    ("Radius(= nowhere;, 200)", [200.0]),               # as `Rp` unread beside `Rs`
     # an equation using Rs, with a term after it, states nothing
     ("Rs 200\n  th2_offset = -2*Rad*(0.05)*Cos(Th)/Rs -0.002;", [200.0]),
 ])
@@ -530,7 +538,30 @@ def test_a_phase_that_names_no_phase_is_refused(tmp_path):
     assert inst.profile.u.value == pytest.approx(0.034)
 
 
-@pytest.mark.parametrize("cards", ["Radius(217.5, 200)", "Rs 200\n  Radius(217.5)"])
+def test_a_displacement_divides_by_the_second_radius(tmp_path):
+    """The shift of a displaced specimen is −2·s·cosθ/Rs (Technical Reference
+    § 8, the ``th2_offset`` entry), so the instrument read from
+    ``Radius(100, 200)`` shifts its peaks half as far as ``Radius(200, 100)``'s."""
+    ref, _ = case_nacl_xray()
+    shifts = []
+    for call in ("Radius(100, 200)", "Radius(200, 100)"):
+        inst = topas.to_instrument(
+            _inp(tmp_path, RUN10.replace("Rp 217.5 Rs 217.5", call)),
+            ref.fitted_instrument)
+        inst.geometry.sample_displacement.value = 0.1
+        inst.zero_shift.value = 0.0
+        rows = rx.Refinement(ref.fitted_structure, inst, history=False
+                             ).reflection_table(two_theta_limits=(20.0, 60.0))
+        shifts.append([r.two_theta for r in rows])
+        inst.geometry.sample_displacement.value = 0.0
+        rows = rx.Refinement(ref.fitted_structure, inst, history=False
+                             ).reflection_table(two_theta_limits=(20.0, 60.0))
+        shifts[-1] = np.subtract(shifts[-1], [r.two_theta for r in rows])
+    assert shifts[1] == pytest.approx(2.0 * shifts[0], rel=1e-6)
+    assert np.all(shifts[0] < 0.0)
+
+
+@pytest.mark.parametrize("cards", ["Radius(217.5, rr)", "Rs 200\n  Radius(217.5)"])
 def test_radius_mm_reads_the_profile_past_a_radius_refusal(tmp_path, cards):
     """A radius this reader refuses blocked the whole profile, and the advice
     to set the radius on the instrument could not be followed: there was no

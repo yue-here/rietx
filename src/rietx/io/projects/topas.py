@@ -623,9 +623,9 @@ class TopasModel:
     #: (§ 2.11, p. 15; the keyword ``[Rp #] [Rs #]``, p. 139, "in mm. The
     #: default is 217.5 mm") and divides a specimen displacement by it (the
     #: ``th2_offset`` entry, p. 144: ``th2_offset = -2 Rad (c) Cos(Th) / Rs;``),
-    #: which is what rietx's ``goniometer_radius_mm`` does too. That reading of
-    #: ``Rs`` is the manual's, a hypothesis: both TOPAS runs the tests measure
-    #: state ``Rp`` and ``Rs`` equal, so they cannot tell the radii apart. That field
+    #: which is what rietx's ``goniometer_radius_mm`` does too. Measured in
+    #: TOPAS 6 with ``Rp`` ≠ ``Rs`` (issue #1650, 2026-12-25): the peaks of a
+    #: displaced specimen shift by the ``Rs`` of the file. That field
     #: above is set from this list where it holds one value however often
     #: stated and positive, and is ``None`` otherwise: where it holds two
     #: values, which :func:`to_instrument` then refuses rather than picks, or
@@ -643,15 +643,11 @@ class TopasModel:
     #: Pawley and Le Bail blocks too: the names :func:`to_instrument`'s
     #: ``phase=`` accepts.
     phase_datasets: dict = field(default_factory=dict)
-    #: The ``Radius(…)`` calls not read as one radius, each as its argument
-    #: values (``None`` for one that did not resolve): a call with two
-    #: different values, or with an argument this reader could not evaluate.
+    #: The ``Radius(…)`` calls that give no secondary radius, each as its
+    #: argument values (``None`` for one that did not resolve): a call whose
+    #: last argument this reader could not evaluate, or one of more than two.
     #: An ``Rs`` statement whose value does not resolve is listed as
     #: ``("Rs",)``.
-    #: The printed signature is ``Radius(rp, rs)``, but the TCHZ macro's
-    #: printed signature turned out not to be its argument order
-    #: (:class:`TopasTCHZ`), and no TOPAS run has measured this one, so which
-    #: value is ``Rs`` is not taken from the order.
     radius_unread: list = field(default_factory=list)
     #: Why a ``TCHZ_Peak_Type`` argument, an ``Rs`` or a ``Radius(…)`` has no
     #: value (:attr:`_Symbols.unread`), for :func:`to_instrument`'s refusal.
@@ -3824,7 +3820,7 @@ def _the_beam(model: TopasModel) -> float | None:
 def _secondary_radii(unquoted: str, masked: str, symbols: dict[str, float],
                      openers: list) -> tuple[list[float], list[tuple], list]:
     """The secondary radii the file states (``TopasModel.secondary_radii``),
-    the ``Radius`` calls and ``Rs`` statements not read as one radius
+    the ``Radius`` calls and ``Rs`` statements that give none
     (``radius_unread``), and the
     dataset each radius is stated in (``secondary_radius_datasets``).
 
@@ -3832,8 +3828,13 @@ def _secondary_radii(unquoted: str, masked: str, symbols: dict[str, float],
     ends a statement rather than continuing an expression, so the ``Rs`` of
     ``… Cos(Th) / Rs - 0.002;`` is a use of the radius, not a value of it.
     The value is read with :func:`_read_tail`, the one grammar, across a line
-    break as TOPAS reads it. ``Radius(r)`` states one radius and
-    ``Radius(r, r)`` one radius twice; an argument may be an equation.
+    break as TOPAS reads it.
+
+    ``Radius(r)`` states one radius. In ``Radius(rp, rs)`` the second argument
+    is ``Rs``: the order the Technical Reference prints, measured in TOPAS 6
+    (issue #1650, 2026-12-25), where the peak shifts of a displaced specimen
+    gave 200.00 mm for ``Radius(100, 200)`` and 100.00 mm for
+    ``Radius(200, 100)``. An argument may be an equation.
     """
     radii: list[float] = []
     unread: list[tuple] = []
@@ -3855,14 +3856,13 @@ def _secondary_radii(unquoted: str, masked: str, symbols: dict[str, float],
     for m in re.finditer(r"\bRadius\s*\(", unquoted):
         args = _call_args(unquoted, m.end() - 1) or []
         values = tuple(_slot_value(a, symbols) for a in args)
-        if len(values) in (1, 2) and None not in values and len(set(values)) == 1:
-            radii.append(values[0])
+        if len(values) in (1, 2) and values[-1] is not None:
+            radii.append(values[-1])
             datasets.append(_dataset_at(openers, m.start()))
         else:
             unread.append(values)
-            if None in values:
-                symbols.unread.setdefault(
-                    "Radius", symbols.unread.get(args[values.index(None)], ""))
+            if values and values[-1] is None:
+                symbols.unread.setdefault("Radius", symbols.unread.get(args[-1], ""))
     return radii, unread, datasets
 
 
@@ -6526,10 +6526,8 @@ def to_instrument(model: TopasModel, instrument, *,
     - with no ``radius_mm``: two different secondary radii (an ``Rs`` and a
       ``Radius`` disagreeing, or two datasets' radii), a radius stated in
       some datasets and not in others (with neither ``dataset=`` nor
-      ``phase=``), a radius that is not positive, or a ``Radius(…)`` call not
-      read as one radius
-      (``TopasModel.radius_unread``: two different values, whose order no run
-      has measured, or one that does not resolve).
+      ``phase=``), a radius that is not positive, or an ``Rs`` or a
+      ``Radius(…)`` call that gives none (``TopasModel.radius_unread``).
 
     A W from 0 up to the Γ_G² clamp (``caglioti._MIN_GAMMA_G2``) is raised to
     it, as the schema raises a stored one. A value outside ``instrument``'s own
@@ -6787,10 +6785,9 @@ def _the_radius(model: TopasModel, where: str, radius_mm, in_scope,
             f"{model._unread.get('Rs', '')} {way_out}")
     if model.radius_unread:
         raise ValueError(
-            f"{where}: states Radius{tuple(model.radius_unread[0])}, which this "
-            f"reader does not read as one secondary radius: two different values, "
-            f"whose order no TOPAS run has measured, or one that does not "
-            f"resolve.{model._unread.get('Radius', '')} {way_out}")
+            f"{where}: states Radius{tuple(model.radius_unread[0])}, which gives "
+            f"no secondary radius: that is the last value of Radius(rs) or "
+            f"Radius(rp, rs).{model._unread.get('Radius', '')} {way_out}")
     if not chosen and model.secondary_radii:
         # No dataset or phase chosen: every dataset of the file is read, so a
         # dataset that states no radius beside one that does is a file whose
