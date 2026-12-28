@@ -4386,6 +4386,9 @@ class Refinement:
         #: them, and each restraint then with the paths it names: how
         #: :meth:`_settle_phases` sees a phase list changed in place (WP-2140)
         self._phases_known: list[tuple[str, Phase]] = []
+        #: a series pattern's: where the declared paths are in this structure,
+        #: past ``prepare``, and back (``twins.value_moves``)
+        self._from_declared: tuple[dict | None, dict | None] = (None, None)
         self._rows_known: list[tuple[object, list[str]]] = []
         self._note_phases()
 
@@ -5657,13 +5660,14 @@ class Refinement:
         """
         now = self.structure.phases
         at = {id(p): i for i, p in enumerate(now)}
-        fresh = {p.name: i for i, p in reversed(list(enumerate(now)))
-                 if all(p is not q for _, q in self._phases_known)}
+        known = {id(p) for _, p in self._phases_known}
+        fresh = [(i, p.name) for i, p in enumerate(now) if id(p) not in known]
         out: dict[str, str | None] = {}
         for i, (name, phase) in enumerate(self._phases_known):
             k = at.get(id(phase))
             if k is None:
-                k = i if i in fresh.values() and now[i].name == name else fresh.get(name)
+                k = i if (i, name) in fresh else next(
+                    (j for j, given in fresh if given == name), None)
             if k != i:
                 out[f"phases.{i}"] = None if k is None else f"phases.{k}"
         return out

@@ -30,6 +30,8 @@ from ..schemas.structure import (
     _RESTRAINT_KIND,
     LABEL_ALLOWED_CHARACTERS,
     AngleRestraint,
+    Atom,
+    Phase,
     PlanarityRestraint,
     Structure,
     TorsionRestraint,
@@ -343,16 +345,18 @@ def _nearly(a, b, tol: float) -> bool:
     return a == b
 
 
-def carry_body_sites(old, new, tol: float = 0.0) -> None:
+def carry_body_sites(old, new, tol: float = 0.0,
+                     through: Mapping[str, str | None] | None = None) -> None:
     """Carry the marks of :func:`keep_body_sites` onto ``new``, where each body
     stands within ``tol`` of where ``old`` has it.
 
     For an edit, whose document holds no mark, and for a series' next pattern,
     which solves for the coordinates it takes over.  A body ``old`` lacks is the
-    caller's statement, whatever fit it was copied from.
+    caller's statement, whatever fit it was copied from.  ``through`` is
+    :func:`_phase_pairs`'.
     """
     kept = body_sites_kept(old)
-    partners = body_partners(old, new)
+    partners = body_partners(old, new, through)
     for i, phase in enumerate(new.phases):
         for b, body in enumerate(phase.rigid_bodies):
             io, bo = partners.get((i, b), (None, None))
@@ -677,7 +681,8 @@ def _pair_off(pairs: dict[int, int], old_keys: Sequence, new_keys: Sequence, *,
 
 
 def _same_items(before: Sequence, after: Sequence, field: str, *,
-                contents_first: bool = False) -> dict[int, int]:
+                contents_first: bool = False, known: Mapping[int, int] | None = None
+                ) -> dict[int, int]:
     """``{old index: new index}`` of the atoms, or the phases, two lists share.
 
     ``field`` is what names one: an atom's ``label``, a phase's ``name``.  An
@@ -692,9 +697,9 @@ def _same_items(before: Sequence, after: Sequence, field: str, *,
 
     ``contents_first`` asks the contents before the name.  Then an item whose
     name another one took in the same change is still found
-    (:func:`names_taken`).
+    (:func:`names_taken`).  ``known`` holds the pairs settled already.
     """
-    pairs: dict[int, int] = {}
+    pairs = dict(known or {})
     named = [[getattr(x, field) for x in items] for items in (before, after)]
     dumped: dict[tuple[int, int], tuple[str, str]] = {}
 
@@ -878,6 +883,42 @@ def atom_moves(old: Structure | CoordinateSnapshot, new: Structure | CoordinateS
                 out[_atom_paths.base(io, lo, jo)] = (
                     None if jn is None else _atom_paths.base(pn, ln, jn))
     return out
+
+
+def value_moves(old: Structure, new: Structure,
+                handed: Sequence[tuple[Phase, Sequence[Atom]]]
+                ) -> tuple[dict[str, str | None], dict[str, str | None]]:
+    """Where a series' ``prepare`` hook left each atom and phase, for the values they hold.
+
+    ``old`` is a copy taken before the hook, and ``handed`` the objects the hook
+    was given in ``old``'s order.  Returns ``{path in old: path in new}`` and the
+    reverse, every atom and phase a key, ``None`` where the other side has it not.
+
+    A value belongs to the atom and never to its label, so this asks in another
+    order than :func:`atom_moves`: the same object first, since a hook edits what
+    it is given, then the contents, then the label (:func:`_same_items`).  Never
+    the place: an atom the hook put where another stood took that one's values
+    (WP-2140).
+    """
+    def shared(before: Sequence, objects: Sequence, after: Sequence, field: str
+               ) -> dict[int, int]:
+        at = {id(x): j for j, x in enumerate(after)}
+        return _same_items(before, after, field, contents_first=True,
+                           known={j: at[id(x)] for j, x in enumerate(objects) if id(x) in at})
+
+    def all_of(structure: Structure) -> dict[str, str | None]:
+        return {path: None for i, p in enumerate(structure.phases)
+                for path in (f"phases.{i}", *_atom_paths.bases(i, p.atoms))}
+
+    there, back = all_of(old), all_of(new)
+    for io, i in shared(old.phases, [p for p, _ in handed], new.phases, "name").items():
+        before, after = old.phases[io].atoms, new.phases[i].atoms
+        same = [(f"phases.{io}", f"phases.{i}")] + [
+            (_atom_paths.base(io, before, jo), _atom_paths.base(i, after, jn))
+            for jo, jn in shared(before, handed[io][1], after, "label").items()]
+        there.update(same)
+        back.update((b, a) for a, b in same)
+    return there, back
 
 
 def item_moves(old_keys: Sequence, new_keys: Sequence, path: Callable[[int], str], *,
