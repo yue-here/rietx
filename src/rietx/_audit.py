@@ -13079,12 +13079,18 @@ ROWS: tuple[Row, ...] = (
         evidence=("measured with the code it serves: PAWLEY_OFF_DATA_UNDETERMINED's row holds "
                   "the synthetic lines past a bank's edge and the three real banks. It decides "
                   "only whether such a line starts the next stage from its own value or flat. "
-                  "Varied for that at 0 (always flat), 0.1, 1 and no limit against 0.3, in 171 "
-                  "synthetic fits with counting noise and 68 cut fits of the three real banks: "
-                  "the last stage's total chi^2 moved by at most 0.05, every determined parameter "
-                  "by at most 0.09 esd, and no fit's status changed"),
+                  "Varied for that at 0 (always flat), 0.1, 1 and no limit (flat only where there "
+                  "is no esd) against 0.3, in 171 synthetic fits with counting noise and 68 cut "
+                  "fits of the three real banks: the last stage's total chi^2 moved by at most "
+                  "0.05, the parameters by at most 0.09 esd but for one, and no fit's status "
+                  "changed. The one is beta1 of a POWGEN cut, by 1.6 esd at a cutoff of 0, and "
+                  "that cut does not determine it (1909 +- 410000). A line that ran away starts "
+                  "the next stage flat and a known one from its value: "
+                  "tests/test_tof_pawley.py::test_a_runaway_past_the_data_starts_no_later_stage, "
+                  "::test_a_known_line_past_the_data_starts_the_next_stage"),
         grounds=("Kept at the value it had for the overlap groups, whose own use went with "
-                 "WP-2004. Only a starting value reads it, and no answer tried depends on it. "
+                 "WP-2004. Only a starting value reads it, and no answer tried depends on it, "
+                 "nor gains from it. "
                  "The real banks are two instruments with one material each, below three "
                  "unrelated families. No one who would want another value is known.")),
     Row("rietx.refine.RESONANT_ABSORBER_SEVERE_BARN", "constant", tier=1, value=1000.0,
