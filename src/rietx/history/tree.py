@@ -510,23 +510,33 @@ def _stored_restraint_images(pending: Sequence[Any], head: str | None) -> list[D
     check and this says so, once per restraint, as
     ``HISTORY_RESTRAINT_IMAGE_UNSTATED``.  A ``warning``, since the saved
     coordinates were pulled towards an image the caller did not ask for.  Said
-    only for a restraint the **head** holds, as :func:`_stored_moment_ions` is.
+    for a restraint the **head** holds, or the last fit above it, whose
+    coordinates an edit since then has kept.  A restraint only an earlier step
+    holds is not said, since the note would stand at every opening after the
+    caller has put it right and fitted again.
     """
+    by_id = {n.id: n for n in pending if isinstance(n, HistoryNode)}
+    fitted = by_id.get(head)
+    while fitted is not None and fitted.action.kind != "stage":
+        fitted = by_id.get(fitted.parent)
+    standing = {head, None if fitted is None else fitted.id}
     found: dict[tuple[int, int, str], list[HistoryNode]] = {}
     for item in pending:
         if not isinstance(item, HistoryNode):
             continue
         for ip, phase in enumerate(item.state.structure.phases):
             for k, r in enumerate(phase.restraints):
-                for field, _, index, tr in unread_translations(r):
+                unread = " and ".join(f"{field} {tr} with no {index}"
+                                      for field, _, index, tr in unread_translations(r))
+                if unread:
                     kind = type(r).__name__.removesuffix("Restraint").lower()
                     on = ", ".join(label for _, label in restraint_atoms(r))
                     said = (f"restraint {k} of phase {phase.name!r} ({kind} on {on}) "
-                            f"holds {field} {tr} with no {index}")
+                            f"holds {unread}")
                     found.setdefault((ip, k, said), []).append(item)
     out: list[Diagnostic] = []
     for (ip, k, said), nodes in found.items():
-        last = next((n for n in nodes if n.id == head), None)
+        last = next((n for n in reversed(nodes) if n.id in standing), None)
         if last is None:
             continue
         phase = last.state.structure.phases[ip]
@@ -539,7 +549,7 @@ def _stored_restraint_images(pending: Sequence[Any], head: str | None) -> list[D
                 label for _, label in restraint_atoms(phase.restraints[k])) if label in at],
             message=(f"{said}, in {held}. A Rietveld fit saved there dropped the "
                      "translation and restrained the nearest image. The history opens "
-                     "as stored, and the next Rietveld fit and every edit refuse."),
+                     "as stored, and a Rietveld fit or an edit of a step that holds it is refused."),
             suggestion=("Check these atoms' distances and angles before you quote them. To "
                         "refit, on a copy of the structure name the restraint's operation "
                         "(0 is the atom as stored) or set its translation to zero, and "

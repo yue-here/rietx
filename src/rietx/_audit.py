@@ -2880,11 +2880,14 @@ ROWS: tuple[Row, ...] = (
                   "the saved fit restrained the nearest image; name the operation, or drop the "
                   "translation, before a Rietveld fit or an edit, which refuse until then"),
         scope=("all",),
-        evidence=("a statement about the file: fires once per restraint the head's stored "
-                  "structure holds with a translation and no operation "
+        evidence=("a statement about the file: fires once per restraint that the head or "
+                  "the last fit above it holds with a translation and no operation "
                   "(schemas.structure.unread_translations), which no compile ever read; a new "
                   "restraint refuses the input, and Yue's ruling of 2026-11-03, old files "
-                  "must always open, keeps the document readable. No image is picked. A code "
+                  "must always open, keeps the document readable. No image is picked. An earlier step "
+                  "is silent, or the note would stand at every opening after the restraint was "
+                  "put right and the fit rerun. Dissenter: someone whose nearest image was the "
+                  "one meant, at the cost of one check. A code "
                   "apart from HISTORY_ATOM_REFERENCES_KEPT, since that one's restraint never "
                   "fitted and this one's did (generality.md, Attention is a cost, clause 2)")),
     Row("HISTORY_CELL_TIE_CORRECTED", "code", tier=1, ambiguity=1,

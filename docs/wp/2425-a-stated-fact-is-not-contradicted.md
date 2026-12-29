@@ -138,6 +138,11 @@ Settled by Claude on 2026-12-29, each with a `decision-check`. It read the workt
   Refusal of a translation with no `op_index`: **holds.** "The old behaviour restrained a different bond in silence. …
   Would change it: an established program, or rietx's own documentation, that gives a translation without an operation one
   settled meaning."
+
+  `HISTORY_RESTRAINT_IMAGE_UNSTATED`, judged after it was written: **holds**, with two corrections, both made. An angle
+  with both translations unread was named twice. "To `fails`, a head that dropped the restraint without refitting, whose
+  coordinates still came from the biased fit": the note now also reads the last fit above the head, and the row says why
+  an earlier step is silent. Its `.suggestion`: **holds.**
 - **2026-12-26, names** — Yue, on the new names: "looks reasonable but double check for agent ambiguity first". Three fresh agents read the names alone, and Claude
   chose these replacements from what they misread. No release had the old ones, so nothing migrates. Entries below keep them.
   - `PATTERN_FIXED_INCIDENCE` is now `PATTERN_SCAN_AT_FIXED_INCIDENCE`.

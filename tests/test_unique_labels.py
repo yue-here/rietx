@@ -400,8 +400,30 @@ def test_a_history_holding_an_unread_translation_opens_and_refuses_a_new_fit(
     mended = ref.structure.model_copy(deep=True)
     mended.phases[0].restraints[0].op_index = 0
     ref.edit(structure=mended)
+
+    def named():
+        notes = []
+        rx.RefinementTree.load(project.path / "history.jsonl", diagnostics=notes)
+        return [d.code for d in notes if d.code == "HISTORY_RESTRAINT_IMAGE_UNSTATED"]
+
+    # an edit keeps the coordinates the old fit left, and a new fit replaces them
+    assert len(named()) == 1
     (row,) = project.fit(plan=SHORT).restraints.rows
     assert row.computed > 4.0
+    assert named() == []
+
+
+def _angle_shifted_twice(phase: dict) -> None:
+    la, b = (a["label"] for a in phase["atoms"][:2])
+    phase["restraints"] = [{"atom_i": b, "atom_j": la, "atom_k": b, "target_deg": 90.0, "sigma": 1.0,
+                            "translation_i": [1, 0, 0], "translation_k": [0, 1, 0]}]
+
+
+def test_an_angle_with_two_unread_translations_is_named_once(tmp_path, pattern_file):
+    project = rx.Project.open(_project_with_stored(tmp_path, pattern_file, _angle_shifted_twice))
+    (note,) = [d for d in project.history_diagnostics
+               if d.code == "HISTORY_RESTRAINT_IMAGE_UNSTATED"]
+    assert "translation_i (1, 0, 0) with no op_index_i and translation_k (0, 1, 0)" in note.message
 
 
 @pytest.mark.parametrize("kind", GEOMETRIC)
