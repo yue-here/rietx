@@ -16410,6 +16410,11 @@ ROWS: tuple[Row, ...] = (
                  "by the maintainer 2026-11-03 with those numbers in front of them "
                  "(WP-2003, docs/wp/2003-batch/batch.md, C9 q2)."),
         approved="2026-11-03"),
+    Row("rietx.sequential.refine_sequential:instrument", "default", tier="caller", ambiguity=1,
+        value=None,
+        evidence=("the models the series starts from are the caller's: a Refinement in "
+                  "`structure` brings its own instrument, and a Structure with none is refused "
+                  "(sequential._starting_fit, WP-2430), so None chooses nothing")),
     Row("rietx.sequential.refine_sequential:backend", "default", tier="caller", ambiguity=1,
         value="numpy",
         evidence=("opt-in, as rietx.refine.refine:backend: each pattern's Refinement gets it "
