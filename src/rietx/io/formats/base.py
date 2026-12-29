@@ -385,6 +385,15 @@ class ScanNotChosen(ValueError):
         self.scans = list(scans)
 
 
+class NotTwoTheta(ValueError):
+    """The file states a scanned axis that is not 2θ (:func:`check_axis`).
+
+    A subclass for the one caller that acts on it: the window must never answer
+    it with advice to export the scan as text, which states no axis and is read
+    as 2θ (WP-2432).
+    """
+
+
 def _scan_parts(s: ScanInfo) -> list[str]:
     lo, hi = s.two_theta_range
     if s.axis == "tof":
@@ -830,7 +839,7 @@ def check_axis(stated: str, *, path: str | Path, field: str, two_theta: bool,
     if two_theta:
         return stated or None
     if other is not None:
-        raise ValueError(
+        raise NotTwoTheta(
             f"{name}: {field} is {stated!r}, which is {other} — not a powder "
             "pattern in 2θ. Its points parse perfectly and would refine to a "
             f"cell that is confidently wrong, so it is refused rather than "

@@ -101,6 +101,7 @@ export const GRAPH_HELP: Record<GraphTab, HelpBoxEntry> = {
       "Chebyshev: a held term keeps its value from the last fit.",
       "P-spline: stiffness sets how smooth the curve must be.",
       "Manual background: click to add a point and drag to move one. Option-click or Delete removes one. A filled point is held at its height.",
+      "Drag from empty space to zoom, and scroll to zoom in 2θ. Double-click, or press Show all, to zoom out.",
     ],
     anchor: "the-background",
   },

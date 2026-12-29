@@ -88,6 +88,7 @@ from ..model.forward import (
 from ..optimize.statistics import compute_statistics, count_free_parameters
 from ..params.vector import ParameterTable
 from ..schemas.pattern import require_counts
+from ..schemas.structure import structure_as_it_ran
 from ..viz.packed import Packed
 from .method import modulation_conflict
 from .session import GuiError
@@ -147,7 +148,8 @@ def _compile(project, structure, instrument, lebail, cut: tuple[float, float | N
              orbit_split: list | None = None) -> CompiledModel:
     from ..refine import _draw_without_atoms, _restore_lebail
 
-    model = compile_model(structure, instrument, project.data,
+    # a stored restraint a new fit refuses enters no curve, so it stops no preview
+    model = compile_model(structure_as_it_ran(structure), instrument, project.data,
                           mode=project.doc.mode,
                           two_theta_limits=project.doc.two_theta_limits,
                           window_area_tol=cut[0], window_slack_deg=cut[1],

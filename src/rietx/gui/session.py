@@ -148,11 +148,13 @@ from .imports import (
     preview_cif,
     preview_instrument,
     preview_pattern,
+    read_cif,
+    read_instrument,
     read_upload,
     scan_facts,
-    scrub,
     scrubbed,
     unknown_species,
+    with_geometry,
 )
 from .runreader import RunReader
 
@@ -319,6 +321,12 @@ class GuiError(Exception):
     def payload(self) -> dict:
         return {"error": {"code": self.code, "message": self.message,
                           "where": self.where, "details": self.details}}
+
+
+def _refused(exc: UploadRefused, where: list[str] | None = None) -> GuiError:
+    """A file's refusal as the route reports it, the reader's words with it."""
+    return GuiError(str(exc), code=exc.code, status=exc.status,
+                    where=exc.where if where is None else where, details=exc.details)
 
 
 class GuiSession:
@@ -651,8 +659,8 @@ class GuiSession:
             if kind not in UPLOAD_KINDS:
                 raise UploadRefused(f"unknown upload kind {kind!r}; expected one "
                                     f"of {list(UPLOAD_KINDS)}", where=["kind"])
-            if data:
-                staged = self.uploads.stage(kind, filename, data)
+            if data or (filename and not token):  # an empty file says it is empty
+                staged = self.uploads.stage(kind, filename, data or b"")
             elif token:
                 staged = self.uploads.get(token, kind)
             else:
@@ -669,8 +677,7 @@ class GuiSession:
                                    phase_name=opts.get("phase_name"))
             return preview_instrument(staged)
         except UploadRefused as exc:
-            raise GuiError(str(exc), code=exc.code, status=exc.status,
-                           where=exc.where) from None
+            raise _refused(exc) from None
 
     def upload_scans(self, token: str) -> dict:
         """What there is to choose between in a staged multi-scan file.
@@ -693,8 +700,7 @@ class GuiSession:
             staged = self.uploads.get(token, "pattern")
             return {"scans": [scan_facts(s) for s in list_scans(staged.path)]}
         except UploadRefused as exc:
-            raise GuiError(str(exc), code=exc.code, status=exc.status,
-                           where=exc.where) from None
+            raise _refused(exc) from None
         except (ValueError, OSError) as exc:
             raise GuiError(str(exc), code="upload_refused", status=400,
                            where=["scan"]) from None
@@ -710,7 +716,8 @@ class GuiSession:
         was read once already, so a project is only ever created around bytes
         that parsed.  ``structure`` is an inline :class:`Structure` dict,
         ``{"cif": path}`` or ``{"upload": token, "aniso": bool}``; ``instrument``
-        is an inline dict, ``{"preset": name, …}`` or ``{"upload": token}``, and
+        is an inline dict, ``{"preset": name, …}`` or ``{"upload": token}`` (with a
+        ``geometry`` for a file that states none), and
         is **required** because :class:`Instrument` has no default source and
         guessing a diffractometer is exactly the kind of silent assumption this
         package refuses.
@@ -797,8 +804,7 @@ class GuiSession:
             try:
                 return str(self.uploads.get(str(token), "pattern").path)
             except UploadRefused as exc:
-                raise GuiError(str(exc), code=exc.code, status=exc.status,
-                               where=["pattern.upload"]) from None
+                raise _refused(exc, ["pattern.upload"]) from None
         return str(pattern)
 
     def project_open(self, body: dict) -> dict:
@@ -896,6 +902,11 @@ class GuiSession:
             # it is a summary rather than a second authority — the phases live
             # in the history like every other model fact.
             "n_phases": len(p.refinement.structure.phases),
+            # whether the project holds a series, which it then opens on
+            # (WP-2433): staged patterns, a last run, or a saved one that did
+            # not read, whose reason only the Series workflow shows
+            "has_series": bool(self._series.members or self._series_run
+                               or self._series_note),
             # what the project does, where ``doc.mode`` is the whole-fit
             # setting: "pawley" when every phase is, "mixed" when some are
             # (WP-2393)
@@ -1446,6 +1457,8 @@ class GuiSession:
         person's edits to *the example*, which is the whole request — the
         confirmation belongs in the UI, not in a refusal here.
         """
+        from ..examples import _fetch_inputs
+
         self._require_idle(writes=False)
         name = str(_need(body, "name"))
         root = self._example_path(name)
@@ -1453,6 +1466,12 @@ class GuiSession:
             writer = _writer.other_writer(root)
             if writer is not None:      # it is on screen in another window
                 raise self._in_use(root, writer)
+            # a download that fails must leave the person's copy in place
+            try:
+                _fetch_inputs(name)
+            except OSError as exc:
+                raise GuiError(f"could not build the {name} example: {exc}",
+                               code="EXAMPLE_BUILD_FAILED") from None
             # drop it from the session first: between the removal and the open
             # the directory does not exist, and a reader finding NO_PROJECT is
             # better than one finding half a project.  The run frame goes with
@@ -2307,7 +2326,7 @@ class GuiSession:
         if body.get("validate_only"):
             return {"valid": True, "applied": [], "delta": delta.as_dict(),
                     "revision": td.revision(current), "would_change":
-                    not delta.is_empty()}
+                    not delta.is_empty(), "warnings": list(delta.notices)}
         touches_peaks = bool(delta.peak_moves or delta.peak_flags)
         editor = self._peak_editor() if touches_peaks else None
         # a peak edit typed here is one step of the peak list's undo stack
@@ -3138,6 +3157,7 @@ class GuiSession:
             # its tree in memory, since the pattern is not the project's: the
             # project's history and result do not move.
             from ..refine import Refinement, _refined_state
+            from ..sequential import _constraints_of
 
             setup = self._series
             if len(setup.members) < 2:
@@ -3161,6 +3181,10 @@ class GuiSession:
                 first = Refinement(p.refinement.structure, p.refinement.instrument,
                                    backend=self.backend, solver=self.solver,
                                    history=True)
+                # the ties and variables no model holds (WP-2430)
+                told = _constraints_of(p.refinement)
+                if told is not None:
+                    told(at, first)
 
             def call(stream, token):
                 try:
@@ -3181,8 +3205,7 @@ class GuiSession:
                         "settings": settings,
                         "result": result, "data": data, "limits": limits,
                         "has_sigma": member.has_sigma,
-                        "structure": first.structure.model_copy(deep=True),
-                        "instrument": first.instrument.model_copy(deep=True)}
+                        "refinement": first}
                 return result
 
             summarize = _summarize_first_fit
@@ -3226,9 +3249,10 @@ class GuiSession:
             # saved by another major version must not be written over
             run_doc = self._series_run_doc(p, setup, plan, limits,
                                            first_fit=seed is not None)
+            # the ``Refinement`` and not its models, so its ties and variables
+            # are declared on every pattern (WP-2430)
             runner = SequentialRefinement(
-                *((seed["structure"], seed["instrument"]) if seed is not None
-                  else (p.refinement.structure, p.refinement.instrument)),
+                p.refinement if seed is None else seed["refinement"],
                 backend=self.backend, solver=self.solver, carry=setup.carry,
                 # the per-pattern logs go into the project's saved series
                 # (WP-2376), in a folder swapped in whole once the run's
@@ -4380,14 +4404,16 @@ class GuiSession:
             "excluded_regions": [list(r) for r in p.doc.excluded_regions],
             # the plan as the Console's line for the run passes it
             "plan_arg": "p.doc.plan" if p.doc.plan is not None else json.dumps(preset)}
-        # what each later pattern refines, by group (WP-2243 task 10)
+        # what each pattern refines, by group (WP-2243 task 10): the paths the
+        # plan's stages free, asked of the table a fit builds (WP-2430)
         payload["refined"] = series_mod.refined_groups(
             p.parameters(), [ph.name for ph in p.refinement.structure.phases],
-            [g for stage in plan.run_stages() for g in stage.turn_on],
+            {path for stage in self.plan_resolve()["stages"] for path in stage["frees"]},
             self._series.held)
         # a held glob this model has no parameter for, which the run drops
         payload["held_unmatched"] = self._series_held(p)[1]
         return {**payload, "first_fit": self._first_fit_payload(p, preset),
+                "starts_from": self._series_start(p),
                 "agreement": self._series_agreement(p),
                 "header_withheld": self._header_note(),
                 # the staged list or walk is not the one the last run used
@@ -4400,16 +4426,42 @@ class GuiSession:
                 # whole, or ``None`` when it was or none was saved
                 "saved_note": self._series_note}
 
+    def _series_start(self, p: Project) -> dict:
+        """What the First fit starts from, and a series with no first fit
+        (WP-2430): the project's model as it stands.
+
+        ``rwp`` is the last fit's on the way to the head, ``None`` before any,
+        and ``changed`` says a value or the model moved since, so that fit no
+        longer describes the start.  ``ties``, ``variables`` and ``fixed`` count
+        what comes along beside the values: the user's ties and named
+        variables (:func:`rietx.sequential._constraints_of`), and the values
+        set not to refine.
+        """
+        ref = p.refinement
+        tree, rows = ref.history, p.parameters()
+        fit = tree._fit_behind(ref._head_id)
+        last = fit or next((n for n in reversed(tree.lineage(ref._head_id))
+                            if n.metrics.statistics is not None), None)
+        return {"pattern": Path(p.doc.patterns[0].filename).stem,
+                "rwp": None if last is None else last.metrics.statistics.rwp,
+                "changed": last is not None and fit is None,
+                "ties": sum(r.tie is not None and r.tie.user for r in rows),
+                "variables": len(ref._variables),
+                "fixed": sum(r.vary is False and r.tie is None and not r.locked
+                             for r in rows)}
+
     def _series_held(self, p: Project) -> tuple[list[str], list[str]]:
         """The staged held globs the run declares, and those it drops.
 
         A glob matching no parameter of the working model (an unticked group
         of a phase since deleted) is dropped rather than passed, since the
         series call raises on an unknown literal path and one stale glob
-        would refuse the whole run.  :meth:`series` names the dropped ones
+        would refuse the whole run.  A glob every parameter of which is tied
+        is dropped for the same reason: a tied value moves with its source and
+        cannot be held.  :meth:`series` names the dropped ones
         (``held_unmatched``), so the call the Console shows is the one made.
         """
-        paths = [row.path for row in p.parameters()]
+        paths = [row.path for row in p.parameters() if row.tie is None]
         kept, dropped = [], []
         for glob in self._series.held:
             (kept if any(fnmatchcase(q, glob) for q in paths) else dropped).append(glob)
@@ -4912,8 +4964,7 @@ class GuiSession:
                                               setup.members)
                        if "patterns" in body else setup.members)
         except UploadRefused as exc:
-            raise GuiError(str(exc), code=exc.code, status=exc.status,
-                           where=["patterns"]) from None
+            raise _refused(exc, ["patterns"]) from None
         except series_mod.SeriesRefused as exc:
             # the field, not the request: a form highlights what to retype
             raise GuiError(str(exc), where=[exc.where]) from None
@@ -5438,16 +5489,18 @@ class GuiSession:
             # answer for the person, not an internal error
             raise GuiError(str(exc), code="MODEL_REFUSED") from None
 
-    def background(self, hold: list[str] | None = None) -> Packed:
+    def background(self, hold: list[str] | None = None, band: bool = True) -> Packed:
         """The background curve and the band it may move in, writing nothing
         (WP-2129). Idle-only, like every verb that compiles;
         :mod:`rietx.gui.background` has the band's derivation. ``hold`` names
-        paths held for this answer alone, a person's pending holds (WP-2218)."""
+        paths held for this answer alone, a person's pending holds (WP-2218).
+        Without ``band`` the curve comes alone, before the compile (WP-2431)."""
         from . import background
 
         self._require_idle(writes=False)
         try:
-            return background.answer(self._need_project(), hold)
+            ask = background.answer if band else background.curve_answer
+            return ask(self._need_project(), hold)
         except background.UnknownHold as exc:
             raise GuiError(str(exc), where=exc.missing) from exc
         except ValueError as exc:
@@ -8668,11 +8721,12 @@ def _as_structure(payload, uploads=None, context=None,
     if unknown:
         named = ", ".join(f"{u['label']} ({u['species']})" for u in unknown)
         raise GuiError(
-            f"{len(unknown)} atom(s) carry a scattering species this build has "
-            f"no form factor for: {named}. A fit would fail at stage compile "
-            "with the same lookup; edit the species (ions fall back to the "
-            "neutral atom, so 'O2-' is fine and 'D' is not).",
+            f"There is no form factor for {named}. Give each atom an element's symbol.",
             code="UNKNOWN_SPECIES",
+            details=[{"said": f"{len(unknown)} atom(s) carry a scattering species this "
+                      "build has no form factor for. A fit would fail at stage compile "
+                      "with the same lookup. An ion falls back to the neutral atom, so "
+                      "'O2-' is fine and 'D' is not."}],
             where=[f"{u['path']}.species" for u in unknown])
     return structure
 
@@ -8700,26 +8754,26 @@ def _structure_form(payload, uploads=None, context=None,
             try:
                 staged = uploads.get(str(payload["upload"]), "cif")
             except UploadRefused as exc:
-                raise GuiError(str(exc), code=exc.code, status=exc.status,
-                               where=["structure.upload"]) from None
+                raise _refused(exc, ["structure.upload"]) from None
             path = str(staged.path)
         else:
             path = _need(payload, "cif")
         notes: list = []
+        # aniso is opt-in on purpose: reading a file must not silently change
+        # what a plan frees (CLAUDE.md, anisotropic ADPs)
+        how = {"aniso": bool(payload.get("aniso", False)), "diagnostics": notes,
+               "phase_name": str(payload.get("phase_name") or "").strip() or None}
         try:
-            # aniso is opt-in on purpose: reading a file must not silently change
-            # what a plan frees (CLAUDE.md, anisotropic ADPs)
-            structure = structure_from_cif(
-                path, aniso=bool(payload.get("aniso", False)),
-                phase_name=payload.get("phase_name"), diagnostics=notes)
+            structure = (structure_from_cif(path, **how) if staged is None
+                         else read_cif(staged, **how))
             if files is not None:
                 files.add(STRUCTURE_FILE_NOTE,
                           Path(path).name if staged is None else staged.filename,
                           notes if staged is None else scrubbed(notes, staged), before)
-        except (OSError, ValueError, RuntimeError) as exc:
-            name = path if staged is None else staged.filename
-            message = str(exc) if staged is None else scrub(str(exc), staged)
-            raise GuiError(f"could not read structure from {name}: {message}",
+        except UploadRefused as exc:
+            raise _refused(exc, ["structure.cif"]) from None
+        except (OSError, ValueError, RuntimeError) as exc:  # a server-side path
+            raise GuiError(f"could not read structure from {path}: {exc}",
                            where=["structure.cif"]) from None
     else:
         structure = _validate(Structure, payload, "structure", context=context)
@@ -8758,29 +8812,23 @@ def _as_instrument(payload, uploads=None,
                        "wavelength nobody chose into every refined cell",
                        where=["instrument"])
     if isinstance(payload, dict) and "upload" in payload:
-        from ..io.instrument_profile import load_instrument_profile
-
         if uploads is None:  # pragma: no cover - every caller passes one
             raise GuiError("uploads are not available here",
                            where=["instrument.upload"])
         try:
             staged = uploads.get(str(payload["upload"]), "instrument")
             notes: list = []
-            instrument = load_instrument_profile(staged.path, diagnostics=notes)
+            instrument = with_geometry(read_instrument(staged, notes), payload)
             if files is not None:
-                files.add(INSTRUMENT_FILE_NOTE, staged.filename, scrubbed(notes, staged))
+                files.add(INSTRUMENT_FILE_NOTE, staged.filename, notes)
             return instrument
         except UploadRefused as exc:
-            raise GuiError(str(exc), code=exc.code, status=exc.status,
-                           where=["instrument.upload"]) from None
-        except (ValueError, OSError, KeyError) as exc:
-            raise GuiError(str(exc), where=["instrument.upload"]) from None
+            raise _refused(exc, exc.where or ["instrument.upload"]) from None
     if isinstance(payload, dict) and "preset" in payload:
         try:
             return instrument_from_preset(payload)
         except UploadRefused as exc:
-            raise GuiError(str(exc), code=exc.code, status=exc.status,
-                           where=exc.where) from None
+            raise _refused(exc) from None
     return _validate(Instrument, payload, "instrument")
 
 
