@@ -1042,7 +1042,7 @@
                 send: (v) => editStructure((s) => { s.phases[phase].name = v.name.trim(); },
                   `renamed phase ${phase}`,
                   `structure.phases[${phase}].name = ${JSON.stringify(v.name.trim())}  # ref.edit(structure=…)`,
-                  v.name.trim() ? "" : "A phase needs a name.") };
+                  phaseNameWrong(v.name.trim(), phase)) };
       } else if (id === "add") {
         ask = { at, label: "Add an atom", submit: "Add",
                 fields: [{ id: "label", label: "Label", value: "", mono: true },
@@ -1068,6 +1068,13 @@
     } else if (id === "delete") {
       void deleteAtom(phase, atom, a.label);
     }
+  }
+
+  /** Why phase `at` cannot take `name`, in New project's words, or "". */
+  function phaseNameWrong(name: string, at: number): string {
+    if (!name) return "A phase needs a name.";
+    return (structure?.phases ?? []).some((p: any, i: number) => i !== at && p.name === name)
+      ? `Another phase is named ${name}.` : "";
   }
 
   /** A whole-model edit through `PATCH /api/structure`, built on a fresh read:
@@ -1228,7 +1235,9 @@
       const answer: any = await api.patchStructure({ upload: preview.upload }, `structure from ${file.name}`);
       // the browser gives the file's name and no folder, so the script carries
       // the structure it held
-      say("call", `ref.edit(structure=structure_from_cif(${JSON.stringify(file.name)}))`, structureScript(answer.structure));
+      const named = JSON.stringify(answer.structure.phases[0]?.name ?? "");
+      say("call", `ref.edit(structure=structure_from_cif(${JSON.stringify(file.name)}, phase_name=${named}))`,
+          structureScript(answer.structure));
       for (const line of answer.calls ?? []) say("call", line);
       refusal = "";
       await landed();

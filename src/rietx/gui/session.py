@@ -142,6 +142,7 @@ from .imports import (
     UPLOAD_KINDS,
     UploadRefused,
     UploadStore,
+    file_phase_name,
     instrument_from_preset,
     kbeta_from_metadata,
     preview_cif,
@@ -8662,7 +8663,8 @@ def _structure_form(payload, uploads=None, context=None,
             # what a plan frees (CLAUDE.md, anisotropic ADPs)
             structure = structure_from_cif(
                 path, aniso=bool(payload.get("aniso", False)),
-                phase_name=payload.get("phase_name"), diagnostics=notes)
+                phase_name=(str(payload.get("phase_name") or "").strip()
+                            or file_phase_name(path)), diagnostics=notes)
             if files is not None:
                 files.add(STRUCTURE_FILE_NOTE,
                           Path(path).name if staged is None else staged.filename,

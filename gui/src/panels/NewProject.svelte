@@ -33,6 +33,7 @@
     PRESET_FIELDS,
     PRESET_TITLES,
     absorbPattern,
+    addCif,
     addTypedCell,
     anodeChoice,
     anodeLabel,
@@ -46,6 +47,8 @@
     freeCellFields,
     instrumentSummary,
     modeFor,
+    namePhase,
+    nameProblems,
     patternFacts,
     presetFields,
     presetHelp,
@@ -95,11 +98,11 @@
   const anodes = $derived<any[]>(capabilities?.anodes ?? []);
   const readerOptions = $derived<any[]>(capabilities?.reader_options ?? []);
   const reason = $derived(blocked(wiz));
-  /** The footer's line: why Create is off, unless the pattern's own box
-   *  already asks for the file, so the dialog never says it twice (Yue,
-   *  2026-12-18: "choose a pattern file is written twice"). Create's hover
-   *  still gives the reason. */
-  const footReason = $derived(wiz.pattern ? reason : "");
+  const naming = $derived(nameProblems(wiz));
+  /** The footer's line: why Create is off, unless the row at fault says it
+   *  already, so the dialog never says it twice (Yue, 2026-12-18: "choose a
+   *  pattern file is written twice"). Create's hover still gives the reason. */
+  const footReason = $derived(wiz.pattern && !naming.includes(reason) ? reason : "");
   const cellReason = $derived(cellBlocked(wiz.cellDraft));
   const CELL_GLYPH: Record<string, string> = { alpha: "α", beta: "β", gamma: "γ" };
 
@@ -118,8 +121,8 @@
       const preview = await api.uploadFile(kind, file);
       if (kind === "pattern") takePattern(preview, true);
       else if (kind === "cif") {
-        wiz.phases = [...wiz.phases, { kind: "cif", preview, aniso: false }];
-        say(`structure_from_cif(${py(preview.filename)})`);
+        wiz = addCif(wiz, preview);
+        sayPhase(wiz.phases.length - 1);
       } else {
         wiz.instrument = preview;
         instrumentOpen = false;
@@ -131,6 +134,13 @@
       staging = "";
       input.value = "";   // choosing the same file again re-reads it
     }
+  }
+
+  /** The Python that reads phase `index` under the name in its box. */
+  function sayPhase(index: number) {
+    const phase = wiz.phases[index];
+    if (phase?.kind !== "cif" || naming[index]) return;
+    say(`structure_from_cif(${py(phase.preview.filename)}, phase_name=${py(phase.name.trim())})`);
   }
 
   function takePattern(preview: any, fresh: boolean) {
@@ -190,7 +200,7 @@
     if (phase.kind !== "cif") return;
     try {
       const preview = await api.restage("cif", phase.preview.upload, aniso ? { aniso: "1" } : {});
-      wiz.phases = wiz.phases.map((p, i) => (i === index ? { kind: "cif", preview, aniso } : p));
+      wiz.phases = wiz.phases.map((p, i) => (i === index ? { ...p, preview, aniso } as NewPhase : p));
       error = "";
     } catch (err) {
       error = (err as Error).message;
@@ -392,7 +402,10 @@
         {#each wiz.phases as phase, i (i)}
           {@const first = phase.kind === "cif" ? phase.preview.phases?.[0] : null}
           <div class="phl">
-            <span class="pname">{phase.kind === "cif" ? first?.name ?? "phase" : "typed cell"}</span>
+            <input class="textfield pname" value={phase.name} aria-label="Phase name"
+              aria-invalid={!!naming[i]} autocomplete="off" spellcheck="false"
+              oninput={(e) => (wiz = namePhase(wiz, i, (e.currentTarget as HTMLInputElement).value))}
+              onchange={() => sayPhase(i)} title="Type the phase's name" />
             <SpaceGroup symbol={phase.kind === "cif" ? first?.space_group ?? ""
               : phase.facts?.xhm || phase.symbol} />
             <span class="mono muted">{phaseCell(phase)}</span>
@@ -401,6 +414,7 @@
             <button class="ghost" aria-label="Remove this phase"
               onclick={() => removePhase(i)} title="Take this phase out">×</button>
           </div>
+          {#if naming[i]}<p class="bad">{naming[i]}</p>{/if}
           {#if phase.kind === "cif" && (phase.preview.phases?.length ?? 0) > 1}
             <p class="muted">and {phase.preview.phases.length - 1} more phase(s) in this file</p>
           {/if}
@@ -755,7 +769,8 @@
   }
 
   .pname {
-    font-weight: 500;
+    flex: 0 1 13em;
+    min-width: 7em;
   }
 
   .src {
