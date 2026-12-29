@@ -452,8 +452,7 @@ def _equivalent(a: tuple[int, int, int], b: tuple[int, int, int], gstar,
 # ------------------------------------------------------------ the order screen
 # WP-1974 tasks 1-2: the spherical-harmonics order the misfit needs, scored on
 # the same f_k and w_k as the axis.  A measurement hook: nothing in the report
-# calls it yet, so no default output moves.  Which numbers would make it
-# suggest an order is the gated Layer-2 action of the WP's task 3.
+# calls it, and the report suggests no order (dropped 2026-12-27, WP-1974).
 
 
 #: A design column counts towards the order screen's rank when its singular

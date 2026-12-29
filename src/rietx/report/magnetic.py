@@ -1599,10 +1599,7 @@ def _magnetic_fraction(model, values, ip: int):
     f_mag = np.asarray(model._magnetic_f2(ip, d, values, cell), dtype=np.float64)
     total = f_nuc + f_mag
     with np.errstate(invalid="ignore", divide="ignore"):
-        # both vanish where the total is the round-off of a zero too, and
-        # there the ratio put a line on a tick row at random (WP-2018)
-        some = total > MAGNETIC_WIDTH_ROUNDOFF_F2 * np.max(total, initial=0.0)
-        frac = np.where(some, f_mag / total, 0.0)
+        frac = np.where(total > 0.0, f_mag / total, 0.0)
     if cp.nuclear_absent is not None:
         frac = np.where(cp.nuclear_absent, 1.0, frac)
     return f_nuc, f_mag, frac

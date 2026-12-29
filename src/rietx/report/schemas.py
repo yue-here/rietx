@@ -70,9 +70,7 @@ MAGNETIC_WIDTH_PURITY = 0.05
 #: so on a child built exactly any value between classifies every row the same
 #: way (``tests/test_magnetic_width_roundoff_rows.py``).  A child read from
 #: rounded coordinates does not cancel, and its forbidden rows can stay in
-#: either set, 1e-9 to 1e-8 of the strongest.  ``magnetic._magnetic_fraction``
-#: reads the floor on the sum of both parts: a row under it has no magnetic
-#: fraction, for the tick rows and the low-angle finding too (WP-2018).
+#: either set, 1e-9 to 1e-8 of the strongest.
 MAGNETIC_WIDTH_ROUNDOFF_F2 = 2.0 ** -52
 #: How many times its own noise the differential split must exceed before the
 #: diagnostic fires.  3.0 is this package's standing significance bar

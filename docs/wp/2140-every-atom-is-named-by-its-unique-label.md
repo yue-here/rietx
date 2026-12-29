@@ -551,6 +551,32 @@ npm --prefix gui test
 
 ## Handover log
 
+- **2026-12-29** (PR #2702) — a text document that rietx 1.14.0 wrote, applied with no edit, now leaves the project as it is. It
+  could swap the plan, tick background terms or be refused. *Settled by Claude under `gui/CLAUDE.md`'s rule that an untouched
+  document emits no verbs, after a blind check by Claude.*
+  - **The plan (same pick).** Stage lines equal to the project's plan keep it where a preset's name no longer fits, and a message
+    says so at a check and at Apply. The window sends no Apply for a text that changes nothing, and it checks at every pause in
+    typing, so the Console says a sentence once while it stands. A changed preset and a name
+    typed over `custom` leave the same text. In an `rxt 1` file this holds where the plan is another live preset too. In
+    `rxt 2` it cannot, since a name typed over a live preset reads the same and must switch. That is left: a later release whose
+    preset takes over another's old stages would switch, and the check shows the plan as a change. Alternative: a table of each
+    release's presets.
+  - **`@` and `held` in an `rxt 1` file (the check disagreed, and its way was taken).** They are not read, and one message says
+    where they differ. The first version compared them with the flags 1.14.0 stored, read from the log. *Measured:* 1.14.0 ran the
+    same fit, bit for bit, with `@` added, with it taken away, or untouched, though its `run_stage` did read the flags. Here an
+    added `@` on the zero shift makes the next fit refuse the plan. The log keeps 1.14.0's flags after a reopen, an edit and a fit
+    here, but `RefinementTree.save` to another path drops them. An `@` taken off a project that was never fitted was lost without
+    a word. That last one decided it.
+  - A moment angle within 1e-12 is no edit.
+  - Found by this work's own test: four presets handed out one roughness stage, and two of them one `extra_components` stage, for
+    the whole process, so an edit reached every later fit. Each call now builds its own (`staged._own`). A plan object passed to
+    `resolve_plan` is still returned as it is, which a test pins.
+  *Measured:* 1.14.0's document at all 252 steps of 33 projects. On main 129 asked for a change and 19 were refused. Now 16
+  differ, all in one project, where a checkout to a Le Bail step sets the project's mode here and did not in 1.14.0. Saved at the
+  first of those steps and reopened, it asks for nothing. *Left:* a plan that numbers atoms, in a document from before the atom
+  list was reordered, is read by the numbers of the open list. A document with esd annotations is refused on a reopened project,
+  as in 1.14.0.
+
 - **2026-12-28** — renaming an atom no longer costs it its ties. A person can now rename one atom and add, remove or
   move others in the same change, and every tie and restraint stays on the right atom. Before, such a change could drop a tie, stop on a bond, or in one
   case move the constraint to a different atom without saying so. Where a change does not say which new atom is the old one, rietx
