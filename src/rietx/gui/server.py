@@ -52,6 +52,7 @@ from . import access, watching
 from .agent import AGENT_VIEW
 from .attached import write_record
 from .imports import MAX_UPLOAD_BYTES, UPLOAD_KINDS, over_upload_limit
+from .refusals import too_large
 from .session import (
     EXPORT_DEFAULTS,
     RESERVED_ROUTES,
@@ -342,7 +343,8 @@ ROUTES: dict[tuple[str, str], Any] = {
     # the curves at values nobody has applied, writing nothing (WP-2125)
     ("POST", "/api/preview"): lambda s, q, b: s.preview(b),
     # the background curve and its band from the fit's covariance (WP-2129)
-    ("GET", "/api/background"): lambda s, q, b: s.background(_query_list(q, "hold")),
+    ("GET", "/api/background"): lambda s, q, b: s.background(
+        _query_list(q, "hold"), band=q.get("band") != ["0"]),
     ("GET", "/api/report"): _report,
     ("POST", "/api/report/apply"): lambda s, q, b: s.report_apply(b),
 
@@ -607,8 +609,10 @@ def _handler(session: GuiSession, holder: dict):
             """
             length = int(self.headers.get("Content-Length") or 0)
             if length > MAX_UPLOAD_BYTES:
-                raise GuiError(over_upload_limit(length),
-                               code="UPLOAD_TOO_LARGE", status=413)
+                name = parse_qs(urlparse(self.path).query).get("filename", [""])[0]
+                raise GuiError(too_large(name, length, MAX_UPLOAD_BYTES),
+                               code="UPLOAD_TOO_LARGE", status=413,
+                               details=[{"said": over_upload_limit(length)}])
             return self.rfile.read(length) if length else b""
 
         def _gone(self) -> bool:

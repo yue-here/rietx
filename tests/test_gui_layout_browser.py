@@ -1653,7 +1653,8 @@ def _background_points(client) -> list[float]:
 def _redrawn(page):
     """The graph's next answer: an edit's points are drawn once it lands, and a
     press before then is not taken."""
-    return page.expect_response(lambda r: "/api/background" in r.url, timeout=60000)
+    return page.expect_response(
+        lambda r: "/api/background" in r.url and "band=0" not in r.url, timeout=60000)
 
 
 def _settle_points(page, client, n: int) -> list[float]:

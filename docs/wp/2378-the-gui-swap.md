@@ -145,6 +145,11 @@ No flag, threshold or automatic action. The inventory walk is a test.
   - A page opened on a series that has run says "Not run yet." in Run and Results until the server's
     record arrives. `next/Series.svelte` tests `!answer`, and nothing says a read is in flight. The
     Patterns step had the same fault, fixed on 2026-12-24 (`d49a562cf3`).
+- **On the Peaks graph, `Peak shape alone` drops the compared fit without a word (2026-12-29, from
+  WP-2434).** That view draws each fit over its own background, and `Overlay` in `next/history.ts`
+  carries none, so `Peaks.svelte` skips the other fit. A compared step's payload has `y_background`:
+  keep it on `Overlay` and `Drawn`, draw `netCurve` of the two, and widen `shapeRange`. An agent's
+  running fit sends no background, so it needs a field on the server. No other WP owns it.
 
 ## Non-goals
 
