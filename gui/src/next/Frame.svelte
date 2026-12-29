@@ -2295,7 +2295,7 @@
       && !(event.target as Element | null)?.closest?.(".rx-menu") ? arrowStep(event) : 0;
     if (delta) {
       event.preventDefault();
-      seriesPanel?.move(delta);
+      seriesPanel?.move(delta, graphTab !== "pattern");
       return;
     }
     // `.` runs the Plan tab's selected stage (WP-2214 row 232)
@@ -2626,7 +2626,7 @@
               {corpus} {theme} against={seriesAgainst} bind:hidden={trendsHidden}
               bind:joined={trendsJoined}
               onplot={(paths, on) => seriesPanel?.plot(paths, on)}
-              onselect={(i) => seriesPanel?.select(i)} onstep={(d) => seriesPanel?.move(d)}
+              onselect={(i) => seriesPanel?.select(i)} onstep={(d) => seriesPanel?.move(d, true)}
               onreadout={(r) => (reading = r)} {say} />
           {:else if graphTab === "map" && wf === "series"}
             <SeriesMap {theme} {busy} stamp={seriesStamp + (watch?.run?.landed ?? 0)} selected={seriesMark} bind:zoom={seriesZoom}

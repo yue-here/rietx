@@ -41,7 +41,8 @@
    * One selected pattern links the tables and the Pattern graph (round 12,
    * calls 2 and 9; `seriespattern.ts`). A row click, ‹ › in the graph's title
    * and ↑ ↓ move it; during a run it follows the pattern being fitted until a
-   * row click, and "Follow the run" resumes. ⌘-click and Shift-click add rows,
+   * row click, and "Follow the run" resumes. Following, the graph keeps the
+   * last finished fit until the next one lands (`graphed`, WP-2430). ⌘-click and Shift-click add rows,
    * and the graph draws their observed patterns together (the maintainer,
    * 2026-12-16; `picked`). The panel hands the frame what
    * the graph draws (`onview`), mid-run too, and the Map the row it marks
@@ -50,7 +51,7 @@
   import { onMount, untrack } from "svelte";
 
   import { api } from "../api";
-  import { asRequest, groupNote, heldAfter, sortByX, type RefinedGroup, type SeriesEntry,
+  import { asRequest, groupNote, heldAfter, sortByX, type FirstFit, type RefinedGroup, type SeriesEntry,
            type SeriesPattern, type SeriesSetup } from "../lib/series";
   import { stageProgress, type EngineEvent, type RunState } from "../lib/stream";
   import type { Step } from "../lib/workflows";
@@ -70,7 +71,7 @@
     coordText, pointPads, spanOf, walksOf, withheldLine, type RunProgress,
   } from "./seriesrun";
   import {
-    drawnPlace, loadMember, markedIn, picked, rowsOf, sameMembers, stepped, subText,
+    drawnPlace, followed, loadMember, markedIn, picked, rowsOf, sameMembers, stepped, subText,
     type ListName, type Member, type Selection, type SeriesView,
   } from "./seriespattern";
   import Scans from "./Scans.svelte";
@@ -79,7 +80,8 @@
   import { defaultPlotted, type TrendsView } from "./seriestrends";
   import { escapeDrops } from "../lib/typedbox";
   import {
-    fittingLine, modelText, planText, rangeText, seeds, startedFromAt, walkStart, warningsText,
+    fittingLine, keepsText, modelText, planText, rangeText, seeds, startText, startedFromAt, walkStart,
+    warningsText,
   } from "./seriesfirst";
 
   let {
@@ -575,6 +577,8 @@
     void put({ held: heldAsked });
   }
 
+  /** the project's fit was told what its two models do not hold */
+  const told = $derived(!!(setup?.starts_from?.ties || setup?.starts_from?.variables));
   /** The call the Console shows for a run, in the package's words. */
   function callText(): string {
     const x = setup?.has_x ? `x=[...], x_label=${JSON.stringify(axis)}, ` : "";
@@ -582,8 +586,11 @@
     const held = (heldAsked ?? settings?.held ?? [])
       .filter((g) => !setup?.held_unmatched?.includes(g));
     const declare = held.length ? `declare=rx.Declaration(held=${JSON.stringify(held)}), ` : "";
+    // the ties and variables the models do not hold (WP-2430), declared by
+    // `rietx.gui.series.constraints_of`
+    const constrain = told ? `constrain=constraints_of(${ffDone ? "first" : "p.refinement"}), ` : "";
     return `rx.refine_sequential(patterns, structure, instrument, ${x}`
-      + `carry=${JSON.stringify(settings?.carry ?? ["*"])}, ${declare}`
+      + `carry=${JSON.stringify(settings?.carry ?? ["*"])}, ${declare}${constrain}`
       + `direction=${JSON.stringify(settings?.direction ?? "forward")}, labels=[...], ${protocolArgs()}`
       + `${settings?.refit === "stages" ? ", staged=True" : ""})`;
   }
@@ -623,8 +630,9 @@
     failure = "";
     choose("staged", ffAt);
     try {
+      const made = "rx.Refinement(p.refinement.structure, p.refinement.instrument)";
       await onrun({ kind: "series_first" },
-        "rx.Refinement(p.refinement.structure, p.refinement.instrument)"
+        (told ? `first = ${made}; constraints_of(p.refinement)(${ffAt}, first); first` : made)
         + `.fit(patterns[${ffAt}], ${protocolArgs()})`, null);
     } catch (error) {
       failure = (error as Error).message;
@@ -664,6 +672,9 @@
   /** the staged list holds the files the run fitted, in its places */
   const same = $derived(!ranOver || sameMembers(ranOver.patterns, patterns));
   const drawn = $derived(drawnPlace(sel, hasRun, same, rows.length, patterns.length));
+  /** what the graph draws, which lags the table's mark while following */
+  const graphed = $derived(followed(drawn, running && follow, progress.landed,
+    ranFromFirst ? ffAt : null));
   const markStaged = $derived(markedIn(drawn, "staged", same));
   const markRun = $derived(markedIn(drawn, "run", same));
   const stagedRows = $derived(rowsOf(markStaged));
@@ -725,11 +736,14 @@
     if (ev.shiftKey && !(ev.target as HTMLElement).closest("input")) ev.preventDefault();
   }
 
-  /** ‹ › and ↑ ↓: the next pattern or the one before, in the list drawn. */
-  export function move(delta: number) {
-    if (!drawn) return;
-    const n = drawn.of === "run" ? rows.length : patterns.length;
-    choose(drawn.of, stepped(drawn.index, delta, n));
+  /** ‹ › and ↑ ↓: the next pattern or the one before, in the list drawn. The
+   *  Pattern graph steps from the pattern it draws; Trends and the Map step
+   *  from the one they mark (`marked`), which is ahead of it while following. */
+  export function move(delta: number, marked = false) {
+    const from = marked ? drawn : graphed;
+    if (!from) return;
+    const n = from.of === "run" ? rows.length : patterns.length;
+    choose(from.of, stepped(from.index, delta, n));
   }
 
   // during a run the selection is the pattern being fitted (call 9)
@@ -758,8 +772,8 @@
   const atFailed = $derived(answer ? failureLines(answer, at) : []);
   const atName = $derived(atEntry ? `${atEntry.label}${atX == null ? "" : `, ${coordText(atX, axis)}`}` : "");
   const view = $derived.by((): SeriesView | null => {
-    if (!drawn) return null;
-    const { of, index } = drawn;
+    if (!graphed) return null;
+    const { of, index } = graphed;
     const list = of === "run" ? rows : patterns;
     const p = list[index];
     if (!p) return null;
@@ -783,7 +797,7 @@
                    busyHere, axis, of === "run" && !!failureAt(answer?.failures, index)),
       canPrev: index > 0,
       canNext: index < list.length - 1,
-      together: drawn.also ? rowsOf(drawn).map((k): Member => ({
+      together: graphed.also ? rowsOf(graphed).map((k): Member => ({
         key: `${of}:${k}:${list[k].upload}`, name: list[k].label,
         load: () => wire.then(() => api.seriesPattern(k, of)) })) : [],
     };
@@ -855,6 +869,15 @@
 {#snippet named(path: string, a: SeriesAnswer)}
   {@const n = nameParts(path, a)}
   <span class="named" title={pathName(path, a)}>{#if n.owner}<span class="owner">{n.owner}</span>{" "}{/if}<span>{n.rest}</span></span>
+{/snippet}
+
+<!-- where the values come from, and what comes along beside them (WP-2430) -->
+{#snippet startsFrom(first: FirstFit | null)}
+  {#if setup?.starts_from}
+    {@const keeps = keepsText(setup.starts_from)}
+    {startText(setup.starts_from, first)}
+    {#if keeps}<span class="muted keeps">{keeps}</span>{/if}
+  {/if}
 {/snippet}
 
 <div class="steppane">
@@ -936,6 +959,12 @@
         <p class="muted empty">No patterns yet.</p>
       {/if}
       <h3>Walk</h3>
+      {#if setup?.starts_from}
+        <div class="field starts">
+          <span class="label">Starts from</span>
+          <span>{@render startsFrom(ff)}</span>
+        </div>
+      {/if}
       <div class="field">
         <span class="label">Axis</span>
         <input class="axis" value={axis} disabled={!editable} aria-label="What the series coordinate is called"
@@ -960,12 +989,14 @@
         <table class="free">
           <tbody>
             {#each setup.refined as g (g.glob)}
-              <tr class:off={!editable} onclick={(ev) => {
-                if (editable && !(ev.target as HTMLElement).closest("input")) setRefined(g, isHeld(g)); }}>
-                <td class="ck"><input type="checkbox" checked={!isHeld(g)} disabled={!editable}
+              <!-- a group that only follows a tie has nothing to tick -->
+              {@const own = g.members.length > 0}
+              <tr class:off={!editable} class:tied={!own} onclick={(ev) => {
+                if (own && editable && !(ev.target as HTMLElement).closest("input")) setRefined(g, isHeld(g)); }}>
+                <td class="ck">{#if own}<input type="checkbox" checked={!isHeld(g)} disabled={!editable}
                   aria-label="Refine {g.label} in each pattern"
                   onchange={(ev) => setRefined(g, ev.currentTarget.checked)}
-                  title={isHeld(g) ? `Refine ${g.label} in each pattern` : `Hold ${g.label} in every pattern`} /></td>
+                  title={isHeld(g) ? `Refine ${g.label} in each pattern` : `Hold ${g.label} in every pattern`} />{/if}</td>
                 <td>{g.label}</td>
                 <td class="muted">{groupNote(g)}</td>
               </tr>
@@ -1024,6 +1055,9 @@
       {:else}
         <h3>First fit<span class="nt">{ffPattern.label}{#if ffPattern.x != null}{" "}at {coordText(ffPattern.x, axis)}{/if}</span></h3>
         <dl class="kv">
+          {#if setup?.starts_from}
+            <dt>Starts from</dt><dd>{@render startsFrom(null)}</dd>
+          {/if}
           <dt>Model</dt><dd>{modelText(ff?.phases ?? [], setup?.protocol.mode ?? "rietveld", ff?.intensities)}</dd>
           <dt>Plan</dt><dd>{planText(ff?.plan ?? null, setup?.protocol.n_stages ?? 0)}</dd>
           <dt>2θ</dt><dd>{rangeText(ff?.limits ?? null)}</dd>
@@ -1319,6 +1353,16 @@
     color: var(--muted);
   }
 
+  /* its second line sits under the first, clear of the label */
+  .field.starts {
+    flex-wrap: nowrap;
+    align-items: baseline;
+  }
+
+  .keeps {
+    display: block;
+  }
+
   /* as wide as the carried-over globs' box, so "Temperature (K)" shows whole */
   input.axis {
     width: 20ch;
@@ -1347,7 +1391,8 @@
     cursor: pointer;
   }
 
-  .free tr.off {
+  .free tr.off,
+  .free tr.tied {
     cursor: default;
   }
 
