@@ -35,6 +35,7 @@ vi.mock("../api", async (original) => ({
 }));
 
 import { frames, occlusionMaps } from "../test-gl3d";
+import { GUARD } from "../test-guard";
 import { structureReadout, structureValues } from "./structure";
 import Structure from "./Structure.svelte";
 
@@ -43,7 +44,7 @@ const titleText = () => document.querySelector(".gtitle")!.textContent!.replace(
 
 async function settle(ready: () => boolean) {
   await vi.waitFor(() => { flushSync(); if (!ready()) throw new Error("not yet"); },
-                   { timeout: 15000, interval: 20 });
+                   GUARD);
   await tick();
   flushSync();
 }

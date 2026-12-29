@@ -263,6 +263,12 @@ def test_a_cell_tied_to_a_sum_keeps_its_volume_and_bonds():
     for bs, ba in zip(bonds_split, bonds_alone, strict=True):
         assert bs.stderr == pytest.approx(ba.stderr, rel=0.1)
         assert bs.stderr_diagonal is None
+    # a cubic angle's partials over the cell sum to 0 or to a rounding, and it
+    # had an esd only in the second case: 102, 70 or 76 of the 312 had none at
+    # starts 1e-13 apart, where the fit on ``a`` alone gives all but 22
+    for kind in ("angles", "torsions"):
+        got, want = getattr(split.geometry, kind), getattr(alone.geometry, kind)
+        assert [r.stderr is None for r in got] == [r.stderr is None for r in want]
 
 
 def test_a_refined_value_with_no_esd_writes_an_unknown_su(tmp_path):

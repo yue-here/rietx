@@ -13,6 +13,7 @@ import { fromStore, writable } from "svelte/store";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { pack } from "../test-curves";
+import { GUARD } from "../test-guard";
 
 const i32 = (a: number[]) => Int32Array.from(a);
 let weighted = true;
@@ -130,7 +131,8 @@ describe("the Pattern graph's axes", () => {
       props: { result: { statistics: { rwp: 0.1, gof: 1.2 } }, plotKey: 1, projectPath: "/p.rex", ui, onui } });
     // the chart module is a chunk fetched on first draw, slower under the
     // whole suite's load than alone: wait for the axes it places
-    for (let i = 0; i < 50 && !document.querySelector("button.axis"); i++) await settle();
+    await vi.waitFor(() => expect(document.querySelector("button.axis")).not.toBeNull(), GUARD);
+    await settle();
   }
 
   it("draws no Intensity control on the title line", async () => {

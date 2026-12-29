@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from ..crystallography.symmetry import _order_with_ties
 from ..schemas.results import RefinementResult, one_pattern, require_two_theta_grid
 from .schemas import DeltaChi2Profile, DeltaChi2Quantile, SplitFamily, SplitLocalisation
 
@@ -196,7 +197,7 @@ def _position_groups(tt: np.ndarray, line: list[int]) -> list[list[int]]:
     """
     groups: list[list[int]] = []
     for ln in sorted(set(line)):
-        idx = [i for i in np.argsort(tt, kind="stable") if line[i] == ln]
+        idx = [i for i in _order_with_ties(tt) if line[i] == ln]
         for i in idx:
             if groups and line[groups[-1][0]] == ln and (
                     tt[i] - tt[groups[-1][0]] <= SPLIT_TOLERANCE_DEG):

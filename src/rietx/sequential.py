@@ -205,7 +205,12 @@ from ._nearmiss import check_choice, refuse_retired
 from .backend.api import backend_dtype_note
 from .crystallography.adp import U_NAMES
 from .crystallography.structure_factor import phase_orbit_split
-from .crystallography.symmetry import resolve_group, site_stabilizer_indices, site_twin_merge
+from .crystallography.symmetry import (
+    _order_with_ties,
+    resolve_group,
+    site_stabilizer_indices,
+    site_twin_merge,
+)
 from .crystallography.twins import (
     _fixed_by_symmetry,
     atom_moves,
@@ -3989,6 +3994,23 @@ def _noise_floor(*values) -> float:
     return NOISE_FLOOR_REL * max(1.0, magnitude)
 
 
+def _largest_first(rows: list, sizes: list[float | None]) -> list:
+    """``rows`` by ``|size|``, largest first, a ``None`` size last.
+
+    Sizes equal to :data:`NOISE_FLOOR_REL` keep their order in ``rows``.  The
+    atoms of one rigid body make one step in units of one esd, and their sizes
+    differ in the last digits: by up to 5e-12 of themselves over the bodies of
+    ``tests/test_placed_limits.py``, where unrelated paths come no nearer than
+    6e-5 (WP-2018).
+    """
+    size = np.asarray([math.nan if s is None else abs(s) for s in sizes])
+    # an equal ratio is an equal difference of logs; 0 is the smallest there is
+    tiny = np.finfo(np.float64).tiny
+    key = np.where(np.isnan(size), 800.0,
+                   -np.log(np.clip(size, tiny, np.finfo(np.float64).max)))
+    return [rows[i] for i in _order_with_ties(key, NOISE_FLOOR_REL)]
+
+
 def _rows_of_first_pairs(steps: list[SeriesStep], k: int) -> list[SeriesStep]:
     """Every row of ``steps`` whose pattern pair is among its first ``k`` pairs.
 
@@ -4213,10 +4235,8 @@ def _series_steps(series: SeriesResult,
                 path=path, labels=(traj.labels[k], traj.labels[k + 1]),
                 indices=(int(idx[k]), int(idx[k + 1])),
                 step=step, size_esd=size))
-    # stable, so equal sizes keep path order, then series order
-    out.sort(key=lambda s: (s.size_esd is None,
-                            0.0 if s.size_esd is None else -abs(s.size_esd)))
-    return out
+    # equal sizes keep path order, then series order
+    return _largest_first(out, [s.size_esd for s in out])
 
 
 def _where_in_series_numbering(entry: SeriesEntry, path: str) -> str:
@@ -4886,9 +4906,8 @@ def _direction_gaps(forward: SeriesResult,
                 path=path, label=f.labels[i], index=fe.index,
                 forward=float(vf[k]), backward=float(vb[k]), gap=gap,
                 gap_esd=size, forward_rung=fe.rung, backward_rung=be.rung))
-    # stable, so equal sizes keep path order, then series order
-    out.sort(key=lambda g: (g.gap_esd is None,
-                            0.0 if g.gap_esd is None else -abs(g.gap_esd)))
+    # equal sizes keep path order, then series order
+    out = _largest_first(out, [g.gap_esd for g in out])
     return out, _path_check_coverage(missing, len(known), unjudged)
 
 
