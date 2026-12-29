@@ -10908,10 +10908,13 @@ ROWS: tuple[Row, ...] = (
         evidence=("answer-invariant: a hit needs bit-equal inputs; tests/test_scalar_memo.py::test_"
                   "a_whole_fit_is_bit_identical_with_the_memo_denied")),
     Row("rietx.model.forward._PARTITION_BLOCK", "constant", tier="invariant", value=512,
-        evidence=("grid points summed at a time into the Hessian of a Le Bail partition; it "
+        evidence=("grid points at most summed at a time into the Hessian of a Le Bail partition; it "
                   "regroups one sum, so it moves memory and time and no answer beyond rounding. "
                   "tests/test_lebail_cycles.py::"
-                  "test_the_partitions_hessian_is_the_same_in_blocks (WP-2004)")),
+                  "test_the_partitions_hessian_is_the_same_in_blocks (WP-2004) and "
+                  "test_the_partitions_hessian_is_the_sum_it_states_to_rounding. A block is as "
+                  "long as the median window, between half of this and this (WP-1335, timed on "
+                  "eight matrices, 2026-12-28)")),
     Row("rietx.model.forward_tof.TAIL_EFOLDS", "constant", tier=3, value=9.210340371976182,
         evidence=("derived: -ln(TOF_WINDOW_AREA_TOL), the e-folding count that leaves "
                   "exp(-k) = tol of an exponential wing outside, with no free factor "

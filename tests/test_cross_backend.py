@@ -2146,14 +2146,39 @@ def _kink_paths(model, table) -> frozenset[str]:
 #: one built Jacobian callable per (config, backend): jax pays a 1-4 s jit
 #: compile per state, and the fp32 row is the *same* callable under a policy
 #: read per call — so it must not trigger a second compile.  Keyed by config
-#: name, whose state ``_STATE_CACHE`` keeps alive for the session.
+#: name, whose state ``_STATE_CACHE`` keeps alive for the session.  conftest's
+#: note 7 drops jax's executable after each case, so jax's callable also
+#: remembers its columns (:func:`_remembering`).
 _JACOBIAN_CACHE: dict[tuple[str, str], object] = {}
+
+
+def _remembering(make):
+    """``make`` with each callable it builds answering a θ it has seen from
+    memory.  It sits under ``_jacobian_for``'s host boundary, so the fp32
+    policy still acts on every call."""
+    def factory(model, table):
+        inner, seen = make(model, table), {}
+
+        def jacobian(theta: np.ndarray) -> np.ndarray:
+            key = np.asarray(theta, dtype=np.float64).tobytes()
+            if key not in seen:
+                seen[key] = inner(theta)
+            return seen[key].copy()    # the caller zeroes columns in place
+
+        return jacobian
+
+    return factory
 
 
 def _for_backend(config: str, model, table, name: str):
     key = (config, name)
     if key not in _JACOBIAN_CACHE:
-        _JACOBIAN_CACHE[key] = _jacobian_for(model, table, name)
+        with pytest.MonkeyPatch.context() as mp:
+            if name == "jax":
+                from rietx.backend import jax_backend
+                mp.setattr(jax_backend, "make_jax_jacobian",
+                           _remembering(jax_backend.make_jax_jacobian))
+            _JACOBIAN_CACHE[key] = _jacobian_for(model, table, name)
     return _JACOBIAN_CACHE[key]
 
 
@@ -2616,12 +2641,19 @@ def test_the_aperture_columns_meet_jax_at_synchrotron_scale_and_under_the_cap(
     between steps of 1e-6 and 1e-5, so nothing here resolves which is right.
     Beside a partner of 0.02 all three agree to 4e-3, and the lift starts a
     freed aperture there.
+
+    jax takes one column a call here.  A row under the cap has 1024 FCJ nodes
+    a point, so 22 to 27 million profile images, 0.2 GB for each array of
+    them.  The default block of 32 tangents, seven of them real, took the
+    process to 8.7 GB; one tangent takes it to 3.2 GB (WP-2319).
     """
     pytest.importorskip("jax")
+    from rietx.backend.jax_backend import make_jax_jacobian
+
     model, table = _synchrotron_axial_state(sl, hl, two_theta)
     theta = table.x0()
     cols = [list(table.free_paths).index(p) for p in sorted(KINK_PATHS)]
-    exact = _jacobian_for(model, table, "jax")(theta)[:, cols]
+    exact = make_jax_jacobian(model, table, chunk_size=1)(theta)[:, cols]
     assert np.all(np.isfinite(exact)), "jax's aperture columns are not finite"
     col = _jacobian_for(model, table, "numpy")(theta)[:, cols]
     _assert_columns(exact, col, sorted(KINK_PATHS), rel_max=APERTURE_JAX_REL_MAX,
