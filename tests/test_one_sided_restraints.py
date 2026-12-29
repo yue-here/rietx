@@ -539,3 +539,87 @@ def test_a_body_disordered_by_occupancy_alone_restrains_nothing_to_its_image():
         assert len(arm.restraints) == 3
         assert all(getattr(r, "op_index", getattr(r, "op_index_k", 0)) == 0
                    and getattr(r, "op_index_i", 0) in (0, None) for r in arm.restraints)
+
+
+def _by_the_axis(dx: float, y: float) -> Phase:
+    """Mn, and an O ``dx`` off the twofold axis (0, y, 1/4) of C2/c, whose list of
+    images is 8 long off the axis and 4 on it, each number from 1 up naming
+    another image in the two."""
+    P = Parameter
+    return Phase(
+        name="p", space_group="C 1 2/c 1",
+        cell=Cell(a=P(value=9.0), b=P(value=6.0), c=P(value=7.0),
+                  alpha=P(value=90.0), beta=P(value=105.0), gamma=P(value=90.0)),
+        atoms=[Atom(label="M", species="Mn", x=P(value=0.21), y=P(value=0.12), z=P(value=0.31)),
+               Atom(label="O1", species="O", x=P(value=dx), y=P(value=y), z=P(value=0.25),
+                    occ=P(value=0.5))])
+
+
+@pytest.mark.parametrize("op", range(8))
+@pytest.mark.parametrize("r0", [3.5, 5.3])
+def test_the_closing_search_names_what_entered_when_an_atom_landed(op, r0):
+    """Against every image counted by hand.  Read in the axis's list, the row was out
+    of range or another contact: at 3.5 Å a contact that was inside from the start
+    was reported, at 5.3 Å the two that had entered were not."""
+    from itertools import product
+    from types import SimpleNamespace
+
+    from rietx.crystallography.structure_factor import phase_orbit_split
+    from rietx.model.restraints import (
+        _metric_g,
+        anti_bump_contact_keys,
+        stale_anti_bump_pairs,
+    )
+
+    start, answer = _by_the_axis(0.012, 0.285), _by_the_axis(0.0, 0.30)
+    began = SimpleNamespace(ops=phase_orbit_split(start))
+    rot, tran = began.ops[1]
+    assert (len(rot), len(phase_orbit_split(answer)[1][0])) == (8, 4)
+    g = _metric_g(start.cell.lengths_angles())
+
+    def lengths(phase):
+        m, o = (np.array([a.x.value, a.y.value, a.z.value]) for a in phase.atoms)
+        return {(k, n): float(np.sqrt(d @ g @ d))
+                for k in range(8) for n in product(range(-3, 4), repeat=3)
+                for d in [rot[k] @ o + tran[k] + n - m]}
+
+    was, now = lengths(start), lengths(answer)
+    held = min((d, n) for (k, n), d in now.items() if k == op)
+    entered = {round(d, 4) for q, d in now.items()
+               if d < r0 <= was[q] and abs(d - held[0]) > 1e-6}
+    assert bool(entered) == (r0 == 5.3)
+    for phase in (start, answer):
+        phase.restraints = [AntiBumpRestraint(
+            atom_i="M", atom_j="O1", min_distance=r0, sigma=0.05, op_index=op,
+            translation=held[1])]
+    found = stale_anti_bump_pairs(
+        answer, since=anti_bump_contact_keys(start, sites=began), sites=began)
+    assert {round(d, 4) for _, _, d, _ in found} == entered
+
+
+def test_a_landed_atom_leaves_the_rows_inside_its_body_countable():
+    """``body_own_rows`` reads each row's image in the list it was written in: the
+    chain's N1 sits on the mirror, and a row names one of its 4 images off it."""
+    from types import SimpleNamespace
+
+    from rietx.crystallography.structure_factor import phase_orbit_split
+    from rietx.model.restraints import body_own_rows
+
+    def placed(y):
+        chain = _chain_phase(0.0, 0.0)
+        body = chain.rigid_bodies[0]
+        lift = y - next(a for a in chain.atoms if a.label == "N1").y.value
+        body.origin.y.value += lift
+        for atom in chain.atoms:
+            if atom.label in body.atoms:
+                atom.y.value += lift
+        chain.space_group = "P 1 2/m 1"
+        return chain
+
+    on, off = placed(0.0), placed(0.01)
+    ops = phase_orbit_split(off)
+    n1 = [a.label for a in on.atoms].index("N1")
+    assert (len(ops[n1][0]), len(phase_orbit_split(on)[n1][0])) == (4, 2)
+    on.restraints = [AntiBumpRestraint(atom_i="O6", atom_j="N1", min_distance=3.0,
+                                       sigma=0.05, op_index=k) for k in (0, 3)]
+    assert body_own_rows(on, sites=SimpleNamespace(ops=ops)) == {"chain": 2}

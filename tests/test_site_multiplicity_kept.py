@@ -170,6 +170,33 @@ def test_a_joint_fit_keeps_the_split_too(truth):
     assert after.statistics.rwp < 1e-3
 
 
+@pytest.mark.parametrize("call", ["fit", "run_stage", "joint"])
+def test_an_atom_that_lands_leaves_its_anti_bump_rows_readable(truth, call):
+    """The rows name images of the general position, and the closing search for a
+    contact no row holds read them in the mirror's shorter list: ``op_index 5 is
+    out of range for atom 2``, with the answer in hand."""
+    from rietx import JointRefinement
+    from rietx.model.restraints import anti_bump_restraints
+
+    phase = _toy(0.262, occ=0.5, free=None)
+    phase.restraints = anti_bump_restraints(phase, {("Mn", "O"): 1.7}, margin=1.0)
+    assert max(r.op_index for r in phase.restraints if r.atom_j == "O1") > 3
+    structure, plan = rx.Structure(phases=[phase]), rx.RefinementPlan(stages=[ALL])
+    if call == "joint":
+        multi = JointRefinement(structure, [_instrument(), _instrument()])
+        results = [multi.fit([truth, truth], plan=plan, telemetry=False)]
+    else:
+        ref = rx.Refinement(structure, _instrument())
+        run = (lambda: ref.fit(truth, plan=plan, telemetry=False)) if call == "fit" else (
+            lambda: ref.run_stage(truth, ALL, telemetry=False))
+        results = [run()]
+        results += [replay(ref.history, results[0].node_id, truth), run()]
+    for res in results:
+        codes = {d.code for d in res.diagnostics}
+        assert "SITE_MULTIPLICITY_KEPT" in codes             # the premise: it landed
+        assert "RESTRAINT_PAIRS_STALE" not in codes
+
+
 @pytest.mark.parametrize(("occ", "delta", "o_per_cell"), [
     (0.5, 4e-5, 10), (0.5, 6e-5, 12), (1.0, 4e-5, 12), (1.0, 6e-5, 12)])
 def test_a_fresh_compile_decides_from_the_coordinates(truth, occ, delta,
