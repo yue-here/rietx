@@ -60,6 +60,7 @@ from .crystallography.structure_factor import (
 )
 from .crystallography.symmetry import (
     TWIN_COORD_TOL,
+    _order_with_ties,
     reflection_label,
     reflection_label_row,
     resolve_group,
@@ -153,6 +154,7 @@ from .model.restraints import _Formula, summarise_restraints
 from .model.rows import layout as row_layout
 from .optimize import lapack
 from .optimize.cancel import RefinementCancelled
+from .optimize.identifiability import _column_accuracy
 from .optimize.least_squares import (
     _SCALE_PATH,
     DEFAULT_SOLVER,
@@ -7684,7 +7686,8 @@ class Refinement:
         inflation = berar_lelann_factor(resid[:n_data[0]])
         return build_suggestion(jac, resid, free_idx, candidates,
                                 chi2_red=chi2_red, top_n=top_n,
-                                actions=actions, esd_inflation=inflation)
+                                actions=actions, esd_inflation=inflation,
+                                n_exact=jac.shape[1] - len(fp))
 
     def _probe_table(self, mode: Mode) -> ParameterTable:
         """The working table with the free set a stage in ``mode`` would leave
@@ -7822,7 +7825,8 @@ class Refinement:
         # a Pawley intensity block co-refines with anything (suggest's reading)
         free_idx += list(range(len(fp), jac.shape[1]))
         targets = [(i, p) for i, p in enumerate(fp) if p not in free_before]
-        shifts = one_parameter_shifts(jac, resid, free_idx, targets)
+        shifts = one_parameter_shifts(jac, resid, free_idx, targets,
+                                      n_exact=jac.shape[1] - len(fp))
         return {p: shifts.get(p) for p in paths}
 
     def profile_fraction(self, data: PatternData, phase: int | str, *,
@@ -12117,9 +12121,8 @@ class Refinement:
         elif deliverable == "qpa":
             bg = report.background
             if bg is not None and bg.absorption:
-                worst_path, worst_r2 = max(bg.absorption.items(), key=lambda kv: kv[1])
                 lines.append(f"    background.absorption worst: "
-                             f"{worst_path} R²={worst_r2:.2f}")
+                             f"{bg.worst_absorption_path} R²={bg.worst_absorption:.2f}")
             elif bg is not None:
                 # said, because this row is the one that tells the two fits
                 # apart (the docstring above) and its silence read as clean
@@ -12916,7 +12919,10 @@ def _exchangeability_lines(result: RefinementResult, about: str | None = None) -
     lines = [f"    exchangeability: {len(exch)} {noun}"]
     # the scan's own order is the table's, which puts every atom's Biso ahead
     # of the zero shift, so on six atoms the first five hid an R² of 1.00
-    for row in sorted(exch, key=lambda row: -row.r2)[:5]:
+    # equal R² (two atoms on like sites) in the table's order (WP-2018)
+    order = _order_with_ties(-np.asarray([row.r2 for row in exch], dtype=np.float64),
+                             _column_accuracy())
+    for row in [exch[i] for i in order[:5]]:
         lines.append(f"      {row.held} ~ {', '.join(row.partners) or 'no one parameter'} "
                      f"(R²={row.r2:.2f})")
     return lines
@@ -15673,6 +15679,13 @@ def _phase_agreement(model: CompiledModel, values: dict[str, float],
         # (WP-2005, 2026-12-25), since a blank would take a number from its
         # reader; here it would only add noise to a sum
         measured = primary_line_measured(model, values, ip)
+        if np.isfinite(i_calc).any():
+            # a line the atoms cancel in has no share to partition only where
+            # it computes to exactly 0, and not at 1e-33 or, with a moment
+            # converged to 1e-7, at 1e-14 of the strongest.  All are measured
+            # lines of no intensity and add nothing to either sum (WP-2018)
+            empty = np.isnan(i_calc)
+            i_obs, i_calc = np.where(empty, 0.0, i_obs), np.where(empty, 0.0, i_calc)
         r_b, r_f, n = structure_r_factors(
             np.where(measured, i_obs, np.nan), i_calc,
             model.phases[ip].reflections.multiplicity)
@@ -15839,7 +15852,8 @@ def _tick_rows(model: CompiledModel, structure: Structure,
             rows_out = ((name, keep),)
         for key, sel in rows_out:
             pos_k, hkl_k, sup_k = pos[sel], hkl[sel], sup[sel]
-            order = np.argsort(pos_k, kind="stable")
+            # coincident reflections (cubic 221 and 300) keep the list's order
+            order = _order_with_ties(pos_k)
             ticks[key] = [float(v) for v in pos_k[order]]
             tick_hkl[key] = [reflection_label_row(r) for r in hkl_k[order]]
             tick_support[key] = [float(v) for v in sup_k[order]]

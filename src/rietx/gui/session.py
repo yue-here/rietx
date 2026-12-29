@@ -4145,7 +4145,7 @@ class GuiSession:
         """
         import numpy as np
 
-        from ..crystallography.symmetry import generate_reflections
+        from ..crystallography.symmetry import _order_with_ties, generate_reflections
         from ..indexing.engines import (
             MAX_PREDICTED_REFLECTIONS,
             predicted_reflection_count,
@@ -4206,7 +4206,7 @@ class GuiSession:
                else np.zeros((0, 3), dtype=np.int64))
         line = (np.concatenate(lines) if positions
                 else np.zeros(0, dtype=np.int64))
-        order = np.argsort(tt, kind="stable")
+        order = _order_with_ties(tt)
         n_total = int(len(order))
         if n_total > MAX_CANDIDATE_TICKS:
             # Thinned by **rank**, so a dense stretch keeps proportionally more

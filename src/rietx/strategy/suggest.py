@@ -29,8 +29,11 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from ..crystallography.symmetry import _order_with_ties
 from ..optimize import lapack
+from ..optimize.identifiability import _column_accuracy
 from ..optimize.statistics import (
+    _absorbed2,
     _group_columns,
     _off_span,
     _scaled_column,
@@ -208,7 +211,8 @@ def _bounded_single(proj: np.ndarray, rt: np.ndarray, c: Candidate,
 
 
 def _bounded_group(jac: np.ndarray, q: np.ndarray | None, rt: np.ndarray,
-                   members: Sequence[Candidate], gain: float) -> float:
+                   members: Sequence[Candidate], gain: float,
+                   n_exact: int = 0) -> float:
     """A group's joint gain reachable inside its members' boxes (WP-1998).
 
     The group's own linearised problem is min ‖r̃ + J̃_G u‖² over the box.  When
@@ -225,7 +229,7 @@ def _bounded_group(jac: np.ndarray, q: np.ndarray | None, rt: np.ndarray,
     if all(r is None for r in rooms) or gain <= 0.0:
         return gain
     b, kept, unit = _group_columns(jac, [c.index for c in members], q,
-                                   len(jac) * np.finfo(np.float64).eps ** 2)
+                                   _absorbed2(len(jac), q, n_exact))
     rooms = [rooms[k] for k in kept]
     # a value outside its own box leaves a side of the wrong sign: no room
     # that way, as in :func:`_bounded_single`
@@ -259,12 +263,13 @@ def build_suggestion(jac: np.ndarray, resid: np.ndarray, free: list[int],
                      candidates: Sequence[Candidate], *, chi2_red: float,
                      top_n: int = 5, actions: Sequence = (),
                      esd_inflation: float | None = None,
-                     ) -> SuggestionResult:
+                     n_exact: int = 0) -> SuggestionResult:
     """Rank ``candidates`` by predicted Δχ², gated so a tie is never a winner.
 
     ``jac``/``resid`` are the solver's weighted rows for the **combined**
     table (free ∪ candidates — penalty and restraint rows included, or
-    absorption is overstated); ``free`` indexes the currently-free columns.
+    absorption is overstated); ``free`` indexes the currently-free columns,
+    ``n_exact`` of them a Pawley block's intensities.
     ``actions`` are FitReport Layer-2 ``SuggestedAction``s (duck-typed:
     ``.kind`` and ``.parameter_paths``), in the report's order, used only
     to annotate agreement between the two methods.
@@ -288,7 +293,8 @@ def build_suggestion(jac: np.ndarray, resid: np.ndarray, free: list[int],
     # the free block's one QR: every gain and absorption below reads it, a
     # tie's joint gain included (WP-2115)
     q = _span_basis(jac, free) if free else None
-    gains = one_parameter_gains(jac, resid, free, targets, basis=q)
+    gains = one_parameter_gains(jac, resid, free, targets, basis=q,
+                                n_exact=n_exact)
     absorption = block_projection_r2(jac, free, targets, basis=q) if free else {}
     skipped = [c.path for c in candidates if c.path not in gains]
     rt = _off_span(q, resid) if q is not None else resid
@@ -331,10 +337,10 @@ def build_suggestion(jac: np.ndarray, resid: np.ndarray, free: list[int],
     bound_limited = [pc for _, pc in scored
                      if pc.absorption <= SUGGEST_ABSORPTION_MAX
                      and pc.gain <= floor < pc.gain_unbounded]
-    below_floor = sorted((pc for _, pc in scored
-                          if pc.absorption <= SUGGEST_ABSORPTION_MAX
-                          and pc.gain_unbounded <= floor),
-                         key=lambda pc: (-pc.gain, pc.path))
+    below_floor = _by_gain([pc for _, pc in scored
+                            if pc.absorption <= SUGGEST_ABSORPTION_MAX
+                            and pc.gain_unbounded <= floor], lambda pc: pc.path,
+                           chi2_state)
 
     # candidate-vs-candidate ties, measured on the free-block-projected
     # columns (one shared projection, then ρ² per pair through the same
@@ -363,16 +369,16 @@ def build_suggestion(jac: np.ndarray, resid: np.ndarray, free: list[int],
     for comp in _union_find_groups(len(survivors), joins):
         if min(comp) >= n_listed:       # absorbed, and no listed one's twin
             continue
-        members = sorted((survivors[i][1] for i in comp),
-                         key=lambda pc: (-pc.gain, pc.path))
+        members = _by_gain([survivors[i][1] for i in comp], lambda pc: pc.path,
+                          chi2_state)
         if len(members) == 1:
             gain = members[0].gain
         else:
             cols = [survivors[i][0].index for i in comp]
             gain = one_parameter_gains(jac, resid, free, [(cols, "g")],
-                                       basis=q)["g"]
+                                       basis=q, n_exact=n_exact)["g"]
             gain = _bounded_group(jac, q, rt, [survivors[i][0] for i in comp],
-                                  gain)
+                                  gain, n_exact)
         groups.append(CandidateGroup(
             members=members, gain=gain, resolved=len(members) == 1,
             rho2=_holding_r2(comp, links),
@@ -380,7 +386,7 @@ def build_suggestion(jac: np.ndarray, resid: np.ndarray, free: list[int],
                                            chi2_state, n_rows, n_eff),
             delta_bic_raw_n=_predicted_delta_bic(gain, len(members),
                                                  chi2_state, n_rows)))
-    groups.sort(key=lambda g: (-g.gain, g.members[0].path))
+    groups = _by_gain(groups, lambda g: g.members[0].path, chi2_state)
     n_cut = len(groups[top_n:])
     groups = groups[:top_n]
     # read after the cut, so an absorbed twin whose group ``top_n`` dropped is
@@ -401,6 +407,20 @@ def build_suggestion(jac: np.ndarray, resid: np.ndarray, free: list[int],
                          n_admitted_below=sum(
                              pc.delta_bic is not None and pc.delta_bic > 0.0
                              for pc in (*bound_limited, *below_floor))))
+
+
+def _by_gain(rows: list, path, chi2_state: float) -> list:
+    """``rows`` with the largest gain first, and equal gains in path order.
+
+    A phase's two occupancies beside its free scale are one direction, so their
+    gains are equal and their last digits are not (WP-2018).  √gain is the
+    residual's length along the candidate's unit column, so an error in the
+    column moves it by that error times the whole residual's length.
+    """
+    rows = sorted(rows, key=path)
+    along = np.sqrt([max(row.gain, 0.0) for row in rows])
+    return [rows[i] for i in _order_with_ties(
+        -along, _column_accuracy() * chi2_state ** 0.5)]
 
 
 def _predicted_delta_bic(gain: float, n_added: int, chi2_state: float,
