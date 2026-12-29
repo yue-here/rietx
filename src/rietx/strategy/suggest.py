@@ -341,6 +341,10 @@ def build_suggestion(jac: np.ndarray, resid: np.ndarray, free: list[int],
                             if pc.absorption <= SUGGEST_ABSORPTION_MAX
                             and pc.gain_unbounded <= floor], lambda pc: pc.path,
                            chi2_state)
+    # what the summary names: a gain that is rounding alone is nobody's
+    lower = _by_gain([pc for pc in (*below_floor, *bound_limited)
+                      if pc.gain > _column_accuracy() ** 2 * chi2_state],
+                     lambda pc: pc.path, chi2_state)
 
     # candidate-vs-candidate ties, measured on the free-block-projected
     # columns (one shared projection, then ρ² per pair through the same
@@ -402,8 +406,7 @@ def build_suggestion(jac: np.ndarray, resid: np.ndarray, free: list[int],
         summary=_summary(groups, floor, len(scored), len(absorbed),
                          len(skipped), n_rows, n_eff, chi2=chi2_state,
                          n_bound_limited=len(bound_limited), n_cut=n_cut,
-                         largest_below=max((*below_floor, *bound_limited),
-                                           key=lambda pc: pc.gain, default=None),
+                         largest_below=lower[0] if lower else None,
                          n_admitted_below=sum(
                              pc.delta_bic is not None and pc.delta_bic > 0.0
                              for pc in (*bound_limited, *below_floor))))
@@ -476,7 +479,8 @@ def _summary(groups: list[CandidateGroup], floor: float, n_evaluated: int,
     a non-separable candidate is not ranked.  On COD 4001054 both FCJ ratios
     were non-separable at predicted gains of 15 and 19, and the tied pair then
     took 182 off χ² and moved two cell edges by 0.02 Å.  So the sentence names
-    the largest gain below the floor, and the tail counts what was not ranked.
+    the largest gain below the floor, unless each is rounding (the first by
+    :func:`_by_gain`, so the name is the list's), and the tail counts what was not ranked.
     """
     tail = (f"{n_evaluated} candidate(s) evaluated, {n_non_separable} "
             f"non-separable from the free set, {n_skipped} without leverage"

@@ -195,7 +195,8 @@ data. On that curve nothing is noise, so what is left is a difference of model.
   absorbed by the cell, the offsets, the widths and the Pawley intensities, and the rest grows with the S/L it is
   drawn at: one linear step predicts 9, 12, 116 and 169 from S/L 0.005, 0.02, 0.05 and 0.10. At
   that absorption `suggest` lists it as not separable whatever its gain. So the summary no longer says "the fit is converged". It
-  says that no separable held parameter's predicted gain clears the noise floor, and names the largest below it. The floor
+  says that no separable held parameter's predicted gain clears the noise floor, and names the largest below it. Gains
+  equal to rounding are named in path order, as `below_floor` lists them (WP-2018), and a gain that is rounding alone is not named. The floor
   did not move. *Settled by Claude* on what the number measures.
 - *Files that say something else than they hold.* 2300380 fits its own calculated curve at Rwp 0.054 with the U column
   read as B, and 0.087 as U. 7710776's |F|² list is matched to R 0.0008 only without dispersion, 0.052 with it: its

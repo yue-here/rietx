@@ -351,9 +351,9 @@ def test_build_absorbed_candidate_never_wins():
 
 
 def test_build_converged_suggests_nothing():
-    """r ⟂ every column: groups empty, best None, and the summary names the
-    largest gain below the floor.  It never says the fit is converged, which one
-    linear step does not show (COD 4001054, WP-2012)."""
+    """r ⟂ every column: groups empty, best None, and no gain is more than
+    rounding, so the summary names none.  It never says the fit is converged,
+    which one linear step does not show (COD 4001054, WP-2012)."""
     rng = np.random.default_rng(43)
     jac = rng.standard_normal((150, 5))
     q, _ = np.linalg.qr(jac)
@@ -361,10 +361,37 @@ def test_build_converged_suggests_nothing():
     r -= q @ (q.T @ r)
     res = _build(jac, r, [0, 1], [(f"c{i}", 2 + i, {}) for i in range(3)])
     assert res.groups == [] and res.best_or_none() is None
-    lead = res.below_floor[0]
-    assert (f"the largest below it is Δχ² {lead.gain:.3g} for {lead.path}"
-            in res.summary)
+    assert max(pc.gain for pc in res.below_floor) < 1e-25
+    assert "clears the noise floor (3 candidate(s)" in res.summary
     assert "converged" not in res.summary
+
+
+@pytest.mark.parametrize("order", [("a", "b"), ("b", "a")])
+@pytest.mark.parametrize("bound", [None, "a", "b"])
+def test_build_the_summary_names_the_first_path_of_a_tie(order, bound):
+    """Two gains equal to rounding are one gain, so the last digit does not
+    choose the name, whichever list a candidate is in (WP-2018)."""
+    q, _ = np.linalg.qr(np.random.default_rng(5).standard_normal((200, 4)))
+    free, one, two, rest = q.T
+    named = set()
+    for k in (-1, 0, 1):
+        column = {"a": one * (1 + k * 1e-14), "b": two}
+        r = -2.0 * one * (1 + k * 1e-14) - 2.0 * two + 14.0 * rest
+        box = {}
+        if bound:
+            # a gain past the floor, of which the box leaves the other's 4
+            r = r - (4.0 if bound == "a" else 0.0) * one - (
+                4.0 if bound == "b" else 0.0) * two
+            box = {"value": 0.0, "hi": 6.0 * (1.0 - np.sqrt(1.0 - 4.0 / 36.0))}
+        res = _build(np.column_stack([free, *(column[p] for p in order)]), r, [0],
+                     [(p, i + 1, box if p == bound else {})
+                      for i, p in enumerate(order)])
+        assert res.groups == [] and [pc.path for pc in res.bound_limited] == [
+            p for p in (bound,) if p]
+        assert [pc.gain for pc in (*res.below_floor, *res.bound_limited)] == [
+            pytest.approx(4.0, rel=1e-10)] * 2
+        named.add(res.summary.split(" for ")[1].split(" (")[0])
+    assert named == {"a"}
 
 
 def test_build_a_large_gain_it_cannot_rank_is_not_called_convergence():
