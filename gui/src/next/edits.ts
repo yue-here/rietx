@@ -75,6 +75,18 @@ export const EDITS: readonly string[] = [
   "POST /api/index/adopt",
 ];
 
+/** The routes that put another project, or none, in the window's place. The
+ *  edits on their way are the open project's, so these wait for them: sent
+ *  after the switch, an edit would read and change the next project. */
+const LEAVES: readonly string[] = [
+  "POST /api/project/open", "POST /api/project/new", "POST /api/project/close",
+  "POST /api/examples/open", "POST /api/examples/reset",
+];
+
+export function leavesProject(method: string, path: string): boolean {
+  return LEAVES.includes(`${method} ${path}`);
+}
+
 /** Does this request edit the project? A view choice (`ui`) and a check of the
  *  text (`validate_only`) go by an editing route and edit nothing. */
 export function editsProject(method: string, path: string, body?: unknown): boolean {

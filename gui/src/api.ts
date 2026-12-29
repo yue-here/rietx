@@ -9,7 +9,7 @@
  */
 
 import type { OnScreen, Seen } from "./next/agent";
-import { edits, editsProject } from "./next/edits";
+import { edits, editsProject, leavesProject } from "./next/edits";
 import { refused } from "./next/inuse";
 import { heard, warned } from "./lib/py";
 
@@ -45,10 +45,16 @@ export class ApiError extends Error {
 }
 
 /** One request. An edit is on the window's queue until its answer, so ⌘Z
- *  waits for it (`next/edits.ts`). */
+ *  waits for it (`next/edits.ts`). Leaving the project waits for the queue. */
 function call(method: string, path: string, body?: unknown, say = true): Promise<any> {
+  if (leavesProject(method, path) && !edits.idle) return leave(method, path, body, say);
   const request = ask(method, path, body, say);
   return editsProject(method, path, body) ? edits.sent(request) : request;
+}
+
+async function leave(method: string, path: string, body: unknown, say: boolean): Promise<any> {
+  while (!edits.idle) await edits.settled();
+  return ask(method, path, body, say);
 }
 
 async function ask(method: string, path: string, body: unknown, say: boolean): Promise<any> {
