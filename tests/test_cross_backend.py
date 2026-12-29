@@ -2146,14 +2146,39 @@ def _kink_paths(model, table) -> frozenset[str]:
 #: one built Jacobian callable per (config, backend): jax pays a 1-4 s jit
 #: compile per state, and the fp32 row is the *same* callable under a policy
 #: read per call — so it must not trigger a second compile.  Keyed by config
-#: name, whose state ``_STATE_CACHE`` keeps alive for the session.
+#: name, whose state ``_STATE_CACHE`` keeps alive for the session.  conftest's
+#: note 7 drops jax's executable after each case, so jax's callable also
+#: remembers its columns (:func:`_remembering`).
 _JACOBIAN_CACHE: dict[tuple[str, str], object] = {}
+
+
+def _remembering(make):
+    """``make`` with each callable it builds answering a θ it has seen from
+    memory.  It sits under ``_jacobian_for``'s host boundary, so the fp32
+    policy still acts on every call."""
+    def factory(model, table):
+        inner, seen = make(model, table), {}
+
+        def jacobian(theta: np.ndarray) -> np.ndarray:
+            key = np.asarray(theta, dtype=np.float64).tobytes()
+            if key not in seen:
+                seen[key] = inner(theta)
+            return seen[key].copy()    # the caller zeroes columns in place
+
+        return jacobian
+
+    return factory
 
 
 def _for_backend(config: str, model, table, name: str):
     key = (config, name)
     if key not in _JACOBIAN_CACHE:
-        _JACOBIAN_CACHE[key] = _jacobian_for(model, table, name)
+        with pytest.MonkeyPatch.context() as mp:
+            if name == "jax":
+                from rietx.backend import jax_backend
+                mp.setattr(jax_backend, "make_jax_jacobian",
+                           _remembering(jax_backend.make_jax_jacobian))
+            _JACOBIAN_CACHE[key] = _jacobian_for(model, table, name)
     return _JACOBIAN_CACHE[key]
 
 
