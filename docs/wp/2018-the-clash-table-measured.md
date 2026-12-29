@@ -1115,7 +1115,7 @@ Every pair in `2002-batch/clashes.md` has a measured row or a stated reason it w
 
 - **2026-12-29 (readings that changed when nothing physical did, a ghostshift runner)** — Readings that hung
   on the last digit of a start value or an intensity no longer do. No fitted value changes. Branch
-  `night-1228-rounding`. Two repairs in the magnetic path wait for Mike in `night-1228-rounding-magnetic`.
+  `night-1228-rounding` (#2706). Two repairs in the magnetic path wait for Mike in `night-1228-rounding-magnetic` (#2707).
   - *What was covered.* Start values and intensities were moved by 1e-14 to 1e-10 of themselves, and every
     field, code, status and printed word of the result, the report and `suggest` was compared. Three passes.
     (1) 226 tests from about 12 % of the files, and 15 kinds of fit on 30 inputs each. No diagnostic code,
@@ -1147,7 +1147,7 @@ Every pair in `2002-batch/clashes.md` has a measured row or a stated reason it w
   - *Mended: no intensity.* A line whose intensity is a rounding was read by that rounding. Altomare's count took a
     line of exactly 0 as one observation and one of 4e-29 as none. Both are none now. R_Bragg's count left out a
     line of exactly 0 and took one of 1e-33 (67 or 76 of 86). Both are counted now.
-  - *Waiting for Mike*, in `night-1228-rounding-magnetic`, since the magnetic path is Mike's (`docs/rulings.md`). Until it
+  - *Waiting for Mike*, in `night-1228-rounding-magnetic` (#2707), since the magnetic path is Mike's (`docs/rulings.md`). Until it
     lands both readings still move. (1) A magnetic child's line with neither part is ticked nuclear, magnetic or
     neither by the ratio of two roundings (95 to 121 of 344 lines). There it goes on the nuclear row.
     (2) Two propagation vectors with the same matches and one worst offset trade the name of best. There they
