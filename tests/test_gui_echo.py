@@ -109,6 +109,7 @@ ALONE = {
     "Candidates.svelte: token.cancel()": WINDOW,
     "Series.svelte: rx.refine_sequential": "its patterns are files staged in this window",
     "Series.svelte: rx.Refinement(": "its pattern is a file staged in this window",
+    "Series.svelte: rx.sequential._constraints_of": "a piece of the First fit's line, whose pattern is staged here",
     "Frame.svelte: p = rx.Project.open(": "the script's own first line opens the copy",
     "Frame.svelte: ref = p.refinement": "the script's own second line",
     "console.ts: p = rx.Project.open": "the script's first line, run by every case's setup",
@@ -758,7 +759,7 @@ def test_every_line_has_a_case_or_a_reason():
 ELSEWHERE = {"structure_from_cif": "rietx.crystallography.cif", "list_scans": "rietx.io.readers",
              "get_spacegroup": "rietx.crystallography.symmetry"}
 #: what the page or the reader binds
-BOUND = {"p", "ref", "rx", "structure", "instrument", "session", "result", "token", "patterns",
+BOUND = {"p", "ref", "rx", "structure", "instrument", "session", "result", "token", "patterns", "first",
          "shutil", "subprocess", "Path", "open", "sys", "range", "_", "x"}
 
 

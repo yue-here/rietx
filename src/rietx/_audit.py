@@ -16482,6 +16482,11 @@ ROWS: tuple[Row, ...] = (
                  "by the maintainer 2026-11-03 with those numbers in front of them "
                  "(WP-2003, docs/wp/2003-batch/batch.md, C9 q2)."),
         approved="2026-11-03"),
+    Row("rietx.sequential.refine_sequential:instrument", "default", tier="caller", ambiguity=1,
+        value=None,
+        evidence=("the models the series starts from are the caller's: a Refinement in "
+                  "`structure` brings its own instrument, and a Structure with none is refused "
+                  "(sequential._starting_fit, WP-2430), so None chooses nothing")),
     Row("rietx.sequential.refine_sequential:backend", "default", tier="caller", ambiguity=1,
         value="numpy",
         evidence=("opt-in, as rietx.refine.refine:backend: each pattern's Refinement gets it "
@@ -16657,7 +16662,8 @@ ROWS: tuple[Row, ...] = (
                   "(gui/session.py:1706-1716; searched 2026-10-24)")),
     Row("rietx.sequential.SequentialRefinement.fit:constrain", "default", tier="caller",
         ambiguity=1, value=None,
-        evidence=("opt-in: constrain=None declares nothing; a caller's callable that re-declares "
+        evidence=("opt-in: constrain=None adds nothing to what a series started from a Refinement "
+                  "declares of its own (WP-2430); a caller's callable that re-declares "
                   "ties, variables and holds on each fit (sequential.py:1794), ladder rungs "
                   "included, since a tie resolves its globs against that fit's own table "
                   "(WP-1441). No default path passes one, the GUI series route included "

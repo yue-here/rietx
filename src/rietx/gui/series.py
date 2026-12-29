@@ -21,8 +21,9 @@ from whatever the user has already got right — while ``carry``/``refit``/
 live.  ``carry`` is a *control*, not a tuning knob (WP-0505 measured that
 carrying everything costs 838 iterations against 904 for a narrower glob, with
 identical Rwp), and :data:`CARRY_HELP` is that sentence where the editor can
-show it.  The models do not hold the user's ties and variables, so
-:func:`constraints_of` declares those again on every pattern (WP-2430).
+show it.  The series is built from the ``Refinement`` itself, so the
+user's ties and variables, which no model holds, reach every pattern
+(:func:`rietx.sequential._constraints_of`, WP-2430).
 
 **The disagreement between the two chains is read off the series' record.**
 ``SeriesResult.direction_gaps`` holds every path's gap at every pattern in
@@ -398,106 +399,6 @@ def read_members(setup: SeriesSetup, excluded_regions: list[tuple[float, float]]
             tuple(r) for r in excluded_regions
             if tuple(r) not in data.excluded_regions]
         out.append(data)
-    return out
-
-
-def constraints_of(ref, data: PatternData | None = None) -> Callable | None:
-    """What ``ref`` was told and its models do not hold, as a series'
-    ``constrain`` hook (WP-2430).
-
-    A tie lives on ``Refinement._ties`` and a named variable on
-    ``Refinement._variables``, so a series built from ``ref.structure`` and
-    ``ref.instrument`` refines a tied scale freely and says nothing.  The hook
-    declares both again on each fit's own ``Refinement`` (WP-1441), variables
-    first since a tie may name one.  A fixed value needs no hook: it is
-    ``Parameter.vary`` on the models (WP-2341), or on the variable.
-
-    Two more facts come along where they apply: the site counts of a split pair
-    the last fit left on its special position (WP-2418), which
-    ``refine._kept_split`` uses only while a site still stands there, and the
-    wavelengths first declared, which ``WAVELENGTH_CALIBRATION`` measures from.
-    ``None`` where ``ref`` holds none of the four, so an unconstrained series
-    makes the call it always did.
-
-    The registers are copied here and per fit, so the caller may edit ``ref``
-    while the series runs.  They are written straight onto the fit's own
-    ``Refinement`` and not through ``tie`` and ``add_variable``: a coordinate
-    ``ref`` stores already holds what a tie onto its displacement adds, and
-    ``_apply_ties`` rebases the anchor on that, as a checkout does.
-
-    ``data`` is the pattern ``ref`` was fitted to, which the site counts of a
-    reopened project are looked up with.
-    """
-    from ..refine import _declared_wavelengths
-
-    ref._settle_split(data)
-    ties = {p: t.model_copy(deep=True) for p, t in ref._ties.items()}
-    variables = {n: v.model_copy(deep=True) for n, v in ref._variables.items()}
-    kept = _kept_counts(ref)
-    counts = dict(ref._answer_split) if kept else {}
-    began = _where_kept_counts_began(ref) if kept else {}
-    declared = list(ref._declared_wavelengths)
-    if declared == _declared_wavelengths(ref.instrument):
-        declared = []
-    if not (ties or variables or counts or declared):
-        return None
-
-    def constrain(index: int, member) -> None:
-        member._variables = {n: v.model_copy(deep=True) for n, v in variables.items()}
-        member._ties = {p: t.model_copy(deep=True) for p, t in ties.items()}
-        if counts:
-            if member._answer_split is None:    # a warm start brings its own
-                member._answer_split = dict(counts)
-            now = _kept_counts(member)
-            member._sites_began = {**{p: at for p, at in began.items() if p in now},
-                                   **member._sites_began}
-        if len(declared) == len(member._declared_wavelengths):
-            member._declared_wavelengths = list(declared)
-        # a follower starts where its source stands on this pattern
-        table = member._working_table()
-        table.refresh_ties()
-        member._write_back(table)
-
-    return constrain
-
-
-def _kept_counts(ref) -> set[str]:
-    """The atoms ``ref`` counts more often than their coordinates say, since
-    the last fit refined them as a split pair (``refine._kept_split``)."""
-    from .. import _atom_paths
-    from ..crystallography.structure_factor import phase_orbit_split
-    from ..refine import _kept_split
-
-    answer = ref._answer_split
-    if not isinstance(answer, dict):
-        return set()
-    return {_atom_paths.base(ip, phase.atoms, j)
-            for ip, (phase, split) in enumerate(zip(
-                ref.structure.phases, _kept_split(ref.structure, answer), strict=True))
-            for j, (was, now) in enumerate(zip(split, phase_orbit_split(phase),
-                                               strict=True))
-            if len(was[0]) > len(now[0])}
-
-
-def _where_kept_counts_began(ref) -> dict[str, tuple[float, float, float]]:
-    """The last place each of those atoms stood at that count, off ``ref``'s
-    own history: a pattern's log starts there, so its steps are drawn at the
-    count they were fitted at (``Refinement._where_counts_began``).  An atom a
-    rigid body places is left out, since the body's pose says where it is."""
-    from .. import _atom_paths
-    from ..sequential import _counts_began
-
-    if ref.history is None:
-        return {}
-    placed = {_atom_paths.base(ip, phase.atoms, j)
-              for ip, phase in enumerate(ref.structure.phases)
-              for j, atom in enumerate(phase.atoms)
-              if any(atom.label in body.atoms for body in phase.rigid_bodies)}
-    out: dict[str, tuple[float, float, float]] = {}
-    for node in reversed(ref.history.lineage(ref._head_id)):
-        for path, at in _counts_began(ref, node.state.structure).items():
-            if path not in placed:
-                out.setdefault(path, at)
     return out
 
 

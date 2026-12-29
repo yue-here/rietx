@@ -2226,7 +2226,12 @@ def from_structure(structure: Structure, *, title: str = "",
         cell_refined = _merged_flag(
             edges + angles, what=f"{where}.cell", merged=merged)
 
-        cards.append(write_record(f"CRS{n}    PNAM", f"  {phase.name}"))
+        try:
+            cards.append(write_record(f"CRS{n}    PNAM", f"  {phase.name}"))
+        except ValueError as exc:
+            # a CIF can give its phase a name longer than a card (WP-2432)
+            raise ValueError(f"{exc}.  Set {where}.name to a name of at most "
+                             f"{_WRITE_PAYLOAD - 2} latin-1 characters") from None
         cards.append(write_record(f"CRS{n}   NATOM", f"{len(phase.atoms):5d}"))
         cards.append(write_record(f"CRS{n}  ABC   ", "".join(
             write_field(p.value, _WRITE_NUMBER, what=f"{where}.cell.{k}",
