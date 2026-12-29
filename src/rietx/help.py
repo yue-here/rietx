@@ -2183,8 +2183,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         title="No absorption correction was applied",
         description=(
             "You gave a specimen radius or thickness, but the package could not estimate "
-            "the absorption from it. The fit ran with no absorption correction. "
-            "Absorption trades against the scale and the displacement parameters, so "
+            "the absorption from it. The fit ran with no absorption correction. A flat "
+            "plate in transmission still had the factor for its illuminated volume, "
+            "which grows as the plate tilts and needs no thickness. Absorption trades against the scale and the displacement parameters, so "
             "they carry its error. Supply the absorption product yourself, measured or "
             "computed by hand for this specimen."
         ),

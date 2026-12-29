@@ -342,7 +342,7 @@ A fit that declared no dimension is not the same as a specimen of no thickness.
 | `AbsorptionCorrection.identifiable_fraction` | the same measure applied to ∂lnA/∂µt | the number behind the decision not to make the thickness refinable; `None` for the cylinder |
 | `AbsorptionCorrection.intensity_fraction_of_optimal` | µt·exp(1 − µt), transmission only, and `None` where no µt is known or it is 0 | the counts this specimen delivered as a fraction of the best it could have; a badly chosen thickness costs counting statistics and leaves the accuracy alone, so no fit statistic shows it |
 | `AbsorptionCorrection.out_of_range` | whether µR left the Rouse expression's validated range | the value was still used, because refusing it would drop real absorption; never set for a plate, whose expressions are exact integrals |
-| `AbsorptionCorrection.skipped` | why no correction ran, or `None` | the product was asked for and could not be estimated, so the correction was not applied |
+| `AbsorptionCorrection.skipped` | why no correction ran, or `None` | the product was asked for and could not be estimated, so the fit took no account of µ; a plate in transmission keeps the factor sec θ |
 
 The flat-plate correction is not an exact reparameterisation.
 That makes its `AbsorptionCorrection.equivalent_delta_biso` a lower bound.

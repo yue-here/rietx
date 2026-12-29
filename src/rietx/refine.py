@@ -15584,7 +15584,12 @@ def _absorption_diagnostics(record) -> list[Diagnostic]:
                      + " was given but "
                      + ("µt" if flat else "µR")
                      + f" could not be estimated ({record.skipped}). The "
-                     "pattern was fitted with no absorption correction."),
+                     # sec θ is the part of ITC case (3a) that needs no µt
+                     + ("pattern was fitted with no correction for µt. The factor "
+                        "sec θ, by which a tilting plate's illuminated volume "
+                        "grows, was applied."
+                        if record.method == "flat_plate_transmission" else
+                        "pattern was fitted with no absorption correction.")),
             suggestion=(f"Set {where[0]} explicitly, measured or computed by "
                         "hand for this specimen. On an X-ray source, a "
                         "wavelength away from an absorption edge of the "
