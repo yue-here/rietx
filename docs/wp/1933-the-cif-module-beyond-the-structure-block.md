@@ -1,6 +1,6 @@
 # WP-1933 — the CIF module beyond the structure block: the pattern block, the multi-block layout, and the validation hook
 
-Milestone: unscheduled · Status: 🔄 2026-12-28 — a cell item left out is filled from the space group or refused (PR #2499; a magCIF waits for Mike), and the GUI says so (2026-12-23); dotted (DDLm) names are read (PR #2474, 2026-12-24); two space-group symbols that contradict each other are refused where nothing settles them (#2548, PR #2614); a CIF's own operators are the group read at an origin no symbol names (2026-12-26); the rest of C-e waits on 1918's I-c; #752's label reading landed 2026-12-26 (`495130caa9`), and an unread label or an element the formula lacks is now named at read (2026-12-28); whether either is refused is Yue's; the GSAS-II CIF and the checkCIF fixture of C-g landed (2026-12-28, PR #2691), and its reply template waits on Yue
+Milestone: unscheduled · Status: 🔄 2026-12-29 — a cell item left out is filled from the space group or refused (PR #2499; a magCIF waits for Mike), and the GUI says so (2026-12-23); dotted (DDLm) names are read (PR #2474, 2026-12-24); two space-group symbols that contradict each other are refused where nothing settles them (#2548, PR #2614); a CIF's own operators are the group read at an origin no symbol names (2026-12-26); the rest of C-e waits on 1918's I-c; #752's label reading landed 2026-12-26 (`495130caa9`), and an unread label or an element the formula lacks is now named at read (2026-12-28); whether either is refused is Yue's; the GSAS-II CIF and the checkCIF fixture of C-g landed (2026-12-28, PR #2691), and the export guide now says how to answer checkCIF's alerts, in place of a reply template (2026-12-29)
 Track: Coming from another code
 Depends on: 1319 (#756, #752)
 Priority: P2 2026-10-09 — was P3 until 1319 landed the registry, number rule and structure block it builds on; #756's later chunks, a named user waiting
@@ -282,8 +282,8 @@ and alert lists are in 1319's Context.
 - [x] C-g (2): the checkCIF alerts recorded on 2026-10-09 are
       `tests/data/checkcif/alerts_2026-10-09.json`. The reports were not kept, so it is a
       transcript of the two WPs.
-- [ ] C-g (3), the VRF template: a new argument on a public writer, so it waits on Yue.
-      The options are in the handover entry of 2026-12-28 (2nd).
+- [x] C-g (3), the VRF template: answered by the export guide, § Check the CIF with
+      checkCIF, with no new argument (option (b) of the entry of 2026-12-28 (2nd)).
 - [ ] C-g (4), the validation hook: PR #2103 (Mike) builds it as `verify=` on the writers.
       Tick it when that merges; build nothing here.
 - [ ] C-g (5): a new checkCIF run on the FAP and the NAC + CaF₂ refinement CIFs, whose text
@@ -339,6 +339,23 @@ the NAC + CaF₂ file reads back with its su.
 - Toby, B. H. (2006), ITC Vol. G ch. 3.3 and 4.2 — the pdCIF block layout and items.
 
 ## Handover log
+
+### 2026-12-29 — the export guide says which checkCIF alerts to expect (PR #NNNN, ghostshift runner)
+
+An author who sends a rietx CIF to a journal can now read which serious checkCIF alerts to expect, and why each comes up.
+Two kinds they can clear, by adding the instrument and the temperature to the file. The rest ask about a single-crystal
+experiment. rietx writes no reply for the author, so C-g's replies half needs no new argument.
+
+- *Done.* C-g (3): `docs/docs/guides/export.md` § Check the CIF with checkCIF. It is option (b) of the entry of
+  2026-12-28 (2nd), which the shift lead's brief gave as settled.
+- *Source.* The alerts, their level and their files come from `tests/data/checkcif/alerts_2026-10-09.json` and this file's
+  Context. Three of CaF₂'s 11 level-A alerts have no name in the record, and the guide says so. What each alert asks for
+  is only in outline there. The detail comes from published checkCIF reports and the IUCr's test list, read as search
+  excerpts on 2026-12-29 (the IUCr page itself refused the fetch), and `cif_core.dic` holds the three items the guide names.
+- *Not checked.* No file went to checkCIF, so nobody has seen the three items clear their alerts. C-g (5) can show it.
+- *Review.* Prose only, so no `/code-review`, no fast suite here and no generality row.
+- *Next.* (1) C-g (5), one new checkCIF run on today's writer, with the whole report kept. The guide's list then takes its
+  date. (2) C-e, once WP-1918's I-c lands. (3) PR #2103 for the hook.
 
 ### 2026-12-28 (2nd session) — the GSAS-II CIF joins the other CIFs, and the checkCIF alerts are a fixture (PR #2691, ghostshift runner)
 
