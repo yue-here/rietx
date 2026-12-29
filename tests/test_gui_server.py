@@ -4990,7 +4990,7 @@ def test_a_first_fit_seeds_the_series_from_its_result(blank, tmp_path,
     assert client.get("/api/series/result")[1]["first_fit"] is True
     runner = session._series_run["runner"]
     assert (runner.structure.phases[0].cell.a.value
-            == session._series_first["structure"].phases[0].cell.a.value
+            == session._series_first["refinement"].structure.phases[0].cell.a.value
             != project.refinement.structure.phases[0].cell.a.value)
 
     # the walk now starts at the last pattern: the fit is of another one

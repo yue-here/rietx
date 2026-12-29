@@ -382,6 +382,9 @@ def test_trends_plots_the_ticked_values_and_a_point_selects_its_pattern(browser,
     assert session.series_result()["result"]["entries"], "the run test above runs first"
     page = _open_next(browser, url, 1440)
     trends = page.get_by_role("tab", name="Trends", exact=True)
+    assert trends.count() == 1                      # a project with a series opens on it
+    page.locator("button.mbtn.wf").click()
+    page.get_by_role("menuitemradio", name="Refinement", exact=True).click()
     assert trends.count() == 0                      # Refinement lists no Trends
     page.locator("button.mbtn.wf").click()
     page.get_by_role("menuitemradio", name="Series", exact=True).click()
