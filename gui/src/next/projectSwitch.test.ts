@@ -236,6 +236,23 @@ describe("the workflow a project opens in (WP-2433)", () => {
     expect(shown()).toBe("Peaks and indexing");
   });
 
+  it("opens the next project holding a series on Patterns, whatever step was up", async () => {
+    firstHolds = nextHolds = { has_series: true };
+    await start();
+    const at = () => document.querySelector('nav.steps button.step[aria-current="step"]')!.textContent;
+    [...document.querySelectorAll<HTMLButtonElement>("nav.steps button.step")]
+      .find((b) => b.textContent!.includes("Results"))!.click();
+    await settle();
+    expect(at()).toContain("Results");
+    await openB();
+    expect(shown()).toBe("Series");
+    expect(at()).toContain("Patterns");
+    // and the workflow before the first of them still comes back
+    nextHolds = {};
+    await openB("fap");
+    expect(shown()).toBe("Refinement");
+  });
+
   it("leaves a Series the person chose alone", async () => {
     firstHolds = { has_series: true };
     await start();

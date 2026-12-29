@@ -245,11 +245,11 @@ describe("the Patterns step", () => {
     (rows[1].children[1] as HTMLElement).click();
     await settle();
     expect(putSeries).not.toHaveBeenCalled();
-    // the Python call the Console shows declares the tie as the run does
+    // the Python call the Console shows starts from the fit, so it keeps the tie as the run does
     button("Run series").click();
     await settle();
-    expect(runs[0][1]).toMatch(/^rx\.refine_sequential\(/);
-    expect(runs[0][1]).toContain("constrain=constraints_of(p.refinement), ");
+    expect(runs[0][1]).toMatch(/^rx\.refine_sequential\(patterns, p\.refinement, /);
+    expect(runs[0][1]).not.toContain("constrain");
   });
 
   it("builds a second tick on the first while the first is on the wire, and reverts a refused one", async () => {
@@ -373,7 +373,7 @@ describe("the Patterns step", () => {
     await settle();
     expect(steps).toEqual([1, 2]);
     expect(runs[0][0]).toEqual({ kind: "series" });
-    expect(runs[0][1]).toContain('rx.refine_sequential(patterns, structure, instrument, x=[...], x_label="T (K)"');
+    expect(runs[0][1]).toContain('rx.refine_sequential(patterns, p.refinement, x=[...], x_label="T (K)"');
   });
 });
 
@@ -433,8 +433,8 @@ describe("the First fit step (task 9)", () => {
     fit.click();
     await settle();
     expect(runs[0][0]).toEqual({ kind: "series_first" });
-    expect(runs[0][1]).toBe("rx.Refinement(p.refinement.structure, p.refinement.instrument)"
-      + '.fit(patterns[0], mode="rietveld", plan=p.doc.plan)');
+    expect(runs[0][1]).toBe("first = rx.Refinement(p.refinement.structure, p.refinement.instrument)"
+      + '; first.fit(patterns[0], mode="rietveld", plan=p.doc.plan)');
     // the graph draws the pattern being fitted
     expect(view()?.name).toBe("OH_00");
     button("Open in Refinement").click();

@@ -1422,8 +1422,9 @@
   function openOn(doc: any) {
     if (watch?.run) return;
     if (doc?.has_series) {
-      if (wf === "series") return;
-      const from = wf;
+      // from Series too, so the last project's step is not this one's; a
+      // Series the person chose keeps no workflow to go back to
+      const from = wf === "series" ? beforeSeries : wf;
       chooseWorkflow("series");
       beforeSeries = from;
     } else if (beforeSeries) {
