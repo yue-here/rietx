@@ -150,6 +150,16 @@ No flag, threshold or automatic action. The inventory walk is a test.
   carries none, so `Peaks.svelte` skips the other fit. A compared step's payload has `y_background`:
   keep it on `Overlay` and `Drawn`, draw `netCurve` of the two, and widen `shapeRange`. An agent's
   running fit sends no background, so it needs a field on the server. No other WP owns it.
+- **The model panel can open too narrow for its atom table (2026-12-29, from WP-2430).** `Params.svelte`
+  measures the table once, at its first draw, and nothing measures again when a web font arrives
+  later. The fluorapatite example then opens at 816 or 804 px instead of 843, and its table scrolls
+  by 2 px after a refinement. Measured by holding the fonts back 0.4 s. It makes
+  `test_the_table_stays_whole_through_anisotropic_atoms_and_a_refinement` fail in some runs, on main too.
+  Measuring again after the fonts load would move the panel once it is on screen, which is a visual call.
+- **Two settings chosen quickly may keep only one (2026-12-29, from WP-2430).**
+  `GuiSession.settings_patch` reads `settings.json`, merges and writes it with no lock. Once under a
+  loaded suite `test_density_and_numbers_move_the_page_and_are_kept` found `density` kept and
+  `numbers` missing after 5 s. The missing lock would explain that; it was read, not reproduced.
 
 ## Non-goals
 

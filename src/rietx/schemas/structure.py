@@ -335,6 +335,13 @@ class PreferredOrientation(_InheritsDeclaredDefaults):
     r ≡ 1 is exactly the no-correction case, so a phase carrying this block
     but not refining it is bit-identical to one without it.
 
+    **In a cubic phase, start r away from 1.**  The orbit mean of cos²α is 1/3
+    there for every axis, so P is stationary at r = 1 and a solve that starts
+    on it stays on it, and says so (``FLAT_DIRECTION``).  A minimum can lie on
+    each side, so fit from a start on each, the first of them the report's
+    ``TextureCandidate.march_coefficient`` for the axis where it is not
+    ``None``.  Where the two fits are about as good, the data do not fix r's side.
+
     **The floor is :data:`MARCH_R_MIN`, not 0** (WP-1028 §(e)).  The March
     factor divides by r, so at r = 0 the residual becomes inf/NaN, nothing
     raises, and the solver grinds its whole budget on garbage — measured
@@ -3616,8 +3623,9 @@ class Structure(Base):
             The CIF or magCIF file. One with several data blocks is refused, unless all but
             one of them are empty.
         phase_name
-            The name of the phase. ``None`` takes the name of the file's data block, or
-            ``"phase_1"`` where the block has none.
+            The name of the phase. ``None`` takes the name the file gives it: its
+            ``_pd_phase_name``, else ``_chemical_name_mineral``, ``_common`` or
+            ``_systematic``, else the name of its data block, else ``"phase_1"``.
         aniso
             ``True`` keeps the anisotropic displacement parameters of each site that has
             them, as ``Atom.aniso``. ``False`` reads every site as isotropic.

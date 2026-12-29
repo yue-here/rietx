@@ -623,6 +623,21 @@ habit. No source found says when two axes score too close to choose. rietx keeps
 axes and adds that test: an axis is named when the next trails by more than 10 in ΔBIC (Kass & Raftery
 1995, "very strong"), and the axes are ranked otherwise.
 
+## Where a March-Dollase r starts in a cubic phase
+
+Surveyed 2026-12-29 for WP-0307. The factor is stationary at r = 1 in a cubic class, whatever the axis, so a
+least-squares step from r = 1 is zero. The question: what does a program do about the start?
+
+| Source | The start | On the flat start |
+|---|---|---|
+| GSAS-II (master, read 2026-12-29), checked (source) | 1.0, refinement off (`GSASIIddataGUI.py:1512`, `GSASIIphsGUI.py:9629`) | nothing found. The derivative is the analytic one (`GetPrefOriDerv`, `GSASIIstrMath.py:3038`), and the solver drops a variable whose diagonal is under 1e-14 for that cycle with a printed line (`GSASIImath.py:263-266`) |
+| TOPAS (Technical Reference, version 5, and TOPAS-Academic's of 2026-12-03), checked (text search) | the user writes it in `PO(c, v, ang, hkl)`; one printed example uses 0.8 | nothing found |
+| FullProf (manual), checked (text search) | the user writes `Pref1`; 1 is stated as no preferred orientation | nothing found |
+
+None of the three programs read moves the start or warns by name. RIETAN-FP, BGMN, MAUD and EasyDiffraction were
+not checked. rietx keeps the start and says that r cannot move (`FLAT_DIRECTION`), and advises
+one fit from each side of 1.
+
 ## What a program says when the atoms absorb a texture
 
 Surveyed 2026-12-27 for WP-2004. A preferred orientation left out of the model moves the refined atoms,
@@ -3821,7 +3836,7 @@ Surveyed 2026-12-14 for WP-2029 task 5 (issue #727), by one ghostshift runner. T
 
 | Program | Default with every coordinate along the polar axis refined | What the user sees | A phase tied to another | Mark |
 |---|---|---|---|---|
-| rietx (today) | Nothing fixes the origin: `Phase.floating_origin` defaults to `None`. Two fixes are opt-in. `"hold"` holds the first atom coordinate the slide moves, and `"centroid"` adds Flack & Schwarzenbach's restraint row | `ORIGIN_NOT_FIXED` (warning) where a freed column reaches an unfixed direction, plus `FLAT_DIRECTION`. Under TRF the pair walked to z ≈ 21 000 on zincite (WP-1912) | A tie to another phase makes the joint shift the test (`_origin_floats(..., phase=)`, #2218). Two tied `"centroid"` phases get no row and no warning (WP-2029's open question) | checked (source): `schemas/structure.py:1950`, `params/vector.py:4099`, `refine.py:10183-10279` |
+| rietx (today) | Nothing fixes the origin: `Phase.floating_origin` defaults to `None`. Two fixes are opt-in. `"hold"` holds the first atom coordinate the slide moves, and `"centroid"` adds Flack & Schwarzenbach's restraint row | `ORIGIN_NOT_FIXED` (warning) where a freed column reaches an unfixed direction, plus `FLAT_DIRECTION`. Under TRF the pair walked to z ≈ 21 000 on zincite (WP-1912) | A tie to another phase makes the joint shift the test (`_origin_floats(..., phase=)`, #2218). Two tied `"centroid"` phases are refused (`model.origin.check_origin_ties`, ruled 2026-12-15) | checked (source): `schemas/structure.py:1950`, `params/vector.py:4099`, `refine.py:10183-10279` |
 | GSAS-II 5.8.4 | Nothing fixes it. `SGpolar` finds the polar axes when the space group is read, and no refinement code reads the result. The help says to place a Hold on one atom's coordinate along the axis "to keep the structure from drifting" | A warning on the Atoms tab's status bar ("Warning: The location of the origin is arbitrary in" and the axis), and the same line in the space-group text printed to the `.lst`. The default solver (`HessianLSQ`) treats the singular normal matrix like any other. It drops variables with a zero diagonal ("ouch #1") or a failed SVD inversion ("ouch #2"). Otherwise it cuts singular values below 1e-6 of the largest (`SVDtol`) and reports "Soft (SVD) singularity" with the parameters likely responsible | Not found. Constraints are the user's equivalences, and `SGPolax` is read by no constraint code | checked (source): `GSASIIspc.py:196, 260-306, 426-427`; `GSASIIphsGUI.py:5002-5003`; `GSASIIstrIO.py:1684, 1950`; `GSASIImath.py:104-108, 264-288`; `GSASIIstrMain.py:86-98, 309`; `GSASIIobj.py:18-20`. checked (manual): `help/commontreeitems.html:1939` (Holds) |
 | TOPAS v9 | Nothing found. A coordinate refines only when the user marks it, so whether the origin floats is the user's input file. Polar axes are not mentioned in the refinement chapters | Not found. Errors come from SVD by default (`use_LU_for_errors` switches to LU), so a flat direction does not stop the calculation (inferred) | Not found. Shared parameters are the user's equations | checked (manual): no hit for "polar axis" or "floating origin" in the Technical Reference; § 5.10 (SVD errors). "origin" hits are charge flipping (`find_origin`) and modulation phases |
 | FullProf 8.20 | Nothing found. The manual does not mention a floating origin | The manual's troubleshooting advice for a "singular matrix at the first refinement" is to refine scale factors only and look for a blunder in the input (PDF p. 15). A run that diverges prints "Please, fix some parameters in order to determine the origin of divergence" (ran) | Not found. Codewords shared across phases are the user's | checked (manual), PDF p. 15. A run on PbSO₄ rewritten in P n 2₁ a (polar along b) diverged at cycle 4, but so did the control with one y held, because the Pnma pseudo-symmetry makes the fit singular on its own. So the run says nothing about the polar direction, and FullProf's behaviour stays not run |

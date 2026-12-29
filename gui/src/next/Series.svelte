@@ -594,11 +594,10 @@
     const held = (heldAsked ?? settings?.held ?? [])
       .filter((g) => !setup?.held_unmatched?.includes(g));
     const declare = held.length ? `declare=rx.Declaration(held=${JSON.stringify(held)}), ` : "";
-    // the ties and variables the models do not hold (WP-2430), declared by
-    // `rietx.gui.series.constraints_of`
-    const constrain = told ? `constrain=constraints_of(${ffDone ? "first" : "p.refinement"}), ` : "";
-    return `rx.refine_sequential(patterns, structure, instrument, ${x}`
-      + `carry=${JSON.stringify(settings?.carry ?? ["*"])}, ${declare}${constrain}`
+    // the fit itself and not its models, so its ties and variables come along
+    // (WP-2430); `first` is what `fitFirst` names
+    return `rx.refine_sequential(patterns, ${ffDone ? "first" : "p.refinement"}, ${x}`
+      + `carry=${JSON.stringify(settings?.carry ?? ["*"])}, ${declare}`
       + `direction=${JSON.stringify(settings?.direction ?? "forward")}, labels=[...], ${protocolArgs()}`
       + `${settings?.refit === "stages" ? ", staged=True" : ""})`;
   }
@@ -640,8 +639,9 @@
     try {
       const made = "rx.Refinement(p.refinement.structure, p.refinement.instrument)";
       await onrun({ kind: "series_first" },
-        (told ? `first = ${made}; constraints_of(p.refinement)(${ffAt}, first); first` : made)
-        + `.fit(patterns[${ffAt}], ${protocolArgs()})`, null);
+        `first = ${made}; `
+        + (told ? `rx.sequential._constraints_of(p.refinement)(${ffAt}, first); ` : "")
+        + `first.fit(patterns[${ffAt}], ${protocolArgs()})`, null);
     } catch (error) {
       failure = (error as Error).message;
     }

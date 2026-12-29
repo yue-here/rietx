@@ -14,11 +14,10 @@ import pytest
 
 import rietx as rx
 from rietx.crystallography.cif import structure_from_cif
-from rietx.gui.series import constraints_of
 from rietx.gui.session import GuiSession
 from rietx.refine import replay
 from rietx.schemas.instrument import HumpComponent
-from rietx.sequential import SequentialRefinement
+from rietx.sequential import SequentialRefinement, _constraints_of
 from rietx.strategy.staged import PLAN_PRESETS
 from rietx.viz.plots import plot_result
 from tests.test_sequential import _B_START, B_DOF, B_X, _coordinate_plan, _start_models
@@ -104,7 +103,7 @@ def test_what_a_single_fit_was_told_holds_in_its_series(told, seeded):
         _run(session, "series_first")
         first = session._series_first
         _as_told(first["result"].parameters, c)
-        assert first["structure"].phases[0].cell.c.value == c
+        assert first["refinement"].structure.phases[0].cell.c.value == c
     _run(session, "series")
     run = session._series_run
     assert run["first_fit"] is seeded and len(run["result"].entries) == 2
@@ -206,14 +205,14 @@ def test_rows_with_one_help_title_are_told_apart(told):
 
 def test_an_untold_fit_adds_no_hook():
     """The series call is then the one it always was."""
-    assert constraints_of(rx.Refinement(*_start_models(), history=False)) is None
+    assert _constraints_of(rx.Refinement(*_start_models(), history=False)) is None
 
 
 def test_the_hook_holds_its_own_copy():
     ref = rx.Refinement(*_start_models(), history=False)
     ref.add_variable("b", 0.4)
     ref.tie("phases.0.atoms.B.biso", "vars.b")
-    hook = constraints_of(ref)
+    hook = _constraints_of(ref)
     ref.set_values({"vars.b": 2.0})
     ref.untie("phases.0.atoms.B.biso")
     member = rx.Refinement(*_start_models(), history=False)
@@ -235,7 +234,7 @@ def test_a_displacement_that_follows_a_variable_is_not_added_twice(thermal_patte
     at = ref.structure.phases[0].atoms[1].x.value
     assert ref._variables["dx"].value == pytest.approx(at - _B_START) and at - _B_START > 5e-3
 
-    hook, started = constraints_of(ref), []
+    hook, started = _constraints_of(ref), []
 
     def spy(index, member):
         hook(index, member)
@@ -260,7 +259,7 @@ def test_a_collapsed_split_pair_keeps_its_atoms_in_the_series(truth):
     models = ref.structure, ref.instrument
     plan = rx.RefinementPlan([ALL])
     runner = SequentialRefinement(*models, history=True)
-    series = runner.fit([truth] * 2, plan=plan, constrain=constraints_of(ref),
+    series = runner.fit([truth] * 2, plan=plan, constrain=_constraints_of(ref),
                         telemetry=False)
     for entry, tree in zip(series.entries, runner.trees_, strict=True):
         assert _rwp(entry) == pytest.approx(_rwp(res), abs=1e-3)
@@ -279,7 +278,7 @@ def test_the_declared_wavelength_is_the_projects():
     ref.instrument.source.lines[0].wavelength.value *= 1.0001
     member = rx.Refinement(ref.structure, ref.instrument, history=False)
     assert member._declared_wavelengths != stated
-    constraints_of(ref)(0, member)
+    _constraints_of(ref)(0, member)
     assert member._declared_wavelengths == stated
     assert np.isclose(member.instrument.source.lines[0].wavelength.value,
                       stated[0] * 1.0001)

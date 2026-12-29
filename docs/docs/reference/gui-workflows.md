@@ -254,8 +254,8 @@ the sample's history, which no pattern records. `Save table…` writes one row
 per pattern the run reached, a failed one included, with every value `Plot` lists, as File ›
 Export's series table does.
 
-A series is saved with its project as you edit it, and opening the project
-brings it back with its last run's answer. [Project and run
+A series is saved with its project as you edit it. Opening the project shows the
+Series workflow, with the patterns and the last run's answer. [Project and run
 directories](project.md) says what is kept.
 
 ### The series graphs

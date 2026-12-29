@@ -174,6 +174,12 @@ and alert lists are in 1319's Context.
 
 ### Inherited
 
+- **2026-12-29, from WP-2432 (PR #2705): a phase's name does not survive `to_cif` and `from_cif`.** `from_cif` now
+  names a phase from `_pd_phase_name` or a `_chemical_name_*` item, so names with spaces and brackets are common. The
+  writers put the name in the data block's name alone, respelled by `io/cif/blocks.py:block_name`: `Sodium calcium
+  aluminium fluoride (2/3/2/14)` comes back as `Sodium_calcium_aluminium_fluoride_2_3_2_14_`. Writing `_pd_phase_name`
+  where the block name was respelled would keep it, and GSAS-II reads that item too. It adds a tag, and the powder
+  dictionary, to files this WP owns, so it was left here.
 - **2026-12-23, on PR #2474 (Mike's, merged 2026-12-24), which fixes the entry below: a file that states one item
   under both its names, with values that really differ, is refused, and the error names both.**
   *Two H-M symbols are the exception since 2026-12-24:* operators or a Hall symbol settle them (that day's

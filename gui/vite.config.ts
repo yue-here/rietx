@@ -75,5 +75,10 @@ export default defineConfig({
     // one file, for the browser APIs jsdom lacks — see its own comment for the
     // rule about which ones may go in it
     setupFiles: ["src/test-setup.ts"],
+    // runaway guards, never timers. vitest's 5 s ran out in tests that mount a
+    // whole panel while the machine was busy (9 of 1374 on a loaded one), and
+    // it was shorter than the waits inside some of them
+    testTimeout: 180_000,
+    hookTimeout: 180_000,
   },
 });
