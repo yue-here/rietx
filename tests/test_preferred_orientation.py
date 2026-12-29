@@ -567,7 +567,7 @@ def test_a_cubic_phase_starts_r_at_the_reports_coefficient():
     assert row.value == 1.0 and row.stderr is None
     (found,) = flat(stuck)
     assert found.where == [path] and found.value is None
-    assert "march_coefficient" in found.suggestion
+    assert "march_coefficient" in found.suggestion and "each side" in found.suggestion
     # a report's start can round beside 1, which is the same pattern to the last bit
     beside = fit(1.0 + 4e-16)[1]
     assert beside.parameter(path).stderr is None and flat(beside)
