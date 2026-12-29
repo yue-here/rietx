@@ -1115,7 +1115,7 @@ Every pair in `2002-batch/clashes.md` has a measured row or a stated reason it w
 
 - **2026-12-29 (readings that changed when nothing physical did, a ghostshift runner)** — Readings that hung
   on the last digit of a start value or an intensity no longer do. No fitted value changes. Branch
-  `night-1228-rounding`, on `constraint-active-false-c4aacd`.
+  `night-1228-rounding`. Two repairs in the magnetic path wait for Mike in `night-1228-rounding-magnetic`.
   - *What was covered.* Start values and intensities were moved by 1e-14 to 1e-10 of themselves, and every
     field, code, status and printed word of the result, the report and `suggest` was compared. Three passes.
     (1) 226 tests from about 12 % of the files, and 15 kinds of fit on 30 inputs each. No diagnostic code,
@@ -1128,16 +1128,16 @@ Every pair in `2002-batch/clashes.md` has a measured row or a stated reason it w
     6 had a defect, of four causes, now mended. 24 are edges, in the table. The 4 are last digits. Five tests
     fail under the harness because they count solver calls or expect one fit. They pass without it.
   - *Triage of pass 3.* Words changed in 83 tests. 9 of them also differ with no nudge, and one keys its injected
-    fault on the data. 16 had a defect, of four causes, now mended. 57 are edges, in the table. A code or a flag came or went
-    in five: `STAGE_SLOW_DESCENT` in two, `at_bound` of a scale in two, X's limit in one. Replayed on the mended code, none
-    of the 74 moves in a mended reading. 11 tests fail under the harness and pass without it.
+    fault on the data. 16 had a defect, of four causes. Two causes are mended here (12 tests)
+    and two in the branch for Mike (4 tests). 57 are edges, in the table. A code or a flag came or went
+    in five: `STAGE_SLOW_DESCENT` in two, `at_bound` of a scale in two, X's limit in one. Replayed on the code
+    with all four, none of the 74 moves in a mended reading. 11 tests fail under the harness and pass without it.
   - *Why it stops here.* The quarter found four causes in 370 tests against four in 197, and all four are
     siblings of ones mended before it. What is left would mostly repeat the table.
   - *Mended: order.* Rows with equal values were listed by their last digit. These were neighbours at one
     distance (25 LaB₆ cells gave 9 bond tables), ticks at one position, a d-shell's members, the reflections
     outside a fit range, the line a residual peak names, the axes of the texture ranking, equal correlations,
-    a soft mode's sign, the steps and direction gaps of a series, the summary's exchangeable parameters, and
-    two propagation vectors that match the same peaks. They use `symmetry._order_with_ties` now. `suggest`
+    a soft mode's sign, the steps and direction gaps of a series, and the summary's exchangeable parameters. They use `symmetry._order_with_ties` now. `suggest`
     listed a phase's two occupancies in either order in 35 of 60 fits of two rutile models, and in none of 24 now.
   - *Mended: the exchange scan.* Columns that are one to rounding shared a partner's loading at random.
     Corundum's largest loading was 613, 33 or 900 at starts 4e-14 apart, and is 3.38. Fluorite's was 5290 to
@@ -1146,8 +1146,12 @@ Every pair in `2002-batch/clashes.md` has a measured row or a stated reason it w
     the cut and is left in, with the same partners at every start and loadings up to 283 to 295.
   - *Mended: no intensity.* A line whose intensity is a rounding was read by that rounding. Altomare's count took a
     line of exactly 0 as one observation and one of 4e-29 as none. Both are none now. R_Bragg's count left out a
-    line of exactly 0 and took one of 1e-33 (67 or 76 of 86). Both are counted now. A magnetic child's line
-    with neither part was ticked nuclear, magnetic or neither (95 to 121 of 344). All are on the nuclear row now.
+    line of exactly 0 and took one of 1e-33 (67 or 76 of 86). Both are counted now.
+  - *Waiting for Mike*, in `night-1228-rounding-magnetic`, since the magnetic path is Mike's (`docs/rulings.md`). Until it
+    lands both readings still move. (1) A magnetic child's line with neither part is ticked nuclear, magnetic or
+    neither by the ratio of two roundings (95 to 121 of 344 lines). There it goes on the nuclear row.
+    (2) Two propagation vectors with the same matches and one worst offset trade the name of best. There they
+    keep the order they are enumerated in.
   - *Mended: a gain on an absorbed candidate.* `suggest` read 0 to 6 on a column the free set already holds. It is 0
     now, below √n of the column's own error. Of 14 kinds of synthetic fit from three starts, the Lorentzian widths
     sit at 0.01 of that cut or less in nine. Nothing else is under 11, but for `gauss_size` at 0.12 to 0.30 and
@@ -1159,7 +1163,8 @@ Every pair in `2002-batch/clashes.md` has a measured row or a stated reason it w
     source without the changes and with them. Every value and esd (11 461 parameter rows), Rwp, χ², Rexp, y_calc and diagnostic code is
     bit-identical. The effective count moved in 48 (226 to 165 for a weak Le Bail phase, 64 to 50 beside an
     absent phase), and no `DATA_SUPPORT` level changed. 17 more fits differ only in which test built a shared fixture.
-    The run was on `316662ea19`. What came after it is `main` merged in, and the order of the report's propagation vectors.
+    The run was on `316662ea19`. It held the first of the two magnetic
+    repairs, which changes no fit. What came after it is `main` merged in.
   - *Threads and kernels*, on the 15 fits. A repeat and 7 threads are bit-identical. One thread and the numpy
     kernels differ in last digits only. No word, code or status differs.
   - *The GUI test that depended on timing* was a class. At idle priority 8 of 9 failures were vitest's own 5 s
@@ -1201,13 +1206,14 @@ Every pair in `2002-batch/clashes.md` has a measured row or a stated reason it w
     (e) A GUI test's limit is a runaway guard. (f) An absorbed candidate has a gain of 0. The first version
     took off only what rounding could make, and the reading still came and went.
   - *Generality review* of the audit rows: all hold. It read each use of `FD_COLUMN_ERROR`, the new cut on a gain
-    included, and the later uses of `MAGNETIC_WIDTH_ROUNDOFF_F2` and `_D_TIE_REL`. It had the count of Pawley columns
-    and five texts corrected. The use of Mike's floor in `_magnetic_fraction` is not one of Mike's rulings.
+    included, and the two rows the magnetic repairs read. It had the count of Pawley columns and five texts
+    corrected.
   - *Gates* (Windows, Python 3.12, `[dev]`, no jax or torch): the touched files and those that read a count,
     a tick, an esd or an order, with the audit, docs, reference, manual, help, skill, suite-alarm and GUI-dist files and
     their slow rows, 2778 passed, 3 skipped, 5 xfailed. The audit text, one comment and the records were edited after, and
     the files that read them were run again. vitest 1424 passed, svelte-check clean. Vale and the CI lints pass, and
-    `python -m tests.reader_output` is unchanged. No full suite was run.
+    `python -m tests.reader_output` is unchanged. No full suite was run. That run held the two magnetic repairs. After they
+    were taken out: @@G2@@
 
 - **2026-12-27 (a constraint the fit had let go of, a ghostshift runner)** — `CONSTRAINT_ACTIVE` now speaks
   only of a constraint the answer sits on. No fitted value changes. Branch `constraint-active-false-c4aacd`.
