@@ -8,4 +8,5 @@
   Rwp 0.0474 to 0.0471 on the short scan of tutorial 03b. Under Le Bail χ² falls by 0.85 % on fluorapatite, 0.64 % on a
   simulated 886-reflection pattern and 0.0008 % on SRM 660c.
 - `replay`, and a saved project opened again, draw a Le Bail or Pawley step the same way. The stored
-  step is unchanged, so the Rwp drawn can differ slightly from the one an earlier release showed.
+  step is unchanged, so the Rwp drawn can differ from the one an earlier release showed: 10.61 % for
+  10.81 % at a Le Bail step of a fluorapatite project from 1.14.0.

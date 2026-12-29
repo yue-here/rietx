@@ -1136,7 +1136,8 @@ def changes(parsed: ParsedDocument, project) -> tuple[Delta, list[TextError]]:
     def fail(line: int, message: str, where: str = "", text: str = "") -> None:
         errors.append(TextError(line=line, message=message, where=where, text=text))
 
-    if parsed.version == _PLACES_VERSION:
+    old = parsed.version == _PLACES_VERSION
+    if old:
         parsed = _on_labels(parsed, project.refinement.structure.phases)
     elif parsed.version != FORMAT_VERSION and not any(
             e.where == TEXTDOC_MAGIC for e in errors):
@@ -1174,7 +1175,7 @@ def changes(parsed: ParsedDocument, project) -> tuple[Delta, list[TextError]]:
             fail(line, numbered, stage.name)
     _plan_changes(parsed, doc, delta, fail,
                   project.refinement.instrument.geometry.kind,
-                  method_mod.plan_mode(project.refinement.structure, doc.mode))
+                  method_mod.plan_mode(project.refinement.structure, doc.mode), old=old)
 
     # Blocks before their rows, and a bad block *suppresses* its rows: a
     # mistyped 'phase 7' otherwise reports itself once and then twenty
@@ -1237,8 +1238,16 @@ def _regions(regions) -> list[tuple[float, float]]:
     return [(float(_fmt(a)), float(_fmt(b))) for a, b in regions]
 
 
+def _names_its_stages(name: str, stages: list, mode: Mode, geometry: str | None) -> bool:
+    """Whether a document's stage lines carry the stage names of preset ``name``,
+    as the preset is written or as this project runs it."""
+    ran = [stage.name for stage in stages]
+    return any(ran == [stage.name for stage in plan.stages]
+               for plan in (PLAN_PRESETS[name](), resolve_plan(name, mode, geometry)))
+
+
 def _plan_changes(parsed: ParsedDocument, doc: ProjectDoc, delta: Delta,
-                  fail, geometry: str | None, mode: Mode) -> None:
+                  fail, geometry: str | None, mode: Mode, *, old: bool = False) -> None:
     """The ``plan`` line names a preset; the ``stage`` lines are the plan itself.
 
     Both can be edited, and they can contradict each other, so the rule is
@@ -1246,6 +1255,11 @@ def _plan_changes(parsed: ParsedDocument, doc: ProjectDoc, delta: Delta,
     preset name that changed wins nothing — it is refused, because silently
     discarding the stage lines the user is looking at is the worse failure.
 
+    ``old`` is a version 1 document, which 1.14 or earlier wrote.  Its preset
+    name and its missing ``passes`` line mean what they meant there: a preset
+    that has since changed is still the stages printed under its name, and a Le
+    Bail plan ran once.  Read as today's, an untouched document swapped the
+    project's plan for another, or was refused as two edits.
     """
     current = _plan_of(doc, geometry, mode)
     current_name = current.preset_name(mode, geometry)
@@ -1256,13 +1270,16 @@ def _plan_changes(parsed: ParsedDocument, doc: ProjectDoc, delta: Delta,
     if named and named not in PLAN_PRESETS and named != "custom":
         fail(_plan_line(parsed), _refusal("plan preset", named, PLAN_PRESETS), "plan")
         return
+    if (old and name_changed and current_name is None and named != "custom"
+            and _names_its_stages(named, parsed.stages, mode, geometry)):
+        name_changed = False
     _stage_words(parsed, current, fail)
 
     spec: PlanSpec | None = None
-    # an absent line means the default, which was 1 through 1.14.  Outside Le
-    # Bail nothing reads the cap, so an old document's absent line is no edit
-    # of a stored 1
-    passes = (1 if current.lebail_passes == 1 and mode != "lebail"
+    # an absent line means the default of the release that wrote the document,
+    # which was 1 through 1.14.  Outside Le Bail nothing reads the cap, so an
+    # absent line is no edit of a stored 1
+    passes = (1 if (old if mode == "lebail" else current.lebail_passes == 1)
               else PlanSpec().lebail_passes)
     if parsed.stages:
         spec = PlanSpec(stages=parsed.stages,

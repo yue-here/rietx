@@ -913,6 +913,9 @@ the capillary's cell away from a zero background.
    patterns and breaks SRM 660c, Si 640c and OH_53.
 4. `LEBAIL_CONVERGED_REL` stays 1e-4 as a default stop.
 5. An `.rxt` plan with no `passes` line now reads 10. It meant 1. The release note says so.
+   *Changed 2026-12-29, settled by Claude under WP-2140's rule that an old file reads as it was written:*
+   an `rxt 1` document, which 1.14.0 or earlier wrote, reads 1 in Le Bail mode. Read as 10, a document
+   nobody had edited was refused.
 
 *Texts.* The mode table, the help and the plan descriptions say Le Bail needs a cell and widths
 near the answer (Le Bail 2005, p. 318) and that Pawley comes first.

@@ -603,6 +603,40 @@ def test_plan_none_in_a_document_1_14_0_wrote_is_no_edit(tmp_path, pattern_file)
     assert errors == [] and delta.is_empty()
 
 
+@pytest.mark.parametrize("name,mode,geometry", [
+    ("mccusker_structural", "rietveld", None),
+    ("pawley_default", "pawley", None),
+    ("mccusker_default", "lebail", "bragg_brentano"),
+])
+def test_an_untouched_document_1_14_0_wrote_changes_no_plan(tmp_path, pattern_file,
+                                                            name, mode, geometry):
+    """A preset that has changed since still names the stages printed under it.
+    Read as today's name, the first two swapped the zero shift the project's
+    plan frees for the displacement, and the third was refused as two edits."""
+    from rietx.schemas.plan import PlanSpec
+    from rietx.strategy.staged import resolve_plan
+
+    # what 1.14.0 stored: only its default plan read the geometry
+    plan = PlanSpec.from_plan(resolve_plan(name, mode, geometry)).model_copy(
+        update={"lebail_passes": 1, "closing_window_tol": None})
+    project = rx.Project.create(
+        tmp_path / "old.rex", pattern=pattern_file, structure=perturbed_models()[0],
+        instrument=rx.Instrument.bragg_brentano(radiation="CuKa"), mode=mode, plan=plan)
+    assert project.doc.plan.lebail_passes == 1
+    text = "\n".join(ln for ln in td.render(project).splitlines()
+                     if not ln.startswith("passes "))
+    old = _edit(_edit(text, "rxt", "rxt 1"), "plan", f"plan {name}")
+    delta, errors = _changes(old, project)
+    assert errors == [] and delta.is_empty()
+
+    # an edit to that document is still read: another preset, another stage
+    delta, errors = _changes(_edit(old, "plan", "plan sample_refine"), project)
+    assert errors == [] and delta.plan == {"preset": "sample_refine"}
+    delta, errors = _changes(old.replace("free instrument.profile.w\n",
+                                         "free instrument.profile.x\n"), project)
+    assert errors == [] and delta.plan["plan"]["lebail_passes"] == 1
+
+
 def test_a_project_with_no_plan_shows_the_one_a_run_uses(tmp_path, pattern_file):
     project = _project(tmp_path / "bare.rex", pattern_file, plan=None)
     assert project.doc.plan is None
