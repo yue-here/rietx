@@ -183,7 +183,18 @@ P4₁32. P2₁3 is not one of such a pair, so all eight members of its class are
 The counts for the cells the tests pin: Pm3̄m has 98 subgroups in 33 classes in
 its own cell (the subgroups of m3̄m), 1199 in 694 in the a + c, 2b, −a + c cell
 and 7082 in 1427 in the 2a, 2b, 2c cell; Fd3̄m has 600 in 99 in its
-conventional cell. The listing is group theory alone: it reads no atoms, so it
+conventional cell.
+
+The listing holds two tables of $\lvert G/L_0 \rvert^2$ integers, so its memory is known from the
+cell before it starts. A cell whose tables would need more than 1 GiB, that is
+$\lvert G/L_0 \rvert > 11\,585$, is refused with its size, and `max_table_bytes=` raises the limit.
+L₀ is much smaller than $L_c$ where the cell makes unequal two axes that the point group carries
+onto each other: for Pm3̄m in 2a, 2b, 5c it is 10L, $G/L_0$ has order 48 000 and the
+tables would need 17 GiB. The largest order that passes for Pm3̄m is 10 368 (L₀ = 6L), at a peak near 2 GiB.
+Nothing limits the time or the number of subgroups, which is not known beforehand: Pm3̄m has
+122 255 in 4a, 4b, 4c, where the subgroups and not the tables set the peak, 1.5 GiB.
+
+The listing is group theory alone: it reads no atoms, so it
 lists a subgroup that no displacement of a given structure can realise like any
 other, and it ranks nothing.
 

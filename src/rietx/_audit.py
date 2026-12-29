@@ -154,6 +154,7 @@ _PACKAGE = pathlib.Path(__file__).resolve().parent
 #: a row has no ``approved``, so nothing reads as an approval nobody gave.  The
 #: row still says the case for its value.  It only shrinks.
 AWAITING_APPROVAL: dict[str, str] = {
+    "rietx.crystallography.representation.subgroups.MAX_TABLE_BYTES": "Mike",
     "rietx.schemas.interval.PARAMETER_INTERVAL_SETTLE_RUNS": "Mike",
 }
 
@@ -8093,6 +8094,26 @@ ROWS: tuple[Row, ...] = (
         evidence=("theory: every maximal subgroup of a space group not isomorphic to it has index 2, 3 "
                   "or 4 (Wondratschek 2011, ITA A1 Lemma 1.2.8.2.2), so index <= 4 is the complete "
                   "non-isomorphic list; tests/test_subgroups.py sweeps all 230 types there")),
+    Row("rietx.crystallography.representation.subgroups.MAX_TABLE_BYTES", "constant", tier=3,
+        value=1073741824,
+        evidence=("ceiling on the two integer tables of G/L0 subgroups.in_cell builds, 8 |G/L0|^2 "
+                  "bytes, known exactly from the cell; past it the cell is refused with its size "
+                  "before either is built, and max_table_bytes= raises it "
+                  "(tests/test_cell_subgroups.py::test_a_cell_too_large_is_refused_before_its_tables_exist, "
+                  "::test_max_table_bytes_is_the_limit_to_the_byte). Measured 2026-12-29 (macOS arm64): "
+                  "the whole call peaks at 2.2 to 2.4 times the tables for |G/L0| from 2400 to 10368, "
+                  "so near 2.5 GiB at the cap. For Pm-3m every cell up to L0 = 6L runs (2a,2b,2c 384; "
+                  "4a,4b,4c 3072; 2a,2b,6c 10368). Competent callers who meet it: a cubic parent "
+                  "in 2a,2b,5c (48000, 17 GiB) or a,b,7c (16464, 2.0 GiB), and an F-centred one in "
+                  "a,b,4c (12288, 1.1 GiB). No orthorhombic or monoclinic parent (Cmcm, Pnma, "
+                  "P2_1/c) meets it in a cell up to 6a,6b,6c. It does not bound the subgroups held: "
+                  "P2_1/c in 12a,12b,12c (6912, tables 0.36 GiB) has 258216 and peaks at 4.1 GiB"),
+        grounds=("A memory bound whose failing side is a named refusal before allocation, the "
+                 "shape of the approved caps symmetry.MAX_HKL_GRID_POINTS and "
+                 "site_classes.MAX_SITE_ASSIGNMENTS; it ranks, moves and truncates nothing. The "
+                 "refusal gives the size, the cause and the value to pass. The 1 GiB figure is "
+                 "rietx's own, a memory bound on a laptop, the one indexing.dichotomy."
+                 "MAX_GRID_BYTES holds")),
     Row("rietx.crystallography.representation.subgroups._PROBE_SYMPREC", "constant", tier="invariant",
         value=1e-05,
         evidence=("answer-invariant: spglib only names the probe's group; P^-1 H P is then checked "

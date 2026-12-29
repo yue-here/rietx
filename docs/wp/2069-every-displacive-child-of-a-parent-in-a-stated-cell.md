@@ -108,7 +108,13 @@ atoms and ranks nothing.
   systems and LaMnO₃'s Pnma are each found once with their published (P, p). An
   independent enumeration from gemmi's operation lists agreed in every cell it was run on,
   all 230 types included. Memory grows with |G/L₀|²: Pm-3m in a, 2b, 3c (|G/L₀| = 10368)
-  needs about 2 GB.
+  peaks near 2 GiB.
+- *Limited (2026-12-29).* A cell whose two tables would pass 1 GiB (`MAX_TABLE_BYTES`,
+  |G/L₀| > 11585) is refused with its size before they are built, and `max_table_bytes=`
+  raises it. Pm-3m in 2a, 2b, 5c would need 17 GiB. The number is rietx's own, the one
+  `indexing.dichotomy.MAX_GRID_BYTES` holds, and its audit row waits for Mike's date. It does
+  not bound the subgroups held: P2₁/c in 12a, 12b, 12c passes it, has 258 216 and peaks at
+  4.1 GiB after 11 minutes.
 - *Named.* The members of a class that fit the cell are its `conjugates`. #1225 and this
   file call them domains, but the number of domain states is the index (ITA A1 Lemma
   1.2.7.2.2). Yue kept `conjugates` on 2026-12-28.

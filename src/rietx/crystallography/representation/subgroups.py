@@ -7,7 +7,8 @@
     maximal(group, kind="both", max_index=None, *, index=None, supercell=None)
                                               -> tuple[MaximalSubgroup, ...]
     is_maximal(group, symbol, transform)      -> bool
-    in_cell(group, supercell)                 -> CellSubgroups   (WP-2069, chunk A)
+    in_cell(group, supercell, *, max_table_bytes=MAX_TABLE_BYTES)
+                                              -> CellSubgroups   (WP-2069, chunk A)
     wyckoff_positions(group)                  -> WyckoffPositions
     wyckoff_splitting(group, sub)             -> WyckoffSplitting
 
@@ -92,9 +93,9 @@ from ..symmetry import as_group
 from ..wyckoff import SPGLIB_REFUSALS, coordinate_basis
 from .irreps import _row_hnf
 
-__all__ = ["MAX_INDEX", "CellConjugate", "CellSubgroup", "CellSubgroups", "MaximalSubgroup",
-           "WyckoffPosition", "WyckoffPositions", "WyckoffSplitting", "in_cell", "is_maximal",
-           "maximal", "wyckoff_positions", "wyckoff_splitting"]
+__all__ = ["MAX_INDEX", "MAX_TABLE_BYTES", "CellConjugate", "CellSubgroup", "CellSubgroups",
+           "MaximalSubgroup", "WyckoffPosition", "WyckoffPositions", "WyckoffSplitting", "in_cell",
+           "is_maximal", "maximal", "wyckoff_positions", "wyckoff_splitting"]
 
 #: The largest index :func:`maximal` lists by default.  Every maximal subgroup
 #: of a space group that is not isomorphic to it has index 2, 3 or 4
@@ -102,6 +103,14 @@ __all__ = ["MAX_INDEX", "CellConjugate", "CellSubgroup", "CellSubgroups", "Maxim
 #: ≤ 4 is complete for the non-isomorphic ones; the isomorphic ones, infinite
 #: in number, are asked for by ``index=`` or ``supercell=``.
 MAX_INDEX = 4
+
+#: Default cap on the two integer tables :func:`in_cell` builds, in bytes.  Each
+#: has |G/L₀|² entries, so the cap is |G/L₀| ≤ 11 585, and the size is known from
+#: the cell before either exists.  rietx's own choice, a memory bound on a laptop:
+#: the whole call peaks at 2.2 to 2.4 times the tables (measured for |G/L₀| from
+#: 2400 to 10 368), plus the subgroups it finds, which this does not bound.  Past
+#: it the call is refused with the size, and ``max_table_bytes=`` raises it.
+MAX_TABLE_BYTES = 1 << 30
 
 #: spglib's tolerance on the probe structure.  The probe's coordinates are
 #: exact rationals and the answer is checked exactly afterwards, so this
@@ -1131,6 +1140,10 @@ def is_maximal(group, symbol: str, transform) -> bool:
 
 # ---------------------------------------------------------------- every subgroup in a stated cell
 
+#: The integer the tables of G/L₀ hold, read by the size check and the allocation alike.
+_TABLE_DTYPE = np.dtype(np.int32)
+
+
 class _Quotient:
     """The finite group G/L₀ as integer tables, for a G and an invariant sublattice L₀.
 
@@ -1179,7 +1192,7 @@ class _Quotient:
         self._sorted = keys[self._order]
         if len(np.unique(keys)) != self.n:  # pragma: no cover - a transversal is a transversal
             raise RuntimeError("two elements of G/L0 share a key; this is a bug")
-        self.mul = np.empty((self.n, self.n), dtype=np.int32)
+        self.mul = np.empty((self.n, self.n), dtype=_TABLE_DTYPE)
         for a in range(self.n):
             self.mul[a] = self.find(self.rmul[r[a], r], self.reduce(t @ self.mats[r[a]].T + t[a]))
         self.inv = np.argmax(self.mul == 0, axis=1).astype(np.int32)
@@ -1501,8 +1514,36 @@ def _lattice_ratio(big, small) -> int:
     return abs(int(_rational_determinant(_mm(_inv(big), small))))
 
 
-def _quotient_of(group, supercell):
+def _refuse_large_tables(G: _Group, name: str, Pc, rel, B, max_table_bytes) -> None:
+    """Refuse a cell whose two tables of G/L₀ pass ``max_table_bytes``, before either exists.
+
+    |G/L₀| = |P|·[L : L₀], and [L : L₀] = det B for B the columns of L₀ in L's
+    basis, so the size is exact and costs nothing.
+    """
+    cosets = abs(int(_rational_determinant(B)))
+    order = len(G.reps) * cosets
+    size = 2 * order**2 * _TABLE_DTYPE.itemsize
+    if size <= max_table_bytes:
+        return
+    shrunk = cosets // abs(int(_rational_determinant(rel)))
+    why = ("" if shrunk == 1 else
+           f"The point group does not keep this cell: the largest sublattice it keeps, L0, has "
+           f"index {shrunk} in the cell's own, and axes nearer to equal lower that. ")
+    raise ValueError(
+        f"supercell {_text(Pc)} of {name} is too large to list: G/L0 has order {order}, so its two "
+        f"tables need {size / 2**30:.3g} GiB, past max_table_bytes={max_table_bytes} "
+        f"({max_table_bytes / 2**30:.3g} GiB), and the whole call at least twice that. {why}"
+        "Check the cell; or start from a parent of lower symmetry, which lists that parent's "
+        f"subgroups only; or, with the memory to spare, pass max_table_bytes={size}")
+
+
+def _quotient_of(group, supercell, max_table_bytes=MAX_TABLE_BYTES):
     """The checked cell and the quotient G/L₀ with L_c/L₀ in it: (G, P_c, name, Q, start)."""
+    if (isinstance(max_table_bytes, (bool, np.bool_))
+            or not isinstance(max_table_bytes, (int, float, np.integer, np.floating))
+            or not max_table_bytes > 0):
+        raise ValueError(f"max_table_bytes must be a positive number of bytes, not "
+                         f"{max_table_bytes!r}; the default is {MAX_TABLE_BYTES}")
     G = _group_of(group)
     Pc = _cell_matrix(supercell)
     name = _symbol_of(group)
@@ -1519,12 +1560,13 @@ def _quotient_of(group, supercell):
     if _rational_determinant(rel) == 0:
         raise ValueError(f"supercell {_text(Pc)} is singular: its columns span no cell")
     B = _invariant_sublattice(G, rel)
+    _refuse_large_tables(G, name, Pc, rel, B, max_table_bytes)
     Q = _Quotient(G, B)
     start = Q.closure(Q.element(_I3, tuple(Pc[i][j] for i in range(3))) for j in range(3))
     return G, Pc, name, Q, start
 
 
-def in_cell(group, supercell) -> CellSubgroups:
+def in_cell(group, supercell, *, max_table_bytes: int = MAX_TABLE_BYTES) -> CellSubgroups:
     """Every subgroup of ``group`` whose translations contain the cell ``supercell``'s, by class.
 
     ``supercell`` is the child cell P_c, a 3×3 matrix whose columns are its
@@ -1561,20 +1603,30 @@ def in_cell(group, supercell) -> CellSubgroups:
 
     This lists group theory only: no atoms are read, nothing is ranked, and
     a subgroup no displacement of a given structure can realise is listed
-    like any other (that filter needs the atoms). There is no size limit:
-    the time grows with |G/L₀| and with the number of subgroups, which the
-    manual's Theory page counts for the cells the tests pin (7082 in 1427
-    classes for Pm-3m in 2a, 2b, 2c), and the memory with |G/L₀|².  Unequal
-    axes make |G/L₀| large: Pm-3m in a, 2b, 3c has |G/L₀| = 10368 and needs
-    about 2 GB, and in a, 3b, 4c it has 82944, where the two tables of
-    products and conjugates alone would take 55 GB.
+    like any other (that filter needs the atoms).
+
+    **Size.** The memory grows with |G/L₀|², which is known from the cell
+    alone.  A cell whose two tables of products and conjugates would pass
+    ``max_table_bytes`` (:data:`MAX_TABLE_BYTES`, 1 GiB, |G/L₀| ≤ 11 585) is
+    refused before they are built; the message gives the size and the value to
+    pass.  The whole call peaks at 2.2 to 2.4 times the tables, plus the
+    subgroups found: Pm-3m in a, 2b, 3c has |G/L₀| = 10 368, 437 subgroups, and
+    peaks near 2 GiB.  |G/L₀| is large where the cell makes unequal two axes
+    that the point group carries onto each other: Pm-3m in 2a, 2b, 5c has
+    48 000 (tables of 17 GiB) and is refused, and P4/mmm in the same cell has
+    320 and runs.  Nothing limits the time or the number of subgroups, which is not known beforehand and can be large in a
+    cell the point group keeps: Pm-3m in 4a, 4b, 4c has 122 255 (2 minutes,
+    1.5 GiB), and P2₁/c in 12a, 12b, 12c 258 216 (11 minutes, 4.1 GiB).  The
+    manual's Theory page counts them for the cells the tests pin (7082 in 1427
+    classes for Pm-3m in 2a, 2b, 2c).
 
     Raises ``ValueError``, naming the fix, when ``supercell`` is not a 3×3
     matrix (a (P, p) pair included), has an entry that is not an integer or
-    a small-denominator ratio (a bool, nan or inf included), is singular, or
-    has a column that is not a lattice vector of ``group``.
+    a small-denominator ratio (a bool, nan or inf included), is singular,
+    has a column that is not a lattice vector of ``group``, or is too large
+    for ``max_table_bytes``.
     """
-    G, Pc, name, Q, start = _quotient_of(group, supercell)
+    G, Pc, name, Q, start = _quotient_of(group, supercell, max_table_bytes)
     found = _cyclic_extension(Q, start)
 
     keys = {_key(H): H for H in found}

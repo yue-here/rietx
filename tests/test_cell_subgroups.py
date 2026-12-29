@@ -530,6 +530,80 @@ def test_a_column_outside_the_lattice_is_refused_naming_both_sides():
         in_cell("I m -3 m", cols((h, 0, 0), (0, 1, 0), (0, 0, 1)))
 
 
+# ---------------------------------------------------------------------- the size limit
+
+def diag(a, b, c):
+    return [[a, 0, 0], [0, b, 0], [0, 0, c]]
+
+
+@pytest.fixture
+def no_tables(monkeypatch):
+    """Any attempt to build G/L0's tables fails the test, before it can fill the memory."""
+    def build(*args, **kwargs):
+        raise AssertionError("the tables were about to be built")
+    monkeypatch.setattr(S, "_Quotient", build)
+
+
+@pytest.mark.parametrize("group, cell, order, gib, shrunk", [
+    ("P m -3 m", diag(1, 3, 4), 82944, "51.3", 144),
+    ("P m -3 m", diag(2, 2, 5), 48000, "17.2", 50),
+    ("P m -3 m", diag(1, 1, 7), 16464, "2.02", 49),
+    ("F m -3 m", diag(4, 4, 4), 12288, "1.12", None),  # a cell the point group keeps
+])
+def test_a_cell_too_large_is_refused_before_its_tables_exist(
+        no_tables, group, cell, order, gib, shrunk):
+    with pytest.raises(ValueError) as err:
+        in_cell(group, cell)
+    text = str(err.value)
+    size = 8 * order**2
+    for part in (f"of {group} is too large", f"G/L0 has order {order}", f"need {gib} GiB",
+                 "max_table_bytes=1073741824 (1 GiB)", f"pass max_table_bytes={size}"):
+        assert part in text
+    assert (f"index {shrunk} in the cell's own" in text) if shrunk else ("L0, has" not in text)
+    # the value it names is the one that lets the cell through to the tables
+    with pytest.raises(AssertionError, match="about to be built"):
+        in_cell(group, cell, max_table_bytes=size)
+
+
+def test_the_lower_symmetry_parent_the_refusal_names_runs():
+    """Pm-3m in 2a, 2b, 5c is refused; its subgroup P4/mmm keeps that cell and lists it."""
+    r = in_cell("P 4/m m m", diag(2, 2, 5))
+    assert r.quotient_order == 16 * 20
+    assert [c.symbol for c in r.classes][0] == "P 4/m m m"
+
+
+def test_max_table_bytes_is_the_limit_to_the_byte():
+    """The size compared is the size built, and the limit moves no list."""
+    Q = S._quotient_of("P m -3 m", I3)[3]
+    size = Q.mul.nbytes + Q.conj.nbytes
+    assert size == 8 * 48**2
+    assert in_cell("P m -3 m", I3, max_table_bytes=size) == in_cell("P m -3 m", I3)
+    with pytest.raises(ValueError, match=f"past max_table_bytes={size - 1} "):
+        in_cell("P m -3 m", I3, max_table_bytes=size - 1)
+
+
+@pytest.mark.parametrize("limit", [0, -1, True, "2e9", float("nan"), None])
+def test_a_limit_that_is_no_size_is_refused_naming_the_argument(limit):
+    with pytest.raises(ValueError, match="max_table_bytes must be a positive number of bytes"):
+        in_cell("P 1", I3, max_table_bytes=limit)
+
+
+@pytest.mark.parametrize("cell, order", [
+    (CUBE2, 384), (LAMNO3_P, 384), (diag(2, 2, 6), 10368), (diag(1, 2, 3), 10368),
+    (diag(4, 4, 4), 3072), (cols((-2, 2, 2), (2, -2, 2), (2, 2, -2)), 1536),
+])
+def test_the_default_limit_lets_these_cells_of_pm3m_through(monkeypatch, cell, order):
+    """Each is let through to the tables; they are not built, since two would take 20 s."""
+    class Reached(Exception):
+        pass
+
+    def build(G, B):
+        raise Reached(str(len(G.reps) * int(S._rational_determinant(B))))
+    monkeypatch.setattr(S, "_Quotient", build)
+    with pytest.raises(Reached, match=f"^{order}$"):
+        in_cell("P m -3 m", cell)
+
+
 # ---------------------------------------------------------------------- slow: the 2x2x2 cell
 
 @pytest.fixture(scope="module")
