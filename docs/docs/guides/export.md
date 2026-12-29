@@ -44,7 +44,30 @@ The R factors, the profile function and the background are single items in the s
 The pattern loop holds every point of the pattern the fit was given.
 A point the fit did not use, outside `two_theta_limits` or in an excluded region, has a weight of 0.
 
+## Check the CIF with checkCIF
+
 Check the file with the IUCr's checkCIF service before you submit it.
+A journal asks you to fix or answer every level-A and level-B alert.
+A CIF from a powder fit draws level-A alerts for these items, which rietx does not write:
+
+| Alert | What it asks for | Why the file lacks it |
+|---|---|---|
+| DIFF003 | the make and model of the diffractometer, `_diffrn_measurement_device_type` | rietx does not know it |
+| PLAT197, PLAT198 | the temperatures of the cell measurement and the data collection, `_cell_measurement_temperature` and `_diffrn_ambient_temperature` | rietx does not know them |
+| EXPT005, PLAT699 | the crystal's shape | the specimen is a powder |
+| PLAT183, PLAT184, PLAT185 | the number of reflections the cell was measured from, and their θ range | the cell is refined against the whole pattern |
+| PLAT880, PLAT881 | the number of intensities measured, and the agreement between equivalent ones | equivalent reflections overlap in one powder peak |
+| ATOM007 | anisotropic displacement parameters | the phase was refined with isotropic ones |
+
+You can clear the first two rows.
+`write_cif` has no argument for these items, so add them to the CIF in a text editor, with temperatures in kelvin.
+The other rows are questions about a single-crystal experiment, so answer them with what is true of your own measurement.
+
+The list comes from checkCIF reports of 2026-10-09 on two refinement CIFs: fluorapatite, and Na<sub>2</sub>Ca<sub>3</sub>Al<sub>2</sub>F<sub>14</sub> with CaF<sub>2</sub>.
+The two blocks that hold a pattern drew only the first two rows at level A.
+The CaF<sub>2</sub> block holds no pattern and drew 11 level-A alerts, of which we recorded the eight in the other rows.
+No block drew a level-B alert.
+checkCIF changes, so your own report may differ.
 
 ## Read the reflection table
 
