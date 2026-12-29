@@ -32,6 +32,7 @@ from rietx.crystallography.bodies import (
     body_rotations,
     place_body_atoms,
 )
+from rietx.crystallography.twins import renumber_entry
 from rietx.refine import Refinement
 from rietx.schemas.common import Parameter
 from rietx.schemas.results import RefinedParameter
@@ -40,6 +41,7 @@ from rietx.schemas.sequential import (
     SeriesEntry,
     SeriesResult,
     TorsionAngle,
+    _own_path,
 )
 from rietx.schemas.structure import AnisoU, Atom, BodyTorsion, Cell, Phase, ZLine
 from rietx.sequential import (
@@ -50,7 +52,9 @@ from rietx.sequential import (
     _increment_refined,
     _orient_along,
     _orientation_gaps,
+    _SeriesNumbering,
     _turn_between,
+    _where_in_series_numbering,
 )
 from rietx.strategy.staged import RefinementPlan, Stage
 from tests.test_rigid_body import (
@@ -942,3 +946,115 @@ def test_a_tie_from_the_starting_fit_follows_its_bodies(change):
     assert abs(b.turn - 3.0) < 3.0 * b.turn_esd
     assert c.turn == pytest.approx(b.turn, abs=1e-6)
     assert c.turn_esd == pytest.approx(b.turn_esd, rel=1e-6)
+
+
+def test_an_origin_tied_to_a_variable_follows_its_body_past_one_the_hook_adds():
+    """B's origin follows a named variable and the hook puts body A ahead of B.
+    The variable reads the planted shift on every pattern.  With the carried
+    origin named by the declared place, the origin kept what the variable had
+    already moved it, and the variable restarted: 0.0036 and 0.0042 against
+    0.008 and 0.012, at the same Rwp and with nothing said."""
+    other = _turned(Q_TRUE, 70.0, (1, 0, 0))
+
+    def model(k):
+        return two_body_structure(Q_TRUE, other, ob=(0.71 + 0.004 * k, 0.12, 0.63))
+
+    def add_a(index, data, structure, instrument):
+        full, own = model(0).phases[0], structure.phases[0]
+        held = {a.label for a in own.atoms}
+        structure.phases[0] = Phase.model_validate({
+            **own.model_dump(),
+            "atoms": [a.model_dump() for a in full.atoms if a.label not in held]
+            + [a.model_dump() for a in own.atoms],
+            "rigid_bodies": [b.model_dump() for b in
+                             (full.rigid_bodies[0], own.rigid_bodies[0])]})
+
+    ref = Refinement(_without(model(0), "A"), INS, history=False)
+    ref.add_variable("shift", 0.0)
+    ref.tie(f"{BODY}.origin.dof.0", "vars.shift")
+    patterns = [synthesize(model(k), seed=51 + k) for k in range(4)]
+    plan = RefinementPlan(stages=[Stage("body", [*BODY_GLOBS, "vars.*"], max_iter=200)])
+    result = SequentialRefinement(ref).fit(patterns, plan=plan, prepare=add_a)
+    for e in result.entries:
+        assert abs(e.value("vars.shift") - 0.004 * e.index) < 4.0 * e.stderr("vars.shift")
+        assert e.stderr("vars.shift") < 5e-4
+    # B is the body the caller declared first, so its rows keep that place
+    assert [b.path[-1] for b in result.entries[1].bodies] == ["1", "0"]
+
+
+@pytest.mark.parametrize("change", ["reordered", "one gone", "one added"])
+def test_a_pattern_takes_over_each_torsion_by_its_name(change):
+    """A body's torsions have names too.  Read by place, a reordered list gave
+    each torsion the other's angle, and a list of another length raised."""
+    declared, source = body_structure(Q_TRUE), body_structure(Q_TRUE)
+
+    def twist(structure, **angles):
+        body = structure.phases[0].rigid_bodies[0]
+        moves = {"t": "C1", "u": "C2"}
+        body.torsions = [BodyTorsion(name=n, axis=("C0", "C3"), moves=[moves[n]], angle=a)
+                         for n, a in angles.items()]
+        structure.phases[0] = place_body_atoms(structure.phases[0])
+
+    twist(source, **{"reordered": {"u": -40.0, "t": 25.0}, "one gone": {"u": -40.0},
+                     "one added": {"t": 25.0, "u": -40.0}}[change])
+    twist(declared, **({"u": 0.0} if change == "one added" else {"t": 0.0, "u": 0.0}))
+    _carry_into(declared, INS.model_copy(deep=True), (source, INS), ["*"])
+    got = {t.name: t.angle for t in declared.phases[0].rigid_bodies[0].torsions}
+    want = {"reordered": {"t": 25.0, "u": -40.0}, "one gone": {"t": 0.0, "u": -40.0},
+            "one added": {"u": -40.0}}[change]
+    assert got == pytest.approx(want, abs=1e-9)
+
+
+def test_a_path_names_one_body_on_every_pattern():
+    """The hook reverses the bodies on every other pattern, and the backward
+    chain walks them the other way.  A path of the series is the declared
+    body's, as a phase's is: read by place, the origin's trajectory ran 0.310,
+    0.710, 0.314, 0.710, two bodies on one curve."""
+    other = _turned(Q_TRUE, 70.0, (1, 0, 0))
+
+    def model(k):
+        return two_body_structure(Q_TRUE, other, oa=(0.31 + 0.002 * k, 0.42, 0.27))
+
+    def alternate(index, data, structure, instrument):
+        if index % 2:
+            structure.phases[0].rigid_bodies = structure.phases[0].rigid_bodies[::-1]
+
+    seq = SequentialRefinement(model(0), INS)
+    result = seq.fit([synthesize(model(k), seed=71 + k) for k in range(4)], plan=PLAN,
+                     prepare=alternate, direction="both")
+    for chain in (result, result.backward):
+        for path, x in ((BODY, lambda k: 0.31 + 0.002 * k),
+                        ("phases.0.rigid_bodies.1", lambda k: 0.71)):
+            curve = chain.trajectory(f"{path}.origin.x")
+            assert curve.value == pytest.approx([x(k) for k in range(4)], abs=1e-3)
+            # where the pattern's own model has it
+            swapped = {"0": "1", "1": "0"}[path[-1]]
+            assert curve.pattern_paths[1] == f"{path[:-1]}{swapped}.origin.x"
+        assert chain.body_names() == [BODY, "phases.0.rigid_bodies.1"]
+        assert chain.body_trajectory(BODY).value == chain.body_trajectory("A").value
+    assert max(abs(s.size_esd) for s in result.steps if ".rigid_bodies.1.origin." in s.path) < 5.0
+    # a finding of the pattern's own model is counted on the body it names
+    entry = result.entries[1]
+    assert _where_in_series_numbering(
+        entry, f"{BODY}.origin.y") == "phases.0.rigid_bodies.1.origin.y"
+    assert _own_path(entry, f"{BODY}.origin.y") == "phases.0.rigid_bodies.1.origin.y"
+
+
+def test_a_series_numbers_bodies_within_their_phase():
+    """Two phases with a body of one name each, the phases and the bodies of one
+    reversed: each path goes to its own phase's body, and a body no earlier
+    pattern held takes the next number."""
+    def phase(name, *bodies):
+        return SimpleNamespace(name=name, atoms=[],
+                               rigid_bodies=[SimpleNamespace(name=b) for b in bodies])
+
+    numbering = _SeriesNumbering(SimpleNamespace(phases=[phase("p", "A", "B"), phase("q", "A")]))
+    moves = numbering.moves(SimpleNamespace(phases=[phase("q", "C", "A"), phase("p", "B", "A")]))
+    assert {p: renumber_entry(f"{p}.origin.x", moves) for p in (
+        "phases.0.rigid_bodies.0", "phases.0.rigid_bodies.1", "phases.1.rigid_bodies.0",
+        "phases.1.rigid_bodies.1")} == {
+        "phases.0.rigid_bodies.0": "phases.1.rigid_bodies.1.origin.x",
+        "phases.0.rigid_bodies.1": "phases.1.rigid_bodies.0.origin.x",
+        "phases.1.rigid_bodies.0": "phases.0.rigid_bodies.1.origin.x",
+        "phases.1.rigid_bodies.1": "phases.0.rigid_bodies.0.origin.x"}
+    assert renumber_entry("phases.1.scale", moves) == "phases.0.scale"

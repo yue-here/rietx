@@ -308,3 +308,35 @@ def test_a_tie_on_a_removed_rigid_body_goes_with_it_and_is_named():
     ref = _three_bodies()
     said = _edit(ref, structure=_with_bodies(ref, "A", "C"))
     assert len(said) == 1 and BODY.format(1) in said[0] and not ref._ties
+
+
+def test_a_tie_between_two_torsions_follows_their_names():
+    """A torsion is named by its place in its body, as the body is in its phase.
+    An edit that reverses both lists leaves the tie on the two it was made on,
+    and one that takes a torsion away takes its tie with it, saying so."""
+    from rietx.schemas.structure import BodyTorsion
+
+    ref = _three_bodies()
+    dump = ref.structure.model_dump()
+    for body in dump["phases"][0]["rigid_bodies"]:
+        a = body["atoms"]
+        body["torsions"] = [BodyTorsion(name=n, axis=(a[0], a[1]), moves=[a[2]]).model_dump()
+                            for n in "tu"]
+    ref = rx.Refinement(rx.Structure.model_validate(dump),
+                        rx.Instrument.debye_scherrer(wavelength=0.7), history=False)
+    ref.tie(f"{BODY.format(2)}.torsions.0.twist", f"{BODY.format(1)}.torsions.1.twist")
+
+    def edited(keep):
+        out = _with_bodies(ref, "C", "B", "A").model_dump()
+        for body in out["phases"][0]["rigid_bodies"]:
+            body["torsions"] = [t for t in body["torsions"][::-1] if t["name"] in keep]
+        return rx.Structure.model_validate(out)
+
+    assert _edit(ref, structure=edited("tu")) == []
+    # C's t and B's u, in the new places
+    assert {p: [q for q, _ in t.terms] for p, t in ref._ties.items()} == {
+        f"{BODY.format(0)}.torsions.1.twist": [f"{BODY.format(1)}.torsions.0.twist"]}
+    out = ref.structure.model_dump()
+    out["phases"][0]["rigid_bodies"][1]["torsions"].pop(0)
+    said = _edit(ref, structure=rx.Structure.model_validate(out))
+    assert len(said) == 1 and "torsions" in said[0] and not ref._ties

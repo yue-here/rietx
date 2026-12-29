@@ -505,7 +505,7 @@ class SeriesEntry(Base):
     #: numbering names differently, keyed by the series path (WP-1991).  Every
     #: path of the entry reads the series numbering
     #: (:attr:`SeriesResult.phase_names`), which is the pattern's own unless a
-    #: ``prepare`` hook added or removed a phase ahead of it; this
+    #: ``prepare`` hook added or removed a phase, or moved a rigid body; this
     #: is how to find the parameter in that pattern's model.  ``{}`` where the
     #: two numberings agree.  ``None`` in a document written before the field,
     #: whose paths are the pattern's own: nothing recorded the names to
@@ -825,6 +825,8 @@ class QPATrajectory(Trajectory):
 #: A phase, and an atom of it, at the start of a dot-path.
 _NAMED_PATH = re.compile(rf"^phases\.(\d+)(?:\.atoms\.({SEGMENT}))?(?=\.|$)")
 
+#: A rigid body at the start of a dot-path.
+_BODY_PATH = re.compile(r"^phases\.\d+\.rigid_bodies\.\d+(?=\.|$)")
 #: The path :meth:`SeriesResult.body_trajectory` returns (WP-1811).
 _BODY_TURN_PATH = re.compile(r"^phases\.\d+\.rigid_bodies\.\d+\.turn$")
 #: The body rows of ``direction_gaps``, which no refined parameter carries: the
@@ -836,9 +838,9 @@ _BODY_GAP_PATH = re.compile(
 def _body_key(path: str, name: str) -> tuple[str, str]:
     """A body's key across patterns: its phase's series path and its name.
 
-    Never the body's place in ``Phase.rigid_bodies``: a ``prepare`` hook that
-    adds or removes a body ahead of another moves that index, and the series
-    numbering (WP-1991) renumbers phases and atoms, not bodies.
+    Its place in ``Phase.rigid_bodies`` is the pattern's own, which a
+    ``prepare`` hook can move; a finished entry's :attr:`BodyOrientation.path`
+    reads the series numbering (WP-1991), one path per body.
     """
     return path.rsplit(".rigid_bodies.", 1)[0], name
 
@@ -848,16 +850,17 @@ def _own_path(entry: SeriesEntry, path: str) -> str | None:
 
     A diagnostic's ``where`` keeps the pattern's numbering, and
     :attr:`SeriesEntry.pattern_paths` records it only for paths with a row, so
-    a path with none is read through a row of the same atom or phase.  ``None``
-    where another phase has the number in that pattern, or another atom in a
-    series saved before schema 0.64, whose paths count atoms.
+    a path with none is read through a row of the same atom, rigid body or
+    phase.  ``None`` where another phase or body has the number in that pattern,
+    or another atom in a series saved before schema 0.64, whose paths count
+    atoms.
     """
     moved = entry.pattern_paths or {}
     m = _NAMED_PATH.match(path)
     if m is None:
         return path
-    # the atom's own prefix first, then its phase's
-    for depth in (4, 2) if m.group(2) is not None else (2,):
+    # the atom's or the body's own prefix first, then its phase's
+    for depth in (4, 2) if m.group(2) is not None or _BODY_PATH.match(path) else (2,):
         head, tail = path.split(".")[:depth], path.split(".")[depth:]
         for series_path, own in moved.items():
             if series_path.split(".")[:depth] == head:
@@ -1959,12 +1962,12 @@ class SeriesResult(Base):
 
         ``name`` is the body's dot-path or ``RigidBody.name``; ``None`` takes
         the only body and refuses when there is more than one.  A body is
-        followed by its phase and name, since a ``prepare`` hook that removes
-        another moves its place; a name or path that two bodies of the series
+        followed by its phase and name, whatever place a ``prepare`` hook gives
+        it; a name that two bodies of the series
         answer to is refused, and the message lists them.  Each point is
         :attr:`BodyOrientation.turn` and its ``turn_esd``, copied, never
-        recomputed.  The path is ``<body>.turn``, the body's first path in the
-        series, and :meth:`resolve_trajectory` takes it.  Patterns with no row or no
+        recomputed.  The path is ``<body>.turn``, and
+        :meth:`resolve_trajectory` takes it.  Patterns with no row or no
         turn are skipped, for :meth:`trajectory`'s reason.
         """
         # (phase path, body name) -> the paths it held, in first-seen order

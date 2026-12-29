@@ -14,7 +14,7 @@ Read the orientation from `SeriesEntry.bodies`, which holds one `BodyOrientation
 | `BodyOrientation.quaternion` | the orientation (w, x, y, z), its sign kept continuous with the previous accepted pattern's |
 | `BodyOrientation.reference` | the index of the first accepted pattern to measure the orientation, where the turn is 0 |
 | `BodyOrientation.turn` | the smallest angle from the reference's orientation, in degrees and unsigned; between the lines of a linear body; `None` where the fit measured no orientation (phase absent, rotation never refined, as in Pawley) |
-| `BodyOrientation.turn_esd` | its esd, from both patterns' covariances; `None` on the reference, or if the last stage held the rotation |
+| `BodyOrientation.turn_esd` | its esd, from both patterns' covariances; `None` on the reference, or where the last stage held the rotation or could not measure it |
 | `BodyOrientation.covariance` | the 3 × 3 covariance (rad²) of a left-applied turn, last stage only |
 | `BodyOrientation.torsions` | one `TorsionAngle` per declared torsion: `TorsionAngle.name`, `TorsionAngle.angle` in degrees, kept continuous across ±180°, and its esd `TorsionAngle.stderr` |
 | `BodyOrientation.path`, `BodyOrientation.name` | which body |
@@ -22,6 +22,8 @@ Read the orientation from `SeriesEntry.bodies`, which holds one `BodyOrientation
 Compare orientations by `turn` or the dot product of two `quaternion` records, never by component: q and −q are one.
 A series started from a `Refinement` starts each body where that fit left it, with its ties and settings; the turn is still measured from the series' own reference pattern.
 A jump of 180°, 120°, 90° or 60° in a symmetric body may be the same body relabelled.
+A series follows a rigid body, and a torsion of one, by its name: a `prepare` hook may add, remove or reorder them, and each keeps its own pose, ties and curves.
+A body the hook both renames and moves starts from the declared pose.
 `SeriesResult.body_trajectory` is the turn against `x`, and `plot_trajectory` takes its path; `SeriesResult.body_names` lists the bodies.
 
 ## The two chains compared

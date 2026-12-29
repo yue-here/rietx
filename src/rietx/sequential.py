@@ -753,11 +753,15 @@ class _SeriesNumbering:
     alone, since :func:`_refuse_duplicate_names` has refused a repeat.  Each
     phase's atom labels are listed for
     :attr:`~.schemas.sequential.SeriesResult.atom_labels`; no path counts them.
+    A path does count a phase's rigid bodies, so they are numbered as the
+    phases are, by name within their phase (WP-1811).
     """
 
     def __init__(self, structure: Structure) -> None:
         self.phases: list[tuple[str, list[str]]] = [
             (ph.name, [a.label for a in ph.atoms]) for ph in structure.phases]
+        self.bodies: dict[str, list[str]] = {
+            ph.name: [b.name for b in ph.rigid_bodies] for ph in structure.phases}
 
     def stamp(self) -> dict[str, list]:
         """The numbering as ``SeriesResult`` carries it."""
@@ -766,8 +770,9 @@ class _SeriesNumbering:
 
     def moves(self, built: Structure) -> dict[str, str | None]:
         """``{phases.i: phases.k}`` for each phase of ``built`` numbered otherwise
-        here, for :func:`~.crystallography.twins.renumber_path`, first adding
-        what this numbering lacks."""
+        here, for :func:`~.crystallography.twins.renumber_entry`, first adding
+        what this numbering lacks.  A rigid body numbered otherwise has its own
+        key, ahead of the phases', since the first key met is taken."""
         at = {name: i for i, (name, _) in enumerate(self.phases)}
         for ph in built.phases:
             if ph.name not in at:
@@ -775,8 +780,16 @@ class _SeriesNumbering:
                 self.phases.append((ph.name, []))
             labels = self.phases[at[ph.name]][1]
             labels.extend(a.label for a in ph.atoms if a.label not in labels)
-        return {f"phases.{i}": f"phases.{at[ph.name]}"
-                for i, ph in enumerate(built.phases) if at[ph.name] != i}
+        out: dict[str, str | None] = {}
+        for i, ph in enumerate(built.phases):
+            known = self.bodies.setdefault(ph.name, [])
+            known.extend(b.name for b in ph.rigid_bodies if b.name not in known)
+            out |= {f"phases.{i}.rigid_bodies.{b}":
+                    f"phases.{at[ph.name]}.rigid_bodies.{k}"
+                    for b, body in enumerate(ph.rigid_bodies)
+                    if (k := known.index(body.name)) != b}
+        return out | {f"phases.{i}": f"phases.{at[ph.name]}"
+                      for i, ph in enumerate(built.phases) if at[ph.name] != i}
 
 
 def _into_series_numbering(entry: SeriesEntry, moves: dict[str, str | None]) -> None:
@@ -785,14 +798,14 @@ def _into_series_numbering(entry: SeriesEntry, moves: dict[str, str | None]) -> 
     The parameter rows and the moment rows take the series path, and
     :attr:`SeriesEntry.pattern_paths` records the pattern's own path for each
     that changed.  Every reader of the entries (trajectories, steps, fences,
-    the table) then joins patterns by phase name and atom label without
-    knowing that it does.  :attr:`SeriesEntry.floored` is left alone: the
+    the table) then joins patterns by phase name, atom label and rigid-body
+    name without knowing that it does.  :attr:`SeriesEntry.floored` is left alone: the
     chain writes it in the series numbering already, from the pattern the
     floor was taken on.
     """
     mapping: dict[str, str] = {}
     for row in [*entry.parameters, *entry.magnetic, *entry.bodies]:
-        new = renumber_path(row.path, moves) or row.path
+        new = renumber_entry(row.path, moves)
         if new != row.path:
             mapping[new] = row.path
             row.path = new
@@ -984,8 +997,17 @@ def _carry_into(structure: Structure, instrument: Instrument,
               for ip, phase in enumerate(source[0].phases)
               for b, body in enumerate(phase.rigid_bodies)}
     orientations = {path: body.orientation for path, body in bodies.items()}
-    # …and its torsions' angles, the same kind about one axis each (WP-1808)
-    torsions = {path: [t.angle for t in body.torsions] for path, body in bodies.items()}
+    # …and its torsions' angles, the same kind about one axis each (WP-1808);
+    # one the source's body lacks keeps the declared angle
+    angles = {_onto(f"phases.{ip}.rigid_bodies.{b}.torsions.{t}", *moves): torsion.angle
+              for ip, phase in enumerate(source[0].phases)
+              for b, body in enumerate(phase.rigid_bodies)
+              for t, torsion in enumerate(body.torsions)}
+    torsions = {base: [angles.get(f"{base}.torsions.{t}", torsion.angle)
+                       for t, torsion in enumerate(body.torsions)]
+                for ip, phase in enumerate(structure.phases)
+                for b, body in enumerate(phase.rigid_bodies)
+                if (base := f"phases.{ip}.rigid_bodies.{b}") in bodies}
     displaced = table.displace_anchored_dofs(previous, named, orientations, torsions)
     # Hold everything, then read the affine map back: tied entries (crystal-
     # system cell ties, Wyckoff coordinate DOFs, site-symmetry ADP patterns)
@@ -1269,7 +1291,8 @@ def _on_its_position(phase: Phase, atom: Atom, notes: list[str]) -> Atom:
     return atom.model_copy(update=_fixed_by_symmetry(atom, group, xyz, notes))
 
 
-def _displaced_as_built(displaced: Sequence[str], moves) -> list[str]:
+def _displaced_as_built(displaced: Sequence[str], moves,
+                        bodies: dict[str, str | None]) -> list[str]:
     """``displaced`` (the carry's DOF paths, declared numbering) in the built numbering.
 
     A DOF the site's renumbering moves follows it (:class:`~.DofMove`'s
@@ -1278,13 +1301,15 @@ def _displaced_as_built(displaced: Sequence[str], moves) -> list[str]:
     renumber still follows its atom, whose path changes when ``prepare``
     renamed it or gave its phase another number
     (:meth:`~.NumberingMoves.renumber`), and drops out with an atom that hook
-    removed (#1264).
+    removed (#1264).  A rigid body's path follows it through ``bodies``
+    (:func:`~.crystallography.twins.body_moves`): one left behind kept the
+    origin of a body tied to a variable from being rebased (WP-1811).
     """
     out: list[str] = []
     for path in displaced:
         move = moves.get(path)
         new = moves.renumber(path) if move is None else move.path
-        if new is not None:
+        if new is not None and (new := renumber_entry(new, bodies)) is not None:
             out.append(new)
     return out
 
@@ -1486,7 +1511,7 @@ def _held_values(ref: Refinement, moves: dict[str, str | None]) -> dict[str, flo
     if not holds:
         return None
     anchored = table.anchored_dof_paths
-    return {renumber_path(e.path, moves) or e.path: float(e.value)
+    return {renumber_entry(e.path, moves): float(e.value)
             for e in table.entries if e.path in holds and e.path not in anchored}
 
 
@@ -1519,7 +1544,7 @@ def _held_shift_over_esd(ref: Refinement, data: PatternData,
         shifts = dict.fromkeys(present) if present else None
     if shifts is None:
         return None
-    return {renumber_path(path, moves) or path: v for path, v in shifts.items()}
+    return {renumber_entry(path, moves): v for path, v in shifts.items()}
 
 
 def _value_of(result: RefinementResult, path: str) -> float | None:
@@ -3398,7 +3423,7 @@ class SequentialRefinement:
             # the floor reached the kept attempt only if that attempt was warm
             entry.floored = start_floor if best_rung != "cold" else []
             # every path now in the series numbering, so a pattern whose
-            # ``prepare`` added or removed a phase or an atom joins each
+            # ``prepare`` added or removed a phase, an atom or a body joins each
             # trajectory by name (WP-1991)
             moves = self._numbering.moves(best_ref.structure)
             _into_series_numbering(entry, moves)
@@ -3465,7 +3490,7 @@ class SequentialRefinement:
                     entry.diagnostics = _say_next_start(
                         entry.diagnostics, carried, self.structure,
                         {ip for ip in put_back if all(
-                            _carried(renumber_path(p, moves) or p, self.carry)
+                            _carried(renumber_entry(p, moves), self.carry)
                             for p in (f"phases.{ip}.cell.a", f"phases.{ip}.scale"))},
                         seen_phases)
                 unseen = _unseen_phases(best.diagnostics)
@@ -3655,7 +3680,8 @@ class SequentialRefinement:
             # position) renumbered; read before the hook, whose ties follow
             # the build
             displaced = _displaced_as_built(
-                displaced, numbering_moves(self.structure, ref.structure))
+                displaced, numbering_moves(self.structure, ref.structure),
+                body_moves(self.structure, ref.structure))
             _constrain_in_declared_numbering(ref, self.structure, constrain, index)
             if previous is not None:
                 _reanchor_carried(ref, displaced, previous, previous_vars or {})
@@ -3771,7 +3797,7 @@ class SequentialRefinement:
             if k not in series_paths:
                 built = result_structures[k]
                 moves = {} if built is None else self._numbering.moves(built)
-                series_paths[k] = {renumber_path(q.path, moves) or q.path: q.value
+                series_paths[k] = {renumber_entry(q.path, moves): q.value
                                    for q in result.parameters}
             return series_paths[k].get(path)
 
@@ -4714,10 +4740,15 @@ def _where_in_series_numbering(entry: SeriesEntry, path: str) -> str:
     parameter row still follows.  A phase none of whose rows was reported
     keeps its own number, there being nothing to read the move off.
     """
-    phases = {tuple(own.split(".")[:2]): series_path.split(".")[:2]
-              for series_path, own in (entry.pattern_paths or {}).items()}
-    head, tail = path.split(".")[:2], path.split(".")[2:]
-    return ".".join([*phases.get(tuple(head), head), *tail])
+    moved = [(series_path.split("."), own.split("."))
+             for series_path, own in (entry.pattern_paths or {}).items()]
+    parts = path.split(".")
+    # a rigid body is counted by its place, as a phase is (WP-1811)
+    for depth in (4, 2) if parts[2:3] == ["rigid_bodies"] else (2,):
+        for series_path, own in moved:
+            if own[:depth] == parts[:depth]:
+                return ".".join([*series_path[:depth], *parts[depth:]])
+    return path
 
 
 def _code_counts(series: SeriesResult) -> list[SeriesCodeCount]:

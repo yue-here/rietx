@@ -824,19 +824,28 @@ class EntryMoves(dict):
 
 def body_moves(old: Structure, new: Structure, *,
                unsure: set[str] | None = None) -> dict[str, str | None]:
-    """``{old path: new path, or None}`` for each rigid body whose place changes.
+    """``{old path: new path, or None}`` for each rigid body, and each torsion of
+    one, whose place changes.
 
-    A body has a name, and its dot-path (``phases.i.rigid_bodies.b``) names it by
-    place, so it is matched as :func:`body_partners` matches it.  The keys are
+    Both have a name, and a dot-path (``phases.i.rigid_bodies.b.torsions.t``)
+    names them by place, so each list is matched by name, one renamed where it
+    stands by its place (:func:`matched_labels`).  The keys are
     in the *new* structure's phase numbering: read a path through
-    :func:`renumber_path` first, then through :func:`renumber_entry`.
+    :func:`renumber_path` first, then through :func:`renumber_entry`, which
+    takes the first key it meets, so a body's torsions come ahead of it.
     ``unsure`` is :func:`item_moves`'.
     """
     out: dict[str, str | None] = {}
     for io, i in _phase_pairs(coordinate_snapshot(old), coordinate_snapshot(new)):
-        out.update(item_moves([b.name for b in old.phases[io].rigid_bodies],
-                              [b.name for b in new.phases[i].rigid_bodies],
-                              f"phases.{i}.rigid_bodies.{{}}".format, unsure=unsure))
+        was, now = old.phases[io].rigid_bodies, new.phases[i].rigid_bodies
+        names = [b.name for b in was], [b.name for b in now]
+        at = f"phases.{i}.rigid_bodies.{{}}".format
+        for b, n in matched_labels(*names):
+            for path, moved in item_moves(
+                    [t.name for t in was[b].torsions], [t.name for t in now[n].torsions],
+                    f"{at(b)}.torsions.{{}}".format, unsure=unsure).items():
+                out[path] = None if moved is None else at(n) + moved[len(at(b)):]
+        out.update(item_moves(*names, at, unsure=unsure))
     return out
 
 
@@ -853,7 +862,7 @@ def entry_moves(old_structure: Structure, new_structure: Structure,
       what a fit moves;
     - a peak equation, the instrument's or a phase's, by its target, since
       each list holds one equation per target;
-    - a rigid body by its name (:func:`body_moves`);
+    - a rigid body, and a torsion of one, by its name (:func:`body_moves`);
     - an extra component by its whole content, since it has no field a fit
       leaves alone (its ``label`` is a free tag, not a name), and an entry
       the edit did not touch comes back as it was served;
