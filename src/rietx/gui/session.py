@@ -54,7 +54,7 @@ import threading
 import time
 import warnings
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from fnmatch import fnmatchcase
@@ -501,11 +501,12 @@ class GuiSession:
         """Start on the start screen, which then says who has ``path``."""
         self._refused = Path(path)
         # on the recent list too, so a Cancel leaves a row to try again from
-        known = [_recent_entry(e) for e in self._recent_raw()]
         resolved = str(self._refused.resolve())
-        if all(e["path"] != resolved for e in known):
-            self._write_recent([{"path": resolved, "opened_utc": _utcnow(), "phases": []},
-                                *known])
+        with self._state_turn():
+            known = [_recent_entry(e) for e in self._recent_raw()]
+            if all(e["path"] != resolved for e in known):
+                self._write_recent([
+                    {"path": resolved, "opened_utc": _utcnow(), "phases": []}, *known])
 
     def set_url(self, url: str) -> None:
         """This window's address, put on the claim it already holds."""
@@ -1175,9 +1176,10 @@ class GuiSession:
             self._series_note = None
             self._series_fp = {}
             self._cond.notify_all()
-        self._write_recent([
-            {**_recent_entry(e), "closed": True} if str(e.get("path", "")) == path
-            else _recent_entry(e) for e in self._recent_raw()])
+        with self._state_turn():
+            self._write_recent([
+                {**_recent_entry(e), "closed": True} if str(e.get("path", "")) == path
+                else _recent_entry(e) for e in self._recent_raw()])
         return {"closed": path}
 
     def _destination(self, directory: Any, name: Any) -> Path:
@@ -1241,9 +1243,10 @@ class GuiSession:
                 recovery_mod.move(self.state_dir, source, target)
             except OSError:
                 pass  # the edits are still on screen; the next write re-keys them
-        self._write_recent([_recent_entry(e) for e in self._recent_raw()
-                            if str(e.get("path", "")) != str(source)])
-        self._remember(p)
+        with self._state_turn():
+            self._write_recent([_recent_entry(e) for e in self._recent_raw()
+                                if str(e.get("path", "")) != str(source)])
+            self._remember(p)
 
     def settings(self) -> dict:
         """The **app's** own `ui` keys — the ones that belong to the person.
@@ -1273,13 +1276,30 @@ class GuiSession:
         ui = raw.get("ui") if isinstance(raw, dict) else None
         return {"ui": ui if isinstance(ui, dict) else {}}
 
+    @contextmanager
+    def _state_turn(self) -> Iterator[None]:
+        """Hold the state directory over a read of one of its files and the
+        write that rests on it (WP-2378).
+
+        The server answers each request on its own thread, and ``rietx watch``
+        and other windows write the same files.  Windows has no lock for a
+        folder, so there two *processes* are only close together.
+        """
+        try:
+            self.state_dir.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            pass  # a read-only home: the write says so, each in its own way
+        with _writer.turn(self.state_dir):
+            yield
+
     def settings_patch(self, body: dict) -> dict:
         """Merge `ui` keys into the app settings and persist them at once.
 
         Same grammar as :meth:`project_patch` one scope up — top-level merge, a
         ``null`` value drops a key, settings persist on the verb rather than on
         a later save — so a client that knows one knows the other.  It takes no
-        project and no lock: nothing here can disagree with a run in flight.
+        project and never the 409: nothing here can disagree with a run in
+        flight.
         """
         unknown = set(body) - {"ui"}
         if unknown:
@@ -1289,25 +1309,20 @@ class GuiSession:
         patch = body.get("ui") or {}
         if not isinstance(patch, dict):
             raise GuiError("'ui' maps key → value", where=["ui"])
-        ui = self.settings()["ui"]
-        for key, value in patch.items():
-            if value is None:
-                ui.pop(key, None)
-            else:
-                ui[key] = value
-        try:
-            self.state_dir.mkdir(parents=True, exist_ok=True)
-            # moved into place whole, as `theme.set_theme_choice` does: half a
-            # file reads as no settings, so as leave to look at the screen
-            path = self.state_dir / "settings.json"
-            temporary = path.with_name(path.name + ".tmp")
-            temporary.write_text(json.dumps({"ui": ui}, indent=2), encoding="utf-8")
-            _writer._once_closed(lambda: temporary.replace(path))
-            self._unsaved_ui = None
-        except OSError:
-            # a read-only home costs the *persistence*, not the choice, which
-            # this process keeps
-            self._unsaved_ui = ui
+        with self._state_turn():
+            ui = self.settings()["ui"]
+            for key, value in patch.items():
+                if value is None:
+                    ui.pop(key, None)
+                else:
+                    ui[key] = value
+            try:
+                theme.store_ui(self.state_dir, ui)
+                self._unsaved_ui = None
+            except OSError:
+                # a read-only home costs the *persistence*, not the choice,
+                # which this process keeps
+                self._unsaved_ui = ui
         return {"ui": ui}
 
     # ------------------------------------------------------------------
@@ -1540,9 +1555,9 @@ class GuiSession:
         project a run is writing.
         """
         path = str(_need(body, "path"))
-        kept = [_recent_entry(e) for e in self._recent_raw()
-                if str(e.get("path", "")) != path]
-        self._write_recent(kept)
+        with self._state_turn():
+            self._write_recent([_recent_entry(e) for e in self._recent_raw()
+                                if str(e.get("path", "")) != path])
         return {"recent": self.recent()}
 
     def recent_clear(self) -> dict:
@@ -1551,7 +1566,8 @@ class GuiSession:
         Only the list: no project is touched.  Not behind the 409, for
         :meth:`recent_remove`'s reason.
         """
-        self._write_recent([])
+        with self._state_turn():
+            self._write_recent([])
         return {"recent": []}
 
     def reopen_last(self) -> str | None:
@@ -4155,7 +4171,7 @@ class GuiSession:
         """
         import numpy as np
 
-        from ..crystallography.symmetry import generate_reflections
+        from ..crystallography.symmetry import _sorted_with_ties, generate_reflections
         from ..indexing.engines import (
             MAX_PREDICTED_REFLECTIONS,
             predicted_reflection_count,
@@ -4216,7 +4232,7 @@ class GuiSession:
                else np.zeros((0, 3), dtype=np.int64))
         line = (np.concatenate(lines) if positions
                 else np.zeros(0, dtype=np.int64))
-        order = np.argsort(tt, kind="stable")
+        shown, order = _sorted_with_ties(tt)
         n_total = int(len(order))
         if n_total > MAX_CANDIDATE_TICKS:
             # Thinned by **rank**, so a dense stretch keeps proportionally more
@@ -4231,11 +4247,11 @@ class GuiSession:
             # about the count as surely as a dropped one.
             picks = np.unique(np.linspace(
                 0, n_total - 1, MAX_CANDIDATE_TICKS).round().astype(np.int64))
-            order = order[picks]
+            shown, order = shown[picks], order[picks]
         return {
             "candidate": index,
             "space_group": symbol,
-            "two_theta": [round(float(v), 4) for v in tt[order]],
+            "two_theta": [round(float(v), 4) for v in shown],
             "hkl": [[int(h) for h in row] for row in hkl[order]],
             "line": [int(v) for v in line[order]],
             "absent": _absent_ticks(candidate, symbol, hkl[order], line[order]),
@@ -6807,9 +6823,10 @@ class GuiSession:
         entry = {"path": str(Path(project.path).resolve()), "opened_utc": _utcnow(),
                  "phases": [[ph.name, ph.space_group]
                             for ph in project.refinement.structure.phases]}
-        kept = [_recent_entry(e) for e in self._recent_raw()
-                if str(e.get("path", "")) != entry["path"]]
-        self._write_recent([entry, *kept])
+        with self._state_turn():
+            kept = [_recent_entry(e) for e in self._recent_raw()
+                    if str(e.get("path", "")) != entry["path"]]
+            self._write_recent([entry, *kept])
 
     def _write_recent(self, entries: list[dict]) -> None:
         try:

@@ -25,3 +25,29 @@ export function fontLoads(): number {
   subscribe();
   return loads;
 }
+
+/** The faces the atom table is set in as it opens: its words and its numbers. */
+const TABLE_FACES = ['400 1em "Instrument Sans"', '400 1em "IBM Plex Mono"'];
+
+/** How long the first table waits for them. CSS Fonts 4 gives a browser about
+ *  3 s for the same wait, its font block period. */
+const TABLE_FACES_WAIT_MS = 3000;
+
+let ready: Promise<void> | undefined;
+
+/** Settles once the atom table's faces have loaded, so that its opening width
+ *  is measured in the faces it is read in (WP-2378). It never rejects: a face
+ *  that fails settles it at once and one that hangs settles it at the bound,
+ *  and the table is then measured in the fallback. */
+export function tableFonts(): Promise<void> {
+  const fonts = typeof document === "undefined" ? undefined : document.fonts;
+  if (!fonts?.load) return Promise.resolve();
+  ready ??= new Promise((settle) => {
+    const bound = setTimeout(settle, TABLE_FACES_WAIT_MS);
+    Promise.allSettled(TABLE_FACES.map((face) => fonts.load(face))).then(() => {
+      clearTimeout(bound);
+      settle();
+    });
+  });
+  return ready;
+}
