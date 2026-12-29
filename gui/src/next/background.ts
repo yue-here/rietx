@@ -304,7 +304,7 @@ export interface ShownPoint {
  *  points share, so an edit queued behind another, or behind ⌘Z, still
  *  reaches the point it was aimed at. */
 export type PointOp =
-  | { kind: "add"; tt: number; h: number; landed?: boolean }
+  | { kind: "add"; tt: number; h: number; landed?: boolean; refused?: boolean }
   | { kind: "move"; from: number; tt: number; h: number; landed?: boolean }
   | { kind: "delete"; from: number; landed?: boolean };
 
@@ -347,7 +347,9 @@ export const CLICK_PX = 8;
 export const UNI_PX = 20;
 
 /** The part of a drag that zooms, in pixels inside the plot: both axes for a
- *  box, one for a flat or a narrow drag, as on the Pattern graph. */
+ *  box, one for a flat or a narrow drag, as on the Pattern graph. None for a
+ *  drag that came back to its start, or that lies off the plot but for an edge:
+ *  it would zoom to a range with no width. */
 export function zoomBox(g: PlotFrame, ax: number, ay: number, bx: number, by: number
                         ): { x: Span | null; y: Span | null } {
   const inX = (x: number) => Math.min(g.L + g.pw, Math.max(g.L, x));
@@ -355,6 +357,7 @@ export function zoomBox(g: PlotFrame, ax: number, ay: number, bx: number, by: nu
   const x: Span = [inX(Math.min(ax, bx)), inX(Math.max(ax, bx))];
   const y: Span = [inY(Math.min(ay, by)), inY(Math.max(ay, by))];
   const dx = x[1] - x[0], dy = y[1] - y[0];
+  if (Math.max(dx, dy) < CLICK_PX) return { x: null, y: null };
   const wide = dx >= UNI_PX || (dy < UNI_PX && dx >= dy);
   return { x: wide ? x : null, y: dy >= UNI_PX || !wide ? y : null };
 }

@@ -228,8 +228,10 @@
     }
     function failed(exc: unknown) {
       if (mine !== seq) return;
-      loadError = exc instanceof ApiError ? exc.message : String(exc);
       askedKey = "";
+      // a run began first: nothing is refused, and its end asks again
+      if (exc instanceof ApiError && exc.busy && !watching) return;
+      loadError = exc instanceof ApiError ? exc.message : String(exc);
     }
   }
 
@@ -250,7 +252,7 @@
     if (!sameGrid) view = { x: null, y: null };
     frozen = sameGrid && next.header.kind === "manual" && was?.header.kind === "manual"
       && (own || sameHead || next.header.head === steppedTo)
-      ? frozen ?? (geom ? [geom.lo, geom.hi] : null) : null;
+      ? frozen ?? (geom && geomOf === was ? [geom.lo, geom.hi] : null) : null;
     if (!own && !sameHead) hover = ghost = null;
     if (!next.header.band_pending) told = next.header;
     else if (next.header.head) {
@@ -351,8 +353,9 @@
         say("call", line, line === said ? instrumentScript(next) : undefined);
       error = "";
       // a renumbered point's pending hold follows it to its new path: read
-      // before the ended paths drop it
-      const follow = movedHolds(holds, answer.renamed ?? {}, serverHeld);
+      // before the ended paths drop it. A pending hold is always the opposite of
+      // the server's, whose rows here are numbered as before the edits queued
+      const follow = movedHolds(holds, answer.renamed ?? {}, (path) => !holds.get(path));
       const ended = endedBy(answer);
       if (ended) ondropped(ended);
       for (const [path, held, was] of follow) onhold(path, held, was);
@@ -368,11 +371,6 @@
       error = (exc as Error).message;
       return false;
     }
-  }
-
-  /** The register's hold on a path, as the answer on screen serves it. */
-  function serverHeld(path: string): boolean {
-    return header?.terms.find((t) => t.path === path)?.held ?? false;
   }
 
   function chooseKind(next: Kind) {
@@ -411,10 +409,15 @@
   const points = $derived<ShownPoint[]>(header?.kind === "manual" ? withOps(header.points ?? [], ops) : []);
   const curve = $derived<Curve>(header?.curve ?? "cubic");
   const editable = $derived(kind === "manual" && !busy);
+  /** a hold names a point by its path, which an edit on its way may renumber */
+  const canHold = $derived(editable && !pending);
 
   /** The plot's frame as last drawn: what turns a pixel into 2θ and counts. */
   type Geom = PlotFrame;
   let geom = $state.raw<Geom | null>(null);
+  /** The answer that frame was drawn for: none is drawn while the graph is
+   *  hidden, so it can be older than the answer held. */
+  let geomOf: Answer | null = null;
 
   /** The selected point by its 2θ, since an edit before it renumbers it. */
   let selectedAt = $state<number | null>(null);
@@ -433,8 +436,8 @@
   type Press = { pointer: number; ax: number; ay: number; bx: number; by: number; moved: boolean;
                  places: boolean; again: boolean; pan: Span | null };
   let press = $state<Press | null>(null);
-  /** The click before, for a double-click, and whether it placed a point. */
-  let lastClick: { x: number; y: number; t: number; placed: boolean } | null = null;
+  /** The click before, for a double-click, and the point it placed. */
+  let lastClick: { x: number; y: number; t: number; placed: PointOp | null } | null = null;
   /** the move just made, which the first Esc takes back while the point is
    *  still selected and nothing but its bar was pressed since (rule 2) */
   let lastMove: { from: number; tt: number; h: number } | null = null;
@@ -554,15 +557,17 @@
     if (ev.pointerId !== (d ?? p)?.pointer) return;
     drag = press = null;
     plotEl?.releasePointerCapture?.(ev.pointerId);
-    const click = (x: number, y: number, again: boolean, placed: boolean) => {
+    const click = (x: number, y: number, again: boolean, placed: PointOp | null) => {
       const c = lastClick;
       lastClick = again ? null : { x, y, t: ev.timeStamp, placed };
       if (!again) return;
       showAll();
-      if (c?.placed) onundo();
+      // a point that was refused is not there to take back, and ⌘Z would take
+      // the step before it. One still on its way is ⌘Z's to wait for
+      if (c?.placed && !(c.placed.kind === "add" && c.placed.refused)) onundo();
     };
     if (d) {
-      if (!d.moved) return click(d.sx, d.sy, d.again, false);
+      if (!d.moved) return click(d.sx, d.sy, d.again, null);
       lastClick = null;
       const was = points[d.k];
       if (was?.two_theta !== d.from) return;
@@ -577,10 +582,10 @@
         if (box.x) showX([ttOf(g, box.x[0]), ttOf(g, box.x[1])]);
         return;
       }
-      click(p.ax, p.ay, p.again, p.places);
-      if (p.places) add(ttOf(g, p.ax), yOf(g, p.ay));
+      const placed = p.places ? add(ttOf(g, p.ax), yOf(g, p.ay)) : null;
+      click(p.ax, p.ay, p.again, placed);
       // a click elsewhere closes the bar (rule 3)
-      else if (!p.again) selectedAt = null;
+      if (!p.places && !p.again) selectedAt = null;
     }
   }
 
@@ -590,10 +595,11 @@
   }
 
   /** Show this 2θ range. The y range is framed on the curve in it again,
-   *  unless the reader has zoomed to one. */
+   *  unless the reader has zoomed to one. A range narrower than one channel has
+   *  nothing in it to show, and one of no width cannot be drawn. */
   function showX(span: Span) {
     const tt = answer?.arrays.two_theta;
-    if (!tt?.length) return;
+    if (!tt?.length || !(span[1] - span[0] > (tt[tt.length - 1] - tt[0]) / tt.length)) return;
     view = { ...view, x: within(span, [tt[0], tt[tt.length - 1]]) };
     frozen = null;
   }
@@ -643,9 +649,9 @@
 
   const ctxItems = $derived<MenuEntry[]>(points[ctxK] ? [
     { id: "held", label: "Held", radio: true, checked: pointHeld(points[ctxK]),
-      title: "Hold this height", disabled: !editable || !points[ctxK].path },
+      title: "Hold this height", disabled: !canHold || !points[ctxK].path },
     { id: "refined", label: "Refined", radio: true, checked: !pointHeld(points[ctxK]),
-      title: "Refine this height", disabled: !editable || !points[ctxK].path },
+      title: "Refine this height", disabled: !canHold || !points[ctxK].path },
     "-",
     { id: "delete", label: "Delete", disabled: !editable || !!deleteRefusal(points.length, ctxK),
       title: deleteRefusal(points.length, ctxK) ?? "Delete this point" },
@@ -661,7 +667,7 @@
 
   function setHeld(k: number, held: boolean) {
     const p = points[k];
-    if (!p?.path || isHeld(p.path, p.held) === held) return;
+    if (!canHold || !p?.path || isHeld(p.path, p.held) === held) return;
     onhold(p.path, held, p.held);
   }
 
@@ -676,18 +682,20 @@
     return ok;
   }
 
-  function add(rawTT: number, rawH: number) {
+  function add(rawTT: number, rawH: number): PointOp | null {
     const g = geom;
-    if (!g) return;
+    if (!g) return null;
     const tt = pixelRound(rawTT, (g.x1 - g.x0) / g.pw);
     const h = pixelRound(rawH, (g.hi - g.lo) / g.ph);
     let at = -1;
-    void edited({ kind: "add", tt, h }, (ins) => {
+    const op: PointOp = { kind: "add", tt, h };
+    void edited(op, (ins) => {
       const made = ins.background.two_theta ? withPointAdded(ins, tt, h) : null;
       if (!made) return null;
       at = made.index;
       return made.next;
-    }, `background: point at ${tt}°`, () => addEcho(at, tt, h));
+    }, `background: point at ${tt}°`, () => addEcho(at, tt, h)).then((ok) => { op.refused = !ok; });
+    return op;
   }
 
   async function movePoint(from: number, tt: number, h: number): Promise<boolean> {
@@ -888,6 +896,7 @@
     const py = (y: number) => T + ((hi - y) / (hi - lo)) * ph;
     const g: Geom = { L, T, pw, ph, x0, x1, lo, hi };
     if (!geom || Object.entries(g).some(([k, v]) => geom![k as keyof Geom] !== v)) geom = g;
+    geomOf = a;
 
     // tick labels and no gridlines (`gui/STYLE.md` § Plots)
     ctx.font = `11px ${style.fontFamily}`;
@@ -955,7 +964,7 @@
       const [xa, xb] = box.x ?? [L, L + pw], [ya, yb] = box.y ?? [T, T + ph];
       ctx.globalAlpha = 0.1;
       ctx.fillStyle = style.getPropertyValue("--fg").trim();
-      ctx.fillRect(xa, ya, xb - xa, yb - ya);
+      if (box.x || box.y) ctx.fillRect(xa, ya, xb - xa, yb - ya);
       ctx.globalAlpha = 1;
     }
     ctx.restore();
@@ -1078,9 +1087,9 @@
           bind:clientWidth={barWidth} bind:clientHeight={barHeight} role="toolbar"
           aria-label="Background point">
           <span class="segmented" role="group" aria-label="Height">
-            <button class:on aria-pressed={on} disabled={!editable || !!lockedWhy}
+            <button class:on aria-pressed={on} disabled={!canHold || !!lockedWhy}
               title={lockedWhy ?? "Hold this height"} onclick={() => setHeld(selected!, true)}>Held</button>
-            <button class:on={!on} aria-pressed={!on} disabled={!editable || !!lockedWhy}
+            <button class:on={!on} aria-pressed={!on} disabled={!canHold || !!lockedWhy}
               title={lockedWhy ?? "Refine this height"} onclick={() => setHeld(selected!, false)}>Refined</button>
           </span>
           <button class="ib" aria-label="Delete the point" title={refusal ?? "Delete the point"}

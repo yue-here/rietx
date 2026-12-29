@@ -228,6 +228,9 @@ describe("the Background graph's zoom (WP-2431)", () => {
     expect(zoomBox(g, 100, 100, 112, 105)).toEqual({ x: [100, 112], y: null });
     // a drag off the plot stops at its edge
     expect(zoomBox(g, 100, 100, 900, 900)).toEqual({ x: [100, 550], y: [100, 310] });
+    // one that came back to its start, or left by the edge it began at, is no zoom
+    expect(zoomBox(g, 100, 100, 100, 100)).toEqual({ x: null, y: null });
+    expect(zoomBox(g, 52, 100, 10, 103)).toEqual({ x: null, y: null });
   });
 
   it("keeps the view inside the pattern, and the whole of it is no zoom", () => {
