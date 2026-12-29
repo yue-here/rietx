@@ -65,6 +65,7 @@ vi.mock("./rxplot.mjs", async (original) => ({
 }));
 
 import Background from "./Background.svelte";
+import { GUARD } from "../test-guard";
 import Peaks from "./Peaks.svelte";
 
 let app: ReturnType<typeof mount> | null = null;
@@ -72,7 +73,7 @@ const titleText = () => document.querySelector(".gtitle")!.textContent!.replace(
 
 async function settle(ready: () => boolean) {
   await vi.waitFor(() => { flushSync(); if (!ready()) throw new Error("not yet"); },
-                   { timeout: 15000, interval: 20 });
+                   GUARD);
   await tick();
   flushSync();
 }

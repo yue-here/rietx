@@ -39,6 +39,7 @@ vi.mock("./pattern", async (original) => ({
 }));
 
 import Pattern from "./Pattern.svelte";
+import { GUARD } from "../test-guard";
 import { UNFITTED, midline } from "./words";
 
 const RESULT = { statistics: { rwp: 0.0928, gof: 1.66 }, maturity: { immature: false } };
@@ -48,7 +49,7 @@ async function draw(props: Record<string, unknown>) {
   app = mount(Pattern, { target: document.body, props: { result: RESULT, plotKey: 0, ...props } });
   // the chart module is a dynamic import, so the first draw lands after a few macrotasks
   await vi.waitFor(() => { flushSync(); if (!document.querySelector(".gtitle b")) throw new Error("no title yet"); },
-                    { timeout: 15000, interval: 20 });
+                    GUARD);
   await tick();
   flushSync();
 }
