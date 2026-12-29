@@ -118,7 +118,8 @@ def test_sequential_takes_the_solver(pattern):
 
 
 def test_constraint_active_diagnostic_units():
-    """`CONSTRAINT_ACTIVE` fires iff the answer-producing stage truncated.
+    """`CONSTRAINT_ACTIVE` fires where the answer-producing stage truncated
+    and did not record that it let go (``test_gaussian_width_floor`` has that).
 
     The counter's semantics: the only signal that a declared linear-inequality
     constraint was *active* rather than merely present (WP-0601 → WP-0602).

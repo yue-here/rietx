@@ -19,7 +19,9 @@ from rietx.gui import AttachError, GuiError, GuiSession, attach, attached, serve
 from rietx.gui.attached import PROPOSAL_ANSWER_NOTE, WAITING, AttachedGui, Proposal
 from rietx.gui.server import PERSON_ROUTES, ROUTES
 from rietx.project import Project
+from rietx.schemas.plan import StageSpec
 from tests.test_gui_server import Client
+from tests.test_step_covariance import _derived, _same, _second_phase
 
 pytestmark = pytest.mark.xdist_group("gui-agent")
 
@@ -501,3 +503,73 @@ def test_the_stream_says_that_something_changed(window):
     attach(state_dir=state).propose(copy, "a zero shift", title="A try")
     _, _, frame, _ = session.follow(seq, key, timeout=0)
     assert frame["agent"]["mode"] == "approval" and frame["agent"]["n"] > 0
+
+
+def mixture_window(folder):
+    """A served window on two phases, fitted once in it: the session and its server."""
+    from tests.test_project import _write_xye
+    from tests.test_refine_synthetic import perturbed_models, synthesize
+
+    structure, ins = perturbed_models()
+    structure.phases.append(_second_phase())
+    project = Project.create(
+        folder / "mix.rex", structure=structure, instrument=ins,
+        pattern=_write_xye(folder / "mix.xye", synthesize(extra_phases=[_second_phase()])))
+    session = GuiSession(project, state_dir=folder / "state")
+    server = serve(session, port=0, open_browser=False, block=False)
+    session.run({"kind": "fit"})
+    session._worker.join(120)
+    return session, server
+
+
+def test_every_move_of_the_head_gives_the_fits_esds_and_an_edit_none(tmp_path):
+    """Accept, Go back, ⌘Z, ⇧⌘Z and Restore, on a mixture: each esd is the fit's
+    own to ``RECORD_AGREEMENT``, whoever reads it (WP-1990; WP-2404 found the
+    weight fractions' gone after Accept)."""
+    session, server = mixture_window(tmp_path)
+    try:
+        live = attach(state_dir=tmp_path / "state")
+        mine, own = _head(session), _derived(live.result())
+        assert {"wt larger cell", "V 1"} <= own.keys()
+        copy = live.copy_project()
+        theirs = _derived(copy.refinement.run_stage(
+            copy.data, StageSpec(name="size", turn_on=["phases.1.lor_size"])))
+        offer = live.propose(copy, "it is broader", title="Free the size").node
+
+        def at(node, fit):
+            assert _head(session) == node
+            _same(_derived(live.result()), fit)
+            table = {r["path"]: r["esd"] for r in session.params()["parameters"]}
+            for path in (k[4:] for k in fit if k.startswith("row ")):
+                assert table[path] == pytest.approx(fit[f"row {path}"], rel=1e-9), path
+
+        def move(node, settings="put_back"):
+            session.history_checkout({"node_id": node, "settings": settings})
+
+        session.agent_answer({"node_id": offer, "answer": "accept"})
+        at(offer, theirs)
+        session.agent_answer({"node_id": offer, "answer": "go_back"})
+        at(mine, own)
+        # an edit is no fit: it has no esd to give, before a move and after one
+        session.params_patch({"values": {"instrument.zero_shift": 0.003}})
+        edited = _head(session)
+        move(mine, "keep")
+        at(mine, own)
+        move(edited, "keep")
+        with pytest.raises(AttachError, match="never fitted"):
+            live.result()
+        assert not _derived(session.project.refinement.result_)
+        assert not any(r["esd"] for r in session.params()["parameters"])
+        move(offer)
+        at(offer, theirs)
+        # a parameter fixed since keeps the fit's values, and gains no esd: the
+        # step still states the fit that freed it
+        session.params_patch({"vary": {"phases.1.lor_size": False}})
+        fixed = _head(session)
+        assert fixed != offer
+        move(mine)
+        move(fixed)
+        at(fixed, theirs)
+    finally:
+        server.shutdown()
+        session.close()

@@ -464,7 +464,8 @@ At 50σ the phase read 3.7σ at the answer, and the cell stayed where it started
 Each such step crossed an inequality when solved for the bounds alone, and was solved again over the bounds and the inequalities together.
 The inequalities are the Stephens strain cone, texture positivity, the Gaussian and Lorentzian width floors, and a tied parameter's own bounds.
 The count is 0 under `solver="trf"`, which has no inequalities.
-Nonzero in the last stage, it also raises [`CONSTRAINT_ACTIVE`](diagnostics-refinement.md#constraint_active), because the answer sits on or near a constraint.
+It counts the search, rejected steps included, so a nonzero count does not say that the answer sits on a constraint.
+Where the last stage's answer does, [`CONSTRAINT_ACTIVE`](diagnostics-refinement.md#constraint_active) says so.
 
 `StageResult.n_degenerate_cell_probes` counts trials, never the answer.
 `Cell` declares no bounds, so a poorly determined cell stage can reach a zero- or negative-volume metric while searching.

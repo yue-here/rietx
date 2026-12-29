@@ -344,6 +344,7 @@ from .strategy.staged import (
     current_preset,
     name_floating_origins,
     outcome_discarded_directions,
+    pressed_blocks,
     pressed_tied_paths,
     quoted_correlation,
     refit_stage,
@@ -4351,7 +4352,7 @@ class JointRefinement:
             active=_exact_active_bounds(outcome), undetermined=undetermined)
         # a tied value the LM step held on its own limit, per pattern, a
         # shared entry once and bare (WP-1325, ``staged.tied_bound_findings``)
-        pressed = pressed_tied_paths(outcome.truncated_by)
+        pressed = pressed_tied_paths(pressed_blocks(outcome))
         if pressed and per_esds:
             seen_shared: set[str] = set()
             for h, table in enumerate(mt.tables):

@@ -340,6 +340,7 @@ from .strategy.staged import (
     current_preset,
     measure_screens,
     plan_from_flags,
+    pressed_blocks,
     refit_later,
     refit_stage,
     resolve_plan,
@@ -13695,15 +13696,21 @@ def _rows_held(guard) -> list[GuardFinding]:
 
 def _constraint_diagnostics(stage_name: str, outcome,
                             rows: Sequence[GuardFinding] = ()) -> list[Diagnostic]:
-    """`CONSTRAINT_ACTIVE` when the answer-producing stage pressed a constraint.
+    """`CONSTRAINT_ACTIVE` when a constraint pressed by the answer-producing
+    stage still holds at its answer.
+
+    The step counts are the search's: a rejected trial counts, and so does a
+    crossing the fit later left.  Read as the answer's, they told a fit whose
+    W ended 40 esd above the Γ_G² floor that its data asked for no Gaussian
+    width, or did not, by the last digit of the start.  So a block speaks only
+    where the answer sits on its face (``staged.pressed_blocks``, WP-2018).
 
     ``rows`` is the stage's inequality-row findings (:func:`_rows_held`): the
     free columns the rows that hold the answer reach (``staged.row_findings``).  ``at_bound``
     reads True on them, and the message names them in the free vector's
     order (WP-2018 Q4: on a touching-truth LaB₆, and on the SRM 660c
     standard fit, the Γ_G² rows held U, V and W at the answer while nothing
-    said so).  A stage whose rows shaped a step and let go holds nothing at
-    the answer, and names nothing.  ``where`` carries the same paths, so
+    said so).  ``where`` carries the same paths, so
     the ``at_bound`` flag and the bound diagnostics stay set-equal (the
     root ``CLAUDE.md``'s pin; ``tests/test_result_rows.py``).  The ``at:``
     line that adds takes the standard fit's printout to 31 lines, the
@@ -13726,7 +13733,15 @@ def _constraint_diagnostics(stage_name: str, outcome,
     # ``instrument.profile (`` (the Γ_L floor's with ``instrument.profile
     # Lorentzian``).  A joint fit prefixes a pattern's block with
     # ``pattern.{h} `` (WP-1325), read past here.
-    by = getattr(outcome, "truncated_by", None) or {}
+    pressed = getattr(outcome, "truncated_by", None) or {}
+    by = pressed_blocks(outcome)
+    if pressed and not by:
+        return []           # every block pressed on the way let go
+    steps = f"{n} step(s)"
+    if len(by) < len(pressed):
+        # the stage's total counts the blocks that let go too, and a step
+        # crossing two of several blocks is in both their counts
+        steps = f"{sum(by.values())} step(s)" if len(by) == 1 else "steps"
     which = "; ".join(f"{label}: {k}" for label, k in sorted(by.items()))
     bare = [re.sub(r"^pattern\.\d+ ", "", label) for label in by]
     # No "restart, and quote what survives": a width on its floor survives
@@ -13742,7 +13757,7 @@ def _constraint_diagnostics(stage_name: str, outcome,
     held = list(dict.fromkeys(p for f in rows for p in f.paths))
     return [Diagnostic(
         level="info", code="CONSTRAINT_ACTIVE",
-        message=(f"The bounded-LM driver held {n} step(s) on a linear "
+        message=(f"The bounded-LM driver held {steps} on a linear "
                  f"inequality constraint"
                  + (f" ({which})" if which else "")
                  + f" in stage {stage_name!r}."
