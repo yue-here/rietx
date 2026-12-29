@@ -400,7 +400,8 @@ def test_a_gap_of_zero_without_an_esd_has_no_size():
         chain.entries[0].bodies[0].torsions[0].stderr = None
     done = {0: {("phases.0", "c6br"), ("phases.0", "c6br", "t")}}
     rows, _ = _orientation_gaps(*chains, _elements(), None, (done, done))
-    assert [(g.gap, g.gap_esd) for g in rows] == [(0.0, None), (0.0, None)]
+    assert [g.gap for g in rows] == pytest.approx([0.0, 0.0], abs=1e-9)      # an angle's rounding
+    assert [g.gap_esd for g in rows] == [None, None]
 
 
 def test_a_torsion_row_is_compared_modulo_a_turn():
@@ -1119,6 +1120,65 @@ def test_a_body_the_hook_renames_adds_no_step_of_a_fit():
         assert not [s for s in chain.steps if ".dof." in s.path or ".rotation." in s.path]
     rows = [g for g in result.direction_gaps if "rigid_bodies.1." in g.path]
     assert rows and not [g for g in rows if ".dof." in g.path or ".rotation." in g.path]
+
+
+def test_a_body_put_in_anothers_place_is_not_that_body_renamed():
+    """Pattern 1's hook takes body A out and puts D, on other atoms, in its
+    place.  Read as A renamed, D handed A its pose, and pattern 2 ended with A
+    120° off at Rwp 0.80, with nothing said.  An edit gave D a tie declared on
+    A; it is refused, since it does not say where the tie belongs."""
+    other = _turned(Q_TRUE, 70.0, (1, 0, 0))
+
+    def model(turn=0.0):
+        return two_body_structure(_turned(Q_TRUE, turn), _turned(other, turn))
+
+    def swapped(structure, turn=0.0):
+        phase = add_body(
+            _without(structure, "A").phases[0], "D", [f"G{i}" for i in range(6)] + ["Bg"],
+            ["C"] * 6 + ["Br"], c6br(), (0.33, 0.45, 0.22), biso=2.0,
+            orientation=_turned(Q_TRUE, 95.0 + turn, (0.2, 0.9, 0.1)))
+        phase.rigid_bodies = phase.rigid_bodies[::-1]
+        return structure.model_copy(update={"phases": [phase]})
+
+    def hook(index, data, structure, instrument):
+        if index == 1:
+            structure.phases = swapped(structure, 1.0).phases
+
+    patterns = [synthesize(s, seed=1 + k)
+                for k, s in enumerate((model(), swapped(model()), model()))]
+    seq = SequentialRefinement(model(1.0), INS)
+    entries = seq.fit(patterns, plan=PLAN, prepare=hook).entries
+    assert [b.name for b in entries[1].bodies] == ["D", "B"]
+    assert max(e.statistics.rwp for e in entries) < 0.03
+    a = entries[2].body("A")
+    assert _angle_deg(a.quaternion, Q_TRUE) < 0.2 and a.turn < 4.0 * a.turn_esd
+
+    ref = Refinement(model(), INS, history=False)
+    ref.tie(f"{BODY}.origin.dof.0", "phases.0.rigid_bodies.1.origin.dof.0")
+    with pytest.raises(ValueError, match="cannot say whether"):
+        ref.edit(structure=swapped(ref.structure))
+    renamed = ref.structure.model_copy(deep=True)
+    renamed.phases[0].rigid_bodies[0].name = "D"         # the same atoms: a rename
+    ref.edit(structure=renamed)
+    assert list(ref._ties) == [f"{BODY}.origin.dof.0"]
+
+
+def test_a_torsion_about_another_bond_is_not_the_one_in_its_place():
+    """A torsion renamed where it stands keeps its angle; another one put in its
+    place starts at its own."""
+    def model(name, moves, angle):
+        s = body_structure(Q_TRUE)
+        body = s.phases[0].rigid_bodies[0]
+        body.torsions = [BodyTorsion(name=name, axis=(body.atoms[0], body.atoms[3]),
+                                     moves=[body.atoms[k] for k in moves], angle=angle)]
+        s.phases[0] = place_body_atoms(s.phases[0])
+        return s
+
+    source = model("t", (1, 2), 9.0)
+    for moves, want in (((2, 1), 9.0), ((4, 5), 0.0)):
+        declared = model("u", moves, 0.0)
+        _carry_into(declared, INS.model_copy(deep=True), (source, INS), ["*"])
+        assert declared.phases[0].rigid_bodies[0].torsions[0].angle == pytest.approx(want)
 
 
 @pytest.mark.parametrize("refined", [True, False])

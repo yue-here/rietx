@@ -773,7 +773,8 @@ def atom_moves(old: Structure | CoordinateSnapshot,
 
 
 def item_moves(old_keys: Sequence, new_keys: Sequence, path: Callable[[int], str], *,
-               unsure: set[str] | None = None, trailing: bool = False
+               unsure: set[str] | None = None, trailing: bool = False,
+               same: Callable[[int, int], bool] | None = None
                ) -> dict[str, str | None]:
     """``{old path: new path, or None}`` for each item of a list whose path changes.
 
@@ -787,7 +788,9 @@ def item_moves(old_keys: Sequence, new_keys: Sequence, path: Callable[[int], str
     no partner maps to ``None`` where another item now has its number, and is
     left out where its number names no item, so a hold on it is kept as
     ``Refinement.edit`` keeps one (WP-1435); ``trailing=True`` maps that one to
-    ``None`` too.
+    ``None`` too.  ``same`` says whether the items at an old and a new index are
+    one item under two keys; without it, an item whose key changed where it
+    stands is.
 
     ``unsure``, when given, gains the old path of each item with no partner in
     a list that also gained an item with none: the edit removed it, or changed
@@ -796,7 +799,8 @@ def item_moves(old_keys: Sequence, new_keys: Sequence, path: Callable[[int], str
     lo, ln = list(old_keys), list(new_keys)
     if lo == ln:
         return {}
-    partner = dict(matched_labels(lo, ln))
+    partner = {jo: jn for jo, jn in matched_labels(lo, ln)
+               if same is None or lo[jo] == ln[jn] or same(jo, jn)}
     out: dict[str, str | None] = {}
     gained = len(set(partner.values())) < len(ln)
     for jo in range(len(lo)):
@@ -831,7 +835,9 @@ def body_moves(old: Structure, new: Structure, *, unsure: set[str] | None = None
 
     Both have a name, and a dot-path (``phases.i.rigid_bodies.b.torsions.t``)
     names them by place, so each list is matched by name, one renamed where it
-    stands by its place (:func:`matched_labels`).  The keys are
+    stands by its place (:func:`matched_labels`).  A body is renamed only where
+    it still places the same atoms, and a torsion where it turns the same atoms
+    about the same bond: another one put in its place is not it.  The keys are
     in the *new* structure's phase numbering: read a path through
     :func:`renumber_path` first, then through :func:`renumber_entry`, which
     takes the first key it meets, so a body's torsions come ahead of it.
@@ -842,13 +848,26 @@ def body_moves(old: Structure, new: Structure, *, unsure: set[str] | None = None
         was, now = old.phases[io].rigid_bodies, new.phases[i].rigid_bodies
         names = [b.name for b in was], [b.name for b in now]
         at = f"phases.{i}.rigid_bodies.{{}}".format
+
+        def still_the_body(b: int, n: int, was=was, now=now) -> bool:
+            return was[b].atoms == now[n].atoms
+
         for b, n in matched_labels(*names):
+            if was[b].name != now[n].name and not still_the_body(b, n):
+                continue
+            before, after = was[b].torsions, now[n].torsions
+
+            def still_the_torsion(t: int, m: int, before=before, after=after) -> bool:
+                return (before[t].axis == after[m].axis
+                        and set(before[t].moves) == set(after[m].moves))
+
             for path, moved in item_moves(
-                    [t.name for t in was[b].torsions], [t.name for t in now[n].torsions],
+                    [t.name for t in before], [t.name for t in after],
                     f"{at(b)}.torsions.{{}}".format, unsure=unsure,
-                    trailing=trailing).items():
+                    trailing=trailing, same=still_the_torsion).items():
                 out[path] = None if moved is None else at(n) + moved[len(at(b)):]
-        out.update(item_moves(*names, at, unsure=unsure, trailing=trailing))
+        out.update(item_moves(*names, at, unsure=unsure, trailing=trailing,
+                              same=still_the_body))
     return out
 
 

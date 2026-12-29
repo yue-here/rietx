@@ -230,7 +230,15 @@ from issue #1558 under the 2026-11-17 ruling, sized M.
     paths alone, a renamed body's `origin.dof.0` headed `direction_gaps` at 26 esd over two
     chains that agree. (4) A value or linear restraint on a body's path, which stayed on the
     place and pulled another body's origin from 0.3098 to 0.3124.
-  - Next: as the 2026-12-24 entry says, and whether the series numbering covers bodies.
+  - *A body put in another's place* was read as that body renamed, on `main` too. A hook
+    that swapped body A for body D on pattern 1 gave A the pose of D on pattern 2: 120°
+    off at Rwp 0.80, now 0.02° at 0.019. A body is now renamed only where it places the
+    same atoms, a torsion where it turns the same atoms about the same bond.
+  - *Still by place, outside a series*: `Refinement.cherry_pick`, `Refinement.merge`, the
+    history's `diff` and the GUI's ticks after a method switch. `NumberingMoves.renumber`
+    reads atoms and phases but no body.
+  - Next: as the 2026-12-24 entry says, and `NumberingMoves` carrying `body_moves`, which
+    closes those four.
 
 - **2026-12-24** — A body now has a turn only on the patterns whose own fit measured
   its orientation (PR #2486). A phase that appears part-way through a series no longer
