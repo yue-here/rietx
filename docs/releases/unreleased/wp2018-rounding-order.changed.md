@@ -6,6 +6,7 @@
   So do the candidates `suggest` predicts one gain for, such as the two occupancies of a phase whose scale is free.
   `SeriesResult.steps` and `direction_gaps` list equal sizes in path order, such as those of the atoms of one rigid body.
   The summary's five exchangeable parameters keep the table's order where two are equal, such as the displacements of two like atoms.
+  Two propagation vectors that match the same satellite peaks equally well are listed by name, and the report's note calls it a tie that chooses nothing.
   A residual peak beside two reflections at one position names the first of them.
   Two columns that are one to the accuracy of the Jacobian, such as the scales of two absent phases of one structure, share their loading in `exchangeability`, where they had a large opposite pair or none.
   No fitted value changes.
