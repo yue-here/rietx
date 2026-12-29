@@ -82,6 +82,9 @@ async function ask(method: string, path: string, body: unknown, say: boolean): P
   return payload;
 }
 
+/** What the last check of the text document warned. */
+let lastCheck: string[] = [];
+
 /**
  * The upload routes, which are the only ones whose body is not JSON.
  *
@@ -455,12 +458,21 @@ export const api = {
     arrays(`/api/history/curves?node=${encodeURIComponent(nodeId)}`),
 
   textdoc: () => call("GET", "/api/textdoc"),
-  putTextdoc: (text: string, baseRevision?: string, validateOnly = false) =>
-    call("PUT", "/api/textdoc", {
+  putTextdoc: async (text: string, baseRevision?: string, validateOnly = false) => {
+    const answer = await call("PUT", "/api/textdoc", {
       text,
       base_revision: baseRevision,
       validate_only: validateOnly,
-    }),
+    }, !validateOnly);
+    // every pause in typing checks the text, so a check says only what the last did not
+    if (validateOnly) {
+      const lines = warned(answer);
+      const fresh = lines.filter((line) => !lastCheck.includes(line));
+      lastCheck = lines;
+      fresh.forEach((line) => heard.warning?.(line));
+    }
+    return answer;
+  },
 
   /** The stored peak list plus the decimated raw pattern — the one payload the
    *  plot can draw before any fit exists (WP-1027). */

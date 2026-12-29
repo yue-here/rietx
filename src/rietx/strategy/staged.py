@@ -278,6 +278,16 @@ class Stage:
         raise _dataclass_attr_hint(Stage, name)
 
 
+def _own(stages: Iterable[Stage]) -> list[Stage]:
+    """Copies of stages this module keeps, for a preset to hand out.
+
+    A stage and its glob lists are meant to be edited, so a preset that handed
+    out the kept one let a caller's edit reach every later fit of the process.
+    """
+    return [dataclasses.replace(s, turn_on=list(s.turn_on), turn_off=list(s.turn_off))
+            for s in stages]
+
+
 #: Surface roughness (WP-0502) goes **last** in every plan that carries it.
 #: It is the most degenerate correction in the package: a low-angle intensity
 #: depression is exactly what an inflated Biso/ADP, a shrunken scale or a
@@ -857,7 +867,7 @@ class RefinementPlan:
             Stage("profile_w", ["instrument.profile.w"]),
             Stage("profile", ["instrument.profile.u", "instrument.profile.v",
                               "instrument.profile.x", "instrument.profile.y"]),
-            *_EXTRA_COMPONENT_STAGE,
+            *_own(_EXTRA_COMPONENT_STAGE),
             # a child stated on mode amplitudes (WP-1419) refines them here:
             # they reparametrise its coordinates, so this is the same stage
             Stage("coordinates", ["phases.*.atoms.*.dof.*",
@@ -888,7 +898,7 @@ class RefinementPlan:
             # fired, dropping it moved χ² by at most 1.8e-13 relative and
             # every refined value by at most 3.4e-8 esd (WP-1938).
             Stage("extinction", ["phases.*.extinction"]),
-            *_ROUGHNESS_STAGE,
+            *_own(_ROUGHNESS_STAGE),
         ])
 
     @classmethod
@@ -975,7 +985,7 @@ class RefinementPlan:
             Stage("lines_axial", ["instrument.source.lines.*.weight",
                                   "instrument.geometry.axial_sl"],
                   tie_axial_ratios="auto"),
-            *_ROUGHNESS_STAGE,
+            *_own(_ROUGHNESS_STAGE),
         ])
 
     @classmethod
@@ -1079,7 +1089,7 @@ class RefinementPlan:
             Stage("sample_profile", list(_SAMPLE_PROFILE_GLOBS),
                   strain_seed=STRAIN_SEED_PPM),
             Stage("biso", list(_DISPLACEMENT_GLOBS)),
-            *_ROUGHNESS_STAGE,
+            *_own(_ROUGHNESS_STAGE),
         ])
 
     @classmethod

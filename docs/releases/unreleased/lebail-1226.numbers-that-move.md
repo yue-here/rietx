@@ -5,5 +5,5 @@
   17.9 % with Pawley's a. Over 26 patterns and five starts, a differed from the best
   Pawley fit's by more than two esds in 28 of 112 fits, where it was 37. A Le Bail fit
   takes about 1.8 times as long. `lebail_passes=1` gives the old answer. A project keeps
-  the number it was saved with. An `.rxt` file in Le Bail mode with no `passes` line meant
-  one pass and now means ten.
+  the number it was saved with. So does an `.rxt` file 1.14 wrote:
+  with no `passes` line it still means one pass. A file this release writes with no such line means ten.
