@@ -24,6 +24,7 @@ import { pattern, unpack, vlines, type Curves, type Pattern } from "./rxplot.mjs
 import { api } from "../api";
 import { channelIndex } from "../lib/interactive";
 import { joinCurves, type GroupCurve, type PeakRow } from "../lib/peaks";
+import { holding } from "../lib/peakwin";
 import { togetherTable, type TogetherLine } from "./together";
 import {
   curveColors,
@@ -199,7 +200,8 @@ export class PatternChart {
       labels: opts.labels,
       titled: opts.titled,
       rawResidual: () => this.groupResidual(),
-      ranges: { main: (u: any, min: number, max: number) => this.mainRange(u, min, max) },
+      ranges: { main: (u: any, min: number, max: number) => this.mainRange(u, min, max),
+                resid: (u: any, min: number, max: number) => this.residRange(u, min, max) },
       layers: {
         main: { under: [shade, (u) => this.overlaid(u, "y", "live"), (u) => this.candidateLines(u), (u) => this.hoveredLines(u)],
                 over: [(u) => this.drawTogether(u), (u) => this.overlaid(u, "y", "compare"), (u) => this.previewLines(u), (u) => this.peakFit(u), (u) => this.peakMarkers(u), (u) => this.placeRing(u)] },
@@ -300,18 +302,22 @@ export class PatternChart {
 
   /**
    * Draw a history node's curve over the pattern, and the agent's running
-   * fit, or take either off with null (WP-2211, WP-2398). A repaint: the view and every y range are kept. The curve is on
-   * the node's own channels, placed by their 2θ, since a node can have been
+   * fit, or take either off with null (WP-2211, WP-2398). A y range the reader has not chosen holds them whole, and goes
+   * back to the last fit's own without them (WP-2434). The curve is on the
+   * node's own channels, placed by their 2θ, since a node can have been
    * fitted over another range than the head.
    */
   setCompared(compared: Drawn | null, live: Drawn | null): void {
     this.compared = compared;
     this.live = live;
+    this.rerange();
     this.fig.redraw();
   }
 
   /** New layer inputs; a repaint, never a refetch. */
   update(overlay: Overlay): void {
+    const switched = (["compare", "live"] as const).some(
+      (id) => overlay.hidden.includes(id) !== this.overlay.hidden.includes(id));
     this.overlay = overlay;
     const key = this.residualInputs();
     if (key.some((v, i) => v !== this.residualKey[i])) {
@@ -320,13 +326,49 @@ export class PatternChart {
       if (!this.curves.header.fit) this.fig.refreshResidual();
     }
     const roomy = PatternChart.wantsRoom(overlay);
-    if (roomy !== this.roomy) {
+    if (roomy !== this.roomy || switched) {
       this.roomy = roomy;
-      // setting x at itself re-ranges y through `mainRange` (rxplot's `setData`)
-      const u = this.fig.panes.main;
-      u.setScale("x", { min: u.scales.x.min, max: u.scales.x.max });
+      this.rerange();
     }
     this.fig.redraw();
+  }
+
+  /** Read both y ranges again, as uPlot does when a series is hidden. x is not
+   *  named, since a zoom set in the same flush is still pending there. */
+  private rerange(): void {
+    for (const u of [this.fig.panes.main, this.fig.panes.resid]) u.setScale("y", { min: null, max: null });
+  }
+
+  /** The other fits drawn in a pane: none hidden, and in the residual pane
+   *  none unless it shows esd, which is what they carry. */
+  private drawnOver(id: "live" | "compare", what: "y" | "delta"): Drawn | null {
+    if (this.overlay.hidden.includes(id) || (what === "delta" && this.kind !== "weighted")) return null;
+    return id === "live" ? this.live : this.compared;
+  }
+
+  /** A pane's data extent, widened to hold the fits drawn over it. uPlot moves
+   *  x after it asks for y, so the view is read off the channels it found. */
+  private withOthers(u: any, what: "y" | "delta", min: number, max: number): [number, number] {
+    const xs = u.data[0], [i0, i1] = u.series[0].idxs ?? [0, xs.length - 1];
+    let ends: [number | null, number | null] = [min, max];
+    // the pane holds the preview's residual, and its scale is the last fit's
+    // (ruled 2026-11-07). A running Σχ² keeps the preview's: it only grows, so
+    // at the last fit's scale most of a preview's would be off the pane
+    if (what === "delta" && this.previewOn && this.kind !== "cumulative" && min != null) {
+      const { delta, delta_raw } = this.curves.arrays;
+      ends = holding(null, null, this.previewOn.tt, this.kind === "weighted" ? delta : delta_raw, xs[i0], xs[i1]);
+    }
+    for (const id of ["live", "compare"] as const) {
+      const on = this.drawnOver(id, what);
+      if (on) ends = holding(...ends, on.tt, on[what], xs[i0], xs[i1], u.scales?.y?.distr === 3);
+    }
+    return ends as [number, number];
+  }
+
+  /** The residual pane's y range: the chart module's own, over the fits drawn
+   *  there too. */
+  private residRange(u: any, min: number, max: number): [number, number] {
+    return uPlot.rangeNum(...this.withOthers(u, "delta", min, max), 0.1, true) as [number, number];
   }
 
   /** The headroom is kept while the peak layer has lines to mark. */
@@ -343,6 +385,7 @@ export class PatternChart {
    * reaches here.
    */
   private mainRange(u: any, min: number, max: number): [number, number] {
+    [min, max] = this.withOthers(u, "y", min, max);
     const distr = u.scales?.y?.distr;
     const [lo, hi] = distr === 3 ? uPlot.rangeLog(min, max, 10, true) as [number, number]
       : uPlot.rangeNum(min, max, 0.1, true) as [number, number];
@@ -494,8 +537,8 @@ export class PatternChart {
    *  finished, and under the last fit, since nobody asked for it. The difference goes in the residual pane while that pane shows
    *  esd. Its legend label is its switch. */
   private overlaid(u: any, what: "y" | "delta", id: "live" | "compare"): void {
-    const on = id === "live" ? this.live : this.compared;
-    if (!on || this.overlay.hidden.includes(id) || (what === "delta" && this.kind !== "weighted")) return;
+    const on = this.drawnOver(id, what);
+    if (!on) return;
     const { ctx, bbox } = u;
     ctx.save();
     ctx.beginPath();
