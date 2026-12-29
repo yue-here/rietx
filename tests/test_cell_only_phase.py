@@ -172,3 +172,6 @@ def test_a_capillary_estimate_waits_for_the_atoms(data):
     ref.edit(structure=salt)
     ref.fit(data, mode="rietveld", plan=PLAN)
     assert ref.instrument.geometry.mu_r == pytest.approx(rx.estimate_mu_r(salt, instrument), rel=0.05)
+    # the fit made the estimate, from the step before its first (WP-2425)
+    assert ref.result_.absorption.mu_r_source == "estimated"
+    assert rx.replay(ref.history, "head", data).absorption.mu_r_source == "estimated"

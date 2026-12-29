@@ -1231,9 +1231,9 @@ class AbsorptionCorrection(Base):
     mu_r_source
         ``estimated`` where rietx worked ``mu_r`` out from the composition, the
         packing and the length, or tried to. ``given`` everywhere else, a plate in
-        transmission with no thickness included. Also ``given`` for a value that an
-        earlier fit worked out and stored on the instrument, as in a history step
-        drawn again.
+        transmission with no thickness included. Also ``given`` where you pass on an
+        instrument on which an earlier fit stored its estimate, since you gave that
+        number. A history step reads as its fit did.
     wavelength
         The wavelength of the primary emission line, in Å.
     equivalent_delta_biso

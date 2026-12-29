@@ -503,6 +503,7 @@ def test_a_thickness_no_estimate_could_use_says_what_was_applied(monkeypatch, ki
     result = _fit_flat_plate(kind, thickness_mm=0.2)
     (note,) = [d for d in result.diagnostics
                if d.code == "ABSORPTION_ESTIMATE_UNAVAILABLE"]
+    assert result.absorption.mu_r_source == "estimated"
     assert ("no absorption correction" in note.message) is not tilt
     assert ("no correction for µt" in note.message) is tilt
     assert ("sec θ" in note.message) is tilt

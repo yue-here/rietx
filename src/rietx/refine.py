@@ -4139,8 +4139,7 @@ class Refinement:
         # chase the refinement.  Writing it onto the (already copied)
         # instrument makes the value visible in ``fitted_instrument`` and in
         # every history snapshot instead of hiding inside the compiled model.
-        self._mu_r_source, self._mu_r_skipped = _resolve_specimen_absorption(
-            self.structure, self.instrument)
+        self._estimate_specimen_absorption()
         self.result_: RefinementResult | None = None
         #: The covariance ``result_``'s esds were read off, kept in memory beside
         #: it and never serialized (the Identifiability argument: the Jacobian
@@ -4920,6 +4919,8 @@ class Refinement:
         if node.id != tree.head:    # moving the head is a write; opening is not
             self._before_write()
         self._restore_state(node.state)
+        if self._mu_r_source == "given":
+            self._mu_estimated = _step_mu_estimate(tree, node)
         keep_body_sites(self.structure, _body_sites_began(tree, node, node.state.structure))
         self._head_id = node.id
         self._answer_split = node.id        # its fit's site counts come back too
@@ -5339,6 +5340,8 @@ class Refinement:
         # rather than aliased so a later ``edit`` on either side cannot mutate
         # the other's reference.
         ref._declared_wavelengths = list(self._declared_wavelengths)
+        # and so is the µR or µt this tree estimated, which ``ref`` was handed
+        ref._mu_estimated = self._mu_estimated
         # ``ref`` was built from this structure and merged it on construction,
         # before it held any constraint; they follow its DOFs now
         ref._carry_twin_moves(numbering_moves(self.structure, ref.structure),
@@ -10937,8 +10940,29 @@ class Refinement:
         """Estimate µR or µt again where construction could not: an edit may
         have given a cell-only phase its atoms since."""
         if self._mu_r_skipped is not None:
-            self._mu_r_source, self._mu_r_skipped = _resolve_specimen_absorption(
-                self.structure, self.instrument)
+            self._estimate_specimen_absorption()
+
+    def _estimate_specimen_absorption(self) -> None:
+        """Write the estimated µR or µt onto the instrument, and remember it."""
+        source, self._mu_r_skipped = _resolve_specimen_absorption(
+            self.structure, self.instrument)
+        #: the µR or µt rietx worked out for this instrument, whichever its
+        #: geometry takes, or ``None``
+        self._mu_estimated: float | None = (
+            _held_mu(self.instrument) if source == "estimated" else None)
+
+    @property
+    def _mu_r_source(self) -> str:
+        """Where the instrument's µR or µt came from, for the absorption record.
+
+        Read off the value it holds now, so an edit that types another number
+        reads ``given``, and a checkout back to the estimate ``estimated``
+        (WP-2425).
+        """
+        estimated = self._mu_r_skipped is not None or (
+            self._mu_estimated is not None
+            and _held_mu(self.instrument) == self._mu_estimated)
+        return "estimated" if estimated else "given"
 
     @_one_call
     def run_stage(self, data: PatternData, stage: Stage, *,
@@ -15171,6 +15195,47 @@ def _resolve_specimen_absorption(structure: Structure,
         return "estimated", reason
     geom.mu_t = mu_t
     return "estimated", None
+
+
+def _held_mu(instrument: Instrument) -> float | None:
+    """The µR or µt an instrument states, whichever its geometry takes."""
+    geom = instrument.geometry
+    return geom.mu_r if geom.kind == "debye_scherrer" else geom.mu_t
+
+
+def _step_mu_estimate(tree: RefinementTree, node: HistoryNode) -> float | None:
+    """The µR or µt a step's instrument holds, where rietx worked it out.
+
+    A step stores the number and not where it came from.  The estimate is
+    arithmetic on the structure, the wavelength and the geometry a tree began
+    with, or a fit did where an edit gave the phase its atoms (WP-2425).  So it
+    is worked out again on the first step that holds the number and on the one
+    before it, and compared.  A structure this release refuses gives none.
+    """
+    held = _held_mu(node.state.instrument)
+    if held is None:
+        return None
+    first, before = node, None
+    while first.parent is not None:
+        before = tree[first.parent]
+        if _held_mu(before.state.instrument) != held:
+            break
+        first, before = before, None
+    geometry = first.state.instrument.geometry.model_copy(
+        update={"mu_r": None, "mu_t": None})
+    for step in (first, before):
+        if step is None:
+            continue
+        instrument = step.state.instrument.model_copy(
+            update={"geometry": geometry.model_copy()}, deep=True)
+        try:
+            _resolve_specimen_absorption(step.state.structure, instrument)
+        except ValueError:
+            continue
+        again = _held_mu(instrument)
+        if again is not None and math.isclose(again, held):
+            return held
+    return None
 
 
 def _absorption_record(model: CompiledModel, source: str, skipped: str | None,
@@ -19915,15 +19980,13 @@ def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData, *,
              if d.code == "PARAMETRIC_OUT_OF_RANGE" for w in d.where}
     again = _past_limit_diagnostics(
         [(e.path, e, table) for e in table.past_limits() if e.path not in named])
-    absorption: dict = {}
+    # what the runner was told when the refinement was built: an absorption no
+    # table could estimate, or one estimated (``_resolve_specimen_absorption``)
+    _, skipped = _resolve_specimen_absorption(
+        structure, instrument.model_copy(deep=True))
+    estimated = skipped is not None or _step_mu_estimate(tree, node) is not None
     if record is not None:
         # what the runners add beside a stage's own findings
-        # an absorption no table could estimate, which the runner was told of
-        # when the refinement was built (``_resolve_specimen_absorption``)
-        source, skipped = _resolve_specimen_absorption(
-            structure, instrument.model_copy(deep=True))
-        if skipped is not None:
-            absorption = {"mu_r_source": source, "mu_r_skipped": skipped}
         # read at the start of the fit, as the fit reads them, for a site it kept
         stated = structure.model_copy(deep=True) if sites.positions else structure
         for ip, phase in enumerate(stated.phases):
@@ -19948,7 +20011,8 @@ def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData, *,
         status=node.metrics.status or "converged",
         stage_results=[] if record is None else [record],
         diagnostics=twins + list(node.diagnostics) + again, structure=structure,
-        significance=significance, **absorption,
+        significance=significance, mu_r_skipped=skipped,
+        mu_r_source="estimated" if estimated else "given",
         declared_wavelengths=_step_declared_wavelengths(tree, node) if esds else None,
         # ``PHASE_UNCONSTRAINED`` read against the threshold the stage ran
         # at, or the default where the node is not a stage (WP-2002, B1)
