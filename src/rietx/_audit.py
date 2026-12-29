@@ -8479,7 +8479,8 @@ ROWS: tuple[Row, ...] = (
                   '::test_equal_d_keeps_input_order_whichever_way_the_last_ulp_falls. '
                   'Since WP-2018 it also orders neighbours by distance, the result\'s, the live '
                   'view\'s and the GUI\'s ticks, the d-shells, the reflections outside a fit '
-                  'range, and the drawn lines the report looks up. 25 LaB6 cells within 1.2e-13 '
+                  'range, the drawn lines the report looks up, and (at 1e-12 of 180 deg) the '
+                  'propagation vectors a satellite reading ranks. 25 LaB6 cells within 1.2e-13 '
                   'of one cell gave 9 bond tables without it and give 1 '
                   '(tests/test_rounding_order.py)')),
     Row("rietx.crystallography.symmetry._GAMMA_HEX", "constant", tier=1, value=120.0,
