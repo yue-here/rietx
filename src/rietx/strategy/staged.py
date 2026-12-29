@@ -2389,7 +2389,17 @@ def check_hump_width(table, model) -> list[GuardFinding]:
     return out
 
 
-def check_adp_positive_definite(table) -> list[GuardFinding]:
+def _reads_atoms(cp) -> bool:
+    """Do this compiled phase's intensities come from its atoms?
+
+    A Le Bail or Pawley phase, and one holding an extracted table, takes them
+    from the data, so its atoms' B and U enter no curve and a guard on them
+    would report a value the fit never read.
+    """
+    return cp.mode == "rietveld"
+
+
+def check_adp_positive_definite(table, model=None) -> list[GuardFinding]:
     """Anisotropic sites whose U tensor is not positive definite.
 
     An unconstrained U can leave the physical cone, and the resulting
@@ -2399,16 +2409,21 @@ def check_adp_positive_definite(table) -> list[GuardFinding]:
     U_cart: the two are related by a congruence, so by Sylvester's law of
     inertia the eigenvalue *signs* are the same and no cell is needed here
     (magnitudes would need one — see ``crystallography.adp``).
+
+    With ``model``, a phase whose intensities do not come from its atoms is
+    left out (:func:`_reads_atoms`).
     """
     import numpy as np
 
     from ..crystallography.adp import min_eigenvalue
 
     values = {e.path: e.value for e in table.entries}
+    unread = set() if model is None else {
+        base for cp in model.phases if not _reads_atoms(cp) for base in cp.atom_bases}
     sites: dict[str, list[float]] = {}
     for e in table.entries:
         m = _ADP_COMPONENT.match(e.path)
-        if m:
+        if m and m.group(1) not in unread:
             sites.setdefault(m.group(1), [np.nan] * 6)
             sites[m.group(1)][_U_ORDER[m.group(2)]] = values[e.path]
     out = []
@@ -2848,6 +2863,8 @@ def biso_over_bound(table, model) -> list[tuple[str, float, float]]:
     values = {e.path: e.value for e in table.entries}
     out: list[tuple[str, float, float]] = []
     for ip, cp in enumerate(model.phases):
+        if not _reads_atoms(cp):
+            continue
         base = f"phases.{ip}"
         try:
             volume = cell_volume(
@@ -2890,7 +2907,9 @@ def check_biso_negative(table, model) -> list[GuardFinding]:
         return []
     values = {e.path: e.value for e in table.entries}
     out: list[GuardFinding] = []
-    for ip, cp in enumerate(model.phases):
+    for cp in model.phases:
+        if not _reads_atoms(cp):
+            continue
         for j, is_aniso in enumerate(cp.sites.aniso):
             path = f"{cp.atom_bases[j]}.biso"
             biso = values.get(path)
@@ -3697,7 +3716,7 @@ def check_guards(table, outcome, threshold: float,
     import numpy as np
 
     report = GuardReport()
-    report.nonpositive_adps = check_adp_positive_definite(table)
+    report.nonpositive_adps = check_adp_positive_definite(table, model)
     report.nonpositive_strain = check_stephens_positive(table, model)
     report.nonpositive_texture = check_texture_positive(table, model)
     report.nonpositive_peak_width = check_peak_width_positive(table, model)

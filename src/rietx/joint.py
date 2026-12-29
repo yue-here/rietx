@@ -5199,7 +5199,7 @@ class JointRefinement:
         # pattern (WP-1325): one finding per path, a per-pattern one
         # named with its pattern (WP-2028)
         report.nonpositive_adps = _specimen_once(
-            mt, models, lambda t, _m: check_adp_positive_definite(t))
+            mt, models, check_adp_positive_definite)
         report.large_biso = _large_biso_once(mt, models)
         report.negative_biso = _specimen_once(mt, models, check_biso_negative)
         report.nonpositive_strain = _stephens_once(mt, models)

@@ -1,0 +1,1 @@
+- A Le Bail or Pawley fit no longer reports `BISO_NEGATIVE`, `BISO_UNUSUALLY_LARGE` or `ADP_NOT_POSITIVE_DEFINITE` for the atoms of a phase whose intensities it takes from the data. No such atom enters the curve.
