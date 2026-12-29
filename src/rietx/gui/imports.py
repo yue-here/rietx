@@ -40,6 +40,7 @@ import tempfile
 import uuid
 import xml.etree.ElementTree as ET
 import zipfile
+import zlib
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -372,7 +373,7 @@ def preview_pattern(upload: Upload, *, reader_options: dict[str, Any] | None = N
     except READER_FAILURES as exc:
         raise UploadRefused(
             refusals.pattern(upload.filename, upload.path, fmt,
-                             options=any(str(v) for v in (reader_options or {}).values())),
+                             exc=exc, options=any(str(v) for v in (reader_options or {}).values())),
             said=f"Read as {fmt.title}. {_words(exc, upload)}") from None
 
     try:
@@ -442,8 +443,8 @@ def file_phase_name(path: str | Path) -> str | None:
 
     try:
         doc = gemmi.cif.read_string(_file_text(str(path))[0])
-    except (ValueError, OSError, RuntimeError):
-        return None
+    except (ValueError, OSError, RuntimeError, EOFError, zlib.error):
+        return None     # a cut-short .cif.gz included: the reader refuses it
     for tag in PHASE_NAME_TAGS:
         for block in doc:
             values = list(block.find_values(tag))
@@ -593,9 +594,8 @@ def read_cif(upload: Upload, *, aniso: bool, phase_name: str | None,
         return structure_from_cif(str(upload.path), aniso=aniso,
                                   phase_name=phase_name, diagnostics=diagnostics)
     except (ValueError, OSError, RuntimeError) as exc:
-        said = _words(exc, upload)
-        raise UploadRefused(refusals.cif(upload.filename, upload.path, said),
-                            said=said) from None
+        raise UploadRefused(refusals.cif(upload.filename, upload.path),
+                            said=_words(exc, upload)) from None
 
 
 def _has_aniso(structure) -> bool:

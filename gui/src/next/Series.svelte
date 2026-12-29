@@ -442,7 +442,8 @@
       else if (ran) changed = true;
       return true;
     } catch (error) {
-      failure = (error as Error).message;
+      fileRefused = refusalOf(error);
+      failure = fileRefused.message;
       // a later PUT carries this one's list, so only the last reverts it
       if (mine !== sent) return false;
       // the list the server holds is still the series

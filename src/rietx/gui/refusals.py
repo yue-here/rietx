@@ -6,8 +6,9 @@ what to do, in a sentence each. The reader's own words travel beside it and the
 page folds them under Details.
 
 Every sentence is here, so one read covers the set. Which one applies is decided
-from the file's content and never from its suffix or from a reader's wording: a
-reworded exception must not change what a person is told.
+from the file's content or the exception's type, and never from a reader's
+wording: a reworded exception must not change what a person is told. A suffix
+counts only for a zip too damaged to list, where nothing else is left to read.
 """
 
 from __future__ import annotations
@@ -68,6 +69,10 @@ def instrument_kind(raw: bytes) -> str | None:
     return next((k for k, mark in _INSTRUMENT_FILES.items() if mark.search(raw)), None)
 
 
+#: Vendor scans that are zip archives inside.
+_ZIPPED_SCANS = (".brml", ".rasx")
+
+
 def _numbers(raw: bytes) -> int:
     """How many lines are a row of numbers, two or more: a data point each."""
     count = 0
@@ -80,9 +85,13 @@ def _numbers(raw: bytes) -> int:
     return count
 
 
-def pattern(name: str, path: Path, fmt=None, *, options: bool = False) -> str:
+def pattern(name: str, path: Path, fmt=None, *, options: bool = False,
+            exc: Exception | None = None) -> str:
     """A file chosen as the measured pattern. ``fmt`` is the format that claimed
-    it, and ``options`` says a person set how it is read."""
+    it, ``options`` says a person set how it is read, and ``exc`` is what its
+    reader raised."""
+    from ..io.formats.base import NotTwoTheta, _unmarked_utf16
+
     raw = Path(path).read_bytes()
     if not raw.strip():
         return empty(name, "pattern")
@@ -90,6 +99,8 @@ def pattern(name: str, path: Path, fmt=None, *, options: bool = False) -> str:
         return f"{name} is an instrument file, not a pattern. Load it under Instrument."
     if fmt is not None and fmt.name in _DECLINED:
         return f"{name} {_DECLINED[fmt.name]}"
+    if isinstance(exc, NotTwoTheta):  # never "export it as text": see the class
+        return f"{name} is not a 2θ scan. Choose the powder scan."
     if options:
         return f"{name} cannot be read with this setting. Change it and try again."
     if _DATA_BLOCK.search(raw) and not _MEASURED.search(raw):
@@ -97,19 +108,25 @@ def pattern(name: str, path: Path, fmt=None, *, options: bool = False) -> str:
             return f"{name} has no measured pattern. Add it under Phases."
         return f"{name} has no measured pattern. Choose the data file from your diffractometer."
     text = fmt is None or fmt.name == "xy"
-    if text or (fmt.name == "zip_collection" and Path(path).suffix.lower() != ".zip"):
+    suffix = Path(path).suffix.lower()
+    archive = fmt is not None and fmt.name == "zip_collection"
+    if text and _unmarked_utf16(raw):
+        return f"{name} is saved as UTF-16 text. Save it as UTF-8 and try again."
+    if text or (archive and suffix not in (".zip", *_ZIPPED_SCANS)):
         rows = _numbers(raw) if text and b"\0" not in raw else 0
+        if not rows and text and _numbers(raw.replace(b'"', b" ")):
+            return f"{name} has quotes around its numbers. Export it without quotes."
         if not rows:
             return (f"{name} is not a pattern file. "
                     "Choose the data file from your diffractometer.")
         if rows == 1:
             return one_point(name)
         return f"{name} could not be read. Check its columns of 2θ and intensity."
-    if fmt.name == "zip_collection":
+    if archive and suffix == ".zip":
         return f"{name} could not be read. Unzip it and choose one data file."
     if fmt.name == "pdcif":
         return f"{name} could not be read as a pattern. Download it again."
-    return f"{name} could not be read. Export it as a text file (.xy) and choose that."
+    return f"{name} could not be read. Copy it again, or see Details."
 
 
 def one_point(name: str) -> str:
@@ -121,9 +138,8 @@ def flight_time(name: str) -> str:
     return f"{name} is a time-of-flight pattern. Fit it from Python."
 
 
-def cif(name: str, path: Path, said: str = "") -> str:
-    """A file chosen as a phase. ``said`` is the reader's complaint, read for
-    one thing: whether it is about the cell."""
+def cif(name: str, path: Path) -> str:
+    """A file chosen as a phase."""
     import gemmi
 
     raw = Path(path).read_bytes()
@@ -151,9 +167,25 @@ def cif(name: str, path: Path, said: str = "") -> str:
     stated = {tag for tags in blocks for tag in tags}
     if not any(f"_cell_{item}" in stated for item in _CELL):
         return f"{name} has no unit cell. Choose a complete CIF."
-    if "_cell_" in said:
+    if any(_unusable(block) for block, tags in zip(doc, blocks)
+           if "_atom_site_fract_x" in tags):
         return f"{name} has an unusable unit cell. Details says what to correct."
     return f"{name} could not be read as a structure. Details says what to correct."
+
+
+def _unusable(block) -> bool:
+    """Whether a cell value the block states is no length or no angle. One it
+    leaves out is not: symmetry may give it."""
+    import gemmi
+
+    for item in _CELL:
+        value = block.find_value(f"_cell_{item}") or block.find_value(f"_cell.{item}")
+        if value is None or gemmi.cif.is_null(value):
+            continue
+        # NaN, which text that is not a number gives, fails both
+        if not 0.0 < gemmi.cif.as_number(value) < (180.0 if "angle" in item else math.inf):
+            return True
+    return False
 
 
 def _tags(block) -> list[str]:

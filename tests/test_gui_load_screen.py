@@ -8,6 +8,7 @@ half, driven with real clicks, is ``test_gui_load_screen_browser.py``.
 
 from __future__ import annotations
 
+import gzip
 from pathlib import Path
 
 import pytest
@@ -161,6 +162,11 @@ def _cut(name: str, share: float = 0.5) -> bytes:
     return raw[:int(len(raw) * share)]
 
 
+def _half(name: str) -> bytes:
+    raw = (DATA / name).read_bytes()
+    return raw[:len(raw) // 2]
+
+
 PNG = b"\x89PNG\r\n\x1a\n" + bytes(range(256)) * 4
 CELL = "".join(f"_cell_{item} {value}\n" for item, value in (
     ("length_a", 5), ("length_b", 5), ("length_c", 5),
@@ -200,7 +206,19 @@ REFUSED = [
     ("pattern", "ni.gr", b"#L r($\\AA$) G($\\AA^{-2}$)\n0.1 0.2\n0.2 0.3\n0.3 0.4\n",
      "is total-scattering data, not a pattern. Choose the measured scan."),
     ("pattern", "d8.raw", b"RAW4.00\x00" + bytes(range(256)) * 8,
-     "could not be read. Export it as a text file (.xy) and choose that."),
+     "could not be read. Copy it again, or see Details."),
+    # a scan cut short in copying is still the file from the diffractometer
+    ("pattern", "half.brml", _half("bruker_absorber.brml"),
+     "could not be read. Copy it again, or see Details."),
+    ("pattern", "half.rasx", _half("rigaku_powder.rasx"),
+     "could not be read. Copy it again, or see Details."),
+    # never "export it as text": an .xy states no axis and is read as 2θ
+    ("pattern", "q.chi", b"scan\nq (1/A)\nIntensity\n 3\n 1.0 5\n 1.1 6\n 1.2 7\n",
+     "is not a 2θ scan. Choose the powder scan."),
+    ("pattern", "quoted.csv", b'"10.00","100"\n"10.02","120"\n"10.04","130"\n',
+     "has quotes around its numbers. Export it without quotes."),
+    ("pattern", "wide.xy", "10.00 100\n10.02 120\n10.04 130\n".encode("utf-16-le"),
+     "is saved as UTF-16 text. Save it as UTF-8 and try again."),
     ("pattern", "pg3.xye", b"' The X-axis unit is: Time-of-flight\n"
      + b"".join(b"%d.0 %d 0.5\n" % (7000 + 3 * i, 1 + i) for i in range(50)),
      "is a time-of-flight pattern. Fit it from Python."),
@@ -221,6 +239,11 @@ REFUSED = [
      "holds 2 structures. Save each one as its own CIF."),
     ("cif", "badsite.cif", f"data_x\n{CELL}{PMMM}{SITES.replace('Cu1 0', 'Cu1 ?')}".encode(),
      "could not be read as a structure. Details says what to correct."),
+    # the name says cell, and the cell is sound
+    ("cif", "super_cell_2.cif", f"data_x\n{CELL}{PMMM}{SITES.replace('Cu1 0', 'Cu1 ?')}".encode(),
+     "could not be read as a structure. Details says what to correct."),
+    ("cif", "half.cif.gz", gzip.compress((CUCR / "CuO.cif").read_bytes())[:200],
+     "could not be read. Unzip it and choose the CIF."),
     ("cif", "empty.cif", b"", "is empty. Download it again."),
     ("cif", "blank.cif", b"\n", "is empty. Download it again."),
     ("cif", "trunc.cif", _cut("CuO.cif"), "could not be read as a CIF. Download it again."),
