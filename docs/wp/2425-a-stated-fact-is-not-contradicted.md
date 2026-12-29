@@ -112,6 +112,7 @@ Settled by Claude on 2026-12-29, each with a `decision-check`. It read the workt
   of the atom without a word. Three statements about specimen absorption are now true as well. No fitted number moves
   unless a fit held such a restraint.
   - *Done.* The four items WP-2427 filed, one commit each, then the review's fixes and the new code.
+    PR #PRNUM.
   - *Siblings.* Planarity and torsion restraints refused the input when built, and dropped it when `model_copy` made the
     copy. All six kinds are now asked at construction, at an edit, in a series' `prepare` hook and where a stage compiles.
     Nothing else in the package takes a translation beside an atom's name: rigid bodies place atoms by coordinate, `geometry()` works out
@@ -121,28 +122,80 @@ Settled by Claude on 2026-12-29, each with a `decision-check`. It read the workt
     fixture in `tests/test_unique_labels.py`, and it is now `op_index_k=0`. `tests.reader_output` is unchanged.
   - *Review.* `/code-review high --fix` found five faults, all fixed: views of a stored step that raised, two ways the
     estimate's source was lost, and two manual pages over a check.
+  - *Gates.* Fast suite on `b56a46a819`, which held `origin/main` at `223d44ff64`: 28695 passed, 655 skipped, 30 xfailed
+    (Windows 11, Python 3.12, `[dev]`, six workers). Main has moved since and was merged in; on that tree only the files
+    named in the PR ran. The added tests took 7 s, and the longest 3.4 s. The full suite did not run, and
+    `src/rietx` outside the GUI changed, so a slow run is owed.
   - *Not done.* `evaluate()` and `suggest()` refuse a stored restraint like that, since they answer as a fit does.
     `JointRefinement` given an instrument an earlier fit filled in reads `given`, as documented.
   - *Next:* the edit gap in § Inherited, since it moves numbers. The three open tasks wait on the maintainer.
 
-  *Generality.*
-  `HISTORY_ATOM_REFERENCES_KEPT`: **weak** (question 3 fails). "A restraint naming a missing atom never fitted. A dropped
-  translation did fit, pulled to the nearest image, not the one stated. … two consequences are two codes. … Would change
-  it: a separate `warning` for the dropped translation, or a reason why those stored coordinates need no recheck."
-  Author: done as `HISTORY_RESTRAINT_IMAGE_UNSTATED`, and the old row is as it was.
+  *Generality.* The judge's two reports, unedited but for the heading marks.
 
-  `_step_mu_estimate`: **weak** (question 3 fails). "A match shows the number equals the estimate, not that the user did
-  not type it. … Would change it: the source stored on each new step … Otherwise, a test that fits with
-  `mu_r=estimate_mu_r(...)`, and docstring wording that admits the match." Author: the test and the wording are in.
+  *`HISTORY_ATOM_REFERENCES_KEPT` (note on opening a history whose stored restraint a new structure may not hold)*
+  **weak.** The trigger is sound, but the case against calling it `info` is stronger: the row's reason is true of the old case and false of the new one.
 
-  Refusal of a translation with no `op_index`: **holds.** "The old behaviour restrained a different bond in silence. …
-  Would change it: an established program, or rietx's own documentation, that gives a translation without an operation one
-  settled meaning."
+  | question | author's answer | found | verdict |
+  |---|---|---|---|
+  | 1-2. Decides; kind | "a statement about the file"; `ambiguity=1` (`_audit.py` row) | It decides that the reader owes nothing. Whether the finding exists is a plain check, so kind 1 fits. | holds |
+  | 3. Against | "nothing: the node reads as stored and no number moves"; "no number is ever quoted that this note guards" | A restraint naming a missing atom never fitted: `history/tree.py` said an index error stopped it. A dropped translation did fit, pulled to the nearest image, not the one stated. Replay, `report()` and `qpa()` still serve that step (`test_unique_labels.py`), so its coordinates can be quoted. A careful refiner would recheck them. generality.md § The rule, "Attention is a cost", clause 2: `warning` means act before quoting a result number, and two consequences are two codes. | fails |
+  | 4. For | "that refusal names the restraint" | True for the next fit or edit. It does not reach someone who only reads the stored answer. The help text says the saved fit took the nearest image. The message says only "would be ignored". | weak |
+  | 5-6. Tier; families | tier 1; no threshold | Right for the trigger. No dataset family is needed. | holds |
+  | 7. Record | the code, naming the nodes and the restraint | Tested. `responds` says "repoint the restraint", which does not cover naming an operation. | holds |
 
-  `HISTORY_RESTRAINT_IMAGE_UNSTATED`, judged after it was written: **holds**, with two corrections, both made. An angle
-  with both translations unread was named twice. "To `fails`, a head that dropped the restraint without refitting, whose
-  coordinates still came from the biased fit": the note now also reads the last fit above the head, and the row says why
-  an earlier step is silent. Its `.suggestion`: **holds.**
+  Would change it: a separate `warning` for the dropped translation, or a reason why those stored coordinates need no recheck. As a minimum, delete the "no number is ever quoted" sentence for this case.
+
+  *`_step_mu_estimate` (reworks a stored step's µR or µt to say whether rietx or the user supplied it)*
+  **weak.** The case for is real. But the label can contradict the fit it describes, in a workflow rietx documents. No fitted number moves. Read from the code, not run.
+
+  | question | author's answer | found | verdict |
+  |---|---|---|---|
+  | 1-2. Decides; kind | "A step stores the number and not where it came from" (docstring); kind **none given** | It infers who supplied a number from its value. A match shows the number equals the estimate, not that the user did not type it. The file cannot settle that (kind 3). | weak |
+  | 3. Against | "A history step reads as its fit did" (`schemas/results.py`) | `estimate_mu_r`'s docstring says to use it "to *populate* `Geometry.mu_r`". That fit reports `given`. Its replay, or a checkout, finds the same number and reports `estimated`. So can an earlier fit's instrument passed on with its original structure, which the same docstring calls `given`. In reverse, an estimate reads `given` if a later release changes the attenuation arithmetic. The tests type only 0.4, far from the estimate. | fails |
+  | 4. For | WP-2425 § Inherited: replay of an estimated µR "returns `mu_r_source` = `given`" | Old histories hold no source, so arithmetic is the only way to correct them. Tests cover replay, branch, reload, checkout and atoms added by an edit. | holds |
+  | 5-6. Tolerance | `math.isclose` default (1e-9 relative); reason **none given** | It is a rounding allowance: the same arithmetic on the same stored inputs. No family is needed. Its value is not the weakness. | holds |
+  | 7. Record | `AbsorptionCorrection.mu_r_source` | Nothing says the label was inferred, and it has no "not known" state. | weak |
+
+  Would change it: the source stored on each new step, as ties and variables are (`RefinementState`), with the arithmetic kept for older files. That changes the stored format, so it is the maintainer's. Otherwise, a test that fits with `mu_r=estimate_mu_r(...)`, and docstring wording that admits the match.
+
+  *Refusal of a restraint's translation with no `op_index` (symmetry-operation number)*
+  **holds.** The case for acting is much stronger. The table cannot see a refusal, so this approves no row.
+
+  | question | author's answer | found | verdict |
+  |---|---|---|---|
+  | 1-2. Decides; kind | "the translation would be dropped, so it is refused where the restraint is written" (`_ImagedRestraint`) | It picks no image and asks the caller to name one. That is DESIGN-RULES Rule 4's "a literal the call cannot honour raises before any work". | holds |
+  | 3. Against | none given | A caller could mean "the stored atom, shifted" by leaving the operation out. TOPAS takes an optional position number and a lattice offset (`docs/practice.md`, TOPAS row). What it does with an offset alone is not recorded there, and I could not check. The cost is typing `op_index=0`, which the message says. | weak case |
+  | 4. For | NaCl's Na-Cl bond with `translation=(1, 0, 0)` was held at 2.821 Å; with `op_index=0` it is 9.354 Å (WP-2425 § Inherited) | The old behaviour restrained a different bond in silence. Planarity and torsion restraints already refused this, so all six kinds now agree. | holds |
+  | 5-6. Tier; families | none given | Tier 1: the compile step never read that translation. No threshold, so no family is needed. | holds |
+  | 7. Record | the error names the restraint, the translation and the fix | Raised at construction, edit and Rietveld compile, each tested. Old files still open, as ruled 2026-11-03, and stored steps are drawn as they ran. | holds |
+
+  Would change it: an established program, or rietx's own documentation, that gives a translation without an operation one settled meaning.
+
+  *`HISTORY_RESTRAINT_IMAGE_UNSTATED` (warning on opening a history whose stored restraint has a translation and no symmetry operation)*
+  **holds**, with two corrections below. The case for a warning is much stronger. Tier 1 needs no dated approval; a new code's name is still the maintainer's to see.
+  | question | author's answer | found | verdict |
+  |---|---|---|---|
+  | 1-2. Decides; kind | "No image is picked"; `ambiguity=3` | It reports and stops. Only the user knows which image was meant, so kind 3 fits. | holds |
+  | 3. Against | none given | A user whose nearest image was the right one loses nothing and still gets a warning. The cost is one check. The message claims only what "a Rietveld fit saved there" did, so it is fair to a structure-free fit. | weak case |
+  | 4. For | "that one's restraint never fitted and this one's did" | This answers my earlier finding. The saved coordinates were pulled to an unstated image and can be quoted. | holds |
+  | 5-6. Tier; families | tier 1; no threshold | An exact check on the file. No family is needed. | holds |
+  | 7. Record | the code, with atom paths in `where` | Level, message and `where` are tested on a bond (`test_unique_labels.py`). **Correction 1:** "once per restraint" is wrong for an angle with both translations unread. The key includes the field name, so it fires twice. **Correction 2:** only the head step is checked, a rule copied from the moment-ion note. That note warns because the next fit refuses. This one warns because saved coordinates may be wrong, which is as true of an earlier step someone replays or checks out. `_stored_atom_references` now strips these restraints first, so such a step opens with no note at all. | weak |
+
+  Would change it: to `fails`, a head that dropped the restraint without refitting, whose coordinates still came from the biased fit. To a clean `holds`, naming every step that holds one, or the row stating that earlier steps are silent and why.
+
+  *`HISTORY_RESTRAINT_IMAGE_UNSTATED.suggestion` (its printed advice)*
+  **holds.** The case for is stronger; against: none found.
+  | question | author's answer | found | verdict |
+  |---|---|---|---|
+  | 1-4. Decides; kind; cases | "names what the dropped translation may have moved, and the two edits that state an image; picks neither" | Accurate. It says to check the distances and angles, then name the operation or set the translation to zero. Both edits pass the new check, and the user chooses. The test makes the first edit and refits; the second is not tested. | holds |
+  | 5-7. Tier; families; record | tier 1, one site | One site in `_stored_restraint_images`, no threshold. | holds |
+
+  Would change it: a case where either edit is still refused.
+
+  *Author.* On the `info` row: the case has a warning of its own, `HISTORY_RESTRAINT_IMAGE_UNSTATED`, and the old row is
+  as it was. On `_step_mu_estimate`: the test and the wording are in, and the stored source is the maintainer's. On the
+  new row: both corrections are made. It is said once per restraint, it also reads the last fit above the head, and the
+  row says why an earlier step is silent.
 - **2026-12-26, names** — Yue, on the new names: "looks reasonable but double check for agent ambiguity first". Three fresh agents read the names alone, and Claude
   chose these replacements from what they misread. No release had the old ones, so nothing migrates. Entries below keep them.
   - `PATTERN_FIXED_INCIDENCE` is now `PATTERN_SCAN_AT_FIXED_INCIDENCE`.
