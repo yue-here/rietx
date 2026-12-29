@@ -54,6 +54,8 @@
   import { methodNotes, methodRows, methodWord, type Method,
            type PhaseMethod } from "../lib/method";
   import { ApiError, api } from "../api";
+  import { refusalOf, type Refusal } from "../lib/refusal";
+  import FileRefusal from "../panels/FileRefusal.svelte";
   import Help from "../Help.svelte";
   import HeldMark from "../HeldMark.svelte";
   import Padlock from "../Padlock.svelte";
@@ -143,6 +145,8 @@
    *  moved head triggers clears `error`, and an apply that lands its first
    *  call and fails its second moves the head (gui/CLAUDE.md, WP-1014). */
   let refusal = $state("");
+  /** the last CIF that was not loaded, drawn while `refusal` is its sentence */
+  let fileRefused = $state.raw<Refusal | null>(null);
   let loading = $state(false);
   /** user-closed sections and groups; everything starts open, and nothing
    *  closes itself (first review: a section never folds itself) */
@@ -1042,7 +1046,7 @@
                 send: (v) => editStructure((s) => { s.phases[phase].name = v.name.trim(); },
                   `renamed phase ${phase}`,
                   `structure.phases[${phase}].name = ${JSON.stringify(v.name.trim())}  # ref.edit(structure=…)`,
-                  v.name.trim() ? "" : "A phase needs a name.") };
+                  phaseNameWrong(v.name.trim(), phase)) };
       } else if (id === "add") {
         ask = { at, label: "Add an atom", submit: "Add",
                 fields: [{ id: "label", label: "Label", value: "", mono: true },
@@ -1068,6 +1072,13 @@
     } else if (id === "delete") {
       void deleteAtom(phase, atom, a.label);
     }
+  }
+
+  /** Why phase `at` cannot take `name`, in New project's words, or "". */
+  function phaseNameWrong(name: string, at: number): string {
+    if (!name) return "A phase needs a name.";
+    return (structure?.phases ?? []).some((p: any, i: number) => i !== at && p.name === name)
+      ? `Another phase is named ${name}.` : "";
   }
 
   /** A whole-model edit through `PATCH /api/structure`, built on a fresh read:
@@ -1228,12 +1239,15 @@
       const answer: any = await api.patchStructure({ upload: preview.upload }, `structure from ${file.name}`);
       // the browser gives the file's name and no folder, so the script carries
       // the structure it held
-      say("call", `ref.edit(structure=structure_from_cif(${JSON.stringify(file.name)}))`, structureScript(answer.structure));
+      const named = JSON.stringify(answer.structure.phases[0]?.name ?? "");
+      say("call", `ref.edit(structure=structure_from_cif(${JSON.stringify(file.name)}, phase_name=${named}))`,
+          structureScript(answer.structure));
       for (const line of answer.calls ?? []) say("call", line);
       refusal = "";
       await landed();
     } catch (exc) {
-      refusal = (exc as Error).message;
+      fileRefused = refusalOf(exc);
+      refusal = fileRefused.message;
     } finally {
       input.value = "";
     }
@@ -2696,7 +2710,8 @@
     </nav>
   </header>
 
-  {#if error || refusal}<p class="bad">{refusal || error}</p>{/if}
+  {#if fileRefused && fileRefused.message === refusal}<FileRefusal refusal={fileRefused} />
+  {:else if error || refusal}<p class="bad">{refusal || error}</p>{/if}
 
   <div class="scroller" bind:this={scroller} onscroll={scrolled} style:--inkw="{inkWidth + 1}ch">
     {#if structure && !(structure.phases ?? []).length && rows.length}
@@ -2785,7 +2800,7 @@
 {/if}
 
 {#if instrumentOpen}
-  <Instrument {rows} {anodes} {busy} {say} onlanded={landed} ondropped={dropPending}
+  <Instrument {rows} {anodes} {corpus} {busy} {say} onlanded={landed} ondropped={dropPending}
     onclose={() => (instrumentOpen = false)} />
 {/if}
 

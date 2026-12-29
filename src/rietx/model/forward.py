@@ -6812,6 +6812,16 @@ def compile_background(bkg, grid: np.ndarray, x_min: float, x_max: float,
     return bkg_paths, design, fixed, penalty, sigma
 
 
+def background_component_paths(instrument: Instrument
+                               ) -> tuple[tuple[str, str, str], ...]:
+    """The paths of each declared component that joins the background, in order."""
+    return tuple(
+        tuple(f"instrument.extra_components.{i}.{name}"
+              for name in HUMP_FIELDS)
+        for i, comp in enumerate(instrument.extra_components)
+        if COMPONENT_AGGREGATE[comp.kind] == "background")
+
+
 def background_curve(grid: np.ndarray, bkg_paths: tuple[str, ...],
                      bkg_design: np.ndarray,
                      fixed_background: np.ndarray | None,
@@ -7872,11 +7882,7 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
     # (``model.components.COMPONENT_AGGREGATE``, the member contract's clause 2).
     # A hump joins the background block below; a peak is compiled into its own
     # frozen windows and evaluated outside ``background`` entirely.
-    component_paths = tuple(
-        tuple(f"instrument.extra_components.{i}.{name}"
-              for name in HUMP_FIELDS)
-        for i, comp in enumerate(instrument.extra_components)
-        if COMPONENT_AGGREGATE[comp.kind] == "background")
+    component_paths = background_component_paths(instrument)
     peak_components = _compile_extra_peaks(instrument, tt, lams, window_area_tol)
     if peak_components:
         # `RefinementResult.ticks` is keyed by name, so a phase actually called

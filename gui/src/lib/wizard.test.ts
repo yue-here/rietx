@@ -16,6 +16,7 @@ import { GEOMETRIES, instrumentFields, phaseFields } from "./model";
 import {
   PRESET_FIELDS,
   absorbPattern,
+  addCif,
   addTypedCell,
   anodeChoice,
   anodeLabel,
@@ -30,6 +31,8 @@ import {
   instrumentArgument,
   instrumentSummary,
   modeFor,
+  namePhase,
+  nameProblems,
   patternFacts,
   presetFields,
   presetHelp,
@@ -42,7 +45,10 @@ import {
   seedPreset,
   sourceTag,
   sparkline,
+  statesNoGeometry,
   structureArgument,
+  takeInstrument,
+  uniqueName,
   type CellDraft,
 } from "./wizard";
 
@@ -99,13 +105,42 @@ const CORUNDUM = {
 /** A pattern and a CIF staged, the instrument still the assumed fallback. */
 function staged(): ReturnType<typeof emptyWizard> {
   const state = absorbPattern(emptyWizard(), PATTERN);
-  state.phases = [{ kind: "cif", preview: CIF, aniso: false }];
-  return state;
+  return addCif(state, CIF);
 }
 
 function draft(cell: Record<string, string> = { a: "4.759091", c: "12.991779" }): CellDraft {
   return { symbol: "R -3 c", facts: CORUNDUM, error: "", cell };
 }
+
+describe("a phase's name", () => {
+  /** Two files whose own names are the same one. */
+  const twice = () => addCif(staged(), CIF);
+
+  it("is the file's own, and a repeat takes a number", () => {
+    expect(addCif(twice(), CIF).phases.map((p) => p.name)).toEqual(["LaB6", "LaB6 2", "LaB6 3"]);
+    expect(nameProblems(twice())).toEqual(["", ""]);
+    expect(uniqueName("CuO", ["CuO", "CuO 3"])).toBe("CuO 2");
+  });
+
+  it("typed as another phase's is said once, beside the box it was typed in", () => {
+    const said = "Another phase is named LaB6 2.";
+    const first = namePhase(twice(), 0, " LaB6 2 ");
+    expect(nameProblems(first)).toEqual([said, ""]);
+    expect(blocked(first)).toBe(said);
+    // the box typed in last is no longer one of the two, so the later says it
+    const third = namePhase(addCif(first, { ...CIF, phases: [{ name: "CuO" }] }), 2, "CuO x");
+    expect(nameProblems(third)).toEqual(["", said, ""]);
+    expect(blocked(namePhase(first, 0, "LaB6"))).toBe("");
+    expect(blocked(namePhase(first, 0, "  "))).toBe("A phase needs a name.");
+  });
+
+  it("goes with the phase, for a CIF and for a typed cell", () => {
+    const state = namePhase(addTypedCell({ ...staged(), cellDraft: draft() }), 0, " Boride ");
+    expect(state.phases[1].name).toBe("phase_2");
+    expect(structureArgument(state)).toMatchObject([
+      { phase_name: "Boride" }, { name: "phase_2" }]);
+  });
+});
 
 describe("the preset forms are the constructors' arguments", () => {
   it("offers every argument each preset takes, and no others", () => {
@@ -190,7 +225,28 @@ describe("the instrument is assumed and says so (round 9)", () => {
     state.instrument = { upload: "i1", filename: "d8.json",
                          summary: { geometry: "bragg_brentano", wavelengths: [1.5406] } };
     expect(sourceTag(state)).toBe("from d8.json");
-    expect(instrumentSummary(state)).toBe("bragg_brentano, λ 1.54060 Å");
+    expect(instrumentSummary(state)).toBe("Bragg-Brentano, λ 1.54060 Å");
+    expect(statesNoGeometry(state)).toBe(false);
+    expect(instrumentArgument(state)).toEqual({ upload: "i1" });
+  });
+
+  it("asks for the geometry a GSAS file leaves out, and assumes none", () => {
+    const file = { upload: "i2", filename: "OH_00.prm",
+                   summary: { geometry: "unstated", wavelengths: [0.413263] } };
+    const state = takeInstrument(staged(), file);
+    expect(instrumentSummary(state)).toBe("Geometry not stated, λ 0.41326 Å");
+    expect(blocked(state)).toBe("");
+    expect(instrumentArgument(state)).toEqual({ upload: "i2" });
+    const chosen = { ...state, fileGeometry: "debye_scherrer" };
+    expect(instrumentSummary(chosen)).toBe("Debye-Scherrer, λ 0.41326 Å");
+    expect(instrumentArgument(chosen)).toEqual({ upload: "i2", geometry: "debye_scherrer" });
+    // the one geometry with a number no file and no default gives
+    const plate = { ...state, fileGeometry: "bragg_brentano" };
+    expect(blocked(plate)).toBe("Bragg-Brentano needs a radius.");
+    expect(instrumentArgument({ ...plate, fileRadius: "240" })).toEqual(
+      { upload: "i2", geometry: "bragg_brentano", goniometer_radius_mm: 240 });
+    // the next file starts from what it says itself
+    expect(takeInstrument(chosen, file).fileGeometry).toBe("");
   });
 
   it("spells an anode as its lines", () => {
@@ -311,7 +367,7 @@ describe("createBody", () => {
   it("commits tokens, never paths, and asks for no plan", () => {
     const body = createBody(staged()) as any;
     expect(body.pattern).toEqual({ upload: "p1" });
-    expect(body.structure).toEqual({ upload: "c1", aniso: false });
+    expect(body.structure).toEqual({ upload: "c1", aniso: false, phase_name: "LaB6" });
     expect(body.path).toBe("/data/lab6.rex");
     expect(body.mode).toBe("rietveld");
     expect("plan" in body).toBe(false);
@@ -335,8 +391,8 @@ describe("createBody", () => {
   it("sends several phases as a list of the single forms", () => {
     const state = addTypedCell({ ...staged(), cellDraft: draft() });
     expect(structureArgument(state)).toEqual([
-      { upload: "c1", aniso: false },
-      { space_group: "R -3 c", cell: { a: 4.759091, c: 12.991779 } },
+      { upload: "c1", aniso: false, phase_name: "LaB6" },
+      { space_group: "R -3 c", cell: { a: 4.759091, c: 12.991779 }, name: "phase_2" },
     ]);
   });
 });
