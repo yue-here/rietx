@@ -1,6 +1,6 @@
 # WP-2431 — the Background graph keeps up with the mouse, and zooms
 
-Milestone: gui-overhaul · Status: ✅ 2026-12-29 — a point shows on the press, every click counts, ⌘Z takes back the edit it follows, and the graph zooms (PR #PRNUM)
+Milestone: gui-overhaul · Status: ✅ 2026-12-29 — a point shows on the press, every click counts, ⌘Z takes back the edit it follows, and the graph zooms (PR #2697)
 Depends on: —
 
 ## Goal
@@ -108,7 +108,18 @@ npm --prefix gui test && npm --prefix gui run check
   pattern was answered 948-1005 ms after the key, against 873-925 before. The curve is equal bit for
   bit for five kinds of background (`test_the_curve_alone_is_the_whole_answers_curve`).
 
-  *Tests.* COUNTS
+  *Tests*, `[dev]`, Python 3.12, Windows 11, six workers beside another shift. The fast selection
+  ran on this branch with main at `95ae774d`: 28 675 passed, 656 skipped, 30 xfailed, and one failed,
+  the GUI guide page 207 characters over its cap. The page is trimmed and the check passes. Main's
+  next merge (WP-2319, tests alone) is merged in and was not run through the whole selection. The
+  fast selection gains seven cases, all passes, 0.9 s in all. The added browser file is one more
+  skip where playwright is missing. The 13 browser files on this graph, undo and the Refinement page:
+  201 passed and 10 skipped (see below). The first twelve new browser cases all fail on the code before.
+  Vitest: 1 408 passed. svelte-check: no errors. The manual builds under `-W`.
+
+  *The full suite did not run, and no slow nightly was started* (the shift lead's call): the curve
+  is equal bit for bit, and the one change on a fit's path moves the four-line list of background
+  component paths out of `compile_model` into `model.forward.background_component_paths`, unchanged.
 
   *Code review.* `/code-review high --fix` found nine defects and all nine were fixed: an edit
   landing in the next project, a hold landing on a renumbered point, a double-click taking back a
