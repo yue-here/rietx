@@ -333,14 +333,10 @@ export class PatternChart {
     this.fig.redraw();
   }
 
-  /** Read both y ranges again, the view kept: setting x at itself does it
-   *  (rxplot's `setData`). A chart that has not drawn yet has no x to set, and
-   *  its first draw reads them. */
+  /** Read both y ranges again, as uPlot does when a series is hidden. x is not
+   *  named, since a zoom set in the same flush is still pending there. */
   private rerange(): void {
-    for (const u of [this.fig.panes.main, this.fig.panes.resid]) {
-      const { min, max } = u.scales.x;
-      if (min != null && max != null) u.setScale("x", { min, max });
-    }
+    for (const u of [this.fig.panes.main, this.fig.panes.resid]) u.setScale("y", { min: null, max: null });
   }
 
   /** The other fits drawn in a pane: none hidden, and in the residual pane
