@@ -180,9 +180,18 @@ beside files that do not, which fits the series under two weightings. A file
 whose reading needed a correction is named there too, and
 `How the files were read` holds what the reader said.
 
-`Walk` sets the axis's name and the `Order`: `First to last`, `Last to first`, or
-`Both, and compare`. `Refined in each pattern` lists the groups the plan refines;
-clear one to hold it on every pattern at the value the series starts from.
+`Walk` opens with what the series `Starts from`: the project's last fit, the
+current model where you changed it since, or the first fit once you have made
+one. The model's ties, user variables and fixed values come with it, and every
+pattern is fitted under them. `Walk` also sets the axis's name and the `Order`:
+`First to last`, `Last to first`, or `Both, and compare`.
+
+`Refined in each pattern` lists every group of values the run refines. Clear one
+to hold it on every pattern at the value the series starts from. A tied value
+shows what it follows, for example `= 0.1 × CuCr2O4 scale`. A group whose values
+are all tied has no tick box, because it moves with its source. A value you
+fixed is not refined, so it is not in the list.
+
 `More settings` sets what is carried from one pattern to the next, and quotes
 the fitted range and excluded regions, which are set in the Refinement
 workflow.
@@ -199,8 +208,8 @@ decide whether you need to keep paying for the second walk.
 
 `Fit the first pattern` refines the walk's first pattern alone, and the series
 starts from that result.
-The step names the model, the plan and the 2θ range, and after the fit its Rwp,
-GoF, iterations and warnings. It says when the fit no longer matches the first
+The step says what the fit starts from, and names the model, the plan and the 2θ
+range. After the fit it gives the Rwp, GoF, iterations and warnings. It says when the fit no longer matches the first
 pattern, the model or the settings. `Open in Refinement` opens the first pattern
 in the Refinement workflow, where it is the project's own pattern.
 
@@ -211,6 +220,11 @@ each fit as it lands, with a progress bar and the fit in flight. The table
 gives each pattern's Rwp, the second walk's Rwp, what it started from
 (`first fit`, `previous`, or `previous, whole plan`), and the largest gap
 between the walks in esd. `Stop` keeps the patterns already fitted.
+
+The table marks the pattern being fitted. The `Pattern` graph keeps the last
+finished fit, under that pattern's own name, until the next fit lands. A click
+on a row shows that pattern instead, and `Follow the run` goes back to the
+latest fit.
 
 A warm fit that diverged, raised or carries an error-level diagnostic is tried
 again a rung at a time, keeping the best attempt. `previous, whole plan` is the

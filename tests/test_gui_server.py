@@ -887,8 +887,9 @@ def test_a_file_this_build_cannot_honestly_read_is_refused_by_name(
     _, client = blank
     status, payload = client.upload("pattern", body, filename=name)
     assert status == 400, payload
-    assert expect in payload["error"]["message"]
+    # the page's sentence names the file, and Details keeps the reader's words
     assert name in payload["error"]["message"]
+    assert expect in payload["error"]["details"][0]["said"]
 
 
 def test_a_staged_pdcif_is_re_read_for_another_block_without_re_uploading(blank):
@@ -1253,12 +1254,14 @@ def test_a_file_that_does_not_parse_leaves_nothing_behind(blank, tmp_path):
     assert status == 400, payload
     assert payload["error"]["code"] == "UPLOAD_INVALID"
     # the parser's own complaint, with its line and column…
-    assert "expected block header" in payload["error"]["message"]
+    said = payload["error"]["details"][0]["said"]
+    assert "expected block header" in said
     # …and the staging path replaced by the name the client sent
-    assert "notes.cif" in payload["error"]["message"]
+    assert "notes.cif" in said
     # the real prefix, imported rather than spelled: a copy of it here would go
     # quiet — not red — the day the prefix changes (WP-1062)
-    assert f"/{UPLOAD_DIR_PREFIX}" not in payload["error"]["message"]
+    assert UPLOAD_DIR_PREFIX not in said
+    assert UPLOAD_DIR_PREFIX not in payload["error"]["message"]
 
     status, payload = client.upload("pattern", b"\x00\x01\x02\x03", filename="x.xye")
     assert status == 400 and payload["error"]["code"] == "UPLOAD_INVALID"
@@ -1302,14 +1305,16 @@ def test_the_upload_cap_is_the_byte_after_it_and_far_from_any_committed_file(bla
     status, payload = client.upload("pattern", b"1 2\n", declared=over,
                                     filename="huge.xy")
     assert status == 413 and payload["error"]["code"] == "UPLOAD_TOO_LARGE"
-    assert str(over) in payload["error"]["message"]
-    assert str(MAX_UPLOAD_BYTES) in payload["error"]["message"]
+    said = payload["error"]["details"][0]["said"]
+    assert str(over) in said and str(MAX_UPLOAD_BYTES) in said
+    # one byte over never reads as the limit itself
+    assert "is 65 MB. The window loads files up to 64 MB." in payload["error"]["message"]
 
     store = UploadStore()
     try:
         full = bytes(MAX_UPLOAD_BYTES)
         assert store.stage("pattern", "full.xy", full).size == MAX_UPLOAD_BYTES
-        with pytest.raises(UploadTooLarge, match=f"{over} bytes"):
+        with pytest.raises(UploadTooLarge, match="is 65 MB"):
             store.stage("pattern", "over.xy", full + b"0")
     finally:
         store.close()
@@ -1333,8 +1338,10 @@ def test_a_file_over_the_upload_cap_opens_by_the_way_its_refusal_names(
     _, client = blank
     status, payload = client.upload("pattern", source.read_bytes(),
                                     filename=source.name)
-    message = payload["error"]["message"]
-    assert status == 413 and "rietx.Project.create(" in message and "Open…" in message
+    assert status == 413
+    assert "Create the project in Python, then open it here." in payload["error"]["message"]
+    said = payload["error"]["details"][0]["said"]
+    assert "rietx.Project.create(" in said and "Open…" in said
 
     root = tmp_path / "big.rex"
     rx.Project.create(root, pattern=source,
@@ -5286,7 +5293,8 @@ def test_the_series_refuses_a_setting_the_chain_would(blank, tmp_path,
     # …and an upload token that was never staged is the store's own refusal
     status, payload = client.put("/api/series", {"patterns": [{"upload": "nope"}]})
     assert status == 404, payload
-    assert "no staged upload" in payload["error"]["message"]
+    assert payload["error"]["message"] == "This file is no longer loaded. Choose it again."
+    assert "no staged upload" in payload["error"]["details"][0]["said"]
 
 
 def test_a_staged_series_is_described_by_reading_it(blank, tmp_path,

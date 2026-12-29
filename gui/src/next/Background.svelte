@@ -47,7 +47,8 @@
    * placed object shares (`gui/STYLE.md` § Interaction): a click on empty
    * space adds a refined point, a click selects one and a drag moves it, and
    * Option-click, Delete or the point's bar removes one. Each lands as one
-   * instrument edit, as Terms does. The bar's Held and Refined are the hold
+   * instrument edit, as Terms does, in its turn on the window's queue
+   * (`edits.ts`), and shows before any answer (`ops`, WP-2431). The bar's Held and Refined are the hold
    * verb, pending like a chip. A point's path is its place in 2θ order, so an
    * add or a delete renumbers the points after it: the server carries their
    * holds to the new paths (`gui/session.py:_manual_moves`) and names the
@@ -55,15 +56,29 @@
    * point stays at its end, since the points must cover the fitted range, and
    * a drag stays between its neighbours, so a move renumbers nothing.
    *
+   * The curve is fetched alone first and its band after it (`load`), and an
+   * undone step's curve is drawn from the last time it was here (`ahead`), so
+   * no edit waits for the compile the band needs. A band is only ever drawn
+   * over the curve of its own answer.
+   *
+   * The view answers the gestures the charts share (`rxplot.panes`, rule 6): a
+   * drag from empty space zooms to its box, the wheel zooms 2θ about the
+   * pointer, Shift-wheel and Option-drag pan, and a double-click or Show all
+   * shows everything. A press that stays put is still a click, which places a
+   * point. The first click of a double-click has placed one, so the double-click
+   * takes it back as ⌘Z would.
+   *
    * Nothing a click here changes may move the layout (interaction rule 8):
    * the controls keep their rows, and a refusal is the title's state. While
    * points are edited the y frame stays where it was, so the axes do not move
    * under the pointer between one click and the next.
    */
+  import { untrack } from "svelte";
   import type { Picked } from "./agent";
   import { instrumentScript, type Say } from "./console";
   import { fontLoads } from "./fonts";
   import { ApiError, api, type InstrumentEdit } from "../api";
+  import { edits } from "./edits";
   import { isShortcutTarget } from "../lib/palette";
   import Choice from "./Choice.svelte";
   import Menu, { type MenuAt, type MenuEntry } from "./Menu.svelte";
@@ -87,11 +102,11 @@
   } from "../lib/background";
   import { endedBy, registerEcho } from "../lib/model";
   import { curveColors } from "../lib/plot";
-  import { LAMBDA_STOPS, TERMS_MAX, TERMS_MIN, addEcho, curveEcho, deleteEcho, deleteRefusal,
+  import { CLICK_PX, LAMBDA_STOPS, TERMS_MAX, TERMS_MIN, addEcho, curveEcho, deleteEcho, deleteRefusal,
            dragSpan, heldWith, kindEcho, lambdaStop, moveEcho, movedHolds, pendingHolds,
-           pixelRound, switchKind, termsEcho, withCurve, withPointAdded,
-           withPointDeleted, withPointMoved, withTerms, type Curve, type Kind,
-           type ManualPoint } from "./background";
+           pixelRound, pointAt, switchKind, termsEcho, wheelZoom, withCurve, withOps, withPointAdded,
+           withPointDeleted, withPointMoved, withTerms, within, zoomBox, type Curve, type Kind,
+           type PlotFrame, type PointOp, type ShownPoint, type Span } from "./background";
 
   let {
     head = null,
@@ -105,6 +120,8 @@
     onhold = (_path: string, _held: boolean, _serverHeld: boolean) => {},
     ondropped = (_gone: (path: string) => boolean) => {},
     onmoved = () => {},
+    onundo = () => {},
+    onlead = (_on: boolean) => {},
     onscreen = true,
   }: {
     head?: string | null;
@@ -127,6 +144,11 @@
     ondropped?: (gone: (path: string) => boolean) => void;
     /** an instrument edit landed: the head moved under the shell */
     onmoved?: () => void;
+    /** take the last edit back, as ⌘Z does */
+    onundo?: () => void;
+    /** an edit made here is on its way, and its curve goes first: the browser
+     *  sends six requests at a time, and a new head asks for some fifteen */
+    onlead?: (on: boolean) => void;
     /** false while a maximised bottom panel covers the graph, as on the
      *  Pattern graph: the window keys wait (WP-2387) */
     onscreen?: boolean;
@@ -138,12 +160,14 @@
   // WP-1014): a reload must not wipe the sentence a press just earned
   let error = $state("");
   let loadError = $state("");
-  let loadedKey = "";
+  /** what the last answer was asked for: the head, the protocol and the holds */
+  let askedKey = "";
+  /** the first two of those, for the curve on screen */
+  let drawnCurve = "";
   let multiplier = $state<Multiplier>(1);
   /** the instrument edits on their way, which go one at a time */
   let sending = $state(0);
   const pending = $derived(sending > 0);
-  let lastEdit: Promise<unknown> = Promise.resolve();
   let seq = 0;
 
   const KINDS: { id: Kind; label: string; title: string }[] = [
@@ -164,42 +188,131 @@
   const drawnHolds = $derived(header?.pending_holds ?? []);
   const previewing = $derived(drawnHolds.length > 0);
 
-  async function load(key: string, hold: string[]) {
-    const mine = ++seq;
+  const curveKey = (at: string | null) => JSON.stringify([at, protocol]);
+  const keyOf = (at: string | null) => JSON.stringify([at, protocol, sentHolds]);
+
+  /** Ask for the state at head `at`: its curve alone, then the whole answer,
+   *  whose band took a compile. `own` says a person's edit here moved the head.
+   *  Settles once the curve is drawn, and the band follows. */
+  async function load(at: string | null, own = false) {
+    const mine = ++seq, hold = sentHolds, curveAt = curveKey(at);
+    owed = null;
+    // an edit that has landed is in every answer asked for from now on
+    const landed = new Set(ops.filter((op) => op.landed));
+    askedKey = keyOf(at);
     try {
       const { unpack } = await import("./rxplot.mjs");
-      const next = unpack(await api.background(hold)) as unknown as Answer;
-      if (mine !== seq) return;
-      // a point edit keeps the frame it was made in, over the same channels,
-      // and so does a refetch at the same head (a hold pressed): only a head
-      // another verb moved (a run, a checkout) frames the curve again
-      const kept = keepFrame || next.header.head === answer?.header.head;
-      frozen = kept && frozen && next.header.kind === "manual"
-        && next.arrays.two_theta.length === answer?.arrays.two_theta.length ? frozen : null;
-      keepFrame = false;
-      answer = next;
-      loadedKey = key;
-      loadError = "";
-      if (!pending) termsSent = stopSent = null;
+      const ask = async (withBand: boolean) => {
+        const next = unpack(await api.background(hold, withBand)) as unknown as Answer;
+        if (mine !== seq) return false;
+        publish(next, own, landed);
+        loadError = "";
+        return true;
+      };
+      // a hold alone moves no curve, so its band is asked for at once
+      if (curveAt !== drawnCurve) {
+        if (!(await ask(false))) return;
+        drawnCurve = curveAt;
+      }
+      void band().catch(failed);
+      async function band() {
+        // an edit on its way will ask again, so the band waits for the last
+        while (!edits.idle) {
+          await edits.settled();
+          if (mine !== seq) return;
+        }
+        await ask(true);
+      }
     } catch (exc) {
+      failed(exc);
+    }
+    function failed(exc: unknown) {
       if (mine !== seq) return;
+      askedKey = "";
+      // a run began first: nothing is refused, and its end asks again
+      if (exc instanceof ApiError && exc.busy && !watching) return;
       loadError = exc instanceof ApiError ? exc.message : String(exc);
-      // no answer will come to clear a point edit's wait, so the graph takes
-      // gestures again rather than staying locked on the failed reload
-      keepFrame = false;
     }
   }
 
+  /** Draw `next`. A point edit keeps the y frame it was made in, and so does a
+   *  step of ⌘Z and a refetch at the same head: only a head another verb moved
+   *  (a run, a checkout) frames the curve again. A zoom stays while the
+   *  channels do. */
+  function publish(next: Answer, own: boolean, landed: ReadonlySet<PointOp>) {
+    const was = answer;
+    const tt = next.arrays.two_theta, before = was?.arrays.two_theta;
+    ops = ops.filter((op) => !landed.has(op));
+    if (!sending) termsSent = stopSent = null;
+    const sameHead = next.header.head === was?.header.head;
+    const sameGrid = before?.length === tt.length && before[0] === tt[0]
+      && before[tt.length - 1] === tt[tt.length - 1];
+    // the same curve again: its band stands until the whole answer replaces it
+    if (next.header.band_pending && sameHead && sameGrid && was?.arrays.band_esd) return;
+    if (!sameGrid) view = { x: null, y: null };
+    frozen = sameGrid && next.header.kind === "manual" && was?.header.kind === "manual"
+      && (own || sameHead || next.header.head === steppedTo)
+      ? frozen ?? (geom && geomOf === was ? [geom.lo, geom.hi] : null) : null;
+    if (!own && !sameHead) hover = ghost = null;
+    if (!next.header.band_pending) told = next.header;
+    else if (next.header.head) {
+      const key = curveKey(next.header.head);
+      drawn.delete(key);
+      drawn.set(key, next);
+      if (drawn.size > DRAWN_MAX) drawn.delete(drawn.keys().next().value!);
+    }
+    answer = next;
+  }
+
+  /** The curves drawn lately, without their bands, by head and protocol, so a
+   *  step of ⌘Z shows its curve before the server has moved. */
+  const drawn = new Map<string, Answer>();
+  const DRAWN_MAX = 32;
+  /** the node ⌘Z last moved to */
+  let steppedTo: string | null = null;
+  /** the last whole answer's header: whose band the title's words are about */
+  let told = $state.raw<BackgroundHeader | null>(null);
+
+  /** ⌘Z is about to check `node` out: draw its curve now if it was here
+   *  before. Null: the step was refused, so ask what stands. */
+  export function ahead(node: string | null) {
+    if (node === null) {
+      drawnCurve = "";
+      void load(head);
+      return;
+    }
+    steppedTo = node;
+    hover = ghost = null;
+    const known = drawn.get(curveKey(node));
+    if (!known) return;
+    seq += 1; // an answer on its way is about the step being left
+    askedKey = drawnCurve = "";
+    publish(known, false, new Set(ops.filter((op) => op.landed)));
+  }
+
+  /** The checkout landed. The page's own head may say so later, or never
+   *  have moved, so the answer is asked for here. */
+  export function arrived(node: string) {
+    if (!busy && keyOf(node) !== askedKey) void load(node);
+  }
+
+  /** The page's key as an edit made here landed: until the page hears of the
+   *  new head, this one is behind the answer already asked for. */
+  let leftKey = "";
+  /** the node of an edit that landed with another waiting, its curve not asked for */
+  let owed: string | null = null;
   // the head is the reload signal, the protocol beside it (a mode, range or
   // region change moves the channels and the free set but not the head), and
   // the pending holds the band is drawn for. A run in flight answers 409, so
   // wait for idle.
   $effect(() => {
-    if ((busy && !watching) || !head) return;
-    const hold = sentHolds;
-    const key = JSON.stringify([head, protocol, hold]);
-    if (key === loadedKey) return;
-    void load(key, hold);
+    // while an edit made here is on its way, its own answer asks
+    if ((busy && !watching) || !head || pending) return;
+    const key = keyOf(head);
+    if (key !== leftKey) leftKey = "";
+    if (key === askedKey || key === leftKey) return;
+    const at = head;
+    untrack(() => void load(at));
   });
 
   /** Is this term held, counting a pending hold or release, a glob's too? */
@@ -215,15 +328,20 @@
    *  Its control stays enabled meanwhile, since disabling the control that has
    *  the focus sends the focus to the page, and the next arrow key nowhere. */
   function editInstrument(build: (instrument: any) => any, label: string | (() => string),
-                          echo: string | ((instrument: any) => string)): Promise<boolean> {
+                          echo: string | ((instrument: any) => string), op?: PointOp): Promise<boolean> {
     sending += 1;
-    const mine = lastEdit.then(() => sendEdit(build, label, echo)).finally(() => (sending -= 1));
-    lastEdit = mine;
-    return mine;
+    onlead(true);
+    return edits.turn(() => sendEdit(build, label, echo, op).finally(() => {
+      sending -= 1;
+      if (sending) return;
+      onlead(false);
+      // the edit that was to draw this one's curve was refused
+      if (owed) void load(owed, true);
+    }));
   }
 
   async function sendEdit(build: (instrument: any) => any, label: string | (() => string),
-                          echo: string | ((instrument: any) => string)): Promise<boolean> {
+                          echo: string | ((instrument: any) => string), op?: PointOp): Promise<boolean> {
     try {
       const { instrument } = await api.instrument();
       const next = build(instrument);
@@ -235,11 +353,18 @@
         say("call", line, line === said ? instrumentScript(next) : undefined);
       error = "";
       // a renumbered point's pending hold follows it to its new path: read
-      // before the ended paths drop it
-      const follow = movedHolds(holds, answer.renamed ?? {}, serverHeld);
+      // before the ended paths drop it. A pending hold is always the opposite of
+      // the server's, whose rows here are numbered as before the edits queued
+      const follow = movedHolds(holds, answer.renamed ?? {}, (path) => !holds.get(path));
       const ended = endedBy(answer);
       if (ended) ondropped(ended);
       for (const [path, held, was] of follow) onhold(path, held, was);
+      if (op) op.landed = true;
+      // the curve is asked for ahead of all the page reads again (`onlead`).
+      // Where another edit waits, the next curve is that one's
+      leftKey = keyOf(head);
+      if (sending === 1) await load(answer.node_id ?? head, true);
+      else owed = answer.node_id ?? head;
       onmoved();
       return true;
     } catch (exc) {
@@ -248,18 +373,13 @@
     }
   }
 
-  /** The register's hold on a path, as the answer on screen serves it. */
-  function serverHeld(path: string): boolean {
-    return header?.terms.find((t) => t.path === path)?.held ?? false;
-  }
-
   function chooseKind(next: Kind) {
     if (!answer || next === kind) return;
     const tt = answer.arrays.two_theta;
     const lo = tt[0], hi = tt[tt.length - 1];
     const seed = next === "manual" ? header?.manual_seed : undefined;
     if (next === "manual" && !seed) return;
-    selected = null;
+    selectedAt = null;
     void editInstrument((ins) => switchKind(ins, next, lo, hi, seed), `background: ${next}`,
       kindEcho(next, lo, hi, seed));
   }
@@ -274,39 +394,60 @@
   /** A press moves a point only past this many pixels, the prototype's, so a
    *  click that selects never nudges it. */
   const DRAG_START_PX = 3;
+  /** Two clicks this close, in ms and pixels, are a double-click: the Pattern
+   *  graph's `DOUBLE_MS` and reach. */
+  const DOUBLE_MS = 350, DOUBLE_PX = 6;
 
   /** the y frame a point edit keeps across its reload */
-  let frozen: [number, number] | null = null;
-  /** a point edit was sent and its answer is not drawn yet */
-  let keepFrame = $state(false);
+  let frozen: Span | null = null;
+  /** what the reader zoomed to; null shows it all */
+  let view = $state.raw<{ x: Span | null; y: Span | null }>({ x: null, y: null });
+  const zoomed = $derived(!!view.x || !!view.y);
 
-  const points = $derived<ManualPoint[]>(header?.kind === "manual" ? header.points ?? [] : []);
+  /** the point edits on their way, already drawn */
+  let ops = $state.raw<PointOp[]>([]);
+  const points = $derived<ShownPoint[]>(header?.kind === "manual" ? withOps(header.points ?? [], ops) : []);
   const curve = $derived<Curve>(header?.curve ?? "cubic");
-  /** the graph takes no gesture between an edit and the answer drawing it,
-   *  so a click on a point just placed lands on it */
-  const editable = $derived(kind === "manual" && !busy && !pending && !keepFrame);
+  const editable = $derived(kind === "manual" && !busy);
+  /** a hold names a point by its path, which an edit on its way may renumber */
+  const canHold = $derived(editable && !pending);
 
   /** The plot's frame as last drawn: what turns a pixel into 2θ and counts. */
-  type Geom = { L: number; T: number; pw: number; ph: number; x0: number; x1: number;
-                lo: number; hi: number };
+  type Geom = PlotFrame;
   let geom = $state.raw<Geom | null>(null);
+  /** The answer that frame was drawn for: none is drawn while the graph is
+   *  hidden, so it can be older than the answer held. */
+  let geomOf: Answer | null = null;
 
-  let selected = $state<number | null>(null);
+  /** The selected point by its 2θ, since an edit before it renumbers it. */
+  let selectedAt = $state<number | null>(null);
+  const selected = $derived.by(() => {
+    const k = selectedAt === null ? -1 : points.findIndex((p) => p.two_theta === selectedAt);
+    return k < 0 ? null : k;
+  });
   let hover = $state<number | null>(null);
   let ghost = $state<{ x: number; y: number } | null>(null);
   let altHeld = $state(false);
-  type Drag = { k: number; pointer: number; sx: number; sy: number; moved: boolean;
-                tt: number; h: number };
+  type Drag = { k: number; from: number; pointer: number; sx: number; sy: number; moved: boolean;
+                tt: number; h: number; again: boolean };
   let drag = $state<Drag | null>(null);
+  /** A press on empty space: a click that may place a point, a box to zoom to,
+   *  or under Option a pan from the 2θ range it began at. */
+  type Press = { pointer: number; ax: number; ay: number; bx: number; by: number; moved: boolean;
+                 places: boolean; again: boolean; pan: Span | null };
+  let press = $state<Press | null>(null);
+  /** The click before, for a double-click, and the point it placed. */
+  let lastClick: { x: number; y: number; t: number; placed: PointOp | null } | null = null;
   /** the move just made, which the first Esc takes back while the point is
    *  still selected and nothing but its bar was pressed since (rule 2) */
-  let lastMove: { k: number; tt: number; h: number } | null = null;
-  let ctx = $state<{ at: MenuAt; k: number } | null>(null);
+  let lastMove: { from: number; tt: number; h: number } | null = null;
+  let ctx = $state<{ at: MenuAt; tt: number } | null>(null);
+  const ctxK = $derived(ctx ? points.findIndex((p) => p.two_theta === ctx!.tt) : -1);
   let plotEl = $state<HTMLDivElement | null>(null);
 
   // a selection whose point went, or a type that has none, clears itself
   $effect(() => {
-    if (selected !== null && selected >= points.length) selected = null;
+    if (selectedAt !== null && selected === null) selectedAt = null;
   });
 
   const ttOf = (g: Geom, x: number) => g.x0 + ((x - g.L) / g.pw) * (g.x1 - g.x0);
@@ -342,47 +483,65 @@
   const inPlot = (g: Geom, at: { x: number; y: number }) =>
     at.x >= g.L && at.x <= g.L + g.pw && at.y >= g.T && at.y <= g.T + g.ph;
 
-  /** Is the event on the point's bar, which takes its own clicks? */
-  const onBar = (ev: Event) => !!(ev.target as Element | null)?.closest?.(".selbar");
+  /** Is the event on the point's bar or Show all, which take their own clicks? */
+  const onBar = (ev: Event) => !!(ev.target as Element | null)?.closest?.(".selbar, .showall");
 
   function down(ev: PointerEvent) {
-    if (kind !== "manual" || ev.button !== 0 || onBar(ev)) return;
+    if (ev.button !== 0 || onBar(ev)) return;
     const g = geom, at = pointer(ev);
-    if (!g || !at || !inPlot(g, at) || !editable) return;
-    ev.preventDefault();
-    const hit = hitAt(at);
+    if (!g || !at || !inPlot(g, at)) return;
+    const hit = editable ? hitAt(at) : null;
+    const c = lastClick;
+    const again = !!c && ev.timeStamp - c.t < DOUBLE_MS && Math.hypot(at.x - c.x, at.y - c.y) < DOUBLE_PX;
     lastMove = null;
-    if (ev.altKey) {
-      if (hit !== null) remove(hit);
+    if (ev.altKey && hit !== null) {
+      remove(hit);
       return;
     }
+    plotEl?.setPointerCapture?.(ev.pointerId);
     if (hit !== null) {
-      selected = hit;
-      drag = { k: hit, pointer: ev.pointerId, sx: at.x, sy: at.y, moved: false,
-               tt: points[hit].two_theta, h: points[hit].height };
-      plotEl?.setPointerCapture?.(ev.pointerId);
-    } else if (selected !== null) {
-      selected = null;  // a click elsewhere closes the bar (rule 3)
+      const { two_theta: tt, height: h } = points[hit];
+      // the second press of a double-click is on the point the first placed
+      if (!again) selectedAt = tt;
+      drag = { k: hit, from: tt, pointer: ev.pointerId, sx: at.x, sy: at.y, moved: false, tt, h, again };
     } else {
-      add(ttOf(g, at.x), yOf(g, at.y));
+      press = { pointer: ev.pointerId, ax: at.x, ay: at.y, bx: at.x, by: at.y, moved: false, again,
+                places: editable && !again && !ev.altKey && selected === null,
+                pan: ev.altKey ? [g.x0, g.x1] : null };
     }
+    hover = ghost = null;
   }
 
   function move(ev: PointerEvent) {
     altHeld = ev.altKey;
     const g = geom, at = pointer(ev);
     if (!g || !at) return;
-    const d = drag;
+    const d = drag, p = press;
     if (d) {
+      if (points[d.k]?.two_theta !== d.from) {
+        drag = null; // a step of ⌘Z took the point away under the drag
+        return;
+      }
       if (!d.moved && Math.hypot(at.x - d.sx, at.y - d.sy) < DRAG_START_PX) return;
       const step = (g.x1 - g.x0) / g.pw, rise = (g.hi - g.lo) / g.ph;
       const [a, b] = dragSpan(points, d.k, 10 ** -Math.max(0, Math.ceil(-Math.log10(step))));
-      const tt = a === b ? a : Math.min(b, Math.max(a, pixelRound(ttOf(g, at.x), step)));
+      const x = Math.min(g.L + g.pw, Math.max(g.L, at.x));
+      const tt = a === b ? a : Math.min(b, Math.max(a, pixelRound(ttOf(g, x), step)));
       const h = pixelRound(Math.min(g.hi, Math.max(g.lo, yOf(g, at.y))), rise);
+      selectedAt = d.from;
       drag = { ...d, moved: true, tt, h };
       return;
     }
-    if (kind !== "manual" || !editable || !inPlot(g, at) || onBar(ev)) {
+    if (p) {
+      const moved = p.moved || Math.hypot(at.x - p.ax, at.y - p.ay) >= CLICK_PX;
+      press = { ...p, bx: at.x, by: at.y, moved };
+      if (moved && p.pan) {
+        const by = ((at.x - p.ax) / g.pw) * (p.pan[1] - p.pan[0]);
+        showX([p.pan[0] - by, p.pan[1] - by]);
+      }
+      return;
+    }
+    if (!editable || !inPlot(g, at) || onBar(ev)) {
       hover = null;
       ghost = null;
       return;
@@ -394,14 +553,78 @@
   }
 
   function up(ev: PointerEvent) {
-    const d = drag;
-    if (!d || d.pointer !== ev.pointerId) return;
-    drag = null;
+    const d = drag, p = press, g = geom;
+    if (ev.pointerId !== (d ?? p)?.pointer) return;
+    drag = press = null;
     plotEl?.releasePointerCapture?.(ev.pointerId);
-    if (!d.moved) return;
-    const was = points[d.k];
-    const before = { k: d.k, tt: was.two_theta, h: was.height };
-    void movePoint(d.k, d.tt, d.h).then((ok) => { if (ok) lastMove = before; });
+    const click = (x: number, y: number, again: boolean, placed: PointOp | null) => {
+      const c = lastClick;
+      lastClick = again ? null : { x, y, t: ev.timeStamp, placed };
+      if (!again) return;
+      showAll();
+      // a point that was refused is not there to take back, and ⌘Z would take
+      // the step before it. One still on its way is ⌘Z's to wait for
+      if (c?.placed && !(c.placed.kind === "add" && c.placed.refused)) onundo();
+    };
+    if (d) {
+      if (!d.moved) return click(d.sx, d.sy, d.again, null);
+      lastClick = null;
+      const was = points[d.k];
+      if (was?.two_theta !== d.from) return;
+      const before = { from: d.tt, tt: d.from, h: was.height };
+      void movePoint(d.from, d.tt, d.h).then((ok) => { if (ok) lastMove = before; });
+    } else if (p && g) {
+      if (p.moved) {
+        lastClick = null;
+        if (p.pan) return;
+        const box = zoomBox(g, p.ax, p.ay, p.bx, p.by);
+        if (box.y) view = { ...view, y: [yOf(g, box.y[1]), yOf(g, box.y[0])] };
+        if (box.x) showX([ttOf(g, box.x[0]), ttOf(g, box.x[1])]);
+        return;
+      }
+      const placed = p.places ? add(ttOf(g, p.ax), yOf(g, p.ay)) : null;
+      click(p.ax, p.ay, p.again, placed);
+      // a click elsewhere closes the bar (rule 3)
+      if (!p.places && !p.again) selectedAt = null;
+    }
+  }
+
+  /** The browser took the pointer away: the gesture never happened. */
+  function cancel() {
+    drag = press = null;
+  }
+
+  /** Show this 2θ range. The y range is framed on the curve in it again,
+   *  unless the reader has zoomed to one. A range narrower than one channel has
+   *  nothing in it to show, and one of no width cannot be drawn. */
+  function showX(span: Span) {
+    const tt = answer?.arrays.two_theta;
+    if (!tt?.length || !(span[1] - span[0] > (tt[tt.length - 1] - tt[0]) / tt.length)) return;
+    view = { ...view, x: within(span, [tt[0], tt[tt.length - 1]]) };
+    frozen = null;
+  }
+
+  function showAll() {
+    view = { x: null, y: null };
+    frozen = null;
+  }
+
+  function wheel(ev: WheelEvent) {
+    const g = geom, at = pointer(ev);
+    if (!g || !at || !inPlot(g, at) || drag || press) return;
+    ev.preventDefault();
+    if (ev.shiftKey || Math.abs(ev.deltaX) > Math.abs(ev.deltaY)) {
+      const by = ((g.x1 - g.x0) * (ev.deltaX || ev.deltaY)) / 1000;
+      showX([g.x0 + by, g.x1 + by]);
+    } else {
+      showX(wheelZoom([g.x0, g.x1], ttOf(g, at.x), ev.deltaY));
+    }
+    hover = null;
+  }
+
+  /** The 2θ range in view, or null while it shows it all, for the agent. */
+  export function zoomedTo(): Span | null {
+    return view.x;
   }
 
   function leave() {
@@ -415,92 +638,118 @@
     const hit = at ? hitAt(at) : null;
     if (hit === null) return;
     ev.preventDefault();
-    selected = hit;
-    ctx = { at: { x: ev.clientX, y: ev.clientY }, k: hit };
+    selectedAt = points[hit].two_theta;
+    ctx = { at: { x: ev.clientX, y: ev.clientY }, tt: selectedAt };
   }
 
-  const ctxItems = $derived<MenuEntry[]>(ctx && points[ctx.k] ? [
-    { id: "held", label: "Held", radio: true, checked: isHeld(points[ctx.k].path, points[ctx.k].held),
-      title: "Hold this height", disabled: !editable },
-    { id: "refined", label: "Refined", radio: true,
-      checked: !isHeld(points[ctx.k].path, points[ctx.k].held),
-      title: "Refine this height", disabled: !editable },
+  /** A point still on its way has no path to hold: it is placed refined. */
+  function pointHeld(p: ShownPoint): boolean {
+    return !!p.path && isHeld(p.path, p.held);
+  }
+
+  const ctxItems = $derived<MenuEntry[]>(points[ctxK] ? [
+    { id: "held", label: "Held", radio: true, checked: pointHeld(points[ctxK]),
+      title: "Hold this height", disabled: !canHold || !points[ctxK].path },
+    { id: "refined", label: "Refined", radio: true, checked: !pointHeld(points[ctxK]),
+      title: "Refine this height", disabled: !canHold || !points[ctxK].path },
     "-",
-    { id: "delete", label: "Delete", disabled: !editable || !!deleteRefusal(points.length, ctx.k),
-      title: deleteRefusal(points.length, ctx.k) ?? "Delete this point" },
+    { id: "delete", label: "Delete", disabled: !editable || !!deleteRefusal(points.length, ctxK),
+      title: deleteRefusal(points.length, ctxK) ?? "Delete this point" },
   ] : []);
 
   function act(id: string) {
-    const k = ctx?.k;
+    const k = ctxK;
     ctx = null;
-    if (k === undefined || !points[k]) return;
+    if (!points[k]) return;
     if (id === "held" || id === "refined") setHeld(k, id === "held");
     else if (id === "delete") remove(k);
   }
 
   function setHeld(k: number, held: boolean) {
     const p = points[k];
-    if (!p || isHeld(p.path, p.held) === held) return;
+    if (!canHold || !p?.path || isHeld(p.path, p.held) === held) return;
     onhold(p.path, held, p.held);
   }
 
-  async function edited(build: (instrument: any) => any, label: string,
+  /** One point edit: drawn now, sent in its turn. */
+  async function edited(op: PointOp | undefined, build: (instrument: any) => any, label: string,
                         echo: string | ((instrument: any) => string)): Promise<boolean> {
-    keepFrame = true;
-    frozen = geom ? [geom.lo, geom.hi] : null;
-    const ok = await editInstrument(build, label, echo);
-    // a refused or empty edit moves no head, so no answer comes to clear it
-    if (!ok) keepFrame = false;
+    if (op) ops = [...ops, op];
+    if (geom) frozen = [geom.lo, geom.hi];
+    const ok = await editInstrument(build, label, echo, op);
+    // a refused edit moves no head, so no answer comes to take it off
+    if (!ok) ops = ops.filter((o) => o !== op);
     return ok;
   }
 
-  function add(rawTT: number, rawH: number) {
+  function add(rawTT: number, rawH: number): PointOp | null {
     const g = geom;
-    if (!g) return;
+    if (!g) return null;
     const tt = pixelRound(rawTT, (g.x1 - g.x0) / g.pw);
     const h = pixelRound(rawH, (g.hi - g.lo) / g.ph);
     let at = -1;
-    void edited((ins) => {
-      const made = withPointAdded(ins, tt, h);
+    const op: PointOp = { kind: "add", tt, h };
+    void edited(op, (ins) => {
+      const made = ins.background.two_theta ? withPointAdded(ins, tt, h) : null;
       if (!made) return null;
       at = made.index;
       return made.next;
-    }, `background: point at ${tt}°`, () => addEcho(at, tt, h));
+    }, `background: point at ${tt}°`, () => addEcho(at, tt, h)).then((ok) => { op.refused = !ok; });
+    return op;
   }
 
-  function movePoint(k: number, tt: number, h: number): Promise<boolean> {
-    return edited((ins) => withPointMoved(ins, k, tt, h), `background: point ${k} moved`,
-      moveEcho(k, tt, h));
+  async function movePoint(from: number, tt: number, h: number): Promise<boolean> {
+    let k = -1;
+    selectedAt = tt;
+    const ok = await edited({ kind: "move", from, tt, h }, (ins) => {
+      k = pointAt(ins, from);
+      return k < 0 ? null : withPointMoved(ins, k, tt, h);
+    }, `background: point at ${from}° moved`, () => moveEcho(k, tt, h));
+    if (!ok && selectedAt === tt) selectedAt = from;
+    return ok;
   }
 
-  function remove(k: number) {
-    if (deleteRefusal(points.length, k)) return;
-    if (selected === k) selected = null;
-    void edited((ins) => withPointDeleted(ins, k), `background: point ${k} deleted`,
-      deleteEcho(k));
+  function remove(index: number) {
+    if (deleteRefusal(points.length, index)) return;
+    const from = points[index].two_theta;
+    let k = -1;
+    if (selectedAt === from) selectedAt = null;
+    void edited({ kind: "delete", from }, (ins) => {
+      k = pointAt(ins, from);
+      return k < 0 ? null : withPointDeleted(ins, k);
+    }, `background: point at ${from}° deleted`, () => deleteEcho(k));
   }
 
   function chooseCurve(next: Curve) {
     if (next === curve) return;
-    void edited((ins) => withCurve(ins, next), `background: ${next} curve`, curveEcho(next));
+    void edited(undefined, (ins) => withCurve(ins, next), `background: ${next} curve`, curveEcho(next));
   }
 
   function keydown(ev: KeyboardEvent) {
     if (ev.key === "Alt") altHeld = true;
-    if (!onscreen || kind !== "manual" || !isShortcutTarget(ev)) return;
+    if (!onscreen || !isShortcutTarget(ev)) return;
+    if (ev.key === "Escape" && press) {
+      // a box or a pan backs out, and places nothing (rule 2)
+      plotEl?.releasePointerCapture?.(press.pointer);
+      if (press.pan && press.moved) showX(press.pan);
+      press = null;
+      ev.preventDefault();
+      return;
+    }
+    if (kind !== "manual") return;
     if (ev.key === "Escape" && drag) {
       // a drag backs out: the point goes back where it was (rule 2)
       plotEl?.releasePointerCapture?.(drag.pointer);
       drag = null;
       ev.preventDefault();
-    } else if (ev.key === "Escape" && lastMove && selected === lastMove.k && editable) {
+    } else if (ev.key === "Escape" && lastMove && selectedAt === lastMove.from && editable) {
       // right after a drag, the first Esc takes the move back (rule 2)
       const m = lastMove;
       lastMove = null;
       ev.preventDefault();
-      void movePoint(m.k, m.tt, m.h);
+      void movePoint(m.from, m.tt, m.h);
     } else if (ev.key === "Escape" && selected !== null) {
-      selected = null;
+      selectedAt = null;
     } else if ((ev.key === "Delete" || ev.key === "Backspace") && selected !== null && editable) {
       ev.preventDefault();
       remove(selected);
@@ -515,6 +764,8 @@
     const g = geom, k = selected;
     if (!g || k === null || !points[k] || drag?.moved || kind !== "manual") return null;
     const s = spot(g, k);
+    // zoomed away from the point, the bar has nothing to stand on
+    if (!inPlot(g, s)) return null;
     const below = s.y - 10 - barHeight < 0;
     const half = barWidth / 2;
     return { left: Math.max(half, Math.min(width - half, s.x)),
@@ -524,7 +775,7 @@
 
   /** The selected point, for the agent (WP-2401). */
   export function selectedItems(): Picked[] {
-    return barPoint ? [{ path: barPoint.path, words: `point at ${barPoint.two_theta.toFixed(2)}°` }] : [];
+    return barPoint?.path ? [{ path: barPoint.path, words: `point at ${barPoint.two_theta.toFixed(2)}°` }] : [];
   }
   const barTerm = $derived(barPoint ? terms.find((t) => t.path === barPoint.path)
     ?? header?.terms.find((t) => t.path === barPoint.path) ?? null : null);
@@ -586,8 +837,8 @@
 
   /** The words "No band yet" stand where a refusal or a wait would, and give
    *  way to either (Yue, 2026-12-24, WP-2368). */
-  const bandOwed = $derived(!!header && !loadError && !error && !busy
-    && noBandYet(header, esd, watching));
+  const bandOwed = $derived(!!told && !loadError && !error && !busy
+    && noBandYet(told, esd, watching));
 
   /** The title line carries no title: the tab names the graph (Yue,
    *  2026-12-18: "drop the title completely, since it's aleady in the tab").
@@ -599,7 +850,7 @@
       + `${drawnHolds.length === 1 ? "" : "s"} apply` : "",
     error ? `Edit refused: ${error}` : "",
     loadError ? `Band refused: ${loadError}` : "",
-    header && bandOwed ? bandTitle(header, esd) : "",
+    told && bandOwed ? bandTitle(told, esd) : "",
   ].filter(Boolean).join(". ") || null);
 
   let canvas = $state<HTMLCanvasElement | null>(null);
@@ -613,7 +864,7 @@
     void height;
     void multiplier;
     // the points' marks: a pointer gesture repaints them
-    void [selected, hover, ghost, drag, altHeld, holds];
+    void [selected, hover, ghost, drag, altHeld, holds, points, press, view];
     const a = answer;
     if (!a || !canvas) return;
     const cv = canvas;
@@ -637,12 +888,15 @@
     if (!tt.length) return;
     const L = 52, R = 10, T = 8, B = 22;
     const pw = W - L - R, ph = H - T - B;
-    const x0 = tt[0], x1 = tt[tt.length - 1];
-    const [lo, hi] = frozen ?? frame(bg);
+    const [x0, x1] = view.x ?? [tt[0], tt[tt.length - 1]];
+    // the channels in view, and one more each side so the curve runs off it
+    const i0 = Math.max(0, lower(tt, x0) - 1), i1 = Math.min(tt.length - 1, lower(tt, x1) + 1);
+    const [lo, hi] = view.y ?? frozen ?? frame(bg.subarray(i0, i1 + 1));
     const px = (x: number) => L + ((x - x0) / (x1 - x0)) * pw;
     const py = (y: number) => T + ((hi - y) / (hi - lo)) * ph;
     const g: Geom = { L, T, pw, ph, x0, x1, lo, hi };
     if (!geom || Object.entries(g).some(([k, v]) => geom![k as keyof Geom] !== v)) geom = g;
+    geomOf = a;
 
     // tick labels and no gridlines (`gui/STYLE.md` § Plots)
     ctx.font = `11px ${style.fontFamily}`;
@@ -673,6 +927,12 @@
       ctx.lineTo(x, py(cols.hi[c]) - 0.5);
     }
     ctx.stroke();
+    // zoomed until a pixel column holds a few points, a dot is too small
+    // to judge a curve by, so each is the square the Pattern graph draws
+    if (i1 - i0 < 3 * pw) {
+      ctx.fillStyle = ink.obs;
+      for (let i = i0; i <= i1; i++) ctx.fillRect(px(tt[i]) - 1.5, py(obs[i]) - 1.5, 3, 3);
+    }
     // the band, then the curve over it
     if (a.arrays.band_esd) {
       const half = halfWidth(a.arrays.band_esd, multiplier);
@@ -691,14 +951,34 @@
     ctx.strokeStyle = ink.bkg;
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    for (let i = 0; i < tt.length; i++) {
+    for (let i = i0; i <= i1; i++) {
       const x = px(tt[i]), y = py(bg[i]);
-      if (i) ctx.lineTo(x, y);
+      if (i > i0) ctx.lineTo(x, y);
       else ctx.moveTo(x, y);
     }
     ctx.stroke();
     if (a.header.kind === "manual") drawPoints(ctx, g, ink.bkg, style);
+    // the box a drag zooms to, in the wash the charts give theirs
+    if (press?.moved && !press.pan) {
+      const box = zoomBox(g, press.ax, press.ay, press.bx, press.by);
+      const [xa, xb] = box.x ?? [L, L + pw], [ya, yb] = box.y ?? [T, T + ph];
+      ctx.globalAlpha = 0.1;
+      ctx.fillStyle = style.getPropertyValue("--fg").trim();
+      if (box.x || box.y) ctx.fillRect(xa, ya, xb - xa, yb - ya);
+      ctx.globalAlpha = 1;
+    }
     ctx.restore();
+  }
+
+  /** The first channel at or past `v`. */
+  function lower(x: Float64Array, v: number): number {
+    let a = 0, b = x.length;
+    while (a < b) {
+      const m = (a + b) >> 1;
+      if (x[m] < v) a = m + 1;
+      else b = m;
+    }
+    return a;
   }
 
   /** A manual background's points over its curve, as the prototype draws
@@ -726,13 +1006,23 @@
       }
       ctx.beginPath();
       ctx.arc(x, y, 5, 0, 2 * Math.PI);
-      ctx.fillStyle = danger ? bad : isHeld(points[k].path, points[k].held) ? colour : panel;
+      ctx.fillStyle = danger ? bad : pointHeld(points[k]) ? colour : panel;
       ctx.fill();
       ctx.strokeStyle = danger ? bad : colour;
       ctx.lineWidth = 1.6;
       ctx.stroke();
     }
-    if (ghost && !drag) {
+    // the point under a press shows before the button is up
+    if (press?.places && !press.moved) {
+      ctx.beginPath();
+      ctx.arc(press.ax, press.ay, 5, 0, 2 * Math.PI);
+      ctx.fillStyle = panel;
+      ctx.fill();
+      ctx.strokeStyle = colour;
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+    }
+    if (ghost && !drag && !press) {
       ctx.beginPath();
       ctx.arc(ghost.x, ghost.y, 5, 0, 2 * Math.PI);
       ctx.strokeStyle = colour;
@@ -771,7 +1061,7 @@
            that mean?"), the ± written once before them (Yue, 2026-12-18:
            "Either use it once or not at all") -->
       <Choice label="Band" before="Band ±" after="esd" lead="Band" rank={2} options={BANDS} value={multiplier}
-        onchoose={(m) => (multiplier = m)} disabled={!esd} hint="Choose how wide the band is drawn"
+        onchoose={(m) => (multiplier = m)} disabled={!esd && !header?.band_pending} hint="Choose how wide the band is drawn"
         about={header ? bandTitle(header, esd, watching) : ""} />
     </div>
   </div>
@@ -782,26 +1072,31 @@
     <div class="plot" bind:this={plotEl} bind:clientWidth={width} bind:clientHeight={height}
       class:onmark={hover !== null && !drag} class:dragging={!!drag?.moved}
       role="presentation" onpointerdown={down} onpointermove={move} onpointerup={up}
-      onpointercancel={up} onpointerleave={leave} oncontextmenu={context}>
+      onpointercancel={cancel} onpointerleave={leave} oncontextmenu={context} onwheel={wheel}>
       <canvas bind:this={canvas} aria-label="The background curve and its band over the observed pattern"></canvas>
+      <!-- on the plot and only while zoomed: the title line has no room for it,
+           where it would fold Type at a laptop's width and wrap at a narrower -->
+      {#if zoomed}
+        <button class="ghost showall" onclick={showAll} title="Show the whole curve">Show all</button>
+      {/if}
       {#if bar && barPoint}
-        {@const on = isHeld(barPoint.path, barPoint.held)}
+        {@const on = pointHeld(barPoint)}
         {@const refusal = deleteRefusal(points.length, selected ?? 0)}
-        {@const lockedWhy = barTerm && !holdable(barTerm) ? barTerm.held_because : null}
+        {@const lockedWhy = !barPoint.path ? "This point is still being placed" : barTerm && !holdable(barTerm) ? barTerm.held_because : null}
         <div class="selbar" class:below={bar.below} style:left="{bar.left}px" style:top="{bar.top}px"
           bind:clientWidth={barWidth} bind:clientHeight={barHeight} role="toolbar"
           aria-label="Background point">
           <span class="segmented" role="group" aria-label="Height">
-            <button class:on aria-pressed={on} disabled={!editable || !!lockedWhy}
+            <button class:on aria-pressed={on} disabled={!canHold || !!lockedWhy}
               title={lockedWhy ?? "Hold this height"} onclick={() => setHeld(selected!, true)}>Held</button>
-            <button class:on={!on} aria-pressed={!on} disabled={!editable || !!lockedWhy}
+            <button class:on={!on} aria-pressed={!on} disabled={!canHold || !!lockedWhy}
               title={lockedWhy ?? "Refine this height"} onclick={() => setHeld(selected!, false)}>Refined</button>
           </span>
           <button class="ib" aria-label="Delete the point" title={refusal ?? "Delete the point"}
             disabled={!editable || !!refusal} onclick={() => remove(selected!)}>
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 8.5h5.6l.7-8.5" /></svg>
           </button>
-          <button class="ib" aria-label="Close" title="Close" onclick={() => (selected = null)}>
+          <button class="ib" aria-label="Close" title="Close" onclick={() => (selectedAt = null)}>
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" /></svg>
           </button>
         </div>
@@ -910,6 +1205,8 @@
     border-radius: 6px;
     background: var(--panel);
     overflow: hidden;
+    cursor: crosshair;
+    user-select: none;
   }
 
   canvas {
@@ -917,6 +1214,14 @@
     inset: 0;
     width: 100%;
     height: 100%;
+  }
+
+  .showall {
+    position: absolute;
+    z-index: 2;
+    top: 14px;
+    right: 16px;
+    background: var(--panel);
   }
 
   .plot.onmark {
@@ -942,6 +1247,7 @@
     background: var(--panel);
     box-shadow: 0 4px 14px color-mix(in srgb, var(--fg) 14%, transparent);
     white-space: nowrap;
+    cursor: default;
     transform: translate(-50%, -100%);
   }
 
