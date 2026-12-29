@@ -362,3 +362,31 @@ def test_a_restraint_on_a_body_follows_its_name():
     said = _edit(ref, structure=_with_bodies(ref, "B", "A"))
     assert not ref.structure.phases[0].restraints and not ref.structure.restraints
     assert any("2 restraint(s) named" in s and "rigid body" in s for s in said)
+
+
+def test_a_restraint_leaves_with_the_last_body():
+    """The last body's place names nothing once it is gone, so the restraint
+    kept its path and the next fit refused it, offering another body's."""
+    from rietx.schemas.structure import ValueRestraint
+
+    ref = _three_bodies()
+    ref.structure.phases[0].restraints = [
+        ValueRestraint(path=f"{BODY.format(2)}.origin.x", target=0.7, sigma=0.01)]
+    said = _edit(ref, structure=_with_bodies(ref, "A", "B"))
+    assert not ref.structure.phases[0].restraints
+    assert any("1 restraint(s) named" in s for s in said)
+
+
+def test_a_restraint_rewritten_with_its_bodies_is_refused_in_their_words():
+    """Its path could mean either numbering, as with atoms; the message told the
+    caller to change atoms, and no atom had changed."""
+    from rietx.schemas.structure import ValueRestraint
+
+    ref = _three_bodies()
+    ref.structure.phases[0].restraints = [
+        ValueRestraint(path=f"{BODY.format(2)}.origin.x", target=0.7, sigma=0.01)]
+    new = _with_bodies(ref, "C", "B", "A")
+    new.phases[0].restraints = [
+        ValueRestraint(path=f"{BODY.format(0)}.origin.x", target=0.7, sigma=0.01)]
+    with pytest.raises(ValueError, match="atoms, phases or bodies alone.*prepare hook leaves"):
+        ref.edit(structure=new)

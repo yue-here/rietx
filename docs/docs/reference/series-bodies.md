@@ -12,15 +12,14 @@ Read the orientation from `SeriesEntry.bodies`, which holds one `BodyOrientation
 | Member | Holds |
 |---|---|
 | `BodyOrientation.quaternion` | the orientation (w, x, y, z), its sign kept continuous with the previous accepted pattern's; where `turn` is `None`, the pose the fit was given, not a measurement |
-| `BodyOrientation.reference` | the lowest index of an accepted pattern that measured the orientation, in either chain; the turn is 0 there |
+| `BodyOrientation.reference` | the lowest index of an accepted pattern of that chain that measured the orientation; the turn is 0 there |
 | `BodyOrientation.turn` | the smallest angle from the reference's orientation, in degrees and unsigned; between the lines of a linear body; `None` where the fit measured no orientation (phase absent, rotation never refined, as in Pawley) |
 | `BodyOrientation.turn_esd` | its esd, from both patterns' covariances; `None` on the reference, and where the last stage of this pattern or of the reference held the rotation or could not measure it |
 | `BodyOrientation.covariance` | the 3 × 3 covariance (rad²) of a left-applied turn, last stage only |
 | `BodyOrientation.torsions` | one `TorsionAngle` per declared torsion: `TorsionAngle.name`, `TorsionAngle.angle` in degrees, kept continuous across ±180°, and its esd `TorsionAngle.stderr` |
 | `BodyOrientation.path`, `BodyOrientation.name` | which body |
 
-The angle between any two patterns is twice the angle whose cosine is |q₁·q₂|, not the difference of their turns, whose axes may differ; q and −q are one orientation, so never compare by component.
-Where the last stage holds the phase's scale, a pattern without the phase still reports a turn, fitted to noise ([theory](../theory/esds.md#a-rigid-bodys-turn-along-a-series)).
+The angle between any two patterns is twice the angle whose cosine is |q₁·q₂|, not the difference of their turns, whose axes may differ (a linear body's spin about its line, which moves no atom, counts in it); q and −q are one orientation, so never compare by component.
 A series started from a `Refinement` starts each body where that fit left it, with its ties and settings; the turn is still measured from the series' own reference pattern.
 A jump of 180°, 120°, 90° or 60° in a symmetric body may be the same body relabelled.
 A series follows a rigid body, and a torsion of one, by its name: a `prepare` hook may add, remove or reorder them, and each keeps its own pose, ties, restraints and curves.

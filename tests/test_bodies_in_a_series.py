@@ -643,7 +643,8 @@ def test_a_body_is_followed_when_its_place_moves():
     # a name no body has read as a body nothing measured, and its table refuses it
     with pytest.raises(KeyError, match="no rigid body 'c' in this series.*'a' at.*'b' at"):
         series.body_trajectory("c")
-    assert series.resolve_trajectory("phases.0.rigid_bodies.7.turn").value == []
+    with pytest.raises(KeyError, match="no rigid body 'phases.0.rigid_bodies.7'"):
+        series.resolve_trajectory("phases.0.rigid_bodies.7.turn")
     with pytest.raises(ValueError, match="no such rigid body"):
         series.to_table(paths=["phases.0.rigid_bodies.7.turn"])
 

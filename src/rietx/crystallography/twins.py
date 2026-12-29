@@ -773,7 +773,8 @@ def atom_moves(old: Structure | CoordinateSnapshot,
 
 
 def item_moves(old_keys: Sequence, new_keys: Sequence, path: Callable[[int], str], *,
-               unsure: set[str] | None = None) -> dict[str, str | None]:
+               unsure: set[str] | None = None, trailing: bool = False
+               ) -> dict[str, str | None]:
     """``{old path: new path, or None}`` for each item of a list whose path changes.
 
     For the lists whose items carry no label (:func:`entry_moves`): a dot-path
@@ -785,7 +786,8 @@ def item_moves(old_keys: Sequence, new_keys: Sequence, path: Callable[[int], str
     left out.  An item with
     no partner maps to ``None`` where another item now has its number, and is
     left out where its number names no item, so a hold on it is kept as
-    ``Refinement.edit`` keeps one (WP-1435).
+    ``Refinement.edit`` keeps one (WP-1435); ``trailing=True`` maps that one to
+    ``None`` too.
 
     ``unsure``, when given, gains the old path of each item with no partner in
     a list that also gained an item with none: the edit removed it, or changed
@@ -801,7 +803,7 @@ def item_moves(old_keys: Sequence, new_keys: Sequence, path: Callable[[int], str
         jn = partner.get(jo)
         if jn is None and unsure is not None and gained:
             unsure.add(path(jo))
-        if jn is None and jo >= len(ln):
+        if jn is None and jo >= len(ln) and not trailing:
             continue                          # its number names no item here
         if jn != jo:
             out[path(jo)] = None if jn is None else path(jn)
@@ -822,8 +824,8 @@ class EntryMoves(dict):
         self.unsure: set[str] = set()
 
 
-def body_moves(old: Structure, new: Structure, *,
-               unsure: set[str] | None = None) -> dict[str, str | None]:
+def body_moves(old: Structure, new: Structure, *, unsure: set[str] | None = None,
+               trailing: bool = False) -> dict[str, str | None]:
     """``{old path: new path, or None}`` for each rigid body, and each torsion of
     one, whose place changes.
 
@@ -833,7 +835,7 @@ def body_moves(old: Structure, new: Structure, *,
     in the *new* structure's phase numbering: read a path through
     :func:`renumber_path` first, then through :func:`renumber_entry`, which
     takes the first key it meets, so a body's torsions come ahead of it.
-    ``unsure`` is :func:`item_moves`'.
+    ``unsure`` and ``trailing`` are :func:`item_moves`'.
     """
     out: dict[str, str | None] = {}
     for io, i in _phase_pairs(coordinate_snapshot(old), coordinate_snapshot(new)):
@@ -843,9 +845,10 @@ def body_moves(old: Structure, new: Structure, *,
         for b, n in matched_labels(*names):
             for path, moved in item_moves(
                     [t.name for t in was[b].torsions], [t.name for t in now[n].torsions],
-                    f"{at(b)}.torsions.{{}}".format, unsure=unsure).items():
+                    f"{at(b)}.torsions.{{}}".format, unsure=unsure,
+                    trailing=trailing).items():
                 out[path] = None if moved is None else at(n) + moved[len(at(b)):]
-        out.update(item_moves(*names, at, unsure=unsure))
+        out.update(item_moves(*names, at, unsure=unsure, trailing=trailing))
     return out
 
 
@@ -980,7 +983,8 @@ def carry_restraints(old: Structure, new: Structure) -> CarriedRestraints:
     mutated.
     """
     atoms, unplaced = atom_moves(old, new), unplaced_atoms(old, new)
-    bodies = body_moves(old, new)
+    # a restraint is dropped with its body, the last of the list included
+    bodies = body_moves(old, new, trailing=True)
     dropped: list[str] = []
     followed: list[str] = []
     phases = list(new.phases)
@@ -1140,8 +1144,10 @@ def _carried_value(r, k: int, prior, old: Structure, phase: str, atoms, bodies,
         f"phase held at that place. This change also moves the path it names "
         f"to another, so it could mean either structure. Deleting "
         f"a restraint counts as changing every one after it, since each "
-        f"moves up a place. Make the atom change alone, which carries "
-        f"every restraint onto its atoms, and then change the restraints. "
+        f"moves up a place. Make the change to the atoms, phases or "
+        f"bodies alone, which carries every restraint onto what it named: a series' "
+        f"prepare hook leaves the restraints as they are, and any other caller then "
+        f"changes them in a second edit. "
         f"A restraint appended after the carried ones is read in the new "
         f"numbering")
 
@@ -1207,11 +1213,13 @@ def _carry_structure_restraints(old: Structure, new: Structure, atoms, bodies, u
         else:
             raise ValueError(
                 f"{r._kind} restraint {k} differs from the one the structure held "
-                f"at that place. This change also renumbers the phases or atoms "
+                f"at that place. This change also renumbers the atoms, phases or bodies "
                 f"it names, so its paths could mean either numbering. Deleting "
                 f"a row counts as changing every one after it, since each moves "
-                f"up a place. Make the phase or atom change alone, which carries "
-                f"every row onto what it named, and then change the rows. A row "
+                f"up a place. Make the change to the atoms, phases or bodies "
+                f"alone, which carries every row onto what it named: a series' "
+                f"prepare hook leaves the rows as they are, and any other caller "
+                f"then changes them in a second edit. A row "
                 f"appended after the carried ones is read in the new numbering")
     return out, moved
 

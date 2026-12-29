@@ -1984,8 +1984,8 @@ class SeriesResult(Base):
 
     def _body_points(self, name: str | None) -> tuple[Trajectory, str | None]:
         """:meth:`body_trajectory`'s points, and the bodies listed where none is
-        ``name`` (``None`` where one is, or the series has no entry), for the
-        callers that read a path another chain may lack."""
+        ``name`` (``None`` where one is, or the series has no entry), for
+        :meth:`to_table`, whose own refusal says why a curve is empty."""
         # (phase path, body name) -> the paths it held, in first-seen order
         bodies: dict[tuple[str, str], list[str]] = {}
         for e in self.entries:
@@ -2111,7 +2111,7 @@ class SeriesResult(Base):
         cannot be mistaken for one.
         """
         if _BODY_TURN_PATH.match(path):
-            return self._body_points(path.removesuffix(".turn"))[0]
+            return self.body_trajectory(path.removesuffix(".turn"))
         for prefix in self._TRAJECTORY_PREFIXES:
             if path.startswith(prefix):
                 name = path[len(prefix):]
@@ -2316,7 +2316,9 @@ class SeriesResult(Base):
         resolved: dict[str, dict[int, tuple[float, float | None]]] = {}
         with_esd: list[bool] = []
         for p in paths:
-            traj = (self.resolve_trajectory(p) if self.is_derived_path(p)
+            traj = (self._body_points(p.removesuffix(".turn"))[0]
+                    if _BODY_TURN_PATH.match(p) else
+                    self.resolve_trajectory(p) if self.is_derived_path(p)
                     else self._points(p))
             if not traj.positions and self.entries:
                 raise ValueError(_unservable(self, p))

@@ -237,8 +237,8 @@ fixed by both Jacobians of Exp at the turn, so the variance is first order and
 the same in any chart, and two patterns' fits are independent. $\theta_k$ is
 unsigned; for a linear body it is the angle between the two lines. A rotation
 refined in an earlier stage and held in the last has a turn without an esd. If
-that stage held the phase's scale, a pattern without the phase fits the turn to
-noise and still reports it, so free the scale first, or the rotation last too.
+that stage held the phase's scale, a pattern without the phase can fit the turn to
+noise and still report it, so free the scale first, or the rotation last too.
 
 An element of $G^{+}$ that swaps two atoms is used only where their occupancies
 and displacements agree to rounding in the two chains' fitted models, or where
