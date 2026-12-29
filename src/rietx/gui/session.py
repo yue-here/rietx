@@ -902,6 +902,11 @@ class GuiSession:
             # it is a summary rather than a second authority — the phases live
             # in the history like every other model fact.
             "n_phases": len(p.refinement.structure.phases),
+            # whether the project holds a series, which it then opens on
+            # (WP-2433): staged patterns, a last run, or a saved one that did
+            # not read, whose reason only the Series workflow shows
+            "has_series": bool(self._series.members or self._series_run
+                               or self._series_note),
             # what the project does, where ``doc.mode`` is the whole-fit
             # setting: "pawley" when every phase is, "mixed" when some are
             # (WP-2393)

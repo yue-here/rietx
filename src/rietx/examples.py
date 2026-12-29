@@ -96,7 +96,7 @@ DESCRIPTIONS: dict[str, str] = {
         "A series: 17 patterns of CuCr₂O₄ from 6.8 to 288.7 K in a cryostat at "
         "APS 11-BM, with CuO as the second phase. The crystal is orthorhombic "
         "when cold and becomes tetragonal near 130 K, so b and c meet as it "
-        "warms. Choose Series from the workflow menu and run it to see where. "
+        "warms. Run the series to see where. "
         "The structures are the GSAS-II tutorial's starting models. Its Uiso "
         "for oxygen is negative, so oxygen starts at a Biso of 0.3 Å² here. "
         "The first open downloads 7 MB."),

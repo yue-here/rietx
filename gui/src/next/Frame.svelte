@@ -347,8 +347,10 @@
    *  panel's width plus `extra`. A stored or dragged width wins. */
   function atomWidth(extra: { drawn: number; fitted: number } | null, at: string | null) {
     // under a maximised bottom panel the tables have no box to measure, and
-    // a report of no need would hold the next project's panel at its floor
-    if (filled) {
+    // a report of no need would hold the next project's panel at its floor.
+    // Another workflow hides them the same way (WP-2433). Parameters' effect
+    // calls this, so it reports again once either stops holding.
+    if (filled || wfSteps) {
       lastTable = null;
       return;
     }
@@ -1373,6 +1375,7 @@
   async function loadProject() {
     try {
       project = await api.project();
+      openOn(project);
       readLayout(project);
       if (project.record) return;  // a folder of runs: no model to read
       const [, free] = await Promise.all([loadResult(), freeCount()]);
@@ -1409,6 +1412,26 @@
     });
   });
 
+  /** A project opens on the workflow it holds work for: one holding a series
+   *  opens on Series (WP-2433; the maintainer, 2026-12-29: "The save series
+   *  should open on series."), as choosing Series from the menu does. The next
+   *  project without one goes back to the workflow the person was in, since
+   *  Series was the last project's and not their choice. A watched run brings
+   *  its own view, above. */
+  let beforeSeries: WorkflowId | null = null;
+  function openOn(doc: any) {
+    if (watch?.run) return;
+    if (doc?.has_series) {
+      if (wf === "series") return;
+      const from = wf;
+      chooseWorkflow("series");
+      beforeSeries = from;
+    } else if (beforeSeries) {
+      seriesMounted = false;
+      chooseWorkflow(beforeSeries);
+    }
+  }
+
   /** The start screen's two lists; an unreadable one is empty, not an error. */
   async function loadLists() {
     try {
@@ -1427,7 +1450,8 @@
    *  themselves; this resets what the frame holds for the project beside
    *  them, and reads the layout the project keeps (row 251). What it leaves
    *  is the session's on purpose: the theme, the panels' collapsed state, the
-   *  tab and workflow choices, the refine choice, the Console. */
+   *  tab and workflow choices (`openOn` says when the project's series counts
+   *  for more), the refine choice, the Console. */
   async function opened(doc: any) {
     aimAt(doc);
     awaited = true; // New project comes straight here, with no `expectOpen`
@@ -1481,6 +1505,7 @@
     stripLead = "x";
     project = doc;
     maxed = false;
+    openOn(doc);
     readLayout(doc);
     opens += 1;
     // another project's edits are not this one's to take back
@@ -1546,6 +1571,8 @@
     if (o.draft.plan) planPanel?.restoreDraft(o.draft.plan);
     if (o.draft.text) textPanel?.restoreDraft(o.draft.text);
     recoveryWriter.arm(o.path, o.draft);
+    // the edits are the model's, which only Refinement shows
+    if (wf !== "refine") chooseWorkflow("refine");
     modelTab = o.draft.params ? "params" : o.draft.interactive ? "interactive"
       : o.draft.plan ? "plan" : "text";
     say("comment", restoredText(o.draft));
@@ -2057,6 +2084,7 @@
   function chooseWorkflow(id: string) {
     maxed = false;
     wf = id as WorkflowId;
+    beforeSeries = null;
     if (wf === "series") seriesMounted = true;
     if (!sized) modelWidth = opening(wf);
     chooseStep(0);
