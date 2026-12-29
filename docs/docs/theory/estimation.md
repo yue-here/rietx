@@ -273,8 +273,8 @@ rule of the interior methods {cite}`coleman1996,nocedal2006`. Those methods go
 almost to the face, because their residual is smooth there. Here the
 tangent of the square root predicts the width after a step that halves the slack
 to within 6 %, and after one that goes 99.5 % of the way it is 7 times off. An answer that
-pressed a row says so. Per-stage counts of the held steps are recorded, and a
-`CONSTRAINT_ACTIVE` diagnostic names the block in the answer-producing stage.
+sits on a row says so. Per-stage counts of the held steps are recorded, and a
+`CONSTRAINT_ACTIVE` diagnostic names the block where the last stage's answer is on it.
 It is the one signal that a declared constraint was active.
 
 Speed was measured with `examples/bench_solver.py` on four acceptance
