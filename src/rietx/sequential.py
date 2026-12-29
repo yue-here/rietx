@@ -3043,7 +3043,10 @@ class SequentialRefinement:
                     carried,
                     [r.model_copy(update={"path": own.get(r.path, r.path)})
                      for r in entry.magnetic])
-                pending_floor = [to_series.get(p, p) for p in floored_own]
+                # a narrow ``carry`` that leaves the modulus out hands on no
+                # floor: the next pattern starts it at the declared value
+                pending_floor = [q for q in (to_series.get(p, p) for p in floored_own)
+                                 if _carried(q, self.carry)]
                 previous = (carried, models[k][1])
                 previous_split = getattr(best_ref, "_answer_split", None)
                 # the register, never ``StageResult.tied``: a kept Le Bail

@@ -1335,6 +1335,20 @@ def test_a_chain_started_above_the_transition_finds_the_moment_below_it():
     assert below.floored == ["phases.0.atoms.Mn.moment.dof0"]
 
 
+def test_a_carry_without_the_modulus_records_no_floor():
+    """Each pattern then starts the modulus at the declared 4.5 μ_B, so neither
+    the entry nor the series' hold may say it began at the floor."""
+    hot = simulate(0.0, 4411, scale=6.0, background=300.0)
+    series = rx.refine_sequential(
+        [hot] * 3, Structure(phases=[mnf2(4.5)]), neutron(), plan=moment_plan(),
+        x=[80.0, 81.0, 82.0], x_label="T (K)",
+        carry=("phases.*.scale", "phases.*.cell.*"))
+    assert [e.moment().supported for e in series.entries] == [False] * 3
+    assert [e.floored for e in series.entries] == [[]] * 3
+    hold, = [d for d in series.diagnostics if d.code == "SEQUENTIAL_MOMENT_HOLD"]
+    assert "reseeded" not in hold.message
+
+
 def test_an_unsupported_pattern_reseeds_its_successor_to_the_floor():
     """The hold along the series, measured on the chain that exercises it.
 
