@@ -65,7 +65,7 @@ The other rows are questions about a single-crystal experiment, so answer them w
 
 The list comes from checkCIF reports of 2026-10-09 on two refinement CIFs: fluorapatite, and Na<sub>2</sub>Ca<sub>3</sub>Al<sub>2</sub>F<sub>14</sub> with CaF<sub>2</sub>.
 The two blocks that hold a pattern drew only the first two rows at level A.
-The CaF<sub>2</sub> block holds no pattern and drew 11 level-A alerts, of which we recorded the eight in the other rows.
+The CaF<sub>2</sub> block holds no pattern and drew 11 level-A alerts. The record names eight of them, the ones in the other rows.
 No block drew a level-B alert.
 checkCIF changes, so your own report may differ.
 
