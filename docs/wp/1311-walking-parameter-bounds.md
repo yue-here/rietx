@@ -254,7 +254,7 @@ The shipping PR carries `Closes #150`, `Closes #102` (#106 closes with
 
 ## Handover log
 
-### 2026-12-29 (trials) — a Le Bail or Pawley fit no longer warns of a B it never read (ghostshift runner, branch `night-1228-trials`)
+### 2026-12-29 (trials) — a Le Bail or Pawley fit no longer warns of a B it never read (ghostshift runner, branch `night-1228-trials`, draft PR #2703)
 
 `BISO_NEGATIVE`, `BISO_UNUSUALLY_LARGE` and `ADP_NOT_POSITIVE_DEFINITE` read the atoms of every phase. In a Le Bail or
 Pawley fit the intensities come from the data, so a B of −2 or 40 Å² on NaCl changed no point of the curve and was reported

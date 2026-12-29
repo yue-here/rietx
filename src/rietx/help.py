@@ -1208,7 +1208,8 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "bound of 1e-6 keeps r off it, and there is no default upper bound. "
             "In a cubic phase the fit does not feel a small step away from r = 1, "
             "so a refinement that starts there stays there. Start r at the "
-            "`march_coefficient` that the report's `texture` gives for the axis."
+            "`march_coefficient` that the report's `texture` gives for the axis, or, "
+            "where it gives none, fit once from below 1 and once from above it."
         ),
         unit=None, default="1.0",
         typical="0.6-1.4; a value outside 0.5-2 describes a texture few powder "
@@ -2819,8 +2820,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "the parameters in one stage, hold the ones you know independently, or widen "
             "the fitted range, and refit for their esds. Esds of other parameters are "
             "unaffected. In a polar space group the parameters can be the coordinates "
-            "along the polar axis, whose origin no data fix. The warning then says so, "
-            "and the remedy is to hold one coordinate with `Phase.floating_origin`."
+            "along the polar axis, whose origin no data fix. The warning then says so. "
+            "Fix the origin with `Phase.floating_origin`: `\"hold\"` holds one "
+            "coordinate and `\"centroid\"` restrains the centroid of the sites."
         ),
     ),
     "COVARIANCE_UNAVAILABLE": HelpEntry(
@@ -3048,9 +3050,14 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "so it is large, and neither value is a measurement on its own. Where the data "
             "do not move their difference at all, neither has an esd. Fix one at an independently known value and refine "
             "the other. A wider range or a second "
-            "pattern can separate them. Two pairs are "
+            "pattern can separate them. A finding that names one parameter is a "
+            "March-Dollase r standing at 1 in a cubic phase. The pattern does not "
+            "change with r there to first order, so the fit cannot move it. Start r at "
+            "the `march_coefficient` the report's `texture` gives for its axis, or fit "
+            "once from below 1 and once from above it. Two pairs are "
             "exceptions. No data fix the origin along a polar axis, so for two "
-            "coordinates there hold one with `Phase.floating_origin`. For the two "
+            "coordinates there set `Phase.floating_origin`: `\"hold\"` holds one and "
+            "`\"centroid\"` restrains the centroid of the sites. For the two "
             "axial-divergence ratios, swapping them gives the same pattern, so no data say which is "
             "which. Fix `axial_hl` at half the slit's height over the goniometer radius, "
             "or tie the two. A pair started at one value also stays there, so refit "

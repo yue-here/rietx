@@ -994,12 +994,13 @@ def _pmm2(origin=None):
                _atom("O", "O", 0.5, 0.0, 0.8)])
 
 
-def test_the_advice_on_an_undeclared_polar_origin_names_the_hold(zincite_fits,
-                                                                 zincite_data):
+def test_the_advice_on_an_undeclared_polar_origin_names_both_ways(zincite_fits,
+                                                                  zincite_data):
     """COD 4001054 (P m n 2₁, 20 free z): the fit gave every z no esd and
     advised a wider range, which cannot fix an origin.  The pair
     (``FLAT_DIRECTION``), the set (``COVARIANCE_DIRECTION_DISCARDED``) and a
-    joint fit each name the origin and the hold that fixes it."""
+    joint fit each name the origin and both values of the field that fixes
+    it, and no verb a joint fit lacks."""
     def says(result, code):
         found = [d for d in result.diagnostics if d.code == code]
         assert len(found) == 1, [d.code for d in result.diagnostics]
@@ -1007,7 +1008,7 @@ def test_the_advice_on_an_undeclared_polar_origin_names_the_hold(zincite_fits,
 
     pair = says(zincite_fits["lm", None][1], "FLAT_DIRECTION")
     assert "Phase 0 (P 63 m c) has a floating origin along [0, 0, 1]" in pair
-    assert "hold_floating_origin()" in pair and "independently" not in pair
+    assert "'hold'" in pair and "'centroid'" in pair and "independently" not in pair
 
     truth = rx.Refinement(rx.Structure(phases=[_pmm2()]),
                           _zincite_instrument(), history=False)
@@ -1023,12 +1024,13 @@ def test_the_advice_on_an_undeclared_polar_origin_names_the_hold(zincite_fits,
     for result in (alone, joint):
         text = says(result, "COVARIANCE_DIRECTION_DISCARDED")
         assert "Phase 0 (P m m 2) has a floating origin along [0, 0, 1]" in text
-        assert "floating_origin = 'hold'" in text
-    # and doing as it says removes the finding
-    ref = rx.Refinement(rx.Structure(phases=[_pmm2()]), ins, history=False)
-    ref.hold_floating_origin()
-    held = ref.fit(data, plan=PLAN, telemetry=False)
-    assert "COVARIANCE_DIRECTION_DISCARDED" not in {d.code for d in held.diagnostics}
+        assert "'hold'" in text and "'centroid'" in text
+        assert "hold_floating_origin" not in text
+    # and doing as it says removes the finding, either way
+    for origin in ("hold", "centroid"):
+        ref = rx.Refinement(rx.Structure(phases=[_pmm2(origin)]), ins, history=False)
+        held = ref.fit(data, plan=PLAN, telemetry=False)
+        assert "COVARIANCE_DIRECTION_DISCARDED" not in {d.code for d in held.diagnostics}
 
 
 def test_an_origin_is_named_only_where_the_free_columns_walk_it():

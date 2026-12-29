@@ -13134,12 +13134,25 @@ def _bound_message(finding) -> str:
 
 
 #: What to do about an origin a finding's ``detail`` names
-#: (``staged.name_floating_origins``).  The field works in a joint fit too,
-#: which has no such verb.
-_HOLD_ORIGIN = (
-    " Set Phase.floating_origin = 'hold' and refit. "
-    "Refinement.hold_floating_origin() sets it on every such phase. One "
-    "coordinate is then held, and the others are read relative to it.")
+#: (``staged.name_floating_origins``).  Practice is split between the two values
+#: (``docs/practice.md`` § A floating origin along a polar axis), so it names
+#: both and picks neither.  It names the field alone, which works in a joint fit
+#: too; ``Refinement.hold_floating_origin`` is on no joint fit.
+_FIX_ORIGIN = (
+    " Set Phase.floating_origin and refit: 'hold' holds one coordinate, and the "
+    "others are read relative to it; 'centroid' restrains the weighted centroid "
+    "of the sites, and every coordinate keeps an esd.")
+
+
+#: ``FLAT_DIRECTION``'s advice for a March coefficient standing on r = 1 in a
+#: cubic phase (``staged.check_march_flat``).  The report scores the axes at
+#: their best r, so its candidate is a start; it lists no r where the score was
+#: still rising at an end of its range, and no axis far behind the leader.
+_MARCH_START = (
+    "Start r at the march_coefficient of its axis in report().texture and "
+    "refit. Where the report gives none for that axis, refit from a start below "
+    "1 and from one above it, and compare the two fits. Fix r at 1 if the "
+    "specimen has no texture.")
 
 
 def _flat_suggestion(paths: Sequence[str]) -> str:
@@ -13303,7 +13316,8 @@ def _guard_diagnostics(guard) -> list[Diagnostic]:
             level="warning", code="FLAT_DIRECTION",
             where=list(finding.paths), value=finding.value,
             message=f"Flat direction: {finding}.",
-            suggestion=(finding.detail + _HOLD_ORIGIN if finding.detail
+            suggestion=(_MARCH_START if len(finding.paths) == 1
+                        else finding.detail + _FIX_ORIGIN if finding.detail
                         else _flat_suggestion(finding.paths)),
         ))
     for finding in guard.discarded_directions:
@@ -13311,7 +13325,7 @@ def _guard_diagnostics(guard) -> list[Diagnostic]:
             level="warning", code="COVARIANCE_DIRECTION_DISCARDED",
             where=list(finding.paths), value=finding.value,
             message=f"{finding.message}, so these parameters have no esd.",
-            suggestion=(finding.detail + _HOLD_ORIGIN
+            suggestion=(finding.detail + _FIX_ORIGIN
                         + " If a parameter still has no esd, free fewer in "
                           "one stage, hold the ones known independently, or "
                           "widen the fitted range."
