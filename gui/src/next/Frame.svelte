@@ -904,8 +904,9 @@
     headWas = { ...headWas, head: at };
   }
   edits.onnode = (node) => {
-    // an Apply and a run are one step each, read when they end
-    if (applying || refining || busy || headWas?.path !== project?.path || headWas?.head === node) return;
+    // an Apply and a run are one step each, read when they end. One still
+    // waiting for this edit has not begun, and the edit is a step of its own
+    if (writing || busy || headWas?.path !== project?.path || headWas?.head === node) return;
     headTo.push(node);
     headAt(node);
   };
@@ -946,7 +947,13 @@
     }
     if (from !== node) {
       if (headWas?.head === node) undoHistory.markJump(node);
-      else jumpTo = node;
+      else {
+        // recorded here: a node still in `headTo`, whose frame never came,
+        // would have the page's own head read as a step already known
+        jumpTo = node;
+        headTo.push(node);
+        headAt(node);
+      }
     }
     return structureMoved();
   }
@@ -971,6 +978,8 @@
   let givenUp = 0;
   /** An Apply in flight (`applyPending`). */
   let applying = $state(false);
+  /** It has had its turn and is writing its nodes. */
+  let writing = false;
 
   /** Check `node` out as ⌘Z's or ⇧⌘Z's step: the Console shows the call,
    *  and the head's move is this step's, never a new one. The range and the
@@ -1668,8 +1677,18 @@
     if (!touched) return true;
     if (busy || invalid) return false;
     applying = true;
-    applyRun = edits.turn(() => applyAll().finally(() => (applying = false)));
+    applyRun = edits.turn(() => asOneStep(applyAll).finally(() => (applying = false)));
     return applyRun;
+  }
+
+  /** Run an Apply's requests, whose nodes are one step for ⌘Z. */
+  async function asOneStep(work: () => Promise<boolean>): Promise<boolean> {
+    writing = true;
+    try {
+      return await work();
+    } finally {
+      writing = false;
+    }
   }
 
   /** The Parameters edits, then the slider values, so a slider wins a path
@@ -1751,8 +1770,8 @@
     const path = project.path;
     try {
       while (applying) if (!(await applyRun)) return;
-      if (!(await applyText())) return;
-      if (pendingTouched + sliderTouched && !(await applyValues())) return;
+      if (!(await asOneStep(async () => await applyText()
+          && (!(pendingTouched + sliderTouched) || await applyValues())))) return;
       if (!edits.idle) await edits.settled();
       if (leftFor(path)) return;
       await startRun({ kind: "stage", stage }, echo, stageScript(stage));
