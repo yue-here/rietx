@@ -105,7 +105,7 @@ Linux falls, both quoted with venv and platform in the handover.
   every case. It now runs there too. One newer test also took 8 to 9 GB by
   itself. It now takes 3.2 GB and checks the same columns to the same bar.
   A jax case on Windows takes about a sixth longer for the cleanup. The WP
-  stays closed. PR #PRNUM.
+  stays closed. PR #2695.
 
   *Done.* `_release_jax_memory` stands down only where neither `malloc_trim`
   nor Windows is found, and calls the trim only where it exists. On glibc the
