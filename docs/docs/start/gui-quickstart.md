@@ -225,6 +225,10 @@ four rows:
    project starts from the pattern alone, which is the right start when the
    cell is what you are looking for. See
    [Peaks and indexing](../reference/gui-workflows.md#peaks-and-indexing).
+   Each phase's name is in a box you can type in. It starts from the name the
+   CIF gives the phase, and a second `CuO` becomes `CuO 2`. Two phases cannot
+   share a name, because the tick marks, the report and a series find a phase
+   by it.
    Where a CIF left something out or needed a correction, a line under its phase
    says so: `b: missing cell parameter taken from the space group`.
    `How the file was read` under it gives the value and the reason. The Report
@@ -234,10 +238,16 @@ four rows:
    `assumed`. `Change…` opens the form. Its `Radiation` list names the
    tube, commonest first. A capillary's list also has `Custom wavelength`, for a
    synchrotron or any other source, and you type the value in Å. The form starts
-   there unless the file's header names an anode. An instrument profile that
-   needed a correction says so as a CIF does.
+   there unless the file's header names an anode.
+   `Load an instrument profile…` in the form takes a file rietx saved
+   (`.json`), a GSAS `.prm`, such as the one 11-BM sends with its data, or a
+   GSAS-II `.instprm`. A GSAS file states no geometry, so the row says so and
+   asks for it. A file that needed a correction says so as a CIF does.
 4. `Project`. The name and the folder the `.rex` directory goes in. Both follow
    the data file until you type in them.
+
+A file that does not load says so in its own row: what the file is, and what to
+do. `Details` under it holds the reader's own words.
 
 The dialog asks for no intensity mode and no plan. A typed cell has no atoms,
 so a project with one is Pawley and every other project is Rietveld. The
