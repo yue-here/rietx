@@ -30,10 +30,10 @@ from rietx.optimize.statistics import (
     _reflection_peaks,
     one_parameter_gains,
     one_parameter_shifts,
-    structure_r_factors,
+    primary_line_measured,
 )
 from rietx.params.vector import ParameterTable
-from rietx.refine import _exchangeability_lines, _tick_rows
+from rietx.refine import _exchangeability_lines, _phase_agreement, _tick_rows
 from rietx.report.fit_range import _Reflection, describe_outside
 from rietx.report.layer0 import _nearest, _nearest_reflection
 from rietx.report.localisation import _position_groups
@@ -316,12 +316,29 @@ def test_the_summary_lists_equal_exchanges_in_table_order():
     assert [line.split()[0] for line in lines[1:]] == [f"B{k}.biso" for k in range(5)]
 
 
-def test_a_reflection_the_atoms_cancel_in_is_not_counted_by_its_rounding():
-    for rounding in (0.0, 3e-33, 6e-34):
-        i_obs = np.array([9.0, 4.0, rounding])
-        i_calc = np.array([8.0, 4.0, rounding])
-        r_b, r_f, n = structure_r_factors(i_obs, i_calc, np.ones(3))
-        assert n == 2 and r_b == 1.0 / 13.0 and r_f == pytest.approx((3 - 8**0.5) / 5)
+def test_a_reflection_the_atoms_cancel_in_is_counted_like_any_other():
+    """Two like atoms ½ ½ ½ apart: h + k + l odd cancels to 0 or to a rounding,
+    and 36, 21, 27 or none of 423 lines went uncounted for the four nudges."""
+    structure = make_lab6()
+    phase = structure.phases[0]
+    pair = [phase.atoms[0].model_copy(deep=True) for _ in range(2)]
+    pair[0].label, pair[1].label = "La1", "La2"
+    phase.atoms = pair
+    phase.space_group = "P -1"
+    ins = rx.Instrument.debye_scherrer(wavelength=0.7107)
+    tt = np.arange(8.0, 60.0, 0.02)
+    data = PatternData(two_theta=tt.tolist(), intensity=np.full_like(tt, 50.0).tolist())
+    counts = set()
+    for nudge in (0.0, 1e-16, 3e-9, 1e-7):
+        for k, atom in enumerate(phase.atoms):
+            atom.x.value = atom.y.value = atom.z.value = 0.2 + k * (0.5 + nudge)
+        model = compile_model(structure, ins, data, mode="rietveld")
+        table = ParameterTable(structure, ins)
+        values = table.decode(table.x0())
+        [row] = _phase_agreement(model, values, structure)
+        counts.add((row.n_reflections, int(primary_line_measured(model, values, 0).sum())))
+    [(n, measured)] = counts
+    assert n == measured
 
 
 def test_an_angle_symmetry_fixes_has_no_esd():

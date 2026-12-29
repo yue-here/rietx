@@ -1801,9 +1801,7 @@ def structure_r_factors(i_obs: np.ndarray, i_calc: np.ndarray,
 
     Reflections whose intensity could not be partitioned arrive as NaN and are
     dropped, and so are those :func:`primary_line_measured` leaves out: a
-    reflection the fitted channels hold only a tail of.  So is a reflection
-    calculated under machine epsilon of the strongest, which has no intensity
-    but its rounding.  ``n`` reports how many
+    reflection the fitted channels hold only a tail of.  ``n`` reports how many
     were summed.  Both values are ``None`` when
     no reflection survives or the denominator is zero — a fit with no
     scattering power to compare, not a perfect one.
@@ -1812,10 +1810,6 @@ def structure_r_factors(i_obs: np.ndarray, i_calc: np.ndarray,
     i_calc = np.asarray(i_calc, dtype=np.float64)
     mult = np.asarray(multiplicity, dtype=np.float64)
     keep = np.isfinite(i_obs) & np.isfinite(i_calc) & (mult > 0)
-    if np.any(keep):
-        # a reflection the atoms cancel in computes to 0 or to 1e-33 of the
-        # strongest, and only the second counted (WP-2018)
-        keep &= i_calc >= np.finfo(np.float64).eps * float(i_calc[keep].max())
     if not np.any(keep):
         return None, None, 0
     io, ic, m = i_obs[keep], i_calc[keep], mult[keep]

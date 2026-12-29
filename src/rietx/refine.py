@@ -15649,6 +15649,13 @@ def _phase_agreement(model: CompiledModel, values: dict[str, float],
         # (WP-2005, 2026-12-25), since a blank would take a number from its
         # reader; here it would only add noise to a sum
         measured = primary_line_measured(model, values, ip)
+        if np.isfinite(i_calc).any():
+            # a line the atoms cancel in has no share to partition only where
+            # it computes to exactly 0, and not at 1e-33 or, with a moment
+            # converged to 1e-7, at 1e-14 of the strongest.  All are measured
+            # lines of no intensity and add nothing to either sum (WP-2018)
+            empty = np.isnan(i_calc)
+            i_obs, i_calc = np.where(empty, 0.0, i_obs), np.where(empty, 0.0, i_calc)
         r_b, r_f, n = structure_r_factors(
             np.where(measured, i_obs, np.nan), i_calc,
             model.phases[ip].reflections.multiplicity)
