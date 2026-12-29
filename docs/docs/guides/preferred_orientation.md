@@ -95,13 +95,12 @@ Refine the closest candidates in turn:
 None       r none       Rwp 0.272  Biso(Mg) 19.6(13)
 ```
 
-In a cubic phase, also set the start: `rx.PreferredOrientation(axis=c.axis, r=rx.Parameter(value=c.march_coefficient))`, with `c` the candidate you chose.
+In a cubic phase, also set the start, and fit once from each side of 1.
+For the first fit use `rx.PreferredOrientation(axis=c.axis, r=rx.Parameter(value=c.march_coefficient))`, with `c` the candidate you chose, unless its `march_coefficient` is `None`.
 There the calculated pattern [does not change to first order at r = 1](../theory/corrections.md#preferred-orientation-march-dollase), so a fit that starts at the default 1 stays at 1.
 It says so with [`FLAT_DIRECTION`](../reference/diagnostics-refinement.md#flat_direction) and gives r no esd.
-A second minimum can lie on the other side of 1.
-The report scores r on both sides and gives the better one.
-The closer r is to 1, the more alike the two sides are, and a weak texture does not tell them apart.
-Where `march_coefficient` is `None`, fit once from below 1 and once from above it, and compare the two.
+A second minimum can lie on the other side of 1, and the closer r is to 1, the more alike the two are.
+Where the two fits are about as good, the data do not fix r's side.
 
 `axis` takes the hkl of the planes whose normal is the axis.
 In a hexagonal cell the needle direction [0 0 1] and the normal of (0 0 1) coincide.

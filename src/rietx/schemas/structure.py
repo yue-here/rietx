@@ -338,9 +338,9 @@ class PreferredOrientation(_InheritsDeclaredDefaults):
     **In a cubic phase, start r away from 1.**  The orbit mean of cos²α is 1/3
     there for every axis, so P is stationary at r = 1 and a solve that starts
     on it stays on it, and says so (``FLAT_DIRECTION``).  A minimum can lie on
-    each side.  The report's ``TextureCandidate.march_coefficient`` for the axis
-    starts r on the side that scores better; where it is ``None``, fit from a
-    start on each side.
+    each side, so fit from a start on each, the first of them the report's
+    ``TextureCandidate.march_coefficient`` for the axis where it is not
+    ``None``.  Where the two fits are about as good, the data do not fix r's side.
 
     **The floor is :data:`MARCH_R_MIN`, not 0** (WP-1028 §(e)).  The March
     factor divides by r, so at r = 0 the residual becomes inf/NaN, nothing

@@ -132,7 +132,7 @@ analysis identifies the correct axis.
   diagnostic. Simulated NaCl, axis (1 1 1), made at r = 1.8: GoF 1.89 from 1, 1.03 and r 1.8007(52) from 1.1, and 1.64 in the
   other basin from 0.9. The report's `march_coefficient` started r in the right basin for r = 0.6, 0.8, 1.3 and
   1.8. On COD 2300380's calculated curve r goes from 1 to 1.54 and Rwp from 0.081 to 0.053. A test pins both halves.
-  *Not done:* a stage that takes that start itself. It would change a plan's default, so it is a question for the maintainer.
+  *Not done:* a stage that takes that start itself (settled in the second round below).
 - **2026-12-29 (second round)** — the fit says that r cannot move (same runner and branch, draft PR #2703).
   In a cubic phase with r at 1, `FLAT_DIRECTION` names r alone, its esd is `None`, and the advice gives the start.
   It was 1.0000 with an esd near 1e13 and no finding.
@@ -154,3 +154,10 @@ analysis identifies the correct axis.
 
   On the untextured specimen r moved by 0.07 at most and 2.5 of its esds at most, and Rwp by 0.002 percentage points.
   A wrong side is a tie the data cannot break: near r = 1 the pattern depends on (r − 1)² alone.
+
+  *No stage takes the start by itself. Settled by Claude after a blind check, on the table above.* For a mild texture the
+  data do not tell the two sides apart: iron was right in 7 of 12, and one specimen made at 0.8 was fitted at 1.36(5). That is
+  Rule 1's second kind, so the package ranks and the caller picks. The checker first picked the automatic start and
+  withdrew it on these numbers. The strongest argument against: at a strong texture the start was right in 24 of 24, and a caller
+  who ignores the message keeps an NaCl fraction 5 to 13 wt % off. The advice therefore asks for a fit from *each* side of 1, with the report's
+  `march_coefficient` as the first start, since one start alone passes on the same wrong side.

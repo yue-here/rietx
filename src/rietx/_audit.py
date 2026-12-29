@@ -1754,8 +1754,8 @@ ROWS: tuple[Row, ...] = (
         response="warning",
         responds=("quote none of these values, whether a cell, a width or a scale: the data fix only "
                   "combinations of them; hold one at an independently known value and refit. "
-                  "For a lone March r on 1 in a cubic phase, refit from a start away from 1, or "
-                  "fix it at 1"),
+                  "For a lone March r on 1 in a cubic phase, refit from a start on each side of 1 and "
+                  "compare, or fix it at 1"),
         evidence=("arithmetic: fires at |rho| >= staged.FLAT_DIRECTION_RHO, 1 - 5e-4, the "
                   "half-width of rho's three-decimal print (tier 1), so it claims only "
                   "'1.000 as printed'; read off the answer's covariance alone since WP-2004 "
@@ -17319,8 +17319,9 @@ ROWS: tuple[Row, ...] = (
                   "Phase.floating_origin and picks neither, since practice is split: GSAS-II's "
                   "help and RIETAN-FP's manual hold one coordinate; Flack & Schwarzenbach (1988) "
                   "restrain a centroid, and SHELXL generates restraints and says to fix no atom "
-                  "(docs/practice.md); for a March r on 1 in a cubic phase it names the report's "
-                  "start, a start on each side, and fixing r at 1, and picks none; "
+                  "(docs/practice.md); for a March r on 1 in a cubic phase it names a fit from each "
+                  "side (the report's r may start one) and fixing r at 1, and picks none, since "
+                  "at a mild texture the data do not tell the sides apart (WP-0307); "
                   "staging them apart went (WP-2004), since the finding is the answer's, where both are free. For the axial pair it names holding H/L or the tie instead: "
                   "the FCJ weight is symmetric in the two, so staging cannot say which is which. A pair "
                   "started equal stays equal (#2229: truth 0.05 and 0.01 from 0.03 and 0.03 ends "

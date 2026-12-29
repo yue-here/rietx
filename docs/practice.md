@@ -635,8 +635,8 @@ least-squares step from r = 1 is zero. The question: what does a program do abou
 | FullProf (manual), checked (text search) | the user writes `Pref1`; 1 is stated as no preferred orientation | nothing found |
 
 None of the three programs read moves the start or warns by name. RIETAN-FP, BGMN, MAUD and EasyDiffraction were
-not checked. rietx keeps the start and says that r cannot move (`FLAT_DIRECTION`), with the report's best-fit r as
-the start to give.
+not checked. rietx keeps the start and says that r cannot move (`FLAT_DIRECTION`), and advises
+one fit from each side of 1.
 
 ## What a program says when the atoms absorb a texture
 

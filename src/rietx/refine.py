@@ -13150,10 +13150,10 @@ _FIX_ORIGIN = (
 #: their best r, so its candidate is a start; it lists no r where the score was
 #: still rising at an end of its range, and no axis far behind the leader.
 _MARCH_START = (
-    "Start r at the march_coefficient that report().texture gives for its axis, "
-    "or for a symmetry-equivalent one, and refit. Where it gives none, refit from a start below "
-    "1 and from one above it, and compare the two fits. Fix r at 1 if the "
-    "specimen has no texture.")
+    "Refit from a start on each side of 1 and compare the two fits. The first can "
+    "be the march_coefficient that report().texture gives for its axis or a "
+    "symmetry-equivalent one. Where they are about as good, the data do not fix "
+    "r's side. Fix r at 1 if the specimen has no texture.")
 
 
 def _flat_suggestion(paths: Sequence[str]) -> str:
