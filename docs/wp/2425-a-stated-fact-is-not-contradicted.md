@@ -30,6 +30,21 @@ with Al Biso 0.30 and O 0.35 Å². The plan was `mccusker_structural`.
 `docs/wp/1047-vendor-pattern-formats.md` § Non-goals fences seeding the polarisation from vendor
 metadata. Nothing here seeds a fit. The import wizard fills in a form the person sees.
 
+### Inherited
+
+- **2026-12-28, from WP-2427** (it writes the field descriptions, and fixes nothing it finds). Four places where a result or
+  a call contradicts what the caller stated, or says a value nobody measured. Each was run on Windows, on synthetic
+  data. The entries in `schemas/results.py` and `schemas/structure.py` describe today's behaviour, so change them with the code.
+  - `BondRestraint`, `TetherRestraint`, `AntiBumpRestraint` and `AngleRestraint` drop a `translation` given with no
+    `op_index`, and say nothing. NaCl's Na-Cl bond with `translation=(1, 0, 0)` was restrained at 2.821 Å, the nearest
+    image. With `op_index=0` as well it is 9.354 Å. `PlanarityRestraint` and `TorsionRestraint` refuse the same input.
+  - A plate in transmission with no thickness known gets `AbsorptionCorrection.intensity_fraction_of_optimal` = 0.0.
+    That reads as "this plate gives no intensity", and `None` is the honest value.
+  - Where that plate's µt cannot be estimated, `ABSORPTION_ESTIMATE_UNAVAILABLE` says the pattern was fitted with no
+    absorption correction. The factor for the plate's tilt, sec θ, is still applied.
+  - `rietx.replay` of a fit whose µR rietx estimated returns `mu_r_source` = `given`. The step's instrument already
+    holds the number, and `refine.py` passes the source on only for an estimate that failed.
+
 ## Tasks
 
 - [x] `POLARIZATION_DEFAULT_CONTRADICTED`: K held at 0.99 or 0.5 against the wavelength,
@@ -86,6 +101,6 @@ maintainer's.
   Newly firing on the repository's own files: `PATTERN_FIXED_INCIDENCE` on `rigaku_powder.rasx`
   (ω fixed at 10°) and on `panalytical_mesh.xrdml`. The LaB6 printout is unchanged.
   - *Gap:* the wizard's capillary form takes one wavelength and no anode, so a tube capillary's
-    doublet cannot be proposed there.
+    doublet cannot be proposed there. *Closed 2026-12-28 by WP-2369 (PR #2678).*
   - *Gap:* no real `.ras`, `.brml` or `.raw` that states a monochromator after the specimen is
     held, so those readers say nothing of one.

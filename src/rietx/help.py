@@ -2753,6 +2753,27 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "Fe3+17 is Fe3+, and C1A is C."
         ),
     ),
+    "CIF_SPECIES_NOT_IN_FORMULA": HelpEntry(
+        title="Element not in the file's chemical formula",
+        description=(
+            "The file has no element column, so each element was read off its atom label. "
+            "The file's chemical formula does not have the elements named here. A "
+            "label can also spell another element: the hydrogen of an OH group "
+            "labelled Ho1 reads as holmium. The atom keeps the element that was read, and "
+            "the calculated intensities use it. A minor element that the formula "
+            "leaves out gives the same message, and then the element is right."
+        ),
+    ),
+    "CIF_SPECIES_UNREAD": HelpEntry(
+        title="No element read for the atom",
+        description=(
+            "The file gives no element that the scattering tables know for these atoms. "
+            "Most often it has no element column, and the label is a name such as Ow1 or "
+            "Wat1 for water, or M1 for a metal site. The label is kept as the species, and "
+            "a pattern cannot be calculated until each atom has an element. A site that "
+            "two elements share needs one atom for each."
+        ),
+    ),
     "COMPARISON_UNCONVERGED": HelpEntry(
         title="A comparison rests on a fit short of its optimum",
         description=(
@@ -3013,10 +3034,11 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         ),
     ),
     "FLAT_DIRECTION": HelpEntry(
-        title="Two parameters the data cannot separate",
+        title="Parameters the data cannot separate",
         description=(
             "Two parameters are correlated so completely that the data measure only one "
-            "combination of them. This is a statement about the rank of the problem and "
+            "combination of them. A finding that names more than two joins every pair that "
+            "shares a parameter. This is a statement about the rank of the problem and "
             "not about a strong correlation. Each esd already includes the correlation, "
             "so it is large, and neither value is a measurement on its own. Where the data "
             "do not move their difference at all, neither has an esd. Fix one at an independently known value and refine "
@@ -3343,7 +3365,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "K is the fraction of the beam polarised perpendicular to the diffraction "
             "plane. The pattern cannot fix it, so rietx supplies one: 0.5 for an "
-            "unpolarised tube beam, and 0.99, a synchrotron's, for a typed wavelength. "
+            "unpolarised tube beam, and 0.99, a synchrotron's, for a custom wavelength. "
             "This fit held one of the two, and something you or the file said disagrees. "
             "Either the wavelength is a tube's and K was 0.99, or a monochromator "
             "crystal is in the beam and K was 0.5. A Kα1 line alone counts as the "
@@ -3391,10 +3413,11 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         title="The setting is stated in the operators",
         description=(
             "GSAS-II and rietx read a bare symbol with two origin choices in opposite "
-            "ways. GSAS-II takes choice 2 and rietx takes choice 1. The CIF therefore "
-            "states the setting three times: a bare symbol for GSAS-II, a full symbol "
-            "for rietx, and the symmetry operators. Both programs can check the "
-            "operators. Each program reads the tag it understands."
+            "ways. GSAS-II takes choice 2 and rietx takes choice 1. The CIF states the "
+            "bare symbol, because GSAS-II cannot rely on a suffix, and the symmetry "
+            "operators. Both programs check the symbol against the operators. rietx reads "
+            "the phase back in the setting they state. GSAS-II moves an origin 1 phase "
+            "to origin 2, so its coordinates there differ from the ones in rietx."
         ),
     ),
     "GSAS2_CIF_SPECIES_WRITTEN_NEUTRAL": HelpEntry(
@@ -3836,12 +3859,16 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         ),
     ),
     "HIGH_CORRELATION": HelpEntry(
-        title="Two parameters are strongly correlated",
+        title="Parameters are strongly correlated",
         description=(
             "Two refined parameters are strongly correlated, so the data constrain their "
             "combination better than either one alone. Each esd is larger than it would "
             "be if the other were known, and already includes that. The two are not "
-            "independent measurements. The finding asks for nothing."
+            "independent measurements. A finding that names more than two joins every pair "
+            "that shares a parameter, and gives the lowest and highest |ρ| between any two "
+            "of them. identifiability.correlation.rho(a, b) on the result gives any one pair's, "
+            "or None where one of the two has no esd. "
+            "The finding asks for nothing."
         ),
     ),
     "HISTORY_ATOM_REFERENCES_KEPT": HelpEntry(
@@ -4953,7 +4980,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "the channel width: it says nothing usable, its y unit is a count divided "
             "by something other than the channel width (`Counts per microAmp.hour`), "
             "or, in a NeXus/HDF5 file, the signal's unit and the axis's "
-            "`@distribution` flag disagree, and the message quotes both. The two differ by the width W(T), which grows with the "
+            "`@distribution` flag disagree, and the message quotes both. The two differ by the channel width W(T), which grows with the "
             "flight time on most banks. That is a slope across the bank, not a scale, "
             "and a displacement parameter pays for it if it is wrong. Set "
             "`pattern.intensity_basis` by hand from how the bank was reduced: "
@@ -6093,6 +6120,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "component is held from then on, and a new `Refinement` refuses it. "
             "Restating the site as one atom gives it the tensor the position allows, "
             "with a warning that names both. "
+            "An atom a rigid body places can end there with the body's origin off the "
+            "position. The body keeps the freedoms it was fitted with, and a new "
+            "`Refinement` refuses it (`RIGID_BODY_NOT_INVARIANT`). "
             "The message gives the atoms per cell both ways. The suggestion gives the "
             "occupancy that keeps the fitted content on the special position, and the "
             "distance that keeps the site counted as split."
@@ -6404,6 +6434,16 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "group does not tie the two edges either, so they can refine apart. That is "
             "a different refinement from the one in the file. Tie the edges on the "
             "refinement before you fit."
+        ),
+    ),
+    "TOPAS_CELL_VALUE_MISSING": HelpEntry(
+        title="Cell value missing from the TOPAS file",
+        description=(
+            "The phase leaves out a cell length or angle that its space group does not "
+            "determine, such as be of a monoclinic cell. A missing length was read as a, "
+            "and a missing angle as 90°. Neither comes from the file. A wrong value moves "
+            "the peaks, and a fit started from it can stop at a wrong cell. A value the "
+            "space group determines, such as b of a cubic cell, is not reported."
         ),
     ),
     "TOPAS_FEATURES_NOT_IMPORTED": HelpEntry(
@@ -6962,10 +7002,11 @@ READER_OPTION_HELP: dict[str, HelpEntry] = {
             "Which measurement to read from a file that holds several, counting from 0. "
             "A vendor file often stores a whole session. The scans of a multi-range "
             "file are separate measurements, so rietx reads one of them and never joins "
-            "them. Joining would mix two weighting regimes."
+            "them. Joining would mix two weighting regimes. A file with more than one "
+            "scan is refused until you name one, and the refusal lists each scan with "
+            "its range. In Python, `list_scans(path)` gives the same list."
         ),
-        default="0",
-        typical="0 unless a preview reports more than one scan",
+        typical="unset for a file of one scan; the scan's own number otherwise",
     ),
 }
 
@@ -6975,7 +7016,7 @@ READER_OPTION_HELP: dict[str, HelpEntry] = {
 #: owns the physics that follows.
 INSTRUMENT_FIELD_HELP: dict[str, HelpEntry] = {
     "radiation": HelpEntry(
-        title="Anode",
+        title="Radiation",
         description=(
             "The tube anode that the pattern was measured with. It selects the Kα1 and "
             "Kα2 wavelengths from the package's NIST-scale table, and the weight of the "
@@ -6983,15 +7024,16 @@ INSTRUMENT_FIELD_HELP: dict[str, HelpEntry] = {
             "setting. Read it off the instrument, because the peak positions cannot "
             "tell you."
         ),
-        typical="`CuKa`, `MoKa`, `CoKa`, `CrKa`, `FeKa`, `AgKa`, or the "
-                "`…Ka1` variant of any of them for a Kα1-only beam",
+        typical="Cu Kα1/Kα2, or Mo, Co, Ag, Cr or Fe; Kα1 alone for a beam with "
+                "Kα2 removed. In Python, `CuKa` and `CuKa1`, and the same for the others",
         anchor="theory/peak-positions.html#wavelength-scales",
     ),
     "wavelength": HelpEntry(
         title="Wavelength",
         description=(
-            "The incident wavelength. The Debye-Scherrer preset asks for it because "
-            "that geometry has no anode to read it from. A synchrotron or neutron "
+            "The incident wavelength. Only the Debye-Scherrer preset takes it, in "
+            "place of an anode. In the New project form, choose `Custom wavelength` "
+            "in the `Radiation` list to type it. A synchrotron or neutron "
             "beamline states it in the data file or the beamline record."
         ),
         unit="Å",
@@ -7003,14 +7045,13 @@ INSTRUMENT_FIELD_HELP: dict[str, HelpEntry] = {
         description=(
             "The factor K of the Lorentz-polarisation correction "
             "(`lorentz_polarization`). Only the Debye-Scherrer preset takes it. Left "
-            "empty beside a typed wavelength, it is 0.99, the APS 11-BM "
-            "instrument-parameter value. A laboratory tube's beam is unpolarised, so "
-            "type 0.5 there. In Python, `debye_scherrer(radiation=\"CuKa1\")` names the "
-            "anode and sets 0.5. Neither flat-plate preset has "
+            "empty beside a custom wavelength, it is 0.99, the APS 11-BM "
+            "instrument-parameter value. Left empty beside an anode, it is 0.5, an "
+            "unpolarised beam. Neither flat-plate preset has "
             "the field. Bragg-Brentano derives K from `monochromator_two_theta`, and "
             "transmission is unpolarised with K = 0.5."
         ),
-        typical="0.99 is the preset default; 0.5 is an unpolarised lab beam",
+        typical="0.99 on a synchrotron; 0.5 for a tube's unpolarised beam",
         anchor="theory/corrections.html#lorentz-polarisation",
     ),
     "goniometer_radius_mm": HelpEntry(
@@ -9330,6 +9371,13 @@ def plan_help() -> dict[str, HelpEntry]:
 def help_key_for(path: str) -> str | None:
     """The family glob that claims a parameter dot-path, or ``None``.
 
+    Parameters
+    ----------
+    path
+        A parameter's dot-path, such as ``"phases.0.cell.a"``.
+
+    Notes
+    -----
     Matching is :func:`fnmatch.fnmatchcase` against the keys of
     :data:`PARAMETER_HELP`, the same call ``ParameterTable.set_vary`` makes.
     ``tests/test_help.py`` asserts that every path a live ``ParameterTable``
@@ -9355,6 +9403,14 @@ def help_key_for(path: str) -> str | None:
 def help_for(path: str) -> HelpEntry | None:
     """The entry for a parameter dot-path, or ``None`` if no family claims it.
 
+    Parameters
+    ----------
+    path
+        A parameter's dot-path, such as ``"phases.0.cell.a"``. The answer is ``None``
+        where no entry covers it.
+
+    Notes
+    -----
     :func:`help_key_for` with the lookup done, for a caller holding one path
     rather than a table of them.
     """

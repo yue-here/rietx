@@ -173,6 +173,7 @@ the transposed rotation set is a group too and passes any dimension count.
   **Fixed 2026-12-28** as the reporter proposed: `merge_site_twins` leaves an atom that a mode moves alone, as it
   does a rigid body's atoms. Settled by Claude: the amplitudes are the coordinate's one writer (`DistortionModes`),
   so the merge had no value it could keep. An atom no mode moves is still merged.
+  The comment on #2641 leaves this call to Mike, and his answer is still owed.
 - **2026-12-23, ruled by Mike on
   [#1075](https://github.com/yue-here/rietx/issues/1075#issuecomment-7982896688): the distortion
   block test charges the block's own size, and its refits change too.** He builds it as his own PR

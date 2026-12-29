@@ -1,0 +1,18 @@
+organic crowded  seed 1  I0 from free fit       stages: background end  -17.1% net end   +694% mid   +14% cell worst |z| 2.4   at once: background end  -17.0% net end   +689% mid   +14% cell worst |z| 1.0
+organic crowded  seed 1  I0 from stage start    stages: background end   -9.9% net end   +402% mid    +3% cell worst |z| 2.1   at once: background end  -16.7% net end   +678% mid   +13% cell worst |z| 1.1
+organic crowded  seed 2  I0 from free fit       stages: background end  -12.9% net end   +501% mid   +21% cell worst |z| 2.1   at once: background end  -13.0% net end   +504% mid   +21% cell worst |z| 2.1
+organic crowded  seed 2  I0 from stage start    stages: background end   -9.9% net end   +380% mid   +11% cell worst |z| 2.0   at once: background end  -12.7% net end   +492% mid   +21% cell worst |z| 2.1
+organic crowded  seed 3  I0 from free fit       stages: background end   -9.9% net end   +361% mid   +29% cell worst |z| 3.4   at once: background end  -12.2% net end   +455% mid   +17% cell worst |z| 2.6
+organic crowded  seed 3  I0 from stage start    stages: background end   -7.6% net end   +268% mid   +14% cell worst |z| 3.2   at once: background end  -10.7% net end   +390% mid   +23% cell worst |z| 2.7
+hybrid crowded   seed 1  I0 from free fit       stages: background end  -14.4% net end   +503% mid   +56% cell worst |z| 1.1   at once: background end  -14.3% net end   +500% mid   +55% cell worst |z| 1.0
+hybrid crowded   seed 1  I0 from stage start    stages: background end  -10.6% net end   +369% mid   +40% cell worst |z| 0.9   at once: background end  -14.3% net end   +499% mid   +55% cell worst |z| 1.0
+hybrid crowded   seed 2  I0 from free fit       stages: background end  -11.9% net end   +392% mid   +77% cell worst |z| 2.1   at once: background end  -12.3% net end   +407% mid   +78% cell worst |z| 1.8
+hybrid crowded   seed 2  I0 from stage start    stages: background end   -8.6% net end   +277% mid   +51% cell worst |z| 2.0   at once: background end  -12.2% net end   +401% mid   +78% cell worst |z| 2.0
+hybrid crowded   seed 3  I0 from free fit       stages: background end   -9.7% net end   +301% mid   +68% cell worst |z| 1.0   at once: background end  -10.6% net end   +331% mid   +68% cell worst |z| 1.0
+hybrid crowded   seed 3  I0 from stage start    stages: background end   -8.6% net end   +262% mid   +51% cell worst |z| 1.0   at once: background end  -10.4% net end   +322% mid   +69% cell worst |z| 1.0
+crowded          seed 1  I0 from free fit       stages: background end   -9.1% net end    +76% mid    +3% cell worst |z| 2.3   at once: background end  -11.2% net end    +94% mid    +7% cell worst |z| 2.2
+crowded          seed 1  I0 from stage start    stages: background end   -5.6% net end    +47% mid    -4% cell worst |z| 2.3   at once: background end  -11.0% net end    +92% mid    +6% cell worst |z| 2.2
+crowded          seed 2  I0 from free fit       stages: background end   -4.7% net end    +32% mid    +5% cell worst |z| 2.3   at once: background end   -4.6% net end    +31% mid    +4% cell worst |z| 2.2
+crowded          seed 2  I0 from stage start    stages: background end   -3.5% net end    +23% mid    -2% cell worst |z| 2.4   at once: background end   -4.8% net end    +33% mid    +5% cell worst |z| 2.2
+crowded          seed 3  I0 from free fit       stages: background end   -7.3% net end    +52% mid    +7% cell worst |z| 2.7   at once: background end   -7.8% net end    +55% mid    +6% cell worst |z| 2.5
+crowded          seed 3  I0 from stage start    stages: background end   -3.8% net end    +21% mid    +1% cell worst |z| 2.7   at once: background end   -8.1% net end    +58% mid    +7% cell worst |z| 2.5

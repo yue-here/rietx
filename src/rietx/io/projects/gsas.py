@@ -1198,6 +1198,16 @@ def read_gsas_exp(path: str | Path, *,
                   diagnostics: list[Diagnostic] | None = None) -> GsasModel:
     """Read a GSAS-I ``.EXP`` experiment file.
 
+    Parameters
+    ----------
+    path
+        The ``.EXP`` file.
+    diagnostics
+        A list that gains a :class:`Diagnostic` for each thing in the file that rietx
+        has no place for. ``None`` collects none.
+
+    Notes
+    -----
     Returns what the file states — phases with their refine flags, histograms
     with their wavelengths and excluded regions, and the profile coefficients
     each phase refined in each histogram.  Call :func:`to_structure` for a
@@ -2387,6 +2397,21 @@ def write_gsas_exp(structure: Structure, path: str | Path, *, title: str = "",
                    diagnostics: list[Diagnostic] | None = None) -> None:
     """Write ``structure`` to ``path`` as a GSAS-I ``.EXP``.
 
+    Parameters
+    ----------
+    structure
+        The phases to write, with no instrument or data. A phase with a cell and no
+        atoms is refused, and so is an anisotropic site.
+    path
+        The file to write. An existing one is overwritten.
+    title
+        A line of your own for the experiment's title. Empty leaves it blank.
+    diagnostics
+        A list that gains a :class:`Diagnostic` naming what the file leaves out or
+        rounds to fit its columns. ``None`` collects none.
+
+    Notes
+    -----
     ``latin-1``, because a ``.EXP`` is a byte format — the same decoding
     :func:`_records` reads one with.  See :func:`from_structure` for exactly
     what carries and what does not.

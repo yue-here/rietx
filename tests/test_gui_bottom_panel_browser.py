@@ -22,6 +22,7 @@ from tests.test_gui_layout_browser import (  # noqa: E402, F401
     _frames,
     _moved,
     _open_next,
+    _saved,
     _serve,
     browser,
 )
@@ -137,7 +138,8 @@ def test_a_drag_to_either_end_keeps_the_panel_between_its_neighbours(browser, gu
         page.mouse.move(x, y)
         page.mouse.down()
         page.mouse.move(x, end, steps=8)
-        page.mouse.up()
+        with _saved(page):
+            page.mouse.up()
         _frames(page)
         assert not _overlaps(page), end
         kept = client.get("/api/project")[1]["doc"]["ui"]["console_height"]
