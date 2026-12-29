@@ -250,7 +250,7 @@ origin, so a body on a special position, or one with its origin on an off-centre
 atom, can lack an element its whole molecule has. A torsion is compared modulo
 360°, whatever symmetry the group it turns has. In each of these cases two equal
 arrangements can read as a turn apart, such as 180° at thousands of esds, and
-never the reverse.
+never the reverse where the atom rows agree too.
 
 (est-background-curve)=
 ### The background curve of a Pawley fit

@@ -162,8 +162,8 @@ def test_a_restraint_on_a_removed_atom_is_dropped_and_named(pbso4, kind):
     with pytest.warns(UserWarning, match="no longer has") as caught:
         ref.edit(structure=_removed(ref, "O5"))
     (message,) = [str(w.message) for w in caught if "no longer has" in str(w.message)]
-    assert message.startswith("1 restraint(s) named an atom this model no longer has "
-                              "and were dropped: ")
+    assert message.startswith("1 restraint(s) named an atom, phase or rigid body this "
+                              "model no longer has and were dropped: ")
     assert "O5" in message and kind.replace("-", "") in message.replace("-", "")
     phase = ref.structure.phases[0]
     assert phase.restraints == [keep]

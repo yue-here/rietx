@@ -340,3 +340,25 @@ def test_a_tie_between_two_torsions_follows_their_names():
     out["phases"][0]["rigid_bodies"][1]["torsions"].pop(0)
     said = _edit(ref, structure=rx.Structure.model_validate(out))
     assert len(said) == 1 and "torsions" in said[0] and not ref._ties
+
+
+def test_a_restraint_on_a_body_follows_its_name():
+    """A tie on a body followed the edit and a value restraint on it did not,
+    so the restraint held another body's origin with nothing said.  One on a
+    body the edit takes away is dropped by name."""
+    from rietx.schemas.structure import LinearRestraint, ValueRestraint
+
+    ref = _three_bodies()
+    ref.structure.phases[0].restraints = [
+        ValueRestraint(path=f"{BODY.format(2)}.origin.x", target=0.7, sigma=0.01)]
+    ref.structure.restraints = [LinearRestraint(
+        terms=[(f"{BODY.format(2)}.origin.x", 1.0), (f"{BODY.format(1)}.origin.x", -1.0)],
+        target=0.1, sigma=0.01)]
+    with pytest.warns(UserWarning, match=r"rigid_bodies\.2\.origin\.x is now on phases"):
+        ref.edit(structure=_with_bodies(ref, "C", "B", "A"))
+    assert ref.structure.phases[0].restraints[0].path == f"{BODY.format(0)}.origin.x"
+    assert [p for p, _ in ref.structure.restraints[0].terms] == [
+        f"{BODY.format(0)}.origin.x", f"{BODY.format(1)}.origin.x"]
+    said = _edit(ref, structure=_with_bodies(ref, "B", "A"))
+    assert not ref.structure.phases[0].restraints and not ref.structure.restraints
+    assert any("2 restraint(s) named" in s and "rigid body" in s for s in said)

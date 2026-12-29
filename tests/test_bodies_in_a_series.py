@@ -43,7 +43,15 @@ from rietx.schemas.sequential import (
     TorsionAngle,
     _own_path,
 )
-from rietx.schemas.structure import AnisoU, Atom, BodyTorsion, Cell, Phase, ZLine
+from rietx.schemas.structure import (
+    AnisoU,
+    Atom,
+    BodyTorsion,
+    Cell,
+    Phase,
+    ValueRestraint,
+    ZLine,
+)
 from rietx.sequential import (
     SequentialRefinement,
     _body_elements,
@@ -374,6 +382,27 @@ def test_the_chain_sets_sign_reference_and_torsion_continuity_in_series_order(wh
     assert [r.torsions[0].angle for r in rows] == [170.0, 179.0, 181.0]
 
 
+def test_a_torsion_absent_from_one_pattern_stays_continuous():
+    """The body lacks the torsion on pattern 1; pattern 2's -178° is read
+    against pattern 0's 178°, as the quaternion's sign is over such a gap."""
+    entries = [_entry(0, Q_TRUE, torsions=[("t", 178.0)]), _entry(1, Q_TRUE),
+               _entry(2, Q_TRUE, torsions=[("t", -178.0)])]
+    _orient_along(entries, {("phases.0", "c6br"): None}, {})
+    assert [[t.angle for t in e.body().torsions] for e in entries] == [[178.0], [], [182.0]]
+
+
+def test_a_gap_of_zero_without_an_esd_has_no_size():
+    """Two equal orientations and angles with no covariance: the gap is 0 and
+    its size unmeasured, as on a parameter's row; it read 0 esd."""
+    chains = [SeriesResult(entries=[_entry(0, Q_TRUE, cov=None, torsions=[("t", 30.0)])])
+              for _ in range(2)]
+    for chain in chains:
+        chain.entries[0].bodies[0].torsions[0].stderr = None
+    done = {0: {("phases.0", "c6br"), ("phases.0", "c6br", "t")}}
+    rows, _ = _orientation_gaps(*chains, _elements(), None, (done, done))
+    assert [(g.gap, g.gap_esd) for g in rows] == [(0.0, None), (0.0, None)]
+
+
 def test_a_torsion_row_is_compared_modulo_a_turn():
     fwd = SeriesResult(entries=[_entry(0, Q_TRUE, torsions=[("t", 179.0)])])
     bwd = SeriesResult(entries=[_entry(0, Q_TRUE, torsions=[("t", -179.0)])])
@@ -611,6 +640,12 @@ def test_a_body_is_followed_when_its_place_moves():
         series.body_trajectory("phases.0.rigid_bodies.0")
     with pytest.raises(ValueError, match="2 rigid bodies"):
         series.body_trajectory()
+    # a name no body has read as a body nothing measured, and its table refuses it
+    with pytest.raises(KeyError, match="no rigid body 'c' in this series.*'a' at.*'b' at"):
+        series.body_trajectory("c")
+    assert series.resolve_trajectory("phases.0.rigid_bodies.7.turn").value == []
+    with pytest.raises(ValueError, match="no such rigid body"):
+        series.to_table(paths=["phases.0.rigid_bodies.7.turn"])
 
 
 def test_a_turn_path_resolves_to_its_trajectory():
@@ -1045,8 +1080,8 @@ def test_a_series_numbers_bodies_within_their_phase():
     reversed: each path goes to its own phase's body, and a body no earlier
     pattern held takes the next number."""
     def phase(name, *bodies):
-        return SimpleNamespace(name=name, atoms=[],
-                               rigid_bodies=[SimpleNamespace(name=b) for b in bodies])
+        return SimpleNamespace(name=name, atoms=[], rigid_bodies=[
+            SimpleNamespace(name=b, torsions=[]) for b in bodies])
 
     numbering = _SeriesNumbering(SimpleNamespace(phases=[phase("p", "A", "B"), phase("q", "A")]))
     moves = numbering.moves(SimpleNamespace(phases=[phase("q", "C", "A"), phase("p", "B", "A")]))
@@ -1058,3 +1093,96 @@ def test_a_series_numbers_bodies_within_their_phase():
         "phases.1.rigid_bodies.0": "phases.0.rigid_bodies.1.origin.x",
         "phases.1.rigid_bodies.1": "phases.0.rigid_bodies.0.origin.x"}
     assert renumber_entry("phases.1.scale", moves) == "phases.0.scale"
+
+
+def test_a_body_the_hook_renames_adds_no_step_of_a_fit():
+    """The hook renames the body from pattern 2 on, which is another body to
+    the series.  Its origin and rotation DOFs are measured from where each fit
+    began, so they are in no list that compares patterns or chains; with the
+    declared structure's paths alone left out, the renamed body's
+    ``origin.dof.0`` headed ``direction_gaps`` at 26 esd over two chains that
+    agree."""
+    def model(k):
+        return body_structure(Q_TRUE, origin=(0.31 + 0.002 * k, 0.42, 0.27))
+
+    def rename(index, data, structure, instrument):
+        if index >= 2:
+            structure.phases[0].rigid_bodies[0].name = "x"
+
+    result = SequentialRefinement(model(0), INS).fit(
+        [synthesize(model(k), seed=71 + k) for k in range(4)], plan=PLAN,
+        prepare=rename, direction="both")
+    assert result.body_names() == [BODY, "phases.0.rigid_bodies.1"]
+    for chain in (result, result.backward):
+        assert {f"{b}.origin.dof.0" for b in result.body_names()} <= set(chain.relative_paths)
+        assert not [s for s in chain.steps if ".dof." in s.path or ".rotation." in s.path]
+    rows = [g for g in result.direction_gaps if "rigid_bodies.1." in g.path]
+    assert rows and not [g for g in rows if ".dof." in g.path or ".rotation." in g.path]
+
+
+@pytest.mark.parametrize("refined", [True, False])
+def test_a_path_names_one_torsion_on_every_pattern(refined):
+    """As a path names one body.  Read by place, ``torsions.0.angle`` ran
+    20.1, -29.9, 21.9, -30.4 over patterns whose hook reverses the list."""
+    def model(t, u):
+        structure = body_structure(Q_TRUE)
+        structure.phases[0].rigid_bodies[0].torsions = [
+            BodyTorsion(name="t", axis=("C0", "C3"), moves=["C1"], angle=t),
+            BodyTorsion(name="u", axis=("C0", "C3"), moves=["C2"], angle=u)]
+        structure.phases[0] = place_body_atoms(structure.phases[0])
+        return structure
+
+    def alternate(index, data, structure, instrument):
+        if index % 2:
+            body = structure.phases[0].rigid_bodies[0]
+            body.torsions = body.torsions[::-1]
+
+    globs = [*BODY_GLOBS, *(["phases.*.rigid_bodies.*.torsions.*.twist"] if refined else [])]
+    result = SequentialRefinement(model(18.0, -28.0) if refined else model(20.0, -30.0), INS).fit(
+        [synthesize(model(20.0 + refined * k, -30.0), seed=71 + k) for k in range(4)],
+        plan=RefinementPlan(stages=[Stage("body", globs, max_iter=200)]),
+        prepare=alternate, direction="both")
+    for t, want in ((0, [20.0 + refined * k for k in range(4)]), (1, [-30.0] * 4)):
+        rows = sorted((g for g in result.direction_gaps
+                       if g.path == f"{BODY}.torsions.{t}.angle"), key=lambda g: g.index)
+        assert [g.forward for g in rows] == pytest.approx(want, abs=2.0)
+    entry = result.entries[1]
+    own, here = f"{BODY}.torsions.1.twist", f"{BODY}.torsions.0.twist"
+    assert _own_path(entry, here) == own and _where_in_series_numbering(entry, own) == here
+
+
+@pytest.mark.parametrize("twice", ["rigid-body name", "torsion name"])
+def test_a_repeated_body_or_torsion_name_is_refused(twice):
+    """Construction refuses both, and a name set in place reaches the series,
+    which wrote two bodies on one path."""
+    other = _turned(Q_TRUE, 70.0, (1, 0, 0))
+    structure = two_body_structure(Q_TRUE, other)
+    pattern = synthesize(structure)
+    first, second = structure.phases[0].rigid_bodies
+    if twice == "torsion name":
+        first.torsions = [BodyTorsion(name=m, axis=("C0", "C3"), moves=[m])
+                          for m in ("C1", "C2")]
+        first.torsions[1].name = "C1"
+    else:
+        second.name = first.name
+    with pytest.raises(ValueError, match=f"uses the {twice}.* more than once"):
+        SequentialRefinement(structure, INS).fit([pattern], plan=PLAN)
+
+
+def test_a_value_restraint_follows_its_body():
+    """The hook reverses the bodies, and the restraint holds B's origin at its
+    own 0.71.  Left on its place it pulled A from 0.3098 to 0.3124."""
+    other = _turned(Q_TRUE, 70.0, (1, 0, 0))
+    start = two_body_structure(Q_TRUE, other)
+    start.phases[0].restraints = [ValueRestraint(
+        path="phases.0.rigid_bodies.1.origin.x", target=0.71, sigma=0.001)]
+
+    def reverse(index, data, structure, instrument):
+        structure.phases[0].rigid_bodies = structure.phases[0].rigid_bodies[::-1]
+
+    seq = SequentialRefinement(start, INS)
+    result = seq.fit([synthesize(two_body_structure(Q_TRUE, other), seed=71)], plan=PLAN,
+                     prepare=reverse)
+    (kept,) = seq.fitted_structures[0].phases[0].restraints
+    assert kept.path == "phases.0.rigid_bodies.0.origin.x"
+    assert result.trajectory(f"{BODY}.origin.x").value == pytest.approx([0.31], abs=8e-4)

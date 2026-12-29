@@ -219,13 +219,17 @@ from issue #1558 under the 2026-11-17 ruling, sized M.
     36°, in both chains, so no gap showed it. Synthetic patterns, C₆Br in P-1.
   - *The fix* is `twins.body_moves`, which matches by name. `entry_moves` reads it, so a tie
     between two bodies follows them through `Refinement.edit` as well.
-  - *Three more places read by place*, found by reading that fix cold. (1) A body's origin
+  - *Four more places read by place*, found by reading that fix cold. (1) A body's origin
     tied to a named variable, with a hook that adds a body ahead: the variable read 0.0036
     and 0.0042 for a planted 0.008 and 0.012, at Rwp 0.018 with nothing said. (2) Torsions
     within a body, in the carry and in a tie: a reordered list gave each the other's angle,
     and a list of another length raised. (3) The series numbering (WP-1991) counted bodies
     by place, so `trajectory` of an origin joined two bodies. It now numbers them by name
-    within their phase, as it does phases.
+    within their phase, as it does phases, and torsions within their body. A name the
+    declared structure lacks brings its displacement DOFs into the skipped set: on the declared
+    paths alone, a renamed body's `origin.dof.0` headed `direction_gaps` at 26 esd over two
+    chains that agree. (4) A value or linear restraint on a body's path, which stayed on the
+    place and pulled another body's origin from 0.3098 to 0.3124.
   - Next: as the 2026-12-24 entry says, and whether the series numbering covers bodies.
 
 - **2026-12-24** — A body now has a turn only on the patterns whose own fit measured

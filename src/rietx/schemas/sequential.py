@@ -825,8 +825,9 @@ class QPATrajectory(Trajectory):
 #: A phase, and an atom of it, at the start of a dot-path.
 _NAMED_PATH = re.compile(rf"^phases\.(\d+)(?:\.atoms\.({SEGMENT}))?(?=\.|$)")
 
-#: A rigid body at the start of a dot-path.
-_BODY_PATH = re.compile(r"^phases\.\d+\.rigid_bodies\.\d+(?=\.|$)")
+#: A rigid body, and a torsion of it, at the start of a dot-path.
+_BODY_PATH = re.compile(
+    r"^phases\.\d+\.rigid_bodies\.\d+(?:\.torsions\.(\d+))?(?=\.|$)")
 #: The path :meth:`SeriesResult.body_trajectory` returns (WP-1811).
 _BODY_TURN_PATH = re.compile(r"^phases\.\d+\.rigid_bodies\.\d+\.turn$")
 #: The body rows of ``direction_gaps``, which no refined parameter carries: the
@@ -850,8 +851,9 @@ def _own_path(entry: SeriesEntry, path: str) -> str | None:
 
     A diagnostic's ``where`` keeps the pattern's numbering, and
     :attr:`SeriesEntry.pattern_paths` records it only for paths with a row, so
-    a path with none is read through a row of the same atom, rigid body or
-    phase.  ``None`` where another phase or body has the number in that pattern,
+    a path with none is read through a row of the same atom, torsion, rigid
+    body or phase.  ``None`` where another phase, body or torsion has the
+    number in that pattern,
     or another atom in a series saved before schema 0.64, whose paths count
     atoms.
     """
@@ -859,8 +861,10 @@ def _own_path(entry: SeriesEntry, path: str) -> str | None:
     m = _NAMED_PATH.match(path)
     if m is None:
         return path
-    # the atom's or the body's own prefix first, then its phase's
-    for depth in (4, 2) if m.group(2) is not None or _BODY_PATH.match(path) else (2,):
+    # the torsion's own prefix first, then the atom's or the body's, then the phase's
+    body = _BODY_PATH.match(path)
+    for depth in ((6, 4, 2) if body and body[1] else
+                  (4, 2) if body or m.group(2) is not None else (2,)):
         head, tail = path.split(".")[:depth], path.split(".")[depth:]
         for series_path, own in moved.items():
             if series_path.split(".")[:depth] == head:
@@ -1968,8 +1972,20 @@ class SeriesResult(Base):
         :attr:`BodyOrientation.turn` and its ``turn_esd``, copied, never
         recomputed.  The path is ``<body>.turn``, and
         :meth:`resolve_trajectory` takes it.  Patterns with no row or no
-        turn are skipped, for :meth:`trajectory`'s reason.
+        turn are skipped, for :meth:`trajectory`'s reason.  A name or path no
+        body of the series has raises ``KeyError``, which lists the bodies.
         """
+        traj, known = self._body_points(name)
+        if name is not None and known is not None:
+            raise KeyError(f"no rigid body {name!r} in this series"
+                           + (f" (available: {known})" if known else
+                              ": no pattern carries a rigid body"))
+        return traj
+
+    def _body_points(self, name: str | None) -> tuple[Trajectory, str | None]:
+        """:meth:`body_trajectory`'s points, and the bodies listed where none is
+        ``name`` (``None`` where one is, or the series has no entry), for the
+        callers that read a path another chain may lack."""
         # (phase path, body name) -> the paths it held, in first-seen order
         bodies: dict[tuple[str, str], list[str]] = {}
         for e in self.entries:
@@ -1997,7 +2013,8 @@ class SeriesResult(Base):
             traj.labels.append(e.label)
             traj.positions.append(i)
             traj.pattern_paths.append(f"{(e.pattern_paths or {}).get(row.path, row.path)}.turn")
-        return traj
+        known = ", ".join(f"{key[1]!r} at {held[0]}" for key, held in bodies.items())
+        return traj, None if found or not self.entries else known
 
     def magnetic_sites(self) -> list[str]:
         """Modulus dot-paths carrying a moment row, in first-seen order.
@@ -2094,7 +2111,7 @@ class SeriesResult(Base):
         cannot be mistaken for one.
         """
         if _BODY_TURN_PATH.match(path):
-            return self.body_trajectory(path.removesuffix(".turn"))
+            return self._body_points(path.removesuffix(".turn"))[0]
         for prefix in self._TRAJECTORY_PREFIXES:
             if path.startswith(prefix):
                 name = path[len(prefix):]

@@ -926,6 +926,13 @@ def renumber_entry(path: str, moves: dict[str, str | None]) -> str | None:
     return path
 
 
+def read_onto(path: str, atoms: dict[str, str | None],
+              bodies: dict[str, str | None]) -> str | None:
+    """``path`` read through :func:`atom_moves` and then :func:`body_moves`."""
+    new = renumber_path(path, atoms)
+    return None if new is None else renumber_entry(new, bodies)
+
+
 class CarriedRestraints(NamedTuple):
     """What :func:`carry_restraints` answers."""
 
@@ -952,8 +959,8 @@ def carry_restraints(old: Structure, new: Structure) -> CarriedRestraints:
     as written, for the caller's validation.
 
     A :class:`~rietx.schemas.structure.ValueRestraint` holds a dot-path, which
-    numbers its phase, so it is read onto ``new`` as a tie is (#1264), and
-    follows a renamed atom; one whose path changed is named in ``followed``
+    numbers its phase and a rigid body in it, so it is read onto ``new`` as a tie is
+    (#1264, WP-1811), and follows a renamed atom; one whose path changed is named in ``followed``
     too, and so is a structure-level row.  Which structure its path names is decided by its
     place in the list.  One **equal to the restraint the old partner phase held
     at the same place** was carried over, so its path is ``old``'s and is
@@ -967,12 +974,13 @@ def carry_restraints(old: Structure, new: Structure) -> CarriedRestraints:
     atom, in order, WP-1419) carried unchanged is permuted with its atoms where
     the atoms were only reordered; any other change to the atom list leaves it
     to the phase's own check, which refuses a count that differs.  Rigid bodies
-    name atoms by label and need nothing.
+    name their own atoms by label and need nothing.
 
     ``structure`` is ``new`` itself when nothing moved, and ``new`` is never
     mutated.
     """
     atoms, unplaced = atom_moves(old, new), unplaced_atoms(old, new)
+    bodies = body_moves(old, new)
     dropped: list[str] = []
     followed: list[str] = []
     phases = list(new.phases)
@@ -997,8 +1005,8 @@ def carry_restraints(old: Structure, new: Structure) -> CarriedRestraints:
                 was = r.path
                 if r == prior:
                     refuse_unplaced(unplaced, [r.path], f"the value restraint on {r.path}")
-                r = _carried_value(r, k, prior, old, after.name, atoms, atom_exists,
-                                   dropped)
+                r = _carried_value(r, k, prior, old, after.name, atoms, bodies,
+                                   atom_exists, dropped)
                 if r is not None and r.path != was:
                     followed.append(f"the value restraint on {was} is now on {r.path}")
                 if r is not None:
@@ -1041,8 +1049,8 @@ def carry_restraints(old: Structure, new: Structure) -> CarriedRestraints:
             # whole structure once (``Structure._check_atom_references``)
             phases[pn] = after.model_copy(update=update)
             changed = True
-    linear, moved_linear = _carry_structure_restraints(old, new, atoms, unplaced,
-                                                       atom_exists, dropped, followed)
+    linear, moved_linear = _carry_structure_restraints(
+        old, new, atoms, bodies, unplaced, atom_exists, dropped, followed)
     if changed or moved_linear:
         new = new.model_copy(update={"phases": phases, "restraints": linear})
     return CarriedRestraints(new, dropped, followed)
@@ -1109,11 +1117,11 @@ def _names_no_atom(path: str, phases) -> bool:
             and _atom_paths.place(at.atom, phases[at.phase].atoms) is None)
 
 
-def _carried_value(r, k: int, prior, old: Structure, phase: str, atoms, atom_exists,
-                   dropped: list[str]):
+def _carried_value(r, k: int, prior, old: Structure, phase: str, atoms, bodies,
+                   atom_exists, dropped: list[str]):
     """Value restraint ``k`` read as :func:`carry_restraints` says, or ``None``
     where it was carried and its atom is gone, which ``dropped`` then names."""
-    path = renumber_path(r.path, atoms)
+    path = read_onto(r.path, atoms, bodies)
     lost_before = path is not None and _names_no_atom(r.path, old.phases)
     moved = (None if not (lost_before or atom_exists(path)) else
              r if path == r.path else r.model_copy(update={"path": path}))
@@ -1138,7 +1146,7 @@ def _carried_value(r, k: int, prior, old: Structure, phase: str, atoms, atom_exi
         f"numbering")
 
 
-def _carry_structure_restraints(old: Structure, new: Structure, atoms, unplaced,
+def _carry_structure_restraints(old: Structure, new: Structure, atoms, bodies, unplaced,
                              atom_exists, dropped: list[str],
                              followed: list[str]) -> tuple[list, bool]:
     """``new.restraints`` with each row carried from ``old`` read into the new numbering.
@@ -1148,7 +1156,7 @@ def _carry_structure_restraints(old: Structure, new: Structure, atoms, unplaced,
     its label in their paths, so the place rule
     of a phase's own list holds (WP-2121): a row equal to the one ``old``
     held at its index was carried and is renumbered, through
-    :func:`renumber_path`; one appended past the old list, or one reading the
+    :func:`read_onto`; one appended past the old list, or one reading the
     same entries in either numbering, is left as written; any other changed
     in the edit that renumbered what it names, and could mean either, so it
     raises ``ValueError``.  A carried row naming a phase or atom ``new``
@@ -1159,7 +1167,7 @@ def _carry_structure_restraints(old: Structure, new: Structure, atoms, unplaced,
     n_new = len(new.phases)
 
     def gone(was: str) -> bool:
-        path = renumber_path(was, atoms)
+        path = read_onto(was, atoms, bodies)
         if path is None:
             return True
         m = _PHASE_PATH.match(path)
@@ -1170,7 +1178,7 @@ def _carry_structure_restraints(old: Structure, new: Structure, atoms, unplaced,
     def read_old(r):
         if any(gone(p) for p in r._named_paths()):
             return None
-        return r._renamed(lambda p: renumber_path(p, atoms))
+        return r._renamed(lambda p: read_onto(p, atoms, bodies))
 
     out: list = []
     moved = False
@@ -1210,7 +1218,8 @@ def _carry_structure_restraints(old: Structure, new: Structure, atoms, unplaced,
 
 def restraints_dropped_message(dropped: Sequence[str]) -> str:
     """The warning for :func:`carry_restraints`' drops, in the tie drop's words (#1264)."""
-    return (f"{len(dropped)} restraint(s) named an atom this model no longer has and "
+    return (f"{len(dropped)} restraint(s) named an atom, phase or rigid body this model "
+            f"no longer has and "
             f"were dropped: {'; '.join(dropped)}.")
 
 

@@ -191,7 +191,7 @@ import math
 import numbers
 import re
 import warnings
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from itertools import combinations
 from pathlib import Path
@@ -225,6 +225,7 @@ from .crystallography.twins import (
     keep_landed_tensors,
     merge_site_twins,
     numbering_moves,
+    read_onto,
     renumber_entry,
     renumber_path,
     restraint_images_moved,
@@ -736,6 +737,15 @@ def _refuse_duplicate_names(structure: Structure, where: str) -> None:
                 f"{where}: phase {ph.name!r} uses the atom label(s) {twice} more than "
                 f"once. A series follows each atom by its label, so give every atom "
                 f"of a phase its own label.")
+        # refused at construction too, and by the same in-place change missed
+        for what, held in [("rigid-body name", ph.rigid_bodies),
+                           *((f"torsion name of rigid body {b.name!r}", b.torsions)
+                             for b in ph.rigid_bodies)]:
+            if twice := repeated_labels(x.name for x in held):
+                raise ValueError(
+                    f"{where}: phase {ph.name!r} uses the {what} {twice} more than "
+                    f"once. A series follows each rigid body and torsion by its "
+                    f"name, so give each its own.")
 
 
 class _SeriesNumbering:
@@ -753,15 +763,22 @@ class _SeriesNumbering:
     alone, since :func:`_refuse_duplicate_names` has refused a repeat.  Each
     phase's atom labels are listed for
     :attr:`~.schemas.sequential.SeriesResult.atom_labels`; no path counts them.
-    A path does count a phase's rigid bodies, so they are numbered as the
-    phases are, by name within their phase (WP-1811).
+    A path does count a phase's rigid bodies and a body's torsions, so each is
+    numbered as the phases are, by name within what holds it (WP-1811).
+    ``built`` lists the declared structure and each later one that held a name
+    new to this numbering, for :meth:`paths`.
     """
 
     def __init__(self, structure: Structure) -> None:
         self.phases: list[tuple[str, list[str]]] = [
             (ph.name, [a.label for a in ph.atoms]) for ph in structure.phases]
+        # phase name -> its bodies' names; (phase, body) -> its torsions'
         self.bodies: dict[str, list[str]] = {
             ph.name: [b.name for b in ph.rigid_bodies] for ph in structure.phases}
+        self.torsions: dict[tuple[str, str], list[str]] = {
+            (ph.name, b.name): [t.name for t in b.torsions]
+            for ph in structure.phases for b in ph.rigid_bodies}
+        self.built = [structure]
 
     def stamp(self) -> dict[str, list]:
         """The numbering as ``SeriesResult`` carries it."""
@@ -771,25 +788,59 @@ class _SeriesNumbering:
     def moves(self, built: Structure) -> dict[str, str | None]:
         """``{phases.i: phases.k}`` for each phase of ``built`` numbered otherwise
         here, for :func:`~.crystallography.twins.renumber_entry`, first adding
-        what this numbering lacks.  A rigid body numbered otherwise has its own
-        key, ahead of the phases', since the first key met is taken."""
+        what this numbering lacks.  A torsion or a rigid body numbered otherwise
+        has its own key, a torsion's ahead of its body's and a body's ahead of
+        the phases', since the first key met is taken."""
+        grown = False
+
+        def add(known: list[str], names: Iterable[str]) -> list[str]:
+            nonlocal grown
+            new = [n for n in names if n not in known]
+            known.extend(new)
+            grown = grown or bool(new)
+            return known
+
         at = {name: i for i, (name, _) in enumerate(self.phases)}
         for ph in built.phases:
             if ph.name not in at:
                 at[ph.name] = len(self.phases)
                 self.phases.append((ph.name, []))
-            labels = self.phases[at[ph.name]][1]
-            labels.extend(a.label for a in ph.atoms if a.label not in labels)
+                grown = True
+            add(self.phases[at[ph.name]][1], (a.label for a in ph.atoms))
         out: dict[str, str | None] = {}
         for i, ph in enumerate(built.phases):
-            known = self.bodies.setdefault(ph.name, [])
-            known.extend(b.name for b in ph.rigid_bodies if b.name not in known)
-            out |= {f"phases.{i}.rigid_bodies.{b}":
-                    f"phases.{at[ph.name]}.rigid_bodies.{k}"
-                    for b, body in enumerate(ph.rigid_bodies)
-                    if (k := known.index(body.name)) != b}
+            bodies = add(self.bodies.setdefault(ph.name, []),
+                         (b.name for b in ph.rigid_bodies))
+            for b, body in enumerate(ph.rigid_bodies):
+                k = bodies.index(body.name)
+                own = f"phases.{i}.rigid_bodies.{b}"
+                here = f"phases.{at[ph.name]}.rigid_bodies.{k}"
+                torsions = add(self.torsions.setdefault((ph.name, body.name), []),
+                               (t.name for t in body.torsions))
+                out |= {f"{own}.torsions.{t}": f"{here}.torsions.{m}"
+                        for t, torsion in enumerate(body.torsions)
+                        if (m := torsions.index(torsion.name)) != t}
+                if k != b:
+                    out[own] = here
+        if grown:
+            self.built.append(built)
         return out | {f"phases.{i}": f"phases.{at[ph.name]}"
                       for i, ph in enumerate(built.phases) if at[ph.name] != i}
+
+    def paths(self, instrument: Instrument
+              ) -> tuple[frozenset[str], frozenset[str], frozenset[str]]:
+        """:func:`_series_paths` of every structure in ``built``, in this numbering.
+
+        The declared structure alone lacks the phases, atoms and bodies a
+        ``prepare`` hook brought or renamed, whose displacement DOFs would then
+        be compared across patterns as positions are.
+        """
+        sets: tuple[set[str], set[str], set[str]] = (set(), set(), set())
+        for built in list(self.built):
+            moves = self.moves(built)
+            for known, paths in zip(sets, _series_paths(built, instrument), strict=True):
+                known.update(renumber_entry(p, moves) for p in paths)
+        return frozenset(sets[0]), frozenset(sets[1]), frozenset(sets[2])
 
 
 def _into_series_numbering(entry: SeriesEntry, moves: dict[str, str | None]) -> None:
@@ -797,13 +848,19 @@ def _into_series_numbering(entry: SeriesEntry, moves: dict[str, str | None]) -> 
 
     The parameter rows and the moment rows take the series path, and
     :attr:`SeriesEntry.pattern_paths` records the pattern's own path for each
-    that changed.  Every reader of the entries (trajectories, steps, fences,
+    that changed, and for each torsion's angle.  Every reader of the entries (trajectories, steps, fences,
     the table) then joins patterns by phase name, atom label and rigid-body
     name without knowing that it does.  :attr:`SeriesEntry.floored` is left alone: the
     chain writes it in the series numbering already, from the pattern the
     floor was taken on.
     """
     mapping: dict[str, str] = {}
+    for body in entry.bodies:
+        # a torsion has no path of its own on the record, and no row where held
+        for t in range(len(body.torsions)):
+            own = f"{body.path}.torsions.{t}.angle"
+            if (new := renumber_entry(own, moves)) != own:
+                mapping[new] = own
     for row in [*entry.parameters, *entry.magnetic, *entry.bodies]:
         new = renumber_entry(row.path, moves)
         if new != row.path:
@@ -827,7 +884,7 @@ def _values_onto(source: tuple[Structure, Instrument],
     atoms = atom_moves(source[0], structure)
     bodies = body_moves(source[0], structure)
     out = {new: e.value for e in ParameterTable(*source).entries
-           if (new := _onto(e.path, atoms, bodies)) is not None}
+           if (new := read_onto(e.path, atoms, bodies)) is not None}
     placed = {path: (phase, atom) for ip, phase in enumerate(structure.phases)
               for path, atom in zip(_atom_paths.bases(ip, phase.atoms), phase.atoms,
                                     strict=True) if atom.aniso is not None}
@@ -844,13 +901,6 @@ def _values_onto(source: tuple[Structure, Instrument],
             coef, *_ = adp_projection(new, np.array(atom.aniso.values()))
             out.update({f"{path}.adp.{k}": float(c) for k, c in enumerate(coef)})
     return out
-
-
-def _onto(path: str, atoms: dict[str, str | None],
-          bodies: dict[str, str | None]) -> str | None:
-    """``path`` read through ``atom_moves`` and then ``body_moves``."""
-    new = renumber_path(path, atoms)
-    return None if new is None else renumber_entry(new, bodies)
 
 
 def _tensor_basis(phase: Phase, atom: Atom) -> np.ndarray:
@@ -993,13 +1043,13 @@ def _carry_into(structure: Structure, instrument: Instrument,
     # its increment (WP-1805): the increment reads zero on a fresh table
     # onto the body of its name, as ``previous`` is
     moves = atom_moves(source[0], structure), body_moves(source[0], structure)
-    bodies = {_onto(f"phases.{ip}.rigid_bodies.{b}", *moves): body
+    bodies = {read_onto(f"phases.{ip}.rigid_bodies.{b}", *moves): body
               for ip, phase in enumerate(source[0].phases)
               for b, body in enumerate(phase.rigid_bodies)}
     orientations = {path: body.orientation for path, body in bodies.items()}
     # …and its torsions' angles, the same kind about one axis each (WP-1808);
     # one the source's body lacks keeps the declared angle
-    angles = {_onto(f"phases.{ip}.rigid_bodies.{b}.torsions.{t}", *moves): torsion.angle
+    angles = {read_onto(f"phases.{ip}.rigid_bodies.{b}.torsions.{t}", *moves): torsion.angle
               for ip, phase in enumerate(source[0].phases)
               for b, body in enumerate(phase.rigid_bodies)
               for t, torsion in enumerate(body.torsions)}
@@ -1798,7 +1848,8 @@ def _orient_along(entries: Sequence[SeriesEntry],
                         _angle_difference(t.angle - prev_t[t.name], 360.0))
             if not _passed_over(e):
                 prev_q = q
-                prev_t = {t.name: t.angle for t in r.torsions}
+                # one this pattern's body lacks keeps its last angle, as prev_q does
+                prev_t |= {t.name: t.angle for t in r.torsions}
             if ref is None:
                 continue
             r.reference = ref[0].index
@@ -1919,7 +1970,8 @@ def _orientation_gaps(forward: SeriesResult, backward: SeriesResult,
     changed has the elements of the body the chains fitted, and the identity
     alone where the two chains' differ.  The row's gap is that angle in degrees, never
     negative, its size the gap over its esd along
-    the turn's axis (:func:`_turn_esd`), 0 where the gap is exactly 0.  Each
+    the turn's axis (:func:`_turn_esd`), 0 where the gap is exactly 0 and both
+    chains measured a covariance.  Each
     torsion gets a row on ``…torsions.t.angle``, taken modulo 360°, since an
     element fixes every torsion (``body_rotations``).  A pattern on which a
     chain did not measure the orientation (:func:`_orient_along` gave it no
@@ -1974,8 +2026,9 @@ def _orientation_gaps(forward: SeriesResult, backward: SeriesResult,
                     best = (theta, phi, perm, gq)
             theta, phi, perm, gq = best
             esd = _turn_esd(phi, fr.covariance, br.covariance)
-            size = (0.0 if theta == 0.0 else
-                    None if esd is None else theta / esd)
+            # no size without both esds, a gap of exactly 0 included
+            size = (None if fr.covariance is None or br.covariance is None else
+                    0.0 if theta == 0.0 else None if esd is None else theta / esd)
             by_fit = [chain.get(fe.index, set()) for chain in refined]
             # a chain with no accepted pattern has no turn, and its rejected
             # patterns' own orientations are still compared
@@ -1993,6 +2046,7 @@ def _orientation_gaps(forward: SeriesResult, backward: SeriesResult,
                 relabel.setdefault(fe.index, {}).update(
                     {atoms[j]: (atoms[k], gq) for j, k in enumerate(perm) if j != k})
             tb = {t.name: t for t in br.torsions}
+            own_body = (fe.pattern_paths or {}).get(fr.path, fr.path)
             for j, tf in enumerate(fr.torsions):
                 t = tb.get(tf.name)
                 if t is None or not (measured or (tf.stderr and t.stderr) or all(
@@ -2002,10 +2056,10 @@ def _orientation_gaps(forward: SeriesResult, backward: SeriesResult,
                 both = (None if tf.stderr is None or t.stderr is None
                         else math.hypot(tf.stderr, t.stderr))
                 rows.append(DirectionGap(
-                    path=f"{fr.path}.torsions.{j}.angle", label=fe.label,
+                    path=_where_in_series_numbering(
+                        fe, f"{own_body}.torsions.{j}.angle"), label=fe.label,
                     index=fe.index, forward=tf.angle, backward=t.angle, gap=gap,
-                    gap_esd=(0.0 if gap == 0.0 else
-                             None if not both else gap / both),
+                    gap_esd=gap / both if both else None,
                     forward_rung=fe.rung, backward_rung=be.rung))
     return rows, relabel
 
@@ -2998,7 +3052,8 @@ class SequentialRefinement:
                                   backend=self._backend, solver=self._solver,
                                   dtype=backend_dtype_note(self._backend),
                                   report_thresholds_version=THRESHOLDS_VERSION))
-        relative, angles, dihedrals = _series_paths(self.structure, self.instrument)
+        relative, angles, dihedrals = self._numbering.paths(self.instrument)
+        n_built = len(self._numbering.built)
         # recorded, so a judgement across patterns made outside this run
         # (``SeriesResult.moved_paths``) skips and wraps what the fences do
         series.relative_paths = sorted(relative)
@@ -3074,6 +3129,12 @@ class SequentialRefinement:
                                      zip(back_entries, back_models, strict=True)}
             self._back_instruments = {e.index: i for e, (_, i) in
                                       zip(back_entries, back_models, strict=True)}
+            if len(self._numbering.built) > n_built:
+                # the reverse chain met a name the forward one did not
+                relative, angles, dihedrals = self._numbering.paths(self.instrument)
+                series.relative_paths = sorted(relative)
+                series.angle_paths = sorted(angles)
+                series.dihedral_paths = sorted(dihedrals)
             back = SeriesResult(mode=mode, entries=back_entries, x_label=x_label,
                                 direction="backward", failures=back_failures,
                                 n_failed=len(back_failures),
@@ -3801,7 +3862,7 @@ class SequentialRefinement:
                                    for q in result.parameters}
             return series_paths[k].get(path)
 
-        _, angles, dihedrals = _series_paths(self.structure, self.instrument)
+        _, angles, dihedrals = self._numbering.paths(self.instrument)
         for s in steps:
             if cancel is not None and bool(cancel):
                 return
@@ -4743,8 +4804,9 @@ def _where_in_series_numbering(entry: SeriesEntry, path: str) -> str:
     moved = [(series_path.split("."), own.split("."))
              for series_path, own in (entry.pattern_paths or {}).items()]
     parts = path.split(".")
-    # a rigid body is counted by its place, as a phase is (WP-1811)
-    for depth in (4, 2) if parts[2:3] == ["rigid_bodies"] else (2,):
+    # a rigid body and a torsion are counted by their place, as a phase is (WP-1811)
+    for depth in (2,) if parts[2:3] != ["rigid_bodies"] else (
+            (6, 4, 2) if parts[4:5] == ["torsions"] else (4, 2)):
         for series_path, own in moved:
             if own[:depth] == parts[:depth]:
                 return ".".join([*series_path[:depth], *parts[depth:]])
