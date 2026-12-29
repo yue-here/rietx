@@ -258,7 +258,7 @@ The shipping PR carries `Closes #150`, `Closes #102` (#106 closes with
 
 `BISO_NEGATIVE`, `BISO_UNUSUALLY_LARGE` and `ADP_NOT_POSITIVE_DEFINITE` read the atoms of every phase. In a Le Bail or
 Pawley fit the intensities come from the data, so a B of −2 or 40 Å² on NaCl changed no point of the curve and was reported
-all the same. Seen on COD 4001054's Pawley fit. The three checks now skip a phase that is not in Rietveld mode
+all the same. Seen on COD 4001054's Pawley fit. The three checks now skip a phase that is not in Rietveld mode, or that holds an extracted |F|² table
 (`staged._reads_atoms`), so a Rietveld phase beside a Pawley one still reports, and a joint fit inherits it. *Settled by
 Claude* as a defect: the messages told the reader to look for absorption errors the fit could not contain.
 

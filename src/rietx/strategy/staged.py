@@ -2396,7 +2396,7 @@ def _reads_atoms(cp) -> bool:
     from the data, so its atoms' B and U enter no curve and a guard on them
     would report a value the fit never read.
     """
-    return cp.mode == "rietveld"
+    return cp.mode == "rietveld" and cp.f2_table is None
 
 
 def check_adp_positive_definite(table, model=None) -> list[GuardFinding]:

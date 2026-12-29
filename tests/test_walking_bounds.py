@@ -377,6 +377,27 @@ def test_a_displacement_the_fit_never_read_is_not_reported(mode):
     assert len(said) == (3 if mode == "rietveld" else 0), said
 
 
+def test_a_phase_holding_extracted_intensities_reports_no_displacement():
+    """It compiles as a Rietveld phase whose |F|² is a held table (PONKCS), so
+    its atoms enter no curve either."""
+    instrument = rx.Instrument.bragg_brentano(radiation="CuKa1")
+    grid = np.arange(20.0, 80.0, 0.02)
+    y = np.asarray(rx.Refinement(make_lab6(), instrument,
+                                 history=False).predict(grid))
+    data = PatternData(two_theta=grid.tolist(),
+                       intensity=(2e4 * y / y.max() + 50.0).tolist())
+    fit = rx.Refinement(make_lab6(), instrument, history=False)
+    fit.fit(data, mode="pawley", telemetry=False, plan=rx.RefinementPlan(
+        stages=[rx.Stage("bkg", ["instrument.background.c*"])]))
+    phase = fit.extracted_phase(0)
+    assert phase.intensities == "extracted"
+    phase.atoms[0].biso = Parameter(value=-2.0)
+    held = rx.Refinement(rx.Structure(phases=[phase]), fit.instrument, history=False)
+    result = held.fit(data, telemetry=False, plan=rx.RefinementPlan(
+        stages=[rx.Stage("scale", ["phases.*.scale"])]))
+    assert "BISO_NEGATIVE" not in {d.code for d in result.diagnostics}
+
+
 # ----------------------------------------------------------------------
 # item 5 — |ρ| = 1.000 is a rank statement, not a strong correlation
 # ----------------------------------------------------------------------
