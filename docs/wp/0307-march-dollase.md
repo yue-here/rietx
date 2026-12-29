@@ -126,3 +126,10 @@ analysis identifies the correct axis.
     future WP if wanted.
 - Acceptance: `.venv/bin/python -m pytest tests/test_preferred_orientation.py -q`
   → 19 passed; full suite green; ruff clean.
+- **2026-12-29** — a cubic phase needs a start away from r = 1, and the help, the schema, the texture guide and the skill
+  now say so (ghostshift runner, branch `night-1228-trials`). The orbit mean of P₂ is zero in a cubic class,
+  so the pattern is stationary at r = 1 and a fit from the default ends at 1.0000 with an esd near 1e13 and no
+  diagnostic. Simulated NaCl, axis (1 1 1), made at r = 1.8: GoF 1.89 from 1, 1.03 and r 1.8007(52) from 1.1, and 1.64 in the
+  other basin from 0.9. The report's `march_coefficient` started r in the right basin for r = 0.6, 0.8, 1.3 and
+  1.8. On COD 2300380's calculated curve r goes from 1 to 1.54 and Rwp from 0.081 to 0.053. A test pins both halves.
+  *Not done:* a stage that takes that start itself. It would change a plan's default, so it is a question for the maintainer.

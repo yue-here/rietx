@@ -314,6 +314,13 @@ bit-identically. The fast suite is green, with each moved number named.
 
 ## Handover log
 
+- **2026-12-29** — the advice for a flat direction that is a sliding origin names the hold (ghostshift runner,
+  branch `night-1228-trials`). The default on #727 is untouched and still waits on the maintainer.
+  On COD 4001054 (P m n 2₁, neutron) nothing fixed the origin along z, and `FLAT_DIRECTION` and
+  `COVARIANCE_DIRECTION_DISCARDED` advised holding one of a long list of parameters. They now say which phase slides, and
+  to declare `floating_origin` or hold one coordinate (`ParameterTable.undeclared_slides`, `staged.name_floating_origins`; the
+  joint fit too). Two tests in `tests/test_floating_origin.py` fail on main. No code, level or trigger changed.
+
 - **2026-12-15** — task 3's centroid question, ruled by the maintainer and built by a ghostshift
   runner (PR #2251).
   A polar phase declaring the centroid fix can no longer be tied to another phase in a way that

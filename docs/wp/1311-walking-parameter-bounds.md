@@ -254,6 +254,17 @@ The shipping PR carries `Closes #150`, `Closes #102` (#106 closes with
 
 ## Handover log
 
+### 2026-12-29 (trials) — a Le Bail or Pawley fit no longer warns of a B it never read (ghostshift runner, branch `night-1228-trials`)
+
+`BISO_NEGATIVE`, `BISO_UNUSUALLY_LARGE` and `ADP_NOT_POSITIVE_DEFINITE` read the atoms of every phase. In a Le Bail or
+Pawley fit the intensities come from the data, so a B of −2 or 40 Å² on NaCl changed no point of the curve and was reported
+all the same. Seen on COD 4001054's Pawley fit. The three checks now skip a phase that is not in Rietveld mode
+(`staged._reads_atoms`), so a Rietveld phase beside a Pawley one still reports, and a joint fit inherits it. *Settled by
+Claude* as a defect: the messages told the reader to look for absorption errors the fit could not contain.
+
+*Not generalised.* The strain and width checks stay on in every mode, since those terms are drawn. `TEXTURE_NOT_POSITIVE` was
+already silent there.
+
 ### 2026-10-02 (2nd session) — every reader keeps a negative B; the default bounds stay; WP-1534 filed
 
 A converged FullProf, GSAS, GSAS-II or TOPAS refinement with a slightly
