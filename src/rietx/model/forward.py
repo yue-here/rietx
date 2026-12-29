@@ -115,7 +115,9 @@ from ..crystallography.structure_factor import (
 from ..crystallography.symmetry import (
     D_RANGE_SLACK,
     ReflectionSet,
+    _laue_rotations,
     _refuse_large_range,
+    as_group,
     generate_reflections,
     lattice_coincidences,
     reflection_orbits,
@@ -187,6 +189,7 @@ from .preferred_orientation import (
     TEXTURE_SPHERE_SAMPLES,
     march_dollase_and_dr,
     march_dollase_factors,
+    march_flat_at_one,
     orbit_layout,
     refuse_unstated_texture,
     sphere_minimum,
@@ -1748,6 +1751,9 @@ class CompiledPhase:
     po_members: np.ndarray | None = None    # (M_total, 3) int
     po_seg: np.ndarray | None = None        # (M_total,) int → reflection index
     po_counts: np.ndarray | None = None     # (N,) int orbit sizes
+    # the pattern does not move with r to first order at r = 1
+    # (``preferred_orientation.march_flat_at_one``: a cubic orbit)
+    po_flat_at_one: bool = False
     # Spherical-harmonics texture (WP-1960): the basis to the declared order,
     # the coefficients' paths in its order, and each term's weight
     # (4π/(2l+1))·k_l(ψ) at this geometry's ψ.  None unless the phase carries
@@ -7989,6 +7995,7 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
             orbits = reflection_orbits(group, refl.hkl)
             cp.po_axis = np.array(phase.preferred_orientation.axis, dtype=np.int64)
             cp.po_members, cp.po_seg, cp.po_counts = orbit_layout(orbits)
+            cp.po_flat_at_one = march_flat_at_one(_laue_rotations(as_group(group)))
         # Spherical-harmonics texture (WP-1960), Rietveld-only for the same
         # reason.  The basis and each term's weight at this geometry's ψ are
         # frozen here; K follows the cell at evaluation.

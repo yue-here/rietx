@@ -43,9 +43,15 @@ import fnmatch
 
 import numpy as np
 
+from ..crystallography.symmetry import _order_with_ties
 from ..schemas.results import CorrelationPair, ExchangeRow, SoftMode
 from . import lapack
-from .statistics import _is_blocked, block_projection_r2, column_norms
+from .statistics import (
+    FD_COLUMN_ERROR,
+    _is_blocked,
+    block_projection_r2,
+    column_norms,
+)
 
 #: how many worst-|ρ| pairs the carrier keeps — a size cap, not a judgment
 #: threshold
@@ -113,6 +119,14 @@ NULL_IDENTITY: dict[str, float] = {
 }
 
 
+def _column_accuracy() -> float:
+    """The relative accuracy of a Jacobian column, the error
+    :func:`~.statistics.resolved_correlation` rests its cut on."""
+    from .least_squares import FD_STEP
+
+    return FD_COLUMN_ERROR * FD_STEP
+
+
 def top_correlations(correlation: np.ndarray, free_paths: list[str],
                      k: int = TOP_CORRELATIONS_K) -> list[CorrelationPair]:
     """The ``k`` worst |ρ| pairs, worst first, keyed by path.
@@ -126,10 +140,13 @@ def top_correlations(correlation: np.ndarray, free_paths: list[str],
     the data does not determine (:func:`~.statistics.resolved_correlation`)
     and is not quoted.
 
-    **Equal |ρ| come out in (i, j) order**, and |ρ| = 1 ties are common.  The
-    pairs are read in array time (WP-2356, at a joint fit's thousands of free
-    paths): every pair tied with the ``k``-th is kept before the cut, and a
-    stable sort of the flat upper-triangle index orders the survivors.
+    **Equal |ρ| come out in (i, j) order**, and |ρ| = 1 ties are common.
+    Equal is to the Jacobian's accuracy (:func:`_column_accuracy`): two
+    histograms of one specimen carry one ρ each, and their last digits
+    differ (WP-2018).  The pairs are read in array time (WP-2356, at a joint
+    fit's thousands of free paths): every pair within ``k`` such steps of the
+    ``k``-th is kept before the cut, and the flat upper-triangle index orders
+    the ties.
     """
     corr = np.asarray(correlation)
     n = len(free_paths)
@@ -137,14 +154,15 @@ def top_correlations(correlation: np.ndarray, free_paths: list[str],
     # paths would name the wrong pairs rather than fail
     if corr.ndim != 2 or corr.shape[0] != n or corr.shape[1] < n or n < 2 or k < 1:
         return []
+    tol = _column_accuracy()
     mag = np.abs(corr[:n, :n].astype(np.float64))
     flat = np.flatnonzero(np.triu(np.isfinite(mag), 1))    # row-major: (i, j)
     vals = mag.ravel()[flat]
     if len(vals) > k:
         kth = np.partition(vals, len(vals) - k)[len(vals) - k]
-        tied = np.flatnonzero(vals >= kth)
+        tied = np.flatnonzero(vals >= kth - k * tol)
         flat, vals = flat[tied], vals[tied]
-    order = np.argsort(-vals, kind="stable")[:k]
+    order = _order_with_ties(-vals, tol)[:k]
     out = []
     for f in flat[order]:
         i, j = divmod(int(f), n)
@@ -164,7 +182,9 @@ def soft_modes(jac: np.ndarray, free_paths: list[str],
     (a parameter with no leverage at this state) are dropped rather than
     carried as spurious null directions.  The eigenvector sign is
     canonicalised (largest component positive) so serialized loadings are
-    stable run to run.
+    stable run to run.  A pair's mode loads ±0.7071 on both, equal to
+    rounding, so the first of the components that share the largest size to
+    :func:`_column_accuracy` is the one made positive (WP-2018).
 
     A joint fit's :class:`~rietx.optimize.blocked.BlockJacobian` (WP-1325) is
     read block by block, never made dense: its columns are normalised in
@@ -201,8 +221,8 @@ def soft_modes(jac: np.ndarray, free_paths: list[str],
     out = []
     for m in range(min(k, len(keep))):
         vec = eigvecs[:, m]
-        lead = float(vec[np.argmax(np.abs(vec))])
-        if lead < 0:
+        size = np.abs(vec)
+        if vec[np.argmax(size >= size.max() - _column_accuracy())] < 0:
             vec = -vec
         loadings = {free_paths[keep[i]]: float(vec[i])
                     for i in range(len(keep)) if abs(vec[i]) >= min_loading}
@@ -259,6 +279,11 @@ def exchangeability_scan(model, table) -> list[ExchangeRow]:
     width against a block that rescales every peak) reads a high R²
     there, rightly.  ``partners`` names table paths only: an intensity
     column has no path, and its loading is a nuisance the projection absorbs.
+
+    **Where free columns are one to rounding, the loadings are the
+    minimum-norm split between them and no measurement** (WP-2018).  The
+    columns' sum is what the data fix, and the least squares shares it evenly.
+    R² does not depend on the split.
     """
     from ..refine import mode_fixed_path
     from .least_squares import _make_jacobian
@@ -329,9 +354,20 @@ def exchangeability_scan(model, table) -> list[ExchangeRow]:
         kept = [i for i, c in enumerate(candidates) if c in r2]
         if t_free and kept:
             # every candidate against one factorisation of the fitted span
-            # (WP-2356): the same β per column as one solve each, to rounding
-            betas, *_ = lapack.lstsq(Jt[:, t_free],
-                                     Jt[:, [t_cand[i] for i in kept]], rcond=None)
+            # (WP-2356): the same β per column as one solve each, to rounding.
+            # Each column is divided by its own whole norm, and a direction
+            # is cut where ``resolved_correlation`` cuts it, at a singular
+            # value of √p times a column's accuracy (p columns).  Two absent
+            # phases' scales are one column to rounding, and the split between
+            # them was partners of ±7 or none by a start's last digit (WP-2018).
+            # The norm is the one before a Pawley block is projected out, so a
+            # small column is scaled up and one the block absorbs is not
+            span = Jt[:, t_free] / np.where(f_norms > 0.0, f_norms, 1.0)
+            longest = np.sqrt(max(lapack.eigvalsh(lapack.gram(span.T))[-1], 0.0))
+            cut = np.sqrt(len(t_free)) * _column_accuracy()
+            betas, *_ = lapack.lstsq(
+                span, Jt[:, [t_cand[i] for i in kept]],
+                rcond=cut / longest if longest > cut else 1.0)
         # ``block_projection_r2`` keeps a tiny target column (WP-1463), so its
         # norm must not square to zero here either, or the loading divides by 0
         rows = []
@@ -340,7 +376,7 @@ def exchangeability_scan(model, table) -> list[ExchangeRow]:
             partners = {}
             if t_free:
                 c_norm = float(column_norms(J[:, cand_idx[i]][:, None])[0])
-                loading = betas[:, col] * f_norms / c_norm
+                loading = betas[:, col] / c_norm
                 partners = {free_before[k]: float(loading[k])
                             for k in range(len(free_before))
                             if abs(loading[k]) >= EXCHANGE_MIN_LOADING}

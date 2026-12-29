@@ -10,6 +10,10 @@ bank also needs [`tof.md`](tof.md), and a moment or a magnetic reflection
 `rx.Instrument.constant_wavelength_neutron(wavelength, fwhm_deg=…)`.** Give the
 observed width: the default is a synchrotron line, about ten times too narrow.
 
+**The preset holds the axial divergence at 0** (`instrument.geometry.axial_sl` and
+`axial_hl`), and no stage of `mccusker_structural` frees it. Take the values from a
+refined standard (`load_instrument_profile`).
+
 **A GoF of 5 to 10 can be correct on monitor-normalised data, where the
 difference curve is already good.** Such a file's σ is smaller than √y. Keep the
 file's σ.

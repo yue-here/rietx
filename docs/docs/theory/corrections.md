@@ -617,6 +617,13 @@ At $r = 1$ every bracket is 1, so $P \equiv 1$ exactly. Off is the identity,
 for every reflection and every cell. Friedel mates give identical brackets, so
 orbit merging is unaffected.
 
+There $\partial P/\partial r = -\tfrac32\,(3\langle\cos^2\alpha\rangle - 1)$, the
+mean taken over the equivalents. In a cubic class
+$\langle\cos^2\alpha\rangle = 1/3$ for every reflection and every axis, because
+the metric is the only symmetric tensor the class leaves unchanged. The
+derivative is then zero, so a refinement that starts at $r = 1$ stays there. It
+reports `FLAT_DIRECTION` and gives $r$ no esd.
+
 ```{warning}
 Codes disagree on the sign convention of $r$, so the physics is the contract
 and the letter is not. For a reflection parallel to the axis, $P = r^{-3}$, so

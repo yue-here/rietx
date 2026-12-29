@@ -19,6 +19,7 @@ import shutil
 import threading
 import time
 from http.client import HTTPConnection
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -683,6 +684,36 @@ def test_candidate_ticks_are_generate_reflections_over_the_pattern(
     # for one line
     first = [tuple(h) for h, ln in zip(answer["hkl"], answer["line"]) if ln == 0]
     assert len(set(first)) == len(first)
+
+
+def test_candidate_ticks_ascend_where_the_first_of_a_pair_is_an_ulp_higher(
+        ticks_served, monkeypatch):
+    """Two coincident lines keep the list's order, and the positions beside them
+    ascend (WP-2018).  The pair's two values round apart at four decimals."""
+    from rietx.crystallography import symmetry
+
+    low = 41.98775
+    listed = symmetry.generate_reflections
+
+    def generate(*args, **kwargs):
+        refl = listed(*args, **kwargs)
+        plain = refl.two_theta
+
+        def two_theta(*a):
+            tt = np.array(plain(*a))
+            tt[0], tt[1] = np.nextafter(low, 42.0), low
+            return tt
+
+        return SimpleNamespace(hkl=refl.hkl, two_theta=two_theta)
+
+    session, _project, client = ticks_served
+    with session._cond:
+        session._index_result = _answer(_corundum())
+    monkeypatch.setattr(symmetry, "generate_reflections", generate)
+    status, answer = client.get("/api/index/ticks?candidate=0")
+    assert status == 200, answer
+    assert answer["two_theta"] == sorted(answer["two_theta"])
+    assert {41.9877, 41.9878} <= set(answer["two_theta"])
 
 
 def test_candidate_ticks_carry_the_cell_s_shift_and_not_the_instrument_s(
