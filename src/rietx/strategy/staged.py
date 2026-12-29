@@ -2094,8 +2094,8 @@ class GuardFinding:
         ``None``."""
         return cls("FLAT_DIRECTION", (path,), None,
                    f"{path} (at r = 1 the pattern of a cubic phase does not "
-                   f"change with r to first order, so the fit cannot move it "
-                   f"and it has no esd)")
+                   f"change with r to first order, so the data cannot move "
+                   f"it and give it no esd)")
 
     @classmethod
     def discarded_direction(cls, paths: tuple[str, ...],

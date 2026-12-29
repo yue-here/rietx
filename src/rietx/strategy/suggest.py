@@ -396,7 +396,8 @@ def build_suggestion(jac: np.ndarray, resid: np.ndarray, free: list[int],
         summary=_summary(groups, floor, len(scored), len(absorbed),
                          len(skipped), n_rows, n_eff, chi2=chi2_state,
                          n_bound_limited=len(bound_limited), n_cut=n_cut,
-                         largest_below=below_floor[0] if below_floor else None,
+                         largest_below=max((*below_floor, *bound_limited),
+                                           key=lambda pc: pc.gain, default=None),
                          n_admitted_below=sum(
                              pc.delta_bic is not None and pc.delta_bic > 0.0
                              for pc in (*bound_limited, *below_floor))))

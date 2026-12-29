@@ -3976,8 +3976,8 @@ def _march_columns(model, table: ParameterTable) -> dict[int, list[str]]:
 def flat_march_columns(model, table: ParameterTable, theta: np.ndarray) -> dict[int, list[str]]:
     """The columns of :func:`_march_columns` whose every r is 1 at ``theta``.
 
-    The factor departs from 1 as (r − 1)², so within √ε of 1 it is 1 to the
-    last bit, and "is 1" is that arithmetic: a report's start of 1 + 4e-16 is
+    The factor departs from 1 as (r − 1)², so within √ε of 1 it is 1 to
+    within about two rounding units, and "is 1" is that arithmetic: a report's start of 1 + 4e-16 is
     the same pattern as 1.  Their data rows are zero in truth, and computed
     they are rounding, which the solver's column scaling reads as a gradient and the
     covariance as an esd of 1e13.  :func:`_jacobian_for` writes them as zeros,

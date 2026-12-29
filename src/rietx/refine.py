@@ -13141,7 +13141,8 @@ def _bound_message(finding) -> str:
 _FIX_ORIGIN = (
     " Set Phase.floating_origin and refit: 'hold' holds one coordinate, and the "
     "others are read relative to it; 'centroid' restrains the weighted centroid "
-    "of the sites, and every coordinate keeps an esd.")
+    "of the sites, and every coordinate keeps an esd. Where a tie makes two "
+    "phases slide together, only 'hold' is accepted.")
 
 
 #: ``FLAT_DIRECTION``'s advice for a March coefficient standing on r = 1 in a
@@ -13149,8 +13150,8 @@ _FIX_ORIGIN = (
 #: their best r, so its candidate is a start; it lists no r where the score was
 #: still rising at an end of its range, and no axis far behind the leader.
 _MARCH_START = (
-    "Start r at the march_coefficient of its axis in report().texture and "
-    "refit. Where the report gives none for that axis, refit from a start below "
+    "Start r at the march_coefficient that report().texture gives for its axis, "
+    "or for a symmetry-equivalent one, and refit. Where it gives none, refit from a start below "
     "1 and from one above it, and compare the two fits. Fix r at 1 if the "
     "specimen has no texture.")
 

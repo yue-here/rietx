@@ -1753,7 +1753,9 @@ ROWS: tuple[Row, ...] = (
     Row("FLAT_DIRECTION", "code", tier=1, ambiguity=1,
         response="warning",
         responds=("quote none of these values, whether a cell, a width or a scale: the data fix only "
-                  "combinations of them; hold one at an independently known value and refit"),
+                  "combinations of them; hold one at an independently known value and refit. "
+                  "For a lone March r on 1 in a cubic phase, refit from a start away from 1, or "
+                  "fix it at 1"),
         evidence=("arithmetic: fires at |rho| >= staged.FLAT_DIRECTION_RHO, 1 - 5e-4, the "
                   "half-width of rho's three-decimal print (tier 1), so it claims only "
                   "'1.000 as printed'; read off the answer's covariance alone since WP-2004 "
@@ -1761,10 +1763,12 @@ ROWS: tuple[Row, ...] = (
                   "of five bundled standards, the two flat early only had finite esds at the "
                   "answer (|rho| 0.996 and 0.998). Pairs that share a parameter are one finding "
                   "since WP-1460, on the terms of HIGH_CORRELATION's row. It also names one "
-                  "parameter alone, a March-Dollase r refined from exactly 1 in a cubic phase: "
+                  "parameter alone, a refined March-Dollase r that stands at 1 at the answer in a "
+                  "cubic phase (within sqrt(eps), where the factor, even in r - 1, differs from "
+                  "1 by rounding alone): "
                   "the orbit mean of cos^2(alpha) is 1/3 for every axis, so dP/dr = 0 there "
                   "(preferred_orientation.march_flat_at_one, an integer group count; "
-                  "staged.check_march_flat), its column is written as zero and it has no esd")),
+                  "staged.check_march_flat), its data rows are written as zero and the data give it no esd")),
     Row("FLOOR_HIT", "code", tier=1, ambiguity=1,
         evidence=("arithmetic: the zero-floor half of staged.bound_findings (a scale or "
                   "width that cannot go negative, or W's clamp), tested as BOUND_HIT is; the "

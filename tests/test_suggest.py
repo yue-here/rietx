@@ -525,6 +525,12 @@ def test_build_a_candidate_on_its_bound_facing_out_scores_zero(side):
     assert res.best_or_none() is None or res.best_or_none().path != "c0"
     assert "1 held back by a bound" in res.summary
     assert "held back" not in free_of_box.summary
+    # room for a gain just under the floor: the largest below it is this one
+    room = 1.0 - np.sqrt(1.0 - 0.9 * res.noise_floor / held.gain_unbounded)
+    box = {"value": 2.0, "lo" if side == "floor" else "hi": 2.0 + room * step}
+    res = _build(jac, r, [0, 1, 2], [("c0", 3, box), ("c1", 4, {})])
+    assert res.groups == [] and res.bound_limited[0].gain > res.below_floor[0].gain
+    assert f"the largest below it is Δχ² {res.bound_limited[0].gain:.3g} for c0" in res.summary
 
 
 @pytest.mark.parametrize("where", ["behind", "beyond"])

@@ -3052,7 +3052,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "the other. A wider range or a second "
             "pattern can separate them. A finding that names one parameter is a "
             "March-Dollase r standing at 1 in a cubic phase. The pattern does not "
-            "change with r there to first order, so the fit cannot move it. Start r at "
+            "change with r there to first order, so the data cannot move it. Start r at "
             "the `march_coefficient` the report's `texture` gives for its axis, or fit "
             "once from below 1 and once from above it. Two pairs are "
             "exceptions. No data fix the origin along a polar axis, so for two "
