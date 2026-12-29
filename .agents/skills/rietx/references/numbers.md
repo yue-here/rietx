@@ -29,7 +29,9 @@ evidence, `parameter_paths` what it frees, and `execution` how it is carried out
   `increase_background_flexibility`, only ever in another action's `alternatives`.
 
 `report.texture` ranks the axes of a preferred orientation, and no action follows from
-it. Declare `Phase.preferred_orientation` on the axis you choose. A phase
+it. Declare `Phase.preferred_orientation` on the axis you choose. In a cubic
+phase start its `r` at the candidate's `march_coefficient`: from the default 1 it
+never moves (no l = 2 term, Bunge 1982). A phase
 with no single fibre axis takes `Phase.texture` instead, at order 4 (6 on good data).
 Judge that by `result.texture` and the composition.
 

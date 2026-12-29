@@ -1205,7 +1205,10 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "alone. In a joint fit it is per pattern, because each pattern has its own "
             "mount, unless Declaration.shared names it. The March factor divides by r, "
             "so r = 0 is a pole. The default lower "
-            "bound of 1e-6 keeps r off it, and there is no default upper bound."
+            "bound of 1e-6 keeps r off it, and there is no default upper bound. "
+            "In a cubic phase the fit does not feel a small step away from r = 1, "
+            "so a refinement that starts there stays there. Start r at the "
+            "`march_coefficient` that the report's `texture` gives for the axis."
         ),
         unit=None, default="1.0",
         typical="0.6-1.4; a value outside 0.5-2 describes a texture few powder "

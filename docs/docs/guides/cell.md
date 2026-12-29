@@ -104,10 +104,10 @@ On SRM 660c the recipe on this page gives a cell 100 ppm short, 21 esds.
 Most of that is the axial divergence, which the recipe leaves at 0.
 With S/L and H/L stated as 0.025, the cell is 23 ppm short.
 That miss is the accuracy of your setup and model, so quote it beside a sample's esd.
-A neutron diffractometer needs the same care, because its wide peaks hide the asymmetry.
-On one published neutron pattern (COD 4001054), refining S/L moved two lattice parameters by 0.02 Å, 3 and 6 of their esds, while Rwp stayed at 0.054.
 To reduce it, [calibrate on the standard with its cell held](calibrate.md) and refine the sample with `sample_refine`.
 At a synchrotron, use the wavelength the beamline calibrated for your run.
+A neutron diffractometer needs the same care, because its wide peaks hide the asymmetry.
+On one published neutron pattern (COD 4001054), refining S/L moved two lattice parameters by 0.02 Å, 3 and 6 of their esds, while Rwp stayed at 0.054.
 
 ## See also
 

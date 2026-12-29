@@ -501,3 +501,42 @@ def test_texture_diagnostic_is_rietveld_only():
     model = compile_model(s, ins, pat, mode="lebail")
     table = ParameterTable(s, ins)
     assert analyse_texture(model, table.decode(table.x0())) == []
+
+
+def test_a_cubic_phase_starts_r_at_the_reports_coefficient():
+    """At r = 1 a cubic orbit mean is stationary (no l = 2 invariant), so a fit
+    started there keeps r = 1 on a textured pattern.  The help, the guide and
+    the skill send a caller to ``TextureCandidate.march_coefficient``, which
+    must start r in the right one of the two basins."""
+    import rietx as rx
+
+    def nacl(r=None):
+        atoms = [rx.Atom(label=n, species=n, **{k: rx.Parameter(value=v) for k in "xyz"})
+                 for n, v in (("Na", 0.0), ("Cl", 0.5))]
+        phase = rx.Phase(name="NaCl", space_group="F m -3 m", atoms=atoms,
+                         cell=rx.Cell.cubic(5.64), scale=rx.Parameter(value=1e-3))
+        if r is not None:
+            phase.preferred_orientation = rx.PreferredOrientation(
+                axis=(1, 1, 1), r=rx.Parameter(value=r))
+        return rx.Structure(phases=[phase])
+
+    instrument = rx.Instrument.bragg_brentano(radiation="CuKa1")
+    grid = np.arange(20.0, 120.0, 0.02)
+    y = np.asarray(rx.Refinement(nacl(1.8), instrument, history=False).predict(grid))
+    data = rx.PatternData(two_theta=grid.tolist(),
+                          intensity=(2e4 * y / y.max() + 50.0).tolist())
+
+    def fit(r):
+        ref = rx.Refinement(nacl(r), instrument, history=False)
+        globs = ["phases.*.scale", "instrument.background.*"]
+        plan = rx.RefinementPlan(stages=[
+            rx.Stage("scale", globs),
+            rx.Stage("r", ["phases.*.preferred_orientation.r"] if r else [])])
+        return ref, ref.fit(data, plan=plan, telemetry=False)
+
+    path = "phases.0.preferred_orientation.r"
+    assert fit(1.0)[1].parameter(path).value == pytest.approx(1.0, abs=1e-6)
+    texture = fit(None)[0].report().texture[0]
+    start = next(c.march_coefficient for c in texture.candidates
+                 if tuple(map(abs, c.axis)) == (1, 1, 1))
+    assert fit(start)[1].parameter(path).value == pytest.approx(1.8, abs=0.02)

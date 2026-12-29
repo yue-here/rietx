@@ -335,6 +335,12 @@ class PreferredOrientation(_InheritsDeclaredDefaults):
     r ≡ 1 is exactly the no-correction case, so a phase carrying this block
     but not refining it is bit-identical to one without it.
 
+    **In a cubic phase, start r away from 1.**  The orbit mean of P₂(cos α) is
+    zero there (no l = 2 invariant), so P is stationary at r = 1 and a solve
+    that starts on it stays on it.  A minimum can lie on each side; the
+    report's ``TextureCandidate.march_coefficient`` for the axis starts r on
+    the right one.
+
     **The floor is :data:`MARCH_R_MIN`, not 0** (WP-1028 §(e)).  The March
     factor divides by r, so at r = 0 the residual becomes inf/NaN, nothing
     raises, and the solver grinds its whole budget on garbage — measured
