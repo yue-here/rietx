@@ -975,6 +975,7 @@ class MultiParameterTable:
         for table, scale in zip(self.tables, self.value_scales, strict=True):
             if scale:
                 table.apply_value_scale(scale)
+        self._own_what_follows_a_pattern_row()
         if declared or variables:
             try:
                 self._install_parametric(declared, coordinates, variables)
@@ -995,6 +996,28 @@ class MultiParameterTable:
         self._check_moment_frames_shared()
         self._refuse_clashing_settings()
         self._rebuild_columns()
+
+    def _own_what_follows_a_pattern_row(self) -> None:
+        """A derived row fed by a per-pattern one is each pattern's own.
+
+        :func:`row_shared` reads a tied row's sources, and a derived row (an
+        atom a rigid body places) has no tie to read.  Under
+        ``per_histogram=["phases.*.rigid_bodies.*.rotation.*"]`` each pattern
+        holds the body its own way, so its atoms' rows are named here, as a
+        parametric target's followers are (:meth:`_install_linear`).
+        """
+        table = self.tables[0]
+        derived = table.derived_paths()
+        if not derived:
+            return
+        reach = table.entry_reach()
+        follows = {q: None for e in table.entries if not self.sharing.is_shared(e.path)
+                   for q in reach[e.path] if q in derived and self.sharing.is_shared(q)}
+        if follows:
+            # a private copy, never an edit of the caller's object
+            self.sharing = SharingMap(
+                per_histogram=[*self.sharing.per_histogram, *follows],
+                shared=list(self.sharing.shared))
 
     # -- per-pattern starting values and parametric equations (WP-1325) -----
     def _expand_globs(self, declared: list[ParametricEquation], starts: list[Structure],

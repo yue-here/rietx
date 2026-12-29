@@ -1409,7 +1409,7 @@ def _no_basis_diagnostic(p: Path, reel: _Reel, units: str | None,
         level="warning", code="PATTERN_INTENSITY_BASIS_UNKNOWN",
         where=["intensity_basis"],
         message=(f"{p.name}: this is a flight-time pattern, and {said} "
-                 f"differ by W(T), a slope in flight time "
+                 f"differ by the channel width W(T), a slope in flight time "
                  f"that a displacement parameter pays for, not a scale a "
                  f"refinement absorbs. The pattern is read with "
                  f"intensity_basis None, and a fit of it is refused until one "
