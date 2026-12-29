@@ -29,7 +29,9 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from ..crystallography.symmetry import _order_with_ties
 from ..optimize import lapack
+from ..optimize.identifiability import _column_accuracy
 from ..optimize.statistics import (
     _group_columns,
     _off_span,
@@ -331,10 +333,9 @@ def build_suggestion(jac: np.ndarray, resid: np.ndarray, free: list[int],
     bound_limited = [pc for _, pc in scored
                      if pc.absorption <= SUGGEST_ABSORPTION_MAX
                      and pc.gain <= floor < pc.gain_unbounded]
-    below_floor = sorted((pc for _, pc in scored
-                          if pc.absorption <= SUGGEST_ABSORPTION_MAX
-                          and pc.gain_unbounded <= floor),
-                         key=lambda pc: (-pc.gain, pc.path))
+    below_floor = _by_gain([pc for _, pc in scored
+                            if pc.absorption <= SUGGEST_ABSORPTION_MAX
+                            and pc.gain_unbounded <= floor], lambda pc: pc.path)
 
     # candidate-vs-candidate ties, measured on the free-block-projected
     # columns (one shared projection, then ρ² per pair through the same
@@ -363,8 +364,7 @@ def build_suggestion(jac: np.ndarray, resid: np.ndarray, free: list[int],
     for comp in _union_find_groups(len(survivors), joins):
         if min(comp) >= n_listed:       # absorbed, and no listed one's twin
             continue
-        members = sorted((survivors[i][1] for i in comp),
-                         key=lambda pc: (-pc.gain, pc.path))
+        members = _by_gain([survivors[i][1] for i in comp], lambda pc: pc.path)
         if len(members) == 1:
             gain = members[0].gain
         else:
@@ -380,7 +380,7 @@ def build_suggestion(jac: np.ndarray, resid: np.ndarray, free: list[int],
                                            chi2_state, n_rows, n_eff),
             delta_bic_raw_n=_predicted_delta_bic(gain, len(members),
                                                  chi2_state, n_rows)))
-    groups.sort(key=lambda g: (-g.gain, g.members[0].path))
+    groups = _by_gain(groups, lambda g: g.members[0].path)
     n_cut = len(groups[top_n:])
     groups = groups[:top_n]
     # read after the cut, so an absorbed twin whose group ``top_n`` dropped is
@@ -399,6 +399,19 @@ def build_suggestion(jac: np.ndarray, resid: np.ndarray, free: list[int],
                          n_admitted_below=sum(
                              pc.delta_bic is not None and pc.delta_bic > 0.0
                              for pc in (*bound_limited, *below_floor))))
+
+
+def _by_gain(rows: list, path) -> list:
+    """``rows`` with the largest gain first, and equal gains in path order.
+
+    A phase's two occupancies beside its free scale are one direction, so their
+    gains are equal and their last digits are not (WP-2018).  Equal is to the
+    accuracy of the columns the gains are read off.
+    """
+    rows = sorted(rows, key=path)
+    gains = np.array([row.gain for row in rows], dtype=np.float64)
+    tol = _column_accuracy() * float(gains.max(initial=0.0))
+    return [rows[i] for i in _order_with_ties(-gains, tol)]
 
 
 def _predicted_delta_bic(gain: float, n_added: int, chi2_state: float,

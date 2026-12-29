@@ -517,7 +517,7 @@ def _nearest_reflection(at: np.ndarray, result: RefinementResult, drawn,
     phases = np.asarray([name != EXTRA_TICK_KEY for name in names])
     fwhm = None
     if drawn is not None and len(drawn[0]):
-        order = np.argsort(drawn[0], kind="stable")
+        order = _order_with_ties(drawn[0])
         line = order[_nearest(drawn[0][order], place)]
         place = np.where(phases, drawn[1][line], place)
         fwhm = np.where(phases, drawn[2][line], 0.0)
@@ -736,7 +736,7 @@ def _layer0_tof(result: RefinementResult, model, values: dict[str, float],
     all_pos = np.concatenate([apex, x[over]])
     wide = np.zeros(len(all_pos))
     if len(apex):
-        order = np.argsort(apex, kind="stable")
+        order = _order_with_ties(apex)
         wide = drawn[2][order][_nearest(apex[order], all_pos)]
     inside = (all_pos >= x[0]) & (all_pos <= x[-1])
     all_pos, wide = all_pos[inside], wide[inside]

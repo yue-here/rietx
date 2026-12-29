@@ -144,8 +144,9 @@ def top_correlations(correlation: np.ndarray, free_paths: list[str],
     Equal is to the Jacobian's accuracy (:func:`_column_accuracy`): two
     histograms of one specimen carry one ρ each, and their last digits
     differ (WP-2018).  The pairs are read in array time (WP-2356, at a joint
-    fit's thousands of free paths): every pair tied with the ``k``-th is kept
-    before the cut, and the flat upper-triangle index orders the ties.
+    fit's thousands of free paths): every pair within ``k`` such steps of the
+    ``k``-th is kept before the cut, and the flat upper-triangle index orders
+    the ties.
     """
     corr = np.asarray(correlation)
     n = len(free_paths)
@@ -349,13 +350,17 @@ def exchangeability_scan(model, table) -> list[ExchangeRow]:
         if t_free and kept:
             # every candidate against one factorisation of the fitted span
             # (WP-2356): the same β per column as one solve each, to rounding.
-            # On unit columns, and cut at their accuracy: two absent phases'
+            # Each column is divided by its own whole norm, and a direction
+            # is cut where ``resolved_correlation`` cuts it, at a singular
+            # value of √p times a column's accuracy (p columns).  Two absent phases'
             # scales are one column to rounding, and the split between them
             # was partners of ±7 or none by a start's last digit (WP-2018)
-            unit = np.where(f_norms > 0.0, f_norms, 1.0)
-            betas, *_ = lapack.lstsq(Jt[:, t_free] / unit,
-                                     Jt[:, [t_cand[i] for i in kept]],
-                                     rcond=_column_accuracy())
+            span = Jt[:, t_free] / np.where(f_norms > 0.0, f_norms, 1.0)
+            longest = np.sqrt(max(lapack.eigvalsh(lapack.gram(span.T))[-1], 0.0))
+            cut = np.sqrt(len(t_free)) * _column_accuracy()
+            betas, *_ = lapack.lstsq(
+                span, Jt[:, [t_cand[i] for i in kept]],
+                rcond=cut / longest if longest > cut else 1.0)
         # ``block_projection_r2`` keeps a tiny target column (WP-1463), so its
         # norm must not square to zero here either, or the loading divides by 0
         rows = []

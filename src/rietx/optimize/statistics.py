@@ -2047,6 +2047,9 @@ def effective_observations(model: "CompiledModel", values: dict[str, float]
       is decided by the last bit unless a tie is named.  Two profiles within
       :data:`_TIE_RTOL` of each other are one height, and the earlier one owns
       it.  In cubic Laue class m-3, (hkl) and (khl) are such a pair.
+      An intensity below machine epsilon of the strongest is raised to that
+      floor, since an empty line computes to exactly 0 or to a rounding above
+      it (WP-2018).
     * **The integral runs over the fitted channels**, so an excluded region
       removes area from I_k the way it removes a reflection from the count, and
       the shape function is the **symmetric** profile
@@ -2168,7 +2171,9 @@ def _effective_shells(d: np.ndarray, fraction: np.ndarray, *,
 #: Two reflections' profiles this close at a channel, relative, are one height
 #: (:func:`effective_observations`, the tie).  Coincident reflections of equal
 #: intensity differ by rounding alone; any value between that and a real
-#: difference of intensity gives the same count.
+#: difference of intensity gives the same count.  An intensity under machine
+#: epsilon of the pattern's strongest is raised to that floor first, so lines
+#: of no intensity differ by position and width alone (WP-2018).
 _TIE_RTOL = 1e-6
 
 

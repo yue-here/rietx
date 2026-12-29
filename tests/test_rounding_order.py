@@ -37,6 +37,7 @@ from rietx.report.localisation import _position_groups
 from rietx.report.texture import analyse_texture
 from rietx.schemas.pattern import PatternData
 from rietx.schemas.results import FitRange, OutsideSpan
+from rietx.strategy.suggest import Candidate, build_suggestion
 from rietx.viz.snapshot import stage_ticks
 from tests.test_schemas import make_lab6
 
@@ -226,3 +227,19 @@ def test_a_line_of_no_intensity_under_a_strong_one_is_not_an_observation():
         strong, empty = _fractions_from_census(model, [
             (lo, hi, peaks, d), (lo, hi, [(pos, widths, intensity, kernel)], d)])
         assert (strong, empty) == (1.0, 0.0)
+
+
+def test_candidates_of_one_gain_are_listed_in_path_order():
+    """A phase's two occupancies beside its free scale are one direction with
+    opposite signs, so their gains are equal and their last digits are not."""
+    rng = np.random.default_rng(1)
+    scale, one, other = rng.standard_normal((3, 200))
+    seen = set()
+    for size in (0.3, 0.7, 1.3, 3.1, 7.7):
+        jac = np.column_stack([scale, one + scale, -size * one + 0.4 * scale])
+        found = build_suggestion(
+            jac, 0.1 * other, [0],
+            [Candidate(path="phases.0.atoms.Ti.occ", index=1),
+             Candidate(path="phases.0.atoms.O.occ", index=2)], chi2_red=1.0)
+        seen.add(tuple(c.path for c in found.below_floor))
+    assert seen == {("phases.0.atoms.O.occ", "phases.0.atoms.Ti.occ")}
