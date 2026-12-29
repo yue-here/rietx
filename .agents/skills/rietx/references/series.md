@@ -90,12 +90,12 @@ What an operator must know:
   threshold; its help entry says how to read it.  `shared=` and `parametric=` raise and
   name `rx.refine_joint`, which takes the same object: one value across the
   patterns is a joint fit.
-- **A tie, a named variable or a hold from some patterns on reaches a chain only
-  through `constrain=`.**  The chain builds its own `Refinement` per pattern,
-  so a constraint you declare on one you built yourself fits one pattern and
-  nothing after it.  Pass `constrain=lambda index, ref: ...` to
-  `fit`/`refine_sequential` and call `ref.add_variable(...)` / `ref.tie(...)`
-  inside it, against that pattern's own table.  It fires once per **fit** and
+- **To keep a fit's ties and named variables, start the series from its
+  `Refinement`: `rx.refine_sequential(patterns, ref, ...)`, with no instrument.**
+  Started from `ref.structure` and `ref.instrument` it refines a tied parameter
+  freely.  For a constraint on some patterns only, pass
+  `constrain=lambda index, ref: ...` and call `ref.add_variable(...)` /
+  `ref.tie(...)` inside it.  It fires once per **fit** and
   not once per pattern — every escalation rung and the `verify_steps` refit
   get it — so a hook that counts its own calls counts fits.  The variable's
   *value* then
