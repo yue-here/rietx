@@ -137,11 +137,18 @@ WP-1441 (issue #376), WP-2243 task 9 and 10, WP-2341, WP-2418.
   against the two-model call. The GUI's tie tests pass through the moved function.
 
   *Measured.* Windows 11, Python 3.12, `[dev]` plus playwright, 6 workers, before the merge with
-  main at `MAINSHA`: the fast suite with every browser file gave 29,264 passed, 637 skipped, 30
-  xfailed and 2 failed. `test_gui_settings_browser.py::test_density_and_numbers_move_the_page_and_are_kept`
-  passed alone. `test_gui_panel_width_browser.py::test_the_table_stays_whole_through_anisotropic_atoms_and_a_refinement`
-  missed by 2 px, and main's own tree misses by the same 2 px on one run of two. After the merge:
-  MERGED. Vitest: 1428 passed. The 12 added
+  main at `57e58d15d0`: the fast suite with every browser file gave 29,264 passed, 637 skipped, 30
+  `test_gui_settings_browser.py::test_density_and_numbers_move_the_page_and_are_kept` failed there once
+  and passed alone 4 times of 4. After merging main at `3fb71e3994`, the files this change can reach:
+  7464 passed, 6 skipped, 6 xfailed, 1 failed. The failure, in both runs, is
+  `test_gui_panel_width_browser.py::test_the_table_stays_whole_through_anisotropic_atoms_and_a_refinement`,
+  by 2 px (817 against 815). It fails on main too, in 5 runs of 12. Under pytest it failed more often
+  here, 14 of 15, and nothing found says why. The cause is a web font that arrives after the atom
+  table is first measured: with the fonts held back both pages open at 804 px, with them loaded
+  both at 843 px. In 24 plain openings of each page, main's gave 843 every time and this branch's
+  23 times, the other having one font still loading. The phase name is not the cause, being
+  `fluorapatite` on both trees. Both faults are in WP-2378's `### Inherited`.
+  Vitest: 1429 passed. The 12 added
   tests take 20 s in one run, 13 s of it in `test_series_from_refinement.py`. The full suite did not
   run here: no fit path changed, and the slow suite was started on the branch.
 
