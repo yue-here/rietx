@@ -1115,7 +1115,7 @@ Every pair in `2002-batch/clashes.md` has a measured row or a stated reason it w
 
 - **2026-12-29 (readings that changed when nothing physical did, a ghostshift runner)** — Readings that hung
   on the last digit of a start value or an intensity no longer do. No fitted value changes. Branch
-  `night-1228-rounding` (#2706). Two repairs in the magnetic path followed in `night-1228-rounding-magnetic` (#2707), for Mike to decide.
+  `night-1228-rounding` (#2706). Two repairs in the magnetic path followed in `night-1228-rounding-magnetic` (#2707).
   - *What was covered.* Start values and intensities were moved by 1e-14 to 1e-10 of themselves, and every
     field, code, status and printed word of the result, the report and `suggest` was compared. Three passes.
     (1) 226 tests from about 12 % of the files, and 15 kinds of fit on 30 inputs each. No diagnostic code,
@@ -1147,10 +1147,14 @@ Every pair in `2002-batch/clashes.md` has a measured row or a stated reason it w
   - *Mended: no intensity.* A line whose intensity is a rounding was read by that rounding. Altomare's count took a
     line of exactly 0 as one observation and one of 4e-29 as none. Both are none now. R_Bragg's count left out a
     line of exactly 0 and took one of 1e-33 (67 or 76 of 86). Both are counted now.
-  - *For Mike to decide*, in `night-1228-rounding-magnetic` (#2707), since the magnetic path is Mike's (`docs/rulings.md`).
-    (1) A magnetic child's line with neither part was ticked nuclear, magnetic or neither by the ratio of two
-    roundings (95 to 121 of 344 lines). It goes on the nuclear row. (2) Two propagation vectors with the same matches
-    and one worst offset traded the name of best. They keep the order they are enumerated in.
+  - *Mended on the magnetic path*, in `night-1228-rounding-magnetic` (#2707).
+    (1) A magnetic child's line with neither part was ticked on the phase's own row or the magnetic one by the ratio
+    of two roundings (95 to 121 of 344 lines). It goes on the phase's own row, or on the magnetic row where the
+    stated magnetic group forbids it a nuclear part. (2) Two propagation vectors with the same matches
+    and one worst offset traded the name of best. They are listed by name, and the note calls it a tie that chooses
+    nothing.
+    Both are settled by Claude under the written rules: (1) `_magnetic_fraction`'s docstring, "0 where both vanish",
+    and (2) Rule 1 of `docs/DESIGN-RULES.md`. Mike's Claude agreed on the PR and probed both. Mike has not ruled on them.
   - *Mended: a gain on an absorbed candidate.* `suggest` read 0 to 6 on a column the free set already holds. It is 0
     now, below √n of the column's own error. Of 14 kinds of synthetic fit from three starts, the Lorentzian widths
     sit at 0.01 of that cut or less in nine. Nothing else is under 11, but for `gauss_size` at 0.12 to 0.30 and

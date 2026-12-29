@@ -296,6 +296,7 @@ the cheaper of the two at the time; the skill row is required either way.
   nuclear, so a floored forbidden row would draw there. The comment above
   `MAGNETIC_TICK_PURITY` says a row between the two cuts draws on neither, and
   the code draws it as nuclear.
+  Both done in #2707 (WP-2018): the fraction has a floor, and the comment says what the code does.
 - **2026-10-12, from [1929](1929-an-esd-follows-where-the-solver-stopped-beside-a-flat-column.md):
   the moment rung reads moduli by name and skips a tied one.**
   `refine._moment_rung` keeps only untied `dof0` entries. A modulus a

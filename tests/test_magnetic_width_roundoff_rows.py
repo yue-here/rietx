@@ -125,8 +125,8 @@ def test_a_row_the_parent_forbids_enters_neither_set(name):
 
 
 def test_a_row_with_neither_part_has_no_magnetic_fraction():
-    """Its two round-offs put it on the nuclear tick row, the magnetic one or
-    neither, by the last digit of a start value (WP-2018)."""
+    """Its two round-offs put it on the phase's own tick row or the magnetic one,
+    by the last digit of a start value (WP-2018)."""
     seen = 0
     for name in PARENTS:
         for label, _k, _transform, model, values in _states(name):
