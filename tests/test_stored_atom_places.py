@@ -12,6 +12,7 @@ import importlib
 import json
 import re
 import shutil
+import warnings
 from pathlib import Path
 
 import pytest
@@ -222,12 +223,13 @@ def test_each_read_point_named_is_a_reader_that_exists():
 
 
 def test_the_document_1_14_0_drew_at_each_step_changes_nothing(project):
-    """``documents.json`` is 1.14.0's own text at each step.  Its ``@`` before the first fit is a flag no fit
-    read, and its ``held`` stands on rows this release does not hold one by one.  The plan numbers atoms, and before
-    the edit at n0005 a number meant another atom than in the saved plan, so there the document does ask for its own."""
+    """``documents.json`` is 1.14.0's own text at each step.  Its ``@`` before the first fit is a flag no ``fit()``
+    read, and its ``held`` stands on rows this release does not hold one by one, so neither acts.  The plan numbers
+    atoms, and before the edit at n0005 a number meant another atom than in the saved plan, so there the document
+    does ask for its own."""
     documents = json.loads((FIXTURE / "documents.json").read_text(encoding="utf-8"))
     assert list(documents) == list(EXPECTED["nodes"])
-    assert " @ " in documents["n0001"] and "  held" in documents["n0003"]
+    assert " @ " in documents["n0000"] and "  held" in documents["n0003"]
     for node_id, text in documents.items():
         project.refinement.checkout(node_id)
         steps = len(project.history.nodes)
@@ -235,16 +237,19 @@ def test_the_document_1_14_0_drew_at_each_step_changes_nothing(project):
         assert (delta.plan is not None) == (node_id < "n0005")
         delta.plan = None
         assert errors == [] and delta.is_empty(), (node_id, delta.as_dict())
-        assert textdoc.apply(project, delta) == [] and len(project.history.nodes) == steps
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")         # ``Delta.notices``, below
+            assert textdoc.apply(project, delta) == [] and len(project.history.nodes) == steps
 
 
-def test_a_tick_or_a_hold_a_person_adds_to_that_document_is_read(project):
-    text = json.loads((FIXTURE / "documents.json").read_text(encoding="utf-8"))["n0001"]
-    project.refinement.checkout("n0001")
-    ticked = re.sub(r"^(  zero_shift +) (  )", r"\1@\2", text, flags=re.M)
-    assert ticked != text
-    delta, errors = textdoc.changes(textdoc.parse(ticked), project)
-    assert errors == [] and delta.vary == {"instrument.zero_shift": True}
-    held = re.sub(r"^(  zero_shift .*)$", r"\1  held", text, flags=re.M)
-    _, errors = textdoc.changes(textdoc.parse(held), project)
-    assert [e.where for e in errors] == ["instrument.zero_shift"]
+def test_the_window_says_what_it_left_alone_before_apply(stored, tmp_path):
+    """The window sends no Apply for a text that changes nothing, so the check says it."""
+    session = GuiSession(state_dir=tmp_path / "state")
+    session.project_open({"path": str(stored)})
+    session.project.refinement.checkout("n0000")
+    text = json.loads((FIXTURE / "documents.json").read_text(encoding="utf-8"))["n0000"]
+    answer = session.textdoc_put({"text": text, "validate_only": True})
+    assert [w for w in answer["warnings"] if "@ and held marks were not read" in w] == answer["warnings"] != []
+    now = session.textdoc()["text"]
+    answer = session.textdoc_put({"text": now, "validate_only": True})
+    assert answer["warnings"] == [] and not answer["would_change"]

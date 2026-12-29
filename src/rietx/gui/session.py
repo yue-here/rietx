@@ -2306,7 +2306,7 @@ class GuiSession:
         if body.get("validate_only"):
             return {"valid": True, "applied": [], "delta": delta.as_dict(),
                     "revision": td.revision(current), "would_change":
-                    not delta.is_empty()}
+                    not delta.is_empty(), "warnings": list(delta.notices)}
         touches_peaks = bool(delta.peak_moves or delta.peak_flags)
         editor = self._peak_editor() if touches_peaks else None
         # a peak edit typed here is one step of the peak list's undo stack

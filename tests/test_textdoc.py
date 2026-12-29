@@ -687,32 +687,42 @@ def test_a_preset_typed_over_custom_is_never_dropped_in_silence(project):
                                   "sample_refine")
 
 
-def test_a_tick_1_14_0_drew_on_an_equation_is_no_edit(tmp_path, pattern_file):
-    """``vary`` on a model no fit had read, stored as 1.14.0 stored it: with no
-    ``schema_version``.  An equation's coefficients are a dict, not a list."""
-    import json
+def test_an_old_document_keeps_a_plan_that_is_another_preset_now(project):
+    """A preset's stages in one release can be another preset's in the next.  A
+    version 1 document is never the live text, so its name does not act; the
+    same text at this version is a name typed over the live preset's."""
+    text = _edit(td.render(project), "plan", "plan mccusker_structural")
+    assert project.doc.plan.preset_name("rietveld", None) == "mccusker_default"
+    _the_plan_is_kept_and_says_so(_edit(text, "rxt", "rxt 1"), project,
+                                  "mccusker_structural")
+    delta, errors = _changes(text, project)
+    assert errors == [] and delta.notices == []
+    assert delta.plan == {"preset": "mccusker_structural"}
 
-    structure, ins = perturbed_models()
-    structure.phases[0].peak_equations = [rx.PeakEquation(
-        target="lor_fwhm", expression="w*tan(theta)",
-        coefficients={"w": rx.Parameter(value=0.01, min=0.0, vary=True)})]
-    created = rx.Project.create(tmp_path / "peq.rex", pattern=pattern_file,
-                                structure=structure, instrument=ins, plan="mccusker_default")
-    old = _edit(td.render(created), "rxt", "rxt 1")
-    assert "peak_equations.0.w @" in old
-    log = created.path / "history.jsonl"
-    records = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
-    for record in records:
-        if record.get("node"):
-            for model in ("structure", "instrument"):
-                record["node"]["state"][model].pop("schema_version")
-    log.write_text("".join(json.dumps(r) + "\n" for r in records), encoding="utf-8")
 
-    project = rx.Project.open(created.path)
-    rows = {row.path: row for row in project.parameters()}
-    assert rows["phases.0.peak_equations.0.w"].vary is None
-    delta, errors = _changes(old, project)
-    assert errors == [] and delta.is_empty(), delta.as_dict()
+def test_the_marks_of_a_version_1_document_are_left_alone_and_said(project):
+    """1.14.0's ``fit()`` read no ``@``.  Read here, one refines its row in every
+    fit or refuses a plan with no stage for it, so none acts (WP-2341)."""
+    text = td.render(project)
+    rows = [("a tick", "  zero_shift @ 0", {"instrument.zero_shift": True}),
+            ("a glob", "  profile.* @", None),
+            ("a hold", "  zero_shift 0  held", None)]
+    for name, typed, at_this_version in rows:
+        edited = (text.replace("\ninstrument\n", f"\ninstrument\n{typed}\n") if "*" in typed
+                  else _edit(text, "zero_shift", typed))
+        delta, errors = _changes(_edit(edited, "rxt", "rxt 1"), project)
+        assert errors == [] and delta.is_empty(), name
+        assert len(delta.notices) == 1 and "@ and held marks were not read" in delta.notices[0]
+        assert ("zero_shift" if "zero" in typed else "profile.") in delta.notices[0]
+        now, errors = _changes(edited, project)
+        assert now.notices == [] and (errors or now.vary), name
+        if at_this_version:
+            assert now.vary == at_this_version
+    # a tick taken away is said as well
+    project.refinement.set_vary("instrument.zero_shift", True)
+    unticked = _edit(td.render(project), "zero_shift", "  zero_shift 0")
+    delta, errors = _changes(_edit(unticked, "rxt", "rxt 1"), project)
+    assert errors == [] and delta.is_empty() and "zero_shift" in delta.notices[0]
 
 
 def test_a_moments_rounding_in_a_1_14_0_document_is_no_edit(tmp_path):

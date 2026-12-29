@@ -913,7 +913,7 @@ the capillary's cell away from a zero background.
    patterns and breaks SRM 660c, Si 640c and OH_53.
 4. `LEBAIL_CONVERGED_REL` stays 1e-4 as a default stop.
 5. An `rxt 2` plan with no `passes` line reads 10. An `rxt 1` one, which 1.14.0 or earlier wrote, reads
-   the 1 it meant. *Changed 2026-12-29, settled by Claude, checked blind by Claude (same pick), under
+   the 1 it meant. *Changed 2026-12-29 (PR #2702), settled by Claude, checked blind by Claude (same pick), under
    `gui/CLAUDE.md`: an untouched document emits no verbs.* Both read 10 before, and a Le Bail document
    nobody had edited was refused.
 

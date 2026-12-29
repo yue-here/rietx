@@ -76,7 +76,6 @@ rendered afresh each time.
 from __future__ import annotations
 
 import hashlib
-import json
 import re
 import warnings
 from dataclasses import dataclass, field, replace
@@ -88,14 +87,7 @@ from pydantic import BaseModel, ValidationError
 from .. import _atom_paths
 from .._about import TEXTDOC_MAGIC
 from .._nearmiss import check_choice, did_you_mean
-from ..params.vector import ParameterTable
-from ..schemas.common import (
-    SETTING_KEYS,
-    Mode,
-    Parameter,
-    legacy_transform_bounds,
-    stamped_before_setting,
-)
+from ..schemas.common import Mode, Parameter, legacy_transform_bounds
 from ..schemas.indexing import PeakFlag
 from ..schemas.migrate import AtomNumbering, migrate_document_text, respelled
 from ..schemas.plan import (
@@ -336,9 +328,9 @@ class Delta:
     #: applied through the same editor the panel's drag and chips call
     peak_moves: dict[int, float] = field(default_factory=dict)
     peak_flags: dict[int, list[str]] = field(default_factory=dict)
-    #: why the ``plan`` line's name was left alone, said when the document is
-    #: applied; ``""`` where it was read as it stands
-    plan_kept: str = ""
+    #: what the document says that was left alone, one sentence each, for the
+    #: person who checks or applies it
+    notices: list[str] = field(default_factory=list)
 
     def is_empty(self) -> bool:
         return not (self.values or self.vary or self.settings or self.plan
@@ -1142,7 +1134,6 @@ def changes(parsed: ParsedDocument, project) -> tuple[Delta, list[TextError]]:
     """
     delta = Delta()
     errors: list[TextError] = list(parsed.errors)
-    stored: _StoredFlags | None = None
     doc: ProjectDoc = project.doc
     rows = {row.path: row for row in project.parameters()}
 
@@ -1152,7 +1143,6 @@ def changes(parsed: ParsedDocument, project) -> tuple[Delta, list[TextError]]:
     old = parsed.version == _PLACES_VERSION
     if old:
         parsed = _on_labels(parsed, project.refinement.structure.phases)
-        stored = _stored_flags(project)
     elif parsed.version != FORMAT_VERSION and not any(
             e.where == TEXTDOC_MAGIC for e in errors):
         fail(1, f"the document must start with '{TEXTDOC_MAGIC} {FORMAT_VERSION}'",
@@ -1218,7 +1208,7 @@ def changes(parsed: ParsedDocument, project) -> tuple[Delta, list[TextError]]:
                        "(POST /api/structure/method)",
                  f"phases.{index}.{INTENSITIES_WORD}")
     models = {"phases": phases, "instrument": project.refinement.instrument}
-    _row_changes(parsed, rows, models, delta, fail, orphaned, stored)
+    _row_changes(parsed, rows, models, delta, fail, orphaned, old=old)
     _peak_changes(parsed, project, delta, fail)
     return delta, errors
 
@@ -1236,71 +1226,6 @@ def _on_labels(parsed: ParsedDocument, phases) -> ParsedDocument:
     return replace(parsed, version=FORMAT_VERSION, rows=rows,
                    plan_name=None if parsed.plan_name == "none" else parsed.plan_name,
                    stages=count.stages(parsed.stages, places=True))
-
-
-@dataclass
-class _StoredFlags:
-    """What 1.14 or earlier drew on a row from a flag this release reads away."""
-
-    ticked: set[str] = field(default_factory=set)   # ``@``
-    held: set[str] = field(default_factory=set)     # ``held``
-
-
-def _stored_flags(project) -> _StoredFlags:
-    """The ``@`` and ``held`` an unedited version 1 document carries.
-
-    1.14 drew ``@`` from a flag on the model that no fit read, so the history is
-    loaded with each one unset (WP-2341, D3), and a document written before the
-    first fit then seemed to ask for every tick on it.  The flags are read from
-    the log as written, at the last step 1.14 or earlier wrote on the way to the
-    head, so a tick a person added still shows as one.
-    """
-    tree = project.history
-    if tree is None or tree.path is None or tree.head is None:
-        return _StoredFlags()
-    written: dict[str, dict] = {}
-    for line in tree.path.read_text(encoding="utf-8").splitlines():
-        try:
-            node = json.loads(line).get("node")
-        except ValueError:      # a last line half written (WP-2397)
-            continue
-        if node:
-            written[node["id"]] = node["state"]
-    step: str | None = tree.head
-    while step is not None and not stamped_before_setting(written[step]["instrument"]):
-        step = next(iter(tree[step].parents), None)
-    if step is None:
-        return _StoredFlags()
-    state = tree[step].state
-    structure = state.structure.model_copy(deep=True)
-    instrument = state.instrument.model_copy(deep=True)
-    _put_flags(structure, written[step]["structure"])
-    _put_flags(instrument, written[step]["instrument"])
-    return _StoredFlags(
-        ticked=set(ParameterTable(structure, instrument).free_paths),
-        held={new for old in written[step].get("holds", ())
-              for new in _new_paths(old, structure.phases)})
-
-
-def _new_paths(path: str, phases) -> list[str]:
-    count = AtomNumbering([ph.atoms for ph in phases])
-    return count.globs([path], places=True) or [path]
-
-
-def _put_flags(model: object, written: object) -> None:
-    """Set each refine flag of ``written``, a stored model, on the model read from it."""
-    if isinstance(written, dict) and isinstance(model, dict):   # an equation's coefficients
-        for key, value in written.items():
-            _put_flags(model.get(key), value)
-    elif isinstance(written, dict) and isinstance(model, BaseModel):
-        for key, value in written.items():
-            if key in SETTING_KEYS and isinstance(value, bool):
-                setattr(model, key, value)
-            else:
-                _put_flags(getattr(model, key, None), value)
-    elif isinstance(written, list) and isinstance(model, list | tuple):
-        for item, value in zip(model, written, strict=False):
-            _put_flags(item, value)
 
 
 def _line_of(parsed: ParsedDocument, keyword: str) -> int:
@@ -1330,11 +1255,13 @@ def _plan_changes(parsed: ParsedDocument, doc: ProjectDoc, delta: Delta,
     not have, change nothing.**  A preset that has changed since the document was
     written leaves exactly that, and so does a person who types a preset's name
     over ``custom``.  The text cannot say which, so the plan stays, and
-    ``Delta.plan_kept`` tells the person how to ask for the preset.  Where the
+    ``Delta.notices`` tells the person how to ask for the preset.  Where the
     stored plan still is a preset, another name is an edit, as ever.
 
     ``old`` is a version 1 document, which 1.14 or earlier wrote: its missing
-    ``passes`` line means the one pass a Le Bail plan ran there.
+    ``passes`` line means the one pass a Le Bail plan ran there.  It is never the
+    live text, so its name is kept from acting where the stored plan is a preset
+    too: a preset's old stages can be another preset's now.
     """
     current = _plan_of(doc, geometry, mode)
     current_name = current.preset_name(mode, geometry)
@@ -1375,8 +1302,8 @@ def _plan_changes(parsed: ParsedDocument, doc: ProjectDoc, delta: Delta,
                             current.intermediate_lorentz_window_tol))
     stages_changed = spec is not None and spec != current
 
-    if name_changed and spec == current and current_name is None:
-        delta.plan_kept = (
+    if name_changed and spec == current and (old or current_name is None):
+        delta.notices.append(
             f"The plan line says {named!r}, and the stage lines are the plan this project "
             f"has, which is not the preset {named!r} of this release. The project's plan "
             f"was kept. To take the preset, delete the stage lines and leave the plan line.")
@@ -1461,13 +1388,22 @@ def _schema_keeps(models: dict, row: Row) -> dict[str, float]:
 
 
 def _row_changes(parsed: ParsedDocument, rows: dict, models: dict, delta: Delta,
-                 fail, orphaned: list[str] = (),
-                 stored: "_StoredFlags | None" = None) -> None:
+                 fail, orphaned: list[str] = (), *, old: bool = False) -> None:
+    """The parameter rows against the live ones.
+
+    ``old`` is a version 1 document, whose ``@`` and ``held`` are left alone.
+    1.14 drew ``@`` from a flag no ``fit()`` read, and here the same mark refines
+    the row in every fit, or refuses a plan with no stage for it (WP-2341).  Where
+    one differs from the live row, ``Delta.notices`` says so once.
+    """
+    marks: list[str] = []
     for row in parsed.rows:
         if any(row.path.startswith(prefix) for prefix in orphaned):
             continue  # its block already failed; see the note in ``changes``
         if row.is_glob:
-            _glob_row(row, rows, delta, fail, models["phases"])
+            into = Delta() if old else delta
+            _glob_row(row, rows, into, fail, models["phases"])
+            marks += into.vary if old else ()
             continue
         live = rows.get(row.path)
         if live is None:
@@ -1492,7 +1428,7 @@ def _row_changes(parsed: ParsedDocument, rows: dict, models: dict, delta: Delta,
             value = kept().get("value", value)
             differs = (value == row.value
                        or float(_fmt(value)) != float(_fmt(live.value)))
-        if (differs and stored is not None and ".moment.dof" in row.path
+        if (differs and old and ".moment.dof" in row.path
                 and abs(value - live.value) < 1e-12):
             # a moment's angles are worked out from its components, so a zero
             # 1.14 drew can be 1e-49 here
@@ -1512,17 +1448,24 @@ def _row_changes(parsed: ParsedDocument, rows: dict, models: dict, delta: Delta,
                      row.path, row.text)
             else:
                 delta.values[row.path] = value
-        if stored is not None and row.path in stored.held:
-            row.annotations.pop("held", None)
-        if row.vary != live.free and not (
-                row.vary and live.vary is None and stored is not None
-                and row.path in stored.ticked):
+        if old:
+            held = row.annotations.pop("held", False)
+            if row.vary != live.free or (held and "held" not in annotations_of(live)):
+                marks.append(row.path)
+        elif row.vary != live.free:
             if row.vary and not live.refinable:
                 fail(row.line, f"{row.path} cannot be freed: {live.held_because}",
                      row.path, row.text)
             else:
                 delta.vary[row.path] = row.vary
         _check_annotations(row, live, fail, kept)
+    if marks:
+        more = f" and {len(marks) - 3} more" if len(marks) > 3 else ""
+        delta.notices.append(
+            f"The document starts '{TEXTDOC_MAGIC} {_PLACES_VERSION}', so its @ and held marks "
+            f"were not read: fit() read no @ in the release that wrote it. They differ from "
+            f"the project on {', '.join(marks[:3])}{more}. To refine or hold a parameter, mark "
+            f"it in the project's current text or its table.")
 
 
 def _glob_row(row: Row, rows: dict, delta: Delta, fail, phases) -> None:
@@ -1716,8 +1659,8 @@ def apply(project, delta: Delta, peak_editor=None) -> list[str]:
     if delta.values or delta.vary:
         rehearse(project.refinement, verbs)
     calls: list[str] = verbs(project.refinement)
-    if delta.plan_kept:
-        warnings.warn(delta.plan_kept, stacklevel=2)
+    for notice in delta.notices:
+        warnings.warn(notice, stacklevel=2)
     # the plan's mode before and after: a mode edited in the same delta is the
     # one the project will run in (:func:`rietx.gui.method.plan_mode`)
     structure = project.refinement.structure
