@@ -850,7 +850,7 @@ OTHER_RECORD_FIELDS: frozenset[str] = frozenset({
 })
 
 ROWS: tuple[Row, ...] = (
-    # code: 252
+    # code: 253
     Row("ABSORPTION_ESTIMATE_UNAVAILABLE", "code", tier=1, ambiguity=1,
         response="warning",
         responds=("do not quote a Biso, a fraction or a scale as corrected for absorption; set "
@@ -875,7 +875,8 @@ ROWS: tuple[Row, ...] = (
                   "trades with it; refit it isotropic or find what the tensor absorbs"),
         evidence=("physics: a displacement tensor with a non-positive eigenvalue makes the "
                   "Debye-Waller factor diverge at high Q; fires exactly when the smallest "
-                  "eigenvalue is <= 0 (staged.check_adp_positive_definite)")),
+                  "eigenvalue is <= 0, in a phase whose intensities come from its atoms "
+                  "(staged._reads_atoms; staged.check_adp_positive_definite)")),
     Row("ATOM_LABELS_RENAMED", "code", tier=1, ambiguity=1,
         response="info",
         responds=("nothing: no number moved; refer to the renamed atoms by their new "
@@ -1012,10 +1013,10 @@ ROWS: tuple[Row, ...] = (
                   "small, and further below, find the missing correction or wrong species"),
         evidence=("physics: Biso = 8 pi^2 <u^2> cannot be negative; fires exactly when an "
                   "isotropic value at the answer is below zero, refined, held or read from a "
-                  "file (staged.check_biso_negative, no tolerance)")),
+                  "file, in a phase whose intensities come from its atoms (staged._reads_atoms; staged.check_biso_negative, no tolerance)")),
     Row("BISO_UNUSUALLY_LARGE", "code", tier=1, ambiguity=3,
         evidence=("arithmetic: fires exactly past the Lindemann melting amplitude of the cell, "
-                  "staged.LINDEMANN_RHO keeping its own tier-2 row (Gilvarry (1956) Phys. Rev. "
+                  "in a phase whose intensities come from its atoms (staged._reads_atoms), staged.LINDEMANN_RHO keeping its own tier-2 row (Gilvarry (1956) Phys. Rev. "
                   "102, 308, eq 8; WP-2005 Question E); at info, since a "
                   "refiner of a rattler or a superionic site quotes the Biso anyway, and the "
                   "value with its esd is in the result; settled by Claude 2026-11-22, checked "
@@ -1753,14 +1754,22 @@ ROWS: tuple[Row, ...] = (
     Row("FLAT_DIRECTION", "code", tier=1, ambiguity=1,
         response="warning",
         responds=("quote none of these values, whether a cell, a width or a scale: the data fix only "
-                  "combinations of them; hold one at an independently known value and refit"),
+                  "combinations of them; hold one at an independently known value and refit. "
+                  "For a lone March r on 1 in a cubic phase, refit from a start on each side of 1 and "
+                  "compare, or fix it at 1"),
         evidence=("arithmetic: fires at |rho| >= staged.FLAT_DIRECTION_RHO, 1 - 5e-4, the "
                   "half-width of rho's three-decimal print (tier 1), so it claims only "
                   "'1.000 as printed'; read off the answer's covariance alone since WP-2004 "
                   "(settled by Claude 2026-12-25, checked blind): of 16 pairs flat in some stage "
                   "of five bundled standards, the two flat early only had finite esds at the "
                   "answer (|rho| 0.996 and 0.998). Pairs that share a parameter are one finding "
-                  "since WP-1460, on the terms of HIGH_CORRELATION's row")),
+                  "since WP-1460, on the terms of HIGH_CORRELATION's row. It also names one "
+                  "parameter alone, a refined March-Dollase r that stands at 1 at the answer in a "
+                  "cubic phase (within sqrt(eps), where the factor, even in r - 1, differs from "
+                  "1 by rounding alone): "
+                  "the orbit mean of cos^2(alpha) is 1/3 for every axis, so dP/dr = 0 there "
+                  "(preferred_orientation.march_flat_at_one, an integer group count; "
+                  "staged.check_march_flat), its data rows are written as zero and the data give it no esd")),
     Row("FLOOR_HIT", "code", tier=1, ambiguity=1,
         evidence=("arithmetic: the zero-floor half of staged.bound_findings (a scale or "
                   "width that cannot go negative, or W's clamp), tested as BOUND_HIT is; the "
@@ -2875,6 +2884,22 @@ ROWS: tuple[Row, ...] = (
                   "Dissenter: someone refitting only the X-ray pattern of such a project, where "
                   "the ion moves no number; the cost is one edit, and a new Moment with a bare "
                   "ion is refused whatever the radiation, so the stored route follows it")),
+    Row("HISTORY_RESTRAINT_IMAGE_UNSTATED", "code", tier=1, ambiguity=3,
+        response="warning",
+        responds=("recheck the distances and angles of the named atoms before quoting them, since "
+                  "the saved fit restrained the nearest image; name the operation, or drop the "
+                  "translation, before a Rietveld fit or an edit, which refuse until then"),
+        scope=("all",),
+        evidence=("a statement about the file: fires once per restraint that the head or "
+                  "the last fit above it holds with a translation and no operation "
+                  "(schemas.structure.unread_translations), which no compile ever read; a new "
+                  "restraint refuses the input, and Yue's ruling of 2026-11-03, old files "
+                  "must always open, keeps the document readable. No image is picked. An earlier step "
+                  "is silent, or the note would stand at every opening after the restraint was "
+                  "put right and the fit rerun. Dissenter: someone whose nearest image was the "
+                  "one meant, at the cost of one check. A code "
+                  "apart from HISTORY_ATOM_REFERENCES_KEPT, since that one's restraint never "
+                  "fitted and this one's did (generality.md, Attention is a cost, clause 2)")),
     Row("HISTORY_CELL_TIE_CORRECTED", "code", tier=1, ambiguity=1,
         response="info",
         responds="nothing to do: every fit of the stored model built the entry this way",
@@ -16472,6 +16497,11 @@ ROWS: tuple[Row, ...] = (
                  "by the maintainer 2026-11-03 with those numbers in front of them "
                  "(WP-2003, docs/wp/2003-batch/batch.md, C9 q2)."),
         approved="2026-11-03"),
+    Row("rietx.sequential.refine_sequential:instrument", "default", tier="caller", ambiguity=1,
+        value=None,
+        evidence=("the models the series starts from are the caller's: a Refinement in "
+                  "`structure` brings its own instrument, and a Structure with none is refused "
+                  "(sequential._starting_fit, WP-2430), so None chooses nothing")),
     Row("rietx.sequential.refine_sequential:backend", "default", tier="caller", ambiguity=1,
         value="numpy",
         evidence=("opt-in, as rietx.refine.refine:backend: each pattern's Refinement gets it "
@@ -16647,7 +16677,8 @@ ROWS: tuple[Row, ...] = (
                   "(gui/session.py:1706-1716; searched 2026-10-24)")),
     Row("rietx.sequential.SequentialRefinement.fit:constrain", "default", tier="caller",
         ambiguity=1, value=None,
-        evidence=("opt-in: constrain=None declares nothing; a caller's callable that re-declares "
+        evidence=("opt-in: constrain=None adds nothing to what a series started from a Refinement "
+                  "declares of its own (WP-2430); a caller's callable that re-declares "
                   "ties, variables and holds on each fit (sequential.py:1794), ladder rungs "
                   "included, since a tie resolves its globs against that fit's own table "
                   "(WP-1441). No default path passes one, the GUI series route included "
@@ -17133,7 +17164,7 @@ ROWS: tuple[Row, ...] = (
                   "page-verified; its ε is indexing.reduce.NIGGLI_EPS_RELATIVE (Grosse-Kunstleve et "
                   "al. 2004 tested it for the Niggli reduction; the monoclinic step ties and the "
                   "orthorhombic ordering ties are rietx's reuse); False stops at rule 2")),
-    # suggestion: 192
+    # suggestion: 193
     Row("ABSORPTION_ESTIMATE_UNAVAILABLE.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("arithmetic: names the field that takes the value by hand, and the one "
                   "input that lets the estimate run")),
@@ -17279,7 +17310,13 @@ ROWS: tuple[Row, ...] = (
                   "settled by Claude 2026-12-24, checked blind (docs/wp/2005-batch/rulings.md)")),
     Row("COVARIANCE_DIRECTION_DISCARDED.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: names three levers, fewer free, held known values, a wider "
-                  "range; picks none")),
+                  "range; picks none. Where the free columns slide a polar phase along its axis "
+                  "(ParameterTable.undeclared_slides, a linear solve) it names that first, since "
+                  "no data fix an origin, and both values of Phase.floating_origin, since "
+                  "practice is split: GSAS-II's help and RIETAN-FP's manual hold one "
+                  "coordinate; Flack & Schwarzenbach (1988) restrain a centroid, and SHELXL "
+                  "generates restraints and says to fix no atom (docs/practice.md, A floating "
+                  "origin along a polar axis)")),
     Row("COVARIANCE_UNAVAILABLE.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: the esd computation raised, so it names the two changes that shrink "
                   "or condition the matrix (fewer free parameters, a restraint) and a refit; it no "
@@ -17362,6 +17399,13 @@ ROWS: tuple[Row, ...] = (
     Row("FLAT_DIRECTION.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: names holding one at a known value, and picks none; over a group "
                   "(WP-1460) it says to hold another where the refit still reports a flat direction; "
+                  "for coordinates that slide a polar phase it names both values of "
+                  "Phase.floating_origin and picks neither, since practice is split: GSAS-II's "
+                  "help and RIETAN-FP's manual hold one coordinate; Flack & Schwarzenbach (1988) "
+                  "restrain a centroid, and SHELXL generates restraints and says to fix no atom "
+                  "(docs/practice.md); for a March r on 1 in a cubic phase it names a fit from each "
+                  "side (the report's r may start one) and fixing r at 1, and picks none, since "
+                  "at a mild texture the data do not tell the sides apart (WP-0307); "
                   "staging them apart went (WP-2004), since the finding is the answer's, where both are free. For the axial pair it names holding H/L or the tie instead: "
                   "the FCJ weight is symmetric in the two, so staging cannot say which is which. A pair "
                   "started equal stays equal (#2229: truth 0.05 and 0.01 from 0.03 and 0.03 ends "
@@ -17465,6 +17509,10 @@ ROWS: tuple[Row, ...] = (
         value=1,
         evidence=("arithmetic: names the one call that states the ion, with the ion left as a "
                   "placeholder; picks none")),
+    Row("HISTORY_RESTRAINT_IMAGE_UNSTATED.suggestion", "suggestion", tier=1, ambiguity=1,
+        value=1,
+        evidence=("arithmetic: names what the dropped translation may have moved, and the two "
+                  "edits that state an image; picks neither")),
     Row("HISTORY_CLASHING_STEP_SKIPPED.suggestion", "suggestion", tier=1, ambiguity=1,
         value=1,
         evidence=("arithmetic: names the kept lines, and a copy of the file without them "

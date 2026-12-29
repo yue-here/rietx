@@ -985,6 +985,66 @@ def test_a_joint_fit_says_once_which_atom_holds_the_origin(zincite_data):
             "ORIGIN_FIXED_ON_POLAR_AXIS", "ORIGIN_NOT_FIXED"}
 
 
+def _pmm2(origin=None):
+    """Three sites along the axis of P m m 2: the slide is no pair, so no ρ."""
+    return rx.Phase(
+        name="polar", space_group="P m m 2", floating_origin=origin,
+        cell=_cell(4.1, 5.3, 6.7), scale=rx.Parameter(value=0.01),
+        atoms=[_atom("Ba", "Ba", 0.0, 0.0, 0.1), _atom("Ti", "Ti", 0.5, 0.5, 0.45),
+               _atom("O", "O", 0.5, 0.0, 0.8)])
+
+
+def test_the_advice_on_an_undeclared_polar_origin_names_both_ways(zincite_fits,
+                                                                  zincite_data):
+    """COD 4001054 (P m n 2₁, 20 free z): the fit gave every z no esd and
+    advised a wider range, which cannot fix an origin.  The pair
+    (``FLAT_DIRECTION``), the set (``COVARIANCE_DIRECTION_DISCARDED``) and a
+    joint fit each name the origin and both values of the field that fixes
+    it, and no verb a joint fit lacks."""
+    def says(result, code):
+        found = [d for d in result.diagnostics if d.code == code]
+        assert len(found) == 1, [d.code for d in result.diagnostics]
+        return found[0].suggestion
+
+    pair = says(zincite_fits["lm", None][1], "FLAT_DIRECTION")
+    assert "Phase 0 (P 63 m c) has a floating origin along [0, 0, 1]" in pair
+    assert "'hold'" in pair and "'centroid'" in pair and "independently" not in pair
+
+    truth = rx.Refinement(rx.Structure(phases=[_pmm2()]),
+                          _zincite_instrument(), history=False)
+    grid = np.arange(15.0, 120.0, 0.02)
+    y = np.asarray(truth.predict(grid)) + 50.0
+    data = rx.PatternData(two_theta=grid.tolist(), intensity=y.tolist())
+    ins = _zincite_instrument()
+    ins.background = rx.auto_background(data).background
+    ref = rx.Refinement(rx.Structure(phases=[_pmm2()]), ins, history=False)
+    alone = ref.fit(data, plan=PLAN, telemetry=False)
+    joint = rx.refine_joint([data, data], rx.Structure(phases=[_pmm2()]),
+                            [ins, ins.model_copy(deep=True)], plan=PLAN)
+    for result in (alone, joint):
+        text = says(result, "COVARIANCE_DIRECTION_DISCARDED")
+        assert "Phase 0 (P m m 2) has a floating origin along [0, 0, 1]" in text
+        assert "'hold'" in text and "'centroid'" in text
+        assert "hold_floating_origin" not in text
+    # and doing as it says removes the finding, either way
+    for origin in ("hold", "centroid"):
+        ref = rx.Refinement(rx.Structure(phases=[_pmm2(origin)]), ins, history=False)
+        held = ref.fit(data, plan=PLAN, telemetry=False)
+        assert "COVARIANCE_DIRECTION_DISCARDED" not in {d.code for d in held.diagnostics}
+
+
+def test_an_origin_is_named_only_where_the_free_columns_walk_it():
+    table = rx.Refinement(rx.Structure(phases=[_pmm2()]),
+                          _zincite_instrument(), history=False)._working_table()
+    z = [f"phases.0.atoms.{a}.dof.0" for a in ("Ba", "Ti", "O")]
+    assert table.undeclared_slides(z) == []  # nothing free
+    table.set_vary(z, True)
+    assert table.undeclared_slides(z[:1]) == [(0, "P m m 2", (0, 0, 1))]
+    assert table.undeclared_slides(["phases.0.scale"]) == []
+    table.set_vary(z[:1], False)  # one site stands still: the origin is fixed
+    assert table.undeclared_slides(z) == []
+
+
 # ------------------------------------------ a non-polar group: nothing fires
 @pytest.mark.parametrize("phase", [
     rx.Phase(name="p212121", space_group="P 21 21 21", cell=_cell(5.1, 6.3, 7.4),

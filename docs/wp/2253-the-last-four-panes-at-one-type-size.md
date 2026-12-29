@@ -93,6 +93,31 @@ npm --prefix gui test && npm --prefix gui run check
 
 ## Handover log
 
+- **2026-12-29** — the nightly's red font test mended (a ghostshift runner; PR #2708, branch
+  `font-canvas-test-c4aacd`). `test_the_background_canvas_draws_its_numbers_again_in_the_pages_face`
+  failed in the nightly's Linux browser job on 12-29. The page is right and the test was too
+  strict, so only the test changed.
+  - *Cause.* Since WP-2431 (`b4e01e5116`, PR #2697) the Background graph asks for its curve and
+    then for the curve with its band, and each answer draws the canvas. The test released the
+    fonts after the first draw. In 3 traced runs of 4 the band's draw then landed
+    about 3 ms later, and the fonts finished loading 25-30 ms after the release. The test
+    refused any draw in the fallback after the release. The redraw at the load replaced that
+    text every time. On `95ae774df`, the last green nightly, the graph sent one request and
+    nothing drew in between (6 runs of 6).
+  - *Done.* The test now judges what is left on the canvas. Clearing a whole canvas drops the
+    text recorded on it, and all that stands after the load must be in the page's face. The
+    pattern chart's test shares the check. The Background test also waits for the band before
+    it releases the fonts. Without that wait, the band's draw can land after the load and stand
+    in for a missing redraw.
+  - *Measured* (`[dev]` venv plus playwright 1.66.1, win32, Python 3.12, chromium 1260). The
+    file passes 30 runs of 30. With the page's `loadingdone` listeners renamed in the built
+    `app.js` and `rxplot.js`, both tests fail 10 runs of 10. Without the wait for the band, the
+    Background test passes 10 of 10 on the good page and misses the broken one 3 times in 10.
+  - *Not generalised, on purpose.* No other browser file reads `loadingdone` or times a draw
+    against a font load.
+
+  *Next:* none.
+
 - **2026-12-17** — the two follow-ups fixed, and the WP closed (a ghostshift runner; PR
   #2308, branch `wp2253-close-followups`). On a fresh load of `/next` the pattern's axis
   numbers drew in a narrower fallback monospace until something redrew the chart. The page's

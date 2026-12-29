@@ -1205,7 +1205,11 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "alone. In a joint fit it is per pattern, because each pattern has its own "
             "mount, unless Declaration.shared names it. The March factor divides by r, "
             "so r = 0 is a pole. The default lower "
-            "bound of 1e-6 keeps r off it, and there is no default upper bound."
+            "bound of 1e-6 keeps r off it, and there is no default upper bound. "
+            "In a cubic phase the fit does not feel a small step away from r = 1, "
+            "so a refinement that starts there stays there. Fit once from each side of 1, "
+            "first from the `march_coefficient` the report's `texture` gives for the axis if "
+            "it gives one. Where the two fits are about as good, the data do not fix r's side."
         ),
         unit=None, default="1.0",
         typical="0.6-1.4; a value outside 0.5-2 describes a texture few powder "
@@ -2183,8 +2187,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         title="No absorption correction was applied",
         description=(
             "You gave a specimen radius or thickness, but the package could not estimate "
-            "the absorption from it. The fit ran with no absorption correction. "
-            "Absorption trades against the scale and the displacement parameters, so "
+            "the absorption from it. The fit ran with no absorption correction. A flat "
+            "plate in transmission still had the factor for its illuminated volume, "
+            "which grows as the plate tilts and needs no thickness. Absorption trades against the scale and the displacement parameters, so "
             "they carry its error. Supply the absorption product yourself, measured or "
             "computed by hand for this specimen."
         ),
@@ -2816,7 +2821,10 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "Free fewer of "
             "the parameters in one stage, hold the ones you know independently, or widen "
             "the fitted range, and refit for their esds. Esds of other parameters are "
-            "unaffected."
+            "unaffected. In a polar space group the parameters can be the coordinates "
+            "along the polar axis, whose origin no data fix. The warning then says so. "
+            "Fix the origin with `Phase.floating_origin`: `\"hold\"` holds one "
+            "coordinate and `\"centroid\"` restrains the centroid of the sites."
         ),
     ),
     "COVARIANCE_UNAVAILABLE": HelpEntry(
@@ -3044,8 +3052,16 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "so it is large, and neither value is a measurement on its own. Where the data "
             "do not move their difference at all, neither has an esd. Fix one at an independently known value and refine "
             "the other. A wider range or a second "
-            "pattern can separate them. The two axial-divergence ratios are an "
-            "exception: swapping them gives the same pattern, so no data say which is "
+            "pattern can separate them. A finding that names one parameter is a "
+            "March-Dollase r standing at 1 in a cubic phase. The pattern does not "
+            "change with r there to first order, so the data cannot move it. Fit once "
+            "from each side of 1, first from the `march_coefficient` the report's `texture` "
+            "gives for its axis if it gives one. Where the two fits are about as good, the "
+            "data do not fix r's side. Two pairs are "
+            "exceptions. No data fix the origin along a polar axis, so for two "
+            "coordinates there set `Phase.floating_origin`: `\"hold\"` holds one and "
+            "`\"centroid\"` restrains the centroid of the sites. For the two "
+            "axial-divergence ratios, swapping them gives the same pattern, so no data say which is "
             "which. Fix `axial_hl` at half the slit's height over the goniometer radius, "
             "or tie the two. A pair started at one value also stays there, so refit "
             "from unequal values before you tie them."
@@ -3883,6 +3899,18 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "pattern may number a missing atom too. It reaches nothing, as before, and "
             "stops no fit. A pattern over the atoms 'O*' reached nothing then. By label "
             "it would reach the oxygens, so it is left out of the plan."
+        ),
+    ),
+    "HISTORY_RESTRAINT_IMAGE_UNSTATED": HelpEntry(
+        title="Stored restraint with a translation and no operation",
+        description=(
+            "A restraint's translation is added to the image of the atom that its "
+            "symmetry operation gives. A history from release 1.14 or earlier can hold a "
+            "restraint with a translation and no operation. The fit that saved it dropped "
+            "the translation and took the nearest image, so the atoms may have been "
+            "pulled towards a distance or an angle meant for another image. The history "
+            "opens and its curves are drawn as they were. A Rietveld fit or an edit is "
+            "refused until you name the operation or set the translation to zero."
         ),
     ),
     "HISTORY_MOMENT_ION_UNSTATED": HelpEntry(
