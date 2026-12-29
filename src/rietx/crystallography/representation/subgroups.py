@@ -81,6 +81,7 @@ from __future__ import annotations
 import itertools
 import math
 from dataclasses import dataclass, field
+from decimal import Decimal
 from fractions import Fraction
 from functools import lru_cache
 
@@ -106,10 +107,12 @@ MAX_INDEX = 4
 
 #: Default cap on the two integer tables :func:`in_cell` builds, in bytes.  Each
 #: has |G/L₀|² entries, so the cap is |G/L₀| ≤ 11 585, and the size is known from
-#: the cell before either exists.  rietx's own choice, a memory bound on a laptop:
-#: the whole call peaks at 2.2 to 2.4 times the tables (measured for |G/L₀| from
-#: 2400 to 10 368), plus the subgroups it finds, which this does not bound.  Past
-#: it the call is refused with the size, and ``max_table_bytes=`` raises it.
+#: the cell before either exists.  Past it the call is refused with the size, and
+#: ``max_table_bytes=`` raises it.  *(Chosen: WP-2069, 2026-12-29 — a memory bound
+#: on a laptop, the value of ``indexing.dichotomy.MAX_GRID_BYTES``.  Where the
+#: subgroups are few the call adds 2.2 to 2.4 times the tables to the process,
+#: measured for |G/L₀| from 2400 to 10 368.  The subgroups it holds come on top,
+#: and this does not bound them.)*
 MAX_TABLE_BYTES = 1 << 30
 
 #: spglib's tolerance on the probe structure.  The probe's coordinates are
@@ -1526,15 +1529,17 @@ def _refuse_large_tables(G: _Group, name: str, Pc, rel, B, max_table_bytes) -> N
     if size <= max_table_bytes:
         return
     shrunk = cosets // abs(int(_rational_determinant(rel)))
-    why = ("" if shrunk == 1 else
-           f"The point group does not keep this cell: the largest sublattice it keeps, L0, has "
-           f"index {shrunk} in the cell's own, and axes nearer to equal lower that. ")
+    why = "Check the cell; or, with"
+    if shrunk > 1:  # so the point group is not 1, and a subgroup of G that keeps the cell exists
+        why = (f"The point group does not keep this cell: L0, the largest sublattice it keeps, has "
+               f"index {shrunk} in the cell's own. Check the cell; or start from a subgroup of "
+               f"{name} whose point group keeps the cell, which lists its own subgroups only; or, "
+               "with")
     raise ValueError(
         f"supercell {_text(Pc)} of {name} is too large to list: G/L0 has order {order}, so its two "
-        f"tables need {size / 2**30:.3g} GiB, past max_table_bytes={max_table_bytes} "
-        f"({max_table_bytes / 2**30:.3g} GiB), and the whole call at least twice that. {why}"
-        "Check the cell; or start from a parent of lower symmetry, which lists that parent's "
-        f"subgroups only; or, with the memory to spare, pass max_table_bytes={size}")
+        f"tables need {size} bytes ({Decimal(size) / 2**30:,.2f} GiB), past "
+        f"max_table_bytes={max_table_bytes}, and the whole call at least twice that. {why} the "
+        f"memory to spare, pass max_table_bytes={size}")
 
 
 def _quotient_of(group, supercell, max_table_bytes=MAX_TABLE_BYTES):
@@ -1609,17 +1614,19 @@ def in_cell(group, supercell, *, max_table_bytes: int = MAX_TABLE_BYTES) -> Cell
     alone.  A cell whose two tables of products and conjugates would pass
     ``max_table_bytes`` (:data:`MAX_TABLE_BYTES`, 1 GiB, |G/L₀| ≤ 11 585) is
     refused before they are built; the message gives the size and the value to
-    pass.  The whole call peaks at 2.2 to 2.4 times the tables, plus the
-    subgroups found: Pm-3m in a, 2b, 3c has |G/L₀| = 10 368, 437 subgroups, and
-    peaks near 2 GiB.  |G/L₀| is large where the cell makes unequal two axes
-    that the point group carries onto each other: Pm-3m in 2a, 2b, 5c has
-    48 000 (tables of 17 GiB) and is refused, and P4/mmm in the same cell has
-    320 and runs.  Nothing limits the time or the number of subgroups, which
-    is not known beforehand and can be large in a cell the point group keeps:
-    Pm-3m in 4a, 4b, 4c has 122 255 (2 minutes, 1.5 GiB), and P2₁/c in 12a,
-    12b, 12c 258 216 (11 minutes, 4.1 GiB).  The manual's Theory page counts
-    them for the cells the tests pin (7082 in 1427 classes for Pm-3m in 2a,
-    2b, 2c).
+    pass, and ``float("inf")`` lifts the limit.  Where the subgroups are few
+    the call adds 2.2 to 2.4 times the tables to the process: Pm-3m in a, 2b,
+    3c has |G/L₀| = 10 368 and 437 subgroups, and the process peaks near
+    2 GiB.  |G/L₀| is large where the point group does not keep the cell.  For
+    Pm-3m in la, mb, nc, L₀ is kL with k the least common multiple of l, m and
+    n: 2a, 2b, 5c has L₀ = 10L and |G/L₀| = 48 000 (tables of 17 GiB) and is
+    refused, 2a, 2b, 6c has L₀ = 6L and runs, and P4/mmm, which keeps the
+    first cell, has 320 there.  Nothing limits the time or the number of
+    subgroups, which is not known beforehand and can be large in a cell the
+    point group keeps: Pm-3m in 4a, 4b, 4c has 122 255 and peaks at 1.5 GiB,
+    P2₁/c in 12a, 12b, 12c 258 216 and 4.1 GiB, and both take minutes.  The
+    manual's Theory page counts them for the cells the tests pin (7082 in 1427
+    classes for Pm-3m in 2a, 2b, 2c).
 
     Raises ``ValueError``, naming the fix, when ``supercell`` is not a 3×3
     matrix (a (P, p) pair included), has an entry that is not an integer or

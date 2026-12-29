@@ -185,12 +185,12 @@ its own cell (the subgroups of m3̄m), 1199 in 694 in the a + c, 2b, −a + c ce
 and 7082 in 1427 in the 2a, 2b, 2c cell; Fd3̄m has 600 in 99 in its
 conventional cell.
 
-The listing holds two tables of $\lvert G/L_0 \rvert^2$ integers, so its memory is known from the
-cell before it starts. A cell whose tables would need more than 1 GiB, that is
-$\lvert G/L_0 \rvert > 11\,585$, is refused with its size, and `max_table_bytes=` raises the limit.
-L₀ is much smaller than $L_c$ where the cell makes unequal two axes that the point group carries
-onto each other: for Pm3̄m in 2a, 2b, 5c it is 10L, $G/L_0$ has order 48 000 and the
-tables would need 17 GiB. The largest order that passes for Pm3̄m is 10 368 (L₀ = 6L), at a peak near 2 GiB.
+The listing holds two tables of $\lvert G/L_0 \rvert^2$ integers, so their size is known from the
+cell before it starts. A cell whose tables would need more than {{ SUBGROUP_TABLE_GIB }} GiB, that is
+a $G/L_0$ of order above {{ SUBGROUP_MAX_ORDER }}, is refused with its size, and `max_table_bytes=`
+raises the limit. The order is large where the point group does not keep the cell, because L₀ is
+then a small part of $L_c$: for Pm3̄m in 2a, 2b, 5c it is 10L, $G/L_0$ has order 48 000 and the
+tables would need 17 GiB. In 2a, 2b, 6c L₀ is 6L, the order is 10 368 and the listing runs.
 Nothing limits the time or the number of subgroups, which is not known beforehand: Pm3̄m has
 122 255 in 4a, 4b, 4c, where the subgroups and not the tables set the peak, 1.5 GiB.
 
