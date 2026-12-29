@@ -1,6 +1,6 @@
 # WP-2432 — what a person loads is named, read and refused plainly
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-29
+Milestone: gui-overhaul · Status: 🔄 2026-12-29 — built (PR #2698), the wording and one question wait on the maintainer
 Depends on: —
 Priority: P2 2026-12-29 — two phases of one name lose one phase's tick marks and stop a series, from two ordinary CIFs
 
@@ -77,6 +77,7 @@ PR #2685 (WP-2429, open) matches phases by name, so a repeat costs more once it 
 - [x] The window reads `.prm` and `.instprm` files, in both places
 - [x] A refused file says what it is and what to do, with the reader's words under Details
 - [x] Skill: none. An agent driving rietx calls the Python readers, and none of them changed
+- [ ] The maintainer approves the messages and the phase row's layout, and answers the question above
 
 ## Acceptance
 
@@ -94,6 +95,45 @@ message has a test, an empty file included.
 `_pd_phase_name`: the IUCr powder dictionary, `cif_pd.dic`. `_chemical_name_*`: the core dictionary.
 
 ## Handover log
+
+### 2026-12-29 — the three load-screen notes are built, and their words wait
+
+A person can now load several CIFs and tell the phases apart, and can name each before the project
+exists. An 11-BM `.prm` loads as the instrument in both places that take one. A wrong or broken file
+is answered with one sentence that says what it is and what to do, in the row it was chosen in. No
+fitted number moves, because no fit path changed.
+
+*Done.* `imports.file_phase_name` reads the CIF's own name for the window, and `wizard.ts` keeps
+names apart. `imports.read_instrument` picks the reader by content. `gui/refusals.py` holds every
+sentence, and `FileRefusal.svelte` folds the reader's words. The window could already rename a phase
+later (Parameters, the phase band's menu, Rename…), and that box now refuses a repeat too.
+
+*Outside the GUI.* `check_axis` raises `NotTwoTheta`, a `ValueError` with the same text. The window
+must know this case, since an `.xy` states no axis and is read as 2θ, so advice to export one would
+lead past the check.
+
+*Review.* `/code-review high` found six faults in the first version, all confirmed by running them
+and all fixed in one commit: the `.xy` advice above, a server error on a cut-short `.cif.gz`, a
+damaged `.brml` called a foreign file, quoted and UTF-16 columns with no remedy, a cell judged by the
+reader's wording, and a series that dropped the reader's words.
+
+*Measured.* On Windows 11, Python 3.12, `[dev]`. The fast suite without the browser files: 28728
+passed, 627 skipped, 30 xfailed, 3 failed. Two failures were `test_gui_dist`, which asks for a built
+page and passes after a build. The third caught two patterns in `refusals.py` that could cross
+lines. They were fixed, and that file, the load-screen tests and `test_gui_dist` then passed. The
+suite was not run again whole. Every `test_gui_*_browser.py`: 326 passed, 10 skipped, 1 failed
+(`test_gui_recovery_browser`, which passes alone). That run was before the review's fixes. The
+load-screen, read-notes and series browser files passed again on the final code. Vitest: 1401. The
+added tests in `test_gui_load_screen.py` take 2.5 s. The slow suite was not run.
+
+*Settled for the maintainer to see.* Nothing went through the blind check: the words, the layout and
+the Python default are the maintainer's calls, and the rest was specified in the task.
+
+*Gotchas.* The wheel's built page is not in the diff, since `main` rebuilds it. A browser test
+therefore needs `npm --prefix gui run build` first. `Series.svelte` is also edited by #2693.
+
+Next: the maintainer reads the messages and answers the naming question. Then the WP closes, or the
+answer becomes a change to `structure_from_cif` with its own note in the release.
 
 - **2026-12-29** — created. No open WP owns any of the three: a search of `docs/wp` for the phase
   name, the instrument formats in the window and the wording of a refusal finds closed WPs only.

@@ -29,10 +29,10 @@ _INSTRUMENT_FILES = {
 
 #: A CIF opens a data block at the start of a line, after a byte-order mark in
 #: a file some editors saved.
-_DATA_BLOCK = re.compile(rb"^(?:\xef\xbb\xbf)?\s*data_", re.M | re.I)
+_DATA_BLOCK = re.compile(rb"^(?:\xef\xbb\xbf)?[^\S\n]*data_", re.M | re.I)
 
 #: The tags that carry a measured profile, in either spelling of the dictionary.
-_MEASURED = re.compile(rb"^\s*_pd_(meas|proc)[._](intensity|counts)", re.M | re.I)
+_MEASURED = re.compile(rb"^[^\S\n]*_pd_(meas|proc)[._](intensity|counts)", re.M | re.I)
 
 _CELL = ("length_a", "length_b", "length_c", "angle_alpha", "angle_beta", "angle_gamma")
 
