@@ -210,6 +210,16 @@ from issue #1558 under the 2026-11-17 ruling, sized M.
 
 ## Handover log
 
+- **2026-12-29** — `main` is merged (PR #2486), so a series can start from a fit whose bodies
+  are tied, and each body starts where that fit left it. A body now keeps its pose and its
+  ties when a `prepare` hook changes its place in the list.
+  - *The fault* was in the carry, on `main` too: it matched bodies by place. Two bodies
+    turning 3° a pattern, their list reversed on every other pattern, read 72° with an esd
+    of 0.04° at Rwp 0.018. A body turning 12° a pattern after another left read 22.7° for
+    36°, in both chains, so no gap showed it. Synthetic patterns, C₆Br in P-1.
+  - *The fix* is `twins.body_moves`, which matches by name. `entry_moves` reads it, so a tie
+    between two bodies follows them through `Refinement.edit` as well.
+
 - **2026-12-24** — A body now has a turn only on the patterns whose own fit measured
   its orientation (PR #2486). A phase that appears part-way through a series no longer
   gives its body the start model's error as a turn, and a series that never refines
