@@ -1,6 +1,6 @@
 # WP-2007 — Indexing: its codes, constants and gates
 
-Milestone: generality · Status: 🔄 2026-12-27 — Mike's yes is dated into 83 audit rows and 65 stay open, most of them his to answer (reply drafted, not posted); his rulings 3 to 7 and 10 of that day are not built; the benchmark is owed; #2465 and #2525 are open
+Milestone: generality · Status: 🔄 2026-12-28 — Mike's rulings 3, 6, 7 and 10 of 27 December built; ruling 5 is his session's; 65 audit rows stay open, most his to answer (reply drafted, not posted); the benchmark is owed; #2465 and #2525 are open
 Track: The audits
 Depends on: 2001
 Priority: P3 2026-10-19 — 2001 closed, so nothing blocks it; provisional by declaration, so a verdict here already carries a caveat; several sessions
@@ -79,29 +79,6 @@ ranking over one population and is the regression gate, not a family.
   `engines._dedup_admits` asks it only where the two letters differ. Asking it for C with C costs a
   test per pair, in the pass whose cost [2415](2415-duplicate-removal-costs-more-than-the-search.md)
   is about, and it can move a unit's digest. No issue is open for it.
-
-- **2026-12-23, from the issue triage (#2526, a bug): the ambiguity sweep loses LaB6's cubic
-  partner when the tetragonal cell is the fitted one.** The tetragonal P cell (a/√2, a/√2, a) gives
-  the same powder lines as cubic P a. On SRM 660c's picked list `ambiguity_partners` returns the
-  cubic partner for the exact cell and none for the cell the search fits, (2.93921, 2.93921,
-  4.15475), whose c/(a√2) is 4.6e-4 short. That candidate then reads as swept with nothing found.
-  *Reproduced at `a46df2922`* (Windows, `[dev]`) with the issue's script. It read `low` in that run
-  for other reasons, so no wrong grade is shown.
-  *Which test drops it, measured here.* The absent-extras refutation (`extras_absent_in_range`),
-  never the match against the observed lines.
-  - `_extra_mask` calls a partner's line "extra" once it is more than the median σ(Q) from every
-    line of the parent, 8.0e-6 Å⁻² here. The exact cell has no extra in range. A strain of 1e-5
-    already gives 9, all counted absent, and the fitted cell gives 26 with 24 absent.
-  - The same 3σ window fails the parent's own lines: 23 of the exact cell's 24, and 36 of the
-    fitted cell's 39, have no observed line inside it. The observed lines sit a median 0.026° from
-    the certified positions, and taking that offset out changes neither count much (23 and 38).
-  - So a partner is refuted for missing lines the parent misses as well. The exact cell keeps its
-    partner only because no line of the partner counts as extra.
-
-  **It bears on this WP's rows** for `AMBIGUITY_DISCREPANCY_SLACK` and `fom.MATCH_SIGMA`, both
-  `unaudited`: any count of how often the sweep finds a partner on a real list moves with the fix.
-  *A direction, not tested:* an extra counts as absent only where the parent's nearest line passes
-  the same window. Mike's to decide (indexing), and he offered to take it.
 
 - **2026-12-17, from [1924](1924-a-monoclinic-search-inside-its-ceiling.md) (closed): two
   dichotomy caps with no benchmark row, and an acceptance nobody has judged.**
@@ -292,18 +269,20 @@ groups of the 2026-12-26 list, the choices made while building, and the question
    `SHIFT_ALLOWANCE_K_ESD`, `MAX_GRID_CELLS`, `MAX_ASSIGN_PER_BASE`, `CLASSIFY_RTOL`, `CLASSIFY_ATOL_DEG`,
    `MAX_PRIOR_INDEX`, `PRIOR_DRIFT_MAX`. A made-up case that reaches each of the middle five would close it.
 3. *All seven building choices stay.* `preset="full"` keeps its 30 s a unit. `budget_seconds=float("inf")` is the way to ask
-   for no limit, so the refusal of a budget of 0 names the wrong call (it quotes ruling 7 of 2026-12-26).
+   for no limit, so the refusal of a budget of 0 names the wrong call (it quotes ruling 7 of 2026-12-26). *Built 2026-12-27:*
+   it names `preset="full"` beside it, since the default preset still stops the run at 120 s.
 4. *The three changes on `hunt11-1226`: yes.* The reduced triclinic cell's docstring names the edition of *International
-   Tables* A it quotes (2016, § 3.1.1.4).
+   Tables* A it quotes (2016, § 3.1.1.4). *Not on main 2026-12-27:* that docstring is on `hunt11-1226`, which has no PR.
 5. *The extinction screen refutes at a one-sided level of 0.00135/n* for n positions tested, 3.9 σ for 30. The test for an
-   empty window stays at 3 σ.
-6. *Lines only the larger cell indexes* are counted on the result, and no verdict reads the count.
+   empty window stays at 3 σ. *Mike's to build* ("We will build it as a follow-up", PR #2649, 2026-12-26).
+6. *Lines only the larger cell indexes* are counted on the result, and no verdict reads the count. *Built 2026-12-27:*
+   `SupercellCheck.n_indexed_beyond_parent`.
 7. *Observed lines the extinction screen's cell leaves out* are a count and not a warning, under the name and tolerance of
-   `unmatched_observed`.
+   `unmatched_observed`. *Built 2026-12-27:* `ExtinctionScreen.unmatched_observed`.
 8. *The 120 s and the order of systems stay.* Glycine's behaviour at `z=(1, 8)` is expected.
 9. *Option B on the position error needs two more public lists*, since the X'Pert list's rank 5 came from the clock.
-10. *#2526:* hand the ambiguity sweep `absence_window`, as the ranking is, and nothing else. This replaces the untested
-    direction in § Inherited.
+10. *#2526:* hand the ambiguity sweep `absence_window`, as the ranking is, and nothing else. *Built 2026-12-27.*
+    It also gives 5 of 68 true cells a false partner at 0.4139 Å. That question is back with Mike (§ Tasks).
 
 ## Non-goals
 
@@ -350,7 +329,11 @@ groups of the 2026-12-26 list, the choices made while building, and the question
       choice between three forms, which the 2026-12-25 entry gives.
 - [ ] Two C lattices on the same axes stay two rows (§ Inherited, 2026-12-25). The call is Mike's.
 - [x] Mike's yes of 2026-12-27 in the audit table, with grounds. *2026-12-27:* 83 rows dated, 65 still open; `DEDUP_VOLUME_RTOL` and `BASE_POOL_MIN` went back to him.
-- [ ] Mike's rulings 3 to 7 and 10 of 2026-12-27, not built.
+- [x] Mike's rulings 3, 6, 7 and 10 of 2026-12-27. *2026-12-27:* built, #2526 with a test that failed before.
+- [ ] Ruling 5 of 2026-12-27, the refutation level that counts the positions tested. Mike's session builds it (PR #2649).
+- [ ] The wider window's false partners at short wavelength (ruling 10, found by `/code-review` on 2026-12-28). Mike's call:
+      leave it, or judge the partner's extra lines at one peak width and keep the wide window for the cell's own lines.
+- [ ] Ruling 4's edition goes into the docstring when `hunt11-1226` lands: "*ITA* A (2016) § 3.1.1.4", where it says § 9.3.
 - [ ] A search whose *retry* the clock cut still reads as complete (`search_svd`'s trimmed second pass). Whether it should
       is Mike's, with #2465 and #2525.
 - [ ] `tests/test_acceptance_indexing.py` green and the benchmark run once alone on the
@@ -376,6 +359,53 @@ groups of the 2026-12-26 list, the choices made while building, and the question
   J. Appl. Cryst. 12, 60–65.
 
 ## Handover log
+
+### 2026-12-28 — four of Mike's rulings of 27 December built (ghostshift runner, PR #2667, branch `wp2007-rulings-of-27-december`)
+
+A cell can have a rival with exactly the same lines, and no powder pattern can choose between the two. The package looks
+for such rivals and was missing real ones, because it compared a fitted cell with the lines more strictly than the ranking
+does. LaB6's cubic cell and a tetragonal cell of half its volume are the case: the smaller cell now says it has a rival.
+A reader also gets two new counts of lines a cell leaves out. A run can now be asked for with no time limit in every place
+that takes a time.
+
+*Done.*
+- Ruling 10 (#2526): the sweep for lattices with the same lines matches in `absence_window`. The test failed before.
+- Rulings 6 and 7: `SupercellCheck.n_indexed_beyond_parent` and `ExtinctionScreen.unmatched_observed`. Nothing reads either.
+- Ruling 3: the refusal of a budget of 0 names `budget_seconds=float("inf")` and `preset="full"`. Its sibling:
+  `total_budget_seconds=inf` raised on `nan` when a pattern was there to validate on, and now runs.
+- Ruling 4: the monoclinic sentence of `conventional_setting` names its edition (2002, § 9.3). The sentence he meant is on
+  `hunt11-1226`.
+
+*Not built.* Ruling 5. Mike's session wrote on PR #2649 that it builds it, and WP-1910 says the same. No branch shows on his fork yet.
+
+*What #2526 moves* in `tests/test_acceptance_indexing.py`, over 25 searches and 80 candidate cells: only LaB6 changes. Its two
+tetragonal rivals gain a cubic partner, so `geometric_ambiguity`, and both were `low` already. No other candidate had a
+partner before or has one now. The order cannot move, since this search runs after the ranking.
+One pin moved: `test_the_isospectral_rival_is_ranked_beside_the_truth` asserted that the rival lacks the caveat and said
+it ought to have it. It now asserts the caveat.
+On synthetic lists the window finds the cubic partner of a half-volume cell 4.6e-4 off on 37 of 42, where σ alone found none.
+Its cost is new to the ruling. Of 68 true cells of all seven systems it gives none a false partner with Cu Kα, and five at
+0.4139 Å. σ alone gave none (`2007-batch/README.md` § The ambiguity window). A true cell with a false partner grades `low`.
+
+*Measured* (Windows desktop, `[dev]`).
+- `tests/test_acceptance_indexing.py`: 44 passed, 2 skipped (corundum, where the per-unit time limit stopped one engine, so the order is not read). Run with main at `fab5fd156a`; the later merge of main touches no indexing file.
+- Fast suite on the same tree: 28 226 passed, 653 skipped, 30 xfailed, 2 failed. Both failures are fixed since: a manual page over its size limit, and a missing row for the new acceptance test in `tests/validation_matrix.py`.
+- After merging main at `3750989564`: the manual, docs, audit, help, skill, extinction and indexing files without slow rows: 3 107 passed, 3 skipped, 1 failed (that page, 10 characters over). It passes after a second trim.
+- Three tests are new, 4.5 s together. `python -m tests.reader_output`: unchanged. Ruff clean. Vale: 0 errors.
+
+*Calls settled by Claude,* checked by a fresh subagent that had seen the picks in the tree, so not fully blind. It agreed with both.
+1. The refusal names `preset="full"` beside Mike's `inf`. With `inf` alone the default preset still stops the run at 120 s.
+2. The name `n_indexed_beyond_parent`, a lean. He gave none, so the PR asks him.
+
+*Review.* `/code-review high` found one fault, the false partners above, on a tetragonal cell 0.5 % from cubic at 0.4139 Å.
+It reproduces. It is not fixed, since the ruling says "nothing else": it is an open task and a question in the PR.
+
+*Generality.* No row is new and no tier moved. The judge: `MATCH_SIGMA` and the two counts hold. The slack row was weak,
+since the new measurement cannot test the slack, and the row now says so. The wider window was weak on evidence: it asked for false partners
+on low-symmetry cells, and the 68 cells give the counts, on simulated lists. Three more rows name the window or the new count as it asked.
+
+*Next.* Mike's answer on the false partners comes before the merge. Then the two open tasks above that wait on Mike: ruling 5 and `hunt11-1226`. Then the benchmark, run alone on the
+final tree. The slow suite was not started on this branch; the shift lead starts it after a sync.
 
 ### 2026-12-27 — Mike's yes dated into the audit table; svd stops claiming a search its clock cut (ghostshift runner, PR #2660, branch `wp2007-mikes-indexing-answers`)
 

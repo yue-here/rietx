@@ -240,6 +240,31 @@ explain, and the median count of such lines.
 So the wider reading sees 4 of 120 doubled cells fewer between 91.6° and 93°, and about half the lines. The value stands
 and the choice is Mike's.
 
+### The ambiguity window (2026-12-28)
+
+`ambiguity_window.py`, for #2526: does the sweep for lattices with the same lines find a true partner, and does the wider
+window invent one? 0.005° of noise, about 12 % of the lines lost, no shift. The first question asks for the cubic partner of
+a half-volume tetragonal cell, on 42 lists of 14 cubic P cells from 3.6 to 6.2 Å.
+
+| c short by | Partner found at the bare σ | In `absence_window` |
+|---|---|---|
+| 0 | 42 | 42 |
+| 2.0e-4 | 0 | 42 |
+| 4.6e-4 (LaB6's fitted cell) | 0 | 37 |
+| 1.0e-3 | 0 | 3 |
+
+`AMBIGUITY_DISCREPANCY_SLACK` at 1.2, 1.5 and 3 gives the same counts. The median window sets the limit there, so the run
+does not test the slack. A cell a part in a thousand off still loses most of its partners.
+
+The second question asks 68 true cells for any partner: eight lists each of cubic, tetragonal, hexagonal, trigonal and
+orthorhombic lattices, 16 monoclinic and 12 triclinic. The bare σ gives none. The wider window gives none with Cu Kα and five
+at 0.4139 Å with 0.001° of noise: one tetragonal, one monoclinic, three triclinic. There the assumed shift of 0.05° reaches
+0.15°, wider than the gap between many neighbouring lines, so the partner's extra lines count as seen.
+
+A cell close to a higher symmetry shows the same. The half-volume tetragonal cell of 2.9395 Å with c longer than √2·a by
+0.5 % is not cubic, and its lines split by up to 0.15° at 0.4139 Å (5-30°). The wider window calls the cubic cell its partner.
+It stops doing so between 0.5 % and 1 % there, and between 0.1 % and 0.2 % with Cu Kα (18-120°). The bare σ splits them at 0.1 %.
+
 ## The counts, at `4d5bea8b5` (2026-12-19)
 
 - **53 codes**, not the WP's 48, at 63 raise sites: 44 `unaudited`, 5 tier 3, 1 tier 2, 3 tier 1. Kind:

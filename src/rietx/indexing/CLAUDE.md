@@ -76,8 +76,8 @@ template. On real data with no measured shift, `high` is *unreachable* by design
   Nothing is narrowed — a binding ceiling reports, and what it cuts is
   trailing low-symmetry systems, cheapest-first ordering's documented cost.
   A declared `total_budget_seconds` is never overridden and records
-  `preset="custom"`; `"full"` is unbounded, and **a test asserting a
-  complete search declares it** (the acceptance rows all do).
+  `preset="custom"`; `"full"` keeps `budget_seconds`, and **a test asserting a
+  complete search declares it**.
 - **What streams is graded conservatively or not at all.** Facts ride every
   ladder emission (`elapsed_seconds`, `remaining_seconds` under a ceiling); a
   finished unit streams ≤3 `provisional` cells with **no confidence field**; a
@@ -278,10 +278,11 @@ roughly the shift.
   **say "high-symmetry" whenever the board is quoted** (WP-1043): until the corpus
   moves, every claim from it is about high-symmetry lattices.
 - **An ambiguity partner must be refuted by the lines it needs and the data lack**
-  (asymmetric: the partner's extra predictions, never the parent's own absences), or
-  every derivative lattice is reported and the gate can never promote. And
+  (the partner's extra lines, never the parent's own absences; in
+  `absence_window`: at bare σ a fitted cell misses its own lines, #2526), or
+  the gate can never promote. And
   `ambiguity_partners` walks sublattices only, so a *smaller*-volume isospectral
-  rival is invisible — tetragonal P (a/√2, a) vs cubic P a.
+  rival is invisible: tetragonal P (a/√2, a), cubic P a.
 - **A Niggli-reduced cell is primitive**: `ReducedCell.centring` is provenance about the
   input, never handed to anything that applies a centring. Reduction needs the *relative*
   ε (`NIGGLI_EPS_RELATIVE`) or one lattice splits into two and denies the gate agreement.

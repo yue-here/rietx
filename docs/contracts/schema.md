@@ -1552,3 +1552,9 @@ Also in 0.64 (WP-2003): ``SeriesCodeCount.labels`` is new, the labels of the pat
 fired on, in series order.  It is ``None`` in a document stored before the field.
 ``SeriesResult.to_table`` has a ``carried`` column after ``gof``, and a printed series says
 ``carried=yes`` or ``carried=no`` on each pattern's line.  An older build refuses a series holding the key.
+
+Also in 0.64 (WP-2007, Mike's rulings of 2026-12-27 on #1059):
+``SupercellCheck.n_indexed_beyond_parent`` is new, the observed lines the larger cell indexes and
+its parent does not, and ``ExtinctionScreen.unmatched_observed`` is new, the observed peaks the
+screen's cell leaves out.  Each is ``None`` in a document stored before the field, and no verdict,
+grade or rank reads either.  An older build refuses a document holding the key.

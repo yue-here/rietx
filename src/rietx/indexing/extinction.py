@@ -147,6 +147,7 @@ from .fom import LINE_COINCIDENCE_RTOL, lattice_group
 from .workflow import (
     ABSENT_SIGMA,
     ABSENT_WINDOW_FWHM,
+    _unmatched_observed,
     absent_mask,
     absent_reflections,
     structure_from_candidate,
@@ -1481,6 +1482,8 @@ def determine_extinction_symbol(data: PatternData, candidate: CellCandidate,
     screen.reference_rwp = float(ref_result.statistics.rwp)
     screen.reference_rwp_net, screen.perfect_fit_rwp_net = _reference_net_rwp(
         ref_result)
+    screen.unmatched_observed = len(
+        _unmatched_observed(ref_result, ref_fit.fitted_instrument))
     if (screen.reference_rwp_net is None
             or not screen.reference_rwp_net <= REFERENCE_NET_RWP_MAX):
         # the classes are still ranked, so the reader sees what the screen

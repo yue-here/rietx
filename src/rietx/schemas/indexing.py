@@ -1161,6 +1161,13 @@ class SupercellCheck(Base):
     #: this many falling below α at the same ``p0``.  ``None`` in a record
     #: written before thresholds version 1.7, which did not count them
     n_seen_unexplained: int | None = None
+    #: observed lines this lattice indexes and the parent does not, in the
+    #: matching window.  The parent indexes none this lattice misses, so it is
+    #: the difference of the two counts.  No verdict reads it (Mike, #1059,
+    #: 2026-12-27): a small cell that fits poorly leaves lines out too, so it
+    #: also favours a larger cell where neither is right.  ``None`` in a record
+    #: written before it was counted
+    n_indexed_beyond_parent: int | None = None
     #: the chance rate the power check read, counted in windows floored at the
     #: assumed shift bound: refuted needs ``p0_power ** n_extra`` below α.
     #: ``None`` where no floor was declared (the check then reads ``p0``), and
@@ -1786,7 +1793,7 @@ class SearchSpecSpec(Base):
         "search preset governing the whole-run ceiling, from the live "
         "SEARCH_PRESETS registry. None resolves to the default ('quick', a "
         "measured ceiling with truncation reported loudly); 'full' is the "
-        "unbounded pre-1.0 behaviour, one rerun away"))
+        "pre-1.0 behaviour, with budget_seconds the only limit"))
     max_candidates: int = Field(12, ge=1)
     seed: int = 0
     prior_cells: list[tuple[float, float, float, float, float, float]] | None = \
@@ -2636,6 +2643,12 @@ class ExtinctionScreen(Base):
     #: misfit.  ``None``
     #: until the reference fit ran
     perfect_fit_rwp_net: float | None = None
+    #: observed peaks of the reference fit with no reflection of the cell
+    #: nearby, counted as :attr:`PawleyValidation.unmatched_observed` counts
+    #: them.  The cell leaves them out, and so every class does.  A second
+    #: phase leaves lines out too, so nothing reads it.  ``None`` until the
+    #: reference fit ran, and where that fit drew no line
+    unmatched_observed: int | None = None
     #: formula units per cell the member filter used: the declared ``z``, or
     #: the one whole number the declared density gives on :attr:`cell`.
     #: ``None`` with no Z declared, and when a declared density does not give

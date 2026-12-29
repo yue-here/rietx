@@ -686,7 +686,7 @@ def conventional_setting(af: np.ndarray, system: str, centring: str = "P", *,
     cell is reported as found (the reduced form is :func:`reduce_cell`'s).
     An engine's monoclinic metric is always b-unique (``qspace.metric_basis``),
     so the choice is a basis (a, c) of the net perpendicular to b, and the
-    IUCr one (*ITA* A § 9.3; Mighell & Santoro 1975 for why it is needed) is
+    IUCr one (*ITA* A, 2002, § 9.3; Mighell & Santoro 1975 for why it is needed) is
     taken: the two shortest translations, β non-acute.
 
     * **P**: a Lagrange-Gauss reduction of (a, c), then a ≤ c.

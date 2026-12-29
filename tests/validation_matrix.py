@@ -2364,20 +2364,36 @@ CLAIMS: tuple[Claim, ...] = (
     ),
     Claim(
         "test_acceptance_indexing",
+        "test_the_fitted_half_volume_cell_keeps_its_cubic_partner",
+        "srm660c", ("characterisation",),
+        "the half-volume cell a search fits, whose own lines sit off the "
+        "observed ones by more than their counting error, still finds the "
+        "cubic cell as its partner",
+        reference="The row above: the two lattices share every line exactly.  "
+                  "The cell is one a search returned on this pattern, c 4.6e-4 "
+                  "short of sqrt2 a, and the lines are the picked ones",
+        measured="at the bare sigma the fitted cell indexes 3 of its 30 lines "
+                 "and has 0 partners; in engines.absence_window it indexes 28 "
+                 "and has 1, the cubic cell (#2526).  The cubic cell has none "
+                 "either way",
+        features=("indexing",),
+    ),
+    Claim(
+        "test_acceptance_indexing",
         "test_the_isospectral_rival_is_ranked_beside_the_truth",
         "srm660c", ("characterisation",),
         "both engines find the isospectral rival on the measured pattern, and "
-        "neither it nor the truth carries the caveat that should hold the pair",
+        "the smaller cell carries the caveat that names the truth as its partner",
         reference="The WP's 'a geometrical-ambiguity case where NEITHER "
                   "partner reaches high' row, answered on certified data "
                   "rather than synthetically -- and a stronger case, because "
                   "this partner is exactly isospectral rather than isospectral "
-                  "within a tolerance.  Nothing is promoted here for an "
-                  "unrelated reason (the allowance was assumed), so what is "
-                  "pinned is the missing geometric_ambiguity caveat",
+                  "within a tolerance.  The allowance was assumed, which alone "
+                  "keeps both below high, so what is pinned is which of the "
+                  "two carries geometric_ambiguity",
         measured="the half-volume tetragonal cell is ranked in the same list, "
-                 "found_by both engines; neither partner reaches high and "
-                 "neither carries geometric_ambiguity",
+                 "found_by both engines; neither partner reaches high, and the "
+                 "smaller carries geometric_ambiguity (#2526)",
         features=("indexing",),
     ),
     Claim(

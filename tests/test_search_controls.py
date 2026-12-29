@@ -460,8 +460,8 @@ def no_search(monkeypatch, tmp_path):
       "--radius", "-3"], "--radius -3.0"),
     (["ok.xy", "--wavelength", "1.54", "--total-budget", "-5"], "--total-budget -5.0"),
     (["ok.xy", "--wavelength", "1.54", "--budget", "-5"], "--budget -5.0"),
-    (["ok.xy", "--wavelength", "1.54", "--budget", "0"], "preset='full'"),
-    (["ok.xy", "--wavelength", "1.54", "--total-budget", "0"], "preset='full'"),
+    (["ok.xy", "--wavelength", "1.54", "--budget", "0"], "budget_seconds=float('inf')"),
+    (["ok.xy", "--wavelength", "1.54", "--total-budget", "0"], "budget_seconds=float('inf')"),
     (["ok.xy", "--wavelength", "1.54", "--max-d", "-5"], "--max-d -5.0"),
     (["ok.xy", "--wavelength", "1.54", "--shift-allowance", "-1"],
      "--shift-allowance -1.0"),
@@ -527,5 +527,5 @@ def test_a_time_budget_that_is_no_time_is_refused(field, value):
     from rietx.schemas.indexing import SearchSpecSpec
 
     for spec in (SearchSpec, SearchSpecSpec):
-        with pytest.raises(ValueError, match=f"{field}=.* is not a time.*preset='full'"):
+        with pytest.raises(ValueError, match=f"{field}=.* is not a time.*budget_seconds=float\\('inf'\\)"):
             spec(**{field: value})

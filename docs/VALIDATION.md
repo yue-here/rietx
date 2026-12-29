@@ -1796,15 +1796,25 @@ The only externally *graded* feature in the package. Bergmann et al. (2004) publ
 
 **Measured:** represented sets identical to N=400; predicted Q identical to 3e-16 relative (the round-off of sqrt2, not a difference).  0 partners from the cubic side; from the tetragonal side the cubic is found at index 2 with ZERO discriminating reflections
 
+#### `test_the_fitted_half_volume_cell_keeps_its_cubic_partner`
+
+`characterisation` · dataset `srm660c`
+
+**Claims:** the half-volume cell a search fits, whose own lines sit off the observed ones by more than their counting error, still finds the cubic cell as its partner
+
+**Referenced to:** The row above: the two lattices share every line exactly.  The cell is one a search returned on this pattern, c 4.6e-4 short of sqrt2 a, and the lines are the picked ones
+
+**Measured:** at the bare sigma the fitted cell indexes 3 of its 30 lines and has 0 partners; in engines.absence_window it indexes 28 and has 1, the cubic cell (#2526).  The cubic cell has none either way
+
 #### `test_the_isospectral_rival_is_ranked_beside_the_truth`
 
 `characterisation` · dataset `srm660c`
 
-**Claims:** both engines find the isospectral rival on the measured pattern, and neither it nor the truth carries the caveat that should hold the pair
+**Claims:** both engines find the isospectral rival on the measured pattern, and the smaller cell carries the caveat that names the truth as its partner
 
-**Referenced to:** The WP's 'a geometrical-ambiguity case where NEITHER partner reaches high' row, answered on certified data rather than synthetically -- and a stronger case, because this partner is exactly isospectral rather than isospectral within a tolerance.  Nothing is promoted here for an unrelated reason (the allowance was assumed), so what is pinned is the missing geometric_ambiguity caveat
+**Referenced to:** The WP's 'a geometrical-ambiguity case where NEITHER partner reaches high' row, answered on certified data rather than synthetically -- and a stronger case, because this partner is exactly isospectral rather than isospectral within a tolerance.  The allowance was assumed, which alone keeps both below high, so what is pinned is which of the two carries geometric_ambiguity
 
-**Measured:** the half-volume tetragonal cell is ranked in the same list, found_by both engines; neither partner reaches high and neither carries geometric_ambiguity
+**Measured:** the half-volume tetragonal cell is ranked in the same list, found_by both engines; neither partner reaches high, and the smaller carries geometric_ambiguity (#2526)
 
 #### `test_what_the_unflagged_tail_components_cost_the_certified_cell`
 

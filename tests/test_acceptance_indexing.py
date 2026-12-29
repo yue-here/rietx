@@ -2517,6 +2517,32 @@ def test_positions_alone_cannot_separate_lab6_from_a_half_volume_rival():
         "predicted positions are identical")
 
 
+@pytest.mark.xdist_group("indexing-acceptance-lab6")
+def test_the_fitted_half_volume_cell_keeps_its_cubic_partner(lab6_peaks):
+    """The cell a search fits, on the measured lines (#2526).
+
+    Its c/(a·√2) is 4.6e-4 short of the exact half-volume cell's.  In σ(Q) it
+    matches 3 of its own 30 lines, and the cubic partner was refuted for lines
+    the cell itself misses.  The cubic cell still has no partner.
+    """
+    from rietx.indexing.consensus import ConsensusOutcome, enumerate_ambiguity
+    from rietx.schemas.indexing import CellCandidate
+
+    fitted, cubic = (
+        CellCandidate(cell=(*axes, 90.0, 90.0, 90.0), cell_esd=(1e-4,) * 6,
+                      system=system, centring="P", volume=float(np.prod(axes)))
+        for axes, system in (((2.93921, 2.93921, 4.15475), "tetragonal"),
+                             ((A_SRM660C,) * 3, "cubic")))
+    outcome = ConsensusOutcome(candidates=[fitted, cubic],
+                               engines_run=["dichotomy"])
+    enumerate_ambiguity(outcome, lab6_peaks)
+    assert outcome.ambiguity_checked == [0, 1]
+    (partner,) = fitted.ambiguity
+    assert partner.index == 2
+    assert partner.volume == pytest.approx(A_SRM660C ** 3, rel=1e-3)
+    assert cubic.ambiguity == []
+
+
 @pytest.mark.slow
 @pytest.mark.xdist_group("indexing-acceptance-lab6")
 def test_the_isospectral_rival_is_ranked_beside_the_truth(lab6_index):
@@ -2524,10 +2550,11 @@ def test_the_isospectral_rival_is_ranked_beside_the_truth(lab6_index):
 
     The rival of the row above is not a thought experiment: both engines find it
     on the measured lines, and it is ranked within the top few of the truth.  The
-    gate does the right thing for the wrong reason — nothing is promoted here
-    anyway, because the allowance was assumed — so what this row pins is that
-    **neither** carries ``geometric_ambiguity``, which is the caveat that ought
-    to be carrying this pair.
+    smaller cell carries ``geometric_ambiguity``, naming the cubic cell as its
+    partner: it did not until #2526, when the sweep read each line within σ(Q)
+    alone and the fitted cell missed its own lines.  The cubic cell carries
+    none, because the sweep walks only larger lattices; what keeps it below
+    ``high`` here is the assumed allowance.
 
     It is the WP's "a geometrical-ambiguity case where neither partner reaches
     ``high``" row, answered on certified data rather than synthetically, and it
@@ -2552,7 +2579,10 @@ def test_the_isospectral_rival_is_ranked_beside_the_truth(lab6_index):
 
     for cand in (truth, rival):
         assert cand.confidence != "high"
-        assert "geometric_ambiguity" not in cand.confidence_caveats
+    assert "geometric_ambiguity" not in truth.confidence_caveats
+    assert "geometric_ambiguity" in rival.confidence_caveats
+    (partner,) = rival.ambiguity
+    assert partner.volume == pytest.approx(truth.volume, rel=2e-3)
     assert res.best_or_none() is None
 
 

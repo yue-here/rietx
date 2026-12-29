@@ -1129,8 +1129,8 @@ def index_pattern(peaks: PeakList | None = None, *,
         search_cancel = deadline
         search_seconds = float(spec.total_budget_seconds)
         if validate and data is not None and instrument is not None:
-            reserve = VALIDATION_RESERVE_FRACTION * spec.total_budget_seconds
-            search_seconds = spec.total_budget_seconds - reserve
+            # a product, since inf less its reserve is nan
+            search_seconds *= 1.0 - VALIDATION_RESERVE_FRACTION
             search_cancel = Deadline(search_seconds, cancel=deadline)
     # each (engine × system) unit's share of the search's time (#1374): under
     # a ceiling no unit runs past min(budget_seconds, search / n_engines), so
@@ -1422,7 +1422,8 @@ def index_pattern(peaks: PeakList | None = None, *,
     from .consensus import absence_excess, enumerate_ambiguity
 
     absence_excess(outcome.candidates)
-    enumerate_ambiguity(outcome, peaks, top=top, cancel=run_cancel)
+    enumerate_ambiguity(outcome, peaks, spec=spec, quality=quality, top=top,
+                        cancel=run_cancel)
 
     # the reserve boundary is part of the ceiling's scheduling: a search it
     # stopped is a budget statement exactly as the ceiling itself is

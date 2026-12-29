@@ -279,6 +279,8 @@ def supercell_checks(candidates: Sequence[CellCandidate], peaks: PeakList, *,
                 p0_power=ev.p0_power,
                 p_value=ev.p_value, verdict=ev.verdict(),
                 n_seen_unexplained=ev.n_seen_unexplained,
+                n_indexed_beyond_parent=int(np.count_nonzero(
+                    screens[j].indexed & ~screens[i].indexed)),
                 absent_two_theta=[float(t) for t in tt]))
 
 
@@ -650,11 +652,13 @@ def consensus(results: Sequence[EngineResult], peaks: PeakList, *,
         cand.bravais = bravais_opinion(cand.cell, cand.centring,
                                        cell_esd=np.asarray(cand.cell_esd))
     if ambiguity:
-        enumerate_ambiguity(out, peaks, top=top, cancel=cancel)
+        enumerate_ambiguity(out, peaks, spec=spec, quality=quality, top=top,
+                            cancel=cancel)
     return out
 
 
 def enumerate_ambiguity(outcome: ConsensusOutcome, peaks: PeakList, *,
+                        spec: SearchSpec | None = None, quality=None,
                         top: int = CONSENSUS_CHECK_TOP, cancel=None) -> None:
     """The geometrical-ambiguity pass over the checked candidates, in place.
 
@@ -671,27 +675,34 @@ def enumerate_ambiguity(outcome: ConsensusOutcome, peaks: PeakList, *,
     ``geometric_ambiguity``, a refuting caveat.
     A sweep that refuses (the parent's own lines cannot be predicted) is the
     same unasked question, so its candidate stays out too (WP-1924).
+
+    A partner is read in ``engines.absence_window``, the one
+    :func:`supercell_checks` ranks with.  At the bare σ a fitted cell misses
+    its own lines, LaB₆'s 27 of 30, and lost its true partner for lines it
+    missed as well (#2526).
     """
+    window = absence_window(peaks, spec, quality)
     checked = set(checked_indices(outcome.candidates, outcome.engines_run,
                                   top=top))
     for i, cand in enumerate(outcome.candidates):
         if i in checked and i not in outcome.ambiguity_checked \
                 and not (cancel is not None and bool(cancel)):
-            partners = _partners(cand, peaks, cancel=cancel)
+            partners = _partners(cand, peaks, window, cancel=cancel)
             if partners is None:
                 continue
             cand.ambiguity = partners
             outcome.ambiguity_checked.append(i)
 
 
-def _partners(cand: CellCandidate, peaks: PeakList, *, cancel=None):
+def _partners(cand: CellCandidate, peaks: PeakList, window: np.ndarray, *,
+              cancel=None):
     """The candidate's partners, or ``None`` where the sweep refused or was
     stopped: neither has asked the question, and ``[]`` would answer it."""
     from .ambiguity import ambiguity_partners
 
     try:
         return ambiguity_partners(cand.cell, cand.system, cand.centring,
-                                  peaks.q(), peaks.q_esd(), peaks.wavelength,
+                                  peaks.q(), window, peaks.wavelength,
                                   float(peaks.two_theta_max),
                                   two_theta_min=float(peaks.two_theta_min),
                                   cancel=cancel)

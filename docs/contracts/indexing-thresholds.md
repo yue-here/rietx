@@ -319,3 +319,8 @@ width where the upper angle is not known.
 A time budget of 0 is refused where it meant no limit.
 ``IndexingResult.engine_stats`` gains counts for trials a size cap dropped, and
 ``Provenance.notes`` gains ``max_ambiguity_index``.
+
+Also 1.15 (#2526, Mike's ruling of 2026-12-27).  The sweep for lattices with the same lines
+matches in ``engines.absence_window``, which the ranking already read, where it matched within the
+bare σ.  A fitted cell now keeps a partner it lost for lines the cell misses as well, and it
+then takes ``geometric_ambiguity`` and grades ``low``.

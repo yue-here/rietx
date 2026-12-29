@@ -97,9 +97,9 @@ def check_time_budget(name: str, seconds: float) -> None:
     """
     if not seconds > 0.0:
         raise ValueError(f"{name}={seconds} is not a time in seconds: give one "
-                         "above 0. For a run with no whole-run limit pass "
-                         "preset='full', which leaves budget_seconds as the "
-                         "limit of each engine on each system")
+                         "above 0. For a run with no time limit pass "
+                         "budget_seconds=float('inf') with preset='full'; the "
+                         "default preset still stops the whole run")
 
 
 def check_search_words(*, systems: Iterable[str] | None = None,
@@ -2833,7 +2833,8 @@ SEARCH_PRESET_INFO: dict[str, SearchPresetInfo] = {
         title="Full (no ceiling)",
         description=(
             "The same engines and systems with no whole-run ceiling — only "
-            "the per-(engine × system) budget_seconds bounds the search, so "
+            "the per-(engine × system) budget_seconds bounds the search "
+            "(float('inf') lifts that too), so "
             "the worst case is estimate_ceiling()'s arithmetic on the spec "
             "and validation runs unbudgeted.  This is the pre-1.0 default "
             "behaviour."),

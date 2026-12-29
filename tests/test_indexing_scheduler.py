@@ -295,6 +295,13 @@ def test_the_search_stops_a_validation_reserve_early(cubic_peaks, monkeypatch):
                                   total_budget_seconds=100.0))
     assert seen and seen[0] > boundary + 1.0
 
+    # a ceiling with no limit has no reserve to take out: it was refused as nan
+    seen.clear()
+    index_pattern(peaks, data=data, instrument=instrument,
+                  spec=SearchSpec(systems=("cubic",),
+                                  total_budget_seconds=float("inf")))
+    assert seen == [float("inf")]
+
 
 def test_a_single_engine_run_says_what_low_means(cubic_peaks, monkeypatch):
     """INDEX_SINGLE_ENGINE is a diagnostic, not a caveat: the low it explains
