@@ -1,8 +1,7 @@
 # WP-2431 — the Background graph keeps up with the mouse, and zooms
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-28
+Milestone: gui-overhaul · Status: ✅ 2026-12-29 — a point shows on the press, every click counts, ⌘Z takes back the edit it follows, and the graph zooms (PR #PRNUM)
 Depends on: —
-Priority: P2 2026-12-28 — a defect that costs a user a workaround: dropped clicks, and an undo that takes back the wrong step
 
 ## Goal
 
@@ -35,6 +34,17 @@ drawn only over the curve of its own answer. Tier: none of this adds a heuristic
 convention**: the same gestures and the same `Show all` as the other graphs, in 2θ and in
 height. A click still places a point and a drag on a point still moves it.
 
+**A double-click takes back the point its first click placed. Settled by Claude under
+gui/STYLE.md rule 6** ("double-click to show everything... Double-click does nothing else"),
+checked blind by a second agent with the same pick. The other way was to hold every point back
+for 300 ms, as the Peaks picker does, which is the wait Yue reported. The cost: History keeps
+one abandoned step, and a double-click after ⌘Z probably empties what ⇧⌘Z could redo (not
+measured).
+
+**Where `Show all` stands waits on Yue.** On the title line, where the Pattern graph has it, it
+folded Type into a menu in a 1440 px window and put the line on two rows at 1024 px. So it is on
+the plot's top right corner, and only while the graph is zoomed.
+
 ## Non-goals
 
 - What a refit does to a manual background, and any change to its curve.
@@ -64,6 +74,56 @@ npm --prefix gui test && npm --prefix gui run check
 ```
 
 ## Handover log
+
+- **2026-12-29** — closed. A person placing background points now sees each one as they press, can
+  click as fast as they like, and can undo at once and get the point they just placed taken back.
+  They can also zoom in until the background fills the graph, so a low background under tall peaks
+  can be judged. The band of uncertainty follows the curve, a little later than before on the
+  largest patterns. The undo repair covers every edit in the window, not only this graph.
+
+  *Done.* `GET /api/background?band=0` answers the curve without a compile
+  (`gui/background.py:curve_answer`). `next/edits.ts` is one queue for the window's edits:
+  `api.ts` registers every request that edits, ⌘Z and Apply take turns on it, and Refine and
+  opening another project wait for it. `next/Background.svelte` draws an edit before its answer
+  (`withOps`), asks for the curve ahead of every other panel, then for the band. A step back is
+  drawn from the curve already held for that node. The zoom is `rxplot.mjs`'s gestures on this
+  graph's own canvas.
+
+  *Measured*, Windows 11 (3900X), another shift's tests running, headless chromium, three presses
+  each. A band time is when the drawing last changed.
+
+  | | 5 750 channels | 22 003 | 59 498 |
+  |---|---|---|---|
+  | point seen, before | 182-190 ms | 326-368 | 505-1405 |
+  | point seen, after | 0-1 ms | 0-1 | 0-1 |
+  | its curve, after | 68-243 ms | 132-186 | 217-557 |
+  | its band, after | 196-1166 ms | 401-482 | 711-1876 |
+  | undo seen, before | 323-400 ms | 538-714 | 990-1034 |
+  | undo seen, after | 14-25 ms | 29-43 | 34-47 |
+  | its band, after | 357-504 ms | 561-698 | 1493-1652 |
+  | of six clicks 50 ms apart, before | 0-1 | 2 | 0 |
+  | after | 6 | 6 | 6 |
+
+  Before, the band came with the curve. On a quieter machine the band of an undo on the largest
+  pattern was answered 948-1005 ms after the key, against 873-925 before. The curve is equal bit for
+  bit for five kinds of background (`test_the_curve_alone_is_the_whole_answers_curve`).
+
+  *Tests.* COUNTS
+
+  *Code review.* `/code-review high --fix` found nine defects and all nine were fixed: an edit
+  landing in the next project, a hold landing on a renumbered point, a double-click taking back a
+  step it did not make, points before a Refine merged into one undo step, a zoom of no width, an
+  old frame after a hidden refit, a pending hold lost, a History move read as known, and "Band
+  refused" shown for a run. Five have a test. The last four in this list were fixed by reading
+  the code, and none of those has a test of its own.
+
+  *The other graphs.* A press on Pattern, Peaks, Structure and this graph takes the focus from a
+  text field. A press on a peak's lens did not, and now does. Alt-drag on Pattern still does not.
+
+  *Not done.* The Peaks picker still drops the first of two clicks elsewhere within 300 ms
+  (§ Non-goals). No open WP owns it.
+
+  *Next.* Yue looks at where `Show all` stands. Then nothing is left here.
 
 - **2026-12-28** — created. No open WP owns the Background graph: 2129, 2218, 2368 and 2382
   built it and are closed, and 2378 (open) holds the swap's screenshots alone.
