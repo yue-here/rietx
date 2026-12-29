@@ -35,6 +35,7 @@
     absorbPattern,
     addTypedCell,
     anodeChoice,
+    anodeLabel,
     basicField,
     blocked,
     cellBlocked,
@@ -519,7 +520,7 @@
                     {#each radiationChoices(anodes, takesWavelength(wiz.preset)) as anode (anode?.name ?? "")}
                       {#if anode}
                         <option value={anode.name}>
-                          {anode.name} ({anode.wavelengths.map((w: number) => w.toFixed(5)).join(", ")} Å)
+                          {anodeLabel(anode.name)} ({anode.wavelengths.map((w: number) => w.toFixed(5)).join(", ")} Å)
                         </option>
                       {:else}
                         <option value="">{CUSTOM_WAVELENGTH}</option>

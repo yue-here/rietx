@@ -133,12 +133,15 @@ def test_a_capillary_takes_an_anode_or_a_custom_wavelength(page, pattern_file): 
     anode = dialog.locator("label.fld", has_text="Radiation").locator("select")
     wavelength = dialog.locator("label.fld", has_text="Wavelength").locator("input")
     create = dialog.get_by_role("button", name="Create project", exact=True)
-    drawn = [text.split(" (")[0].strip() for text in anode.locator("option").all_inner_texts()]
-    assert drawn[:4] == ["CuKa", "CuKa1", "Custom wavelength", "MoKa"], drawn
+    drawn = [text.strip() for text in anode.locator("option").all_inner_texts()]
+    assert drawn[:4] == ["Cu Kα1/Kα2 (1.54059, 1.54443 Å)", "Cu Kα1 (1.54059 Å)",
+                         "Custom wavelength", "Mo Kα1/Kα2 (0.70932, 0.71361 Å)"], drawn
+    # the names Python takes stay the values, and none of them is drawn
+    assert not [text for text in drawn if "Ka" in text], drawn
     assert anode.input_value() == "" and wavelength.is_visible() and create.is_disabled()
 
     anode.focus()
-    page.keyboard.type("CuKa")  # a closed list takes what is typed
+    page.keyboard.type("Cu K")  # a closed list takes what is typed
     assert anode.input_value() == "CuKa"
     wavelength.wait_for(state="detached")
     assert dialog.get_by_text("Debye-Scherrer, Cu Kα1/Kα2").is_visible()

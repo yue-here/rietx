@@ -991,8 +991,19 @@ def parameter_entries(obj) -> list[tuple[str, str]]:
 def field_entries(cls) -> list[tuple[str, str]]:
     """(field, description) per entry of the **Attributes** section of a
     model's or a dataclass's docstring (WP-2027), read as `parameter_entries`
-    reads a call's."""
-    return _section_entries(cls, "Attributes")
+    reads a call's.
+
+    An inherited field takes its entry from the nearest base that has one
+    (WP-2427), as autodoc's `:inherited-members:` prints it in place: the page
+    lists the field among the subclass's own, so its meaning belongs there
+    too.  An entry of the subclass's own replaces the base's.
+    """
+    entries: list[tuple[str, str]] = []
+    for base in cls.__mro__:
+        held = {name for name, _ in entries}
+        entries += [entry for entry in _section_entries(base, "Attributes")
+                    if entry[0] not in held]
+    return entries
 
 
 def _section_entries(obj, section: str) -> list[tuple[str, str]]:
@@ -1098,6 +1109,8 @@ FIELD_PATHS = {
     "rx.AnisoU": "phases.0.atoms.O1",
     "rx.PreferredOrientation": "phases.0.preferred_orientation",
     "rx.StephensStrain": "phases.0.microstrain",
+    "rx.BodyOrigin": "phases.0.rigid_bodies.0.origin",
+    "rx.ZLine": "phases.0.rigid_bodies.0.zmatrix.3",
     "rx.Instrument": "instrument",
     "rx.Source": "instrument",
     "rx.NeutronSource": "instrument.source.lines.0",
@@ -1302,15 +1315,83 @@ def api_tiers() -> list[tuple[str, list[tuple[str, list[str]]], str | None]]:
         techniques.append((title, [(t, list(names)) for t, _, names in sections], key))
     placed = {name.split(".")[1] for _, sections in [("", everyday)] + [(t, s) for t, s, _ in techniques]
               for _, names in sections for name in names if name.startswith("rx.")}
-    rest = sorted(set(rietx.__all__) - placed, key=str.lower)
-    # two pages by first letter, so each stays under the manual's page cap
-    # (tests/test_manual.py's PAGE_CHAR_CAP) and a name's page never moves
-    first = [name for name in rest if name[0].lower() <= "l"]
-    second = [name for name in rest if name[0].lower() > "l"]
+    rest = [f"rx.{name}" for name in sorted(set(rietx.__all__) - placed, key=str.lower)]
     return ([("Everyday calls", everyday, None)]
             + [(title, sections, key) for title, sections, key in techniques]
-            + [("Everything else in rx, A to L", [("", [f"rx.{name}" for name in first])], None),
-               ("Everything else in rx, M to Z", [("", [f"rx.{name}" for name in second])], None)])
+            + _type_tiers(rest))
+
+
+#: The third tier, cut into pages of models that are read together (WP-2427,
+#: when their fields were to be written and two pages by first letter would
+#: both have gone over `PAGE_CHAR_CAP`): page -> its sections, each a title and
+#: the modules whose names it lists.  A name sits under the longest module
+#: prefix that holds the module it is defined in, so a new export finds its
+#: page without a row here, and `rietx` holds what no other row does.  A name
+#: written `rx.X` goes before any module: `schemas/results.py` is two pages.
+TYPE_PAGES = {
+    "api-types.md": (
+        ("Phases and restraints", ("rietx.schemas.structure",)),
+        ("Instrument and pattern", ("rietx.schemas.instrument", "rietx.schemas.pattern",
+                                    "rietx.schemas.peak_equation")),
+        ("Parameters and plans", ("rietx.schemas.params", "rietx.schemas.plan",
+                                  "rietx.strategy", "rx.PLAN_PRESETS")),
+        ("Other names", ("rietx",)),
+    ),
+    "api-types-results.md": (
+        ("Fit results", ("rietx.schemas.results",)),
+        ("Parameter intervals", ("rietx.schemas.interval",)),
+        ("Report and guards", ("rietx.report", "rietx.schemas.suggest", "rx.GuardFinding")),
+        ("Reflection table", ("rietx.io.exporters",)),
+    ),
+    "api-types-quantities.md": (
+        ("Phase fractions and cell", ("rx.QuantitativePhaseAnalysis", "rx.PhaseQuantity",
+                                      "rx.MicroabsorptionCorrection", "rx.CellMassCalibration",
+                                      "rx.CellVolume", "rx.AbsorptionCorrection", "rx.Radiation")),
+        ("Size, strain and texture", ("rx.PhaseMicrostructure", "rx.MicrostructureTerm",
+                                      "rx.PhaseTexture")),
+        ("Distances and angles", ("rx.GeometryRequest", "rx.GeometryTable", "rx.GeometryDistance",
+                                  "rx.GeometryAngle", "rx.GeometryTorsion")),
+        ("Distortion", ("rx.DistortionTotal",)),
+    ),
+    "api-types-series.md": (
+        ("Series results", ("rietx.schemas.sequential",)),
+        ("Parametric equations", ("rietx.schemas.parametric",)),
+        ("Fraction profile", ("rietx.schemas.fraction",)),
+    ),
+    "api-types-history.md": (
+        ("History", ("rietx.schemas.history", "rietx.history")),
+        ("Project", ("rietx.schemas.project", "rietx._writer")),
+        ("Other programs' files", ("rietx.io",)),
+    ),
+    "api-types-indexing.md": (
+        ("Peaks and indexing", ("rietx.schemas.indexing",)),
+    ),
+}
+
+
+def _type_tiers(names: list[str]) -> list[tuple[str, list[tuple[str, list[str]]], None]]:
+    """One tier per page of `TYPE_PAGES`, each name of `names` in one section,
+    in the order given.
+
+    Raises on a row no name matches: a renamed module would otherwise send its
+    names to a shorter prefix's page without a word.
+    """
+    index = _api_index()
+    home = {row: (page, title) for page, sections in TYPE_PAGES.items()
+            for title, rows in sections for row in rows}
+    held: dict[tuple[str, str], list[str]] = {}
+    used = set()
+    for name in names:
+        module = getattr(index._resolve(name), "__module__", None) or "rietx"
+        row = name if name in home else max(
+            (r for r in home if f"{module}.".startswith(f"{r}.")), key=len, default="rietx")
+        used.add(row)
+        held.setdefault(home[row], []).append(name)
+    if home.keys() - used:
+        raise RuntimeError("TYPE_PAGES in docs/reference_pages.py has rows that hold no "
+                           f"exported name: {sorted(home.keys() - used)}")
+    return [(page, [(title, held[page, title]) for title, _ in sections], None)
+            for page, sections in TYPE_PAGES.items()]
 
 
 #: The everyday tier is read as one run of sections and cut into four pages
@@ -1393,48 +1474,52 @@ def api_indexing_export() -> str:
     return _api_body(0, 1, 3)
 
 
-#: The technique whose tier opens the second technique page, by its key in
-#: `make_api_index.TECHNIQUES` (WP-2026, when every argument got its entry and
-#: the one page went over `PAGE_CHAR_CAP`).  `api-techniques.md` keeps its URL
-#: and the tiers before it.
-TECHNIQUE_PAGE_START = "io"
+#: The technique whose tier opens each technique page after the first, by its key
+#: in `make_api_index.TECHNIQUES`.  `api-techniques.md` keeps its URL and the
+#: tiers before them (WP-2026 cut it in two, and WP-2427 in three, for the
+#: magnetic types' fields).
+TECHNIQUE_PAGE_STARTS = ("io", "magnetic")
 
 
-def _technique_cut() -> int:
-    """The index in `api_tiers()` of the tier that opens the second page.
+def _technique_body(page: int) -> str:
+    """Page `page` (0-based) of the technique tiers: from the tier the previous
+    page's `TECHNIQUE_PAGE_STARTS` names to the next one's.
 
-    Raises when no technique after the first has the key: a renamed one would
+    Raises when a key is missing, first or out of order: a renamed one would
     empty a page.
     """
     keys = [key for _, _, key in api_tiers()]
-    if TECHNIQUE_PAGE_START not in keys[2:]:
+    if [key for key in keys[2:] if key in TECHNIQUE_PAGE_STARTS] != list(TECHNIQUE_PAGE_STARTS):
         raise RuntimeError(
-            "TECHNIQUE_PAGE_START in docs/reference_pages.py must be the key of a "
-            f"technique after the first: it is {TECHNIQUE_PAGE_START!r}, the keys are "
+            "TECHNIQUE_PAGE_STARTS in docs/reference_pages.py must be keys of techniques "
+            f"after the first, in reading order: it is {TECHNIQUE_PAGE_STARTS}, the keys are "
             f"{[key for key in keys if key]}")
-    return keys.index(TECHNIQUE_PAGE_START)
+    last = max(i for i, key in enumerate(keys) if key)
+    cuts = [1, *(keys.index(key) for key in TECHNIQUE_PAGE_STARTS), last + 1]
+    return _api_body(cuts[page], cuts[page + 1])
 
 
 def api_techniques() -> str:
     """The body of `reference/api-techniques.md`: series, batches, time of flight
     and figures, one tier per technique."""
-    return _api_body(1, _technique_cut())
+    return _technique_body(0)
 
 
-def api_files_magnetic() -> str:
-    """The body of `reference/api-files-magnetic.md`: other programs' files,
-    magnetic structures and Fourier maps, one tier per technique."""
-    return _api_body(_technique_cut(), -2)
+def api_files() -> str:
+    """The body of `reference/api-files.md`: other programs' files."""
+    return _technique_body(1)
 
 
-def api_everything_else() -> str:
-    """The body of `reference/api-types.md`: the rest of `rietx.__all__`, A to L."""
-    return _api_body(-2, -1)
+def api_magnetic() -> str:
+    """The body of `reference/api-magnetic.md`: magnetic structures and Fourier
+    maps, one tier per technique."""
+    return _technique_body(2)
 
 
-def api_everything_else_m_z() -> str:
-    """The body of `reference/api-types-m-z.md`: the rest of `rietx.__all__`, M to Z."""
-    return _api_body(-1, None)
+def api_types(page: str) -> str:
+    """The body of one page of `TYPE_PAGES`: exported names no other API page holds."""
+    tier = list(TYPE_PAGES).index(page) - len(TYPE_PAGES)
+    return _api_body(tier, tier + 1 or None)
 
 
 #: Generated body file name -> the function that writes it.
@@ -1453,9 +1538,9 @@ BODIES = {
     "api-results.md": api_results,
     "api-indexing-export.md": api_indexing_export,
     "api-techniques.md": api_techniques,
-    "api-files-magnetic.md": api_files_magnetic,
-    "api-types.md": api_everything_else,
-    "api-types-m-z.md": api_everything_else_m_z,
+    "api-files.md": api_files,
+    "api-magnetic.md": api_magnetic,
+    **{name: _functools.partial(api_types, name) for name in TYPE_PAGES},
 }
 
 

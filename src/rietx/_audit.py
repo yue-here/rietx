@@ -2250,17 +2250,20 @@ ROWS: tuple[Row, ...] = (
         responds=("nothing: the crystal and its pattern are the same; expect a hexagonal cell in "
                   "GSAS-II")),
     Row("GSAS2_CIF_SETTING_IN_OPERATORS", "code", tier=1, ambiguity=1,
-        evidence=('read the site at gsas2.py:2141: fires when the bare symbol would be read two '
+        evidence=('read the site in gsas2.from_structure: fires when the bare symbol would be read two '
                   'ways (setting_alternatives gives other origin choices) and the CIF states the '
-                  'setting in _symmetry_space_group_name_H-M, the alt name and the operators; R '
-                  "axes are excluded because they are restated. Measured on GSAS-II's own "
-                  'importer '
-                  '(tests/test_projects_gsas2.py::test_the_setting_travels_in_the_operations_and_in_the_alt_symbol)'),
-        grounds=('Writing the operators makes the importer read the stated setting, so the act '
-                 'is exact.'),
+                  'setting in the operators beside the bare symbol; R '
+                  "axes are excluded because they are restated. Run offline through GSAS-II's own "
+                  'importer at 5.6.3 and at its commit 6cce0570 (2026-12-25), 557 settings '
+                  '(WP-1933, handover of 2026-12-28): it moves an origin-1 phase to origin 2 with '
+                  'the site multiplicities kept, except P n -3, which it misreads and the '
+                  'message names'),
+        grounds=('Stating the operators is arithmetic. GSAS-II checks its own reading of the '
+                 'symbol against them, and without them it has no sign that a phase is in '
+                 'origin 1.'),
         response='info',
-        responds=('note that the setting travels in the operators, and nothing else, for the '
-                  'named phases')),
+        responds=('expect the atoms of a phase in origin 1 at shifted coordinates in GSAS-II; '
+                  'restate one in P n -3 in origin 2 first')),
     Row("GSAS2_CIF_SPECIES_WRITTEN_NEUTRAL", "code", tier=1, ambiguity=1,
         evidence=("the writer's report from scattering.written_neutral_diagnostics (called at "
                   "the end of the phase-CIF text): as "
@@ -10983,10 +10986,13 @@ ROWS: tuple[Row, ...] = (
         evidence=("answer-invariant: a hit needs bit-equal inputs; tests/test_scalar_memo.py::test_"
                   "a_whole_fit_is_bit_identical_with_the_memo_denied")),
     Row("rietx.model.forward._PARTITION_BLOCK", "constant", tier="invariant", value=512,
-        evidence=("grid points summed at a time into the Hessian of a Le Bail partition; it "
+        evidence=("grid points at most summed at a time into the Hessian of a Le Bail partition; it "
                   "regroups one sum, so it moves memory and time and no answer beyond rounding. "
                   "tests/test_lebail_cycles.py::"
-                  "test_the_partitions_hessian_is_the_same_in_blocks (WP-2004)")),
+                  "test_the_partitions_hessian_is_the_same_in_blocks (WP-2004) and "
+                  "test_the_partitions_hessian_is_the_sum_it_states_to_rounding. A block is as "
+                  "long as the median window, between half of this and this (WP-1335, timed on "
+                  "eight matrices, 2026-12-28)")),
     Row("rietx.model.forward_tof.TAIL_EFOLDS", "constant", tier=3, value=9.210340371976182,
         evidence=("derived: -ln(TOF_WINDOW_AREA_TOL), the e-folding count that leaves "
                   "exp(-k) = tol of an exponential wing outside, with no free factor "
