@@ -304,3 +304,74 @@ def test_a_drag_on_a_point_moves_it_while_zoomed(page, served):
     after = _points(client)
     assert len(after) == len(before) and sum(a != b for a, b in zip(before, after, strict=True)) == 1
     assert page.locator(".bggraph").get_by_role("button", name="Show all").is_visible()
+
+
+def test_a_double_click_whose_first_click_was_refused_takes_nothing_back(page, served):
+    """Two points cannot share a 2θ, so a click above one places nothing. The
+    double-click must not then take back the edit before it."""
+    client = served[1]
+    _click(page, 0.56, 0.7)
+    _quiet(page)
+    before, head = _points(client), _head(client)
+    _click(page, 0.56, 0.2)
+    page.wait_for_timeout(150)  # the refusal is back, and the two are still a double-click
+    _click(page, 0.56, 0.2)
+    _quiet(page)
+    assert (_points(client), _head(client)) == (before, head)
+
+
+def test_points_placed_just_before_a_refine_are_steps_of_their_own(page, served):
+    """Refine waits for the points on their way. ⌘Z then takes the run back and
+    leaves the points, and the next one takes a single point."""
+    client = served[1]
+    before = _points(client)
+    # a slow server, so all three are still on their way at the press
+    page.evaluate("""() => { const was = window.fetch;
+      window.fetch = async (path, init) => {
+        if (path === '/api/instrument') await new Promise((done) => setTimeout(done, 250));
+        return was(path, init);
+      }; }""")
+    for fx in (0.31, 0.43, 0.67):
+        _click(page, fx, 0.5)
+    with page.expect_response(lambda r: r.url.endswith("/api/run"), timeout=60000):
+        page.get_by_role("button", name="Refine ticked", exact=True).click()
+    _wait_idle(client)
+    _quiet(page)
+    placed = _points(client)
+    assert len(placed) == len(before) + 3
+    _undo(page)
+    _quiet(page)
+    assert _points(client) == placed
+    _undo(page)
+    _quiet(page)
+    assert len(_points(client)) == len(before) + 2
+
+
+def test_a_drag_that_comes_back_to_its_start_zooms_nothing(page, served):
+    before = _points(served[1])
+    page.mouse.move(*_at(page, 0.6, 0.2))
+    page.mouse.down()
+    page.mouse.move(*_at(page, 0.7, 0.4), steps=4)
+    page.mouse.move(*_at(page, 0.6, 0.2), steps=4)
+    page.mouse.up()
+    _quiet(page)
+    assert not page.locator(".bggraph").get_by_role("button", name="Show all").count()
+    assert _points(served[1]) == before
+
+
+def test_a_height_is_held_only_once_the_points_on_their_way_are_numbered(page, served):
+    """A hold names a point by its place in the list, and a point placed to its
+    left moves it one place along."""
+    client = served[1]
+    at = len(_points(client))
+    _click(page, 0.95, 0.3)
+    _quiet(page)
+    held = page.locator(".bggraph .selbar").get_by_role("button", name="Held", exact=True)
+    edit = Held(page, "**/api/instrument", "PATCH", answered=False)
+    _click(page, 0.22, 0.6)
+    edit.wait()
+    _click(page, 0.95, 0.3)
+    assert held.is_visible() and held.is_disabled()
+    edit.release()
+    _quiet(page)
+    assert held.is_enabled() and len(_points(client)) == at + 2
