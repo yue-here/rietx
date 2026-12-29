@@ -1361,6 +1361,14 @@ def anti_bump_restraints(phase, min_distance, *, sigma: float = 0.05,
     measured here.
     """
     from ..crystallography.structure_factor import compile_phase_sites
+
+    return _bump_rows(phase, min_distance, compile_phase_sites(phase), sigma=sigma, weight=weight,
+                      margin=margin, atoms=atoms, exclude_same_body=exclude_same_body)
+
+
+def _bump_rows(phase, min_distance, sites, *, sigma: float = 0.05, weight: float = 1.0,
+               margin: float = 0.5, atoms=None, exclude_same_body: bool = True) -> list:
+    """:func:`anti_bump_restraints`, its ``op_index`` counted in ``sites.ops``."""
     from ..schemas.structure import AntiBumpRestraint
 
     if callable(min_distance):
@@ -1373,7 +1381,6 @@ def anti_bump_restraints(phase, min_distance, *, sigma: float = 0.05,
 
         def rule(a, b):
             return table.get(tuple(sorted((a, b))))
-    sites = compile_phase_sites(phase)
     g = _metric_g(phase.cell.lengths_angles())
     body_of = {label: b.name for b in getattr(phase, "rigid_bodies", [])
                for label in b.atoms}
@@ -1446,7 +1453,7 @@ def _listed_atoms(phase, atoms) -> list[int]:
     return out
 
 
-def body_own_rows(phase) -> dict[str, int]:
+def body_own_rows(phase, *, sites=None) -> dict[str, int]:
     """Per rigid body with a torsion, its anti-bump rows inside its molecule (WP-2144).
 
     A row is inside the body's own molecule when both atoms are the body's and
@@ -1457,7 +1464,8 @@ def body_own_rows(phase) -> dict[str, int]:
     a torsion folds and no row holds is never reported: that is why a body is
     listed with any count.  A body without torsions keeps its template
     distances and is left out.  Empty when the phase has no anti-bump row.
-    Keys come in ``Phase.rigid_bodies`` order.
+    Keys come in ``Phase.rigid_bodies`` order.  ``sites`` as in
+    :func:`stale_anti_bump_pairs`.
     """
     from ..crystallography.structure_factor import compile_phase_sites
 
@@ -1466,7 +1474,7 @@ def body_own_rows(phase) -> dict[str, int]:
     if not listed or not bodies:
         return {}
     index = {a.label: k for k, a in enumerate(phase.atoms)}
-    sites = compile_phase_sites(phase)
+    sites = compile_phase_sites(phase) if sites is None else sites
     g = _metric_g(phase.cell.lengths_angles())
     molecule = body_molecules(phase)
     out: dict[str, int] = {}
@@ -1490,7 +1498,7 @@ def body_own_rows(phase) -> dict[str, int]:
 _SAME_CONTACT_A = 1e-6
 
 
-def _inside_contacts(phase, listed):
+def _inside_contacts(phase, listed, sites):
     """Every contact inside its r₀ at the phase's coordinates, listed or not.
 
     r₀ is read off the rows: per unordered species pair, the largest
@@ -1498,20 +1506,17 @@ def _inside_contacts(phase, listed):
     is not searched (#677's rule: no minimum nobody gave).  Returns
     ``(key, distance, r0)`` with ``key = (atom_i, atom_j, op_index,
     translation)`` naming the contact itself, its atoms by label, in the
-    builder's own order.
+    builder's own order, ``op_index`` counted in ``sites.ops``.
     """
-    from ..crystallography.structure_factor import compile_phase_sites
-
     sp = {a.label: a.species for a in phase.atoms}
     index = _atom_places(phase)
     rule: dict[tuple[str, str], float] = {}
     for r in listed:
         key = tuple(sorted((sp[r.atom_i], sp[r.atom_j])))
         rule[key] = max(rule.get(key, 0.0), r.min_distance)
-    sites = compile_phase_sites(phase)
     g = _metric_g(phase.cell.lengths_angles())
     out = []
-    for c in anti_bump_restraints(phase, rule, margin=0.0):
+    for c in _bump_rows(phase, rule, sites, margin=0.0):
         x_i, j = _atom_xyz(phase, index[c.atom_i]), index[c.atom_j]
         R, t = sites.ops[j][0][c.op_index], sites.ops[j][1][c.op_index]
         dx = (np.asarray(R) @ _atom_xyz(phase, j) + np.asarray(t)
@@ -1522,21 +1527,25 @@ def _inside_contacts(phase, listed):
     return out
 
 
-def anti_bump_contact_keys(phase) -> frozenset:
+def anti_bump_contact_keys(phase, *, sites=None) -> frozenset:
     """The contacts inside their r₀ right now, as keys for ``since=`` (WP-1809).
 
     Take it at the coordinates a fit *starts* from and hand it to
     :func:`stale_anti_bump_pairs` at the answer, which then reports only a
     contact that was not inside r₀ then.  Empty when the phase has no
-    anti-bump row.
+    anti-bump row.  ``sites`` as in :func:`stale_anti_bump_pairs`.
     """
+    from ..crystallography.structure_factor import compile_phase_sites
+
     listed = [r for r in phase.restraints if isinstance(r, AntiBumpRestraint)]
     if not listed:
         return frozenset()
-    return frozenset(k for k, _, _ in _inside_contacts(phase, listed))
+    sites = compile_phase_sites(phase) if sites is None else sites
+    return frozenset(k for k, _, _ in _inside_contacts(phase, listed, sites))
 
 
-def stale_anti_bump_pairs(phase, *, since=None) -> list[tuple[str, str, float, float]]:
+def stale_anti_bump_pairs(phase, *, since=None, sites=None
+                          ) -> list[tuple[str, str, float, float]]:
     """Contacts inside their minimum that no anti-bump row restrains (WP-1809).
 
     The caller builds the pair list once (:func:`anti_bump_restraints`), so a
@@ -1564,13 +1573,18 @@ def stale_anti_bump_pairs(phase, *, since=None) -> list[tuple[str, str, float, f
     torsion has folded together
     (WP-2144): those are never named here.  Empty when the phase has no
     anti-bump row.
+
+    ``sites`` is what the rows' ``op_index`` counts in, an object whose ``ops``
+    has each atom's operations.  A fit that began with an atom off a special
+    position and left it there passes its own, since a fresh count (``None``)
+    is a shorter list.
     """
     from ..crystallography.structure_factor import compile_phase_sites
 
     listed = [r for r in phase.restraints if isinstance(r, AntiBumpRestraint)]
     if not listed:
         return []
-    sites = compile_phase_sites(phase)
+    sites = compile_phase_sites(phase) if sites is None else sites
     g = _metric_g(phase.cell.lengths_angles())
     index = _atom_places(phase)
     known: dict[tuple[str, str], list[float]] = {}
@@ -1583,7 +1597,7 @@ def stale_anti_bump_pairs(phase, *, since=None) -> list[tuple[str, str, float, f
         known.setdefault(key, []).append(math.sqrt(float(dx @ (g @ dx))))
     out = []
     seen: set[tuple[str, str, float]] = set()
-    for ck, d, r0 in _inside_contacts(phase, listed):
+    for ck, d, r0 in _inside_contacts(phase, listed, sites):
         if since is not None and ck in since:
             continue
         key = tuple(sorted(ck[:2], key=index.__getitem__))

@@ -4165,11 +4165,13 @@ class JointRefinement:
         # returns, never the last stage's start-of-stage one (#272, WP-1421)
         models, recompiled, curves = self._final_compiles(
             models, outcome, data, limits, window_tol)
+        # the rows' op_index counts the images the models were solved with
+        sites = [cp.sites for cp in models[0].phases]
         opening_diags = [*opening_diags, *recompiled,
                          *_restraint_pairs_stale_diagnostics(
-                             self.mtable.structures[0], stale_since),
+                             self.mtable.structures[0], stale_since, sites),
                          *_body_contacts_unchecked_diagnostics(
-                             self.mtable.structures[0], stale_since),
+                             self.mtable.structures[0], stale_since, sites),
                          *_restraints_not_applied_diagnostics(
                              self.mtable.structures[0], mode,
                              set().union(*(_moved_paths(t, (
