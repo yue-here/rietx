@@ -31,7 +31,8 @@ evidence, `parameter_paths` what it frees, and `execution` how it is carried out
 `report.texture` ranks the axes of a preferred orientation, and no action follows from
 it. Declare `Phase.preferred_orientation` on the axis you choose. In a cubic
 phase start its `r` at the candidate's `march_coefficient`: from the default 1 it
-never moves (no l = 2 term, Bunge 1982). A phase
+never moves (⟨cos²α⟩ is 1/3 for every axis) and `FLAT_DIRECTION` names it. Where
+the coefficient is `None`, fit from a start on each side of 1. A phase
 with no single fibre axis takes `Phase.texture` instead, at order 4 (6 on good data).
 Judge that by `result.texture` and the composition.
 

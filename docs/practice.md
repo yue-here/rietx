@@ -623,6 +623,20 @@ habit. No source found says when two axes score too close to choose. rietx keeps
 axes and adds that test: an axis is named when the next trails by more than 10 in ΔBIC (Kass & Raftery
 1995, "very strong"), and the axes are ranked otherwise.
 
+## Where a March-Dollase r starts in a cubic phase
+
+Surveyed 2026-12-29 for WP-0307. The factor is stationary at r = 1 in a cubic class, whatever the axis, so a
+least-squares step from r = 1 is zero. The question: what does a program do about the start?
+
+| Source | The start | On the flat start |
+|---|---|---|
+| GSAS-II (master, read 2026-12-29), checked (source) | 1.0, refinement off (`GSASIIddataGUI.py:1512`, `GSASIIphsGUI.py:9629`) | nothing found. The derivative is the analytic one (`GetPrefOriDerv`, `GSASIIstrMath.py:3038`), and the solver drops a variable whose diagonal is under 1e-14 for that cycle with a printed line (`GSASIImath.py:263-266`) |
+| TOPAS (Technical Reference, version 5, and TOPAS-Academic's of 2026-12-03), checked (text search) | the user writes it in `PO(c, v, ang, hkl)`; one printed example uses 0.8 | nothing found |
+| FullProf (manual), checked (text search) | the user writes `Pref1`; 1 is stated as no preferred orientation | nothing found |
+
+So no program found moves the start or warns by name. rietx keeps the start and says that r cannot move
+(`FLAT_DIRECTION`), with the report's own score as the start to give.
+
 ## What a program says when the atoms absorb a texture
 
 Surveyed 2026-12-27 for WP-2004. A preferred orientation left out of the model moves the refined atoms,

@@ -133,3 +133,24 @@ analysis identifies the correct axis.
   other basin from 0.9. The report's `march_coefficient` started r in the right basin for r = 0.6, 0.8, 1.3 and
   1.8. On COD 2300380's calculated curve r goes from 1 to 1.54 and Rwp from 0.081 to 0.053. A test pins both halves.
   *Not done:* a stage that takes that start itself. It would change a plan's default, so it is a question for the maintainer.
+- **2026-12-29 (second round)** — the fit says that r cannot move (same runner and branch, draft PR #2703).
+  In a cubic phase with r at 1, `FLAT_DIRECTION` names r alone, its esd is `None`, and the advice gives the start.
+  It was 1.0000 with an esd near 1e13 and no finding.
+  The test is an exact count of the invariant symmetric tensors of the group (`march_flat_at_one`), equal to
+  "cubic" in every setting gemmi lists. Where it holds and r is 1 to the last bit of the factor, the column's data rows are written as zeros
+  (`least_squares.flat_march_columns`), the rule an origin's slide already had. A joint fit and a variable driving r
+  inherit it. *Settled by Claude*: a new code was the alternative, and `FLAT_DIRECTION` already means "the data do not fix this".
+  jax and torch are not installed here, so their rows did not run; the zeros are written after either returns.
+  *Measured for the default, in scratch.* The start was scored on the declared axis after `mccusker_structural` with r at 1.
+  NaCl was about 54 wt % and Fe about 7 of a mixture with untextured Si, Cu Kα₁, 2e4 counts at the peak, axes (1 1 1) and (1 0 0), three noise draws each.
+
+  | made at r | right side | r stays 1 | wrong side | wt % moved from the fit at r = 1 |
+  |---|---|---|---|---|
+  | 0.6, 1.8 | 24 of 24 | 0 | 0 | NaCl 5 to 13, Fe 0.2 to 3.2 |
+  | 0.8, 1.2, NaCl | 11 of 12 | 0 | 1 | 0.7 to 1.7 |
+  | 0.8, 1.2, Fe | 7 of 12 | 0 | 5 | 0.3 at most |
+  | 0.9 to 1.1 | 15 of 48 | 13 | 20 | 0.4 at most |
+  | 1 (NaCl, 8 draws) | none to be on | 8 of 16 | none | 0.1 at most |
+
+  On the untextured specimen r moved by 0.07 at most and 2.5 of its esds at most, and Rwp by 0.002 percentage points.
+  A wrong side is a tie the data cannot break: near r = 1 the pattern depends on (r − 1)² alone.

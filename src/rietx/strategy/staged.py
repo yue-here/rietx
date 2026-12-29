@@ -868,7 +868,9 @@ class RefinementPlan:
             # in Q-dependent ways, so letting the structure settle first leaves
             # PO with its own axis-angle signature to fit.  The glob matches only
             # phases that declared a PO block; r ≡ 1 is the identity, so a start
-            # from 1.0 perturbs nothing until the data pull it off.  The
+            # from 1.0 perturbs nothing until the data pull it off.  In a cubic
+            # phase they cannot: the pattern does not change with r there to
+            # first order, and the fit says so (:func:`check_march_flat`).  The
             # spherical-harmonics texture (WP-1960) is the same effect and
             # frees here too: its glob matches only a declared block, and
             # C = 0 is its identity.
@@ -2084,6 +2086,16 @@ class GuardFinding:
     def flat_direction(cls, a: str, b: str, rho: float) -> "GuardFinding":
         return cls("FLAT_DIRECTION", (a, b), float(rho),
                    f"{a} ~ {b} (ρ={rho:+.3f}{_FLAT_CLAIM})")
+
+    @classmethod
+    def march_flat(cls, path: str) -> "GuardFinding":
+        """A March coefficient on r = 1 in a cubic phase
+        (:func:`check_march_flat`).  One parameter has no ρ, so ``value`` is
+        ``None``."""
+        return cls("FLAT_DIRECTION", (path,), None,
+                   f"{path} (at r = 1 the pattern of a cubic phase does not "
+                   f"change with r to first order, so the fit cannot move it "
+                   f"and it has no esd)")
 
     @classmethod
     def discarded_direction(cls, paths: tuple[str, ...],
@@ -3409,6 +3421,24 @@ def check_discarded_directions(jac, free: list[str],
     return [GuardFinding.discarded_direction(paths, n)]
 
 
+def check_march_flat(table, model) -> list[GuardFinding]:
+    """A refined March-Dollase r that stands at 1 in a cubic phase.
+
+    The orbit mean of cos²α is 1/3 there whatever the axis
+    (``preferred_orientation.march_flat_at_one``, an integer count), so the
+    data give r no gradient, and a fit that starts r at its default 1 ends
+    there on any pattern.  The columns are the ones the solve wrote as zeros
+    (``least_squares.flat_march_columns``), so the finding and the missing esd
+    are one statement.  ``r`` anywhere else is a value the data moved.
+    """
+    from ..optimize.least_squares import flat_march_columns
+
+    if model is None or not table.free_paths:
+        return []
+    return [GuardFinding.march_flat(p) for paths in
+            flat_march_columns(model, table, table.x0()).values() for p in paths]
+
+
 def name_floating_origins(findings: list[GuardFinding], tables,
                           unscoped=lambda p: p) -> list[GuardFinding]:
     """``findings`` with a polar group's walking origin named in ``detail``.
@@ -3735,6 +3765,7 @@ def check_guards(table, outcome, threshold: float,
             _correlation_findings(corr, free, threshold))
         report.flat_directions = name_floating_origins(
             report.flat_directions, [table])
+    report.flat_directions += check_march_flat(table, model)
 
     if outcome.jac is not None and len(free) > 1:
         try:

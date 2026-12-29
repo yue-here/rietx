@@ -335,6 +335,7 @@ from .strategy.staged import (
     check_adp_positive_definite,
     check_biso_negative,
     check_hump_width,
+    check_march_flat,
     check_peak_width_positive,
     check_resolution_positive,
     check_resolution_supported,
@@ -5215,6 +5216,7 @@ class JointRefinement:
                 _correlation_findings(resolved, free, correlation_guard))
             report.flat_directions = name_floating_origins(
                 report.flat_directions, mt.tables, _unscoped)
+        report.flat_directions += _specimen_once(mt, models, check_march_flat)
         if outcome.jac is not None and len(free) > 1:
             try:
                 # the matrix the covariance cut (``check_guards``' rule)
