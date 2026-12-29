@@ -5456,16 +5456,18 @@ class GuiSession:
             # answer for the person, not an internal error
             raise GuiError(str(exc), code="MODEL_REFUSED") from None
 
-    def background(self, hold: list[str] | None = None) -> Packed:
+    def background(self, hold: list[str] | None = None, band: bool = True) -> Packed:
         """The background curve and the band it may move in, writing nothing
         (WP-2129). Idle-only, like every verb that compiles;
         :mod:`rietx.gui.background` has the band's derivation. ``hold`` names
-        paths held for this answer alone, a person's pending holds (WP-2218)."""
+        paths held for this answer alone, a person's pending holds (WP-2218).
+        Without ``band`` the curve comes alone, before the compile (WP-2431)."""
         from . import background
 
         self._require_idle(writes=False)
         try:
-            return background.answer(self._need_project(), hold)
+            ask = background.answer if band else background.curve_answer
+            return ask(self._need_project(), hold)
         except background.UnknownHold as exc:
             raise GuiError(str(exc), where=exc.missing) from exc
         except ValueError as exc:

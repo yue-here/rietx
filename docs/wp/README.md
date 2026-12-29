@@ -573,6 +573,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2406](2406-make-current-and-undo-redraw-the-fit-they-land-on.md) | Make current and ⌘Z redraw the fit they land on | ✅ 2026-12-22 | — | — |
 | [2411](2411-a-series-graphs-get-the-width-they-need.md) | A series' graphs get the width they need, watched or not | ✅ 2026-12-28 | — | — ([2410](2410-icons-and-one-tooltip-for-the-window.md) soft) |
 | [2430](2430-a-series-started-from-a-single-fit.md) | A series started from a single fit keeps what the fit was told | 🔄 2026-12-28 | P1 | [1441](1441-a-constraint-the-series-can-declare.md), [2243](2243-the-series-workflow.md) |
+| [2431](2431-the-background-graph-keeps-up-with-the-mouse.md) | The Background graph keeps up with the mouse, and zooms | ✅ 2026-12-29 | — | — |
 
 ## <a id="series"></a>series — a series a scientist can predict and drive
 

@@ -49,9 +49,15 @@ TITLE_LINES = {"Structure": ".structgraph .gtitle b", "Peaks": ".peaksgraph .gct
                "Background": ".bggraph .gctl button >> nth=0"}
 
 
+def _answered(page):
+    """The whole answer: the curve comes alone ahead of it (WP-2431)."""
+    return page.expect_response(
+        lambda r: "/api/background" in r.url and "band=0" not in r.url, timeout=60000)
+
+
 def _press(page, selector: str) -> int:
     """Click, wait for the band's answer to be drawn, and count the paint."""
-    with page.expect_response(lambda r: "/api/background" in r.url, timeout=60000):
+    with _answered(page):
         page.locator(selector).click()
     page.wait_for_timeout(400)
     _frames(page, 4)
@@ -266,7 +272,7 @@ def test_a_choice_folds_into_a_menu_button_and_keeps_the_focus(tmp_path):
             was = _chosen(page, "Type")
             for kind in ("Manual", "Chebyshev", "P-spline"):
                 if kind != was:
-                    with page.expect_response(lambda r: "/api/background" in r.url, timeout=60000):
+                    with _answered(page):
                         _choose(page, "Type", kind)
                     page.locator('.ghead .mbtn[aria-label^="Type"]:not([disabled])').wait_for()
                     assert _chosen(page, "Type") == kind
