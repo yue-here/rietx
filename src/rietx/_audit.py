@@ -8480,7 +8480,7 @@ ROWS: tuple[Row, ...] = (
                   'Since WP-2018 it also orders neighbours by distance, the result\'s, the live '
                   'view\'s and the GUI\'s ticks, the d-shells, the reflections outside a fit '
                   'range, the drawn lines the report looks up, and (at 1e-12 of 180 deg) the '
-                  'propagation vectors a satellite reading ranks. 25 LaB6 cells within 1.2e-13 '
+                  'propagation vectors a satellite reading ranks, whose ties go by name. 25 LaB6 cells within 1.2e-13 '
                   'of one cell gave 9 bond tables without it and give 1 '
                   '(tests/test_rounding_order.py)')),
     Row("rietx.crystallography.symmetry._GAMMA_HEX", "constant", tier=1, value=120.0,
@@ -13640,10 +13640,12 @@ ROWS: tuple[Row, ...] = (
                   "tests/test_magnetic_width_roundoff_rows.py, exact children only; ruled a numerical floor for "
                   "both sets by Mike on #1831, 2026-12-15, whose own census put the gap at "
                   "8.1e-31 to 2.2e-6 on 22 children, Mn3ReO6 among them; tier 1 and its reach "
-                  "ruled by Mike on #1075, 2026-12-23. Since WP-2018 magnetic._magnetic_fraction "
-                  "reads it on the sum of both parts, so a row with neither has fraction 0, as "
-                  "one that cancels to exactly 0 had. 95 to 121 of the 344 rows of a trirutile "
-                  "child are such, and the tick rows they were drawn on moved with the start"),
+                  "ruled by Mike on #1075, 2026-12-23. A later use, settled by Claude and not "
+                  "part of those rulings (WP-2018, 2026-12-29): magnetic._magnetic_fraction reads "
+                  "it on the sum of both parts, so a row with neither has fraction 0, as one that "
+                  "cancels to exactly 0 had, unless the stated group forbids its nuclear part. "
+                  "The tick rows and the low-angle finding read that fraction. Measured once, no "
+                  "test: 95 to 121 of the 344 rows of a trirutile child, by the start"),
         approved="2026-12-23"),
     Row("rietx.report.schemas.MAGNETIC_WIDTH_SIGMA", "constant", tier=3, approved="2026-12-27",
         value=3.0,

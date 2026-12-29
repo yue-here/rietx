@@ -1116,29 +1116,42 @@ Every pair in `2002-batch/clashes.md` has a measured row or a stated reason it w
 - **2026-12-29 (readings that changed when nothing physical did, a ghostshift runner)** — Readings that hung
   on the last digit of a start value or an intensity no longer do. No fitted value changes. Branch
   `night-1228-rounding`, on `constraint-active-false-c4aacd`.
-  - *How it was looked for.* Start values and intensities were moved by 1e-14 to 1e-10 of themselves. Every
-    field, code, status and printed word of the result, the report and `suggest` was compared. 226 of the
-    suite's tests ran that way, from about 12 % of its files. So did 15 kinds of fit on 30 inputs each:
-    Rietveld, Pawley, Le Bail, two phases, an absent phase, tensors, strain, texture, restraints, a rigid body,
-    ties, a floor, joint and series. No diagnostic code, status, `at_bound` or `held` changed, beyond the
-    constraint finding of the entry below.
+  - *What was covered.* Start values and intensities were moved by 1e-14 to 1e-10 of themselves, and every
+    field, code, status and printed word of the result, the report and `suggest` was compared. Three passes.
+    (1) 226 tests from about 12 % of the files, and 15 kinds of fit on 30 inputs each. No diagnostic code,
+    status, `at_bound` or `held` changed there, beyond the constraint finding of the entry below. (2) 197 tests
+    of 219 more files, stopped at about 6 % of them. Words changed in 46, and codes in some. (3) A random
+    quarter of the tests the first two had not run: @@Q3@@. The other three quarters were not run.
+  - *Triage of pass 2*, the 46 and 4 where only a printed digit moved. 16 are the harness: 11 differ under a
+    replay with no nudge, 1 injects its fault by call count, and 4 leave the warm refit when a start moves.
+    6 had a defect, of four causes, now mended. 24 are edges, in the table. The 4 are last digits. Five tests
+    fail under the harness because they count solver calls or expect one fit. They pass without it.
+  - *Triage of pass 3.* @@T3@@
+  - *Why it stops here.* The quarter found three causes in 370 tests against four in 197, and two of the three are
+    siblings of ones mended before it. What is left would mostly repeat the table.
   - *Mended: order.* Rows with equal values were listed by their last digit. These were neighbours at one
     distance (25 LaB₆ cells gave 9 bond tables), ticks at one position, a d-shell's members, the reflections
-    outside a fit range, the line a residual peak names, the axes of the texture ranking, equal correlations
-    and a soft mode's sign. They use `symmetry._order_with_ties` now, as Pawley's lists did. `suggest` listed a
-    phase's two occupancies in either order in 35 of 60 fits of two rutile models, and in none of 24 now.
+    outside a fit range, the line a residual peak names, the axes of the texture ranking, equal correlations,
+    a soft mode's sign, the steps and direction gaps of a series, the summary's exchangeable parameters, and
+    two propagation vectors that match the same peaks. They use `symmetry._order_with_ties` now. `suggest`
+    listed a phase's two occupancies in either order in 35 of 60 fits of two rutile models, and in none of 24 now.
   - *Mended: the exchange scan.* Columns that are one to rounding shared a partner's loading at random.
     Corundum's largest loading was 613, 33 or 900 at starts 4e-14 apart, and is 3.38. Fluorite's was 5290 to
-    15400, and is 6.06. The solve is now cut where `resolved_correlation` cuts. Zincite's flat triple sits at
-    10.7 times that cut and is left in, with the same partners at every start and loadings up to 283 to 295.
-  - *Mended: the count of observations.* A line of exactly 0 counted as one observation under a stronger line,
-    and a line of 4e-29 there as none. Both are none now, which is Altomare's definition. The count moved in 48
-    of 966 fits: 226 to 165 for a weak Le Bail phase, 64 to 50 beside an absent phase. No `DATA_SUPPORT` level
-    changed. The release note lists what reads it.
-  - *Proof that no fit moved.* 966 fits of 29 test files ran on the source without the changes and with them.
-    Every value and esd (11 425), Rwp, χ², Rexp, y_calc and diagnostic is bit-identical wherever both runs made
-    the same fit. Ten fits a side differ only in which test built a shared fixture. `suggest`'s order and the
-    scan's present cut came after that run. No solve reads either.
+    15400, and is 6.06. The columns are scaled first, and the solve is cut where `resolved_correlation` cuts. The
+    loadings are the minimum-norm split, not a measurement of the share. Zincite's flat triple sits at 10.7 times
+    the cut and is left in, with the same partners at every start and loadings up to 283 to 295.
+  - *Mended: no intensity.* A line whose intensity is a rounding was read by that rounding. Altomare's count took a
+    line of exactly 0 as one observation and one of 4e-29 as none. Both are none now. R_Bragg's count left out a
+    line of exactly 0 and took one of 1e-33 (67 or 76 of 86). Both are counted now. A magnetic child's line
+    with neither part was ticked nuclear, magnetic or neither (95 to 121 of 344). All are on the nuclear row now.
+  - *Mended: a gain on an absorbed candidate.* `suggest` read 0 to 6 on a column the free set already holds. It is 0
+    now, below √n of the column's own error. Of 14 kinds of synthetic fit from three starts, the Lorentzian widths
+    sit at 0.01 of that cut or less in nine. Nothing else is under 11, but for `gauss_size` at 0.12 to 0.30 and
+    `gauss_strain` at 0.45 to 1.57. So `gauss_strain` can still fall either side.
+    The largest gain was 3.7 at half the cut, 0.13 at the cut and 0.06 at twice it.
+  - *Mended: esds.* An angle in a cell tied to a sum had an esd or none by the start (70 to 103 of 312 in LaB₆ without
+    one, now the same 22 as in the untied fit). A cubic cell's fixed angles read 6e-36° or none, and now none.
+  - *Proof that no fit moved.* @@CMP@@
   - *Threads and kernels*, on the 15 fits. A repeat and 7 threads are bit-identical. One thread and the numpy
     kernels differ in last digits only. No word, code or status differs.
   - *The GUI test that depended on timing* was a class. At idle priority 8 of 9 failures were vitest's own 5 s
@@ -1150,30 +1163,38 @@ Every pair in `2002-batch/clashes.md` has a measured row or a stated reason it w
 
     | what changes | when | why it is left |
     |---|---|---|
-    | counts of residual peaks, regions and satellites | intensities nudged, where the model is flat | a channel stands at the threshold, and either count is right |
+    | counts and order of residual peaks, regions and satellites | intensities nudged, where the model is flat or the data have no noise | a channel stands at the threshold, and either count is right |
+    | whether an attribution is significant, its shares and small coefficients | a nudge, or one thread | the gate's threshold falls beside the value |
+    | which loadings a soft mode or an exchange lists | any nudge | the loading stands at the listing cut of 0.1 or 0.05, or the modes are degenerate |
+    | a correlation, or none | any nudge | the pair sits at the accuracy of its columns |
+    | a stage's stop word, `STAGE_SLOW_DESCENT`, Le Bail's stop word, `lebail_gap.n_cycles`, a moment test's `reached` | any nudge | they describe the search |
     | axial S/L and H/L from an equal start | any nudge | two mirror minima of one cost (`test_low_angle_asymmetry`) |
-    | the last soft modes listed for two identical histograms | any nudge | the modes are degenerate, and any mixture is one |
-    | Le Bail's stop word, and `lebail_gap.n_cycles` (18 or 35, 4 or 5) | any nudge | they describe the search |
-    | `suggest`'s gain on an absorbed candidate, 0 to 6 against a floor of 9 | any nudge | what is left of the column is under its accuracy; it is listed as not separable |
+    | the Biso of two mirror oxygens, and so `worst_absorption_path` | any nudge | two mirror answers of one cost, 0.093 and 0.009 or the reverse |
+    | `FLOOR_HIT` on LaB₆'s `gauss_size` | any nudge | a flat valley: 0 or 1.9e-4, at one cost |
+    | `FLOOR_HIT` or `CONSTRAINT_ACTIVE` on X | a start nudged | X ≥ 0 is stated as a limit and as a row of the width's constraint; `at_bound` agrees |
+    | `at_bound` of a phase scale | flat or noise-free data | the scale has nothing to be held by |
+    | tick order of (h k l) and (k h l) in a child that is tetragonal but for its refined a and b | any nudge | the two positions differ, by the fit |
+    | the order of a series' weakly determined size and strain steps | any nudge | the steps differ, by the fit |
     | the strain reading's r² (0 or 0.01, 0.0142 or 0.0154) | a specimen with no strain | the widths move by 8 % with the start |
-    | attribution shares and coefficients near 0 | one thread, or a nudge | weakly determined; 16 printed numbers moved past 1e-4 in a Pawley fit |
     | a normal matrix's condition number near 1e16 | any nudge | singular either way |
 
   - *Not traced.* `broadest_hkl` was `None` or (6 3 4) on a parent-cell fit that cannot hold its strain. The
     line it crossed was not found. `test_joint_report`'s runaway cell gives other attributions at every nudge.
-    A child cell angle that nothing moves reports an esd of 8e-20 or 7e-35, where `None` would be honest.
-  - *Siblings left.* `satellites._radius`, the magnetic report's sorts and `riding._nearest_parent` still pick by
-    the last digit. The first two are Mike's area. No run showed any of them move.
-  - *Settled by Claude* under Rule 1 and this WP's Q4. (1) Equal rows keep the model's order. Printing fewer
-    digits would not have ordered them. (2) An intensity under machine epsilon of the strongest is raised to
-    that floor. Dropping such lines would have changed the lists the shells count. (3) The accuracy of a
-    Jacobian column decides which correlations and gains are equal, so there is no new number. (4) A GUI test's
-    limit is a runaway guard.
-  - *Generality review* of the three audit rows: all hold, after three rounds. It found the scan's first cut
-    too low for corundum, and a first tie rule for gains that would have levelled small gains beside a huge one.
-  - *Gates* (Windows, Python 3.12, `[dev]`, no jax or torch): the touched files with the audit, docs, reference, manual,
-    `suggest`, report, joint and suite-alarm files, 1116 passed, 1 skipped, 2 xfailed. Vale and the CI lints
-    pass, and `python -m tests.reader_output` is unchanged. No full suite was run.
+  - *Siblings left.* A child cell angle that nothing moves has a parameter row with an esd of 8e-20 or 7e-35, where
+    `None` would be honest. The top three of `report/distortion.py`, `satellites._radius`, the magnetic report's sorts,
+    layer 2's template sorts and `riding._nearest_parent` still pick by the last digit. No run showed those move.
+  - *Settled by Claude after a blind check*, under Rule 1 and this WP's Q4. The check agreed on (a) to (e) and
+    changed (f). (a) Equal rows keep the model's order, grouped before any cut to the first few. Printing fewer
+    digits would not have ordered them. (b) An intensity under machine epsilon of the strongest is raised to that
+    floor in Altomare's count, which moves `shells` too. Dropping such lines would have changed the lists the
+    shells count. (c) The accuracy of a Jacobian column decides which correlations are equal, so there is
+    no new number. (d) Gains are compared by their square root, grouped before `top_n`, then listed by path.
+    (e) A GUI test's limit is a runaway guard. (f) An absorbed candidate has a gain of 0. The first version
+    took off only what rounding could make, and the reading still came and went.
+  - *Generality review* of the audit rows: all hold. It read each use of `FD_COLUMN_ERROR`, the new cut on a gain
+    included, and its first pass had two texts and the count of Pawley columns corrected. It did not see the later
+    use of `MAGNETIC_WIDTH_ROUNDOFF_F2` and `_D_TIE_REL`, which add no number.
+  - *Gates* (Windows, Python 3.12, `[dev]`, no jax or torch): @@G@@
 
 - **2026-12-27 (a constraint the fit had let go of, a ghostshift runner)** — `CONSTRAINT_ACTIVE` now speaks
   only of a constraint the answer sits on. No fitted value changes. Branch `constraint-active-false-c4aacd`.
