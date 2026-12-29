@@ -162,6 +162,59 @@ choosing a fix.
 
 ## Handover log
 
+### 2026-12-29 (trials) — ten published patterns refitted, and the axial divergence nobody declared (ghostshift runner, branch `night-1228-trials`)
+
+Ten COD entries (CC0) with a deposited pattern were taken from the raw file to the published answer through the skill
+and the public API. None had been run before. **All ten are development data from now on.** No file of theirs is
+committed. A disagreement was tried again on the authors' own protocol, and on their deposited calculated curve in place of the
+data. On that curve nothing is noise, so what is left is a difference of model.
+
+| COD | what | the published answer against ours |
+|---|---|---|
+| 4001054 | Ba₄Nb₂O₉ hydrate, neutron | b, c 5.9 and 8.1 of their esds short with S/L at 0; 2.0 and 1.3 off with S/L fitted, and a 6.9 long (4 of ours). Atoms 5 to 19 off, on 1.5 effective observations a parameter |
+| 4003222 | Fe₂(dobpdc) + D₂, neutron | a 2.9 off with S/L fitted, c 0.4; our GoF 1.25, theirs 1.55 and not converged (shift/su 9.7) |
+| 7241824 | claudetite in a diamond cell | the cell within 1.8 with S/L fitted |
+| 4003656 | Li₁₄SnP₆, laboratory | a 6.0167 to 6.0177 Å by the asymmetry and zero chosen; theirs 6.01751(3) |
+| 4000741 | Li₄Ti₅O₁₂ at 1173 K, neutron | a 8.4809 to 8.4833 Å the same way; theirs 8.48212(10) |
+| 7710776 | Na-Lu phosphate, Guinier | Lu z 0.9 off (26 before the protocol); a, c off by 4 of our esds, from the peak shape |
+| 2017714 | ezetimibe, laboratory | the cell within 2.0 with their atoms held |
+| 2243580 | K/Rb citrate, Mo tube | Rb 0.098(18), 0.368(14), 0.425(18) against 0.072, 0.355, 0.466; a 9 of our esds long, open below |
+| 2300650 | naphthalene at 0.41 GPa | carbons within 3 of our esds; a, b 0.008 Å short or 0.005 Å long as the zero is free or 0, since the GSAS asymmetry is another function; 2.4 effective observations a parameter, and rietx says so |
+| 2300380 | HKUST-1, 11-BM | B 4 Å² below theirs; the file's U column holds B, below |
+
+**Found.**
+
+- *Undeclared axial divergence* moved the cell in four of the ten (4001054, 4000741, 4003656, 7241824), by 0.001 to 0.02 Å. On 4001054, the same
+  protocol with S/L fitted moves b and c by 0.02 Å, 3 and 6 of our esds, and Rwp stays at 0.054. The
+  peaks there are 0.6 to 0.7° wide and hide it. `suggest` lists the ratio as not separable and predicts a gain of 15 in χ²;
+  freeing it gained 181. That is a threshold on the residual, so the threshold stands. The cell guide says what it
+  moved, and the skill's neutron page says that the preset holds the ratios at 0.
+- *Why it predicted 15* (second round, draft PR #2703). No plain defect. The probe scored S/L from the start a stage would lift it to
+  (0.02, with H/L 0.01), so not from its flat column at 0. Two causes add up. The 15 is for S/L alone, which gains 46 when freed alone;
+  only the tied pair gains 182. And 99.87 % of the column is
+  absorbed by the cell, the offsets, the widths and the Pawley intensities, and the rest grows with the S/L it is
+  drawn at: one linear step predicts 9, 12, 116 and 169 from S/L 0.005, 0.02, 0.05 and 0.10. At
+  that absorption `suggest` lists it as not separable whatever its gain. So the summary no longer says "the fit is converged". It
+  says that no separable held parameter's predicted gain clears the noise floor, and names the largest below it. Gains
+  equal to rounding are named in path order, as `below_floor` lists them (WP-2018), and a gain that is rounding alone is not named. The floor
+  did not move. *Settled by Claude* on what the number measures.
+- *Files that say something else than they hold.* 2300380 fits its own calculated curve at Rwp 0.054 with the U column
+  read as B, and 0.087 as U. 7710776's |F|² list is matched to R 0.0008 only without dispersion, 0.052 with it: its
+  authors left f′ and f″ out for Lu under Co Kα₁. Neither is rietx's to repair.
+- *|F|² at the published atoms* agrees with the file's own list to R 0.0008 to 0.025 on five entries, and 0.07 on
+  4003222, whose refinement had not converged.
+- *Slow runs had one cause and one known cost.* Where a weight column holds esds, which the reader warns of, σ is too
+  small and `pick_peaks` fits noise: 243 s against 7.9 s on 7710776, over 900 s on 2300380. The Pawley fit
+  itself takes 16.6 s against 2.6 s. And 2243580's 1 960 reflections on 2 746 channels took 135 s for two
+  Pawley stages, all in dense solves of that size (WP-2317's subject). A Rietveld fit of it takes 33 s.
+
+*Fixed on the way*, each in its own WP: WP-2029 (the floating-origin advice), WP-1311 (displacement guards on a Pawley
+fit), WP-0307 (a cubic March-Dollase r).
+
+*Open.* On 2243580's own calculated curve, with the atoms held and S_HKL and order-2 harmonics free, a comes back
+0.008 Å long and β 0.056° small while b is right. The zero shift does not account for it, and the file's d list agrees with its
+stated cell. Cause not found.
+
 ### 2026-12-26 (sized start) — the start is read off the scan, and a long tail is drawn smooth (ghostshift runner, branch `axial-start-1226`)
 
 **Asked.** The maintainer, 2026-12-26, on a build that put the zeros back and solved again: "I don't think restarting it is

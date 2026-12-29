@@ -491,6 +491,122 @@ def test_a_multiplier_solve_that_does_not_finish_is_not_measured(monkeypatch):
     assert ls._table_rows(SimpleNamespace(active_rows=None), "lm", 2) is None
 
 
+# ----------------------------------------------------------------------
+# a constraint pressed on the way is not one that holds the answer
+# ----------------------------------------------------------------------
+FLOOR = 1e-8
+WIDTH_ROW = "instrument.profile (phases.0)"
+
+
+def _arctan_width(root, start, rows, *, others=0):
+    """``minimize`` on atan(k·(w − root)) with k = 3/(start − root), whose first
+    Gauss-Newton step is 4.2 times too long, so the first trial lands on the
+    floor past the root at a higher cost and is rejected.  ``others`` columns
+    after w start on their own minimum, 0."""
+    from rietx.optimize import lm
+
+    k, n = 3.0 / (start - root), 1 + others
+    trials = []
+
+    def jacobian(x):
+        J = np.eye(n)
+        J[0, 0] = k / (1.0 + (k * (x[0] - root)) ** 2)
+        return J
+
+    out = lm.minimize(
+        lambda x: np.concatenate([[np.arctan(k * (x[0] - root))], x[1:]]), jacobian,
+        np.array([start] + [0.0] * others),
+        lo=np.array([FLOOR] + [-np.inf] * others), hi=np.full(n, np.inf),
+        inequalities=rows, max_nfev=200,
+        on_trial=lambda x, cost, accepted, *rest: trials.append((x.copy(), accepted)))
+    return out, trials
+
+
+def _said(out):
+    """The diagnostic a stage ending on ``out`` gives."""
+    from rietx.refine import _constraint_diagnostics
+
+    return _constraint_diagnostics("widths", SimpleNamespace(
+        n_constraint_truncations=out.n_truncated, truncated_by=out.truncated_by,
+        blocks_on_face=getattr(out, "blocks_on_face", None)))
+
+
+def test_a_rounding_at_a_rejected_trial_names_no_constraint():
+    """W's own floor and the Γ_G² row coincide at U = V = 0.  A trial onto the
+    floor ends at x + (lo − x), which rounds in the digits of x and can fall
+    under a limit 1e5 times smaller by more than the row's allowance.  Such a
+    step was rejected and W ended far above the floor, and the fit still said
+    that the data asked for no Gaussian width.  Which starts round under is a
+    last digit's matter, so 40 are run: some must, and none may be told it."""
+    from rietx.optimize import lm
+
+    row = lm.LinearInequality(T=np.array([[1.0]]), c=np.array([-FLOOR]),
+                              label=WIDTH_ROW)
+    counted = 0
+    for start in np.linspace(1e-3, 3e-3, 40):
+        out, trials = _arctan_width(0.75 * start, start, [row])
+        assert trials[0][0][0] == pytest.approx(FLOOR) and not trials[0][1]
+        assert out.x[0] == pytest.approx(0.75 * start, rel=1e-6)
+        counted += out.truncated_by.get(WIDTH_ROW, 0) > 0
+        assert _said(out) == []
+    assert counted
+
+
+def _crossed_then_left():
+    """W + v ≥ 5e-5: the rejected first trial goes 5e-5 past it, and the
+    answer, W = 2e-4 and v = 0, is 1.5e-4 inside."""
+    from rietx.optimize import lm
+
+    return lm.LinearInequality(T=np.array([[1.0, 1.0]]), c=np.array([-5e-5]),
+                               label=WIDTH_ROW)
+
+
+def test_a_constraint_a_rejected_trial_crossed_is_not_said_of_the_answer():
+    out, trials = _arctan_width(2e-4, 3e-4, [_crossed_then_left()], others=1)
+    assert not trials[0][1]
+    assert out.truncated_by == {WIDTH_ROW: out.n_truncated} and out.n_truncated
+    assert out.x == pytest.approx([2e-4, 0.0], abs=1e-9)
+    assert _said(out) == []
+
+
+def test_a_constraint_that_holds_the_answer_is_named_beside_one_that_let_go():
+    """The strain row holds v at 1e-3, where its own minimum is 0, and the
+    width row lets go.  Only the one that holds is said of the answer."""
+    from rietx.optimize import lm
+
+    strain = "phases.0.microstrain"
+    holds = lm.LinearInequality(T=np.array([[0.0, 1.0]]), c=np.array([-1e-3]),
+                                label=strain)
+    # its slack at v = 1e-3 is what _crossed_then_left's is at v = 0
+    row = lm.LinearInequality(T=np.array([[1.0, 1.0]]), c=np.array([-1.05e-3]),
+                              label=WIDTH_ROW)
+    k = 3e4
+    out = lm.minimize(
+        lambda x: np.array([np.arctan(k * (x[0] - 2e-4)), x[1]]),
+        lambda x: np.diag([k / (1.0 + (k * (x[0] - 2e-4)) ** 2), 1.0]),
+        np.array([3e-4, 2e-3]), lo=np.array([FLOOR, -np.inf]),
+        hi=np.full(2, np.inf), inequalities=[holds, row], max_nfev=200)
+    assert out.x == pytest.approx([2e-4, 1e-3], abs=1e-9)
+    assert set(out.truncated_by) == {strain, WIDTH_ROW}
+    (d,) = _said(out)
+    assert f"held {out.truncated_by[strain]} step(s)" in d.message
+    assert f"({strain}: {out.truncated_by[strain]})" in d.message
+    assert "strain coefficients sit on the edge" in d.suggestion
+    assert "Gaussian width" not in d.suggestion
+
+
+def test_a_tied_value_a_rejected_trial_took_to_its_limit_is_not_held_there():
+    """The tied entry's half of the bound test reads the same record, so a
+    row that let go flags nothing however near the limit the value ends."""
+    from rietx.strategy.staged import pressed_blocks, pressed_tied_paths
+
+    label = "phases.0.atoms.B.biso bounds"
+    left = SimpleNamespace(truncated_by={label: 2}, blocks_on_face=frozenset())
+    held = SimpleNamespace(truncated_by={label: 2}, blocks_on_face=frozenset({label}))
+    assert pressed_tied_paths(pressed_blocks(left)) == set()
+    assert pressed_tied_paths(pressed_blocks(held)) == {"phases.0.atoms.B.biso"}
+
+
 #: a truth whose Γ_G² = 9e-4·(tanθ − 0.1)² touches 0 at 2θ ≈ 11.4° with W
 #: interior: WP-2018 C14's positive arm, where a fit wants Γ_G² ≤ ε at a
 #: reflection and reaches no box side

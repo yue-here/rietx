@@ -627,6 +627,7 @@ Each node's fixed rows, ties and restraints are read against that node's own ato
 The log keeps what it held, and every value and fit is unchanged.
 A stored name that numbers an atom past the end of the list is kept, and [`HISTORY_ATOM_REFERENCES_KEPT`](diagnostics-history.md#history_atom_references_kept) names it.
 A stored stage pattern that reached no atom by its place and would reach one by its label (`O*` for the atom) is left out, and the same diagnostic names it.
+A stored restraint whose translation has no symmetry operation is kept too, and [`HISTORY_RESTRAINT_IMAGE_UNSTATED`](diagnostics-history.md#history_restraint_image_unstated) names it, since the fit that saved it restrained the nearest image.
 
 The third restores declared ranges.
 Each field holding a `Parameter` declares a range and a unit, and a `Parameter` you supply inherits the parts you left out ([Patterns and structures](data.md#parameter)).

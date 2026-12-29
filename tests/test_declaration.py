@@ -108,6 +108,15 @@ def test_the_joint_call_refuses_its_old_keywords():
         rx.SharingMap  # noqa: B018
 
 
+def test_a_series_fit_names_itself_in_a_refusal():
+    """``carry`` belongs to the class and to ``refine_sequential``, so a message
+    saying ``refine_sequential()`` does not take it was wrong."""
+    series = rx.SequentialRefinement(*_start_models())
+    with pytest.raises(TypeError, match=(r"^SequentialRefinement\.fit\(\) got an unexpected "
+                                         "keyword argument 'carry'")):
+        series.fit([], plan="mccusker_default", carry=["*"])
+
+
 def test_the_joint_call_refuses_a_path_held_and_shared():
     structure, instruments = perturbed_inputs()
     with pytest.raises(ValueError, match="both held and shared"):

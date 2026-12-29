@@ -129,17 +129,37 @@ export function widestFwhm(windows: readonly PeakWindow[]): number {
 }
 
 /**
- * The y range a window is drawn on: the data and the last fit inside it, with a
- * tenth of headroom, and never the preview (ruled 2026-11-07).
+ * `min` and `max` widened to hold a curve between `lo` and `hi` in 2θ, for a
+ * fit drawn over the last one on channels of its own (WP-2434). Null is
+ * uPlot's "nothing drawn yet". `positive` leaves out what a log scale cannot
+ * place.
+ */
+export function holding(min: number | null, max: number | null, xs: ArrayLike<number>, ys: ArrayLike<number>,
+                        lo: number, hi: number, positive = false): [number | null, number | null] {
+  for (let i = 0; i < xs.length; i++) {
+    const y = ys[i];
+    if (xs[i] < lo || xs[i] > hi || !Number.isFinite(y) || (positive && !(y > 0))) continue;
+    if (min == null || y < min) min = y;
+    if (max == null || y > max) max = y;
+  }
+  return [min, max];
+}
+
+/**
+ * The y range a window is drawn on: the data, the last fit and the fits drawn
+ * over it (`others`: a compared step, a running fit) inside it, with a tenth
+ * of headroom, and never the preview (ruled 2026-11-07).
  */
 export function windowRange(xs: ArrayLike<number>, obs: ArrayLike<number>,
-                            fit: ArrayLike<number | null>, lo: number, hi: number): [number, number] {
+                            fit: ArrayLike<number | null>, lo: number, hi: number,
+                            others: readonly { tt: ArrayLike<number>; y: ArrayLike<number> }[] = []): [number, number] {
   let top = 0, bottom = Infinity;
   for (let i = 0; i < xs.length; i++) {
     if (xs[i] < lo || xs[i] > hi) continue;
     top = Math.max(top, obs[i], fit[i] ?? -Infinity);
     bottom = Math.min(bottom, obs[i], fit[i] ?? Infinity);
   }
+  for (const o of others) [bottom, top] = holding(bottom, top, o.tt, o.y, lo, hi) as [number, number];
   if (!Number.isFinite(bottom)) return [0, 1];
   const base = Math.min(0, bottom);
   return [base, top + (top - base) * 0.1 || 1];

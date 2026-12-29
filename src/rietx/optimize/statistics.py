@@ -32,6 +32,7 @@ import numpy as np
 
 from ..backend.linalg64 import require_fp64, to_host_fp64
 from ..crystallography.lattice import d_spacings
+from ..crystallography.symmetry import _order_by_d
 from ..schemas.results import DataSupport, DataSupportShell, Statistics
 from . import lapack
 
@@ -1341,6 +1342,26 @@ def block_projection_r2(jac: np.ndarray, block: list[int],
     return out
 
 
+def _absorbed2(n_rows: int, q: np.ndarray | None, n_exact: int = 0) -> float:
+    """What of ‖j‖² may be left outside span(F) and still be no column.
+
+    A column's own error is :data:`FD_COLUMN_ERROR` × ``FD_STEP`` of it, and
+    the errors of the free columns (``q``'s) and its own can add up, so the cut
+    is √n of them, as :func:`resolved_correlation`'s is.  ``n_exact`` of the
+    free columns carry no such error (a Pawley block's intensities, WP-1990)
+    and are not counted.  Each column is asked alone, a group's members too, so
+    a tie's gain cannot lose a member that scores by itself.  Projection
+    rounding, √m·ε, is the floor under the cut, and until WP-2018 it was the
+    whole of it: a width column 1e-6 of which stood outside the span scored a
+    gain of 0 to 6 by the last digit of a start value.
+    """
+    from .least_squares import FD_STEP
+
+    n = 1 + max((0 if q is None else q.shape[1]) - n_exact, 0)
+    return max(n_rows * np.finfo(np.float64).eps ** 2,
+               n * (FD_COLUMN_ERROR * FD_STEP) ** 2)
+
+
 def _column_products(col: np.ndarray, q: np.ndarray | None, r: np.ndarray,
                      noise2: float) -> tuple[float, float] | None:
     """``(j̃ᵀr̃, j̃ᵀj̃)`` for one column with span(F) projected out.
@@ -1349,7 +1370,7 @@ def _column_products(col: np.ndarray, q: np.ndarray | None, r: np.ndarray,
     :func:`one_parameter_shifts` so the gain and the shift cannot disagree
     about the projection.  ``r`` arrives already projected.  ``None`` for a
     column with no gradient; ``(0.0, 0.0)`` for one span(F) absorbs to within
-    projection rounding (that function's docstring has the floor).
+    the column's own accuracy (:func:`_absorbed2`).
     """
     # scale-free, and a column of 1e-170 squares to zero
     j = _column_in_range(col)
@@ -1364,7 +1385,7 @@ def _column_products(col: np.ndarray, q: np.ndarray | None, r: np.ndarray,
 
 
 def one_parameter_shifts(jac: np.ndarray, resid: np.ndarray, block: list[int],
-                         targets: list[tuple[int, str]],
+                         targets: list[tuple[int, str]], *, n_exact: int = 0,
                          ) -> dict[str, float | None]:
     """Each held target's shift over its esd, were it freed alone, keyed.
 
@@ -1388,7 +1409,8 @@ def one_parameter_shifts(jac: np.ndarray, resid: np.ndarray, block: list[int],
     number just where it grows.
 
     ``None`` where it cannot be measured: a column with no gradient, or one
-    span(F) absorbs, since a freed fit would have no esd for either.
+    of which only its own error is left outside span(F) (:func:`_absorbed2`,
+    which reads ``n_exact``).
     """
     from .lm import _SHIFT_CHI2_CAP
 
@@ -1398,7 +1420,7 @@ def one_parameter_shifts(jac: np.ndarray, resid: np.ndarray, block: list[int],
     q = _span_basis(jac, block) if block else None
     if q is not None:
         r = _off_span(q, r)
-    noise2 = len(jac) * np.finfo(np.float64).eps ** 2
+    noise2 = _absorbed2(len(jac), q, n_exact)
     out: dict[str, float | None] = {}
     for col, key in targets:
         pair = _column_products(jac[:, col], q, r, noise2)
@@ -1416,7 +1438,7 @@ def _group_columns(jac: np.ndarray, cols: list[int], q: np.ndarray | None,
 
     ``b`` holds the unit-norm projected columns, ``kept`` the position in
     ``cols`` of each, and ``unit`` how far one unit of ``b``'s coordinate moves
-    the parameter.  A member span(F) absorbs to within projection rounding, or
+    the parameter.  A member span(F) absorbs (:func:`_absorbed2`), or
     with no gradient, has no column in ``b``.  Unit norm, because least squares
     cuts its rank relative to the largest column: two members 1e13 apart in
     their units were read as one, and the pair's gain came out below a
@@ -1440,7 +1462,8 @@ def _group_columns(jac: np.ndarray, cols: list[int], q: np.ndarray | None,
 
 def one_parameter_gains(jac: np.ndarray, resid: np.ndarray, block: list[int],
                         targets: list[tuple[int | list[int], str]], *,
-                        basis: np.ndarray | None = None) -> dict[str, float]:
+                        basis: np.ndarray | None = None,
+                        n_exact: int = 0) -> dict[str, float]:
     """Predicted Δχ² from freeing each target at the current point, keyed.
 
     The Rao score test (Rao, 1948, Proc. Camb. Phil. Soc. 44, 50) applied to
@@ -1474,21 +1497,22 @@ def one_parameter_gains(jac: np.ndarray, resid: np.ndarray, block: list[int],
     empty means nothing is projected out.  ``basis`` is the block's
     :func:`_span_basis` where the caller already has it: the QR is the dear
     part of a call, and ``strategy.suggest`` makes one call per tie (WP-2115).
+    ``n_exact`` is how many of the block's columns are exact (:func:`_absorbed2`).
     A zero-norm single column is
     skipped rather than scored (no leverage at this state, same convention as
     :func:`block_projection_r2`).  A column absorbed by span(F) *to within
-    projection rounding* (‖j̃‖ ≤ √m·ε·‖j‖) scores exactly 0.0: past that
+    its own accuracy* (:func:`_absorbed2`) scores exactly 0.0: past that
     floor j̃ is noise, and (j̃ᵀr̃)²/(j̃ᵀj̃) on noise returns a number of order
     ‖r̃‖² that looks like a measured gain (measured: 0.19 on a σ ≈ 1 synthetic
-    residual, against a true 0).  The floor is fp diagnosis, not policy — the
-    caller's absorption gate handles merely ill-separated columns.
+    residual, against a true 0).  The floor is the Jacobian's accuracy, not
+    policy — the caller's absorption gate handles merely ill-separated columns.
     """
     jac = np.asarray(jac)
     r = np.asarray(resid, dtype=np.float64)
     q = basis if basis is not None else _span_basis(jac, block) if block else None
     if q is not None:
         r = _off_span(q, r)
-    noise2 = len(jac) * np.finfo(np.float64).eps ** 2
+    noise2 = _absorbed2(len(jac), q, n_exact)
 
     out: dict[str, float] = {}
     for cols, key in targets:
@@ -2046,6 +2070,9 @@ def effective_observations(model: "CompiledModel", values: dict[str, float]
       is decided by the last bit unless a tie is named.  Two profiles within
       :data:`_TIE_RTOL` of each other are one height, and the earlier one owns
       it.  In cubic Laue class m-3, (hkl) and (khl) are such a pair.
+      An intensity below machine epsilon of the strongest is raised to that
+      floor, since an empty line computes to exactly 0 or to a rounding above
+      it (WP-2018).
     * **The integral runs over the fitted channels**, so an excluded region
       removes area from I_k the way it removes a reflection from the count, and
       the shape function is the **symmetric** profile
@@ -2133,8 +2160,8 @@ def _effective_shells(d: np.ndarray, fraction: np.ndarray, *,
                      ) -> list[DataSupportShell]:
     """:func:`_effective_fractions` binned by d, largest d first (WP-2344).
 
-    The reflections are sorted by d, descending (a stable sort, so equal d
-    keep census order), and split into ``min(n_shells, N)`` shells of equal
+    The reflections are sorted by d, descending (equal d keep census order,
+    ``symmetry._order_by_d``), and split into ``min(n_shells, N)`` shells of equal
     count as nearly as the count allows (the first ``N mod n`` shells take one
     more).  Each shell reports its d limits, its count and the sum of its
     fractions, the shell's share of M_ind.  Coincident reflections can fall
@@ -2154,7 +2181,7 @@ def _effective_shells(d: np.ndarray, fraction: np.ndarray, *,
             f"{d.shape} and {fraction.shape}: pass _effective_fractions' pair")
     if not len(d):
         return []
-    order = np.argsort(-d, kind="stable")
+    order = _order_by_d(d)
     shells = []
     for idx in np.array_split(order, min(int(n_shells), len(d))):
         shells.append(DataSupportShell(
@@ -2167,7 +2194,9 @@ def _effective_shells(d: np.ndarray, fraction: np.ndarray, *,
 #: Two reflections' profiles this close at a channel, relative, are one height
 #: (:func:`effective_observations`, the tie).  Coincident reflections of equal
 #: intensity differ by rounding alone; any value between that and a real
-#: difference of intensity gives the same count.
+#: difference of intensity gives the same count.  An intensity under machine
+#: epsilon of the pattern's strongest is raised to that floor first, so lines
+#: of no intensity differ by position and width alone (WP-2018).
 _TIE_RTOL = 1e-6
 
 
@@ -2176,14 +2205,24 @@ def _fractions_from_census(model: "CompiledModel", census) -> np.ndarray | None:
 
     A channel belongs to the first reflection that reaches the highest profile
     there to :data:`_TIE_RTOL`, and is lost to every other one.
+
+    An intensity under the strongest one's rounding is no intensity: a
+    superlattice line the atoms leave empty carries 1e-29, and which of two
+    such lines stood higher was the last digit's to say.  All of them take one
+    equal height, so their positions and widths share out the overlap, as for
+    two lines of equal intensity (WP-2018).
     """
     tt = np.asarray(model.grid, dtype=np.float64)
     if not census or not len(tt):
         return None
 
+    nothing = np.finfo(np.float64).eps * max(
+        (abs(p[2]) for _lo, _hi, peaks, _d in census for p in peaks), default=0.0)
     profiles: list[tuple[int, int, np.ndarray]] = []
     top = np.full(len(tt), -np.inf)
     for lo, hi, peaks, _d in census:
+        peaks = [(pos, widths, nothing if abs(intensity) < nothing else intensity,
+                  kernel) for pos, widths, intensity, kernel in peaks]
         i0 = int(np.searchsorted(tt, lo, side="left"))
         i1 = int(np.searchsorted(tt, hi, side="right"))
         if i1 - i0 < 2:

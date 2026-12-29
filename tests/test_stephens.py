@@ -744,6 +744,9 @@ def test_a_pawley_fit_holds_the_cone_under_lm():
     assert result.status == "converged"
     # the cone was present and pressed, so the padded rows were exercised
     assert result.stages[-1].n_constraint_truncations >= 1
+    # and it let go: every reflection keeps a strain variance at the answer,
+    # 1e-3 of the largest or more, so nothing says the cone set it (WP-2018)
+    assert not any(d.code == "CONSTRAINT_ACTIVE" for d in result.diagnostics)
     OUT.mkdir(exist_ok=True)
     plot_result(result, path=str(OUT / "stephens_pawley_lm_fit.png"))
 
