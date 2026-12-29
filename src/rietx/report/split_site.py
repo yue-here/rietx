@@ -256,6 +256,7 @@ def split_site_tests(refinement, data, *, sites=None) -> list[SplitSiteTest]:
     """
     from ..model.forward import compile_model, orbit_split_of
     from ..params.vector import ParameterTable
+    from ..schemas.structure import structure_as_it_ran
 
     if isinstance(sites, str):
         sites = [sites]
@@ -267,7 +268,9 @@ def split_site_tests(refinement, data, *, sites=None) -> list[SplitSiteTest]:
         raise ValueError(
             f"Refinement.split_site_tests() compares two structures, and a "
             f"{refinement._mode!r} fit has none: fit in mode='rietveld' first")
-    structure, instrument = refinement.structure, refinement.instrument
+    # a stored step's restraints as its fit read them
+    structure = structure_as_it_ran(refinement.structure)
+    instrument = refinement.instrument
     # a Pawley phase's intensities are an off-table block a fresh compile
     # neither carries nor reads from ``table.x0()``, so its residual here would
     # not be the fit's

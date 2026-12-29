@@ -9,8 +9,8 @@
  * warm start"). The step's four label-value rows say what the fit is made
  * with, and its result rows what came of it.
  */
-import type { FirstFit, Rung } from "../lib/series";
-import { startedFrom } from "./seriesrun";
+import type { FirstFit, Rung, SeriesStart } from "../lib/series";
+import { rwpText, startedFrom } from "./seriesrun";
 
 const MODE_WORDS: Record<string, string> = {
   rietveld: "Rietveld", lebail: "Le Bail", pawley: "Pawley",
@@ -52,6 +52,32 @@ export const warningsText = (n: number) => (n ? String(n) : "none");
 /** Whether the held fit seeds the next series run. */
 export function seeds(first: FirstFit | null | undefined): boolean {
   return !!first?.fit && first.fit.stale === null;
+}
+
+/**
+ * The "Starts from" row (WP-2430; the maintainer, 2026-12-28, "confirmation
+ * that single fit is brought into series?"): the project's last fit, or its
+ * model where a value moved since or nothing is fitted. `first` is the held
+ * First fit, passed where the series is what starts.
+ */
+export function startText(s: SeriesStart, first: FirstFit | null = null): string {
+  const of = (name: string, rwp: number | null) =>
+    `${name}${rwp == null ? "" : `, Rwp ${rwpText(rwp)} %`}`;
+  if (seeds(first)) return `the first fit of ${of(first!.fit!.label, first!.fit!.rwp)}`;
+  if (s.rwp === null) return "the current model, not fitted yet";
+  return s.changed ? `the current model, changed since your last fit of ${s.pattern}`
+    : `your last fit of ${of(s.pattern, s.rwp)}`;
+}
+
+/** The line under it: what comes along beside the values, or "" for nothing.
+ *  The fixed values are not counted, since a file fixes some of them. */
+export function keepsText(s: SeriesStart): string {
+  const n = (k: number, word: string) => (k ? [`${k} ${word}${k === 1 ? "" : "s"}`] : []);
+  const parts = [...n(s.ties, "tie"), ...n(s.variables, "user variable"),
+                 ...(s.fixed ? ["the fixed values"] : [])];
+  if (!parts.length) return "";
+  const last = parts.pop()!;
+  return `with ${parts.length ? `${parts.join(", ")} and ${last}` : last}`;
 }
 
 /** Where the walk starts in a list of `n`: the last pattern for a walk

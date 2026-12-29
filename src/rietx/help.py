@@ -2183,8 +2183,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         title="No absorption correction was applied",
         description=(
             "You gave a specimen radius or thickness, but the package could not estimate "
-            "the absorption from it. The fit ran with no absorption correction. "
-            "Absorption trades against the scale and the displacement parameters, so "
+            "the absorption from it. The fit ran with no absorption correction. A flat "
+            "plate in transmission still had the factor for its illuminated volume, "
+            "which grows as the plate tilts and needs no thickness. Absorption trades against the scale and the displacement parameters, so "
             "they carry its error. Supply the absorption product yourself, measured or "
             "computed by hand for this specimen."
         ),
@@ -2795,10 +2796,11 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "In the final stage the optimiser held some steps against a built-in "
             "inequality constraint. Examples are the positivity of the strain broadening, "
             "the positive Gaussian instrument width, and the bounds of a tied parameter or "
-            "of a parametric equation's target. The optimum therefore sits on "
-            "or near the edge of the allowed region. The values are admissible but not "
-            "measured: the constraint set them. When the final values sit on the "
-            "constraint, the message names the parameters it holds there, and the "
+            "of a parametric equation's target. The final values sit on "
+            "the edge of the allowed region. They are admissible but not "
+            "measured: the constraint set them. A constraint the search met and left "
+            "is not reported. Where the constraint carries load at the final values, "
+            "the message names the parameters it holds there, and the "
             "result marks them as on a bound. A tied parameter held on its own limit "
             "also gets a BOUND_HIT or FLOOR_HIT warning that names it."
         ),
@@ -3882,6 +3884,18 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "pattern may number a missing atom too. It reaches nothing, as before, and "
             "stops no fit. A pattern over the atoms 'O*' reached nothing then. By label "
             "it would reach the oxygens, so it is left out of the plan."
+        ),
+    ),
+    "HISTORY_RESTRAINT_IMAGE_UNSTATED": HelpEntry(
+        title="Stored restraint with a translation and no operation",
+        description=(
+            "A restraint's translation is added to the image of the atom that its "
+            "symmetry operation gives. A history from release 1.14 or earlier can hold a "
+            "restraint with a translation and no operation. The fit that saved it dropped "
+            "the translation and took the nearest image, so the atoms may have been "
+            "pulled towards a distance or an angle meant for another image. The history "
+            "opens and its curves are drawn as they were. A Rietveld fit or an edit is "
+            "refused until you name the operation or set the translation to zero."
         ),
     ),
     "HISTORY_MOMENT_ION_UNSTATED": HelpEntry(
@@ -8200,8 +8214,9 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         description=(
             "How many solver steps were held on a linear-inequality constraint, such "
             "as the Stephens strain cone, because the step for the bounds alone crossed "
-            "it. Always zero under the TRF solver. Nonzero in the last stage means the "
-            "answer sits on a constraint face, which `CONSTRAINT_ACTIVE` reports."
+            "it. Always zero under the TRF solver. It counts the search, rejected steps "
+            "included, so it does not say where the answer sits. `CONSTRAINT_ACTIVE` "
+            "reports a constraint the final values sit on."
         ),
     ),
     "StageResult.n_degenerate_cell_probes": HelpEntry(

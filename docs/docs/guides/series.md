@@ -225,8 +225,18 @@ Leave the phase in when you do not know where it starts.
 ## Keep a parameter fixed or tied on every pattern
 
 `declare=rx.Declaration(held=[...])` holds a parameter on every pattern at the value your models carry, whatever the plan frees.
-A tie or a named variable belongs to one pattern's refinement, so declare it in a `constrain=` function that the series calls before each fit.
-[How to keep a parameter fixed whatever the plan frees](hold.md) and [How to tie parameters together](tie.md) show the function.
+A tie or a named variable belongs to a `Refinement` and not to its structure or instrument.
+So fit one pattern with the ties set, then start the series from that `Refinement`:
+
+<!-- api-doc: no-exec — it refines the reader's own series of patterns -->
+```python
+ref = rx.Refinement(structure, instrument)
+ref.tie("phases.1.scale", "phases.0.scale", scale=0.1)
+ref.fit(patterns[0], plan="mccusker_default")
+result = rx.refine_sequential(patterns, ref, plan="mccusker_default")
+```
+
+[Constraints on every pattern](../reference/series.md#constraints-on-every-pattern) says what the series takes from it, and shows the `constrain=` function for a tie that some patterns need and others do not.
 
 ## Start a subgroup off its parent's cell
 

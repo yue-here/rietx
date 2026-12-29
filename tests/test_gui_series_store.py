@@ -128,6 +128,8 @@ def test_a_series_comes_back_with_its_answer_and_its_curves(tmp_path, ramp_files
         assert setup["saved_note"] is None
         assert setup["has_result"] and setup["changed_since_run"] is False
         assert setup["settings"] == before["setup"]["settings"]
+        # what the window reads to open on Series (WP-2433)
+        assert client.get("/api/project")[1]["has_series"] is True
         keep = ("filename", "label", "x", "reader", "reader_options", "n_points",
                 "two_theta_range", "has_sigma")
         assert ([{k: m[k] for k in keep if k != "filename"} for m in setup["patterns"]]
@@ -196,6 +198,7 @@ def test_an_older_reader_opens_the_project_and_a_newer_series_is_left_alone(
     project = _project(root, ramp_files[0])
     session, httpd, client = _session(project, state_dir)
     try:
+        assert client.get("/api/project")[1]["has_series"] is False
         _stage(client, ramp_files)
         _run(client)
     finally:
@@ -227,8 +230,10 @@ def test_an_older_reader_opens_the_project_and_a_newer_series_is_left_alone(
         status, payload = client.put("/api/series", {"patterns": [{"upload": token}]})
         assert status == 409 and payload["error"]["code"] == "SERIES_FOREIGN"
         assert path.read_bytes() == written
-        # and the project's own work is the session's as ever
-        assert client.get("/api/project")[0] == 200
+        # and the project's own work is the session's as ever; it still opens on
+        # Series, the one place that says why the patterns are not shown
+        status, doc = client.get("/api/project")
+        assert status == 200 and doc["has_series"] is True
     finally:
         _stop(session, httpd)
 
