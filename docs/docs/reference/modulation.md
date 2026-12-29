@@ -47,6 +47,7 @@ A free component follows its `vary` flag as a lattice parameter does.
 The cell stage of every preset plan refines it unless `vary=False`, and a `fit()` that names no plan refines it only where `vary=True`.
 Hold q where the sample's modulation has locked in to a commensurate value, or where you know it better than this pattern can give, because a free q can settle in a wrong minimum nearby ({ref}`an example <sec-modulation-esd>`).
 To hold it, set `vary=False`, or call `Refinement.hold("phases.0.modulation.vectors.0.qz")` before the fit.
+In the window's Series workflow, each free component has a row of its own under `Refined in each pattern`: clear that row to hold it, because clearing the cell's row does not.
 Theory: {ref}`sec-refined-modulation`.
 
 A phase declares either a modulation or a `Phase.propagation_vector`, [never both](diagnostics-refinement.md#modulation_with_propagation_vector).

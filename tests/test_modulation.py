@@ -551,6 +551,35 @@ def test_a_series_carries_the_tied_vector_from_pattern_to_pattern():
         result.plot(path=str(OUTPUT / f"modulation_series_tied_p{i}.png"))
 
 
+def test_a_series_started_from_a_fit_keeps_a_tie_on_the_vector():
+    """A tie lives in no model, so the series declares it again on every pattern."""
+    from rietx.schemas.plan import PlanSpec
+    from rietx.strategy.staged import resolve_plan
+
+    spec = PlanSpec.from_plan(resolve_plan("mccusker_default", "pawley", None))
+    next(s for s in spec.stages if s.name == "cell").turn_on.append("vars.*")
+    ref = Refinement(rx.Structure(phases=[_phase(_mod(0.311))]), _instrument(),
+                     history=False)
+    ref.add_variable("g", 0.311, vary=True)
+    ref.tie(QZ, "vars.g")
+    ref.fit(_planted(), mode="pawley", plan=spec.to_plan())
+    true = (GAMMA, 0.3105)
+    series = rx.SequentialRefinement(ref)
+    fitted = series.fit([_planted(t, seed=7 + i) for i, t in enumerate(true)],
+                        mode="pawley", plan=spec.to_plan())
+    for t, entry, structure in zip(true, fitted.entries, series.fitted_structures, strict=True):
+        rows = {r.path: r for r in entry.parameters}
+        assert rows[QZ].value == rows["vars.g"].value
+        assert abs(rows[QZ].value - t) < 4.0 * rows[QZ].stderr
+        assert structure.phases[0].modulation.vectors[0].qz.value == rows[QZ].value
+    OUTPUT.mkdir(parents=True, exist_ok=True)
+    for i, result in enumerate(series.results_):
+        result.plot(path=str(OUTPUT / f"modulation_series_from_fit_p{i}.png"))
+    # and the refusal at the call reads the fit it was started from
+    with pytest.raises(ValueError, match="refine_sequential: phase.*declare a modulation"):
+        rx.refine_sequential([_planted()] * 2, ref, mode="lebail")
+
+
 @pytest.mark.parametrize("line, orders, start, onto", [
     ("(0,0,γ)", (1,), {"qz": 0.31}, {"qz": 1.0}),
     ("(0,0,γ)", (1,), {"qz": 0.31}, {"qz": 0.0}),
@@ -850,6 +879,33 @@ def test_the_gui_starts_no_run_that_would_fail(gui, mode):
         session.textdoc_put({"text": text.replace("\nmode pawley\n", f"\nmode {mode}\n")})
     assert "has a modulation" in caught.value.details[0]["message"]
     assert session.project.doc.mode == "pawley"
+
+
+def test_the_series_page_lists_the_vector_apart_from_the_cell(gui, tmp_path):
+    """Its own row holds q through a series, and the cell's row does not."""
+    from tests.test_gui_series_constraints import _run
+    from tests.test_project import _write_xye
+
+    session = gui("pawley")
+    staged = [session.upload("pattern", filename=f"{k}.xye", data=_write_xye(
+        tmp_path / f"{k}.xye", _planted(true, seed=7 + k)).read_bytes())
+        for k, true in enumerate((GAMMA, 0.311))]
+    session.series_put({"patterns": [{"upload": u["upload"]} for u in staged]})
+    rows = {g["glob"]: g for g in session.series()["refined"]}
+    assert rows[QZ]["members"] == ["qz"] and "modulation vector" in rows[QZ]["label"]
+    assert rows["phases.0.cell.*"]["members"] == ["a", "b", "c"]
+    phase = session.project.refinement.structure.phases[0]
+    q, c = phase.modulation.vectors[0].qz.value, phase.cell.c.value
+    for held, q_moves in ((QZ, False), ("phases.0.cell.*", True)):
+        session.series_put({"held": [held]})
+        _run(session, "series")
+        runner = session._series_run["runner"]
+        OUTPUT.mkdir(parents=True, exist_ok=True)
+        runner.results_[1].plot(path=str(
+            OUTPUT / f"modulation_series_held_{'cell' if q_moves else 'q'}.png"))
+        fitted = runner.fitted_structures
+        assert (fitted[1].phases[0].modulation.vectors[0].qz.value != q) is q_moves
+        assert (fitted[1].phases[0].cell.c.value != c) is not q_moves
 
 
 def _q_left_out(plan):

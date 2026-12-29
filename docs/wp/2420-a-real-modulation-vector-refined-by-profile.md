@@ -174,8 +174,12 @@ with the cell, and every fixture that declares no modulation is bit-identical.
   `Modulation`, `ModulationVector` and `Phase.modulation` have their Attributes entries. The texts
   about a CIF of a modulated structure name `Phase.modulation` for its wave vector.
 
+  `main`'s Series workflow now gives every freed parameter a row (WP-2430), so each free component of
+  q can be held through a series there. Clearing the cell's row does not hold it, and the manual says
+  so. A series started from a finished fit keeps a tie on q. A test covers each.
+
   *Also.* The refusal of Le Bail beside a Pawley phase no longer says to switch a modulated phase to
-  Rietveld, which it cannot do. `main` is merged at `99e72a6c5f`, and the GUI is rebuilt.
+  Rietveld, which it cannot do. `main` is merged at `b4d63fe5f9` (2026-12-29), and the GUI is rebuilt.
 
 - **2026-12-27** — The GUI now refuses a fit of a modulated phase before the run starts, and
   draws no curve that lacks its satellites (PR #2528).
