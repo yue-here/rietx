@@ -924,23 +924,24 @@ def test_the_phase_cif_round_trips_a_structure(tmp_path):
         assert site.biso.value == pytest.approx(was.biso.value, abs=5e-5)
 
 
-def test_the_setting_travels_in_the_operations_and_in_the_alt_symbol(tmp_path):
-    """Two readers, two spellings, and one machine channel.
+def test_the_setting_travels_in_the_operations_beside_a_bare_symbol(tmp_path):
+    """One symbol both programs can parse, and the operations to settle it.
 
-    GSAS-II resolves a bare two-origin symbol to origin choice 2 and answers a
-    colon-suffixed one by setting the phase to ``P 1``; gemmi resolves the same
-    bare symbol to choice 1 and prefers ``_space_group_name_H-M_alt`` when both
-    H-M tags are present.  So the bare symbol goes in the tag GSAS-II reads,
-    the resolved one in the tag gemmi reads, and the operations state it
-    outright.
+    GSAS-II resolves a bare two-origin symbol to origin choice 2 and 5.6.3
+    answered a colon-suffixed one by setting the phase to ``P 1``; gemmi
+    resolves the same bare symbol to choice 1.  So the file states the bare
+    symbol, under the current tag alone, and the operations state the setting.
+    Measured with GSAS-II's own importer, at 5.6.3 and at 2026-12-25's source:
+    over 557 settings it reads this file and the one that also carried the
+    deprecated ``_symmetry_space_group_name_H-M`` as the same phase (WP-1933).
     """
     out = tmp_path / "spinel.cif"
     diagnostics: list = []
     rx.write_gsas2_phase_cif(_spinel(), out, diagnostics=diagnostics)
     block = gemmi.cif.read(str(out)).sole_block()
 
-    assert block.find_value("_symmetry_space_group_name_H-M").strip("'") == "F d -3 m"
-    assert block.find_value("_space_group_name_H-M_alt").strip("'") == "F d -3 m:2"
+    assert block.find_value("_symmetry_space_group_name_H-M") is None
+    assert block.find_value("_space_group_name_H-M_alt").strip("'") == "F d -3 m"
     ops = [row.str(0) for row in
            block.find("_space_group_symop_", ["operation_xyz"])]
     # gemmi holds an operation's rotation and translation over ``DEN``, which
@@ -961,6 +962,68 @@ def test_the_setting_travels_in_the_operations_and_in_the_alt_symbol(tmp_path):
     (row,) = [d for d in diagnostics
               if d.code == "GSAS2_CIF_SETTING_IN_OPERATORS"]
     assert "F d -3 m:1" in row.message
+
+
+@pytest.mark.parametrize("symbol", [
+    sg.xhm() for sg in gemmi.spacegroup_table()
+    if ":" in sg.xhm() and sg.ext != "R"])
+def test_every_setting_a_bare_symbol_drops_is_read_back(tmp_path, symbol):
+    """The file writes ``F d -3 m`` for both origins, so the operations alone
+    carry the choice, for every symbol that has one."""
+    sg = gemmi.SpaceGroup(symbol)
+    lengths = {"cubic": (5.1, 5.1), "orthorhombic": (6.2, 7.3)}.get(
+        sg.crystal_system_str(), (5.1, 7.3))
+    hexagonal = sg.crystal_system_str() == "trigonal"
+    structure = _one_site("Fe")
+    phase = structure.phases[0]
+    phase.space_group = symbol
+    phase.cell = rx.Cell(
+        a=rx.Parameter(value=5.1), b=rx.Parameter(value=lengths[0]),
+        c=rx.Parameter(value=lengths[1]), alpha=rx.Parameter(value=90.0),
+        beta=rx.Parameter(value=90.0),
+        gamma=rx.Parameter(value=120.0 if hexagonal else 90.0))
+    out = tmp_path / "s.cif"
+    rx.write_gsas2_phase_cif(structure, out)
+    assert ":" not in gemmi.cif.read(str(out)).sole_block().find_value(
+        "_space_group_name_H-M_alt")
+    # the operations, since C c c a and C c c b share one set at origin 1
+    back = gemmi.SpaceGroup(rx.Structure.from_cif(out).phases[0].space_group)
+    assert set(back.operations()) == set(sg.operations())
+
+
+def test_the_phase_cif_states_no_formula_and_no_multiplicity(tmp_path):
+    """GSAS-II names a phase after ``_chemical_formula_sum`` where a file
+    states one (measured: fluorapatite arrived as ``Ca5 F O12 P3``), and warns
+    of a multiplicity it checks before it moves an origin-1 phase to origin 2.
+    Without the two the phase keeps its block name and imports with no warning."""
+    out = tmp_path / "spinel.cif"
+    rx.write_gsas2_phase_cif(_spinel(), out)
+    block = gemmi.cif.read(str(out)).sole_block()
+    assert block.name == "spinel"
+    assert block.find_value("_chemical_formula_sum") is None
+    assert not block.find_values("_atom_site_site_symmetry_multiplicity")
+
+
+@pytest.mark.parametrize("symbol, said", [
+    ("F d -3 m:1", "moves its atoms to origin 2"),
+    ("P n -3:1", "restate it in origin 2 before writing"),
+    ("F d -3 m:2", None)])
+def test_the_note_says_what_gsas2_does_with_origin_one(tmp_path, symbol, said):
+    """Measured on its importer (WP-1933): an origin-1 phase is moved to origin
+    2, and ``P n -3`` is not, so its multiplicities come out wrong there."""
+    structure = _spinel()
+    clear = _one_site("Fe").phases[0]
+    phase = _one_site("O").phases[0]
+    phase.name, phase.space_group = "two", symbol
+    structure.phases = [clear, phase]
+    found: list = []
+    rx.write_gsas2_phase_cif(structure, tmp_path / "p.cif", diagnostics=found)
+    (row,) = [d for d in found if d.code == "GSAS2_CIF_SETTING_IN_OPERATORS"]
+    assert row.where == ["phases.1.space_group"]
+    if said is None:
+        assert "GSAS-II" not in row.message
+    else:
+        assert said in row.message
 
 
 def test_an_unambiguous_symbol_says_nothing_about_its_setting(tmp_path):
@@ -1166,7 +1229,7 @@ def test_a_rhombohedral_axes_phase_is_written_in_hexagonal_axes(tmp_path):
     assert "held" not in note.message and "scale" not in note.message
     assert note.where == ["phases.0"]
     text = out.read_text(encoding="utf-8")
-    assert "R -3 c:H" in text and "_cell_angle_gamma 120" in text
+    assert "'R -3 c'" in text and "_cell_angle_gamma 120" in text
     back = rx.Structure.from_cif(out).phases[0]
     a, _b, c, alpha, beta, gamma = back.cell.lengths_angles()
     assert (a, c) == (pytest.approx(5.03089, abs=2e-5),

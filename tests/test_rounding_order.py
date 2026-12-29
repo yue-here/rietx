@@ -214,3 +214,15 @@ def test_lines_with_no_intensity_are_counted_in_one_way():
         model, [entry, empty(0.0, 4.4e-29 * e1), empty(0.01, 4.4e-29 * e2)]), 9))
         for e1, e2 in ((1.0, 1.01), (1.01, 1.0), (0.3, 1.0), (1.0, 0.3))}
     assert len(counts) == 1
+
+
+def test_a_line_of_no_intensity_under_a_strong_one_is_not_an_observation():
+    """An extraction puts a line on exactly 0 or a rounding above it.  The
+    first counted 1 whatever stood over it, and the second 0."""
+    _structure, model, _table, values = _compiled(A)
+    lo, hi, peaks, d = _reflection_peaks(model, values)[3]
+    pos, widths, _intensity, kernel = peaks[0]
+    for intensity in (0.0, 4.4e-29):
+        strong, empty = _fractions_from_census(model, [
+            (lo, hi, peaks, d), (lo, hi, [(pos, widths, intensity, kernel)], d)])
+        assert (strong, empty) == (1.0, 0.0)

@@ -22,6 +22,7 @@ All quantities are 1/σ²-weighted; both Δ and Δ/σ views are reported.
 from __future__ import annotations
 
 import warnings
+from collections.abc import Callable
 
 import numpy as np
 from scipy.signal import find_peaks, peak_prominences, peak_widths
@@ -281,7 +282,8 @@ def _flank_evidence(rows: list[int], tt: np.ndarray, y_obs: np.ndarray,
 def lebail_gap(model, values: dict[str, float], *, rwp_rietveld: float,
                n_cycles: int = Stage.lebail_cycles,
                tol: float = Stage.lebail_tol,
-               misfit_tol: float = LEBAIL_GAP_TOL) -> LeBailGap | None:
+               misfit_tol: float = LEBAIL_GAP_TOL,
+               check: Callable[[], None] | None = None) -> LeBailGap | None:
     """Evaluate-only Le Bail partition at the converged state → the gap.
 
     The one Layer-0 inventory item that takes the compiled model: like the
@@ -301,7 +303,9 @@ def lebail_gap(model, values: dict[str, float], *, rwp_rietveld: float,
     pattern (Lorentzian size width 0.1°) it is 1.17 after five cycles and 1.93
     settled (2026-12-23).  A looser ``tol`` is no substitute: at 1e-3 the
     plain cycles stop while still crawling, 39 % low on issue #740's pattern,
-    and below that the Newton solve runs to its end anyway.
+    and below that the Newton solve runs to its end anyway.  ``check`` is that
+    method's too: it runs before every cycle, and what it raises leaves the
+    model as it was.
 
     ``None`` outside Rietveld mode — a Le Bail/Pawley fit already *is* the
     intensity-free description, so the gap has nothing to triage there
@@ -325,7 +329,7 @@ def lebail_gap(model, values: dict[str, float], *, rwp_rietveld: float,
             cp.mode = "lebail"
             cp.hkl_intensity = np.full(len(cp.reflections), seed)
         run, settled = model.lebail_update(values, n_cycles=n_cycles, tol=tol,
-                                           misfit_tol=misfit_tol)
+                                           misfit_tol=misfit_tol, check=check)
         y_calc = model.evaluate(values)
     finally:
         model.mode = "rietveld"

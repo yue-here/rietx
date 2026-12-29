@@ -206,6 +206,27 @@ class Recipe:
     ``diagnostics`` carries every field dropped, every convention assumed and
     every held value re-seeded — it is the channel the refusals' quieter half goes
     down, and a caller that ignores it is not being told what was changed.
+
+    Attributes
+    ----------
+    structure
+        The phases, ready to refine.
+    instrument
+        The instrument, ready to refine.
+    pattern
+        The pattern to fit.
+    plan
+        The refinement the recipe asks for, as a plan. Pass it to ``fit``.
+    limits
+        The 2θ range the recipe fits, in degrees, both ends included. ``None`` where
+        it gives none.
+    diagnostics
+        What the reader dropped, assumed or changed. Read it before you trust the
+        fit. Empty means nothing.
+    schema_name, schema_version
+        The recipe format and its version, as the file gives them.
+    phase_names
+        The names of the phases, in the recipe's order.
     """
 
     structure: Structure
@@ -292,6 +313,18 @@ def read_recipe(source: str | Path | dict,
                 *, diagnostics: list[Diagnostic] | None = None) -> Recipe:
     """Read a PowderLine ``GSASII_Rietveld`` recipe.
 
+    Parameters
+    ----------
+    source
+        The recipe file's path, or the recipe already parsed to a dict. An error names
+        the file only when you give the path.
+    diagnostics
+        A list that gains a :class:`Diagnostic` for each field dropped and each
+        convention assumed. The recipe that is returned carries them too. ``None``
+        collects none here.
+
+    Notes
+    -----
     ``source`` is a path to the recipe file or an already-parsed dict.  **Pass
     the path** wherever one exists: the format is file-less by design, so a
     recipe carries its whole pattern inline and a 4 096-channel one is 0.4 MB
@@ -1818,6 +1851,21 @@ def write_recipe_tables(refinement, out_dir: str | Path, *,
                         ) -> dict[str, Path]:
     """Write a finished refinement as PowderLine's four output tables.
 
+    Parameters
+    ----------
+    refinement
+        The :class:`Refinement` after its fit. Its ``RefinementResult`` alone will not
+        do, because the peak list needs the fitted model. A time-of-flight fit is
+        refused.
+    out_dir
+        The directory to write into. It is made if it does not exist, and tables of the
+        same name in it are overwritten.
+    phase_names
+        The name each phase takes in the file names, ``{phase name: file key}``, where
+        the recipe used another. ``None`` uses each phase's own name.
+
+    Notes
+    -----
     Takes the :class:`~rietx.Refinement`, not its ``RefinementResult``, and the
     reason is the peak list: a result carries the fitted *curve* but not the
     compiled model, so the per-reflection widths and |F|² have to be read off

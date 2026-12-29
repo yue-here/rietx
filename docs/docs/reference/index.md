@@ -4,7 +4,9 @@ Reference pages list names you look up: the API, the parameters, the plans, the 
 
 Most of them are built from the code that owns their facts, so they match the version this manual was built from.
 
-- [API: everyday calls](api.md), [API: results and series](api-results.md) and [API: indexing and export](api-indexing-export.md) give the everyday calls with their signatures, their fields and, where they are written, their Parameters; [API: techniques](api-techniques.md) and [API: everything else](api-types.md) ([M to Z](api-types-m-z.md)) give every other exported name with its signature or fields.
+- [API: everyday calls](api.md), [API: running a refinement](api-refinement.md), [API: results and series](api-results.md) and [API: indexing and export](api-indexing-export.md) give the everyday calls with their signatures, their Parameters and their fields.
+- [API: series, time of flight and figures](api-techniques.md), [API: other programs' files](api-files.md) and [API: magnetic structures and Fourier maps](api-magnetic.md) give the calls that belong to one technique, in the same form.
+- [API: types of a model](api-types.md), [of a result](api-types-results.md), [derived quantities](api-types-quantities.md), [of a series](api-types-series.md), [of a history and a project](api-types-history.md) and [of an indexing result](api-types-indexing.md) give every other exported name with its fields.
 - [The command line](cli.md) gives each `rietx` subcommand with its options, its output and its routes.
 - [Patterns and structures](data.md) gives the fields of `PatternData`, `Structure`, `Phase`, `Cell`, `Atom` and `Parameter`.
 - [The instrument](instrument.md) gives the fields of `Instrument`: its constructors, the X-ray, neutron and time-of-flight sources, the geometry, the peak width, the background and declared extra peaks.
@@ -67,11 +69,18 @@ Most of them are built from the code that owns their facts, so they match the ve
 :hidden:
 
 api
+api-refinement
 api-results
 api-indexing-export
 api-techniques
+api-files
+api-magnetic
 api-types
-api-types-m-z
+api-types-results
+api-types-quantities
+api-types-series
+api-types-history
+api-types-indexing
 cli
 data
 instrument

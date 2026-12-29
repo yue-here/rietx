@@ -351,8 +351,8 @@ place of the zero shift. A plan you edited stays as it is.
 
 | Plan | Greyed when |
 |---|---|
-| the three `Lab` plans | the source is neutrons |
-| `Lab diffractometer (one pass)` | also when the geometry is stated as a Debye-Scherrer capillary or a flat plate in transmission |
+| `Lab diffractometer (one pass)` | the source is neutrons, or the geometry is stated as a Debye-Scherrer capillary or a flat plate in transmission |
+| `Calibrate the instrument on a standard`, `Refine a sample on a calibrated instrument` | the source is a time-of-flight bank |
 | `Series: refine each specimen` | fewer than two patterns are staged under Series |
 | the two magnetic plans | no atom carries a magnetic moment |
 

@@ -49,11 +49,11 @@ Seven things live here, in the order they have to happen:
    compiled executable, and those stay referenced until ``jax.clear_caches()``
    (WP-2319, issue #1847).  So after a case that ``tests/jax_cases.reaches``,
    the fixture below clears jax's caches, collects, and hands the freed pages
-   back with glibc's ``malloc_trim(0)``.  Either half alone returns almost
-   nothing, so it runs only where ``malloc_trim`` exists: on macOS it moved
-   no measured memory and cost each recompile.  It also stands down in a
-   worker that never imported jax, so the cases that never reach it pay
-   nothing, like note 3's.
+   back.  glibc keeps them until ``malloc_trim(0)``, and there either half
+   alone returns almost nothing.  Windows returns them unasked.  macOS is left
+   out: the cleanup moved no measured memory there and cost each recompile.
+   It also stands down in a worker that never imported jax, so the cases that
+   never reach it pay nothing, like note 3's.
 
 Shared expensive results (``sample1_results``, ``srm660c_baseline``,
 ``cr2wo6_nuclear``, ``lamno3_nuclear``) are
@@ -410,7 +410,7 @@ def _release_jax_memory(item):
     if "jax" not in sys.modules:
         return
     trim = _malloc_trim()
-    if trim is None:
+    if trim is None and sys.platform != "win32":
         return
     from tests import jax_cases
 
@@ -422,7 +422,8 @@ def _release_jax_memory(item):
 
     jax.clear_caches()
     gc.collect()
-    trim(0)
+    if trim is not None:
+        trim(0)
 
 
 @functools.cache
