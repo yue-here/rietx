@@ -279,6 +279,11 @@ def exchangeability_scan(model, table) -> list[ExchangeRow]:
     width against a block that rescales every peak) reads a high R²
     there, rightly.  ``partners`` names table paths only: an intensity
     column has no path, and its loading is a nuisance the projection absorbs.
+
+    **Where free columns are one to rounding, the loadings are the
+    minimum-norm split between them and no measurement** (WP-2018).  The
+    columns' sum is what the data fix, and the least squares shares it evenly.
+    R² does not depend on the split.
     """
     from ..refine import mode_fixed_path
     from .least_squares import _make_jacobian
@@ -352,9 +357,11 @@ def exchangeability_scan(model, table) -> list[ExchangeRow]:
             # (WP-2356): the same β per column as one solve each, to rounding.
             # Each column is divided by its own whole norm, and a direction
             # is cut where ``resolved_correlation`` cuts it, at a singular
-            # value of √p times a column's accuracy (p columns).  Two absent phases'
-            # scales are one column to rounding, and the split between them
-            # was partners of ±7 or none by a start's last digit (WP-2018)
+            # value of √p times a column's accuracy (p columns).  Two absent
+            # phases' scales are one column to rounding, and the split between
+            # them was partners of ±7 or none by a start's last digit (WP-2018).
+            # The norm is the one before a Pawley block is projected out, so a
+            # small column is scaled up and one the block absorbs is not
             span = Jt[:, t_free] / np.where(f_norms > 0.0, f_norms, 1.0)
             longest = np.sqrt(max(lapack.eigvalsh(lapack.gram(span.T))[-1], 0.0))
             cut = np.sqrt(len(t_free)) * _column_accuracy()

@@ -18,6 +18,8 @@ from __future__ import annotations
 
 import numpy as np
 
+from ..crystallography.symmetry import _order_with_ties
+from ..optimize.identifiability import _column_accuracy
 from ..schemas.results import RefinementResult, one_pattern
 from .schemas import BackgroundEvidence
 
@@ -119,8 +121,11 @@ def assess_background(result: RefinementResult,
                   if result.identifiability is not None else None)
     worst_path, worst = None, None
     if absorption:
-        worst_path, worst = max(absorption.items(), key=lambda kv: kv[1])
-        worst = float(worst)
+        # two atoms of one element on like sites are absorbed alike, so equal
+        # shares name the first in the table (WP-2018)
+        names, r2 = list(absorption), np.asarray(list(absorption.values()))
+        worst_path = names[_order_with_ties(-r2, _column_accuracy())[0]]
+        worst = float(absorption[worst_path])
 
     return BackgroundEvidence(
         rwp=result.statistics.rwp,

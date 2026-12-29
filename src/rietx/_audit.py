@@ -12592,13 +12592,30 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.optimize.statistics.FD_COLUMN_ERROR", "constant", tier=3, value=1.0,
         evidence=("the free factor of resolved_correlation's cut, n*(FD_COLUMN_ERROR*FD_STEP)^2 "
                   "on the unit-diagonal normal matrix (WP-2050, generality review 2026-11-01). "
-                  "Since WP-2018 the same accuracy has four more uses "
+                  "Since WP-2018 the same accuracy has five more uses "
                   "(optimize.identifiability._column_accuracy), which the approval of 2026-11-01 "
-                  "did not cover. It says which correlations are equal, which component leads a "
+                  "did not cover. It says which correlations, and since 2026-12-29 which absorbed "
+                  "shares and exchange R2, are equal, which component leads a "
                   "soft mode, and, times the residual's length, which predicted gains are equal. "
-                  "These order what is listed. So they also settle which of several equal rows "
+                  "Twin atoms' R2 were 2e-9 apart at most in three magnetic fits, and unlike rows "
+                  "6e-4 at least. These order what is listed. So they also settle which of several equal rows "
                   "a cap keeps (TOP_CORRELATIONS_K, suggest's top_n) and which of equal "
-                  "leaders best_or_none returns. The fourth cuts the exchange scan's "
+                  "leaders best_or_none returns. Correlations that one symmetry makes equal were "
+                  "2e-7 apart at most in two joint fits of 23 and 24 parameters, a fifth of "
+                  "the tolerance. The fourth, statistics._absorbed2, "
+                  "says when the free columns hold a held one entirely, at the same "
+                  "sqrt(n)*FD_COLUMN_ERROR*FD_STEP of its length, n the free columns that are "
+                  "differences plus the held one. A Pawley block's intensities are exact and not "
+                  "counted. suggest's gain is then 0 and SeriesEntry.held_shift_over_esd None. "
+                  "Measured in 14 kinds of fit of synthetic lab patterns, three starts 4e-14 "
+                  "apart, development data, as multiples of each fit's own cut: in nine the sample's "
+                  "Lorentzian widths stood at 0.01 or less, its Gaussian size at 0.12 to 0.30 and "
+                  "its Gaussian strain at 0.45 to 1.57. No other column stood under 11. The "
+                  "largest gain left is 3.7 at half the cut, 0.13 at the cut and 0.06 at twice "
+                  "it. Known limit: Gaussian strain sits at the cut, over it in two Pawley fits "
+                  "and a Le Bail fit and by the start in one restrained fit, and scores 0 to 0.13 "
+                  "there. No real gain passed the floor of 9, so a changed best_or_none was shown "
+                  "on a synthetic Jacobian only (tests/test_rounding_order.py). The fifth cuts the exchange scan's "
                   "solve at the same singular value, sqrt(n)*FD_COLUMN_ERROR*FD_STEP, which sets "
                   "the loadings and so the partners EXCHANGE_MIN_LOADING keeps; R2 does not read "
                   "it. Three starts 4e-14 apart, lab CuKa round-robin standards, development data: "
@@ -12642,8 +12659,8 @@ ROWS: tuple[Row, ...] = (
                  "LaB6 capillary nothing within 1000x; a correlation whose value is rounding "
                  "is not shown to a user, and tests/test_suite_alarms.py asserts the "
                  "unresolved mask nightly; the cut n*FD_STEP^2 approved by Yue, 2026-11-01 "
-                 "(PR #1306). WP-2018's four uses are settled by Claude, with a "
-                 "generality review of 2026-12-29."),
+                 "(PR #1306). WP-2018's five uses are settled by Claude, with a "
+                 "generality review and a blind check of 2026-12-29."),
         approved="2026-11-01"),
     Row("rietx.optimize.statistics.HILL_FLACK_Z", "constant", tier=2, value=3.0902,
         evidence=("Hill & Flack 1987 eq. 2 after Theil & Nagar 1961, read in the paper: Q is "
@@ -15151,7 +15168,11 @@ ROWS: tuple[Row, ...] = (
                   "falls under it; before it an unrefinable profile.y read as a 29 000x step and "
                   "1e16 sigma of path dependence (its comment). What it guards is tiered on its "
                   "own: SeriesStep.size_esd and DirectionGap.gap_esd, which it sets to 0 under "
-                  "the floor (WP-2003)")),
+                  "the floor (WP-2003). Since WP-2018 it is also the relative difference under "
+                  "which two such sizes, or two of the movements the trajectory plot ranks, are "
+                  "equal and keep path order (_largest_first): a rigid body's atoms gave "
+                  "sizes 5e-12 apart at most, one path's successive steps 9e-11, and unrelated "
+                  "paths 6e-5 at least (tests/test_placed_limits.py, tests/test_sequential.py)")),
     Row("rietx.solve.cluster._ISOMETRY_RTOL", "constant", tier=1, value=1e-06,
         evidence=("equivalences(): an integer {-1, 0, 1} matrix P is an isometry of "
                   "the cell when |P^T g P - g| <= 1e-6 x max|g|, element by element. "

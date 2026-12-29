@@ -1470,7 +1470,8 @@ class PhaseAgreement(Base):
         where ``r_bragg`` is.
     n_reflections
         How many reflections entered both sums. A reflection enters where a fitted
-        channel holds the top of its peak on the primary line.
+        channel holds the top of its peak on the primary line and the atoms do not
+        cancel in it.
     """
 
     name: str                          # matches Phase.name / the ticks key

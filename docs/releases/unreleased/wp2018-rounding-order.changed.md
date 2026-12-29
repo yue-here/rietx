@@ -4,6 +4,8 @@
   The bond, angle and torsion tables, `RefinementResult.tick_hkl`, the d-shells of `data_support` and the axes of the report's texture ranking now list such rows in the order the model does.
   So do the reflections `RefinementResult.fit_range` lists outside the range, and correlations of equal size.
   So do the candidates `suggest` predicts one gain for, such as the two occupancies of a phase whose scale is free.
+  `SeriesResult.steps` and `direction_gaps` list equal sizes in path order, such as those of the atoms of one rigid body.
+  The report names the first of two like atoms whose displacements the background absorbs alike.
   A residual peak beside two reflections at one position names the first of them.
   Two columns that are one to the accuracy of the Jacobian, such as the scales of two absent phases of one structure, share their loading in `exchangeability`, where they had a large opposite pair or none.
   No fitted value changes.

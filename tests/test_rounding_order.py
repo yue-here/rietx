@@ -10,6 +10,7 @@ moves an input by about 1e-14 and asks for the same words.
 
 from __future__ import annotations
 
+import functools
 from types import SimpleNamespace
 
 import numpy as np
@@ -28,21 +29,33 @@ from rietx.optimize.statistics import (
     _effective_shells,
     _fractions_from_census,
     _reflection_peaks,
+    one_parameter_gains,
+    one_parameter_shifts,
+    structure_r_factors,
 )
 from rietx.params.vector import ParameterTable
 from rietx.refine import _tick_rows
+from rietx.report.background import assess_background
 from rietx.report.fit_range import _Reflection, describe_outside
 from rietx.report.layer0 import _nearest, _nearest_reflection
 from rietx.report.localisation import _position_groups
 from rietx.report.texture import analyse_texture
 from rietx.schemas.pattern import PatternData
 from rietx.schemas.results import FitRange, OutsideSpan
+from rietx.sequential import _largest_first
 from rietx.strategy.suggest import Candidate, _by_gain, build_suggestion
 from rietx.viz.snapshot import stage_ticks
+from tests.test_refine_synthetic import perturbed_models, synthesize
 from tests.test_schemas import make_lab6
 
 A = 4.15689
 CELLS = [A * (1.0 + k * 1e-14) for k in range(-12, 13)]
+
+
+@functools.cache
+def _fitted():
+    structure, ins = perturbed_models()
+    return rx.Refinement(structure, ins).fit(synthesize(), plan="mccusker_default")
 
 
 def _compiled(a: float, *, intensity=None):
@@ -250,3 +263,71 @@ def test_a_huge_gain_leaves_the_small_ones_in_order():
     rows = [SimpleNamespace(path=p, gain=g)
             for p, g in (("a", 10.0), ("b", 19.0), ("c", 1e7))]
     assert [r.path for r in _by_gain(rows, lambda r: r.path, 1.2e7)] == ["c", "b", "a"]
+
+
+def test_a_column_the_free_set_holds_to_its_accuracy_has_no_gain():
+    """A forward difference leaves a width column about 1e-6 of itself outside
+    the free widths it is a sum of.  That is the column's error, so it is no
+    gain and no twin of a candidate the data do ask for."""
+    q, _ = np.linalg.qr(np.random.default_rng(2).standard_normal((400, 3)))
+    free, asked, rest = q.T
+    resid = 30.0 * asked + rest
+    for left in (3e-7, -8e-7, 1.2e-6):
+        jac = np.column_stack([free, asked, free + left * asked])
+        found = build_suggestion(
+            jac, resid, [0], [Candidate(path="asked", index=1),
+                              Candidate(path="held", index=2)], chi2_red=1.0)
+        [held] = found.non_separable
+        assert (held.gain, held.gain_unbounded, held.gradient) == (0.0, 0.0, 0.0)
+        assert found.best_or_none().path == "asked"
+        assert one_parameter_shifts(jac, resid, [0], [(2, "held")]) == {"held": None}
+    # a column that stands outside by more is measured, and is a tie
+    jac = np.column_stack([free, asked, free + 1e-4 * asked])
+    found = build_suggestion(
+        jac, resid, [0], [Candidate(path="asked", index=1),
+                          Candidate(path="held", index=2)], chi2_red=1.0)
+    assert found.best_or_none() is None and len(found.groups[0].members) == 2
+
+
+def test_exact_columns_do_not_widen_what_counts_as_held():
+    """A Pawley block's intensities carry no difference error, so a thousand
+    of them leave the cut where the few other free columns put it."""
+    q, _ = np.linalg.qr(np.random.default_rng(3).standard_normal((1200, 1003)))
+    free, asked = q[:, 0], q[:, 1002]
+    jac = np.column_stack([free, q[:, 1:1002], free + 2e-5 * asked])
+    resid, block, target = 30.0 * asked, list(range(1002)), [(1002, "p")]
+    assert one_parameter_gains(jac, resid, block, target, n_exact=1001)["p"] > 800.0
+    assert one_parameter_gains(jac, resid, block, target)["p"] == 0.0
+
+
+def test_a_series_lists_equal_steps_in_path_order():
+    """A rigid body's atoms make one step in units of one esd."""
+    paths = ["C0.x", "C1.x", "C2.x", "cell.a", "y", "zero"]
+    listed = set()
+    for e in np.random.default_rng(4).normal(scale=2e-12, size=(25, 3)):
+        sizes = [3.0 * (1 + e[0]), -3.0 * (1 + e[1]), 3.0 * (1 + e[2]),
+                 3.0002, None, 0.0]
+        listed.add(tuple(_largest_first(paths, sizes)))
+    assert listed == {("cell.a", "C0.x", "C1.x", "C2.x", "zero", "y")}
+
+
+def test_the_most_absorbed_parameter_is_the_first_of_two_twins():
+    """Two oxygens on like sites give the background one share of each B."""
+    named = set()
+    for e in np.random.default_rng(5).normal(scale=1e-10, size=25):
+        share = {"phases.0.scale": 0.1, "phases.0.atoms.O1_1.biso": 0.4,
+                 "phases.0.atoms.O1_2.biso": 0.4 * (1.0 + e)}
+        result = _fitted().model_copy(deep=True)
+        result.identifiability.background_absorption = share
+        found = assess_background(result, [])
+        assert found.worst_absorption == share[found.worst_absorption_path]
+        named.add(found.worst_absorption_path)
+    assert named == {"phases.0.atoms.O1_1.biso"}
+
+
+def test_a_reflection_the_atoms_cancel_in_is_not_counted_by_its_rounding():
+    for rounding in (0.0, 3e-33, 6e-34):
+        i_obs = np.array([9.0, 4.0, rounding])
+        i_calc = np.array([8.0, 4.0, rounding])
+        r_b, r_f, n = structure_r_factors(i_obs, i_calc, np.ones(3))
+        assert n == 2 and r_b == 1.0 / 13.0 and r_f == pytest.approx((3 - 8**0.5) / 5)
