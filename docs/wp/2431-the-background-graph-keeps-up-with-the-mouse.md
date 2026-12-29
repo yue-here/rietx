@@ -111,10 +111,12 @@ npm --prefix gui test && npm --prefix gui run check
   *Tests*, `[dev]`, Python 3.12, Windows 11, six workers beside another shift. The fast selection
   ran on this branch with main at `95ae774d`: 28 675 passed, 656 skipped, 30 xfailed, and one failed,
   the GUI guide page 207 characters over its cap. The page is trimmed and the check passes. Main's
-  next merge (WP-2319, tests alone) is merged in and was not run through the whole selection. The
+  next two merges (WP-2319 in the tests, WP-1933 in the docs) are merged in, and only the files
+  they and this branch touch were run again. The
   fast selection gains seven cases, all passes, 0.9 s in all. The added browser file is one more
   skip where playwright is missing. The 13 browser files on this graph, undo and the Refinement page:
-  201 passed and 10 skipped (see below). The first twelve new browser cases all fail on the code before.
+  201 passed and 10 skipped, all Firefox cases, since this PC has no Firefox for playwright. The
+  first twelve new browser cases all fail on the code before.
   Vitest: 1 408 passed. svelte-check: no errors. The manual builds under `-W`.
 
   *The full suite did not run, and no slow nightly was started* (the shift lead's call): the curve
