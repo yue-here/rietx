@@ -129,7 +129,7 @@ assert held.path == "phases.0.extinction" and held.gain == 0.0
 assert f"{held.gain_unbounded:.1f}" == "106.3"
 assert "1 held back by a bound" in narrowed.summary
 assert narrowed.groups == [] and narrowed.best_or_none() is None
-assert narrowed.summary.startswith("nothing clears the noise floor")
+assert narrowed.summary.startswith("no separable held parameter")
 assert round(narrowed.n_effective) == 1298 and narrowed.n_evaluated == 24  # 1297 before WP-2317 R6 (2026-11-28)
 assert round(narrowed.noise_floor, 2) == 25.31
 assert sorted(c.path for c in narrowed.non_separable) == [

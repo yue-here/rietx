@@ -330,8 +330,8 @@ def test_build_answers_where_the_residual_is_exactly_zero():
     jac = np.eye(20)[:, :2]
     res = _build(jac, np.zeros(20), [0], [("still", 1, {})])
     assert [(pc.path, pc.delta_bic) for pc in res.below_floor] == [("still", None)]
-    assert res.best_or_none() is None and res.summary.startswith("nothing clears")
-    assert "below it" not in res.summary
+    assert res.best_or_none() is None and res.summary.startswith("no separable")
+    assert "candidate(s) below it" not in res.summary
 
 
 def test_build_absorbed_candidate_never_wins():
@@ -351,7 +351,9 @@ def test_build_absorbed_candidate_never_wins():
 
 
 def test_build_converged_suggests_nothing():
-    """r ⟂ every column: groups empty, best None, summary says converged."""
+    """r ⟂ every column: groups empty, best None, and no gain is more than
+    rounding, so the summary names none.  It never says the fit is converged,
+    which one linear step does not show (COD 4001054, WP-2012)."""
     rng = np.random.default_rng(43)
     jac = rng.standard_normal((150, 5))
     q, _ = np.linalg.qr(jac)
@@ -359,7 +361,51 @@ def test_build_converged_suggests_nothing():
     r -= q @ (q.T @ r)
     res = _build(jac, r, [0, 1], [(f"c{i}", 2 + i, {}) for i in range(3)])
     assert res.groups == [] and res.best_or_none() is None
-    assert "converged" in res.summary
+    assert max(pc.gain for pc in res.below_floor) < 1e-25
+    assert "clears the noise floor (3 candidate(s)" in res.summary
+    assert "converged" not in res.summary
+
+
+@pytest.mark.parametrize("order", [("a", "b"), ("b", "a")])
+@pytest.mark.parametrize("bound", [None, "a", "b"])
+def test_build_the_summary_names_the_first_path_of_a_tie(order, bound):
+    """Two gains equal to rounding are one gain, so the last digit does not
+    choose the name, whichever list a candidate is in (WP-2018)."""
+    q, _ = np.linalg.qr(np.random.default_rng(5).standard_normal((200, 4)))
+    free, one, two, rest = q.T
+    named = set()
+    for k in (-1, 0, 1):
+        column = {"a": one * (1 + k * 1e-14), "b": two}
+        r = -2.0 * one * (1 + k * 1e-14) - 2.0 * two + 14.0 * rest
+        box = {}
+        if bound:
+            # a gain past the floor, of which the box leaves the other's 4
+            r = r - (4.0 if bound == "a" else 0.0) * one - (
+                4.0 if bound == "b" else 0.0) * two
+            box = {"value": 0.0, "hi": 6.0 * (1.0 - np.sqrt(1.0 - 4.0 / 36.0))}
+        res = _build(np.column_stack([free, *(column[p] for p in order)]), r, [0],
+                     [(p, i + 1, box if p == bound else {})
+                      for i, p in enumerate(order)])
+        assert res.groups == [] and [pc.path for pc in res.bound_limited] == [
+            p for p in (bound,) if p]
+        assert [pc.gain for pc in (*res.below_floor, *res.bound_limited)] == [
+            pytest.approx(4.0, rel=1e-10)] * 2
+        named.add(res.summary.split(" for ")[1].split(" (")[0])
+    assert named == {"a"}
+
+
+def test_build_a_large_gain_it_cannot_rank_is_not_called_convergence():
+    """A candidate the free set imitates is not ranked however large its gain,
+    so an empty ranking counts it and claims nothing about the fit."""
+    rng = np.random.default_rng(44)
+    q, _ = np.linalg.qr(rng.standard_normal((150, 2)))
+    twin = q[:, 0] + 0.03 * q[:, 1]
+    res = _build(np.column_stack([q[:, 0], twin]), 12.0 * q[:, 1], [0],
+                 [("twin", 1, {})])
+    assert res.groups == [] and res.below_floor == []
+    assert res.non_separable[0].gain > res.noise_floor
+    assert res.summary.startswith("no separable held parameter's")
+    assert "1 non-separable" in res.summary and "converged" not in res.summary
 
 
 def test_build_zero_column_skipped_seed_reported():
@@ -506,6 +552,12 @@ def test_build_a_candidate_on_its_bound_facing_out_scores_zero(side):
     assert res.best_or_none() is None or res.best_or_none().path != "c0"
     assert "1 held back by a bound" in res.summary
     assert "held back" not in free_of_box.summary
+    # room for a gain just under the floor: the largest below it is this one
+    room = 1.0 - np.sqrt(1.0 - 0.9 * res.noise_floor / held.gain_unbounded)
+    box = {"value": 2.0, "lo" if side == "floor" else "hi": 2.0 + room * step}
+    res = _build(jac, r, [0, 1, 2], [("c0", 3, box), ("c1", 4, {})])
+    assert res.groups == [] and res.bound_limited[0].gain > res.below_floor[0].gain
+    assert f"the largest below it is Δχ² {res.bound_limited[0].gain:.3g} for c0" in res.summary
 
 
 @pytest.mark.parametrize("where", ["behind", "beyond"])
@@ -844,7 +896,7 @@ def test_converged_state_suggests_nothing(truth):
     res = r.suggest(data)
     assert res.groups == [] and res.best_or_none() is None
     assert res.chi2_red == pytest.approx(1.0, abs=0.1)
-    assert "converged" in res.summary
+    assert f"for {res.below_floor[0].path}" in res.summary
     assert res.n_evaluated > 10  # it looked, and found nothing — not vice versa
 
 
