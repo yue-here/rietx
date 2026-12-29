@@ -71,6 +71,7 @@
   import { asGlob, editState, matches, panelRows, selection,
            validateEdit, varyEdit, varyOf, type ParamRow } from "../lib/table";
   import Ask, { type AskField } from "./Ask.svelte";
+  import { tableFonts } from "./fonts";
   import Instrument from "./Instrument.svelte";
   import type { Anode } from "./instrument";
   import Menu, { type MenuAt, type MenuEntry } from "./Menu.svelte";
@@ -456,7 +457,9 @@
     loading = true;
     const at = head;
     try {
-      const [p, s] = await Promise.all([api.params(), api.structure()]);
+      // the tables' faces too, since the panel takes its width as they first
+      // draw and never again (WP-2378)
+      const [p, s] = await Promise.all([api.params(), api.structure(), tableFonts()]);
       // the atom a phase with a cell and no atoms stores is none of the
       // specimen's, so it has no row here (WP-2004)
       const placeholders: string[] = s.placeholders ?? [];
