@@ -8492,7 +8492,12 @@ ROWS: tuple[Row, ...] = (
                   'apart, so 1e-12 relative is float equality and orders nothing the data could '
                   'separate; it only keeps such ties in orbit order (WP-2315, Linux swapped '
                   "LaB6's 221/300 between two compiles); tests/test_pawley_lattice_merge.py "
-                  '::test_equal_d_keeps_input_order_whichever_way_the_last_ulp_falls')),
+                  '::test_equal_d_keeps_input_order_whichever_way_the_last_ulp_falls. '
+                  'Since WP-2018 it also orders neighbours by distance, the result\'s, the live '
+                  'view\'s and the GUI\'s ticks, the d-shells, the reflections outside a fit '
+                  'range, and the drawn lines the report looks up. 25 LaB6 cells within 1.2e-13 '
+                  'of one cell gave 9 bond tables without it and give 1 '
+                  '(tests/test_rounding_order.py)')),
     Row("rietx.crystallography.symmetry._GAMMA_HEX", "constant", tier=1, value=120.0,
         evidence=('physics: a hexagonal or trigonal gamma on hexagonal axes is 120 deg by the '
                   "lattice's symmetry (symmetry.py:582-583)")),
@@ -12585,7 +12590,13 @@ ROWS: tuple[Row, ...] = (
                   "distinct lines) Le Bail, Pawley and Rietveld all read 50.00, and a start cell "
                   "moved by 1e-9 leaves it; without the tie Le Bail read 102.5 and 96.6 for the "
                   "same two starts (WP-2344 handover, 2026-12-22; "
-                  "tests/test_data_support.py::test_an_extraction_counts_a_tied_pair_once)")),
+                  "tests/test_data_support.py::test_an_extraction_counts_a_tied_pair_once). "
+                  "Since WP-2018 an intensity under machine epsilon of the pattern's strongest "
+                  "is raised to that floor first. An empty line computes to about 1e-29 of the "
+                  "strongest or to exactly 0, and counted 0 or 1 by which. Lines that share the "
+                  "floor share an overlap by position and width. The floor also levels the real "
+                  "ratios within a phase scaled under epsilon, which no data see. The count feeds "
+                  "DATA_SUPPORT_LOW's ratio (tests/test_rounding_order.py)")),
     Row("rietx.optimize.statistics.EFFECTIVE_OBS_ALPHA", "constant", tier=2, value=2.0,
         evidence=("Altomare, Cascarano, Giacovazzo, Guagliardi, Moliterni, Burla & Polidori "
                   "(1995) J. Appl. Cryst. 28, 738-744, read in the paper (WP-2004, 2026-12-20): "
@@ -12597,6 +12608,40 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.optimize.statistics.FD_COLUMN_ERROR", "constant", tier=3, value=1.0,
         evidence=("the free factor of resolved_correlation's cut, n*(FD_COLUMN_ERROR*FD_STEP)^2 "
                   "on the unit-diagonal normal matrix (WP-2050, generality review 2026-11-01). "
+                  "Since WP-2018 the same accuracy has five more uses "
+                  "(optimize.identifiability._column_accuracy), which the approval of 2026-11-01 "
+                  "did not cover. It says which correlations, and since 2026-12-29 which exchange "
+                  "R2, are equal, which component leads a "
+                  "soft mode, and, times the residual's length, which predicted gains are equal. "
+                  "Twin atoms' R2 were 2e-9 apart at most in three magnetic fits, and unlike rows "
+                  "6e-4 at least. These order what is listed. So they also settle which of several equal rows "
+                  "a cap keeps (TOP_CORRELATIONS_K, suggest's top_n, the summary's five exchange "
+                  "rows) and which of equal leaders best_or_none returns. Correlations that one symmetry makes equal were "
+                  "2e-7 apart at most in two joint fits of 23 and 24 parameters, a fifth of "
+                  "the tolerance. The fourth, statistics._absorbed2, "
+                  "says when the free columns hold a held one entirely, at the same "
+                  "sqrt(n)*FD_COLUMN_ERROR*FD_STEP of its length, n the free columns that are "
+                  "differences plus the held one. A Pawley block's intensities are exact and not "
+                  "counted. suggest's gain is then 0 and SeriesEntry.held_shift_over_esd None. "
+                  "Measured in 14 kinds of fit of synthetic lab patterns, three starts 4e-14 "
+                  "apart, development data, as multiples of each fit's own cut: in nine the sample's "
+                  "Lorentzian widths stood at 0.01 or less, its Gaussian size at 0.12 to 0.30 and "
+                  "its Gaussian strain at 0.45 to 1.57. No other column stood under 11. The "
+                  "largest gain left is 3.7 at half the cut, 0.13 at the cut and 0.06 at twice "
+                  "it. Known limit: Gaussian strain sits at the cut, over it in two Pawley fits "
+                  "and a Le Bail fit and by the start in one restrained fit, and scores 0 to 0.13 "
+                  "there. No real gain passed the floor of 9, so a changed best_or_none was shown "
+                  "on a synthetic Jacobian only (tests/test_rounding_order.py). The fifth cuts the exchange scan's "
+                  "solve at the same singular value, sqrt(n)*FD_COLUMN_ERROR*FD_STEP, which sets "
+                  "the loadings and so the partners EXCHANGE_MIN_LOADING keeps; R2 does not read "
+                  "it. Three starts 4e-14 apart, lab CuKa round-robin standards, development data: "
+                  "with no cut the largest loading was 613, 33 or 900 on corundum, 44, 18 or 17 "
+                  "on brucite and 15400, 11000 or 5290 on fluorite, and with it 3.38, 17.4-17.6 "
+                  "and 6.06. At half, once and twice the cut brucite and fluorite keep their "
+                  "partners. Corundum's flat triple sits at 0.7 of the cut, so half the cut "
+                  "equals none there; once and twice agree. Known limit: zincite's triple sits "
+                  "at 10.7 times the cut and is left in, with the same partners at every start "
+                  "and a largest loading of 283 to 295. Two Pawley fits had no row to compare. "
                   "Mechanism tier 2: GSAS-II takes correlations off a pseudo-inverse truncated "
                   "on the unit-diagonal Hessian (SVDtol, GSASIImath.setHcorr; docs/practice.md). "
                   "For: brucite's exactly degenerate Gaussian size, Gaussian strain and W triple "
@@ -12630,7 +12675,8 @@ ROWS: tuple[Row, ...] = (
                  "LaB6 capillary nothing within 1000x; a correlation whose value is rounding "
                  "is not shown to a user, and tests/test_suite_alarms.py asserts the "
                  "unresolved mask nightly; the cut n*FD_STEP^2 approved by Yue, 2026-11-01 "
-                 "(PR #1306)."),
+                 "(PR #1306). WP-2018's five uses are settled by Claude, with a "
+                 "generality review and a blind check of 2026-12-29."),
         approved="2026-11-01"),
     Row("rietx.optimize.statistics.HILL_FLACK_Z", "constant", tier=2, value=3.0902,
         evidence=("Hill & Flack 1987 eq. 2 after Theil & Nagar 1961, read in the paper: Q is "
@@ -15138,7 +15184,12 @@ ROWS: tuple[Row, ...] = (
                   "falls under it; before it an unrefinable profile.y read as a 29 000x step and "
                   "1e16 sigma of path dependence (its comment). What it guards is tiered on its "
                   "own: SeriesStep.size_esd and DirectionGap.gap_esd, which it sets to 0 under "
-                  "the floor (WP-2003)")),
+                  "the floor (WP-2003). Since WP-2018 it is also the relative difference under "
+                  "which two such sizes, or two of the movements the trajectory plot ranks, are "
+                  "equal and keep path order (_largest_first), and so which of equal steps "
+                  "verify_steps refits cold and which paths the plot's cap keeps: a rigid body's atoms gave "
+                  "sizes 5e-12 apart at most, one path's successive steps 9e-11, and unrelated "
+                  "paths 6e-5 at least (tests/test_placed_limits.py, tests/test_sequential.py)")),
     Row("rietx.solve.cluster._ISOMETRY_RTOL", "constant", tier=1, value=1e-06,
         evidence=("equivalences(): an integer {-1, 0, 1} matrix P is an isometry of "
                   "the cell when |P^T g P - g| <= 1e-6 x max|g|, element by element. "

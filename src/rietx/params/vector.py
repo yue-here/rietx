@@ -7095,8 +7095,11 @@ class ParameterTable:
         ``correlation``, a function whose only such sources are columns a
         discarded direction touched (none gradient-free) keeps its esd when
         :func:`~rietx.optimize.statistics.estimable` says the data
-        determine it.  A function that moves one column alone is that
-        column, and stays unmeasured as the solve marked it.
+        determine it.  A function that moves one unmeasured column alone is
+        that column, and stays unmeasured as the solve marked it.  One that
+        moves a measured column alone is measured: a bond angle's partials
+        over a cubic cell sum to exactly 0 or to a rounding, and it had an esd
+        only in the second case (WP-2018).
         """
         g = grad.tocsr() if sparse.issparse(grad) else sparse.csr_matrix(grad)
         bad = self.unmeasured_free(theta, stderr_internal)
@@ -7115,7 +7118,9 @@ class ParameterTable:
         c = (g[np.flatnonzero(cand)]
              @ self.local_jacobian(theta)[np.asarray(rows), :]).toarray()
         cov = self._cov_free(theta, discarded.stderr, correlation)
-        ok = estimable(c, cov, discarded.lost) & ((c != 0.0).sum(axis=1) > 1)
+        moved = c != 0.0
+        alone = (moved.sum(axis=1) == 1) & (moved & bad).any(axis=1)
+        ok = estimable(c, cov, discarded.lost) & moved.any(axis=1) & ~alone
         blind[np.flatnonzero(cand)[ok]] = False
         return blind
 

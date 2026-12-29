@@ -4144,7 +4144,7 @@ class GuiSession:
         """
         import numpy as np
 
-        from ..crystallography.symmetry import generate_reflections
+        from ..crystallography.symmetry import _sorted_with_ties, generate_reflections
         from ..indexing.engines import (
             MAX_PREDICTED_REFLECTIONS,
             predicted_reflection_count,
@@ -4205,7 +4205,7 @@ class GuiSession:
                else np.zeros((0, 3), dtype=np.int64))
         line = (np.concatenate(lines) if positions
                 else np.zeros(0, dtype=np.int64))
-        order = np.argsort(tt, kind="stable")
+        shown, order = _sorted_with_ties(tt)
         n_total = int(len(order))
         if n_total > MAX_CANDIDATE_TICKS:
             # Thinned by **rank**, so a dense stretch keeps proportionally more
@@ -4220,11 +4220,11 @@ class GuiSession:
             # about the count as surely as a dropped one.
             picks = np.unique(np.linspace(
                 0, n_total - 1, MAX_CANDIDATE_TICKS).round().astype(np.int64))
-            order = order[picks]
+            shown, order = shown[picks], order[picks]
         return {
             "candidate": index,
             "space_group": symbol,
-            "two_theta": [round(float(v), 4) for v in tt[order]],
+            "two_theta": [round(float(v), 4) for v in shown],
             "hkl": [[int(h) for h in row] for row in hkl[order]],
             "line": [int(v) for v in line[order]],
             "absent": _absent_ticks(candidate, symbol, hkl[order], line[order]),
