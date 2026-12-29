@@ -278,6 +278,16 @@ class Stage:
         raise _dataclass_attr_hint(Stage, name)
 
 
+def _own(stages: Iterable[Stage]) -> list[Stage]:
+    """Copies of stages this module keeps, for a preset to hand out.
+
+    A stage and its glob lists are meant to be edited, so a preset that handed
+    out the kept one let a caller's edit reach every later fit of the process.
+    """
+    return [dataclasses.replace(s, turn_on=list(s.turn_on), turn_off=list(s.turn_off))
+            for s in stages]
+
+
 #: Surface roughness (WP-0502) goes **last** in every plan that carries it.
 #: It is the most degenerate correction in the package: a low-angle intensity
 #: depression is exactly what an inflated Biso/ADP, a shrunken scale or a
@@ -857,7 +867,7 @@ class RefinementPlan:
             Stage("profile_w", ["instrument.profile.w"]),
             Stage("profile", ["instrument.profile.u", "instrument.profile.v",
                               "instrument.profile.x", "instrument.profile.y"]),
-            *_EXTRA_COMPONENT_STAGE,
+            *_own(_EXTRA_COMPONENT_STAGE),
             # a child stated on mode amplitudes (WP-1419) refines them here:
             # they reparametrise its coordinates, so this is the same stage
             Stage("coordinates", ["phases.*.atoms.*.dof.*",
@@ -888,7 +898,7 @@ class RefinementPlan:
             # fired, dropping it moved χ² by at most 1.8e-13 relative and
             # every refined value by at most 3.4e-8 esd (WP-1938).
             Stage("extinction", ["phases.*.extinction"]),
-            *_ROUGHNESS_STAGE,
+            *_own(_ROUGHNESS_STAGE),
         ])
 
     @classmethod
@@ -975,7 +985,7 @@ class RefinementPlan:
             Stage("lines_axial", ["instrument.source.lines.*.weight",
                                   "instrument.geometry.axial_sl"],
                   tie_axial_ratios="auto"),
-            *_ROUGHNESS_STAGE,
+            *_own(_ROUGHNESS_STAGE),
         ])
 
     @classmethod
@@ -1079,7 +1089,7 @@ class RefinementPlan:
             Stage("sample_profile", list(_SAMPLE_PROFILE_GLOBS),
                   strain_seed=STRAIN_SEED_PPM),
             Stage("biso", list(_DISPLACEMENT_GLOBS)),
-            *_ROUGHNESS_STAGE,
+            *_own(_ROUGHNESS_STAGE),
         ])
 
     @classmethod
@@ -3295,6 +3305,21 @@ def row_findings(outcome, free: list[str]) -> list[GuardFinding]:
     return out
 
 
+def pressed_blocks(outcome) -> dict[str, int]:
+    """The inequality blocks that shaped a step and that the answer sits on,
+    with their step counts.
+
+    :attr:`~rietx.optimize.least_squares.LSQOutcome.truncated_by` is the
+    search's record.  A trial that was rejected, a crossing the fit later left,
+    and a rounding at a box face a row coincides with all count there, so a
+    statement about the answer reads this instead (WP-2018).  An outcome that
+    did not record its faces withdraws nothing.
+    """
+    by = getattr(outcome, "truncated_by", None) or {}
+    face = getattr(outcome, "blocks_on_face", None)
+    return dict(by) if face is None else {k: n for k, n in by.items() if k in face}
+
+
 def pressed_tied_paths(truncated_by) -> set[str]:
     """The tied entries whose bound rows shaped a step, read off the labels
     :func:`~rietx.optimize.least_squares.tied_bound_inequalities` writes
@@ -3326,8 +3351,9 @@ def tied_bound_findings(table, pressed: set[str], esd: dict[str, float], *,
     every diagnostic carries its paths in ``where``).
 
     It is :func:`bound_findings`' conjunction, read for a row.  *Pushed into
-    the limit*: the row shaped at least one step of the stage (``pressed``,
-    from :func:`pressed_tied_paths`), the driver's own record that the limit
+    the limit*: the row shaped at least one step of the stage and the answer
+    is on its face (``pressed``, from :func:`pressed_tied_paths` over
+    :func:`pressed_blocks`), the driver's own record that the limit
     carried load.  *And still on it at the answer*: the value sits within
     :data:`BOUND_HIT_ESD_FRAC` of its own esd of the nearer limit.  The face
     is :data:`~rietx.optimize.least_squares.TIED_BOUND_MARGIN` of the row's
@@ -3710,7 +3736,7 @@ def check_guards(table, outcome, threshold: float,
     report.at_bounds += row_findings(outcome, free)
     # a tied value the LM step held on its own limit (WP-1325): the esds are
     # built only when a tied bound row pressed, which a default table never has
-    pressed = pressed_tied_paths(getattr(outcome, "truncated_by", None))
+    pressed = pressed_tied_paths(pressed_blocks(outcome))
     sd_internal = getattr(outcome, "stderr_internal", None)
     if pressed and sd_internal is not None:
         report.at_bounds += tied_bound_findings(
