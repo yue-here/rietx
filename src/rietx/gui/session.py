@@ -1452,6 +1452,8 @@ class GuiSession:
         person's edits to *the example*, which is the whole request — the
         confirmation belongs in the UI, not in a refusal here.
         """
+        from ..examples import _fetch_inputs
+
         self._require_idle(writes=False)
         name = str(_need(body, "name"))
         root = self._example_path(name)
@@ -1459,6 +1461,12 @@ class GuiSession:
             writer = _writer.other_writer(root)
             if writer is not None:      # it is on screen in another window
                 raise self._in_use(root, writer)
+            # a download that fails must leave the person's copy in place
+            try:
+                _fetch_inputs(name)
+            except OSError as exc:
+                raise GuiError(f"could not build the {name} example: {exc}",
+                               code="EXAMPLE_BUILD_FAILED") from None
             # drop it from the session first: between the removal and the open
             # the directory does not exist, and a reader finding NO_PROJECT is
             # better than one finding half a project.  The run frame goes with
