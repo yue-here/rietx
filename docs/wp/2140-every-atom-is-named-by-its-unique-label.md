@@ -568,6 +568,9 @@ npm --prefix gui test
     here, but `RefinementTree.save` to another path drops them. An `@` taken off a project that was never fitted was lost without
     a word. That last one decided it.
   - A moment angle within 1e-12 is no edit.
+  - Found by this work's own test: four presets handed out one roughness stage, and two of them one `extra_components` stage, for
+    the whole process, so an edit reached every later fit. Each call now builds its own (`staged._own`). A plan object passed to
+    `resolve_plan` is still returned as it is, which a test pins.
   *Measured:* 1.14.0's document at all 252 steps of 33 projects. On main 129 asked for a change and 19 were refused. Now 16
   differ, all in one project, where a checkout to a Le Bail step sets the project's mode here and did not in 1.14.0. Saved at the
   first of those steps and reopened, it asks for nothing. *Left:* a plan that numbers atoms, in a document from before the atom
