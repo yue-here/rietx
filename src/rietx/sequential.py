@@ -2319,7 +2319,7 @@ class SequentialRefinement:
         # raise identically, and the ladder would read the first raise as a
         # divergence to escalate against.
         _refuse_without_phases(self.structure, "refine_sequential")
-        refuse_retired("refine_sequential()", retired, RETIRED_FIT_KEYWORDS)
+        refuse_retired("SequentialRefinement.fit()", retired, RETIRED_FIT_KEYWORDS)
         patterns = list(patterns)
         if not patterns:
             raise ValueError("a sequential refinement needs at least one pattern")

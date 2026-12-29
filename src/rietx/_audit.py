@@ -1583,8 +1583,9 @@ ROWS: tuple[Row, ...] = (
         scope=('microstructure', 'calibration'),
         evidence=("arithmetic: counts the LM steps held against a built-in linear inequality "
                   "(the Stephens cone, Gamma_G^2 >= 1e-8) in the final stage; fires exactly "
-                  "when the count is above zero; the inequalities are physics (a variance "
-                  "cannot be negative); gates nothing")),
+                  "when the count is above zero and the answer sits on that inequality's "
+                  "face within lm._ON_FACE (WP-2018); the inequalities are physics (a variance "
+                  "cannot be negative) or a tied value's declared limits; gates nothing")),
     Row("COVARIANCE_DIRECTION_DISCARDED", "code", tier=1, ambiguity=1,
         response="warning",
         responds=("do not quote these values, whether a width, a cell or a scale: the data fix "
@@ -12430,6 +12431,10 @@ ROWS: tuple[Row, ...] = (
                   "largest in the nnls split, so it decides at_bound True, False or None; there, "
                   "on 2987 random corners (2088 with an undetermined limit), no flag moves from "
                   "1e-12 to 1e-7, one moves at 1e-6 and 50 at 1e-4 (2026-12-24, stack 14); "
+                  "third use (WP-2018, 2026-12-27): staged.pressed_blocks, whether a pressed "
+                  "block still holds the answer, for CONSTRAINT_ACTIVE and a tied value's "
+                  "BOUND_HIT, FLOOR_HIT and at_bound; in the constraint tests' fits a block that "
+                  "holds ends within 1e-15 of its face and one that let go 2.4e-5 or more away; "
                   "evidence only, any retier is WP-2017's")),
     Row("rietx.optimize.lm._POLISH_FEASIBLE", "constant", tier=3, value=1e-10,
         evidence=("WP-1938 D8: 1000 random synthetic problems, the polish passed on all 898 that "
