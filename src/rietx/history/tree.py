@@ -50,7 +50,12 @@ from ..schemas.migrate import (
     schema_key,
 )
 from ..schemas.pattern import PatternData
-from ..schemas.structure import Phase
+from ..schemas.structure import (
+    Phase,
+    restraint_atoms,
+    structure_as_it_ran,
+    unread_translations,
+)
 from .store import (
     LogEnd,
     append_record,
@@ -463,21 +468,22 @@ def _stored_atom_references(pending: Sequence[Any]) -> list[Diagnostic]:
     """Say where a stored structure names its atoms as construction now refuses.
 
     Construction refuses a restraint naming an atom the phase lacks
-    (WP-2140), and one whose translation has no operation to go with, which
-    was dropped until WP-2425 so that the fit took the nearest image.  A history written before the
+    (WP-2140).  A history written before the
     rule may hold one, and an old file always opens, so its reader skips the
     check (:data:`~rietx.schemas.common.STORED_DOCUMENT`) and this says so,
     once per finding, as ``HISTORY_ATOM_REFERENCES_KEPT``.  Nothing is
     repaired and no number moves.  The next edit refuses until the structure is
-    put right, and so does a Rietveld fit where it is a restraint.
-    ``info``, since the next fit's refusal says the same and names the restraint.
+    put right, and so does a Rietveld fit where a restraint names no atom, which the
+    index error of an earlier release stopped too.
+    ``info``, since the finding guards no result number.
     """
     found: dict[str, list[str]] = {}
     for item in pending:
         if not isinstance(item, HistoryNode):
             continue
         try:
-            item.state.structure._check_atom_references()
+            # a translation with no operation has its own note
+            structure_as_it_ran(item.state.structure)._check_atom_references()
         except ValueError as exc:
             found.setdefault(str(exc), []).append(item.id)
     out: list[Diagnostic] = []
@@ -488,9 +494,56 @@ def _stored_atom_references(pending: Sequence[Any]) -> list[Diagnostic]:
             level="info", code="HISTORY_ATOM_REFERENCES_KEPT",
             message=(f"this history's structure in {held} breaks a rule a new "
                      f"structure is held to, and is read as stored: {message}."),
-            suggestion=("To edit or refit this structure, first put right what the "
-                        "message names, on a copy, and apply the copy with "
+            suggestion=("To edit this structure, first point each restraint at an "
+                        "atom the phase has, then apply it with "
                         "Refinement.edit, which refuses until then."),
+            value=float(len(nodes))))
+    return out
+
+
+def _stored_restraint_images(pending: Sequence[Any], head: str | None) -> list[Diagnostic]:
+    """Name each stored restraint whose translation has no operation to go with.
+
+    Until WP-2425 a bond, tether, anti-bump or angle restraint took such a
+    translation, and its fit dropped it and restrained the nearest image.  An
+    old file always opens (Yue's ruling of 2026-11-03), so the reader skips the
+    check and this says so, once per restraint, as
+    ``HISTORY_RESTRAINT_IMAGE_UNSTATED``.  A ``warning``, since the saved
+    coordinates were pulled towards an image the caller did not ask for.  Said
+    only for a restraint the **head** holds, as :func:`_stored_moment_ions` is.
+    """
+    found: dict[tuple[int, int, str], list[HistoryNode]] = {}
+    for item in pending:
+        if not isinstance(item, HistoryNode):
+            continue
+        for ip, phase in enumerate(item.state.structure.phases):
+            for k, r in enumerate(phase.restraints):
+                for field, _, index, tr in unread_translations(r):
+                    kind = type(r).__name__.removesuffix("Restraint").lower()
+                    on = ", ".join(label for _, label in restraint_atoms(r))
+                    said = (f"restraint {k} of phase {phase.name!r} ({kind} on {on}) "
+                            f"holds {field} {tr} with no {index}")
+                    found.setdefault((ip, k, said), []).append(item)
+    out: list[Diagnostic] = []
+    for (ip, k, said), nodes in found.items():
+        last = next((n for n in nodes if n.id == head), None)
+        if last is None:
+            continue
+        phase = last.state.structure.phases[ip]
+        at = {a.label: j for j, a in enumerate(phase.atoms)}
+        held = (f"node {nodes[0].id}" if len(nodes) == 1 else
+                f"{len(nodes)} nodes, {nodes[0].id} to {nodes[-1].id}")
+        out.append(Diagnostic(
+            level="warning", code="HISTORY_RESTRAINT_IMAGE_UNSTATED",
+            where=[_atom_paths.base(ip, phase.atoms, at[label]) for label in dict.fromkeys(
+                label for _, label in restraint_atoms(phase.restraints[k])) if label in at],
+            message=(f"{said}, in {held}. A Rietveld fit saved there dropped the "
+                     "translation and restrained the nearest image. The history opens "
+                     "as stored, and the next Rietveld fit and every edit refuse."),
+            suggestion=("Check these atoms' distances and angles before you quote them. To "
+                        "refit, on a copy of the structure name the restraint's operation "
+                        "(0 is the atom as stored) or set its translation to zero, and "
+                        "apply the copy with Refinement.edit."),
             value=float(len(nodes))))
     return out
 
@@ -847,6 +900,7 @@ class RefinementTree:
         tree.nodes = {i: tree.nodes[i] for i in held}
         # after the tree, since which node is HEAD decides how it reads
         notes.extend(_stored_moment_ions(steps, tree.refs.get(HEAD)))
+        notes.extend(_stored_restraint_images(steps, tree.refs.get(HEAD)))
         if end.torn:
             notes.append(_last_line_skipped(path, last_line + 1, end.torn))
         if diagnostics is not None:

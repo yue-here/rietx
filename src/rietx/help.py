@@ -3877,14 +3877,24 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "Each restraint of a structure must name an atom the phase has. A history "
             "from an earlier release can hold one that names none. It is read as "
-            "stored, as 'index 7' where it numbered a missing atom 7. It can also hold a "
-            "restraint with a translation and no symmetry operation. The saved fit dropped "
-            "that translation and took the nearest image of the atom. A Rietveld fit or "
-            "an edit is refused until you put either right. Up to release 1.14 a "
+            "stored, as 'index 7' where it numbered a missing atom 7. A Rietveld fit or "
+            "an edit is refused until you put it right. Up to release 1.14 a "
             "parameter name held the atom's place in the list, so a stored name or stage "
             "pattern may number a missing atom too. It reaches nothing, as before, and "
             "stops no fit. A pattern over the atoms 'O*' reached nothing then. By label "
             "it would reach the oxygens, so it is left out of the plan."
+        ),
+    ),
+    "HISTORY_RESTRAINT_IMAGE_UNSTATED": HelpEntry(
+        title="Stored restraint with a translation and no operation",
+        description=(
+            "A restraint's translation is added to the image of the atom that its "
+            "symmetry operation gives. A history from release 1.14 or earlier can hold a "
+            "restraint with a translation and no operation. The fit that saved it dropped "
+            "the translation and took the nearest image, so the atoms may have been "
+            "pulled towards a distance or an angle meant for another image. The history "
+            "opens and its curves are drawn as they were. A Rietveld fit or an edit is "
+            "refused until you name the operation or set the translation to zero."
         ),
     ),
     "HISTORY_MOMENT_ION_UNSTATED": HelpEntry(

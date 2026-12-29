@@ -15220,7 +15220,10 @@ def _step_mu_estimate(tree: RefinementTree, node: HistoryNode) -> float | None:
     arithmetic on the structure, the wavelength and the geometry a tree began
     with, or a fit did where an edit gave the phase its atoms (WP-2425).  So it
     is worked out again on the first step that holds the number and on the one
-    before it, and compared.  A structure this release refuses gives none.
+    before it, and compared.  A caller who typed exactly that number reads
+    ``estimated`` too, and it carries the same uncertainty.  An estimate reads
+    ``given`` if a later release changes the attenuation arithmetic, or refuses
+    the structure.
     """
     held = _held_mu(node.state.instrument)
     if held is None:

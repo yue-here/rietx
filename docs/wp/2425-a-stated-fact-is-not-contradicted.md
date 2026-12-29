@@ -1,6 +1,6 @@
 # WP-2425 — A fact the file or the call states is not contradicted in silence
 
-Milestone: unscheduled · Status: 🔄 2026-12-26
+Milestone: unscheduled · Status: 🔄 2026-12-29 — three items left, each waits on the maintainer
 Track: The specimen is not an angle, and the neutron follow-through
 Depends on: 2424 (the reader that names a slit, and the note a declared fact settles)
 Priority: P2 2026-12-26 — common laboratory optics that move Biso with a good fit
@@ -32,18 +32,11 @@ metadata. Nothing here seeds a fit. The import wizard fills in a form the person
 
 ### Inherited
 
-- **2026-12-28, from WP-2427** (it writes the field descriptions, and fixes nothing it finds). Four places where a result or
-  a call contradicts what the caller stated, or says a value nobody measured. Each was run on Windows, on synthetic
-  data. The entries in `schemas/results.py` and `schemas/structure.py` describe today's behaviour, so change them with the code.
-  - `BondRestraint`, `TetherRestraint`, `AntiBumpRestraint` and `AngleRestraint` drop a `translation` given with no
-    `op_index`, and say nothing. NaCl's Na-Cl bond with `translation=(1, 0, 0)` was restrained at 2.821 Å, the nearest
-    image. With `op_index=0` as well it is 9.354 Å. `PlanarityRestraint` and `TorsionRestraint` refuse the same input.
-  - A plate in transmission with no thickness known gets `AbsorptionCorrection.intensity_fraction_of_optimal` = 0.0.
-    That reads as "this plate gives no intensity", and `None` is the honest value.
-  - Where that plate's µt cannot be estimated, `ABSORPTION_ESTIMATE_UNAVAILABLE` says the pattern was fitted with no
-    absorption correction. The factor for the plate's tilt, sec θ, is still applied.
-  - `rietx.replay` of a fit whose µR rietx estimated returns `mu_r_source` = `given`. The step's instrument already
-    holds the number, and `refine.py` passes the source on only for an estimate that failed.
+- **2026-12-29, found here.** A capillary radius given through `Refinement.edit` gets no µR. The estimate is made once, when
+  the `Refinement` is built, and again only where that one failed. On synthetic LaB₆ at 1.5406 Å, a radius of 0.05 mm
+  declared at the start gives µR 3.41. Declared by an edit it gives `result.absorption` = `None`, and no code says so.
+  A radius changed by an edit from 0.05 to 0.5 mm keeps 3.41. A fix moves fitted Biso and scales. The plate's µt goes
+  through the same function and was not run, nor was the GUI's instrument form.
 
 ## Tasks
 
@@ -55,6 +48,11 @@ metadata. Nothing here seeds a fit. The import wizard fills in a form the person
       pdCIF and `.xrdml`.
 - [x] The import wizard fills its `2θ monochromator` box from the file.
 - [x] The manual: 2θ₀ = 2·asin(R·δ/L) for an overfilled specimen, and dead time.
+- [x] A restraint's translation with no operation is refused, and a stored one is named
+      (`HISTORY_RESTRAINT_IMAGE_UNSTATED`).
+- [x] `intensity_fraction_of_optimal` is `None` where no µt is known or it is 0.
+- [x] `ABSORPTION_ESTIMATE_UNAVAILABLE` says that a plate in transmission kept its sec θ.
+- [x] `mu_r_source` survives a replay, a branch, a checkout and a reopened project.
 - [ ] A specimen length and the overflow term sin θ/sin θ₀ below 2θ₀ (FullProf's `Sent0`;
       Dinnebier & Scardi 2023, eq 52-53). Waits on the maintainer.
 - [ ] A term for fixed incidence: 2 sin β/(sin α + sin β) with β = 2θ − α, and its displacement
@@ -86,12 +84,60 @@ maintainer's.
   fixed-incidence note. Both came from the checker.
 - A pdCIF's wavelength still stays out of `metadata`, because the wizard's proposal would change.
 
+Settled by Claude on 2026-12-29, each with a `decision-check`. It read the worktree, so it was not blind.
+
+- **A stored restraint with an unread translation loads as stored, and the next fit and edit refuse.** Grounds: the
+  2026-11-03 ruling that old files always open, Rule 1 on an input that leaves a choice open, and the bare moment ion's
+  precedent. Alternative: load it with the translation removed, which picks the nearest image for the caller.
+- **It has a warning code of its own**, on `generality.md`'s clause that two consequences are two codes. The first draft reused
+  `HISTORY_ATOM_REFERENCES_KEPT`, an `info`. The generality judge failed that, since this restraint did fit and moved
+  coordinates a reader can quote. The `decision-check` would have kept the `info` code with a fuller message.
+  **The code's name is the maintainer's**, as the three above are.
+- **Views of such a step still draw** (`replay`, `predict`, `qpa`, `report`, the GUI preview), with the image the fit took.
+  Alternative: refuse them all, as a bare moment ion does.
+- **A plate declared with µt = 0 gives `None` too**, since a plate that absorbs nothing has no best thickness. The
+  alternative is the formula's 0.0.
+- **The source of a stored µR is worked out and not stored.** Alternative: a new stored field, which is exact and is the
+  maintainer's. The cost is that a caller who typed rietx's own estimate reads `given` at the fit and `estimated` at its
+  replay.
+
 ## Acceptance
 
-`.venv/bin/python -m pytest tests/test_stated_facts.py tests/test_beam_optics.py`
+`.venv/bin/python -m pytest tests/test_stated_facts.py tests/test_beam_optics.py tests/test_unique_labels.py tests/test_absorption.py tests/test_flat_plate.py`
 
 ## Handover log
 
+- **2026-12-29** — A restraint now acts on the atom its author named, or is refused. Before, a bond, tether, anti-bump or
+  angle restraint given a shift of whole cells and no symmetry operation dropped the shift, and pulled on the nearest copy
+  of the atom without a word. Three statements about specimen absorption are now true as well. No fitted number moves
+  unless a fit held such a restraint.
+  - *Done.* The four items WP-2427 filed, one commit each, then the review's fixes and the new code.
+  - *Siblings.* Planarity and torsion restraints refused the input when built, and dropped it when `model_copy` made the
+    copy. All six kinds are now asked at construction, at an edit, in a series' `prepare` hook and where a stage compiles.
+    Nothing else in the package takes a translation beside an atom's name: rigid bodies place atoms by coordinate, `geometry()` works out
+    its images, and the GUI, the `.rxt` text and the CIF reader build only restraints with no image. `body_misfit` and
+    `anti_bump_restraints` always state the operation.
+  - *Evidence that no other fit moves.* The one restraint in the repository with an unread translation was a test's own
+    fixture in `tests/test_unique_labels.py`, and it is now `op_index_k=0`. `tests.reader_output` is unchanged.
+  - *Review.* `/code-review high --fix` found five faults, all fixed: views of a stored step that raised, two ways the
+    estimate's source was lost, and two manual pages over a check.
+  - *Not done.* `evaluate()` and `suggest()` refuse a stored restraint like that, since they answer as a fit does.
+    `JointRefinement` given an instrument an earlier fit filled in reads `given`, as documented.
+  - *Next:* the edit gap in § Inherited, since it moves numbers. The three open tasks wait on the maintainer.
+
+  *Generality.*
+  `HISTORY_ATOM_REFERENCES_KEPT`: **weak** (question 3 fails). "A restraint naming a missing atom never fitted. A dropped
+  translation did fit, pulled to the nearest image, not the one stated. … two consequences are two codes. … Would change
+  it: a separate `warning` for the dropped translation, or a reason why those stored coordinates need no recheck."
+  Author: done as `HISTORY_RESTRAINT_IMAGE_UNSTATED`, and the old row is as it was.
+
+  `_step_mu_estimate`: **weak** (question 3 fails). "A match shows the number equals the estimate, not that the user did
+  not type it. … Would change it: the source stored on each new step … Otherwise, a test that fits with
+  `mu_r=estimate_mu_r(...)`, and docstring wording that admits the match." Author: the test and the wording are in.
+
+  Refusal of a translation with no `op_index`: **holds.** "The old behaviour restrained a different bond in silence. …
+  Would change it: an established program, or rietx's own documentation, that gives a translation without an operation one
+  settled meaning."
 - **2026-12-26, names** — Yue, on the new names: "looks reasonable but double check for agent ambiguity first". Three fresh agents read the names alone, and Claude
   chose these replacements from what they misread. No release had the old ones, so nothing migrates. Entries below keep them.
   - `PATTERN_FIXED_INCIDENCE` is now `PATTERN_SCAN_AT_FIXED_INCIDENCE`.

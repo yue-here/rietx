@@ -639,6 +639,18 @@ def test_every_way_back_to_a_step_keeps_where_mu_r_came_from(tmp_path, geometry,
     assert again.fit(data, plan=plan).absorption.mu_r_source == source
 
 
+def test_a_replay_reads_a_typed_copy_of_the_estimate_as_estimated():
+    """The step cannot say who typed the number, and says what it equals."""
+    import rietx as rx
+
+    ref, data = _capillary_refinement(capillary_radius_mm=0.05)
+    typed = Instrument.debye_scherrer(
+        wavelength=1.5406, capillary_radius_mm=0.05, mu_r=ref.instrument.geometry.mu_r)
+    ref = rx.Refinement(ref.structure, typed)
+    assert ref.fit(data, plan=_scale_only_plan()).absorption.mu_r_source == "given"
+    assert rx.replay(ref.history, "head", data).absorption.mu_r_source == "estimated"
+
+
 def test_an_edit_that_types_mu_r_is_given_and_the_way_back_is_estimated():
     import rietx as rx
 

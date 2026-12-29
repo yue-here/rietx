@@ -1233,7 +1233,8 @@ class AbsorptionCorrection(Base):
         packing and the length, or tried to. ``given`` everywhere else, a plate in
         transmission with no thickness included. Also ``given`` where you pass on an
         instrument on which an earlier fit stored its estimate, since you gave that
-        number. A history step reads as its fit did.
+        number. A history step stores the number and not its source, so there it is
+        ``estimated`` wherever the number equals rietx's own estimate, typed or not.
     wavelength
         The wavelength of the primary emission line, in Å.
     equivalent_delta_biso

@@ -368,9 +368,12 @@ def test_a_history_holding_an_unread_translation_opens_and_refuses_a_new_fit(
 
     project = rx.Project.open(project.path)
     (note,) = [d for d in project.history_diagnostics
-               if d.code == "HISTORY_ATOM_REFERENCES_KEPT"]
-    assert "restraint 0 (bond on La, B)" in note.message
-    assert "(1, 0, 0) has no op_index" in note.message
+               if d.code in ("HISTORY_RESTRAINT_IMAGE_UNSTATED",
+                             "HISTORY_ATOM_REFERENCES_KEPT")]
+    assert (note.code, note.level) == ("HISTORY_RESTRAINT_IMAGE_UNSTATED", "warning")
+    assert "(bond on La, B) holds translation (1, 0, 0) with no op_index" in note.message
+    assert "restrained the nearest image" in note.message
+    assert note.where == ["phases.0.atoms.La", "phases.0.atoms.B"]
     tree = project.refinement.history
     for i, was in drawn.items():
         now = rx.replay(tree, i, data)

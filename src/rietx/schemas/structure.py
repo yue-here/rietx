@@ -1766,7 +1766,7 @@ def restraint_atoms(r: Restraint) -> list[tuple[str, str]]:
     return [(name, getattr(r, name)) for name in names]
 
 
-def _unread_translations(r: Restraint) -> list[tuple[str, int | None, str, tuple]]:
+def unread_translations(r: Restraint) -> list[tuple[str, int | None, str, tuple]]:
     """``(field, entry, index field, translation)`` for each that picks no image.
 
     The one test for every kind that takes images.  The first entry of a
@@ -1791,7 +1791,7 @@ def _unread_translations(r: Restraint) -> list[tuple[str, int | None, str, tuple
 
 def _unread_translation_refusal(r: Restraint) -> str | None:
     """What refuses the first translation of ``r`` that picks no image, if any."""
-    for field, k, index, tr in _unread_translations(r):
+    for field, k, index, tr in unread_translations(r):
         said = field if k is None else "translation"
         return (f"{said} {tr}{'' if k is None else f' on entry {k}'} has no {index}, "
                 "so it would be ignored and the nearest image taken; name the "
@@ -1805,7 +1805,7 @@ def restraint_as_it_ran(r: Restraint) -> Restraint:
     For a stored step, whose fit took the nearest image there.
     """
     update: dict[str, Any] = {}
-    for field, k, _, _ in _unread_translations(r):
+    for field, k, _, _ in unread_translations(r):
         if k is None:
             update[field] = (0, 0, 0)
         else:
@@ -3324,7 +3324,7 @@ class Phase(_InheritsDeclaredDefaults):
 
     def _check_restraint_atoms(self) -> None:
         """Each atom label a restraint holds names one atom of this phase,
-        and each translation picks an image (:func:`_unread_translations`).
+        and each translation picks an image (:func:`unread_translations`).
 
         Checked for every kind at construction, again at an edit
         (:meth:`_check_atom_references`; WP-2121, WP-2140) and where a stage
@@ -3334,7 +3334,8 @@ class Phase(_InheritsDeclaredDefaults):
         alone, so a saved history may hold a tether or anti-bump restraint an
         edit accepted, and ``RefinementTree.load`` says so as
         ``HISTORY_ATOM_REFERENCES_KEPT``.  A translation with no operation was
-        dropped until then too, so a saved one is said the same way (WP-2425).
+        dropped until then too, and a saved one is said as
+        ``HISTORY_RESTRAINT_IMAGE_UNSTATED`` (WP-2425).
         """
         if not self.restraints:
             return
