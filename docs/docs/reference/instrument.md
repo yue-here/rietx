@@ -116,6 +116,8 @@ That is how a beamline's wavelength is calibrated: a standard of certified cell,
 Every other cell in the pattern must then be free, or fixed by you too.
 Nothing an earlier stage refined may be fixed in λ's stage, be it a cell, the zero shift or a width: it was fitted with the starting λ and carries that error.
 A row refined together with λ beside the standard is measured, and a later stage may fix it.
+The esd of λ then leaves that row's uncertainty out, so keep the row free if you quote the esd.
+What an earlier stage refined is remembered within one `fit` call: a row refined in one call and left fixed in the next is not counted.
 Beside anything else that stays put, a plan's stage leaves λ fixed, and `WAVELENGTH_NOT_FREED` names it and the call that decides it.
 A fit with λ set to refine is refused before the first stage if its plan would do that, or would leave λ beside a free cell with no whole cell fixed by you.
 A joint fit lets a cell be where the plan's earlier stages find its phase absent from the data; a single-pattern fit refuses it there too.
@@ -125,6 +127,7 @@ Two kinds of fit refine λ without that condition.
 On one pattern where no cell is free, λ refines against every cell as it stands.
 In a joint fit where another pattern's wavelength is held, λ refines against that one.
 If something beside λ stayed put there that nobody vouches for, `WAVELENGTH_UNDECIDED` names it: the esd of λ does not include that error.
+Beside a standard whose cell you fixed, that can be the other pattern's wavelength, if you did not fix it and it did not refine, or if it was refined beside something undecided and then fixed.
 `WAVELENGTH_CALIBRATION` names every cell λ was measured against, with its value.
 A solve that finds both free refuses, naming the degeneracy:
 
@@ -167,6 +170,7 @@ With a time-of-flight bank in the fit a fixed cell is not enough, and one wavele
 Only line 0's wavelength can refine.
 The ratio between lines of one source is atomic physics: the Kα1/Kα2 pairs come from one column of the NIST tabulation, known to about 20 ppm.
 A secondary line's wavelength is therefore locked, as line 0's weight is.
+It does not follow line 0: while line 0 refines, it keeps the value you gave it, and an error there pulls line 0 with no warning.
 
 On an X-ray source, a λ/2 harmonic can only be a second `EmissionLine` at its own fixed wavelength.
 That wavelength does not follow line 0 as it refines.

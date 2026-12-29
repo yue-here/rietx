@@ -6011,7 +6011,8 @@ ROWS: tuple[Row, ...] = (
                  "settlement of 2026-12-26, under Yue's delegation, adds three parts: a standard "
                  "pins it only where every other cell in the pattern is free or fixed by the "
                  "caller too; a partly fixed cell counts as not fixed; and so does a cell an "
-                 "earlier stage refined."),
+                 "earlier stage refined. The part on rows other than cells came after that "
+                 "date, and the date does not cover it."),
         response="warning",
         responds=("read the wavelength as not calibrated and every cell as measured against the "
                   "value it kept; to calibrate it, free or fix each cell the message names and "
@@ -6024,13 +6025,20 @@ ROWS: tuple[Row, ...] = (
         evidence=("physics: fires where the wavelength refined and, beside a cell the caller "
                   "fixed or another pattern's held wavelength, a cell was neither free nor fixed "
                   "by the caller, or a row was refined by an earlier stage of the fit and fixed "
-                  "(ParameterTable.wavelength_doubts). Both are facts of the settings and the "
-                  "plan, with no threshold, and it changes nothing. Bragg's law passes the error "
-                  "of a cell that stays put into the wavelength, and no esd holds the error of "
-                  "a fixed value. It says the value is unvouched, not wrong. Measured on "
+                  "(ParameterTable.wavelength_doubts); or, beside a cell or a wavelength the "
+                  "caller fixed, another pattern's wavelength stayed put, linked by a free row the "
+                  "two share, that nobody fixed and the fit did not measure "
+                  "(MultiParameterTable._undecided_wavelengths). It changes nothing and adds no "
+                  "threshold of its own. It reads one: a phase the last answer could not see is "
+                  "not asked about, at the significance PHASE_UNCONSTRAINED uses "
+                  "(PHASE_SUPPORT_SIGMA); the rest are facts of the settings and the plan. "
+                  "Bragg's law passes the error of a cell that stays put into the wavelength, and "
+                  "no esd holds the error of a fixed value. It says the value is unvouched, not wrong. Measured on "
                   "synthetic patterns: with Si fixed at the truth, no cell free and CeO2 undecided 500 "
-                  "ppm off, +479 ppm at an esd of 4.8; over 6150 random fits it fired in "
-                  "927, and the wavelength was more than 5 esds wrong in 447 of them")),
+                  "ppm off, +479 ppm at an esd of 4.8; in two patterns with Si fixed and CeO2 free, an "
+                  "undecided wavelength 500 ppm off put the other's +452 ppm off at 7.3; over 6150 "
+                  "random fits it fired in 928, and the wavelength was more than 5 esds wrong in "
+                  "447 of them")),
     Row("XRDML_ATTENUATOR_APPLIED", "code", tier=1, ambiguity=1,
         evidence=('info; fires when a PANalytical beamAttenuationFactors array is not 1 over '
                   'some finite points; the factor is multiplied into y and sigma is '

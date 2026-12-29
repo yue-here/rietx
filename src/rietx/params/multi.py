@@ -3082,9 +3082,9 @@ class MultiParameterTable:
         through nothing else: a standard both hold, its cell fixed, passes no
         error on.  What states a scale is a cell the caller fixed, or a λ.  Beside
         one, a λ left at its starting value is a second standard: with Si fixed
-        at the truth and CeO₂ free, one 500 ppm off gave the other pattern's
-        λ 452 ppm off at an esd of 7, and so did one refined beside it and then
-        fixed.  Where nothing is stated, the held λ is the standard.
+        at the truth and CeO₂ free, one 500 ppm off put the other pattern's λ
+        452 ppm off at an esd of 7, and that λ, fixed next, put the first 404 ppm
+        off.  Where nothing is stated, the held λ is the standard.
         """
         free = [{p for p in table._settled_free | set(own) if self.sharing.is_shared(p)
                  and not (p.startswith("phases.")

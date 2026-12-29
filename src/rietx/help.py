@@ -6704,11 +6704,10 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "You freed the wavelength, and it moved from its declared value by the "
             "amount shown. The shift measures the calibration error of the monochromator "
-            "against what the message names, with its value: each cell you fixed, every "
-            "cell in the pattern where none was free, or the "
-            "cell another histogram's held wavelength pins. An error in a fixed cell goes "
-            "one for one into the wavelength and into every cell refined beside it, and "
-            "no esd includes it. A shift inside its own esd measured "
+            "against what the message names: each cell you fixed, every cell where none "
+            "was free, or the cell another histogram's held wavelength pins. An error in a "
+            "fixed cell goes one for one into the wavelength and every cell refined beside "
+            "it, outside every esd. A shift inside its own esd measured "
             "nothing. A shift beyond the beamline's known drift more likely points at a "
             "modelling error, such as an unmodelled harmonic or a zero shift traded "
             "against the wavelength. Compare it with the calibration history before you "
@@ -6750,13 +6749,11 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "WAVELENGTH_UNDECIDED": HelpEntry(
         title="The wavelength was refined beside an undecided value",
         description=(
-            "Something beside the wavelength stayed put at a value nobody vouches for: a "
-            "cell neither free nor fixed by you, or a parameter an earlier stage refined and "
-            "a later one fixed. The wavelength took on its error, and the esd does not "
-            "include that. The fit still ran, because no cell was free or because another "
-            "pattern's wavelength was held. The value may be right: only you can say. Free "
-            "what the message names in the wavelength's stage, or fix a cell at a value you "
-            "know (`set_values`, then `hold`), and refine again."
+            "Something beside the wavelength stayed put, and nobody vouches for its value: "
+            "a cell, another pattern's wavelength, or a parameter one stage refined and a "
+            "later one fixed. The wavelength took on its error, which the esd leaves out. "
+            "The value may be right. Free what the message names in the "
+            "wavelength's stage, or fix it at a value you know, and refit."
         ),
     ),
     "XRDML_ATTENUATOR_APPLIED": HelpEntry(

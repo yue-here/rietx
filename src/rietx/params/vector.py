@@ -4616,8 +4616,8 @@ class ParameterTable:
         """What a λ that did refine was measured beside and nobody vouches for.
 
         :meth:`wavelength_blocks` said aloud where the fence lets λ refine all
-        the same: with no cell free, or against another pattern's held λ
-        (``beside``).  A cell nobody fixed is in doubt only beside a pin
+        the same: with no cell free, against another pattern's held λ
+        (``beside``), or beside a phase no answer had seen yet.  A cell nobody fixed is in doubt only beside a pin
         somebody did state; alone, it is the standard.  Asked of this answer: a
         phase it sees counts, though the fence let λ refine while it was unseen."""
         rows = self._whole_cells()

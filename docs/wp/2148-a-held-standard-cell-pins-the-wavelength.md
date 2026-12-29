@@ -193,12 +193,26 @@ stage no longer calibrates λ, also where the row had come out right.
   through the bank's constants is gone. λ beside a bank against a standard is left for a later PR.
 - *Where λ refines all the same* (one pattern with no cell free, or a joint fit beside a held λ),
   the new warning `WAVELENGTH_UNDECIDED` names what stayed put (`wavelength_doubts`). It says the value is
-  unvouched, not wrong: over 6150 random fits it fired in 927, and λ was more than 5 esds wrong in 447 of them. A lone cell nobody fixed is
+  unvouched, not wrong: over 6150 random fits it fired in 928, and λ was more than 5 esds wrong in 447 of them. A lone cell nobody fixed is
   the standard there, as settled on 2026-12-26: the `info` finding says that nobody fixed it. Beside a fixed Si
   cell, an undecided CeO₂ cell 500 ppm off gave λ 479 ppm off at an esd of 5, on `main` too.
+- *Another pattern's λ counts too.* In a joint fit beside a fixed standard, a λ that stays put, that nobody
+  fixed and that the fit did not measure is a second standard. With Si fixed at the truth, CeO₂ free and
+  λ1 500 ppm off, λ0 came out 452 ppm off at an esd of 7. Fixed in the next stage, that λ0 put λ1
+  404 ppm off, also at 7. Neither had a finding, and `main` refuses the second plan. The warning now names
+  such a λ (`MultiParameterTable._undecided_wavelengths`). Only patterns that share a free row are asked
+  about: two scans that share nothing but a fixed cell give the same λ to every digit whatever the
+  other's is.
+- *A phase seen late.* λ started 3000 ppm off on narrow lines, so a Ni phase was read as absent and its
+  undecided cell kept nothing fixed. Once λ was right, Ni pulled it 23 ppm at an esd of 2. The warning now
+  reads the last answer alone, and names Ni. The fence is unchanged. On 28 150 random plans no value
+  moved, and 173 more fits carry the warning, 91 of them with a right λ.
 - *`JointRefinement.refit`* starts from the phases the fit could not see, as `Refinement.refit` does, where the
   data, esds, mode, threshold and values are the same. Before, a fit that ran was refused at its refit.
-- *Limits.* The memory across `fit` and `run_stage` calls (#2573). A standard the data do not hold (#1581). λ
+- *Limits.* The memory across `fit` and `run_stage` calls (#2573): a zero shift refined in one `fit` and
+  left there in the next gave λ 75 ppm off at an esd of 6 with no finding, where `main` leaves λ fixed. A row
+  measured with λ and then fixed leaves its uncertainty out of λ's esd. A doublet's second line stays at its
+  starting value while line 0 refines: both lines 500 ppm off gave λ 421 ppm off at 7 with no finding. A standard the data do not hold (#1581). λ
   behind a named variable. Doublets in a joint fit with no cell free, where `main`'s count takes locked Kα2 rows for held
   wavelengths; that λ now carries the warning. A held instrument value that is wrong biases λ, as in any calibration.
 
