@@ -36,6 +36,7 @@ from rietx.gui.imports import UPLOAD_DIR_PREFIX
 from rietx.gui.session import EXPORT_DEFAULTS, RESERVED_ROUTES, GuiError
 from rietx.history.events import read_events
 from rietx.schemas.plan import CLOSING_WINDOW_TOL
+from rietx.viz import theme
 from tests.test_project import _write_xye
 from tests.test_refine_synthetic import perturbed_models, synthesize
 
@@ -327,6 +328,61 @@ def test_app_settings_are_the_persons_and_outlive_the_project(app_settings, tmp_
 
     status, payload = client.post("/api/settings", {"theme": "dark"})
     assert status == 400 and payload["error"]["where"] == ["theme"]
+
+
+def _at_once(calls) -> None:
+    """Every call on its own thread, all let go together; the first failure is raised."""
+    gate = threading.Barrier(len(calls))
+    failed: list[BaseException] = []
+
+    def run(call):
+        gate.wait()
+        try:
+            call()
+        except BaseException as exc:  # noqa: BLE001 - reported on the test's thread
+            failed.append(exc)
+
+    threads = [threading.Thread(target=run, args=(call,)) for call in calls]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(30)
+    if failed:
+        raise failed[0]
+
+
+def test_settings_changed_at_once_are_all_kept(app_settings, monkeypatch):
+    """WP-2378: each change reads the file, merges and writes it, so two that
+    overlapped kept only the later one. ``rietx watch``'s theme button writes the
+    same file, through ``theme.set_theme_choice``."""
+    session, client = app_settings
+    monkeypatch.setenv("RIETX_STATE_DIR", str(session.state_dir))
+    session.state_dir.mkdir()
+    (session.state_dir / "settings.json").write_text('{"other": 1}', encoding="utf-8")
+    for turn in range(5):
+        keys = {f"k{i}": turn for i in range(8)}
+        choice = "dark" if turn % 2 else "light"
+        _at_once([lambda k=k: client.post("/api/settings", {"ui": {k: turn}}) for k in keys]
+                 + [lambda: theme.set_theme_choice(choice)])
+        assert client.get("/api/settings")[1]["ui"] == {**keys, "theme": choice}
+    # what neither writer knows is kept, and no half-written file is left behind
+    stored = json.loads((session.state_dir / "settings.json").read_text(encoding="utf-8"))
+    assert stored["other"] == 1
+    assert not list(session.state_dir.glob("*.tmp"))
+
+
+def test_recent_rows_removed_at_once_all_go(app_settings, tmp_path):
+    """WP-2378: the recent list is changed the same way, so of two rows removed
+    together one came back."""
+    session, client = app_settings
+    session.state_dir.mkdir()
+    for turn in range(5):
+        rows = [{"path": str(tmp_path / f"{turn}-{i}.rex"), "opened_utc": "", "phases": []}
+                for i in range(8)]
+        (session.state_dir / "recent.json").write_text(json.dumps(rows), encoding="utf-8")
+        _at_once([lambda r=r: client.post("/api/recent/remove", {"path": r["path"]})
+                  for r in rows])
+        assert client.get("/api/recent")[1]["recent"] == []
 
 
 def test_app_settings_survive_an_unreadable_store(app_settings):

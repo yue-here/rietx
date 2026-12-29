@@ -95,6 +95,16 @@ width as a split that never closes.
 
 ## Handover log
 
+- **2026-12-29 (correction, after PR #2705)** — The slow suite on `main` had one failure left by that
+  PR, and it is fixed. No fit or number was wrong. `structure_from_cif` now names a phase as its CIF
+  does, and the stored text of `tests/test_acceptance_nac.py::test_nac_termination_view_golden_shape`
+  still held the old name, `1000236`. The view now prints `Sodium calcium aluminium fluoride
+  (2/3/2/14)`, which is the file's `_chemical_name_systematic`. That line is the only one that moved.
+  The fast suite could not see it because the test is marked `slow`. #2705's slow run (52529247515)
+  was still queued when that PR was written up.
+  A comment in `examples/nac_11bm.py`, shown in the manual, gave the old name as its reason and is
+  corrected. Next: nothing.
+
 - **2026-12-29 (PR #2705)** — The example, and any project that holds a series, now opens on the
   Series page with its patterns listed. It took a choice from the workflow menu before. The next
   project without a series brings back the workflow the person was in. This WP closes.
