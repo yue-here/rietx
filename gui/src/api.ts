@@ -9,6 +9,7 @@
  */
 
 import type { OnScreen, Seen } from "./next/agent";
+import { edits, editsProject, leavesProject } from "./next/edits";
 import { refused } from "./next/inuse";
 import { heard, warned } from "./lib/py";
 
@@ -43,7 +44,20 @@ export class ApiError extends Error {
   }
 }
 
-async function call(method: string, path: string, body?: unknown, say = true): Promise<any> {
+/** One request. An edit is on the window's queue until its answer, so ⌘Z
+ *  waits for it (`next/edits.ts`). Leaving the project waits for the queue. */
+function call(method: string, path: string, body?: unknown, say = true): Promise<any> {
+  if (leavesProject(method, path) && !edits.idle) return leave(method, path, body, say);
+  const request = ask(method, path, body, say);
+  return editsProject(method, path, body) ? edits.sent(request) : request;
+}
+
+async function leave(method: string, path: string, body: unknown, say: boolean): Promise<any> {
+  while (!edits.idle) await edits.settled();
+  return ask(method, path, body, say);
+}
+
+async function ask(method: string, path: string, body: unknown, say: boolean): Promise<any> {
   const init: RequestInit = { method, headers: {} };
   if (body !== undefined) {
     (init.headers as Record<string, string>)["Content-Type"] = "application/json";
@@ -67,6 +81,9 @@ async function call(method: string, path: string, body?: unknown, say = true): P
   if (say) setTimeout(() => warned(payload).forEach((line) => heard.warning?.(line)));
   return payload;
 }
+
+/** What the last check of the text document warned. */
+let lastCheck: string[] = [];
 
 /**
  * The upload routes, which are the only ones whose body is not JSON.
@@ -123,6 +140,9 @@ async function arrays(path: string, body?: unknown): Promise<ArrayBuffer> {
  *  parameter the edit removed or redefined (a Chebyshev `c3` under a
  *  P-spline), where a pending edit no longer applies. */
 export interface InstrumentEdit {
+  /** the calls that set what the edit changed of the project's settings: its
+   *  plan, where the geometry changed */
+  calls?: string[];
   node_id: string | null;
   instrument: any;
   released: string[];
@@ -364,9 +384,13 @@ export const api = {
   curves: () => arrays("/api/result/curves"),
   /** The background curve, the observed pattern and the curve's esd at each
    *  fitted channel, packed as the curves are (WP-2129). Writes nothing. */
-  background: (hold: readonly string[] = []) => arrays(hold.length
+  background: (hold: readonly string[] = [], band = true) => {
     // WP-2218: paths held for this answer alone, a person's pending holds
-    ? `/api/background?hold=${encodeURIComponent(hold.join(","))}` : "/api/background"),
+    const query = hold.length ? [`hold=${encodeURIComponent(hold.join(","))}`] : [];
+    // the curve alone, before the compile its band needs (WP-2431)
+    if (!band) query.push("band=0");
+    return arrays(["/api/background", ...(query.length ? [query.join("&")] : [])].join("?"));
+  },
   /** The curves at values nobody has applied, writing nothing (WP-2125): the
    *  fitted channels, the model, its background, each phase, the three
    *  residuals and the ticks, with the Rwp there. */
@@ -434,12 +458,21 @@ export const api = {
     arrays(`/api/history/curves?node=${encodeURIComponent(nodeId)}`),
 
   textdoc: () => call("GET", "/api/textdoc"),
-  putTextdoc: (text: string, baseRevision?: string, validateOnly = false) =>
-    call("PUT", "/api/textdoc", {
+  putTextdoc: async (text: string, baseRevision?: string, validateOnly = false) => {
+    const answer = await call("PUT", "/api/textdoc", {
       text,
       base_revision: baseRevision,
       validate_only: validateOnly,
-    }),
+    }, !validateOnly);
+    // every pause in typing checks the text, so a check says only what the last did not
+    if (validateOnly) {
+      const lines = warned(answer);
+      const fresh = lines.filter((line) => !lastCheck.includes(line));
+      lastCheck = lines;
+      fresh.forEach((line) => heard.warning?.(line));
+    }
+    return answer;
+  },
 
   /** The stored peak list plus the decimated raw pattern — the one payload the
    *  plot can draw before any fit exists (WP-1027). */

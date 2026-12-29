@@ -80,7 +80,9 @@ The shapes on offer depend on the geometry, so a capillary fit is never offered 
 ## Layer 2: what to change
 
 Layer 2 turns the readings into `SuggestedAction` objects.
-Each has a kind, a confidence between 0 and 1, the reasoning, and the parameters it would free.
+Each has a kind, the reasoning, and the parameters it would free.
+The list follows the share of χ² behind each reading, largest first.
+Axial asymmetry comes after the rest, because its evidence has no such share.
 When the evidence fits more than one kind, the action lists the alternatives.
 Most kinds free parameters in a new stage.
 One kind is only ever an alternative, making the background more flexible.
@@ -120,7 +122,7 @@ Each row names the passage that explains the check, and does not repeat it.
 | A broad feature under the peaks belongs to no phase | [Humps](parameters.md#humps) |
 | A peak no phase accounts for | [Layer 0](#layer-0-where-the-misfit-is), and [Monochromator harmonics](../reference/instrument.md#monochromator-harmonics) for a beam that carries λ/n |
 | Low-angle reflections are too strong in a framework with pores | [Disordered content in the pores of a framework](parameters.md#disordered-content-in-the-pores-of-a-framework) |
-| Some reflections are too strong and others too weak, by hkl | [Why parameters correlate](correlations.md#why-parameters-correlate), where preferred orientation and occupancy trade |
+| Some reflections are too strong and others too weak, by hkl | [How to correct for preferred orientation](../guides/preferred_orientation.md), and [Why parameters correlate](correlations.md#why-parameters-correlate), where preferred orientation and occupancy trade |
 | The correlation between two parameters is close to 1 | [What rietx reports](correlations.md#what-rietx-reports) and [What to do about a correlation](correlations.md#what-to-do-about-a-correlation) |
 | A parameter has no esd | [Why a direction the data do not move has no esd](correlations.md#why-a-direction-the-data-do-not-move-has-no-esd) |
 | A parameter ended on its bound | [Parameters on a bound](correlations.md#parameters-on-a-bound) and [How to quote a parameter that ended on its bound](../guides/interval.md) |

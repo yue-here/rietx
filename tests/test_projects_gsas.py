@@ -370,19 +370,46 @@ def test_a_half_stated_two_theta_range_is_none_rather_than_half(tmp_path):
     assert histogram.two_theta_range is None
 
 
-def test_an_unnamed_profile_function_is_refused_rather_than_read_positionally(tmp_path):
+def test_an_unnamed_profile_function_leaves_its_coefficients_unnamed(tmp_path):
     """Function 4's coefficient list is "14 to 27 … S400, etc." in the manual.
 
     Reading it under function 2's names would put ``LX`` on a coefficient that
-    is ``ptec``, which is a plausible wrong width rather than an error.
+    is ``ptec``, which is a plausible wrong width rather than an error.  So the
+    numbers stand under their positions with no unit, and the read says so.
     """
     path = _exp(tmp_path, "fn4.EXP", *_MINIMAL,
                 _card(" EXPR  HTYP1", "  PXC"),
                 _card("HST  1 ICONS", "  1.540500  1.544300       0.0         0       0.5    0"),
                 _card("HAP1 1PRCF  ", "    4   14   0.01000    0NNNNNNNNNNNNNN"),
-                _card("HAP1 1PRCF 1", "   0.200000E+01   0.000000E+00   0.000000E+00   0.000000E+00"))
-    with pytest.raises(GsasExpError, match="profile function 4"):
-        read_gsas_exp(path)
+                *[_card(f"HAP1 1PRCF {k}", "   0.200000E+01" + "   0.000000E+00" * 3)
+                  for k in range(1, 5)])
+    diagnostics: list = []
+    model = read_gsas_exp(path, diagnostics=diagnostics)
+    terms = model.profile().terms
+    assert [t.name for t in terms] == [f"#{k}" for k in range(1, 15)]
+    assert terms[0].value == 2.0 and terms[0].degrees is None
+    assert "LX" not in model.profile().by_name()
+    assert any("profile function 4" in d.message for d in diagnostics)
+
+
+def test_a_default_set_the_phase_did_not_use_refuses_nothing(tmp_path):
+    """GSAS's own laboratory instrument file carries sets of functions 2, 3 and
+    4 and every ``.EXP`` made from it copies all three.  The phase used function
+    2, so the third is a set this read names no coefficient of."""
+    path = _exp(tmp_path, "sets.EXP", *_MINIMAL,
+                _card(" EXPR  HTYP1", "  PXC"),
+                _card("HST  1 ICONS", "  1.540500  1.544300       0.0         0       0.5    0"),
+                _card("HST  1PRCF1 ", "    4    2   0.00100"),
+                _card("HST  1PRCF11", "   0.200000E+01  -0.200000E+01"),
+                _card("HAP1 1PRCF  ", "    2    6   0.01000    0NNNNNN"),
+                _card("HAP1 1PRCF 1", "   0.200000E+01" + "   0.000000E+00" * 3),
+                _card("HAP1 1PRCF 2", "   0.000000E+00" * 2))
+    diagnostics: list = []
+    model = read_gsas_exp(path, diagnostics=diagnostics)
+    (default,) = model.histogram(1).default_profiles
+    assert [(t.name, t.value) for t in default.terms] == [("#1", 2.0), ("#2", -2.0)]
+    assert model.profile().by_name()["GU"].value == 2.0
+    assert not any("profile function" in d.message for d in diagnostics)
 
 
 def test_the_named_functions_all_have_a_unit_for_every_coefficient():
@@ -1051,7 +1078,18 @@ def test_a_character_latin_1_cannot_spell_is_refused():
     ``UnicodeEncodeError`` names a byte offset into the finished file."""
     structure = _hexagonal()
     structure.phases[0].name = "α-quartz"
-    with pytest.raises(ValueError, match="latin-1 cannot spell"):
+    with pytest.raises(ValueError, match=r"latin-1 cannot spell[\s\S]*Set phases\.0\.name"):
+        from_structure(structure)
+
+
+def test_a_phase_name_longer_than_a_card_is_refused_with_the_fix():
+    """``from_cif`` takes a name from the file's chemical-name items (WP-2432),
+    and a systematic name can be longer than a card."""
+    structure = _hexagonal()
+    structure.phases[0].name = "x" * 66
+    from_structure(structure)
+    structure.phases[0].name = "x" * 67
+    with pytest.raises(ValueError, match=r"Set phases\.0\.name to a name of at most 66"):
         from_structure(structure)
 
 

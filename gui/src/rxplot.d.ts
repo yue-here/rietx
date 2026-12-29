@@ -10,6 +10,9 @@ declare module "rxplot" {
     arrays: Record<string, Float64Array | Int32Array>;
   }
 
+  /** The least px of a drag that zooms an axis, and the travel under which a press is a click. */
+  export const UNI: number;
+  export const CLICK: number;
   export function unpack(buffer: ArrayBuffer): Curves;
   export function lower(xs: ArrayLike<number>, v: number): number;
   export function chi2Base(cum: ArrayLike<number>, xs: ArrayLike<number>, lo: number): number;

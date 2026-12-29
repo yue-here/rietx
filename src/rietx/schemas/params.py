@@ -133,6 +133,54 @@ class TieSpec(Base):
 class ParameterRow(Base):
     """One row of the parameter table, mirroring ``params.vector.Entry``.
 
+    Attributes
+    ----------
+    path
+        The parameter's name, such as ``phases.0.cell.a``. Every method that takes a
+        path takes this one.
+    value
+        The value now, in the parameter's own unit.
+    vary
+        Your setting: ``True`` refines it in every fit, ``False`` fixes it, and
+        ``None`` leaves it to the plan.
+    lo, hi
+        The lowest and highest value a fit may give it. Infinite where there is no
+        limit.
+    tie
+        What the value follows, from the symmetry or from a tie you declared.
+        ``None`` for a value of its own.
+    locked
+        ``True`` where the structure fixes the value, such as a 90° angle. No call
+        can free it.
+    held
+        ``True`` where ``vary=False`` fixes the value, or where it holds a polar
+        structure's origin.
+    free
+        ``True`` where the parameter would refine if a fit ran now. A plan's stages
+        change it.
+    esd
+        The esd from the last fit. ``None`` where that fit measured none, and before
+        any fit.
+    mode_fixed
+        ``True`` where a Le Bail or Pawley fit fixes the row, as it does an atom or
+        a scale.
+    needs_held_cell
+        ``True`` for a wavelength that cannot refine while the cell is free, because
+        the pattern measures only their ratio. Hold the cell first.
+    body
+        The rigid body whose motion sets this row. ``None`` where no body does.
+    origin_axis
+        The polar direction along which this row fixes the origin, as three whole
+        numbers. ``None`` on every other row.
+    carried_by
+        On the cell of a phase with a ``parent_cell``, the paths to refine instead
+        of this row. ``()`` means nothing moves it, and ``None`` is any other row.
+    help_key
+        The name of the parameter's family in :mod:`rietx.help`, which describes it.
+        ``None`` where there is no entry.
+
+    Notes
+    -----
     ``.value``/``.esd`` are the numbers; the whole table, held rows included,
     comes from ``Refinement.parameters()``, never from re-deriving one here.
 

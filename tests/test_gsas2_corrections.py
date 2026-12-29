@@ -6,7 +6,9 @@ says that a number carried from a ``.gpx`` means here what it meant there, which
 is agreement between two codes and not a validation (Design Rule 2).
 """
 
+import dataclasses
 import json
+import math
 from functools import lru_cache
 from pathlib import Path
 
@@ -16,7 +18,7 @@ import pytest
 from rietx.crystallography.lattice import reciprocal_metric_tensor
 from rietx.crystallography.stephens import monomial_matrix, strain_width_deg
 from rietx.crystallography.symmetry import get_spacegroup, rotation_matrices
-from rietx.io.projects.gsas2 import read_gsas2_gpx, to_structure
+from rietx.io.projects.gsas2 import _read_tree, read_gsas2_gpx, to_structure
 from rietx.model.absorption import cylinder_absorption
 from rietx.model.corrections import surface_roughness_suortti
 from rietx.model.extinction import sabine_extinction
@@ -48,6 +50,7 @@ def _strain(coefficients, mix: float = 1.0) -> list:
 
 
 def _build(tmp_path, symbol, cell, pairs: list[dict], *, kinds=("PXC",) * 9,
+           waves=(1.5406,) * 9,
            geometry="Bragg-Brentano", sample=None, **general):
     """The structure of a one-phase project, and what the reader said of it."""
     tree = _minimal_project(SGData={"SpGrp": symbol}, Cell=[False, *cell, 100.0], **general)
@@ -58,7 +61,7 @@ def _build(tmp_path, symbol, cell, pairs: list[dict], *, kinds=("PXC",) * 9,
         tree.append([
             [name, [{"hId": i, "ranId": i}, None]],
             ["Instrument Parameters", [{"Type": [kinds[i], kinds[i], 0],
-                                        "Lam": [1.5406, 1.5406, 0]}, {}]],
+                                        "Lam": [waves[i], waves[i], 0]}, {}]],
             ["Sample Parameters", {"Type": geometry, **(sample or {})}]])
     notes: list = []
     structure = to_structure(read_gsas2_gpx(_write_gpx(tmp_path / "c.gpx", tree)),
@@ -194,6 +197,73 @@ def test_a_specimen_correction_is_named_only_where_gsas2_applied_it(
         "Absorption": [0.4, False], "SurfRoughA": [0.3, False], "SurfRoughB": [0.2, False]})
     said = _said(notes)
     assert all(w in said for w in named) and not any(w in said for w in unnamed)
+
+
+def _iso(value: float, mix: float = 1.0) -> list:
+    return ["isotropic", [value, 1.0, mix], [False] * 3, [0, 0, 1], [], []]
+
+
+def test_a_carried_size_and_strain_are_the_width_gsas2_stored():
+    """The Lorentzian width of each stored reflection of the shipped PbSO4
+    project's X-ray histogram: the instrument's X and Y, and the sample's own.
+    The neutron histogram states another size, so it is set aside here."""
+    path = Path(__file__).parent / "data" / "gsas2_pbso4.gpx"
+    model = read_gsas2_gpx(path)
+    hist = model.histograms[1]
+    alone = dataclasses.replace(model, hap={
+        k: v for k, v in model.hap.items() if k[1] == hist.name})
+    phase = to_structure(alone).phases[0]
+    terms = {t.name: t.value for t in hist.terms}
+    item = next(i for i in _read_tree(path) if i[0][0] == hist.name)
+    rows = np.asarray(dict((c[0], c[1]) for c in item[1:])["Reflection Lists"]
+                      ["PBSO4"]["RefList"], float)
+    theta = np.arcsin(terms["Lam1"] / 2.0 / rows[:, 4])
+    width = ((terms["X"] / 100 + phase.lor_size.value) / np.cos(theta)
+             + (terms["Y"] / 100 + phase.lor_strain.value) * np.tan(theta))
+    np.testing.assert_allclose(100 * width, rows[:, 7], rtol=1e-3)
+    assert terms["X"] == terms["Y"] == 0.0      # so the sample is all of it
+
+
+def test_an_isotropic_size_and_strain_go_on_the_phase(tmp_path):
+    pair = {"Size": _iso(0.25), "Mustrain": _iso(800.0)}
+    phase, notes = _build(tmp_path, *CUBIC, [pair, pair])
+    # Scherrer with K = 1 at 1.5406 A for 0.25 um, and 8e-4 of tan(theta)
+    assert phase.lor_size.value == pytest.approx(math.degrees(1.5406 / 2500), rel=1e-12)
+    assert phase.lor_strain.value == pytest.approx(math.degrees(8e-4), rel=1e-12)
+    assert phase.lor_size.vary is None and phase.lor_strain.vary is None
+    assert "isotropic" not in _said(notes)
+
+
+@pytest.mark.parametrize("pairs, path, why", [
+    ([{"Size": _iso(0.25)}, {"Size": _iso(1.0)}], "lor_size", "state different"),
+    ([{"Size": _iso(0.25)}, {}], "lor_size", "state different"),
+    ([{"Size": _iso(-0.25)}], "lor_size", "a positive number"),
+    ([{"Mustrain": _iso(800.0, 0.4)}], "lor_strain", "share is 0.4"),
+])
+def test_a_size_or_strain_no_one_number_states_is_named(tmp_path, pairs, path, why):
+    """With its width in degrees, so it can be typed in for one pattern."""
+    phase, notes = _build(tmp_path, *CUBIC, pairs)
+    assert getattr(phase, path).value == 0.0
+    assert why in _said(notes) and f"which is {path} " in _said(notes)
+    assert f"phases.0.{path}" in [w for d in notes for w in d.where]
+
+
+def test_a_time_of_flight_size_and_strain_are_named(tmp_path):
+    pair = {"Size": _iso(0.25), "Mustrain": _iso(800.0)}
+    phase, notes = _build(tmp_path, *CUBIC, [pair, pair], kinds=("PXC", "PNT"))
+    assert phase.lor_strain.value == pytest.approx(math.degrees(8e-4), rel=1e-12)
+    assert "histogram 'PWDR 1.xye'" in _said(notes) and "'PWDR 0.xye'" not in _said(notes)
+    for words in ("size of 0.25 µm", "microstrain of 800 ×10⁻⁶"):
+        assert f"{words} (not carried: rietx has no width in degrees for a " \
+               "histogram of type PNT)" in _said(notes)
+
+
+def test_one_size_at_two_wavelengths_is_named_as_that(tmp_path):
+    pair = {"Size": _iso(0.25), "Mustrain": _iso(800.0)}
+    phase, notes = _build(tmp_path, *CUBIC, [pair, pair], waves=(1.5406, 0.7))
+    assert phase.lor_size.value == 0.0 and phase.lor_strain.value > 0.0
+    assert "one size is another width at each wavelength" in _said(notes)
+    assert "state different" not in _said(notes)
 
 
 # ------------------------------------------------------------------- not carried

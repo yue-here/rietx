@@ -1,6 +1,6 @@
 # WP-2369 — The geometry-picked plan after its first cut: joint fits, importers and the open questions
 
-Milestone: generality · Status: 🔄 2026-12-26 — items 4, 5, 7 and K = 0.99 are closed and item 2 is down to one question for the maintainer; a joint fit of mixed geometries routes each pattern's position correction, issue #1555 is settled, and item 8 is ruled and built (2026-12-26); 2026-12-22 — a joint fit records `instrument_at_defaults` per pattern (PR #2258), and a value moved through a tie is no longer listed there (PR #2267); 2026-12-24 — items 3, 9 and 10 closed; left: the rulings on the recipe reader's geometry and on the import form's anode
+Milestone: generality · Status: 🔄 2026-12-28 — the import form offers a capillary an X-ray tube, under `Radiation`, commonest first (PR #2678), and both windows write a tube as `Cu Kα1/Kα2` (PR #2692). Items 3, 4, 5, 7, 9 and 10, item 8, K = 0.99 and issue #1555 are closed; left: the recipe reader's geometry (item 2), the landing page's figure, and the approval of `SPECIMEN_DISPLACEMENT_HELD`
 Track: The audits
 Depends on: —
 Priority: P2 2026-12-13 — the leftovers of a P2 WP (2015): a joint fit of Bragg-Brentano histograms on the default plan still holds the specimen displacement and nothing says so, on a path few fits run; three items wait on a ruling
@@ -116,7 +116,8 @@ WP-2015's `### Inherited`, which the close consumed. None was ruled here.
       `SPECIMEN_DISPLACEMENT_HELD`, which waits on the maintainer's approval (2026-12-25, fourth entry).
 - [x] Items 4, 5 and 7 and the K = 0.99 case: each built, ruled, or recorded as declined with
       its reason (2026-12-25, the third entry).
-- [ ] The import form's anode for a capillary, if the maintainer wants it (waits on a look).
+- [x] The import form's anode for a capillary, ruled by Yue 2026-12-28 (seventh and eighth entries, PR #2678).
+- [x] New project writes its tubes as the Instrument window does, ruled by Yue 2026-12-28 (ninth entry, PR #2692).
 - [ ] Tests + obs/calc/diff PNGs to `tests/output/`.
 - [x] Skill: the `lab_bragg_brentano` clause (#1555) and the `RECIPE_VALUE_DEFAULTED` row. The
       GUI plan and `TopasModel.geometry` need none: neither is a call an agent makes to fit.
@@ -137,6 +138,75 @@ WP-2015's `### Inherited`, which the close consumed. None was ruled here.
 - McCusker, L. B. et al. (1999). J. Appl. Cryst. 32, 36-50, § 5 and p. 41.
 
 ## Handover log
+
+- **2026-12-28 (ninth entry)** — New project writes a tube's lines in full, by a ghostshift runner. PR #2692.
+  Its `Radiation` list reads `Cu Kα1/Kα2 (1.54059, 1.54443 Å)` and `Cu Kα1 (1.54059 Å)`, as the Instrument window's does. It read `CuKa` and
+  `CuKa1` before.
+  - *Ruled by Yue 2026-12-28*, on the eighth entry's open question, with the lean to the Instrument window's form: "go with your lean".
+  - *Done.* The list calls `gui/src/lib/wizard.ts:anodeLabel`, which the Instrument window already used. The option's value, the API,
+    `capabilities()`, saved projects, the order and `Custom wavelength` stay.
+  - *Siblings changed.* Two more texts the GUI shows printed `CuKa` alone. The help box on `Radiation` (`rietx.help`, so the manual's
+    settings page too) gives the written name first and then the Python one. The suggestion of
+    `POLARIZATION_DEFAULT_CONTRADICTED` says `Cu Kα1/Kα2, in Python radiation='CuKa'`.
+  - *Left.* The refusal of an unknown anode lists the Python names, and no form can send one. The macros a TOPAS file names, such as
+    `CuKa5`, are the file's words. Code in the Console and the manual is Python.
+  - *Checked*, on Windows 11, Python 3.12. Vitest 1394 passed and svelte-check is clean. The help, manual, docs, GUI server and
+    neighbouring test files: 1041 passed, 1 skipped. Both forms' open lists were looked at in Chromium, driven by real clicks. `/code-review high`
+    found nothing. With PR #2688's branch merged in, the five browser test files that open New project: 42 passed. CI's lint steps
+    pass, Vale included. The slow suite was not run: only screen text and one suggestion string changed.
+  - *Next.* The merge. Then the recipe reader's geometry (item 2), the landing page's figure and `SPECIMEN_DISPLACEMENT_HELD`,
+    each waiting on Yue.
+
+- **2026-12-28 (eighth entry)** — The row is `Radiation` and its list opens with Cu, by a ghostshift runner. PR #2678 again,
+  after Yue saw the seventh entry's pictures.
+  - *Ruled by Yue 2026-12-28.* "It should be radiation. More common options (Cu, custom, then Mo. I'm hazier on the frequency of
+    later ones) should be easier to find, or defaults."
+  - *Done.* `Anode` reads `Radiation` on the three New project forms, in the Instrument window, in `rietx.help` (so in the manual's
+    generated settings page too) and in the GUI quickstart. Names in the code, API arguments and "anode" for the metal target stay.
+    `gui/src/lib/wizard.ts:radiationChoices` holds the order and both windows read it. `capabilities()` still lists by name.
+  - *The order.* Cu, `Custom wavelength` where the list offers it, Mo, Co, Ag, Cr, Fe, each Kα1/Kα2 before Kα1 alone. An anode the
+    order does not know goes last, with a test. Cu, custom and Mo are the ruling. The rest is the shift lead's order, and a count
+    agrees with it. Of the 5329 entries the Crystallography Open Database marks `powder diffraction`
+    (`sql.crystallography.net`, table `data`, read 2026-12-28), the stated wavelength is Cu's in 2083, Mo's in 97, Co's in 54,
+    Ag's in 2, Cr's in 2 and Fe's in none. A further 1309 state no wavelength and 1782 state another. Two entries each cannot
+    rank Ag against Cr, and published structures under-count Co, Cr and Fe tubes used for phase analysis.
+  - *Starting choices, settled by the shift lead.* They stay: Cu Kα1/Kα2 on a flat plate, `Custom wavelength` on the capillary. A
+    capillary form that started on Cu would give synchrotron data a wrong wavelength without a word, while an empty box asks.
+    A tube or wavelength in the file's header still wins.
+  - *Also.* The Instrument window's `Custom wavelength` was a disabled entry, white on pale grey once the list was open. It is
+    listed only while it is the answer, so it is now an ordinary entry. Four tests that write a committed fixture wrote CRLF
+    on Windows, and this PR had committed one such file. They write LF now.
+  - *Open, for Yue.* New project spells its tubes `CuKa`, and the Instrument window `Cu Kα1/Kα2`. Both predate this WP. On the page.
+  - *Next.* Yue's second look (https://github.com/yue-here/rietx-review/blob/60ff5b7616b0b18ed04e28e436683f8d155587ac/2369/README.md), then the merge.
+
+- **2026-12-28 (seventh entry)** — The New project window offers an X-ray tube for a capillary, by a ghostshift runner.
+  PR #2678, not to be merged before Yue has seen its pictures.
+  A person with a laboratory capillary now picks the tube, and the project has both Kα lines and an unpolarised beam. Before,
+  they could type one wavelength only, and got a synchrotron's polarisation. A synchrotron user gets the same project as before.
+  - *Ruled by Yue 2026-12-28.* The form gets the anode list with the single wavelength kept as one entry: "Yes to the fact that a
+    custom wave length should be allowed. I don't think typed wavelength is the right wording though. Something like custom
+    wavelength or user wavelength." The shift lead settled the entry as `Custom wavelength`, the last of the list and its
+    starting choice.
+  - *Done.* An anode replaces the wavelength box. `Instrument.debye_scherrer(radiation=)` supplies the lines and K = 0.5, and the
+    form states neither number. The Instrument dialog's `Other` entry, `rietx.help` and the `instrument_calibrate` plan's text now
+    say "custom wavelength" too. The reference docstrings and `_audit.py` still say "typed", since no window draws them.
+  - *A header that names Cu* behaves as on the flat plates. With no mount stated it opens on Bragg-Brentano, and choosing the
+    capillary shows Cu there. An `.xrdml` that says `Capillary` opens on the capillary.
+  - *Settled by Claude, each picked the same by a blind check (`decision-check`).* (1) That `Capillary` file opens on the capillary, as
+    `Transmission` opens on transmission. (2) An anode the person picked on a flat plate does not carry to the capillary, which
+    starts at `Custom wavelength` as ruled. This one is a lean. Where the header named the anode, a change the person made to it on
+    the plate carries too. (3) A monochromator such a file states fills the `Polarization` box through
+    `mosaic_crystal_polarization`, 0.5555 for graphite at Cu Kα. Choosing another source clears it. (4) The one wording everywhere.
+  - *Measured.* On synthetic LaB6 the form's Cu project has the instrument the Python call builds, field for field, and a
+    `mccusker_default` fit from each gives the same Rwp to the last digit. With a custom 0.4139 Å, main and this
+    branch write the same project except for its creation times.
+  - *Review.* `/code-review high --fix` found that the capillary proposal dropped the monochromator. Fixed, with a test. No heuristic
+    was added, so the generality judge was not called.
+  - *Not done.* The form has no Kα2/Kα1 ratio box for a capillary, and none was asked for. The build's output is left out of the
+    commits, since `GUI_DIST_PUBLISH` is on. The slow suite was not run.
+  - *Next.* Yue's look at the pictures
+    (https://github.com/yue-here/rietx-review/blob/fb5176da1f37e2fedfcacbe92ddf5d753df75de5/2369/README.md), then the merge. After that
+    the recipe reader's geometry (item 2), the landing page's figure and `SPECIMEN_DISPLACEMENT_HELD`, each waiting on Yue.
 
 - **2026-12-26 (sixth entry)** — item 8 is ruled and landed, by a ghostshift runner on `yue-answers-1226`. No PR.
   - *The ruling.* Yue, 2026-12-26: "yes", to "On a laboratory flat plate, should every plan refine the specimen

@@ -87,7 +87,7 @@ Its capillary offsets can refine only once you give the goniometer radius.
 `None` means undeclared, and the screen runs.
 `"monochromator"` skips both searches.
 `"filter"` and `"mirror"` are recorded and change nothing, because the screen still finds an injected leak at 2 % of Kα behind either.
-The screen reads the field where it is handed the source: `pick_peaks`, `diagnose(source=)` and `auto_background(source=)`.
+The screen reads the field where it is handed the source: `pick_peaks` and `diagnose(source=)`.
 The GUI's import wizard fills `kbeta` from the file's header.
 A monochromator after the sample gives `"monochromator"`, otherwise a filter gives `"filter"` and a mirror `"mirror"`.
 A file that lists a monochromator before the sample stays `None`.
@@ -114,10 +114,18 @@ Bragg's law {eq}`pos-bragg` fixes only the product of λ with the reciprocal cel
 With one phase's whole cell fixed by you (`vary=False`, or `Refinement.hold`), λ refines on one pattern beside the other phases' free cells.
 That is how a beamline's wavelength is calibrated: a standard of certified cell, such as NIST SRM 640c silicon, holds the scale the cell would otherwise trade against λ.
 Every other cell in the pattern must then be free, or fixed by you too.
-A cell nobody fixed, or one an earlier stage refined and a later one fixed, stays put at a value that may be wrong, and λ would take on its error.
-Beside such a cell a plan's stage leaves λ fixed, and `WAVELENGTH_NOT_FREED` names the cell and the call that decides it.
-`WAVELENGTH_CALIBRATION` names every fixed cell λ was measured against, with its value.
-A fit with λ set to refine is refused before the first stage if its plan would leave λ beside such a cell, or beside a free cell with no whole cell fixed by you.
+Nothing an earlier stage refined may be fixed in λ's stage, be it a cell, the zero shift or a width: it was fitted with the starting λ and carries that error.
+A row refined together with λ beside the standard is measured, and a later stage may fix it.
+Beside anything else that stays put, a plan's stage leaves λ fixed, and `WAVELENGTH_NOT_FREED` names it and the call that decides it.
+A fit with λ set to refine is refused before the first stage if its plan would do that, or would leave λ beside a free cell with no whole cell fixed by you.
+A joint fit lets a cell be where the plan's earlier stages find its phase absent from the data; a single-pattern fit refuses it there too.
+In a joint fit all of this holds for every pattern linked to λ's by a shared cell.
+
+Two kinds of fit refine λ without that condition.
+On one pattern where no cell is free, λ refines against every cell as it stands.
+In a joint fit where another pattern's wavelength is held, λ refines against that one.
+If something beside λ stayed put there that nobody vouches for, `WAVELENGTH_UNDECIDED` names it: the esd of λ does not include that error.
+`WAVELENGTH_CALIBRATION` names every cell λ was measured against, with its value.
 A solve that finds both free refuses, naming the degeneracy:
 
 ```python
@@ -150,8 +158,10 @@ An instrument built from an anode name has a fixed λ, and a plan of your own th
 To refine it anyway, free it first with `Refinement.set_vary("instrument.source.lines.0.wavelength", None)`.
 
 Patterns of one specimen fitted together share one cell, and that breaks the degeneracy too.
-Hold one wavelength and free at most N − 1 of N, holding the wavelength of the pattern that determines the cell best.
-A free wavelength also needs its pattern's cell shared with a pattern whose wavelength is held.
+With no cell fixed by you, hold one wavelength and free at most N − 1 of N, holding the wavelength of the pattern that determines the cell best.
+Each free wavelength then needs its pattern's cell shared with a pattern whose wavelength is held.
+Beside a standard whose cell you fixed, every wavelength can refine, on the condition above.
+With a time-of-flight bank in the fit a fixed cell is not enough, and one wavelength must be held: calibrate λ on the scans without the bank first.
 [How to fit several patterns of one specimen together](../guides/joint.md) shows the procedure.
 
 Only line 0's wavelength can refine.

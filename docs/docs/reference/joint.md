@@ -261,21 +261,18 @@ Several patterns of one specimen share one cell, and that breaks the degeneracy 
 Holding one wavelength pins the cell's scale.
 The remaining N − 1 are then over-determined by the shared cell and measurable, each against the same lattice.
 Holding all of them forces every monochromator's calibration error into the shared cell, and freeing all of them puts the flat direction back.
-A phase whose whole cell you fixed (`vary=False`) pins it too, so a standard in the mixture lets every wavelength refine, if every other cell is free or fixed by you too.
-Patterns sharing a cell you did not fix need one such pin between them.
-
-With the default shared cell, that is "exactly one held, at most N − 1 free".
-Without sharing, the single-pattern degeneracy is back, so that is refused too.
-Each refusal names its cause and states the count: "2 of 2 wavelengths are free; hold one".
+A phase whose whole cell you fixed (`vary=False`) pins it too, so a standard in the mixture lets every wavelength refine, if [nothing undecided stays put](instrument.md#wavelength-refinement) and no pattern is a time-of-flight bank.
+Without sharing, each pattern is back in the single-pattern degeneracy, and its λ refines only beside a fixed standard of its own.
+Each refusal names its cause, for instance "2 of 2 wavelengths are free; hold one".
 
 Hold the wavelength of the pattern that determines the cell.
 On a synchrotron-plus-neutron pair that is the synchrotron.
 Its wavelength calibration is the better known, and its angular resolution makes its cell the better determined.
 What the neutron data supplies is the structural content, meaning oxygen positions, site occupancies and displacement parameters, through scattering-length contrast X-rays do not have.
-The neutron wavelengths then refine against a cell the X-ray pattern has pinned, which is the only way their monochromator calibrations can be measured with the cell free.
+The neutron wavelengths then refine against the shared cell, whose scale the held X-ray wavelength sets.
 
 A wavelength is per-pattern under the default sharing rule, so a scoped glob frees it.
-The bare path would free every pattern's copy and be refused:
+With no cell fixed, the bare path would free every pattern's copy and be refused:
 
 <!-- api-doc: no-exec — it refines the reader's own pair of patterns -->
 ```python
@@ -472,12 +469,13 @@ Its two sibling checks, `PATTERN_UNDERSAMPLED` and `PATTERN_DEAD_CHANNELS`, are 
 ## Rigid bodies
 
 A rigid body refines in a joint fit as it does in a single fit ([Rigid bodies](../theory/parameterisation.md#rigid-bodies)).
-Its origin, rotation and torsions are shared by default, so every pattern's table holds the same body.
+Its origin, rotation and torsions are shared by default.
+One declared per pattern gives each pattern its own atom rows.
 `hold` and `tie_equal` take a body's DOFs, and `RIGID_BODY_PARTIAL_TURN` refuses a turn freed in some of its directions only.
 `RIGID_BODY_SHARED_TURN` refuses a turn shared across bodies in a form a commit cannot carry.
 Two body verbs of a single fit are absent.
 `check_rigid_bodies` refits each body against a released arm held near its template by bond and angle restraints ([Rigid bodies against the data](comparison.md#rigid-bodies-against-the-data)), and that refit is not built on the joint solve, though soft restraints do reach a joint fit.
-`geometry` would carry the joint covariance through one pattern's table, which is not built, and a joint result has no bonding table.
+`geometry` would carry the joint covariance through one pattern's table, and a joint result has no bonding table.
 Each raises `NotImplementedError` before any work.
 For either, fit one pattern with `rx.Refinement(joint.fitted_structures[h], joint.fitted_instruments[h])` and call the verb there.
 

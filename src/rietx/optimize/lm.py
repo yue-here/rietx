@@ -232,7 +232,11 @@ _ON_FACE = 1e-9
 #: ``|T|·|θ| + |c|``.  A crossing that small is the rounding of the row's
 #: evaluation, as when a row coincides with a box face the step lands on
 #: (W's floor and the Γ_G² row at U = V = 0).  Anything larger takes the exact
-#: constrained step.  Seven decades under the guards' own tolerance
+#: constrained step.  A step onto a limit far smaller than where it starts
+#: rounds in the start's digits, not the limit's, so it can read as larger:
+#: the constrained solve then repeats the box's step and the count goes up by
+#: one, which says nothing of the answer (:attr:`LMOutcome.blocks_on_face`).
+#: Seven decades under the guards' own tolerance
 #: (``strategy.staged.STEPHENS_CONE_TOL``, ``RESOLUTION_CONE_TOL``, 1e-9).
 #: ``params.vector.landed`` reads it too: a tied value a solve leaves this
 #: little past its bound is stored on the bound.
@@ -537,13 +541,22 @@ class LMOutcome:
     n_bound_hits: int = 0
     #: trial steps a linear-inequality row shaped: the box-only step crossed a
     #: row, and the constrained step replaced it (WP-1938 D8).  The name is
-    #: from before D8, when such a step was truncated instead.
+    #: from before D8, when such a step was truncated instead.  A rejected
+    #: trial counts too, so this is the search's record and never the
+    #: answer's: :attr:`blocks_on_face` says where the answer sits.
     n_truncated: int = 0
     #: ``n_truncated`` by the :attr:`LinearInequality.label` of each block the
     #: box-only step crossed, so a step crossing two blocks counts once in each
     #: (WP-1938 D7: the Stephens cone and the Γ_G² floor, and a diagnostic
     #: names which pressed)
     truncated_by: dict[str, int] = field(default_factory=dict)
+    #: the labels of the blocks with a row the returned point sits on the face
+    #: of (:func:`_rows_on_face`), whether or not a step crossed it.  A block
+    #: in :attr:`truncated_by` and not here pressed on the way and let go
+    #: (WP-2018).  Weaker than :attr:`active_rows`, which asks for a positive
+    #: multiplier: two rows that coincide share one load, and either can be
+    #: given all of it.
+    blocks_on_face: frozenset[str] = frozenset()
     #: inner iterations burned on a point where the linearised model promised
     #: descent the true objective did not deliver (a corner, not a minimum)
     n_stalled: int = 0
@@ -1002,6 +1015,7 @@ def minimize(residual: Callable[[np.ndarray], np.ndarray],
                      n_outer=n_outer, status=status, lambda_final=lam,
                      n_bound_hits=n_bound_hits, n_truncated=n_truncated,
                      truncated_by=truncated_by,
+                     blocks_on_face=frozenset(_rows_on_face(ineqs, x)[0]),
                      n_stalled=n_stalled, termination=termination,
                      active_mask=active, gauss_newton_shift=gauss_newton_shift,
                      gauss_newton_step=gauss_newton_step,

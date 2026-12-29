@@ -340,12 +340,13 @@ wavelength is held, and at most $N-1$ are free.
 A known cell breaks the family in the same way. In a mixture every phase's
 reciprocal lattice scales with the same $s$, so one phase whose cell the caller
 fixed, a certified standard, fixes $s$ for the pattern, and $\lambda$ refines
-beside the other phases' cells, each free or fixed by the caller too. A relative error in that fixed cell passes
+beside the other phases' cells, each free or fixed by the caller too. Any other
+row that stays put must not be one this fit refined under another $\lambda$. A relative error in that fixed cell passes
 unchanged into $\lambda$ and into every cell refined beside it. Across histograms
 a shared cell that the caller did not fix carries $s$ from each histogram to every
 other sharing it, so a histogram's $\lambda$ may be free when the set it is linked
-to contains a held wavelength, or a cell the caller fixed with every other cell
-free or fixed by the caller too.
+to contains a held wavelength, or a cell the caller fixed with nothing undecided
+beside it and no time-of-flight bank in the fit.
 
 {source}`rietx.params.vector.wavelength_pins`
 

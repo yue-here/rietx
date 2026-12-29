@@ -22,6 +22,7 @@ All quantities are 1/σ²-weighted; both Δ and Δ/σ views are reported.
 from __future__ import annotations
 
 import warnings
+from collections.abc import Callable
 
 import numpy as np
 from scipy.signal import find_peaks, peak_prominences, peak_widths
@@ -280,7 +281,8 @@ def _flank_evidence(rows: list[int], tt: np.ndarray, y_obs: np.ndarray,
 def lebail_gap(model, values: dict[str, float], *, rwp_rietveld: float,
                n_cycles: int = Stage.lebail_cycles,
                tol: float = Stage.lebail_tol,
-               misfit_tol: float = LEBAIL_GAP_TOL) -> LeBailGap | None:
+               misfit_tol: float = LEBAIL_GAP_TOL,
+               check: Callable[[], None] | None = None) -> LeBailGap | None:
     """Evaluate-only Le Bail partition at the converged state → the gap.
 
     The one Layer-0 inventory item that takes the compiled model: like the
@@ -300,7 +302,9 @@ def lebail_gap(model, values: dict[str, float], *, rwp_rietveld: float,
     pattern (Lorentzian size width 0.1°) it is 1.17 after five cycles and 1.93
     settled (2026-12-23).  A looser ``tol`` is no substitute: at 1e-3 the
     plain cycles stop while still crawling, 39 % low on issue #740's pattern,
-    and below that the Newton solve runs to its end anyway.
+    and below that the Newton solve runs to its end anyway.  ``check`` is that
+    method's too: it runs before every cycle, and what it raises leaves the
+    model as it was.
 
     ``None`` outside Rietveld mode — a Le Bail/Pawley fit already *is* the
     intensity-free description, so the gap has nothing to triage there
@@ -324,7 +328,7 @@ def lebail_gap(model, values: dict[str, float], *, rwp_rietveld: float,
             cp.mode = "lebail"
             cp.hkl_intensity = np.full(len(cp.reflections), seed)
         run, settled = model.lebail_update(values, n_cycles=n_cycles, tol=tol,
-                                           misfit_tol=misfit_tol)
+                                           misfit_tol=misfit_tol, check=check)
         y_calc = model.evaluate(values)
     finally:
         model.mode = "rietveld"
@@ -369,8 +373,7 @@ def background_clause(bg: BackgroundEvidence) -> str | None:
 
 
 #: How near a predicted position an observed peak must be to count as *on* it,
-#: in deg 2θ.  Two readers: ``EXTRA_PEAK_ON_REFLECTION`` (WP-1103) asks it of a
-#: declared component, and the indexing validation of a residual peak
+#: in deg 2θ.  One reader: the indexing validation asks it of a residual peak
 #: (``PawleyValidation.unmatched_observed``).  The report's own list matches
 #: nothing: it says how far each peak lies from its nearest reflection.
 LAYER0_MATCH_TOL_DEG = 0.08
@@ -586,13 +589,6 @@ def build_layer0(result: RefinementResult, *, top_n: int = 15,
     delta = y_obs - y_calc
     wd2 = w * delta * delta
 
-    # --- cumulative χ² breakpoints (David 2004): flag jumps > 5% of total
-    cum = np.cumsum(wd2)
-    total = float(cum[-1]) if cum[-1] > 0 else 1.0
-    step = np.diff(cum) / total
-    jump_idx = np.nonzero(step > 0.05)[0]
-    breakpoints = [float(tt[i]) for i in jump_idx]
-
     # --- region segmentation from calc ticks ∪ residual peaks
     ticks = np.concatenate([np.asarray(v) for v in result.ticks.values()]) if result.ticks else np.array([])
     resid_norm = delta / sigma
@@ -640,7 +636,6 @@ def build_layer0(result: RefinementResult, *, top_n: int = 15,
 
     return FitReport(
         rwp=stats.rwp, gof=stats.gof,
-        cumulative_chi2_breakpoints=breakpoints,
         regions=kept, n_regions_total=n_total,
         residual_peaks=peaks, background=background, summary=summary,
     )
@@ -714,7 +709,6 @@ def _layer0_tof(result: RefinementResult, model, values: dict[str, float],
       0.15° floor a region reaches :data:`TOF_REGION_REACH_FWHM` drawn widths
       past a line.
 
-    The cumulative-χ² breakpoints stay empty: their field holds degrees.
     """
     x = result.x()
     y_obs = np.asarray(result.y_obs, dtype=np.float64)

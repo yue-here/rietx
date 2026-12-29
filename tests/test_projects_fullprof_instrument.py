@@ -377,8 +377,6 @@ def test_a_fits_own_export_reads_back_whatever_its_widths_do_past_the_data(tmp_p
     (1, {}, dict(phase="NaCl"), r"names no phase.*'PbSO4', 'Cu'"),
     (0, dict(shapes={(1, "PbSO4"): _width(SHAPES[1], lorsiz=0.4)}), {},
      r"size or strain model.*Lorsiz = 0\.4"),
-    (0, dict(asym={(1, "PbSO4"): _asym(asy1=0.2)}), {},
-     r"Asy1 = 0\.2.*axial_sl"),
     (0, dict(asym={(1, "PbSO4"): _asym(s_l=-0.1)}), {}, r"S_L = -0\.1"),
     (0, dict(shapes={(1, "PbSO4"): _width(SHAPES[1], v=-2.0)}), {},
      r"Gaussian FWHM² is negative from 2θ = 24\.880 to 166\.541°, inside the 10 "
@@ -404,11 +402,107 @@ def test_what_an_instrument_cannot_hold_is_refused(tmp_path, dataset, kw, call,
     assert "joint.pcr" in str(refused.value)
 
 
+def _peak_top(asy, two_theta):
+    """Where the file's own peak at ``two_theta`` has its top, by brute force
+    on the manual's eq. 3.29 and eqs 3.24 and 3.25, in degrees from it."""
+    u, v, w, x, y, ig = STATED[1][:6]
+    t = np.radians(two_theta / 2)
+    g = np.sqrt(u * np.tan(t) ** 2 + v * np.tan(t) + w + ig / np.cos(t) ** 2)
+    lor = x * np.tan(t) + y / np.cos(t)
+    h = (g**5 + 2.69269 * g**4 * lor + 2.42843 * g**3 * lor**2
+         + 4.47163 * g**2 * lor**3 + 0.07842 * g * lor**4 + lor**5) ** 0.2
+    q = lor / h
+    eta = 1.36603 * q - 0.47719 * q**2 + 0.11116 * q**3
+    d = np.arange(-0.6, 0.6, 1e-4)
+    z = -d / h                                  # the manual's sign
+    fa = 2 * z * np.exp(-z**2)
+    fb = (4 * z**2 - 3) * fa
+    shape = (eta * 2 / np.pi / (1 + 4 * (d / h) ** 2)
+             + (1 - eta) * 2 * np.sqrt(np.log(2) / np.pi)
+             * np.exp(-4 * np.log(2) * (d / h) ** 2))
+    return d[np.argmax(shape * (1 + (asy[0] * fa + asy[1] * fb) / np.tan(t)
+                                + (asy[2] * fa + asy[3] * fb) / np.tan(2 * t)))]
+
+
+@pytest.mark.parametrize("asy", [
+    (0.2, 0.0, 0.0, 0.0), (0.0, 0.05, 0.0, 0.0), (0.0, 0.0, -0.3, 0.0),
+    (0.0, 0.0, 0.0, 0.05), (-0.08, -0.02, 0.0, 0.0), (0.3, 0.04, -0.3, 0.02)])
+def test_the_empirical_asymmetry_is_left_out_and_measured(tmp_path, asy):
+    """It refused the whole file before (WP-1911). The instrument is the one the
+    same file gives with the four at 0, and the note says what is missing."""
+    names = ("asy1", "asy2", "asy3", "asy4")
+    model = read_fullprof_pcr(joint_file(
+        tmp_path, asym={(1, "PbSO4"): _asym(**dict(zip(names, asy, strict=True)))},
+        edit=_points()))
+    plain = read_fullprof_pcr(joint_file(tmp_path, edit=_points(), name="plain.pcr"))
+    notes, none = [], []
+    out = to_instrument(model, _neutron(), dataset=0, diagnostics=notes)
+    assert out == to_instrument(plain, _neutron(), dataset=0, diagnostics=none)
+    assert none == []
+    [note] = notes
+    assert (note.level, note.code) == (
+        "warning", "FULLPROF_INSTRUMENT_TERM_NOT_REPRODUCED")
+    said = [(float(s), float(at)) for s, at in re.findall(
+        r"by ([+-][0-9.]+)° at 2θ = ([0-9.]+)°", note.message)]
+    assert [at for _, at in said] == [10.0, 155.45]
+    for shift, at in said:
+        assert shift == pytest.approx(_peak_top(asy, at), abs=2e-3)
+    assert abs(note.value) == pytest.approx(max(abs(s) for s, _ in said), abs=1e-3)
+    assert "instrument.zero_shift" in note.suggestion
+
+
+@pytest.mark.parametrize("limit, ends", [("60.000", ["10°", "60°"]), ("5.000", [])])
+def test_the_asymmetry_is_measured_where_the_file_applies_it(tmp_path, limit, ends):
+    def edit(text):
+        return re.sub(r"^( *1\.91000 .*?)180\.000", rf"\g<1>{limit}", _points()(text),
+                      count=1, flags=re.M)
+    model = read_fullprof_pcr(joint_file(
+        tmp_path, asym={(1, "PbSO4"): _asym(asy1=0.2)}, edit=edit))
+    assert float(model.patterns[0].pattern["asylim"]) == float(limit)
+    notes = []
+    to_instrument(model, _neutron(), dataset=0, diagnostics=notes)
+    [note] = notes
+    assert re.findall(r"at 2θ = ([0-9.]+°)", note.message) == ends
+    assert ends or "fits no angle below that" in note.message
+
+
 def test_a_named_phase_reads_its_own_shape(tmp_path):
     model = read_fullprof_pcr(joint_file(
         tmp_path, shapes={(2, "Cu"): _width(SHAPES[2], u=0.03)}))
     out = to_instrument(model, _xray(), dataset=1, phase="Cu")
     assert out.profile.u.value == pytest.approx(0.032)
+
+
+def test_the_refusal_says_where_another_phases_width_goes(tmp_path):
+    """Followed to the letter, the chosen phase's instrument and the broader
+    phase's own terms draw the pattern its own instrument draws (WP-1911)."""
+    own = dict(u=0.05, w=0.02, x=0.11, y=0.045, gausiz=0.006)
+    model = read_fullprof_pcr(joint_file(
+        tmp_path, shapes={(2, "Cu"): _width(SHAPES[2], **own)}))
+    with pytest.raises(FullProfPcrError) as refused:
+        to_instrument(model, _xray(), dataset=1)
+    for words in ("every phase that one width", "lor_size.value is its Y less",
+                  "lor_strain.value its X less"):
+        assert words in str(refused.value)
+    narrow, broad = (to_instrument(model, _xray(), dataset=1, phase=p)
+                     for p in ("PbSO4", "Cu"))
+    structure = to_structure(model, dataset=1)
+    structure = structure.model_copy(update={
+        "phases": [p for p in structure.phases if p.name == "Cu"]})
+    x = np.arange(30.0, 120.0, 0.01)
+
+    def drawn(structure, instrument):
+        return np.asarray(rx.Refinement(structure, instrument, history=False).predict(x))
+    wanted = drawn(structure, broad)
+    named = structure.model_copy(deep=True)
+    u, _, w, lx, ly, ig = STATED[2][:6]
+    phase = named.phases[0]
+    phase.lor_size.value = own["y"] - ly
+    phase.lor_strain.value = own["x"] - lx
+    phase.gauss_size.value = own["w"] + own["gausiz"] - w - ig
+    phase.gauss_strain.value = (own["u"] - own["w"]) - (u - w)
+    assert np.abs(drawn(structure, narrow) - wanted).max() > 0.2 * wanted.max()
+    assert drawn(named, narrow) == pytest.approx(wanted, abs=2e-3 * wanted.max())
 
 
 def test_a_shape_other_than_npr_7_is_refused(tmp_path):

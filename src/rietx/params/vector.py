@@ -30,7 +30,7 @@ from __future__ import annotations
 import fnmatch
 import math
 import re
-from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from fractions import Fraction
 from typing import Literal
@@ -61,7 +61,11 @@ from ..crystallography.symmetry import (
     rotation_matrices,
     site_orbit,
 )
-from ..crystallography.twins import coordinate_snapshot, keeps_landed_tensor
+from ..crystallography.twins import (
+    body_sites_kept,
+    coordinate_snapshot,
+    keeps_landed_tensor,
+)
 from ..crystallography.wyckoff import (
     adp_basis,
     adp_projection,
@@ -180,10 +184,24 @@ def wavelength_pins(wavelength_held: list[bool],
             for pins in wavelength_pin_sets(wavelength_held, cells, columns)]
 
 
+def linked_patterns(cells: Sequence[Collection[object]],
+                    columns: Sequence[object]) -> list[int]:
+    """Per pattern, the first pattern of the set it is linked to: patterns that
+    share a cell, or one wavelength, share one d scale."""
+    first = list(range(len(cells)))
+    for h in range(len(cells)):
+        for k in range(h):
+            if columns[h] == columns[k] or not set(cells[h]).isdisjoint(cells[k]):
+                old, new = sorted((first[h], first[k]), reverse=True)
+                first = [new if f == old else f for f in first]
+    return first
+
+
 def wavelength_pin_sets(wavelength_held: list[bool],
                         cells: list[Mapping[object, str | None]],
                         columns: list[object] | None = None,
-                        blocked: list[bool] | None = None,
+                        blocked: Sequence[bool] = (),
+                        held_despite: bool = True,
                         ) -> list[tuple[str, ...]]:
     """Per pattern, everything that pins its d scale — the wavelength fence's one rule.
 
@@ -192,85 +210,80 @@ def wavelength_pin_sets(wavelength_held: list[bool],
     position unchanged.  That direction is broken by anything in it that
     cannot move: a **held wavelength**, or the **cell the caller fixed of a
     phase in the pattern** — a certified standard in the mixture, which is how
-    a wavelength is calibrated (WP-2148, issue #1550).  A free cell carries the
+    a wavelength is calibrated (WP-2148, issue #1550).  A cell carries the
     scale from one pattern to every other that shares it, so the rule is
-    connectivity: a pattern's scale is pinned when the set it is linked to,
-    through the free cells of its phases, contains a pin.
+    connectivity (:func:`linked_patterns`): a pattern's scale is pinned when
+    the set it is linked to contains a pin.
 
     ``wavelength_held[h]`` says pattern *h* has a held wavelength.
     ``cells[h]`` maps a key per phase in pattern *h* (the same key wherever
-    the cell is shared, so a shared cell is one node) to a length path of
+    the cell is shared) to a length path of
     that phase's cell when the cell pins the scale, or ``None`` when it does
     not (:meth:`ParameterTable.cell_pins`: it moves, or it is fixed and nobody
     said so).  The answer per pattern is every pin its set reaches — the cell
-    length paths first, then ``"pattern.{k}"`` for a held wavelength of
-    pattern *k* — and empty where nothing pins it.
+    length paths first, the more specific answer, then ``"pattern.{k}"`` for a
+    held wavelength of pattern *k* — and empty where nothing pins it.
     ``columns[h]`` keys pattern *h*'s wavelength column, the same key where one
-    wavelength is shared: one column is one scale, so its patterns are one
-    node.  Omitted, each pattern has its own.
-    ``blocked[h]`` says a cell in pattern *h* is undecided
-    (:meth:`ParameterTable.cell_blocks`): it stays put and the caller did not
-    fix it.  A fixed standard does not pin such a pattern, nor one sharing its
-    wavelength: λ there is measured against the undecided cell too, and takes
-    its error.  Only a held wavelength does.
+    wavelength is shared.  Omitted, each pattern has its own.
+
+    **A pin breaks the flat direction and says nothing of a wrong answer.**
+    ``blocked[h]`` says something in pattern *h* stays put at a value nobody
+    vouches for (:meth:`ParameterTable.wavelength_blocks`).  Every row free
+    beside it takes on its error and hands it on, by whatever route, so a fixed
+    cell pins no pattern of that set.  A held wavelength still does where
+    ``held_despite`` says the fit is one the count of WP-1134 admits.
 
     One pattern is the case ``ParameterTable`` asks; N sharing one free cell
     with one λ held is the "N − 1 free" count this replaces; a per-pattern
-    free cell is a set of its own, refused unless its own phases pin it.  The
-    time-of-flight twin (a bank's DIFC in λ's place) is the same graph, which
-    is why the rule is written over keys rather than over the two tables.
+    free cell is a set of its own, refused unless its own phases pin it.
     """
-    parent: dict[object, object] = {}
-
-    def find(x):
-        parent.setdefault(x, x)
-        while parent[x] != x:
-            parent[x] = parent[parent[x]]
-            x = parent[x]
-        return x
-
-    pin: dict[object, str] = {}
     columns = list(range(len(cells))) if columns is None else columns
-    for h, (held, phases) in enumerate(zip(wavelength_held, cells, strict=True)):
-        node = ("scale", columns[h])
-        find(node)
-        if held:
-            pin.setdefault(node, f"pattern.{h}")
-        for key, held_path in phases.items():
-            cell = ("cell", key)
-            if held_path is not None:
-                pin.setdefault(cell, held_path)
-            a, b = find(node), find(cell)
-            if a != b:
-                parent[b] = a
-    by_root: dict[object, list[str]] = {}
-    # a held cell is named before a held wavelength: it is the standard the
-    # calibration is taken against, and the more specific answer
-    def is_wavelength_pin(what: str) -> bool:     # "pattern.{k}", never a scoped cell
-        return what.startswith("pattern.") and what.count(".") == 1
-
-    for node, what in sorted(pin.items(), key=lambda kv: is_wavelength_pin(kv[1])):
-        by_root.setdefault(find(node), []).append(what)
-    shut = {c for c, b in zip(columns, blocked or [], strict=False) if b}
-    return [tuple(p for p in by_root.get(find(("scale", column)), ())
-                  if column not in shut or is_wavelength_pin(p))
-            for column in columns]
+    first = linked_patterns(cells, columns)
+    shut = {f for f, b in zip(first, blocked, strict=False) if b}
+    out: dict[int, tuple[str, ...]] = {}
+    for f in set(first):
+        own = [h for h, g in enumerate(first) if g == f]
+        by_cell: dict[object, str] = {}
+        by_wave: dict[object, str] = {}
+        for h in own:
+            for key, path in cells[h].items():
+                if path is not None:
+                    by_cell.setdefault(key, path)
+            if wavelength_held[h]:
+                by_wave.setdefault(columns[h], f"pattern.{h}")
+        out[f] = (*(() if f in shut else by_cell.values()),
+                  *(by_wave.values() if f not in shut or held_despite else ()))
+    return [out[f] for f in first]
 
 
 #: why a standard's fixed cell does not free λ beside an undecided cell, said
 #: by the refusals and by ``WAVELENGTH_NOT_FREED``
 _BESIDE_A_STANDARD = (
     "beside a cell you fixed, a wavelength refines only where every other cell in "
-    "the pattern is free or fixed by you too, because it takes on the error of a "
-    "cell that stays put")
+    "the pattern is free or fixed by you too, and nothing an earlier stage refined "
+    "is fixed, because it takes on the error of what stays put")
+
+#: why it does not in a joint fit with a time-of-flight bank
+BESIDE_A_BANK = (
+    "in a joint fit with a time-of-flight bank a wavelength refines only against "
+    "another pattern whose wavelength is held, and a cell you fixed is not enough: "
+    "the bank's calibration and line shape take on any error in it and hand it on.  "
+    "Fit the constant-wavelength patterns without the bank to calibrate the "
+    "wavelength, then keep it fixed here")
+
+
+#: how :func:`check_wavelength_freedom` opens its last remedy beside a standard,
+#: which a joint fit ends by the call that unsets a wavelength set to refine
+OR_FIX_WAVELENGTH = "Or fix the wavelength"
 
 
 def check_wavelength_freedom(unpinned: list[str], n_wavelengths: int,
                              n_patterns: int, *,
                              cell_shared: bool = True,
                              notes: Iterable[str] = (),
-                             blocked: Collection[str] = ()) -> None:
-    """Refuse the free wavelengths whose d scale nothing pins.  Five wordings.
+                             blocked: Collection[str] = (),
+                             bank: bool = False) -> None:
+    """Refuse the free wavelengths whose d scale nothing pins.  Six wordings.
 
     ``unpinned`` are the free wavelength paths :func:`wavelength_pins` left
     without a pin, spelled as the caller's own surface spells them;
@@ -289,7 +302,8 @@ def check_wavelength_freedom(unpinned: list[str], n_wavelengths: int,
     the shared cell; freeing all of them restores the flat direction, unless a
     held standard's cell pins it (WP-2148).
 
-    **The shared cell is the whole mechanism, so it is part of the rule**:
+    **With no cell fixed by the caller, the shared cell is the whole
+    mechanism, so it is part of the rule**:
 
         a free wavelength requires its pattern's cell to be *shared* with at
         least one pattern whose wavelength is held.
@@ -300,16 +314,16 @@ def check_wavelength_freedom(unpinned: list[str], n_wavelengths: int,
     everything that is not ``instrument.*`` or ``*.scale``).  Un-share the cell — a legitimate thing to
     want, when two patterns are two preparations — and the degeneracy of a
     single-pattern fit is back inside the joint one, per pattern, which is
-    why ``cell_shared=False`` refuses every free λ rather than letting the fit
-    wander.
+    why ``cell_shared=False`` refuses every free λ with no fixed standard in
+    its own pattern rather than letting the fit wander.
 
     **Which one to hold is not arbitrary**: hold the wavelength of the
     pattern that determines the cell.  On a synchrotron-plus-neutron pair
     that is the synchrotron — its wavelength calibration is the better known
     *and* its angular resolution makes its cell the better determined — and the
-    neutron wavelengths then refine against a cell the X-ray data has pinned,
-    which is the only way their monochromator calibrations can be measured at
-    all.
+    neutron wavelengths then refine against a cell the X-ray data has pinned.
+    A standard whose cell the caller fixed is the other way to measure a
+    monochromator's calibration.
 
     This is :class:`~rietx.schemas.instrument.EmissionLine`'s weight convention
     one rank up — one member of a set pinned to fix a scale the data cannot
@@ -327,8 +341,8 @@ def check_wavelength_freedom(unpinned: list[str], n_wavelengths: int,
     ``notes`` are :meth:`ParameterTable.unpinned_notes`' sentences for the
     patterns refused: why each cell that stays put there pins nothing.
     ``blocked`` are those of ``unpinned`` with a standard's cell in reach, which
-    an undecided cell in the pattern keeps from serving
-    (:meth:`ParameterTable.cell_blocks`).
+    something undecided keeps from serving
+    (:meth:`ParameterTable.wavelength_blocks`), or a time-of-flight ``bank`` does.
 
     **Scope: constant-wavelength only.**  Its time-of-flight form, a bank's
     DIFC against the shared cell, is
@@ -338,9 +352,10 @@ def check_wavelength_freedom(unpinned: list[str], n_wavelengths: int,
         return
     said = "".join(f"  {n}" for n in dict.fromkeys(notes))
     if blocked:
+        because = f"{BESIDE_A_BANK}." if bank else f"{_BESIDE_A_STANDARD}.{said}"
         raise ValueError(
-            f"{', '.join(sorted(blocked))} cannot vary: {_BESIDE_A_STANDARD}.{said}  "
-            f"Or fix the wavelength{'' if len(blocked) == 1 else 's'}.")
+            f"{', '.join(sorted(blocked))} cannot vary: {because}  "
+            f"{OR_FIX_WAVELENGTH}{'' if len(blocked) == 1 else 's'}.")
     if n_patterns < 2:
         raise ValueError(
             f"{unpinned[0]} cannot vary in a single-pattern fit with no "
@@ -1419,7 +1434,8 @@ def fixed_sites_asking_to_vary(structure: Structure, site_positions=None,
     other atom and every body origin against its stabiliser.  Returns
     ``(base path, site)`` pairs in walk order, the site being the structure's
     own ``Atom`` or ``BodyOrigin``.  ``site_positions`` is
-    :class:`ParameterTable`'s.
+    :class:`ParameterTable`'s.  A body's origin a fit carried there keeps its
+    flag (``twins.keep_body_sites``) and is not named.
     """
     found: list[tuple[str, object]] = []
     for ip, phase in enumerate(structure.phases):
@@ -1429,7 +1445,8 @@ def fixed_sites_asking_to_vary(structure: Structure, site_positions=None,
         sites = [(_atom_paths.base(ip, phase.atoms, j), atom) for j, atom in enumerate(phase.atoms)
                  if atom.label not in placed and j not in moved]
         sites += [(f"phases.{ip}.rigid_bodies.{b}.origin", body.origin)
-                  for b, body in enumerate(phase.rigid_bodies)]
+                  for b, body in enumerate(phase.rigid_bodies)
+                  if body.origin._began_at is None]
         for base, site in sites:
             if not any(getattr(site, c).vary for c in ("x", "y", "z")):
                 continue
@@ -1449,7 +1466,7 @@ def clear_fixed_site_flags(structure: Structure, to: bool | None
     hold (WP-2341), for a caller who asked; a fit that landed there passes ``None``.
     """
     cleared: list[tuple[str, str, Parameter]] = []
-    for base, site in fixed_sites_asking_to_vary(structure):
+    for base, site in fixed_sites_asking_to_vary(structure, body_sites_kept(structure)):
         for axis in ("x", "y", "z"):
             param = getattr(site, axis)
             if param.vary:
@@ -1595,7 +1612,11 @@ class ParameterTable:
         #: at its start, so an atom it carried onto a special position keeps
         #: the freedoms it began with.  A history step drawn again hands in
         #: where that fit started (``refine._fitted_sites``, WP-1990).
-        self._site_positions = dict(site_positions or {})
+        #: A rigid body's origin is in it too, where a fit left the body on a
+        #: special position (``twins.keep_body_sites``, WP-2418).
+        self._site_positions = {**body_sites_kept(structure), **(site_positions or {})}
+        #: body origin base path → the position its site symmetry was read at
+        self.body_sites: dict[str, tuple[float, float, float]] = {}
         #: ``True`` for the models of a history step.  A step holds no mark of
         #: :func:`~rietx.crystallography.twins.keep_landed_tensors`, and a
         #: tensor there that its position forbids is one a fit ended with.
@@ -1616,12 +1637,12 @@ class ParameterTable:
         #: the fit's own mode, which can make every phase one of those
         #: (:meth:`set_fit_mode`); ``None`` until a fit states it
         self._fit_mode: str | None = None
-        #: the cell rows a stage run on this table left free
-        #: (:meth:`note_moving_cells`): a value this fit refined is no standard
+        #: the rows a stage run on this table left free
+        #: (:meth:`note_moving_rows`): a value this fit refined is no standard
         self._stage_moved: set[str] = set()
-        #: the cell and scale rows free when the running stage settled its free
+        #: the rows free when the running stage settled its free
         #: set.  One that is fixed now was fixed by the run (a support hold, a
-        #: collapse), which decides nothing about it (:meth:`cell_blocks`)
+        #: collapse), which decides nothing about it (:meth:`wavelength_blocks`)
         self._settled_free: set[str] = set()
         #: phase indices the last answer could not see (:meth:`note_unseen`):
         #: they add nothing to the pattern, so their cells block no λ
@@ -1636,7 +1657,7 @@ class ParameterTable:
         #: free again (``Refinement._prepare_table``, which warns)
         self.not_restored: set[str] = set()
         #: whether the free λ was measured against a standard with no
-        #: undecided cell beside it (:meth:`note_moving_cells`)
+        #: undecided cell beside it (:meth:`note_moving_rows`)
         self._on_standard = False
         #: phase index → why its cell pinned nothing when a stage last declined
         #: λ (:meth:`note_unpinned`), for ``WAVELENGTH_NOT_FREED``
@@ -1833,8 +1854,9 @@ class ParameterTable:
                                           tuple[bool, ...], tuple[str, ...]]] = {}
         # every fixed site at once, before the walk, which would stop at the
         # first (WP-1913, #728 item 4)
-        _refuse_fixed_but_free([base for base, _ in fixed_sites_asking_to_vary(
-            structure, self._site_positions)])
+        if not recorded:        # a fit may have ended there with the flag set
+            _refuse_fixed_but_free([base for base, _ in fixed_sites_asking_to_vary(
+                structure, self._site_positions)])
         self._collect(structure, instrument)
         self._hold_fixed_settings()
         self._rebuild()
@@ -2422,9 +2444,6 @@ class ParameterTable:
         """
         xyz = _symmetry_position(base, atom, self._site_positions)
         basis = coordinate_basis(stabilizer_rotations(sg, xyz))
-        want_vary = any(getattr(atom, c).vary is True for c in ("x", "y", "z"))
-        if len(basis) == 0 and want_vary:
-            _refuse_fixed_but_free([base])
         dof_paths = [f"{base}.dof.{k}" for k in range(len(basis))]
         for c_idx, c in enumerate(("x", "y", "z")):
             p: Parameter = getattr(atom, c)
@@ -2751,12 +2770,19 @@ class ParameterTable:
 
         bbase = f"{base}.rigid_bodies.{b}"
         xyz = np.array(body.origin.values(), dtype=np.float64)
-        origin = site_orbit(sg, xyz)
+        # the site symmetry is read where the fit that left the body here began
+        # (``twins.keep_body_sites``), which is its own origin for every other body
+        began = _symmetry_position(f"{bbase}.origin", body.origin, self._site_positions)
+        self.body_sites[f"{bbase}.origin"] = tuple(float(v) for v in began)
+        origin = site_orbit(sg, began)
         index = {a.label: j for j, a in enumerate(phase.atoms)}
-        sites = self._refuse_body_off_its_sites(sg, phase, body, index, origin)
+        # each member's rotations on its own element
+        sites = self._refuse_body_off_its_sites(
+            sg, phase, body, index, origin,
+            left_by_a_fit=self._recorded or f"{bbase}.origin" in self._site_positions)
         # the members on a special position, which a free Z-matrix internal
         # may not move (``refuse_free_internals``, WP-1814)
-        on_site = frozenset(lab for lab, o in sites.items() if len(o.stabilizer_ops) > 1)
+        on_site = frozenset(lab for lab, rots in sites.items() if len(rots) > 1)
         self._refuse_body_image_overlap(sg, phase, body, index)
         # W, the axial directions the origin's site fixes, carried into the
         # Cartesian frame at the stored cell: cell-independent in every
@@ -2768,12 +2794,12 @@ class ParameterTable:
             w = (m @ axial.T.astype(np.float64)).reshape(3, len(axial))
             site_axes = w / np.linalg.norm(w, axis=0) if len(axial) else w
         if len(origin.stabilizer_ops) > 1:
-            snap = origin.position - xyz
+            snap = site_orbit(sg, xyz).position - xyz
             centre = xyz + snap - np.round(snap)
             at = np.array([[getattr(phase.atoms[index[lab]], c).value for c in "xyz"]
                            for lab in body.atoms], dtype=np.float64)
             site_points = whole_body_points(m, at - centre, origin.stabilizer,
-                                            [sites[lab].stabilizer for lab in body.atoms])
+                                            [sites[lab] for lab in body.atoms])
         member = {label: i for i, label in enumerate(body.atoms)}
         zmap = None
         if body.zmatrix:
@@ -2847,10 +2873,13 @@ class ParameterTable:
         if zpaths:
             self._zmatrix_bodies[bbase] = (body, on_site)
             from ..crystallography.bodies import zmatrix_image_standins
-            self._zmatrix_standins[bbase] = zmatrix_image_standins(phase, body)
+            self._zmatrix_standins[bbase] = (
+                zmatrix_image_standins(phase, body)
+                if len(origin.stabilizer_ops) > 1 else [])
         self._bodies.append((bbase, body.name, block))
 
-    def _refuse_body_off_its_sites(self, sg, phase, body, index, origin) -> dict:
+    def _refuse_body_off_its_sites(self, sg, phase, body, index, origin, *,
+                                   left_by_a_fit: bool = False) -> dict:
         """``RIGID_BODY_NOT_INVARIANT``: the invariance rule (WP-1807, D4a, D7, D8).
 
         Every member atom's site symmetry G_i must lie inside its origin's
@@ -2867,7 +2896,13 @@ class ParameterTable:
         turn with α, so a body held to them inside a stage would leave its
         own site as the cell refines.
 
-        Returns each member atom's ``SiteOrbit``, by label.
+        **A body a fit left here is not refused** (``left_by_a_fit``, WP-2418).
+        The fit's count of each site is kept for the calls after it, so the
+        next stage counts what the fit did.  An atom on an element of its own
+        is then general to the body, as it was when the fit began.
+
+        Returns the rotations that hold each member atom to its place in the
+        body, by label: the identity alone for a general atom.
         """
         from ..crystallography.symmetry import SITE_TOL, _group_arrays, group_key
 
@@ -2879,8 +2914,15 @@ class ParameterTable:
             atom = phase.atoms[index[label]]
             at = np.array([atom.x.value, atom.y.value, atom.z.value], dtype=np.float64)
             orbit = site_orbit(sg, at)
-            sites[label] = orbit
+            sites[label] = orbit.stabilizer
             extra = [int(i) for i in orbit.stabilizer_ops if int(i) not in g_o]
+            if left_by_a_fit:
+                d = at - np.array(where, dtype=np.float64)
+                sites[label] = [
+                    r for g, r in zip(orbit.stabilizer_ops, orbit.stabilizer, strict=True)
+                    if int(g) in g_o and float(np.abs(rots[int(g)] @ d - d).max())
+                    <= _BODY_SITE_MISS_FACTOR * SITE_TOL]
+                continue
             if not extra:
                 # membership mod the lattice is not enough: a turn about the
                 # origin keeps the atom on its element only if R(p − o) = p − o
@@ -2918,7 +2960,7 @@ class ParameterTable:
                     "state the structure in a subgroup where its site is general")
         for torsion in body.torsions:
             for label in torsion.moves:
-                order = len(sites[label].stabilizer_ops)
+                order = len(sites[label])
                 if order > 1:
                     raise ValueError(
                         f"RIGID_BODY_NOT_INVARIANT: rigid body {body.name!r} has "
@@ -4241,7 +4283,8 @@ class ParameterTable:
             return _BESIDE_A_STANDARD, (
                 "If you meant to calibrate the wavelength, have every cell beside "
                 "the standard either free in the wavelength's own stage or fixed "
-                "at a value you know.")
+                "at a value you know, and fix nothing there that an earlier stage "
+                "refined.")
         because = (
             "no phase in the pattern has its whole cell (a, b and c) fixed by you, "
             "and d = lambda/(2 sin theta) fixes only the ratio of the wavelength to "
@@ -4261,10 +4304,10 @@ class ParameterTable:
             "wavelength; the other phases' cells then refine beside it.")
 
     def wavelength_blocked(self, *, moving: Collection[str] = ()) -> bool:
-        """Whether a standard is in the pattern and :meth:`cell_blocks` alone
-        keeps λ from refining against it."""
+        """Whether a standard is in the pattern and :meth:`wavelength_blocks`
+        alone keeps λ from refining against it."""
         return (any(self.cell_pins(moving=moving).values())
-                and bool(self.cell_blocks(moving=moving)))
+                and self.wavelength_blocks(moving=moving))
 
     def _cell_rows(self) -> dict[str, list[Entry]]:
         """Phase index → its cell-length rows (a, b, c), in entry order."""
@@ -4356,23 +4399,26 @@ class ParameterTable:
         applied: a cell row that is not free now is one the stage leaves fixed."""
         self._settled_free = set()
 
-    def note_moving_cells(self) -> None:
-        """Remember the cell rows free now, once a stage's free set settles.
+    def note_moving_rows(self) -> None:
+        """Remember the rows free now, once a stage's free set settles.
 
-        A cell one stage refined and a later one fixed carries the fit's own
-        answer, so λ measured against it measures nothing new: it pins no
-        scale for the rest of the fit, and blocks λ beside a standard
-        (:meth:`cell_blocks`)."""
+        A row one stage refined and a later one fixed carries the fit's own
+        answer, and with it the error of the λ it was refined with.  So a cell
+        pins no scale for the rest of the fit, and any such row keeps λ from
+        refining beside a standard (:meth:`wavelength_blocks`)."""
         moving = {e.path: ip for ip, rows in self._whole_cells().items()
                   for e in rows if self._row_moves(e)}
-        self._stage_moved.update(moving)
-        scales = (self._paths.get(f"phases.{ip}.scale") for ip in self._whole_cells())
-        self._settled_free = {*moving, *(self.entries[i].path for i in scales
-                                         if i is not None and self._row_moves(self.entries[i]))}
+        self._settled_free = {*moving, *(e.path for e in self.entries
+                                         if e.tie is None and self._row_moves(e))}
+        self._stage_moved |= self._settled_free
         if any(_is_wavelength(e.path) and self._row_moves(e) for e in self.entries):
             self._on_standard = (
                 any(self.cell_pins(undecided_pins=False).values())
-                and not self.cell_blocks(undecided_pins=False))
+                and not self.wavelength_blocks(undecided_pins=False))
+        if self._on_standard:
+            # refined together with a λ the standard decides, a row is measured
+            self._stage_moved -= {p for p in self._stage_moved & self._settled_free
+                                  if ".cell." not in p}
         # and what was said of a cell that stayed put is untrue once it moves
         now = self._unpinned() if self.unpinned_said else {}
         for ip in set(moving.values()) & set(self.unpinned_said):
@@ -4417,7 +4463,9 @@ class ParameterTable:
     def _undecided_cells_pin(self, moving: Collection[str]) -> bool:
         """Whether a cell nobody fixed pins this table's scale: a single
         pattern with no cell free, and none a stage of this fit moved."""
-        return (not getattr(self, "_joint", False) and not self._stage_moved
+        return (not getattr(self, "_joint", False)
+                and not any(".cell." in p and not self._adds_nothing(
+                    p.split(".")[1], moving=moving) for p in self._stage_moved)
                 and not self.any_cell_moves(moving=moving))
 
     def cell_pins(self, *, moving: Collection[str] = (),
@@ -4434,8 +4482,9 @@ class ParameterTable:
         Si + CeO₂ pattern an undecided Si cell 1000 ppm off gave a λ 995 ppm
         off at 461 esd, at a GoF of 1.009.
 
-        Where no cell of this table is free, and no stage of this fit has
-        moved one (:meth:`note_moving_cells`), an undecided cell does pin, as
+        Where no cell of this table is free, no stage of this fit has moved one
+        (:meth:`note_moving_rows`) and none is fixed by the caller, an undecided
+        cell does pin, as
         a single-pattern fit of a standard alone has always read it.  A joint
         table sees one pattern and cannot tell, so ``undecided_pins`` is the
         joint fit's answer (``MultiParameterTable._undecided_cells_pin``);
@@ -4467,14 +4516,14 @@ class ParameterTable:
         """
         if undecided_pins is None:
             undecided_pins = self._undecided_cells_pin(moving)
-        out: dict[str, str | None] = {}
-        for ip, rows in self._cell_rows().items():
-            if self._phase_absent(ip, moving=moving):
-                continue
-            pins = not any(self._row_moves(e, moving=moving) for e in rows) and (
-                undecided_pins or all(self._fixed_by_caller(e) for e in rows))
-            out[ip] = rows[0].path if pins else None
-        return out
+        put = {ip: rows for ip, rows in self._cell_rows().items()
+               if not self._phase_absent(ip, moving=moving)}
+        fixed = {ip for ip, rows in put.items()
+                 if not any(self._row_moves(e, moving=moving) for e in rows)}
+        # a cell the caller fixed is the standard, and no undecided one beside it
+        stated = {ip for ip in fixed if all(map(self._fixed_by_caller, put[ip]))}
+        pins = stated or (fixed if undecided_pins else stated)
+        return {ip: rows[0].path if ip in pins else None for ip, rows in put.items()}
 
     def cell_blocks(self, *, moving: Collection[str] = (),
                     undecided_pins: bool | None = None) -> dict[str, list[Entry]]:
@@ -4508,6 +4557,70 @@ class ParameterTable:
             if loose:
                 out[ip] = loose
         return out
+
+    def fitted_then_fixed(self, *, moving: Collection[str] = ()) -> list[str]:
+        """The rows an earlier stage of this fit refined and that are fixed now,
+        each with the error of the λ it was refined with.
+
+        Any row by any name, but a wavelength, and a cell, which
+        :meth:`cell_blocks` asks about.  On synthetic Si + CeO₂ with λ started
+        500 ppm off, a zero shift refined first and then fixed left λ 569 ppm
+        off at an esd of 92, and a microstrain, which moves no line, 76 at 12.
+        One refined beside a λ the standard decides is measured and not in it.
+        """
+        out = []
+        for e in self.entries:
+            if (e.path not in self._stage_moved or e.path in self._settled_free
+                    or ".cell." in e.path or _is_wavelength(e.path)
+                    or self._row_moves(e, moving=moving)):
+                continue
+            parts = e.path.split(".")
+            if parts[0] != "phases" or not self._adds_nothing(parts[1], moving=moving):
+                out.append(e.path)
+        return out
+
+    def wavelength_blocks(self, *, moving: Collection[str] = (),
+                          undecided_pins: bool | None = None) -> bool:
+        """Whether something here stays put at a value nobody vouches for: a
+        cell the caller neither freed nor fixed (:meth:`cell_blocks`), or a row
+        this fit refined and then fixed (:meth:`fitted_then_fixed`).
+
+        λ measured beside it takes on its error, whichever free row carries it
+        over, so what counts is where a fixed value came from and never which
+        rows could pass it on.  A rank test cannot see it: λ is well determined
+        there, and wrong.  Nothing blocks where undecided cells pin, as in
+        :meth:`cell_blocks`."""
+        if undecided_pins is None:
+            undecided_pins = self._undecided_cells_pin(moving)
+        return not undecided_pins and bool(
+            self.cell_blocks(moving=moving, undecided_pins=False)
+            or self.fitted_then_fixed(moving=moving))
+
+    def wavelength_doubts(self, *, moving: Collection[str] = (),
+                          beside: bool = False) -> dict[str, str]:
+        """What a λ that did refine was measured beside and nobody vouches for.
+
+        :meth:`wavelength_blocks` said aloud where the fence lets λ refine all
+        the same: with no cell free, or against another pattern's held λ
+        (``beside``).  A cell nobody fixed is in doubt only beside a pin
+        somebody did state; alone, it is the standard."""
+        rows = self._whole_cells()
+        cells = (self.cell_blocks(moving=moving, undecided_pins=False) if beside or
+                 any(self.cell_pins(moving=moving, undecided_pins=False).values()) else {})
+        return {ip: self._blocks_because(ip, rows[ip], loose, True, moving=moving)
+                for ip, loose in cells.items()} | self._then_fixed_because(moving=moving)
+
+    def _then_fixed_because(self, *, moving: Collection[str] = ()) -> dict[str, str]:
+        """:meth:`_unpinned`'s sentence for :meth:`fitted_then_fixed`'s rows."""
+        rows = self.fitted_then_fixed(moving=moving)
+        if not rows:
+            return {}
+        one = len(rows) == 1
+        return {"rows": f"{' and '.join(rows)} {'was' if one else 'were'} refined by an earlier "
+                f"stage of this fit and then fixed, so {'it carries' if one else 'they carry'} "
+                "the error of the wavelength used there: leave "
+                f"{'it' if one else 'them'} free in the wavelength's stage (out of its "
+                "turn_off), or free in no stage."}
 
     def _row_decided(self, e: Entry, _seen: frozenset[str] = frozenset(), *,
                      moving: Collection[str] = ()) -> bool:
@@ -4547,6 +4660,10 @@ class ParameterTable:
             f"{scope}{e.path} = {e.value:.6f} "
             f"{'deg' if _cell_length_phase(e.path) is None else 'A'}" for e in rows)
 
+    def pin_is_stated(self, pin: str) -> bool:
+        """Whether the caller fixed the cell ``pin`` names, or it only stayed put."""
+        return all(map(self._fixed_by_caller, self._cell_rows()[pin.split(".")[1]]))
+
     def note_unpinned(self) -> None:
         """Keep :meth:`unpinned_notes` as they stand while a stage declines λ."""
         self.unpinned_said = self._unpinned()
@@ -4562,7 +4679,7 @@ class ParameterTable:
 
     def wavelength_lets_go(self) -> bool:
         """Whether a free λ is to be fixed where it stands, a value measured
-        against a standard, because a cell beside that standard now stays put.
+        against a standard, because something beside that standard now stays put.
 
         No for a λ refined while some cell nobody fixed was its standard too:
         its value may carry that cell's error, so the solve refuses it."""
@@ -4573,10 +4690,11 @@ class ParameterTable:
         return list(self._unpinned(moving=moving).values())
 
     def _unpinned(self, *, moving: Collection[str] = ()) -> dict[str, str]:
-        """What keeps λ fixed here, a sentence per phase.
+        """What keeps λ fixed here, a sentence per phase and one for ``"rows"``.
 
         Every cell that blocks it (:meth:`cell_blocks`) says who left it where
-        it is, nobody or an earlier stage, and gives the call.  Where no
+        it is, nobody or an earlier stage, and gives the call, and so do the
+        other rows this fit refined and then fixed.  Where no
         standard is in the pattern, so does a cell the caller fixed that cannot
         be one: fixed in part, or of a phase whose scale is fixed at 0.
         """
@@ -4600,7 +4718,7 @@ class ParameterTable:
                 where = self.pin_text(fixed[0].path, only=[e.path for e in fixed])
                 out[ip] = (f"Phase {ip} has only part of its cell fixed ({where}), "
                            "and the whole cell is asked for.")
-        return out
+        return out | self._then_fixed_because(moving=moving) if standard else out
 
     def _blocks_because(self, ip: str, rows: list[Entry], loose: list[Entry],
                         standard: bool, *, moving: Collection[str] = ()) -> str:
@@ -4633,10 +4751,11 @@ class ParameterTable:
     def _decide_call(self, ip: str, loose: list[Entry], standard: bool) -> str:
         """The calls that decide a cell that blocks λ (:meth:`_blocks_because`)."""
         to_fix = self._to_fix(loose)
+        it = " and ".join(to_fix)
         if all(p.startswith(f"phases.{ip}.cell.") for p in to_fix):
-            to_fix = [f"phases.{ip}.cell.*"]
+            it, to_fix = "it", [f"phases.{ip}.cell.*"]
         holds = " and ".join(f'hold("{p}")' for p in to_fix)
-        return (("free it in the same stage as the wavelength, or, " if standard else "")
+        return ((f"free {it} in the same stage as the wavelength, or, " if standard else "")
                 + "if you know its value, set it with set_values(...) and then call "
                 f"{holds}.")
 
@@ -4717,7 +4836,7 @@ class ParameterTable:
     def wavelength_pin_set(self, *, moving: Collection[str] = ()) -> tuple[str, ...]:
         """Every cell :meth:`wavelength_pin` could name, one path a phase."""
         return wavelength_pin_sets([False], [self.cell_pins(moving=moving)],
-                                   blocked=[bool(self.cell_blocks(moving=moving))])[0]
+                                   blocked=[self.wavelength_blocks(moving=moving)])[0]
 
     def constraint_block(self) -> tuple[sparse.csr_matrix, np.ndarray]:
         """The current (C, d) with rows in entry order, columns in θ order."""
@@ -5659,6 +5778,59 @@ class ParameterTable:
                     e.value = self._implied(e.tie, p)
         moved += self._displace_body_rotations(orientations or {}, named)
         moved += self._displace_body_torsions(torsions or {}, named)
+        if moved:
+            self._rebuild()
+        return moved
+
+    def turn_bodies_onto(self, coordinates: Mapping[str, float],
+                         named: Callable[[str], bool]) -> list[str]:
+        """Turn each body, and its torsions, so its atoms reach ``coordinates``.
+
+        For a reader that has a fit's answer as rows and no structure.  A
+        body's rotation and twist rows read zero after every commit, so they
+        say nothing of where it points, and its atoms' rows do
+        (:meth:`RigidBodyBlock.pose_at <rietx.params.bodies.RigidBodyBlock.pose_at>`).
+        The pose is read under ``coordinates``' own cell, origin and Z-matrix,
+        each input it lacks taken from this table, then set as
+        :meth:`displace_anchored_dofs` sets a series' (its docstring).  A body
+        is left alone where ``named`` admits none of its rotation or twist
+        rows, and where ``coordinates`` holds none of its atoms.
+
+        Raises where the body cannot stand where the rows put it, to
+        :data:`~rietx.schemas.structure.RIGID_BODY_DRIFT_TOL` (Å): it is not
+        the body those rows were fitted with.  Returns the DOF paths set.
+        """
+        from ..schemas.structure import RIGID_BODY_DRIFT_TOL
+
+        orientations: dict[str, np.ndarray] = {}
+        torsions: dict[str, np.ndarray] = {}
+
+        def read(paths) -> np.ndarray:
+            return np.array([coordinates.get(p, self.entries[self._paths[p]].value)
+                             for p in paths], dtype=np.float64)
+
+        for bbase, name, block in self._bodies:
+            own = (*block.rotation_paths(bbase), *self._anchored_torsions[bbase])
+            if not any(map(named, own)) or not any(q in coordinates for q in block.outputs):
+                continue
+            q, angles, worst = block.pose_at(read(block.inputs),
+                                             read(block.outputs).reshape(-1, 3))
+            if worst > RIGID_BODY_DRIFT_TOL:
+                # a row held in the last fit is in no result, whatever an
+                # earlier one made of it, and is read from this table
+                absent = [p for p in block.inputs if p not in coordinates and p not in own
+                          and not (e := self.entries[self._paths[p]]).locked
+                          and (e.tie is None or e.tie.terms)]
+                raise ValueError(
+                    f"rigid body {name!r} cannot stand where these rows put its atoms: "
+                    f"the nearest pose leaves one {worst:.3g} Å away, so they were "
+                    "fitted with another template or other torsions" + (
+                        "" if not absent else
+                        f", or with other values of {', '.join(absent)}, which these rows "
+                        "do not hold (set those to the fit's own first)"))
+            orientations[bbase], torsions[bbase] = q, angles
+        moved = self._displace_body_rotations(orientations, named)
+        moved += self._displace_body_torsions(torsions, named)
         if moved:
             self._rebuild()
         return moved

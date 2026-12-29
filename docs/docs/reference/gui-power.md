@@ -77,7 +77,7 @@ Document-level keywords:
 
 | Keyword | Takes |
 |---|---|
-| `rxt` | the format version, first line; a document that starts `rxt 1` numbers its atoms, and is read against the model's own list |
+| `rxt` | the format version, first line; a document that starts `rxt 1` numbers its atoms, and is read against the model's own list. Its `@` and `held` marks are not read, and a message says where they differ from the project |
 | `project` | the project name, quoted |
 | `pattern` | the data file name, quoted; the comment beside it carries the reader, digest, point count and range |
 | `mode` | `rietveld`, `lebail` or `pawley` |
@@ -85,7 +85,7 @@ Document-level keywords:
 | `excluded` | the excluded regions, each low then high, or `none`; repeatable, and the lines add up |
 | `plan` | the plan preset name, or `custom` for any other plan |
 | `tolerance` | the intermediate-stage convergence tolerance, or `none` |
-| `passes` | the Le Bail cap (`lebail_passes`); written only away from the default, and absent means 10 |
+| `passes` | the Le Bail cap (`lebail_passes`); written only away from the default, and absent means 10, or 1 in an `rxt 1` document |
 | `support` | the absent-phase hold's threshold in esds (`phase_support_sigma`), or `none` for no significance hold (a phase with no line in range is still held); written only away from 3, and absent means 3 |
 | `closing` | the closing stage's window area fraction (`closing_window_tol`), `auto` for the fit's table to decide (1e-3 where it frees a magnetic width), or `none` for no closing stage; always written, and absent means `auto` |
 | `stage` | one stage: its name, double-quoted where it holds a space or a `#`, then `free` and a comma-separated glob list (empty for a stage that frees nothing), then optionally `fix` and the globs the stage fixes after its frees (`turn_off`) |
@@ -123,6 +123,10 @@ comments in the project would make two.
 The plan's lines are the plan `Run plan` runs. `Refine ticked` does not read
 them. It refines the rows marked `@`. Where two `plan` lines are live, the last
 one counts.
+
+To choose a preset, write its name on the `plan` line. If the line says `custom`,
+delete the stage lines as well. Over the project's own stage lines, a preset's name
+may only be older than the preset, so Apply keeps the plan and says so.
 
 ### What is safe to edit
 
@@ -171,7 +175,7 @@ Mac:
 | `⌘.` | stop the run |
 | `⌘Z` / `⇧⌘Z` | undo / redo (`Ctrl+Y` too, off a Mac) the newest edit in the window; past the pending edits, check out the node before an applied edit or a run |
 | `⌃1` to `⌃9` | the tab at that place, the graphs' tabs first and then the model's; `Alt+1` to `Alt+9` off a Mac |
-| `⌃⇧1` to `⌃⇧3` | Console, History and Report, and again to close the panel; `Alt+Shift+1` to `Alt+Shift+3` off a Mac |
+| `⌃⇧1`, `⌃⇧2` | Console and Report, and again to close the panel; `Alt+Shift+1` and `Alt+Shift+2` off a Mac |
 | `←` `→` `Home` `End` | the next, previous, first or last tab, on a focused tab; `↑` and `↓` where the tabs are a column |
 | `⌘B` | hide or show the graphs |
 | `⌥⌘B` | hide or show the model |
@@ -185,7 +189,7 @@ Mac:
 | `↑` / `↓` | the previous or next pattern, in the Series workflow |
 | `Esc` | back out of the menu, dialog or gesture in progress |
 
-`⌃1` to `⌃9` work from a text field too. The tabs' numbers are their places, as
+These keys work from a text field too. The tabs' numbers are their places, as
 in VS Code, so in the Series workflow `⌃2` is Trends. `⌘1` to `⌘9` stay the
 browser's.
 
@@ -364,8 +368,8 @@ indices int32, so a browser reads each array without copying it.
 | `POST /api/recent/remove` | take one path off that list; a path that is not on it is no error |
 | `POST /api/recent/clear` | empty that list |
 | `GET /api/fs` | the filesystem browser's listing, confined to the home directory and the working directory |
-| `GET /api/examples` | the example projects included in the wheel |
-| `POST /api/examples/open` · `POST /api/examples/reset` | build one into the state directory and open it; throw a copy away and rebuild it |
+| `GET /api/examples` | the example projects |
+| `POST /api/examples/open` · `POST /api/examples/reset` | build one into the state directory and open it, downloading its files if the wheel lacks them; throw a copy away and rebuild it |
 
 ### The project
 
@@ -406,7 +410,7 @@ indices int32, so a browser reads each array without copying it.
 | `GET /api/result/curves` | every channel of the pattern and, after a fit, its curves on the channels it kept |
 | `GET /api/result/whole` | the whole `RefinementResult` as one document, curves included, as a script reads it |
 | `POST /api/preview` | the calculated curve, the background, each phase, the three residuals and the ticks at values sent in the body and never applied; writes nothing, and says whether it evaluated the last compile, resized its windows or compiled afresh. Every compile cuts the peak tails where the last fit did, so at the head's values the curve and Rwp are the fit's. A Rietveld phase with a cell and no atoms adds nothing to the curve, and its ticks stay |
-| `GET /api/background` | the background curve at the working state's values, the observed pattern, and the curve's esd at each fitted channel through the whole covariance of the free parameters, or on a Pawley fit the last fit's own `y_background_esd`, which the header's `band_from` tells apart; where there is no band, `band_absent` says why; `?hold=` names paths held for that answer alone, so the band shows what a pending hold would give; writes nothing |
+| `GET /api/background` | the background curve at the working state's values, the observed pattern, and the curve's esd at each fitted channel through the whole covariance of the free parameters, or on a Pawley fit the last fit's own `y_background_esd`, which the header's `band_from` tells apart; where there is no band, `band_absent` says why; `?hold=` names paths held for that answer alone, so the band shows what a pending hold would give; `?band=0` asks for the curve alone, served before the model compile the band needs, its header saying `band_pending`; writes nothing |
 | `GET /api/report` · `POST /api/report/apply` | the `FitReport`; run the stage one of its suggestions names |
 
 ### Peaks and indexing
@@ -434,7 +438,7 @@ indices int32, so a browser reads each array without copying it.
 | `GET /api/history/diff` · `GET /api/history/compare` | one node against its parent; two nodes against each other |
 | `GET /api/history/curves` | one node's calculated curve, recomputed at its own values, and its difference from the data in esd, for Compare |
 | `POST /api/history/propose` | add the steps made in a copy of the project as a branch; `copy` is its folder, `node` its step and `why` the sentence shown beside it; `status` in the answer is `current` where the window made it so, or `waiting`, with the reason in `waiting_because`; waits up to a minute for a run in flight |
-| `GET /api/agent` | whether a proposal waits (`approval`) or is taken (`auto`), the proposal the window has a notice about, in `taken` the one the fit stands at and the step before it, every one that can be answered (`waiting`, and why in `held`), and the notes and rows of the Agent tab |
+| `GET /api/agent` | whether a proposal waits (`approval`) or is taken (`auto`), the proposal the window has a notice about, in `taken` the one the fit stands at and the step before it, every one that can be answered (`waiting`, and why in `held`), and the notes and rows History draws |
 | `POST /api/agent/mode` · `POST /api/agent/answer` | set that mode; `accept`, `decline` or `go_back` for the proposal `node_id`, with a `reason`; a page's to call, and a script gets 403 `PERSON_ONLY` |
 | `POST /api/agent/note` · `POST /api/agent/stop` | the person's note, with the `two_theta` range they look at; stop the fit `run` in the agent's copy; a page's to call too |
 | `POST /api/agent/view` | what the page shows, as `project`, `page` (which browser tab says it) and `view`: the first five fields of `live.view`, or null as that tab closes. `withhold` keeps what that view has chosen from the agent. The answer is what an agent would read; a page's to call too |

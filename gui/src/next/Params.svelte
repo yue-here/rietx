@@ -50,10 +50,12 @@
    * edit is a tint, a box and a padlock share one 18 px slot, and every
    * number sits in slots sized from the last fit, never from what is typed.
    */
-  import { structureScript, type Say } from "./console";
+  import { modelsScript, structureScript, type Say } from "./console";
   import { methodNotes, methodRows, methodWord, type Method,
            type PhaseMethod } from "../lib/method";
   import { ApiError, api } from "../api";
+  import { refusalOf, type Refusal } from "../lib/refusal";
+  import FileRefusal from "../panels/FileRefusal.svelte";
   import Help from "../Help.svelte";
   import HeldMark from "../HeldMark.svelte";
   import Padlock from "../Padlock.svelte";
@@ -143,6 +145,8 @@
    *  moved head triggers clears `error`, and an apply that lands its first
    *  call and fails its second moves the head (gui/CLAUDE.md, WP-1014). */
   let refusal = $state("");
+  /** the last CIF that was not loaded, drawn while `refusal` is its sentence */
+  let fileRefused = $state.raw<Refusal | null>(null);
   let loading = $state(false);
   /** user-closed sections and groups; everything starts open, and nothing
    *  closes itself (first review: a section never folds itself) */
@@ -651,9 +655,9 @@
       const onInstrument = [...went.limits.keys()].some((p) => p.startsWith("instrument."));
       const onStructure = went.restraints.size > 0
         || [...went.limits.keys()].some((p) => !p.startsWith("instrument."));
-      const args = [onStructure ? "structure=…" : "", onInstrument ? "instrument=…" : ""]
+      const args = [onStructure ? "structure=..." : "", onInstrument ? "instrument=..." : ""]
         .filter(Boolean).join(", ");
-      say("call", `ref.edit(${args})  # limits and restraints`, null);
+      say("call", `ref.edit(${args})  # limits and restraints`, modelsScript(landed.changed.edited));
     }
     for (const [path, flag] of went.hold) {
       if (!flag) say("call", `ref.unhold(${JSON.stringify(path)})`);
@@ -662,7 +666,9 @@
     // a formula typed over a user tie released the old one first
     const released = Object.keys(tied).filter((path) => tied[path] === null || tied[path].untied);
     if (released.length) say("call", `ref.untie(${py(released)})`);
-    if (Object.keys(values).length) say("call", `ref.set_values(${py(values)})`);
+    // a value typed with its limit went inside that edit
+    const plain = Object.fromEntries(Object.entries(values).filter(([path]) => !went.limits.has(path)));
+    if (Object.keys(plain).length) say("call", `ref.set_values(${py(plain)})`);
     // the server projected each position onto its site's DOFs and set them
     // as one node; its answer names the values, which is the call to repeat
     const moved: Record<string, Record<string, number>> = landed.changed?.positions ?? {};
@@ -1040,7 +1046,7 @@
                 send: (v) => editStructure((s) => { s.phases[phase].name = v.name.trim(); },
                   `renamed phase ${phase}`,
                   `structure.phases[${phase}].name = ${JSON.stringify(v.name.trim())}  # ref.edit(structure=…)`,
-                  v.name.trim() ? "" : "A phase needs a name.") };
+                  phaseNameWrong(v.name.trim(), phase)) };
       } else if (id === "add") {
         ask = { at, label: "Add an atom", submit: "Add",
                 fields: [{ id: "label", label: "Label", value: "", mono: true },
@@ -1068,6 +1074,13 @@
     }
   }
 
+  /** Why phase `at` cannot take `name`, in New project's words, or "". */
+  function phaseNameWrong(name: string, at: number): string {
+    if (!name) return "A phase needs a name.";
+    return (structure?.phases ?? []).some((p: any, i: number) => i !== at && p.name === name)
+      ? `Another phase is named ${name}.` : "";
+  }
+
   /** A whole-model edit through `PATCH /api/structure`, built on a fresh read:
    *  the model on screen may predate the last apply (today's `Model.svelte`). */
   async function editStructure(change: (s: any, read: any) => void, label: string, echo: string,
@@ -1077,8 +1090,9 @@
       const read = await api.structure();
       const next = clone(read.structure);
       change(next, read);
-      await api.patchStructure(next, label);
+      const answer: any = await api.patchStructure(next, label);
       say("call", echo, structureScript(next));
+      for (const line of answer.calls ?? []) say("call", line);
       refusal = "";
       await landed();
       return "";
@@ -1167,8 +1181,9 @@
 
   async function toggleAniso(base: string, on: boolean) {
     try {
-      await api.aniso(base, on);
-      say("comment", `# ${base}: aniso ${on ? "on, AnisoU.isotropic(Uiso, cell)" : "off, Biso from U_eq"}`);
+      const answer: any = await api.aniso(base, on);
+      say("comment", `# ${base}: aniso ${on ? "on, AnisoU.isotropic(Uiso, cell)" : "off, Biso from U_eq"}`,
+          structureScript(answer.structure));
       refusal = "";
       await landed();
     } catch (exc) {
@@ -1192,6 +1207,7 @@
         ? `ref.edit(structure=ref.history[${JSON.stringify(answer.restored_from)}].state.structure)`
         : `structure.phases[${phase}].intensities = ${JSON.stringify(value)}  # ref.edit(structure=…)`,
         structureScript(answer.structure));
+      for (const line of answer.calls ?? []) say("call", line);
       for (const line of methodNotes(answer)) say("output", line);
       refusal = "";
       await landed();
@@ -1220,12 +1236,18 @@
     if (!file) return;
     try {
       const preview = await api.uploadFile("cif", file);
-      await api.patchStructure({ upload: preview.upload }, `structure from ${file.name}`);
-      say("call", `ref.edit(structure=structure_from_cif(${JSON.stringify(file.name)}))`, null);
+      const answer: any = await api.patchStructure({ upload: preview.upload }, `structure from ${file.name}`);
+      // the browser gives the file's name and no folder, so the script carries
+      // the structure it held
+      const named = JSON.stringify(answer.structure.phases[0]?.name ?? "");
+      say("call", `ref.edit(structure=structure_from_cif(${JSON.stringify(file.name)}, phase_name=${named}))`,
+          structureScript(answer.structure));
+      for (const line of answer.calls ?? []) say("call", line);
       refusal = "";
       await landed();
     } catch (exc) {
-      refusal = (exc as Error).message;
+      fileRefused = refusalOf(exc);
+      refusal = fileRefused.message;
     } finally {
       input.value = "";
     }
@@ -2688,7 +2710,8 @@
     </nav>
   </header>
 
-  {#if error || refusal}<p class="bad">{refusal || error}</p>{/if}
+  {#if fileRefused && fileRefused.message === refusal}<FileRefusal refusal={fileRefused} />
+  {:else if error || refusal}<p class="bad">{refusal || error}</p>{/if}
 
   <div class="scroller" bind:this={scroller} onscroll={scrolled} style:--inkw="{inkWidth + 1}ch">
     {#if structure && !(structure.phases ?? []).length && rows.length}
@@ -2777,7 +2800,7 @@
 {/if}
 
 {#if instrumentOpen}
-  <Instrument {rows} {anodes} {busy} {say} onlanded={landed} ondropped={dropPending}
+  <Instrument {rows} {anodes} {corpus} {busy} {say} onlanded={landed} ondropped={dropPending}
     onclose={() => (instrumentOpen = false)} />
 {/if}
 

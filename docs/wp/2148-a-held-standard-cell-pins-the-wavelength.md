@@ -83,6 +83,13 @@ merge.
 
 ### Inherited
 
+- **2026-12-27, from the shift's round 5 review of PR #1575 (comment of 2026-12-27): two routes past the pin rule that the PR
+  leaves open.** Work for after #1575 merges.
+  1. *One stage that frees CeO₂'s cell and λ and also fixes that cell* (`turn_on` and `turn_off` name the same
+     cell). No cell is then free and none has moved, so λ refines against the undecided CeO₂ value. λ came out 479 ppm
+     wrong at an esd of 5 ppm, with both cells named in the message. `main` leaves λ fixed there.
+  2. *A λ that a named variable drives.* The rule reads the name of the free row, which is then `vars.<name>`, so λ
+     refines beside a cell nobody fixed. `main` does the same.
 - **2026-12-24, from the issue triage in PR #2595 (#2573, a silent wrong number): λ freed alone in a second
   `fit` is calibrated against cells the first `fit` measured with it.** Checked at `0b6208092` (Windows, `[dev]`)
   on synthetic Si + CeO₂, λ started 300 ppm low and every cell undecided. The first `fit` moves both
@@ -161,6 +168,80 @@ planted value in both plan shapes. The flat arms are refused. No stage drops
 - NIST SRM 640 series certificates (the Si cell); WP-1134 (refinable λ).
 
 ## Handover log
+
+### 2026-12-29 — one rule for what stays put, and no bank (PR #1575, before review round 6)
+
+λ now refines against a fixed standard only where everything this fit refined earlier is still free.
+Before, only cells were asked about, and a joint fit with a time-of-flight bank followed a list of four
+bank constants that was not complete. The cost is that a plan which fixes a fitted row in λ's own
+stage no longer calibrates λ, also where the row had come out right.
+
+- *The rule.* Beside a free cell, λ refines against a cell the caller fixed only if every other cell in
+  the patterns linked to it is free or fixed by the caller, and no row an earlier stage refined is
+  fixed. It asks where a fixed value came from, never which rows could pass an error on, so it holds
+  no list of names (`ParameterTable.wavelength_blocks`). A row refined together with a λ the standard
+  decides is measured, and a later stage may fix it.
+- *Why not the rank of the derivatives.* λ has full rank in every wrong case found: the esds are 5
+  to 90 ppm. The error comes from what is not refined, which no derivative with respect to the free
+  rows shows.
+- *Measured* on synthetic Si + CeO₂, Si fixed at the truth, λ started 500 ppm off: a zero shift refined
+  first and then fixed left λ 569 ppm off at an esd of 92, and a microstrain refined first and then
+  fixed left one of two λ 76 ppm off at 12. Neither had a finding.
+- *A time-of-flight bank.* In a joint fit with one, a fixed cell pins no λ, and only the count
+  `main` has admits one: a held λ, every cell shared. A bank's α and β, free, took up the error of an undecided cell in the bank and
+  put the scan's λ up to 160 ppm off, and a constant refined first and then fixed up to 548. The search
+  through the bank's constants is gone. λ beside a bank against a standard is left for a later PR.
+- *Where λ refines all the same* (one pattern with no cell free, or a joint fit beside a held λ),
+  the new warning `WAVELENGTH_UNDECIDED` names what stayed put (`wavelength_doubts`). It says the value is
+  unvouched, not wrong: over 6150 random fits it fired in 927, and λ was more than 5 esds wrong in 447 of them. A lone cell nobody fixed is
+  the standard there, as settled on 2026-12-26: the `info` finding says that nobody fixed it. Beside a fixed Si
+  cell, an undecided CeO₂ cell 500 ppm off gave λ 479 ppm off at an esd of 5, on `main` too.
+- *`JointRefinement.refit`* starts from the phases the fit could not see, as `Refinement.refit` does, where the
+  data, esds, mode, threshold and values are the same. Before, a fit that ran was refused at its refit.
+- *Limits.* The memory across `fit` and `run_stage` calls (#2573). A standard the data do not hold (#1581). λ
+  behind a named variable. Doublets in a joint fit with no cell free, where `main`'s count takes locked Kα2 rows for held
+  wavelengths; that λ now carries the warning. A held instrument value that is wrong biases λ, as in any calibration.
+
+### 2026-12-28 — a joint fit asks its plan before it refuses (PR #1575, review round 5)
+
+A joint fit whose instruments all have λ set to refine can be built again beside a cell nobody
+fixed. The refusal told the caller to free that cell in λ's stage, before there was a plan to
+change.
+
+- *What changed.* The joint table asks about a cell that stays put only once a stage's free set
+  settles (`MultiParameterTable.settle_cells`). `JointRefinement.fit` replays the plan through that
+  question before the first stage, where a λ is set to refine, and names the stage it refuses.
+- *Measured* on synthetic Si + CeO₂, two wavelengths, Si fixed and CeO₂ undecided: with CeO₂ freed
+  in λ's stage both λ come back within 0.3 ppm, whether λ is set on the instruments or by
+  `set_vary`. With no stage freeing CeO₂, or one that refines it before λ's stage fixes it, the fit
+  is refused before its first stage.
+- *As on `main`.* With sources of one line, every λ set to refine and no cell fixed on the model,
+  the fit is still refused when it is built. That includes a standard fixed only through
+  `Declaration(held=…)`, which is read after the table. A λ that only a plan's glob reaches is
+  refused at its own stage.
+- *A phase the data do not hold.* The run lets such a phase's undecided cell be, once a stage has
+  read the phase as unseen. So where only an undecided cell stands in the way, the plan's stages
+  before the refused one are run on a copy, and its table answers (`_table_before`). A refusal
+  then costs what the run would have cost up to that stage, and a fit that runs solves those
+  stages twice. Over 144 calls, λ set to refine and λ left to the plan got the same verdict and
+  the same numbers. An absent
+  Ni phase with its cell 1000 ppm wrong gives both λ within 0.2 ppm. A single-pattern fit with λ set
+  to refine still refuses it.
+- *A cell that reaches λ through another pattern* (replaced 2026-12-29: a bank keeps `main`'s refusal). Ni in a time-of-flight bank alone, undecided and
+  1000 ppm wrong, gave the λ of a scan without Ni 264 ppm off at an esd of 17, with no word: the
+  bank's free DIFC took up the error and passed it on through CeO₂'s shared cell. DIFA, TZERO and
+  DIFB do the same. Such a cell now blocks every λ it is linked to by free cells and free scales
+  (`MultiParameterTable.blocked_by`). With the constants fixed, Ni freed or Ni absent, λ refines.
+- *Not covered.* The bank's own constants still take on such an error: with λ fixed, DIFC came out
+  157 ppm off at an esd of 14, on `main` too.
+- *Left as on `main`.* Where the lines are doublets and no cell is free, the old count takes the
+  locked Kα2 rows for held wavelengths. With Si fixed and CeO₂ undecided, 500 ppm wrong, the joint
+  fit then runs and gives λ 409 and 426 ppm wrong at esds of 14 and 12, on `main` too.
+- *Texts.* The joint and instrument pages, `StageResult.blocked_by_hold` and the `WAVELENGTH_HELD`
+  row no longer assume that no cell is fixed.
+- *Next.* One stage that frees and fixes the same cell with λ (`turn_on` and `turn_off` naming it)
+  refines λ against it in a single-pattern fit, 479 ppm off in the maintainer's run. A joint fit
+  with every λ set to refine refuses that plan. Few plans are written so.
 
 ### 2026-12-26 — every cell beside a standard must be decided (PR #1575, review round 4)
 

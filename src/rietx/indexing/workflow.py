@@ -849,6 +849,45 @@ def index_pattern(peaks: PeakList | None = None, *,
 
     Parameters
     ----------
+    peaks
+        The peak list to index, from :func:`pick_peaks` or
+        :meth:`PeakList.from_positions`. ``None`` picks the peaks from ``data``.
+    data
+        The pattern the peaks come from. With it and ``instrument``, the best candidates
+        are checked by a fit of the whole pattern.
+    instrument
+        The instrument the pattern was measured with. It is needed to pick the peaks and
+        to fit the pattern.
+    spec
+        A ``rietx.indexing.SearchSpec``, the limits of the search ([search
+        settings](settings.md#indexing-search-settings)). ``None`` uses its defaults.
+    preset
+        The search setting of that name ([search
+        settings](settings.md#indexing-search-settings)). ``None`` is
+        ``"quick"``.
+    engines
+        The search setting of that name, as a list ([search
+        settings](settings.md#indexing-search-settings)). ``None`` runs every engine.
+    quality
+        A ``DataQualityReport`` already made for this peak list. ``None`` makes one.
+    shift_from_pairs
+        ``True`` measures the systematic 2θ error of the peak list from pairs of
+        reflections of one family of planes, and the search allows for it. ``False``
+        allows for an assumed one. Where ``quality`` is given, the first search reads
+        that report instead, and this setting acts only on the repeat search without
+        the weak lines (``INDEX_WEAK_LINE_RETRY``).
+    validate
+        The search setting ``validate_candidates`` ([search
+        settings](settings.md#indexing-search-settings)). Without ``data`` and
+        ``instrument`` there is nothing to fit, and the effect is that of ``False``.
+    check_top
+        The search setting of that name ([search
+        settings](settings.md#indexing-search-settings)).
+    two_theta_limits
+        The ``(low, high)`` range in degrees 2θ of the whole-pattern fits alone. It does
+        not limit the peaks picked here: for that, pass
+        ``pick_peaks(data, instrument, two_theta_limits=...)`` as ``peaks``. ``None`` is
+        the whole pattern.
     flag_contamination
         Handed to :func:`~rietx.indexing.pick_peaks` when the peaks are picked
         here: ``True`` leaves Kβ and tungsten Lα copies of the strongest lines
@@ -856,6 +895,20 @@ def index_pattern(peaks: PeakList | None = None, *,
         each one and its evidence. Pass ``False`` when the beam cannot carry
         those lines or a named line is real. With ``peaks=`` the choice was
         made when the list was picked, so ``False`` is refused.
+    formula
+        The search setting of that name ([search
+        settings](settings.md#indexing-search-settings)). A formula that cannot be read
+        raises before the search.
+    temperature
+        The search setting of that name, in K ([search
+        settings](settings.md#indexing-search-settings)). It acts only with
+        ``formula``.
+    events
+        Progress of the search: a path (appended as JSON lines), a callable given each
+        event as a dict, or an ``EventStream``. ``None`` sends none.
+    cancel
+        A ``CancelToken`` another thread can set. The search stops and returns the
+        candidates it has. ``None``: no token.
 
     Notes
     -----

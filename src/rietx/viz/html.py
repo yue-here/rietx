@@ -205,6 +205,22 @@ def write_html(result: RefinementResult, path: str, *, weighted: bool = False,
                max_points: int | None = None) -> None:
     """Render a :class:`RefinementResult` to a self-contained HTML file.
 
+    Parameters
+    ----------
+    result
+        The fit's result. A joint result of several patterns is refused.
+    path
+        The file to write. An existing file is replaced.
+    weighted
+        ``True`` draws the difference divided by the esd of each point, with a band at
+        ±3. ``False`` draws observed minus calculated.
+    max_points
+        The most points a curve may have before it is thinned. Thinning keeps the
+        highest and lowest point of each stretch, so peak tops stay. ``None`` thins only
+        a pattern too long to draw smoothly.
+
+    Notes
+    -----
     ``weighted`` defaults off, matching :func:`rietx.viz.plots.plot_result`:
     both are a file someone takes away and reads as a figure, so they show the
     same difference. :func:`page` builds the file and says what is in it.

@@ -18,6 +18,9 @@ rule whose only evidence is rietx's own test data is overfit in prose form
 
 from __future__ import annotations
 
+import itertools
+
+import numpy as np
 import pytest
 
 from rietx.help import DIAGNOSTIC_HELP
@@ -127,13 +130,99 @@ def test_brucites_correlation_findings_do_not_move_under_a_rounding_nudge():
 
 @pytest.mark.slow
 @pytest.mark.xdist_group("brucite-nudge")
+def test_a_pawley_fits_correlations_do_not_move_with_rounding():
+    """WP-1990: the same flat width triple under Pawley, from two starts 1e-13
+    apart in the cell.  The solver's own ρ of the Gaussian strain against
+    ``lor_size`` read −0.61 and −0.48 from these two (0.28 from a third,
+    Windows x86-64, 2026-12-28).  It is ``None`` here, and every pair that
+    keeps a number keeps it: to 3.3e-4 over the three starts.  The zero shift
+    and the sample displacement stay a reported pair."""
+    import rietx as rx
+    from rietx.viz import compare
+
+    standard = STANDARD_BY_KEY["brucite"]
+    if not standard.available(compare.default_data_dir()):
+        pytest.skip("brucite's files are not here")
+    matrices = []
+    for nudge in (0.0, 1e-13):
+        inputs = standard.build(compare.default_data_dir())
+        inputs.structure.phases[0].cell.a.value *= 1 + nudge
+        result = rx.Refinement(inputs.structure, inputs.instrument, history=False).fit(
+            inputs.data, mode="pawley", plan=inputs.plan, telemetry=False,
+            two_theta_limits=inputs.two_theta_limits)
+        corr = result.identifiability.correlation
+        others = [p for p in corr.paths if p not in FLAT_TRIPLE]
+        assert len(others) > 10
+        assert all(corr.rho(m, p) is None for m in FLAT_TRIPLE for p in others)
+        matrices.append(np.array([[corr.rho(a, b) for b in others] for a in others],
+                                 dtype=float))
+        pair = ["instrument.zero_shift", "instrument.geometry.sample_displacement"]
+        assert pair in [d.where for d in result.diagnostics if d.code == "HIGH_CORRELATION"]
+    assert np.abs(matrices[0] - matrices[1]).max() < 0.01
+
+
+@pytest.mark.slow
+@pytest.mark.xdist_group("brucite-nudge")
+@pytest.mark.parametrize("layout", ["dense", "blocked"])
+def test_a_joint_fit_carries_no_number_for_a_pair_the_data_do_not_determine(layout):
+    """WP-1990 on #1475: the joint result's correlation matrix is resolved as
+    a single fit's is (WP-2050).  Brucite's pattern fitted twice, each copy on
+    its own instrument, keeps the flat Gaussian-size, Gaussian-strain and W
+    direction, now with both histograms' W.  Before the fix the joint result
+    stored all 124 pairs of those four against the other 31 free columns as
+    numbers (±0.0106 against the cell); each is ``None`` here, in either
+    layout of the joint Jacobian."""
+    import copy
+
+    from rietx import JointRefinement
+    from rietx.optimize import blocked
+    from rietx.viz import compare
+
+    standard = STANDARD_BY_KEY["brucite"]
+    if not standard.available(compare.default_data_dir()):
+        pytest.skip("brucite's files are not here")
+    inputs = standard.build(compare.default_data_dir())
+    was = blocked.set_layout(layout)
+    try:
+        result = JointRefinement(
+            inputs.structure, [inputs.instrument, copy.deepcopy(inputs.instrument)]
+        ).fit([inputs.data, copy.deepcopy(inputs.data)], plan=inputs.plan,
+              two_theta_limits=inputs.two_theta_limits, telemetry=False)
+    finally:
+        blocked.set_layout(was)
+    corr = result.identifiability.correlation
+    size, strain, w = FLAT_TRIPLE
+    members = {size, strain, f"pattern.0.{w}", f"pattern.1.{w}"}
+    assert members <= set(corr.paths), sorted(corr.paths)
+    others = [p for p in corr.paths if p not in members]
+    assert len(others) > 1
+    assert all(corr.rho(m, p) is None for m in members for p in others)
+    # the resolved pairs stay numbers, and each HIGH_CORRELATION row quotes
+    # its strongest pair's entry, never a blank one, except where the
+    # covariance discarded the flat direction and its members have no esd
+    assert all(corr.rho(a, b) is not None for a in others for b in others)
+    high = [d for d in result.diagnostics if d.code == "HIGH_CORRELATION"]
+    assert high
+    no_esd = {p.path for p in result.parameters if p.stderr is None}
+    for d in high:
+        if no_esd & set(d.where):
+            continue
+        rho = [corr.rho(a, b) for a, b in itertools.combinations(d.where, 2)]
+        assert max(rho, key=abs) == pytest.approx(d.value, abs=1e-12), d.where
+    # a view's block keeps the blanks, under its own spelling
+    view = result.for_pattern(1).identifiability.correlation
+    assert view.rho(w, "phases.0.cell.a") is None
+
+
+@pytest.mark.slow
+@pytest.mark.xdist_group("brucite-nudge")
 @pytest.mark.parametrize("key", [
     "brucite", "corundum", "fluorite",
     # not strict: no Linux run has read this protocol, and the row must not
-    # turn the nightly red on a reading WP-1460 has yet to explain
+    # turn the nightly red on a reading whose fix is WP-1990's open task
     pytest.param("zincite", marks=pytest.mark.xfail(
         raises=AssertionError,
-        reason="the cut misses the triple at zincite's closing stage (WP-1460)"))])
+        reason="W's difference step is too wide for one reflection (WP-1990)"))])
 def test_the_closing_stage_names_the_flat_width_triple_unresolved(key, monkeypatch):
     """WP-2050, ruled 2026-11-01: no message says which correlations the guard
     withheld, so this is the developer's signal.  At each round-robin
@@ -144,8 +233,9 @@ def test_the_closing_stage_names_the_flat_width_triple_unresolved(key, monkeypat
 
     Zincite is expected to fail: at its closing stage the triple's eigenvalue
     reads 105x the cut, against 0.07-0.14x at its declared stages (macOS
-    arm64, 2026-11-23), so the cut's premise fails there; WP-1460 holds the
-    finding (WP-2036)."""
+    arm64, 2026-11-23), so the cut's premise fails there.  W's column is off by
+    7e-5: its difference step is wide against one reflection's Gaussian
+    variance (WP-1990)."""
     import sys
 
     import rietx as rx

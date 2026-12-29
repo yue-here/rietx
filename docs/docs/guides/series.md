@@ -50,14 +50,17 @@ SeriesResult: 7 pattern(s), rietveld, direction=forward
   trajectory (T (K)):
     largest step phases.0.cell.a 910.6σ at p002→p003 (series.steps)
     per-pattern codes, worst level first: FLOOR_HIT on phases.0.gauss_strain 7 of 7 (+3 paths), PATTERN_UNDERSAMPLED 7 of 7, CAPILLARY_OFFSET_UNAVAILABLE on instrument.geometry.goniometer_radius_mm 7 of 7 (series.code_counts)
-    [1/7] p000 x=300 converged Rwp=0.0409 (background alone 0.9639)
-    [2/7] p001 x=400 converged Rwp=0.0410 (background alone 0.9637)
-    [3/7] p002 x=500 converged Rwp=0.0400 (background alone 0.9638)
-    [4/7] p003 x=600 converged Rwp=0.0406 (background alone 0.9639)
-    [5/7] p004 x=700 converged Rwp=0.0407 (background alone 0.9639)
-    [6/7] p005 x=800 converged Rwp=0.0403 (background alone 0.9640)
-    [7/7] p006 x=900 converged Rwp=0.0404 (background alone 0.9641)
+    [1/7] p000 x=300 converged carried=yes Rwp=0.0409 (background alone 0.9639)
+    [2/7] p001 x=400 converged carried=yes Rwp=0.0410 (background alone 0.9637)
+    [3/7] p002 x=500 converged carried=yes Rwp=0.0400 (background alone 0.9638)
+    [4/7] p003 x=600 converged carried=yes Rwp=0.0406 (background alone 0.9639)
+    [5/7] p004 x=700 converged carried=yes Rwp=0.0407 (background alone 0.9639)
+    [6/7] p005 x=800 converged carried=yes Rwp=0.0403 (background alone 0.9640)
+    [7/7] p006 x=900 converged carried=yes Rwp=0.0404 (background alone 0.9641)
 ```
+
+`carried=no` marks a pattern the chain stepped over: its fit was rejected, or it fits no better than its background, as a frame with no beam does.
+Such a frame still reads `converged`.
 
 A series of more than ten patterns prints its first five and last five rows.
 The line between them counts the others and gives the range of their Rwp, as in `… 51 more, Rwp 0.0529 to 0.0701 …`.
@@ -69,7 +72,7 @@ The line between them counts the others and gives the range of their Rwp, as in 
 ## Read the diagnostics first
 
 The series itself reports no finding here.
-`SeriesResult.code_counts` counts each per-pattern diagnostic over the series, one row per code and parameter, largest count first.
+`SeriesResult.code_counts` counts each per-pattern diagnostic over the series, one row per code and parameter, largest count first, with the patterns' labels in `labels`.
 The summary names three codes, the worst level first and the largest count within a level, each with its first path and the number of other paths it fired on.
 A code that fired on most of the patterns describes the model, so fix it once for the series.
 Three codes fired on all seven patterns, and all three come from the synthetic setup:
@@ -190,11 +193,50 @@ It refines the profile terms on every pattern, beside the scale, background and 
 It also refines one peak-position correction, the specimen displacement on a flat plate in reflection and the zero shift otherwise.
 It assumes nothing about the experiment, and its widths mix the instrument with the specimen.
 
+## Say which patterns a phase exists in
+
+A phase that forms during the series is absent from the patterns before it.
+When you know where it starts, take it out of the earlier models in a `prepare=` function, which the series calls on each pattern's own copy of your structure before the fit:
+
+```{literalinclude} ../../../examples/guides/series.py
+:language: python
+:start-after: "# guide: phases start"
+:end-before: "# guide: phases end"
+```
+
+<!-- output of examples/guides/series.py -->
+```text
+Trajectory: qpa.CeO2, 4 point(s)
+  label  T (K)  value
+  p003   600    22.889(26)
+  p004   700    37.208(28)
+  p005   800    47.036(26)
+  p006   900    54.145(24)
+```
+
+`in_air` is the same ramp with CeO₂ forming at 600 K, and `oxide()` returns the CeO₂ structure.
+The three patterns below 600 K have no CeO₂ in their model, so its trajectory starts at 600 K.
+The first pattern that has the phase starts it from your structure, and each later one from its neighbour's answer.
+
+Without the function every pattern keeps both phases.
+Where the data show no CeO₂, its cell and widths are held, the fraction reads near zero, and `PHASE_UNCONSTRAINED` says so on each of those patterns.
+Leave the phase in when you do not know where it starts.
+
 ## Keep a parameter fixed or tied on every pattern
 
 `declare=rx.Declaration(held=[...])` holds a parameter on every pattern at the value your models carry, whatever the plan frees.
-A tie or a named variable belongs to one pattern's refinement, so declare it in a `constrain=` function that the series calls before each fit.
-[How to keep a parameter fixed whatever the plan frees](hold.md) and [How to tie parameters together](tie.md) show the function.
+A tie or a named variable belongs to a `Refinement` and not to its structure or instrument.
+So fit one pattern with the ties set, then start the series from that `Refinement`:
+
+<!-- api-doc: no-exec — it refines the reader's own series of patterns -->
+```python
+ref = rx.Refinement(structure, instrument)
+ref.tie("phases.1.scale", "phases.0.scale", scale=0.1)
+ref.fit(patterns[0], plan="mccusker_default")
+result = rx.refine_sequential(patterns, ref, plan="mccusker_default")
+```
+
+[Constraints on every pattern](../reference/series.md#constraints-on-every-pattern) says what the series takes from it, and shows the `constrain=` function for a tie that some patterns need and others do not.
 
 ## Start a subgroup off its parent's cell
 

@@ -90,12 +90,12 @@ What an operator must know:
   threshold; its help entry says how to read it.  `shared=` and `parametric=` raise and
   name `rx.refine_joint`, which takes the same object: one value across the
   patterns is a joint fit.
-- **A tie, a named variable or a hold from some patterns on reaches a chain only
-  through `constrain=`.**  The chain builds its own `Refinement` per pattern,
-  so a constraint you declare on one you built yourself fits one pattern and
-  nothing after it.  Pass `constrain=lambda index, ref: ...` to
-  `fit`/`refine_sequential` and call `ref.add_variable(...)` / `ref.tie(...)`
-  inside it, against that pattern's own table.  It fires once per **fit** and
+- **To keep a fit's ties and named variables, start the series from its
+  `Refinement`: `rx.refine_sequential(patterns, ref, ...)`, with no instrument.**
+  Started from `ref.structure` and `ref.instrument` it refines a tied parameter
+  freely.  For a constraint on some patterns only, pass
+  `constrain=lambda index, ref: ...` and call `ref.add_variable(...)` /
+  `ref.tie(...)` inside it.  It fires once per **fit** and
   not once per pattern — every escalation rung and the `verify_steps` refit
   get it — so a hook that counts its own calls counts fits.  The variable's
   *value* then
@@ -212,8 +212,8 @@ shared `EventStream` instead (present on **637 of 637** payloads in one run).
 `SeriesEntry` carries no `stages`; `SequentialRefinement.results_` holds each
 fit's `StageResult.rwp`.
 
-`stage_reports=True` on a single `fit()` costs several times the fit, outside the
-stage spans (§ 9c.11).  Sample it.
+`stage_reports=True` on a single `fit()` costs several times the fit, more on a
+large cell, outside the stage spans (§ 9c.11).  Sample it.
 
 ## When to stop
 
@@ -261,7 +261,7 @@ These arrive only on a `SeriesResult` or its entries.  The moment codes (`SEQUEN
 
 | Code | What it means you must not do |
 |---|---|
-| `SEQUENTIAL_RESEED` | Read this point of a series as evidence that the trajectory is continuous. With `SEQUENTIAL_UNRECOVERED` on the same pattern the cold rung was only the least bad attempt, not a good fit |
+| `SEQUENTIAL_RESEED` | Read this point of a series as evidence that the trajectory is continuous. Silent where `entry.carried` is `False` |
 | `entry.rwp_over_median` | Read a high ratio as a measurement before opening its fit, or a low one on the first patterns as clean (a median of one or two). Compare GoF and Rexp with an accepted neighbour: GoF up is a model the pattern outgrew, GoF level with Rexp up is fewer counts. No threshold reads it unless you pass `reseed_factor` |
 | `series.code_counts` | Read a per-pattern code as one pattern's problem before reading its count here (`count` of `n_patterns`, per `code` and `path`). On most of the series it is the model or the plan, and refitting single patterns reproduces it |
 | `series.steps` | Report a large step as physics without opening that pattern's own fit: a chain failure looks the same, and no threshold says which. `verify_steps=k` checks the largest (above). Steps into or out of a pattern with `carried` `False` are not listed |

@@ -45,8 +45,8 @@ scattering the model lacks scored r2 0.53 that way.
 
 Deliberately independent of the maturity gate: strong uncorrected texture is a
 *common cause* of an immature fit, so this diagnostic must still speak when
-Layer 1 otherwise abstains.  Acting on it (freeing r on an axis) is the
-strategy engine's decision.
+Layer 1 otherwise abstains.  Declaring a correction for it is the caller's
+decision, and no suggestion follows from it.
 
 Reference: Dollase (1986) J. Appl. Cryst. 19, 267.
 """
@@ -58,6 +58,7 @@ from functools import lru_cache, partial
 
 import numpy as np
 from scipy import sparse
+from scipy.linalg import solveh_banded
 from scipy.optimize import minimize_scalar
 
 from ..crystallography.lattice import reciprocal_metric_tensor
@@ -93,6 +94,12 @@ _BLOCK_ELEMENTS = 1 << 21
 #: peaks drawn on top of each other stay solvable.  A numerical floor: the
 #: gain is read at the undamped matrix, where a ridge ε costs O(ε²).
 _FREE_RIDGE = 1e-10
+#: Rows of one block of a product with the overlap matrix
+_TILE_ROWS = 256
+#: The points a polynomial in ln r goes through between two neighbours of a grid
+#: r.  The March term's nearest singularity is π/3 off the real axis and the
+#: interval 0.046 wide, so the error falls by 90 a point: rounding at eight
+_NODES = 8
 
 
 def _candidate_axes(max_index: int) -> list[tuple[int, int, int]]:
@@ -167,6 +174,49 @@ def _extracted_corrections(model: CompiledModel, values: dict[str, float]
     return out
 
 
+class _Overlaps:
+    """A peak-overlap matrix, filled only near its diagonal: the peaks stand in
+    order of angle, and two of them overlap where they are close.  Products
+    read a block of rows over the columns it reaches, each a dense product:
+    a sparse one reads as many entries and runs on one thread (WP-1335).
+    """
+
+    def __init__(self, matrix: np.ndarray):
+        self.matrix, self.tiles = matrix, []
+        if not len(matrix):
+            return
+        filled = matrix != 0.0
+        some = filled.any(axis=1)
+        first = np.where(some, filled.argmax(axis=1), len(matrix))
+        last = np.where(some, len(matrix) - filled[:, ::-1].argmax(axis=1), 0)
+        for lo in range(0, len(matrix), _TILE_ROWS):
+            rows = slice(lo, lo + _TILE_ROWS)
+            a, z = int(first[rows].min()), int(last[rows].max())
+            if a < z:
+                self.tiles.append((rows, slice(a, z)))
+
+    def __matmul__(self, x: np.ndarray) -> np.ndarray:
+        out = np.zeros_like(x)
+        for rows, cols in self.tiles:
+            out[rows] = self.matrix[rows, cols] @ x[cols]
+        return out
+
+    def solve(self, rhs: np.ndarray, ridge: np.ndarray) -> np.ndarray:
+        """The heights whose product is ``rhs``, with ``ridge`` on the diagonal,
+        by a banded Cholesky factor; the general solve where that has none."""
+        reach = max((max(rows.stop - 1 - cols.start, 0) for rows, cols in self.tiles),
+                    default=0)
+        reach = min(reach, max(len(rhs) - 1, 0))
+        band = np.zeros((reach + 1, len(rhs)))
+        for k in range(reach + 1):
+            band[k, :len(rhs) - k] = np.diagonal(self.matrix, k)
+        band[0] += ridge
+        try:
+            return solveh_banded(band, rhs, lower=True, overwrite_ab=True)
+        except (np.linalg.LinAlgError, ValueError):
+            return np.linalg.solve(self.matrix + np.diag(ridge), rhs)
+
+
 class _Heights:
     """One phase's pattern as a quadratic in its peak heights.
 
@@ -177,11 +227,9 @@ class _Heights:
 
     def __init__(self, drawn: _Drawn):
         ng = drawn.n_group
-        # the heights alone, of the matrix the strain arm starts from
-        jtj, jtr = drawn.start.normal
-        matrix = jtj[:ng, :ng]
-        self.rhs = jtr[:ng] + matrix @ drawn.start.amp
-        self.matrix = sparse.csr_matrix(matrix)     # only overlaps are filled
+        matrix, rhs = drawn.heights()
+        self.rhs = rhs + matrix @ drawn.start.amp
+        self.matrix = _Overlaps(matrix)
         self.group = drawn.group
         # reflections at one position share one height, their factors' mean
         # weighted by the intensity each draws
@@ -197,26 +245,56 @@ class _Heights:
         #: each height over its own esd, were the others known
         self.signal = np.sqrt(diag)
         self.n = float(diag.sum() ** 2 / (diag ** 2).sum()) if diag.any() else 0.0
-        damped = matrix + np.diag(_FREE_RIDGE * np.where(diag > 0.0, diag, 1.0))
-        free = np.linalg.solve(damped, self.rhs)
+        free = (self.matrix.solve(self.rhs, _FREE_RIDGE * np.where(diag > 0.0, diag, 1.0))
+                if ng else self.rhs)
         self.free = float(2.0 * self.rhs @ free - free @ (self.matrix @ free))
 
-    def gain(self, p: np.ndarray) -> np.ndarray:
+    def _forms(self, p: np.ndarray) -> tuple[np.ndarray, ...]:
+        """The heights ``p`` draws and their first temperature-factor shift, a
+        column a trial, and the matrix's product with each."""
         q = np.zeros((len(self.total), p.shape[1]))
         np.add.at(q, self.group, p * self.weight[:, None])
         q /= self.total[:, None]
         t = q * self.s2[:, None]
-        aq, at = self.matrix @ q, self.matrix @ t
-        qq, qt, tt = (q * aq).sum(0), (q * at).sum(0), (t * at).sum(0)
+        return q, t, self.matrix @ q, self.matrix @ t
+
+    def gain(self, p: np.ndarray) -> np.ndarray:
+        q, t, aq, at = self._forms(p)
+        return _fall((q * aq).sum(0), (q * at).sum(0), (t * at).sum(0),
+                     self.rhs @ q, self.rhs @ t)
+
+    def gain_between(self, factor, lo: float, hi: float):
+        """:meth:`gain` of ``factor([exp x])`` as a function of one x in
+        [lo, hi], read off the quadratic forms of a polynomial through
+        :data:`_NODES` Chebyshev points: no product with the matrix a trial.
+        """
+        nodes = np.cos(np.pi * (np.arange(_NODES) + 0.5) / _NODES)
+        q, t, aq, at = self._forms(factor(np.exp(0.5 * (lo + hi + (hi - lo) * nodes))))
+        qq, qt, tt = q.T @ aq, q.T @ at, t.T @ at
         bq, bt = self.rhs @ q, self.rhs @ t
-        det = qq * tt - qt ** 2
-        with np.errstate(divide="ignore", invalid="ignore"):
-            two = det > 1e-9 * qq * tt
-            scale = np.where(two, (bq * tt - bt * qt) / det, bq / qq)
-            shift = np.where(two, (bt * qq - bq * qt) / det, 0.0)
-            out = scale * bq + shift * bt
-        # a negative scale would fit the anti-pattern equally well
-        return np.where((scale > 0.0) & np.isfinite(out), out, 0.0)
+        # the values at the nodes to Chebyshev coefficients (Trefethen 2013,
+        # Approximation Theory and Approximation Practice, ch. 3)
+        basis = np.polynomial.chebyshev.chebvander(nodes, _NODES - 1).T * (2.0 / _NODES)
+        basis[0] *= 0.5
+
+        def at_x(x: float) -> float:
+            u = (2.0 * x - lo - hi) / (hi - lo)
+            c = np.polynomial.chebyshev.chebvander(np.array([u]), _NODES - 1)[0] @ basis
+            return float(_fall(c @ qq @ c, c @ qt @ c, c @ tt @ c, bq @ c, bt @ c))
+
+        return at_x
+
+
+def _fall(qq, qt, tt, bq, bt) -> np.ndarray:
+    """The fall in χ² at the best scale and temperature-factor shift."""
+    det = qq * tt - qt ** 2
+    with np.errstate(divide="ignore", invalid="ignore"):
+        two = det > 1e-9 * qq * tt
+        scale = np.where(two, (bq * tt - bt * qt) / det, bq / qq)
+        shift = np.where(two, (bt * qq - bq * qt) / det, 0.0)
+        out = scale * bq + shift * bt
+    # a negative scale would fit the anti-pattern equally well
+    return np.where((scale > 0.0) & np.isfinite(out), out, 0.0)
 
 
 def _best_r(heights: _Heights, factor, n_members: int) -> tuple[float | None, float]:
@@ -229,9 +307,9 @@ def _best_r(heights: _Heights, factor, n_members: int) -> tuple[float | None, fl
     if i in (0, len(_R_GRID) - 1):
         return None, float(gains[i])
     # off the grid, whose step would otherwise rank the axes
-    best = minimize_scalar(
-        lambda x: -float(heights.gain(factor(np.exp([x])))[0]), method="bounded",
-        bounds=(np.log(_R_GRID[i - 1]), np.log(_R_GRID[i + 1])))
+    lo, hi = np.log(_R_GRID[i - 1]), np.log(_R_GRID[i + 1])
+    between = heights.gain_between(factor, lo, hi)
+    best = minimize_scalar(lambda x: -between(x), method="bounded", bounds=(lo, hi))
     if -best.fun < gains[i]:
         return float(_R_GRID[i]), float(gains[i])
     return float(np.exp(best.x)), -float(best.fun)
@@ -263,7 +341,7 @@ def analyse_texture(model: CompiledModel, values: dict[str, float], *,
         return []
     results: list[TextureAnalysis] = []
     if drawn is None:
-        drawn = drawn_phases(model, values, heights_only=True)
+        drawn = drawn_phases(model, values)
     for ip, phase in enumerate(model.phases):
         refl = phase.reflections
         heights = _Heights(drawn[ip])
@@ -371,8 +449,7 @@ def _equivalent(a: tuple[int, int, int], b: tuple[int, int, int], gstar,
 # ------------------------------------------------------------ the order screen
 # WP-1974 tasks 1-2: the spherical-harmonics order the misfit needs, scored on
 # the same f_k and w_k as the axis.  A measurement hook: nothing in the report
-# calls it yet, so no default output moves.  Which numbers would make it
-# suggest an order is the gated Layer-2 action of the WP's task 3.
+# calls it, and the report suggests no order (dropped 2026-12-27, WP-1974).
 
 
 #: A design column counts towards the order screen's rank when its singular

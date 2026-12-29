@@ -839,7 +839,7 @@ def test_no_plan_and_no_estimator_ever_adds_a_peak():
                        intensity=(200.0 + 400.0 * np.exp(
                            -0.5 * ((tt - 25.0) / 6.0) ** 2)).tolist())
     for kind in ("chebyshev", "pspline"):
-        bkg = rx.auto_background(data, kind=kind, wavelength=WAVELENGTH).background
+        bkg = rx.auto_background(data, kind=kind).background
         assert not hasattr(bkg, "extra_components")
 
 
@@ -2156,7 +2156,7 @@ def _clean_lab6(seed=1, lo=20.0, hi=90.0, step=0.02, boost_at=None,
 
     ``boost_at`` adds intensity to a single reflection that no parameter of the
     model can produce, which is the state a caller reaches for a declared peak
-    in as a *shortcut* — the use `EXTRA_PEAK_ON_REFLECTION` exists to name.
+    in as a *shortcut*.
     """
     rng = np.random.default_rng(seed)
     structure = make_lab6()
@@ -2208,9 +2208,6 @@ def test_a_declared_peak_the_data_cannot_see_says_so():
     result = _fit_with_peak(structure, ins, data, peak,
                             ["instrument.extra_components.*"])
 
-    codes = [d.code for d in result.diagnostics]
-    assert "EXTRA_PEAK_ON_REFLECTION" not in codes
-
     # one cause, one finding: the floor's, whose advice names the centre
     # (WP-2004; ``EXTRA_PEAK_NO_INTENSITY`` was a second one)
     fired = next(d for d in result.diagnostics if d.code == "FLOOR_HIT"
@@ -2222,26 +2219,6 @@ def test_a_declared_peak_the_data_cannot_see_says_so():
     assert rows["area"].value == 0.0 and rows["area"].at_bound is True
     assert rows["area"].stderr is not None and rows["area"].stderr > 0.0
     assert rows["center"].stderr is None          # unmeasured, not precise
-
-
-@pytest.mark.parametrize("area, floored, says", [
-    (1e-6, True, False),      # TRF's stopping point, the floor carried load
-    (1e-6, False, True),      # the same number, the bound test declined
-    (0.0, False, False),      # nothing drawn, so nothing shares the reflection
-])
-def test_a_floored_peak_shares_no_reflection(area, floored, says):
-    """WP-2141: whether a peak is at zero is ``FLOOR_HIT``'s answer, never a
-    distance of this function's own, since ``solver="trf"`` stops strictly
-    inside the box.  Pinned directly, on numbers no solver chose."""
-    from rietx.refine import _extra_peak_diagnostics
-
-    peak = make_peak(center=40.0, span=0.4, area=Parameter(
-        value=area, min=0.0, vary=True, unit="counts*deg"))
-    _s, _i, _d, table, model = _peak_state(peak)
-    floors = {"instrument.extra_components.0.area"} if floored else set()
-    found = _extra_peak_diagnostics(model, table.decode(table.x0()),
-                                    {"LaB6": [40.0]}, floors=floors)
-    assert [d.code for d in found] == (["EXTRA_PEAK_ON_REFLECTION"] if says else [])
 
 
 def _floor_plan() -> PlanSpec:
@@ -2290,7 +2267,6 @@ def test_either_driver_reports_a_declared_peak_on_its_floor(solver):
         floors = {p for d in res.diagnostics if d.code == "FLOOR_HIT"
                   for p in d.where}
         assert floors == {area_path}, solver
-        assert "EXTRA_PEAK_ON_REFLECTION" not in {d.code for d in res.diagnostics}
 
 
 @pytest.mark.parametrize("solver", ["lm", "trf"])
@@ -2321,51 +2297,7 @@ def test_a_joint_fit_judges_a_declared_peak_after_the_bound_test(solver):
 
     floors = {p for d in joint.diagnostics if d.code == "FLOOR_HIT"
               for p in d.where}
-    # the peak that is there shares its counts with the reflection; the floored
-    # one draws nothing to share
-    shares = [any(d.code == "EXTRA_PEAK_ON_REFLECTION" for d in hist.diagnostics)
-              for hist in joint.patterns]
     assert floors == {"pattern.0.instrument.extra_components.0.area"}, solver
-    assert shares == [False, True], solver
-
-
-def test_a_declared_peak_on_a_predicted_line_is_named_as_a_degeneracy():
-    """The impurity-shortcut use, reported and never refused.
-
-    It may be exactly right — a holder line overlapping a sample peak is the
-    design case — so the finding is about *interpretation*: two terms describe
-    one peak and nothing in Rwp says which owns the counts.
-    """
-    _s, _i, _d, strong = _clean_lab6()          # where the strongest line is
-    structure2, ins2, data2, _ = _clean_lab6(seed=1, boost_at=strong)
-
-    peak = make_peak(center=strong, span=0.5, area=50.0)
-    result = _fit_with_peak(structure2, ins2, data2, peak,
-                            ["instrument.extra_components.0.area",
-                             "instrument.extra_components.0.fwhm"])
-
-    fired = [d for d in result.diagnostics
-             if d.code == "EXTRA_PEAK_ON_REFLECTION"]
-    assert len(fired) == 1
-    assert "deg from a position this model already predicts" in fired[0].message
-    assert fired[0].level == "info"      # WP-2005: an interpretation note, not a warning
-    assert any(p.endswith(".center") for p in fired[0].where)
-    # reported, never refused: the fit completed and carries an answer
-    assert result.status == "converged"
-    area = next(p for p in result.parameters if p.path.endswith(".area"))
-    assert area.value > 0.0
-
-
-def test_the_match_tolerance_is_one_constant_for_both_its_readers():
-    """Two consumers of one question must not answer it with two numbers.
-
-    ``EXTRA_PEAK_ON_REFLECTION`` and the indexing validation's count both ask
-    whether a peak lies on a predicted position, and read one name for it
-    (the indexing side: ``test_the_validation_counts_unmatched_peaks_by_its_own_rule``).
-    """
-    from rietx.report import layer0
-
-    assert layer0.LAYER0_MATCH_TOL_DEG == 0.08
 
 
 def test_the_evidence_channel_never_refuses_a_declared_peak():
@@ -2377,7 +2309,7 @@ def test_the_evidence_channel_never_refuses_a_declared_peak():
     channels in it, and a phase name collision — both of which are tested
     elsewhere and neither of which is about whether the peak is plausible.
     """
-    structure, ins, data, strong = _clean_lab6(seed=1, boost_at=None)
+    structure, ins, data, strong = _clean_lab6(seed=1)
     peak = make_peak(center=strong, span=0.5, area=50.0)
     result = _fit_with_peak(structure, ins, data, peak,
                             ["instrument.extra_components.*"])

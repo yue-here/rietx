@@ -7,13 +7,22 @@ one no longer exists in the package.  The exchangeability scan's one solve
 regroups LAPACK's arithmetic, so its claim is agreement to rounding."""
 
 import sys
+import time
 
 import numpy as np
 import pytest
 
 import rietx.refine  # noqa: F401  (the module, which ``rietx.refine`` shadows)
 import rietx.report as report_mod
-from rietx import Instrument, PatternData, Refinement, RefinementPlan, Stage, Structure
+from rietx import (
+    Instrument,
+    PatternData,
+    Refinement,
+    RefinementPlan,
+    Stage,
+    Structure,
+    runs,
+)
 from rietx.crystallography import satellites as crystal_satellites
 from rietx.crystallography import stephens
 from rietx.crystallography.symmetry import (
@@ -24,13 +33,13 @@ from rietx.history.aggregate import _summarize_run
 from rietx.model import compiled, forward
 from rietx.model.forward import compile_model
 from rietx.optimize import identifiability, lapack
+from rietx.optimize.cancel import CancelToken, RefinementCancelled
 from rietx.params.vector import ParameterTable
 from rietx.report import layer0
 from rietx.report import strain as strain_mod
 from rietx.report import texture as texture_mod
 from rietx.strategy.staged import (
     FLAT_DIRECTION_RHO,
-    GuardFinding,
     _correlation_findings,
 )
 from tests.test_stephens import brucite
@@ -147,6 +156,9 @@ def test_the_blocked_texture_grid_reads_the_same(rows, monkeypatch):
         def gain(self, p):
             return (p * np.arange(1, len(p) + 1)[:, None]).sum(0)
 
+        def gain_between(self, factor, lo, hi):
+            return lambda x: float(self.gain(factor(np.exp([x])))[0])
+
     def factor(rs):
         x = np.log(np.asarray(rs))
         return np.stack([1.0 - (x - 0.3) ** 2, 2.0 - np.abs(x - 0.3)])
@@ -174,7 +186,8 @@ def test_the_zone_boundary_candidates_are_one_tuple_per_group():
     assert crystal_satellites.zone_boundary_candidates("F m -3 m") == first
 
 
-def _fit(stage_reports: bool, events: list[dict]):
+def _fit(stage_reports: bool, events: list[dict], *, history: bool = False,
+         cancel=None, made: list | None = None, telemetry=None):
     model, values = _brucite_model(15.0, 80.0)
     structure = Structure(phases=[brucite()])
     structure.phases[0].scale.value = 2e-2
@@ -182,11 +195,14 @@ def _fit(stage_reports: bool, events: list[dict]):
     inst.profile.w.value = 3e-3
     data = PatternData(two_theta=model.tt.tolist(), intensity=model.y_obs.tolist(),
                        sigma=model.sigma.tolist())
-    ref = Refinement(structure, inst, history=False)
+    ref = Refinement(structure, inst, history=history)
+    if made is not None:
+        made.append(ref)        # for a fit that raises
     ref.fit(data, plan=RefinementPlan(stages=[
         Stage("scale_bkg", ["phases.*.scale", "instrument.background.*"]),
         Stage("cell", ["phases.*.cell.*"]),
-    ]), stage_reports=stage_reports, events=lambda e: events.append(e))
+    ]), stage_reports=stage_reports, events=lambda e: events.append(e),
+        cancel=cancel, telemetry=telemetry)
     return ref
 
 
@@ -224,6 +240,97 @@ def test_a_rung_built_without_the_geometry_search_is_the_same_rung(monkeypatch):
     monkeypatch.setattr(refine_mod, "_build_result", with_geometry)
     full = [r.model_dump_json() for r in _fit(True, []).stage_reports_]
     assert lean == full
+
+
+# --- a stop asked while a rung is built -----------------------------------
+
+
+def _stop_in_rung(monkeypatch, rung: int) -> tuple[CancelToken, list[int]]:
+    """A token set in the second cycle of the ``rung``-th rung's Le Bail gap,
+    and the cycles that began in that rung."""
+    token, cycles, gaps = CancelToken(), [], []
+    solve = forward._newton_partition
+
+    def counting(cycle, *rest):
+        gaps.append(1)
+
+        def counted(x):
+            if len(gaps) == rung:
+                cycles.append(1)
+                if len(cycles) == 2:
+                    token.cancel()
+            return cycle(x)
+        return solve(counted, *rest)
+
+    monkeypatch.setattr(forward, "_newton_partition", counting)
+    return token, cycles
+
+
+@pytest.mark.parametrize("history", [True, False])
+def test_a_stop_during_a_rung_ends_it_and_keeps_its_stage(monkeypatch, history):
+    """It waited for the whole rung.  The stage the rung reads has finished, so
+    its node and its values stand, and the next stage is the one abandoned."""
+    one = _fit(False, [], history=True)
+    after_scale = one.history.nodes["n0001"].state
+
+    token, cycles = _stop_in_rung(monkeypatch, rung=1)
+    events: list[dict] = []
+    made: list = []
+    with pytest.raises(RefinementCancelled) as stop:
+        _fit(True, events, history=history, cancel=token, made=made)
+    (ref,) = made
+    assert len(cycles) == 2                    # the third read the token
+    assert stop.value.stage == "cell"
+    assert [s.name for s in stop.value.completed_stages] == ["scale_bkg"]
+    assert ref.stage_reports_ == []
+    assert ref.structure == after_scale.structure
+    assert ref.instrument == after_scale.instrument
+    if history:
+        assert stop.value.node_id == ref._head_id == "n0001"
+    (end,) = [e for e in events if e["kind"] == "fit_end"]
+    assert end["data"]["status"] == "cancelled"
+    assert end["data"]["completed"] == ["scale_bkg"]
+    assert end["data"]["stage_report_seconds"] > 0.0
+
+
+def test_a_stop_during_the_last_rung_returns_the_answer(monkeypatch):
+    """Every stage has finished, so only the rung is dropped."""
+    whole = _fit(True, [], history=True)
+    token, cycles = _stop_in_rung(monkeypatch, rung=2)
+    ref = _fit(True, [], history=True, cancel=token)
+    assert len(cycles) == 2
+    assert [r.stage for r in ref.stage_reports_] == ["scale_bkg"]
+    assert ref._head_id == whole._head_id == "n0002"
+    assert ref.structure == whole.structure
+    assert ref.result_.y_calc == whole.result_.y_calc
+    # the model the report was reading is as the fit left it
+    monkeypatch.undo()
+    assert ref.report() == whole.report()
+
+
+def test_a_watchers_stop_during_the_last_rung_reads_done(monkeypatch, tmp_path):
+    """The fit gave its answer, so its record names nobody who stopped it: the
+    GUI's agent panel calls a run with ``cancelled_by`` stopped."""
+    before = runs.set_enabled(True)
+    begun: list[int] = []
+    arm = report_mod.lebail_gap
+
+    def asked(*args, **kwargs):
+        begun.append(1)
+        if len(begun) == 2:
+            (run,) = runs.discover(tmp_path)
+            runs.request_cancel(run.path, who="a test")
+            time.sleep(1.5 * runs.FLUSH_INTERVAL_SECONDS)  # the next probe is due
+        return arm(*args, **kwargs)
+
+    monkeypatch.setattr(report_mod, "lebail_gap", asked)
+    try:
+        ref = _fit(True, [], telemetry=tmp_path)
+    finally:
+        runs.set_enabled(before)
+    assert [r.stage for r in ref.stage_reports_] == ["scale_bkg"]  # it was read
+    (run,) = runs.discover(tmp_path)
+    assert (run.status.state, run.status.cancelled_by) == ("done", None)
 
 
 # --- the identifiability screens (WP-2356) --------------------------------
@@ -288,16 +395,29 @@ def _top_correlations_sorted(corr, free, k=identifiability.TOP_CORRELATIONS_K):
 
 
 def _correlation_findings_loop(corr, free, threshold):
-    """The double loop ``_correlation_findings`` replaced: the oracle."""
-    high, flat = [], []
-    for i in range(len(free)):
-        for j in range(i + 1, len(free)):
-            if abs(corr[i, j]) > threshold:
-                high.append(GuardFinding.correlation(free[i], free[j], corr[i, j]))
-                if abs(corr[i, j]) >= FLAT_DIRECTION_RHO:
-                    flat.append(GuardFinding.flat_direction(
-                        free[i], free[j], corr[i, j]))
-    return high, flat
+    """The oracle: the double loop over pairs, each joining two members' sets
+    (WP-1460), and each set's code, members, strongest ρ and weakest |ρ|."""
+    pairs = [(i, j) for i in range(len(free)) for j in range(i + 1, len(free))]
+
+    def groups(code, linked):
+        sets = [{k} for k in range(len(free))]
+        for i, j in pairs:
+            if linked(corr[i, j]):
+                a = next(s for s in sets if i in s)
+                b = next(s for s in sets if j in s)
+                if a is not b:
+                    sets.remove(b)
+                    a |= b
+        out = []
+        for s in sorted((sorted(s) for s in sets if len(s) > 1)):
+            rho = [corr[i, j] for i, j in pairs if i in s and j in s
+                   and np.isfinite(corr[i, j])]
+            out.append((code, tuple(free[k] for k in s), max(rho, key=abs),
+                        min(abs(r) for r in rho)))
+        return out
+
+    return (groups("HIGH_CORRELATION", lambda r: abs(r) > threshold),
+            groups("FLAT_DIRECTION", lambda r: abs(r) >= FLAT_DIRECTION_RHO))
 
 
 def _planted_correlation(n: int, seed: int = 3) -> np.ndarray:
@@ -331,8 +451,30 @@ def test_correlation_findings_match_the_loop_in_content_and_order():
     for threshold in (0.45, 0.95):
         got = _correlation_findings(corr, free, threshold)
         want = _correlation_findings_loop(corr, free, threshold)
-        assert [[(f.code, f.paths, f.value, str(f)) for f in side] for side in got] \
-            == [[(f.code, f.paths, f.value, str(f)) for f in side] for side in want]
+        assert [[(f.code, f.paths, f.value) for f in side] for side in got] \
+            == [[row[:3] for row in side] for side in want]
+        for finding, row in zip([*got[0], *got[1]], [*want[0], *want[1]], strict=True):
+            # the text ends in the range over every pair of the group, or the
+            # one ρ of a pair
+            low, high = f"{row[3]:.3f}", f"{abs(row[2]):.3f}"
+            said = (f"(ρ={row[2]:+.3f}" if len(row[1]) == 2 else
+                    f"({len(row[1])} parameters, |ρ| "
+                    + (high if low == high else f"{low} to {high}"))
+            assert said in str(finding)
+
+
+def test_a_group_reaches_past_the_pairs_that_join_it():
+    """a ~ b and b ~ c are above the guard and a ~ c is not: one group, whose
+    text gives the weakest |ρ| so it claims nothing about a ~ c."""
+    corr = np.eye(3)
+    corr[0, 1] = corr[1, 0] = -0.99
+    corr[1, 2] = corr[2, 1] = 0.985
+    corr[0, 2] = corr[2, 0] = -0.95
+    (row,), flat = _correlation_findings(corr, ["p.a", "p.b", "p.c"], 0.98)
+    assert flat == []
+    assert (row.code, row.paths, row.value) == (
+        "HIGH_CORRELATION", ("p.a", "p.b", "p.c"), -0.99)
+    assert str(row) == "p.a, p.b, p.c (3 parameters, |ρ| 0.950 to 0.990 between any two)"
 
 
 def _lines_run(call) -> tuple[int, object]:
@@ -359,19 +501,22 @@ def test_the_correlation_listings_run_in_array_time_at_joint_fit_size():
     and the per-pair Python work was O(p² log p) (WP-2347, A6).
 
     Counted, not timed: a 1.0 s ceiling read 1.03 and 2.03 s on two nightlies'
-    macOS runner (WP-2413).  Both listings run the same few hundred lines at
-    any size, so fewer lines than free paths is the bound; the loop they
+    macOS runner (WP-2413).  Both listings run the same number of lines at
+    any size, so the bound is on the scale of the free paths; the loop they
     replaced runs one or more per pair, 4.5 million here.
     """
     n = 3000
     corr = _planted_correlation(n)
     free = [f"p{i}" for i in range(n)]
     lines_top, top = _lines_run(lambda: identifiability.top_correlations(corr, free))
+    _correlation_findings(corr[:9, :9], free[:9], 0.95)     # its imports, uncounted
     lines_high, (high, _) = _lines_run(
         lambda: _correlation_findings(corr, free, 0.95))
     assert len(top) == identifiability.TOP_CORRELATIONS_K
-    assert len(high) == 8
-    assert lines_top < n and lines_high < n
+    assert [len(f.paths) for f in high] == [4, 5, 2]
+    # scipy's component search is about 3 800 lines at any size, so a second
+    # pass over the free paths would show too
+    assert lines_top < n and lines_high < 2 * n
 
     # the counter does see a loop over pairs
     m = 60
@@ -500,37 +645,38 @@ def test_the_kernels_leave_the_pad_tail_zero():
     assert pad.any() and not omega[pad].any()
 
 
-def test_a_drawing_for_heights_alone_gives_the_same_heights(monkeypatch):
+def test_the_heights_are_read_without_a_width(monkeypatch):
+    """The texture arm asks for the heights' own matrix: no profile is drawn
+    for it, and it is the heights' part of the width fits' matrix."""
     model, values = _brucite_model(15.0, 120.0)
+    (drawn,) = strain_mod.drawn_phases(model, values)
     draws: list[int] = []
     real = strain_mod._Drawn.omega
     monkeypatch.setattr(strain_mod._Drawn, "omega",
                         lambda *a: draws.append(1) or real(*a))
-    (whole,) = strain_mod.drawn_phases(model, values)
-    (lean,) = strain_mod.drawn_phases(model, values, heights_only=True)
-    draws.clear()
-    jtj, jtr = lean.start.normal
-    assert draws == []
-    ng = whole.n_group
-    assert np.array_equal(jtj[:ng, :ng], whole.start.normal[0][:ng, :ng])
-    assert np.array_equal(jtr[:ng], whole.start.normal[1][:ng])
+    jtj, jtr = drawn.heights()
+    assert draws == [] and jtj.shape == (drawn.n_group,) * 2
+    ng = drawn.n_group
+    for got, whole in ((jtj, drawn.start.normal[0][:ng, :ng]),
+                       (jtr, drawn.start.normal[1][:ng])):
+        np.testing.assert_allclose(got, whole, rtol=1e-12, atol=1e-12 * whole.max())
     assert draws == [1]             # the slope's
 
 
-def test_a_rung_runs_neither_arm_a_stage_report_has_no_field_for(monkeypatch):
-    """The strain and satellite arms are over half of a report, and a rung
-    built with them is the same rung."""
+def test_a_rung_runs_no_arm_a_stage_report_has_no_field_for(monkeypatch):
+    """The texture, strain and satellite arms are over half of a report, and a
+    rung built with them is the same rung."""
     ref = _fit(False, [])
     kw = dict(model=ref._model, values=ref._answer["values"],
               structure=ref._answer["structure"],
               instrument=ref._answer["instrument"])
     full = report_mod.build_report(ref.result_, **kw)
-    assert full.strain and full.satellites is not None
+    assert full.texture and full.strain and full.satellites is not None
 
     def refuse(*args, **kwargs):
         raise AssertionError("a rung ran an arm it drops")
 
-    for name in ("analyse_strain", "analyse_satellites"):
+    for name in ("analyse_texture", "analyse_strain", "analyse_satellites"):
         monkeypatch.setattr(report_mod, name, refuse)
     rung = report_mod._built(ref.result_, rung=True, **kw)
     assert rung.for_stage("s") == full.for_stage("s")

@@ -74,7 +74,7 @@ Three curves are available:
 - `BackgroundFixedPlusChebyshev`, a fixed curve (normally a measured blank) held in the model, with a Chebyshev polynomial refined on top;
 - `BackgroundPSpline`, a spline whose coefficients refine under a smoothness penalty.
 
-`rx.auto_background` chooses the polynomial order or the spline's knot spacing from the pattern.
+`rx.auto_background` builds a spline with a knot every 3° over the pattern's range, or chooses a polynomial's order from the pattern.
 The [background chapter](../theory/background.md#additive-background-models) gives each model and the penalty.
 
 ### How flexible a background should be

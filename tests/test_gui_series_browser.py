@@ -21,6 +21,9 @@ playwright = pytest.importorskip("playwright")
 from playwright.sync_api import sync_playwright  # noqa: E402
 
 from tests.test_gui_layout_browser import (  # noqa: E402
+    CUT,
+    FORMS,
+    LINE,
     NEXT_LANDMARKS,
     SNAP,
     _frames,
@@ -379,6 +382,9 @@ def test_trends_plots_the_ticked_values_and_a_point_selects_its_pattern(browser,
     assert session.series_result()["result"]["entries"], "the run test above runs first"
     page = _open_next(browser, url, 1440)
     trends = page.get_by_role("tab", name="Trends", exact=True)
+    assert trends.count() == 1                      # a project with a series opens on it
+    page.locator("button.mbtn.wf").click()
+    page.get_by_role("menuitemradio", name="Refinement", exact=True).click()
     assert trends.count() == 0                      # Refinement lists no Trends
     page.locator("button.mbtn.wf").click()
     page.get_by_role("menuitemradio", name="Series", exact=True).click()
@@ -470,6 +476,8 @@ def test_trends_and_map_save_and_copy_their_picture(browser, gui):
         page.get_by_role("tab", name=tab, exact=True).click()
         canvas = page.locator(target).first
         canvas.wait_for()
+        if tab == "Map":  # its canvas is there before the server's rows are
+            page.locator(".mapgraph .gtitle b").wait_for()
         _frames(page)
         canvas.click(button="right")
         items = page.get_by_role("menuitem")
@@ -682,6 +690,21 @@ def test_the_map_draws_every_pattern_before_and_after_a_run(browser, map_gui, fi
     page.get_by_role("button", name="Run series").click()
     page.wait_for_selector(".wfsteps .foot >> text=See results", timeout=180_000)
     page.wait_for_function(drawn, arg=[False, *middle, unfit])
+
+    # a narrower window takes the room from the graphs, and the Map's five
+    # controls stay whole (WP-2368)
+    cut, form, high = {}, {}, {}
+    for width in (1440, 1280, 1100, 1024, 760):
+        page.set_viewport_size({"width": width, "height": 900})
+        _frames(page, 4)
+        cut[width] = page.evaluate(CUT)
+        form[width], high[width] = set(page.evaluate(FORMS).values()), page.evaluate(LINE)
+    assert not {k: v for k, v in cut.items() if v}
+    # both choices fold where that keeps one row, and neither where two rows
+    # are needed anyway. The graphs keep 668 px down to a window of 1184 (WP-2411)
+    assert form[1280] == {"buttons"} and high[1280] == high[1440], (form, high)
+    assert form[1100] == {"menu"} and high[1100] == high[1440], (form, high)
+    assert form[1024] == {"buttons"} and high[1024] > high[1440], (form, high)
     assert not page.errors, page.errors
     page.close()
 
@@ -758,7 +781,9 @@ def test_a_first_fit_starts_the_series_and_the_map_shares_its_zoom(browser, map_
     page.get_by_role("button", name="First fit", exact=True).click()
     page.wait_for_selector("nav.steps button.step[aria-current=step] >> text=First fit")
     kv = page.locator(".wfsteps dl.kv").first
-    assert kv.locator("dt").all_inner_texts() == ["Model", "Plan", "2θ"]
+    assert kv.locator("dt").all_inner_texts() == ["Starts from", "Model", "Plan", "2θ"]
+    # the project's own pattern was never fitted (WP-2430)
+    assert kv.locator("dd").first.inner_text() == "the current model, not fitted yet"
     assert page.get_by_role("button", name="Open in Refinement", exact=True).is_enabled()
     page.get_by_role("button", name="Fit ramp0", exact=True).click()
     page.wait_for_selector(".wfsteps h3 >> text=Result", timeout=180_000)
@@ -783,7 +808,7 @@ def test_a_first_fit_starts_the_series_and_the_map_shares_its_zoom(browser, map_
 
     # one 2θ zoom: a drag across the Map zooms the Pattern graph
     page.get_by_role("tab", name="Map", exact=True).click()
-    page.wait_for_selector(".mapgraph canvas")
+    page.wait_for_selector(".mapgraph .gtitle b")  # the server's rows are drawn
     _frames(page)
     canvas = page.locator(".mapgraph canvas")
     frame = page.evaluate(MAP_FRAME, canvas.element_handle())
@@ -975,6 +1000,57 @@ def test_a_run_waits_for_the_last_edit_and_a_long_list_follows(browser, tmp_path
         page.wait_for_selector(".pattern .key.bar")
         assert page.locator(".pattern .key button").count() == 0
         assert page.locator(".pattern .ends span").all_inner_texts() == ["m00", f"m{n - 1}"]
+        assert not page.errors, page.errors
+    finally:
+        page.close()
+        session.close()
+        httpd.shutdown()
+
+
+def test_the_graph_keeps_the_last_fit_through_a_run(browser, tmp_path):
+    """WP-2430 (the maintainer, 2026-12-28: "The fit pattern should persist on
+    screen during series fitting"). From the first landing to the end the graph
+    draws a calculated curve under its own pattern's name, while the table marks
+    the pattern being fitted. Before the run the page says what it starts from,
+    and a tied scale has nothing to tick."""
+    from tests.test_gui_series_constraints import DATA, told_session
+
+    session = told_session(tmp_path)
+    httpd = _start(session)
+    page = _open_next(browser, httpd.link, 1440)
+    try:
+        page.locator("button.mbtn.wf").click()
+        page.get_by_role("menuitemradio", name="Series", exact=True).click()
+        with _put_lands(page):
+            with page.expect_file_chooser() as chooser:
+                page.get_by_role("button", name="Add files…").click()
+            chooser.value.set_files([str(DATA / "OH_09.fxye")])
+        page.wait_for_function("document.querySelectorAll('table.rows tbody tr').length === 3")
+        rwp = session.series()["starts_from"]["rwp"]
+        assert page.locator(".wfsteps .starts").inner_text().split("\n") == [
+            "Starts from", f"your last fit of OH_00, Rwp {100 * rwp:.2f} %",
+            "with 3 ties, 2 user variables and the fixed values"]
+        tied = page.locator("table.free tr", has_text="CuO scale")
+        assert tied.inner_text().split("\t")[-1] == "= 0.1 × CuCr2O4 scale"
+        assert tied.locator("input").count() == 0
+
+        # what each frame shows: the graph's title, whether it has a fit's
+        # curve, and the row the Run table marks
+        page.evaluate("""() => { window.seen = []; const look = () => {
+          const key = [...document.querySelectorAll('.pattern .key button')].map(b => b.textContent.trim());
+          const row = document.querySelector('.wfsteps table.places tr.sel td.fname');
+          const now = [document.querySelector('.pattern .gtitle').innerText.replace(/\\s+/g, ' '),
+                       key.includes('Last fit'), row?.textContent ?? ''].join('|');
+          if (now !== window.seen.at(-1)) window.seen.push(now);
+          requestAnimationFrame(look); }; look(); }""")
+        page.get_by_role("button", name="Run series").click()
+        page.wait_for_selector(".wfsteps .foot >> text=See results", timeout=180_000)
+        seen = [s.split("|") for s in page.evaluate("window.seen")]
+        first = next(k for k, s in enumerate(seen) if s[1] == "true")
+        assert all(fit == "true" and "Rwp" in title for title, fit, _ in seen[first:]), seen
+        # both landings before the last are drawn while a later row is marked
+        for name, marked in (("OH_00", "OH_04"), ("OH_04", "OH_09")):
+            assert any(name in title and row == marked for title, _, row in seen), seen
         assert not page.errors, page.errors
     finally:
         page.close()
