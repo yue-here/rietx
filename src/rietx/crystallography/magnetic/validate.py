@@ -23,7 +23,8 @@ et al., 2016), each run on a structure rietx has already accepted:
 ``MAGNETIC_P1_CHECK_SKIPPED`` (info)
     The comparison above was not run, because an atom's element has no
     tabulated neutron scattering length (Sears 1992) and the forward model
-    cannot be built; the overlap test below still runs.  The phase is not
+    cannot be built; the overlap test below still runs, and says what it finds
+    under its own code.  The phase is not
     thereby wrong, and the read, the write and the fit go on.  At a read it
     also says that neither test was run, where the forward model refuses the
     phase for another reason, which the message carries
@@ -38,7 +39,8 @@ et al., 2016), each run on a structure rietx has already accepted:
     now merges or drops those (``CIF_SITE_TWINS_MERGED``,
     ``CIF_SITE_LISTED_TWICE``, PR #765), so on a magCIF it fires only where
     the reader could not tell a copy from a second species, and on a phase
-    built any other way it is the only check of the kind.
+    built any other way it is the only check of the kind.  A fit gives it on
+    its result (:func:`overlap_findings`), for the structure it starts from.
 
 **Rounding is not a mismatch.**  A cell stored a rounding step off its group's
 ties or fixed angles is read as the group's own on both sides
@@ -170,13 +172,8 @@ def validate_magnetic_phase(phase, *, prefix: str = "phases.0",
     if phase.magnetic_symmetry is None or not any(
             a.moment is not None for a in phase.atoms):
         return []
-    from .p1 import restate_phase_in_p1
-
     snapped = _comparable(phase)
-    # P 1 constrains no cell, so its list carries the cell's six numbers and not
-    # the record that derives them for the child's own group: that record's
-    # strains are counted for the group, and P 1 allows more of them
-    p1 = restate_phase_in_p1(snapped).model_copy(update={"parent_cell": None})
+    p1 = _p1_list(snapped)
     out: list[Diagnostic] = []
     dmin = P1_CHECK_DMIN if dmin is None else float(dmin)
     if not (np.isfinite(dmin) and dmin > 0.0):
@@ -217,6 +214,25 @@ def validate_as_read(phase) -> list[Diagnostic]:
             value=None)]
 
 
+def overlap_findings(phase, prefix: str) -> list[Diagnostic]:
+    """The overlap test of :func:`validate_magnetic_phase` alone, for a fit's result.
+
+    A fit refuses a phase in error and otherwise goes on, so its result is where
+    ``MAGNETIC_SITES_OVERLAP`` reaches a phase no reader checked.  Empty for a
+    phase with no moment and for one the forward model refuses, which the fit
+    refuses for its own reason.
+    """
+    if phase.magnetic_symmetry is None or not any(
+            a.moment is not None for a in phase.atoms):
+        return []
+    try:
+        snapped = _comparable(phase)
+        found = _overlap(phase, snapped, _p1_list(snapped), prefix)
+    except ValueError:
+        return []
+    return [] if found is None else [found]
+
+
 def refuse_if_invalid(phase, what: str, opt_out: str = "", *,
                       dmin: float | None = None) -> None:
     """Raise ``ValueError`` when :func:`validate_magnetic_phase` finds ``phase`` in error.
@@ -254,6 +270,18 @@ def check_verify(verify, name: str = "verify") -> None:
 
 
 # --------------------------------------------------------------- internals
+
+
+def _p1_list(snapped):
+    """The P 1 restatement of a :func:`_comparable` phase.
+
+    P 1 constrains no cell, so the list carries the cell's six numbers and not
+    the record that derives them for the child's own group: that record's
+    strains are counted for the group, and P 1 allows more of them.
+    """
+    from .p1 import restate_phase_in_p1
+
+    return restate_phase_in_p1(snapped).model_copy(update={"parent_cell": None})
 
 
 def _comparable(phase):
@@ -564,7 +592,8 @@ def _skipped(phase, species: list[str], prefix: str) -> Diagnostic:
             f"phase {phase.name!r}: the comparison with its P 1 restatement was "
             f"not run, since no neutron scattering length is tabulated for "
             f"{named} (Sears 1992) and the forward model needs one per atom; "
-            f"the overlap test was run."),
+            f"the overlap test was run, and MAGNETIC_SITES_OVERLAP says what it "
+            f"finds."),
         where=[prefix],
         suggestion=(
             "Nothing was found wrong. The comparison needs a length for every "
@@ -638,7 +667,9 @@ def _overlap(phase, snapped, p1, prefix: str) -> Diagnostic | None:
             f"them is counted in every structure factor."),
         where=[_atom_paths.under(prefix, phase.atoms, s) for s in sites],
         suggestion=(
-            "Check these sites against the source: either one orbit is listed "
-            "twice (remove the copy) or the sites share a position (state their "
-            "occupancies so they sum to at most 1)."),
+            "Check these sites against the source: one orbit is listed twice "
+            "(remove the copy), or the sites share a position (state their "
+            "occupancies so they sum to at most 1), or a site belongs on the "
+            "special position beside it, whose own images it overlaps (move it "
+            "there)."),
         value=dist)

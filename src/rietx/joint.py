@@ -3201,6 +3201,7 @@ class JointRefinement:
                 self._magnetic_statement,
                 min(_data_d_min(d, ins, lim) for d, ins, lim in
                     zip(data, self.mtable.instruments, limits, strict=True)),
+                starts=self.mtable.structures,
                 to_data_dmin=self._magnetic_to_data_dmin,
                 checked_to=self._magnetic_checked_to, what="JointRefinement",
                 override="JointRefinement(..., magnetic_check_to_data_dmin=True)")

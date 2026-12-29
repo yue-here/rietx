@@ -4065,10 +4065,12 @@ def _data_d_min(data: PatternData, instrument: Instrument,
 
 
 #: What :func:`_judge_magnetic_reach` can say, which a fit's steps record.
-_MAGNETIC_REACH_CODES = ("MAGNETIC_P1_CHECK_CAPPED", "MAGNETIC_P1_CHECK_SKIPPED")
+_MAGNETIC_REACH_CODES = ("MAGNETIC_P1_CHECK_CAPPED", "MAGNETIC_P1_CHECK_SKIPPED",
+                         "MAGNETIC_SITES_OVERLAP")
 
 
 def _judge_magnetic_reach(statements: list[Structure], d_min: float, *,
+                          starts: Iterable[Structure],
                           to_data_dmin: bool, checked_to: float | None,
                           what: str, override: str
                           ) -> tuple[float | None, list[Diagnostic]]:
@@ -4090,11 +4092,24 @@ def _judge_magnetic_reach(statements: list[Structure], d_min: float, *,
     the comparison cannot take (no tabulated neutron length) was checked to no
     d, so it gets its ``MAGNETIC_P1_CHECK_SKIPPED`` instead, and the warning is
     given for the others only.
+
+    Before either comes ``MAGNETIC_SITES_OVERLAP``, whatever the data reach, for
+    ``starts``: the structures this fit starts from, not the statements, so a
+    copy the caller has since removed or an occupancy they have since set is
+    not reported again.
     """
     from .crystallography.magnetic import validate
 
-    if not statements or not d_min < validate.P1_CHECK_DMIN:
+    if not statements:
         return checked_to, []
+    # patterns that share one structure hold it as equal copies: said once
+    overlaps = list({(tuple(d.where), d.message): d
+                     for structure in starts
+                     for ip, phase in enumerate(structure.phases)
+                     for d in validate.overlap_findings(phase, f"phases.{ip}")
+                     }.values())
+    if not d_min < validate.P1_CHECK_DMIN:
+        return checked_to, overlaps
     target = d_min if to_data_dmin else max(validate.P1_CHECK_DMIN_CAP, d_min)
     if checked_to is None or target < checked_to:
         for structure in statements:
@@ -4109,8 +4124,8 @@ def _judge_magnetic_reach(statements: list[Structure], d_min: float, *,
     found = [validate._skipped(phase, untabulated, f"phases.{ip}")
              for ip, phase, untabulated in magnetic if untabulated]
     if not d_min < checked_to or len(found) == len(magnetic):
-        return checked_to, found
-    return checked_to, found + [Diagnostic(
+        return checked_to, overlaps + found
+    return checked_to, overlaps + found + [Diagnostic(
         level="warning", code="MAGNETIC_P1_CHECK_CAPPED",
         message=(
             f"the data reach d = {d_min:.4g} Å, and the magnetic phase(s) were "
@@ -4254,7 +4269,7 @@ class Refinement:
         self._magnetic_to_data_dmin = magnetic_check_to_data_dmin
         #: how far down in d that check has run, ``None`` until it has
         self._magnetic_checked_to: float | None = None
-        #: its ``MAGNETIC_P1_CHECK_CAPPED`` warning, for the next result
+        #: its findings (:data:`_MAGNETIC_REACH_CODES`), for the next result
         self._reach_findings: list[Diagnostic] = []
         if _JUDGE_GROUPS.get():
             _judge_magnetic_groups(self.structure)
@@ -5199,13 +5214,14 @@ class Refinement:
                               where: str) -> None:
         """:func:`_judge_magnetic_reach` on this object's statement and ``data``,
         inside ``limits`` on the pattern's own axis;
-        its warning waits in ``_reach_findings`` for the result."""
+        its findings wait in ``_reach_findings`` for the result."""
         if not self._magnetic_statement:
             return
         require_matched_axis(data, where, instrument=self.instrument)
         self._magnetic_checked_to, self._reach_findings = _judge_magnetic_reach(
             self._magnetic_statement,
             _data_d_min(data, self.instrument, limits),
+            starts=[self.structure],
             to_data_dmin=self._magnetic_to_data_dmin,
             checked_to=self._magnetic_checked_to, what="Refinement",
             override="Refinement(..., magnetic_check_to_data_dmin=True)")

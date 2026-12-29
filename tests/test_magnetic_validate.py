@@ -773,7 +773,7 @@ def test_the_default_cap_is_half_an_angstrom():
     def reach(d_min):
         return _judge_magnetic_reach(
             [rx.Structure(phases=[primitive_in_body_centred()])], d_min,
-            to_data_dmin=False, checked_to=None, what="Refinement",
+            starts=[], to_data_dmin=False, checked_to=None, what="Refinement",
             override="Refinement(..., magnetic_check_to_data_dmin=True)")
 
     checked_to, (warning,) = reach(0.4)
@@ -1133,6 +1133,118 @@ def test_a_phase_the_comparison_skips_is_not_reported_as_checked(low_cap):
                     ] == ["MAGNETIC_P1_CHECK_SKIPPED"]
 
 
+def _overlaps(diagnostics) -> list:
+    return [d for d in diagnostics if d.code == "MAGNETIC_SITES_OVERLAP"]
+
+
+def _two_fluorines(second: float = 1.0) -> rx.Structure:
+    """MnF₂ built in Python with a second F 0.17 Å from the first."""
+    return rx.Structure(phases=[split_fluorine(0.05, (1.0, second))])
+
+
+_SCALE_STAGE = rx.Stage("s", turn_on=["phases.*.scale"])
+
+
+@pytest.mark.parametrize("entry", ["fit", "run_stage", "series", "joint"])
+def test_the_overlap_warning_is_on_every_fits_result(entry):
+    """A phase built in Python meets no reader, so the fit is where the warning
+    can reach its caller; the gate at construction kept errors only (review of
+    #2103, round 6).  The data stop above 1 Å, where the comparison is not run
+    again.  Every result has it once, a second one too, patterns sharing one
+    structure included."""
+    structure, data = _two_fluorines(), _pattern(80.0)
+    if entry == "series":
+        fitter = rx.SequentialRefinement(structure, _instrument())
+        results = [fitter.fit([data, data], plan=_SCALE_ONLY)]
+    elif entry == "joint":
+        fitter = rx.JointRefinement(structure, [_instrument(), _instrument()])
+        results = [fitter.fit([data, data], plan=_SCALE_ONLY) for _ in range(2)]
+    elif entry == "fit":
+        fitter = rx.Refinement(structure, _instrument())
+        results = [fitter.fit(data, plan=_SCALE_ONLY, telemetry=False) for _ in range(2)]
+    else:
+        fitter = rx.Refinement(structure, _instrument())
+        results = [fitter.run_stage(data, _SCALE_STAGE, telemetry=False)
+                   for _ in range(2)]
+    for result in results:
+        (d,) = _overlaps(result.diagnostics)
+        assert d.where == ["phases.0.atoms.F1", "phases.0.atoms.F2"]
+
+
+def test_a_fit_of_a_split_site_says_nothing_of_an_overlap():
+    ref = rx.Refinement(rx.Structure(phases=[split_fluorine(0.05, (0.5, 0.5))]),
+                        _instrument())
+    result = ref.fit(_pattern(80.0), plan=_SCALE_ONLY, telemetry=False)
+    assert _overlaps(result.diagnostics) == []
+
+
+@pytest.mark.parametrize("verb", ["edit", "set_values"])
+def test_an_overlap_put_right_is_not_reported_again(verb):
+    """The structure the fit starts from is judged, not the one the refinement
+    was built with, so following the suggestion ends the warning."""
+    ref, data = rx.Refinement(_two_fluorines(), _instrument()), _pattern(80.0)
+    assert _overlaps(ref.fit(data, plan=_SCALE_ONLY, telemetry=False).diagnostics)
+    if verb == "edit":
+        phase = ref.structure.phases[0]
+        ref.edit(structure=rx.Structure(phases=[
+            phase.model_copy(update={"atoms": phase.atoms[:2]})]))
+    else:
+        ref.set_values({"phases.0.atoms.F1.occ": 0.5, "phases.0.atoms.F2.occ": 0.5})
+    result = ref.fit(data, plan=_SCALE_ONLY, telemetry=False)
+    assert _overlaps(result.diagnostics) == []
+
+
+def test_the_overlap_names_the_phase_it_is_in():
+    clean = primitive_in_body_centred()
+    ref = rx.Refinement(rx.Structure(phases=[clean, *_two_fluorines().phases]),
+                        _instrument())
+    (d,) = _overlaps(ref.fit(_pattern(80.0), plan=_SCALE_ONLY,
+                             telemetry=False).diagnostics)
+    assert d.where == ["phases.1.atoms.F1", "phases.1.atoms.F2"]
+
+
+def test_a_skipped_comparison_stands_beside_the_overlap_it_did_not_rule_out():
+    """Po has no tabulated neutron length.  An X-ray fit below 1 Å said "the
+    overlap test was run" and nothing of what it found, which read as "no
+    overlap"."""
+    structure = _two_fluorines()
+    for atom in structure.phases[0].atoms[1:]:
+        atom.species = "Po"
+    result = rx.Refinement(structure, rx.Instrument.debye_scherrer(0.7)).fit(
+        _pattern(80.0), plan=_SCALE_ONLY, telemetry=False)
+    said = {d.code: d for d in result.diagnostics}
+    assert "MAGNETIC_SITES_OVERLAP" in said
+    assert "MAGNETIC_SITES_OVERLAP" in said["MAGNETIC_P1_CHECK_SKIPPED"].message
+
+
+def test_a_step_of_the_history_keeps_the_overlap_warning():
+    ref = rx.Refinement(_two_fluorines(), _instrument())
+    fit = ref.fit(_pattern(80.0), plan=_SCALE_ONLY, telemetry=False)
+    ref.checkout(ref.history.head)
+    ref.report()
+    assert _overlaps(ref.result_.diagnostics) == _overlaps(fit.diagnostics) != []
+
+
+# ------------------------------------------------- the trial fits of a solve
+
+
+def test_a_solves_trial_of_a_phase_in_error_is_refused(m1_planted):
+    """``solve_magnetic`` builds each trial as refined state, which
+    ``Refinement`` does not judge, so a class in error was fitted and ranked."""
+    from rietx.strategy.magnetic import _trial_refinement
+
+    structure = rx.Structure(phases=[primitive_in_body_centred()])
+    with pytest.raises(ValueError, match="solve_magnetic refuses phase 'bct'"):
+        _trial_refinement(structure, _instrument())
+
+
+def test_a_solves_trial_of_a_consistent_phase_is_built():
+    from rietx.strategy.magnetic import _trial_refinement
+
+    structure = rx.Structure(phases=[primitive_in_body_centred()])
+    assert _trial_refinement(structure, _instrument()).structure.phases[0].name == "bct"
+
+
 @pytest.mark.parametrize(("name", "values"), [
     ("P1_CHECK_DMIN", (0.7, 1.5)),
     ("P1_CHECK_REL_TOL", (1e-6, 1e-11)),
@@ -1249,6 +1361,21 @@ def test_three_halves_within_a_tenth_of_an_angstrom_overlap():
     within 0.07 Å.  The pairwise test alone was silent here."""
     (d,) = validate_magnetic_phase(split_fluorine(0.02, (0.5, 0.5)))
     assert d.code == "MAGNETIC_SITES_OVERLAP" and "1.5" in d.message
+
+
+def test_a_site_beside_its_special_position_overlaps_its_own_image(tmp_path):
+    """One full atom 0.03 Å off the inversion centre (0, ½, 0): there is no copy
+    to remove and no second site to share with, so the suggestion also names the
+    special position (review of #2103, round 6)."""
+    phase = _mnf2(tmp_path)
+    oxygen = rx.Atom(label="O1", species="O", x=Parameter(value=0.0),
+                     y=Parameter(value=0.5), z=Parameter(value=0.03 / 3.3099),
+                     occ=Parameter(value=1.0), biso=Parameter(value=0.4))
+    (d,) = validate_magnetic_phase(
+        phase.model_copy(update={"atoms": [*phase.atoms, oxygen]}))
+    assert d.code == "MAGNETIC_SITES_OVERLAP" and d.where == ["phases.0.atoms.O1"]
+    assert d.value == pytest.approx(0.06)
+    assert "special position beside it" in d.suggestion
 
 
 def test_the_overlap_names_where_in_the_structure(tmp_path):
