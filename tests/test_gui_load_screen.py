@@ -15,12 +15,28 @@ import pytest
 
 import rietx as rx
 from rietx.gui import GuiSession
-from rietx.gui.imports import file_phase_name
 from tests.test_gui_server import Client, _start, pattern_file  # noqa: F401 - a fixture
 
 DATA = Path(__file__).parent / "data"
 CUCR = DATA / "seqrefine_cucr2o4"
 LAB = {"preset": "bragg_brentano", "radiation": "CuKa"}
+
+#: a cell and one atom, the least a CIF needs to be read as a structure
+SITE = """_symmetry_space_group_name_H-M 'F m -3 m'
+_cell_length_a 4.2
+_cell_length_b 4.2
+_cell_length_c 4.2
+_cell_angle_alpha 90
+_cell_angle_beta 90
+_cell_angle_gamma 90
+loop_
+_atom_site_label
+_atom_site_type_symbol
+_atom_site_fract_x
+_atom_site_fract_y
+_atom_site_fract_z
+Cu1 Cu 0 0 0
+"""
 
 
 @pytest.fixture
@@ -89,17 +105,22 @@ def test_a_typed_name_reaches_the_project(served, tmp_path, pattern_file):  # no
     ("_chemical_formula_sum 'Cu O'", None),
 ])
 def test_the_name_a_cif_gives_its_phase(tmp_path, items, name):
+    """``None`` is a file with no name of its own, whose phase keeps its data
+    block's name."""
     path = tmp_path / "x.cif"
-    path.write_text(f"data_2p10h\n{items}\n", encoding="utf-8")
-    assert file_phase_name(path) == name
+    path.write_text(f"data_2p10h\n{items}\n{SITE}", encoding="utf-8")
+    assert rx.Structure.from_cif(path).phases[0].name == (name or "2p10h")
+    # a name the caller gives is kept over the file's
+    assert rx.Structure.from_cif(path, phase_name="mine").phases[0].name == "mine"
 
 
-def test_python_still_names_a_phase_after_its_data_block():
-    """What ``structure_from_cif`` does by default is the maintainer's to
-    change: the window alone reads the file's own name."""
-    from rietx.crystallography.cif import structure_from_cif
-
-    assert structure_from_cif(CUCR / "CuO.cif").phases[0].name == "2p10h"
+def test_python_names_a_phase_as_the_window_does():
+    """The maintainer, 2026-12-29: "Phase names use A.", option A of WP-2432.
+    Both files are ``data_2p10h``, and two phases of one name lose one phase's
+    tick marks."""
+    phases = [p for file in ("CuCr2O4.cif", "CuO.cif")
+              for p in rx.Structure.from_cif(CUCR / file).phases]
+    assert [p.name for p in phases] == ["CuCr2O4", "CuO"]
 
 
 # ---------------------------------------------------------- instrument files

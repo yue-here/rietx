@@ -142,7 +142,6 @@ from .imports import (
     UPLOAD_KINDS,
     UploadRefused,
     UploadStore,
-    file_phase_name,
     instrument_from_preset,
     kbeta_from_metadata,
     preview_cif,
@@ -8714,8 +8713,7 @@ def _structure_form(payload, uploads=None, context=None,
         # aniso is opt-in on purpose: reading a file must not silently change
         # what a plan frees (CLAUDE.md, anisotropic ADPs)
         how = {"aniso": bool(payload.get("aniso", False)), "diagnostics": notes,
-               "phase_name": (str(payload.get("phase_name") or "").strip()
-                              or file_phase_name(path))}
+               "phase_name": str(payload.get("phase_name") or "").strip() or None}
         try:
             structure = (structure_from_cif(path, **how) if staged is None
                          else read_cif(staged, **how))
