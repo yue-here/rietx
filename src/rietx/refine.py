@@ -315,6 +315,7 @@ from .schemas.structure import (
     fitted_without_atoms,
     is_scaffold_phase,
     needs_atoms,
+    restraint_as_it_ran,
 )
 from .strategy.calibration import settle_stage, settle_wavelength
 from .strategy.pinned_start import ScanTable
@@ -19989,8 +19990,19 @@ def _compile_step(node: HistoryNode, structure: Structure, instrument: Instrumen
 
     ``table`` gives the parameters that can move, ``None`` making no claim, and
     ``orbit_split`` is :func:`_fitted_sites`'.
+
+    A restraint whose translation has no operation is refused by a new fit.
+    The fit of a stored step took the nearest image, so the step is drawn with
+    that one (WP-2425).
     """
     action, state = node.action, node.state
+    ran = [[restraint_as_it_ran(r) for r in phase.restraints]
+           for phase in structure.phases]
+    if any(r is not was for phase, rows in zip(structure.phases, ran, strict=True)
+           for r, was in zip(rows, phase.restraints, strict=True)):
+        structure = structure.model_copy(update={"phases": [
+            phase.model_copy(update={"restraints": rows})
+            for phase, rows in zip(structure.phases, ran, strict=True)]})
     return _compile_for(structure, instrument, data, mode=state.mode,
                         limits=window_of(state),
                         moving_paths=None if table is None else set(table.moving_paths),

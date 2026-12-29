@@ -3876,8 +3876,10 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "Each restraint of a structure must name an atom the phase has. A history "
             "from an earlier release can hold one that names none. It is read as "
-            "stored, as 'index 7' where it numbered a missing atom 7. A Rietveld fit or "
-            "an edit is refused until you put it right. Up to release 1.14 a "
+            "stored, as 'index 7' where it numbered a missing atom 7. It can also hold a "
+            "restraint with a translation and no symmetry operation. The saved fit dropped "
+            "that translation and took the nearest image of the atom. A Rietveld fit or "
+            "an edit is refused until you put either right. Up to release 1.14 a "
             "parameter name held the atom's place in the list, so a stored name or stage "
             "pattern may number a missing atom too. It reaches nothing, as before, and "
             "stops no fit. A pattern over the atoms 'O*' reached nothing then. By label "

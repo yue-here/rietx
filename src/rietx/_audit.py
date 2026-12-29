@@ -2844,11 +2844,12 @@ ROWS: tuple[Row, ...] = (
         response="info",
         responds=("nothing: the node reads as stored and no number moves; repoint the "
                   "restraint before an edit, which refuses until then, as a "
-                  "Rietveld fit does where the restraint names no atom"),
+                  "Rietveld fit does"),
         scope=("all",),
         evidence=("a statement about the file: fires exactly when a stored node's structure "
                   "fails Structure._check_atom_references, the check construction now runs "
-                  "(a restraint naming an atom the phase lacks), or a step holds a "
+                  "(a restraint naming an atom the phase lacks, or one whose translation has "
+                  "no operation to go with, which its fit dropped), or a step holds a "
                   "path or stage pattern counting an atom past the end of its list; both are "
                   "read as stored and nothing moves. Also when a stage pattern in a step, in "
                   "the header's plan or in project.json's plan reached no atom while a path "

@@ -626,6 +626,8 @@ Up to release 1.14 a parameter's name held the atom's place in the list, `phases
 Each node's fixed rows, ties and restraints are read against that node's own atoms, and each step's globs against the atoms of the node it started from.
 The log keeps what it held, and every value and fit is unchanged.
 A stored name that numbers an atom past the end of the list is kept, and [`HISTORY_ATOM_REFERENCES_KEPT`](diagnostics-history.md#history_atom_references_kept) names it.
+It also names a stored restraint whose translation has no symmetry operation, which its fit dropped.
+Such a history opens, and a new fit is refused until you name the operation or drop the translation.
 A stored stage pattern that reached no atom by its place and would reach one by its label (`O*` for the atom) is left out, and the same diagnostic names it.
 
 The third restores declared ranges.

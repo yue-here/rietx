@@ -11,6 +11,7 @@ import json
 import re
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 import rietx as rx
@@ -78,7 +79,7 @@ GEOMETRIC = {
         atom_i="La", atom_j=label, min_distance=3.1, sigma=0.01),
     "angle": lambda label: AngleRestraint(
         atom_i="La", atom_j=label, atom_k="La", target_deg=80.0, sigma=1.0,
-        translation_k=(1, 0, 0)),
+        op_index_k=0, translation_k=(1, 0, 0)),
     "planarity": lambda label: PlanarityRestraint(
         atoms=["La", label, "La", "La"], sigma=0.01,
         op_indices=[0] * 4,
@@ -88,6 +89,87 @@ GEOMETRIC = {
         op_indices=[0] * 4,
         translations=[(0, 0, 0), (0, 0, 0), (1, 0, 0), (0, 1, 1)]),
 }
+
+
+#: the same, each with a translation and no operation to add it to
+UNREAD = {
+    "bond": lambda: dict(atom_i="La", atom_j="B", target=3.05, sigma=0.01,
+                         translation=(1, 0, 0)),
+    "tether": lambda: dict(atom_i="La", atom_j="B", max_distance=3.0, sigma=0.01,
+                           translation=(1, 0, 0)),
+    "anti-bump": lambda: dict(atom_i="La", atom_j="B", min_distance=3.1, sigma=0.01,
+                              translation=(1, 0, 0)),
+    "angle": lambda: dict(atom_i="La", atom_j="B", atom_k="La", target_deg=80.0,
+                          sigma=1.0, op_index_i=0, translation_i=(0, 1, 0),
+                          translation_k=(1, 0, 0)),
+    "planarity": lambda: dict(atoms=["La", "B", "La", "La"], sigma=0.01,
+                              op_indices=[None, 0, 0, None],
+                              translations=[(0, 0, 0), (0, 0, 0), (1, 0, 0), (0, 1, 1)]),
+    "torsion": lambda: dict(atoms=["La", "B", "La", "La"], target_deg=60.0, sigma=5.0,
+                            op_indices=[None, 0, 0, None],
+                            translations=[(0, 0, 0), (0, 0, 0), (1, 0, 0), (0, 1, 1)]),
+}
+KIND_OF = {"bond": BondRestraint, "tether": TetherRestraint, "anti-bump": AntiBumpRestraint,
+           "angle": AngleRestraint, "planarity": PlanarityRestraint, "torsion": TorsionRestraint}
+
+
+def _named_images(row: dict) -> dict:
+    """``row`` with the operation 0 written in where it names none."""
+    out = dict(row)
+    if "op_indices" in out:
+        out["op_indices"] = [0] * 4
+    elif "atom_k" in out:
+        out["op_index_k"] = 0
+    else:
+        out["op_index"] = 0
+    return out
+
+
+@pytest.mark.parametrize("kind", UNREAD)
+def test_a_translation_with_no_operation_is_refused(kind):
+    """It was dropped, and the restraint pulled on the nearest image (WP-2425)."""
+    row = UNREAD[kind]()
+    with pytest.raises(ValueError, match=rf"{kind} restraint: .*would be ignored"):
+        KIND_OF[kind](**row)
+    KIND_OF[kind](**_named_images(row))
+
+
+@pytest.mark.parametrize("kind", UNREAD)
+def test_a_translation_no_validator_saw_is_refused_where_the_stage_compiles(kind):
+    """``model_copy`` and a list changed in place run no validator."""
+    good = KIND_OF[kind](**_named_images(UNREAD[kind]()))
+    index = ("op_indices" if "op_indices" in KIND_OF[kind].model_fields else
+             "op_index_k" if kind == "angle" else "op_index")
+    unread = good.model_copy(update={index: None})
+    structure, ins = perturbed_models()
+    structure.phases[0].restraints.append(unread)
+    with pytest.raises(ValueError, match=f"restraint 0 .{kind} on La, B.*would be ignored"):
+        rx.Refinement(structure, ins, history=False).fit(
+            synthesize(), plan=SHORT)
+
+
+def test_a_named_translation_reaches_the_atom_it_names():
+    """NaCl's Na-Cl bond is a/2 to the nearest image.  One cell along a from the
+    stored chlorine is (3/2, 1/2, 1/2), which is a·√11/2 away."""
+    from rietx.crystallography.structure_factor import compile_phase_sites
+    from rietx.model.restraints import resolve_phase_restraints
+
+    a = 5.6402
+    P = rx.Parameter
+    atoms = [rx.Atom(label=el, species=el, x=P(value=x), y=P(value=x), z=P(value=x))
+             for el, x in (("Na", 0.0), ("Cl", 0.5))]
+    phase = rx.Phase(
+        name="NaCl", space_group="F m -3 m",
+        cell=rx.Cell(**{k: P(value=a) for k in "abc"},
+                     **{k: P(value=90.0) for k in ("alpha", "beta", "gamma")}),
+        atoms=atoms, restraints=[
+            BondRestraint(atom_i="Na", atom_j="Cl", target=2.8, sigma=0.01),
+            BondRestraint(atom_i="Na", atom_j="Cl", target=9.3, sigma=0.01,
+                          op_index=0, translation=(1, 0, 0))])
+    items = resolve_phase_restraints(phase, 0, compile_phase_sites(phase),
+                                     (a, a, a, 90.0, 90.0, 90.0))
+    reached = [float(a * np.linalg.norm(it.R @ np.full(3, 0.5) + it.t + it.n)) for it in items]
+    assert reached == pytest.approx([a / 2, a * 11 ** 0.5 / 2])
 
 
 def _numbered(row: dict, labels: list[str]) -> dict:
@@ -259,6 +341,50 @@ def test_a_project_whose_restraint_names_no_atom_refuses_the_fit(tmp_path, patte
                                                    _tether_past_the_end))
     with pytest.raises(ValueError, match="names atom 'index 2' as atom_j"):
         project.fit(plan=SHORT)
+
+
+def test_a_history_holding_an_unread_translation_opens_and_refuses_a_new_fit(
+        tmp_path, pattern_file):
+    """An earlier release fitted such a bond to the nearest image and saved it.
+
+    So the log of a fit with no translation, one written in afterwards, is what
+    it left.  The project opens, the note names the restraint, each step draws
+    the curve its fit had, and a fit is refused until the image is named.
+    """
+    structure, ins = perturbed_models()
+    structure.phases[0].restraints.append(
+        BondRestraint(atom_i="La", atom_j="B", target=3.05, sigma=0.01))
+    project = rx.Project.create(tmp_path / "s.rex", pattern=pattern_file,
+                                structure=structure, instrument=ins)
+    project.fit(plan=SHORT)
+    data = project.data
+    tree = project.refinement.history
+    drawn = {i: rx.replay(tree, i, data) for i in tree.order}
+    log = project.path / project.doc.history_file
+    text = log.read_text(encoding="utf-8")
+    assert text.count('"translation":[0,0,0]') >= len(tree.order)
+    log.write_text(text.replace('"translation":[0,0,0]', '"translation":[1,0,0]'),
+                   encoding="utf-8")
+
+    project = rx.Project.open(project.path)
+    (note,) = [d for d in project.history_diagnostics
+               if d.code == "HISTORY_ATOM_REFERENCES_KEPT"]
+    assert "restraint 0 (bond on La, B)" in note.message
+    assert "(1, 0, 0) has no op_index" in note.message
+    tree = project.refinement.history
+    for i, was in drawn.items():
+        now = rx.replay(tree, i, data)
+        assert now.statistics == was.statistics and now.restraints == was.restraints
+    with pytest.raises(ValueError, match="would be ignored and the nearest image taken"):
+        project.fit(plan=SHORT)
+    ref = project.refinement
+    with pytest.raises(ValueError, match="edit is refused.*would be ignored"):
+        ref.edit(structure=ref.structure.model_copy(deep=True))
+    mended = ref.structure.model_copy(deep=True)
+    mended.phases[0].restraints[0].op_index = 0
+    ref.edit(structure=mended)
+    (row,) = project.fit(plan=SHORT).restraints.rows
+    assert row.computed > 4.0
 
 
 @pytest.mark.parametrize("kind", GEOMETRIC)

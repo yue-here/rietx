@@ -463,14 +463,14 @@ def _stored_atom_references(pending: Sequence[Any]) -> list[Diagnostic]:
     """Say where a stored structure names its atoms as construction now refuses.
 
     Construction refuses a restraint naming an atom the phase lacks
-    (WP-2140).  A history written before the
+    (WP-2140), and one whose translation has no operation to go with, which
+    was dropped until WP-2425 so that the fit took the nearest image.  A history written before the
     rule may hold one, and an old file always opens, so its reader skips the
     check (:data:`~rietx.schemas.common.STORED_DOCUMENT`) and this says so,
     once per finding, as ``HISTORY_ATOM_REFERENCES_KEPT``.  Nothing is
     repaired and no number moves.  The next edit refuses until the structure is
-    put right, and so does a Rietveld fit where a restraint names no atom, which the
-    index error of an earlier release stopped too.
-    ``info``, since the finding guards no result number.
+    put right, and so does a Rietveld fit where it is a restraint.
+    ``info``, since the next fit's refusal says the same and names the restraint.
     """
     found: dict[str, list[str]] = {}
     for item in pending:
@@ -488,8 +488,8 @@ def _stored_atom_references(pending: Sequence[Any]) -> list[Diagnostic]:
             level="info", code="HISTORY_ATOM_REFERENCES_KEPT",
             message=(f"this history's structure in {held} breaks a rule a new "
                      f"structure is held to, and is read as stored: {message}."),
-            suggestion=("To edit this structure, first point each restraint at an "
-                        "atom the phase has, then apply it with "
+            suggestion=("To edit or refit this structure, first put right what the "
+                        "message names, on a copy, and apply the copy with "
                         "Refinement.edit, which refuses until then."),
             value=float(len(nodes))))
     return out
