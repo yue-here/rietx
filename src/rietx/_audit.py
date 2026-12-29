@@ -875,7 +875,8 @@ ROWS: tuple[Row, ...] = (
                   "trades with it; refit it isotropic or find what the tensor absorbs"),
         evidence=("physics: a displacement tensor with a non-positive eigenvalue makes the "
                   "Debye-Waller factor diverge at high Q; fires exactly when the smallest "
-                  "eigenvalue is <= 0 (staged.check_adp_positive_definite)")),
+                  "eigenvalue is <= 0, in a phase whose intensities come from its atoms "
+                  "(staged._reads_atoms; staged.check_adp_positive_definite)")),
     Row("ATOM_LABELS_RENAMED", "code", tier=1, ambiguity=1,
         response="info",
         responds=("nothing: no number moved; refer to the renamed atoms by their new "
@@ -1012,10 +1013,10 @@ ROWS: tuple[Row, ...] = (
                   "small, and further below, find the missing correction or wrong species"),
         evidence=("physics: Biso = 8 pi^2 <u^2> cannot be negative; fires exactly when an "
                   "isotropic value at the answer is below zero, refined, held or read from a "
-                  "file (staged.check_biso_negative, no tolerance)")),
+                  "file, in a phase whose intensities come from its atoms (staged._reads_atoms; staged.check_biso_negative, no tolerance)")),
     Row("BISO_UNUSUALLY_LARGE", "code", tier=1, ambiguity=3,
         evidence=("arithmetic: fires exactly past the Lindemann melting amplitude of the cell, "
-                  "staged.LINDEMANN_RHO keeping its own tier-2 row (Gilvarry (1956) Phys. Rev. "
+                  "in a phase whose intensities come from its atoms (staged._reads_atoms), staged.LINDEMANN_RHO keeping its own tier-2 row (Gilvarry (1956) Phys. Rev. "
                   "102, 308, eq 8; WP-2005 Question E); at info, since a "
                   "refiner of a rattler or a superionic site quotes the Biso anyway, and the "
                   "value with its esd is in the result; settled by Claude 2026-11-22, checked "
@@ -1753,14 +1754,22 @@ ROWS: tuple[Row, ...] = (
     Row("FLAT_DIRECTION", "code", tier=1, ambiguity=1,
         response="warning",
         responds=("quote none of these values, whether a cell, a width or a scale: the data fix only "
-                  "combinations of them; hold one at an independently known value and refit"),
+                  "combinations of them; hold one at an independently known value and refit. "
+                  "For a lone March r on 1 in a cubic phase, refit from a start on each side of 1 and "
+                  "compare, or fix it at 1"),
         evidence=("arithmetic: fires at |rho| >= staged.FLAT_DIRECTION_RHO, 1 - 5e-4, the "
                   "half-width of rho's three-decimal print (tier 1), so it claims only "
                   "'1.000 as printed'; read off the answer's covariance alone since WP-2004 "
                   "(settled by Claude 2026-12-25, checked blind): of 16 pairs flat in some stage "
                   "of five bundled standards, the two flat early only had finite esds at the "
                   "answer (|rho| 0.996 and 0.998). Pairs that share a parameter are one finding "
-                  "since WP-1460, on the terms of HIGH_CORRELATION's row")),
+                  "since WP-1460, on the terms of HIGH_CORRELATION's row. It also names one "
+                  "parameter alone, a refined March-Dollase r that stands at 1 at the answer in a "
+                  "cubic phase (within sqrt(eps), where the factor, even in r - 1, differs from "
+                  "1 by rounding alone): "
+                  "the orbit mean of cos^2(alpha) is 1/3 for every axis, so dP/dr = 0 there "
+                  "(preferred_orientation.march_flat_at_one, an integer group count; "
+                  "staged.check_march_flat), its data rows are written as zero and the data give it no esd")),
     Row("FLOOR_HIT", "code", tier=1, ambiguity=1,
         evidence=("arithmetic: the zero-floor half of staged.bound_findings (a scale or "
                   "width that cannot go negative, or W's clamp), tested as BOUND_HIT is; the "
@@ -17295,7 +17304,13 @@ ROWS: tuple[Row, ...] = (
                   "settled by Claude 2026-12-24, checked blind (docs/wp/2005-batch/rulings.md)")),
     Row("COVARIANCE_DIRECTION_DISCARDED.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: names three levers, fewer free, held known values, a wider "
-                  "range; picks none")),
+                  "range; picks none. Where the free columns slide a polar phase along its axis "
+                  "(ParameterTable.undeclared_slides, a linear solve) it names that first, since "
+                  "no data fix an origin, and both values of Phase.floating_origin, since "
+                  "practice is split: GSAS-II's help and RIETAN-FP's manual hold one "
+                  "coordinate; Flack & Schwarzenbach (1988) restrain a centroid, and SHELXL "
+                  "generates restraints and says to fix no atom (docs/practice.md, A floating "
+                  "origin along a polar axis)")),
     Row("COVARIANCE_UNAVAILABLE.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: the esd computation raised, so it names the two changes that shrink "
                   "or condition the matrix (fewer free parameters, a restraint) and a refit; it no "
@@ -17378,6 +17393,13 @@ ROWS: tuple[Row, ...] = (
     Row("FLAT_DIRECTION.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: names holding one at a known value, and picks none; over a group "
                   "(WP-1460) it says to hold another where the refit still reports a flat direction; "
+                  "for coordinates that slide a polar phase it names both values of "
+                  "Phase.floating_origin and picks neither, since practice is split: GSAS-II's "
+                  "help and RIETAN-FP's manual hold one coordinate; Flack & Schwarzenbach (1988) "
+                  "restrain a centroid, and SHELXL generates restraints and says to fix no atom "
+                  "(docs/practice.md); for a March r on 1 in a cubic phase it names a fit from each "
+                  "side (the report's r may start one) and fixing r at 1, and picks none, since "
+                  "at a mild texture the data do not tell the sides apart (WP-0307); "
                   "staging them apart went (WP-2004), since the finding is the answer's, where both are free. For the axial pair it names holding H/L or the tie instead: "
                   "the FCJ weight is symmetric in the two, so staging cannot say which is which. A pair "
                   "started equal stays equal (#2229: truth 0.05 and 0.01 from 0.03 and 0.03 ends "
