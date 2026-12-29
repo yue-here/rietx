@@ -3,6 +3,7 @@
   Twenty-five LaB₆ models whose cells differed by 1e-14 printed nine different bond tables.
   The bond, angle and torsion tables, `RefinementResult.tick_hkl`, the d-shells of `data_support` and the axes of the report's texture ranking now list such rows in the order the model does.
   So do the reflections `RefinementResult.fit_range` lists outside the range, and correlations of equal size.
+  So do the candidates `suggest` predicts one gain for, such as the two occupancies of a phase whose scale is free.
   A residual peak beside two reflections at one position names the first of them.
   Two columns that are one to the accuracy of the Jacobian, such as the scales of two absent phases of one structure, share their loading in `exchangeability`, where they had a large opposite pair or none.
   No fitted value changes.

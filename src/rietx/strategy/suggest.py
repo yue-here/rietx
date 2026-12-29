@@ -335,7 +335,8 @@ def build_suggestion(jac: np.ndarray, resid: np.ndarray, free: list[int],
                      and pc.gain <= floor < pc.gain_unbounded]
     below_floor = _by_gain([pc for _, pc in scored
                             if pc.absorption <= SUGGEST_ABSORPTION_MAX
-                            and pc.gain_unbounded <= floor], lambda pc: pc.path)
+                            and pc.gain_unbounded <= floor], lambda pc: pc.path,
+                           chi2_state)
 
     # candidate-vs-candidate ties, measured on the free-block-projected
     # columns (one shared projection, then ρ² per pair through the same
@@ -364,7 +365,8 @@ def build_suggestion(jac: np.ndarray, resid: np.ndarray, free: list[int],
     for comp in _union_find_groups(len(survivors), joins):
         if min(comp) >= n_listed:       # absorbed, and no listed one's twin
             continue
-        members = _by_gain([survivors[i][1] for i in comp], lambda pc: pc.path)
+        members = _by_gain([survivors[i][1] for i in comp], lambda pc: pc.path,
+                          chi2_state)
         if len(members) == 1:
             gain = members[0].gain
         else:
@@ -380,7 +382,7 @@ def build_suggestion(jac: np.ndarray, resid: np.ndarray, free: list[int],
                                            chi2_state, n_rows, n_eff),
             delta_bic_raw_n=_predicted_delta_bic(gain, len(members),
                                                  chi2_state, n_rows)))
-    groups = _by_gain(groups, lambda g: g.members[0].path)
+    groups = _by_gain(groups, lambda g: g.members[0].path, chi2_state)
     n_cut = len(groups[top_n:])
     groups = groups[:top_n]
     # read after the cut, so an absorbed twin whose group ``top_n`` dropped is
@@ -401,17 +403,18 @@ def build_suggestion(jac: np.ndarray, resid: np.ndarray, free: list[int],
                              for pc in (*bound_limited, *below_floor))))
 
 
-def _by_gain(rows: list, path) -> list:
+def _by_gain(rows: list, path, chi2_state: float) -> list:
     """``rows`` with the largest gain first, and equal gains in path order.
 
     A phase's two occupancies beside its free scale are one direction, so their
-    gains are equal and their last digits are not (WP-2018).  Equal is to the
-    accuracy of the columns the gains are read off.
+    gains are equal and their last digits are not (WP-2018).  √gain is the
+    residual's length along the candidate's unit column, so an error in the
+    column moves it by that error times the whole residual's length.
     """
     rows = sorted(rows, key=path)
-    gains = np.array([row.gain for row in rows], dtype=np.float64)
-    tol = _column_accuracy() * float(gains.max(initial=0.0))
-    return [rows[i] for i in _order_with_ties(-gains, tol)]
+    along = np.sqrt([max(row.gain, 0.0) for row in rows])
+    return [rows[i] for i in _order_with_ties(
+        -along, _column_accuracy() * chi2_state ** 0.5)]
 
 
 def _predicted_delta_bic(gain: float, n_added: int, chi2_state: float,

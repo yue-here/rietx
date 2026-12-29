@@ -37,7 +37,7 @@ from rietx.report.localisation import _position_groups
 from rietx.report.texture import analyse_texture
 from rietx.schemas.pattern import PatternData
 from rietx.schemas.results import FitRange, OutsideSpan
-from rietx.strategy.suggest import Candidate, build_suggestion
+from rietx.strategy.suggest import Candidate, _by_gain, build_suggestion
 from rietx.viz.snapshot import stage_ticks
 from tests.test_schemas import make_lab6
 
@@ -243,3 +243,10 @@ def test_candidates_of_one_gain_are_listed_in_path_order():
              Candidate(path="phases.0.atoms.O.occ", index=2)], chi2_red=1.0)
         seen.add(tuple(c.path for c in found.below_floor))
     assert seen == {("phases.0.atoms.O.occ", "phases.0.atoms.Ti.occ")}
+
+
+def test_a_huge_gain_leaves_the_small_ones_in_order():
+    """Equal is by the size of the residual, never by the largest gain."""
+    rows = [SimpleNamespace(path=p, gain=g)
+            for p, g in (("a", 10.0), ("b", 19.0), ("c", 1e7))]
+    assert [r.path for r in _by_gain(rows, lambda r: r.path, 1.2e7)] == ["c", "b", "a"]
