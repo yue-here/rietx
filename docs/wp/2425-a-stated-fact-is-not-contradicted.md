@@ -112,7 +112,7 @@ Settled by Claude on 2026-12-29, each with a `decision-check`. It read the workt
   of the atom without a word. Three statements about specimen absorption are now true as well. No fitted number moves
   unless a fit held such a restraint.
   - *Done.* The four items WP-2427 filed, one commit each, then the review's fixes and the new code.
-    PR #PRNUM.
+    PR #2704.
   - *Siblings.* Planarity and torsion restraints refused the input when built, and dropped it when `model_copy` made the
     copy. All six kinds are now asked at construction, at an edit, in a series' `prepare` hook and where a stage compiles.
     Nothing else in the package takes a translation beside an atom's name: rigid bodies place atoms by coordinate, `geometry()` works out
