@@ -485,8 +485,10 @@ Each was found in a browser, and jsdom cannot see it.
   and only explicit `null` makes a phase-free project. Its mode moves nowhere; Adopt sets
   it. The refusal is on the run verbs, never on the model: `Structure` takes `phases=[]`, so
   peak picking, indexing and `PATCH /api/structure` work on one.
-- **An example project is a `compare.py` standard** (WP-1204). `list_examples()` is
-  `STANDARDS` filtered by `src/rietx/data/examples/`. The open verb ends in
+- **An example project is a `compare.py` standard, or a downloaded series**
+  (WP-1204, WP-2433). `list_examples()` is `STANDARDS` filtered by
+  `src/rietx/data/examples/`, then `examples.SERIES`, whose files `fetch()` brings on
+  the first open, so a series costs the wheel nothing. The open verb ends in
   `project_open`. Examples build into `state_dir/examples/`. `example_reset` is the one
   destructive verb; `built` rides on the listing.
 - **Browse is one modal, two jobs** (WP-1205): `mode="open"` opens a `.rex`,

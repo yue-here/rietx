@@ -20,6 +20,8 @@ import pytest
 import rietx as rx
 from rietx.examples import (
     DESCRIPTIONS,
+    REMOTE_FILES,
+    SERIES,
     ExampleInfo,
     build_example,
     examples_dir,
@@ -28,7 +30,9 @@ from rietx.examples import (
 from rietx.viz.compare import STANDARD_BY_KEY
 
 EXAMPLES = list_examples()
-NAMES = [e.name for e in EXAMPLES]
+#: the examples the wheel carries; a downloaded one has its own section below
+SERIES_NAMES = [s.key for s in SERIES]
+NAMES = [e.name for e in EXAMPLES if e.name not in SERIES_NAMES]
 
 #: Why every shipped file may be redistributed, quoted from
 #: ``tests/data/README.md``.  A hand-written table on purpose, and the one
@@ -101,15 +105,18 @@ def test_every_shipped_file_has_a_stated_licence():
 def test_every_example_has_a_description_and_every_description_an_example():
     """``DESCRIPTIONS`` is the one hand-written half of ``ExampleInfo``, so it
     is the half that can drift."""
-    assert set(DESCRIPTIONS) == set(NAMES)
+    assert set(DESCRIPTIONS) == set(NAMES) | set(SERIES_NAMES)
+    titles = {s.key: s.title for s in SERIES}
     for e in EXAMPLES:
         assert e.description == DESCRIPTIONS[e.name]
-        assert e.title == STANDARD_BY_KEY[e.name].title
+        assert e.title == (titles.get(e.name) or STANDARD_BY_KEY[e.name].title)
         assert e.bytes > 0
 
 
 def test_example_info_says_what_the_files_actually_weigh():
     for e in EXAMPLES:
+        if e.name in SERIES_NAMES:
+            continue    # test_the_series_example_is_listed_with_its_download_size
         want = sum((examples_dir() / f).stat().st_size
                    for f in STANDARD_BY_KEY[e.name].files)
         assert e.bytes == want
@@ -234,8 +241,6 @@ def test_every_remote_file_is_the_test_data_file_it_names():
     download that always fails."""
     import hashlib
 
-    from rietx.examples import REMOTE_FILES
-
     for name, remote in REMOTE_FILES.items():
         assert hashlib.sha256((DATA / name).read_bytes()).hexdigest() == \
                remote.sha256, name
@@ -310,3 +315,101 @@ def test_fetch_refuses_bytes_that_are_not_the_published_file(tmp_path, monkeypat
         fetch("11BM_Kapton.xy")
     with pytest.raises(KeyError, match="unknown data file"):
         fetch("nope.xy")
+
+
+# --- the series example (WP-2433) ---------------------------------------
+
+RAMP = DATA / "seqrefine_cucr2o4"
+
+
+def _header_kelvin(path):
+    """The temperature the scan's own header states."""
+    for line in path.read_text(encoding="ascii").splitlines()[:40]:
+        if "Temp (K)" in line:
+            return float(line.split("=", 1)[1])
+    raise AssertionError(f"{path.name}: no temperature in its header")
+
+
+@pytest.fixture
+def downloads(tmp_path, monkeypatch):
+    """`fetch`'s network replaced by the repository's own files."""
+    import urllib.request
+
+    from rietx._about import STATE_DIR_ENV
+
+    monkeypatch.setenv(STATE_DIR_ENV, str(tmp_path / "state"))
+    asked = []
+
+    def urlopen(url, timeout):
+        asked.append(url.split("/tests/data/", 1)[1])
+        return _Response((DATA / asked[-1]).read_bytes())
+
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    return asked
+
+
+def test_the_series_example_is_listed_with_its_download_size():
+    listed = {e.name: e for e in EXAMPLES}
+    used = [n for n in REMOTE_FILES if not n.startswith("11BM_")]
+    assert listed["cucr2o4"].bytes == sum((DATA / n).stat().st_size for n in used)
+    assert f"{listed['cucr2o4'].bytes / 1e6:.0f} MB" in listed["cucr2o4"].description
+
+
+def test_the_series_example_holds_the_ramp_ready_to_run(tmp_path, downloads):
+    """What the window opens on: 17 patterns coldest first at the temperatures
+    their headers state, two named phases and the measured wavelength."""
+    from rietx.gui.session import GuiSession
+
+    session = GuiSession(state_dir=tmp_path / "state")
+    try:
+        session.example_open({"name": "cucr2o4"})
+        project = session.project
+        series = session.series()
+
+        scans = sorted(RAMP.glob("OH_*.fxye"))
+        assert [m["label"] for m in series["patterns"]] == [p.stem for p in scans]
+        assert len(scans) == 17
+        kelvin = [m["x"] for m in series["patterns"]]
+        assert kelvin == [_header_kelvin(p) for p in scans] == sorted(kelvin)
+        assert series["settings"]["x_label"] == "Temperature (K)"
+        assert series["saved_note"] is None and not series["held_unmatched"]
+        assert session.plan()["preset"] == "mccusker_default"
+
+        structure = project.refinement.structure
+        assert [ph.name for ph in structure.phases] == ["CuCr2O4", "CuO"]
+        assert all(a.biso.value > 0 for ph in structure.phases for a in ph.atoms)
+        instrument = project.refinement.instrument
+        assert instrument.source.lines[0].wavelength.value == pytest.approx(0.413263)
+        assert len(project.history) == 1 and project.refinement.result_ is None
+        # the notice the licence asks each copy to carry is in the copy
+        notice = "gsas2_tutorials_LICENSE"
+        assert (project.path / notice).read_bytes() == (DATA / notice).read_bytes()
+
+        # a fresh copy reads the kept files and downloads nothing
+        assert len(downloads) == 21
+        session.example_reset({"name": "cucr2o4"})
+        assert len(downloads) == 21 and len(session.series()["patterns"]) == 17
+    finally:
+        session.close()
+
+
+def test_the_series_example_without_a_network_says_so(tmp_path, monkeypatch):
+    import urllib.request
+
+    from rietx._about import STATE_DIR_ENV
+    from rietx.gui.session import GuiError, GuiSession
+
+    def offline(url, timeout):
+        raise OSError("no network")
+
+    monkeypatch.setenv(STATE_DIR_ENV, str(tmp_path / "state"))
+    monkeypatch.setattr(urllib.request, "urlopen", offline)
+    session = GuiSession(state_dir=tmp_path / "state")
+    try:
+        with pytest.raises(GuiError, match="could not download .*no network.*save it as"):
+            session.example_open({"name": "cucr2o4"})
+        # nothing half built is left to open next time
+        assert not session.examples()["examples"][-1]["built"]
+        assert not (tmp_path / "state" / "examples" / "cucr2o4.rex").exists()
+    finally:
+        session.close()
