@@ -1597,12 +1597,22 @@ def _floor_unsupported_moments(structure: Structure,
     ramp (the argument :func:`rietx.refine._flat_moment_paths` makes for never
     holding it).  Returns the structure unchanged, and no copy, when every site
     is supported.
+
+    **A modulus under the floor is raised to it.**  Above a transition the noise
+    asks for a negative m² on about half the patterns, and each such fit drives
+    the modulus closer to zero.  Carried on as fitted, it shrinks from pattern
+    to pattern.  The modulus's column shrinks with it, so the first step out is
+    about m*²/2m for a best moment m*, and the solver has to damp it by that
+    much.  Under about 1e-12 μ_B the damped step promises less than the solver
+    resolves, so the fit stops where it started, reads "converged", and every
+    later pattern does the same, whatever moment it carries.  A chain refined
+    downwards from above the transition lost a 3.3 μ_B moment on every pattern
+    that way.
     """
     from .crystallography.magnetic.operators import moment_magnitude
 
     # The scan runs on the *incoming* models and decides before anything is
-    # copied, so a chain whose every site is supported — and a chain whose
-    # unsupported moduli are already at nothing — pays one pass over the
+    # copied, so a chain whose every site is supported pays one pass over the
     # evidence and no deep copy at all.
     scales: list[tuple[str, int, int, float]] = []
     for row in evidence:
@@ -1620,9 +1630,8 @@ def _floor_unsupported_moments(structure: Structure,
             continue
         magnitude = float(moment_magnitude(
             atom.moment.values(), structure.phases[ip].cell.lengths_angles()))
-        # already at or below the floor: there is nothing stale to reseed, and
-        # a moment of nothing has no direction to preserve either
-        if magnitude <= MOMENT_FLOOR_MU_B:
+        # a moment of exactly nothing has no direction to preserve
+        if magnitude == 0.0:
             continue
         scales.append((row.path, ip, ja, MOMENT_FLOOR_MU_B / magnitude))
     if not scales:

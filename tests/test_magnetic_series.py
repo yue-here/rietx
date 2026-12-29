@@ -38,6 +38,7 @@ block below turns on:
 
 from __future__ import annotations
 
+import math
 import re
 from pathlib import Path
 
@@ -56,6 +57,7 @@ from rietx.schemas.sequential import (
     locate_onset,
 )
 from rietx.schemas.structure import (
+    MOMENT_COMPONENTS,
     MOMENT_FLOOR_MU_B,
     Atom,
     Cell,
@@ -645,11 +647,35 @@ def test_the_floor_carry_leaves_a_supported_site_alone_and_copies_nothing():
     assert out is structure, "a supported chain must not pay for a deep copy"
 
 
-def test_the_floor_carry_is_a_no_op_on_a_modulus_already_at_nothing():
-    """There is nothing stale to reseed, so nothing is reported as reseeded."""
-    structure = Structure(phases=[mnf2(1e-9)])
+@pytest.mark.parametrize("mz", [1e-9, -4e-15])
+def test_the_floor_carry_raises_a_modulus_under_the_floor(mz):
+    """A modulus that shrank under the floor is a start no fit can leave.
+
+    The moment's column goes as m, so from 4e-15 μ_B the solver stops where it
+    started, whatever the pattern holds.  The sign is the direction here, and
+    it is kept.
+    """
+    structure = Structure(phases=[mnf2(mz)])
     out, floored = _floor_unsupported_moments(
-        structure, [_row(magnitude=1e-9, esd=0.4, supported=False)])
+        structure, [_row(magnitude=abs(mz), esd=1e6, supported=False)])
+
+    assert floored == ["phases.0.atoms.Mn.moment.dof0"]
+    assert out.phases[0].atoms[0].moment.values()[2] == pytest.approx(
+        math.copysign(MOMENT_FLOOR_MU_B, mz))
+    # the pattern's own answer is not touched
+    assert structure.phases[0].atoms[0].moment.values()[2] == mz
+
+
+def test_the_floor_carry_leaves_a_modulus_of_exactly_nothing():
+    """No direction to keep, so nothing is reseeded and nothing is reported.
+
+    Built through the parameter, since a free moment declared at zero is
+    refused.
+    """
+    structure = Structure(phases=[mnf2(1.0)])
+    getattr(structure.phases[0].atoms[0].moment, MOMENT_COMPONENTS[2]).value = 0.0
+    out, floored = _floor_unsupported_moments(
+        structure, [_row(magnitude=0.0, esd=0.4, supported=False)])
 
     assert floored == [] and out is structure
 
@@ -1281,6 +1307,32 @@ def test_patterns_with_no_verdict_alone_never_fire_the_hold():
     (hold,) = holds(_hand_built(blind + [(40.0, 0.01, 0.4, False)]))
     assert hold.level == "warning" and hold.value == 1.0
     assert "1 more pattern(s) give no verdict at all (p1)" in hold.message
+
+
+def test_a_chain_started_above_the_transition_finds_the_moment_below_it():
+    """A ramp refined downwards, whose first patterns carry no moment.
+
+    The noise draw of the zero-moment pattern is one that asks for a negative
+    m², so each fit drives the modulus closer to zero.  Carried on as fitted it
+    shrank about tenfold a pattern, to 2e-13 μ_B after eight, and the 4.5 μ_B
+    pattern below them ended there too, "converged" at GoF 48.
+    """
+    hot = simulate(0.0, 4411, scale=6.0, background=300.0)
+    cold = simulate(4.5, 4399, scale=6.0, background=300.0)
+    n_hot = 12
+    series = rx.refine_sequential(
+        [cold] + [hot] * n_hot, Structure(phases=[mnf2(4.5)]), neutron(),
+        plan=moment_plan(), x=[10.0] + [80.0 + i for i in range(n_hot)],
+        x_label="T (K)", direction="backward")
+    below, *above = series.entries
+
+    # the control: every pattern above the transition is still unsupported
+    assert [e.moment().supported for e in above] == [False] * n_hot
+    assert below.status == "converged"
+    assert below.moment().supported
+    assert below.moment().magnitude == pytest.approx(
+        4.5, abs=5 * below.moment().magnitude_esd)
+    assert below.floored == ["phases.0.atoms.Mn.moment.dof0"]
 
 
 def test_an_unsupported_pattern_reseeds_its_successor_to_the_floor():
