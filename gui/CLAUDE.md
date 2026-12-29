@@ -292,17 +292,16 @@ Each was found in a browser, and jsdom cannot see it.
   source only while a run is in flight.
 - A `colspan` cell's grid is part of the table's min-content: floor a track there with
   `min(210px, 100%)` (WP-1215).
-- **⌘Z and ⇧⌘Z are the window's, one history across panels** (WP-2378, `next/undo.ts`).
-  No panel binds them. A panel with pending edits is watched through its recovery
-  `draft()`; a panel with its own stack calls `onedit` for each step it pushes (Plan,
-  the peak list); a verb's change is recorded by `WindowUndo.change`. Applied edits leave
-  the list as pending steps (`next/Frame.svelte:settleUndo`) and return as the head's
-  move (`WindowUndo.moved`): ⌘Z checks out the node it left, across a run or a merge too
-  (`next/undo.ts:forward`), and past the list walks first parents from the head
-  (`next/undo.ts:stepBack`). A move History makes is marked `jump` and not taken back
-  (the maintainer's ruling (b), 2026-12-17, WP-2378). A press during a step is queued
-  (`presses`), a held key's repeat is not (WP-2406). A text field and the Text editor
-  keep their own.
+- **⌘Z and ⇧⌘Z are the window's, one history across panels** (WP-2378, `next/undo.ts`). No
+  panel binds them. Pending edits are watched through a panel's recovery `draft()`; a panel
+  with its own stack calls `onedit` for each step it pushes (Plan, the peak list); a verb's
+  change is recorded by `WindowUndo.change`. Applied edits leave the list as pending steps
+  (`next/Frame.svelte:settleUndo`) and return as the head's move (`WindowUndo.moved`): ⌘Z
+  checks out the node it left, across a run or a merge too (`next/undo.ts:forward`), and
+  past the list walks first parents from the head (`next/undo.ts:stepBack`). A move History
+  makes is marked `jump` and not taken back (ruled 2026-12-17, WP-2378). A press waits on
+  `next/edits.ts:EDITS`, the routes that edit; a held key's repeat does not (WP-2431,
+  WP-2406). A text field and the Text editor keep their own.
 - **A panel notes the edits it sent, and an Apply that lands drops only those still as sent**
   (WP-2378, `lib/pending.ts`): people type while a request is on its way. What sends an edit
   or moves the head waits on `busy`, which covers a run's request too.

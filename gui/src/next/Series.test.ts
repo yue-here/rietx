@@ -229,6 +229,29 @@ describe("the Patterns step", () => {
     expect([...document.querySelectorAll<HTMLInputElement>("table.free input")][3].checked).toBe(true);
   });
 
+  it("says what the series starts from, and gives a tied group nothing to tick (WP-2430)", async () => {
+    stored = { ...setupOf([pattern("OH_00", 6), pattern("OH_04", 16)]),
+      refined: [
+        { glob: "phases.0.scale", label: "CuCr2O4 scale", members: ["scale"], held: false },
+        { glob: "phases.1.scale", label: "CuO scale", members: [], held: false,
+          follows: [{ member: "scale", rule: "0.1 × CuCr2O4 scale", sources: ["CuCr2O4 scale"] }] }],
+      starts_from: { pattern: "OH_00", rwp: 0.4703, changed: false, ties: 1, variables: 0, fixed: 0 } };
+    await boot();
+    expect(text(document.querySelector(".starts"))).toMatch(
+      /^Starts from\s+your last fit of OH_00, Rwp 47.03 %\s+with 1 tie$/);
+    const rows = [...document.querySelectorAll("table.free tbody tr")];
+    expect(rows.map((r) => r.querySelectorAll("input").length)).toEqual([1, 0]);
+    expect(text(rows[1])).toMatch(/CuO scale\s*= 0.1 × CuCr2O4 scale/);
+    (rows[1].children[1] as HTMLElement).click();
+    await settle();
+    expect(putSeries).not.toHaveBeenCalled();
+    // the Python call the Console shows declares the tie as the run does
+    button("Run series").click();
+    await settle();
+    expect(runs[0][1]).toMatch(/^rx\.refine_sequential\(/);
+    expect(runs[0][1]).toContain("constrain=constraints_of(p.refinement), ");
+  });
+
   it("builds a second tick on the first while the first is on the wire, and reverts a refused one", async () => {
     const groups = (held: string[]) => [
       { glob: "instrument.zero_shift", label: "Zero shift", members: ["zero_shift"] },
@@ -728,7 +751,7 @@ describe("the selected pattern", () => {
     expect(seriesPattern).toHaveBeenLastCalledWith(0, "staged");
   });
 
-  it("follows the pattern being fitted until a row click, and Follow the run resumes", async () => {
+  it("keeps the last finished fit on the graph while the table follows the run, until a row click", async () => {
     stored = setupOf([pattern("T0", 10), pattern("T1", 20), pattern("T2", 30)]);
     await boot(2, { state: "running", run: { kind: "series" } } as RunState);
     app.event(ev(1, "fit_start", 0));
@@ -743,7 +766,10 @@ describe("the selected pattern", () => {
     expect(seriesPattern).toHaveBeenLastCalledWith(0, "run");
     app.event(ev(3, "fit_start", 1));
     flushSync();
-    expect(view()!.name).toBe("T1");
+    // T1 is being fitted and marked; the graph keeps T0's fit (WP-2430)
+    expect(view()).toMatchObject({ name: "T0", sub: "at 10 K, 1 of 3, Rwp 22.41 %" });
+    const marked = () => document.querySelector("table.rows tr.sel")?.textContent ?? "";
+    expect(marked()).toContain("T1");
     expect(button("Follow the run")).toBeUndefined();
     // a row click stops following
     (document.querySelectorAll("table.rows tbody tr")[0] as HTMLElement).click();
@@ -754,7 +780,22 @@ describe("the selected pattern", () => {
     expect(view()!.name).toBe("T0");
     button("Follow the run").click();
     flushSync();
-    expect(view()).toMatchObject({ name: "T2", sub: "at 30 K, 3 of 3, fitting…" });
+    expect(view()).toMatchObject({ name: "T1", sub: "at 20 K, 2 of 3, Rwp 23.00 %" });
+    expect(marked()).toContain("T2");
+    // a restart fits T2 again: the fit it replaces is not a finished one
+    app.event(ev(6, "fit_end", 2, { rwp: 0.9, gof: 9, status: "converged" }));
+    app.event(ev(7, "fit_start", 2, { series_rung: "cold" }));
+    flushSync();
+    expect(view()!.name).toBe("T1");
+    // Trends and the Map step from the row they mark, T2, never from the graph's
+    app.move(-1, true);
+    flushSync();
+    expect(marked()).toContain("T1");
+    button("Follow the run").click();
+    flushSync();
+    app.move(-1);
+    flushSync();
+    expect(marked()).toContain("T0");
   });
 
   it("reads the run's list off the record when the staged list was edited after it", async () => {

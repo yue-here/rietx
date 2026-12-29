@@ -3148,6 +3148,10 @@ class GuiSession:
                 first = Refinement(p.refinement.structure, p.refinement.instrument,
                                    backend=self.backend, solver=self.solver,
                                    history=True)
+                # the ties and variables no model holds (WP-2430)
+                told = series_mod.constraints_of(p.refinement, p.data)
+                if told is not None:
+                    told(at, first)
 
             def call(stream, token):
                 try:
@@ -3169,7 +3173,8 @@ class GuiSession:
                         "result": result, "data": data, "limits": limits,
                         "has_sigma": member.has_sigma,
                         "structure": first.structure.model_copy(deep=True),
-                        "instrument": first.instrument.model_copy(deep=True)}
+                        "instrument": first.instrument.model_copy(deep=True),
+                        "constrain": series_mod.constraints_of(first, data)}
                 return result
 
             summarize = _summarize_first_fit
@@ -3229,6 +3234,11 @@ class GuiSession:
 
             held, _ = self._series_held(p)
             declare = Declaration(held=held) if held else None
+            # what the fit it starts from was told and no model holds: the
+            # ties and the variables, declared again on every pattern
+            # (WP-2430; WP-1441's hook).  Copied here, before the worker
+            constrain = (seed["constrain"] if seed is not None
+                         else series_mod.constraints_of(p.refinement, p.data))
             members = [m.as_dict() for m in setup.members]
             live = {"members": members, "data": data, "limits": limits,
                     "results": {}, "first_fit": seed is not None}
@@ -3249,7 +3259,7 @@ class GuiSession:
                         labels=setup.labels, mode=p.doc.mode, plan=plan,
                         staged=series_mod.STAGED_OF[setup.refit],
                         direction=setup.direction,
-                        declare=declare,
+                        declare=declare, constrain=constrain,
                         two_theta_limits=limits, events=stream, cancel=token,
                         on_result=landed,
                         # named, because a SequentialRefinement has no project
@@ -4367,14 +4377,16 @@ class GuiSession:
             "excluded_regions": [list(r) for r in p.doc.excluded_regions],
             # the plan as the Console's line for the run passes it
             "plan_arg": "p.doc.plan" if p.doc.plan is not None else json.dumps(preset)}
-        # what each later pattern refines, by group (WP-2243 task 10)
+        # what each pattern refines, by group (WP-2243 task 10): the paths the
+        # plan's stages free, asked of the table a fit builds (WP-2430)
         payload["refined"] = series_mod.refined_groups(
             p.parameters(), [ph.name for ph in p.refinement.structure.phases],
-            [g for stage in plan.run_stages() for g in stage.turn_on],
+            {path for stage in self.plan_resolve()["stages"] for path in stage["frees"]},
             self._series.held)
         # a held glob this model has no parameter for, which the run drops
         payload["held_unmatched"] = self._series_held(p)[1]
         return {**payload, "first_fit": self._first_fit_payload(p, preset),
+                "starts_from": self._series_start(p),
                 "agreement": self._series_agreement(p),
                 "header_withheld": self._header_note(),
                 # the staged list or walk is not the one the last run used
@@ -4387,16 +4399,42 @@ class GuiSession:
                 # whole, or ``None`` when it was or none was saved
                 "saved_note": self._series_note}
 
+    def _series_start(self, p: Project) -> dict:
+        """What the First fit starts from, and a series with no first fit
+        (WP-2430): the project's model as it stands.
+
+        ``rwp`` is the last fit's on the way to the head, ``None`` before any,
+        and ``changed`` says a value or the model moved since, so that fit no
+        longer describes the start.  ``ties``, ``variables`` and ``fixed`` count
+        what comes along beside the values: the user's ties and named
+        variables (:func:`rietx.gui.series.constraints_of`), and the values
+        set not to refine.
+        """
+        ref = p.refinement
+        tree, rows = ref.history, p.parameters()
+        fit = tree._fit_behind(ref._head_id)
+        last = fit or next((n for n in reversed(tree.lineage(ref._head_id))
+                            if n.metrics.statistics is not None), None)
+        return {"pattern": Path(p.doc.patterns[0].filename).stem,
+                "rwp": None if last is None else last.metrics.statistics.rwp,
+                "changed": last is not None and fit is None,
+                "ties": sum(r.tie is not None and r.tie.user for r in rows),
+                "variables": len(ref._variables),
+                "fixed": sum(r.vary is False and r.tie is None and not r.locked
+                             for r in rows)}
+
     def _series_held(self, p: Project) -> tuple[list[str], list[str]]:
         """The staged held globs the run declares, and those it drops.
 
         A glob matching no parameter of the working model (an unticked group
         of a phase since deleted) is dropped rather than passed, since the
         series call raises on an unknown literal path and one stale glob
-        would refuse the whole run.  :meth:`series` names the dropped ones
+        would refuse the whole run.  A glob every parameter of which is tied
+        is dropped for the same reason: a tied value moves with its source and
+        cannot be held.  :meth:`series` names the dropped ones
         (``held_unmatched``), so the call the Console shows is the one made.
         """
-        paths = [row.path for row in p.parameters()]
+        paths = [row.path for row in p.parameters() if row.tie is None]
         kept, dropped = [], []
         for glob in self._series.held:
             (kept if any(fnmatchcase(q, glob) for q in paths) else dropped).append(glob)
@@ -5424,16 +5462,18 @@ class GuiSession:
             # answer for the person, not an internal error
             raise GuiError(str(exc), code="MODEL_REFUSED") from None
 
-    def background(self, hold: list[str] | None = None) -> Packed:
+    def background(self, hold: list[str] | None = None, band: bool = True) -> Packed:
         """The background curve and the band it may move in, writing nothing
         (WP-2129). Idle-only, like every verb that compiles;
         :mod:`rietx.gui.background` has the band's derivation. ``hold`` names
-        paths held for this answer alone, a person's pending holds (WP-2218)."""
+        paths held for this answer alone, a person's pending holds (WP-2218).
+        Without ``band`` the curve comes alone, before the compile (WP-2431)."""
         from . import background
 
         self._require_idle(writes=False)
         try:
-            return background.answer(self._need_project(), hold)
+            ask = background.answer if band else background.curve_answer
+            return ask(self._need_project(), hold)
         except background.UnknownHold as exc:
             raise GuiError(str(exc), where=exc.missing) from exc
         except ValueError as exc:
