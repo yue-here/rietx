@@ -280,8 +280,8 @@ A manual background is a curve through points placed on the graph
 range and three between. It adds more wherever the new curve would miss the old
 one by more than the data's esd. Every height is refined.
 
-The points are edited on the plot, like peaks on the Pattern graph. An edit
-shows as you make it. The curve and its band follow, and you need not wait:
+The points are edited on the plot, like peaks on the Pattern graph. The
+curve and its band follow each edit at once:
 
 | Gesture | Does |
 |---|---|
@@ -580,7 +580,8 @@ doubling under a symbol with the same number of free parameters.
 
 The Instrument dialog has three rows, `Source`, `Geometry` and `Peak shape`, and
 `Load an instrument profile…` under them, which replaces the instrument at
-once. A field's row follows what it describes, whatever its dot-path. The axial
+once. It takes a rietx `.json`, a GSAS `.prm` or a GSAS-II `.instprm`.
+Each field sits with what it describes. The axial
 apertures are drawn with the profile they shape. There is no Z; GSAS and
 FullProf spell the profile letters differently, so match the physics (size
 varies as 1/cos θ, strain as tan θ) and never the letter. The refinable profile

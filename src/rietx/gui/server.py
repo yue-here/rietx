@@ -52,6 +52,7 @@ from . import access, watching
 from .agent import AGENT_VIEW
 from .attached import write_record
 from .imports import MAX_UPLOAD_BYTES, UPLOAD_KINDS, over_upload_limit
+from .refusals import too_large
 from .session import (
     EXPORT_DEFAULTS,
     RESERVED_ROUTES,
@@ -608,8 +609,10 @@ def _handler(session: GuiSession, holder: dict):
             """
             length = int(self.headers.get("Content-Length") or 0)
             if length > MAX_UPLOAD_BYTES:
-                raise GuiError(over_upload_limit(length),
-                               code="UPLOAD_TOO_LARGE", status=413)
+                name = parse_qs(urlparse(self.path).query).get("filename", [""])[0]
+                raise GuiError(too_large(name, length, MAX_UPLOAD_BYTES),
+                               code="UPLOAD_TOO_LARGE", status=413,
+                               details=[{"said": over_upload_limit(length)}])
             return self.rfile.read(length) if length else b""
 
         def _gone(self) -> bool:

@@ -80,6 +80,7 @@ names hard dependencies, and *soft* marks a preferred order.
 | [2425](2425-a-stated-fact-is-not-contradicted.md) | A fact the file or the call states is not contradicted in silence | 2026-12-26 | P2 | [Unscheduled](#unscheduled-the-specimen-is-not-an-angle-and-the-neutron-follow-through) |
 | [2427](2427-a-meaning-beside-the-other-fields.md) | A meaning beside each field of the other models | 2026-12-28 | P3 | [Unscheduled](#unscheduled-the-repo-s-own-process) |
 | [2430](2430-a-series-started-from-a-single-fit.md) | A series started from a single fit keeps what the fit was told | 2026-12-28 | P1 | [gui-overhaul](#gui-overhaul) |
+| [2432](2432-what-a-person-loads-is-named-read-and-refused-plainly.md) | What a person loads is named, read and refused plainly | 2026-12-29 | P2 | [gui-overhaul](#gui-overhaul) |
 
 ## Next, by priority
 
@@ -574,6 +575,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2411](2411-a-series-graphs-get-the-width-they-need.md) | A series' graphs get the width they need, watched or not | ✅ 2026-12-28 | — | — ([2410](2410-icons-and-one-tooltip-for-the-window.md) soft) |
 | [2430](2430-a-series-started-from-a-single-fit.md) | A series started from a single fit keeps what the fit was told | 🔄 2026-12-28 | P1 | [1441](1441-a-constraint-the-series-can-declare.md), [2243](2243-the-series-workflow.md) |
 | [2431](2431-the-background-graph-keeps-up-with-the-mouse.md) | The Background graph keeps up with the mouse, and zooms | ✅ 2026-12-29 | — | — |
+| [2432](2432-what-a-person-loads-is-named-read-and-refused-plainly.md) | What a person loads is named, read and refused plainly | 🔄 2026-12-29 | P2 | — |
 
 ## <a id="series"></a>series — a series a scientist can predict and drive
 

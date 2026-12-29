@@ -188,6 +188,20 @@ describe("the Patterns step", () => {
     expect(said).toEqual([["output", `warning: ${SAID}`]]);
   });
 
+  it("keeps the reader's words where the server refuses a scan (WP-2432)", async () => {
+    stored = setupOf([pattern("a", 1), pattern("b", 2)]);
+    await boot();
+    putSeries.mockImplementationOnce(async () => {
+      throw Object.assign(new Error("two.ras is not a 2θ scan. Choose the powder scan."),
+        { details: [{ said: "two.ras: *MEAS_SCAN_AXIS_X is 'Omega'" }] });
+    });
+    document.querySelector<HTMLButtonElement>('button[aria-label="Remove b"]')!.click();
+    await settle();
+    const alert = document.querySelector('[role="alert"]')!;
+    expect(text(alert.querySelector(".bad"))).toBe("two.ras is not a 2θ scan. Choose the powder scan.");
+    expect(text(alert.querySelector("details p"))).toContain("Omega");
+  });
+
   it("ticks what each pattern refines by group, and sends the unticked as held (task 10)", async () => {
     const groups = (held: string[]) => [
       { glob: "phases.0.scale", label: "CuO scale", members: ["scale"] },

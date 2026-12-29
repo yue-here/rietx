@@ -142,16 +142,19 @@ from .imports import (
     UPLOAD_KINDS,
     UploadRefused,
     UploadStore,
+    file_phase_name,
     instrument_from_preset,
     kbeta_from_metadata,
     preview_cif,
     preview_instrument,
     preview_pattern,
+    read_cif,
+    read_instrument,
     read_upload,
     scan_facts,
-    scrub,
     scrubbed,
     unknown_species,
+    with_geometry,
 )
 from .runreader import RunReader
 
@@ -318,6 +321,12 @@ class GuiError(Exception):
     def payload(self) -> dict:
         return {"error": {"code": self.code, "message": self.message,
                           "where": self.where, "details": self.details}}
+
+
+def _refused(exc: UploadRefused, where: list[str] | None = None) -> GuiError:
+    """A file's refusal as the route reports it, the reader's words with it."""
+    return GuiError(str(exc), code=exc.code, status=exc.status,
+                    where=exc.where if where is None else where, details=exc.details)
 
 
 class GuiSession:
@@ -650,8 +659,8 @@ class GuiSession:
             if kind not in UPLOAD_KINDS:
                 raise UploadRefused(f"unknown upload kind {kind!r}; expected one "
                                     f"of {list(UPLOAD_KINDS)}", where=["kind"])
-            if data:
-                staged = self.uploads.stage(kind, filename, data)
+            if data or (filename and not token):  # an empty file says it is empty
+                staged = self.uploads.stage(kind, filename, data or b"")
             elif token:
                 staged = self.uploads.get(token, kind)
             else:
@@ -668,8 +677,7 @@ class GuiSession:
                                    phase_name=opts.get("phase_name"))
             return preview_instrument(staged)
         except UploadRefused as exc:
-            raise GuiError(str(exc), code=exc.code, status=exc.status,
-                           where=exc.where) from None
+            raise _refused(exc) from None
 
     def upload_scans(self, token: str) -> dict:
         """What there is to choose between in a staged multi-scan file.
@@ -692,8 +700,7 @@ class GuiSession:
             staged = self.uploads.get(token, "pattern")
             return {"scans": [scan_facts(s) for s in list_scans(staged.path)]}
         except UploadRefused as exc:
-            raise GuiError(str(exc), code=exc.code, status=exc.status,
-                           where=exc.where) from None
+            raise _refused(exc) from None
         except (ValueError, OSError) as exc:
             raise GuiError(str(exc), code="upload_refused", status=400,
                            where=["scan"]) from None
@@ -709,7 +716,8 @@ class GuiSession:
         was read once already, so a project is only ever created around bytes
         that parsed.  ``structure`` is an inline :class:`Structure` dict,
         ``{"cif": path}`` or ``{"upload": token, "aniso": bool}``; ``instrument``
-        is an inline dict, ``{"preset": name, …}`` or ``{"upload": token}``, and
+        is an inline dict, ``{"preset": name, …}`` or ``{"upload": token}`` (with a
+        ``geometry`` for a file that states none), and
         is **required** because :class:`Instrument` has no default source and
         guessing a diffractometer is exactly the kind of silent assumption this
         package refuses.
@@ -796,8 +804,7 @@ class GuiSession:
             try:
                 return str(self.uploads.get(str(token), "pattern").path)
             except UploadRefused as exc:
-                raise GuiError(str(exc), code=exc.code, status=exc.status,
-                               where=["pattern.upload"]) from None
+                raise _refused(exc, ["pattern.upload"]) from None
         return str(pattern)
 
     def project_open(self, body: dict) -> dict:
@@ -4930,8 +4937,7 @@ class GuiSession:
                                               setup.members)
                        if "patterns" in body else setup.members)
         except UploadRefused as exc:
-            raise GuiError(str(exc), code=exc.code, status=exc.status,
-                           where=["patterns"]) from None
+            raise _refused(exc, ["patterns"]) from None
         except series_mod.SeriesRefused as exc:
             # the field, not the request: a form highlights what to retype
             raise GuiError(str(exc), where=[exc.where]) from None
@@ -8659,11 +8665,12 @@ def _as_structure(payload, uploads=None, context=None,
     if unknown:
         named = ", ".join(f"{u['label']} ({u['species']})" for u in unknown)
         raise GuiError(
-            f"{len(unknown)} atom(s) carry a scattering species this build has "
-            f"no form factor for: {named}. A fit would fail at stage compile "
-            "with the same lookup; edit the species (ions fall back to the "
-            "neutral atom, so 'O2-' is fine and 'D' is not).",
+            f"There is no form factor for {named}. Give each atom an element's symbol.",
             code="UNKNOWN_SPECIES",
+            details=[{"said": f"{len(unknown)} atom(s) carry a scattering species this "
+                      "build has no form factor for. A fit would fail at stage compile "
+                      "with the same lookup. An ion falls back to the neutral atom, so "
+                      "'O2-' is fine and 'D' is not."}],
             where=[f"{u['path']}.species" for u in unknown])
     return structure
 
@@ -8691,26 +8698,27 @@ def _structure_form(payload, uploads=None, context=None,
             try:
                 staged = uploads.get(str(payload["upload"]), "cif")
             except UploadRefused as exc:
-                raise GuiError(str(exc), code=exc.code, status=exc.status,
-                               where=["structure.upload"]) from None
+                raise _refused(exc, ["structure.upload"]) from None
             path = str(staged.path)
         else:
             path = _need(payload, "cif")
         notes: list = []
+        # aniso is opt-in on purpose: reading a file must not silently change
+        # what a plan frees (CLAUDE.md, anisotropic ADPs)
+        how = {"aniso": bool(payload.get("aniso", False)), "diagnostics": notes,
+               "phase_name": (str(payload.get("phase_name") or "").strip()
+                              or file_phase_name(path))}
         try:
-            # aniso is opt-in on purpose: reading a file must not silently change
-            # what a plan frees (CLAUDE.md, anisotropic ADPs)
-            structure = structure_from_cif(
-                path, aniso=bool(payload.get("aniso", False)),
-                phase_name=payload.get("phase_name"), diagnostics=notes)
+            structure = (structure_from_cif(path, **how) if staged is None
+                         else read_cif(staged, **how))
             if files is not None:
                 files.add(STRUCTURE_FILE_NOTE,
                           Path(path).name if staged is None else staged.filename,
                           notes if staged is None else scrubbed(notes, staged), before)
-        except (OSError, ValueError, RuntimeError) as exc:
-            name = path if staged is None else staged.filename
-            message = str(exc) if staged is None else scrub(str(exc), staged)
-            raise GuiError(f"could not read structure from {name}: {message}",
+        except UploadRefused as exc:
+            raise _refused(exc, ["structure.cif"]) from None
+        except (OSError, ValueError, RuntimeError) as exc:  # a server-side path
+            raise GuiError(f"could not read structure from {path}: {exc}",
                            where=["structure.cif"]) from None
     else:
         structure = _validate(Structure, payload, "structure", context=context)
@@ -8749,29 +8757,23 @@ def _as_instrument(payload, uploads=None,
                        "wavelength nobody chose into every refined cell",
                        where=["instrument"])
     if isinstance(payload, dict) and "upload" in payload:
-        from ..io.instrument_profile import load_instrument_profile
-
         if uploads is None:  # pragma: no cover - every caller passes one
             raise GuiError("uploads are not available here",
                            where=["instrument.upload"])
         try:
             staged = uploads.get(str(payload["upload"]), "instrument")
             notes: list = []
-            instrument = load_instrument_profile(staged.path, diagnostics=notes)
+            instrument = with_geometry(read_instrument(staged, notes), payload)
             if files is not None:
-                files.add(INSTRUMENT_FILE_NOTE, staged.filename, scrubbed(notes, staged))
+                files.add(INSTRUMENT_FILE_NOTE, staged.filename, notes)
             return instrument
         except UploadRefused as exc:
-            raise GuiError(str(exc), code=exc.code, status=exc.status,
-                           where=["instrument.upload"]) from None
-        except (ValueError, OSError, KeyError) as exc:
-            raise GuiError(str(exc), where=["instrument.upload"]) from None
+            raise _refused(exc, exc.where or ["instrument.upload"]) from None
     if isinstance(payload, dict) and "preset" in payload:
         try:
             return instrument_from_preset(payload)
         except UploadRefused as exc:
-            raise GuiError(str(exc), code=exc.code, status=exc.status,
-                           where=exc.where) from None
+            raise _refused(exc) from None
     return _validate(Instrument, payload, "instrument")
 
 

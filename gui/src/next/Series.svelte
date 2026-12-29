@@ -58,7 +58,9 @@
   import { warned } from "../lib/py";
   import type { HelpCorpus } from "../lib/help";
   import { filesNotes } from "../lib/readnotes";
+  import FileRefusal from "../panels/FileRefusal.svelte";
   import ReadNotes from "../panels/ReadNotes.svelte";
+  import { refusalOf, type Refusal } from "../lib/refusal";
   import type { Say } from "./console";
   import {
     answerOf, countText, failedText, failureAt, failureLines, gapAt, largestGap, nameParts, pathName, seriesWarnings, sizedSteps, valueGroups,
@@ -139,6 +141,8 @@
   let setup = $state.raw<SeriesSetup | null>(null);
   let patterns = $state.raw<SeriesPattern[]>([]);
   let failure = $state("");
+  /** the last file that was not read, drawn while `failure` is its sentence */
+  let fileRefused = $state.raw<Refusal | null>(null);
   let reading = $state("");
   let carryText = $state("");
   let moreOpen = $state(false);
@@ -440,7 +444,8 @@
       else if (ran) changed = true;
       return true;
     } catch (error) {
-      failure = (error as Error).message;
+      fileRefused = refusalOf(error);
+      failure = fileRefused.message;
       // a later PUT carries this one's list, so only the last reverts it
       if (mine !== sent) return false;
       // the list the server holds is still the series
@@ -487,7 +492,10 @@
           has_sigma: preview.has_sigma,
         });
       } catch (error) {
-        failure = `${file.name}: ${(error as Error).message}`;
+        const { message, said } = refusalOf(error);
+        // the sentence opens with the file's name, unless no reader spoke
+        failure = message.startsWith(file.name) ? message : `${file.name}: ${message}`;
+        fileRefused = { message: failure, said };
         break;
       }
     }
@@ -1034,7 +1042,8 @@
         </div>
         {/if}
       </details>
-      {#if failure}<p class="bad">{failure}</p>{/if}
+      {#if fileRefused && fileRefused.message === failure}<FileRefusal refusal={fileRefused} />
+      {:else if failure}<p class="bad">{failure}</p>{/if}
     </div>
     {#if !watch}
     <div class="foot">

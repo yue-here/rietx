@@ -469,7 +469,7 @@ Each was found in a browser, and jsdom cannot see it.
   when name and wavelength disagree, leaving the form alone.
 - **What costs a second walk gets its own route**, fetched when the control opens:
   `GET /api/upload/pattern/scans` (WP-1014).
-- `POST /api/structure/aniso` exists because both directions are physics (WP-1014).
+- A file is refused in `gui/refusals.py`'s words, the reader's in `said` (WP-2432).
 - `axialWarning` stays silent on the shipped 0-and-held S/L = H/L default (WP-1014).
 - **The `structure` argument's forms are told apart by disjoint keys at one boundary**
   (WP-1206, WP-1207): `phases`, `cif`/`upload`, `space_group`, and `null`. A new form is
