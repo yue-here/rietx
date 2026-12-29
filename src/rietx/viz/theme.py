@@ -53,7 +53,7 @@ import os
 from pathlib import Path
 
 from .._about import STATE_DIR_ENV, STATE_DIR_NAME
-from .._writer import _once_closed
+from .._writer import _once_closed, turn
 
 #: The three-way choice (WP-1029).  "Follow the system" is a *choice* and not
 #: the absence of one, so it is a member rather than a null: a user on a machine
@@ -481,6 +481,38 @@ def theme_choice() -> str:
     return value if value in THEME_CHOICES else "system"
 
 
+def _stored(directory: Path) -> dict:
+    """``settings.json`` as it stands; empty where it does not read."""
+    try:
+        stored = json.loads((directory / "settings.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return stored if isinstance(stored, dict) else {}
+
+
+def store_ui(directory: Path, ui: dict) -> None:
+    """Write ``ui`` into ``settings.json``, keeping whatever else the file holds.
+
+    The one writer of that file, for the GUI and :func:`set_theme_choice`.  A
+    caller read ``ui`` before it changed it, so it holds
+    ``_writer.turn(directory)`` over the read and this write.  Without it, two
+    choices made together kept only one (WP-2378).
+    """
+    path = directory / "settings.json"
+    text = json.dumps({**_stored(directory), "ui": ui}, indent=2) + "\n"
+    # written whole and moved into place: a reader of this file is a page
+    # being drawn, and a half-written settings file would draw as `system`;
+    # tried again while a watcher reads it, which Windows refuses to replace.
+    # The name carries the process, since Windows has no lock between two.
+    temporary = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+    try:
+        temporary.write_text(text, encoding="utf-8")
+        _once_closed(lambda: temporary.replace(path))
+    except OSError:
+        temporary.unlink(missing_ok=True)
+        raise
+
+
 def set_theme_choice(value: str) -> str:
     """Store the person's theme choice, and answer with what is now stored.
 
@@ -519,23 +551,10 @@ def set_theme_choice(value: str) -> str:
             f"{value!r} is not a theme; expected one of "
             + ", ".join(repr(c) for c in THEME_CHOICES))
     directory = state_dir()
-    path = directory / "settings.json"
-    try:
-        stored = json.loads(path.read_text(encoding="utf-8"))
-        if not isinstance(stored, dict):
-            stored = {}
-    except (OSError, ValueError):
-        stored = {}
-    ui = stored.get("ui")
-    stored["ui"] = {**ui, "theme": value} if isinstance(ui, dict) \
-        else {"theme": value}
     directory.mkdir(parents=True, exist_ok=True)
-    # written whole and moved into place: a reader of this file is a page
-    # being drawn, and a half-written settings file would draw as `system`;
-    # tried again while a watcher reads it, which Windows refuses to replace
-    temporary = path.with_name(path.name + ".tmp")
-    temporary.write_text(json.dumps(stored, indent=2) + "\n", encoding="utf-8")
-    _once_closed(lambda: temporary.replace(path))
+    with turn(directory):
+        ui = _stored(directory).get("ui")
+        store_ui(directory, {**(ui if isinstance(ui, dict) else {}), "theme": value})
     return value
 
 
