@@ -1121,13 +1121,17 @@ Every pair in `2002-batch/clashes.md` has a measured row or a stated reason it w
     (1) 226 tests from about 12 % of the files, and 15 kinds of fit on 30 inputs each. No diagnostic code,
     status, `at_bound` or `held` changed there, beyond the constraint finding of the entry below. (2) 197 tests
     of 219 more files, stopped at about 6 % of them. Words changed in 46, and codes in some. (3) A random
-    quarter of the tests the first two had not run: @@Q3@@. The other three quarters were not run.
+    quarter of the tests the first two had not run: 370 tests with
+    552 fits, each also replayed with no nudge. The other three quarters were not run.
   - *Triage of pass 2*, the 46 and 4 where only a printed digit moved. 16 are the harness: 11 differ under a
     replay with no nudge, 1 injects its fault by call count, and 4 leave the warm refit when a start moves.
     6 had a defect, of four causes, now mended. 24 are edges, in the table. The 4 are last digits. Five tests
     fail under the harness because they count solver calls or expect one fit. They pass without it.
-  - *Triage of pass 3.* @@T3@@
-  - *Why it stops here.* The quarter found three causes in 370 tests against four in 197, and two of the three are
+  - *Triage of pass 3.* Words changed in 83 tests. 9 of them also differ with no nudge, and one keys its injected
+    fault on the data. 16 had a defect, of four causes, now mended. 57 are edges, in the table. A code or a flag came or went
+    in five: `STAGE_SLOW_DESCENT` in two, `at_bound` of a scale in two, X's limit in one. Replayed on the mended code, none
+    of the 74 moves in a mended reading. 11 tests fail under the harness and pass without it.
+  - *Why it stops here.* The quarter found four causes in 370 tests against four in 197, and all four are
     siblings of ones mended before it. What is left would mostly repeat the table.
   - *Mended: order.* Rows with equal values were listed by their last digit. These were neighbours at one
     distance (25 LaB₆ cells gave 9 bond tables), ticks at one position, a d-shell's members, the reflections
@@ -1151,7 +1155,11 @@ Every pair in `2002-batch/clashes.md` has a measured row or a stated reason it w
     The largest gain was 3.7 at half the cut, 0.13 at the cut and 0.06 at twice it.
   - *Mended: esds.* An angle in a cell tied to a sum had an esd or none by the start (70 to 103 of 312 in LaB₆ without
     one, now the same 22 as in the untied fit). A cubic cell's fixed angles read 6e-36° or none, and now none.
-  - *Proof that no fit moved.* @@CMP@@
+  - *Proof that no fit moved.* 971 fits of 29 test files, the files of every fit whose effective count moved among them, ran on the
+    source without the changes and with them. Every value and esd (11 461 parameter rows), Rwp, χ², Rexp, y_calc and diagnostic code is
+    bit-identical. The effective count moved in 48 (226 to 165 for a weak Le Bail phase, 64 to 50 beside an
+    absent phase), and no `DATA_SUPPORT` level changed. 17 more fits differ only in which test built a shared fixture.
+    The run was on `316662ea19`. What came after it is `main` merged in, and the order of the report's propagation vectors.
   - *Threads and kernels*, on the 15 fits. A repeat and 7 threads are bit-identical. One thread and the numpy
     kernels differ in last digits only. No word, code or status differs.
   - *The GUI test that depended on timing* was a class. At idle priority 8 of 9 failures were vitest's own 5 s
@@ -1173,6 +1181,7 @@ Every pair in `2002-batch/clashes.md` has a measured row or a stated reason it w
     | `FLOOR_HIT` on LaB₆'s `gauss_size` | any nudge | a flat valley: 0 or 1.9e-4, at one cost |
     | `FLOOR_HIT` or `CONSTRAINT_ACTIVE` on X | a start nudged | X ≥ 0 is stated as a limit and as a row of the width's constraint; `at_bound` agrees |
     | `at_bound` of a phase scale | flat or noise-free data | the scale has nothing to be held by |
+    | partners of an exchange, with loadings up to 22 | a moment angle on a symmetry-fixed direction | its column is near 0 and is scaled up from noise; Mike's area |
     | tick order of (h k l) and (k h l) in a child that is tetragonal but for its refined a and b | any nudge | the two positions differ, by the fit |
     | the order of a series' weakly determined size and strain steps | any nudge | the steps differ, by the fit |
     | the strain reading's r² (0 or 0.01, 0.0142 or 0.0154) | a specimen with no strain | the widths move by 8 % with the start |
@@ -1192,9 +1201,13 @@ Every pair in `2002-batch/clashes.md` has a measured row or a stated reason it w
     (e) A GUI test's limit is a runaway guard. (f) An absorbed candidate has a gain of 0. The first version
     took off only what rounding could make, and the reading still came and went.
   - *Generality review* of the audit rows: all hold. It read each use of `FD_COLUMN_ERROR`, the new cut on a gain
-    included, and its first pass had two texts and the count of Pawley columns corrected. It did not see the later
-    use of `MAGNETIC_WIDTH_ROUNDOFF_F2` and `_D_TIE_REL`, which add no number.
-  - *Gates* (Windows, Python 3.12, `[dev]`, no jax or torch): @@G@@
+    included, and the later uses of `MAGNETIC_WIDTH_ROUNDOFF_F2` and `_D_TIE_REL`. It had the count of Pawley columns
+    and five texts corrected. The use of Mike's floor in `_magnetic_fraction` is not one of Mike's rulings.
+  - *Gates* (Windows, Python 3.12, `[dev]`, no jax or torch): the touched files and those that read a count,
+    a tick, an esd or an order, with the audit, docs, reference, manual, help, skill, suite-alarm and GUI-dist files and
+    their slow rows, 2778 passed, 3 skipped, 5 xfailed. The audit text, one comment and the records were edited after, and
+    the files that read them were run again. vitest 1424 passed, svelte-check clean. Vale and the CI lints pass, and
+    `python -m tests.reader_output` is unchanged. No full suite was run.
 
 - **2026-12-27 (a constraint the fit had let go of, a ghostshift runner)** — `CONSTRAINT_ACTIVE` now speaks
   only of a constraint the answer sits on. No fitted value changes. Branch `constraint-active-false-c4aacd`.
