@@ -1553,3 +1553,11 @@ Also in 0.64 (WP-2003): ``SeriesCodeCount.labels`` is new, the labels of the pat
 fired on, in series order.  It is ``None`` in a document stored before the field.
 ``SeriesResult.to_table`` has a ``carried`` column after ``gof``, and a printed series says
 ``carried=yes`` or ``carried=no`` on each pattern's line.  An older build refuses a series holding the key.
+
+Also in 0.64 (WP-1811): ``SeriesEntry.bodies`` is new, one ``BodyOrientation`` for each rigid
+body on a pattern: its quaternion, its turn from the chain's reference pattern, and its
+torsions.  It is empty in a document stored before the field.  ``DirectionGap.element`` and
+``DirectionGap.backward_path`` are new, the body's symmetry element the two chains were compared
+under and the backward chain's path where that element relabels an atom.  Both are ``None``
+on every other row and in a document stored before them.  An older build refuses a series
+holding the keys.
