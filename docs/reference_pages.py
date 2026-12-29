@@ -638,11 +638,13 @@ DIAGNOSTIC_GROUPS = (
     # out of the files page, which reached the cap (WP-2006)
     ("diagnostics-history", "Refinement history", ("rietx/history/",)),
     ("diagnostics-indexing", "Peaks and indexing", ("rietx/indexing/",)),
-    # not `rietx/schemas/`: the codes raised there are a result's capped
-    # correlation counts and a stored file's migrated ranges, not structure
+    # not `rietx/schemas/`: most codes raised there are a result's capped
+    # correlation counts and a stored file's migrated ranges, not structure.
+    # A phase's modulation is structure, and its codes took the refinement
+    # page over the cap (WP-2420)
     ("diagnostics-structures", "Structures and magnetism",
      ("rietx/crystallography/", "rietx/strategy/magnetic",
-      "rietx/report/magnetic")),
+      "rietx/report/magnetic", "rietx/schemas/modulation")),
     ("diagnostics-series", "Series and joint fits", ("rietx/sequential", "rietx/joint")),
     # out of the catch-all, whose page reached the cap with its second code (WP-1931)
     ("diagnostics-background", "Background selection", ("rietx/background/",)),
