@@ -1614,11 +1614,12 @@ def in_cell(group, supercell, *, max_table_bytes: int = MAX_TABLE_BYTES) -> Cell
     peaks near 2 GiB.  |G/L₀| is large where the cell makes unequal two axes
     that the point group carries onto each other: Pm-3m in 2a, 2b, 5c has
     48 000 (tables of 17 GiB) and is refused, and P4/mmm in the same cell has
-    320 and runs.  Nothing limits the time or the number of subgroups, which is not known beforehand and can be large in a
-    cell the point group keeps: Pm-3m in 4a, 4b, 4c has 122 255 (2 minutes,
-    1.5 GiB), and P2₁/c in 12a, 12b, 12c 258 216 (11 minutes, 4.1 GiB).  The
-    manual's Theory page counts them for the cells the tests pin (7082 in 1427
-    classes for Pm-3m in 2a, 2b, 2c).
+    320 and runs.  Nothing limits the time or the number of subgroups, which
+    is not known beforehand and can be large in a cell the point group keeps:
+    Pm-3m in 4a, 4b, 4c has 122 255 (2 minutes, 1.5 GiB), and P2₁/c in 12a,
+    12b, 12c 258 216 (11 minutes, 4.1 GiB).  The manual's Theory page counts
+    them for the cells the tests pin (7082 in 1427 classes for Pm-3m in 2a,
+    2b, 2c).
 
     Raises ``ValueError``, naming the fix, when ``supercell`` is not a 3×3
     matrix (a (P, p) pair included), has an entry that is not an integer or
