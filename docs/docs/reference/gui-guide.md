@@ -228,6 +228,10 @@ greyed behind it, and the frame is set by the curve, so the peaks run off the
 top. The curve is drawn at the working values, the ones the next run starts
 from.
 
+The graph zooms with the Pattern graph's gestures ([Zooming](#zooming)), and
+`Show all` is on the plot meanwhile. Box a stretch of the curve to judge a low
+background against the noise.
+
 The shaded band is where the curve may move when the free parameters refine.
 A Pawley fit has [its own band](derived.md#pawley-band).
 It is the curve's esd at each channel, taken through the whole covariance of
@@ -276,11 +280,13 @@ A manual background is a curve through points placed on the graph
 range and three between. It adds more wherever the new curve would miss the old
 one by more than the data's esd. Every height is refined.
 
-The points are edited on the plot, like peaks on the Pattern graph:
+The points are edited on the plot, like peaks on the Pattern graph. An edit
+shows as you make it. The curve and its band follow, and you need not wait:
 
 | Gesture | Does |
 |---|---|
 | Click on empty space | adds a point there |
+| Drag from empty space | zooms to the box |
 | Click a point | selects it and opens its bar |
 | Drag a point | moves it between its neighbours |
 | `Option`-click a point, or `Delete` with it selected | deletes it |
@@ -574,7 +580,7 @@ doubling under a symbol with the same number of free parameters.
 
 The Instrument dialog has three rows, `Source`, `Geometry` and `Peak shape`, and
 `Load an instrument profile…` under them, which replaces the instrument at
-once. A field's row follows what it describes, whatever its dot-path. The axial
+once. It takes a rietx `.json`, a GSAS `.prm` or a GSAS-II `.instprm`. A field's row follows what it describes, whatever its dot-path. The axial
 apertures are drawn with the profile they shape. There is no Z; GSAS and
 FullProf spell the profile letters differently, so match the physics (size
 varies as 1/cos θ, strain as tan θ) and never the letter. The refinable profile

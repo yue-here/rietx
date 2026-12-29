@@ -1104,8 +1104,11 @@
     const row = peakRow(m);
     if (m == null || !row) return;
     // the press is the lens's: no box zoom starts under it (preventing the
-    // pointerdown withholds the mouse events the chart listens to)
+    // pointerdown withholds the mouse events the chart listens to). That keeps
+    // the focus where it was too, and ⌘Z stays with a text field, so it is let
+    // go here (WP-2431)
     ev.preventDefault();
+    (document.activeElement as HTMLElement | null)?.blur();
     ev.stopPropagation();
     host?.setPointerCapture?.(ev.pointerId);
     drag = { index: m, from: row.two_theta, at: row.two_theta, x0: ev.clientX, y0: ev.clientY,
