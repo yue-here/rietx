@@ -11,7 +11,7 @@ bank also needs [`tof.md`](tof.md), and a moment or a magnetic reflection
 observed width: the default is a synchrotron line, about ten times too narrow.
 
 **The preset holds the axial divergence at 0** (`instrument.geometry.axial_sl` and
-`axial_hl`), and `mccusker_structural` never frees it. Take the values from a
+`axial_hl`), and no stage of `mccusker_structural` frees it. Take the values from a
 refined standard (`load_instrument_profile`).
 
 **A GoF of 5 to 10 can be correct on monitor-normalised data, where the
