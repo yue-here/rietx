@@ -599,6 +599,56 @@ def test_a_centre_with_too_many_ligands_is_drawn_without_its_polyhedron(lab6, mo
     assert drawn["atoms"] and drawn["polyhedra"] == [] and "possible ligands" in drawn["note"]
 
 
+def test_a_cell_too_small_to_list_its_images_is_drawn_without_them(lab6, monkeypatch):
+    """Below 0.1 Å the images within a ligand search are too many to hold, and
+    listing them filled the memory before the screen's bound was reached.
+
+    LaB6's widest search lists 2 401.  At that bound the picture is unchanged,
+    and one under it no polyhedron is drawn and the note counts the atoms.
+    Silica has no metal, so with no image listed nothing says its Si is a
+    cation, and the note has to come without one.
+    """
+    listed = []
+    orbit = s3._orbit
+
+    def seen(*args):
+        out = orbit(*args)
+        listed.append(len(out["cart"]))
+        return out
+
+    monkeypatch.setattr(s3, "_orbit", seen)
+    whole = s3.build(lab6)
+    assert max(listed) == 2401
+    monkeypatch.setattr(s3, "_ORBIT_IMAGES", 2401)
+    assert s3.build(lab6) == whole
+    monkeypatch.setattr(s3, "_ORBIT_IMAGES", 2400)
+    cut = s3.build(lab6)
+    assert cut["polyhedra"] == [] and cut["bonds"] == whole["bonds"]
+    # 7 atoms in 71.9 Å³, out to three times the La-B distance of 3.05 Å
+    assert (f"round {whole['n_cell']} atom(s) with up to 315 possible ligands"
+            in cut["note"]), cut["note"]
+    silica = Structure(phases=[Phase(
+        name="cristobalite", space_group="F d -3 m:1",
+        cell=Cell(a=_p(7.16), b=_p(7.16), c=_p(7.16),
+                  alpha=_p(90.0), beta=_p(90.0), gamma=_p(90.0)),
+        atoms=[Atom(label="Si", species="Si", x=_p(0.0), y=_p(0.0), z=_p(0.0)),
+               Atom(label="O", species="O", x=_p(0.125), y=_p(0.125), z=_p(0.125))])])
+    monkeypatch.setattr(s3, "_ORBIT_IMAGES", 24 * 27 - 1)
+    assert "possible ligands" in s3.build(silica)["note"]
+    monkeypatch.setattr(s3, "_ORBIT_IMAGES", 4_000_000)
+    # 11 million images unbounded: 1.4 GB, so a lost bound fails here and
+    # does not fill the machine
+    tiny = lab6.model_copy(deep=True)
+    for k in "abc":
+        getattr(tiny.phases[0].cell, k).value /= 40.0
+    whole = s3.build(silica)
+    assert whole["polyhedra"] and "possible ligands" not in whole["note"]
+    listed.clear()
+    drawn = s3.build(tiny)
+    assert listed and max(listed) == 0
+    assert drawn["atoms"] and drawn["polyhedra"] == [] and "possible ligands" in drawn["note"]
+
+
 def test_every_bond_ends_on_an_atom_that_is_drawn(lab6):
     """Found by looking at the picture, not at the payload.
 

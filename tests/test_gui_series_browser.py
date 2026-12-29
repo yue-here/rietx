@@ -473,6 +473,8 @@ def test_trends_and_map_save_and_copy_their_picture(browser, gui):
         page.get_by_role("tab", name=tab, exact=True).click()
         canvas = page.locator(target).first
         canvas.wait_for()
+        if tab == "Map":  # its canvas is there before the server's rows are
+            page.locator(".mapgraph .gtitle b").wait_for()
         _frames(page)
         canvas.click(button="right")
         items = page.get_by_role("menuitem")
@@ -801,7 +803,7 @@ def test_a_first_fit_starts_the_series_and_the_map_shares_its_zoom(browser, map_
 
     # one 2θ zoom: a drag across the Map zooms the Pattern graph
     page.get_by_role("tab", name="Map", exact=True).click()
-    page.wait_for_selector(".mapgraph canvas")
+    page.wait_for_selector(".mapgraph .gtitle b")  # the server's rows are drawn
     _frames(page)
     canvas = page.locator(".mapgraph canvas")
     frame = page.evaluate(MAP_FRAME, canvas.element_handle())

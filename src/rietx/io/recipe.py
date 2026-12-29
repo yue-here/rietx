@@ -206,6 +206,27 @@ class Recipe:
     ``diagnostics`` carries every field dropped, every convention assumed and
     every held value re-seeded — it is the channel the refusals' quieter half goes
     down, and a caller that ignores it is not being told what was changed.
+
+    Attributes
+    ----------
+    structure
+        The phases, ready to refine.
+    instrument
+        The instrument, ready to refine.
+    pattern
+        The pattern to fit.
+    plan
+        The refinement the recipe asks for, as a plan. Pass it to ``fit``.
+    limits
+        The 2θ range the recipe fits, in degrees, both ends included. ``None`` where
+        it gives none.
+    diagnostics
+        What the reader dropped, assumed or changed. Read it before you trust the
+        fit. Empty means nothing.
+    schema_name, schema_version
+        The recipe format and its version, as the file gives them.
+    phase_names
+        The names of the phases, in the recipe's order.
     """
 
     structure: Structure
