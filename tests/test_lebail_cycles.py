@@ -245,6 +245,29 @@ def test_the_partitions_hessian_is_the_same_in_blocks(monkeypatch):
         np.testing.assert_allclose(x, whole, rtol=1e-9)
 
 
+@pytest.mark.parametrize("block", [7, 64, 100, 10**9])
+def test_the_partitions_hessian_is_the_sum_it_states_to_rounding(monkeypatch, block):
+    """Against the whole dense product, element by element, to its docstring's bound.
+    The first phase's reflections reach a block as one run; a second phase's, a held
+    reflection between free ones and a point no curve reaches break the run (WP-1335)."""
+    forward = sys.modules["rietx.model.forward"]
+    monkeypatch.setattr(forward, "_PARTITION_BLOCK", block)
+    curves = _richardson_lucy()[3].toarray()
+    curves[curves < 1e-3] = 0.0         # windows, so a block misses some columns
+    b = np.hstack([curves, curves[:, ::3]])
+    weight = np.random.default_rng(5).random(len(b))
+    weight[40:60] = 0.0
+    n = b.shape[1]
+    some = np.arange(n) % 5 != 2
+    for free in (np.ones(n, bool), np.arange(n) < 30, some, np.arange(n) == 4,
+                 np.zeros(n, bool)):
+        got = forward._partition_hessian(
+            forward._partition_blocks(sp.csr_matrix(b)), weight, free)
+        whole = (b[:, free].T * weight) @ b[:, free]
+        assert got.shape == whole.shape
+        assert np.all(np.abs(got - whole) <= (len(b) + 4) * np.finfo(float).eps * whole)
+
+
 def test_the_likelihood_never_falls_across_a_pass():
     """Each pass from one start is the previous answer and one more step."""
     seen = [_objective(_solve(cap, 1e-30)[0]) for cap in range(1, 40)]
