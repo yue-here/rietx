@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+import rietx as rx
 from rietx.gui import GuiSession
 from rietx.gui.imports import file_phase_name
 from tests.test_gui_server import Client, _start, pattern_file  # noqa: F401 - a fixture
@@ -98,3 +99,57 @@ def test_python_still_names_a_phase_after_its_data_block():
     from rietx.crystallography.cif import structure_from_cif
 
     assert structure_from_cif(CUCR / "CuO.cif").phases[0].name == "2p10h"
+
+
+# ---------------------------------------------------------- instrument files
+OH = CUCR / "OH_00.prm"
+
+
+@pytest.mark.parametrize("path, sent_as, reader, wavelength", [
+    (OH, "OH_00.prm", "read_gsas_prm", 0.413263),
+    # told apart by content: the name a person saved it under decides nothing
+    (OH, "beamline.txt", "read_gsas_prm", 0.413263),
+    (DATA / "11bm_gsas.prm", "11bm_gsas.prm", "read_gsas_prm", 0.413909),
+    (DATA / "gsas2_hb2a.instprm", "hb2a.json", "read_gsas2_instprm", 2.40627),
+])
+def test_an_instrument_file_is_read_by_what_it_holds(served, path, sent_as, reader, wavelength):
+    _, client = served
+    status, payload = client.upload("instrument", path.read_bytes(), filename=sent_as)
+    assert status == 200, payload
+    assert payload["reader"] == f"rx.{reader}"
+    assert getattr(rx, reader)
+    assert payload["summary"]["wavelengths"][0] == pytest.approx(wavelength, abs=1e-5)
+    # what the reader left out travels as a pattern's notes do
+    assert payload["diagnostics"], payload
+    # and neither format states a geometry: the window says so and asks
+    assert payload["summary"]["geometry"] == "unstated"
+
+
+def test_a_gsas_file_makes_a_project_and_replaces_its_instrument(served, tmp_path, pattern_file):  # noqa: F811
+    session, client = served
+    cif = {"upload": _staged(client, "cif", CUCR / "CuO.cif")["upload"]}
+    token = _staged(client, "instrument", OH)["upload"]
+
+    def made(name: str, **spec):
+        _create(client, tmp_path / f"{name}.rex", pattern_file, cif, {"upload": token, **spec})
+        return session.project.refinement.instrument
+
+    kept = made("unstated")
+    assert kept.source.lines[0].wavelength.value == pytest.approx(0.413263)
+    assert kept.geometry.kind == "unstated"
+
+    # the geometry a person chose, over everything the file did state
+    chosen = made("capillary", geometry="debye_scherrer")
+    assert chosen.geometry.kind == "debye_scherrer"
+    assert chosen.geometry.axial_sl.value == kept.geometry.axial_sl.value > 0.0
+    assert chosen.geometry.axial_sl.vary is False
+    plate = made("plate", geometry="bragg_brentano", goniometer_radius_mm=240.0)
+    assert (plate.geometry.kind, plate.geometry.goniometer_radius_mm) == ("bragg_brentano", 240.0)
+
+    # the Instrument panel's picker
+    _create(client, tmp_path / "lab.rex", pattern_file, cif)
+    assert session.project.refinement.instrument.source.lines[0].wavelength.value > 1.5
+    status, payload = client.patch("/api/instrument", {"instrument": {"upload": token}})
+    assert status == 200, payload
+    line = session.project.refinement.instrument.source.lines[0]
+    assert line.wavelength.value == pytest.approx(0.413263)

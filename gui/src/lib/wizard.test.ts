@@ -45,7 +45,9 @@ import {
   seedPreset,
   sourceTag,
   sparkline,
+  statesNoGeometry,
   structureArgument,
+  takeInstrument,
   uniqueName,
   type CellDraft,
 } from "./wizard";
@@ -223,7 +225,28 @@ describe("the instrument is assumed and says so (round 9)", () => {
     state.instrument = { upload: "i1", filename: "d8.json",
                          summary: { geometry: "bragg_brentano", wavelengths: [1.5406] } };
     expect(sourceTag(state)).toBe("from d8.json");
-    expect(instrumentSummary(state)).toBe("bragg_brentano, λ 1.54060 Å");
+    expect(instrumentSummary(state)).toBe("Bragg-Brentano, λ 1.54060 Å");
+    expect(statesNoGeometry(state)).toBe(false);
+    expect(instrumentArgument(state)).toEqual({ upload: "i1" });
+  });
+
+  it("asks for the geometry a GSAS file leaves out, and assumes none", () => {
+    const file = { upload: "i2", filename: "OH_00.prm",
+                   summary: { geometry: "unstated", wavelengths: [0.413263] } };
+    const state = takeInstrument(staged(), file);
+    expect(instrumentSummary(state)).toBe("Geometry not stated, λ 0.41326 Å");
+    expect(blocked(state)).toBe("");
+    expect(instrumentArgument(state)).toEqual({ upload: "i2" });
+    const chosen = { ...state, fileGeometry: "debye_scherrer" };
+    expect(instrumentSummary(chosen)).toBe("Debye-Scherrer, λ 0.41326 Å");
+    expect(instrumentArgument(chosen)).toEqual({ upload: "i2", geometry: "debye_scherrer" });
+    // the one geometry with a number no file and no default gives
+    const plate = { ...state, fileGeometry: "bragg_brentano" };
+    expect(blocked(plate)).toBe("Bragg-Brentano needs a radius.");
+    expect(instrumentArgument({ ...plate, fileRadius: "240" })).toEqual(
+      { upload: "i2", geometry: "bragg_brentano", goniometer_radius_mm: 240 });
+    // the next file starts from what it says itself
+    expect(takeInstrument(chosen, file).fileGeometry).toBe("");
   });
 
   it("spells an anode as its lines", () => {

@@ -34,6 +34,7 @@ bytes off the socket, and a Tauri host would do neither differently.
 from __future__ import annotations
 
 import hashlib
+import re
 import shutil
 import struct
 import tempfile
@@ -487,21 +488,81 @@ def preview_cif(upload: Upload, *, aniso: bool = False,
     }
 
 
-def preview_instrument(upload: Upload) -> dict:
-    """Read a staged instrument-profile file — frozen, as the loader returns it."""
-    from ..io.instrument_profile import load_instrument_profile
+#: What marks each instrument file this window reads, by content, since a
+#: browser hands over whatever a person named the file: a GSAS ``.prm`` is
+#: ``INS`` records, and a GSAS-II ``.instprm`` opens with its own comment or,
+#: with that edited off, still states a powder ``Type``.
+_GSAS_PRM = re.compile(rb"^INS\s", re.M)
+_GSAS2_INSTPRM = re.compile(rb"^(#GSAS-II instrument parameter|Type\s*:\s*P[NX])", re.M)
 
+
+def instrument_reader(path: Path) -> str:
+    """The name of the ``rietx`` function that reads this instrument file."""
+    raw = Path(path).read_bytes()
+    if _GSAS_PRM.search(raw):
+        return "read_gsas_prm"
+    if _GSAS2_INSTPRM.search(raw):
+        return "read_gsas2_instprm"
+    return "load_instrument_profile"
+
+
+def read_instrument(upload: Upload, diagnostics: list) -> Any:
+    """A staged instrument file as an :class:`Instrument`, by the reader its
+    content asks for (:func:`instrument_reader`), what it said in
+    ``diagnostics``."""
+    from ..io import instrument_profile
+    from ..schemas.pattern import require_two_theta
+
+    read = getattr(instrument_profile, instrument_reader(upload.path))
     notes: list = []
     try:
-        instrument = load_instrument_profile(upload.path, diagnostics=notes)
+        instrument = read(upload.path, diagnostics=notes)
+        # the window fits 2θ patterns, and a .instprm may state a bank
+        require_two_theta(None, upload.filename, instrument=instrument)
     except (ValueError, OSError, KeyError) as exc:
         raise UploadRefused(
             f"{upload.filename} is not a rietx instrument profile: "
             f"{type(exc).__name__}: {scrub(str(exc), upload)}") from None
+    diagnostics.extend(scrubbed(notes, upload))
+    return instrument
+
+
+def with_geometry(instrument: Any, spec: dict) -> Any:
+    """``instrument`` with the geometry a person chose for a file that states
+    none: ``spec``'s ``geometry``, and the ``goniometer_radius_mm`` that
+    Bragg-Brentano needs.
+
+    A GSAS ``.prm`` states no geometry and is read as ``unstated``.  The rest of
+    the geometry block stays, since the file's axial ratios are on it.
+    """
+    from ..schemas.instrument import Geometry
+
+    kind = spec.get("geometry")
+    if not kind:
+        return instrument
+    stated = instrument.geometry.model_dump(mode="json")
+    if spec.get("goniometer_radius_mm") is not None:
+        stated["goniometer_radius_mm"] = spec["goniometer_radius_mm"]
+    try:
+        instrument.geometry = Geometry.model_validate({**stated, "kind": kind})
+    except ValueError as exc:
+        raise UploadRefused(f"geometry {kind!r}: {exc}",
+                            where=["instrument.geometry"]) from None
+    return instrument
+
+
+def preview_instrument(upload: Upload) -> dict:
+    """Read a staged instrument file — frozen, as every reader of one returns it.
+
+    ``reader`` names the ``rietx`` function that read it, for the Console's line.
+    """
+    notes: list = []
+    instrument = read_instrument(upload, notes)
     return {**upload.as_dict(),
+            "reader": f"rx.{instrument_reader(upload.path)}",
             "instrument": instrument.model_dump(mode="json"),
             "summary": instrument_summary(instrument),
-            "diagnostics": [d.model_dump(mode="json") for d in scrubbed(notes, upload)],
+            "diagnostics": [d.model_dump(mode="json") for d in notes],
             # not a caveat, the loader's contract: a calibration is data, and a
             # fresh background is attached because the old one described another
             # measurement (io.instrument_profile)

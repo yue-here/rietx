@@ -2794,7 +2794,7 @@
 {/if}
 
 {#if instrumentOpen}
-  <Instrument {rows} {anodes} {busy} {say} onlanded={landed} ondropped={dropPending}
+  <Instrument {rows} {anodes} {corpus} {busy} {say} onlanded={landed} ondropped={dropPending}
     onclose={() => (instrumentOpen = false)} />
 {/if}
 

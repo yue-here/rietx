@@ -574,7 +574,7 @@ doubling under a symbol with the same number of free parameters.
 
 The Instrument dialog has three rows, `Source`, `Geometry` and `Peak shape`, and
 `Load an instrument profile…` under them, which replaces the instrument at
-once. A field's row follows what it describes, whatever its dot-path. The axial
+once. It takes a rietx `.json`, a GSAS `.prm` or a GSAS-II `.instprm`. A field's row follows what it describes, whatever its dot-path. The axial
 apertures are drawn with the profile they shape. There is no Z; GSAS and
 FullProf spell the profile letters differently, so match the physics (size
 varies as 1/cos θ, strain as tan θ) and never the letter. The refinable profile

@@ -27,11 +27,14 @@
   import SpaceGroup from "../SpaceGroup.svelte";
   import { api } from "../api";
   import Browse from "./Browse.svelte";
+  import FileNotes from "./FileNotes.svelte";
+  import ReaderSaid from "./ReaderSaid.svelte";
   import ReadNotes from "./ReadNotes.svelte";
   import {
     CUSTOM_WAVELENGTH,
     PRESET_FIELDS,
     PRESET_TITLES,
+    UNSTATED,
     absorbPattern,
     addCif,
     addTypedCell,
@@ -49,6 +52,7 @@
     modeFor,
     namePhase,
     nameProblems,
+    needsRadius,
     patternFacts,
     presetFields,
     presetHelp,
@@ -59,6 +63,8 @@
     seedPreset,
     sourceTag,
     sparkline,
+    statesNoGeometry,
+    takeInstrument,
     takesWavelength,
     type NewPhase,
   } from "../lib/wizard";
@@ -124,9 +130,9 @@
         wiz = addCif(wiz, preview);
         sayPhase(wiz.phases.length - 1);
       } else {
-        wiz.instrument = preview;
+        wiz = takeInstrument(wiz, preview);
         instrumentOpen = false;
-        say(`rx.load_instrument_profile(${py(preview.filename)})`);
+        say(`${preview.reader}(${py(preview.filename)})`);
       }
     } catch (err) {
       error = (err as Error).message;   // the reader's own complaint
@@ -297,27 +303,6 @@
 
 <svelte:window onkeydown={keydown} onclick={away} />
 
-<!-- a reader's whole notes, one paragraph each -->
-{#snippet readerSaid(notes: any[])}
-  {#each notes as note (note.code + note.message)}
-    <p class={note.level === "error" ? "bad" : note.level === "warning" ? "warn" : "muted"}>
-      <span class="mono">{note.code}</span> {note.message}
-    </p>
-  {/each}
-{/snippet}
-
-<!-- what reading a CIF or an instrument file changed: nothing where it changed
-     nothing (Yue, 2026-12-23) -->
-{#snippet fileNotes(notes: any[] | undefined, structure: any = null)}
-  {#if notes?.length}
-    <ReadNotes lines={shortNotes(notes, corpus, structure)} />
-    <details>
-      <summary class="muted" title="Show or hide what the reader changed">How the file was read</summary>
-      {@render readerSaid(notes)}
-    </details>
-  {/if}
-{/snippet}
-
 <div class="backdrop">
   <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="np-title"
     bind:this={dialog}>
@@ -390,7 +375,7 @@
                     title="Set this for the reader. The file is read again." />
               </label>
             {/each}
-            {@render readerSaid(wiz.pattern.diagnostics ?? [])}
+            <ReaderSaid notes={wiz.pattern.diagnostics ?? []} />
           </details>
         {/if}
       </div>
@@ -419,7 +404,7 @@
             <p class="muted">and {phase.preview.phases.length - 1} more phase(s) in this file</p>
           {/if}
           {#if phase.kind === "cif"}
-            {@render fileNotes(phase.preview.diagnostics, phase.preview.structure)}
+            <FileNotes notes={phase.preview.diagnostics} {corpus} structure={phase.preview.structure} />
           {/if}
           {#if phase.kind === "cif" && phase.preview.aniso_available}
             <label class="inline">
@@ -508,7 +493,29 @@
               >{instrumentOpen ? "Done" : "Change…"}</button>
           {/if}
         </div>
-        {#if wiz.instrument}{@render fileNotes(wiz.instrument.diagnostics)}{/if}
+        {#if wiz.instrument}
+          {#if statesNoGeometry(wiz)}
+            <!-- a GSAS .prm states none, and the fit's corrections follow it -->
+            <p class="warn" role="note">{wiz.instrument.filename} states no geometry. Choose it here.</p>
+            <label class="fld">
+              <span class="muted">Geometry</span>
+              <select bind:value={wiz.fileGeometry} title="Choose how the specimen was measured">
+                <option value="">{UNSTATED}</option>
+                {#each Object.keys(PRESET_FIELDS) as name (name)}
+                  <option value={name}>{PRESET_TITLES[name]}</option>
+                {/each}
+              </select>
+            </label>
+            {#if needsRadius(wiz)}
+              <label class="fld">
+                <span class="muted"><Help for="instrument_fields:goniometer_radius_mm">Radius</Help> (mm)</span>
+                <input class="textfield mono" bind:value={wiz.fileRadius} inputmode="decimal"
+                  title="Type the goniometer's radius" />
+              </label>
+            {/if}
+          {/if}
+          <FileNotes notes={wiz.instrument.diagnostics} {corpus} />
+        {/if}
         {#if wiz.source === "header" && !wiz.instrument && wiz.pattern?.instrument_hint?.why}
           <p class="muted">{wiz.pattern.instrument_hint.why}</p>
         {/if}
@@ -561,8 +568,8 @@
               </div>
             </details>
             <label class="file">
-              <input type="file" onchange={(e) => upload("instrument", e)}
-                title="Read the instrument from a file" />
+              <input type="file" accept=".json,.prm,.instprm" onchange={(e) => upload("instrument", e)}
+                title="Read a rietx .json, a GSAS .prm or a GSAS-II .instprm" />
               <span>{staging === "instrument" ? "Reading…" : "Load an instrument profile…"}</span>
             </label>
           </div>

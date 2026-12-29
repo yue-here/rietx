@@ -126,6 +126,9 @@ export const PRESET_TITLES: Record<string, string> = {
   flat_plate_transmission: "Flat plate, transmission",
 };
 
+/** What a geometry list shows for an instrument that states none. */
+export const UNSTATED = "Not stated";
+
 /** What every phase row holds: its name box's text, and whether that box is
  *  the one typed in last, which is where a repeat is said. */
 interface NamedPhase { name: string; named?: boolean }
@@ -206,6 +209,10 @@ export interface WizardState {
   cellDraft: CellDraft | null;
   /** an uploaded instrument profile takes precedence over the preset form */
   instrument: any | null;
+  /** the geometry a person gave a file that states none, "" while not stated,
+   *  and the radius Bragg-Brentano needs */
+  fileGeometry: string;
+  fileRadius: string;
   preset: string;
   values: Record<string, string>;
   /** whether the capillary's source is the anode in `values`, chosen on that
@@ -223,7 +230,8 @@ export interface WizardState {
 
 export function emptyWizard(): WizardState {
   return seedPreset({ pattern: null, readerOptions: {}, phases: [], cellDraft: null,
-                      instrument: null, preset: "bragg_brentano", values: {},
+                      instrument: null, fileGeometry: "", fileRadius: "",
+                      preset: "bragg_brentano", values: {},
                       tube: false, source: "assumed", name: "", where: "", nameSet: false,
                       whereSet: false },
                     "bragg_brentano");
@@ -342,9 +350,29 @@ export function presetSpec(state: WizardState): Record<string, unknown> {
 
 /** The instrument argument: an uploaded profile if there is one, else the form. */
 export function instrumentArgument(state: WizardState): Record<string, unknown> {
-  return state.instrument
-    ? { upload: state.instrument.upload }
-    : presetSpec(state);
+  if (!state.instrument) return presetSpec(state);
+  const spec: Record<string, unknown> = { upload: state.instrument.upload };
+  if (statesNoGeometry(state) && state.fileGeometry) {
+    spec.geometry = state.fileGeometry;
+    if (needsRadius(state)) spec.goniometer_radius_mm = Number(state.fileRadius.trim());
+  }
+  return spec;
+}
+
+/** Take a staged instrument file, dropping what was said of the one before. */
+export function takeInstrument(state: WizardState, preview: any): WizardState {
+  return { ...state, instrument: preview, fileGeometry: "", fileRadius: "" };
+}
+
+/** Whether the loaded instrument file leaves its geometry out, as a GSAS
+ *  `.prm` does. The row then asks, and assumes nothing. */
+export function statesNoGeometry(state: WizardState): boolean {
+  return state.instrument?.summary?.geometry === "unstated";
+}
+
+/** Whether the geometry chosen for the file is the one that needs a radius. */
+export function needsRadius(state: WizardState): boolean {
+  return statesNoGeometry(state) && state.fileGeometry === "bragg_brentano";
 }
 
 /**
@@ -497,6 +525,9 @@ export function blocked(state: WizardState): string {
       }
     }
   }
+  if (needsRadius(state) && !(Number(state.fileRadius.trim()) > 0)) {
+    return "Bragg-Brentano needs a radius.";
+  }
   if (!state.name.trim()) return "Name the project.";
   if (/[/\\]/.test(state.name.trim())) return "A project name has no slash in it.";
   if (!state.where.trim()) return "Choose where the project goes.";
@@ -521,7 +552,8 @@ export function instrumentSummary(state: WizardState): string {
   if (state.instrument) {
     const s = state.instrument.summary ?? {};
     const lam = (s.wavelengths ?? []).map((w: number) => w.toFixed(5)).join(", ");
-    return `${s.geometry ?? "saved profile"}${lam ? `, λ ${lam} Å` : ""}`;
+    const kind = (statesNoGeometry(state) && state.fileGeometry) || s.geometry;
+    return `${SHORT_TITLES[kind] ?? "Geometry not stated"}${lam ? `, λ ${lam} Å` : ""}`;
   }
   const geometry = SHORT_TITLES[state.preset] ?? state.preset;
   const anode = anodeChoice(state);

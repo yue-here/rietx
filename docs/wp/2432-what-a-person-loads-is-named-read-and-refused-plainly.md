@@ -33,7 +33,7 @@ A checking session reproduced each on `main` at `70e9b7e07c` the same day.
 
 Rwp does not change, and nothing warned.
 
-**Instrument files.** `read_gsas_prm` and `read_gsas2_instprm` exist (WP-0901, WP-2146). The two
+**Instrument files.** `read_gsas_prm` and `read_gsas2_instprm` exist in Python (WP-2146). The two
 places in the window that take an instrument file called `load_instrument_profile` alone.
 
 **Messages.** Every refusal joined the reader's exception to a prefix, in `gui/imports.py` and
@@ -68,7 +68,7 @@ PR #2685 (WP-2429, open) matches phases by name, so a repeat costs more once it 
 ## Tasks
 
 - [x] The window names a phase from its file, keeps names apart, and takes a typed one
-- [ ] The window reads `.prm` and `.instprm` files, in both places
+- [x] The window reads `.prm` and `.instprm` files, in both places
 - [ ] A refused file says what it is and what to do, with the reader's words under Details
 - [ ] Skill: none. An agent driving rietx calls the Python readers, and none of them changed
 
