@@ -16590,7 +16590,8 @@ ROWS: tuple[Row, ...] = (
                   "(gui/session.py:1706-1716; searched 2026-10-24)")),
     Row("rietx.sequential.SequentialRefinement.fit:constrain", "default", tier="caller",
         ambiguity=1, value=None,
-        evidence=("opt-in: constrain=None declares nothing; a caller's callable that re-declares "
+        evidence=("opt-in: constrain=None adds nothing to what a series started from a Refinement "
+                  "declares of its own (WP-2430); a caller's callable that re-declares "
                   "ties, variables and holds on each fit (sequential.py:1794), ladder rungs "
                   "included, since a tie resolves its globs against that fit's own table "
                   "(WP-1441). No default path passes one, the GUI series route included "

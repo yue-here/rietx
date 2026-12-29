@@ -1,6 +1,6 @@
 # WP-2433 — a series among the example projects
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-29 — the CuCr₂O₄ temperature ramp opens from the start screen as a series; PR #2699
+Milestone: gui-overhaul · Status: ✅ 2026-12-29 — the CuCr₂O₄ temperature ramp opens from the start screen on Series; PRs #2699 and #2705
 Depends on: 2376 (a series saved with its project); 2301 (the preset a series runs); 1986 (files downloaded on first use)
 
 ## Goal
@@ -64,6 +64,19 @@ width as a split that never closes.
 4. **The temperature axis is labelled `Temperature (K)`**, the words the window uses when it
    reads temperatures from file headers.
 
+5. **What counts as a project with a series** (the ruling below). Staged patterns, a last run,
+   or a saved series that did not read, whose reason only the Series workflow shows. It opens on
+   the step Patterns, as choosing Series from the menu does. No key in the project's `ui` holds a
+   workflow, so no stored choice competes. The alternative for the step is Results where a run is
+   saved, which the maintainer did not ask for.
+
+### Ruled
+
+- **A project that holds a saved series opens on Series.** The maintainer, 2026-12-29: "The save
+  series should open on series."
+- **The example's words and pictures are approved.** The maintainer, 2026-12-29, on five pull
+  requests, #2699 among them: "go to 100% of weekly, merge all 5".
+
 ## Non-goals
 
 - No new stored format, and no second series example.
@@ -81,6 +94,19 @@ width as a split that never closes.
 `.venv/bin/python -m pytest tests/test_example_projects.py`
 
 ## Handover log
+
+- **2026-12-29 (PR #2705)** — The example, and any project that holds a series, now opens on the
+  Series page with its patterns listed. It took a choice from the workflow menu before. The next
+  project without a series brings back the workflow the person was in. This WP closes.
+
+  *Done.* `project_doc`'s `has_series`, and `openOn` in `gui/src/next/Frame.svelte`. A width that
+  Refinement measures from its atom table was lost while Series hid the table, so the shell now
+  waits for it. `test_gui_switch_browser.py` drives the start screen, the File menu and a reload
+  with real clicks.
+
+  *Left.* The manual's start-screen pictures show two examples: WP-1317's `### Inherited`.
+
+  Next: the PR merges.
 
 - **2026-12-29** — A person with no data can now try a temperature series from the start screen.
   One click opens 17 patterns with their temperatures, and one run of about half a minute shows
