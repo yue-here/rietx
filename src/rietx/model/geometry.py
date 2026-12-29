@@ -701,8 +701,11 @@ def _phase_paths(ip: int, bases: tuple[str, ...]) -> list[str]:
 
 
 def _sigmas(items, values, table, ip: int, bases: tuple[str, ...],
-            cov) -> list[tuple]:
+            cov, size: float = 1.0) -> list[tuple]:
     """``(σ_full, σ_diagonal)`` per item, or ``(None, None)`` without a covariance.
+
+    ``size`` is the quantity's own scale, 1 Å or 180°: an esd under its last
+    digit in fp64 is no measurement, and reads ``None``.
 
     σ² = gᵀ·Cov·g with g the row of ∂(value)/∂p over the phase's coordinate and
     cell entries — the same partials the Jacobian chains through the affine
@@ -764,7 +767,11 @@ def _sigmas(items, values, table, ip: int, bases: tuple[str, ...],
     # too.  Every other kind's gross row is |g|, the scale this always had.
     gross = gross_rows[:, cols]
     scale = lapack.quadratic_forms(gross, np.abs(cov_full))
-    floor = VARIANCE_CANCELLATION_FLOOR * scale
+    # nor is an esd under the last digit of the quantity it qualifies: where
+    # every partial over a moving entry has cancelled, the terms summed above
+    # are roundings themselves (24 of 30 angles of a cubic cell quoted 6e-36°)
+    last = (np.finfo(np.float64).eps * size) ** 2
+    floor = np.maximum(VARIANCE_CANCELLATION_FLOOR * scale, last)
     touches_blind = (np.abs(g[:, blind]) > 0.0).any(axis=1) if blind.any() \
         else np.zeros(len(items), dtype=bool)
     kept = np.zeros(len(items), dtype=bool)
@@ -776,8 +783,9 @@ def _sigmas(items, values, table, ip: int, bases: tuple[str, ...],
             # their floor with them: every other row keeps its bits
             gk, gross_k = g[kept], gross[kept]
             var_full[kept] = lapack.quadratic_forms(gk, cov_kept)
-            floor[kept] = VARIANCE_CANCELLATION_FLOOR * lapack.quadratic_forms(
-                gross_k, np.abs(cov_kept))
+            floor[kept] = np.maximum(
+                VARIANCE_CANCELLATION_FLOOR * lapack.quadratic_forms(
+                    gross_k, np.abs(cov_kept)), last)
     return [(None, None) if (b or f <= max(fl, 0.0)) else
             (math.sqrt(f), None if k else math.sqrt(max(float(d), 0.0)))
             for f, d, fl, b, k in zip(var_full, var_diag, floor, touches_blind,
@@ -897,7 +905,7 @@ def _assemble(sites_of, values: dict, phases, table, covariance, *,
         pair_items = [_bond_item(ip, bases, i, e) for i, e, _ in pairs]
         angle_items = [_angle_item(ip, bases, v, a, b) for v, a, b in angle_rows]
         pair_sigma = _sigmas(pair_items, values, table, ip, bases, cov)
-        angle_sigma = _sigmas(angle_items, values, table, ip, bases, cov)
+        angle_sigma = _sigmas(angle_items, values, table, ip, bases, cov, 180.0)
         for (i, entry, is_bond), (sig, sig_d) in zip(pairs, pair_sigma,
                                                      strict=True):
             j, _rot, _tran, _shift, d, code = entry
@@ -918,7 +926,7 @@ def _assemble(sites_of, values: dict, phases, table, covariance, *,
                 stderr=sig, stderr_diagonal=sig_d,
                 symmetry_1=a[5], symmetry_3=b[5]))
         torsion_sigma = _sigmas([it for it, _ in torsion_rows], values, table,
-                                ip, bases, cov)
+                                ip, bases, cov, 180.0)
         for (item, codes), sigma in zip(torsion_rows, torsion_sigma, strict=True):
             torsions.append(_torsion_row(ip, labels, item, codes, values, sigma))
     return GeometryTable(distances=distances, angles=angles, torsions=torsions,
@@ -1350,7 +1358,7 @@ def request_table(request, sites_of, table, theta: np.ndarray, structure, *,
     angles = []
     for (p1, pv, p3), item, (sig, sig_d) in zip(
             triples, angle_items,
-            _sigmas(angle_items, values, table, ip, bases, cov), strict=True):
+            _sigmas(angle_items, values, table, ip, bases, cov, 180.0), strict=True):
         degrees = _angle_degrees(item, values)
         if min(degrees, 180.0 - degrees) < ANGLE_LINEARISATION_LIMIT_DEG:
             sig = sig_d = None
@@ -1378,7 +1386,7 @@ def request_table(request, sites_of, table, theta: np.ndarray, structure, *,
         _torsion_row(ip, labels, item, codes, values, sigma)
         for (item, codes), sigma in zip(
             torsion_rows,
-            _sigmas([it for it, _ in torsion_rows], values, table, ip, bases, cov),
+            _sigmas([it for it, _ in torsion_rows], values, table, ip, bases, cov, 180.0),
             strict=True)]
     return GeometryTable(distances=distances, angles=angles, torsions=torsions,
                          bond_slack=BOND_SLACK_ANG, contact_max=CONTACT_MAX_ANG,

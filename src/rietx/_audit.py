@@ -13639,7 +13639,10 @@ ROWS: tuple[Row, ...] = (
                   "tests/test_magnetic_width_roundoff_rows.py, exact children only; ruled a numerical floor for "
                   "both sets by Mike on #1831, 2026-12-15, whose own census put the gap at "
                   "8.1e-31 to 2.2e-6 on 22 children, Mn3ReO6 among them; tier 1 and its reach "
-                  "ruled by Mike on #1075, 2026-12-23"),
+                  "ruled by Mike on #1075, 2026-12-23. Since WP-2018 magnetic._magnetic_fraction "
+                  "reads it on the sum of both parts, so a row with neither has fraction 0, as "
+                  "one that cancels to exactly 0 had. 95 to 121 of the 344 rows of a trirutile "
+                  "child are such, and the tick rows they were drawn on moved with the start"),
         approved="2026-12-23"),
     Row("rietx.report.schemas.MAGNETIC_WIDTH_SIGMA", "constant", tier=3, approved="2026-12-27",
         value=3.0,

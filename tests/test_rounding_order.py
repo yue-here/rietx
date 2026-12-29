@@ -41,8 +41,10 @@ from rietx.report.texture import analyse_texture
 from rietx.schemas.pattern import PatternData
 from rietx.schemas.results import FitRange, OutsideSpan
 from rietx.sequential import _largest_first
+from rietx.strategy.staged import RefinementPlan, Stage
 from rietx.strategy.suggest import Candidate, _by_gain, build_suggestion
 from rietx.viz.snapshot import stage_ticks
+from tests.test_one_window_set import FREE, _pair
 from tests.test_schemas import make_lab6
 
 A = 4.15689
@@ -320,3 +322,13 @@ def test_a_reflection_the_atoms_cancel_in_is_not_counted_by_its_rounding():
         i_calc = np.array([8.0, 4.0, rounding])
         r_b, r_f, n = structure_r_factors(i_obs, i_calc, np.ones(3))
         assert n == 2 and r_b == 1.0 / 13.0 and r_f == pytest.approx((3 - 8**0.5) / 5)
+
+
+def test_an_angle_symmetry_fixes_has_no_esd():
+    """Every partial of a cubic cell's angle cancels, and each left a rounding:
+    24 of 30 angles of fluorite had an esd of 6e-36°, or none, by the start."""
+    ref, data = _pair(1)
+    result = ref.fit(data, plan=RefinementPlan(stages=[Stage(name="all", turn_on=FREE)]))
+    rows = [*result.geometry.angles, *result.geometry.torsions]
+    assert rows and all(r.stderr is None for r in rows)
+    assert all(r.stderr > 1e-6 for r in result.geometry.distances)
