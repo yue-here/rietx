@@ -2554,6 +2554,124 @@ def test_a_wavelength_beside_an_undecided_cell_that_stays_put_warns(cu_mixture):
     assert "held cell" not in alone["WAVELENGTH_CALIBRATION"]
 
 
+def _warned(patterns) -> dict[int, str]:
+    """``WAVELENGTH_UNDECIDED``'s text by pattern."""
+    return {h: d.message for h, r in enumerate(patterns) for d in r.diagnostics
+            if d.code == "WAVELENGTH_UNDECIDED"}
+
+
+@pytest.mark.xdist_group("wavelength-mixture")
+def test_a_phase_seen_once_lambda_is_right_is_named():
+    """Ni's narrow lines are off their peaks at the starting λ, so it is unseen.
+
+    Its undecided cell then keeps nothing fixed.  Once λ is right Ni is seen and
+    pulls it, 23 ppm at an esd of 2, and the result went on reading Ni as unseen.
+    """
+    def narrow(lam):
+        ins = _ds(lam)
+        ins.profile.u.value, ins.profile.v.value, ins.profile.w.value = 0.00375, -0.001875, 0.0015
+        return ins
+
+    st, ins, tt = _with_ni(scale=0.02), narrow(1.5406), np.arange(20.0, 100.0, 0.01)
+    st.phases[1].cell = _mixture(ceo2_free=None).phases[1].cell
+    blank = PatternData(two_theta=tt.tolist(), intensity=np.zeros_like(tt).tolist())
+    model, table = compile_model(st, ins, blank, mode="rietveld"), ParameterTable(st, ins)
+    y = np.maximum(model.evaluate(table.decode(table.x0())), 1.0) * 0.1
+    y = np.random.default_rng(5).poisson(y).astype(float)
+    data = PatternData(two_theta=model.tt.tolist(), intensity=y.tolist())
+
+    start = _with_ni(ceo2_free=None, scale=0.02, ppm=200.0)
+    start.phases[1].cell = _mixture(ceo2_free=None).phases[1].cell
+    ref = Refinement(start, narrow(1.5406 * (1 - 3000e-6)), history=False)
+    result = ref.fit(data, telemetry=False, plan=_two_stage("phases.1.cell.*"))
+    assert _z(result.parameter(WL), 1.5406) > 5.0          # wrong, and now said
+    assert "Phase 2's cell stays where it is" in _warned([result])[0]
+
+
+@pytest.mark.xdist_group("wavelength-mixture")
+def test_an_undecided_lambda_held_beside_a_standard_warns(cu_mixture, mo_mixture):
+    """λ1 nobody fixed is 300 ppm off and pulls λ0 through CeO₂'s shared cell.
+
+    One that refines too leaves nothing in doubt.
+    """
+    from rietx.strategy.staged import Stage
+
+    def fit(*lam):
+        return JointRefinement(_start(ceo2_free=None), [_ds(1.5406), _ds(0.7107)]).fit(
+            [cu_mixture, mo_mixture], telemetry=False,
+            plan=_plan(Stage("scales", list(_SCALES)), Stage("lam", [CEO2_A, *lam])))
+
+    result = fit(f"pattern.0.{WL}")
+    assert abs(_z(result.parameter(f"pattern.0.{WL}"), LAM_CU)) > 5.0
+    said = _warned(result.patterns)
+    assert list(said) == [0]
+    assert f"Pattern 1's wavelength (pattern.1.{WL} = 0.710700 A) stays where it is" in said[0]
+    assert f'hold("pattern.1.{WL}")' in said[0]
+    assert not _warned(fit(f"pattern.*.{WL}").patterns)
+
+
+@pytest.mark.parametrize("how", ["vary=False", "hold", "a tube", "one line of a tube"])
+def test_a_wavelength_the_caller_fixed_is_in_no_doubt(how):
+    """It is the caller's claim, and naming an anode states both its lines."""
+    from rietx.schemas.instrument import Dispersion
+
+    tube = Instrument.debye_scherrer(radiation="MoKa")
+    tube.source.dispersion = Dispersion()
+    beam = _ds(0.7107)
+    beam.source.lines[0].wavelength.vary = False if how == "vary=False" else None
+    joint = JointRefinement(_mixture(ceo2_free=None),
+                            [_ds(1.5406), tube if "tube" in how else beam])
+    if how == "hold":
+        joint.hold(f"pattern.1.{WL}")
+    if how == "one line of a tube":
+        joint.set_vary(f"pattern.1.{WL}", None)
+    table = joint.mtable
+    table.set_vary([CEO2_A, f"pattern.{int(how.startswith('one'))}.{WL}"], True)
+    if how.startswith("one"):                   # and λ0 beside it, so none stays put
+        table.set_vary([f"pattern.0.{WL}"], True)
+    table.settle_cells()
+    assert table.wavelength_doubts(0) == []
+
+
+@pytest.mark.xdist_group("wavelength-mixture")
+def test_a_lambda_refined_beside_an_undecided_one_then_fixed_warns(cu_mixture, mo_mixture):
+    """λ0 took on λ1's error, and hands it back once it is fixed.
+
+    With both free in the first stage each is measured, and the second may fix one.
+    """
+    from rietx.strategy.staged import Stage
+
+    lam0, lam1 = f"pattern.0.{WL}", f"pattern.1.{WL}"
+
+    def fit(*first):
+        return JointRefinement(_start(ceo2_free=None), [_ds(1.5406), _ds(0.7107)]).fit(
+            [cu_mixture, mo_mixture], telemetry=False, plan=_plan(
+                Stage("scales", list(_SCALES)), Stage("a", [CEO2_A, *first]),
+                Stage("b", [CEO2_A, lam1], turn_off=[lam0])))
+
+    result = fit(lam0)
+    assert abs(_z(result.parameter(lam1), LAM_MO)) > 5.0
+    said = _warned(result.patterns)
+    assert list(said) == [1]
+    assert "was refined by an earlier stage of this fit beside something undecided" in said[1]
+    both = fit(lam0, lam1)
+    assert abs(_z(both.parameter(lam1), LAM_MO)) < 4.0 and not _warned(both.patterns)
+
+
+def test_patterns_that_share_nothing_free_pull_on_no_wavelength():
+    """Two scans of Si alone, its cell fixed: an undecided λ1 cannot reach λ0."""
+    def doubts(st):
+        table = MultiParameterTable(st, [_ds(1.5406), _ds(0.7107)])
+        table.set_vary([f"pattern.0.{WL}", *([CEO2_A] if len(st.phases) > 1 else [])], True)
+        table.settle_cells()
+        return table.wavelength_doubts(0)
+
+    alone = _mixture(ceo2_free=None)
+    del alone.phases[1]
+    assert doubts(alone) == []
+    assert len(doubts(_mixture(ceo2_free=None))) == 1
+
+
 def test_the_moved_cell_of_an_absent_phase_decides_nothing():
     """CeO₂'s cell was refined; with its scale fixed at 0, Si alone is there."""
     st = _mixture(si_free=None)

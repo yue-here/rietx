@@ -32,7 +32,7 @@ import copy
 import fnmatch
 import math
 import re
-from collections.abc import Collection, Iterable
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -3063,13 +3063,63 @@ class MultiParameterTable:
         for, in any pattern linked to it (:meth:`ParameterTable.wavelength_doubts`).
 
         The fence admits such a λ against another pattern's held one, as it did
-        before WP-2148, and the result says so."""
+        before WP-2148, and the result says so.  That held λ is itself in doubt
+        where nobody fixed it (:meth:`_undecided_wavelengths`)."""
         held, cells, columns, owned = self._scales(None, moving)
         first = linked_patterns(cells, columns)
         own = [k for k, f in enumerate(first) if f == first[h]]
         beside = any(held[k] for k in own)
-        return self._said((k, self.tables[k].wavelength_doubts(moving=owned[k], beside=beside))
-                          for k in own)
+        return [*self._said((k, self.tables[k].wavelength_doubts(moving=owned[k], beside=beside))
+                            for k in own),
+                *self._undecided_wavelengths(h, columns, owned)[1]]
+
+    def _undecided_wavelengths(self, h: int, columns: Sequence[object],
+                               owned: Sequence[Collection[str]]) -> tuple[bool, list[str]]:
+        """Whether somebody stated a scale that pattern ``h``'s λ is measured on,
+        and a sentence per λ that stays put beside it with nobody to vouch for it.
+
+        Two patterns pull on each other's λ through a free row they share, and
+        through nothing else: a standard both hold, its cell fixed, passes no
+        error on.  What states a scale is a cell the caller fixed, or a λ.  Beside
+        one, a λ left at its starting value is a second standard: with Si fixed
+        at the truth and CeO₂ free, one 500 ppm off gave the other pattern's
+        λ 452 ppm off at an esd of 7, and so did one refined beside it and then
+        fixed.  Where nothing is stated, the held λ is the standard.
+        """
+        free = [{p for p in table._settled_free | set(own) if self.sharing.is_shared(p)
+                 and not (p.startswith("phases.")
+                          and table._phase_absent(p.split(".")[1], moving=own))}
+                for table, own in zip(self.tables, owned, strict=True)]
+        first = linked_patterns(free, columns)
+        stated, notes = False, []
+        for k in (k for k, f in enumerate(first) if f == first[h]):
+            table = self.tables[k]
+            lam = [e for e in table.entries if _is_wavelength(e.path) and not e.locked]
+            stated = stated or any(table.cell_pins(
+                moving=owned[k], undecided_pins=False).values()) or (
+                bool(lam) and all(map(table._fixed_by_caller, lam)))
+            for e in table.undecided_wavelengths(moving=owned[k]):
+                path = e.path if self.sharing.is_shared(e.path) else f"pattern.{k}.{e.path}"
+                at = f"Pattern {k}'s wavelength ({path} = {e.value:.6f} A)"
+                notes.append(
+                    (f"{at} was refined by an earlier stage of this fit beside something "
+                     "undecided and is fixed now" if e.path in table.wavelength_measured
+                     else f"{at} stays where it is and nobody fixed it")
+                    + ": free it in the same stage, or, if you know its value, set it with "
+                    f'set_values(...) and then call hold("{path}").')
+        return stated, notes if stated else []
+
+    def note_measured(self) -> None:
+        """Remember, per λ the last answer moved, whether it measured it: against a
+        scale somebody stated, with nothing in doubt beside it.  A later stage
+        may then fix that λ and refine another's against the same scale."""
+        _, _, columns, owned = self._scales(None, ())
+        for h, table in enumerate(self.tables):
+            moved = [p for p in table._settled_free if _is_wavelength(p)]
+            if moved:
+                stated, _ = self._undecided_wavelengths(h, columns, owned)
+                table.wavelength_measured.update(dict.fromkeys(
+                    moved, stated and not self.wavelength_doubts(h)))
 
     @staticmethod
     def _said(notes: Iterable[tuple[int, dict[str, str]]]) -> list[str]:

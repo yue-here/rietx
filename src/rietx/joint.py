@@ -4213,6 +4213,7 @@ class JointRefinement:
                     table.note_unseen(ip for ip, z in enumerate(
                         () if support is None or mode != "rietveld" else support[h])
                         if z < cut)
+                self.mtable.note_measured()
                 runaway_diag = _cell_runaway_diagnostic(cell_runaway, unresolved)
                 answer_runaway = [] if runaway_diag is None else [runaway_diag]
                 if runaway_diag is not None:

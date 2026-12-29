@@ -1647,6 +1647,12 @@ class ParameterTable:
         #: phase indices the last answer could not see (:meth:`note_unseen`):
         #: they add nothing to the pattern, so their cells block no λ
         self._unseen: set[str] = set()
+        #: the same as the last answer alone read them, which is what
+        #: :meth:`wavelength_doubts` asks
+        self._unseen_now: set[str] = set()
+        #: the wavelengths this fit refined, by path: whether the last answer that
+        #: moved one measured it (``MultiParameterTable.note_measured``)
+        self.wavelength_measured: dict[str, bool] = {}
         #: phase indices whose cells an earlier run judged (:meth:`judge_cells`)
         self._judged: set[str] = set()
         #: the wavelengths a stage refined against a standard and a later one
@@ -4379,8 +4385,10 @@ class ParameterTable:
 
     def forget_stages(self) -> None:
         """Start a fit: no stage has moved a cell, held one or read a phase."""
-        self._stage_moved, self._settled_free, self._unseen = set(), set(), set()
+        self._stage_moved, self._settled_free = set(), set()
+        self._unseen, self._unseen_now = set(), set()
         self.let_go, self._on_standard = set(), False
+        self.wavelength_measured = {}
 
     def judge_cells(self, phases: Iterable[str] | None = None) -> None:
         """Ask nothing of the cells of ``phases`` (by index; ``None``, of every
@@ -4433,30 +4441,34 @@ class ParameterTable:
 
         Such a phase adds nothing to the pattern, so its cell blocks no λ
         (:meth:`cell_blocks`).  One read as unseen before stays so while λ is
-        free: the λ was admitted on that reading, and a trace that crosses the
-        threshold later has no weight to pull it with.
+        free: the λ was admitted on that reading.  :meth:`wavelength_doubts` asks
+        this answer alone, since a phase whose lines a wrong λ put off their peaks is
+        seen once λ is right, and pulls it: 23 ppm at an esd of 2 on made data.
         """
         lam = any(_is_wavelength(e.path) and self._row_moves(e) for e in self.entries)
-        self._unseen = {*map(str, phases), *(self._unseen if lam else ())}
+        self._unseen_now = {*map(str, phases)}
+        self._unseen = self._unseen_now | (self._unseen if lam else set())
 
     def seat_unseen(self, phases: Iterable[str]) -> None:
         """Take over :meth:`unseen_phases` from the table a stage before used."""
-        self._unseen = set(phases)
+        self._unseen, self._unseen_now = set(phases), set(phases)
 
     def unseen_phases(self) -> set[str]:
         """The phase indices :meth:`note_unseen` holds."""
         return set(self._unseen)
 
-    def _adds_nothing(self, ip: str, *, moving: Collection[str] = ()) -> bool:
+    def _adds_nothing(self, ip: str, *, moving: Collection[str] = (),
+                      now: bool = False) -> bool:
         """Whether phase ``ip`` draws nothing λ could be measured against.
 
         Its scale is fixed at 0, or the last answer could not see it.  The
         second only while its scale refines: a scale left fixed at a value the
-        data do not support draws peaks all the same."""
+        data do not support draws peaks all the same.  ``now`` leaves out a phase
+        that only an earlier answer could not see (:meth:`note_unseen`)."""
         if self._phase_absent(ip, moving=moving):
             return True
         i = self._paths.get(f"phases.{ip}.scale")
-        return ip in self._unseen and i is not None and (
+        return ip in (self._unseen_now if now else self._unseen) and i is not None and (
             self.entries[i].path in self._settled_free
             or self._row_moves(self.entries[i], moving=moving))
 
@@ -4526,7 +4538,8 @@ class ParameterTable:
         return {ip: rows[0].path if ip in pins else None for ip, rows in put.items()}
 
     def cell_blocks(self, *, moving: Collection[str] = (),
-                    undecided_pins: bool | None = None) -> dict[str, list[Entry]]:
+                    undecided_pins: bool | None = None,
+                    now: bool = False) -> dict[str, list[Entry]]:
         """The cells that keep λ fixed beside a standard: phase index → the
         rows, lengths and angles, that stay put and that the caller did not fix.
 
@@ -4539,7 +4552,7 @@ class ParameterTable:
         ppm of its start, 500 ppm off.  A row that symmetry fixes or ties is decided.
 
         A phase that adds nothing to the pattern blocks nothing
-        (:meth:`_adds_nothing`).  Neither does a row the package fixed for
+        (:meth:`_adds_nothing`, which reads ``now``).  Neither does a row the package fixed for
         the time being, the run's own hold of a free cell or a trial's pin.
 
         Empty where undecided cells pin (``undecided_pins``, as in
@@ -4551,19 +4564,20 @@ class ParameterTable:
             return {}
         out: dict[str, list[Entry]] = {}
         for ip, rows in self._whole_cells().items():
-            if ip in self._judged or self._adds_nothing(ip, moving=moving):
+            if ip in self._judged or self._adds_nothing(ip, moving=moving, now=now):
                 continue
             loose = [e for e in rows if not self._row_decided(e, moving=moving)]
             if loose:
                 out[ip] = loose
         return out
 
-    def fitted_then_fixed(self, *, moving: Collection[str] = ()) -> list[str]:
+    def fitted_then_fixed(self, *, moving: Collection[str] = (),
+                          now: bool = False) -> list[str]:
         """The rows an earlier stage of this fit refined and that are fixed now,
         each with the error of the λ it was refined with.
 
-        Any row by any name, but a wavelength, and a cell, which
-        :meth:`cell_blocks` asks about.  On synthetic Si + CeO₂ with λ started
+        Any row by any name, but a cell, which :meth:`cell_blocks` asks about, and
+        a wavelength, which :meth:`undecided_wavelengths` does.  On synthetic Si + CeO₂ with λ started
         500 ppm off, a zero shift refined first and then fixed left λ 569 ppm
         off at an esd of 92, and a microstrain, which moves no line, 76 at 12.
         One refined beside a λ the standard decides is measured and not in it.
@@ -4575,7 +4589,8 @@ class ParameterTable:
                     or self._row_moves(e, moving=moving)):
                 continue
             parts = e.path.split(".")
-            if parts[0] != "phases" or not self._adds_nothing(parts[1], moving=moving):
+            if parts[0] != "phases" or not self._adds_nothing(
+                    parts[1], moving=moving, now=now):
                 out.append(e.path)
         return out
 
@@ -4603,16 +4618,32 @@ class ParameterTable:
         :meth:`wavelength_blocks` said aloud where the fence lets λ refine all
         the same: with no cell free, or against another pattern's held λ
         (``beside``).  A cell nobody fixed is in doubt only beside a pin
-        somebody did state; alone, it is the standard."""
+        somebody did state; alone, it is the standard.  Asked of this answer: a
+        phase it sees counts, though the fence let λ refine while it was unseen."""
         rows = self._whole_cells()
-        cells = (self.cell_blocks(moving=moving, undecided_pins=False) if beside or
+        cells = (self.cell_blocks(moving=moving, undecided_pins=False, now=True) if beside or
                  any(self.cell_pins(moving=moving, undecided_pins=False).values()) else {})
         return {ip: self._blocks_because(ip, rows[ip], loose, True, moving=moving)
-                for ip, loose in cells.items()} | self._then_fixed_because(moving=moving)
+                for ip, loose in cells.items()} | self._then_fixed_because(
+                    moving=moving, now=True)
 
-    def _then_fixed_because(self, *, moving: Collection[str] = ()) -> dict[str, str]:
+    def undecided_wavelengths(self, *, moving: Collection[str] = ()) -> list[Entry]:
+        """The wavelengths that stay put here, that the caller did not fix and that
+        no stage of this fit measured (:attr:`wavelength_measured`).
+
+        In a joint fit such a λ pulls the λ of another pattern through whatever
+        free row the two share (``MultiParameterTable.wavelength_doubts``).  A
+        secondary line is left out: it is locked, so no call frees or fixes it."""
+        return [e for e in self.entries if _is_wavelength(e.path) and not e.locked
+                and e.path not in self._settled_free
+                and not self._row_moves(e, moving=moving)
+                and not self._fixed_by_caller(e)
+                and not self.wavelength_measured.get(e.path)]
+
+    def _then_fixed_because(self, *, moving: Collection[str] = (),
+                            now: bool = False) -> dict[str, str]:
         """:meth:`_unpinned`'s sentence for :meth:`fitted_then_fixed`'s rows."""
-        rows = self.fitted_then_fixed(moving=moving)
+        rows = self.fitted_then_fixed(moving=moving, now=now)
         if not rows:
             return {}
         one = len(rows) == 1
