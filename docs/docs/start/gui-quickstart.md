@@ -61,8 +61,8 @@ reference value. Opening one makes your own copy, so anything you change stays
 yours. `Open a fresh copy` throws that copy away and builds it again.
 
 The CuCr₂O₄ example is a series, 17 patterns from 6.8 to 288.7 K. Its first open
-downloads about 7 MB. Choose `Series` from the workflow menu to see the patterns
-and run them ([](../reference/gui-workflows.md#series)). The run takes about half
+downloads about 7 MB. It opens in the `Series` workflow, which lists the patterns
+and runs them ([](../reference/gui-workflows.md#series)). The run takes about half
 a minute. On the Trends graph the lattice parameters b and c meet between 111 and
 123 K. The published transition is near 130 K. Above it b and c have wide error
 bars, because their peaks overlap and the data fix only their mean.

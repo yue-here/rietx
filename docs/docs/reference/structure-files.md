@@ -33,12 +33,17 @@ That is 3.3 × 10⁻¹¹ from the special position (1/3, 2/3, z), inside the fil
 
 | Argument | Default | Meaning |
 |---|---|---|
-| `phase_name` | `None` | the `Phase.name`; without it, the CIF block's name, else `phase_1` |
+| `phase_name` | `None` | the `Phase.name`; without it, the name the file gives |
 | `aniso` | `False` | keep an `_atom_site_aniso_U_ij` or `B_ij` loop as `Atom.aniso` |
 | `moment_ions` | `None` | per moment label, the ion whose form factor the moment scatters with |
 | `moment_g` | `None` | per moment label, the Landé g |
 | `nuclear_group` | `"auto"` | which group a magnetic CIF's atom positions refine under: `"auto"`, `"file"` or `"parent"` |
 | `diagnostics` | `None` | a list that collects each repair and report |
+
+Without `phase_name`, the phase takes the first of these the file fills: `_pd_phase_name`, `_chemical_name_mineral`, `_chemical_name_common`, `_chemical_name_systematic`, and then the name of its data block.
+An item the file leaves as `?`, or states for several phases, is passed over.
+Two files can still give one name, and two phases of one name lose one phase's tick marks and stop a series.
+Pass `phase_name` for one of them.
 
 The reader takes a file with one data block.
 Of several blocks, it reads the one holding atom sites when every other block states nothing: no tags, or only `_audit_` tags, such as an empty `data_global` ahead of the structure.

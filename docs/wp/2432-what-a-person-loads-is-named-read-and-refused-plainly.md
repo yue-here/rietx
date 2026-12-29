@@ -1,8 +1,7 @@
 # WP-2432 — what a person loads is named, read and refused plainly
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-29 — built (PR #2698), the wording and one question wait on the maintainer
+Milestone: gui-overhaul · Status: ✅ 2026-12-29 — phases, instrument files and refusals in the window, and `from_cif` names a phase as its file does; PRs #2698 and #2705
 Depends on: —
-Priority: P2 2026-12-29 — two phases of one name lose one phase's tick marks and stop a series, from two ordinary CIFs
 
 ## Goal
 
@@ -45,9 +44,16 @@ and waits on the maintainer.
 **The kind of ambiguity** (Rule 1). A phase's own name in its file is the first kind: the file states
 it. A geometry the file does not state is the third, so the window asks and assumes nothing.
 
-## Open question for the maintainer
+## The question this WP asked, and the answer
 
-**Should Python name a phase as the window now does?** `structure_from_cif` still names it after the
+**Python names a phase as the window does.** The maintainer, 2026-12-29: "Phase names use A." A is
+the second option below. `structure_from_cif` reads `_pd_phase_name`, then `_chemical_name_mineral`,
+`_common` and `_systematic`, and takes the data block's name where the file fills none. The window
+calls the same reader, so `cif._phase_name` is the one place the rule is written. The words and the
+layout of the load screen were approved the same day, with four other pull requests: "go to 100% of
+weekly, merge all 5".
+
+The question as it was asked. `structure_from_cif` named a phase after the
 data block, and `Structure` takes two phases of one name without a word. A Python caller who loads
 the two CIFs above and joins their phases sees what the window's user saw: one phase's tick marks
 missing from every figure, two rows of one name in the phase fractions, and a refusal from
@@ -76,8 +82,9 @@ PR #2685 (WP-2429, open) matches phases by name, so a repeat costs more once it 
 - [x] The window names a phase from its file, keeps names apart, and takes a typed one
 - [x] The window reads `.prm` and `.instprm` files, in both places
 - [x] A refused file says what it is and what to do, with the reader's words under Details
-- [x] Skill: none. An agent driving rietx calls the Python readers, and none of them changed
-- [ ] The maintainer approves the messages and the phase row's layout, and answers the question above
+- [x] Skill: none. The name a CIF read gives is in `from_cif`'s own docstring and the manual
+- [x] The maintainer approves the messages and the phase row's layout, and answers the question above
+- [x] `structure_from_cif` names a phase from the file's own name, and the window asks it
 
 ## Acceptance
 
@@ -95,6 +102,30 @@ message has a test, an empty file included.
 `_pd_phase_name`: the IUCr powder dictionary, `cif_pd.dic`. `_chemical_name_*`: the core dictionary.
 
 ## Handover log
+
+### 2026-12-29 (2nd session) — Python names a phase as its file does
+
+`from_cif` now gives a phase the name its CIF states, so two files written by one program make two
+phases that can be told apart. Before, a script that joined the two CuCr₂O₄ example files got two
+phases called `2p10h` and lost one phase's tick marks. No fitted number moves. PR #2705.
+
+*Done.* `cif._phase_name` holds the order, and `gui/imports.py` no longer has its own reader.
+`phase_name=` still wins. A file with none of the items keeps its data block's name. Of the CIFs in
+the tree that read, 15 change name, and no tutorial or manual output printed one of the old
+names.
+
+*Measured.* The counts are in WP-2430's entry of the same day, for the one branch.
+
+*Gotchas.* A chemical name can be long or hold a double quote. The GSAS and TOPAS writers refused
+such a name already, and now say to set `phase.name`. A name with spaces comes back respelled from
+`to_cif`: WP-1933's `### Inherited`.
+
+*Generality* (the `generality-review` agent, on the order of the items): "**weak**: acting is
+stronger and ruled; the order lacks evidence." It asked for other programs' orders, or a Python
+warning on a repeated name. *Author:* the order is the one the maintainer approved with option A.
+The warning is the third option of § The question, which was offered and not chosen.
+
+Next: the PR merges, and this WP is closed.
 
 ### 2026-12-29 — the three load-screen notes are built, and their words wait
 
