@@ -373,7 +373,9 @@ def test_the_series_example_holds_the_ramp_ready_to_run(tmp_path, downloads):
         assert kelvin == [_header_kelvin(p) for p in scans] == sorted(kelvin)
         assert series["settings"]["x_label"] == "Temperature (K)"
         assert series["saved_note"] is None and not series["held_unmatched"]
-        assert session.plan()["preset"] == "mccusker_default"
+        # a preset, so the window names it; the default one leaves b and c
+        # apart above the transition (WP-2433)
+        assert session.plan()["preset"] == "series_sample_refine"
 
         structure = project.refinement.structure
         assert [ph.name for ph in structure.phases] == ["CuCr2O4", "CuO"]

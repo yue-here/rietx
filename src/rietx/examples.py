@@ -14,8 +14,8 @@ regions are the ones the suite measures, and there is no second copy to drift.
 What this module adds is a sentence for a person who has not refined anything
 yet, which is a different reader from the one comparing corrections.
 
-**The plan is not quoted.**  An example stores none, as a new project does, so
-it opens on the package's default preset under that preset's name.  A
+**The plan is not quoted.**  A shipped example stores none, as a new project
+does, so it opens on the package's default preset under that preset's name.  A
 standard's plan is its suite's own list of stages and matches no preset, so the
 window called it "this project's plan" on the first open of a project nobody
 had planned (WP-2341, the maintainer, 2026-12-23).
@@ -35,7 +35,9 @@ WP-2433).  ``STANDARDS`` holds one pattern an entry, so a set of patterns has a
 declaration of its own.  Its files come through :func:`fetch` on the first
 build, so a 7 MB ramp costs the wheel nothing.  The build saves the patterns
 and their temperatures in the project's ``series/`` folder
-(:mod:`rietx.gui.series_store`), as the GUI saves a series a person staged.
+(:mod:`rietx.gui.series_store`), as the GUI saves a series a person staged.  It
+also stores a plan, the preset made for a series, and the window calls it by
+that preset's name.
 
 **Nothing here fits anything.**  A build writes a project at its starting
 values; the refinement is the user's first click, not ours.
@@ -356,6 +358,8 @@ class SeriesExample:
     #: each pattern as :func:`fetch` names it, with its coordinate, in order
     patterns: tuple[tuple[str, float], ...]
     x_label: str
+    #: the preset the project stores
+    plan: str
     #: the licence notice, copied into the project beside the files it covers
     notice: str
     #: total size of the files the first build downloads
@@ -397,7 +401,12 @@ SERIES: tuple[SeriesExample, ...] = (
         title="APS 11-BM — CuCr₂O₄ + CuO (17 temperatures, 6.8 to 288.7 K)",
         patterns=tuple((f"{_CUCR2O4}/{scan}.fxye", kelvin)
                        for scan, kelvin, _ in _CUCR2O4_SCANS),
-        x_label="Temperature (K)", notice=_GSAS2_NOTICE, bytes=7143936, models=_cucr2o4_models),
+        x_label="Temperature (K)",
+        # The default preset frees no width for the specimen, and above the
+        # transition it reads the missing width as b and c 0.003 Å apart
+        # (WP-2433 § What was measured).
+        plan="series_sample_refine",
+        notice=_GSAS2_NOTICE, bytes=7143936, models=_cucr2o4_models),
 )
 
 
@@ -418,7 +427,7 @@ def _build_series(series: SeriesExample, root: Path) -> Project:
     notice = fetch(series.notice)
     structure, instrument = series.models()
     project = Project.create(root, pattern=paths[0], structure=structure,
-                             instrument=instrument)
+                             instrument=instrument, plan=series.plan)
     shutil.copyfile(notice, root / notice.name)
     reader, options = project.data_ref.reader, dict(project.data_ref.options)
     refs = [_data_ref(path, read_pattern(path), reader, options) for path in paths]
