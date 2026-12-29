@@ -75,6 +75,30 @@ The 1b docs recipe rests on one synthetic family and says so.
 
 ### Inherited
 
+- **2026-12-26, from hunt 13: the default plan gives every phase of a mixture one width, the fractions move
+  by up to 4 wt%, and no output says so.** `mccusker_default` frees the instrument's widths and no
+  phase's. On weighed calcite, gypsum and quartz with anhydrite (Zenodo 1291900, CC-BY 4.0; León-Reina
+  *et al.* 2016, J. Appl. Cryst. 49, 722, Table 3; Cu Kα1), with both textures refined in each column:
+
+  | mixture | gypsum weighed | one width | `lor_size` and `lor_strain` of the three main phases free | authors |
+  |---|---|---|---|---|
+  | 0.25 % anhydrite | 31.7 | 28.5 | 31.9 | 31.6 |
+  | 0.50 % | 31.6 | 26.9 | 30.9 | 30.7 |
+  | 1.0 % | 31.5 | 27.1 ± 0.5 | 30.8 | 30.7 |
+  | 4.0 % | 30.5 | 27.8 | 31.0 | 30.5 |
+  | 0 % | 31.7 | 34.3 | 35.4 | 34.5 |
+
+  At 1.0 % the error is 9 of the reported esd. Rwp falls from 0.131 to 0.106, the report abstains with no
+  action, and `diagnostics under qpa` holds no warning. Of four mixtures its authors fitted in GSAS-II (Zenodo
+  24091690, CC-BY 4.0), two say it with no change in the fit to see. NiO reads 18.6 wt% with one width and 16.3 with its
+  own, where GSAS-II has 16.4(5), for Rwp 0.0742 and 0.0738. In the second NiO goes 22.6 → 19.4 (19.7(8)) and
+  CuO 12.1 → 14.9 (14.6(13)).
+
+  *Options.* (a) For a structure of several phases with no calibrated instrument, the plan's last profile
+  stage frees one Lorentzian size per phase that the data see. That changes a default, so it is Yue's.
+  (b) `report()` states each phase's own width misfit, as a field with no verdict. (c) One sentence in the
+  skill's QPA row. *Lean:* (a), after a survey of what the programs' QPA guides free, which was not made.
+
 - **2026-12-24 (PR #2638), from [2062](2062-pawley-is-the-structure-free-default.md) (PR #2606): a
   fraction whose scale the user held says nothing of it, and an absent phase can keep one with no
   warning of its own.** Reproduced on `main` at `ed1a60830` (win32, `[dev]`); nothing is built. It joins
@@ -257,6 +281,8 @@ The 1b docs recipe rests on one synthetic family and says so.
 - [x] `profile_fraction` refuses a phase whose scale the last fit did not refine (2026-12-25 (2nd)).
 - [x] The table and the trajectory carry the mole fractions, the calibration with its share of the esd and the
       element counts, and a `#` line says that the fractions are correlated (2026-12-25, #1653).
+- [x] A width per phase in a mixture (`### Inherited`, 2026-12-26): the guide gives the route, the skill's
+      quantification row points to it, and the presets stay (2026-12-27 entry).
 - [x] An absent phase on nearly the cell of a real one, its scale held (`### Inherited`, 2026-12-24, (ii)): no safe
       form of the reading, on 486 fits (2026-12-25).
 - [x] Skill: the `QPA_FRACTION_RANGE` row is unchanged (`diagnostics.md` is at its size budget; the unmodelled-background reading rides the code's `suggestion=` and its `help.py` entry); the `PHASE_UNCONSTRAINED` row (`abstention.md`) gets the QPA-row pointer.
@@ -281,6 +307,68 @@ caveat. A QPA at given values with a supplied scale covariance reproduces the fi
   numbers. Not re-read in triage.
 
 ## Handover log
+
+- **2026-12-27** — With one peak width for a whole mixture, a phase with small crystallites reads low and
+  nothing says so. We asked whether the standard plans should give each phase a width of its own. They
+  should not: where the background misses a broad hump, a phase that is not there then reads up to 73 wt%.
+  The guide now gives the route instead. By a ghostshift runner, branch `phase-widths-1227`.
+
+  *Is it the plan or the choice of plan?* Both. Of the ten presets, only `sample_refine` and
+  `series_sample_refine` free a phase's widths, and both need a calibrated instrument. A caller can do it
+  in two calls (`use_preset`, then `set_vary`), and no text said so. Our own round-robin test writes its own
+  plan, which frees widths per phase.
+
+  *Practice.* `docs/practice.md` § A width per phase in a mixture. Every program read keeps the width with
+  the phase. The guides free one for each main phase. For a minor phase they hold it, limit it or free as
+  little as possible.
+
+  *Measured: the gain.* Root-mean-square error in wt% of the phases at 5 wt% or more, and in brackets of
+  those below. All of it is development data. Neither weighed set states a weighing uncertainty.
+
+  | mixtures | one width | a size per phase | size and strain per phase |
+  |---|---|---|---|
+  | calcite, gypsum, quartz + traces, 5 weighed | 2.67 (0.20) | 1.89 (0.43) | 1.41 (0.44) |
+  | calcite, zincite, quartz, 6 weighed | 3.07 | 2.74 | 2.69 |
+  | round robin sample 1, 8 weighed | 0.63 (0.12) | 0.75 (0.11) | 0.76 (0.12) |
+  | round robin sample 2, weighed | 0.43 | 0.37 | 0.55 |
+  | NiTiO3 mixtures, 3, against GSAS-II | 2.18 (0.84) | 1.12 (0.38) | 1.22 (0.46) |
+
+  Gypsum in the 1 % anhydrite mixture is weighed at 31.5 wt% and goes from 26.9(5) to 28.0(4). The rest of
+  its misfit is the low-angle tail of the 11.6° peak. Hunt 13's 30.8 needs size and strain, on the three
+  main phases only. Simulated at 5 wt% with 32 nm crystallites, a phase reads 2.0 with one width and 5.0 with
+  its own. Where every phase shares one width, both plans are unbiased.
+
+  *Measured: the cost.* The five simulated pairs of the 2026-12-25 (2nd) entry, four seeds, sizes starting at 0, the
+  plan with the stage against the plan without. A broad hump of 1.5 % of the strongest peak is in the
+  pattern (three quarters of the background under it) and not in the model.
+
+  | background | minor phase truly at 0 to 1 wt%, one width: worst error | a size per phase: worst error | off by over 5 wt% |
+  |---|---|---|---|
+  | 4 terms, what an instrument starts with | 1.0 | 81 | 19 of 100 |
+  | 6 terms | 1.0 | 67 | 9 of 100 |
+  | chosen by `auto_background` | 1.0 | 1.0 | 0 of 100 |
+
+  `PHASE_UNCONSTRAINED` marks 14 of the 19 and 6 of the 9. The others carry an esd under 2 wt%. All are anatase in rutile or
+  quartz in corundum, whose strongest line lies under the hump at 27°. With no hump, a phase of 30 Å
+  crystallites at 5 or 30 wt% also ran away in 2 of 40 fits (6 terms), where one width reads near zero.
+
+  *Settled by Claude, checked blind.* The presets keep one width, under Rule 1: competent refiners would hold a
+  minor phase's width, and the hump shows why. The alternative was the stage. The check first leaned to the stage,
+  and named the hump measurement as what would flip it. Given the result, it chose this too. What would reopen it: a
+  default background that copes with a hump. No cut on weight fraction or significance: it would be a tuned threshold
+  (ruling of 2026-11-16), and practice gives none. No message: ruling of 2026-11-04.
+
+  *Built and reverted.* The stage is `b424a768fa`, and `7e0a22c490` moves the shared width onto the phases first,
+  so that a phase sharper than the average can be reached. Reverting the revert brings both back. Owed then: the
+  guide's pinned numbers, the slow rows and a fast suite, none of which ran on them.
+
+  *Added when the branch was joined:* the skill's quantification row names the guide. It gave up the sentence on the
+  Le Bail gap, which `judging.md` § QPA and the background still says.
+
+  *Found beside it.* `gui/src/next/Plan.svelte` prints a `resolve_plan` call with the preset and the mode
+  alone. It leaves out the geometry, so on a Bragg-Brentano project the line gives another plan. The
+  2026-12-26 entry in `### Inherited` calls `mccusker_default` the default plan. A fit that names no plan has
+  refined the caller's own settings since WP-2341.
 
 - **2026-12-26** — A CIF written from a phase that declares its formula units now states them. Before,
   the file gave the Z and formula of the cell's content, and `result.qpa` gave the caller's. By a

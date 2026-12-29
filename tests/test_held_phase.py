@@ -1629,7 +1629,7 @@ def test_the_packages_own_trials_run_under_the_callers_settings(monkeypatch):
         "fraction": lambda: ref.profile_fraction(
             data, 0, axes=["phases.0.lor_size"], fwhm=[0.0]),
         "verify": lambda: predict_then_verify(ref, data, rx.SuggestedAction(
-            kind="refine_zero_shift", confidence=0.9, rationale="test",
+            kind="refine_zero_shift", rationale="test",
             parameter_paths=["instrument.zero_shift"])),
         "rivals": lambda: compare_rivals(
             ref, data, ("instrument.zero_shift",

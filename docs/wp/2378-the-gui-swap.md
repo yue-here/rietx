@@ -137,6 +137,29 @@ No flag, threshold or automatic action. The inventory walk is a test.
 - **Where the browser tests run, proposed 2026-12-23 and not built.** No CI job installs a
   browser, so all 27 files skip there. The proposal and its cost are in the handover entry of
   2026-12-23. The maintainer's word starts it.
+- **Three small faults of the page, 2026-12-28**, from the closes of WP-2411 and WP-2417 and from
+  WP-1990's browser tests. None has an owner.
+  - "Not refined. No stage of the plan frees …, which is ticked" is cut off in the status bar at 1440 px,
+    and the part cut is the way out. Seen after a return to a step whose ticks the plan does not free.
+  - At the Reading size a 382 px window scrolls sideways by 16 px, since the graphs' floor is 398 there.
+  - A page opened on a series that has run says "Not run yet." in Run and Results until the server's
+    record arrives. `next/Series.svelte` tests `!answer`, and nothing says a read is in flight. The
+    Patterns step had the same fault, fixed on 2026-12-24 (`d49a562cf3`).
+- **On the Peaks graph, `Peak shape alone` drops the compared fit without a word (2026-12-29, from
+  WP-2434).** That view draws each fit over its own background, and `Overlay` in `next/history.ts`
+  carries none, so `Peaks.svelte` skips the other fit. A compared step's payload has `y_background`:
+  keep it on `Overlay` and `Drawn`, draw `netCurve` of the two, and widen `shapeRange`. An agent's
+  running fit sends no background, so it needs a field on the server. No other WP owns it.
+- **The model panel can open too narrow for its atom table (2026-12-29, from WP-2430).** `Params.svelte`
+  measures the table once, at its first draw, and nothing measures again when a web font arrives
+  later. The fluorapatite example then opens at 816 or 804 px instead of 843, and its table scrolls
+  by 2 px after a refinement. Measured by holding the fonts back 0.4 s. It makes
+  `test_the_table_stays_whole_through_anisotropic_atoms_and_a_refinement` fail in some runs, on main too.
+  Measuring again after the fonts load would move the panel once it is on screen, which is a visual call.
+- **Two settings chosen quickly may keep only one (2026-12-29, from WP-2430).**
+  `GuiSession.settings_patch` reads `settings.json`, merges and writes it with no lock. Once under a
+  loaded suite `test_density_and_numbers_move_the_page_and_are_kept` found `density` kept and
+  `numbers` missing after 5 s. The missing lock would explain that; it was read, not reproduced.
 
 ## Non-goals
 
@@ -710,6 +733,49 @@ npm --prefix gui test && npm --prefix gui run check
 - Issue #1667 item 1.
 
 ## Handover log
+
+- **2026-12-27** (ghostshift runner, branch `gui-echo-1227`) — Each Python line the Console prints now
+  does what the click did, and a test runs the lines to hold it. Two differences in the exported
+  script remain, listed under *Open*.
+
+  *The class.* The page's source holds 97 call lines, and the server words others. Each was read
+  against the verb behind it. 24 of the 97 were wrong, with one comment that hid an act, and six of
+  the server's (a suggestion's stage, an adopted cell, three peak lines, a redeclared variable).
+  - *A missing argument or call*: a built-in plan without its geometry (the report); a geometry edit,
+    a method switch, a restored structure and an adopted cell without the plan that follows; Run plan
+    under Pawley with no stored plan; Run this stage without its other fields; the search and the
+    extinction screen without the form's settings and the range; the series and its first fit without
+    mode, plan, range and labels; the GSAS export without its title; an agent's step without the
+    settings the window kept; a declined proposal without its reason.
+  - *A name nothing binds*: `data` and `notes` in the four other-program exports, `data` in a
+    suggestion's stage, `patterns` in the exported script, and `rx.viz.html`, which `import rietx`
+    does not load.
+  - *A value changed*: a peak's 2θ at six figures (`:g`); a redeclared variable without its unit; a
+    value typed with its limit set twice; the result's JSON written in Windows' own encoding.
+  - *Left out of the exported script*: limits and restraints, a space group, a CIF or an instrument
+    profile read in, an adopted cell, and the anisotropic toggle.
+
+  *Done.* `tests/test_gui_echo.py` reads each line's template off the page, drives the act through
+  `GuiSession` on one copy of a project, runs the line on another, and compares settings, models,
+  rows, ties and the step reached. Each line has a case or a written reason it cannot run alone, held
+  both ways. The server answers with the calls an edit needs after it (`calls`, `kept`, `declined`,
+  `stage_call`, and `api_call` for a search), so the page repeats what ran and works nothing out.
+  A comment may carry a runnable form. Copy takes that form wherever the shown line cannot run. A
+  window that watches a script no longer puts an elided edit into its export.
+  An instrument edit whose rows already refine records no second, empty step.
+
+  *Settled by Claude.* Lines that name one changed field (`structure.phases[0].name = …`) keep their
+  wording, since the wording on screen is the maintainer's, and their script is the whole model.
+  A file read from the browser is repeated as the model it held, since the browser gives no folder.
+
+  *Open.*
+  1. A cleared tick is one step in the window and two in the script (`set_vary(…, False)`, then
+     `None`), so a later `ref.checkout("n0012")` in an exported script names the step before. A switch
+     that first marks a whole Pawley fit's phases has the same gap. Closing it needs a second History
+     row per cleared tick, or a public argument for what the window does privately
+     (`Refinement._write_vary(release=True)`).
+  2. A switch back to Rietveld puts ticks back in the plan's free set, which no public verb writes.
+     Its line, `ref.set_vary(…, True)`, ticks the same rows and also marks them to refine.
 
 - **2026-12-26** (ghostshift runner, branch `gui-nightly-chores`) — In a narrow window the GUI cut
   controls and names, and it cuts none of them now. The GUI's browser tests also run in the nightly,

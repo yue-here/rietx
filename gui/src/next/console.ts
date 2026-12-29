@@ -19,7 +19,11 @@
  *
  * A call carries `script` when the line shown cannot run as written. `null`
  * means nothing runnable stands for it, and the script writes it as a
- * comment; a string is the runnable form. Absent, the text is the script.
+ * comment; a string is the runnable form. Absent, the text is the script. A
+ * comment may carry one too, for an action whose call no short line can say.
+ *
+ * `tests/test_gui_echo.py` runs each call against the server verb it stands
+ * for, so a new one joins its tables or says there why it cannot run alone.
  */
 import { TICKED_STAGE } from "../lib/refine";
 import { consoleLine, type EngineEvent } from "../lib/stream";
@@ -33,7 +37,7 @@ export interface Line {
   text: string;
   /** when it was written, in seconds since the epoch */
   t: number;
-  /** a call's runnable form: absent is the text, `null` is none */
+  /** a call's or a comment's runnable form: absent is a call's text, `null` is none */
   script?: string | null;
   /** which entry a non-event line belongs to (`entries`), stamped by the writer */
   entry?: number;
@@ -118,6 +122,16 @@ export function structureScript(structure: unknown): string {
 export function instrumentScript(instrument: unknown): string {
   return `ref.edit(instrument=rx.Instrument.model_validate_json(${JSON.stringify(JSON.stringify(instrument))}))`;
 }
+
+/** One edit of either model or both, as `ref.edit` takes them. */
+export function modelsScript(edited: { structure?: unknown; instrument?: unknown }): string {
+  const { structure, instrument } = edited;
+  if (!instrument) return structureScript(structure);
+  if (!structure) return instrumentScript(instrument);
+  return `ref.edit(structure=rx.Structure.model_validate_json(${JSON.stringify(JSON.stringify(structure))}), `
+    + `instrument=rx.Instrument.model_validate_json(${JSON.stringify(JSON.stringify(instrument))}))`;
+}
+
 /** A Refine ticked run's runnable form: the plan the run route answered with, since
  *  the page cannot work out its order. With nothing ticked the route ran one
  *  stage that frees nothing, and answers with no plan. */
@@ -139,6 +153,11 @@ const BOUND = /^(p|ref|rx)\./;
  */
 export function serverScript(text: string): undefined | null {
   return BOUND.test(text) && !/…|\.\.\./.test(text) ? undefined : null;
+}
+
+/** A line Copy and the script take: a call, or a comment with a runnable form. */
+export function repeated(line: Line): boolean {
+  return line.kind === "call" || !!line.script;
 }
 
 /**
@@ -259,11 +278,13 @@ export function pieces(text: string): Piece[] {
 }
 
 /** What Copy takes: the calls alone, one per line, without prompts,
- *  timestamps or output (the prototype's Copy). A call that shows `...` for a
- *  model or a plan is copied in its runnable form, which holds it (WP-2140). */
+ *  timestamps or output (the prototype's Copy). A call that cannot run as shown
+ *  is copied in its runnable form (WP-2140): one that shows `...` for a model
+ *  or a plan, or names a model the preamble does not bind
+ *  (`structure.phases[0].name = …`). */
 export function copyText(lines: readonly Line[]): string {
-  const calls = lines.filter((l) => l.kind === "call")
-    .map((l) => (l.script && l.text.includes("...") ? l.script : l.text));
+  const calls = lines.filter(repeated)
+    .map((l) => (l.script && serverScript(l.text) === null ? l.script : l.text));
   return calls.length ? calls.join("\n") + "\n" : "";
 }
 
@@ -288,7 +309,7 @@ export function sessionScript(calls: readonly Line[], projectPath: string,
   const body: string[] = [];
   let skipped = 0;
   for (const line of calls) {
-    if (line.kind !== "call" || line.preamble) continue;
+    if (!repeated(line) || line.preamble) continue;
     if (line.script === null) {
       skipped += 1;
       body.push(`# not repeated: ${line.text}`);

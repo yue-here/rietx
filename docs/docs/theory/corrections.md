@@ -617,6 +617,13 @@ At $r = 1$ every bracket is 1, so $P \equiv 1$ exactly. Off is the identity,
 for every reflection and every cell. Friedel mates give identical brackets, so
 orbit merging is unaffected.
 
+There $\partial P/\partial r = -\tfrac32\,(3\langle\cos^2\alpha\rangle - 1)$, the
+mean taken over the equivalents. In a cubic class
+$\langle\cos^2\alpha\rangle = 1/3$ for every reflection and every axis, because
+the metric is the only symmetric tensor the class leaves unchanged. The
+derivative is then zero, so a refinement that starts at $r = 1$ stays there. It
+reports `FLAT_DIRECTION` and gives $r$ no esd.
+
 ```{warning}
 Codes disagree on the sign convention of $r$, so the physics is the contract
 and the letter is not. For a reflection parallel to the axis, $P = r^{-3}$, so
@@ -628,8 +635,12 @@ plate it lies in the plate, and both senses reverse. In a capillary it is
 perpendicular to the capillary, so needles along the capillary give $r > 1$, the
 sense they have on a reflection plate. FullProf's manual (p. 55) states a reversal
 for Debye-Scherrer geometry in general.
-[How to correct for preferred orientation](../guides/preferred_orientation.md) works an example.
 ```
+
+`FitReport.texture` tests each phase for this correction, declared or not, and ranks
+the axes ([Texture](../reference/report.md#texture)). The report does not suggest the
+correction. Declare it with `Phase.preferred_orientation`, giving the axis, and refine $r$.
+[How to correct for preferred orientation](../guides/preferred_orientation.md) works an example.
 
 ## Preferred orientation (spherical harmonics)
 

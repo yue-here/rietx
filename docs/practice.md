@@ -320,7 +320,7 @@ Surveyed 2026-10-26 for WP-2052 (issue #1088); the GSAS-II lines re-read 2026-11
 
 | Program | When a site's multiplicity is decided | Status |
 |---|---|---|
-| rietx | at the first `fit()` or `run_stage()`, from the coordinates the call starts at; every stage compile and the closing compile reuse it, later calls on the same `Refinement` or `JointRefinement`, and a series' next pattern, keep it until the site's coordinates, occupancy or space group change, and a return to a step in the history brings its fit's back (WP-2418, WP-1990), and `SITE_MULTIPLICITY_KEPT` names a site the returned coordinates would recount | checked (source) |
+| rietx | at the first `fit()` or `run_stage()`, from the coordinates the call starts at; every stage compile and the closing compile reuse it, later calls on the same `Refinement` or `JointRefinement`, and a series' next pattern, keep it until the site's coordinates, occupancy or space group change, and a return to a step in the history brings its fit's back (WP-2418, WP-1990); a rigid body keeps the site symmetry its fit began with until its pose, an occupancy or the group changes, and a cell set later moves its atoms without ending that (WP-2418); and `SITE_MULTIPLICITY_KEPT` names a site the returned coordinates would recount | checked (source) |
 | GSAS-II | once, at setup: `Amul` is read from the stored atom record (`GSASIIstrIO.py:1762`) and the structure factor weights every operation by `Mult·frac/nOps` (`GSASIIstrMath.py:1279`); it is rewritten only when the user edits or transforms the atom. Because every operation is summed at that weight, a site that leaves a special position keeps `Mult·frac` atoms per cell; rietx gives such a site its full orbit at its occupancy, as it did before WP-2052, and only a rigid body's pose reaches that case | checked (source), 5.8.4 |
 | TOPAS, FullProf, RIETAN-FP, BGMN, MAUD, EasyDiffraction | | not checked |
 
@@ -476,6 +476,32 @@ partner. rietx's analogue of TOPAS's mark is `FLOOR_HIT` on a floor of 0 and `BO
 any other limit, and rietx marks a limit only when it carried load. No program holds an instrument width because its specimen twin is free
 (the table above), so none meets this case in the form rietx does.
 
+### A width per phase in a mixture, for quantification
+
+Read 2026-12-27 (WP-2073, hunt 13) by one agent. The session re-read each quotation below in its
+source; the MAUD row is the agent's reading alone. The question is what a program or a guide does with peak widths when the weight fractions of
+a mixture are wanted.
+
+| Source | Where a mixture's width lives | What it says to refine | A minor phase |
+|---|---|---|---|
+| TOPAS 5 | in each `str`, as its own `CS_L` and `Strain_*`; the macro's limits are 0.3 and 10000 nm (checked (manual)) | the Durham multiphase tutorial starts with one shape for all three phases, then "Try giving each phase a different set of peakshape parameters", with the sharpest phase as the instrument (checked (manual), step 9) | a Bruker course: "Check crystallite size of all phases for reasonable values", with a `min` and a `max` (checked (manual), Cordes, slide 59) |
+| GSAS-II | per phase and histogram: size 1 µm and microstrain 1000, neither refined until the user asks (`SetDefaultDData`, checked (source)) | no quantification tutorial was found | not found |
+| GSAS, León-Reina *et al.* 2016 | peak shape terms per phase | scales, background, cells, zero, "peak shape parameters", texture where needed (checked (paper), § 2.2.3) | not stated |
+| FullProf | in each phase's block (checked (manual)) | no advice found on widths for quantification | not found |
+| MAUD | a size and strain model per phase (`SizeStrainSymDefault.java`, checked (source)) | no order given | not found |
+| BGMN, Profex | `B1`, `k1`, `k2` in each phase's structure file (checked (manual)) | widths with everything else, in one step | "including upper limits for peak broadening" for rutile at 0.9 % and microcline at 1.1 % (checked (manual), BGMN manual pp. 66-67) |
+| Aranda, De la Torre & León-Reina 2012, *Rev. Mineral. Geochem.* **74**, 169, p. 197 | per phase | a high-content phase: two shape terms at least, one Gaussian and one Lorentzian. An intermediate one: fix one, refine the other, "and check that it does not get a very large, unreasonable, value" | "refined with extreme care or kept fixed to goods values". The three classes shift with peak overlap (checked (paper)) |
+| Rowles 2021, *J. Appl. Cryst.* **54**, 878 | per phase | with phases of like intensity the best model refined size and strain | "the best refinement model was one that refined a minimum of parameters" (checked (paper), preprint p. 38) |
+| Madsen *et al.* 2001, the round robin | — | lists as an error that "Peak widths were set to unrealistically small values and not refined", with "the potential to affect the scale factors and hence the QPA" (checked (paper), PDF p. 14) | — |
+| Scarlett *et al.* 2002, its second part | — | — | lists as an error refining the *structural* parameters of phases at "only a few wt%" (checked (paper)) |
+
+**The practice.** Every program read keeps the specimen's width with the phase. No source advises one
+width for all phases as the final model; the Durham tutorial starts there and leaves it. For the phases
+that carry the pattern, the guides free a width each. For a minor phase they part: hold it at a value
+from elsewhere (Aranda), limit it (BGMN, Bruker), or free as little as possible (Rowles). None gives a
+threshold that would carry over, and none measures how far a shared width moves a fraction. ITC Volume H,
+chapter 3.9, Hill & Howard (1987) and Bish & Howard (1988) were not read: no copy is held.
+
 ## Extinction
 
 Surveyed 2026-10-24 for WP-2044, one agent across six programs, with each
@@ -596,6 +622,47 @@ So practice tries axes and keeps the best scorer, or takes the axis from the use
 habit. No source found says when two axes score too close to choose. rietx keeps the trial over
 axes and adds that test: an axis is named when the next trails by more than 10 in ΔBIC (Kass & Raftery
 1995, "very strong"), and the axes are ranked otherwise.
+
+## Where a March-Dollase r starts in a cubic phase
+
+Surveyed 2026-12-29 for WP-0307. The factor is stationary at r = 1 in a cubic class, whatever the axis, so a
+least-squares step from r = 1 is zero. The question: what does a program do about the start?
+
+| Source | The start | On the flat start |
+|---|---|---|
+| GSAS-II (master, read 2026-12-29), checked (source) | 1.0, refinement off (`GSASIIddataGUI.py:1512`, `GSASIIphsGUI.py:9629`) | nothing found. The derivative is the analytic one (`GetPrefOriDerv`, `GSASIIstrMath.py:3038`), and the solver drops a variable whose diagonal is under 1e-14 for that cycle with a printed line (`GSASIImath.py:263-266`) |
+| TOPAS (Technical Reference, version 5, and TOPAS-Academic's of 2026-12-03), checked (text search) | the user writes it in `PO(c, v, ang, hkl)`; one printed example uses 0.8 | nothing found |
+| FullProf (manual), checked (text search) | the user writes `Pref1`; 1 is stated as no preferred orientation | nothing found |
+
+None of the three programs read moves the start or warns by name. RIETAN-FP, BGMN, MAUD and EasyDiffraction were
+not checked. rietx keeps the start and says that r cannot move (`FLAT_DIRECTION`), and advises
+one fit from each side of 1.
+
+## What a program says when the atoms absorb a texture
+
+Surveyed 2026-12-27 for WP-2004. A preferred orientation left out of the model moves the refined atoms,
+which then hide it. The question: what does a program print about that, or about how far the atoms moved?
+
+| Source | On a texture left out | On the atoms' movement |
+|---|---|---|
+| GSAS-II (master, `6cce0570`, 2026-12-25), checked (source) | nothing found in `GSASIIstrMain.py` | "Maximum shift/esd = … for all cycles" (`:411`): the largest total shift from the starting set over its esd, over all parameters, with no name and no length |
+| SHELXL, from a listing quoted in ShelXle's source, not run | not applicable, single crystal | each cycle's largest shift in Å with its atom, "Max. shift = … A for …", and the largest change of U |
+| TOPAS (Technical Reference, version 5), checked (text search) | nothing found | nothing found |
+| FullProf (manual), checked (text search) | nothing found | nothing found. It advises fixing displacement parameters that act "as a dumping ground for systematic errors" |
+
+The literature leaves the check to the refiner.
+
+- McCusker et al. (1999) § 4: where the intensities show a strong hkl dependence, "preferred orientation of the
+  crystallites should be suspected". Their checklist for a fit that converged with unreasonable thermal
+  parameters asks "Is there preferred orientation in the sample?". The second of their two main criteria is the chemical sense of the structure.
+- Ahtee et al. (1989): "some of the effects of texture are absorbed in the B values", and without the
+  correction a refinement "might fail totally".
+- Popa (1992) fixed the published Al₂O₃ structure in the early stages, refined the texture, and then freed all.
+
+So no program surveyed tests for a texture the atoms have absorbed. Reading the texture with a trusted
+structure held is practice. rietx printed the three largest shifts from the start for part of
+2026-12-27 and took them out: four of 14 sound deposits read 1 to 2 Å, from a hydrogen or a split site.
+The history tree's `diff(a, b)` gives each coordinate's change.
 
 ## A background peak that narrows onto a line
 
@@ -888,16 +955,19 @@ data point not used for refinement". It states no meaning for a null.
 
 | Program | What it does with the column |
 |---|---|
-| rietx | Reads it as 1/σ² when every entry is ≥ 0 and one is positive; a zero excludes its own point. Any negative or null entry drops the whole column to the Poisson σ. A column that grows with the intensity, as esds do, is still read as 1/σ², with a warning since 2026-12-23 (#1449) (checked (source), `io/formats/pdcif.py`) |
+| rietx | Reads it as 1/σ² when every entry is ≥ 0 and one is positive; a zero excludes its own point. Any negative or null entry drops the whole column to the Poisson σ. A run of `.` at an end of the scan whose calculated intensity is `.` too becomes an excluded region (2026-12-27). A column that grows with the intensity, as esds do, is still read as 1/σ², with a warning since 2026-12-23 (#1449) (checked (source), `io/formats/pdcif.py`) |
 | GSAS-II 5.8.4 | `G2pwd_CIF.py:300-306` turns a null into a weight of 0 and passes a negative through unchecked. The line that would use the result, `w = np.array(vl)`, is commented out (`:334`). The weights come from the intensity's own su, else √y, whatever the weight column holds (checked (source); PyCifRW parses `?` and `.` as `None` and `-0.5` as itself, ran) |
 | MAUD 3.07 | `CIFDataFile.java:161, 219` sets each weight from √I and reads no weight or su column (checked (source) at tag v3.07) |
 | FullProf 8.20 | No pdCIF data input in the manual (checked (manual)) |
 | EasyDiffraction 0.21.1, cryspy 0.13.0 | No reader of `_pd_proc_ls_weight` in either package (checked (source) by search) |
+| Fox (ObjCryst++ `1ad697b36`, 2026-12-25) | Reads it point by point as 1/σ². A point whose weight is zero, null or negative takes σ = √y, and stays in the fit (`ObjCryst/ObjCryst/CIF.cpp:561-567`, `:989`; added 2026-12-27, checked (source)) |
 | TOPAS, RIETAN-FP, BGMN | Not checked; no pdCIF data reader is known |
 
-No program surveyed uses a pdCIF weight column at all. rietx's whole-column fallback
-therefore never trusts the file less than practice does. GSAS-II's unused code shows one
-intent: a null weight means an excluded point.
+Of these, Fox alone uses the column, and one bad entry costs it one point's weight.
+The survey of 2026-10-26 had not found Fox, and the ruling of that day rests on "no program".
+GSAS-II's unused code shows one intent: a null weight means an excluded point. Its CIF export
+writes a weight of 0 for a point outside the fitted range, never a null (`G2export_CIF.py:3139-3142`
+on master, 2026-12-27). The nulls in COD deposits are GSAS's.
 
 ## A NaN or infinite value in a pattern file
 
@@ -1116,6 +1186,22 @@ the absence of a data name does not always mean that the default value is intend
 | cctbx, master at 07a668314 | Fills what the space group ties or fixes (`uctbx.infer_unit_cell_from_symmetry`), and refuses a cell with a free length or angle missing (`iotbx/cif/builders.py:227-265`). An angle written `?` reads as 90°. Checked by reading |
 | gemmi 0.7.5 | Keeps its default cell and says nothing (`smcif.hpp:36-45`). Run and read |
 | TOPAS, FullProf, VESTA | Not checked |
+
+## A CIF site that exists over part of the modulation period
+
+Surveyed 2026-12-27 for WP-1933 (#1450). The question: a site has a crenel or sawtooth width of
+0.5 and a listed occupancy of 1. What occupancy does its average structure get?
+
+The modulated-structures dictionary (`cif_ms.dic` 3.2.5) does not say whether
+`_atom_site_occupancy` counts the width. Its examples show both: `ATOM_SITE_OCC_CRENEL` lists each
+occupancy equal to its width, and δ₁-CoZn₇.₈ lists every site at 1, where Zn/Co is 7.80 with the
+widths counted and 2.5 without.
+
+| Program | What it does with the site |
+|---|---|
+| rietx | Reads the listed occupancy times the width where the listed one is above the width, and says so (`CIF_OCCUPANCY_AVERAGED`). One at or below the width is read as listed |
+| GSAS-II, main at dba7ffb13a | Models the modulation, so it needs no average: the crenel is read as one and the occupancy as listed. The sawtooth branch is commented out (`imports/G2phase_CIF.py:486-610`). Checked by reading |
+| Jana2020, TOPAS, FullProf, VESTA | Not checked |
 
 ## An ion missing from the X-ray table
 
@@ -1501,7 +1587,7 @@ what it tells the user.
 
 | Program | Background, and advice for a structure-free fit | What acts on the intensities | What the user is told |
 |---|---|---|---|
-| rietx | the caller's: Chebyshev, P-spline, or a held curve plus Chebyshev | bounded at 0; a ridge on reflections centred off the data only | per-coefficient esds; the GUI's Background tab draws the curve's esd band, penalty rows included (`gui/background.py`, WP-2129); `background.absorption` is `None` in Pawley. checked (source) |
+| rietx | the caller's: Chebyshev, P-spline, or a held curve plus Chebyshev | bounded at 0; a ridge on reflections centred off the data only. Wright's term was built, measured and left out (WP-2368, PR #2679) | per-coefficient esds; since WP-2368 `y_background_esd`, the curve's esd from the data alone, which the GUI's Background graph draws; `background.absorption` is `None` in Pawley. checked (source) |
 | TOPAS (Technical Reference) | Chebyshev `bkg`, the user types the terms. § 20.21 † says it "can sometimes misbehave during Pawley, Le Bail or deconvolution refinements" and offers penalties pinning `Bkg_at(x)` to values read off the plot, two or three usually enough | each `I` ≥ 1e-11. A wiki macro `I_Penalty` (Coelho, 2011, crediting Wright) adds a penalty in I² with `penalties_weighting_K1` 0.01, "a little arbitrary": anything that brings the high-angle background up to something reasonable. Off unless written; not in the Technical Reference | no esd of the curve and no warning found. The curve is off until ticked (inferred from the wiki). checked (manual) |
 | GSAS-II 5.8.4 | `chebyschev-1`, 3 terms, refined (`GSASIIdataGUI.py:2207` †); fixed points and an arPLS auto background on request | `Pawley neg wt` adds wt·I² for I < 0 only (`GSASIIstrMath.py:884-891` †), 0 by default; no bound | no esd of the curve found. Names highly correlated and dropped variables after a singular matrix. Draws the background by default. checked (source) |
 | FullProf | polynomial, interpolated points, splines or a file. No Pawley. For any poor background, better to fix it by interpolation between user points (PDF p.14 †, Rietveld advice) | a Le Bail intensity is floored at 1e-6 of the largest since June 2024 (News 2024) | no esd of the curve found; the correlation matrix on request. checked (manual) |
@@ -1899,6 +1985,27 @@ undetermined. rietx takes GSAS-II's mechanism at a cut derived from its own Jaco
 accuracy (`statistics.resolved_correlation`): GSAS-II's 1e-6 would also have removed
 brucite's zero-shift/displacement direction at 1.4e-10, whose correlations hold to 2e-5.
 
+## How many findings several tangled parameters make
+
+Read 2026-12-28 for WP-1460. When n refined parameters are all strongly correlated with each
+other, does a program list n(n−1)/2 pairs, or say once that the n belong together? rietx
+listed pairs, up to 832 on one pattern.
+
+| Source | What it does | Mark |
+|---|---|---|
+| GSAS-II | Lists pairs above a cut that follows the largest correlation, `max(0.95, 0.99 × the largest)`. Beside them it gives the count of discarded directions and the parameters most involved (`setHcorr`, `setSVDwarn`; the row above) | checked (source) |
+| TOPAS, FullProf | Print the matrix, on request (the rows above). No list and no group | checked (manuals) |
+| SAS `PROC REG`, option `COLLIN`; Belsley, Kuh & Welsch (1980) | Goes by direction. A direction with a condition index of 30 or more is a dependency, and the variables with more than half their variance on it are its members | checked (SAS/STAT guide); the book not read |
+| `collin` in R's FME; Brun, Reichert & Künsch (2001) Water Resour. Res. 37, 1015 | Goes by set. One collinearity index per set of parameters, and a set above about 20 is not identifiable together | checked (package manual); the paper not read |
+| caret's `findCorrelation`; scikit-learn's multicollinearity example | Goes by set, from the correlations. caret drops members one at a time until no pair is above the cut. scikit-learn's example clusters the features and keeps one from each cluster | checked (documentation) |
+
+**The practice.** No diffraction program read here groups. Statistics does, by direction or by
+set. rietx takes the set: the pairs above its guard, joined where they share a parameter
+(WP-1460). Measured there on the comparison standards and ten test files, Belsley's rule left 42 of 980
+pairs named by no row, and named 90 members that are in no pair. A set makes no claim
+about how many directions it holds, so the row gives its lowest |ρ| beside its highest. The
+way out is caret's, one member at a time: fix one, refit, look again.
+
 ## The esd of a parameter on a direction the data does not determine
 
 Read 2026-11-18 for WP-2028 (PR #1668's open question). Several parameters can trade along a
@@ -2054,7 +2161,7 @@ row says otherwise. The problem has three features, and each has its own literat
 | 2 | Sum of squares, exact for a ternary quartic | Hilbert (1888); Stephens (1999, eq. 2); Leineweber (2011, pp. 912-913) | The Gram matrix of the sum of squares is Stephens' covariance of the six metric parameters, so the whole admissibility condition is "some positive semidefinite C maps to S". For 4/m, -3, -3m1, 2/m and -1 that is a 6×6 linear matrix inequality, which a step could hold by sequential semidefinite programming (Fares, Noll & Apkarian 2002; Correa & Ramírez 2004) | checked (abstract) |
 | 2, 3 | Positive fourth-order tensors fitted to data | Diffusion MRI. Barmpoutis et al. (2009) write the tensor as three squared quadratics (Hilbert) and fit by Levenberg-Marquardt. Barmpoutis & Vemuri (2010) fit non-negative weights on a fixed basis by NNLS. Ghosh, Deriche & Moakher (2009) and Qi, Yu & Wu (2010) give further forms. Dela Haije, Özarslan & Feragen (2020) show that for the kurtosis tensor only necessary constraints exist, and enforce them by semidefinite programming; DIPY ships this as `dki` `fit_method="CLS"`/`"CWLS"` through cvxpy | The closest match in any field, and it took WP-1946's route: the Hilbert form under LM. A likely reason it works there, not checked: tissue fits seldom end on the boundary, and rietx's do. Barmpoutis et al. note their earlier Cholesky form was non-unique and included semidefinite boundary cases | checked (paper text for Barmpoutis 2009; abstract and DIPY source for the rest) |
 | 3 | Squared-variable reformulations misbehave at the boundary | Optimisation: Fukuda & Fukushima (2017) say the technique is usually avoided for numerical instability. Ding & Wright (2023, preprint) show its first-order points need not be first-order points of the original problem | WP-1946's no-go (PR #1662) is what this literature predicts | checked (abstract and preprint) |
-| 3 | A boundary estimate is not regular | Statistics: Self & Liang (1987): at a boundary the estimator and likelihood-ratio statistic follow χ² mixtures | An S term or direction on the cone has no ordinary esd. Until 2026-12-04 rietx marked none of them, and only the fit-level `CONSTRAINT_ACTIVE` note fired (checked in the source and measured, WP-2317, 2026-12-02). Ruled 2026-12-02 and built 2026-12-04 (WP-2317 R11): an S esd is absent where the tangent's floor sets more than half its variance (the line ruled 2026-12-05), named by `STEPHENS_ESD_UNAVAILABLE`, and one it moves less keeps its number, marked by `STEPHENS_ESD_FACE_DEPENDENT`. A joint fit is not tested | checked (abstract) |
+| 3 | A boundary estimate is not regular | Statistics: Self & Liang (1987): at a boundary the estimator and likelihood-ratio statistic follow χ² mixtures | An S term or direction on the cone has no ordinary esd. Until 2026-12-04 rietx marked none of them, and only the fit-level `CONSTRAINT_ACTIVE` note fired (checked in the source and measured, WP-2317, 2026-12-02). Ruled 2026-12-02 and built 2026-12-04 (WP-2317 R11): an S esd is absent where the tangent's floor sets more than half its variance (the line ruled 2026-12-05), named by `STEPHENS_ESD_UNAVAILABLE`, and one it moves less keeps its number, marked by `STEPHENS_ESD_FACE_DEPENDENT`. A joint fit is tested since 2026-12-28 | checked (abstract) |
 
 **What it suggests.** Feature 1 is the crawl's mechanism as WP-2317's crawl runner
 measured it (2026-12-01, in progress), and practice offers two cures: step back from the face, or a
@@ -2760,6 +2867,25 @@ How a structure-solution program biases a torsion instead:
 | GALLOP | No intramolecular clash term in its cost, which is a correlated-integrated-intensity χ². Optional distance, angle and torsion restraints, and MDB torsion data, act in local optimisation only | checked (manual): the `gallop` README and the author's 2022 blog post; Spillman & Shankland (2021) was not reached |
 
 **Practice adds up to.** Every molecular code that checks contacts inside a molecule decides which pairs from the bond graph, and none uses one distance for every pair. The pairs one and two bonds apart are excluded everywhere the rule could be read. The torsion's own ends, three bonds apart, split the field. The classical force fields keep them at a scaled weight (AMBER, OPLS-AA, CHARMM's special 1-4 pairs, GROMACS's `[ pairs ]`), because their torsion terms were fitted with that 1-4 term present. Rosetta and Probe exclude them, and Rosetta gives the reason: its torsion preference is a separate term. A crystallographic restraint package with no fitted torsion potential is closer to Rosetta's position. The structure-solution programs put the torsion preference in a prior (DASH's MDB) rather than in a contact term. The one Rietveld program read in source, FOX, selects pairs by atom type with no bond filter.
+
+## A geometry table on a cell far too small
+
+Surveyed 2026-12-28 for WP-2428. The question is what a program does when the cell packs so many
+atoms together that its list of distances and angles has no useful length, as a cell typed in
+nanometres does.
+
+| Program | What bounds the list | What it says of such a cell | Mark |
+|---|---|---|---|
+| SHELXL | `CONN bmax`, "the maximum coordination number bmax for all atoms (which defaults to 12 if there is no CONN instruction)". Past it "the list is pruned so that only the bmax shortest are retained". Angles are listed over that list, and torsions only on request (`CONF`) | nothing found | checked (manual), shelxl_html |
+| CrysFML (the FullProf Suite's library) | `Allocate_Coordination_Type` sizes the list before filling it: the larger of (d_max/0.4 Å)³ and the atoms in the cell. An atom past it stops the calculation | "Too many distances around atom" | checked (source), `CFML_Geometry_Calc.f90`, easyscience/crysfml |
+| GSAS-II | the search looks at 5 × 5 × 5 cells whatever their size, and lists every pair of the neighbours found as an angle, on request only | nothing. A distance under 0.5 Å is left out | checked (source), `GSASIIstrMain.RetDistAngle` |
+| pymatgen | nothing | `Structure.is_valid()` is `False` with two sites closer than 0.5 Å. It is asked for, and `Structure` checks it only with `validate_proximity=True` | checked (source), `core/structure.py` |
+| checkCIF / PLATON | not determined | compares the reported density with the calculated one (PLAT044) and flags a calculated density by its size (PLAT049) | search excerpt; the IUCr pages refused the fetch |
+| TOPAS, FullProf's own `.pcr` route | not determined | not determined | not found |
+
+**Practice adds up to.** The two programs that bound the list do it by a count for each atom, and
+one of them computes the room before the search. Both say or document what was cut. None read
+here judges the cell from its distances unasked.
 
 ## A named set of starting values, limits and refine flags
 
@@ -3710,7 +3836,7 @@ Surveyed 2026-12-14 for WP-2029 task 5 (issue #727), by one ghostshift runner. T
 
 | Program | Default with every coordinate along the polar axis refined | What the user sees | A phase tied to another | Mark |
 |---|---|---|---|---|
-| rietx (today) | Nothing fixes the origin: `Phase.floating_origin` defaults to `None`. Two fixes are opt-in. `"hold"` holds the first atom coordinate the slide moves, and `"centroid"` adds Flack & Schwarzenbach's restraint row | `ORIGIN_NOT_FIXED` (warning) where a freed column reaches an unfixed direction, plus `FLAT_DIRECTION`. Under TRF the pair walked to z ≈ 21 000 on zincite (WP-1912) | A tie to another phase makes the joint shift the test (`_origin_floats(..., phase=)`, #2218). Two tied `"centroid"` phases get no row and no warning (WP-2029's open question) | checked (source): `schemas/structure.py:1950`, `params/vector.py:4099`, `refine.py:10183-10279` |
+| rietx (today) | Nothing fixes the origin: `Phase.floating_origin` defaults to `None`. Two fixes are opt-in. `"hold"` holds the first atom coordinate the slide moves, and `"centroid"` adds Flack & Schwarzenbach's restraint row | `ORIGIN_NOT_FIXED` (warning) where a freed column reaches an unfixed direction, plus `FLAT_DIRECTION`. Under TRF the pair walked to z ≈ 21 000 on zincite (WP-1912) | A tie to another phase makes the joint shift the test (`_origin_floats(..., phase=)`, #2218). Two tied `"centroid"` phases are refused (`model.origin.check_origin_ties`, ruled 2026-12-15) | checked (source): `schemas/structure.py:1950`, `params/vector.py:4099`, `refine.py:10183-10279` |
 | GSAS-II 5.8.4 | Nothing fixes it. `SGpolar` finds the polar axes when the space group is read, and no refinement code reads the result. The help says to place a Hold on one atom's coordinate along the axis "to keep the structure from drifting" | A warning on the Atoms tab's status bar ("Warning: The location of the origin is arbitrary in" and the axis), and the same line in the space-group text printed to the `.lst`. The default solver (`HessianLSQ`) treats the singular normal matrix like any other. It drops variables with a zero diagonal ("ouch #1") or a failed SVD inversion ("ouch #2"). Otherwise it cuts singular values below 1e-6 of the largest (`SVDtol`) and reports "Soft (SVD) singularity" with the parameters likely responsible | Not found. Constraints are the user's equivalences, and `SGPolax` is read by no constraint code | checked (source): `GSASIIspc.py:196, 260-306, 426-427`; `GSASIIphsGUI.py:5002-5003`; `GSASIIstrIO.py:1684, 1950`; `GSASIImath.py:104-108, 264-288`; `GSASIIstrMain.py:86-98, 309`; `GSASIIobj.py:18-20`. checked (manual): `help/commontreeitems.html:1939` (Holds) |
 | TOPAS v9 | Nothing found. A coordinate refines only when the user marks it, so whether the origin floats is the user's input file. Polar axes are not mentioned in the refinement chapters | Not found. Errors come from SVD by default (`use_LU_for_errors` switches to LU), so a flat direction does not stop the calculation (inferred) | Not found. Shared parameters are the user's equations | checked (manual): no hit for "polar axis" or "floating origin" in the Technical Reference; § 5.10 (SVD errors). "origin" hits are charge flipping (`find_origin`) and modulation phases |
 | FullProf 8.20 | Nothing found. The manual does not mention a floating origin | The manual's troubleshooting advice for a "singular matrix at the first refinement" is to refine scale factors only and look for a blunder in the input (PDF p. 15). A run that diverges prints "Please, fix some parameters in order to determine the origin of divergence" (ran) | Not found. Codewords shared across phases are the user's | checked (manual), PDF p. 15. A run on PbSO₄ rewritten in P n 2₁ a (polar along b) diverged at cycle 4, but so did the control with one y held, because the Pnma pseudo-symmetry makes the fit singular on its own. So the run says nothing about the polar direction, and FullProf's behaviour stays not run |
@@ -4039,6 +4165,32 @@ recall, and none was run. Cursor's pages had moved to Grok Build's site that wee
 - **An agent that is refused is told why.**
 - They differ on how long a choice lasts and on what a first session starts in.
 
+## Showing a history with many branches
+
+Surveyed 2026-12-23 for WP-2417. How a program shows work that went back and tried again.
+
+| Program | The views | What it folds or hides | What stays |
+|---|---|---|---|
+| CryoSPARC, the jobs of one project ([job views](https://guide.cryosparc.com/application-guide/job-views-cards-tree-and-table), checked (manual)) | Cards (the default), Tree and Table | a job group folds several jobs into one card | |
+| VisTrails, a history tree for exploratory science ([version tree](https://www.vistrails.org/usersguide/html/version_tree.html), checked (manual)) | a tree | a run of versions between two shown ones, behind a small + on the line | branch points, ends, tagged versions and the current one |
+| Onshape, CAD ([versions and history](https://cad.onshape.com/help/Content/Document/versions_and_history.htm), checked (manual)) | a graph with a colour for each branch | automatic versions and merge lines, by choice; every branch but the current one, by a filter, with or without its parents | |
+| Tableau, a research version (Heer, Mackinlay, Stolte & Agrawala 2008, IEEE TVCG 14(6), 1189-1196, checked (manual)) | one sequence, with the branches listed inline, since tree diagrams took too much screen | similar actions grouped and undone ones dropped, which would remove an estimated 61.7 % of 17 401 recorded states | |
+| Fusion 360, CAD (search result only) | a timeline of features | features, in groups the person makes | |
+| Figma (search result only) | a list of versions | autosaves, under the version a person named | the named versions |
+
+### Practice adds up to
+
+- **Several views of one record, with a plain one first.** CryoSPARC opens on cards and keeps the
+  tree and the table a click away.
+- **A tree is made readable by folding what lies between the points a person cares about.** Those
+  are the branch points, the ends, the current state and what a person named.
+- **Most undone work is never looked at again.** In Heer's logs undo was about 12.5 times as common
+  as redo. So a branch a person left can start folded.
+- They differ on whether hidden work is folded or dropped. rietx folds it and says how much
+  (WP-2417), since a refinement's record keeps every step.
+- Not checked for this survey: TOPAS, GSAS-II and FullProf. They keep numbered backups or earlier
+  files, and draw no history (recall).
+
 ## A second writer
 
 Read 2026-12-20 for WP-2397 by one agent, through a page fetcher, so no wording is quoted. How a
@@ -4108,6 +4260,28 @@ New lines keep arriving in the meantime. One process writes and every other one 
 
 No refinement program was found that shows a run another process is doing. The search covered this
 file's entries on TOPAS, GSAS-II and FullProf and no new reading of their manuals.
+
+## What a program shows beside a running series, and how much room its graphs get
+
+Surveyed 2026-12-23 for WP-2411: how wide the graphs open beside a series' table. The first
+question was what stays on screen while the patterns are fitted, the second what share of the
+window the graphs take before anyone drags anything.
+
+| Program | On screen while a series runs | The graphs' opening room | Status |
+|---|---|---|---|
+| GSAS-II 5.8.4 | a progress dialog: a table of R factors with one column per recent pattern (three by default), a 300 × 200 px plot, a count of patterns and Abort. The results table is a page of the main window after the run | a window of their own, 700 × 600 px unless `Plot_Size` is set. The main window splits the tree from the data at 300 px (`Split_Loc`) | checked (source): `GSASIIctrlGUI.py:7386-7450`, `GSASIIdataGUI.py:3193-3239` |
+| TOPAS | in batch mode the Rwp of each refinement scrolls past in a command window; a script beside it can redraw a plot as `results.txt` grows. Launch mode's fit window during a loop: a plot with the text and Rwp in panes beside it (recall) | not found: the tutorial gives no layout. Launch mode's opening sizes were not checked | checked (manual): Durham's "Multi TOPAS" tutorial |
+| FullProf, through FullProfAPP | tabs for the data, the fit and a plot of any refined parameter against pattern; a terminal and the run's protocol in panes of their own | not found: the splitters drag, and the page gives no size | checked (manual). `fp2k`'s own cyclic mode: not checked |
+| MAUD | no series mode (§ Sequential refinement) | everything right of a 300 px column, over a full-width parameter table; the window's fallback size is 800 × 600, so about 500 px | checked (source), `1bf8a84b3`, `DiffractionMainFrame.java:688, 817-832`. A batch's display: not checked |
+| SrRietveld | the pattern being refined, one parameter against pattern, and χ² against pattern, three graphs in one window, with text output in another | the whole window | checked (manual): arXiv:1006.0435, Fig. 2 |
+| Reel 1.0, a viewer for finished series | heatmaps over a pattern and a parameter plot, linked by one cursor; no table | the whole window | checked (manual): its paper's Fig. 1 |
+| DAWN, data browsing | not a refinement program | the plot takes about half the width (0.8 × 0.6), the data's settings a third, the files a fifth | checked (source), `DawnScience/dawn-ui` `2d2aa4062`, `DataBrowsingPerspective.java:38-48`. The share is worked out from the ratios, not measured on screen |
+
+What they add up to. The graphs get half the window or more, or a window of their own, and no
+program found gives a table beside the graphs more width than the graphs. What a person follows during a run is the
+pattern being fitted, a figure of merit per pattern and one parameter against pattern. A wide
+table of every parameter is read after the run. None states a reason for its widths. BGMN with
+Profex, RIETAN-FP, EasyDiffraction and Jana2020 were not checked.
 
 ## Merging and testing at agent volume
 
@@ -4302,6 +4476,11 @@ A second writer (WP-2397, read 2026-12-20, through a page fetcher):
 - Emacs `src/filelock.c`, `lisp/userlock.el`; https://vimhelp.org/usr_11.txt.html ; https://sqlite.org/rescode.html , `lockingv3.html`, `wal.html`, `walformat.html`; git `lockfile.c`, `config/core.adoc`; HDF5's file-locking page, support.hdfgroup.org/documentation/hdf5/latest/_file_lock.html
 - GSAS-II `GSASIImiscGUI.py`, `GSASIIscriptable.py` (parts); topas.webspace.durham.ac.uk/tutorial_running_examples; FullProf by two searches and the EdPCR page
 - Redis persistence docs; LevelDB `db/log_reader.cc`; RocksDB wiki, WAL recovery modes; systemd `JOURNAL_FILE_FORMAT` and `journal-file.c` at v245
+
+A series' graphs beside its table (WP-2411, read 2026-12-23):
+
+- GSAS-II 5.8.4 source; `luttero/Maud` `1bf8a84b3`; `DawnScience/dawn-ui` `2d2aa4062`, `ProcessingPerspective.java` too; https://topas.webspace.durham.ac.uk/tutorial_multitopas/ ; https://fullprofapp.readthedocs.io/en/latest/pages/gui/index.html (both through a page fetcher); arXiv:1006.0435; Gjørup et al. (2021), doi 10.21105/joss.03546
+- Not read: the DAWN 2 paper, J. Appl. Cryst. 50, 959, whose page refused the fetcher
 
 The key to a local server (WP-2403, read 2026-12-22):
 

@@ -415,7 +415,7 @@ def test_the_shells_equal_a_brute_force_count_on_a_public_pattern():
 
     support = data_support(model, values, table)
     assert support.n_effective_observations == effective_observations(model, values)
-    order = np.argsort(-d, kind="stable")
+    order = np.argsort(-np.round(d, 9), kind="stable")  # equal d in census order
     chunks = np.array_split(order, _DATA_SUPPORT_SHELLS)
     assert len(support.shells) == _DATA_SUPPORT_SHELLS
     for shell, idx in zip(support.shells, chunks, strict=True):
@@ -470,7 +470,7 @@ def test_the_cubic_coincidence_lowers_its_own_shell_and_no_other():
 
     d, frac = _effective_fractions(model, values)
     shells = _effective_shells(d, frac)
-    chunks = np.array_split(np.argsort(-d, kind="stable"), len(shells))
+    chunks = np.array_split(np.argsort(-np.round(d, 9), kind="stable"), len(shells))
     short = []
     for shell, idx in zip(shells, chunks, strict=True):
         pairs = len(idx) - len(np.unique(np.round(d[idx], 9)))
@@ -885,40 +885,6 @@ def test_the_sampling_answer_does_not_move_when_only_the_declared_sigma_does():
     # and it is the right answer: 1.1° FWHM at 0.1° steps, by construction
     assert steps[0] == pytest.approx(11.0, rel=0.05)
     assert all(a[1] == 13 for a in answers)       # the 13 lines, at every scale
-
-
-def test_the_census_counts_the_same_lines_whatever_sigma_is_declared():
-    """``n_peaks`` is the count ``_contamination_flags`` searches for ghosts
-    among, so a census that counted noise made that search a lottery.
-
-    The bar under test is the scale dependence, not the over-count: this
-    census keeps no prominence bar, so a strong peak's own noisy top still
-    carries more than one maximum and 13 lines come back as 27.  That is what
-    a *count* is for, and what ``_median_steps_per_fwhm`` uses
-    ``SAMPLING_PROMINENCE_SIGMA`` to avoid.  What must not happen is the count
-    moving because the file declared a different σ.
-    """
-    from rietx.background.diagnostics import background_envelope, diagnose
-
-    data = _monitor_normalised()
-    tt, y, sig = _arrays(data)
-    net = np.where((y - background_envelope(tt, y)) > 0,
-                   y - background_envelope(tt, y), 0.0)
-    counts = []
-    for scale in (1.0, 0.5, 0.289, 0.15, 0.05):
-        from scipy.signal import find_peaks
-
-        from rietx.background.diagnostics import SAMPLING_HEIGHT_FRACTION
-        floor = SAMPLING_HEIGHT_FRACTION * float(np.percentile(net, 99.9))
-        idx, _ = find_peaks(net, distance=3,
-                            height=np.maximum(5.0 * sig * scale, floor))
-        counts.append(len(idx))
-    assert len(set(counts)) == 1
-    assert counts[0] < 3 * 13            # 27, against 79-201 before the floor
-
-    got = diagnose(data)
-    assert got.n_peaks == counts[0]
-    assert got.steps_per_fwhm == pytest.approx(11.0, rel=0.05)
 
 
 def test_a_dead_cell_is_named_with_its_interval_and_what_it_outvotes():

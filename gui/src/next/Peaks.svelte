@@ -30,9 +30,10 @@
 
   import type { PreviewAnswer } from "../lib/interactive";
   import { formatHkl } from "../lib/peaks";
-  import { FIGURE_MIN, firstPicks, gridShape, netCurve, peakWindows, shapeRange, SHOWN,
+  import { FIGURE_MIN, firstPicks, gridShape, holding, netCurve, peakWindows, shapeRange, SHOWN,
            windowRange, type PeakWindow } from "../lib/peakwin";
   import { curveColors } from "../lib/plot";
+  import Choice from "./Choice.svelte";
   import { midline } from "./words";
   import { fontLoads } from "./fonts";
   import type { Drawn } from "./pattern";
@@ -255,9 +256,10 @@
     const px = (x: number) => L + ((x - w.lo) / (w.hi - w.lo)) * pw;
     const fitTT = lastFit.tt;
     const pv = preview?.curves.arrays;
-    // the y range is the last fit's alone, so a preview never rescales it
+    // the y range is the last fit's and the fits' drawn over it, so a preview
+    // never rescales it
     const [y0, y1] = data
-      ? windowRange(tt, obs, lastFit.on, w.lo, w.hi)
+      ? windowRange(tt, obs, lastFit.on, w.lo, w.hi, overlays.map((o) => o.drawn))
       : fitTT && lastFit.net ? shapeRange(fitTT, lastFit.net, w.lo, w.hi) : [0, 1];
     const py = (y: number) => T + ((y1 - y) / (y1 - y0)) * ph;
     ctx.save();
@@ -306,11 +308,16 @@
       const top = T + ph + 6, h = STRIP - 12;
       // the strip's scale is the last fit's too, as the pattern graph's
       // residual pane keeps its y range under a preview (WP-2128 call 10); a
-      // preview residual past it is clipped to the strip
+      // preview residual past it is clipped to the strip. A fit drawn over the
+      // last one is held whole
       let m = 5;
       if (fitTT && delta)
         for (let q = 0; q < fitTT.length; q++)
           if (fitTT[q] >= w.lo && fitTT[q] <= w.hi && Number.isFinite(delta[q])) m = Math.max(m, Math.abs(delta[q]));
+      for (const { drawn } of overlays) {
+        const [a, b] = holding(-m, m, drawn.tt, drawn.delta, w.lo, w.hi) as [number, number];
+        m = Math.max(-a, b);
+      }
       const qy = (r: number) => top + h / 2 - (r / m) * (h / 2);
       // the ±3 esd band, in the pattern graph's band ink
       ctx.fillStyle = band;
@@ -364,14 +371,8 @@
       {/if}
     </div>
     <div class="gctl">
-      <span class="vg">Show
-        <span class="segmented" role="group" aria-label="Show">
-          {#each SHOWS as s (s.id)}
-            <button class:on={show === s.id} aria-pressed={show === s.id} title={s.title}
-              disabled={!windows.length} onclick={() => (show = s.id)}>{s.label}</button>
-          {/each}
-        </span>
-      </span>
+      <Choice label="Show" before="Show" options={SHOWS} value={show} onchoose={(id) => (show = id)}
+        disabled={!windows.length} hint="Choose what each window draws" />
     </div>
   </div>
 

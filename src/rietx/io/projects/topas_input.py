@@ -1204,7 +1204,8 @@ def from_structure_refined(structure, *, free: Any = None, scale: str | None = N
     for ip, phase in enumerate(structure.phases):
         if '"' in phase.name or "\n" in phase.name or "\r" in phase.name:
             raise ValueError(f"phase name {phase.name!r} cannot be written to a TOPAS "
-                             f"`.inp`: it carries a double quote or a line break")
+                             f"`.inp`: it carries a double quote or a line break. "
+                             f"Set phase.name to a name without it")
         refuse_operation_list(phase, "a TOPAS `.inp`")
         refuse_distortion_modes(phase, "a TOPAS `.inp`")
         refuse_parent_cell(phase, "a TOPAS `.inp`")

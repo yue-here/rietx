@@ -627,6 +627,7 @@ class _TwoPeaks:
     """
 
     n_group = 2
+    whole = True
     target = np.array([1.0, 2.0, 0.0, 0.0])
 
     def __init__(self, faint: float):
@@ -635,7 +636,7 @@ class _TwoPeaks:
     def omega(self, width):
         return width            # all that :meth:`residual` reads of it
 
-    def slope(self, width, omega):
+    def slope(self, width, omega, amp=None):
         return np.zeros((2, 4))
 
     def residual(self, omega, amp):

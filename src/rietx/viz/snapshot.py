@@ -52,7 +52,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ..crystallography.symmetry import reflection_label_row
+from ..crystallography.symmetry import _sorted_with_ties, reflection_label_row
 from ..runs import _replace
 from .compare import decimation_index
 
@@ -160,8 +160,8 @@ def stage_ticks(model, values: dict, *, names: Sequence[str] = (),
         # module was written to stop paying
         keep = np.isfinite(pos)
         pos, hkl = pos[keep], hkl[keep]
-        order = np.argsort(pos, kind="stable")
-        pos, hkl = pos[order], hkl[order]
+        pos, order = _sorted_with_ties(pos)   # as the result's own rows are ordered
+        hkl = hkl[order]
         n_total = int(pos.size)
         if n_total > max_per_phase:
             # evenly through the sorted list, so the cap thins the pattern

@@ -5,15 +5,15 @@ This page gives the instrument files rietx reads and writes: its own JSON instru
 A constant-wavelength reader on this page returns an `Instrument` whose calibration terms are fixed (`vary=False`): the zero shift, the peak widths, the axial divergence and the line weights.
 The specimen displacement and transparency, the wavelength and the background are left to the plan (`vary=None`).
 The TOPAS profile fixes only what it reads, the five profile terms, and leaves the rest of the instrument you pass as it was.
-The FullProf profile fixes every term it reads, the wavelength included.
+The FullProf profile and the GSAS-II project fix every term they read, the wavelength included.
 An instrument-parameter file is a calibration refined against a standard, so it is data rather than a starting guess.
 Freeing the zero shift or a bank's DIFC beside a free cell reopens the correlation the calibration was made to remove.
 [The instrument](instrument.md) gives the fields each reader fills.
 [How to calibrate an instrument on a standard and reuse it](../guides/calibrate.md) gives the procedure the profile file serves.
 
 Each reader and writer takes `diagnostics=`, the TOPAS profile (`topas.to_instrument`) included: where it raises a W between 0 and 1e-8 to the Γ_G² floor, or widens the min/max box of the instrument you pass to take a value, it says so as [`TOPAS_PROFILE_ADJUSTED`](diagnostics-projects.md#topas_profile_adjusted).
-The FullProf profile (`fullprof.to_instrument`) reports the same two changes as [`FULLPROF_PROFILE_ADJUSTED`](diagnostics-projects.md#fullprof_profile_adjusted).
-Both codes also name a width that goes negative outside the range the file fits.
+The FullProf profile (`fullprof.to_instrument`) reports the same two changes as [`FULLPROF_PROFILE_ADJUSTED`](diagnostics-projects.md#fullprof_profile_adjusted), and the GSAS-II project (`gsas2.to_instrument`) a moved bound as [`GSAS2_GPX_PROFILE_ADJUSTED`](diagnostics-gsas.md#gsas2_gpx_profile_adjusted).
+All three codes also name a width that goes negative outside the range the file fits.
 A `.prm`, an `.instprm` and a saved profile state no such range.
 They are read where the Gaussian variance goes negative at some angle, with no note.
 A fit whose pattern reaches that angle reports [`RESOLUTION_NOT_POSITIVE`](diagnostics-refinement.md#resolution_not_positive).
@@ -237,6 +237,15 @@ The reader dispatches on the file's `Type` line.
 
 `SH/L` is GSAS-II's combined (S+H)/L.
 An even split is the only reading one number admits, and [`GSAS2_INSTPRM_CONVENTION_ASSUMED`](diagnostics-files.md#gsas2_instprm_convention_assumed) reports it.
+GSAS-II refines `SH/L` without a bound and draws any value below 0.002 as 0.002, so a negative one is read as 0.002.
+
+On broad peaks the two programs draw one `SH/L` differently.
+GSAS-II sums the axial integral over a number of points that falls as the Lorentzian width grows (`psvfcjo.for`).
+Where that width in degrees exceeds the peak's axial spread, one point is left, and the peak moves 2.5 times as far as the integral moves it.
+rietx evaluates the integral, so it needs an `SH/L` 1.59 times larger to draw GSAS-II's peak.
+Five public laboratory projects with `SH/L` at 0.025 needed 1.56 to 1.6 times that value.
+Refine `axial_sl` and `axial_hl` together before you compare a fit with GSAS-II's.
+
 A file stating no `Diff-type` comes back with `geometry.kind` at `"unstated"`, as a `.prm` does, and a fit on it warns [`GEOMETRY_UNSTATED`](diagnostics-refinement.md#geometry_unstated).
 Set `geometry.kind` before you fit or write the instrument.
 GSAS-II picks one instead: Bragg-Brentano for a doublet, Debye-Scherrer otherwise.
@@ -251,12 +260,12 @@ Refused by name as well:
 - an energy-dispersive or unknown `Type`;
 - a non-zero `Z`, because `ProfileTCHZ` has no constant Lorentzian term; `Z` is zero in all 95 constant-wavelength histograms of GSAS-II's tutorial corpus;
 - a non-zero `Azimuth`, which changes what `Polariz.` means;
-- a negative `W`, `X` or `Y`, because those widths are bounded at zero here; GSAS-II bounds none of its width coefficients, and two of the four constant-wavelength files in that corpus converged to a negative `X`;
+- a negative `W` or `X`, because those widths are bounded at zero here, and a negative `Y` whose Lorentzian width goes below zero before 180°; GSAS-II bounds none of its width coefficients, and two of the four constant-wavelength files in that corpus converged to a negative `X`;
 - a `PNC` bank stating the `Lam1`/`Lam2` pair, and a `Lam2` with no `I(L2)/I(L1)`;
 - a file stating neither `Lam` nor `Lam1`;
 - a `Diff-type` other than the two GSAS-II names.
 
-A negative `U` or `V` is read, since those coefficients may be negative.
+A negative `U`, `V` or other `Y` is read, since those coefficients may be negative.
 [`GSAS2_INSTPRM_VALUE_DEFAULTED`](diagnostics-files.md#gsas2_instprm_value_defaulted) names a declared item the file omits, except `Z` and `Azimuth`, which reach no parameter here.
 Such an item comes back at this package's default.
 [`GSAS2_INSTPRM_FIELD_NOT_READ`](diagnostics-files.md#gsas2_instprm_field_not_read) names items the `Instrument` has no place for, such as `Bank`.
@@ -288,7 +297,7 @@ The structure half of what GSAS-II imports is a phase CIF from `write_gsas2_phas
 ## A TOPAS TCHZ profile
 
 A TOPAS input often states its instrument profile as one `TCHZ_Peak_Type(…)` call: six (name, value) pairs.
-`rietx.io.projects.topas.to_instrument` reads that call from a parsed `.inp` into an `Instrument`, together with the secondary radius.
+`rietx.io.projects.topas.to_instrument` reads that call from a parsed `.inp` into an `Instrument`, together with the secondary radius and the source.
 
 ```python
 import tempfile
@@ -300,6 +309,10 @@ from rietx.io.projects import topas
 path = Path(tempfile.mkdtemp()) / "lab.inp"
 path.write_text("""xdd "lab.xy" xye_format
   Rp 217.5 Rs 240
+  lam ymin_on_ymax 0.001
+    la 0.66 lo 1.540596 lh 0.5
+    la 0.33 lo 1.544493 lh 0.5
+  LP_Factor(26.4)
 str
   phase_name "LaB6"
   space_group "P m -3 m"
@@ -312,15 +325,35 @@ model = topas.read_topas_inp(path)
 instrument = topas.to_instrument(model, rx.Instrument.bragg_brentano(radiation="CuKa"))
 print({name: round(getattr(instrument.profile, name).value, 6) for name in "uvwxy"})
 print(instrument.geometry.goniometer_radius_mm)
+print([(line.wavelength.value, line.weight.value) for line in instrument.source.lines])
+print(round(instrument.source.polarization.value, 4))
 ```
 
 ```text
 {'u': 0.005, 'v': -0.002, 'w': 0.004, 'x': 0.02, 'y': 0.008}
 240.0
+[(1.540596, 1.0), (1.544493, 0.5)]
+0.5548
 ```
 
-The instrument you pass supplies the source and the geometry kind; the file supplies U, V, W, X and Y, and the radius where it states one.
-The five profile parameters come back with `vary=False`.
+The instrument you pass supplies the geometry kind and whatever the file does not state.
+The file supplies U, V, W, X and Y, and the radius, the emission lines and the polarisation where it states them.
+These parameters come back with `vary=False`.
+
+The lines are the file's `la` and `lo` values.
+The one marked `lo_ref`, or else the one with the largest `la`, comes first with weight 1, and each other line has its `la` over that one's.
+An X-ray file's `LP_Factor(c)` sets the polarisation, K = 1/(1 + cos² c).
+The lines of the instrument you pass stay in five cases, so pass an instrument of the right radiation:
+
+- the file names its tube with a macro such as `CuKa5(…)`, whose lines TOPAS keeps in its own library;
+- an `la` or `lo` does not read, or the largest `la` is zero;
+- the file's datasets state different lines and neither `dataset=` nor `phase=` chooses one;
+- the profile has `no_th_dependence`, where TOPAS reads `lo` as an angle;
+- one is X-ray and the other neutron, or a neutron file states several lines.
+
+A line's natural width (`lh`, `lg`) is left out, because an emission line has no width here.
+The peaks come out narrower than TOPAS's by that width.
+At 0.5 mÅ it is about 0.02° for Cu Kα at 60° 2θ.
 
 The six values are read by position, never by the names the file gives them.
 Those names are labels, and tutorial inputs call the fourth pair `pkx` in some files and `pkz` in others.
@@ -337,14 +370,18 @@ The Technical Reference prints the signature as `(u, uv, v, vv, w, wv, x, xv, y,
 Taken by position, that order does not reproduce what TOPAS computes, so it is not used here.
 In the reference's formula the tanθ Lorentzian term is X and the 1/cosθ one is Y, the opposite of this package's letters for the same physics.
 
-The secondary radius is the `Rs` keyword, or a `Radius(r)` call.
+The secondary radius is the `Rs` keyword, a `Radius(r)` call, or the second value of a `Radius(rp, rs)` call.
 It is the radius the reference divides a specimen displacement by, so it becomes `geometry.goniometer_radius_mm`.
-That reading is a hypothesis taken from the Technical Reference's text: both TOPAS runs behind the six values state `Rp` and `Rs` equal, so they cannot tell the two radii apart, and no run has measured it with `Rs` different from `Rp`.
+Both were measured in TOPAS 6 on a specimen displaced by 0.1 mm: the peak shifts gave 200 mm for `Radius(100, 200)` and for `Rp 100 Rs 200`, and 100 mm with the values exchanged ([issue #1650](https://github.com/yue-here/rietx/issues/1650)).
+A file that states no `Rs` leaves the instrument's own radius in place.
+Set it to your goniometer's: that TOPAS installation used 173 mm there, where the Technical Reference says 217.5.
 `radius_mm=` states the radius instead of reading it.
 
 A file with several datasets can state a profile and a radius for each, and an instrument describes one pattern.
 `dataset=` reads one dataset's, counting the file's `xdd` blocks from 0.
 `phase=` reads the call of that phase, or the dataset-level call of the dataset it sits in.
+The instrument then gives every phase that width, so name the narrowest phase.
+Put the difference of a broader one on that phase of the structure: value 6 in `lor_size`, value 5 in `lor_strain`.
 
 `to_instrument` refuses, naming the file:
 
@@ -355,7 +392,7 @@ A file with several datasets can state a profile and a radius for each, and an i
 - a negative X, which the profile also bounds at zero. What TOPAS does with a negative X has not been measured;
 - a Gaussian variance U·tan²θ + V·tanθ + W that turns negative inside the range the dataset fits, from its `start_X` to its `finish_X`, or anywhere below 2θ = 180° where it states neither (a coefficient that is zero to rounding does not count), for the reason given for W, the message giving the angle, and a Lorentzian width X/cosθ + Y·tanθ that does;
 - with neither `dataset=` nor `phase=`, a file where only some datasets or phases state the call, or only some datasets state a radius, since no dataset or phase of the file then states the instrument that would come back;
-- unless `radius_mm=` is passed: two different secondary radii, an `Rs` or a `Radius(…)` whose value does not resolve to a number, a radius that is not positive, or a `Radius(a, b)` with two different values, whose argument order has not been measured.
+- unless `radius_mm=` is passed: two different secondary radii, an `Rs` or a `Radius(…)` whose value does not resolve to a number, or a radius that is not positive.
 
 ## A FullProf profile
 
@@ -416,6 +453,11 @@ To measure a size, [calibrate the instrument on a standard](../guides/calibrate.
 [`FULLPROF_INSTRUMENT_TERM_NOT_REPRODUCED`](diagnostics-projects.md#fullprof_instrument_term_not_reproduced) names a term the instrument computes differently from the file.
 FullProf computes the axial asymmetry of `S_L` and `D_L` its own way, and only below its `AsyLim` angle.
 On FullProf's fluorapatite example (`S_L` 0.03, `D_L` 0.02) the two calculations differ by 3.6 % of the largest peak, and by more at wider slits.
+rietx has no form for the empirical asymmetry `Asy1` to `Asy4` (equation 3.29 of its manual).
+`to_instrument` leaves it out, and the warning says how far it moves the top of the file's own peaks at each end of the range the file fits.
+The file's `Zero` was refined beside that asymmetry, so refine the zero with the cell: `ref.set_vary("instrument.zero_shift", True)`.
+On the curve FullProf computes for its PbSO₄ example, the cell comes out 0.03 % too large with the zero held, and 0.005 % too small with it refined.
+Refining `axial_sl` and `axial_hl` too fits that curve better and moves the cell by 0.06 %, so refine them on a standard.
 Where the file's absorption `muR` and the `mu_r` of the instrument you pass differ, the difference is reported and yours is kept.
 
 A background given as points (`Nba` of 2 or more) comes back as a [`BackgroundManual`](background.md#manual-background) with straight lines between the points, as FullProf draws it.
@@ -437,13 +479,75 @@ For a polynomial or a Chebyshev series, the warning names the `BackgroundChebysh
 
 `dataset=` picks one pattern of a multi-pattern file, counted from 0.
 `phase=` names the phase whose widths to read.
+The instrument then gives every phase that width, so name the narrowest phase.
+Give each broader phase the difference as a width of its own, on that phase of the structure:
+
+| the broader phase's term, less the chosen phase's | goes on |
+|---|---|
+| Y | `lor_size` |
+| X | `lor_strain` |
+| W + `GauSiz` | `gauss_size` |
+| U − W | `gauss_strain` |
+
+A difference in V has no place on a phase, and none of the four goes below 0.
+A phase drawn with another phase's width takes the wrong scale.
+On a published four-phase pattern the main phase comes out at 71.7 % by weight with one width for all, and at 68.6 % with a width each; FullProf gives 67.9 %.
+
+## A GSAS-II project
+
+A GSAS-II `.gpx` holds the instrument parameters of each histogram beside the model.
+`rietx.io.projects.gsas2.to_instrument` reads those of one constant-wavelength histogram into an `Instrument`:
+
+<!-- api-doc: no-exec — reads my_project.gpx from the working directory; tests/test_projects_gsas2_instrument.py runs the same calls -->
+```python
+import rietx as rx
+from rietx.io.projects import gsas2
+
+model = rx.read_gsas2_gpx("my_project.gpx")
+notes = []
+instrument = gsas2.to_instrument(
+    model, rx.Instrument.bragg_brentano(radiation="CuKa"), diagnostics=notes)
+structure = gsas2.to_structure(model)
+```
+
+Pass a `bragg_brentano` instrument for GSAS-II's Bragg-Brentano and a `debye_scherrer` one for its Debye-Scherrer.
+A project with several histograms needs `dataset=`, counted from 0, and the refusal lists them.
+The file supplies the terms below, and each comes back with `vary=False`.
+
+| GSAS-II | rietx |
+|---|---|
+| `Lam`, or `Lam1`, `Lam2` and `I(L2)/I(L1)` | the wavelengths, and the weight of the second X-ray line |
+| `Polariz.` | `source.polarization`, X-ray only. A non-zero `Azimuth` is refused |
+| `Zero` | `zero_shift`, in degrees with the same sign |
+| `U`, `V`, `W`, `X`, `Y`, `SH/L` | the profile, by the [conversion of an `.instprm`](#gsas-ii-instprm) |
+| `Shift`, µm | `geometry.sample_displacement`, mm, times the ratio of your goniometer radius to the file's |
+| `SurfRoughA`, `SurfRoughB` | the `a` and `b` of [`RoughnessSuortti`](instrument.md) |
+| `Absorption` | `geometry.mu_r`, on a `debye_scherrer` geometry |
+
+GSAS-II keeps the sample's size and strain apart from the instrument's widths.
+`to_structure` puts them on the phase, so the structure and the instrument together have GSAS-II's widths.
+
+Seven published laboratory patterns were drawn from their projects this way, the lattice strain (`HStrain`) added to the cell by hand, and compared with the curves GSAS-II stored.
+The summed difference is 2 to 5 % of the curve.
+Most of it is the axial asymmetry, which GSAS-II draws up to 1.59 times larger on broad peaks: with both axial terms multiplied by 1.59 it is 0.5 to 1.8 %.
+
+[`GSAS2_GPX_INSTRUMENT_TERM_NOT_REPRODUCED`](diagnostics-gsas.md#gsas2_gpx_instrument_term_not_reproduced) names what is left out:
+
+- a capillary's `DisplaceX` and `DisplaceY`. GSAS-II's versions read them by factors 2 apart, and a project does not say which one wrote it. Refine `geometry.capillary_offset_across_beam` and `geometry.capillary_offset_along_beam` with the cell;
+- a `Transparency`, since no project with one was found to measure its unit on.
+
+The background stays the one you pass, because the file's coefficients depend on the points it fitted.
+
+A surface roughness with `SurfRoughA` above 1 makes the low angles stronger, where a rough surface makes them weaker.
+Two of the seven projects have it at 1000.
+It is read as the file states it, because the file's scale and B were fitted with it, and [`GSAS2_GPX_ROUGHNESS_UNPHYSICAL`](diagnostics-gsas.md#gsas2_gpx_roughness_unphysical) gives the factor.
+Refit without it before you quote B or a phase fraction.
 
 `to_instrument` refuses, naming the file and what to change:
 
 - phases whose widths differ, with no `phase=`;
 - a peak shape other than `Npr = 7`;
 - a size or strain model that adds width to some reflections;
-- `Asy1` to `Asy4` other than 0, because rietx has no form for that asymmetry;
 - an instrument of the other radiation, a neutron pattern with a second wavelength, or a refined wavelength that differs from `Lambda1`;
 - `SyCos` or `SySin` on a geometry other than `bragg_brentano`, or a positive `SySin`, which is a negative transparency;
 - an `Ilo` other than 0 or 3, because rietx does not compute those Lorentz-polarisation factors;

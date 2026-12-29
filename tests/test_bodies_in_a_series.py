@@ -32,6 +32,7 @@ from rietx.crystallography.bodies import (
     body_rotations,
     place_body_atoms,
 )
+from rietx.refine import Refinement
 from rietx.schemas.common import Parameter
 from rietx.schemas.results import RefinedParameter
 from rietx.schemas.sequential import (
@@ -65,6 +66,7 @@ from tests.test_rigid_body import (
     dibromoacetylene,
     linear_structure,
     synthesize,
+    two_body_structure,
 )
 
 AXIS = (0.3, 0.8, -0.5)            # the ramp axis of WP-1811's rerun
@@ -181,7 +183,7 @@ def test_the_turn_esd_matches_a_fresh_solve():
     carry, the commit's re-chart and the record reach the number a single fit
     gives.  Measured on darwin/arm64, 2026-12-22: the orientations 5.9e-5°
     apart (0.0017 of the turn's esd), the esds 3.6e-6 relative; the bars sit
-    6× and 280× outside, and Linux met them (pearl, the same day)."""
+    6× and 280× outside, and Linux met them the same day."""
     from rietx import Refinement
     from rietx.sequential import _body_orientations, _turn_esd
 
@@ -767,3 +769,68 @@ def test_an_element_compares_the_atoms_a_hook_leaves(change):
     assert len(gaps) == 2, walked
     for g in gaps:
         assert g.gap > 170.0 and g.element == (1.0, 0.0, 0.0, 0.0), walked
+
+
+def test_a_series_from_a_fit_starts_the_body_where_the_fit_left_it():
+    """The model declared 2° off, fitted on pattern 0, then a series from the
+    ``Refinement`` (WP-2430).  A plan that refines no rotation shows the start:
+    every row holds the fit's orientation.  That fit measured it and this
+    series did not, so there is no turn.  A series over the later patterns
+    measures its turns from its own first one, not from the fit."""
+    truths, patterns, start = _ramp(3.0, Q_TRUE)
+    ref = Refinement(start, INS, history=False)
+    ref.fit(patterns[0], plan=PLAN, telemetry=False)
+    left = ref.structure.phases[0].rigid_bodies[0].orientation
+    assert _angle_deg(left, truths[0]) < 0.2 < _angle_deg(
+        start.phases[0].rigid_bodies[0].orientation, truths[0])
+
+    scale = RefinementPlan(stages=[Stage("scale", ["phases.*.scale"])])
+    for e in SequentialRefinement(ref).fit(patterns, plan=scale).entries:
+        row = e.body()
+        assert _angle_deg(row.quaternion, left) < 1e-9
+        assert (row.reference, row.turn) == (None, None)
+
+    rows = [e.body() for e in SequentialRefinement(ref).fit(patterns[1:], plan=PLAN).entries]
+    assert [r.reference for r in rows] == [0, 0] and rows[0].turn == 0.0
+    assert abs(rows[1].turn - 3.0) < 3.0 * rows[1].turn_esd
+    assert ref.structure.phases[0].rigid_bodies[0].orientation == left
+
+
+@pytest.mark.parametrize("direction, held_last", [
+    ("forward", False), ("both", False), ("forward", True)])
+def test_a_rotation_tied_in_the_starting_fit_turns_in_the_series(direction, held_last):
+    """Two bodies turn together, the second's rotation tied to the first's on
+    the ``Refinement`` and nowhere in its models.  The plan frees the first
+    body's alone, so a series that lost the tie holds the second where the fit
+    left it, reads no turn and calls its rotation never refined.  With the
+    rotation held in the last stage there is no covariance, and the second
+    body's turn is read off what the tie follows."""
+    other = _turned(Q_TRUE, 70.0, (1, 0, 0))
+
+    def model(turn):
+        return two_body_structure(_turned(Q_TRUE, turn), _turned(other, turn))
+
+    patterns = [synthesize(model(3.0 * k), seed=21 + k) for k in range(3)]
+    bodies = "phases.0.rigid_bodies.{}.rotation.{}"
+    ref = Refinement(model(-1.0), INS, history=False)
+    for k in range(3):
+        ref.tie(bodies.format(1, k), bodies.format(0, k))
+    plan = RefinementPlan(stages=[Stage("bodies", [
+        *BODY_GLOBS[:3], bodies.format(0, "*")], max_iter=200)])
+    ref.fit(patterns[0], plan=plan, telemetry=False)
+    if held_last:
+        plan = RefinementPlan(stages=[*plan.stages, Stage(
+            "last", ["instrument.background.*"], turn_off=[bodies.format(0, "*")],
+            max_iter=200)])
+    result = SequentialRefinement(ref).fit(patterns, plan=plan, direction=direction)
+    chains = [result] + ([result.backward] if direction == "both" else [])
+    for chain in chains:
+        for e in chain.entries:
+            lead, follower = e.bodies
+            assert lead.reference == follower.reference == 0
+            assert follower.turn == pytest.approx(lead.turn, abs=1e-6)
+            if held_last:
+                assert follower.turn_esd is None
+                assert follower.turn == pytest.approx(3.0 * e.index, abs=0.2)
+            elif e.index:
+                assert abs(follower.turn - 3.0 * e.index) < 3.0 * follower.turn_esd

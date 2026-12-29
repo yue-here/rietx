@@ -24,7 +24,12 @@ from rietx.report import predict_then_verify
 from rietx.report.apply import stage_for
 from rietx.report.schemas import SuggestedAction
 from rietx.strategy.refit import _collapse
-from rietx.strategy.staged import PLAN_PRESETS, GuardFinding, GuardReport
+from rietx.strategy.staged import (
+    PLAN_PRESETS,
+    GuardFinding,
+    GuardReport,
+    _correlation_findings,
+)
 from tests.test_lab_instrument import _noisy_rutile_pair
 
 refine_mod = sys.modules["rietx.refine"]
@@ -298,7 +303,7 @@ def test_a_verify_trial_measures_the_stage_apply_runs(data):
     before = ref.run_stage(data, rx.Stage("scale", ["phases.*.scale"]),
                            telemetry=False).statistics.chi2
     action = SuggestedAction(kind="refine_axial_asymmetry", parameter_paths=[SL],
-                             rationale="", confidence=0.5)
+                             rationale="")
     trial = predict_then_verify(ref, data, action)
     assert _rows(ref)[1].tie is None
     applied = ref.run_stage(data, stage_for(action).to_stage(), telemetry=False)
@@ -451,9 +456,9 @@ def test_the_one_stage_refit_and_the_report_action_carry_it():
     assert _collapse(PLAN_PRESETS["instrument_calibrate"]()).stages[0].tie_axial_ratios == "auto"
     assert _collapse(PLAN_PRESETS["mccusker_default"]()).stages[0].tie_axial_ratios is False
     action = SuggestedAction(kind="refine_axial_asymmetry", parameter_paths=[SL],
-                             rationale="", confidence=0.5)
+                             rationale="")
     assert stage_for(action).tie_axial_ratios == "auto"
-    other = SuggestedAction(kind="refine_zero_shift", rationale="", confidence=0.5,
+    other = SuggestedAction(kind="refine_zero_shift", rationale="",
                             parameter_paths=["instrument.zero_shift"])
     assert stage_for(other).tie_axial_ratios is False
 
@@ -477,3 +482,21 @@ def test_the_flat_pair_is_told_to_tie_and_not_to_stage(paths, tie):
                 if d.code == "FLAT_DIRECTION").suggestion
     assert ("tie_equal" in said, "unequal values" in said) == (tie, tie)
     assert ("Fix one at an independently known value" in said) is not tie
+
+
+def test_a_larger_flat_group_still_says_to_tie_the_axial_pair():
+    """The tie names the two ratios alone, never the whole group (WP-1460)."""
+    _, flat = _correlation_findings(np.ones((3, 3)), [SL, "vars.q", HL], 0.98)
+    (d,) = _guard_diagnostics(GuardReport(flat_directions=flat))
+    assert len(d.where) == 3
+    assert f"tie_equal({[SL, HL]})" in d.suggestion
+    assert d.suggestion.startswith("Fix one at an independently known value")
+
+
+def test_a_joint_group_says_to_tie_each_patterns_axial_pair_in_order():
+    """One tie per pattern, in the group's order and never a set's (WP-1460)."""
+    pairs = [[f"pattern.{h}.{p}" for p in (SL, HL)] for h in range(3)]
+    paths = [p for pair in pairs for p in pair]
+    _, flat = _correlation_findings(np.ones((6, 6)), paths, 0.98)
+    (d,) = _guard_diagnostics(GuardReport(flat_directions=flat))
+    assert " and ".join(f"ref.tie_equal({pair})" for pair in pairs) in d.suggestion

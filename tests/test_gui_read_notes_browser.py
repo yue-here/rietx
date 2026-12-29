@@ -18,6 +18,7 @@ import re
 import pytest
 
 from rietx.gui import GuiSession
+from tests.test_gui_layout_browser import _keep_choosers
 from tests.test_gui_read_notes import RUTILE, WHOLE, ZIRCON, old_profile
 from tests.test_gui_server import _start, pattern_file  # noqa: F401 - a fixture
 from tests.test_project import _BARE
@@ -59,6 +60,7 @@ def window(browser, tmp_path):  # noqa: F811
     page = browser.new_page(viewport={"width": 1440, "height": 900})
     errors: list[str] = []
     page.on("pageerror", lambda e: errors.append(str(e)))
+    _keep_choosers(page)
     page.goto(httpd.link)
     page.locator(".start").wait_for()
     try:

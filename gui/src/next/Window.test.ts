@@ -82,6 +82,7 @@ vi.mock("../lib/stream", async (original) => ({
   follow: (_event: unknown, state: (s: any) => void) => ((frame = state), () => {}),
 }));
 
+import { GUARD } from "../test-guard";
 import Frame from "./Frame.svelte";
 
 let app: ReturnType<typeof mount> | null = null;
@@ -380,20 +381,20 @@ describe("what an agent is told of the screen (WP-2401)", () => {
   it("is the graph that is up, said once as it settles, and none while the graphs are hidden", async () => {
     await boot();
     expect(agentView).not.toHaveBeenCalled();
-    await vi.waitFor(() => expect(agentView).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(agentView).toHaveBeenCalledTimes(1), GUARD);
     expect(agentView).toHaveBeenLastCalledWith("/tmp/fap.rex", whole);
     button("Hide the graphs")!.click();
     flushSync();
     await vi.waitFor(() => expect(agentView).toHaveBeenLastCalledWith(
-      "/tmp/fap.rex", { ...whole, graph: null }));
+      "/tmp/fap.rex", { ...whole, graph: null }), GUARD);
     expect(agentView).toHaveBeenCalledTimes(2);
   });
 
   it("is said again on the return to this window, and withdrawn as the page closes", async () => {
     await boot();
-    await vi.waitFor(() => expect(agentView).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(agentView).toHaveBeenCalledTimes(1), GUARD);
     window.dispatchEvent(new Event("focus"));
-    await vi.waitFor(() => expect(agentView).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(agentView).toHaveBeenCalledTimes(2), GUARD);
     expect(agentView).toHaveBeenLastCalledWith("/tmp/fap.rex", whole);
     window.dispatchEvent(new Event("pagehide"));
     expect(agentView).toHaveBeenLastCalledWith("/tmp/fap.rex", null);
@@ -409,7 +410,7 @@ describe("what an agent is told of the screen (WP-2401)", () => {
       expect(agentView).not.toHaveBeenCalled();
       hidden.mockReturnValue(false);
       document.dispatchEvent(new Event("visibilitychange"));
-      await vi.waitFor(() => expect(agentView).toHaveBeenCalledTimes(1));
+      await vi.waitFor(() => expect(agentView).toHaveBeenCalledTimes(1), GUARD);
       expect(agentView).toHaveBeenLastCalledWith("/tmp/fap.rex", { ...whole, graph: null });
     } finally {
       hidden.mockRestore();
@@ -423,18 +424,18 @@ describe("what an agent is told of the screen (WP-2401)", () => {
   it("is said on the status bar as the server answers it, while an agent is attached", async () => {
     agentView.mockResolvedValue(seen);
     await boot();
-    await vi.waitFor(() => expect(agentView).toHaveBeenCalled());
+    await vi.waitFor(() => expect(agentView).toHaveBeenCalled(), GUARD);
     await tick();
     expect(line()).toBe("");
     unmount(app!);
     attached = true;
     await boot();
-    await vi.waitFor(() => expect(line()).toBe("Agent sees: 24.0–31.0° 2θ"));
+    await vi.waitFor(() => expect(line()).toBe("Agent sees: 24.0–31.0° 2θ"), GUARD);
     // the page sends the view with the ×, and says what the server then hands out
     agentView.mockResolvedValue({ ...seen, two_theta: null, withheld: ["two_theta"] });
     button("Withhold from the agent")!.click();
     expect(agentView).toHaveBeenLastCalledWith("/tmp/fap.rex", whole, true);
-    await vi.waitFor(() => expect(line()).toBe("Agent sees: Pattern graph, range withheld"));
+    await vi.waitFor(() => expect(line()).toBe("Agent sees: Pattern graph, range withheld"), GUARD);
     expect(button("Withhold from the agent")).toBeUndefined();
   });
 
@@ -442,7 +443,7 @@ describe("what an agent is told of the screen (WP-2401)", () => {
     attached = true;
     agentView.mockResolvedValue(seen);
     await boot();
-    await vi.waitFor(() => expect(line()).not.toBe(""));
+    await vi.waitFor(() => expect(line()).not.toBe(""), GUARD);
     document.querySelector<HTMLButtonElement>("footer .sees .words")!.click();
     flushSync();
     expect(box().checked).toBe(true);
@@ -456,7 +457,7 @@ describe("what an agent is told of the screen (WP-2401)", () => {
     expect(agentView).toHaveBeenCalledTimes(sent);
     box().click();
     flushSync();
-    await vi.waitFor(() => expect(line()).toBe("Agent sees: 24.0–31.0° 2θ"));
+    await vi.waitFor(() => expect(line()).toBe("Agent sees: 24.0–31.0° 2θ"), GUARD);
   });
 
   it("stays on where the server did not take the choice", async () => {
@@ -465,7 +466,7 @@ describe("what an agent is told of the screen (WP-2401)", () => {
     button("Settings")!.click();
     flushSync();
     box().click();
-    await vi.waitFor(() => expect(box().checked).toBe(true));
+    await vi.waitFor(() => expect(box().checked).toBe(true), GUARD);
   });
 
   it("is never sent by a window opened with it off", async () => {

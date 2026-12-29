@@ -20,6 +20,7 @@ Read the orientation from `SeriesEntry.bodies`, which holds one `BodyOrientation
 | `BodyOrientation.path`, `BodyOrientation.name` | which body |
 
 Compare orientations by `turn` or the dot product of two `quaternion` records, never by component: q and −q are one.
+A series started from a `Refinement` starts each body where that fit left it, with its ties and settings; the turn is still measured from the series' own reference pattern.
 A jump of 180°, 120°, 90° or 60° in a symmetric body may be the same body relabelled.
 `SeriesResult.body_trajectory` is the turn against `x`, and `plot_trajectory` takes its path; `SeriesResult.body_names` lists the bodies.
 
