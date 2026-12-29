@@ -1,0 +1,206 @@
+"""The axes hold every fit drawn over the last one (WP-2434).
+
+The maintainer, 2026-12-28: "Compare mode should scale to both patterns—currently
+both pattern and residual are cut off sometimes".  Each test compares a step whose
+scale is 1.6 times the last fit's, so its peaks and its residual stood outside both
+axes before.  What is measured is the ink: each stroke in the compared fit's colour,
+against the plot area it is clipped to.
+
+Skips without playwright, as every browser file does, so CI never runs it.
+"""
+
+from __future__ import annotations
+
+import threading
+
+import pytest
+
+from rietx.gui import attach
+from rietx.schemas.plan import PlanSpec, StageSpec
+
+pytest.importorskip("playwright")
+
+from playwright.sync_api import expect  # noqa: E402
+
+from tests.test_gui_agent_browser import _fit_on_screen, _tab, window  # noqa: E402, F401
+from tests.test_gui_agent_modes import fitted  # noqa: E402, F401
+from tests.test_gui_history_browser import _view  # noqa: E402
+from tests.test_gui_layout_browser import _drag, _frames, _until, browser  # noqa: E402, F401
+
+pytestmark = pytest.mark.xdist_group("gui-agent")
+SCALE = "phases.0.scale"
+
+#: Records each stroke in the compared fit's ink with the area it is clipped to,
+#: and each canvas's tick labels at its last draw, which say what its axes cover.
+RECORD = """() => {
+  const P = CanvasRenderingContext2D.prototype;
+  const pen = document.createElement('canvas').getContext('2d');
+  pen.strokeStyle = getComputedStyle(document.body).getPropertyValue('--plot-compare').trim();
+  const ink = pen.strokeStyle;
+  const wrap = (name, f) => { const was = P[name];
+    P[name] = function (...a) { f(this, a); return was.apply(this, a); }; };
+  window.__over = []; window.__labels = [];
+  const pane = (c) => [...document.querySelectorAll('section.graphs canvas')].indexOf(c.canvas);
+  wrap('rect', (c, a) => { c.__box = a; });
+  wrap('beginPath', (c) => { c.__ys = []; });
+  for (const n of ['moveTo', 'lineTo']) wrap(n, (c, a) => { (c.__ys ??= []).push(a[1]); });
+  wrap('stroke', (c) => { if (c.strokeStyle === ink && c.__ys?.length && c.__box)
+    window.__over.push({pane: pane(c), top: c.__box[1], bottom: c.__box[1] + c.__box[3],
+                        high: Math.min(...c.__ys), low: Math.max(...c.__ys)}); });
+  wrap('clearRect', (c) => { window.__labels = window.__labels.filter((l) => l[0] !== pane(c)); });
+  wrap('fillText', (c, a) => window.__labels.push([pane(c), a[0]]));
+}"""
+
+
+def _taller(session, page) -> str:
+    """A last fit on screen, and the node of a step 1.6 times as tall."""
+    ref = session.project.refinement
+    was = next(row.value for row in ref.parameters() if row.path == SCALE)
+    ref.set_values({SCALE: 1.6 * was})
+    node = session.project.history.head
+    ref.set_values({SCALE: was})
+    _fit_on_screen(session, page)
+    page.evaluate(RECORD)
+    return node
+
+
+def _forget(page) -> None:
+    page.evaluate("() => { __over.length = __labels.length = 0; }")
+
+
+def _compare(page, node: str, on: bool = True) -> None:
+    _tab(page)
+    _view(page, "Table")
+    button = page.locator(f'tr[data-node="{node}"]').get_by_role("button", name="Compare", exact=True)
+    _forget(page)
+    button.click()
+    expect(button).to_have_attribute("aria-pressed", str(on).lower())
+    _frames(page, 5)
+
+
+def _graph(page, name: str) -> None:
+    page.locator("section.graphs .tabs").get_by_role("tab", name=name, exact=True).click()
+
+
+def _held(page, areas: int) -> None:
+    """The other fit is in ``areas`` plot areas, and whole in each at its last stroke."""
+    def last() -> list[dict]:
+        return list({(s["pane"], s["top"]): s for s in page.evaluate("__over")}.values())
+    _until(page, lambda: len(last()) >= areas, f"the other fit is in {areas} plot areas")
+    _frames(page, 3)
+    cut = [s for s in last() if s["high"] < s["top"] - 0.5 or s["low"] > s["bottom"] + 0.5]
+    assert not cut, cut
+
+
+def _labels(page, *panes: int) -> list[list[str]]:
+    """What those panes' axes read, drawn since the last `_forget`."""
+    got = [page.evaluate("p => [...new Set(__labels.filter((l) => l[0] === p).map((l) => l[1]))]", p)
+           for p in panes]
+    assert all(got), got
+    return got
+
+
+def _picture(page) -> bytes:
+    """The main pane, with no pointer over it."""
+    page.mouse.move(2, 2)
+    _frames(page, 5)
+    return page.locator("section.graphs .u-over").first.screenshot()
+
+
+def test_the_pattern_graph_holds_the_compared_fit_and_its_residual(window):  # noqa: F811
+    session, _, page = window
+    node = _taller(session, page)
+    _tab(page)
+    _view(page, "Table")
+    before = _picture(page)
+    _compare(page, node)
+    _held(page, 2)
+    # its key takes it off the graph, and the axes go back with it
+    key = page.locator(".legend button", has_text=node)
+    _forget(page)
+    key.click()
+    _frames(page, 3)
+    alone = _labels(page, 0, 1)
+    _forget(page)
+    key.click()
+    _frames(page, 3)
+    assert _labels(page, 0, 1) != alone
+    _held(page, 2)
+    _compare(page, node, on=False)
+    assert _labels(page, 0, 1) == alone
+    assert _picture(page) == before
+
+
+def test_a_range_the_person_zoomed_is_kept(window):  # noqa: F811
+    session, _, page = window
+    node = _taller(session, page)
+    over = page.locator("section.graphs .u-over").first.bounding_box()
+    page.mouse.move(over["x"] + 0.3 * over["width"], over["y"] + 0.4 * over["height"])
+    page.mouse.down()
+    _forget(page)
+    page.mouse.move(over["x"] + 0.5 * over["width"], over["y"] + 0.8 * over["height"], steps=8)
+    page.mouse.up()
+    _frames(page, 5)
+    # the intensity a person zoomed to, and the 2θ at the foot
+    zoomed = _labels(page, 0, 2)
+    _compare(page, node)
+    assert _labels(page, 0, 2) == zoomed
+    _compare(page, node, on=False)
+    assert _labels(page, 0, 2) == zoomed
+
+
+def test_the_peaks_graph_holds_the_compared_fit_and_its_residual(window):  # noqa: F811
+    session, _, page = window
+    node = _taller(session, page)
+    _graph(page, "Peaks")
+    page.wait_for_selector(".peaksgraph figure")
+    _compare(page, node)
+    _held(page, 2 * page.locator(".peaksgraph figure").count())
+
+
+@pytest.mark.parametrize("compare", [False, True])
+def test_a_preview_moves_neither_axis(window, compare):  # noqa: F811
+    session, _, page = window
+    node = _taller(session, page)
+    _compare(page, node)
+    if not compare:
+        _compare(page, node, on=False)
+    was = _labels(page, 0, 1)
+    page.locator("section.model").get_by_role("tab", name="Interactive", exact=True).click()
+    slider = page.locator("section.model .interactive .slider").filter(
+        has=page.locator(f'button.pname[data-pop="{SCALE}"]'))
+    _forget(page)
+    _drag(page, slider.locator("input[type=range]"), 0.5, 0.9)
+    expect(page.locator("section.graphs .gtitle").first).to_contain_text("Preview")
+    _frames(page, 5)
+    assert _labels(page, 0, 1) == was
+
+
+def test_a_running_fit_is_held_on_both_graphs(window, monkeypatch):  # noqa: F811
+    monkeypatch.setenv("RIETX_TELEMETRY", "1")
+    session, state, page = window
+    node = _taller(session, page)
+    _tab(page)
+    copy = attach(state_dir=state).copy_project()
+    # it starts from the taller step, and frees nothing that brings it down
+    copy.refinement.checkout(node)
+    plan = PlanSpec(stages=[StageSpec(name="zero", turn_on=["instrument.zero_shift"])])
+    done = threading.Event()
+
+    def work():
+        while not done.is_set():  # one fit is over before both graphs are read
+            copy.refinement.set_values({"instrument.zero_shift": 0.05})
+            copy.fit(plan=plan)
+
+    fit = threading.Thread(target=work)
+    fit.start()
+    try:
+        expect(page.locator(".legend")).to_contain_text("Agent's fit", timeout=60000)
+        _held(page, 2)
+        _forget(page)
+        _graph(page, "Peaks")
+        page.wait_for_selector(".peaksgraph figure")
+        _held(page, 2 * page.locator(".peaksgraph figure").count())
+    finally:
+        done.set()
+        fit.join(120)
