@@ -10,7 +10,6 @@ moves an input by about 1e-14 and asks for the same words.
 
 from __future__ import annotations
 
-import functools
 from types import SimpleNamespace
 
 import numpy as np
@@ -34,8 +33,7 @@ from rietx.optimize.statistics import (
     structure_r_factors,
 )
 from rietx.params.vector import ParameterTable
-from rietx.refine import _tick_rows
-from rietx.report.background import assess_background
+from rietx.refine import _exchangeability_lines, _tick_rows
 from rietx.report.fit_range import _Reflection, describe_outside
 from rietx.report.layer0 import _nearest, _nearest_reflection
 from rietx.report.localisation import _position_groups
@@ -45,17 +43,10 @@ from rietx.schemas.results import FitRange, OutsideSpan
 from rietx.sequential import _largest_first
 from rietx.strategy.suggest import Candidate, _by_gain, build_suggestion
 from rietx.viz.snapshot import stage_ticks
-from tests.test_refine_synthetic import perturbed_models, synthesize
 from tests.test_schemas import make_lab6
 
 A = 4.15689
 CELLS = [A * (1.0 + k * 1e-14) for k in range(-12, 13)]
-
-
-@functools.cache
-def _fitted():
-    structure, ins = perturbed_models()
-    return rx.Refinement(structure, ins).fit(synthesize(), plan="mccusker_default")
 
 
 def _compiled(a: float, *, intensity=None):
@@ -311,18 +302,16 @@ def test_a_series_lists_equal_steps_in_path_order():
     assert listed == {("cell.a", "C0.x", "C1.x", "C2.x", "zero", "y")}
 
 
-def test_the_most_absorbed_parameter_is_the_first_of_two_twins():
-    """Two oxygens on like sites give the background one share of each B."""
-    named = set()
-    for e in np.random.default_rng(5).normal(scale=1e-10, size=25):
-        share = {"phases.0.scale": 0.1, "phases.0.atoms.O1_1.biso": 0.4,
-                 "phases.0.atoms.O1_2.biso": 0.4 * (1.0 + e)}
-        result = _fitted().model_copy(deep=True)
-        result.identifiability.background_absorption = share
-        found = assess_background(result, [])
-        assert found.worst_absorption == share[found.worst_absorption_path]
-        named.add(found.worst_absorption_path)
-    assert named == {"phases.0.atoms.O1_1.biso"}
+def test_the_summary_lists_equal_exchanges_in_table_order():
+    """Two atoms on like sites are given back by the free set alike."""
+    shown = set()
+    for e in np.random.default_rng(5).normal(scale=1e-10, size=(25, 6)):
+        rows = [SimpleNamespace(held=f"B{k}.biso", r2=0.4 * (1.0 + x), partners={})
+                for k, x in enumerate(e)]
+        shown.add(tuple(_exchangeability_lines(SimpleNamespace(
+            identifiability=SimpleNamespace(exchangeability=rows)))))
+    [lines] = shown
+    assert [line.split()[0] for line in lines[1:]] == [f"B{k}.biso" for k in range(5)]
 
 
 def test_a_reflection_the_atoms_cancel_in_is_not_counted_by_its_rounding():
