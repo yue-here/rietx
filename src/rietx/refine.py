@@ -5547,7 +5547,7 @@ class Refinement:
                 self._renumber_registers(
                     lambda p: renumber_entry(p, entries),
                     "a list entry (a manual background point, an extra "
-                    "component, a peak equation or an emission line)",
+                    "component, a peak equation, an emission line or a rigid body)",
                     stacklevel=3, followed=ties_followed)
             self._declare_variables(table)
             applied = self._apply_ties(table)

@@ -822,19 +822,21 @@ class EntryMoves(dict):
         self.unsure: set[str] = set()
 
 
-def body_moves(old: Structure, new: Structure) -> dict[str, str | None]:
+def body_moves(old: Structure, new: Structure, *,
+               unsure: set[str] | None = None) -> dict[str, str | None]:
     """``{old path: new path, or None}`` for each rigid body whose place changes.
 
     A body has a name, and its dot-path (``phases.i.rigid_bodies.b``) names it by
     place, so it is matched as :func:`body_partners` matches it.  The keys are
     in the *new* structure's phase numbering: read a path through
     :func:`renumber_path` first, then through :func:`renumber_entry`.
+    ``unsure`` is :func:`item_moves`'.
     """
     out: dict[str, str | None] = {}
     for io, i in _phase_pairs(coordinate_snapshot(old), coordinate_snapshot(new)):
         out.update(item_moves([b.name for b in old.phases[io].rigid_bodies],
                               [b.name for b in new.phases[i].rigid_bodies],
-                              f"phases.{i}.rigid_bodies.{{}}".format))
+                              f"phases.{i}.rigid_bodies.{{}}".format, unsure=unsure))
     return out
 
 
@@ -851,6 +853,7 @@ def entry_moves(old_structure: Structure, new_structure: Structure,
       what a fit moves;
     - a peak equation, the instrument's or a phase's, by its target, since
       each list holds one equation per target;
+    - a rigid body by its name (:func:`body_moves`);
     - an extra component by its whole content, since it has no field a fit
       leaves alone (its ``label`` is a free tag, not a name), and an entry
       the edit did not touch comes back as it was served;
@@ -880,6 +883,7 @@ def entry_moves(old_structure: Structure, new_structure: Structure,
             carry(targets(old_structure.phases[io].peak_equations),
                   targets(new_structure.phases[i].peak_equations),
                   f"phases.{i}.peak_equations.{{}}")
+        out.update(body_moves(old_structure, new_structure, unsure=out.unsure))
     if new_instrument is old_instrument:
         return out
     ob, nb = old_instrument.background, new_instrument.background

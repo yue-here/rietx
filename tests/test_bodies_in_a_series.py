@@ -905,3 +905,40 @@ def test_a_body_turns_on_after_another_leaves():
         # the wrong turn had an esd of 5°, so the esd has a bar of its own
         assert row.turn_esd < 0.2, (e.index, row.turn, row.turn_esd)
         assert abs(row.turn - 12.0 * e.index) < 3.0 * row.turn_esd, (e.index, row.turn)
+
+
+@pytest.mark.parametrize("change", ["one left", "reordered"])
+def test_a_tie_from_the_starting_fit_follows_its_bodies(change):
+    """The starting fit ties C's rotation to B's.  The hook removes A, ahead of
+    both, or reverses the list: C still turns with B.  Read by place, the tie
+    named two other bodies or none."""
+    other, third = _turned(Q_TRUE, 70.0, (1, 0, 0)), _turned(Q_TRUE, 40.0, (0, 1, 0))
+
+    def model(turn):
+        s = two_body_structure(third, _turned(Q_TRUE, turn), oa=(0.15, 0.75, 0.8),
+                               ob=(0.31, 0.42, 0.27))
+        s.phases[0] = add_body(
+            s.phases[0], "C", [f"E{i}" for i in range(6)] + ["Bz"], ["C"] * 6 + ["Br"],
+            c6br(), (0.71, 0.12, 0.63), orientation=_turned(other, turn), biso=2.0)
+        return s
+
+    def edited(structure):
+        if change == "one left":
+            return _without(structure, "A")
+        out = structure.model_copy(deep=True)
+        out.phases[0].rigid_bodies = out.phases[0].rigid_bodies[::-1]
+        return out
+
+    def hook(index, data, structure, instrument):
+        structure.phases = edited(structure).phases
+
+    ref = Refinement(model(0.0), INS, history=False)
+    for k in range(3):
+        ref.tie(f"phases.0.rigid_bodies.2.rotation.{k}", f"phases.0.rigid_bodies.1.rotation.{k}")
+    patterns = [synthesize(edited(model(3.0 * k)), seed=41 + k) for k in range(2)]
+    seq = SequentialRefinement(ref)
+    entry = seq.fit(patterns, plan=PLAN, prepare=hook).entries[1]
+    b, c = entry.body("B"), entry.body("C")
+    assert abs(b.turn - 3.0) < 3.0 * b.turn_esd
+    assert c.turn == pytest.approx(b.turn, abs=1e-6)
+    assert c.turn_esd == pytest.approx(b.turn_esd, rel=1e-6)

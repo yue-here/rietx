@@ -11,7 +11,7 @@ hold onto its neighbour, and a tie between two heights onto two other points,
 with nothing said (WP-2382's 2026-12-18 code review).  Atoms and phases carry
 their constraints through a renumbering by label and name (#1264); these
 lists carry no label, so a point is told by its 2θ and an extra component, a
-peak equation or an emission line by its content
+peak equation or an emission line by its content, and a rigid body by its name
 (``crystallography.twins.entry_moves``).  The candidate is built the way a
 caller builds one: a deep copy of the working model, changed.
 """
@@ -23,12 +23,14 @@ import warnings
 import pytest
 
 import rietx as rx
+from rietx.crystallography.bodies import add_body
 from rietx.schemas.common import Parameter
 from rietx.schemas.instrument import BackgroundManual, HumpComponent
 from rietx.schemas.peak_equation import PeakEquation
 from tests.test_schemas import make_lab6
 
 H = "instrument.background.h{}"
+BODY = "phases.0.rigid_bodies.{}"
 DROPPED = "this model no longer has and were dropped"
 
 
@@ -261,3 +263,48 @@ def test_a_line_inserted_ahead_of_a_held_secondary_carries_its_hold():
     assert not _edit(ref, instrument=ins)
     assert "instrument.source.lines.2.weight" in _fixed(ref, "instrument.source.lines")
     assert "instrument.source.lines.1.weight" not in _fixed(ref)
+
+
+def _three_bodies():
+    """A ``Refinement`` on bodies A, B and C of one phase, C's turn tied to B's."""
+    phase = make_lab6().phases[0].model_copy(update={"space_group": "P 1"})
+    phase = rx.Phase.model_validate(phase.model_dump())
+    corner = [[0.0, 0.0, 0.0], [1.4, 0.0, 0.0], [0.0, 1.4, 0.0]]
+    for name, z in (("A", 0.1), ("B", 0.4), ("C", 0.7)):
+        phase = add_body(phase, name, [f"{name}{k}" for k in range(3)], ["C", "N", "O"],
+                         corner, (0.3, 0.3, z), orientation=(1.0, 0.0, 0.0, 0.0))
+    ref = rx.Refinement(rx.Structure(phases=[phase]),
+                        rx.Instrument.debye_scherrer(wavelength=0.7), history=False)
+    for k in range(3):
+        ref.tie(f"{BODY.format(2)}.rotation.{k}", f"{BODY.format(1)}.rotation.{k}")
+    return ref
+
+
+def _with_bodies(ref, *names):
+    """``ref``'s structure holding the bodies ``names`` in that order."""
+    dump = ref.structure.model_dump()
+    phase = dump["phases"][0]
+    bodies = {b["name"]: b for b in phase["rigid_bodies"]}
+    gone = {lab for n, b in bodies.items() if n not in names for lab in b["atoms"]}
+    phase["rigid_bodies"] = [bodies[n] for n in names]
+    phase["atoms"] = [a for a in phase["atoms"] if a["label"] not in gone]
+    return rx.Structure.model_validate(dump)
+
+
+@pytest.mark.parametrize("names, target, source", [
+    ("BC", 1, 0), ("CBA", 0, 1), ("ABC", 2, 1)])
+def test_a_tie_between_two_rigid_bodies_follows_their_names(names, target, source):
+    """A body is named by its place in a dot-path.  With A removed the tie of C
+    to B was dropped, naming no such parameter; with the list reversed it tied
+    A to B and nothing said so."""
+    ref = _three_bodies()
+    assert _edit(ref, structure=_with_bodies(ref, *names)) == []
+    assert {p: [q for q, _ in t.terms] for p, t in ref._ties.items()} == {
+        f"{BODY.format(target)}.rotation.{k}": [f"{BODY.format(source)}.rotation.{k}"]
+        for k in range(3)}
+
+
+def test_a_tie_on_a_removed_rigid_body_goes_with_it_and_is_named():
+    ref = _three_bodies()
+    said = _edit(ref, structure=_with_bodies(ref, "A", "C"))
+    assert len(said) == 1 and BODY.format(1) in said[0] and not ref._ties

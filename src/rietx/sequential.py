@@ -2205,8 +2205,9 @@ def _constraints_of(ref: Refinement) -> Callable[[int, Refinement], None] | None
     ``ref`` stores already holds what a tie onto its displacement adds, and
     ``_apply_ties`` rebases the anchor on that, as a checkout does.  Their
     paths are ``ref``'s, so they are read onto the fit's own numbering first
-    (``Refinement._carry_twin_moves``): a ``prepare`` that adds a phase ahead
-    of a tied one would otherwise tie the wrong pair.
+    (``Refinement._carry_twin_moves``, then ``body_moves``): a ``prepare`` that
+    adds a phase or a rigid body ahead of a tied one would otherwise tie the
+    wrong pair.
     """
     # the site counts of a reopened project are looked up with its pattern
     ref._settle_split(None if ref._project is None else ref._project.data)
@@ -2227,6 +2228,8 @@ def _constraints_of(ref: Refinement) -> Callable[[int, Refinement], None] | None
         member._variables = {n: v.model_copy(deep=True) for n, v in variables.items()}
         member._ties = {p: t.model_copy(deep=True) for p, t in ties.items()}
         member._carry_twin_moves(moves, member._twin_findings)
+        if bodies := body_moves(told_on, member.structure):
+            member._renumber_registers(lambda p: renumber_entry(p, bodies), "a rigid body")
         if counts:
             if member._answer_split is None:    # a warm start brings its own
                 member._answer_split = {now: at for p, at in counts.items()
