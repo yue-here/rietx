@@ -3446,11 +3446,12 @@ ROWS: tuple[Row, ...] = (
                   "with the symmetric statement and report the file; Refinement, a "
                   "solve_magnetic trial and the writers refuse it"),
         evidence=("arithmetic: fires exactly when the forward model's per-line sums of "
-                  "m<|F_N|^2> or m p^2<|F_perp|^2> (d >= P1_CHECK_DMIN at read, write and "
-                  "construction; at a fit whose data reach below it, d >= max("
+                  "m<|F_N|^2> or m p^2<|F_perp|^2> (d >= P1_CHECK_DMIN at read, write, "
+                  "construction and a solve_magnetic trial; at a fit whose data reach below it, d >= max("
                   "P1_CHECK_DMIN_CAP, the data's lowest d)) for the phase and for "
                   "restate_phase_in_p1 of it differ by more than P1_CHECK_REL_TOL of the "
-                  "strongest line, both after snapping sites onto their special positions "
+                  "strongest line, or of the in-phase intensity where the amplitudes cancel, "
+                  "both after snapping sites onto their special positions "
                   "(validate.py _p1_mismatch); the two are one structure regrouped, so they "
                   "agree to roundoff (<= 8e-13 measured on the 2026-10-06 MAGNDATA sweep once "
                   "PR #763 landed) and a gap is a bookkeeping fault in one of them. Positive "
@@ -3501,8 +3502,9 @@ ROWS: tuple[Row, ...] = (
     Row("MAGNETIC_SITES_OVERLAP", "code", tier=1, ambiguity=3,
         response="warning",
         responds=("check the named sites against the source before refining: remove a "
-                  "listed copy, state co-occupancies that sum to at most one, or move a site "
-                  "that overlaps its own image onto its special position"),
+                  "listed copy, state co-occupancies that sum to at most one, or, for a site "
+                  "that overlaps its own image, move it onto its special position or lower "
+                  "its occupancy"),
         evidence=("physics: fires exactly when two atoms of the P 1 list closer than "
                   "OVERLAP_DISTANCE, or the atoms within half of it of one atom (a group all "
                   "within it of each other), have occupancies summing above 1 + "
@@ -3512,8 +3514,9 @@ ROWS: tuple[Row, ...] = (
                   "on one point or a site beside its special position is the file's, so it "
                   "reports and acts on nothing. Given by a direct call, by a read into a "
                   "diagnostics= list and on a fit's result, for the structure the fit starts "
-                  "from (a series says it once, and a branch, which is refined state, does not "
-                  "repeat it); the writers do not give it. Positive "
+                  "from (a series: once, for the one it was given, before any prepare hook). "
+                  "The writers, a branch, a solve_magnetic trial and a phase that gains its "
+                  "moment through Refinement.edit do not give it. Positive "
                   "arm: one orbit listed twice, a split F at full occupancy and a full atom "
                   "0.03 A off an inversion centre "
                   "(tests/test_magnetic_validate.py); negative: the split at 0.5 + 0.5")),
@@ -17759,8 +17762,9 @@ ROWS: tuple[Row, ...] = (
                   "comparison without changing the phase (validate.py _skipped), or points at "
                   "the forward model's own refusal (validate_as_read); picks nothing")),
     Row("MAGNETIC_SITES_OVERLAP.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
-        evidence=("arithmetic: names the three readings, a listed copy, a shared position or a "
-                  "site beside its special position, and ranks none (validate.py _overlap)")),
+        evidence=("arithmetic: names the readings, a listed copy, a shared position, or a site "
+                  "beside its special position, which belongs on it or is split about it, and "
+                  "ranks none (validate.py _overlap)")),
     Row("MAGNETIC_SUBGROUP_PREFERRED.suggestion", "suggestion", tier=1, ambiguity=2, value=1,
         evidence="arithmetic: defers the pick to the caller, as Rule 1's second kind asks"),
     Row("MAGNETIC_WIDTH_UNMEASURED.suggestion", "suggestion", tier=3, ambiguity=3,

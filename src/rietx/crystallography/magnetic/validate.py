@@ -40,7 +40,8 @@ et al., 2016), each run on a structure rietx has already accepted:
     ``CIF_SITE_LISTED_TWICE``, PR #765), so on a magCIF it fires only where
     the reader could not tell a copy from a second species, and on a phase
     built any other way it is the only check of the kind.  A fit gives it on
-    its result (:func:`overlap_findings`), for the structure it starts from.
+    its result (:func:`overlap_findings`), for the structure it starts from
+    (a series, for the one it was given).
 
 **Rounding is not a mismatch.**  A cell stored a rounding step off its group's
 ties or fixed angles is read as the group's own on both sides
@@ -670,5 +671,6 @@ def _overlap(phase, snapped, p1, prefix: str) -> Diagnostic | None:
             "Check these sites against the source: one orbit is listed twice "
             "(remove the copy), or the sites share a position (state their "
             "occupancies so they sum to at most 1), or a site that overlaps its own "
-            "image belongs on the special position beside it (move it there)."),
+            "image belongs on the special position beside it (move it there) or is "
+            "split about it (lower its occupancy so its images sum to at most 1)."),
         value=dist)

@@ -2257,7 +2257,8 @@ class SequentialRefinement:
                 self._magnetic_statement,
                 min(_data_d_min(pat, self.instrument, two_theta_limits)
                     for pat in patterns),
-                starts=[self.structure],
+                # as each pattern's ``Refinement`` merges it before its fit
+                starts=[merge_site_twins(self.structure)],
                 to_data_dmin=self._magnetic_to_data_dmin,
                 checked_to=self._magnetic_checked_to, what="SequentialRefinement",
                 override="SequentialRefinement(..., magnetic_check_to_data_dmin=True)")

@@ -1172,6 +1172,31 @@ def test_the_overlap_warning_is_on_every_fits_result(entry):
         assert d.where == ["phases.0.atoms.F1", "phases.0.atoms.F2"]
 
 
+def test_a_series_does_not_report_a_site_its_fits_merge(tmp_path):
+    """F printed 3e-4 off the mirror is put on it by each pattern's fit, as by a
+    single fit; the series judged the unmerged site and said it was counted twice."""
+    phase = _mnf2(tmp_path)
+    phase.atoms[1].z.value = 3e-4
+    data = _pattern(80.0)
+    result = rx.SequentialRefinement(rx.Structure(phases=[phase]), _instrument()).fit(
+        [data, data], plan=_SCALE_ONLY)
+    assert _overlaps(result.diagnostics) == []
+    assert all("SITE_TWINS_MERGED" in _codes(e.diagnostics) for e in result.entries)
+
+
+def test_a_joint_fit_with_a_cell_per_pattern_reports_an_overlap_once():
+    """The two patterns' cells put the pair at two distances: one warning, at
+    the closer."""
+    near, far = _two_fluorines(), _two_fluorines()
+    far.phases[0].cell.c.value = 3.35
+    declare = rx.Declaration(per_pattern=["phases.*.cell.*", "phases.*.atoms.*.moment.*"])
+    data = _pattern(80.0)
+    result = rx.JointRefinement([far, near], [_instrument(), _instrument()],
+                                declare=declare).fit([data, data], plan=_SCALE_ONLY)
+    (d,) = _overlaps(result.diagnostics)
+    assert d.value == pytest.approx(0.05 * 3.3099)
+
+
 def test_a_fit_of_a_split_site_says_nothing_of_an_overlap():
     ref = rx.Refinement(rx.Structure(phases=[split_fluorine(0.05, (0.5, 0.5))]),
                         _instrument())

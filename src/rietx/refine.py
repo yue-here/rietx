@@ -4096,18 +4096,23 @@ def _judge_magnetic_reach(statements: list[Structure], d_min: float, *,
     Before either comes ``MAGNETIC_SITES_OVERLAP``, whatever the data reach, for
     ``starts``: the structures this fit starts from, not the statements, so a
     copy the caller has since removed or an occupancy they have since set is
-    not reported again.
+    not reported again.  A series passes the structure it was given, its twin
+    sites merged, since each pattern's own is not built yet.
     """
     from .crystallography.magnetic import validate
 
     if not statements:
         return checked_to, []
-    # patterns that share one structure hold it as equal copies: said once
-    overlaps = list({(tuple(d.where), d.message): d
-                     for structure in starts
-                     for ip, phase in enumerate(structure.phases)
-                     for d in validate.overlap_findings(phase, f"phases.{ip}")
-                     }.values())
+    # each pattern of a joint fit holds the phase, on its own cell where that is
+    # not shared: said once, at the closest approach
+    closest: dict[tuple, Diagnostic] = {}
+    for structure in starts:
+        for ip, phase in enumerate(structure.phases):
+            for d in validate.overlap_findings(phase, f"phases.{ip}"):
+                key = (phase.name, *d.where)
+                if key not in closest or d.value < closest[key].value:
+                    closest[key] = d
+    overlaps = list(closest.values())
     if not d_min < validate.P1_CHECK_DMIN:
         return checked_to, overlaps
     target = d_min if to_data_dmin else max(validate.P1_CHECK_DMIN_CAP, d_min)

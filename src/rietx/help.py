@@ -4614,7 +4614,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "where at most one atom can be. The usual cause is one orbit listed twice under two "
             "labels, or two species placed on one site each at full occupancy. A single "
             "site can do it too: a little off a special position, it overlaps its own "
-            "image and belongs on that position. A site "
+            "image. It then belongs on that position, or is split about it and needs a "
+            "lower occupancy. A site "
             "split over two nearby positions with occupancies adding to one is not "
             "reported."
         ),
