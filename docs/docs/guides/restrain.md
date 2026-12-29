@@ -121,7 +121,7 @@ Name the image yourself when an atom may move far enough to change which copy is
 - `AngleRestraint.op_index_i` and `AngleRestraint.translation_i` do the same for `atom_i`, and `AngleRestraint.op_index_k` and `AngleRestraint.translation_k` for `atom_k`.
 
 A translation is added to the image its operation gives, so one with no operation is refused.
-Operation 0 is the atom as it is stored: `op_index=0, translation=(1, 0, 0)` is that atom one cell along **a**.
+Operation 0 is the atom as it is stored: `op_index=0, translation=(1, 0, 0)` is that atom one cell along a.
 
 ## Restrain a sum across phases
 

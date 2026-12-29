@@ -375,9 +375,23 @@ def test_a_history_holding_an_unread_translation_opens_and_refuses_a_new_fit(
     for i, was in drawn.items():
         now = rx.replay(tree, i, data)
         assert now.statistics == was.statistics and now.restraints == was.restraints
+    # the step's report is computed again, and reads the image its fit took
+    assert project.refinement.report().restraints.rows[0].computed < 4.0
+    project.refinement.split_site_tests(data)
     with pytest.raises(ValueError, match="would be ignored and the nearest image taken"):
         project.fit(plan=SHORT)
     ref = project.refinement
+    # no restraint enters a curve or a weight fraction, so those are still drawn
+    clean = ref.structure.model_copy(deep=True)
+    clean.phases[0].restraints = []
+    plain = rx.Refinement(clean, ref.instrument, history=False)
+    tt = np.linspace(25.0, 60.0, 200)
+    np.testing.assert_array_equal(ref.background(tt), plain.background(tt))
+    assert np.isfinite(ref.predict(tt)).all()
+    assert ref.qpa(data).phases[0].weight_fraction == pytest.approx(1.0)
+    assert ref.reflection_table(two_theta_limits=(25.0, 60.0))
+    from rietx.gui import preview
+    preview.evaluate(project, {"values": {}})
     with pytest.raises(ValueError, match="edit is refused.*would be ignored"):
         ref.edit(structure=ref.structure.model_copy(deep=True))
     mended = ref.structure.model_copy(deep=True)

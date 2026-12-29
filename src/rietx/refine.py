@@ -315,7 +315,7 @@ from .schemas.structure import (
     fitted_without_atoms,
     is_scaffold_phase,
     needs_atoms,
-    restraint_as_it_ran,
+    structure_as_it_ran,
 )
 from .strategy.calibration import settle_stage, settle_wavelength
 from .strategy.pinned_start import ScanTable
@@ -4919,6 +4919,10 @@ class Refinement:
         if node.id != tree.head:    # moving the head is a write; opening is not
             self._before_write()
         self._restore_state(node.state)
+        if _held_mu(self.instrument) is not None:
+            # the step holds a number, so an estimate that failed where this
+            # tree stood says nothing of it, and the next fit makes no other
+            self._mu_r_skipped = None
         if self._mu_r_source == "given":
             self._mu_estimated = _step_mu_estimate(tree, node)
         keep_body_sites(self.structure, _body_sites_began(tree, node, node.state.structure))
@@ -5340,8 +5344,10 @@ class Refinement:
         # rather than aliased so a later ``edit`` on either side cannot mutate
         # the other's reference.
         ref._declared_wavelengths = list(self._declared_wavelengths)
-        # and so is the µR or µt this tree estimated, which ``ref`` was handed
-        ref._mu_estimated = self._mu_estimated
+        # and so is the µR or µt this tree estimated, which ``ref`` was handed,
+        # unless ``ref`` was handed none and has just estimated its own
+        if ref._mu_estimated is None:
+            ref._mu_estimated = self._mu_estimated
         # ``ref`` was built from this structure and merged it on construction,
         # before it held any constraint; they follow its DOFs now
         ref._carry_twin_moves(numbering_moves(self.structure, ref.structure),
@@ -11641,7 +11647,8 @@ class Refinement:
                 "before one has run. Fit first.")
         # the fit's own peak cut, so a grid draws the fit's curve (WP-2235,
         # ruling A); before any fit, compile_model's default
-        model = _compile_for(self.structure, self.instrument, grid,
+        # no restraint enters this curve, so a stored one a fit refuses stops nothing
+        model = _compile_for(structure_as_it_ran(self.structure), self.instrument, grid,
                              mode=mode, moving_paths=set(table.moving_paths),
                              orbit_split=self._split_now(), **self._grid_cut())
         if structure_free:
@@ -11730,7 +11737,8 @@ class Refinement:
                            tof=x.tolist() if bank else None,
                            intensity=[0.0] * len(x),
                            intensity_basis="density" if bank else None)
-        model = _compile_for(self.structure, self.instrument, grid,
+        # no restraint enters this curve, so a stored one a fit refuses stops nothing
+        model = _compile_for(structure_as_it_ran(self.structure), self.instrument, grid,
                              mode=self._mode,
                              moving_paths=set(table.moving_paths))
         return model.background(table.decode(table.x0()))
@@ -11810,8 +11818,9 @@ class Refinement:
                             two_theta_limits=two_theta_limits,
                             tof_limits=tof_limits, d_limits=d_limits)
         table = ParameterTable(self.structure, self.instrument)
-        # the fit's own cut: which lines reach the range is read off the windows
-        model = _compile_for(self.structure, self.instrument, data,
+        # the fit's own cut: which lines reach the range is read off the windows.
+        # No restraint enters a fraction, so a stored one a fit refuses stops nothing
+        model = _compile_for(structure_as_it_ran(self.structure), self.instrument, data,
                              mode="rietveld",
                              limits=self._limits if limits is None else limits,
                              moving_paths=set(table.moving_paths),
@@ -12554,7 +12563,8 @@ class Refinement:
                            intensity=[0.0] * 16)
         # nothing moves, as in the pattern form's empty stage: a free magnetic
         # width would otherwise split its rows into nuclear and magnetic
-        model = _compile_for(trial.structure, trial.instrument, grid, mode=mode,
+        model = _compile_for(structure_as_it_ran(trial.structure), trial.instrument,
+                             grid, mode=mode,
                              moving_paths=set(), orbit_split=trial._split_now())
         rows = reflection_table(model, table.decode(table.x0()), trial.structure)
         rows = [r for r in rows if lo <= r.two_theta <= hi]
@@ -20065,14 +20075,7 @@ def _compile_step(node: HistoryNode, structure: Structure, instrument: Instrumen
     that one (WP-2425).
     """
     action, state = node.action, node.state
-    ran = [[restraint_as_it_ran(r) for r in phase.restraints]
-           for phase in structure.phases]
-    if any(r is not was for phase, rows in zip(structure.phases, ran, strict=True)
-           for r, was in zip(rows, phase.restraints, strict=True)):
-        structure = structure.model_copy(update={"phases": [
-            phase.model_copy(update={"restraints": rows})
-            for phase, rows in zip(structure.phases, ran, strict=True)]})
-    return _compile_for(structure, instrument, data, mode=state.mode,
+    return _compile_for(structure_as_it_ran(structure), instrument, data, mode=state.mode,
                         limits=window_of(state),
                         moving_paths=None if table is None else set(table.moving_paths),
                         restraint_weight_scale=action.restraint_weight_scale,

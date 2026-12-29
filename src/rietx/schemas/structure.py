@@ -1813,6 +1813,23 @@ def restraint_as_it_ran(r: Restraint) -> Restraint:
     return r.model_copy(update=update) if update else r
 
 
+def structure_as_it_ran(structure: Structure) -> Structure:
+    """``structure`` with each phase's restraints as :func:`restraint_as_it_ran`
+    gives them, or itself where every one is read as written.
+
+    For a compile that draws a stored step, or a curve no restraint enters.  A
+    new fit compiles the structure itself, which refuses such a restraint.
+    """
+    phases = []
+    for phase in structure.phases:
+        rows = [restraint_as_it_ran(r) for r in phase.restraints]
+        same = all(r is was for r, was in zip(rows, phase.restraints, strict=True))
+        phases.append(phase if same else phase.model_copy(update={"restraints": rows}))
+    if all(p is was for p, was in zip(phases, structure.phases, strict=True)):
+        return structure
+    return structure.model_copy(update={"phases": phases})
+
+
 def restraint_on(r: Restraint, names: Mapping[str, str]) -> Restraint:
     """``r`` with each atom label ``names`` maps written as its new one."""
     if not any(label in names for _, label in restraint_atoms(r)):
