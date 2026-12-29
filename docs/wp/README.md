@@ -35,7 +35,7 @@ names hard dependencies, and *soft* marks a preferred order.
 | [1913](1913-what-the-benchmark-agents-wrote-by-hand.md) | What the benchmark agents wrote by hand: a mixed site, a special-position retry loop, and `.esd` | 2026-12-22 | P3 | [Unscheduled](#unscheduled-data-and-metadata-in-a-structure-out) |
 | [1918](1918-a-magcif-read-in-its-own-cell-and-validated.md) | A magCIF the reader refuses today is read in its own cell, and one validator checks it on the way in and out | 2026-12-15 | P2 | [Unscheduled](#unscheduled-coming-from-another-code) |
 | [1926](1926-the-exact-voigt-is-a-supported-shape.md) | The exact Voigt is a supported shape: its cost, its width, its exports and its bound | 2026-12-15 | P4 | [Unscheduled](#unscheduled-candidates-named-on-a-use-case-not-yet-on-a-measurement) |
-| [1933](1933-the-cif-module-beyond-the-structure-block.md) | The CIF module beyond the structure block: the pattern block, the multi-block layout, and the validation hook | 2026-12-28 | P2 | [Unscheduled](#unscheduled-coming-from-another-code) |
+| [1933](1933-the-cif-module-beyond-the-structure-block.md) | The CIF module beyond the structure block: the pattern block, the multi-block layout, and the validation hook | 2026-12-29 | P2 | [Unscheduled](#unscheduled-coming-from-another-code) |
 | [1969](1969-an-exhaustive-search-that-ends-in-no-cell.md) | An exhaustive search that ends in no cell | 2026-10-24 | P2 | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
 | [1990](1990-the-correlation-matrix-reaches-the-result.md) | The correlation matrix reaches the result | 2026-12-28 | P3 | [Unscheduled](#unscheduled-render-what-the-fit-already-knows) |
 | [1997](1997-the-direct-space-solver-on-main.md) | The direct-space solver on main: site classes, kernels, chemistry, engine and entry point | 2026-12-25 | P2 | [structure-solution](#structure-solution) |
@@ -80,6 +80,9 @@ names hard dependencies, and *soft* marks a preferred order.
 | [2419](2419-one-set-of-rules-for-every-figure-function.md) | One set of rules for every figure function | 2026-12-24 | P3 | [Unscheduled](#unscheduled-render-what-the-fit-already-knows) |
 | [2425](2425-a-stated-fact-is-not-contradicted.md) | A fact the file or the call states is not contradicted in silence | 2026-12-26 | P2 | [Unscheduled](#unscheduled-the-specimen-is-not-an-angle-and-the-neutron-follow-through) |
 | [2427](2427-a-meaning-beside-the-other-fields.md) | A meaning beside each field of the other models | 2026-12-28 | P3 | [Unscheduled](#unscheduled-the-repo-s-own-process) |
+| [2430](2430-a-series-started-from-a-single-fit.md) | A series started from a single fit keeps what the fit was told | 2026-12-28 | P1 | [gui-overhaul](#gui-overhaul) |
+| [2432](2432-what-a-person-loads-is-named-read-and-refused-plainly.md) | What a person loads is named, read and refused plainly | 2026-12-29 | P2 | [gui-overhaul](#gui-overhaul) |
+| [2433](2433-a-series-among-the-examples.md) | A series among the example projects | 2026-12-29 | — | [gui-overhaul](#gui-overhaul) |
 
 ## Next, by priority
 
@@ -572,6 +575,11 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2399](2399-the-space-group-dialogs-filters.md) | The space-group dialog filters by crystal system and centring | ✅ 2026-12-20 | — | — |
 | [2406](2406-make-current-and-undo-redraw-the-fit-they-land-on.md) | Make current and ⌘Z redraw the fit they land on | ✅ 2026-12-22 | — | — |
 | [2411](2411-a-series-graphs-get-the-width-they-need.md) | A series' graphs get the width they need, watched or not | ✅ 2026-12-28 | — | — ([2410](2410-icons-and-one-tooltip-for-the-window.md) soft) |
+| [2430](2430-a-series-started-from-a-single-fit.md) | A series started from a single fit keeps what the fit was told | 🔄 2026-12-28 | P1 | [1441](1441-a-constraint-the-series-can-declare.md), [2243](2243-the-series-workflow.md) |
+| [2431](2431-the-background-graph-keeps-up-with-the-mouse.md) | The Background graph keeps up with the mouse, and zooms | ✅ 2026-12-29 | — | — |
+| [2432](2432-what-a-person-loads-is-named-read-and-refused-plainly.md) | What a person loads is named, read and refused plainly | 🔄 2026-12-29 | P2 | — |
+| [2433](2433-a-series-among-the-examples.md) | A series among the example projects | 🔄 2026-12-29 | — | [2376](2376-a-series-saved-with-its-project.md), [2301](2301-the-typical-temperature-series.md), [1986](1986-guides-and-theory-move-over-and-the-old-tree-retires.md) |
+| [2434](2434-the-axes-hold-every-fit-drawn.md) | The axes hold every fit drawn over the last one | ✅ 2026-12-29 | — | — |
 
 ## <a id="series"></a>series — a series a scientist can predict and drive
 
@@ -627,7 +635,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [1543](1543-a-gsas-gaussian-width-is-a-variance.md) | A GSAS Gaussian width is a variance | ✅ 2026-10-10 | — | — |
 | [1911](1911-the-foreign-writers-state-what-the-other-program-reads.md) | The foreign writers state what the other program reads: the setting, the scale, the free set | 🔄 2026-12-26 | P3 | — (#713 soft) |
 | [1918](1918-a-magcif-read-in-its-own-cell-and-validated.md) | A magCIF the reader refuses today is read in its own cell, and one validator checks it on the way in and out | 🔄 2026-12-15 | P2 | — ([1419](1419-a-child-structure-refined-on-its-mode-amplitudes.md) soft) |
-| [1933](1933-the-cif-module-beyond-the-structure-block.md) | The CIF module beyond the structure block: the pattern block, the multi-block layout, and the validation hook | 🔄 2026-12-28 | P2 | [1319](1319-structure-interchange.md) |
+| [1933](1933-the-cif-module-beyond-the-structure-block.md) | The CIF module beyond the structure block: the pattern block, the multi-block layout, and the validation hook | 🔄 2026-12-29 | P2 | [1319](1319-structure-interchange.md) |
 | [1942](1942-a-soft-restraint-on-a-sum-across-phases.md) | A soft restraint on a sum of parameters across phases | ✅ 2026-12-23 | — | — |
 | [1943](1943-the-pbso4-round-robin-as-an-acceptance-case.md) | The PbSO₄ round robin as an acceptance case | ✅ 2026-12-13 | — | — |
 | [1973](1973-a-topas-spherical-harmonics-texture-reads-in.md) | A TOPAS spherical-harmonics texture reads in | ⬜ | P3 | [1960](1960-spherical-harmonics-texture.md), #131 |

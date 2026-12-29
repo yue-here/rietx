@@ -11,10 +11,8 @@ prints back at you, `rietx` is imported as `rx`.
 
 ## If you have no data yet
 
-The package ships {{ N_EXAMPLES }} example projects. Each is a real specimen
-with a published reference value, and each carries the refinement protocol its
-acceptance suite measures, so a fit of one is comparable with a number
-somebody else recorded.
+The package offers {{ N_EXAMPLES }} example projects. Each is a real specimen
+with a published reference value.
 
 ```python
 from rietx.examples import list_examples
@@ -26,10 +24,15 @@ for example in list_examples():
 ```text
 fap      GSAS-II LabData — fluorapatite (lab CuKα doublet)
 nac      APS 11-BM — NAC + CaF₂ (synchrotron capillary)
+cucr2o4  APS 11-BM — CuCr₂O₄ + CuO (17 temperatures, 6.8 to 288.7 K)
 ```
 
-One is an ordinary laboratory pattern, and the other is a synchrotron pattern.
-`ExampleInfo.description` says what each teaches.
+The first is an ordinary laboratory pattern and the second a synchrotron
+pattern. Both come with the package, and each carries the refinement protocol
+its acceptance suite measures. The third is a series of 17 synchrotron patterns
+on a temperature ramp. Its files are downloaded when you first build it, about
+7 MB, so that step needs a network. `ExampleInfo.description` says what each
+teaches.
 
 `rietx.examples.build_example` writes one out as a `.rex` project directory
 ([](../concepts/project.md)) at its starting values. Nothing is fitted. The

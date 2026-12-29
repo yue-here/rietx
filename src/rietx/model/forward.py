@@ -1180,7 +1180,14 @@ LEBAIL_NEWTON_DECREMENT = 2e-9
 LEBAIL_MISFIT_STREAK = 3
 
 
-#: Grid points per dense block of :func:`_newton_partition`'s Hessian.
+#: Grid points at most in a dense block of :func:`_newton_partition`'s Hessian.
+#: A block multiplies every column that reaches it, so one longer than the peaks'
+#: windows multiplies zeros: a block is as long as the median window, between half
+#: of this and this.  *(Chosen: WP-1335, 2026-12-28 — of 128, 256 and 512, on eight
+#: matrices with median windows of 103 to 4 603 points.  Under 320 points and from
+#: 886 reflections up, a block of 256 takes 0.5 to 0.9 of the time of 512.  With 206
+#: reflections the two are within 0.2 ms a step.  On longer windows 256 costs
+#: as much or more, and 128 more again.)*
 _PARTITION_BLOCK = 512
 
 
@@ -1208,6 +1215,57 @@ def _split_product(b: sp.csr_matrix) -> Callable[[np.ndarray], np.ndarray]:
         return out
 
     return product
+
+
+def _partition_blocks(b: sp.csr_matrix) -> list[tuple[slice, np.ndarray, np.ndarray]]:
+    """``b`` a block of points at a time, dense over the columns whose windows reach
+    it: ``(points, columns, values)``.  A Lorentzian's window covers much of a
+    pattern, where a dense product costs a tenth of a sparse one (WP-2004).
+    ``b`` holds each entry once."""
+    points, n = b.shape
+    reached = np.bincount(b.indices, minlength=n)
+    window = int(np.median(reached[reached > 0])) if reached.any() else 0
+    length = min(max(window, _PARTITION_BLOCK // 2), _PARTITION_BLOCK)
+    blocks = []
+    place = np.empty(n, dtype=np.intp)      # a column's place among a block's own
+    for lo in range(0, points, length):
+        rows = b.indptr[lo:lo + length + 1]
+        entries = slice(rows[0], rows[-1])
+        reach = np.flatnonzero(np.bincount(b.indices[entries], minlength=n))
+        if not reach.size:
+            continue
+        place[reach] = np.arange(reach.size)
+        dense = np.zeros((rows.size - 1, reach.size))
+        dense[np.repeat(np.arange(rows.size - 1), np.diff(rows)),
+              place[b.indices[entries]]] = b.data[entries]
+        blocks.append((slice(lo, lo + rows.size - 1), reach, dense))
+    return blocks
+
+
+def _partition_hessian(blocks: list[tuple[slice, np.ndarray, np.ndarray]],
+                       weight: np.ndarray, free: np.ndarray) -> np.ndarray:
+    """bᵀ·diag(``weight``)·b over the columns ``free`` marks, from b's ``blocks``.
+
+    Each block is the product of √weight·b with itself, by :func:`~rietx.optimize.lapack.gram`,
+    whose blocks do not stall on many BLAS threads.  Every term is a product of
+    numbers ≥ 0, so an element is within (n + 4)·u of itself of the exact sum, for n
+    points and a unit roundoff u, whatever order the blocks add in (Higham 2002,
+    *Accuracy and Stability of Numerical Algorithms*, 2nd ed., SIAM, §3.1).
+    """
+    slot = np.cumsum(free) - 1
+    root = np.sqrt(weight)
+    out = np.zeros((int(free.sum()),) * 2)
+    for points, reach, dense in blocks:
+        in_play = free[reach]
+        part = dense if in_play.all() else dense[:, in_play]
+        at = slot[reach[in_play]]
+        if not at.size:
+            continue
+        # reflections in d order reach a block as one run, which adds in place
+        together = at[-1] - at[0] + 1 == at.size
+        here = (slice(at[0], at[-1] + 1),) * 2 if together else np.ix_(at, at)
+        out[here] += lapack.gram(part.T * root[points])
+    return out
 
 
 def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float]],
@@ -1285,16 +1343,7 @@ def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float]],
     b = a.tocsr() if firsts.size == n else (a @ ratio).tocsr()
     bt = b.T        # the same arrays, read by column
     drawn = _split_product(b)
-    # b a block of points at a time, over the columns whose windows reach it:
-    # a Lorentzian's window covers much of a pattern, where a dense product
-    # costs a tenth of a sparse one (WP-2004)
-    blocks = []
-    for lo in range(0, b.shape[0], _PARTITION_BLOCK):
-        rows = b[lo:lo + _PARTITION_BLOCK]
-        reach = np.unique(rows.indices)
-        if reach.size:
-            blocks.append((slice(lo, lo + rows.shape[0]), reach,
-                           rows[:, reach].toarray()))
+    blocks = _partition_blocks(b)
     # b's squares, on b's own indices
     squares = sp.csr_matrix((b.data * b.data, b.indices, b.indptr), shape=b.shape,
                             copy=False).T
@@ -1332,13 +1381,7 @@ def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float]],
         step = -grad / safe
         step[dead] = 0.0
         # the Hessian's free block alone: a held column needs only its diagonal
-        slot = np.cumsum(free) - 1
-        reduced = np.zeros((int(free.sum()),) * 2)
-        for points, reach, dense in blocks:
-            in_play = free[reach]
-            part = dense if in_play.all() else dense[:, in_play]
-            at = slot[reach[in_play]]
-            reduced[np.ix_(at, at)] += (part.T * weight[points]) @ part
+        reduced = _partition_hessian(blocks, weight, free)
         # a ridge for rounding in EM's own metric, A_k/I_k, which is at least
         # the diagonal and leaves equal columns at the ratio they arrived with;
         # and a column the data never reach
@@ -6769,6 +6812,16 @@ def compile_background(bkg, grid: np.ndarray, x_min: float, x_max: float,
     return bkg_paths, design, fixed, penalty, sigma
 
 
+def background_component_paths(instrument: Instrument
+                               ) -> tuple[tuple[str, str, str], ...]:
+    """The paths of each declared component that joins the background, in order."""
+    return tuple(
+        tuple(f"instrument.extra_components.{i}.{name}"
+              for name in HUMP_FIELDS)
+        for i, comp in enumerate(instrument.extra_components)
+        if COMPONENT_AGGREGATE[comp.kind] == "background")
+
+
 def background_curve(grid: np.ndarray, bkg_paths: tuple[str, ...],
                      bkg_design: np.ndarray,
                      fixed_background: np.ndarray | None,
@@ -7829,11 +7882,7 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
     # (``model.components.COMPONENT_AGGREGATE``, the member contract's clause 2).
     # A hump joins the background block below; a peak is compiled into its own
     # frozen windows and evaluated outside ``background`` entirely.
-    component_paths = tuple(
-        tuple(f"instrument.extra_components.{i}.{name}"
-              for name in HUMP_FIELDS)
-        for i, comp in enumerate(instrument.extra_components)
-        if COMPONENT_AGGREGATE[comp.kind] == "background")
+    component_paths = background_component_paths(instrument)
     peak_components = _compile_extra_peaks(instrument, tt, lams, window_area_tol)
     if peak_components:
         # `RefinementResult.ticks` is keyed by name, so a phase actually called

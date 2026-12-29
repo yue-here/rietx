@@ -99,6 +99,90 @@ Linux falls, both quoted with venv and platform in the handover.
 
 ## Handover log
 
+- **2026-12-29** — The suite no longer fills a Windows PC's memory when jax is
+  installed. Until now the cleanup this WP added ran on Linux alone, so on
+  Windows a test process kept everything jax had compiled, and it grew with
+  every case. It now runs there too. One newer test also took 8 to 9 GB by
+  itself. It now takes 3.2 GB and checks the same columns to the same bar.
+  A jax case on Windows takes about a sixth longer for the cleanup. The WP
+  stays closed. PR #2695.
+
+  *Done.* `_release_jax_memory` stands down only where neither `malloc_trim`
+  nor Windows is found, and calls the trim only where it exists. On glibc the
+  calls and their order are the same as before. On macOS it still does
+  nothing: the 2026-12-01 table below measured no gain there and 41 s of
+  recompiles, and nothing newer says otherwise. Note 7 says so.
+  `test_the_aperture_columns_meet_jax_at_synchrotron_scale_and_under_the_cap`
+  (WP-1955) builds jax's Jacobian through
+  `make_jax_jacobian(..., chunk_size=1)`. In the agreement matrix, a state's
+  `jax+fp32` row now reads the fp64 columns its `jax` row built
+  (`_remembering`), and casts them at the package's own host boundary as
+  before. No file under `src/` changed.
+
+  *What was large in the aperture rows.* The arrays, not the compile. The
+  three rows under the ξ cap have four reflections, windows of 2773 to 8000
+  points and 1024 FCJ nodes a point. That is 22 to 27 million profile images,
+  0.18 to 0.22 GB for each fp64 array of them. The state frees seven
+  parameters, and `make_jax_jacobian` pads the block to its default of 32
+  tangents, so most of the memory went to tangents of zero. On the
+  (0.12, 0.001) row the peak is 8.6 GB at a block of 32, 3.6 GB at 7 or 2,
+  and 3.2 GB at 1.
+
+  *Measured* (Windows 11, Ryzen 9 3900X, 64 GB; worktree venv `[dev,jax]`,
+  CPython 3.12.16, jax 0.12.2, no compile cache since conftest turns it off
+  there; one process, one run each; private bytes sampled every 0.1 s; "held"
+  is what the process keeps after the case). The aperture test, its six rows
+  in order. "Before" is `main`, so it lacks both changes:
+
+  | S/L, H/L | peak before | peak after | s before | s after |
+  |---|---|---|---|---|
+  | 0.001, 0.005 | 1.84 GB | 1.77 GB | 17.0 | 8.5 |
+  | 0.002, 0.004 | 2.58 GB | 2.18 GB | 17.4 | 8.4 |
+  | 0.003, 0.002 | 2.56 GB | 2.20 GB | 19.9 | 8.2 |
+  | 0.08, 0.04 | 8.18 GB | 3.18 GB | 4.8 | 3.5 |
+  | 0.06, 0.05 | 8.18 GB | 3.07 GB | 5.6 | 3.3 |
+  | 0.12, 0.001 | 8.73 GB | 3.26 GB | 4.4 | 3.5 |
+
+  Every column of jax's Jacobian agrees between the two block sizes to
+  2.9e-16 rel-L2 over the six rows, against the test's bar of 1e-4.
+
+  The cleanup alone, on the first 22 jax rows of
+  `test_jacobian_matches_analytic` in one process ("before" is `main`'s
+  `conftest.py` swapped in):
+
+  | arm | counts | highest peak | held at the end | seconds in the rows |
+  |---|---|---|---|---|
+  | before | 22 passed | 6.77 GB | 6.75 GB | 270 |
+  | after | 22 passed | 3.61 GB | 1.91 GB | 316 |
+
+  Before, the held memory rises almost row by row. After, it stays between
+  1.1 and 2.2 GB. `toy_body` is the peak of both arms. The whole jax
+  selection was not run to its end here: 147 fast cases in those two files at
+  one process take over 20 minutes an arm. Linux was not re-measured.
+
+  *Review.* `/code-review medium --fix` found one thing and changed nothing.
+  The cleanup drops the executable a state's `jax` row built, so its
+  `jax+fp32` row compiled it again, 37 s for `toy_body` against 0.04 s. Linux
+  has done the same since 2026-12-12, softened by the disk cache. Taken, as
+  `_remembering`: over those 22 states the `jax+fp32` rows now take 2.2 s
+  together, the `jax` rows 247 s, and the process peaks at 3.61 GB.
+
+  *Gates.* Same venv. The 22 `jax` and 22 `jax+fp32` rows and the six aperture
+  rows: 50 passed. `test_portability.py`, `test_jax_cases.py`,
+  `test_shards.py`, `test_suite_config.py`, `test_workflow_hooks.py`,
+  `test_magnetic_isotropy.py` and the fast rows of
+  `test_acceptance_qpa_roundrobin.py`: 507 passed, 2 skipped. The
+  `--jax-cases` selection of the two files is the same 153 cases. `ruff`
+  clean, and `tests.reader_output` exits 0. No test added, no skill row owed,
+  and the audit table is untouched. The full fast suite is CI's.
+
+  This record stays in the closed WP, which owns the cleanup.
+
+  Next: none owed. One thing seen and left alone, since it is package code:
+  `make_jax_jacobian` pads a table with fewer than 32 free parameters up to
+  32 tangents, so a small jax fit pays memory and time for columns of zero.
+  Capping the block at the number of free parameters would mend it.
+
 - **2026-12-12** — On GitHub's Linux runner the fixture halves the jax job's
   peak memory. The job's cases peaked at 12 GiB of the runner's 15 without it
   and at 6 GiB with it, in two runs of each, with the same pass and skip
