@@ -5286,9 +5286,12 @@ class GuiSession:
         from ..report.schemas import MATURITY_MAX_RWP
 
         res = self._need_result()
+        # nor the correlation matrix, P² numbers no view reads (WP-1990);
+        # ``/api/result/whole`` has it
         payload = res.model_dump(mode="json", exclude={
-            "two_theta", "y_obs", "y_calc", "y_background", "y_background_esd",
-            "sigma"})
+            **dict.fromkeys(("two_theta", "y_obs", "y_calc", "y_background",
+                             "y_background_esd", "sigma"), True),
+            "identifiability": {"correlation"}})
         _view_fields(res.diagnostics, payload["diagnostics"])
         # how the fit ran (WP-2227), only while this result is that fit's: a
         # stage run or a checkout since has replaced it
@@ -8233,7 +8236,12 @@ def _named_structure(ref, atoms: dict) -> Structure:
     for i, names in renamed.items():
         for body in tree["phases"][i]["rigid_bodies"]:
             _rename_body_atoms(body, names)
-    return _validate(Structure, tree, "structure", EDIT_CANDIDATE)
+    named = _validate(Structure, tree, "structure", EDIT_CANDIDATE)
+    for i, names in renamed.items():
+        # said here, since a species typed beside the label leaves the edit no
+        # way to tell a renamed atom from another put in its place
+        named.phases[i]._atoms_renamed = names
+    return named
 
 
 def _rename_body_atoms(body: dict, names: dict[str, str]) -> None:
@@ -8534,7 +8542,12 @@ class ModelFiles:
         if phases:
             said = [d.model_copy(update={"where": [
                 re.sub(r"^phases\.(\d+)", lambda m: f"phases.{int(m[1]) + phases}", w)
-                for w in d.where]}) for d in said]
+                for w in d.where],
+                # an assignment the reader spells out counts phases too
+                "suggestion": d.suggestion and re.sub(
+                    r"\bstructure\.phases\[(\d+)\]",
+                    lambda m: f"structure.phases[{int(m[1]) + phases}]", d.suggestion)})
+                for d in said]
         self.read[note] = (f"{names}, {name}" if names else name, rows + said)
 
 

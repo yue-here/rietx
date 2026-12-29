@@ -992,7 +992,7 @@ def test_the_committed_p_spline_corpus_is_current():
     text = json.dumps(_background_corpus(), indent=1) + "\n"
     if not BACKGROUND_FIXTURE.is_file() or BACKGROUND_FIXTURE.read_text(encoding="utf-8") != text:
         BACKGROUND_FIXTURE.parent.mkdir(parents=True, exist_ok=True)
-        BACKGROUND_FIXTURE.write_text(text, encoding="utf-8")
+        BACKGROUND_FIXTURE.write_text(text, encoding="utf-8", newline="\n")
         raise AssertionError(
             f"{BACKGROUND_FIXTURE.relative_to(Path(__file__).parent.parent)} was stale and "
             "has been rewritten; commit it (the vitest replay reads the committed copy)")

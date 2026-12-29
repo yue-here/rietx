@@ -1,9 +1,9 @@
 # WP-2418 — a collapsed split pair is halved again at the next call
 
-Milestone: unscheduled · Status: 🔄 2026-12-26 — every call after a fit keeps its site counts: a second fit, a return, an edit elsewhere, a series' next pattern, a second joint fit; a rigid body or a moment that lands on a special position still loses its fit
+Milestone: unscheduled · Status: 🔄 2026-12-28 — every call after a fit keeps its site counts, and a rigid body keeps its pose and freedoms; a magnetic moment that lands on a special position still loses its fit
 Track: What fires, and what stays silent
 Depends on: —
-Priority: P3 2026-12-26 — what is left needs a disordered rigid body or a magnetic atom that a fit lands on a symmetry element
+Priority: P3 2026-12-28 — what is left needs a magnetic atom that a fit lands on a symmetry element, or a full-occupancy body that a fit carries onto its own image
 
 ## Goal
 
@@ -53,9 +53,10 @@ the end of every call. The split-site test reads the fit's own split
       row's shift from zero, and its name through `numbering_moves`.
 - [x] Record it on the history node, so that `replay` keeps it. Not needed: WP-1990 reads it from
       the earlier steps, and a checkout now brings it back for the calls after it.
-- [ ] `JointRefinement.refit(result=)` on a fresh object starts a rigid body from the orientation and
+- [x] `JointRefinement.refit(result=)` on a fresh object starts a rigid body from the orientation and
       torsion angles it was built with, and not from the result's: those rows read 0 after every
       commit, and the result carries no orientation. Found by reading on 2026-12-24, not measured.
+      Fixed 2026-12-28: the pose is read back from the atoms' rows (`JointRefinement`'s `_write_restart`).
 - [x] `fit` returns its result where an atom with `vary=True` coordinates ends on a fully fixed position.
 - [x] The same for an anisotropic tensor (2026-12-26: kept as fitted, `twins.keep_landed_tensors`). An atom that lands on a mirror carrying a small U12 the mirror forbids
       (O1 of the toy from y = 0.262, U12 = 1e-4 Å²) makes `fit` raise after it has converged. A U12 of 3e-4 Å² stops
@@ -64,13 +65,17 @@ the end of every call. The split-site test reads the fit's own split
       report's veto. Snapping the tensor instead would change the answer.
 
 - [x] An edit, a series' next pattern and a second `JointRefinement.fit` keep the count of a site they leave alone.
-- [ ] A disordered rigid body that lands on a symmetry element makes `fit` raise `RIGID_BODY_NOT_INVARIANT` after it
+- [x] (2026-12-28: kept as its fit began, `twins.keep_body_sites`.) A disordered rigid body that lands on a symmetry element makes `fit` raise `RIGID_BODY_NOT_INVARIANT` after it
       has converged. Two cases, both reproduced (2026-12-26 entry). One of its atoms lands on a mirror its origin is not
       on: the refusal's reason, that the next stage counts twice the images, no longer holds for a kept count. Or its
       origin lands there: its rotation then has one parameter in place of three, so the block has to be built as the fit
       began. Or `fit` returns its result with a finding, and the next call refuses, which covers both cases.
 - [ ] The same for a magnetic moment the position forbids to one atom. `Phase`'s own validator refuses it, so a saved
       history would not open either. Mike's area.
+- [ ] `fit` raises `RIGID_BODY_IMAGE_OVERLAP` after it has converged where it carries a full-occupancy body near its own
+      image (found 2026-12-28: O1 of a two-atom body from y = 0.34 to 0.30, 0.77 Å from its image across y = 1/4).
+      Returning the result has to say that the overlap is counted twice. That is a new finding, so it needs a ruling
+      first.
 
 ## Acceptance
 
@@ -81,6 +86,108 @@ A second `run_stage` with nothing freed after a collapse returns the same Rwp.
 - WP-2052, WP-2053, issues #1088 and #2607.
 
 ## Handover log
+
+### 2026-12-28 — a rigid body keeps its fit
+
+Ghostshift runner, branch `wp2418-rigid-body-keeps-its-fit`, PR #2677.
+
+A joint fit restarted from a saved result now puts a rigid body where that result left it. Before, the body went back
+to the pose the new object was built with, and its atoms jumped by up to 0.47 Å for a start 10° off. A disordered body
+that a fit lands on a mirror now keeps its result and goes on refining. Before, `fit` raised with the answer in hand, or
+the next call dropped the body's tilt without a finding. What is left of this WP is the magnetic moment, which is Mike's.
+
+*Measured* (Windows, `[dev]`, Python 3.12, simulated patterns).
+
+A C₆Br body, Cu and Mo patterns, `JointRefinement.refit(result=)` on a fresh object:
+
+| built off by | atoms jumped (max, Å) | the fit's Rwp | restart began at | body held, refit ended at | now |
+|---|---|---|---|---|---|
+| 3° | 0.14 | 0.0111 | 0.22 | 0.21 | 0.0111 |
+| 10° | 0.47 | 0.0111 | 1.19 | 0.74 | 0.0111 |
+| 20° | 0.94 | 0.0111 | 2.58 | 0.89 | 0.0111 |
+| a torsion by 30° | 0.62 | 0.0156 | 0.56 | 0.50 | 0.0156 |
+
+A free body walked back to the same answer, so only a held one ended wrong.
+
+The toy of this WP with a half-occupied two-atom body, 6 free parameters:
+
+| what ended on the mirror | after it | before | now |
+|---|---|---|---|
+| one atom, the origin 0.1 off | `fit` and every later call | raised | 0.00095 |
+| the origin, the atoms 0.05 off | free parameters in the next call | 4 | 6 |
+| the same | the next pattern, body moved 0.002 in y and tilted | 0.071 | 0.038 |
+
+The 0.038 is a local minimum: a body stated 1.5e-4 off the mirror ends there too.
+
+After one of these fits, the cell length a set 0.1 % longer and then set back:
+
+| what ended on the mirror | before | now |
+|---|---|---|
+| one atom | every call raised, also with a set back | 6 free, Rwp back at 0.00095 |
+| the origin | 3 pose freedoms of the fit's 5 | 5, Rwp back at 0.00091 |
+
+*Done.*
+- A result's rotation and torsion rows are steps and read zero, so the pose is read back from its atoms' rows
+  (`RigidBodyBlock.pose_at`, `ParameterTable.turn_bodies_onto`, `joint._write_restart`). A single fit has no
+  `refit(result=)`. Its restart reads the structure, which holds the pose, and a series carries that record. Rows that
+  this body cannot reach to 1e-6 Å are refused.
+- A sibling found on the way: with a turn, origin or cell declared per pattern, the joint result gave pattern 0's body
+  atoms under the shared name. Each pattern's are rows of their own now (`_own_what_follows_a_pattern_row`).
+- A landed body is marked privately with the origin its fit began from (`BodyOrigin._began_at`,
+  `twins.keep_body_sites`), and a table reads the body's site symmetry there. An edit carries the mark where it leaves
+  the body alone, and so does a series. A history step finds the start in the steps before it (`_body_sites_began`): the
+  step's esds name the directions its fit had. A new object, a changed occupancy and a changed group read the body as a
+  statement, as before.
+- `SITE_MULTIPLICITY_KEPT` says for a body's atom that a new `Refinement` refuses it, and its suggestion names the body.
+
+- A body whose own pose, occupancies and group are unchanged is the same body, so a cell set later leaves its mark, its
+  atoms' site counts and their tensors (`twins.same_body`, `follow_the_cell`, `refine._counts_follow_bodies`). They were
+  matched on the atoms' fractions, which a cell edit moves.
+- `/code-review high --fix` had seven findings and fixed six: a new joint fit counted a landed atom at half, a
+  methyl-like torsion could not be read back, a saved history lost the start of a fit of some directions, a body that
+  landed whole kept its tilt when counted afresh, an edit brought in another fit's mark, and a series paired torsions by
+  place. The seventh is the cell above. The agent was stopped in its second look, so its tests were read line by line.
+  Each of its fixes, and each part of the cell's, was then taken out alone in a copy. At least one test fails for each,
+  after five tests were added or extended where none did.
+- The fast suite found one more: an edit that drops an atom a body names stopped on a `KeyError`. It is refused again.
+
+*Settled by Claude*, under Rule 5 Convention and this WP's own precedent for a tensor. The `decision-check` agent was
+given the four options blind and picked the same, a clear call with no trigger.
+- A landed body is kept as its fit began. The alternatives were to lift the refusal alone, to return the result and
+  refuse the next call, and to do nothing. The crux is that a tilted body's dropped directions change the curve to first
+  order. A lone split atom's do not, so its rule was not the one to copy.
+- A cell set after a landing leaves the body. The alternatives were to refuse the edit, and to end the kept state with a
+  warning. A body is stated in Å, and the manual already named the body's own edits as what ends it. A second
+  `decision-check` picked the same, a clear call. It was not blind: it had read the commit's title.
+- The origin landing gets no finding, since the counts and the curve are unchanged.
+- The pose is read from the atoms' rows. A new result field was the alternative, and it would not help a saved result.
+
+*Found and left.*
+- A body at full occupancy that a fit carries near its own image raises `RIGID_BODY_IMAGE_OVERLAP` after it has
+  converged. Reproduced: O1 of a two-atom body from y = 0.34 to 0.30, 0.77 Å from its image. Keeping the result needs a
+  finding that says the overlap is counted twice, and no ruling asks for one. It is a task above, and nothing is built.
+- The anti-bump list and the released arm of `check_rigid_bodies` read a body's site from its stored origin
+  (`model.restraints._site_group`). After an origin lands they take the mirror image as part of the same molecule. PR
+  #2187 is open on that file.
+- A series whose fit frees the shift along y alone, saved and loaded, cannot tell a landed origin from one a caller set
+  there. Its second pattern reads 3 pose freedoms after a load, for 5. In memory it keeps them.
+
+*Generality* (the `generality-review` agent, before the last two commits).
+- `SITE_MULTIPLICITY_KEPT`: weak, for its advice. It left out the occupancy a body's atom needs on the position. Done
+  since, with its audit row.
+- `keep_body_sites`: weak, because nothing records that it fired where the origin lands. It found no dissenting refiner.
+  The blind check had judged that no finding is needed there. A finding would be a new warning, so it is left as a
+  proposal.
+- The refusal in `turn_bodies_onto`: holds. Its message now names the held rows a result lacks, and the constant's row
+  names this use.
+
+*Gates* (Windows, `[dev]`, Python 3.12). The fast suite on the final tree gives 28345 passed, 655
+skipped and 30 xfailed. The two new test files hold 49 cases, and they take about 90 s of worker time in all.
+
+Vale gives 0 errors, ruff and CI's other lint steps pass, and `python -m tests.reader_output` exits 0. The full suite and
+the slow tests did not run. The `slow` dispatch is not a runner's.
+
+*Next.* The magnetic moment (Mike's), then the overlap task.
 
 ### 2026-12-26 (later) — two rulings
 

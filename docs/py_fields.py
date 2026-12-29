@@ -13,22 +13,32 @@
 # each with its own anchor, its annotation linked where the domain describes
 # the type, and indexed as an `attribute`, so `{py:attr}` finds it.  MyST hands
 # a directive only its first line as an argument, so the signatures are read
-# from the body.
+# from the body, up to its first blank line.
+#
+# What follows the blank line is what the fields mean (WP-2027).  One
+# `:field name: text` a field is drawn as a "Fields" list under the
+# signatures, the shape a call's Parameters list has.
 
 from docutils.statemachine import StringList as _StringList
 from sphinx.domains.python import PyAttribute as _PyAttribute
+from sphinx.util.docfields import GroupedField as _GroupedField
 
 
 class PyFields(_PyAttribute):
-    """Each body line a field, `name: annotation = default`."""
+    """Each body line a field, `name: annotation = default`, then a blank line
+    and what the fields mean."""
+
+    doc_field_types = [_GroupedField("field", label="Fields", names=("field",))]
 
     required_arguments = 0
     optional_arguments = 0
     has_content = True
 
     def run(self):
-        self._fields = [line for line in self.content if line.strip()]
-        self.content = _StringList()
+        lines = list(self.content)
+        end = next((i for i, line in enumerate(lines) if not line.strip()), len(lines))
+        self._fields = lines[:end]
+        self.content = self.content[end:] if end < len(lines) else _StringList()
         # A model's twenty fields would bury the page's sections in its contents.
         self.options.setdefault("no-contents-entry", True)
         return super().run()

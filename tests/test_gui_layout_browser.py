@@ -18,6 +18,8 @@ the package or a cached chromium is missing, as its siblings do.
 from __future__ import annotations
 
 import re
+import time
+from collections.abc import Callable
 
 import pytest
 
@@ -166,6 +168,22 @@ def _frames(page, n: int = 3) -> None:
     page.evaluate("n => new Promise(r => { const f = k => k ? requestAnimationFrame(() => f(k - 1)) : r(); f(n); })", n)
 
 
+def _until(page, check: Callable[[], bool], why: str, timeout: float = 10) -> None:
+    """Wait for what the page shows once the server has answered. A state read
+    once, a few frames after a load or a press, is the one from before it."""
+    stop = time.monotonic() + timeout
+    while not check():
+        assert time.monotonic() < stop, why
+        _frames(page)
+
+
+def _saved(page):
+    """A block that ends once the server has answered a write to the project's
+    settings, such as a size a person dragged or a box they ticked."""
+    return page.expect_response(lambda r: r.url.endswith("/api/project")
+                                and r.request.method == "POST")
+
+
 def _moved(before: dict, after: dict) -> list[str]:
     out = []
     for key, box in before.items():
@@ -297,11 +315,13 @@ def test_no_frame_control_moves_the_rebuilt_layout(browser, gui):
     pressing("File menu", lambda p: p.locator("header .fm-name").click(), escape)
     pressing("Settings", lambda p: p.get_by_role("button", name="Settings", exact=True).click(),
              escape)
-    # a workflow not built yet, and the series workflow, built (WP-2243)
+    # a workflow not built yet, and the series workflow, built (WP-2243), which
+    # opens graphs first and so moves the seam between the panels (WP-2411)
     for label, name in (("Structure solution workflow", "Structure solution (not built yet)"),
                         ("Series workflow", "Series")):
+        seam = ("section.graphs", "section.graphs > .tabs", "section.model") if name == "Series" else ()
         pressing(label, workflow(name), landmarks=[
-            s for s in NEXT_LANDMARKS if s != "header.topbar > *"] + [
+            s for s in NEXT_LANDMARKS if s not in ("header.topbar > *", *seam)] + [
             "header.topbar > button.ib"])
     assert not failures, "\n".join(failures)
 
@@ -2798,7 +2818,9 @@ def test_the_fit_index_and_judge_steps_run_to_an_adopted_cell(browser, tmp_path_
         rows.first.click()
         _frames(page)
         assert "sel" in (rows.first.get_attribute("class") or "")
-        assert _ink_pixels(page, candidate) > drawn + 50
+        # its lines are the server's to compute
+        _until(page, lambda: _ink_pixels(page, candidate) > drawn + 50,
+               "the chosen cell draws no lines")
         # every head is centred over its column's values, never over white
         # space beside them (Yue, the third look, 2026-11-23)
         off = page.evaluate(_HEADS_OVER_VALUES)

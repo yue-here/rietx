@@ -878,10 +878,10 @@ _TIME_WORD_RE = re.compile(
     r"|(?:10\s*\^?\s*|1e)-\s*0?[369]\s*s(?![a-z])")
 #: …and one that is a count per channel and **nothing more** (``Counts``,
 #: ``Counts per channel``), matched whole.  A count divided by anything else
-#: (``Counts per microAmp.hour``, ``Counts per second``) is not one: the divisor
-#: is a scalar the file does not tie to the channel, and the four POWGEN files
-#: we hold that state ``Counts per microAmp.hour`` fitted as a density, so the
-#: unit settles neither basis and the reading leaves it ``None``.
+#: (``Counts per microAmp.hour``, ``Counts per second``) is not one: the unit
+#: does not say whether the channel width was divided out as well, and the four
+#: POWGEN files we hold that state ``Counts per microAmp.hour`` fitted as a
+#: density, so the unit settles neither basis and the reading leaves it ``None``.
 _COUNTS_CORE = (r"(?:raw\s+|neutron\s+)?counts?(?:\s*(?:per|/)\s*"
                 r"(?:(?:channel|bin)s?|\(\s*(?:channel|bin)s?\s*\)))?")
 _COUNTS_UNIT_RE = re.compile(
