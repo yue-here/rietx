@@ -1,6 +1,6 @@
 # WP-2433 — a series among the example projects
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-29 — the CuCr₂O₄ temperature ramp opens from the start screen as a series, ready to run
+Milestone: gui-overhaul · Status: 🔄 2026-12-29 — the CuCr₂O₄ temperature ramp opens from the start screen as a series; PR #2699
 Depends on: 2376 (a series saved with its project); 2301 (the preset a series runs); 1986 (files downloaded on first use)
 
 ## Goal
@@ -81,3 +81,33 @@ width as a split that never closes.
 `.venv/bin/python -m pytest tests/test_example_projects.py`
 
 ## Handover log
+
+- **2026-12-29** — A person with no data can now try a temperature series from the start screen.
+  One click opens 17 patterns with their temperatures, and one run of about half a minute shows
+  the crystal's b and c axes meeting as it warms, 111 to 123 K against a published 130 K. The
+  package does not grow: the files are downloaded on the first open.
+
+  *Done.* `examples.SERIES` and its build, `cucr2o4` in `list_examples()` and `build_example()`,
+  21 more downloadable files at one pinned commit, manual lines in `first-fit.md`,
+  `gui-quickstart.md` and `gui-power.md`, the licence record in `ATTRIBUTION.md` and
+  `tests/data/README.md`, a release note. No open WP owned a series example: 1204, 2243, 2376
+  and 2386 are closed, and 1317 holds only an annotations ruling and screenshots.
+
+  *Measured.* § What was measured. In a real browser the run took 29 s. Fast suite on this PC (Windows 11, `[dev]` venv plus playwright, 6 workers): 29,131 passed, 637 skipped, 30 xfailed and 1 failed. The failure is `test_gui_tooltip_browser.py::test_a_wide_strip_has_the_rails_icons_while_they_fit[chromium]`. It passed when run alone, and this branch changes no page source. The five added tests take 5.3 s in all, and none is skipped. The full suite with the slow tests did not run.
+
+  *Review.* `/code-review low --fix`, at the low level for the shift's quota. It found two
+  faults, both fixed with a test. `Open a fresh copy` deleted the person's copy before a download
+  that could fail. A build that failed after the project was made left one that opened with no
+  series.
+
+  *Gotchas.* Above the transition b and c each carry an esd near 0.026 Å, because their peaks
+  overlap and the data fix only their mean. The Trends graph draws those bars. The low-angle
+  hump near 1.5° 2θ is not in the model and is left in the fitted range.
+
+  *Left.* Every project opens in the Refinement workflow, a saved series included, so the example
+  needs one choice, `Series`, before its Run button shows. Opening a project with a saved series
+  on Series is a screen question for the maintainer. The manual's start-screen pictures show two
+  examples.
+
+  Next: the maintainer looks at the example's text on the start screen, then the PR merges. After
+  that, the two items under *Left*. PR #2699.
