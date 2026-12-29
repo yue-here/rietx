@@ -330,8 +330,8 @@ def test_build_answers_where_the_residual_is_exactly_zero():
     jac = np.eye(20)[:, :2]
     res = _build(jac, np.zeros(20), [0], [("still", 1, {})])
     assert [(pc.path, pc.delta_bic) for pc in res.below_floor] == [("still", None)]
-    assert res.best_or_none() is None and res.summary.startswith("nothing clears")
-    assert "below it" not in res.summary
+    assert res.best_or_none() is None and res.summary.startswith("no separable")
+    assert "candidate(s) below it" not in res.summary
 
 
 def test_build_absorbed_candidate_never_wins():
@@ -351,7 +351,9 @@ def test_build_absorbed_candidate_never_wins():
 
 
 def test_build_converged_suggests_nothing():
-    """r ⟂ every column: groups empty, best None, summary says converged."""
+    """r ⟂ every column: groups empty, best None, and the summary names the
+    largest gain below the floor.  It never says the fit is converged, which one
+    linear step does not show (COD 4001054, WP-2012)."""
     rng = np.random.default_rng(43)
     jac = rng.standard_normal((150, 5))
     q, _ = np.linalg.qr(jac)
@@ -359,7 +361,24 @@ def test_build_converged_suggests_nothing():
     r -= q @ (q.T @ r)
     res = _build(jac, r, [0, 1], [(f"c{i}", 2 + i, {}) for i in range(3)])
     assert res.groups == [] and res.best_or_none() is None
-    assert "converged" in res.summary
+    lead = res.below_floor[0]
+    assert (f"the largest below it is Δχ² {lead.gain:.3g} for {lead.path}"
+            in res.summary)
+    assert "converged" not in res.summary
+
+
+def test_build_a_large_gain_it_cannot_rank_is_not_called_convergence():
+    """A candidate the free set imitates is not ranked however large its gain,
+    so an empty ranking counts it and claims nothing about the fit."""
+    rng = np.random.default_rng(44)
+    q, _ = np.linalg.qr(rng.standard_normal((150, 2)))
+    twin = q[:, 0] + 0.03 * q[:, 1]
+    res = _build(np.column_stack([q[:, 0], twin]), 12.0 * q[:, 1], [0],
+                 [("twin", 1, {})])
+    assert res.groups == [] and res.below_floor == []
+    assert res.non_separable[0].gain > res.noise_floor
+    assert res.summary.startswith("no separable held parameter's")
+    assert "1 non-separable" in res.summary and "converged" not in res.summary
 
 
 def test_build_zero_column_skipped_seed_reported():
@@ -844,7 +863,7 @@ def test_converged_state_suggests_nothing(truth):
     res = r.suggest(data)
     assert res.groups == [] and res.best_or_none() is None
     assert res.chi2_red == pytest.approx(1.0, abs=0.1)
-    assert "converged" in res.summary
+    assert f"for {res.below_floor[0].path}" in res.summary
     assert res.n_evaluated > 10  # it looked, and found nothing — not vice versa
 
 

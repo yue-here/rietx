@@ -396,6 +396,7 @@ def build_suggestion(jac: np.ndarray, resid: np.ndarray, free: list[int],
         summary=_summary(groups, floor, len(scored), len(absorbed),
                          len(skipped), n_rows, n_eff, chi2=chi2_state,
                          n_bound_limited=len(bound_limited), n_cut=n_cut,
+                         largest_below=below_floor[0] if below_floor else None,
                          n_admitted_below=sum(
                              pc.delta_bic is not None and pc.delta_bic > 0.0
                              for pc in (*bound_limited, *below_floor))))
@@ -421,7 +422,8 @@ def _predicted_delta_bic(gain: float, n_added: int, chi2_state: float,
 def _summary(groups: list[CandidateGroup], floor: float, n_evaluated: int,
              n_non_separable: int, n_skipped: int, n_rows: int,
              n_eff: float | None = None, *, chi2: float, n_bound_limited: int = 0,
-             n_cut: int = 0, n_admitted_below: int = 0) -> str:
+             n_cut: int = 0, n_admitted_below: int = 0,
+             largest_below: ParameterCandidate | None = None) -> str:
     """One deterministic sentence a human or agent can quote.
 
     The sentence carries both numbers because they answer different questions
@@ -447,6 +449,13 @@ def _summary(groups: list[CandidateGroup], floor: float, n_evaluated: int,
     candidates a bound kept below the floor are counted in the tail only when
     there are any, so a box that changed nothing changes no text.  So are the
     groups ``top_n`` cut, whose members are in no list (WP-2115).
+
+    **An empty ranking says what was predicted, never that the fit is
+    converged** (WP-2012).  A gain is one linear step at the current values, and
+    a non-separable candidate is not ranked.  On COD 4001054 both FCJ ratios
+    were non-separable at predicted gains of 15 and 19, and the tied pair then
+    took 182 off χ² and moved two cell edges by 0.02 Å.  So the sentence names
+    the largest gain below the floor, and the tail counts what was not ranked.
     """
     tail = (f"{n_evaluated} candidate(s) evaluated, {n_non_separable} "
             f"non-separable from the free set, {n_skipped} without leverage"
@@ -457,11 +466,15 @@ def _summary(groups: list[CandidateGroup], floor: float, n_evaluated: int,
     if not groups and n_admitted_below:
         # ln N_eff under the floor's 9 (uncorrelated residuals, up to about
         # 8100 points) or χ²_red under 1: ΔBIC admits what the floor does not
-        return (f"nothing clears the noise floor, and {n_admitted_below} "
-                f"candidate(s) below it have a positive ΔBIC ({tail})")
+        return ("no separable held parameter's predicted gain clears the noise "
+                f"floor, and {n_admitted_below} candidate(s) below it have a "
+                f"positive ΔBIC ({tail})")
     if not groups:
-        return ("nothing clears the noise floor — the fit is converged for "
-                f"every separable held parameter ({tail})")
+        below = ("" if largest_below is None else
+                 f"; the largest below it is Δχ² {largest_below.gain:.3g} for "
+                 f"{largest_below.path}")
+        return ("no separable held parameter's predicted gain clears the noise "
+                f"floor{below} ({tail})")
     top = groups[0]
     dbic = top.delta_bic
     said = ("ΔBIC undefined, since the predicted χ² is not positive"

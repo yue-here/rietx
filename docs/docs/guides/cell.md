@@ -106,8 +106,9 @@ With S/L and H/L stated as 0.025, the cell is 23 ppm short.
 That miss is the accuracy of your setup and model, so quote it beside a sample's esd.
 To reduce it, [calibrate on the standard with its cell held](calibrate.md) and refine the sample with `sample_refine`.
 At a synchrotron, use the wavelength the beamline calibrated for your run.
-A neutron diffractometer needs the same care, because its wide peaks hide the asymmetry.
-On one published neutron pattern (COD 4001054), refining S/L moved two lattice parameters by 0.02 Å, 3 and 6 of their esds, while Rwp stayed at 0.054.
+A neutron diffractometer needs the same care, and Rwp does not show the error.
+On one published neutron pattern (COD 4001054), refining S/L with H/L tied to it moved b and c by 0.02 Å while Rwp stayed at 0.054.
+They then agreed with the published values within 2.0 and 1.3 of the published esds, and a ended 6.9 of them too long.
 
 ## See also
 

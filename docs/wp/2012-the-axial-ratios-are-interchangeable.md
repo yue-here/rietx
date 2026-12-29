@@ -187,8 +187,16 @@ data. On that curve nothing is noise, so what is left is a difference of model.
 - *Undeclared axial divergence* moved the cell in four of the ten (4001054, 4000741, 4003656, 7241824), by 0.001 to 0.02 Å. On 4001054, the same
   protocol with S/L fitted moves b and c by 0.02 Å, 3 and 6 of our esds, and Rwp stays at 0.054. The
   peaks there are 0.6 to 0.7° wide and hide it. `suggest` lists the ratio as not separable and predicts a gain of 15 in χ²;
-  freeing it gained 181. That is a threshold on the residual, so no code changed. The skill's
-  neutron page and the cell guide now say to fit it.
+  freeing it gained 181. That is a threshold on the residual, so the threshold stands. The cell guide says what it
+  moved, and the skill's neutron page says that the preset holds the ratios at 0.
+- *Why it predicted 15* (second round, draft PR #2703). No plain defect. The probe scored S/L from the start a stage would lift it to
+  (0.02, with H/L 0.01), so not from its flat column at 0. Two causes add up. The 15 is for S/L alone, which gains 46 when freed alone;
+  only the tied pair gains 182. And 99.87 % of the column is
+  absorbed by the cell, the offsets, the widths and the Pawley intensities, and the rest grows with the S/L it is
+  drawn at: one linear step predicts 9, 12, 116 and 169 from S/L 0.005, 0.02, 0.05 and 0.10. At
+  that absorption `suggest` lists it as not separable whatever its gain. So the summary no longer says "the fit is converged". It
+  says that no separable held parameter's predicted gain clears the noise floor, and names the largest below it. The floor
+  did not move. *Settled by Claude* on what the number measures.
 - *Files that say something else than they hold.* 2300380 fits its own calculated curve at Rwp 0.054 with the U column
   read as B, and 0.087 as U. 7710776's |F|² list is matched to R 0.0008 only without dispersion, 0.052 with it: its
   authors left f′ and f″ out for Lu under Co Kα₁. Neither is rietx's to repair.
