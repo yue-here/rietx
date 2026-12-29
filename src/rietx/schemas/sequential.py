@@ -107,6 +107,16 @@ class TorsionAngle(Base):
     (``…torsions.t.twist``) is an increment a commit composes into the
     record ``BodyTorsion.angle`` and zeroes, so its row reads 0.0 on every
     pattern; this is the record.
+
+    Attributes
+    ----------
+    name
+        The torsion's name, as the body declares it.
+    angle
+        The angle in degrees from the template. It stays continuous along the chain, so
+        a torsion turning through 180° reads 179, 181.
+    stderr
+        The angle's esd in degrees. ``None`` where the last stage did not refine it.
     """
 
     name: str
@@ -131,6 +141,32 @@ class BodyOrientation(Base):
     on every pattern, and the orientation itself is the body's record
     ``RigidBody.orientation``.  This carries it, with what a reader needs to
     use it across patterns.
+
+    Attributes
+    ----------
+    path
+        The body's dot-path, ``phases.i.rigid_bodies.b``, in the series numbering.
+    name
+        The body's name.
+    quaternion
+        The orientation as a unit quaternion (w, x, y, z). Its sign follows the previous
+        accepted pattern's, so compare two orientations by ``turn``: q and −q are one.
+    covariance
+        The 3 × 3 covariance, in rad², of a small turn applied on the left, in the
+        Cartesian frame. ``None`` where the last stage measured no rotation.
+    reference
+        The ``index`` of the pattern the turn is measured from, the first accepted one
+        that measured the orientation. ``None`` where no accepted pattern refined it.
+    turn
+        The smallest angle from the reference's orientation, in degrees and unsigned; for
+        a linear body, the angle between the two lines. 0 on the reference. ``None``
+        where this pattern measured no orientation.
+    turn_esd
+        The turn's esd in degrees, from both patterns' covariances. ``None`` on the
+        reference, and where either covariance is ``None``.
+    torsions
+        One :class:`TorsionAngle` per torsion the body declares, in its order. Empty for a
+        body with none.
     """
 
     #: the body's dot-path, ``phases.i.rigid_bodies.b``, in the series
@@ -973,6 +1009,16 @@ class DirectionGap(Base):
     Each walk's kept rung rides beside the gap.  One pattern can be kept cold
     in one walk and warm in the other, and the gap then measures the ladder as
     well as the order.
+
+    Attributes
+    ----------
+    element
+        On a rigid body's orientation row, and on the rows of its atoms it relabelled: the
+        symmetry element of the body the comparison used, as a body-frame unit quaternion
+        (w, x, y, z). (1, 0, 0, 0) is the identity. ``None`` on every other row.
+    backward_path
+        The backward chain's path this row was compared against, where that element
+        relabelled the atom. ``None`` where both chains were read at ``path``.
     """
 
     #: a parameter's dot-path, or ``qpa.<phase>`` for a weight fraction, whose
