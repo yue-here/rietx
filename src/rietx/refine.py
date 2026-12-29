@@ -15224,7 +15224,7 @@ def _absorption_record(model: CompiledModel, source: str, skipped: str | None,
         equivalent_delta_biso=delta_biso or 0.0, skipped=skipped,
         unabsorbed_fraction=unabsorbed, identifiable_fraction=identifiable,
         intensity_fraction_of_optimal=(
-            transmission_intensity_fraction(mu_t) if transmission else None))
+            transmission_intensity_fraction(mu_t) if transmission and mu_t else None))
 
 
 def _reflection_bragg_angles(model: CompiledModel,

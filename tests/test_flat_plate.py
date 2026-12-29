@@ -490,6 +490,14 @@ def test_transmission_record_carries_the_thickness_advice():
     assert at_optimum.absorption.intensity_fraction_of_optimal == pytest.approx(1.0)
 
 
+@pytest.mark.parametrize("geometry", [{}, {"mu_t": 0.0}])
+def test_a_plate_with_no_known_thickness_claims_no_fraction_of_the_best(geometry):
+    """It read 0.0, a plate that gives no intensity, beside a pattern full of it (WP-2425)."""
+    record = _fit_flat_plate("flat_plate_transmission", **geometry).absorption
+    assert record.method == "flat_plate_transmission" and record.mu_r == 0.0
+    assert record.intensity_fraction_of_optimal is None
+
+
 def test_a_joint_fit_keeps_each_patterns_absorption_record():
     """The two removed codes were a joint fit's only word on its thicknesses,
     so the record they were read from is on each pattern (WP-2005)."""

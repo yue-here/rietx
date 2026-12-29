@@ -1210,7 +1210,8 @@ class AbsorptionCorrection(Base):
     are measured at the *reflection* positions rather than on the fitted grid
     (WP-0502's lesson).
 
-    ``intensity_fraction_of_optimal`` is filled for transmission only.  The
+    ``intensity_fraction_of_optimal`` is filled only for a plate in
+    transmission whose µt is known and not zero.  The
     intensity-maximising plate has µt = 1 exactly, so µt *is* the thickness in
     units of the optimum and this is µt·exp(1 − µt) — the counts this specimen
     delivered as a fraction of the best it could have.  A specimen-preparation
@@ -1261,8 +1262,8 @@ class AbsorptionCorrection(Base):
     intensity_fraction_of_optimal
         The intensity a plate in transmission gives, as a fraction of what the best
         thickness gives. The best is ``mu_r`` = 1. ``None`` for the other two
-        methods. It is 0 where ``mu_r`` is 0. That says nothing of the specimen: the
-        thickness is not known, or the plate was declared to absorb nothing.
+        methods, and where ``mu_r`` is 0: the thickness is not known, or the plate
+        was declared to absorb nothing and has no best thickness.
     """
 
     method: Literal["rouse_cylinder", "flat_plate_reflection",
@@ -1285,7 +1286,8 @@ class AbsorptionCorrection(Base):
     unabsorbed_fraction: float | None = None
     #: flat plate only — the share of ∂lnA/∂(µt) not reproducible by them
     identifiable_fraction: float | None = None
-    #: transmission only — counts delivered as a fraction of the µt = 1 optimum
+    #: transmission only — counts delivered as a fraction of the µt = 1 optimum,
+    #: ``None`` where no µt is known or it is zero (WP-2425)
     intensity_fraction_of_optimal: float | None = None
 
 
