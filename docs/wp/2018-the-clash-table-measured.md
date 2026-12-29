@@ -1212,8 +1212,8 @@ Every pair in `2002-batch/clashes.md` has a measured row or a stated reason it w
     a tick, an esd or an order, with the audit, docs, reference, manual, help, skill, suite-alarm and GUI-dist files and
     their slow rows, 2778 passed, 3 skipped, 5 xfailed. The audit text, one comment and the records were edited after, and
     the files that read them were run again. vitest 1424 passed, svelte-check clean. Vale and the CI lints pass, and
-    `python -m tests.reader_output` is unchanged. No full suite was run. That run held the two magnetic repairs. After they
-    were taken out: @@G2@@
+    `python -m tests.reader_output` is unchanged. No full suite was run. That run held the two magnetic repairs. After they were
+    taken out and `main` with #2702 was merged in, 31 of the affected files gave 2147 passed, 7 skipped, and vitest 1425.
 
 - **2026-12-27 (a constraint the fit had let go of, a ghostshift runner)** — `CONSTRAINT_ACTIVE` now speaks
   only of a constraint the answer sits on. No fitted value changes. Branch `constraint-active-false-c4aacd`.
