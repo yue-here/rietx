@@ -340,7 +340,7 @@ the NAC + CaF₂ file reads back with its su.
 
 ## Handover log
 
-### 2026-12-29 — the export guide says which checkCIF alerts to expect (PR #NNNN, ghostshift runner)
+### 2026-12-29 — the export guide says which checkCIF alerts to expect (PR #2696, ghostshift runner)
 
 An author who sends a rietx CIF to a journal can now read which serious checkCIF alerts to expect, and why each comes up.
 Two kinds they can clear, by adding the instrument and the temperature to the file. The rest ask about a single-crystal
