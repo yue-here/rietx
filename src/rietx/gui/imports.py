@@ -40,7 +40,6 @@ import tempfile
 import uuid
 import xml.etree.ElementTree as ET
 import zipfile
-import zlib
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -414,48 +413,6 @@ def preview_pattern(upload: Upload, *, reader_options: dict[str, Any] | None = N
     }
 
 
-#: The CIF items a phase's name is read from, best first: the powder
-#: dictionary's name for the phase, then the core dictionary's names for the
-#: compound, each in its DDL1 and its DDLm spelling.
-PHASE_NAME_TAGS = ("_pd_phase_name", "_pd_phase.name",
-                   "_chemical_name_mineral", "_chemical_name.mineral",
-                   "_chemical_name_common", "_chemical_name.common",
-                   "_chemical_name_systematic", "_chemical_name.systematic")
-
-
-def file_phase_name(path: str | Path) -> str | None:
-    """The name a CIF gives its phase, or ``None`` where it gives none.
-
-    ``structure_from_cif`` names a phase after the data block, and one program
-    writes the same block name into every file it saves: the two CIFs of
-    ``tests/data/seqrefine_cucr2o4`` are both ``data_2p10h`` (WP-2432).  The
-    window asks here first and passes the answer as ``phase_name``, so the
-    Python default stays as it is.  An item that is null, blank, or stated for
-    several phases names nothing.
-
-    The caller has read the file as a structure already, so its first block
-    with a name is that structure's: a second block states nothing
-    (``crystallography.cif._structure_block``).
-    """
-    import gemmi
-
-    from ..crystallography.cif import _file_text
-
-    try:
-        doc = gemmi.cif.read_string(_file_text(str(path))[0])
-    except (ValueError, OSError, RuntimeError, EOFError, zlib.error):
-        return None     # a cut-short .cif.gz included: the reader refuses it
-    for tag in PHASE_NAME_TAGS:
-        for block in doc:
-            values = list(block.find_values(tag))
-            if len(values) != 1 or gemmi.cif.is_null(values[0]):
-                continue
-            name = " ".join(gemmi.cif.as_string(values[0]).split())
-            if name.strip("?.-"):
-                return name
-    return None
-
-
 def preview_cif(upload: Upload, *, aniso: bool = False,
                 phase_name: str | None = None) -> dict:
     """Read a staged CIF as a structure, and say what opting into aniso would buy.
@@ -467,12 +424,10 @@ def preview_cif(upload: Upload, *, aniso: bool = False,
     silently change what a plan frees — is only legible when the UI can say
     whether there is anything to change.
 
-    The phase is named by ``phase_name``, else by the file
-    (:func:`file_phase_name`), else by its data block.
+    The phase is named by ``phase_name``, else as ``structure_from_cif`` names it.
     """
     from ..crystallography.cif import structure_from_cif
 
-    phase_name = phase_name or file_phase_name(upload.path)
     notes: list = []
     structure = read_cif(upload, aniso=aniso, phase_name=phase_name,
                           diagnostics=notes)

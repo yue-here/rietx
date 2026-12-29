@@ -3616,8 +3616,9 @@ class Structure(Base):
             The CIF or magCIF file. One with several data blocks is refused, unless all but
             one of them are empty.
         phase_name
-            The name of the phase. ``None`` takes the name of the file's data block, or
-            ``"phase_1"`` where the block has none.
+            The name of the phase. ``None`` takes the name the file gives it: its
+            ``_pd_phase_name``, else ``_chemical_name_mineral``, ``_common`` or
+            ``_systematic``, else the name of its data block, else ``"phase_1"``.
         aniso
             ``True`` keeps the anisotropic displacement parameters of each site that has
             them, as ``Atom.aniso``. ``False`` reads every site as isotropic.

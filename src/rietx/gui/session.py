@@ -142,7 +142,6 @@ from .imports import (
     UPLOAD_KINDS,
     UploadRefused,
     UploadStore,
-    file_phase_name,
     instrument_from_preset,
     kbeta_from_metadata,
     preview_cif,
@@ -903,6 +902,11 @@ class GuiSession:
             # it is a summary rather than a second authority — the phases live
             # in the history like every other model fact.
             "n_phases": len(p.refinement.structure.phases),
+            # whether the project holds a series, which it then opens on
+            # (WP-2433): staged patterns, a last run, or a saved one that did
+            # not read, whose reason only the Series workflow shows
+            "has_series": bool(self._series.members or self._series_run
+                               or self._series_note),
             # what the project does, where ``doc.mode`` is the whole-fit
             # setting: "pawley" when every phase is, "mixed" when some are
             # (WP-2393)
@@ -3149,6 +3153,7 @@ class GuiSession:
             # its tree in memory, since the pattern is not the project's: the
             # project's history and result do not move.
             from ..refine import Refinement, _refined_state
+            from ..sequential import _constraints_of
 
             setup = self._series
             if len(setup.members) < 2:
@@ -3173,7 +3178,7 @@ class GuiSession:
                                    backend=self.backend, solver=self.solver,
                                    history=True)
                 # the ties and variables no model holds (WP-2430)
-                told = series_mod.constraints_of(p.refinement, p.data)
+                told = _constraints_of(p.refinement)
                 if told is not None:
                     told(at, first)
 
@@ -3196,9 +3201,7 @@ class GuiSession:
                         "settings": settings,
                         "result": result, "data": data, "limits": limits,
                         "has_sigma": member.has_sigma,
-                        "structure": first.structure.model_copy(deep=True),
-                        "instrument": first.instrument.model_copy(deep=True),
-                        "constrain": series_mod.constraints_of(first, data)}
+                        "refinement": first}
                 return result
 
             summarize = _summarize_first_fit
@@ -3242,9 +3245,10 @@ class GuiSession:
             # saved by another major version must not be written over
             run_doc = self._series_run_doc(p, setup, plan, limits,
                                            first_fit=seed is not None)
+            # the ``Refinement`` and not its models, so its ties and variables
+            # are declared on every pattern (WP-2430)
             runner = SequentialRefinement(
-                *((seed["structure"], seed["instrument"]) if seed is not None
-                  else (p.refinement.structure, p.refinement.instrument)),
+                p.refinement if seed is None else seed["refinement"],
                 backend=self.backend, solver=self.solver, carry=setup.carry,
                 # the per-pattern logs go into the project's saved series
                 # (WP-2376), in a folder swapped in whole once the run's
@@ -3258,11 +3262,6 @@ class GuiSession:
 
             held, _ = self._series_held(p)
             declare = Declaration(held=held) if held else None
-            # what the fit it starts from was told and no model holds: the
-            # ties and the variables, declared again on every pattern
-            # (WP-2430; WP-1441's hook).  Copied here, before the worker
-            constrain = (seed["constrain"] if seed is not None
-                         else series_mod.constraints_of(p.refinement, p.data))
             members = [m.as_dict() for m in setup.members]
             live = {"members": members, "data": data, "limits": limits,
                     "results": {}, "first_fit": seed is not None}
@@ -3283,7 +3282,7 @@ class GuiSession:
                         labels=setup.labels, mode=p.doc.mode, plan=plan,
                         staged=series_mod.STAGED_OF[setup.refit],
                         direction=setup.direction,
-                        declare=declare, constrain=constrain,
+                        declare=declare,
                         two_theta_limits=limits, events=stream, cancel=token,
                         on_result=landed,
                         # named, because a SequentialRefinement has no project
@@ -4431,7 +4430,7 @@ class GuiSession:
         and ``changed`` says a value or the model moved since, so that fit no
         longer describes the start.  ``ties``, ``variables`` and ``fixed`` count
         what comes along beside the values: the user's ties and named
-        variables (:func:`rietx.gui.series.constraints_of`), and the values
+        variables (:func:`rietx.sequential._constraints_of`), and the values
         set not to refine.
         """
         ref = p.refinement
@@ -8731,8 +8730,7 @@ def _structure_form(payload, uploads=None, context=None,
         # aniso is opt-in on purpose: reading a file must not silently change
         # what a plan frees (CLAUDE.md, anisotropic ADPs)
         how = {"aniso": bool(payload.get("aniso", False)), "diagnostics": notes,
-               "phase_name": (str(payload.get("phase_name") or "").strip()
-                              or file_phase_name(path))}
+               "phase_name": str(payload.get("phase_name") or "").strip() or None}
         try:
             structure = (structure_from_cif(path, **how) if staged is None
                          else read_cif(staged, **how))
