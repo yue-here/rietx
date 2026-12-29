@@ -11,6 +11,7 @@ Skips without playwright, as every browser file does.
 
 from __future__ import annotations
 
+import csv
 import io
 import re
 import shutil
@@ -24,14 +25,16 @@ from PIL import Image
 
 from rietx.gui import GuiSession, attach, serve
 from rietx.gui.attached import WAITING
+from rietx.optimize.step_covariance import RECORD_AGREEMENT
 from rietx.project import Project
+from rietx.schemas.plan import StageSpec
 from rietx.viz.theme import TOKENS
 
 pytest.importorskip("playwright")
 
 from playwright.sync_api import expect  # noqa: E402
 
-from tests.test_gui_agent_modes import fitted  # noqa: E402, F401
+from tests.test_gui_agent_modes import fitted, mixture_window  # noqa: E402, F401
 from tests.test_gui_bottom_panel_browser import _lined_up  # noqa: E402
 from tests.test_gui_layout_browser import _frames, browser  # noqa: E402, F401
 
@@ -153,6 +156,72 @@ def test_a_proposal_is_said_compared_accepted_and_taken_back(window):
     assert session.project.refinement._head_id == mine
     assert [(r.kind, r.text) for r in live.wait_for_reply(0)] == [
         ("accepted", ""), ("went_back", "the strong lines moved off")]
+
+
+def test_the_phase_fractions_keep_their_esds_through_every_move(
+        tmp_path, browser, monkeypatch):  # noqa: F811
+    """The table ``Export`` writes after Accept, ⌘Z, ⇧⌘Z and Go back is the fit's
+    own, its esds with it, by real clicks (WP-1990, found in WP-2404)."""
+    session, server = mixture_window(tmp_path)
+    # the dialog writes beside the project, and the server only under the home
+    # folder or its own (WP-1205): a temporary folder is in neither but on Windows
+    monkeypatch.chdir(tmp_path)
+    mine = session.project.refinement._head_id
+    live = attach(state_dir=tmp_path / "state")
+    copy = live.copy_project()
+    copy.refinement.run_stage(
+        copy.data, StageSpec(name="size", turn_on=["phases.1.lor_size"]))
+    copy.refinement.write_qpa_table(tmp_path / "theirs.csv")
+    offer = live.propose(copy, "it is broader", title="Free the size").node
+    page = browser.new_context(viewport={"width": 1440, "height": 900}).new_page()
+    page.errors = []
+    page.on("pageerror", lambda exc: page.errors.append(str(exc)))
+
+    def table(name: str) -> dict[str, float]:
+        with (tmp_path / name).open(encoding="utf-8", newline="") as fh:
+            rows = list(csv.DictReader(line for line in fh if line[0] != "#"))
+        assert len(rows) == 2 and all(r["weight_fraction_esd"] for r in rows), rows
+        return {f"{r['phase']} {key}": float(r[key])
+                for r in rows for key in ("weight_fraction", "weight_fraction_esd")}
+
+    def written(node: str, name: str):
+        """The file the menu writes, once ``node`` is current and drawn."""
+        end = time.monotonic() + 30
+        while session.project.refinement._head_id != node and time.monotonic() < end:
+            page.wait_for_timeout(50)
+        expect(page.locator(".pattern .gtitle b")).to_have_text("Last fit")
+        page.locator("header .fm-name").click()
+        page.get_by_role("menuitem", name="Export").hover()
+        page.get_by_role("menuitem", name="Phase fractions (CSV)").click()
+        dialog = page.get_by_role("dialog", name=re.compile("^Export"))
+        dialog.get_by_role("textbox").first.fill(name)
+        with page.expect_response(re.compile("/api/export/qpa")) as answer:
+            dialog.get_by_role("button", name="Export", exact=True).click()
+        assert answer.value.status == 200, answer.value.text()
+        expect(dialog).to_have_count(0)
+        assert session.project.refinement._head_id == node
+        return pytest.approx(table(name), rel=RECORD_AGREEMENT)
+
+    try:
+        page.goto(server.link)
+        page.wait_for_selector(".hview", state="attached")
+        _tab(page)
+        written(mine, "own.csv")
+        own, theirs = table("own.csv"), table("theirs.csv")
+        _button(page, "Free the size", "Accept").click()
+        assert theirs == written(offer, "accepted.csv")
+        page.keyboard.press("ControlOrMeta+z")
+        assert own == written(mine, "undone.csv")
+        page.keyboard.press("ControlOrMeta+Shift+z")
+        assert theirs == written(offer, "redone.csv")
+        _button(page, "Free the size", "Go back…").click()
+        _say_why(page, "Go back")
+        assert own == written(mine, "back.csv")
+        assert not page.errors, page.errors
+    finally:
+        page.context.close()
+        server.shutdown()
+        session.close()
 
 
 def test_decline_tells_the_agent_why_and_an_empty_reason_is_allowed(window):
