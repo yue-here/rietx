@@ -204,3 +204,24 @@ def test_a_running_fit_is_held_on_both_graphs(window, monkeypatch):  # noqa: F81
     finally:
         done.set()
         fit.join(120)
+
+
+def test_two_quick_clicks_add_two_peaks(window):  # noqa: F811
+    """A second click inside the first one's 300 ms used to take its place."""
+    session, _, page = window
+    page.locator("button.mbtn.wf").click()
+    page.get_by_role("menuitemradio", name="Peaks and indexing", exact=True).click()
+    page.locator(".foot").get_by_role("button", name="Pick peaks", exact=True).click()
+    page.wait_for_selector("table.lines tbody tr", timeout=180_000)
+    _graph(page, "Pattern")
+    _frames(page, 5)
+    found = sorted(p["two_theta"] for p in session.peaks()["peaks"])
+    tt = session.project.data.two_theta
+    box = page.locator("section.graphs .u-over").first.bounding_box()
+    # the middles of the two widest gaps, so neither click lands on a line
+    gaps = sorted(zip(found, found[1:], strict=False), key=lambda g: g[0] - g[1])[:2]
+    for a, b in gaps:
+        at = ((a + b) / 2 - tt[0]) / (tt[-1] - tt[0])
+        page.mouse.click(box["x"] + at * box["width"], box["y"] + box["height"] / 2)
+    page.wait_for_timeout(500)  # past the wait a lone click has
+    _until(page, lambda: len(session.peaks()["peaks"]) >= len(found) + 2, "both lines are in the list", timeout=20)
