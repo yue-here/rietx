@@ -6,4 +6,3 @@
   holds, per moment (tied moments share a row), |m| and its esd with the widths held and with them free, Δ|m|, the widths and any
   other parameter free since the held fit and not in it, and is `None` when the plan never fitted the moment with the widths
   held. `MAGNETIC_WIDTH_UNMEASURED` no longer advises holding the width or quoting the released moment.
-  `capabilities().schema_version` is 0.64 and `report_thresholds_version` 1.18.

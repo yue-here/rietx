@@ -154,9 +154,9 @@ visual question is a page in `yue-here/rietx-review`: `docs/wp/TEMPLATE-screensh
 `src/rietx/gui/textdoc.py` (`rxt 2`), `lib/rxt.ts`, `lib/sync.ts`, `next/Text.svelte`.
 
 - **A delta is diffed against the live project, never against the old text** (WP-1009).
-  `render` → `parse` → `changes` → `apply`. An untouched document emits no verbs. A
-  read-only field is an error only when it differs. A typed number is compared to the
-  rendered value, so values may render at 12 significant digits.
+  `render` → `parse` → `changes` → `apply`. An untouched document of any
+  release emits no verbs. A read-only field is an error only when it differs. A typed
+  number is compared to the rendered value, so values may render at 12 digits.
 - **Everything applies through the verbs a form calls**, with the same history nodes,
   and a refusal is the verb's own words (`held_because`, `TieSpec.describe`) with a line
   number (WP-1009).
