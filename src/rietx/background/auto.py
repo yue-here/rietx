@@ -85,6 +85,24 @@ def auto_background(data: PatternData, *, kind: str = "pspline",
                     seed: bool = False) -> BackgroundChoice:
     """A refinable background over the fitted range.
 
+    Parameters
+    ----------
+    data
+        The pattern the background is for.
+    kind
+        ``"pspline"`` is a smoothed spline with a knot every 3°. ``"chebyshev"`` is a
+        Chebyshev polynomial whose order is chosen from the pattern.
+    two_theta_limits
+        The ``(low, high)`` range in degrees 2θ that the fit will use, the same pair
+        ``fit`` takes. The knots or the order are chosen over it, so pass it wherever
+        the fit has one. ``None`` uses the whole pattern.
+    seed
+        ``True`` starts the background at a low percentile of the counts in that range.
+        ``False`` starts it at zero, which can give background to the reflections in the
+        first Le Bail cycles.
+
+    Notes
+    -----
     Returns a :class:`BackgroundChoice`.  Its ``background`` is the model to
     put on ``Instrument.background`` (WP-2002, B12).
 

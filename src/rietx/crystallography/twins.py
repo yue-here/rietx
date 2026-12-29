@@ -17,6 +17,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from types import MappingProxyType
 from typing import NamedTuple
 
 import numpy as np
@@ -33,6 +34,7 @@ from ..schemas.structure import (
     Structure,
     TorsionRestraint,
     ValueRestraint,
+    is_scaffold_phase,
     label_segment_fault,
     restraint_atoms,
     restraint_on,
@@ -184,7 +186,7 @@ def carry_landed_tensors(old, new) -> None:
     """
     for io, i in _phase_pairs(coordinate_snapshot(old), coordinate_snapshot(new)):
         a, b = old.phases[io].atoms, new.phases[i].atoms
-        for jo, jn in matched_labels([x.label for x in a], [x.label for x in b]):
+        for jo, jn in _matched_atoms(old, io, new, i):
             was, now = a[jo].aniso, b[jn].aniso
             if was is not None and now is not None:
                 now._landed_at = (was._landed_at if was.values() == now.values()
@@ -217,6 +219,211 @@ def restate_landed_tensors(structure) -> list[str]:
                 f"position's symmetry")
         structure.phases[i].atoms[j].aniso._landed_at = None
     return said
+
+
+def _body_stands(phase, body) -> tuple:
+    """What decides how a body's sites are read: its origin and each member
+    atom as a site count reads it, under the phase's group.  ``None`` stands for an
+    atom the phase lacks, as in an edit not checked yet, which refuses it."""
+    atoms = {a.label: _landed_here(a) for a in phase.atoms}
+    return (body.origin.values(), tuple(atoms.get(lab) for lab in body.atoms),
+            phase.space_group, tuple(phase.symmetry_operations or ()))
+
+
+def keep_body_sites(structure, began: Mapping[str, Sequence[float]] = MappingProxyType({})
+                    ) -> None:
+    """Mark each rigid body as the one a fit left where it stands (WP-2418).
+
+    For models a fit wrote.  A fit builds a body once, at its start, and may
+    carry it onto a symmetry element.  With an atom there and the origin off it,
+    a table refuses a body somebody states (``RIGID_BODY_NOT_INVARIANT``), since
+    a turn takes the atom off its site and the next stage counts more images.
+    A later call keeps the fit's count, so that reason is gone.  With the origin
+    there, a table gives the body the freedoms of the element, and the fit had
+    all of them: a tilt of a disordered body changes the curve to first order.
+
+    So a marked body is built as its fit built it, with the site symmetry of the
+    position the fit started from.  ``began`` gives that origin by
+    ``phases.i.rigid_bodies.b.origin`` (``ParameterTable.body_sites``).  A body it
+    does not name keeps the start it was marked with, else takes its own origin.
+    A body, an occupancy or a group changed since is the caller's statement.
+    """
+    kept = body_sites_kept(structure)
+    for i, phase in enumerate(structure.phases):
+        for b, body in enumerate(phase.rigid_bodies):
+            base = f"phases.{i}.rigid_bodies.{b}.origin"
+            start = began.get(base, kept.get(base, body.origin.values()))
+            body.origin._began_at = (tuple(float(v) for v in start),
+                                     _body_stands(phase, body))
+
+
+def body_sites_kept(structure) -> dict[str, tuple[float, float, float]]:
+    """``{origin base path: the origin its fit began from}`` of each body still
+    standing where a fit left it (:func:`keep_body_sites`)."""
+    return {f"phases.{i}.rigid_bodies.{b}.origin": mark[0]
+            for i, phase in enumerate(structure.phases)
+            for b, body in enumerate(phase.rigid_bodies)
+            if (mark := body.origin._began_at) is not None
+            and mark[1] == _body_stands(phase, body)}
+
+
+def body_partners(old, new) -> dict[tuple[int, int], tuple[int, int]]:
+    """``{(phase, body) in new: (phase, body) in old}``, matched by name."""
+    out = {}
+    for io, i in _phase_pairs(coordinate_snapshot(old), coordinate_snapshot(new)):
+        was = {body.name: b for b, body in enumerate(old.phases[io].rigid_bodies)}
+        out.update({(i, b): (io, was[body.name])
+                    for b, body in enumerate(new.phases[i].rigid_bodies)
+                    if body.name in was})
+    return out
+
+
+def _body_pose(phase, body) -> tuple:
+    """What states a body: :func:`_body_stands` with its pose for its atoms' places."""
+    occ = {a.label: a.occ.value for a in phase.atoms}
+    return (body.origin.values(), tuple(body.orientation),
+            tuple(t.angle for t in body.torsions), tuple(map(tuple, body.template)),
+            tuple(occ.get(lab) for lab in body.atoms),
+            phase.space_group, tuple(phase.symmetry_operations or ()))
+
+
+def same_body(old, was: tuple[int, int], new, now: tuple[int, int],
+              tol: float = 0.0) -> bool:
+    """Whether the body at ``now`` in ``new`` stands within ``tol`` of the one
+    at ``was`` in ``old``.
+
+    Its atoms are where they were, or its pose is.  A body keeps its size in Å,
+    so a change of the cell alone moves its atoms' fractions and restates
+    nothing about it.
+    """
+    (a, x), (b, y) = ((s.phases[i], s.phases[i].rigid_bodies[k])
+                      for s, (i, k) in ((old, was), (new, now)))
+    return (_nearly(_body_stands(a, x), _body_stands(b, y), tol)
+            or _nearly(_body_pose(a, x), _body_pose(b, y), tol))
+
+
+def same_body_atoms(old, new, tol: float = 0.0) -> dict[tuple[int, int], tuple[int, int]]:
+    """``{(phase, atom) in new: (phase, atom) in old}`` of each atom placed by a
+    body that is the same in both (:func:`same_body`)."""
+    out = {}
+    for (i, b), (io, bo) in body_partners(old, new).items():
+        body, was = new.phases[i].rigid_bodies[b], old.phases[io].rigid_bodies[bo]
+        if body.atoms == was.atoms and same_body(old, (io, bo), new, (i, b), tol):
+            now, then = ({a.label: j for j, a in enumerate(p.atoms)}
+                         for p in (new.phases[i], old.phases[io]))
+            out.update({(i, now[lab]): (io, then[lab]) for lab in body.atoms})
+    return out
+
+
+def follow_the_cell(old, new) -> None:
+    """Carry the marks of a landed body and of its atoms' tensors from ``old`` to
+    ``new``, where the cell alone has moved its atoms (:func:`same_body`)."""
+    kept = body_sites_kept(old)
+    for (i, b), (io, bo) in body_partners(old, new).items():
+        start = kept.get(f"phases.{io}.rigid_bodies.{bo}.origin")
+        if start is not None and same_body(old, (io, bo), new, (i, b)):
+            body = new.phases[i].rigid_bodies[b]
+            body.origin._began_at = (start, _body_stands(new.phases[i], body))
+    for (i, j), (io, jo) in same_body_atoms(old, new).items():
+        now, was = new.phases[i].atoms[j], old.phases[io].atoms[jo]
+        if (now.aniso is not None and keeps_landed_tensor(was)
+                and now.aniso.values() == was.aniso.values()):
+            now.aniso._landed_at = _landed_here(now)
+
+
+def _nearly(a, b, tol: float) -> bool:
+    """Whether two :func:`_body_stands` agree, each number to ``tol``."""
+    if isinstance(a, tuple) and isinstance(b, tuple):
+        return len(a) == len(b) and all(_nearly(x, y, tol)
+                                        for x, y in zip(a, b, strict=True))
+    if isinstance(a, float) and isinstance(b, float):
+        return abs(a - b) <= tol
+    return a == b
+
+
+def carry_body_sites(old, new, tol: float = 0.0) -> None:
+    """Carry the marks of :func:`keep_body_sites` onto ``new``, where each body
+    stands within ``tol`` of where ``old`` has it.
+
+    For an edit, whose document holds no mark, and for a series' next pattern,
+    which solves for the coordinates it takes over.  A body ``old`` lacks is the
+    caller's statement, whatever fit it was copied from.
+    """
+    kept = body_sites_kept(old)
+    partners = body_partners(old, new)
+    for i, phase in enumerate(new.phases):
+        for b, body in enumerate(phase.rigid_bodies):
+            io, bo = partners.get((i, b), (None, None))
+            start = kept.get(f"phases.{io}.rigid_bodies.{bo}.origin")
+            if start is not None and same_body(old, (io, bo), new, (i, b), tol):
+                body.origin._began_at = (start, _body_stands(phase, body))
+            elif start is not None or body.origin._began_at:
+                _as_stated(phase, body)
+
+
+def _as_stated(phase, body) -> None:
+    """Unmark ``body``, and unset ``vary=True`` on an origin its position fixes.
+
+    The fit set the flag down there, not the caller, and a table refuses it.
+    """
+    origin = body.origin
+    origin._began_at = None
+    sg = resolve_group(phase.space_group, phase.symmetry_operations)
+    if not len(coordinate_basis(stabilizer_rotations(sg, np.array(origin.values())))):
+        for param in (origin.x, origin.y, origin.z):
+            if param.vary:
+                param.vary = None
+
+
+def as_stated_bodies(structure):
+    """``structure`` with no body marked, a copy where one was.
+
+    For a constructor: a body another fit left is this caller's statement.
+    """
+    if not any(body.origin._began_at for phase in structure.phases
+               for body in phase.rigid_bodies):
+        return structure
+    structure = structure.model_copy(deep=True)
+    for phase in structure.phases:
+        for body in phase.rigid_bodies:
+            if body.origin._began_at:
+                _as_stated(phase, body)
+    return structure
+
+
+def off_body_site(sg, phase, atom):
+    """The rigid body of ``atom`` where its origin is off the atom's element, else ``None``."""
+    body = next((b for b in phase.rigid_bodies if atom.label in b.atoms), None)
+    if body is None:
+        return None
+    at = site_stabilizer_indices(sg, _landed_here(atom)[:3])
+    origin = site_stabilizer_indices(sg, body.origin.values())
+    return None if set(at) <= set(origin) else body
+
+
+def recount_bodies(structure, split) -> None:
+    """Unmark a body with an atom ``split`` counts afresh on an element its fit began off.
+
+    The refusal's reason then holds: a turn the fit had takes the atom off, and
+    the next stage would count other images.  Read at the start the mark holds,
+    since the origin may have landed on the element with the atom.
+    """
+    for phase, ops in zip(structure.phases, split, strict=True):
+        marked = {lab: b for b in phase.rigid_bodies if b.origin._began_at
+                  for lab in b.atoms}
+        if not marked:
+            continue
+        sg = resolve_group(phase.space_group, phase.symmetry_operations)
+        for atom, (rot, _) in zip(phase.atoms, ops, strict=True):
+            body = marked.get(atom.label)
+            if body is None or (mark := body.origin._began_at) is None:
+                continue
+            orbit = site_orbit(sg, np.array(_landed_here(atom)[:3]))
+            if len(orbit.stabilizer_ops) == 1 or len(rot) > orbit.multiplicity:
+                continue
+            if not {int(g) for g in orbit.stabilizer_ops} <= set(
+                    site_stabilizer_indices(sg, mark[0])):
+                _as_stated(phase, body)
 
 
 def _tensor_text(u6) -> str:
@@ -463,6 +670,71 @@ def _phase_pairs(old: CoordinateSnapshot, new: CoordinateSnapshot) -> list[tuple
     return [(i, i) for i in range(min(len(old.phases), len(new.phases)))]
 
 
+def _bare(before, after) -> bool:
+    """Whether either phase holds a bare cell's placeholder, which is no atom's new name."""
+    return is_scaffold_phase(before) or is_scaffold_phase(after)
+
+
+def _renamed(before, after) -> dict[str, str]:
+    """``{old label: new label}`` of each atom phase ``after`` holds under a new label.
+
+    An atom unchanged but for its label.  Everything it holds is compared
+    exactly, so nothing here is a guess from where an atom sits: two atoms
+    sharing a site differ in species.  Contents that two of the missing or two
+    of the arrived atoms share (one atom replaced by two copies of it) name
+    neither.  Where the renames are stated already (``Phase._atoms_renamed``),
+    they are the whole answer.
+    """
+    if after._atoms_renamed is not None:
+        return after._atoms_renamed
+    if _bare(before, after):
+        return {}
+
+    def loose(atoms, others) -> dict[str, list[str]]:
+        held = {a.label for a in others}
+        out: dict[str, list[str]] = {}
+        for a in atoms:
+            if a.label not in held:
+                out.setdefault(a.model_dump_json(exclude={"label"}), []).append(a.label)
+        return out
+
+    gone, arrived = loose(before.atoms, after.atoms), loose(after.atoms, before.atoms)
+    return {was[0]: now[0] for holds, was in gone.items()
+            if len(was) == 1 and len(now := arrived.get(holds, ())) == 1}
+
+
+def state_renames(old: Structure, new: Structure) -> None:
+    """Write on ``new``'s phases which atoms it renames (``Phase._atoms_renamed``).
+
+    For ``Refinement.edit``, before it merges a site's coinciding images: a merge
+    moves the atom, whose contents then no longer say that it was renamed.
+    """
+    for io, i in _phase_pairs(coordinate_snapshot(old), coordinate_snapshot(new)):
+        new.phases[i]._atoms_renamed = _renamed(old.phases[io], new.phases[i])
+
+
+def _matched_atoms(old: Structure | CoordinateSnapshot, io: int,
+                   new: Structure | CoordinateSnapshot, i: int) -> list[tuple[int, int]]:
+    """(old index, new index) of the atoms phase ``io`` of ``old`` and ``i`` of ``new`` share.
+
+    By label, a renamed atom under its new one (:func:`_renamed`, for which a
+    snapshot holds too little), and the rest as :func:`matched_labels` matches
+    them.  A bare cell's placeholder leaves no rest.
+    """
+    if isinstance(old, CoordinateSnapshot) or isinstance(new, CoordinateSnapshot):
+        return matched_labels(*(
+            s.phases[k][2] if isinstance(s, CoordinateSnapshot) else
+            [a.label for a in s.phases[k].atoms] for s, k in ((old, io), (new, i))))
+    before, after = old.phases[io], new.phases[i]
+    lo, ln = [a.label for a in before.atoms], [a.label for a in after.atoms]
+    if lo == ln:
+        return matched_labels(lo, ln)
+    now = _renamed(before, after)
+    lo = [now.get(x, x) for x in lo]
+    return [(jo, jn) for jo, jn in matched_labels(lo, ln)
+            if lo[jo] == ln[jn] or not _bare(before, after)]
+
+
 def atom_moves(old: Structure | CoordinateSnapshot,
                new: Structure | CoordinateSnapshot) -> dict[str, str | None]:
     """``{old path: new path, or None}`` for each atom and phase an edit moves.
@@ -470,11 +742,12 @@ def atom_moves(old: Structure | CoordinateSnapshot,
     An atom's path is its phase's number and its own label (WP-2140), so
     reordering atoms, or adding or removing another one, changes none.  The
     keys are the atoms the edit renamed or removed (``None``), matched as
-    :func:`matched_labels` matches them, and the phases (``phases.i``) whose
+    :func:`_matched_atoms` matches them, and the phases (``phases.i``) whose
     number changed or whose number another phase took (``None``), matched by
     name (:func:`_phase_pairs`).  :func:`renumber_path` reads a path through
     its atom, else its phase.  Empty when no path changes, the common case.
     """
+    given = old, new
     old = old if isinstance(old, CoordinateSnapshot) else coordinate_snapshot(old)
     new = new if isinstance(new, CoordinateSnapshot) else coordinate_snapshot(new)
     out: dict[str, str | None] = {}
@@ -490,7 +763,7 @@ def atom_moves(old: Structure | CoordinateSnapshot,
         lo, ln = old.phases[io][2], new.phases[pn][2]
         if lo == ln:
             continue
-        partner = dict(matched_labels(lo, ln))
+        partner = dict(_matched_atoms(given[0], io, given[1], pn))
         for jo, label in enumerate(lo):
             jn = partner.get(jo)
             if jn is None or ln[jn] != label:
@@ -641,12 +914,12 @@ def carry_restraints(old: Structure, new: Structure) -> CarriedRestraints:
     A restraint names its atoms by label (WP-2140), so a reorder, an insertion
     and a removal leave every other one where it was, and nothing here
     renumbers one.  Two edits still touch a restraint ``old`` held and ``new``
-    holds unchanged.  An atom **renamed** where it stands
-    (:func:`matched_labels`) takes its restraints with it, and each is named in
+    holds unchanged.  An atom **renamed** and otherwise unchanged
+    (:func:`_renamed`) takes its restraints with it, and each is named in
     ``followed``.  A restraint on an atom ``new`` **lacks** is dropped, and named
-    in ``dropped``.  Where the edit also brought an atom ``old`` lacks, the
-    labels cannot say whether the missing one was removed or renamed, so it
-    raises ``ValueError``.  Any other restraint is the caller's own and is left
+    in ``dropped``.  Where the missing atom may be one of the atoms the edit
+    brought (:func:`unplaced_atoms`), it raises ``ValueError``, whatever the
+    restraint's kind.  Any other restraint is the caller's own and is left
     as written, for the caller's validation.
 
     A :class:`~rietx.schemas.structure.ValueRestraint` holds a dot-path, which
@@ -670,8 +943,7 @@ def carry_restraints(old: Structure, new: Structure) -> CarriedRestraints:
     ``structure`` is ``new`` itself when nothing moved, and ``new`` is never
     mutated.
     """
-    so, sn = coordinate_snapshot(old), coordinate_snapshot(new)
-    atoms = atom_moves(so, sn)
+    atoms, unplaced = atom_moves(old, new), unplaced_atoms(old, new)
     dropped: list[str] = []
     followed: list[str] = []
     phases = list(new.phases)
@@ -682,14 +954,20 @@ def carry_restraints(old: Structure, new: Structure) -> CarriedRestraints:
             return path is not None
         return _atom_paths.locate(path, phases) is not None
 
-    for io, pn in _phase_pairs(so, sn):
+    for io, pn in _phase_pairs(coordinate_snapshot(old), coordinate_snapshot(new)):
         before, after = old.phases[io], new.phases[pn]
         restraints = []
-        lost = _LostLabels(before, after) if after.restraints else None
+        # the labels ``after`` no longer holds, each with what it became
+        lost = ({} if not after.restraints else
+                {a.label: atoms.get(_atom_paths.base(io, before.atoms, j))
+                 for j, a in enumerate(before.atoms)
+                 if _atom_paths.place(a.label, after.atoms) is None})
         for k, r in enumerate(after.restraints):
             if isinstance(r, ValueRestraint):
                 prior = before.restraints[k] if k < len(before.restraints) else None
                 was = r.path
+                if r == prior:
+                    refuse_unplaced(unplaced, [r.path], f"the value restraint on {r.path}")
                 r = _carried_value(r, k, prior, old, after.name, atoms, atom_exists,
                                    dropped)
                 if r is not None and r.path != was:
@@ -698,21 +976,16 @@ def carry_restraints(old: Structure, new: Structure) -> CarriedRestraints:
                     restraints.append(r)
                 continue
             named = [label for _, label in restraint_atoms(r)]
-            if lost.any(named) and r in before.restraints:
+            if lost.keys() & named and r in before.restraints:
                 said = (f"the {_RESTRAINT_KIND[type(r).__name__]} restraint "
                         f"{'–'.join(named)} of phase {after.name!r}")
-                if gone := lost.gone.intersection(named):
-                    if lost.arrived:
-                        raise ValueError(
-                            f"this change takes {_listed(gone)} out of phase "
-                            f"{after.name!r} and brings in {_listed(lost.arrived)}, "
-                            f"and the labels do not say whether an atom was renamed "
-                            f"or removed. {said[0].upper()}{said[1:]} names "
-                            f"{_listed(gone)}. Make one change per edit: rename or "
-                            f"remove that atom first, then make the rest of the change")
+                refuse_unplaced(unplaced, (_atom_paths.under(f"phases.{io}", [x], 0)
+                                           for x in named), said)
+                if any(x in lost and lost[x] is None for x in named):
                     dropped.append(said)
                     continue
-                now = restraint_on(r, lost.renamed)
+                now = restraint_on(r, {was: _atom_paths.split(new_path).atom
+                                       for was, new_path in lost.items() if new_path})
                 followed.append(f"{said} is now on "
                                 f"{'–'.join(x for _, x in restraint_atoms(now))}")
                 r = now
@@ -739,37 +1012,72 @@ def carry_restraints(old: Structure, new: Structure) -> CarriedRestraints:
             # whole structure once (``Structure._check_atom_references``)
             phases[pn] = after.model_copy(update=update)
             changed = True
-    linear, moved_linear = _carry_structure_restraints(old, new, atoms, atom_exists,
-                                                       dropped, followed)
+    linear, moved_linear = _carry_structure_restraints(old, new, atoms, unplaced,
+                                                       atom_exists, dropped, followed)
     if changed or moved_linear:
         new = new.model_copy(update={"phases": phases, "restraints": linear})
     return CarriedRestraints(new, dropped, followed)
 
 
-class _LostLabels:
-    """The labels of ``before`` that ``after`` no longer holds, and what became of them.
+def unplaced_atoms(old: Structure, new: Structure) -> dict[str, str]:
+    """``{atom path in old: what the edit did}`` of each atom ``new`` may hold unseen.
 
-    A label ``after`` still holds names that atom whatever the lists' order, so
-    it is never here.
+    The atom's label is gone, no arrival is that atom renamed (:func:`_renamed`),
+    and the edit brought at least one atom that is no other's rename.  So it was
+    removed, or renamed and changed as well, and nothing says which.  Any
+    reference to it, whatever its kind, refuses the edit (:func:`refuse_unplaced`):
+    dropping it could lose a constraint its caller still wants, and following
+    the atom's place in the list put it on another atom (WP-2140).
     """
+    out: dict[str, str] = {}
+    for io, pn in _phase_pairs(coordinate_snapshot(old), coordinate_snapshot(new)):
+        before, after = old.phases[io].atoms, new.phases[pn].atoms
+        lo, ln = [a.label for a in before], [a.label for a in after]
+        if set(lo) <= set(ln) or _bare(old.phases[io], new.phases[pn]):
+            continue
+        now = _renamed(old.phases[io], new.phases[pn])
+        arrived = set(ln) - set(lo) - set(now.values())
+        if arrived:
+            out.update({_atom_paths.base(io, before, j):
+                        f"this change takes {x!r} out of phase {new.phases[pn].name!r} and "
+                        f"brings in {_listed(arrived)}, and nothing says which of them, if "
+                        f"any, is {x!r}: an atom counts as renamed where it alone holds "
+                        f"exactly what {x!r} holds in the working structure" for j, x in enumerate(lo)
+                        if x not in ln and x not in now})
+    return out
 
-    def __init__(self, before, after):
-        lo, ln = [a.label for a in before.atoms], [a.label for a in after.atoms]
-        missing, new = set(lo) - set(ln), set(ln) - set(lo)
-        #: old label to new, for an atom renamed where it stands
-        self.renamed = {lo[jo]: ln[jn] for jo, jn in matched_labels(lo, ln)
-                        if lo[jo] in missing} if missing else {}
-        #: labels no atom of ``after`` took over
-        self.gone = missing - set(self.renamed)
-        #: labels ``before`` lacks that are no such rename
-        self.arrived = new - set(self.renamed.values())
 
-    def any(self, labels) -> bool:
-        return any(x in self.gone or x in self.renamed for x in labels)
+def refuse_unplaced(unplaced: Mapping[str, str], paths: Iterable[str], said: str) -> None:
+    """Raise ``ValueError`` where a reference carried from the old structure names an
+    atom in ``unplaced`` (:func:`unplaced_atoms`), with what to do instead.
+
+    ``said`` is the reference in words, such as "the bond restraint S2–O5".
+    """
+    for path in paths:
+        at = _atom_paths.split(path)
+        if at is not None and at.base in unplaced:
+            raise ValueError(
+                f"{unplaced[at.base]}. {said[0].upper()}{said[1:]} names {at.atom!r}. "
+                f"Make one change per edit, on a copy of the working structure: rename or "
+                f"remove that atom first, then make the rest of the change. Or take the reference off first, and declare it "
+                f"again after the change")
 
 
 def _listed(labels: Iterable[str]) -> str:
     return ", ".join(repr(x) for x in sorted(labels))
+
+
+def _names_no_atom(path: str, phases) -> bool:
+    """Whether ``path`` names an atom its phase in ``phases``, the old structure, lacks.
+
+    The list was changed in place, so this edit did not take the atom out.  Such
+    a restraint is kept, for the check that refuses it by name, as it does a
+    bond's.  Its phase's number is still read into the new structure, so it never
+    lands on an atom of the same label in another phase.
+    """
+    at = _atom_paths.split(path)
+    return (at is not None and at.phase < len(phases)
+            and _atom_paths.place(at.atom, phases[at.phase].atoms) is None)
 
 
 def _carried_value(r, k: int, prior, old: Structure, phase: str, atoms, atom_exists,
@@ -777,7 +1085,8 @@ def _carried_value(r, k: int, prior, old: Structure, phase: str, atoms, atom_exi
     """Value restraint ``k`` read as :func:`carry_restraints` says, or ``None``
     where it was carried and its atom is gone, which ``dropped`` then names."""
     path = renumber_path(r.path, atoms)
-    moved = (None if not atom_exists(path) else
+    lost_before = path is not None and _names_no_atom(r.path, old.phases)
+    moved = (None if not (lost_before or atom_exists(path)) else
              r if path == r.path else r.model_copy(update={"path": path}))
     if prior is not None and r == prior:
         if moved is None:
@@ -800,8 +1109,8 @@ def _carried_value(r, k: int, prior, old: Structure, phase: str, atoms, atom_exi
         f"numbering")
 
 
-def _carry_structure_restraints(old: Structure, new: Structure, atoms, atom_exists,
-                             dropped: list[str],
+def _carry_structure_restraints(old: Structure, new: Structure, atoms, unplaced,
+                             atom_exists, dropped: list[str],
                              followed: list[str]) -> tuple[list, bool]:
     """``new.restraints`` with each row carried from ``old`` read into the new numbering.
 
@@ -820,14 +1129,17 @@ def _carry_structure_restraints(old: Structure, new: Structure, atoms, atom_exis
     """
     n_new = len(new.phases)
 
-    def gone(path: str | None) -> bool:
-        if path is None or not atom_exists(path):
+    def gone(was: str) -> bool:
+        path = renumber_path(was, atoms)
+        if path is None:
             return True
         m = _PHASE_PATH.match(path)
-        return m is not None and int(m.group(1).split(".")[1]) >= n_new
+        if m is not None and int(m.group(1).split(".")[1]) >= n_new:
+            return True
+        return not atom_exists(path) and not _names_no_atom(was, old.phases)
 
     def read_old(r):
-        if any(gone(renumber_path(p, atoms)) for p in r._named_paths()):
+        if any(gone(p) for p in r._named_paths()):
             return None
         return r._renamed(lambda p: renumber_path(p, atoms))
 
@@ -835,6 +1147,9 @@ def _carry_structure_restraints(old: Structure, new: Structure, atoms, atom_exis
     moved = False
     for k, r in enumerate(new.restraints):
         prior = old.restraints[k] if k < len(old.restraints) else None
+        if r == prior:
+            refuse_unplaced(unplaced, r._named_paths(), f"the {r._kind} restraint {k}"
+                            + (f" ({r.label})" if r.label else ""))
         carried = read_old(r)
         if prior is not None and r == prior:
             if carried is None:
@@ -877,8 +1192,7 @@ def constraints_followed_message(followed: Sequence[str]) -> str:
     setting is not here: it is the parameter's own and moves with it (WP-2341).
     """
     return (f"{len(followed)} constraint(s) followed what they name through this "
-            f"change, which renamed or renumbered it: {'; '.join(followed)}. If an "
-            f"atom was replaced and not renamed, remove its constraint.")
+            f"change, which renamed or renumbered it: {'; '.join(followed)}.")
 
 
 def _restraint_images(r) -> list[tuple[str, int]]:
@@ -905,7 +1219,8 @@ def restraint_images_moved(old: Structure, new: Structure) -> list[str]:
     another operation, and so another image, or none.  Only that case is
     reported: a number naming the same operation in both lists names the
     same image.  A restraint is checked where the old phase held one of the
-    same kind naming the same atoms by label with the same images, wherever
+    same kind naming the same atoms by label with the same images, a renamed
+    atom under its new label (:func:`_renamed`), wherever
     in the list (a dropped restraint moves the later ones up), so one written
     for the new structure in the same edit is read as written.  An edit that
     mutates ``ref.structure`` in place has no old structure to compare, and
@@ -914,14 +1229,16 @@ def restraint_images_moved(old: Structure, new: Structure) -> list[str]:
     so, sn = coordinate_snapshot(old), coordinate_snapshot(new)
     out: list[str] = []
 
-    def signature(r):
-        return (type(r).__name__, tuple(label for _, label in restraint_atoms(r)),
-                tuple(_restraint_images(r)))
+    def signature(r, now: Mapping[str, str] = MappingProxyType({})):
+        return (type(r).__name__,
+                tuple(now.get(label, label) for _, label in restraint_atoms(r)),
+                tuple((now.get(label, label), op) for label, op in _restraint_images(r)))
 
     for io, pn in _phase_pairs(so, sn):
         po, pnew = old.phases[io], new.phases[pn]
-        carried = {signature(r) for r in po.restraints}
-        before = {a.label: a for a in po.atoms}
+        now = _renamed(po, pnew)
+        carried = {signature(r, now) for r in po.restraints}
+        before = {now.get(a.label, a.label): a for a in po.atoms}
         after = {a.label: a for a in pnew.atoms}
         same_group = (po.space_group == pnew.space_group
                       and po.symmetry_operations == pnew.symmetry_operations)
@@ -1027,15 +1344,16 @@ def numbering_moves(old: Structure | CoordinateSnapshot,
     no orbit) at the two positions: the same operations fixing both is the
     same DOF numbering, whatever else moved.
     """
+    given = old, new
     old = old if isinstance(old, CoordinateSnapshot) else coordinate_snapshot(old)
     new = new if isinstance(new, CoordinateSnapshot) else coordinate_snapshot(new)
     moves = NumberingMoves()
-    moves.atoms = atom_moves(old, new)
+    moves.atoms = atom_moves(*given)
     for io, i in _phase_pairs(old, new):
-        (go, _, lo, xo_all), (gn, ops_n, ln, xn_all) = old.phases[io], new.phases[i]
+        (go, _, _, xo_all), (gn, ops_n, _, xn_all) = old.phases[io], new.phases[i]
         if go != gn:
             continue
-        pairs = [(jo, jn) for jo, jn in matched_labels(lo, ln)
+        pairs = [(jo, jn) for jo, jn in _matched_atoms(given[0], io, given[1], i)
                  if not np.array_equal(xo_all[jo], xn_all[jn])]
         if not pairs:
             continue

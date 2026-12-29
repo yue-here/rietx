@@ -121,11 +121,11 @@ to move are declared rather than left to be inferred:
   project and ignores it. In Python, `refine_sequential` returns its result and
   writes one history tree per pattern, and the series itself is not a saved
   document.
-- Indexing is provisional as a subsystem. `pick_peaks`, `index_pattern`
-  and `determine_extinction_symbol`, the answer types they return
-  (`rietx.schemas.indexing`), and the helpers under `rietx.indexing` that the
-  agent protocol's worked loop calls are listed in [API: techniques](api-techniques.md),
-  with the method in [](../theory/indexing.md). They are the names in the package most likely to change: the engines, the gates
+- Indexing is provisional as a subsystem. It covers `pick_peaks`, `index_pattern`
+  and `determine_extinction_symbol` ([API: indexing and export](api-indexing-export.md)),
+  the answer types they return (`rietx.schemas.indexing`), and the helpers under
+  `rietx.indexing` that the agent protocol's worked loop calls. The method is in
+  [](../theory/indexing.md). They are the names in the package most likely to change: the engines, the gates
   and the figures of merit are still being measured against real data. 1.0.2 is
   what that looks like: `determine_extinction_symbol` stopped refuting an
   extinction class on a neighbouring peak's tail, so its answer moved in a patch
@@ -134,7 +134,7 @@ to move are declared rather than left to be inferred:
   (`Capabilities.indexing_thresholds_version`, and the engine and search-preset
   capability types), so a consumer that parses an answer sees a bump when the
   answer's shape or meaning moves.
-- `rietx.viz.render_structure` ([API: techniques](api-techniques.md)). It draws what the GUI's
+- `rietx.viz.render_structure` ([API: series, time of flight and figures](api-techniques.md)). It draws what the GUI's
   structure viewer draws, so its look and its keywords move when the viewer's
   do.
 - The run directory and the watcher's routes. Every fit writes a run directory,
@@ -152,7 +152,7 @@ to move are declared rather than left to be inferred:
   `solve_magnetic` and the answer it returns (`rietx.strategy.magnetic`:
   `MagneticSolution`, `MagneticTrial`, `MomentMinimum`, `MomentRow`; `rietx.strategy.left_out`:
   `RivalDifference`, `ReflectionDifference`) are listed in
-  [API: techniques](api-techniques.md). The *chain* is settled (a propagation vector, candidate
+  [API: magnetic structures and Fourier maps](api-magnetic.md). The *chain* is settled (a propagation vector, candidate
   models per k, one trial refinement per powder-equivalence class, a ranked
   list with an abstention) and the criterion is not: it is a ΔBIC
   ordering at N/f² observations, a tie abstains, and the rungs still

@@ -419,7 +419,7 @@ The package does not apply them on its own.
 | Field | Is | Reads as |
 |---|---|---|
 | `SuggestedAction.kind` | the action, from the closed vocabulary below | the field to branch on |
-| `SuggestedAction.parameter_paths` | the dot-paths the action would free | empty for an action that is not a parameter move: adding a phase or changing the background model edits the model, not the free set |
+| `SuggestedAction.parameter_paths` | the dot-paths the action would free | `*` stands for any phase or atom; a kind that is advice names none |
 | `SuggestedAction.rationale` | a paragraph of prose | written to be read, naming the competing readings where there are any |
 | `SuggestedAction.alternatives` | other kinds the same evidence supports | empty when the evidence names one cause |
 | `SuggestedAction.expected_delta_chi2` | the linear model's predicted fall in the reduced χ², or `None` | one number per report; read the paragraph below the table |
@@ -472,7 +472,9 @@ Turn it on for the fits you will read: the first of a batch, the last, one you w
 The fit's `fit_end` event carries the rungs' wall time as `stage_report_seconds` ([Events](refinement.md#events)), on a cancelled run too.
 No stage span holds that time, because each rung is built after one `stage_end` and before the next `stage_start`.
 The rungs are read off states the plan already visits, so the fitted values are bit-identical to a run without them.
-A cancelled run keeps the rungs of the stages that completed.
+A cancelled run keeps the rungs already built.
+A stop set while a rung is being built drops that rung and keeps its stage, which has finished.
+After the last stage `fit` then returns its result, one rung short.
 Each rung's veto reads the whole plan, so a rung answers "what will this plan still not fix?".
 
 A rung is a projection of the report, not a second report.

@@ -137,6 +137,19 @@ No flag, threshold or automatic action. The inventory walk is a test.
 - **Where the browser tests run, proposed 2026-12-23 and not built.** No CI job installs a
   browser, so all 27 files skip there. The proposal and its cost are in the handover entry of
   2026-12-23. The maintainer's word starts it.
+- **Three small faults of the page, 2026-12-28**, from the closes of WP-2411 and WP-2417 and from
+  WP-1990's browser tests. None has an owner.
+  - "Not refined. No stage of the plan frees …, which is ticked" is cut off in the status bar at 1440 px,
+    and the part cut is the way out. Seen after a return to a step whose ticks the plan does not free.
+  - At the Reading size a 382 px window scrolls sideways by 16 px, since the graphs' floor is 398 there.
+  - A page opened on a series that has run says "Not run yet." in Run and Results until the server's
+    record arrives. `next/Series.svelte` tests `!answer`, and nothing says a read is in flight. The
+    Patterns step had the same fault, fixed on 2026-12-24 (`d49a562cf3`).
+- **On the Peaks graph, `Peak shape alone` drops the compared fit without a word (2026-12-29, from
+  WP-2434).** That view draws each fit over its own background, and `Overlay` in `next/history.ts`
+  carries none, so `Peaks.svelte` skips the other fit. A compared step's payload has `y_background`:
+  keep it on `Overlay` and `Drawn`, draw `netCurve` of the two, and widen `shapeRange`. An agent's
+  running fit sends no background, so it needs a field on the server. No other WP owns it.
 
 ## Non-goals
 

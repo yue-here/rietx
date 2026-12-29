@@ -36,7 +36,7 @@ from pathlib import Path
 import pytest
 
 from rietx.gui import GuiSession
-from tests.test_gui_layout_browser import _keep_choosers
+from tests.test_gui_layout_browser import _keep_choosers, _saved, _until
 from tests.test_gui_server import Client, _project, _start, _wait_idle
 
 playwright = pytest.importorskip("playwright")
@@ -513,6 +513,7 @@ def frame_probes(state):
     def r14(p):
         p.locator("footer.statusbar button.findings").click()
         _see(p.locator("section.bottom .tabs [role=tab][aria-selected=true]", has_text="Report"))
+        _see(p.locator("section.bottom p.summary"), timeout=30_000)
         if not p.get_by_text("LEBAIL_ALTERNATION", exact=False).count():
             raise Skip(STATES[14])
 
@@ -827,6 +828,7 @@ def graphs_probes(state):
 
     def r72(p):
         structure(p)
+        _see(p.locator(".structgraph .letters span"))  # hidden until the cell is drawn
         before = _picture(p, ".structgraph canvas")
         box = p.locator(".structgraph canvas").bounding_box()
         p.mouse.move(box["x"] + box["width"] * 0.5, box["y"] + box["height"] * 0.5)
@@ -935,14 +937,12 @@ def params_probes(state):
         _see(_item(p, "Free"))
         p.keyboard.press("Escape")
         p.mouse.click(5, 450)
-        before = p.locator(".params .count").inner_text()
-        with p.expect_response("**/api/params"):
-            p.keyboard.press("f")
-        _frames(p)
-        assert p.locator(".params .count").inner_text() != before, "f freed nothing"
-        with p.expect_response("**/api/params"):
-            p.keyboard.press("x")
-        _frames(p)
+        count = p.locator(".params .count")
+        for key, why in (("f", "f freed nothing"), ("x", "x fixed nothing")):
+            before = count.inner_text()
+            with p.expect_response("**/api/params"):
+                p.keyboard.press(key)
+            _until(p, lambda: count.inner_text() != before, why)
         f.fill("")
 
     def r86_88(p):
@@ -1190,6 +1190,7 @@ def params_probes(state):
         assert rows()[follower]["tie"] is None
 
     def r95(p):
+        _see(p.locator(".params .count", has_text="free of"))
         if not p.locator("section.model button.ink.cue-lo, section.model button.ink.cue-hi").count():
             raise Skip(STATES[95])
 
@@ -1785,10 +1786,10 @@ def fresh_probes(state):
 
     def r159(p):
         _model(p, "History")
-        count = re.sub(r"\D", "", p.locator(".htop .many").inner_text())
-        if count and int(count) > 0:
+        steps = p.locator(".htop .many", has_text=re.compile(r"[1-9]"))
+        _see(steps.or_(p.locator("section.model").get_by_text("No history")))
+        if steps.count():
             raise Skip(STATES[159])
-        _see(p.locator("section.model").get_by_text("No history"))
 
     return url, [(54, r54), (34, r34), (62, r62), (159, r159)]
 
@@ -1916,15 +1917,15 @@ def keys_probes(state):
         p.mouse.move(x, y)
         p.mouse.down()
         p.mouse.move(x - 80, y, steps=10)
-        p.mouse.up()
-        _frames(p)
+        # a reload before the width is written would drop it
+        with _saved(p):
+            p.mouse.up()
         moved = p.locator("section.model").bounding_box()["width"]
         assert abs(moved - before) > 40, "the sash did not move"
         p.reload()
         p.wait_for_selector("section.graphs .tabs button")
-        _frames(p, 6)
-        kept = p.locator("section.model").bounding_box()["width"]
-        assert abs(kept - moved) < 2, f"width {moved:.0f} came back as {kept:.0f} after a reload"
+        _until(p, lambda: abs(p.locator("section.model").bounding_box()["width"] - moved) < 2,
+               f"the width of {moved:.0f} did not come back after a reload")
 
     def r252(p):
         _see(p.locator("section.model .band .run").filter(has=p.locator("sub, sup, i, em, span")))
@@ -2065,16 +2066,21 @@ def indexing_probes(state):
         _see(ring, timeout=1500)
         p.mouse.move(2, 2)
 
+    done = []
+
     def searched(p):
         picked(p)
         _step(p, "Index")
-        if not p.locator("table.cands tbody tr").count():
+        # the list of the search before comes back late, so an empty table is
+        # no sign that none ran
+        if not done:
             p.locator(".steppane:not(.gone) .foot").get_by_role(
                 "button", name=re.compile(r"^Index")).first.click()
             _see(p.locator(".steppane:not(.gone) h3", has_text=re.compile("Searching|Found so far")),
                  timeout=30_000)
             _see(p.locator(".steppane:not(.gone) .foot").get_by_role("button", name="Stop"))
         _see(p.locator("table.cands tbody tr"), timeout=180_000)
+        done.append(True)
 
     def r195_206(p):
         searched(p)
@@ -2095,11 +2101,13 @@ def indexing_probes(state):
     def r56(p):
         searched(p)
         _graph(p, "Pattern")
+        _see(p.locator(".legend .key button.gut"))
+        _frames(p)
         before = _picture(p, ".pattern .host")
         p.locator("table.cands tbody tr").nth(1).hover()
-        _frames(p, 4)
-        assert _changed(before, _picture(p, ".pattern .host")) >= CHANGED_PIXELS, \
-            "hovering a candidate draws no lines"
+        # its lines are the server's to compute
+        _until(p, lambda: _changed(before, _picture(p, ".pattern .host")) >= CHANGED_PIXELS,
+               "hovering a candidate draws no lines")
 
     def r207_209(p):
         searched(p)
@@ -2161,15 +2169,20 @@ def series_probes(state):
         heads = " ".join(p.locator("table.rows thead th").all_inner_texts())
         assert "σ" in heads and "2θ" in heads, f"the table's columns are {heads!r}"
 
+    done = []
+
     def run(p):
         loaded(p)
-        if p.locator(".wfsteps").get_by_text("Not run yet").count() or not _results_ready(p):
+        # Results says "Not run yet" until the last run's record is read, so
+        # the page cannot say whether this walk has run the series
+        if not done:
             _step(p, "Run")
             p.locator(".steppane:not(.gone) .foot, .wfsteps .foot").get_by_role(
                 "button", name=re.compile(r"^Run")).first.click()
             # the press moves the strip to Run only once every edit has landed,
             # so Results is asked for after the run and never beside it
             _see(p.locator(".wfsteps .foot >> text=See results"), timeout=300_000)
+            done.append(True)
         _step(p, "Results")
         _see(p.locator(".wfsteps").get_by_text("Largest walk gap").or_(
             p.locator(".wfsteps dt")), timeout=60_000)
@@ -2208,11 +2221,6 @@ def series_probes(state):
                  (181, r176_181), (178, r178), (174, r174_191), (187, r174_191),
                  (185, r182_186), (182, r182_186), (183, r182_186), (184, r182_186),
                  (186, r182_186), (188, r188), (191, r191)]
-
-
-def _results_ready(p) -> bool:
-    _step(p, "Results")
-    return not p.locator(".wfsteps").get_by_text("Not run yet").count()
 
 
 def start_probes(url):
