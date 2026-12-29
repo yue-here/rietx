@@ -130,6 +130,15 @@ class Table1D(Base):
     multiplies them by.  The table is held in ``Instrument.tables`` or
     ``Phase.tables`` under the name an equation calls it by, and is fixed
     data: nothing in it refines.
+
+    Attributes
+    ----------
+    nodes
+        The points where the table is given, strictly increasing. Their unit is that
+        of the quantity the equation looks up, such as degrees 2θ.
+    values
+        The table's value at each node. Between nodes it follows a straight line,
+        and outside them it keeps the end value.
     """
 
     nodes: list[float]
@@ -197,6 +206,23 @@ class PeakEquation(Base):
     functions, as in ``G(two_theta)``, reads the :class:`Table1D` of that name
     in the ``tables`` of the instrument or phase holding the equation.  The
     holder refuses a name it holds no table for.
+
+    Attributes
+    ----------
+    target
+        What the equation changes on each peak. ``lor_fwhm`` and ``gauss_fwhm`` add
+        to its width and ``shift`` moves it, in degrees 2θ. ``gauss_fwhm_squared``
+        adds to the square of its Gaussian width, in degrees squared, and may be
+        negative. ``intensity_factor`` multiplies its intensity. ``tail_extent``
+        gives it a one-sided tail in degrees 2θ, on an instrument only.
+    expression
+        The formula, as text. It can use the reflection's ``h``, ``k``, ``l``, ``m``
+        (multiplicity), ``d`` (Å), ``theta`` (radians), ``two_theta`` (degrees) and
+        ``wavelength`` (Å), the names in ``coefficients``, and a table, as
+        ``G(two_theta)``.
+    coefficients
+        The parameter behind each other name in the formula. Each can be refined.
+        Empty where the formula has none.
     """
 
     target: PeakTarget

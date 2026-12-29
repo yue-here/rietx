@@ -35,7 +35,7 @@ print(result)
 | `preset` | `None` | the preset that sets the whole-run ceiling; `None` resolves to `quick` |
 | `engines` | `None` | which engines to run; `None` runs every registered one |
 | `quality` | `None` | a `DataQualityReport` you already computed; `None` runs `assess_peak_list` |
-| `shift_from_pairs` | `True` | measure the shift allowance from harmonic reflection pairs, when `quality` is not given |
+| `shift_from_pairs` | `True` | measure the shift allowance from harmonic reflection pairs; with `quality` given, only for the repeat search without the weak lines |
 | `validate` | `True` | run the Pawley validation when `data` and `instrument` are both given |
 | `check_top` | `None` | how many of the top candidates get the expensive checks; `None` is three |
 | `two_theta_limits` | `None` | the range the validation fits run over |

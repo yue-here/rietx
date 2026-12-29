@@ -898,10 +898,10 @@
     flex-direction: column;
   }
 
-  /* five controls stand here, so the title gives way to nothing before the
-     last of them is cut (B1) */
+  /* the most that stands beside five unfolded controls at the width the graphs
+     open with (`split` in `lib/workflows.ts`), under every other title's 9em */
   .ghead .gtitle {
-    min-width: 0;
+    min-width: 8em;
   }
 
   .gtitle > :first-child {

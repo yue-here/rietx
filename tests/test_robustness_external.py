@@ -426,8 +426,10 @@ def test_a_neutron_compile_names_the_atom_its_own_parse_pass_choked_on():
     assert "atom 1" in message and "'A1'" in message  # the real fault, not Xx
     assert "'123'" in message
     assert "cannot read a species" in message         # the pass that refused
-    assert "Xx" not in message                        # the parseable atom is not blamed
-    assert "scattering length" not in message         # nor the table pass one never reached
+    # the atom the compile stopped at comes first, then the other one (#752)
+    first, second = message.split("; ")
+    assert "Xx" not in first and "scattering length" not in first
+    assert "atom 0 ('A0')" in second and "scattering length" in second
 
 
 @pytest.mark.parametrize("spelling", ["Cu+1", "Fe+3"])

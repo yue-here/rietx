@@ -123,6 +123,7 @@ from .agent import (
 )
 from .attached import (
     MADE_BY_NOTE,
+    NOTED_BY_NOTE,
     PERSON,
     PROPOSAL_ANSWER_NOTE,
     PROPOSAL_REASON_NOTE,
@@ -5285,9 +5286,12 @@ class GuiSession:
         from ..report.schemas import MATURITY_MAX_RWP
 
         res = self._need_result()
+        # nor the correlation matrix, P² numbers no view reads (WP-1990);
+        # ``/api/result/whole`` has it
         payload = res.model_dump(mode="json", exclude={
-            "two_theta", "y_obs", "y_calc", "y_background", "y_background_esd",
-            "sigma"})
+            **dict.fromkeys(("two_theta", "y_obs", "y_calc", "y_background",
+                             "y_background_esd", "sigma"), True),
+            "identifiability": {"correlation"}})
         _view_fields(res.diagnostics, payload["diagnostics"])
         # how the fit ran (WP-2227), only while this result is that fit's: a
         # stage run or a checkout since has replaced it
@@ -5889,7 +5893,7 @@ class GuiSession:
                 # an earlier one.  Who made it, and a proposal made to the copy
                 # and its answer there, are not this window's
                 notes = {k: v for k, v in node.notes.items() if k not in (
-                    MADE_BY_NOTE, PROPOSED_NOTE, PROPOSED_TITLE_NOTE,
+                    MADE_BY_NOTE, NOTED_BY_NOTE, PROPOSED_NOTE, PROPOSED_TITLE_NOTE,
                     PROPOSED_SETTINGS_NOTE, PROPOSED_METHODS_NOTE,
                     PROPOSAL_ANSWER_NOTE, PROPOSAL_REASON_NOTE)}
                 mine = tree.add(
@@ -5986,7 +5990,8 @@ class GuiSession:
     def agent_answer(self, body: dict) -> dict:
         """The person's answer to the proposal at ``node_id``.
 
-        ``accept`` makes a waiting proposal current.  ``decline`` leaves their
+        ``accept`` makes a proposal current: one that waits, or one they
+        declined or left before (WP-2417).  ``decline`` leaves their
         fit where it is.  ``go_back`` returns from what was made current to the
         step they were at.  Nothing is deleted: an answer is a note on the proposal's step.  ``reason`` is
         what the person says with a decline or a return, for the agent to act
@@ -6000,14 +6005,16 @@ class GuiSession:
                 raise GuiError(f"{answer!r} is no answer to a proposal",
                                where=["answer"])
             # the fit to go back from is the one on screen, whatever else waits
-            can = (self._agent_waiting(p)[1] if answer != "go_back" else
+            can = (self._agent_waiting(p)[1]
+                   + (self._agent_left(p) if answer == "accept" else [])
+                   if answer != "go_back" else
                    [self._agent_taken["node"]] if self._agent_taken is not None
                    and self._agent_taken["node"] == p.refinement._head_id else [])
             if node not in can:
                 raise GuiError(f"{node} is not what the window asks about now",
                                code="NOT_FOUND", status=409, where=["node_id"])
             kept: list[str] = []
-            declined: list[str] = []
+            noted: dict[str, dict] = {}
             if answer == "accept":
                 self._require_idle()
                 self._agent_take(node, accepted=True)
@@ -6016,24 +6023,24 @@ class GuiSession:
             elif answer == "decline":
                 declined = self._proposals(node, p.refinement._head_id)
                 self._agent_note(declined, "declined")
+                noted = {k: {PROPOSAL_ANSWER_NOTE: "declined"} for k in declined}
                 self._desk.send("declined", len(p.history), node=node, text=reason)
             else:
                 self._require_idle()
                 taken, self._agent_taken = self._agent_taken, None
                 kept = self.history_checkout({"node_id": taken["from"]},
                                              _by_window=True)["kept"]
-                declined = self._proposals(node, taken["from"])
-                self._agent_note(declined, "declined")
                 self._desk.send("went_back", len(p.history), node=node, text=reason)
-            if reason and answer != "accept":
-                p.history.annotate(node, notes={PROPOSAL_REASON_NOTE: reason})
+            # the reason is this answer's, so an earlier one's goes
+            said = reason if answer != "accept" else ""
+            if said != p.history.nodes[node].notes.get(PROPOSAL_REASON_NOTE, ""):
+                p.history.annotate(node, notes={PROPOSAL_REASON_NOTE: said})
+                if said:
+                    noted[node] = {**noted.get(node, {}), PROPOSAL_REASON_NOTE: said}
             self._agent_changed()
-            notes = {PROPOSAL_ANSWER_NOTE: "declined"}
-            why = {PROPOSAL_REASON_NOTE: reason} if reason else {}
             return {"head": p.refinement._head_id, "kept": kept,
                     # what was written on each step, as the Console repeats it
-                    "declined": [{"node": k, "notes": {**notes, **why} if k == node else notes}
-                                 for k in declined],
+                    "noted": [{"node": k, "notes": v} for k, v in noted.items()],
                     **self.agent()}
 
     # -- what the two say to each other (WP-2398) ------------------------
@@ -6052,6 +6059,8 @@ class GuiSession:
             p = self._need_project()
             if not self._agent_may_look() or view == self._desk.withheld.get("two_theta"):
                 view = None
+            # a fit that has ended goes above it
+            self._agent_runs(p)
             self._desk.send("note", len(p.history), text=text, two_theta=view,
                             node=p.refinement._head_id)
             self._agent_changed()
@@ -6389,8 +6398,11 @@ class GuiSession:
         """
         p = self._need_project()
         for k in steps:
-            if p.history.nodes[k].notes.get(PROPOSAL_ANSWER_NOTE) != answer:
-                p.history.annotate(k, notes={PROPOSAL_ANSWER_NOTE: answer})
+            notes = p.history.nodes[k].notes
+            if notes.get(PROPOSAL_ANSWER_NOTE) != answer:
+                # a reason belongs to the answer it came with
+                stale = {PROPOSAL_REASON_NOTE: ""} if notes.get(PROPOSAL_REASON_NOTE) else {}
+                p.history.annotate(k, notes={PROPOSAL_ANSWER_NOTE: answer, **stale})
             self._agent_held.pop(k, None)
 
     def _agent_waiting(self, p: Project) -> tuple[list[str], list[str]]:
@@ -6404,6 +6416,13 @@ class GuiSession:
         # a proposal another one goes on from is part of that one
         behind = {k for tip in waiting for k in tree.ancestors(tip) if k != tip}
         return waiting, [k for k in waiting if k not in behind]
+
+    @staticmethod
+    def _agent_left(p: Project) -> list[str]:
+        """The answered proposals off the person's line, which Accept takes again."""
+        mine = p.history.ancestors(p.refinement._head_id)
+        return [k for k in p.history.order if k not in mine
+                and PROPOSED_NOTE in (notes := p.history.nodes[k].notes) and notes.get(PROPOSAL_ANSWER_NOTE)]
 
     def _agent_notice(self, p: Project) -> dict | None:
         tree, head = p.history, p.refinement._head_id
@@ -6463,9 +6482,11 @@ class GuiSession:
 
     def history_annotate(self, body: dict) -> dict:
         p = self._need_project()
+        # an edit's label is the window's, so a person's own says that it is
+        theirs = {} if body.get("label") is None else {NOTED_BY_NOTE: PERSON}
         try:
             p.history.annotate(_need(body, "node_id"), label=body.get("label"),
-                               notes=body.get("notes") or {},
+                               notes={**theirs, **(body.get("notes") or {})},
                                scores=body.get("scores") or {})
         except KeyError as exc:
             raise GuiError(str(exc), code="NOT_FOUND", status=404) from None
@@ -8215,7 +8236,12 @@ def _named_structure(ref, atoms: dict) -> Structure:
     for i, names in renamed.items():
         for body in tree["phases"][i]["rigid_bodies"]:
             _rename_body_atoms(body, names)
-    return _validate(Structure, tree, "structure", EDIT_CANDIDATE)
+    named = _validate(Structure, tree, "structure", EDIT_CANDIDATE)
+    for i, names in renamed.items():
+        # said here, since a species typed beside the label leaves the edit no
+        # way to tell a renamed atom from another put in its place
+        named.phases[i]._atoms_renamed = names
+    return named
 
 
 def _rename_body_atoms(body: dict, names: dict[str, str]) -> None:
@@ -8516,7 +8542,12 @@ class ModelFiles:
         if phases:
             said = [d.model_copy(update={"where": [
                 re.sub(r"^phases\.(\d+)", lambda m: f"phases.{int(m[1]) + phases}", w)
-                for w in d.where]}) for d in said]
+                for w in d.where],
+                # an assignment the reader spells out counts phases too
+                "suggestion": d.suggestion and re.sub(
+                    r"\bstructure\.phases\[(\d+)\]",
+                    lambda m: f"structure.phases[{int(m[1]) + phases}]", d.suggestion)})
+                for d in said]
         self.read[note] = (f"{names}, {name}" if names else name, rows + said)
 
 

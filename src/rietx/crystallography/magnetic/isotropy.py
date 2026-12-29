@@ -2577,6 +2577,18 @@ def _child_phase(parent, symbol: str, big, metric_p, basis):
 def distortion_candidates(parent, k, sites=None) -> tuple[DistortionCandidate, ...]:
     """Every displacive candidate of ``parent`` at ``k``, with its child and modes in Å.
 
+    Parameters
+    ----------
+    parent
+        The undistorted phase.
+    k
+        The propagation vector of the distortion, as three fractions of the reciprocal
+        cell such as ``("1/2", 0, 0)``. Twice it has to be a reciprocal-lattice vector.
+    sites
+        The labels of the atoms that may move. ``None`` takes every atom.
+
+    Notes
+    -----
     For each parent site (``sites``: atom labels, default every atom) this
     calls :func:`candidates` with ``kind="displacive"`` and keeps each
     (irrep, order-parameter direction) once, with the sites that carry it.

@@ -101,7 +101,7 @@ Free parameters in groups, cumulatively, each group converged before the next (M
 | extra peak · the reflection under it | identical | declare one only for a real intruder (§8.23) |
 
 5. **Free a group's second member only when something outside the fit pins the first.**
-6. **`HIGH_CORRELATION` (info) lists each pair above |ρ| = 0.98.** The data fix the pair better than either value, and each esd already carries it. Widening bounds does not help.
+6. **`HIGH_CORRELATION` (info) lists parameters correlated above |ρ| = 0.98.** The data fix the combination better than any one value, and each esd already carries it. Widening bounds does not help.
 7. **Constrain what chemistry makes one quantity**: `ref.tie_equal([paths])`, `ref.tie(path, source, scale=, offset=)` (`occ₁ = 1 − occ₀` is `scale=-1, offset=1`), `ref.untie`. Tie only values within combined esds in a free fit, never by Rwp (judging.md § rule 7). Restrain an outside value: `rx.ExpressionRestraint`.
 
 `ref.set_vary(globs, False)` fixes a row in every fit (§8.25). It can refuse: read its return.
@@ -168,7 +168,7 @@ data = rx.read_pattern(PATTERN)
 structure = rx.Structure.from_cif(CIF)
 instrument = rx.Instrument.bragg_brentano(radiation="CuKa")
 limits = (float(np.min(data.two_theta)), float(np.max(data.two_theta)))  # narrow to what you trust
-instrument.background = rx.auto_background(data, kind="chebyshev", two_theta_limits=limits).background
+instrument.background = rx.auto_background(data, two_theta_limits=limits).background
 
 strong = sorted(rx.pick_peaks(data, instrument).peaks, key=lambda p: -p.intensity)[:12]
 h = float(np.median([p.fwhm for p in strong]))                           # §1 width seed

@@ -539,10 +539,10 @@ added. Rules the readers do not need (WP-1118: `.inp`, `.pcr`, `.EXP`, `.prm`).
   `.gpx` reader divides by it); `instprm_factor` adds 8 ln 2 for `.instprm`.
 - **Two programs can read one string opposite ways, so state the fact in the
   channel the *target* reads and name which reader takes which** (WP-1118).
-  GSAS-II resolves a bare `F d -3 m` to origin choice 2 and answers a
+  GSAS-II resolves a bare `F d -3 m` to origin choice 2, and 5.6.3 answers a
   colon-suffixed symbol with `P 1`, where gemmi resolves it to choice 1: so the
-  GSAS-II phase CIF states the setting three times, bare symbol, resolved
-  symbol and operator loop, rather than picking one. Two corollaries for a
+  GSAS-II phase CIF states the bare symbol and the operator loop, which both
+  read (WP-1933). Two corollaries for a
   writer: a **value** narrower than the model merges and is named, as a refine
   flag is (one `(S+H)/L` against two axial terms), and a value the *target*
   floors (`SH/L` at 0.002) is reported at write, being the class no round trip
