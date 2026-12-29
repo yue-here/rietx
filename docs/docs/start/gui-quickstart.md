@@ -241,6 +241,9 @@ four rows:
 4. `Project`. The name and the folder the `.rex` directory goes in. Both follow
    the data file until you type in them.
 
+A file that does not load says so in its own row: what the file is, and what to
+do. `Details` under it holds the reader's own words.
+
 The dialog asks for no intensity mode and no plan. A typed cell has no atoms,
 so a project with one is Pawley and every other project is Rietveld. The
 word on a phase's band in the Parameters tab switches it later. The plan

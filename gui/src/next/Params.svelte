@@ -54,6 +54,8 @@
   import { methodNotes, methodRows, methodWord, type Method,
            type PhaseMethod } from "../lib/method";
   import { ApiError, api } from "../api";
+  import { refusalOf, type Refusal } from "../lib/refusal";
+  import FileRefusal from "../panels/FileRefusal.svelte";
   import Help from "../Help.svelte";
   import HeldMark from "../HeldMark.svelte";
   import Padlock from "../Padlock.svelte";
@@ -143,6 +145,8 @@
    *  moved head triggers clears `error`, and an apply that lands its first
    *  call and fails its second moves the head (gui/CLAUDE.md, WP-1014). */
   let refusal = $state("");
+  /** the last CIF that was not loaded, drawn while `refusal` is its sentence */
+  let fileRefused = $state.raw<Refusal | null>(null);
   let loading = $state(false);
   /** user-closed sections and groups; everything starts open, and nothing
    *  closes itself (first review: a section never folds itself) */
@@ -1242,7 +1246,8 @@
       refusal = "";
       await landed();
     } catch (exc) {
-      refusal = (exc as Error).message;
+      fileRefused = refusalOf(exc);
+      refusal = fileRefused.message;
     } finally {
       input.value = "";
     }
@@ -2705,7 +2710,8 @@
     </nav>
   </header>
 
-  {#if error || refusal}<p class="bad">{refusal || error}</p>{/if}
+  {#if fileRefused && fileRefused.message === refusal}<FileRefusal refusal={fileRefused} />
+  {:else if error || refusal}<p class="bad">{refusal || error}</p>{/if}
 
   <div class="scroller" bind:this={scroller} onscroll={scrolled} style:--inkw="{inkWidth + 1}ch">
     {#if structure && !(structure.phases ?? []).length && rows.length}

@@ -28,6 +28,7 @@
   import { api } from "../api";
   import Browse from "./Browse.svelte";
   import FileNotes from "./FileNotes.svelte";
+  import FileRefusal from "./FileRefusal.svelte";
   import ReaderSaid from "./ReaderSaid.svelte";
   import ReadNotes from "./ReadNotes.svelte";
   import {
@@ -71,6 +72,7 @@
   import { tip } from "../lib/keys";
   import type { HelpCorpus } from "../lib/help";
   import { shortNotes } from "../lib/readnotes";
+  import { refusalOf, type Refusal } from "../lib/refusal";
 
   let {
     capabilities = null,
@@ -91,7 +93,9 @@
   let wiz = $state(emptyWizard());
   /** which upload is being read: "pattern", "cif", "instrument", or "" */
   let staging = $state("");
-  let error = $state("");
+  /** a file that was not loaded, said in the row it was chosen in, or a
+   *  project that was not created, said above Create */
+  let refused = $state.raw<(Refusal & { row: string }) | null>(null);
   let creating = $state(false);
   /** the pattern's scans, labelled, fetched as soon as a multi-scan file stages */
   let scanChoices = $state<any[]>([]);
@@ -122,7 +126,7 @@
     const file = input.files?.[0];
     if (!file) return;
     staging = kind;
-    error = "";
+    refused = null;
     try {
       const preview = await api.uploadFile(kind, file);
       if (kind === "pattern") takePattern(preview, true);
@@ -135,7 +139,7 @@
         say(`${preview.reader}(${py(preview.filename)})`);
       }
     } catch (err) {
-      error = (err as Error).message;   // the reader's own complaint
+      refused = { ...refusalOf(err), row: kind };
     } finally {
       staging = "";
       input.value = "";   // choosing the same file again re-reads it
@@ -189,9 +193,9 @@
       Object.entries(wiz.readerOptions).filter(([, v]) => v !== ""));
     try {
       takePattern(await api.restage("pattern", wiz.pattern.upload, options), false);
-      error = "";
+      refused = null;
     } catch (err) {
-      error = (err as Error).message;
+      refused = { ...refusalOf(err), row: "pattern" };
       // a scan that did not read is not the scan read: the picker goes back
       // to the one the pattern holds, or to none chosen
       if (name === "scan") {
@@ -207,9 +211,9 @@
     try {
       const preview = await api.restage("cif", phase.preview.upload, aniso ? { aniso: "1" } : {});
       wiz.phases = wiz.phases.map((p, i) => (i === index ? { ...p, preview, aniso } as NewPhase : p));
-      error = "";
+      refused = null;
     } catch (err) {
-      error = (err as Error).message;
+      refused = { ...refusalOf(err), row: "cif" };
     }
   }
 
@@ -267,14 +271,14 @@
   }
 
   async function create() {
-    error = "";
+    refused = null;
     creating = true;
     try {
       const doc = await api.newProject(createBody(wiz));
       say(`rx.Project.create(${py(projectPath(wiz))}, ..., mode=${py(modeFor(wiz))})`);
       await onopened(doc);
     } catch (err) {
-      error = (err as Error).message;
+      refused = { ...refusalOf(err), row: "create" };
     } finally {
       creating = false;
     }
@@ -302,6 +306,10 @@
 </script>
 
 <svelte:window onkeydown={keydown} onclick={away} />
+
+{#snippet refusal(row: string)}
+  {#if refused?.row === row}<FileRefusal refusal={refused} />{/if}
+{/snippet}
 
 <div class="backdrop">
   <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="np-title"
@@ -378,6 +386,7 @@
             <ReaderSaid notes={wiz.pattern.diagnostics ?? []} />
           </details>
         {/if}
+        {@render refusal("pattern")}
       </div>
     </section>
 
@@ -391,13 +400,15 @@
               aria-invalid={!!naming[i]} autocomplete="off" spellcheck="false"
               oninput={(e) => (wiz = namePhase(wiz, i, (e.currentTarget as HTMLInputElement).value))}
               onchange={() => sayPhase(i)} title="Type the phase's name" />
-            <SpaceGroup symbol={phase.kind === "cif" ? first?.space_group ?? ""
-              : phase.facts?.xhm || phase.symbol} />
-            <span class="mono muted">{phaseCell(phase)}</span>
-            <span class="muted">{phase.kind === "cif" ? `${first?.n_atoms ?? 0} sites` : "cell only"}</span>
             <span class="muted src">{phase.kind === "cif" ? phase.preview.filename : ""}</span>
             <button class="ghost" aria-label="Remove this phase"
               onclick={() => removePhase(i)} title="Take this phase out">×</button>
+            <div class="phfacts">
+              <SpaceGroup symbol={phase.kind === "cif" ? first?.space_group ?? ""
+                : phase.facts?.xhm || phase.symbol} />
+              <span class="mono muted">{phaseCell(phase)}</span>
+              <span class="muted">{phase.kind === "cif" ? `${first?.n_atoms ?? 0} sites` : "cell only"}</span>
+            </div>
           </div>
           {#if naming[i]}<p class="bad">{naming[i]}</p>{/if}
           {#if phase.kind === "cif" && (phase.preview.phases?.length ?? 0) > 1}
@@ -457,6 +468,7 @@
           <p class="muted">Optional</p>
         {/if}
 
+        {@render refusal("cif")}
         <input type="file" accept=".cif" class="hiddenfile" bind:this={cifInput}
           onchange={(e) => upload("cif", e)} />
         <div class="addphase">
@@ -573,6 +585,7 @@
               <span>{staging === "instrument" ? "Reading…" : "Load an instrument profile…"}</span>
             </label>
           </div>
+          {@render refusal("instrument")}
         {/if}
       </div>
     </section>
@@ -601,7 +614,7 @@
       </div>
     </section>
 
-    {#if error}<p class="bad">{error}</p>{/if}
+    {@render refusal("create")}
     <footer class="npf">
       <span class="muted reason">{footReason}</span>
       <button class="ghost" onclick={onclose} title={tip("Close without making a project", "close")}>Cancel</button>
@@ -775,8 +788,21 @@
     flex-wrap: wrap;
   }
 
+  .phl:not(:first-child) {
+    margin-top: 6px;
+  }
+
+  /* what the file holds, on a line of its own under the name */
+  .phfacts {
+    flex: 1 0 100%;
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
   .pname {
-    flex: 0 1 13em;
+    flex: 0 1 18em;
     min-width: 7em;
   }
 

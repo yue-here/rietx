@@ -153,3 +153,134 @@ def test_a_gsas_file_makes_a_project_and_replaces_its_instrument(served, tmp_pat
     assert status == 200, payload
     line = session.project.refinement.instrument.source.lines[0]
     assert line.wavelength.value == pytest.approx(0.413263)
+
+
+# ---------------------------------------------------------------- refusals
+def _cut(name: str, share: float = 0.5) -> bytes:
+    raw = (CUCR / name).read_bytes()
+    return raw[:int(len(raw) * share)]
+
+
+PNG = b"\x89PNG\r\n\x1a\n" + bytes(range(256)) * 4
+CELL = "".join(f"_cell_{item} {value}\n" for item, value in (
+    ("length_a", 5), ("length_b", 5), ("length_c", 5),
+    ("angle_alpha", 90), ("angle_beta", 90), ("angle_gamma", 90)))
+SITES = ("loop_\n_atom_site_label\n_atom_site_fract_x\n_atom_site_fract_y\n"
+         "_atom_site_fract_z\nCu1 0 0 0\n")
+PMMM = "_symmetry_space_group_name_H-M 'P m m m'\n"
+PROFILE = "loop_\n_pd_meas_2theta_scan\n_pd_meas_counts_total\n10.0 5\n10.1 6\n"
+SCAN = "Choose the data file from your diffractometer."
+INSTRUMENT = "Choose a rietx .json, or a GSAS .prm or .instprm."
+
+#: (kind, name, bytes, the sentence after the name). The words are the
+#: maintainer's to approve as a batch (WP-2432).
+REFUSED = [
+    ("pattern", "OH_00.prm", OH.read_bytes(),
+     "is an instrument file, not a pattern. Load it under Instrument."),
+    ("pattern", "bnl.instprm", (DATA / "gsas2_bnl.instprm").read_bytes(),
+     "is an instrument file, not a pattern. Load it under Instrument."),
+    ("pattern", "CuO.cif", (CUCR / "CuO.cif").read_bytes(),
+     "has no measured pattern. Add it under Phases."),
+    ("pattern", "words.cif", b"data_x\n_audit_creation_method hand\n",
+     f"has no measured pattern. {SCAN}"),
+    ("pattern", "plot.png", PNG, f"is not a pattern file. {SCAN}"),
+    ("pattern", "paper.pdf", b"%PDF-1.4\n%\xe2\xe3\n1 0 obj", f"is not a pattern file. {SCAN}"),
+    ("pattern", "data.xlsx", b"PK\x03\x04" + bytes(range(256)) * 4,
+     f"is not a pattern file. {SCAN}"),
+    ("pattern", "scans.zip", b"PK\x03\x04" + bytes(range(256)) * 4,
+     "could not be read. Unzip it and choose one data file."),
+    ("pattern", "notes.csv", b"sample;value\nabc;1,2\n", f"is not a pattern file. {SCAN}"),
+    ("pattern", "my.json", b'{"a":1}', f"is not a pattern file. {SCAN}"),
+    ("pattern", "empty.xy", b"", "is empty. Export it again."),
+    ("pattern", "blank.xy", b"\n\n", "is empty. Export it again."),
+    ("pattern", "one.xy", b"10 100\n", "has one data point. Choose a file with the whole scan."),
+    ("pattern", "quartz.dif", b"Q\n D-SPACING INTENSITY H K L\n 4.2 16.0 1 0 0\n"
+     b" 3.3 100.0 1 0 1\n 2.4 9.0 1 1 0\n",
+     "is a peak list, not a pattern. Choose the measured scan."),
+    ("pattern", "ni.gr", b"#L r($\\AA$) G($\\AA^{-2}$)\n0.1 0.2\n0.2 0.3\n0.3 0.4\n",
+     "is total-scattering data, not a pattern. Choose the measured scan."),
+    ("pattern", "d8.raw", b"RAW4.00\x00" + bytes(range(256)) * 8,
+     "could not be read. Export it as a text file (.xy) and choose that."),
+    ("pattern", "pg3.xye", b"' The X-axis unit is: Time-of-flight\n"
+     + b"".join(b"%d.0 %d 0.5\n" % (7000 + 3 * i, 1 + i) for i in range(50)),
+     "is a time-of-flight pattern. Fit it from Python."),
+    ("cif", "OH_00.xy", b"10.0 100\n10.1 120\n10.2 130\n",
+     "is not a CIF. Choose a CIF with atom positions."),
+    ("cif", "plot.png", PNG, "is not a CIF. Choose a CIF with atom positions."),
+    ("cif", "OH_00.prm", OH.read_bytes(),
+     "is an instrument file, not a CIF. Load it under Instrument."),
+    ("cif", "noatoms.cif", f"data_x\n{CELL}{PMMM}".encode(),
+     "has no atoms. Choose a CIF with atom positions."),
+    ("cif", "scan.cif", f"data_x\n{CELL}{PMMM}{PROFILE}".encode(),
+     "has a measured pattern and no atoms. Load it under Pattern."),
+    ("cif", "nocell.cif", f"data_x\n{SITES}".encode(),
+     "has no unit cell. Choose a complete CIF."),
+    ("cif", "badcell.cif", f"data_x\n{CELL.replace('length_a 5', 'length_a 0')}{PMMM}{SITES}".encode(),
+     "has an unusable unit cell. Details says what to correct."),
+    ("cif", "two.cif", f"data_x\n{CELL}{PMMM}{SITES}data_y\n{CELL}{PMMM}{SITES}".encode(),
+     "holds 2 structures. Save each one as its own CIF."),
+    ("cif", "badsite.cif", f"data_x\n{CELL}{PMMM}{SITES.replace('Cu1 0', 'Cu1 ?')}".encode(),
+     "could not be read as a structure. Details says what to correct."),
+    ("cif", "empty.cif", b"", "is empty. Download it again."),
+    ("cif", "blank.cif", b"\n", "is empty. Download it again."),
+    ("cif", "trunc.cif", _cut("CuO.cif"), "could not be read as a CIF. Download it again."),
+    ("instrument", "data.xy", b"10.0 100\n10.1 120\n", f"is not an instrument file. {INSTRUMENT}"),
+    ("instrument", "my.json", b'{"a":1}', f"is not an instrument file. {INSTRUMENT}"),
+    ("instrument", "CuO.cif", (CUCR / "CuO.cif").read_bytes(),
+     f"is not an instrument file. {INSTRUMENT}"),
+    ("instrument", "plot.png", PNG, f"is not an instrument file. {INSTRUMENT}"),
+    ("instrument", "empty.prm", b"", "is empty. Download it again."),
+    ("instrument", "bnl.instprm", (DATA / "gsas2_bnl.instprm").read_bytes(),
+     "is a GSAS-II instrument file with a setting rietx does not read. "
+     "Type the instrument's values instead."),
+    ("instrument", "INST_XRY.PRM", (DATA / "INST_XRY.PRM").read_bytes(),
+     "is a GSAS instrument file with a setting rietx does not read. "
+     "Type the instrument's values instead."),
+    ("instrument", "pg3.instprm", b"#GSAS-II instrument parameter file\nType:PNT\n"
+     b"difC:22583.9\n2-theta:90.0\n",
+     "describes a time-of-flight instrument. Choose one with a fixed wavelength."),
+    ("instrument", "cal.json", b'{"instrument_profile": "1"}',
+     "is a rietx instrument file that could not be read. Save it again from rietx."),
+]
+
+
+@pytest.mark.parametrize("kind, name, data, says", REFUSED,
+                         ids=[f"{k}-{n}" for k, n, _, _ in REFUSED])
+def test_a_file_that_does_not_load_says_what_it_is_and_what_to_do(
+        served, kind, name, data, says):
+    _, client = served
+    status, payload = client.upload(kind, data, filename=name)
+    assert status == 400, payload
+    error = payload["error"]
+    assert error["message"] == f"{name} {says}"
+    # the reader's words are kept, and only a file of no bytes has none
+    assert bool(error["details"]) == bool(data), error
+    for detail in error["details"]:
+        assert detail["said"] and "rietx-upload" not in detail["said"]
+
+
+def test_the_readers_words_travel_whole(served):
+    """The Python exception keeps its text, and Details is that text."""
+    from rietx.crystallography.cif import structure_from_cif
+
+    _, client = served
+    raw = f"data_x\n{CELL}{PMMM}".encode()
+    said = client.upload("cif", raw, filename="noatoms.cif")[1]["error"]["details"][0]["said"]
+    assert said.startswith("ValueError: no atom sites found in noatoms.cif.")
+    assert "lebail_scaffold(" in said
+    path = Path(served[0].uploads.root) / "noatoms.cif"
+    path.write_bytes(raw)
+    with pytest.raises(ValueError) as exc:
+        structure_from_cif(path)
+    assert said == f"ValueError: {str(exc.value).replace(str(path), 'noatoms.cif')}"
+
+
+def test_a_setting_that_reads_nothing_says_to_change_it(served):
+    _, client = served
+    raw = (DATA / "rigaku_multiscan.ras").read_bytes()
+    token = client.upload("pattern", raw, filename="two.ras")[1]["upload"]
+    status, payload = client.upload("pattern", token=token, scan="7")
+    assert status == 400
+    assert payload["error"]["message"] == (
+        "two.ras cannot be read with this setting. Change it and try again.")
+    assert payload["error"]["details"][0]["said"]

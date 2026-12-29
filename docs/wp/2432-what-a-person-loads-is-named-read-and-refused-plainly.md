@@ -38,7 +38,9 @@ places in the window that take an instrument file called `load_instrument_profil
 
 **Messages.** Every refusal joined the reader's exception to a prefix, in `gui/imports.py` and
 `gui/session.py`. The Python exceptions keep their text: they are written for a caller with a
-traceback in front of them.
+traceback in front of them. Every sentence the page shows is in `gui/refusals.py`, and
+`test_gui_load_screen.REFUSED` holds the set against the files that raise it. The wording is Claude's
+and waits on the maintainer.
 
 **The kind of ambiguity** (Rule 1). A phase's own name in its file is the first kind: the file states
 it. A geometry the file does not state is the third, so the window asks and assumes nothing.
@@ -63,14 +65,18 @@ PR #2685 (WP-2429, open) matches phases by name, so a repeat costs more once it 
 
 - A 3D view of a structure on the load screen. The maintainer will choose where it goes.
 - The Peaks graph.
+- The refusals that are not about a chosen file. Opening a project keeps `Project.open`'s own
+  sentence, which names one of seven causes and its remedy (WP-1005). Copying, moving, saving and
+  exporting join the operating system's words to a prefix, and those name the folder. An agent's
+  proposal (`session.py`, "does not read as a project") has no person choosing a file.
 - The GSAS files the Python readers refuse (WP-2146 and the readers' own docstrings).
 
 ## Tasks
 
 - [x] The window names a phase from its file, keeps names apart, and takes a typed one
 - [x] The window reads `.prm` and `.instprm` files, in both places
-- [ ] A refused file says what it is and what to do, with the reader's words under Details
-- [ ] Skill: none. An agent driving rietx calls the Python readers, and none of them changed
+- [x] A refused file says what it is and what to do, with the reader's words under Details
+- [x] Skill: none. An agent driving rietx calls the Python readers, and none of them changed
 
 ## Acceptance
 

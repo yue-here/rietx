@@ -34,7 +34,6 @@ bytes off the socket, and a Tauri host would do neither differently.
 from __future__ import annotations
 
 import hashlib
-import re
 import shutil
 import struct
 import tempfile
@@ -50,6 +49,7 @@ from typing import Any
 # those defer
 from .. import _atom_paths
 from .._about import PROJECT_SUFFIX, PROJECTS_DIR_NAME, SERVER_TOKEN
+from . import refusals
 
 #: A refusal, not a limit anyone will meet: the largest patterns here are a few
 #: MB and a CIF is smaller.  It exists because ``Content-Length`` is a number the
@@ -100,6 +100,9 @@ READER_FAILURES = (ValueError, OSError, RuntimeError, KeyError, IndexError,
 class UploadRefused(ValueError):
     """An upload could not be accepted, carrying what the transport reports.
 
+    The message is what the person reads, from :mod:`~rietx.gui.refusals`, and
+    ``said`` is the reader's own words, which the page folds under Details.
+
     Same grammar as :class:`~rietx.gui.session.GuiError`, which is what wraps
     it — this module raises rather than importing the session (that import runs
     the other way).
@@ -108,9 +111,16 @@ class UploadRefused(ValueError):
     code = "UPLOAD_INVALID"
     status = 400
 
-    def __init__(self, message: str, *, where: list[str] | None = None) -> None:
+    def __init__(self, message: str, *, where: list[str] | None = None,
+                 said: str = "") -> None:
         super().__init__(message)
         self.where = list(where or [])
+        self.said = said
+
+    @property
+    def details(self) -> list[dict]:
+        """``said`` as the error envelope carries it."""
+        return [{"said": self.said}] if self.said else []
 
 
 class UploadTooLarge(UploadRefused):
@@ -167,13 +177,12 @@ class UploadStore:
             raise UploadRefused(f"unknown upload kind {kind!r}; "
                                 f"expected one of {list(UPLOAD_KINDS)}",
                                 where=["kind"])
-        if not data:
-            raise UploadRefused("the request body is empty; send the file's bytes "
-                                "with ?filename=, or ?upload=<token> to re-read "
-                                "one already staged", where=["body"])
-        if len(data) > MAX_UPLOAD_BYTES:
-            raise UploadTooLarge(over_upload_limit(len(data)), where=["body"])
         name = _safe_name(filename)
+        if not data:
+            raise UploadRefused(refusals.empty(name, kind), where=["body"])
+        if len(data) > MAX_UPLOAD_BYTES:
+            raise UploadTooLarge(refusals.too_large(name, len(data), MAX_UPLOAD_BYTES),
+                                 where=["body"], said=over_upload_limit(len(data)))
         token = uuid.uuid4().hex[:16]
         target = self.root / token
         target.mkdir(parents=True, exist_ok=True)
@@ -210,8 +219,9 @@ class UploadStore:
         upload = self._items.get(token)
         if upload is None:
             raise UnknownUpload(
-                f"no staged upload {token!r}; uploads live for the life of this "
-                "session, so re-send the file", where=["upload"])
+                refusals.not_held(), where=["upload"],
+                said=f"no staged upload {token!r}; uploads live for the life of "
+                     "this session, so re-send the file")
         if kind is not None and upload.kind != kind:
             raise UploadRefused(
                 f"upload {token!r} was staged as a {upload.kind}, not a {kind}",
@@ -337,7 +347,8 @@ def preview_pattern(upload: Upload, *, reader_options: dict[str, Any] | None = N
     try:
         fmt = identify_format(upload.path)
     except ValueError as exc:
-        raise UploadRefused(str(exc)) from None
+        raise UploadRefused(refusals.pattern(upload.filename, upload.path),
+                            said=scrub(str(exc), upload)) from None
     notes: list = []
     try:
         options = reader_options_for(fmt, reader_options or {}, diagnostics=notes)
@@ -360,19 +371,22 @@ def preview_pattern(upload: Upload, *, reader_options: dict[str, Any] | None = N
         }
     except READER_FAILURES as exc:
         raise UploadRefused(
-            f"{upload.filename} looks like {fmt.title} but could not be read: "
-            f"{type(exc).__name__}: {scrub(str(exc), upload)}") from None
+            refusals.pattern(upload.filename, upload.path, fmt,
+                             options=any(str(v) for v in (reader_options or {}).values())),
+            said=f"Read as {fmt.title}. {_words(exc, upload)}") from None
 
     try:
         require_two_theta(data, f"{upload.filename}")
     except ValueError as exc:
-        raise UploadRefused(scrub(str(exc), upload)) from None
+        raise UploadRefused(refusals.flight_time(upload.filename),
+                            said=scrub(str(exc), upload)) from None
     tt = data.tt()
     y = np.asarray(data.intensity, dtype=float)
     if tt.size < 2:
         raise UploadRefused(
-            f"{upload.filename} parsed as {fmt.title} but holds {tt.size} "
-            "point(s); a pattern needs at least two")
+            refusals.one_point(upload.filename),
+            said=f"{upload.filename} parsed as {fmt.title} but holds {tt.size} "
+                 "point(s); a pattern needs at least two")
     idx = decimation_index(tt, [y], PREVIEW_POINTS)
     steps = np.diff(tt)
     return {
@@ -459,7 +473,7 @@ def preview_cif(upload: Upload, *, aniso: bool = False,
 
     phase_name = phase_name or file_phase_name(upload.path)
     notes: list = []
-    structure = _read_cif(upload, aniso=aniso, phase_name=phase_name,
+    structure = read_cif(upload, aniso=aniso, phase_name=phase_name,
                           diagnostics=notes)
     aniso_available, aniso_error = False, ""
     if aniso:
@@ -473,7 +487,7 @@ def preview_cif(upload: Upload, *, aniso: bool = False,
             # the isotropic read succeeded, so this is a fact about the aniso
             # loop alone — worth reporting beside a disabled checkbox rather
             # than failing an import that does not need it
-            aniso_error = f"{type(exc).__name__}: {scrub(str(exc), upload)}"
+            aniso_error = _words(exc, upload)
 
     return {
         **upload.as_dict(),
@@ -488,22 +502,11 @@ def preview_cif(upload: Upload, *, aniso: bool = False,
     }
 
 
-#: What marks each instrument file this window reads, by content, since a
-#: browser hands over whatever a person named the file: a GSAS ``.prm`` is
-#: ``INS`` records, and a GSAS-II ``.instprm`` opens with its own comment or,
-#: with that edited off, still states a powder ``Type``.
-_GSAS_PRM = re.compile(rb"^INS\s", re.M)
-_GSAS2_INSTPRM = re.compile(rb"^(#GSAS-II instrument parameter|Type\s*:\s*P[NX])", re.M)
-
-
 def instrument_reader(path: Path) -> str:
-    """The name of the ``rietx`` function that reads this instrument file."""
-    raw = Path(path).read_bytes()
-    if _GSAS_PRM.search(raw):
-        return "read_gsas_prm"
-    if _GSAS2_INSTPRM.search(raw):
-        return "read_gsas2_instprm"
-    return "load_instrument_profile"
+    """The name of the ``rietx`` function that reads this instrument file, told
+    by its content (:func:`~rietx.gui.refusals.instrument_kind`)."""
+    return {"gsas": "read_gsas_prm", "gsas2": "read_gsas2_instprm"}.get(
+        refusals.instrument_kind(Path(path).read_bytes()), "load_instrument_profile")
 
 
 def read_instrument(upload: Upload, diagnostics: list) -> Any:
@@ -517,12 +520,14 @@ def read_instrument(upload: Upload, diagnostics: list) -> Any:
     notes: list = []
     try:
         instrument = read(upload.path, diagnostics=notes)
-        # the window fits 2θ patterns, and a .instprm may state a bank
-        require_two_theta(None, upload.filename, instrument=instrument)
     except (ValueError, OSError, KeyError) as exc:
-        raise UploadRefused(
-            f"{upload.filename} is not a rietx instrument profile: "
-            f"{type(exc).__name__}: {scrub(str(exc), upload)}") from None
+        raise UploadRefused(refusals.instrument(upload.filename, upload.path),
+                            said=_words(exc, upload)) from None
+    try:  # the window fits 2θ patterns, and a .instprm may state a bank
+        require_two_theta(None, upload.filename, instrument=instrument)
+    except ValueError as exc:
+        raise UploadRefused(refusals.flight_time_instrument(upload.filename),
+                            said=str(exc)) from None
     diagnostics.extend(scrubbed(notes, upload))
     return instrument
 
@@ -569,22 +574,28 @@ def preview_instrument(upload: Upload) -> dict:
             "frozen": True}
 
 
+def _words(exc: Exception, upload: Upload) -> str:
+    """A reader's exception as Details shows it, its type first."""
+    return f"{type(exc).__name__}: {scrub(str(exc), upload)}"
+
+
 def scrubbed(notes: list, upload: Upload) -> list:
     """``notes`` with the staging path swapped for the filename (:func:`scrub`)."""
     return [d.model_copy(update={"message": scrub(d.message, upload)}) for d in notes]
 
 
-def _read_cif(upload: Upload, *, aniso: bool, phase_name: str | None,
-              diagnostics: list | None = None):
+def read_cif(upload: Upload, *, aniso: bool, phase_name: str | None,
+             diagnostics: list | None = None):
+    """A staged CIF as a :class:`Structure`, or a refusal in the window's words."""
     from ..crystallography.cif import structure_from_cif
 
     try:
         return structure_from_cif(str(upload.path), aniso=aniso,
                                   phase_name=phase_name, diagnostics=diagnostics)
     except (ValueError, OSError, RuntimeError) as exc:
-        raise UploadRefused(
-            f"could not read a structure from {upload.filename}: "
-            f"{type(exc).__name__}: {scrub(str(exc), upload)}") from None
+        said = _words(exc, upload)
+        raise UploadRefused(refusals.cif(upload.filename, upload.path, said),
+                            said=said) from None
 
 
 def _has_aniso(structure) -> bool:

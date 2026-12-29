@@ -30,7 +30,9 @@
   import type { ParamRow } from "../lib/table";
   import { CUSTOM_WAVELENGTH, PRESET_TITLES, UNSTATED, anodeLabel, radiationChoices } from "../lib/wizard";
   import type { HelpCorpus } from "../lib/help";
+  import { refusalOf, type Refusal } from "../lib/refusal";
   import FileNotes from "../panels/FileNotes.svelte";
+  import FileRefusal from "../panels/FileRefusal.svelte";
   import { SHAPE_LABELS, anodeChoices, anodeOf, clearForGeometry, dialogFields, dialogRows,
            draftOf, geometryRefusal, withAnode, type Anode } from "./instrument";
   import { tip } from "../lib/keys";
@@ -87,6 +89,8 @@
   let loaded = $state("");
   /** what the reader of the file just loaded changed or left out */
   let notes = $state<any[]>([]);
+  /** a file that was not loaded, said under the picker it was chosen in */
+  let fileRefused = $state.raw<Refusal | null>(null);
   let sending = $state(false);
   let dlg: HTMLElement | undefined = $state();
   let focused = false;
@@ -246,6 +250,8 @@
     sending = true;
     // the profile replaces what was typed before it, never what is typed after
     const went = edits;
+    fileRefused = null;
+    refusal = "";
     try {
       const preview = await api.uploadFile("instrument", file);
       const answer: any = await api.patchInstrument({ upload: preview.upload }, `instrument from ${file.name}`);
@@ -262,7 +268,8 @@
       loaded = `Loaded ${file.name}`;
       notes = preview.diagnostics ?? [];
     } catch (exc) {
-      refusal = busyWords(exc);
+      if (exc instanceof ApiError && exc.busy) refusal = busyWords(exc);
+      else fileRefused = refusalOf(exc);
     } finally {
       sending = false;
       input.value = "";
@@ -405,7 +412,8 @@
               onchange={loadProfile} title="Read a rietx .json, a GSAS .prm or a GSAS-II .instprm" />
             <span>Load an instrument profile…</span>
           </label>
-          <FileNotes {notes} {corpus} />
+          {#if fileRefused}<FileRefusal refusal={fileRefused} />
+          {:else}<FileNotes {notes} {corpus} />{/if}
         </div>
       </div>
     {/if}
