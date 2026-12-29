@@ -216,6 +216,7 @@ from .crystallography.twins import (
     _ATOM_PATH,
     _fixed_by_symmetry,
     atom_moves,
+    body_moves,
     body_partners,
     body_sites_kept,
     carry_body_sites,
@@ -224,6 +225,7 @@ from .crystallography.twins import (
     keep_landed_tensors,
     merge_site_twins,
     numbering_moves,
+    renumber_entry,
     renumber_path,
     restraint_images_moved,
     restraint_images_moved_message,
@@ -802,16 +804,17 @@ def _values_onto(source: tuple[Structure, Instrument],
     """Every entry value of ``source``'s table, keyed by ``structure``'s paths.
 
     The source is a pattern's model *as built*, after its ``prepare``; a
-    phase that hook removed or reordered has another number in ``structure``,
-    so each value is read onto the atom it belongs to, and a value on an atom
-    ``structure`` lacks is left out (#1264).  A tensor's DOFs are numbered by
+    phase or a rigid body that hook removed or reordered has another number in
+    ``structure``, so each value is read onto the atom or the body it belongs
+    to, and a value on one ``structure`` lacks is left out (#1264).  A tensor's DOFs are numbered by
     its site symmetry, so one the fit landed on a mirror is read onto
     ``structure``'s numbering from its six components (WP-2418): there
     ``adp.3`` is U13, and off the mirror it is U12.
     """
     atoms = atom_moves(source[0], structure)
+    bodies = body_moves(source[0], structure)
     out = {new: e.value for e in ParameterTable(*source).entries
-           if (new := renumber_path(e.path, atoms)) is not None}
+           if (new := _onto(e.path, atoms, bodies)) is not None}
     placed = {path: (phase, atom) for ip, phase in enumerate(structure.phases)
               for path, atom in zip(_atom_paths.bases(ip, phase.atoms), phase.atoms,
                                     strict=True) if atom.aniso is not None}
@@ -828,6 +831,13 @@ def _values_onto(source: tuple[Structure, Instrument],
             coef, *_ = adp_projection(new, np.array(atom.aniso.values()))
             out.update({f"{path}.adp.{k}": float(c) for k, c in enumerate(coef)})
     return out
+
+
+def _onto(path: str, atoms: dict[str, str | None],
+          bodies: dict[str, str | None]) -> str | None:
+    """``path`` read through ``atom_moves`` and then ``body_moves``."""
+    new = renumber_path(path, atoms)
+    return None if new is None else renumber_entry(new, bodies)
 
 
 def _tensor_basis(phase: Phase, atom: Atom) -> np.ndarray:
@@ -968,13 +978,14 @@ def _carry_into(structure: Structure, instrument: Instrument,
             phase._own_width = None
     # a rigid body carries its record, the quaternion and the origin, never
     # its increment (WP-1805): the increment reads zero on a fresh table
-    orientations = {f"phases.{ip}.rigid_bodies.{b}": body.orientation
-                    for ip, phase in enumerate(source[0].phases)
-                    for b, body in enumerate(phase.rigid_bodies)}
+    # onto the body of its name, as ``previous`` is
+    moves = atom_moves(source[0], structure), body_moves(source[0], structure)
+    bodies = {_onto(f"phases.{ip}.rigid_bodies.{b}", *moves): body
+              for ip, phase in enumerate(source[0].phases)
+              for b, body in enumerate(phase.rigid_bodies)}
+    orientations = {path: body.orientation for path, body in bodies.items()}
     # …and its torsions' angles, the same kind about one axis each (WP-1808)
-    torsions = {f"phases.{ip}.rigid_bodies.{b}": [t.angle for t in body.torsions]
-                for ip, phase in enumerate(source[0].phases)
-                for b, body in enumerate(phase.rigid_bodies)}
+    torsions = {path: [t.angle for t in body.torsions] for path, body in bodies.items()}
     displaced = table.displace_anchored_dofs(previous, named, orientations, torsions)
     # Hold everything, then read the affine map back: tied entries (crystal-
     # system cell ties, Wyckoff coordinate DOFs, site-symmetry ADP patterns)

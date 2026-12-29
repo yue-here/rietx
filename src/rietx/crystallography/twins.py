@@ -822,6 +822,22 @@ class EntryMoves(dict):
         self.unsure: set[str] = set()
 
 
+def body_moves(old: Structure, new: Structure) -> dict[str, str | None]:
+    """``{old path: new path, or None}`` for each rigid body whose place changes.
+
+    A body has a name, and its dot-path (``phases.i.rigid_bodies.b``) names it by
+    place, so it is matched as :func:`body_partners` matches it.  The keys are
+    in the *new* structure's phase numbering: read a path through
+    :func:`renumber_path` first, then through :func:`renumber_entry`.
+    """
+    out: dict[str, str | None] = {}
+    for io, i in _phase_pairs(coordinate_snapshot(old), coordinate_snapshot(new)):
+        out.update(item_moves([b.name for b in old.phases[io].rigid_bodies],
+                              [b.name for b in new.phases[i].rigid_bodies],
+                              f"phases.{i}.rigid_bodies.{{}}".format))
+    return out
+
+
 def entry_moves(old_structure: Structure, new_structure: Structure,
                 old_instrument, new_instrument) -> EntryMoves:
     """``{old path: new path, or None}`` for each unlabelled list entry an edit renumbers.

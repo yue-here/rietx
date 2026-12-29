@@ -46,6 +46,7 @@ from rietx.sequential import (
     SequentialRefinement,
     _body_elements,
     _built,
+    _carry_into,
     _increment_refined,
     _orient_along,
     _orientation_gaps,
@@ -834,3 +835,73 @@ def test_a_rotation_tied_in_the_starting_fit_turns_in_the_series(direction, held
                 assert follower.turn == pytest.approx(3.0 * e.index, abs=0.2)
             elif e.index:
                 assert abs(follower.turn - 3.0 * e.index) < 3.0 * follower.turn_esd
+
+
+def _without(structure, *names):
+    """``structure`` with the bodies ``names`` and their atoms gone, validated."""
+    out = structure.model_copy(deep=True)
+    dump = out.phases[0].model_dump()
+    gone = {lab for b in dump["rigid_bodies"] if b["name"] in names for lab in b["atoms"]}
+    dump["rigid_bodies"] = [b for b in dump["rigid_bodies"] if b["name"] not in names]
+    dump["atoms"] = [a for a in dump["atoms"] if a["label"] not in gone]
+    out.phases[0] = Phase.model_validate(dump)
+    return out
+
+
+@pytest.mark.parametrize("change", ["reordered", "one left", "a phase ahead"])
+def test_a_pattern_takes_over_each_bodys_own_pose_whatever_its_place(change):
+    """The last pattern's hook moved body B in the list, or its phase.  The next
+    pattern starts from the declared order, and each body takes the pose, the
+    origin and the torsion angle of the body of its own name.  Read by place,
+    A took B's pose, and with A gone B kept the declared one."""
+    other = _turned(Q_TRUE, 70.0, (1, 0, 0))
+    qa, qb = _turned(Q_TRUE, 5.0), _turned(other, 8.0)
+    declared = two_body_structure(Q_TRUE, other)
+    source = two_body_structure(qa, qb, oa=(0.32, 0.41, 0.26), ob=(0.70, 0.13, 0.62))
+    for s, angles in ((declared, (0.0, 0.0)), (source, (2.0, -3.0))):
+        for body, angle in zip(s.phases[0].rigid_bodies, angles, strict=True):
+            body.torsions = [BodyTorsion(name="t", axis=(body.atoms[0], body.atoms[3]),
+                                         moves=[body.atoms[1], body.atoms[2]], angle=angle)]
+        s.phases[0] = place_body_atoms(s.phases[0])
+    phase = source.phases[0]
+    want = {b.name: (b.orientation, b.origin.values(), b.torsions[0].angle)
+            for b in phase.rigid_bodies}
+    if change == "reordered":
+        phase.rigid_bodies = phase.rigid_bodies[::-1]
+    elif change == "one left":
+        source, want = _without(source, "A"), {"B": want["B"]}
+    else:
+        source.phases = [_with_a_second_phase(Q_TRUE).phases[1], phase]
+    _carry_into(declared, INS.model_copy(deep=True), (source, INS), ["*"])
+    for body in declared.phases[0].rigid_bodies:
+        if body.name in want:
+            q, origin, angle = want[body.name]
+            assert _angle_deg(body.orientation, q) < 1e-9, body.name
+            assert body.origin.values() == pytest.approx(origin, abs=1e-12)
+            assert body.torsions[0].angle == pytest.approx(angle, abs=1e-9)
+
+
+def test_a_body_turns_on_after_another_leaves():
+    """Body A leaves at pattern 1 while B turns 12° a pattern.  B's pose crosses
+    from every pattern to the next, so its turn follows the ramp.  Started from
+    the declared pose instead, pattern 3 is 36° off its start and ended at Rwp
+    0.70, reading a turn of 22.7° in both chains."""
+    other = _turned(Q_TRUE, 70.0, (1, 0, 0))
+
+    def truth(k):
+        s = two_body_structure(Q_TRUE, _turned(other, 12.0 * k))
+        return _without(s, "A") if k else s
+
+    def leaves(index, data, structure, instrument):
+        if index:
+            structure.phases = _without(structure, "A").phases
+
+    patterns = [synthesize(truth(k), seed=31 + k) for k in range(4)]
+    start = two_body_structure(_turned(Q_TRUE, 1.0), _turned(other, -1.0))
+    result = SequentialRefinement(start, INS).fit(patterns, plan=PLAN, prepare=leaves)
+    for e in result.entries[1:]:
+        (row,) = e.bodies
+        assert row.name == "B" and row.reference == 0
+        # the wrong turn had an esd of 5°, so the esd has a bar of its own
+        assert row.turn_esd < 0.2, (e.index, row.turn, row.turn_esd)
+        assert abs(row.turn - 12.0 * e.index) < 3.0 * row.turn_esd, (e.index, row.turn)
