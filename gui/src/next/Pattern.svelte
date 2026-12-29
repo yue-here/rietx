@@ -1063,8 +1063,8 @@
   /** The move a drag just made, while its line stays chosen: Esc takes it
    *  back (rule 2, call 35), and any other press ends that chance. */
   let moved: { after: number; before: number } | null = null;
-  /** A click on empty space, waiting its 300 ms to add a line. */
-  let pending = $state<{ at: number; x: number; y: number; t: number;
+  /** A click on empty space, waiting its 300 ms to `add` a line, once. */
+  let pending = $state<{ at: number; x: number; y: number; t: number; add: () => Promise<void>;
                          timer: ReturnType<typeof setTimeout> } | null>(null);
   /** The lens under the pointer, and whether Option is held over it. */
   let overMark = $state<number | null>(null);
@@ -1104,8 +1104,11 @@
     const row = peakRow(m);
     if (m == null || !row) return;
     // the press is the lens's: no box zoom starts under it (preventing the
-    // pointerdown withholds the mouse events the chart listens to)
+    // pointerdown withholds the mouse events the chart listens to). That keeps
+    // the focus where it was too, and ⌘Z stays with a text field, so it is let
+    // go here (WP-2431)
     ev.preventDefault();
+    (document.activeElement as HTMLElement | null)?.blur();
     ev.stopPropagation();
     host?.setPointerCapture?.(ev.pointerId);
     drag = { index: m, from: row.two_theta, at: row.two_theta, x0: ev.clientX, y0: ev.clientY,
@@ -1204,15 +1207,20 @@
       return;
     }
     if (busy) return;
-    if (pending) clearTimeout(pending.timer);
+    // a click elsewhere leaves the last one a single click: its line goes in now
+    void pending?.add();
     const at = x;
-    pending = { at, x: ev.clientX, y: ev.clientY, t: ev.timeStamp, timer: setTimeout(async () => {
+    let sent = false;
+    const add = async () => {
+      if (sent) return;
+      sent = true;
       try {
         await peakEdit({ kind: "add", two_theta: at });
       } finally {
         if (pending?.at === at) pending = null;
       }
-    }, ADD_DELAY_MS) };
+    };
+    pending = { at, x: ev.clientX, y: ev.clientY, t: ev.timeStamp, add, timer: setTimeout(add, ADD_DELAY_MS) };
   }
 
   function context(ev: MouseEvent) {
