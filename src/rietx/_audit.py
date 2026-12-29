@@ -850,7 +850,7 @@ OTHER_RECORD_FIELDS: frozenset[str] = frozenset({
 })
 
 ROWS: tuple[Row, ...] = (
-    # code: 252
+    # code: 253
     Row("ABSORPTION_ESTIMATE_UNAVAILABLE", "code", tier=1, ambiguity=1,
         response="warning",
         responds=("do not quote a Biso, a fraction or a scale as corrected for absorption; set "
@@ -2875,6 +2875,22 @@ ROWS: tuple[Row, ...] = (
                   "Dissenter: someone refitting only the X-ray pattern of such a project, where "
                   "the ion moves no number; the cost is one edit, and a new Moment with a bare "
                   "ion is refused whatever the radiation, so the stored route follows it")),
+    Row("HISTORY_RESTRAINT_IMAGE_UNSTATED", "code", tier=1, ambiguity=3,
+        response="warning",
+        responds=("recheck the distances and angles of the named atoms before quoting them, since "
+                  "the saved fit restrained the nearest image; name the operation, or drop the "
+                  "translation, before a Rietveld fit or an edit, which refuse until then"),
+        scope=("all",),
+        evidence=("a statement about the file: fires once per restraint that the head or "
+                  "the last fit above it holds with a translation and no operation "
+                  "(schemas.structure.unread_translations), which no compile ever read; a new "
+                  "restraint refuses the input, and Yue's ruling of 2026-11-03, old files "
+                  "must always open, keeps the document readable. No image is picked. An earlier step "
+                  "is silent, or the note would stand at every opening after the restraint was "
+                  "put right and the fit rerun. Dissenter: someone whose nearest image was the "
+                  "one meant, at the cost of one check. A code "
+                  "apart from HISTORY_ATOM_REFERENCES_KEPT, since that one's restraint never "
+                  "fitted and this one's did (generality.md, Attention is a cost, clause 2)")),
     Row("HISTORY_CELL_TIE_CORRECTED", "code", tier=1, ambiguity=1,
         response="info",
         responds="nothing to do: every fit of the stored model built the entry this way",
@@ -17076,7 +17092,7 @@ ROWS: tuple[Row, ...] = (
                   "page-verified; its ε is indexing.reduce.NIGGLI_EPS_RELATIVE (Grosse-Kunstleve et "
                   "al. 2004 tested it for the Niggli reduction; the monoclinic step ties and the "
                   "orthorhombic ordering ties are rietx's reuse); False stops at rule 2")),
-    # suggestion: 192
+    # suggestion: 193
     Row("ABSORPTION_ESTIMATE_UNAVAILABLE.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("arithmetic: names the field that takes the value by hand, and the one "
                   "input that lets the estimate run")),
@@ -17408,6 +17424,10 @@ ROWS: tuple[Row, ...] = (
         value=1,
         evidence=("arithmetic: names the one call that states the ion, with the ion left as a "
                   "placeholder; picks none")),
+    Row("HISTORY_RESTRAINT_IMAGE_UNSTATED.suggestion", "suggestion", tier=1, ambiguity=1,
+        value=1,
+        evidence=("arithmetic: names what the dropped translation may have moved, and the two "
+                  "edits that state an image; picks neither")),
     Row("HISTORY_CLASHING_STEP_SKIPPED.suggestion", "suggestion", tier=1, ambiguity=1,
         value=1,
         evidence=("arithmetic: names the kept lines, and a copy of the file without them "

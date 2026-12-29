@@ -344,10 +344,12 @@ def _twin(model, structure, instrument, window_area_tol):
     intensities."""
     from ..model.forward import compile_model, orbit_split_of
     from ..refine import _carry_lebail, _draw_without_atoms
+    from ..schemas.structure import structure_as_it_ran
 
     grid = PatternData(two_theta=model.tt.tolist(), intensity=model.y_obs.tolist(),
                        sigma=model.sigma.tolist())
-    twin = compile_model(structure, instrument, grid, mode=model.mode,
+    # a stored step's restraints as its fit read them, as ``model``'s are
+    twin = compile_model(structure_as_it_ran(structure), instrument, grid, mode=model.mode,
                          window_area_tol=window_area_tol,
                          orbit_split=orbit_split_of(model))
     # the model's σ, which a measured background widened once already
