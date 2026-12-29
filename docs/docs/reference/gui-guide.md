@@ -398,8 +398,8 @@ than six does. An intermetallic's environments are asked for the same way.
 
 `Fill planar rings` draws a translucent grey face. Flat is all the fill says:
 coordinates cannot tell an aromatic ring from any other flat one. The viewer
-draws one cell, so a ring crossing the cell's boundary stays open; a block drawn by
-`render_structure` closes it. The fill, `Depth cue` and
+draws one cell, so a ring crossing its boundary stays open; a
+`render_structure` block closes it. The fill, `Depth cue` and
 `Ambient occlusion` start off.
 
 `Save image…` renders the picture again, 3000 pixels on its long side, with the
