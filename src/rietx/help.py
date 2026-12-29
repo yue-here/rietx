@@ -2187,8 +2187,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         title="No absorption correction was applied",
         description=(
             "You gave a specimen radius or thickness, but the package could not estimate "
-            "the absorption from it. The fit ran with no absorption correction. "
-            "Absorption trades against the scale and the displacement parameters, so "
+            "the absorption from it. The fit ran with no absorption correction. A flat "
+            "plate in transmission still had the factor for its illuminated volume, "
+            "which grows as the plate tilts and needs no thickness. Absorption trades against the scale and the displacement parameters, so "
             "they carry its error. Supply the absorption product yourself, measured or "
             "computed by hand for this specimen."
         ),
@@ -3898,6 +3899,18 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "pattern may number a missing atom too. It reaches nothing, as before, and "
             "stops no fit. A pattern over the atoms 'O*' reached nothing then. By label "
             "it would reach the oxygens, so it is left out of the plan."
+        ),
+    ),
+    "HISTORY_RESTRAINT_IMAGE_UNSTATED": HelpEntry(
+        title="Stored restraint with a translation and no operation",
+        description=(
+            "A restraint's translation is added to the image of the atom that its "
+            "symmetry operation gives. A history from release 1.14 or earlier can hold a "
+            "restraint with a translation and no operation. The fit that saved it dropped "
+            "the translation and took the nearest image, so the atoms may have been "
+            "pulled towards a distance or an angle meant for another image. The history "
+            "opens and its curves are drawn as they were. A Rietveld fit or an edit is "
+            "refused until you name the operation or set the translation to zero."
         ),
     ),
     "HISTORY_MOMENT_ION_UNSTATED": HelpEntry(

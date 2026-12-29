@@ -757,7 +757,28 @@ def _path_not_numbered(value: Any, info: ValidationInfo) -> Any:
 AtomPath = Annotated[str, BeforeValidator(_path_not_numbered)]
 
 
-class BondRestraint(Base):
+class _ImagedRestraint(Base):
+    """A restraint whose atoms are each taken at a symmetry image.
+
+    A ``translation`` is added to the image its ``op_index`` names.  Without
+    one the nearest image is taken, and the translation would be dropped, so
+    it is refused where the restraint is written (WP-2425).  A stored document
+    opens anyway (:data:`~rietx.schemas.common.STORED_DOCUMENT`), and an edit
+    candidate is left to ``Refinement.edit``; :meth:`Phase._check_restraint_atoms`
+    asks again there and where a stage compiles the rows.
+    """
+
+    @model_validator(mode="after")
+    def _translations_are_read(self, info: ValidationInfo):
+        if not (reading_stored_document(info) or validating_edit_candidate(info)):
+            unread = _unread_translation_refusal(self)
+            if unread is not None:
+                raise ValueError(
+                    f"{_RESTRAINT_KIND[type(self).__name__]} restraint: {unread}")
+        return self
+
+
+class BondRestraint(_ImagedRestraint):
     """A soft restraint on the distance between two atoms of one phase.
 
     Contributes a single residual row √weight·(d − target)/sigma (Waser, 1963,
@@ -790,8 +811,8 @@ class BondRestraint(Base):
         of operations that give the atom's separate images. ``None`` takes the image
         nearest ``atom_i``, chosen again at the start of each stage.
     translation
-        The whole cells added to that image along a, b and c. Read only where
-        ``op_index`` is given.
+        The whole cells added to that image along a, b and c. One that is not zero
+        needs an ``op_index``, where 0 is ``atom_j`` as it is stored.
     """
 
     atom_i: AtomLabel
@@ -803,7 +824,7 @@ class BondRestraint(Base):
     translation: tuple[int, int, int] = (0, 0, 0)
 
 
-class AngleRestraint(Base):
+class AngleRestraint(_ImagedRestraint):
     """A soft restraint on the i–j–k bond angle, its vertex the middle atom.
 
     The vertex is ``atom_j``, and the row contributes
@@ -1523,7 +1544,7 @@ class RigidBody(Base):
                     f"{add} to the torsion's moves, or take {drop} out of them")
 
 
-class TetherRestraint(Base):
+class TetherRestraint(_ImagedRestraint):
     """A one-sided distance restraint: zero inside ``max_distance``, linear outside.
 
     TOPAS's ``Distance_Restrain_Keep_Within`` (Coelho, *TOPAS-Academic V6
@@ -1556,7 +1577,7 @@ class TetherRestraint(Base):
     translation: tuple[int, int, int] = (0, 0, 0)
 
 
-class AntiBumpRestraint(Base):
+class AntiBumpRestraint(_ImagedRestraint):
     """A one-sided distance restraint: zero beyond ``min_distance``, linear inside.
 
     TOPAS's ``Distance_Restrain_Keep_Out`` / ``AI_Anti_Bump`` (Coelho,
@@ -1593,7 +1614,7 @@ class AntiBumpRestraint(Base):
     translation: tuple[int, int, int] = (0, 0, 0)
 
 
-class PlanarityRestraint(Base):
+class PlanarityRestraint(_ImagedRestraint):
     """Four or more atoms restrained to their least-squares plane (WP-1809).
 
     One residual row per listed atom, √weight·dₖ/sigma, where dₖ is the signed
@@ -1653,18 +1674,10 @@ class PlanarityRestraint(Base):
                 raise ValueError(
                     f"planarity restraint: {len(got)} {name} for "
                     f"{len(self.atoms)} atoms; give one per atom or none")
-        if self.translations is not None:
-            ops = self.op_indices or [None] * len(self.atoms)
-            for k, (op, tr) in enumerate(zip(ops, self.translations, strict=True)):
-                if k > 0 and op is None and tuple(tr) != (0, 0, 0):
-                    raise ValueError(
-                        f"planarity restraint: translation {tuple(tr)} on entry "
-                        f"{k} has no op_index, so it would be ignored; name the "
-                        "operation (0 is the identity) or drop the translation")
         return self
 
 
-class TorsionRestraint(Base):
+class TorsionRestraint(_ImagedRestraint):
     """A soft restraint on the torsion angle of four atoms A–B–C–D.
 
     WP-1815.  One residual row √weight·Δ/sigma, where Δ is the **circular difference**
@@ -1728,14 +1741,6 @@ class TorsionRestraint(Base):
                 raise ValueError(
                     f"torsion restraint: {len(got)} {name} for 4 atoms; give "
                     "one per atom or none")
-        if self.translations is not None:
-            ops = self.op_indices or [None] * 4
-            for k, (op, tr) in enumerate(zip(ops, self.translations, strict=True)):
-                if k > 0 and op is None and tuple(tr) != (0, 0, 0):
-                    raise ValueError(
-                        f"torsion restraint: translation {tuple(tr)} on entry {k} "
-                        "has no op_index, so it would be ignored; name the "
-                        "operation (0 is the identity) or drop the translation")
         return self
 
 
@@ -1766,6 +1771,70 @@ def restraint_atoms(r: Restraint) -> list[tuple[str, str]]:
     names = (("atom_i", "atom_j", "atom_k") if isinstance(r, AngleRestraint)
              else ("atom_i", "atom_j"))
     return [(name, getattr(r, name)) for name in names]
+
+
+def unread_translations(r: Restraint) -> list[tuple[str, int | None, str, tuple]]:
+    """``(field, entry, index field, translation)`` for each that picks no image.
+
+    The one test for every kind that takes images.  The first entry of a
+    planarity or torsion restraint sits where it is stored, so its translation
+    is read with no ``op_index``.
+    """
+    if isinstance(r, ValueRestraint):
+        return []
+    if isinstance(r, (PlanarityRestraint, TorsionRestraint)):
+        shifts = r.translations or []
+        rows = [("translations", k, "op_index", op, tr) for k, (op, tr) in
+                enumerate(zip(r.op_indices or [None] * len(shifts), shifts, strict=False))
+                if k > 0]
+    elif isinstance(r, AngleRestraint):
+        rows = [("translation_i", None, "op_index_i", r.op_index_i, r.translation_i),
+                ("translation_k", None, "op_index_k", r.op_index_k, r.translation_k)]
+    else:
+        rows = [("translation", None, "op_index", r.op_index, r.translation)]
+    return [(field, k, index, tuple(tr)) for field, k, index, op, tr in rows
+            if op is None and tuple(tr) != (0, 0, 0)]
+
+
+def _unread_translation_refusal(r: Restraint) -> str | None:
+    """What refuses the first translation of ``r`` that picks no image, if any."""
+    for field, k, index, tr in unread_translations(r):
+        said = field if k is None else "translation"
+        return (f"{said} {tr}{'' if k is None else f' on entry {k}'} has no {index}, "
+                "so it would be ignored and the nearest image taken; name the "
+                "operation (0 is the identity) or drop the translation")
+    return None
+
+
+def restraint_as_it_ran(r: Restraint) -> Restraint:
+    """``r`` as a release before WP-2425 compiled it: its unread translations dropped.
+
+    For a stored step, whose fit took the nearest image there.
+    """
+    update: dict[str, Any] = {}
+    for field, k, _, _ in unread_translations(r):
+        if k is None:
+            update[field] = (0, 0, 0)
+        else:
+            update.setdefault(field, list(r.translations))[k] = (0, 0, 0)
+    return r.model_copy(update=update) if update else r
+
+
+def structure_as_it_ran(structure: Structure) -> Structure:
+    """``structure`` with each phase's restraints as :func:`restraint_as_it_ran`
+    gives them, or itself where every one is read as written.
+
+    For a compile that draws a stored step, or a curve no restraint enters.  A
+    new fit compiles the structure itself, which refuses such a restraint.
+    """
+    phases = []
+    for phase in structure.phases:
+        rows = [restraint_as_it_ran(r) for r in phase.restraints]
+        same = all(r is was for r, was in zip(rows, phase.restraints, strict=True))
+        phases.append(phase if same else phase.model_copy(update={"restraints": rows}))
+    if all(p is was for p, was in zip(phases, structure.phases, strict=True)):
+        return structure
+    return structure.model_copy(update={"phases": phases})
 
 
 def restraint_on(r: Restraint, names: Mapping[str, str]) -> Restraint:
@@ -3261,7 +3330,8 @@ class Phase(_InheritsDeclaredDefaults):
         return self
 
     def _check_restraint_atoms(self) -> None:
-        """Each atom label a restraint holds names one atom of this phase.
+        """Each atom label a restraint holds names one atom of this phase,
+        and each translation picks an image (:func:`unread_translations`).
 
         Checked for every kind at construction, again at an edit
         (:meth:`_check_atom_references`; WP-2121, WP-2140) and where a stage
@@ -3270,7 +3340,9 @@ class Phase(_InheritsDeclaredDefaults):
         1.14 construction checked the bond, angle, planarity and torsion kinds
         alone, so a saved history may hold a tether or anti-bump restraint an
         edit accepted, and ``RefinementTree.load`` says so as
-        ``HISTORY_ATOM_REFERENCES_KEPT``.
+        ``HISTORY_ATOM_REFERENCES_KEPT``.  A translation with no operation was
+        dropped until then too, and a saved one is said as
+        ``HISTORY_RESTRAINT_IMAGE_UNSTATED`` (WP-2425).
         """
         if not self.restraints:
             return
@@ -3299,6 +3371,12 @@ class Phase(_InheritsDeclaredDefaults):
                             f"its atoms are {', '.join(map(repr, labels[:_LABELS_LISTED]))}"
                             + (f" and {more} more" if more > 0 else ""))
                 raise ValueError(f"{said}, which the phase does not have; {hint}")
+            unread = _unread_translation_refusal(r)
+            if unread is not None:
+                raise ValueError(
+                    f"phase {self.name!r}: restraint {k} "
+                    f"({_RESTRAINT_KIND[type(r).__name__]} on "
+                    f"{', '.join(label for _, label in restraint_atoms(r))}): {unread}")
 
     def _check_atom_references(self) -> None:
         """Re-run every check that a record naming this phase's atoms still names one.
