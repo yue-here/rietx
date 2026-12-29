@@ -603,6 +603,149 @@ def test_plan_none_in_a_document_1_14_0_wrote_is_no_edit(tmp_path, pattern_file)
     assert errors == [] and delta.is_empty()
 
 
+@pytest.mark.parametrize("name,mode,geometry", [
+    ("mccusker_structural", "rietveld", None),
+    ("pawley_default", "pawley", None),
+    ("mccusker_default", "lebail", "bragg_brentano"),
+])
+def test_an_untouched_document_1_14_0_wrote_changes_no_plan(tmp_path, pattern_file,
+                                                            name, mode, geometry):
+    """A preset that has changed since still names the stages printed under it.
+    Read as today's name, the first two swapped the zero shift the project's
+    plan frees for the displacement, and the third was refused as two edits."""
+    from rietx.schemas.plan import PlanSpec
+    from rietx.strategy.staged import resolve_plan
+
+    # what 1.14.0 stored: only its default plan read the geometry
+    plan = PlanSpec.from_plan(resolve_plan(name, mode, geometry)).model_copy(
+        update={"lebail_passes": 1, "closing_window_tol": None})
+    project = rx.Project.create(
+        tmp_path / "old.rex", pattern=pattern_file, structure=perturbed_models()[0],
+        instrument=rx.Instrument.bragg_brentano(radiation="CuKa"), mode=mode, plan=plan)
+    assert project.doc.plan.lebail_passes == 1
+    text = "\n".join(ln for ln in td.render(project).splitlines()
+                     if not ln.startswith("passes "))
+    old = _edit(_edit(text, "rxt", "rxt 1"), "plan", f"plan {name}")
+    delta, errors = _changes(old, project)
+    assert errors == [] and delta.is_empty()
+    _the_plan_is_kept_and_says_so(old, project, name)
+
+    # an edited stage under the old name is refused with the word that keeps it
+    edited = old.replace("free instrument.profile.w\n", "free instrument.profile.x\n")
+    _, errors = _changes(edited, project)
+    assert len(errors) == 1 and "'plan custom'" in errors[0].message
+    delta, errors = _changes(_edit(edited, "plan", "plan custom"), project)
+    assert errors == [] and delta.plan["plan"]["lebail_passes"] == 1
+
+
+def _the_plan_is_kept_and_says_so(text: str, project, name: str) -> None:
+    """The stage lines are the project's own and the preset's name is not: a
+    preset that changed and a name typed over ``custom`` read alike, so neither
+    is dropped in silence, and the way to the preset is the one the text gives."""
+    delta, errors = _changes(text, project)
+    assert errors == [] and delta.plan is None
+    before = project.doc.plan
+    with pytest.warns(UserWarning, match=f"plan line says '{name}'.*delete the stage lines"):
+        td.apply(project, delta)
+    assert project.doc.plan == before
+    bare = "\n".join(ln for ln in text.splitlines() if not ln.startswith("stage ")) + "\n"
+    delta, errors = _changes(bare, project)
+    assert errors == [] and delta.plan == {"preset": name}
+
+
+@pytest.mark.parametrize("change", ["a glob", "a stage more"])
+def test_a_document_keeps_its_plan_when_its_preset_changes_later(tmp_path, pattern_file,
+                                                                 monkeypatch, change):
+    """The next preset change meets this version's documents as 1.14's met them."""
+    from rietx.strategy import staged
+
+    project = _project(tmp_path / "now.rex", pattern_file, plan="mccusker_structural")
+    text = td.render(project)
+    assert "plan mccusker_structural" in text and "rxt 2" in text
+    real = staged.PLAN_PRESETS["mccusker_structural"]
+
+    def later(*args, **kwargs):
+        plan = real(*args, **kwargs)
+        if change == "a glob":
+            plan.stages[-1].turn_on = [*plan.stages[-1].turn_on, "instrument.zero_shift"]
+        else:
+            plan.stages.append(staged.Stage("more", ["instrument.zero_shift"]))
+        return plan
+
+    monkeypatch.setitem(staged.PLAN_PRESETS, "mccusker_structural", later)
+    assert "plan custom" in td.render(project)
+    delta, errors = _changes(text, project)
+    assert errors == [] and delta.is_empty()
+    _the_plan_is_kept_and_says_so(text, project, "mccusker_structural")
+
+
+def test_a_preset_typed_over_custom_is_never_dropped_in_silence(project):
+    project.doc.plan = project.doc.plan.model_copy(update={"correlation_guard": 0.91})
+    text = td.render(project)
+    assert "plan custom" in text
+    _the_plan_is_kept_and_says_so(_edit(text, "plan", "plan sample_refine"), project,
+                                  "sample_refine")
+
+
+def test_an_old_document_keeps_a_plan_that_is_another_preset_now(project):
+    """A preset's stages in one release can be another preset's in the next.  A
+    version 1 document is never the live text, so its name does not act; the
+    same text at this version is a name typed over the live preset's."""
+    text = _edit(td.render(project), "plan", "plan mccusker_structural")
+    assert project.doc.plan.preset_name("rietveld", None) == "mccusker_default"
+    _the_plan_is_kept_and_says_so(_edit(text, "rxt", "rxt 1"), project,
+                                  "mccusker_structural")
+    delta, errors = _changes(text, project)
+    assert errors == [] and delta.notices == []
+    assert delta.plan == {"preset": "mccusker_structural"}
+
+
+def test_the_marks_of_a_version_1_document_are_left_alone_and_said(project):
+    """1.14.0's ``fit()`` read no ``@``.  Read here, one refines its row in every
+    fit or refuses a plan with no stage for it, so none acts (WP-2341)."""
+    text = td.render(project)
+    rows = [("a tick", "  zero_shift @ 0", {"instrument.zero_shift": True}),
+            ("a glob", "  profile.* @", None),
+            ("a hold", "  zero_shift 0  held", None)]
+    for name, typed, at_this_version in rows:
+        edited = (text.replace("\ninstrument\n", f"\ninstrument\n{typed}\n") if "*" in typed
+                  else _edit(text, "zero_shift", typed))
+        delta, errors = _changes(_edit(edited, "rxt", "rxt 1"), project)
+        assert errors == [] and delta.is_empty(), name
+        assert len(delta.notices) == 1 and "@ and held marks were not read" in delta.notices[0]
+        assert ("zero_shift" if "zero" in typed else "profile.") in delta.notices[0]
+        now, errors = _changes(edited, project)
+        assert now.notices == [] and (errors or now.vary), name
+        if at_this_version:
+            assert now.vary == at_this_version
+    # a tick taken away is said as well
+    project.refinement.set_vary("instrument.zero_shift", True)
+    unticked = _edit(td.render(project), "zero_shift", "  zero_shift 0")
+    delta, errors = _changes(_edit(unticked, "rxt", "rxt 1"), project)
+    assert errors == [] and delta.is_empty() and "zero_shift" in delta.notices[0]
+
+
+def test_a_moments_rounding_in_a_1_14_0_document_is_no_edit(tmp_path):
+    """The angles are worked out from the components, so the last bits differ
+    between releases: 1.14.0 drew 0 where this one holds about 1e-49."""
+    data = Path(__file__).parent / "data"
+    structure = rx.Structure.from_cif(data / "gsas2_bt1_lamno3.cif")
+    structure.phases[0].magnetic_symmetry = "62.448"
+    structure.phases[0].atoms[1].moment = rx.Moment.from_values((3.0, 0, 0), "Mn3+")
+    project = rx.Project.create(
+        tmp_path / "mag.rex", pattern=data / "gsas2_bt1_lamno3_50K.gsas",
+        structure=rx.Structure.model_validate(structure.model_dump()),
+        instrument=rx.Instrument.constant_wavelength_neutron(1.5403),
+        plan="magnetic_structural")
+    text = td.render(project)
+    local, path = "atoms.Mn2.moment.dof2", "phases.0.atoms.Mn2.moment.dof2"
+    noise = _edit(text, local, f"  {local}  1e-14")
+    for typed, version, values in ((noise, "1", {}), (noise, "2", {path: 1e-14}),
+                                   (_edit(text, local, f"  {local}  1e-6"), "1", {path: 1e-6})):
+        delta, errors = _changes(_edit(typed, "rxt", f"rxt {version}"), project)
+        assert errors == [] and delta.values == values
+
+
 def test_a_project_with_no_plan_shows_the_one_a_run_uses(tmp_path, pattern_file):
     project = _project(tmp_path / "bare.rex", pattern_file, plan=None)
     assert project.doc.plan is None

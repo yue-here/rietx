@@ -614,7 +614,8 @@ transcriptions were deliberately not copied. TOPAS is a black box.
   - *The overlap warning.* `MAGNETIC_SITES_OVERLAP` came out of a read or a direct call only, so a phase
     built in Python, or read from TOPAS or FullProf, was fitted without it. It is now on the
     result of a single, series or joint fit, for the structure that fit starts from, so removing the
-    copy or setting the occupancies ends it. A branch does not repeat it. Its suggestion also names a site just off a special position, which
+    copy or setting the occupancies ends it. A branch does not repeat it. A series started from
+    a `Refinement` (WP-2430) takes its statement and how far that was checked. Its suggestion also names a site just off a special position, which
     overlaps its own image. The test takes 1 to 6 ms on cells of 2 to 16 atoms and 44 ms on one of
     about 650 (synthetic; Mac arm64, Python 3.12).
   - *The trials of `solve_magnetic`.* They are built as refined state, which `Refinement` does not

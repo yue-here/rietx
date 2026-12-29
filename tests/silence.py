@@ -515,6 +515,32 @@ def _stored_ion_silent() -> list:
     return _stored_bare_ion("Fe3+") + _stored_bare_ion("Fe0")
 
 
+def _stored_translation(op: int | None) -> list:
+    """The load of the same log, a bond with a translation written into every
+    record as 1.14.0 would have saved it, its operation left out or ``op``."""
+    import json
+
+    from rietx.history.tree import RefinementTree
+
+    fixture = pathlib.Path(__file__).parent / "data" / "stored_1_14_0_bare_ion" / "history.jsonl"
+    lines = []
+    for line in fixture.read_text(encoding="utf-8").replace(
+            '"ion":"Fe"', '"ion":"Fe3+"').splitlines():
+        record = json.loads(line)
+        if record["record"] == "node":
+            phase = record["node"]["state"]["structure"]["phases"][0]
+            phase["restraints"] = [{
+                "atom_i": phase["atoms"][0]["label"], "atom_j": phase["atoms"][-1]["label"],
+                "target": 2.0, "sigma": 0.02, "op_index": op, "translation": [1, 0, 0]}]
+        lines.append(json.dumps(record))
+    found: list = []
+    with tempfile.TemporaryDirectory() as tmp:
+        path = pathlib.Path(tmp) / "history.jsonl"
+        path.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+        RefinementTree.load(path, diagnostics=found)
+    return found
+
+
 def _shared_number(labels: tuple[str, ...]) -> list:
     """The load of a log whose step ``n0000`` stands on one line per label."""
     from rietx.history.tree import RefinementTree
@@ -3620,6 +3646,9 @@ SILENCE: dict[str, Pair] = {
         _jana_autkeys_fires, _jana_autkeys_silent, "tests/test_reader_mfile.py"),
     "HISTORY_MOMENT_ION_UNSTATED": Pair(
         _stored_ion_fires, _stored_ion_silent, "tests/test_stored_bare_ion.py"),
+    "HISTORY_RESTRAINT_IMAGE_UNSTATED": Pair(
+        lambda: _stored_translation(None), lambda: _stored_translation(0),
+        "tests/test_unique_labels.py"),
     "NEUTRON_STRONG_ABSORBER": Pair(
         functools.partial(_strong_absorber, "Gd"),
         functools.partial(_strong_absorber, "Yb"), "tests/test_neutron_cw.py"),

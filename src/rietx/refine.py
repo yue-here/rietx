@@ -315,6 +315,7 @@ from .schemas.structure import (
     fitted_without_atoms,
     is_scaffold_phase,
     needs_atoms,
+    structure_as_it_ran,
 )
 from .strategy.calibration import settle_stage, settle_wavelength
 from .strategy.pinned_start import ScanTable
@@ -340,6 +341,7 @@ from .strategy.staged import (
     current_preset,
     measure_screens,
     plan_from_flags,
+    pressed_blocks,
     refit_later,
     refit_stage,
     resolve_plan,
@@ -4299,8 +4301,7 @@ class Refinement:
         # chase the refinement.  Writing it onto the (already copied)
         # instrument makes the value visible in ``fitted_instrument`` and in
         # every history snapshot instead of hiding inside the compiled model.
-        self._mu_r_source, self._mu_r_skipped = _resolve_specimen_absorption(
-            self.structure, self.instrument)
+        self._estimate_specimen_absorption()
         self.result_: RefinementResult | None = None
         #: The covariance ``result_``'s esds were read off, kept in memory beside
         #: it and never serialized (the Identifiability argument: the Jacobian
@@ -5080,6 +5081,12 @@ class Refinement:
         if node.id != tree.head:    # moving the head is a write; opening is not
             self._before_write()
         self._restore_state(node.state)
+        if _held_mu(self.instrument) is not None:
+            # the step holds a number, so an estimate that failed where this
+            # tree stood says nothing of it, and the next fit makes no other
+            self._mu_r_skipped = None
+        if self._mu_r_source == "given":
+            self._mu_estimated = _step_mu_estimate(tree, node)
         keep_body_sites(self.structure, _body_sites_began(tree, node, node.state.structure))
         self._head_id = node.id
         self._answer_split = node.id        # its fit's site counts come back too
@@ -5520,6 +5527,10 @@ class Refinement:
         # rather than aliased so a later ``edit`` on either side cannot mutate
         # the other's reference.
         ref._declared_wavelengths = list(self._declared_wavelengths)
+        # and so is the µR or µt this tree estimated, which ``ref`` was handed,
+        # unless ``ref`` was handed none and has just estimated its own
+        if ref._mu_estimated is None:
+            ref._mu_estimated = self._mu_estimated
         # ``ref`` was built from this structure and merged it on construction,
         # before it held any constraint; they follow its DOFs now
         ref._carry_twin_moves(numbering_moves(self.structure, ref.structure),
@@ -11148,8 +11159,29 @@ class Refinement:
         """Estimate µR or µt again where construction could not: an edit may
         have given a cell-only phase its atoms since."""
         if self._mu_r_skipped is not None:
-            self._mu_r_source, self._mu_r_skipped = _resolve_specimen_absorption(
-                self.structure, self.instrument)
+            self._estimate_specimen_absorption()
+
+    def _estimate_specimen_absorption(self) -> None:
+        """Write the estimated µR or µt onto the instrument, and remember it."""
+        source, self._mu_r_skipped = _resolve_specimen_absorption(
+            self.structure, self.instrument)
+        #: the µR or µt rietx worked out for this instrument, whichever its
+        #: geometry takes, or ``None``
+        self._mu_estimated: float | None = (
+            _held_mu(self.instrument) if source == "estimated" else None)
+
+    @property
+    def _mu_r_source(self) -> str:
+        """Where the instrument's µR or µt came from, for the absorption record.
+
+        Read off the value it holds now, so an edit that types another number
+        reads ``given``, and a checkout back to the estimate ``estimated``
+        (WP-2425).
+        """
+        estimated = self._mu_r_skipped is not None or (
+            self._mu_estimated is not None
+            and _held_mu(self.instrument) == self._mu_estimated)
+        return "estimated" if estimated else "given"
 
     @_one_call
     def run_stage(self, data: PatternData, stage: Stage, *,
@@ -11829,7 +11861,8 @@ class Refinement:
                 "before one has run. Fit first.")
         # the fit's own peak cut, so a grid draws the fit's curve (WP-2235,
         # ruling A); before any fit, compile_model's default
-        model = _compile_for(self.structure, self.instrument, grid,
+        # no restraint enters this curve, so a stored one a fit refuses stops nothing
+        model = _compile_for(structure_as_it_ran(self.structure), self.instrument, grid,
                              mode=mode, moving_paths=set(table.moving_paths),
                              orbit_split=self._split_now(), **self._grid_cut())
         if structure_free:
@@ -11918,7 +11951,8 @@ class Refinement:
                            tof=x.tolist() if bank else None,
                            intensity=[0.0] * len(x),
                            intensity_basis="density" if bank else None)
-        model = _compile_for(self.structure, self.instrument, grid,
+        # no restraint enters this curve, so a stored one a fit refuses stops nothing
+        model = _compile_for(structure_as_it_ran(self.structure), self.instrument, grid,
                              mode=self._mode,
                              moving_paths=set(table.moving_paths))
         return model.background(table.decode(table.x0()))
@@ -11998,8 +12032,9 @@ class Refinement:
                             two_theta_limits=two_theta_limits,
                             tof_limits=tof_limits, d_limits=d_limits)
         table = ParameterTable(self.structure, self.instrument)
-        # the fit's own cut: which lines reach the range is read off the windows
-        model = _compile_for(self.structure, self.instrument, data,
+        # the fit's own cut: which lines reach the range is read off the windows.
+        # No restraint enters a fraction, so a stored one a fit refuses stops nothing
+        model = _compile_for(structure_as_it_ran(self.structure), self.instrument, data,
                              mode="rietveld",
                              limits=self._limits if limits is None else limits,
                              moving_paths=set(table.moving_paths),
@@ -12742,7 +12777,8 @@ class Refinement:
                            intensity=[0.0] * 16)
         # nothing moves, as in the pattern form's empty stage: a free magnetic
         # width would otherwise split its rows into nuclear and magnetic
-        model = _compile_for(trial.structure, trial.instrument, grid, mode=mode,
+        model = _compile_for(structure_as_it_ran(trial.structure), trial.instrument,
+                             grid, mode=mode,
                              moving_paths=set(), orbit_split=trial._split_now())
         rows = reflection_table(model, table.decode(table.x0()), trial.structure)
         rows = [r for r in rows if lo <= r.two_theta <= hi]
@@ -13880,15 +13916,21 @@ def _rows_held(guard) -> list[GuardFinding]:
 
 def _constraint_diagnostics(stage_name: str, outcome,
                             rows: Sequence[GuardFinding] = ()) -> list[Diagnostic]:
-    """`CONSTRAINT_ACTIVE` when the answer-producing stage pressed a constraint.
+    """`CONSTRAINT_ACTIVE` when a constraint pressed by the answer-producing
+    stage still holds at its answer.
+
+    The step counts are the search's: a rejected trial counts, and so does a
+    crossing the fit later left.  Read as the answer's, they told a fit whose
+    W ended 40 esd above the Γ_G² floor that its data asked for no Gaussian
+    width, or did not, by the last digit of the start.  So a block speaks only
+    where the answer sits on its face (``staged.pressed_blocks``, WP-2018).
 
     ``rows`` is the stage's inequality-row findings (:func:`_rows_held`): the
     free columns the rows that hold the answer reach (``staged.row_findings``).  ``at_bound``
     reads True on them, and the message names them in the free vector's
     order (WP-2018 Q4: on a touching-truth LaB₆, and on the SRM 660c
     standard fit, the Γ_G² rows held U, V and W at the answer while nothing
-    said so).  A stage whose rows shaped a step and let go holds nothing at
-    the answer, and names nothing.  ``where`` carries the same paths, so
+    said so).  ``where`` carries the same paths, so
     the ``at_bound`` flag and the bound diagnostics stay set-equal (the
     root ``CLAUDE.md``'s pin; ``tests/test_result_rows.py``).  The ``at:``
     line that adds takes the standard fit's printout to 31 lines, the
@@ -13911,7 +13953,15 @@ def _constraint_diagnostics(stage_name: str, outcome,
     # ``instrument.profile (`` (the Γ_L floor's with ``instrument.profile
     # Lorentzian``).  A joint fit prefixes a pattern's block with
     # ``pattern.{h} `` (WP-1325), read past here.
-    by = getattr(outcome, "truncated_by", None) or {}
+    pressed = getattr(outcome, "truncated_by", None) or {}
+    by = pressed_blocks(outcome)
+    if pressed and not by:
+        return []           # every block pressed on the way let go
+    steps = f"{n} step(s)"
+    if len(by) < len(pressed):
+        # the stage's total counts the blocks that let go too, and a step
+        # crossing two of several blocks is in both their counts
+        steps = f"{sum(by.values())} step(s)" if len(by) == 1 else "steps"
     which = "; ".join(f"{label}: {k}" for label, k in sorted(by.items()))
     bare = [re.sub(r"^pattern\.\d+ ", "", label) for label in by]
     # No "restart, and quote what survives": a width on its floor survives
@@ -13927,7 +13977,7 @@ def _constraint_diagnostics(stage_name: str, outcome,
     held = list(dict.fromkeys(p for f in rows for p in f.paths))
     return [Diagnostic(
         level="info", code="CONSTRAINT_ACTIVE",
-        message=(f"The bounded-LM driver held {n} step(s) on a linear "
+        message=(f"The bounded-LM driver held {steps} on a linear "
                  f"inequality constraint"
                  + (f" ({which})" if which else "")
                  + f" in stage {stage_name!r}."
@@ -15387,6 +15437,50 @@ def _resolve_specimen_absorption(structure: Structure,
     return "estimated", None
 
 
+def _held_mu(instrument: Instrument) -> float | None:
+    """The µR or µt an instrument states, whichever its geometry takes."""
+    geom = instrument.geometry
+    return geom.mu_r if geom.kind == "debye_scherrer" else geom.mu_t
+
+
+def _step_mu_estimate(tree: RefinementTree, node: HistoryNode) -> float | None:
+    """The µR or µt a step's instrument holds, where rietx worked it out.
+
+    A step stores the number and not where it came from.  The estimate is
+    arithmetic on the structure, the wavelength and the geometry a tree began
+    with, or a fit did where an edit gave the phase its atoms (WP-2425).  So it
+    is worked out again on the first step that holds the number and on the one
+    before it, and compared.  A caller who typed exactly that number reads
+    ``estimated`` too, and it carries the same uncertainty.  An estimate reads
+    ``given`` if a later release changes the attenuation arithmetic, or refuses
+    the structure.
+    """
+    held = _held_mu(node.state.instrument)
+    if held is None:
+        return None
+    first, before = node, None
+    while first.parent is not None:
+        before = tree[first.parent]
+        if _held_mu(before.state.instrument) != held:
+            break
+        first, before = before, None
+    geometry = first.state.instrument.geometry.model_copy(
+        update={"mu_r": None, "mu_t": None})
+    for step in (first, before):
+        if step is None:
+            continue
+        instrument = step.state.instrument.model_copy(
+            update={"geometry": geometry.model_copy()}, deep=True)
+        try:
+            _resolve_specimen_absorption(step.state.structure, instrument)
+        except ValueError:
+            continue
+        again = _held_mu(instrument)
+        if again is not None and math.isclose(again, held):
+            return held
+    return None
+
+
 def _absorption_record(model: CompiledModel, source: str, skipped: str | None,
                        values: dict[str, float] | None = None):
     """The :class:`AbsorptionCorrection` record, or None when nothing applies.
@@ -15438,7 +15532,7 @@ def _absorption_record(model: CompiledModel, source: str, skipped: str | None,
         equivalent_delta_biso=delta_biso or 0.0, skipped=skipped,
         unabsorbed_fraction=unabsorbed, identifiable_fraction=identifiable,
         intensity_fraction_of_optimal=(
-            transmission_intensity_fraction(mu_t) if transmission else None))
+            transmission_intensity_fraction(mu_t) if transmission and mu_t else None))
 
 
 def _reflection_bragg_angles(model: CompiledModel,
@@ -15798,7 +15892,12 @@ def _absorption_diagnostics(record) -> list[Diagnostic]:
                      + " was given but "
                      + ("µt" if flat else "µR")
                      + f" could not be estimated ({record.skipped}). The "
-                     "pattern was fitted with no absorption correction."),
+                     # sec θ is the part of ITC case (3a) that needs no µt
+                     + ("pattern was fitted with no correction for µt. The factor "
+                        "sec θ, by which a tilting plate's illuminated volume "
+                        "grows, was applied."
+                        if record.method == "flat_plate_transmission" else
+                        "pattern was fitted with no absorption correction.")),
             suggestion=(f"Set {where[0]} explicitly, measured or computed by "
                         "hand for this specimen. On an X-ray source, a "
                         "wavelength away from an absorption edge of the "
@@ -20124,15 +20223,13 @@ def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData, *,
              if d.code == "PARAMETRIC_OUT_OF_RANGE" for w in d.where}
     again = _past_limit_diagnostics(
         [(e.path, e, table) for e in table.past_limits() if e.path not in named])
-    absorption: dict = {}
+    # what the runner was told when the refinement was built: an absorption no
+    # table could estimate, or one estimated (``_resolve_specimen_absorption``)
+    _, skipped = _resolve_specimen_absorption(
+        structure, instrument.model_copy(deep=True))
+    estimated = skipped is not None or _step_mu_estimate(tree, node) is not None
     if record is not None:
         # what the runners add beside a stage's own findings
-        # an absorption no table could estimate, which the runner was told of
-        # when the refinement was built (``_resolve_specimen_absorption``)
-        source, skipped = _resolve_specimen_absorption(
-            structure, instrument.model_copy(deep=True))
-        if skipped is not None:
-            absorption = {"mu_r_source": source, "mu_r_skipped": skipped}
         # read at the start of the fit, as the fit reads them, for a site it kept
         stated = structure.model_copy(deep=True) if sites.positions else structure
         for ip, phase in enumerate(stated.phases):
@@ -20157,7 +20254,8 @@ def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData, *,
         status=node.metrics.status or "converged",
         stage_results=[] if record is None else [record],
         diagnostics=twins + list(node.diagnostics) + again, structure=structure,
-        significance=significance, **absorption,
+        significance=significance, mu_r_skipped=skipped,
+        mu_r_source="estimated" if estimated else "given",
         declared_wavelengths=_step_declared_wavelengths(tree, node) if esds else None,
         # ``PHASE_UNCONSTRAINED`` read against the threshold the stage ran
         # at, or the default where the node is not a stage (WP-2002, B1)
@@ -20204,9 +20302,13 @@ def _compile_step(node: HistoryNode, structure: Structure, instrument: Instrumen
 
     ``table`` gives the parameters that can move, ``None`` making no claim, and
     ``orbit_split`` is :func:`_fitted_sites`'.
+
+    A restraint whose translation has no operation is refused by a new fit.
+    The fit of a stored step took the nearest image, so the step is drawn with
+    that one (WP-2425).
     """
     action, state = node.action, node.state
-    return _compile_for(structure, instrument, data, mode=state.mode,
+    return _compile_for(structure_as_it_ran(structure), instrument, data, mode=state.mode,
                         limits=window_of(state),
                         moving_paths=None if table is None else set(table.moving_paths),
                         restraint_weight_scale=action.restraint_weight_scale,

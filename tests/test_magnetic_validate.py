@@ -1184,6 +1184,28 @@ def test_a_series_does_not_report_a_site_its_fits_merge(tmp_path):
     assert all("SITE_TWINS_MERGED" in _codes(e.diagnostics) for e in result.entries)
 
 
+def test_a_series_started_from_a_refinement_checks_what_it_did_not(monkeypatch):
+    """The series takes the ``Refinement``'s statement and how far it was
+    checked: data below 1 Å are checked once between the two, and an overlap
+    is on the series' result."""
+    asked = []
+    real = validate.refuse_if_invalid
+    monkeypatch.setattr(validate, "refuse_if_invalid", lambda phase, what, dmin=None: (
+        asked.append((what, dmin)) if dmin is not None else None,
+        real(phase, what, dmin=dmin))[1])
+    data = _pattern(130.0)
+    d_min = 1.5 / (2 * np.sin(np.radians(65.0)))
+    ref = rx.Refinement(_two_fluorines(), _instrument())
+    result = rx.SequentialRefinement(ref).fit([data, data], plan=_SCALE_ONLY)
+    (d,) = _overlaps(result.diagnostics)
+    assert [w for w, _ in asked] == ["SequentialRefinement"]
+    assert asked[0][1] == pytest.approx(d_min, rel=1e-3)
+    asked.clear()
+    ref.fit(data, plan=_SCALE_ONLY, telemetry=False)
+    rx.SequentialRefinement(ref).fit([data, data], plan=_SCALE_ONLY)
+    assert [w for w, _ in asked] == ["Refinement"]
+
+
 def test_a_joint_fit_with_a_cell_per_pattern_reports_an_overlap_once():
     """The two patterns' cells put the pair at two distances: one warning, at
     the closer."""

@@ -280,6 +280,11 @@ class LSQOutcome:
     #: the same count by the label of each block the box-only step crossed
     #: (:attr:`.lm.LMOutcome.truncated_by`); empty under TRF
     truncated_by: dict[str, int] = field(default_factory=dict)
+    #: the labels of the inequality blocks the answer sits on the face of
+    #: (:attr:`.lm.LMOutcome.blocks_on_face`); ``None`` under TRF, which has
+    #: no rows.  ``staged.pressed_blocks`` reads it beside :attr:`truncated_by`,
+    #: which counts rejected trials and a stage's first solve too.
+    blocks_on_face: frozenset[str] | None = None
     #: McCusker et al. (1999) §7's convergence quantity, measured over the
     #: final accepted step with both sides in external parameter units — see
     #: :func:`_final_shift_over_esd`.  ``None`` when it cannot be measured (no
@@ -5535,6 +5540,7 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
                       active_undetermined=_active_undetermined(res, n_table),
                       n_constraint_truncations=n_truncated,
                       truncated_by=truncated_by,
+                      blocks_on_face=getattr(res, "blocks_on_face", None),
                       max_shift_over_esd=_final_shift_over_esd(
                           table, _final_step(tracker, res), unc.stderr_full,
                           unc.correlation, n_table),
@@ -6294,6 +6300,7 @@ def run_multi_least_squares(models: list[CompiledModel],
                                                 else 0),
                       truncated_by=(dict(res.truncated_by) if solver == "lm"
                                     else {}),
+                      blocks_on_face=getattr(res, "blocks_on_face", None),
                       bounds=(np.array(lo[:n_table]), np.array(hi[:n_table])),
                       active_rows=_table_rows(res, solver, n_table))
 
