@@ -16,7 +16,11 @@ import numpy as np
 import pytest
 
 import rietx as rx
-from rietx.crystallography.symmetry import _order_with_ties
+from rietx.crystallography.symmetry import (
+    _order_with_ties,
+    _sorted_with_ties,
+    reflection_label_row,
+)
 from rietx.model.forward import compile_model
 from rietx.model.geometry import fit_geometry_table
 from rietx.optimize.identifiability import (
@@ -86,6 +90,35 @@ def test_coincident_reflections_are_ticked_in_one_order():
     assert len(rows) == len(live) == 1
 
 
+def test_tick_positions_ascend_where_the_first_of_a_pair_is_an_ulp_higher(monkeypatch):
+    """LaB6's 300 and 221 stood so on Linux, and ``ticks`` came out an ulp
+    descending.  The pair is put there by hand, at a place whose two values
+    round apart in the live view's five decimals."""
+    low = 17.123455
+    high = np.nextafter(low, 18.0)
+    structure, model, _table, values = _compiled(A)
+    where = type(model).reflection_positions
+    _pos, plain = where(model, 0, values)
+    d = np.asarray(model.phases[0].reflections.d)
+    i = next(k for k in range(len(d) - 1) if d[k + 1] == pytest.approx(d[k], rel=1e-13))
+
+    def nudged(self, ip, at):
+        pos, hkl = where(self, ip, at)
+        pos = np.array(pos)
+        pos[i], pos[i + 1] = high, low
+        return pos, hkl
+
+    monkeypatch.setattr(type(model), "reflection_positions", nudged)
+    ticks, hkl, _support = _tick_rows(model, structure, values)
+    (live,) = stage_ticks(model, values).values()
+    for shown, rows in ((ticks["LaB6"], hkl["LaB6"]), (live["two_theta"], live["hkl"])):
+        assert shown == sorted(shown)
+        pair = [reflection_label_row(plain[k]) for k in (i, i + 1)]
+        at = rows.index(pair[0])
+        assert rows[at:at + 2] == pair and shown[at:at + 2] == pytest.approx([low] * 2)
+    assert ticks["LaB6"].count(low) == ticks["LaB6"].count(high) == 1
+
+
 def test_a_residual_peak_names_the_first_of_two_coincident_lines():
     """From either side of the pair, and whichever of the two is an ulp higher."""
     hkl = [[2, 1, 1], [5, 1, 1], [3, 3, 3], [4, 4, 0]]
@@ -126,6 +159,8 @@ def test_axes_that_explain_nothing_keep_the_order_they_were_tried_in():
 def test_order_with_ties(tol, expected):
     x = np.array([1.0 + 2e-16, 1.0, 2.3, 2.0])
     assert _order_with_ties(x, tol).tolist() == expected
+    values, order = _sorted_with_ties(x)
+    assert values.tolist() == sorted(x) and order.tolist() == [0, 1, 3, 2]
 
 
 def test_the_reflections_a_cut_left_out_are_listed_in_one_order():

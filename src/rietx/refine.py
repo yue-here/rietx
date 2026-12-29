@@ -61,6 +61,7 @@ from .crystallography.structure_factor import (
 from .crystallography.symmetry import (
     TWIN_COORD_TOL,
     _order_with_ties,
+    _sorted_with_ties,
     reflection_label,
     reflection_label_row,
     resolve_group,
@@ -15937,8 +15938,9 @@ def _tick_rows(model: CompiledModel, structure: Structure,
         for key, sel in rows_out:
             pos_k, hkl_k, sup_k = pos[sel], hkl[sel], sup[sel]
             # coincident reflections (cubic 221 and 300) keep the list's order
-            order = _order_with_ties(pos_k)
-            ticks[key] = [float(v) for v in pos_k[order]]
+            # and the positions beside them ascend
+            values_k, order = _sorted_with_ties(pos_k)
+            ticks[key] = [float(v) for v in values_k]
             tick_hkl[key] = [reflection_label_row(r) for r in hkl_k[order]]
             tick_support[key] = [float(v) for v in sup_k[order]]
 

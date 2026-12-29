@@ -2019,6 +2019,18 @@ def _order_with_ties(x: np.ndarray, tol: float | None = None) -> np.ndarray:
     return order[np.lexsort((order, run))]
 
 
+def _sorted_with_ties(x: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """``(values, order)``: ``x`` ascending, and :func:`_order_with_ties`'s order.
+
+    For a bare list of positions, which its reader may search as sorted.
+    ``x[order]`` is not: two equal values kept in input order can stand an ulp
+    descending, as LaB6's 300 and 221 do on Linux and not on Windows.  The two
+    lists pair a value with an entry it equals to rounding.  A row that carries
+    its own value (a bond, a peak) keeps it and takes the order alone.
+    """
+    return np.sort(x), _order_with_ties(x)
+
+
 def _order_by_d(d: np.ndarray) -> np.ndarray:
     """Indices ordering ``d`` descending, equal d in input order
     (:func:`_order_with_ties`)."""
