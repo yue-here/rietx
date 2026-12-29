@@ -415,3 +415,38 @@ def test_the_series_example_without_a_network_says_so(tmp_path, monkeypatch):
         assert not (tmp_path / "state" / "examples" / "cucr2o4.rex").exists()
     finally:
         session.close()
+
+
+def test_a_reset_that_cannot_download_keeps_the_copy(tmp_path, downloads, monkeypatch):
+    import shutil
+    import urllib.request
+
+    from rietx.gui.session import GuiError, GuiSession
+
+    def offline(url, timeout):
+        raise OSError("no network")
+
+    session = GuiSession(state_dir=tmp_path / "state")
+    try:
+        session.example_open({"name": "cucr2o4"})
+        root = session.project.path
+        shutil.rmtree(tmp_path / "state" / "data")
+        monkeypatch.setattr(urllib.request, "urlopen", offline)
+        with pytest.raises(GuiError, match="could not download"):
+            session.example_reset({"name": "cucr2o4"})
+        assert (root / "project.json").is_file()
+        assert session.project is not None and session.project.path == root
+    finally:
+        session.close()
+
+
+def test_a_series_that_cannot_be_saved_leaves_no_project(tmp_path, downloads, monkeypatch):
+    from rietx.gui import series_store
+
+    def full(root, files):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(series_store, "store_files", full)
+    with pytest.raises(OSError, match="disk full"):
+        build_example("cucr2o4", tmp_path)
+    assert not (tmp_path / "cucr2o4.rex").exists()

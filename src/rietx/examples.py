@@ -410,11 +410,26 @@ SERIES: tuple[SeriesExample, ...] = (
 )
 
 
+def _fetch_inputs(name: str) -> None:
+    """Download what a build of ``name`` needs and this machine lacks.
+
+    For a caller about to delete a copy it will rebuild.  A shipped example
+    needs nothing.
+    """
+    for series in SERIES:
+        if series.key == name:
+            for file, _ in series.patterns:
+                fetch(file)
+            fetch(series.notice)
+            series.models()
+
+
 def _build_series(series: SeriesExample, root: Path) -> Project:
     """Create the project at ``root`` on the first pattern, its series saved.
 
     Every file is fetched before the project is made, so a download that fails
-    leaves nothing behind.
+    leaves nothing behind.  A failure after that removes the project, which
+    would otherwise open as one pattern with no series.
     """
     import shutil
 
@@ -428,16 +443,20 @@ def _build_series(series: SeriesExample, root: Path) -> Project:
     structure, instrument = series.models()
     project = Project.create(root, pattern=paths[0], structure=structure,
                              instrument=instrument, plan=series.plan)
-    shutil.copyfile(notice, root / notice.name)
-    reader, options = project.data_ref.reader, dict(project.data_ref.options)
-    refs = [_data_ref(path, read_pattern(path), reader, options) for path in paths]
-    stored = series_store.store_files(
-        root, [(path, path.name, ref.sha256)
-               for path, ref in zip(paths, refs, strict=True)])
-    series_store.write_setup(root, series_store.SeriesDoc(
-        members=[series_store.StoredMember(
-            label=path.stem, x=x, data=ref.model_copy(update={"filename": filename}))
-            for path, (_, x), ref, filename in zip(
-                paths, series.patterns, refs, stored, strict=True)],
-        **{**gui_series.DEFAULTS, "x_label": series.x_label}))
+    try:
+        shutil.copyfile(notice, root / notice.name)
+        reader, options = project.data_ref.reader, dict(project.data_ref.options)
+        refs = [_data_ref(path, read_pattern(path), reader, options) for path in paths]
+        stored = series_store.store_files(
+            root, [(path, path.name, ref.sha256)
+                   for path, ref in zip(paths, refs, strict=True)])
+        series_store.write_setup(root, series_store.SeriesDoc(
+            members=[series_store.StoredMember(
+                label=path.stem, x=x, data=ref.model_copy(update={"filename": filename}))
+                for path, (_, x), ref, filename in zip(
+                    paths, series.patterns, refs, stored, strict=True)],
+            **{**gui_series.DEFAULTS, "x_label": series.x_label}))
+    except BaseException:
+        shutil.rmtree(root, ignore_errors=True)
+        raise
     return project
