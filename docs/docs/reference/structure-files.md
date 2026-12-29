@@ -417,12 +417,14 @@ Where they differ, [`MAGNETIC_P1_MISMATCH`](diagnostics-structures.md#magnetic_p
 Every site is first placed exactly on its special position, so a coordinate printed a few 10⁻⁵ off one is not reported.
 The cell is taken as its group has it, so a tied length or a fixed angle a rounding step off, in the phase or in the parent a supercell child takes its cell from, is not reported either.
 Atoms of the cell within 0.3 Å of one another whose occupancies sum above 1 give [`MAGNETIC_SITES_OVERLAP`](diagnostics-structures.md#magnetic_sites_overlap) (warning), which the P 1 comparison cannot see, since an orbit listed twice is counted twice on both sides.
+A fit gives it on its result too, for the structure the fit started from, so it reaches a phase built in Python or read from TOPAS or FullProf.
 A phase with an atom of an element that has no tabulated neutron scattering length cannot be compared: [`MAGNETIC_P1_CHECK_SKIPPED`](diagnostics-structures.md#magnetic_p1_check_skipped) (info) says so, and the read, the write and the fit go on.
 A magCIF whose phase the forward model refuses for another reason, such as a displacement tensor its site does not allow, still reads: the same code carries the reason, and a fit refuses the phase for it.
 
 `rietx.crystallography.magnetic.validate.validate_magnetic_phase` runs the same checks on a phase from anywhere and returns the diagnostics.
 A phase with no moment returns an empty list.
 `Refinement` refuses to fit a phase it finds in error, since the fit's `predict()` would disagree with the same structure stated in P 1. Do not fit it: compare `restate_in_p1` of it with the phase by hand and open an issue. Fitting the P 1 restatement is no way round it, since the restatement holds every parameter.
+`solve_magnetic` refuses a class it finds in error in the same way: the trial's `status` is `"refused"`, `refusal` gives the reason, and the class is not ranked.
 `Structure.to_cif` and `write_topas_inp` refuse to write one, and `verify=False` on either writes it anyway: a written file holds the phase's own numbers, not the intensities that disagree.
 
 The other checks a magCIF gets are refusals at read: a moment outside its site's allowed directions, an image reached with two moments, a group that is not a symmetry of the structure, and a stated BNS or OG number against the operators.

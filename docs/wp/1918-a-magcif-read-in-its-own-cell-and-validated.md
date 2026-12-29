@@ -608,6 +608,27 @@ transcriptions were deliberately not copied. TOPAS is a black box.
 
 ## Handover log
 
+- **2026-12-29** (V-a, PR #2103) — A fit now says when two atoms of its magnetic phase sit on one
+  point, and a magnetic solve no longer fits a class whose statement disagrees with its own P 1 list.
+  Both are from Yue's sixth review.
+  - *The overlap warning.* `MAGNETIC_SITES_OVERLAP` came out of a read or a direct call only, so a phase
+    built in Python, or read from TOPAS or FullProf, was fitted without it. It is now on the
+    result of a single, series or joint fit, for the structure that fit starts from, so removing the
+    copy or setting the occupancies ends it. A branch does not repeat it. Its suggestion also names a site just off a special position, which
+    overlaps its own image. The test takes 1 to 6 ms on cells of 2 to 16 atoms (Mac arm64,
+    Python 3.12).
+  - *The trials of `solve_magnetic`.* They are built as refined state, which `Refinement` does not
+    judge. Each trial's phase is now checked beside its group; a class in error is `refused` with the
+    reason and is not ranked. The check stays in at its measured cost: 6 % of the time of 145 solves
+    in the solve tests (Linux, Python 3.12). On measured patterns it is 0.12 s of 5.3 s for LaMnO₃ (NIST
+    BT-1), 0.22 s of 2.6 s and 0.20 s of 7.4 s for Cr₂WO₆ (HFIR HB-2A), and 0.67 s of 7.1 s and 0.73 s
+    of 5.9 s for Ba₂FeSbSe₅ (LLB G4.1). No class of those solves was refused by it. The largest cell
+    there has 72 atoms.
+  - *Left:* a phase the forward model refuses shares `MAGNETIC_P1_CHECK_SKIPPED` with an element that has
+    no neutron length, and the two ask for different things; two separate overlapping pairs are worded
+    as one group; two refusals and the capped warning name a keyword some callers do not take.
+  - *Next:* unchanged, V-b's two report fields, then I-c.
+
 - **2026-12-24** (V-a, PR #2103) — `validate_magnetic_phase` no longer stops two kinds of phase that
   rietx accepted without it. Our own check of the PR found both, and neither was ever on `main`.
   - *A cell a rounding step off its group.* The parameter table accepts a tied length up to 1e-5

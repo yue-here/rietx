@@ -3443,8 +3443,8 @@ ROWS: tuple[Row, ...] = (
     Row("MAGNETIC_P1_MISMATCH", "code", tier=1, ambiguity=1,
         response="error",
         responds=("do not fit or export the phase: compare restate_in_p1()'s every-atom list "
-                  "with the symmetric statement and report the file; Refinement and the writers "
-                  "refuse it"),
+                  "with the symmetric statement and report the file; Refinement, a "
+                  "solve_magnetic trial and the writers refuse it"),
         evidence=("arithmetic: fires exactly when the forward model's per-line sums of "
                   "m<|F_N|^2> or m p^2<|F_perp|^2> (d >= P1_CHECK_DMIN at read, write and "
                   "construction; at a fit whose data reach below it, d >= max("
@@ -3455,7 +3455,8 @@ ROWS: tuple[Row, ...] = (
                   "agree to roundoff (<= 8e-13 measured on the 2026-10-06 MAGNDATA sweep once "
                   "PR #763 landed) and a gap is a bookkeeping fault in one of them. Positive "
                   "arm: PR #763's two M1 reproducers with its fix reverted in the test "
-                  "(tests/test_magnetic_validate.py::test_the_m1_misread_is_an_error); "
+                  "(tests/test_magnetic_validate.py::test_the_m1_misread_is_an_error, and in a "
+                  "solve's trial ::test_a_solves_trial_of_a_phase_in_error_is_refused); "
                   "negative: the same phases with the fix, MnF2, and a site 5e-5 and 9e-5 "
                   "off its special position"),
         grounds=("Arithmetic: two statements of one structure must predict one pattern; "
@@ -3481,30 +3482,40 @@ ROWS: tuple[Row, ...] = (
                   "comparison on a copy of the phase with a tabulated element on that site to "
                   "have it. At a read whose phase the forward model refuses: correct what the "
                   "message names, which a fit refuses too"),
-        evidence=("arithmetic: fires exactly when the forward model the MAGNETIC_P1_MISMATCH "
+        evidence=("arithmetic: says that the forward model the MAGNETIC_P1_MISMATCH "
                   "comparison compiles cannot exist: an atom's element has no tabulated neutron "
                   "scattering length (neutron.b_coh raises KeyError; Sears 1992 records it "
                   "as '---' or lacks the row; validate._untabulated_species), where the overlap "
                   "test still runs, or, at a read only, the forward model refuses the phase "
                   "(validate.validate_as_read), where neither test runs; a record that the "
-                  "comparison did not run, acting on nothing. Positive arms: "
+                  "comparison did not run, acting on nothing. Given by a direct call, by a read "
+                  "into a diagnostics= list and by a fit whose data reach below P1_CHECK_DMIN; "
+                  "construction and the writers skip the comparison without saying so, and so "
+                  "does a fit whose data stop above it. Positive arms: "
                   "tests/test_magnetic_validate.py::"
                   "test_a_phase_the_model_refuses_still_reads_into_a_list and MnF2 with F read as Po "
                   "(tests/test_magnetic_validate.py::"
-                  "test_an_element_without_a_neutron_length_does_not_stop_the_read); "
+                  "test_an_element_without_a_neutron_length_does_not_stop_the_read), and Pu in an "
+                  "X-ray fit (::test_a_phase_the_comparison_skips_is_not_reported_as_checked); "
                   "negative: the same phase with F (tests/silence.py)")),
     Row("MAGNETIC_SITES_OVERLAP", "code", tier=1, ambiguity=3,
         response="warning",
         responds=("check the named sites against the source before refining: remove a "
-                  "listed copy, or state co-occupancies that sum to at most one"),
+                  "listed copy, state co-occupancies that sum to at most one, or move a site "
+                  "that overlaps its own image onto its special position"),
         evidence=("physics: fires exactly when two atoms of the P 1 list closer than "
                   "OVERLAP_DISTANCE, or the atoms within half of it of one atom (a group all "
                   "within it of each other), have occupancies summing above 1 + "
                   "cif.OCCUPANCY_TOLERANCE (validate.py _overlap); no two atoms of a crystal "
                   "sit that close, so such a group holds at most one atom, and an occupancy "
-                  "sum at most one is a split or shared site and stays silent. Whether the cause is a listed copy or two species "
-                  "on one point is the file's, so it reports and acts on nothing. Positive "
-                  "arm: one orbit listed twice and a split F at full occupancy "
+                  "sum at most one is a split or shared site and stays silent. Whether the cause is a listed copy, two species "
+                  "on one point or a site beside its special position is the file's, so it "
+                  "reports and acts on nothing. Given by a direct call, by a read into a "
+                  "diagnostics= list and on a fit's result, for the structure the fit starts "
+                  "from (a series says it once, and a branch, which is refined state, does not "
+                  "repeat it); the writers do not give it. Positive "
+                  "arm: one orbit listed twice, a split F at full occupancy and a full atom "
+                  "0.03 A off an inversion centre "
                   "(tests/test_magnetic_validate.py); negative: the split at 0.5 + 0.5")),
     Row("MAGNETIC_SUBGROUP_PREFERRED", "code", tier=3, ambiguity=2,
         evidence=("warning; fires when a maximal subgroup refit from the winner beats it by "
@@ -7943,7 +7954,8 @@ ROWS: tuple[Row, ...] = (
                   "unchanged at 0.5 A and 0.25 A (::test_the_comparison_constants_decide_"
                   "no_verdict). One family: MAGNDATA, development data"),
         grounds=("rietx's own number: a cost cap, with no physics or publication behind it. "
-                 "A rare feature (magnetic, on TOF or short-wavelength data), so judged on "
+                 "A rare feature (magnetic, on short-wavelength data; a phase with moments is "
+                 "refused on a time-of-flight source), so judged on "
                  "the judgement ground alone (generality.md § The rule, where three families "
                  "do not exist). Mechanical, on its one family: verdicts unchanged from 1.5 A "
                  "down to 0.25 A on 6 phases (the two M1 reproducers, planted and fixed, and "
@@ -16455,14 +16467,14 @@ ROWS: tuple[Row, ...] = (
                   "asserts the answer bit-identical with it on")),
     Row("rietx.refine.refine:magnetic_check_to_data_dmin", "default", tier="caller", ambiguity=1, value=False,
         evidence=("opt-in: the constructor's override of the fit's P 1 check cap, forwarded "
-                  "unchanged (the same row as the constructor's default, P1_CHECK_DMIN_CAP); off "
-                  "keeps the cap, and MAGNETIC_P1_CHECK_CAPPED names this keyword when the "
+                  "unchanged (the constructor's own default, also False, has no row); off "
+                  "keeps the cap, whose row is P1_CHECK_DMIN_CAP, and MAGNETIC_P1_CHECK_CAPPED names this keyword when the "
                   "data reach below it; tests/test_magnetic_validate.py::"
                   "test_the_one_shot_functions_pass_the_override_through")),
     Row("rietx.sequential.refine_sequential:magnetic_check_to_data_dmin", "default", tier="caller", ambiguity=1, value=False,
         evidence=("opt-in: the constructor's override of the fit's P 1 check cap, forwarded "
-                  "unchanged (the same row as the constructor's default, P1_CHECK_DMIN_CAP); off "
-                  "keeps the cap, and MAGNETIC_P1_CHECK_CAPPED names this keyword when the "
+                  "unchanged (the constructor's own default, also False, has no row); off "
+                  "keeps the cap, whose row is P1_CHECK_DMIN_CAP, and MAGNETIC_P1_CHECK_CAPPED names this keyword when the "
                   "data reach below it; tests/test_magnetic_validate.py::"
                   "test_the_one_shot_functions_pass_the_override_through")),
     Row("rietx.refine.refine:label", "default", tier="invariant", ambiguity=1, value=None,
@@ -17747,8 +17759,8 @@ ROWS: tuple[Row, ...] = (
                   "comparison without changing the phase (validate.py _skipped), or points at "
                   "the forward model's own refusal (validate_as_read); picks nothing")),
     Row("MAGNETIC_SITES_OVERLAP.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
-        evidence=("arithmetic: names both readings, a listed copy or a shared position, and "
-                  "ranks neither (validate.py _overlap)")),
+        evidence=("arithmetic: names the three readings, a listed copy, a shared position or a "
+                  "site beside its special position, and ranks none (validate.py _overlap)")),
     Row("MAGNETIC_SUBGROUP_PREFERRED.suggestion", "suggestion", tier=1, ambiguity=2, value=1,
         evidence="arithmetic: defers the pick to the caller, as Rule 1's second kind asks"),
     Row("MAGNETIC_WIDTH_UNMEASURED.suggestion", "suggestion", tier=3, ambiguity=3,

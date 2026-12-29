@@ -1,7 +1,8 @@
 """One validator for a magnetic phase: its symmetric statement against its own P 1 list.
 
 :func:`validate_magnetic_phase` is the one authority the readers, the
-writers and ``Refinement.__init__`` call (issue #758, WP-1918 V-a).  It
+writers, ``Refinement.__init__`` and the trials of ``solve_magnetic`` call
+(issue #758, WP-1918 V-a).  It
 holds the two checks that found silent misreads on the 2026-10-06 sweep of the MAGNDATA collection (Gallego
 et al., 2016), each run on a structure rietx has already accepted:
 
@@ -24,8 +25,7 @@ et al., 2016), each run on a structure rietx has already accepted:
     The comparison above was not run, because an atom's element has no
     tabulated neutron scattering length (Sears 1992) and the forward model
     cannot be built; the overlap test below still runs, and says what it finds
-    under its own code.  The phase is not
-    thereby wrong, and the read, the write and the fit go on.  At a read it
+    under its own code.  The phase is not thereby wrong, and the read, the write and the fit go on.  At a read it
     also says that neither test was run, where the forward model refuses the
     phase for another reason, which the message carries
     (:func:`validate_as_read`).
@@ -237,7 +237,7 @@ def refuse_if_invalid(phase, what: str, opt_out: str = "", *,
                       dmin: float | None = None) -> None:
     """Raise ``ValueError`` when :func:`validate_magnetic_phase` finds ``phase`` in error.
 
-    The writers' gate and the fit's: ``what`` names the caller in the message
+    The writers' gate, the fit's and a solve's trials': ``what`` names the caller in the message
     and ``opt_out`` the writers' sentence naming their opt-out (the fit has
     none, so its refusal ends on the suggestion's one action).  ``dmin`` is
     passed to :func:`validate_magnetic_phase`.  A warning does
@@ -669,7 +669,6 @@ def _overlap(phase, snapped, p1, prefix: str) -> Diagnostic | None:
         suggestion=(
             "Check these sites against the source: one orbit is listed twice "
             "(remove the copy), or the sites share a position (state their "
-            "occupancies so they sum to at most 1), or a site belongs on the "
-            "special position beside it, whose own images it overlaps (move it "
-            "there)."),
+            "occupancies so they sum to at most 1), or a site that overlaps its own "
+            "image belongs on the special position beside it (move it there)."),
         value=dist)

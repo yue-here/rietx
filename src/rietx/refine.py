@@ -4125,12 +4125,14 @@ def _judge_magnetic_reach(statements: list[Structure], d_min: float, *,
              for ip, phase, untabulated in magnetic if untabulated]
     if not d_min < checked_to or len(found) == len(magnetic):
         return checked_to, overlaps + found
+    names = ", ".join(dict.fromkeys(
+        repr(phase.name) for _ip, phase, untabulated in magnetic if not untabulated))
     return checked_to, overlaps + found + [Diagnostic(
         level="warning", code="MAGNETIC_P1_CHECK_CAPPED",
         message=(
-            f"the data reach d = {d_min:.4g} Å, and the magnetic phase(s) were "
+            f"the data reach d = {d_min:.4g} Å, and magnetic phase(s) {names} were "
             f"checked against their P 1 restatement down to d = {checked_to:g} Å "
-            f"only, the default cap on that check's cost (P1_CHECK_DMIN_CAP); "
+            f"only, the default cap on that check's cost; "
             f"the lines from {checked_to:g} Å down to {d_min:.4g} Å are fitted "
             f"unchecked."),
         where=["phases"],

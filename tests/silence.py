@@ -210,7 +210,7 @@ def _p1_check_capped(d_min: float) -> list:
     refine = importlib.import_module("rietx.refine")
     _, found = refine._judge_magnetic_reach(
         [Structure(phases=[primitive_in_body_centred()])], d_min,
-        to_data_dmin=False, checked_to=None, what="Refinement",
+        starts=[], to_data_dmin=False, checked_to=None, what="Refinement",
         override="Refinement(..., magnetic_check_to_data_dmin=True)")
     return found
 

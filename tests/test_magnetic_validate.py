@@ -780,6 +780,7 @@ def test_the_default_cap_is_half_an_angstrom():
     assert checked_to == 0.5
     assert warning.code == "MAGNETIC_P1_CHECK_CAPPED" and warning.value == 0.4
     assert "d = 0.5 Å only" in warning.message
+    assert "'bct'" in warning.message and "P1_CHECK_DMIN_CAP" not in warning.message
     assert reach(0.6) == (0.6, [])
 
 
@@ -1238,6 +1239,28 @@ def test_a_solves_trial_of_a_phase_in_error_is_refused(m1_planted):
         _trial_refinement(structure, _instrument())
 
 
+def test_a_solve_refuses_the_classes_in_error_and_ranks_none(monkeypatch):
+    """Through ``solve_magnetic`` itself, with a magnetic intensity 1 % too
+    strong on every group but P 1: each class is refused and says why."""
+    from tests import test_magnetic_solve as solving
+
+    phase, instrument = solving.perovskite(), solving.neutron()
+    data = solving.simulate(phase, instrument)
+    fitted = solving.nuclear_fit(phase, data, instrument)
+    real = validate._line_intensities
+
+    def one_per_cent_strong(phase, *args):
+        d, hkl, nuclear, magnetic = real(phase, *args)
+        return d, hkl, nuclear, magnetic * (1.0 if phase.space_group == "P 1" else 1.01)
+
+    monkeypatch.setattr(validate, "_line_intensities", one_per_cent_strong)
+    solution = rx.solve_magnetic(fitted, data, sites=["Mn1"], ion="Mn3+", k=(0, 0, 0))
+    assert solution.best is None and len(solution.trials) == 4
+    for trial in solution.trials:
+        assert trial.status == "refused"
+        assert "solve_magnetic refuses phase 'perovskite'" in trial.refusal
+
+
 def test_a_solves_trial_of_a_consistent_phase_is_built():
     from rietx.strategy.magnetic import _trial_refinement
 
@@ -1375,7 +1398,7 @@ def test_a_site_beside_its_special_position_overlaps_its_own_image(tmp_path):
         phase.model_copy(update={"atoms": [*phase.atoms, oxygen]}))
     assert d.code == "MAGNETIC_SITES_OVERLAP" and d.where == ["phases.0.atoms.O1"]
     assert d.value == pytest.approx(0.06)
-    assert "special position beside it" in d.suggestion
+    assert "belongs on the special position beside it" in d.suggestion
 
 
 def test_the_overlap_names_where_in_the_structure(tmp_path):
