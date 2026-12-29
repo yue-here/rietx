@@ -628,13 +628,112 @@ def test_an_untouched_document_1_14_0_wrote_changes_no_plan(tmp_path, pattern_fi
     old = _edit(_edit(text, "rxt", "rxt 1"), "plan", f"plan {name}")
     delta, errors = _changes(old, project)
     assert errors == [] and delta.is_empty()
+    _the_plan_is_kept_and_says_so(old, project, name)
 
-    # an edit to that document is still read: another preset, another stage
-    delta, errors = _changes(_edit(old, "plan", "plan sample_refine"), project)
-    assert errors == [] and delta.plan == {"preset": "sample_refine"}
-    delta, errors = _changes(old.replace("free instrument.profile.w\n",
-                                         "free instrument.profile.x\n"), project)
+    # an edited stage under the old name is refused with the word that keeps it
+    edited = old.replace("free instrument.profile.w\n", "free instrument.profile.x\n")
+    _, errors = _changes(edited, project)
+    assert len(errors) == 1 and "'plan custom'" in errors[0].message
+    delta, errors = _changes(_edit(edited, "plan", "plan custom"), project)
     assert errors == [] and delta.plan["plan"]["lebail_passes"] == 1
+
+
+def _the_plan_is_kept_and_says_so(text: str, project, name: str) -> None:
+    """The stage lines are the project's own and the preset's name is not: a
+    preset that changed and a name typed over ``custom`` read alike, so neither
+    is dropped in silence, and the way to the preset is the one the text gives."""
+    delta, errors = _changes(text, project)
+    assert errors == [] and delta.plan is None
+    before = project.doc.plan
+    with pytest.warns(UserWarning, match=f"plan line says '{name}'.*delete the stage lines"):
+        td.apply(project, delta)
+    assert project.doc.plan == before
+    bare = "\n".join(ln for ln in text.splitlines() if not ln.startswith("stage ")) + "\n"
+    delta, errors = _changes(bare, project)
+    assert errors == [] and delta.plan == {"preset": name}
+
+
+@pytest.mark.parametrize("change", ["a glob", "a stage more"])
+def test_a_document_keeps_its_plan_when_its_preset_changes_later(tmp_path, pattern_file,
+                                                                 monkeypatch, change):
+    """The next preset change meets this version's documents as 1.14's met them."""
+    from rietx.strategy import staged
+
+    project = _project(tmp_path / "now.rex", pattern_file, plan="mccusker_structural")
+    text = td.render(project)
+    assert "plan mccusker_structural" in text and "rxt 2" in text
+    real = staged.PLAN_PRESETS["mccusker_structural"]
+
+    def later(*args, **kwargs):
+        plan = real(*args, **kwargs)
+        if change == "a glob":
+            plan.stages[-1].turn_on = [*plan.stages[-1].turn_on, "instrument.zero_shift"]
+        else:
+            plan.stages.append(staged.Stage("more", ["instrument.zero_shift"]))
+        return plan
+
+    monkeypatch.setitem(staged.PLAN_PRESETS, "mccusker_structural", later)
+    assert "plan custom" in td.render(project)
+    delta, errors = _changes(text, project)
+    assert errors == [] and delta.is_empty()
+    _the_plan_is_kept_and_says_so(text, project, "mccusker_structural")
+
+
+def test_a_preset_typed_over_custom_is_never_dropped_in_silence(project):
+    project.doc.plan = project.doc.plan.model_copy(update={"correlation_guard": 0.91})
+    text = td.render(project)
+    assert "plan custom" in text
+    _the_plan_is_kept_and_says_so(_edit(text, "plan", "plan sample_refine"), project,
+                                  "sample_refine")
+
+
+def test_a_tick_1_14_0_drew_on_an_equation_is_no_edit(tmp_path, pattern_file):
+    """``vary`` on a model no fit had read, stored as 1.14.0 stored it: with no
+    ``schema_version``.  An equation's coefficients are a dict, not a list."""
+    import json
+
+    structure, ins = perturbed_models()
+    structure.phases[0].peak_equations = [rx.PeakEquation(
+        target="lor_fwhm", expression="w*tan(theta)",
+        coefficients={"w": rx.Parameter(value=0.01, min=0.0, vary=True)})]
+    created = rx.Project.create(tmp_path / "peq.rex", pattern=pattern_file,
+                                structure=structure, instrument=ins, plan="mccusker_default")
+    old = _edit(td.render(created), "rxt", "rxt 1")
+    assert "peak_equations.0.w @" in old
+    log = created.path / "history.jsonl"
+    records = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+    for record in records:
+        if record.get("node"):
+            for model in ("structure", "instrument"):
+                record["node"]["state"][model].pop("schema_version")
+    log.write_text("".join(json.dumps(r) + "\n" for r in records), encoding="utf-8")
+
+    project = rx.Project.open(created.path)
+    rows = {row.path: row for row in project.parameters()}
+    assert rows["phases.0.peak_equations.0.w"].vary is None
+    delta, errors = _changes(old, project)
+    assert errors == [] and delta.is_empty(), delta.as_dict()
+
+
+def test_a_moments_rounding_in_a_1_14_0_document_is_no_edit(tmp_path):
+    """The angles are worked out from the components, so the last bits differ
+    between releases: 1.14.0 drew 0 where this one holds about 1e-49."""
+    data = Path(__file__).parent / "data"
+    structure = rx.Structure.from_cif(data / "gsas2_bt1_lamno3.cif")
+    structure.phases[0].magnetic_symmetry = "62.448"
+    structure.phases[0].atoms[1].moment = rx.Moment.from_values((3.0, 0, 0), "Mn3+")
+    project = rx.Project.create(
+        tmp_path / "mag.rex", pattern=data / "gsas2_bt1_lamno3_50K.gsas",
+        structure=rx.Structure.model_validate(structure.model_dump()),
+        instrument=rx.Instrument.constant_wavelength_neutron(1.5403),
+        plan="magnetic_structural")
+    text = td.render(project)
+    local, path = "atoms.Mn2.moment.dof2", "phases.0.atoms.Mn2.moment.dof2"
+    noise = _edit(text, local, f"  {local}  1e-14")
+    for typed, version, values in ((noise, "1", {}), (noise, "2", {path: 1e-14}),
+                                   (_edit(text, local, f"  {local}  1e-6"), "1", {path: 1e-6})):
+        delta, errors = _changes(_edit(typed, "rxt", f"rxt {version}"), project)
+        assert errors == [] and delta.values == values
 
 
 def test_a_project_with_no_plan_shows_the_one_a_run_uses(tmp_path, pattern_file):

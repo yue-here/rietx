@@ -85,7 +85,7 @@ Document-level keywords:
 | `excluded` | the excluded regions, each low then high, or `none`; repeatable, and the lines add up |
 | `plan` | the plan preset name, or `custom` for any other plan |
 | `tolerance` | the intermediate-stage convergence tolerance, or `none` |
-| `passes` | the Le Bail cap (`lebail_passes`); written only away from the default, and absent means 10 |
+| `passes` | the Le Bail cap (`lebail_passes`); written only away from the default, and absent means 10, or 1 in an `rxt 1` document |
 | `support` | the absent-phase hold's threshold in esds (`phase_support_sigma`), or `none` for no significance hold (a phase with no line in range is still held); written only away from 3, and absent means 3 |
 | `closing` | the closing stage's window area fraction (`closing_window_tol`), `auto` for the fit's table to decide (1e-3 where it frees a magnetic width), or `none` for no closing stage; always written, and absent means `auto` |
 | `stage` | one stage: its name, double-quoted where it holds a space or a `#`, then `free` and a comma-separated glob list (empty for a stage that frees nothing), then optionally `fix` and the globs the stage fixes after its frees (`turn_off`) |
@@ -123,6 +123,10 @@ comments in the project would make two.
 The plan's lines are the plan `Run plan` runs. `Refine ticked` does not read
 them. It refines the rows marked `@`. Where two `plan` lines are live, the last
 one counts.
+
+To choose a preset, write its name on the `plan` line. If the line says `custom`,
+delete the stage lines as well. Over the project's own stage lines, a preset's name
+may only be older than the preset, so Apply keeps the plan and says so.
 
 ### What is safe to edit
 

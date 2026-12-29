@@ -551,6 +551,18 @@ npm --prefix gui test
 
 ## Handover log
 
+- **2026-12-29** — a text document that rietx 1.14.0 wrote, applied with no edit, now leaves the project as it is. It could swap the
+  plan, tick background terms or be refused. *Settled by Claude under `gui/CLAUDE.md`'s rule that an untouched document emits no
+  verbs; the plan half was checked blind by Claude, the rest was not.* (1) Stage lines equal to the project's plan under a preset's
+  name that plan does not have keep the plan, in any `rxt` version, and Apply says so. A changed preset and a name typed over
+  `custom` leave the same text. Alternative: a table of each release's presets. (2) `@` and `held` in an `rxt 1` file are compared with
+  the flags 1.14.0 stored, read from the log. 1.14.0 drew `@` on the background before any fit, and applying it here set
+  `vary=True` in one new step for each term. (3) A moment angle within 1e-12 is no edit. *Measured:* 1.14.0's document at all 252
+  steps of 33 projects. On main 129 asked for a change and 19 were refused. Now 16 differ, all in one project, where a checkout to a
+  Le Bail step sets the project's mode here and did not in 1.14.0; saved at the first of those steps and reopened, it asks for nothing. *Left:* a
+  plan that numbers atoms, in a document from before the atom list was reordered, is read by the numbers of the open list. A document
+  with esd annotations is refused on a reopened project, as in 1.14.0.
+
 - **2026-12-28** — renaming an atom no longer costs it its ties. A person can now rename one atom and add, remove or
   move others in the same change, and every tie and restraint stays on the right atom. Before, such a change could drop a tie, stop on a bond, or in one
   case move the constraint to a different atom without saying so. Where a change does not say which new atom is the old one, rietx

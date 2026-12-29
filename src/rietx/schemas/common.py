@@ -514,7 +514,7 @@ VARY_SETTING_SINCE = "0.64"
 
 #: The keys that hold a refine setting in a stored model: a ``Parameter``'s
 #: ``vary``, a ``BodyTorsion``'s ``vary`` and a rigid body's ``rotation_vary``.
-_SETTING_KEYS = ("vary", "rotation_vary")
+SETTING_KEYS = ("vary", "rotation_vary")
 
 
 def _schema_key(version: str) -> tuple[int, ...]:
@@ -548,7 +548,7 @@ def read_flags_as_unset(data: object) -> object:
     never written.
     """
     if isinstance(data, Mapping):
-        return {k: (None if k in _SETTING_KEYS and isinstance(v, bool)
+        return {k: (None if k in SETTING_KEYS and isinstance(v, bool)
                     else read_flags_as_unset(v))
                 for k, v in data.items()}
     if isinstance(data, list):
@@ -569,7 +569,7 @@ def leave_to_plan(model: object) -> None:
         return
     if isinstance(model, BaseModel):
         for name in type(model).model_fields:
-            if name in _SETTING_KEYS:
+            if name in SETTING_KEYS:
                 if getattr(model, name) is not None:
                     setattr(model, name, None)
                 continue
