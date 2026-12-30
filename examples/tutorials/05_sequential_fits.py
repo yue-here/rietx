@@ -324,10 +324,11 @@ series_jump.trajectory("phases.0.cell.a")
 # When a warm start fails, the series fits the pattern again with the whole plan from the same start.
 # That attempt is `warm_staged`, and this list shows it wherever it ran.
 #
-# The 800 K pattern started from that answer, 2 % too long, and came back to its own cell.
-# That step is as near the limit.
-# An earlier run of this series stopped there at its evaluation limit, `max_iter`, with Rwp 0.91 against 0.04 for its neighbours.
-# The series did not fit it again, because it compares no Rwp unless you ask: a high one can also mean few counts.
+# The 800 K pattern started from that answer, 2 % too long.
+# That step is as near the limit, so rounding decides it.
+# With numpy 2.6.0 the fit comes back to its own cell, at Rwp 0.04.
+# With numpy 2.5.5 on the same computer it stops at its evaluation limit, `max_iter`, with Rwp 0.91.
+# The series does not fit such a pattern again, because it compares no Rwp unless you ask: a high one can also mean few counts.
 # So read the Rwp column before you quote a cell.
 #
 # [`reseed_factor=2`](https://rietx.org/docs/stable/reference/series.html#restart-ladder) asks: a pattern whose Rwp is over twice the median of the accepted ones is fitted again.
