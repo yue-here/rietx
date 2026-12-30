@@ -2612,7 +2612,7 @@ def test_the_capability_flag_is_derived_from_the_fields():
     # and WP-1998's ``ParameterCandidate.gain_unbounded`` and ``SuggestionResult.bound_limited`` in the same number,
     # and #1075's ``RefinementResult.magnetic_width_rungs`` rides in that
     # same 0.64.
-    assert caps.schema_version == "0.64"
+    assert caps.schema_version == "0.65"
 
 
 def test_every_moment_dof_has_a_help_entry():

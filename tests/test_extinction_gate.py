@@ -12,8 +12,8 @@ Two claims, each with an arm that must come out a known way:
 * **the prefit** (``refine_cell=True``, the default) — a cell-free
   ``pawley_default`` Pawley fit of the lattice group before the screen (Le Bail
   until WP-2062), so the same 0.4 %-off cell is brought back and the screen
-  answers at the sample's cell.  A cell outside the prefit's basin (2 % off)
-  still reaches the gate.
+  answers at the sample's cell.  When that fit is poor it starts again from four more cells (WP-1910), and a
+  cell none of them brings back (3 % off) still reaches the gate.
 
 Synthetic Si (F d -3 m, a = 5.4311 Å) at λ = 0.8257 Å and a 0.004° step,
 generated here from the structure — public, and the generator of the drafted
@@ -25,6 +25,7 @@ nearly right cell read ≤ 0.36, and every cell outside the refinable basin read
 pinned below).  That was the Le Bail prefit's record.  Under the Pawley prefit
 (WP-2062, 2026-12-02) the out-of-basin cells here read 0.78-0.87, closer to the
 bound of 0.707, and PbSO₄ at ×0.99 comes back into the basin and reads 0.12.
+The bound is 0.55 since WP-1910, on the 60 patterns of Mike's review on PR #2674.
 
 Round 4 of #939's review asked for three follow-ups, all here: the perfect-fit
 value beside ``reference_rwp_net`` (weak data or misfit), the gate firing on a
@@ -42,8 +43,10 @@ import pytest
 import rietx as rx
 from rietx import determine_extinction_symbol
 from rietx.indexing.extinction import (
+    PREFIT_RESTART_SCALES,
     REFERENCE_NET_RWP_MAX,
     _background_unseeded,
+    _FitRaised,
     _reference_net_rwp,
 )
 from rietx.schemas.indexing import CellCandidate
@@ -83,6 +86,12 @@ def si():
     data = rx.PatternData(two_theta=tt.tolist(), intensity=obs.tolist(),
                           sigma=np.sqrt(np.maximum(obs, 1.0)).tolist())
     return data, instrument, rx.pick_peaks(data, instrument, two_theta_limits=LIMITS)
+
+
+@pytest.fixture(scope="module")
+def lost(si):
+    """Si 3 % long, a cell none of the five starts brings back (WP-1910)."""
+    return _screen(si, 1.03)
 
 
 def _cubic_f(a: float) -> CellCandidate:
@@ -141,24 +150,34 @@ def test_the_same_pattern_at_its_own_cell_passes_the_gate(si):
         _leads_with_fd_and_abstains(screen)
 
 
-def test_a_cell_outside_the_prefits_basin_reaches_the_gate(si):
-    """2 % off at this resolution: the prefit cannot bring it back, and the
-    screen says so rather than ranking on the wreckage.  Since WP-2317 (R7)
-    the prefit's re-solve on fresh windows brings a 1 % cell back (prefit Rwp
-    0.012), so the case starts at 2 %, where the cell lands 8 % long."""
-    screen = _screen(si, 1.02)
+def test_a_cell_outside_the_prefits_basin_reaches_the_gate(lost):
+    """3 % off at this resolution: no start of the prefit brings it back, and
+    the screen says so rather than ranking on the wreckage.  One fit brings a
+    1 % cell back and the four more of WP-1910 a 2 % one; this one lands 1.9 %
+    long."""
+    screen = lost
     assert screen.prefit_rwp is not None
     assert screen.status == "unreliable"
     assert screen.best_or_none() is None
     message = next(d.message for d in screen.diagnostics
                    if d.code == "EXTINCTION_SCREEN_UNRELIABLE")
-    assert "prefit" in message
+    moved = f"{100 * screen.relative_cell_change[0]:+.2f}"
+    assert (f"the best of 5 starts, its a, b and c {moved}, {moved}, {moved} % "
+            "from the given ones") in message
 
 
-def test_the_unreliable_suggestion_lists_the_causes_without_ranking_them(si):
+def test_a_cell_two_per_cent_long_comes_back_on_a_second_start(si):
+    screen = _screen(si, 1.02)
+    assert screen.n_prefit_starts == 5
+    assert screen.relative_cell_change == pytest.approx((1 / 1.02 - 1,) * 3, abs=1e-4)
+    assert screen.cell[0] == pytest.approx(SI_A, rel=1e-4)
+    _leads_with_fd_and_abstains(screen)
+
+
+def test_the_unreliable_suggestion_lists_the_causes_without_ranking_them(lost):
     """Round 4 (#939): a second phase and weak data trip the gate at a right
     cell, so the suggestion may not name the cell the first suspect."""
-    screen = _screen(si, 1.02)
+    screen = lost
     diag = next(d for d in screen.diagnostics
                 if d.code == "EXTINCTION_SCREEN_UNRELIABLE")
     text = diag.suggestion
@@ -185,7 +204,7 @@ def test_the_gate_reads_a_background_no_fit_can_move():
     y_calc = pedestal.copy()
     fit_bs = np.sqrt(np.sum((y_obs - y_calc) ** 2 / sigma ** 2)
                      / np.sum((y_obs - y_bkg) ** 2 / sigma ** 2))
-    assert fit_bs < 0.1 * REFERENCE_NET_RWP_MAX     # the fit's own net form passes
+    assert fit_bs < 0.2 * REFERENCE_NET_RWP_MAX     # the fit's own net form passes
     lost = SimpleNamespace(two_theta=tt, y_obs=y_obs, y_calc=y_calc, sigma=sigma,
                            y_background=y_bkg)
     assert _reference_net_rwp(lost)[0] > 1.3 * REFERENCE_NET_RWP_MAX
@@ -219,7 +238,9 @@ def test_the_perfect_fit_value_is_what_a_noise_only_fit_reads(height):
     assert perfect == pytest.approx(net, rel=0.05)
     s_over_n = float(np.sum(((truth - 3000.0) / sigma) ** 2)) / len(tt)
     assert perfect == pytest.approx(np.sqrt(1.0 / (1.0 + s_over_n)), rel=0.05)
-    assert (perfect > REFERENCE_NET_RWP_MAX) == (s_over_n < 1.0)
+    # past the bound when S < N·(1/bound² − 1), 2.3 N, which the message quotes
+    assert (perfect > REFERENCE_NET_RWP_MAX) == (
+        s_over_n < 1.0 / REFERENCE_NET_RWP_MAX ** 2 - 1.0)
 
 
 def test_the_message_says_weak_data_when_no_fit_could_pass(si):
@@ -245,10 +266,10 @@ def test_the_message_says_weak_data_when_no_fit_could_pass(si):
     assert "envelope sits inside the lines" in message
 
 
-def test_the_message_says_misfit_when_the_data_could_pass(si):
-    """S ≫ N: the 2 % cell the prefit cannot bring back.  A noise-only fit would
+def test_the_message_says_misfit_when_the_data_could_pass(lost):
+    """S ≫ N: the 3 % cell the prefit cannot bring back.  A noise-only fit would
     read 0.024, so the gate's reading is misfit, and the message says by how much."""
-    screen = _screen(si, 1.02)
+    screen = lost
     assert screen.status == "unreliable"
     assert screen.perfect_fit_rwp_net < 0.1 * REFERENCE_NET_RWP_MAX
     message = next(d.message for d in screen.diagnostics
@@ -267,6 +288,104 @@ def test_the_default_prefit_brings_a_four_per_thousand_cell_back(si):
     assert screen.cell[0] == pytest.approx(SI_A, rel=1e-4)
     assert screen.status == "converged"
     _leads_with_fd_and_abstains(screen)
+
+
+# ----------------------------------------------------------------------
+# the prefit starts again (WP-1910; Mike's review on PR #2674)
+# ----------------------------------------------------------------------
+@pytest.fixture
+def starts(monkeypatch):
+    """Stub fits, so each rule is asked alone: ``starts.net`` and ``.rwp`` say
+    what the reference and the cell-free fit from each start read, ``None``
+    raises, and ``.seen`` records the a axes the cell-free fit started from."""
+    from rietx.indexing import extinction
+    from rietx.schemas.indexing import ExtinctionScreen
+
+    state = SimpleNamespace(rwp={}, net={}, seen=[], screen=None)
+
+    def prefit(data, candidate, ins, symbol, limits, cancel):
+        scale = round(candidate.cell[0] / 5.0, 6)
+        state.seen.append(scale)
+        assert candidate.cell[3:] == (90.0, 100.0, 90.0)
+        if state.rwp[scale] is None:
+            raise ValueError(f"cell-free {scale}")
+        return scale, candidate.model_copy(), state.rwp[scale]
+
+    def shared(data, candidate, ins, symbol, limits):
+        scale = round(candidate.cell[0] / 5.0, 6)
+        net = state.net.get(scale, 0.1)
+        if net is None:
+            raise extinction._FitRaised("reference", ValueError(f"shared {scale}"))
+        return 0.1, None, scale, ins, net, 0.02
+
+    def settle(refine_cell=True, cancel=None):
+        cell = (5.0, 6.0, 7.0, 90.0, 100.0, 90.0)
+        given = CellCandidate(cell=cell, cell_esd=(0.0,) * 6, system="monoclinic",
+                              centring="P", volume=1.0)
+        state.screen = ExtinctionScreen.model_construct(
+            prefit_rwp=None, n_prefit_starts=None, relative_cell_change=None, cell=cell)
+        return extinction._settle_cell(state.screen, None, given, None, "P 1 2/m 1",
+                                       None, refine_cell, cancel)[2]
+
+    monkeypatch.setattr(extinction, "_prefit", prefit)
+    monkeypatch.setattr(extinction, "_shared_fits", shared)
+    state.settle = settle
+    return state
+
+
+ALL_STARTS = [1.0, *PREFIT_RESTART_SCALES]
+
+
+def test_a_first_fit_at_the_bound_is_not_started_again(starts):
+    starts.rwp = {1.0: 0.3}
+    starts.net = {1.0: REFERENCE_NET_RWP_MAX}
+    assert starts.settle() == 1.0 and starts.seen == [1.0]
+    assert starts.screen.n_prefit_starts == 1
+    assert starts.screen.relative_cell_change == (0.0, 0.0, 0.0)
+
+
+def test_past_the_bound_the_lowest_prefit_rwp_of_five_is_kept(starts):
+    """The first start takes part, and what is kept is read off the cell-free
+    fit alone: 0.995 has the better reference fit and is passed over."""
+    starts.rwp = dict(zip(ALL_STARTS, (0.30, 0.40, 0.21, 0.20, 0.50)))
+    starts.net = dict(zip(ALL_STARTS, (0.56, 0.1, 0.1, 0.9, 0.1)))
+    assert starts.settle() == 1.005 and starts.seen == ALL_STARTS
+    assert starts.screen.n_prefit_starts == 5 and starts.screen.prefit_rwp == 0.20
+    assert starts.screen.reference_rwp_net == 0.9          # the caller abstains on it
+    assert starts.screen.relative_cell_change == pytest.approx((0.005,) * 3)
+    starts.rwp[1.0] = 0.1
+    assert starts.settle() == 1.0
+    assert starts.screen.n_prefit_starts == 5
+
+
+def test_a_fit_that_raised_cannot_be_read_so_the_others_are_tried(starts):
+    starts.rwp = dict(zip(ALL_STARTS, (None, 0.4, None, 0.2, 0.3)))
+    starts.net = {1.005: None}
+    assert starts.settle() == 1.01                  # 1.005's later fits raised
+    assert starts.screen.n_prefit_starts == 5
+    starts.rwp = dict.fromkeys(ALL_STARTS)
+    with pytest.raises(_FitRaised) as raised:
+        starts.settle()
+    assert "cell-free 1.0" in raised.value.text     # the given cell's own failure
+    assert starts.screen.n_prefit_starts is None
+
+
+def test_a_held_cell_is_never_started_again(starts):
+    starts.net = {1.0: 0.9}
+    assert starts.settle(refine_cell=False) == 1.0 and starts.seen == []
+    assert starts.screen.n_prefit_starts is None
+    assert starts.screen.relative_cell_change is None
+
+
+def test_a_stop_between_two_starts_ends_the_screen(starts):
+    from rietx.optimize.cancel import CancelToken, RefinementCancelled
+
+    token = CancelToken()
+    token.cancel()
+    starts.rwp, starts.net = {1.0: 0.3}, {1.0: 0.9}
+    with pytest.raises(RefinementCancelled):
+        starts.settle(cancel=token)
+    assert starts.seen == [1.0] and starts.screen.n_prefit_starts is None
 
 
 def test_only_the_presets_all_zero_background_is_replaced():
@@ -382,24 +501,21 @@ def _fap():
     return data, instrument, (15.0, 90.0), cand.cell, "hexagonal", "P", "P 63 - -"
 
 
-@pytest.mark.parametrize(("inputs", "factor"), [(_corundum, 1.02), (_fap, 0.98)],
-                         ids=["srm676a-x1.02", "fap-x0.98"])
+@pytest.mark.parametrize(("inputs", "factor"), [
+    pytest.param(_corundum, 1.025, id="srm676a-x1.025"),
+    pytest.param(_fap, 0.98, id="fap-x0.98", marks=pytest.mark.slow)])
 def test_the_gate_fires_on_a_real_family_outside_the_prefits_basin(inputs, factor):
     """The firing side on real patterns, not only synthetic Si.
 
-    The cell is the right one scaled past the prefit's basin: for round-robin
-    corundum the basin is measured from ×0.9975 to ×1.0125
-    (``test_extinction_margin``), so ×1.02 is past it; for the
-    GSAS-II fluorapatite ×0.98: ×0.99 was the first of ±0.5 %, ±1 % the Le Bail
-    prefit did not bring back until WP-2316's Newton partition, which brought it
-    to 0.33 % off; the Pawley prefit (WP-2062) leaves it 1.6 % off.  The prefit's
-    own cell is the evidence: it stays ≥ 0.5 % off.  Measured under the Pawley
-    prefit, 2026-12-02: 0.87 against 0.15 at the right cell (corundum), 0.82
-    against 0.11 (FAP), with a perfect fit reading 0.09 and 0.07, so misfit.
-    The Le Bail prefit read 1.00 at both wrong cells.
+    The cell is the right one scaled past what the prefit's five starts bring
+    back (WP-1910, 2026-12-30, steps of 0.25 %): the round-robin corundum comes
+    back from ×0.985 to ×1.0225, the GSAS-II fluorapatite from ×0.985 to
+    ×1.015.  The prefit's own cell is the evidence: it stays ≥ 0.5 % off.  The
+    gate reads 0.70 against 0.15 at the right cell (corundum) and 0.82 against
+    0.11 (FAP), with a perfect fit reading 0.09 and 0.07, so misfit.
 
-    Fast tier on purpose: it runs two real fits per case, measured at 0.96 s and
-    2.95 s alone (``tests/CLAUDE.md``: a fast test that runs real fits says why).
+    The corundum case is in the fast tier on purpose: it is the firing side on
+    a real pattern, and its fits are short.
     """
     data, instrument, limits, cell, system, centring, truth = inputs()
 
@@ -423,6 +539,7 @@ def test_the_gate_fires_on_a_real_family_outside_the_prefits_basin(inputs, facto
     assert wrong.status == "unreliable", wrong.reference_rwp_net
     assert wrong.reference_rwp_net > REFERENCE_NET_RWP_MAX
     assert wrong.best_or_none() is None
+    assert wrong.n_prefit_starts == 5 and right.n_prefit_starts == 1
     assert wrong.perfect_fit_rwp_net < 0.2 * REFERENCE_NET_RWP_MAX   # misfit
 
 
@@ -438,7 +555,8 @@ def test_a_prefit_whose_widths_left_no_reflection_reads_unreliable(monkeypatch):
 
     The Pawley prefit (WP-2062) leaves W at 0.035 deg² there, so no nudge
     empties the window any more.  The reference fit's reflection table is
-    emptied here instead, so the order of the two checks stays pinned."""
+    emptied here instead, so the order of the two checks stays pinned.  The cell
+    is held, since the restarts of WP-1910 bring ×0.99 back, and 2 % off."""
     from rietx.indexing import extinction
 
     real = extinction._fit_class
@@ -450,10 +568,10 @@ def test_a_prefit_whose_widths_left_no_reflection_reads_unreliable(monkeypatch):
 
     monkeypatch.setattr(extinction, "_fit_class", emptied)
     data, instrument, limits, cell, system, centring, _truth = _fap()
-    scaled = tuple(v * 0.99 for v in cell[:3]) + tuple(cell[3:])
+    scaled = tuple(v * 0.98 for v in cell[:3]) + tuple(cell[3:])
     screen = determine_extinction_symbol(data, CellCandidate(
         cell=scaled, cell_esd=(0.0,) * 6, system=system, centring=centring,
-        volume=1.0), instrument, two_theta_limits=limits)
+        volume=1.0), instrument, two_theta_limits=limits, refine_cell=False)
     codes = [d.code for d in screen.diagnostics]
     assert screen.status == "unreliable", codes
     assert screen.reference_rwp_net > REFERENCE_NET_RWP_MAX

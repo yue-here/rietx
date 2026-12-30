@@ -155,6 +155,7 @@ _PACKAGE = pathlib.Path(__file__).resolve().parent
 #: row still says the case for its value.  It only shrinks.
 AWAITING_APPROVAL: dict[str, str] = {
     "rietx.schemas.interval.PARAMETER_INTERVAL_SETTLE_RUNS": "Mike",
+    "rietx.indexing.extinction.PREFIT_RESTART_SCALES": "Mike",
 }
 
 #: :data:`TABLES`' group of choices that still owe a row.  It only shrinks.
@@ -1729,14 +1730,15 @@ ROWS: tuple[Row, ...] = (
                   "raised, or the lattice group predicts no reflection in the range; no class "
                   "was scored, so an error is what the result is worth")),
     Row("EXTINCTION_SCREEN_UNRELIABLE", "code", tier=3, ambiguity=2,
-        evidence=("warning; fires when the absence-free reference fit leaves more than "
-                  "REFERENCE_NET_RWP_MAX of the net weighted power unexplained; the silent side "
-                  "holds on four real families; the firing side is shown on synthetic Si and on "
-                  "CPD corundum at x1.02 (0.87) and the GSAS-II FAP at x0.99 (0.85), and on "
-                  "synthetic Si at x1.015 (0.78), all under the Pawley prefit (WP-2062, "
-                  "2026-12-02; about 1.00 under the Le Bail one). Its one measured miss, "
-                  "PbSO4 X-ray at x0.99, is gone: that cell now prefits into the basin and "
-                  "reads 0.12"),
+        evidence=("warning; fires when the absence-free reference fit reads past "
+                  "REFERENCE_NET_RWP_MAX at the best of its starts (WP-1910), or at the one "
+                  "start of a held cell; the silent side holds at their own cells on corundum, "
+                  "xpert alumina, FAP, NAC, LaB6 (Cu and 11-BM), Si 640c, fluorite, brucite, "
+                  "zincite and zircon (0.09-0.18) and on Mike's review's up to 0.526; the firing side is shown on CPD corundum "
+                  "at x1.025 (0.70), the GSAS-II FAP at x0.98 (0.82) and synthetic Si at "
+                  "x1.03 (0.78). It misses a false minimum that fits well, "
+                  "down to 0.28, and fires at a right cell on weak data or beside an unmodelled "
+                  "phase with three tenths of the net power"),
         grounds=("Withholds the pick and keeps the ranking, and no default path calls the "
                  "pick; ruled 2026-10-21 (PR #939). The GUI's screen route called it until "
                  "the 2026-12-22 ruling took it out (WP-2007), so the sentence is true "
@@ -9086,29 +9088,52 @@ ROWS: tuple[Row, ...] = (
                   "Bragg-Brentano, Ca/Si/O) and thirteen real patterns, untested beyond."),
         grounds="Ruled by Yue 2026-11-13: 2·ln N + d, strictly exceeded, as max(DECISIVE_DELTA_BIC, 2·ln N + d)",
         approved="2026-11-13"),
-    Row("rietx.indexing.extinction.REFERENCE_NET_RWP_MAX", "constant", tier=3, value=0.7071,
+    Row("rietx.indexing.extinction.REFERENCE_NET_RWP_MAX", "constant", tier=3, value=0.55,
         evidence=("Statistic: Toby (2006)'s background-subtracted Rwp over the picker's "
-                  "envelope (the envelope is rietx's own). Right or nearly right cells read "
-                  "0.12-0.19 on the default path (cell refined) on 11-BM NAC, GSAS-II FAP, GSAS-II PbSO4 X-ray and CPD corundum (<= 0.36 with the cell held); cells "
-                  "outside the basin read 1.0-2.3 on synthetic Si, CPD corundum (x1.02), FAP "
-                  "(x0.99), NAC (x0.99, x1.02) and PbSO4 (x1.02), but PbSO4 at x0.99 reads 0.45 "
-                  "and passes. Fails on an unmodelled second phase carrying half the net power, "
-                  "by arithmetic on weak data (S < N), and where the envelope rides into a "
-                  "continuum of lines. Those readings are of the Le Bail reference; re-measured "
-                  "on WP-2076's Pawley reference (2026-11-07, default path) right cells read "
-                  "0.11-0.16 (NAC, FAP, PbSO4, CPD corundum), corundum x1.02 and FAP x0.99 read 1.00, "
-                  "PbSO4 x1.02 0.80 and PbSO4 x0.99 0.30; Si, NAC's wrong cells and the held "
-                  "arm were not re-run. Re-measured on WP-2062's Pawley prefit (2026-12-02, "
-                  "default path): right cells read 0.02 (Si), 0.11-0.16 (NAC, FAP, PbSO4, "
-                  "CPD corundum); cells outside the basin read 0.78 (Si x1.015, x1.02), 0.82-0.87 "
-                  "(corundum x1.02, FAP x0.98, x0.99, PbSO4 x1.02) and 0.99-1.00 (NAC x0.99, "
-                  "x1.02); held Si x1.004 reads 0.79. PbSO4 x0.99 is now inside the basin "
-                  "(0.12). The narrowest gap above the bound is 0.07 (synthetic Si, 0.29 under "
-                  "the Le Bail prefit); on the cases the 2026-11-07 run shared, 0.11 against "
-                  "0.09. The held right-cell reading (<= 0.36) was not re-run. All "
-                  "development data."),
-        grounds="Kept on both grounds, ruled 2026-10-21 (PR #939).",
+                  "envelope (the envelope is rietx's own). Past it the cell-free fit starts "
+                  "again (PREFIT_RESTART_SCALES), and past it at the best start the screen names "
+                  "no class. The number is measured and means nothing by itself, where 1/sqrt(2) "
+                  "before it was half of the net weighted power. Mike's review on PR #2674, "
+                  "which does not name its patterns: right means the class the exact cell gets. "
+                  "The restart and a first bound of 0.6 were chosen on 38 measured patterns (946 "
+                  "runs). Four wrong corundum fits stop at 0.602 there. On 22 others 0.6 let a "
+                  "false minimum through that 0.55 stops, so those 22 check the restart and "
+                  "helped to choose 0.55. From cells 0.3-0.75 % off they gave right/wrong/none "
+                  "84/0/0 at either bound, against 64/1/19 with one fit at 0.7071. Rerun "
+                  "2026-12-30 on eight patterns of the repository (corundum and xpert alumina, "
+                  "LaB6 at Cu and 11-BM, NAC, fluorite, brucite, synthetic P 21/c): 48/0/0 "
+                  "against 40/1/7. The thin side: right cells that get a class read up to 0.526, "
+                  "0.024 under it, so a right cell with a poorer peak shape would lose its "
+                  "class, and the screen would say so. So would one beside an unmodelled phase "
+                  "with three tenths of the net power (0.55 squared; it was half), after five "
+                  "fits, and no such pattern was counted. Weak data (S < 2.3 N) read past it by "
+                  "arithmetic, which perfect_fit_rwp_net shows, and so can an envelope that "
+                  "rides into a continuum of lines. A held cell passes less far: corundum to "
+                  "+0.4 %, where it passed to +0.85 %. No bound separates a false minimum that "
+                  "fits well: they read down to 0.28. All development data."),
+        grounds=("0.7071 was kept on both grounds, ruled 2026-10-21 (PR #939), and that is the "
+                 "date below. 0.55 is Mike's review on PR #2674 (2026-12-29), and its own date "
+                 "is owed by Mike, so CI's audit-delta step fails until this row carries it."),
         approved="2026-10-21"),
+    Row("rietx.indexing.extinction.PREFIT_RESTART_SCALES", "constant", tier=3,
+        value=(0.99, 0.995, 1.005, 1.01),
+        evidence=("Where the cell-free fit starts again when its first start reads past "
+                  "REFERENCE_NET_RWP_MAX or raised. The start with the lowest Rwp is screened. A "
+                  "first fit that reads under the bound is untouched: 126 of 182 screens of 13 "
+                  "repository patterns, every number equal. Right/wrong/none there, with a, b "
+                  "and c scaled together: 48/0/0 against 40/1/7 with one fit from 0.3-0.75 % "
+                  "off, 29/0/3 against 16/3/13 from 1-1.5 %. With one axis alone 0.5 or 0.75 % off "
+                  "(corundum, xpert alumina, brucite, synthetic P 21/c): 35/0/1 against 32/2/2. "
+                  "A wrong set costs time, a class withheld, or a wrong class from a false "
+                  "minimum that passes the bound: from 1.75-3 % off, on 14 patterns of Mike's "
+                  "review, 37/8/53 against 15/9/74. Cost: 15 s more at the median and 108 s at "
+                  "most on the repository's, 18 minutes on the review's slowest. No other set "
+                  "was compared. refine_cell=False declines it with the whole cell-free fit, and "
+                  "no switch declines it alone. ExtinctionScreen.n_prefit_starts records it and "
+                  "relative_cell_change how far the kept cell moved."),
+        grounds=("The starts are those of Mike's review on PR #2674 (2026-12-29), and the date is "
+                 "theirs to give with the bound's. The generality judge read the row as weak on "
+                 "2026-12-30 and left it to Mike.")),
     Row("rietx.indexing.extinction._AXES", "constant", tier=1,
         value=(('h00', 3, ('h',), (0,)),
                ('0k0', 4, ('k',), (1,)),
@@ -17369,7 +17394,9 @@ ROWS: tuple[Row, ...] = (
                   "and the wavelength, or the fit to run first")),
     Row("EXTINCTION_SCREEN_UNRELIABLE.suggestion", "suggestion", tier=3, ambiguity=2, value=1,
         evidence=("lists the causes without ranking them: the cell, a phase the reference does "
-                  "not model, weak data (S < N), the range, the wavelength, the width law"),
+                  "not model, weak data, the range, the wavelength, the width law. The cell's "
+                  "reach is the five starts': 1.25 % on synthetic P 21/c, 1.5 % on FAP and short "
+                  "corundum, 2 % on synthetic Si"),
         grounds=("No order is claimed, so no cause is steered away from; ruled 2026-10-21 "
                  "(PR #939) once it listed them unranked."),
         approved="2026-10-21"),

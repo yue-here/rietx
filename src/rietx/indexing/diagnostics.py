@@ -1144,10 +1144,15 @@ def extinction_diagnostics(screen, fit_errors=None) -> list[Diagnostic]:
         perfect = screen.perfect_fit_rwp_net
         prefit = ("" if screen.prefit_rwp is None else
                   f" (after a cell-free Pawley prefit at Rwp "
-                  f"{screen.prefit_rwp:.3f})")
+                  f"{screen.prefit_rwp:.3f}"
+                  + (f", the best of {screen.n_prefit_starts} starts, its a, b and c "
+                     + ", ".join(f"{100 * v:+.2f}" for v in screen.relative_cell_change)
+                     + " % from the given ones"
+                     if (screen.n_prefit_starts or 0) > 1
+                     and screen.relative_cell_change is not None else "") + ")")
         # which of the two failed, by arithmetic on the screen's own numbers:
         # a fit leaving only the noise reads √(N/(N+S)), past the bound when
-        # S < N, so no model of these data could pass it
+        # S < N·(1/bound² − 1), so no model of these data could pass it
         if net is None or perfect is None:
             which = ""
         elif perfect > REFERENCE_NET_RWP_MAX:
@@ -1155,7 +1160,8 @@ def extinction_diagnostics(screen, fit_errors=None) -> list[Diagnostic]:
                      f"{perfect:.3f} (√(N/(N+S)), N channels, S the weighted net "
                      "Bragg power), past the bound too, so no cell or model passes it. "
                      "Two causes give that, and these numbers cannot tell them "
-                     "apart: the data are weak (S < N), or the peak picker's "
+                     f"apart: the data are weak (S < {1 / REFERENCE_NET_RWP_MAX ** 2 - 1:.1f} N), "
+                     "or the peak picker's "
                      "envelope sits inside the lines over this range (a "
                      "continuum, as at high angle in a low-symmetry pattern), "
                      "which raises both readings with strong data")
@@ -1177,9 +1183,9 @@ def extinction_diagnostics(screen, fit_errors=None) -> list[Diagnostic]:
                      "abstains" + which),
             where=[f"{screen.system} {screen.centring}, cell "
                    f"{_cell_str(screen.cell)}"],
-            suggestion=("any of these, in no order: the cell (at synchrotron "
-                        "resolution, about 1 % off is outside the basin the "
-                        "cell-free Pawley fit can refine it from, and a few tenths "
+            suggestion=("any of these, in no order: the cell (past about "
+                        "1 to 2 % off, by the pattern, it is outside the basin the "
+                        "cell-free Pawley fit can refine it from, and past a few tenths "
                         "of a per cent with refine_cell=False; re-index it from a "
                         "better start), a phase the reference does not model, "
                         "weak data (counting longer helps; re-indexing does "

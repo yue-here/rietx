@@ -1553,3 +1553,8 @@ Also in 0.64 (WP-2003): ``SeriesCodeCount.labels`` is new, the labels of the pat
 fired on, in series order.  It is ``None`` in a document stored before the field.
 ``SeriesResult.to_table`` has a ``carried`` column after ``gof``, and a printed series says
 ``carried=yes`` or ``carried=no`` on each pattern's line.  An older build refuses a series holding the key.
+
+0.64 → 0.65 (WP-1910): ``ExtinctionScreen.n_prefit_starts`` is new, how many cells the cell-free fit
+started from (1 or 5), and ``ExtinctionScreen.relative_cell_change``, the screened a, b and c
+over the given ones, less 1.  Both are ``None`` where the cell was held, and in a document
+stored before them.  An older build refuses a screen holding the keys.

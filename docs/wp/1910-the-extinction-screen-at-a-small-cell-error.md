@@ -1,9 +1,9 @@
 # WP-1910 — the extinction screen at a small cell error, and the other centring
 
-Milestone: unscheduled · Status: 🔄 2026-12-28 — the margin per pattern is in the manual and the docstring, and the skill's recipe states the contract; open, all with Mike: the default's wrong class on corundum at ×0.993 and ×0.985 (found 2026-12-28), a refutation limit that allows for the count of positions (his session builds it), and point 2
+Milestone: unscheduled · Status: 🔄 2026-12-30 — a poor cell-free fit starts again from four more cells and the gate's bound is 0.55 (Mike, 2026-12-29); open: his date on two audit rows, a refutation limit that allows for the count of positions (his session builds it), and his answer on point 2
 Track: What fires, and what stays silent
 Depends on: —
-Priority: P3 2026-12-28 — the default names a wrong class on a path few runs take (the P2 row), down a rung because every open item waits on Mike
+Priority: P3 2026-12-30 — the default's wrong class is fixed, and what is left waits on Mike
 
 ## Goal
 
@@ -346,11 +346,14 @@ and is not proposed here. No code is ported.
       session on 2026-12-25; the handover log of 2026-12-26 has them.
 - [ ] A refutation limit that allows for how many positions are asked. Mike's
       session builds it.
-- [ ] Mike's decision on the default's wrong class on corundum, found 2026-12-28.
-      Handed the cell 0.675-0.725 % or 1.5 % too short, the default returns
-      `R - - -` from `best_or_none()`. The cell-free fit ends 1.8 % or 5.7 % short in
-      a, and `reference_rwp_net` reads 0.677-0.705 under the 0.707 bound. The
-      entry of 2026-12-28 has the options. No row pins it.
+- [x] Mike's decision on the default's wrong class on corundum, found 2026-12-28.
+      Handed the cell 0.675-0.725 % or 1.5 % too short, the default returned
+      `R - - -` from `best_or_none()`. *Decided 2026-12-29 (PR #2674) and built:
+      the cell-free fit starts again from four more cells when its reference fit
+      reads past 0.55, and the screen names no class when the best still does.*
+- [ ] Mike's date on two audit rows. `REFERENCE_NET_RWP_MAX` at 0.55 carries the
+      old value's date until then, and CI's `tests/audit_delta.py` step fails.
+      `PREFIT_RESTART_SCALES` is in `AWAITING_APPROVAL`.
 - [ ] Mike's decision on point 2 (indexing calls are his since the
       2026-12-15 ruling in `docs/rulings.md`; re-routed by the 2026-12-20
       issue triage): a new caveat or screen diagnostic for a centring twin in
@@ -399,6 +402,54 @@ are out of its reach.
   WP-1449 (ranking on the screen).
 
 ## Handover log
+
+- **2026-12-30** (ghostshift runner, branch `wp1910-screen-restarts`) — The extinction screen no longer trusts one
+  fit of the cell. When that fit is poor it tries four more start cells and keeps the best, and it names no
+  class when the best is still poor. From cells 0.3 to 0.75 % off, eight of the repository's patterns now give the
+  right class every time, where seven of 48 starts were lost and one gave a wrong class. A poor first fit costs four more.
+  - *The rule* is Mike's review on PR #2674, built as written there.
+  - *Kind of ambiguity* (DESIGN-RULES rules 1 and 4). Which start to keep is the first kind: each start fits the same
+    model to the same data, so the lowest Rwp is the best minimum found, and no competent refiner would keep a worse one.
+    Whether a poor reference can be read at all stays as ruled: past the bound the ranking is kept and no class is named.
+  - *What an unattended caller sees change.* More classes from cells 0.3 to 2 % off. No class where the reference fit
+    reads 0.55 to 0.7071 at its best start. A longer wait where the first fit is poor. Two new fields. Where the first
+    fit reads 0.55 or less, nothing: 126 of 182 screens here started once, and each gave main's class, net Rwp, cell and Rwp exactly.
+  - *Measured* (Windows, `[dev]`, main at `4240f87aa2` against this branch, 13 patterns × 14 factors, a, b and c scaled
+    together). Right class / wrong class / none, on the 8 patterns that get a class at the exact cell:
+
+    | | to 0.25 % off | 0.3 to 0.75 % | 1 to 1.5 % | 2 % |
+    |---|---|---|---|---|
+    | main | 16/0/0 | 40/1/7 | 16/3/13 | 4/0/12 |
+    | this branch | 16/0/0 | 48/0/0 | 29/0/3 | 10/0/6 |
+
+    Mike's counts, 64 of 84 before and 84 of 84 after on 22 held-out patterns, are the review's. That set is not named
+    there, so it was not rerun. The other five patterns get no class at the exact cell; their exact-cell class leads
+    30 of 30 times from 0.3 to 0.75 % off, against 28.
+  - *One axis off alone*, by 0.5 or 0.75 % (corundum, xpert alumina, brucite and the synthetic): 32/2/2 on main,
+    35/0/1 on this branch.
+  - *A held cell* meets the lower bound too. Corundum held 0.5 % long or more now names no class, where main named the
+    right one to 0.85 %. `test_extinction_margin`'s held row at ×1.008 moved to ×1.004, and a new row pins ×1.008.
+  - *Time.* 56 of the 182 screens started again. Each took 15 s more at the median and 108 s at most, with six running at once.
+    All 56 together took 3.1 times main's time.
+  - *The range where the true class leads*, in steps of 0.25 %: the synthetic −1.25 to +1.25 %, FAP −1.5 to +1.5 %,
+    corundum −1.5 to +2.25 %. Synthetic Si comes back from −2.5 to +2 %.
+  - *Settled by Claude, checked blind* (`decision-check`, which agreed on all four; Mike may change any). Item 5 is two
+    fields and a clause of `EXTINCTION_SCREEN_UNRELIABLE`, with no new code, under the ruling of 2026-10-23 that a number is
+    a record field. `relative_cell_change` is given whenever the cell was refined, since a false minimum that fits well
+    never starts again. A fit that raised counts as one that cannot be read. The names are `n_prefit_starts` and
+    `relative_cell_change`.
+  - *Not in the ruling:* a start whose own later fits raise gives way to the start with the next lowest Rwp.
+  - *Conflicts with PR #2667*, which is open: it adds a line to `determine_extinction_symbol` right after the ones this
+    branch moved into `_settle_cell`, and a field after `perfect_fit_rwp_net`.
+  - *Review.* @@REVIEW@@
+  - *Generality* (`generality-review`, in short; it read the rows as first written). Every row **weak**, with the case
+    for the change the stronger side on each. On the starts: a restart can end in a wrong class, every case tested moved
+    all axes together, the cost and the override were not stated, and whether a multi-start is a search heuristic is
+    Mike's to settle. On the bound: the unmodelled phase's limit fell from a half to three tenths, and the 22 patterns
+    helped to choose 0.55 over 0.6. On the warning: its patterns were not named. On its suggestion: "about 2 %" was
+    synthetic Si's reach alone. *Answer:* each row now states these, one-axis cases were run, the suggestion says 1 to 2 % by the
+    pattern, and the starts' row waits for Mike.
+  - *Next:* Mike's two dates, the first of which lets CI pass. Then his two older items above.
 
 - **2026-12-28** (ghostshift runner, branch `wp1910-margin-per-pattern`, PR #2674) — The manual now says how wrong
   a cell may be before the extinction screen loses the true class. It gives the answer per pattern, in ppm and

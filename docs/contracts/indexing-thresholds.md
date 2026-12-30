@@ -319,3 +319,11 @@ width where the upper angle is not known.
 A time budget of 0 is refused where it meant no limit.
 ``IndexingResult.engine_stats`` gains counts for trials a size cap dropped, and
 ``Provenance.notes`` gains ``max_ambiguity_index``.
+
+1.16 (WP-1910, by Mike's review on PR #2674).  The extinction screen's bound on its
+reference fit, ``REFERENCE_NET_RWP_MAX``, is 0.55, where it was 0.7071.  Past it, or where
+a fit raised, the cell-free fit starts again from the given a, b and c times 0.99, 0.995,
+1.005 and 1.01 (``PREFIT_RESTART_SCALES``), and the start with the lowest Rwp is screened.
+Where the first fit reads 0.55 or less, every number is unchanged.  A screen past the bound
+at its best start is ``unreliable``, as before.  With ``refine_cell=False`` nothing starts
+again and the bound still applies.

@@ -288,7 +288,9 @@ Three things about the screen that change how you use its answer:
    reflections the 2₁ screws would, so those screws are invisible in principle.
    It is a *wrong* answer when the shared profile fit is bad, which
    `ExtinctionScreen.profile_rwp` reports; a local misfit can stay under the
-   `EXTINCTION_SCREEN_UNRELIABLE` gate (its explanation gives a case). Give it a
+   `EXTINCTION_SCREEN_UNRELIABLE` gate (its explanation gives a case).
+   `relative_cell_change` is how far the screen moved your a, b and c: a move
+   past that cell's own error can be a false minimum that fits well. Give it a
    range and a width law its profile fit can match before reading a refutation.
 
 **`where` names the paths on every guard code, `HIGH_CORRELATION` included**

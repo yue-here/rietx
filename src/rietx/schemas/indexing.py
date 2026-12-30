@@ -44,7 +44,7 @@ from .structure import Cell
 #: under that number, so a PR rebased onto a ``main`` already bumped keeps
 #: ``main``'s number.  Decided 2026-10-15, after six concurrent PRs had
 #: renumbered one another after every merge.
-INDEXING_THRESHOLDS_VERSION = "1.15"
+INDEXING_THRESHOLDS_VERSION = "1.16"
 
 #: Position esd, in ° 2θ, past which a fitted line locates nothing and is
 #: flagged ``position_unmeasured``.
@@ -2623,6 +2623,19 @@ class ExtinctionScreen(Base):
     #: Rwp of the cell-free ``pawley_default`` Pawley fit the screen ran first
     #: (``refine_cell=True``, the default); ``None`` when the cell was held
     prefit_rwp: float | None = None
+    #: cells that fit was started from, the given one counted: 1, or 5 when the
+    #: reference fit after the first was past
+    #: :data:`~rietx.indexing.extinction.REFERENCE_NET_RWP_MAX` or raised, and
+    #: the fit began again (:data:`~rietx.indexing.extinction.PREFIT_RESTART_SCALES`).
+    #: The start with the lowest Rwp is the one screened.  ``None`` when the
+    #: cell was held, when a stop came first, and in an older document
+    n_prefit_starts: int | None = None
+    #: how far :attr:`cell` is from the given one along a, b and c, each as
+    #: refined/given − 1, so 0.01 is 1 % longer.  Refined angles are in
+    #: :attr:`cell` alone.  A fit in a false minimum can pass the gate, and a
+    #: large change here is then the sign.  ``None`` when the cell was held,
+    #: when no cell-free fit finished, and in an older document
+    relative_cell_change: tuple[float, float, float] | None = None
     #: the reference fit's background-subtracted Rwp (Toby 2006): the weighted
     #: misfit as a fraction of the net signal.  Above
     #: :data:`~rietx.indexing.extinction.REFERENCE_NET_RWP_MAX` the screen is
@@ -2631,7 +2644,7 @@ class ExtinctionScreen(Base):
     #: what ``reference_rwp_net`` would read for a fit that left only the
     #: counting noise: √(N/(N + S)), N the fitted channels and S the weighted
     #: net Bragg power.  Past the bound too, either the data are too weak for the
-    #: gate (S < N) or the picker's envelope sits inside the lines over this range
+    #: gate (S < 2.3 N) or the picker's envelope sits inside the lines over this range
     #: (the pair cannot tell which); below it, the gap to ``reference_rwp_net`` is
     #: misfit.  ``None``
     #: until the reference fit ran
