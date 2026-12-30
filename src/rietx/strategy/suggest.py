@@ -238,11 +238,9 @@ def _bounded_group(jac: np.ndarray, q: np.ndarray | None, rt: np.ndarray,
     w, *_ = lapack.lstsq(b, -rt, rcond=None)
     if np.all((w >= lo) & (w <= hi)):
         return gain
-    from scipy.optimize import lsq_linear
-
     hi = np.where(hi > lo, hi, np.nextafter(lo, np.inf))   # BVLS wants lo < hi
-    sol = lsq_linear(b, -rt, bounds=(lo, hi), method="bvls")
-    after = rt + b @ sol.x
+    u, _ = lapack.lsq_linear(b, -rt, lo, hi)
+    after = rt + b @ u
     return min(gain, max(float(rt @ rt) - float(after @ after), 0.0))
 
 

@@ -23,10 +23,17 @@ Accelerate's ``gelsd`` did not converge on a 22 003 × 102 strain-screen design
 that ``gelss`` solved (WP-2002).  And issue #225 met ``Eigenvalues did not
 converge`` out of the covariance's ``eigh`` at a converged fit.
 
+SciPy's bounded least squares (``scipy.optimize.lsq_linear``) calls numpy's
+``lstsq`` itself, where :func:`lstsq` cannot reach, and it takes neither a
+driver nor a starting point.  Its ``gelsd`` failed once, in the report's
+strain screen on a Linux CI runner.  The same test passed on other runners and
+the matrix was not kept, so the cause is unknown (2026-12-30).
+:func:`lsq_linear` repeats such a solve with ``gelss`` throughout.
+
 Every decomposition on the fit path goes through here, which
 ``tests/test_lapack_fallback.py`` holds: ``optimize/``, ``model/``,
-``params/``, ``report/``, ``background/``, ``solve/``, ``refine.py``,
-``joint.py`` and ``sequential.py``.
+``params/``, ``report/``, ``background/``, ``solve/``, ``strategy/``,
+``refine.py``, ``joint.py`` and ``sequential.py``.
 Every fallback is counted on the calling thread (:func:`retries`).  A stage
 records those its solve and its esds took (``StageResult.n_lapack_fallbacks``);
 one taken elsewhere on the fit path (a table build, the scale-B hold, a
@@ -181,6 +188,121 @@ def lstsq(a: np.ndarray, b: np.ndarray, rcond: float | None = None):
         _note(a, np.asarray(b))
         cut = (np.finfo(np.float64).eps * max(a.shape) if rcond is None else rcond)
         return scipy.linalg.lstsq(a, b, cond=cut, lapack_driver="gelss")
+
+
+def _gelss(a: np.ndarray, b: np.ndarray, cut: float) -> np.ndarray:
+    return scipy.linalg.lstsq(a, b, cond=cut, lapack_driver="gelss")[0]
+
+
+def lsq_linear(a: np.ndarray, b: np.ndarray, lo: np.ndarray, hi: np.ndarray,
+               method: str = "bvls") -> tuple[np.ndarray, np.ndarray]:
+    """``scipy.optimize.lsq_linear(a, b, (lo, hi), method)`` for a dense ``a``,
+    as its ``x`` and ``active_mask``, with ``gelss`` where ``gelsd`` does not
+    converge.
+
+    SciPy solves the unbounded problem first and returns that where it lies in
+    the box.  Otherwise the solution starts the bounded solve, and ``"bvls"``
+    then calls ``gelsd`` again on the free columns at every step.  A failure
+    can come from either place, so the whole solve is repeated: the unbounded
+    start by ``gelss``, then :func:`_bvls`.  It counts as one fallback.
+
+    ``"trf"`` is repeated by :func:`_bvls` too.  Both minimise the same convex
+    problem, so ``a @ x`` agrees to their tolerance (1e-10 of the cost).  ``x``
+    is unique only where ``a`` has full column rank, and TRF stops just inside
+    a bound where BVLS lands on it.
+    """
+    from scipy.optimize import lsq_linear as solve
+
+    try:
+        out = solve(a, b, bounds=(lo, hi), method=method)
+        return out.x, out.active_mask
+    except np.linalg.LinAlgError:
+        a, b = np.asarray(a, dtype=np.float64), np.asarray(b, dtype=np.float64)
+        _note(a, b)
+        # SciPy's cut there is rcond=-1, LAPACK's own epsilon (DLAMCH 'E')
+        x = _gelss(a, b, np.finfo(np.float64).eps / 2)
+        if np.all((x >= lo) & (x <= hi)):
+            return x, np.zeros(len(x))
+        return _bvls(a, b, np.asarray(lo, dtype=np.float64),
+                     np.asarray(hi, dtype=np.float64), x)
+
+
+def _bvls(a: np.ndarray, b: np.ndarray, lo: np.ndarray, hi: np.ndarray,
+          x: np.ndarray, tol: float = 1e-10) -> tuple[np.ndarray, np.ndarray]:
+    """Bounded-variable least squares from the unbounded solution ``x``, every
+    solve by ``gelss``: the answer and each variable's bound (-1, 0 or +1).
+
+    Stark, P. B. & Parker, R. L. (1995). *Comput. Stat.* 10, 129-141, with the
+    starting procedure, cut, tolerance and iteration limit of SciPy's
+    ``scipy/optimize/_lsq/bvls.py``, which this follows (BSD-3,
+    ATTRIBUTION.md) because that file imports numpy's ``lstsq`` by name.
+    """
+    side = np.where(x <= lo, -1.0, np.where(x >= hi, 1.0, 0.0))
+    x = np.clip(x, lo, hi)
+
+    def solved() -> tuple[np.ndarray, np.ndarray]:
+        free = np.flatnonzero(side == 0.0)
+        part = a[:, free]
+        return free, _gelss(part, b - a @ np.where(side == 0.0, 0.0, x),
+                            np.finfo(np.float64).eps * max(part.shape))
+
+    def state() -> tuple[float, np.ndarray]:
+        r = a @ x - b
+        return 0.5 * float(r @ r), a.T @ r
+
+    # hold every variable that leaves its box until the free ones stay inside
+    while np.any(side == 0.0):
+        free, z = solved()
+        x[free] = np.clip(z, lo[free], hi[free])
+        side[free] = np.where(z < lo[free], -1.0, np.where(z > hi[free], 1.0, 0.0))
+        if not np.any(side[free]):
+            break
+    cost, g = state()
+    for _ in range(len(x)):
+        if np.max(np.where(side == 0.0, np.abs(g), g * side)) < tol:
+            break
+        side[np.argmax(g * side)] = 0.0         # the bound the cost most wants to leave
+        while True:
+            free, z = solved()
+            limit = np.where(z < lo[free], lo[free], hi[free])
+            out = np.flatnonzero((z < lo[free]) | (z > hi[free]))
+            if not out.size:
+                x[free] = z
+                break
+            # as far towards z as the first bound, which that variable then holds
+            now = x[free]
+            share = (limit[out] - now[out]) / (z[out] - now[out])
+            k = np.argmin(share)
+            first = free[out[k]]
+            x[free] = now + share[k] * (z - now)
+            x[first] = limit[out[k]]
+            side[first] = -1.0 if z[out[k]] < lo[first] else 1.0
+        before = cost
+        cost, g = state()
+        if before - cost < tol * before:
+            break
+    return x, side
+
+
+def polyfit(x: np.ndarray, y: np.ndarray, deg: int) -> np.ndarray:
+    """``np.polyfit(x, y, deg)``, with ``gelss`` where its ``gelsd`` does not
+    converge, on numpy's own unit-norm columns and cut."""
+    try:
+        return np.polyfit(x, y, deg)
+    except np.linalg.LinAlgError:
+        x, y = np.asarray(x, dtype=np.float64), np.asarray(y, dtype=np.float64)
+        _note(x, y)
+        a = np.vander(x, deg + 1)
+        norms = np.sqrt((a * a).sum(axis=0))
+        return _gelss(a / norms, y, len(x) * np.finfo(np.float64).eps) / norms
+
+
+def matrix_rank(a: np.ndarray) -> int:
+    """``np.linalg.matrix_rank(a)`` at its default tolerance, through :func:`svd`."""
+    if not a.size:
+        return 0
+    s = svd(a, compute_uv=False)
+    return int(np.count_nonzero(s > s.max() * max(a.shape) * np.finfo(np.float64).eps))
 
 
 def cond(a: np.ndarray) -> float:

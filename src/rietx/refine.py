@@ -17907,9 +17907,7 @@ def _rwp_without_phases(model: AnyCompiledModel, values: dict, y_bkg,
             rhs = np.concatenate([resid, -(pen[:, ~free] @ coeffs[~free])])
         sol = lapack.lstsq(rows, rhs, rcond=None)[0]
         if np.any(sol < lo) or np.any(sol > hi):
-            from scipy.optimize import lsq_linear
-
-            sol = lsq_linear(rows, rhs, bounds=(lo, hi), method="bvls").x
+            sol, _ = lapack.lsq_linear(rows, rhs, lo, hi)
         resid = resid - a @ sol
     scaled = y_obs / sig
     return float(np.sqrt((resid @ resid) / (scaled @ scaled)))
