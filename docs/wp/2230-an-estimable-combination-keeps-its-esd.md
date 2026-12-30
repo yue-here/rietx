@@ -1,6 +1,6 @@
 # WP-2230 — An estimable combination keeps its esd
 
-Milestone: unscheduled · Status: 🔄 2026-12-30 — PR #1736 merged on 2026-11-21; two tasks added by the 2026-12-30 issue triage (#2710, #2715); Mike's ruling on the moment-pair fold, the one call on his path that Claude settled, is still owed
+Milestone: unscheduled · Status: 🔄 2026-12-30 — PR #1736 merged on 2026-11-21; of the two tasks the 2026-12-30 issue triage added, #2715 is done (PR #2733) and #2710 is open; Mike's ruling on the moment-pair fold, the one call on his path that Claude settled, is still owed
 Track: What fires, and what stays silent
 Depends on: 2219 (the no-esd rule this refines, PR #1718); 2062 soft (cross-phase overlap groups)
 Priority: P2 2026-12-30 — was P3: W and the Gaussian widths print an esd that is rounding noise, and the CIF carries it (#2715); `FLAT_DIRECTION` fires beside it
@@ -128,7 +128,7 @@ measured into the docstring.
       their esd, or "none" and why.
 - [ ] A joint fit's `report()` hands each pattern its slice of the joint covariance and the discarded directions
       (#2710, § Inherited). The two readings in the issue's table agree with a single fit's.
-- [ ] W and the Gaussian size and strain widths print no esd where all three trade exactly (#2715, § Inherited), on all
+- [x] W and the Gaussian size and strain widths print no esd where all three trade exactly (#2715, § Inherited), on all
       eight round-robin mixtures and at a tenth and ten times the difference step.
 
 ## Acceptance
