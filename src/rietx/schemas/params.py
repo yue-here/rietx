@@ -71,8 +71,9 @@ class TieSpec(Base):
     const
         What is added to the sum of the terms, in the tied parameter's own unit.
     user
-        ``True`` where a caller declared the tie, and ``untie`` can remove it.
-        ``False`` where rietx makes it, as from the space group.
+        ``True`` where ``untie`` can remove the tie: a caller declared it, or a stage
+        with ``tie_axial_ratios`` tied the two axial-divergence ratios. ``False``
+        where it follows from the model, as from the space group.
     expression
         The formula of a tie declared as one, such as ``"B0 * debye(thD / 300)"``.
         Its names are named variables. ``None`` on every other tie.

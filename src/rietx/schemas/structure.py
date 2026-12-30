@@ -1946,7 +1946,9 @@ class MagneticParent(Base):
     Attributes
     ----------
     space_group
-        The parent's space-group symbol. ``None`` where the file states none.
+        The parent's space-group symbol. ``None`` where the file states none or two
+        that disagree, or where ``magnetic_supercell`` built the phase from a parent
+        whose group has no symbol.
     child_transform_Pp_abc
         The change of cell and origin from the parent to this phase, as in
         ``'2a,b,c;0,0,0'`` for a cell doubled along a. ``None`` where the file
@@ -1954,7 +1956,7 @@ class MagneticParent(Base):
     propagation_vectors
         Every propagation vector the file states, in its order and as written. Each
         is three strings, in fractions of the parent's reciprocal axes. ``None``
-        where the file states none.
+        where the file states none, or ``magnetic_supercell`` was given none.
     """
 
     space_group: str | None = None
@@ -2307,9 +2309,11 @@ class DistortionModes(Base):
         The change of cell and origin from the parent to the child, as in
         ``'a,2b,b+c;0,0,0'``.
     reference_cell
-        The child cell with no strain, that is the parent's cell carried through
-        ``transform``: a, b and c in Å, then the angles in degrees. The modes are
-        normalised in it, and a fit does not change it.
+        The child cell with no strain: a, b and c in Å, then the angles in degrees.
+        It is the parent's cell carried through ``transform``, or the child's own
+        cell averaged over the parent's symmetry where the record was built with
+        ``reference="average"``. The modes are normalised in it, and a fit does not
+        change it.
     base
         Where each atom of ``Phase.atoms`` sits with every amplitude at 0, in
         fractions of the child cell.

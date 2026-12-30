@@ -572,11 +572,13 @@ class RefinementPlan:
         adds it.
     shift_over_esd_tol
         The last stage stops once every parameter's next step is below this fraction
-        of its esd. ``None`` leaves the solver's own tolerance to stop it.
+        of its esd. A stage that sets its own ``ftol`` stops on that alone. ``None``
+        leaves the solver's own tolerance to stop it.
     intermediate_lorentz_window_tol
         The share of a time-of-flight peak's Lorentzian area that may fall outside
-        its window in every stage but the last. Coarser windows are faster. ``None``
-        uses the last stage's windows throughout.
+        its window on each side, in every stage but the last, unless the stage sets
+        its own ``lorentz_window_tol``. Coarser windows are faster. ``None`` uses
+        1e-4, the last stage's default, throughout.
     """
 
     stages: list[Stage]
@@ -1949,16 +1951,21 @@ class GuardFinding:
     code
         Which check fired. It is the same code as the ``Diagnostic`` made from it.
     paths
-        The parameters it concerns, by dot-path. For an atom's displacement tensor
-        it is the atom's path.
+        The parameters it concerns, by dot-path. For a set of coefficients judged
+        together it is the path of what holds them: the atom of a displacement
+        tensor, or a phase's ``microstrain`` or ``texture``.
     value
         The number the check read, whose meaning follows from ``code``. It is the
         correlation coefficient for a pair, and the worst width or tensor eigenvalue
-        for one that is not physical. For a parameter at a bound it is the cosine of
-        the angle between the residual and that parameter's column. ``None`` where
-        the check has no number.
+        for one that is not physical. A Gaussian width is given squared, in degrees
+        squared, and a Lorentzian one in degrees. An anisotropic strain is given as
+        its variance σ²(M). ``message`` says which. For a parameter at a bound it is
+        the cosine of the angle between the residual and that parameter's column.
+        ``None`` where the check has no number.
     message
-        The finding as one sentence, which ``str()`` also gives.
+        The finding as text, which ``str()`` also gives: the parameters it concerns,
+        most often with the numbers in brackets. For a parameter at a bound it is the
+        dot-path alone. The ``Diagnostic`` made from it has the full sentence.
     detail
         A clause with further evidence, for the diagnostic's own text. Empty for
         most codes.

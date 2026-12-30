@@ -526,11 +526,13 @@ class PlanSpec(Base):
         adds it.
     shift_over_esd_tol
         The last stage stops once every parameter's next step is below this fraction
-        of its esd. ``None`` leaves the solver's own tolerance to stop it.
+        of its esd. A stage that sets its own ``ftol`` stops on that alone. ``None``
+        leaves the solver's own tolerance to stop it.
     intermediate_lorentz_window_tol
         The share of a time-of-flight peak's Lorentzian area that may fall outside
-        its window in every stage but the last. Coarser windows are faster. ``None``
-        uses the last stage's windows throughout.
+        its window on each side, in every stage but the last, unless the stage sets
+        its own ``lorentz_window_tol``. Coarser windows are faster. ``None`` uses
+        1e-4, the last stage's default, throughout.
     """
 
     stages: list[StageSpec] = Field(default_factory=list)

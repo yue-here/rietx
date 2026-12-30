@@ -460,7 +460,8 @@ class ReflectionState(Base):
     stderr
         The esd of each intensity. Infinite where the data did not measure that
         reflection by itself: it shares a sum in ``merged_groups``, its peak is
-        centred off the data, or no fitted point lies under it. ``None`` for Le
+        centred off the data, no fitted point lies under it, or it cannot be told
+        apart from other parameters, as where two peaks coincide. ``None`` for Le
         Bail, which gives no esds, and where a Pawley step has none.
     varied
         Whether the intensities were refined with the other parameters, as Pawley
