@@ -41,7 +41,7 @@ from rietx.crystallography.representation.order_parameter import ORDER_PARAMETER
 from rietx.crystallography.representation.wave_candidates import candidate_groups
 from rietx.crystallography.superspace import (
     IDENTITY,
-    ModulationVector,
+    ModulationLine,
     SuperspaceGroup,
     SuperspaceOperator,
     SuperspaceTransform,
@@ -794,7 +794,7 @@ def test_the_first_orbit_member_is_the_site_whatever_order_the_centrings_come_in
     """A group built directly may list another centring before the identity; the member
     listed first is still the site, under its own coefficients, not a centring image of it
     with the opposite sign."""
-    q = ModulationVector.parse("(0,0,γ)")
+    q = ModulationLine.parse("(0,0,γ)")
     half = SuperspaceOperator.from_xyz("x1,x2+1/2,x3+1/2,x4+1/2")
     site = (0.1, 0.2, 0.3)
     for centerings in ((IDENTITY, half), (half, IDENTITY)):
