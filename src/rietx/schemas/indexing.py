@@ -855,17 +855,61 @@ class ObservedPeak(Base):
     :class:`PeakList`'s wavelength; the list validates that they agree, so a
     consumer may use either without checking which is authoritative.
 
-    ``fwhm`` and ``eta`` are the *group's* shared shape, not per-component
-    values: within a group (a fraction of a degree) the widths are not
+    ``fwhm`` and ``eta`` are the *group's*, not per-component values: within a group (a fraction of a degree) the widths are not
     separately identifiable, and pretending otherwise is what lets a doublet fit
     absorb an unresolved neighbour.
+
+    Attributes
+    ----------
+    two_theta
+        The fitted position, in degrees 2θ, at the source's first emission line. For
+        a Kα doublet that is Kα1.
+    two_theta_esd
+        Its esd, in degrees 2θ. It is counting error, multiplied by √``chi2_red``
+        where that is above 1. It leaves out an error in the zero, the specimen
+        height and the line shape. Infinite where the fit could not measure the
+        position. On a line that close components were merged into, it is widened to
+        reach them. On a list made from positions it is assumed.
+    two_theta_esd_fit
+        The esd before that widening. ``None`` where nothing was merged into the
+        line, since the two are then one number.
+    intensity
+        The area of the peak at the first emission line, in the pattern's intensity
+        units times degrees. On a list made from positions, the intensity given for
+        the line, or 1.
+    intensity_esd
+        Its esd, in the same unit. Infinite where the fit could not measure the
+        area, and on a list made from positions.
+    q
+        1/d², in Å⁻², from ``two_theta`` and the list's ``wavelength``.
+    q_esd
+        The esd of ``q``, in Å⁻², from ``two_theta_esd``.
+    fwhm
+        The full width at half maximum, in degrees 2θ. All the lines of a group
+        share it. On a list made from positions it is assumed.
+    eta
+        The peak shape, from 0 for a Gaussian to 1 for a Lorentzian. All the lines
+        of a group share it. 0.5 on a list made from positions, where nothing was
+        fitted.
+    group
+        A number for the group of close lines that was fitted together. Lines with
+        the same number share a group.
+    n_in_group
+        How many lines that fit held, this one included.
+    chi2_red
+        The reduced χ² of that fit. Well above 1, the peak shape does not describe
+        the data. Not a number (NaN) on a list made from positions.
+    flags
+        What was noticed about the line ([Peak flags](settings.md#peak-flags)). Some
+        flags keep it out of indexing, and ``usable`` says whether one did.
+    origin
+        ``fitted`` for a line rietx detected, ``manual`` for one placed by a person
+        or named in a call to ``fit_peaks``, ``edited`` for one a person moved.
     """
 
     two_theta: float               # ° 2θ of the **Kα1** (primary-line) component
     two_theta_esd: float           # ° 2θ, carrying the √max(χ²_red,1) inflation
-    #: The fit's own σ(2θ) before a merge widened ``two_theta_esd`` to reach
-    #: unresolved splits of this line (``unresolved_split``, #934); ``None`` on
-    #: a line nothing was merged into, where the two are one number.  Written by
+    #: The ``unresolved_split`` merge (#934).  Written by
     #: :func:`rietx.indexing.pick.peaks_of_group`; read by the duplicate-line
     #: ranking, which must not demote a line for having absorbed a split.
     two_theta_esd_fit: float | None = None
@@ -879,10 +923,8 @@ class ObservedPeak(Base):
     n_in_group: int                # components fitted simultaneously with it
     chi2_red: float                # reduced χ² of that group's fit
     flags: list[PeakFlag] = Field(default_factory=list)
-    #: Provenance, not a judgement: ``"fitted"`` — detection proposed it;
-    #: ``"manual"`` — a human placed it (its position was still *fitted*, but a
-    #: human decided a line exists here); ``"edited"`` — a human moved a fitted
-    #: line and its group was refitted.  A reader weighs these differently
+    #: Provenance, not a judgement.  A ``"manual"`` line's position was still
+    #: *fitted*, and an ``"edited"`` line's group was refitted.  A reader weighs these differently
     #: (WP-1027's panel shows which is which); no gate in this package branches
     #: on it, because a human's decision is input, not evidence to discount.
     origin: Literal["fitted", "manual", "edited"] = "fitted"
@@ -900,11 +942,34 @@ class ObservedPeak(Base):
 class PeakList(Base):
     """Every resolvable line in one pattern, with per-line σ.
 
-    ``source`` distinguishes a list this package *measured* from one it was
-    *handed*: ``"fitted"`` means every σ came out of a profile fit,
-    ``"positions"`` means positions were supplied and σ was assumed (see
-    :data:`PEAK_ASSUMED_ESD_DEG`).  Downstream gates read it rather than
-    inferring precision from the numbers.
+    Downstream gates read ``source`` rather than inferring precision from the
+    numbers; the σ of a handed list is :data:`PEAK_ASSUMED_ESD_DEG`.
+
+    Attributes
+    ----------
+    peaks
+        Every line, in order of angle, with those kept out of indexing.
+        ``PeakList.usable`` returns the others.
+    wavelength
+        The wavelength of the source's first emission line, in Å. The positions are
+        read at it.
+    two_theta_min, two_theta_max
+        The first and last angle of the data that were searched for lines, in
+        degrees 2θ. On a list made from positions, the lowest and the highest
+        position.
+    source
+        ``fitted`` where each line was fitted to a pattern, ``positions`` where the
+        positions were given and their esds assumed.
+    instrument_undeclared
+        What the instrument left at its default when the lines were picked, as a
+        sentence under ``instrument.geometry`` or ``instrument.profile``. Such a
+        default makes the positions less precise. Empty where both were declared.
+        ``None`` where nobody checked: the source is not a laboratory tube, the list
+        was made from positions, or it was stored before the field.
+    thresholds_version
+        The version of the limits that the peak search and indexing use.
+    diagnostics
+        What was noticed about the list as a whole.
     """
 
     peaks: list[ObservedPeak]
@@ -912,14 +977,10 @@ class PeakList(Base):
     two_theta_min: float
     two_theta_max: float
     source: Literal["fitted", "positions"] = "fitted"
-    #: The instrument blocks the picker found at their defaults on a
-    #: laboratory source, keyed by block, written by
+    #: Written by
     #: :func:`~rietx.indexing.pick_peaks` and :func:`~rietx.indexing.fit_peaks`
-    #: from :func:`~rietx.indexing.diagnostics.picked_undeclared` (WP-2030).
-    #: Empty when the source is a lab tube and nothing was left at default;
-    #: ``None`` when nothing was checked: the source is not a lab tube, no picker
-    #: recorded it (a position list), or the list was picked before 0.60.  It is how ``index_pattern(peaks)`` with no instrument
-    #: can still name the instrument first in ``PEAK_POSITION_PRECISION``.
+    #: from :func:`~rietx.indexing.diagnostics.picked_undeclared` (WP-2030),
+    #: since schema 0.60.  It is how ``index_pattern(peaks)`` with no instrument can still name the instrument first in ``PEAK_POSITION_PRECISION``.
     instrument_undeclared: dict[str, str] | None = None
     thresholds_version: str = INDEXING_THRESHOLDS_VERSION
     diagnostics: list[Diagnostic] = Field(default_factory=list)
@@ -1072,9 +1133,39 @@ class FigureOfMerit(Base):
     ``blind_spot`` is not documentation, it is a field: the panel exists because
     every published figure of merit has a failure mode, and a consumer that reads
     a value without its blind spot is one step from the confident wrong singleton
-    the FitReport gates exist to prevent.  ``k_sigma`` records the matching window
-    the value was computed at, in units of each line's own σ — so a number is
-    reproducible from the peak list that produced it.
+    the FitReport gates exist to prevent.
+
+    Attributes
+    ----------
+    name
+        Which figure it is: ``m20``, ``f_n``, ``indexed_fraction``,
+        ``indexed_intensity_fraction``, ``predicted_seen_fraction``, ``m_rev`` or
+        ``m_sym``.
+    value
+        The figure, or 0 where it could not be computed. Larger is better for all
+        seven. The three fractions run from 0 to 1. Compare a value only with the
+        same figure of another cell.
+    n_lines
+        How many observed lines it was computed from. The fractions read every
+        usable line, and the others the 20 at lowest angle, or all where there are
+        fewer.
+    n_possible
+        How many lines the lattice predicts, in the range the figure reads. 0 where
+        too few lines were observed to compute it.
+    k_sigma
+        How close a predicted line had to lie to count as an observed one, in esds
+        of that line. Only the three fractions use it, and
+        ``predicted_seen_fraction`` takes the width of the peak instead where that
+        is larger.
+    mean_discrepancy
+        The mean distance from a line to the nearest line of the other kind, each
+        observed line to a predicted one for ``m20`` and ``f_n``, and each predicted
+        line to an observed one for ``m_rev`` and ``m_sym``. In degrees 2θ for
+        ``f_n`` and in Å⁻² for the others. For ``m20`` and ``f_n`` the worst few
+        lines are left out, as ``blind_spot`` says. -1 for the three fractions,
+        which do not compute it, and where there was no line to compare.
+    blind_spot
+        A sentence that says when this figure misleads.
     """
 
     name: str
@@ -1082,8 +1173,7 @@ class FigureOfMerit(Base):
     n_lines: int
     n_possible: int
     k_sigma: float
-    #: mean |Δ| of the matched lines, in the FoM's own units (Å⁻² for M₂₀, ° for
-    #: F_N); −1 when nothing matched, which is *not* zero discrepancy
+    #: −1 is *not* zero discrepancy: nothing was measured
     mean_discrepancy: float = -1.0
     blind_spot: str = ""
 
@@ -1097,15 +1187,37 @@ class AmbiguityPartner(Base):
     it actionable rather than merely honest: the hkl that would break the tie, with
     the 2θ where a line would have to appear (or be absent) to do so.  The
     structural twin of Layer 2's "extend the fit range".
+
+    Attributes
+    ----------
+    cell
+        The other lattice: a, b, c in Å and α, β, γ in degrees. It is larger than
+        this candidate's cell and built from it.
+    transformation
+        The integer matrix that turns this candidate's axes into the other's, one
+        row for each new axis.
+    index
+        How many times larger the other cell's volume is: 2, 3 or 4. Larger
+        multiples were not tried.
+    system
+        ``triclinic`` for every partner, since its lines are predicted without
+        assuming symmetry. It does not say what symmetry the lattice has.
+    volume
+        Its volume, in Å³.
+    discriminating_reflections
+        The indices, in the other lattice, of up to six reflections that it predicts
+        and this candidate does not. All lie outside the measured range, nearest
+        first. Measure there: a line at one of them favours the other lattice. Empty
+        where it predicts none below 1.5 times the highest measured angle.
+    discriminating_two_theta
+        Where each of them would be, in degrees 2θ, in the same order.
     """
 
     cell: tuple[float, float, float, float, float, float]
-    #: integer transformation from this candidate's basis to the partner's
     transformation: list[list[int]]
     index: int                      # |det| of the transformation
     system: str
     volume: float
-    #: hkl of the partner (or of this cell) whose position differs, and where
     discriminating_reflections: list[tuple[int, int, int]] = Field(
         default_factory=list)
     discriminating_two_theta: list[float] = Field(default_factory=list)
@@ -1180,26 +1292,46 @@ class BravaisOpinion(Base):
     it keeps the two opinions **apart** on purpose: gemmi's tolerance is a Le Page
     obliquity in *degrees* and spglib's is a ``symprec`` in *Å*, so a
     disagreement between them is information about the cell rather than a bug in
-    either — it is what genuine pseudosymmetry looks like.  ``system`` is the
-    symmetry that survives the whole tolerance sweep; ``system_loosest`` is the
-    highest any tolerance reported, and the two differing is
-    ``INDEX_BRAVAIS_AMBIGUOUS``.  ``obliquity_deg`` is how near the higher one is.
+    either — it is what genuine pseudosymmetry looks like.  ``ambiguous``
+    raises ``INDEX_BRAVAIS_AMBIGUOUS``.
+
+    Attributes
+    ----------
+    system
+        The crystal system both programs support at their strictest tolerance: the
+        lower of ``system_gemmi`` and ``system_spglib``.
+    system_loosest
+        The highest crystal system either program reports at any tolerance tried.
+    obliquity_deg
+        How far the lattice is from the symmetry of ``system_loosest``, in degrees.
+        It is the smallest angle allowed between a lattice direction and the plane
+        normal it should lie along at which gemmi reports that symmetry. ``None``
+        where gemmi does not report it within 3°, and in a result stored before the
+        field.
+    system_gemmi
+        What gemmi reports with 0.5° allowed.
+    system_spglib
+        What spglib reports with one esd of the cell lengths allowed. ``triclinic``
+        also where spglib refused the cell.
+    ambiguous
+        ``True`` where ``system_loosest`` is higher than ``system``. Refine in
+        ``system`` and test the higher one.
+    methods_disagree
+        ``True`` where ``system_gemmi`` and ``system_spglib`` differ.
+    reduced_cell
+        The primitive Niggli-reduced cell that both programs were given: a, b, c in
+        Å and α, β, γ in degrees.
     """
 
     system: str
     system_loosest: str
-    #: smallest obliquity, in degrees, at which the lattice has the symmetry
-    #: ``system_loosest``: the angle between a lattice direction and the plane
-    #: normal it would have to lie along as a twofold axis (Le Page 1982).
-    #: ``None`` where gemmi does not report that symmetry within its sweep, or
-    #: on a record written before thresholds 1.15
+    #: Le Page (1982)'s obliquity of a would-be twofold axis; since thresholds
+    #: 1.15
     obliquity_deg: float | None = None
     system_gemmi: str
     system_spglib: str
     ambiguous: bool = False
     methods_disagree: bool = False
-    #: the Niggli-reduced cell the screen was run on, so a consumer can see which
-    #: setting the symbols refer to
     reduced_cell: tuple[float, float, float, float, float, float] = (0.0,) * 6
 
 
@@ -1354,35 +1486,133 @@ class CellCandidate(Base):
     with an acute and once with an obtuse monoclinic angle, is checked as two
     priors, each named in ``INDEX_PRIOR_USED``, and the consensus merges them
     into one row, because its deduplication compares reduced cells.
+
+    Attributes
+    ----------
+    cell
+        a, b, c in Å and α, β, γ in degrees, in the conventional setting. A
+        monoclinic cell has b as its unique axis and β obtuse.
+    cell_esd
+        Their esds, in the same order and units. 0, or a rounding error from it, for
+        an angle the symmetry fixes. They come from how precisely the lines were
+        measured, and leave out a displaced specimen or a wrong zero, which can move
+        the cell by many esds.
+    system
+        The crystal system.
+    centring
+        The Bravais centring letter: ``P``, ``A``, ``B``, ``C``, ``I``, ``F`` or
+        ``R``. ``R`` is on hexagonal axes.
+    lattice_group
+        The most symmetric space group with this crystal system and centring. It has
+        no absences beyond the centring's. The crystal's own space group is not
+        known yet.
+    volume
+        The volume of ``cell``, in Å³.
+    volume_esd
+        Its esd, in Å³.
+    af
+        The six numbers A to F the search refined, in Å⁻². They predict each line
+        from 1/d² = A·h² + B·k² + C·l² + D·kl + E·hl + F·hk, with the indices of
+        ``cell``.
+    engine_cell
+        The cell as the search found it, before it was changed to the conventional
+        setting. Equal to ``cell`` where nothing changed. ``None`` for a candidate
+        that indexing did not build, such as one made by hand.
+    change_of_basis
+        The integer matrix that turns the axes of ``engine_cell`` into those of
+        ``cell``, one row for each new axis. The identity where nothing changed.
+        ``None`` where ``engine_cell`` is.
+    n_indexed
+        How many observed lines the cell accounts for.
+    n_lines
+        How many usable lines it was tried against.
+    n_search_unindexed
+        How many of the lines the search worked from the cell leaves unaccounted
+        for. Those are normally 20 strong lines at low angle. ``None`` where they
+        were not counted.
+    unindexed_two_theta
+        The angle of every usable line the cell leaves unaccounted for, in degrees
+        2θ, ascending. They can belong to a second phase. ``None`` where they were
+        not listed.
+    engines_unfinished
+        The engines that did not finish searching this crystal system. One of them
+        missing from ``found_by`` is no evidence against the cell. Empty where all
+        finished. ``None`` where it was not recorded.
+    chi2_red
+        The reduced χ² of the cell against the lines it accounts for. Each line's
+        esd is first widened by the shift allowance, so a value well below 1 is
+        usual where that is assumed. Well above 1, the cell does not explain the
+        positions.
+    shift_template
+        The systematic 2θ shift refined with the cell: ``constant`` for a zero
+        error, ``cos_theta`` for a displaced specimen, ``sin_2theta`` for
+        transparency. ``None`` where none was refined.
+    shift_coefficient
+        Its size, in degrees 2θ, multiplied by 1, cos θ or sin 2θ to give the shift
+        at each angle. Positive where the lines were observed at too high an angle.
+        0 where none was refined.
+    shift_esd
+        Its esd, in degrees 2θ. 0 where none was refined.
+    fom
+        The figures of merit the candidate was ranked by. ``m20`` and ``f_n`` are
+        left out where there are fewer than 20 usable lines. Empty where the cell
+        predicts too many lines to score.
+    found_by
+        The engines that found this lattice. ``prior`` stands for a cell you gave,
+        and does not count as an engine.
+    ambiguity
+        Larger lattices that would put lines at the same measured positions. Empty
+        where none was found, and also where nobody looked. An entry in
+        ``confidence_caveats`` then tells the two apart.
+    supercell_checks
+        One check for each other candidate that this one is a larger version of.
+        Empty where there is none. ``None`` where nobody looked, as for a cell you
+        gave that no engine found.
+    bravais
+        What symmetry gemmi and spglib find in the lattice. ``None`` where one of
+        them stopped with an error on it, and where nobody asked.
+    pawley
+        How well the cell fits the whole pattern. ``None`` where that fit did not
+        run: no pattern was given, validation was turned off, the candidate was not
+        among those checked, or the time ran out.
+    confidence
+        ``high`` where every engine that ran found the lattice and there is no
+        caveat. ``low`` where the grading has not run, fewer than two engines found
+        it, or a caveat counts against it. ``medium`` otherwise. It grades the
+        evidence, and does not say the cell is right.
+    confidence_caveats
+        Every caveat on the candidate ([The confidence
+        gate](indexing.md#the-confidence-gate)). Any one of them keeps the grade
+        below ``high``.
+    diagnostics
+        Findings about this candidate alone.
+    formula_units
+        How many formula units the volume would hold, from average atomic volumes. A
+        guide to Z: close for an organic crystal, and often far too low for an
+        inorganic one. ``None`` where no ``formula`` was given.
     """
 
     cell: tuple[float, float, float, float, float, float]
-    #: the precision of the line positions, never the accuracy: a displaced
-    #: specimen can move the cell by many esds.  Calibrate the instrument on a
+    #: Precision, never accuracy.  Calibrate the instrument on a
     #: standard with its certified cell held (``instrument_calibrate``) before quoting
     cell_esd: tuple[float, float, float, float, float, float]
     system: str
     centring: str = "P"
-    #: absence-free space-group symbol of the *lattice* (holohedry + centring) —
     #: what the FoM denominators count, and the starting point for WP-1025's
-    #: extinction-symbol screen.  Not a space group: that is not known yet.
+    #: extinction-symbol screen
     lattice_group: str = ""
     volume: float = 0.0
     volume_esd: float = 0.0
-    #: (A..F), the quadratic-form parameters actually fitted, carried into
-    #: the setting :attr:`cell` is reported in
+    #: carried into the setting :attr:`cell` is reported in
     af: tuple[float, float, float, float, float, float] = (0.0,) * 6
-    #: the cell in the setting the engine arrived at, before
-    #: :attr:`change_of_basis` re-set it to the conventional one (WP-1923).
-    #: Written by :func:`~rietx.indexing.engines.to_cell_candidate` on every
-    #: candidate it builds, equal to :attr:`cell` where nothing was re-set;
-    #: ``None`` only on a candidate built some other way.
+    #: WP-1923.  Written by :func:`~rietx.indexing.engines.to_cell_candidate`
+    #: on every candidate it builds
     engine_cell: tuple[float, float, float, float, float, float] | None = None
     #: M, integer and unimodular, with (reported basis rows) = M · (engine
     #: basis rows): a monoclinic cell is re-set to b unique, a and c the
     #: shortest translations normal to b, β obtuse
-    #: (:func:`~rietx.indexing.reduce.conventional_setting`).  The identity
-    #: where nothing was re-set; same writer as :attr:`engine_cell`.
+    #: (:func:`~rietx.indexing.reduce.conventional_setting`).  Same writer as
+    #: :attr:`engine_cell`
     change_of_basis: tuple[tuple[int, int, int], tuple[int, int, int],
                            tuple[int, int, int]] | None = None
     n_indexed: int = 0
@@ -1391,19 +1621,15 @@ class CellCandidate(Base):
     #: since the inlier rule the search's acceptance reports this count rather
     #: than capping it (``engines.INLIER_FRACTION``).  Written by
     #: :func:`~rietx.indexing.engines.to_cell_candidate` when it is handed the
-    #: driven set; ``None`` = not computed
+    #: driven set
     n_search_unindexed: int | None = None
-    #: 2θ (°) of every usable line this cell leaves unindexed, ascending — the
-    #: residue a second-phase pass would index next.  Same writer and the same
-    #: ``None`` as :attr:`n_search_unindexed`
+    #: the residue a second-phase pass would index next.  Same writer as
+    #: :attr:`n_search_unindexed`
     unindexed_two_theta: list[float] | None = None
-    #: the engines asked for that never finished searching this cell's crystal
-    #: system under the rule the answer rests on: stopped inside it, by a clock,
-    #: a cancel or a size cap, or never reached it.  Such an engine missing
-    #: from ``found_by`` is no evidence against the cell (Mike, #1059 answer
-    #: 5).  ``[]`` when every engine finished; it moves no rank and no grade.
-    #: Written by :func:`~rietx.indexing.consensus.consensus`; ``None`` = not
-    #: recorded
+    #: under the rule the answer rests on: stopped inside the system, by a
+    #: clock, a cancel or a size cap, or never reached it (Mike, #1059 answer
+    #: 5).  It moves no rank and no grade.  Written by
+    #: :func:`~rietx.indexing.consensus.consensus`
     engines_unfinished: list[str] | None = None
     chi2_red: float = 0.0
     shift_template: str | None = None
@@ -1412,22 +1638,17 @@ class CellCandidate(Base):
     fom: list[FigureOfMerit] = Field(default_factory=list)
     found_by: list[str] = Field(default_factory=list)
     ambiguity: list[AmbiguityPartner] = Field(default_factory=list)
-    #: one :class:`SupercellCheck` per reported candidate this one is a
-    #: superlattice of.  ``None`` until the consensus ranking has asked, so an
-    #: unasked question never reads as "no parent"; ``[]`` is asked, and none.
+    #: ``None`` until the consensus ranking has asked, so an unasked question
+    #: never reads as "no parent"
     supercell_checks: list[SupercellCheck] | None = None
-    #: the two independent opinions on the lattice symmetry (WP-1020's screen)
+    #: WP-1020's screen
     bravais: BravaisOpinion | None = None
-    #: the Pawley validation; ``None`` means no pattern was supplied, which caps
-    #: every candidate at ``"medium"`` rather than being silently ignored.
-    #: ``lebail`` until WP-2062; a record carrying that key reads it here
+    #: ``None`` caps the candidate at ``"medium"`` rather than being silently
+    #: ignored.  ``lebail`` until WP-2062; a record carrying that key reads it here
     pawley: PawleyValidation | None = None
-    #: filled by the consensus gate.  Still deliberately **not** an "is correct"
-    #: field: ``"high"`` means the engines agreed and nothing refuted it, which is
-    #: a statement about the evidence and not about the crystal.
+    #: filled by the consensus gate, and deliberately **not** an "is correct"
+    #: field
     confidence: Confidence = "low"
-    #: every reason this candidate is not ``"high"``, from the closed
-    #: :data:`IndexCaveat` vocabulary
     confidence_caveats: list[IndexCaveat] = Field(default_factory=list)
 
     @model_validator(mode="before")
@@ -1438,11 +1659,9 @@ class CellCandidate(Base):
             _migrate_pawley_names(data, {"lebail": "pawley"}), "confidence_caveats")
 
     diagnostics: list[Diagnostic] = Field(default_factory=list)
-    #: formula units this cell's volume holds by Hofmann's (2002) average atomic
-    #: volumes (WP-2030): :attr:`volume` over one formula unit's volume at the
+    #: Hofmann's (2002) average atomic volumes (WP-2030): :attr:`volume` over one formula unit's volume at the
     #: run's temperature (``IndexingResult.formula`` and ``.temperature``).
-    #: Written by :func:`rietx.index_pattern` when it is given ``formula=``;
-    #: ``None`` means no formula was given.  A number, judged by no diagnostic.
+    #: Written by :func:`rietx.index_pattern`.  A number, judged by no diagnostic.
     #: On an organic or metal-organic cell the true Z usually lies within a few
     #: per cent of it (one crystal scatters about 4 %, Hofmann Fig. 1).  An
     #: ionic or mainly inorganic cell reads low, often far low (his § 3 (iii)):
@@ -1905,6 +2124,12 @@ class IndexingControls(Base):
     passes them to ``index_pattern``.  A bad pair is refused in the words
     ``rietx index`` uses (:func:`~rietx.crystallography.atomic_volume.check_formula_input`),
     on load and on assignment alike.
+
+    Attributes
+    ----------
+    search
+        The settings of the search itself, such as the crystal systems, the limits
+        on the cell and the time allowed.
     """
 
     search: SearchSpecSpec = Field(default_factory=SearchSpecSpec)
@@ -1956,6 +2181,15 @@ class CaveatEvidence(Base):
     same breath needs to know the first argues against the cell and the second
     only says a question was never asked; that distinction is what this model
     puts in the answer (WP-1043).
+
+    Attributes
+    ----------
+    name
+        The caveat, as ``CellCandidate.confidence_caveats`` gives it.
+    kind
+        ``refuting`` where it counts against the cell and holds the grade at
+        ``low``. ``capping`` where it says something was not established and holds
+        the grade at ``medium``.
     """
 
     name: IndexCaveat
