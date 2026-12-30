@@ -1018,7 +1018,7 @@ part C. The size is not yet known: task A3 measures it, and part A may need two 
       (ruled). Each setting records that it came from a file, and a plan treats those as
       left to it, while a setting the caller wrote in rietx holds (D2's second half, ruled).
       Write down in A2 where that record lives, so A4's schema change carries it.
-      Four manual lines said the readers carry the flags today, and were corrected on 2026-12-30: `foreign-files.md`,
+      Five manual lines said the readers carry the flags today, and were corrected on 2026-12-30: `foreign-files.md`,
       `foreign-magnetic.md`, `foreign-models.md` and `foreign-names.md`. Put them back with this task. The message of
       `FULLPROF_MAGNETIC_PHASE_READ`, its help entry and its skill row still say "with the whole moment free". They are
       right again once this lands, so they were left.
