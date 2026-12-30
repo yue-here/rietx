@@ -452,6 +452,11 @@ are out of its reach.
     helped to choose 0.55 over 0.6. On the warning: its patterns were not named. On its suggestion: "about 2 %" was
     synthetic Si's reach alone. *Answer:* each row now states these, one-axis cases were run, the suggestion says 1 to 2 % by the
     pattern, and the starts' row waits for Mike.
+  - *Gates* (Windows, `[dev]`, before the fix below). Fast suite: 28 881 passed, 658 skipped, 30 xfailed, 1 failed. The failure was the
+    two new fields without an entry in the class's Attributes section, now written. `test_acceptance_indexing.py`: 45 passed.
+    The slow extinction rows: 7 passed. The fixed tree's fast suite runs on GitHub. The full suite was not run.
+  - *What the added tests cost*, one run beside `-n auto`: the restart rows of `test_extinction_margin` 57 s for four cases, so the two
+    monoclinic ones are now `slow`; the Si row of `test_extinction_gate` 8.6 s; the other six 1.8 s together.
   - *Next:* Mike's two dates, the first of which lets CI pass. Then his two older items above.
 
 - **2026-12-28** (ghostshift runner, branch `wp1910-margin-per-pattern`, PR #2674) — The manual now says how wrong

@@ -217,7 +217,11 @@ def test_the_default_never_returns_a_wrong_class_confidently(
 
 
 @pytest.mark.parametrize("name,factor", [
-    ("corundum", 0.993), ("corundum", 0.985), ("mono", 0.99), ("mono", 1.01),
+    ("corundum", 0.993), ("corundum", 0.985),
+    # five fits of the monoclinic pattern took 14 s a case under -n auto, and the two
+    # corundum ones hold the rule in the fast tier
+    pytest.param("mono", 0.99, marks=pytest.mark.slow),
+    pytest.param("mono", 1.01, marks=pytest.mark.slow),
 ])
 def test_a_poor_cell_free_fit_starts_again_and_returns_the_true_class(
         patterns, name, factor, monkeypatch):
