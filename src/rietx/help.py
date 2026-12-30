@@ -6722,7 +6722,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "TOPAS_VALUE_UNSETTLED": HelpEntry(
         title="A TOPAS value was read that may not be the one TOPAS uses",
         description=(
-            "The message quotes the statement in the file and the number the reader "
+            "The message quotes the statement in the file and the number or law the reader "
             "used. There are four causes. An `existing_prm` changes a parameter in a way "
             "the reader does not follow, such as inside a loop, so the change was left "
             "out. Or the file gives one parameter several values, as a `local` may have "
@@ -6734,7 +6734,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "the reader cannot read is refused. For an equation, run the file in TOPAS with a `: 0` after it, and "
             "read the output file, where the value stands in place of the `0`. For any of "
             "them, write the value as a number in place of the equation, name or macro, "
-            "which drops any tie it states."
+            "which drops any tie it states. A law of `D_spacing` has no one value, so keep it "
+            "as an equation and give it a name of its own."
         ),
     ),
     "VARIABLE_NOT_FREED": HelpEntry(
