@@ -1932,21 +1932,29 @@ class MagneticParent(Base):
 
     Every field is **as stated** and a record of provenance: nothing here
     builds a group, a cell or a reflection.  ``space_group`` is
-    ``_parent_space_group.name_H-M_alt``.  ``child_transform_Pp_abc`` is
-    ``_parent_space_group.child_transform_Pp_abc``, the (P,p) from the
-    parent's setting to this phase's cell, ``'2a,b,c;0,0,0'`` for a cell
-    doubled along a.  ``propagation_vectors`` is every parent k the file
-    states, in its order, each as three strings as written, in the parent's
-    reciprocal-lattice units: magCIF's ``_parent_propagation_vector`` loop.
+    ``_parent_space_group.name_H-M_alt``.
     No k is **reduced** modulo the lattice: an integer k in a centred parent,
     (1, 0, 0) in an F-centred cell, is a zone-boundary vector and not Γ, so it
-    is kept as the file wrote it.  ``None`` is a file that states no k; an
-    empty tuple is refused, since it would say the same thing a second way.
+    is kept as the file wrote it.  An
+    empty tuple is refused, since it would say the same as ``None``.
 
     A record of what the file states, not a multi-k model: several k are kept
     so a read and a write keep every one (ruled by Mike, 2026-12-08, in place
     of the singular field decided on 2026-11-01).  Which k belong to one star
     or one irrep is the multi-k model's question, not this record's.
+
+    Attributes
+    ----------
+    space_group
+        The parent's space-group symbol. ``None`` where the file states none.
+    child_transform_Pp_abc
+        The change of cell and origin from the parent to this phase, as in
+        ``'2a,b,c;0,0,0'`` for a cell doubled along a. ``None`` where the file
+        states none.
+    propagation_vectors
+        Every propagation vector the file states, in its order and as written. Each
+        is three strings, in fractions of the parent's reciprocal axes. ``None``
+        where the file states none.
     """
 
     space_group: str | None = None
@@ -1981,18 +1989,15 @@ class MagneticParent(Base):
 class MagneticSymmetry(Base):
     """A magnetic (Shubnikov) space group as the two magCIF loops that state it.
 
-    ``operations`` is ``_space_group_symop_magn_operation.xyz`` — xyz strings
-    each carrying a time-reversal sign, ``"-x,-y,z,-1"`` — and ``centerings``
-    is ``_space_group_symop_magn_centering.xyz``, the (anti)centring
-    translations with the identity in it.  **This is the stored form**: no
+    ``operations`` is ``_space_group_symop_magn_operation.xyz`` and ``centerings``
+    ``_space_group_symop_magn_centering.xyz``.  **This is the stored form**: no
     Shubnikov symbol is resolved by rietx, because no dependency here parses
     one and every route a user has to a magnetic structure (MAGNDATA,
     ISODISTORT, k-SUBGROUPSMAG, a magCIF from any of them) already emits the
     operator list.
 
-    ``bns_number`` and ``symbol`` are **metadata**, carried through and never
-    used to derive anything — the operators are the model
-    (``planning`` D-4).  A UNI/BNS/OG *number* is nonetheless accepted as an
+    The operators are the model (``planning`` D-4).  A UNI/BNS/OG *number* is
+    nonetheless accepted as an
     alternative **input**: pass an ``int`` or a number string in place of the
     block and it is resolved through spglib's database by
     ``crystallography.magnetic.operators.magnetic_group`` (issue #257 A4),
@@ -2006,6 +2011,37 @@ class MagneticSymmetry(Base):
     contribution.  It is a *record* of provenance, never a propagation vector
     that generates reflections (that is WP-1326's route, which a moment model
     refuses: :func:`refuse_moment_model_with_k`).
+
+    Attributes
+    ----------
+    operations
+        The symmetry operations. Each is ``x,y,z`` text with a fourth field, ``+1``
+        or ``-1`` where the operation reverses time, as in ``"-x,-y,z,-1"``.
+        Together with ``centerings`` they must form a group.
+    centerings
+        The centring translations in the same form, the identity included. One
+        ending ``-1`` is an anti-centring.
+    bns_number
+        The group's number in the Belov-Neronova-Smirnova tables, such as
+        ``"136.499"``. ``None`` where nothing states it. This number and the next
+        three fields are labels, and no calculation reads them. A magCIF is not
+        written where a number contradicts the operations.
+    og_number
+        The group's number in the Opechowski-Guccione tables, such as
+        ``"136.5.1156"``. ``None`` where nothing states it.
+    uni_number
+        The group's number from 1 to 1651 in the unified list that spglib uses.
+        ``None`` where nothing states it, or spglib did not recognise the
+        operations.
+    symbol
+        The group's BNS symbol as a file states it. ``None`` where none was read.
+    setting
+        The change of cell and origin from this phase's setting to the standard BNS
+        one, as in ``'b,-a,c;0,0,0'``. No calculation reads it. ``None`` where it is
+        not known.
+    parent
+        The parent structure the phase was derived from. It is a record, and adds no
+        reflection. ``None`` where nothing names one.
     """
 
     operations: list[str]
@@ -2014,15 +2050,10 @@ class MagneticSymmetry(Base):
     og_number: str | None = None
     uni_number: int | None = None
     symbol: str | None = None
-    #: magCIF's ``_space_group_magn.transform_BNS_Pp_abc``: the (P,p) that
-    #: carries this setting's basis and origin to the BNS standard setting's,
-    #: as in ``'b,-a,c;0,0,0'``, or ``None`` where it is not known.  Metadata,
-    #: never applied; the writer omits a value that is not in that form (#610).
+    #: magCIF's ``_space_group_magn.transform_BNS_Pp_abc``; the writer omits a
+    #: value that is not in that form (#610).
     setting: str | None = None
-    #: The parent structure this phase is stated against, magCIF's
-    #: ``_parent_space_group`` and ``_parent_propagation_vector`` as one
-    #: record (WP-1918 I-b, decided 2026-11-01), or ``None`` where nothing
-    #: names one.  Provenance, never used to generate a reflection.  Written
+    #: Written
     #: by the magCIF reader and by ``magnetic.supercell.magnetic_supercell``.
     parent: MagneticParent | None = None
 
@@ -2178,9 +2209,7 @@ def refuse_moment_model_with_k(phase_name: str, present: Sequence[str]) -> None:
 class DistortionMode(Base):
     """One symmetry-adapted displacive mode of a child phase, and its amplitude (WP-1419).
 
-    ``vectors`` holds, for each entry of ``Phase.atoms`` in order, the
-    displacement of that atom per Å of amplitude, in child fractions; an atom
-    the mode does not move has ``(0, 0, 0)``.  The vectors are the
+    The ``vectors`` are the
     representatives' rows of the mode field
     (``crystallography.representation.distortion``), normalised in the AMPLIMODES unit:
     Σ mult·|ε|² = 1 over a primitive cell of the child lattice, in the
@@ -2197,16 +2226,36 @@ class DistortionMode(Base):
     The keys say which mode this is, so a reader grouping modes by irrep, k,
     isotropy group or parent site needs no position in the list: ``irrep`` is
     rietx's small-irrep label at the first arm ``k`` of the star present in the
-    child (``distortion`` convention 5), ``isotropy_group`` the group of a
-    generic displacement inside that irrep's modes (the column a published
-    table prints), ``index`` the mode's place in that irrep's basis, ``site``
-    the label of the parent atom whose orbit it moves (several labels joined
-    by ``+`` where the removed global translation couples two orbits).
-    ``parent_invariant`` says the mode is invariant under every operation of
-    the parent group, the identity irrep at Γ: the one kind of mode along which
+    child (``distortion`` convention 5), and ``isotropy_group`` the column a
+    published table prints.  A ``site`` joins labels
+    where the removed global translation couples two orbits.
+    A ``parent_invariant`` mode is of the identity irrep at Γ, the one kind along which
     the parent structure is not a stationary point of χ².
 
     Written by ``displacive_statement``; no field has a default.
+
+    Attributes
+    ----------
+    irrep
+        rietx's own label for the irrep the mode belongs to. A published table or
+        another program can use a different label for the same irrep.
+    k
+        The wavevector of that irrep, as three fractions of the parent's reciprocal
+        axes.
+    isotropy_group
+        The space group a general displacement along this irrep's modes leaves.
+    index
+        The mode's place among the modes of its irrep, counted from 0.
+    site
+        The label of the parent atom whose copies the mode moves. Labels joined by
+        ``+`` are atoms it moves together.
+    parent_invariant
+        Whether the mode keeps the parent's full symmetry. Such a mode moves atoms
+        along coordinates the parent leaves free.
+    vectors
+        How far the mode moves each atom of ``Phase.atoms``, in the same order. Each
+        is three fractions of the child cell per Å of amplitude. An atom it leaves
+        in place has zeros.
     """
 
     irrep: str
@@ -2235,14 +2284,12 @@ class DistortionModes(Base):
     re-basing of an anchored coordinate DOF can reach it (WP-1432).  An atom no
     mode moves keeps its own coordinate DOFs.
 
-    ``base`` is the parent-derived position of each entry of ``Phase.atoms``
-    (the parent structure carried into the child cell, shifted by the
-    polar child's global translation where it has one, which is not a mode).
-    ``parent_space_group`` and ``transform`` (``transform_BNS_Pp_abc`` form,
-    r_parent = P·r_child + p, as ``ParentCell.transform`` writes it) say what
-    the modes were built from, and ``reference_cell`` (a, b, c, α, β, γ, in Å
-    and degrees) is the unstrained reference metric Pᵀ·G_parent·P they were
-    normalised in, so the Å reading is reproducible.
+    ``base`` is the parent structure carried into the child cell, shifted by the
+    polar child's global translation where it has one, which is not a mode.
+    ``transform`` is in ``transform_BNS_Pp_abc`` form,
+    r_parent = P·r_child + p, as ``ParentCell.transform`` writes it.
+    ``reference_cell`` is the metric Pᵀ·G_parent·P, stored
+    so the Å reading is reproducible.
 
     The modes come with the driving irrep first.  Build the record with
     ``rietx.crystallography.representation.distortion.displacive_statement``,
@@ -2251,6 +2298,24 @@ class DistortionModes(Base):
     parameter table refuses one whose stored coordinates disagree with it
     (``DISTORTION_DRIFT_TOL``) or whose mode vector leaves its site's allowed
     subspace.
+
+    Attributes
+    ----------
+    parent_space_group
+        The parent's space-group symbol.
+    transform
+        The change of cell and origin from the parent to the child, as in
+        ``'a,2b,b+c;0,0,0'``.
+    reference_cell
+        The child cell with no strain, that is the parent's cell carried through
+        ``transform``: a, b and c in Å, then the angles in degrees. The modes are
+        normalised in it, and a fit does not change it.
+    base
+        Where each atom of ``Phase.atoms`` sits with every amplitude at 0, in
+        fractions of the child cell.
+    modes
+        The modes and their amplitudes. An atom's position is its ``base`` plus the
+        sum of each amplitude times that mode's vector.
     """
 
     parent_space_group: str
@@ -2292,15 +2357,29 @@ class ParentCell(Base):
     parent's cell refined, the child's derived, a strain freed only where the
     data show one.
 
-    ``space_group`` is the parent's symbol, ``transform`` the parent → child
-    (P, p) in ``transform_BNS_Pp_abc`` form (``"a,2b,b+c;0,0,0"``: the child's
-    axes as combinations of the parent's).  ``strain`` holds one dimensionless
-    amplitude per strain the child's group allows, in the order
-    ``crystallography.metric.strain_basis`` gives them; the parameter table
+    ``transform`` is
+    (P, p) in ``transform_BNS_Pp_abc`` form (the child's
+    axes as combinations of the parent's).  ``strain`` follows the order of
+    ``crystallography.metric.strain_basis``; the parameter table
     refuses a list of the wrong length and says how long it must be.  Built by
     ``magnetic_supercell`` with every strain at zero and held, and by
     ``displacive_statement`` with the child's own strains held (zero for a
     child at its parent's metric).
+
+    Attributes
+    ----------
+    space_group
+        The parent's space-group symbol. Its symmetry decides which cell parameters
+        refine.
+    transform
+        The change of cell and origin from the parent to the child, as in
+        ``'a,2b,b+c;0,0,0'``.
+    cell
+        The parent's cell. Its parameters refine in place of the child's own six.
+    strain
+        The amplitudes of the strains that the child's symmetry allows and the
+        parent's forbids, as fractions. How many there are, and their order, follow
+        from the two groups. Empty where there are none.
     """
 
     space_group: str
