@@ -3124,6 +3124,11 @@
     padding: 10px;
   }
 
+  /* the offers after an empty filter stand as far apart as the band links */
+  .pad .hint {
+    margin-right: 14px;
+  }
+
   .bad {
     color: var(--bad);
     padding: 0 8px;

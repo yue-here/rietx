@@ -212,6 +212,12 @@ def test_the_command_list_and_the_filter_lead_to_them(browser, fap):  # noqa: F8
 
     # the Filter box matches paths, and this correction has none until it is on
     filt = page.locator("#param-filter")
+    # "texture" names two of them, and the two offers stand apart as links do
+    filt.fill("texture")
+    offers = page.locator(".params .pad .hint")
+    offers.nth(1).wait_for()
+    one, two = (offers.nth(k).bounding_box() for k in (0, 1))
+    assert two["y"] > one["y"] or two["x"] - (one["x"] + one["width"]) >= 13
     filt.fill("anisotropic")
     hint = page.get_by_role("button", name="Add anisotropic strain", exact=True)
     hint.click()
