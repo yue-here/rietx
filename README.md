@@ -59,7 +59,9 @@ t5544a638  13 nodes  data=11BM_NAC.fxye
 ## Current features
 
 - Multi-phase Rietveld, Le Bail and Pawley
-- X-ray and constant-wavelength [neutron](https://rietx.org/docs/stable/reference/instrument.html#neutron-source) data
+- X-ray and constant-wavelength [neutron](https://rietx.org/docs/stable/reference/instrument.html#neutron-source) data,
+  and [time-of-flight](https://rietx.org/docs/stable/reference/instrument.html#time-of-flight-bank)
+  neutron data (single or joint Rietveld fits, from Python)
 - [Magnetic refinement](https://rietx.org/docs/stable/reference/magnetic.html) (in progress)
 - [Joint refinement](https://rietx.org/docs/stable/reference/joint.html) of several patterns
 - Preset [staged plans](https://rietx.org/docs/stable/reference/plans.html)
@@ -75,8 +77,8 @@ t5544a638  13 nodes  data=11BM_NAC.fxye
   `.xy`/`.xye`, GSAS raw, pdCIF, `.chi`, Rigaku `.ras`/`.rasx`, Bruker
   `.uxd`/`.brml`/`.raw`, PANalytical `.xrdml`/`.udf` and Philips `.rd`/`.sd`
 - [Another program's refinement, read in](https://rietx.org/docs/stable/reference/foreign-models.html):
-  `read_project_model` opens a TOPAS `.inp` or a FullProf `.pcr` by content,
-  refine flags included
+  `read_project_model` opens a TOPAS `.inp`, a FullProf `.pcr`, a GSAS `.EXP` or a
+  GSAS-II `.gpx` by content, refine flags included but not applied
 - [Writers](https://rietx.org/docs/stable/reference/foreign-writers.html) for TOPAS, FullProf, GSAS and GSAS-II files
 - The [`FitReport`](https://rietx.org/docs/stable/reference/report.html), an output bundle designed for agentic consumption. 
 - A git-style branchable [refinement history](https://rietx.org/docs/stable/reference/history.html)
