@@ -3,7 +3,7 @@
 Milestone: unscheduled · Status: 🔄 2026-12-28 — a starting model, its background and its fractions can be read on a bank with no fit, and the report's misfit regions hold a line's flanks (Mike's ruling); open: the hump's stored unit (Yue's), the GUI's Report tab on a bank, the `TOFSource` refusals, and what the reviews of #2237 and #2545 left
 Track: The specimen is not an angle, and the neutron follow-through
 Depends on: — (#1548, merged 2026-12-01: the bank fit these come from)
-Priority: P2 2026-12-24 — was P3: two silent wrong numbers on a path few fits run, a curve beside an excluded region (#2594) and a TOPAS width law read as a constant (#2587)
+Priority: P2 2026-12-24 — was P3: two silent wrong numbers on a path few fits run, a curve beside an excluded region (#2594) and a second phase's TOPAS width read as the first's (#2587; its first case is fixed)
 
 ## Goal
 
@@ -80,6 +80,11 @@ pull `alpha1` down.
     printed value). In `_read_bank` the `names` map prefers the value over the equation. The issue's fix
     is to keep the equation wherever it reaches `D_spacing`. No real file seen has the pattern. The task
     below for PR #2237's review has the neighbouring case, `start_X = Xm;: 1000`, and one session does both.
+    *2026-12-30, issue triage, run at `4240f87aa2`:* this case is fixed on main by PR #2618. Both spellings now read
+    σ₁ 1.226 and σ₀ 0. One case is left, and it is silent. Two phases of a bank each declare a `local` of one name, one at 3d and
+    one at 6d, and both read the first phase's: σ₁ is 1.226, or 4.905 with the phases in the other order. A bank here has one
+    profile, so it cannot hold both. Mike's branch `fix/topas-tof-laws-on-main` (`604b474862`, no pull request yet)
+    refuses such a file by name ("per-phase profile"; run). The issue stays open for it. Time of flight is his, so no decision is needed here.
   - **#2583 and #2584** are the two halves of the task below for PR #2253's review. #2583 here: finding
     the line tops takes 2.36 s against 0.81 s for one evaluation (9194 lines, 1162 outside the data).
     #2584 here: `ref.report()` counts 25 unmatched peaks, and `summary(report=build_report(result))`
