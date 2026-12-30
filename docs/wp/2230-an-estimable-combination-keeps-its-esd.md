@@ -133,10 +133,12 @@ source column still reports none. The 535 are accounted for by cause.
     widths have no esd in all 24 W-free fits, and everything else is bit-identical to
     `4240f87aa2`. 146 fits of 17 acceptance files, run on both
     trees: the 74 the issue counted lose these esds, and nothing else differs by a bit.
-  - *Open: should the direction also be taken out before the inversion?* The triage entry says
-    so. The job said no esd off the direction may move, and the two conflict, because the
-    difference error of the width columns leaks along the direction. This branch leaves the
-    inversion alone. A blind check preferred the removal. Esds of V and of zincite's
+  - *Settled by Claude (the shift lead, 2026-12-30) on the numbers below: the direction is
+    only marked, and its removal before the inversion follows once #2556's derivative lands.*
+    The triage entry said to remove it. The job said no esd off the direction may move, and
+    the two conflict, because the difference error of the width columns leaks along the
+    direction. Removal today gives V on cpd-1e an esd of 0.54 of the right one. The blind
+    check (`decision-check`) preferred removal, except on 1e. Esds of V and of zincite's
     `lor_strain`, relative to an accurate Jacobian's at the same answer:
 
     | cpd-1 | a | b | c | d | e | f | g | h |
@@ -164,7 +166,8 @@ source column still reports none. The 535 are accounted for by cause.
     as before, since they steer the fit. A history step saved earlier with an esd on W reads as
     having none when its covariance is formed again.
 
-  Next: the open question above, then the PR leaves draft after 1.15.0. #2710 (a joint fit's
+  Next: the PR leaves draft after 1.15.0. Once #2556 is on `main`, take the direction out
+  before the inversion too, and measure the table again. #2710 (a joint fit's
   report withholds two esds the data determine) is this WP's other task from the same triage.
 
 - **2026-11-23** — a close attempt by a ghostshift runner (batch close-2026-11-23, PR #1815),
