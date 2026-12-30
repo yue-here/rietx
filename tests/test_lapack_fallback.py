@@ -287,6 +287,27 @@ def test_the_bounded_solve_falls_back_to_the_same_minimiser(monkeypatch, where, 
     assert taken == len(problems) if where == "start" else 150 < taken < len(problems)
 
 
+@pytest.mark.parametrize("n", [10, 128])
+@pytest.mark.parametrize("decades", [2, 6])
+def test_the_lm_steps_worst_conditioned_solve_falls_back(monkeypatch, decades, n):
+    """The step's own shape, R = S·Vᵀ, up to ``lm.BVLS_MAX_COLUMNS`` columns and
+    the condition the eigenvalue cut lets through, about 1e6."""
+    rng = np.random.default_rng(n + decades)
+    v, _ = np.linalg.qr(rng.normal(size=(n, n)))
+    s = np.logspace(0, -decades, n)
+    r = s[:, None] * v.T
+    c = r @ rng.normal(size=n) + 1e-3 * s * rng.normal(size=n)
+    x = np.linalg.lstsq(r, c, rcond=None)[0]
+    lo = x - np.abs(x) * rng.uniform(-0.3, 3.0, n)
+    hi = lo + np.abs(x) * rng.uniform(0.5, 6.0, n)
+    ref = scipy.optimize.lsq_linear(r, c, bounds=(lo, hi), method="bvls")
+    assert np.any(ref.active_mask)
+    _lsq_linear_fails(monkeypatch)
+    got, side = lapack.lsq_linear(r, c, lo, hi)
+    np.testing.assert_allclose(got, ref.x, rtol=0, atol=1e-10 * np.abs(ref.x).max())
+    assert np.array_equal(side, ref.active_mask)
+
+
 def test_a_bounded_solve_both_drivers_fail_raises_linalgerror(monkeypatch):
     a, b, lo, hi = _boxed(0)
     _lsq_linear_fails(monkeypatch)

@@ -207,9 +207,9 @@ def lsq_linear(a: np.ndarray, b: np.ndarray, lo: np.ndarray, hi: np.ndarray,
     start by ``gelss``, then :func:`_bvls`.  It counts as one fallback.
 
     ``"trf"`` is repeated by :func:`_bvls` too.  Both minimise the same convex
-    problem, so ``a @ x`` agrees to their tolerance (1e-10 of the cost).  ``x``
-    is unique only where ``a`` has full column rank, and TRF stops just inside
-    a bound where BVLS lands on it.
+    problem, so they reach one ``a @ x``, each to its own stopping tolerance.
+    ``x`` is unique only where ``a`` has full column rank, and TRF stops just
+    inside a bound where BVLS lands on it.
     """
     from scipy.optimize import lsq_linear as solve
 
