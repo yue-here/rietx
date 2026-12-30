@@ -2197,9 +2197,10 @@ class MicrostructureTerm(Base):
     because each reading is a function of exactly **one** parameter:
     ``L = (180/π)·K·λ/x`` gives ``σ_L = L·σ_x/x``, and ``Δd/d = (π/360)·y``
     is linear, so ``σ`` scales by the same constant.  A *combined*
-    Gaussian-plus-Lorentzian size would need the cross-term and is not reported
-    — the two are read separately and compared instead
-    (:attr:`PhaseMicrostructure.size_agreement`).
+    Gaussian-plus-Lorentzian size would need the cross-term and is not
+    reported.  Each reading takes its own term as the whole broadening, so
+    where both terms of a mechanism are non-zero the size is smaller than
+    both readings and the strain larger than both (WP-2306).
     """
 
     path: str
@@ -2224,7 +2225,7 @@ class PhaseMicrostructure(Base):
     Δd/d.  They are four *independent* columns in this package — unlike
     GSAS-II, which refines one magnitude per mechanism plus a Gaussian/Lorentzian
     mixing coefficient — so nothing makes them agree and
-    :attr:`size_agreement` / :attr:`strain_agreement` report whether they do.
+    :attr:`size_agreement` / :attr:`strain_agreement` report their ratio.
 
     Over a narrow 2θ range 1/cosθ and tanθ are nearly collinear (the
     Williamson-Hall problem).  What says whether the data settle a size *and* a
@@ -2250,8 +2251,9 @@ class PhaseMicrostructure(Base):
     terms: list[MicrostructureTerm] = Field(default_factory=list)
     #: Gaussian-implied size ÷ Lorentzian-implied size, when both are readable
     #: (neither at zero, nor read as a one-sided bound, nor refined with no esd).
-    #: 1 means the two independent columns describe one specimen; far from 1
-    #: means they do not, and neither is quotable alone
+    #: It is the ratio of the two FWHMs, so it says which shape the
+    #: broadening has.  It checks neither reading: at 1 the two terms are
+    #: equal and the size is 0.61 of either one (WP-2306)
     size_agreement: float | None = None
     #: the same ratio for the two strains
     strain_agreement: float | None = None
