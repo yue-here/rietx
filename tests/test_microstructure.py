@@ -411,6 +411,22 @@ def test_a_bound_has_no_point_reading_to_compare():
     assert bounded.size_agreement is None
 
 
+def test_a_refined_width_with_no_esd_enters_no_agreement():
+    """#2715: its value is one of many the data allow.  A held width has no
+    esd either, and the ratio still reads it."""
+    lor = size_coefficient_for_size(400.0, LAM_LONG)
+
+    def ratio(**kw):
+        return microstructure_table(
+            _one_phase(), _phase_values(lor_size=lor, gauss_size=lor ** 2),
+            wavelength=LAM_LONG, esds={"phases.0.lor_size": 0.01 * lor}, **kw)[0]
+
+    assert ratio().size_agreement == pytest.approx(1.0, rel=1e-12)
+    block = ratio(unmeasured={"phases.0.gauss_size"})
+    assert block.size_agreement is None
+    assert block.term("gauss_size").unavailable == "not_measured"
+
+
 def test_no_bound_where_the_reading_itself_is_absent():
     """No wavelength: no size, so no bound on it either.  A bank's size reads
     with no wavelength, and so does its bound."""

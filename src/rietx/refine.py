@@ -16370,7 +16370,8 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
     # wavelength rather than abstaining on a coefficient it could not invert.
     microstructure = microstructure_table(
         structure, values, wavelength=_main_line_wavelength(model, values),
-        esds=stderr_phys, floors=floors, tof=_is_tof(model))
+        esds=stderr_phys, floors=floors, tof=_is_tof(model),
+        unmeasured=set(table.moving_paths).difference(stderr_phys))
 
     # WP-1343: whether the magnetic peaks are broader than the profile drew
     # them, read off the converged residual's *shape* rather than from any

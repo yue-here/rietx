@@ -199,6 +199,7 @@ def microstructure_table(structure: Structure, values: dict[str, float], *,
                          wavelength: float | None,
                          esds: dict[str, float] | None = None,
                          floors: Collection[str] = (),
+                         unmeasured: Collection[str] = (),
                          k: float = SCHERRER_K,
                          tof: bool = False) -> list[PhaseMicrostructure]:
     """One :class:`PhaseMicrostructure` per phase, in phase order.
@@ -224,6 +225,10 @@ def microstructure_table(structure: Structure, values: dict[str, float], *,
     (``staged._at_zero_floor``), so a caller's floor that small reads as no
     broadening too.  Empty is "no test was recorded", and a coefficient then
     reads at zero only where it is stored as zero.
+
+    ``unmeasured`` holds the paths the fit moved and gave no esd.  Such a
+    value still reads, but no agreement ratio rests on it (#2715).  A width
+    the caller held has no esd either and is not one: its value is given.
 
     ``tof`` says the values came off a **time-of-flight bank**, where the size
     pair is stored as K/L in Å⁻¹ rather than as a width in deg 2θ
@@ -266,14 +271,15 @@ def microstructure_table(structure: Structure, values: dict[str, float], *,
         block = PhaseMicrostructure(
             phase_index=ip, phase_name=phase.name,
             wavelength=wavelength, scherrer_k=k, terms=terms)
-        block.size_agreement = _agreement(block, "gauss_size", "lor_size")
-        block.strain_agreement = _agreement(block, "gauss_strain", "lor_strain")
+        block.size_agreement = _agreement(block, "gauss_size", "lor_size", unmeasured)
+        block.strain_agreement = _agreement(block, "gauss_strain", "lor_strain",
+                                            unmeasured)
         out.append(block)
     return out
 
 
 def _agreement(block: PhaseMicrostructure, numerator: str,
-               denominator: str) -> float | None:
+               denominator: str, unmeasured: Collection[str]) -> float | None:
     """Gaussian reading ÷ Lorentzian reading, or ``None`` if either is absent.
 
     WP-1131 Finding 5: rietx registers the Gaussian and Lorentzian halves of
@@ -285,12 +291,14 @@ def _agreement(block: PhaseMicrostructure, numerator: str,
     specimens and neither is quotable alone.
     ``None`` too where either term reads as a one-sided bound (WP-2232): its
     value is no point reading, and a ratio of it would read as a verdict.
+    So would a ratio of a term in ``unmeasured``.
     """
     top, bottom = block.term(numerator), block.term(denominator)
     if top is None or bottom is None:
         return None
     # a term read as a bound has no point reading to compare (WP-2232)
-    if any(t.lower is not None or t.upper is not None for t in (top, bottom)):
+    if any(t.lower is not None or t.upper is not None or t.path in unmeasured
+           for t in (top, bottom)):
         return None
     if top.value is None or bottom.value is None or not bottom.value > 0.0:
         return None
