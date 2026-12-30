@@ -884,18 +884,42 @@ Fraction = Annotated[float, Field(ge=0.0, le=1.0)]
 
 
 class Provenance(Base):
-    """Everything needed to reproduce a result."""
+    """Everything needed to reproduce a result.
+
+    Attributes
+    ----------
+    package_version
+        The version of rietx that made the result.
+    schema_version
+        The version of the stored format it was written in.
+    backend
+        What computed the derivatives, such as ``numpy`` or ``jax``. An indexing
+        result does not record its own. It shows the defaults of this field,
+        ``dtype`` and ``solver``.
+    dtype
+        The precision of the arithmetic. ``float64/jacobian:float32`` says the
+        derivatives were computed in single precision.
+    solver
+        The least-squares driver: ``lm`` for the package's own bounded
+        Levenberg-Marquardt, or ``trf`` for SciPy's trust region.
+    report_thresholds_version
+        The version of the rules a ``FitReport`` judges by.
+    created_utc
+        When the result was made, as an ISO time in UTC. ``None`` on a record built
+        by hand.
+    notes
+        Further settings of the run, by name. A joint fit notes its pattern weights,
+        and an indexing run its search settings. Empty for an ordinary fit.
+    """
 
     package_version: str
     schema_version: str = SCHEMA_VERSION
     backend: str = "numpy"
     dtype: str = "float64"
-    #: which least-squares driver produced the values — "trf" (scipy, the
-    #: reference) or "lm" (the bounded LM with constraint vocabulary, WP-0601).
     #: Provenance because the drivers differ in what they can enforce (the
-    #: Stephens cone), not merely in how fast they converge.
+    #: Stephens cone), not merely in how fast they converge (WP-0601).
     solver: str = "trf"
-    #: version of the FitReport gates/vocabulary contract; the engines stamp
+    #: the engines stamp
     #: the live ``report.schemas.THRESHOLDS_VERSION`` here (the default exists
     #: only for hand-built records and cannot be the constant itself — that
     #: would import the report package into the base schemas)

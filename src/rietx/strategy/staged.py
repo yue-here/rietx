@@ -579,11 +579,13 @@ class RefinementPlan:
         adds it.
     shift_over_esd_tol
         The last stage stops once every parameter's next step is below this fraction
-        of its esd. ``None`` leaves the solver's own tolerance to stop it.
+        of its esd. A stage that sets its own ``ftol`` stops on that alone. ``None``
+        leaves the solver's own tolerance to stop it.
     intermediate_lorentz_window_tol
         The share of a time-of-flight peak's Lorentzian area that may fall outside
-        its window in every stage but the last. Coarser windows are faster. ``None``
-        uses the last stage's windows throughout.
+        its window on each side, in every stage but the last, unless the stage sets
+        its own ``lorentz_window_tol``. Coarser windows are faster. ``None`` uses
+        1e-4, the last stage's default, throughout.
     """
 
     stages: list[Stage]
@@ -1451,9 +1453,20 @@ class PlanInfo:
     preset nobody can be told when to use.  ``tests/test_params_surface.py``
     fails on a missing or extra key (the WP-0602 registry-meta-test pattern).
 
-    ``modes`` lists the intensity modes the plan is meaningful in — plural,
+    ``modes`` is plural
     because ``profile_only`` is both the Le Bail plan and the way to fit a
     profile in Rietveld mode without touching the structure.
+
+    Attributes
+    ----------
+    title
+        The preset's name in plain words.
+    description
+        What the preset does.
+    modes
+        The modes of a fit it suits, such as ``rietveld`` or ``lebail``.
+    when_to_use
+        When to choose it.
     """
 
     title: str
@@ -1941,17 +1954,43 @@ class GuardFinding:
     ``Diagnostic.code`` rather than a second one — the finding now carries the
     code, so the mapping from guard to diagnostic is data instead of six
     hand-written loops.
+
+    Attributes
+    ----------
+    code
+        Which check fired. It is the same code as the ``Diagnostic`` made from it.
+    paths
+        The parameters it concerns, by dot-path. For a set of coefficients judged
+        together it is the path of what holds them: the atom of a displacement
+        tensor, or a phase's ``microstrain`` or ``texture``.
+    value
+        The number the check read, whose meaning follows from ``code``. It is the
+        correlation coefficient for a pair, and the worst width or tensor eigenvalue
+        for one that is not physical. A Gaussian width is given squared, in degrees
+        squared, and a Lorentzian one in degrees. An anisotropic strain is given as
+        its variance σ²(M). ``message`` says which. For a parameter at a bound it is
+        the cosine of the angle between the residual and that parameter's column.
+        ``None`` where the check has no number.
+    message
+        The finding as text, which ``str()`` also gives: the parameters it concerns,
+        most often with the numbers in brackets. For a parameter at a bound it is the
+        dot-path alone. The ``Diagnostic`` made from it has the full sentence.
+    detail
+        A clause with further evidence, for the diagnostic's own text. Empty for
+        most codes.
+    limit
+        For a parameter at a bound, which bound and its value: ``("lower", 0.0)``.
+        ``None`` on every other finding.
+    bank
+        ``True`` where the finding is in the units of a time-of-flight bank.
+        ``None`` elsewhere.
     """
 
     code: str
     paths: tuple[str, ...]
-    #: the headline number — ρ, block R², a min eigenvalue, the worst σ²(M),
-    #: the worst Γ_G².  ``None`` where the finding has no number (a parameter
-    #: at its bound).
     value: float | None
-    #: rendered form, identical to the pre-v1.0 list entry
+    #: identical to the pre-v1.0 list entry
     message: str
-    #: a clause a *diagnostic* appends to its own sentence, already rendered.
     #: Five writers, each read only where its own code builds the
     #: ``Diagnostic`` (WP-1076 wants both ends of a field named):
     #: :meth:`at_bound` and :meth:`tied_at_bound`, read by ``BOUND_HIT`` and
@@ -1965,15 +2004,13 @@ class GuardFinding:
     #: is deliberately not part of :meth:`__str__`, which is the pre-v1.0 text
     #: byte for byte and is what the other diagnostics are built from.
     detail: str = ""
-    #: the limit that carried load, as ``("lower", 0.0)`` or ``("upper", hi)``
-    #: in the solver's coordinates.  Written only by :meth:`at_bound`, from
+    #: Written by :meth:`at_bound` and :meth:`tied_at_bound`, from
     #: the limit :func:`bound_findings` found the row on, and read there to
     #: pick the code: a floor (:func:`_at_zero_floor`) is ``FLOOR_HIT``,
     #: because a scale or width that cannot go negative is no bound to widen
-    #: (WP-1938, WP-1929).  ``None`` on every other finding, which has no
-    #: limit.
+    #: (WP-1938, WP-1929).
     limit: tuple[str, float] | None = None
-    #: the finding is stated in a time-of-flight bank's unit, µs.  Written
+    #: Written
     #: only by :meth:`narrow_hump`, always ``True``: since WP-2004 a scan's
     #: hump makes no finding.  ``None`` on every other finding, which never
     #: asked (a bound or a correlation is no "bank" claim).
