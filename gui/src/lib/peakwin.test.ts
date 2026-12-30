@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { BINS, firstPicks, gridShape, HALF_WIDTHS, holding, peakWindows, widestFwhm, windowRange } from "./peakwin";
+import { arrange, choosePeaks, fittedRange, gridShape, HALF_WIDTHS, holding, howChosen, peakList, peakWindows, widestFwhm, windowRange } from "./peakwin";
 
 /** A fitted payload: Gaussians of FWHM `w` at `centres` with `heights`, on 10 counts of background. */
 function curves(centres: number[], heights: number[], w = 0.1, fit = true): any {
@@ -35,33 +35,12 @@ describe("the single-peak windows (WP-2128)", () => {
     expect(widestFwhm([])).toBe(0);
   });
 
-  it("opens on a low, a middle and a high window", () => {
-    expect(firstPicks(BINS)).toEqual([1, 6, 10]);
-    expect(firstPicks(2)).toEqual([0, 1]);
-    // four windows: three distinct ones, never the third named twice
-    expect(firstPicks(4)).toEqual([0, 2, 3]);
-  });
-
   it("fits columns of 240 px and rows of 190 px, and always one of each (WP-2218)", () => {
     // the default split at 1440 × 900: two columns of three
     expect(gridShape(623, 706)).toEqual({ cols: 2, rows: 3 });
     expect(gridShape(240, 190)).toEqual({ cols: 1, rows: 1 });
     expect(gridShape(496, 396)).toEqual({ cols: 2, rows: 2 });
     expect(gridShape(100, 50)).toEqual({ cols: 1, rows: 1 });
-  });
-
-  it("spreads any count of windows across 2θ, each named once (WP-2218)", () => {
-    expect(firstPicks(BINS, 6)).toEqual([1, 3, 5, 6, 8, 10]);
-    expect(firstPicks(7, 6)).toEqual([0, 1, 2, 4, 5, 6]);
-    expect(firstPicks(5, 6)).toEqual([0, 1, 2, 3, 4]);
-    expect(firstPicks(BINS, 1)).toEqual([6]);
-    for (let n = 1; n <= BINS; n++)
-      for (let k = 1; k <= 9; k++) {
-        const p = firstPicks(n, k);
-        expect(p.length).toBe(Math.min(n, k));
-        expect(new Set(p).size).toBe(p.length);
-        expect(p.every((i, j) => i >= 0 && i < n && (j === 0 || i > p[j - 1]))).toBe(true);
-      }
   });
 
   it("draws a window from zero to a tenth above the last fit, whatever a preview does", () => {
@@ -98,5 +77,107 @@ describe("peak shape alone (WP-2218)", () => {
     expect(shapeRange(c.arrays.two_theta, net, 40, 41)[1]).toBeGreaterThan(0);
     // no background: the model itself
     expect(netCurve([1, 2], undefined)).toEqual(Float64Array.from([1, 2]));
+  });
+});
+
+/** A fit of several phases on 10-70°: each peak is [2θ, height], with a Kα2
+ *  image at half the height where `ka2`, and `misfit` esds at each angle. */
+function phases(of: Record<string, [number, number][]>, { ka2 = false, w = 0.1, misfit = [] as [number, number][] } = {}): any {
+  const n = 6001, tt = Float64Array.from({ length: n }, (_, i) => 10 + i * 0.01);
+  const rad = Math.PI / 360, image = (c: number) => Math.asin(Math.sin(c * rad) * (1.54439 / 1.54056)) / rad;
+  const ticks: Record<string, number[]> = {}, tick_hkl: Record<string, number[][]> = {};
+  const lines: [number, number][] = [];
+  for (const [phase, peaks] of Object.entries(of)) {
+    const row = peaks.flatMap(([c, h], k): { c: number; hkl: number[] }[] => {
+      lines.push([c, h], ...(ka2 ? [[image(c), h / 2] as [number, number]] : []));
+      return [c, ...(ka2 ? [image(c)] : [])].map((x) => ({ c: x, hkl: [k, 0, 1] }));
+    }).sort((p, q) => p.c - q.c);
+    ticks[phase] = row.map((r) => r.c);
+    tick_hkl[phase] = row.map((r) => r.hkl);
+  }
+  const bkg = new Float64Array(n).fill(10);
+  const calc = tt.map((t) => 10 + lines.reduce((s, [c, h]) => s + h * Math.exp(-4 * Math.LN2 * ((t - c) / w) ** 2), 0));
+  let sum = 0;
+  const cumulative_chi2 = tt.map((t) => (sum += 1 + misfit.reduce((s, [c, z]) => s + (Math.abs(t - c) < 0.05 ? z * z : 0), 0)));
+  return { header: { fit: true, ticks, tick_hkl },
+           arrays: { two_theta: tt, y_obs: calc, fitted: Int32Array.from({ length: n }, (_, i) => i),
+                     y_calc: calc, y_background: bkg, cumulative_chi2 } };
+}
+
+const shown = (c: any, how: "across" | "worst" | "strongest" = "across") => {
+  const peaks = peakList(c);
+  return choosePeaks(peaks, how, fittedRange(c)).map((i) => `${peaks[i].phase} ${peaks[i].center.toFixed(2)}`);
+};
+
+describe("which peaks the windows open on (WP-2436)", () => {
+  // 10-70°, so a sixth is 10° wide
+  const major: [number, number][] = [[12, 100], [18, 900], [25, 500], [33, 400], [38, 800], [45, 300], [55, 200], [65, 90]];
+
+  it("takes the strongest peak in each sixth of a one-phase pattern", () => {
+    const c = phases({ quartz: major });
+    expect(shown(c)).toEqual(["quartz 18.00", "quartz 25.00", "quartz 38.00", "quartz 45.00", "quartz 55.00", "quartz 65.00"]);
+    expect(howChosen("across", peakList(c))).toBe("The strongest peak in each sixth of the pattern.");
+  });
+
+  it("gives a weak minor phase the nearest window of the phase that has most", () => {
+    const c = phases({ quartz: major, zincite: [[31, 6], [47, 9]] });
+    // 47° stands nearest to the quartz window at 45°
+    expect(shown(c)).toEqual(["quartz 18.00", "quartz 25.00", "quartz 38.00", "zincite 47.00", "quartz 55.00", "quartz 65.00"]);
+    expect(howChosen("across", peakList(c)))
+      .toBe("The strongest peak in each sixth of the pattern, with at least one for each phase.");
+  });
+
+  it("gives a phase hidden under another's peaks a window at its clearest line", () => {
+    const c = phases({ quartz: major, zincite: [[18.02, 5], [25.08, 5]] });
+    expect(shown(c).filter((s) => s.startsWith("zincite"))).toHaveLength(1);
+  });
+
+  it("adds a window where there are more phases than sixths", () => {
+    const c = phases(Object.fromEntries("abcdefgh".split("").map((p, k) => [p, [[12 + 7 * k, 100]]])) as any);
+    expect(new Set(shown(c).map((s) => s[0])).size).toBe(8);
+  });
+
+  it("shows fewer windows than six where there are fewer peaks", () => {
+    const c = phases({ quartz: [[12, 100], [30, 50]] });
+    for (const how of ["across", "worst", "strongest"] as const) expect(shown(c, how)).toEqual(["quartz 12.00", "quartz 30.00"]);
+  });
+
+  it("gives a phase with no line in range no window", () => {
+    expect(shown(phases({ quartz: [[12, 100]], zincite: [[80, 100]] }))).toEqual(["quartz 12.00"]);
+  });
+
+  it("counts overlapped peaks once", () => {
+    const c = phases({ quartz: [[20, 100], [40, 80]], zincite: [[20.02, 60], [50, 30]] });
+    expect(peakList(c)).toHaveLength(3);
+    expect(shown(c, "strongest")).toHaveLength(3);
+    // a neighbour above half height does not widen the window
+    const pair = peakList(phases({ quartz: [[15, 30], [20, 30], [30, 30], [40, 100], [40.12, 90], [50, 30], [60, 50]] }));
+    expect(Math.max(...pair.map((p) => p.fwhm))).toBeLessThan(0.15);
+  });
+
+  it("never takes a Kα2 line for a peak of its own", () => {
+    // resolved at every angle but the first, and strongest as an image over
+    // the weak peak at 65.2°
+    const c = phases({ quartz: [[12, 100], [35, 60], [50, 400], [65, 900], [65.2, 5]] }, { ka2: true, w: 0.05 });
+    expect(peakList(c).map((p) => p.center)).not.toContain(c.header.ticks.quartz[7]);
+    for (const p of peakList(c)) expect([12, 35, 50, 65, 65.2]).toContain(p.center);
+  });
+
+  it("ranks the worst fitted by the window's share of χ², and the strongest by height", () => {
+    const c = phases({ quartz: major }, { misfit: [[65, 50], [12, 30]] });
+    const peaks = peakList(c), by = [...peaks].sort((a, b) => b.share - a.share);
+    expect(by.slice(0, 2).map((p) => p.center)).toEqual([65, 12]);
+    expect(by[0].share).toBeGreaterThan(by[1].share);
+    expect(peaks.reduce((s, p) => s + p.share, 0)).toBeLessThan(1);
+    expect(shown(c, "worst")).toContain("quartz 12.00");
+    expect(shown(c, "strongest")).not.toContain("quartz 12.00");
+  });
+
+  it("arranges six windows in the room there is, and lets the rows scroll past it", () => {
+    expect(arrange(6, 623, 706)).toEqual({ cols: 2, rows: 3 });
+    expect(arrange(6, 1200, 500)).toEqual({ cols: 3, rows: 2 });
+    expect(arrange(6, 496, 300)).toEqual({ cols: 2, rows: 3 });
+    expect(arrange(2, 1200, 500)).toEqual({ cols: 2, rows: 1 });
+    expect(arrange(0, 1, 1)).toEqual({ cols: 1, rows: 1 });
   });
 });
