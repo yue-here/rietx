@@ -1,6 +1,6 @@
 # WP-2418 — a collapsed split pair is halved again at the next call
 
-Milestone: unscheduled · Status: 🔄 2026-12-28 — every call after a fit keeps its site counts, and a rigid body keeps its pose and freedoms; a magnetic moment that lands on a special position still loses its fit
+Milestone: unscheduled · Status: 🔄 2026-12-30 — every call after a fit and every file it writes keeps its site counts, and a rigid body keeps its pose and freedoms; a magnetic moment that lands on a special position still loses its fit
 Track: What fires, and what stays silent
 Depends on: —
 Priority: P3 2026-12-28 — what is left needs a magnetic atom that a fit lands on a symmetry element, or a full-occupancy body that a fit carries onto its own image
@@ -77,6 +77,9 @@ the end of every call. The split-site test reads the fit's own split
       Returning the result has to say that the overlap is counted twice. That is a new finding, so it needs a ruling
       first.
 
+- [x] The refinement CIF and the GUI's exports to other programs keep the fitted content of such a site (#2716,
+      2026-12-30, `crystallography/one_atom.py`), and an atom renamed in place keeps its count (#2723).
+
 ## Acceptance
 
 A second `run_stage` with nothing freed after a collapse returns the same Rwp.
@@ -86,6 +89,47 @@ A second `run_stage` with nothing freed after a collapse returns the same Rwp.
 - WP-2052, WP-2053, issues #1088 and #2607.
 
 ## Handover log
+
+### 2026-12-30 — the files keep the fitted content, and a rename keeps the count
+
+Ghostshift runner, branch `issue2716-landed-atom`. The issues are #2716, #2723 and #2724, all from Mike's sweep.
+
+A refinement CIF now holds the composition the fit had where a split atom ended on its special position. Before, the
+file of a LaMnO₃ fit said La₂Mn₂O₅. The GUI's exports to TOPAS, FullProf, GSAS-II and GSAS lost the same atoms and
+now keep them. An atom renamed in `ref.structure` between two fits keeps its count. In a series, a limit that a fit
+ended past follows a phase that the `prepare` hook moves.
+
+*Measured* on each issue's own reproducer (Windows, `[dev]`, Python 3.12):
+
+| case | before | now |
+|---|---|---|
+| CIF formula, Z, density (g cm⁻³) | La₂Mn₂O₅, 2, 6.352 | LaMnO₃, 4, 6.569 |
+| CIF read back, scale refitted: Rwp (the fit's is 0.0009) | 0.242 | 0.0009 |
+| refit after an in-place rename: Rwp | 0.238 | 0.0006 |
+| replay of that refit: Rwp | 0.241 | 0.0006 |
+| patterns of four past the limit that say so, a phase inserted first | 1 of 2 | 2 of 2 |
+
+*Settled by Claude* (blind check 2026-12-30, an agent given the evidence and no pick):
+
+- **The CIF states one atom on the position** at the occupancy that keeps the content, under Rule 5 *Convention*
+  (`_not_held` already states a substitution in the special details). Mike proposed this form. The alternative was
+  8 positions with a negative disorder group, which powder programs count from the coordinates and so halve.
+- **An occupancy above 1 is written, with a sentence.** Mike proposed a refusal. A pair truly at 1/2 refines to 0.5003
+  as often as to 0.4997, so a refusal would lose the whole file of about half of the good fits. The writer already
+  writes a refined 1.2. The alternative is the refusal.
+- **A tensor the position forbids is written as its average** over the site group, with both tensors named, as a
+  restated site already gets it (2026-12-26). Mike proposed a refusal here too.
+- **A coordinate the position fixes has no su**, where the file said `0.250(51)`. A distance or an angle to the site has
+  none either, since its fitted su holds that coordinate's. The alternative is to compute the su again without that
+  coordinate, which needs the covariance at the writer.
+- **`Structure.to_cif` and the other python writers still count from the coordinates.** They take a structure, which
+  holds no count, and a new `Refinement` reads the same structure the same way. `SITE_MULTIPLICITY_KEPT` says so. The
+  alternative is a mark on the atom that only writers read.
+- **A count goes to the atom that stands at the site**, whatever its name. The alternative is to refuse the next fit, as
+  a tie to an atom renamed in place is refused. That refusal is for a statement that would be lost, and nothing is here.
+
+*Not done, found on the way*: atoms put in another order in `ref.structure` between two fits. The next fit is right. Its
+replay, and a fit after a return to it, pair the atoms by place: Rwp 0.54 and 0.40 on the toy. The same on `main`.
 
 ### 2026-12-28 — a rigid body keeps its fit
 

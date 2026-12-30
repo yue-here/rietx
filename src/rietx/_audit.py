@@ -5254,7 +5254,8 @@ ROWS: tuple[Row, ...] = (
         response="warning",
         responds=("decide whether the site is one atom on the special position or a split "
                   "pair before quoting a weight fraction, a density or the site's occupancy "
-                  "or anisotropic displacement parameters from a new Refinement or a written CIF"),
+                  "or anisotropic displacement parameters from a new Refinement, and before "
+                  "writing the structure on its own"),
         evidence=("arithmetic: reports the freeze beside it, which keeps the orbit split a "
                   "call started with for every stage and its closing compile, and between "
                   "calls on one Refinement or JointRefinement, and to the next pattern of a "
@@ -5272,7 +5273,11 @@ ROWS: tuple[Row, ...] = (
                   "anisotropic tensor the position forbids to one atom. It is kept as fitted, "
                   "since the pair's two tensors are each other's images, and the one-atom group "
                   "average is given beside it (twins.landed_tensor_note). Restating the site "
-                  "applies that average, with a UserWarning. tests/test_site_multiplicity_kept.py::"
+                  "applies that average, with a UserWarning. A refinement CIF and the GUI's exports "
+                  "state one atom at occ x fitted / fresh multiplicity, above 1 included, which keeps "
+                  "the atoms per cell and chooses no reading: a note in the file or the export gives "
+                  "the refined numbers, and both tensors where the average is written "
+                  "(tests/test_one_atom_files.py, #2716). tests/test_site_multiplicity_kept.py::"
                   "test_an_edit_that_leaves_a_site_keeps_its_count, "
                   "::test_a_series_carries_a_collapsed_pair, ::test_a_joint_fit_keeps_the_split_too, "
                   "::test_a_tensor_the_position_forbids_is_kept_as_fitted, and for a rigid body's "
@@ -5359,7 +5364,8 @@ ROWS: tuple[Row, ...] = (
                   "(symmetry.setting_diagnostics, cif._origin_assumed). The first setting is "
                   "taken. For two origins the message quotes the cell contents each implies, or "
                   "the multiplicities where the contents are the same; for hexagonal against "
-                  "rhombohedral axes it names the two (tests/test_symmetry_orbits.py, "
+                  "rhombohedral axes it names the two. A site whose larger count the run kept "
+                  "is counted as one atom of that content (tests/test_symmetry_orbits.py, "
                   "tests/test_projects_gsas.py, tests/test_cif_bare_two_origin.py). Practice "
                   "differs: gemmi and TOPAS take origin choice 1, GSAS-II 5.8.4 "
                   "(GSASIIspc.py spg2origins, imports/G2phase_CIF.py:729-783) and FullProf 8.20's "

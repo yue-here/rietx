@@ -3569,19 +3569,6 @@ class JointRefinement:
         # staged plan, cumulative like the single-pattern runner: start all
         # fixed, free each stage's globs across every pattern, recompile each
         # pattern (⇒ per-pattern frozen discreteness) and joint-solve.
-        # the shared structure's own findings, asked of it as declared — the
-        # single-pattern path asks them before any stage for that reason
-        # (DIAGNOSTIC_SCOPES: SPECIMEN) — and the plan's literal paths the
-        # model will not free, a plan read decided before any stage too (FIT)
-        opening_diags = (
-            self._drain_twin_findings()
-            + _symmetry_silence_diagnostics(self.mtable.structures[0], mode)
-            + _joint_fixed_literals(plan.stages, self.mtable)
-            + _joint_site_globs(plan.stages, self.mtable))
-        # the anti-bump phases as the run starts, which the stale-pair search
-        # at the answer reads against (the single runner's ``stale_since``)
-        stale_since = _anti_bump_start_phases(self.mtable.structures[0], mode)
-        self.mtable.set_vary(["*"], False)
         # each pattern's orbit split, decided once at the start of the
         # fit and handed to every compile below, the single runner's
         # rule (``Refinement._decide_orbit_split``, WP-2052)
@@ -3590,6 +3577,20 @@ class JointRefinement:
                 self.mtable.structures,
                 self._answer_splits or [{}] * len(self.mtable.structures),
                 strict=True)]
+        # the shared structure's own findings, asked of it as declared — the
+        # single-pattern path asks them before any stage for that reason
+        # (DIAGNOSTIC_SCOPES: SPECIMEN) — and the plan's literal paths the
+        # model will not free, a plan read decided before any stage too (FIT)
+        opening_diags = (
+            self._drain_twin_findings()
+            + _symmetry_silence_diagnostics(self.mtable.structures[0], mode,
+                                            orbit_splits[0])
+            + _joint_fixed_literals(plan.stages, self.mtable)
+            + _joint_site_globs(plan.stages, self.mtable))
+        # the anti-bump phases as the run starts, which the stale-pair search
+        # at the answer reads against (the single runner's ``stale_since``)
+        stale_since = _anti_bump_start_phases(self.mtable.structures[0], mode)
+        self.mtable.set_vary(["*"], False)
         stage_results: list[StageResult] = []
         # (stage name, each pattern's origin rows) per stage, for
         # ORIGIN_FIXED_ON_POLAR_AXIS (``_joint_origin_findings``)

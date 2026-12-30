@@ -4678,7 +4678,8 @@ class Refinement:
             # no fit stands behind these values, and the model is stated as
             # ``evaluate`` states it
             result.diagnostics = (
-                _model_diagnostics(self.structure, self.instrument, self._mode)
+                _model_diagnostics(self.structure, self.instrument, self._mode,
+                                   orbit_split_of(model))
                 + result.diagnostics + standard_width_diagnostics(self.structure))
         return result, model, table, measured, held, {
             "fitted": fit is not None, "fits_step": fits_step,
@@ -10306,7 +10307,8 @@ class Refinement:
             # stage cannot free is decided by the model before any stage
             declined = _declined_path_diagnostics(plan.stages, table, self._ties)
             diagnostics: list[Diagnostic] = (
-                twins + _model_diagnostics(self.structure, self.instrument, mode)
+                twins + _model_diagnostics(self.structure, self.instrument, mode,
+                                           self._orbit_split)
                 + unmoved + declined)
             stage_results: list[StageResult] = []
             self.stage_reports_ = []
@@ -11199,7 +11201,8 @@ class Refinement:
                     # ``fit_end`` to say so — recorded itself ``done``.
                     stream.close()  # we created it from a path/callable
             diagnostics = (self._drain_twin_findings()
-                           + _model_diagnostics(self.structure, self.instrument, mode)
+                           + _model_diagnostics(self.structure, self.instrument, mode,
+                                                self._orbit_split)
                            + order + _guard_diagnostics(guard))
             diagnostics.extend(_covariance_diagnostics(stage.name, outcome,
                                                        answer=True))
@@ -16533,13 +16536,14 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
 
 
 def _model_diagnostics(structure: Structure, instrument: Instrument,
-                       mode: Mode) -> list[Diagnostic]:
+                       mode: Mode, split: list | None = None) -> list[Diagnostic]:
     """What a result says of the model it was given, whichever way it ran.
 
     Facts of the structure and the instrument alone, so a fit, one stage and a
-    history step drawn again (:func:`_replay_parts`) all state them.
+    history step drawn again (:func:`_replay_parts`) all state them.  ``split``
+    is the orbit split the run counted each site by.
     """
-    return (_symmetry_silence_diagnostics(structure, mode)
+    return (_symmetry_silence_diagnostics(structure, mode, split)
             + _dispersion_diagnostics(structure, instrument)
             + _resonant_absorber_diagnostics(structure, instrument)
             + _species_fallback_diagnostics(structure, instrument)
@@ -17104,7 +17108,8 @@ def _pawley_off_data_diagnostics(model: CompiledModel,
 
 
 def _symmetry_silence_diagnostics(structure: Structure,
-                                  mode: str = "rietveld") -> list[Diagnostic]:
+                                  mode: str = "rietveld",
+                                  split: list | None = None) -> list[Diagnostic]:
     """The two ways a structure's symmetry can be wrong without saying so.
 
     Both are about *how many atoms a site puts in the cell* — the number that
@@ -17130,7 +17135,13 @@ def _symmetry_silence_diagnostics(structure: Structure,
     placeholder and a composition is a fiction (``C8`` from the dummy carbon).
     The setting still matters there and is still reported: ``:H`` against
     ``:R`` changes the operators themselves, not only the origin.
+
+    ``split`` is the orbit split the run counts by.  A site it gives more images
+    than its coordinates do was not expanded on its position, which
+    ``SITE_MULTIPLICITY_KEPT`` reports, and a composition counts it at the
+    occupancy that keeps the fitted content (#2716).
     """
+    from .crystallography.one_atom import as_one_atom, images_of_split
     from .crystallography.symmetry import (
         resolve_group,
         setting_diagnostics,
@@ -17139,6 +17150,8 @@ def _symmetry_silence_diagnostics(structure: Structure,
     )
 
     out: list[Diagnostic] = []
+    stated, landed = as_one_atom(
+        structure, {} if split is None else images_of_split(structure, split))
     for i, phase in enumerate(structure.phases):
         sg = resolve_group(phase.space_group, phase.symmetry_operations)
         structural = mode == "rietveld" and not is_scaffold_phase(phase)
@@ -17146,7 +17159,8 @@ def _symmetry_silence_diagnostics(structure: Structure,
             out.extend(snap_diagnostics(
                 sg,
                 [(a.label, (a.x.value, a.y.value, a.z.value)) for a in phase.atoms],
-                source=f"phase {phase.name!r}", prefix=f"phases.{i}"))
+                source=f"phase {phase.name!r}", prefix=f"phases.{i}",
+                kept={s.atom_index for s in landed if s.phase_index == i}))
 
         # **A label is not a symbol.**  The setting-assumed warning asks which
         # of a *symbol's* tabulated settings gemmi picked; a phase carrying its
@@ -17167,7 +17181,7 @@ def _symmetry_silence_diagnostics(structure: Structure,
                         for n in ("a", "b", "c", "alpha", "beta", "gamma"))
                   if structural else None),
             sites=([(a.species, a.x.value, a.y.value, a.z.value, a.occ.value)
-                    for a in phase.atoms] if structural else None)))
+                    for a in stated.phases[i].atoms] if structural else None)))
     return out
 
 
@@ -20083,7 +20097,7 @@ def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData, *,
                 if (at := sites.positions.get(site)) is not None:
                     atom.x.value, atom.y.value, atom.z.value = map(float, at)
         again = [d for d in (
-            _model_diagnostics(stated, instrument, state.mode)
+            _model_diagnostics(stated, instrument, state.mode, sites.split)
             + _answer_diagnostics(model, table, structure, [*earlier, record],
                                   origins=[(record.name, model.origin)],
                                   since=_anti_bump_start_phases(

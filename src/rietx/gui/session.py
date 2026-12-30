@@ -83,7 +83,7 @@ from ..refine import (
     mode_fixed_column,
 )
 from ..report.apply import api_call, describe_action, refusal, stage_for
-from ..schemas.common import EDIT_CANDIDATE, phase_modes
+from ..schemas.common import EDIT_CANDIDATE, Diagnostic, phase_modes
 from ..schemas.instrument import Instrument
 from ..schemas.migrate import AtomNumbering, respelled
 from ..schemas.plan import PlanSpec, StageSpec
@@ -7560,7 +7560,9 @@ def _write_foreign(kind: str, project: Project, target: Path,
     whole input with the fit's free set and ties (``free=``) and the data
     cropped to the project's limits, FullProf the zero shift its measured
     convention carries (``write_zero_shift``), GSAS-II and GSAS a phase file
-    with the instrument file beside it.
+    with the instrument file beside it.  A site the fit left on a special
+    position keeps its fitted content as one atom there, and ``notes`` says so,
+    since each of these programs counts a site from its coordinates (#2716).
 
     Both files are written into a temporary folder beside the target and moved
     into place together, so a refusal from the second writer leaves neither
@@ -7568,6 +7570,12 @@ def _write_foreign(kind: str, project: Project, target: Path,
     """
     import tempfile
 
+    from ..crystallography.one_atom import (
+        as_one_atom,
+        images_of_split,
+        rows_as_one_atom,
+        said,
+    )
     from ..io.instrument_profile import write_gsas2_instprm, write_gsas_prm
     from ..io.projects import (
         write_fullprof_pcr,
@@ -7575,8 +7583,17 @@ def _write_foreign(kind: str, project: Project, target: Path,
         write_gsas_exp,
         write_topas_inp,
     )
+    from ..io.projects.export_loss import record
 
     ref = project.refinement
+    structure, landed = as_one_atom(
+        ref.structure, images_of_split(ref.structure, ref._split_now()))
+    for site in landed:
+        notes.append(Diagnostic(level="warning", code="SITE_MULTIPLICITY_KEPT",
+                                where=[site.path], message=said(site, "The file")))
+        record(site.path, "Split atom on a special position",
+               f"as one atom at occupancy {site.occupancy:.6g}")
+    free = rows_as_one_atom(ref.parameters(), structure, landed) if landed else ref
     with tempfile.TemporaryDirectory(prefix=".rietx-export-",
                                      dir=target.parent) as tmp:
         main = Path(tmp) / target.name
@@ -7586,19 +7603,19 @@ def _write_foreign(kind: str, project: Project, target: Path,
             limits = project.doc.two_theta_limits
             if limits is not None:
                 data = data.crop(*limits)
-            write_topas_inp(ref.structure, main, free=ref, scale="topas",
+            write_topas_inp(structure, main, free=free, scale="topas",
                             instrument=ref.instrument, pattern=data,
                             diagnostics=notes, strict=False)
         elif kind == "fullprof":
-            write_fullprof_pcr(ref.structure, main, instrument=ref.instrument,
+            write_fullprof_pcr(structure, main, instrument=ref.instrument,
                                write_zero_shift=True, diagnostics=notes,
                                strict=False)
         elif kind == "gsas2":
-            write_gsas2_phase_cif(ref.structure, main, diagnostics=notes)
+            write_gsas2_phase_cif(structure, main, diagnostics=notes)
             write_gsas2_instprm(ref.instrument, second, diagnostics=notes,
                                 strict=False)
         else:
-            write_gsas_exp(ref.structure, main, title=_gsas_title(target),
+            write_gsas_exp(structure, main, title=_gsas_title(target),
                            diagnostics=notes)
             write_gsas_prm(ref.instrument, second, diagnostics=notes,
                            strict=False)
