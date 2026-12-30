@@ -116,6 +116,8 @@ documents opens on its old contact or is named.
     in its old place, and it opened on the old contact with no message. A restraint now keeps the old code only where its target or
     distance limit is unchanged too; otherwise it is named. A change of `sigma` or `weight` keeps the code. A plane has no
     target, so one typed again with the same atoms and numbers still reads as the old one.
+  - *An atom set exactly on a position* that an earlier step had it beside keeps both readings when its restraint list is edited later.
+    The reader had looked only at the step itself, and read the number in the short list with no message.
   - *Next:* review.
 - **2026-12-30** — built. A restraint now keeps its contact when an atom lands on a special position, since it names the
   copy by the code the geometry table prints. The issue's script holds Mn-O1 at 2.122 Å with Rwp 0.0009 on both fits (`main`: 3.898 Å

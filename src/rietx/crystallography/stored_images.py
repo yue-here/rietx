@@ -26,9 +26,9 @@ readings:
   codes too.  One typed again with the same length or angle is the same text
   as the old one and reads as it, and so does a plane, which has neither.
   Two parents that differ leave both codes.
-* **no step before has the atom on a longer list, and it sits exactly on the
-  position**: no fit put it there, since a fit stops beside a position and
-  stores where it stopped.  Its own list.
+* **no step before has the atom on a longer list or beside the position, and it
+  sits exactly on it**: no fit put it there, since a fit stops beside a position
+  and stores where it stopped.  Its own list.
 * **otherwise** the file cannot say.  Both codes are kept, joined
   (:func:`rietx._symcode.either`), the first from the longer list, and the
   reader names the restraint.
@@ -205,8 +205,11 @@ def settle(steps: Sequence[Any]) -> None:
                     out.setdefault((k, field, entry), []).append(code)
         return out
 
-    def lists_before(item, ip: int, label: str) -> list[tuple[int, ...]]:
-        """The atom's list in every step this one came from."""
+    def lists_before(item, ip: int, label: str,
+                     every: tuple[int, ...]) -> list[tuple[int, ...]]:
+        """The atom's list in every step this one came from, and the group's,
+        ``every``, where one had it beside the position: a fit may have put it
+        there before the history began."""
         out, seen, ask = [], set(), [(item, ip, label)]
         while ask:
             at, i, name = ask.pop()
@@ -216,7 +219,8 @@ def settle(steps: Sequence[Any]) -> None:
                     continue
                 seen.add((step.id, io, was))
                 old = step.state.structure.phases[io]
-                out.append(_split(old, was)[0])
+                own, exact = _split(old, was)
+                out.extend([own] if exact else [own, every])
                 ask.append((step, io, was))
         return out
 
@@ -245,7 +249,7 @@ def settle(steps: Sequence[Any]) -> None:
                     codes[field, entry] = (
                         _symcode.either(carried[k, field, entry])
                         if (k, field, entry) in carried else
-                        _said(op, shift, [own, *lists_before(item, ip, label),
+                        _said(op, shift, [own, *lists_before(item, ip, label, every),
                                           *([] if exact else [every])]))
                 if codes:
                     phase.restraints[k] = restraint_with_images(r, codes)

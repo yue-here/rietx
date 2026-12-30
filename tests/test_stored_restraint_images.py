@@ -161,9 +161,9 @@ def test_a_number_with_two_readings_is_named_and_kept():
     assert len(structure_as_it_ran(tree.nodes["n0005"].state.structure).phases[0].restraints) == 8
 
 
-def _log_of(tmp_path, lists, *, landed_from=1, parents=None, shift=(0, 0, 0)):
-    """A log of an old release: Mn-O1 bonds numbered ``lists[n]`` at step n, O1 beside the axis, then landed beside it.
-    An entry is a number, or a mapping of the row's fields that differ from the fixture's."""
+def _log_of(tmp_path, lists, *, landed_from=1, exact_from=None, parents=None, shift=(0, 0, 0)):
+    """A log of an old release: Mn-O1 bonds numbered ``lists[n]`` at step n, O1 beside the axis, then landed beside it,
+    and set exactly on it from step ``exact_from``.  An entry is a number, or a mapping of the row's fields that differ from the fixture's."""
     first = json.loads((FIXTURE / "history.jsonl").read_text(encoding="utf-8").splitlines()[0])
     lines = [first]
     for n, numbers in enumerate(lists):
@@ -173,7 +173,7 @@ def _log_of(tmp_path, lists, *, landed_from=1, parents=None, shift=(0, 0, 0)):
         if n:
             node["action"] = STORED["n0004"]["action"]
         phase = node["state"]["structure"]["phases"][0]
-        dx = 0.012 if n < landed_from else 3.7e-5
+        dx = 0.012 if n < landed_from else 3.7e-5 if exact_from is None or n < exact_from else 0.0
         phase["atoms"][2]["x"]["value"], phase["atoms"][2]["z"]["value"] = dx, 0.25 + dx
         row = phase["restraints"][0]
         phase["restraints"] = [{**row, "translation": list(shift), **(op if isinstance(op, dict) else {"op_index": op})}
@@ -211,6 +211,20 @@ def test_a_bond_typed_again_after_the_landing_is_not_the_old_one(tmp_path):
     xyz = _xyz(tree.nodes["n0002"].state.structure)
     assert [_measure([xyz["Mn"], _place(xyz["O1"], c)]) for c in ("2_555", "3_555")] == pytest.approx(
         [2.123, 4.632], abs=1e-3)
+
+
+@pytest.mark.parametrize("after", [
+    [{"op_index": 1, "target": 2.1}, 3],     # its target changed
+    [1],                                     # the other bond removed
+    [3, 1],                                  # the two in another order
+])
+def test_an_atom_set_onto_the_axis_keeps_what_an_earlier_step_left_open(tmp_path, after):
+    """The log starts with O1 beside the axis, where a fit may have put it, so its numbers have two readings.  Setting it
+    exactly on the axis settles nothing, and neither does an edit of the list after that."""
+    read, notes = _log_of(tmp_path, [[1, 3], [1, 3], after], landed_from=0, exact_from=1)
+    both = {1: "2_555|3_555", 3: "4_555|7_555"}
+    assert read == [[both[1], both[3]]] * 2 + [[both[r["op_index"] if isinstance(r, dict) else r] for r in after]]
+    assert len(notes) == len(after)
 
 
 #: What each field of a restraint that takes an image says of it.  A field here says which contact was meant, beside the
