@@ -12,6 +12,8 @@ Nothing here knows HTTP or commits a step.  The session does both.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from ..model.profiles.caglioti import microstrain_from_strain_coefficient
 from ..schemas.instrument import Instrument
 from ..schemas.structure import (
@@ -140,32 +142,48 @@ def under(path: str, i: int, fields) -> bool:
 
 def drop_restraints(structure: Structure, i: int, fields) -> list[str]:
     """Take out, in place, each restraint on a parameter these ``fields`` of
-    phase ``i`` held, and return a name for each.
+    phase ``i`` held, and return a name for each."""
+    return renumber_restraints(
+        structure, lambda path: None if under(path, i, fields) else path)
+
+
+def renumber_restraints(structure: Structure,
+                        renumber: Callable[[str], str | None]) -> list[str]:
+    """Read every restraint's paths through ``renumber``, in place, and return
+    each path it answered ``None`` for, whose restraint is taken out.
 
     ``Refinement.edit`` drops a tie whose parameter an edit removed, and a
-    restraint whose atom it removed.  It leaves a restraint on any other path,
-    and the next fit then raises.
+    restraint whose atom it removed.  It leaves a restraint on any other path
+    as it was.  One on a parameter that has gone makes the next fit raise, and
+    one on a renumbered list entry (``instrument.extra_components.1``) would
+    pull its neighbour.
     """
     dropped: list[str] = []
 
-    def kept(rows: list) -> list:
+    def read(rows: list) -> list:
         out = []
         for r in rows:
             paths = ([r.path] if isinstance(r, ValueRestraint)
                      else list(r.paths.values()) if isinstance(r, ExpressionRestraint)
                      else [path for path, _ in r.terms] if isinstance(r, LinearRestraint)
                      else [])
-            gone = [p for p in paths if under(p, i, fields)]
+            now = {path: renumber(path) for path in paths}
+            gone = [path for path in paths if now[path] is None]
             dropped.extend(gone)
-            if not gone:
-                out.append(r)
+            if gone:
+                continue
+            if any(new != path for path, new in now.items()):
+                r = r.model_copy(update=(
+                    {"path": now[r.path]} if isinstance(r, ValueRestraint)
+                    else {"paths": {n: now[q] for n, q in r.paths.items()}}
+                    if isinstance(r, ExpressionRestraint)
+                    else {"terms": [(now[q], c) for q, c in r.terms]}))
+            out.append(r)
         return out
 
-    for phase in structure.phases:
-        rows = kept(phase.restraints)
-        if len(rows) != len(phase.restraints):
-            phase.restraints = rows
-    rows = kept(structure.restraints)
-    if len(rows) != len(structure.restraints):
-        structure.restraints = rows
+    for holder in (*structure.phases, structure):
+        rows = read(holder.restraints)
+        if len(rows) != len(holder.restraints) or any(
+                new is not old for new, old in zip(rows, holder.restraints)):
+            holder.restraints = rows
     return dropped
