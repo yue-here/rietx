@@ -393,7 +393,7 @@ A partner counts when it indexes at least as many observed lines with a mean dis
 | `AmbiguityPartner.transformation` | the integer matrix from this candidate's basis to the partner's |
 | `AmbiguityPartner.index` | \|det\| of that matrix, 2 to 4 |
 | `AmbiguityPartner.discriminating_reflections` | up to six hkl of the partner, nearest the measured range first, that this cell does not predict |
-| `AmbiguityPartner.discriminating_two_theta` | where a line would appear if the partner is right, ° 2θ |
+| `AmbiguityPartner.discriminating_two_theta` | where each would appear, ° 2θ |
 
 A partner that survived has no missing extra line inside the measured range, so its discriminating reflections lie outside it, up to 1.5 times the top of the range or below its bottom.
 They say where to measure again.
