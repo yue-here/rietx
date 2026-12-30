@@ -1349,6 +1349,30 @@ def test_a_macro_with_arguments_that_holds_a_law_gives_no_number(
     assert [c for c, _ in bank.refused] == ["pv_fwhm / pv_lor"]
 
 
+@pytest.mark.parametrize("macro, stated, width", [
+    ("M(v) { v }", "", "3 M"), ("Xo(v) { 2 v }", "", "Xo / 10000"),
+    ("ang(v) { 2 v }", "    str_hkl_angle ang 1 0 0\n", "3 + 2 Cos(ang)^2"),
+    ("q(v) { 2 v }", "    exp_conv_const q = 2 D_spacing;\n", "q"),
+])
+def test_a_macro_with_arguments_hides_no_reflections_name(tmp_path, macro, stated, width):
+    """It is called with a parenthesis, and the name alone is what it was."""
+    _, bank = _bank(tmp_path, head=f"macro {macro}\nprm w = {width};: 4.5\n" + _HEAD,
+                    phase=_PHASE + stated + _LAW_SHAPE.format(width="w"))
+    assert "pv_fwhm / pv_lor" in dict(bank.refused)
+    _, bank = _bank(tmp_path, head=f"macro {macro}\n" + _HEAD, phase=_PHASE + stated
+                    + _SHAPE.replace("@, 50", f"@, = {width};: 50"))
+    assert "TOF_PV" in dict(bank.refused)
+
+
+def test_a_datasets_range_takes_no_phases_local(tmp_path):
+    """`k` in the dataset's head is the file's `prm`, edited in another dataset."""
+    bank = read_topas_inp(_inp(
+        tmp_path, "prm k 3\n" + _HEAD.replace("start_X 5000", "start_X = 1000 k;")
+        + _PHASE + "    local k 3\n" + _LAW_SHAPE.format(width="3 D_spacing")
+        + _HEAD + "  existing_prm k *= 2;\n" + _PHASE + _SHAPE)).tof_banks[0]
+    assert bank.start_x == 6000.0
+
+
 def test_a_macro_named_like_a_reflections_variable_is_its_text(tmp_path):
     _, plain = _bank(tmp_path, phase=_PHASE + _LAW_SHAPE.format(width="15"))
     _, bank = _bank(tmp_path, head="macro M { 5 }\nprm w = 3 M;: 15\n" + _HEAD,

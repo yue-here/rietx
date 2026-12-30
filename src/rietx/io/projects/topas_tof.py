@@ -1065,19 +1065,22 @@ def _reflection_names(text: str, bodies: dict, unsettled: set) -> tuple[dict, se
                             statement=f"macro {n}(…)" if args else
                             f"macro {n} {{ {body.strip()} }}")
             for n, (body, args) in bodies.items()
-            if body.strip() and not re.search(r"[;{}]", body)}
+            if body.strip() and not re.search(r"[;{}]", body)
+            # called with a parenthesis, so the bare name is what it was
+            and not (args and n in out.keys() | _topas._PER_REFLECTION)}
     return out, {n for n in out.keys() & bodies.keys() if n in unsettled
                  or bodies[n][1] or not bodies[n][0].strip().isidentifier()}
 
 
 def _tables(text, span, in_file, unplaced=None, said=None, edited=None,
-            named=({}, set())) -> tuple:
+            named=({}, set()), own=None) -> tuple:
     """What the names of ``text``, one dataset or what one of its phases sees of
     it (:func:`_as_seen_by`), stand for: ``(names, symbols, reads, own reads)``.
     ``names`` holds the equation of a name that changes by reflection, for a law;
     ``symbols`` no value for one, for a macro's argument.  ``span`` is the
-    dataset before its macros, ``in_file`` the file's own declarations and
-    ``named`` its :func:`_reflection_names`."""
+    dataset before its macros, ``in_file`` the file's own declarations,
+    ``named`` its :func:`_reflection_names` and ``own`` the `local`s its
+    equations see, where those are not all of ``text``'s."""
     file_reads, file_laws, file_symbols = in_file
     named, opaque = named
     span_reads, span_laws, span_symbols = _topas._declarations(
@@ -1087,7 +1090,8 @@ def _tables(text, span, in_file, unplaced=None, said=None, edited=None,
     # it stands, and of what is computed from it. A `local` declared here is
     # this dataset's own (§ 2.7), whatever another edits.
     here = Counter(name for name, *_ in _topas._edits(span))
-    afar = {n for n, count in (edited or {}).items() if count > here[n]} - _locals(text)
+    afar = {n for n, count in (edited or {}).items() if count > here[n]}
+    afar -= _locals(text) if own is None else own
     for n in [n for n, r in span_reads.items() if afar & {n, *r.refs}
               and n in file_reads and n not in file_symbols.several]:
         del span_reads[n]
@@ -1160,8 +1164,9 @@ def _read_bank(k, constructs, span, bodies, in_file,
     phases = [i for i, o in enumerate(blocks, 1) if o["kw"] == "str"]
     whole = _with_macros(bank, span, bodies)
     named = _reflection_names(whole, bodies, unsettled)
-    names, symbols, reads, span_reads = _tables(whole, span, in_file, unplaced,
-                                                said, edited, named)
+    names, symbols, reads, span_reads = _tables(
+        whole, span, in_file, unplaced, said, edited, named,
+        _locals(_with_macros(TopasTOFBank(dataset=k), head, bodies)))
     masked = _topas._masked(whole)
     for kw in _UNCARRIED_SHAPE + _UNCARRIED_MODEL:
         if re.search(rf"\b{kw}\b", masked):
