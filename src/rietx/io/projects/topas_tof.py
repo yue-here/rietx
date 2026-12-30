@@ -568,7 +568,8 @@ def _pair(c: str, v: str, symbols) -> "_topas._Read | None":
     tail = f"{c} {v}"
     read = _topas._read_tail(tail, symbols)
     if (eq := _topas._TAIL_EQUATION.match(tail)) and "" in _topas._over_reflections(
-            {**{n: r.expr for n, r in symbols.unresolved.items()}, "": eq["expr"]}):
+            {**{n: "" for n, _ in symbols.macros}, "": eq["expr"],
+             **{n: r.expr or "" for n, r in symbols.unresolved.items()}}):
         read = replace(read, value=None, expr=eq["expr"].strip(),
                        statement=f"= {eq['expr'].strip()};")
     return read
@@ -1101,6 +1102,8 @@ def _tables(text, span, in_file, unplaced=None, said=None, edited=None,
     exprs = {n: r.expr for n, r in {**named, **file_laws, **file_reads,
                                     **span_laws, **span_reads}.items() if r.expr}
     over = _topas._over_reflections(exprs)
+    # a macro called `M` is not TOPAS's `M`, and has no value here
+    constant = named.keys() & _topas._PER_REFLECTION - over
 
     def table():
         """Every parameter this dataset sees, its own declaration first."""
@@ -1111,6 +1114,7 @@ def _tables(text, span, in_file, unplaced=None, said=None, edited=None,
                 n: r for n, r in {**named, **file_laws, **span_laws}.items()
                 if n not in reads and (n in over or n not in named)})
         out.said = said if said is not None else out.said
+        out.macros = {(n, 0): named[n].expr for n in constant}
         return out
 
     names, symbols = table(), table()
@@ -1121,15 +1125,14 @@ def _tables(text, span, in_file, unplaced=None, said=None, edited=None,
     for n in over:
         names[n] = exprs[n]
         if symbols.pop(n, None) is not None:    # a macro's argument is one number
-            symbols.unresolved[n] = replace(reads[n], value=None,
+            symbols.unresolved[n] = replace(reads[n], value=None, expr=exprs[n],
                                             statement=f"= {exprs[n]};")
         own = span_symbols if n in span_reads or n in span_laws else file_symbols
         names.doubts.pop(n, None)
         if n in own.several | own.edited and n in own.doubts:
             names.doubts[n] = own.doubts[n]
     names.update(dict.fromkeys(opaque & over - reads.keys()))
-    # a macro called `M` is not TOPAS's `M`, and has no value here
-    names.update(dict.fromkeys(named.keys() & _topas._PER_REFLECTION - over))
+    names.update(dict.fromkeys(constant))
     # A declaration whose equation reaches `D_spacing` has no value until a
     # reflection gives it one, so the reader's symbol table leaves it out; the
     # equation itself is what a law here evaluates.

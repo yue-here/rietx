@@ -1120,6 +1120,21 @@ def test_a_macro_argument_that_is_a_law_is_refused(tmp_path, edit, written):
     assert "The 0 after an equation" not in why or written == ": 0"
 
 
+@pytest.mark.parametrize("one", ["local q 3", "local q = 2 k; local k 1"])
+@pytest.mark.parametrize("between", ["", _HEAD])
+@pytest.mark.parametrize("order", [1, -1])
+def test_a_macro_argument_over_a_local_that_is_a_law_here_is_refused(
+        tmp_path, one, between, order):
+    """The name is a number in the other phase or dataset, and a law in this one."""
+    width = _SHAPE.replace("@, 50", "@, = 10 q;: 45")
+    texts = [_PHASE + f"    {q}\n" + width for q in (one, "local q = 3 D_spacing;")[::order]]
+    banks = read_topas_inp(_inp(tmp_path, _HEAD + between.join(texts))).tof_banks
+    bank = banks[1 if between and order == 1 else 0]
+    assert "it takes D_spacing, which changes" in dict(bank.refused)["TOF_PV"]
+    if between:
+        assert banks[0 if order == 1 else 1].refused == []
+
+
 def test_the_rewrite_a_refused_tof_pv_offers_reads_as_that_law(tmp_path):
     _, bank = _bank(tmp_path, phase=_PHASE + _SHAPE.replace("@, 50", "@, = 30 D_spacing;: 45"))
     offered = re.search(r"without the macro is `([^`]*)`", dict(bank.refused)["TOF_PV"])[1]
@@ -1339,6 +1354,11 @@ def test_a_macro_named_like_a_reflections_variable_is_its_text(tmp_path):
     _, bank = _bank(tmp_path, head="macro M { 5 }\nprm w = 3 M;: 15\n" + _HEAD,
                     phase=_PHASE + _LAW_SHAPE.format(width="w"))
     assert bank.refused == [] and bank.profile["sig0"].value == plain.profile["sig0"].value
+    _, plain = _bank(tmp_path)
+    _, bank = _bank(tmp_path, head="macro M { 2 }\n" + _HEAD,
+                    phase=_PHASE + _SHAPE.replace("@, 50", "@, = 25 M;: 50"))
+    assert bank.refused == []
+    assert bank.profile["sig1"].value == plain.profile["sig1"].value
     # with no number to read, the reason is not that it changes by reflection
     for text, width in (("prm w = 3 M;\n", "w"), ("", "3 M")):
         _, bank = _bank(tmp_path, head="macro M { 5 }\n" + text + _HEAD,
