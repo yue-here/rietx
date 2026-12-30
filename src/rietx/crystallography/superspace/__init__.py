@@ -40,7 +40,7 @@ from .magnetic import (
 from .operators import (
     IDENTITY,
     IDENTITY_PRIME,
-    ModulationVector,
+    ModulationLine,
     Section,
     SuperspaceGroup,
     SuperspaceOperator,
@@ -57,7 +57,7 @@ __all__ = [
     "N_MAGNETIC_SUPERSPACE_TYPES_D1",
     "N_BRAVAIS_CLASSES_D1",
     "N_SUPERSPACE_GROUPS_D1",
-    "ModulationVector",
+    "ModulationLine",
     "Section",
     "SuperspaceGroup",
     "SuperspaceOperator",
