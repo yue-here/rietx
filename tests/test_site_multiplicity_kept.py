@@ -197,6 +197,19 @@ def test_an_atom_that_lands_leaves_its_anti_bump_rows_readable(truth, call):
         assert "RESTRAINT_PAIRS_STALE" not in codes
 
 
+def test_a_limit_beside_the_position_does_not_stop_the_closing_search(truth):
+    """The search measures the atom on the mirror, past a limit that lies between them."""
+    from rietx.model.restraints import anti_bump_restraints
+
+    place = rx.Stage("place", ["phases.*.scale", "phases.*.atoms.O1.dof.*"])
+    phase = _toy(0.262, occ=0.5, free=None)
+    phase.atoms[2].y.min = 0.25001
+    phase.restraints = anti_bump_restraints(phase, {("Mn", "O"): 1.7}, margin=1.0)
+    ref = rx.Refinement(rx.Structure(phases=[phase]), _instrument(), history=False)
+    res = ref.fit(truth, plan=rx.RefinementPlan(stages=[place]), telemetry=False)
+    assert "SITE_MULTIPLICITY_KEPT" in {d.code for d in res.diagnostics}
+
+
 @pytest.mark.parametrize("call", ["fit", "run_stage", "joint"])
 def test_a_body_whose_atom_lands_still_gets_its_contacts_warning(call):
     """The rows inside a turned body are counted in the fit's own images too."""
@@ -276,7 +289,7 @@ def test_rows_rebuilt_as_the_stale_finding_says_hold_the_contacts_they_were_buil
     ref = rx.Refinement(rx.Structure(phases=[start]), _instrument(), history=False)
     [stale] = [d for d in ref.fit(data, plan=plan, telemetry=False).diagnostics
                if d.code == "RESTRAINT_PAIRS_STALE"]
-    assert stale.suggestion.startswith("first settle O1 as SITE_MULTIPLICITY_KEPT says")
+    assert "but settle O1 first as SITE_MULTIPLICITY_KEPT says" in stale.suggestion
 
     ref.set_values({"phases.0.atoms.O1.occ": 1.0})
     at = ref.structure.phases[0]

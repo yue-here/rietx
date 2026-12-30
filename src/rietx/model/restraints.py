@@ -1545,14 +1545,17 @@ def _on_landed_positions(phase, sites):
     landed = landed_atoms(phase, sites)
     if not landed:
         return phase
-    phase = phase.model_copy(deep=True)
     sg = resolve_group(phase.space_group, phase.symmetry_operations)
+    atoms = list(phase.atoms)
     for j in landed:
         x = _atom_xyz(phase, j)
         at = np.asarray(site_orbit(sg, x).position)
-        for name, v in zip(_XYZ, x + (at - x + 0.5) % 1.0 - 0.5, strict=True):
-            getattr(phase.atoms[j], name).value = float(v)
-    return phase
+        # ``model_copy`` checks no limit, and one can lie between the atom and
+        # the position
+        atoms[j] = atoms[j].model_copy(update={
+            name: getattr(atoms[j], name).model_copy(update={"value": float(v)})
+            for name, v in zip(_XYZ, x + (at - x + 0.5) % 1.0 - 0.5, strict=True)})
+    return phase.model_copy(update={"atoms": atoms})
 
 
 def anti_bump_contact_keys(phase, *, sites=None) -> frozenset:
