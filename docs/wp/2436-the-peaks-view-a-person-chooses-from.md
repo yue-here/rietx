@@ -121,7 +121,16 @@ None outside the project.
   - At 1400 px a long phase name is cut in a window's title, and hovering shows the whole of it.
   - The zoom is lost when the person opens another graph tab.
 
-  *Measured* (Windows, Python 3.12, `[dev]` with playwright). MEASURED
+  *Measured* (Windows, Python 3.12, `[dev]` with playwright).
+  - vitest: 1510 passed. svelte-check: no errors.
+  - Fast suite: 29 799 passed, 642 skipped, 30 xfailed, 1 failed. All 42 browser files ran in it: 537 passed,
+    10 skipped for want of Firefox, and the one failure.
+  - The failure is not this branch's.
+    `test_gui_series_browser.py::test_the_strip_moves_the_selection_and_opens_every_number` asserts that the
+    page opens on Refinement. Since WP-2430 a project that holds a series opens on Series, so the test passes
+    only when it reads the page before that switch. A 3 s pause before the assertion fails it every time.
+    It is left as it was, and reported.
+  - The 18 added tests take 183 s in total, all of them in a browser.
 
   Next: nothing in this WP. A visual answer from the maintainer is a small change to `peakstrip.ts:misfit`
   or to `PeakStrip.svelte`'s layout constants.
