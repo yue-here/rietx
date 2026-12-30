@@ -365,7 +365,7 @@ threads. One thread alone would allow 0.5. No golden moved, so none was re-pinne
 doublet, and a pattern with no band takes the full factor. The reach is held against the matrix itself on
 100 random sets of windows.
 
-*Review.* `/code-review high --fix` found nothing to change. *Reader output*: unchanged.
+*PR*: #2739, a draft until release 1.15.0 (#2727) lands. *Review.* `/code-review high --fix` found nothing to change. *Reader output*: unchanged.
 
 *Generality* (the judge's verdict, summarised). `_PARTITION_BAND` holds as an invariant. It asked for "beyond
 rounding" in the row, for the routing case to be named as such, and for the threads' part in the choice. All
