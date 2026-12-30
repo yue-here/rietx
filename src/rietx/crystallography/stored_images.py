@@ -30,6 +30,7 @@ readings:
 
 from __future__ import annotations
 
+import functools
 from collections.abc import Sequence
 from typing import Any
 
@@ -59,8 +60,14 @@ def _split(phase: Phase, group, label: str) -> tuple[tuple[int, ...], bool]:
     """The operations giving atom ``label`` its separate images, by their place
     in the group's list, and whether it sits exactly where it was read to sit."""
     atom = next(a for a in phase.atoms if a.label == label)
-    orbit = site_orbit(group, np.array(
-        [atom.x.value, atom.y.value, atom.z.value], dtype=np.float64))
+    return _split_at(group, atom.x.value, atom.y.value, atom.z.value)
+
+
+@functools.lru_cache(maxsize=4096)
+def _split_at(group, x: float, y: float, z: float) -> tuple[tuple[int, ...], bool]:
+    """:func:`_split` by what it depends on.  A history asks it of the same few
+    sites for every restraint of every step."""
+    orbit = site_orbit(group, np.array([x, y, z], dtype=np.float64))
     return tuple(int(m) for m in orbit.ops), orbit.shift == 0.0
 
 

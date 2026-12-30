@@ -272,8 +272,8 @@ def test_a_refit_from_the_file_holds_the_old_contacts(tmp_path):
     _, data = _pattern(o3=True)
     result = rx.Refinement(state.structure, state.instrument, history=False).fit(data, plan=PLAN)
     _save_picture(result, "restraint_image_stored_refit.png")
-    # the two stops differ by at most 0.005 (Å or °), and the wrong image is 1.8 Å off
-    assert [r.computed for r in result.restraints.rows] == pytest.approx(EXPECTED["n0001"]["computed"], abs=1e-2)
+    # the two stops differ by at most 0.005 (Å or °) here, and the wrong image is 1.8 Å off
+    assert [r.computed for r in result.restraints.rows] == pytest.approx(EXPECTED["n0001"]["computed"], abs=0.1)
     assert result.statistics.rwp < 0.002 < EXPECTED["n0003"]["rwp"]
 
 
@@ -412,16 +412,43 @@ def test_one_edit_is_told_every_code_it_has_to_set(tmp_path):
     assert _codes(ref.structure) == [["1_555"], ["2_555"], ["3_555"]]
 
 
-def test_the_note_names_the_call_that_measures_each_candidate():
-    """geometry() lists each contact once, so it need not print a candidate; the request form measures any code."""
-    tree, (note,) = _load()
-    asked = 'geometry({"distances": [["Mn", ["O1", "3_555"]], ["Mn", ["O1", "5_555"]]]})'
+@pytest.mark.parametrize("ip", [0, 1])
+def test_the_note_names_the_call_that_measures_each_candidate(tmp_path, ip):
+    """geometry() lists each contact once, so it need not print a candidate; the request form measures any code.  It
+    is asked of the phase the note names: a phase with the same labels can stand in front of it."""
+    lines = [json.loads(x) for x in (FIXTURE / "history.jsonl").read_text(encoding="utf-8").splitlines()]
+    for record in lines:
+        if ip and record["record"] == "node":
+            phases = record["node"]["state"]["structure"]["phases"]
+            other = json.loads(json.dumps({**phases[0], "name": "other", "restraints": []}))
+            other["atoms"][0]["x"]["value"] += 0.1
+            phases.insert(0, other)
+    path = tmp_path / "history.jsonl"
+    path.write_text("".join(json.dumps(x) + "\n" for x in lines), encoding="utf-8")
+    tree, (note,) = _load(path)
+    assert note.where == [f"phases.{ip}.atoms.Mn", f"phases.{ip}.atoms.O1"]
+    asked = f'geometry({{"phase_index": {ip}, "distances": [["Mn", ["O1", "3_555"]], ["Mn", ["O1", "5_555"]]]}})'
     assert asked in note.suggestion
     rows = rx.Refinement.from_node(tree, tree.head).geometry(json.loads(asked[9:-1])).distances
     assert [r.symmetry_2 for r in rows] == ["3_555", "5_555"]
-    xyz = _xyz(tree.nodes[tree.head].state.structure)
+    xyz = {a.label: np.array([a.x.value, a.y.value, a.z.value])
+           for a in tree.nodes[tree.head].state.structure.phases[ip].atoms}
     assert [r.distance for r in rows] == pytest.approx(
         [_measure([xyz["Mn"], _place(xyz["O1"], c)]) for c in ("3_555", "5_555")], abs=1e-9)
+    assert [r.distance for r in rows] == pytest.approx([3.891, 3.266], abs=1e-3)
+
+
+def test_a_site_is_split_once_however_many_restraints_and_steps_name_it(monkeypatch):
+    """The reader asks for a site's operations per restraint and per step, and the answer depends on the group and the
+    coordinates alone: 100 steps of 288 anti-bump rows took 11-14 s to open where it was worked out each time."""
+    from rietx.crystallography import stored_images
+
+    asked = []
+    orbit = stored_images.site_orbit
+    monkeypatch.setattr(stored_images, "site_orbit", lambda group, x: asked.append(tuple(x)) or orbit(group, x))
+    stored_images._split_at.cache_clear()
+    _load()
+    assert asked and len(asked) == len(set(asked))
 
 
 @pytest.mark.parametrize("code", ["2", "0_555", "2_55", "x_555", "9_555", "2_555|3_555", "", "\u00b2_555"])

@@ -20133,9 +20133,10 @@ def _compile_step(node: HistoryNode, structure: Structure, instrument: Instrumen
     ``table`` gives the parameters that can move, ``None`` making no claim, and
     ``orbit_split`` is :func:`_fitted_sites`'.
 
-    A restraint whose translation has no operation is refused by a new fit.
-    The fit of a stored step took the nearest image, so the step is drawn with
-    that one (WP-2425).
+    A new fit refuses a restraint whose image no code states, and a stored step
+    is still drawn.  One whose translation has no operation takes the nearest
+    image, as its fit did (WP-2425).  Any other is left out
+    (:func:`~.schemas.structure.structure_as_it_ran`).
     """
     action, state = node.action, node.state
     return _compile_for(structure_as_it_ran(structure), instrument, data, mode=state.mode,

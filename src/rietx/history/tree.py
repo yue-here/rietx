@@ -503,13 +503,13 @@ def _stored_atom_references(pending: Sequence[Any]) -> list[Diagnostic]:
     return out
 
 
-def _asked_lengths(r: Any) -> str:
-    """The call that measures each code a stored two-atom restraint could mean."""
+def _asked_lengths(r: Any, ip: int) -> str:
+    """The call that measures each code a stored two-atom restraint of phase ``ip`` could mean."""
     images = restraint_images(r)
     if len(images) != 1 or images[0][0] != "symmetry_j" or not _symcode.two_readings(images[0][3]):
         return ""
-    asked = json.dumps({"distances": [[r.atom_i, [r.atom_j, code]]
-                                      for code in _symcode.readings(images[0][3])]})
+    asked = json.dumps({"phase_index": ip, "distances": [
+        [r.atom_i, [r.atom_j, code]] for code in _symcode.readings(images[0][3])]})
     return f", and Refinement.geometry({asked}) measures these"
 
 
@@ -570,7 +570,7 @@ def _stored_restraint_images(pending: Sequence[Any], head: str | None) -> list[D
                         "refit, set the symmetry code of every restraint named, on a copy "
                         "of the structure, and apply the copy in one edit with "
                         "Refinement.edit. Refinement.geometry() prints the code of each "
-                        f"contact it lists{_asked_lengths(phase.restraints[k])}."),
+                        f"contact it lists{_asked_lengths(phase.restraints[k], ip)}."),
             value=float(len(nodes))))
     return out
 

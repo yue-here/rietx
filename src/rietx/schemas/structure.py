@@ -1846,6 +1846,8 @@ _OLD_IMAGE_FIELDS: tuple[tuple[str, str, str], ...] = (
     ("op_indices", "translations", "symmetries"),
 )
 
+_OLD_IMAGE_NAMES = frozenset(name for index, shift, _ in _OLD_IMAGE_FIELDS for name in (index, shift))
+
 #: One image as such a release held it: (today's field, its entry in a list of
 #: atoms, the index, the shift).
 _OldImage = tuple[str, int | None, int | None, tuple[int, int, int]]
@@ -1890,6 +1892,8 @@ def _old_images(row: Mapping) -> list[_OldImage]:
 
 def _old_image_refusal(cls: type, data: Mapping) -> str | None:
     """What refuses a restraint of class ``cls`` written with ``op_index``, if anything."""
+    if _OLD_IMAGE_NAMES.isdisjoint(data):      # asked of a row by each kind of restraint
+        return None
     old = [name for index, shift, field in _OLD_IMAGE_FIELDS if field in cls.model_fields
            for name in (index, shift) if name in data]
     if not old:
@@ -1932,6 +1936,8 @@ def _code_beside_label(cls: type, data: Mapping) -> str | None:
         return (isinstance(v, (tuple, list)) and len(v) == 2
                 and all(isinstance(x, str) for x in v))
 
+    if not any(isinstance(data.get(f), (tuple, list)) for f in ("atoms", "atom_i", "atom_j", "atom_k")):
+        return None
     alone = "a restraint names an atom by its label alone"
     atoms = data.get("atoms")
     for k, v in enumerate(atoms if isinstance(atoms, (list, tuple)) else ()):
