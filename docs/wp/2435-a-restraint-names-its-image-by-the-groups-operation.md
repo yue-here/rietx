@@ -1,6 +1,6 @@
 # WP-2435 — A restraint names its symmetry image by the group's own operation
 
-Milestone: unscheduled · Status: 🔄 2026-12-30 — built, pull request for #2719
+Milestone: unscheduled · Status: ⬜
 Track: What fires, and what stays silent
 Depends on: —
 Priority: P2 2026-12-30 — a silent wrong contact on a path few fits run (an atom that lands on a special position under a restraint that names its image)
