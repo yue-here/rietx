@@ -106,8 +106,8 @@ from ..viz import theme
 from ..viz.compare import decimation_index
 from ..viz.packed import Packed
 from . import formula as formula_mod
+from . import instrument_features, named_plans, phase_features, series_store, symmetry
 from . import method as method_mod
-from . import named_plans, phase_features, series_store, symmetry
 from . import recovery as recovery_mod
 from . import series as series_mod
 from .agent import (
@@ -2583,8 +2583,13 @@ class GuiSession:
         return built
 
     def instrument(self) -> dict:
-        return {"instrument": self._need_project().refinement.instrument.model_dump(
-            mode="json")}
+        """The instrument, and ``features``: the surface roughness that is on
+        and why none can be (:func:`rietx.gui.instrument_features.choices`)."""
+        p = self._need_project()
+        ref = p.refinement
+        return {"instrument": ref.instrument.model_dump(mode="json"),
+                "features": instrument_features.choices(
+                    ref.instrument, ref.structure, p.doc.mode)}
 
     def structure_patch(self, body: dict) -> dict:
         """Replace the structure, recording an ``edit_model`` node.
@@ -2870,6 +2875,106 @@ class GuiSession:
                 "calls": self._followed(p, had),
                 "ended": ended, "warnings": said, **self.instrument()}
 
+    def instrument_feature(self, body: dict) -> dict:
+        """Add to the instrument or take off it what its ⋯ menu offers (WP-2378).
+
+        ``{"feature": "suortti" | "pitschke", "on": bool}`` sets the surface
+        roughness.  An instrument holds one model, so one replaces the other in
+        the same step.  ``{"feature": "hump", "two_theta": x, "height": h}`` and
+        ``{"feature": "peak", "two_theta": x}`` add a broad background peak and
+        an extra peak, and ``{"feature": "hump" | "peak", "on": false,
+        "index": i}`` deletes component ``i`` of ``extra_components``.
+
+        One ``edit_model`` node each way.  The rows arrive as a new model's do,
+        left to the plan and not free, so a path of the same name that an
+        earlier fit freed leaves the free set first, as in
+        :meth:`structure_feature`.  Deleting a component renumbers the ones
+        after it.  A value, a tick, limits and a fix ride on the component, and
+        ``Refinement.edit`` carries the ties.  This verb carries the restraints,
+        which ``edit`` leaves (:func:`phase_features.renumber_restraints`), and
+        then the answer holds the ``structure`` too.
+        """
+        self._require_idle()
+        p = self._need_project()
+        ref = p.refinement
+        feature = _need(body, "feature")
+        known = (*instrument_features.ROUGHNESS, *instrument_features.COMPONENTS)
+        if feature not in known:
+            raise GuiError(f"unknown feature {feature!r}; expected one of "
+                           f"{', '.join(known)}", where=["feature"])
+        on = bool(body.get("on", True))
+        instrument = ref.instrument.model_copy(deep=True)
+        was = ref.instrument
+        #: how a restraint's paths read after the edit: all as before, but for a removal
+        drop: Callable[[str], str | None] = str
+        gone: int | None = None
+        if feature in instrument_features.ROUGHNESS:
+            now = instrument_features.choices(
+                instrument, ref.structure, p.doc.mode)["roughness"]
+            if (now["on"] == feature) == on:
+                return {"node_id": None, "changed": False, "warnings": [],
+                        "api_call": None, **self.instrument()}
+            if on and now["reason"]:
+                raise GuiError(now["reason"], status=409, code="FEATURE_UNAVAILABLE",
+                               where=["feature"])
+            call = instrument_features.set_roughness(instrument, feature if on else None)
+            said = (f"{feature.capitalize()} surface roughness on" if on
+                    else "surface roughness off")
+            drop = instrument_features.without_roughness
+            stale = instrument_features.is_roughness
+        elif on:
+            title = instrument_features.COMPONENTS[feature]
+            lo, hi = float(min(p.data.two_theta)), float(max(p.data.two_theta))
+            at, height = body.get("two_theta"), body.get("height")
+            if not (_number(at) and math.isfinite(at)):
+                raise GuiError("2θ must be a number of degrees.", where=["two_theta"])
+            if not lo <= at <= hi:
+                raise GuiError(f"2θ must lie in the pattern, from {lo:g} to {hi:g}°.",
+                               where=["two_theta"])
+            if feature == "hump" and not (_number(height) and math.isfinite(height)
+                                          and height > 0):
+                raise GuiError("The height must be a number above 0, in counts.", where=["height"])
+            call = instrument_features.add_component(
+                instrument, feature, float(at),
+                height=None if height is None else float(height), span=(lo, hi))
+            said = f"{title} at {at:g}° added"
+            stale = instrument_features.is_component(len(was.extra_components))
+        else:
+            title = instrument_features.COMPONENTS[feature]
+            index = body.get("index")
+            held = was.extra_components
+            if not (_whole(index) and 0 <= index < len(held)
+                    and held[index].kind == feature):
+                raise GuiError(f"There is no {title} {index!r}.", code="NOT_FOUND",
+                               status=404, where=["index"])
+            said = f"{title} at {instrument_features.place(held[index]):g}° deleted"
+            del instrument.extra_components[index]
+            call = f"del instrument.extra_components[{index}]"
+            drop = instrument_features.without_component(index)
+            stale = instrument_features.is_component(index)
+            gone = index
+        structure = ref.structure.model_copy(deep=True)
+        dropped = phase_features.renumber_restraints(structure, drop)
+        moved = structure != ref.structure
+        free = ref._free_paths
+        try:
+            ref._free_paths = [q for q in free if not stale(q)]
+            if gone is not None:
+                # `edit` tells one component from another by its content, so two
+                # alike would leave it unsure which one went
+                ref.instrument = was.model_copy(deep=True)
+                ref.instrument.extra_components[gone].label = "(deleted)"
+            node, warned = self._edit(structure=structure if moved else None,
+                                      instrument=instrument, label=said)
+        except BaseException:
+            ref._free_paths, ref.instrument = free, was
+            raise
+        if dropped:
+            warned = [*warned, _dropped_restraints(dropped)]
+        return {"node_id": node, "changed": True, "warnings": warned, "api_call": call,
+                **({"structure": ref.structure.model_dump(mode="json")} if moved else {}),
+                **self.instrument()}
+
     def structure_position(self, body: dict) -> dict:
         """Move one atom to a typed position (WP-1215).
 
@@ -3033,8 +3138,7 @@ class GuiSession:
             ref._free_paths = free
             raise
         if dropped:
-            warned = [*warned, f"{len(dropped)} restraint(s) named a parameter this model "
-                               f"no longer has and were dropped: {', '.join(dropped)}."]
+            warned = [*warned, _dropped_restraints(dropped)]
         return {"node_id": node, "changed": True, "warnings": warned,
                 "api_call": call.replace("phase.", f"structure.phases[{i}]."),
                 **self.structure()}
@@ -8049,6 +8153,11 @@ def _phase_number(body: dict, structure: Structure) -> int:
                        f"{len(structure.phases)})", code="NOT_FOUND",
                        status=404, where=["phase"])
     return i
+
+
+def _dropped_restraints(paths: list[str]) -> str:
+    return (f"{len(paths)} restraint(s) named a parameter this model no longer has "
+            f"and were dropped: {', '.join(paths)}.")
 
 
 def _whole(value) -> bool:
