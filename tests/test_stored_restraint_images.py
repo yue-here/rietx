@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import shutil
 from pathlib import Path
+from typing import get_args
 
 import numpy as np
 import pytest
@@ -28,7 +29,9 @@ from rietx.schemas.structure import (
     AntiBumpRestraint,
     BondRestraint,
     PlanarityRestraint,
+    Restraint,
     TorsionRestraint,
+    ValueRestraint,
     restraint_images,
     structure_as_it_ran,
 )
@@ -159,7 +162,8 @@ def test_a_number_with_two_readings_is_named_and_kept():
 
 
 def _log_of(tmp_path, lists, *, landed_from=1, parents=None, shift=(0, 0, 0)):
-    """A log of an old release: Mn-O1 bonds numbered ``lists[n]`` at step n, O1 beside the axis, then landed beside it."""
+    """A log of an old release: Mn-O1 bonds numbered ``lists[n]`` at step n, O1 beside the axis, then landed beside it.
+    An entry is a number, or a mapping of the row's fields that differ from the fixture's."""
     first = json.loads((FIXTURE / "history.jsonl").read_text(encoding="utf-8").splitlines()[0])
     lines = [first]
     for n, numbers in enumerate(lists):
@@ -172,7 +176,8 @@ def _log_of(tmp_path, lists, *, landed_from=1, parents=None, shift=(0, 0, 0)):
         dx = 0.012 if n < landed_from else 3.7e-5
         phase["atoms"][2]["x"]["value"], phase["atoms"][2]["z"]["value"] = dx, 0.25 + dx
         row = phase["restraints"][0]
-        phase["restraints"] = [{**row, "op_index": op, "translation": list(shift)} for op in numbers]
+        phase["restraints"] = [{**row, "translation": list(shift), **(op if isinstance(op, dict) else {"op_index": op})}
+                               for op in numbers]
         lines.append(record)
     path = tmp_path / "history.jsonl"
     path.write_text("".join(json.dumps(x) + "\n" for x in lines), encoding="utf-8")
@@ -192,6 +197,58 @@ def test_only_a_list_kept_whole_is_the_same_restraints(tmp_path, after, codes):
     (before, _, now), notes = _log_of(tmp_path, [[0, 1, 2, 3], [0, 1, 2, 3], after])
     assert before == ["1_555", "2_555", "3_555", "4_555"]
     assert now == codes and len(notes) == sum("|" in c for c in codes)
+
+
+def test_a_bond_typed_again_after_the_landing_is_not_the_old_one(tmp_path):
+    """The bond to the pair at 2.12 Å is replaced by one for the pair at 4.63 Å, whose number in the shorter list is 1
+    too.  Its target says it is another bond, so it keeps both readings and is named.  The bond beside it did not change
+    and keeps its code.  A target set back later does not bring the old code back, since the step before has none."""
+    far = {"op_index": 1, "target": 4.632}
+    read, (note,) = _log_of(tmp_path, [[1, 3], [1, 3], [far, 3], [far, 3], [1, 3]])
+    assert read == [["2_555", "4_555"]] * 2 + [["2_555|3_555", "4_555"]] * 3
+    assert "restraint 0" in note.message and "'2_555' or '3_555'" in note.message
+    tree, _ = _load(tmp_path / "history.jsonl")
+    xyz = _xyz(tree.nodes["n0002"].state.structure)
+    assert [_measure([xyz["Mn"], _place(xyz["O1"], c)]) for c in ("2_555", "3_555")] == pytest.approx(
+        [2.123, 4.632], abs=1e-3)
+
+
+#: What each field of a restraint that takes an image says of it.  A field here says which contact was meant, beside the
+#: atoms and the image: a restraint typed again for another contact is given that contact's length or angle.
+MEANT = {"target", "target_deg", "min_distance", "max_distance"}
+#: These say how hard the contact is pulled, whichever it is.
+HOW_HARD = {"sigma", "weight"}
+#: The atoms and the image, which are compared as the old file wrote them.
+COMPARED = {"atom_i", "atom_j", "atom_k", "atoms", "symmetry_i", "symmetry_j", "symmetry_k", "symmetries"}
+IMAGED = [kind for kind in get_args(Restraint) if COMPARED & set(kind.model_fields)]
+
+
+def test_every_field_of_a_restraint_is_sorted():
+    """A field added to a restraint is sorted above before a stored history is read by it.  A value restraint names a
+    dot-path and no atom, so it has no image."""
+    assert set(get_args(Restraint)) - set(IMAGED) == {ValueRestraint}
+    assert set().union(*(kind.model_fields for kind in IMAGED)) == MEANT | HOW_HARD | COMPARED
+
+
+@pytest.mark.parametrize("kind, field", [(kind, f) for kind in IMAGED for f in kind.model_fields if f not in COMPARED],
+                         ids=lambda v: v if isinstance(v, str) else v.__name__)
+def test_a_change_after_the_landing_names_the_restraint_where_it_can_mean_another_contact(tmp_path, kind, field):
+    """One field of one restraint changes after O1 landed, its number kept.  The other restraints keep their codes."""
+    tree, _ = _load()
+    before = tree.nodes["n0002"].state.structure
+    k = next(k for k, r in enumerate(before.phases[0].restraints) if type(r) is kind)
+    lines = [json.loads(x) for x in (FIXTURE / "history.jsonl").read_text(encoding="utf-8").splitlines()]
+    for x in lines:
+        if x["record"] == "node" and x["node"]["id"] >= "n0002":
+            x["node"]["state"]["structure"]["phases"][0]["restraints"][k][field] *= 1.5
+    log = tmp_path / "history.jsonl"
+    log.write_text("".join(json.dumps(x) + "\n" for x in lines), encoding="utf-8")
+    tree, notes = _load(log)
+    for n in ("n0002", "n0003"):
+        now, was = _codes(tree.nodes[n].state.structure), _codes(before)
+        assert [j for j, (a, b) in enumerate(zip(now, was, strict=True)) if a != b] == ([k] if field in MEANT else [])
+        assert any("|" in code for code in now[k]) == (field in MEANT)
+    assert any(f"restraint {k} of" in note.message for note in notes) == (field in MEANT)
 
 
 def test_a_stored_shift_past_four_cells_opens_and_the_note_says_how_to_write_it(tmp_path):

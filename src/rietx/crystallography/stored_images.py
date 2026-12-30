@@ -16,10 +16,16 @@ readings:
 * **the step before holds the same restraint**: it is the same contact, so that
   step's code (:func:`settle`).  On a general position that code is exact.  A
   restraint is the same one where the step begins with the whole list of the
-  step before, in its order.  Rows built again after a landing can repeat an
+  step before, in its order, and the restraint has the length or angle it had
+  there (:data:`_MEANT`).  Rows built again after a landing can repeat an
   old row's number and mean another image, and they never keep the old list
   whole: a build lists each contact once, where the old list held an atom
-  beside the position and its twin.  Two parents that differ leave both codes.
+  beside the position and its twin.  A restraint typed again for another
+  contact can repeat the number in its old place, and its length or angle
+  tells.  One retuned since the landing reads the same way, so it keeps both
+  codes too.  One typed again with the same length or angle is the same text
+  as the old one and reads as it, and so does a plane, which has neither.
+  Two parents that differ leave both codes.
 * **no step before has the atom on a longer list, and it sits exactly on the
   position**: no fit put it there, since a fit stops beside a position and
   stores where it stopped.  Its own list.
@@ -45,6 +51,21 @@ from ..schemas.structure import (
     restraint_with_images,
 )
 from .symmetry import _group_arrays, group_key, resolve_group, site_orbit
+
+#: The fields that say which contact a restraint was written for, beside its
+#: atoms and its images: the length or angle it was given.  ``sigma`` and
+#: ``weight`` say how hard it pulls, whichever contact it is.
+_MEANT = ("target", "target_deg", "min_distance", "max_distance")
+
+
+def _meant(r: Restraint) -> tuple[float | None, ...]:
+    """The length or angle ``r`` was given, by field.
+
+    Read from the instance's own values, since asking a model for a field it
+    lacks is slow, and a history asks this of every restraint of every step.
+    """
+    held = vars(r)
+    return tuple(held.get(field) for field in _MEANT)
 
 
 def _group_of(phase: Phase):
@@ -167,15 +188,19 @@ def settle(steps: Sequence[Any]) -> None:
 
     def kept(item, ip: int) -> dict[tuple[int, str, int | None], list[str]]:
         """The codes of the step before, by the restraint, field and entry here,
-        from each parent whose whole list this step begins with."""
+        from each parent whose whole list this step begins with, less each
+        restraint given another length or angle since."""
         out: dict[tuple[int, str, int | None], list[str]] = {}
-        here = rows(item.state.structure.phases[ip])
+        phase = item.state.structure.phases[ip]
+        here = rows(phase)
         for step, io, now in before(item, ip):
             old = step.state.structure.phases[io]
             was = rows(old, now)
             if [said for _, said in was] != [said for _, said in here[:len(was)]]:
                 continue
             for (ko, _), (k, _) in zip(was, here, strict=False):
+                if _meant(old.restraints[ko]) != _meant(phase.restraints[k]):
+                    continue
                 for field, entry, _, code in restraint_images(old.restraints[ko]):
                     out.setdefault((k, field, entry), []).append(code)
         return out

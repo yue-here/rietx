@@ -112,6 +112,10 @@ documents opens on its old contact or is named.
   position itself. Schema 0.65 was `Phase.modulation`'s already, so the codes share it. A build between 1.15.0 and
   this one wrote image numbers at 0.65; the old fields' names tell those files apart, not the version.
   - *Opening an old history.* Each site's list is worked out once: 100 steps of 288 rows open in 1.1 s, from 2.9 s (`main` 0.7 s).
+  - *A restraint typed again after a landing* (Yue's second pass). A bond replaced by one for another contact can repeat the number
+    in its old place, and it opened on the old contact with no message. A restraint now keeps the old code only where its target or
+    distance limit is unchanged too; otherwise it is named. A change of `sigma` or `weight` keeps the code. A plane has no
+    target, so one typed again with the same atoms and numbers still reads as the old one.
   - *Next:* review.
 - **2026-12-30** — built. A restraint now keeps its contact when an atom lands on a special position, since it names the
   copy by the code the geometry table prints. The issue's script holds Mn-O1 at 2.122 Å with Rwp 0.0009 on both fits (`main`: 3.898 Å
