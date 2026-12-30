@@ -274,7 +274,11 @@
     });
   });
 
+  /** the newest read that asked for the record: only it says the record is in,
+   *  since one begun before a run ended can finish after that run's own began */
+  let recordRead = 0;
   async function load(answer = true) {
+    const mine = answer ? ++recordRead : 0;
     try {
       absorb(await api.series() as SeriesSetup);
       failure = "";
@@ -288,7 +292,7 @@
     } catch (error) {
       failure = (error as Error).message;
     } finally {
-      awaiting = false;
+      if (mine === recordRead) awaiting = false;
     }
   }
 
