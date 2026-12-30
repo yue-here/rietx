@@ -222,6 +222,7 @@ from .refine import (
     _refined_state,
     _refined_y,
     _refuse_flags,
+    _refuse_modulation_outside_pawley,
     _refuse_part_of_a_rotation,
     _refuse_unreadable_rows,
     _refuse_unstated_texture,
@@ -3112,6 +3113,7 @@ class JointRefinement:
                 "fit does not honour yet. Fit each pattern with Refinement.fit.")
         for s, ins in zip(self.mtable.structures, self.mtable.instruments, strict=True):
             phase_modes(s, mode)          # a Pawley phase in a Le Bail fit raises
+            _refuse_modulation_outside_pawley(s, mode, "refine_joint")
             _refuse_without_atoms(s, mode, "refine_joint()", beside=False)
             _refuse_unstated_texture(s, ins, mode, "refine_joint()")
         data = list(data)
