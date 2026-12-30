@@ -1,1 +1,0 @@
-- The report's line on residual peaks says how far the largest one stands from the nearest reflection, in peak widths (WP-2004).
