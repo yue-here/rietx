@@ -10939,6 +10939,14 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.model.forward._MEMO_DEPTH", "constant", tier="invariant", value=2,
         evidence=("answer-invariant: a hit needs bit-equal inputs; tests/test_scalar_memo.py::test_"
                   "a_whole_fit_is_bit_identical_with_the_memo_denied")),
+    Row("rietx.model.forward._PARTITION_BAND", "constant", tier="invariant", value=0.2,
+        evidence=("the share of its rows that a Le Bail partition's Hessian may reach from its "
+                  "diagonal for the Newton step to be solved in band storage; past it the full "
+                  "Cholesky factor is taken. Both solve one system to rounding, so it moves time "
+                  "and no answer: tests/test_lebail_cycles.py::"
+                  "test_a_banded_step_reaches_the_full_factors_answer gets the same intensities to "
+                  "1e-9 on one phase, two phases, a doublet and a pattern with no band "
+                  "(WP-1335, timed on made matrices of 60 to 3 000 rows, 2026-12-30)")),
     Row("rietx.model.forward._PARTITION_BLOCK", "constant", tier="invariant", value=512,
         evidence=("grid points at most summed at a time into the Hessian of a Le Bail partition; it "
                   "regroups one sum, so it moves memory and time and no answer beyond rounding. "

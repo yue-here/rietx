@@ -1193,6 +1193,14 @@ LEBAIL_MISFIT_STREAK = 3
 #: as much or more, and 128 more again.)*
 _PARTITION_BLOCK = 512
 
+#: The share of its Hessian's rows that the band may reach before the Newton step
+#: takes the full factor.  *(Chosen: WP-1335, 2026-12-30 — of 0.05 to 0.75, on made
+#: matrices of 60 to 3 000 rows on 1, 4 and 24 BLAS threads.  Up to 0.2 the band is
+#: 3 to 40 times faster at 3 000 rows, and slower by 4 ms at most: at 700 rows on 24
+#: threads, and by hundredths of a millisecond under 150.  At 0.25 on 24 threads it
+#: took 0.6 s where the full factor took 0.3 s.)*
+_PARTITION_BAND = 0.2
+
 
 def _split_product(b: sp.csr_matrix) -> Callable[[np.ndarray], np.ndarray]:
     """``b @ v`` for a vector or a matrix ``v``, its rows shared over the compiled
@@ -1264,11 +1272,43 @@ def _partition_hessian(blocks: list[tuple[slice, np.ndarray, np.ndarray]],
         at = slot[reach[in_play]]
         if not at.size:
             continue
-        # reflections in d order reach a block as one run, which adds in place
+        # reflections in order of angle reach a block as one run, which adds in place
         together = at[-1] - at[0] + 1 == at.size
         here = (slice(at[0], at[-1] + 1),) * 2 if together else np.ix_(at, at)
         out[here] += lapack.gram(part.T * root[points])
     return out
+
+
+def _partition_reach(first: np.ndarray, last: np.ndarray) -> int:
+    """How far from its diagonal the Hessian of some columns can hold an entry.
+
+    ``first`` and ``last`` are the points each column's curve starts and ends on.
+    Two columns with no point in common have a zero between them, so column i
+    reaches no further than the last j whose curve starts by ``last[i]``.
+    """
+    # the first point that column j or any after it starts on
+    onward = np.minimum.accumulate(first[::-1])[::-1]
+    return int((np.searchsorted(onward, last, side="right") - 1 - np.arange(len(last))).max())
+
+
+def _partition_step(hessian: np.ndarray, grad: np.ndarray, reach: int) -> np.ndarray:
+    """−H⁻¹·``grad``, for a symmetric H with nothing further than ``reach`` from its diagonal.
+
+    A Cholesky factor fills nothing outside the band its matrix has, so it takes
+    about n·reach² operations in band storage and n³/3 in full (Golub & Van Loan
+    2013, *Matrix Computations*, 4th ed., §4.3).  Both are backward stable, so the
+    choice moves no answer beyond rounding.
+    """
+    n = len(grad)
+    if reach + 1 > _PARTITION_BAND * n:
+        factor = sla.cho_factor(hessian, lower=True, check_finite=False)
+        return -sla.cho_solve(factor, grad, check_finite=False)
+    # row j is the diagonal's jth entry and those below it, LAPACK's column j
+    band = np.zeros((n, reach + 1))
+    for j in range(n):
+        row = hessian[j, j:j + reach + 1]
+        band[j, :row.size] = row
+    return -sla.solveh_banded(band.T, grad, lower=True, overwrite_ab=True, check_finite=False)
 
 
 def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float]],
@@ -1341,9 +1381,17 @@ def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float]],
     for g in groups:
         lead[g] = g[0]
     firsts, col = np.unique(lead, return_inverse=True)
+    # the variables in order of their curves' centres, so that those sharing a
+    # point stand near each other whichever phase they belong to
+    centre = np.divide(a.T @ np.arange(a.shape[0], dtype=np.float64), area,
+                       out=np.zeros(n), where=area > 0.0)[firsts]
+    order = np.argsort(centre, kind="stable")
+    place = np.empty_like(order)
+    place[order] = np.arange(order.size)
+    firsts, col = firsts[order], place[col]
     s = np.bincount(col, weights=x, minlength=firsts.size)
     ratio = sp.csr_matrix((x / s[col], (np.arange(n), col)), shape=(n, firsts.size))
-    b = a.tocsr() if firsts.size == n else (a @ ratio).tocsr()
+    b = a.tocsr() if np.array_equal(firsts, np.arange(n)) else (a @ ratio).tocsr()
     bt = b.T        # the same arrays, read by column
     drawn = _split_product(b)
     blocks = _partition_blocks(b)
@@ -1352,6 +1400,12 @@ def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float]],
                             copy=False).T
     area_b = ratio.T @ area
     dead = area_b <= 0.0
+    # the points each curve starts and ends on; an empty column is dead, and never read
+    by_column = b.tocsc()
+    by_column.sort_indices()
+    ends = by_column.indptr
+    first = by_column.indices[np.minimum(ends[:-1], b.nnz - 1)]
+    last = by_column.indices[ends[1:] - 1]
 
     def objective(v: np.ndarray, y: np.ndarray | None = None) -> float:
         # clamped where the cycle drops a point, so f has no step for a trial
@@ -1392,8 +1446,8 @@ def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float]],
             1e-10 * area_b[free] / s[free] + (diag[free] <= 1e-14 * scale) * 1e-8 * scale)
         if free.any():
             try:
-                factor = sla.cho_factor(reduced, lower=True, check_finite=False)
-                step[free] = -sla.cho_solve(factor, grad[free], check_finite=False)
+                step[free] = _partition_step(
+                    reduced, grad[free], _partition_reach(first[free], last[free]))
             except np.linalg.LinAlgError:
                 step[free] = -lapack.lstsq(reduced, grad[free], rcond=None)[0]
         # the Newton decrement squared, twice the fall the quadratic model predicts,
