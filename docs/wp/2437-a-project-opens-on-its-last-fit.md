@@ -2,7 +2,7 @@
 
 Milestone: agent-access · Status: ⬜
 Depends on: —
-Priority: P3 2026-12-30 — P2 by its row (2438 needs it), down one: it waits on the maintainer's answer to § Waiting, whose yes makes it P2
+Priority: P2 2026-12-30 — was P3: the maintainer ruled yes, and 2438 needs it
 
 ## Goal
 
@@ -48,11 +48,11 @@ A mixture of several phases was not timed.
 curve is a function of values already stored. Nothing is fitted, no step is added and no file is
 written. No new threshold.
 
-### Waiting on the maintainer
+### Ruled
 
-Should opening a project draw its last fit? It changes what opening does for every person who uses
-the window. The recommendation is yes, on WP-2406's ruling that a move draws the fit it lands on. A
-no closes this WP, and WP-2438 then ships with the data alone after each switch.
+The maintainer, 2026-12-30, asked whether opening a project should draw its last fit, with yes as
+the recommendation: "go with your leans". It changes what opening does for every person who uses
+the window.
 
 ## Non-goals
 
@@ -98,5 +98,5 @@ npm --prefix gui test && npm --prefix gui run check
 
 - **2026-12-30** — created, from the design round for the project bar (WP-2438). A reopened project
   shows its data and no fit, and a switcher would do that on every click. No open WP owned it:
-  WP-2406 is closed and fenced it out. *Next*: the maintainer's answer to § Waiting, then the first
-  task.
+  WP-2406 is closed and fenced it out. The maintainer ruled yes the same
+  day. *Next*: the first task.

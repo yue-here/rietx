@@ -2,7 +2,7 @@
 
 Milestone: agent-access · Status: ⬜
 Depends on: 2437
-Priority: P3 2026-12-30 — P2 by its row (a feature the milestone's record names), down one: it waits on the maintainer's answers in § Waiting, which make it P2
+Priority: P2 2026-12-30 — was P3: the maintainer answered, and the milestone's record names this feature
 
 ## Goal
 
@@ -66,7 +66,12 @@ so the bar lists projects. The survey is `docs/practice.md` § A list of project
 5. **The width.** The bar docks where it, the graphs' floor and the model's opening width all fit.
    Below that it floats over the graphs, closes on a pick or Esc, and moves nothing underneath. The
    one-column window always floats it.
-6. **Its state.** Closed at first launch. Open or closed is kept with the person's settings.
+6. **Hover.** While the bar is closed, resting the pointer on its button floats the panel, at every
+   window width. It stays while the pointer is on the button or the panel. It closes when the pointer
+   leaves both, on Esc, or on a pick. Nothing underneath moves. A click on the button keeps the
+   panel: docked where it fits, floating where it does not.
+7. **Its state.** Closed at first launch. Open or closed is kept with the person's settings. A panel
+   opened by hover is not kept.
 
 Measured on the real page at the default density, 2026-12-30, with a 236 px bar:
 
@@ -81,17 +86,18 @@ Measured on the real page at the default density, 2026-12-30, with a 236 px bar:
 So the docking width at that density is 236 + 382 + 785 = 1403 px. Compute it from
 `gui/src/lib/resize.ts`'s floors and `MODEL_DEFAULT`, never write it down.
 
-### Waiting on the maintainer
+### Ruled
 
-The options are drawn on the review page "Project bar options", an artifact private to the
-maintainer's account. Each recommendation is what § The design says, so a yes changes nothing here.
+The maintainer, 2026-12-30, on the review page "Project bar options" (an artifact private to the
+maintainer's account): "go with your leans. extra note: hovering over the button should float the
+project panel, like the hover over in claude desktop."
 
-1. **Placement.** A, the bar as above. B, the bar and a strip of project tabs. C, the same list
-   dropping from the project's name. Recommended: A.
-2. **One line or two for each project**, the second naming the phases. Recommended: one.
-3. **The shortcut.** ⇧⌘E, VS Code's key for its Explorer, leaving ⌘B with the graphs. Or ⌘B for the
-   bar, VS Code's key for its left side bar, taking it from the graphs. Recommended: ⇧⌘E. The blind
-   check picked ⌘B.
+1. **Placement**: the bar as above. A strip of project tabs, and the same list dropping from the
+   project's name, were the alternatives.
+2. **One line for each project.** The alternative was a second line naming the phases.
+3. **The shortcut is ⇧⌘E**, VS Code's key for its Explorer, and ⌘B stays with the graphs. The blind
+   check had picked ⌘B for the bar.
+4. **Hover floats the panel** (item 6 of the design).
 
 ### Settled
 
@@ -103,9 +109,12 @@ reversal here.
 | Name order | opening a project moves it to the head of the recent list, so recency order would move the rows under the pointer (`gui/STYLE.md` principle 4). The checker agreed | most recent first |
 | The open project's folder, then recents | no set-up, and it shows projects the recent list cannot. The checker agreed | recents alone; a folder the person picks |
 | A click in the bar keeps the listed folder. File > Open, Open recent, New and a launch change it | the checker's: otherwise a click under Elsewhere replaces the whole list | the list follows every open |
+| Hover opens after the tooltip's delay (`lib/tooltip.ts:TIP_DELAY_MS`), and a short grace covers the way from the button to the panel | a pointer crossing the top bar must not open it, and WCAG 2.1 § 1.4.13 asks that hovered content can be reached and dismissed (recall). Not checked blind | open at once |
+| Hover is for a mouse. Focus alone does not open the panel, and Enter or the shortcut does | hover styles apply only where the device hovers (`gui/STYLE.md` § Components), and a person tabbing past should not meet a panel. Not checked blind | open on focus too |
+| The panel takes the place of the button's tooltip | both would open at one spot. The tooltip still shows while the bar is docked. Not checked blind | both |
 | One click opens | the start screen and Open recent do this, and so does VS Code. Unapplied edits come back from the recovery copy | a double click |
 | A run greys the other rows, with the reason on hover | the File menu and the start screen do this today. The first draft offered a second window instead, and the checker's convention argument won | a second window |
-| Floating below the docking width | the atom table is fully visible by default (`gui/STYLE.md`). Part of question 1 | docked at every width, as in VS Code |
+| Floating below the docking width | the atom table is fully visible by default (`gui/STYLE.md`). The maintainer took it with the placement | docked at every width, as in VS Code |
 | No bar on the start screen | it lists the recent projects already | the bar there too |
 | No rename, move or delete | a project another program writes may not be moved, and a delete is destructive. File does the first two for the open project | a file manager |
 | No filter box | no case needs one yet | a filter above the rows |
@@ -154,7 +163,7 @@ The tier of what this adds: display choices of the page. None acts on a fit or r
 
 Each part is a pull request of its own that leaves the window usable.
 
-- [ ] **A.** The bar, its rows and states, opening a project, docked and floating
+- [ ] **A.** The bar, its rows and states, opening a project, docked, floating and on hover
 - [ ] **B.** Under a project: the agent's copies kept across a switch, and Files
 - [ ] **C.** In a `rietx gui --watch FOLDER` window the bar lists that folder's runs, and a pick shows
       one. A batch has no view today. The window stops following on a pick and offers Back to live
@@ -174,11 +183,14 @@ run them by hand and quote the counts.
 2. An unapplied edit is offered back on returning to its project.
 3. At the docking width the atom table is whole. One pixel below, the bar floats and no panel's box
    changes when it opens. A pick and Esc each close it.
-4. While a fit runs, the other rows are greyed, focusable and say why.
-5. A broken `history.jsonl`, a moved project and a project outside the home folder each list without
+4. Resting the pointer on the button floats the panel, and no panel's box changes. The pointer
+   reaches a row and a click opens it. Leaving closes it. A pointer crossing the button without
+   resting opens nothing. A click keeps the panel after the pointer leaves.
+5. While a fit runs, the other rows are greyed, focusable and say why.
+6. A broken `history.jsonl`, a moved project and a project outside the home folder each list without
    an error.
-6. The listing changes no file, and an unchanged folder answers the poll with a 304.
-7. Part B: a fit running in an agent's copy shows under its project after a switch away and back.
+7. The listing changes no file, and an unchanged folder answers the poll with a 304.
+8. Part B: a fit running in an agent's copy shows under its project after a switch away and back.
 
 ```sh
 .venv/bin/python -m pytest tests/test_gui_server.py tests/test_gui_manual.py tests/test_gui_project_bar_browser.py tests/test_gui_layout_browser.py tests/test_gui_agent_browser.py
@@ -194,8 +206,8 @@ npm --prefix gui test && npm --prefix gui run check
 
 - **2026-12-30** — created, from a design round the maintainer asked for. A person with a folder of
   projects can now be shown what a bar for them looks like, what it costs in width, and what three
-  choices are theirs. *Done*: three layouts drawn on the real page, the widths and opening times
+  choices were theirs. *Done*: three layouts drawn on the real page, the widths and opening times
   measured, practice read, twelve smaller calls checked blind. *Not done*: no code. Whether a person
   often wants two projects live at once is unknown, and it decides tabs. No open WP owned the
-  explorer: the milestone's record said it "has no part yet". *Next*: the answers in § Waiting, then
-  WP-2437, then part A.
+  explorer: the milestone's record said it "has no part yet". The
+  maintainer answered the same day (§ Ruled) and added the hover. *Next*: WP-2437, then part A.
