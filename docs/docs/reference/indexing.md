@@ -334,8 +334,8 @@ A margin is comparable within one member and not across them, so the members vot
 | `FigureOfMerit.name` | which member this is |
 | `FigureOfMerit.value` | its value |
 | `FigureOfMerit.n_lines`, `FigureOfMerit.n_possible` | the observed lines it read, and the lines the lattice allows over them |
-| `FigureOfMerit.k_sigma` | the matching window it was computed at, in multiples of each line's σ |
-| `FigureOfMerit.mean_discrepancy` | the mean \|Δ\| of the matched lines in the member's own units, Å⁻² for M₂₀ and ° for $F_N$; −1 when nothing matched, which is not zero |
+| `FigureOfMerit.k_sigma` | the run's `SearchSpecSpec.k_sigma`; only the three coverage fractions use it |
+| `FigureOfMerit.mean_discrepancy` | the mean distance to the nearest line of the other kind, ° for $F_N$ and Å⁻² for M₂₀, `m_rev` and `m_sym`; −1 for the coverage fractions and where there was no line to compare |
 | `FigureOfMerit.blind_spot` | what this member cannot see, as a sentence |
 
 On a list of 20 or more usable lines the panel has seven members.
@@ -351,12 +351,13 @@ On a list of 20 or more usable lines the panel has seven members.
 | `m_sym` | the product of the forward and reversed figures over one window | the 20 lowest-angle lines |
 
 Below 20 usable lines `m20` and `f_n` are left out of every candidate's panel alike, and `DataQualityReport.fom_undefined` names each with its reason.
-Coverage is scored in both directions, and that is what the reversed members are for.
-Share-of-observed alone puts a supercell above the truth, since a supercell indexes every observed line, while the reversed direction asks how much of what the cell predicts was actually seen.
-A candidate refitted with a shift column is scored on its own corrected positions, and every coverage member matches in the window the search matched with.
+Coverage is scored in both directions, because a supercell indexes every observed line and wins on that share alone.
+The reversed members ask how much of what the cell predicts was seen.
+A candidate refitted with a shift column is scored on its own corrected positions.
+The two indexed fractions match in the search's window, shift allowance included.
+`predicted_seen_fraction` matches within one peak width, or `k_sigma` × σ where that is wider.
 
-`FigureOfMerit.blind_spot` is a field because every published figure of merit has a failure mode.
-Where the search let lines go unindexed, it also says how many lines the mean discrepancy was trimmed by.
+Where the search let lines go unindexed, `FigureOfMerit.blind_spot` also says how many lines the mean discrepancy was trimmed by.
 
 The ranking puts corroboration first: every candidate at least two engines found ranks above every candidate fewer found, and the Borda count orders each group.
 `IndexingResult.fom_panel_disagrees` is true when the members' first choices differ, which means at least one blind spot is active, and the gate reads it ([The confidence gate](#the-confidence-gate)).
@@ -391,8 +392,8 @@ A partner counts when it indexes at least as many observed lines with a mean dis
 | `AmbiguityPartner.volume` | its volume, Å³ |
 | `AmbiguityPartner.transformation` | the integer matrix from this candidate's basis to the partner's |
 | `AmbiguityPartner.index` | \|det\| of that matrix, 2 to 4 |
-| `AmbiguityPartner.discriminating_reflections` | up to six hkl, lowest angle first, whose positions would break the tie |
-| `AmbiguityPartner.discriminating_two_theta` | where each would have to appear or be absent, ° 2θ |
+| `AmbiguityPartner.discriminating_reflections` | up to six hkl of the partner, nearest the measured range first, that this cell does not predict |
+| `AmbiguityPartner.discriminating_two_theta` | where each would appear, ° 2θ |
 
 A partner that survived has no missing extra line inside the measured range, so its discriminating reflections lie outside it, up to 1.5 times the top of the range or below its bottom.
 They say where to measure again.
