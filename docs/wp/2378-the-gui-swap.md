@@ -153,6 +153,12 @@ No flag, threshold or automatic action. The inventory walk is a test.
 - **The instrument menu is built (2026-12-30, PR #2746).** The instrument band's `⋯` gives surface
   roughness, a broad background peak and an extra peak. The handover entry of that day has where it
   differs from the drawing.
+- **`Refinement.edit` mishandles a deleted extra component (2026-12-30, PR #2746).** Where two of
+  them are identical, it drops the ties of both. It leaves restraints on the later ones pointing at
+  the old number. The GUI's route avoids both, and plain Python meets them.
+- **The exported script brings ticks back (2026-12-30, PR #2746).** `ref.edit(…)` keeps what a run left
+  free, so roughness or a phase's correction switched off and on after a fit is ticked in the script's
+  copy and unticked in the window.
 - **`Anisotropic ADPs` has two faults the phase menu's route avoids (2026-12-30).** Turned on while
   the atom's Biso is ticked, it is refused with a pydantic message. Turned off and on again after a
   fit that freed the tensor, its rows come back ticked. `GuiSession.structure_feature` shows both
@@ -753,17 +759,16 @@ npm --prefix gui test && npm --prefix gui run check
   τ 0.05, a broad peak 5° wide, an extra peak 0.1° wide with η 0.5 and area 0. An extra peak's 2θ
   must have limits and the schema gives none, so it takes the pattern's 2θ range.
 
-  *Settled by Claude*, both checked blind by `decision-check`, which found the build in the tree and
-  so was not fully blind.
-  - The extra peak's 2θ limits are the pattern's range, on the ruling of 2026-10-21 that callers set
-    the bounds. The alternative was a window about the typed value, whose width nothing written gives.
-    The holder guide asks for a narrow range, and the manual says how to set one. On fluorapatite with
-    a 0.12° line added, the whole range and ±0.5° landed alike in 11 of 12 fits. In the twelfth only
-    the whole range found the line. The checker found that a limit past about 172° under Cu Kα drops
-    the Kα2 image, so the upper limit stops where the longest line stops diffracting.
+  *Settled.*
+  - An extra peak's 2θ keeps the pattern's whole range as its limits. Ground: Yue's ruling of
+    2026-10-21 that a default bound is not the package's to set. The manual tells the reader to narrow
+    it. On fluorapatite with a 0.12° line added, the whole range and ±0.5° landed alike in 11 of 12
+    fits, and in the twelfth only the whole range found the line. A limit past about 172° under Cu Kα
+    drops the Kα2 image, so the upper limit stops where the longest line stops diffracting.
   - Roughness is grey too where every phase is fitted by Pawley or Le Bail, since it reaches no
     refined intensity (`gui/STYLE.md`, "only when certain"). The alternative was the spec's two
-    conditions alone. One phase still in Rietveld keeps the row live.
+    conditions alone. One phase still in Rietveld keeps the row live. `decision-check` reached the same
+    answer on both, with the build in view.
 
   *Where it differs from the drawing.* A peak's group title carries its position. Its rows are named
   2θ, Height, Width, Area and Mixing. The peak's `⋯` stands at the right end of its row, under the
@@ -789,12 +794,22 @@ npm --prefix gui test && npm --prefix gui run check
   files, which CI skips: 511 passed, 10 skipped, 1 failed. The failure is a focus check on the key page
   (`test_gui_access_browser.py`), and its file passed alone (6). The fast selection without those
   files: 28930 passed, 626 skipped, 30 xfailed, 1 failed. The failure was real: `gui-guide.md` was over
-  its 50 000 characters. It was cut to fit, and the manual and docs files then passed (160). vitest
+  its 50 000 characters (below). vitest
   1454 passed, svelte-check clean. The 14 added server tests (34 cases) took 12 s in that run. With the
   free-path filter, the restraint renumbering, the temporary label or the upper-limit stop taken out,
   the tests written for each fail. The slow tests did not run, since nothing outside `gui/` changed.
 
-  `gui-guide.md` now has 2 characters to spare, so the next addition to it needs a cut or a split.
+  *Joined with the Peaks view* (PR #2743, merged into this branch and tested with it; it reached main first, the same day).
+  - `gui-guide.md` § Changing the model moved to `gui-workflows.md`, whole, since the two pages'
+    edits together left no room. Its old heading stays with a link. The page is back to 47 000 of its
+    50 000 characters.
+  - The Peaks graph reads a hump as background and an extra peak as one stop named `(extra)`. A peak
+    with no area yet stood at its Kα2 image, 37.40° for one placed at 37.30°. `peakList` now keeps it
+    at its first line. A second extra peak with no area has no window until it has one.
+  - The gates on the joined tree. The 42 `*_browser.py` files: 517 passed, 10 skipped. The fast
+    selection without them: 28931 passed, 626 skipped, 30 xfailed. vitest 1471 passed, svelte-check
+    clean. `test_gui_access_browser.py` alone, five times: 6 passed each time, so its one failure
+    above came under load.
 
   *Next.* The two `Anisotropic ADPs` faults in § Inherited. Then the TOPAS transparency line, which
   waits on Mike.

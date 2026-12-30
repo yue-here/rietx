@@ -24,6 +24,7 @@ from tests.test_gui_inventory_browser import (  # noqa: E402
     _model,
     browser,  # noqa: F401 - the shared fixture
 )
+from tests.test_gui_peaks_view_browser import _captions, _choose  # noqa: E402
 from tests.test_gui_phase_features_browser import (  # noqa: E402
     _done,
     _head,
@@ -31,8 +32,6 @@ from tests.test_gui_phase_features_browser import (  # noqa: E402
     _undo,
     fap,  # noqa: F401 - the shared fixture
 )
-
-from tests.test_gui_peaks_view_browser import _captions, _choose  # noqa: E402
 
 pytestmark = pytest.mark.xdist_group("gui-phase-features")
 
