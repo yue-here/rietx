@@ -114,6 +114,7 @@ The temperature also appears in its `label`, since the scans of a reel are other
 | `reseed`, `reseed_factor` | `True`, `None` | whether a rejected or raised warm start climbs the ladder, and your own Rwp fence as a multiple of the accepted median, none by default ([Restart ladder](#restart-ladder)) |
 | `first_rung_factor` | `None` | your own bound on the first attempt, a multiple of the dearest one this chain has converged; none by default |
 | `verify_steps` | 0 | how many pattern pairs with the largest steps to re-measure, each by refitting its two patterns cold and independently ([Steps between patterns](#steps-between-patterns)) |
+| `moment_intervals` | `True` | whether each pattern gets the profile interval of a moment whose esd assumes a direction, at tens of refits each; `False` skips them ([The error of a moment beside a fixed direction](#the-error-of-a-moment-beside-a-fixed-direction)) |
 | `prepare` | `None` | `(index, data, structure, instrument) -> None`, called on the warmed models before each pattern's fit |
 | `declare` | `None` | a `rietx.Declaration` of each parameter's kind; a series honours `per_pattern` and `held` ([Each parameter's kind](#each-parameters-kind)) |
 | `constrain` | `None` | `(index, ref) -> None`, called on each pattern's `Refinement` before its fit, where a tie, a named variable or a hold is declared |
@@ -488,6 +489,29 @@ Otherwise `SEQUENTIAL_MOMENT_ONSET_UNRESOLVED` says why.
 `MagneticOnset.bracket_verdicts_final` catches a supported verdict from a fit that stopped at its iteration cap.
 On a synthetic ramp starved to `max_iter=1`, the moment above the transition came back supported and the onset moved to a confident, wrong bracket, with Rwp fine and no other fence firing.
 ```
+
+### The error of a moment beside a fixed direction
+
+A moment's angle can end at a direction the pattern is even about ([An angle at a symmetry direction](magnetic.md#an-angle-at-a-symmetry-direction)).
+The esd of the moment's size then assumes that the angle sits on that direction, and for a weak moment it is too small.
+So each pattern the series keeps gets the size's 95 % profile interval as well, on `RefinedParameter.interval`, as a single fit does.
+Quote those intervals, and not the esds, beside a plot of moment against temperature.
+
+The intervals take most of such a series' time.
+While you are still trying out a plan, skip them:
+
+<!-- api-doc: no-exec — needs a magnetic ramp -->
+```python
+result = rx.refine_sequential(patterns, structure, instrument, x=temperatures,
+                              plan="magnetic_structural", moment_intervals=False)
+```
+
+On two simulated series of three patterns each, a run without them was 7 to 13 times faster.
+No value, esd, support verdict or onset changes.
+Every interval that a single fit computes unasked is skipped, the moment of a position two magnetic atoms share included.
+[`MOMENT_ANGLE_STATIONARY`](diagnostics-structures.md#moment_angle_stationary) says on each pattern it names that no interval was computed and why.
+The profile also checks that the fit reached its minimum, so that check does not run either.
+Run the series with the intervals before you quote a moment, or fit the pattern you quote alone.
 
 ## Series diagnostics
 

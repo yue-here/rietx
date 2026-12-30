@@ -192,9 +192,11 @@ disagree.
   column's own error. The first two move fitted numbers. PR #2397 built the first, and Yue closed it unmerged.
   `test_the_closing_stage_names_the_flat_width_triple_unresolved[zincite]` is a non-strict xfail: remove
   the mark with the fix.
-- [ ] **Two moments that both have no esd keep a ρ.** Mike's call (#1075): the report on moments finds such a
-  pair by its row in `top_correlations`. If it read the covariance instead, the pair could be `None` like
-  any other. The question is drafted, not posted (§ Handover log, 2026-12-28).
+- [x] **Two moments that both have no esd keep a ρ.** Mike's side answered on #1075 (2026-12-29): `None`, like
+  any other pair, and the report on moments finds the pair from the covariance. Built from Mike's prototype
+  (§ Handover log, 2026-12-30).
+- [x] **A series can skip its moment intervals** (`moment_intervals=False`, #1075's other answer of 2026-12-29).
+  The interval is WP-2060's, which is closed, so it is built and recorded here.
 
 ## Acceptance
 

@@ -1266,7 +1266,7 @@ def moment_angle_stationary_diagnostics(stage, parameters=None, *,
                 message += " This moment has no profile interval."
                 # a position the zero-moment refit could not pin has none either way
                 if c.null is not None and c.null.delta is not None:
-                    skipped.append(f"the moment {' and '.join(c.paths)} share")
+                    skipped.append(f"the moment that {' and '.join(c.paths)} share")
             continue
         line = _modulus_line(m, rows.get(m), withheld.get(m))
         if line is None:

@@ -261,7 +261,8 @@ class RefinedParameter(Base):
     Mike on #1075, 2026-12-10; a result 1.10 to 1.14 wrote carries it here, and
     so does an angle under ``MOMENT_ANGLE_FLAT_ROTATION``),
     any other row, a joint fit (which has no profile verb), a package-internal
-    trial, a fit cancelled while its intervals ran, a result stored before the
+    trial, a fit cancelled while its intervals ran, a series fitted with
+    ``moment_intervals=False`` (#1075), a result stored before the
     field, and a modulus whose profile found the data χ² a whole cut below the fit, which
     ``MOMENT_ANGLE_STATIONARY`` reports with the lowest point instead.
 

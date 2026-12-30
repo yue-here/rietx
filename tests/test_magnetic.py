@@ -2358,6 +2358,32 @@ def test_a_round_over_two_sites_blames_only_the_site_that_fired():
     assert conditional_angles(test) == [a]
 
 
+def test_a_series_that_declined_its_intervals_charges_the_flat_rotations_angle_too():
+    """#1075, point 2: an angle a free flat rotation stopped has its interval
+    computed unasked, so ``moment_intervals=False`` is why it has none."""
+    from types import SimpleNamespace
+
+    from rietx.report.magnetic import moment_angle_stationary_diagnostics
+    from rietx.schemas.results import FlatRotationCheck, MomentAngleTest, RefinedParameter
+
+    m, a = "phases.0.atoms.M1.moment.dof0", "phases.0.atoms.M1.moment.dof1"
+    test = MomentAngleTest(
+        paths=[a], reached=True, statistic=0.01, cut=2.7, zeroed=True,
+        stationary_at={a: 0.5}, half_widths={a: 0.01},
+        flat_rotation=[FlatRotationCheck(
+            site="phases.0.atoms.M1", axis=[1.0, 1.0, 1.0], sin_psi=0.467, overlap=1.0,
+            fired=True, angles={a: a, a.replace("dof1", "dof2"): None})])
+    rows = [RefinedParameter(path=m, value=3.0, stderr=0.01, vary=True),
+            RefinedParameter(path=a, value=0.5, stderr=None, vary=True)]
+    (finding,) = moment_angle_stationary_diagnostics(
+        SimpleNamespace(moment_angle_tests=[test]), rows, declined=True)
+    assert finding.code == "MOMENT_ANGLE_FLAT_ROTATION"
+    assert f"moment_intervals=False skipped the profile interval of {a}, {m}." in finding.message
+    assert "quoted here" not in finding.message
+    assert "No profile interval was computed for" not in finding.message
+    assert finding.suggestion.startswith("This series ran with moment_intervals=False.")
+
+
 @pytest.mark.parametrize("columns, fires", [("one", False), ("two", True)])
 def test_one_column_driving_both_angles_spans_one_direction(columns, fires):
     """Review of #2271, item 4: the guard's span is built per free column.

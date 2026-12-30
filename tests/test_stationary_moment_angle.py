@@ -488,17 +488,19 @@ def test_a_chain_pays_the_interval_once_a_pattern_on_the_attempt_it_keeps(
     asked: list = []
     by_a_fit: list = []
     monkeypatch.setattr(seq, "attach_stationary_intervals",
-                        lambda ref, data, *, cancel=None: asked.append(ref.result_))
+                        lambda ref, data, *, cancel=None, profile=True: asked.append(
+                            (ref.result_, profile)))
     # where Refinement.fit looks it up, so a rung that paid would show here
     monkeypatch.setattr(pi, "attach_stationary_intervals",
-                        lambda ref, data, *, cancel=None: by_a_fit.append(ref))
+                        lambda ref, data, *, cancel=None, profile=True: by_a_fit.append(ref))
     series = rx.SequentialRefinement(start, instrument).fit(
         [pattern(2), pattern(3)], plan=_plan(), reseed_factor=1e-6)
     assert series[1].rungs_tried == ["warm", "warm_staged", "cold"]
     assert by_a_fit == []
-    assert [r.statistics.rwp for r in asked] == [e.statistics.rwp for e in series]
+    assert [r.statistics.rwp for r, _ in asked] == [e.statistics.rwp for e in series]
+    assert [profile for _, profile in asked] == [True, True]
     # and each kept attempt has angles left out, so a modulus to profile
-    assert all(any(t.zeroed for t in r.stages[-1].moment_angle_tests) for r in asked)
+    assert all(any(t.zeroed for t in r.stages[-1].moment_angle_tests) for r, _ in asked)
 
 
 # ---------------------------------------------------------------------------
@@ -642,6 +644,65 @@ def test_a_modulus_without_a_profile_keeps_the_pointer():
     assert f"The esd of {m1}, {m2} assumes the angles sit on the direction." in message
     assert (f"No profile interval was computed for {a1}, {a2}, {m1}, {m2}. On a single "
             f"fit, Refinement.profile_interval(data, path) computes one.") in message
+
+
+def test_a_series_that_declined_its_intervals_says_so():
+    """``moment_intervals=False`` (#1075): the finding names the argument, the
+    esd's assumption and the check that did not run with the profile.  The
+    angles were the caller's to ask for either way, so they are not charged to
+    the argument."""
+    from rietx.report.magnetic import moment_angle_stationary_diagnostics
+
+    a1, a2, m1, m2 = (*SITE_ANGLES, f"{MN1}.dof0", f"{MN2}.dof0")
+    rows = [_row(a1, 1.5708, None), _row(a2, 1.6, None),
+            _row(m1, 3.5, 0.0015), _row(m2, 0.75, 0.0011)]
+    (finding,) = moment_angle_stationary_diagnostics(_stage(), rows, declined=True)
+    (plain,) = moment_angle_stationary_diagnostics(_stage(), rows)
+    assert f"The esd of {m1}, {m2} assumes the angles sit on the direction." in finding.message
+    assert (f"moment_intervals=False skipped the profile interval of {m1}, {m2}."
+            in finding.message)
+    assert "so the check did not run" in finding.message
+    assert (f"No profile interval was computed for {a1}, {a2}. On a single fit"
+            in finding.message)
+    assert finding.suggestion.startswith("This series ran with moment_intervals=False.")
+    assert "moment_intervals" not in plain.message + plain.suggestion
+    assert (finding.code, finding.level, finding.where, finding.value) == (
+        plain.code, plain.level, plain.where, plain.value)
+
+
+@pytest.mark.parametrize("value", ["off", 0, None])
+def test_moment_intervals_takes_a_bool(value):
+    """A word is true, so ``"off"`` would run what it declines."""
+    T = _solve()
+    start = rx.Structure(phases=[T.two_site(
+        m1=Moment.from_values((3.3, 0.0, 0.0), "Mn3+"), m2=None, magnetic=_magnetic())])
+    data = rx.PatternData(two_theta=[10.0, 11.0, 12.0], intensity=[1.0, 1.0, 1.0])
+    with pytest.raises(ValueError, match="moment_intervals takes True or False"):
+        rx.refine_sequential([data], start, T.neutron(), moment_intervals=value)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("direction", ["forward", "both"])
+def test_a_series_without_its_intervals_moves_no_number(direction):
+    """``moment_intervals=False`` on the two-site series of #1075, Mn2 falling
+    from 0.7 to 0.1 μ_B, against the same series with every interval run."""
+    from tests.test_magnetic_cosited_support import assert_only_intervals_differ
+
+    T = _solve()
+    mag = _magnetic()
+    instrument = T.neutron()
+    patterns = [T.simulate(T.two_site(
+        m1=Moment.from_values(_vec(3.5, 0.0), "Mn3+"),
+        m2=Moment.from_values((m, 0.0, 0.0), "Mn3+"), magnetic=mag),
+        instrument, seed=seed) for m, seed in ((0.7, 4), (0.4, 5), (0.1, 6))]
+    start = rx.Structure(phases=[T.two_site(
+        m1=Moment.from_values(_vec(3.3, 0.04, 0.03), "Mn3+", vary=True),
+        m2=Moment.from_values(_vec(0.75, 0.03, 0.03), "Mn3+", vary=True),
+        magnetic=mag)])
+    on, off = (rx.refine_sequential(patterns, start, instrument, plan=_plan(),
+                                    direction=direction, moment_intervals=flag)
+               for flag in (True, False))
+    assert_only_intervals_differ(on, off)
 
 
 def test_the_fit_profiles_each_flagged_modulus_and_withholds_on_a_full_cut(monkeypatch):
