@@ -23,7 +23,7 @@ import functools
 import itertools
 import math
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
 
 import gemmi
@@ -325,6 +325,24 @@ def refuse_magnetic_phase(phase, fmt: str, why: str | None = None) -> None:
         f"group")
 
 
+def refuse_modulation(phase, fmt: str) -> None:
+    """Refuse, by name, a phase carrying ``Phase.modulation`` (WP-2420).
+
+    The writers' common check: no format rietx writes is given a refined
+    modulation vector, so the file would hold the average phase and read back
+    without its satellites.
+    """
+    mod = getattr(phase, "modulation", None)
+    if mod is None:
+        return
+    raise ValueError(
+        f"phase {phase.name!r} cannot be written to {fmt}: it declares a "
+        f"modulation on {mod.vector.line}, which rietx does not write there, so "
+        f"the file would read back without its satellites. The Structure's own "
+        f"JSON (Structure.model_dump_json) carries it; to write the average "
+        f"phase, set its modulation to None first")
+
+
 def refuse_propagation_vector(phase, fmt: str, why: str) -> None:
     """Refuse, by name, a phase carrying ``Phase.propagation_vector``.
 
@@ -338,6 +356,7 @@ def refuse_propagation_vector(phase, fmt: str, why: str) -> None:
     with none, measured), so the message points at the ``Structure``'s own
     JSON, which does.
     """
+    refuse_modulation(phase, fmt)
     k = getattr(phase, "propagation_vector", None)
     if k is None:
         return
@@ -1627,12 +1646,15 @@ _SNAP_MESSAGE_SITES = 4
 
 
 def snap_diagnostics(sg: gemmi.SpaceGroup, sites, *, source: str,
-                     prefix: str, tol: float = SITE_TOL) -> list[Diagnostic]:
+                     prefix: str, tol: float = SITE_TOL,
+                     kept: Collection[int] = ()) -> list[Diagnostic]:
     """``SITE_SNAPPED_TO_SPECIAL_POSITION`` for the sites whose orbit needed one.
 
     ``sites`` is an iterable of ``(label, (x, y, z))`` in model order; ``source``
     names where the coordinates came from, and ``prefix`` is the dot-path of the
-    phase (``"phases.0"``) whose atoms they are.
+    phase (``"phases.0"``) whose atoms they are.  ``kept`` holds the indices of
+    sites a fit counts at their earlier orbit, which are not expanded here
+    (``SITE_MULTIPLICITY_KEPT``, #2716).
 
     A site within ``tol`` of a special position but not on it is expanded at the
     snapped position, so its multiplicity is the special one — which is what the
@@ -1657,7 +1679,7 @@ def snap_diagnostics(sg: gemmi.SpaceGroup, sites, *, source: str,
             # orbit guard knows the site and the group but not where they came
             # from, and this is the only place that does
             raise ValueError(f"site {label!r} in {source}: {exc}") from exc
-        if orbit.shift:
+        if orbit.shift and j not in kept:
             moved.append((label, orbit.shift, orbit.multiplicity,
                           _atom_paths.under(prefix, labels, j)))
     if not moved:

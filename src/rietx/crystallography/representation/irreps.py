@@ -34,8 +34,8 @@ these names and these conventions.**
     little_group_on_line(space_group, q, lambdas=None)          -> LittleGroup
     extended_little_group_on_line(space_group, q, lambdas=None) -> (LittleGroup, ε per op)
     factor_system_free_exponents(little)      -> (n, n, d) object array of Fraction
-    canonical_line(space_group, q)            -> ModulationVector
-    star_on_line(space_group, q)              -> tuple[ModulationVector, ...]
+    canonical_line(space_group, q)            -> ModulationLine
+    star_on_line(space_group, q)              -> tuple[ModulationLine, ...]
 
 ``space_group`` is anything :func:`~rietx.crystallography.symmetry.get_spacegroup`
 resolves — an H-M symbol, a setting symbol with its ``:`` extension, or a
@@ -123,7 +123,7 @@ matrices come out of a numerical eigendecomposition and carry
 
 **An incommensurate k is a declared line, never a float** (WP-1992).  A k
 with an irrational component is k = r + Σ λ_j d_j: a
-:class:`~rietx.crystallography.superspace.ModulationVector` (r exact, the d_j
+:class:`~rietx.crystallography.superspace.ModulationLine` (r exact, the d_j
 integer directions) plus the values λ_j.  Its little group is exact —
 f R = f on every free direction and Rᵀr − r ∈ L*, the shared line rule
 :func:`~rietx.crystallography.superspace.line_rule` — so it cannot snap to a
@@ -262,7 +262,7 @@ def _decimal_as_fraction(exact: Fraction, text: str, *, what: str) -> Fraction:
         f'stands for: "{f}" if that was rounded ({away:.2g} away), or {own}. A '
         f"ratio is exact at any denominator. This entry point is for a commensurate k; for an "
         f"incommensurate one declare its line and use little_group_on_line("
-        f"space_group, q, lambdas) with q a superspace.ModulationVector such as "
+        f"space_group, q, lambdas) with q a superspace.ModulationLine such as "
         f"'(0,0,γ)'."
     )
 
@@ -588,7 +588,7 @@ class LittleGroup:
     indices: tuple[int, ...]
     centrings: tuple[KVector, ...]
     spacegroup: str | None = None
-    line: object | None = None            # superspace.ModulationVector
+    line: object | None = None            # superspace.ModulationLine
     lambdas: tuple[float, ...] | None = None
 
     @property
@@ -1068,9 +1068,9 @@ def small_irreps(space_group, k) -> tuple[SmallIrrep, ...]:
 # --------------------------------------------------------------------------
 
 def _as_line(q):
-    from ..superspace.operators import ModulationVector
+    from ..superspace.operators import ModulationLine
 
-    return ModulationVector.parse(q)
+    return ModulationLine.parse(q)
 
 
 def _declared_items(values) -> tuple:
@@ -1159,7 +1159,7 @@ def _line_group(sg, cens, keep, q, lambdas, where: str) -> LittleGroup:
 def little_group_on_line(space_group, q, lambdas=None) -> LittleGroup:
     """G_k for k on a declared incommensurate line, exactly.
 
-    ``q`` is a :class:`~rietx.crystallography.superspace.ModulationVector` or
+    ``q`` is a :class:`~rietx.crystallography.superspace.ModulationLine` or
     its text (``"(0,0,γ)"``, ``"(1/2,0,γ)"``, ``"(α,α,0)"``), r and d in the
     conventional reciprocal basis; ``lambdas`` the λ_j, one int, ``Fraction``,
     float or numpy integer or float per free direction in the order of
@@ -1206,17 +1206,17 @@ def extended_little_group_on_line(space_group, q, lambdas=None
 def canonical_line(space_group, q):
     """The line with r reduced into the first cell of the true reciprocal
     lattice (:func:`canonical_kvector`), the free directions kept."""
-    from ..superspace.operators import ModulationVector
+    from ..superspace.operators import ModulationLine
 
     qv = _as_line(q)
-    return ModulationVector(canonical_kvector(space_group, qv.rational), qv.free)
+    return ModulationLine(canonical_kvector(space_group, qv.rational), qv.free)
 
 
 def star_on_line(space_group, q) -> tuple:
     """The distinct arms (Rᵀr mod L*, Rᵀd) of the star of a line point, as
-    ``ModulationVector`` values.  Their
+    ``ModulationLine`` values.  Their
     number times |G_k / T| is the order of the point group."""
-    from ..superspace.operators import ModulationVector
+    from ..superspace.operators import ModulationLine
 
     sg = _resolve(space_group)
     qv = _as_line(q)
@@ -1229,7 +1229,7 @@ def star_on_line(space_group, q) -> tuple:
                       for d in qv.free)
         key = (canonical_kvector(sg, arm_r), arm_d)
         seen.setdefault(key, None)
-    return tuple(ModulationVector(r, d) for r, d in sorted(seen))
+    return tuple(ModulationLine(r, d) for r, d in sorted(seen))
 
 
 def inversion_character(irrep: SmallIrrep) -> complex | None:

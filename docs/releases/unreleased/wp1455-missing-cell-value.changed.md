@@ -1,1 +1,0 @@
-- **A cell value missing from a TOPAS `.inp` phase is reported** (WP-1455). A `P21/c` phase with no `be` is built with β = 90°, and a `Pmmm` phase with no `b` with b = a, as before. `TOPAS_CELL_VALUE_MISSING` now names each value that the file leaves out and the space group leaves free. A value the space group determines is not reported.
