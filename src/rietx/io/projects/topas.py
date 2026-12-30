@@ -2777,6 +2777,13 @@ def _named(expr: str) -> set[str]:
     return {m["name"] for m in _name_matches(expr)}
 
 
+def _named_or_called(expr: str, table) -> set[str]:
+    """:func:`_named`, with a call ``M(3)`` of a macro ``table`` holds as ``M(``."""
+    return {call if (call := m["name"] + "(") in table
+            and expr[m.end():].lstrip().startswith("(") else m["name"]
+            for m in _name_matches(expr)}
+
+
 def _name_matches(expr: str) -> list[re.Match]:
     """:data:`_EQUATION_NAME`'s matches that are a name."""
     return [m for m in _EQUATION_NAME.finditer(expr) if m["name"]]
@@ -2795,11 +2802,13 @@ def _over_reflections(exprs: dict[str, str],
                       ) -> set[str]:
     """The names of ``exprs`` whose equations reach one of ``moving``,
     themselves or through each other: a function of the reflection, with no one
-    value.  A macro of ``exprs`` called ``M`` is its text and not TOPAS's ``M``."""
+    value.  A macro of ``exprs`` called ``M`` is its text and not TOPAS's ``M``,
+    and one called with arguments is under ``M(``, beside what ``M`` alone is."""
     over: set[str] = set()
     moving = moving - exprs.keys()
-    while grown := {n for n, e in exprs.items()
-                    if n not in over and _named(e) & (over | moving)}:
+    held = {n: _named_or_called(e, exprs) for n, e in exprs.items()}
+    while grown := {n for n, names in held.items()
+                    if n not in over and names & (over | moving)}:
         over |= grown
     return over
 

@@ -212,6 +212,9 @@ class _Eq:
             self.i += 1
             return v
         if kind == "name":
+            if f"{val}(" in self.names and self._peek() == ("op", "("):
+                raise _Unreadable(f"`{val}(…)` is a macro with arguments, "
+                                  f"which this reader does not open")
             if val == "D_spacing":
                 return self.d
             if val in self._FUNCS and self._peek() == ("op", "("):
@@ -956,6 +959,7 @@ def read_tof_banks(stripped: str, active: str, time_of_flight: dict,
             given = re.findall(_topas._NAME, head[2] or "")
             bodies[head[1]] = (_topas._with_arguments(
                 body, dict.fromkeys(given, "0")), bool(given))
+    macros = _topas._macro_bodies(stripped)
     in_file = _topas._declarations(active, unplaced)
     edited = Counter(name for name, *_ in _topas._edits(quoted))
     starts = [o.start() for o in _topas._BLOCK.finditer(active)
@@ -970,7 +974,7 @@ def read_tof_banks(stripped: str, active: str, time_of_flight: dict,
             continue
         end = starts[k + 1] if k + 1 < len(starts) else len(active)
         banks[k] = _read_bank(k, constructs, quoted[starts[k]:end],
-                              bodies, in_file, unsettled,
+                              bodies, in_file, macros, unsettled,
                               _reaching(quoted, starts, k, bodies, unsettled),
                               unplaced, said, edited)
     return banks
@@ -1047,27 +1051,34 @@ _NAMED_BY_HKL = re.compile(
     r"(?:\s+[-+]?\d+)*")
 
 
-def _reflection_names(text: str, bodies: dict, unsettled: set) -> tuple[dict, set]:
+def _reflection_names(text: str, bodies: dict, unsettled: set,
+                      macros: dict) -> tuple[dict, set]:
     """What ``text`` names beside its ``prm`` and ``local`` that may change from
     one reflection to the next: a keyword's own law, an angle to the
     reflection's plane, and a macro whose text is an expression.  And which of
     them no law is read through: TOPAS puts a macro's text in its place, so ``Q^2`` over
     ``macro Q { 3 D_spacing }`` is ``3 D_spacing^2``, and only a macro of one
     name, whose text is certain, stands for the same thing here.  One that takes
-    arguments never does."""
+    arguments never does, and is under ``Q(`` (:func:`~.topas._over_reflections`).
+    ``macros`` is the file's, by name and count (:func:`~.topas._macro_bodies`)."""
     out = {m["name"]: _topas._Read(None, None, m["name"], expr=m["expr"].strip(),
                                    statement=f"= {m['expr'].strip()};")
            for m in _NAMED_LAW.finditer(text)}
     out |= {m["name"]: _topas._Read(None, None, m["name"], expr="H K L",
                                     statement=" ".join(m.group().split()))
             for m in _NAMED_BY_HKL.finditer(text)}
-    out |= {n: _topas._Read(None, None, n, expr=body.strip(),
-                            statement=f"macro {n}(…)" if args else
-                            f"macro {n} {{ {body.strip()} }}")
-            for n, (body, args) in bodies.items()
-            if body.strip() and not re.search(r"[;{}]", body)
-            # called with a parenthesis, so the bare name is what it was
-            and not (args and n in out.keys() | _topas._PER_REFLECTION)}
+    for (n, count), body in macros.items():
+        body = body.strip()
+        if not body or re.search(r"[;{}]", body):
+            continue
+        if count:       # the text of each macro of this name, whatever its count
+            before = out.get(f"{n}(")
+            out[f"{n}("] = _topas._Read(
+                None, None, n, expr=f"{before.expr} {body}" if before else body,
+                statement=f"macro {n}(…)")
+        else:
+            out[n] = _topas._Read(None, None, n, expr=body,
+                                  statement=f"macro {n} {{ {body} }}")
     return out, {n for n in out.keys() & bodies.keys() if n in unsettled
                  or bodies[n][1] or not bodies[n][0].strip().isidentifier()}
 
@@ -1106,8 +1117,9 @@ def _tables(text, span, in_file, unplaced=None, said=None, edited=None,
     exprs = {n: r.expr for n, r in {**named, **file_laws, **file_reads,
                                     **span_laws, **span_reads}.items() if r.expr}
     over = _topas._over_reflections(exprs)
-    # a macro called `M` is not TOPAS's `M`, and has no value here
-    constant = named.keys() & _topas._PER_REFLECTION - over
+    # a macro called `M` is not TOPAS's `M`, nor `q(3)` a `q`, and none has a value here
+    constant = {n for n in named.keys() - over
+                if n in _topas._PER_REFLECTION or n.endswith("(")}
 
     def table():
         """Every parameter this dataset sees, its own declaration first."""
@@ -1144,10 +1156,13 @@ def _tables(text, span, in_file, unplaced=None, said=None, edited=None,
                          text):
         if names.get(m[1]) is None:
             names[m[1]] = m[2]
+    # nor does an equation that calls a macro with arguments, not opened here
+    names.update(dict.fromkeys(n for n in over if n in exprs and any(
+        held.endswith("(") for held in _topas._named_or_called(exprs[n], exprs))))
     return names, symbols, reads, span_reads
 
 
-def _read_bank(k, constructs, span, bodies, in_file,
+def _read_bank(k, constructs, span, bodies, in_file, macros,
                unsettled=frozenset(), loops=("", {}, set()), unplaced=None,
                said=None, edited=None) -> TopasTOFBank:
     """One dataset, read **phase by phase**: a dataset-level card reaches every
@@ -1163,7 +1178,7 @@ def _read_bank(k, constructs, span, bodies, in_file,
     head = parts[0]
     phases = [i for i, o in enumerate(blocks, 1) if o["kw"] == "str"]
     whole = _with_macros(bank, span, bodies)
-    named = _reflection_names(whole, bodies, unsettled)
+    named = _reflection_names(whole, bodies, unsettled, macros)
     names, symbols, reads, span_reads = _tables(
         whole, span, in_file, unplaced, said, edited, named,
         _locals(_with_macros(TopasTOFBank(dataset=k), head, bodies)))

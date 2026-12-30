@@ -1364,6 +1364,48 @@ def test_a_macro_with_arguments_hides_no_reflections_name(tmp_path, macro, state
     assert "TOF_PV" in dict(bank.refused)
 
 
+@pytest.mark.parametrize("macros, stated, width, printed", [
+    ("macro M(v) { 5 v }\n", "", "M(3)", "15"),
+    ("macro M { 5 }\nmacro M(v) { 5 v }\n", "", "3 M", "15"),
+    ("macro M(v) { 5 v }\nmacro M { 5 }\n", "", "3 M", "15"),
+    ("macro q(n) { n D_spacing }\n", "    pv_lor q = 0;\n", "q(3)", None),
+    ("macro q(n) { n D_spacing }\n", "    pv_lor 0 prm !q 5\n", "q(3)", None),
+    ("macro q(n) { n D_spacing }\n", "    pv_lor 0 prm !q 5\n", "3 q", "15"),
+    ("macro M(n) { n D_spacing }\nmacro M(n, m) { n m }\n", "", "M(3)", None),
+    ("macro M(n, m) { n m }\nmacro M(n) { n D_spacing }\n", "", "M(3)", None),
+])
+def test_a_macros_call_is_told_from_the_name_alone(
+        tmp_path, macros, stated, width, printed):
+    """`M(3)` is the macro with arguments, and `M` the one without, a parameter
+    or TOPAS's own."""
+    laws = _LAW_SHAPE.format(width="w")
+    if "pv_lor" in stated:
+        laws = laws.replace("pv_lor 0", "")
+    text = f"prm w = {width};: 15\n"
+    _, bank = _bank(tmp_path, head=macros + _HEAD, phase=_PHASE + stated + "    " + text + laws)
+    if printed is None:
+        assert [c for c, _ in bank.refused] == ["pv_fwhm / pv_lor"]
+        return
+    _, plain = _bank(tmp_path, phase=_PHASE + _LAW_SHAPE.format(width=printed))
+    assert bank.refused == [] and bank.profile["sig0"].value == plain.profile["sig0"].value
+
+
+def test_a_macro_argument_calls_the_macro_and_not_the_law_of_its_name(tmp_path):
+    _, plain = _bank(tmp_path, phase=_PHASE + _SHAPE.replace("@, 50", "@, 15"))
+    _, bank = _bank(tmp_path, head="macro q(v) { 5 v }\nprm !q = 5 D_spacing;\n" + _HEAD,
+                    phase=_PHASE + _SHAPE.replace("@, 50", "@, = q(3);: 15"))
+    assert bank.refused == [] and bank.profile == plain.profile
+
+
+@pytest.mark.parametrize("body", ["v D_spacing", "5 v"])
+def test_a_width_that_calls_a_macro_is_not_the_parameter_of_its_name(tmp_path, body):
+    """`pv_fwhm = q(3);` was 3 times the parameter `q`."""
+    _, bank = _bank(tmp_path, head=f"macro q(v) {{ {body} }}\nprm !q 5\n" + _HEAD,
+                    phase=_PHASE + "    peak_type pv\n    pv_fwhm = q(3);: 15\n    pv_lor 0\n")
+    assert "`q(…)` is a macro with arguments" in str(bank.refused)
+    assert "sig0" not in bank.profile and "sig1" not in bank.profile
+
+
 def test_a_datasets_range_takes_no_phases_local(tmp_path):
     """`k` in the dataset's head is the file's `prm`, edited in another dataset."""
     bank = read_topas_inp(_inp(
