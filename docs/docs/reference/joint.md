@@ -535,6 +535,11 @@ A soft mode can then join a shared parameter to each pattern's own: on the two-w
 A pattern's view keeps each pair and mode that touches one of its own rows or a shared one, whole, with its own rows bare (no `pattern.<h>.` prefix), as in its `parameters`, and another pattern's rows still scoped. A pair or mode made only of other patterns' own rows is left out, so pattern 1's report does not quote a trade-off in pattern 0's instrument.
 The joint path runs no screen for exchangeable parameters, so that table is empty.
 
+A moment sum the data determine keeps its esd in each pattern's report, as in a single fit's: the quadrature sum of a powder-degenerate pair, and the moment of a position that several atoms share ([Magnetic refinement](magnetic.md)).
+The esd comes from that pattern's columns of the joint covariance, so it is scaled as every parameter esd of the joint result is.
+Every pair of moment sizes the pattern refines is searched for such a sum, not only the pairs among the joint fit's worst correlations.
+`MomentEvidence.supported` stays `None` for a shared position, because a joint fit runs no refit with that moment at zero.
+
 The specimen has one crystallite size, so every pattern's report carries the joint result's microstructure block, read off the shared column at pattern 0's wavelength.
 On a two-wavelength pair in `tests/test_joint_report.py` both reports quote 408.82(4.86) Å, and the two patterns refined alone give 408.71(8.05) Å and 409.20(6.43) Å.
 

@@ -41,6 +41,7 @@ import copy
 import dataclasses
 import fnmatch
 import functools
+import itertools
 import math
 import re
 import warnings
@@ -307,6 +308,7 @@ from .schemas.pattern import (
 from .schemas.plan import PlanSpec, check_phase_support_sigma
 from .schemas.results import (
     CorrelationMatrix,
+    CorrelationPair,
     Identifiability,
     PatternResult,
     RefinedParameter,
@@ -2056,6 +2058,55 @@ def _column_starts(mt, keep: list[int]) -> list[Structure]:
     return starts
 
 
+def _pattern_covariance(stderr, corr, discarded, cols):
+    """One pattern's part of the joint solve's ``(stderr_internal, correlation,
+    discarded_subspace)``: its columns ``cols`` (``MultiParameterTable.col_map``),
+    each part ``None`` where the solve has none.
+
+    A block of the joint covariance, so an esd read from it is marginal over
+    the other patterns' own columns, as every esd the joint result prints is.
+    """
+    return (None if stderr is None else stderr[cols],
+            None if corr is None else corr[np.ix_(cols, cols)],
+            None if discarded is None else discarded.take(cols))
+
+
+def _modulus_pairs(view: RefinementResult) -> list[CorrelationPair] | None:
+    """Every pair of moment sizes one pattern refines, with its ρ, off the
+    view's block of the joint matrix; ``None`` where no matrix was formed.
+
+    ``top_correlations`` is five pairs for the whole joint fit, and a pattern's
+    degenerate pair can miss it: six patterns with their own moments have six
+    pairs at ρ = −1, and where a shared moment trades against several patterns'
+    own ones the discarded direction spreads over them all and no ρ is near ±1.
+    """
+    corr = view.identifiability.correlation if view.identifiability else None
+    if corr is None:
+        return None
+    moduli = [p for p in corr.paths if p.endswith(".moment.dof0")]
+    return [CorrelationPair(path_a=a, path_b=b, rho=rho)
+            for a, b in itertools.combinations(moduli, 2)
+            if (rho := corr.rho(a, b)) is not None]
+
+
+def _bare_angle_tests(view: RefinementResult, h: int) -> RefinementResult:
+    """``view`` with its last stage's moment-angle tests named as pattern ``h``
+    names its own rows.
+
+    The moment arm asks the covariance's result which angles left it
+    (:func:`~rietx.report.magnetic.stationary_angle_paths`), in bare paths, and
+    a view's stage records keep the joint spelling.
+    """
+    tests = view.stages[-1].moment_angle_tests if view.stages else None
+    prefix = f"pattern.{h}."
+    if not any(p.startswith(prefix) for t in tests or () for p in t.paths):
+        return view
+    last = view.stages[-1].model_copy(update={"moment_angle_tests": [
+        t.model_copy(update={"paths": [p.removeprefix(prefix) for p in t.paths]})
+        for t in tests]})
+    return view.model_copy(update={"stages": [*view.stages[:-1], last]})
+
+
 def _shift_from_answer(answer, turns: dict[str, float], path: str,
                        now: float, was: float) -> float:
     """How far a refit that started at the joint answer moved the shared ``path``.
@@ -3234,7 +3285,7 @@ class JointRefinement:
                     + self._leave_one_out(data, limits, weights, stream, cancel,
                                           plan)})
             self._restart_from = self.result_
-            self._answer = self._freeze_answer()
+            self._answer = self._freeze_answer(outcome)
             if stream is not None:
                 stream.emit("fit_end", status=self.result_.status,
                             rwp=self.result_.statistics.rwp,
@@ -3429,6 +3480,13 @@ class JointRefinement:
         ``RefinementResult.identifiability.correlation`` (WP-1990).  The
         section has no exchangeability table, which the joint path does not run.
 
+        The magnetic section reads this pattern's own columns of the joint
+        covariance and of the directions it discarded (issue #2710), frozen
+        with the result.  So a moment sum the data determine keeps its esd, as
+        in a single fit, and the esd is on the scale of every parameter esd
+        the joint result prints.  A saved result holds no covariance, so a
+        report built from one has no such esd, joint or single.
+
         The report reads the result's curves and models, which come from a
         compile at the answer (:meth:`_final_compiles`, WP-1421), as a single
         fit's do.  Read off the last stage's own compile, a stage that
@@ -3448,16 +3506,27 @@ class JointRefinement:
             plan = resolve_plan(plan, self.result_.mode, _claimed_geometries(
                 [m.geometry_kind for m in self._models], self.mtable)[pattern])
         answer = self._answer[pattern]
+        view = self.result_.for_pattern(pattern)
+        table, theta, cols, solved = answer["covariance"]
+        # ``Refinement._answer_covariance``'s tuple, for this pattern's columns
+        kw.setdefault("covariance", (_bare_angle_tests(view, pattern), table, theta,
+                                     *_pattern_covariance(*solved, cols)))
+        kw.setdefault("moment_pairs", _modulus_pairs(view))
         return build_report(
-            self.result_.for_pattern(pattern),
+            view,
             model=self._models[pattern], values=answer["values"],
             plan=plan, structure=answer["structure"],
             instrument=answer["instrument"], held=answer["held"],
             free_paths=answer["free_paths"],
             instrument_y_refined=answer["instrument_y_refined"], **kw)
 
-    def _freeze_answer(self) -> list[dict]:
+    def _freeze_answer(self, outcome) -> list[dict]:
         """What :meth:`report` reads, per pattern, beside the models.
+
+        ``outcome`` is the solve the result was built from.  Its covariance and
+        discarded directions are kept once, whole, and :meth:`report` cuts a
+        pattern's columns from them (issue #2710).  Each table is copied, since
+        a covariance is read through the rows it was solved on.
 
         Taken when the result is built, because the table is the working
         state and the result is not: a later fit that is cancelled puts the
@@ -3469,6 +3538,10 @@ class JointRefinement:
         # other hold does (``Refinement._record_free_paths``)
         held_all = ([*last.held, *(last.cell_reset or [])]
                     if last is not None else [])
+        solved = (outcome.stderr_internal, outcome.correlation,
+                  outcome.discarded_subspace)
+        thetas = self.mtable.split(outcome.theta)
+        solved_tables = copy.deepcopy(self.mtable.tables)
         out = []
         for h, (table, structure) in enumerate(
                 zip(self.mtable.tables, self.mtable.structures, strict=True)):
@@ -3481,6 +3554,8 @@ class JointRefinement:
             fitted_y = self._fitted_y[h]
             out.append({
                 "values": values,
+                "covariance": (solved_tables[h], thetas[h],
+                               np.array(self.mtable.col_map(h)), solved),
                 # ``Refinement._instrument_y_refined``, per pattern
                 "instrument_y_refined": (fitted_y is not None
                                          and values.get(INSTRUMENT_Y) == fitted_y),
@@ -4334,13 +4409,11 @@ class JointRefinement:
         sub = outcome.discarded_subspace
         for h_table, h_theta, cm in zip(mt.tables, thetas,
                                         map(mt.col_map, range(n))):
-            s_h = stderr[cm] if stderr is not None else None
-            corr_h = corr[np.ix_(cm, cm)] if corr is not None else None
+            s_h, corr_h, sub_h = _pattern_covariance(stderr, corr, sub, cm)
             per_stderr.append(s_h)
             per_corr.append(corr_h)
             per_esds.append(h_table.stderr_physical(
-                h_theta, s_h, corr_h,
-                discarded=None if sub is None else sub.take(cm))
+                h_theta, s_h, corr_h, discarded=sub_h)
                 if s_h is not None else {})
         # one bound test, three consumers: the rows' at_bound flag, the
         # BOUND_HIT/FLOOR_HIT diagnostics (WP-1076, WP-1929) and the
