@@ -476,7 +476,7 @@ result.plot("magnetic." + traj.atom, path="moment_vs_T.png")
 
 A modulus a pattern did not support is reseeded to its floor before it becomes the next pattern's start.
 The modulus stays free, because it is the one direction that is not flat, and a moment climbs back out through it on a cooling ramp.
-A modulus with no verdict is not reseeded, so the next pattern starts from the last value a fit judged.
+A modulus with no verdict or tied to a named variable starts the next pattern at the last value a fit judged.
 
 ```{warning}
 The reseed cannot protect the first pattern above the transition, which is warm-started from a supported neighbour.

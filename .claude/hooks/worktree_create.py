@@ -51,6 +51,7 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -90,8 +91,8 @@ def clash_refusal(root: Path, wp: str) -> str:
         return ""
     main = wp_claim.main_checkout(trees)
     where = "\n".join(f"  {wp_claim.describe(h, main)}" for h in held)
-    release = "\n".join(
-        f"  python3 .claude/hooks/wp_claim.py release --worktree {h.worktree}" for h in held
+    release = "\n".join(  # quoted: Git Bash eats the backslashes of a bare Windows path
+        f"  python3 .claude/hooks/wp_claim.py release --worktree {shlex.quote(str(h.worktree))}" for h in held
     )
     return (
         f"WP-{wp} is already being worked by a live session:\n{where}\n"

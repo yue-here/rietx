@@ -174,6 +174,7 @@ A pair that differs in any property is refused.
 A CIF of a modulated structure, such as Jana writes, is read as its average structure.
 It has no satellite reflections, and the intensities of its main reflections lack the modulation.
 [`IMPORT_CORRECTION_NOT_CARRIED`](diagnostics-projects.md#import_correction_not_carried) gives the superspace group and the wave vectors the file states.
+A Pawley fit can refine one wave vector with the cell, declared as [`Phase.modulation`](modulation.md).
 A file that names only a superspace group is refused. To read its average, add the average structure's space group to a copy as `_space_group_name_H-M_alt`.
 
 In a modulated structure a site may exist over part of the modulation period only, the width `w` of its crenel or sawtooth function.

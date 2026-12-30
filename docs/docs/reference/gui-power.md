@@ -391,6 +391,7 @@ indices int32, so a browser reads each array without copying it.
 | `GET /api/plan/resolve` | the ladder: per stage, what it frees and what stays held |
 | `GET /api/structure` · `PATCH /api/structure` | the model, its sites and its symmetry; a whole validated replacement |
 | `POST /api/structure/aniso` | switch one atom between isotropic and anisotropic displacement |
+| `POST /api/structure/feature` | switch one of a phase's corrections, `{phase, feature, on}`: `stephens_strain`, `march_dollase` with `axis`, `spherical_harmonics_texture` with `order`, or `primary_extinction`; `GET /api/structure` lists each one's state, and why one cannot be added |
 | `POST /api/structure/method` | switch one phase, `{phase, method}`, between `rietveld` and `pawley`; the answer names the refine ticks that came back, and the step the atoms came from where an Adopt had replaced them |
 | `POST /api/structure/position` | one atom's typed coordinate, projected onto the site's own directions; the Parameters Apply sends positions in `PATCH /api/params` instead, so a refused one refuses the whole edit |
 | `GET /api/structure/symmetry` | the Wyckoff letter per atom, which costs a search per atom |
@@ -398,6 +399,7 @@ indices int32, so a browser reads each array without copying it.
 | `GET /api/structure3d` | the model as the geometry the 3D view draws |
 | `POST /api/structure3d` | the same geometry at values sent in the body and never applied, as `POST /api/preview` takes them; writes nothing |
 | `GET /api/instrument` · `PATCH /api/instrument` | the instrument, and edits to it |
+| `POST /api/instrument/feature` | add to the instrument or take off it, `{feature, on}`: the surface roughness `suortti` or `pitschke`, a `hump` with `two_theta` and `height`, or a `peak` with `two_theta`; `{feature, on: false, index}` deletes one `hump` or `peak`; `GET /api/instrument` says which roughness is on, and why none can be |
 | `GET /api/textdoc` · `PUT /api/textdoc` | render the `.rxt` document; apply one |
 
 ### Running, and what came back

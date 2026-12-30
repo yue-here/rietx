@@ -666,3 +666,15 @@ LaB₆ fit with W, `gauss_size` and `gauss_strain` free landed 140 esd apart in
 W. `COVARIANCE_DIRECTION_DISCARDED` names the touched parameters, unless
 `FLAT_DIRECTION` already reported them as a pair. The test runs on the matrix
 the covariance inverted, a Pawley intensity block included.
+
+That W, size and strain direction is known without the data. Since
+$1/\cos^2\theta = 1 + \tan^2\theta$, lowering W and every `gauss_strain` by
+$\delta$ and raising every `gauss_size` by $\delta$ changes no width. The
+columns are difference derivatives, so along it they cancel only to their own
+error, and the eigenvalue can land above the cut. So the direction is read
+off the parameters and counted in $G$ whatever its eigenvalue:
+
+{source}`rietx.refine.width_flat_basis`
+
+It is there only while W, a size and a strain are free in every phase that
+draws a peak. A phase with its size or its strain held fixes W for all of them.

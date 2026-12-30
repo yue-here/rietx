@@ -462,8 +462,9 @@ class SeriesEntry(Base):
     #: its direction kept.  Empty when the kept attempt started cold, since a
     #: cold rung starts from the initial models and never saw the floor
     #: (WP-2003, X7), on every chain without a moment, and in a document
-    #: written before the field.  ``SEQUENTIAL_MOMENT_HOLD`` reads it.  Written
-    #: by ``SequentialRefinement._chain``.
+    #: written before the field.  A modulus that a narrow ``carry``, a hook or
+    #: a tie started elsewhere is left out.  ``SEQUENTIAL_MOMENT_HOLD`` reads
+    #: it.  Written by ``SequentialRefinement._chain``.
     floored: list[str] = Field(default_factory=list)
     #: Every path the caller held on this pattern's kept fit
     #: (``Refinement.hold``, through ``constrain``), with the value it was
