@@ -546,7 +546,7 @@ TECHNIQUES: dict[str, tuple[str, str, tuple[tuple[str, str, tuple[str, ...]], ..
                 "`Uiso`). GSAS-II has no project file to write, so it takes the pair it "
                 "imports: `rx.write_gsas2_phase_cif` for the phases and "
                 "`rx.write_gsas2_instprm` for the machine. That CIF states the setting "
-                "three ways, because GSAS-II reads a bare `F d -3 m` as origin choice 2 "
+                "in its operations, because GSAS-II reads a bare `F d -3 m` as origin choice 2 "
                 "where gemmi reads choice 1 (Measured: WP-1118).",
                 ("rx.read_project_model", "rx.identify_project_format",
                  "rx.read_topas_inp", "rx.write_topas_inp",

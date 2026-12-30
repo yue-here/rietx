@@ -1078,7 +1078,18 @@ def test_a_character_latin_1_cannot_spell_is_refused():
     ``UnicodeEncodeError`` names a byte offset into the finished file."""
     structure = _hexagonal()
     structure.phases[0].name = "α-quartz"
-    with pytest.raises(ValueError, match="latin-1 cannot spell"):
+    with pytest.raises(ValueError, match=r"latin-1 cannot spell[\s\S]*Set phases\.0\.name"):
+        from_structure(structure)
+
+
+def test_a_phase_name_longer_than_a_card_is_refused_with_the_fix():
+    """``from_cif`` takes a name from the file's chemical-name items (WP-2432),
+    and a systematic name can be longer than a card."""
+    structure = _hexagonal()
+    structure.phases[0].name = "x" * 66
+    from_structure(structure)
+    structure.phases[0].name = "x" * 67
+    with pytest.raises(ValueError, match=r"Set phases\.0\.name to a name of at most 66"):
         from_structure(structure)
 
 

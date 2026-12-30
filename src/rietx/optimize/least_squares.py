@@ -280,6 +280,11 @@ class LSQOutcome:
     #: the same count by the label of each block the box-only step crossed
     #: (:attr:`.lm.LMOutcome.truncated_by`); empty under TRF
     truncated_by: dict[str, int] = field(default_factory=dict)
+    #: the labels of the inequality blocks the answer sits on the face of
+    #: (:attr:`.lm.LMOutcome.blocks_on_face`); ``None`` under TRF, which has
+    #: no rows.  ``staged.pressed_blocks`` reads it beside :attr:`truncated_by`,
+    #: which counts rejected trials and a stage's first solve too.
+    blocks_on_face: frozenset[str] | None = None
     #: McCusker et al. (1999) §7's convergence quantity, measured over the
     #: final accepted step with both sides in external parameter units — see
     #: :func:`_final_shift_over_esd`.  ``None`` when it cannot be measured (no
@@ -3964,6 +3969,46 @@ def _still_columns(table: ParameterTable, theta: np.ndarray,
     return out
 
 
+def _march_columns(model, table: ParameterTable) -> dict[int, list[str]]:
+    """``{column: the March coefficients it moves}`` for each free column that
+    moves nothing else, all of them on phases whose pattern is even about
+    r = 1 to first order (``CompiledPhase.po_flat_at_one``, the cubic classes).
+
+    Read off the reach, so a variable that drives one is a column too, and one
+    that moves anything beside it is not.
+    """
+    flat = {f"phases.{ip}.preferred_orientation.r"
+            for ip, cp in enumerate(model.phases) if getattr(cp, "po_flat_at_one", False)}
+    if not flat:
+        return {}
+    out: dict[int, list[str]] = {}
+    for c, extra in enumerate(_column_extras(table)):
+        moved = [p for p in (table.free_paths[c], *extra) if not is_variable_path(p)]
+        if moved and flat.issuperset(moved):
+            out[c] = moved
+    return out
+
+
+def flat_march_columns(model, table: ParameterTable, theta: np.ndarray) -> dict[int, list[str]]:
+    """The columns of :func:`_march_columns` whose every r is 1 at ``theta``.
+
+    The factor departs from 1 as (r − 1)², so within √ε of 1 it is 1 to
+    within about two rounding units, and "is 1" is that arithmetic: a report's start of 1 + 4e-16 is
+    the same pattern as 1.  Their data rows are zero in truth, and computed
+    they are rounding, which the solver's column scaling reads as a gradient and the
+    covariance as an esd of 1e13.  :func:`_jacobian_for` writes them as zeros,
+    the rule :func:`_still_columns` applies to an origin's slide, so r stays
+    where it started and has no esd.  The guard asks this same question to say
+    so (``staged.check_march_flat``).
+    """
+    columns = _march_columns(model, table)
+    if not columns:
+        return {}
+    values = table.decode(np.asarray(theta, dtype=np.float64)[:len(table.free_paths)])
+    return {c: paths for c, paths in columns.items()
+            if all((values[p] - 1.0) ** 2 < np.finfo(np.float64).eps for p in paths)}
+
+
 def _jacobian_for(model, table, backend: str):
     """The Jacobian callable for ``backend`` (lazy import keeps numpy pure).
 
@@ -3995,6 +4040,7 @@ def _jacobian_for(model, table, backend: str):
                          f"available: numpy, jax, {', '.join(TORCH_DEVICES)}")
 
     candidates = _origin_shift_candidates(table)
+    march = bool(_march_columns(model, table))
     n_table, n_data = len(table.free_paths), row_layout.layout(model)[0].n
     relative = []       # (rows, phase, atoms) of each restraint a slide leaves as it is
     if candidates and model.restraints is not None:
@@ -4017,6 +4063,9 @@ def _jacobian_for(model, table, backend: str):
                 for rows, ip, atoms in relative:
                     if carried.get(ip, set()).issuperset(atoms):
                         J[rows, c] = 0.0
+        if march:
+            # a restraint on r is a real gradient, so only the data rows
+            J[:n_data, list(flat_march_columns(model, table, theta))] = 0.0
         # policy read per call, not per closure build: a `with precision_policy`
         # block around a refine must take effect on an already-built solver
         return get_precision_policy().cast_columns(J)
@@ -5549,6 +5598,7 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
                       active_undetermined=_active_undetermined(res, n_table),
                       n_constraint_truncations=n_truncated,
                       truncated_by=truncated_by,
+                      blocks_on_face=getattr(res, "blocks_on_face", None),
                       max_shift_over_esd=_final_shift_over_esd(
                           table, _final_step(tracker, res), unc.stderr_full,
                           unc.correlation, n_table),
@@ -6308,6 +6358,7 @@ def run_multi_least_squares(models: list[CompiledModel],
                                                 else 0),
                       truncated_by=(dict(res.truncated_by) if solver == "lm"
                                     else {}),
+                      blocks_on_face=getattr(res, "blocks_on_face", None),
                       bounds=(np.array(lo[:n_table]), np.array(hi[:n_table])),
                       active_rows=_table_rows(res, solver, n_table))
 

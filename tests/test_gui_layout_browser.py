@@ -18,6 +18,8 @@ the package or a cached chromium is missing, as its siblings do.
 from __future__ import annotations
 
 import re
+import time
+from collections.abc import Callable
 
 import pytest
 
@@ -164,6 +166,22 @@ def _chosen(page, label: str) -> str:
 def _frames(page, n: int = 3) -> None:
     """Wait ``n`` animation frames, which is when a paint has happened, never a timer."""
     page.evaluate("n => new Promise(r => { const f = k => k ? requestAnimationFrame(() => f(k - 1)) : r(); f(n); })", n)
+
+
+def _until(page, check: Callable[[], bool], why: str, timeout: float = 10) -> None:
+    """Wait for what the page shows once the server has answered. A state read
+    once, a few frames after a load or a press, is the one from before it."""
+    stop = time.monotonic() + timeout
+    while not check():
+        assert time.monotonic() < stop, why
+        _frames(page)
+
+
+def _saved(page):
+    """A block that ends once the server has answered a write to the project's
+    settings, such as a size a person dragged or a box they ticked."""
+    return page.expect_response(lambda r: r.url.endswith("/api/project")
+                                and r.request.method == "POST")
 
 
 def _moved(before: dict, after: dict) -> list[str]:
@@ -1635,7 +1653,8 @@ def _background_points(client) -> list[float]:
 def _redrawn(page):
     """The graph's next answer: an edit's points are drawn once it lands, and a
     press before then is not taken."""
-    return page.expect_response(lambda r: "/api/background" in r.url, timeout=60000)
+    return page.expect_response(
+        lambda r: "/api/background" in r.url and "band=0" not in r.url, timeout=60000)
 
 
 def _settle_points(page, client, n: int) -> list[float]:
@@ -2800,7 +2819,9 @@ def test_the_fit_index_and_judge_steps_run_to_an_adopted_cell(browser, tmp_path_
         rows.first.click()
         _frames(page)
         assert "sel" in (rows.first.get_attribute("class") or "")
-        assert _ink_pixels(page, candidate) > drawn + 50
+        # its lines are the server's to compute
+        _until(page, lambda: _ink_pixels(page, candidate) > drawn + 50,
+               "the chosen cell draws no lines")
         # every head is centred over its column's values, never over white
         # space beside them (Yue, the third look, 2026-11-23)
         off = page.evaluate(_HEADS_OVER_VALUES)

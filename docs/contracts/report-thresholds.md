@@ -591,10 +591,9 @@ Also in 1.37 (WP-2004): ``Region.local_rwp`` and ``TOFRegion.local_rwp`` are
 ``None`` where every count in the region is zero.  They read 0.0, a perfect
 fit.  An older build refuses a report holding the ``None``.
 
-Also in 1.37: ``PAWLEY_OVERLAP_UNRESOLVED`` is removed.
+Also in 1.37: ``PAWLEY_OVERLAP_UNRESOLVED`` is removed with
 ``rietx.refine.PAWLEY_UNRESOLVED_REL`` (0.3), the relative esd above which it
-named a group of overlapping Pawley reflections, now decides only whether a
-line past a time-of-flight bank's data starts the next stage from its value.  Every group is now a row of
+named a group of overlapping Pawley reflections.  Every group is now a row of
 ``RefinementResult.overlap_groups``, with its summed intensity and the esd of
 the sum, which the code's message alone held.  ``HUMP_TOO_NARROW`` no longer
 runs on an angle-scanned pattern.  Each hump's width in instrument peak widths,

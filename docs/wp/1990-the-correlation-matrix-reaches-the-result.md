@@ -212,6 +212,25 @@ disagree.
 
 ## Handover log
 
+- **2026-12-28 (third session)** — The browser tests no longer fail because a slow machine answers late. The race this
+  file recorded on 2026-12-24 was already mended that evening (`d49a562cf3`), in the page and in the test, and no
+  one had written it here. A search for its siblings found twelve more places where a test read the page once and
+  too early. Nothing in the program changed. PR #2690, a ghostshift runner.
+  *How they were found.* A plugin kept outside the repo made the GUI's server give every `GET /api/` answer 0.4 s late, and all 30
+  `test_gui_*_browser.py` files ran against it. The series case passed. Five rows in four other sections of the
+  inventory failed (56, 72, 85 with 233, 159, 251), and seven tests in six other files.
+  *Done.* Each now waits for what the page shows once the answer is in (`_until` and `_saved` in
+  `test_gui_layout_browser.py`). The inventory remembers that it ran its indexing search and its series. It used to
+  ask the page, which says "Not run yet" while it is still reading the last record.
+  *Measured* (Windows x86-64, a Ryzen 3900X shared with other sessions, Python 3.12, `[dev]` plus playwright 1.66.1, chromium).
+  `test_gui_inventory_browser.py`, 16 tests: eleven runs of eleven pass. Five ran on their own (142 to
+  182 s each) and six beside twenty busy processes on 24 threads (173 to 564 s). The load ended early in one of the six.
+  With the answers 0.4 s late, its 16 tests and the seven others pass.
+  *Gotchas.* CI runs no browser test on a pull request, so these runs are the only gate. A write such as a dragged width is
+  lost if the page reloads before it is answered, so a test that reloads waits on `_saved`.
+  *Filed.* The page's own "Not run yet." over a series that has run went to [2378](2378-the-gui-swap.md)'s mailbox.
+  *Next:* the open boxes in § Tasks, as before.
+
 - **2026-12-28 (second session)** — the correlation table now leaves a cell blank where nothing was measured.
   A Pawley fit was the main gap. Its table held numbers that rounding set: on brucite one of them read −0.61,
   −0.48 or +0.28, from starting cells that differ by one part in 10¹³. Those cells are blank now, and every number that stays agrees
@@ -339,6 +358,28 @@ disagree.
   Next: the Pawley matrix, because it can remove `HIGH_CORRELATION` rows and WP-1460 will group what is
   left. The withheld esds fit the same pull request. The refusal's clause and the test comment are a few
   words each. The GUI view of #992 has no WP, and the issue stays open for it.
+
+- **2026-12-28, the lost esd looked for again and not found on main** — on branch `night-1228-qpa-esd` (ghostshift
+  runner, unattended). PR #2666. Tests only, so no release note.
+  - **The report.** A weight fraction loses its esd after Accept and after any move in the History. It came from a note
+    of 2026-12-23 on WP-2404's open branch, which measured the fault before PR #2590 mended it here. That note still
+    says "found, not fixed", and its branch now holds the mend.
+  - **Measured at `27c321a36`.** `/api/result/whole`, compared field by field with the fit's own result to 1 %, on a
+    two-phase Rietveld, a Pawley and a Le Bail project. The moves were Accept, Go back, Restore, `⌘Z`, `⇧⌘Z`, a
+    parameter fixed since, and Restore in a reopened project. Every esd is the fit's. An edited step has none: the
+    route refuses it, and the table shows none.
+  - **What still differs.** `at_bound` is `None` where the fit says `False`, as recorded below. A Le Bail step loses
+    `LEBAIL_ALTERNATION_STOPPED`, an `info` row that says why the passes stopped. It is a fact of the run and carries
+    no esd. It was not mended here.
+  - **Added.** `test_every_move_of_the_head_gives_the_fits_esds_and_an_edit_none` covers the server's moves. The
+    browser test exports the phase fractions by real clicks after Accept, `⌘Z`, `⇧⌘Z` and Go back. Both pass on
+    main as it stood, and both fail when the window does not compute the covariance. The cases that must stay
+    absent (a cancelled run, a held phase, a bound, Pawley) already have their tests in `test_step_covariance.py`.
+  - **Python.** `Refinement.checkout` computes nothing, and `report`, `geometry` and the writers compute the step's
+    answer when they are called (PR #2615), so a script pays only where it reads one.
+  - **Gates**, Windows 11, Python 3.12, `[dev]` with playwright, `-n 3`, fast selection: the agent browser, agent modes,
+    step covariance, audit, docs, reference, manual and portability files, 268 passed, 1 skipped. Ruff clean, and the
+    printout is unchanged. Not run: the whole suite.
 
 - **2026-12-25** (our own search for wrong results, PR #1475) — a step reopened
   from the history leaves the same pairs blank as its fit did.

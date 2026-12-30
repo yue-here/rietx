@@ -278,6 +278,16 @@ class Stage:
         raise _dataclass_attr_hint(Stage, name)
 
 
+def _own(stages: Iterable[Stage]) -> list[Stage]:
+    """Copies of stages this module keeps, for a preset to hand out.
+
+    A stage and its glob lists are meant to be edited, so a preset that handed
+    out the kept one let a caller's edit reach every later fit of the process.
+    """
+    return [dataclasses.replace(s, turn_on=list(s.turn_on), turn_off=list(s.turn_off))
+            for s in stages]
+
+
 #: Surface roughness (WP-0502) goes **last** in every plan that carries it.
 #: It is the most degenerate correction in the package: a low-angle intensity
 #: depression is exactly what an inflated Biso/ADP, a shrunken scale or a
@@ -857,7 +867,7 @@ class RefinementPlan:
             Stage("profile_w", ["instrument.profile.w"]),
             Stage("profile", ["instrument.profile.u", "instrument.profile.v",
                               "instrument.profile.x", "instrument.profile.y"]),
-            *_EXTRA_COMPONENT_STAGE,
+            *_own(_EXTRA_COMPONENT_STAGE),
             # a child stated on mode amplitudes (WP-1419) refines them here:
             # they reparametrise its coordinates, so this is the same stage
             Stage("coordinates", ["phases.*.atoms.*.dof.*",
@@ -868,7 +878,9 @@ class RefinementPlan:
             # in Q-dependent ways, so letting the structure settle first leaves
             # PO with its own axis-angle signature to fit.  The glob matches only
             # phases that declared a PO block; r ≡ 1 is the identity, so a start
-            # from 1.0 perturbs nothing until the data pull it off.  The
+            # from 1.0 perturbs nothing until the data pull it off.  In a cubic
+            # phase they cannot: the pattern does not change with r there to
+            # first order, and the fit says so (:func:`check_march_flat`).  The
             # spherical-harmonics texture (WP-1960) is the same effect and
             # frees here too: its glob matches only a declared block, and
             # C = 0 is its identity.
@@ -888,7 +900,7 @@ class RefinementPlan:
             # fired, dropping it moved χ² by at most 1.8e-13 relative and
             # every refined value by at most 3.4e-8 esd (WP-1938).
             Stage("extinction", ["phases.*.extinction"]),
-            *_ROUGHNESS_STAGE,
+            *_own(_ROUGHNESS_STAGE),
         ])
 
     @classmethod
@@ -975,7 +987,7 @@ class RefinementPlan:
             Stage("lines_axial", ["instrument.source.lines.*.weight",
                                   "instrument.geometry.axial_sl"],
                   tie_axial_ratios="auto"),
-            *_ROUGHNESS_STAGE,
+            *_own(_ROUGHNESS_STAGE),
         ])
 
     @classmethod
@@ -1079,7 +1091,7 @@ class RefinementPlan:
             Stage("sample_profile", list(_SAMPLE_PROFILE_GLOBS),
                   strain_seed=STRAIN_SEED_PPM),
             Stage("biso", list(_DISPLACEMENT_GLOBS)),
-            *_ROUGHNESS_STAGE,
+            *_own(_ROUGHNESS_STAGE),
         ])
 
     @classmethod
@@ -1931,12 +1943,14 @@ class GuardFinding:
     #: rendered form, identical to the pre-v1.0 list entry
     message: str
     #: a clause a *diagnostic* appends to its own sentence, already rendered.
-    #: Four writers, each read only where its own code builds the
+    #: Five writers, each read only where its own code builds the
     #: ``Diagnostic`` (WP-1076 wants both ends of a field named):
     #: :meth:`at_bound` and :meth:`tied_at_bound`, read by ``BOUND_HIT`` and
     #: ``FLOOR_HIT`` (WP-1434 gives that finding evidence to carry, WP-1325 a
     #: tied value's), :meth:`nonpositive_strain`, read by
-    #: ``STEPHENS_STRAIN_NOT_POSITIVE`` (the intensity share, WP-1467), and
+    #: ``STEPHENS_STRAIN_NOT_POSITIVE`` (the intensity share, WP-1467),
+    #: :func:`name_floating_origins`, read by ``FLAT_DIRECTION`` and
+    #: ``COVARIANCE_DIRECTION_DISCARDED`` (a polar group's origin, WP-2029), and
     #: :meth:`narrow_hump`, read by ``HUMP_TOO_NARROW`` (a bank's hump at
     #: the schema's default width, #1548 round 6).  It
     #: is deliberately not part of :meth:`__str__`, which is the pre-v1.0 text
@@ -2082,6 +2096,16 @@ class GuardFinding:
     def flat_direction(cls, a: str, b: str, rho: float) -> "GuardFinding":
         return cls("FLAT_DIRECTION", (a, b), float(rho),
                    f"{a} ~ {b} (ρ={rho:+.3f}{_FLAT_CLAIM})")
+
+    @classmethod
+    def march_flat(cls, path: str) -> "GuardFinding":
+        """A March coefficient on r = 1 in a cubic phase
+        (:func:`check_march_flat`).  One parameter has no ρ, so ``value`` is
+        ``None``."""
+        return cls("FLAT_DIRECTION", (path,), None,
+                   f"{path} (at r = 1 the pattern of a cubic phase does not "
+                   f"change with r to first order, so the data cannot move "
+                   f"it and give it no esd)")
 
     @classmethod
     def discarded_direction(cls, paths: tuple[str, ...],
@@ -2387,7 +2411,17 @@ def check_hump_width(table, model) -> list[GuardFinding]:
     return out
 
 
-def check_adp_positive_definite(table) -> list[GuardFinding]:
+def _reads_atoms(cp) -> bool:
+    """Do this compiled phase's intensities come from its atoms?
+
+    A Le Bail or Pawley phase, and one holding an extracted table, takes them
+    from the data, so its atoms' B and U enter no curve and a guard on them
+    would report a value the fit never read.
+    """
+    return cp.mode == "rietveld" and cp.f2_table is None
+
+
+def check_adp_positive_definite(table, model=None) -> list[GuardFinding]:
     """Anisotropic sites whose U tensor is not positive definite.
 
     An unconstrained U can leave the physical cone, and the resulting
@@ -2397,16 +2431,21 @@ def check_adp_positive_definite(table) -> list[GuardFinding]:
     U_cart: the two are related by a congruence, so by Sylvester's law of
     inertia the eigenvalue *signs* are the same and no cell is needed here
     (magnitudes would need one — see ``crystallography.adp``).
+
+    With ``model``, a phase whose intensities do not come from its atoms is
+    left out (:func:`_reads_atoms`).
     """
     import numpy as np
 
     from ..crystallography.adp import min_eigenvalue
 
     values = {e.path: e.value for e in table.entries}
+    unread = set() if model is None else {
+        base for cp in model.phases if not _reads_atoms(cp) for base in cp.atom_bases}
     sites: dict[str, list[float]] = {}
     for e in table.entries:
         m = _ADP_COMPONENT.match(e.path)
-        if m:
+        if m and m.group(1) not in unread:
             sites.setdefault(m.group(1), [np.nan] * 6)
             sites[m.group(1)][_U_ORDER[m.group(2)]] = values[e.path]
     out = []
@@ -2846,6 +2885,8 @@ def biso_over_bound(table, model) -> list[tuple[str, float, float]]:
     values = {e.path: e.value for e in table.entries}
     out: list[tuple[str, float, float]] = []
     for ip, cp in enumerate(model.phases):
+        if not _reads_atoms(cp):
+            continue
         base = f"phases.{ip}"
         try:
             volume = cell_volume(
@@ -2888,7 +2929,9 @@ def check_biso_negative(table, model) -> list[GuardFinding]:
         return []
     values = {e.path: e.value for e in table.entries}
     out: list[GuardFinding] = []
-    for ip, cp in enumerate(model.phases):
+    for cp in model.phases:
+        if not _reads_atoms(cp):
+            continue
         for j, is_aniso in enumerate(cp.sites.aniso):
             path = f"{cp.atom_bases[j]}.biso"
             biso = values.get(path)
@@ -3295,6 +3338,21 @@ def row_findings(outcome, free: list[str]) -> list[GuardFinding]:
     return out
 
 
+def pressed_blocks(outcome) -> dict[str, int]:
+    """The inequality blocks that shaped a step and that the answer sits on,
+    with their step counts.
+
+    :attr:`~rietx.optimize.least_squares.LSQOutcome.truncated_by` is the
+    search's record.  A trial that was rejected, a crossing the fit later left,
+    and a rounding at a box face a row coincides with all count there, so a
+    statement about the answer reads this instead (WP-2018).  An outcome that
+    did not record its faces withdraws nothing.
+    """
+    by = getattr(outcome, "truncated_by", None) or {}
+    face = getattr(outcome, "blocks_on_face", None)
+    return dict(by) if face is None else {k: n for k, n in by.items() if k in face}
+
+
 def pressed_tied_paths(truncated_by) -> set[str]:
     """The tied entries whose bound rows shaped a step, read off the labels
     :func:`~rietx.optimize.least_squares.tied_bound_inequalities` writes
@@ -3326,8 +3384,9 @@ def tied_bound_findings(table, pressed: set[str], esd: dict[str, float], *,
     every diagnostic carries its paths in ``where``).
 
     It is :func:`bound_findings`' conjunction, read for a row.  *Pushed into
-    the limit*: the row shaped at least one step of the stage (``pressed``,
-    from :func:`pressed_tied_paths`), the driver's own record that the limit
+    the limit*: the row shaped at least one step of the stage and the answer
+    is on its face (``pressed``, from :func:`pressed_tied_paths` over
+    :func:`pressed_blocks`), the driver's own record that the limit
     carried load.  *And still on it at the answer*: the value sits within
     :data:`BOUND_HIT_ESD_FRAC` of its own esd of the nearer limit.  The face
     is :data:`~rietx.optimize.least_squares.TIED_BOUND_MARGIN` of the row's
@@ -3386,6 +3445,54 @@ def check_discarded_directions(jac, free: list[str],
     if len(paths) <= 2 and any(set(paths) <= set(f.paths) for f in flat):
         return []
     return [GuardFinding.discarded_direction(paths, n)]
+
+
+def check_march_flat(table, model) -> list[GuardFinding]:
+    """A refined March-Dollase r that stands at 1 in a cubic phase.
+
+    The orbit mean of cos²α is 1/3 there whatever the axis
+    (``preferred_orientation.march_flat_at_one``, an integer count), so the
+    data give r no gradient, and a fit that starts r at its default 1 ends
+    there on any pattern.  The columns are the ones the solve wrote as zeros
+    (``least_squares.flat_march_columns``), so the finding and the missing esd
+    are one statement.  ``r`` anywhere else is a value the data moved.
+    """
+    from ..optimize.least_squares import flat_march_columns
+
+    if model is None or not table.free_paths:
+        return []
+    return [GuardFinding.march_flat(p) for paths in
+            flat_march_columns(model, table, table.x0()).values() for p in paths]
+
+
+def name_floating_origins(findings: list[GuardFinding], tables,
+                          unscoped=lambda p: p) -> list[GuardFinding]:
+    """``findings`` with a polar group's walking origin named in ``detail``.
+
+    A flat pair or a discarded direction says the data fix only a combination
+    of its parameters.  Where that combination is a phase of a polar group
+    sliding along its axis, the advice both codes give (a wider range, a value
+    known independently) cannot help, because no pattern fixes an origin that
+    is a convention.  The table answers whether the free columns slide the
+    phase (``ParameterTable.undeclared_slides``), so nothing is read off the
+    names.  A pair is said so only where both of its members move along the
+    direction.  A joint fit passes every pattern's table, and a slide counts
+    where each of them allows it; ``unscoped`` turns its names into a table's.
+    """
+    out = []
+    for finding in findings:
+        paths = [unscoped(p) for p in finding.paths]
+        asked = [t.undeclared_slides(paths) for t in tables]
+        slides = [s for s in asked[0] if all(s in a for a in asked[1:])] if asked else []
+        if finding.code == "FLAT_DIRECTION":
+            slides = [s for s in slides
+                      if all(s in tables[0].undeclared_slides([p]) for p in paths)]
+        text = " ".join(
+            f"Phase {ip} ({sg}) has a floating origin along {list(f)}: its free "
+            f"coordinates can slide along it together and change no intensity."
+            for ip, sg, f in slides)
+        out.append(dataclasses.replace(finding, detail=text) if text else finding)
+    return out
 
 
 def outcome_discarded_directions(outcome, free: list[str],
@@ -3665,7 +3772,7 @@ def check_guards(table, outcome, threshold: float,
     import numpy as np
 
     report = GuardReport()
-    report.nonpositive_adps = check_adp_positive_definite(table)
+    report.nonpositive_adps = check_adp_positive_definite(table, model)
     report.nonpositive_strain = check_stephens_positive(table, model)
     report.nonpositive_texture = check_texture_positive(table, model)
     report.nonpositive_peak_width = check_peak_width_positive(table, model)
@@ -3682,6 +3789,9 @@ def check_guards(table, outcome, threshold: float,
     if corr is not None:
         report.high_correlations, report.flat_directions = (
             _correlation_findings(corr, free, threshold))
+        report.flat_directions = name_floating_origins(
+            report.flat_directions, [table])
+    report.flat_directions += check_march_flat(table, model)
 
     if outcome.jac is not None and len(free) > 1:
         try:
@@ -3690,8 +3800,9 @@ def check_guards(table, outcome, threshold: float,
             # (WP-1929) is a zero column here too, and a Pawley solve's
             # intensity block, which ``outcome.jac`` omits, is in it (WP-2219)
             if outcome.correlation is not None:
-                report.discarded_directions = outcome_discarded_directions(
-                    outcome, free, report.flat_directions)
+                report.discarded_directions = name_floating_origins(
+                    outcome_discarded_directions(
+                        outcome, free, report.flat_directions), [table])
         except np.linalg.LinAlgError:
             # ``soft_modes``' rule above: the stage already said so
             if getattr(outcome, "covariance_error", None) is None:
@@ -3710,7 +3821,7 @@ def check_guards(table, outcome, threshold: float,
     report.at_bounds += row_findings(outcome, free)
     # a tied value the LM step held on its own limit (WP-1325): the esds are
     # built only when a tied bound row pressed, which a default table never has
-    pressed = pressed_tied_paths(getattr(outcome, "truncated_by", None))
+    pressed = pressed_tied_paths(pressed_blocks(outcome))
     sd_internal = getattr(outcome, "stderr_internal", None)
     if pressed and sd_internal is not None:
         report.at_bounds += tied_bound_findings(

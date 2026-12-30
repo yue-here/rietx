@@ -145,6 +145,9 @@ differences.
   belongs to which arm of help.py.
 - The text goes in neither `Field(description=…)` nor a string under the field.
   `help()` shows neither, and the first changes the JSON schema.
+- An inherited field takes its base's entry, and the page draws it on the
+  subclass too. Write one in the subclass only where the field means something
+  else there.
 - **The gate** is the same test file's. Every name an entry gives is a field,
   no entry restates help.py, and every field is described or has a line in
   `docs/undescribed_fields.py`. That set only shrinks: write the entry, delete

@@ -159,6 +159,11 @@ above, which come from lab and synchrotron single-phase patterns
 
 ### Inherited
 
+- **2026-12-28, from WP-2368 (closed): whether Le Bail also fails where reflections crowd is not measured.** SKILL.md §2
+  prefers Pawley to Le Bail, and WP-2352's generality judge noted that this sends an agent into crowded patterns
+  too. There a Pawley background falls and the high-angle intensities come out too large. The skill already says to check a crowded
+  Pawley cell against a structure. Running the crowded cases of `docs/wp/2368-probe/stress.py`
+  under `mode="lebail"` would say whether the preference needs a condition.
 - **2026-12-24 (PR #2638): the absent LaB6 that kept 20 wt% on NAC (18th session, *The harm the judge
   asked about*) is filed in [2073](2073-the-qpa-record-says-what-its-fraction-rests-on.md).** Reproduced
   on `main` after PR #2606's merge, with its cause and options. Nothing is owed here, and the hold's rule
@@ -907,7 +912,10 @@ the capillary's cell away from a zero background.
 3. `profile_only`'s stage order stays. Widths before the cell rescues the sharp start on four
    patterns and breaks SRM 660c, Si 640c and OH_53.
 4. `LEBAIL_CONVERGED_REL` stays 1e-4 as a default stop.
-5. An `.rxt` plan with no `passes` line now reads 10. It meant 1. The release note says so.
+5. An `rxt 2` plan with no `passes` line reads 10. An `rxt 1` one, which 1.14.0 or earlier wrote, reads
+   the 1 it meant. *Changed 2026-12-29 (PR #2702), settled by Claude, checked blind by Claude (same pick), under
+   `gui/CLAUDE.md`: an untouched document emits no verbs.* Both read 10 before, and a Le Bail document
+   nobody had edited was refused.
 
 *Texts.* The mode table, the help and the plan descriptions say Le Bail needs a cell and widths
 near the answer (Le Bail 2005, p. 318) and that Pawley comes first.

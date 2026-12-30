@@ -93,6 +93,24 @@ describe("the Run step's fold", () => {
     expect(fitsDone(p)).toBe(3);
   });
 
+  it("lands a second walk's fit only where the first walk's curves are held", () => {
+    // the first walk failed on T1, so the server has no curve for it
+    let p = emptyProgress();
+    const fit = (i: number, pass: string) => {
+      p = fold(p, ev("fit_start", stamp(i, pass)));
+      p = fold(p, ev("fit_end", stamp(i, pass, { rwp: 0.2, gof: 2, status: "converged" })));
+    };
+    fit(0, "forward");
+    p = fold(p, ev("fit_start", stamp(1)));
+    fit(2, "forward");
+    expect(p.landed?.index).toBe(0);
+    fit(2, "backward");
+    expect(p.landed).toMatchObject({ index: 2, pass: "forward" });
+    fit(1, "backward");
+    p = fold(p, ev("fit_start", stamp(0, "backward")));
+    expect(p.landed).toMatchObject({ index: 2, pass: "backward" });
+  });
+
   it("ignores an event that is not a series pattern's, and a verify refit", () => {
     const p = emptyProgress();
     expect(fold(p, ev("fit_start", {}))).toBe(p);

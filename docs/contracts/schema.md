@@ -1541,7 +1541,8 @@ refined parameters alone.  No field changes.
 Also in 0.64 (WP-2062): ``PlanSpec.lebail_passes`` defaults to 10, where it was 1, so a Le
 Bail fit repeats its plan until Rwp stops falling.  No field changes.  A stored plan carries
 the key and runs as it was saved.  A plan stored before the key existed (0.41) is read at 10, and
-so is an ``.rxt`` plan with no ``passes`` line, which meant one pass.
+so is an ``rxt 2`` plan with no ``passes`` line.  An ``rxt 1`` one, which 1.14.0 or earlier
+wrote, is read at the one pass it meant.
 
 Also in 0.64 (#2649): ``ExtinctionCandidate.filled_residual_sigma`` is new, the largest
 residual in σ over the forbidden windows a class's own fit fills with a neighbour's tail.  It

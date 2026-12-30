@@ -1,9 +1,9 @@
 # WP-2328 — the time-of-flight bank fit's T-2/T-3 follow-ups: the size unit, and what the reviews left
 
-Milestone: unscheduled · Status: 🔄 2026-12-25 — a starting model, its background and its fractions can be read on a bank with no fit, and the report's misfit regions hold a line's flanks (Mike's ruling); open: the hump's stored unit (Yue's), the GUI's Report tab on a bank, the `TOFSource` refusals, and what the reviews of #2237 and #2545 left
+Milestone: unscheduled · Status: 🔄 2026-12-28 — a starting model, its background and its fractions can be read on a bank with no fit, and the report's misfit regions hold a line's flanks (Mike's ruling); open: the hump's stored unit (Yue's), the GUI's Report tab on a bank, the `TOFSource` refusals, and what the reviews of #2237 and #2545 left
 Track: The specimen is not an angle, and the neutron follow-through
 Depends on: — (#1548, merged 2026-12-01: the bank fit these come from)
-Priority: P2 2026-12-24 — was P3: two silent wrong numbers on a path few fits run, a curve beside an excluded region (#2594) and a TOPAS width law read as a constant (#2587)
+Priority: P2 2026-12-24 — was P3: two silent wrong numbers on a path few fits run, a curve beside an excluded region (#2594) and a second phase's TOPAS width read as the first's (#2587; its first case is fixed)
 
 ## Goal
 
@@ -80,6 +80,11 @@ pull `alpha1` down.
     printed value). In `_read_bank` the `names` map prefers the value over the equation. The issue's fix
     is to keep the equation wherever it reaches `D_spacing`. No real file seen has the pattern. The task
     below for PR #2237's review has the neighbouring case, `start_X = Xm;: 1000`, and one session does both.
+    *2026-12-30, issue triage, run at `4240f87aa2`:* this case is fixed on main by PR #2618. Both spellings now read
+    σ₁ 1.226 and σ₀ 0. One case is left, and it is silent. Two phases of a bank each declare a `local` of one name, one at 3d and
+    one at 6d, and both read the first phase's: σ₁ is 1.226, or 4.905 with the phases in the other order. A bank here has one
+    profile, so it cannot hold both. Mike's branch `fix/topas-tof-laws-on-main` (`604b474862`, no pull request yet)
+    refuses such a file by name ("per-phase profile"; run). The issue stays open for it. Time of flight is his, so no decision is needed here.
   - **#2583 and #2584** are the two halves of the task below for PR #2253's review. #2583 here: finding
     the line tops takes 2.36 s against 0.81 s for one evaluation (9194 lines, 1162 outside the data).
     #2584 here: `ref.report()` counts 25 unmatched peaks, and `summary(report=build_report(result))`
@@ -349,11 +354,12 @@ pull `alpha1` down.
       and names the narrower range that clears it. The two refusals in
       `crystallography/satellites.py` carry the same text. The limit stays at 3 × 10⁷, as
       settled at triage, and its audit row names the bank case.
-- [ ] What PR #2545's review left. The comment above `_COUNTS_CORE` (`io/formats/base.py`) calls
-      the divisor a scalar, which the PR's own measurement contradicts. The message says `W(T)`
-      and never says it is the channel width (the GSAS, NeXus and `.xy` readers share it).
-      `Total counts` is a count and nothing more, and is left open. *Open with Mike:*
-      `Counts per microAmp.hour` in a file whose NeXus `@distribution` is 0.
+- [x] The wording PR #2545's review left. The comment above `_COUNTS_CORE` (`io/formats/base.py`)
+      called the divisor a scalar, which the PR's own measurement contradicts. The message said
+      `W(T)` and never said it is the channel width (the GSAS, NeXus and `.xy` readers share it).
+- [ ] The rest of what PR #2545's review left. `Total counts` is a count and nothing more, and is
+      left open. *Open with Mike:* `Counts per microAmp.hour` in a file whose NeXus
+      `@distribution` is 0.
 
 ## Acceptance
 
@@ -373,6 +379,20 @@ unit, and each other task is ticked or declined with its reason.
   WP-2318 (absorption on a bank).
 
 ## Handover log
+
+- **2026-12-28** — A person whose flight-time file does not say what a channel holds is now told, in the message
+  itself, that the two readings differ by the channel width. It used to say `W(T)` and leave the reader to
+  guess. Nothing is read, fitted or refused differently. PR #2690, a ghostshift runner.
+  *Done.* "The channel width W(T)" in the messages of the GSAS, NeXus and `.xy` readers, and "the flight time T"
+  in the GSAS one. The help entry and two rows of the agent skill say it too. The comment above `_COUNTS_CORE`
+  no longer calls the divisor a scalar.
+  *Settled by Claude* under Rule 5, *Convention*: `schemas/pattern.py`'s refusal, which the reader meets next,
+  already says "the channel width W(T)". The `decision-check` agent picked the same, with the change already
+  in the tree, so its agreement is weak evidence. Saying that the slope is there only where the width grows
+  would be physics, so it is Mike's and was not done.
+  *Measured* (Windows x86-64, `[dev]`, Python 3.12): the nine files on readers, help, skill and docs gave 1152 passed, 1 skipped.
+  `python -m tests.reader_output` exits 0, since its fit is constant-wavelength.
+  *Next:* the open boxes in § Tasks. What is left of #2545's review waits on Mike.
 
 - **2026-12-26, second entry** — The refusal of a reflection list too large to hold now gives the start that
   would fit, or says that none does. Mike asked for it on #2173 (2026-12-26 22:57Z) with two conditions: the
