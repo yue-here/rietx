@@ -17617,8 +17617,8 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: splits the missing systems by whether the list can determine a "
                   "cell there, and names a search or more lines for each kind (WP-2149)")),
     Row("INDEX_VALIDATION_FAILED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
-        evidence=("arithmetic: names the two inputs every candidate's fit shares, so the ones "
-                  "that fail all alike")),
+        evidence=("arithmetic: names the instrument description, an input every candidate's fit "
+                  "shares, so a fault in it fails all alike")),
     Row("INDEX_VOLUME_TOO_LARGE.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: names missed weak lines first, since each raises Smith's "
                   "estimate, then a narrower max_volume, which drops the cell from the "

@@ -1015,10 +1015,9 @@ def index_diagnostics(result) -> list[Diagnostic]:
                      "whole profile."),
             where=[f"{len(result.candidates)} candidate(s), none tested",
                    *list(errors)[:1]],
-            suggestion=("Check the instrument first: a mis-declared profile, or "
-                        "a wavelength on an absorption edge, fails every "
-                        "candidate alike. Each candidate's pawley.diagnostics "
-                        "carries its own error.")))
+            suggestion=("Check the instrument first: a mis-declared profile "
+                        "fails every candidate alike. Each candidate's "
+                        "pawley.diagnostics carries its own error.")))
     elif not result.validated:
         out.append(Diagnostic(
             level="warning", code="INDEX_NOT_VALIDATED",

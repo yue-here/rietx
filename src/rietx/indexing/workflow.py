@@ -638,8 +638,7 @@ def validate_by_pawley(candidate: CellCandidate, data: PatternData,
                          f"{str(exc).rstrip('.')}."),
                 where=[f"cell {candidate.cell}"],
                 suggestion=("Check the instrument first, since a mis-declared "
-                            "profile or a wavelength on an absorption edge "
-                            "fails every candidate alike."))])
+                            "profile fails every candidate alike."))])
         return (failed, None) if with_result else failed
 
     rows = [r for r in ref.reflection_table() if r.line == 0]
