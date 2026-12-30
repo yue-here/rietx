@@ -1585,12 +1585,13 @@ def anti_bump_contact_keys(phase) -> frozenset:
     Take it at the coordinates a fit *starts* from and hand it to
     :func:`stale_anti_bump_pairs` at the answer, which then reports only a
     contact that was not inside r₀ then.  Empty when the phase has no
-    anti-bump row.
+    anti-bump row.  An atom on a special position is measured on the position
+    itself, as there.
     """
     listed = [r for r in phase.restraints if isinstance(r, AntiBumpRestraint)]
     if not listed:
         return frozenset()
-    return frozenset(k for k, _, _ in _inside_contacts(phase, listed))
+    return frozenset(k for k, _, _ in _inside_contacts(_on_landed_positions(phase), listed))
 
 
 def stale_anti_bump_pairs(phase, *, since=None) -> list[tuple[str, str, float, float]]:
@@ -1598,7 +1599,7 @@ def stale_anti_bump_pairs(phase, *, since=None) -> list[tuple[str, str, float, f
 
     The caller builds the pair list once (:func:`anti_bump_restraints`), so a
     pair that drifts inside r₀ from outside it gets no row.  This searches the
-    phase at its present coordinates with the builder itself (no margin) and
+    phase at its present coordinates as the builder does (no margin) and
     returns ``(atom_i, atom_j, distance, r0)``, the atoms by label in the order
     the phase lists them, for every contact closer than
     its r₀ that matches no row, sorted by how far inside r₀ it sits.

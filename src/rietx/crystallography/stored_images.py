@@ -56,18 +56,22 @@ def _group_of(phase: Phase):
         return None
 
 
-def _split(phase: Phase, group, label: str) -> tuple[tuple[int, ...], bool]:
+def _split(phase: Phase, label: str) -> tuple[tuple[int, ...], bool]:
     """The operations giving atom ``label`` its separate images, by their place
     in the group's list, and whether it sits exactly where it was read to sit."""
     atom = next(a for a in phase.atoms if a.label == label)
-    return _split_at(group, atom.x.value, atom.y.value, atom.z.value)
+    ops = phase.symmetry_operations
+    return _split_at(phase.space_group, None if ops is None else tuple(ops),
+                     atom.x.value, atom.y.value, atom.z.value)
 
 
 @functools.lru_cache(maxsize=4096)
-def _split_at(group, x: float, y: float, z: float) -> tuple[tuple[int, ...], bool]:
+def _split_at(space_group: str, operations: tuple[str, ...] | None,
+              x: float, y: float, z: float) -> tuple[tuple[int, ...], bool]:
     """:func:`_split` by what it depends on.  A history asks it of the same few
     sites for every restraint of every step."""
-    orbit = site_orbit(group, np.array([x, y, z], dtype=np.float64))
+    orbit = site_orbit(resolve_group(space_group, operations),
+                       np.array([x, y, z], dtype=np.float64))
     return tuple(int(m) for m in orbit.ops), orbit.shift == 0.0
 
 
@@ -107,7 +111,7 @@ def on_codes(phase: Phase, k: int, images, *, stored: bool) -> Restraint:
         label = _imaged_atom(r, field, entry)
         lists = [every]
         if every and labels.count(label) == 1:   # otherwise the phase refuses the label
-            own, exact = _split(phase, group, label)
+            own, exact = _split(phase, label)
             lists = [own] if exact and not stored else [own, every]
         codes[field, entry] = _said(op, shift, lists)
     return restraint_with_images(r, codes)
@@ -187,7 +191,7 @@ def settle(steps: Sequence[Any]) -> None:
                     continue
                 seen.add((step.id, io, was))
                 old = step.state.structure.phases[io]
-                out.append(_split(old, _group_of(old), was)[0])
+                out.append(_split(old, was)[0])
                 ask.append((step, io, was))
         return out
 
@@ -208,7 +212,7 @@ def settle(steps: Sequence[Any]) -> None:
                     label = _imaged_atom(r, field, entry)
                     if op is None or labels.count(label) != 1:
                         continue
-                    own, exact = _split(phase, group, label)
+                    own, exact = _split(phase, label)
                     if own == every:
                         continue           # a general position counts the group's list
                     if carried is None:

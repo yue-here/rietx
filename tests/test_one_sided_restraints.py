@@ -566,8 +566,8 @@ def test_a_body_disordered_by_occupancy_alone_restrains_nothing_to_its_image():
         assert anti_bump_restraints(phase, SITE_RULE, margin=1.0) == []
         arm = released_arm(Structure(phases=[phase]), "nco")
         assert len(arm.restraints) == 3
-        assert {code for r in arm.restraints
-                for *_, code in restraint_images(r)} == {"."}
+        # restraint_images leaves a None out, so count the images too: one a bond, two the angle
+        assert [code for r in arm.restraints for *_, code in restraint_images(r)] == ["."] * 4
 
 
 def _by_the_axis(dx: float, y: float) -> Phase:
@@ -665,3 +665,32 @@ def test_the_twin_of_a_held_contact_is_not_named_when_the_two_meet(off):
     assert stale_anti_bump_pairs(
         answer, since=anti_bump_contact_keys(start)) == []
     assert answer.atoms[1].x.value == off                       # measured on a copy
+
+
+def test_a_position_written_to_four_decimals_does_not_enter_by_standing_still():
+    """0.3333 stands on the threefold axis at 1/3.  The answer is measured on the axis,
+    so the start is too, or a contact between the two lengths would seem to come in."""
+    from rietx.model.restraints import (
+        _metric_g,
+        anti_bump_contact_keys,
+        stale_anti_bump_pairs,
+    )
+
+    P = Parameter
+    phase = Phase(
+        name="p", space_group="P -3",
+        cell=Cell(a=P(value=6.0), b=P(value=6.0), c=P(value=7.0),
+                  alpha=P(value=90.0), beta=P(value=90.0), gamma=P(value=120.0)),
+        atoms=[Atom(label="M", species="Mn", x=P(value=0.3333), y=P(value=0.6667), z=P(value=0.2)),
+               Atom(label="O1", species="O", x=P(value=0.35), y=P(value=0.35), z=P(value=0.25))])
+    g = _metric_g(phase.cell.lengths_angles())
+
+    def length(x, y):
+        d = np.array([0.35 - x, 0.35 - y, 0.05])
+        return float(np.sqrt(d @ g @ d))
+    on, stored = length(1 / 3, 2 / 3), length(0.3333, 0.6667)
+    assert on < stored
+    phase.restraints = [AntiBumpRestraint(atom_i="M", atom_j="O1", min_distance=(on + stored) / 2,
+                                          sigma=0.05, symmetry_j="1_556")]
+    assert len(stale_anti_bump_pairs(phase)) == 1                # it is inside, and has no row
+    assert stale_anti_bump_pairs(phase, since=anti_bump_contact_keys(phase)) == []

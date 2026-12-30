@@ -213,7 +213,8 @@ def test_a_limit_beside_the_position_does_not_stop_the_closing_search(truth):
 
 @pytest.mark.parametrize("call", ["fit", "run_stage", "joint"])
 def test_a_body_whose_atom_lands_still_gets_its_contacts_warning(call):
-    """The rows inside a turned body are counted in the fit's own images too."""
+    """The rows inside a turned body are read by their codes, so an atom that lands
+    does not hide the warning."""
     from rietx import JointRefinement
     from rietx.crystallography.bodies import add_body
     from rietx.model.restraints import anti_bump_restraints
