@@ -4,6 +4,7 @@
 // list, Order, the foot's words, and the Run step's table filling from the
 // run's own events. Real clicks are `tests/test_gui_layout_browser.py`'s.
 import { flushSync, mount, tick, unmount } from "svelte";
+import { fromStore, writable } from "svelte/store";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { SeriesPattern, SeriesSetup } from "../lib/series";
@@ -565,6 +566,43 @@ describe("the Run step", () => {
     // no sized gap prints the Rwp alone
     expect(cells(0)).toEqual(["1", "T0", "10", "4.19", "4.21", "starting model", "", ""]);
     expect(cells(1)).toEqual(["2", "T1", "20", "4.29", "4.31", "previous", "3.1", "cell.a"]);
+  });
+});
+
+describe("a page opened on a series that has run", () => {
+  it.each([[2, "Run"], [3, "Results"]])("never says step %i (%s) has not run", async (step) => {
+    let setupLands: (s: SeriesSetup) => void = () => {};
+    series.mockImplementationOnce(() => new Promise((resolve) => { setupLands = resolve; }));
+    let recordLands: (r: unknown) => void = () => {};
+    seriesResult.mockImplementationOnce(() => new Promise((resolve) => { recordLands = resolve; }));
+    await boot(step);
+    expect(document.querySelector(".empty")).toBeNull();
+    setupLands({ ...setupOf([pattern("T0", 10), pattern("T1", 20)]), has_result: true });
+    await settle();
+    expect(text(document.querySelector(".empty"))).toBe("Reading the results…");
+    expect(view()!.sub).not.toContain("not fitted");
+    expect(button("Run series").disabled).toBe(true);     // its fits would land under the old record
+    recordLands({ result: { entries: [], diagnostics: [] }, x_label: "index" });
+    await settle();
+    expect(document.body.textContent).not.toContain("Reading the results…");
+  });
+
+  it("keeps saying so when a first fit ends, and reads the setup alone, meanwhile", async () => {
+    stored = { ...setupOf([pattern("T0", 10), pattern("T1", 20)]), has_result: true };
+    let recordLands: (r: unknown) => void = () => {};
+    seriesResult.mockImplementationOnce(() => new Promise((resolve) => { recordLands = resolve; }));
+    const at = writable({ state: "running", run: { kind: "series_first" } } as RunState), run = fromStore(at);
+    app = mount(Series, { target: document.body, props: {
+      step: 2, steps: workflow("series").steps!, busy: false, get run() { return run.current; } } });
+    await settle();
+    at.set({ state: "idle", run: { kind: "series_first" } } as RunState);
+    await settle();
+    expect(series).toHaveBeenCalledTimes(2);
+    expect(text(document.querySelector(".empty"))).toBe("Reading the results…");
+    expect(button("Run series").disabled).toBe(true);
+    recordLands({ result: { entries: [], diagnostics: [] }, x_label: "index" });
+    await settle();
+    expect(document.body.textContent).not.toContain("Reading the results…");
   });
 });
 

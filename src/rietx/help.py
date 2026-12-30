@@ -85,11 +85,7 @@ __all__ = [
 class HelpEntry:
     """What one name is, in the fields a reference entry always carries.
 
-    ``unit`` and ``default`` are ``None`` where the quantity has none: a
-    fractional coordinate is dimensionless, and a cell edge has no default
-    because it arrives with the structure.
-
-    ``anchor`` is where the explanation continues, as ``page.html#heading-id``
+    ``anchor`` is ``page.html#heading-id``
     relative to the root of the manual in ``docs/docs/`` — so a consumer builds
     a link by joining it to :func:`rietx._about.docs_base` of the running
     version (``<DOCS_URL>/docs/dev`` or ``…/docs/X.Y``) and nothing has to know
@@ -115,6 +111,26 @@ class HelpEntry:
     an arm that draws no chip carries ``None``.  The indexing caveats are the
     one arm whose label is a phrase read in a list rather than a chip, so the
     test holds them to the prototype's seven words (WP-2249).
+
+    Attributes
+    ----------
+    title
+        What the thing is called.
+    description
+        What it means, in a sentence or a few.
+    unit
+        Its unit as a page prints it. ``None`` where it has none.
+    default
+        Its default, as text. ``None`` where it has none, as for a cell edge.
+    typical
+        The values it usually takes, as text. For a plan preset it says when to
+        choose it. ``None`` where nothing is stated.
+    anchor
+        Where the manual says more: a page and a heading, relative to the manual's
+        root. ``None`` where no page does.
+    label
+        A name of a few words for a small button or tag. ``None`` where none is
+        drawn.
     """
 
     title: str
@@ -6706,7 +6722,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "TOPAS_VALUE_UNSETTLED": HelpEntry(
         title="A TOPAS value was read that may not be the one TOPAS uses",
         description=(
-            "The message quotes the statement in the file and the number the reader "
+            "The message quotes the statement in the file and the number or law the reader "
             "used. There are four causes. An `existing_prm` changes a parameter in a way "
             "the reader does not follow, such as inside a loop, so the change was left "
             "out. Or the file gives one parameter several values, as a `local` may have "
@@ -6718,7 +6734,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "the reader cannot read is refused. For an equation, run the file in TOPAS with a `: 0` after it, and "
             "read the output file, where the value stands in place of the `0`. For any of "
             "them, write the value as a number in place of the equation, name or macro, "
-            "which drops any tie it states."
+            "which drops any tie it states. A law of `D_spacing` has no one value, so keep it "
+            "as an equation and give it a name of its own."
         ),
     ),
     "VARIABLE_NOT_FREED": HelpEntry(

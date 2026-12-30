@@ -15,7 +15,6 @@ from rietx.gui import GuiSession
 from rietx.gui import instrument_features as features
 from rietx.gui.session import GuiError
 from rietx.schemas.structure import (
-    BondRestraint,
     ExpressionRestraint,
     LinearRestraint,
     ValueRestraint,
@@ -223,23 +222,6 @@ def test_an_edit_the_library_refuses_puts_everything_back(window, monkeypatch):
     assert ref.instrument == was and ref._free_paths == [f"{LIST}0.area"]
 
 
-def test_a_delete_refused_over_its_restraints_puts_everything_back(window):
-    """The structure can refuse the shortened list before the edit is reached."""
-    window.instrument_feature({"feature": "peak", "two_theta": 20.0})
-    ref = window.project.refinement
-    phase = ref.structure.phases[0]
-    phase.restraints = [ValueRestraint(path=f"{LIST}0.eta", target=0.1, sigma=0.1)]
-    # changed in place, so no check has read it yet
-    phase.restraints.append(BondRestraint(atom_i="gone", atom_j=phase.atoms[0].label,
-                                          target=2.0, sigma=0.1))
-    ref._free_paths = [f"{LIST}0.area"]
-    was, n = ref.instrument.model_copy(deep=True), len(window.project.history)
-    with pytest.raises(ValueError, match="gone"):
-        window.instrument_feature({"feature": "peak", "on": False, "index": 0})
-    assert ref.instrument == was and ref._free_paths == [f"{LIST}0.area"]
-    assert len(window.project.history) == n
-
-
 @pytest.mark.parametrize("body,stem", [
     ({"feature": "suortti"}, ROUGH), ({"feature": "peak", "two_theta": 20.0}, LIST),
     ({"feature": "hump", "two_theta": 20.0, "height": 30.0}, LIST)])
@@ -297,9 +279,10 @@ def test_deleting_one_leaves_the_others_what_was_theirs(window, gone, alike):
         [[(f"{LIST}{now[1]}.area", 2.0), (f"{LIST}{now[2]}.area", 3.0)]] if both else [])
     assert [r.paths for r in rows if isinstance(r, ExpressionRestraint)] == (
         [{"w": f"{LIST}{now[2]}.fwhm"}] if 2 in now else [])
-    # what went is named, and the script needs the structure the restraints are in
+    # what went is named
     assert any("restraint" in w and f"{LIST}{gone}.eta" in w for w in out["warnings"])
-    assert out["structure"] == ref.structure.model_dump(mode="json")
+    # python cannot tell two alike apart, so the script says which one went
+    assert ("mark" in out) == alike
     # the marked copy the delete works from reaches no step
     assert "(deleted)" not in (window.project.path / "history.jsonl").read_text(encoding="utf-8")
     window.project.run_stage(rx.StageSpec(name="s", turn_on=[], max_iter=1).to_stage())

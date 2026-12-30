@@ -160,7 +160,7 @@ the 2026-11-29 entry has the counts now.*
 ### Inherited
 
 - **2026-12-30, from the issue triage (#2718, a silent wrong number; Mike has the fix): a series that cools through a magnetic
-  transition never gets its moment back.** Reproduced at `4240f87aa2` (Windows, `[dev]`) with the issue's script. Eight patterns above the
+  transition never gets its moment back.** Done: PR #2736, merged 2026-12-30 as `1895cb7458` (§ Handover log). Reproduced at `4240f87aa2` (Windows, `[dev]`) with the issue's script. Eight patterns above the
   transition leave the moment at 1.7e-13 μ_B. The next pattern starts there, where the calculated intensity does not
   change with the moment to first order. It stays at zero and reports `converged` at a GoF of 47.59. This is the Goal's case, with a
   moment in the place of a phase's scale. Mike's branch `fix/series-lost-moment` (`8219047223`, three files) starts such a
@@ -412,6 +412,7 @@ series golden is bit-identical.
 ## Handover log
 
 - **2026-12-30** — **A series refined downwards through a magnetic transition no longer loses the moment (issue #2718).**
+  Merged the same day as `1895cb7458` (PR #2736, Mike's).
   This is the Goal's case with a moment in the place of a phase's scale. Above the transition the noise drives the
   modulus towards zero, and the chain handed each value on as fitted. Under about 1e-12 μ_B no fit could leave it, so
   the patterns below the transition read no moment, "converged". The chain now raises an unsupported modulus under

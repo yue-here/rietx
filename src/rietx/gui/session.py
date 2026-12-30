@@ -2903,13 +2903,10 @@ class GuiSession:
         "index": i}`` deletes component ``i`` of ``extra_components``.
 
         One ``edit_model`` node each way.  The rows arrive as a new model's do,
-        left to the plan and not free, so a path of the same name that an
-        earlier fit freed leaves the free set first, as in
-        :meth:`structure_feature`.  Deleting a component renumbers the ones
-        after it.  A value, a tick, limits and a fix ride on the component, and
-        ``Refinement.edit`` carries the ties.  This verb carries the restraints,
-        which ``edit`` leaves (:func:`phase_features.renumber_restraints`), and
-        then the answer holds the ``structure`` too.
+        left to the plan and not free.  Deleting a component renumbers the ones
+        after it, and ``Refinement.edit`` carries what was said about each.  It
+        tells one from another by what they hold, so where two are alike this
+        verb labels the one to delete first, and ``mark`` is the python for that.
         """
         self._require_idle()
         p = self._need_project()
@@ -2922,9 +2919,7 @@ class GuiSession:
         on = bool(body.get("on", True))
         instrument = ref.instrument.model_copy(deep=True)
         was = ref.instrument
-        #: how a restraint's paths read after the edit: all as before, but for a removal
-        drop: Callable[[str], str | None] = str
-        gone: int | None = None
+        mark: str | None = None
         if feature in instrument_features.ROUGHNESS:
             now = instrument_features.choices(
                 instrument, ref.structure, p.doc.mode)["roughness"]
@@ -2937,8 +2932,6 @@ class GuiSession:
             call = instrument_features.set_roughness(instrument, feature if on else None)
             said = (f"{feature.capitalize()} surface roughness on" if on
                     else "surface roughness off")
-            drop = instrument_features.without_roughness
-            stale = instrument_features.is_roughness
         elif on:
             title = instrument_features.COMPONENTS[feature]
             lo, hi = float(min(p.data.two_theta)), float(max(p.data.two_theta))
@@ -2955,7 +2948,6 @@ class GuiSession:
                 instrument, feature, float(at),
                 height=None if height is None else float(height), span=(lo, hi))
             said = f"{title} at {at:g}° added"
-            stale = instrument_features.is_component(len(was.extra_components))
         else:
             title = instrument_features.COMPONENTS[feature]
             index = body.get("index")
@@ -2967,30 +2959,18 @@ class GuiSession:
             said = f"{title} at {instrument_features.place(held[index]):g}° deleted"
             del instrument.extra_components[index]
             call = f"del instrument.extra_components[{index}]"
-            drop = instrument_features.without_component(index)
-            stale = instrument_features.is_component(index)
-            gone = index
-        structure = ref.structure.model_copy(deep=True)
-        dropped = phase_features.renumber_restraints(structure, drop)
-        moved = structure != ref.structure
-        free = ref._free_paths
-        try:
-            ref._free_paths = [q for q in free if not stale(q)]
-            if gone is not None:
-                # `edit` tells one component from another by its content, so two
-                # alike would leave it unsure which one went
+            alike = [c.model_dump_json() for c in held]
+            if alike.count(alike[index]) > 1:
+                mark = f'ref.instrument.extra_components[{index}].label = "(deleted)"'
                 ref.instrument = was.model_copy(deep=True)
-                ref.instrument.extra_components[gone].label = "(deleted)"
-            node, warned = self._edit(structure=structure if moved else None,
-                                      instrument=instrument, label=said)
+                ref.instrument.extra_components[index].label = "(deleted)"
+        try:
+            node, warned = self._edit(instrument=instrument, label=said)
         except BaseException:
-            ref._free_paths, ref.instrument = free, was
+            ref.instrument = was
             raise
-        if dropped:
-            warned = [*warned, _dropped_restraints(dropped)]
         return {"node_id": node, "changed": True, "warnings": warned, "api_call": call,
-                **({"structure": ref.structure.model_dump(mode="json")} if moved else {}),
-                **self.instrument()}
+                **({"mark": mark} if mark else {}), **self.instrument()}
 
     def structure_position(self, body: dict) -> dict:
         """Move one atom to a typed position (WP-1215).
@@ -3037,7 +3017,8 @@ class GuiSession:
         Uiso·δᵢⱼ except for orthogonal reciprocal axes, so a TypeScript version
         would get every hexagonal cell wrong.  Off restores ``biso`` from U_eq,
         which weights by the metric.  Both live in ``crystallography.adp``, and
-        this is what reaches them.
+        this is what reaches them.  On unticks ``biso``, as an anisotropic strain
+        unticks the Lorentzian one, and the tensor arrives left to the plan.
 
         Recorded as one ``edit_model`` node, like every other model change: it
         changes what the parameter table *contains* (six tied components and
@@ -3065,6 +3046,9 @@ class GuiSession:
         if on and atom.aniso is None:
             from ..schemas.structure import AnisoU
 
+            # the tensor replaces Biso, and an atom refining both is refused
+            if atom.biso.vary is True:
+                atom.biso.vary = None
             atom.aniso = AnisoU.isotropic(atom.biso.value / (8.0 * math.pi ** 2),
                                           phase.cell)
         elif not on and atom.aniso is not None:
@@ -3093,13 +3077,9 @@ class GuiSession:
         One ``edit_model`` node either way.  A phase holds one kind of preferred
         orientation, so adding one replaces the other in the same node.  Taking
         a feature off takes its values, limits and refine settings with it, and
-        an isotropic strain comes back at the value it had.  The edit drops a
-        tie on what went, and this verb the restraints on it
-        (:func:`phase_features.drop_restraints`), each named in ``warnings``.
-
-        The rows arrive as a new model's do, left to the plan and not free.  An
-        earlier fit may have freed paths of the same names, so those leave the
-        free set before the edit, which records it in its own node.
+        an isotropic strain comes back at the value it had.  The edit drops the
+        ties and restraints on what went, each named in ``warnings``.  The rows
+        arrive as a new model's do, left to the plan and not free.
         """
         self._require_idle()
         p = self._need_project()
@@ -3143,19 +3123,7 @@ class GuiSession:
         else:
             setattr(phase, field, None)
             call, said = f"phase.{field} = None", f"{title} off"
-        fields = (("preferred_orientation", "texture")
-                  if feature in phase_features.ORIENTATION else (field,))
-        dropped = phase_features.drop_restraints(
-            structure, i, [f for f in fields if getattr(phase, f) is None])
-        free = ref._free_paths
-        ref._free_paths = [q for q in free if not phase_features.under(q, i, fields)]
-        try:
-            node, warned = self._edit(structure=structure, label=f"{phase.name}: {said}")
-        except BaseException:
-            ref._free_paths = free
-            raise
-        if dropped:
-            warned = [*warned, _dropped_restraints(dropped)]
+        node, warned = self._edit(structure=structure, label=f"{phase.name}: {said}")
         return {"node_id": node, "changed": True, "warnings": warned,
                 "api_call": call.replace("phase.", f"structure.phases[{i}]."),
                 **self.structure()}
@@ -7122,6 +7090,9 @@ class GuiSession:
     def _refuse_unfreed(self, p: Project, plan, *, series: bool = False) -> None:
         """Refuse a plan that leaves a ticked row out, in the page's words.
 
+        The status bar has half its width for them, so the names come last: a
+        bar too narrow cuts those, and its tooltip shows them whole.
+
         The library refuses it too (WP-2341, D1), with python's way out.  A
         series runs a plan and has no Refine ticked to offer.
         """
@@ -7133,14 +7104,11 @@ class GuiSession:
         if missing:
             shown = ", ".join(missing[:3])
             more = f" and {len(missing) - 3} more" if len(missing) > 3 else ""
-            one = len(missing) == 1
+            what, it = (("a ticked parameter", "it") if len(missing) == 1 else
+                        (f"{len(missing)} ticked parameters", "them"))
             raise GuiError(
-                f"No stage of the plan frees {shown}{more}, which "
-                f"{'is' if one else 'are'} ticked. "
-                + (f"Add {'it' if one else 'them'} to a stage" if series else
-                   "Press Refine ticked to refine every ticked parameter, add "
-                   f"{'it' if one else 'them'} to a stage")
-                + f", or untick {'it' if one else 'them'}.",
+                f"No stage frees {what}. {'Add' if series else 'Press Refine ticked, add'} "
+                f"{it} to a stage, or untick {it}: {shown}{more}.",
                 code="PLAN_LEAVES_TICKED", where=missing)
 
     def _effective_plan(self, override: Any = None):
@@ -8196,11 +8164,6 @@ def _phase_number(body: dict, structure: Structure) -> int:
                        f"{len(structure.phases)})", code="NOT_FOUND",
                        status=404, where=["phase"])
     return i
-
-
-def _dropped_restraints(paths: list[str]) -> str:
-    return (f"{len(paths)} restraint(s) named a parameter this model no longer has "
-            f"and were dropped: {', '.join(paths)}.")
 
 
 def _whole(value) -> bool:

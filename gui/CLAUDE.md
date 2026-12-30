@@ -589,7 +589,7 @@ Each was found in a browser, and jsdom cannot see it.
   applying travels the per-stage Run path: one `run_stage`, one node, the same 409.
   Undo is a `checkout`.
 - **The action's own `parameter_paths` are the globs** (WP-1012). `RECIPES` declares only
-  how each `ActionKind` is carried out (`stage`, `index` or `advice`), pinned complete
+  how each `ActionKind` is carried out (`stage` or `advice`), pinned complete
   against `get_args`.
 - **Applicability and reachability are different questions** (WP-1012). `unreachable`
   separates a glob matching nothing from one whose every match is held.

@@ -187,7 +187,9 @@ from issue #1558 under the 2026-11-17 ruling, sized M.
   1e-14; `### Inherited` has the run. A one-direction body in acceptance (a)
   pins it.)*
 - [ ] `cherry_pick`, `merge`, `diff` and the GUI's stage ticks follow a body by name (#2725, § Inherited), after #2685
-      and #2486.
+      and #2486. Both need `main` merged first, since #2736 and #2729 moved `sequential.py` on 2026-12-30. Trial merges: #2486
+      (`0493586443`) conflicts there and in this file; #2685 (`c49479fca9`) there, in `refine.py` and in
+      `docs/milestones/v1.15.md`.
 - [ ] `help.py`: what the record means, and that `rotation.k` is a step.
 - [ ] Tests (the acceptance below) + obs/calc/diff PNGs to `tests/output/`.
 - [ ] Skill: a row in `references/series.md` for the record.
