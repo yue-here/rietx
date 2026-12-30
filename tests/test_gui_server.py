@@ -2018,7 +2018,7 @@ def test_the_phase_features_are_the_packages_own():
 def test_what_named_a_removed_feature_goes_with_it_and_is_said(blank, tmp_path,
                                                                 pattern_file):
     """A tie and a restraint on it are dropped by name, and its tick does not come back."""
-    from rietx.schemas.structure import ValueRestraint
+    from rietx.schemas.structure import LinearRestraint, ValueRestraint
 
     session, client = blank
     ref = _open(session, tmp_path / "named.rex", pattern_file).refinement
@@ -2028,10 +2028,13 @@ def test_what_named_a_removed_feature_goes_with_it_and_is_said(blank, tmp_path,
     model.phases[0].restraints = [
         ValueRestraint(path="phases.0.extinction", target=0.1, sigma=0.1),
         ValueRestraint(path="phases.0.lor_size", target=0.1, sigma=0.1)]
+    model.restraints = [LinearRestraint(
+        terms=[("phases.0.extinction", 1.0), ("phases.0.scale", -1.0)], sigma=0.1)]
     ref.edit(structure=model)
     payload = _feature(client, "primary_extinction", on=False)[1]
     assert any("restraint" in w and "phases.0.extinction" in w for w in payload["warnings"])
     assert [r.path for r in ref.structure.phases[0].restraints] == ["phases.0.lor_size"]
+    assert ref.structure.restraints == []
 
     ref.tie("phases.0.lor_size", "phases.0.preferred_orientation.r")
     payload = _feature(client, "march_dollase", on=False)[1]

@@ -449,7 +449,7 @@ transparency and the capillary offsets). Then come `Background`, `Peak shape`,
 
 The `Cell` group shows only the edges and angles the space group leaves free.
 The rest fold into one line, such as `a = b, α = β = 90°, γ = 120°`. Press it
-to see the held rows.
+to see them.
 
 A box stands beside each parameter it frees, and nowhere else. A group's
 heading has a box that frees or fixes each member showing a box; it shows a dash

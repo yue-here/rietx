@@ -16,6 +16,7 @@ from ..model.profiles.caglioti import microstrain_from_strain_coefficient
 from ..schemas.instrument import Instrument
 from ..schemas.structure import (
     ExpressionRestraint,
+    LinearRestraint,
     Phase,
     PreferredOrientation,
     SphericalHarmonicTexture,
@@ -152,6 +153,7 @@ def drop_restraints(structure: Structure, i: int, fields) -> list[str]:
         for r in rows:
             paths = ([r.path] if isinstance(r, ValueRestraint)
                      else list(r.paths.values()) if isinstance(r, ExpressionRestraint)
+                     else [path for path, _ in r.terms] if isinstance(r, LinearRestraint)
                      else [])
             gone = [p for p in paths if under(p, i, fields)]
             dropped.extend(gone)
