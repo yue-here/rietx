@@ -86,6 +86,7 @@ from ..report.apply import api_call, describe_action, refusal, stage_for
 from ..schemas.common import EDIT_CANDIDATE, Diagnostic, phase_modes
 from ..schemas.instrument import Instrument
 from ..schemas.migrate import AtomNumbering, respelled
+from ..schemas.modulation import has_modulation
 from ..schemas.plan import PlanSpec, StageSpec
 from ..schemas.results import require_two_theta_grid
 from ..schemas.structure import (
@@ -1883,7 +1884,7 @@ class GuiSession:
             # visible in the editor instead of happening at run time
             spec = PlanSpec.from_plan(
                 resolve_plan(_as_plan_argument(body["preset"]),
-                             *self._method_now(p)))
+                             *self._method_now(p)[:2]))
         elif "saved" in body:
             # a plan saved under a name (WP-2378 row 104): copied in as it was
             # saved, as a preset's stages are, and linked to nothing after
@@ -2627,10 +2628,23 @@ class GuiSession:
                    else method_mod.conflict(structure, p.doc.mode))
         if refused:
             raise GuiError(refused, where=["mode"])
-        node, said = self._edit(structure=structure,
-                                label=body.get("label") or "structure edited",
-                                read=files.read)
-        self._plan_follows(p, was)
+        # before the step, which records the plan: going back to it keeps the q
+        # of a first modulation (WP-2420)
+        stood = p.doc.plan, dict(p.doc.ui)
+        now = (method_mod.plan_mode(structure, p.doc.mode), was[1],
+               has_modulation(structure))
+        followed = method_mod.follow_plan(
+            p.doc, was[0], now[0], geometry_was=was[1], geometry=was[1],
+            modulated_was=was[2], modulated=now[2])
+        try:
+            node, said = self._edit(structure=structure,
+                                    label=body.get("label") or "structure edited",
+                                    read=files.read)
+        except Exception:
+            p.doc.plan, p.doc.ui = stood
+            raise
+        if followed:
+            p.save()
         return {"node_id": node, "warnings": said, "calls": self._followed(p, had),
                 **self.structure()}
 
@@ -2752,26 +2766,29 @@ class GuiSession:
             PROPOSED_SETTINGS_NOTE: json.dumps({"mode": [p.doc.mode, "rietveld"]})})
 
     def _method_now(self, p: Project) -> tuple:
-        """The mode a plan's name is read under, and the geometry beside it, as
-        ``resolve_plan`` and ``PlanSpec.preset_name`` take them."""
+        """What a plan's name is read under, as ``PlanSpec.preset_name`` takes it:
+        the mode, the geometry (``resolve_plan`` takes these two) and whether a
+        phase has a modulation."""
         return (method_mod.plan_mode(p.refinement.structure, p.doc.mode),
-                p.refinement.instrument.geometry.kind)
+                p.refinement.instrument.geometry.kind,
+                has_modulation(p.refinement.structure))
 
     def _plan_follows(self, p: Project, was: tuple) -> str | None:
         """Expand a stored preset again once the project's method (WP-2393)
         or geometry (WP-2369) has changed from ``was``, :meth:`_method_now`'s
-        answer before it.
+        answer before it, or a phase has its first modulation (WP-2420).
 
         A plan expanded for Pawley never frees a Rietveld phase's scale, and a
         step from before plans were recorded brings none back.  Returns the preset it
         now is, or ``None`` when the plan did not change.
         """
-        mode, geometry = self._method_now(p)
+        mode, geometry, modulated = now = self._method_now(p)
         if not method_mod.follow_plan(p.doc, was[0], mode, geometry_was=was[1],
-                                      geometry=geometry):
+                                      geometry=geometry, modulated_was=was[2],
+                                      modulated=modulated):
             return None
         p.save()
-        return p.doc.plan.preset_name(mode, geometry)
+        return p.doc.plan.preset_name(*now)
 
     def _followed(self, p: Project, had: tuple) -> list[str]:
         """The calls that set what a model edit changed of the project's
@@ -3027,11 +3044,14 @@ class GuiSession:
                 raise GuiError(str(exc), code=exc.code, where=["kind"]) from None
             # a checkout, or a project from before WP-2393, reaches a cell with
             # no atoms under Rietveld with no settings edit to refuse; such a
-            # fit converges on one carbon atom and says nothing of it
+            # fit converges on one carbon atom and says nothing of it.  A project
+            # made in python can hold a modulated phase no Pawley fits (WP-2420)
             refused = method_mod.conflict(p.refinement.structure, p.doc.mode)
             if refused:
+                bare = p.doc.mode == "rietveld" and fitted_without_atoms(
+                    p.refinement.structure, "rietveld")
                 raise GuiError(refused, where=["kind"], code=(
-                    "NO_ATOMS" if p.doc.mode == "rietveld" else "METHOD_UNAVAILABLE"))
+                    "NO_ATOMS" if bare else "METHOD_UNAVAILABLE"))
             # a project saved by 1.14.0 can hold a bare moment ion; it opens,
             # and every fit of it refuses
             try:
@@ -5718,13 +5738,18 @@ class GuiSession:
             put_back = p._put_back(node, had)
             if p._settings_in_force() != had:
                 p.save()
-        if (p.doc.mode != "rietveld"
-                and method_mod.conflict(p.refinement.structure, p.doc.mode)):
+        # ``methods``, not ``conflict``: Rietveld reads a mark, and is no way out
+        # for a modulated phase, whose run says what is
+        if method_mod.methods(p.refinement.structure, p.doc.mode) is None:
             p.doc.mode = "rietveld"
             p.save()
+        # a move to a step with a modulation is no reason to put q in the plan:
+        # one it was taken out of reads as a preset beside no modulation
+        method_moved = self._method_now(p)[:2] != was[:2]
         if keep or node.state.settings is None:
-            self._plan_follows(p, was)
-        elif self._method_now(p) != was:
+            if method_moved:
+                self._plan_follows(p, was)
+        elif method_moved:
             # the preset a switch to Pawley set aside is kept beside the plan,
             # and is read off the plan this move leaves
             back, p.doc.plan = p.doc.plan, stored
@@ -6670,8 +6695,9 @@ class GuiSession:
             # a foreign writer refuses what its format cannot state (FullProf's
             # S_L/D_L for rietx's axial divergence, an absorption TOPAS has no
             # measured mapping for), in words naming the field: those words are
-            # the answer, and the dialog shows them
-            if kind not in _EXPORT_FOREIGN:
+            # the answer, and the dialog shows them.  The CIF writer refuses a
+            # modulated phase the same way (WP-2420)
+            if kind not in _EXPORT_FOREIGN and kind != "cif":
                 raise
             raise GuiError(str(exc), code="EXPORT_UNAVAILABLE", status=409) from None
         except OSError as exc:
@@ -6937,10 +6963,10 @@ class GuiSession:
         """The plan a run would use: an override, the document's, or the default."""
         p = self._need_project()
         if override is not None:
-            return resolve_plan(_as_plan_argument(override), *self._method_now(p))
+            return resolve_plan(_as_plan_argument(override), *self._method_now(p)[:2])
         if p.doc.plan is not None:
             return p.doc.plan.to_plan()
-        return resolve_plan("mccusker_default", *self._method_now(p))
+        return resolve_plan("mccusker_default", *self._method_now(p)[:2])
 
 
 # ----------------------------------------------------------------------
@@ -7040,7 +7066,7 @@ def _step_content(node) -> str:
 def _calls_setting(now: tuple, then: tuple, method: tuple) -> list[str]:
     """The calls that set ``now``'s regions, range, mode and plan over
     ``then``'s (``Project._settings_in_force``), for the Console.  ``method`` is
-    the mode and geometry a preset's name is read under."""
+    what a preset's name is read under, ``PlanSpec.preset_name``'s arguments."""
     calls = (f"p.set_excluded_regions({now[0]!r})", f"p.doc.two_theta_limits = {now[1]!r}",
              f"p.doc.mode = {now[2]!r}", f"p.doc.plan = {_plan_as_python(now[3], method)}")
     return [call for call, a, b in zip(calls, now, then, strict=True) if a != b]
@@ -7103,7 +7129,7 @@ def _plan_as_python(plan: PlanSpec | None, method: tuple) -> str:
     name = plan.preset_name(*method)
     # a name also covers a preset stored with no closing stage, which the
     # preset's own expansion does not say
-    if name and PlanSpec.from_plan(resolve_plan(name, *method)) == plan:
+    if name and PlanSpec.from_plan(resolve_plan(name, *method[:2])) == plan:
         return ("rx.PlanSpec.from_plan(rx.strategy.staged.resolve_plan("
                 f"{name!r}, {method[0]!r}, {method[1]!r}))")
     return ("rx.PlanSpec.model_validate_json("
@@ -8421,6 +8447,28 @@ def _follow_cell_ties(tree: dict, path: str, value: float) -> None:
             cell[name]["value"] = value
 
 
+def _follow_modulation_line(tree: dict, path: str) -> None:
+    """Move every component a modulation's line ties to ``path`` with it.
+
+    :func:`_follow_cell_ties` for ``qx``, ``qy`` and ``qz`` (WP-2420): on the
+    line ``(α,α,0)`` ``qy`` follows ``qx``, and the schema refuses one left
+    behind.  A value typed on an exact or a tied component moves nothing, and
+    the schema's refusal names the line.
+    """
+    from ..schemas.modulation import component_rules
+
+    match = re.fullmatch(r"phases\.(\d+)\.modulation\.vectors\.(\d+)\.(q[xyz])", path)
+    if match is None:
+        return
+    vector = tree["phases"][int(match[1])]["modulation"]["vectors"][int(match[2])]
+    rules = component_rules(vector["line"])
+    free = {n: vector[n]["value"] for n, rule in rules.items() if rule is None}
+    if match[3] in free:
+        for name, rule in rules.items():
+            if rule is not None and rule.terms:
+                vector[name]["value"] = rule.value(free)
+
+
 def _limit_and_restraint_edit(refinement, limits: dict, restraints: dict,
                               values: dict) -> tuple[Structure | None,
                                                      Instrument | None]:
@@ -8465,6 +8513,7 @@ def _limit_and_restraint_edit(refinement, limits: dict, restraints: dict,
         if value is not None:
             stored["value"] = value
             _follow_cell_ties(tree, path, value)
+            _follow_modulation_line(tree, path)
         touched["instrument" if path.startswith("instrument.") else "structure"] = True
     if restraints:
         from ..schemas.structure import ValueRestraint

@@ -106,6 +106,22 @@ and is not proposed here. No code is ported.
 
 ### Inherited
 
+- **2026-12-30, from the issue triage (#2717, a wrong answer with full confidence): a halo or a foreign line refutes the true class, and the
+  screen then names the class with no absences. For Mike.** Reproduced at `4240f87aa2` (Windows, `[dev]`) with the issue's script and to
+  its digits, on the repository's CuCr₂O₄ pattern at 289 K. A caller can avoid this case today by declaring the halo as a
+  hump, and the true class then comes back. A class is refuted when a position it forbids holds intensity. An amorphous hump or an impurity line there refutes the true
+  class. The class that forbids nothing cannot be refuted, so it is what remains and `best_or_none()` returns it.
+  The issue addresses the maintainer. Indexing calls are Mike's since 2026-12-15, so it is his.
+  *The decision, Mike's.*
+  1. Name no class while a refuted class has the lower ΔBIC. This needs no new number. On the reporter's 60 patterns, wrong
+     answers fall from 17 to 7. The rule was found on those same patterns, so it wants others before the count is quoted.
+  2. Test each position against the local background and not zero (#726's direction). It acts on the cause for a hump, and does
+     nothing for an impurity line.
+  3. Leave it. The ranked list still shows the refuted class and the positions that refuted it.
+
+  Two rulings bear on it. No print, exit status or badge picks a class (Yue, 2026-12-22), so only a caller who asks
+  `best_or_none()` meets this. Mike's refutation level of 0.00135/n (ruling 5 of 2026-12-27) changes none of the 17
+  (the reporter's count). Take it with the two other open decisions in § Tasks.
 - **2026-12-10, from WP-1986: the Guides tab's indexing page no longer waits on this WP, and it
   pins the fluorapatite screen.** `docs/docs/guides/indexing.md` (guide 18) runs
   `determine_extinction_symbol(data, candidate, lab)` at the defaults (`refine_cell=True`,
@@ -356,6 +372,8 @@ and is not proposed here. No code is ported.
       issue triage): a new caveat or screen diagnostic for a centring twin in
       the list (not a wider `bravais_ambiguous`), screening both, or refusing
       to name a centring. Then land it.
+- [ ] Mike's decision on the class with no absences, named where a halo or a foreign line refuted the true
+      one (#2717, § Inherited).
 - [x] Manual Part 1, § The extinction symbol: the contract, and the corundum
       numbers re-measured.
 - [x] Skill: `references/diagnostics-indexing.md`'s recipe screens the

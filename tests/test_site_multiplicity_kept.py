@@ -170,6 +170,139 @@ def test_a_joint_fit_keeps_the_split_too(truth):
     assert after.statistics.rwp < 1e-3
 
 
+@pytest.mark.parametrize("call", ["fit", "run_stage", "joint"])
+def test_an_atom_that_lands_leaves_its_anti_bump_rows_readable(truth, call):
+    """The rows name images of the general position, and the closing search for a
+    contact no row holds read them in the mirror's shorter list: ``op_index 5 is
+    out of range for atom 2``, with the answer in hand."""
+    from rietx import JointRefinement
+    from rietx.model.restraints import anti_bump_restraints
+
+    phase = _toy(0.262, occ=0.5, free=None)
+    phase.restraints = anti_bump_restraints(phase, {("Mn", "O"): 1.7}, margin=1.0)
+    assert max(r.op_index for r in phase.restraints if r.atom_j == "O1") > 3
+    structure, plan = rx.Structure(phases=[phase]), rx.RefinementPlan(stages=[ALL])
+    if call == "joint":
+        multi = JointRefinement(structure, [_instrument(), _instrument()])
+        results = [multi.fit([truth, truth], plan=plan, telemetry=False)]
+    else:
+        ref = rx.Refinement(structure, _instrument())
+        run = (lambda: ref.fit(truth, plan=plan, telemetry=False)) if call == "fit" else (
+            lambda: ref.run_stage(truth, ALL, telemetry=False))
+        results = [run()]
+        results += [replay(ref.history, results[0].node_id, truth), run()]
+    for res in results:
+        codes = {d.code for d in res.diagnostics}
+        assert "SITE_MULTIPLICITY_KEPT" in codes             # the premise: it landed
+        assert "RESTRAINT_PAIRS_STALE" not in codes
+
+
+def test_a_limit_beside_the_position_does_not_stop_the_closing_search(truth):
+    """The search measures the atom on the mirror, past a limit that lies between them."""
+    from rietx.model.restraints import anti_bump_restraints
+
+    place = rx.Stage("place", ["phases.*.scale", "phases.*.atoms.O1.dof.*"])
+    phase = _toy(0.262, occ=0.5, free=None)
+    phase.atoms[2].y.min = 0.25001
+    phase.restraints = anti_bump_restraints(phase, {("Mn", "O"): 1.7}, margin=1.0)
+    ref = rx.Refinement(rx.Structure(phases=[phase]), _instrument(), history=False)
+    res = ref.fit(truth, plan=rx.RefinementPlan(stages=[place]), telemetry=False)
+    assert "SITE_MULTIPLICITY_KEPT" in {d.code for d in res.diagnostics}
+
+
+@pytest.mark.parametrize("call", ["fit", "run_stage", "joint"])
+def test_a_body_whose_atom_lands_still_gets_its_contacts_warning(call):
+    """The rows inside a turned body are counted in the fit's own images too."""
+    from rietx import JointRefinement
+    from rietx.crystallography.bodies import add_body
+    from rietx.model.restraints import anti_bump_restraints
+    from rietx.schemas.structure import BodyTorsion
+
+    def phase(off, twist):
+        """A half-occupied chain Z-Y-X-O1, its origin X off the mirror and O1 ``off`` it."""
+        host = _toy(0.25)
+        host.atoms = [a for a in host.atoms if a.label != "O1"]
+        chain = np.array([[1.7, 1.2, 1.0], [1.3, 0.1, 0.4], [0.0, 0.0, 0.0], [-0.6, -1.1, -0.6]])
+        origin = np.array([0.49, 0.25 + off, 0.07]) - chain[3] / [5.74, 7.69, 5.54]
+        placed = add_body(
+            host, "b", ["Z", "Y", "X", "O1"], ["N", "C", "C", "O"], chain, tuple(origin),
+            centre=False, occ=0.5,
+            torsions=[BodyTorsion(name="t", axis=("X", "Y"), moves=["Z"], angle=twist)])
+        for atom in placed.atoms:
+            if atom.label in ("Z", "Y", "X", "O1"):
+                atom.disorder_group = "-1"
+        return rx.Phase.model_validate(placed.model_dump())
+
+    # the data: the same atoms with O1 on the mirror, whole, and no body
+    whole = phase(0.0, 25.0)
+    whole.rigid_bodies = []
+    for atom in whole.atoms:
+        atom.disorder_group = None
+        if atom.label == "O1":
+            atom.occ.value = 1.0
+    seen = rx.Refinement(rx.Structure(phases=[whole]), _instrument(), history=False).predict(GRID)
+    data = rx.PatternData(two_theta=GRID.tolist(), intensity=np.asarray(seen).tolist())
+    start = phase(0.012, 10.0)
+    start.restraints = anti_bump_restraints(
+        start, {("N", "O"): 3.2, ("C", "O"): 2.0}, margin=2.0, sigma=0.5)
+    pose = rx.Stage("pose", ["phases.*.scale", "phases.*.rigid_bodies.*.origin.dof.*",
+                             "phases.*.rigid_bodies.*.rotation.*",
+                             "phases.*.rigid_bodies.*.torsions.*"], max_iter=300)
+    structure, plan = rx.Structure(phases=[start]), rx.RefinementPlan(stages=[pose])
+    if call == "joint":
+        res = JointRefinement(structure, [_instrument(), _instrument()]).fit(
+            [data, data], plan=plan, telemetry=False)
+    else:
+        ref = rx.Refinement(structure, _instrument(), history=False)
+        res = (ref.fit(data, plan=plan, telemetry=False) if call == "fit" else
+               ref.run_stage(data, pose, telemetry=False))
+    codes = {d.code for d in res.diagnostics}
+    assert {"SITE_MULTIPLICITY_KEPT", "RESTRAINT_BODY_CONTACTS_UNCHECKED"} <= codes
+
+
+def test_rows_rebuilt_as_the_stale_finding_says_hold_the_contacts_they_were_built_for():
+    """New rows count the axis's 4 images and a refit reads the kept 8, so the finding
+    says to settle the site first.  Rebuilt without that, the contact at 3.353 Å was
+    held at 9.365 Å."""
+    from rietx.crystallography.structure_factor import phase_orbit_split
+    from rietx.model.restraints import _metric_g, anti_bump_restraints
+
+    def phase(dx, y, occ):
+        def atom(lab, sp, x, y, z, o=1.0):
+            return rx.Atom(label=lab, species=sp, x=P(value=x), y=P(value=y), z=P(value=z),
+                           occ=P(value=o), biso=P(value=0.5))
+        cell = zip(("a", "b", "c", "alpha", "beta", "gamma"), (9, 6, 7, 90, 105, 90), strict=True)
+        return rx.Phase(
+            name="toy", space_group="C 1 2/c 1", scale=P(value=0.01),
+            cell={k: P(value=v) for k, v in cell},
+            atoms=[atom("Mn", "Mn", 0.21, 0.12, 0.31), atom("La", "La", 0.38, 0.62, 0.05),
+                   atom("O1", "O", dx, y, 0.25 + dx, occ), atom("O2", "O", 0.30, 0.40, 0.42)])
+
+    seen = rx.Refinement(rx.Structure(phases=[phase(0.0, 0.30, 1.0)]), _instrument(),
+                         history=False).predict(GRID)
+    data = rx.PatternData(two_theta=GRID.tolist(), intensity=np.asarray(seen).tolist())
+    plan = rx.RefinementPlan(stages=[rx.Stage("all", ["phases.*.scale",
+                                                      "phases.*.atoms.O1.dof.*"])])
+    start, rule = phase(0.012, 0.27, 0.5), {("Mn", "O"): 3.5}
+    start.restraints = [r for r in anti_bump_restraints(start, rule, margin=0.0)
+                        if r.atom_j == "O1"][-1:]
+    ref = rx.Refinement(rx.Structure(phases=[start]), _instrument(), history=False)
+    [stale] = [d for d in ref.fit(data, plan=plan, telemetry=False).diagnostics
+               if d.code == "RESTRAINT_PAIRS_STALE"]
+    assert "but settle O1 first as SITE_MULTIPLICITY_KEPT says" in stale.suggestion
+
+    ref.set_values({"phases.0.atoms.O1.occ": 1.0})
+    at = ref.structure.phases[0]
+    at.restraints = [r for r in anti_bump_restraints(at, rule, margin=0.0) if r.atom_j == "O1"]
+    (rot, tran), g = phase_orbit_split(at)[2], _metric_g(at.cell.lengths_angles())
+    mn, o1 = (np.array([a.x.value, a.y.value, a.z.value]) for a in (at.atoms[0], at.atoms[2]))
+    away = [rot[r.op_index] @ o1 + tran[r.op_index] + r.translation - mn for r in at.restraints]
+    meant = [float(np.sqrt(d @ g @ d)) for d in away]
+    assert max(meant) == pytest.approx(3.353, abs=1e-3)
+    again = ref.fit(data, plan=plan, telemetry=False)
+    assert [r.computed for r in again.restraints.rows] == pytest.approx(meant, abs=1e-3)
+
+
 @pytest.mark.parametrize(("occ", "delta", "o_per_cell"), [
     (0.5, 4e-5, 10), (0.5, 6e-5, 12), (1.0, 4e-5, 12), (1.0, 6e-5, 12)])
 def test_a_fresh_compile_decides_from_the_coordinates(truth, occ, delta,
