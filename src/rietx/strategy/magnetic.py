@@ -152,6 +152,7 @@ from ..crystallography.magnetic.supercell import (
     magnetic_supercell,
 )
 from ..crystallography.symmetry import resolve_group
+from ..optimize import lapack
 from ..schemas.common import Diagnostic
 from ..schemas.modulation import Q_GLOB
 from ..schemas.plan import CLOSING_WINDOW_TOL
@@ -4430,7 +4431,7 @@ def _free_row_rank(structure, instrument, data, ref, plan, *,
             blocks.append(shells @ reach[mine])
         if not blocks:
             continue
-        s = np.linalg.svd(np.vstack(blocks), compute_uv=False)
+        s = lapack.svd(np.vstack(blocks), compute_uv=False)
         if not s.size or s.max() <= 0.0:
             continue
         rel = s / s.max()

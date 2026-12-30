@@ -34,6 +34,7 @@ from __future__ import annotations
 import numpy as np
 from scipy.special import ndtri
 
+from ..optimize import lapack
 from ..optimize.identifiability import NULL_IDENTITY
 from ..schemas.results import ExchangeRow, RefinementResult, one_pattern
 from .schemas import (
@@ -55,7 +56,7 @@ def _delta_r(result: RefinementResult) -> tuple[float, float] | None:
               - np.asarray(result.y_calc, dtype=np.float64)) / result.sig())
     n = delta.size
     q = ndtri((np.arange(1, n + 1) - 0.375) / (n + 0.25))
-    slope, intercept = np.polyfit(q, np.sort(delta), 1)
+    slope, intercept = lapack.polyfit(q, np.sort(delta), 1)
     return float(slope), float(intercept)
 
 

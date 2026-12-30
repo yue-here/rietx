@@ -41,6 +41,7 @@ import numpy as np
 
 from .. import _atom_paths
 from .._atom_paths import SEGMENT
+from ..optimize import lapack
 from ..schemas.params import TieSpec
 from ..schemas.structure import Cell
 
@@ -430,7 +431,7 @@ def _child_dof_map(parent, j: int, statement, i: int) -> np.ndarray:
     own = coordinate_basis(stabilizer_rotations(child_group, at))
     moves = inverse @ rotation @ np.asarray(allowed, dtype=np.float64).T
     own = np.asarray(own, dtype=np.float64).reshape(-1, 3).T
-    found, *_ = np.linalg.lstsq(own, moves, rcond=None)
+    found, *_ = lapack.lstsq(own, moves, rcond=None)
     if np.abs(own @ found - moves).max(initial=0.0) > _ROUNDING * np.abs(moves).max(
             initial=1.0):
         raise ValueError(f"the site of {child.label} does not allow the "
