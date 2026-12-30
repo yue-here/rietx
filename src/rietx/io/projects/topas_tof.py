@@ -939,12 +939,13 @@ def _emptied(text: str) -> str:
 
 def read_tof_banks(stripped: str, active: str, time_of_flight: dict,
                    unplaced: dict | None = None, said: dict | None = None,
-                   written: str | None = None) -> dict:
+                   written: str | None = None, inserted: list = ()) -> dict:
     """One :class:`TopasTOFBank` per time-of-flight dataset of ``active``.
 
-    ``written`` is that text before :func:`~.topas.expand_for_loops`.  A bank's
-    range is read from it: in ``active`` a loop's text stands in every dataset
-    the loop reaches, as if each had stated it.
+    ``written`` is that text before :func:`~.topas.expand_for_loops`, and
+    ``inserted`` what that put in.  A bank's range is read from ``written``: in
+    ``active`` a loop's text stands in every dataset the loop reaches, as if
+    each had stated it.
 
     ``unplaced`` is the reader's ``existing_prm`` edits it cannot place, and
     ``said`` its list of the values it could not settle, added to here."""
@@ -968,14 +969,16 @@ def read_tof_banks(stripped: str, active: str, time_of_flight: dict,
     macros = _topas._macro_bodies(stripped)
     in_file = _topas._declarations(active, unplaced)
     edited = Counter(name for name, *_ in _topas._edits(quoted))
-    # a dataset may open on the line a loop ends, and shows once that is blanked
-    unlooped = written
-    for m, close in _topas._expanded_loops(written):
-        unlooped = (unlooped[:m.start()] + _topas._blank(written[m.start():close])
-                    + unlooped[close:])
-    starts, range_starts = (
-        [o.start() for o in _topas._BLOCK.finditer(text)
-         if o["kw"] in _topas._DATASET_OPENERS] for text in (active, unlooped))
+    starts = [o.start("kw") for o in _topas._BLOCK.finditer(active)
+              if o["kw"] in _topas._DATASET_OPENERS]
+    # A dataset may open on the line a loop ends, where only the expansion shows
+    # it, so its place in ``written`` is this one less what was put in above it.
+    range_starts = []
+    for at in starts:
+        for offset, length in inserted:
+            if offset < at:
+                at -= length
+        range_starts.append(at)
     banks = {}
     for k, constructs in time_of_flight.items():
         if k is None or k >= len(starts):

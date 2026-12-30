@@ -1530,15 +1530,7 @@ def _bears_on_the_model(body: str) -> bool:
                 or _COVERED.search(masked))
 
 
-def _expanded_loops(active: str) -> list[tuple[re.Match, int]]:
-    """The loops :func:`expand_for_loops` expands and blanks."""
-    quoted = re.sub(r'"[^"\n]*"', lambda m: _blank(m.group()), active)
-    return [(m, close) for m, close in _top_level_loops(quoted)
-            if m["kind"] in ("xdds", "strs")
-            and _bears_on_the_model(quoted[m.end():close - 1])]
-
-
-def expand_for_loops(active: str, path) -> str:
+def expand_for_loops(active: str, path) -> tuple[str, list[tuple[int, int]]]:
     """Expand ``for xdds { … }`` and ``for strs [N to M] { … }`` textually.
 
     The reference defines ``for $object_type { … }`` as "a pre-processor loop
@@ -1576,6 +1568,9 @@ def expand_for_loops(active: str, path) -> str:
     iterates over is not in the text. A loop over another object type is left
     as it is, for :func:`refuse_moved_attachment` to judge. Offsets after the
     first insertion move, so this runs after every check that reports a line.
+
+    Returns the text, and where in ``active`` each insertion stands with its
+    length, in order.
     """
     quoted = re.sub(r'"[^"\n]*"', lambda m: _blank(m.group()), active)
     # The two head scanners must agree: a head `refuse_moved_attachment` sees
@@ -1590,9 +1585,11 @@ def expand_for_loops(active: str, path) -> str:
                 f"parse as one (its head runs into the text before it), so "
                 f"which instances its body reaches, and where its body lands, "
                 f"is not something it can place.")
-    loops = _expanded_loops(active)
+    loops = [(m, close) for m, close in _top_level_loops(quoted)
+             if m["kind"] in ("xdds", "strs")
+             and _bears_on_the_model(quoted[m.end():close - 1])]
     if not loops:
-        return active
+        return active, []
     if hit := _UNSEEN_DATASETS.search(quoted):
         raise TopasInpError(
             f"{path}: `{' '.join(loops[0][0].group().rstrip('{').split())}` expands its "
@@ -1713,7 +1710,7 @@ def expand_for_loops(active: str, path) -> str:
                     key=lambda i: i[:3], reverse=True)
     for offset, _, _, body in ranked:
         text = text[:offset] + "\n" + body + "\n" + text[offset:]
-    return text
+    return text, [(offset, len(body) + 2) for offset, _, _, body in reversed(ranked)]
 
 
 def normalize_species(species: str) -> str:
@@ -4613,7 +4610,7 @@ def read_topas_inp(path: str | Path, *,
     # below *is* the assumption that a card belongs to the block it sits in.
     unplaced = _unplaced_edits(active, stripped)
     written = active
-    active = expand_for_loops(active, path)
+    active, inserted = expand_for_loops(active, path)
     refuse_moved_attachment(active, path)
     # THE masked text, built once and sliced by every token scan below (the
     # cell-key scan, the site split, the file-level site count) — offset-for-
@@ -4797,7 +4794,7 @@ def read_topas_inp(path: str | Path, *,
     if model.time_of_flight:
         from .topas_tof import read_tof_banks
         model.tof_banks = read_tof_banks(stripped, active, model.time_of_flight,
-                                         unplaced, symbols.said, written)
+                                         unplaced, symbols.said, written, inserted)
     if model.time_of_flight and set(model.time_of_flight) >= (
             set(range(model.n_datasets)) or {None}):
         model.geometry = None

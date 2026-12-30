@@ -677,16 +677,24 @@ def test_what_else_a_loop_states_does_not_change_the_range_it_gives(
         assert ("does not read" in str(bank.refused)) is (start is None)
 
 
-def test_a_dataset_opened_on_the_line_a_loop_ends_keeps_its_own_range(tmp_path):
-    """The reader sees that dataset only once the loop is expanded."""
+@pytest.mark.parametrize("loop, starts", [
+    ("\nfor xdds { scale_pks = D_spacing^4; } ", [1000, 2000, 3000]),
+    (" for strs { scale_pks = D_spacing^4; } ", [1000, 2000, 3000]),     # on the last card's line
+    (" for xdds { for strs { scale_pks = D_spacing^4; } } ", [1000, 2000, 3000]),
+    ("\nfor xdds { start_X 1000 scale_pks = D_spacing^4; } ", [1000, 2000, 3000]),
+    ("\nfor xdds { start_X 1500 scale_pks = D_spacing^4; } ", [None, 2000, 3000]),    # 1000 and 1500
+    ("\nfor strs { extra_X_left 300 scale_pks = D_spacing^4; } ", [1000, 2000, 3000]),
+])
+def test_a_dataset_opened_on_the_line_a_loop_ends_keeps_its_own_range(tmp_path, loop, starts):
+    """The reader sees that dataset only once the loop is expanded.  What the loop states is not that dataset's."""
     one, two, three = (
         _HEAD.replace("start_X 5000 finish_X 30000", f"start_X {x} finish_X 30000") + _PHASE
         + _LAWS.format(**dict.fromkeys("flab", "")) for x in (1000, 2000, 3000))
     path = tmp_path / "three.inp"
-    path.write_text(f"{one}for xdds {{ scale_pks = D_spacing^4; }} {two}{three}",
-                    encoding="utf-8")
+    path.write_text(f"{one.rstrip()}{loop}{two}{three}", encoding="utf-8")
     banks = read_topas_inp(path).tof_banks.values()
-    assert [bank.start_x for bank in banks] == [1000.0, 2000.0, 3000.0]
+    assert [bank.start_x for bank in banks] == starts
+    assert [bank.extra_x for bank in banks] == [(300.0, 0.5) if "extra_X" in loop else None, None, None]
 
 
 @pytest.mark.parametrize("macro", [
