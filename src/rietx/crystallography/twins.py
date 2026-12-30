@@ -30,8 +30,6 @@ from ..schemas.structure import (
     _RESTRAINT_KIND,
     LABEL_ALLOWED_CHARACTERS,
     AngleRestraint,
-    ExpressionRestraint,
-    LinearRestraint,
     PlanarityRestraint,
     Structure,
     TorsionRestraint,
@@ -1172,9 +1170,10 @@ def _path_reader(atoms: dict[str, str | None], entries: EntryMoves, was: Sequenc
 
 def restraint_paths(r) -> list[str]:
     """The parameter paths restraint ``r`` names; none for one on atoms alone."""
-    return ([r.path] if isinstance(r, ValueRestraint)
-            else r._named_paths() if isinstance(r, (LinearRestraint, ExpressionRestraint))
-            else [])
+    if isinstance(r, ValueRestraint):
+        return [r.path]
+    named = getattr(r, "_named_paths", None)      # a relation between parameters
+    return named() if named else []
 
 
 def _read_paths(r, read: Callable[[str], str | None]):
