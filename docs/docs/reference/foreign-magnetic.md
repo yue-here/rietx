@@ -50,7 +50,7 @@ A file that uses them typically restates the magnetic sites in a second `str`, a
 One form is read: a separate magnetic-only width, written the way a writer has to state it, since TOPAS has one peak shape per `str`.
 A `"<name> magnetic part"` `str` whose every site is `mag_only` and carries a moment is merged back into `<name>`, its moments onto the sites of the same label.
 The part's scale, cell, space group and each site's position, element and occupancy must equal `<name>`'s, and every part site needs a site of that label in `<name>`.
-The merge takes the part's `mag_space_group`, its ion and its moments' refine flags, and [`TOPAS_MAGNETIC_PART_MERGED`](diagnostics-projects.md#topas_magnetic_part_merged) reports it.
+The merge takes the part's `mag_space_group`, its ion and its moments, and [`TOPAS_MAGNETIC_PART_MERGED`](diagnostics-projects.md#topas_magnetic_part_merged) reports it.
 Every other refusal the part states stays in force, and a `mag_only_for_mag_sites` `str` is still refused.
 The two widths come back from parameters named as rietx writes them, reported as [`TOPAS_PHASE_TERM_READ`](diagnostics-projects.md#topas_phase_term_read).
 
