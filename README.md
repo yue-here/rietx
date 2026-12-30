@@ -59,9 +59,8 @@ t5544a638  13 nodes  data=11BM_NAC.fxye
 ## Current features
 
 - Multi-phase Rietveld, Le Bail and Pawley
-- X-ray and constant-wavelength [neutron](https://rietx.org/docs/stable/reference/instrument.html#neutron-source) data,
-  and [time-of-flight](https://rietx.org/docs/stable/reference/instrument.html#time-of-flight-bank)
-  neutron data (single or joint Rietveld fits, from Python)
+- X-ray, [constant-wavelength](https://rietx.org/docs/stable/reference/instrument.html#neutron-source) and
+  [time-of-flight](https://rietx.org/docs/stable/reference/instrument.html#time-of-flight-bank) neutron data
 - [Magnetic refinement](https://rietx.org/docs/stable/reference/magnetic.html) (in progress)
 - [Joint refinement](https://rietx.org/docs/stable/reference/joint.html) of several patterns
 - Preset [staged plans](https://rietx.org/docs/stable/reference/plans.html)
@@ -76,9 +75,8 @@ t5544a638  13 nodes  data=11BM_NAC.fxye
 - [Readers](https://rietx.org/docs/stable/reference/pattern-files.html) for many standard formats including
   `.xy`/`.xye`, GSAS raw, pdCIF, `.chi`, Rigaku `.ras`/`.rasx`, Bruker
   `.uxd`/`.brml`/`.raw`, PANalytical `.xrdml`/`.udf` and Philips `.rd`/`.sd`
-- [Another program's refinement, read in](https://rietx.org/docs/stable/reference/foreign-models.html):
-  `read_project_model` opens a TOPAS `.inp`, a FullProf `.pcr`, a GSAS `.EXP` or a
-  GSAS-II `.gpx` by content, refine flags included but not applied
+- [Other programs' formats](https://rietx.org/docs/stable/reference/foreign-models.html): TOPAS `.inp`, GSAS `.EXP`,
+  GSAS-II `.gpx`, FullProf `.pcr`, [PowderLine recipes](https://rietx.org/docs/stable/reference/recipe.html)
 - [Writers](https://rietx.org/docs/stable/reference/foreign-writers.html) for TOPAS, FullProf, GSAS and GSAS-II files
 - The [`FitReport`](https://rietx.org/docs/stable/reference/report.html), an output bundle designed for agentic consumption. 
 - A git-style branchable [refinement history](https://rietx.org/docs/stable/reference/history.html)
@@ -90,8 +88,6 @@ t5544a638  13 nodes  data=11BM_NAC.fxye
   a sample holder or an unidentified line stays in the fit instead of being
   excluded along with the sample peaks underneath it
 - [Extensive agentic surface](https://rietx.org/docs/stable/reference/agents.html)
-- [PowderLine recipe interchange](https://rietx.org/docs/stable/reference/recipe.html): read a
-  pipeline's recipe, write its four tables back
 - [GUI mode](https://rietx.org/docs/stable/start/gui-quickstart.html) `rietx gui`
 - [Live run viewer](https://rietx.org/docs/stable/reference/cli.html#rietx-watch) `rietx watch`
 - [Settings comparison](https://rietx.org/docs/stable/reference/cli.html#rietx-compare) `rietx compare`
