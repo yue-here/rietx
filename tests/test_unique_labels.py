@@ -79,19 +79,18 @@ GEOMETRIC = {
         atom_i="La", atom_j=label, min_distance=3.1, sigma=0.01),
     "angle": lambda label: AngleRestraint(
         atom_i="La", atom_j=label, atom_k="La", target_deg=80.0, sigma=1.0,
-        op_index_k=0, translation_k=(1, 0, 0)),
+        symmetry_k="1_655"),
     "planarity": lambda label: PlanarityRestraint(
         atoms=["La", label, "La", "La"], sigma=0.01,
-        op_indices=[0] * 4,
-        translations=[(0, 0, 0), (0, 0, 0), (1, 0, 0), (0, 1, 1)]),
+        symmetries=["1_555", "1_555", "1_655", "1_566"]),
     "torsion": lambda label: TorsionRestraint(
         atoms=["La", label, "La", "La"], target_deg=60.0, sigma=5.0,
-        op_indices=[0] * 4,
-        translations=[(0, 0, 0), (0, 0, 0), (1, 0, 0), (0, 1, 1)]),
+        symmetries=["1_555", "1_555", "1_655", "1_566"]),
 }
 
 
-#: the same, each with a translation and no operation to add it to
+#: the same, each as release 1.15 held it: a translation and no operation to add
+#: it to, and the names of the fields a code goes in
 UNREAD = {
     "bond": lambda: dict(atom_i="La", atom_j="B", target=3.05, sigma=0.01,
                          translation=(1, 0, 0)),
@@ -113,37 +112,30 @@ KIND_OF = {"bond": BondRestraint, "tether": TetherRestraint, "anti-bump": AntiBu
            "angle": AngleRestraint, "planarity": PlanarityRestraint, "torsion": TorsionRestraint}
 
 
-def _named_images(row: dict) -> dict:
-    """``row`` with the operation 0 written in where it names none."""
-    out = dict(row)
-    if "op_indices" in out:
-        out["op_indices"] = [0] * 4
-    elif "atom_k" in out:
-        out["op_index_k"] = 0
-    else:
-        out["op_index"] = 0
-    return out
-
-
 @pytest.mark.parametrize("kind", UNREAD)
 def test_a_translation_with_no_operation_is_refused(kind):
-    """It was dropped, and the restraint pulled on the nearest image (WP-2425)."""
-    row = UNREAD[kind]()
-    with pytest.raises(ValueError, match=rf"{kind} restraint: .*would be ignored"):
-        KIND_OF[kind](**row)
-    KIND_OF[kind](**_named_images(row))
+    """It was dropped, and the restraint pulled on the nearest image (WP-2425).  The
+    refusal names the field a code goes in (WP-2435)."""
+    with pytest.raises(ValueError, match=rf"{kind} restraint: .*translation.* no longer "
+                                         r"names? an image; give its CIF symmetry code as "
+                                         r"symmetr(y_|ies)"):
+        KIND_OF[kind](**UNREAD[kind]())
+    # nothing else in the row is refused
+    KIND_OF[kind](**{k: v for k, v in UNREAD[kind]().items()
+                     if not k.startswith(("op_ind", "translation"))})
 
 
-@pytest.mark.parametrize("kind", UNREAD)
-def test_a_translation_no_validator_saw_is_refused_where_the_stage_compiles(kind):
+@pytest.mark.parametrize("kind", GEOMETRIC)
+def test_an_image_no_validator_saw_is_refused_where_the_stage_compiles(kind):
     """``model_copy`` and a list changed in place run no validator."""
-    good = KIND_OF[kind](**_named_images(UNREAD[kind]()))
-    index = ("op_indices" if "op_indices" in KIND_OF[kind].model_fields else
-             "op_index_k" if kind == "angle" else "op_index")
-    unread = good.model_copy(update={index: None})
+    good = GEOMETRIC[kind]("B")
+    held = "?_1,0,0"            # how a stored translation with no operation is kept
+    unread = good.model_copy(update=(
+        {"symmetries": [None, "1_555", "1_655", held]} if "symmetries" in KIND_OF[kind].model_fields
+        else {"symmetry_k" if kind == "angle" else "symmetry_j": held}))
     structure, ins = perturbed_models()
     structure.phases[0].restraints.append(unread)
-    with pytest.raises(ValueError, match=f"restraint 0 .{kind} on La, B.*would be ignored"):
+    with pytest.raises(ValueError, match=f"restraint 0 .{kind} on La, B.*names no operation"):
         rx.Refinement(structure, ins, history=False).fit(
             synthesize(), plan=SHORT)
 
@@ -165,7 +157,7 @@ def test_a_named_translation_reaches_the_atom_it_names():
         atoms=atoms, restraints=[
             BondRestraint(atom_i="Na", atom_j="Cl", target=2.8, sigma=0.01),
             BondRestraint(atom_i="Na", atom_j="Cl", target=9.3, sigma=0.01,
-                          op_index=0, translation=(1, 0, 0))])
+                          symmetry_j="1_655")])
     items = resolve_phase_restraints(phase, 0, compile_phase_sites(phase),
                                      (a, a, a, 90.0, 90.0, 90.0))
     reached = [float(a * np.linalg.norm(it.R @ np.full(3, 0.5) + it.t + it.n)) for it in items]
@@ -362,8 +354,8 @@ def test_a_history_holding_an_unread_translation_opens_and_refuses_a_new_fit(
     drawn = {i: rx.replay(tree, i, data) for i in tree.order}
     log = project.path / project.doc.history_file
     text = log.read_text(encoding="utf-8")
-    assert text.count('"translation":[0,0,0]') >= len(tree.order)
-    log.write_text(text.replace('"translation":[0,0,0]', '"translation":[1,0,0]'),
+    assert text.count('"symmetry_j":null') >= len(tree.order)
+    log.write_text(text.replace('"symmetry_j":null', '"op_index":null,"translation":[1,0,0]'),
                    encoding="utf-8")
 
     project = rx.Project.open(project.path)
@@ -371,8 +363,9 @@ def test_a_history_holding_an_unread_translation_opens_and_refuses_a_new_fit(
                if d.code in ("HISTORY_RESTRAINT_IMAGE_UNSTATED",
                              "HISTORY_ATOM_REFERENCES_KEPT")]
     assert (note.code, note.level) == ("HISTORY_RESTRAINT_IMAGE_UNSTATED", "warning")
-    assert "(bond on La, B) holds translation (1, 0, 0) with no op_index" in note.message
-    assert "restrained the nearest image" in note.message
+    assert "(bond on La, B) has no single symmetry image" in note.message
+    assert "shift of (1,0,0) cells names no operation" in note.message
+    assert "ignored for the nearest image" in note.message
     assert note.where == ["phases.0.atoms.La", "phases.0.atoms.B"]
     tree = project.refinement.history
     for i, was in drawn.items():
@@ -381,7 +374,7 @@ def test_a_history_holding_an_unread_translation_opens_and_refuses_a_new_fit(
     # the step's report is computed again, and reads the image its fit took
     assert project.refinement.report().restraints.rows[0].computed < 4.0
     project.refinement.split_site_tests(data)
-    with pytest.raises(ValueError, match="would be ignored and the nearest image taken"):
+    with pytest.raises(ValueError, match="names no operation, and was ignored for the nearest image"):
         project.fit(plan=SHORT)
     ref = project.refinement
     # no restraint enters a curve or a weight fraction, so those are still drawn
@@ -395,10 +388,10 @@ def test_a_history_holding_an_unread_translation_opens_and_refuses_a_new_fit(
     assert ref.reflection_table(two_theta_limits=(25.0, 60.0))
     from rietx.gui import preview
     preview.evaluate(project, {"values": {}})
-    with pytest.raises(ValueError, match="edit is refused.*would be ignored"):
+    with pytest.raises(ValueError, match="edit is refused.*names no operation"):
         ref.edit(structure=ref.structure.model_copy(deep=True))
     mended = ref.structure.model_copy(deep=True)
-    mended.phases[0].restraints[0].op_index = 0
+    mended.phases[0].restraints[0].symmetry_j = "1_655"
     ref.edit(structure=mended)
 
     def named():
@@ -423,7 +416,8 @@ def test_an_angle_with_two_unread_translations_is_named_once(tmp_path, pattern_f
     project = rx.Project.open(_project_with_stored(tmp_path, pattern_file, _angle_shifted_twice))
     (note,) = [d for d in project.history_diagnostics
                if d.code == "HISTORY_RESTRAINT_IMAGE_UNSTATED"]
-    assert "translation_i (1, 0, 0) with no op_index_i and translation_k (0, 1, 0)" in note.message
+    assert "symmetry_i: a stored shift of (1,0,0) cells" in note.message
+    assert "symmetry_k: a stored shift of (0,1,0) cells" in note.message
 
 
 @pytest.mark.parametrize("kind", GEOMETRIC)
@@ -814,13 +808,13 @@ def test_a_recipe_site_key_that_cannot_be_a_segment_is_refused():
         read_recipe(doc)
 
 
-# ------------------------------- an op_index across a special position (WP-2140)
-def _bonded(op_index):
-    """LaB6 with a La–B bond to B's image ``op_index``; B sits on 6f (x, ½, ½)."""
+# --------------------- a symmetry code across a special position (WP-2140, WP-2435)
+def _bonded(symmetry_j):
+    """LaB6 with a La–B bond to B's image ``symmetry_j``; B sits on 6f (x, ½, ½)."""
     structure, ins = perturbed_models()
     phase = structure.phases[0]
     phase.restraints = [BondRestraint(atom_i="La", atom_j="B", target=3.0, sigma=0.01,
-                                      op_index=op_index)]
+                                      symmetry_j=symmetry_j)]
     return rx.Refinement(rx.Structure(phases=[phase]), ins)
 
 
@@ -830,46 +824,62 @@ def _moved_b(ref, y):
     return candidate
 
 
-def test_an_edit_moving_a_restrained_atom_off_its_special_position_is_refused():
-    ref = _bonded(op_index=5)
-    with pytest.raises(ValueError, match=(r"bond restraint 0 names image op_index=5 of "
-                                          r"atom 'B'.*from \d+ to \d+ operation")):
-        ref.edit(structure=_moved_b(ref, 0.53))
-
-
-def test_an_edit_keeping_the_orbit_or_rewriting_the_op_index_is_kept():
-    ref = _bonded(op_index=5)
-    # along x, B stays on 6f: the split, and what op_index 3 names, are unchanged
+def _in_a_subgroup(ref, space_group="P 4/m m m"):
+    """The same cell and atoms, the symbol alone changed: another operation list."""
     candidate = ref.structure.model_copy(deep=True)
-    candidate.phases[0].atoms[1].x.value = 0.21
-    ref.edit(structure=candidate)
-    # a restraint written for the new orbit in the same edit is read as written
-    candidate = _moved_b(ref, 0.53)
-    candidate.phases[0].restraints[0].op_index = None
-    ref.edit(structure=candidate)
-    assert ref.structure.phases[0].restraints[0].op_index is None
-    # no op_index, nothing to re-point
-    ref = _bonded(op_index=None)
-    ref.edit(structure=_moved_b(ref, 0.53))
+    candidate.phases[0].space_group = space_group
+    return candidate
 
 
-def test_an_op_index_naming_the_same_operation_after_the_move_is_kept():
-    # index 0 is the identity in every orbit split, so it names B itself still
-    ref = _bonded(op_index=0)
+@pytest.mark.parametrize("code", ["6_555", "1_555", ".", None])
+def test_an_edit_moving_a_restrained_atom_off_its_special_position_keeps_the_image(code):
+    """An ``op_index`` counted the atom's own operations, so this edit was refused."""
+    ref = _bonded(code)
     ref.edit(structure=_moved_b(ref, 0.53))
+    assert ref.structure.phases[0].restraints[0].symmetry_j == code
+
+
+def _code_the_subgroup_reads_otherwise() -> str:
+    from rietx.model.geometry import symmetry_operations
+
+    was, now = map(symmetry_operations, ("P m -3 m", "P 4/m m m"))
+    k = next(k for k, (a, b) in enumerate(zip(was, now, strict=False)) if a != b)
+    return f"{k + 1}_555"
+
+
+def test_an_edit_changing_the_group_refuses_a_code_that_names_another_operation():
+    code = _code_the_subgroup_reads_otherwise()
+    ref = _bonded(code)
+    with pytest.raises(ValueError, match=(rf"bond restraint 0 names image '{code}' of atom "
+                                          r"'B'.*changed the space group's operations")):
+        ref.edit(structure=_in_a_subgroup(ref))
+    # a restraint written for the new group in the same edit is read as written
+    candidate = _in_a_subgroup(ref)
+    candidate.phases[0].restraints[0].symmetry_j = "."
+    ref.edit(structure=candidate)
+    assert ref.structure.phases[0].restraints[0].symmetry_j == "."
+
+
+@pytest.mark.parametrize("code", ["1_555", "1_655", ".", None])
+def test_a_code_naming_the_same_operation_in_the_new_group_is_kept(code):
+    # the identity comes first in both lists, so the code names B itself still
+    ref = _bonded(code)
+    ref.edit(structure=_in_a_subgroup(ref))
+    assert ref.structure.phases[0].restraints[0].symmetry_j == code
 
 
 def test_a_carried_restraint_after_a_dropped_one_is_still_checked():
+    code = _code_the_subgroup_reads_otherwise()
     structure, ins = perturbed_models()
     phase = structure.phases[0]
     phase.atoms.append(phase.atoms[1].model_copy(update={"label": "B9"}, deep=True))
     phase.atoms[2].x.value, phase.atoms[2].y.value = 0.11, 0.23
     phase.restraints = [
         TetherRestraint(atom_i="La", atom_j="B9", max_distance=5.0, sigma=0.01),
-        BondRestraint(atom_i="La", atom_j="B", target=3.0, sigma=0.01, op_index=5)]
+        BondRestraint(atom_i="La", atom_j="B", target=3.0, sigma=0.01, symmetry_j=code)]
     ref = rx.Refinement(rx.Structure(phases=[phase]), ins)
-    candidate = _moved_b(ref, 0.53)
+    candidate = _in_a_subgroup(ref)
     del candidate.phases[0].atoms[2]
     # the tether is dropped, the bond moves up a place, and is still checked
-    with pytest.raises(ValueError, match="op_index=5 of atom 'B'"):
+    with pytest.raises(ValueError, match=f"image '{code}' of atom 'B'"):
         ref.edit(structure=candidate)

@@ -632,21 +632,19 @@ def test_a_phase_with_a_fixed_origin_asks_nothing_per_jacobian():
 
 # ------------------------------------------- the restraints beside a slide
 #: each kind that reads differences of positions alone, over a chain's first
-#: atoms, the last of them at an image ``(op_index, translation)``
+#: atoms, the last of them at the image ``code``
 _RELATIVE = {
-    "BondRestraint": lambda op, tr: dict(atom_i="A0", atom_j="A2", target=1.0, op_index=op,
-                                         translation=tr),
-    "TetherRestraint": lambda op, tr: dict(atom_i="A0", atom_j="A2", max_distance=0.1, op_index=op,
-                                           translation=tr),
-    "AntiBumpRestraint": lambda op, tr: dict(atom_i="A0", atom_j="A2", min_distance=900.0,
-                                             op_index=op, translation=tr),
-    "AngleRestraint": lambda op, tr: dict(atom_i="A0", atom_j="A1", atom_k="A3", target_deg=80.0,
-                                          op_index_i=0, op_index_k=op, translation_k=tr),
-    "TorsionRestraint": lambda op, tr: dict(atoms=["A0", "A1", "A2", "A4"], target_deg=20.0,
-                                            op_indices=[0, 0, 0, op],
-                                            translations=[(0, 0, 0)] * 3 + [tr]),
-    "PlanarityRestraint": lambda op, tr: dict(atoms=["A0", "A1", "A2", "A3", "A4"], op_indices=[0] * 4 + [op],
-                                              translations=[(0, 0, 0)] * 4 + [tr]),
+    "BondRestraint": lambda code: dict(atom_i="A0", atom_j="A2", target=1.0, symmetry_j=code),
+    "TetherRestraint": lambda code: dict(atom_i="A0", atom_j="A2", max_distance=0.1,
+                                         symmetry_j=code),
+    "AntiBumpRestraint": lambda code: dict(atom_i="A0", atom_j="A2", min_distance=900.0,
+                                           symmetry_j=code),
+    "AngleRestraint": lambda code: dict(atom_i="A0", atom_j="A1", atom_k="A3", target_deg=80.0,
+                                        symmetry_i=".", symmetry_k=code),
+    "TorsionRestraint": lambda code: dict(atoms=["A0", "A1", "A2", "A4"], target_deg=20.0,
+                                          symmetries=["."] * 3 + [code]),
+    "PlanarityRestraint": lambda code: dict(atoms=["A0", "A1", "A2", "A3", "A4"],
+                                            symmetries=["."] * 4 + [code]),
 }
 
 
@@ -689,12 +687,12 @@ def test_a_restraint_on_differences_of_positions_leaves_a_slide_still(kind):
 
     poses = {"P 1": ((8.1, 9.2, 10.3, 82.0, 97.0, 101.0), (0.8, 0.36, 0.48, 0.0)),
              "P 1 c 1": ((97.0, 88.0, 141.0, 90.0, 101.0, 90.0), (1.0, 0.0, 0.0, 0.0))}
-    for sg, op, translation in (("P 1", 0, (0, 0, 0)), ("P 1", 0, (1, 0, -1)),
-                                ("P 1 c 1", 1, (0, 1, 0)), ("P 1 c 1", 0, (0, 0, 1))):
+    for sg, code in (("P 1", "1_555"), ("P 1", "1_654"),
+                     ("P 1 c 1", "2_565"), ("P 1 c 1", "1_556")):
         cell, q = poses[sg]
         structure = _restrained(
             _chain_body(6, 4, sg=sg, quaternion=q, cell=cell),
-            getattr(schemas, kind)(sigma=0.5, **_RELATIVE[kind](op, translation)))
+            getattr(schemas, kind)(sigma=0.5, **_RELATIVE[kind](code)))
         table, model, J, n = _whole_columns(structure, ["phases.*.rigid_bodies.*.zmatrix.*"])
         c = table.free_paths.index("phases.0.rigid_bodies.0.zmatrix.1.r")
         slid = table.x0()
@@ -703,7 +701,7 @@ def test_a_restraint_on_differences_of_positions_leaves_a_slide_still(kind):
                                     dtype=float) for x in (table.x0(), slid))
         assert np.abs(before).max() > 0.01
         np.testing.assert_allclose(after, before, rtol=0, atol=1e-9)
-        assert not J[:, c].any(), (sg, op, translation)
+        assert not J[:, c].any(), (sg, code)
         assert np.abs(np.delete(J[n:], c, axis=1)).max() > 1e-3
 
 
