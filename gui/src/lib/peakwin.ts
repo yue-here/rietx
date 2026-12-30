@@ -109,25 +109,33 @@ export interface Peak extends PeakWindow {
 
 type Line = { center: number; hkl: number[] | null; /** the primary line's 2θ */ primary: number };
 
-/** One phase's ticks, each with its reflection's place on the primary line: an
- *  emission line's images share an hkl and a row of `ticks`. The images of one reflection ascend in wavelength, so
- *  the primary line has the same place in each group: the place where the last
- *  fit is highest, summed over the groups that hold every image. */
-function primaries(row: readonly number[], hkl: readonly number[][] | undefined, at: (x: number) => number): Line[] {
-  if (!hkl) return row.map((center) => ({ center, hkl: null, primary: center }));
+/** A row's ticks by reflection: an emission line's images share an hkl. */
+function byReflection(hkl: readonly number[][]): number[][] {
   const groups = new Map<string, number[]>();
-  row.forEach((_, i) => {
-    const key = hkl[i].join(" "), g = groups.get(key);
+  hkl.forEach((r, i) => {
+    const key = r.join(" "), g = groups.get(key);
     if (g) g.push(i); else groups.set(key, [i]);
   });
-  const images = Math.max(0, ...[...groups.values()].map((g) => g.length));
-  const sum = new Array(images).fill(0);
-  for (const g of groups.values()) if (g.length === images) g.forEach((i, r) => (sum[r] += at(row[i])));
-  const line = sum.indexOf(Math.max(...sum));
-  // past the last angle the longest wavelengths have no image, so a short
-  // group still counts from its first
-  return [...groups.values()].filter((g) => g.length > line)
-    .flatMap((g) => g.map((i) => ({ center: row[i], hkl: hkl[i], primary: row[g[line]] })));
+  return [...groups.values()];
+}
+
+/** The primary line's place among a reflection's images, which ascend in
+ *  wavelength: the place where the last fit is highest. The lines are the
+ *  instrument's, so every phase's reflections decide it together, by the median
+ *  of each image's share of its reflection's heights. A strong peak that falls
+ *  on another reflection's Kα2 image then moves nothing, however tall it is. */
+function primaryPlace(rows: readonly { row: readonly number[]; groups: number[][] | null }[],
+                      at: (x: number) => number): number {
+  const images = rows.reduce((m, { groups }) => (groups ?? []).reduce((k, g) => Math.max(k, g.length), m), 0);
+  const shares: number[][] = Array.from({ length: images }, () => []);
+  for (const { row, groups } of rows)
+    for (const g of groups ?? []) {
+      if (g.length !== images) continue;
+      const heights = g.map((i) => at(row[i])), total = heights.reduce((a, b) => a + b, 0);
+      if (total > 0) heights.forEach((h, r) => shares[r].push(h / total));
+    }
+  const middle = shares.map((s) => s.sort((p, q) => p - q)[s.length >> 1] ?? 0);
+  return Math.max(0, middle.indexOf(Math.max(...middle)));
 }
 
 /** The share of the fit's χ² between two angles, off the sum the page holds. */
@@ -135,9 +143,13 @@ function shareOf(c: Curves, tt: Float64Array, lo: number, hi: number): number {
   const cum = c.arrays.cumulative_chi2;
   const total = cum?.[cum.length - 1];
   if (!cum || !(total > 0)) return 0;
-  let a = 0, b = tt.length;
-  while (a < b && tt[a] < lo) a++;
-  while (b > a && tt[b - 1] > hi) b--;
+  // the first channel at or past `lo`, and the first past `hi`
+  const from = (past: (x: number) => boolean) => {
+    let i = 0, j = tt.length;
+    while (i < j) { const mid = (i + j) >> 1; if (past(tt[mid])) j = mid; else i = mid + 1; }
+    return i;
+  };
+  const a = from((x) => x >= lo), b = from((x) => x > hi);
   return b > a ? (cum[b - 1] - (a ? cum[a - 1] : 0)) / total : 0;
 }
 
@@ -158,7 +170,7 @@ export function peakList(c: Curves): Peak[] {
   const height = (x: number) => (x >= tt[0] && x <= tt[n - 1] ? Math.max(0, net[nearest(tt, x)]) : 0);
   const step = (tt[n - 1] - tt[0]) / (n - 1);
 
-  const tops: { k: number; fwhm: number }[] = [];
+  const tops: { k: number; a: number; b: number; fwhm: number }[] = [];
   for (let k = 1; k < n - 1; k++) {
     if (!(net[k] > 0 && net[k] > net[k - 1] && net[k] >= net[k + 1])) continue;
     let a = k, b = k;
@@ -167,11 +179,13 @@ export function peakList(c: Curves): Peak[] {
     // where a neighbour holds one side above half height, the other side's
     // width stands for both
     const narrow = Math.max(2 * Math.min(tt[k] - tt[a], tt[b] - tt[k]), 3 * step);
-    tops.push({ k, fwhm: Math.min(tt[b] - tt[a], 2.5 * narrow) });
+    tops.push({ k, a, b, fwhm: Math.min(tt[b] - tt[a], 2.5 * narrow) });
   }
-  // and where neighbours stand on both sides, the widths of the peaks around it
+  // and where another peak stands inside that width, the widths of the peaks
+  // around it. A peak alone keeps its own, so a broad phase among sharp ones does
   const widths = tops.map((t) => t.fwhm);
   tops.forEach((t, j) => {
+    if (!(tops[j - 1]?.k > t.a || tops[j + 1]?.k < t.b)) return;
     const near = widths.slice(Math.max(0, j - 6), j + 7).sort((p, q) => p - q);
     const x = (near.length - 1) / 4, i = Math.floor(x);
     t.fwhm = Math.min(t.fwhm, 1.3 * (near[i] + (x - i) * ((near[i + 1] ?? near[i]) - near[i])));
@@ -185,8 +199,18 @@ export function peakList(c: Curves): Peak[] {
   const at = Float64Array.from(tops, (t) => tt[t.k]);
   const ticks: Record<string, number[]> = c.header.ticks ?? {};
   const hkls: Record<string, number[][]> = c.header.tick_hkl ?? {};
-  const rows = Object.entries(ticks).map(([phase, row]) =>
-    ({ phase, lines: primaries(row, hkls[phase], height).filter((r) => height(r.center) > 0) }));
+  const grouped = Object.entries(ticks).map(([phase, row]) =>
+    ({ phase, row, groups: hkls[phase] ? byReflection(hkls[phase]) : null }));
+  const place = primaryPlace(grouped, height);
+  const rows = grouped.map(({ phase, row, groups }) => {
+    // past the last angle the longest wavelengths have no image, so a short
+    // group still counts from its first
+    const lines: Line[] = groups
+      ? groups.filter((g) => g.length > place)
+        .flatMap((g) => g.map((i) => ({ center: row[i], hkl: hkls[phase][i], primary: row[g[place]] })))
+      : row.map((center) => ({ center, hkl: null, primary: center }));
+    return { phase, lines: lines.filter((r) => height(r.center) > 0) };
+  });
   const under: (Line & { phase: string; away: number })[][] = tops.map(() => []);
   for (const { phase, lines } of rows)
     for (const line of lines) {
@@ -205,9 +229,12 @@ export function peakList(c: Curves): Peak[] {
     const r = of.reduce((p, q) =>
       ((tallest.get(q.phase) ?? 0) - (tallest.get(p.phase) ?? 0) || p.away - q.away) > 0 ? q : p);
     owner[j] = r.phase;
-    // a Kα2 image stands for its reflection only where both share this top
-    if (r.center === r.primary || of.some((o) => o.phase === r.phase && o.center === r.primary))
-      found.set(j, make(r.primary, tops[j].fwhm, r.phase, r.hkl, net[tops[j].k]));
+    // a Kα2 image stands for its reflection only where both share this top, so
+    // another reflection of the phase that does stand here is the peak
+    const here = of.filter((o) => o.phase === r.phase && of.some((p) => p.phase === r.phase && p.center === o.primary));
+    if (!here.length) return;
+    const s = here.reduce((p, q) => (q.away < p.away ? q : p));
+    found.set(j, make(s.primary, tops[j].fwhm, s.phase, s.hkl, net[tops[j].k]));
   });
   const out = [...found.values()];
   for (const { phase, lines } of rows) {

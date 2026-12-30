@@ -81,22 +81,24 @@ describe("peak shape alone (WP-2218)", () => {
 });
 
 /** A fit of several phases on 10-70°: each peak is [2θ, height], with a Kα2
- *  image at half the height where `ka2`, and `misfit` esds at each angle. */
-function phases(of: Record<string, [number, number][]>, { ka2 = false, w = 0.1, misfit = [] as [number, number][] } = {}): any {
+ *  image at half the height where `ka2`, and `misfit` esds at each angle. The
+ *  phase named `broad` has peaks 1.2° wide. */
+function phases(of: Record<string, [number, number][]>, { ka2 = false, w = 0.1, broad = "", misfit = [] as [number, number][] } = {}): any {
   const n = 6001, tt = Float64Array.from({ length: n }, (_, i) => 10 + i * 0.01);
   const rad = Math.PI / 360, image = (c: number) => Math.asin(Math.sin(c * rad) * (1.54439 / 1.54056)) / rad;
   const ticks: Record<string, number[]> = {}, tick_hkl: Record<string, number[][]> = {};
-  const lines: [number, number][] = [];
+  const lines: [number, number, number][] = [];
   for (const [phase, peaks] of Object.entries(of)) {
+    const wide = phase === broad ? 1.2 : w;
     const row = peaks.flatMap(([c, h], k): { c: number; hkl: number[] }[] => {
-      lines.push([c, h], ...(ka2 ? [[image(c), h / 2] as [number, number]] : []));
+      lines.push([c, h, wide], ...(ka2 ? [[image(c), h / 2, wide] as [number, number, number]] : []));
       return [c, ...(ka2 ? [image(c)] : [])].map((x) => ({ c: x, hkl: [k, 0, 1] }));
     }).sort((p, q) => p.c - q.c);
     ticks[phase] = row.map((r) => r.c);
     tick_hkl[phase] = row.map((r) => r.hkl);
   }
   const bkg = new Float64Array(n).fill(10);
-  const calc = tt.map((t) => 10 + lines.reduce((s, [c, h]) => s + h * Math.exp(-4 * Math.LN2 * ((t - c) / w) ** 2), 0));
+  const calc = tt.map((t) => 10 + lines.reduce((s, [c, h, wide]) => s + h * Math.exp(-4 * Math.LN2 * ((t - c) / wide) ** 2), 0));
   let sum = 0;
   const cumulative_chi2 = tt.map((t) => (sum += 1 + misfit.reduce((s, [c, z]) => s + (Math.abs(t - c) < 0.05 ? z * z : 0), 0)));
   return { header: { fit: true, ticks, tick_hkl },
@@ -187,6 +189,16 @@ describe("which peaks the windows open on (WP-2436)", () => {
     expect(Math.max(...pair.map((p) => p.fwhm))).toBeLessThan(0.15);
   });
 
+  it("frames a broad peak whole among sharp ones", () => {
+    const sharp = Array.from({ length: 11 }, (_, i): [number, number] => [14 + 5 * i, 300]);
+    const peaks = peakList(phases({ quartz: sharp, nano: [[36.5, 100]] }, { broad: "nano" }));
+    expect(peaks.find((p) => p.phase === "nano")!.fwhm).toBeCloseTo(1.2, 1);
+    for (const p of peaks) if (p.phase === "quartz") expect(p.fwhm).toBeLessThan(0.15);
+    // a weak sharp peak on the broad one's flank keeps a sharp one's width
+    const on = peakList(phases({ quartz: [...sharp, [36.9, 15]], nano: [[36.5, 100]] }, { broad: "nano" }));
+    expect(on.find((p) => p.center === 36.9)!.fwhm).toBeLessThan(0.15);
+  });
+
   it("names a shared peak after the phase whose own peaks are tallest", () => {
     // zincite's tick is the nearer one at 60°, and its own line is at 31°
     const c = phases({ quartz: [[20, 900], [59.97, 400]], zincite: [[31, 20], [60, 1]] });
@@ -204,6 +216,22 @@ describe("which peaks the windows open on (WP-2436)", () => {
     const image = c.header.ticks.quartz[7];
     const mix = phases({ quartz: [[50, 400], [65, 900]], zincite: [[31, 20], [image + 0.01, 1]] }, { ka2: true, w: 0.05 });
     expect(peakList(mix).map((p) => `${p.phase} ${p.center}`)).toEqual(["zincite 31", "quartz 50", "quartz 65"]);
+  });
+
+  it("reads the primary line off every phase's reflections, so one tall peak on an image cannot move it", () => {
+    // the tallest peak stands on zincite's 31° Kα2 image, and zincite has two lines
+    const at = phases({ quartz: [[31, 1]] }, { ka2: true }).header.ticks.quartz[1];
+    const c = phases({ quartz: [[at, 5000], [50, 200]], zincite: [[31, 20], [40, 30]] }, { ka2: true, w: 0.04 });
+    expect(shown(c)).toContain("zincite 40.00");
+    for (const p of peakList(c)) expect([31, at, 40, 50]).toContain(p.center);
+  });
+
+  it("keeps a reflection that stands on another's Kα2 image", () => {
+    const image = phases({ quartz: [[50, 1]] }, { ka2: true }).header.ticks.quartz[1];
+    // the image is the nearer tick to the top's channel, and the peak is the reflection's
+    const c = phases({ quartz: [[20, 500], [30, 400], [50, 100], [image + 0.0015, 900]] }, { ka2: true, w: 0.05 });
+    expect(peakList(c).map((p) => p.center)).toEqual([20, 30, 50, image + 0.0015]);
+    expect(shown(c, "strongest")).toContain(`quartz ${(image + 0.0015).toFixed(2)}`);
   });
 
   it("ranks the worst fitted by the window's share of χ², and the strongest by height", () => {

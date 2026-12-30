@@ -62,9 +62,9 @@ def _captions(page) -> list[str]:
 
 
 def _choose(page, label: str) -> None:
-    page.locator(".peaksgraph .how .mbtn").click()
+    page.locator(".peaksgraph .how button.mbtn").click()
     _item(page, label).click()
-    page.locator(".peaksgraph .how .mbtn", has_text=label).wait_for()
+    page.locator(f'.peaksgraph .how button.mbtn[aria-label="Show: {label}"]').wait_for()
 
 
 def test_each_choice_shows_its_peaks_and_says_how(browser, mixture):  # noqa: F811
@@ -76,13 +76,13 @@ def test_each_choice_shows_its_peaks_and_says_how(browser, mixture):  # noqa: F8
     assert len(across) == 6
     assert {p for p in PHASES if any(p in c for c in across)} == PHASES, across
     # fluorite's two tallest peaks are the pattern's, and its two lowest gave way
-    assert [c.split("°")[0][:2] for c in across if "fluorite" in c][:2] == ["28", "47"], across
+    assert [re.search(r"(\d+)\.\d+°", c)[1] for c in across if "fluorite" in c][:2] == ["28", "47"], across
     assert said.inner_text() == \
         "The strongest peak in each sixth of the pattern. 2 gave way to show every phase."
     if os.environ.get("RIETX_SHOTS"):
         page.screenshot(path=os.path.join(os.environ["RIETX_SHOTS"], "peaks-across.png"))
 
-    page.locator(".peaksgraph .how .mbtn").click()
+    page.locator(".peaksgraph .how button.mbtn").click()
     rows = page.locator("[role=menu] [role=menuitemradio]")
     assert [t.strip() for t in rows.all_inner_texts()] == \
         ["Peaks across the pattern", "Worst fitted peaks", "Strongest peaks"]
@@ -113,18 +113,34 @@ def test_each_choice_shows_its_peaks_and_says_how(browser, mixture):  # noqa: F8
     page.close()
 
 
+@pytest.mark.parametrize("width", [1200, 1400])
+def test_a_choice_moves_no_window(browser, mixture, width):  # noqa: F811
+    """gui/STYLE.md principle 4: the line that says how wraps at these widths."""
+    page = _open(browser, mixture["fitted"], width=width)
+    _graph(page, "Peaks")
+    page.wait_for_selector(".peaksgraph figure")
+    places = []
+    for label in ("Peaks across the pattern", "Worst fitted peaks", "Strongest peaks"):
+        _choose(page, label)
+        _frames(page)
+        places.append([page.locator(f".peaksgraph {q}").bounding_box() for q in (".how .said", ".overview", ".wins")])
+    assert places[0] == places[1] == places[2]
+    assert not page.errors, page.errors
+    page.close()
+
+
 def test_worst_fitted_waits_for_a_fit(browser, mixture):  # noqa: F811
     page = _open(browser, mixture["unfitted"], width=1400)
     _graph(page, "Peaks")
     page.locator(".peaksgraph .empty", has_text="No fitted peaks").wait_for()
-    page.locator(".peaksgraph .how .mbtn").click()
+    page.locator(".peaksgraph .how button.mbtn").click()
     row = _item(page, "Worst fitted peaks")
     assert row.get_attribute("aria-disabled") == "true"
     assert row.get_attribute("title") == "Run a fit first, since this ranks by χ²"
     # playwright refuses a greyed row, and a person's mouse does not
     box = row.bounding_box()
     page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-    page.locator(".peaksgraph .how .said", has_text=re.compile("Run a fit first")).wait_for()
-    assert "Peaks across the pattern" in page.locator(".peaksgraph .how .mbtn").inner_text()
+    page.locator(".peaksgraph .how [role=status]", has_text=re.compile("Run a fit first")).wait_for()
+    assert "Peaks across the pattern" in page.locator(".peaksgraph .how button.mbtn").inner_text()
     assert not page.errors, page.errors
     page.close()

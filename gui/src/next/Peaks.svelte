@@ -161,6 +161,11 @@
   const windowsKey = $derived(`${opening.join(",")}:${windows.map((w) => w.center).join(",")}`);
   let stepped = $state<{ key: string; picks: number[] } | null>(null);
   const picks = $derived(stepped?.key === windowsKey ? stepped.picks : opening);
+  /** Each choice's line. All are laid out in one cell and one is shown, so a
+   *  choice never rewraps the row and moves the windows (gui/STYLE.md,
+   *  principle 4). */
+  const lines = $derived(windows.length ? CHOICES.map(({ id }) => ({ id, text: howChosen(id, windows,
+    id === choosing ? opening : choosePeaks(windows, id, range), range) })) : []);
 
   // the grid's room, less its padding
   let width = $state(0);
@@ -427,12 +432,18 @@
 
   <div class="how">
     <span class="vg">Show
-      <button class="mbtn" bind:this={chooser} aria-haspopup="menu" aria-expanded={!!chooserAt}
+      <span class="stack"><button class="mbtn" bind:this={chooser} aria-haspopup="menu" aria-expanded={!!chooserAt}
         aria-label="Show: {chosen.label}" title="Choose which peaks the windows show" onclick={openChooser}
-        >{chosen.label}<svg class="chev" viewBox="0 0 16 16" aria-hidden="true"
-          ><path d="M4.5 6.25 8 9.75l3.5-3.5" /></svg></button></span>
-    {#if refused}<span class="said" role="status">{refused}.</span>
-    {:else if windows.length}<span class="said">{howChosen(choosing, windows, opening, range)}</span>{/if}
+        >{@render face(chosen.label)}</button>
+        {#each CHOICES as c (c.id)}<span class="mbtn unseen" aria-hidden="true">{@render face(c.label)}</span>{/each}</span></span>
+    <span class="said stack">
+      {#if lines.length && !refused}
+        {#each lines as l (l.id)}<span class:unseen={l.id !== choosing}>{l.text}</span>{/each}
+      {:else}
+        <span role="status">{refused ? `${refused}.` : ""}</span>
+        {#if unranked}<span class="unseen">{unranked}.</span>{/if}
+      {/if}
+    </span>
   </div>
 
   {#if windows.length}
@@ -480,6 +491,9 @@
   <Menu at={chooserAt} label="Show" anchor={chooser} items={choices} onchoose={runMenuRow} onclose={closeChooser} />
 {/if}
 
+{#snippet face(label: string)}{label}<svg class="chev" viewBox="0 0 16 16" aria-hidden="true"
+  ><path d="M4.5 6.25 8 9.75l3.5-3.5" /></svg>{/snippet}
+
 <style>
   .peaksgraph {
     flex: 1 1 auto;
@@ -511,6 +525,20 @@
 
   .how .said {
     color: var(--muted);
+  }
+
+  /* every text in one cell, so the place kept is the largest one's */
+  .stack {
+    display: inline-grid;
+    justify-items: start;
+  }
+
+  .stack > * {
+    grid-area: 1 / 1;
+  }
+
+  .unseen {
+    visibility: hidden;
   }
 
   .overview {
