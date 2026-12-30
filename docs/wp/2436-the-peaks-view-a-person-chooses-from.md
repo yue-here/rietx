@@ -105,6 +105,14 @@ None outside the project.
   maintainer's instruction to change them by `gui/STYLE.md`, and the lowest peak among phases that
   hold equally many windows, under the same instruction.
 
+  *Gotcha.* `reference/gui-guide.md` stands close under the manual's cap of 50 000 characters a page
+  (`tests/test_manual.py`), so the Peaks text of part B needs a page split or a cut first.
+
+  *Measured* (Windows, Python 3.12, `[dev]` with playwright). vitest 1454 passed. The GUI browser
+  tests, which CI skips: 369 passed, 10 skipped for want of Firefox. The fast suite: 29 400 passed,
+  636 skipped, and one failure, the page cap above. It passes since the page was cut, and only the
+  manual's and the docs' tests were run again.
+
   Next: part B.
 - **2026-12-30** — part A is built (#2743). The Peaks graph opens on the strongest peak in each sixth
   of the pattern, with a window for every phase that has a line in range. A `Show` menu offers the

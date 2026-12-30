@@ -193,21 +193,19 @@ picture as `Pattern plot (PNG)…`.
 
 The `Peaks` graph frames six peaks of the last fit. `Show` chooses them, and
 the line beside it says how. `Peaks across the pattern` takes the strongest in
-each sixth of the pattern. A phase left without a window then takes one from the
-phase that has the most, whose lowest peak gives way. The line says how many
-gave way. A phase with no line in range gets no window. `Worst fitted peaks`
-takes the windows that add most to χ². `Strongest peaks` takes the tallest.
+each sixth of the pattern. A phase left out, with a line in range, takes the
+window of the lowest peak of the phase that has the most. `Worst fitted peaks`
+takes those that add most to χ². `Strongest peaks` takes the tallest.
 
 A strip shades each window's range on the whole pattern. Each window's title
-gives its 2θ, hkl and phase, and `‹` and `›` step it to the next peak.
+gives its 2θ, hkl and phase, and `‹` and `›` step to the next peak.
 
 Each window draws the observed points, the last fit and a residual strip below
 with a ±3 esd band. The title line switches `Data and model` to
 `Peak shape alone`, the model over its background without the data. While the
 Interactive tab has values waiting, the preview is drawn over the last fit. The
 y range stays the last fit's, so a peak the preview grows runs off the top of
-its window. A comparison that rescaled with each drag would hide the change you
-are trying to see.
+its window.
 
 Before any fit there is nothing to frame, and the graph says so. In the Peaks
 and indexing workflow the same tab draws the peak fits instead
