@@ -454,13 +454,14 @@ def test_a_joint_fit_in_blocks_discards_a_known_direction_as_the_dense_one_does(
 @pytest.mark.parametrize("mode", ["rietveld", "pawley"])
 def test_the_width_triples_missing_esd_does_not_follow_the_difference_step(
         mode, monkeypatch, tmp_path):
-    """No value moves and no esd appears at a tenth or ten times the step; a
-    tie onto W has none, and the CIF gives W with no su."""
+    """No esd appears at ten times the step or at a thousandth, where W read
+    2.5e-4 ± 0.006 deg² before; the other esds stand still.  A tie onto W
+    has none, and the CIF gives W with no su."""
     from rietx.params import vector
 
     shipped = dict(vector.FLOOR_SEEDS)
     esds = []
-    for step in (1.0, 10.0, 0.1):
+    for step in (1.0, 10.0, 1e-3):
         for unit, size in shipped.items():
             monkeypatch.setitem(vector.FLOOR_SEEDS, unit, size * step)
         structure, ins = perturbed_models()
