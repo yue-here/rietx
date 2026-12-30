@@ -104,11 +104,12 @@ next fit was right. Its replay was not, and neither was a fit after a return to 
 itself. One appended atom is enough. The manual says that such a change goes into the next fit and that no step
 records it (reference/figures.md), so a script or an agent can do this. The GUI and `Project` make every change through
 `Refinement.edit`, and `edit` was right but for one case: a rename in the same edit as another change to the list.
-A reload changes nothing.
+A history
+read back from its file is wrong and mended in the same way.
 
 *Measured* (Windows, `[dev]`, Python 3.12, the toy of this WP, noise-free). Each row is an Rwp, and the fit's own is
-7e-10 in the first five rows and 0.0009 in the last. The columns before are
-`78674736f1`, the entry below.
+7e-10 in the first four rows and 0.0009 in the last two. The columns before are the tree of the entry below, but for
+the rigid body's row, which is `main`.
 
 | changed between two fits | replay before | return and refit before | both now |
 |---|---|---|---|
@@ -119,8 +120,8 @@ A reload changes nothing.
 | a landed rigid body, a phase removed in place | raised | raised | the fit's |
 | O1 set on the mirror at occupancy 1 in place, then one stage | 0.67 | 0.22 | the fit's |
 
-The last row changes no list. The step before had O1 off the mirror, so the replay counted a whole atom twice. `report()` raised with a
-phase removed too.
+The last row changes no list. The step before had O1 off the mirror, so the replay counted a whole atom twice.
+`report()` raised with a phase removed too.
 
 *The cause.* `_fitted_sites` walks back from a step to the one its fit began from, and looked at the same place in each
 list. A step now finds its atoms in the one before (`_sites_before`): the identical site first, then the label, then the
@@ -141,7 +142,7 @@ moved in place stays on the number, and PR #2685 refuses that. It is not touched
 *Not done.* A history opened with no pattern cannot check an Rwp, so an atom set on its position in place is still
 counted as the step before has it.
 
-*Gates*: the eight files on site counts, landed bodies, history and replay gave 411 passed and 1 skipped, slow rows
+*Gates*: the 15 files on site counts, landed bodies, history and replay gave 411 passed and 1 skipped, slow rows
 included. The nine new tests fail on the source of `78674736f1`. Ruff, the lint modules and the document checks are clean
 (322 passed). The fast suite runs on GitHub, and the PR says how it ended.
 
