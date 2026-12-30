@@ -20206,12 +20206,14 @@ def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData, *,
                                   strict=True):
                 if (at := sites.positions.get(site)) is not None:
                     atom.x.value, atom.y.value, atom.z.value = map(float, at)
+        start = _anti_bump_start_phases(began.state.structure, state.mode)
+        place = _phases_before(began.state.structure, structure)
         again = [d for d in (
             _model_diagnostics(stated, instrument, state.mode, sites.split)
             + _answer_diagnostics(model, table, structure, [*earlier, record],
                                   origins=[(record.name, model.origin)],
-                                  since=_anti_bump_start_phases(
-                                      began.state.structure, state.mode)))
+                                  since=[start[place[i]] if i in place else None
+                                         for i in range(len(structure.phases))]))
                  if d.code not in said]
     result = _build_result(
         model, table, theta, mode=state.mode,
@@ -20324,7 +20326,9 @@ def _fitted_sites(tree: RefinementTree, node: HistoryNode, state: RefinementStat
     count too (:meth:`Refinement._split_now`), over every step that leaves the
     site where it was, an edit of the model included, so the search follows each
     site back until an edit changed it (:func:`_through_edit`).  A step with no
-    fit of its own takes the counts of the fit before it the same way.
+    fit of its own takes the counts of the fit before it the same way.  A list
+    changed in the structure itself is in no step's action, so each step's atoms
+    are matched to the next one's (:func:`_sites_before`) and never by place.
 
     Those steps can disagree where separate calls follow one another.  The one
     taken gives the Rwp the step recorded, on the windows its stage solved on.
@@ -20384,6 +20388,11 @@ def _fitted_sites(tree: RefinementTree, node: HistoryNode, state: RefinementStat
             edited = edited or step
             if not at:
                 break
+        elif (place := _sites_before(tree[step.parent].state.structure,
+                                     step.state.structure)) is not None:
+            # the lists were changed in the structure itself, which no step says
+            at = {site: place[was] for site, was in at.items() if was in place}
+            edited = edited or step
         step = tree[step.parent]
         more = read_at(step, at)
         if all(more != seen for seen, *_ in starts):
@@ -20410,7 +20419,7 @@ def _fitted_sites(tree: RefinementTree, node: HistoryNode, state: RefinementStat
             return math.inf
         began = tree[fit.parent].state
         try:
-            model = _compile_step(fit, _labelled_as(began.structure, state.structure),
+            model = _compile_step(fit, _with_atoms_of(began.structure, structure),
                                   began.instrument, data, None, orbit_split=split)
             if state.reflections:   # a Pawley phase beside this one
                 _restore_lebail(state.reflections, model)
@@ -20428,12 +20437,13 @@ def _fitted_sites(tree: RefinementTree, node: HistoryNode, state: RefinementStat
         return _atom_paths.base(ip, structure.phases[ip].atoms, j)
 
     unsure: frozenset[str] = frozenset()
-    if len(starts) == 1:
-        found = starts[0]
-    else:
-        off = [misfit(split_at(*found)) for found in starts]
-        found = starts[off.index(min(off))]
-        if min(off) > 1e-9 * recorded.rwp:
+    off = [misfit(split_at(*found)) for found in starts]
+    found = starts[off.index(min(off))]
+    if min(off) > 1e-9 * recorded.rwp:
+        # a site set on its position in the structure itself, which no step says
+        if misfit([phase_orbit_split(p) for p in structure.phases]) <= 1e-9 * recorded.rwp:
+            return _FittedSites()
+        if len(starts) > 1:
             unsure = frozenset(site_base(*site) for seen, *_ in starts for site in seen)
     more, start, at, _ = found
     if not more:
@@ -20446,21 +20456,71 @@ def _fitted_sites(tree: RefinementTree, node: HistoryNode, state: RefinementStat
         for site, path in base.items() if path not in merged}, merged, unsure)
 
 
-def _labelled_as(structure: Structure, now: Structure) -> Structure:
-    """``structure`` with ``now``'s label on each atom renamed where it stands.
+def _phases_before(old: Structure, new: Structure) -> dict[int, int]:
+    """``{phase in new: its place in old}``, matched by name (:func:`atom_moves`)."""
+    moves = atom_moves(coordinate_snapshot(old), coordinate_snapshot(new))
+    now = {iw: renumber_path(f"phases.{iw}", moves) for iw in range(len(old.phases))}
+    return {i: iw for iw, path in now.items() if path is not None
+            and (i := int(path.split(".")[1])) < len(new.phases)}
 
-    For two steps with no edit between them, where the atom was renamed in the
-    structure itself and the later step's table names it anew (#2723).
+
+def _sites_before(old: Structure, new: Structure
+                  ) -> dict[tuple[int, int], tuple[int, int]] | None:
+    """``{(phase, atom) in new: its place in old}``, for two steps of one history.
+
+    ``None`` where both list the same phases and atoms in the same order.  An
+    atom is first the one of its species standing at the identical site, whatever
+    either is called, as :func:`_kept_split` reads a call's own answer.  One that
+    a fit has moved since is told by its label, and one left alone of its species
+    on both sides was renamed.  Labels exchanged between two atoms look like the
+    atoms exchanged, and the reading that moves them less is taken.
     """
-    phases = list(structure.phases)
-    for i, (was, at) in enumerate(zip(phases, now.phases)):
-        old, new = [a.label for a in was.atoms], [a.label for a in at.atoms]
-        if old != new and len(old) == len(new) and all(
-                a == b or (a not in new and b not in old)
-                for a, b in zip(old, new, strict=True)):
-            phases[i] = was.model_copy(update={"atoms": [
-                a.model_copy(update={"label": b}) for a, b in zip(was.atoms, new, strict=True)]})
-    return structure.model_copy(update={"phases": phases})
+    if [(p.name, [a.label for a in p.atoms]) for p in old.phases] == [
+            (p.name, [a.label for a in p.atoms]) for p in new.phases]:
+        return None
+    out: dict[tuple[int, int], tuple[int, int]] = {}
+    for i, iw in _phases_before(old, new).items():
+        was, phase, pairs = old.phases[iw], new.phases[i], {}
+
+        def match(key: Callable) -> dict[int, int]:
+            """New place to old of the unmatched atoms alone in their ``key``."""
+            sides = []
+            for p, used in ((was, pairs.values()), (phase, pairs)):
+                at: dict = {}
+                for j, atom in enumerate(p.atoms):
+                    if j not in used:
+                        at.setdefault(key(p, atom), []).append(j)
+                sides.append(at)
+            return {js[0]: sides[0][k][0] for k, js in sides[1].items()
+                    if len(js) == len(sides[0].get(k, ())) == 1}
+
+        def moved(by: Mapping[int, int]) -> float:
+            d = np.array([[getattr(phase.atoms[j], n).value - getattr(was.atoms[k], n).value
+                           for n in "xyz"] for j, k in by.items()])
+            return float(np.abs(d - np.round(d)).sum())
+
+        pairs.update(match(lambda p, atom: (_site_of(p, atom), atom.species)))
+        named = match(lambda p, atom: atom.label)
+        stood = {j: j for j in named}
+        pairs.update(stood if set(stood) == set(named.values())
+                     and moved(stood) < moved(named) else named)
+        pairs.update(match(lambda p, atom: atom.species))
+        out.update({(i, j): (iw, k) for j, k in pairs.items()})
+    return out
+
+
+def _with_atoms_of(structure: Structure, now: Structure) -> Structure:
+    """``now``'s phases and atoms, each phase with the cell and widths it has in ``structure``.
+
+    For an earlier step compiled again under ``now``'s site counts.  A phase the
+    earlier step lacks is ``now``'s own.
+    """
+    phases = list(now.phases)
+    for i, iw in _phases_before(structure, now).items():
+        phases[i] = structure.phases[iw].model_copy(update={
+            field: getattr(phases[i], field)
+            for field in ("atoms", "restraints", "rigid_bodies")})
+    return structure.model_copy(update={"phases": phases, "restraints": now.restraints})
 
 
 def _body_sites_began(tree: RefinementTree, node: HistoryNode, structure: Structure
@@ -20501,16 +20561,14 @@ def _body_sites_began(tree: RefinementTree, node: HistoryNode, structure: Struct
                 if step.parent is None or step.action.kind == "merge":
                     break
                 before = tree[step.parent]
-                if step.metrics.statistics is None:
-                    was, now = before.state.structure, step.state.structure
-                    partner = body_partners(was, now).get(at)
-                    # a value set on the body is the caller's statement of it, but
-                    # for a series' warm start, whose fit had the wider body
-                    if partner is None or not (same_body(was, partner, now, at) or (
-                            wider and step.action.kind == "set_value")):
-                        break
-                    at = partner
-                step = before
+                was, now = before.state.structure, step.state.structure
+                partner = body_partners(was, now).get(at)
+                # a value set on the body is the caller's statement of it, but
+                # for a series' warm start, whose fit had the wider body
+                if partner is None or not (fitted or same_body(was, partner, now, at) or (
+                        wider and step.action.kind == "set_value")):
+                    break
+                step, at = before, partner
     return out
 
 
@@ -20522,14 +20580,12 @@ def _through_edit(old: Structure, new: Structure,
     changed what decides its count: its coordinates, its occupancy or its group.
     An atom a rigid body places stays with the body, as the cell moves it.
     """
-    moves = atom_moves(old, new)
+    place = _sites_before(old, new)
     placed = same_body_atoms(old, new)
-    source = {renumber_path(_atom_paths.base(iw, phase.atoms, jw), moves): (iw, jw)
-              for iw, phase in enumerate(old.phases) for jw in range(len(phase.atoms))}
     out = {}
     for site, (i, j) in at.items():
         phase = new.phases[i]
-        was = source.get(_atom_paths.base(i, phase.atoms, j))
+        was = (i, j) if place is None else place.get((i, j))
         if was is not None and (placed.get((i, j)) == was or _site_of(
                 phase, phase.atoms[j]) == _site_of(
                 old.phases[was[0]], old.phases[was[0]].atoms[was[1]])):
@@ -20641,11 +20697,17 @@ def _solved_model(tree: RefinementTree, node: HistoryNode, data: PatternData,
         return None
     began, action, state = tree[node.parent].state, node.action, node.state
     then = node.metrics.statistics
-    if then is None or len(began.structure.phases) != len(state.structure.phases):
+    if then is None:
         return None
+    start_from = began.structure
+    if _sites_before(start_from, state.structure) is not None:
+        # the lists were changed in the structure itself between the two
+        if state.mode == "lebail":
+            return None     # its intensities are recorded by phase number
+        start_from = _with_atoms_of(start_from, state.structure)
     try:
         model = _compile_step(
-            node, began.structure.model_copy(deep=True),
+            node, start_from.model_copy(deep=True),
             began.instrument.model_copy(deep=True), data, table,
             orbit_split=orbit_split)
         flat = {id(cp): None if cp.hkl_intensity is None else cp.hkl_intensity.copy()
