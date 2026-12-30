@@ -6172,7 +6172,7 @@ def test_a_series_refused_for_a_tick_offers_only_what_a_series_has(series):
         status, reply = client.post("/api/run", {"kind": kind})
         assert status == 400 and reply["error"]["code"] == "PLAN_LEAVES_TICKED", reply
         said = reply["error"]["message"]
-        assert "Add it to a stage, or untick it." in said and "Together" not in said
+        assert "Add it to a stage, or untick it: phases.0.atoms.La.occ." in said and "Together" not in said
 
 
 def test_a_series_run_holds_the_same_409_as_every_other(series, monkeypatch):

@@ -7090,6 +7090,9 @@ class GuiSession:
     def _refuse_unfreed(self, p: Project, plan, *, series: bool = False) -> None:
         """Refuse a plan that leaves a ticked row out, in the page's words.
 
+        The status bar has half its width for them, so the names come last: a
+        bar too narrow cuts those, and its tooltip shows them whole.
+
         The library refuses it too (WP-2341, D1), with python's way out.  A
         series runs a plan and has no Refine ticked to offer.
         """
@@ -7101,14 +7104,11 @@ class GuiSession:
         if missing:
             shown = ", ".join(missing[:3])
             more = f" and {len(missing) - 3} more" if len(missing) > 3 else ""
-            one = len(missing) == 1
+            what, it = (("a ticked parameter", "it") if len(missing) == 1 else
+                        (f"{len(missing)} ticked parameters", "them"))
             raise GuiError(
-                f"No stage of the plan frees {shown}{more}, which "
-                f"{'is' if one else 'are'} ticked. "
-                + (f"Add {'it' if one else 'them'} to a stage" if series else
-                   "Press Refine ticked to refine every ticked parameter, add "
-                   f"{'it' if one else 'them'} to a stage")
-                + f", or untick {'it' if one else 'them'}.",
+                f"No stage frees {what}. {'Add' if series else 'Press Refine ticked, add'} "
+                f"{it} to a stage, or untick {it}: {shown}{more}.",
                 code="PLAN_LEAVES_TICKED", where=missing)
 
     def _effective_plan(self, override: Any = None):
