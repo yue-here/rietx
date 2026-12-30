@@ -765,6 +765,11 @@ npm --prefix gui test && npm --prefix gui run check
   source diff once, which found that a linear restraint on a removed row survived (fixed, with a test).
   To change the axis, take March–Dollase off and add it again.
 
+  *Measured* (Windows, `[dev]`, CPython 3.12). The GUI's Python tests with the docs, manual,
+  portability and audit files: 1302 passed and 2 failed, both fixed and passed on a rerun of their
+  files. Six browser files: 102 passed and 1 failed, a test that listed the old menu, fixed and passed
+  alone. vitest 1439 passed, svelte-check clean. The other browser files and the full suite were not run.
+
   *Next.* The instrument menu, in § Inherited, once Yue approves it by name.
 
 - **2026-12-29** (ghostshift runner, branch `wp2378-late-font-and-settings-save`, PR #2709) — The
