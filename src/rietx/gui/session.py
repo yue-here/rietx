@@ -3017,7 +3017,8 @@ class GuiSession:
         Uiso·δᵢⱼ except for orthogonal reciprocal axes, so a TypeScript version
         would get every hexagonal cell wrong.  Off restores ``biso`` from U_eq,
         which weights by the metric.  Both live in ``crystallography.adp``, and
-        this is what reaches them.
+        this is what reaches them.  On unticks ``biso``, as an anisotropic strain
+        unticks the Lorentzian one, and the tensor arrives left to the plan.
 
         Recorded as one ``edit_model`` node, like every other model change: it
         changes what the parameter table *contains* (six tied components and
@@ -3045,6 +3046,9 @@ class GuiSession:
         if on and atom.aniso is None:
             from ..schemas.structure import AnisoU
 
+            # the tensor replaces Biso, and an atom refining both is refused
+            if atom.biso.vary is True:
+                atom.biso.vary = None
             atom.aniso = AnisoU.isotropic(atom.biso.value / (8.0 * math.pi ** 2),
                                           phase.cell)
         elif not on and atom.aniso is not None:
