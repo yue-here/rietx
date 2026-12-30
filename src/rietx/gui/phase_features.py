@@ -12,19 +12,14 @@ Nothing here knows HTTP or commits a step.  The session does both.
 
 from __future__ import annotations
 
-from collections.abc import Callable
-
 from ..model.profiles.caglioti import microstrain_from_strain_coefficient
 from ..schemas.instrument import Instrument
 from ..schemas.structure import (
-    ExpressionRestraint,
-    LinearRestraint,
     Phase,
     PreferredOrientation,
     SphericalHarmonicTexture,
     StephensStrain,
     Structure,
-    ValueRestraint,
     needs_atoms,
 )
 from ..strategy.staged import STRAIN_SEED_PPM
@@ -38,9 +33,6 @@ FIELDS: dict[str, str] = {
     "spherical_harmonics_texture": "texture",
     "primary_extinction": "extinction",
 }
-
-#: A phase holds one of these at a time (``SphericalHarmonicTexture``, WP-1960).
-ORIENTATION: tuple[str, ...] = ("march_dollase", "spherical_harmonics_texture")
 
 #: What a history step calls each one.
 TITLES: dict[str, str] = {
@@ -132,58 +124,3 @@ def declare(phase: Phase, feature: str, *, axis=None, order=None) -> str:
         return f"phase.texture = SphericalHarmonicTexture(order={order!r})"
     phase.extinction = 0.0
     return "phase.extinction = 0.0"
-
-
-def under(path: str, i: int, fields) -> bool:
-    """Whether ``path`` is one of phase ``i``'s parameters in these ``fields``."""
-    parts = path.split(".")
-    return parts[:2] == ["phases", str(i)] and len(parts) > 2 and parts[2] in fields
-
-
-def drop_restraints(structure: Structure, i: int, fields) -> list[str]:
-    """Take out, in place, each restraint on a parameter these ``fields`` of
-    phase ``i`` held, and return a name for each."""
-    return renumber_restraints(
-        structure, lambda path: None if under(path, i, fields) else path)
-
-
-def renumber_restraints(structure: Structure,
-                        renumber: Callable[[str], str | None]) -> list[str]:
-    """Read every restraint's paths through ``renumber``, in place, and return
-    each path it answered ``None`` for, whose restraint is taken out.
-
-    ``Refinement.edit`` drops a tie whose parameter an edit removed, and a
-    restraint whose atom it removed.  It leaves a restraint on any other path
-    as it was.  One on a parameter that has gone makes the next fit raise, and
-    one on a renumbered list entry (``instrument.extra_components.1``) would
-    pull its neighbour.
-    """
-    dropped: list[str] = []
-
-    def read(rows: list) -> list:
-        out = []
-        for r in rows:
-            paths = ([r.path] if isinstance(r, ValueRestraint)
-                     else list(r.paths.values()) if isinstance(r, ExpressionRestraint)
-                     else [path for path, _ in r.terms] if isinstance(r, LinearRestraint)
-                     else [])
-            now = {path: renumber(path) for path in paths}
-            gone = [path for path in paths if now[path] is None]
-            dropped.extend(gone)
-            if gone:
-                continue
-            if any(new != path for path, new in now.items()):
-                r = r.model_copy(update=(
-                    {"path": now[r.path]} if isinstance(r, ValueRestraint)
-                    else {"paths": {n: now[q] for n, q in r.paths.items()}}
-                    if isinstance(r, ExpressionRestraint)
-                    else {"terms": [(now[q], c) for q, c in r.terms]}))
-            out.append(r)
-        return out
-
-    for holder in (*structure.phases, structure):
-        rows = read(holder.restraints)
-        if len(rows) != len(holder.restraints) or any(
-                new is not old for new, old in zip(rows, holder.restraints)):
-            holder.restraints = rows
-    return dropped

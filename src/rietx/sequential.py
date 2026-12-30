@@ -219,6 +219,7 @@ from .crystallography.twins import (
     carry_body_sites,
     carry_restraints,
     constraints_followed_message,
+    entry_moves,
     keep_landed_tensors,
     merge_site_twins,
     numbering_moves,
@@ -3161,6 +3162,7 @@ class SequentialRefinement:
             # the images are judged against the warm start, so a site the
             # previous fit landed on a mirror is not blamed on the hook
             warm = structure.model_copy(deep=True)
+            warm_instrument = instrument.model_copy(deep=True)
             prepare(index, data, structure, instrument)
             _refuse_duplicate_names(
                 structure, f"pattern {index} ({label!r}), after prepare")
@@ -3172,7 +3174,9 @@ class SequentialRefinement:
             # and then the checks a list changed in place skipped, as
             # ``Refinement.edit`` runs them, so a broken hook is named here
             try:
-                structure, dropped, followed = carry_restraints(warm, structure)
+                structure, dropped, followed = carry_restraints(
+                    warm, structure,
+                    entry_moves(warm, structure, warm_instrument, instrument))
                 structure._check_atom_references()
                 moved = restraint_images_moved(warm, structure)
                 if moved:
