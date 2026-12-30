@@ -566,5 +566,5 @@ def test_a_body_disordered_by_occupancy_alone_restrains_nothing_to_its_image():
         assert anti_bump_restraints(phase, SITE_RULE, margin=1.0) == []
         arm = released_arm(Structure(phases=[phase]), "nco")
         assert len(arm.restraints) == 3
-        assert {code for r in arm.restraints
-                for *_, code in restraint_images(r)} == {"."}
+        # restraint_images leaves a None out, so count the images too: one a bond, two the angle
+        assert [code for r in arm.restraints for *_, code in restraint_images(r)] == ["."] * 4

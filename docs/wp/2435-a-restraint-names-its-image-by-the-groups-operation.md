@@ -112,9 +112,10 @@ documents opens on its old contact or is named.
   - *Fields.* `symmetry_j` on a bond and an anti-bump row, `symmetry_i` and `symmetry_k` on an angle, `symmetries` on a plane and a torsion.
     The old fields raise and name the code. `src/rietx/_symcode.py` is the one reader and writer of a code.
   - *Stored documents* (`crystallography/stored_images.py`, schema 0.65). A number is read in the list that the structure beside it gives.
-    Where the atom landed during the history, the steps that hold the row settle it: a row carried from before the landing counts the long
-    list. A row first seen on the landed structure fits both lists and is named by `HISTORY_RESTRAINT_IMAGE_UNSTATED`, with both codes.
-    That includes rows that `anti_bump_restraints` built after a landing.
+    Where the atom landed during the history, the step before settles it: a step that begins with that step's whole list holds the same
+    rows. Any other row on the landed atom fits both lists and is named by `HISTORY_RESTRAINT_IMAGE_UNSTATED`, with both codes.
+    That includes rows that `anti_bump_restraints` built after a landing, whose numbers can repeat an old row's and mean another image:
+    a build lists each contact once, so it never keeps the old list whole.
   - *A shift past four cells* is refused in new input, since CIF has no code for one. A stored one opens and is named. In 5877 database
     structures none of the 4.4 million contacts under 4 Å needs one.
   - *Test documents.* No stored document held an image number before, so `tests/data/stored_1_14_0_restraint_images/`, written by release 1.14.0,

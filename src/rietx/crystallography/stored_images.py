@@ -1,6 +1,6 @@
 """A stored restraint's image number, read as a CIF symmetry code (WP-2435).
 
-Until release 1.14 a restraint named the symmetry image of an atom by
+Up to release 1.15 a restraint named the symmetry image of an atom by
 ``op_index``, a place in the list of operations that give *that atom* its
 separate images (:func:`~.symmetry.site_orbit`): all of the group's on a
 general position, the first of each coset of the stabiliser on a special one.
@@ -13,9 +13,13 @@ that carried an atom onto a special position went on counting the longer list
 readings:
 
 * **both give one operation**: that one.
-* **an earlier step of the history holds the same restraint**: it is the same
-  contact, so the earlier step's code (:func:`settle`).  On a general position
-  that code is exact.
+* **the step before holds the same restraint**: it is the same contact, so that
+  step's code (:func:`settle`).  On a general position that code is exact.  A
+  restraint is the same one where the step begins with the whole list of the
+  step before, in its order.  Rows built again after a landing can repeat an
+  old row's number and mean another image, and they never keep the old list
+  whole: a build lists each contact once, where the old list held an atom
+  beside the position and its twin.  Two parents that differ leave both codes.
 * **no step before has the atom on a longer list, and it sits exactly on the
   position**: no fit put it there, since a fit stops beside a position and
   stores where it stopped.  Its own list.
@@ -32,7 +36,13 @@ from typing import Any
 import numpy as np
 
 from .. import _symcode
-from ..schemas.structure import Phase, Restraint, restraint_atoms, restraint_with_images
+from ..schemas.structure import (
+    Phase,
+    Restraint,
+    restraint_atoms,
+    restraint_images,
+    restraint_with_images,
+)
 from .symmetry import _group_arrays, group_key, resolve_group, site_orbit
 
 
@@ -133,15 +143,30 @@ def settle(steps: Sequence[Any]) -> None:
                             {lo[a]: ln[b] for a, b in matched_labels(lo, ln)}))
         return out
 
-    def held(phase: Phase, now: dict[str, str]) -> dict[tuple, str]:
-        """``{the image as its document numbered it: its code}``, atoms as ``now``."""
-        out = {}
-        for k, images in phase._images_from_numbers.items():
-            r = phase.restraints[k]
-            on = tuple(now.get(label) for _, label in restraint_atoms(r))
-            for field, entry, op, shift in images:
-                code = (r.symmetries[entry] if entry is not None else getattr(r, field))
-                out[type(r).__name__, on, field, entry, op, shift] = code
+    def rows(phase: Phase, now: dict[str, str] | None = None) -> list[tuple[int, tuple]]:
+        """Each restraint's place and what its document said of its atoms and
+        images, atoms as ``now`` and less the rows on an atom ``now`` lacks."""
+        out = []
+        for k, r in enumerate(phase.restraints):
+            on = [label if now is None else now.get(label) for _, label in restraint_atoms(r)]
+            if None not in on:
+                out.append((k, (type(r).__name__, tuple(on),
+                                tuple(phase._images_from_numbers.get(k, ())))))
+        return out
+
+    def kept(item, ip: int) -> dict[tuple[int, str, int | None], list[str]]:
+        """The codes of the step before, by the restraint, field and entry here,
+        from each parent whose whole list this step begins with."""
+        out: dict[tuple[int, str, int | None], list[str]] = {}
+        here = rows(item.state.structure.phases[ip])
+        for step, io, now in before(item, ip):
+            old = step.state.structure.phases[io]
+            was = rows(old, now)
+            if [said for _, said in was] != [said for _, said in here[:len(was)]]:
+                continue
+            for (ko, _), (k, _) in zip(was, here, strict=False):
+                for field, entry, _, code in restraint_images(old.restraints[ko]):
+                    out.setdefault((k, field, entry), []).append(code)
         return out
 
     def lists_before(item, ip: int, label: str) -> list[tuple[int, ...]]:
@@ -168,7 +193,7 @@ def settle(steps: Sequence[Any]) -> None:
                 continue
             every = tuple(range(len(_group_arrays(group_key(group))[1])))
             labels = [a.label for a in phase.atoms]
-            carried: dict[tuple, str] | None = None
+            carried: dict[tuple[int, str, int | None], list[str]] | None = None
             for k, images in phase._images_from_numbers.items():
                 r = phase.restraints[k]
                 codes: dict[tuple[str, int | None], str] = {}
@@ -180,17 +205,12 @@ def settle(steps: Sequence[Any]) -> None:
                     if own == every:
                         continue           # a general position counts the group's list
                     if carried is None:
-                        carried = {}
-                        for step, io, now in before(item, ip):
-                            for key, code in held(step.state.structure.phases[io],
-                                                  now).items():
-                                carried.setdefault(key, code)
-                    on = tuple(name for _, name in restraint_atoms(r))
-                    code = carried.get((type(r).__name__, on, field, entry, op, shift))
-                    if code is None:
-                        code = _said(op, shift, [own, *lists_before(item, ip, label),
-                                                 *([] if exact else [every])])
-                    codes[field, entry] = code
+                        carried = kept(item, ip)
+                    codes[field, entry] = (
+                        _symcode.either(carried[k, field, entry])
+                        if (k, field, entry) in carried else
+                        _said(op, shift, [own, *lists_before(item, ip, label),
+                                          *([] if exact else [every])]))
                 if codes:
                     phase.restraints[k] = restraint_with_images(r, codes)
 

@@ -627,7 +627,7 @@ Each node's fixed rows, ties and restraints are read against that node's own ato
 The log keeps what it held, and every value and fit is unchanged.
 A stored name that numbers an atom past the end of the list is kept, and [`HISTORY_ATOM_REFERENCES_KEPT`](diagnostics-history.md#history_atom_references_kept) names it.
 A stored stage pattern that reached no atom by its place and would reach one by its label (`O*` for the atom) is left out, and the same diagnostic names it.
-Up to release 1.14 a restraint named its image by a number that counted the operations giving the atom its separate images, a list that is shorter on a special position.
+Up to release 1.15 a restraint named its image by a number that counted the operations giving the atom its separate images, a list that is shorter on a special position.
 Each number is read onto the image's symmetry code, by the steps that hold it.
 [`HISTORY_RESTRAINT_IMAGE_UNSTATED`](diagnostics-history.md#history_restraint_image_unstated) names a restraint whose image the log does not settle: the number fits two images, or a translation has no operation, or is too long for a code.
 

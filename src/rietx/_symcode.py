@@ -7,7 +7,7 @@ it is stored.  The geometry table prints these codes, and a
 :class:`~rietx.schemas.results.GeometryRequest` and a restraint take them
 (WP-2435).
 
-A document from release 1.14 or before held an image as a number and a shift.
+A document from release 1.15 or before held an image as a number and a shift.
 Where they have no single code, its reader keeps a **held** text instead,
 which no input accepts (:func:`fault` says why): two codes joined by ``|``
 where the number has two readings, ``?_k,l,m`` for a shift with no operation,
@@ -24,7 +24,8 @@ from collections.abc import Sequence
 #: offset by 5, so it can express shifts in −4…+4 only.  An image needing more
 #: (reachable only when a stored fractional coordinate sits several cells out)
 #: carries ``None`` here and ``?`` in the exported loop; the distance and its
-#: esd are unaffected.
+#: esd are unaffected.  A builder of restraints raises on one, and a stored
+#: restraint that holds one is named when its history opens.
 SYMMETRY_CODE_MAX_SHIFT = 4
 
 #: The atom as it is stored.
@@ -53,13 +54,19 @@ def write_held(op: int | None, shift: Sequence[int]) -> str:
 
 
 def either(codes: Sequence[str]) -> str:
-    """The held text of a stored number that could mean any of ``codes``."""
-    return _OR.join(codes)
+    """The held text of a stored number that could mean any of ``codes``, some
+    of which may be held texts themselves."""
+    return _OR.join(dict.fromkeys(c for code in codes for c in readings(code)))
 
 
-def _readings(code: str) -> list[str]:
+def readings(code: str) -> list[str]:
     """The codes a held text joins, or the code alone."""
     return code.split(_OR)
+
+
+def two_readings(code: str) -> bool:
+    """Whether a held text joins the codes a stored number could mean."""
+    return _OR in code
 
 
 def no_operation(code: str) -> bool:
@@ -71,8 +78,8 @@ def fault(code: str) -> str | None:
     """Why ``code`` is no symmetry code, or ``None`` where it is one."""
     if code == AS_STORED:
         return None
-    if _OR in code:
-        said = " or ".join(repr(c) for c in _readings(code))
+    if two_readings(code):
+        said = " or ".join(repr(c) for c in readings(code))
         return (f"a stored number could mean {said}, since its atom sits on a special "
                 "position and may have been moved there after the number was written; "
                 "set the one whose distance is meant")
@@ -81,11 +88,12 @@ def fault(code: str) -> str | None:
                 "ignored for the nearest image; set the code of the image meant, or "
                 "None for the nearest")
     n, _, klm = code.partition("_")
-    if n.isdigit() and klm.count(",") == 2:
+    # ascii, since str.isdigit takes a superscript and int() does not
+    if n.isdigit() and n.isascii() and klm.count(",") == 2:
         return (f"a stored shift of ({klm}) cells has no code, which holds one digit an "
-                f"axis; bring the atom within {SYMMETRY_CODE_MAX_SHIFT} cells by adding "
-                "whole cells to its coordinates")
-    if not (n.isdigit() and len(klm) == 3 and klm.isdigit()):
+                f"axis; add whole cells to the atom's coordinates to bring it within "
+                f"{SYMMETRY_CODE_MAX_SHIFT}, and set the new code in the same edit")
+    if not (code.isascii() and n.isdigit() and len(klm) == 3 and klm.isdigit()):
         return (f"symmetry code {code!r} is not of the CIF form 'n_klm' (operation n, "
                 "lattice shift k-5, l-5, m-5)")
     return None
@@ -95,7 +103,8 @@ def read(code: str, n_ops: int) -> tuple[int, tuple[int, int, int]] | None:
     """``(operation counted from 0, shift)`` of ``code``, ``None`` for ``"."``.
 
     Raises where it is no code, or names an operation past the ``n_ops`` the
-    group lists.
+    group lists.  A digit 0 is read as the −5 it states, as the geometry
+    request always did, though :func:`write` stops at −4.
     """
     said = fault(code)
     if said is not None:

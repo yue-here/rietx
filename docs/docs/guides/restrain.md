@@ -140,7 +140,7 @@ An edit that changes the space group, or its list of operations, is refused wher
 A code holds one digit per axis, so it reaches four cells each way.
 An atom stored farther out than that is brought back by adding whole cells to its coordinates.
 
-Release 1.14 and earlier took a number, `op_index`, and a `translation`.
+Release 1.15 and earlier took a number, `op_index`, and a `translation`.
 Writing them now raises, and the message gives the code.
 A saved project opens with its numbers turned into codes, and [a diagnostic](../reference/diagnostics-history.md#history_restraint_image_unstated) names any restraint whose image the file does not settle.
 

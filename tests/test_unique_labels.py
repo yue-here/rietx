@@ -89,7 +89,7 @@ GEOMETRIC = {
 }
 
 
-#: the same, each as release 1.14 held it: a translation and no operation to add
+#: the same, each as release 1.15 held it: a translation and no operation to add
 #: it to, and the names of the fields a code goes in
 UNREAD = {
     "bond": lambda: dict(atom_i="La", atom_j="B", target=3.05, sigma=0.01,
@@ -120,6 +120,9 @@ def test_a_translation_with_no_operation_is_refused(kind):
                                          r"names? an image; give its CIF symmetry code as "
                                          r"symmetr(y_|ies)"):
         KIND_OF[kind](**UNREAD[kind]())
+    # nothing else in the row is refused
+    KIND_OF[kind](**{k: v for k, v in UNREAD[kind]().items()
+                     if not k.startswith(("op_ind", "translation"))})
 
 
 @pytest.mark.parametrize("kind", GEOMETRIC)

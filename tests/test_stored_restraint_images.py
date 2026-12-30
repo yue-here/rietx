@@ -154,6 +154,67 @@ def test_a_number_with_two_readings_is_named_and_kept():
     assert len(structure_as_it_ran(tree.nodes["n0005"].state.structure).phases[0].restraints) == 8
 
 
+def _log_of(tmp_path, lists, *, landed_from=1, parents=None, shift=(0, 0, 0)):
+    """A log of an old release: Mn-O1 bonds numbered ``lists[n]`` at step n, O1 beside the axis, then landed beside it."""
+    first = json.loads((FIXTURE / "history.jsonl").read_text(encoding="utf-8").splitlines()[0])
+    lines = [first]
+    for n, numbers in enumerate(lists):
+        record = json.loads(json.dumps({"record": "node", "node": STORED["n0000"]}))
+        node = record["node"]
+        node.update(id=f"n{n:04d}", parents=(parents or {}).get(n, [f"n{n - 1:04d}"] if n else []))
+        if n:
+            node["action"] = STORED["n0004"]["action"]
+        phase = node["state"]["structure"]["phases"][0]
+        dx = 0.012 if n < landed_from else 3.7e-5
+        phase["atoms"][2]["x"]["value"], phase["atoms"][2]["z"]["value"] = dx, 0.25 + dx
+        row = phase["restraints"][0]
+        phase["restraints"] = [{**row, "op_index": op, "translation": list(shift)} for op in numbers]
+        lines.append(record)
+    path = tmp_path / "history.jsonl"
+    path.write_text("".join(json.dumps(x) + "\n" for x in lines), encoding="utf-8")
+    tree, notes = _load(path)
+    return [[c for row in _codes(node.state.structure) for c in row] for node in tree.nodes.values()], notes
+
+
+@pytest.mark.parametrize("after, codes", [
+    ([0, 1, 2, 3], ["1_555", "2_555", "3_555", "4_555"]),                       # the list as it was
+    ([0, 1, 2, 3, 1], ["1_555", "2_555", "3_555", "4_555", "2_555|3_555"]),     # a row added after it
+    ([0, 1], ["1_555", "2_555|3_555"]),                                         # built again: each contact once
+    ([1, 0, 2, 3], ["2_555|3_555", "1_555", "3_555|5_555", "4_555|7_555"]),
+])
+def test_only_a_list_kept_whole_is_the_same_restraints(tmp_path, after, codes):
+    """Rows built again after a landing can repeat a number of the old rows and mean another image.  Such a build lists
+    each contact once where the old list held an image and its twin, so it never keeps the old list whole."""
+    (before, _, now), notes = _log_of(tmp_path, [[0, 1, 2, 3], [0, 1, 2, 3], after])
+    assert before == ["1_555", "2_555", "3_555", "4_555"]
+    assert now == codes and len(notes) == sum("|" in c for c in codes)
+
+
+def test_a_stored_shift_past_four_cells_opens_and_the_note_says_how_to_write_it(tmp_path):
+    """No code holds five cells.  The note's way out is followed: the atom moves in by whole cells and takes a code."""
+    (codes,), (note,) = _log_of(tmp_path, [[0]], shift=(5, 0, 0))
+    assert codes == ["1_5,0,0"] and "add whole cells to the atom's coordinates" in note.message
+    tree, _ = _load(tmp_path / "history.jsonl")
+    ref = rx.Refinement.from_node(tree, tree.head)
+    old = _xyz(ref.structure)
+    meant = _measure([old["Mn"], np.add(old["O1"], (5, 0, 0))])
+    new = ref.structure.model_copy(deep=True)
+    with pytest.raises(ValueError, match="has no code"):
+        ref.edit(structure=new)
+    new.phases[0].atoms[2].x.value += 5
+    new.phases[0].restraints[0].symmetry_j = "1_555"
+    ref.edit(structure=new)
+    assert _contact(ref.structure.phases[0].restraints[0], _xyz(ref.structure)) == pytest.approx(meant, abs=1e-9)
+
+
+def test_two_parents_that_read_a_number_differently_leave_both(tmp_path):
+    """n0002 kept n0000's row, n0003 is a new one whose number has two readings, and n0004 comes from both."""
+    read, notes = _log_of(tmp_path, [[0, 1], [0], [0, 1], [0, 1], [0, 1]], landed_from=2,
+                          parents={1: ["n0000"], 2: ["n0000"], 3: ["n0001"], 4: ["n0002", "n0003"]})
+    assert read[2] == ["1_555", "2_555"] and read[3] == ["1_555", "2_555|3_555"]
+    assert read[4] == ["1_555", "2_555|3_555"] and len(notes) == 1
+
+
 def _pattern(**atoms):
     n = rx.Instrument.constant_wavelength_neutron(1.5, fwhm_deg=0.3)
     n.background = rx.BackgroundChebyshev(coefficients=[P(value=200.0), P(value=0.0)])
@@ -208,11 +269,17 @@ def test_a_refit_from_the_file_holds_the_old_contacts(tmp_path):
     state = tree.nodes["n0002"].state
     _, data = _pattern(o3=True)
     result = rx.Refinement(state.structure, state.instrument, history=False).fit(data, plan=PLAN)
+    _save_picture(result, "restraint_image_stored_refit.png")
+    # the two stops differ by at most 0.005 (Å or °), and the wrong image is 1.8 Å off
     assert [r.computed for r in result.restraints.rows] == pytest.approx(EXPECTED["n0001"]["computed"], abs=1e-2)
     assert result.statistics.rwp < 0.002 < EXPECTED["n0003"]["rwp"]
 
 
 # ---- the issue's two directions -------------------------------------------------------------------------------------
+#: one worker builds ``world``
+WORLD = pytest.mark.xdist_group("restraint-images")
+
+
 @pytest.fixture(scope="module")
 def world():
     return _pattern()
@@ -226,6 +293,7 @@ def _save_picture(result, name):
     result.plot().savefig(out / name, dpi=110)
 
 
+@WORLD
 def test_a_coded_bond_keeps_its_contact_after_the_atom_lands(world):
     """Issue #2719's script: Mn-O1 at 2.122 Å on both fits, the second after the occupancy is restated and O1 is
     counted by four operations."""
@@ -242,6 +310,7 @@ def test_a_coded_bond_keeps_its_contact_after_the_atom_lands(world):
         ref.set_values({"phases.0.atoms.O1.occ": 1.0})
 
 
+@WORLD
 def test_anti_bump_rows_built_after_a_landing_measure_the_contacts_they_were_built_for(world):
     """The other direction: the rows are built from the landed structure, and the same refinement still counts O1 by
     eight operations."""
@@ -257,9 +326,11 @@ def test_anti_bump_rows_built_after_a_landing_measure_the_contacts_they_were_bui
     near = sorted(d for d in (_measure([xyz["Mn"], x]) for x in images) if d < 3.6)
     assert sorted(built) == pytest.approx(near, abs=1e-5) and len(near) > 1
     phase.restraints = rows
-    kept = [r.computed for r in ref.fit(data, plan=PLAN).restraints.rows]
-    fresh = [r.computed for r in rx.Refinement(ref.structure.model_copy(deep=True), n, history=False).fit(
-        data, plan=PLAN).restraints.rows]
+    kept, fresh = (r.fit(data, plan=PLAN) for r in (
+        ref, rx.Refinement(ref.structure.model_copy(deep=True), n, history=False)))
+    _save_picture(kept, "restraint_image_antibump_kept.png")
+    _save_picture(fresh, "restraint_image_antibump_fresh.png")
+    kept, fresh = ([r.computed for r in fit.restraints.rows] for fit in (kept, fresh))
     assert kept == pytest.approx(built, abs=0.02) and fresh == pytest.approx(built, abs=0.02)
 
 
@@ -304,12 +375,60 @@ def test_an_op_index_is_refused_with_the_code_to_write():
                          op_indices=[0, 2, None, None], translations=[(0, 0, 0), (0, 1, 0), (0, 0, 0), (0, 0, 0)])
 
 
-@pytest.mark.parametrize("code", ["2", "0_555", "2_55", "x_555", "9_555", "2_555|3_555", ""])
+def test_a_code_beside_an_atom_is_told_where_it_goes():
+    """The pair GeometryRequest takes.  Only the second atom of a bond and the arms of an angle carry an image, so a
+    code on another atom is not sent to the wrong one."""
+    bond = {"target": 2.1, "sigma": 0.1}
+    with pytest.raises(ValueError, match="atom_j='O1' and symmetry_j='2_555'"):
+        BondRestraint(atom_i="Mn", atom_j=("O1", "2_555"), **bond)
+    with pytest.raises(ValueError, match="atom_i is taken where it is stored") as said:
+        BondRestraint(atom_i=("Mn", "2_555"), atom_j="La", **bond)
+    assert "atom_i='La', atom_j='Mn', symmetry_j='2_555'" in str(said.value)
+    BondRestraint(atom_i="La", atom_j="Mn", symmetry_j="2_555", **bond)
+    with pytest.raises(ValueError, match="atom_j is taken where it is stored") as said:
+        AngleRestraint(atom_i="Mn", atom_j=("O1", "2_555"), atom_k="La", target_deg=90.0, sigma=1.0)
+    assert "symmetry_j" not in str(said.value)
+    with pytest.raises(ValueError, match=r"atoms\[1\]='O1' and symmetries\[1\]='2_555'"):
+        TorsionRestraint(atoms=["Mn", ("O1", "2_555"), "O2", "La"], target_deg=0.0, sigma=1.0)
+
+
+def test_one_edit_is_told_every_code_it_has_to_set(tmp_path):
+    """Two unsettled rows: an edit that sets one is refused naming the other, and one that sets both is taken."""
+    _log_of(tmp_path, [[0, 1, 2, 3], [0, 1, 2]])
+    tree, notes = _load(tmp_path / "history.jsonl")
+    assert len(notes) == 2 and all("in one edit" in d.suggestion for d in notes)
+    ref = rx.Refinement.from_node(tree, tree.head)
+    new = ref.structure.model_copy(deep=True)
+    with pytest.raises(ValueError, match=r"(?s)restraint 1 .*'2_555' or '3_555'.*restraint 2 .*'3_555' or '5_555'"):
+        ref.edit(structure=new)
+    new.phases[0].restraints[1].symmetry_j = "2_555"
+    with pytest.raises(ValueError, match="restraint 2 ") as said:
+        ref.edit(structure=new)
+    assert "names its atoms" not in str(said.value)
+    new.phases[0].restraints[2].symmetry_j = "3_555"
+    ref.edit(structure=new)
+    assert _codes(ref.structure) == [["1_555"], ["2_555"], ["3_555"]]
+
+
+def test_the_note_names_the_call_that_measures_each_candidate():
+    """geometry() lists each contact once, so it need not print a candidate; the request form measures any code."""
+    tree, (note,) = _load()
+    asked = 'geometry({"distances": [["Mn", ["O1", "3_555"]], ["Mn", ["O1", "5_555"]]]})'
+    assert asked in note.suggestion
+    rows = rx.Refinement.from_node(tree, tree.head).geometry(json.loads(asked[9:-1])).distances
+    assert [r.symmetry_2 for r in rows] == ["3_555", "5_555"]
+    xyz = _xyz(tree.nodes[tree.head].state.structure)
+    assert [r.distance for r in rows] == pytest.approx(
+        [_measure([xyz["Mn"], _place(xyz["O1"], c)]) for c in ("3_555", "5_555")], abs=1e-9)
+
+
+@pytest.mark.parametrize("code", ["2", "0_555", "2_55", "x_555", "9_555", "2_555|3_555", "", "\u00b2_555"])
 def test_a_code_that_names_no_image_is_refused(code):
     with pytest.raises(ValueError, match="symmetry code|could mean"):
         _phase(0.0, 1.0, [BondRestraint(atom_i="Mn", atom_j="O1", target=2.1, sigma=0.1, symmetry_j=code)])
 
 
+@WORLD
 def test_the_code_the_geometry_table_prints_goes_into_a_restraint(world):
     """Yue's ruling: a user copies it from the table.  The restraint then measures the distance in that row."""
     n, _ = world

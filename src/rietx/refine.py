@@ -5498,8 +5498,7 @@ class Refinement:
                 candidate._check_atom_references()
             except ValueError as exc:
                 raise ValueError(
-                    f"this model names its atoms in a way a structure may not, "
-                    f"so the edit is refused rather than recorded: {exc}") from None
+                    f"the edit is refused rather than recorded: {exc}") from None
             # a restraint's code counts the group's operations, which an edit
             # of the group changes (WP-2140, WP-2435)
             moved = restraint_images_moved(self.structure, candidate)

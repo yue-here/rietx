@@ -720,17 +720,8 @@ def _label_not_index(value: Any) -> Any:
 
     Restraints named atoms by their place in ``Phase.atoms`` until schema
     0.64.  A document holding one is read by
-    :func:`_restraints_named_by_index`, before this sees it.  A label paired
-    with a symmetry code, as a :class:`~rietx.schemas.results.GeometryRequest`
-    takes it, is told where the code goes.
+    :func:`_restraints_named_by_index`, before this sees it.
     """
-    if isinstance(value, (tuple, list)) and len(value) == 2:
-        label, code = value
-        raise ValueError(
-            f"a restraint names an atom by its label alone: give {label!r} here and "
-            f"the image as its own field, symmetry_j={code!r} (symmetry_i and "
-            "symmetry_k for the arms of an angle, an entry of symmetries for a list "
-            "of atoms)")
     if isinstance(value, numbers.Integral):
         raise ValueError(
             f"a restraint names an atom by its site label, not by its place in "
@@ -773,7 +764,7 @@ class _ImagedRestraint(Base):
     the space group's own list, as the geometry table prints it (WP-2435;
     Yue's ruling on #2719).  ``None`` takes the nearest image.
 
-    Until 1.14 it was an ``op_index`` and a ``translation``.  The index counted
+    Up to 1.15 it was an ``op_index`` and a ``translation``.  The index counted
     the operations that gave the atom its separate images, so it named another
     image once the atom landed on a special position.  A stored document is
     read onto codes by :meth:`Phase._restraints_in_todays_form`; a caller who
@@ -787,9 +778,10 @@ class _ImagedRestraint(Base):
     @model_validator(mode="before")
     @classmethod
     def _old_image_refused(cls, data: Any) -> Any:
-        """Refuse the image fields a release up to 1.14 took, naming the code."""
+        """Refuse the image fields a release up to 1.15 took, naming the code,
+        and a label paired with its code, naming the field the code goes in."""
         if isinstance(data, Mapping):
-            said = _old_image_refusal(cls, data)
+            said = _old_image_refusal(cls, data) or _code_beside_label(cls, data)
             if said is not None:
                 raise ValueError(f"{_RESTRAINT_KIND[cls.__name__]} restraint: {said}")
         return data
@@ -841,11 +833,11 @@ class BondRestraint(_ImagedRestraint):
     weight
         A factor on the restraint's squared term. 0 turns the restraint off.
     symmetry_j
-        Which symmetry image of ``atom_j`` to measure to, as a CIF symmetry code. In
-        ``"2_655"``, 2 is the second operation of the space group, and 655 adds one
-        cell along a. ``"."`` is the atom as it is stored. ``Refinement.geometry()``
-        prints the code of each contact. ``None`` takes the image nearest
-        ``atom_i``, chosen again at the start of each stage.
+        Which symmetry image of ``atom_j`` to measure to, as the CIF symmetry code
+        ``Refinement.geometry()`` prints: in ``"2_655"``, 2 is the second operation of
+        the space group, and 655 adds one cell along a. ``"."`` is the atom as it is
+        stored. ``None`` takes the image nearest ``atom_i``, chosen again at the start
+        of each stage.
     """
 
     atom_i: AtomLabel
@@ -1838,7 +1830,7 @@ def structure_as_it_ran(structure: Structure) -> Structure:
     return structure.model_copy(update={"phases": phases})
 
 
-#: Each image field a release up to 1.14 wrote: (its index field, its shift
+#: Each image field a release up to 1.15 wrote: (its index field, its shift
 #: field, the field a code goes in today).
 _OLD_IMAGE_FIELDS: tuple[tuple[str, str, str], ...] = (
     ("op_index", "translation", "symmetry_j"),
@@ -1853,7 +1845,7 @@ _OldImage = tuple[str, int | None, int | None, tuple[int, int, int]]
 
 
 def _old_images(row: Mapping) -> list[_OldImage]:
-    """The images ``row`` holds in the fields of a release up to 1.14.
+    """The images ``row`` holds in the fields of a release up to 1.15.
 
     One with neither index nor shift is the nearest image, ``None`` today, and
     is left out.  Raises where a value is not of the form those releases took.
@@ -1919,6 +1911,38 @@ def _old_image_refusal(cls: type, data: Mapping) -> str | None:
             "general position. On a special position the old number counted fewer "
             "operations, so take the code from Refinement.geometry(), which prints the "
             "one of each contact")
+
+
+def _code_beside_label(cls: type, data: Mapping) -> str | None:
+    """What refuses a ``(label, code)`` pair for an atom, as a
+    :class:`~rietx.schemas.results.GeometryRequest` takes it, if anything.
+
+    Says where the code goes, or that this atom carries none.
+    """
+    def pair(v: Any) -> bool:
+        return (isinstance(v, (tuple, list)) and len(v) == 2
+                and all(isinstance(x, str) for x in v))
+
+    alone = "a restraint names an atom by its label alone"
+    atoms = data.get("atoms")
+    for k, v in enumerate(atoms if isinstance(atoms, (list, tuple)) else ()):
+        if pair(v):
+            return f"{alone}: give atoms[{k}]={v[0]!r} and symmetries[{k}]={v[1]!r}"
+    for field in ("atom_i", "atom_j", "atom_k"):
+        v = data.get(field)
+        if not pair(v):
+            continue
+        image = field.replace("atom_", "symmetry_")
+        if image in cls.model_fields:
+            return f"{alone}: give {field}={v[0]!r} and {image}={v[1]!r}"
+        said = f"{alone}, and {field} is taken where it is stored. "
+        other = data.get("atom_j")
+        if field == "atom_i" and isinstance(other, str):
+            return (f"{said}Give the two the other way round: atom_i={other!r}, "
+                    f"atom_j={v[0]!r}, symmetry_j={v[1]!r}")
+        return (f"{said}Give {field}={v[0]!r} and the codes that place the other atoms "
+                "about it, as Refinement.geometry() prints them")
+    return None
 
 
 def restraint_on(r: Restraint, names: Mapping[str, str]) -> Restraint:
@@ -2009,7 +2033,7 @@ def _restraints_named_by_index(data: Any, stored: bool) -> tuple[Any, list[tuple
 
 
 def _restraints_without_old_images(data: Any) -> tuple[Any, dict[int, list[_OldImage]]]:
-    """A phase document with the image fields of release 1.14 taken off its restraints.
+    """A phase document with the image fields of release 1.15 taken off its restraints.
 
     Returns the document (the argument itself when it holds none, never
     written to) and each image by its restraint's place, for
@@ -3489,6 +3513,7 @@ class Phase(_InheritsDeclaredDefaults):
             return
         labels = [a.label for a in self.atoms]
         known, twice = set(labels), set(repeated_labels(labels))
+        no_image: list[str] = []         # said together: one edit has to set them all
         for k, r in enumerate(self.restraints):
             for field, label in restraint_atoms(r):
                 if label in known and label not in twice:
@@ -3520,11 +3545,12 @@ class Phase(_InheritsDeclaredDefaults):
                 try:
                     _symcode.read(code, n_ops)
                 except ValueError as exc:
-                    raise ValueError(
-                        f"phase {self.name!r}: restraint {k} "
-                        f"({_RESTRAINT_KIND[type(r).__name__]} on "
+                    no_image.append(
+                        f"restraint {k} ({_RESTRAINT_KIND[type(r).__name__]} on "
                         f"{', '.join(label for _, label in restraint_atoms(r))}), "
-                        f"{field}{'' if entry is None else f'[{entry}]'}: {exc}") from None
+                        f"{field}{'' if entry is None else f'[{entry}]'}: {exc}")
+        if no_image:
+            raise ValueError(f"phase {self.name!r}: {'. And '.join(no_image)}")
 
     def _check_atom_references(self) -> None:
         """Re-run every check that a record naming this phase's atoms still names one.

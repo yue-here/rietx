@@ -8,6 +8,7 @@ over a dict.
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from contextlib import contextmanager, nullcontext
@@ -502,10 +503,20 @@ def _stored_atom_references(pending: Sequence[Any]) -> list[Diagnostic]:
     return out
 
 
+def _asked_lengths(r: Any) -> str:
+    """The call that measures each code a stored two-atom restraint could mean."""
+    images = restraint_images(r)
+    if len(images) != 1 or images[0][0] != "symmetry_j" or not _symcode.two_readings(images[0][3]):
+        return ""
+    asked = json.dumps({"distances": [[r.atom_i, [r.atom_j, code]]
+                                      for code in _symcode.readings(images[0][3])]})
+    return f", and Refinement.geometry({asked}) measures these"
+
+
 def _stored_restraint_images(pending: Sequence[Any], head: str | None) -> list[Diagnostic]:
     """Name each stored restraint whose symmetry image no code states.
 
-    Until release 1.14 a restraint named an image by a number and a cell shift,
+    Up to release 1.15 a restraint named an image by a number and a cell shift,
     which are read as a code (:mod:`~rietx.crystallography.stored_images`).
     Three cannot be: a number with two readings, a shift with no number
     (WP-2425), and a shift no code can write.  An
@@ -552,12 +563,14 @@ def _stored_restraint_images(pending: Sequence[Any], head: str | None) -> list[D
             level="warning", code="HISTORY_RESTRAINT_IMAGE_UNSTATED",
             where=[_atom_paths.base(ip, phase.atoms, at[label]) for label in dict.fromkeys(
                 label for _, label in restraint_atoms(phase.restraints[k])) if label in at],
-            message=(f"{said}. It is in {held}. The history opens, and a Rietveld fit "
-                     "or an edit of a step that holds it is refused."),
+            message=(f"{said}. It is in {held}. The history opens. At a step that holds "
+                     "it, an edit and a call that uses the restraint (fit, evaluate, "
+                     "suggest) are refused."),
             suggestion=("Check these atoms' distances and angles before you quote them. To "
-                        "refit, set the restraint's symmetry code on a copy of the "
-                        "structure and apply the copy with Refinement.edit. "
-                        "Refinement.geometry() prints the code of each contact."),
+                        "refit, set the symmetry code of every restraint named, on a copy "
+                        "of the structure, and apply the copy in one edit with "
+                        "Refinement.edit. Refinement.geometry() prints the code of each "
+                        f"contact it lists{_asked_lengths(phase.restraints[k])}."),
             value=float(len(nodes))))
     return out
 
@@ -808,7 +821,7 @@ class RefinementTree:
         as its source where a node stores it further off than the table now
         accepts, which is what every fit of that node built, said once per
         entry as ``HISTORY_CELL_TIE_CORRECTED`` (WP-2150).  A fourth reads the
-        number a restraint of release 1.14 or before named its symmetry image
+        number a restraint of release 1.15 or before named its symmetry image
         by as a symmetry code (:mod:`~rietx.crystallography.stored_images`), and
         one the file cannot decide is said as
         ``HISTORY_RESTRAINT_IMAGE_UNSTATED`` (WP-2435).

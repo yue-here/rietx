@@ -752,6 +752,20 @@ def test_a_renamed_atom_the_edit_also_merges_keeps_its_image(pbso4, beside):
     assert ref.structure.phases[0].atoms[3].y.value == 0.25
 
 
+def test_a_renamed_atom_has_its_image_checked_when_the_group_changes(pbso4):
+    """The check reads the old structure by the old label.  By the new one it found no
+    such restraint, and passed."""
+    phase = pbso4.model_copy(deep=True)
+    phase.restraints = [BondRestraint(atom_i="S2", atom_j="O4", target=1.47, sigma=0.01,
+                                      symmetry_j="2_555")]
+    ref = rx.Refinement(Structure(phases=[phase]), INSTRUMENT, history=False)
+    candidate = ref.structure.model_copy(deep=True)
+    candidate.phases[0].space_group = "P m m m"
+    candidate.phases[0].atoms[3].label = "X9"
+    with pytest.raises(ValueError, match="names image '2_555' of atom 'X9', and the edit changed"):
+        ref.edit(structure=candidate)
+
+
 @pytest.mark.parametrize("kind", ["linear", "formula", "tie", "tie source", "formula tie"])
 @pytest.mark.parametrize("change", ["removed", "swapped"])
 def test_an_atom_lost_in_place_is_not_looked_for_in_another_phase(pbso4, kind, change):

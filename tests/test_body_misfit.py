@@ -598,7 +598,8 @@ def test_a_disordered_site_body_restrains_nothing_to_its_other_orientation():
     arm = released_arm(Structure(phases=[tos._disordered()]), "nco")
     assert [type(r).__name__ for r in arm.restraints] == [
         "BondRestraint", "BondRestraint", "AngleRestraint"]
-    assert {code for r in arm.restraints for *_, code in restraint_images(r)} == {"."}
+    # restraint_images leaves a None out, so count the images too: one a bond, two the angle
+    assert [code for r in arm.restraints for *_, code in restraint_images(r)] == ["."] * 4
 
 
 def test_the_check_names_a_site_body_image_with_a_prime():

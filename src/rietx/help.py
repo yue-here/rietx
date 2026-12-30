@@ -3904,14 +3904,16 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "HISTORY_RESTRAINT_IMAGE_UNSTATED": HelpEntry(
         title="Stored restraint with no single symmetry image",
         description=(
-            "Release 1.14 and earlier named the symmetry image in a restraint by a "
+            "Release 1.15 and earlier named the symmetry image in a restraint by a "
             "number. The number counted a list that gets shorter when the atom sits on "
             "a special position. The history reader turns each number into a CIF "
             "symmetry code. It names a restraint here when the file does not say which "
             "image was meant: the number fits two images, or the restraint has a "
             "translation and no operation, or the translation is too long for a code. "
-            "The history opens and its curves are drawn as they were. A Rietveld fit or "
-            "an edit is refused until you set the code."
+            "The history opens and its curves are drawn as they were. A call that "
+            "uses the restraint, such as fit, evaluate or suggest, and an edit are "
+            "refused until you set the code. One edit sets the code of every restraint "
+            "named."
         ),
     ),
     "HISTORY_MOMENT_ION_UNSTATED": HelpEntry(
