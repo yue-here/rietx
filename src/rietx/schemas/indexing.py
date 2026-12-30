@@ -1329,8 +1329,7 @@ class PawleyValidation(Base):
     #: ° 2θ of each unmatched peak; ``None`` when the check did not run
     unmatched_observed_two_theta: list[float] | None = None
     #: the underlying refinement's status; ``"failed"`` when the fit
-    #: raised, which is itself evidence against the candidate but is reported as
-    #: a failure rather than converted into a score
+    #: raised, which measured nothing and is no evidence against the candidate
     status: str = "converged"
     n_stages: int = 0
     diagnostics: list[Diagnostic] = Field(default_factory=list)
@@ -2101,14 +2100,15 @@ class IndexingEvidence(Base):
     validated: bool = False
 
 
-def _floor_note(found_by: list[str]) -> str:
+def _floor_note(c: CellCandidate) -> str:
     """What a row says of a cell under the gate's agreement floor, which no
     caveat names: the grade is low for want of a second engine, whatever else
-    holds it there (#1059, answer 6)."""
+    holds it there (#1059, answer 6).  Nothing where the grade is not ``low``:
+    an older record can hold a cell the floor did not grade."""
     from ..indexing.engines import MIN_AGREEMENT, _engines_behind
 
-    n = _engines_behind(found_by)
-    if not found_by or n >= MIN_AGREEMENT:
+    n = _engines_behind(c.found_by)
+    if c.confidence != "low" or not c.found_by or n >= MIN_AGREEMENT:
         return ""
     return (" (one engine found it, so it grades low)" if n == 1
             else " (no engine found it, so it grades low)")
@@ -2139,14 +2139,15 @@ class IndexingResult(Base):
         Counts from each method, named ``method.counter``, such as how many trial
         cells it tested.
     fom_panel_disagrees
-        ``True`` where the figures of merit put different cells first. Every
-        candidate is then graded ``low``.
+        ``True`` where the figures of merit put different cells first. No
+        candidate is then graded above ``medium``.
     quality
         What the line list itself allows: how many lines are usable, and how precise
         their positions are.
     validated
         ``True`` where a pattern was given, so the leading cells were also fitted to
-        it. Without one, no cell is graded above ``medium``.
+        it. ``False`` without one, or where every fit stopped with an error, and no cell
+        is then graded above ``medium``.
     wavelength
         The wavelength the lines were read at, in Å.
     n_usable_lines
@@ -2280,7 +2281,7 @@ class IndexingResult(Base):
                          f"   {a:.5f} {b:.5f} {cc:.5f} Å  {al:.3f} {be:.3f} {ga:.3f}°"
                          f"   V = {c.volume:.2f} Å³")
             lines.append(f"      found by {', '.join(c.found_by)}"
-                         f"{_floor_note(c.found_by)};  indexed "
+                         f"{_floor_note(c)};  indexed "
                          f"{c.n_indexed}/{c.n_lines} lines;  chi2_red {c.chi2_red:.2f}"
                          + ("" if c.pawley is None else
                             # a check that did not run measured no Rwp and

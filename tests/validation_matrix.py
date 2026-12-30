@@ -2233,12 +2233,12 @@ CLAIMS: tuple[Claim, ...] = (
     ),
     Claim(
         "test_acceptance_indexing",
-        "test_magnetites_correct_cell_is_ranked_first_and_graded_below_its_rival",
+        "test_magnetites_correct_cell_is_ranked_and_graded_above_its_rival",
         "qarr", ("characterisation",),
-        "the panel ranks the cubic F truth first and the GATE grades it below "
-        "its own primitive rival -- a measured inversion, not a tolerance",
+        "the panel ranks the cubic F truth first and the gate grades it above "
+        "its own primitive rival, whose own fit reports no absent line",
         reference="A literature cell (F d -3 m, a = 8.3941 A), so 1e-3 and no "
-                  "ppm claim.  The inversion is referenced to nothing external: "
+                  "ppm claim.  The detector's inversion is referenced to nothing external: "
                   "it is asserted structurally, as the presence of "
                   "predicted_but_absent on the correct cell and its ABSENCE on "
                   "the wrong one -- and since WP-1043 the mechanism is "

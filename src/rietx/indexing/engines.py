@@ -840,8 +840,8 @@ class Deadline(Budget):
       candidates keep ``pawley = None`` and read as ``not_validated``;
     * :func:`~rietx.indexing.workflow.validate_by_pawley` re-raises
       ``RefinementCancelled`` whoever triggered it — classification is its
-      caller's job, and swallowing it into ``status="failed"`` would refute a
-      cell the run merely ran out of time on.
+      caller's job, and swallowing it into ``status="failed"`` would report
+      an error for a cell the run merely ran out of time on.
 
     Sites that need no distinction, deliberately: ``Budget.expired()`` (an
     expired per-system budget and an expired ceiling both just stop the
@@ -941,8 +941,8 @@ def provisional_payload(cands: Sequence[EngineCandidate]) -> list[dict]:
     cross-engine merge, dedup, the Bravais screen and the gate, and a freshly
     found engine candidate has been through none of those.  A consumer may
     show these; it must not order a shortlist by them.  A **completed**
-    system's candidates stream graded instead — the per-system consensus
-    snapshot in :func:`~rietx.indexing.workflow.index_pattern`, which uses
+    system's candidates stream ranked, with their caveats and no grade — the
+    per-system consensus snapshot in :func:`~rietx.indexing.workflow.index_pattern`, which uses
     the WP-1043 evidence shape.
     """
     top = sorted(cands, key=lambda c: (-c.n_indexed, c.volume))
@@ -2701,8 +2701,10 @@ def budget_exhausted_diagnostic(total_seconds: float,
     if candidates_not_validated:
         where.append(f"{candidates_not_validated} candidate(s) not validated")
     if candidates_ambiguity_cut:
-        where.append(f"{candidates_ambiguity_cut} candidate(s) not checked for "
-                     "another cell that fits as well")
+        # the leading ones alone were due the check: a cell below them carries
+        # the same caveat and is not in this count
+        where.append(f"{candidates_ambiguity_cut} leading candidate(s) not "
+                     "checked for another cell that fits as well")
     suggestion = ("Read systems_searched and search_complete before you "
                   "treat an absence as evidence. Raise total_budget_seconds, "
                   "or narrow systems= to where the answer can live.")
@@ -2831,7 +2833,7 @@ SEARCH_PRESET_INFO: dict[str, SearchPresetInfo] = {
             "ordering."),
         when_to_use=(
             "the default: a first look at anything, and every interactive "
-            "call — the graded shortlist for completed systems streams "
+            "call — the ranked shortlist for completed systems streams "
             "seconds in, and the ceiling keeps a short or pathological list "
             "from hanging the run"),
         typical_seconds=(1.0, 126.0),

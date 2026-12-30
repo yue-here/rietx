@@ -546,7 +546,7 @@ The count of caveats decides nothing.
 | `bravais_ambiguous` | `BravaisOpinion.ambiguous` or `BravaisOpinion.methods_disagree`, or no opinion could be formed | caps |
 
 An empty `CellCandidate.ambiguity` under `ambiguity_unchecked` means not checked, not none found.
-`INDEX_BUDGET_EXHAUSTED` counts the candidates the clock left unchecked.
+`INDEX_BUDGET_EXHAUSTED` counts the leading candidates that the clock left unchecked.
 
 The volume caveats raise [`INDEX_VOLUME_TOO_SMALL`](diagnostics-indexing.md#index_volume_too_small) and [`INDEX_VOLUME_TOO_LARGE`](diagnostics-indexing.md#index_volume_too_large).
 

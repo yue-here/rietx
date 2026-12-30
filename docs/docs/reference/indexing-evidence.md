@@ -84,7 +84,7 @@ A reader given all three could see that, and the gate, reading one number, could
 That argues for showing Rwp, never for ranking on it.
 
 The result's own dump keeps the same shape: `IndexingResult` carries no top-level `cell` key, and the evidence view is the companion to dump beside it ([Answers as JSON](programs.md#answers-as-json)).
-The streamed per-system shortlists `index_pattern` sends on its event stream use the same `CandidateEvidence` shape.
+The streamed per-system shortlists `index_pattern` sends on its event stream use the same fields without `confidence`: a grade waits for the end of the search.
 
 ## Relations between candidates
 

@@ -378,7 +378,7 @@ def brucite_index():
 
 @pytest.fixture(scope="module")
 def magnetite_index():
-    """Cubic **F**, and the pair that grades backwards. ~12 s."""
+    """Cubic **F**, and the pair that graded backwards until #1059. ~12 s."""
     return _index_qarr_phase("magnetite", ("cubic",), filename="magnetit.prn")
 
 
@@ -1563,10 +1563,11 @@ def _brucite_truth(res):
 
 @pytest.mark.slow
 @pytest.mark.xdist_group("indexing-acceptance-magnetite")
-def test_magnetites_correct_cell_is_ranked_first_and_graded_below_its_rival(
+def test_magnetites_correct_cell_is_ranked_and_graded_above_its_rival(
         magnetite_index):
     """WP-1026's other recorded failure — and the ranking is right where the
-    **detector** is backwards (the grade was too, until WP-1449 and WP-1510).
+    **detector** is backwards (the grade was too, until WP-1449 and WP-1510
+    made both cells low, and it is the right way round since #1059).
 
     Re-measured, the cubic **F** truth is ranked first at −334 ppm and the
     primitive description of the identical metric is second, which is the panel

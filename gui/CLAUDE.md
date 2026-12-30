@@ -398,7 +398,7 @@ Each was found in a browser, and jsdom cannot see it.
   server** in gemmi's words (WP-1045). The form's error field is its own.
 - **Streamed shortlists are folded in `next/Candidates.svelte`** (WP-1045):
   `consensus:<system>` `stage_end` frames collect there, cleared on `index_start`, kept
-  after the run. A streamed grade can rise, never fall.
+  after the run. They carry caveats and no grade (#1059).
 - **The peak table's columns** (WP-1209): 2θ at four places
   (`formatPosition`), I as `I/Imax × 100` over the strongest measured line
   (`formatIntensity`, `—` under `no_intensity`/`fit_failed`), and an esd from 1° up is not

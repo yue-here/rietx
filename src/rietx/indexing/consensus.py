@@ -683,6 +683,7 @@ def enumerate_ambiguity(outcome: ConsensusOutcome, peaks: PeakList, *,
 
     checked = set(checked_indices(outcome.candidates, outcome.engines_run,
                                   top=top))
+    outcome.ambiguity_cut = []
     for i, cand in enumerate(outcome.candidates):
         if i in checked and i not in outcome.ambiguity_checked:
             partners = (None if stopped()

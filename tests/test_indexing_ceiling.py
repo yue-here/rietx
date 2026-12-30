@@ -295,7 +295,7 @@ def test_the_ceiling_counts_the_cells_it_left_unchecked(
                                         total_budget_seconds=3600.0))
     assert len(calls) == 2 and len(res.candidates) == 3
     (said,) = [d for d in res.diagnostics if d.code == "INDEX_BUDGET_EXHAUSTED"]
-    assert ("2 candidate(s) not checked for another cell that fits as well"
+    assert ("2 leading candidate(s) not checked for another cell that fits as well"
             in said.where)
     unchecked = [c for c in res.candidates
                  if "ambiguity_unchecked" in c.confidence_caveats]

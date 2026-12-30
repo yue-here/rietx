@@ -10,6 +10,6 @@
   `medium`, and the true one may not be listed.
 - `IndexingResult.validated` is `False` where every validation fit stopped with an error, and
   `INDEX_NOT_VALIDATED` then points at the instrument description. `INDEX_BUDGET_EXHAUSTED`
-  says how many candidates were not checked for another cell that fits as well. A printed
+  says how many leading candidates were not checked for another cell that fits as well. A printed
   candidate that fewer than two engines found says so on its row.
 - The candidates a running search streams carry their caveats and no grade.

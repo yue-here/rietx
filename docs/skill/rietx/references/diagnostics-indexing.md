@@ -137,7 +137,7 @@ imports these types should pin an exact version.
 system, and a whole-run ceiling (`SEARCH_PRESETS["quick"]`) covering search,
 probe and validation, with the validation fits run cheapest first on whatever
 clock remains. A run that hits the ceiling says so
-(`INDEX_BUDGET_EXHAUSTED`, §7c). Progress and a graded shortlist for every *completed* system
+(`INDEX_BUDGET_EXHAUSTED`, §7c). Progress and a ranked shortlist for every *completed* system
 stream on the event ladder as the run goes (`events=`), so a useful answer
 usually arrives seconds in. `preset="full"` is the
 unbounded pre-1.0 behaviour — reach for it when a quick run reports truncated
