@@ -1116,6 +1116,13 @@ FIELD_PATHS = {
     "rx.Geometry": "instrument.geometry",
     "rx.ProfileTCHZ": "instrument.profile",
     "rx.BackgroundFixedPlusChebyshev": "instrument.background",
+    "rx.DistortionMode": "phases.0.distortion_modes.modes.0",
+    "rx.EmissionLine": "instrument.source.lines.1",
+    "rx.Harmonic": "instrument.source.lines.1",
+    "rx.RoughnessSuortti": "instrument.geometry.surface_roughness",
+    "rx.RoughnessPitschke": "instrument.geometry.surface_roughness",
+    "rx.HumpComponent": "instrument.extra_components.0",
+    "rx.PeakComponent": "instrument.extra_components.0",
 }
 
 #: Models all of whose fields an arm of `rietx.help` describes under the

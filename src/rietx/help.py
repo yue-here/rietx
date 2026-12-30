@@ -85,11 +85,7 @@ __all__ = [
 class HelpEntry:
     """What one name is, in the fields a reference entry always carries.
 
-    ``unit`` and ``default`` are ``None`` where the quantity has none: a
-    fractional coordinate is dimensionless, and a cell edge has no default
-    because it arrives with the structure.
-
-    ``anchor`` is where the explanation continues, as ``page.html#heading-id``
+    ``anchor`` is ``page.html#heading-id``
     relative to the root of the manual in ``docs/docs/`` — so a consumer builds
     a link by joining it to :func:`rietx._about.docs_base` of the running
     version (``<DOCS_URL>/docs/dev`` or ``…/docs/X.Y``) and nothing has to know
@@ -115,6 +111,26 @@ class HelpEntry:
     an arm that draws no chip carries ``None``.  The indexing caveats are the
     one arm whose label is a phrase read in a list rather than a chip, so the
     test holds them to the prototype's seven words (WP-2249).
+
+    Attributes
+    ----------
+    title
+        What the thing is called.
+    description
+        What it means, in a sentence or a few.
+    unit
+        Its unit as a page prints it. ``None`` where it has none.
+    default
+        Its default, as text. ``None`` where it has none, as for a cell edge.
+    typical
+        The values it usually takes, as text. For a plan preset it says when to
+        choose it. ``None`` where nothing is stated.
+    anchor
+        Where the manual says more: a page and a heading, relative to the manual's
+        root. ``None`` where no page does.
+    label
+        A name of a few words for a small button or tag. ``None`` where none is
+        drawn.
     """
 
     title: str

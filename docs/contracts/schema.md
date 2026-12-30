@@ -1401,17 +1401,6 @@ published tables have choice 2.  The other 1424 numbers store the identity,
 as before.  A project or structure saved earlier keeps the value it stored,
 and its operators load unchanged.
 
-Also in 0.64 (WP-2420): ``Phase.modulation``, a ``Modulation`` holding
-``vectors``, a list of ``ModulationVector`` (``line``, the declared line in the
-conventional reciprocal basis, and ``qx``, ``qy`` and ``qz``, one ``Parameter``
-each for the components of q in units of a*, b* and c*), and ``satellite_orders``, the orders |m| whose satellites are
-reflections (no default). All three components are stored. A document may leave
-out one that ``line`` ties or holds exact, which is then filled in, and one that
-disagrees with ``line`` is refused. A list of more than one vector is refused by name for
-now, so a second one will need no format change. Additive and defaulted to
-``None``; an older build refuses a document carrying the key. The type is
-provisional by declaration. Nothing about what is modulated is stored.
-
 Also in 0.64 (WP-2018 C12, the maintainer's ruling of 2026-11-17):
 ``StageResult.strain_start_moved``, a mapping from each Stephens DOF path a
 stage moved onto the isotropic ray before solving to the value it held when
@@ -1565,7 +1554,29 @@ fired on, in series order.  It is ``None`` in a document stored before the field
 ``SeriesResult.to_table`` has a ``carried`` column after ``gof``, and a printed series says
 ``carried=yes`` or ``carried=no`` on each pattern's line.  An older build refuses a series holding the key.
 
-Also in 0.64 (WP-1811): ``SeriesEntry.bodies`` is new, one ``BodyOrientation`` for each rigid
+0.64 → 0.65 (WP-2420, #2528), the first change after 1.15.0 shipped 0.64:
+``Phase.modulation``, a ``Modulation`` holding ``vectors``, a list of
+``ModulationVector`` (``line``, the declared line in the conventional reciprocal
+basis, and ``qx``, ``qy`` and ``qz``, one ``Parameter`` each for the components of
+q in units of a*, b* and c*), and ``satellite_orders``, the orders |m| whose
+satellites are reflections (no default). All three components are stored. A
+document may leave out one that ``line`` ties or holds exact, which is then filled
+in, and one that disagrees with ``line`` is refused. A list of more than one vector
+is refused by name for now, so a second one will need no format change. Additive
+and defaulted to ``None``; an older build refuses a document carrying the key. The
+type is provisional by declaration. Nothing about what is modulated is stored.
+No other field or default of the pydantic models differs from 1.15.0's.
+
+Also in 0.65, three changes of value or of what is accepted, with no field added.  A
+``Parameter`` in a nested dict that leaves out ``min``, ``max`` or ``unit``
+takes its field's declared one again on pydantic 2.12 and later, so a value
+outside that range is refused there (#2701).  ``SeriesEntry.floored`` also
+names a pattern whose moment modulus was under its floor and raised to it
+(#2736).  W, ``gauss_size`` and ``gauss_strain`` have no esd where all three are
+refined, and ``PhaseMicrostructure.size_agreement`` and ``strain_agreement`` are ``None``
+where a refined width has none (#2733).
+
+Also in 0.65 (WP-1811): ``SeriesEntry.bodies`` is new, one ``BodyOrientation`` for each rigid
 body on a pattern: its quaternion, its turn from the chain's reference pattern, and its
 torsions.  It is empty in a document stored before the field.  ``DirectionGap.element`` and
 ``DirectionGap.backward_path`` are new, the body's symmetry element the two chains were compared

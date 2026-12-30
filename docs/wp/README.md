@@ -60,6 +60,7 @@ names hard dependencies, and *soft* marks a preferred order.
 | [2221](2221-a-group-with-no-tabulated-type-reaches-the-report.md) | A phase whose group has no tabulated type still gets its report and its CIF | 2026-12-27 | P4 | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
 | [2230](2230-an-estimable-combination-keeps-its-esd.md) | An estimable combination keeps its esd | 2026-12-30 | P2 | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
 | [2238](2238-the-decision-funnel.md) | The decision funnel: fewer calls reach the maintainer, and each ruling is reused | 2026-12-25 | P2 | [Unscheduled](#unscheduled-the-repo-s-own-process) |
+| [2306](2306-crystallite-size-against-the-ceria-round-robin.md) | Crystallite size against the IUCr ceria size-strain round robin | 2026-12-30 | P3 | [Unscheduled](#unscheduled-the-fit-has-no-reference) |
 | [2315](2315-a-large-pawley-step-pays-for-the-rows-that-bind.md) | A large Pawley step pays for the rows that bind, not for every intensity | 2026-12-26 | P3 | [Unscheduled](#unscheduled-a-large-cell) |
 | [2317](2317-a-large-cell-fits-as-fast-as-its-reflections-allow.md) | A large cell fits as fast as its reflections allow: the case, the bar, and the rulings in the way | 2026-12-28 | P2 | [Unscheduled](#unscheduled-a-large-cell) |
 | [2318](2318-a-tof-bank-refines-its-absorption.md) | A time-of-flight bank refines its absorption factor | 2026-12-22 | P2 | [Unscheduled](#unscheduled-the-specimen-is-not-an-angle-and-the-neutron-follow-through) |
@@ -78,9 +79,8 @@ names hard dependencies, and *soft* marks a preferred order.
 | [2413](2413-the-merge-path-at-agent-volume.md) | The merge path at agent volume | 2026-12-28 | P2 | [Unscheduled](#unscheduled) |
 | [2418](2418-a-collapsed-split-pair-is-halved-at-the-next-call.md) | A collapsed split pair is halved again at the next call | 2026-12-30 | P3 | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
 | [2419](2419-one-set-of-rules-for-every-figure-function.md) | One set of rules for every figure function | 2026-12-24 | P3 | [Unscheduled](#unscheduled-render-what-the-fit-already-knows) |
-| [2420](2420-a-real-modulation-vector-refined-by-profile.md) | A real modulation vector refined with the cell, by profile alone | 2026-12-22 | P3 | [Unscheduled](#unscheduled-data-and-metadata-in-a-structure-out) |
 | [2425](2425-a-stated-fact-is-not-contradicted.md) | A fact the file or the call states is not contradicted in silence | 2026-12-29 | P2 | [Unscheduled](#unscheduled-the-specimen-is-not-an-angle-and-the-neutron-follow-through) |
-| [2427](2427-a-meaning-beside-the-other-fields.md) | A meaning beside each field of the other models | 2026-12-28 | P3 | [Unscheduled](#unscheduled-the-repo-s-own-process) |
+| [2427](2427-a-meaning-beside-the-other-fields.md) | A meaning beside each field of the other models | 2026-12-30 | P3 | [Unscheduled](#unscheduled-the-repo-s-own-process) |
 | [2436](2436-the-peaks-view-a-person-chooses-from.md) | The Peaks view says how its windows were chosen, and a person chooses them | 2026-12-30 | P2 | [gui-overhaul](#gui-overhaul) |
 
 ## Next, by priority
@@ -653,7 +653,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 |---|---|---|---|---|
 | [1130](1130-background-reference.md) | The fit has no reference: a background level it cannot argue with | 🛑 2026-09-04 | — | — |
 | [2072](2072-the-le-bail-and-pawley-cell-against-the-srm-660c-certificate.md) | The Le Bail and Pawley cell, validated against the SRM 660c certificate | 🔄 2026-12-19 | P3 | [2010](2010-every-feature-names-what-verifies-and-validates-it.md) ([2015](2015-the-declared-geometry-picks-the-plan.md) soft) |
-| [2306](2306-crystallite-size-against-the-ceria-round-robin.md) | Crystallite size, validated against the IUCr ceria size-strain round robin | ⬜ | P3 | [2010](2010-every-feature-names-what-verifies-and-validates-it.md) |
+| [2306](2306-crystallite-size-against-the-ceria-round-robin.md) | Crystallite size against the IUCr ceria size-strain round robin | 🔄 2026-12-30 | P3 | [2010](2010-every-feature-names-what-verifies-and-validates-it.md) |
 | [2308](2308-the-extinction-symbols-against-published-space-groups.md) | The extinction symbols, checked against the published space groups | ✅ 2026-12-22 | — | [2010](2010-every-feature-names-what-verifies-and-validates-it.md) ([2076](2076-the-extinction-screen-names-a-wrong-class-at-a-correct-cell.md) soft) |
 
 ### <a id="unscheduled-the-specimen-is-not-an-angle-and-the-neutron-follow-through"></a>The specimen is not an angle, and the neutron follow-through
@@ -953,7 +953,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2380](2380-the-forward-seam-one-contribution-per-scattering-kind.md) | The forward seam: every reflection row of a phase, labelled by harmonic, one contribution per scattering kind | ✅ 2026-12-27 | — | — ([1993](1993-nw3-satellites-at-a-real-q.md) soft) |
 | [2381](2381-nw2b-the-waves-a-superspace-group-allows.md) | The Fourier waves a (magnetic) superspace group allows, per site, harmonic and kind | ✅ 2026-12-27 | — | [1992](1992-nw2-magnetic-superspace-groups.md) |
 | [2400](2400-space-group-competition-in-the-solve.md) | Space-group competition in the solve (S9) | ⬜ | P4 | [1997](1997-the-direct-space-solver-on-main.md) ([2346](2346-symmetry-descent-in-the-solve.md) soft) |
-| [2420](2420-a-real-modulation-vector-refined-by-profile.md) | A real modulation vector refined with the cell, by profile alone | 🔄 2026-12-22 | P3 | [1993](1993-nw3-satellites-at-a-real-q.md) ([2380](2380-the-forward-seam-one-contribution-per-scattering-kind.md) soft) |
+| [2420](2420-a-real-modulation-vector-refined-by-profile.md) | A real modulation vector refined with the cell, by profile alone | ✅ 2026-12-30 | — | [1993](1993-nw3-satellites-at-a-real-q.md) ([2380](2380-the-forward-seam-one-contribution-per-scattering-kind.md) soft) |
 
 ### <a id="unscheduled-a-large-cell"></a>A large cell
 
@@ -1056,7 +1056,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2374](2374-the-agent-written-tests-measured.md) | The agent-written tests, measured: can each fail, and whose number does it hold | ✅ 2026-12-17 | — | — |
 | [2377](2377-no-screenshots-in-the-repository.md) | No more screenshots in the repository, and the source archive is built from a list | ✅ 2026-12-16 | — | — |
 | [2385](2385-the-dev-workflow-on-a-windows-desktop.md) | The development workflow on a Windows desktop | 🔄 2026-12-30 | — | — |
-| [2427](2427-a-meaning-beside-the-other-fields.md) | A meaning beside each field of the other models | 🔄 2026-12-28 | P3 | [2027](2027-a-meaning-beside-each-field.md) |
+| [2427](2427-a-meaning-beside-the-other-fields.md) | A meaning beside each field of the other models | 🔄 2026-12-30 | P3 | [2027](2027-a-meaning-beside-each-field.md) |
 
 ### <a id="unscheduled-candidates-named-on-a-use-case-not-yet-on-a-measurement"></a>Candidates — named on a use case, not yet on a measurement
 

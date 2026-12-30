@@ -160,8 +160,8 @@ def test_a_wide_strip_has_the_rails_icons_while_they_fit(browser, gui):
     page = _open(browser, gui, 1440)
     drawn = "[role=tablist][aria-label='{}'] .icon"
     for strip, n in (("Graphs", 4), ("Model", 5)):
-        icons = page.locator(drawn.format(strip))
-        assert [i.is_visible() for i in icons.all()] == [True] * n, strip
+        # they come on with the first frame drawn, up to 0.4 s after the tabs are in the page
+        expect(page.locator(drawn.format(strip)).filter(visible=True), strip).to_have_count(n)
     wide = {t.inner_text(): t.locator("path").get_attribute("d")
             for t in page.locator("section > .tabs:has(.icon) [role=tab]").all()}
     # at the two floors' sum neither strip has the room, and no word is cut

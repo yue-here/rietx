@@ -42,6 +42,7 @@ from __future__ import annotations
 import ast
 import importlib
 import re
+import tomllib
 from fnmatch import fnmatch
 from pathlib import Path
 
@@ -486,6 +487,24 @@ def test_imports_shown_in_part_one_exist():
                     f"{_where(page)}: `from {module_name} import {imported}` — "
                     f"{module_name} exports no {imported!r}"
                 )
+
+
+def test_the_requirements_table_is_pyprojects():
+    """The install page's floors are the ones pip enforces.  gemmi 0.6.5 and rietx-kernels 1.4 stood there
+    after ``pyproject.toml`` had moved to 0.6.6 and 1.5."""
+    project = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    wanted = {"Python": {project["requires-python"]}}
+    for dep in project["dependencies"]:
+        name, spec = re.match(r"([\w-]+)(.*)", dep.split(";")[0].replace(" ", "")).groups()
+        wanted.setdefault(name, set()).add(spec)
+    page = (DOCS_TREE / "start" / "install.md").read_text(encoding="utf-8")
+    table = page.split("## Requirements")[1].split("\n## ")[0]
+    stated = {}
+    for cell in re.findall(r"^\| (.+?) \|", table, re.M)[1:]:
+        name, spec = cell.replace("`", "").split(" ", 1)
+        # matplotlib's second floor is in brackets, with the Python it is for
+        stated[name] = {re.sub(r"on Python.*|[ )]", "", part).replace("≥", ">=") for part in spec.split("(")}
+    assert stated == wanted
 
 
 def test_every_figure_reference_exists():

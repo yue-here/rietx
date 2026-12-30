@@ -147,7 +147,7 @@ run passes; a fresh `EnterWorktree` on Windows reports `[dev] venv built`.
 today it said "unknown" for every one. The start-of-session report also names another session in the same tree there,
 and making a worktree for a WP somebody holds is refused, as on a Mac. Where a running session cannot be placed, no
 empty tree is called free, on any platform. The slow test that failed only on Windows is settled too: Mike's
-PR #2527 dropped the number it compared, and it passes here. A ghostshift runner did this. PR: #2740. Next: archive one
+PR #2527 dropped the number it compared, and it passes here. A ghostshift runner did this. PR: #2740, merged the same day as `26e0354e31`. Next: archive one
 desktop-app session and check its folder goes, a step no tool here can drive. The GUI's Windows behaviours stay open
 (below).
 
