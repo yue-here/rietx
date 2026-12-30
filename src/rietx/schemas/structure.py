@@ -786,20 +786,27 @@ class _ImagedRestraint(Base):
                 raise ValueError(f"{_RESTRAINT_KIND[cls.__name__]} restraint: {said}")
         return data
 
+    @field_validator("symmetry_j", "symmetry_i", "symmetry_k", "symmetries",
+                     check_fields=False)
+    @classmethod
+    def _image_is_a_code(cls, value: Any, info: ValidationInfo) -> Any:
+        # by field, so an angle's two unsettled images are set one after the other
+        if not (reading_stored_document(info) or validating_edit_candidate(info)):
+            for code in value if isinstance(value, list) else [value]:
+                said = None if code is None else _symcode.fault(code)
+                if said is not None:
+                    raise ValueError(f"{_RESTRAINT_KIND[cls.__name__]} restraint, "
+                                     f"{info.field_name}: {said}")
+        return value
+
     @model_validator(mode="after")
-    def _images_are_codes(self, info: ValidationInfo):
+    def _one_image_per_atom(self):
         if isinstance(self, (PlanarityRestraint, TorsionRestraint)) and (
                 self.symmetries is not None and len(self.symmetries) != len(self.atoms)):
             raise ValueError(
                 f"{_RESTRAINT_KIND[type(self).__name__]} restraint: "
                 f"{len(self.symmetries)} symmetries for {len(self.atoms)} atoms; "
                 "give one per atom or none")
-        if not (reading_stored_document(info) or validating_edit_candidate(info)):
-            for field, _, _, code in restraint_images(self):
-                said = _symcode.fault(code)
-                if said is not None:
-                    raise ValueError(f"{_RESTRAINT_KIND[type(self).__name__]} "
-                                     f"restraint, {field}: {said}")
         return self
 
 
@@ -1894,6 +1901,8 @@ def _old_image_refusal(cls: type, data: Mapping) -> str | None:
         images = _old_images(data)
     except ValueError:
         return f"{said}, such as '2_655'"
+    if "symmetries" in fields and not isinstance(data.get("atoms"), (list, tuple)):
+        return f"{said}, one for each of its atoms"
     if not images:
         return f"{said}, or leave {'it' if len(fields) == 1 else 'them'} out for the nearest image"
     now = {}
@@ -2040,18 +2049,23 @@ def _restraints_without_old_images(data: Any) -> tuple[Any, dict[int, list[_OldI
     :func:`~rietx.crystallography.stored_images.on_codes` to put back as codes
     on the parsed phase.  Such a field is that release's spelling and nothing
     else, so the read needs no version, as :func:`_restraints_named_by_index`'s
-    does not.  A row that also holds a field of today is left for the restraint
-    to refuse.
+    does not.  A row that also holds a field of today, or one that another
+    kind of restraint took, is left for the restraint to refuse.
     """
     rows = data.get("restraints") if isinstance(data, Mapping) else None
     if not isinstance(rows, (list, tuple)):
         return data, {}
-    old = {name for index, shift, _ in _OLD_IMAGE_FIELDS for name in (index, shift)}
+    old = {name: field for index, shift, field in _OLD_IMAGE_FIELDS for name in (index, shift)}
     now = {field for *_, field in _OLD_IMAGE_FIELDS}
     images: dict[int, list[_OldImage]] = {}
     out = list(rows)
     for k, row in enumerate(rows):
-        if not isinstance(row, Mapping) or not old & row.keys() or now & row.keys():
+        if not isinstance(row, Mapping) or not old.keys() & row.keys() or now & row.keys():
+            continue
+        takes = ({"symmetries"} if "atoms" in row else
+                 {"symmetry_i", "symmetry_k"} if "atom_k" in row else
+                 {"symmetry_j"} if "atom_j" in row else set())
+        if any(old[name] not in takes for name in old.keys() & row.keys()):
             continue
         found = _old_images(row)
         if found:

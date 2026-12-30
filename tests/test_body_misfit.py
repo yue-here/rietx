@@ -587,6 +587,20 @@ def test_the_released_arm_restrains_the_bonds_joining_a_site_body_to_its_image()
     assert max(abs(r.deviation) for r in rows) < 1e-9
 
 
+def test_a_site_body_stored_cells_away_is_refused_with_the_way_out():
+    """Its image is six cells from it, and a code holds four.  At the origin the message asks for, the arm is built and
+    holds the same lengths."""
+    from rietx.report.body_misfit import released_arm
+
+    structure = _perhydropyrene_body()
+    origin = structure.phases[0].rigid_bodies[0].origin
+    origin.x.value += 3
+    with pytest.raises(ValueError, match=r"rigid body 'C16H26'.*\(6, 0, 0\) cells away.*within the unit cell"):
+        released_arm(structure, "C16H26")
+    origin.x.value -= 3
+    assert max(abs(r.deviation) for r in _restrained(released_arm(structure, "C16H26"))) < 1e-9
+
+
 def test_a_disordered_site_body_restrains_nothing_to_its_other_orientation():
     """A body disordered across the centre (``disorder_group`` −1) is one
     molecule for contacts, but its inverted copy is its other orientation:

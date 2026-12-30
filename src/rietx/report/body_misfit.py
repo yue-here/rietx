@@ -274,7 +274,7 @@ def released_arm(structure: Structure, body: str, *, phase: int | None = None,
     rider_j = {index[h] for h in riders}
     _, bonds, angles, places = _template_geometry(ph, rb)
     symops = _phase_symops(ph)
-    image = {p: _image_code(symops, ph.atoms[p[0]], y) for p, y in places.items()}
+    image = {p: _image_code(symops, ph.atoms[p[0]], y, rb.name) for p, y in places.items()}
 
     def kept(*js):
         return not rider_j & set(js) and bool(free_j & set(js))
@@ -410,9 +410,10 @@ def _template_geometry(phase, body):
     return members, bonds, angles, places
 
 
-def _image_code(symops, atom, y) -> str:
+def _image_code(symops, atom, y, body: str) -> str:
     """The symmetry code of the image that puts ``atom`` at the fractional point
-    ``y``, for a restraint's ``symmetry_j``."""
+    ``y``, for a restraint's ``symmetry_j``.  Refused where a shift is past what
+    a code holds, which takes a body stored some cells from the unit cell."""
     from ..model.geometry import _symmetry_code
 
     x = np.array([atom.x.value, atom.y.value, atom.z.value])
@@ -423,8 +424,9 @@ def _image_code(symops, atom, y) -> str:
             code = _symmetry_code(symops, k, n)
             if code is None:
                 raise ValueError(
-                    f"atom {atom.label!r} is stored too many cells from the image at "
-                    f"{y} for a symmetry code; add whole cells to the body's origin")
+                    f"rigid body {body!r}: its atom {atom.label!r} is joined to an image "
+                    f"{tuple(int(v) for v in n)} cells away, too far for a symmetry code; "
+                    "add whole cells to the body's origin to bring it within the unit cell")
             return code
     raise ValueError(f"the group has no operation placing atom {atom.label!r} at {y}")
 

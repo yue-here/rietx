@@ -21,9 +21,11 @@ import pytest
 import rietx as rx
 from rietx.history.tree import RefinementTree
 from rietx.model.restraints import anti_bump_restraints
+from rietx.schemas.common import STORED_DOCUMENT
 from rietx.schemas.structure import (
     AngleRestraint,
     BondRestraint,
+    PlanarityRestraint,
     TorsionRestraint,
     restraint_images,
     structure_as_it_ran,
@@ -449,3 +451,37 @@ def test_dot_is_the_atom_as_stored_in_a_group_that_does_not_list_the_identity_fi
     for code, want in (("1_555", -x), ("2_555", x), (".", x)):
         r, t, m = place_code(code, symops, "P -1")
         assert r @ x + t + m == pytest.approx(want)
+
+
+@pytest.mark.parametrize("row, said", [
+    ({"atom_i": "Mn", "atom_j": "O1", "target": 2.1, "sigma": 0.1, "op_index_i": 2}, "op_index_i"),
+    ({"atom_i": "Mn", "atom_j": "O1", "target": 2.1, "sigma": 0.1, "op_index_k": 2}, "op_index_k"),
+    ({"atom_i": "Mn", "atom_j": "O1", "atom_k": "O2", "target_deg": 90.0, "sigma": 1.0, "op_index": 2}, "op_index"),
+    ({"path": "atoms.O1.occ", "target": 1.0, "sigma": 0.1, "op_index": 3}, "op_index"),
+])
+def test_an_old_field_of_another_kind_of_restraint_is_refused(row, said):
+    """No release wrote one, so a document that holds one is not read as though it named an image or none."""
+    doc = _old_document(0.012, 1)
+    doc["restraints"] = [row]
+    with pytest.raises(ValueError, match=f"has no field {said!r}"):
+        rx.Phase.model_validate(doc)
+
+
+@pytest.mark.parametrize("kind, target", [(PlanarityRestraint, {}), (TorsionRestraint, {"target_deg": 0.0})])
+@pytest.mark.parametrize("atoms", [{}, {"atoms": None}])
+def test_old_images_on_no_atom_list_are_refused_as_the_rest_are(kind, target, atoms):
+    with pytest.raises(ValueError, match="op_indices no longer names an image; give its CIF symmetry code as symm"):
+        kind(sigma=0.1, op_indices=[0, 1, 2, 3], **atoms, **target)
+
+
+def test_the_two_codes_of_an_unsettled_angle_are_set_one_after_the_other():
+    doc = json.loads(_phase(3.7e-5, 0.5, [AngleRestraint(
+        atom_i="O1", atom_j="Mn", atom_k="O1", target_deg=90.0, sigma=1.0)]).model_dump_json())
+    doc["restraints"][0].update(symmetry_i="2_555|3_555", symmetry_k="3_555|5_555")
+    phase = rx.Phase.model_validate(doc, context=STORED_DOCUMENT)
+    row = phase.restraints[0]
+    row.symmetry_i = "2_555"
+    with pytest.raises(ValueError, match="symmetry_k: a stored number could mean"):
+        row.symmetry_k = "3_555|5_555"
+    row.symmetry_k = "3_555"
+    assert (row.symmetry_i, row.symmetry_k) == ("2_555", "3_555")
