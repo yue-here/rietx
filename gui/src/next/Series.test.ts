@@ -568,6 +568,25 @@ describe("the Run step", () => {
   });
 });
 
+describe("a page opened on a series that has run", () => {
+  it.each([[2, "Run"], [3, "Results"]])("never says step %i (%s) has not run", async (step) => {
+    let setupLands: (s: SeriesSetup) => void = () => {};
+    series.mockImplementationOnce(() => new Promise((resolve) => { setupLands = resolve; }));
+    let recordLands: (r: unknown) => void = () => {};
+    seriesResult.mockImplementationOnce(() => new Promise((resolve) => { recordLands = resolve; }));
+    await boot(step);
+    expect(document.querySelector(".empty")).toBeNull();
+    setupLands({ ...setupOf([pattern("T0", 10), pattern("T1", 20)]), has_result: true });
+    await settle();
+    expect(text(document.querySelector(".empty"))).toBe("Reading the results…");
+    expect(view()!.sub).not.toContain("not fitted");
+    expect(button("Run series").disabled).toBe(true);     // its fits would land under the old record
+    recordLands({ result: { entries: [], diagnostics: [] }, x_label: "index" });
+    await settle();
+    expect(document.body.textContent).not.toContain("Reading the results…");
+  });
+});
+
 describe("the Results step", () => {
   const entry = (index: number, rwp: number, diagnostics: any[] = []) => ({
     index, label: `T${index}`, x: 10 * (index + 1), status: "converged",

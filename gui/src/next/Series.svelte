@@ -160,7 +160,8 @@
   let sel = $state.raw<Selection | null>(null);
   /** the selection moves with the pattern being fitted (call 9) */
   let follow = $state(false);
-  /** a run has ended and its record is being read: the run's list still holds */
+  /** a run's record is being read, at its end, when the run's list still
+   *  holds, or as the panel opens on a series that has run */
   let awaiting = $state(false);
   let fileInput: HTMLInputElement | undefined = $state();
   /** the list and the walk the last run ran over, taken when its record is
@@ -254,7 +255,7 @@
         // a watched series leaves what landed, however it ended
         const read = !!watch || run?.run?.status !== "failed";
         awaiting = read;
-        void load(read).finally(() => (awaiting = false));
+        void load(read);
       }
       wasRunning = now;
     });
@@ -280,9 +281,14 @@
       if (setup?.running) await replay();
       if (setup?.running) await readLanded();
       // while a run is in flight the record is still the run before it
-      else if (answer && setup?.has_result) await loadAnswer();
+      else if (answer && setup?.has_result) {
+        awaiting = true;
+        await loadAnswer();
+      }
     } catch (error) {
       failure = (error as Error).message;
+    } finally {
+      awaiting = false;
     }
   }
 
@@ -802,7 +808,7 @@
                 load: () => wire.then(() => loadMember(() => api.seriesPattern(index, of), !!fit)) },
       name: p.label,
       sub: subText(of === "run" ? xOf(index) : p.x, index, list.length, fit?.rwp ?? own?.rwp,
-                   busyHere, axis, of === "run" && !!failureAt(answer?.failures, index)),
+                   busyHere, axis, of === "run" && !!failureAt(answer?.failures, index), awaiting),
       canPrev: index > 0,
       canNext: index < list.length - 1,
       together: graphed.also ? rowsOf(graphed).map((k): Member => ({
@@ -880,6 +886,13 @@
 {/snippet}
 
 <!-- where the values come from, and what comes along beside them (WP-2430) -->
+<!-- Run and Results with no record to show. Before the server has said whether
+     one exists, no sentence is true, so none is drawn. -->
+{#snippet notRun()}
+  {#if setup}<p class="muted empty">{running ? "Running. The results appear when the run ends."
+    : awaiting ? "Reading the results…" : "Not run yet."}</p>{/if}
+{/snippet}
+
 {#snippet startsFrom(first: FirstFit | null)}
   {#if setup?.starts_from}
     {@const keeps = keepsText(setup.starts_from)}
@@ -1115,10 +1128,10 @@
     </div>
   {:else if step === 2}
     {#if !ran && !entries}
-      <div class="body" bind:this={body}><p class="muted empty">Not run yet.</p>
+      <div class="body" bind:this={body}>{@render notRun()}
         {#if failure}<p class="bad">{failure}</p>{/if}</div>
       {#if !watch}<div class="foot">
-        <button disabled={!editable || few} onclick={start} title="Fit every pattern in order">Run series</button>
+        <button disabled={!editable || few || awaiting} onclick={start} title="Fit every pattern in order">Run series</button>
       </div>{/if}
     {:else}
       <div class="body" bind:this={body}>
@@ -1185,10 +1198,10 @@
     {/if}
   {:else if step === 3}
     {#if !answer}
-      <div class="body" bind:this={body}><p class="muted empty">{running ? "Running. The results appear when the run ends." : "Not run yet."}</p>
+      <div class="body" bind:this={body}>{@render notRun()}
         {#if failure}<p class="bad">{failure}</p>{/if}</div>
       {#if !watch}<div class="foot">
-        <button disabled={!editable || few} onclick={start} title="Fit every pattern in order">Run series</button>
+        <button disabled={!editable || few || awaiting} onclick={start} title="Fit every pattern in order">Run series</button>
       </div>{/if}
     {:else}
       {@const a = answer}

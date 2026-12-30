@@ -122,12 +122,14 @@ export const stepped = (index: number, delta: number, n: number) =>
 
 /** The graph title's second half: the coordinate, the place, then the fit's
  *  Rwp, "fitting…", "failed" where every attempt on it raised, or "not
- *  fitted" where none was made. */
+ *  fitted" where none was made. While the record is being read none of these
+ *  is known (`unread`), so the place stands alone. */
 export function subText(x: number | null | undefined, index: number, n: number,
                         rwp: number | null | undefined, fitting: boolean, axis = "",
-                        failed = false): string {
+                        failed = false, unread = false): string {
   const at = `${x == null ? "" : `at ${coordText(x, axis)}, `}${index + 1} of ${n}`;
   if (rwp != null) return `${at}, Rwp ${(rwp * 100).toFixed(2)} %`;
+  if (unread && !fitting) return at;
   return `${at}, ${fitting ? "fitting…" : failed ? "failed" : "not fitted"}`;
 }
 
