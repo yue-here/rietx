@@ -57,9 +57,9 @@ LINES = [
 def _hand(sg, q, *, pm):
     """The hand rule of the step-0 spike, independent of the door's code:
     Rᵀd = d (or −d) and Rᵀr ∓ r ∈ L*, on gemmi's representatives."""
-    from rietx.crystallography.superspace import ModulationVector
+    from rietx.crystallography.superspace import ModulationLine
 
-    qv = ModulationVector.parse(q)
+    qv = ModulationLine.parse(q)
     g = ir._resolve(sg)
     cens = ir._centrings(g)
     keep = []
