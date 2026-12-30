@@ -818,6 +818,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2421](2421-a-misspelt-stored-word-is-named.md) | A misspelt word in a file or a command is answered with the right one | ✅ 2026-12-25 | — | — |
 | [2422](2422-a-limit-on-a-parameter-shown-and-a-missing-row-explained.md) | A limit on a parameter is shown in a guide, and a missing row says why it is missing | ✅ 2026-12-24 | — | — |
 | [2428](2428-a-cell-in-nanometres-no-longer-freezes-the-fit.md) | A cell typed in nanometres no longer freezes the fit | ✅ 2026-12-28 | — | — |
+| [2435](2435-a-restraint-names-its-image-by-the-groups-operation.md) | A restraint names its symmetry image by the group's own operation | ⬜ | P3 | — |
 
 ### <a id="unscheduled-a-long-run-is-not-one-fit"></a>A long run is not one fit
 
