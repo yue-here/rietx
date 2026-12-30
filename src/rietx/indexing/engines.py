@@ -1525,8 +1525,10 @@ def shift_from_pairs_diagnostic(shift) -> Diagnostic:
     fit = next(f for f in shift.templates if f.name == shift.best)
     size = f"{fit.coefficient:+.4f} ± {fit.stderr:.4f}°"
     # the window's own rule (``pairs.pair_allowance``): a shift smaller than
-    # this many of its standard errors is none (Mike, #1059, 2026-12-29)
-    found = abs(fit.coefficient) >= SHIFT_ALLOWANCE_K_ESD * fit.stderr
+    # this many of its standard errors is none (Mike, #1059, 2026-12-29), and so
+    # is one that prints as zero, which a calculated list's rounding gives
+    found = (abs(fit.coefficient) >= SHIFT_ALLOWANCE_K_ESD * fit.stderr
+             and round(fit.coefficient, 4) != 0.0)
     counts = p.n_clustered_by_template
     top = max(counts.values(), default=0)
     named = (" The cause is not named. Pairs agreeing under each: "

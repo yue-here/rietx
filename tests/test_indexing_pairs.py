@@ -421,6 +421,11 @@ def test_the_screen_declines_to_name_a_cause_it_cannot_separate():
     said = shift_from_pairs_diagnostic(none)
     assert said.message.startswith("No shift was found (+")
     assert "The cause" not in said.message and said.suggestion is None
+    # a calculated list's rounding: over three standard errors, and prints as zero
+    zero = screen.model_copy(update={"templates": [
+        f.model_copy(update={"coefficient": -2.8e-5, "stderr": 8.9e-6})
+        for f in screen.templates]})
+    assert shift_from_pairs_diagnostic(zero).message.startswith("No shift was found (")
 
     # a record written when the screen still named refuted templates loads
     old = screen.pairs.model_dump(mode="json") | {"refuted_templates": ["sin_2theta"]}

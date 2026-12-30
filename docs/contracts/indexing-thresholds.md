@@ -320,9 +320,9 @@ A time budget of 0 is refused where it meant no limit.
 ``IndexingResult.engine_stats`` gains counts for trials a size cap dropped, and
 ``Provenance.notes`` gains ``max_ambiguity_index``.
 
-1.16 (#1059, Mike's answers of 2026-12-29).  A system whose second svd try was stopped is
-incomplete, where ``search_complete`` said it was searched to the end.  svd tries a second
-time only where the first found nothing.
+1.16 (#1059, Mike's answers of 2026-12-29).  A system whose second svd try was stopped, or
+never started because the time was up, is incomplete, where ``search_complete`` said it was
+searched to the end.  svd tries a second time only where the first found nothing.
 The trial-and-error engine draws its base lines from the first (free cell parameters + 4)
 of the search lines, where it drew from at least eight (``BASE_POOL_MIN`` is withdrawn).
 Monoclinic and triclinic searches are unchanged.  Systems of higher symmetry have fewer

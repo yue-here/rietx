@@ -412,8 +412,8 @@ def _search_system(peaks: PeakList, system: str, basis: np.ndarray,
     # (``engines_disagree``); on the strongest-N pool both engines find it.
     #
     # Four lines beyond the cell's parameters buy two things: with an impurity
-    # among the lowest lines some base set still misses it, and a monoclinic
-    # cell's pool reaches a line that fixes β at all.  The six lowest lines of
+    # among the lowest lines some base set still misses it, and more pools
+    # reach a line that fixes every parameter at all.  The six lowest lines of
     # (8.875, 16.408, 7.137, β = 93.84°) all have h·l = 0, so a pool of six
     # finds only partial cells with the right b axis.  A floor of eight stood
     # beside this until 2026-12-29.  It acted only above monoclinic symmetry,

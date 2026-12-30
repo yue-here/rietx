@@ -3059,7 +3059,8 @@ ROWS: tuple[Row, ...] = (
     Row("INDEX_SHIFT_FROM_PAIRS", "code", tier=3, ambiguity=3, approved="2026-12-27",
         evidence=("states the shift found at PAIR_MIN_Z with its sign and standard error, the "
                   "window it opened, and each law's pair count; a shift under three of its "
-                  "standard errors, the window's own three, is stated as none found. Until "
+                  "standard errors, the window's own three, or one that prints as 0.0000 is "
+                  "stated as none found, without the pair counts. Until "
                   "2026-12-29 it printed the window as the shift, 1.1 to 1.6 times it on 11 of "
                   "22 measured lists, and called a zero shift measured on the other 11 "
                   "(Mike, #1059)"),
@@ -14570,7 +14571,8 @@ ROWS: tuple[Row, ...] = (
         evidence=("1.5 and 6 change nothing on the lists of SRM 660c, fluorite and zincite (the "
                   "search sweep of 2026-12-26 (docs/wp/2007-batch/README.md)). Mike leaves it "
                   "open until a made-up case reaches it, since no test names it (#1059, "
-                  "2026-12-27)")),
+                  "2026-12-27). INDEX_SHIFT_FROM_PAIRS also reads it, to say whether a shift "
+                  "was found (#1059, 2026-12-29)")),
     Row("rietx.schemas.indexing.SMITH_VOLUME_C1", "constant", tier=2, value=0.6,
         evidence=("Smith (1977), J. Appl. Cryst. 10, 252, eq. (2): V = 0.60 d^3/(1/N - a), "
                   "fitted to and tested on known triclinic cells in Table 1 (average "

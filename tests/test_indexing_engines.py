@@ -1491,6 +1491,24 @@ def test_the_base_pool_must_reach_a_line_with_a_cross_term():
         "the pool determines the metric")
 
 
+@pytest.mark.parametrize("system", sorted(CASES))
+def test_the_base_pool_is_four_lines_over_the_parameters(monkeypatch, system):
+    """The pool the engine draws from (#1059, 2026-12-29).  The two tests that
+    work the number out for themselves cannot see the engine's."""
+    from rietx.indexing import trial_error
+
+    pools: list[int] = []
+
+    def no_base_sets(lines, n):
+        pools.append(len(lines))
+        return iter(())
+
+    monkeypatch.setattr(trial_error, "combinations", no_base_sets)
+    peaks, _cell = synthetic_peaks(system)
+    trial_error.search_trial_error(peaks, spec=spec_for(system), probe=False)
+    assert set(pools) == {metric_basis(system).shape[0] + 4}
+
+
 @pytest.mark.xdist_group("indexing-engine-recovery")
 @pytest.mark.parametrize("system", ["cubic", "tetragonal", "hexagonal",
                                     "trigonal", "orthorhombic"])
@@ -1892,6 +1910,35 @@ def test_svd_second_try_cut_makes_the_system_incomplete(monkeypatch, token):
     (diag,) = [d for d in cut.diagnostics if d.code == "INDEX_SEARCH_INCOMPLETE"]
     assert ("outgrew a size cap" not in diag.message
             and ("within" in diag.message) is not token), diag.message
+
+
+def test_svd_second_try_the_clock_never_let_start_is_a_cut_one(monkeypatch):
+    """The clock can run out in the first try's last round, which nothing reads
+    afterwards.  The second try was then skipped and the system read
+    ``search_complete``, where a second try stopped at its first trial did not
+    (#1059).  Counted, never timed: the budget expires as the first try returns.
+    """
+    from rietx.indexing import svd
+
+    state = {"tries": 0}
+    real_search = svd._search_system
+
+    class CountedBudget(Budget):
+        def expired(self) -> bool:
+            return state["tries"] > 0
+
+    def search(*args, **kw):
+        unit = real_search(*args, **kw)
+        state["tries"] += 1
+        return unit
+
+    monkeypatch.setattr(svd, "Budget", CountedBudget)
+    monkeypatch.setattr(svd, "_search_system", search)
+    peaks, _cell = synthetic_peaks("orthorhombic")
+    cut = svd.search_svd(peaks, spec=spec_for("orthorhombic", systems=("cubic",)))
+    assert not cut.candidates and not cut.search_complete["cubic"]
+    (diag,) = [d for d in cut.diagnostics if d.code == "INDEX_SEARCH_INCOMPLETE"]
+    assert "within" in diag.message, diag.message
 
 
 def test_the_fast_dedup_groups_exactly_as_the_plain_pass(monkeypatch):

@@ -4197,7 +4197,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "cause, because a zero-point shift and a specimen displacement agree on the "
             "pairs about equally well. Reference positions, from an internal standard "
             "or a known cell, can tell them apart. The window is the size plus three of "
-            "its standard errors. A size smaller than those three is reported as no shift."
+            "its standard errors. A size smaller than those three, or one that rounds to "
+            "zero, is reported as no shift."
         ),
     ),
     "INDEX_SHIFT_MODEL_AMBIGUOUS": HelpEntry(
