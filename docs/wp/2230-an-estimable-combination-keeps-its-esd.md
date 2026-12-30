@@ -130,6 +130,9 @@ measured into the docstring.
       (#2710, § Inherited). The two readings in the issue's table agree with a single fit's.
 - [x] W and the Gaussian size and strain widths print no esd where all three trade exactly (#2715, § Inherited), on all
       eight round-robin mixtures and at a tenth and ten times the difference step.
+- [ ] Check on Linux whether `ROUNDING` in `tests/suite_alarms.py` is out of date. It leaves
+      `COVARIANCE_DIRECTION_DISCARDED` on the width triple of fluorite and zincite out of the pin, because
+      rounding used to decide it. Since #2733 it fired at all five starts tried there (Windows, 2026-12-30).
 
 ## Acceptance
 
@@ -202,6 +205,20 @@ source column still reports none. The 535 are accounted for by cause.
     direction, which is loose where the inversion kept it; `FLOOR_SEED_DEG`'s audit row still
     argues from the cpd-1a width esds, which are now absent; and a phase the noise hides, with its
     widths held, still counts as fixing W, so the old numerical test decides there.
+  - *The standards' diagnostics are re-pinned* (`tests/data/suite_alarms.json`). The slow run of the
+    merge stack found that brucite and corundum now fire `COVARIANCE_DIRECTION_DISCARDED`. The
+    warning is true, and CLAUDE.md's rule that a direction the data does not move has no esd
+    decides it. Measured on Windows at `f7c78baff2` against `fdb4a08421`:
+
+    | | brucite | corundum |
+    |---|---|---|
+    | esd of W, `gauss_size` and `gauss_strain` before, deg² | 8879 to 8881 | 99.4 |
+    | smallest eigenvalue over the largest (the cutoff is 1e-15) | 1.5e-14 | 1.5e-12 |
+    | largest change of the pattern along the direction, of its height | 6e-17 | 3e-16 |
+
+    The last row moves W and the strain up and the size down by up to 7.6e-3 deg². The size moved
+    alone by as much changes the pattern by 9 %. The code fires at the start W and at ±1 and ±3
+    times 1e-14 from it. No value, other esd, Rwp or weight fraction moves.
   - *Gotchas.* `soft_modes`, the support test and the solver's own stop read the raw Jacobian
     as before, since they steer the fit. A history step saved earlier with an esd on W reads as
     having none when its covariance is formed again.

@@ -24,6 +24,12 @@ const patchParams = vi.fn(async (_b: unknown) => ({ parameters: ROWS, n_free: 1 
 const OPEN_CHOICES = { rietveld: { available: true, reason: null as string | null, restores_from: null as string | null },
                        pawley: { available: true, reason: null as string | null } };
 let method: any = { phase: 0, method: "rietveld", choices: OPEN_CHOICES };
+/** the phase's `features` arm (WP-2378) */
+const OFF = { on: false, reason: null as string | null };
+const NONE_ON = { stephens_strain: OFF, march_dollase: OFF, spherical_harmonics_texture: OFF, primary_extinction: OFF };
+let features: any = NONE_ON;
+const feature = vi.fn(async (_p: number, _f: string, _on: boolean, _ask?: unknown): Promise<any> => ({
+  changed: true, structure: STRUCTURE, api_call: "structure.phases[0].extinction = 0.0" }));
 const setMethod = vi.fn(async (_phase: number, _m: string): Promise<any> => ({
   structure: STRUCTURE, restored_from: null, ticks: [], plan: null }));
 const checkAtoms = vi.fn(async (_a: unknown) => ({}));
@@ -69,11 +75,12 @@ vi.mock("../api", () => ({
       { path: "phases.0.atoms.Ca1", aniso: false }, { path: "phases.0.atoms.F1", aniso: true,
         ...(withAdp ? { adp_paths: ADP_ROWS.map((r) => r.path),
                         adp_patterns: [[0, 0, 1, 0, 0, 0], [2, 2, 0, 1, 0, 0]] } : {}) }],
-      symmetry: [], methods: [method], placeholders }),
+      symmetry: [], methods: [method], features: [features], placeholders }),
     setMethod: (phase: number, m: string) => setMethod(phase, m),
     symmetry: async () => ({ letters: [] }),
     patchStructure: (s: unknown, label?: string) => patchStructure(s, label),
     aniso: (p: string, on: boolean) => aniso(p, on),
+    feature: (p: number, f: string, on: boolean, ask?: unknown) => feature(p, f, on, ask),
     patchInstrument: (m: unknown, label?: string) => patchInstrument(m, label),
     instrument: async () => ({ instrument: {
       source: { kind: "xray_cw", polarization: { value: 0.5, vary: false },
@@ -112,6 +119,8 @@ beforeEach(() => {
   running = false;
   patchStructure.mockClear();
   aniso.mockClear();
+  feature.mockClear();
+  features = NONE_ON;
   patchParams.mockClear();
   checkAtoms.mockClear();
   patchInstrument.mockClear();
@@ -212,7 +221,8 @@ describe("the Parameters panel's menus", () => {
     await open();
     named("fluorapatite actions")!.click();
     flushSync();
-    expect(menuLabels()).toEqual(["Rename…", "Add atom…", "Replace from CIF…"]);
+    expect(menuLabels()).toEqual(["Rename…", "Add atom…", "Anisotropic strain", "Preferred orientation",
+                                  "Extinction", "Replace from CIF…"]);
     // a phase band and the Instrument band carry one each
     expect(document.querySelectorAll(".band button.ib").length).toBe(2);
   });
@@ -300,7 +310,8 @@ describe("the Parameters panel's menus", () => {
 
     it("reach the palette as the method the phase is not on", async () => {
       await open();
-      expect((app as any).menuRows().map((r: any) => r.label)).toEqual(["Fit by Pawley"]);
+      expect((app as any).menuRows().map((r: any) => r.label)).toEqual([
+        "Fit by Pawley", "Anisotropic strain", "Preferred orientation", "Extinction"]);
       (app as any).runMenuRow("0:method:pawley");
       await settle();
       expect(setMethod).toHaveBeenCalledWith(0, "pawley");
@@ -414,6 +425,52 @@ describe("the Parameters panel's menus", () => {
     expect(patchStructure).toHaveBeenCalledTimes(1);
     expect((patchStructure.mock.calls[0][0] as any).phases[0].name).toBe("apatite");
     expect(onmoved).toHaveBeenCalled();
+  });
+
+  it("switches a phase's corrections from its ⋯ menu (WP-2378)", async () => {
+    features = { ...NONE_ON, stephens_strain: { on: true, reason: null },
+                 primary_extinction: { on: false, reason: "No intensities." } };
+    await open();
+    named("fluorapatite actions")!.click();
+    flushSync();
+    expect(menuLabels()).toEqual(["Rename…", "Add atom…", "Anisotropic strain", "Preferred orientation",
+                                  "Extinction", "Replace from CIF…"]);
+    expect(named("Anisotropic strain")!.getAttribute("aria-checked")).toBe("true");
+    named("Anisotropic strain")!.click();
+    for (let i = 0; i < 8; i++) await tick();
+    expect(feature).toHaveBeenCalledWith(0, "stephens_strain", false, {});
+
+    // one that cannot be added says why and sends nothing
+    feature.mockClear();
+    named("fluorapatite actions")!.click();
+    flushSync();
+    named("Extinction")!.click();
+    flushSync();
+    expect(feature).not.toHaveBeenCalled();
+    expect(document.querySelector("p.bad")!.textContent).toBe("No intensities.");
+  });
+
+  it("offers the correction a filter names and no row matches", async () => {
+    await open();
+    const type = async (text: string) => {
+      const box = document.querySelector<HTMLInputElement>("#param-filter")!;
+      box.value = text;
+      box.dispatchEvent(new Event("input", { bubbles: true }));
+      await settle();
+    };
+    await type("anisotropic");
+    expect(document.querySelector("p.pad")!.textContent).toContain("Nothing matches");
+    named("Add anisotropic strain")!.click();
+    for (let i = 0; i < 8; i++) await tick();
+    expect(feature).toHaveBeenCalledWith(0, "stephens_strain", true, {});
+    await type("march-dollase");
+    named("Add March–Dollase…")!.click();
+    flushSync();
+    const form = document.querySelector<HTMLFormElement>("form.ask")!;
+    expect([...form.querySelectorAll("input")].map((i) => i.value)).toEqual(["0", "0", "1"]);
+    form.requestSubmit();
+    for (let i = 0; i < 8; i++) await tick();
+    expect(feature).toHaveBeenLastCalledWith(0, "march_dollase", true, { axis: [0, 0, 1] });
   });
 
   it("opens an atom's menu on right-click, with its ADP state ticked", async () => {
