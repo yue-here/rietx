@@ -1,6 +1,6 @@
 # WP-1990 — the correlation matrix reaches the result
 
-Milestone: unscheduled · Status: 🔄 2026-12-28 — the matrix is on the result and can be written to a file (PR #1475, merged 2026-12-28), and a history step gives its fit's esds, findings and files (PRs #2590 and #2615); a Pawley fit's matrix gives no ρ where the data determine none, zincite's width columns excepted (PR #2680). The strain-surface band and zincite's width columns are left
+Milestone: unscheduled · Status: 🔄 2026-12-30 — claimed by @yue-here (#1075's two answers); the matrix is on the result and can be written to a file (PR #1475, merged 2026-12-28), and a history step gives its fit's esds, findings and files (PRs #2590 and #2615); a Pawley fit's matrix gives no ρ where the data determine none, zincite's width columns excepted (PR #2680). The strain-surface band and zincite's width columns are left
 Track: Render what the fit already knows
 Depends on: 1318 soft (the strain-surface band only, issue #1624)
 Priority: P3 2026-12-28 — the matrix has landed and gives no ρ where nothing measured it, bar one lab standard's three width parameters; that and a band on one figure are left
