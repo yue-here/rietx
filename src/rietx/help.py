@@ -5969,7 +5969,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "is not restrained. A contact already inside its minimum when the run "
             "started, such as a bond you left out of the list, is not reported. Either rebuild the list with "
             "`anti_bump_restraints` from these coordinates, or with a wider margin, and refit; or, if "
-            "the contact is real (a hydrogen bond, say), lower that species pair's minimum distance."
+            "the contact is real (a hydrogen bond, say), lower that species pair's minimum distance. "
+            "If the same result has `SITE_MULTIPLICITY_KEPT`, settle the site it names before you "
+            "rebuild, or the new rows can hold other contacts."
         ),
     ),
     "RIGID_BODY_UNSUPPORTED": HelpEntry(
