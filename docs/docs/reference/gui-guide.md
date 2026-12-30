@@ -191,16 +191,15 @@ picture as `Pattern plot (PNG)…`.
 
 ## The Peaks graph
 
-The `Peaks` graph frames single reflections, one window each, at the last fit's
-scale. The pattern is cut into equal ranges of 2θ, and each range offers its
-strongest reflection, ranked by the last fit's height above its background. A
-strip across the top draws the whole pattern with each window's range shaded.
-As many windows as the graph has room for are drawn. Each window's title gives
-its 2θ, its hkl and its phase, and `‹` and `›` step it to the next reflection
-down or up in 2θ.
+The `Peaks` graph frames six peaks of the last fit. `Show` chooses them, and
+the line beside it says how. `Peaks across the pattern` takes the strongest in
+each sixth of the pattern, with at least one for each phase. `Worst fitted
+peaks` takes the windows that add most to χ². `Strongest peaks` takes the
+tallest. A strip shades each window's range on the whole pattern. Each window's
+title gives its 2θ, hkl and phase, and `‹` and `›` step it to the next peak.
 
 Each window draws the observed points, the last fit and a residual strip below
-with a ±3 esd band. `Show` switches between `Data and model` and
+with a ±3 esd band. The title line switches `Data and model` to
 `Peak shape alone`, the model over its background without the data. While the
 Interactive tab has values waiting, the preview is drawn over the last fit. The
 y range stays the last fit's, so a peak the preview grows runs off the top of
