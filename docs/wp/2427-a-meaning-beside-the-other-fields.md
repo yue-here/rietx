@@ -1,6 +1,6 @@
 # WP-2427 — A meaning beside each field of the other models
 
-Milestone: unscheduled · Status: 🔄 2026-12-30 — claimed by @yue-here; four slices are written, 823 fields of 110 models, and 534 are left
+Milestone: unscheduled · Status: 🔄 2026-12-30 — claimed by @yue-here; five slices are written, 961 fields of 124 models, and 396 are left
 Track: The repo's own process
 Depends on: 2027 (where the text lives, how the page shows it, the gate)
 Priority: P3 2026-12-28 — as WP-2027: a reader can still find most of these in the class's prose
@@ -14,17 +14,16 @@ gate in `tests/test_reference_pages.py` then takes no exceptions, as WP-2026 lef
 
 - WP-2027 settled the rules and wrote the everyday pages. Read `CONTRIBUTING.md` § An Attributes section under
   each model first. The text is a numpy `Attributes` section in the class docstring.
-- **What is left**, counted 2026-12-30 after the fourth slice: 534 fields of 44 models. By the module that holds them:
+- **What is left**, counted 2026-12-30 after the fifth slice: 396 fields of 30 models. By the module that holds them:
 
   | Module | Models | Fields |
   |---|---|---|
-  | `schemas/indexing.py` | 20 | 263 |
+  | `schemas/indexing.py` | 11 | 164 |
   | `strategy/magnetic.py` | 4 | 76 |
-  | `schemas/results.py`: `PatternResult` 24, `MicrostructureTerm` 8, `PhaseMicrostructure` 7 | 3 | 39 |
+  | `schemas/results.py`: `PatternResult` | 1 | 24 |
   | `schemas/sequential.py`: `DirectionGap`, and two magnetic models | 3 | 30 |
   | `DistortionBlockTest` and `DistortionBlockTests` in `report/schemas.py` | 2 | 30 |
   | `schemas/instrument.py`: the three time-of-flight models | 3 | 24 |
-  | `solve/fourier.py` | 3 | 24 |
   | `crystallography/representation/distortion.py` | 3 | 23 |
   | `schemas/history.py`: `RefinementState` | 1 | 13 |
   | `DistortionCandidate` in `crystallography/magnetic/isotropy.py` | 1 | 7 |
@@ -40,9 +39,9 @@ gate in `tests/test_reference_pages.py` then takes no exceptions, as WP-2026 lef
 - **Inherited fields.** A subclass's page shows its base's entry, unless the subclass writes its own. So
   `rx.Trajectory`'s section also serves `rx.MagneticTrajectory` and `rx.QPATrajectory`.
 - **Fields `rietx.help` owns** are linked and never restated. `FIELD_PATHS` and `FIELD_ARMS` in
-  `docs/reference_pages.py` hold the links. `rx.TOFSource` and the indexing controls (`SEARCH_FIELD_HELP`) need a row.
+  `docs/reference_pages.py` hold the links. `rx.TOFSource` needs a row.
 - **The mistake to expect.** Review found six of WP-2027's entries that gave only some of the reasons for an empty
-  value, one of the first slice's, five of the third's and three of the fourth's. Read every early return of the function that fills the model before writing what
+  value, one of the first slice's, five of the third's, three of the fourth's and two of the fifth's. Read every early return of the function that fills the model before writing what
   `None` means. Give each unit where one entry covers several values: that slice gave a squared width in degrees.
 - **A file with no open PR is rare**, and on 2026-12-28 only distortion and magnetic models had one. So choose by class: read which
   classes each open PR's hunks fall in, take the others, then run `git merge-tree` against every PR's head.
@@ -62,11 +61,13 @@ gate in `tests/test_reference_pages.py` then takes no exceptions, as WP-2026 lef
   fractions and the geometry table
 - [x] The third slice, 210 fields of 36 models: the fit range, the degeneracy, restraint, absorption and texture records
   of `schemas/results.py`, and the restraints, the rigid body and the extracted intensities of `schemas/structure.py`
-- [ ] `PatternResult` once #2549 has merged, `MicrostructureTerm` and `PhaseMicrostructure` once #2556 has (#2633 and #2733 are in)
+- [ ] `PatternResult`, once #2549 has merged
 - [x] The fourth slice, 177 fields of 26 models: the distortion and moment-angle records, `ReflectionState`, the magnetic
   symmetry and distortion modes of `schemas/structure.py`, `schemas/instrument.py` without time of flight, and the small modules
 - [ ] `DirectionGap` and `RefinementState`, once #2486 and #2549 have merged
-- [ ] `schemas/indexing.py`: 20 models, 263 fields
+- [x] The fifth slice, 138 fields of 14 models: the peak list, the candidate cells, the search settings, the size and
+  strain readings and the density maps
+- [ ] The rest of `schemas/indexing.py`: 11 models, 164 fields. #2735, #2667 and #1472 edit five of them
 - [ ] Magnetic, distortion and time of flight, with Mike (mustachefeeling), who has open PRs in those files
 - [ ] Move the 32 `Field(description=...)` strings that are left (`PlanSpec`'s six have moved)
 - [ ] Delete `docs/undescribed_fields.py` and its half of the gate
@@ -85,6 +86,54 @@ gate in `tests/test_reference_pages.py` then takes no exceptions, as WP-2026 lef
 - numpydoc, *Style guide* § Attributes, numpydoc.readthedocs.io/en/latest/format.html.
 
 ## Handover log
+
+### 2026-12-30 (6th session) — the fifth slice
+
+The API pages now say what 138 more fields mean. They are what a reader meets when they pick peaks and index an unknown
+cell, set up that search, read a domain size or a strain, or look at a density map. Four entries of the manual and the
+source said something the code does not do, and they are corrected. No field was found holding a wrong value. No code
+path of the package changed. 396 fields of 30 models are still without a meaning.
+
+*Done.*
+- `schemas/indexing.py`: `ObservedPeak`, `PeakList`, `FigureOfMerit`, `AmbiguityPartner`, `BravaisOpinion`, `CellCandidate`,
+  `CaveatEvidence` and `IndexingControls.search`.
+- `SearchSpecSpec` and the other five fields of `IndexingControls` link to the search settings, which `help.py` already
+  described. `FIELD_ARMS` gains a row, and `owned_fields` an arm. The 20 `Field(description=...)` strings stay for now,
+  since #2667 edits them.
+- `schemas/results.py`: `MicrostructureTerm` and `PhaseMicrostructure`. #2556 edits one bullet of the first's prose, and
+  that bullet is untouched.
+- `solve/fourier.py`: `MapPeak`, `FourierMap` and `FourierMaps`.
+- What moved into a section left the prose and the comments above it. The baseline went from 534 to 396.
+
+*Left out*, because an open PR edits the class: `PatternResult`, `RefinementState`, `DirectionGap`, `PawleyValidation`,
+`ExtinctionScreen`, `SupercellCheck`, `CandidateEvidence` and `IndexingEvidence`. #2735 changes which caveats count against
+a cell, so no entry here lists them. `git merge-tree` against the heads of the 30 open PRs gives the same conflicts with
+this branch as with `main`.
+
+*Text corrected on the way.*
+- `FigureOfMerit.mean_discrepancy` was called the mean of the matched lines. It uses every line and no window. It is
+  also -1 for the three coverage fractions, which never compute it.
+- `FigureOfMerit.k_sigma` was called the window each figure was computed at. Only the coverage fractions use it. The manual
+  also said `predicted_seen_fraction` matches in the search's window. It matches at the peak width.
+- `AmbiguityPartner.discriminating_reflections` was said to hold either cell's indices, lowest angle first. It holds the
+  partner's, nearest the measured range first.
+- The manual gave every phase four size and strain rows. A phase with a `microstrain` has three. On a time-of-flight bank
+  the size coefficients are in Å⁻¹ and Å⁻².
+
+*Review.* `/code-review high --fix` found two faults, and both were corrected. The `k_sigma` entry left out that the two
+indexed fractions widen the esd by the shift allowance first, which is about 11 times on the round-robin corundum. The
+longer rows had also taken the manual's indexing page over its cap of 50 000 characters.
+**That page is now close to its cap**, so the next text added there needs a cut or a split.
+
+*Measured.* On Windows 11, a Python 3.12 venv with `[dev]`: the fast suite gave 29500 passed, 666 skipped, 30 xfailed and 1 failed, on the tree before the review's fixes. The failure was the page over its cap. With the fixes and current `main` merged in, 1940 passed and 1 skipped over the manual, page, help, schema, skill, indexing, density map and microstructure tests. The manual builds with no warning, and Vale gives no
+error. `tests.reader_output` is within its budget. No test was added.
+
+*Skipped, with the reason.* The full suite: with the docstrings taken out, every file changed under `src/` parses to the same
+tree as `main`'s, so no measured number can move. The generality judge: no row of the audit table and no heuristic changed.
+
+*Next.* The rest of `schemas/indexing.py` in one session: `DataQualityReport`, `ShiftScreen`, `ShiftTemplateFit`,
+`ReflectionPairScreen`, `ExtinctionCandidate` and `ExtinctionPrior`, 81 fields, had no open PR on this day. The other five wait
+for #2735, #2667 and #1472. Then the 20 strings. The magnetic, distortion and time-of-flight models follow Mike's PRs. PR #2757.
 
 ### 2026-12-30 (5th session) — the fourth slice
 
