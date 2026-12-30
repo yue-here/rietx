@@ -82,6 +82,7 @@ from .crystallography.twins import (
     carry_state_constraints,
     constraints_followed_message,
     coordinate_snapshot,
+    drop_restraints_on,
     entry_moves,
     follow_the_cell,
     keep_body_sites,
@@ -96,6 +97,7 @@ from .crystallography.twins import (
     restate_landed_tensors,
     restraint_images_moved,
     restraint_images_moved_message,
+    restraint_paths,
     restraints_dropped_message,
     same_body,
     same_body_atoms,
@@ -4178,6 +4180,23 @@ def _landed_diagnostics(landed) -> list[Diagnostic]:
     return out
 
 
+def _declared_anew(old: Structure, new: Structure, moves: NumberingMoves) -> tuple[str, ...]:
+    """The path prefixes of the March-Dollase blocks an edit gives another axis: r
+    about it is another quantity under the same name.  A harmonic coefficient is
+    named by its degree and term, so another order leaves it the one it was."""
+    out = []
+    for i, was in enumerate(old.phases):
+        at = moves.renumber(f"phases.{i}")
+        n = None if at is None else int(at.split(".")[1])
+        if n is None or n >= len(new.phases):
+            continue
+        now = new.phases[n]
+        a, b = was.preferred_orientation, now.preferred_orientation
+        if a is not None and b is not None and a.axis != b.axis:
+            out.append(f"{at}.preferred_orientation.")
+    return tuple(out)
+
+
 class Refinement:
     """Refine ``structure`` + ``instrument`` against a powder pattern.
 
@@ -5569,19 +5588,27 @@ class Refinement:
         space group counts that site afresh, and a tensor the fit left there is
         then made the position's own, with a warning (WP-2418).
 
-        **Holds and ties follow a list entry the same way.**  A manual
+        **Ties and restraints follow a list entry the same way.**  A manual
         background's height is named by its point's place in 2θ order
         (``instrument.background.h3``), and an extra component, a peak
-        equation and an emission line by their place in their lists, so adding
-        or removing one renumbers those after it.  Each hold, tie and free path
+        equation, an emission line, a rigid body and a distortion mode by their
+        place in their lists, so adding
+        or removing one renumbers those after it.  Each tie, restraint and free path
         is read into the new numbering, a point told by its 2θ, a peak equation
-        by its target, line 0 by its role as the primary, and a component or
-        another line by its content
+        by its target, a body by its name, line 0 by its role as the primary,
+        and a component or another line by its content
         (:func:`~.crystallography.twins.entry_moves`, WP-2382).  One on an
-        entry the edit removed, whose number another entry now has, is dropped,
+        entry the edit removed is dropped,
         and a warning names it.  An edit that both removes or changes an entry
-        and adds another cannot say which went, so a hold or tie on such an
-        entry refuses it: make one change per edit.
+        and adds another cannot say which went, so a tie or restraint on such an
+        entry refuses it: make one change per edit.  So does one that removes one of
+        several components holding the same values, since nothing says which: give
+        each its own ``label`` in an edit before it.
+
+        **A parameter the edit removes takes everything said about it along.**
+        A tie or a restraint on it is dropped, and a warning names it.  What a
+        run left free is dropped too, so a correction switched off and on again
+        comes back left to the plan.
         """
         self._before_write()
         # a certified standard's size follows the wavelength, so an edit of the
@@ -5589,7 +5616,6 @@ class Refinement:
         candidate = with_own_width(
             self.structure if structure is None else structure,
             (self.instrument if instrument is None else instrument).source)
-        resized = structure is None and candidate is not self.structure
         # every edit writes a node holding the structure, so one that leaves a
         # stored bare ion in place is a new write of it (an instrument-only
         # edit included)
@@ -5621,13 +5647,14 @@ class Refinement:
             # validator (WP-2121).  The two refusals say different things: the
             # first that the edit does not say which atom a restraint is on,
             # the second that a record names an atom the structure lacks.
+            entries = self._entry_moves(candidate, instrument)
             try:
                 unplaced = unplaced_atoms(self.structure, candidate)
                 for path, spec in self._ties.items():
                     refuse_unplaced(unplaced, [path, *spec.sources],
                                     f"the tie {path} = {spec.describe()}")
                 candidate, restraints_dropped, followed = carry_restraints(
-                    self.structure, candidate)
+                    self.structure, candidate, entries)
             except ValueError as exc:
                 raise ValueError(
                     f"the edit is refused rather than recorded: {exc}") from None
@@ -5645,6 +5672,16 @@ class Refinement:
                 raise ValueError(
                     f"the edit is refused rather than recorded: "
                     f"{restraint_images_moved_message(moved)}")
+        else:
+            # the restraints live on the structure, so an instrument's edit
+            # alone can renumber what they name too
+            entries = self._entry_moves(candidate, instrument)
+            try:
+                candidate, restraints_dropped, followed = carry_restraints(
+                    self.structure, candidate, entries)
+            except ValueError as exc:
+                raise ValueError(
+                    f"the edit is refused rather than recorded: {exc}") from None
         # No magnetic-group judgement here: ``edit`` receives refined state
         # plus one change (the GUI's funnel for every model edit), which is the
         # case :func:`_refined_state` exists for (issue #597).
@@ -5656,12 +5693,9 @@ class Refinement:
                 f"this model has no parameter table, so the edit is refused "
                 f"rather than recorded: {exc}") from None
         moves = numbering_moves(self.structure, candidate)
-        # the lists whose entries carry no label (WP-2382), in the new phase
-        # numbering; a constraint on an entry they cannot tell is refused here
-        entries = entry_moves(self.structure, candidate, self.instrument,
-                              self.instrument if instrument is None else instrument)
+        # a tie on an entry of an unlabelled list that nothing tells (WP-2382)
         if entries.unsure:
-            self._refuse_unsure_entries(entries.unsure, moves)
+            self._refuse_unsure_entries(entries, moves)
         self._refuse_ties_on_no_atom(candidate, "the edit is refused rather than recorded: ",
                                      moves=moves)
         origin_before = self._origin_held_now(moves, candidate)
@@ -5670,6 +5704,7 @@ class Refinement:
         registers = {k: type(self.__dict__[k])(self.__dict__[k]) for k in
                      ("_ties", "_free_paths", "_held")
                      if k in self.__dict__}
+        rows = self._rows_named(candidate)
         # Reconcile the user constraints with the model being accepted, here
         # rather than at the next table build: this is the recorded verb, so the
         # register it leaves is the one the node carries, and a tie that stopped
@@ -5678,6 +5713,9 @@ class Refinement:
         # dropped is said only once the edit is accepted, since a refused edit
         # drops nothing (WP-2029's refusal below).
         with warnings.catch_warnings(record=True) as said:
+            if rows is not None:
+                self._free_paths = [p for p in self._free_paths
+                                    if p in rows or is_variable_path(p)]
             self._carry_twin_moves(moves, merged, ties_followed)
             # the lists whose entries carry no label follow their entries the
             # same way, in the new phase numbering the carry above left
@@ -5685,11 +5723,18 @@ class Refinement:
                 self._renumber_registers(
                     lambda p: renumber_entry(p, entries),
                     "a list entry (a manual background point, an extra "
-                    "component, a peak equation or an emission line)",
+                    "component, a peak equation, an emission line, a rigid body "
+                    "or a distortion mode)",
                     stacklevel=3, followed=ties_followed)
             self._declare_variables(table)
             applied = self._apply_ties(table)
             self._ties = {p: s for p, s in self._ties.items() if p in applied}
+            # What a run left free is that parameter's: one the edit removes or
+            # declares anew takes it along, so a correction switched off and on
+            # again comes back left to the plan, as a new model's rows do.
+            anew = _declared_anew(self.structure, candidate, moves)
+            self._free_paths = [p for p in self._free_paths
+                                if p in table._paths and not p.startswith(anew)]
             # A fix needs no reconciling: it is the parameter's own refine
             # setting, so it moves with its atom or entry and leaves with
             # it (WP-2341).
@@ -5701,6 +5746,12 @@ class Refinement:
             self.__dict__.update(registers)
             raise ValueError(
                 f"the edit is refused rather than recorded: {exc}") from None
+        if rows is not None:
+            now = {q for p in rows
+                   if (q := moves.renumber(p)) and (q := renumber_entry(q, entries))}
+            candidate, went = drop_restraints_on(
+                candidate, lambda p: p in now and p not in table._paths)
+            restraints_dropped += went
         if restraints_dropped:
             warnings.warn(restraints_dropped_message(restraints_dropped), UserWarning,
                           stacklevel=2)
@@ -5716,7 +5767,7 @@ class Refinement:
                                    source=w.source)
         self._release_origin_fixed(table, origin_before)
         self._carry_split(candidate)
-        if structure is not None or resized:
+        if candidate is not self.structure:
             self.structure = candidate.model_copy(deep=True)
             for phase in self.structure.phases:
                 phase._atoms_renamed = None
@@ -5796,31 +5847,53 @@ class Refinement:
                     f"removal made on a copy and handed to edit(structure=...) takes "
                     f"the ties along")
 
-    def _refuse_unsure_entries(self, unsure: set[str], moves) -> None:
+    def _entry_moves(self, structure: Structure, instrument: Instrument | None):
+        """:func:`~.crystallography.twins.entry_moves` of the edit to these models."""
+        return entry_moves(self.structure, structure, self.instrument,
+                           self.instrument if instrument is None else instrument)
+
+    def _rows_named(self, candidate: Structure) -> set[str] | None:
+        """The rows the working models have, where an edit needs to tell a row it
+        removes: something was left free, or ``candidate`` restrains a parameter.
+
+        ``None`` where neither holds, so no other edit pays a table build, and
+        where the working models have no table, which an edit may be repairing.
+        """
+        if not (self._free_paths or any(
+                restraint_paths(r) for holder in (candidate, *candidate.phases)
+                for r in holder.restraints)):
+            return None
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", UserWarning)
+                return set(ParameterTable(self.structure, self.instrument)._paths)
+        except ValueError:
+            return None
+
+    def _refuse_unsure_entries(self, entries, moves) -> None:
         """Refuse an edit that leaves a tied list entry unidentifiable.
 
-        ``unsure`` is :class:`~.crystallography.twins.EntryMoves`' set: entries
-        with no partner in a list that also gained one, so each was removed or
-        changed into a new entry, and nothing says which.  Dropping a tie on
+        ``entries`` is :func:`~.crystallography.twins.entry_moves`', whose
+        ``unsure`` holds the entries the edit does not say the fate of: one
+        with no partner in a list that also gained one, or one of several alike
+        that the edit left fewer of.  Dropping a tie on
         one would drop a constraint its caller declared, if the entry is still
         there, and carrying it would guess.  So the edit is refused and names
         the fix, as one that changes a restraint while moving its path is
-        (WP-2121).  A fix is not asked about: it is the entry's own refine
+        (WP-2121), and as a restraint on such an entry is
+        (:func:`~.crystallography.twins.carry_restraints`).  A fix is not asked
+        about: it is the entry's own refine
         setting, carried in the model the edit supplies (WP-2341).
         """
         renumber = (moves.renumber if isinstance(moves, NumberingMoves) and moves.atoms
                     else (lambda p: p))
-        named = sorted({p for p in [*self._ties,
-                                    *(q for s in self._ties.values() for q, _ in s.terms)]
-                        if (q := renumber(p)) is not None
-                        and any(q == k or q.startswith(k + ".") for k in unsure)})
-        if named:
+        try:
+            entries.refuse([q for p in (*self._ties,
+                                        *(q for s in self._ties.values() for q, _ in s.terms))
+                            if (q := renumber(p)) is not None], "untie those paths")
+        except ValueError as exc:
             raise ValueError(
-                f"the edit is refused rather than recorded: it removes or changes "
-                f"a list entry and adds another in one go, so it cannot say "
-                f"whether {', '.join(named)} still names the entry it was "
-                f"declared on.  Make one change per edit, or untie those paths "
-                f"first")
+                f"the edit is refused rather than recorded: {exc}") from None
 
     def _origin_held_now(self, moves, candidate: Structure) -> list[str]:
         """The paths the working table holds to fix a floating origin, on the

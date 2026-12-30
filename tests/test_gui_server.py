@@ -1839,6 +1839,38 @@ def test_the_aniso_toggle_seeds_and_unseeds_through_the_metric(blank, tmp_path,
                        {"path": "phases.0.atoms.X9"})[0] == 404
 
 
+def test_the_aniso_toggle_replaces_a_ticked_biso_and_comes_back_unticked(
+        blank, tmp_path, pattern_file):
+    """On over a ticked Biso was refused in pydantic's words, since an atom refines one
+    or the other.  Off and on after a run that freed the tensor brought its rows back
+    ticked."""
+    session, client = blank
+    _open(session, tmp_path / "aniso.rex", pattern_file)
+    atom = "phases.0.atoms.La"
+    assert client.patch("/api/params", {"vary": {f"{atom}.biso": True}})[0] == 200
+
+    def rows():
+        return {r["path"].removeprefix(atom): r["vary"]
+                for r in client.get("/api/params")[1]["parameters"]
+                if r["path"].startswith((atom + ".biso", atom + ".adp"))}
+
+    def switch(on):
+        status, payload = client.post("/api/structure/aniso", {"path": atom, "on": on})
+        assert status == 200, payload
+
+    assert rows() == {".biso": True}
+    switch(True)
+    assert rows() == {".biso": False, ".adp.0": False}
+    client.post("/api/run", {"kind": "stage", "stage": {
+        "name": "u", "turn_on": [atom + ".adp.*"], "max_iter": 2}})
+    session._worker.join(60)
+    assert rows()[".adp.0"] is True
+    switch(False)
+    assert rows() == {".biso": False}
+    switch(True)
+    assert rows() == {".biso": False, ".adp.0": False}
+
+
 FEATURES = [("stephens_strain", {}, "microstrain", ".microstrain."),
             ("march_dollase", {"axis": [0, 0, 1]}, "preferred_orientation",
              ".preferred_orientation.r"),
@@ -6140,7 +6172,7 @@ def test_a_series_refused_for_a_tick_offers_only_what_a_series_has(series):
         status, reply = client.post("/api/run", {"kind": kind})
         assert status == 400 and reply["error"]["code"] == "PLAN_LEAVES_TICKED", reply
         said = reply["error"]["message"]
-        assert "Add it to a stage, or untick it." in said and "Together" not in said
+        assert "Add it to a stage, or untick it: phases.0.atoms.La.occ." in said and "Together" not in said
 
 
 def test_a_series_run_holds_the_same_409_as_every_other(series, monkeypatch):

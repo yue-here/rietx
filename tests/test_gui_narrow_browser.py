@@ -210,6 +210,37 @@ def test_the_settings_dialog_fits_the_narrowest_window(browser, cell_only):  # n
     page.close()
 
 
+def test_the_narrowest_window_never_scrolls_sideways_at_reading(browser, cell_only):  # noqa: F811
+    """Its floor was the graph strip's, 398 px at Reading, though a window that
+    narrow has the graph tabs in the rail."""
+    page = _open(browser, cell_only, 382)
+    page.get_by_role("button", name="Settings").click()
+    dialog = page.get_by_role("dialog", name="Settings")
+    dialog.get_by_role("radio", name="Reading", exact=True).click()
+    page.wait_for_function("() => document.documentElement.dataset.density === 'reading'")
+    try:
+        _frames(page)
+        assert dialog.evaluate(OUTSIDE) == {"out": [], "cut": []}
+        page.keyboard.press("Escape")
+        sideways = """() => [document.documentElement.scrollWidth - innerWidth,
+          ...[...document.querySelectorAll('.topbar button, .actions button, .ghead button, .statusbar button')]
+            .filter(e => e.checkVisibility({visibilityProperty: true}))
+            .filter(e => e.getBoundingClientRect().right > innerWidth + 0.5)
+            .map(e => e.getAttribute('aria-label') || e.textContent.trim())]"""
+        wrong = {}
+        for name in ("Pattern", "Peaks", "Background", "Structure", "Interactive", "Plan", "Text", "History", "Parameters"):
+            _tab(page, name)
+            if (got := page.evaluate(sideways)) != [0]:
+                wrong[name] = got
+        assert not wrong, wrong
+        assert not page.errors, page.errors
+    finally:
+        page.get_by_role("button", name="Settings").click()
+        dialog.get_by_role("radio", name="Default", exact=True).click()
+        page.wait_for_function("() => document.documentElement.dataset.density === 'default'")
+        page.close()
+
+
 #: Each stage name's ink against the room in its box.
 NAMES = """els => els.map(e => { const c = getComputedStyle(e), s = document.createElement('span');
   s.textContent = e.value; s.style.cssText = 'position:absolute;visibility:hidden;white-space:pre';
