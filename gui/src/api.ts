@@ -363,6 +363,11 @@ export const api = {
    *  wrong. */
   aniso: (path: string, on: boolean) =>
     call("POST", "/api/structure/aniso", { path, on }),
+  /** Switch one of a phase's corrections on or off (WP-2378). The server seeds
+   *  the block; `axis` is March-Dollase's h k l and `order` the harmonics'. */
+  feature: (phase: number, feature: string, on: boolean,
+            ask: { axis?: number[]; order?: number } = {}) =>
+    call("POST", "/api/structure/feature", { phase, feature, on, ...ask }),
   /** Fit one phase by Rietveld or by Pawley (WP-2393).  The answer names what
    *  came back with it: `restored_from` the step an Adopt's structure was taken
    *  from, `ticks` the refine ticks, `plan` the stored preset. */
