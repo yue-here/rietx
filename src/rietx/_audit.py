@@ -155,6 +155,7 @@ _PACKAGE = pathlib.Path(__file__).resolve().parent
 #: row still says the case for its value.  It only shrinks.
 AWAITING_APPROVAL: dict[str, str] = {
     "rietx.schemas.interval.PARAMETER_INTERVAL_SETTLE_RUNS": "Mike",
+    "rietx.sequential.SequentialRefinement.fit:moment_intervals": "Mike",
 }
 
 #: :data:`TABLES`' group of choices that still owe a row.  It only shrinks.
@@ -3606,11 +3607,15 @@ ROWS: tuple[Row, ...] = (
                  "classes in play, and the range in place of a count of assignments."),
         approved="2026-12-23"),
     Row("MOMENT_PAIR_DEGENERATE", "code",
-        evidence=("reads the five largest correlations, and the live covariance for a pair of which "
-                  "a modulus has no esd (#1075), so pairs with esds at ranks 12 and 14 over 0.95 are missed "
-                  "(measured by Mike's session, #1059, 2026-12-26). To read the whole matrix after PR "
-                  "#1475. The message must then check its sum first: for those pairs it would claim 2.35 "
-                  "+/- 73 mu_B as measured")),
+        evidence=("the fit report and a series read the five largest correlations, and the live "
+                  "covariance for a pair of which a modulus has no esd (#1075), so pairs with esds "
+                  "at ranks 12 and 14 over 0.95 are missed (measured by Mike's session, #1059, "
+                  "2026-12-26); solve_magnetic reads every pair of its phase. Over 189 moment fits "
+                  "the covariance kept all 22 pairs known before and gained 3, one of them above "
+                  "the ordering temperature with an esd thousands of times its sum (Mike's side, "
+                  "#1075, 2026-12-29): no check of the sum against its esd exists. Reading the "
+                  "whole matrix, open since PR #1475 merged, needs that check first: for those "
+                  "pairs it would claim 2.35 +/- 73 mu_B as measured")),
     Row("MOMENT_UNSUPPORTED", "code", tier=3, ambiguity=2, response="warning",
         responds=("quote no value ± esd for the named moduli; read each moment as "
                   "unsupported. As a limit, quote Refinement.profile_interval's upper end "
@@ -11747,8 +11752,9 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.optimize.identifiability.TOP_CORRELATIONS_K", "constant", value=5,
         evidence=("the length of a printed list, and today also the reach of MOMENT_PAIR_DEGENERATE "
                   "over pairs whose moduli have esds. Mike "
-                  "agrees that the message reads the whole matrix once PR #1475 puts it on the result "
-                  "(#1059, 2026-12-26)")),
+                  "agrees that the message should read the whole matrix (#1059, 2026-12-26), which "
+                  "PR #1475 put on the result; that is not built. solve_magnetic does not read "
+                  "this list")),
     Row("rietx.optimize.interior._MAX_ITERATIONS", "constant", tier="invariant", value=60,
         evidence=("answer-invariant while unreached: solve_box returns only a point that passes "
                   "the box's gradient test at bccg._PCG_TOL. At the cap lm._solve_large_box takes "
@@ -16674,18 +16680,24 @@ ROWS: tuple[Row, ...] = (
                   "threshold: the batch's option (ii), settled by Claude 2026-10-26 "
                   "(2003-batch/batch.md, C4); pairs rather than rows, decided by the "
                   "maintainer 2026-11-29 (issue #1590)")),
-    Row("rietx.sequential.SequentialRefinement.fit:moment_intervals", "default", tier=1,
+    Row("rietx.sequential.SequentialRefinement.fit:moment_intervals", "default", tier=3,
         ambiguity=1, value=True,
-        evidence=("physics: a modulus's esd is read with the stationary angle columns out, so it "
-                  "holds only with the angles on the direction, and the profile interval (Hamilton "
-                  "1965; Venzon & Moolgavkar 1988) does not assume it. On is what every kept "
-                  "pattern got before the argument existed (Mike on #1075, 2026-11-04 and "
-                  "2026-12-10); on eight simulated two-site patterns value +- 1.96 esd held the "
-                  "true moment on 4 and the interval on 8 (#1075, 2026-12-27). It moves no value, "
-                  "esd or verdict either way: tests/test_stationary_moment_angle.py::"
+        evidence=("a modulus's esd is read with the stationary angle columns out, so it holds only "
+                  "with the angles on the direction, and the profile interval (Hamilton 1965; "
+                  "Venzon & Moolgavkar 1988) does not assume it. On eight simulated two-site "
+                  "patterns value +- 1.96 esd held the true moment on 4 and the interval on 8, "
+                  "the misses all high by 2.0-3.8 esd. Cost: four such patterns took 4.1 s to fit "
+                  "and 35.9 s more for the intervals (#1075, 2026-12-27, macOS). It moves no "
+                  "value, esd or verdict either way: tests/test_stationary_moment_angle.py::"
                   "test_a_series_without_its_intervals_moves_no_number and the shared-position "
-                  "series in tests/test_magnetic_cosited_support.py. Dissent: none on the interval; "
-                  "False is for the caller who is still trying out a plan")),
+                  "series in tests/test_magnetic_cosited_support.py, both slow"),
+        grounds=("On is what every kept pattern got before the argument existed, by Mike's rulings "
+                 "on #1075 (2026-11-04, the attempt a series keeps; 2026-12-10, the modulus "
+                 "interval stays on). Mike has not ruled on the argument itself: its contract is "
+                 "from reviews Mike asked for (#1075, 2026-12-29). Dissent: a refiner trying a plan "
+                 "on a long ramp would skip the cost, and passes False. No established program "
+                 "surveyed runs such an interval unasked (docs/practice.md). Rare feature: "
+                 "simulated two-site and shared-position sets, untested beyond them.")),
     Row("rietx.sequential.SequentialRefinement.fit:prepare", "default", tier="caller",
         ambiguity=1, value=None,
         evidence=("opt-in: prepare=None calls no hook; a caller's callable run on each pattern's "
@@ -17760,7 +17772,8 @@ ROWS: tuple[Row, ...] = (
                   "direction, Delta chi2 0.56 against the interval's 3.84; 20-32 refits an angle "
                   "on the two-site Pnma fixtures; #1075 (two-site "
                   "Pnma, N = 400): a weak modulus's esd covered 0.82, its profile 0.93-0.98, "
-                  "and a withheld profile's esd 3 of 20"),
+                  "and a withheld profile's esd 3 of 20. After a series run with "
+                  "moment_intervals=False it opens with how to get the intervals (#1075)"),
         grounds=("Says what the interval means: one that includes the direction cannot tell "
                  "the moment from one along it, one that excludes it measures the tilt "
                  "(B2 option 2, ruled 2026-10-19). No longer says to quote the moment along "

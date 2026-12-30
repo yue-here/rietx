@@ -65,6 +65,7 @@ def analyse_moments(model, values, structure=None, *,
                     nulls: dict | None = None,
                     conditional: dict | None = None,
                     held_reach: dict[str, list[str]] | None = None,
+                    pair_phase: int | None = None,
                     ) -> list[MomentEvidence]:
     """One row per magnetic site of the compiled model, or an empty list.
 
@@ -95,7 +96,9 @@ def analyse_moments(model, values, structure=None, *,
     A row with no esd has no ρ there (WP-1990).  Its pairs are read from
     ``covariance`` instead (:func:`_with_unmeasured_pairs`), and two rows that
     both lack an esd pair at any ρ, when ``covariance`` determines their
-    quadrature sum.
+    quadrature sum.  ``pair_phase`` keeps that reading to one phase's rows:
+    ``solve_magnetic`` judges one phase, and a carried phase's moment is no
+    evidence for its class.  ``None`` reads every phase.
     With neither argument (the default) each modulus is reported on its own,
     which is the honest state when nothing said otherwise — never "these are
     not paired".
@@ -153,7 +156,10 @@ def analyse_moments(model, values, structure=None, *,
                               nulls=nulls)
     if cosited:
         out = _fold_cosited(out, cosited, conditional or {}, structure)
-    pairs = _with_unmeasured_pairs(correlations or [], out, covariance)
+    pairs = _with_unmeasured_pairs(
+        correlations or [],
+        [r for r in out if pair_phase is None
+         or r.path.startswith(f"phases.{pair_phase}.")], covariance)
     if pairs:
         out = _pair_degenerate_moments(
             out, pairs, {r.path: float(values[r.path]) for r in out},
@@ -724,10 +730,12 @@ def _pair_degenerate_moments(rows: list[MomentEvidence], correlations: list,
                      + 2.0 * g_a * g_b * cov_ab)
             esd_m = math.sqrt(max(var_m, 0.0))
         # no ρ is quoted for a modulus with no esd (WP-1990)
-        why = (f"are correlated at rho={c.rho:.3f}"
-               if a.magnitude_esd is not None and b.magnitude_esd is not None else
+        bare = [r.path for r in (a, b) if r.magnitude_esd is None]
+        why = (f"are correlated at rho={c.rho:.3f}" if not bare else
                "have no esd of their own (a direction the solve discarded "
-               "runs through both)")
+               "runs through both)" if len(bare) == 2 else
+               f"are not measured apart ({bare[0]} has no esd of its own: it "
+               f"lies on a direction the solve discarded)")
         tail = (f"the powder measures their quadrature sum, sqrt(m_a^2 + "
                 f"m_b^2) = {m:.3f} +/- {esd_m:.3f}, and not each on its own "
                 f"(MOMENT_PAIR_DEGENERATE). {_if_equal(m, esd_m)}")
@@ -1308,7 +1316,7 @@ def moment_angle_stationary_diagnostics(stage, parameters=None, *,
             where=_fired_paths(passed, fired) or list(passed.paths),
             value=passed.statistic, message=message,
             suggestion=(
-                lead + "Do not read these angles as a direction the symmetry or the "
+                "Do not read these angles as a direction the symmetry or the "
                 "powder average fixes. To measure the angle to the axis, free "
                 "both angles of the site in one stage, with no hold, turn_off "
                 "or variable on either, so the flat-moment hold turns the "

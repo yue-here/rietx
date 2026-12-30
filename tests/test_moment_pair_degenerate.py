@@ -274,6 +274,47 @@ def test_a_distinct_pair_with_no_esd_is_found_from_the_covariance():
     assert len(bare) == 2 and not any(r.paired_with for r in bare)
 
 
+def test_a_carried_phases_moment_is_no_evidence_for_the_class_under_test():
+    """Two phases of one compound with tied scales: the powder measures only
+    the two moduli's quadrature sum.  The report says so; ``solve_magnetic``'s
+    rows for one phase must not, since that pair would support its class
+    (``MomentRow.pair_supported``) on the other phase's moment."""
+    from rietx.strategy.magnetic import _moment_rows
+
+    def one(m, name):
+        phase = cube_pair_phase(m, m, name)
+        return phase.model_copy(update={"atoms": phase.atoms[:1]})
+
+    data = simulate(one(3.0, "a"), neutron())
+    ref = rx.Refinement(rx.Structure(phases=[one(2.0, "a"), one(2.0, "b")]), neutron())
+    ref.tie("phases.1.scale", "phases.0.scale")
+    result = ref.fit(data, plan=PLAN)
+    paths = [f"phases.{i}.atoms.Mn1.moment.dof0" for i in (0, 1)]
+    assert all(result.parameter(p).stderr is None for p in paths)
+    assert [r.paired_with for r in ref.report().magnetic] == [[paths[1]], [paths[0]]]
+    rows, _n, pairs = _moment_rows(ref, result, ref.fitted_structure, 0)
+    assert [r.paired_with for r in rows] == [()] and pairs == ()
+    assert not rows[0].pair_supported
+
+
+def test_a_pair_with_one_esd_says_which_modulus_has_none(monkeypatch):
+    """The note never says that a modulus with an esd has none."""
+    from rietx.report import magnetic
+
+    monkeypatch.setattr(magnetic, "_estimable_pair_esd", lambda *a: 0.1)
+    rows = [MomentEvidence(atom=x, phase="p", ion="Mn3+", magnitude=2.0,
+                           magnitude_esd=s, crystalaxis=[2.0, 0.0, 0.0],
+                           free_directions=["m"], supported=None,
+                           approximation="dipole", path=p)
+            for x, p, s in (("Mn1", "a", 0.5), ("Mn2", "b", None))]
+    out = _pair_degenerate_moments(
+        rows, [CorrelationPair(path_a="a", path_b="b", rho=-0.99)],
+        {"a": 2.0, "b": 2.0}, covariance=())
+    for row in out:
+        assert "b has no esd of its own" in row.note
+        assert "have no esd of their own" not in row.note and "rho=" not in row.note
+
+
 def test_pair_degenerate_moments_quadrature_and_esd_are_correct():
     """Direct check of the arithmetic against hand computation: with a known
     rho, sqrt(m_a^2+m_b^2) and its covariance-propagated esd match a

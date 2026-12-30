@@ -2381,7 +2381,8 @@ def test_a_series_that_declined_its_intervals_charges_the_flat_rotations_angle_t
     assert f"moment_intervals=False skipped the profile interval of {a}, {m}." in finding.message
     assert "quoted here" not in finding.message
     assert "No profile interval was computed for" not in finding.message
-    assert finding.suggestion.startswith("This series ran with moment_intervals=False.")
+    # the setup comes first: freeing both angles would throw the intervals away
+    assert finding.suggestion.startswith("Do not read these angles as a direction")
 
 
 @pytest.mark.parametrize("columns, fires", [("one", False), ("two", True)])

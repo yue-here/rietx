@@ -2497,7 +2497,7 @@ def _moment_rows(ref, result, structure, ip: int = 0
              if p.stderr is not None},
         correlations=_moment_correlations(ref, result, ip),
         covariance=_live_covariance(ref, result),
-        nulls=live_position_nulls(ref, result))
+        nulls=live_position_nulls(ref, result), pair_phase=ip)
     evidence = [e for e in evidence if _is_moment_of(e.path, ip)]
     rows = [
         MomentRow(label=e.atom, ion=e.ion, magnitude=float(e.magnitude),
