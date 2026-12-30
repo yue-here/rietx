@@ -66,7 +66,20 @@ measured into the docstring.
 
 ### Inherited
 
-(none yet)
+- **2026-12-30, from the issue triage (#2710, a bug): a joint fit's report withholds two esds the data
+  determine.** This is the declined item (3) of the 2026-11-21 entry below, now with a reporter. Reproduced at
+  `4240f87aa2` (Windows, `[dev]`) with the issue's script, one simulated magnetic phase whose moments trade against each other:
+
+  | reading | single fit | joint fit |
+  |---|---|---|
+  | the pair's quadrature sum | 2.502 ± 0.009 μ_B | none |
+  | the moment of a shared position | 2.5005 ± 0.0062 μ_B | 2.4989 μ_B, no esd |
+
+  *Cause.* `JointRefinement.report` calls `build_report` with no covariance. *Direction.* Hand each pattern's report its
+  slice of the joint covariance, with the discarded directions beside it, as a single fit does. No decision is needed:
+  it is this WP's rule applied to the joint path. Mike's branch `owed/moments-c2-20261229` (#1692, no pull
+  request yet) makes the joint row read `supported`, and still gives no sum and no esd (run). Magnetic output is Mike's and
+  the direction is his own, so the batch of this triage invites his pull request.
 
 ## Non-goals
 
