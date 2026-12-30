@@ -425,6 +425,31 @@ def test_a_stage_after_a_collapse_starts_at_the_fits_answer(truth, collapsed):
     assert _rwp(refit) < 1e-6
 
 
+@pytest.mark.parametrize("names", [{"O1": "O9"}, {"O1": "O2", "O2": "O1"}])
+def test_an_atom_renamed_where_it_stands_keeps_its_count(truth, names):
+    """#2723: the count was looked up by the old name alone, and the refit read
+    10 O per cell.  A rename through ``edit`` kept it already."""
+    ref, first = _refined_split_pair(truth)
+    for atom in ref.structure.phases[0].atoms:
+        atom.label = names.get(atom.label, atom.label)
+    plan = rx.RefinementPlan(stages=[ALL], closing_window_tol=CLOSING_WINDOW_TOL)
+    again = ref.fit(truth, plan=plan, telemetry=False)
+    assert _fitted_oxygen(ref) == pytest.approx(12.0)
+    assert _rwp(again) < 1e-6
+    drawn = replay(ref.history, again.node_id, truth)
+    assert _rwp(drawn) == pytest.approx(_rwp(again), abs=1e-9)
+    ref.checkout(again.node_id)
+    assert _rwp(ref.fit(truth, plan=plan, telemetry=False)) < 1e-6
+
+
+def test_a_renamed_atom_with_another_occupancy_is_another_site(truth, collapsed):
+    ref, _ = collapsed
+    atom = ref.structure.phases[0].atoms[O1]
+    atom.label, atom.occ.value = "O9", 1.0
+    ref.fit(truth, plan=rx.RefinementPlan(stages=[ALL]), telemetry=False)
+    assert len(orbit_split_of(ref._model)[0][O1][0]) == 4
+
+
 def test_what_reads_the_fitted_model_reads_its_count(truth, collapsed):
     ref, res = collapsed
     np.testing.assert_array_equal(ref.predict(GRID), np.asarray(res.y_calc))

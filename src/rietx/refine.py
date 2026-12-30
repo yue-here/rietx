@@ -3831,14 +3831,28 @@ def _counts_follow_bodies(answer: Mapping[str, tuple], old: Structure, new: Stru
 
 def _kept_split(structure: Structure, answer: Mapping[str, tuple]) -> list:
     """Each site's orbit split, with ``answer``'s (:func:`_split_by_site`) at a
-    site standing as that answer left it with more images than it has now."""
+    site standing as that answer left it with more images than it has now.
+
+    A site is what :func:`_site_of` reads, whatever its atom is called.  So a
+    count whose path no longer names its site, as when the atom was renamed in
+    the structure itself, goes to the atom that stands there (#2723).
+    """
     split = [phase_orbit_split(p) for p in structure.phases]
-    for ip, phase in enumerate(structure.phases):
-        for j, atom in enumerate(phase.atoms):
-            was, at = answer.get(_atom_paths.base(ip, phase.atoms, j),
-                                 (split[ip][j], None))
-            if at == _site_of(phase, atom) and len(was[0]) > len(split[ip][j][0]):
-                split[ip][j] = was
+    sites = {_atom_paths.base(ip, phase.atoms, j): (ip, j, _site_of(phase, atom))
+             for ip, phase in enumerate(structure.phases)
+             for j, atom in enumerate(phase.atoms)}
+    adrift: dict[tuple, list] = {}
+    for path, (ops, at) in answer.items():
+        if path not in sites or sites[path][2] != at:
+            adrift.setdefault(at, []).append(ops)
+    for path, (ip, j, here) in sites.items():
+        ops, at = answer.get(path, (None, None))
+        if at != here:
+            found = adrift.get(here, [])
+            # two atoms that shared a site can have begun apart
+            ops = found[0] if len({len(o[0]) for o in found}) == 1 else None
+        if ops is not None and len(ops[0]) > len(split[ip][j][0]):
+            split[ip][j] = ops
     return split
 
 
@@ -20272,8 +20286,8 @@ def _fitted_sites(tree: RefinementTree, node: HistoryNode, state: RefinementStat
             return math.inf
         began = tree[fit.parent].state
         try:
-            model = _compile_step(fit, began.structure, began.instrument, data, None,
-                                  orbit_split=split)
+            model = _compile_step(fit, _labelled_as(began.structure, state.structure),
+                                  began.instrument, data, None, orbit_split=split)
             if state.reflections:   # a Pawley phase beside this one
                 _restore_lebail(state.reflections, model)
             # as the step stored it: a merge has moved an atom since
@@ -20306,6 +20320,23 @@ def _fitted_sites(tree: RefinementTree, node: HistoryNode, state: RefinementStat
     return _FittedSites(split_at(*found), {
         path: _xyz(was[at[site][0]].atoms[at[site][1]])
         for site, path in base.items() if path not in merged}, merged, unsure)
+
+
+def _labelled_as(structure: Structure, now: Structure) -> Structure:
+    """``structure`` with ``now``'s label on each atom renamed where it stands.
+
+    For two steps with no edit between them, where the atom was renamed in the
+    structure itself and the later step's table names it anew (#2723).
+    """
+    phases = list(structure.phases)
+    for i, (was, at) in enumerate(zip(phases, now.phases)):
+        old, new = [a.label for a in was.atoms], [a.label for a in at.atoms]
+        if old != new and len(old) == len(new) and all(
+                a == b or (a not in new and b not in old)
+                for a, b in zip(old, new, strict=True)):
+            phases[i] = was.model_copy(update={"atoms": [
+                a.model_copy(update={"label": b}) for a, b in zip(was.atoms, new, strict=True)]})
+    return structure.model_copy(update={"phases": phases})
 
 
 def _body_sites_began(tree: RefinementTree, node: HistoryNode, structure: Structure
