@@ -154,7 +154,7 @@ source column still reports none. The 535 are accounted for by cause.
 ## Handover log
 
 - **2026-12-30** — W and the Gaussian size and strain widths print no esd wherever all of them
-  are refined together (#2715, a draft PR while 1.15.0 is cut). Only their combined
+  are refined together (#2715; PR #2733, merged the same day as `243ed8f96d`). Only their combined
   width is measured, so the number printed before was rounding: 634 deg² on `cpd-1a`, and
   0.03 to 0.07 on 1d to 1g, where it passed for a measurement. A reader now sees "no esd" and
   a warning that names the parameters. No refined value moves, and no other esd does.
@@ -223,9 +223,9 @@ source column still reports none. The 535 are accounted for by cause.
     as before, since they steer the fit. A history step saved earlier with an esd on W reads as
     having none when its covariance is formed again.
 
-  Next: the PR leaves draft after 1.15.0. Once #2556 is on `main`, take the direction out
+  Next: once #2556 is on `main`, take the direction out
   before the inversion too, and measure the table again. #2710 (a joint fit's
-  report withholds two esds the data determine) is this WP's other task from the same triage.
+  report withholds two esds the data determine) is this WP's other task from the same triage. Mike's PR #2747 for it is open.
 
 - **2026-11-23** — a close attempt by a ghostshift runner (batch close-2026-11-23, PR #1815),
   which left the WP open.

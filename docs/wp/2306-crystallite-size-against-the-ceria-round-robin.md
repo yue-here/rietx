@@ -1,6 +1,6 @@
 # WP-2306 — Crystallite size against the IUCr ceria size-strain round robin
 
-Milestone: unscheduled · Status: 🔄 2026-12-30
+Milestone: unscheduled · Status: 🔄 2026-12-30 — the comparison is built (PR #2633): all six sizes lie inside the round robin's spread; Yue's call on the data and on one combined size keep it open
 Track: The fit has no reference
 Depends on: 2010 (the feature registry and the `reference_kind` join, PR #1266)
 Priority: P3 2026-11-23 — a validation row over published data; changes no number a user gets; compares the size with the published analyses of the same patterns
@@ -297,8 +297,7 @@ does not.
 
 ## Handover log
 
-- **2026-12-30** — brought up to main (4240f87aa), where every number stands. PR #2633 stays a
-  draft until release 1.15.0 (#2727) lands.
+- **2026-12-30** — brought up to main (4240f87aa), where every number stands (PR #2633).
   *Done.* The merge. Main had rewritten the skill's microstructure row, so the row now takes
   main's test (size and strain freed together, small esds) and this WP's correction (two size
   terms are combined, and their ratio checks neither).
@@ -318,8 +317,7 @@ does not.
   put to Yue on 2026-12-24 as four options: (A) print nothing new; (B) one volume-weighted size
   above the two rows; (C) that size in their place; (D) that size printed, with the two readings
   kept as fields. Unanswered, so nothing is built. (3) Armstrong et al. (2004).
-  *Next:* sync the skill copies again once #2727 lands, since it edits the same `SKILL.md`. Then
-  Yue's data call, which the WP stays open for.
+  *Next:* Yue's data call, which the WP stays open for.
 
 - **2026-12-24** — the comparison ran, and rietx agrees with the round robin: all six sizes lie in
   its 226 ± 9 Å (§ Results). Draft PR: #2633.

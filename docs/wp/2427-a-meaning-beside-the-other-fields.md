@@ -62,7 +62,7 @@ gate in `tests/test_reference_pages.py` then takes no exceptions, as WP-2026 lef
   fractions and the geometry table
 - [x] The third slice, 210 fields of 36 models: the fit range, the degeneracy, restraint, absorption and texture records
   of `schemas/results.py`, and the restraints, the rigid body and the extracted intensities of `schemas/structure.py`
-- [ ] `PatternResult` once #2549 has merged, `MicrostructureTerm` and `PhaseMicrostructure` once #2633 and #2556 have
+- [ ] `PatternResult` once #2549 has merged, `MicrostructureTerm` and `PhaseMicrostructure` once #2556 has (#2633 and #2733 are in)
 - [x] The fourth slice, 177 fields of 26 models: the distortion and moment-angle records, `ReflectionState`, the magnetic
   symmetry and distortion modes of `schemas/structure.py`, `schemas/instrument.py` without time of flight, and the small modules
 - [ ] `DirectionGap` and `RefinementState`, once #2486 and #2549 have merged
@@ -135,7 +135,7 @@ judge: no row of the audit table and no heuristic changed.
 *Next.* `solve/fourier.py` (24 fields), `report/schemas.py`'s two block tests (30) and
 `crystallography/representation/distortion.py` (23) wait for nothing that is certain: read which classes the open PRs edit
 that day. Then `schemas/indexing.py`, 263 fields in two sessions, once its open drafts have merged. The magnetic and
-time-of-flight models follow Mike's PRs. This PR is a draft until release 1.15.0 (#2727) is merged and tagged. PR #2741.
+time-of-flight models follow Mike's PRs. PR #2741.
 
 ### 2026-12-28 (4th session) — the third slice
 
