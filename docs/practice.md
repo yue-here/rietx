@@ -3942,6 +3942,12 @@ Measured on rietx at `8627f7915`:
   `${CLAUDE_PROJECT_DIR}` in `args`: the create hook because the reference promises no start
   directory, the remove hook because a relative path failed. The remove hook also moves out of
   the tree before it deletes anything.
+- Claude Code records each running session in `<config dir>/sessions/<pid>.json` and removes the
+  file at exit (its page on the `.claude` directory). `claude agents --json` prints them for
+  scripts, `cwd` included. It took 0.22-0.24 s a call and reads one config directory. Measured on
+  Windows, 2026-12-30, CLI 2.1.358: the file's `cwd` followed `EnterWorktree` and `ExitWorktree`
+  within a second, and `procStart` was the process's creation time. The hooks read the files
+  on Windows, which has no supported call for another process's directory (WP-2385).
 - That subagent made one tool call and used 99 916 tokens over two requests, about 50 000 a
   request. The root file and the design rules are about 22 700 of those, at four bytes a token.
 - The readers' and the GUI's nested rulebooks are 48 932 and 44 900 characters, above the
