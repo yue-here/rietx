@@ -399,7 +399,7 @@ A partner raises [`INDEX_GEOMETRIC_AMBIGUITY`](diagnostics-indexing.md#index_geo
 The walk finds only larger cells, so a smaller rival with the same line positions is not reported.
 
 The walk runs only on the checked candidates, after validation, on whatever the clock leaves.
-A candidate the walk never reached has an empty `CellCandidate.ambiguity`, and the gate reads that as a question not asked ([The confidence gate](#the-confidence-gate)).
+A candidate the walk never reached has an empty `CellCandidate.ambiguity`, which `ambiguity_unchecked` tells from none found ([The confidence gate](#the-confidence-gate)).
 
 ### What a size cap left out
 
@@ -520,7 +520,7 @@ A nonzero count raises [`INDEX_PREDICTED_BUT_ABSENT`](diagnostics-indexing.md#in
 Several cells can be `medium`, and the true one may not be listed.
 
 Every reason a candidate falls short is a member of a closed vocabulary in `CellCandidate.confidence_caveats`.
-Four of the eighteen refute the candidate, each being evidence against the cell or evidence that the data cannot choose.
+Four of the eighteen refute the candidate: evidence against the cell, or that the data cannot choose.
 The other fourteen cap it.
 The count of caveats decides nothing.
 
@@ -545,17 +545,15 @@ The count of caveats decides nothing.
 | `position_precision_low` | a fitted list's median σ(Q)/Q is above 1e-3, the number in [`PEAK_POSITION_PRECISION`](diagnostics-indexing.md#peak_position_precision) | caps |
 | `bravais_ambiguous` | `BravaisOpinion.ambiguous` or `BravaisOpinion.methods_disagree`, or no opinion could be formed | caps |
 
-An empty `CellCandidate.ambiguity` under `ambiguity_unchecked` means not checked, not none found.
 `INDEX_BUDGET_EXHAUSTED` counts the leading candidates that the clock left unchecked.
 
 The volume caveats raise [`INDEX_VOLUME_TOO_SMALL`](diagnostics-indexing.md#index_volume_too_small) and [`INDEX_VOLUME_TOO_LARGE`](diagnostics-indexing.md#index_volume_too_large).
 
 `not_validated` and `validation_raised` are the absence of a test, and only `validation_failed` is evidence about the cell.
-An error usually means a wrong instrument description or profile, so check those first.
+An error usually means a wrong instrument description, so check that first.
 `not_validated` has two causes.
 Either no pattern was supplied, so no candidate could be validated, and `IndexingResult.validated` is false with [`INDEX_NOT_VALIDATED`](diagnostics-indexing.md#index_not_validated) on the run.
 Or a pattern was supplied and this candidate's fit did not run, because it was outside the checked set or the ceiling expired partway down it, which `INDEX_BUDGET_EXHAUSTED` counts.
-On the bundled fluorapatite pattern a default run reports `IndexingResult.validated` true while none of its twelve candidates carries a fit.
 
 `shift_allowance_assumed` is why `high` is out of reach on real data with no measured shift: a cell found inside a widened window has absorbed the shift.
 Reference positions handed to `assess_peak_list`, a shift the pair screen measured, or a declared `SearchSpecSpec.shift_allowance_deg` clears it.
@@ -567,4 +565,3 @@ It grades `medium`, so `best_or_none` returns `None`.
 `PawleyValidation.predicted_but_absent` counts the c-glide's reflections.
 A space group can extinguish every one of them, so the caveat is silent, and the extinction screen ([The extinction symbol](extinction.md)) names the glide.
 `ambiguity_unchecked` is there on every candidate because the ceiling stopped the run before the ambiguity walk, and `fom_panel_disagrees` because the panel's members split.
-None of the caveats says the cell is wrong; they say what has not been established.

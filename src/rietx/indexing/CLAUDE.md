@@ -83,9 +83,8 @@ template. On real data with no measured shift, `high` is *unreachable* by design
   finished unit streams ≤3 `provisional` cells with **no confidence field**; a
   *completed* system streams its cumulative ranked list through the real gate as
   a `consensus:<system>` unit, validation and ambiguity still open. Both cap, so a
-  grade shown there could fall when they are answered, and `confidence` is left out.
-  Candidate shape: `schemas.indexing.candidate_evidence`, shared with `evidence()`
-  — never fork it. All added `data` on existing kinds; a new kind is a version bump.
+  grade shown there could fall. Candidate shape: `schemas.indexing.candidate_evidence`,
+  shared with `evidence()` — never fork it. All added `data` on existing kinds; a new kind is a version bump.
 
 ## The control surface and the priors (WP-1045)
 
@@ -305,8 +304,8 @@ roughly the shift.
   responsiveness with ordering and reporting, never by shrinking
   the box. **`budget_seconds` is per (engine × system)**, split under a ceiling; the whole-run bound is `total_budget_seconds`, a `Deadline` (the
   cancel token); `INDEX_BUDGET_EXHAUSTED` names the three states (searched/truncated/not reached),
-  a truncated validation reads `not_validated` and an unreached ambiguity check
-  `ambiguity_unchecked`, never a refuting caveat. And **a Monte Carlo indexer must refine each proposal; raw random cells
+  a truncated validation reads `not_validated`, an unreached ambiguity check
+  `ambiguity_unchecked`; both cap. And **a Monte Carlo indexer must refine each proposal; raw random cells
   do not rank** (WP-1023).
 - **Coelho's N_c/N_o gate bounds the *volume*, it is not a per-trial verdict**
   (WP-1040, `svd.volume_window`): N_c ∝ V, so one probe gives κ and the gate is

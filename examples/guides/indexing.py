@@ -98,12 +98,13 @@ for f_squared, hkl in strongest:
 assert result.fom_panel_disagrees
 assert all("fom_panel_disagrees" in cand.confidence_caveats for cand in result.candidates)
 assert result.best_or_none() is None
-assert first.confidence == result.candidates[1].confidence == "medium"
 # Which engines find a cell changes between runs, with the machine's load and
 # its BLAS library (CI run 48507445801 returned another list).  So
-# nothing here reads `found_by` or `engines_disagree` beyond row 1's grade,
-# which needs two engines, and row 1 is pinned by its cell.
-assert len(first.found_by) >= 2
+# nothing here reads `found_by`, `engines_disagree` or the grade, which is
+# `medium` where two engines found the cell, beyond row 1 having been found by
+# some engine, and row 1 is pinned by its cell.
+assert first.found_by
+assert not [c.name for c in evidence[0].caveats if c.kind == "refuting"]
 assert first.system in ("hexagonal", "trigonal")
 assert abs(first.cell[0] - 9.375) < 0.0005 and abs(first.cell[2] - 6.890) < 0.0005
 lead = screen.candidates[0]
