@@ -41,8 +41,8 @@ A formula sets a volume ceiling:
 <!-- output of examples/guides/indexing.py -->
 ```text
 volume ceiling 1153 Å³
-1. trigonal  a 9.375  c 6.890  V 524 Å³  Z 1.14  indexed 126/130  Pawley Rwp 0.183  low
-2. hexagonal a 9.375  c 6.890  V 524 Å³  Z 1.14  indexed 126/130  Pawley Rwp 0.183  low
+1. trigonal  a 9.374  c 6.890  V 524 Å³  Z 1.14  indexed 126/130  Pawley Rwp 0.185  low
+2. hexagonal a 9.374  c 6.890  V 524 Å³  Z 1.14  indexed 126/130  Pawley Rwp 0.185  low
 row 1 refuting caveats: fom_panel_disagrees
 best_or_none: None
 ```
@@ -57,7 +57,7 @@ So this search runs to the end: `preset="full"` removes the whole-run ceiling, a
 
 The first two rows are one lattice.
 A hexagonal and a trigonal P lattice have the same shape, so the search reports it once for each system.
-The rows below them hold near-copies of this cell, each moved by under 0.2 %, and larger cells.
+The rows below them hold near-copies of this cell, each moved by under 0.3 %, and larger cells.
 Which near-copies the engines return, and in what order, changes with the linear-algebra library numpy uses, so the rows past the second differ between macOS and Linux.
 Refer to a candidate by its cell and caveats, never by its row number.
 
@@ -98,33 +98,32 @@ Then print the candidates that lead two of the members:
 
 <!-- output of examples/guides/indexing.py -->
 ```text
-m20                         row 1  18.646  trails
-f_n                         row 1  23.514  trails
+m20                         row 1  18.609  trails
+f_n                         row 1  23.388  trails
 indexed_fraction            row 1   0.969  trails
 indexed_intensity_fraction  row 1   0.993  leads
 predicted_seen_fraction     row 1   0.651  leads
-m_rev                       row 1   8.272  trails
-m_sym                       row 1  95.577  trails
+m_rev                       row 1   8.266  trails
+m_sym                       row 1  95.318  trails
 m20 leads with a cell of 1.0 times row 1's volume
    refuting caveats: geometric_ambiguity, fom_panel_disagrees
 indexed_fraction leads with a cell of 2.0 times row 1's volume
-   refuting caveats: geometric_ambiguity, fom_panel_disagrees, supercell_refuted
+   refuting caveats: fom_panel_disagrees
 ```
 
 Two members prefer the first lattice.
-`m20`, `f_n`, `m_rev` and `m_sym` prefer near-copies of it, cells within 0.2 % of the first.
+`m20`, `f_n`, `m_rev` and `m_sym` prefer near-copies of it, cells within 0.3 % of the first.
 These four members read only the 20 lowest-angle lines.
 `indexed_fraction` prefers the first cell with c doubled.
 A cell twice the volume predicts more lines, so it can index a larger share of the observed ones.
-Its `supercell_refuted` caveat says the extra lines it predicts are seen no more often than chance.
+Its capping caveat `predicted_but_absent` says that some lines it predicts among the lowest-angle ones are missing from the pattern.
 [The figure-of-merit panel](../reference/indexing.md#the-figure-of-merit-panel) gives what each member asks and what it cannot see.
 
 The validation fits hold each candidate's cell fixed, and they side with the first cell.
-Every other lattice with a validation fit reaches a higher Rwp than the first's 0.183.
-The two leaders printed above have no validation fit.
-Each carries the capping caveat `not_validated`.
+Every other lattice with a validation fit reaches a higher Rwp than the first's 0.185, and the doubled cell reaches 0.257.
+The cell that leads `m20` has no validation fit, and carries the capping caveat `not_validated`.
 
-So the caveat records rivals that are the first cell moved by under 0.2 %, or the first cell doubled with its extra lines refuted.
+So the caveat records rivals that are the first cell moved by under 0.3 %, or the first cell doubled, which predicts lines the pattern lacks.
 Taking a cell the gate did not pass is your decision.
 The Pawley fit in the next step tests it.
 
@@ -149,7 +148,7 @@ farthest from a reflection: 49.28°, +6σ, -3.0 FWHM from [3, -1, 3]
 ```
 
 This fit refines the cell, which the validation fit held.
-Its plan and background differ from the validation's too, so its Rwp of 0.091 does not compare with the validation's 0.183.
+Its plan and background differ from the validation's too, so its Rwp of 0.091 does not compare with the validation's 0.185.
 
 `FitReport.residual_peaks` lists every peak of the difference curve, with its distance from the nearest reflection in that reflection's drawn widths.
 No peak above the curve lies more than three widths from a reflection here, where a misfit of peak shape leaves its residual.
