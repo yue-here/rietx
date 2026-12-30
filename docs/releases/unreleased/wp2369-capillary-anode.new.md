@@ -1,2 +1,0 @@
-- **The New project window offers an X-ray tube for a capillary** (WP-2369).
-  Its `Radiation` list names the tube, as the flat plates' lists do, and sets both Kα lines and an unpolarised beam's K of 0.5. `Custom wavelength`, below Cu in the list, is where the form starts and works as before. An `.xrdml` file that says `Capillary` and names its anode now opens on the capillary with that anode, and with the K of a graphite monochromator where the file states one. Before, it opened on a flat plate in reflection.

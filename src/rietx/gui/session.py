@@ -108,7 +108,7 @@ from ..viz.compare import decimation_index
 from ..viz.packed import Packed
 from . import formula as formula_mod
 from . import method as method_mod
-from . import named_plans, series_store, symmetry
+from . import named_plans, phase_features, series_store, symmetry
 from . import recovery as recovery_mod
 from . import series as series_mod
 from .agent import (
@@ -2396,6 +2396,10 @@ class GuiSession:
         (:func:`rietx.gui.method.choices`, WP-2393).  The history is walked
         only for a phase with no atoms.
 
+        ``features`` says, per phase, which of the corrections its ⋯ menu
+        switches are on, and why one cannot be added
+        (:func:`rietx.gui.phase_features.choices`, WP-2378).
+
         ``placeholders`` holds the path of the one atom a phase with a cell and
         no atoms stores, which is no atom of the specimen's.  The Parameters
         panel leaves its rows out, and the first atom added takes its place.
@@ -2411,7 +2415,9 @@ class GuiSession:
                 "symmetry": symmetry.phase_summary(structure),
                 "causes": symmetry.held_causes(structure, rows),
                 "methods": method_mod.choices(structure, p.doc.mode, p.history,
-                                              p.refinement._head_id)}
+                                              p.refinement._head_id),
+                "features": phase_features.choices(
+                    structure, p.refinement.instrument, p.doc.mode)}
 
     def structure_symmetry(self, phase: int = 0) -> dict:
         """One phase's symmetry in full, Wyckoff letters included (WP-1035).
@@ -2684,14 +2690,7 @@ class GuiSession:
         if wanted not in method_mod.METHODS:
             raise GuiError(f"unknown method {wanted!r}; expected one of "
                            f"{', '.join(method_mod.METHODS)}", where=["method"])
-        i = _need(body, "phase")
-        if isinstance(i, bool) or not isinstance(i, int):
-            raise GuiError("'phase' is the phase's number, counted from 0",
-                           where=["phase"])
-        if not 0 <= i < len(ref.structure.phases):
-            raise GuiError(f"there is no phase {i} (the model has "
-                           f"{len(ref.structure.phases)})", code="NOT_FOUND",
-                           status=404, where=["phase"])
+        i = _phase_number(body, ref.structure)
         head = ref._head_id
         row = method_mod.choices(ref.structure, p.doc.mode, p.history, head)[i]
         choice = row["choices"][wanted]
@@ -2975,6 +2974,87 @@ class GuiSession:
         node, said = self._edit(structure=structure,
                                 label=f"{atom.label}: aniso {'on' if on else 'off'}")
         return {"node_id": node, "changed": True, "warnings": said, **self.structure()}
+
+    def structure_feature(self, body: dict) -> dict:
+        """Switch one of a phase's corrections on or off (WP-2378).
+
+        ``{"phase": i, "feature": name, "on": true}``, with ``axis`` (three
+        whole numbers) for ``march_dollase`` and ``order`` (an even number) for
+        ``spherical_harmonics_texture``.  The names are
+        :data:`phase_features.FIELDS`'.  A verb of its own for
+        :meth:`structure_aniso`'s reason: the strain's seed is physics, and the
+        client computes none.
+
+        One ``edit_model`` node either way.  A phase holds one kind of preferred
+        orientation, so adding one replaces the other in the same node.  Taking
+        a feature off takes its values, limits and refine settings with it, and
+        an isotropic strain comes back at the value it had.  The edit drops a
+        tie on what went, and this verb the restraints on it
+        (:func:`phase_features.drop_restraints`), each named in ``warnings``.
+
+        The rows arrive as a new model's do, left to the plan and not free.  An
+        earlier fit may have freed paths of the same names, so those leave the
+        free set before the edit, which records it in its own node.
+        """
+        self._require_idle()
+        p = self._need_project()
+        ref = p.refinement
+        feature = _need(body, "feature")
+        if feature not in phase_features.FIELDS:
+            raise GuiError(f"unknown feature {feature!r}; expected one of "
+                           f"{', '.join(phase_features.FIELDS)}", where=["feature"])
+        i = _phase_number(body, ref.structure)
+        on = bool(body.get("on", True))
+        structure = ref.structure.model_copy(deep=True)
+        phase = structure.phases[i]
+        field = phase_features.FIELDS[feature]
+        axis, order = body.get("axis"), body.get("order")
+        held = getattr(phase, field)
+        same = (held is not None and on
+                and (feature != "march_dollase" or list(held.axis) == axis)
+                and (feature != "spherical_harmonics_texture" or held.order == order))
+        if same or (held is None and not on):
+            return {"node_id": None, "changed": False, "warnings": [],
+                    "api_call": None, **self.structure()}
+        title = phase_features.TITLES[feature]
+        if on:
+            reason = phase_features.choices(
+                ref.structure, ref.instrument, p.doc.mode)[i][feature]["reason"]
+            if reason:
+                raise GuiError(reason, status=409, code="FEATURE_UNAVAILABLE",
+                               where=["feature"])
+            if feature == "march_dollase" and not (
+                    isinstance(axis, list) and len(axis) == 3 and all(map(_whole, axis))):
+                raise GuiError("An axis is three whole numbers, h k l.", where=["axis"])
+            if feature == "spherical_harmonics_texture" and not _whole(order):
+                raise GuiError("The order is an even whole number, 2 or more.",
+                               where=["order"])
+            with self._settings_refusal(
+                    "axis" if feature == "march_dollase" else "order"):
+                call = phase_features.declare(phase, feature, axis=axis, order=order)
+            said = (f"{title}, axis {' '.join(map(str, axis))}" if feature == "march_dollase"
+                    else f"{title}, order {order}" if feature == "spherical_harmonics_texture"
+                    else f"{title} on")
+        else:
+            setattr(phase, field, None)
+            call, said = f"phase.{field} = None", f"{title} off"
+        fields = (("preferred_orientation", "texture")
+                  if feature in phase_features.ORIENTATION else (field,))
+        dropped = phase_features.drop_restraints(
+            structure, i, [f for f in fields if getattr(phase, f) is None])
+        free = ref._free_paths
+        ref._free_paths = [q for q in free if not phase_features.under(q, i, fields)]
+        try:
+            node, warned = self._edit(structure=structure, label=f"{phase.name}: {said}")
+        except BaseException:
+            ref._free_paths = free
+            raise
+        if dropped:
+            warned = [*warned, f"{len(dropped)} restraint(s) named a parameter this model "
+                               f"no longer has and were dropped: {', '.join(dropped)}."]
+        return {"node_id": node, "changed": True, "warnings": warned,
+                "api_call": call.replace("phase.", f"structure.phases[{i}]."),
+                **self.structure()}
 
     def _edit(self, *, structure: Structure | None = None,
               instrument: Instrument | None = None, label: str = "",
@@ -7982,6 +8062,23 @@ def _position_values(ref, path: str, xyz: Any, *, where_atom: str) -> dict:
                        where=[where_atom]) from None
     except (TypeError, ValueError) as exc:
         raise GuiError(str(exc), code="MODEL_REFUSED", where=[path, "xyz"]) from None
+
+
+def _phase_number(body: dict, structure: Structure) -> int:
+    """The body's ``phase``, a number counted from 0 that the model has."""
+    i = _need(body, "phase")
+    if not _whole(i):
+        raise GuiError("'phase' is the phase's number, counted from 0",
+                       where=["phase"])
+    if not 0 <= i < len(structure.phases):
+        raise GuiError(f"there is no phase {i} (the model has "
+                       f"{len(structure.phases)})", code="NOT_FOUND",
+                       status=404, where=["phase"])
+    return i
+
+
+def _whole(value) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
 
 
 def _number(value) -> bool:

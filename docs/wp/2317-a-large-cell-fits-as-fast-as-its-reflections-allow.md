@@ -604,6 +604,30 @@ what it costs here.
 
 ### Inherited
 
+- **2026-12-30, from the issue triage (#2721, a wrong number reported `converged`): the shift test can stop a stage well above its
+  minimum when parameters are strongly correlated.** Reproduced at `4240f87aa2` (Windows, `[dev]`) with the issue's script, on simulated NiO: two
+  reflections, 4 million counts in the strongest, a scale and two B values free. R6's test stops the last stage when no single parameter would
+  move by 0.1 esd. Correlated parameters have large single esds, so a joint step the data feel strongly passes.
+
+  | | χ²_red at the stop | iterations | esd of the scale |
+  |---|---|---|---|
+  | as shipped | 1.2067 | 2 | 0.0449 |
+  | the joint shift read instead (scratch patch) | 1.0608 | 4 | 0.0311 |
+
+  The values agree within 0.05 esd. What a user reads wrong is χ², the residual and esds 45 % too large.
+  *The decision.* What does the test read?
+  1. *The joint shift*, √(ΔᵀAΔ/χ²_red), as the sparse branch of `_max_shift_over_esd` already does (there it is a cheap upper bound).
+     It cannot miss this case. It costs iterations on fits that were fine: at least one more on 435 of the suite's 7125 stops (the
+     reporter's count).
+  2. *The joint shift over √p*, p the number of free parameters. It costs less on a large fit and is looser. Not run.
+  3. *The test as it is, with the predicted fall in χ² as a field.* No fit slows, and the wrong esds stay in the result.
+  4. *Nothing.*
+
+  *Lean: the first, after a measurement* (picked blind by a second reader too, also a lean). Rule 5's *Arithmetic accuracy* covers each
+  quantity a user reads, and an esd is one. The cost decides between the first two, and it is not known: R6's gain was
+  largest on series. So run R6's own bench first (five single fits and two series, `2317-probe/convnoise/`) under both. *Then it goes
+  to the maintainer.* It changes what a default does for every fit, and it amends the test he let stand on 2026-11-27, which was stated per parameter.
+  McCusker et al. (1999) § 7 states the one-parameter test. The 2026-12-10 settlement kept 0.1 for another failure.
 - **2026-12-13, from WP-2314 (closed; PR #2211): the structural Jacobian's figures on
   `bigcell-structural`.** Measured interleaved on one Mac against main before WP-2314's
   first step (94804b716): one Jacobian of the Biso stage, with 117 columns, costs 15.4-16.3
@@ -971,6 +995,8 @@ what it costs here.
       turns it into `STEPHENS_ESD_UNAVAILABLE` and `STEPHENS_ESD_FACE_DEPENDENT`.
       The line moved to half the variance on 2026-12-05, as ruled (option (c),
       `_FACE_ABSENT_SHARE`).*
+- [ ] The shift test on correlated parameters (#2721, § Inherited): R6's bench under the joint shift, and under the
+      joint shift over √p, then the choice to the maintainer. The issue's script ends at χ²_red 1.061 from both starts.
 - [x] R11 in a joint fit. `run_multi_least_squares` forms its covariance
       without the test, so a joint Stephens fit's S esds on the face keep the
       floor's number, unmarked (`multi.DIAGNOSTIC_SCOPES` says so). The test
