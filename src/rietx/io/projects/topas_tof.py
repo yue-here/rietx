@@ -315,17 +315,16 @@ def _law(text: str, names: dict):
     except (_Unreadable, ZeroDivisionError, OverflowError, ValueError) as exc:
         # a parameter with no value is the declaration's fault, and said there
         absent = getattr(names, "unresolved", {})
-        laws = _topas._over_reflections({n: r.expr for n, r in absent.items()})
+        laws = _topas._over_reflections({
+            **{n: x or "" for n, x in names.items() if x is None or isinstance(x, str)},
+            **{n: r.expr for n, r in absent.items() if r.expr}, "": text})
         for name in sorted(_topas._named(text) & (absent.keys() - laws)):
             return None, (f"`= {text.strip()};` does not read"
                           + _unread([_named_read(name)], names))
-        moving = "" in _topas._over_reflections({
-            **{n: x or "" for n, x in names.items() if x is None or isinstance(x, str)},
-            **{n: r.expr for n, r in absent.items() if r.expr}, "": text})
         return None, (f"`= {text.strip()};` does not read: {exc}. Write "
                       + ("an equation in `D_spacing` this reader evaluates in its "
                          "place. One number there is another model, so write one "
-                         "only if that is meant" if moving else
+                         "only if that is meant" if "" in laws else
                          "a number, or an equation this reader evaluates, in its place"))
     _say_reached(text, names)
     return f, None

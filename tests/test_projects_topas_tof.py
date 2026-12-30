@@ -1406,11 +1406,16 @@ def test_a_width_that_calls_a_macro_is_not_the_parameter_of_its_name(tmp_path, b
     assert "sig0" not in bank.profile and "sig1" not in bank.profile
 
 
-@pytest.mark.parametrize("printed", ["", ": 15"])
+@pytest.mark.parametrize("body, declared", [
+    ("v D_spacing", "prm w = q(3);"),
+    ("v D_spacing", "prm w = q(3);: 15"),
+    ("5 v", "prm s = 3 D_spacing; prm w = q(3) s;: 15"),
+    ("5 v", "prm s = 3 D_spacing;: 4.5 prm w = q(3) s;: 15"),
+])
 def test_a_refused_call_that_changes_by_reflection_does_not_ask_for_a_number(
-        tmp_path, printed):
-    _, bank = _bank(tmp_path, head="macro q(v) { v D_spacing }\n" + _HEAD,
-                    phase=_PHASE + f"    prm w = q(3);{printed}\n    peak_type pv\n"
+        tmp_path, body, declared):
+    _, bank = _bank(tmp_path, head=f"macro q(v) {{ {body} }}\n" + _HEAD,
+                    phase=_PHASE + f"    {declared}\n    peak_type pv\n"
                                    "    pv_fwhm = w;\n    pv_lor 0\n")
     assert "One number there is another model" in str(bank.refused)
 
