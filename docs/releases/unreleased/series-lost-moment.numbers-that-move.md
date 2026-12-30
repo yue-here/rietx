@@ -4,3 +4,5 @@
   small a one, with every fit "converged". A modulus under the floor is now raised to it before it starts the next
   pattern, as an unsupported one above it always was. `SeriesEntry.floored` names those patterns too, so it lists
   more of them. An unsupported modulus may read a different small number.
+  Where `carry` leaves the moment out, each pattern starts it at your declared value, and `floored` and
+  `SEQUENTIAL_MOMENT_HOLD` no longer say that it was reseeded.

@@ -403,6 +403,20 @@ series golden is bit-identical.
 
 ## Handover log
 
+- **2026-12-30** — **A series refined downwards through a magnetic transition no longer loses the moment (issue #2718).**
+  This is the Goal's case with a moment in the place of a phase's scale. Above the transition the noise drives the
+  modulus towards zero, and the chain handed each value on as fitted. Under about 1e-12 μ_B no fit could leave it, so
+  the patterns below the transition read no moment, "converged". The chain now raises an unsupported modulus under
+  `MOMENT_FLOOR_MU_B` (0.001 μ_B) to that floor, as it already did for one above it. The next pattern starts at the
+  floor, not at the declared moment. No number is new.
+  *Measured* on simulated backward ramps (MnF₂ antiferromagnetic and ferromagnetic, Cr₂O₃; Linux x86_64): `main` lost
+  the moment in 27 of 240 and stopped half-way in 1; with the change none of the 240 did. All verdicts that changed
+  were on patterns `main` had left stuck. Four measured series kept every verdict and onset. We have not seen the
+  loss itself on measured data.
+  *Also:* where `carry` leaves the moment out, `SeriesEntry.floored` no longer records a reseed that did not happen.
+  *Left:* a plan of one iteration per pattern can still lose the moment. It ends as `max_iter`, so the user is told.
+  The probe rung in § Tasks is for a phase, and this does not replace it.
+
 - **2026-12-07** — PR #1401 merged (a ghostshift runner, close-only PR #2065). The
   docs half of this WP is now on `main`. The series guide and the skill row say that a
   subgroup started at its parent's cell is a bet on a sign, with the counts of the
