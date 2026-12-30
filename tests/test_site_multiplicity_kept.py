@@ -442,6 +442,81 @@ def test_an_atom_renamed_where_it_stands_keeps_its_count(truth, names):
     assert _rwp(ref.fit(truth, plan=plan, telemetry=False)) < 1e-6
 
 
+def _spare(label: str) -> rx.Atom:
+    return rx.Atom(label=label, species="H", x=P(value=0.13), y=P(value=0.11),
+                   z=P(value=0.21), occ=P(value=0.0), biso=P(value=0.5))
+
+
+def _empty_phase() -> rx.Phase:
+    lengths = dict.fromkeys(("a", "b", "c"), 3.52) | dict.fromkeys(
+        ("alpha", "beta", "gamma"), 90.0)
+    return rx.Phase(name="ni", space_group="F m -3 m", scale=P(value=0.0, vary=False),
+                    cell=rx.Cell(**{n: P(value=v) for n, v in lengths.items()}),
+                    atoms=[rx.Atom(label="Ni1", species="Ni", x=P(value=0.0),
+                                   y=P(value=0.0), z=P(value=0.0), biso=P(value=0.4))])
+
+
+def _renamed_and_reversed(structure) -> None:
+    structure.phases[0].atoms.reverse()
+    next(a for a in structure.phases[0].atoms if a.label == "O1").label = "O9"
+
+
+LISTS = {
+    "atoms reversed": lambda s: s.phases[0].atoms.reverse(),
+    "atom added": lambda s: s.phases[0].atoms.append(_spare("X2")),
+    "atom removed": lambda s: s.phases[0].atoms.pop(0),
+    "renamed and reversed": _renamed_and_reversed,
+    "phase added": lambda s: s.phases.insert(0, _empty_phase()),
+}
+
+
+@pytest.mark.filterwarnings("ignore:.*no longer exist and were dropped")
+@pytest.mark.parametrize("how, change", [
+    *(("in place", c) for c in LISTS), ("edit", "renamed and reversed")])
+def test_a_step_is_read_by_its_atoms_and_not_their_places(truth, how, change):
+    """The steps before a changed list were read at the same place in it.
+
+    A replay of the next fit then read O1's count off its neighbour, at an Rwp
+    of 0.24 for the recorded 7e-10, and a refit after a return ended at 0.18.
+    With a phase added the report after a return raised.
+    """
+    ref = rx.Refinement(rx.Structure(phases=[_toy(0.27, occ=0.5, free=None)]),
+                        _instrument())
+    ref.structure.phases[0].atoms.insert(0, _spare("X1"))
+    plan = rx.RefinementPlan(stages=[ALL], closing_window_tol=CLOSING_WINDOW_TOL)
+    ref.fit(truth, plan=plan, telemetry=False)
+    if how == "edit":
+        structure = ref.structure.model_copy(deep=True)
+        LISTS[change](structure)
+        ref.edit(structure=structure)
+    else:
+        LISTS[change](ref.structure)
+    again = ref.fit(truth, plan=plan, telemetry=False)
+    assert _rwp(again) < 1e-6
+    drawn = replay(ref.history, again.node_id, truth)
+    assert _rwp(drawn) == pytest.approx(_rwp(again), abs=1e-9)
+    ref.checkout(again.node_id)
+    ref.report()
+    assert _rwp(ref.fit(truth, plan=plan, telemetry=False)) < 1e-6
+
+
+def test_an_atom_put_on_its_position_in_place_is_counted_there(truth):
+    """The step before has O1 off the mirror, and no step says it was moved:
+    the replay counted the whole atom twice, at an Rwp of 0.67 for 0.0009."""
+    ref = rx.Refinement(rx.Structure(phases=[_toy(0.27, occ=0.5, free=None)]),
+                        _instrument())
+    ref.run_stage(truth, rx.Stage("scale", ["phases.*.scale"]), telemetry=False)
+    o1 = ref.structure.phases[0].atoms[O1]
+    o1.y.value, o1.occ.value = 0.25, 1.0
+    res = ref.run_stage(truth, ALL, telemetry=False)
+    assert _rwp(res) < 2e-3
+    drawn = replay(ref.history, res.node_id, truth)
+    assert _rwp(drawn) == pytest.approx(_rwp(res), rel=1e-9)
+    ref.checkout(res.node_id)
+    held = ref.run_stage(truth, rx.Stage("again", []), telemetry=False)
+    assert _rwp(held) == pytest.approx(_rwp(res), rel=1e-3)
+
+
 def test_a_renamed_atom_with_another_occupancy_is_another_site(truth, collapsed):
     ref, _ = collapsed
     atom = ref.structure.phases[0].atoms[O1]

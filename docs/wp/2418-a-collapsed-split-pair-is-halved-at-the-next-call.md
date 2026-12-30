@@ -79,6 +79,8 @@ the end of every call. The split-site test reads the fit's own split
 
 - [x] The refinement CIF and the GUI's exports to other programs keep the fitted content of such a site (#2716,
       2026-12-30, `crystallography/one_atom.py`), and an atom renamed in place keeps its count (#2723).
+- [x] A step is read right after atoms or phases were added, removed, reordered or restated in `ref.structure`
+      (2026-12-30, `refine._sites_before`).
 
 ## Acceptance
 
@@ -89,6 +91,59 @@ A second `run_stage` with nothing freed after a collapse returns the same Rwp.
 - WP-2052, WP-2053, issues #1088 and #2607.
 
 ## Handover log
+
+### 2026-12-30 (second) — a step is read by its atoms and not by their places
+
+Ghostshift runner, branch `wp2418-atom-reorder`, on top of `issue2716-landed-atom`. It mends the fault the entry below
+left.
+
+An atom or a phase added, removed or reordered in `ref.structure` between two fits no longer spoils the history. The
+next fit was right. Its replay was not, and neither was a fit after a return to it. Nothing was said.
+
+*What it takes.* A half-occupied atom that a fit left on a special position, and then a list changed in the structure
+itself. One appended atom is enough. The manual says that such a change goes into the next fit and that no step
+records it (reference/figures.md), so a script or an agent can do this. The GUI and `Project` make every change through
+`Refinement.edit`, and `edit` was right but for one case: a rename in the same edit as another change to the list.
+A reload changes nothing.
+
+*Measured* (Windows, `[dev]`, Python 3.12, the toy of this WP, noise-free). Each row is an Rwp, and the fit's own is
+7e-10 in the first five rows and 0.0009 in the last. The columns before are
+`78674736f1`, the entry below.
+
+| changed between two fits | replay before | return and refit before | both now |
+|---|---|---|---|
+| atoms reversed, one added or one removed, in place | 0.24 | 0.18 | the fit's |
+| two phases exchanged in place | 0.23 | 0.17 | the fit's |
+| a phase added in place | 0.24 | 0.18, and `report()` raised | the fit's |
+| O1 renamed and the atoms reversed, in one `edit` | 0.24 | 0.18 | the fit's |
+| a landed rigid body, a phase removed in place | raised | raised | the fit's |
+| O1 set on the mirror at occupancy 1 in place, then one stage | 0.67 | 0.22 | the fit's |
+
+The last row changes no list. The step before had O1 off the mirror, so the replay counted a whole atom twice. `report()` raised with a
+phase removed too.
+
+*The cause.* `_fitted_sites` walks back from a step to the one its fit began from, and looked at the same place in each
+list. A step now finds its atoms in the one before (`_sites_before`): the identical site first, then the label, then the
+last one left of its species. `_labelled_as` is gone, since that covers a rename too. Where no earlier step's count
+gives back the recorded Rwp, the count of the coordinates themselves is tried before the site is called unsure. That
+costs one more evaluation in the replay of such a step, 80 ms for 71.
+
+*Stored by an atom's place, checked*: ties, holds, refine settings, free paths, esds and stored values are under
+the label, so they follow it. Restraints and rigid bodies name labels. A phase is still a number. A tie on a phase that
+moved in place stays on the number, and PR #2685 refuses that. It is not touched here.
+
+*Settled by Claude* (Rule 5 *Convention*: a live call already gives a count to the atom that stands at the site):
+
+- **The match is made when the step is read.** Nothing new is stored, warned of or refused. The alternative is a history
+  step for a change made in place, which would record what is still lost: the values a fit began from. Nobody has asked
+  for it.
+
+*Not done.* A history opened with no pattern cannot check an Rwp, so an atom set on its position in place is still
+counted as the step before has it.
+
+*Gates*: the eight files on site counts, landed bodies, history and replay gave 411 passed and 1 skipped, slow rows
+included. The nine new tests fail on the source of `78674736f1`. Ruff, the lint modules and the document checks are clean
+(322 passed). The fast suite runs on GitHub, and the PR says how it ended.
 
 ### 2026-12-30 — the files keep the fitted content, and a rename keeps the count
 
