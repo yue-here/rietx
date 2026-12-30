@@ -88,16 +88,17 @@ afterEach(() => {
 });
 
 describe("the Peaks graph (rows 59-62)", () => {
-  it("frames three windows of the last fit and says so", async () => {
+  it("frames the last fit's peaks and says how they were chosen", async () => {
     app = mount(Peaks, { target: document.body, props: { rwp: 0.0928 } });
     await settle(() => document.querySelectorAll("figure").length > 0);
     expect(titleText()).toBe("Last fit Rwp 9.28 %");
-    expect(document.querySelectorAll("figure")).toHaveLength(3);
+    expect(document.querySelectorAll("figure")).toHaveLength(5);
+    expect(document.querySelector(".how")!.textContent).toContain("The strongest peak in each sixth of the pattern.");
     const caption = document.querySelector("figcaption")!.textContent!.replace(/\s+/g, " ");
     expect(caption).toMatch(/\d+\.\d\d°/);
     expect(caption).toContain("apatite");
     // the two views, on the title line
-    const show = [...document.querySelectorAll('[aria-label="Show"] button')].map((b) => b.textContent);
+    const show = [...document.querySelectorAll('[aria-label="Draw"] button')].map((b) => b.textContent);
     expect(show).toEqual(["Data and model", "Peak shape alone"]);
   });
 

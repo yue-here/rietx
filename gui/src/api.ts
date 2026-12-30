@@ -357,6 +357,11 @@ export const api = {
    *  a client drops. */
   patchInstrument: (instrument: unknown, label?: string): Promise<InstrumentEdit> =>
     call("PATCH", "/api/instrument", { instrument, label }),
+  /** Add to the instrument or take off it what its ⋯ menu offers (WP-2378).
+   *  `two_theta` and `height` place a peak, and `index` names one to delete. */
+  instrumentFeature: (feature: string, on: boolean,
+                      ask: { two_theta?: number; height?: number; index?: number } = {}) =>
+    call("POST", "/api/instrument/feature", { feature, on, ...ask }),
   /** Opt one atom into anisotropic ADPs.  Its own verb because both directions
    *  are physics (the isotropic tensor is not Uiso·δ, and U_eq weights by the
    *  metric) and a client that computed either would get non-orthogonal cells
