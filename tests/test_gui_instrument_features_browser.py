@@ -11,6 +11,7 @@ from __future__ import annotations
 import pytest
 
 from rietx.gui import GuiSession
+from rietx.gui.watching import WatchSession
 from tests.test_gui_server import Client, _start
 
 playwright = pytest.importorskip("playwright")
@@ -123,6 +124,30 @@ def test_roughness_is_greyed_off_a_flat_plate(browser, tmp_path):  # noqa: F811
         assert _head(client) == head and page.locator(ROUGH).count() == 0
         _done(page)
     finally:
+        httpd.shutdown()
+
+
+def test_a_watching_window_changes_nothing_from_the_menu(browser, tmp_path):  # noqa: F811
+    held = GuiSession(None, state_dir=tmp_path / "state")
+    held.example_open({"name": "fap"})
+    held.instrument_feature({"feature": "peak", "two_theta": 30.5})
+    session = WatchSession(held.project.path, state_dir=tmp_path / "watch", poll=0.1)
+    httpd = _start(session)
+    try:
+        page = _parameters(browser, httpd.link)
+        head = held.project.history.head
+        _menu(page)
+        for name in ("Surface roughness", "Add a broad background peak", "Add an extra peak"):
+            row = _item(page, name)
+            assert row.is_disabled() or row.get_attribute("aria-disabled") == "true", name
+        page.keyboard.press("Escape")
+        page.locator(_peak(0)).click(button="right")
+        row = _item(page, "Delete")
+        assert row.is_disabled() or row.get_attribute("aria-disabled") == "true"
+        assert held.project.history.head == head
+        _done(page)
+    finally:
+        session.close()
         httpd.shutdown()
 
 
