@@ -10,6 +10,9 @@ declare module "rxplot" {
     arrays: Record<string, Float64Array | Int32Array>;
   }
 
+  /** The least px of a drag that zooms an axis, and the travel under which a press is a click. */
+  export const UNI: number;
+  export const CLICK: number;
   export function unpack(buffer: ArrayBuffer): Curves;
   export function lower(xs: ArrayLike<number>, v: number): number;
   export function chi2Base(cum: ArrayLike<number>, xs: ArrayLike<number>, lo: number): number;
@@ -35,7 +38,7 @@ declare module "rxplot" {
     destroy(): void;
     /** The exports (D6), each on the figure as drawn now, at the reader's zoom. */
     inView(): [number, number];
-    image(): HTMLCanvasElement;
+    image(): HTMLCanvasElement | Promise<HTMLCanvasElement>;
     png(): Promise<Blob>;
     copyImage(): Promise<Blob>;
     svg(load: () => Promise<{ Context: any }>): Promise<string>;

@@ -8,7 +8,7 @@ between a run's request and the server's answer, which moved the run's start.
 The request is held here, so each edit is sure to fall inside that interval. Every
 click is a mouse click and every key a keyboard press
 (gui-checks-use-real-clicks). Driven through playwright, so the module skips where
-it or a chromium is missing. That includes CI.
+it or a chromium is missing.
 """
 
 from __future__ import annotations
@@ -39,8 +39,8 @@ from tests.test_gui_layout_browser import _retype_line  # noqa: E402
 
 pytestmark = pytest.mark.xdist_group("gui-in-flight")
 
-BISO = "phases.0.atoms.0.biso"
-OTHER = "phases.0.atoms.1.biso"
+BISO = "phases.0.atoms.La.biso"
+OTHER = "phases.0.atoms.B.biso"
 STRAIN = "phases.0.gauss_strain"
 
 
@@ -364,7 +364,7 @@ def test_text_typed_during_an_apply_is_an_edit_of_the_new_text(page, served, ans
     client.patch("/api/params", {"values": {BISO: round(_value(client, BISO) + 0.01, 3)}})
     biso, late = round(_value(client, BISO) + 0.21, 3), round(_value(client, STRAIN) + 0.001, 4)
     text = _text(page)
-    _retype_line(page, text.locator(".cm-line", has_text="atoms.0.biso"), f"atoms.0.biso {biso}")
+    _retype_line(page, text.locator(".cm-line", has_text="atoms.La.biso"), f"atoms.La.biso {biso}")
     _sync(page, "edited")
     held = Held(page, "**/api/textdoc", "PUT", answered=answered,
                 only=lambda r: '"validate_only":false' in (r.post_data or "").replace(" ", ""))
@@ -472,7 +472,7 @@ def test_no_click_moves_the_head_between_a_run_and_its_answer(page, served):
     start = _head(client)
     nodes = client.get("/api/history")[1]["nodes"]
     before = next(n for n in nodes if n["id"] == start)["parents"][0]
-    _bottom(page, "History")
+    _model(page, "History")
     _btn(page.get_by_role("group", name="History view"), "Table").click()
     row = page.locator(f'table.hist tbody tr[data-node="{before}"]')
     row.scroll_into_view_if_needed()
@@ -481,11 +481,10 @@ def test_no_click_moves_the_head_between_a_run_and_its_answer(page, served):
     held = Held(page, "**/api/run", "POST", answered=False)
     page.locator(".actions button.refine").click()
     held.wait()
-    row.click(button="right")
-    item = _item(page, "Make current").first
-    _see(item)
-    box = item.bounding_box()
-    page.mouse.click(box["x"] + 20, box["y"] + box["height"] / 2)
+    button = row.get_by_role("button", name="Restore", exact=True)
+    _see(button)
+    box = button.bounding_box()
+    page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     page.wait_for_timeout(500)
     assert not moves and _head(client) == start, "the click moved the run's start"
     page.keyboard.press("Escape")

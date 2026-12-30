@@ -47,7 +47,9 @@ from typing import Any
 # the one package import at module level: every other one here is deferred into
 # its function, and ``_about`` imports nothing itself, so it cannot cost what
 # those defer
+from .. import _atom_paths
 from .._about import PROJECT_SUFFIX, PROJECTS_DIR_NAME, SERVER_TOKEN
+from . import refusals
 
 #: A refusal, not a limit anyone will meet: the largest patterns here are a few
 #: MB and a CIF is smaller.  It exists because ``Content-Length`` is a number the
@@ -98,6 +100,9 @@ READER_FAILURES = (ValueError, OSError, RuntimeError, KeyError, IndexError,
 class UploadRefused(ValueError):
     """An upload could not be accepted, carrying what the transport reports.
 
+    The message is what the person reads, from :mod:`~rietx.gui.refusals`, and
+    ``said`` is the reader's own words, which the page folds under Details.
+
     Same grammar as :class:`~rietx.gui.session.GuiError`, which is what wraps
     it — this module raises rather than importing the session (that import runs
     the other way).
@@ -106,9 +111,16 @@ class UploadRefused(ValueError):
     code = "UPLOAD_INVALID"
     status = 400
 
-    def __init__(self, message: str, *, where: list[str] | None = None) -> None:
+    def __init__(self, message: str, *, where: list[str] | None = None,
+                 said: str = "") -> None:
         super().__init__(message)
         self.where = list(where or [])
+        self.said = said
+
+    @property
+    def details(self) -> list[dict]:
+        """``said`` as the error envelope carries it."""
+        return [{"said": self.said}] if self.said else []
 
 
 class UploadTooLarge(UploadRefused):
@@ -165,13 +177,12 @@ class UploadStore:
             raise UploadRefused(f"unknown upload kind {kind!r}; "
                                 f"expected one of {list(UPLOAD_KINDS)}",
                                 where=["kind"])
-        if not data:
-            raise UploadRefused("the request body is empty; send the file's bytes "
-                                "with ?filename=, or ?upload=<token> to re-read "
-                                "one already staged", where=["body"])
-        if len(data) > MAX_UPLOAD_BYTES:
-            raise UploadTooLarge(over_upload_limit(len(data)), where=["body"])
         name = _safe_name(filename)
+        if not data:
+            raise UploadRefused(refusals.empty(name, kind), where=["body"])
+        if len(data) > MAX_UPLOAD_BYTES:
+            raise UploadTooLarge(refusals.too_large(name, len(data), MAX_UPLOAD_BYTES),
+                                 where=["body"], said=over_upload_limit(len(data)))
         token = uuid.uuid4().hex[:16]
         target = self.root / token
         target.mkdir(parents=True, exist_ok=True)
@@ -208,8 +219,9 @@ class UploadStore:
         upload = self._items.get(token)
         if upload is None:
             raise UnknownUpload(
-                f"no staged upload {token!r}; uploads live for the life of this "
-                "session, so re-send the file", where=["upload"])
+                refusals.not_held(), where=["upload"],
+                said=f"no staged upload {token!r}; uploads live for the life of "
+                     "this session, so re-send the file")
         if kind is not None and upload.kind != kind:
             raise UploadRefused(
                 f"upload {token!r} was staged as a {upload.kind}, not a {kind}",
@@ -335,7 +347,8 @@ def preview_pattern(upload: Upload, *, reader_options: dict[str, Any] | None = N
     try:
         fmt = identify_format(upload.path)
     except ValueError as exc:
-        raise UploadRefused(str(exc)) from None
+        raise UploadRefused(refusals.pattern(upload.filename, upload.path),
+                            said=scrub(str(exc), upload)) from None
     notes: list = []
     try:
         options = reader_options_for(fmt, reader_options or {}, diagnostics=notes)
@@ -358,19 +371,22 @@ def preview_pattern(upload: Upload, *, reader_options: dict[str, Any] | None = N
         }
     except READER_FAILURES as exc:
         raise UploadRefused(
-            f"{upload.filename} looks like {fmt.title} but could not be read: "
-            f"{type(exc).__name__}: {scrub(str(exc), upload)}") from None
+            refusals.pattern(upload.filename, upload.path, fmt,
+                             exc=exc, options=any(str(v) for v in (reader_options or {}).values())),
+            said=f"Read as {fmt.title}. {_words(exc, upload)}") from None
 
     try:
         require_two_theta(data, f"{upload.filename}")
     except ValueError as exc:
-        raise UploadRefused(scrub(str(exc), upload)) from None
+        raise UploadRefused(refusals.flight_time(upload.filename),
+                            said=scrub(str(exc), upload)) from None
     tt = data.tt()
     y = np.asarray(data.intensity, dtype=float)
     if tt.size < 2:
         raise UploadRefused(
-            f"{upload.filename} parsed as {fmt.title} but holds {tt.size} "
-            "point(s); a pattern needs at least two")
+            refusals.one_point(upload.filename),
+            said=f"{upload.filename} parsed as {fmt.title} but holds {tt.size} "
+                 "point(s); a pattern needs at least two")
     idx = decimation_index(tt, [y], PREVIEW_POINTS)
     steps = np.diff(tt)
     return {
@@ -407,11 +423,13 @@ def preview_cif(upload: Upload, *, aniso: bool = False,
     on most of them, and the invariant it mirrors — reading a file must not
     silently change what a plan frees — is only legible when the UI can say
     whether there is anything to change.
+
+    The phase is named by ``phase_name``, else as ``structure_from_cif`` names it.
     """
     from ..crystallography.cif import structure_from_cif
 
     notes: list = []
-    structure = _read_cif(upload, aniso=aniso, phase_name=phase_name,
+    structure = read_cif(upload, aniso=aniso, phase_name=phase_name,
                           diagnostics=notes)
     aniso_available, aniso_error = False, ""
     if aniso:
@@ -425,7 +443,7 @@ def preview_cif(upload: Upload, *, aniso: bool = False,
             # the isotropic read succeeded, so this is a fact about the aniso
             # loop alone — worth reporting beside a disabled checkbox rather
             # than failing an import that does not need it
-            aniso_error = f"{type(exc).__name__}: {scrub(str(exc), upload)}"
+            aniso_error = _words(exc, upload)
 
     return {
         **upload.as_dict(),
@@ -440,25 +458,81 @@ def preview_cif(upload: Upload, *, aniso: bool = False,
     }
 
 
-def preview_instrument(upload: Upload) -> dict:
-    """Read a staged instrument-profile file — frozen, as the loader returns it."""
-    from ..io.instrument_profile import load_instrument_profile
+def instrument_reader(path: Path) -> str:
+    """The name of the ``rietx`` function that reads this instrument file, told
+    by its content (:func:`~rietx.gui.refusals.instrument_kind`)."""
+    return {"gsas": "read_gsas_prm", "gsas2": "read_gsas2_instprm"}.get(
+        refusals.instrument_kind(Path(path).read_bytes()), "load_instrument_profile")
 
+
+def read_instrument(upload: Upload, diagnostics: list) -> Any:
+    """A staged instrument file as an :class:`Instrument`, by the reader its
+    content asks for (:func:`instrument_reader`), what it said in
+    ``diagnostics``."""
+    from ..io import instrument_profile
+    from ..schemas.pattern import require_two_theta
+
+    read = getattr(instrument_profile, instrument_reader(upload.path))
     notes: list = []
     try:
-        instrument = load_instrument_profile(upload.path, diagnostics=notes)
+        instrument = read(upload.path, diagnostics=notes)
     except (ValueError, OSError, KeyError) as exc:
-        raise UploadRefused(
-            f"{upload.filename} is not a rietx instrument profile: "
-            f"{type(exc).__name__}: {scrub(str(exc), upload)}") from None
+        raise UploadRefused(refusals.instrument(upload.filename, upload.path),
+                            said=_words(exc, upload)) from None
+    try:  # the window fits 2θ patterns, and a .instprm may state a bank
+        require_two_theta(None, upload.filename, instrument=instrument)
+    except ValueError as exc:
+        raise UploadRefused(refusals.flight_time_instrument(upload.filename),
+                            said=str(exc)) from None
+    diagnostics.extend(scrubbed(notes, upload))
+    return instrument
+
+
+def with_geometry(instrument: Any, spec: dict) -> Any:
+    """``instrument`` with the geometry a person chose for a file that states
+    none: ``spec``'s ``geometry``, and the ``goniometer_radius_mm`` that
+    Bragg-Brentano needs.
+
+    A GSAS ``.prm`` states no geometry and is read as ``unstated``.  The rest of
+    the geometry block stays, since the file's axial ratios are on it.
+    """
+    from ..schemas.instrument import Geometry
+
+    kind = spec.get("geometry")
+    if not kind:
+        return instrument
+    stated = instrument.geometry.model_dump(mode="json")
+    if spec.get("goniometer_radius_mm") is not None:
+        stated["goniometer_radius_mm"] = spec["goniometer_radius_mm"]
+    try:
+        instrument.geometry = Geometry.model_validate({**stated, "kind": kind})
+    except ValueError as exc:
+        raise UploadRefused(f"geometry {kind!r}: {exc}",
+                            where=["instrument.geometry"]) from None
+    return instrument
+
+
+def preview_instrument(upload: Upload) -> dict:
+    """Read a staged instrument file — frozen, as every reader of one returns it.
+
+    ``reader`` names the ``rietx`` function that read it, for the Console's line.
+    """
+    notes: list = []
+    instrument = read_instrument(upload, notes)
     return {**upload.as_dict(),
+            "reader": f"rx.{instrument_reader(upload.path)}",
             "instrument": instrument.model_dump(mode="json"),
             "summary": instrument_summary(instrument),
-            "diagnostics": [d.model_dump(mode="json") for d in scrubbed(notes, upload)],
+            "diagnostics": [d.model_dump(mode="json") for d in notes],
             # not a caveat, the loader's contract: a calibration is data, and a
             # fresh background is attached because the old one described another
             # measurement (io.instrument_profile)
             "frozen": True}
+
+
+def _words(exc: Exception, upload: Upload) -> str:
+    """A reader's exception as Details shows it, its type first."""
+    return f"{type(exc).__name__}: {scrub(str(exc), upload)}"
 
 
 def scrubbed(notes: list, upload: Upload) -> list:
@@ -466,17 +540,17 @@ def scrubbed(notes: list, upload: Upload) -> list:
     return [d.model_copy(update={"message": scrub(d.message, upload)}) for d in notes]
 
 
-def _read_cif(upload: Upload, *, aniso: bool, phase_name: str | None,
-              diagnostics: list | None = None):
+def read_cif(upload: Upload, *, aniso: bool, phase_name: str | None,
+             diagnostics: list | None = None):
+    """A staged CIF as a :class:`Structure`, or a refusal in the window's words."""
     from ..crystallography.cif import structure_from_cif
 
     try:
         return structure_from_cif(str(upload.path), aniso=aniso,
                                   phase_name=phase_name, diagnostics=diagnostics)
     except (ValueError, OSError, RuntimeError) as exc:
-        raise UploadRefused(
-            f"could not read a structure from {upload.filename}: "
-            f"{type(exc).__name__}: {scrub(str(exc), upload)}") from None
+        raise UploadRefused(refusals.cif(upload.filename, upload.path),
+                            said=_words(exc, upload)) from None
 
 
 def _has_aniso(structure) -> bool:
@@ -522,7 +596,7 @@ def unknown_species(structure) -> list[dict]:
             try:
                 normalize_species(atom.species)
             except KeyError:
-                out.append({"path": f"phases.{i}.atoms.{j}",
+                out.append({"path": _atom_paths.base(i, phase.atoms, j),
                             "label": atom.label, "species": atom.species})
     return out
 
@@ -538,7 +612,7 @@ def unknown_species(structure) -> list[dict]:
 #: an anode name resolves against the package's NIST-scale table (WP-0507), so
 #: no client ever types a wavelength for a named anode.
 INSTRUMENT_PRESETS: dict[str, tuple[str, ...]] = {
-    "debye_scherrer": ("wavelength", "polarization", "goniometer_radius_mm",
+    "debye_scherrer": ("wavelength", "radiation", "polarization", "goniometer_radius_mm",
                        "capillary_radius_mm", "packing_fraction", "mu_r"),
     "bragg_brentano": ("radiation", "goniometer_radius_mm",
                        "monochromator_two_theta", "ka2_ratio", "mu_t",
@@ -677,6 +751,9 @@ def suggest_instrument(metadata: dict | None) -> dict | None:
       whatever its wavelength: every preset here is an X-ray source, so any
       pre-fill would be that wrong one.
 
+    The geometry is Bragg-Brentano unless the file states a transmission or a
+    capillary specimen (``sample_mode``), whose preset takes the same anode.
+
     ``goniometer_radius_mm`` rides along where the file records one, which is
     the actual win: two of ``bragg_brentano``'s four numbers then come from the
     file instead of from a person.
@@ -705,15 +782,38 @@ def suggest_instrument(metadata: dict | None) -> dict | None:
     # does not record the field at all says nothing, and gets the doublet
     silent = "wavelength_alpha2" not in metadata
     radiation = anode if silent or _number(metadata, "wavelength_alpha2") else anode + "1"
-    spec: dict[str, Any] = {"preset": "bragg_brentano", "radiation": radiation}
-    radius = _number(metadata, "goniometer_radius_mm")
+    # an .xrdml says how the specimen was mounted (WP-2425)
+    mode = metadata.get("sample_mode")
+    through = mode == "transmission"
+    preset = {"transmission": "flat_plate_transmission",
+              "capillary": "debye_scherrer"}.get(mode, "bragg_brentano")
+    spec: dict[str, Any] = {"preset": preset, "radiation": radiation}
+    # a transmission plate's only peak-moving error is the zero, so its preset
+    # takes no radius
+    radius = None if through else _number(metadata, "goniometer_radius_mm")
     if radius is not None:
         spec["goniometer_radius_mm"] = radius
     found = ([] if named is None else ["the anode"]) + ([] if matched is None else ["the wavelength"])
     if radius is not None:
         found.append("the goniometer radius")
+    # the angle that makes the preset set K and kbeta together, as its
+    # monochromator_two_theta does from Python (WP-2425).  The capillary's
+    # preset takes K itself, and kbeta follows from the file's own optics.
+    angle = None if through else _number(metadata, "monochromator_two_theta_deg")
+    if angle:
+        if preset == "debye_scherrer":
+            from ..schemas.instrument import mosaic_crystal_polarization
+
+            spec["polarization"] = round(mosaic_crystal_polarization(angle), 4)
+        else:
+            spec["monochromator_two_theta"] = angle
+        found.append("the monochromator")
+    if mode in ("reflection", "transmission", "capillary"):
+        found.append("the geometry")
     listed = found[0] if len(found) == 1 else f"{', '.join(found[:-1])} and {found[-1]}"
-    spec["why"] = f"The header gives {listed}. The geometry is assumed."
+    spec["why"] = f"The header gives {listed}."
+    if found[-1] != "the geometry":
+        spec["why"] += " The geometry is assumed."
     return spec
 
 
@@ -748,13 +848,8 @@ def instrument_from_preset(spec: dict) -> Any:
             f"{name} takes {list(allowed)}; it does not take {extra}",
             where=[f"instrument.{k}" for k in extra])
     kwargs = {k: spec[k] for k in allowed if spec.get(k) is not None}
-    if name == "debye_scherrer" and "wavelength" not in kwargs:
-        raise UploadRefused(
-            "debye_scherrer needs a wavelength in Å: this form names no anode "
-            "for a capillary", where=["instrument.wavelength"])
     try:
-        built = (Instrument.debye_scherrer(**kwargs) if name == "debye_scherrer"
-                 else getattr(Instrument, name)(**kwargs))
+        built = getattr(Instrument, name)(**kwargs)
     except (ValueError, TypeError) as exc:
         raise UploadRefused(f"{name}: {exc}", where=["instrument"]) from None
     # a declaration the constructor made outranks the file's, and a neutron

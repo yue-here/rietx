@@ -128,8 +128,8 @@ def _complementary_occupancy():
     from tests.test_refine_synthetic import perturbed_models
 
     ref = rx.Refinement(*perturbed_models())
-    ref.set_values({"phases.0.atoms.0.occ": 0.7})
-    ref.tie("phases.0.atoms.1.occ", "phases.0.atoms.0.occ", scale=-1, offset=1)
+    ref.set_values({"phases.0.atoms.La.occ": 0.7})
+    ref.tie("phases.0.atoms.B.occ", "phases.0.atoms.La.occ", scale=-1, offset=1)
     assert ref.structure.phases[0].atoms[1].occ.value == pytest.approx(0.3)
 
 
@@ -166,7 +166,7 @@ CLAIMS: dict[str, Callable[[], None]] = {
     "Gaussian and Lorentzian halves of 0.6·H combine to about H": _width_seed,
     "| size · strain | 1/cosθ · tanθ |": _size_strain_signatures,
     "or the default P-spline": _background_zero,
-    "`HIGH_CORRELATION` (info) lists each pair above |ρ| = 0.98": _correlation_guard,
+    "`HIGH_CORRELATION` (info) lists parameters correlated above |ρ| = 0.98": _correlation_guard,
     "(`occ₁ = 1 − occ₀` is `scale=-1, offset=1`)": _complementary_occupancy,
     "Above 0.1 under `converged`": _shift_band,
     "Its `chi2_ratio` is held over partner, so below 1 the held one fits better": _rival_ratio,
@@ -177,8 +177,8 @@ CLAIMS: dict[str, Callable[[], None]] = {
 NOT_CLAIMS: dict[str, str] = {
     "The starting width is within ×2": "a tolerance the agent applies; no package constant",
     "McCusker et al. 1999, *J. Appl. Cryst.* **32**, 36": "a citation",
+    "Le Bail 2005, *Powder Diffr.* 20": "a citation",
     "no occupancy above 1": "physics, not a package setting",
-    "NIST SRM 660c": "a reference material's name, the trap's source (WP-2352)",
 }
 
 

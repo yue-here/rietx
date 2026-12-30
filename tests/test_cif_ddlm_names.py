@@ -647,6 +647,37 @@ def test_the_origin_letter_of_icsd_is_settled_like_any_symbol(tmp_path, fault):
                 _LOOP_TAGS[0], _operators("P n m a"))))
 
 
+@pytest.mark.parametrize("tags", [(_ALT1, _OLD), (_ALT, _OLD), (_ALT, _ALT1)],
+                         ids=["undotted alt", "dotted alt", "alt twice"])
+def test_the_symbol_the_operators_settle_is_kept_at_any_number_of_tags(tmp_path, tags):
+    """Completing a faulty operator list can add a loop to the block, and gemmi then
+    moves the block's items at some item counts (12, 18, 27 of them).  The symbol
+    chosen was written through a column taken before the move, and was lost there."""
+    ops = _operators("P 42/m n m")[1:]
+    for symbols in (("P n n m", "P 42/m n m"), ("P 42/m n m", "P n n m")):
+        text = _two_symbols(tags, symbols, _loop(_LOOP_TAGS[1], ops))
+        for count in range(20):
+            padded = text.replace("data_diamond\n", "data_diamond\n" + "".join(
+                f"_audit_x{i} 1\n" for i in range(count)))
+            assert _group(_read(tmp_path, padded)[0]) == "P 42/m n m", (symbols, count)
+
+
+@pytest.mark.parametrize("tags", _EVERY_SPELLING)
+@pytest.mark.parametrize("letter, origin", [("S", 1), ("Z", 2)])
+def test_a_lettered_symbol_the_file_bears_out_beside_another_group(
+        tmp_path, tags, letter, origin):
+    """gemmi reads no symbol with ICSD's origin letter, so it names a setting only
+    where the reader reads the letter itself.  The operators bear it out here."""
+    symbol = f"F d -3 m:{origin}"
+    for pair in ((f"F d -3 m {letter}", "F m -3 m"), ("P n m a", f"Fd-3m{letter}")):
+        for settles in (_loop(_LOOP_TAGS[0], _operators(symbol)),
+                        _loop(_LOOP_TAGS[0], _operators(symbol)[1:]),
+                        f"_space_group_name_Hall '{gemmi.SpaceGroup(symbol).hall}'\n"):
+            for order in (pair, pair[::-1]):
+                structure, diagnostics = _read(tmp_path, _two_symbols(tags, order, settles))
+                assert _group(structure) == symbol and diagnostics == [], order
+
+
 @pytest.mark.parametrize("one, two", [
     ("P n m a", "pnma"), ("P n m a", "P 21/n 21/m 21/a"), ("C m c e", "C m c a"),
     ("C c c b:1", "C c c a:1"), ("C m m e", "C m m b"), ("C 2/m 2/m 2/e", "C m m b"),

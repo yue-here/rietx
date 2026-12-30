@@ -33,6 +33,7 @@ from typing import Any, Literal
 
 import numpy as np
 
+from ... import _atom_paths
 from ...model.profiles.caglioti import _MIN_GAMMA_G2  # the Γ_G² clamp, deg²
 from .topas_refined import (
     Affine,
@@ -91,8 +92,8 @@ def _p(ip: int, rest: str) -> str:
     return f"phases.{ip}.{rest}"
 
 
-def _a(ip: int, ia: int, rest: str) -> str:
-    return f"phases.{ip}.atoms.{ia}.{rest}"
+def _a(ip: int, phase, ia: int, rest: str) -> str:
+    return f"{_atom_paths.base(ip, phase.atoms, ia)}.{rest}"
 
 
 # ----------------------------------------------------------------- moments
@@ -130,7 +131,7 @@ def _moment_component_items(phase, ip, ia, atom, refined: RefinedSet,
             else np.zeros(0))
     dof_aff = []
     for k in range(n):
-        path = _a(ip, ia, f"moment.dof{k}")
+        path = _a(ip, phase, ia, f"moment.dof{k}")
         value = (refined.rows[path].value if refined.rows is not None
                  and path in refined.rows else float(seed[k]))
         dof_aff.append(refined.affine(path, value))
@@ -168,7 +169,7 @@ def _site_items(phase, ip, ia, atom, refined, *, label, species, xyz_aff, xyz_no
     for key, aff, now in zip(("x", "y", "z"), xyz_aff, xyz_now):
         items += [f" {key} ", Slot(aff, 1.0, now,
                                    path=None if moment_rotation is not None
-                                   or label != atom.label else _a(ip, ia, key))]
+                                   or label != atom.label else _a(ip, phase, ia, key))]
     items += [f" occ {species} ", Slot(occ_aff, 1.0, atom.occ.value)]
     if aniso is not None:
         items.append(f" beq ! {_number(atom.biso.value)}")
@@ -184,10 +185,10 @@ def _site_items(phase, ip, ia, atom, refined, *, label, species, xyz_aff, xyz_no
     return items
 
 
-def _aniso_affines(refined, ip, ia, atom):
+def _aniso_affines(refined, ip, phase, ia, atom):
     if atom.aniso is None:
         return None
-    return [(refined.affine(_a(ip, ia, k), getattr(atom.aniso, k).value),
+    return [(refined.affine(_a(ip, phase, ia, k), getattr(atom.aniso, k).value),
              getattr(atom.aniso, k).value) for k in _ADP_KEYS]
 
 
@@ -285,20 +286,20 @@ def phase_items(structure, ip, phase, refined: RefinedSet, *, scale_factor: floa
             snapped = _snapped_xyz(sg, atom)
             items += _site_items(
                 phase, ip, ia, atom, refined, label=atom.label, species=species,
-                xyz_aff=[refined.affine(_a(ip, ia, k), getattr(atom, k).value)
+                xyz_aff=[refined.affine(_a(ip, phase, ia, k), getattr(atom, k).value)
                          + (now - getattr(atom, k).value)
                          for k, now in zip(("x", "y", "z"), snapped)],
                 xyz_now=snapped,
-                occ_aff=refined.affine(_a(ip, ia, "occ"), atom.occ.value),
-                biso_aff=refined.affine(_a(ip, ia, "biso"), atom.biso.value),
-                aniso=_aniso_affines(refined, ip, ia, atom),
+                occ_aff=refined.affine(_a(ip, phase, ia, "occ"), atom.occ.value),
+                biso_aff=refined.affine(_a(ip, phase, ia, "biso"), atom.biso.value),
+                aniso=_aniso_affines(refined, ip, phase, ia, atom),
                 moment_rotation=None, with_moment=with_moment,
                 mag_only=part == "magnetic")
             continue
         # P1: every image of the site, each tied to the parameters of the site
-        xyz_aff = [refined.affine(_a(ip, ia, k), getattr(atom, k).value)
+        xyz_aff = [refined.affine(_a(ip, phase, ia, k), getattr(atom, k).value)
                    for k in ("x", "y", "z")]
-        aniso = _aniso_affines(refined, ip, ia, atom)
+        aniso = _aniso_affines(refined, ip, phase, ia, atom)
         maps = _image_maps(phase, atom)
         labels = _p1_labels(atom.label, len(maps), taken)
         for k, (rot, tran, shift, axial) in enumerate(maps):
@@ -317,11 +318,41 @@ def phase_items(structure, ip, phase, refined: RefinedSet, *, scale_factor: floa
             items += _site_items(
                 phase, ip, ia, atom, refined, label=label, species=species,
                 xyz_aff=img, xyz_now=now,
-                occ_aff=refined.affine(_a(ip, ia, "occ"), atom.occ.value),
-                biso_aff=refined.affine(_a(ip, ia, "biso"), atom.biso.value),
+                occ_aff=refined.affine(_a(ip, phase, ia, "occ"), atom.occ.value),
+                biso_aff=refined.affine(_a(ip, phase, ia, "biso"), atom.biso.value),
                 aniso=img_aniso, moment_rotation=axial, with_moment=with_moment,
                 mag_only=part == "magnetic")
     return items
+
+
+def _dispersion_items(instrument, phase, species_of, with_moment: bool) -> list:
+    """The f′ and f″ a caller chose, as ``load f0_f1_f11_atom f1 f11 {…}``.
+
+    TOPAS looks both up in its own tables where a file states neither, and the
+    keyword replaces them for one ``occ`` species of the ``str`` (Technical
+    Reference, version 5, §§ 9.6 and 12.2.8, pp. 92 and 172). Written for an
+    element ``Dispersion.overrides`` names, and for every species as zeros where
+    ``source.dispersion`` is ``None``. A default source writes nothing: its
+    values are a table's, as TOPAS's are.
+    """
+    if instrument is None or instrument.source.kind == "neutron_cw":
+        return []
+    from ...crystallography.dispersion import normalize_element
+
+    chosen = instrument.source.dispersion
+    overrides = {} if chosen is None else {
+        normalize_element(k): pair for k, pair in chosen.overrides.items()}
+    rows = {}
+    for atom in phase.atoms:
+        pair = ((0.0, 0.0) if chosen is None
+                else overrides.get(normalize_element(atom.species)))
+        if pair is not None:
+            rows[species_of(atom, with_moment)] = pair
+    if not rows:
+        return []
+    return ["  load f0_f1_f11_atom f1 f11 {\n",
+            *(f"    {species} {number(f1)} {number(f2)}\n"
+              for species, (f1, f2) in rows.items()), "  }\n"]
 
 
 def width_items(ip, phase, refined: RefinedSet) -> list:
@@ -627,6 +658,8 @@ def background_items(instrument, tt, mask, sigma, refined: RefinedSet,
         if free and not all(refined.is_free(p) for p in paths):
             notes.append("background: TOPAS's bkg takes one flag for every "
                          "coefficient, and some were held; all are written free")
+            refined.freed += [p for p in paths if not refined.is_free(p)]
+        refined.unnamed.update(p for p in paths if refined.is_free(p))
         return [f"  bkg {'@ ' if free else '! '}"
                 + " ".join(number(c.value) for c in bkg.coefficients) + "\n"]
     if isinstance(bkg, BackgroundManual):
@@ -745,7 +778,12 @@ def instrument_items(instrument, pattern, refined: RefinedSet, data_name: str,
     source = instrument.source
     if source.kind not in ("neutron_cw", "xray_cw"):
         raise ValueError(f"a {source.kind!r} source has no TOPAS statement here")
-    from .export_loss import lost
+    from .export_loss import (
+        absorption_in_use,
+        automatic_slit_in_use,
+        lost,
+        plate_factor_alone,
+    )
     geom = instrument.geometry
     bb = geom.kind == "bragg_brentano"
     from ...help import _setting_words
@@ -754,7 +792,8 @@ def instrument_items(instrument, pattern, refined: RefinedSet, data_name: str,
         if name.startswith("sample_") and bb:
             continue    # a th2_offset equation below
         p = getattr(geom, name, None)
-        if p is not None and (p.value != 0.0 or refined.is_free(f"instrument.geometry.{name}")):
+        # free at 0 it moves no peak, and flags_left_out names the flag
+        if p is not None and p.value != 0.0:
             why = ("applies to a Bragg-Brentano specimen alone, so rietx's pattern "
                    "ignores it and the file would shift peaks rietx does not"
                    if name == "sample_displacement" else
@@ -765,40 +804,40 @@ def instrument_items(instrument, pattern, refined: RefinedSet, data_name: str,
                  message=(f"{_setting_words([f'instrument.geometry.{name}'])} "
                           f"{p.value:g}. The file states none."),
                  setting=_setting_words([f"instrument.geometry.{name}"]))
-    for name in ("mu_r", "mu_t", "surface_roughness"):
-        if getattr(geom, name, None) is not None:
-            lost(f"instrument.geometry.{name} is set; the absorption corrections "
-                 f"have no measured TOPAS mapping in this writer, refused rather "
-                 f"than dropped", where=f"instrument.geometry.{name}",
-                 message=("Surface roughness" if name == "surface_roughness"
-                          else "Absorption correction")
-                 + ". The file states none.",
-                 setting=("Surface roughness" if name == "surface_roughness"
-                          else "Absorption correction"))
-    from .export_loss import export_strict
-
-    # the absorption rietx applies with neither mu_r nor mu_t stated, as the
-    # FullProf writer's `_instrument_terms` names it: a mu_r estimated from a
-    # capillary radius, a finite thickness without a stated mu_t, and the
-    # transmission plate's sec(theta) volume factor
-    implied = None
-    if geom.kind == "flat_plate_transmission":
-        implied = "instrument.geometry.kind"
-    elif (geom.kind == "debye_scherrer" and geom.mu_r is None
-          and geom.capillary_radius_mm is not None):
-        implied = "instrument.geometry.capillary_radius_mm"
-    elif geom.mu_t is None and geom.thickness_mm is not None:
-        implied = "instrument.geometry.thickness_mm"
-    # under the default the writer has always written these silently, and
-    # whether it should refuse them is the open question on the writers'
-    # default (WP-2378); under strict=False the file is the GUI's export, so
-    # the loss is named
-    if implied is not None and not export_strict():
-        lost(f"{implied} makes rietx apply an absorption correction, which has "
-             f"no measured TOPAS mapping in this writer; refused rather than "
-             f"dropped", where=implied,
-             message="Absorption correction. The file states none.",
-             setting="Absorption correction")
+    if geom.surface_roughness is not None:
+        lost("instrument.geometry.surface_roughness is set, and it has no "
+             "measured TOPAS mapping in this writer; refused rather than "
+             "dropped", where="instrument.geometry.surface_roughness",
+             message="Surface roughness. The file states none.",
+             setting="Surface roughness")
+    # stated or implied, since the pattern changes either way: NAC at 1.54 Å
+    # in a capillary of radius 0.25 mm differs from the same model without one
+    # by 0.49 of its largest peak, after the best single scale (WP-1911)
+    if (absorbing := absorption_in_use(geom)) is not None:
+        path, why, off = absorbing
+        way, size = f"{off}, or pass" if off else "Pass", ""
+        message = "Absorption correction. The file states none."
+        if geom.kind == "flat_plate_transmission":
+            # rietx has no switch for sec(theta), so the refusal gives its size
+            factor = plate_factor_words(pattern)
+            size = f": that factor {factor}"
+            if plate_factor_alone(geom):
+                too_low = ("Displacement parameters refined in TOPAS without it "
+                           "come out too low")
+                size += f". {too_low}"
+                message = ("1/cos(theta) intensity factor of a flat plate in "
+                           f"transmission. The file states none. The factor "
+                           f"{factor}. {too_low}.")
+        lost(f"{why}, and this writer does not state the correction "
+             f"in TOPAS, so the file can compute a different pattern{size}. "
+             f"{way} strict=False with diagnostics=[] to write "
+             f"the file without it",
+             where=path, message=message, setting="Absorption correction")
+    if (slit := automatic_slit_in_use(geom)) is not None:
+        lost(f"{slit[1]}. TOPAS's own macro for it is "
+             f"Variable_Divergence_Intensity, to be added by hand to a file "
+             f"written with strict=False and diagnostics=[]",
+             where=slit[0], message=slit[2], setting="Automatic divergence slit")
     if getattr(source, "harmonics", None):
         lost("a λ/n harmonic has no TOPAS statement in this writer",
              where="instrument.source.harmonics",
@@ -872,6 +911,81 @@ def instrument_items(instrument, pattern, refined: RefinedSet, data_name: str,
     return items, columns
 
 
+def plate_factor_words(pattern) -> str:
+    """How far a transmission plate's sec(theta) factor changes the intensities
+    over the fitted range, for the refusal and the note (WP-1911).
+
+    :func:`~rietx.model.absorption.flat_plate_transmission_absorption` at
+    µt = 0 is the factor itself, so the size is its ratio across the range.
+    """
+    from ...model.absorption import flat_plate_transmission_absorption
+
+    tt, *_ = _fit_points(pattern)
+    first, last = flat_plate_transmission_absorption(tt[[0, -1]], 0.0)
+    return (f"raises the intensity at {tt[-1]:.4g}° by a factor of "
+            f"{last / first:.3g} over that at {tt[0]:.4g}°")
+
+
+def no_pattern_terms(instrument) -> list[tuple[str, str, str, bool]]:
+    """``(path, words, dialog line, whether pattern= writes it)`` of each
+    instrument term away from its off state that a file written with
+    ``instrument=`` and no ``pattern=`` leaves out (WP-1911).
+
+    Such a file is the ``str`` blocks with their peak shape, for a pattern the
+    user already has in TOPAS.  The background, the wavelengths and the
+    polarisation every instrument has, so the file's header says those are
+    missing and no row here does.
+    """
+    from ...help import _setting_words
+    from .export_loss import (
+        PEAK_EQUATION,
+        absorption_in_use,
+        automatic_slit_in_use,
+        peak_equations,
+        plate_factor_alone,
+    )
+
+    geom = instrument.geometry
+    bb = geom.kind == "bragg_brentano"
+    out = []
+
+    def number_at(path, param, written):
+        if param.value != 0.0:
+            words = _setting_words([path])
+            out.append((path, f"{words} ({param.value:g})", words, written))
+
+    number_at("instrument.zero_shift", instrument.zero_shift, True)
+    if bb:   # rietx ignores both on any other specimen
+        for name in ("sample_displacement", "sample_transparency"):
+            number_at(f"instrument.geometry.{name}", getattr(geom, name), True)
+    for name in ("capillary_offset_along_beam", "capillary_offset_across_beam"):
+        number_at(f"instrument.geometry.{name}", getattr(geom, name), False)
+    if geom.axial_sl.value != 0.0 or geom.axial_hl.value != 0.0:
+        out.append(("instrument.geometry.axial_sl",
+                    f"Axial divergence (S/L {geom.axial_sl.value:g}, "
+                    f"H/L {geom.axial_hl.value:g})", "Axial divergence", True))
+    if (absorbing := absorption_in_use(geom)) is not None:
+        out.append((absorbing[0], "1/cos(theta) intensity factor of a flat plate in "
+                    "transmission" if plate_factor_alone(geom) else
+                    "Absorption correction", "Absorption correction", False))
+    if (slit := automatic_slit_in_use(geom)) is not None:
+        out.append((slit[0], "Automatic divergence slit",
+                    "Automatic divergence slit", False))
+    if geom.surface_roughness is not None:
+        out.append(("instrument.geometry.surface_roughness", "Surface roughness",
+                    "Surface roughness", False))
+    if getattr(instrument.source, "harmonics", None):
+        out.append(("instrument.source.harmonics", "Harmonic contamination",
+                    "Harmonic contamination", False))
+    if instrument.extra_components:
+        out.append(("instrument.extra_components",
+                    f"{len(instrument.extra_components)} extra background "
+                    f"component(s)", "Extra background peaks", False))
+    out += [(path, words[0].upper() + words[1:], PEAK_EQUATION, False)
+            for path, words in peak_equations(instrument=instrument)]
+    return out
+
+
 def finger_items(sl: Affine, hl: Affine, radius: float) -> list:
     """FCJ S/L and H/L as TOPAS's ``Finger_et_al(s2, h2)``.
 
@@ -900,6 +1014,7 @@ def whole_input(structure, *, refined: RefinedSet, scale: str, instrument=None,
                 provenance: str) -> tuple[str, dict | None, list[str]]:
     """The ``.inp`` text, the data columns (or None) and the notes for its header."""
     from .topas import _topas_space_group
+    from .topas_texture import march_items, texture_items
 
     notes: list[str] = []
     factor = 1.0
@@ -927,8 +1042,20 @@ def whole_input(structure, *, refined: RefinedSet, scale: str, instrument=None,
         notes.append("free set from a result: symmetry ties are written as "
                      "equations over their sources; a user tie's copy refines "
                      "as its own parameter (a result does not keep the tie)")
+    from .export_loss import lose_peak_equations, lost, peak_equations
+
     body: list = []
     columns = None
+    if instrument is not None:
+        # without pattern= the file states no position but the cell's, so the
+        # instrument's own equation, a shift, is one of `no_pattern_terms`
+        lose_peak_equations(
+            lost, peak_equations(structure, instrument if pattern is not None else None),
+            program="TOPAS")
+    if instrument is not None and pattern is None:
+        notes.append("not in this file: the data, wavelengths, background, "
+                     "polarisation, zero shift, displacement, transparency, axial "
+                     "divergence and calculation step; pass pattern= to write them")
     if instrument is not None and pattern is not None:
         inst_items, columns = instrument_items(instrument, pattern, refined,
                                                data_name or "data.xye", notes)
@@ -986,8 +1113,18 @@ def whole_input(structure, *, refined: RefinedSet, scale: str, instrument=None,
                 notes.append(f"phase {phase.name!r}: extinction "
                              f"{number(phase.extinction.value)} not written "
                              f"(a scale_pks term, written with instrument=)")
+            texture = texture_items(ip, phase, refined, instrument)
+            if texture and part != "magnetic":
+                notes.append(f"phase {phase.name!r}: its texture is rietx's "
+                             f"spherical-harmonics series over H K L; the numbers "
+                             f"in it are for the written cell")
             body += phase_items(structure, ip, phase, refined, scale_factor=factor,
-                                header=header(part), profile=prof, extinction=ext,
+                                header=header(part), profile=prof,
+                                extinction=(ext or [])
+                                + march_items(ip, phase, refined, part)
+                                + texture
+                                + _dispersion_items(instrument, phase, species_of,
+                                                    part != "nuclear"),
                                 p1=is_p1, part=part, species_of=species_of)
         if mag_width:
             notes.append(
@@ -1045,9 +1182,11 @@ def from_structure_refined(structure, *, free: Any = None, scale: str | None = N
     """The new path of :func:`~rietx.io.projects.topas.from_structure`."""
     check_p1_expand(p1_expand)
     from ..._about import DIST_NAME
+    from .export_loss import background_freed, flags_left_out
     from .topas import (
         _GroupIdentityRefusal,
         _magnetic_group_line,
+        _refined_diagnostics,
         _sign_first,
         refuse_distortion_modes,
         refuse_operation_list,
@@ -1065,7 +1204,8 @@ def from_structure_refined(structure, *, free: Any = None, scale: str | None = N
     for ip, phase in enumerate(structure.phases):
         if '"' in phase.name or "\n" in phase.name or "\r" in phase.name:
             raise ValueError(f"phase name {phase.name!r} cannot be written to a TOPAS "
-                             f"`.inp`: it carries a double quote or a line break")
+                             f"`.inp`: it carries a double quote or a line break. "
+                             f"Set phase.name to a name without it")
         refuse_operation_list(phase, "a TOPAS `.inp`")
         refuse_distortion_modes(phase, "a TOPAS `.inp`")
         refuse_parent_cell(phase, "a TOPAS `.inp`")
@@ -1102,8 +1242,10 @@ def from_structure_refined(structure, *, free: Any = None, scale: str | None = N
         else:
             magnetic_numbers[ip] = number_
     stored = free is None
-    refined = RefinedSet(stored_rows(structure) if stored else free, structure)
+    refined = RefinedSet(stored_rows(structure, instrument) if stored else free,
+                         structure)
     refined.from_stored_flags = stored
+    start = len(diagnostics) if diagnostics is not None else 0
 
     def species_of(atom, with_moment):
         # TOPAS reads a moment's form factor from the `occ` species, so a
@@ -1129,4 +1271,18 @@ def from_structure_refined(structure, *, free: Any = None, scale: str | None = N
         provenance=f"{DIST_NAME}.io.projects.topas.write_topas_inp")
     if names is not None:
         names.update(refined.carriers)
+    if diagnostics is not None:
+        diagnostics.extend(_refined_diagnostics(structure, instrument, pattern))
+        named = {w for d in diagnostics[start:] if d.level == "warning"
+                 for w in d.where}
+        # what the caller asked this file to hold: a structure alone, its peak
+        # shape too, or the whole instrument
+        parts = ("phases.",) if instrument is None else (
+            ("phases.", "instrument.profile.") if pattern is None
+            else ("phases.", "instrument."))
+        flags_left_out(diagnostics, structure,
+                       [p for p in refined.unwritten() if p.startswith(parts)],
+                       named, code="TOPAS_FIELD_NOT_WRITTEN", file=".inp",
+                       program="TOPAS")
+        background_freed(diagnostics, refined.freed)
     return text, columns

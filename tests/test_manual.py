@@ -1620,7 +1620,9 @@ def test_every_page_links_its_markdown_twin(built_docs_tree):
 
 #: What MyST leaves in a page that no markdown reader renders: a role, a
 #: colon fence, a directive fence and an unexpanded substitution.
-_MYST_RESIDUE = re.compile(r"\{[a-z][\w:-]*\}`|^ *:{3,}|^ *`{3,}\{|\{\{", re.M)
+#: `:param x:` is a doc field the Markdown parser left as text (WP-2024), which
+#: the Python domain would have drawn as the call's Parameters list.
+_MYST_RESIDUE = re.compile(r"\{[a-z][\w:-]*\}`|^ *:{3,}|^ *`{3,}\{|\{\{|^ *:param ", re.M)
 #: A fenced block whose info string is a language, which may hold anything.
 _CODE_FENCE = re.compile(r"^( *`{3,})(?!\{)[^\n]*\n.*?^\1 *$", re.M | re.S)
 
@@ -1669,6 +1671,8 @@ def test_every_page_has_a_twin_that_keeps_the_contract(built_docs_tree):
     ("# T\n\nAn answer.\n\n:::{note}\nx\n:::\n", [":::", ":::"]),
     ("# T\n\nAn answer.\n\n```{math}\nx\n```\n", ["```{"]),
     ("# T\n\nIt is {{ VALUE }} wide.\n", ["{{"]),
+    ("# T\n\nRun it.\n:param data: The pattern.\n", [":param "]),
+    ("# T\n\n* **Parameters:**\n  * **data** – The pattern.\n", []),
 ])
 def test_the_residue_check_fails_what_it_should(twin, expected):
     assert _myst_residue(twin) == expected
@@ -1992,20 +1996,21 @@ def test_the_api_pages_signatures_carry_their_token_classes(built_docs_tree):
     out, result = built_docs_tree
     assert result.returncode == 0, "manual did not build — see test_manual_builds_warning_free"
     pages = {name: _PRE.sub(r"\1", (out / "reference" / f"{name}.html").read_text(encoding="utf-8"))
-             for name in ("api", "api-techniques", "api-types", "api-types-m-z")}
+             for name in (body.removesuffix(".md") for body in _reference_pages().BODIES
+                          if body.startswith("api"))}
     for name, html in pages.items():
         signatures = html.count('<dt class="sig sig-object py')
-        assert signatures > 30, name
+        assert signatures > 3, name
         assert html.count('<dt class="sig sig-object py highlight"') == signatures, name
 
-    def signature(ident: str) -> str:
-        html = pages["api"]
+    def signature(ident: str, page: str = "api") -> str:
+        html = pages[page]
         start = html.index(f'id="{ident}"')
         return html[start:html.index("</dt>", start)]
 
-    fit = signature("rx.Refinement.fit")
+    fit = signature("rx.Refinement.fit", "api-refinement")
     for fragment in ('<span class="sig-name descname nf">fit</span>',
-                     '<a class="nc reference internal" href="#rx.PatternData"',
+                     '<a class="nc reference internal" href="api.html#rx.PatternData"',
                      '<span class="default_value s">\'rietveld\'</span>',
                      '<span class="nb">tuple</span><span class="p">[</span><span class="nb">float</span>',
                      '<span class="kc">None</span></span>',

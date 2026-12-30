@@ -523,10 +523,110 @@ and ``TextureAnalysis.caveat``.  A texture suggestion is no longer capped
 beside unmatched peaks.  A stored report that names a removed kind opens
 without it.  On a scan a residual peak must also stand ``LAYER0_PEAK_SIGMA``
 (5) above the residual on both its sides, where height above zero was enough,
-so ``FitReport.unmatched`` lists fewer ``unmatched_obs`` rows.  The regions are
-cut around every residual maximum over 5, as before.  The 5 did not move.  A bank's
-list, the satellite search, ``match_tol_deg`` and the indexing validation's
-count (``build_layer0(stands_clear=False)``) are unchanged.
+and the regions are cut around every residual maximum over 5, as before.  The
+5 did not move.  The satellite search and the indexing validation's count keep
+height alone.  A time-of-flight bank's list did too until its part of 1.37 below.
+
+1.36 → 1.37 (WP-2004): ``StrainAnalysis.detected`` is removed, with the three
+limits it read: ``STRAIN_MIN_R2`` (0.5), ``STRAIN_MIN_ANISOTROPY`` (1.3) and
+``STRAIN_MIN_REFLECTIONS`` (6).  The numbers it judged stay, and
+``StrainAnalysis.delta_bic`` is new: the evidence for the Stephens widths over
+one isotropic strain.  A phase of fewer than six reflections is now read where
+they lie at more d-spacings than its Laue class has patterns.  A stored report
+opens without the field.
+
+Also in 1.37: ``PhaseMicrostructure.separable`` and ``size_strain_collinearity``
+are removed.  The report copied them from the ``"width"`` entry of
+``FitReport.trends``, which keeps both numbers as ``separable`` and
+``max_template_collinearity``.  They describe the width misfit the fit left
+over, and beside a size they read as a verdict on that size.  A stored report
+opens without them.  No threshold moved.
+
+Also in 1.37 (settled by Claude at the maintainer's word of 2026-12-24):
+``FitReport.unmatched`` (``UnmatchedPeak``) becomes ``residual_peaks``
+(``ResidualPeak``).  The
+list holds every residual peak of either sign, largest first, where it held
+the positive ones with no tick within 0.08° and the troughs within 0.08° of
+one.  ``height_over_sigma`` is signed, so ``kind`` goes.  Each row names its
+nearest reflection and the distance in that reflection's drawn FWHM.
+``build_report`` and ``Refinement.report`` lose ``match_tol_deg``.  ``StageReport.n_unmatched_obs`` and
+``n_unmatched_calc`` become ``n_positive_residual_peaks`` and
+``n_negative_residual_peaks``.  A stored report opens with its old rows,
+signed by their kind and with no reflection named; a stored rung's two counts
+read ``None``, since they counted by the old rule.
+
+Also in 1.37 (Mike's ruling on issue #2584, 2026-12-24): a time-of-flight bank's
+``tof_unmatched`` (``TOFUnmatchedPeak``) becomes ``tof_residual_peaks``
+(``TOFResidualPeak``), a list of the same form.  ``kind`` and ``match_tol_us``
+go, and no match radius is read on a bank.  A row stands 5 clear on both its
+sides, as a scan's does.  A report built from the result alone lists the peaks
+too, with ``reflection_tof`` and the offset ``None``.  No release wrote the old
+key, so a report a development build stored with it is refused.
+
+Also in 1.37 (Yue, 2026-12-27): ``SuggestedAction.confidence`` is removed, with
+the numbers that made it (the 0.3 and 0.4 caps, the fixed 0.5, the half for a
+runner-up).  The list is ordered by ``TrendAnalysis.misfit_share``, and within
+one trend by the template's R².  Axial asymmetry follows.  A report stored with the score opens, and keeps its order.
+
+Also in 1.37 (Yue, 2026-12-27): ``refine_preferred_orientation`` leaves
+``ActionKind``, and ``rietx.report.texture_actions`` is removed.  An abstained
+report therefore suggests nothing.  ``FitReport.texture`` is unchanged.  A
+stored report that holds the suggestion opens without it.
+
+Also in 1.37 (Yue, 2026-12-27): ``FitReport.cumulative_chi2_breakpoints`` and the
+code ``EXTRA_PEAK_ON_REFLECTION`` are removed.  The running χ² is
+``rietx.report.cumulative_chi2(result)``, and a declared peak's centre is in
+``result.parameters`` beside the positions in ``result.ticks``.  A stored report
+opens without the field.  No fitted number moved.
+
+Also in 1.37 (WP-2328, Mike's ruling on PR #2253, 2026-12-23): a time-of-flight
+bank's misfit region reaches at least ``TOF_REGION_REACH_FWHM`` (2) drawn FWHM
+each side of every line and residual peak in it, and two whose reaches meet
+share a region.  On a finely binned bank there are fewer and wider
+``FitReport.tof_regions``, and the off-region numbers of
+``BackgroundEvidence`` no longer hold a line's flanks.  Nothing moved on a
+scan.
+
+Also in 1.37 (WP-2004): ``Region.local_rwp`` and ``TOFRegion.local_rwp`` are
+``None`` where every count in the region is zero.  They read 0.0, a perfect
+fit.  An older build refuses a report holding the ``None``.
+
+Also in 1.37: ``PAWLEY_OVERLAP_UNRESOLVED`` is removed with
+``rietx.refine.PAWLEY_UNRESOLVED_REL`` (0.3), the relative esd above which it
+named a group of overlapping Pawley reflections.  Every group is now a row of
+``RefinementResult.overlap_groups``, with its summed intensity and the esd of
+the sum, which the code's message alone held.  ``HUMP_TOO_NARROW`` no longer
+runs on an angle-scanned pattern.  Each hump's width in instrument peak widths,
+which it compared with 4, is ``RefinementResult.hump_width_ratios``.  On a
+time-of-flight bank the code and ``HUMP_MIN_WIDTH_MULT`` are unchanged.  No
+fitted number moved.
+
+Also in 1.37 (WP-2004, arithmetic accuracy, settled by Claude): the strain
+check's width fits stop later.  Two private stops in ``report/strain.py`` go
+from 0.1 to 0.02 and from 0.005 to 0.0005.  On 167 patterns ``StrainAnalysis.r2``
+fell by up to 0.061 and rose by up to 0.021.  ``anisotropy`` moved by up to 3 %,
+except on one pattern with no directional strain, where it moved by 21 %, about
+one esd of its narrowest width.  A ratio or a named direction can also appear or
+go.  ``delta_bic`` crossed 10 on none.  No fitted number moved.
+
+Also in 1.37 (#2648, settled by Claude): ``chi2_ordered`` compares χ² with the
+margin of 2.  It compared half of it, ``StageResult.cost_final``, so a fuller
+fit could end 4 above the restricted one and read ordered.  A pair still
+between 2 and 4 out of order now reads ``False`` and carries
+``COMPARISON_UNCONVERGED``.  ``chi2_restricted``, ``delta_bic`` and
+``chi2_ordered`` read the restricted fit's data χ² on the fuller fit's peak
+windows, where the two can share them.  A fit with a magnetic width keeps its
+own windows, and its ordering check has the new margin.  ``compare_freed``
+raises for two fits whose last stages dropped different shares of a peak, and
+priced them before.  Its message ends in the call that puts the looser fit on
+the tighter cut.
+``NESTED_COST_MARGIN`` keeps its value.  No fitted number moved.
+
+Also in 1.37 (#1059, 2026-12-26): a time-of-flight bank's summary gives the
+reduced χ² and the Durbin-Watson d outside its regions on every fit that has
+channels there.  It gave them only where they passed ``OFF_REGION_CHI2_RED_HIGH``
+(1.5) and ``OFF_REGION_DW_LOW`` (1), which are removed with
+``rietx.report.too_stiff``.  Both are fields of ``BackgroundEvidence`` as before.
 
 1.14 → 1.15 (WP-2081, the maintainer's ruling of 2026-11-16): 1.9's
 ``SEQUENTIAL_WIDTH_GROWTH`` is removed with its three thresholds, so a

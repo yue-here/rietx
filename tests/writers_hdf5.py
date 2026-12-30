@@ -192,3 +192,53 @@ def add_monochromator(path: Path, wavelength, *, units="angstrom",
         if units is not None:
             g["wavelength"].attrs["units"] = units
     return path
+
+
+def write_raw_spallation(path: Path, kind: str, *, focused=None) -> Path:
+    """A run as a spallation source records it, before any reduction.
+
+    ``kind`` is ``"events"`` (an ``NXevent_data`` group per bank, the SNS
+    layout), ``"histogram"`` (an ``NXdata`` of counts by period, spectrum and
+    flight time, the ISIS layout) or ``"summed"`` (an event file whose
+    ``NXdata`` holds each bank's counts summed over flight time, by pixel).
+    ``focused`` adds one ``NXdata`` of ``(axis name, units, axis, counts)``.
+    """
+    import h5py
+
+    def group(parent, name, nx_class):
+        g = parent.create_group(name)
+        g.attrs["NX_class"] = nx_class
+        return g
+
+    with h5py.File(path, "w") as f:
+        entry = group(f, "entry", "NXentry")
+        if kind == "histogram":
+            bank = group(entry, "detector_1", "NXdata")
+            bank["counts"] = np.ones((1, 6, 40), dtype=np.int32)
+            bank["counts"].attrs["signal"] = 1
+            bank["counts"].attrs["axes"] = "period_index,spectrum_index,time_of_flight"
+            bank["time_of_flight"] = np.linspace(100.0, 20000.0, 41)
+            bank["time_of_flight"].attrs["units"] = "microsecond"
+        else:
+            events = group(entry, "bank1_events", "NXevent_data")
+            events["event_id"] = np.arange(50, dtype=np.int32)
+            events["event_time_offset"] = np.linspace(200.0, 16000.0, 50)
+            events["event_time_offset"].attrs["units"] = "microsecond"
+            events["event_index"] = np.arange(0, 50, 5, dtype=np.int64)
+        if kind == "summed":
+            bank = group(entry, "bank1", "NXdata")
+            bank["data_x_y"] = np.ones((8, 16), dtype=np.int32)
+            bank["data_x_y"].attrs["signal"] = 1
+            bank["data_x_y"].attrs["axes"] = "x_pixel_offset,y_pixel_offset"
+            bank["x_pixel_offset"] = np.linspace(-0.2, 0.2, 8)
+            bank["y_pixel_offset"] = np.linspace(-0.4, 0.4, 16)
+        if focused is not None:
+            name, units, axis, counts = focused
+            bank = group(entry, "focused", "NXdata")
+            bank.attrs["signal"] = "counts"
+            bank.attrs["axes"] = [name]
+            bank["counts"] = np.asarray(counts)
+            bank["counts"].attrs["units"] = "counts"
+            bank[name] = np.asarray(axis, dtype=np.float64)
+            bank[name].attrs["units"] = units
+    return path

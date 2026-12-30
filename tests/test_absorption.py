@@ -422,8 +422,8 @@ def _capillary_model(mu_r: float, *, kind: str = "debye_scherrer"):
                           intensity=np.zeros_like(grid).tolist())
     table = ParameterTable(structure, ins)
     table.set_vary(["*"], False)
-    free = ["phases.0.atoms.1.dof.0", "phases.0.atoms.0.adp.0",
-            "phases.0.atoms.0.adp.1", "phases.0.atoms.1.adp.0",
+    free = ["phases.0.atoms.O.dof.0", "phases.0.atoms.Ti.adp.0",
+            "phases.0.atoms.Ti.adp.1", "phases.0.atoms.O.adp.0",
             "phases.0.scale", "phases.0.cell.a", "phases.0.cell.c",
             "phases.0.extinction"]
     for p in free:
@@ -608,6 +608,66 @@ def test_an_explicit_mu_r_is_never_overwritten_by_the_estimate():
     assert ref._mu_r_source == "given"
 
 
+@pytest.mark.parametrize("geometry, source", [
+    ({"capillary_radius_mm": 0.05}, "estimated"),
+    ({"capillary_radius_mm": 0.05, "mu_r": 0.4}, "given"),
+])
+def test_every_way_back_to_a_step_keeps_where_mu_r_came_from(tmp_path, geometry, source):
+    """A step stores the number alone, and each of these read ``given`` (WP-2425)."""
+    import rietx as rx
+    from tests.test_schemas import make_lab6
+
+    _, data = _capillary_refinement()
+    structure = make_lab6()
+    structure.phases[0].scale.value = 1e-3
+    ins = Instrument.debye_scherrer(wavelength=1.5406, **geometry)
+    ins.profile.w.value = 2e-2
+    ref = rx.Refinement(structure, ins)
+    plan = rx.RefinementPlan(stages=[
+        rx.Stage("scale", ["phases.*.scale"], max_iter=4),
+        rx.Stage("cell", ["phases.*.cell.*"], max_iter=4)])
+    fitted = ref.fit(data, plan=plan).absorption
+    assert fitted.mu_r_source == source
+    assert rx.replay(ref.history, "head", data).absorption == fitted
+    assert ref.branch().fit(data, plan=plan).absorption.mu_r_source == source
+
+    # and off a file, where only the numbers are left
+    ref.history.save(tmp_path / "history.jsonl")
+    tree = rx.RefinementTree.load(tmp_path / "history.jsonl")
+    assert rx.replay(tree, "head", data).absorption == fitted
+    again = rx.Refinement.from_node(tree, "head")
+    assert again.fit(data, plan=plan).absorption.mu_r_source == source
+
+
+def test_a_replay_reads_a_typed_copy_of_the_estimate_as_estimated():
+    """The step cannot say who typed the number, and says what it equals."""
+    import rietx as rx
+
+    ref, data = _capillary_refinement(capillary_radius_mm=0.05)
+    typed = Instrument.debye_scherrer(
+        wavelength=1.5406, capillary_radius_mm=0.05, mu_r=ref.instrument.geometry.mu_r)
+    ref = rx.Refinement(ref.structure, typed)
+    assert ref.fit(data, plan=_scale_only_plan()).absorption.mu_r_source == "given"
+    assert rx.replay(ref.history, "head", data).absorption.mu_r_source == "estimated"
+
+
+def test_an_edit_that_types_mu_r_is_given_and_the_way_back_is_estimated():
+    import rietx as rx
+
+    ref, data = _capillary_refinement(capillary_radius_mm=0.05)
+    ref = rx.Refinement(ref.structure, Instrument.debye_scherrer(
+        wavelength=1.5406, capillary_radius_mm=0.05))
+    ref.fit(data, plan=_scale_only_plan())
+    began = ref.history.head
+    typed = ref.instrument.model_copy(deep=True)
+    typed.geometry.mu_r = 0.4
+    ref.edit(instrument=typed)
+    assert ref._mu_r_source == "given"
+    assert rx.replay(ref.history, "head", data).absorption.mu_r_source == "given"
+    ref.checkout(began)
+    assert ref._mu_r_source == "estimated"
+
+
 def test_no_capillary_radius_leaves_absorption_entirely_alone():
     ref, _ = _capillary_refinement()
     assert ref.instrument.geometry.mu_r is None
@@ -764,8 +824,8 @@ def test_neglecting_capillary_absorption_biases_biso_low_by_the_predicted_amount
     ref_off, without = run(None)
     assert with_it.status == "converged" and without.status == "converged"
 
-    b_on = with_it.parameter("phases.0.atoms.0.biso")
-    b_off = without.parameter("phases.0.atoms.0.biso")
+    b_on = with_it.parameter("phases.0.atoms.La.biso")
+    b_off = without.parameter("phases.0.atoms.La.biso")
     assert b_on.stderr and b_on.stderr > 0
 
     # corrected: unbiased

@@ -157,8 +157,8 @@ def _build(phase, free, *, ties=(), variables=()):
     return model, table
 
 
-M0 = "phases.0.atoms.0.moment"
-M1 = "phases.0.atoms.1.moment"
+M0 = "phases.0.atoms.Mn1.moment"
+M1 = "phases.0.atoms.Mn2.moment"
 
 
 def _state(name):
@@ -168,7 +168,7 @@ def _state(name):
 
         phase = _mnf2(biso=0.4)
         phase.scale.value = 0.05
-        return _build(phase, [f"{M0}.dof0", "phases.0.scale",
+        return _build(phase, ["phases.0.atoms.Mn.moment.dof0", "phases.0.scale",
                               "instrument.background.c0"])
     if name == "n2_plane":
         return _build(_ortho([(2.0, 1.0, 0.0)], PLANE),
@@ -195,11 +195,11 @@ def _state(name):
                       [f"{M0}.dof0", f"{M0}.dof1", f"{M0}.dof2",
                        "phases.0.extinction"])
     if name == "split":
-        return _build(_mnf2_width(), [f"{M0}.dof0", "phases.0.magnetic_lor_size",
+        return _build(_mnf2_width(), ["phases.0.atoms.Mn.moment.dof0", "phases.0.magnetic_lor_size",
                                       "phases.0.scale"])
     if name == "split_extinction_live":
         return _build(_mnf2_width(extinction=0.8),
-                      [f"{M0}.dof0", "phases.0.extinction", "phases.0.scale"])
+                      ["phases.0.atoms.Mn.moment.dof0", "phases.0.extinction", "phases.0.scale"])
     if name.startswith("lamno3_"):
         return _lamno3(name.removeprefix("lamno3_"))
     raise KeyError(name)
@@ -563,7 +563,7 @@ def _frame_azimuth_state():
     model = compile_model(structure, instrument, data,
                           moving_paths=set(table.moving_paths))
     free = table.free_paths
-    base = "phases.0.atoms.0.moment"
+    base = "phases.0.atoms.Mn.moment"
     return model, table, free.index(f"{base}.dof2"), free.index(f"{base}.dof0")
 
 

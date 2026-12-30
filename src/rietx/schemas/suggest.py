@@ -50,6 +50,11 @@ SUGGEST_ABSORPTION_MAX = 0.95
 #: value as :attr:`CandidateGroup.rho2`.
 SUGGEST_GROUP_R2 = 0.95
 
+#: The candidate the beam optics decide and the pattern does not (WP-2004): an
+#: error in Biso, absorption or surface roughness scores on it as an error of
+#: its own does.  It is ranked, and never the answer.
+KNOWN_FROM_THE_OPTICS = "instrument.polarization"
+
 
 class ParameterCandidate(Base):
     """One held-but-refinable parameter, scored at the current state.
@@ -61,9 +66,12 @@ class ParameterCandidate(Base):
     box, which is 0 for a parameter on its floor whose gradient points
     through it.  ``gain_unbounded`` is the same prediction with the box
     ignored; the two are equal whenever the bound is farther than the step.
-    ``gradient`` is ∂χ²/∂p in the
-    parameter's physical units, sign included, so a consumer sees which way
-    the parameter wants to move.  ``absorption`` is the R² of the candidate's
+    ``gradient`` is the derivative of χ² along the parameter with the free
+    parameters re-solved, in the parameter's physical units: freed, it moves
+    the other way.  That is the χ² ``gain`` is read on, so the two agree on
+    the direction; the plain 2·jᵀr can have the other sign where a free
+    parameter is off its minimum, as after ``set_values`` (WP-2115).  0.0
+    where the free block absorbs the column.  ``absorption`` is the R² of the candidate's
     column on the span of the currently-free block (0.0 when nothing is
     free).  ``delta_bic`` is ``gain`` read as :attr:`CandidateGroup.delta_bic`
     reads a group's, for this parameter alone; ``None`` where that is, and in
@@ -81,6 +89,38 @@ class ParameterCandidate(Base):
     is recorded — two independent methods agreeing.  It is a plain ``str``
     because ``report`` imports ``schemas``, never the reverse; a meta-test
     pins the values to ``typing.get_args(ActionKind)``.
+
+    Attributes
+    ----------
+    path
+        The parameter's dot-path.
+    gain
+        The fall in χ² predicted from refining this parameter alone, within its
+        limits. It is on the scale of the result's ``noise_floor``. No fit was run
+        to measure it.
+    gradient
+        How χ² changes as the parameter increases, per unit of the parameter.
+        Refined, the parameter moves the other way. 0 where the refined parameters
+        already imitate it fully.
+    gain_unbounded
+        The same prediction with the parameter's limits ignored. Where it is much
+        larger than ``gain``, a limit is what stops the parameter. ``None`` where
+        ``suggest()`` did not build the row.
+    absorption
+        How much of the parameter's effect the refined parameters can already
+        imitate, from 0 (none) to 1 (all).
+    delta_bic
+        The gain after a charge for one more parameter (ΔBIC). Above 0 favours
+        refining it. ``None`` where the prediction breaks down.
+    seeded
+        ``True`` where the parameter was scored at ``seed_value`` because it has no
+        slope to measure at its stored value.
+    seed_value
+        The value it was scored at in place of the stored one. ``None`` where the
+        stored value was used.
+    action_kind
+        The kind of a ``SuggestedAction`` in the fit report that names the same
+        parameter, so two methods agree. ``None`` where the report names none.
     """
 
     path: str
@@ -100,6 +140,29 @@ class ParameterCandidate(Base):
 class CandidateGroup(Base):
     """One candidate, or a tie of candidates the data cannot split.
 
+    Attributes
+    ----------
+    members
+        The parameters of the group. More than one means the data cannot tell them
+        apart.
+    gain
+        The fall in χ² predicted from refining the whole group. No fit was run to
+        measure it.
+    resolved
+        ``True`` for a single parameter, and ``False`` for a tie. Choose within a
+        tie on what you know of the sample or the instrument.
+    delta_bic
+        The same gain after a charge for each added parameter (ΔBIC). Above 0
+        favours refining the group. ``None`` where the prediction breaks down.
+    delta_bic_raw_n
+        ΔBIC with every data point counted as independent, which overstates the
+        evidence. Compare it with ``delta_bic``.
+    rho2
+        How alike the members are, as the squared correlation the fit would report
+        between them. ``None`` for a single parameter.
+
+    Notes
+    -----
     ``resolved`` is ``False`` exactly when the group has more than one member
     — the pairwise-ρ² union-find merged candidates whose projected columns
     are interchangeable, and ``gain`` is then the *joint* gain of freeing the
@@ -116,7 +179,8 @@ class CandidateGroup(Base):
     (Schwarz 1978) — the package's one BIC form — evaluated at the
     Gauss-Newton *prediction* of what freeing this group reaches:
     ``chi2_restricted`` the probe's own weighted SSR, ``chi2_full`` that SSR
-    minus :attr:`gain`, ``n_added`` the number of members, and — since #270 —
+    minus :attr:`gain`, ``n_added`` the number of members, one its bound stops
+    included (a refit freeing the group counts it too), and — since #270 —
     N the **effective** count :attr:`SuggestionResult.n_effective`, the probe
     residual's length divided by the square of its own Bérar-Lelann factor
     (:func:`~rietx.optimize.statistics.effective_sample_size`).  Raw N let any
@@ -163,9 +227,41 @@ class CandidateGroup(Base):
 class SuggestionResult(Base):
     """Ranked, gated answer to "which parameter should be freed next?".
 
+    Attributes
+    ----------
+    groups
+        The parameters worth refining next, largest gain first. Empty means that no
+        parameter the data can tell from the refined ones is predicted to improve
+        the fit by more than noise.
+    non_separable
+        Parameters whose effect the refined ones can already imitate. Each one's
+        ``absorption`` says how fully.
+    bound_limited
+        Parameters the data would move, but only past one of their limits.
+    below_floor
+        The other parameters scored, whose gain is no more than noise. ``None`` on a
+        result from before this field.
+    skipped
+        Paths that change nothing in the calculated pattern at the current values.
+    n_evaluated
+        How many parameters were scored. At 0, an empty ``groups`` says nothing
+        about the fit.
+    chi2_red
+        The reduced χ² of the current fit, from which ``noise_floor`` is set.
+    noise_floor
+        The gain a group must exceed to be listed in ``groups``.
+    summary
+        The answer in one sentence.
+    n_effective
+        How many independent observations the data are worth, below the number of
+        points where neighbouring residuals run together. ``delta_bic`` uses it.
+        ``None`` where that was not measured.
+
+    Notes
+    -----
     ``groups`` is ranked by descending gain and carries only candidates above
-    ``noise_floor`` — a converged fit therefore has an *empty* list, which is
-    the correct suggestion.  ``below_floor`` holds the separable candidates at
+    ``noise_floor``.  An empty list is a statement about linear predictions at
+    the current values, so it is no proof of convergence.  ``below_floor`` holds the separable candidates at
     or below it, largest gain first, each with the ``delta_bic`` it was
     charged.  That can be positive under the floor where ln N_eff is under 9
     (uncorrelated residuals, up to about 8100 points) or χ²_red under 1.  ``non_separable`` holds candidates the absorption gate refused
@@ -202,6 +298,11 @@ class SuggestionResult(Base):
     #: which case the groups' ΔBIC is at the raw count.
     n_effective: float | None = None
 
+    def _optics_lead(self) -> bool:
+        """Whether the top group holds :data:`KNOWN_FROM_THE_OPTICS`."""
+        return bool(self.groups) and any(
+            pc.path == KNOWN_FROM_THE_OPTICS for pc in self.groups[0].members)
+
     def best_or_none(self) -> ParameterCandidate | None:
         """The one defensible winner, or ``None``.
 
@@ -215,8 +316,15 @@ class SuggestionResult(Base):
         promoted — the groups are ranked by Δχ², and choosing among them on
         a second statistic is the caller's.  A caller who wants the full
         evidence reads ``groups`` directly.
+
+        ``None`` too where the top group holds ``instrument.polarization``
+        (WP-2004).  The beam optics fix that fraction, and a wrong Biso, an
+        absorption or a surface roughness raises the same gain on it.  Set it
+        from the optics, fix it with ``set_vary``, and the next ranking
+        leaves it out.
         """
         if (not self.groups or not self.groups[0].resolved
+                or self._optics_lead()
                 or self.groups[0].delta_bic is None
                 or self.groups[0].delta_bic <= 0.0):
             return None

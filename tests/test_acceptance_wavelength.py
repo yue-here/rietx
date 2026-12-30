@@ -398,7 +398,7 @@ def test_the_cell_belongs_to_the_synchrotron(solo_xray, joint_neutron_free):
     assert joint == pytest.approx(_cell(solo_xray), rel=5e-6)
     assert joint == pytest.approx(A_PUBLISHED, rel=2e-4)
     x_o = next(p.value for p in joint_neutron_free.parameters
-               if p.path.endswith("atoms.2.x"))
+               if p.path.endswith("atoms.O1.x"))
     assert x_o == pytest.approx(X_O_PUBLISHED, abs=1e-3)
 
 
@@ -430,9 +430,9 @@ def test_swapping_which_wavelength_is_held_measures_the_same_ratio(
                 == pytest.approx(
                     joint_neutron_free.patterns[h].statistics.rwp, rel=2e-3))
     x_free_n = next(p.value for p in joint_neutron_free.parameters
-                    if p.path.endswith("atoms.2.x"))
+                    if p.path.endswith("atoms.O1.x"))
     x_free_x = next(p.value for p in joint_xray_free.parameters
-                    if p.path.endswith("atoms.2.x"))
+                    if p.path.endswith("atoms.O1.x"))
     assert x_free_n == pytest.approx(x_free_x, abs=1e-5)
 
 
@@ -476,9 +476,13 @@ def test_a_width_on_its_floor_has_a_one_sided_profile_interval(
     pinned refits.  Measured on macOS arm64: 0.0166098, the same to 5e-10
     relative at six starts nudged by 1e-14, at Δχ² 0.0044 under a cut of
     21.343, in 19 refits and 3 s.  With U and V free to go negative since
-    WP-2002 the end is 0.0164535, at a cut of 21.048 (2026-10-23).
+    WP-2002 the end is 0.0164535, at a cut of 21.048 (2026-10-23).  On
+    Windows x86-64 it was 0.0163029 until the refits ran on the fit's own
+    windows (#2648), and is 0.0161217 since, at a cut of 21.339 (2026-12-25).
+    That is 0.01 esd low against 0.0163089 with every window at 0.1 %: the fit
+    sized them at Y = 0, and a pinned Y adds a tail they cut.
 
-    The end is 0.558 of √2.706 × esd = 0.0298, the end a floor that is a
+    The macOS end is 0.558 of √2.706 × esd = 0.0298, the end a floor that is a
     stationary point would give.  This one is not.  ``at_bound`` reads LM's
     active set, which says the gradient at 0 points out of the range, so χ²
     rises from the floor with a slope as well as a curvature and reaches the
@@ -498,7 +502,7 @@ def test_a_width_on_its_floor_has_a_one_sided_profile_interval(
         PARAMETER_INTERVAL_CHI2_TOL * interval.delta_chi2_cut)
     assert interval.upper < math.sqrt(interval.quantile) * interval.stderr
     assert interval.upper == pytest.approx(
-        0.0164535, abs=10 * PARAMETER_INTERVAL_XTOL * interval.stderr)
+        0.0161217, abs=10 * PARAMETER_INTERVAL_XTOL * interval.stderr)
 
 
 def test_the_fits_render(joint_neutron_free):

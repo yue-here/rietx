@@ -180,9 +180,18 @@ beside files that do not, which fits the series under two weightings. A file
 whose reading needed a correction is named there too, and
 `How the files were read` holds what the reader said.
 
-`Walk` sets the axis's name and the `Order`: `First to last`, `Last to first`, or
-`Both, and compare`. `Refined in each pattern` lists the groups the plan refines;
-clear one to hold it on every pattern at the value the series starts from.
+`Walk` opens with what the series `Starts from`: the project's last fit, the
+current model where you changed it since, or the first fit once you have made
+one. The model's ties, user variables and fixed values come with it, and every
+pattern is fitted under them. `Walk` also sets the axis's name and the `Order`:
+`First to last`, `Last to first`, or `Both, and compare`.
+
+`Refined in each pattern` lists every group of values the run refines. Clear one
+to hold it on every pattern at the value the series starts from. A tied value
+shows what it follows, for example `= 0.1 × CuCr2O4 scale`. A group whose values
+are all tied has no tick box, because it moves with its source. A value you
+fixed is not refined, so it is not in the list.
+
 `More settings` sets what is carried from one pattern to the next, and quotes
 the fitted range and excluded regions, which are set in the Refinement
 workflow.
@@ -199,8 +208,8 @@ decide whether you need to keep paying for the second walk.
 
 `Fit the first pattern` refines the walk's first pattern alone, and the series
 starts from that result.
-The step names the model, the plan and the 2θ range, and after the fit its Rwp,
-GoF, iterations and warnings. It says when the fit no longer matches the first
+The step says what the fit starts from, and names the model, the plan and the 2θ
+range. After the fit it gives the Rwp, GoF, iterations and warnings. It says when the fit no longer matches the first
 pattern, the model or the settings. `Open in Refinement` opens the first pattern
 in the Refinement workflow, where it is the project's own pattern.
 
@@ -212,6 +221,11 @@ gives each pattern's Rwp, the second walk's Rwp, what it started from
 (`first fit`, `previous`, or `previous, whole plan`), and the largest gap
 between the walks in esd. `Stop` keeps the patterns already fitted.
 
+The table marks the pattern being fitted. The `Pattern` graph keeps the last
+finished fit, under that pattern's own name, until the next fit lands. A click
+on a row shows that pattern instead, and `Follow the run` goes back to the
+latest fit.
+
 A warm fit that diverged, raised or carries an error-level diagnostic is tried
 again a rung at a time, keeping the best attempt. `previous, whole plan` is the
 second rung, still from the neighbour's answer. `starting model` on a later
@@ -221,10 +235,12 @@ joined no median.
 
 ### Results
 
-`Converged` counts the fits. `Largest walk gap` gives the largest disagreement
-between the two walks in esds (the two walks' esds combined), with the value and
-pattern it sits at, and `Largest step` the largest change between neighbours.
-`Plot` beside either draws it on `Trends`. The `Patterns` table gives each
+`Converged` counts the fits. A pattern on which every attempt stopped with an
+error is `failed`, and selecting it gives the reason where the others give their
+warnings. `not fitted` is one a stopped run never reached. `Largest walk gap`
+gives the largest disagreement between the two walks in esds (the two walks' esds
+combined), with the value and pattern it sits at, and `Largest step` the largest
+change between neighbours. `Plot` beside either draws it on `Trends`. The `Patterns` table gives each
 pattern's Rwp, GoF, start and warning count, and a row selects that pattern on
 every graph.
 
@@ -235,10 +251,11 @@ the change in each value between neighbouring patterns, later minus earlier,
 with its size in esds, largest first. No step is called a jump, because what a
 jump is (a transition, a sample shift, a beam dump, a wrong model) depends on
 the sample's history, which no pattern records. `Save table…` writes one row
-per pattern, as File › Export's series table does.
+per pattern the run reached, a failed one included, with every value `Plot` lists, as File ›
+Export's series table does.
 
-A series is saved with its project as you edit it, and opening the project
-brings it back with its last run's answer. [Project and run
+A series is saved with its project as you edit it. Opening the project shows the
+Series workflow, with the patterns and the last run's answer. [Project and run
 directories](project.md) says what is kept.
 
 ### The series graphs
@@ -249,7 +266,8 @@ patterns together.
 
 `Trends` draws one small panel per value you plot, sharing the series axis, each
 point with its esd bar. With two walks, filled dots are the first walk and rings
-the second, and a panel's caption says how far the walks differ. The legend's
+the second. A panel's caption says how far the walks differ, in esds, where its
+values have an esd; Rwp, GoF and R<sub>Bragg</sub> have none. The legend's
 `First walk`, `Second walk` and `Lines` are switches. A value refined on only
 some patterns says so, as `7 of 17`, and has points only there. `Plot` adds a
 value, and `×` removes a panel. A click on a point selects its pattern.

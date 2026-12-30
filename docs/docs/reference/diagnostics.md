@@ -17,7 +17,9 @@ The codes are filed by the part of the package that raises them:
 - [Time-of-flight banks](diagnostics-tof.md): what a fit on a neutron time-of-flight bank applied, and the checks that did not run on one.
 - [Peaks and indexing](diagnostics-indexing.md): peak picking, the indexing search and the extinction screen.
 - [Reading files](diagnostics-files.md): patterns, instrument files and recipes.
-- [Other programs' projects](diagnostics-projects.md): GSAS-II, GSAS, FullProf and TOPAS files.
+- [Refinement history](diagnostics-history.md): a project's history log.
+- [GSAS and GSAS-II projects](diagnostics-gsas.md): `.EXP` and `.gpx` files, and the CIFs written for GSAS-II.
+- [Other programs' projects](diagnostics-projects.md): FullProf, TOPAS and Jana files, and what any import or export left out.
 - [Structures and magnetism](diagnostics-structures.md): structures, symmetry and magnetic structures.
 
 ```{toctree}
@@ -31,6 +33,8 @@ diagnostics-background
 diagnostics-tof
 diagnostics-indexing
 diagnostics-files
+diagnostics-history
+diagnostics-gsas
 diagnostics-projects
 diagnostics-structures
 ```

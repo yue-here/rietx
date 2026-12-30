@@ -221,6 +221,18 @@ fit reports.
 
 ## Handover log
 
+- **2026-12-25** — `evaluate` still gives no finding for a phase too weak to see, and the manual now
+  says where its number is. By a ghostshift runner, branch `leftovers-1225`.
+  - *Settled by Claude, with a blind check agreeing* (the 2026-10-23 ruling on attention). The
+    finding `PHASE_UNCONSTRAINED` says what a run held or refined without signal, and `evaluate`
+    does neither. `PhaseQuantity.support_sigma` carries the reading. The alternatives were to fire
+    it always, only after a fit, or as a note.
+  - *Measured.* From a start with LaB₆'s scale 1.8 times too high beside an absent phase at a third
+    of that value, both phases read 0σ. A fit then reads 1538σ and 0. So before a fit the finding
+    would tell a user to take out a phase that is there.
+  - A phase with no line in the range already had the finding from `evaluate`, and keeps it.
+  - *Next.* Nothing here.
+
 - **2026-12-19** — closed (a ghostshift runner, close-only batch, PR #2380). The work merged
   on 2026-12-15 as PR #1640, so the WP closes. Two things stood between it and the close.
   The log stopped at 2026-11-17, while three commits landed on the branch after it: the two

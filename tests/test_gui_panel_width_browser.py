@@ -17,7 +17,7 @@ esds widen the numbers.
 Each check reads ink against room: the Biso column's text against the right edge of its
 scroll box, never ``scrollWidth``. Driven through playwright, which is not a dependency,
 so the module skips where the package or a cached chromium is missing, as its siblings
-do. That includes CI.
+do.
 """
 
 from __future__ import annotations
@@ -36,6 +36,7 @@ from tests.test_watch_browser import _chromium  # noqa: E402
 DENSITIES = ["reading", "default", "compact"]
 #: The frame's default opening width, `next/Frame.svelte:MODEL_DEFAULT`.
 MODEL_DEFAULT = 785
+ATOM_ROW = "section.model table.atomtab tbody tr[data-atom]"
 
 #: Each painted frame's model width and whether the atom table was in it,
 #: recorded from before the page's first script runs.
@@ -77,7 +78,7 @@ def _serve(tmp_path_factory, name: str, *, aniso: bool):
     status, doc = client.post("/api/examples/open", {"name": "fap"})
     assert status == 200, doc
     if aniso:
-        status, out = client.post("/api/structure/aniso", {"path": "phases.0.atoms.0", "on": True})
+        status, out = client.post("/api/structure/aniso", {"path": "phases.0.atoms.CA1", "on": True})
         assert status == 200, out
     return httpd, client
 
@@ -104,15 +105,20 @@ def browser():
         handle.close()
 
 
-def _open(browser, url: str):
+def _page(browser):
     page = browser.new_page(viewport={"width": 1440, "height": 900})
     page.errors = []
     page.on("pageerror", lambda exc: page.errors.append(str(exc)))
     page.on("dialog", lambda dialog: dialog.dismiss())
     _keep_no_edits(page)
     page.add_init_script(FRAMES)
+    return page
+
+
+def _open(browser, url: str):
+    page = _page(browser)
     page.goto(url)
-    page.wait_for_selector("section.model table.atomtab tbody tr[data-atom]")
+    page.wait_for_selector(ATOM_ROW)
     page.evaluate("document.fonts.ready")
     _frames(page)
     return page
@@ -146,6 +152,62 @@ def test_the_atom_table_opens_whole_and_the_graphs_keep_their_floor(browser, fap
         client.post("/api/settings", {"ui": {"density": None}})
 
 
+def _one_width(page) -> float:
+    """The panel's width now, having been the only one the atom table was drawn at."""
+    _frames(page, 10)
+    drawn = [w for w, table, _ in page.evaluate("window.__frames") if table]
+    assert drawn and max(drawn) - min(drawn) <= 0.5, sorted(set(drawn))
+    return page.evaluate(MEASURE)["model"]
+
+
+def test_late_fonts_open_the_panel_at_the_same_width(browser, fap):
+    """The panel's one measurement waits for the faces the atom table is set in.
+
+    Before, the table was measured in a fallback face whenever it drew first: the
+    fluorapatite panel then opened at 804 px instead of 843, and nothing measured it
+    again (WP-2378)."""
+    _, url, _ = fap
+    page = _open(browser, url)
+    loaded = _one_width(page)
+    page.close()
+
+    page = _page(browser)
+    held = []
+    page.route("**/fonts/*", lambda route: held.append(route))
+    page.goto(url, wait_until="commit")  # a face in flight holds the load event
+    page.wait_for_timeout(1500)
+    # asked for both the words' face and the numbers', and drew no table without them
+    names = " ".join(route.request.url for route in held)
+    assert "instrument-sans-latin-wght-normal" in names, names
+    assert "ibm-plex-mono-latin-400-normal" in names, names
+    assert not any(table for _, table, _ in page.evaluate("window.__frames"))
+    page.unroute("**/fonts/*")
+    for route in held:
+        route.continue_()
+    page.wait_for_selector(ATOM_ROW)
+    assert _one_width(page) == loaded
+    assert not page.errors, page.errors
+    page.close()
+
+
+@pytest.mark.parametrize("fate", ["refused", "hanging"])
+def test_a_font_that_never_comes_does_not_keep_the_table_away(browser, fap, fate):
+    """A face that fails to load, or whose answer never comes, costs the measurement
+    in that face and not the page (WP-2378)."""
+    _, url, _ = fap
+    page = _page(browser)
+    held = []
+    page.route("**/fonts/*", (lambda route: route.abort()) if fate == "refused"
+               else (lambda route: held.append(route)))
+    page.goto(url, wait_until="commit")
+    page.wait_for_selector(ATOM_ROW, timeout=15_000)
+    _one_width(page)
+    assert not page.errors, page.errors
+    for route in held:
+        route.abort()
+    page.close()
+
+
 def test_the_table_stays_whole_through_anisotropic_atoms_and_a_refinement(
         browser, tmp_path_factory):
     """Every atom made anisotropic, then every position and U^ij refined, on one page:
@@ -159,9 +221,9 @@ def test_the_table_stays_whole_through_anisotropic_atoms_and_a_refinement(
         page = _open(browser, httpd.link)
         opened = page.evaluate(MEASURE)["model"]
         atoms = client.get("/api/structure")[1]["structure"]["phases"][0]["atoms"]
-        for j in range(len(atoms)):
+        for atom in atoms:
             assert client.post("/api/structure/aniso",
-                               {"path": f"phases.0.atoms.{j}", "on": True})[0] == 200
+                               {"path": f"phases.0.atoms.{atom['label']}", "on": True})[0] == 200
         page.wait_for_function(
             "(n) => document.querySelectorAll('tr.uij').length === 3 * n", arg=len(atoms))
         _frames(page)

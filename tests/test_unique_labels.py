@@ -8,15 +8,22 @@ anyway, says so, and fits from its head as it always did.
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 import rietx as rx
+from rietx.schemas.common import EDIT_CANDIDATE, STORED_DOCUMENT
+from rietx.schemas.results import RestraintRow
 from rietx.schemas.structure import (
+    AngleRestraint,
     AntiBumpRestraint,
     BondRestraint,
+    PlanarityRestraint,
     TetherRestraint,
+    TorsionRestraint,
     ValueRestraint,
     label_segment_fault,
     repeated_labels,
@@ -62,23 +69,188 @@ def test_a_relabel_in_place_is_refused_at_the_edit():
         ref.edit(structure=candidate)
 
 
-@pytest.mark.parametrize("restraint", [
-    TetherRestraint(atom_i=0, atom_j=7, max_distance=1.0, sigma=0.01),
-    AntiBumpRestraint(atom_i=7, atom_j=0, min_distance=2.0, sigma=0.01),
-    BondRestraint(atom_i=0, atom_j=7, target=1.0, sigma=0.01),
-])
-def test_every_pair_restraint_kind_names_an_atom_at_construction(restraint):
-    data = _phase_dict(restraints=[restraint.model_dump(mode="json")])
-    with pytest.raises(ValueError, match="references atom_j=7|references atom_i=7"):
+#: one restraint of each geometric kind on LaB6's two atoms, ``label`` its second
+GEOMETRIC = {
+    "bond": lambda label: BondRestraint(
+        atom_i="La", atom_j=label, target=3.05, sigma=0.01),
+    "tether": lambda label: TetherRestraint(
+        atom_i="La", atom_j=label, max_distance=3.0, sigma=0.01),
+    "anti-bump": lambda label: AntiBumpRestraint(
+        atom_i="La", atom_j=label, min_distance=3.1, sigma=0.01),
+    "angle": lambda label: AngleRestraint(
+        atom_i="La", atom_j=label, atom_k="La", target_deg=80.0, sigma=1.0,
+        op_index_k=0, translation_k=(1, 0, 0)),
+    "planarity": lambda label: PlanarityRestraint(
+        atoms=["La", label, "La", "La"], sigma=0.01,
+        op_indices=[0] * 4,
+        translations=[(0, 0, 0), (0, 0, 0), (1, 0, 0), (0, 1, 1)]),
+    "torsion": lambda label: TorsionRestraint(
+        atoms=["La", label, "La", "La"], target_deg=60.0, sigma=5.0,
+        op_indices=[0] * 4,
+        translations=[(0, 0, 0), (0, 0, 0), (1, 0, 0), (0, 1, 1)]),
+}
+
+
+#: the same, each with a translation and no operation to add it to
+UNREAD = {
+    "bond": lambda: dict(atom_i="La", atom_j="B", target=3.05, sigma=0.01,
+                         translation=(1, 0, 0)),
+    "tether": lambda: dict(atom_i="La", atom_j="B", max_distance=3.0, sigma=0.01,
+                           translation=(1, 0, 0)),
+    "anti-bump": lambda: dict(atom_i="La", atom_j="B", min_distance=3.1, sigma=0.01,
+                              translation=(1, 0, 0)),
+    "angle": lambda: dict(atom_i="La", atom_j="B", atom_k="La", target_deg=80.0,
+                          sigma=1.0, op_index_i=0, translation_i=(0, 1, 0),
+                          translation_k=(1, 0, 0)),
+    "planarity": lambda: dict(atoms=["La", "B", "La", "La"], sigma=0.01,
+                              op_indices=[None, 0, 0, None],
+                              translations=[(0, 0, 0), (0, 0, 0), (1, 0, 0), (0, 1, 1)]),
+    "torsion": lambda: dict(atoms=["La", "B", "La", "La"], target_deg=60.0, sigma=5.0,
+                            op_indices=[None, 0, 0, None],
+                            translations=[(0, 0, 0), (0, 0, 0), (1, 0, 0), (0, 1, 1)]),
+}
+KIND_OF = {"bond": BondRestraint, "tether": TetherRestraint, "anti-bump": AntiBumpRestraint,
+           "angle": AngleRestraint, "planarity": PlanarityRestraint, "torsion": TorsionRestraint}
+
+
+def _named_images(row: dict) -> dict:
+    """``row`` with the operation 0 written in where it names none."""
+    out = dict(row)
+    if "op_indices" in out:
+        out["op_indices"] = [0] * 4
+    elif "atom_k" in out:
+        out["op_index_k"] = 0
+    else:
+        out["op_index"] = 0
+    return out
+
+
+@pytest.mark.parametrize("kind", UNREAD)
+def test_a_translation_with_no_operation_is_refused(kind):
+    """It was dropped, and the restraint pulled on the nearest image (WP-2425)."""
+    row = UNREAD[kind]()
+    with pytest.raises(ValueError, match=rf"{kind} restraint: .*would be ignored"):
+        KIND_OF[kind](**row)
+    KIND_OF[kind](**_named_images(row))
+
+
+@pytest.mark.parametrize("kind", UNREAD)
+def test_a_translation_no_validator_saw_is_refused_where_the_stage_compiles(kind):
+    """``model_copy`` and a list changed in place run no validator."""
+    good = KIND_OF[kind](**_named_images(UNREAD[kind]()))
+    index = ("op_indices" if "op_indices" in KIND_OF[kind].model_fields else
+             "op_index_k" if kind == "angle" else "op_index")
+    unread = good.model_copy(update={index: None})
+    structure, ins = perturbed_models()
+    structure.phases[0].restraints.append(unread)
+    with pytest.raises(ValueError, match=f"restraint 0 .{kind} on La, B.*would be ignored"):
+        rx.Refinement(structure, ins, history=False).fit(
+            synthesize(), plan=SHORT)
+
+
+def test_a_named_translation_reaches_the_atom_it_names():
+    """NaCl's Na-Cl bond is a/2 to the nearest image.  One cell along a from the
+    stored chlorine is (3/2, 1/2, 1/2), which is a·√11/2 away."""
+    from rietx.crystallography.structure_factor import compile_phase_sites
+    from rietx.model.restraints import resolve_phase_restraints
+
+    a = 5.6402
+    P = rx.Parameter
+    atoms = [rx.Atom(label=el, species=el, x=P(value=x), y=P(value=x), z=P(value=x))
+             for el, x in (("Na", 0.0), ("Cl", 0.5))]
+    phase = rx.Phase(
+        name="NaCl", space_group="F m -3 m",
+        cell=rx.Cell(**{k: P(value=a) for k in "abc"},
+                     **{k: P(value=90.0) for k in ("alpha", "beta", "gamma")}),
+        atoms=atoms, restraints=[
+            BondRestraint(atom_i="Na", atom_j="Cl", target=2.8, sigma=0.01),
+            BondRestraint(atom_i="Na", atom_j="Cl", target=9.3, sigma=0.01,
+                          op_index=0, translation=(1, 0, 0))])
+    items = resolve_phase_restraints(phase, 0, compile_phase_sites(phase),
+                                     (a, a, a, 90.0, 90.0, 90.0))
+    reached = [float(a * np.linalg.norm(it.R @ np.full(3, 0.5) + it.t + it.n)) for it in items]
+    assert reached == pytest.approx([a / 2, a * 11 ** 0.5 / 2])
+
+
+def _numbered(row: dict, labels: list[str]) -> dict:
+    """``row`` as a release before WP-2140 wrote it: each atom by its place."""
+    old = {k: labels.index(v) if k in ("atom_i", "atom_j", "atom_k") else v
+           for k, v in row.items()}
+    if "atoms" in old:
+        old["atoms"] = [labels.index(x) for x in old["atoms"]]
+    return old
+
+
+@pytest.mark.parametrize("kind", GEOMETRIC)
+def test_every_geometric_kind_names_an_atom_at_construction(kind):
+    good = _phase_dict(restraints=[GEOMETRIC[kind]("B").model_dump(mode="json")])
+    assert rx.Phase.model_validate(good).restraints == [GEOMETRIC[kind]("B")]
+    field = "atoms[1]" if kind in ("planarity", "torsion") else "atom_j"
+    data = _phase_dict(restraints=[GEOMETRIC[kind]("B7").model_dump(mode="json")])
+    with pytest.raises(ValueError, match=re.escape(
+            f"restraint 0 ({kind}) names atom 'B7' as {field}, which the phase does "
+            f"not have; did you mean 'B'?")):
         rx.Phase.model_validate(data)
+
+
+def test_the_label_cap_shortens_the_refusal_and_nothing_else(monkeypatch):
+    from rietx.schemas import structure
+
+    data = _phase_dict(restraints=[GEOMETRIC["bond"]("Zz9").model_dump(mode="json")])
+    said = {}
+    for cap in (1, 8):
+        monkeypatch.setattr(structure, "_LABELS_LISTED", cap)
+        with pytest.raises(ValueError, match="names atom 'Zz9' as atom_j") as e:
+            rx.Phase.model_validate(data)
+        said[cap] = str(e.value)
+    assert "its atoms are 'La' and 1 more" in said[1]
+    assert "its atoms are 'La', 'B'" in said[8] and "more" not in said[8]
+
+
+def test_a_restraint_on_a_place_is_refused_naming_the_label():
+    """The likeliest misuse, an old script's index: refused where the restraint is
+    built, before a phase is there to say which atom it counts."""
+    for build in (lambda: BondRestraint(atom_i="La", atom_j=1, target=3.0, sigma=0.01),
+                  lambda: PlanarityRestraint(atoms=["La", "B", 1, "La"], sigma=0.01)):
+        with pytest.raises(ValueError, match=r"site label.*phase\.atoms\[1\]\.label"):
+            build()
+    # the same number as text: the phase says which atom sits there
+    data = _phase_dict(restraints=[GEOMETRIC["bond"]("1").model_dump(mode="json")])
+    with pytest.raises(ValueError, match=r"not by its place in the list; atoms\[1\] is 'B'"):
+        rx.Phase.model_validate(data)
+
+
+def test_a_restraint_on_a_label_two_atoms_hold_is_refused():
+    phase = rx.Phase.model_validate(_phase_dict(
+        restraints=[GEOMETRIC["bond"]("B").model_dump(mode="json")]))
+    phase.atoms[0].label = "B"                     # in place, so nothing refuses here
+    with pytest.raises(ValueError, match="restraint 0 .bond. names atom 'La'"):
+        phase._check_restraint_atoms()
+    phase.restraints[0].atom_i = "B"
+    with pytest.raises(ValueError, match="'B' as atom_i, a label 2 atoms of the phase hold"):
+        phase._check_restraint_atoms()
+
+
+@pytest.mark.parametrize("kind", GEOMETRIC)
+def test_a_document_numbering_its_atoms_reads_onto_labels(kind):
+    """A structure dumped by an earlier release, handed back as a dict or as JSON."""
+    new = GEOMETRIC[kind]("B")
+    old = _phase_dict(restraints=[_numbered(new.model_dump(mode="json"), ["La", "B"])])
+    before = json.dumps(old)
+    assert rx.Phase.model_validate(old).restraints == [new]
+    assert json.dumps(old) == before                               # not written to
+    assert rx.Phase.model_validate_json(before).restraints == [new]
+    # an edit candidate counts a list the caller has moved on from, so it is refused
+    with pytest.raises(ValueError, match="by its site label"):
+        rx.Phase.model_validate(old, context=EDIT_CANDIDATE)
 
 
 def test_a_value_restraint_names_an_atom_at_construction():
     phase = rx.Phase.model_validate(_phase_dict())
     data = phase.model_dump(mode="json")
     data["restraints"] = [ValueRestraint(
-        path="phases.0.atoms.7.biso", target=0.5, sigma=0.1).model_dump(mode="json")]
-    with pytest.raises(ValueError, match=r"phases\.0\.atoms\.7\.biso"):
+        path="phases.0.atoms.X7.biso", target=0.5, sigma=0.1).model_dump(mode="json")]
+    with pytest.raises(ValueError, match=r"phases\.0\.atoms\.X7\.biso"):
         rx.Structure.model_validate({"phases": [data]})
 
 
@@ -109,9 +281,8 @@ def _repeat_a_label(phase: dict) -> None:
 
 
 def _tether_past_the_end(phase: dict) -> None:
-    phase["restraints"] = [TetherRestraint(
-        atom_i=0, atom_j=len(phase["atoms"]), max_distance=1.0, sigma=0.01,
-    ).model_dump(mode="json")]
+    phase["restraints"] = [{"atom_i": 0, "atom_j": len(phase["atoms"]),
+                            "max_distance": 1.0, "sigma": 0.01}]
 
 
 def _dot_in_a_label(phase: dict) -> None:
@@ -122,33 +293,35 @@ def _brackets_in_a_label(phase: dict) -> None:
     phase["atoms"][1]["label"] = "O(1)"
 
 
-@pytest.mark.parametrize("edit, said", [
-    (_repeat_a_label, "more than once"),
-    (_dot_in_a_label, "segment of a parameter path"),
-    (_brackets_in_a_label, "segment of a parameter path"),
-    (_tether_past_the_end, "references atom_j="),
+@pytest.mark.parametrize("edit, code, said", [
+    (_repeat_a_label, "ATOM_LABELS_RENAMED", "'La' → 'La_2'"),
+    (_dot_in_a_label, "ATOM_LABELS_RENAMED", "'O1.a' → 'O1_a'"),
+    (_brackets_in_a_label, "ATOM_LABELS_RENAMED", "'O(1)' → 'O_1_'"),
+    (_tether_past_the_end, "HISTORY_ATOM_REFERENCES_KEPT", "names atom 'index 2' as atom_j"),
 ])
-def test_a_stored_history_breaking_the_rule_opens_with_a_warning(
-        tmp_path, pattern_file, edit, said):
+def test_a_stored_history_breaking_the_rule_opens_with_a_note(
+        tmp_path, pattern_file, edit, code, said):
+    """A label no path can carry gets one at read, in memory (Yue, 2026-12-11)."""
     path = _project_with_stored(tmp_path, pattern_file, edit)
     notes: list = []
     tree = rx.RefinementTree.load(path / "history.jsonl", diagnostics=notes)
-    (note,) = [d for d in notes if d.code == "HISTORY_ATOM_REFERENCES_KEPT"]
+    (note,) = [d for d in notes if d.code in ("ATOM_LABELS_RENAMED",
+                                              "HISTORY_ATOM_REFERENCES_KEPT")]
+    assert note.code == code
     assert note.level == "info" and said in note.message
     assert tree.head is not None
 
 
-def test_a_label_off_the_allow_list_in_a_stored_history_takes_values_not_edits(
+def test_a_label_off_the_allow_list_in_a_stored_history_takes_values_and_edits(
         tmp_path, pattern_file):
-    """A project written before the allow-list keeps ``O(1)``: a value and a
-    vary flag still change, and a structure edit refuses, naming the label,
-    until it is renamed (only a new write is refused; Yue, 2026-11-03)."""
+    """A project written before the allow-list held ``O(1)``.  It is read as
+    ``O_1_``, since a path names the atom by its label (WP-2140), so a value and
+    a structure edit both go through.  An edit was refused until the atom was renamed."""
     path = _project_with_stored(tmp_path, pattern_file, _brackets_in_a_label)
     ref = rx.Project.open(path).refinement
-    ref.set_values({"phases.0.atoms.1.biso": 0.7})
+    ref.set_values({"phases.0.atoms.O_1_.biso": 0.7})
     assert ref.structure.phases[0].atoms[1].biso.value == pytest.approx(0.7)
-    with pytest.raises(ValueError, match=r"'O\(1\)' holds '\(' '\)'"):
-        ref.edit(structure=ref.structure.model_copy(deep=True))
+    ref.edit(structure=ref.structure.model_copy(deep=True))
     renamed = ref.structure.model_copy(deep=True)
     renamed.phases[0].atoms[1].label = "O1"
     ref.edit(structure=renamed)
@@ -160,6 +333,170 @@ def test_a_project_holding_a_repeated_label_fits_from_its_head(tmp_path, pattern
     project = rx.Project.open(path)
     result = project.fit(plan=SHORT)
     assert result.status == "converged"
+
+
+def test_a_project_whose_restraint_names_no_atom_refuses_the_fit(tmp_path, pattern_file):
+    """It raised a bare ``IndexError`` before; the refusal now quotes the old number."""
+    project = rx.Project.open(_project_with_stored(tmp_path, pattern_file,
+                                                   _tether_past_the_end))
+    with pytest.raises(ValueError, match="names atom 'index 2' as atom_j"):
+        project.fit(plan=SHORT)
+
+
+def test_a_history_holding_an_unread_translation_opens_and_refuses_a_new_fit(
+        tmp_path, pattern_file):
+    """An earlier release fitted such a bond to the nearest image and saved it.
+
+    So the log of a fit with no translation, one written in afterwards, is what
+    it left.  The project opens, the note names the restraint, each step draws
+    the curve its fit had, and a fit is refused until the image is named.
+    """
+    structure, ins = perturbed_models()
+    structure.phases[0].restraints.append(
+        BondRestraint(atom_i="La", atom_j="B", target=3.05, sigma=0.01))
+    project = rx.Project.create(tmp_path / "s.rex", pattern=pattern_file,
+                                structure=structure, instrument=ins)
+    project.fit(plan=SHORT)
+    data = project.data
+    tree = project.refinement.history
+    drawn = {i: rx.replay(tree, i, data) for i in tree.order}
+    log = project.path / project.doc.history_file
+    text = log.read_text(encoding="utf-8")
+    assert text.count('"translation":[0,0,0]') >= len(tree.order)
+    log.write_text(text.replace('"translation":[0,0,0]', '"translation":[1,0,0]'),
+                   encoding="utf-8")
+
+    project = rx.Project.open(project.path)
+    (note,) = [d for d in project.history_diagnostics
+               if d.code in ("HISTORY_RESTRAINT_IMAGE_UNSTATED",
+                             "HISTORY_ATOM_REFERENCES_KEPT")]
+    assert (note.code, note.level) == ("HISTORY_RESTRAINT_IMAGE_UNSTATED", "warning")
+    assert "(bond on La, B) holds translation (1, 0, 0) with no op_index" in note.message
+    assert "restrained the nearest image" in note.message
+    assert note.where == ["phases.0.atoms.La", "phases.0.atoms.B"]
+    tree = project.refinement.history
+    for i, was in drawn.items():
+        now = rx.replay(tree, i, data)
+        assert now.statistics == was.statistics and now.restraints == was.restraints
+    # the step's report is computed again, and reads the image its fit took
+    assert project.refinement.report().restraints.rows[0].computed < 4.0
+    project.refinement.split_site_tests(data)
+    with pytest.raises(ValueError, match="would be ignored and the nearest image taken"):
+        project.fit(plan=SHORT)
+    ref = project.refinement
+    # no restraint enters a curve or a weight fraction, so those are still drawn
+    clean = ref.structure.model_copy(deep=True)
+    clean.phases[0].restraints = []
+    plain = rx.Refinement(clean, ref.instrument, history=False)
+    tt = np.linspace(25.0, 60.0, 200)
+    np.testing.assert_array_equal(ref.background(tt), plain.background(tt))
+    assert np.isfinite(ref.predict(tt)).all()
+    assert ref.qpa(data).phases[0].weight_fraction == pytest.approx(1.0)
+    assert ref.reflection_table(two_theta_limits=(25.0, 60.0))
+    from rietx.gui import preview
+    preview.evaluate(project, {"values": {}})
+    with pytest.raises(ValueError, match="edit is refused.*would be ignored"):
+        ref.edit(structure=ref.structure.model_copy(deep=True))
+    mended = ref.structure.model_copy(deep=True)
+    mended.phases[0].restraints[0].op_index = 0
+    ref.edit(structure=mended)
+
+    def named():
+        notes = []
+        rx.RefinementTree.load(project.path / "history.jsonl", diagnostics=notes)
+        return [d.code for d in notes if d.code == "HISTORY_RESTRAINT_IMAGE_UNSTATED"]
+
+    # an edit keeps the coordinates the old fit left, and a new fit replaces them
+    assert len(named()) == 1
+    (row,) = project.fit(plan=SHORT).restraints.rows
+    assert row.computed > 4.0
+    assert named() == []
+
+
+def _angle_shifted_twice(phase: dict) -> None:
+    la, b = (a["label"] for a in phase["atoms"][:2])
+    phase["restraints"] = [{"atom_i": b, "atom_j": la, "atom_k": b, "target_deg": 90.0, "sigma": 1.0,
+                            "translation_i": [1, 0, 0], "translation_k": [0, 1, 0]}]
+
+
+def test_an_angle_with_two_unread_translations_is_named_once(tmp_path, pattern_file):
+    project = rx.Project.open(_project_with_stored(tmp_path, pattern_file, _angle_shifted_twice))
+    (note,) = [d for d in project.history_diagnostics
+               if d.code == "HISTORY_RESTRAINT_IMAGE_UNSTATED"]
+    assert "translation_i (1, 0, 0) with no op_index_i and translation_k (0, 1, 0)" in note.message
+
+
+@pytest.mark.parametrize("kind", GEOMETRIC)
+def test_a_history_numbering_its_atoms_fits_the_same_rows_to_the_bit(
+        tmp_path, pattern_file, kind):
+    """The stored rows as an earlier release wrote them, against the same project
+    written today: the same compiled rows, the same fit, bit for bit."""
+    new = GEOMETRIC[kind]("B").model_dump(mode="json")
+    fits = []
+    for name, row in (("old", _numbered(new, ["La", "B"])), ("new", new)):
+        def put(phase, row=row):
+            phase["restraints"] = [row]
+        (tmp_path / name).mkdir()
+        path = _project_with_stored(tmp_path / name, pattern_file, put)
+        project = rx.Project.open(path)
+        assert not [d for d in project.history_diagnostics
+                    if d.code in ("ATOM_LABELS_RENAMED", "HISTORY_ATOM_REFERENCES_KEPT")]
+        assert project.refinement.structure.phases[0].restraints == [GEOMETRIC[kind]("B")]
+        fits.append(project.fit(plan=SHORT))
+    old, today = fits
+    assert old.restraints.rows and old.restraints == today.restraints
+    assert old.statistics == today.statistics
+    assert [(p.path, p.value, p.stderr) for p in old.parameters] \
+        == [(p.path, p.value, p.stderr) for p in today.parameters]
+
+
+def test_a_history_restraining_one_of_two_like_named_atoms_renames_the_second(
+        tmp_path, pattern_file):
+    """The number says which atom was meant and the label does not, so the repeat gets
+    its own.  Said once, and only in memory: the log keeps what it held."""
+    def edit(phase):
+        phase["atoms"][1]["label"] = phase["atoms"][0]["label"]
+        phase["restraints"] = [{"atom_i": 0, "atom_j": 1,
+                                "target": 3.05, "sigma": 0.01}]
+    path = _project_with_stored(tmp_path, pattern_file, edit)
+    held = (path / "history.jsonl").read_bytes()
+    project = rx.Project.open(path)
+    (note,) = [d for d in project.history_diagnostics if d.code == "ATOM_LABELS_RENAMED"]
+    assert "La_2" in note.message
+    assert not [d for d in project.history_diagnostics
+                if d.code == "HISTORY_ATOM_REFERENCES_KEPT"]
+    phase = project.refinement.structure.phases[0]
+    assert [a.label for a in phase.atoms] == ["La", "La_2"]
+    (bond,) = phase.restraints
+    assert (bond.atom_i, bond.atom_j) == ("La", "La_2")
+    assert (path / "history.jsonl").read_bytes() == held
+
+
+def test_only_the_repeats_a_stored_restraint_numbers_are_renamed():
+    """Two pairs share a label and a restraint numbers one of the first pair.  Outside a
+    stored document nothing would report a rename, so the phase refuses the repeat."""
+    data = _phase_dict()
+    la, b = data["atoms"]
+    data["atoms"] = [la, b, {**la, "label": "La"}, {**b, "label": "B"}]
+    data["restraints"] = [{"atom_i": 2, "atom_j": 1, "target": 3.05, "sigma": 0.01}]
+    phase = rx.Phase.model_validate(data, context=STORED_DOCUMENT)
+    assert [a.label for a in phase.atoms] == ["La", "B", "La_2", "B_2"]
+    data["restraints"] = [{"atom_i": 2, "atom_j": 0, "target": 3.05, "sigma": 0.01}]
+    phase = rx.Phase.model_validate(data, context=STORED_DOCUMENT)
+    assert [a.label for a in phase.atoms] == ["La", "B", "La_2", "B"]
+    assert (phase.restraints[0].atom_i, phase.restraints[0].atom_j) == ("La_2", "La")
+    with pytest.raises(ValueError, match="more than once"):
+        rx.Phase.model_validate(data)
+
+
+def test_a_saved_result_numbering_its_restraint_rows_still_opens():
+    """A result holds no structure, so its rows keep the numbers it was saved with."""
+    row = dict(kind="bond", phase_index=0, atoms=[0, 1], computed=3.0, target=3.1,
+               sigma=0.01, deviation=-0.1, deviation_over_sigma=-10.0, weight=1.0,
+               path=None)
+    known = RestraintRow.model_fields
+    row = {k: v for k, v in row.items() if k in known}
+    assert RestraintRow.model_validate_json(json.dumps(row)).atoms == [0, 1]
 
 
 # ------------------------------------------------------------------ readers
@@ -212,13 +549,36 @@ def test_a_cif_repeating_a_label_reads_with_the_repeat_renamed(tmp_path):
     assert atoms[2].y.value == pytest.approx(0.5)
     (note,) = _renamed(notes)
     assert note.level == "info" and "'O1' → 'O1_3'" in note.message
-    assert note.where == ["phases.0.atoms.2.label"]
+    assert note.where == ["phases.0.atoms.O1_3.label"]
 
 
 def test_a_cif_whose_aniso_loop_names_a_repeated_label_is_refused(tmp_path):
     path = tmp_path / "dup_aniso.cif"
     path.write_text(_CIF + _ANISO, encoding="utf-8")
     with pytest.raises(ValueError, match=r"dup_aniso\.cif.*\['O1'\].*_atom_site_aniso_label"):
+        rx.Structure.from_cif(str(path), aniso=True)
+
+
+def test_alike_aniso_rows_one_per_repeated_label_are_read(tmp_path):
+    """A mixed site listed once per species under one label, its tensor repeated.
+
+    Every pairing of alike rows with the sites is one structure, so nothing is
+    left open (COD 1544565 is such a file).  A different row, or one too few,
+    still names no site.
+    """
+    rows = _ANISO + "O1 0.01 0.01 0.01 0 0 0\n"
+    path = tmp_path / "mixed.cif"
+    path.write_text(_CIF + rows, encoding="utf-8")
+    notes: list = []
+    atoms = rx.Structure.from_cif(str(path), aniso=True, diagnostics=notes).phases[0].atoms
+    assert [a.label for a in atoms] == ["Na1", "O1", "O1_3", "O1_2"]
+    assert [a.aniso is not None for a in atoms] == [False, True, True, False]
+    assert atoms[1].aniso.values() == atoms[2].aniso.values()
+    assert len(_renamed(notes)) == 1
+
+    path.write_text(_CIF + rows.replace("O1 0.01 0.01 0.01 0 0 0\n",
+                                        "O1 0.02 0.01 0.01 0 0 0\n", 1), encoding="utf-8")
+    with pytest.raises(ValueError, match="does not say which site that row belongs to"):
         rx.Structure.from_cif(str(path), aniso=True)
 
 
@@ -245,7 +605,7 @@ def test_a_gsas_project_repeating_a_label_builds_with_the_repeat_renamed(reader,
                                 diagnostics=notes).phases[0].atoms
     assert [a.label for a in atoms[:2]] == [first, f"{first}_2"]
     (note,) = _renamed(notes)
-    assert note.where == ["phases.0.atoms.1.label"]
+    assert note.where == [f"phases.0.atoms.{first}_2.label"]
 
 
 def test_a_pcr_repeating_a_label_builds_with_the_repeat_renamed(tmp_path):
@@ -378,7 +738,7 @@ def test_a_cif_label_that_cannot_be_a_segment_is_renamed_in_every_loop(tmp_path)
     assert atoms[1].aniso is not None and atoms[2].aniso is None
     (note,) = _renamed(notes)
     assert "'3' → 'Fe3'" in note.message and "'O1.a' → 'O1_a'" in note.message
-    assert note.where == ["phases.0.atoms.0.label", "phases.0.atoms.1.label"]
+    assert note.where == ["phases.0.atoms.Fe3.label", "phases.0.atoms.O1_a.label"]
 
 
 _CIF_OFF_THE_LIST = """data_off
@@ -424,7 +784,7 @@ def test_a_cif_label_off_the_allow_list_is_renamed_in_every_loop(tmp_path):
     assert atoms[1].aniso is not None and atoms[0].aniso is None
     (note,) = _renamed(notes)
     assert repr("C1'") + " → 'C1_'" in note.message and "'\u00d61' → '_1'" in note.message
-    assert note.where == [f"phases.0.atoms.{k}.label" for k in range(4)]
+    assert note.where == [f"phases.0.atoms.{a.label}.label" for a in atoms]
 
 
 def test_a_gsas2_project_label_that_cannot_be_a_segment_is_renamed():
@@ -435,7 +795,7 @@ def test_a_gsas2_project_label_that_cannot_be_a_segment_is_renamed():
                          diagnostics=notes).phases[0].atoms
     assert atoms[1].label == "S_2"
     (note,) = _renamed(notes)
-    assert note.where == ["phases.0.atoms.1.label"]
+    assert note.where == ["phases.0.atoms.S_2.label"]
 
 
 def test_a_recipe_site_key_that_cannot_be_a_segment_is_refused():
@@ -459,7 +819,7 @@ def _bonded(op_index):
     """LaB6 with a La–B bond to B's image ``op_index``; B sits on 6f (x, ½, ½)."""
     structure, ins = perturbed_models()
     phase = structure.phases[0]
-    phase.restraints = [BondRestraint(atom_i=0, atom_j=1, target=3.0, sigma=0.01,
+    phase.restraints = [BondRestraint(atom_i="La", atom_j="B", target=3.0, sigma=0.01,
                                       op_index=op_index)]
     return rx.Refinement(rx.Structure(phases=[phase]), ins)
 
@@ -505,8 +865,8 @@ def test_a_carried_restraint_after_a_dropped_one_is_still_checked():
     phase.atoms.append(phase.atoms[1].model_copy(update={"label": "B9"}, deep=True))
     phase.atoms[2].x.value, phase.atoms[2].y.value = 0.11, 0.23
     phase.restraints = [
-        TetherRestraint(atom_i=0, atom_j=2, max_distance=5.0, sigma=0.01),
-        BondRestraint(atom_i=0, atom_j=1, target=3.0, sigma=0.01, op_index=5)]
+        TetherRestraint(atom_i="La", atom_j="B9", max_distance=5.0, sigma=0.01),
+        BondRestraint(atom_i="La", atom_j="B", target=3.0, sigma=0.01, op_index=5)]
     ref = rx.Refinement(rx.Structure(phases=[phase]), ins)
     candidate = _moved_b(ref, 0.53)
     del candidate.phases[0].atoms[2]

@@ -1,0 +1,2 @@
+- **A CIF of a modulated structure says that its average was read** (WP-1933, #1450).
+  The structure `structure_from_cif` returns is the same as before, with no satellite reflections and none of the modulation in its intensities. It now comes with `IMPORT_CORRECTION_NOT_CARRIED` (warning), which gives the superspace group and the wave vectors the file states. A file that names only a superspace group is still refused, and the error now says that this is why.

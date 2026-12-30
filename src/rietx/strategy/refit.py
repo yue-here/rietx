@@ -18,7 +18,7 @@ collapse the plan here, so the two cannot drift apart.
 
 from __future__ import annotations
 
-from dataclasses import replace
+from dataclasses import dataclass, replace
 
 from .staged import RefinementPlan, Stage
 
@@ -52,6 +52,28 @@ def check_staged(staged: object, plan: object = None) -> None:
             f"staged=False frees everything at once, and stage {fixing[0]!r} of this "
             "plan fixes parameters part way (turn_off). Leave staged out to run "
             "the stages, or drop the turn_off")
+
+
+@dataclass
+class _RestartPlan(RefinementPlan):
+    """One stage at the window fraction of the answer it starts from (WP-2103).
+
+    A plan's declared stages compile at ``forward.WINDOW_AREA_TOL`` and its
+    closing stage at ``closing_window_tol``, so a one-stage plan restarting a
+    closed answer would solve on wider-cut windows and move it (2.9 esd on
+    the cheap LaB6 pair), and the closing stage after it would move it back:
+    two stages to stand still.  The one stage takes the closing fraction
+    instead and there is no closing stage.  :meth:`JointRefinement.refit`,
+    its leave-one-out refits and :meth:`Refinement.evaluate` run it.
+    """
+
+    window_tol: float | None = None
+
+    def closing_stage(self, paths=None):
+        return None
+
+    def stage_window_tols(self) -> list[float | None]:
+        return [self.window_tol] * len(self.stages)
 
 
 def _all_at_once(plan: RefinementPlan) -> RefinementPlan:

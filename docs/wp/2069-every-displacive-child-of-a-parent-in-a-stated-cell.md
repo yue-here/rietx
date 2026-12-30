@@ -41,6 +41,18 @@ From issue #1225 (mustachefeeling, 2026-10-29), "Kind: machinery" in #1224's sen
 
 ### Inherited
 
+- **2026-12-27, from the issue triage (#2639, a crash): `subgroups.maximal` raises "this is a bug" when the
+  parent's origin sits on an odd multiple of 1/24.** Reproduced at `c00d000f8d` (Windows, `[dev]`). Pm-3m given as an
+  operation list moved by 1/12 returns its 10 t-subgroups. Moved by 1/24 it raises `_NoExactSetting` on the
+  `R -3 m:H` child. The exact check catches the bad rounding, so no wrong list comes back.
+  *Cause* (the reporter's, read in the code here). `_standardise` recovers the origin shift as a ratio whose denominator is
+  at most `max(_PROBE_DENOMINATOR_FLOOR, 12 × index)`, which is 48 at index 4. That child's shift is on 72nds.
+  With the bound at 72 the reporter's 25 shifts all returned 10 subgroups (not re-run).
+  *Before changing it.* The audit row of `_PROBE_DENOMINATOR_FLOOR` rests on "the denominator of a (P, p) over a
+  t-subgroup divides 48", which holds for the 230 tabulated types and fails here. `magnetic/isotropy.py` reads the
+  same constant. No tabulated setting is known to reach the fault. It is placed here because chunk A
+  (`subgroups.in_cell`, draft PR #1962) uses the same step, and one such class loses its whole list there.
+  WP-1919, which built `maximal`, is closed. The displacive path is Mike's.
 - **2026-11-01, from [WP-1919](1919-maximal-subgroups-generated-from-the-operators.md)'s close: the soft dependency is delivered.** `subgroups.maximal(group)` and `wyckoff_splitting` are merged (PR #1189, PR #1239), so a parent's subgroups can be walked down to a stated child cell with their (P, p).
 
 ## Non-goals

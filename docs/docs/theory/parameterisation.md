@@ -195,7 +195,9 @@ RREF-derived form. An $x,x,z$ site gives $[[1,1,0],[0,0,1]]$, and a hexagonal
 three-fold site gives $U_{11} = U_{22} = 2U_{12}$ as $[2,2,0,1,0,0]$. Coordinate
 DOFs are affine ties through {eq}`par-affine`. ADP DOFs are absolute
 ($U = \sum_k \theta_k B_k$), which enforces the site symmetry exactly, and a
-tensor outside the allowed subspace raises rather than being symmetrised. The
+tensor outside the allowed subspace raises rather than being symmetrised. One a
+fit itself ended with, as it carried the atom onto the position, is kept as fitted:
+its forbidden part stays constant in later stages. The
 same construction one rank up yields the Stephens $S_{HKL}$ bases of
 {ref}`ch-microstructure`.
 
@@ -415,11 +417,14 @@ E \;=\; \text{an orthonormal basis of } M V \,\cap\, \operatorname{span}(R_0 A),
 
 {source}`rietx.crystallography.wyckoff.axial_basis`
 
-with $A$ the template's inertia axes. $\dim V$ is 0, 1 or 3, never 2:
+with $A$ the inertia axes of the whole body, the listed atoms with their images
+under $G_o$. An SO₄ tetrahedron on a $\bar{4}$ site lists S and one O. Those two
+atoms lie on one line, and the tetrahedron does not. $\dim V$ is 0, 1 or 3, never 2:
 $\det(R)\,R$ is a proper rotation, and a proper rotation other than the
 identity fixes one line. So a body on a mirror or a 2-fold turns about one
 axis, a body on a centre turns freely, and a body on a site with two or more
-symmetry axes does not turn at all. A turn about a direction in $V$ commutes
+symmetry axes does not turn at all. A linear body does not turn about its own
+axis on any site. A turn about a direction in $V$ commutes
 with every operation of $G_o$, so the listed atoms and their images move as one
 rigid set and stay on their sites through every stage and every commit, where
 the chart is the identity.
@@ -441,6 +446,9 @@ within the limit of it): two half atoms on a mirror, or three thirds on a 3-fold
 axis, are a disorder model, a sum over 1 is the double count. The
 remedy for both is to put the origin on the element the atoms share
 (`body_from_atoms(..., origin=...)`).
+
+A disordered body that a fit lands on an element keeps the freedoms the fit began
+with, until it is edited.
 
 `RIGID_BODY_PARTIAL_TURN` refuses a stage that leaves two of a body's three turn
 directions free. The turn is an increment composed into the stored quaternion

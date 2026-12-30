@@ -56,6 +56,24 @@ export interface RefinedGroup {
   members: string[];
   /** unticked: each pattern holds it */
   held: boolean;
+  /** the group's values the user tied to something the run refines: they move
+   *  with it, so a group of nothing else has no tick (WP-2430) */
+  follows?: { member: string; rule: string; sources: string[] }[];
+}
+
+/** What a series, or its First fit, starts from: the project's model
+ *  (`GuiSession._series_start`, WP-2430). */
+export interface SeriesStart {
+  /** the project's own pattern, which its last fit is of */
+  pattern: string;
+  /** the last fit's Rwp, null before any */
+  rwp: number | null;
+  /** a value or the model moved since that fit */
+  changed: boolean;
+  /** what comes along beside the values, counted */
+  ties: number;
+  variables: number;
+  fixed: number;
 }
 
 /** Where the staged members disagree, as `GuiSession._series_agreement`
@@ -79,6 +97,8 @@ export interface SeriesSetup {
   /** the project's protocol every member is fitted under; the 2θ limits and
    *  excluded regions are quoted from the project (gui/CLAUDE.md § Series) */
   protocol: { mode: string; plan: string | null; n_stages: number;
+              /** the plan as the run's Python call passes it */
+              plan_arg?: string;
               limits?: [number, number] | null; excluded_regions?: [number, number][] };
   has_x: boolean;
   sigma_mixed: boolean;
@@ -86,6 +106,8 @@ export interface SeriesSetup {
   running: boolean;
   /** what the `/next` First fit step shows (WP-2243 task 9) */
   first_fit?: FirstFit;
+  /** what the project hands the series (WP-2430) */
+  starts_from?: SeriesStart;
   /** where the members disagree on range, step or wavelength (task 11) */
   agreement?: SeriesAgreement | null;
   /** the header coordinate no file took, since every file states one value
@@ -93,7 +115,7 @@ export interface SeriesSetup {
   header_withheld?: { axis: string; value: number; files: number; rows: number[]; staged: number } | null;
   /** what each later pattern refines, by group (WP-2243 task 10) */
   refined?: RefinedGroup[];
-  /** held globs this model has no parameter for, which the run drops */
+  /** held globs this model has no free parameter for, which the run drops */
   held_unmatched?: string[];
   /** the staged list or walk is not the last run's (WP-2376), which holds
    *  across a reopen; null with no run to compare with */
@@ -123,8 +145,9 @@ export interface FirstFit {
     rwp: number | null; gof: number | null; iterations: number; warnings: number;
     /** why the fit no longer seeds the series: the walk starts at another
      *  pattern, the model or the project's settings moved since, or the fit
-     *  diverged or carries an error-level code, so a series reads no value
-     *  from it; null while it does */
+     *  diverged, carries an error-level code or fits no better than the
+     *  background alone, so a series starts nothing from it; null while it
+     *  does */
     stale: "pattern" | "model" | "settings" | "rejected" | null;
   } | null;
 }
@@ -162,7 +185,7 @@ export interface SeriesStep {
   indices: [number, number];
   /** later minus earlier, signed, in the path's own unit */
   step: number;
-  /** `step` over the later pattern's esd, signed; `null` where that esd is missing */
+  /** `step` over the two patterns' combined esd, signed; `null` where either esd is missing */
   size_esd: number | null;
   /** the same pair refitted cold over `step`; `null` where it was not re-measured */
   cold_ratio: number | null;
@@ -175,8 +198,11 @@ export interface Trajectory {
   value: number[];
   stderr: Array<number | null>;
   labels: string[];
-  /** the backward chain's values, aligned with `x`, when `direction="both"` ran */
-  backward: number[] | null;
+  /** the backward chain's values, aligned with `x`, when `direction="both"`
+   *  ran; `null` on a pattern that chain has no value for */
+  backward: Array<number | null> | null;
+  /** its values on the patterns the forward chain has none for */
+  backward_only?: Array<{ index: number; value: number }>;
   /** the largest forward/backward gap in combined esds; `null` when the
    *  comparison did not run or no gap of this path has an esd on both sides */
   n_sigma: number | null;
@@ -205,6 +231,14 @@ export interface SeriesEntry {
   node_id: string | null;
   tree_id: string | null;
   diagnostics: Array<{ level: string; code: string; message: string }>;
+}
+
+/** One row of `SeriesResult.failures`: a pattern on which every attempt
+ *  raised, so it has no entry. `exception` is the last one, as `repr` wrote it. */
+export interface SeriesFailure {
+  index: number;
+  label: string;
+  exception: string;
 }
 
 /** What the panel sends as one member of the list. */
@@ -239,12 +273,21 @@ export function moveBy(patterns: SeriesPattern[], index: number,
   return next;
 }
 
-/** What a "Refined in each pattern" row prints beside its name: a
- *  background's term count, a group's members where it has more than one
- *  (`a c`, `u v w x y`), else nothing (the prototype's third column). */
+/** What a "Refined in each pattern" row prints beside its name: the members
+ *  of a cell, a peak shape or the user variables by name (`a c`, `u v w x y`),
+ *  a count of a longer group's, nothing for one, then what the tied values
+ *  follow (`= 0.1 × CuCr2O4 scale`, WP-2430). */
 export function groupNote(g: RefinedGroup): string {
-  if (g.glob.startsWith("instrument.background.")) return `${g.members.length} terms`;
-  return g.members.length > 1 ? g.members.join(" ") : "";
+  const n = g.members.length;
+  const named = /\.cell\.|\.profile\.|^vars\./.test(g.glob);
+  const own = g.glob.startsWith("instrument.background.") ? `${n} term${n === 1 ? "" : "s"}`
+    : named && (n > 1 || g.follows?.length) ? g.members.join(" ") : n > 1 ? `${n} values` : "";
+  const follows = g.follows ?? [];
+  const sources = [...new Set(follows.flatMap((f) => f.sources))].join(", ");
+  const tied = !follows.length ? ""
+    : follows.length > 1 ? `${n ? `${follows.length} more follow` : "follow"} ${sources}`
+    : `${n ? `${follows[0].member} ` : ""}= ${follows[0].rule}`;
+  return [n ? own : "", tied].filter(Boolean).join(", ");
 }
 
 /** The held globs after a group's tick: a ticked group is refined, so it
@@ -492,7 +535,7 @@ export function stepCells(s: SeriesStep): { between: string; step: string;
 export function pointText(traj: Trajectory, i: number,
                           chain: "forward" | "backward"): string {
   const where = `${traj.labels[i] ?? i} at ${sig(traj.x[i], 6)}`;
-  if (chain === "backward") return `${where}: ${sig(traj.backward![i], 6)} (backward)`;
+  if (chain === "backward") return `${where}: ${sig(traj.backward![i]!, 6)} (backward)`;
   const e = traj.stderr[i];
   const esd = typeof e === "number" && Number.isFinite(e) ? ` ± ${sig(e, 2)}` : "";
   return `${where}: ${sig(traj.value[i], 6)}${esd}`;

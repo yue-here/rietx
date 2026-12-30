@@ -421,7 +421,6 @@ CLAIMS: tuple[Claim, ...] = (
                  "displacement since WP-1908, 0.039 deg higher than before; "
                  "1.9.0 read -0.2 and +6.3 ppm and 10.1x, before WP-2002's "
                  "width twin hold (#1113) moved the ignore arm's cell",
-        diagnostics=("EXTRA_PEAK_ON_REFLECTION",),
         features=("extra_components",),
     ),
     Claim(
@@ -831,9 +830,10 @@ CLAIMS: tuple[Claim, ...] = (
                   "and 100 % Mustrain;mx/;i correlation on this recipe and "
                   "returns a negative crystallite size for phase 1, so "
                   "neither reference is truth here",
-        measured="worst deviation from TOPAS 96 ppm (bar 200) against an "
+        measured="worst deviation from TOPAS 73 ppm (bar 200) against an "
                  "engine-to-engine gap of 2668 ppm (bar 1000); the ratio "
-                 "asserted under a tenth; 1.9.0 read 98 ppm",
+                 "asserted under a tenth; 96 ppm before WP-1925 put "
+                 "dispersion on at 74.5 keV, 98 ppm on 1.9.0",
         features=("lattice_metric",),
     ),
     Claim(
@@ -847,7 +847,7 @@ CLAIMS: tuple[Claim, ...] = (
                   "3.5 percentage points on this specimen anyway.  The "
                   "assertion is a 0.15 ceiling plus a 0.01 band on TOPAS, "
                   "which is a sanity check and not an accuracy claim",
-        measured="Rwp 7.322 % against TOPAS's 7.326 % and GSAS-II's 10.83 % "
+        measured="Rwp 7.291 % against TOPAS's 7.326 % and GSAS-II's 10.83 % "
                  "(7.328 % on 1.9.0)",
     ),
     Claim(
@@ -906,7 +906,7 @@ CLAIMS: tuple[Claim, ...] = (
         reference="nothing, for the reason the DRX row gives; a 0.12 ceiling "
                   "and a 0.01 band on TOPAS, which shares neither Z nor the "
                   "negative-Y clamp with GSAS-II",
-        measured="Rwp 8.410 % against TOPAS's 8.519 % and GSAS-II's 6.53 %; "
+        measured="Rwp 8.439 % against TOPAS's 8.519 % and GSAS-II's 6.53 %; "
                  "1.9.0 read 8.801 %, before WP-2002's width twin hold and "
                  "floor removal (#1113)",
     ),
@@ -944,9 +944,9 @@ CLAIMS: tuple[Claim, ...] = (
                  "never meeting the solver's own convergence test: since "
                  "WP-1334 the slow-descent rule stops it at 123 evaluations "
                  "(STAGE_SLOW_DESCENT), the declared extra_components stage "
-                 "spending its 400 (STAGE_MAX_ITER); GSAS-II's own "
+                 "spending its 400 (its StageResult.status); GSAS-II's own "
                  "committed position 8.77e10 with esd exactly 0",
-        diagnostics=("HIGH_CORRELATION", "STAGE_MAX_ITER", "STAGE_SLOW_DESCENT"),
+        diagnostics=("HIGH_CORRELATION", "STAGE_SLOW_DESCENT"),
         features=("extra_components",),
     ),
     Claim(
@@ -1207,8 +1207,7 @@ CLAIMS: tuple[Claim, ...] = (
         "a phase the data *can* see is refined exactly as before the "
         "unsupported-phase hold existed (WP-1301)",
         reference="cpd-1c is 1.36 wt % fluorite by weighing — a trace phase "
-                  "that is genuinely there, and the counter-example "
-                  "params.vector.cell_window's docstring is built on: "
+                  "that is genuinely there: "
                   "windowing every phase rather than only the invisible ones "
                   "cost that fit its iteration budget and 2.7 wt % of its "
                   "corundum. A hold is stronger than a window, so the same "
@@ -1275,9 +1274,10 @@ CLAIMS: tuple[Claim, ...] = (
         "test_acceptance_qpa_roundrobin",
         "test_flank_lobes_name_their_peak",
         "qarr", ("characterisation",),
-        "on each of the eight weighed three-phase mixtures, every unmatched "
-        "observed peak within 0.5° of a strong reflection says it sits "
-        "unresolved on a drawn peak (UnmatchedPeak.flank)",
+        "on each of the eight weighed three-phase mixtures, every residual "
+        "peak above the curve, over 0.08° from any tick and within 0.5° of a "
+        "strong reflection, says it sits "
+        "unresolved on a drawn peak (ResidualPeak.flank)",
         reference="**no accuracy band is claimed**.  The reference is the "
                   "weighing: each mixture holds exactly the three modelled "
                   "phases, so no such peak is a foreign line.  0.5° and a "
@@ -1654,10 +1654,10 @@ CLAIMS: tuple[Claim, ...] = (
     Claim(
         "test_acceptance_stephens", "test_corundum_is_reported_isotropic",
         "qarr", ("characterisation", "ceiling"),
-        "the control: an isotropic specimen must be reported isotropic, and "
-        "must never leave the cone",
-        reference="the Layer-1 strain diagnostic's own verdict (not "
-                  "detected, R^2 < 0.5) plus the derived pattern count for "
+        "the control: an isotropic specimen must show no evidence of widths "
+        "that depend on direction, and must never leave the cone",
+        reference="the Layer-1 strain diagnostic's own numbers (delta-BIC under "
+                  "0, R^2 < 0.5) plus the derived pattern count for "
                   "R-3c; the anisotropy ratio of an insignificant fit carries "
                   "no bar since WP-2002, having been a runaway guard at 6",
         measured="R^2 = 0.079, anisotropy at its 1e6 cap, 4 patterns, 64 "
@@ -2466,7 +2466,7 @@ CLAIMS: tuple[Claim, ...] = (
                  "[fom_panel_reduced] so the grade holds at medium and "
                  "best_or_none() still refuses -- the capping caveat is what "
                  "keeps a 17-line high unreachable",
-        diagnostics=("INDEX_PANEL_REDUCED",
+        diagnostics=("PEAK_LIST_TOO_SHORT",
                      "!INDEX_DATA_INSUFFICIENT"),
         features=("indexing",),
     ),
@@ -3004,8 +3004,8 @@ CLAIMS: tuple[Claim, ...] = (
         "precision to the structural parameters rather than moving them",
         reference="the instrumental FWHM at the peak's own position from "
                   "CompiledModel.instrument_fwhm_deg -- the same function "
-                  "check_hump_width (HUMP_MIN_WIDTH_MULT) "
-                  "measures against, called rather than re-derived, so the two "
+                  "RefinementResult.hump_width_ratios "
+                  "divides by, called rather than re-derived, so the two "
                   "stay equal if a later revision frees the Lorentzian X/Y this "
                   "protocol holds at zero -- and the peak-free arm's own esds.  "
                   "The refined *position* is deliberately NOT referenced to the "
@@ -3014,11 +3014,10 @@ CLAIMS: tuple[Claim, ...] = (
                   "the envelope reads 4.98 deg, and the band here is wide "
                   "enough to say so",
         measured="FWHM 5.607(223) deg against an instrumental 0.00347 deg at "
-                 "4.162 deg -- 1618x, where the guard is 4x and the bar here "
-                 "1000x; Biso(Si) esd falls 6.4x and lambda's 6.3x while "
+                 "4.162 deg -- 1618x, against a bar here of 1000x; Biso(Si) "
+                 "esd falls 6.4x and lambda's 6.3x while "
                  "neither value moves by 0.12 of the wider esd.  1.9.0 read "
                  "5.567(220) at 4.178 deg, 1608x, 6.5x and 6.4x, and 0.11",
-        diagnostics=("!HUMP_TOO_NARROW",),
         features=("extra_components",),
     ),
     Claim(
@@ -3037,10 +3036,10 @@ CLAIMS: tuple[Claim, ...] = (
         measured="the peak moves from 4.16(9) deg / 5.61(22) deg with three "
                  "Chebyshev terms onto the envelope at 5.238(31) deg and "
                  "narrows to 1.92(8) deg with six, while Rwp moves only "
-                 "0.082134 -> 0.076711; zero HIGH_CORRELATION or "
-                 "HUMP_TOO_NARROW in either arm.  1.9.0 read 4.18(9) / "
+                 "0.082134 -> 0.076711; zero HIGH_CORRELATION in either "
+                 "arm.  1.9.0 read 4.18(9) / "
                  "5.57(22), 5.245(32) and 1.94(8), Rwp 0.082503 -> 0.077152",
-        diagnostics=("!HIGH_CORRELATION", "!HUMP_TOO_NARROW"),
+        diagnostics=("!HIGH_CORRELATION",),
         features=("background_curve", "extra_components"),
     ),
     # ---- the measured blank: the same container, scanned empty (WP-1309) ----
@@ -3777,6 +3776,10 @@ FEATURE_TESTS: dict[str, tuple[str, ...]] = {
         "test_flat_plate.py::test_reflection_matches_the_defining_integral",
         "test_flat_plate.py::test_transmission_matches_the_defining_integral",
     ),
+    "automatic_divergence_slit": (
+        "test_divergence_slit.py::test_the_factor_is_the_beam_an_automatic_slit_lets_through",
+        "test_divergence_slit.py::test_the_declared_slit_recovers_biso_and_the_fractions",
+    ),
     "surface_roughness": (
         "test_surface_roughness.py::test_suortti_matches_an_independent_transcription_of_the_published_form",
         "test_surface_roughness.py::test_injected_roughness_is_recovered_and_is_resolved_not_merely_fitted",
@@ -4040,6 +4043,14 @@ GAPS: tuple[tuple[str, str], ...] = (
      "declares a Kb line.  What would close it: an unfiltered Cu pattern of a "
      "weighed mixture holding Ni, Co or Fe, whose fractions the composition "
      "checks."),
+    ("Anomalous scattering above 70 keV is not yet validated.",
+     "f' and f'' from 70 to 200 keV are computed from EPDL2025 cross sections "
+     "(WP-1925).  They are verified against Kissel's S-matrix factors, "
+     "GSAS-II's printed values at 74.5 keV and McMaster's cross sections "
+     "(tests/test_dispersion_high_energy.py): each is a calculation or a "
+     "compilation, and no measured f' or f'' is compared.  What would close "
+     "it: a pattern of a weighed mixture holding a Z > 56 phase, taken above "
+     "80 keV, whose fractions the composition checks."),
     ("The manual background is not yet validated.",
      "Its real-data rows compare it with the measured-blank arm on SRM 640c "
      "(WP-2382), and that arm's level is fitted: the blank's scale (0.84) "
