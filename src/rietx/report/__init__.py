@@ -443,9 +443,11 @@ def build_report(result: RefinementResult, *, model=None, values=None,
         The correlations (``CorrelationPair``) the moment arm looks for a
         powder-degenerate pair in.  ``None`` reads the fit's worst pairs,
         ``result.identifiability.top_correlations``.
-        ``JointRefinement.report()`` passes every pair of moment sizes the
-        pattern refines, because the joint fit's list is one short list for
-        all its patterns.
+        ``JointRefinement.report()`` adds every pair of moment sizes of which
+        one has no esd, because the joint fit's list is one short list for all
+        its patterns.  Do not pass every pair: one whose moduli both have an
+        esd is folded on its ρ alone, with no test that the data determine the
+        sum.
 
     Notes
     -----
@@ -558,8 +560,8 @@ def _built(result: RefinementResult, *, rung: bool, model=None, values=None,
         # Q5: the fit's own worst-|rho| list, the one place the covariance
         # survives past fit time — folds a powder-degenerate moment pair into
         # one quadrature number instead of two independently-quoted moduli.
-        # A joint fit's list is capped over every pattern, so it is handed the
-        # pattern's own pairs instead (#2710)
+        # A joint fit's list is capped over every pattern, so the joint report
+        # adds the pattern's own pairs without an esd (#2710)
         correlations=(moment_pairs if moment_pairs is not None
                       else result.identifiability.top_correlations
                       if result.identifiability is not None else None),

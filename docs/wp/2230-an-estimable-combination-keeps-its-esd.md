@@ -167,8 +167,11 @@ fit of measured patterns was run.
 - **The slice alone was not enough.** The moment arm looks for a pair among the fit's five worst
   correlations, and a joint fit has five for all its patterns. With six patterns that each refine
   their own pair, the sixth printed no sum. With one moment shared and the other per pattern,
-  pattern 0 printed none. `build_report` takes `moment_pairs=`, and the joint report passes every
-  pair of moment sizes the pattern refines. The test that decides is unchanged.
+  pattern 0 printed none. `build_report` takes `moment_pairs=`, and the joint report adds to the
+  fit's own list every pair of moment sizes of which one has no esd. For those the arm tests
+  whether the data determine the sum. A pair whose two sizes both have an esd is folded on ρ alone,
+  so it is not added: two moments that trade with the scale correlate at +0.99, and their sum is
+  not determined.
 - The angles a shared position's esd leaves out are named as the pattern's own report names them.
 
 *Measured.* The issue's script, before and after:
@@ -187,7 +190,9 @@ whose pair sums the data do not determine, still print none.
 *Limits.* A joint esd is scaled by the joint χ², so an X-ray pattern that fits badly raises the
 moment's esd as it raises every other. A time-of-flight bank refuses a moment, so there the check
 is that a non-magnetic joint report is unchanged, byte for byte. A single fit still looks among its
-five worst correlations only, which this leaves alone.
+five worst correlations only, which this leaves alone. A joint report now shares a single fit's
+known first-order limit (`_estimable_pair_esd`): two collinear moments started equal can print a
+sum the data do not single out.
 
 *Left.* #2715. The support verdict of a shared position in a joint fit stays `None`.
 

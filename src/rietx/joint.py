@@ -2071,22 +2071,35 @@ def _pattern_covariance(stderr, corr, discarded, cols):
             None if discarded is None else discarded.take(cols))
 
 
-def _modulus_pairs(view: RefinementResult) -> list[CorrelationPair] | None:
-    """Every pair of moment sizes one pattern refines, with its ρ, off the
-    view's block of the joint matrix; ``None`` where no matrix was formed.
+def _moment_pairs(view: RefinementResult) -> list[CorrelationPair] | None:
+    """The pairs one pattern's moment arm looks for a quadrature sum in: the
+    fit's own worst correlations, as in a single fit, and every pair of moment
+    sizes of which one has no esd.  ``None`` where no matrix was formed.
 
     ``top_correlations`` is five pairs for the whole joint fit, and a pattern's
     degenerate pair can miss it: six patterns with their own moments have six
     pairs at ρ = −1, and where a shared moment trades against several patterns'
     own ones the discarded direction spreads over them all and no ρ is near ±1.
+
+    Only a pair with a modulus lacking its esd is added, because only for it
+    does the fold ask whether the sum is determined
+    (``report.magnetic._estimable_pair_esd``).  A pair whose moduli both have
+    one is folded on ρ alone, and two moments that trade with the scale also
+    correlate at +1, with a sum the data do not determine.
     """
     corr = view.identifiability.correlation if view.identifiability else None
     if corr is None:
         return None
+    esd = {p.path: p.stderr for p in view.parameters}
+    worst = list(view.identifiability.top_correlations)
+    listed = {frozenset((c.path_a, c.path_b)) for c in worst}
     moduli = [p for p in corr.paths if p.endswith(".moment.dof0")]
-    return [CorrelationPair(path_a=a, path_b=b, rho=rho)
-            for a, b in itertools.combinations(moduli, 2)
-            if (rho := corr.rho(a, b)) is not None]
+    return worst + [
+        CorrelationPair(path_a=a, path_b=b, rho=rho)
+        for a, b in itertools.combinations(moduli, 2)
+        if frozenset((a, b)) not in listed
+        and (esd.get(a) is None or esd.get(b) is None)
+        and (rho := corr.rho(a, b)) is not None]
 
 
 def _bare_angle_tests(view: RefinementResult, h: int) -> RefinementResult:
@@ -3511,7 +3524,7 @@ class JointRefinement:
         # ``Refinement._answer_covariance``'s tuple, for this pattern's columns
         kw.setdefault("covariance", (_bare_angle_tests(view, pattern), table, theta,
                                      *_pattern_covariance(*solved, cols)))
-        kw.setdefault("moment_pairs", _modulus_pairs(view))
+        kw.setdefault("moment_pairs", _moment_pairs(view))
         return build_report(
             view,
             model=self._models[pattern], values=answer["values"],
