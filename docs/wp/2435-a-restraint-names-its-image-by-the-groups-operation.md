@@ -3,7 +3,7 @@
 Milestone: unscheduled · Status: ⬜
 Track: What fires, and what stays silent
 Depends on: —
-Priority: P3 2026-12-30 — the P2 row (a silent wrong contact on a path few fits run), down a rung: nothing can start before the maintainer's answer on the stored form lifts it
+Priority: P2 2026-12-30 — a silent wrong contact on a path few fits run (an atom that lands on a special position under a restraint that names its image)
 
 ## Goal
 
@@ -51,10 +51,11 @@ told is an open input. It is surfaced and named, and never guessed (Rule 1).
 - **2026-12-30, from the issue triage: #2720 comes from the same count** and another session of that day is fixing it. Read what
   landed for it before starting.
 
-## For the maintainer
+## Ruling
 
-A stored format changes and a field scientists type may be renamed, so this is Yue's. What a user sees today is a restraint
-that pulls on another contact and says nothing.
+**Yue, 2026-12-30: the CIF code**, option 1 below. A restraint names its image by the code `"2_655"`, counted in the group's list,
+and `op_index` raises, naming the new form. The question was his because a stored format changes and a field scientists
+type is renamed. Still open for the build: a shift past four cells has no code (`SYMMETRY_CODE_MAX_SHIFT`). The options he was given:
 
 1. *The group's list, written as the CIF code* `"2_655"`, with `op_index` raising and naming the new form. Every script
    that sets `op_index` is edited once. A shift past four cells has no code (`SYMMETRY_CODE_MAX_SHIFT`) and needs an answer.
@@ -69,7 +70,7 @@ that pulls on another contact and says nothing.
 before its atom landed. Dropped: storing the image as a position, since after a later move of 0.1 to 1.5 Å another image was
 nearest in 62 % of the reporter's cases.
 
-*Recommended: 1.* The group's list is a clear call. The new spelling is a lean, under the ruling of 2026-11-23 ("Rename, with
+The recommendation was 1. The group's list was a clear call and the new spelling a lean, under the ruling of 2026-11-23 ("Rename, with
 refusal"). The blind check of 2026-12-30 picked the same and added option 1 to a list that lacked it.
 
 ## Non-goals
@@ -79,8 +80,8 @@ refusal"). The blind check of 2026-12-30 picked the same and added option 1 to a
 
 ## Tasks
 
-- [ ] Yue's answer on the form (§ For the maintainer), dated here.
-- [ ] The restraint kinds, `_resolve_image` and the anti-bump builder count the group's operation list. The edit refusal stays for a
+- [x] Yue's answer on the form (§ Ruling), 2026-12-30.
+- [ ] The restraint kinds take the CIF code and `op_index` raises, naming it. `_resolve_image` and the anti-bump builder count the group's operation list. The edit refusal stays for a
       changed group or operation list.
 - [ ] The read step for stored documents, naming each restraint whose list cannot be told.
 - [ ] Tests: the issue's script; the short-to-long case with `anti_bump_restraints`; a stored document from
@@ -109,3 +110,5 @@ documents opens on its old contact or is named.
   `4240f87aa2`: the issue's script reproduces to its digits, and `op_index` is read from the atom's own list. No open WP owns
   it: WP-2121 and WP-2140, which made restraints follow their atoms, are closed and left this case named and unbuilt; WP-2418 owns how many
   atoms a site counts for; WP-2429 (PR #2685) owns references to phases. Next: Yue's answer.
+- **2026-12-30** — Yue ruled the form: the CIF code (§ Ruling). Posted on #2719, where the reporter had offered the pull request with
+  the read step and was asked to go ahead. Nothing is built. Next: that pull request, or tasks 2 onward here if none comes.
