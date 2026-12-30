@@ -334,8 +334,8 @@ A margin is comparable within one member and not across them, so the members vot
 | `FigureOfMerit.name` | which member this is |
 | `FigureOfMerit.value` | its value |
 | `FigureOfMerit.n_lines`, `FigureOfMerit.n_possible` | the observed lines it read, and the lines the lattice allows over them |
-| `FigureOfMerit.k_sigma` | the matching window it was computed at, in multiples of each line's σ |
-| `FigureOfMerit.mean_discrepancy` | the mean \|Δ\| of the matched lines in the member's own units, Å⁻² for M₂₀ and ° for $F_N$; −1 when nothing matched, which is not zero |
+| `FigureOfMerit.k_sigma` | the matching window, in multiples of each line's σ; only the three coverage fractions use it, and `predicted_seen_fraction` takes the peak width instead where that is larger |
+| `FigureOfMerit.mean_discrepancy` | the mean distance to the nearest line of the other kind, with no window applied, ° for $F_N$ and Å⁻² for M₂₀, `m_rev` and `m_sym`; −1 for the coverage fractions, which do not compute it, and where there was no line to compare |
 | `FigureOfMerit.blind_spot` | what this member cannot see, as a sentence |
 
 On a list of 20 or more usable lines the panel has seven members.
@@ -391,8 +391,8 @@ A partner counts when it indexes at least as many observed lines with a mean dis
 | `AmbiguityPartner.volume` | its volume, Å³ |
 | `AmbiguityPartner.transformation` | the integer matrix from this candidate's basis to the partner's |
 | `AmbiguityPartner.index` | \|det\| of that matrix, 2 to 4 |
-| `AmbiguityPartner.discriminating_reflections` | up to six hkl, lowest angle first, whose positions would break the tie |
-| `AmbiguityPartner.discriminating_two_theta` | where each would have to appear or be absent, ° 2θ |
+| `AmbiguityPartner.discriminating_reflections` | up to six hkl of the partner, nearest the measured range first, that this cell does not predict |
+| `AmbiguityPartner.discriminating_two_theta` | where a line would appear if the partner is right, ° 2θ |
 
 A partner that survived has no missing extra line inside the measured range, so its discriminating reflections lie outside it, up to 1.5 times the top of the range or below its bottom.
 They say where to measure again.
