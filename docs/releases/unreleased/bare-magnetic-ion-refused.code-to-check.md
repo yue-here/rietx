@@ -10,8 +10,8 @@
   the moment came from the species' ion. Name the site, or pass a mapping,
   `ion={"Mn1": "Mn3+"}`.
   Each refusal of a bare label lists the ions the table carries for the element, with
-  their share of one ICSD census (Ding, Kumagai, Oba & Burton 2020, SI Table 1), and the neutral
-  spelling `"Fe0"`. State the ion: `moment_ions={"Mn1": "Mn3+"}`,
+  their share of one ICSD census (Ding, Kumagai, Oba & Burton 2020, SI Table 1; no share for a
+  5d element), and the neutral spelling `"Fe0"`. State the ion: `moment_ions={"Mn1": "Mn3+"}`,
   `ion={"Fe1": "Fe2+"}`, `occ Mn+3`. A project or history saved by 1.14.0 with a bare moment ion still opens, with one
   `HISTORY_MOMENT_ION_UNSTATED` per site; its saved fits stay readable and no ion is picked for it. The
   next fit and every other `Refinement.edit` refuse until `Atom.moment.ion` states the ion, set on a copy of

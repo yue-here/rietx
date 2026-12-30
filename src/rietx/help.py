@@ -4564,7 +4564,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "Each of Brown's magnetic form-factor rows is a fit over a stated "
             "range of s = sinθ/λ: 0–1.5 Å⁻¹ for his 3d, 4d and actinide rows, "
-            "0–1.2 Å⁻¹ for his rare-earth rows. Past it a row is blended over "
+            "0–1.2 Å⁻¹ for his rare-earth rows; the 5d rows (Kobayashi, Nagao & "
+            "Ito 2011) are fits over 0–1.5 Å⁻¹. Past it a row is blended over "
             "0.2 Å⁻¹ onto a free-ion curve computed for rietx on the row's own "
             "footing (labelled computed, not peer-reviewed), which runs to "
             "s = 6 Å⁻¹. The fit's reflection list reaches past the range for "
@@ -4574,6 +4575,57 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "Little rests on it: past Brown's ranges f² is 6 × 10⁻⁵ (Mn²⁺) "
             "to 7 × 10⁻³ (Nd³⁺) of its low-angle value, so this is a record "
             "and nothing is owed."
+        ),
+    ),
+    "MAGNETIC_CONFIGURATION_ASSUMED": HelpEntry(
+        title="5d configuration chosen by the package",
+        description=(
+            "A moment's ion is a neutral or singly charged W, Re, Os or Ir ('Re0', "
+            "'Ir1+'), which Kobayashi, Nagao & Ito (2011) tabulate in two or three "
+            "electron configurations (W0 as 5d4 6s2, 5d5 6s and 5d6). A label names "
+            "only the atom and its charge, so the package serves the free atom's or "
+            "ion's ground configuration (Cowan 1981, Table 4-3; the NIST Atomic "
+            "Spectra Database for Ir+). A fitted moment goes as 1/⟨j0⟩, so the message "
+            "says how much the moment changes if the site holds each other "
+            "configuration, at g = 2 and with its sign, for a reflection at two values "
+            "of s = sinθ/λ = 1/2d: where ⟨j0⟩ itself differs most (0.14 to 0.19 Å⁻¹, "
+            "by 0.02 to 0.07) and 0.3 Å⁻¹. Over the eight labels the first change is "
+            "+5 to +16 % and the second +11 to +63 %: every other configuration gives "
+            "the larger moment. The change grows with s from 0 at s = 0, so at the low "
+            "angles where strong magnetic lines often lie it is less than the first. "
+            "Which configuration a site holds depends on its chemistry, and no other "
+            "can be chosen. Check that the label is the oxidation state meant. If it "
+            "is, quote the moment with a systematic: the change at the s of the "
+            "magnetic reflections that fix the moment, the larger where two other "
+            "configurations are named. A g below 2 makes it smaller. "
+            "Past s = 0.3 Å⁻¹ the served ⟨j0⟩ nears zero (it crosses it at 0.34 to 0.39) and "
+            "neither figure is a guide."
+        ),
+    ),
+    "MAGNETIC_G_NOT_STATED": HelpEntry(
+        title="5d moment fitted at g = 2, no g stated",
+        description=(
+            "A moment sits on a 5d ion (Hf to Au) and nothing states its Landé g, so the "
+            "fit uses g = 2: spin only, with the form factor f = ⟨j0⟩. In a 5d ion the "
+            "orbital moment often survives, and then f = ⟨j0⟩ + (2/g − 1)⟨j2⟩. Here g only "
+            "sets how much ⟨j2⟩ enters: 2/g − 1 is the orbital share of the moment, "
+            "positive where the orbital moment lies along the spin and negative where it "
+            "opposes a larger spin moment, as it can in a shell less than half full. A "
+            "positive share makes "
+            "the moment smaller than the one fitted at g = 2, a negative share larger. "
+            "The message gives both for the site's own ion at a share of 0.25 either way, "
+            "for a reflection at two values of s = sinθ/λ; that share shows the size and "
+            "is not an estimate for your ion. The effect is zero at s = 0 and grows with "
+            "s, until f crosses zero (at 0.27 to 0.44 Å⁻¹, by ion and share); past that "
+            "neither direction holds. The crystal field sets the orbital moment, so "
+            "the free-ion g that serves a rare earth is wrong here. State g for the "
+            "site (`Moment.g`, or a mapping such as `g={'Ir1': 1.6}` in `solve_magnetic`, "
+            "where one number would be every site's g) and the warning ends; 2 states spin "
+            "only. g is positive, so a share of −1 or below cannot be stated. It is not always "
+            "the g of a magnetisation or resonance measurement: an ideal Jeff = 1/2 "
+            "doublet has 2 there and 1.2 here. A neutral or singly charged W, Re, Os or "
+            "Ir can carry MAGNETIC_CONFIGURATION_ASSUMED as well: that one is about which "
+            "electron configuration the form factor is for, this one about g."
         ),
     ),
     "MAGNETIC_SITE_CHARGE_NOT_STATED": HelpEntry(

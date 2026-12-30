@@ -93,6 +93,7 @@ Conograph
 [cC]oset
 [cC]ovalency
 [cC]ovariances
+Cowan
 Cracknell
 [cC]renel
 [cC]ryostat
