@@ -56,11 +56,16 @@ example you have opened before. A project that has moved since you last opened
 it stays on the list as `Not found`, with `Locate…` to find it again. `In use`
 in place of the date means another window or a script is writing the project.
 
-The package ships {{ N_EXAMPLES }} of them. Each is a real specimen with a
-published reference value, and each carries the refinement protocol its
-acceptance suite measures, so a fit of one is comparable with a number somebody
-else recorded. Opening one makes your own copy, so anything you change stays
+There are {{ N_EXAMPLES }} examples. Each is a real specimen with a published
+reference value. Opening one makes your own copy, so anything you change stays
 yours. `Open a fresh copy` throws that copy away and builds it again.
+
+The CuCr₂O₄ example is a series, 17 patterns from 6.8 to 288.7 K. Its first open
+downloads about 7 MB. It opens in the `Series` workflow, which lists the patterns
+and runs them ([](../reference/gui-workflows.md#series)). The run takes about half
+a minute. On the Trends graph the lattice parameters b and c meet between 111 and
+123 K. The published transition is near 130 K. Above it b and c have wide error
+bars, because their peaks overlap and the data fix only their mean.
 
 Open the fluorapatite example. It is an ordinary laboratory pattern from an
 ordinary diffractometer, with seven atomic sites. At that size a refinement
@@ -220,16 +225,29 @@ four rows:
    project starts from the pattern alone, which is the right start when the
    cell is what you are looking for. See
    [Peaks and indexing](../reference/gui-workflows.md#peaks-and-indexing).
+   Each phase's name is in a box you can type in. It starts from the name the
+   CIF gives the phase, and a second `CuO` becomes `CuO 2`. Two phases cannot
+   share a name, because the tick marks, the report and a series find a phase
+   by it.
    Where a CIF left something out or needed a correction, a line under its phase
    says so: `b: missing cell parameter taken from the space group`.
    `How the file was read` under it gives the value and the reason. The Report
    tab keeps both after the project is made.
 3. `Instrument`. One line says the geometry and the source, and a tag says
    where that came from: the data file's header, a saved instrument profile, or
-   `assumed`. `Change…` opens the form. An instrument profile that needed a
-   correction says so as a CIF does.
+   `assumed`. `Change…` opens the form. Its `Radiation` list names the
+   tube, commonest first. A capillary's list also has `Custom wavelength`, for a
+   synchrotron or any other source, and you type the value in Å. The form starts
+   there unless the file's header names an anode.
+   `Load an instrument profile…` in the form takes a file rietx saved
+   (`.json`), a GSAS `.prm`, such as the one 11-BM sends with its data, or a
+   GSAS-II `.instprm`. A GSAS file states no geometry, so the row says so and
+   asks for it. A file that needed a correction says so as a CIF does.
 4. `Project`. The name and the folder the `.rex` directory goes in. Both follow
    the data file until you type in them.
+
+A file that does not load says so in its own row: what the file is, and what to
+do. `Details` under it holds the reader's own words.
 
 The dialog asks for no intensity mode and no plan. A typed cell has no atoms,
 so a project with one is Pawley and every other project is Rietveld. The

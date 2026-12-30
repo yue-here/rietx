@@ -201,6 +201,27 @@ def _parent_contradicted_silent() -> list:
     return _parent_contradicted(None) + _parent_contradicted("-")
 
 
+def _cif_labels(labels, formula) -> list:
+    """A CIF with no type column, so each element is read off its label
+    (``cif.py``'s ``_doubtful_species``)."""
+    from tests.test_cif_unread_species import cif
+
+    return _read_cif(cif(labels, formula=formula))
+
+
+def _topas_cell_missing(cell: str) -> list:
+    """A ``P21/c`` phase stating ``cell``, built (``topas._cell_values_missing``)."""
+    from rietx.io.projects.topas import read_topas_inp, to_structure
+    from tests.test_topas_missing_cell_value import inp
+
+    found: list = []
+    with tempfile.TemporaryDirectory() as tmp:
+        path = pathlib.Path(tmp) / "cell.inp"
+        path.write_text(inp("P21/c", cell), encoding="utf-8", newline="\n")
+        to_structure(read_topas_inp(path), diagnostics=found)
+    return found
+
+
 def _cell_filled_fires() -> list:
     """Rutile without its b: read as a and said (``cif.py``'s ``_fill_cell``)."""
     from tests.test_cif_cell_filled import RUTILE, cif
@@ -405,6 +426,32 @@ def _stored_ion_fires() -> list:
 def _stored_ion_silent() -> list:
     """The same history with the ion stated, and the neutral atom stated as ``Fe0``."""
     return _stored_bare_ion("Fe3+") + _stored_bare_ion("Fe0")
+
+
+def _stored_translation(op: int | None) -> list:
+    """The load of the same log, a bond with a translation written into every
+    record as 1.14.0 would have saved it, its operation left out or ``op``."""
+    import json
+
+    from rietx.history.tree import RefinementTree
+
+    fixture = pathlib.Path(__file__).parent / "data" / "stored_1_14_0_bare_ion" / "history.jsonl"
+    lines = []
+    for line in fixture.read_text(encoding="utf-8").replace(
+            '"ion":"Fe"', '"ion":"Fe3+"').splitlines():
+        record = json.loads(line)
+        if record["record"] == "node":
+            phase = record["node"]["state"]["structure"]["phases"][0]
+            phase["restraints"] = [{
+                "atom_i": phase["atoms"][0]["label"], "atom_j": phase["atoms"][-1]["label"],
+                "target": 2.0, "sigma": 0.02, "op_index": op, "translation": [1, 0, 0]}]
+        lines.append(json.dumps(record))
+    found: list = []
+    with tempfile.TemporaryDirectory() as tmp:
+        path = pathlib.Path(tmp) / "history.jsonl"
+        path.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+        RefinementTree.load(path, diagnostics=found)
+    return found
 
 
 def _shared_number(labels: tuple[str, ...]) -> list:
@@ -2142,17 +2189,15 @@ def _strain_face(on_face: bool) -> list:
     import importlib
     from types import SimpleNamespace
 
-    from rietx.optimize.least_squares import _face_esd_ratios
-    from tests.test_stephens import _L4_ROW, _brucite_coef, _face_state
+    from tests.test_stephens import _L4_ROW, _brucite_coef, _face_state, _single_ratios
 
     coef = _brucite_coef(600.0)
     if on_face:
         coef[_L4_ROW] = 0.0
     model, table, jacobian, x, fun, stderr = _face_state(coef)
-    ratios = _face_esd_ratios(model, table, jacobian, x, fun, [], stderr,
-                              backend="numpy")
+    ratios = _single_ratios(model, table, jacobian, x, fun, stderr)
     build = importlib.import_module("rietx.refine")._strain_face_diagnostics
-    return build("strain", SimpleNamespace(face_esd_ratios=ratios), table)
+    return build("strain", SimpleNamespace(face_esd_ratios=ratios), table.column_reach())
 
 
 # ------------------------------------------- WP-2006's tier-3 rows (Rulings 16-17)
@@ -2498,6 +2543,48 @@ def _point_above_fires() -> list:
 def _point_above_silent() -> list:
     """Held on the true background: every reading is noise."""
     return _held_points(1.0)
+
+
+# ------------------------------------------------------- the modulation schema
+
+def _modulation_codes(build) -> list:
+    """The codes a ``Phase.modulation`` refusal names: each is a ``ValueError``
+    whose message opens with its code (``schemas.modulation._refused``)."""
+    import re
+    from types import SimpleNamespace
+
+    try:
+        build()
+    except ValueError as exc:
+        return [SimpleNamespace(code=c)
+                for c in re.findall(r"\b(MODULATION_[A-Z0-9_]+):", str(exc))]
+    return []
+
+
+def _mvec():
+    from rietx.schemas.common import Parameter
+    from rietx.schemas.modulation import ModulationVector
+
+    return ModulationVector(line="(0,0,γ)", qz=Parameter(value=0.31, vary=True))
+
+
+def _mod(n=1):
+    from rietx.schemas.modulation import Modulation
+
+    return Modulation(vectors=[_mvec()] * n, satellite_orders=(1,))
+
+
+def _mod_phase(k=None):
+    import rietx as rx
+
+    P = rx.Parameter
+    return rx.Phase(
+        name="M", space_group="P m m m",
+        cell=rx.Cell(a=P(value=4.0), b=P(value=5.0), c=P(value=6.0), alpha=P(value=90.0),
+                     beta=P(value=90.0), gamma=P(value=90.0)),
+        atoms=[rx.Atom(label="Ti", species="Ti", x=P(value=0.0), y=P(value=0.0),
+                       z=P(value=0.0))],
+        propagation_vector=k, modulation=_mod())
 
 
 def _distortion_totals_at(*vectors) -> list:
@@ -3388,6 +3475,14 @@ SILENCE: dict[str, Pair] = {
         "tests/test_robustness_external.py::test_a_reported_refined_angle_is_corrected_and_named"),
     "CIF_CELL_FILLED_FROM_SYMMETRY": Pair(
         _cell_filled_fires, _cell_filled_silent, "tests/test_cif_cell_filled.py"),
+    "CIF_SPECIES_NOT_IN_FORMULA": Pair(
+        functools.partial(_cif_labels, ("Ho1", "Cu1"), "H2 Cu O"),
+        functools.partial(_cif_labels, ("H1", "Cu1"), "H2 Cu O"),
+        "tests/test_cif_unread_species.py"),
+    "CIF_SPECIES_UNREAD": Pair(
+        functools.partial(_cif_labels, ("Ow1", "Cu1"), None),
+        functools.partial(_cif_labels, ("O1", "Cu1"), None),
+        "tests/test_cif_unread_species.py"),
     "CIF_CELL_TIE_CORRECTED": Pair(
         _cell_tie_fires, _cell_tie_silent, "tests/test_cell_ties.py"),
     "CIF_OCCUPANCY_AVERAGED": Pair(
@@ -3496,6 +3591,9 @@ SILENCE: dict[str, Pair] = {
         _jana_autkeys_fires, _jana_autkeys_silent, "tests/test_reader_mfile.py"),
     "HISTORY_MOMENT_ION_UNSTATED": Pair(
         _stored_ion_fires, _stored_ion_silent, "tests/test_stored_bare_ion.py"),
+    "HISTORY_RESTRAINT_IMAGE_UNSTATED": Pair(
+        lambda: _stored_translation(None), lambda: _stored_translation(0),
+        "tests/test_unique_labels.py"),
     "NEUTRON_STRONG_ABSORBER": Pair(
         functools.partial(_strong_absorber, "Gd"),
         functools.partial(_strong_absorber, "Yb"), "tests/test_neutron_cw.py"),
@@ -3560,6 +3658,12 @@ SILENCE: dict[str, Pair] = {
         _low_angle_fires, _low_angle_silent, "tests/test_low_angle_asymmetry.py"),
     "MAGNETIC_FORM_FACTOR_COMPUTED_TAIL": Pair(
         _ff_range_fires, _ff_range_silent, "tests/test_magnetic_form_factor_range.py"),
+    "MODULATION_MORE_THAN_ONE_VECTOR": Pair(
+        lambda: _modulation_codes(lambda: _mod(n=2)),
+        lambda: _modulation_codes(lambda: _mod(n=1)), "tests/test_modulation.py"),
+    "MODULATION_WITH_PROPAGATION_VECTOR": Pair(
+        lambda: _modulation_codes(lambda: _mod_phase(k=(0, 0, "1/2"))),
+        lambda: _modulation_codes(lambda: _mod_phase()), "tests/test_modulation.py"),
     "MOMENT_ANGLE_FLAT_ROTATION": Pair(
         _flat_rotation_fires, _flat_rotation_silent, "tests/test_magnetic.py"),
     "MOMENT_MINIMA_TIED": Pair(
@@ -3725,6 +3829,10 @@ SILENCE: dict[str, Pair] = {
         functools.partial(_topas_tof_flags, "@"),
         functools.partial(_topas_tof_flags, "!"),
         "tests/test_projects_topas_tof.py::test_a_refined_macro_argument_the_bank_cannot_carry_is_named"),
+    "TOPAS_CELL_VALUE_MISSING": Pair(
+        functools.partial(_topas_cell_missing, "a 5.1 b 5.2 c 5.3"),
+        functools.partial(_topas_cell_missing, "a 5.1 b 5.2 c 5.3 be 99"),
+        "tests/test_topas_missing_cell_value.py"),
     "TOPAS_VALUE_UNSETTLED": Pair(
         functools.partial(_topas_edit, "if 1 { existing_prm w = 0.25; }"),
         functools.partial(_topas_edit, "existing_prm w = 0.25;"),

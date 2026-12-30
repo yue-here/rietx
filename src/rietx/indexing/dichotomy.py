@@ -842,8 +842,22 @@ def search_dichotomy(peaks: PeakList, *, spec: SearchSpec | None = None,
             basis, system, spec.search_centrings(system), spec, budget, q_all,
             sigma, q_search, tol_search, peaks.wavelength, tt_max,
             spec.min_volume, vol_max, search, tt_all, anchors, tally)
+        if not complete:
+            # read before the dedup, whose own time can pass the budget of a
+            # unit a size cap ended (Mike, #1059, 2026-12-22): the token (the
+            # run's ceiling or the caller) outranks the unit's own clock, and a
+            # unit neither stopped hit a size cap, where more time changes
+            # nothing (``incomplete_diagnostic``)
+            if cancel is not None and bool(cancel):
+                stopped.append(system)
+            elif budget.expired():
+                incomplete.append(system)
+            else:
+                capped.append(system)
         raw.extend(found)
         raw_deduped = raw_deduped and not found
+        # This pass reads no budget, and ``<system>.seconds`` below counts it: a
+        # skipped one would only move to the ranking (Mike, #1059, 2026-12-22)
         # a stopped run leaves the dedup to ``rank_candidates``, whose pass
         # can stop early without moving the ranked list (WP-1924)
         if len(raw) > DEDUP_EVERY and not (cancel is not None and bool(cancel)):
@@ -856,16 +870,6 @@ def search_dichotomy(peaks: PeakList, *, spec: SearchSpec | None = None,
         result.stats[f"{system}.harvest"] = float(len(found))
         for key, n in tally.items():        # there only where the cap bound
             result.stats[f"{system}.{key}"] = float(n)
-        if not complete:
-            # the token (the run's ceiling or the caller) outranks the
-            # unit's own clock, and a unit neither stopped hit a size cap,
-            # where more time changes nothing (``incomplete_diagnostic``)
-            if cancel is not None and bool(cancel):
-                stopped.append(system)
-            elif budget.expired():
-                incomplete.append(system)
-            else:
-                capped.append(system)
         if progress is not None:
             progress.end(f"dichotomy:{system}", engine="dichotomy",
                          system=system, n_candidates=len(found),

@@ -50,6 +50,7 @@ from .common import (
     stamp_model,
     validating_edit_candidate,
 )
+from .modulation import Modulation, check_phase_modulation
 from .peak_equation import PeakEquation, Table1D, check_level, check_tables
 
 
@@ -315,6 +316,14 @@ class AnisoU(_InheritsDeclaredDefaults):
 class PreferredOrientation(_InheritsDeclaredDefaults):
     """Single-axis March-Dollase preferred-orientation correction (Dollase 1986).
 
+    Attributes
+    ----------
+    axis
+        The direction the grains align along, as the whole-number hkl of a plane
+        whose normal it is.
+
+    Notes
+    -----
     Multiplies each reflection's intensity by the March factor averaged over
     the reflection's symmetry orbit; ``axis`` is the crystallographic direction
     of preferred alignment given as **integer hkl indices** (a reciprocal-
@@ -326,6 +335,13 @@ class PreferredOrientation(_InheritsDeclaredDefaults):
     ``r`` is bounded strictly positive and **defaults to 1.0, left to the plan** —
     r ≡ 1 is exactly the no-correction case, so a phase carrying this block
     but not refining it is bit-identical to one without it.
+
+    **In a cubic phase, start r away from 1.**  The orbit mean of cos²α is 1/3
+    there for every axis, so P is stationary at r = 1 and a solve that starts
+    on it stays on it, and says so (``FLAT_DIRECTION``).  A minimum can lie on
+    each side, so fit from a start on each, the first of them the report's
+    ``TextureCandidate.march_coefficient`` for the axis where it is not
+    ``None``.  Where the two fits are about as good, the data do not fix r's side.
 
     **The floor is :data:`MARCH_R_MIN`, not 0** (WP-1028 §(e)).  The March
     factor divides by r, so at r = 0 the residual becomes inf/NaN, nothing
@@ -393,6 +409,16 @@ class SphericalHarmonicTexture(_InheritsDeclaredDefaults):
     everywhere is exactly P = 1, so a phase carrying this block unrefined is
     bit-identical to one without it.  The coefficients are unbounded, because
     P ≥ 0 couples them all and so cannot be a box.
+
+    Attributes
+    ----------
+    order
+        The highest degree of harmonic used, an even number from 2. A higher order
+        can follow a sharper texture and has more coefficients.
+    coefficients
+        The coefficients by name. ``c4_0`` is degree 4, term 0. 0 for every one is a
+        powder with no texture. A name that the symmetry allows and that is not here
+        starts at 0.
     """
 
     order: int
@@ -589,6 +615,28 @@ BISO_SEED = 0.5
 class Atom(_InheritsDeclaredDefaults):
     """One site in the asymmetric unit.
 
+    Attributes
+    ----------
+    label
+        The site's label, such as ``O1``. It names the atom in every parameter path.
+    species
+        The element or ion whose scattering factor the site takes, such as ``La`` or
+        ``Fe3+``.
+    aniso
+        Anisotropic displacement, as U components in Å². While it is set, ``biso``
+        has no effect. ``None`` leaves the atom isotropic.
+    moment
+        The magnetic moment, along the crystal axes in μ_B. It needs
+        ``Phase.magnetic_symmetry``. ``None`` is no moment.
+    disorder_assembly
+        The cluster of disordered sites this one belongs to, as a CIF names it. A
+        picture reads it and a fit does not. ``None`` is an ordered site.
+    disorder_group
+        The alternative within the cluster. Sites of different groups in one cluster
+        are never occupied together. ``None`` is an ordered site.
+
+    Notes
+    -----
     Displacement is isotropic (``biso``) unless ``aniso`` is set, which is an
     opt-in *per atom*: a structure may mix isotropic and anisotropic sites.
     When ``aniso`` is present it alone drives the Debye-Waller factor and
@@ -710,7 +758,28 @@ def _path_not_numbered(value: Any, info: ValidationInfo) -> Any:
 AtomPath = Annotated[str, BeforeValidator(_path_not_numbered)]
 
 
-class BondRestraint(Base):
+class _ImagedRestraint(Base):
+    """A restraint whose atoms are each taken at a symmetry image.
+
+    A ``translation`` is added to the image its ``op_index`` names.  Without
+    one the nearest image is taken, and the translation would be dropped, so
+    it is refused where the restraint is written (WP-2425).  A stored document
+    opens anyway (:data:`~rietx.schemas.common.STORED_DOCUMENT`), and an edit
+    candidate is left to ``Refinement.edit``; :meth:`Phase._check_restraint_atoms`
+    asks again there and where a stage compiles the rows.
+    """
+
+    @model_validator(mode="after")
+    def _translations_are_read(self, info: ValidationInfo):
+        if not (reading_stored_document(info) or validating_edit_candidate(info)):
+            unread = _unread_translation_refusal(self)
+            if unread is not None:
+                raise ValueError(
+                    f"{_RESTRAINT_KIND[type(self).__name__]} restraint: {unread}")
+        return self
+
+
+class BondRestraint(_ImagedRestraint):
     """A soft restraint on the distance between two atoms of one phase.
 
     Contributes a single residual row √weight·(d − target)/sigma (Waser, 1963,
@@ -727,6 +796,24 @@ class BondRestraint(Base):
     resolves the *minimum image* at the stage's compile-time coordinates and
     freezes that choice for the stage (frozen-per-stage discreteness — the
     positions still move smoothly, only the discrete op/translation is fixed).
+
+    Attributes
+    ----------
+    atom_i, atom_j
+        The labels of the two atoms. ``atom_i`` sits where it is stored.
+    target
+        The distance to aim for, in Å.
+    sigma
+        How far from ``target`` counts as one σ, in Å. A smaller value pulls harder.
+    weight
+        A factor on the restraint's squared term. 0 turns the restraint off.
+    op_index
+        Which symmetry image of ``atom_j`` to measure to, counted from 0 in the list
+        of operations that give the atom's separate images. ``None`` takes the image
+        nearest ``atom_i``, chosen again at the start of each stage.
+    translation
+        The whole cells added to that image along a, b and c. One that is not zero
+        needs an ``op_index``, where 0 is ``atom_j`` as it is stored.
     """
 
     atom_i: AtomLabel
@@ -738,7 +825,7 @@ class BondRestraint(Base):
     translation: tuple[int, int, int] = (0, 0, 0)
 
 
-class AngleRestraint(Base):
+class AngleRestraint(_ImagedRestraint):
     """A soft restraint on the i–j–k bond angle, its vertex the middle atom.
 
     The vertex is ``atom_j``, and the row contributes
@@ -750,6 +837,24 @@ class AngleRestraint(Base):
     time when the op index is ``None``, exactly as :class:`BondRestraint`.
     Angles near 0°/180° are ill-conditioned (cos θ is clamped just inside
     [−1, 1] before ``arccos``) and are not a supported target.
+
+    Attributes
+    ----------
+    atom_i, atom_j, atom_k
+        The labels of the three atoms. ``atom_j`` is the vertex, and it sits where
+        it is stored.
+    target_deg
+        The angle to aim for, in degrees. Values near 0 and 180 do not work well.
+    sigma
+        How far from ``target_deg`` counts as one σ, in degrees. A smaller value
+        pulls harder.
+    weight
+        A factor on the restraint's squared term. 0 turns the restraint off.
+    op_index_i, translation_i
+        Which image of ``atom_i`` to use, as in ``BondRestraint``. The nearest image
+        is the one nearest the vertex.
+    op_index_k, translation_k
+        The same for ``atom_k``.
     """
 
     atom_i: AtomLabel
@@ -769,6 +874,18 @@ class ValueRestraint(Base):
 
     ``path`` is any dot-path in the model tree (e.g. ``phases.0.atoms.O1.occ``);
     the row is √weight·(value − target)/sigma, linear in the physical value.
+
+    Attributes
+    ----------
+    path
+        The dot-path of the parameter, such as ``phases.0.atoms.O1.occ``.
+    target
+        The value to aim for, in the parameter's own unit.
+    sigma
+        How far from ``target`` counts as one σ, in the same unit. A smaller value
+        pulls harder.
+    weight
+        A factor on the restraint's squared term. 0 turns the restraint off.
     """
 
     path: AtomPath
@@ -797,7 +914,7 @@ class LinearRestraint(Base):
     is any dot-path in the model tree a fit's table holds, including another
     phase's, a ``vars.<name>`` or an instrument parameter.
 
-    ``label`` names the row in the report, for a reader; nothing reads it.
+    ``label`` names the row in the messages about it; no fit reads it.
     ``occupancies`` maps each occupancy path the coefficients were computed
     from to its value then
     (:func:`rietx.model.restraints.elemental_ratio_restraint` fills it).  The
@@ -805,6 +922,27 @@ class LinearRestraint(Base):
     moved from these values (in any stage, or carried in from a previous
     pattern) was held to a stale row, and reports so
     (``LINEAR_RESTRAINT_STALE``) rather than staying silent.
+
+    Attributes
+    ----------
+    terms
+        The parameters in the sum, as pairs of a dot-path and the factor that
+        multiplies it. No path may appear twice.
+    target
+        The value to aim for, in the unit of the sum.
+    sigma
+        How far from ``target`` counts as one σ, in the same unit. A smaller value
+        pulls harder.
+    weight
+        A factor on the restraint's squared term. 0 turns the restraint off.
+    label
+        A name for the restraint, shown in the messages about it. ``None`` is no
+        name.
+    occupancies
+        The occupancies that the factors were worked out from, by dot-path.
+        ``elemental_ratio_restraint`` fills it. A fit that ends with other values
+        for them warns with ``LINEAR_RESTRAINT_STALE``. Empty where the factors
+        depend on none.
     """
 
     terms: list[tuple[AtomPath, float]] = Field(min_length=1)
@@ -885,12 +1023,31 @@ class ExpressionRestraint(Base):
     mistake is TOPAS's convention: its ``penalty = expr;`` adds ``expr``
     itself to χ², while this row is **squared**, so TOPAS's
     ``penalty = ((a - 7.3)/0.002)^2;`` is ``expression="a"``, ``target=7.3``,
-    ``sigma=0.002``.  ``label`` names the row for a reader; nothing reads it.
+    ``sigma=0.002``.  ``label`` names the row in the messages about it; no fit reads it.
 
     A fit refuses, before any stage, a name that is no variable and no path
     of the model, and a formula whose value or slope is not finite where the
     fit starts.  A formula whose every value the model fixes is kept with a
     warning, since no fit can change it.
+
+    Attributes
+    ----------
+    expression
+        The formula, such as ``max(0, a - 7.3)``. Its trigonometric functions take
+        radians.
+    paths
+        The dot-path that each name in the formula reads. A name left out is a
+        variable declared with ``add_variable``.
+    target
+        The value to aim for, in the unit of the formula.
+    sigma
+        How far from ``target`` counts as one σ, in the same unit. A smaller value
+        pulls harder.
+    weight
+        A factor on the restraint's squared term. 0 turns the restraint off.
+    label
+        A name for the restraint, shown in the messages about it. ``None`` is no
+        name.
     """
 
     expression: str
@@ -1014,6 +1171,11 @@ class BodyOrigin(Base):
     x: Parameter
     y: Parameter
     z: Parameter
+    # ``(start, body)`` where a fit wrote this body: the origin its site
+    # symmetry was read at, and where the fit left it
+    # (``crystallography.twins.keep_body_sites``, WP-2418).  Private for
+    # ``AnisoU._landed_at``'s reason
+    _began_at: tuple[tuple[float, float, float], tuple] | None = PrivateAttr(default=None)
 
     def values(self) -> tuple[float, float, float]:
         return (self.x.value, self.y.value, self.z.value)
@@ -1042,6 +1204,22 @@ class BodyTorsion(Base):
     re-charting.  ``angle`` is the record: the twist *from the template*, kept
     in (−180, 180] **at the first commit**: a value written outside that range
     is stored as written and wrapped when a commit composes it.
+
+    Attributes
+    ----------
+    name
+        A name for the torsion. No two in one body share it.
+    axis
+        The labels of the two atoms on the line of rotation.
+    moves
+        The labels of the atoms that turn. Neither axis atom may be one.
+    angle
+        How far they are turned from ``RigidBody.template``, in degrees. Looking
+        from the first axis atom to the second, a positive angle turns them
+        clockwise. A fit writes the refined angle here.
+    vary
+        Whether a fit turns them. ``True`` refines the angle in every fit, ``False``
+        fixes it and ``None`` leaves it to the plan.
     """
 
     name: str
@@ -1082,6 +1260,18 @@ class ZLine(Base):
     Each internal is a ``Parameter`` that refines as an **absolute** entry,
     ``phases.i.rigid_bodies.b.zmatrix.k.{r,angle,dihedral}`` (unlike a
     torsion's twist, an increment): the value is the internal itself.
+
+    Attributes
+    ----------
+    atom
+        The label of the atom this line places. ``None`` is a dummy point, which
+        later lines may use and which is no atom of the body.
+    b, c, d
+        The earlier lines this one is placed from, counted from 0. ``r`` is the
+        distance to ``b``, ``angle`` is seen from ``b`` between this atom and ``c``,
+        and ``dihedral`` is about the line from ``b`` to ``c``, measured from ``d``.
+        ``None`` where a line has too few before it: the first has none of them, the
+        second only ``b`` and the third no ``d``.
     """
 
     #: the member atom's label; ``None`` for a dummy
@@ -1155,6 +1345,38 @@ class RigidBody(Base):
 
     Build one with ``rietx.crystallography.bodies`` (``body_from_atoms`` for
     atoms already placed, ``add_body`` to place a template as new atoms).
+
+    Attributes
+    ----------
+    name
+        A name for the body, shown in messages.
+    atoms
+        The labels of the body's atoms in ``Phase.atoms``, at least two.
+    template
+        The shape of the body: one point per atom, as x, y and z in Å from the
+        body's own origin.
+    origin
+        Where that origin sits in the unit cell, in fractional coordinates.
+    orientation
+        How the template is turned, as a quaternion (w, x, y, z) of length 1. (1, 0,
+        0, 0) puts x along a and y in the plane of a and b. A fit writes the refined
+        orientation here.
+    rotation_vary
+        Whether a fit turns the body. ``True`` refines the rotation in every fit,
+        ``False`` fixes it and ``None`` leaves it to the plan.
+    torsions
+        The turns of part of the body about a line through two of its atoms, applied
+        in order before the body is placed. Empty for a body that is rigid
+        throughout.
+    riding
+        The labels of the hydrogen atoms whose bond length was taken from a table. A
+        CIF marks them as riding. Empty where there are none.
+    zmatrix
+        The Z-matrix the template is built from, with one line for each atom and one
+        for each dummy point. Empty where the template was given as points.
+    zmatrix_origin
+        The point of the Z-matrix's own frame, in Å, that ``template`` is measured
+        from. Not used where ``zmatrix`` is empty.
     """
 
     name: str
@@ -1323,7 +1545,7 @@ class RigidBody(Base):
                     f"{add} to the torsion's moves, or take {drop} out of them")
 
 
-class TetherRestraint(Base):
+class TetherRestraint(_ImagedRestraint):
     """A one-sided distance restraint: zero inside ``max_distance``, linear outside.
 
     TOPAS's ``Distance_Restrain_Keep_Within`` (Coelho, *TOPAS-Academic V6
@@ -1331,6 +1553,20 @@ class TetherRestraint(Base):
     Cryst.* 51, 210) as a residual row √weight·max(0, d − max_distance)/sigma (WP-1809):
     a free atom held near a body (a counter-ion beside an anion) without fixing the
     distance.  Images as :class:`BondRestraint`.
+
+    Attributes
+    ----------
+    atom_i, atom_j
+        The labels of the two atoms. ``atom_i`` sits where it is stored.
+    max_distance
+        The longest distance that costs nothing, in Å.
+    sigma
+        How far past ``max_distance`` counts as one σ, in Å. A smaller value pulls
+        harder.
+    weight
+        A factor on the restraint's squared term. 0 turns the restraint off.
+    op_index, translation
+        Which image of ``atom_j`` to measure to, as in ``BondRestraint``.
     """
 
     atom_i: AtomLabel
@@ -1342,7 +1578,7 @@ class TetherRestraint(Base):
     translation: tuple[int, int, int] = (0, 0, 0)
 
 
-class AntiBumpRestraint(Base):
+class AntiBumpRestraint(_ImagedRestraint):
     """A one-sided distance restraint: zero beyond ``min_distance``, linear inside.
 
     TOPAS's ``Distance_Restrain_Keep_Out`` / ``AI_Anti_Bump`` (Coelho,
@@ -1354,6 +1590,20 @@ class AntiBumpRestraint(Base):
     structure, once, on the caller's side; rows in ``Phase.restraints`` stay
     for every stage, so the row count is fixed for a plan.  The engine does
     not rebuild or freeze the list itself.
+
+    Attributes
+    ----------
+    atom_i, atom_j
+        The labels of the two atoms. ``atom_i`` sits where it is stored.
+    min_distance
+        The shortest distance that costs nothing, in Å.
+    sigma
+        How far below ``min_distance`` counts as one σ, in Å. A smaller value pushes
+        harder.
+    weight
+        A factor on the restraint's squared term. 0 turns the restraint off.
+    op_index, translation
+        Which image of ``atom_j`` to measure to, as in ``BondRestraint``.
     """
 
     atom_i: AtomLabel
@@ -1365,7 +1615,7 @@ class AntiBumpRestraint(Base):
     translation: tuple[int, int, int] = (0, 0, 0)
 
 
-class PlanarityRestraint(Base):
+class PlanarityRestraint(_ImagedRestraint):
     """Four or more atoms restrained to their least-squares plane (WP-1809).
 
     One residual row per listed atom, √weight·dₖ/sigma, where dₖ is the signed
@@ -1389,6 +1639,26 @@ class PlanarityRestraint(Base):
     than the first with no ``op_index`` is refused rather than ignored.  A set whose two smallest scatter eigenvalues are degenerate (the
     points on a line or coincident, or spread alike in every direction like a
     regular tetrahedron's corners) has no plane, and compiling it raises.
+
+    Attributes
+    ----------
+    atoms
+        The labels of the atoms to keep in one plane, at least four. A label may
+        repeat for another image of the same atom.
+    sigma
+        How far an atom may be from the plane for one σ, in Å. A smaller value
+        flattens harder.
+    weight
+        A factor on the squared term of each atom. 0 turns the restraint off.
+    op_indices
+        Which image of each atom to use, one entry per atom, counted as ``op_index``
+        in ``BondRestraint``. An entry of ``None`` takes the image nearest the
+        middle of the atoms before it, and the first atom where it is stored.
+        ``None`` for the whole field does so for every atom.
+    translations
+        The whole cells added to each image along a, b and c, one entry per atom.
+        After the first atom, one that is not zero needs its entry in
+        ``op_indices``. ``None`` adds none.
     """
 
     atoms: list[AtomLabel] = Field(min_length=4)
@@ -1405,18 +1675,10 @@ class PlanarityRestraint(Base):
                 raise ValueError(
                     f"planarity restraint: {len(got)} {name} for "
                     f"{len(self.atoms)} atoms; give one per atom or none")
-        if self.translations is not None:
-            ops = self.op_indices or [None] * len(self.atoms)
-            for k, (op, tr) in enumerate(zip(ops, self.translations, strict=True)):
-                if k > 0 and op is None and tuple(tr) != (0, 0, 0):
-                    raise ValueError(
-                        f"planarity restraint: translation {tuple(tr)} on entry "
-                        f"{k} has no op_index, so it would be ignored; name the "
-                        "operation (0 is the identity) or drop the translation")
         return self
 
 
-class TorsionRestraint(Base):
+class TorsionRestraint(_ImagedRestraint):
     """A soft restraint on the torsion angle of four atoms A–B–C–D.
 
     WP-1815.  One residual row √weight·Δ/sigma, where Δ is the **circular difference**
@@ -1439,6 +1701,28 @@ class TorsionRestraint(Base):
     and the first sits where it is stored unless named.  A chain with a
     straight bond angle (A–B–C or B–C–D at 180°) has no torsion, so compiling
     one raises.
+
+    Attributes
+    ----------
+    atoms
+        The labels of the four atoms, in order along the chain.
+    target_deg
+        The torsion angle to aim for, in degrees. Looking along the middle bond, it
+        is positive where the first atom must turn clockwise to cover the last.
+    sigma
+        How far from ``target_deg`` counts as one σ, in degrees, going the short way
+        round. A smaller value pulls harder.
+    weight
+        A factor on the restraint's squared term. 0 turns the restraint off.
+    op_indices
+        Which image of each atom to use, one entry per atom, counted as ``op_index``
+        in ``BondRestraint``. An entry of ``None`` takes the image nearest the atom
+        before it, and the first atom where it is stored. ``None`` for the whole
+        field does so for every atom.
+    translations
+        The whole cells added to each image along a, b and c, one entry per atom.
+        After the first atom, one that is not zero needs its entry in
+        ``op_indices``. ``None`` adds none.
     """
 
     atoms: list[AtomLabel] = Field(min_length=4, max_length=4)
@@ -1458,14 +1742,6 @@ class TorsionRestraint(Base):
                 raise ValueError(
                     f"torsion restraint: {len(got)} {name} for 4 atoms; give "
                     "one per atom or none")
-        if self.translations is not None:
-            ops = self.op_indices or [None] * 4
-            for k, (op, tr) in enumerate(zip(ops, self.translations, strict=True)):
-                if k > 0 and op is None and tuple(tr) != (0, 0, 0):
-                    raise ValueError(
-                        f"torsion restraint: translation {tuple(tr)} on entry {k} "
-                        "has no op_index, so it would be ignored; name the "
-                        "operation (0 is the identity) or drop the translation")
         return self
 
 
@@ -1496,6 +1772,70 @@ def restraint_atoms(r: Restraint) -> list[tuple[str, str]]:
     names = (("atom_i", "atom_j", "atom_k") if isinstance(r, AngleRestraint)
              else ("atom_i", "atom_j"))
     return [(name, getattr(r, name)) for name in names]
+
+
+def unread_translations(r: Restraint) -> list[tuple[str, int | None, str, tuple]]:
+    """``(field, entry, index field, translation)`` for each that picks no image.
+
+    The one test for every kind that takes images.  The first entry of a
+    planarity or torsion restraint sits where it is stored, so its translation
+    is read with no ``op_index``.
+    """
+    if isinstance(r, ValueRestraint):
+        return []
+    if isinstance(r, (PlanarityRestraint, TorsionRestraint)):
+        shifts = r.translations or []
+        rows = [("translations", k, "op_index", op, tr) for k, (op, tr) in
+                enumerate(zip(r.op_indices or [None] * len(shifts), shifts, strict=False))
+                if k > 0]
+    elif isinstance(r, AngleRestraint):
+        rows = [("translation_i", None, "op_index_i", r.op_index_i, r.translation_i),
+                ("translation_k", None, "op_index_k", r.op_index_k, r.translation_k)]
+    else:
+        rows = [("translation", None, "op_index", r.op_index, r.translation)]
+    return [(field, k, index, tuple(tr)) for field, k, index, op, tr in rows
+            if op is None and tuple(tr) != (0, 0, 0)]
+
+
+def _unread_translation_refusal(r: Restraint) -> str | None:
+    """What refuses the first translation of ``r`` that picks no image, if any."""
+    for field, k, index, tr in unread_translations(r):
+        said = field if k is None else "translation"
+        return (f"{said} {tr}{'' if k is None else f' on entry {k}'} has no {index}, "
+                "so it would be ignored and the nearest image taken; name the "
+                "operation (0 is the identity) or drop the translation")
+    return None
+
+
+def restraint_as_it_ran(r: Restraint) -> Restraint:
+    """``r`` as a release before WP-2425 compiled it: its unread translations dropped.
+
+    For a stored step, whose fit took the nearest image there.
+    """
+    update: dict[str, Any] = {}
+    for field, k, _, _ in unread_translations(r):
+        if k is None:
+            update[field] = (0, 0, 0)
+        else:
+            update.setdefault(field, list(r.translations))[k] = (0, 0, 0)
+    return r.model_copy(update=update) if update else r
+
+
+def structure_as_it_ran(structure: Structure) -> Structure:
+    """``structure`` with each phase's restraints as :func:`restraint_as_it_ran`
+    gives them, or itself where every one is read as written.
+
+    For a compile that draws a stored step, or a curve no restraint enters.  A
+    new fit compiles the structure itself, which refuses such a restraint.
+    """
+    phases = []
+    for phase in structure.phases:
+        rows = [restraint_as_it_ran(r) for r in phase.restraints]
+        same = all(r is was for r, was in zip(rows, phase.restraints, strict=True))
+        phases.append(phase if same else phase.model_copy(update={"restraints": rows}))
+    if all(p is was for p, was in zip(phases, structure.phases, strict=True)):
+        return structure
+    return structure.model_copy(update={"phases": phases})
 
 
 def restraint_on(r: Restraint, names: Mapping[str, str]) -> Restraint:
@@ -1593,21 +1933,31 @@ class MagneticParent(Base):
 
     Every field is **as stated** and a record of provenance: nothing here
     builds a group, a cell or a reflection.  ``space_group`` is
-    ``_parent_space_group.name_H-M_alt``.  ``child_transform_Pp_abc`` is
-    ``_parent_space_group.child_transform_Pp_abc``, the (P,p) from the
-    parent's setting to this phase's cell, ``'2a,b,c;0,0,0'`` for a cell
-    doubled along a.  ``propagation_vectors`` is every parent k the file
-    states, in its order, each as three strings as written, in the parent's
-    reciprocal-lattice units: magCIF's ``_parent_propagation_vector`` loop.
+    ``_parent_space_group.name_H-M_alt``.
     No k is **reduced** modulo the lattice: an integer k in a centred parent,
     (1, 0, 0) in an F-centred cell, is a zone-boundary vector and not Γ, so it
-    is kept as the file wrote it.  ``None`` is a file that states no k; an
-    empty tuple is refused, since it would say the same thing a second way.
+    is kept as the file wrote it.  An
+    empty tuple is refused, since it would say the same as ``None``.
 
     A record of what the file states, not a multi-k model: several k are kept
     so a read and a write keep every one (ruled by Mike, 2026-12-08, in place
     of the singular field decided on 2026-11-01).  Which k belong to one star
     or one irrep is the multi-k model's question, not this record's.
+
+    Attributes
+    ----------
+    space_group
+        The parent's space-group symbol. ``None`` where the file states none or two
+        that disagree, or where ``magnetic_supercell`` built the phase from a parent
+        whose group has no symbol.
+    child_transform_Pp_abc
+        The change of cell and origin from the parent to this phase, as in
+        ``'2a,b,c;0,0,0'`` for a cell doubled along a. ``None`` where the file
+        states none.
+    propagation_vectors
+        Every propagation vector the file states, in its order and as written. Each
+        is three strings, in fractions of the parent's reciprocal axes. ``None``
+        where the file states none, or ``magnetic_supercell`` was given none.
     """
 
     space_group: str | None = None
@@ -1642,18 +1992,15 @@ class MagneticParent(Base):
 class MagneticSymmetry(Base):
     """A magnetic (Shubnikov) space group as the two magCIF loops that state it.
 
-    ``operations`` is ``_space_group_symop_magn_operation.xyz`` — xyz strings
-    each carrying a time-reversal sign, ``"-x,-y,z,-1"`` — and ``centerings``
-    is ``_space_group_symop_magn_centering.xyz``, the (anti)centring
-    translations with the identity in it.  **This is the stored form**: no
+    ``operations`` is ``_space_group_symop_magn_operation.xyz`` and ``centerings``
+    ``_space_group_symop_magn_centering.xyz``.  **This is the stored form**: no
     Shubnikov symbol is resolved by rietx, because no dependency here parses
     one and every route a user has to a magnetic structure (MAGNDATA,
     ISODISTORT, k-SUBGROUPSMAG, a magCIF from any of them) already emits the
     operator list.
 
-    ``bns_number`` and ``symbol`` are **metadata**, carried through and never
-    used to derive anything — the operators are the model
-    (``planning`` D-4).  A UNI/BNS/OG *number* is nonetheless accepted as an
+    The operators are the model (``planning`` D-4).  A UNI/BNS/OG *number* is
+    nonetheless accepted as an
     alternative **input**: pass an ``int`` or a number string in place of the
     block and it is resolved through spglib's database by
     ``crystallography.magnetic.operators.magnetic_group`` (issue #257 A4),
@@ -1667,6 +2014,37 @@ class MagneticSymmetry(Base):
     contribution.  It is a *record* of provenance, never a propagation vector
     that generates reflections (that is WP-1326's route, which a moment model
     refuses: :func:`refuse_moment_model_with_k`).
+
+    Attributes
+    ----------
+    operations
+        The symmetry operations. Each is ``x,y,z`` text with a fourth field, ``+1``
+        or ``-1`` where the operation reverses time, as in ``"-x,-y,z,-1"``.
+        Together with ``centerings`` they must form a group.
+    centerings
+        The centring translations in the same form, the identity included. One
+        ending ``-1`` is an anti-centring.
+    bns_number
+        The group's number in the Belov-Neronova-Smirnova tables, such as
+        ``"136.499"``. ``None`` where nothing states it. This number and the next
+        three fields are labels, and no calculation reads them. A magCIF is not
+        written where a number contradicts the operations.
+    og_number
+        The group's number in the Opechowski-Guccione tables, such as
+        ``"136.5.1156"``. ``None`` where nothing states it.
+    uni_number
+        The group's number from 1 to 1651 in the unified list that spglib uses.
+        ``None`` where nothing states it, or spglib did not recognise the
+        operations.
+    symbol
+        The group's BNS symbol as a file states it. ``None`` where none was read.
+    setting
+        The change of cell and origin from this phase's setting to the standard BNS
+        one, as in ``'b,-a,c;0,0,0'``. No calculation reads it. ``None`` where it is
+        not known.
+    parent
+        The parent structure the phase was derived from. It is a record, and adds no
+        reflection. ``None`` where nothing names one.
     """
 
     operations: list[str]
@@ -1675,15 +2053,10 @@ class MagneticSymmetry(Base):
     og_number: str | None = None
     uni_number: int | None = None
     symbol: str | None = None
-    #: magCIF's ``_space_group_magn.transform_BNS_Pp_abc``: the (P,p) that
-    #: carries this setting's basis and origin to the BNS standard setting's,
-    #: as in ``'b,-a,c;0,0,0'``, or ``None`` where it is not known.  Metadata,
-    #: never applied; the writer omits a value that is not in that form (#610).
+    #: magCIF's ``_space_group_magn.transform_BNS_Pp_abc``; the writer omits a
+    #: value that is not in that form (#610).
     setting: str | None = None
-    #: The parent structure this phase is stated against, magCIF's
-    #: ``_parent_space_group`` and ``_parent_propagation_vector`` as one
-    #: record (WP-1918 I-b, decided 2026-11-01), or ``None`` where nothing
-    #: names one.  Provenance, never used to generate a reflection.  Written
+    #: Written
     #: by the magCIF reader and by ``magnetic.supercell.magnetic_supercell``.
     parent: MagneticParent | None = None
 
@@ -1839,9 +2212,7 @@ def refuse_moment_model_with_k(phase_name: str, present: Sequence[str]) -> None:
 class DistortionMode(Base):
     """One symmetry-adapted displacive mode of a child phase, and its amplitude (WP-1419).
 
-    ``vectors`` holds, for each entry of ``Phase.atoms`` in order, the
-    displacement of that atom per Å of amplitude, in child fractions; an atom
-    the mode does not move has ``(0, 0, 0)``.  The vectors are the
+    The ``vectors`` are the
     representatives' rows of the mode field
     (``crystallography.representation.distortion``), normalised in the AMPLIMODES unit:
     Σ mult·|ε|² = 1 over a primitive cell of the child lattice, in the
@@ -1858,16 +2229,36 @@ class DistortionMode(Base):
     The keys say which mode this is, so a reader grouping modes by irrep, k,
     isotropy group or parent site needs no position in the list: ``irrep`` is
     rietx's small-irrep label at the first arm ``k`` of the star present in the
-    child (``distortion`` convention 5), ``isotropy_group`` the group of a
-    generic displacement inside that irrep's modes (the column a published
-    table prints), ``index`` the mode's place in that irrep's basis, ``site``
-    the label of the parent atom whose orbit it moves (several labels joined
-    by ``+`` where the removed global translation couples two orbits).
-    ``parent_invariant`` says the mode is invariant under every operation of
-    the parent group, the identity irrep at Γ: the one kind of mode along which
+    child (``distortion`` convention 5), and ``isotropy_group`` the column a
+    published table prints.  A ``site`` joins labels
+    where the removed global translation couples two orbits.
+    A ``parent_invariant`` mode is of the identity irrep at Γ, the one kind along which
     the parent structure is not a stationary point of χ².
 
     Written by ``displacive_statement``; no field has a default.
+
+    Attributes
+    ----------
+    irrep
+        rietx's own label for the irrep the mode belongs to. A published table or
+        another program can use a different label for the same irrep.
+    k
+        The wavevector of that irrep, as three fractions of the parent's reciprocal
+        axes.
+    isotropy_group
+        The space group a general displacement along this irrep's modes leaves.
+    index
+        The mode's place among the modes of its irrep, counted from 0.
+    site
+        The label of the parent atom whose copies the mode moves. Labels joined by
+        ``+`` are atoms it moves together.
+    parent_invariant
+        Whether the mode keeps the parent's full symmetry. Such a mode moves atoms
+        along coordinates the parent leaves free.
+    vectors
+        How far the mode moves each atom of ``Phase.atoms``, in the same order. Each
+        is three fractions of the child cell per Å of amplitude. An atom it leaves
+        in place has zeros.
     """
 
     irrep: str
@@ -1896,14 +2287,12 @@ class DistortionModes(Base):
     re-basing of an anchored coordinate DOF can reach it (WP-1432).  An atom no
     mode moves keeps its own coordinate DOFs.
 
-    ``base`` is the parent-derived position of each entry of ``Phase.atoms``
-    (the parent structure carried into the child cell, shifted by the
-    polar child's global translation where it has one, which is not a mode).
-    ``parent_space_group`` and ``transform`` (``transform_BNS_Pp_abc`` form,
-    r_parent = P·r_child + p, as ``ParentCell.transform`` writes it) say what
-    the modes were built from, and ``reference_cell`` (a, b, c, α, β, γ, in Å
-    and degrees) is the unstrained reference metric Pᵀ·G_parent·P they were
-    normalised in, so the Å reading is reproducible.
+    ``base`` is the parent structure carried into the child cell, shifted by the
+    polar child's global translation where it has one, which is not a mode.
+    ``transform`` is in ``transform_BNS_Pp_abc`` form,
+    r_parent = P·r_child + p, as ``ParentCell.transform`` writes it.
+    ``reference_cell`` is the metric Pᵀ·G_parent·P, stored
+    so the Å reading is reproducible.
 
     The modes come with the driving irrep first.  Build the record with
     ``rietx.crystallography.representation.distortion.displacive_statement``,
@@ -1912,6 +2301,26 @@ class DistortionModes(Base):
     parameter table refuses one whose stored coordinates disagree with it
     (``DISTORTION_DRIFT_TOL``) or whose mode vector leaves its site's allowed
     subspace.
+
+    Attributes
+    ----------
+    parent_space_group
+        The parent's space-group symbol.
+    transform
+        The change of cell and origin from the parent to the child, as in
+        ``'a,2b,b+c;0,0,0'``.
+    reference_cell
+        The child cell with no strain: a, b and c in Å, then the angles in degrees.
+        It is the parent's cell carried through ``transform``, or the child's own
+        cell averaged over the parent's symmetry where the record was built with
+        ``reference="average"``. The modes are normalised in it, and a fit does not
+        change it.
+    base
+        Where each atom of ``Phase.atoms`` sits with every amplitude at 0, in
+        fractions of the child cell.
+    modes
+        The modes and their amplitudes. An atom's position is its ``base`` plus the
+        sum of each amplitude times that mode's vector.
     """
 
     parent_space_group: str
@@ -1953,15 +2362,29 @@ class ParentCell(Base):
     parent's cell refined, the child's derived, a strain freed only where the
     data show one.
 
-    ``space_group`` is the parent's symbol, ``transform`` the parent → child
-    (P, p) in ``transform_BNS_Pp_abc`` form (``"a,2b,b+c;0,0,0"``: the child's
-    axes as combinations of the parent's).  ``strain`` holds one dimensionless
-    amplitude per strain the child's group allows, in the order
-    ``crystallography.metric.strain_basis`` gives them; the parameter table
+    ``transform`` is
+    (P, p) in ``transform_BNS_Pp_abc`` form (the child's
+    axes as combinations of the parent's).  ``strain`` follows the order of
+    ``crystallography.metric.strain_basis``; the parameter table
     refuses a list of the wrong length and says how long it must be.  Built by
     ``magnetic_supercell`` with every strain at zero and held, and by
     ``displacive_statement`` with the child's own strains held (zero for a
     child at its parent's metric).
+
+    Attributes
+    ----------
+    space_group
+        The parent's space-group symbol. Its symmetry decides which cell parameters
+        refine.
+    transform
+        The change of cell and origin from the parent to the child, as in
+        ``'a,2b,b+c;0,0,0'``.
+    cell
+        The parent's cell. Its parameters refine in place of the child's own six.
+    strain
+        The amplitudes of the strains that the child's symmetry allows and the
+        parent's forbids, as fractions. How many there are, and their order, follow
+        from the two groups. Empty where there are none.
     """
 
     space_group: str
@@ -2046,6 +2469,24 @@ class ExtractedIntensities(Base):
     ``calibration`` is the calibration's own record, one line written by the
     verb, so a weight fraction built on the constant says where it came
     from.
+
+    Attributes
+    ----------
+    hkl
+        The reflections, one for each set of equivalent ones.
+    f_squared
+        The squared structure factor of each reflection in ``hkl``, in the same
+        order. The scale is arbitrary, so only the ratios mean anything.
+    cell_mass
+        The calibrated mass of the unit cell, in g/mol, on the scale of this table.
+        It is not the mass of the atoms. ``None`` leaves the phase without a weight
+        fraction.
+    cell_mass_stderr
+        The esd of ``cell_mass``, in g/mol. ``None`` where there is no ``cell_mass``
+        or its calibration gave no esd.
+    calibration
+        One line that says how ``cell_mass`` was found. ``None`` where
+        ``Refinement.calibrate_cell_mass`` did not write it.
     """
 
     hkl: list[tuple[int, int, int]]
@@ -2120,7 +2561,82 @@ def label_segment_fault(label: str) -> str | None:
 
 
 class Phase(_InheritsDeclaredDefaults):
-    """A crystalline phase: symmetry, cell, atoms, scale, sample broadening."""
+    """A crystalline phase: symmetry, cell, atoms, scale, sample broadening.
+
+    Attributes
+    ----------
+    name
+        The phase's label in results, plots and exported files.
+    space_group
+        A Hermann-Mauguin symbol such as ``F m -3 m``, or the group's number as
+        text. Beside ``symmetry_operations`` it is a label.
+    symmetry_operations
+        The operations as ``x,y,z`` triplets, for a group that no symbol names in
+        this cell. ``None`` takes them from ``space_group``.
+    cell
+        The lattice parameters.
+    atoms
+        The atoms of the asymmetric unit. At least one is needed. A Le Bail or
+        Pawley fit does not use them.
+    intensities
+        Where the reflection intensities come from in a Rietveld fit. ``structure``
+        computes them from the atoms, ``pawley`` refines one per reflection, and
+        ``extracted`` holds the values in ``extracted_intensities``.
+    extracted_intensities
+        The held |F|² values of an ``extracted`` phase, from an earlier extraction.
+        ``None`` for the other two choices.
+    preferred_orientation
+        The March-Dollase correction for preferred orientation about one axis.
+        ``None`` applies none.
+    texture
+        The spherical-harmonics correction for preferred orientation. ``None``
+        applies none, and a phase takes one of the two corrections at most.
+    microstrain
+        Stephens' strain broadening that depends on hkl. It replaces ``lor_strain``.
+        ``None`` applies none.
+    particle_radius_um
+        The particle radius in µm, from a micrograph or a size analysis, for
+        Brindley's microabsorption correction to the weight fractions. It is not the
+        crystallite size. ``None`` applies no correction.
+    formula_units
+        Formula units per cell, for a solid solution whose occupancies do not reduce
+        to whole numbers. ``None`` lets rietx work it out from the occupancies.
+    propagation_vector
+        A commensurate propagation vector k as three fractions, such as ``('1/2',
+        '0', '0')``. It adds satellite reflections at H ± k. A Le Bail or Pawley fit
+        gives them intensity, and a Rietveld fit computes none there. ``None`` adds
+        none.
+    modulation
+        A modulation vector that need not be commensurate, and the orders of its
+        satellites. A Pawley fit gives them intensity and refines the vector with
+        the cell. ``None`` adds none.
+    magnetic_symmetry
+        The magnetic space group. Atoms can carry a moment only where it is set.
+        ``None`` is a phase with no magnetic scattering.
+    restraints
+        Soft restraints on this phase's bond lengths, angles and parameter values.
+        They act in a Rietveld fit alone.
+    rigid_bodies
+        Groups of this phase's atoms that move as one unit. Empty means every atom
+        refines by itself.
+    floating_origin
+        What fixes the origin along a polar axis, where the whole structure can
+        slide without changing the pattern. ``hold`` holds one coordinate,
+        ``centroid`` restrains the centre of the sites, and ``None`` does nothing.
+    distortion_modes
+        The structure stated as its parent plus the amplitudes of symmetry-adapted
+        modes, which refine in place of the coordinates they move. ``None`` refines
+        the coordinates.
+    peak_equations
+        Terms you write for this phase's peak widths, positions or intensities
+        ([Peak equations](data.md#peak-equations)). Empty adds none.
+    tables
+        Tables of one variable that the phase's peak equations call by name, as in
+        ``G(two_theta)``. They are fixed data.
+    parent_cell
+        The cell stated as the parent's cell plus the strains the group allows,
+        which refine in place of ``cell``. ``None`` refines the cell.
+    """
 
     _declared_optional: ClassVar[dict] = {"extinction": _declared_extinction}
 
@@ -2226,6 +2742,12 @@ class Phase(_InheritsDeclaredDefaults):
     # known.  Private, so no document stores it: a dump made before that warns
     # (``Structure._dump_phases``).  ``None`` on every other phase.
     _own_width: Any = PrivateAttr(default=None)
+    # Old label to new of every atom an edit renames.  The GUI states its typed
+    # names, which may change the species too.  Where it is ``None``,
+    # ``Refinement.edit`` fills it on its own copy from the atoms
+    # (``crystallography.twins.state_renames``).  It sets it back once the edit
+    # is taken, and it is private, so no document stores it (WP-2140).
+    _atoms_renamed: dict[str, str] | None = PrivateAttr(default=None)
     # WP-1343.  The **magnetic** component's own extra Lorentzian broadening,
     # in the same deg-2θ units and under the same two laws as the pair above:
     # ``magnetic_lor_size`` as 1/cosθ (Scherrer, with the magnetic coherence
@@ -2320,6 +2842,14 @@ class Phase(_InheritsDeclaredDefaults):
     # round-trip is bit-identical.  ``None`` (the default) is exactly off: a
     # phase declaring none compiles to the reflection list it always did.
     propagation_vector: tuple[str, str, str] | None = None
+    # The phase's incommensurate modulation vector (WP-2420), profile only: a
+    # declared line, the components of q on it, and the satellite orders that are
+    # reflection rows (``schemas.modulation``).
+    # **Beside** ``propagation_vector``, never in its place: that field keeps
+    # its commensurate, non-refinable meaning, and the two together are
+    # refused (``MODULATION_WITH_PROPAGATION_VECTOR``).  ``None``, the
+    # default, is exactly off.
+    modulation: Modulation | None = None
     # The phase's magnetic space group, as the magCIF operator and centring
     # loops (WP-1327).  ``None`` — the default — is exactly off, and it is the
     # only state in which an atom of this phase may carry no ``moment``:
@@ -2657,6 +3187,13 @@ class Phase(_InheritsDeclaredDefaults):
         return self
 
     @model_validator(mode="after")
+    def _modulation_is_usable(self, info: ValidationInfo) -> "Phase":
+        """A modulation beside k or a moment model is refused
+        (:func:`~rietx.schemas.modulation.check_phase_modulation`)."""
+        check_phase_modulation(self, stored=reading_stored_document(info))
+        return self
+
+    @model_validator(mode="after")
     def _moments_are_stateable(self, info: ValidationInfo) -> "Phase":
         """Refuse a moment the stated magnetic symmetry cannot carry.
 
@@ -2896,7 +3433,8 @@ class Phase(_InheritsDeclaredDefaults):
         return self
 
     def _check_restraint_atoms(self) -> None:
-        """Each atom label a restraint holds names one atom of this phase.
+        """Each atom label a restraint holds names one atom of this phase,
+        and each translation picks an image (:func:`unread_translations`).
 
         Checked for every kind at construction, again at an edit
         (:meth:`_check_atom_references`; WP-2121, WP-2140) and where a stage
@@ -2905,7 +3443,9 @@ class Phase(_InheritsDeclaredDefaults):
         1.14 construction checked the bond, angle, planarity and torsion kinds
         alone, so a saved history may hold a tether or anti-bump restraint an
         edit accepted, and ``RefinementTree.load`` says so as
-        ``HISTORY_ATOM_REFERENCES_KEPT``.
+        ``HISTORY_ATOM_REFERENCES_KEPT``.  A translation with no operation was
+        dropped until then too, and a saved one is said as
+        ``HISTORY_RESTRAINT_IMAGE_UNSTATED`` (WP-2425).
         """
         if not self.restraints:
             return
@@ -2934,6 +3474,12 @@ class Phase(_InheritsDeclaredDefaults):
                             f"its atoms are {', '.join(map(repr, labels[:_LABELS_LISTED]))}"
                             + (f" and {more} more" if more > 0 else ""))
                 raise ValueError(f"{said}, which the phase does not have; {hint}")
+            unread = _unread_translation_refusal(r)
+            if unread is not None:
+                raise ValueError(
+                    f"phase {self.name!r}: restraint {k} "
+                    f"({_RESTRAINT_KIND[type(r).__name__]} on "
+                    f"{', '.join(label for _, label in restraint_atoms(r))}): {unread}")
 
     def _check_atom_references(self) -> None:
         """Re-run every check that a record naming this phase's atoms still names one.
@@ -2958,6 +3504,22 @@ _LINEAR_PHASE_PATH = re.compile(r"^phases\.(\d+)(?=\.|$)")
 class Structure(Base):
     """The phases refined against one pattern.  The list may be empty.
 
+    Attributes
+    ----------
+    phases
+        The phases, in the order their paths count them (``phases.0``,
+        ``phases.1``). Empty is allowed, for peak finding and indexing, but a
+        refinement needs one.
+    schema_version
+        The version of the stored form this structure was written in. rietx fills it
+        in.
+    restraints
+        Soft restraints that may join several phases: a weighted sum of parameters,
+        or a formula. One inside a single phase goes in that phase's own
+        ``restraints``.
+
+    Notes
+    -----
     A declared cell (``structure.phases[i].cell.a.value``, in Å) rather than
     a fitted one — read a phase's refined cell off the *result*'s
     ``parameters`` rows or ``Refinement.parameters()``, never here.
@@ -3164,8 +3726,9 @@ class Structure(Base):
             The CIF or magCIF file. One with several data blocks is refused, unless all but
             one of them are empty.
         phase_name
-            The name of the phase. ``None`` takes the name of the file's data block, or
-            ``"phase_1"`` where the block has none.
+            The name of the phase. ``None`` takes the name the file gives it: its
+            ``_pd_phase_name``, else ``_chemical_name_mineral``, ``_common`` or
+            ``_systematic``, else the name of its data block, else ``"phase_1"``.
         aniso
             ``True`` keeps the anisotropic displacement parameters of each site that has
             them, as ``Atom.aniso``. ``False`` reads every site as isotropic.

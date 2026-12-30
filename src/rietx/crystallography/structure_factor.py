@@ -227,16 +227,18 @@ def _multiplicity_kept_diagnostics(structure, split: list, *, joint: bool = Fals
     reported.  Both a ``joint`` fit and a ``Refinement`` keep their answer's
     count at their next call (``refine._kept_split``).
     """
-    from .twins import landed_tensor_note
+    from .twins import landed_tensor_note, off_body_site
 
     later = ("count, and so does a later fit of this JointRefinement until the "
-             "site's coordinates, occupancy or space group change. A new one and a "
-             "written CIF use the fresh count."
+             "site's coordinates, occupancy or space group change. A new one uses "
+             "the fresh count, and so does a structure written on its own. A "
+             "refinement CIF states one atom that holds the fitted content."
              if joint else
              "count, and so do later calls on this Refinement until the site's "
              "coordinates, occupancy or space group change. A return to this "
              "step in the history and a replay of it use it too. A new "
-             "Refinement and a written CIF use the fresh count.")
+             "Refinement uses the fresh count, and so does a structure written on "
+             "its own. write_cif states one atom that holds the fitted content.")
     out: list[Diagnostic] = []
     for i, (phase, ops) in enumerate(zip(structure.phases, split, strict=True)):
         fresh = phase_orbit_split(phase)
@@ -248,6 +250,8 @@ def _multiplicity_kept_diagnostics(structure, split: list, *, joint: bool = Fals
                 continue
             occ = atom.occ.value
             on_position = occ * m_fit / m_now
+            new = "JointRefinement" if joint else "Refinement"
+            body = off_body_site(sg, phase, atom)
             out.append(Diagnostic(
                 level="warning", code="SITE_MULTIPLICITY_KEPT",
                 where=[_atom_paths.base(i, phase.atoms, j)],
@@ -261,10 +265,26 @@ def _multiplicity_kept_diagnostics(structure, split: list, *, joint: bool = Fals
                     f"a fresh compile counts {m_now} positions: {m_now} × "
                     f"{occ:g} = {m_now * occ:g} atoms per cell. The result, "
                     f"its statistics and its weight fractions use the fitted "
-                    + later + landed_tensor_note(sg, atom)),
+                    + later + landed_tensor_note(sg, atom)
+                    + ("" if body is None else
+                       f" Rigid body {body.name!r} places this atom, and its origin is "
+                       f"off that position. The body keeps the freedoms it was fitted "
+                       f"with here, and a new {new} refuses it there.")),
                 # the one-atom reading only where it is one atom: above 1
                 # the fitted content does not fit on the position
                 suggestion=(
+                    (f"if the body sits on the special position as a whole, put its "
+                     f"origin there (body_from_atoms(..., origin={atom.label!r})), "
+                     f"list one atom per image and state this one at occupancy "
+                     f"{on_position:g}, which keeps its fitted content; if"
+                     if on_position <= 1.0 else
+                     f"the fitted content is {m_fit * occ:g} atoms per cell, more than "
+                     f"one atom on the special position holds, so this one is split or "
+                     f"its occupancy is wrong; if")
+                    + f" it is one of a split pair the data do not resolve, start a "
+                    f"new {new} from a body that places it more than "
+                    f"{TWIN_COORD_TOL:g} (fractional) from the position."
+                    if body is not None else
                     (f"if the site is one atom on the special position, state "
                      f"it there at occupancy {on_position:g}, which keeps the "
                      f"fitted content; if it is a split pair the data do not "
@@ -275,7 +295,7 @@ def _multiplicity_kept_diagnostics(structure, split: list, *, joint: bool = Fals
                      f"to keep it split, state")
                     + f" it more than {TWIN_COORD_TOL:g} (fractional) from the "
                     f"special position, or a "
-                    f"new {'JointRefinement' if joint else 'Refinement'} counts it at "
+                    f"new {new} counts it at "
                     f"{m_now} positions.")))
     return out
 

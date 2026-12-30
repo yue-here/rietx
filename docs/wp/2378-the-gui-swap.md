@@ -137,6 +137,32 @@ No flag, threshold or automatic action. The inventory walk is a test.
 - **Where the browser tests run, proposed 2026-12-23 and not built.** No CI job installs a
   browser, so all 27 files skip there. The proposal and its cost are in the handover entry of
   2026-12-23. The maintainer's word starts it.
+- **Three small faults of the page, 2026-12-28**, from the closes of WP-2411 and WP-2417 and from
+  WP-1990's browser tests. None has an owner.
+  - "Not refined. No stage of the plan frees …, which is ticked" is cut off in the status bar at 1440 px,
+    and the part cut is the way out. Seen after a return to a step whose ticks the plan does not free.
+  - At the Reading size a 382 px window scrolls sideways by 16 px, since the graphs' floor is 398 there.
+  - A page opened on a series that has run says "Not run yet." in Run and Results until the server's
+    record arrives. `next/Series.svelte` tests `!answer`, and nothing says a read is in flight. The
+    Patterns step had the same fault, fixed on 2026-12-24 (`d49a562cf3`).
+- **On the Peaks graph, `Peak shape alone` drops the compared fit without a word (2026-12-29, from
+  WP-2434).** That view draws each fit over its own background, and `Overlay` in `next/history.ts`
+  carries none, so `Peaks.svelte` skips the other fit. A compared step's payload has `y_background`:
+  keep it on `Overlay` and `Drawn`, draw `netCurve` of the two, and widen `shapeRange`. An agent's
+  running fit sends no background, so it needs a field on the server. No other WP owns it.
+- **The instrument menu is built (2026-12-30, PR #2746).** The instrument band's `⋯` gives surface
+  roughness, a broad background peak and an extra peak. The handover entry of that day has where it
+  differs from the drawing.
+- **`Refinement.edit` mishandles a deleted extra component (2026-12-30, PR #2746).** Where two of
+  them are identical, it drops the ties of both. It leaves restraints on the later ones pointing at
+  the old number. The GUI's route avoids both, and plain Python meets them.
+- **The exported script brings ticks back (2026-12-30, PR #2746).** `ref.edit(…)` keeps what a run left
+  free, so roughness or a phase's correction switched off and on after a fit is ticked in the script's
+  copy and unticked in the window.
+- **`Anisotropic ADPs` has two faults the phase menu's route avoids (2026-12-30).** Turned on while
+  the atom's Biso is ticked, it is refused with a pydantic message. Turned off and on again after a
+  fit that freed the tensor, its rows come back ticked. `GuiSession.structure_feature` shows both
+  fixes: untick the replaced row, and drop the old paths from the free set before the edit.
 
 ## Non-goals
 
@@ -710,6 +736,162 @@ npm --prefix gui test && npm --prefix gui run check
 - Issue #1667 item 1.
 
 ## Handover log
+
+- **2026-12-30** (ghostshift runner, branch `wp2378-instrument-menu`, PR #2746) — A person can now
+  add surface roughness, a broad background peak or an extra peak from the window, and delete a peak
+  from its own row. Before, only Python or an agent could. Yue saw the menu drawn and asked for it as
+  its own pull request.
+
+  *Done.*
+  1. **The route.** `POST /api/instrument/feature` makes one `Refinement.edit` a click.
+     `gui/instrument_features.py` holds what each item adds. `GET /api/instrument` says which
+     roughness is on, and why none can be. The schema's own validators decide where roughness
+     applies: the route tries the block on a copy.
+  2. **The menu.** Three rows stand under `Source and geometry…`. The two peak rows open a small form.
+     A 2θ outside the pattern, or a height that is not above 0, is refused in the form.
+  3. **The table.** Each peak is a group of its own under Background, titled by its 2θ. Its `⋯`, or a
+     right-click, has `Delete`. Deleting one renumbers the free paths, holds, ties and restraints of
+     the later ones.
+  4. **Two more ways in.** The command palette lists the rows, and the filter box offers one that its
+     text names.
+
+  *Starting values.* All are the schema's defaults but one. Suortti a 0.5 and b 0, Pitschke c 0 and
+  τ 0.05, a broad peak 5° wide, an extra peak 0.1° wide with η 0.5 and area 0. An extra peak's 2θ
+  must have limits and the schema gives none, so it takes the pattern's 2θ range.
+
+  *Settled.*
+  - An extra peak's 2θ keeps the pattern's whole range as its limits. Ground: Yue's ruling of
+    2026-10-21 that a default bound is not the package's to set. The manual tells the reader to narrow
+    it. On fluorapatite with a 0.12° line added, the whole range and ±0.5° landed alike in 11 of 12
+    fits, and in the twelfth only the whole range found the line. A limit past about 172° under Cu Kα
+    drops the Kα2 image, so the upper limit stops where the longest line stops diffracting.
+  - Roughness is grey too where every phase is fitted by Pawley or Le Bail, since it reaches no
+    refined intensity (`gui/STYLE.md`, "only when certain"). The alternative was the spec's two
+    conditions alone. One phase still in Rietveld keeps the row live. `decision-check` reached the same
+    answer on both, with the build in view.
+
+  *Where it differs from the drawing.* A peak's group title carries its position. Its rows are named
+  2θ, Height, Width, Area and Mixing. The peak's `⋯` stands at the right end of its row, under the
+  band's own, and shows on hover.
+
+  *Checked, no code needed.* The window has no joint fit, and a time-of-flight pattern is refused
+  when a project is made. A series uses the project's instrument, so what is added here is in it. In a
+  running or a watching window the rows are disabled and the route refuses.
+
+  *Review.* `/code-review high --fix` found four faults, all fixed. A delete refused over its restraint
+  list left the peak relabelled. A tick made while a delete was on its way landed on the next peak. A
+  menu left open over a changed list could delete the wrong peak. One import was out of order. No
+  heuristic entered the audit table, so the generality judge was not dispatched.
+
+  *Gotchas.*
+  - `Refinement.edit` matches a component by its whole content. Two alike leave it unsure which one
+    went, and it then drops the ties of both. The route marks the one to delete with a temporary label.
+    Plain Python meets this still, and its restraints on a later component are not renumbered.
+  - The exported script's `ref.edit(…)` does not clear what a run left free. Roughness switched off and
+    on after a fit can come back ticked in the script's copy, as with the phase menu's corrections.
+
+  *Measured* (Windows, `[dev]` with playwright, CPython 3.12). The 41 `*_browser.py`
+  files, which CI skips: 511 passed, 10 skipped, 1 failed. The failure is a focus check on the key page
+  (`test_gui_access_browser.py`), and its file passed alone (6). The fast selection without those
+  files: 28930 passed, 626 skipped, 30 xfailed, 1 failed. The failure was real: `gui-guide.md` was over
+  its 50 000 characters (below). vitest
+  1454 passed, svelte-check clean. The 14 added server tests (34 cases) took 12 s in that run. With the
+  free-path filter, the restraint renumbering, the temporary label or the upper-limit stop taken out,
+  the tests written for each fail. The slow tests did not run, since nothing outside `gui/` changed.
+
+  *Joined with the Peaks view* (PR #2743, merged into this branch and tested with it; it reached main first, the same day).
+  - `gui-guide.md` § Changing the model moved to `gui-workflows.md`, whole, since the two pages'
+    edits together left no room. Its old heading stays with a link. The page is back to 47 000 of its
+    50 000 characters.
+  - The Peaks graph reads a hump as background and an extra peak as one stop named `(extra)`. A peak
+    with no area yet stood at its Kα2 image, 37.40° for one placed at 37.30°. `peakList` now keeps it
+    at its first line. A second extra peak with no area has no window until it has one.
+  - The gates on the joined tree. The 42 `*_browser.py` files: 517 passed, 10 skipped. The fast
+    selection without them: 28931 passed, 626 skipped, 30 xfailed. vitest 1471 passed, svelte-check
+    clean. `test_gui_access_browser.py` alone, five times: 6 passed each time, so its one failure
+    above came under load.
+
+  *Next.* The two `Anisotropic ADPs` faults in § Inherited. Then the TOPAS transparency line, which
+  waits on Mike.
+
+- **2026-12-30** (ghostshift runner, branch `wp2378-phase-menu-features`, PR #2742) — A person can now
+  switch on a phase's anisotropic strain, preferred orientation or extinction from the window. Before,
+  only Python or an agent could. Yue asked for it after testing the GUI ("Can't find some features like
+  anisotropic strain") and approved the drawing on 2026-12-30.
+
+  *Done.*
+  1. **The route.** `POST /api/structure/feature` switches one correction, as one `Refinement.edit`.
+     `gui/phase_features.py` holds what each one is, its seed and why a phase cannot take it.
+     `GET /api/structure` carries that per phase as `features`.
+  2. **The menu.** Three rows stand between `Add atom…` and `Replace from CIF…`, as drawn.
+     Choosing a ticked one, or `None`, takes it off.
+  3. **The table.** The March-Dollase row shows its axis where a unit stands. The strain's free
+     directions are drawn by the coefficient that names each, S₄₀₀, S₂₀₂ and S₀₀₄ for fluorapatite,
+     and the other twelve coefficients fold into one line read off the server's ties.
+  4. **Two more ways in.** The command palette lists the rows. The filter box matches parameter paths,
+     so where nothing matches it offers the correction its text names.
+
+  *Settled by Claude.*
+  - Preferred orientation and extinction are grey on a Pawley or Le Bail phase, since neither reaches
+    a refined intensity (`model/forward.py`). The alternative was to add a row no fit can move.
+  - Taking a correction off drops the restraints on it and names them. `Refinement.edit` drops a tie
+    whose parameter went and keeps such a restraint, and the next fit then raised.
+  - Adding the strain unticks Lorentzian strain, since the schema refuses the pair. The alternative was
+    a refusal, which would have met every user who had ticked it. Taking the strain off brings the
+    value back, unticked.
+  - The strain group is titled `Stephens strain`. The drawing had `Stephens strain coefficient`, which
+    took two lines.
+
+  *Not done.* `/code-review` was skipped to save quota, on the coordinator's word: the runner read the
+  source diff once, which found that a linear restraint on a removed row survived (fixed, with a test).
+  To change the axis, take March–Dollase off and add it again.
+
+  *Measured* (Windows, `[dev]`, CPython 3.12). The GUI's Python tests with the docs, manual,
+  portability and audit files: 1302 passed and 2 failed, both fixed and passed on a rerun of their
+  files. Six browser files: 102 passed and 1 failed, a test that listed the old menu, fixed and passed
+  alone. vitest 1439 passed, svelte-check clean. The other browser files and the full suite were not run.
+
+  *Next.* The instrument menu, in § Inherited, once Yue approves it by name. (Built the same day, PR #2746.)
+
+- **2026-12-29** (ghostshift runner, branch `wp2378-late-font-and-settings-save`, PR #2709) — The
+  parameter panel now always opens at the width its atom table needs, and two settings chosen
+  quickly are both kept. Before, the panel opened too narrow whenever the page's fonts arrived after
+  the table, and its table then scrolled sideways by 2 px after a refinement. Nothing on screen moves
+  that did not move before.
+
+  *Done.*
+  1. **The panel's width.** Parameters' first load waits for the two faces the table is set in
+     (`next/fonts.ts:tableFonts`), beside the two reads it already waits for. A face that fails ends
+     the wait at once. One that hangs ends it after 3 s, about the wait CSS Fonts 4 gives a browser, and
+     the table is then measured in the fallback face. The one measurement stays one. Measuring again
+     later would move the panel once it is on screen, which is the maintainer's call.
+  2. **The settings file.** `settings.json` had two writers, `GuiSession.settings_patch` and
+     `theme.set_theme_choice` (the theme button of `rietx watch`). Each read, merged and wrote with
+     no lock, and both used one temporary file. Each now holds `_writer.turn` on the state directory,
+     and `theme.store_ui` alone writes the file. The settings route also dropped any key outside `ui`,
+     which `set_theme_choice` kept, and now keeps it. No third writer was found.
+  3. **The recent list** had the same fault: of rows removed together, some came back. Its six
+     changes take the same turn.
+
+  *Measured* (this Windows machine, `[dev]`, Python 3.12, playwright 1.66).
+  `test_the_table_stays_whole_through_anisotropic_atoms_and_a_refinement` run alone failed 8 of 8
+  without the wait (817 px of table in 815) and passed 16 of 16 with it. Two settings sent together
+  lost one in 200 of 200 pairs before the fix, and in 0 of 200 after it. GUI browser tests: 364
+  passed, 10 skipped. Page tests: 1425 passed in vitest, and svelte-check is clean. The server,
+  watcher, telemetry, palette and portability tests: 609 passed, 2 skipped. Four tests are new,
+  eight cases in all.
+
+  *Not found.* Why PR #2705's branch failed that test more often than main. Its change to
+  `Frame.svelte` adds nothing before the measurement for this example. The failure depends only on
+  whether the fonts or the table come first, and main itself failed 8 of 8 here.
+
+  *Gotchas.* Between two processes the turn holds on macOS and Linux. Windows has no lock for a
+  folder, so two programs writing at the same moment there can still lose one. `plans.json` takes
+  turns inside one process only, as it did. `/code-review` was not run, to save quota. The diff was
+  read by hand.
+
+  *Next.* Nothing follows from these two. The other notes under § Inherited stand, and the TOPAS
+  transparency line still waits on Mike's run.
 
 - **2026-12-27** (ghostshift runner, branch `gui-echo-1227`) — Each Python line the Console prints now
   does what the click did, and a test runs the lines to hold it. Two differences in the exported

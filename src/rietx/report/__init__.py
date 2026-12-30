@@ -9,6 +9,8 @@ and the pinned thresholds, and docs/DESIGN.md for the design rationale.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import numpy as np
 
 from ..model.forward import _holding_planes
@@ -342,10 +344,12 @@ def _twin(model, structure, instrument, window_area_tol):
     intensities."""
     from ..model.forward import compile_model, orbit_split_of
     from ..refine import _carry_lebail, _draw_without_atoms
+    from ..schemas.structure import structure_as_it_ran
 
     grid = PatternData(two_theta=model.tt.tolist(), intensity=model.y_obs.tolist(),
                        sigma=model.sigma.tolist())
-    twin = compile_model(structure, instrument, grid, mode=model.mode,
+    # a stored step's restraints as its fit read them, as ``model``'s are
+    twin = compile_model(structure_as_it_ran(structure), instrument, grid, mode=model.mode,
                          window_area_tol=window_area_tol,
                          orbit_split=orbit_split_of(model))
     # the model's σ, which a measured background widened once already
@@ -461,13 +465,20 @@ def _built(result: RefinementResult, *, rung: bool, model=None, values=None,
            top_n: int = 15, min_peak_sigma: float = LAYER0_PEAK_SIGMA,
            covariance: tuple | None = None,
            instrument_y_refined: bool | None = None,
-           position_nulls=None) -> FitReport:
+           position_nulls=None,
+           check: Callable[[], None] | None = None) -> FitReport:
     """:func:`build_report`'s own work.
 
     ``rung`` builds the report a stage trajectory projects
     (:meth:`~.schemas.FitReport.for_stage`) without the texture, strain and
     satellite arms.  No ``StageReport`` field, action or summary line reads
     them, and they are more than half of what a report costs.
+
+    ``check`` raises to stop the build, a fit's cancel read while a rung is
+    built (WP-1335).  It runs before and after the misfit twins are compiled
+    and before each cycle of the Le Bail gap, where a rung spends its time.
+    The three arms a rung leaves out take none: nothing can ask a report built
+    on demand to stop.
     """
     result = one_pattern(result, "build_report()")
     if (model is not None and model.mode != "pawley"
@@ -587,8 +598,12 @@ def _built(result: RefinementResult, *, rung: bool, model=None, values=None,
                                  else "; " + clause)
         return report
 
+    if check is not None:
+        check()
     misfit, shapes = _reading_models(model, structure, instrument)
     nominal_axial = _nominal_axial(shapes, structure, instrument, values)
+    if check is not None:
+        check()
     # ``model`` is evaluated up to four times at these values, below and in
     # the Le Bail gap: its profiles are drawn for the first and kept
     with _holding_planes(model):
@@ -609,7 +624,8 @@ def _built(result: RefinementResult, *, rung: bool, model=None, values=None,
         # The Le Bail gap is measured, never linearised, so it too speaks on
         # both branches (None outside Rietveld mode — absent for cause).
         report.lebail_gap = lebail_gap(model, values,
-                                       rwp_rietveld=result.statistics.rwp)
+                                       rwp_rietveld=result.statistics.rwp,
+                                       check=check)
     if not rung:
         # The satellite arm (WP-1326) is computed here, on the same terms and
         # for the same reason as texture and strain: intensity the model puts

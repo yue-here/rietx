@@ -13,7 +13,7 @@ description: >-
 license: MIT
 compatibility: Requires the rietx Python package (pip install rietx) and Python 3.11+. Works offline — this file and its references ship in the wheel; the user manual it names is hosted at https://rietx.org.
 metadata:
-  version: "1.15.0.dev0"
+  version: "1.16.0.dev0"
   homepage: "https://rietx.org"
 ---
 
@@ -101,7 +101,7 @@ Free parameters in groups, cumulatively, each group converged before the next (M
 | extra peak · the reflection under it | identical | declare one only for a real intruder (§8.23) |
 
 5. **Free a group's second member only when something outside the fit pins the first.**
-6. **`HIGH_CORRELATION` (info) lists each pair above |ρ| = 0.98.** The data fix the pair better than either value, and each esd already carries it. Widening bounds does not help.
+6. **`HIGH_CORRELATION` (info) lists parameters correlated above |ρ| = 0.98.** The data fix the combination better than any one value, and each esd already carries it. Widening bounds does not help.
 7. **Constrain what chemistry makes one quantity**: `ref.tie_equal([paths])`, `ref.tie(path, source, scale=, offset=)` (`occ₁ = 1 − occ₀` is `scale=-1, offset=1`), `ref.untie`. Tie only values within combined esds in a free fit, never by Rwp (judging.md § rule 7). Restrain an outside value: `rx.ExpressionRestraint`.
 
 `ref.set_vary(globs, False)` fixes a row in every fit (§8.25). It can refuse: read its return.
@@ -136,7 +136,7 @@ Judge in this order. Act on each warning `ref.summary(deliverable=…)` prints i
 |---|---|---|
 | Phase ID | every positive residual peak (rule 10); `report.lebail_gap.ratio`, Rietveld over Le Bail Rwp: ≫ 1: every line indexed, the intensity model misfits | no strong one left. Abstention on broad overlapped peaks blocks nothing |
 | QPA | `result.qpa.phases` (`weight_fraction`, `zmv`); `report.background` absorption first, a width per main phase (manual, `guides/qpa`), absorption geometry, impossible values | fractions stable under a change of background flexibility, `worst_absorption` under its threshold, no unresolved scale or ZMV code, no trace-phase `ref.profile_fraction` finding. The esd is precision, not accuracy ([judging](references/judging.md)) |
-| Microstructure | `result.microstructure`: size (Å), Δd/d, each esd, `size_agreement`; `BOUND_HIT` | size and strain were free together, their esds are small and the readings agree. Quote the size as an order of magnitude with its `scherrer_k`. Large esds ask for a wider 2θ range |
+| Microstructure | `result.microstructure`: size (Å), Δd/d, each esd; `BOUND_HIT` | size and strain were free together and their esds are small. Combine two size terms ([judging](references/judging.md)). Quote an order of magnitude with its `scherrer_k`. Large esds ask for a wider 2θ range |
 | Structure | all of §4, plus `report.texture`, `report.strain`, restraint tension, ADP positive-definiteness, `report.identifiability.exchanges` | the three stop conditions (§10), with each exchange swapped (rule 13) |
 | Cell | `report.identifiability.exchanges` with zero, displacement | exchanges settled (rule 13); an absolute only against a standard |
 | Calibration | instrument terms; the certified cell held | the cell never freed (`instrument_calibrate`, rule 5) |
@@ -168,7 +168,7 @@ data = rx.read_pattern(PATTERN)
 structure = rx.Structure.from_cif(CIF)
 instrument = rx.Instrument.bragg_brentano(radiation="CuKa")
 limits = (float(np.min(data.two_theta)), float(np.max(data.two_theta)))  # narrow to what you trust
-instrument.background = rx.auto_background(data, kind="chebyshev", two_theta_limits=limits).background
+instrument.background = rx.auto_background(data, two_theta_limits=limits).background
 
 strong = sorted(rx.pick_peaks(data, instrument).peaks, key=lambda p: -p.intensity)[:12]
 h = float(np.median([p.fwhm for p in strong]))                           # §1 width seed

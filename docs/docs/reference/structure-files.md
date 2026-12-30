@@ -33,12 +33,17 @@ That is 3.3 × 10⁻¹¹ from the special position (1/3, 2/3, z), inside the fil
 
 | Argument | Default | Meaning |
 |---|---|---|
-| `phase_name` | `None` | the `Phase.name`; without it, the CIF block's name, else `phase_1` |
+| `phase_name` | `None` | the `Phase.name`; without it, the name the file gives |
 | `aniso` | `False` | keep an `_atom_site_aniso_U_ij` or `B_ij` loop as `Atom.aniso` |
 | `moment_ions` | `None` | per moment label, the ion whose form factor the moment scatters with |
 | `moment_g` | `None` | per moment label, the Landé g |
 | `nuclear_group` | `"auto"` | which group a magnetic CIF's atom positions refine under: `"auto"`, `"file"` or `"parent"` |
 | `diagnostics` | `None` | a list that collects each repair and report |
+
+Without `phase_name`, the phase takes the first of these the file fills: `_pd_phase_name`, `_chemical_name_mineral`, `_chemical_name_common`, `_chemical_name_systematic`, and then the name of its data block.
+An item the file leaves as `?`, or states for several phases, is passed over.
+Two files can still give one name, and two phases of one name lose one phase's tick marks and stop a series.
+Pass `phase_name` for one of them.
 
 The reader takes a file with one data block.
 Of several blocks, it reads the one holding atom sites when every other block states nothing: no tags, or only `_audit_` tags, such as an empty `data_global` ahead of the structure.
@@ -76,6 +81,11 @@ A reader repairs a stranger's file only where it can say that it did, and each r
 
 A species label that is not a recognised scatterer is rewritten, such as `O1` in the type-symbol field or a charge written before its digit (`O-2`), and reported as [`CIF_SPECIES_NORMALISED`](diagnostics-structures.md#cif_species_normalised).
 A file with no `_atom_site_type_symbol` has its species read off the atom labels, under the same report: `Fe3+17` is Fe3+ and `C1A` is C. The charge is read only where digits and then a sign follow the element.
+Where no element can be read, as for the labels `Ow1`, `Wat1` and `M1`, the label is kept as the species, and [`CIF_SPECIES_UNREAD`](diagnostics-structures.md#cif_species_unread) lists each such atom with the assignment that names its element.
+A pattern cannot be calculated from the phase until every one is named.
+An element read off a label is compared with the file's `_chemical_formula_sum`, and [`CIF_SPECIES_NOT_IN_FORMULA`](diagnostics-structures.md#cif_species_not_in_formula) names an element the formula does not have.
+The hydrogen of an OH group labelled `Ho1` reads as holmium, for example.
+The atom keeps the element that was read, because a formula can also leave out a minor element.
 
 Each atom of a phase needs its own label, because restraints, rigid bodies and a series find an atom by its label.
 A site label the file states twice is renamed for every repeat after the first (`O1` to `O1_2`), and reported as [`ATOM_LABELS_RENAMED`](diagnostics-structures.md#atom_labels_renamed).
@@ -164,6 +174,7 @@ A pair that differs in any property is refused.
 A CIF of a modulated structure, such as Jana writes, is read as its average structure.
 It has no satellite reflections, and the intensities of its main reflections lack the modulation.
 [`IMPORT_CORRECTION_NOT_CARRIED`](diagnostics-projects.md#import_correction_not_carried) gives the superspace group and the wave vectors the file states.
+A Pawley fit can refine one wave vector with the cell, declared as [`Phase.modulation`](modulation.md).
 A file that names only a superspace group is refused. To read its average, add the average structure's space group to a copy as `_space_group_name_H-M_alt`.
 
 In a modulated structure a site may exist over part of the modulation period only, the width `w` of its crenel or sawtooth function.

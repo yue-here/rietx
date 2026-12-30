@@ -23,7 +23,7 @@ import functools
 import itertools
 import math
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
 
 import gemmi
@@ -325,6 +325,24 @@ def refuse_magnetic_phase(phase, fmt: str, why: str | None = None) -> None:
         f"group")
 
 
+def refuse_modulation(phase, fmt: str) -> None:
+    """Refuse, by name, a phase carrying ``Phase.modulation`` (WP-2420).
+
+    The writers' common check: no format rietx writes is given a refined
+    modulation vector, so the file would hold the average phase and read back
+    without its satellites.
+    """
+    mod = getattr(phase, "modulation", None)
+    if mod is None:
+        return
+    raise ValueError(
+        f"phase {phase.name!r} cannot be written to {fmt}: it declares a "
+        f"modulation on {mod.vector.line}, which rietx does not write there, so "
+        f"the file would read back without its satellites. The Structure's own "
+        f"JSON (Structure.model_dump_json) carries it; to write the average "
+        f"phase, set its modulation to None first")
+
+
 def refuse_propagation_vector(phase, fmt: str, why: str) -> None:
     """Refuse, by name, a phase carrying ``Phase.propagation_vector``.
 
@@ -338,6 +356,7 @@ def refuse_propagation_vector(phase, fmt: str, why: str) -> None:
     with none, measured), so the message points at the ``Structure``'s own
     JSON, which does.
     """
+    refuse_modulation(phase, fmt)
     k = getattr(phase, "propagation_vector", None)
     if k is None:
         return
@@ -1627,12 +1646,15 @@ _SNAP_MESSAGE_SITES = 4
 
 
 def snap_diagnostics(sg: gemmi.SpaceGroup, sites, *, source: str,
-                     prefix: str, tol: float = SITE_TOL) -> list[Diagnostic]:
+                     prefix: str, tol: float = SITE_TOL,
+                     kept: Collection[int] = ()) -> list[Diagnostic]:
     """``SITE_SNAPPED_TO_SPECIAL_POSITION`` for the sites whose orbit needed one.
 
     ``sites`` is an iterable of ``(label, (x, y, z))`` in model order; ``source``
     names where the coordinates came from, and ``prefix`` is the dot-path of the
-    phase (``"phases.0"``) whose atoms they are.
+    phase (``"phases.0"``) whose atoms they are.  ``kept`` holds the indices of
+    sites a fit counts at their earlier orbit, which are not expanded here
+    (``SITE_MULTIPLICITY_KEPT``, #2716).
 
     A site within ``tol`` of a special position but not on it is expanded at the
     snapped position, so its multiplicity is the special one — which is what the
@@ -1657,7 +1679,7 @@ def snap_diagnostics(sg: gemmi.SpaceGroup, sites, *, source: str,
             # orbit guard knows the site and the group but not where they came
             # from, and this is the only place that does
             raise ValueError(f"site {label!r} in {source}: {exc}") from exc
-        if orbit.shift:
+        if orbit.shift and j not in kept:
             moved.append((label, orbit.shift, orbit.multiplicity,
                           _atom_paths.under(prefix, labels, j)))
     if not moved:
@@ -1983,40 +2005,58 @@ def lattice_coincidences(sg_symbol, hkl_reps: np.ndarray) -> list[list[int]]:
     return sorted(groups, key=lambda g: g[0])
 
 
-#: Relative d difference under which two reflections count as one d when
-#: ordering the list: a few ulps of a d near 1 Å, far below any separation the
-#: data could see.  *(Chosen: WP-2315, 2026-11-27 — numeric tie tolerance.)*
+#: Relative difference under which two reflections count as one d, or two
+#: neighbours as one distance, when ordering a list: a few ulps, far below any
+#: separation the data could see.  *(Chosen: WP-2315, 2026-11-27 — numeric tie tolerance.)*
 _D_TIE_REL = 1e-12
 
 
-def _order_by_d(d: np.ndarray) -> np.ndarray:
-    """Indices ordering ``d`` descending, with equal d kept in input order.
+def _ties(xs: np.ndarray, tol: float | None = None) -> np.ndarray:
+    """Whether each entry of the ascending ``xs`` after the first equals the one
+    before it, to rounding."""
+    return np.diff(xs) <= (_D_TIE_REL * np.abs(xs[1:]) if tol is None else tol)
 
-    Reflections whose d agree in every cell (cubic 221 and 300) compute equal
-    d, or d an ulp apart depending on the cell and the platform's arithmetic,
-    and numpy's default argsort does not keep ties in place.  So the members'
-    order, and with it every index-keyed comparison between two compiles, came
-    to depend on the run (WP-2315: Linux swapped a pair macOS kept).  A stable
-    sort, then each run of d within ``_D_TIE_REL`` put back in input order,
-    makes the order a function of the reflection list alone.
+
+def _order_with_ties(x: np.ndarray, tol: float | None = None) -> np.ndarray:
+    """Indices ordering ``x`` ascending, with equal values kept in input order.
+
+    Values equal by symmetry (the d of cubic 221 and 300, a coordination
+    shell's distances) compute equal or an ulp apart, depending on the cell and
+    the platform's arithmetic.  A plain sort then orders them by that ulp, so
+    the order, and with it every index-keyed comparison and every printed row,
+    came to depend on the run (WP-2315: Linux swapped a pair macOS kept;
+    WP-2018: a start value moved by 1e-14 reordered a bond table).  A stable
+    sort, then each run of values within ``_D_TIE_REL`` put back in input
+    order, makes the order a function of the list alone.  ``tol`` is an absolute
+    difference instead, for a value whose rounding is set by another number: a
+    χ² gain is a difference of two larger χ².
     """
-    order = np.argsort(-d, kind="stable")
+    order = np.argsort(x, kind="stable")
     if len(order) < 2:
         return order
-    ds = d[order]
-    tie = np.abs(np.diff(ds)) <= _D_TIE_REL * np.abs(ds[1:])
+    tie = _ties(x[order], tol)
     if not tie.any():
         return order
-    out = order.copy()
-    i, n = 0, len(order)
-    while i < n:
-        j = i
-        while j + 1 < n and tie[j]:
-            j += 1
-        if j > i:
-            out[i:j + 1] = np.sort(order[i:j + 1])
-        i = j + 1
-    return out
+    run = np.concatenate([[0], np.cumsum(~tie)])
+    return order[np.lexsort((order, run))]
+
+
+def _sorted_with_ties(x: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """``(values, order)``: ``x`` ascending, and :func:`_order_with_ties`'s order.
+
+    For a bare list of positions, which its reader may search as sorted.
+    ``x[order]`` is not: two equal values kept in input order can stand an ulp
+    descending, as LaB6's 300 and 221 do on Linux and not on Windows.  The two
+    lists pair a value with an entry it equals to rounding.  A row that carries
+    its own value (a bond, a peak) keeps it and takes the order alone.
+    """
+    return np.sort(x), _order_with_ties(x)
+
+
+def _order_by_d(d: np.ndarray) -> np.ndarray:
+    """Indices ordering ``d`` descending, equal d in input order
+    (:func:`_order_with_ties`)."""
+    return _order_with_ties(-d)
 
 
 def _hkl_grid(cell: tuple[float, ...], d_min: float,

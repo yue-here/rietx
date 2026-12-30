@@ -153,6 +153,7 @@ from ..crystallography.magnetic.supercell import (
 )
 from ..crystallography.symmetry import resolve_group
 from ..schemas.common import Diagnostic
+from ..schemas.modulation import Q_GLOB
 from ..schemas.plan import CLOSING_WINDOW_TOL
 from ..schemas.results import require_two_theta_grid
 from ..schemas.structure import (
@@ -3135,6 +3136,76 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
                    tie_to_parent: bool = False) -> MagneticSolution:
     """Determine a magnetic structure from a converged nuclear fit, or abstain.
 
+    Parameters
+    ----------
+    refinement
+        The :class:`Refinement` that ran the nuclear fit. Every trial starts from its
+        answer. Its result alone is refused, and so is a joint fit.
+    data
+        The neutron pattern that fit used. Any other is refused.
+    phase
+        The index of the magnetic phase in the structure. The other phases stay in every
+        trial as they are.
+    sites
+        The labels of the atoms that carry a moment. ``None`` takes every atom whose
+        species has a magnetic form factor, or those ``species`` names. With both given,
+        an atom has to match both.
+    species
+        The species that carry a moment, spelled as ``Atom.species`` is. ``None`` leaves
+        the choice to ``sites``.
+    ion
+        The ion whose magnetic form factor each site uses, such as ``"Mn3+"``. Give one
+        for every site named, or a mapping from label or species. ``None`` uses the
+        species where it states an ion, and is refused where the species is a bare
+        element.
+    g
+        The Landé factor, as one number or as a mapping from label or species. ``None``
+        is 2 for a 3d or 4d ion. For a 4f or 5f ion it is the free ion's value where the
+        species states the ion, and is refused where ``ion`` does.
+    k
+        The propagation vector, as three fractions of the reciprocal cell such as
+        ``("1/2", 0, 0)``. ``None`` ranks candidates against the peaks the nuclear fit
+        leaves over.
+    top_k
+        How many of the ranked propagation vectors to keep. It has no effect when ``k``
+        is given.
+    d_min
+        The smallest d-spacing, in Å, at which two magnetic groups are compared. Groups
+        that give the same powder pattern down to it are fitted as one class.
+    magnitude
+        The size each moment starts from in a trial, in μ_B.
+    plan
+        The stages of every trial and of the nuclear fit it is compared with. ``None``
+        runs the package's own three stages. A plan that frees no moment in some class
+        is refused.
+    nuclear_group
+        Which nuclear symmetry a trial keeps at k ≠ 0. ``"parent"`` keeps that of
+        ``phase`` wherever the magnetic cell allows. ``"magnetic"`` lowers it to the
+        magnetic group's own.
+    generator
+        A function that takes the space group and returns the propagation vectors to
+        rank, as ``KCandidate`` objects. ``None`` ranks the special points of the zone
+        boundary. It is not called when ``k`` is given.
+    tie_width
+        The difference in BIC within which two classes count as tied. No winner is named
+        while a rival is inside it.
+    k_trials
+        How many of the ranked propagation vectors may be fitted in full. One after the
+        first is fitted only when it places the leftover peaks nearly as well. With 1,
+        the next is fitted only when none of the first one's classes could be.
+    k_tie_width
+        The difference in BIC within which two propagation vectors are reported as not
+        separated.
+    cif_dir
+        A directory for one magCIF per fitted class. It is made if it does not exist.
+        ``None`` writes nothing.
+    tie_to_parent
+        ``True`` holds the magnetic cell to the nuclear fit's and gives all the copies
+        of one atom one Biso, at k ≠ 0. With ``False`` that is still done for a class
+        the parent's group cannot state.
+
+    Notes
+    -----
     ``refinement`` is a :class:`rietx.Refinement` that has **already fitted**
     ``data`` with a nuclear model; its fitted structure and instrument are the
     starting point, so the nuclear reference below starts converged rather than
@@ -3340,6 +3411,13 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
             f"hypothesis tool — satellites, no moments — and a moment model "
             f"cannot sit beside it. Drop it and pass k= instead, which states "
             f"the same k for this workflow to build a supercell from.")
+    if parent.modulation is not None:
+        raise ValueError(
+            f"solve_magnetic(): phase {parent.name!r} declares a modulation on "
+            f"{parent.modulation.vector.line}. This workflow tests commensurate "
+            f"models, each in a supercell, and cannot carry a modulation vector "
+            f"into one. Set the phase's modulation to None, and pass k= for a "
+            f"commensurate k near it.")
     if rows := [r for r in structure.restraints if r.weight > 0.0]:
         raise ValueError(
             f"solve_magnetic(): the structure's restraints list holds "
@@ -3454,10 +3532,16 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
     # when it chose the plan, and the winner then runs one (_close); a
     # caller's plan keeps its own (WP-2002)
     package_plan = plan is None
+    # a modulated Pawley phase's q places its satellites as its cell places the
+    # main reflections, so they refine together, as in a preset's cell stage
+    # (WP-2420).  Named only where a phase has one: a glob that frees nothing is
+    # a caveat below
+    with_q = [Q_GLOB] if any(p.modulation is not None for p in structure.phases) else []
     plan = plan or RefinementPlan(stages=[
         # a row tied to a named variable refines through it, or it would stand
         # at the value the nuclear fit gave it without the moment
-        Stage(name, with_drivers(list(paths), declared))
+        Stage(name, with_drivers(
+            [*paths, *(with_q if "phases.*.cell.*" in paths else [])], declared))
         for name, paths in zip(SOLVE_STAGE_NAMES, SOLVE_STAGE_PATHS, strict=True)],
         closing_window_tol=None)
     if any(c != 0 for k_try in ks for c in k_try):

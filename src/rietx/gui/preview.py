@@ -61,7 +61,8 @@ while a slider moves.
 
 A phase that states a cell and no atoms has no Rietveld intensities, so it adds
 nothing to the curve and keeps its ticks. ``GET /api/project`` names it, as
-``without_atoms``.
+``without_atoms``. A modulated phase that is not fitted by Pawley is refused, since
+its satellites would be missing from the curve (WP-2420).
 """
 
 from __future__ import annotations
@@ -87,7 +88,9 @@ from ..model.forward import (
 from ..optimize.statistics import compute_statistics, count_free_parameters
 from ..params.vector import ParameterTable
 from ..schemas.pattern import require_counts
+from ..schemas.structure import structure_as_it_ran
 from ..viz.packed import Packed
+from .method import modulation_conflict
 from .session import GuiError
 
 
@@ -145,7 +148,8 @@ def _compile(project, structure, instrument, lebail, cut: tuple[float, float | N
              orbit_split: list | None = None) -> CompiledModel:
     from ..refine import _draw_without_atoms, _restore_lebail
 
-    model = compile_model(structure, instrument, project.data,
+    # a stored restraint a new fit refuses enters no curve, so it stops no preview
+    model = compile_model(structure_as_it_ran(structure), instrument, project.data,
                           mode=project.doc.mode,
                           two_theta_limits=project.doc.two_theta_limits,
                           window_area_tol=cut[0], window_slack_deg=cut[1],
@@ -210,8 +214,8 @@ def _edited(project, base: _Base, edits: dict[str, float]) -> Iterator[None]:
     """``base.table`` with ``edits`` applied and its ties and derived rows
     refreshed, put back on exit.
 
-    The refusal is ``set_values``' own (``Refinement._refuse_value_edits``),
-    so the preview and the apply cannot disagree.
+    The refusals are ``set_values``' own (``Refinement._refuse_value_edits``
+    and ``_refuse_lattice_q``), so the preview and the apply cannot disagree.
     """
     table = base.table
     try:
@@ -222,6 +226,10 @@ def _edited(project, base: _Base, edits: dict[str, float]) -> Iterator[None]:
         for path, value in edits.items():
             by_path[path].value = value
         table.refresh_ties()
+        try:
+            project.refinement._refuse_lattice_q(table)
+        except ValueError as exc:
+            raise GuiError(str(exc), where=sorted(edits)) from None
         try:
             table.refuse_past_limits({e.path: old for e, old in
                                       zip(table.entries, base.stored)})
@@ -322,6 +330,9 @@ def evaluate(project, body: Any) -> Packed:
                        limits=project.doc.two_theta_limits)
     except ValueError as exc:
         raise GuiError(str(exc)) from None
+    refused = modulation_conflict(project.refinement.structure, project.doc.mode)
+    if refused:
+        raise GuiError(refused, code="MODEL_REFUSED")
     base = _base(project)
     with base.lock:
         with _edited(project, base, edits):

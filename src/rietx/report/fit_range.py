@@ -21,6 +21,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from ..crystallography.symmetry import _order_with_ties
 from ..schemas.pattern import PatternData
 from ..schemas.results import FitRange, OutsideSpan, ReflectionOutside
 
@@ -282,7 +283,8 @@ def describe_outside(record: FitRange, data: PatternData,
                     phase=r.phase, hkl=r.hkl, line=r.line,
                     two_theta=r.two_theta, fwhm=r.fwhm,
                     fraction_outside=float(frac)))
-            facts["reflections"] = sorted(rows, key=lambda r: r.two_theta)
+            facts["reflections"] = [rows[i] for i in _order_with_ties(
+                np.array([r.two_theta for r in rows]))]
             if searched is not None:
                 lo, hi = max(span.lo, searched[0]), min(span.hi, searched[1])
                 facts["reflections_searched"] = ((float(lo), float(hi)) if lo <= hi

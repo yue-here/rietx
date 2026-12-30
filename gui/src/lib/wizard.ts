@@ -17,7 +17,9 @@
  * emission wavelengths come from its NIST-scale table (WP-0507), the doublet from
  * the anode, the polarization constant from the monochromator angle. With
  * nothing better known the decision is Bragg-Brentano with a Cu Kα1/Kα2 anode,
- * and the row says it was assumed (`InstrumentSource`).
+ * and the row says it was assumed (`InstrumentSource`). A capillary may stand on
+ * a tube or on a beamline, so its form offers "Custom wavelength" beside the anodes
+ * (WP-2369), and opens on that.
  *
  * Which cell parameters a typed symbol leaves free is crystallography, so the
  * form asks `GET /api/spacegroup` and draws the boxes it names (WP-1206).
@@ -41,6 +43,36 @@ export interface PresetField {
   initial?: string;
 }
 
+/** The entry for a source that is no tube (the maintainer, 2026-12-28,
+ *  WP-2369). Every radiation list uses these words. */
+export const CUSTOM_WAVELENGTH = "Custom wavelength";
+
+/** An anode name: its target, and a 1 where Kα1 is alone. */
+const LINES = /^([A-Z][a-z]?)Ka(1?)$/;
+
+/** The tube targets, commonest first (the maintainer, 2026-12-28: Cu, custom,
+ *  then Mo). Those after Mo go by the powder entries of the Crystallography
+ *  Open Database on that day: Co 54, Ag 2, Cr 2, Fe 0 (WP-2369). */
+const TARGETS = ["Cu", "Mo", "Co", "Ag", "Cr", "Fe"];
+
+/**
+ * A radiation list in the order every form draws it: Cu, `CUSTOM_WAVELENGTH`
+ * where the list offers it (`null` here), then the other targets, each Kα
+ * doublet before its Kα1 alone. An anode this order does not know goes last,
+ * so one the package gains is still offered.
+ */
+export function radiationChoices<A extends { name: string }>(
+  anodes: readonly A[], custom: boolean): (A | null)[] {
+  const rank = (name: string) => {
+    const m = LINES.exec(name);
+    const at = m ? TARGETS.indexOf(m[1]) : -1;
+    return at < 0 ? 2 * TARGETS.length : 2 * at + (m![2] ? 1 : 0);
+  };
+  const sorted: (A | null)[] = [...anodes].sort((a, b) => rank(a.name) - rank(b.name));
+  if (custom) sorted.splice(anodes.filter((a) => rank(a.name) < 2).length, 0, null);
+  return sorted;
+}
+
 /**
  * The corpus key that describes one preset field (WP-1203).
  *
@@ -61,6 +93,7 @@ export function presetHelp(field: PresetField): string {
 /** The three geometries, and the arguments each one takes. */
 export const PRESET_FIELDS: Record<string, PresetField[]> = {
   debye_scherrer: [
+    { name: "radiation", label: "radiation", kind: "anode" },
     { name: "wavelength", label: "wavelength", kind: "number", unit: "Å" },
     { name: "polarization", label: "polarization", kind: "optnumber" },
     { name: "goniometer_radius_mm", label: "radius", kind: "optnumber", unit: "mm" },
@@ -70,7 +103,7 @@ export const PRESET_FIELDS: Record<string, PresetField[]> = {
     { name: "packing_fraction", label: "packing", kind: "optnumber" },
   ],
   bragg_brentano: [
-    { name: "radiation", label: "anode", kind: "anode", initial: "CuKa" },
+    { name: "radiation", label: "radiation", kind: "anode", initial: "CuKa" },
     { name: "goniometer_radius_mm", label: "radius", kind: "optnumber", unit: "mm" },
     { name: "monochromator_two_theta", label: "2θ monochromator", kind: "optnumber",
       unit: "°" },
@@ -79,7 +112,7 @@ export const PRESET_FIELDS: Record<string, PresetField[]> = {
     { name: "thickness_mm", label: "thickness", kind: "optnumber", unit: "mm" },
   ],
   flat_plate_transmission: [
-    { name: "radiation", label: "anode", kind: "anode", initial: "CuKa1" },
+    { name: "radiation", label: "radiation", kind: "anode", initial: "CuKa1" },
     { name: "mu_t", label: "µt", kind: "optnumber" },
     { name: "thickness_mm", label: "thickness", kind: "optnumber", unit: "mm" },
     { name: "packing_fraction", label: "packing", kind: "optnumber" },
@@ -93,10 +126,57 @@ export const PRESET_TITLES: Record<string, string> = {
   flat_plate_transmission: "Flat plate, transmission",
 };
 
+/** What a geometry list shows for an instrument that states none. */
+export const UNSTATED = "Not stated";
+
+/** What every phase row holds: its name box's text, and whether that box is
+ *  the one typed in last, which is where a repeat is said. */
+interface NamedPhase { name: string; named?: boolean }
+
 /** One phase of a new project: a staged CIF, or a typed symbol and cell. */
-export type NewPhase =
+export type NewPhase = NamedPhase & (
   | { kind: "cif"; preview: any; aniso: boolean }
-  | { kind: "cell"; symbol: string; facts: any; cell: Record<string, number> };
+  | { kind: "cell"; symbol: string; facts: any; cell: Record<string, number> });
+
+/** `name`, or its first numbered form no phase holds: `CuO`, then `CuO 2`.
+ *  The tick marks, the report and a series all find a phase by its name. */
+export function uniqueName(name: string, taken: readonly string[]): string {
+  let out = name;
+  for (let n = 2; taken.includes(out); n += 1) out = `${name} ${n}`;
+  return out;
+}
+
+const phaseNames = (state: WizardState) => state.phases.map((p) => p.name.trim());
+
+/** Add a staged CIF as a phase, under the name the server read from the file. */
+export function addCif(state: WizardState, preview: any): WizardState {
+  const own = String(preview.phases?.[0]?.name ?? "").trim() || `phase_${state.phases.length + 1}`;
+  return { ...state, phases: [...state.phases,
+    { kind: "cif", preview, aniso: false, name: uniqueName(own, phaseNames(state)) }] };
+}
+
+/** Type a name into phase `index`'s box. */
+export function namePhase(state: WizardState, index: number, name: string): WizardState {
+  return { ...state, phases: state.phases.map((p, i) =>
+    (i === index ? { ...p, name, named: true } : { ...p, named: false })) };
+}
+
+/**
+ * What is wrong with each phase's name, or "", in the phases' order.
+ *
+ * A repeat is said once, beside the box it was typed in. Where that box is not
+ * one of the repeats, the last of them says it.
+ */
+export function nameProblems(state: WizardState): string[] {
+  const names = phaseNames(state);
+  return names.map((name, i) => {
+    if (!name) return "A phase needs a name.";
+    const same = names.flatMap((n, j) => (n === name ? [j] : []));
+    if (same.length < 2) return "";
+    const at = same.find((j) => state.phases[j].named) ?? same[same.length - 1];
+    return i === at ? `Another phase is named ${name}.` : "";
+  });
+}
 
 /** The Space group and cell form while it is open, before Add. */
 export interface CellDraft {
@@ -129,8 +209,16 @@ export interface WizardState {
   cellDraft: CellDraft | null;
   /** an uploaded instrument profile takes precedence over the preset form */
   instrument: any | null;
+  /** the geometry a person gave a file that states none, "" while not stated,
+   *  and the radius Bragg-Brentano needs */
+  fileGeometry: string;
+  fileRadius: string;
   preset: string;
   values: Record<string, string>;
+  /** whether the capillary's source is the anode in `values`, chosen on that
+   *  form or named by the header, rather than a custom wavelength. The flat
+   *  plates share `values.radiation`, and their assumed Cu is no answer here. */
+  tube: boolean;
   source: InstrumentSource;
   /** the project's name without `.rex`, and the folder it is made in */
   name: string;
@@ -142,8 +230,9 @@ export interface WizardState {
 
 export function emptyWizard(): WizardState {
   return seedPreset({ pattern: null, readerOptions: {}, phases: [], cellDraft: null,
-                      instrument: null, preset: "bragg_brentano", values: {},
-                      source: "assumed", name: "", where: "", nameSet: false,
+                      instrument: null, fileGeometry: "", fileRadius: "",
+                      preset: "bragg_brentano", values: {},
+                      tube: false, source: "assumed", name: "", where: "", nameSet: false,
                       whereSet: false },
                     "bragg_brentano");
 }
@@ -167,6 +256,33 @@ export function seedPreset(state: WizardState, preset: string): WizardState {
   return { ...state, preset, values };
 }
 
+/** Whether this preset takes a wavelength in place of an anode. */
+export function takesWavelength(preset: string): boolean {
+  return (PRESET_FIELDS[preset] ?? []).some((f) => f.name === "wavelength");
+}
+
+/** The fields the form draws, checks and sends. A flat plate's form has no
+ *  wavelength box, so the capillary's has none while an anode is chosen. */
+export function presetFields(state: WizardState): PresetField[] {
+  return (PRESET_FIELDS[state.preset] ?? [])
+    .filter((f) => f.name !== "wavelength" || !state.tube);
+}
+
+/** The anode chosen on this form, or "" for a custom wavelength. */
+export function anodeChoice(state: WizardState): string {
+  return takesWavelength(state.preset) && !state.tube ? "" : state.values.radiation ?? "";
+}
+
+/** Choose an anode, or a custom wavelength with "". A K the header filled in is
+ *  its own source's, and its box is folded away, so it goes with that source. */
+export function chooseAnode(state: WizardState, name: string): WizardState {
+  const tube = takesWavelength(state.preset) ? name !== "" : state.tube;
+  const values: Record<string, string> = { ...state.values, ...(name ? { radiation: name } : {}) };
+  const read = state.pattern?.instrument_hint?.polarization;
+  if (read != null && values.polarization === String(read)) delete values.polarization;
+  return { ...state, tube, values };
+}
+
 /**
  * Pre-fill the instrument form from what the pattern file already knows.
  *
@@ -187,7 +303,8 @@ export function applyInstrumentHint(state: WizardState, hint: any): WizardState 
       values[field.name] = String(hint[field.name]);
     }
   }
-  return { ...seeded, values };
+  // an anode the header names is stated for every geometry
+  return { ...seeded, values, tube: typeof hint.radiation === "string" };
 }
 
 /** How many measurements the staged pattern holds — 1 when it does not say.
@@ -222,19 +339,40 @@ export function scanRequired(pattern: any): boolean {
  */
 export function presetSpec(state: WizardState): Record<string, unknown> {
   const spec: Record<string, unknown> = { preset: state.preset };
-  for (const field of PRESET_FIELDS[state.preset] ?? []) {
-    const text = (state.values[field.name] ?? "").trim();
+  for (const field of presetFields(state)) {
+    const anode = field.kind === "anode";
+    const text = anode ? anodeChoice(state) : (state.values[field.name] ?? "").trim();
     if (!text) continue;
-    spec[field.name] = field.kind === "anode" ? text : Number(text);
+    spec[field.name] = anode ? text : Number(text);
   }
   return spec;
 }
 
 /** The instrument argument: an uploaded profile if there is one, else the form. */
 export function instrumentArgument(state: WizardState): Record<string, unknown> {
-  return state.instrument
-    ? { upload: state.instrument.upload }
-    : presetSpec(state);
+  if (!state.instrument) return presetSpec(state);
+  const spec: Record<string, unknown> = { upload: state.instrument.upload };
+  if (statesNoGeometry(state) && state.fileGeometry) {
+    spec.geometry = state.fileGeometry;
+    if (needsRadius(state)) spec.goniometer_radius_mm = Number(state.fileRadius.trim());
+  }
+  return spec;
+}
+
+/** Take a staged instrument file, dropping what was said of the one before. */
+export function takeInstrument(state: WizardState, preview: any): WizardState {
+  return { ...state, instrument: preview, fileGeometry: "", fileRadius: "" };
+}
+
+/** Whether the loaded instrument file leaves its geometry out, as a GSAS
+ *  `.prm` does. The row then asks, and assumes nothing. */
+export function statesNoGeometry(state: WizardState): boolean {
+  return state.instrument?.summary?.geometry === "unstated";
+}
+
+/** Whether the geometry chosen for the file is the one that needs a radius. */
+export function needsRadius(state: WizardState): boolean {
+  return statesNoGeometry(state) && state.fileGeometry === "bragg_brentano";
 }
 
 /**
@@ -261,7 +399,7 @@ export function absorbPattern(state: WizardState, preview: any,
     // A header-seeded form belongs to the file that seeded it: a replacement
     // pattern re-seeds it from its own header, or falls back to the assumed
     // default, so the tag never names a header this file does not have.
-    const base = seedPreset({ ...next, values: {} }, "bragg_brentano");
+    const base = seedPreset({ ...next, values: {}, tube: false }, "bragg_brentano");
     const hinted = preview?.instrument_hint
       ? applyInstrumentHint(base, preview.instrument_hint) : base;
     if (hinted !== base) next = { ...hinted, source: "header" };
@@ -310,7 +448,8 @@ export function addTypedCell(state: WizardState): WizardState {
   const cell: Record<string, number> = {};
   for (const name of freeCellFields(draft)) cell[name] = Number(draft.cell[name].trim());
   return { ...state, cellDraft: null, phases: [...state.phases,
-    { kind: "cell", symbol: draft.symbol.trim(), facts: draft.facts, cell }] };
+    { kind: "cell", symbol: draft.symbol.trim(), facts: draft.facts, cell,
+      name: uniqueName(`phase_${state.phases.length + 1}`, phaseNames(state)) }] };
 }
 
 /**
@@ -329,8 +468,8 @@ export function modeFor(state: WizardState): string {
 
 function phaseArgument(phase: NewPhase): Record<string, unknown> {
   return phase.kind === "cell"
-    ? { space_group: phase.symbol, cell: phase.cell }
-    : { upload: phase.preview?.upload, aniso: phase.aniso };
+    ? { space_group: phase.symbol, cell: phase.cell, name: phase.name.trim() }
+    : { upload: phase.preview?.upload, aniso: phase.aniso, phase_name: phase.name.trim() };
 }
 
 /**
@@ -373,8 +512,10 @@ export function blocked(state: WizardState): string {
   if (!state.pattern) return "Choose a pattern file.";
   if (scanRequired(state.pattern)) return "Choose which scan to read.";
   if (state.cellDraft) return "Add the typed cell, or cancel it.";
+  const naming = nameProblems(state).find(Boolean);
+  if (naming) return naming;
   if (!state.instrument) {
-    for (const field of PRESET_FIELDS[state.preset] ?? []) {
+    for (const field of presetFields(state)) {
       const text = (state.values[field.name] ?? "").trim();
       if (field.kind === "number" && !text) {
         return `${SHORT_TITLES[state.preset]} needs a ${field.label}.`;
@@ -383,6 +524,9 @@ export function blocked(state: WizardState): string {
         return `${field.label} is not a number.`;
       }
     }
+  }
+  if (needsRadius(state) && !(Number(state.fileRadius.trim()) > 0)) {
+    return "Bragg-Brentano needs a radius.";
   }
   if (!state.name.trim()) return "Name the project.";
   if (/[/\\]/.test(state.name.trim())) return "A project name has no slash in it.";
@@ -399,7 +543,7 @@ export const SHORT_TITLES: Record<string, string> = {
 
 /** An anode name as a line list: `CuKa` is Cu Kα1/Kα2, `CuKa1` is Cu Kα1. */
 export function anodeLabel(name: string): string {
-  const m = /^([A-Z][a-z]?)Ka(1?)$/.exec(name);
+  const m = LINES.exec(name);
   return m ? `${m[1]} Kα1${m[2] ? "" : "/Kα2"}` : name;
 }
 
@@ -408,14 +552,16 @@ export function instrumentSummary(state: WizardState): string {
   if (state.instrument) {
     const s = state.instrument.summary ?? {};
     const lam = (s.wavelengths ?? []).map((w: number) => w.toFixed(5)).join(", ");
-    return `${s.geometry ?? "saved profile"}${lam ? `, λ ${lam} Å` : ""}`;
+    const kind = (statesNoGeometry(state) && state.fileGeometry) || s.geometry;
+    return `${SHORT_TITLES[kind] ?? "Geometry not stated"}${lam ? `, λ ${lam} Å` : ""}`;
   }
   const geometry = SHORT_TITLES[state.preset] ?? state.preset;
-  if (state.preset === "debye_scherrer") {
+  const anode = anodeChoice(state);
+  if (!anode && takesWavelength(state.preset)) {
     const lam = (state.values.wavelength ?? "").trim();
     return `${geometry}, ${lam ? `λ ${lam} Å` : "no wavelength yet"}`;
   }
-  return `${geometry}, ${anodeLabel(state.values.radiation ?? "")}`;
+  return `${geometry}, ${anodeLabel(anode)}`;
 }
 
 /** The tag beside that line, saying where the decision came from. */

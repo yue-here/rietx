@@ -4,7 +4,9 @@ Reference pages list names you look up: the API, the parameters, the plans, the 
 
 Most of them are built from the code that owns their facts, so they match the version this manual was built from.
 
-- [API: everyday calls](api.md), [API: results and series](api-results.md) and [API: indexing and export](api-indexing-export.md) give the everyday calls with their signatures, their Parameters and their fields; [API: techniques](api-techniques.md) and [API: everything else](api-types.md) ([M to Z](api-types-m-z.md)) give every other exported name with its signature or fields.
+- [API: everyday calls](api.md), [API: running a refinement](api-refinement.md), [API: results and series](api-results.md) and [API: indexing and export](api-indexing-export.md) give the everyday calls with their signatures, their Parameters and their fields.
+- [API: series, time of flight and figures](api-techniques.md), [API: other programs' files](api-files.md) and [API: magnetic structures and Fourier maps](api-magnetic.md) give the calls that belong to one technique, in the same form.
+- [API: types of a model](api-types.md), [of a result](api-types-results.md), [derived quantities](api-types-quantities.md), [of a series](api-types-series.md), [of a history and a project](api-types-history.md) and [of an indexing result](api-types-indexing.md) give every other exported name with its fields.
 - [The command line](cli.md) gives each `rietx` subcommand with its options, its output and its routes.
 - [Patterns and structures](data.md) gives the fields of `PatternData`, `Structure`, `Phase`, `Cell`, `Atom` and `Parameter`.
 - [The instrument](instrument.md) gives the fields of `Instrument`: its constructors, the X-ray, neutron and time-of-flight sources, the geometry, the peak width, the background and declared extra peaks.
@@ -28,6 +30,7 @@ Most of them are built from the code that owns their facts, so they match the ve
 - [Magnetic refinement](magnetic.md) gives the satellite test for unexplained intensity, the moment and magnetic space group fields, what the report says about a moment, and `solve_magnetic` with its answer types.
 - [Magnetic peak width](magnetic-width.md) gives `Phase.magnetic_lor_size` and `Phase.magnetic_lor_strain`, the `magnetic_width` preset, and the diagnostics that say whether a width is needed and measured.
 - [Magnetic solution](magnetic-solution.md) lists what `solve_magnetic` returns: the verdict, one trial per class, and one moment row per site.
+- [Modulated phases](modulation.md) gives `Phase.modulation`: a modulation vector whose free components refine with the cell, the satellite orders a Pawley fit carries, and the limits on the vector's esd.
 - [Peak lists for indexing](peaks.md) gives what `pick_peaks` and `fit_peaks` return and refuse, the fields of a `PeakList` and an `ObservedPeak`, the peak flags, and whether a list can be indexed, with its systematic-shift screen.
 - [The indexing search and its result](indexing.md) gives what `index_pattern` takes and refuses, its engines, presets and search settings, and the fields of an `IndexingResult` and each `CellCandidate`, with the confidence gate and its caveats.
 - [Indexing evidence and the route to a phase](indexing-evidence.md) gives the evidence view of an indexing result, the figures drawn from it, and how a candidate cell becomes a phase to refine.
@@ -68,11 +71,18 @@ Most of them are built from the code that owns their facts, so they match the ve
 :hidden:
 
 api
+api-refinement
 api-results
 api-indexing-export
 api-techniques
+api-files
+api-magnetic
 api-types
-api-types-m-z
+api-types-results
+api-types-quantities
+api-types-series
+api-types-history
+api-types-indexing
 cli
 data
 instrument
@@ -96,6 +106,7 @@ le-bail
 magnetic
 magnetic-width
 magnetic-solution
+modulation
 peaks
 indexing
 indexing-evidence

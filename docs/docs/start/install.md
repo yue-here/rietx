@@ -91,7 +91,7 @@ fields that no release has yet; to run what it shows,
 | Python ≥ 3.11 | |
 | `numpy` ≥ 1.26 | the fp64 arrays the core computes in |
 | `scipy` ≥ 1.11 | the bounded linear solves inside the default driver, and the `trf` driver |
-| `pydantic` ≥ 2.6 | the data models: validation, defaults, JSON round-trip |
+| `pydantic` ≥ 2.10.1 | the data models: validation, defaults, JSON round-trip |
 | `gemmi` ≥ 0.6.5 | CIF reading, space groups, symmetry operations |
 | `spglib` ≥ 2.8 | site symmetry, Wyckoff positions, cell reduction |
 | `rietx-kernels` ≥ 1.4, < 2 | the compiled peak kernels, one wheel per platform ({ref}`the-compiled-kernels`) |
@@ -228,7 +228,7 @@ caps.package_version
 `Capabilities.backends` is the field that answers "did the `jax` extra take?".
 Each `BackendCapability` carries `BackendCapability.available` (does it import
 here), `BackendCapability.requires` (the distribution to install) and
-`BackendCapability.experimental`. [API: everything else](../reference/api-types.md) lists the
+`BackendCapability.experimental`. [Calling rietx from a program](../reference/programs.md) lists the
 rest of the object's fields.
 
 `rietx.__version__` is the version of the installed distribution, the same

@@ -2441,6 +2441,63 @@ def test_a_real_multi_scan_file_read_with_no_scan_is_refused():
     assert chosen == [] or all(d.where != ["scan"] for d in chosen)
 
 
+def _two_scans(name: str, tmp_path: Path) -> Path:
+    """A file of more than one scan in the format ``name``."""
+    from tests import writers_xrd
+
+    ramp = [100.0 + i % 7 for i in range(200)]
+    if name == "bruker_raw":
+        return writers_xrd.write_raw4(tmp_path / "two.raw", [
+            dict(start=10.0, step=0.02, intensity=ramp),
+            dict(start=40.0, step=0.02, intensity=ramp)])
+    if name == "hdf5":
+        pytest.importorskip("h5py")
+        from tests.writers_hdf5 import reel, write_nexus
+
+        return write_nexus(tmp_path / "two.nxs", *reel(n_scans=2))
+    if name == "gsas2_gpx":
+        return DATA / "gsas2_pbso4.gpx"
+    if name == "rasx":
+        return write_rasx(tmp_path / "two.rasx", [
+            dict(rows=[(lo, 5.0), (lo + 0.02, 6.0)]) for lo in (10.0, 20.0)])
+    if name == "brml":
+        return write_brml(tmp_path / "two.brml", [
+            dict(rows=[(1, 1, lo + 0.01 * i, 5.0, 100 + i) for i in range(4)])
+            for lo in (10.0, 30.0)])
+    if name == "ras":
+        return DATA / "rigaku_multiscan.ras"
+    if name == "uxd":
+        return write_uxd(tmp_path / "two.uxd", [
+            dict(drive="COUPLED", marker="_2THETACOUNTS", steptime=2.0,
+                 rows=[(lo + 0.1 * i, 40 + i) for i in range(4)]) for lo in (10.0, 20.0)])
+    if name == "xrdml":
+        return DATA / "panalytical_mesh.xrdml"
+    if name == "zip_collection":
+        from tests.test_reader_zip import write_zip_collection
+
+        return write_zip_collection(tmp_path / "two.zip", [
+            (f"{lo}.xy", "".join(f"{lo + 0.1 * i:.1f} {40 + i}\n" for i in range(40)))
+            for lo in (10, 30)])
+    raise AssertionError(f"{name} takes scan= and has no file of several scans here")
+
+
+@pytest.mark.parametrize(
+    "name", [f.name for f in PATTERN_FORMATS if "scan" in f.options])
+def test_no_reader_picks_a_scan_and_the_help_says_so(name, tmp_path):
+    """The help is one entry for every format, so each is asked (WP-2026): it
+    gave a default of 0 after every reader had begun to refuse."""
+    from rietx.help import READER_OPTION_HELP
+
+    path = _two_scans(name, tmp_path)
+    assert identify_format(path).name == name
+    with pytest.raises(ScanNotChosen):
+        rx.read_pattern(path)
+    assert rx.read_pattern(path, scan=0).x().size
+    entry = READER_OPTION_HELP["scan"]
+    assert entry.default is None
+    assert "refused until you name one" in entry.description
+
+
 def test_what_every_scan_shares_is_said_once():
     """A reel of 101 scans differing only in ω: the range, step and point count
     tell none of them apart, so they are said once and each line carries what
@@ -5165,7 +5222,7 @@ def test_a_weight_column_with_no_positive_weight_is_not_read(tmp_path):
 
 
 def test_a_negative_weight_falls_back_to_poisson_and_says_so(tmp_path):
-    """T10b: a negative weight has no σ; the column is not read, and the
+    """T10b: a negative weight has no σ; none is read from the column, and the
     diagnostic counts the negative entries."""
     w = list(_W)
     w[1], w[4] = -w[1], -w[4]
@@ -5291,6 +5348,50 @@ def test_a_range_left_out_is_read_where_the_su_gives_sigma(tmp_path):
     back = rx.read_pattern(_write_pdcif(tmp_path / "back.cif",
                                         {k: v[::-1] for k, v in columns.items()}))
     assert back.sigma == su and back.excluded_regions == pat.excluded_regions
+
+
+_LEFT_OUT_CALC = [".", 405.0, 890.0, ".", 415.0, "."]
+
+
+@pytest.mark.parametrize("su", [False, True])
+def test_a_zero_weight_excludes_its_point_beside_a_missing_one(tmp_path, su):
+    """WP-2006: GSAS writes 0 below its range and inside an excluded region and
+    ``.`` above, in one column.  The ``.`` cost the column its σ, and with it the
+    zeros; an su on the intensities did the same."""
+    columns = {"_pd_proc_ls_weight": ["0.0", *_W[1:3], "0.0", _W[4], "."],
+               "_pd_calc_intensity_total": _LEFT_OUT_CALC}
+    if su:
+        columns["_pd_meas_intensity_total"] = [f"{v:.0f}({20 + k})" for k, v in enumerate(_Y)]
+    found: list = []
+    pat = rx.read_pattern(_left_out_pdcif(tmp_path / "z.cif", **columns), diagnostics=found)
+    assert pat.in_range_mask().tolist() == [False, True, True, False, True, False]
+    assert pat.sigma == ([20.0, 21.0, 22.0, 23.0, 24.0, 25.0] if su else None)
+    assert [d.code for d in found] == [
+        *([] if su else ["PATTERN_WEIGHT_UNUSABLE"]), *["PATTERN_ZERO_WEIGHT_EXCLUDED"] * 2]
+    zeros = found[-2]
+    assert zeros.value == 2.0 and zeros.where == ["_pd_proc_ls_weight"]
+    assert "2 of 6 points (33 %), at 2θ 10-10° and 10.03-10.03°, carry" in zeros.message
+    assert "every other point keeps" not in zeros.message   # σ is not 1/√w here
+
+
+def test_a_zero_weight_needs_no_empty_calculated_intensity(tmp_path):
+    """The dictionary gives the zero its meaning alone, as a clean column's has
+    always been read."""
+    pat = rx.read_pattern(_left_out_pdcif(
+        tmp_path / "c.cif", _pd_proc_ls_weight=["0.0", *_W[1:3], "0.0", _W[4], "."],
+        _pd_calc_intensity_total=[150.0, 405.0, 890.0, 1190.0, 415.0, "."]), diagnostics=[])
+    assert pat.in_range_mask().tolist() == [False, True, True, False, True, False]
+
+
+@pytest.mark.parametrize("weights", [
+    ["0.0", "0.0", "0.0", "0.0", "0.0", "."],       # no positive weight: not a weight column
+    ["0.0", *_W[1:4], "-1.0", "."],                 # nor is one with a negative value
+])
+def test_the_zeros_of_a_column_that_holds_no_weights_exclude_nothing(tmp_path, weights):
+    pat = rx.read_pattern(_left_out_pdcif(
+        tmp_path / "n.cif", _pd_proc_ls_weight=weights,
+        _pd_calc_intensity_total=_LEFT_OUT_CALC), diagnostics=[])
+    assert pat.in_range_mask().tolist() == [True] * 5 + [False]
 
 
 def test_a_series_member_keeps_the_range_its_authors_left_out(tmp_path):

@@ -45,23 +45,38 @@ from .common import Base
 class TieSpec(Base):
     """The JSON form of ``params.vector.AffineTie``, value = Σ c·src + k.
 
-    :attr:`user` separates the two populations that share this shape.  A
-    **symmetry** tie is derived: ``ParameterTable`` rebuilds it from the space
-    group and the Wyckoff position every time it is constructed, and nothing a
-    caller does can remove it.  A **user** tie (WP-1070) is declared through
-    ``Refinement.tie``/``tie_equal``, lives in the history, and can be taken
-    back with ``untie``.  Both hold a row the same way, so ``held_because``
+    :attr:`user` separates the two populations that share this shape.
+    ``ParameterTable`` rebuilds a **symmetry** tie from the space
+    group and the Wyckoff position every time it is constructed.  A **user**
+    tie (WP-1070) is declared through
+    ``Refinement.tie``/``tie_equal`` and lives in the history.  Both hold a
+    row the same way, so ``held_because``
     reads the same for either; the flag is what lets a client tell a row it may
     release from one it may not, without having to try.
 
-    :attr:`expression` is the third form (WP-2118): a user tie declared as a
-    formula, ``Refinement.tie(path, expression="B0 * debye(thD / 300)")``.
+    :attr:`expression` is the third form (WP-2118), a user tie declared through
+    ``Refinement.tie(path, expression=...)``.
     Its text is the whole tie, so :attr:`terms` stays empty and :attr:`const`
-    at zero, and the names it reads are named variables (``vars.<name>``).
-    ``None`` on every linear tie, symmetry or user, and on every tie stored
+    at zero.  The names it reads are ``vars.<name>``.
+    ``None`` too on every tie stored
     before schema 0.61.  One writer, ``Refinement.tie``; a formula always runs
     as a formula, even when it is linear, so a linear tie is never stored as
     text (the maintainer's ruling of 2026-11-07).
+
+    Attributes
+    ----------
+    terms
+        The parameters it follows, each a dot-path with the factor that multiplies
+        it. Empty for a formula.
+    const
+        What is added to the sum of the terms, in the tied parameter's own unit.
+    user
+        ``True`` where ``untie`` can remove the tie: a caller declared it, or a stage
+        with ``tie_axial_ratios`` tied the two axial-divergence ratios. ``False``
+        where it follows from the model, as from the space group.
+    expression
+        The formula of a tie declared as one, such as ``"B0 * debye(thD / 300)"``.
+        Its names are named variables. ``None`` on every other tie.
     """
 
     terms: list[tuple[str, float]] = Field(default_factory=list)
@@ -131,6 +146,54 @@ class TieSpec(Base):
 class ParameterRow(Base):
     """One row of the parameter table, mirroring ``params.vector.Entry``.
 
+    Attributes
+    ----------
+    path
+        The parameter's name, such as ``phases.0.cell.a``. Every method that takes a
+        path takes this one.
+    value
+        The value now, in the parameter's own unit.
+    vary
+        Your setting: ``True`` refines it in every fit, ``False`` fixes it, and
+        ``None`` leaves it to the plan.
+    lo, hi
+        The lowest and highest value a fit may give it. Infinite where there is no
+        limit.
+    tie
+        What the value follows, from the symmetry or from a tie you declared.
+        ``None`` for a value of its own.
+    locked
+        ``True`` where the structure fixes the value, such as a 90° angle. No call
+        can free it.
+    held
+        ``True`` where ``vary=False`` fixes the value, or where it holds a polar
+        structure's origin.
+    free
+        ``True`` where the parameter would refine if a fit ran now. A plan's stages
+        change it.
+    esd
+        The esd from the last fit. ``None`` where that fit measured none, and before
+        any fit.
+    mode_fixed
+        ``True`` where a Le Bail or Pawley fit fixes the row, as it does an atom or
+        a scale.
+    needs_held_cell
+        ``True`` for a wavelength that cannot refine while the cell is free, because
+        the pattern measures only their ratio. Hold the cell first.
+    body
+        The rigid body whose motion sets this row. ``None`` where no body does.
+    origin_axis
+        The polar direction along which this row fixes the origin, as three whole
+        numbers. ``None`` on every other row.
+    carried_by
+        On the cell of a phase with a ``parent_cell``, the paths to refine instead
+        of this row. ``()`` means nothing moves it, and ``None`` is any other row.
+    help_key
+        The name of the parameter's family in :mod:`rietx.help`, which describes it.
+        ``None`` where there is no entry.
+
+    Notes
+    -----
     ``.value``/``.esd`` are the numbers; the whole table, held rows included,
     comes from ``Refinement.parameters()``, never from re-deriving one here.
 

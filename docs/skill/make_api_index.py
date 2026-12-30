@@ -486,11 +486,11 @@ TECHNIQUES: dict[str, tuple[str, str, tuple[tuple[str, str, tuple[str, ...]], ..
                 "constant-wavelength files in GSAS-II's own tutorial corpus trip "
                 "(Measured: WP-1118). A TOPAS `.inp` stating its profile as "
                 "`TCHZ_Peak_Type(…)` reads with `topas.to_instrument(model, "
-                "instrument)` on `rx.read_topas_inp`'s model, the radius `Rs` "
-                "included, so do not translate the letters by hand: the six values "
+                "instrument)` on `rx.read_topas_inp`'s model, the radius `Rs`, the "
+                "`la`/`lo` lines and `LP_Factor` included, so do not translate the letters by hand: the six values "
                 "map by position, the fourth (Z/cos²θ) folds into U and W, and the "
                 "TOPAS formula's X and Y are this package's Y and X "
-                "(Measured: WP-1455, the six values against TOPAS 6's own output; Hypothesis: the radius is the `Rs` keyword, read from the manual, with no run that has `Rs` differ from `Rp`). "
+                "(Measured: WP-1455, the six values against TOPAS 6's own output; WP-2326, the radius against its peak shifts, the second value of `Radius(rp, rs)`). "
                 "A FullProf `.pcr` with `Npr` 7 reads the same way through "
                 "`fullprof.to_instrument`, its X and Y already swapped; the "
                 "widths are instrument plus sample, so a size refined from there "
@@ -557,7 +557,7 @@ TECHNIQUES: dict[str, tuple[str, str, tuple[tuple[str, str, tuple[str, ...]], ..
                 "`Uiso`). GSAS-II has no project file to write, so it takes the pair it "
                 "imports: `rx.write_gsas2_phase_cif` for the phases and "
                 "`rx.write_gsas2_instprm` for the machine. That CIF states the setting "
-                "three ways, because GSAS-II reads a bare `F d -3 m` as origin choice 2 "
+                "in its operations, because GSAS-II reads a bare `F d -3 m` as origin choice 2 "
                 "where gemmi reads choice 1 (Measured: WP-1118).",
                 ("rx.read_project_model", "rx.identify_project_format",
                  "rx.read_topas_inp", "rx.write_topas_inp",

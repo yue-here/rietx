@@ -218,6 +218,12 @@ PROVISIONAL_MODULES: dict[str, str] = {
         "candidate, its figures of merit, the caveats and the evidence "
         "projection are the shape of a search that is still changing."
     ),
+    "rietx.schemas.modulation": (
+        "the stored form of a modulation vector (Modulation, "
+        "ModulationVector) covers a profile-only fit; what is modulated is "
+        "not stored yet (yue-here/rietx#678), and adding it may change the "
+        "shape."
+    ),
     "rietx.strategy.magnetic": (
         "magnetic structure determination (solve_magnetic and the "
         "MagneticSolution it returns): the chain is settled and the ranking "

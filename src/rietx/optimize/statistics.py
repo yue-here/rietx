@@ -32,6 +32,7 @@ import numpy as np
 
 from ..backend.linalg64 import require_fp64, to_host_fp64
 from ..crystallography.lattice import d_spacings
+from ..crystallography.symmetry import _order_by_d
 from ..schemas.results import DataSupport, DataSupportShell, Statistics
 from . import lapack
 
@@ -213,7 +214,62 @@ class EquilibratedEigen:
     source: object               # the ``jac`` handed to equilibrated_eigen
 
 
-def equilibrated_eigen(jac: np.ndarray) -> EquilibratedEigen | None:
+def _flat_in_equilibrated(flat: np.ndarray, to_eq: np.ndarray) -> np.ndarray:
+    """An orthonormal basis, in ``E``'s coordinates, of the directions whose
+    θ components are ``flat``'s columns.
+
+    θ = ``to_eq``·θ_eq, so a direction n of θ is n/``to_eq`` there.  A dead
+    column's ``to_eq`` is 0 and its component is dropped: it moves nothing,
+    so what is left of the direction is still flat.  A combination left with
+    no live column is dropped with it, at numpy's rank tolerance.
+    """
+    live = to_eq > 0.0
+    z = np.zeros_like(flat, dtype=np.float64)
+    z[live] = flat[live] / to_eq[live, None]
+    norms = np.linalg.norm(z, axis=0)
+    z = z[:, norms > 0.0] / norms[norms > 0.0]
+    if not z.shape[1]:
+        return z
+    on = np.flatnonzero(z.any(axis=1))
+    u, sv, _ = lapack.svd(z[on], full_matrices=False)
+    keep = sv > sv[0] * max(u.shape) * np.finfo(np.float64).eps
+    out = np.zeros((len(flat), int(keep.sum())), dtype=np.float64)
+    out[on] = u[:, keep]
+    return out
+
+
+def _complement(q: np.ndarray) -> np.ndarray:
+    """An orthonormal basis of what is orthogonal to ``q``'s orthonormal columns."""
+    return np.linalg.qr(q, mode="complete")[0][:, q.shape[1]:]
+
+
+def _eigh_beside(e: np.ndarray, q: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """``eigh(e)`` with ``q``'s orthonormal columns as exact null eigenvectors.
+
+    ``e`` is solved on the complement of ``q`` alone, and ``q`` returns at an
+    eigenvalue of exactly 0.  Projecting ``e`` and solving it whole would leave
+    the null eigenvalue at rounding, on either side of :data:`PINV_RCOND`'s cut.
+    """
+    on = np.flatnonzero(q.any(axis=1))
+    off = np.setdiff1d(np.arange(len(e)), on)
+    v = _complement(q[on])
+    m = v.shape[1]
+    cross = v.T @ e[np.ix_(on, off)]
+    small = np.empty((m + len(off), m + len(off)), dtype=np.float64)
+    small[:m, :m] = v.T @ e[np.ix_(on, on)] @ v
+    small[:m, m:], small[m:, :m] = cross, cross.T
+    small[m:, m:] = e[np.ix_(off, off)]
+    lam, u = lapack.eigh(0.5 * (small + small.T))
+    vec = np.zeros((len(e), len(e)), dtype=np.float64)
+    k = q.shape[1]
+    vec[:, :k] = q
+    vec[on, k:] = v @ u[:m]
+    vec[off, k:] = u[m:]
+    return np.concatenate([np.zeros(k), lam]), vec
+
+
+def equilibrated_eigen(jac: np.ndarray, flat: np.ndarray | None = None
+                       ) -> EquilibratedEigen | None:
     """``E``'s eigendecomposition, or ``None`` where a reader takes its own
     path: a joint fit's :class:`~.blocked.BlockJacobian` (its Schur
     complement, WP-1325) and a Jacobian with no column.
@@ -222,11 +278,18 @@ def equilibrated_eigen(jac: np.ndarray) -> EquilibratedEigen | None:
     :func:`discarded_directions` as ``eigen=``.  Raises
     ``np.linalg.LinAlgError`` where both LAPACK drivers fail
     (:mod:`.lapack`), as either reader would have.
+
+    ``flat`` holds, as columns, directions of θ the model is known not to move
+    along (``refine.width_flat_basis``).  They are taken out before the
+    eigensolve and return at an eigenvalue of 0.  :func:`discarded_directions`
+    alone asks for that; its docstring says why the inversion does not.
     """
     if _is_blocked(jac) or np.shape(jac)[1] == 0:
         return None
     e, inv_d, s, live = _equilibrated_normal(jac)
-    lam, vec = lapack.eigh(e)
+    q = (None if flat is None else
+         _flat_in_equilibrated(flat, inv_d if s is None else inv_d * s))
+    lam, vec = lapack.eigh(e) if q is None or not q.shape[1] else _eigh_beside(e, q)
     return EquilibratedEigen(lam, vec, inv_d, s, live, e.shape[0], jac)
 
 
@@ -329,6 +392,7 @@ def _psd_pinv_of(lam: np.ndarray, u: np.ndarray, rcond: float) -> np.ndarray:
 
 def discarded_directions(jac: np.ndarray, *, basis: bool = False,
                          eigen: EquilibratedEigen | None = None,
+                         flat: np.ndarray | None = None,
                          ) -> tuple[int, np.ndarray] | tuple[int, np.ndarray, np.ndarray]:
     """How many directions of the equilibrated normal matrix ``_psd_pinv`` discards
     beyond dead columns, and which columns they *touch* (WP-1535).
@@ -370,11 +434,25 @@ def discarded_directions(jac: np.ndarray, *, basis: bool = False,
     ``eigen`` is :func:`equilibrated_eigen` of this ``jac``, shared with
     :func:`normal_factors` so one covariance solve eigensolves its matrix
     once (WP-2315); the answer is the one this function's own ``eigh`` gives.
+
+    **``flat`` names directions known without the Jacobian** (#2715), as
+    columns over θ (``refine.width_flat_basis``).  They count as discarded
+    whatever eigenvalue the difference error of their columns left them: on
+    cpd-1a one read 1.2e-14 of the largest at one difference step, over the
+    cut, and under it at another.  The rest of the matrix is judged with them
+    taken out, so ``eigen`` is then not read.  The inversion keeps such a
+    direction where its eigenvalue is over the cut.  Taken out there too, it
+    would move the esds of parameters it does not reach by what the columns'
+    error leaks into them, and not always towards the truth: on cpd-1e V's
+    column is 26 % wrong where a width stands on its floor, and its esd fell
+    from 0.0032 deg², an accurate Jacobian's, to 0.0017.
     """
     if _is_blocked(jac):
         from .blocked import discarded_directions as blocked_discarded
 
-        return blocked_discarded(jac, basis=basis)
+        return blocked_discarded(jac, basis=basis, flat=flat)
+    if flat is not None:
+        eigen = equilibrated_eigen(jac, flat)
     n_cols = np.shape(jac)[1]
     none = ((0, np.zeros(0, dtype=np.intp), np.zeros((n_cols, 0)))
             if basis else (0, np.zeros(0, dtype=np.intp)))
@@ -517,7 +595,8 @@ def error_columns(live: np.ndarray, col_maps=None) -> int:
         (int(own[cm].sum()) for cm in maps), default=0)
 
 
-def resolved_correlation(corr: np.ndarray, jac: np.ndarray, col_maps=None
+def resolved_correlation(corr: np.ndarray, jac: np.ndarray, col_maps=None, *,
+                         n_exact: int = 0, eigen: EquilibratedEigen | None = None
                          ) -> tuple[np.ndarray, np.ndarray]:
     """The correlation matrix with every direction the Jacobian cannot resolve
     projected out, and the columns those directions dominate (WP-2050).
@@ -572,6 +651,19 @@ def resolved_correlation(corr: np.ndarray, jac: np.ndarray, col_maps=None
     joint fit's correlation matrix is resolved whichever layout its solve
     took (WP-1990).
 
+    **A Pawley fit's intensities** are the last ``n_exact`` columns of ``jac``,
+    and ``corr`` covers the others.  The directions are the whole matrix's, so a
+    parameter the intensities can imitate reads as unresolved, and the answer is
+    for the parameters alone.  The model is linear in an intensity and its
+    column is written exactly (``least_squares._pawley_intensity_columns``), so
+    it adds no difference error, and *n* counts the parameters only: with an
+    error matrix that is zero on the exact columns, the Frobenius bound is
+    ``√n·FD_STEP`` over the rest.  Under Pawley the exact triple of brucite,
+    corundum and fluorite reads 0.09-0.40 times that cut, and the next direction
+    of any comparison standard over 8e5 times.  ``eigen`` is
+    :func:`equilibrated_eigen` of ``jac``, which the covariance solve already
+    has, so a dense Pawley fit pays no second eigensolve of that size.
+
     **Limits, measured or by construction.**  The error premise holds for the
     width columns it was measured on; ``FD_STEP``'s audit row records other
     columns up to 2.5e-4 from a Richardson oracle, and a direction set by such
@@ -582,6 +674,10 @@ def resolved_correlation(corr: np.ndarray, jac: np.ndarray, col_maps=None
     three Biso shared, keeps the cut at 2.2e-11 against that direction's
     7.1e-10.  On brucite's seventh stage the triple
     reached 2.3× the cut under one nudge, so that stage reads it as resolved.
+    Zincite's triple reads 115× at the closing stage and 402× under Pawley
+    (Windows x86-64): W's difference step is ``FD_STEP·W``, and a reflection whose
+    Gaussian variance is 1/270 of W is curved over it, so W's column is off by
+    7e-5 (WP-1990 has the scan).
     Two unresolved directions leave a ρ between members of different ones set
     by two rounding eigenvalues.
 
@@ -596,6 +692,10 @@ def resolved_correlation(corr: np.ndarray, jac: np.ndarray, col_maps=None
     corr = np.asarray(corr, dtype=float)
     n = corr.shape[0]
     unresolved = np.zeros(n, dtype=bool)
+    if n_exact:
+        if np.shape(jac)[1] != n + n_exact:
+            return corr, unresolved
+        return resolved_table(corr, jac, col_maps, eigen)[:2]
     if _is_blocked(jac):
         if jac.n_cols != n:
             return corr, unresolved
@@ -628,9 +728,74 @@ def resolved_correlation(corr: np.ndarray, jac: np.ndarray, col_maps=None
         return corr, unresolved
     kept_var = (vec[:, ~gone] ** 2 / np.abs(lam[~gone])).sum(axis=1)
     lost_var = (vec[:, gone] ** 2).sum(axis=1) / cut
-    member = lost_var >= kept_var
-    unresolved[live[member]] = True
     k = (vec[:, ~gone] / np.abs(lam[~gone])) @ vec[:, ~gone].T
+    return _resolved_pairs(corr, live, k, lost_var >= kept_var)
+
+
+def resolved_table(corr: np.ndarray, jac, col_maps=None, eigen=None
+                   ) -> tuple[np.ndarray, np.ndarray, np.ndarray | None]:
+    """:func:`resolved_correlation` of a Pawley solve, with the esds its ``rho`` goes with.
+
+    The third element is each parameter's esd with the unresolved directions
+    taken out, up to one factor common to them all, ``nan`` on a parameter those
+    directions dominate, and ``None`` where every direction is resolved.  The
+    solver's own esd does not go with a resolved ρ: it holds a loading on each
+    unresolved direction over an eigenvalue that rounding sets.
+    """
+    n = corr.shape[0]
+    got = _resolved_table_inverse(jac, n, col_maps, eigen)
+    if got is None:
+        return corr, np.zeros(n, dtype=bool), None
+    live, k, lost, cut = got
+    rho, unresolved = _resolved_pairs(corr, live, k, lost / cut >= np.diag(k))
+    esd = np.full(n, np.nan)
+    esd[live] = np.sqrt(np.diag(k)) / column_norms(jac)[:n][live]
+    esd[unresolved] = np.nan
+    return rho, unresolved, esd
+
+
+def _resolved_table_inverse(jac, n: int, col_maps, eigen
+                            ) -> tuple[np.ndarray, np.ndarray, np.ndarray, float] | None:
+    """``(live, K, lost, cut)`` over a Pawley solve's ``n`` parameters, or
+    ``None`` where fewer than two are live or no direction is unresolved
+    (:func:`resolved_correlation`)."""
+    from .least_squares import FD_STEP
+
+    if _is_blocked(jac):
+        from .blocked import resolved_inverse
+
+        maps = [cm[cm < n] for cm in jac.col_maps]
+        live = column_norms(jac)[:n] > 0.0
+    else:
+        if eigen is None:
+            eigen = equilibrated_eigen(jac)
+        else:
+            _check_eigen(eigen, jac)
+        maps, live = col_maps, eigen.live[:n]
+    if live.sum() < 2:
+        return None
+    cut = error_columns(live, maps) * (FD_COLUMN_ERROR * FD_STEP) ** 2
+    if _is_blocked(jac):
+        got = resolved_inverse(jac, n, cut)
+        return None if got is None else (*got, cut)
+    rows = np.flatnonzero(live)
+    gone = np.abs(eigen.lam) <= cut
+    vec = eigen.vec[rows]
+    # a dead column is an eigenvector of its own at zero, with no loading on a
+    # live row
+    lost = (vec[:, gone] ** 2).sum(axis=1)
+    if not lost.any():
+        return None
+    k = (vec[:, ~gone] / np.abs(eigen.lam[~gone])) @ vec[:, ~gone].T
+    return rows, k, lost, cut
+
+
+def _resolved_pairs(corr: np.ndarray, live: np.ndarray, k: np.ndarray,
+                    member: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """:func:`resolved_correlation`'s answer from the kept inverse ``k`` over the
+    ``live`` columns and which of them the removed directions dominate."""
+    unresolved = np.zeros(corr.shape[0], dtype=bool)
+    unresolved[live[member]] = True
     sd = np.sqrt(np.diag(k))
     rho = np.array(corr, copy=True)
     res = live[~member]
@@ -642,23 +807,27 @@ def resolved_correlation(corr: np.ndarray, jac: np.ndarray, col_maps=None
     return rho, unresolved
 
 
-def blank_unmeasured_pairs(corr: np.ndarray, stderr) -> np.ndarray:
-    """``corr`` with ``nan`` for every pair holding a column that moved nothing.
+def blank_unmeasured_pairs(corr: np.ndarray, stderr, withheld=()) -> np.ndarray:
+    """``corr`` with ``nan`` for every pair holding a column that moved nothing,
+    or one of the columns ``withheld`` indexes.
 
     The covariance gives a zero column an infinite variance, so its ρ against
     every other column is exactly 0 (``_without_columns``) and reads as
     "measured, and independent".  Such a column is the one whose esd is not
     finite and whose off-diagonal row is all zero.  A column a discarded
-    direction touches has no finite esd either (WP-2219), but keeps the ρ that
-    names its partners.  The diagonal stays.
+    direction touches has no finite esd either (WP-2219); its pairs are
+    ``staged.quoted_correlation``'s.  A ``withheld`` column measured something, and its esd is
+    absent because that number describes another point or a floor.  Its ρ rests
+    on the same number.  The diagonal stays.
     """
     corr = np.asarray(corr, dtype=float)
-    if stderr is None or np.shape(stderr) != corr.shape[:1]:
-        return corr
-    off = corr != 0.0
-    np.fill_diagonal(off, False)
-    dead = np.flatnonzero(~np.isfinite(np.asarray(stderr, dtype=float))
-                          & ~off.any(axis=1))
+    blank = np.zeros(corr.shape[0], dtype=bool)
+    blank[list(withheld)] = True
+    if stderr is not None and np.shape(stderr) == corr.shape[:1]:
+        off = corr != 0.0
+        np.fill_diagonal(off, False)
+        blank |= ~np.isfinite(np.asarray(stderr, dtype=float)) & ~off.any(axis=1)
+    dead = np.flatnonzero(blank)
     if not len(dead):
         return corr
     out = corr.copy()
@@ -1250,6 +1419,26 @@ def block_projection_r2(jac: np.ndarray, block: list[int],
     return out
 
 
+def _absorbed2(n_rows: int, q: np.ndarray | None, n_exact: int = 0) -> float:
+    """What of ‖j‖² may be left outside span(F) and still be no column.
+
+    A column's own error is :data:`FD_COLUMN_ERROR` × ``FD_STEP`` of it, and
+    the errors of the free columns (``q``'s) and its own can add up, so the cut
+    is √n of them, as :func:`resolved_correlation`'s is.  ``n_exact`` of the
+    free columns carry no such error (a Pawley block's intensities, WP-1990)
+    and are not counted.  Each column is asked alone, a group's members too, so
+    a tie's gain cannot lose a member that scores by itself.  Projection
+    rounding, √m·ε, is the floor under the cut, and until WP-2018 it was the
+    whole of it: a width column 1e-6 of which stood outside the span scored a
+    gain of 0 to 6 by the last digit of a start value.
+    """
+    from .least_squares import FD_STEP
+
+    n = 1 + max((0 if q is None else q.shape[1]) - n_exact, 0)
+    return max(n_rows * np.finfo(np.float64).eps ** 2,
+               n * (FD_COLUMN_ERROR * FD_STEP) ** 2)
+
+
 def _column_products(col: np.ndarray, q: np.ndarray | None, r: np.ndarray,
                      noise2: float) -> tuple[float, float] | None:
     """``(j̃ᵀr̃, j̃ᵀj̃)`` for one column with span(F) projected out.
@@ -1258,7 +1447,7 @@ def _column_products(col: np.ndarray, q: np.ndarray | None, r: np.ndarray,
     :func:`one_parameter_shifts` so the gain and the shift cannot disagree
     about the projection.  ``r`` arrives already projected.  ``None`` for a
     column with no gradient; ``(0.0, 0.0)`` for one span(F) absorbs to within
-    projection rounding (that function's docstring has the floor).
+    the column's own accuracy (:func:`_absorbed2`).
     """
     # scale-free, and a column of 1e-170 squares to zero
     j = _column_in_range(col)
@@ -1273,7 +1462,7 @@ def _column_products(col: np.ndarray, q: np.ndarray | None, r: np.ndarray,
 
 
 def one_parameter_shifts(jac: np.ndarray, resid: np.ndarray, block: list[int],
-                         targets: list[tuple[int, str]],
+                         targets: list[tuple[int, str]], *, n_exact: int = 0,
                          ) -> dict[str, float | None]:
     """Each held target's shift over its esd, were it freed alone, keyed.
 
@@ -1297,7 +1486,8 @@ def one_parameter_shifts(jac: np.ndarray, resid: np.ndarray, block: list[int],
     number just where it grows.
 
     ``None`` where it cannot be measured: a column with no gradient, or one
-    span(F) absorbs, since a freed fit would have no esd for either.
+    of which only its own error is left outside span(F) (:func:`_absorbed2`,
+    which reads ``n_exact``).
     """
     from .lm import _SHIFT_CHI2_CAP
 
@@ -1307,7 +1497,7 @@ def one_parameter_shifts(jac: np.ndarray, resid: np.ndarray, block: list[int],
     q = _span_basis(jac, block) if block else None
     if q is not None:
         r = _off_span(q, r)
-    noise2 = len(jac) * np.finfo(np.float64).eps ** 2
+    noise2 = _absorbed2(len(jac), q, n_exact)
     out: dict[str, float | None] = {}
     for col, key in targets:
         pair = _column_products(jac[:, col], q, r, noise2)
@@ -1325,7 +1515,7 @@ def _group_columns(jac: np.ndarray, cols: list[int], q: np.ndarray | None,
 
     ``b`` holds the unit-norm projected columns, ``kept`` the position in
     ``cols`` of each, and ``unit`` how far one unit of ``b``'s coordinate moves
-    the parameter.  A member span(F) absorbs to within projection rounding, or
+    the parameter.  A member span(F) absorbs (:func:`_absorbed2`), or
     with no gradient, has no column in ``b``.  Unit norm, because least squares
     cuts its rank relative to the largest column: two members 1e13 apart in
     their units were read as one, and the pair's gain came out below a
@@ -1349,7 +1539,8 @@ def _group_columns(jac: np.ndarray, cols: list[int], q: np.ndarray | None,
 
 def one_parameter_gains(jac: np.ndarray, resid: np.ndarray, block: list[int],
                         targets: list[tuple[int | list[int], str]], *,
-                        basis: np.ndarray | None = None) -> dict[str, float]:
+                        basis: np.ndarray | None = None,
+                        n_exact: int = 0) -> dict[str, float]:
     """Predicted Δχ² from freeing each target at the current point, keyed.
 
     The Rao score test (Rao, 1948, Proc. Camb. Phil. Soc. 44, 50) applied to
@@ -1383,21 +1574,22 @@ def one_parameter_gains(jac: np.ndarray, resid: np.ndarray, block: list[int],
     empty means nothing is projected out.  ``basis`` is the block's
     :func:`_span_basis` where the caller already has it: the QR is the dear
     part of a call, and ``strategy.suggest`` makes one call per tie (WP-2115).
+    ``n_exact`` is how many of the block's columns are exact (:func:`_absorbed2`).
     A zero-norm single column is
     skipped rather than scored (no leverage at this state, same convention as
     :func:`block_projection_r2`).  A column absorbed by span(F) *to within
-    projection rounding* (‖j̃‖ ≤ √m·ε·‖j‖) scores exactly 0.0: past that
+    its own accuracy* (:func:`_absorbed2`) scores exactly 0.0: past that
     floor j̃ is noise, and (j̃ᵀr̃)²/(j̃ᵀj̃) on noise returns a number of order
     ‖r̃‖² that looks like a measured gain (measured: 0.19 on a σ ≈ 1 synthetic
-    residual, against a true 0).  The floor is fp diagnosis, not policy — the
-    caller's absorption gate handles merely ill-separated columns.
+    residual, against a true 0).  The floor is the Jacobian's accuracy, not
+    policy — the caller's absorption gate handles merely ill-separated columns.
     """
     jac = np.asarray(jac)
     r = np.asarray(resid, dtype=np.float64)
     q = basis if basis is not None else _span_basis(jac, block) if block else None
     if q is not None:
         r = _off_span(q, r)
-    noise2 = len(jac) * np.finfo(np.float64).eps ** 2
+    noise2 = _absorbed2(len(jac), q, n_exact)
 
     out: dict[str, float] = {}
     for cols, key in targets:
@@ -1901,7 +2093,7 @@ def _reflection_peaks(model: "CompiledModel", values: dict[str, float]):
         # time-of-flight model has no ``_phase_cell`` (axis-blind, above)
         cell = tuple(values[f"phases.{ip}.cell.{k}"]
                      for k in ("a", "b", "c", "alpha", "beta", "gamma"))
-        d = np.asarray(d_spacings(model.phases[ip].reflections.index, *cell),
+        d = np.asarray(d_spacings(model._row_index(model.phases[ip], values), *cell),
                        dtype=np.float64)
         for k in np.flatnonzero(seen):
             peaks, edges = [], []
@@ -1955,6 +2147,9 @@ def effective_observations(model: "CompiledModel", values: dict[str, float]
       is decided by the last bit unless a tie is named.  Two profiles within
       :data:`_TIE_RTOL` of each other are one height, and the earlier one owns
       it.  In cubic Laue class m-3, (hkl) and (khl) are such a pair.
+      An intensity below machine epsilon of the strongest is raised to that
+      floor, since an empty line computes to exactly 0 or to a rounding above
+      it (WP-2018).
     * **The integral runs over the fitted channels**, so an excluded region
       removes area from I_k the way it removes a reflection from the count, and
       the shape function is the **symmetric** profile
@@ -2042,8 +2237,8 @@ def _effective_shells(d: np.ndarray, fraction: np.ndarray, *,
                      ) -> list[DataSupportShell]:
     """:func:`_effective_fractions` binned by d, largest d first (WP-2344).
 
-    The reflections are sorted by d, descending (a stable sort, so equal d
-    keep census order), and split into ``min(n_shells, N)`` shells of equal
+    The reflections are sorted by d, descending (equal d keep census order,
+    ``symmetry._order_by_d``), and split into ``min(n_shells, N)`` shells of equal
     count as nearly as the count allows (the first ``N mod n`` shells take one
     more).  Each shell reports its d limits, its count and the sum of its
     fractions, the shell's share of M_ind.  Coincident reflections can fall
@@ -2063,7 +2258,7 @@ def _effective_shells(d: np.ndarray, fraction: np.ndarray, *,
             f"{d.shape} and {fraction.shape}: pass _effective_fractions' pair")
     if not len(d):
         return []
-    order = np.argsort(-d, kind="stable")
+    order = _order_by_d(d)
     shells = []
     for idx in np.array_split(order, min(int(n_shells), len(d))):
         shells.append(DataSupportShell(
@@ -2076,7 +2271,9 @@ def _effective_shells(d: np.ndarray, fraction: np.ndarray, *,
 #: Two reflections' profiles this close at a channel, relative, are one height
 #: (:func:`effective_observations`, the tie).  Coincident reflections of equal
 #: intensity differ by rounding alone; any value between that and a real
-#: difference of intensity gives the same count.
+#: difference of intensity gives the same count.  An intensity under machine
+#: epsilon of the pattern's strongest is raised to that floor first, so lines
+#: of no intensity differ by position and width alone (WP-2018).
 _TIE_RTOL = 1e-6
 
 
@@ -2085,14 +2282,24 @@ def _fractions_from_census(model: "CompiledModel", census) -> np.ndarray | None:
 
     A channel belongs to the first reflection that reaches the highest profile
     there to :data:`_TIE_RTOL`, and is lost to every other one.
+
+    An intensity under the strongest one's rounding is no intensity: a
+    superlattice line the atoms leave empty carries 1e-29, and which of two
+    such lines stood higher was the last digit's to say.  All of them take one
+    equal height, so their positions and widths share out the overlap, as for
+    two lines of equal intensity (WP-2018).
     """
     tt = np.asarray(model.grid, dtype=np.float64)
     if not census or not len(tt):
         return None
 
+    nothing = np.finfo(np.float64).eps * max(
+        (abs(p[2]) for _lo, _hi, peaks, _d in census for p in peaks), default=0.0)
     profiles: list[tuple[int, int, np.ndarray]] = []
     top = np.full(len(tt), -np.inf)
     for lo, hi, peaks, _d in census:
+        peaks = [(pos, widths, nothing if abs(intensity) < nothing else intensity,
+                  kernel) for pos, widths, intensity, kernel in peaks]
         i0 = int(np.searchsorted(tt, lo, side="left"))
         i1 = int(np.searchsorted(tt, hi, side="right"))
         if i1 - i0 < 2:

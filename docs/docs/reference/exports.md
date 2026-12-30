@@ -27,8 +27,9 @@ Both work on a base install.
 
 `Identifiability.correlation` holds the correlation ρ of every pair of free parameters at the answer, as a `CorrelationMatrix`.
 `Identifiability.top_correlations` is cut from it ([Identifiability](result.md#identifiability)).
-The [`HIGH_CORRELATION`](diagnostics-refinement.md#high_correlation) check reads it too, and keeps the worst ρ of any stage, so its value can be above the matrix's.
-It is `None` where no correlation was formed: fewer than two free parameters, a covariance that could not be computed, or a result from `rietx.replay`.
+The [`HIGH_CORRELATION`](diagnostics-refinement.md#high_correlation) check reads it too, and keeps the worst ρ of any stage that flagged the same parameters, so its value can be above the matrix's.
+A finding over three or more parameters gives only its range of |ρ|, and the matrix holds each pair's.
+It is `None` where no correlation was formed: fewer than two free parameters, a covariance that could not be computed, a history step whose esds could not be computed again, a result from `rietx.replay`, or a result stored before the matrix was kept.
 
 | Name | Is |
 |---|---|
@@ -40,13 +41,20 @@ It is `None` where no correlation was formed: fewer than two free parameters, a 
 
 A pair the data does not determine is `None` in `lower` and from `rho`, NaN in the array and an empty cell in the table, never a zero.
 One of its parameters lies on a direction the data does not resolve, or moves no channel, and the other does not.
+A parameter with no esd has no ρ with any other one. There are three such kinds:
+
+- a parameter on a direction the covariance [discarded](../concepts/correlations.md#why-a-direction-the-data-do-not-move-has-no-esd). `FLAT_DIRECTION` or `COVARIANCE_DIRECTION_DISCARDED` names it, the first with the solver's ρ;
+- a cell parameter that the last stage put back after its final solve (`StageResult.cell_reset`). One put back and held for a second solve has no row;
+- a Stephens strain coefficient whose esd is missing because an internal floor sets it (`STEPHENS_ESD_UNAVAILABLE`).
+
 The diagonal is 1.
 
-Four cases keep a number that is not a measurement.
-Two parameters of the same unresolved direction keep the solver's ρ, which is near ±1, or any value where their esds are `None`.
-A Pawley fit's matrix is the solver's own, so a ρ against an unresolved direction is set by rounding there.
-A cell parameter that the last stage put back after its final solve (`StageResult.cell_reset`) has no esd, and its ρ is that of the value where the solve stopped, not of the one returned. One put back and held for a second solve has no row.
-A Stephens strain coefficient whose esd is missing because an internal floor sets it (`STEPHENS_ESD_UNAVAILABLE`) keeps a ρ that rests on the same floor.
+Three cases keep a number that is not a measurement.
+Two parameters of one unresolved direction that the covariance kept have the solver's ρ, which is near ±1.
+A pair with a magnetic moment in it keeps the solver's ρ even where one has no esd.
+A direction can read as resolved when it is not, because one of its columns is less accurate than the cut assumes. The Gaussian size, the Gaussian strain and W of the zincite standard do.
+
+A Pawley fit's matrix covers the parameters, and is read against the whole solve, so a parameter the intensities can imitate counts as unresolved.
 
 The matrix is on the result only: a history node does not carry it, because 300 parameters make 45 150 numbers.
 Its size grows with the square of the parameter count: over 1000 parameters it takes a few tenths of a second to build and adds about 10 MB to the result's JSON (random numbers, macOS arm64), which a joint fit of some hundred patterns reaches.
@@ -363,7 +371,7 @@ The resolved Hermann-Mauguin symbol goes under `_space_group_name_H-M_alt`, besi
 The full `_space_group_symop_` loop follows, which is the loop the geometry codes index.
 An H-M symbol cannot fix the origin, and the Hall symbol and the operations can, so a bare `F d -3 m` never reaches the file.
 The deprecated `_symmetry_space_group_name_H-M` is not written.
-The GSAS-II phase CIF is the one exception, since GSAS-II reads that tag first ([Files written for other programs](foreign-writers.md#gsas-ii-phase-cif)).
+The GSAS-II phase CIF writes the bare symbol, the only one GSAS-II parses in every release, beside the same Hall symbol and operations ([Files written for other programs](foreign-writers.md#gsas-ii-phase-cif)).
 
 Displacements are U (`_atom_site_U_iso_or_equiv`, with `_atom_site_adp_type` `Uiso` or `Uani`), with each site's multiplicity beside it.
 The block also states the formula in Hill order, Z, M<sub>r</sub>, the calculated density and the cell volume, an `_atom_type` loop, and the dictionaries it conforms to: `cif_core.dic` 3.3.0, plus `cif_pd.dic` 2.5.0 in a refinement CIF and `cif_mag.dic` 0.9.9 for a magnetic phase.
@@ -373,6 +381,18 @@ A value with an esd is written in value(esd) form.
 A value without one is written as the shortest text that reads back as the same number, so a β of 90.00004 survives a round trip.
 Two phases whose names collapse to one block name, such as `ph 1` and `ph-1`, get distinct blocks.
 A label with whitespace and a non-finite number are refused by name before the file is written.
+
+A fit can leave a split atom on a special position, reported as `SITE_MULTIPLICITY_KEPT`.
+The coordinates then give the site fewer images than the fit counted.
+A refinement CIF states such a site as one atom on the position, at the occupancy that keeps the refined atoms per cell.
+A pair refined at 8 positions and occupancy 0.5 is written with 4 positions and occupancy 1.
+`_pd_proc_ls_special_details` gives the refined numbers.
+A coordinate the position fixes has no esd, and a distance or an angle to the atom has none either.
+An anisotropic tensor the position forbids to one atom is written as its average over the position's symmetry.
+An occupancy above 1 is written, and the note says that more than one atom is there.
+`Structure.to_cif` and the writers for other programs take a structure alone, which holds no count, so they count the site from its coordinates.
+Restate the site before you use them.
+The GUI's exports restate it for you and say so.
 
 Run through IUCr checkCIF, a structure-only file reports the same volume, symmetry, formula, M<sub>r</sub>, density and Z that checkCIF computes.
 Its remaining alerts ask for single-crystal and instrument items a powder structure does not have.

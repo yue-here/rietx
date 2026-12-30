@@ -13,6 +13,7 @@ import { fromStore, writable } from "svelte/store";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { pack } from "../test-curves";
+import { GUARD } from "../test-guard";
 
 const i32 = (a: number[]) => Int32Array.from(a);
 let weighted = true;
@@ -23,6 +24,18 @@ const patchParams = vi.fn(async (_b: unknown) => ({ parameters: ROWS, n_free: 1 
 const OPEN_CHOICES = { rietveld: { available: true, reason: null as string | null, restores_from: null as string | null },
                        pawley: { available: true, reason: null as string | null } };
 let method: any = { phase: 0, method: "rietveld", choices: OPEN_CHOICES };
+/** the phase's `features` arm (WP-2378) */
+const OFF = { on: false, reason: null as string | null };
+const NONE_ON = { stephens_strain: OFF, march_dollase: OFF, spherical_harmonics_texture: OFF, primary_extinction: OFF };
+let features: any = NONE_ON;
+const feature = vi.fn(async (_p: number, _f: string, _on: boolean, _ask?: unknown): Promise<any> => ({
+  changed: true, structure: STRUCTURE, api_call: "structure.phases[0].extinction = 0.0" }));
+/** the instrument's `features` arm, and whether its table holds a peak */
+const SMOOTH = { on: null as string | null, reason: null as string | null };
+let roughness = SMOOTH;
+let withPeak = false;
+const instrumentFeature = vi.fn(async (_f: string, _on: boolean, _ask?: unknown): Promise<any> => ({
+  changed: true, instrument: {}, api_call: "instrument.geometry.surface_roughness = RoughnessSuortti()" }));
 const setMethod = vi.fn(async (_phase: number, _m: string): Promise<any> => ({
   structure: STRUCTURE, restored_from: null, ticks: [], plan: null }));
 const checkAtoms = vi.fn(async (_a: unknown) => ({}));
@@ -39,6 +52,9 @@ const row = (path: string, vary = false) => ({
 });
 const ROWS = [row("phases.0.scale", true), row("phases.0.atoms.Ca1.biso"), row("phases.0.atoms.F1.biso"),
               row("instrument.zero_shift")];
+/** an extra peak in the table, where `withPeak` puts one */
+const PEAK_ROWS = ["center", "area"].map((f) => row(`instrument.extra_components.0.${f}`));
+let morePeaks: ReturnType<typeof row>[] = [];
 /** F1 anisotropic on its 6-fold axis: two ADP DOFs (U33; U11 = U22 = 2U12) */
 let withAdp = false;
 const ADP_ROWS = [row("phases.0.atoms.F1.adp.0"), row("phases.0.atoms.F1.adp.1")];
@@ -49,7 +65,7 @@ const X_ROWS = [row("phases.0.atoms.Ca1.x"), row("phases.0.atoms.F1.x")];
 let placeholders: string[] = [];
 /** a run holds the model: its rows carry no esd until it ends */
 let running = false;
-const rowsNow = () => [...ROWS, ...(withX ? X_ROWS : []), ...(withAdp ? ADP_ROWS : [])]
+const rowsNow = () => [...ROWS, ...(withPeak ? PEAK_ROWS : []), ...morePeaks, ...(withX ? X_ROWS : []), ...(withAdp ? ADP_ROWS : [])]
   .filter((r) => !/atoms\.F1\./.test(r.path) || STRUCTURE.phases[0].atoms.length > 1);
 
 vi.mock("../api", () => ({
@@ -68,13 +84,15 @@ vi.mock("../api", () => ({
       { path: "phases.0.atoms.Ca1", aniso: false }, { path: "phases.0.atoms.F1", aniso: true,
         ...(withAdp ? { adp_paths: ADP_ROWS.map((r) => r.path),
                         adp_patterns: [[0, 0, 1, 0, 0, 0], [2, 2, 0, 1, 0, 0]] } : {}) }],
-      symmetry: [], methods: [method], placeholders }),
+      symmetry: [], methods: [method], features: [features], placeholders }),
     setMethod: (phase: number, m: string) => setMethod(phase, m),
     symmetry: async () => ({ letters: [] }),
     patchStructure: (s: unknown, label?: string) => patchStructure(s, label),
     aniso: (p: string, on: boolean) => aniso(p, on),
+    feature: (p: number, f: string, on: boolean, ask?: unknown) => feature(p, f, on, ask),
     patchInstrument: (m: unknown, label?: string) => patchInstrument(m, label),
-    instrument: async () => ({ instrument: {
+    instrumentFeature: (f: string, on: boolean, ask?: unknown) => instrumentFeature(f, on, ask),
+    instrument: async () => ({ features: { roughness }, instrument: {
       source: { kind: "xray_cw", polarization: { value: 0.5, vary: false },
                 lines: [{ wavelength: { value: 1.5405, vary: false }, weight: { value: 1, vary: false } }] },
       geometry: { kind: "debye_scherrer", mu_r: null, capillary_radius_mm: null, packing_fraction: 0.6,
@@ -111,6 +129,12 @@ beforeEach(() => {
   running = false;
   patchStructure.mockClear();
   aniso.mockClear();
+  feature.mockClear();
+  features = NONE_ON;
+  instrumentFeature.mockClear();
+  roughness = SMOOTH;
+  withPeak = false;
+  morePeaks = [];
   patchParams.mockClear();
   checkAtoms.mockClear();
   patchInstrument.mockClear();
@@ -130,7 +154,8 @@ describe("the Pattern graph's axes", () => {
       props: { result: { statistics: { rwp: 0.1, gof: 1.2 } }, plotKey: 1, projectPath: "/p.rex", ui, onui } });
     // the chart module is a chunk fetched on first draw, slower under the
     // whole suite's load than alone: wait for the axes it places
-    for (let i = 0; i < 50 && !document.querySelector("button.axis"); i++) await settle();
+    await vi.waitFor(() => expect(document.querySelector("button.axis")).not.toBeNull(), GUARD);
+    await settle();
   }
 
   it("draws no Intensity control on the title line", async () => {
@@ -210,7 +235,8 @@ describe("the Parameters panel's menus", () => {
     await open();
     named("fluorapatite actions")!.click();
     flushSync();
-    expect(menuLabels()).toEqual(["Rename…", "Add atom…", "Replace from CIF…"]);
+    expect(menuLabels()).toEqual(["Rename…", "Add atom…", "Anisotropic strain", "Preferred orientation",
+                                  "Extinction", "Replace from CIF…"]);
     // a phase band and the Instrument band carry one each
     expect(document.querySelectorAll(".band button.ib").length).toBe(2);
   });
@@ -298,7 +324,8 @@ describe("the Parameters panel's menus", () => {
 
     it("reach the palette as the method the phase is not on", async () => {
       await open();
-      expect((app as any).menuRows().map((r: any) => r.label)).toEqual(["Fit by Pawley"]);
+      expect((app as any).menuRows().map((r: any) => r.label)).toEqual([
+        "Fit by Pawley", "Anisotropic strain", "Preferred orientation", "Extinction"]);
       (app as any).runMenuRow("0:method:pawley");
       await settle();
       expect(setMethod).toHaveBeenCalledWith(0, "pawley");
@@ -333,11 +360,165 @@ describe("the Parameters panel's menus", () => {
     await open();
     named("Instrument actions")!.click();
     flushSync();
-    expect(menuLabels()).toEqual(["Source and geometry…"]);
+    expect(menuLabels()).toEqual(["Source and geometry…", "Surface roughness",
+                                  "Add a broad background peak…", "Add an extra peak…"]);
     named("Source and geometry…")!.click();
     await settle();
     expect(document.querySelector("[role=dialog] h2")!.textContent).toBe("Instrument");
     expect(document.querySelector("[data-field='geometry.axial_sl']")).not.toBeNull();
+  });
+
+  describe("the instrument's surface roughness and peaks (WP-2378)", () => {
+    const pick = (name: string) => {
+      named("Instrument actions")!.click();
+      flushSync();
+      named(name)!.click();
+      flushSync();
+    };
+    const fill = (values: string[]) => {
+      const form = document.querySelector<HTMLFormElement>("form.ask")!;
+      const inputs = [...form.querySelectorAll("input")];
+      expect(inputs).toHaveLength(values.length);
+      inputs.forEach((box, i) => { box.value = values[i]; box.dispatchEvent(new Event("input", { bubbles: true })); });
+      form.requestSubmit();
+    };
+    const wait = async () => { for (let i = 0; i < 8; i++) await tick(); };
+
+    it("switch a roughness on, change it, and take it off by its tick or None", async () => {
+      await open();
+      pick("Surface roughness");
+      named("Suortti")!.click();
+      await settle();
+      expect(instrumentFeature).toHaveBeenLastCalledWith("suortti", true, {});
+      expect(onmoved).toHaveBeenCalled();
+      (app as any).runInstrumentRow("roughness:none");
+      await wait();
+      expect(instrumentFeature).toHaveBeenCalledTimes(1);   // it is off already
+    });
+
+    it("take it off by its own tick or by None", async () => {
+      roughness = { on: "pitschke", reason: null };
+      await open();
+      for (const name of ["Pitschke", "None"]) {
+        pick("Surface roughness");
+        named(name)!.click();
+        await settle();
+        expect(instrumentFeature).toHaveBeenLastCalledWith("pitschke", false, {});
+      }
+      pick("Surface roughness");
+      named("Suortti")!.click();
+      await settle();
+      expect(instrumentFeature).toHaveBeenLastCalledWith("suortti", true, {});
+    });
+
+    it("refuse a roughness this instrument has none of, in the server's words", async () => {
+      roughness = { on: null, reason: "Needs a flat plate." };
+      await open();
+      named("Instrument actions")!.click();
+      flushSync();
+      const item = named("Surface roughness")!;
+      expect([item.getAttribute("aria-disabled"), item.title]).toEqual(["true", "Needs a flat plate."]);
+      item.click();
+      flushSync();
+      expect(instrumentFeature).not.toHaveBeenCalled();
+      expect(document.querySelector("p.bad")!.textContent).toBe("Needs a flat plate.");
+    });
+
+    it("ask where a peak goes, keep a refusal in the form, and send no empty box as 0", async () => {
+      await open();
+      pick("Add a broad background peak…");
+      expect([...document.querySelectorAll("form.ask label span")].map((l) => l.textContent)).toEqual(["2θ", "Height"]);
+      instrumentFeature.mockRejectedValueOnce(new Error("2θ must be a number of degrees."));
+      fill(["", "300"]);
+      await wait();
+      expect(instrumentFeature).toHaveBeenLastCalledWith("hump", true, { two_theta: NaN, height: 300 });
+      expect(document.querySelector("form.ask .bad")!.textContent).toBe("2θ must be a number of degrees.");
+      fill(["25", "300"]);
+      await settle();
+      expect(instrumentFeature).toHaveBeenLastCalledWith("hump", true, { two_theta: 25, height: 300 });
+      expect(document.querySelector("form.ask")).toBeNull();
+      pick("Add an extra peak…");
+      fill(["31.2"]);
+      await settle();
+      expect(instrumentFeature).toHaveBeenLastCalledWith("peak", true, { two_theta: 31.2 });
+    });
+
+    it("delete a peak from its own row's ⋯ and its right-click", async () => {
+      withPeak = true;
+      await open();
+      const head = document.querySelector<HTMLElement>('[data-group="instrument.extra_components.0"]')!;
+      named("Extra peak at 1° actions")!.click();
+      flushSync();
+      expect(menuLabels()).toEqual(["Delete"]);
+      named("Delete")!.click();
+      await settle();
+      expect(instrumentFeature).toHaveBeenLastCalledWith("peak", false, { index: 0 });
+      head.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 9, clientY: 9 }));
+      flushSync();
+      expect(menuLabels()).toEqual(["Delete"]);
+      // no other group has a menu
+      expect(document.querySelectorAll(".head .more")).toHaveLength(1);
+    });
+
+    it("carry a tick made while a delete is on its way to the peak it was made on", async () => {
+      withPeak = true;
+      const later = (i: number, value: number) => ["center", "area"].map((f) => ({
+        ...row(`instrument.extra_components.${i}.${f}`), value }));
+      morePeaks = [...later(1, 2), ...later(2, 3)];
+      await open();
+      let land = (_: unknown) => {};
+      instrumentFeature.mockImplementationOnce(() => new Promise((r) => { land = r; }));
+      named("Extra peak at 1° actions")!.click();
+      flushSync();
+      named("Delete")!.click();
+      flushSync();
+      const box = (i: number) => document.querySelector<HTMLInputElement>(
+        `.row[data-row="instrument.extra_components.${i}.area"] input.vary`)!;
+      box(1).click();
+      flushSync();
+      withPeak = false;
+      morePeaks = [...later(0, 2), ...later(1, 3)];
+      land({ changed: true, instrument: {}, api_call: "del instrument.extra_components[0]" });
+      await settle();
+      expect([box(0).checked, box(1).checked]).toEqual([true, false]);
+    });
+
+    it("delete nothing where the peaks changed while the menu was open", async () => {
+      withPeak = true;
+      await open();
+      named("Extra peak at 1° actions")!.click();
+      flushSync();
+      withPeak = false;
+      void (app as any).runInstrumentRow("roughness:suortti");   // it reloads the table
+      await settle();
+      instrumentFeature.mockClear();
+      named("Delete")!.click();
+      flushSync();
+      expect(instrumentFeature).not.toHaveBeenCalled();
+      expect(document.querySelector("p.bad")!.textContent).toContain("Open it again");
+    });
+
+    it("wait for a pending edit, which a renumbered peak would take", async () => {
+      withPeak = true;
+      await open();
+      document.querySelector<HTMLInputElement>('.row[data-row="phases.0.scale"] input.vary')!.click();
+      flushSync();
+      named("Extra peak at 1° actions")!.click();
+      flushSync();
+      expect((named("Delete") as HTMLButtonElement).disabled).toBe(true);
+      expect(named("Delete")!.title).toBe("Apply or revert the pending edits first");
+    });
+
+    it("answer the filter by name", async () => {
+      await open();
+      const box = document.querySelector<HTMLInputElement>("#param-filter")!;
+      box.value = "suortti";
+      box.dispatchEvent(new Event("input", { bubbles: true }));
+      await settle();
+      named("Add Suortti surface roughness")!.click();
+      await settle();
+      expect(instrumentFeature).toHaveBeenLastCalledWith("suortti", true, {});
+    });
   });
 
   describe("the Instrument dialog's Apply (WP-2218)", () => {
@@ -412,6 +593,52 @@ describe("the Parameters panel's menus", () => {
     expect(patchStructure).toHaveBeenCalledTimes(1);
     expect((patchStructure.mock.calls[0][0] as any).phases[0].name).toBe("apatite");
     expect(onmoved).toHaveBeenCalled();
+  });
+
+  it("switches a phase's corrections from its ⋯ menu (WP-2378)", async () => {
+    features = { ...NONE_ON, stephens_strain: { on: true, reason: null },
+                 primary_extinction: { on: false, reason: "No intensities." } };
+    await open();
+    named("fluorapatite actions")!.click();
+    flushSync();
+    expect(menuLabels()).toEqual(["Rename…", "Add atom…", "Anisotropic strain", "Preferred orientation",
+                                  "Extinction", "Replace from CIF…"]);
+    expect(named("Anisotropic strain")!.getAttribute("aria-checked")).toBe("true");
+    named("Anisotropic strain")!.click();
+    for (let i = 0; i < 8; i++) await tick();
+    expect(feature).toHaveBeenCalledWith(0, "stephens_strain", false, {});
+
+    // one that cannot be added says why and sends nothing
+    feature.mockClear();
+    named("fluorapatite actions")!.click();
+    flushSync();
+    named("Extinction")!.click();
+    flushSync();
+    expect(feature).not.toHaveBeenCalled();
+    expect(document.querySelector("p.bad")!.textContent).toBe("No intensities.");
+  });
+
+  it("offers the correction a filter names and no row matches", async () => {
+    await open();
+    const type = async (text: string) => {
+      const box = document.querySelector<HTMLInputElement>("#param-filter")!;
+      box.value = text;
+      box.dispatchEvent(new Event("input", { bubbles: true }));
+      await settle();
+    };
+    await type("anisotropic");
+    expect(document.querySelector("p.pad")!.textContent).toContain("Nothing matches");
+    named("Add anisotropic strain")!.click();
+    for (let i = 0; i < 8; i++) await tick();
+    expect(feature).toHaveBeenCalledWith(0, "stephens_strain", true, {});
+    await type("march-dollase");
+    named("Add March–Dollase…")!.click();
+    flushSync();
+    const form = document.querySelector<HTMLFormElement>("form.ask")!;
+    expect([...form.querySelectorAll("input")].map((i) => i.value)).toEqual(["0", "0", "1"]);
+    form.requestSubmit();
+    for (let i = 0; i < 8; i++) await tick();
+    expect(feature).toHaveBeenLastCalledWith(0, "march_dollase", true, { axis: [0, 0, 1] });
   });
 
   it("opens an atom's menu on right-click, with its ADP state ticked", async () => {

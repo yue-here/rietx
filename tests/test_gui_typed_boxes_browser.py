@@ -28,6 +28,7 @@ from tests.test_gui_inventory_browser import (  # noqa: E402
     _revert,
     _see,
     _serve,
+    _until,
     _wait_idle,
     browser,  # noqa: F401 - the shared fixture
 )
@@ -294,7 +295,8 @@ def test_every_slider_takes_one_arrow_press_after_another(page, served):
         _see(terms)
         n = len(background()["coefficients"])
         assert _presses(page, terms) == [str(n + k) for k in range(4)]
-        assert len(background()["coefficients"]) == n + 3
+        _until(page, lambda: len(background()["coefficients"]) == n + 3,
+               "the last press did not reach the project")
         # faster than an edit lands: the last value is the one kept
         for _ in range(3):
             page.keyboard.press("ArrowLeft")

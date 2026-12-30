@@ -245,7 +245,7 @@ def _refuse_silent_absence(model, values: dict, phase: int, nuisance: str) -> No
                 f"the fitted range ({_named(cp, rows)}): a satellite has no "
                 "nuclear |F|², so the solve cost has no column for it and would "
                 "leave its intensity out of the form; drop the propagation "
-                "vector, or the range that holds its satellites")
+                "vector or the modulation, or the range that holds its satellites")
     if nuisance != "pawley":
         return
     for j, cp in enumerate(model.phases):

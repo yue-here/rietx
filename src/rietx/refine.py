@@ -45,6 +45,7 @@ from .background.diagnostics import (
     dead_channels,
     sampling_steps_per_fwhm,
 )
+from .crystallography.bodies import place_body_atoms
 from .crystallography.magnetic.moments import (
     MOMENT_DIRECTION_SUPPORT,
 )
@@ -59,16 +60,22 @@ from .crystallography.structure_factor import (
 )
 from .crystallography.symmetry import (
     TWIN_COORD_TOL,
+    _order_with_ties,
+    _sorted_with_ties,
     reflection_label,
     reflection_label_row,
     resolve_group,
     rotation_matrices,
     site_orbit,
+    site_stabilizer_indices,
 )
 from .crystallography.twins import (
     NumberingMoves,
+    as_stated_bodies,
     atom_moves,
+    body_partners,
     carry_action_constraints,
+    carry_body_sites,
     carry_constraints,
     carry_landed_tensors,
     carry_restraints,
@@ -76,18 +83,27 @@ from .crystallography.twins import (
     constraints_followed_message,
     coordinate_snapshot,
     entry_moves,
+    follow_the_cell,
+    keep_body_sites,
     keep_landed_tensors,
     keeps_landed_tensor,
     merge_site_twins,
     numbering_moves,
+    recount_bodies,
+    refuse_unplaced,
     renumber_entry,
     renumber_path,
     restate_landed_tensors,
     restraint_images_moved,
     restraint_images_moved_message,
     restraints_dropped_message,
+    same_body,
+    same_body_atoms,
     site_of,
+    state_renames,
+    unplaced_atoms,
 )
+from .crystallography.wyckoff import axial_basis, coordinate_basis, stabilizer_rotations
 from .help import help_key_for, undeclared_opt_in
 from .history.events import _attach_progress, as_event_stream
 from .history.store import fingerprint, refuse_existing_log
@@ -121,7 +137,11 @@ from .model.forward import (
 )
 from .model.forward_tof import CompiledTOFModel, compile_tof_model
 from .model.geometry import cell_volumes, fit_geometry_table
-from .model.microstructure import floored_paths, microstructure_table
+from .model.microstructure import (
+    floored_paths,
+    microstructure_table,
+    undetermined_paths,
+)
 from .model.origin import (
     CompiledOrigin,
     OriginPhaseRows,
@@ -135,10 +155,11 @@ from .model.profiles.caglioti import (
     gaussian_fwhm,
     lorentzian_fwhm,
 )
-from .model.restraints import _Formula, summarise_restraints
+from .model.restraints import _Formula, restraint_partials, summarise_restraints
 from .model.rows import layout as row_layout
 from .optimize import lapack
 from .optimize.cancel import RefinementCancelled
+from .optimize.identifiability import _column_accuracy
 from .optimize.least_squares import (
     _SCALE_PATH,
     DEFAULT_SOLVER,
@@ -247,6 +268,12 @@ from .schemas.instrument import (
 )
 from .schemas.interval import PARAMETER_INTERVAL_LEVEL, PARAMETER_INTERVAL_MAX_REFITS
 from .schemas.migrate import schema_key
+from .schemas.modulation import (
+    component_parameters,
+    modulated_outside_pawley,
+    refuse_lattice_vector,
+    tie_owner,
+)
 from .schemas.params import ParameterRow, TieSpec
 from .schemas.pattern import (
     PatternData,
@@ -295,11 +322,13 @@ from .schemas.structure import (
     ExpressionRestraint,
     LinearRestraint,
     Phase,
+    RigidBody,
     Structure,
     ValueRestraint,
     fitted_without_atoms,
     is_scaffold_phase,
     needs_atoms,
+    structure_as_it_ran,
 )
 from .strategy.calibration import settle_stage, settle_wavelength
 from .strategy.pinned_start import ScanTable
@@ -325,6 +354,7 @@ from .strategy.staged import (
     current_preset,
     measure_screens,
     plan_from_flags,
+    pressed_blocks,
     refit_later,
     refit_stage,
     resolve_plan,
@@ -1648,7 +1678,7 @@ def _hold_scale_b_ridges(model: CompiledModel, table: ParameterTable,
 #: WP-2002 9th session).  Holding it only on the triple W, ``gauss_size`` and
 #: ``gauss_strain`` still moved the cpd-1 chain and the standards' diagnostics
 #: (WP-2219), so that flat direction is left to the covariance, where its
-#: three parameters have no esd.
+#: three parameters have no esd (:func:`width_flat_basis`).
 WIDTH_TERMS: tuple[tuple[str, tuple[str, ...], bool], ...] = (
     ("instrument.profile.u", ("gauss_strain", "gauss_size"), True),  # tan²θ in Γ_G²
     ("instrument.profile.w", ("gauss_size",), False),                # 1 in Γ_G²
@@ -1693,6 +1723,87 @@ def _width_twin_flats(parts: list[tuple[ParameterTable, np.ndarray, set[int]]],
     parameters (``tests/test_acceptance_stephens.py``).  A block that is
     present and held pins Y like a held ``lor_strain``.
     """
+    space = _width_null_space(
+        parts, n_columns, [table.finite_slopes(table.x0()) for table, _, _ in parts])
+    if space is None:
+        return {}
+    cand, null, couples, holdable = space
+    inst_cols = set().union(*(a for a, _ in couples))
+    on_flat = {c for c, r in zip(cand, null, strict=True)
+               if r.size and np.abs(r).max() > 1e-8}
+    out: dict[int, list[int]] = {}
+    for c in sorted(inst_cols & holdable & on_flat):
+        twins = {k for a, b in couples if c in a
+                 for k in b if k in on_flat and k not in inst_cols}
+        if twins:
+            out[c] = sorted(twins)
+    return out
+
+
+def width_flat_basis(models: list, tables: list[ParameterTable],
+                     col_maps: list[np.ndarray], x: np.ndarray) -> np.ndarray | None:
+    """The moves of θ that change no peak width at ``x``, as orthonormal
+    columns ``(len(x), k)``, or ``None`` where there is none (#2715).
+
+    What is left after :func:`_width_twin_flats`' hold, in the main: W with
+    every ``gauss_size`` and ``gauss_strain``, since W − δ, size + δ and
+    strain − δ leave Γ_G² the same at every angle (1/cos²θ = 1 + tan²θ).  The
+    covariance counts these among its discarded directions
+    (:func:`~rietx.optimize.statistics.discarded_directions`), so the
+    parameters on one have no esd (WP-2219).
+
+    **Exact, so no threshold decides it.**  The null space is the hold's, read
+    off the table and never off the Jacobian, whose difference error
+    is what hid the direction.  A row of the matrix is a width total, an entry
+    a width column also moves, or a soft restraint's gradient, so a restraint
+    on W alone leaves nothing flat.  A singular value counts as zero under
+    ``n·eps`` of the largest, the rounding of the decomposition itself.  Two
+    readings are stricter than the hold's.  A Stephens block is Y's twin only
+    by rule there, so here it pins Y.  Every phase that draws a peak pins its
+    totals, a phase the noise hides included: the data see it weakly, and a
+    weak direction keeps its large esd.  A phase with no line in range, or
+    with a scale of exactly 0, draws none.
+    """
+    parts, slopes, pins = [], [], []
+    for model, table, col_map in zip(models, tables, col_maps, strict=True):
+        theta = np.asarray(x[col_map], dtype=np.float64)
+        C = table.local_jacobian(theta)
+        if not np.all(np.isfinite(C.data)):
+            return None          # a formula with no slope here: nothing is exact
+        values = table.decode(theta)
+        undrawn = {ip for ip, n in enumerate(model.phase_line_counts())
+                   if n == 0 or (model.phases[ip].mode == "rietveld"
+                                 and values[f"phases.{ip}.scale"] == 0.0)}
+        parts.append((table, col_map, undrawn))
+        slopes.append(C)
+        if getattr(model, "restraints", None) is not None and model.restraint_weight_scale:
+            local = restraint_partials(model.restraints, values, table) @ C.toarray()
+            pin = np.zeros((len(local), len(x)), dtype=np.float64)
+            pin[:, col_map] = local
+            length = np.linalg.norm(pin, axis=1)
+            pins.extend(pin[length > 0.0] / length[length > 0.0, None])
+    space = _width_null_space(parts, len(x), slopes, pins=pins, exact=True)
+    if space is None or not space[1].size:
+        return None
+    out = np.zeros((len(x), space[1].shape[1]), dtype=np.float64)
+    out[space[0]] = space[1]
+    return out
+
+
+def _width_null_space(parts: list[tuple[ParameterTable, np.ndarray, set[int]]],
+                      n_columns: int, slopes: list, *, pins: list | tuple = (),
+                      exact: bool = False
+                      ) -> tuple[list[int], np.ndarray, list, set[int]] | None:
+    """``(cand, null, couples, holdable)``: the width columns, an orthonormal
+    basis of their moves that change no width total and no other entry, one
+    ``(instrument, specimen)`` column pair per total, and the instrument
+    columns the hold may take.  ``None`` where no instrument width column is
+    free.
+
+    :func:`_width_twin_flats` has the physics and ``parts``; ``slopes`` is each
+    table's ∂p/∂θ and ``pins`` further rows over θ that must stay still.
+    ``exact`` is :func:`width_flat_basis`' stricter reading.
+    """
     def row(C, col_map: np.ndarray, i: int) -> np.ndarray:
         out = np.zeros(n_columns, dtype=np.float64)
         sl = slice(C.indptr[i], C.indptr[i + 1])
@@ -1705,7 +1816,7 @@ def _width_twin_flats(parts: list[tuple[ParameterTable, np.ndarray, set[int]]],
     holdable: set[int] = set()
     families: list[set[int]] = []
     # C itself on a table with no derived row
-    Cs = [table.finite_slopes(table.x0()).tocsr() for table, _, _ in parts]
+    Cs = [C.tocsr() for C in slopes]
     for (table, col_map, unseen), C in zip(parts, Cs, strict=True):
         pos = table._paths
         family: set[int] = set()
@@ -1728,7 +1839,11 @@ def _width_twin_flats(parts: list[tuple[ParameterTable, np.ndarray, set[int]]],
                 r_block = sum((np.abs(row(C, col_map, i)) for i in block),
                               np.zeros(n_columns))
                 family.update(block)
-                if ip not in unseen and r_block.any():
+                if exact and ip not in unseen and r_block.any():
+                    # near-flat is not flat: the block's width stays its own
+                    sums += [r_inst, *(row(C, col_map, i) for i in block)]
+                    couples.append((set(np.flatnonzero(r_inst).tolist()), set()))
+                elif ip not in unseen and r_block.any():
                     # a free Stephens block is Y's twin: no total pins Y
                     couples.append((set(np.flatnonzero(r_inst).tolist()),
                                     set(np.flatnonzero(r_block).tolist())))
@@ -1740,8 +1855,8 @@ def _width_twin_flats(parts: list[tuple[ParameterTable, np.ndarray, set[int]]],
                                     set(np.flatnonzero(r_phase).tolist())))
                 ip += 1
     inst_cols = set().union(*(a for a, _ in couples))
-    if not inst_cols & holdable:
-        return {}
+    if not (inst_cols if exact else inst_cols & holdable):
+        return None
     # the columns a family entry reaches; a move of any other is no twin's
     cand = sorted(inst_cols.union(*(b for _, b in couples)))
     in_cand = np.zeros(n_columns, dtype=bool)
@@ -1755,23 +1870,21 @@ def _width_twin_flats(parts: list[tuple[ParameterTable, np.ndarray, set[int]]],
         for i in np.unique(C[:, touched].nonzero()[0]):
             if int(i) not in family and not is_variable_path(table.entries[i].path):
                 others.append(row(C, col_map, int(i)))
-    A = np.array([r[cand] for r in (*sums, *others) if r[cand].any()],
+    A = np.array([r[cand] for r in (*sums, *others, *pins) if r[cand].any()],
                  dtype=np.float64).reshape(-1, len(cand))
     if A.shape[0]:
         _, s, vt = lapack.svd(A)
-        rank = int(np.sum(s > s[0] * len(cand) * np.finfo(np.float64).eps))
+        noise = s[0] * len(cand) * np.finfo(np.float64).eps
+        rank = int(np.sum(s > noise))
         null = vt[rank:].T
+        if exact:
+            # a column off every flat direction reads the rounding of the
+            # subspace, noise/gap (Wedin 1972), and is written as the 0 it is
+            null = np.where(np.abs(null).max(axis=1, initial=0.0)[:, None]
+                            > noise / s[rank - 1], null, 0.0)
     else:
         null = np.eye(len(cand))
-    on_flat = {c for c, r in zip(cand, null, strict=True)
-               if r.size and np.abs(r).max() > 1e-8}
-    out: dict[int, list[int]] = {}
-    for c in sorted(inst_cols & holdable & on_flat):
-        twins = {k for a, b in couples if c in a
-                 for k in b if k in on_flat and k not in inst_cols}
-        if twins:
-            out[c] = sorted(twins)
-    return out
+    return cand, null, couples, holdable
 
 
 def _stephens_block(pos: dict[str, int], ip: int) -> list[int]:
@@ -1833,11 +1946,11 @@ def _hold_width_twins(table: ParameterTable, unseen: set[int]
 MOMENT_PROBE_ANGLE_RAD = 0.1
 
 #: Purity cut (issue #278) deciding which of a magnetic phase's reflections
-#: draw on the nuclear tick row and which on its own "(magnetic)" row, by the
+#: draw on the phase's own tick row and which on its "(magnetic)" row, by the
 #: magnetic fraction p²⟨|F_⊥|²⟩ / (⟨|F_N|²⟩ + p²⟨|F_⊥|²⟩): a reflection at or
-#: above ``1 - MAGNETIC_TICK_PURITY`` is magnetic, at or below it is nuclear,
-#: and one in between draws on **neither** row rather than picking a side
-#: arbitrarily.  ``CompiledPhase.nuclear_mask`` alone is not enough: it is
+#: above ``1 - MAGNETIC_TICK_PURITY`` draws on the magnetic row, and every
+#: other one, a mixed one included, on the phase's
+#: own.  ``CompiledPhase.nuclear_mask`` alone is not enough: it is
 #: exact for a k = 0 magnetic space group's own absences, but on a k != 0
 #: supercell the strongest magnetic reflections sit in the child group's own
 #: reflection list with the mask at 1.0 and an identically-zero ⟨|F_N|²⟩ (the
@@ -3681,6 +3794,36 @@ def _refuse_read_only(project: str | None, verb: str) -> None:
             "is refining it.")
 
 
+def _refuse_modulation_outside_pawley(structure: Structure, mode: Mode, verb: str,
+                                      step: str | None = None) -> None:
+    """Refuse ``verb`` on a modulated phase whose intensities are not Pawley's (WP-2420).
+
+    **From the structure**, every satellite is zero, since no structure factor
+    reads ``Phase.modulation``: the fit converged and listed q as refined at its
+    start value.  **By Le Bail**, q stays near its start: on a planted pattern
+    (three noise draws, four starts) it ended 2 to 11 esd from the planted value,
+    always on the side it came from, with nothing fired, where Pawley ended
+    within 1 esd from each.  With q held at the planted value the cell does the
+    same, up to 13 esd.  A Pawley phase (``intensities="pawley"``) beside
+    Rietveld ones is fitted as it should be.  ``step`` names a recorded step,
+    whose mode is what it is.
+    """
+    named = modulated_outside_pawley(structure, mode)
+    if not named:
+        return
+    why = ("Le Bail leaves q near the value it starts from"
+           if mode == "lebail" else
+           "intensities taken from the structure are zero on every satellite")
+    raise ValueError(
+        f"{verb}: phase(s) {named} declare a modulation, whose satellites only Pawley "
+        f"intensities fit here: {why}. " + (
+            "Use mode='pawley', or set the phase's "
+            "intensities='pawley' to fit it beside Rietveld phases. For the average "
+            "phase alone, set its modulation to None" if step is None else
+            f"Step {step!r} was recorded in mode={mode!r}, so it has no curve to draw. "
+            "Fit its model in mode='pawley' and ask for that step"))
+
+
 def _refuse_without_phases(structure: Structure, verb: str) -> None:
     """Refuse ``verb`` on a phase-free model, naming the ways forward.
 
@@ -3793,16 +3936,46 @@ def _split_by_site(split: list, structure: Structure) -> dict[str, tuple]:
             for j, (atom, ops) in enumerate(zip(phase.atoms, splits, strict=True))}
 
 
+def _counts_follow_bodies(answer: Mapping[str, tuple], old: Structure, new: Structure,
+                          tol: float = 0.0) -> dict[str, tuple]:
+    """``answer`` (:func:`_split_by_site`, by ``new``'s paths) with the atoms of a
+    body ``new`` has as ``old`` does read where it puts them (WP-2418).
+
+    A cell edit moves their fractions and leaves the body, so the count stays.
+    """
+    out = dict(answer)
+    for (i, j), (was, k) in same_body_atoms(old, new, tol).items():
+        path = _atom_paths.base(i, new.phases[i].atoms, j)
+        kept = out.get(path)
+        if kept is not None and kept[1] == _site_of(old.phases[was], old.phases[was].atoms[k]):
+            out[path] = (kept[0], _site_of(new.phases[i], new.phases[i].atoms[j]))
+    return out
+
+
 def _kept_split(structure: Structure, answer: Mapping[str, tuple]) -> list:
     """Each site's orbit split, with ``answer``'s (:func:`_split_by_site`) at a
-    site standing as that answer left it with more images than it has now."""
+    site standing as that answer left it with more images than it has now.
+
+    A site is what :func:`_site_of` reads, whatever its atom is called.  So a
+    count whose path no longer names its site, as when the atom was renamed in
+    the structure itself, goes to the atom that stands there (#2723).
+    """
     split = [phase_orbit_split(p) for p in structure.phases]
-    for ip, phase in enumerate(structure.phases):
-        for j, atom in enumerate(phase.atoms):
-            was, at = answer.get(_atom_paths.base(ip, phase.atoms, j),
-                                 (split[ip][j], None))
-            if at == _site_of(phase, atom) and len(was[0]) > len(split[ip][j][0]):
-                split[ip][j] = was
+    sites = {_atom_paths.base(ip, phase.atoms, j): (ip, j, _site_of(phase, atom))
+             for ip, phase in enumerate(structure.phases)
+             for j, atom in enumerate(phase.atoms)}
+    adrift: dict[tuple, list] = {}
+    for path, (ops, at) in answer.items():
+        if path not in sites or sites[path][2] != at:
+            adrift.setdefault(at, []).append(ops)
+    for path, (ip, j, here) in sites.items():
+        ops, at = answer.get(path, (None, None))
+        if at != here:
+            found = adrift.get(here, [])
+            # two atoms that shared a site can have begun apart
+            ops = found[0] if len({len(o[0]) for o in found}) == 1 else None
+        if ops is not None and len(ops[0]) > len(split[ip][j][0]):
+            split[ip][j] = ops
     return split
 
 
@@ -4074,6 +4247,8 @@ class Refinement:
             for atom in (a for p in self.structure.phases for a in p.atoms
                          if a.aniso is not None):
                 atom.aniso._landed_at = None
+            # and so is a rigid body it left
+            self.structure = as_stated_bodies(self.structure)
         self._merge_twins()
         # A magnetic group has to be a symmetry of the structure it decorates
         # (issue #597).  Judged here, where a statement enters a fit, and not
@@ -4105,8 +4280,7 @@ class Refinement:
         # chase the refinement.  Writing it onto the (already copied)
         # instrument makes the value visible in ``fitted_instrument`` and in
         # every history snapshot instead of hiding inside the compiled model.
-        self._mu_r_source, self._mu_r_skipped = _resolve_specimen_absorption(
-            self.structure, self.instrument)
+        self._estimate_specimen_absorption()
         self.result_: RefinementResult | None = None
         #: The covariance ``result_``'s esds were read off, kept in memory beside
         #: it and never serialized (the Identifiability argument: the Jacobian
@@ -4283,6 +4457,8 @@ class Refinement:
         #: ``{atom path: xyz}`` where the counts this object was handed were
         #: decided, for its history's root (:meth:`_where_counts_began`)
         self._sites_began: dict[str, tuple[float, float, float]] = {}
+        #: the same for a rigid body, by (phase, body): the pose it is stated at
+        self._bodies_began: dict[tuple[int, int], RigidBody] = {}
         #: this refinement's own constraints (WP-1070), path → the affine
         #: dependence declared for it.  The one authority for *which* ties
         #: ``untie`` can release: the symmetry ties are rederived by every
@@ -4380,17 +4556,39 @@ class Refinement:
         coordinates follow as a step of their own (WP-2418).  Also returned: the
         values that step sets.  ``(None, {})`` for every other history.
         """
-        if not self._sites_began:
+        if not (self._sites_began or self._bodies_began):
             return None, {}
         state = self._edit_state()
-        warm = {}
+        warm, turns, twists, bases = {}, {}, {}, set(self._sites_began)
+        placed = set()
+        for (ip, b), before in self._bodies_began.items():
+            phase, base = state.structure.phases[ip], f"phases.{ip}.rigid_bodies.{b}"
+            body = phase.rigid_bodies[b]
+            bases |= {f"{base}.origin", base}
+            placed |= {_atom_paths.base(ip, phase.atoms, j)
+                       for j, a in enumerate(phase.atoms) if a.label in body.atoms}
+            turns[base], body.orientation = body.orientation, before.orientation
+            twists[base] = [t.angle for t in body.torsions]
+            # by name: a ``prepare`` hook may have added or removed one
+            stated = {t.name: t.angle for t in before.torsions}
+            for torsion in body.torsions:
+                torsion.angle = stated.get(torsion.name, torsion.angle)
+            for axis in "xyz":
+                param = getattr(body.origin, axis)
+                warm[f"{base}.origin.{axis}"] = param.value
+                param.value = getattr(before.origin, axis).value
+            state.structure.phases[ip] = place_body_atoms(phase)
         for path, xyz in self._sites_began.items():
+            if path in placed:
+                continue
             ip, j = _atom_paths.locate(path, state.structure.phases)
             for axis, value in zip("xyz", xyz, strict=True):
                 param = getattr(state.structure.phases[ip].atoms[j], axis)
                 warm[f"{path}.{axis}"], param.value = param.value, value
         table = ParameterTable(state.structure, state.instrument, recorded=True)
-        moved = table.displace_anchored_dofs(warm, lambda p: site_of(p) in self._sites_began)
+        moved = table.displace_anchored_dofs(
+            warm, lambda p: site_of(p) in bases or p.partition(".rotation.")[0] in bases
+            or p.partition(".torsions.")[0] in bases, turns, twists)
         by_path = {e.path: e.value for e in table.entries}
         return state, {p: by_path[p] for p in moved}
 
@@ -4603,7 +4801,8 @@ class Refinement:
             # no fit stands behind these values, and the model is stated as
             # ``evaluate`` states it
             result.diagnostics = (
-                _model_diagnostics(self.structure, self.instrument, self._mode)
+                _model_diagnostics(self.structure, self.instrument, self._mode,
+                                   orbit_split_of(model))
                 + result.diagnostics + standard_width_diagnostics(self.structure))
         return result, model, table, measured, held, {
             "fitted": fit is not None, "fits_step": fits_step,
@@ -4862,6 +5061,13 @@ class Refinement:
         if node.id != tree.head:    # moving the head is a write; opening is not
             self._before_write()
         self._restore_state(node.state)
+        if _held_mu(self.instrument) is not None:
+            # the step holds a number, so an estimate that failed where this
+            # tree stood says nothing of it, and the next fit makes no other
+            self._mu_r_skipped = None
+        if self._mu_r_source == "given":
+            self._mu_estimated = _step_mu_estimate(tree, node)
+        keep_body_sites(self.structure, _body_sites_began(tree, node, node.state.structure))
         self._head_id = node.id
         self._answer_split = node.id        # its fit's site counts come back too
         self._refit_key = _node_refit_key(tree, node.id)
@@ -5025,6 +5231,7 @@ class Refinement:
                            for n, v in state.variables.items()}
         # a step read from a file has lost the mark a fit left
         keep_landed_tensors(self.structure)
+        keep_body_sites(self.structure)
         if state.holds:
             self._settle_old_holds(state.holds)
         self._pending_reflections = [r.model_copy(deep=True) for r in state.reflections]
@@ -5279,6 +5486,10 @@ class Refinement:
         # rather than aliased so a later ``edit`` on either side cannot mutate
         # the other's reference.
         ref._declared_wavelengths = list(self._declared_wavelengths)
+        # and so is the µR or µt this tree estimated, which ``ref`` was handed,
+        # unless ``ref`` was handed none and has just estimated its own
+        if ref._mu_estimated is None:
+            ref._mu_estimated = self._mu_estimated
         # ``ref`` was built from this structure and merged it on construction,
         # before it held any constraint; they follow its DOFs now
         ref._carry_twin_moves(numbering_moves(self.structure, ref.structure),
@@ -5327,22 +5538,25 @@ class Refinement:
         **Holds, ties and restraints follow their atoms.**  A restraint names
         its atoms by label, so an atom removed, inserted or reordered leaves
         the restraints on the others as they were
-        (:func:`~.crystallography.twins.carry_restraints`, WP-2140).  One on an
-        atom the edit renamed takes the new label, and one on an atom the edit
-        removed is dropped; a warning names each.  An edit that both takes away
-        the label of an atom a geometric restraint names and brings in another
-        atom does not say which happened, so it is refused: make one change per
-        edit.  An atom's
-        dot-path is its label, so each hold, each tie and the path of a
-        ``ValueRestraint`` follows a rename (#1264, WP-2121) and is untouched
-        by a reorder.  A
+        (:func:`~.crystallography.twins.carry_restraints`, WP-2140).  An atom's
+        dot-path is its label, so the same is true of each hold, each tie and
+        each restraint on a path (#1264, WP-2121).  An atom under a new label
+        that is otherwise unchanged was renamed, whatever else the edit did to
+        the list, and what named it takes the new label.  What named an atom
+        the edit removed is dropped.  A warning names each.  An edit that takes
+        a label away and brings in an atom that is not one it lost, unchanged,
+        does not say which happened.  It is refused where a tie or a restraint names the
+        missing atom: make one change per edit, or take the reference off
+        first.  A
         value restraint appended after those the structure held was written for
         the new structure and is read as written; one changed in the same edit
         that renames or removes its atom or renumbers its phase could mean
         either structure, so it refuses the edit: change the atoms alone, then
         the restraint.  A restraint, rigid body or
         distortion-mode record that names an atom the new structure lacks
-        refuses the edit, since a list changed in place re-ran no check.
+        refuses the edit, since a list changed in place re-ran no check.  So
+        does a tie on an atom the working list lost in place, which a fit
+        refuses too.
         A carried restraint whose ``op_index`` numbers an orbit the edit
         changed, by moving its atom onto or off a special position, refuses
         the edit too and names the restraint
@@ -5394,7 +5608,10 @@ class Refinement:
         if structure is not None:
             # a copy, since the next lines write marks and tensors on it
             candidate = candidate.model_copy(deep=True)
+            state_renames(self.structure, candidate)
             carry_landed_tensors(self.structure, candidate)
+            carry_body_sites(self.structure, candidate)
+            follow_the_cell(self.structure, candidate)
             candidate = merge_site_twins(candidate, diagnostics=merged)
             restated = restate_landed_tensors(candidate)
             # A restraint follows an atom the edit renamed and goes with one it
@@ -5405,6 +5622,10 @@ class Refinement:
             # first that the edit does not say which atom a restraint is on,
             # the second that a record names an atom the structure lacks.
             try:
+                unplaced = unplaced_atoms(self.structure, candidate)
+                for path, spec in self._ties.items():
+                    refuse_unplaced(unplaced, [path, *spec.sources],
+                                    f"the tie {path} = {spec.describe()}")
                 candidate, restraints_dropped, followed = carry_restraints(
                     self.structure, candidate)
             except ValueError as exc:
@@ -5441,6 +5662,8 @@ class Refinement:
                               self.instrument if instrument is None else instrument)
         if entries.unsure:
             self._refuse_unsure_entries(entries.unsure, moves)
+        self._refuse_ties_on_no_atom(candidate, "the edit is refused rather than recorded: ",
+                                     moves=moves)
         origin_before = self._origin_held_now(moves, candidate)
         # the registers the reconciliation below rewrites, put back if the
         # proposed model is refused once the constraints are on its table
@@ -5495,6 +5718,8 @@ class Refinement:
         self._carry_split(candidate)
         if structure is not None or resized:
             self.structure = candidate.model_copy(deep=True)
+            for phase in self.structure.phases:
+                phase._atoms_renamed = None
             self._twin_findings.extend(merged)
         if instrument is not None:
             self.instrument = instrument.model_copy(deep=True)
@@ -5532,9 +5757,44 @@ class Refinement:
         self._orbit_split = None
         if isinstance(self._answer_split, dict):
             moves = atom_moves(self.structure, new)
-            self._answer_split = {
+            self._answer_split = _counts_follow_bodies({
                 now: kept for was, kept in self._answer_split.items()
-                if (now := renumber_path(was, moves)) is not None}
+                if (now := renumber_path(was, moves)) is not None}, self.structure, new)
+
+    def _refuse_ties_on_no_atom(self, structure: Structure, why: str = "",
+                                modes: Sequence[str] | None = None,
+                                moves: NumberingMoves | None = None) -> None:
+        """Refuse a tie on an atom that neither the working model nor ``structure`` has.
+
+        The caller changed the atom list in place, so nothing says whether the
+        atom was renamed or removed.  A restraint in that state is refused by
+        name (``Structure._check_atom_references``), and a tie is too: skipped,
+        the fit answered a model without a constraint its caller declared
+        (WP-2140).  A listing still skips it with a warning
+        (:meth:`_apply_ties`).  ``modes``, each phase's, leaves out the phases
+        whose atoms a fit does not read.  ``moves`` reads a phase's number into
+        ``structure``, and a tie on a phase it lacks is left for the edit to
+        drop.  A place in the list that a stored
+        history kept past its end reads as no label and is left out.
+        """
+        for path, spec in self._ties.items():
+            for p in [path, *spec.sources]:
+                now = p if moves is None else moves.renumber(p)
+                at = None if now is None else _atom_paths.split(now)
+                if (at is None or at.atom.isdecimal() or at.phase >= len(structure.phases)
+                        or _atom_paths.locate(p, self.structure.phases) is not None
+                        or _atom_paths.locate(now, structure.phases) is not None):
+                    continue
+                phase = structure.phases[at.phase]
+                if modes is not None and modes[at.phase] != "rietveld":
+                    continue
+                raise ValueError(
+                    f"{why}the tie {path} = {spec.describe()} names atom {at.atom!r}, "
+                    f"which phase {phase.name!r} does not have; its atoms are "
+                    f"{', '.join(repr(a.label) for a in phase.atoms)}. Release it with "
+                    f"untie({path!r}), and tie the renamed atom again. A rename or a "
+                    f"removal made on a copy and handed to edit(structure=...) takes "
+                    f"the ties along")
 
     def _refuse_unsure_entries(self, unsure: set[str], moves) -> None:
         """Refuse an edit that leaves a tied list entry unidentifiable.
@@ -6149,12 +6409,20 @@ class Refinement:
         for path, value in values.items():
             by_path[path].value = float(value)
         table.refresh_ties()  # dependents follow their sources (b←a, x←dof)
+        self._refuse_lattice_q(table)
         if past_limits:
             table.reopen_limits(self._opened_limits)
             table.holds_answer = True
         else:
             table.refuse_past_limits(before)
+        was = (self.structure.model_copy(deep=True)
+               if any(p.rigid_bodies for p in self.structure.phases) else None)
         self._write_back(table)
+        if was is not None:
+            follow_the_cell(was, self.structure)
+            if isinstance(self._answer_split, dict):
+                self._answer_split = _counts_follow_bodies(
+                    self._answer_split, was, self.structure)
         if past_limits:
             self._opened_limits = table.opened_limits()
         if any(_is_wavelength(p) for p in values):
@@ -6170,6 +6438,22 @@ class Refinement:
             action=NodeAction(kind="set_value", values=dict(values)),
             state=self._edit_state())
         self._head_id = node.id
+        if isinstance(self._answer_split, str):
+            self._answer_split = node.id    # still to look up, through the edit
+
+    def _refuse_lattice_q(self, table: ParameterTable) -> None:
+        """Refuse an edit that moves a modulation vector onto the reciprocal
+        lattice, before it is written: no fit accepts that q
+        (:func:`~rietx.schemas.modulation.refuse_lattice_vector`)."""
+        values = {e.path: e.value for e in table.entries
+                  if ".modulation.vectors." in e.path}
+        if not values:
+            return
+        for ip, phase in enumerate(self.structure.phases):
+            rows = component_parameters(f"phases.{ip}", phase)
+            q = [values[path] for path, _, _ in rows]
+            if q != [p.value for _, p, _ in rows]:
+                refuse_lattice_vector(phase, q)
 
     def _refuse_value_edits(self, table: ParameterTable,
                             values: dict[str, float]) -> dict:
@@ -6316,7 +6600,7 @@ class Refinement:
             elif entry.locked:
                 dropped.append(f"{path} (now structurally fixed)")
             elif entry.tie is not None:
-                dropped.append(f"{path} (now tied by symmetry to "
+                dropped.append(f"{path} (now tied by {tie_owner(path)} to "
                                f"{', '.join(p for p, _ in entry.tie.terms)})")
             elif missing:
                 dropped.append(f"{path} (source {missing[0]} no longer exists)")
@@ -6351,7 +6635,7 @@ class Refinement:
             if entry is None:
                 dropped.append(f"{path} (no such parameter)")
             elif entry.tie is not None:
-                dropped.append(f"{path} (now tied by symmetry to "
+                dropped.append(f"{path} (now tied by {tie_owner(path)} to "
                                f"{', '.join(p for p, _ in entry.tie.terms)})")
             elif entry.locked:
                 dropped.append(f"{path} (now structurally fixed)")
@@ -6425,7 +6709,7 @@ class Refinement:
             # ``_applied_ties``, not ``_ties``: the question is whose tie is in
             # force on this row, and after a symmetry collision the register
             # still names the user's while the table holds the space group's
-            kind = "a user tie" if path in self._applied_ties else "symmetry"
+            kind = "a user tie" if path in self._applied_ties else tie_owner(path)
             if role == "source":
                 raise ValueError(
                     f"{path!r} follows {sources} ({kind}), so it carries no "
@@ -6433,7 +6717,7 @@ class Refinement:
                     "name a variable, which may follow other variables")
             raise ValueError(
                 f"{path!r} already follows {sources} ({kind}); "
-                f"{'untie it first' if kind == 'a user tie' else 'symmetry outranks a user tie'}")
+                f"{'untie it first' if kind == 'a user tie' else f'{kind} outranks a user tie'}")
         return entry
 
     def add_variable(self, name: str, value: float, *, vary: bool | None = None,
@@ -6841,7 +7125,7 @@ class Refinement:
                 raise _unknown_path_error(glob, known, self.instrument)
             if entry.tie is not None:
                 raise ValueError(
-                    f"{glob!r} is tied by symmetry, not by this refinement, and "
+                    f"{glob!r} is tied by {tie_owner(glob)}, not by this refinement, and "
                     "cannot be released")
             raise ValueError(f"{glob!r} is not tied")
         # a pattern naming no parameter at all, against the table rather than
@@ -7445,6 +7729,7 @@ class Refinement:
         from .strategy.suggest import Candidate, build_suggestion
 
         mode = mode or self._mode
+        _refuse_modulation_outside_pawley(self.structure, mode, "suggest")
         includes = [include] if isinstance(include, str) else list(include)
         # a bare string is one pattern, as ``include`` takes it: split into
         # characters, its ``*`` excluded every candidate
@@ -7566,7 +7851,8 @@ class Refinement:
         inflation = berar_lelann_factor(resid[:n_data[0]])
         return build_suggestion(jac, resid, free_idx, candidates,
                                 chi2_red=chi2_red, top_n=top_n,
-                                actions=actions, esd_inflation=inflation)
+                                actions=actions, esd_inflation=inflation,
+                                n_exact=jac.shape[1] - len(fp))
 
     def _probe_table(self, mode: Mode) -> ParameterTable:
         """The working table with the free set a stage in ``mode`` would leave
@@ -7704,7 +7990,8 @@ class Refinement:
         # a Pawley intensity block co-refines with anything (suggest's reading)
         free_idx += list(range(len(fp), jac.shape[1]))
         targets = [(i, p) for i, p in enumerate(fp) if p not in free_before]
-        shifts = one_parameter_shifts(jac, resid, free_idx, targets)
+        shifts = one_parameter_shifts(jac, resid, free_idx, targets,
+                                      n_exact=jac.shape[1] - len(fp))
         return {p: shifts.get(p) for p in paths}
 
     def profile_fraction(self, data: PatternData, phase: int | str, *,
@@ -8041,6 +8328,7 @@ class Refinement:
         held = list(self._held)
         self._write_back(table)
         self._held = held
+        keep_body_sites(self.structure, table.body_sites)
         self._settle_landed_sites()
         self._record_free_paths(table, kept)
 
@@ -8057,6 +8345,8 @@ class Refinement:
         (:meth:`_carry_twin_moves`), and this is the same rule on the flag.
         A later stage that moves the site off again gets the flag back.  A
         site the caller states there is still refused, at the call's start.
+        A rigid body keeps its flags with all its freedoms
+        (:func:`~.crystallography.twins.keep_body_sites`).
         """
         for _, _, param in self._landed_sites:
             param.vary = True
@@ -9176,7 +9466,9 @@ class Refinement:
             lebail_settled = settled if lebail_settled is None else lebail_settled and settled
 
         guard = check_guards(table, outcome, correlation_guard, model=model,
-                             scan_exchangeability=stage_index == n_stages)
+                             scan_exchangeability=stage_index == n_stages,
+                             withheld=_cell_runaway_withheld(
+                                 table, (p for p, _, _ in cell_runaway)))
         # what the frozen windows drop at the answer, against windows sized
         # there (WP-2047): after the collapse and the Le Bail update, so it
         # reads the answer the stage hands on.  The frozen Bragg curve is
@@ -9342,7 +9634,9 @@ class Refinement:
         stage_reports
             Build the report at every stage boundary and keep the reports on
             ``stage_reports_``. Each one costs a whole report build. It changes no
-            number the fit produces.
+            number the fit produces. A ``cancel`` set while one is built drops that
+            report and keeps its stage. After the last stage the fit then returns its
+            result.
         progress
             A text stream or a path that gets one line per stage boundary. ``None``
             writes none.
@@ -9435,6 +9729,8 @@ class Refinement:
         if not self._evaluating:
             _refuse_without_atoms(self.structure, mode, "fit()")
             _refuse_unstated_texture(self.structure, self.instrument, mode, "fit()")
+            self._refuse_ties_on_no_atom(self.structure,
+                                         modes=phase_modes(self.structure, mode))
         self._retry_specimen_absorption()
         plan = (self._plan_from_flags(mode) if plan is None
                 else resolve_plan(plan, mode, self.instrument.geometry.kind))
@@ -9535,6 +9831,8 @@ class Refinement:
         :func:`_refuse_flags` refuses before any work (WP-2341).
         """
         _refuse_without_phases(self.structure, "fit")
+        # a mode that cannot fit a modulated phase is said before the flags are
+        _refuse_modulation_outside_pawley(self.structure, mode, "fit")
         table = self._table_for(self.structure)
         flags = _read_flags(table, self.structure, self.instrument, mode)
         _refuse_flags([flags], mode)
@@ -9756,6 +10054,7 @@ class Refinement:
             for j in landed:
                 if len(split[j][0]) <= len(fresh[j][0]):
                     phase.atoms[j].aniso._landed_at = None
+        recount_bodies(self.structure, self._orbit_split)
         return True
 
     def _settle_split(self, data: PatternData | None = None) -> None:
@@ -9791,6 +10090,7 @@ class Refinement:
         # as the step stored them: a site merged or edited since differs
         kept = _split_by_site(
             found.split or [phase_orbit_split(p) for p in structure.phases], structure)
+        kept = _counts_follow_bodies(kept, structure, tree[moved_to].state.structure)
         self._warn_unsure_counts(step.id, found.unsure, kept)
         self._answer_split = {p: k for p, k in kept.items() if p not in found.unsure}
 
@@ -10020,6 +10320,7 @@ class Refinement:
         if refit is not None:
             stamp["refit"] = refit
         _refuse_without_phases(self.structure, "fit")
+        _refuse_modulation_outside_pawley(self.structure, mode, "fit")
         if not plan.stages:
             # Refused here, before a history tree is created or an event is
             # emitted, because the assertion this replaces fired *after* the
@@ -10148,7 +10449,8 @@ class Refinement:
             # stage cannot free is decided by the model before any stage
             declined = _declined_path_diagnostics(plan.stages, table, self._ties)
             diagnostics: list[Diagnostic] = (
-                twins + _model_diagnostics(self.structure, self.instrument, mode)
+                twins + _model_diagnostics(self.structure, self.instrument, mode,
+                                           self._orbit_split)
                 + unmoved + declined)
             stage_results: list[StageResult] = []
             self.stage_reports_ = []
@@ -10197,7 +10499,7 @@ class Refinement:
             self._fit_cut = _compile_cut(model)
 
             diagnostics.extend(_strain_face_diagnostics(plan.run_stages()[-1].name,
-                                                        outcome, table))
+                                                        outcome, table.column_reach()))
             diagnostics.extend(_stage_run_diagnostics(
                 plan.stages, stage_results, outcome, guard, table,
                 self.instrument, tube=self._tube_wavelength))
@@ -10321,7 +10623,12 @@ class Refinement:
         completed stage to :attr:`stage_reports_`.  A cancelled run keeps the
         rungs of the stages that *did* complete, for the same reason
         :class:`~rietx.optimize.cancel.RefinementCancelled` carries them:
-        the in-flight stage is abandoned, the ones before it happened.
+        the in-flight stage is abandoned, the ones before it happened.  A
+        cancel read while a rung is built drops that rung and nothing else
+        (WP-1335): its stage has finished, so the node is recorded, and the
+        next stage reads the same token and is the one abandoned.  After the
+        last stage the fit returns its answer, as it does when a cancel lands
+        in the refits of ``attach_stationary_intervals``.
 
         ``HIGH_CORRELATION`` findings are collected as the loop runs
         (``correlation_hits``) rather than extended straight into
@@ -10393,7 +10700,7 @@ class Refinement:
         # a dataclass validates nothing, so the plan's threshold is checked
         # where it is read, in the words its mirror uses (WP-2002, B1)
         phase_support_sigma = check_phase_support_sigma(plan.phase_support_sigma)
-        correlation_hits: dict[frozenset, list[tuple[str, Diagnostic]]] = {}
+        correlation_hits: dict[frozenset, list[tuple[int, str, Diagnostic]]] = {}
         answer_runaway: list[Diagnostic] = []
         #: the last stage's ``_StageHold.significance`` (WP-1523), which the
         #: result's ``PHASE_UNCONSTRAINED`` quotes
@@ -10490,7 +10797,7 @@ class Refinement:
             for d in stage_diagnostics:
                 if d.code == "HIGH_CORRELATION":
                     correlation_hits.setdefault(
-                        frozenset(d.where), []).append((stage.name, d))
+                        frozenset(d.where), []).append((k, stage.name, d))
                 elif d.code in _REVISABLE_CODES:
                     continue          # re-taken on the converged vector below
                 elif d.code == "COVARIANCE_UNAVAILABLE" and k < len(stages):
@@ -10555,19 +10862,26 @@ class Refinement:
             # rung and node (WP-2317 R11).  Kept out of ``restated``: a later
             # stage measures the face again, and the answer's is added below
             stage_record = stage_diagnostics + _strain_face_diagnostics(
-                stage.name, outcome, table)
+                stage.name, outcome, table.column_reach())
             if stage_reports:
                 t_report = time.perf_counter()
-                self.stage_reports_.append(self._stage_report(
-                    stage.name, plan, data, mode, table, model, outcome, guard,
-                    stage_record, significance=hold.significance,
-                    curves=hold.curves))
+                try:
+                    self.stage_reports_.append(self._stage_report(
+                        stage.name, plan, data, mode, table, model, outcome,
+                        guard, stage_record, significance=hold.significance,
+                        curves=hold.curves,
+                        check=(None if cancel is None
+                               else _cancel_check(cancel, stage.name))))
+                except RefinementCancelled:
+                    pass        # the rung alone: this stage's node is still owed
                 self._stage_report_seconds += time.perf_counter() - t_report
             for sink in sinks:
                 # live monitoring (viz.live.LiveSession): rewrite the snapshot
                 sink.write_snapshot(model, table, outcome, stage.name)
+            # before the next stage takes the copies a cancel goes back to: with
+            # no history they held the values this stage started from (WP-1335)
+            self._write_back_stage(table)
             if tree is not None:
-                self._write_back_stage(table)
                 action = NodeAction(
                     kind="stage", name=stage.name, turn_on=list(stage.turn_on),
                     turn_off=list(stage.turn_off),
@@ -10743,7 +11057,7 @@ class Refinement:
 
     def _stage_report(self, name, plan, data, mode, table, model, outcome,
                       guard, stage_diagnostics, *, significance=None,
-                      curves=None) -> StageReport:
+                      curves=None, check=None) -> StageReport:
         """One trajectory rung: the report at this stage's end (WP-1058).
 
         The result it reads is transient — built here from the state the stage
@@ -10763,6 +11077,7 @@ class Refinement:
 
         ``curves`` is the stage's own evaluation at its answer
         (``_StageHold.curves``), read rather than repeated (WP-2354, C2).
+        ``check`` raises to stop the build.
         """
         from .report import _built
 
@@ -10788,15 +11103,36 @@ class Refinement:
                         values=table.decode(outcome.theta), plan=plan,
                         structure=self.structure, instrument=self.instrument,
                         free_paths=list(table.free_paths),
-                        covariance=covariance)
+                        covariance=covariance, check=check)
         return report.for_stage(name)
 
     def _retry_specimen_absorption(self) -> None:
         """Estimate µR or µt again where construction could not: an edit may
         have given a cell-only phase its atoms since."""
         if self._mu_r_skipped is not None:
-            self._mu_r_source, self._mu_r_skipped = _resolve_specimen_absorption(
-                self.structure, self.instrument)
+            self._estimate_specimen_absorption()
+
+    def _estimate_specimen_absorption(self) -> None:
+        """Write the estimated µR or µt onto the instrument, and remember it."""
+        source, self._mu_r_skipped = _resolve_specimen_absorption(
+            self.structure, self.instrument)
+        #: the µR or µt rietx worked out for this instrument, whichever its
+        #: geometry takes, or ``None``
+        self._mu_estimated: float | None = (
+            _held_mu(self.instrument) if source == "estimated" else None)
+
+    @property
+    def _mu_r_source(self) -> str:
+        """Where the instrument's µR or µt came from, for the absorption record.
+
+        Read off the value it holds now, so an edit that types another number
+        reads ``given``, and a checkout back to the estimate ``estimated``
+        (WP-2425).
+        """
+        estimated = self._mu_r_skipped is not None or (
+            self._mu_estimated is not None
+            and _held_mu(self.instrument) == self._mu_estimated)
+        return "estimated" if estimated else "given"
 
     @_one_call
     def run_stage(self, data: PatternData, stage: Stage, *,
@@ -10910,9 +11246,13 @@ class Refinement:
         if mode is not None:
             check_mode(mode)
         _refuse_without_phases(self.structure, "run_stage")
+        _refuse_modulation_outside_pawley(self.structure, mode or self._mode,
+                                          "run_stage")
         _refuse_without_atoms(self.structure, mode or self._mode, "run_stage()")
         _refuse_unstated_texture(self.structure, self.instrument,
                                  mode or self._mode, "run_stage()")
+        self._refuse_ties_on_no_atom(
+            self.structure, modes=phase_modes(self.structure, mode or self._mode))
         self._retry_specimen_absorption()
         phase_support_sigma = check_phase_support_sigma(phase_support_sigma)
         shift_over_esd_tol = check_shift_over_esd_tol(shift_over_esd_tol)
@@ -11005,11 +11345,13 @@ class Refinement:
                     # ``fit_end`` to say so — recorded itself ``done``.
                     stream.close()  # we created it from a path/callable
             diagnostics = (self._drain_twin_findings()
-                           + _model_diagnostics(self.structure, self.instrument, mode)
+                           + _model_diagnostics(self.structure, self.instrument, mode,
+                                                self._orbit_split)
                            + order + _guard_diagnostics(guard))
             diagnostics.extend(_covariance_diagnostics(stage.name, outcome,
                                                        answer=True))
-            diagnostics.extend(_strain_face_diagnostics(stage.name, outcome, table))
+            diagnostics.extend(_strain_face_diagnostics(stage.name, outcome,
+                                                        table.column_reach()))
             runaway_diag = _cell_runaway_diagnostic(hold.cell_runaway, hold.cell_runaway_unresolved)
             if runaway_diag is not None:
                 diagnostics.append(runaway_diag)
@@ -11287,6 +11629,8 @@ class Refinement:
                              instrument=self.instrument)
         require_intensity_basis(data, "Refinement.evaluate()")
         _refuse_without_phases(self.structure, "evaluate")
+        _refuse_modulation_outside_pawley(self.structure, mode or self._mode,
+                                          "evaluate")
         _refuse_without_atoms(self.structure, mode or self._mode, "evaluate()")
         limits = fit_window(data, "Refinement.evaluate()",
                             instrument=self.instrument,
@@ -11459,6 +11803,7 @@ class Refinement:
             grid, "Refinement.predict() on a bare flight-time array with no "
                   "fitted pattern to take a basis from")
         mode = self._mode
+        _refuse_modulation_outside_pawley(self.structure, mode, "predict")
         _refuse_without_atoms(self.structure, mode, "predict()")
         structure_free = _frees_intensities(phase_modes(self.structure, mode))
         if structure_free and self._model is None and not self._have_answer():
@@ -11472,7 +11817,8 @@ class Refinement:
                 "before one has run. Fit first.")
         # the fit's own peak cut, so a grid draws the fit's curve (WP-2235,
         # ruling A); before any fit, compile_model's default
-        model = _compile_for(self.structure, self.instrument, grid,
+        # no restraint enters this curve, so a stored one a fit refuses stops nothing
+        model = _compile_for(structure_as_it_ran(self.structure), self.instrument, grid,
                              mode=mode, moving_paths=set(table.moving_paths),
                              orbit_split=self._split_now(), **self._grid_cut())
         if structure_free:
@@ -11561,7 +11907,8 @@ class Refinement:
                            tof=x.tolist() if bank else None,
                            intensity=[0.0] * len(x),
                            intensity_basis="density" if bank else None)
-        model = _compile_for(self.structure, self.instrument, grid,
+        # no restraint enters this curve, so a stored one a fit refuses stops nothing
+        model = _compile_for(structure_as_it_ran(self.structure), self.instrument, grid,
                              mode=self._mode,
                              moving_paths=set(table.moving_paths))
         return model.background(table.decode(table.x0()))
@@ -11641,8 +11988,9 @@ class Refinement:
                             two_theta_limits=two_theta_limits,
                             tof_limits=tof_limits, d_limits=d_limits)
         table = ParameterTable(self.structure, self.instrument)
-        # the fit's own cut: which lines reach the range is read off the windows
-        model = _compile_for(self.structure, self.instrument, data,
+        # the fit's own cut: which lines reach the range is read off the windows.
+        # No restraint enters a fraction, so a stored one a fit refuses stops nothing
+        model = _compile_for(structure_as_it_ran(self.structure), self.instrument, data,
                              mode="rietveld",
                              limits=self._limits if limits is None else limits,
                              moving_paths=set(table.moving_paths),
@@ -11716,8 +12064,7 @@ class Refinement:
             The plan the fit ran, its ``PlanSpec`` or its preset name, which the
             suggested actions are checked against. ``None`` checks none.
         **kw
-            Passed on to :func:`build_report`: ``top_n``, ``match_tol_deg`` and
-            ``min_peak_sigma``.
+            Passed on to :func:`build_report`: ``top_n`` and ``min_peak_sigma``.
 
         Notes
         -----
@@ -11973,9 +12320,8 @@ class Refinement:
         elif deliverable == "qpa":
             bg = report.background
             if bg is not None and bg.absorption:
-                worst_path, worst_r2 = max(bg.absorption.items(), key=lambda kv: kv[1])
                 lines.append(f"    background.absorption worst: "
-                             f"{worst_path} R²={worst_r2:.2f}")
+                             f"{bg.worst_absorption_path} R²={bg.worst_absorption:.2f}")
             elif bg is not None:
                 # said, because this row is the one that tells the two fits
                 # apart (the docstring above) and its silence read as clean
@@ -12014,6 +12360,7 @@ class Refinement:
             lines += _exchangeability_lines(result)
         elif deliverable == "cell":
             lines += _cell_lines(result)
+            lines += _modulation_lines(result)
             lines += _exchangeability_lines(result, about=".cell.")
         elif deliverable == "microstructure":
             lines += _microstructure_lines(result)
@@ -12309,6 +12656,8 @@ class Refinement:
                                  instrument=self.instrument)
             require_intensity_basis(data, "Refinement.reflection_table()")
             _refuse_without_phases(self.structure, "reflection_table")
+            _refuse_modulation_outside_pawley(self.structure, mode or self._mode,
+                                              "reflection_table")
             # no instrument, so a refusal offers no d_limits: this call takes none
             limits = fit_window(data, "Refinement.reflection_table()",
                                 two_theta_limits=two_theta_limits,
@@ -12368,6 +12717,7 @@ class Refinement:
                     f"list. Give it its atoms, or pass the pattern with "
                     f"mode='lebail' or mode='pawley'.")
         mode = mode or self._mode
+        _refuse_modulation_outside_pawley(self.structure, mode, "reflection_table")
         if _frees_intensities(phase_modes(self.structure, mode)):
             raise ValueError(
                 "a range with no pattern cannot list intensities that come "
@@ -12386,7 +12736,8 @@ class Refinement:
                            intensity=[0.0] * 16)
         # nothing moves, as in the pattern form's empty stage: a free magnetic
         # width would otherwise split its rows into nuclear and magnetic
-        model = _compile_for(trial.structure, trial.instrument, grid, mode=mode,
+        model = _compile_for(structure_as_it_ran(trial.structure), trial.instrument,
+                             grid, mode=mode,
                              moving_paths=set(), orbit_split=trial._split_now())
         rows = reflection_table(model, table.decode(table.x0()), trial.structure)
         rows = [r for r in rows if lo <= r.two_theta <= hi]
@@ -12757,6 +13108,23 @@ def _cell_lines(result: RefinementResult) -> list[str]:
     return lines
 
 
+def _modulation_lines(result: RefinementResult) -> list[str]:
+    """``cell``: a refined modulation vector's components, the free and the
+    tied with their esds, and the limit those esds have (WP-2420)."""
+    from ._display import _number
+
+    rows = [p for p in result.parameters
+            if ".modulation.vectors." in p.path and (p.vary or p.stderr is not None)]
+    if not rows:
+        return []
+    return [*(f"    {p.path}: {_number(p.value, p.stderr)} r.l.u."
+              + ("" if p.vary else " (tied)") for p in rows),
+            "      the esd is for the minimum this fit found: refit from starts either "
+            "side to look for another",
+            "      it leaves out any width the satellites have beyond the main "
+            "reflections'"]
+
+
 def _exchangeability_lines(result: RefinementResult, about: str | None = None) -> list[str]:
     """The exchange rows, the five highest R² first: what ``structure`` and ``cell`` both
     decide on, since a held parameter the free ones imitate moves either.
@@ -12772,7 +13140,10 @@ def _exchangeability_lines(result: RefinementResult, about: str | None = None) -
     lines = [f"    exchangeability: {len(exch)} {noun}"]
     # the scan's own order is the table's, which puts every atom's Biso ahead
     # of the zero shift, so on six atoms the first five hid an R² of 1.00
-    for row in sorted(exch, key=lambda row: -row.r2)[:5]:
+    # equal R² (two atoms on like sites) in the table's order (WP-2018)
+    order = _order_with_ties(-np.asarray([row.r2 for row in exch], dtype=np.float64),
+                             _column_accuracy())
+    for row in [exch[i] for i in order[:5]]:
         lines.append(f"      {row.held} ~ {', '.join(row.partners) or 'no one parameter'} "
                      f"(R²={row.r2:.2f})")
     return lines
@@ -12990,6 +13361,61 @@ def _bound_message(finding) -> str:
     return f"{text}, and the fit would take it {'lower' if side == 'lower' else 'higher'}."
 
 
+#: What to do about an origin a finding's ``detail`` names
+#: (``staged.name_floating_origins``).  Practice is split between the two values
+#: (``docs/practice.md`` § A floating origin along a polar axis), so it names
+#: both and picks neither.  It names the field alone, which works in a joint fit
+#: too; ``Refinement.hold_floating_origin`` is on no joint fit.
+_FIX_ORIGIN = (
+    " Set Phase.floating_origin and refit: 'hold' holds one coordinate, and the "
+    "others are read relative to it; 'centroid' restrains the weighted centroid "
+    "of the sites, and every coordinate keeps an esd. Where a tie makes two "
+    "phases slide together, only 'hold' is accepted.")
+
+
+#: ``FLAT_DIRECTION``'s advice for a March coefficient standing on r = 1 in a
+#: cubic phase (``staged.check_march_flat``).  The report scores the axes at
+#: their best r, so its candidate is a start; it lists no r where the score was
+#: still rising at an end of its range, and no axis far behind the leader.
+_MARCH_START = (
+    "Refit from a start on each side of 1 and compare the two fits. The first can "
+    "be the march_coefficient that report().texture gives for its axis or a "
+    "symmetry-equivalent one. Where they are about as good, the data do not fix "
+    "r's side. Fix r at 1 if the specimen has no texture.")
+
+
+def _flat_suggestion(paths: Sequence[str]) -> str:
+    """What ``FLAT_DIRECTION`` asks for over a pair or a group of parameters.
+
+    It names no member to fix, since which value is known independently is the
+    caller's fact.  The axial pair is flat by the model's own symmetry, so
+    staging the two apart separates nothing and a tie is the third way out
+    (WP-2012), in a larger group as alone.  A joint fit's group can hold one
+    axial pair per pattern, and each gets its tie, in the order of ``paths``."""
+    heads = dict.fromkeys(p.partition("instrument.")[0] for p in paths)
+    axial = [pair for head in heads
+             if len(pair := [p for p in paths if p in
+                             {head + q for q in AXIAL_PATHS}]) == 2]
+    ties = " and ".join(f"ref.tie_equal({pair})" for pair in axial)
+    fix_axial = "" if not axial else (
+        "Swapping S/L and H/L gives the same pattern, so freeing "
+        "them in different stages does not help. Fix H/L at half the "
+        "receiving slit's height over the goniometer radius, or where "
+        f"the height is not known call {ties}. If both "
+        "started at one "
+        "value, first refit from unequal values: a pair started equal "
+        "stays equal, even where the data want two values. ")
+    if len(paths) > 2:
+        return ("Fix one at an independently known value and refine the others. "
+                "If the refit still reports a flat direction among them, fix "
+                f"another. Say in the result which were held. {fix_axial}"
+                "Do not quote any of them as measured from this fit.")
+    return (fix_axial or
+            "Fix one at an independently known value and refine the other, and say "
+            "in the result which one was held. ") + (
+                "Do not quote either as measured from this fit.")
+
+
 def _guard_diagnostics(guard) -> list[Diagnostic]:
     """Guard findings as diagnostics — one prose message per :class:`GuardFinding`.
 
@@ -13005,7 +13431,8 @@ def _guard_diagnostics(guard) -> list[Diagnostic]:
     for finding in guard.high_correlations:
         out.append(Diagnostic(
             level="info", code="HIGH_CORRELATION",
-            message=f"Correlated pair: {finding}.",
+            message=(f"Correlated {'pair' if len(finding.paths) == 2 else 'group'}: "
+                     f"{finding}."),
             where=list(finding.paths), value=finding.value,
         ))
     for finding in guard.at_bounds:
@@ -13114,38 +13541,27 @@ def _guard_diagnostics(guard) -> list[Diagnostic]:
                        "from them.",
         ))
     for finding in guard.flat_directions:
-        # The axial pair is flat by the model's own symmetry, so staging the
-        # two apart separates nothing and a tie is the third way out (WP-2012)
-        axial = any({head + p for p in AXIAL_PATHS} == set(finding.paths)
-                    for head in {p.partition("instrument.")[0]
-                                 for p in finding.paths})
         out.append(Diagnostic(
             level="warning", code="FLAT_DIRECTION",
             where=list(finding.paths), value=finding.value,
             message=f"Flat direction: {finding}.",
-            suggestion=(
-                "Swapping S/L and H/L gives the same pattern, so freeing "
-                "them in different stages does not help. Fix H/L at half the "
-                "receiving slit's height over the goniometer radius, or where "
-                "the height is not known call "
-                f"ref.tie_equal({list(finding.paths)}). If both started at one "
-                "value, first refit from unequal values: a pair started equal "
-                "stays equal, even where the data want two values. Do not "
-                "quote either as measured from this fit."
-                if axial else
-                "Fix one at an independently known value and refine "
-                "the other, and say "
-                "in the result which one was held. Do not quote "
-                "either as measured from this fit."),
+            suggestion=(_MARCH_START if len(finding.paths) == 1
+                        else finding.detail + _FIX_ORIGIN if finding.detail
+                        else _flat_suggestion(finding.paths)),
         ))
     for finding in guard.discarded_directions:
         out.append(Diagnostic(
             level="warning", code="COVARIANCE_DIRECTION_DISCARDED",
             where=list(finding.paths), value=finding.value,
             message=f"{finding.message}, so these parameters have no esd.",
-            suggestion="Free fewer of these parameters in one stage, hold the "
-                       "ones known independently, or widen the fitted range, "
-                       "and refit for their esds.",
+            suggestion=(finding.detail + _FIX_ORIGIN
+                        + " If a parameter still has no esd, free fewer in "
+                          "one stage, hold the ones known independently, or "
+                          "widen the fitted range."
+                        if finding.detail else
+                        "Free fewer of these parameters in one stage, hold the "
+                        "ones known independently, or widen the fitted range, "
+                        "and refit for their esds."),
         ))
     for finding in guard.large_biso:
         msg = str(finding)
@@ -13456,31 +13872,42 @@ def _magnetic_width_rungs(held: dict[str, tuple], released: dict[str, tuple],
 
 
 def _dedup_high_correlations(
-    hits: dict[frozenset, list[tuple[str, Diagnostic]]],
+    hits: dict[frozenset, list[tuple[int, str, Diagnostic]]],
 ) -> list[Diagnostic]:
-    """One ``HIGH_CORRELATION`` per pair.
+    """One ``HIGH_CORRELATION`` per set of parameters.
 
-    A pair that stays correlated fires on every stage that re-measures the
-    Jacobian after it becomes free, so ``hits`` — built by the caller as it
-    walks the stage loop — routinely holds several entries under one
-    pair.  Keeps the worst |ρ| (correlation only ever
-    strengthens or weakens; the largest magnitude is the most informative
-    one to show) and names every stage the pair was flagged in, because
+    A pair or group that stays correlated fires on every stage that re-measures
+    the Jacobian after it becomes free, so ``hits`` (a stage's place, its name
+    and its row, built by the caller as it walks the stage loop) routinely
+    holds several entries under one set.  Keeps the worst |ρ| (correlation only
+    ever strengthens or weakens; the largest magnitude is the most informative
+    one to show) and names every stage the set was flagged in, because
     "still correlated at the last stage" and "correlated once, early, and
     never again" are different findings a client should be able to tell
     apart without re-running the fit.
+
+    **A set that grew is one finding** (WP-1460).  A plan frees more of a group
+    as it goes, so a set inside a larger one flagged at a later stage folds
+    into it.  Each stage's own rows stay on its history node.  A set that
+    shrank keeps both rows: the smaller one is what the later stages hold,
+    which the larger row must not claim.
     """
     out = []
-    # nothing here reads the key: the paths come off ``worst``
-    for stage_hits in hits.values():
-        stage_names = list(dict.fromkeys(name for name, _ in stage_hits))
-        worst = max(stage_hits, key=lambda sd: abs(sd[1].value))[1]
-        message = worst.message if len(stage_names) == 1 else (
-            f"{worst.message} Flagged in stages: {', '.join(stage_names)}.")
+    for key, stage_hits in hits.items():
+        last = stage_hits[-1][0]
+        # one stage's groups share no member, so a larger set is never seen
+        # last at the same stage as one inside it
+        if any(key < other and last < seen[-1][0] for other, seen in hits.items()):
+            continue
+        worst = max((d for _, _, d in stage_hits), key=lambda d: abs(d.value))
+        message = worst.message
+        names = list(dict.fromkeys(name for _, name, _ in stage_hits))
+        if len(names) > 1:
+            message += f" Flagged in stages: {', '.join(names)}."
         out.append(Diagnostic(
-            # worst.where, never list(pair): the dict key is a frozenset for
+            # worst.where, never list(key): the dict key is a frozenset for
             # dedup only, and its iteration order is hash-randomized per
-            # process — list(pair) could name the two paths in the opposite
+            # process — list(key) could name the paths in another
             # order from the one worst.message already spelled them in
             level=worst.level, code=worst.code, message=message,
             where=list(worst.where), value=worst.value, suggestion=worst.suggestion))
@@ -13496,15 +13923,21 @@ def _rows_held(guard) -> list[GuardFinding]:
 
 def _constraint_diagnostics(stage_name: str, outcome,
                             rows: Sequence[GuardFinding] = ()) -> list[Diagnostic]:
-    """`CONSTRAINT_ACTIVE` when the answer-producing stage pressed a constraint.
+    """`CONSTRAINT_ACTIVE` when a constraint pressed by the answer-producing
+    stage still holds at its answer.
+
+    The step counts are the search's: a rejected trial counts, and so does a
+    crossing the fit later left.  Read as the answer's, they told a fit whose
+    W ended 40 esd above the Γ_G² floor that its data asked for no Gaussian
+    width, or did not, by the last digit of the start.  So a block speaks only
+    where the answer sits on its face (``staged.pressed_blocks``, WP-2018).
 
     ``rows`` is the stage's inequality-row findings (:func:`_rows_held`): the
     free columns the rows that hold the answer reach (``staged.row_findings``).  ``at_bound``
     reads True on them, and the message names them in the free vector's
     order (WP-2018 Q4: on a touching-truth LaB₆, and on the SRM 660c
     standard fit, the Γ_G² rows held U, V and W at the answer while nothing
-    said so).  A stage whose rows shaped a step and let go holds nothing at
-    the answer, and names nothing.  ``where`` carries the same paths, so
+    said so).  ``where`` carries the same paths, so
     the ``at_bound`` flag and the bound diagnostics stay set-equal (the
     root ``CLAUDE.md``'s pin; ``tests/test_result_rows.py``).  The ``at:``
     line that adds takes the standard fit's printout to 31 lines, the
@@ -13527,7 +13960,15 @@ def _constraint_diagnostics(stage_name: str, outcome,
     # ``instrument.profile (`` (the Γ_L floor's with ``instrument.profile
     # Lorentzian``).  A joint fit prefixes a pattern's block with
     # ``pattern.{h} `` (WP-1325), read past here.
-    by = getattr(outcome, "truncated_by", None) or {}
+    pressed = getattr(outcome, "truncated_by", None) or {}
+    by = pressed_blocks(outcome)
+    if pressed and not by:
+        return []           # every block pressed on the way let go
+    steps = f"{n} step(s)"
+    if len(by) < len(pressed):
+        # the stage's total counts the blocks that let go too, and a step
+        # crossing two of several blocks is in both their counts
+        steps = f"{sum(by.values())} step(s)" if len(by) == 1 else "steps"
     which = "; ".join(f"{label}: {k}" for label, k in sorted(by.items()))
     bare = [re.sub(r"^pattern\.\d+ ", "", label) for label in by]
     # No "restart, and quote what survives": a width on its floor survives
@@ -13543,7 +13984,7 @@ def _constraint_diagnostics(stage_name: str, outcome,
     held = list(dict.fromkeys(p for f in rows for p in f.paths))
     return [Diagnostic(
         level="info", code="CONSTRAINT_ACTIVE",
-        message=(f"The bounded-LM driver held {n} step(s) on a linear "
+        message=(f"The bounded-LM driver held {steps} on a linear "
                  f"inequality constraint"
                  + (f" ({which})" if which else "")
                  + f" in stage {stage_name!r}."
@@ -13558,14 +13999,15 @@ _STRAIN_ROW = re.compile(r"phases\.\d+\.microstrain\.")
 
 
 def _strain_face_diagnostics(stage_name: str, outcome,
-                             table: ParameterTable) -> list[Diagnostic]:
+                             column_reach: dict[str, list[str]]) -> list[Diagnostic]:
     """The marks on an S esd the strain tangent's floor moves (WP-2317 R11).
 
     Read off the answer-producing stage's ``LSQOutcome.face_esd_ratios``, the
     one test (``least_squares._face_esd_ratios``), never re-derived.  One
     finding per Stephens column, ``where`` the column and every row it
     reaches (``column_reach``, the C that carries an absent esd to the
-    S_HKL rows), ``value`` the ratio.  Where the floor sets more than half
+    S_HKL rows; a joint fit's is ``joint._joint_row_reach``), ``value``
+    the ratio.  Where the floor sets more than half
     the esd's variance (``floor_sets_esd``) the solve left it absent and
     ``STEPHENS_ESD_UNAVAILABLE`` says why: "if the number is meaningless and
     not useful for further work, we should not report it and indicate that
@@ -13574,10 +14016,9 @@ def _strain_face_diagnostics(stage_name: str, outcome,
     ``STEPHENS_ESD_FACE_DEPENDENT`` says so.
     """
     ratios = getattr(outcome, "face_esd_ratios", None) or {}
-    reach = table.column_reach() if ratios else {}
     out = []
     for path, ratio in sorted(ratios.items()):
-        rows = [q for q in reach.get(path, [path]) if q != path]
+        rows = [q for q in column_reach.get(path, [path]) if q != path]
         # an S row by its own short name; anything else a named variable
         # drives beside the block, by its whole path
         coefficients = ("the coefficients it sets ({})".format(", ".join(
@@ -15003,6 +15444,50 @@ def _resolve_specimen_absorption(structure: Structure,
     return "estimated", None
 
 
+def _held_mu(instrument: Instrument) -> float | None:
+    """The µR or µt an instrument states, whichever its geometry takes."""
+    geom = instrument.geometry
+    return geom.mu_r if geom.kind == "debye_scherrer" else geom.mu_t
+
+
+def _step_mu_estimate(tree: RefinementTree, node: HistoryNode) -> float | None:
+    """The µR or µt a step's instrument holds, where rietx worked it out.
+
+    A step stores the number and not where it came from.  The estimate is
+    arithmetic on the structure, the wavelength and the geometry a tree began
+    with, or a fit did where an edit gave the phase its atoms (WP-2425).  So it
+    is worked out again on the first step that holds the number and on the one
+    before it, and compared.  A caller who typed exactly that number reads
+    ``estimated`` too, and it carries the same uncertainty.  An estimate reads
+    ``given`` if a later release changes the attenuation arithmetic, or refuses
+    the structure.
+    """
+    held = _held_mu(node.state.instrument)
+    if held is None:
+        return None
+    first, before = node, None
+    while first.parent is not None:
+        before = tree[first.parent]
+        if _held_mu(before.state.instrument) != held:
+            break
+        first, before = before, None
+    geometry = first.state.instrument.geometry.model_copy(
+        update={"mu_r": None, "mu_t": None})
+    for step in (first, before):
+        if step is None:
+            continue
+        instrument = step.state.instrument.model_copy(
+            update={"geometry": geometry.model_copy()}, deep=True)
+        try:
+            _resolve_specimen_absorption(step.state.structure, instrument)
+        except ValueError:
+            continue
+        again = _held_mu(instrument)
+        if again is not None and math.isclose(again, held):
+            return held
+    return None
+
+
 def _absorption_record(model: CompiledModel, source: str, skipped: str | None,
                        values: dict[str, float] | None = None):
     """The :class:`AbsorptionCorrection` record, or None when nothing applies.
@@ -15054,7 +15539,7 @@ def _absorption_record(model: CompiledModel, source: str, skipped: str | None,
         equivalent_delta_biso=delta_biso or 0.0, skipped=skipped,
         unabsorbed_fraction=unabsorbed, identifiable_fraction=identifiable,
         intensity_fraction_of_optimal=(
-            transmission_intensity_fraction(mu_t) if transmission else None))
+            transmission_intensity_fraction(mu_t) if transmission and mu_t else None))
 
 
 def _reflection_bragg_angles(model: CompiledModel,
@@ -15326,7 +15811,8 @@ def _polarization_diagnostics(model: CompiledModel,
             remedy += (" If no crystal stands in the beam, declare what does, "
                        "source.kbeta = 'filter' or 'mirror', and declare the "
                        "Kα2 line too unless it was stripped from the data "
-                       f"(radiation='{line.split()[0]}Ka').")
+                       f"({line.split()[0]} Kα1/Kα2, in Python "
+                       f"radiation='{line.split()[0]}Ka').")
     return [Diagnostic(
         level="warning", code="POLARIZATION_DEFAULT_CONTRADICTED", where=[path],
         value=float(held),
@@ -15413,7 +15899,12 @@ def _absorption_diagnostics(record) -> list[Diagnostic]:
                      + " was given but "
                      + ("µt" if flat else "µR")
                      + f" could not be estimated ({record.skipped}). The "
-                     "pattern was fitted with no absorption correction."),
+                     # sec θ is the part of ITC case (3a) that needs no µt
+                     + ("pattern was fitted with no correction for µt. The factor "
+                        "sec θ, by which a tilting plate's illuminated volume "
+                        "grows, was applied."
+                        if record.method == "flat_plate_transmission" else
+                        "pattern was fitted with no absorption correction.")),
             suggestion=(f"Set {where[0]} explicitly, measured or computed by "
                         "hand for this specimen. On an X-ray source, a "
                         "wavelength away from an absorption edge of the "
@@ -15458,6 +15949,13 @@ def _phase_agreement(model: CompiledModel, values: dict[str, float],
         # (WP-2005, 2026-12-25), since a blank would take a number from its
         # reader; here it would only add noise to a sum
         measured = primary_line_measured(model, values, ip)
+        if np.isfinite(i_calc).any():
+            # a line the atoms cancel in has no share to partition only where
+            # it computes to exactly 0, and not at 1e-33 or, with a moment
+            # converged to 1e-7, at 1e-14 of the strongest.  All are measured
+            # lines of no intensity and add nothing to either sum (WP-2018)
+            empty = np.isnan(i_calc)
+            i_obs, i_calc = np.where(empty, 0.0, i_obs), np.where(empty, 0.0, i_calc)
         r_b, r_f, n = structure_r_factors(
             np.where(measured, i_obs, np.nan), i_calc,
             model.phases[ip].reflections.multiplicity)
@@ -15624,8 +16122,10 @@ def _tick_rows(model: CompiledModel, structure: Structure,
             rows_out = ((name, keep),)
         for key, sel in rows_out:
             pos_k, hkl_k, sup_k = pos[sel], hkl[sel], sup[sel]
-            order = np.argsort(pos_k, kind="stable")
-            ticks[key] = [float(v) for v in pos_k[order]]
+            # coincident reflections (cubic 221 and 300) keep the list's order
+            # and the positions beside them ascend
+            values_k, order = _sorted_with_ties(pos_k)
+            ticks[key] = [float(v) for v in values_k]
             tick_hkl[key] = [reflection_label_row(r) for r in hkl_k[order]]
             tick_support[key] = [float(v) for v in sup_k[order]]
 
@@ -15972,7 +16472,9 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
     # wavelength rather than abstaining on a coefficient it could not invert.
     microstructure = microstructure_table(
         structure, values, wavelength=_main_line_wavelength(model, values),
-        esds=stderr_phys, floors=floors, tof=_is_tof(model))
+        esds=stderr_phys, floors=floors, tof=_is_tof(model),
+        undetermined=undetermined_paths(
+            table, stderr_phys if stderr_internal is not None else None))
 
     # WP-1343: whether the magnetic peaks are broader than the profile drew
     # them, read off the converged residual's *shape* rather than from any
@@ -16204,13 +16706,14 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
 
 
 def _model_diagnostics(structure: Structure, instrument: Instrument,
-                       mode: Mode) -> list[Diagnostic]:
+                       mode: Mode, split: list | None = None) -> list[Diagnostic]:
     """What a result says of the model it was given, whichever way it ran.
 
     Facts of the structure and the instrument alone, so a fit, one stage and a
-    history step drawn again (:func:`_replay_parts`) all state them.
+    history step drawn again (:func:`_replay_parts`) all state them.  ``split``
+    is the orbit split the run counted each site by.
     """
-    return (_symmetry_silence_diagnostics(structure, mode)
+    return (_symmetry_silence_diagnostics(structure, mode, split)
             + _dispersion_diagnostics(structure, instrument)
             + _resonant_absorber_diagnostics(structure, instrument)
             + _species_fallback_diagnostics(structure, instrument)
@@ -16282,8 +16785,10 @@ def _answer_diagnostics(model: CompiledModel, table: ParameterTable,
     out += _origin_diagnostics(table, stages, origins=origins)
     out += _window_loss_diagnostics(stages)
     if model.mode == "rietveld":
-        out += _restraint_pairs_stale_diagnostics(structure, since)
-        out += _body_contacts_unchecked_diagnostics(structure, since)
+        # the rows' op_index counts the images this model was solved with
+        sites = [cp.sites for cp in model.phases]
+        out += _restraint_pairs_stale_diagnostics(structure, since, sites)
+        out += _body_contacts_unchecked_diagnostics(structure, since, sites)
     out += _restraints_not_applied_diagnostics(
         structure, model.mode, _moved_paths(table, (p for s in stages for p in s.freed)))
     return out
@@ -16775,7 +17280,8 @@ def _pawley_off_data_diagnostics(model: CompiledModel,
 
 
 def _symmetry_silence_diagnostics(structure: Structure,
-                                  mode: str = "rietveld") -> list[Diagnostic]:
+                                  mode: str = "rietveld",
+                                  split: list | None = None) -> list[Diagnostic]:
     """The two ways a structure's symmetry can be wrong without saying so.
 
     Both are about *how many atoms a site puts in the cell* — the number that
@@ -16801,7 +17307,13 @@ def _symmetry_silence_diagnostics(structure: Structure,
     placeholder and a composition is a fiction (``C8`` from the dummy carbon).
     The setting still matters there and is still reported: ``:H`` against
     ``:R`` changes the operators themselves, not only the origin.
+
+    ``split`` is the orbit split the run counts by.  A site it gives more images
+    than its coordinates do was not expanded on its position, which
+    ``SITE_MULTIPLICITY_KEPT`` reports, and a composition counts it at the
+    occupancy that keeps the fitted content (#2716).
     """
+    from .crystallography.one_atom import as_one_atom, images_of_split
     from .crystallography.symmetry import (
         resolve_group,
         setting_diagnostics,
@@ -16810,6 +17322,8 @@ def _symmetry_silence_diagnostics(structure: Structure,
     )
 
     out: list[Diagnostic] = []
+    stated, landed = as_one_atom(
+        structure, {} if split is None else images_of_split(structure, split))
     for i, phase in enumerate(structure.phases):
         sg = resolve_group(phase.space_group, phase.symmetry_operations)
         structural = mode == "rietveld" and not is_scaffold_phase(phase)
@@ -16817,7 +17331,8 @@ def _symmetry_silence_diagnostics(structure: Structure,
             out.extend(snap_diagnostics(
                 sg,
                 [(a.label, (a.x.value, a.y.value, a.z.value)) for a in phase.atoms],
-                source=f"phase {phase.name!r}", prefix=f"phases.{i}"))
+                source=f"phase {phase.name!r}", prefix=f"phases.{i}",
+                kept={s.atom_index for s in landed if s.phase_index == i}))
 
         # **A label is not a symbol.**  The setting-assumed warning asks which
         # of a *symbol's* tabulated settings gemmi picked; a phase carrying its
@@ -16838,7 +17353,7 @@ def _symmetry_silence_diagnostics(structure: Structure,
                         for n in ("a", "b", "c", "alpha", "beta", "gamma"))
                   if structural else None),
             sites=([(a.species, a.x.value, a.y.value, a.z.value, a.occ.value)
-                    for a in phase.atoms] if structural else None)))
+                    for a in stated.phases[i].atoms] if structural else None)))
     return out
 
 
@@ -18012,7 +18527,8 @@ def _qpa_intensity_factor_diagnostics(structure: Structure,
     for ip in carriers:
         cp = model.phases[ip]
         cell = model._phase_cell(ip, values)
-        d, tt_lines = model._cell_block(cp, cell, model.line_lambdas(values))
+        d, tt_lines = model._cell_block(cp, cell, model.line_lambdas(values),
+                                        values=values)
         tt = np.asarray(tt_lines[0], dtype=np.float64)
         on = np.isfinite(tt) & (tt >= lo) & (tt <= hi)
         f = np.broadcast_to(np.asarray(model._intensity_factor(
@@ -19318,8 +19834,8 @@ def _contact_geometry(phase) -> tuple:
             phase.cell.lengths_angles())
 
 
-def _restraint_pairs_stale_diagnostics(structure: Structure,
-                                       since: list) -> list[Diagnostic]:
+def _restraint_pairs_stale_diagnostics(structure: Structure, since: list,
+                                       sites: list | None = None) -> list[Diagnostic]:
     """``RESTRAINT_PAIRS_STALE`` — a contact inside r₀ that no row restrains.
 
     The anti-bump pair list is built by the caller, once, so the plan's row
@@ -19336,20 +19852,31 @@ def _restraint_pairs_stale_diagnostics(structure: Structure,
     never named, which makes "entered" true.  A phase whose coordinates and
     cell are bit-for-bit where they started has the same contacts, so none
     entered and neither search runs.  ``run_stage`` runs it too, one stage's
-    start being its own ``since``.
+    start being its own ``since``.  ``sites`` is, per phase, what the rows'
+    images are counted in; ``None`` counts them afresh.
     """
-    from .model.restraints import anti_bump_contact_keys, stale_anti_bump_pairs
+    from .model.restraints import anti_bump_contact_keys, landed_atoms, stale_anti_bump_pairs
+    from .schemas.structure import AntiBumpRestraint
 
     out: list[Diagnostic] = []
-    for phase, start in zip(structure.phases, since, strict=True):
+    for phase, start, at in zip(structure.phases, since,
+                                sites or [None] * len(since), strict=True):
         if start is None or _contact_geometry(start) == _contact_geometry(phase):
             continue
-        stale = stale_anti_bump_pairs(phase, since=anti_bump_contact_keys(start))
+        stale = stale_anti_bump_pairs(phase, since=anti_bump_contact_keys(start, sites=at),
+                                      sites=at)
         if not stale:
             continue
         shown = "; ".join(f"{i}–{j} {d:.3f} Å (r₀ {r0:.3g})"
                           for i, j, d, r0 in stale[:RESTRAINT_PAIRS_STALE_LISTED])
         more = len(stale) - RESTRAINT_PAIRS_STALE_LISTED
+        # rows rebuilt now number the shorter list, and a refit reads the longer
+        ends = {k for r in phase.restraints if isinstance(r, AntiBumpRestraint)
+                for k in (r.atom_i, r.atom_j)}
+        species = {a.species for a in phase.atoms if a.label in ends}
+        kept = [] if at is None else [
+            phase.atoms[j].label for j in landed_atoms(phase, at)
+            if phase.atoms[j].species in species]
         out.append(Diagnostic(
             level="warning", code="RESTRAINT_PAIRS_STALE",
             where=sorted({f"{phase.name} {k}" for i, j, _, _ in stale
@@ -19360,9 +19887,15 @@ def _restraint_pairs_stale_diagnostics(structure: Structure,
                      f"in the pair list: "
                      f"{shown}" + (f"; and {more} more" if more > 0 else "")),
             suggestion="rebuild the list with anti_bump_restraints from these "
-                       "coordinates (or with a wider margin) and refit; or, if "
-                       "the contact is real, lower that species pair's minimum "
-                       "distance"))
+                       "coordinates (or with a wider margin) and refit"
+                       + ("" if not kept else
+                          f", but settle {', '.join(kept)} first as "
+                          "SITE_MULTIPLICITY_KEPT says, since until then a refit reads "
+                          "new rows in the images from before the atom came onto its "
+                          "position, and they can hold other contacts")
+                       + "; or, if the contact is real, lower that species pair's "
+                       "minimum distance"
+                       + (" in the rows as they are, with nothing settled" if kept else "")))
     return out
 
 
@@ -19409,8 +19942,8 @@ def _linear_stale_diagnostics(structure: Structure, values: dict) -> list[Diagno
     return out
 
 
-def _body_contacts_unchecked_diagnostics(structure: Structure,
-                                          since: list) -> list[Diagnostic]:
+def _body_contacts_unchecked_diagnostics(structure: Structure, since: list,
+                                          sites: list | None = None) -> list[Diagnostic]:
     """``RESTRAINT_BODY_CONTACTS_UNCHECKED`` — a torsion turned inside a body
     whose own contacts the anti-bump checks do not search (WP-2144, #1507).
 
@@ -19424,14 +19957,16 @@ def _body_contacts_unchecked_diagnostics(structure: Structure,
     (:func:`rietx.model.restraints.body_own_rows`).  ``since`` is each phase
     as the run started (:func:`_anti_bump_start_phases`), so a phase without
     an anti-bump row is never searched, and a torsion that did not move
-    cannot have folded anything the caller did not start from.
+    cannot have folded anything the caller did not start from.  ``sites`` is
+    as in :func:`_restraint_pairs_stale_diagnostics`.
     """
     from ._display import moved
     from .model.restraints import body_own_rows
     from .params.bodies import wrap_degrees
 
     out: list[Diagnostic] = []
-    for phase, start in zip(structure.phases, since, strict=True):
+    for phase, start, at in zip(structure.phases, since,
+                                sites or [None] * len(since), strict=True):
         if start is None:
             continue
         # wrapped on both sides: write-back stores every torsion's angle
@@ -19451,7 +19986,7 @@ def _body_contacts_unchecked_diagnostics(structure: Structure,
         # torsion turned
         if not turned_in:
             continue
-        for name, rows in body_own_rows(phase).items():
+        for name, rows in body_own_rows(phase, sites=at).items():
             if name not in turned_in:
                 continue
             body = next(b for b in phase.rigid_bodies if b.name == name)
@@ -19532,7 +20067,8 @@ def replay(tree: RefinementTree, node_id: str, data: PatternData) -> RefinementR
     result's (#2648).
 
     A node whose Rietveld model holds a phase that states a cell and no atoms
-    is refused, as :meth:`Refinement.evaluate` refuses it.
+    is refused, as :meth:`Refinement.evaluate` refuses it, and so is one whose
+    modulated phase is not fitted by Pawley.
 
     The curve is on the channels the node's fit counted, whatever ``data``
     excludes: a node records its range and its excluded regions.  One from
@@ -19597,8 +20133,14 @@ def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData, *,
     the covariance again too (WP-1990), so every esd built from it is there,
     screens the same Jacobian for ``identifiability``, and returns the covariance
     with it; ``None`` where it was not asked for or not measured.  The held paths
-    follow, then how the fit read each site (:func:`_fitted_sites`)."""
+    follow, then how the fit read each site (:func:`_fitted_sites`).
+
+    A modulated phase not fitted by Pawley is refused here and not in
+    :func:`replay`, so that no other reader of a step (the GUI's history curves,
+    the curve after a checkout) draws it with every satellite at zero."""
     node = tree[node_id]
+    _refuse_modulation_outside_pawley(node.state.structure, node.state.mode, "replay",
+                                      step=node_id)
     expected = tree.header.data_fingerprint
     if expected:
         actual = fingerprint(data.x(), data.intensity)
@@ -19628,8 +20170,9 @@ def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData, *,
     dropped: list[str] = []
     if sites.positions:
         state, dropped = _in_fit_numbering(node, state, structure, sites.positions)
-    table = ParameterTable(structure, instrument, site_positions=sites.positions,
-                           recorded=True)
+    table = ParameterTable(
+        structure, instrument, recorded=True,
+        site_positions={**_body_sites_began(tree, node, state.structure), **sites.positions})
     for name, prm in state.variables.items():
         # ``Refinement._declare_variables`` one rank down, and for its reason:
         # a named variable (WP-1119) has no model field, so a table rebuilt
@@ -19738,15 +20281,13 @@ def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData, *,
              if d.code == "PARAMETRIC_OUT_OF_RANGE" for w in d.where}
     again = _past_limit_diagnostics(
         [(e.path, e, table) for e in table.past_limits() if e.path not in named])
-    absorption: dict = {}
+    # what the runner was told when the refinement was built: an absorption no
+    # table could estimate, or one estimated (``_resolve_specimen_absorption``)
+    _, skipped = _resolve_specimen_absorption(
+        structure, instrument.model_copy(deep=True))
+    estimated = skipped is not None or _step_mu_estimate(tree, node) is not None
     if record is not None:
         # what the runners add beside a stage's own findings
-        # an absorption no table could estimate, which the runner was told of
-        # when the refinement was built (``_resolve_specimen_absorption``)
-        source, skipped = _resolve_specimen_absorption(
-            structure, instrument.model_copy(deep=True))
-        if skipped is not None:
-            absorption = {"mu_r_source": source, "mu_r_skipped": skipped}
         # read at the start of the fit, as the fit reads them, for a site it kept
         stated = structure.model_copy(deep=True) if sites.positions else structure
         for ip, phase in enumerate(stated.phases):
@@ -19754,12 +20295,14 @@ def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData, *,
                                   strict=True):
                 if (at := sites.positions.get(site)) is not None:
                     atom.x.value, atom.y.value, atom.z.value = map(float, at)
+        start = _anti_bump_start_phases(began.state.structure, state.mode)
+        place = _phases_before(began.state.structure, structure)
         again = [d for d in (
-            _model_diagnostics(stated, instrument, state.mode)
+            _model_diagnostics(stated, instrument, state.mode, sites.split)
             + _answer_diagnostics(model, table, structure, [*earlier, record],
                                   origins=[(record.name, model.origin)],
-                                  since=_anti_bump_start_phases(
-                                      began.state.structure, state.mode)))
+                                  since=[start[place[i]] if i in place else None
+                                         for i in range(len(structure.phases))]))
                  if d.code not in said]
     result = _build_result(
         model, table, theta, mode=state.mode,
@@ -19771,17 +20314,18 @@ def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData, *,
         status=node.metrics.status or "converged",
         stage_results=[] if record is None else [record],
         diagnostics=twins + list(node.diagnostics) + again, structure=structure,
-        significance=significance, **absorption,
+        significance=significance, mu_r_skipped=skipped,
+        mu_r_source="estimated" if estimated else "given",
         declared_wavelengths=_step_declared_wavelengths(tree, node) if esds else None,
         # ``PHASE_UNCONSTRAINED`` read against the threshold the stage ran
         # at, or the default where the node is not a stage (WP-2002, B1)
         phase_support_sigma=node.action.phase_support_sigma,
         held_scales=set(node.metrics.held_scale_phases))
+    withheld = _cell_runaway_withheld(table, (
+        p for d in node.diagnostics if d.code == "CELL_RUNAWAY" for p in d.where))
     if esds:
         # each row's esd is the one the fit recorded, whatever the recomputed
         # covariance can say of two rows; a runaway cell's stays withheld
-        withheld = _cell_runaway_withheld(table, (
-            p for d in node.diagnostics if d.code == "CELL_RUNAWAY" for p in d.where))
         for row in result.parameters:
             # and a merged site's directions are numbered again since the fit
             site, _, direction = row.path.partition(".dof.")
@@ -19803,7 +20347,7 @@ def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData, *,
         # through the screens a solve's own is read by.  No step stores it
         guard = GuardReport()
         measure_screens(guard, table, measured, solved, scan_exchangeability=True,
-                        absent=measured.withheld)
+                        absent=measured.withheld, withheld=withheld)
         result.identifiability = _identifiability(guard)
     result.node_id = node.id
     result.tree_id = tree.header.tree_id
@@ -19818,9 +20362,13 @@ def _compile_step(node: HistoryNode, structure: Structure, instrument: Instrumen
 
     ``table`` gives the parameters that can move, ``None`` making no claim, and
     ``orbit_split`` is :func:`_fitted_sites`'.
+
+    A restraint whose translation has no operation is refused by a new fit.
+    The fit of a stored step took the nearest image, so the step is drawn with
+    that one (WP-2425).
     """
     action, state = node.action, node.state
-    return _compile_for(structure, instrument, data, mode=state.mode,
+    return _compile_for(structure_as_it_ran(structure), instrument, data, mode=state.mode,
                         limits=window_of(state),
                         moving_paths=None if table is None else set(table.moving_paths),
                         restraint_weight_scale=action.restraint_weight_scale,
@@ -19867,7 +20415,9 @@ def _fitted_sites(tree: RefinementTree, node: HistoryNode, state: RefinementStat
     count too (:meth:`Refinement._split_now`), over every step that leaves the
     site where it was, an edit of the model included, so the search follows each
     site back until an edit changed it (:func:`_through_edit`).  A step with no
-    fit of its own takes the counts of the fit before it the same way.
+    fit of its own takes the counts of the fit before it the same way.  A list
+    changed in the structure itself is in no step's action, so each step's atoms
+    are matched to the next one's (:func:`_sites_before`) and never by place.
 
     Those steps can disagree where separate calls follow one another.  The one
     taken gives the Rwp the step recorded, on the windows its stage solved on.
@@ -19927,6 +20477,11 @@ def _fitted_sites(tree: RefinementTree, node: HistoryNode, state: RefinementStat
             edited = edited or step
             if not at:
                 break
+        elif (place := _sites_before(tree[step.parent].state.structure,
+                                     step.state.structure)) is not None:
+            # the lists were changed in the structure itself, which no step says
+            at = {site: place[was] for site, was in at.items() if was in place}
+            edited = edited or step
         step = tree[step.parent]
         more = read_at(step, at)
         if all(more != seen for seen, *_ in starts):
@@ -19953,8 +20508,8 @@ def _fitted_sites(tree: RefinementTree, node: HistoryNode, state: RefinementStat
             return math.inf
         began = tree[fit.parent].state
         try:
-            model = _compile_step(fit, began.structure, began.instrument, data, None,
-                                  orbit_split=split)
+            model = _compile_step(fit, _with_atoms_of(began.structure, structure),
+                                  began.instrument, data, None, orbit_split=split)
             if state.reflections:   # a Pawley phase beside this one
                 _restore_lebail(state.reflections, model)
             # as the step stored it: a merge has moved an atom since
@@ -19971,12 +20526,13 @@ def _fitted_sites(tree: RefinementTree, node: HistoryNode, state: RefinementStat
         return _atom_paths.base(ip, structure.phases[ip].atoms, j)
 
     unsure: frozenset[str] = frozenset()
-    if len(starts) == 1:
-        found = starts[0]
-    else:
-        off = [misfit(split_at(*found)) for found in starts]
-        found = starts[off.index(min(off))]
-        if min(off) > 1e-9 * recorded.rwp:
+    off = [misfit(split_at(*found)) for found in starts]
+    found = starts[off.index(min(off))]
+    if min(off) > 1e-9 * recorded.rwp:
+        # a site set on its position in the structure itself, which no step says
+        if misfit([phase_orbit_split(p) for p in structure.phases]) <= 1e-9 * recorded.rwp:
+            return _FittedSites()
+        if len(starts) > 1:
             unsure = frozenset(site_base(*site) for seen, *_ in starts for site in seen)
     more, start, at, _ = found
     if not more:
@@ -19989,22 +20545,139 @@ def _fitted_sites(tree: RefinementTree, node: HistoryNode, state: RefinementStat
         for site, path in base.items() if path not in merged}, merged, unsure)
 
 
+def _phases_before(old: Structure, new: Structure) -> dict[int, int]:
+    """``{phase in new: its place in old}``, matched by name (:func:`atom_moves`)."""
+    moves = atom_moves(coordinate_snapshot(old), coordinate_snapshot(new))
+    now = {iw: renumber_path(f"phases.{iw}", moves) for iw in range(len(old.phases))}
+    return {i: iw for iw, path in now.items() if path is not None
+            and (i := int(path.split(".")[1])) < len(new.phases)}
+
+
+def _sites_before(old: Structure, new: Structure
+                  ) -> dict[tuple[int, int], tuple[int, int]] | None:
+    """``{(phase, atom) in new: its place in old}``, for two steps of one history.
+
+    ``None`` where both list the same phases and atoms in the same order.  An
+    atom is first the one of its species standing at the identical site, whatever
+    either is called, as :func:`_kept_split` reads a call's own answer.  One that
+    a fit has moved since is told by its label, and one left alone of its species
+    on both sides was renamed.  Labels exchanged between two atoms look like the
+    atoms exchanged, and the reading that moves them less is taken.
+    """
+    if [(p.name, [a.label for a in p.atoms]) for p in old.phases] == [
+            (p.name, [a.label for a in p.atoms]) for p in new.phases]:
+        return None
+    out: dict[tuple[int, int], tuple[int, int]] = {}
+    for i, iw in _phases_before(old, new).items():
+        was, phase, pairs = old.phases[iw], new.phases[i], {}
+
+        def match(key: Callable) -> dict[int, int]:
+            """New place to old of the unmatched atoms alone in their ``key``."""
+            sides = []
+            for p, used in ((was, pairs.values()), (phase, pairs)):
+                at: dict = {}
+                for j, atom in enumerate(p.atoms):
+                    if j not in used:
+                        at.setdefault(key(p, atom), []).append(j)
+                sides.append(at)
+            return {js[0]: sides[0][k][0] for k, js in sides[1].items()
+                    if len(js) == len(sides[0].get(k, ())) == 1}
+
+        def moved(by: Mapping[int, int]) -> float:
+            d = np.array([[getattr(phase.atoms[j], n).value - getattr(was.atoms[k], n).value
+                           for n in "xyz"] for j, k in by.items()])
+            return float(np.abs(d - np.round(d)).sum())
+
+        pairs.update(match(lambda p, atom: (_site_of(p, atom), atom.species)))
+        named = match(lambda p, atom: atom.label)
+        stood = {j: j for j in named}
+        pairs.update(stood if set(stood) == set(named.values())
+                     and moved(stood) < moved(named) else named)
+        pairs.update(match(lambda p, atom: atom.species))
+        out.update({(i, j): (iw, k) for j, k in pairs.items()})
+    return out
+
+
+def _with_atoms_of(structure: Structure, now: Structure) -> Structure:
+    """``now``'s phases and atoms, each phase with the cell and widths it has in ``structure``.
+
+    For an earlier step compiled again under ``now``'s site counts.  A phase the
+    earlier step lacks is ``now``'s own.
+    """
+    phases = list(now.phases)
+    for i, iw in _phases_before(structure, now).items():
+        phases[i] = structure.phases[iw].model_copy(update={
+            field: getattr(phases[i], field)
+            for field in ("atoms", "restraints", "rigid_bodies")})
+    return structure.model_copy(update={"phases": phases, "restraints": now.restraints})
+
+
+def _body_sites_began(tree: RefinementTree, node: HistoryNode, structure: Structure
+                      ) -> dict[str, tuple[float, float, float]]:
+    """Where the fit behind ``node`` began each rigid body it carried onto a
+    symmetry element (WP-2418).
+
+    ``ParameterTable``'s ``site_positions``.  The curve is the same wherever the
+    body began, so the Rwp :func:`_fitted_sites` chooses by cannot tell.  A fitted
+    step whose parent has the origin off the element carried it there.  Where a
+    value set the origin there, the steps' esds tell: they name the fit's own
+    directions, and one the element does not allow says the fit had it.  The
+    origin is then the nearest one before it off the element.  A step that
+    restates the body ends the search.
+    """
+    out: dict[str, tuple[float, float, float]] = {}
+    for ip, phase in enumerate(structure.phases):
+        for b, body in enumerate(phase.rigid_bodies):
+            sg = resolve_group(phase.space_group, phase.symmetry_operations)
+            here = set(site_stabilizer_indices(sg, body.origin.values()))
+            if len(here) == 1:
+                continue
+            rots = stabilizer_rotations(sg, body.origin.values())
+            # the first DOF of each kind the element does not allow
+            shifts, turns = len(coordinate_basis(rots)), len(axial_basis(rots))
+            step, at, wider, fitted = node, (ip, b), False, False
+            while True:
+                base = f"phases.{at[0]}.rigid_bodies.{at[1]}"
+                xyz = step.state.structure.phases[at[0]].rigid_bodies[at[1]].origin.values()
+                wider |= any(p in step.metrics.stderr for p in (
+                    *(f"{base}.origin.dof.{k}" for k in range(shifts, 3)),
+                    *(f"{base}.rotation.{k}" for k in range(turns, 3))))
+                # ``fitted``: the step after this one is a fit, which began here
+                if (wider or fitted) and set(site_stabilizer_indices(sg, xyz)) < here:
+                    out[f"phases.{ip}.rigid_bodies.{b}.origin"] = xyz
+                    break
+                fitted = step.metrics.statistics is not None
+                if step.parent is None or step.action.kind == "merge":
+                    break
+                before = tree[step.parent]
+                was, now = before.state.structure, step.state.structure
+                partner = body_partners(was, now).get(at)
+                # a value set on the body is the caller's statement of it, but
+                # for a series' warm start, whose fit had the wider body
+                if partner is None or not (fitted or same_body(was, partner, now, at) or (
+                        wider and step.action.kind == "set_value")):
+                    break
+                step, at = before, partner
+    return out
+
+
 def _through_edit(old: Structure, new: Structure,
                   at: dict[tuple[int, int], tuple[int, int]]) -> dict:
     """``at``, which places sites in ``new``, placing them in ``old`` instead.
 
     A site is left out where the edit from ``old`` to ``new`` added its atom or
     changed what decides its count: its coordinates, its occupancy or its group.
+    An atom a rigid body places stays with the body, as the cell moves it.
     """
-    moves = atom_moves(old, new)
-    source = {renumber_path(_atom_paths.base(iw, phase.atoms, jw), moves): (iw, jw)
-              for iw, phase in enumerate(old.phases) for jw in range(len(phase.atoms))}
+    place = _sites_before(old, new)
+    placed = same_body_atoms(old, new)
     out = {}
     for site, (i, j) in at.items():
         phase = new.phases[i]
-        was = source.get(_atom_paths.base(i, phase.atoms, j))
-        if was is not None and _site_of(phase, phase.atoms[j]) == _site_of(
-                old.phases[was[0]], old.phases[was[0]].atoms[was[1]]):
+        was = (i, j) if place is None else place.get((i, j))
+        if was is not None and (placed.get((i, j)) == was or _site_of(
+                phase, phase.atoms[j]) == _site_of(
+                old.phases[was[0]], old.phases[was[0]].atoms[was[1]])):
             out[site] = was
     return out
 
@@ -20113,11 +20786,17 @@ def _solved_model(tree: RefinementTree, node: HistoryNode, data: PatternData,
         return None
     began, action, state = tree[node.parent].state, node.action, node.state
     then = node.metrics.statistics
-    if then is None or len(began.structure.phases) != len(state.structure.phases):
+    if then is None:
         return None
+    start_from = began.structure
+    if _sites_before(start_from, state.structure) is not None:
+        # the lists were changed in the structure itself between the two
+        if state.mode == "lebail":
+            return None     # its intensities are recorded by phase number
+        start_from = _with_atoms_of(start_from, state.structure)
     try:
         model = _compile_step(
-            node, began.structure.model_copy(deep=True),
+            node, start_from.model_copy(deep=True),
             began.instrument.model_copy(deep=True), data, table,
             orbit_split=orbit_split)
         flat = {id(cp): None if cp.hkl_intensity is None else cp.hkl_intensity.copy()

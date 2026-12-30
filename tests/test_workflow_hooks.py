@@ -17,6 +17,7 @@ import importlib.util
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -224,6 +225,15 @@ def test_sessions_sharing_assigns_a_cwd_to_its_deepest_worktree(tmp_path: Path) 
     assert [s.pid for s in hook.sessions_sharing(bench, sessions, roots, set())] == [2]
     out = hook.SHARED_HINT
     assert "one session per tree" in out
+
+
+def test_a_git_status_with_no_answer_is_not_called_clean(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real = hook._git
+    monkeypatch.setattr(hook, "_git", lambda root, *a: None if a[0] == "status" else real(root, *a))
+    line = hook.repo_line(repo)
+    assert "uncommitted changes unknown" in line and "clean" not in line
 
 
 def test_session_rows_skip_the_pty_host_helpers() -> None:
@@ -896,7 +906,9 @@ def test_the_refusal_names_the_holder_and_the_way_past_it(
 
     message = create.clash_refusal(main, "9101")
     assert "pid 11" in message and "wp9101-outer" in message
-    assert f"release --worktree {outer.resolve()}" in message
+    # Read back as a POSIX shell reads it: a bare Windows path lost its backslashes.
+    (command,) = [line for line in message.splitlines() if "release --worktree" in line]
+    assert shlex.split(command)[-1] == str(outer.resolve())
 
     assert create.clash_refusal(main, "9102") == ""  # a dormant tree never refuses
     assert create.clash_refusal(main, "9999") == ""  # nothing at all
@@ -1157,12 +1169,12 @@ def test_status_calls_a_runner_tree_held_rather_than_dormant(
 def test_a_process_table_nobody_can_read_is_never_called_empty(
     ghost_origin, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
 ) -> None:
-    """Windows' ps (Git Bash's) takes none of the scan's flags.  An empty list
-    there read every tree as dormant, so /wp-start would offer a tree a live
-    session sat in (WP-2385).  The scan says it could not look, and so does
-    every reader: the start report's first line and the claim table."""
+    """An empty list read every tree as dormant, so /wp-start would offer a tree
+    a live session sat in (WP-2385).  The scan says it could not look, and so
+    does every reader: the start report's first line and the claim table."""
     main, _runner = ghost_origin
     monkeypatch.setattr(hook, "_run", lambda *args: None)
+    monkeypatch.setattr(hook.windows_probe, "process_table", lambda: None)
     assert hook.live_sessions() is None
 
     monkeypatch.setattr(claim.sibling("session_start"), "live_sessions", lambda: None)
@@ -1175,6 +1187,153 @@ def test_a_process_table_nobody_can_read_is_never_called_empty(
     (first, *_) = hook.render(main).splitlines()
     assert "other sessions unseen" in first
     assert hook.claim_lines(main) == []  # nothing seen, so nothing claimed
+
+
+def test_a_session_nobody_can_place_leaves_no_tree_dormant(
+    ghost_origin, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
+) -> None:
+    """It may sit in any tree.  A tree another session is seen in stays held."""
+    main, _runner = ghost_origin
+    inner = next(t for t in claim.worktree_branches(main) if t.name == "wp9102-inner")
+    scan = [_sess(22, inner), hook.Session(33, "00:10", None)]
+    monkeypatch.setattr(claim.sibling("session_start"), "live_sessions", lambda: scan)
+    monkeypatch.setattr(claim, "_gh", lambda root, *a, **k: "[]")
+    claim._status(main, main)
+    out = capsys.readouterr().out
+    (outer_row,) = [line for line in out.splitlines() if "WP-9101 " in line]
+    assert "unknown: claude pid 33 is running" in outer_row and "dormant" not in out
+    (inner_row,) = [line for line in out.splitlines() if "WP-9102 " in line]
+    assert "held by pid 22" in inner_row
+
+    monkeypatch.setattr(hook, "live_sessions", lambda: scan)
+    monkeypatch.setattr(hook, "_ancestors", lambda: set())
+    assert "claude pid 33 in a folder this scan cannot read" in hook.render(main).splitlines()[0]
+    monkeypatch.setattr(hook, "_ancestors", lambda: {33})  # the session running the scan
+    assert "pid 33" not in hook.render(main)
+
+
+@pytest.mark.parametrize(("still_runs", "found"), [(True, [(999999999, None)]), (False, [])])
+def test_a_missing_lsof_does_not_drop_a_running_session(
+    still_runs: bool, found: list, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``ps`` lists the session and nothing says where it sits.  Dropped, its
+    tree read as dormant; kept only while it runs, a session that ended between
+    the two reads costs nothing."""
+    from types import SimpleNamespace
+
+    def run(*args: str):
+        if args[:2] == ("ps", "-axwwo"):
+            return "999999999 00:10 claude\n"
+        return "999999999\n" if args[0] == "ps" and still_runs else None
+
+    monkeypatch.setattr(hook, "sys", SimpleNamespace(platform="linux"))
+    monkeypatch.setattr(hook, "_run", run)
+    assert [(s.pid, s.cwd) for s in hook.live_sessions()] == found
+
+
+# --------------------------------------------------------------------------- #
+# The Windows half (.claude/hooks/windows_probe.py, WP-2385).  The rules are
+# pure and run everywhere; the two calls into kernel32 run on Windows.
+# --------------------------------------------------------------------------- #
+
+probe = hook.windows_probe
+
+
+def test_windows_places_a_session_by_the_record_its_own_process_wrote(tmp_path: Path) -> None:
+    P = probe.Proc
+    table = {
+        1: P(0, "powershell.exe", 100),
+        10: P(1, "claude.exe", 200),  # recorded
+        11: P(10, "claude.exe", 210),  # its search helper
+        20: P(1, "claude.exe", 300),  # a Remote Control server
+        21: P(20, "claude.exe", 310),  # the recorded session it hosts
+        30: P(1, "claude.exe", 400, desktop=True),
+        31: P(30, "claude.exe", 410, desktop=True),
+        32: P(30, "claude.exe", 420),  # the app's own session, recorded
+    }
+    records = [
+        {"pid": 10, "procStart": 200, "cwd": "C:/a"},
+        {"pid": 21, "procStart": "310", "cwd": "C:/b"},
+        {"pid": 32, "procStart": 420, "cwd": "C:/c"},
+        {"pid": 99, "procStart": 1, "cwd": "C:/gone"},  # its process has ended
+        {"pid": 1, "procStart": 50, "cwd": "C:/reused"},  # a crash's file, its pid reused
+        {"cwd": "C:/no-pid"},
+    ]
+    sessions = tmp_path / ".claude" / "sessions"
+    sessions.mkdir(parents=True)
+    for i, record in enumerate(records):
+        (sessions / f"{i}.json").write_text(json.dumps(record), encoding="utf-8")
+    (sessions / "torn.json").write_text('{"pid": ', encoding="utf-8")
+    read = probe.session_records([tmp_path / ".claude", tmp_path / ".claude", tmp_path / "absent"])
+    assert len(read) == len(records)
+    assert probe.place(table, read) == {10: "C:/a", 21: "C:/b", 32: "C:/c"}
+
+
+@pytest.mark.parametrize(
+    "record",
+    [
+        None,  # its config directory is one the scan does not know
+        {"pid": 10, "procStart": 199, "cwd": "C:/a"},  # another process's, before this pid's reuse
+        {"pid": 10, "procStart": 200},  # a Claude Code that writes no cwd
+        {"pid": 10, "cwd": "C:/a"},  # one that writes no start time cannot be told from a stale file
+    ],
+)
+def test_windows_keeps_a_claude_process_it_cannot_place(record) -> None:
+    table = {10: probe.Proc(0, "claude.exe", 200), 11: probe.Proc(0, "python.exe", 200)}
+    assert probe.place(table, [record] if record else []) == {10: None}
+
+
+@pytest.mark.parametrize(
+    ("record", "found"),
+    [
+        ({"pid": 10, "procStart": 200, "cwd": "C:/a"}, {10: "C:/a"}),
+        ({"pid": 10, "procStart": 200}, {10: None}),  # writes no cwd
+        ({"pid": 10, "cwd": "C:/a"}, {10: None}),  # writes no start time
+        ({"pid": 10, "procStart": 199, "cwd": "C:/a"}, {}),  # the pid is another program's now
+    ],
+)
+def test_windows_keeps_a_node_session_its_record_cannot_place(record: dict, found: dict) -> None:
+    """An old npm install runs as ``node.exe``, so its record is the only sign
+    of it.  Dropped for lacking a folder, its tree read as dormant."""
+    assert probe.place({10: probe.Proc(0, "node.exe", 200)}, [record]) == found
+
+
+def test_windows_takes_no_reused_pid_for_a_parent() -> None:
+    P = probe.Proc
+    table = {5: P(7, "bash.exe", 300), 7: P(9, "claude.exe", 200), 9: P(5, "x.exe", 250)}
+    assert probe.ancestors(table, 5) == {7}  # 9 is younger than 7, so it started nothing older
+    helper = {10: P(0, "claude.exe", 500), 11: P(10, "claude.exe", 400)}
+    placed = probe.place(helper, [{"pid": 10, "procStart": 500, "cwd": "C:/a"}])
+    assert placed == {10: "C:/a", 11: None}
+
+
+def test_windows_ages_read_as_ps_prints_them() -> None:
+    now = 1_800_000_000.0
+    born = lambda ago: int((now - ago) * 1e7) + probe._FILETIME_UNIX  # noqa: E731
+    assert [probe.etime(born(s), now) for s in (7, 3661, 90061)] == ["00:07", "01:01:01", "01-01:01:01"]
+    assert probe.etime(None, now) == "?"
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="kernel32's process table")
+def test_the_windows_process_table_holds_this_process_and_its_parent() -> None:
+    table = probe.process_table()
+    born = (table[os.getpid()].started - probe._FILETIME_UNIX) / 1e7
+    assert 0 <= time.time() - born < 86400
+    assert os.getppid() in probe.ancestors(table, os.getpid())
+
+
+def test_the_start_report_is_about_the_tree_the_payload_names(repo: Path, tmp_path: Path) -> None:
+    """The hook starts in the launch checkout, and the session may sit in a
+    worktree.  ``select`` cannot wait on a Windows pipe, so the payload was
+    never read there (WP-2385)."""
+    script = ROOT / ".claude" / "hooks" / "session_start.py"
+    launch = tmp_path / "launch"
+    launch.mkdir()
+    out = subprocess.run(
+        [sys.executable, str(script)], input=json.dumps({"cwd": str(repo)}).encode(),
+        cwd=launch, capture_output=True, timeout=60,
+    ).stdout.decode("utf-8")
+    assert Path(out.split(" @ ")[0]).resolve() == repo.resolve()
 
 
 # --------------------------------------------------------------------------- #
@@ -2598,3 +2757,17 @@ def test_the_slow_suite_job_and_scopes_are_the_workflow_s() -> None:
     # count as the slow suite's run of the last six hours
     assert "format(' ({0})', inputs.scope)" in nightly and "browser" in options
     assert '.displayTitle != "nightly (browser)"' in due
+
+
+def test_no_job_is_skipped_on_the_draft_state_an_event_carries() -> None:
+    """GitHub counts a skipped required check as passed, and an event made just
+    before ``gh pr ready`` still says draft (WP-2413).  So a job checks it
+    against the API, and a draft never reports the required ``ci-ok``."""
+    flows = ROOT / ".github" / "workflows"
+    for flow in sorted(flows.glob("*.yml")):
+        lines = [line.strip() for line in flow.read_text(encoding="utf-8").splitlines()]
+        reads = [line for line in lines if "event.pull_request.draft" in line]
+        assert all(line.startswith(("#", "EVENT_DRAFT: ")) for line in reads), (flow.name, reads)
+    gate = (flows / "ci.yml").read_text(encoding="utf-8").split("\n  ci-ok:\n")[1]
+    assert "name: ${{ needs.changes.outputs.scope == 'draft' && " in gate
+    assert "|| 'ci-ok' }}" in gate and "\n    if: always()\n" in gate

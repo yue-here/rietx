@@ -34,7 +34,7 @@ import math
 import re
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 import numpy as np
 import scipy.linalg
@@ -243,6 +243,16 @@ _TRF_TERMINATION = {-1: "invalid_input", 0: "max_nfev", 2: "ftol", 3: "xtol",
                     4: "ftol+xtol"}
 
 
+class ResolvedTable(NamedTuple):
+    """A Pawley solve's table correlations without the directions its Jacobian
+    cannot resolve, and the esds they go with (:func:`.statistics.resolved_table`)."""
+
+    rho: np.ndarray
+    #: up to one common factor; the solver's own on a parameter an unresolved
+    #: direction dominates.  A turned chart mixes columns by it.
+    esd: np.ndarray
+
+
 @dataclass
 class LSQOutcome:
     theta: np.ndarray            # table free vector only (never the aux block)
@@ -270,6 +280,11 @@ class LSQOutcome:
     #: the same count by the label of each block the box-only step crossed
     #: (:attr:`.lm.LMOutcome.truncated_by`); empty under TRF
     truncated_by: dict[str, int] = field(default_factory=dict)
+    #: the labels of the inequality blocks the answer sits on the face of
+    #: (:attr:`.lm.LMOutcome.blocks_on_face`); ``None`` under TRF, which has
+    #: no rows.  ``staged.pressed_blocks`` reads it beside :attr:`truncated_by`,
+    #: which counts rejected trials and a stage's first solve too.
+    blocks_on_face: frozenset[str] | None = None
     #: McCusker et al. (1999) §7's convergence quantity, measured over the
     #: final accepted step with both sides in external parameter units — see
     #: :func:`_final_shift_over_esd`.  ``None`` when it cannot be measured (no
@@ -436,6 +451,12 @@ class LSQOutcome:
     #: where no covariance was computed, or where a chart matrix moved the
     #: columns, and every consumer then marks such a number absent as before.
     discarded_subspace: DiscardedSubspace | None = None
+    #: the moves of the table columns that change no peak width
+    #: (:func:`rietx.refine.width_flat_basis`), whose parameters have no esd
+    #: (#2715).  :attr:`discarded` counts them; a reader that takes that test
+    #: again on :attr:`jac` passes them on.  ``None`` where there is none, or
+    #: no covariance.
+    flat_basis: np.ndarray | None = None
     #: the S esds the strain tangent's floor moves (WP-2317 R11):
     #: :func:`_face_esd_ratios` at the answer, keyed by free path.  Each
     #: value is a Stephens column's esd with the floor lowered tenfold over
@@ -445,11 +466,19 @@ class LSQOutcome:
     #: one; the rest keep theirs.  ``{}`` where the test ran and moved no
     #: esd, or found no reflection reading the floor.  ``None`` where it did
     #: not run: no free column reaches a Stephens block, no covariance was
-    #: computed, a joint solve (not built), or the lowered Jacobian or its
-    #: covariance failed.  Written by :func:`run_least_squares` alone;
-    #: ``refine`` turns it into ``STEPHENS_ESD_UNAVAILABLE`` and
+    #: computed, or the lowered Jacobian or its covariance failed.  A joint
+    #: solve's paths are the joint columns'.  ``refine`` and ``joint`` turn
+    #: it into ``STEPHENS_ESD_UNAVAILABLE`` and
     #: ``STEPHENS_ESD_FACE_DEPENDENT``.
     face_esd_ratios: dict[str, float] | None = None
+    #: a Pawley solve's table correlations with every direction its Jacobian
+    #: cannot resolve taken out:
+    #: :func:`.statistics.resolved_correlation` on the whole matrix, the
+    #: intensity block included, which only the solve holds
+    #: (:func:`_pawley_resolved`).  ``None`` on any other solve, where the
+    #: reader does the same off :attr:`jac` (``staged.answer_correlation``), and
+    #: where no covariance was computed.
+    resolved: ResolvedTable | None = None
     #: the esd of the background curve at each fitted channel from the data
     #: rows alone (WP-2368, :mod:`.background_band`), ``inf`` at a channel a
     #: direction the data do not fix reaches.  Pawley solves only.  ``None``
@@ -637,10 +666,12 @@ def rechart_outcome(outcome: LSQOutcome, theta: np.ndarray,
     box = _rechart_bounds(outcome, theta, s)
     if s.ndim == 2:
         # a discarded direction mixes under T, so the guard re-reads the
-        # new Jacobian; the esds it marked stay absent (the block rule above)
+        # new Jacobian; the esds it marked stay absent (the block rule above).
+        # T moves a body's columns and no width's, so ``flat_basis`` stands
         return replace(_rechart_matrix(outcome, theta, s),
                        moment_angle_tests=tests, discarded=None,
-                       discarded_subspace=None, bounds=box)
+                       discarded_subspace=None,
+                       resolved=_rechart_resolved(outcome, theta, s), bounds=box)
 
     def padded(n: int) -> np.ndarray:
         # a Pawley block rides after the table columns and never moves
@@ -655,6 +686,10 @@ def rechart_outcome(outcome: LSQOutcome, theta: np.ndarray,
     if corr is not None:
         p = padded(np.shape(corr)[0])
         corr = np.asarray(corr) * np.outer(p, p)
+    resolved = outcome.resolved
+    if resolved is not None:
+        p = padded(len(resolved.rho))
+        resolved = resolved._replace(rho=np.asarray(resolved.rho) * np.outer(p, p))
     cosine = outcome.residual_cosine
     if cosine is not None:
         cosine = np.asarray(cosine) * padded(len(cosine))
@@ -663,10 +698,15 @@ def rechart_outcome(outcome: LSQOutcome, theta: np.ndarray,
         # a basis row is a column's loading, and takes its sign as a
         # Jacobian column does; an esd takes none
         subspace = subspace.signed(padded(len(subspace.stderr)))
+    flat = outcome.flat_basis
+    if flat is not None:
+        flat = flat * padded(len(flat))[:, None]
     return replace(outcome, theta=np.asarray(theta, dtype=np.float64),
+                   flat_basis=flat,
                    jac=signed(outcome.jac),
                    jac_all_rows=signed(outcome.jac_all_rows),
                    correlation=corr, residual_cosine=cosine,
+                   resolved=resolved,
                    moment_angle_tests=tests, discarded_subspace=subspace,
                    bounds=box)
 
@@ -801,6 +841,31 @@ def _rechart_matrix(outcome: LSQOutcome, theta: np.ndarray,
                    stderr_internal=stderr, correlation=corr, residual_cosine=cosine)
 
 
+def _rechart_resolved(outcome: LSQOutcome, theta: np.ndarray,
+                      t: np.ndarray) -> ResolvedTable | None:
+    """:attr:`LSQOutcome.resolved` for a square chart matrix ``t``.
+
+    The Jacobian a Pawley solve resolved is not on the outcome, so its answer
+    moves as the solver's correlations do (:func:`_rechart_matrix`), on the esds
+    that go with it.  On the solver's own, a turned ρ moved 6e-5 with the
+    rounding of the unresolved direction.  A new column is a mixture of the old
+    ones T⁻¹ joins, so it has no ρ against a column any of them has none against."""
+    if outcome.resolved is None:
+        return None
+    rho = np.asarray(outcome.resolved.rho, dtype=np.float64)
+    lost = np.isnan(rho)
+    turned = _rechart_matrix(
+        replace(outcome, correlation=np.where(lost, 0.0, rho),
+                stderr_internal=outcome.resolved.esd, jac=None,
+                jac_all_rows=None, residual_cosine=None), theta, t)
+    moved = np.array(turned.correlation)
+    joins = (np.linalg.inv(t) != 0.0).astype(np.float64)
+    gone = joins @ lost @ joins.T > 0.0
+    np.fill_diagonal(gone, False)
+    moved[gone] = np.nan
+    return ResolvedTable(moved, turned.stderr_internal)
+
+
 #: Whether :func:`_guarded_covariance` eigensolves its matrix once for the
 #: covariance and the discard test together (WP-2315).  Off only for probes
 #: comparing against the two-solve path, as ``bccg._PRECONDITION_DENSE`` is.
@@ -850,8 +915,38 @@ def _group_sum_stderr(pb, cols: np.ndarray, stderr_full: np.ndarray,
     return out
 
 
+def _shared_eigen(jac):
+    """:func:`~.statistics.equilibrated_eigen` of a Pawley solve's ``jac`` for
+    :func:`_guarded_covariance` and :func:`_pawley_resolved` to share, or
+    ``None`` where it fails: the covariance then takes its own and reports the
+    failure."""
+    from .statistics import equilibrated_eigen
+
+    try:
+        return equilibrated_eigen(jac) if _SHARE_EIGEN else None
+    except np.linalg.LinAlgError:
+        return None
+
+
+def _pawley_resolved(jac, corr_full: np.ndarray, stderr_full: np.ndarray,
+                     n_table: int, *, eigen=None, col_maps=None) -> ResolvedTable:
+    """:attr:`LSQOutcome.resolved`: the ``n_table`` parameters' correlations
+    read against the whole Pawley matrix ``jac``, the one the covariance cut.
+
+    Called only where the covariance formed, so an eigensolver failure here
+    stays loud, :func:`_guarded_covariance`'s rule for its discard test: a
+    ``None`` would hand the reader the solver's unresolved matrix unmarked."""
+    from .statistics import resolved_table
+
+    rho, unresolved, esd = resolved_table(corr_full[:n_table, :n_table], jac,
+                                          col_maps, eigen)
+    own = stderr_full[:n_table]
+    return ResolvedTable(rho, own if esd is None else np.where(unresolved, own, esd))
+
+
 def _guarded_covariance(jac, fun, n_free: int, n_data: int, *,
-                        row_weight: np.ndarray | None = None
+                        row_weight: np.ndarray | None = None, eigen=None,
+                        flat: np.ndarray | None = None
                         ) -> tuple[np.ndarray | None, np.ndarray | None,
                                    float | None, str | None,
                                    tuple[int, np.ndarray] | None,
@@ -893,13 +988,19 @@ def _guarded_covariance(jac, fun, n_free: int, n_data: int, *,
     :func:`~.statistics.estimable` whether the data determine *it*.
     ``None`` where nothing was touched.
     Returns ``(stderr, corr, factor, error, discards, subspace)``.
+
+    ``eigen`` is :func:`_shared_eigen`'s of this ``jac``, where the caller has it.
+    ``flat`` is the solve's :attr:`LSQOutcome.flat_basis` over every column:
+    the discard test counts those directions, and the inversion is as it is
+    without them.
     """
     from .statistics import discarded_directions, equilibrated_eigen
 
     try:
         # one eigensolve for both readers (WP-2315): the covariance inverts
         # it and the discard test reads the cut off it, as each did off its own
-        eigen = equilibrated_eigen(jac) if _SHARE_EIGEN else None
+        if eigen is None and _SHARE_EIGEN:
+            eigen = equilibrated_eigen(jac)
         stderr, corr, factor = _covariance_and_inflation(jac, fun, n_free,
                                                          n_data=n_data,
                                                          eigen=eigen,
@@ -908,7 +1009,8 @@ def _guarded_covariance(jac, fun, n_free: int, n_data: int, *,
         return None, None, None, repr(exc), None, None
     # outside the guard: where the covariance did form, a failure of the
     # discard test stays loud, as it was in ``check_guards`` before WP-2219
-    n_gone, touched, basis = discarded_directions(jac, basis=True, eigen=eigen)
+    n_gone, touched, basis = discarded_directions(jac, basis=True, eigen=eigen,
+                                                  flat=flat)
     discards = (n_gone, touched)
     subspace = None
     if len(touched):
@@ -1767,9 +1869,11 @@ def floor_sets_esd(ratio: float) -> bool:
 _STRAIN_BLOCK = re.compile(r"phases\.(\d+)\.microstrain\.")
 
 
-def _face_esd_ratios(model: CompiledModel, table: ParameterTable, jacobian,
+def _face_esd_ratios(models: list[CompiledModel], tables: list[ParameterTable],
+                     col_maps: list[np.ndarray], free_paths: list[str], jacobian,
                      x: np.ndarray, fun: np.ndarray, stationary: list[int],
-                     stderr: np.ndarray, *, backend: str
+                     stderr: np.ndarray, *, backend: str,
+                     row_weight: np.ndarray | None = None
                      ) -> dict[str, float] | None:
     """Which S esds the strain tangent's floor moves, by how much (WP-2317 R11).
 
@@ -1785,6 +1889,12 @@ def _face_esd_ratios(model: CompiledModel, table: ParameterTable, jacobian,
     (:meth:`~rietx.params.vector.ParameterTable.column_reach`), so a named
     variable driving the block is tested too.
 
+    A single fit is one model, its table and the identity map.  A joint fit
+    hands every pattern's, ``col_maps[h]`` laying pattern h's free columns on
+    the joint ones that ``free_paths`` names, with the ``row_weight`` its
+    covariance was read with.  Each pattern's floor is its own, off its own
+    reflections' σ², and a column is judged once, on the joint covariance.
+
     Returns ``{path: lowered/computed}`` for the columns moved by more than
     :data:`_FACE_TEST_MOVE`, and ``{}`` where no reflection of a free block
     reads the floor at ``x``: the lowered Jacobian is then the same matrix,
@@ -1796,28 +1906,32 @@ def _face_esd_ratios(model: CompiledModel, table: ParameterTable, jacobian,
     whole-model difference builds (``_column_extras``) reads no floor and is
     not moved here.
     """
-    n_table = len(table.free_paths)
-    blocks: set[int] = set()
-    columns: list[int] = []
-    for i, reach in enumerate(table.column_reach().values()):
-        hit = {int(m.group(1)) for q in reach if (m := _STRAIN_BLOCK.match(q))}
-        if hit:
-            blocks |= hit
-            columns.append(i)
+    blocks: list[set[int]] = [set() for _ in models]
+    columns: set[int] = set()
+    for table, cols, hits in zip(tables, col_maps, blocks, strict=True):
+        for k, reach in zip(cols, table.column_reach().values(), strict=True):
+            hit = {int(m.group(1)) for q in reach if (m := _STRAIN_BLOCK.match(q))}
+            if hit:
+                hits |= hit
+                columns.add(int(k))
     if not columns or backend != "numpy":
         return None
-    values = table.decode(np.asarray(x[:n_table], dtype=np.float64))
 
-    def reads_floor(ip: int) -> bool:
-        mono = model.phases[ip].strain_monomials
-        if mono is None:
-            return False
-        s = np.array([values[f"phases.{ip}.microstrain.{n}"] for n in S_NAMES],
-                     dtype=np.float64)
-        var = np.asarray(mono, dtype=np.float64) @ s
-        return bool(np.any(var < _tangent_face(var)))
+    def reads_floor(model: CompiledModel, table: ParameterTable, cols: np.ndarray,
+                    hits: set[int]) -> bool:
+        values = table.decode(np.asarray(x[cols], dtype=np.float64)) if hits else {}
+        for ip in sorted(hits):
+            mono = model.phases[ip].strain_monomials
+            if mono is None:
+                continue
+            s = np.array([values[f"phases.{ip}.microstrain.{n}"] for n in S_NAMES],
+                         dtype=np.float64)
+            var = np.asarray(mono, dtype=np.float64) @ s
+            if np.any(var < _tangent_face(var)):
+                return True
+        return False
 
-    if not any(reads_floor(ip) for ip in sorted(blocks)):
+    if not any(map(reads_floor, models, tables, col_maps, blocks)):
         return {}
     token = _FLOOR_FACTOR.set(_FACE_TEST_FLOOR_FACTOR)
     try:
@@ -1827,17 +1941,28 @@ def _face_esd_ratios(model: CompiledModel, table: ParameterTable, jacobian,
     finally:
         _FLOOR_FACTOR.reset(token)
     low = _guarded_covariance(_without_columns(lowered, stationary), fun, len(x),
-                              n_data=model.n_points)[0]
+                              n_data=sum(m.n_points for m in models),
+                              row_weight=row_weight)[0]
     if low is None:
         return None
     out: dict[str, float] = {}
-    for i in columns:
+    for i in sorted(columns):
         if not (np.isfinite(stderr[i]) and np.isfinite(low[i]) and stderr[i] > 0.0):
             continue
         ratio = float(low[i] / stderr[i])
         if abs(math.log(ratio)) > math.log1p(_FACE_TEST_MOVE):
-            out[table.free_paths[i]] = ratio
+            out[free_paths[i]] = ratio
     return out
+
+
+def _without_face_esds(ratios: dict[str, float] | None, free_paths: list[str],
+                       stderr: np.ndarray, subspace: DiscardedSubspace | None
+                       ) -> tuple[np.ndarray, DiscardedSubspace | None]:
+    """``stderr`` and ``subspace`` with each S esd the tangent's floor sets
+    absent, marked as a discarded column's is (ruled 2026-12-02, WP-2317 R11)."""
+    col = {p: i for i, p in enumerate(free_paths)}
+    absent = [col[p] for p, r in (ratios or {}).items() if floor_sets_esd(r)]
+    return without_esd(stderr, subspace, absent) if absent else (stderr, subspace)
 
 
 def _strain_tangent(model: CompiledModel, ip: int, values: dict[str, float],
@@ -3849,6 +3974,46 @@ def _still_columns(table: ParameterTable, theta: np.ndarray,
     return out
 
 
+def _march_columns(model, table: ParameterTable) -> dict[int, list[str]]:
+    """``{column: the March coefficients it moves}`` for each free column that
+    moves nothing else, all of them on phases whose pattern is even about
+    r = 1 to first order (``CompiledPhase.po_flat_at_one``, the cubic classes).
+
+    Read off the reach, so a variable that drives one is a column too, and one
+    that moves anything beside it is not.
+    """
+    flat = {f"phases.{ip}.preferred_orientation.r"
+            for ip, cp in enumerate(model.phases) if getattr(cp, "po_flat_at_one", False)}
+    if not flat:
+        return {}
+    out: dict[int, list[str]] = {}
+    for c, extra in enumerate(_column_extras(table)):
+        moved = [p for p in (table.free_paths[c], *extra) if not is_variable_path(p)]
+        if moved and flat.issuperset(moved):
+            out[c] = moved
+    return out
+
+
+def flat_march_columns(model, table: ParameterTable, theta: np.ndarray) -> dict[int, list[str]]:
+    """The columns of :func:`_march_columns` whose every r is 1 at ``theta``.
+
+    The factor departs from 1 as (r − 1)², so within √ε of 1 it is 1 to
+    within about two rounding units, and "is 1" is that arithmetic: a report's start of 1 + 4e-16 is
+    the same pattern as 1.  Their data rows are zero in truth, and computed
+    they are rounding, which the solver's column scaling reads as a gradient and the
+    covariance as an esd of 1e13.  :func:`_jacobian_for` writes them as zeros,
+    the rule :func:`_still_columns` applies to an origin's slide, so r stays
+    where it started and has no esd.  The guard asks this same question to say
+    so (``staged.check_march_flat``).
+    """
+    columns = _march_columns(model, table)
+    if not columns:
+        return {}
+    values = table.decode(np.asarray(theta, dtype=np.float64)[:len(table.free_paths)])
+    return {c: paths for c, paths in columns.items()
+            if all((values[p] - 1.0) ** 2 < np.finfo(np.float64).eps for p in paths)}
+
+
 def _jacobian_for(model, table, backend: str):
     """The Jacobian callable for ``backend`` (lazy import keeps numpy pure).
 
@@ -3880,6 +4045,7 @@ def _jacobian_for(model, table, backend: str):
                          f"available: numpy, jax, {', '.join(TORCH_DEVICES)}")
 
     candidates = _origin_shift_candidates(table)
+    march = bool(_march_columns(model, table))
     n_table, n_data = len(table.free_paths), row_layout.layout(model)[0].n
     relative = []       # (rows, phase, atoms) of each restraint a slide leaves as it is
     if candidates and model.restraints is not None:
@@ -3902,6 +4068,9 @@ def _jacobian_for(model, table, backend: str):
                 for rows, ip, atoms in relative:
                     if carried.get(ip, set()).issuperset(atoms):
                         J[rows, c] = 0.0
+        if march:
+            # a restraint on r is a real gradient, so only the data rows
+            J[:n_data, list(flat_march_columns(model, table, theta))] = 0.0
         # policy read per call, not per closure build: a `with precision_policy`
         # block around a refine must take effect on an already-built solver
         return get_precision_policy().cast_columns(J)
@@ -4292,7 +4461,7 @@ def gaussian_width_inequalities(model: CompiledModel, table: ParameterTable,
             continue
         cell = tuple(values[f"phases.{ip}.cell.{k}"]
                      for k in ("a", "b", "c", "alpha", "beta", "gamma"))
-        d_refl, tt_lines = model._cell_block(cp, cell, lams)
+        d_refl, tt_lines = model._cell_block(cp, cell, lams, values=values)
         theta, masks = [], []
         for il, tt in enumerate(tt_lines):
             tt = np.asarray(tt, dtype=np.float64)
@@ -4410,7 +4579,7 @@ def lorentzian_width_inequalities(model: CompiledModel, table: ParameterTable,
             d_ph[table._paths[f"phases.{ip}.lor_strain"]] = 0.0
         cell = tuple(values[f"phases.{ip}.cell.{k}"]
                      for k in ("a", "b", "c", "alpha", "beta", "gamma"))
-        d_refl, tt_lines = model._cell_block(cp, cell, lams)
+        d_refl, tt_lines = model._cell_block(cp, cell, lams, values=values)
         # a lor_fwhm equation adds to Γ_L in both components (WP-2153)
         term = _equation_width_rows(
             model, table, C, derived, values, x0, ip, "lor_fwhm", d_refl, tt_lines,
@@ -5431,6 +5600,7 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
                       active_undetermined=_active_undetermined(res, n_table),
                       n_constraint_truncations=n_truncated,
                       truncated_by=truncated_by,
+                      blocks_on_face=getattr(res, "blocks_on_face", None),
                       max_shift_over_esd=_final_shift_over_esd(
                           table, _final_step(tracker, res), unc.stderr_full,
                           unc.correlation, n_table),
@@ -5440,9 +5610,11 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
                       covariance_error=unc.covariance_error,
                       discarded=unc.discards,
                       discarded_subspace=unc.subspace,
+                      flat_basis=unc.flat_basis,
                       esd_inflation=unc.esd_inflation,
                       moment_angle_tests=unc.moment_angle_tests,
                       face_esd_ratios=unc.face_ratios,
+                      resolved=unc.resolved,
                       background_esd=unc.background_esd,
                       bounds=(np.array(lo[:n_table]), np.array(hi[:n_table])),
                       active_rows=_table_rows(res, solver, n_table))
@@ -5507,7 +5679,9 @@ class Uncertainties:
     subspace: DiscardedSubspace | None = None
     moment_angle_tests: list[MomentAngleTest] | None = None
     face_ratios: dict[str, float] | None = None
+    resolved: ResolvedTable | None = None
     background_esd: np.ndarray | None = None
+    flat_basis: np.ndarray | None = None
 
 
 def measure_uncertainties(model: CompiledModel, table: ParameterTable,
@@ -5540,25 +5714,29 @@ def measure_uncertainties(model: CompiledModel, table: ParameterTable,
         from ..refine import _flat_rotation_checks
         moment_angle_tests = _flat_rotation_checks(model, table, x, moment_angle_tests)
     held_out = _without_columns(jac, stationary)
+    # imported late for the same reason
+    from ..refine import width_flat_basis
+    flat = width_flat_basis([model], [table], [np.arange(n_table)], x)
+    eigen = _shared_eigen(held_out) if model.pawley is not None else None
     (stderr_full, corr_full, esd_inflation, covariance_error,
      discards, subspace) = _guarded_covariance(held_out, fun, len(x),
-                                               n_data=model.n_points)
+                                               n_data=model.n_points,
+                                               eigen=eigen, flat=flat)
     if stderr_full is None:
         return Uncertainties(covariance_error=covariance_error,
                              moment_angle_tests=moment_angle_tests)
-    # an S esd the tangent's floor sets is absent, marked as a
-    # discarded column's is (ruled 2026-12-02, WP-2317 R11)
-    face_ratios = _face_esd_ratios(model, table, face_jacobian, x, fun,
+    face_ratios = _face_esd_ratios([model], [table], [np.arange(n_table)],
+                                   table.free_paths, face_jacobian, x, fun,
                                    stationary, stderr_full, backend=backend)
-    col = {p: i for i, p in enumerate(table.free_paths)}
-    absent = [col[p] for p, r in (face_ratios or {}).items() if floor_sets_esd(r)]
-    if absent:
-        stderr_full, subspace = without_esd(stderr_full, subspace, absent)
+    stderr_full, subspace = _without_face_esds(face_ratios, table.free_paths,
+                                               stderr_full, subspace)
     if model.pawley is not None:
         model.pawley.stderr = stderr_full[n_table:]
         model.pawley.group_sum_stderr = _group_sum_stderr(
             model.pawley, n_table + np.arange(model.pawley.n), stderr_full,
             corr_full, subspace)
+    resolved = (_pawley_resolved(held_out, corr_full, stderr_full, n_table, eigen=eigen)
+                if model.pawley is not None else None)
     curve = None
     if background_esd and model.pawley is not None:
         curve = _data_background_esd(model, table, x, held_out, fun)
@@ -5567,7 +5745,8 @@ def measure_uncertainties(model: CompiledModel, table: ParameterTable,
         stderr_full=stderr_full, esd_inflation=esd_inflation, discards=discards,
         subspace=None if subspace is None else subspace.take(slice(0, n_table)),
         moment_angle_tests=moment_angle_tests, face_ratios=face_ratios,
-        background_esd=curve)
+        resolved=resolved, background_esd=curve,
+        flat_basis=None if flat is None else flat[:n_table])
 
 
 def without_esd(stderr: np.ndarray, subspace: DiscardedSubspace | None,
@@ -5997,6 +6176,9 @@ def run_multi_least_squares(models: list[CompiledModel],
     # the outcome the guards exist to prevent.
     cell_guard = _DegenerateCellGuard(residual)
     residual = cell_guard
+    # the face test's own, outside the degenerate-cell guard for
+    # :func:`run_least_squares`' reason (WP-2317 R11)
+    face_jacobian = _FiniteJacobianGuard(jacobian)
     jacobian = _DegenerateCellJacobianGuard(jacobian, cell_guard)
     jacobian = _FiniteJacobianGuard(jacobian)
     n_cols = n_table + n_aux
@@ -6102,7 +6284,9 @@ def run_multi_least_squares(models: list[CompiledModel],
                   np.concatenate([np.full(m.n_points, np.sqrt(w))
                                   for m, w in zip(models, weights, strict=True)]))
     stderr = corr = covariance_error = moment_angle_tests = esd_inflation = None
-    stderr_full = discards = subspace = corr_full = subspace_full = None
+    stderr_full = discards = subspace = corr_full = subspace_full = face_ratios = None
+    flat = None
+    resolved = None
     if compute_uncertainties and res.jac is not None and len(res.fun) > len(res.x):
         # the single-pattern rule (WP-1929) on the stacked residual: a
         # moment angle's column is every pattern's rows of it, and a shared
@@ -6116,12 +6300,32 @@ def run_multi_least_squares(models: list[CompiledModel],
         # off the full vector, the Pawley blocks with it, then sliced: the
         # single fit's rule, so the table esds carry the intensities'
         # correlation (``run_least_squares``)
+        held_out = _without_columns(res.jac, stationary)
+        # late for the single fit's reason: refine imports this module
+        from ..refine import width_flat_basis
+        flat = width_flat_basis(models, mtable.tables,
+                                [mtable.col_map(h) for h in range(len(mtable.tables))],
+                                res.x)
+        eigen = _shared_eigen(held_out) if n_aux else None
         (stderr_full, corr, esd_inflation, covariance_error, discards,
-         subspace) = _guarded_covariance(_without_columns(res.jac, stationary),
-                                         res.fun, len(res.x), n_data=n_data_total,
-                                         row_weight=row_weight)
+         subspace) = _guarded_covariance(held_out, res.fun, len(res.x),
+                                         n_data=n_data_total,
+                                         row_weight=row_weight, eigen=eigen,
+                                         flat=flat)
+        if stderr_full is not None:
+            face_ratios = _face_esd_ratios(
+                models, mtable.tables,
+                [mtable.col_map(h) for h in range(len(mtable.tables))],
+                mtable.free_paths, face_jacobian, res.x, res.fun, stationary,
+                stderr_full, backend=backend, row_weight=row_weight)
+            stderr_full, subspace = _without_face_esds(
+                face_ratios, mtable.free_paths, stderr_full, subspace)
         corr_full, subspace_full = corr, subspace
         if stderr_full is not None:
+            if n_aux:
+                resolved = _pawley_resolved(
+                    held_out, corr, stderr_full, n_table, eigen=eigen,
+                    col_maps=[mtable.col_map(h) for h in range(len(mtable.tables))])
             stderr, corr = stderr_full[:n_table], corr[:n_table, :n_table]
             if subspace is not None:
                 subspace = subspace.take(slice(0, n_table))
@@ -6157,8 +6361,11 @@ def run_multi_least_squares(models: list[CompiledModel],
                       covariance_error=covariance_error,
                       discarded=discards,
                       discarded_subspace=subspace,
+                      flat_basis=None if flat is None else flat[:n_table],
                       esd_inflation=esd_inflation,
                       moment_angle_tests=moment_angle_tests,
+                      face_esd_ratios=face_ratios,
+                      resolved=resolved,
                       jacobian_layout=layout,
                       jac_all_rows=jac_table,
                       # the single fit's count (WP-1938 D8): without it a
@@ -6167,6 +6374,7 @@ def run_multi_least_squares(models: list[CompiledModel],
                                                 else 0),
                       truncated_by=(dict(res.truncated_by) if solver == "lm"
                                     else {}),
+                      blocks_on_face=getattr(res, "blocks_on_face", None),
                       bounds=(np.array(lo[:n_table]), np.array(hi[:n_table])),
                       active_rows=_table_rows(res, solver, n_table))
 
