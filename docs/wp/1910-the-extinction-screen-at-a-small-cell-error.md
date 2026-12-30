@@ -441,7 +441,10 @@ are out of its reach.
   - *Not in the ruling:* a start whose own later fits raise gives way to the start with the next lowest Rwp.
   - *Conflicts with PR #2667*, which is open: it adds a line to `determine_extinction_symbol` right after the ones this
     branch moved into `_settle_cell`, and a field after `perfect_fit_rwp_net`.
-  - *Review.* @@REVIEW@@
+  - *Review.* `/code-review high --fix` found that the skill's recipe fitted the named class from the indexed cell. From corundum
+    at ×0.985 that ends at Rwp 0.75, against 0.14 from the screened cell. The recipe and the manual now start from
+    `screen.cell`. Declined: the GUI's Adopt still takes the candidate's own cell. Those come from `index_pattern`, at most
+    0.18 % off, and changing the button is a GUI call.
   - *Generality* (`generality-review`, in short; it read the rows as first written). Every row **weak**, with the case
     for the change the stronger side on each. On the starts: a restart can end in a wrong class, every case tested moved
     all axes together, the cost and the override were not stated, and whether a multi-start is a search heuristic is

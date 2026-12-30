@@ -97,6 +97,7 @@ Each class's representative, the member whose reflections are generated, is the 
 
 By default the screen refines the cell before it screens anything: a `pawley_default` Pawley fit of the lattice group with the zero shift and the cell free on every geometry, from a seeded background when the instrument's is the preset's all-zero start (`ExtinctionScreen.prefit_rwp` is its Rwp).
 Every class is then screened at that cell, and the classes still differ only in their reflection sets.
+The candidate you passed keeps its own cell, so start the next fit from the screened one: `candidate.model_copy(update={"cell": screen.cell})` goes to [`structure_from_candidate`](indexing-evidence.md#from-a-candidate-to-a-phase) in its place.
 With `refine_cell=False` a cell error leaves a tan θ position error that the shared fit's one shift cannot absorb, and a line the true class forbids can then show intensity at its position.
 
 How wrong the cell may be before the screen loses the true class depends on the pattern.
