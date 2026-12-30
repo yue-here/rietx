@@ -168,9 +168,9 @@ class Own:
         shutil.copytree(source, self.root, ignore=shutil.ignore_patterns("live"))
         self.state = root / "state"
         self.httpd = None
-        self.open()
+        self.serve()
 
-    def open(self) -> None:
+    def serve(self) -> None:
         self.session = GuiSession(rx.Project.open(self.root), state_dir=self.state)
         head = self.session.project_doc()["head"]
         self.session.history_checkout({"node_id": head})  # draws the fit again
@@ -412,7 +412,7 @@ def test_a_pin_stays_on_its_reflection_across_a_fit_and_a_reopened_project(brows
 
     # another day, another window size
     own.close()
-    own.open()
+    own.serve()
     page = _peaks(browser, own.link, width=1000)
     assert [w for w in _windows(page) if w.startswith("*")] == [w for w in after if w.startswith("*")]
     page.wait_for_timeout(500)
