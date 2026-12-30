@@ -197,14 +197,27 @@ each sixth of the pattern. A phase left out, with a line in range, takes the
 window of the lowest peak of the phase that has the most. `Worst fitted peaks`
 takes those that add most to χ². `Strongest peaks` takes the tallest.
 
-A strip shades each window's range on the whole pattern. Each window's title
-gives its 2θ, hkl and phase.
+A strip above the windows draws the whole pattern on a square-root scale. It
+numbers and shades each window's range. Red under it marks where the fit is
+worst, by the size of the difference in esd. Each window's title gives its
+number, 2θ and hkl, and its phase where there are several.
+
+The strip zooms as the pattern does. Drag across it, or scroll over it. Shift
+and scroll, or `⌥`-drag, to pan. A double-click or `Show whole pattern` zooms
+out. The two boxes under it take a typed range. With the keyboard on the strip,
+`←` and `→` pan and `+` and `-` zoom. With the pointer on a peak, the line under
+the strip names it and gives its share of χ².
 
 The pin on a window keeps it on its reflection. The window then follows that
 reflection to its new angle in every later fit, and `Show` changes only the
-windows without a pin. Choosing a peak pins it, either with `‹` and `›` or with a
-click on the strip. A click where the fit calculates no peak pins that 2θ. The
-project keeps its pins, and `Unpin all` lets every window go. Where the last fit
+windows without a pin. Choosing a peak pins it. There are four ways to choose:
+
+- Click it on the strip.
+- Drag a window's number along the strip.
+- Type a 2θ in a window's title.
+- Press `‹` or `›`, which step past the peaks that other windows show.
+
+An angle where the fit calculates no peak can be pinned too. The project keeps its pins, and `Unpin all` lets every window go. Where the last fit
 does not calculate a pinned reflection, its window stays at the last angle and
 says so.
 

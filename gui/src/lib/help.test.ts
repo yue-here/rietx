@@ -283,7 +283,6 @@ describe("`title=` is no longer how this app explains a name", () => {
   const OWED: Record<string, number> = {
     "next/Console.svelte": 1,        // the event ring's size
     "next/Frame.svelte": 2,          // the two splitters' drag gesture
-    "next/Peaks.svelte": 1,          // what a click on the overview does (WP-2436)
     "next/Plan.svelte": 4,           // the reorder handle, the edited mark, an unapplied
                                      // stage, the closing stage (WP-2231)
     "next/Report.svelte": 1,         // report statistics (WP-2247)

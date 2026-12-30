@@ -15,7 +15,7 @@ Yue, 2026-12-29: the view shows 6 peaks chosen by the software and does not say 
 choose peaks easily without being overwhelmed. Yue approved the design below on 2026-12-30, and asked
 for the part that fits the quota left, with another session to pick up the rest.
 
-**Parts A (#2743) and B (#2753) are built. Part C is free to take.**
+**Parts A (#2743), B (#2753) and C are built.**
 
 The code is `gui/src/lib/peakwin.ts` (`findPeaks`, `choosePeaks`, `arrange`, `howChosen`),
 `gui/src/lib/peakpins.ts` (what a person pinned, chose and removed) and `gui/src/next/Peaks.svelte`. `gui/CLAUDE.md` and `gui/STYLE.md` govern both.
@@ -55,10 +55,10 @@ Each part is a pull request of its own that leaves the view usable.
 
 - [x] **A.** Items 1 and 2: the opening set, the `Show` menu and its line.
 - [x] **B.** Items 3 and 4: pins that persist, and removing with undo.
-- [ ] **C.** Items 5 and 6: the overview strip, the typed 2θ and stepping.
-- [ ] Tests with each part: vitest for the choosing rules, a browser test with real clicks, and the
+- [x] **C.** Items 5 and 6: the overview strip, the typed 2θ and stepping.
+- [x] Tests with each part: vitest for the choosing rules, a browser test with real clicks, and the
       manual's Peaks section
-- [ ] Skill: none, since an agent does not drive this view
+- [x] Skill: none, since an agent does not drive this view
 
 ## Acceptance
 
