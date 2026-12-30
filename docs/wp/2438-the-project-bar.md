@@ -1,0 +1,201 @@
+# WP-2438 — the project bar
+
+Milestone: agent-access · Status: ⬜
+Depends on: 2437
+Priority: P3 2026-12-30 — P2 by its row (a feature the milestone's record names), down one: it waits on the maintainer's answers in § Waiting, which make it P2
+
+## Goal
+
+A collapsible bar at the window's left lists the projects in a folder, with the state of each. One
+click opens one. Under a project are the agent's working copies and the project's files.
+
+## Context
+
+The maintainer, 2026-12-30: "my initial thought is a collapsable left bar, which is consistent with
+modern IDE design. perhaps tabs (above or left) for individual projects." Of an explorer, on
+2026-12-19: "what they want to see is an overview of the project. But sometimes that's grounded by
+knowing what's happening to the files." The milestone's record adds that the explorer "does not
+organise the person's folder" (`docs/milestones/agent-access.md` § Many patterns).
+
+In an IDE the left bar lists files, because a file is what one opens. In rietx one opens a project,
+so the bar lists projects. The survey is `docs/practice.md` § A list of projects beside the work.
+
+### The design
+
+```
+┌──────────────────────────────────────────────────────────────────┐
+│ [▤] [◧] Refinement ▾   FAp_1100C ▾                       [⚙] [◨] │
+├──────────────────┬───────────────────┬───────────────────────────┤
+│ Projects       + │ Pattern  Peaks …  │ Parameters  Interactive … │
+│                  │                   │                           │
+│ Apatite tray     │                   │                           │
+│ › FAp_900C 9.41 %│                   │                           │
+│ ⌄ FAp_1100C 8.95%│      graphs       │          model            │
+│    Strain… 3/5   │                   │                           │
+│    › Files       │                   │                           │
+│ › FAp_Sr10 not … │                   │                           │
+│                  │                   │                           │
+│ Elsewhere        │                   │                           │
+│ › LaB6     6.20 %│                   │                           │
+└──────────────────┴───────────────────┴───────────────────────────┘
+```
+
+1. **The button** is the first thing in the top bar, a folder icon left of the graphs toggle. It
+   never moves. `+` in the bar's head opens New project.
+2. **The rows.** Every `.rex` directly inside the listed folder, in name order with numbers read as
+   numbers (`900C` before `1000C`). Below them, under `Elsewhere`, the recent projects from other
+   folders. The open project's row carries the current mark. No number is coloured, and nothing sorts
+   by Rwp, since Rwp across different patterns ranks nothing.
+3. **One line a project**: the name, and at the right one state, the first of these that holds.
+
+   | State | When |
+   |---|---|
+   | `Not found` | a recent project whose folder has moved |
+   | `fitting 2/6` | a fit is running on it: the stage and the count |
+   | `In use` | another program writes it (`_writer.other_writer`) |
+   | `1 offer waits` | an agent's proposal in its history has no answer |
+   | `8.95 %` | the Rwp of the head's fit |
+   | `not fitted` | none of these |
+
+   The hover gives the folder, the phases and when it was opened. A head edited after its fit shows
+   the last fit's Rwp, and the hover says so.
+4. **Under a project**, folded until opened: the agent's copies, each with its title and progress,
+   then `Files`, folded too. Files are the pattern, the exports and a saved series' patterns. The
+   package's own files are left out (`project.json`, `history.jsonl`, `peaks.json`, `live/`, locks). A
+   click on a file shows it in the platform's file manager. Two levels, and no more.
+5. **The width.** The bar docks where it, the graphs' floor and the model's opening width all fit.
+   Below that it floats over the graphs, closes on a pick or Esc, and moves nothing underneath. The
+   one-column window always floats it.
+6. **Its state.** Closed at first launch. Open or closed is kept with the person's settings.
+
+Measured on the real page at the default density, 2026-12-30, with a 236 px bar:
+
+| Window | Bar | Graphs | Atom table |
+|---|---|---|---|
+| 1440 | closed | 597 | whole |
+| 1440 | docked | 382, the floor | whole |
+| 1280 | docked | 382 | 661 of 791 px shown |
+| 1280 | floating | 487, partly covered | whole |
+| 1920 | docked | 841 | whole |
+
+So the docking width at that density is 236 + 382 + 785 = 1403 px. Compute it from
+`gui/src/lib/resize.ts`'s floors and `MODEL_DEFAULT`, never write it down.
+
+### Waiting on the maintainer
+
+The options are drawn on the review page "Project bar options", an artifact private to the
+maintainer's account. Each recommendation is what § The design says, so a yes changes nothing here.
+
+1. **Placement.** A, the bar as above. B, the bar and a strip of project tabs. C, the same list
+   dropping from the project's name. Recommended: A.
+2. **One line or two for each project**, the second naming the phases. Recommended: one.
+3. **The shortcut.** ⇧⌘E, VS Code's key for its Explorer, leaving ⌘B with the graphs. Or ⌘B for the
+   bar, VS Code's key for its left side bar, taking it from the graphs. Recommended: ⇧⌘E. The blind
+   check picked ⌘B.
+
+### Settled
+
+Settled by Claude on 2026-12-30 under the grounds named, checked blind by a fresh agent. Record a
+reversal here.
+
+| Call | Grounds | The alternative |
+|---|---|---|
+| Name order | opening a project moves it to the head of the recent list, so recency order would move the rows under the pointer (`gui/STYLE.md` principle 4). The checker agreed | most recent first |
+| The open project's folder, then recents | no set-up, and it shows projects the recent list cannot. The checker agreed | recents alone; a folder the person picks |
+| A click in the bar keeps the listed folder. File > Open, Open recent, New and a launch change it | the checker's: otherwise a click under Elsewhere replaces the whole list | the list follows every open |
+| One click opens | the start screen and Open recent do this, and so does VS Code. Unapplied edits come back from the recovery copy | a double click |
+| A run greys the other rows, with the reason on hover | the File menu and the start screen do this today. The first draft offered a second window instead, and the checker's convention argument won | a second window |
+| Floating below the docking width | the atom table is fully visible by default (`gui/STYLE.md`). Part of question 1 | docked at every width, as in VS Code |
+| No bar on the start screen | it lists the recent projects already | the bar there too |
+| No rename, move or delete | a project another program writes may not be moved, and a delete is destructive. File does the first two for the open project | a file manager |
+| No filter box | no case needs one yet | a filter above the rows |
+
+### The seams
+
+- **The listing** is one new `GET` route over a `GuiSession` method. It takes no path from the
+  request. The session holds the listed folder, which is the parent of a project it opened. A
+  project outside the home folder can be opened today while `/api/fs` refuses its folder, so
+  `_browsable_folder` is not the gate here. Do not walk into subfolders.
+- **Each row's Rwp and offers** come from its `history.jsonl`. Reading one of 8-10 steps (78-94 kB)
+  took 1.2-1.8 ms. Cache each row on the files it reflects, as `runs.read_run(cache=)` does. A file
+  that does not read gives a row with no state, never a failed listing. Reading takes no claim and
+  writes nothing.
+- **The poll** runs while the bar is open and carries an `ETag`, so no row holds a field computed
+  from the clock (WP-1427).
+- **Running fits** come from `runs.discover`, `runs.project_of` and `runs.liveness_of`.
+- **An agent's copies** live in a temporary folder this window made (`GuiSession._copies`), and
+  `_agent_reset` forgets it when another project opens. With one-click switching a person would click
+  away from a running agent and come back to nothing. The session keeps each project's folder and
+  desk while the window lives. Check first what `agents_project` tells an agent whose project is no
+  longer the open one.
+- **Opening** is `project_open`, with its 409 while a run is in flight and its `PROJECT_IN_USE`
+  question. `Frame.svelte`'s `open()`, `opened()` and `offerRecovery()` are reused whole.
+- **Showing a file**: `project_reveal` takes no path today. A new argument is checked by membership
+  in the listing the session last served, never sanitised (`gui/CLAUDE.md` § Server and wire).
+- **The row menu** (⋯ and right click) is the start screen's: Open, Remove from list, Locate…, and
+  Show in File Explorer under its platform's name (`lib/filemenu.ts:revealLabel`).
+- **A new route** is documented or excluded in `tests/test_gui_manual.py`, and a `POST` is refused in
+  a watching window unless `watching.LOOKING` lists it.
+- **House rules**: `Row pick` register, a tooltip on every control, icons in `lib/icons.ts`, the
+  shortcut in `lib/keys.ts`, the rows in the palette through `lib/palette.ts:menuCommands`. The tree
+  follows WAI-ARIA's tree view pattern for its keys.
+
+The tier of what this adds: display choices of the page. None acts on a fit or reaches a result.
+
+## Non-goals
+
+- **Several projects live in one window**, and so project tabs. The run, the undo list, the event
+  stream, the agent's desk and the writer's claim are each one for a session.
+- A second window from the bar. Build it when the maintainer says he wants two projects live at once.
+- Organising the person's folder, and any view of files outside a project.
+- Comparing projects: a table of cells or fractions across them is the series' and batch's work.
+
+## Tasks
+
+Each part is a pull request of its own that leaves the window usable.
+
+- [ ] **A.** The bar, its rows and states, opening a project, docked and floating
+- [ ] **B.** Under a project: the agent's copies kept across a switch, and Files
+- [ ] **C.** In a `rietx gui --watch FOLDER` window the bar lists that folder's runs, and a pick shows
+      one. A batch has no view today. The window stops following on a pick and offers Back to live
+      (`gui/STYLE.md`). `show` picks a history step only, so picking a run is new server work
+- [ ] With each part: `gui/STYLE.md` § Layout and panels (the top bar's order), the manual's
+      `gui-guide.md`, `gui-menus.md` and `gui-power.md`, and a review page before the close
+- [ ] With each part: tests below, plus a timing of the listing on 200 projects of 50 steps each
+- [ ] Skill: none for A and B. Part C: check whether the row on watching a batch still holds
+
+## Acceptance
+
+Browser tests use real clicks (`tests/test_gui_project_bar_browser.py`, new). They skip in CI, so
+run them by hand and quote the counts.
+
+1. In a folder of three projects and one recent from elsewhere, the rows, order and states match the
+   table above. Opening each by a click leaves the rows where they were.
+2. An unapplied edit is offered back on returning to its project.
+3. At the docking width the atom table is whole. One pixel below, the bar floats and no panel's box
+   changes when it opens. A pick and Esc each close it.
+4. While a fit runs, the other rows are greyed, focusable and say why.
+5. A broken `history.jsonl`, a moved project and a project outside the home folder each list without
+   an error.
+6. The listing changes no file, and an unchanged folder answers the poll with a 304.
+7. Part B: a fit running in an agent's copy shows under its project after a switch away and back.
+
+```sh
+.venv/bin/python -m pytest tests/test_gui_server.py tests/test_gui_manual.py tests/test_gui_project_bar_browser.py tests/test_gui_layout_browser.py tests/test_gui_agent_browser.py
+npm --prefix gui test && npm --prefix gui run check
+.venv/bin/python -m ruff check src tests examples
+```
+
+## References
+
+`docs/practice.md` § A list of projects beside the work.
+
+## Handover log
+
+- **2026-12-30** — created, from a design round the maintainer asked for. A person with a folder of
+  projects can now be shown what a bar for them looks like, what it costs in width, and what three
+  choices are theirs. *Done*: three layouts drawn on the real page, the widths and opening times
+  measured, practice read, twelve smaller calls checked blind. *Not done*: no code. Whether a person
+  often wants two projects live at once is unknown, and it decides tabs. No open WP owned the
+  explorer: the milestone's record said it "has no part yet". *Next*: the answers in § Waiting, then
+  WP-2437, then part A.
