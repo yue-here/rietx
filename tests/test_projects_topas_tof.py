@@ -1406,6 +1406,15 @@ def test_a_width_that_calls_a_macro_is_not_the_parameter_of_its_name(tmp_path, b
     assert "sig0" not in bank.profile and "sig1" not in bank.profile
 
 
+@pytest.mark.parametrize("printed", ["", ": 15"])
+def test_a_refused_call_that_changes_by_reflection_does_not_ask_for_a_number(
+        tmp_path, printed):
+    _, bank = _bank(tmp_path, head="macro q(v) { v D_spacing }\n" + _HEAD,
+                    phase=_PHASE + f"    prm w = q(3);{printed}\n    peak_type pv\n"
+                                   "    pv_fwhm = w;\n    pv_lor 0\n")
+    assert "One number there is another model" in str(bank.refused)
+
+
 def test_a_datasets_range_takes_no_phases_local(tmp_path):
     """`k` in the dataset's head is the file's `prm`, edited in another dataset."""
     bank = read_topas_inp(_inp(

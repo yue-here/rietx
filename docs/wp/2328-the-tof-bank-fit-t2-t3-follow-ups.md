@@ -395,8 +395,8 @@ unit, and each other task is ticked or declined with its reason.
     `Xo`, `Th`, `H`, `K`, `L` and `M`, a name from `str_hkl_angle` or `spherical_harmonics_hkl`, the
     macro `Multiplicities_Sum`, a macro that stands for `D_spacing`, and a name computed from a law
     named by its own keyword (`pv_fwhm q = 3 D_spacing;`). A macro with arguments that holds such a
-    law is refused where a `prm` takes it. The range refusal is the last task PR
-    #2237's review left.
+    law is refused, whether a `prm` or the width itself calls it. The range refusal is the last task
+    PR #2237's review left.
   - *Phases.* Each phase now reads its own `local`, and shares every `prm` and `existing_prm` of
     the dataset. An edit of one dataset's `local` no longer reaches another dataset's.
   - *Which names.* Technical Reference version 9, § 2.18: Table 2-3 lists the keywords that may

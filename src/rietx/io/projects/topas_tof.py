@@ -1157,8 +1157,11 @@ def _tables(text, span, in_file, unplaced=None, said=None, edited=None,
         if names.get(m[1]) is None:
             names[m[1]] = m[2]
     # nor does an equation that calls a macro with arguments, not opened here
-    names.update(dict.fromkeys(n for n in over if n in exprs and any(
-        held.endswith("(") for held in _topas._named_or_called(exprs[n], exprs))))
+    for n in over:
+        if any(held.endswith("(") for held in _topas._named_or_called(exprs[n], exprs)):
+            names[n] = None
+            names.unresolved[n] = _topas._Read(None, None, n, expr=exprs[n],
+                                               statement=f"= {exprs[n]};")
     return names, symbols, reads, span_reads
 
 
