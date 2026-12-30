@@ -269,6 +269,10 @@ def test_the_angles_a_positions_esd_leaves_out_are_named_bare():
     result = ref.fit([data, data], plan=rx.RefinementPlan(stages=[
         rx.Stage("scale", ["phases.*.scale", "instrument.background.c*"]),
         rx.Stage("moment", ["phases.*.atoms.*.moment.*"])]))
+    assert result.status == "converged"
+    OUT.mkdir(exist_ok=True)
+    for h in range(2):
+        result.for_pattern(h).plot(OUT / f"joint_moment_esds_bare_h{h}.png")
     from rietx.report.magnetic import stationary_angle_paths
     left_out = stationary_angle_paths(result.stages[-1])
     own = sorted(p.removeprefix("pattern.0.") for p in left_out

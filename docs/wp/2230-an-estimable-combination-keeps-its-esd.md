@@ -167,8 +167,9 @@ fit of measured patterns was run.
 - **Which pairs are looked at is unchanged, and PR #2732 widens it.** The moment arm looks for a
   pair among the fit's five worst correlations, and a joint fit has five for all its patterns. With
   six patterns that each refine their own pair, one of the six prints no sum. With one moment shared
-  and the other per pattern, pattern 0 prints none. #2732 finds a pair with no esd from the
-  covariance itself: merged with it, both cases print every sum, with no further change here.
+  and the other per pattern, pattern 0 of two prints none, and of three to five patterns none does.
+  #2732 finds a pair with no esd from the covariance itself: merged with it, both cases print every
+  sum, with no further change here.
 - The angles a shared position's esd leaves out are named as the pattern's own report names them.
 
 *Measured.* The issue's script, before and after:
