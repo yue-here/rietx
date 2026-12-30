@@ -2895,24 +2895,26 @@ ROWS: tuple[Row, ...] = (
                   "every restraint named, in one edit, before a call that uses them, which "
                   "refuses until then"),
         scope=("all",),
-        evidence=("a statement about the file: fires once per restraint that the head or "
+        evidence=("a statement about the file: names each restraint that the head or "
                   "the last fit above it holds with a stored image no single symmetry code states "
                   "(rietx._symcode.fault): a number with two readings, a translation with no "
                   "operation, or one too long for a code; a new "
                   "restraint refuses the input, and Yue's ruling of 2026-11-03, old files "
-                  "must always open, keeps the document readable. For a restraint it names, every "
-                  "code the number could mean is kept and none is picked. A number the reader "
-                  "carries over is not named: the step begins with the whole restraint list of "
-                  "the step before, and the restraint has the length or angle it had there "
-                  "(stored_images.settle). One typed again for another contact with the same "
-                  "atoms, number and length is the same text, and reads as the old one. An earlier step "
+                  "must always open, keeps the document readable. For a number with two "
+                  "readings, both codes are kept and neither is picked. Two readings of a number on "
+                  "a special position are made with no note (stored_images.settle). The code "
+                  "the step before settled is carried where this step begins with that step's whole "
+                  "restraint list and the restraint has the length or angle it had there; a "
+                  "restraint typed again with all of that the same, or a plane, which has no "
+                  "length, reads as the old one. And an atom exactly on its position, which no "
+                  "earlier step had beside it or off it, is read in its own list. An earlier step "
                   "is silent, or the note would stand at every opening after the restraint was "
                   "put right and the fit rerun. Dissenters: someone whose nearest image was the "
                   "one meant, and someone who typed 0.3333 for 1/3 and never moved the atom, whose "
                   "file reads as one a fit stopped beside the position, each at the cost of one "
                   "check. A code "
                   "apart from HISTORY_ATOM_REFERENCES_KEPT, since that one's restraint never "
-                  "fitted and this one's did (generality.md, Attention is a cost, clause 2)")),
+                  "fitted and this one's may have (generality.md, Attention is a cost, clause 2)")),
     Row("HISTORY_CELL_TIE_CORRECTED", "code", tier=1, ambiguity=1,
         response="info",
         responds="nothing to do: every fit of the stored model built the entry this way",
