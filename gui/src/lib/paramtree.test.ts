@@ -216,4 +216,47 @@ describe("phaseTitle (WP-2378, the second review)", () => {
     expect(phasesNamed(["cell only"])).toBe("phase 'cell only'");
     expect(phasesNamed(["a", "b"])).toBe("phases 'a', 'b'");
   });
+
+  const s = (name: string, terms: [string, number][] | null, value = 1) =>
+    r(`phases.0.microstrain.${name}`, { value, ...(terms ? { refinable: false,
+      tie: { terms: terms.map(([d, c]) => [`phases.0.microstrain.${d}`, c]) } } : locked) });
+  const strainOf = (rows: ParamRow[], keep?: (p: string) => boolean) =>
+    buildTree(rows, { ...INFO, keep })[0].items.find((it): it is Group =>
+      it.kind === "group" && it.key.endsWith("microstrain"))!;
+
+  it("shows the strain directions that refine and folds the rest (WP-2378)", () => {
+    // fluorapatite, 6/m
+    const rows = [r("phases.0.scale"),
+      s("s400", [["dof.0", 1]]), s("s310", [["dof.0", 2]]), s("s301", null, 0), s("s220", [["dof.0", 3]]),
+      s("s211", null, 0), s("s202", [["dof.1", 1]]), s("s130", [["dof.0", 2]]), s("s112", [["dof.1", 1]]),
+      s("s040", [["dof.0", 1]]), s("s022", [["dof.1", 1]]), s("s004", [["dof.2", 1]]),
+      r("phases.0.microstrain.dof.0"), r("phases.0.microstrain.dof.1"), r("phases.0.microstrain.dof.2")];
+    const g = strainOf(rows);
+    expect(g.lines.map((l) => [l.label, l.row!.path.split(".").pop()])).toEqual([
+      ["S₄₀₀", "0"], ["S₂₀₂", "1"], ["S₀₀₄", "2"]]);
+    // drawn as the coefficient, so its unit and help are the coefficient's
+    expect(g.lines[0].as!.path).toBe("phases.0.microstrain.s400");
+    expect(g.fold!.text).toBe("S₂₀₂ = S₁₁₂ = S₀₂₂, S₄₀₀ = S₀₄₀, S₃₁₀ = S₁₃₀ = 2S₄₀₀, S₂₂₀ = 3S₄₀₀, S₃₀₁ = S₂₁₁ = 0");
+    // every row stays reachable: drawn, or named by the row that carries it
+    expect(g.lines.length + g.fold!.lines.length).toBe(rows.length - 1 - 3);
+    // a filter that names one coefficient shows it
+    const one = strainOf(rows, (p) => p.endsWith("s400"));
+    expect(one.lines.map((l) => l.row!.path)).toEqual(["phases.0.microstrain.s400"]);
+    expect(one.fold).toBeUndefined();
+  });
+
+  it("names a strain direction by the coefficient it carries, whatever the factor", () => {
+    // no coefficient is dof.0 once over, so S₃₀₁ is typed at twice it
+    const g = strainOf([r("phases.0.scale"), s("s301", [["dof.0", 2]]), s("s220", [["dof.0", 3]]),
+                        s("s121", [["dof.0", 1], ["dof.1", -1]]), s("s004", [["dof.1", 1]]),
+                        r("phases.0.microstrain.dof.0"), r("phases.0.microstrain.dof.1")]);
+    expect(g.lines.map((l) => [l.label, l.factor])).toEqual([["S₃₀₁", 2], ["S₀₀₄", undefined]]);
+    expect(g.fold!.text).toBe("S₂₂₀ = 1.5S₃₀₁, S₁₂₁ = ½S₃₀₁ − S₀₀₄");
+  });
+
+  it("puts March-Dollase's axis beside its number", () => {
+    const [phase] = buildTree(ROWS, { ...INFO, phases: [{ ...INFO.phases[0], axis: [0, 0, -1] }] });
+    const line = phase.items.find((it) => it.kind === "row" && it.label === "March-Dollase r")!;
+    expect((line as any).note).toBe("axis (0 0 −1)");
+  });
 });

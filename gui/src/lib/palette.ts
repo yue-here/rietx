@@ -25,8 +25,9 @@ export interface Command {
 
 /** Score a command against a query: lower is better, `null` when it does not match. */
 export function score(label: string, query: string): number | null {
-  const text = label.toLowerCase();
-  const want = query.trim().toLowerCase();
+  // a keyboard types a hyphen where a name has a dash (March–Dollase)
+  const text = label.toLowerCase().replace(/–/g, "-");
+  const want = query.trim().toLowerCase().replace(/–/g, "-");
   if (!want) return 0;
   const at = text.indexOf(want);
   if (at >= 0) return at;                       // contiguous: rank by how early
