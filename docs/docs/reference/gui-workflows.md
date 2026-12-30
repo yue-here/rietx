@@ -7,7 +7,8 @@ not known yet, and `Series`, for many patterns refined one after another. Each
 replaces the model's tabs with its steps, in order, and offers its own graphs.
 The top bar, the bottom panel and the status bar stay as they are.
 
-Between them, it says [how a phase moves between Rietveld and
+Between them, it says [how to change the model](#changing-the-model) from the
+Parameters tab, and [how a phase moves between Rietveld and
 Pawley](#switching-a-phase-between-rietveld-and-pawley), which is where a cell
 adopted from indexing goes next.
 
@@ -131,6 +132,55 @@ Choose a class, then a group in it under `Adopt in`.
 fitted by Pawley. Every candidate can be adopted. Beside the button are the
 candidate's grade and caveats, which the adoption writes into the history node's label. `Apply` adopts it and
 returns to the Refinement workflow.
+
+## Changing the model
+
+A value goes through the parameter table: a lattice parameter, an occupancy, a
+Biso or a profile term. An atom's label and species are edited in its row as a
+number is, and wait for Apply. `Tab` moves from the label to the species. A
+label the phase already has, or a species with no form factor (no scattering
+length in a neutron project), is refused where you typed it. An atom added or
+removed, or the geometry, is offered on a menu.
+
+| Where | Item | Does |
+|---|---|---|
+| a phase band | the space group | a dialog that previews what the change would invalidate; a number, part of a symbol or a crystal system (`cubic`, `mono C`) narrows its list, and so do two filters, by crystal system and by centring |
+| | the method, `Rietveld` or `Pawley` | [Switching a phase](#switching-a-phase-between-rietveld-and-pawley) |
+| a phase band's `⋯` | `Rename…` | renames the phase |
+| | `Add atom…` | a label, a species and x, y, z |
+| | `Anisotropic strain`, `Preferred orientation`, `Extinction` | [Corrections a phase can carry](#corrections-a-phase-can-carry) |
+| | `Replace from CIF…` | replaces the whole structure, every phase, with a CIF's |
+| an atom row's `⋯`, shown while the row is hovered or selected, or its right-click menu, which a Mac also opens with Control held | `Anisotropic ADPs` | switches the atom between Biso and anisotropic displacement parameters. The displacement matrix opens under the atom. A free element shows its value, and an element the site ties names what it equals |
+| | `Delete` | deletes the atom; so does `Delete` on a selected row |
+| the displacement matrix's `⋯`, or its right-click menu | `Refine U₁₁` and the like | frees or fixes one element at a time |
+| the instrument band's `⋯` | `Source and geometry…` | the Instrument dialog |
+| the instrument band's `⋯` | `Surface roughness`, `Add a broad background peak…`, `Add an extra peak…` | [what an instrument can carry](#what-an-instrument-can-carry) |
+| a broad or extra peak's `⋯`, or a right-click on its row | `Delete` | takes that peak off |
+
+These items wait while edits are pending, since a model edit would leave them
+describing a table that no longer exists.
+
+Coordinates are typed as x, y and z, and the site answers. A site refines along
+the directions its symmetry allows, and a fully fixed special position gets no
+coordinate box at all. A position the site cannot reach is refused, naming the
+directions it does allow and the nearest position they reach. It is never
+snapped, because snapping would move the atom to a different site than the one
+you asked for.
+
+The space-group preview lists incompatible values with their nearest allowed
+ones, coordinates that would be dropped, and the consequences a table diff
+cannot see: a setting change, an orbit collision, or the cell's atom count
+doubling under a symbol with the same number of free parameters.
+
+The Instrument dialog has three rows, `Source`, `Geometry` and `Peak shape`, and
+`Load an instrument profile…` under them, which replaces the instrument at
+once. It takes a rietx `.json`, a GSAS `.prm` or a GSAS-II `.instprm`.
+Each field sits with what it describes. The axial
+apertures are drawn with the profile they shape. There is no Z; GSAS and
+FullProf spell the profile letters differently, so match the physics (size
+varies as 1/cos θ, strain as tan θ) and never the letter. The refinable profile
+values themselves (U, V, W, X, Y, the zero shift, the displacement) are rows of
+the instrument band.
 
 ## Switching a phase between Rietveld and Pawley
 

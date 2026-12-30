@@ -241,7 +241,10 @@ export function peakList(c: Curves): Peak[] {
     const own = lines.filter((r) => r.center === r.primary);
     if (!own.length || out.some((p) => p.phase === phase)) continue;
     const clear = own.filter((r) => tops.every((t, j) => !owner[j] || Math.abs(at[j] - r.center) > t.fwhm));
-    const r = (clear.length ? clear : own).reduce((p, q) => (height(q.center) > height(p.center) ? q : p));
+    // a declared peak has no hkl to tell its Kα2 image by, and with no area yet
+    // its height is a neighbour's tail, so it stands at its first line
+    const r = (clear.length ? clear : own)
+      .reduce((p, q) => (q.hkl && height(q.center) > height(p.center) ? q : p));
     const j = nearest(at, r.center);
     out.push(make(r.center, j < 0 ? widthAt(tt, net, nearest(tt, r.center)) : tops[j].fwhm, phase, r.hkl,
                   height(r.center)));

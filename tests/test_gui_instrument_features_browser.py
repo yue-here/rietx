@@ -19,6 +19,7 @@ playwright = pytest.importorskip("playwright")
 from tests.test_gui_inventory_browser import (  # noqa: E402
     _bottom,
     _btn,
+    _graph,
     _item,
     _model,
     browser,  # noqa: F401 - the shared fixture
@@ -30,6 +31,8 @@ from tests.test_gui_phase_features_browser import (  # noqa: E402
     _undo,
     fap,  # noqa: F401 - the shared fixture
 )
+
+from tests.test_gui_peaks_view_browser import _captions, _choose  # noqa: E402
 
 pytestmark = pytest.mark.xdist_group("gui-phase-features")
 
@@ -266,6 +269,37 @@ def test_the_command_list_and_the_filter_lead_to_them(browser, fap):  # noqa: F8
     page.get_by_role("button", name="Show the broad background peak at 25°", exact=True).click()
     page.locator(_peak(1)).wait_for()
     assert page.locator(_peak(0)).count() == 0
+    _done(page)
+
+
+def test_the_peaks_graph_steps_past_what_the_menu_added(browser, fap):  # noqa: F811
+    """WP-2436's graph with a hump and an extra peak on the instrument."""
+    url, client = fap
+    page = _parameters(browser, url)
+    _add(page, "Add a broad background peak", "25", "40")
+    page.locator(_peak(0)).wait_for()
+    _add(page, "Add an extra peak", "37.3")
+    page.locator(_peak(1)).wait_for()
+    page.get_by_role("button", name="Run plan").first.click()
+    _graph(page, "Peaks")
+    page.locator(".peaksgraph figure").first.wait_for(timeout=120_000)
+    page.wait_for_function("() => !document.querySelector('.peaksgraph .empty')")
+    for label in ("Worst fitted peaks", "Strongest peaks", "Peaks across the pattern"):
+        _choose(page, label)
+        shown = _captions(page)
+        assert len(shown) == 6 and all("fluorapatite" in c for c in shown), shown
+    # the hump is background, and the extra peak is one stop at its own 2θ
+    first = page.locator(".peaksgraph figure").first
+    seen = [_captions(page)[0]]
+    for _ in range(12):
+        _btn(first, "Next peak").click()
+        seen.append(_captions(page)[0])
+    assert len(set(seen)) == len(seen)
+    assert [c for c in seen if "fluorapatite" not in c] == ["‹ 37.30° (extra) ›"], seen
+    here = seen.index("‹ 37.30° (extra) ›")
+    for back in reversed(seen[here:-1]):
+        _btn(first, "Previous peak").click()
+        assert _captions(page)[0] == back
     _done(page)
 
 

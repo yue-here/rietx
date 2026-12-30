@@ -63,6 +63,22 @@ describe("the single-peak windows (WP-2128)", () => {
   });
 });
 
+describe("a declared peak beside a phase (WP-2436, WP-2378)", () => {
+  const withExtra = (at: number[], centres: number[], heights: number[]) => {
+    const c = curves(centres, heights);
+    c.header.ticks = { apatite: [20], "(extra)": at };
+    c.header.tick_hkl = { apatite: [[1, 0, 1]] };
+    return peakList(c).map((p) => [p.phase, p.center]);
+  };
+  it("stands where it was put while its area is zero, never at its Kα2 image", () => {
+    // the image is nearer the neighbour's tail, so it is the higher of the two
+    expect(withExtra([19.7, 19.75], [20], [100])).toEqual([["(extra)", 19.7], ["apatite", 20]]);
+  });
+  it("is one peak at its own top once it has an area", () => {
+    expect(withExtra([30, 30.08], [20, 30, 30.08], [100, 50, 25])).toEqual([["apatite", 20], ["(extra)", 30]]);
+  });
+});
+
 describe("peak shape alone (WP-2218)", () => {
   it("draws the model over its background and frames it from zero", async () => {
     const { netCurve, shapeRange } = await import("./peakwin");
