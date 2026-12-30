@@ -233,9 +233,9 @@ def _bvls(a: np.ndarray, b: np.ndarray, lo: np.ndarray, hi: np.ndarray,
     solve by ``gelss``: the answer and each variable's bound (-1, 0 or +1).
 
     Stark, P. B. & Parker, R. L. (1995). *Comput. Stat.* 10, 129-141, with the
-    starting procedure, cut, tolerance and iteration limit of SciPy's
-    ``scipy/optimize/_lsq/bvls.py``, which this follows (BSD-3,
-    ATTRIBUTION.md) because that file imports numpy's ``lstsq`` by name.
+    starting procedure, cut, tolerance and iteration limit of SciPy's own
+    BVLS, whose source this follows (BSD-3, ATTRIBUTION.md) because that
+    module imports numpy's ``lstsq`` by name.
     """
     side = np.where(x <= lo, -1.0, np.where(x >= hi, 1.0, 0.0))
     x = np.clip(x, lo, hi)
