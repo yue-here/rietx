@@ -2209,6 +2209,10 @@
       showModelTab("params");
       paramsPanel?.runMenuRow(id);
     }, "ref.edit(structure=…)") : []),
+    ...(paramsPanel ? menuCommands("Instrument", paramsPanel.instrumentMenuRows(), (id) => {
+      showModelTab("params");
+      void paramsPanel?.runInstrumentRow(id);
+    }, "ref.edit(instrument=…)") : []),
     ...(historyPanel && !watching ? menuCommands("Agent", historyPanel.menuRows(), (id) => historyPanel?.runMenuRow(id)) : []),
   ]);
 

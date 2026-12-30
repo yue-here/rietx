@@ -18,6 +18,7 @@
 import { leafName, type ParamRow } from "./table";
 import { atomBase, atomIndex, splitAtom } from "./atompath";
 import { formatHkl } from "./peaks";
+import { plainFigures } from "./numslot";
 
 export interface PhaseInfo {
   name: string;
@@ -91,6 +92,18 @@ export interface Group {
   fold?: Fold;
   /** a group drawn without its rows (the background's coefficients) */
   summary?: string;
+  /** the group is one member of `Instrument.extra_components`, whose head
+   *  carries the menu that deletes it */
+  component?: Component;
+}
+
+/** One broad background peak or extra peak (WP-2378). */
+export interface Component {
+  /** its place in `Instrument.extra_components`, which its paths carry */
+  index: number;
+  kind: "hump" | "peak";
+  /** `Extra peak at 31.2°` */
+  title: string;
 }
 
 export interface AtomCell {
@@ -549,6 +562,37 @@ function phaseSection(i: number, rows: ParamRow[], info: TreeInfo): Section {
   };
 }
 
+const COMPONENT = /^instrument\.extra_components\.(\d+)\.(\w+)$/;
+/** Each kind's rows. `COMPONENT_FIELDS` in `schemas/instrument.py` has the fields,
+ *  and only a broad background peak has a `position`. */
+const COMPONENT_TITLES = { hump: "Broad background peak", peak: "Extra peak" };
+const COMPONENT_ROWS: Record<string, string> = {
+  position: "2θ", center: "2θ", height: "Height", area: "Area", fwhm: "Width", eta: "Mixing" };
+
+/** The broad background peaks and extra peaks in the table, each named by its
+ *  kind and its place in the pattern. */
+export function componentsOf(rows: readonly ParamRow[]): Component[] {
+  return rows.flatMap((r) => {
+    const m = COMPONENT.exec(r.path);
+    if (!m || (m[2] !== "position" && m[2] !== "center")) return [];
+    const kind = m[2] === "position" ? "hump" as const : "peak" as const;
+    return [{ index: Number(m[1]), kind,
+              title: `${COMPONENT_TITLES[kind]} at ${plainFigures(r.value, 5)}°` }];
+  });
+}
+
+/** One group for each, its rows under its own name. The table numbers them by
+ *  place, so a family's rows alone would mix one peak's numbers with another's. */
+function componentGroups(rows: readonly ParamRow[], kept: readonly ParamRow[]): Group[] {
+  return componentsOf(rows).flatMap((component) => {
+    const key = `instrument.extra_components.${component.index}`;
+    const members = kept.filter((r) => r.path.startsWith(`${key}.`));
+    if (!members.length) return [];
+    const lines = members.map((r) => line(r, COMPONENT_ROWS[leaf(r.path)] ?? leafName(r.path), key));
+    return [{ ...group(key, component.title, lines, members), component }];
+  });
+}
+
 function instrumentSection(rows: ParamRow[], info: TreeInfo): Section {
   const prefix = "instrument.";
   const kept = rows.filter((r) => !info.keep || info.keep(r.path));
@@ -576,6 +620,10 @@ function instrumentSection(rows: ParamRow[], info: TreeInfo): Section {
       groups.push(group(key, spec.title, titledLines(members, info, key), members));
     }
   }
+  // after the background, which a broad peak is a part of
+  const components = componentGroups(rows, kept);
+  components.forEach((g) => g.lines.forEach((l) => placed.add(l.row.path)));
+  groups.splice(groups.some((g) => g.key === `${prefix}background`) ? 1 : 0, 0, ...components);
   const extra = families(kept.filter((r) => !placed.has(r.path)), prefix, info);
   items.push(...extra.filter((it) => it.kind === "row"), ...groups,
              ...extra.filter((it) => it.kind !== "row"));

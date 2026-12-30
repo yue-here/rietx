@@ -102,6 +102,26 @@ describe("the Parameters panel tree (WP-2126)", () => {
       .toEqual(["Emission line weight 0", "Emission line weight 1", "Polarisation factor"]);
   });
 
+  it("gives each broad or extra peak a group of its own, after the background (WP-2378)", () => {
+    const at = (i: number, fields: Record<string, number>) => Object.entries(fields).map(([f, value]) =>
+      r(`instrument.extra_components.${i}.${f}`, { value, help_key: `instrument.extra_components.*.${f}` }));
+    const rows = [...ROWS, ...at(0, { center: 31.204567, area: 4, fwhm: 0.1, eta: 0.5 }),
+                  ...at(1, { position: 25, height: 300, fwhm: 5 })];
+    const groups = (keep?: (p: string) => boolean) => buildTree(rows, { ...INFO, keep })
+      .find((s) => s.key === "instrument")!.items.filter((it): it is Group => it.kind === "group");
+    const [bg, peak, hump, shape] = groups();
+    expect([bg, peak, hump, shape].map((g) => g.title)).toEqual([
+      "Background", "Extra peak at 31.205°", "Broad background peak at 25°", "Peak shape"]);
+    expect(peak.lines.map((l) => l.label)).toEqual(["2θ", "Area", "Width", "Mixing"]);
+    expect(hump.lines.map((l) => [l.label, l.row.path])).toEqual([
+      ["2θ", "instrument.extra_components.1.position"], ["Height", "instrument.extra_components.1.height"],
+      ["Width", "instrument.extra_components.1.fwhm"]]);
+    expect([peak, hump].map((g) => [g.component?.index, g.component?.kind])).toEqual([[0, "peak"], [1, "hump"]]);
+    // a filter that hides a peak's 2θ still knows which peak the row is of
+    expect(groups((p) => p === "instrument.extra_components.1.fwhm").map((g) => [g.title, g.lines.length]))
+      .toEqual([["Broad background peak at 25°", 1]]);
+  });
+
   it("keeps every row reachable: a row the filter keeps is somewhere in the tree", () => {
     const tree = buildTree(ROWS, { ...INFO, keep: (p) => p.includes("profile") });
     expect(tree.length).toBe(1);

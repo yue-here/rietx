@@ -43,7 +43,8 @@
    * rules 11 and 12), and waits while edits are pending, since a deleted atom
    * renumbers the paths a pending edit names. The filter row's ⋯ holds the
    * bulk Free and Fix. The Instrument band's ⋯ holds Source and geometry…,
-   * which opens the Instrument dialog (WP-2218, rows 133-136).
+   * which opens the Instrument dialog (WP-2218, rows 133-136), and the
+   * surface roughness and peaks the instrument can carry (WP-2378).
    *
    * The layout rule (2026-11-07): no click moves the layout unless it asks
    * to. So the editor and its popover float (`position: fixed`), a pending
@@ -55,6 +56,8 @@
            type PhaseMethod } from "../lib/method";
   import { FEATURE_LABELS, featureHints, featureRows, orientationOf, type Feature, type Hint,
            type PhaseFeatures } from "../lib/features";
+  import { instrumentCommands, instrumentHints, instrumentRows, type InstrumentFeatures,
+           type InstrumentHint, type Roughness } from "../lib/instrumentfeatures";
   import { ApiError, api } from "../api";
   import { refusalOf, type Refusal } from "../lib/refusal";
   import FileRefusal from "../panels/FileRefusal.svelte";
@@ -67,7 +70,8 @@
   import { paramKey, resolve, type HelpCorpus } from "../lib/help";
   import { drawnU, editText, expText, numParts, slotWidth, slotsFor, type NumParts,
            type Slots } from "../lib/numslot";
-  import { buildTree, MATRIX, phasesNamed, phaseTitle, triState, type AtomRow, type Group, type Line,
+  import { buildTree, componentsOf, MATRIX, phasesNamed, phaseTitle, triState, type AtomRow,
+           type Component, type Group, type Line,
            type Section } from "../lib/paramtree";
   import type { AtomNames, ParamsDraft, VariableSpec } from "../lib/recovery";
   import { asGlob, editState, matches, panelRows, selection,
@@ -142,6 +146,7 @@
   /** each phase's method and what it can be switched to (WP-2393) */
   let methods = $state<PhaseMethod[]>([]);
   let features = $state<PhaseFeatures[]>([]);
+  let instrumentFeatures = $state<InstrumentFeatures | null>(null);
   let letters = $state<any[]>([]);
   let query = $state("");
   let error = $state("");
@@ -466,7 +471,9 @@
     try {
       // the tables' faces too, since the panel takes its width as they first
       // draw and never again (WP-2378)
-      const [p, s] = await Promise.all([api.params(), api.structure(), tableFonts()]);
+      const [p, s, ins] = await Promise.all([api.params(), api.structure(),
+        // its menu alone reads this, so the table never fails with it
+        Promise.resolve().then(() => api.instrument()).catch(() => null), tableFonts()]);
       // the atom a phase with a cell and no atoms stores is none of the
       // specimen's, so it has no row here (WP-2004)
       const placeholders: string[] = s.placeholders ?? [];
@@ -486,6 +493,7 @@
       symmetry = s.symmetry ?? [];
       methods = s.methods ?? [];
       features = s.features ?? [];
+      instrumentFeatures = ins?.features ?? null;
       error = "";
       const n = s.structure?.phases?.length ?? 0;
       // the Wyckoff letters are their own route (WP-1035: a miss costs
@@ -893,6 +901,7 @@
   type Open =
     | { kind: "filter"; at: MenuAt; anchor: HTMLElement }
     | { kind: "instrument"; at: MenuAt; anchor: HTMLElement }
+    | { kind: "component"; component: Component; at: MenuAt; anchor: HTMLElement | null }
     | { kind: "phase"; phase: number; at: MenuAt; anchor: HTMLElement }
     | { kind: "method"; phase: number; at: MenuAt; anchor: HTMLElement }
     | { kind: "atom"; phase: number; atom: number; at: MenuAt; anchor: HTMLElement | null }
@@ -938,6 +947,14 @@
     const at = event.clientX || event.clientY ? { x: event.clientX, y: event.clientY }
       : below(row);
     menu = { kind: "atom", phase, atom, at, anchor: null };
+  }
+
+  /** A broad or extra peak's own menu, opened by a right-click on its row. */
+  function componentMenu(event: MouseEvent, component: Component) {
+    event.preventDefault();
+    const at = event.clientX || event.clientY ? { x: event.clientX, y: event.clientY }
+      : below(event.currentTarget as HTMLElement);
+    menu = { kind: "component", component, at, anchor: null };
   }
 
   /** The matrix's own menu, opened by a right-click on its rows, as the
@@ -993,8 +1010,10 @@
       ];
     }
     if (m.kind === "instrument") {
-      return [{ id: "instrument", label: "Source and geometry…", ...gate }];
+      return [{ id: "instrument", label: "Source and geometry…", ...gate }, "-",
+              ...instrumentRows(instrumentFeatures, wait)];
     }
+    if (m.kind === "component") return [{ id: "delete", label: "Delete", ...gate }];
     if (m.kind === "phase") {
       return [
         { id: "rename", label: "Rename…", ...gate },
@@ -1045,12 +1064,18 @@
       else if (id === "fix") void bulkVary(false);
       return;
     }
-    if (m.kind === "instrument") {
-      if (id === "instrument") instrumentOpen = true;
+    if (m.kind === "component") {
+      void switchInstrument(m.component.kind, false, { index: m.component.index })
+        .then((why) => { refusal = why; });
       return;
     }
     const r = m.anchor?.getBoundingClientRect();
     const at = r ? { x: Math.max(4, r.right - 260), y: r.bottom + 4 } : { x: m.at.x, y: m.at.y };
+    if (m.kind === "instrument") {
+      if (id === "instrument") instrumentOpen = true;
+      else chooseInstrument(id, at);
+      return;
+    }
     if (m.kind === "phase") {
       const phase = m.phase, current = structure?.phases?.[phase];
       if (id.startsWith("feature:")) {
@@ -1279,6 +1304,57 @@
     }
   }
 
+  /** A row of the Instrument menu but its first, chosen from the menu, the
+   *  command list or the filter's hint. A ticked roughness, or None, comes off,
+   *  and a peak asks where it goes. */
+  function chooseInstrument(id: string, at: { x: number; y: number }) {
+    const now = instrumentFeatures?.roughness;
+    if (!now || structuralWait) return;
+    const [what, kind] = id.split(":");
+    if (what === "roughness") {
+      if (now.reason) refusal = now.reason;
+      else if (kind === "none" || kind === now.on) {
+        if (now.on) void switchInstrument(now.on, false).then((why) => { refusal = why; });
+      } else void switchInstrument(kind as Roughness, true).then((why) => { refusal = why; });
+      return;
+    }
+    // an empty box is not a zero
+    const number = (text: string) => (text.trim() === "" ? NaN : Number(text));
+    const hump = kind === "hump";
+    ask = { at, label: hump ? "Broad background peak" : "Extra peak", submit: "Add",
+            fields: [{ id: "two_theta", label: "2θ", value: "", mono: true },
+                     ...(hump ? [{ id: "height", label: "Height", value: "", mono: true }] : [])],
+            send: (v) => switchInstrument(kind, true, { two_theta: number(v.two_theta),
+              ...(hump ? { height: number(v.height) } : {}) }) };
+  }
+
+  /** One change to the instrument, one step that ⌘Z takes back. Resolves to ""
+   *  or the refusal. */
+  async function switchInstrument(feature: string, on: boolean,
+      given: { two_theta?: number; height?: number; index?: number } = {}): Promise<string> {
+    try {
+      const answer: any = await api.instrumentFeature(feature, on, given);
+      if (answer.changed) say("call", `${answer.api_call}  # ref.edit(instrument=…)`, modelsScript(answer));
+      refusal = "";
+      await landed();
+      return "";
+    } catch (exc) {
+      return (exc as Error).message;
+    }
+  }
+
+  function followInstrumentHint(event: MouseEvent, hint: InstrumentHint) {
+    if (hint.glob !== undefined) query = hint.glob;
+    else chooseInstrument(hint.id, below(event.currentTarget as HTMLElement));
+  }
+
+  /** The Instrument menu's rows as palette rows, but the dialog's, which is
+   *  the window's own command. */
+  export const instrumentMenuRows = (): MenuEntry[] => instrumentCommands(instrumentFeatures, structuralWait);
+  export async function runInstrumentRow(id: string) {
+    chooseInstrument(id, await besideMore("instrument"));
+  }
+
   /** The filter's hint: the correction's rows once it is on, else its menu row. */
   function followHint(event: MouseEvent, hint: Hint) {
     if (hint.on) query = hint.glob;
@@ -1312,14 +1388,18 @@
     else void switchMethod(Number(phase), what as Method);
   }
 
-  /** The command list has no button to hang a form from, so it hangs from the
-   *  phase's ⋯, scrolled into view. */
   async function featureFromPalette(phase: number, what: string) {
+    chooseFeature(phase, what, await besideMore(`phases.${phase}`));
+  }
+
+  /** The command list has no button to hang a form from, so it hangs from the
+   *  section's ⋯, scrolled into view. */
+  async function besideMore(section: string): Promise<{ x: number; y: number }> {
     await tick();
-    jumpTo(`phases.${phase}`);
-    const more = scroller?.querySelector<HTMLElement>(`[data-section="phases.${phase}"] [data-more]`);
+    jumpTo(section);
+    const more = scroller?.querySelector<HTMLElement>(`[data-section="${section}"] [data-more]`);
     const r = (more ?? scroller)?.getBoundingClientRect();
-    chooseFeature(phase, what, r ? { x: r.right - 260, y: more ? r.bottom + 4 : r.top } : { x: 0, y: 0 });
+    return r ? { x: r.right - 260, y: more ? r.bottom + 4 : r.top } : { x: 0, y: 0 };
   }
 
   /** Replace from CIF…: the whole structure, in one node (today's verb). */
@@ -2575,13 +2655,23 @@
 {/snippet}
 
 {#snippet groupBlock(g: Group)}
-  <div class="head" data-group={g.key}>
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div class="head" data-group={g.key}
+    oncontextmenu={g.component ? (e) => componentMenu(e, g.component!) : undefined}>
     <button class="pick ht" aria-expanded={g.lines.length || g.fold ? isOpen(g.key) : undefined}
       onclick={() => toggleOpen(g.key)} title={isOpen(g.key) ? "Fold this group" : "Unfold this group"}>
       <span class="chev" class:down={isOpen(g.key)} aria-hidden="true">›</span>{g.title}
     </button>
     <span class="slot">{@render headBox(g.members, `the ${g.title.toLowerCase()} group`, "the whole group")}</span>
     <span class="muted hs">{g.summary ?? (g.members.length ? freeIn(g.members) : "")}</span>
+    {#if g.component}
+      {@const component = g.component}
+      <button class="ib more" aria-label="{g.title} actions" aria-haspopup="menu"
+        aria-expanded={menu?.kind === "component" && menu.component.index === component.index}
+        title="Delete this peak"
+        onclick={(e) => toggleMenu({ kind: "component", component, at: below(e.currentTarget, true),
+          anchor: e.currentTarget })}>{@render dots()}</button>
+    {/if}
   </div>
   {#if isOpen(g.key)}
     {#each g.lines as l (l.key)}{@render rowLine(l, false)}{/each}
@@ -2821,6 +2911,11 @@
           <button class="link hint" disabled={!hint.on && !!structuralWait} title={hint.on ? "Show its rows"
             : structuralWait || hint.reason || "Switch it on, as the phase's ⋯ menu does"}
             onclick={(e) => followHint(e, hint)}>{hintText(hint)}</button>
+        {/each}
+        {#each instrumentHints(query, instrumentFeatures, componentsOf(rows)) as hint (hint.glob ?? hint.id)}
+          <button class="link hint" disabled={!hint.glob && !!structuralWait} title={hint.glob ? "Show its rows"
+            : structuralWait || hint.reason || "Add it, as the instrument's ⋯ menu does"}
+            onclick={(e) => followInstrumentHint(e, hint)}>{hint.text}</button>
         {/each}</p>
     {:else}
       {#each tree as section, si (section.key)}
@@ -2863,7 +2958,8 @@
                 at: below(e.currentTarget, true), anchor: e.currentTarget })}>{@render dots()}</button>
           {:else if section.kind === "instrument"}
             <button class="ib" aria-label="Instrument actions" aria-haspopup="menu"
-              aria-expanded={menu?.kind === "instrument"} title="Source and geometry"
+              aria-expanded={menu?.kind === "instrument"} data-more
+              title="Source and geometry, surface roughness, add a peak"
               onclick={(e) => toggleMenu({ kind: "instrument", at: below(e.currentTarget, true),
                 anchor: e.currentTarget })}>{@render dots()}</button>
           {:else}
@@ -2894,7 +2990,8 @@
 {#if menu}
   <Menu at={menu.at} label={menu.kind === "filter" ? "Free or fix" : menu.kind === "phase" ? "Phase"
     : menu.kind === "method" ? "Method"
-    : menu.kind === "instrument" ? "Instrument" : "Atom"}
+    : menu.kind === "instrument" ? "Instrument"
+    : menu.kind === "component" ? menu.component.title : "Atom"}
     anchor={menu.anchor} items={menuItems} onchoose={chooseMenu} onclose={() => (menu = null)} />
 {/if}
 
@@ -3647,6 +3744,25 @@
     padding: 0;
     transform: translateY(-50%);
     opacity: 0;
+  }
+
+  /* a peak's ⋯ stands under its band's, and shows as an atom's does */
+  .head .more {
+    grid-column: 4;
+    justify-self: end;
+    height: 24px;
+    opacity: 0;
+  }
+
+  .head .more:focus-visible,
+  .head .more[aria-expanded="true"] {
+    opacity: 1;
+  }
+
+  @media (hover: hover) {
+    .head:hover .more {
+      opacity: 1;
+    }
   }
 
   .atomtab tr.sel .more,
