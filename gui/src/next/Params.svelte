@@ -2564,10 +2564,10 @@
   {@const row = l.row}
   <div class="row" class:top class:held={!row.refinable && !row.vary} data-row={row.path}>
     <span class="label">
-      <Help for={paramKey(row.help_key)}>{l.label}</Help>
+      <Help for={paramKey((l.as ?? row).help_key)}>{l.label}</Help>
     </span>
     <span class="slot">{@render box(row, "r")}</span>
-    <span class="vc">{@render value(row, l.column, sci)}<span class="unit muted">{unitOf(row) || l.note || ""}</span></span>
+    <span class="vc">{@render value(row, l.column, sci)}<span class="unit muted">{unitOf(l.as ?? row) || l.note || ""}</span></span>
     {#if row.path.startsWith("vars.") && readers.get(row.path)?.length}
       <span class="why">used by {readers.get(row.path)!.length}</span>
     {/if}

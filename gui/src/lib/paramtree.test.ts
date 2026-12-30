@@ -234,7 +234,9 @@ describe("phaseTitle (WP-2378, the second review)", () => {
     const g = strainOf(rows);
     expect(g.lines.map((l) => [l.label, l.row!.path.split(".").pop()])).toEqual([
       ["S₄₀₀", "0"], ["S₂₀₂", "1"], ["S₀₀₄", "2"]]);
-    expect(g.fold!.text).toBe("S₃₁₀ = S₁₃₀ = 2S₄₀₀, S₂₂₀ = 3S₄₀₀, S₂₀₂ = S₁₁₂ = S₀₂₂, S₄₀₀ = S₀₄₀, S₃₀₁ = S₂₁₁ = 0");
+    // drawn as the coefficient, so its unit and help are the coefficient's
+    expect(g.lines[0].as!.path).toBe("phases.0.microstrain.s400");
+    expect(g.fold!.text).toBe("S₂₀₂ = S₁₁₂ = S₀₂₂, S₄₀₀ = S₀₄₀, S₃₁₀ = S₁₃₀ = 2S₄₀₀, S₂₂₀ = 3S₄₀₀, S₃₀₁ = S₂₁₁ = 0");
     // every row stays reachable: drawn, or named by the row that carries it
     expect(g.lines.length + g.fold!.lines.length).toBe(rows.length - 1 - 3);
     // a filter that names one coefficient shows it

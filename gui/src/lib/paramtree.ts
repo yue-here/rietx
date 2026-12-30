@@ -71,6 +71,9 @@ export interface Line {
   /** what the row shows is `factor` times its parameter, as a free U^ij
    *  element is (`AdpCell`); 1 where absent */
   factor?: number;
+  /** the parameter this row stands for, whose unit and help it takes: a strain
+   *  direction is drawn as the coefficient that names it */
+  as?: ParamRow;
 }
 
 export interface Fold {
@@ -230,7 +233,7 @@ function strainGroup(key: string, all: readonly ParamRow[], kept: readonly Param
   const lines = kept.filter((r) => r.path.includes(".dof.")).map((r): Line => {
     const o = own.get(r.path);
     return { ...line(r, o ? strainName(o.row.path) : leafName(r.path), key),
-             ...(o && o.factor !== 1 ? { factor: o.factor } : {}) };
+             ...(o ? { as: o.row } : {}), ...(o && o.factor !== 1 ? { factor: o.factor } : {}) };
   });
   // a coefficient that names a direction is that direction's row, and stands
   // for it where a filter kept the coefficient alone
@@ -253,9 +256,11 @@ function strainGroup(key: string, all: readonly ParamRow[], kept: readonly Param
     const to = relation(r);
     equal.set(to, [...(equal.get(to) ?? []), strainName(r.path)]);
   }
-  // a row's own equals read from it, as the cell's `a = b` does; zeros last
+  // a row's own equals first and read from it, as the cell's `a = b` does;
+  // zeros last
   const heads = new Set(lines.map((l) => l.label));
-  const text = [...equal].sort(([a], [b]) => Number(a === "0") - Number(b === "0"))
+  const place = (to: string) => (heads.has(to) ? 0 : to === "0" ? 2 : 1);
+  const text = [...equal].sort(([a], [b]) => place(a) - place(b))
     .map(([to, names]) => (heads.has(to) ? [to, ...names] : [...names, to]).join(" = "));
   const g = group(key, "Stephens strain", lines, [...kept]);
   if (hidden.length) {
