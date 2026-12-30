@@ -1592,7 +1592,10 @@ ROWS: tuple[Row, ...] = (
         responds=("do not quote these values, whether a width, a cell or a scale: the data fix "
                   "only a combination of them; hold one known independently and refit"),
         evidence=("arithmetic: names the parameters sharing a direction the covariance build "
-                  "dropped under PINV_RCOND (tier 1), unless they are one pair a FLAT_DIRECTION already "
+                  "dropped under PINV_RCOND (tier 1), or one that changes no peak width by the "
+                  "formula Gamma_G^2 = U tan^2 + V tan + W + size/cos^2 + strain tan^2 "
+                  "(refine.width_flat_basis: the null space of the width totals, at the "
+                  "rounding of its own SVD, n*eps; #2715), unless they are one pair a FLAT_DIRECTION already "
                   "names, alone or within a group, whose esds the solve left absent (WP-2219; "
                   "least_squares._guarded_covariance, staged.outcome_discarded_directions); "
                   "a parameter that is not estimable has no standard error (Searle 1971 p. 169; "

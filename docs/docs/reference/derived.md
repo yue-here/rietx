@@ -313,7 +313,7 @@ Each reads the four sample-broadening coefficients as the two quantities behind 
 | `MicrostructureTerm.lower`, `MicrostructureTerm.upper` | a one-sided 95 % bound, a size's `lower` or a strain's `upper` | set where the data cannot tell the width from zero, and printed in place of the value and esd; `None` where the width is measured or has no esd. [A width the data cannot tell from zero](#a-width-the-data-cannot-tell-from-zero) says when |
 | `MicrostructureTerm.path` | the parameter it came from | such as `phases.0.lor_size`, so the row joins `RefinementResult.parameters` and any diagnostic's `where` |
 | `PhaseMicrostructure.wavelength`, `PhaseMicrostructure.scherrer_k` | the two constants the size reading used | the wavelength of the source's heaviest line (Kα1 of a doublet), and the Scherrer K, so a size can be rescaled to another convention |
-| `PhaseMicrostructure.size_agreement`, `PhaseMicrostructure.strain_agreement` | the Gaussian reading divided by the Lorentzian one | 1 means the two independent columns describe one specimen; `None` when either reading is absent or reads as a bound |
+| `PhaseMicrostructure.size_agreement`, `PhaseMicrostructure.strain_agreement` | the Gaussian reading divided by the Lorentzian one | 1 means the two independent columns describe one specimen; `None` when either reading is absent, reads as a bound, or was refined and has no esd |
 
 `FitReport.microstructure` is the same list on the report, so a reader working from `Refinement.report()` need not go back to the result.
 

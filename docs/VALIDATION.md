@@ -590,7 +590,7 @@ Bond lengths and angles with esds.
 
 Esds: Berar-Lelann inflation, intervals at a bound, scale-B separation.
 
-**Verified by:** `test_the_neutron_widths_leave_one_esd_at_every_start`
+**Verified by:** `test_the_gaussian_widths_that_trade_with_w_have_no_esd`, `test_the_neutron_widths_leave_one_esd_at_every_start`
 
 **State:** not yet validated.
 
@@ -1125,6 +1125,18 @@ Quantitative phase analysis against weighed truth, at tolerances referenced to w
 **Referenced to:** the weighed composition is truth; the tolerance is the published participant spread (Madsen 2001 Fig. 2), 6.0 wt % for majors and 2.0 for traces below 5 wt %.  Never sigma(W): those esds are 0.1-0.7 wt %, several times below the measured errors
 
 **Measured:** worst 5.10 wt % (1f zincite), traces <= 1.3, RMS 2.30; closure exact to 1e-6.  1.9.0 read 4.92, 1.1 and 2.19; WP-2002's closing stage (#1085) took them to 5.08 and 2.26 and its width twin hold (#1113) to 5.10 and 2.30
+
+#### `test_the_gaussian_widths_that_trade_with_w_have_no_esd`
+
+`identity` · dataset `qarr`
+
+**Claims:** W and the six Gaussian specimen widths print no esd where all seven are refined, and the Lorentzian sizes beside them keep theirs (#2715)
+
+**Referenced to:** 1/cos^2 = 1 + tan^2, so W - d, every gauss_size + d and every gauss_strain - d leave Gamma_G^2 the same at every angle, and a parameter that is not estimable has no standard error (Searle 1971, p. 169).  Arithmetic of the width formula: no width is compared with a measurement
+
+**Measured:** exact, all seven absent on all eight mixtures; before, one shared esd of 634 (1a), 106, 77, 0.034, 0.052, 0.034, 0.073 and 1360 deg^2 (1h), Windows x64
+
+**Diagnostics:** `COVARIANCE_DIRECTION_DISCARDED`
 
 #### `test_sample1_ponkcs_calibrated_on_1e_measures_every_mixture`
 

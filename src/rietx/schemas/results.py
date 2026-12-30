@@ -2212,7 +2212,7 @@ class PhaseMicrostructure(Base):
     scherrer_k: float
     terms: list[MicrostructureTerm] = Field(default_factory=list)
     #: Gaussian-implied size ÷ Lorentzian-implied size, when both are readable
-    #: (neither at zero nor read as a one-sided bound).
+    #: (neither at zero, nor read as a one-sided bound, nor refined with no esd).
     #: 1 means the two independent columns describe one specimen; far from 1
     #: means they do not, and neither is quotable alone
     size_agreement: float | None = None
