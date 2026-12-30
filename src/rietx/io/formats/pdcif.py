@@ -194,8 +194,9 @@ def read_pdcif(path: str | Path, *, block: str | None = None,
     that one: each run of zero-weight points becomes an ``excluded_regions``
     entry, its σ is the Poisson value √max(y, 1) as a placeholder the fit never
     reads, and ``PATTERN_ZERO_WEIGHT_EXCLUDED`` (info) counts them.  Every other
-    point keeps σ = 1/√w.  Before, one zero dropped the whole column to the
-    Poisson fallback and said nothing.
+    point keeps σ = 1/√w.  The zero excludes its point too where σ comes from an
+    su, or from the counts because another weight is missing
+    (:func:`_zero_weights`).
 
     A run of ``.`` weights at an end of the scan, on points whose calculated
     intensity is ``.`` as well, is a range the authors left out of their fit:
@@ -258,6 +259,8 @@ def read_pdcif(path: str | Path, *, block: str | None = None,
                                   float(tt[-1]), diagnostics=diagnostics)
     sigma = None
     esd_like = False
+    wt = _first_loop(chosen, ("_pd_proc_ls_weight",))
+    zero = _zero_weights(wt, len(y))
     su = _first_loop(chosen, tuple(y_tag + s for s in _PDCIF_SU_SUFFIXES))
     stated = _parenthesised_su(chosen, (y_tag,))
     if su is not None and len(su) == len(y):
@@ -265,7 +268,6 @@ def read_pdcif(path: str | Path, *, block: str | None = None,
     elif stated is not None and len(stated) == len(y):
         sigma = stated
     else:
-        wt = _first_loop(chosen, ("_pd_proc_ls_weight",))
         if wt is not None and len(wt) == len(y):
             if np.all(wt >= 0) and np.any(wt > 0):
                 # σ = ∞ marks a zero weight through ``ascending``, which may
@@ -289,7 +291,7 @@ def read_pdcif(path: str | Path, *, block: str | None = None,
                 diagnostics.append(Diagnostic(
                     level="info", code="PATTERN_WEIGHT_UNUSABLE",
                     message=(f"{p.name}: _pd_proc_ls_weight holds {found} "
-                             f"in {wt.size} points, so the column is not read. "
+                             f"in {wt.size} points, so σ is not read from it. "
                              f"The Poisson σ = √max(y, 1) is used instead."),
                     value=float(n_neg + n_null), where=["_pd_proc_ls_weight"]))
 
@@ -334,7 +336,7 @@ def read_pdcif(path: str | Path, *, block: str | None = None,
                                 diagnostics=diagnostics)
 
     ends, calc_tag = _left_out_ends(chosen, len(y))
-    left_out = tt[ends]
+    left_out, unused = tt[ends], tt[zero]
     # σ = +∞ is the zero-weight marker above, so the finite-row check keeps it
     tt, y, sigma = ascending(tt, y, sigma, path=p, fmt=PDCIF,
                              keep_infinite_sigma=True, diagnostics=diagnostics)
@@ -353,6 +355,22 @@ def read_pdcif(path: str | Path, *, block: str | None = None,
                          f"refinement'. They became {len(excluded)} excluded "
                          f"region(s); every other point keeps σ = 1/√w."),
                 value=float((~used).sum()), where=["_pd_proc_ls_weight"]))
+    elif (skipped := np.isin(tt, unused)).any():
+        # σ came from an su or from the counts, and the zeros still say which
+        # points the authors did not use
+        used = ~skipped
+        excluded = excluded_runs(tt, skipped)
+        n_zero = int(skipped.sum())
+        if diagnostics is not None:
+            diagnostics.append(Diagnostic(
+                level="info", code="PATTERN_ZERO_WEIGHT_EXCLUDED",
+                message=(f"{p.name}: {n_zero} of {tt.size} points "
+                         f"({100 * n_zero / tt.size:.2g} %), at 2θ {_spans(tt, skipped)}, "
+                         f"carry _pd_proc_ls_weight = 0, which the pdCIF "
+                         f"dictionary defines as 'a data point not used for "
+                         f"refinement'. They became {len(excluded)} excluded "
+                         f"region(s). {_HOW_TO_FIT_THEM}"),
+                value=float(n_zero), where=["_pd_proc_ls_weight"]))
     ends = np.isin(tt, left_out)
     if ends.any():
         used = used & ~ends
@@ -386,6 +404,36 @@ def read_pdcif(path: str | Path, *, block: str | None = None,
     return data
 
 
+#: what a note on excluded points tells the caller who wants them fitted
+_HOW_TO_FIT_THEM = ("To fit them, set the pattern's excluded_regions to [], or in a "
+                    "project call project.set_excluded_regions([]).")
+
+
+def _zero_weights(wt: np.ndarray | None, n: int) -> np.ndarray:
+    """The points whose ``_pd_proc_ls_weight`` is 0, the dictionary's mark of a
+    point not used for refinement, whatever gave σ.
+
+    A null beside them does not unsay it: GSAS writes ``0.0`` below its fitted
+    range and inside an excluded region, and ``.`` above the range, in one
+    column.  107 of 404 deposits hold both, every zero on a point with no
+    calculated intensity (WP-2006, counted 2026-12-30).  A column with a
+    negative value, or with no positive one, holds no weights and marks nothing.
+    """
+    if wt is None or len(wt) != n or not np.any(wt > 0) or np.any(wt < 0):
+        return np.zeros(n, dtype=bool)
+    return wt == 0
+
+
+def _spans(tt: np.ndarray, mask: np.ndarray) -> str:
+    """The 2θ runs of ``mask`` in words, the first four of them."""
+    at = np.flatnonzero(mask)
+    runs = np.split(at, np.flatnonzero(np.diff(at) > 1) + 1)
+    said = [f"{tt[i[0]]:.6g}-{tt[i[-1]]:.6g}°" for i in runs[:4]]
+    if len(runs) > 4:
+        said.append(f"{len(runs) - 4} more")
+    return " and ".join(said) if len(said) < 3 else ", ".join(said[:-1]) + f" and {said[-1]}"
+
+
 def _left_out_ends(block, n: int) -> tuple[np.ndarray, str | None]:
     """The points the file marks as outside its authors' fit, and the
     calculated column that says so with the weight.
@@ -415,17 +463,13 @@ def _left_out_note(p: Path, tt: np.ndarray, ends: np.ndarray, n_regions: int,
     """``PATTERN_ZERO_WEIGHT_EXCLUDED`` for :func:`_left_out_ends`, with the
     authors' own words on it (``_pd_proc_info_excluded_regions``) if any."""
     n = int(ends.sum())
-    at = np.flatnonzero(ends)
-    spans = " and ".join(f"{tt[i[0]]:.6g}-{tt[i[-1]]:.6g}°"
-                         for i in np.split(at, np.flatnonzero(np.diff(at) > 1) + 1))
     quote = " ".join((authors or "").split())
     return Diagnostic(
         level="info", code="PATTERN_ZERO_WEIGHT_EXCLUDED",
         message=(f"{p.name}: {n} of {tt.size} points ({100 * n / tt.size:.2g} %), at 2θ "
-                 f"{spans}, have neither a weight nor a calculated intensity, so the "
+                 f"{_spans(tt, ends)}, have neither a weight nor a calculated intensity, so the "
                  f"file's authors left them out of their fit. They became {n_regions} "
-                 f"excluded region(s). To fit them, set the pattern's excluded_regions "
-                 f"to [], or in a project call project.set_excluded_regions([])."
+                 f"excluded region(s). {_HOW_TO_FIT_THEM}"
                  + (f" The file's _pd_proc_info_excluded_regions reads: {quote!r}."
                     if quote else "")),
         value=float(n), where=["_pd_proc_ls_weight", calc_tag])

@@ -5236,6 +5236,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "The reader fell back to the Poisson σ = √max(y, 1), as it does for a file "
             "with no weights, and did not repair the column: it drops the whole column, "
             "not only the bad entries, even where most weights are positive. "
+            "Where the bad entries of a pdCIF column are all missing ones, its zeros still "
+            "exclude their points, which `PATTERN_ZERO_WEIGHT_EXCLUDED` counts. "
             "A pdCIF message counts the negative and the missing entries separately and the "
             "code's value is their sum; a `.gpx` message counts the negative ones only "
             "and the value is that count. The value is 0 when the column holds no "
@@ -5267,7 +5269,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         title="Points of no weight became excluded regions",
         description=(
             "The pdCIF dictionary defines a `_pd_proc_ls_weight` of zero as a data point "
-            "not used for refinement. A run of `.` weights at an end of the scan, on points "
+            "not used for refinement, whichever item gives σ. A run of `.` weights at an end of the scan, on points "
             "whose calculated intensity is `.` too, is a range the file's authors left out "
             "of their fit, as GSAS writes it. The message gives its share of the scan and how to fit "
             "those points. A GSAS-II `.gpx` histogram's zero weight "
