@@ -186,6 +186,12 @@ class Harmonic(_InheritsDeclaredDefaults):
     from a few per cent is evidence the model is absorbing something else
     through it — an unmodelled impurity, a bad background — rather than a
     measurement of the beam.
+
+    Attributes
+    ----------
+    order
+        The n of λ/n, 2 or more. 2 is the half-wavelength a monochromator often
+        passes.
     """
 
     #: n in λ/n.  ``ge=2`` because n = 1 *is* the fundamental (declaring it
@@ -1092,6 +1098,11 @@ class RoughnessSuortti(_InheritsDeclaredDefaults):
     ``a`` defaults to 0.5 — strictly interior — rather than to the seemingly
     natural 1.0, because at b = 0 the gradient ∂R/∂b = (1 − a)·(1 − 1/sinθ)
     vanishes identically when a = 1: the parameter could never lift off.
+
+    Attributes
+    ----------
+    kind
+        Marks Suortti's form of the correction in a stored file.
     """
 
     kind: Literal["suortti"] = "suortti"
@@ -1139,6 +1150,11 @@ class RoughnessPitschke(_InheritsDeclaredDefaults):
 
     ``τ`` defaults to 0.05 — mid-range and strictly interior — for the same
     lift-off reason as :class:`RoughnessSuortti`'s ``a``.
+
+    Attributes
+    ----------
+    kind
+        Marks Pitschke's form of the correction in a stored file.
     """
 
     kind: Literal["pitschke"] = "pitschke"
@@ -2383,6 +2399,14 @@ class HumpComponent(_InheritsDeclaredDefaults):
     All three are left to the plan by default: a declared peak is inert until a
     stage frees it, and ``height = 0`` means a declared-but-never-freed peak is
     bit-identical to no peak at all.
+
+    Attributes
+    ----------
+    kind
+        Marks a broad hump in a stored file.
+    label
+        Your own note on what the hump is, such as ``"cryostat tail"``. Nothing
+        reads it.
     """
 
     #: apparent position of the hump in °2θ, or in µs on a time-of-flight
@@ -2402,9 +2426,8 @@ class HumpComponent(_InheritsDeclaredDefaults):
     #: Discriminator.  Its one legal value names this member of
     #: :data:`ExtraComponent`; the union dispatches on it, never on shape.
     kind: Literal["hump"] = "hump"
-    #: free-text tag, e.g. ``"cryostat tail"``.  Not a parameter and not part of
-    #: any dot-path — the paths index the list, so a relabelled peak keeps its
-    #: refined values.
+    #: Not part of any dot-path: the paths index the list, so a relabelled hump
+    #: keeps its refined values.
     label: str | None = None
 
     #: Fields a caller must give although each keeps a factory, which declares
@@ -2552,6 +2575,19 @@ class PeakComponent(_InheritsDeclaredDefaults):
     stops short of the prefix.  Nothing ever *adds* a component, which is the
     safety property that matters: a sharp peak with a free area improves any
     Rwp, so one exists only because the caller declared it.
+
+    Attributes
+    ----------
+    all_lines
+        Whether each emission line of the source draws its own copy of the peak, as
+        for something that diffracts. Set it to ``False`` for a fluorescence line or
+        a detector artefact.
+    kind
+        Marks a declared sharp peak in a stored file.
+    label
+        Your own name for the peak, such as ``"steel holder 110"``. The error raised
+        for a peak outside the fitted range uses it. ``None`` names the peak by its
+        place in the list there.
     """
 
     #: apparent °2θ centre of the **primary** emission line.  Required, and
@@ -2567,17 +2603,12 @@ class PeakComponent(_InheritsDeclaredDefaults):
                                           unit="deg"))
     eta: Parameter = Field(
         default_factory=lambda: Parameter(value=0.5, min=0.0, max=1.0))
-    #: Place an image of this peak at every emission line, weighted by the
-    #: line's weight × its Lorentz-polarisation ratio.  ``False`` for something
-    #: that does not diffract (fluorescence, a detector artefact).
     all_lines: bool = True
     #: Discriminator.  Its one legal value names this member of
     #: :data:`ExtraComponent`; the union dispatches on it, never on shape.
     kind: Literal["peak"] = "peak"
-    #: free-text tag, e.g. ``"steel holder 110"``.  Rendered in diagnostics so a
-    #: finding can name the peak a human declared.  Not a parameter and not part
-    #: of any dot-path — the paths index the list, so a relabelled peak keeps its
-    #: refined values.
+    #: Not part of any dot-path: the paths index the list, so a relabelled peak
+    #: keeps its refined values.
     label: str | None = None
 
     @model_validator(mode="after")

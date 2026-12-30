@@ -1,6 +1,6 @@
 # WP-1335 — the report costs more than the fit
 
-Milestone: unscheduled · Status: 🔄 2026-12-28 — a Le Bail partition takes 4 to 42 % less time; a report still costs more than its fit on a large cell, where the largest part of a stage report is now one matrix factorisation; three items are left in Tasks
+Milestone: unscheduled · Status: 🔄 2026-12-30 — a stage report on a large cell takes about half the time or less, its matrix now factored as a band; two items are left in Tasks, one of them the maintainer's
 Track: A long run is not one fit
 Depends on: —
 Priority: P3 2026-12-24 — was P2: the report of several minutes and the 4 GB design are gone, and what is left is cost alone, near a minute at 2 100 reflections
@@ -255,10 +255,9 @@ solve. `tests/test_report_cost.py` holds the three solve sizes and the blocked s
 - [ ] The misfit twin's windows (Inherited, WP-2347).
 - [x] A cheaper product for the Le Bail gap's Hessian, chosen on density (Inherited, WP-2004).
       **Done 2026-12-28** (second entry). No switch on density: one product is faster on every pattern timed.
-- [ ] Factor the partition's Hessian as a banded matrix. The factorisation is now the largest part of
-      a stage report on a large cell, 114 of 183 s at 6 493 reflections. Ordered by 2θ the matrix is
-      zero away from its diagonal. On matrices saved from fits, a banded Cholesky took 1/9 to 1/50 of
-      the dense one's time from 500 reflections up (2026-12-28, second entry).
+- [x] Factor the partition's Hessian as a banded matrix (2026-12-28, second entry). **Done 2026-12-30**
+      (that entry): the reflections of every phase stand in one order of angle, and past a fifth of
+      the rows the full factor is taken as before.
 - [x] `build_report` passes a `check` to the Le Bail gap, so a stop request is read while a stage
       report is built (Inherited, WP-2004). **Done 2026-12-28** (that entry).
 - [x] A large normal matrix no longer costs 60 times more on many BLAS threads than on one
@@ -288,6 +287,100 @@ with Rwp bit-identical; a `summary()` + `report()` pair builds one report.
   platform, never as a figure.
 
 ## Handover log
+
+### 2026-12-30 — a stage report on a large cell takes about half the time (ghostshift runner)
+
+On a simulated pattern of 6 493 reflections, a short fit with stage reports took 136-143 s and
+takes 41-55 s on one thread. On this PC's default of 24 threads it took 207-235 s and takes 103 s. A Le Bail fit of 886
+reflections takes a sixth to a quarter less. Below about 300 reflections nothing changes that a person would
+notice. No refined value moves by more than 1.1e-5 of its esd.
+
+*The premise holds on main* (4240f87aa). The factorisation was 91 of 143 s on one thread and 182 of 235 s
+on 24. On one thread it is now 2 of 41 s.
+
+*Done.* In `model.forward._newton_partition`, the step's matrix is now solved by a banded Cholesky factor
+(`scipy.linalg.solveh_banded`), as the texture screen already does.
+- The reflections of every phase stand in one order of angle. Two that share no point have a zero between
+  them, so the matrix is zero away from its diagonal.
+- `_partition_reach` reads how far from the diagonal an entry can lie, from the points where each curve
+  starts and ends. In that order the bound is exact, and in any other it is never short.
+- `_partition_step` takes the band where it reaches at most a fifth of the rows (`_PARTITION_BAND`), and
+  the full factor otherwise.
+
+*Where the matrix has no band.* The full factor is taken, as before.
+- *Several phases.* Listed phase by phase, their matrix has no band. In order of angle it has one: on two
+  simulated phases of 2 294 reflections together, 86 of 87 steps were banded.
+- *Wide tails.* A stage report's windows cover much of the pattern. On NAC, CPD 1a and fluorapatite (111
+  to 329 reflections) the matrix reaches 79 to 100 % of its rows, so those reports take the full factor.
+  A made pattern with one wide phase over a sharp one is the test's case.
+
+*Measured* (Windows 11, Ryzen 3900X, `[dev]`, Python 3.12, no suite running). Main's partition and the
+branch's in turn in one process, wall seconds, the range of the runs:
+
+| call | reflections | runs | one thread | 24 threads |
+|---|---|---|---|---|
+| NAC, fit with stage reports | 140 | 5 | 3.7-4.8 to 3.7-4.7 | 4.0-5.3 to 4.0-4.2 |
+| NAC, Le Bail fit | 129 | 5 | 1.1-1.2 to 1.2-1.3 | 0.96-0.98 to 0.95-0.99 |
+| fluorapatite, fit with stage reports | 329 | 5 | 4.0-4.7 to 4.0-4.7 | 3.6-3.9 to 3.6-3.8 |
+| fluorapatite, Le Bail fit | 329 | 5 | 8.2-9.4 to 8.0-9.7 | 7.8-8.6 to 7.8-8.8 |
+| CPD 1a, report | 111 | 5 | 3.7-4.3 to 3.5-4.6 | 3.6-3.9 to 4.0-4.1 |
+| Nb₁₈W₁₆O₉₃ to 90°, Le Bail fit | 886 | 3 | 8.6-9.2 to 7.1-7.6 | 12-15 to 9.3-10 |
+| two simulated phases, fit with stage reports | 2 294 | 3 | 15-26 to 7.5-11 | 24-36 to 10-12 |
+| simulated P 2₁2₁2₁, fit with stage reports | 3 034 | 3 | 24-37 to 11-13 | 27-53 to 14-23 |
+| the same, larger | 6 493 | 1 | 136 to 55 | 207 to 103 |
+
+- *What it costs a small pattern.* Putting the curves in order takes 3 to 15 ms a partition on NAC, CPD 1a
+  and fluorapatite, timed on a loaded machine. CPD 1a's 0.2 s at 24 threads is more than that explains, and
+  the partition alone was 11 ms slower there.
+- *On 24 threads the gain is smaller.* On saved matrices whose band reaches 70 rows or more, the banded
+  solve took 1/3 to 1.3 of the full one's time there, and 1/24 to 1/5 on one thread. OpenBLAS threads its
+  small blocks too. The thread limit is still the maintainer's call (Tasks).
+
+*Numbers at fixed parameters.* Every partition of eleven calls was solved by main's code and by the branch's
+from the same inputs. The cycle counts are the same in all of them. The curves agree to 6e-9 of the highest
+point. An extracted intensity moves by at most 2.9e-4 of the esd it would have with every other held. That
+is on NAC, which takes the full factor both times, so it comes from the new order. Where the band is taken
+the most is 2.9e-5.
+
+*Numbers after a whole Le Bail fit*, main, branch and main again, on one BLAS thread:
+
+| pattern | largest move of a refined value, in its esd |
+|---|---|
+| NAC | 0 |
+| fluorapatite | 1.1e-8 |
+| Nb₁₈W₁₆O₉₃ to 90° | 1.1e-5, the zero shift |
+| the same to 120° | 8.5e-6 |
+| two simulated phases | 3.1e-9 |
+
+On 24 threads the largest was 3.3e-8 on fluorapatite and 5.0e-6 on Nb₁₈W₁₆O₉₃ to 90°.
+Main repeated itself exactly, and every stage took the same iterations. On fluorapatite one stage's
+`termination` reads `exhausted_fp64` where it read `no_descent`: both say the solver ran out of rounding. A
+Rietveld fit solves the partition for its report alone, and its refined values are identical.
+
+*Settled by Claude*, under DESIGN-RULES Rule 5 *Arithmetic accuracy*: the value 0.2. Up to it the band was
+slower by 4 ms at most on made matrices of 60 to 3 000 rows. At 0.25 it took twice the full factor's time on 24
+threads. One thread alone would allow 0.5. No golden moved, so none was re-pinned.
+
+*Tests.* The banded and the full step reach the same intensities to 1e-9 on one phase, two phases and a
+doublet, and a pattern with no band takes the full factor. The reach is held against the matrix itself on
+100 random sets of windows.
+
+*PR*: #2739, a draft until release 1.15.0 (#2727) lands. *Review.* `/code-review high --fix` found nothing to change. *Reader output*: unchanged.
+
+*Generality* (the judge's verdict, summarised). `_PARTITION_BAND` holds as an invariant. It asked for "beyond
+rounding" in the row, for the routing case to be named as such, and for the threads' part in the choice. All
+three are in. It would change its mind if a banded and a full solve of one fit differed by a noticeable share
+of an esd.
+
+*Gates* (Windows 11, Python 3.12, `[dev]`, no jax or torch), on the final code:
+- The fast selection: 28 876 passed, 658 skipped, 30 xfailed, and 1 failed. The failure asked for this
+  dated entry (`tests/test_chosen_values.py`), and passes with it. The added tests took 0.1 s.
+- The slow rows of 19 files that partition, report, index or run a series: 144 passed, 12 xfailed, and
+  11 skipped in `test_cross_backend.py`, 8 of them for want of jax or torch.
+- The full selection was not run. The branch's slow suite on GitHub is the shift lead's to start.
+
+Next: the misfit twin's windows, the last open task that is not the maintainer's. In the 41 s stage report
+above, the product that builds the same matrix is now the largest single part, at 11 s.
 
 ### 2026-12-28 (second) — a Le Bail partition takes 4 to 42 % less time (ghostshift runner)
 
