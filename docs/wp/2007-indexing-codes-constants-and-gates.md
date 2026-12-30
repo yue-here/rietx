@@ -40,6 +40,25 @@ ranking over one population and is the regression gate, not a family.
 
 ### Inherited
 
+- **2026-12-30, from the issue triage (#2714, a bug in two points): a partner test the clock skipped still refutes the cell.**
+  Reproduced at `4240f87aa2` (Windows, `[dev]`) with the issue's script. The same F cell, 5.4312 Å, found by all three engines, grades
+  `low` in 20 s and `medium` in 900 s. In 20 s no partner was looked for, and the caveat reads `geometric_ambiguity`.
+  1. *The grade* is ruled already (answer 1 of 2026-12-23, § Rulings), and Mike has built it on
+     `feat/index-caps-1059`. Run there, the 20 s search grades `medium` under `ambiguity_unchecked`. It has no pull request
+     yet. Nothing is built here.
+  2. *Whether a search keeps time back for this test* is open, and Mike's. Today the test gets what the engines leave, which can be nothing.
+     Keeping some back makes the test run and takes that time from the search, inside the 120 s his
+     ruling 8 of 2026-12-27 keeps. Leaving it costs only a caveat, once point 1 lands.
+- **2026-12-30, from the issue triage (#2713, a silent wrong answer): a centred cell never gets a geometrical
+  partner. For Mike.** Reproduced at `4240f87aa2` (Windows, `[dev]`) with the issue's script. `derivative_cells` (`indexing/ambiguity.py`) reads the
+  listed axes as a primitive cell, so for an A, B, C, I, F or R lattice it builds partners of another lattice. The
+  search then reports "none found" where a partner exists. #2526, fixed in PR #2667, is the same symptom on a
+  primitive cell by another cause.
+  *The decision, Mike's.* Partners have to be built from the primitive cell. What does `AmbiguityPartner.transformation` then refer to?
+  1. The primitive cell, and the field says so. Entries stay integers. A reader needs that cell to use the matrix.
+  2. The listed axes. The matrix applies to what the user sees, and its entries can be fractions.
+  3. Nothing changes, and every centred cell keeps reading "none found". At the least the text would then have to say
+     that centred cells are not tested.
 - **2026-12-28, from WP-2025: `index_pattern`'s `two_theta_limits` does not reach the peak picking.** With
   `peaks=None` the call picks from `data` and `instrument` over the whole pattern, and the range bounds only the
   Pawley fits that check the candidates. A limit set to leave out bad data therefore still indexes the peaks
@@ -351,6 +370,8 @@ groups of the 2026-12-26 list, the choices made while building, and the question
 - [ ] Two C lattices on the same axes stay two rows (§ Inherited, 2026-12-25). The call is Mike's.
 - [x] Mike's yes of 2026-12-27 in the audit table, with grounds. *2026-12-27:* 83 rows dated, 65 still open; `DEDUP_VOLUME_RTOL` and `BASE_POOL_MIN` went back to him.
 - [ ] Mike's rulings 3 to 7 and 10 of 2026-12-27, not built.
+- [ ] Partners of a centred cell (#2713, § Inherited), once Mike says what the matrix refers to.
+- [ ] Whether a search keeps time back for the partner test (#2714, point 2). Mike's.
 - [ ] A search whose *retry* the clock cut still reads as complete (`search_svd`'s trimmed second pass). Whether it should
       is Mike's, with #2465 and #2525.
 - [ ] `tests/test_acceptance_indexing.py` green and the benchmark run once alone on the

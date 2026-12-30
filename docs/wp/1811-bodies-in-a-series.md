@@ -41,6 +41,13 @@ from issue #1558 under the 2026-11-17 ruling, sized M.
 
 ### Inherited
 
+- **2026-12-30, from the issue triage (#2725, a silent wrong number): four places still follow a rigid body by its place in the
+  list.** `cherry_pick`, `merge`, `diff` and the GUI's stage ticks. Reproduced at `4240f87aa2` (Windows, `[dev]`) with the issue's script:
+  with two bodies listed in the other order on one branch, a cherry-pick takes Rwp from 0.0546 to 0.1917, and a merge
+  swaps the two bodies' values. Atoms are followed by label since WP-2140. Phases are followed by name in PR
+  #2685 (WP-2429, open). Bodies are what is left. *Direction:* match a body by its name and refuse where the name
+  does not settle it, as those two do. No decision is needed. It wants a pull request of its own after #2685 and draft PR #2486,
+  which edit the same lines; Mike asked whether that is the order, and the batch of this triage says yes.
 - **2026-12-13, from the issue triage (issue #1390, item 1): the carry leaves no
   held increment, so the 2026-12-06 entry below does not occur.** *Checked
   against the tree at `d5b132919`, and run.* `_displace_body_rotations` does
@@ -184,6 +191,8 @@ from issue #1558 under the 2026-11-17 ruling, sized M.
   increment into R₀ before the stage, so the esd matches a fresh solve to
   1e-14; `### Inherited` has the run. A one-direction body in acceptance (a)
   pins it.)*
+- [ ] `cherry_pick`, `merge`, `diff` and the GUI's stage ticks follow a body by name (#2725, § Inherited), after #2685
+      and #2486.
 - [x] `help.py`: what the record means, and that `rotation.k` is a step.
 - [x] Tests (the acceptance below) + obs/calc/diff PNGs to `tests/output/`
   (`tests/test_bodies_in_a_series.py`).
