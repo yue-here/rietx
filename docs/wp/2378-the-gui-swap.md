@@ -150,11 +150,17 @@ No flag, threshold or automatic action. The inventory walk is a test.
   carries none, so `Peaks.svelte` skips the other fit. A compared step's payload has `y_background`:
   keep it on `Overlay` and `Drawn`, draw `netCurve` of the two, and widen `shapeRange`. An agent's
   running fit sends no background, so it needs a field on the server. No other WP owns it.
-- **The instrument menu is still to build (2026-12-30).** Yue has seen it drawn, and approved only
-  the phase menu by name. The instrument band's `⋯` gains `Surface roughness ▸` (`Suortti`,
-  `Pitschke`), `Add a broad background peak…` and `Add an extra peak…`. A hump or an extra peak is
-  deleted from its own row. The phase menu is the pattern: `gui/phase_features.py`,
-  `POST /api/structure/feature` and `gui/src/lib/features.ts`.
+- **The instrument menu is free to build (2026-12-30).** Yue saw it drawn and asked for another
+  session to pick it up. It is a pull request of its own. The instrument band's `⋯` gains three rows:
+  - `Surface roughness ▸` with `Suortti`, `Pitschke` and `None`. It adds the two numbers of that
+    model, and is grey, with the reason, unless the data are X-ray and Bragg-Brentano.
+  - `Add a broad background peak…`, which asks for 2θ and height.
+  - `Add an extra peak…`, which asks for 2θ.
+
+  A tick shows the model that is on. New rows arrive unticked, and ⌘Z undoes each click. A broad or
+  extra peak is deleted from its own row. The phase menu (#2742) is the pattern:
+  `gui/phase_features.py`, `POST /api/structure/feature` and `gui/src/lib/features.ts`. Send Yue a
+  picture where the build differs from this.
 - **`Anisotropic ADPs` has two faults the phase menu's route avoids (2026-12-30).** Turned on while
   the atom's Biso is ticked, it is refused with a pydantic message. Turned off and on again after a
   fit that freed the tensor, its rows come back ticked. `GuiSession.structure_feature` shows both
