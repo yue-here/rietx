@@ -125,6 +125,19 @@ MAGNDATA magCIF entries serve the round-trip and span tests with no pattern.
 
 ### Inherited
 
+- **2026-12-30, from the issue triage (#2712, a wrong verdict): `solve_magnetic` can say "solved" when the
+  best-ranked propagation vector was never fitted. For Mike.** Reproduced at `4240f87aa2` (Windows, `[dev]`) with the issue's script, on a
+  simulated `I 4/m m m` cell with one Mn at 4 μ_B. The vectors are ranked by the leftover peaks each one matches.
+  Where no magnetic class of the first can be stated as a model, the solve moves to the next and gives its verdict as
+  if the first had lost. With (0 0 1) planted, one cell reads "solved" at (½ ½ 0) with a GoF of 8.12, and the other
+  reads "nothing to solve". The (0 0 1) model reaches 0.99 on both. Only a sentence in `caveats` and an `n_refined` of 0
+  in `k_trials` say so.
+  *The decision, Mike's.* What does the verdict say when a better-ranked vector was passed over?
+  1. Abstain, and name the vector that was not fitted. In his simulations one right answer of eleven becomes an
+     abstention. None of the 117 verdicts in the repository's tests changes. (His counts, not re-run.)
+  2. Keep the verdict and the caveat. A user who reads only the verdict takes the wrong vector.
+  3. Wait for the route of #1690, which would state these classes. It removes these cases and leaves the rule for
+     any other class that cannot be stated.
 - **2026-12-24, from PR #2638's tests: on a joint fit, a mixed position's stationary-angle finding
   contradicts its own report row. For Mike.** `MOMENT_ANGLE_STATIONARY` can say "The data do not
   support the moment of phases.0.atoms.0.moment.dof0 (MOMENT_UNSUPPORTED), so its angles give no
@@ -1202,6 +1215,7 @@ MAGNDATA magCIF entries serve the round-trip and span tests with no pattern.
       (2026-12-24 entry).
 - [x] #2457, the words: both of the k step's reasons name an untested k = 0. Whether k = 0
       joins the tested k's stays open on the issue, on Mike's measurement.
+- [ ] What the verdict says when a better-ranked propagation vector was passed over (#2712, § Inherited). Mike's.
 - [ ] Manual Part 2: the projection operator, the return-vector phase, the
       powder-equivalence criterion, each with a *Source* line; Part 1 chapter
       under the magnetic one.

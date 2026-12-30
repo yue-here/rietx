@@ -1,9 +1,9 @@
 # WP-2230 — An estimable combination keeps its esd
 
-Milestone: unscheduled · Status: 🔄 2026-11-23 — PR #1736 merged on 2026-11-21 and every task done; waits on Mike's ruling on the moment-pair fold, the one call on his path that Claude settled
+Milestone: unscheduled · Status: 🔄 2026-12-30 — PR #1736 merged on 2026-11-21; two tasks added by the 2026-12-30 issue triage (#2710, #2715); Mike's ruling on the moment-pair fold, the one call on his path that Claude settled, is still owed
 Track: What fires, and what stays silent
 Depends on: 2219 (the no-esd rule this refines, PR #1718); 2062 soft (cross-phase overlap groups)
-Priority: P3 2026-11-21 — unblocked, WP-2219 merged (PR #1718); an esd the data do determine is withheld, and nothing wrong is printed; quoting the source parameters' combination by hand is the workaround
+Priority: P2 2026-12-30 — was P3: W and the Gaussian widths print an esd that is rounding noise, and the CIF carries it (#2715); `FLAT_DIRECTION` fires beside it
 
 ## Goal
 
@@ -66,7 +66,43 @@ measured into the docstring.
 
 ### Inherited
 
-(none yet)
+- **2026-12-30, from the issue triage (#2715, a wrong number in a file a user publishes): W and the Gaussian size and strain widths print a
+  huge esd where they should print none.** Where all three are free, one exact direction trades them: raise W and every strain
+  coefficient, lower every size coefficient by the same amount, and no width changes (1/cos²θ − tan²θ = 1). WP-2219 ruled that such a
+  parameter has no esd. Reproduced at `4240f87aa2` (Windows, `[dev]`) with the issue's script on the round-robin mixtures:
+
+  | specimen | esd of W, deg² | with ten times the difference step |
+  |---|---|---|
+  | cpd-1a | 634 (the CIF says `W=0(630)`) | none |
+  | cpd-1b, 1c, 1h | 106, 77, 1360 | 1120, 405, 1370 |
+  | cpd-1d to 1g | 0.034 to 0.073 | the same |
+
+  *Cause.* Rounding decides whether that direction falls under the pseudo-inverse's cutoff. `FLAT_DIRECTION` fires on all eight. With W
+  held, the size and strain esds are finite and do not depend on the step.
+  *The small esds are not measurements either.* On cpd-1d to 1g one phase's total width sits on its floor over about 300 channels.
+  The floor acts on the total, which the direction leaves alone. Moved 1e-5 deg² along it, all of 1d to 1g keep their patterns to
+  4e-16 of the height, two of them with channels still on the floor.
+  **Settled by Claude under WP-2219's rule and the 2026-11-22 delegation on what a reader receives (checked blind, agreed, a clear
+  call):** take the direction from the parameter table and remove it before the inversion, so none of the three prints an esd on any of the
+  eight. Combinations the data do determine keep theirs, by this WP's rule. *Alternatives weighed:* keep the small
+  esds on 1d to 1g; raise `PINV_RCOND` or the difference step; hold W; leave it to `FLAT_DIRECTION`.
+  *For the build.* `_width_twin_flats` (`refine.py`) computes the null space and returns only the columns that may be held, with an early
+  exit. A Stephens block beside `lor_strain`'s twin is held by rule and is not exactly flat, so leave it out. Mike's branch
+  `owed/profile-c8-20261229` records the same cause and does not fix it.
+- **2026-12-30, from the issue triage (#2710, a bug): a joint fit's report withholds two esds the data
+  determine.** This is the declined item (3) of the 2026-11-21 entry below, now with a reporter. Reproduced at
+  `4240f87aa2` (Windows, `[dev]`) with the issue's script, one simulated magnetic phase whose moments trade against each other:
+
+  | reading | single fit | joint fit |
+  |---|---|---|
+  | the pair's quadrature sum | 2.502 ± 0.009 μ_B | none |
+  | the moment of a shared position | 2.5005 ± 0.0062 μ_B | 2.4989 μ_B, no esd |
+
+  *Cause.* `JointRefinement.report` calls `build_report` with no covariance. *Direction.* Hand each pattern's report its
+  slice of the joint covariance, with the discarded directions beside it, as a single fit does. No decision is needed:
+  it is this WP's rule applied to the joint path. Mike's branch `owed/moments-c2-20261229` (#1692, no pull
+  request yet) makes the joint row read `supported`, and still gives no sum and no esd (run). Magnetic output is Mike's and
+  the direction is his own, so the batch of this triage invites his pull request.
 
 ## Non-goals
 
@@ -90,6 +126,10 @@ measured into the docstring.
 - [x] Tests, and the reader-output diff (`python -m tests.reader_output`) for the maintainer.
 - [x] Skill: the `COVARIANCE_DIRECTION_DISCARDED` reference row says which derived numbers keep
       their esd, or "none" and why.
+- [ ] A joint fit's `report()` hands each pattern its slice of the joint covariance and the discarded directions
+      (#2710, § Inherited). The two readings in the issue's table agree with a single fit's.
+- [ ] W and the Gaussian size and strain widths print no esd where all three trade exactly (#2715, § Inherited), on all
+      eight round-robin mixtures and at a tenth and ten times the difference step.
 
 ## Acceptance
 
