@@ -159,6 +159,14 @@ the 2026-11-29 entry has the counts now.*
 
 ### Inherited
 
+- **2026-12-30, from the issue triage (#2718, a silent wrong number; Mike has the fix): a series that cools through a magnetic
+  transition never gets its moment back.** Reproduced at `4240f87aa2` (Windows, `[dev]`) with the issue's script. Eight patterns above the
+  transition leave the moment at 1.7e-13 μ_B. The next pattern starts there, where the calculated intensity does not
+  change with the moment to first order. It stays at zero and reports `converged` at a GoF of 47.59. This is the Goal's case, with a
+  moment in the place of a phase's scale. Mike's branch `fix/series-lost-moment` (`8219047223`, three files) starts such a
+  pattern from the declared moment. Run on it, the script ends at 4.5 μ_B and a GoF of 0.98. It touches magnetic fits
+  only and adds no number. No decision is needed, and the batch of this triage asks for the pull request. The
+  probe rung in § Tasks is for a phase and is not replaced by it.
 - **2026-11-06, from the issue triage (issue #1439): a proposal to fix the
   free set at the first frame, which would end re-entry by design.** The
   reporter saw the absent-phase hold switch a minor phase's cell on and off
