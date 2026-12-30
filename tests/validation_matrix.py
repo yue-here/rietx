@@ -2470,7 +2470,8 @@ CLAIMS: tuple[Claim, ...] = (
         measured="a -217 ppm, c -185 ppm; ALL 27 usable lines indexed; M20 910; "
                  "both engines.  predicted_but_absent = 4 (the 6_3 screw and "
                  "c-glide of P 6_3 m c, invisible to the lattice hexagonal P), "
-                 "so graded low and best_or_none() is None",
+                 "which no longer costs a grade; medium since #1059 (low before) on "
+                 "fom_panel_disagrees alone, so best_or_none() is None",
         features=("indexing",),
     ),
     Claim(
@@ -2489,7 +2490,8 @@ CLAIMS: tuple[Claim, ...] = (
                  "lines; the P twin indexes 45 too and loses on "
                  "predicted_seen_fraction 0.53 against 0.27.  "
                  "predicted_but_absent = 7 (4_1 screw and glides on top of the "
-                 "centring); low, best_or_none() None.  1.9.0 read 45 of 56, "
+                 "centring); medium since #1059 (low before), best_or_none() None.  "
+                 "1.9.0 read 45 of 56, "
                  "the P twin 44, and 6 absent: the peak picker's changes "
                  "before #1050 took one line from the usable list, and "
                  "WP-2002's width twin hold moved the Le Bail check",
@@ -2523,8 +2525,8 @@ CLAIMS: tuple[Claim, ...] = (
                  "superlattice of the I cell, and 1 of its 187 added lines no "
                  "extinction could remove sits on an observed line at "
                  "p0 = 0.030 (p = 1.0), so P now sits below I with "
-                 "supercell_refuted.  No aggregate of the panel was needed.  Still low / best_or_none() "
-                 "None on engines_disagree.  This row has now turned over "
+                 "supercell_refuted.  No aggregate of the panel was needed.  I is medium "
+                 "since #1059 (low before) and P low; best_or_none() None.  This row has now turned over "
                  "TWICE -- 'cannot be indexed' died in WP-1040, 'only svd can' "
                  "in WP-1041, where trial_error turned out to have reached the "
                  "cell all along and discarded it: its dedup key was scale-"
@@ -2590,7 +2592,8 @@ CLAIMS: tuple[Claim, ...] = (
                   "lines.  What refuses them is M20 an order below anything "
                   "publishable (de Wolff's own guidance is M20 > 10; the "
                   "bethanechol synchrotron set reaches 197 in this same file)",
-        measured="12 candidates, all low, M20 3.1-4.7, none validated, "
+        measured="12 candidates, none high: 10 medium and 2 low since #1059 (all low "
+                 "before), M20 of the first three 4.6-4.8, none validated, "
                  "best_or_none() None; systems_searched reported and "
                  "search_complete False on two of the four, so the null is not "
                  "dressed up as an exhausted domain",

@@ -2982,9 +2982,9 @@ ROWS: tuple[Row, ...] = (
                  "not want. Ruled by Mike on #1059, 2026-12-27: the warning stays.")),
     Row("INDEX_BUDGET_EXHAUSTED", "code", tier=1, ambiguity=1,
         evidence=("a statement about the run: fires exactly when the run's own clock, and not "
-                  "a caller's cancel, stopped it, and names each engine, system and candidate "
-                  "left, the candidates left without an ambiguity check counted (#1059, answer "
-                  "1); the budgets are constants with their own rows")),
+                  "a caller's cancel, stopped it, names each engine and system left, and counts "
+                  "the candidates left without a fit and the leading ones left without an "
+                  "ambiguity check (#1059, answer 1); the budgets are constants with their own rows")),
     Row("INDEX_CANDIDATES_TRUNCATED", "code", tier=1, ambiguity=1,
         evidence=("a statement about the run: fires exactly when the merge held more distinct "
                   "lattices than the list, which it counts, or a unit returned a full pool, "
@@ -3016,9 +3016,9 @@ ROWS: tuple[Row, ...] = (
                   "picks none. The grade is the caveats', each with its own row")),
     Row("INDEX_NOT_VALIDATED", "code", tier=1, ambiguity=1,
         evidence=("a statement about the run: fires exactly when result.validated is False: "
-                  "no pattern or no instrument, validate=False, or a list refused before the "
-                  "search, or fits that all raised, which measured nothing (#1059, answer 2) "
-                  "and get a message of their own. A run cut short before its first fit reads "
+                  "no pattern or no instrument, validate=False, a list refused before the "
+                  "search, or every fit that ran raised, which measured nothing (#1059, "
+                  "answer 2) and gets a message of its own. A run cut short before its first fit reads "
                   "validated and is INDEX_BUDGET_EXHAUSTED's to report. Until WP-2007 the text said no pattern "
                   "was supplied, whichever it was")),
     Row("INDEX_PREDICTED_BUT_ABSENT", "code", tier=3, ambiguity=2,
@@ -17572,8 +17572,8 @@ ROWS: tuple[Row, ...] = (
                   "cannot compare, and the range that would separate them; picks none")),
     Row("INDEX_NOT_VALIDATED.suggestion", "suggestion", tier=1, ambiguity=1, value=2,
         evidence=("arithmetic: names the two arguments whose absence skipped the validation "
-                  "fit, or, where every fit raised, the input they share and the field that "
-                  "holds each error")),
+                  "fit, or, where every fit that ran raised, an input they share and the "
+                  "field that holds each error")),
     Row("INDEX_PREDICTED_BUT_ABSENT.suggestion", "suggestion", tier=1, ambiguity=2, value=1,
         evidence=("arithmetic: a cell that predicts every reflection of another has all of "
                   "its fit's freedom, so its converged Rwp is no worse and cannot separate "

@@ -1838,7 +1838,7 @@ The only externally *graded* feature in the package. Bergmann et al. (2004) publ
 
 **Referenced to:** Kihara & Donnay (1985) for ZnO wurtzite.  A LITERATURE cell for the mineral, never a certificate for this specimen -- brucite in the same series sits +1750 ppm from its own literature cell, 30x the goniometer-radius floor, which is why these rows assert lattice type and centring at a lab d-scale level and not a ppm number
 
-**Measured:** a -217 ppm, c -185 ppm; ALL 27 usable lines indexed; M20 910; both engines.  predicted_but_absent = 4 (the 6_3 screw and c-glide of P 6_3 m c, invisible to the lattice hexagonal P), so graded low and best_or_none() is None
+**Measured:** a -217 ppm, c -185 ppm; ALL 27 usable lines indexed; M20 910; both engines.  predicted_but_absent = 4 (the 6_3 screw and c-glide of P 6_3 m c, invisible to the lattice hexagonal P), which no longer costs a grade; medium since #1059 (low before) on fom_panel_disagrees alone, so best_or_none() is None
 
 #### `test_a_centred_tetragonal_lattice_is_recovered_with_its_centring`
 
@@ -1848,7 +1848,7 @@ The only externally *graded* feature in the package. Bergmann et al. (2004) publ
 
 **Referenced to:** Hazen & Finger (1979) for ZrSiO4.  Two centrings of one metric are deliberately NOT merged (engines.dedup_groups) because they predict different numbers of lines; the panel chooses.  The primitive twin indexes exactly as many OBSERVED lines, so forward coverage cannot separate them -- only coverage scored in the other direction can
 
-**Measured:** tetragonal I ranked first, a +140 ppm and c +2011 ppm, 45 of 55 lines; the P twin indexes 45 too and loses on predicted_seen_fraction 0.53 against 0.27.  predicted_but_absent = 7 (4_1 screw and glides on top of the centring); low, best_or_none() None.  1.9.0 read 45 of 56, the P twin 44, and 6 absent: the peak picker's changes before #1050 took one line from the usable list, and WP-2002's width twin hold moved the Le Bail check
+**Measured:** tetragonal I ranked first, a +140 ppm and c +2011 ppm, 45 of 55 lines; the P twin indexes 45 too and loses on predicted_seen_fraction 0.53 against 0.27.  predicted_but_absent = 7 (4_1 screw and glides on top of the centring); medium since #1059 (low before), best_or_none() None.  1.9.0 read 45 of 56, the P twin 44, and 6 absent: the peak picker's changes before #1050 took one line from the usable list, and WP-2002's width twin hold moved the Le Bail check
 
 #### `test_short_wavelength_data_is_indexed_by_the_engines_that_enumerate_nothing`
 
@@ -1858,7 +1858,7 @@ The only externally *graded* feature in the package. Bergmann et al. (2004) publ
 
 **Referenced to:** lambda = 0.4139 A to 57.4 deg gives d_min = 0.43 A, at which a 10.25 A cubic cell exceeds engines.reflection_ceiling_ok -- the crash guard in front of every generate_reflections call -- so the dichotomy rejects its first box.  search_svd sizes its prediction set from the CURRENT trial metric under Coelho's N_c/N_o gate, and search_trial_error solves the metric from a few base lines; neither meets that resolution
 
-**Measured:** zero boxes explored by the dichotomy, premise unchanged; svd AND trial_error both return a = 10.2512 A, +21 ppm (+19 on 1.9.0) from the certified 10.2510, in both the P and the I description of identical axes.  Le Bail chooses: I predicts 0 of 837 absent at Rwp 0.155, P predicts 80 of 1668 at Rwp 0.193.  The panel does NOT -- borda leads with P 4-3 on margins of 0.5 % and 0.01 % against m_rev separating them 961x (1425.5 vs 1.48; 693x on 1.9.0) and m_sym 1926x (399x); pinned until 2026-09-27, when the supercell check inverted it (WP-1449): the P description is an index-2 superlattice of the I cell, and 1 of its 187 added lines no extinction could remove sits on an observed line at p0 = 0.030 (p = 1.0), so P now sits below I with supercell_refuted.  No aggregate of the panel was needed.  Still low / best_or_none() None on engines_disagree.  This row has now turned over TWICE -- 'cannot be indexed' died in WP-1040, 'only svd can' in WP-1041, where trial_error turned out to have reached the cell all along and discarded it: its dedup key was scale-invariant (every cubic candidate hashing to one entry) and carried no centring across the centring loop, so P claimed the metric and I was dropped unscored.  Three recorded no-goes have died on this one dataset.  A recorded no-go inherits the defects of the run that produced it
+**Measured:** zero boxes explored by the dichotomy, premise unchanged; svd AND trial_error both return a = 10.2512 A, +21 ppm (+19 on 1.9.0) from the certified 10.2510, in both the P and the I description of identical axes.  Le Bail chooses: I predicts 0 of 837 absent at Rwp 0.155, P predicts 80 of 1668 at Rwp 0.193.  The panel does NOT -- borda leads with P 4-3 on margins of 0.5 % and 0.01 % against m_rev separating them 961x (1425.5 vs 1.48; 693x on 1.9.0) and m_sym 1926x (399x); pinned until 2026-09-27, when the supercell check inverted it (WP-1449): the P description is an index-2 superlattice of the I cell, and 1 of its 187 added lines no extinction could remove sits on an observed line at p0 = 0.030 (p = 1.0), so P now sits below I with supercell_refuted.  No aggregate of the panel was needed.  I is medium since #1059 (low before) and P low; best_or_none() None.  This row has now turned over TWICE -- 'cannot be indexed' died in WP-1040, 'only svd can' in WP-1041, where trial_error turned out to have reached the cell all along and discarded it: its dedup key was scale-invariant (every cubic candidate hashing to one entry) and carried no centring across the centring loop, so P claimed the metric and I was dropped unscored.  Three recorded no-goes have died on this one dataset.  A recorded no-go inherits the defects of the run that produced it
 
 **Diagnostics:** `INDEX_SEARCH_INCOMPLETE`
 
@@ -1890,7 +1890,7 @@ The only externally *graded* feature in the package. Bergmann et al. (2004) publ
 
 **Referenced to:** Every other real-data row has a known answer and measures whether it is found; this measures the opposite half, which no benchmark can.  The trap it guards is that forward coverage READS like a solution -- the leaders index 73 of 74 lines.  What refuses them is M20 an order below anything publishable (de Wolff's own guidance is M20 > 10; the bethanechol synchrotron set reaches 197 in this same file)
 
-**Measured:** 12 candidates, all low, M20 3.1-4.7, none validated, best_or_none() None; systems_searched reported and search_complete False on two of the four, so the null is not dressed up as an exhausted domain
+**Measured:** 12 candidates, none high: 10 medium and 2 low since #1059 (all low before), M20 of the first three 4.6-4.8, none validated, best_or_none() None; systems_searched reported and search_complete False on two of the four, so the null is not dressed up as an exhausted domain
 
 **Diagnostics:** `INDEX_SEARCH_INCOMPLETE`
 
