@@ -22,28 +22,28 @@ from typing import NamedTuple
 
 import numpy as np
 
-from .. import _atom_paths
+from .. import _atom_paths, _symcode
 from .._atom_paths import SEGMENT
 from ..schemas.common import Diagnostic
 from ..schemas.params import TieSpec
 from ..schemas.structure import (
     _RESTRAINT_KIND,
     LABEL_ALLOWED_CHARACTERS,
-    AngleRestraint,
-    PlanarityRestraint,
     Structure,
-    TorsionRestraint,
     ValueRestraint,
     is_scaffold_phase,
     label_segment_fault,
     restraint_atoms,
+    restraint_images,
     restraint_on,
 )
 from .adp import U_NAMES, tensor_from_voigt, voigt_from_tensor
 from .symmetry import (
     TWIN_COORD_TOL,
     TwinMerge,
+    _group_arrays,
     expand_positions,
+    group_key,
     resolve_group,
     site_orbit,
     site_stabilizer_indices,
@@ -1352,30 +1352,14 @@ def constraints_followed_message(followed: Sequence[str]) -> str:
             f"change, which renamed or renumbered it: {'; '.join(followed)}.")
 
 
-def _restraint_images(r) -> list[tuple[str, int]]:
-    """``(atom label, op_index)`` for each symmetry image restraint ``r`` names explicitly."""
-    if isinstance(r, AngleRestraint):
-        pairs = [(r.atom_i, r.op_index_i), (r.atom_k, r.op_index_k)]
-    elif isinstance(r, (PlanarityRestraint, TorsionRestraint)):
-        pairs = list(zip(r.atoms, r.op_indices or [], strict=False))
-    elif isinstance(r, ValueRestraint):
-        pairs = []
-    else:   # bond, tether, anti-bump: the image is atom_j's
-        pairs = [(r.atom_j, r.op_index)]
-    return [(label, op) for label, op in pairs if op is not None]
-
-
 def restraint_images_moved(old: Structure, new: Structure) -> list[str]:
-    """Each carried restraint whose ``op_index`` an edit re-pointed, named (WP-2140).
+    """Each carried restraint whose symmetry code an edit re-pointed, named (WP-2140).
 
-    An ``op_index`` picks an operation from its atom's orbit split
-    (:func:`~rietx.crystallography.symmetry.site_orbit`): every operation on a
-    general position, one per coset of the stabiliser on a special one.  An
-    edit that moves the atom onto or off a special position, or changes the
-    phase's group, changes that list, and the same number can then name
-    another operation, and so another image, or none.  Only that case is
-    reported: a number naming the same operation in both lists names the
-    same image.  A restraint is checked where the old phase held one of the
+    A code counts in the group's own list of operations, so it names one image
+    wherever its atom moves (WP-2435).  An edit that changes the phase's group
+    or its operation list changes what the code counts, and it can then name
+    another operation, or none.  Only that case is reported.
+    A restraint is checked where the old phase held one of the
     same kind naming the same atoms by label with the same images, a renamed
     atom under its new label (:func:`_renamed`), wherever
     in the list (a dropped restraint moves the later ones up), so one written
@@ -1389,69 +1373,49 @@ def restraint_images_moved(old: Structure, new: Structure) -> list[str]:
     def signature(r, now: Mapping[str, str] = MappingProxyType({})):
         return (type(r).__name__,
                 tuple(now.get(label, label) for _, label in restraint_atoms(r)),
-                tuple((now.get(label, label), op) for label, op in _restraint_images(r)))
+                tuple((field, entry, code) for field, entry, _, code in restraint_images(r)))
+
+    def operation(code: str, rot, tran):
+        """The operation ``code`` names, or ``None`` where the list has no such one."""
+        try:
+            at = _symcode.read(code, len(rot))
+        except ValueError:
+            return None
+        return None if at is None else (rot[at[0]], tran[at[0]])
 
     for io, pn in _phase_pairs(so, sn):
         po, pnew = old.phases[io], new.phases[pn]
-        now = _renamed(po, pnew)
-        carried = {signature(r, now) for r in po.restraints}
-        before = {now.get(a.label, a.label): a for a in po.atoms}
-        after = {a.label: a for a in pnew.atoms}
-        same_group = (po.space_group == pnew.space_group
-                      and po.symmetry_operations == pnew.symmetry_operations)
-        groups: dict[str, object] = {}
-        splits: dict[tuple[str, str], tuple[np.ndarray, np.ndarray] | None] = {}
-
-        def split(phase, key: str, label: str):
-            """The atom's orbit split, once per atom; ``None`` where the group
-            or the site cannot be resolved, which the table build refuses."""
-            if (key, label) not in splits:
-                atom = (before if key == "old" else after)[label]
-                try:
-                    if key not in groups:
-                        groups[key] = resolve_group(phase.space_group,
-                                                    phase.symmetry_operations)
-                    orbit = site_orbit(groups[key], np.array(
-                        [atom.x.value, atom.y.value, atom.z.value]))
-                    splits[key, label] = (orbit.rot, orbit.tran)
-                except (ValueError, RuntimeError):
-                    splits[key, label] = None
-            return splits[key, label]
-
-        for k, r in enumerate(pnew.restraints):
-            sig = signature(r)
-            if not sig[2] or sig not in carried:
-                continue
-            for label, op in sig[2]:
-                if label not in before or label not in after:
+        if (po.space_group == pnew.space_group
+                and po.symmetry_operations == pnew.symmetry_operations):
+            continue
+        carried = {signature(r, _renamed(po, pnew)) for r in po.restraints}
+        rows = [(k, r) for k, r in enumerate(pnew.restraints)
+                if restraint_images(r) and signature(r) in carried]
+        if not rows:
+            continue
+        try:
+            (_, ro, to), (_, rn, tn) = (_group_arrays(group_key(resolve_group(
+                p.space_group, p.symmetry_operations))) for p in (po, pnew))
+        except (ValueError, RuntimeError):
+            continue          # the table build refuses a group it cannot resolve
+        for k, r in rows:
+            for _, _, label, code in restraint_images(r):
+                was, now = operation(code, ro, to), operation(code, rn, tn)
+                if was is None or (now is not None and np.array_equal(was[0], now[0])
+                                   and np.allclose(was[1], now[1])):
                     continue
-                a, b = before[label], after[label]
-                if same_group and (a.x.value, a.y.value, a.z.value) == (
-                        b.x.value, b.y.value, b.z.value):
-                    continue          # nothing the split is read from moved
-                old_split, new_split = split(po, "old", label), split(pnew, "new", label)
-                if old_split is None or new_split is None:
-                    continue
-                (ro, to), (rn, tn) = old_split, new_split
-                if op >= len(ro):
-                    continue          # it named no operation before; compile refuses it
-                if (op < len(rn) and np.array_equal(ro[op], rn[op])
-                        and np.allclose(to[op], tn[op])):
-                    continue          # the number names the operation it named
                 kind = _RESTRAINT_KIND.get(type(r).__name__, type(r).__name__)
                 out.append(
-                    f"phase {pnew.name!r}, {kind} restraint {k} names image "
-                    f"op_index={op} of atom {label!r}, whose orbit split the edit "
-                    f"changed from {len(ro)} to {len(rn)} operation(s), so that "
-                    f"number now names another operation, or none")
+                    f"phase {pnew.name!r}, {kind} restraint {k} names image {code!r} of "
+                    f"atom {label!r}, and the edit changed the space group's operations, "
+                    f"so that code now names another operation, or none")
     return out
 
 
 def restraint_images_moved_message(moved: Sequence[str]) -> str:
     """The refusal for :func:`restraint_images_moved`, naming each restraint."""
-    return (f"{'; '.join(moved)}. The atom moved onto or off a special position, "
-            f"or the group changed. Set that op_index to None, for the nearest "
-            f"image, or pick it again against the new orbit, and edit again")
+    return (f"{'; '.join(moved)}. Set that code to None, for the nearest image, or pick "
+            f"it again in the new group, and edit again")
 
 
 def coordinate_snapshot(structure: Structure,

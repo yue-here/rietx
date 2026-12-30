@@ -23,7 +23,8 @@ recomputed per-θ.  The geometry is expressed twice:
 Periodic boundary conditions: the neighbour atom is taken at a symmetry image
 ``R·x + t + n``.  ``(R, t, n)`` are **frozen per stage** (the exact analogue of
 the frozen hkl list / orbit-op subsets); either named explicitly on the
-restraint (``op_index``/``translation``) or resolved to the minimum image at
+restraint by a CIF symmetry code, counted in the space group's own operations
+(``symmetry_j="2_655"``, WP-2435), or resolved to the minimum image at
 the stage's compile-time coordinates.  Positions still move smoothly inside a
 stage — only the discrete image choice is fixed — so the residual stays smooth
 for the FD/autodiff Jacobians.
@@ -37,7 +38,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from .. import _atom_paths
+from .. import _atom_paths, _symcode
 from ..backend import get_backend
 from ..crystallography.lattice import direct_metric_tensor
 from ..optimize import lapack
@@ -369,6 +370,7 @@ def resolve_phase_restraints(phase, ip: int, sites, cell,
     if findings is None:
         findings = []
     g = _metric_g(cell)
+    place = _placer(phase, sites, g)
     out: list = []
     eye, zero = np.eye(3), np.zeros(3)
     # an in-place change to the lists re-ran no validator
@@ -380,8 +382,7 @@ def resolve_phase_restraints(phase, ip: int, sites, cell,
         if isinstance(r, (BondRestraint, TetherRestraint, AntiBumpRestraint)):
             i, j = at
             x_i, x_j = _atom_xyz(phase, i), _atom_xyz(phase, j)
-            rot, tr, n = _resolve_image(sites, j, x_i, x_j,
-                                        r.op_index, r.translation, g)
+            rot, tr, n = place(j, x_i, x_j, r.symmetry_j)
             if isinstance(r, TetherRestraint):
                 target, side = r.max_distance, "max"
             elif isinstance(r, AntiBumpRestraint):
@@ -396,10 +397,8 @@ def resolve_phase_restraints(phase, ip: int, sites, cell,
         elif isinstance(r, AngleRestraint):
             i, j, m = at
             x_i, x_j, x_k = (_atom_xyz(phase, a) for a in at)
-            ri, ti, ni = _resolve_image(sites, i, x_j, x_i,
-                                        r.op_index_i, r.translation_i, g)
-            rk, tk, nk = _resolve_image(sites, m, x_j, x_k,
-                                        r.op_index_k, r.translation_k, g)
+            ri, ti, ni = place(i, x_j, x_i, r.symmetry_i)
+            rk, tk, nk = place(m, x_j, x_k, r.symmetry_k)
             findings.extend(_fixed_body_findings(
                 phase, k, "angle", at,
                 [(ri, ti + ni), (eye, zero), (rk, tk + nk)]))
@@ -409,7 +408,7 @@ def resolve_phase_restraints(phase, ip: int, sites, cell,
         elif isinstance(r, (PlanarityRestraint, TorsionRestraint)):
             plane = isinstance(r, PlanarityRestraint)
             item = (_resolve_plane if plane else _resolve_torsion)(
-                phase, ip, sites, cell, g, r, at)
+                phase, ip, place, cell, r, at)
             findings.extend(_fixed_body_findings(
                 phase, k, "planarity" if plane else "torsion", item.atoms,
                 [(rot, t + n) for rot, t, n in zip(item.R, item.t, item.n,
@@ -515,7 +514,7 @@ def _one_molecule(phase, atoms: list, images: list) -> bool:
     return True
 
 
-def _resolve_plane(phase, ip, sites, cell, g, r, at) -> _Plane:
+def _resolve_plane(phase, ip, place, cell, r, at) -> _Plane:
     """Freeze each entry's image and the normal's sign; refuse a line.
 
     The first entry sits where it is stored unless an image is named; every
@@ -524,17 +523,16 @@ def _resolve_plane(phase, ip, sites, cell, g, r, at) -> _Plane:
     one molecule where a symmetry copy of a neighbour sits closer to the
     first atom than the far side of the ring does.
     """
-    ops = r.op_indices or [None] * len(r.atoms)
-    trs = r.translations or [(0, 0, 0)] * len(r.atoms)
+    codes = r.symmetries or [None] * len(r.atoms)
     eye, zero = np.eye(3), np.zeros(3)
     placed: list[np.ndarray] = []
     Rs, ts, ns = [], [], []
-    for m, (j, op, tr) in enumerate(zip(at, ops, trs, strict=True)):
-        if m == 0 and op is None:
-            rot, t, n = eye, zero, np.asarray(tr, dtype=np.float64)
+    for m, (j, code) in enumerate(zip(at, codes, strict=True)):
+        if m == 0 and code is None:
+            rot, t, n = eye, zero, zero
         else:
-            rot, t, n = _resolve_image(sites, j, np.mean(placed, axis=0),
-                                       _atom_xyz(phase, j), op, tr, g)
+            rot, t, n = place(j, np.mean(placed, axis=0) if placed else None,
+                              _atom_xyz(phase, j), code)
         Rs.append(rot)
         ts.append(t)
         ns.append(n)
@@ -556,24 +554,22 @@ def _resolve_plane(phase, ip, sites, cell, g, r, at) -> _Plane:
                   vec[:, 0].copy())
 
 
-def _resolve_torsion(phase, ip, sites, cell, g, r, at) -> _Torsion:
+def _resolve_torsion(phase, ip, place, cell, r, at) -> _Torsion:
     """Freeze each entry's image along the chain; refuse a straight bond angle.
 
     The first entry sits where it is stored unless an image is named; every
     other entry left ``None`` takes the image of its atom nearest the entry
     before it, so A–B–C–D follows the chain's own bonds.
     """
-    ops = r.op_indices or [None] * 4
-    trs = r.translations or [(0, 0, 0)] * 4
+    codes = r.symmetries or [None] * 4
     eye, zero = np.eye(3), np.zeros(3)
     Rs, ts, ns = [], [], []
     prev = None
-    for m, (j, op, tr) in enumerate(zip(at, ops, trs, strict=True)):
-        if m == 0 and op is None:
-            rot, t, n = eye, zero, np.asarray(tr, dtype=np.float64)
+    for m, (j, code) in enumerate(zip(at, codes, strict=True)):
+        if m == 0 and code is None:
+            rot, t, n = eye, zero, zero
         else:
-            rot, t, n = _resolve_image(sites, j, prev, _atom_xyz(phase, j),
-                                       op, tr, g)
+            rot, t, n = place(j, prev, _atom_xyz(phase, j), code)
         Rs.append(rot)
         ts.append(t)
         ns.append(n)
@@ -606,11 +602,63 @@ def _atom_xyz(phase, j: int) -> np.ndarray:
     return np.array([a.x.value, a.y.value, a.z.value], dtype=np.float64)
 
 
-def _resolve_image(sites, j, reference, base_xyz, op_index, translation, g):
-    """Freeze (R, t, n) for the image of atom ``j`` relative to ``reference``.
+def _phase_symops(phase) -> list:
+    """``(R, t)`` of each operation the phase's group lists, which a code counts in."""
+    from ..crystallography.symmetry import resolve_group
+    from .geometry import _symop_table  # geometry imports this module
 
-    With ``op_index`` given, that orbit op and the explicit ``translation`` are
-    used verbatim.  Otherwise the minimum-image search enumerates the atom's
+    return _symop_table(resolve_group(phase.space_group, phase.symmetry_operations))
+
+
+def _placer(phase, sites, g):
+    """``place(j, reference, x_j, code) -> (R, t, n)``: the image a restraint names.
+
+    The one reader of a restraint's code.  It counts in the space group's own
+    list, the one the geometry table prints from, so the image is the same
+    whatever orbit split the stage counts atom ``j`` by (WP-2435).  With no
+    code the image is the nearest one (:func:`_nearest_image`), over
+    ``sites``, the phase's :class:`PhaseSites`.
+    """
+    symops = None
+
+    def place(j, reference, base_xyz, code):
+        nonlocal symops
+        if code is None:
+            return _nearest_image(sites, j, reference, base_xyz, g)
+        from .geometry import place_code  # geometry imports this module
+
+        if symops is None:
+            symops = _phase_symops(phase)
+        return place_code(code, symops,
+                          f"phase {phase.name!r}, atom {phase.atoms[j].label!r}")
+
+    return place
+
+
+def _anti_bump_ends(phase, place, i: int, j: int, code) -> list[np.ndarray]:
+    """Where an anti-bump row's second atom can sit: one place, or two.
+
+    A stored step can hold a row as the release that wrote it did, on a number
+    with two readings or a shift no code writes (:mod:`rietx._symcode`).  A fit
+    refuses such a row.  What is searched after one still counts it, at every
+    image its text names (WP-2435).
+    """
+    x_i, x_j = _atom_xyz(phase, i), _atom_xyz(phase, j)
+    if code is not None and _symcode.fault(code) is not None:
+        if _symcode.no_operation(code):
+            code = None  # its shift was dropped for the nearest image
+        else:
+            symops = _phase_symops(phase)
+            return [symops[op][0] @ x_j + symops[op][1] + shift
+                    for op, shift in _symcode.held_images(code)]
+    rot, tr, n = place(j, x_i, x_j, code)
+    return [rot @ x_j + tr + n]
+
+
+def _nearest_image(sites, j, reference, base_xyz, g):
+    """Freeze (R, t, n) for the image of atom ``j`` nearest ``reference``.
+
+    The minimum-image search enumerates the atom's
     frozen orbit ops × a lattice shell and keeps the closest (non-coincident)
     image, measured with the compile-time metric ``g``.  The first pass over
     :data:`MIN_IMAGE_SHELL` finds some image at distance d; every image nearer
@@ -630,14 +678,6 @@ def _resolve_image(sites, j, reference, base_xyz, op_index, translation, g):
     """
     ops_r, ops_t = sites.ops[j]
     m = len(ops_r)
-    if op_index is not None:
-        if not 0 <= op_index < m:
-            raise ValueError(
-                f"restraint op_index {op_index} is out of range for atom {j} "
-                f"(orbit has {m} operation(s), indices 0..{m - 1})")
-        return (np.asarray(ops_r[op_index], dtype=np.float64),
-                np.asarray(ops_t[op_index], dtype=np.float64),
-                np.asarray(translation, dtype=np.float64))
     from .geometry import _shell  # geometry imports this module
 
     def nearest(shifts, best=None):
@@ -1357,19 +1397,37 @@ def anti_bump_restraints(phase, min_distance, *, sigma: float = 0.05,
     atom with itself, or on a special position with its own image) gets no
     row.  Rows
     come back as :class:`~rietx.schemas.structure.AntiBumpRestraint` with
-    ``op_index``/``translation`` set, so the compiled image is the one
-    measured here.
+    ``symmetry_j`` set, the image's code in the space group's own operations,
+    so the compiled image is the one measured here on every later fit, also
+    after the atom has landed on a special position (WP-2435).  Raises where
+    an image is too many cells away for a code.
     """
-    from ..crystallography.structure_factor import compile_phase_sites
+    from .geometry import _symmetry_code  # geometry imports this module
 
-    return _bump_rows(phase, min_distance, compile_phase_sites(phase), sigma=sigma, weight=weight,
-                      margin=margin, atoms=atoms, exclude_same_body=exclude_same_body)
+    rows = []
+    symops = _phase_symops(phase)
+    for i, j, op, n, r0 in _contacts(phase, min_distance, symops, margin=margin,
+                                     atoms=atoms, exclude_same_body=exclude_same_body):
+        a, b = phase.atoms[i].label, phase.atoms[j].label
+        code = _symmetry_code(symops, op, n)
+        if code is None:
+            raise ValueError(
+                f"phase {phase.name!r}: the contact {a}-{b} is to an image "
+                f"{tuple(int(v) for v in n)} cells away, too far for a symmetry code; "
+                "bring the two atoms nearer by adding whole cells to the coordinates "
+                "of one")
+        rows.append(AntiBumpRestraint(atom_i=a, atom_j=b, min_distance=r0, sigma=sigma,
+                                      weight=weight, symmetry_j=code))
+    return rows
 
 
-def _bump_rows(phase, min_distance, sites, *, sigma: float = 0.05, weight: float = 1.0,
-               margin: float = 0.5, atoms=None, exclude_same_body: bool = True) -> list:
-    """:func:`anti_bump_restraints`, its ``op_index`` counted in ``sites.ops``."""
-    from ..schemas.structure import AntiBumpRestraint
+def _contacts(phase, min_distance, symops, *, margin: float, atoms=None,
+              exclude_same_body: bool = True, every_op: bool = False):
+    """The search of :func:`anti_bump_restraints`: ``(i, j, op, shift, r0)`` for each
+    contact, ``op`` a place in ``symops``, the group's list.  Each separate image is
+    tried once; ``every_op`` tries every operation, so an image on a special position
+    comes once under each operation that gives it."""
+    from ..crystallography.symmetry import resolve_group, site_orbit
 
     if callable(min_distance):
         rule = min_distance
@@ -1381,13 +1439,15 @@ def _bump_rows(phase, min_distance, sites, *, sigma: float = 0.05, weight: float
 
         def rule(a, b):
             return table.get(tuple(sorted((a, b))))
+    group = resolve_group(phase.space_group, phase.symmetry_operations)
+    images = [range(len(symops)) if every_op else site_orbit(group, _atom_xyz(phase, j)).ops
+              for j in range(len(phase.atoms))]
     g = _metric_g(phase.cell.lengths_angles())
     body_of = {label: b.name for b in getattr(phase, "rigid_bodies", [])
                for label in b.atoms}
     molecule = body_molecules(phase) if exclude_same_body else {}
     first = range(len(phase.atoms)) if atoms is None else _listed_atoms(phase, atoms)
     astar = np.sqrt(np.diag(np.linalg.inv(g)))      # reciprocal axis lengths, 1/Å
-    rows = []
     for i in first:
         ai = phase.atoms[i]
         x_i = _atom_xyz(phase, i)
@@ -1399,10 +1459,9 @@ def _bump_rows(phase, min_distance, sites, *, sigma: float = 0.05, weight: float
             r0 = rule(ai.species, aj.species)
             if r0 is None:
                 continue
-            ops_r, ops_t = sites.ops[j]
             x_j = _atom_xyz(phase, j)
-            for mi in range(len(ops_r)):
-                rot, tr = np.asarray(ops_r[mi]), np.asarray(ops_t[mi])
+            for op in images[j]:
+                rot, tr = symops[op]
                 img = rot @ x_j + tr
                 # the shell is centred on the image's nearest lattice vector, so
                 # the list does not depend on which cell a coordinate is stored
@@ -1423,11 +1482,7 @@ def _bump_rows(phase, min_distance, sites, *, sigma: float = 0.05, weight: float
                         # template's; every other image is another
                         # molecule and is kept
                         continue
-                    rows.append(AntiBumpRestraint(
-                        atom_i=ai.label, atom_j=aj.label, min_distance=r0,
-                        sigma=sigma, weight=weight, op_index=mi,
-                        translation=tuple(int(v) for v in n)))
-    return rows
+                    yield i, j, op, n, r0
 
 
 def _listed_atoms(phase, atoms) -> list[int]:
@@ -1453,7 +1508,7 @@ def _listed_atoms(phase, atoms) -> list[int]:
     return out
 
 
-def body_own_rows(phase, *, sites=None) -> dict[str, int]:
+def body_own_rows(phase) -> dict[str, int]:
     """Per rigid body with a torsion, its anti-bump rows inside its molecule (WP-2144).
 
     A row is inside the body's own molecule when both atoms are the body's and
@@ -1461,13 +1516,13 @@ def body_own_rows(phase, *, sites=None) -> dict[str, int]:
     group (:func:`body_molecules`, the builder's skip, #1987).  Under
     ``exclude_same_body=True`` (the default) the count is 0, unless a member
     came onto a special position after the rows were built: a row to its own
-    image then ends on the member itself.  Whatever the
+    image then ends on the member itself.  A stored row with two readings
+    counts where both are inside.  Whatever the
     count, :func:`stale_anti_bump_pairs` skips the body's own pairs, so a pair
     a torsion folds and no row holds is never reported: that is why a body is
     listed with any count.  A body without torsions keeps its template
     distances and is left out.  Empty when the phase has no anti-bump row.
-    Keys come in ``Phase.rigid_bodies`` order.  ``sites`` as in
-    :func:`stale_anti_bump_pairs`.
+    Keys come in ``Phase.rigid_bodies`` order.
     """
     from ..crystallography.structure_factor import compile_phase_sites
 
@@ -1476,8 +1531,8 @@ def body_own_rows(phase, *, sites=None) -> dict[str, int]:
     if not listed or not bodies:
         return {}
     index = {a.label: k for k, a in enumerate(phase.atoms)}
-    sites = compile_phase_sites(phase) if sites is None else sites
     g = _metric_g(phase.cell.lengths_angles())
+    place = _placer(phase, compile_phase_sites(phase), g)
     molecule = body_molecules(phase)
     out: dict[str, int] = {}
     for body in bodies:
@@ -1487,10 +1542,8 @@ def body_own_rows(phase, *, sites=None) -> dict[str, int]:
             if r.atom_i not in members or r.atom_j not in members:
                 continue
             i, j = index[r.atom_i], index[r.atom_j]
-            x_i, x_j = _atom_xyz(phase, i), _atom_xyz(phase, j)
-            rot, tr, n = _resolve_image(sites, j, x_i, x_j,
-                                        r.op_index, r.translation, g)
-            count += _in_molecule(rot @ x_j + tr + n, molecule[j], g)
+            count += all(_in_molecule(end, molecule[j], g)
+                         for end in _anti_bump_ends(phase, place, i, j, r.symmetry_j))
         out[body.name] = count
     return out
 
@@ -1500,88 +1553,73 @@ def body_own_rows(phase, *, sites=None) -> dict[str, int]:
 _SAME_CONTACT_A = 1e-6
 
 
-def _inside_contacts(phase, listed, sites):
+def _inside_contacts(phase, listed):
     """Every contact inside its r₀ at the phase's coordinates, listed or not.
 
     r₀ is read off the rows: per unordered species pair, the largest
     ``min_distance`` any row of that pair states; a species pair with no row
     is not searched (#677's rule: no minimum nobody gave).  Returns
-    ``(key, distance, r0)`` with ``key = (atom_i, atom_j, op_index,
-    translation)`` naming the contact itself, its atoms by label, in the
-    builder's own order, ``op_index`` counted in ``sites.ops``.
+    ``(key, distance, r0)`` with ``key = (atom_i, atom_j, operation, shift)``
+    naming the contact itself, its atoms by label and its operation by place in
+    the group's list, in the builder's own order.  Not a symmetry code, which
+    an image over four cells away has none of.  Every operation is tried, so a
+    contact has the same keys before and after its atom comes onto a special
+    position.
     """
     sp = {a.label: a.species for a in phase.atoms}
-    index = _atom_places(phase)
     rule: dict[tuple[str, str], float] = {}
     for r in listed:
         key = tuple(sorted((sp[r.atom_i], sp[r.atom_j])))
         rule[key] = max(rule.get(key, 0.0), r.min_distance)
     g = _metric_g(phase.cell.lengths_angles())
+    symops = _phase_symops(phase)
     out = []
-    for c in _bump_rows(phase, rule, sites, margin=0.0):
-        x_i, j = _atom_xyz(phase, index[c.atom_i]), index[c.atom_j]
-        R, t = sites.ops[j][0][c.op_index], sites.ops[j][1][c.op_index]
-        dx = (np.asarray(R) @ _atom_xyz(phase, j) + np.asarray(t)
-              + np.asarray(c.translation, dtype=np.float64) - x_i)
+    for i, j, op, n, r0 in _contacts(phase, rule, symops, margin=0.0, every_op=True):
+        rot, tr = symops[op]
+        dx = rot @ _atom_xyz(phase, j) + tr + n - _atom_xyz(phase, i)
         d = math.sqrt(float(dx @ (g @ dx)))
-        out.append(((c.atom_i, c.atom_j, c.op_index, tuple(c.translation)),
-                    d, c.min_distance))
+        out.append(((phase.atoms[i].label, phase.atoms[j].label, op,
+                     tuple(int(v) for v in n)), d, r0))
     return out
 
 
-def landed_atoms(phase, sites) -> list[int]:
-    """The places of the atoms ``sites`` gives more images than their coordinates do."""
-    from ..crystallography.structure_factor import phase_orbit_split
-
-    return [j for j, (kept, now) in enumerate(zip(sites.ops, phase_orbit_split(phase),
-                                                  strict=True))
-            if len(kept[0]) > len(now[0])]
-
-
-def _on_landed_positions(phase, sites):
-    """``phase`` with each of its :func:`landed_atoms` exactly on its special position."""
+def _on_landed_positions(phase):
+    """``phase`` with each atom at a special position exactly on it."""
     from ..crystallography.symmetry import resolve_group, site_orbit
-
-    landed = landed_atoms(phase, sites)
-    if not landed:
-        return phase
     sg = resolve_group(phase.space_group, phase.symmetry_operations)
-    atoms = list(phase.atoms)
-    for j in landed:
+    atoms = []
+    for j, atom in enumerate(phase.atoms):
         x = _atom_xyz(phase, j)
         at = np.asarray(site_orbit(sg, x).position)
         # ``model_copy`` checks no limit, and one can lie between the atom and
         # the position
-        atoms[j] = atoms[j].model_copy(update={
-            name: getattr(atoms[j], name).model_copy(update={"value": float(v)})
-            for name, v in zip(_XYZ, x + (at - x + 0.5) % 1.0 - 0.5, strict=True)})
+        atoms.append(atom.model_copy(update={
+            name: getattr(atom, name).model_copy(update={"value": float(v)})
+            for name, v in zip(_XYZ, x + (at - x + 0.5) % 1.0 - 0.5, strict=True)}))
     return phase.model_copy(update={"atoms": atoms})
 
 
-def anti_bump_contact_keys(phase, *, sites=None) -> frozenset:
+def anti_bump_contact_keys(phase) -> frozenset:
     """The contacts inside their r₀ right now, as keys for ``since=`` (WP-1809).
 
     Take it at the coordinates a fit *starts* from and hand it to
     :func:`stale_anti_bump_pairs` at the answer, which then reports only a
     contact that was not inside r₀ then.  Empty when the phase has no
-    anti-bump row.  ``sites`` as in :func:`stale_anti_bump_pairs`.
+    anti-bump row.  An atom on a special position is measured on the position
+    itself, as there.
     """
-    from ..crystallography.structure_factor import compile_phase_sites
-
     listed = [r for r in phase.restraints if isinstance(r, AntiBumpRestraint)]
     if not listed:
         return frozenset()
-    sites = compile_phase_sites(phase) if sites is None else sites
-    return frozenset(k for k, _, _ in _inside_contacts(phase, listed, sites))
+    return frozenset(k for k, _, _ in _inside_contacts(_on_landed_positions(phase), listed))
 
 
-def stale_anti_bump_pairs(phase, *, since=None, sites=None
-                          ) -> list[tuple[str, str, float, float]]:
+def stale_anti_bump_pairs(phase, *, since=None) -> list[tuple[str, str, float, float]]:
     """Contacts inside their minimum that no anti-bump row restrains (WP-1809).
 
     The caller builds the pair list once (:func:`anti_bump_restraints`), so a
     pair that drifts inside r₀ from outside it gets no row.  This searches the
-    phase at its present coordinates with the builder itself (no margin) and
+    phase at its present coordinates as the builder does (no margin) and
     returns ``(atom_i, atom_j, distance, r0)``, the atoms by label in the order
     the phase lists them, for every contact closer than
     its r₀ that matches no row, sorted by how far inside r₀ it sits.
@@ -1605,34 +1643,28 @@ def stale_anti_bump_pairs(phase, *, since=None, sites=None
     (WP-2144): those are never named here.  Empty when the phase has no
     anti-bump row.
 
-    ``sites`` is what the rows' ``op_index`` counts in, an object whose ``ops``
-    has each atom's operations.  A fit that began with an atom off a special
-    position and left it there passes its own, since a fresh count (``None``)
-    is a shorter list.  Such an atom is measured on the position itself, where
-    the images that met there are one contact: a solver stops a little off it.
+    An atom on a special position is measured on the position itself, where the
+    images that met there are one contact: a solver stops a little off it.
     """
     from ..crystallography.structure_factor import compile_phase_sites
 
     listed = [r for r in phase.restraints if isinstance(r, AntiBumpRestraint)]
     if not listed:
         return []
-    if sites is None:
-        sites = compile_phase_sites(phase)
-    else:
-        phase = _on_landed_positions(phase, sites)
+    phase = _on_landed_positions(phase)
     g = _metric_g(phase.cell.lengths_angles())
+    place = _placer(phase, compile_phase_sites(phase), g)
     index = _atom_places(phase)
     known: dict[tuple[str, str], list[float]] = {}
     for r in listed:
-        x_i, j = _atom_xyz(phase, index[r.atom_i]), index[r.atom_j]
-        rot, tr, n = _resolve_image(sites, j, x_i, _atom_xyz(phase, j),
-                                    r.op_index, r.translation, g)
-        dx = rot @ _atom_xyz(phase, j) + tr + n - x_i
+        i, j = index[r.atom_i], index[r.atom_j]
         key = tuple(sorted((r.atom_i, r.atom_j), key=index.__getitem__))
-        known.setdefault(key, []).append(math.sqrt(float(dx @ (g @ dx))))
+        for end in _anti_bump_ends(phase, place, i, j, r.symmetry_j):
+            dx = end - _atom_xyz(phase, i)
+            known.setdefault(key, []).append(math.sqrt(float(dx @ (g @ dx))))
     out = []
     seen: set[tuple[str, str, float]] = set()
-    for ck, d, r0 in _inside_contacts(phase, listed, sites):
+    for ck, d, r0 in _inside_contacts(phase, listed):
         if since is not None and ck in since:
             continue
         key = tuple(sorted(ck[:2], key=index.__getitem__))
