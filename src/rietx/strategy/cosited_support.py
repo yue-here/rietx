@@ -301,7 +301,8 @@ def flagged_positions(result, cosited) -> list:
             if c.supported is False or any(p in zeroed for p in c.paths)]
 
 
-def attach_position_intervals(refinement, data, *, cancel=None) -> dict:
+def attach_position_intervals(refinement, data, *, cancel=None,
+                              profile: bool = True) -> dict:
     """Each flagged co-sited position's profile interval on |M| (card 2).
 
     Run beside D2's automatic intervals (``attach_stationary_intervals``,
@@ -315,6 +316,8 @@ def attach_position_intervals(refinement, data, *, cancel=None) -> dict:
     ``None`` and the record keeps it as ``interval_withheld``, which the note
     quotes by its lowest point.  Returns the groups' cosited moments, keyed
     by each modulus path, for the stationary finding to quote.
+    ``profile=False`` runs no profile and returns them as they stand (a series
+    fitted with ``moment_intervals=False``, #1075).
     """
     from ..report.magnetic import modulus_profile_withheld
 
@@ -322,10 +325,12 @@ def attach_position_intervals(refinement, data, *, cancel=None) -> dict:
     if result is None or refinement._answer is None or not _groups(refinement._model):
         return {}
     nulls = live_position_nulls(refinement, result)
-    if not nulls:
-        # no refit ran (switched off): still the positions, so D2's moduli
-        # profiles skip the co-sited moduli, which are not separately determined
-        return {p: c for c in _cosited(refinement, result, None) for p in c.paths}
+    if not nulls or not profile:
+        # no refit ran (switched off), or no profile was asked for: still the
+        # positions, so D2's moduli profiles skip the co-sited moduli, which are
+        # not separately determined
+        return {p: c for c in _cosited(refinement, result, nulls or None)
+                for p in c.paths}
     rows = {r.path: r for r in result.parameters}
     for c in flagged_positions(result, _cosited(refinement, result, nulls)):
         null = c.null

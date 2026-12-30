@@ -692,7 +692,8 @@ def profile_interval(refinement, data, path: str, *,
         points=points, n_refits=sum(p.runs for p in points))
 
 
-def attach_stationary_intervals(refinement, data, *, cancel=None) -> None:
+def attach_stationary_intervals(refinement, data, *, cancel=None,
+                                profile: bool = True) -> None:
     """The modulus of each site with an angle the answer stage left out, its
     interval onto its row.
 
@@ -737,6 +738,11 @@ def attach_stationary_intervals(refinement, data, *, cancel=None) -> None:
     modulus costs 2.5-11.8 s on fits of 0.2-1.2 s (#1075, after WP-2068).
     ``cancel`` is the fit's token: a stop ends the run between refits, and a row it had
     not finished keeps ``None``.
+
+    ``profile=False`` is a series fitted with ``moment_intervals=False``
+    (#1075): no profile runs, every row keeps ``None``, and the finding is still
+    rebuilt, since the one built with the result knows neither why no interval
+    is there nor that two moduli share a position.
     """
     from ..report.magnetic import (
         conditional_angles,
@@ -746,7 +752,8 @@ def attach_stationary_intervals(refinement, data, *, cancel=None) -> None:
     )
     from .cosited_support import attach_position_intervals
 
-    positions = attach_position_intervals(refinement, data, cancel=cancel)
+    positions = attach_position_intervals(refinement, data, cancel=cancel,
+                                          profile=profile)
     result = refinement.result_
     stage = result.stages[-1] if result is not None and result.stages else None
     tests = getattr(stage, "moment_angle_tests", None) or []
@@ -763,7 +770,7 @@ def attach_stationary_intervals(refinement, data, *, cancel=None) -> None:
               if m in rows and rows[m].vary and m not in cosited]
     paths = [p for p in conditional_angles(passed) if p in passed.half_widths] + moduli
     withheld = {}
-    for path in paths:
+    for path in paths if profile else ():
         row = rows.get(path)
         if row is None:
             continue
@@ -785,7 +792,8 @@ def attach_stationary_intervals(refinement, data, *, cancel=None) -> None:
     (rebuilt,) = moment_angle_stationary_diagnostics(stage, result.parameters,
                                                      withheld=withheld,
                                                      positions=positions,
-                                                     structure=refinement.fitted_structure)
+                                                     structure=refinement.fitted_structure,
+                                                     declined=not profile)
     diagnostics = list(result.diagnostics)
     # the finding is MOMENT_ANGLE_FLAT_ROTATION where the round's own
     # flat-rotation guard fired (#1576 Q6), and either way one per stage

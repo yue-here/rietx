@@ -2051,6 +2051,7 @@ class SequentialRefinement:
             reseed_factor: float | None = None,
             first_rung_factor: float | None = None,
             verify_steps: int = 0,
+            moment_intervals: bool = True,
             declare: Declaration | None = None,
             prepare: Callable[[int, PatternData, Structure, Instrument],
                               None] | None = None,
@@ -2188,6 +2189,24 @@ class SequentialRefinement:
             :class:`~rietx.refine.Refinement` runs writing to their own
             ``<label>.verify`` histories, and no fitted value, entry, ``rung``
             or median in the reported chain moves because of one.
+        moment_intervals:
+            Whether each pattern the series keeps, in both chains, gets the profile
+            intervals a single fit computes unasked (#1075): that of a moment's
+            size beside an angle that ended at a direction the pattern is even
+            about, of the moment of a position two magnetic atoms share, and of an
+            angle that stopped on a rotation the powder cannot see.  They are on
+            :attr:`RefinedParameter.interval`, each costs tens of refits, and they
+            take most of such a series' time.  ``False`` skips them, for a series
+            run to try out a plan::
+
+                series.fit(patterns, plan=plan, moment_intervals=False)
+
+            No value, esd, support verdict or onset moves.  The esd of such a
+            moment assumes the angle sits on the direction, and on a weak moment
+            it is too small, so do not plot those esds against temperature.
+            ``MOMENT_ANGLE_STATIONARY`` says so on each pattern it names.  It does
+            nothing in a series without such a moment, and anything but a bool is
+            a ``ValueError``.
         declare:
             A :class:`~rietx.schemas.declaration.Declaration` of each
             parameter's kind, by glob (WP-2300, series rule 1).  A series
@@ -2350,6 +2369,7 @@ class SequentialRefinement:
         check_choice("direction", direction, DIRECTIONS)
         check_choice("on_error", on_error, ON_ERROR_POLICIES)
         _check_verify_steps(verify_steps)
+        _check_moment_intervals(moment_intervals)
         if declare is not None:
             constrain = self._declared(declare, constrain)
         for message in _carry_findings(self.structure, self.instrument, self.carry):
@@ -2463,7 +2483,8 @@ class SequentialRefinement:
                 patterns, names, xs, order, mode, base_plan, ladder,
                 two_theta_limits, reseed, reseed_factor, prepare, constrain,
                 on_result, stream, cancel, direction, x_label,
-                first_rung_factor, verify_steps, recorder, on_error)
+                first_rung_factor, verify_steps, recorder, on_error,
+                moment_intervals)
         except BaseException:
             if recorder is not None:
                 recorder.close("failed")
@@ -2475,7 +2496,8 @@ class SequentialRefinement:
     def _run(self, patterns, names, xs, order, mode, base_plan, ladder,
              two_theta_limits, reseed, reseed_factor, prepare, constrain,
              on_result, stream, cancel, direction, x_label, first_rung_factor,
-             verify_steps, recorder, on_error: str = "raise"):
+             verify_steps, recorder, on_error: str = "raise",
+             moment_intervals: bool = True):
         """The chain, split out of :meth:`fit` so the recorder has one exit.
 
         Exactly :meth:`fit`'s body from the first ``_chain`` call onwards, moved
@@ -2508,7 +2530,8 @@ class SequentialRefinement:
             two_theta_limits, reseed, reseed_factor, prepare, constrain,
             on_result, stream=stream, cancel=cancel,
             pass_name="backward" if direction == "backward" else "forward",
-            first_rung_factor=first_rung_factor, on_error=on_error)
+            first_rung_factor=first_rung_factor, on_error=on_error,
+            moment_intervals=moment_intervals)
         # The reported chain is final here, so it is published *before* any
         # pass that starts new fits — the ``verify_steps`` refits and the
         # backward chain — since nothing either does can take it.  Issue
@@ -2601,7 +2624,8 @@ class SequentialRefinement:
                     constrain, None, history_suffix=".backward",
                     stream=stream, cancel=cancel,
                     pass_name="backward", first_rung_factor=first_rung_factor,
-                    on_error=on_error, publish=False)
+                    on_error=on_error, publish=False,
+                    moment_intervals=moment_intervals)
             except Exception as exc:
                 # on_error="raise", or a caller's hook: the verification pass
                 # died, and the complete forward chain goes out with the
@@ -2688,7 +2712,8 @@ class SequentialRefinement:
                stream: EventStream | None = None,
                cancel=None, pass_name: str = "forward",
                first_rung_factor: float | None = None,
-               on_error: str = "raise", publish: bool = True):
+               on_error: str = "raise", publish: bool = True,
+               moment_intervals: bool = True):
         """Walk ``order``, warm-starting each fit from the previous accepted one.
 
         Returns entries in **series** order regardless of the walk direction, so
@@ -2934,9 +2959,12 @@ class SequentialRefinement:
                 # lands before the entry copies the rows.  Its failure costs the
                 # pattern nothing: the fit is finished, so a modulus it did not
                 # reach keeps no interval and the finding says none was
-                # computed, as attach_stationary_intervals does per modulus
+                # computed, as attach_stationary_intervals does per modulus.
+                # With ``moment_intervals=False`` the call still rebuilds the
+                # finding, which must say why there is none (#1075)
                 try:
-                    attach_stationary_intervals(best_ref, data, cancel=cancel)
+                    attach_stationary_intervals(best_ref, data, cancel=cancel,
+                                                profile=moment_intervals)
                 except Exception:   # noqa: BLE001 - the package's own extra
                     pass
                 # a stop it read ends the walk here, as a cancel on a later
@@ -4046,6 +4074,16 @@ def _check_verify_steps(verify_steps: object) -> None:
                         f"cold, not {type(verify_steps).__name__}")
     if verify_steps < 0:
         raise ValueError(f"verify_steps must be 0 or more, not {verify_steps}")
+
+
+def _check_moment_intervals(moment_intervals: object) -> None:
+    """Refuse a ``moment_intervals=`` that is not a bool, as ``staged`` is
+    refused: a word such as ``"off"`` is true, and would run what it declines."""
+    if not isinstance(moment_intervals, bool):
+        raise ValueError(
+            f"moment_intervals takes True or False, not {moment_intervals!r}: True "
+            "(the default) computes the profile interval of each moment whose esd "
+            "assumes a direction, and False skips them")
 
 
 def _check_factor(name: str, value: object, meaning: str, off: str) -> None:

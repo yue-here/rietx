@@ -1002,7 +1002,8 @@ def conditional_angles(passed) -> list[str]:
     return (_fired_paths(passed, fired) or list(passed.paths)) if fired else []
 
 
-def _flat_rotation_head(stage, passed, fired, structure=None) -> str:
+def _flat_rotation_head(stage, passed, fired, structure=None, *,
+                        declined: bool = False) -> str:
     """``MOMENT_ANGLE_FLAT_ROTATION``'s opening (#1576 Q6, ruled by Mike
     2026-11-18): the passing round's angles on the firing sites did not
     reach a direction the pattern is even about, because a rotation the
@@ -1048,7 +1049,7 @@ def _flat_rotation_head(stage, passed, fired, structure=None) -> str:
         f"{100 * _stationary_level():g} %. "
         f"{'Its column' if k == 1 else 'Their columns'} left the covariance, "
         f"so {'it carries' if k == 1 else 'they carry'} no esd. The values "
-        f"are kept. Each profile interval quoted here"
+        f"are kept. {'Any profile interval' if declined else 'Each profile interval quoted here'}"
         f"{' for ' + ', '.join(blamed) if rest else ''} is conditional on the "
         f"rotation being left where the caller left it: below, the direction "
         f"is that point.")
@@ -1062,7 +1063,8 @@ def _stationary_level() -> float:
 def moment_angle_stationary_diagnostics(stage, parameters=None, *,
                                         withheld=None,
                                         positions=None,
-                                        structure=None) -> list[Diagnostic]:
+                                        structure=None,
+                                        declined=False) -> list[Diagnostic]:
     """``MOMENT_ANGLE_STATIONARY`` (info): the moment angles a stage's
     covariance left out at a direction the pattern is even about (WP-1929):
     one the site symmetry fixes, or one the powder average cannot tell from
@@ -1107,6 +1109,13 @@ def moment_angle_stationary_diagnostics(stage, parameters=None, *,
     cell through a parent (``Phase.parent_cell``) has each direction named as
     the parent's lattice direction first and this cell's beside it
     (:func:`_axis_phrase`, :func:`_stationary_direction`).
+
+    ``declined`` is a series fitted with ``moment_intervals=False`` (#1075).
+    The finding then says that this argument is why the intervals a fit computes
+    unasked are missing, that the check for a fit short of its minimum
+    (:func:`modulus_profile_withheld`) did not run with them, and that a fit of
+    the pattern alone computes them.  A shared position's moment is quoted as
+    before, said to have no interval, and never sent to a profile of one modulus.
     """
     from ..optimize.least_squares import STATIONARY_ANGLE_LEVEL
 
@@ -1120,7 +1129,8 @@ def moment_angle_stationary_diagnostics(stage, parameters=None, *,
             if p not in passed.paths]
     fired = [c for c in (passed.flat_rotation or []) if c.fired]
     if fired:
-        message = _flat_rotation_head(stage, passed, fired, structure)
+        message = _flat_rotation_head(stage, passed, fired, structure,
+                                      declined=declined)
     else:
         message = (
             f"{', '.join(passed.paths)} {'sits' if k == 1 else 'sit'} at a "
@@ -1144,6 +1154,10 @@ def moment_angle_stationary_diagnostics(stage, parameters=None, *,
         positions[m].supported is False if m in positions
         else moment_supported(abs(rows[m].value), rows[m].stderr) is False)}
     without = []
+    # what ``moment_intervals=False`` skipped: the profiles a fit runs unasked
+    skipped = []
+    unasked = ({p for p in conditional_angles(passed) if p in passed.half_widths}
+               if declined else set())
     for path in passed.paths:
         row, at = rows.get(path), passed.stationary_at.get(path)
         if row is None or at is None:
@@ -1155,7 +1169,7 @@ def moment_angle_stationary_diagnostics(stage, parameters=None, *,
                 f"at {_rad(at)}.")
         interval = row.interval
         if interval is None:
-            without.append(path)
+            (skipped if path in unasked else without).append(path)
         elif interval.lower is None or interval.upper is None:
             line += (f" Its {100 * interval.level:g} % profile interval has "
                      f"{' and '.join(_missing_ends(interval))}.")
@@ -1197,6 +1211,13 @@ def moment_angle_stationary_diagnostics(stage, parameters=None, *,
             message += (f" {' and '.join(c.paths)} share one position, whose "
                         f"moment |sum occ*m| is {number} μ_B; neither modulus "
                         f"is separately determined.{_position_note(c)}")
+            if declined:
+                if c.esd is not None:
+                    message += " Its esd assumes the angles sit on the direction."
+                message += " This moment has no profile interval."
+                # a position the zero-moment refit could not pin has none either way
+                if c.null is not None and c.null.delta is not None:
+                    skipped.append(f"the moment {' and '.join(c.paths)} share")
             continue
         line = _modulus_line(m, rows.get(m), withheld.get(m))
         if line is None:
@@ -1206,7 +1227,7 @@ def moment_angle_stationary_diagnostics(stage, parameters=None, *,
                 # refuses it, so the pointer below would send a reader to a
                 # call that raises
                 if rows[m].vary:
-                    without.append(m)
+                    (skipped if declined else without).append(m)
             continue
         quoted = quoted or m not in withheld
         message += line
@@ -1220,6 +1241,15 @@ def moment_angle_stationary_diagnostics(stage, parameters=None, *,
         message += (f" No profile interval was computed for "
                     f"{', '.join(without)}. On a single fit, "
                     f"Refinement.profile_interval(data, path) computes one.")
+    lead = ""
+    if skipped:
+        message += (f" moment_intervals=False skipped the profile interval of "
+                    f"{', '.join(skipped)}. That profile also checks that the fit "
+                    f"reached its minimum, so the check did not run. A fit of this "
+                    f"pattern alone computes both.")
+        lead = ("This series ran with moment_intervals=False. Before you quote a "
+                "moment, fit its pattern alone, or run the series with "
+                "moment_intervals=True. ")
     if kept:
         message += (f" Tested and kept with an esd, as determined: "
                     f"{', '.join(kept)}.")
@@ -1229,7 +1259,7 @@ def moment_angle_stationary_diagnostics(stage, parameters=None, *,
             where=_fired_paths(passed, fired) or list(passed.paths),
             value=passed.statistic, message=message,
             suggestion=(
-                "Do not read these angles as a direction the symmetry or the "
+                lead + "Do not read these angles as a direction the symmetry or the "
                 "powder average fixes. To measure the angle to the axis, free "
                 "both angles of the site in one stage, with no hold, turn_off "
                 "or variable on either, so the flat-moment hold turns the "
@@ -1240,7 +1270,7 @@ def moment_angle_stationary_diagnostics(stage, parameters=None, *,
     return [Diagnostic(
         level="info", code="MOMENT_ANGLE_STATIONARY", where=list(passed.paths),
         value=passed.statistic, message=message,
-        suggestion=("Quote each of these sites' moduli by its profile interval "
+        suggestion=(lead + "Quote each of these sites' moduli by its profile interval "
                     "(RefinedParameter.interval), not by its esd. Where the "
                     "message withholds a modulus's interval, refit from the "
                     "value it gives before quoting the modulus. To quote one of "
