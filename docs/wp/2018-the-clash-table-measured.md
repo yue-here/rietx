@@ -1113,6 +1113,151 @@ Every pair in `2002-batch/clashes.md` has a measured row or a stated reason it w
 
 ## Handover log
 
+- **2026-12-29 (readings that changed when nothing physical did, a ghostshift runner)** — Readings that hung
+  on the last digit of a start value or an intensity no longer do. No fitted value changes. Branch
+  `night-1228-rounding` (#2706). Two repairs in the magnetic path followed in `night-1228-rounding-magnetic` (#2707).
+  - *What was covered.* Start values and intensities were moved by 1e-14 to 1e-10 of themselves, and every
+    field, code, status and printed word of the result, the report and `suggest` was compared. Three passes.
+    (1) 226 tests from about 12 % of the files, and 15 kinds of fit on 30 inputs each. No diagnostic code,
+    status, `at_bound` or `held` changed there, beyond the constraint finding of the entry below. (2) 197 tests
+    of 219 more files, stopped at about 6 % of them. Words changed in 46, and codes in some. (3) A random
+    quarter of the tests the first two had not run: 370 tests with
+    552 fits, each also replayed with no nudge. The other three quarters were not run.
+  - *Triage of pass 2*, the 46 and 4 where only a printed digit moved. 16 are the harness: 11 differ under a
+    replay with no nudge, 1 injects its fault by call count, and 4 leave the warm refit when a start moves.
+    6 had a defect, of four causes, now mended. 24 are edges, in the table. The 4 are last digits. Five tests
+    fail under the harness because they count solver calls or expect one fit. They pass without it.
+  - *Triage of pass 3.* Words changed in 83 tests. 9 of them also differ with no nudge, and one keys its injected
+    fault on the data. 16 had a defect, of four causes. Two causes are mended here (12 tests)
+    and two in the branch for Mike (4 tests). 57 are edges, in the table. A code or a flag came or went
+    in five: `STAGE_SLOW_DESCENT` in two, `at_bound` of a scale in two, X's limit in one. Replayed on the code
+    with all four, none of the 74 moves in a mended reading. 11 tests fail under the harness and pass without it.
+  - *Why it stops here.* The quarter found four causes in 370 tests against four in 197, and all four are
+    siblings of ones mended before it. What is left would mostly repeat the table.
+  - *Mended: order.* Rows with equal values were listed by their last digit. These were neighbours at one
+    distance (25 LaB₆ cells gave 9 bond tables), ticks at one position, a d-shell's members, the reflections
+    outside a fit range, the line a residual peak names, the axes of the texture ranking, equal correlations,
+    a soft mode's sign, the steps and direction gaps of a series, and the summary's exchangeable parameters. They use `symmetry._order_with_ties` now. `suggest`
+    listed a phase's two occupancies in either order in 35 of 60 fits of two rutile models, and in none of 24 now.
+  - *Mended: the exchange scan.* Columns that are one to rounding shared a partner's loading at random.
+    Corundum's largest loading was 613, 33 or 900 at starts 4e-14 apart, and is 3.38. Fluorite's was 5290 to
+    15400, and is 6.06. The columns are scaled first, and the solve is cut where `resolved_correlation` cuts. The
+    loadings are the minimum-norm split, not a measurement of the share. Zincite's flat triple sits at 10.7 times
+    the cut and is left in, with the same partners at every start and loadings up to 283 to 295.
+  - *Mended: no intensity.* A line whose intensity is a rounding was read by that rounding. Altomare's count took a
+    line of exactly 0 as one observation and one of 4e-29 as none. Both are none now. R_Bragg's count left out a
+    line of exactly 0 and took one of 1e-33 (67 or 76 of 86). Both are counted now.
+  - *Mended on the magnetic path*, in `night-1228-rounding-magnetic` (#2707).
+    (1) A magnetic child's line with neither part was ticked on the phase's own row or the magnetic one by the ratio
+    of two roundings (95 to 121 of 344 lines). It goes on the phase's own row, or on the magnetic row where the
+    stated magnetic group forbids it a nuclear part. (2) Two propagation vectors with the same matches
+    and one worst offset traded the name of best. They are listed by name, and the note calls it a tie that chooses
+    nothing.
+    Both are settled by Claude under the written rules: (1) `_magnetic_fraction`'s docstring, "0 where both vanish",
+    and (2) Rule 1 of `docs/DESIGN-RULES.md`. Mike's Claude agreed on the PR and probed both. Mike has not ruled on them.
+  - *Mended: a gain on an absorbed candidate.* `suggest` read 0 to 6 on a column the free set already holds. It is 0
+    now, below √n of the column's own error. Of 14 kinds of synthetic fit from three starts, the Lorentzian widths
+    sit at 0.01 of that cut or less in nine. Nothing else is under 11, but for `gauss_size` at 0.12 to 0.30 and
+    `gauss_strain` at 0.45 to 1.57. So `gauss_strain` can still fall either side.
+    The largest gain was 3.7 at half the cut, 0.13 at the cut and 0.06 at twice it.
+  - *Mended: esds.* An angle in a cell tied to a sum had an esd or none by the start (70 to 103 of 312 in LaB₆ without
+    one, now the same 22 as in the untied fit). A cubic cell's fixed angles read 6e-36° or none, and now none.
+  - *Proof that no fit moved.* 971 fits of 29 test files, the files of every fit whose effective count moved among them, ran on the
+    source without the changes and with them. Every value and esd (11 461 parameter rows), Rwp, χ², Rexp, y_calc and diagnostic code is
+    bit-identical. The effective count moved in 48 (226 to 165 for a weak Le Bail phase, 64 to 50 beside an
+    absent phase), and no `DATA_SUPPORT` level changed. 17 more fits differ only in which test built a shared fixture.
+    The run was on `316662ea19`. It held the first of the two magnetic
+    repairs, which changes no fit. What came after it is `main` merged in.
+  - *Threads and kernels*, on the 15 fits. A repeat and 7 threads are bit-identical. One thread and the numpy
+    kernels differ in last digits only. No word, code or status differs.
+  - *The GUI test that depended on timing* was a class. At idle priority 8 of 9 failures were vitest's own 5 s
+    limit, and the rest were waits of 1 s. A wait may now take 60 s and a test 180 s. With 16 busy
+    processes above it, an idle-priority run passed 1394 of 1394 in 232 s. Eight tests took over 5 s, and the
+    longest 35.8 s against 2.0 to 3.9 s on a free machine. The 180 s is three waits, so a stuck wait reports
+    itself before the test's own limit cuts it off.
+  - *Honest edges, left as they are.*
+
+    | what changes | when | why it is left |
+    |---|---|---|
+    | counts and order of residual peaks, regions and satellites | intensities nudged, where the model is flat or the data have no noise | a channel stands at the threshold, and either count is right |
+    | whether an attribution is significant, its shares and small coefficients | a nudge, or one thread | the gate's threshold falls beside the value |
+    | which loadings a soft mode or an exchange lists | any nudge | the loading stands at the listing cut of 0.1 or 0.05, or the modes are degenerate |
+    | a correlation, or none | any nudge | the pair sits at the accuracy of its columns |
+    | a stage's stop word, `STAGE_SLOW_DESCENT`, Le Bail's stop word, `lebail_gap.n_cycles`, a moment test's `reached` | any nudge | they describe the search |
+    | axial S/L and H/L from an equal start | any nudge | two mirror minima of one cost (`test_low_angle_asymmetry`) |
+    | the Biso of two mirror oxygens, and so `worst_absorption_path` | any nudge | two mirror answers of one cost, 0.093 and 0.009 or the reverse |
+    | `FLOOR_HIT` on LaB₆'s `gauss_size` | any nudge | a flat valley: 0 or 1.9e-4, at one cost |
+    | `FLOOR_HIT` or `CONSTRAINT_ACTIVE` on X | a start nudged | X ≥ 0 is stated as a limit and as a row of the width's constraint; `at_bound` agrees |
+    | `at_bound` of a phase scale | flat or noise-free data | the scale has nothing to be held by |
+    | partners of an exchange, with loadings up to 22 | a moment angle on a symmetry-fixed direction | its column is near 0 and is scaled up from noise; Mike's area |
+    | tick order of (h k l) and (k h l) in a child that is tetragonal but for its refined a and b | any nudge | the two positions differ, by the fit |
+    | the order of a series' weakly determined size and strain steps | any nudge | the steps differ, by the fit |
+    | the strain reading's r² (0 or 0.01, 0.0142 or 0.0154) | a specimen with no strain | the widths move by 8 % with the start |
+    | a normal matrix's condition number near 1e16 | any nudge | singular either way |
+
+  - *Not traced.* `broadest_hkl` was `None` or (6 3 4) on a parent-cell fit that cannot hold its strain. The
+    line it crossed was not found. `test_joint_report`'s runaway cell gives other attributions at every nudge.
+  - *Siblings left.* A child cell angle that nothing moves has a parameter row with an esd of 8e-20 or 7e-35, where
+    `None` would be honest. The top three of `report/distortion.py`, `satellites._radius`, the magnetic report's sorts,
+    layer 2's template sorts and `riding._nearest_parent` still pick by the last digit. No run showed those move.
+  - *Settled by Claude after a blind check*, under Rule 1 and this WP's Q4. The check agreed on (a) to (e) and
+    changed (f). (a) Equal rows keep the model's order, grouped before any cut to the first few. Printing fewer
+    digits would not have ordered them. (b) An intensity under machine epsilon of the strongest is raised to that
+    floor in Altomare's count, which moves `shells` too. Dropping such lines would have changed the lists the
+    shells count. (c) The accuracy of a Jacobian column decides which correlations are equal, so there is
+    no new number. (d) Gains are compared by their square root, grouped before `top_n`, then listed by path.
+    (e) A GUI test's limit is a runaway guard. (f) An absorbed candidate has a gain of 0. The first version
+    took off only what rounding could make, and the reading still came and went.
+  - *Generality review* of the audit rows: all hold. It read each use of `FD_COLUMN_ERROR`, the new cut on a gain
+    included, and the two rows the magnetic repairs read. It had the count of Pawley columns and five texts
+    corrected.
+  - *Gates* (Windows, Python 3.12, `[dev]`, no jax or torch): the touched files and those that read a count,
+    a tick, an esd or an order, with the audit, docs, reference, manual, help, skill, suite-alarm and GUI-dist files and
+    their slow rows, 2778 passed, 3 skipped, 5 xfailed. The audit text, one comment and the records were edited after, and
+    the files that read them were run again. vitest 1424 passed, svelte-check clean. Vale and the CI lints pass, and
+    `python -m tests.reader_output` is unchanged. No full suite was run. That run held the two magnetic repairs. After they were
+    taken out and `main` with #2702 was merged in, 31 of the affected files gave 2147 passed, 7 skipped, and vitest 1425.
+
+- **2026-12-27 (a constraint the fit had let go of, a ghostshift runner)** — `CONSTRAINT_ACTIVE` now speaks
+  only of a constraint the answer sits on. No fitted value changes. Branch `constraint-active-false-c4aacd`.
+  - *What showed it.* `test_the_step_a_fit_ends_on_says_what_the_fit_said_of_its_run` failed once on GitHub's
+    Windows runner. The fit's W ended at 2.2e-4, 40 esd above its floor of 1e-8, and the finding said the data
+    asked for no Gaussian width. Moving the starting scale by 1e-14 to 1e-10 gave it in 3 of 24 fits, with the
+    same answer.
+  - *Why.* The finding read the solver's count of steps held on a constraint. That count is of the search.
+    A rejected trial counts, and so do a crossing the fit later left and a stage's first solve where a second
+    replaced it. A trial onto W's own floor also counts where it rounds under the Γ_G² row beside it.
+  - *Now* the solver records which blocks of rows the answer sits on the face of (`LMOutcome.blocks_on_face`),
+    by the 1e-9 test `active_rows` already used. The finding needs both, a counted step and the face
+    (`staged.pressed_blocks`). The 24 fits give it in none. Where one block holds the answer and another let
+    go, the message lists the one that holds, with its own step count, and advises on that one alone.
+  - *Measured* over the constraint tests' fits. Blocks that hold end within 1e-15 of their face, as a fraction
+    of the block's largest slack or of 1. Those that let go end 1.2e-3 or more of it away for the strain cone,
+    and 2.4e-5 deg² or more for the width floor. On `main`, a fit in nine of those tests was told that
+    its strain coefficients sat on the edge, or that the data asked for no Gaussian width, when neither held.
+  - *Sibling fixed.* A tied value's `BOUND_HIT` or `FLOOR_HIT` read the same count beside its distance test of
+    0.01 esd. It reads the corrected record now. The tests of tied limits pass unchanged.
+  - *Sibling left.* `n_degenerate_cell_probes` counts trials too, and its texts say so. The help and manual
+    entries of `n_constraint_truncations` said a nonzero count placed the answer on a constraint, and now do not.
+  - *Settled by Claude* under this WP's Q4 and Rule 4. A blind check picked the same on (1) to (3) and
+    the tied value, though it had met the branch's docstrings for two of them. (1) The face, and not a
+    positive multiplier: two rows that coincide share one load, and the solve can give it all to either.
+    (2) The rounding allowance in `LinearInequality.crossed` stays. Widening it would change which steps are
+    solved again, and the finding no longer depends on it. (3) The count stays a count of the search.
+    (4) A block that let go is left out of the message. The first draft listed it with its count, and the
+    check's reason against that was taken: it asks nothing of the reader, and it would still come and go
+    with the start's last digit.
+  - *Generality review:* tier 1 holds. `lm._ON_FACE`'s row now names this third use.
+  - *The solver's path is untouched*: the new record is read off the returned point. Every solve of eight
+    constraint test files, 803 of them, was compared with `main` on its answer, cost and evaluation count to the
+    last bit. 801 match when the files share three workers. The other two are in `test_bounds_beside_rows.py`,
+    whose 589 all match when it runs alone.
+  - *Gates* (Windows, Python 3.12, `[dev]`, no jax or torch): solver, constraint, tie, history,
+    joint, series, audit, docs, manual, help, skill, golden and compiled-kernel files with slow rows, 1273 passed,
+    81 skipped, 1 xfailed. The golden arrays compare bit for bit only on macOS arm64, so those rows are among
+    the skips. The message's last edit came after that run, and its files were run again. CI's lints pass, Vale
+    at error level included, and `python -m tests.reader_output` is unchanged.
+
 - **2026-12-25 (two refusals over tied limits, a ghostshift runner)** — The two points the next entry left
   open now say what to do. No fit that finished changes. Branch `trf-ties-1225`, on `tied-bound-1225`.
   - *What trf did.* Data with Zr and Ca alone, and Zn = 1 - Zr - Ca: noise put Zn at -0.014 to -0.050 in 4 of

@@ -7535,7 +7535,7 @@ def from_structure(structure: Structure, *,
             raise ValueError(
                 f"phase name {phase.name!r} cannot be written to a TOPAS "
                 f"`.inp`: it contains a double quote, which the reader takes "
-                f"as the closing one")
+                f"as the closing one. Set phase.name to a name without it")
         if "\n" in phase.name or "\r" in phase.name:
             raise ValueError(
                 f"phase name {phase.name!r} cannot be written to a TOPAS "

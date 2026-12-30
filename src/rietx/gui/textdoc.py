@@ -77,6 +77,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+import warnings
 from dataclasses import dataclass, field, replace
 from fnmatch import fnmatchcase
 from typing import Any, get_args
@@ -327,6 +328,9 @@ class Delta:
     #: applied through the same editor the panel's drag and chips call
     peak_moves: dict[int, float] = field(default_factory=dict)
     peak_flags: dict[int, list[str]] = field(default_factory=dict)
+    #: what the document says that was left alone, one sentence each, for the
+    #: person who checks or applies it
+    notices: list[str] = field(default_factory=list)
 
     def is_empty(self) -> bool:
         return not (self.values or self.vary or self.settings or self.plan
@@ -1136,7 +1140,8 @@ def changes(parsed: ParsedDocument, project) -> tuple[Delta, list[TextError]]:
     def fail(line: int, message: str, where: str = "", text: str = "") -> None:
         errors.append(TextError(line=line, message=message, where=where, text=text))
 
-    if parsed.version == _PLACES_VERSION:
+    old = parsed.version == _PLACES_VERSION
+    if old:
         parsed = _on_labels(parsed, project.refinement.structure.phases)
     elif parsed.version != FORMAT_VERSION and not any(
             e.where == TEXTDOC_MAGIC for e in errors):
@@ -1174,7 +1179,7 @@ def changes(parsed: ParsedDocument, project) -> tuple[Delta, list[TextError]]:
             fail(line, numbered, stage.name)
     _plan_changes(parsed, doc, delta, fail,
                   project.refinement.instrument.geometry.kind,
-                  method_mod.plan_mode(project.refinement.structure, doc.mode))
+                  method_mod.plan_mode(project.refinement.structure, doc.mode), old=old)
 
     # Blocks before their rows, and a bad block *suppresses* its rows: a
     # mistyped 'phase 7' otherwise reports itself once and then twenty
@@ -1203,7 +1208,7 @@ def changes(parsed: ParsedDocument, project) -> tuple[Delta, list[TextError]]:
                        "(POST /api/structure/method)",
                  f"phases.{index}.{INTENSITIES_WORD}")
     models = {"phases": phases, "instrument": project.refinement.instrument}
-    _row_changes(parsed, rows, models, delta, fail, orphaned)
+    _row_changes(parsed, rows, models, delta, fail, orphaned, old=old)
     _peak_changes(parsed, project, delta, fail)
     return delta, errors
 
@@ -1238,7 +1243,7 @@ def _regions(regions) -> list[tuple[float, float]]:
 
 
 def _plan_changes(parsed: ParsedDocument, doc: ProjectDoc, delta: Delta,
-                  fail, geometry: str | None, mode: Mode) -> None:
+                  fail, geometry: str | None, mode: Mode, *, old: bool = False) -> None:
     """The ``plan`` line names a preset; the ``stage`` lines are the plan itself.
 
     Both can be edited, and they can contradict each other, so the rule is
@@ -1246,6 +1251,17 @@ def _plan_changes(parsed: ParsedDocument, doc: ProjectDoc, delta: Delta,
     preset name that changed wins nothing — it is refused, because silently
     discarding the stage lines the user is looking at is the worse failure.
 
+    **Stage lines equal to the stored plan's, under a preset's name the plan does
+    not have, change nothing.**  A preset that has changed since the document was
+    written leaves exactly that, and so does a person who types a preset's name
+    over ``custom``.  The text cannot say which, so the plan stays, and
+    ``Delta.notices`` tells the person how to ask for the preset.  Where the
+    stored plan still is a preset, another name is an edit, as ever.
+
+    ``old`` is a version 1 document, which 1.14 or earlier wrote: its missing
+    ``passes`` line means the one pass a Le Bail plan ran there.  It is never the
+    live text, so its name is kept from acting where the stored plan is a preset
+    too: a preset's old stages can be another preset's now.
     """
     current = _plan_of(doc, geometry, mode)
     current_name = current.preset_name(mode, geometry)
@@ -1259,10 +1275,10 @@ def _plan_changes(parsed: ParsedDocument, doc: ProjectDoc, delta: Delta,
     _stage_words(parsed, current, fail)
 
     spec: PlanSpec | None = None
-    # an absent line means the default, which was 1 through 1.14.  Outside Le
-    # Bail nothing reads the cap, so an old document's absent line is no edit
-    # of a stored 1
-    passes = (1 if current.lebail_passes == 1 and mode != "lebail"
+    # an absent line means the default of the release that wrote the document,
+    # which was 1 through 1.14.  Outside Le Bail nothing reads the cap, so an
+    # absent line is no edit of a stored 1
+    passes = (1 if (old if mode == "lebail" else current.lebail_passes == 1)
               else PlanSpec().lebail_passes)
     if parsed.stages:
         spec = PlanSpec(stages=parsed.stages,
@@ -1286,11 +1302,18 @@ def _plan_changes(parsed: ParsedDocument, doc: ProjectDoc, delta: Delta,
                             current.intermediate_lorentz_window_tol))
     stages_changed = spec is not None and spec != current
 
+    if name_changed and spec == current and (old or current_name is None):
+        delta.notices.append(
+            f"The plan line says {named!r}, and the stage lines are the plan this project "
+            f"has, which is not the preset {named!r} of this release. The project's plan "
+            f"was kept. To take the preset, delete the stage lines and leave the plan line.")
+        return
     if name_changed and stages_changed:
         fail(_plan_line(parsed),
              f"the plan line says {named!r} but the stage lines below are "
              "edited too; change the preset or the stages, not both (the next "
-             "render will rewrite the stages from whichever you keep)", "plan")
+             "render will rewrite the stages from whichever you keep). To keep "
+             "the stage lines, write 'plan custom'", "plan")
         return
     if name_changed:
         delta.plan = {"preset": named}
@@ -1365,12 +1388,22 @@ def _schema_keeps(models: dict, row: Row) -> dict[str, float]:
 
 
 def _row_changes(parsed: ParsedDocument, rows: dict, models: dict, delta: Delta,
-                 fail, orphaned: list[str] = ()) -> None:
+                 fail, orphaned: list[str] = (), *, old: bool = False) -> None:
+    """The parameter rows against the live ones.
+
+    ``old`` is a version 1 document, whose ``@`` and ``held`` are left alone.
+    1.14 drew ``@`` from a flag no ``fit()`` read, and here the same mark refines
+    the row in every fit, or refuses a plan with no stage for it (WP-2341).  Where
+    one differs from the live row, ``Delta.notices`` says so once.
+    """
+    marks: list[str] = []
     for row in parsed.rows:
         if any(row.path.startswith(prefix) for prefix in orphaned):
             continue  # its block already failed; see the note in ``changes``
         if row.is_glob:
-            _glob_row(row, rows, delta, fail, models["phases"])
+            into = Delta() if old else delta
+            _glob_row(row, rows, into, fail, models["phases"])
+            marks += into.vary if old else ()
             continue
         live = rows.get(row.path)
         if live is None:
@@ -1395,6 +1428,11 @@ def _row_changes(parsed: ParsedDocument, rows: dict, models: dict, delta: Delta,
             value = kept().get("value", value)
             differs = (value == row.value
                        or float(_fmt(value)) != float(_fmt(live.value)))
+        if (differs and old and ".moment.dof" in row.path
+                and abs(value - live.value) < 1e-12):
+            # a moment's angles are worked out from its components, so a zero
+            # 1.14 drew can be 1e-49 here
+            differs = False
         if differs:
             # A locked or tied row would be refused by ``set_values`` at apply
             # time, and that refusal would arrive with a line number attached —
@@ -1410,13 +1448,24 @@ def _row_changes(parsed: ParsedDocument, rows: dict, models: dict, delta: Delta,
                      row.path, row.text)
             else:
                 delta.values[row.path] = value
-        if row.vary != live.free:
+        if old:
+            held = row.annotations.pop("held", False)
+            if row.vary != live.free or (held and "held" not in annotations_of(live)):
+                marks.append(row.path)
+        elif row.vary != live.free:
             if row.vary and not live.refinable:
                 fail(row.line, f"{row.path} cannot be freed: {live.held_because}",
                      row.path, row.text)
             else:
                 delta.vary[row.path] = row.vary
         _check_annotations(row, live, fail, kept)
+    if marks:
+        more = f" and {len(marks) - 3} more" if len(marks) > 3 else ""
+        delta.notices.append(
+            f"The document starts '{TEXTDOC_MAGIC} {_PLACES_VERSION}', so its @ and held marks "
+            f"were not read: fit() read no @ in the release that wrote it. They differ from "
+            f"the project on {', '.join(marks[:3])}{more}. To refine or hold a parameter, mark "
+            f"it in the project's current text or its table.")
 
 
 def _glob_row(row: Row, rows: dict, delta: Delta, fail, phases) -> None:
@@ -1610,6 +1659,8 @@ def apply(project, delta: Delta, peak_editor=None) -> list[str]:
     if delta.values or delta.vary:
         rehearse(project.refinement, verbs)
     calls: list[str] = verbs(project.refinement)
+    for notice in delta.notices:
+        warnings.warn(notice, stacklevel=2)
     # the plan's mode before and after: a mode edited in the same delta is the
     # one the project will run in (:func:`rietx.gui.method.plan_mode`)
     structure = project.refinement.structure

@@ -57,7 +57,7 @@ names hard dependencies, and *soft* marks a preferred order.
 | [2112](2112-an-engines-first-cell-stays-in-the-reported-list.md) | An engine's first cell stays in the reported list | 2026-12-23 | P3 | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
 | [2146](2146-the-facility-iparm-files-read-with-their-repairs-recorded.md) | The ISIS iparm files read, with each repair recorded | 2026-12-04 | P3 | [Unscheduled](#unscheduled-the-specimen-is-not-an-angle-and-the-neutron-follow-through) |
 | [2221](2221-a-group-with-no-tabulated-type-reaches-the-report.md) | A phase whose group has no tabulated type still gets its report and its CIF | 2026-12-27 | P4 | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
-| [2230](2230-an-estimable-combination-keeps-its-esd.md) | An estimable combination keeps its esd | 2026-11-23 | P3 | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
+| [2230](2230-an-estimable-combination-keeps-its-esd.md) | An estimable combination keeps its esd | 2026-12-30 | P2 | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
 | [2238](2238-the-decision-funnel.md) | The decision funnel: fewer calls reach the maintainer, and each ruling is reused | 2026-12-25 | P2 | [Unscheduled](#unscheduled-the-repo-s-own-process) |
 | [2315](2315-a-large-pawley-step-pays-for-the-rows-that-bind.md) | A large Pawley step pays for the rows that bind, not for every intensity | 2026-12-26 | P3 | [Unscheduled](#unscheduled-a-large-cell) |
 | [2317](2317-a-large-cell-fits-as-fast-as-its-reflections-allow.md) | A large cell fits as fast as its reflections allow: the case, the bar, and the rulings in the way | 2026-12-28 | P2 | [Unscheduled](#unscheduled-a-large-cell) |
@@ -77,7 +77,7 @@ names hard dependencies, and *soft* marks a preferred order.
 | [2413](2413-the-merge-path-at-agent-volume.md) | The merge path at agent volume | 2026-12-28 | P2 | [Unscheduled](#unscheduled) |
 | [2418](2418-a-collapsed-split-pair-is-halved-at-the-next-call.md) | A collapsed split pair is halved again at the next call | 2026-12-28 | P3 | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
 | [2419](2419-one-set-of-rules-for-every-figure-function.md) | One set of rules for every figure function | 2026-12-24 | P3 | [Unscheduled](#unscheduled-render-what-the-fit-already-knows) |
-| [2425](2425-a-stated-fact-is-not-contradicted.md) | A fact the file or the call states is not contradicted in silence | 2026-12-26 | P2 | [Unscheduled](#unscheduled-the-specimen-is-not-an-angle-and-the-neutron-follow-through) |
+| [2425](2425-a-stated-fact-is-not-contradicted.md) | A fact the file or the call states is not contradicted in silence | 2026-12-29 | P2 | [Unscheduled](#unscheduled-the-specimen-is-not-an-angle-and-the-neutron-follow-through) |
 | [2427](2427-a-meaning-beside-the-other-fields.md) | A meaning beside each field of the other models | 2026-12-28 | P3 | [Unscheduled](#unscheduled-the-repo-s-own-process) |
 
 ## Next, by priority
@@ -90,6 +90,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2148](2148-a-held-standard-cell-pins-the-wavelength.md) | A held standard's cell pins the wavelength, and a skipped λ is said | P2 | — | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
 | [2228](2228-a-reflection-past-the-range-end-keeps-its-tail.md) | A reflection centred past the range end keeps its tail | P2 | [2222](2222-the-closing-stage-off-by-default.md) ([2075](2075-the-result-records-its-fit-range-and-what-lies-outside-it.md) soft) | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
 | [2404](2404-the-claude-desktop-extension.md) | The Claude Desktop extension | P2 | [2403](2403-every-gui-route-asks-for-a-key.md), [2398](2398-the-agent-panel.md) ([2402](2402-a-proposal-names-the-agent-that-made-it.md) soft) | [agent-access](#agent-access) |
+| [2435](2435-a-restraint-names-its-image-by-the-groups-operation.md) | A restraint names its symmetry image by the group's own operation | P2 | — | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
 
 ## <a id="v0-3"></a>v0.3 — multi-phase workflows
 
@@ -571,6 +572,11 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2399](2399-the-space-group-dialogs-filters.md) | The space-group dialog filters by crystal system and centring | ✅ 2026-12-20 | — | — |
 | [2406](2406-make-current-and-undo-redraw-the-fit-they-land-on.md) | Make current and ⌘Z redraw the fit they land on | ✅ 2026-12-22 | — | — |
 | [2411](2411-a-series-graphs-get-the-width-they-need.md) | A series' graphs get the width they need, watched or not | ✅ 2026-12-28 | — | — ([2410](2410-icons-and-one-tooltip-for-the-window.md) soft) |
+| [2430](2430-a-series-started-from-a-single-fit.md) | A series started from a single fit keeps what the fit was told | ✅ 2026-12-29 | — | [1441](1441-a-constraint-the-series-can-declare.md), [2243](2243-the-series-workflow.md) |
+| [2431](2431-the-background-graph-keeps-up-with-the-mouse.md) | The Background graph keeps up with the mouse, and zooms | ✅ 2026-12-29 | — | — |
+| [2432](2432-what-a-person-loads-is-named-read-and-refused-plainly.md) | What a person loads is named, read and refused plainly | ✅ 2026-12-29 | — | — |
+| [2433](2433-a-series-among-the-examples.md) | A series among the example projects | ✅ 2026-12-29 | — | [2376](2376-a-series-saved-with-its-project.md), [2301](2301-the-typical-temperature-series.md), [1986](1986-guides-and-theory-move-over-and-the-old-tree-retires.md) |
+| [2434](2434-the-axes-hold-every-fit-drawn.md) | The axes hold every fit drawn over the last one | ✅ 2026-12-29 | — | — |
 
 ## <a id="series"></a>series — a series a scientist can predict and drive
 
@@ -666,7 +672,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2331](2331-the-instprm-width-terms-measured-against-gsas-ii.md) | The GSAS-II `.instprm` width terms, read once each law is measured against GSAS-II | ✅ 2026-12-09 | — | — ([2328](2328-the-tof-bank-fit-t2-t3-follow-ups.md) soft) |
 | [2358](2358-one-preset-calibrates-every-instrument.md) | One preset calibrates every instrument on a calibrant, and refines λ where a monochromator sets it | ✅ 2026-12-24 | — | — ([2148](2148-a-held-standard-cell-pins-the-wavelength.md) soft) |
 | [2424](2424-an-automatic-divergence-slit.md) | An automatic divergence slit is a fact the fit can be told | ✅ 2026-12-27 | — | [0508](0508-flat-plate-absorption.md) |
-| [2425](2425-a-stated-fact-is-not-contradicted.md) | A fact the file or the call states is not contradicted in silence | 🔄 2026-12-26 | P2 | [2424](2424-an-automatic-divergence-slit.md) |
+| [2425](2425-a-stated-fact-is-not-contradicted.md) | A fact the file or the call states is not contradicted in silence | 🔄 2026-12-29 | P2 | [2424](2424-an-automatic-divergence-slit.md) |
 
 ### <a id="unscheduled-what-fires-and-what-stays-silent"></a>What fires, and what stays silent
 
@@ -787,7 +793,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2220](2220-a-comparison-says-which-fits-it-rests-on.md) | A nested comparison says which fits it rests on, and which freed columns carried information | ✅ 2026-11-23 | — | — ([2076](2076-the-extinction-screen-names-a-wrong-class-at-a-correct-cell.md), [2053](2053-a-split-site-the-data-cannot-tell-says-so.md) soft) |
 | [2221](2221-a-group-with-no-tabulated-type-reaches-the-report.md) | A phase whose group has no tabulated type still gets its report and its CIF | 🔄 2026-12-27 | P4 | — ([1918](1918-a-magcif-read-in-its-own-cell-and-validated.md) soft) |
 | [2228](2228-a-reflection-past-the-range-end-keeps-its-tail.md) | A reflection centred past the range end keeps its tail | ⬜ | P2 | [2222](2222-the-closing-stage-off-by-default.md) ([2075](2075-the-result-records-its-fit-range-and-what-lies-outside-it.md) soft) |
-| [2230](2230-an-estimable-combination-keeps-its-esd.md) | An estimable combination keeps its esd | 🔄 2026-11-23 | P3 | [2219](2219-a-direction-the-data-does-not-determine-has-no-esd.md) ([2062](2062-pawley-is-the-structure-free-default.md) soft) |
+| [2230](2230-an-estimable-combination-keeps-its-esd.md) | An estimable combination keeps its esd | 🔄 2026-12-30 | P2 | [2219](2219-a-direction-the-data-does-not-determine-has-no-esd.md) ([2062](2062-pawley-is-the-structure-free-default.md) soft) |
 | [2232](2232-a-size-near-no-broadening-is-a-bound.md) | A size near no broadening is quoted as a bound | ✅ 2026-12-09 | — | — ([2060](2060-the-likelihood-interval-where-an-esd-cannot-be-read.md) soft) |
 | [2239](2239-a-joint-stage-seeds-and-holds-a-stephens-block.md) | A joint stage seeds and holds a Stephens block as a single fit does | ✅ 2026-11-22 | — | — |
 | [2302](2302-a-wrong-choice-is-refused-at-the-call.md) | A wrong choice is refused at the call, and a requested window has one name | ✅ 2026-11-25 | — | — |
@@ -813,6 +819,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2421](2421-a-misspelt-stored-word-is-named.md) | A misspelt word in a file or a command is answered with the right one | ✅ 2026-12-25 | — | — |
 | [2422](2422-a-limit-on-a-parameter-shown-and-a-missing-row-explained.md) | A limit on a parameter is shown in a guide, and a missing row says why it is missing | ✅ 2026-12-24 | — | — |
 | [2428](2428-a-cell-in-nanometres-no-longer-freezes-the-fit.md) | A cell typed in nanometres no longer freezes the fit | ✅ 2026-12-28 | — | — |
+| [2435](2435-a-restraint-names-its-image-by-the-groups-operation.md) | A restraint names its symmetry image by the group's own operation | ⬜ | P2 | — |
 
 ### <a id="unscheduled-a-long-run-is-not-one-fit"></a>A long run is not one fit
 

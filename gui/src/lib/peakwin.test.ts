@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { BINS, firstPicks, gridShape, HALF_WIDTHS, peakWindows, widestFwhm, windowRange } from "./peakwin";
+import { BINS, firstPicks, gridShape, HALF_WIDTHS, holding, peakWindows, widestFwhm, windowRange } from "./peakwin";
 
 /** A fitted payload: Gaussians of FWHM `w` at `centres` with `heights`, on 10 counts of background. */
 function curves(centres: number[], heights: number[], w = 0.1, fit = true): any {
@@ -69,6 +69,18 @@ describe("the single-peak windows (WP-2128)", () => {
     const [lo, hi] = windowRange(xs, obs, fit, 1.5, 3.5);
     expect(lo).toBe(0);
     expect(hi).toBeCloseTo(110, 12);
+  });
+
+  it("holds a fit drawn over the last one, on channels of its own (WP-2434)", () => {
+    const xs = [1, 2, 3, 4], obs = [10, 50, 100, 20], fit = [12, 48, 90, null];
+    const over = { tt: [1, 2.2, 2.8, 4], y: [900, 200, NaN, 900] };
+    expect(windowRange(xs, obs, fit, 1.5, 3.5, [over])[1]).toBeCloseTo(220, 12);
+    // a lower one leaves the last fit's range
+    expect(windowRange(xs, obs, fit, 1.5, 3.5, [{ tt: [2], y: [60] }])[1]).toBeCloseTo(110, 12);
+    // uPlot's "nothing drawn", and what a log scale cannot place
+    expect(holding(null, null, over.tt, over.y, 1.5, 3.5)).toEqual([200, 200]);
+    expect(holding(5, 6, [1, 2], [-3, 8], 0, 9, true)).toEqual([5, 8]);
+    expect(holding(5, 6, [1, 2], [-3, 8], 0, 9)).toEqual([-3, 8]);
   });
 });
 

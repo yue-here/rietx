@@ -1983,40 +1983,58 @@ def lattice_coincidences(sg_symbol, hkl_reps: np.ndarray) -> list[list[int]]:
     return sorted(groups, key=lambda g: g[0])
 
 
-#: Relative d difference under which two reflections count as one d when
-#: ordering the list: a few ulps of a d near 1 Å, far below any separation the
-#: data could see.  *(Chosen: WP-2315, 2026-11-27 — numeric tie tolerance.)*
+#: Relative difference under which two reflections count as one d, or two
+#: neighbours as one distance, when ordering a list: a few ulps, far below any
+#: separation the data could see.  *(Chosen: WP-2315, 2026-11-27 — numeric tie tolerance.)*
 _D_TIE_REL = 1e-12
 
 
-def _order_by_d(d: np.ndarray) -> np.ndarray:
-    """Indices ordering ``d`` descending, with equal d kept in input order.
+def _ties(xs: np.ndarray, tol: float | None = None) -> np.ndarray:
+    """Whether each entry of the ascending ``xs`` after the first equals the one
+    before it, to rounding."""
+    return np.diff(xs) <= (_D_TIE_REL * np.abs(xs[1:]) if tol is None else tol)
 
-    Reflections whose d agree in every cell (cubic 221 and 300) compute equal
-    d, or d an ulp apart depending on the cell and the platform's arithmetic,
-    and numpy's default argsort does not keep ties in place.  So the members'
-    order, and with it every index-keyed comparison between two compiles, came
-    to depend on the run (WP-2315: Linux swapped a pair macOS kept).  A stable
-    sort, then each run of d within ``_D_TIE_REL`` put back in input order,
-    makes the order a function of the reflection list alone.
+
+def _order_with_ties(x: np.ndarray, tol: float | None = None) -> np.ndarray:
+    """Indices ordering ``x`` ascending, with equal values kept in input order.
+
+    Values equal by symmetry (the d of cubic 221 and 300, a coordination
+    shell's distances) compute equal or an ulp apart, depending on the cell and
+    the platform's arithmetic.  A plain sort then orders them by that ulp, so
+    the order, and with it every index-keyed comparison and every printed row,
+    came to depend on the run (WP-2315: Linux swapped a pair macOS kept;
+    WP-2018: a start value moved by 1e-14 reordered a bond table).  A stable
+    sort, then each run of values within ``_D_TIE_REL`` put back in input
+    order, makes the order a function of the list alone.  ``tol`` is an absolute
+    difference instead, for a value whose rounding is set by another number: a
+    χ² gain is a difference of two larger χ².
     """
-    order = np.argsort(-d, kind="stable")
+    order = np.argsort(x, kind="stable")
     if len(order) < 2:
         return order
-    ds = d[order]
-    tie = np.abs(np.diff(ds)) <= _D_TIE_REL * np.abs(ds[1:])
+    tie = _ties(x[order], tol)
     if not tie.any():
         return order
-    out = order.copy()
-    i, n = 0, len(order)
-    while i < n:
-        j = i
-        while j + 1 < n and tie[j]:
-            j += 1
-        if j > i:
-            out[i:j + 1] = np.sort(order[i:j + 1])
-        i = j + 1
-    return out
+    run = np.concatenate([[0], np.cumsum(~tie)])
+    return order[np.lexsort((order, run))]
+
+
+def _sorted_with_ties(x: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """``(values, order)``: ``x`` ascending, and :func:`_order_with_ties`'s order.
+
+    For a bare list of positions, which its reader may search as sorted.
+    ``x[order]`` is not: two equal values kept in input order can stand an ulp
+    descending, as LaB6's 300 and 221 do on Linux and not on Windows.  The two
+    lists pair a value with an entry it equals to rounding.  A row that carries
+    its own value (a bond, a peak) keeps it and takes the order alone.
+    """
+    return np.sort(x), _order_with_ties(x)
+
+
+def _order_by_d(d: np.ndarray) -> np.ndarray:
+    """Indices ordering ``d`` descending, equal d in input order
+    (:func:`_order_with_ties`)."""
+    return _order_with_ties(-d)
 
 
 def _hkl_grid(cell: tuple[float, ...], d_min: float,

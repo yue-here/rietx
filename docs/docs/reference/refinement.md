@@ -464,7 +464,8 @@ At 50σ the phase read 3.7σ at the answer, and the cell stayed where it started
 Each such step crossed an inequality when solved for the bounds alone, and was solved again over the bounds and the inequalities together.
 The inequalities are the Stephens strain cone, texture positivity, the Gaussian and Lorentzian width floors, and a tied parameter's own bounds.
 The count is 0 under `solver="trf"`, which has no inequalities.
-Nonzero in the last stage, it also raises [`CONSTRAINT_ACTIVE`](diagnostics-refinement.md#constraint_active), because the answer sits on or near a constraint.
+It counts the search, rejected steps included, so a nonzero count does not say that the answer sits on a constraint.
+Where the last stage's answer does, [`CONSTRAINT_ACTIVE`](diagnostics-refinement.md#constraint_active) says so.
 
 `StageResult.n_degenerate_cell_probes` counts trials, never the answer.
 `Cell` declares no bounds, so a poorly determined cell stage can reach a zero- or negative-volume metric while searching.
@@ -510,6 +511,7 @@ Each kind has one constructor:
 |---|---|---|---|
 | `GuardFinding.correlation` | `HIGH_CORRELATION` | two free parameters correlate above the plan's `correlation_guard`; pairs that share a parameter are one finding | ρ of the strongest pair |
 | `GuardFinding.flat_direction` | `FLAT_DIRECTION` | a correlated pair reaches \|ρ\| = 1.000 to the three decimals the message prints, so the data do not separate them; grouped the same way | ρ of the strongest pair |
+| `GuardFinding.march_flat` | `FLAT_DIRECTION` | a refined March-Dollase r stands at 1 in a cubic phase, where the pattern does not change with it to first order | `None` |
 | `GuardFinding.discarded_direction` | `COVARIANCE_DIRECTION_DISCARDED` | three or more parameters share a direction the covariance solve discards, which no pairwise correlation shows, so none of them has an esd | the number of directions |
 | `GuardFinding.at_bound`, `GuardFinding.tied_at_bound` | `BOUND_HIT`, or `FLOOR_HIT` on a lower bound at 0 | a bound carried load at the answer, on a free or a tied parameter | the residual's cosine with the column, or `None` |
 | `GuardFinding.constraint_active` | `CONSTRAINT_ACTIVE` | an inequality holds it, as Γ<sub>G</sub>² ≥ 0 | `None` |

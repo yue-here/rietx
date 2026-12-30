@@ -145,6 +145,11 @@ No flag, threshold or automatic action. The inventory walk is a test.
   - A page opened on a series that has run says "Not run yet." in Run and Results until the server's
     record arrives. `next/Series.svelte` tests `!answer`, and nothing says a read is in flight. The
     Patterns step had the same fault, fixed on 2026-12-24 (`d49a562cf3`).
+- **On the Peaks graph, `Peak shape alone` drops the compared fit without a word (2026-12-29, from
+  WP-2434).** That view draws each fit over its own background, and `Overlay` in `next/history.ts`
+  carries none, so `Peaks.svelte` skips the other fit. A compared step's payload has `y_background`:
+  keep it on `Overlay` and `Drawn`, draw `netCurve` of the two, and widen `shapeRange`. An agent's
+  running fit sends no background, so it needs a field on the server. No other WP owns it.
 
 ## Non-goals
 
@@ -718,6 +723,46 @@ npm --prefix gui test && npm --prefix gui run check
 - Issue #1667 item 1.
 
 ## Handover log
+
+- **2026-12-29** (ghostshift runner, branch `wp2378-late-font-and-settings-save`, PR #2709) — The
+  parameter panel now always opens at the width its atom table needs, and two settings chosen
+  quickly are both kept. Before, the panel opened too narrow whenever the page's fonts arrived after
+  the table, and its table then scrolled sideways by 2 px after a refinement. Nothing on screen moves
+  that did not move before.
+
+  *Done.*
+  1. **The panel's width.** Parameters' first load waits for the two faces the table is set in
+     (`next/fonts.ts:tableFonts`), beside the two reads it already waits for. A face that fails ends
+     the wait at once. One that hangs ends it after 3 s, about the wait CSS Fonts 4 gives a browser, and
+     the table is then measured in the fallback face. The one measurement stays one. Measuring again
+     later would move the panel once it is on screen, which is the maintainer's call.
+  2. **The settings file.** `settings.json` had two writers, `GuiSession.settings_patch` and
+     `theme.set_theme_choice` (the theme button of `rietx watch`). Each read, merged and wrote with
+     no lock, and both used one temporary file. Each now holds `_writer.turn` on the state directory,
+     and `theme.store_ui` alone writes the file. The settings route also dropped any key outside `ui`,
+     which `set_theme_choice` kept, and now keeps it. No third writer was found.
+  3. **The recent list** had the same fault: of rows removed together, some came back. Its six
+     changes take the same turn.
+
+  *Measured* (this Windows machine, `[dev]`, Python 3.12, playwright 1.66).
+  `test_the_table_stays_whole_through_anisotropic_atoms_and_a_refinement` run alone failed 8 of 8
+  without the wait (817 px of table in 815) and passed 16 of 16 with it. Two settings sent together
+  lost one in 200 of 200 pairs before the fix, and in 0 of 200 after it. GUI browser tests: 364
+  passed, 10 skipped. Page tests: 1425 passed in vitest, and svelte-check is clean. The server,
+  watcher, telemetry, palette and portability tests: 609 passed, 2 skipped. Four tests are new,
+  eight cases in all.
+
+  *Not found.* Why PR #2705's branch failed that test more often than main. Its change to
+  `Frame.svelte` adds nothing before the measurement for this example. The failure depends only on
+  whether the fonts or the table come first, and main itself failed 8 of 8 here.
+
+  *Gotchas.* Between two processes the turn holds on macOS and Linux. Windows has no lock for a
+  folder, so two programs writing at the same moment there can still lose one. `plans.json` takes
+  turns inside one process only, as it did. `/code-review` was not run, to save quota. The diff was
+  read by hand.
+
+  *Next.* Nothing follows from these two. The other notes under § Inherited stand, and the TOPAS
+  transparency line still waits on Mike's run.
 
 - **2026-12-27** (ghostshift runner, branch `gui-echo-1227`) — Each Python line the Console prints now
   does what the click did, and a test runs the lines to hold it. Two differences in the exported

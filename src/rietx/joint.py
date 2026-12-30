@@ -337,13 +337,16 @@ from .strategy.staged import (
     check_adp_positive_definite,
     check_biso_negative,
     check_hump_width,
+    check_march_flat,
     check_peak_width_positive,
     check_resolution_positive,
     check_resolution_supported,
     check_stephens_positive,
     check_texture_positive,
     current_preset,
+    name_floating_origins,
     outcome_discarded_directions,
+    pressed_blocks,
     pressed_tied_paths,
     quoted_correlation,
     refit_stage,
@@ -4367,7 +4370,7 @@ class JointRefinement:
             active=_exact_active_bounds(outcome), undetermined=undetermined)
         # a tied value the LM step held on its own limit, per pattern, a
         # shared entry once and bare (WP-1325, ``staged.tied_bound_findings``)
-        pressed = pressed_tied_paths(outcome.truncated_by)
+        pressed = pressed_tied_paths(pressed_blocks(outcome))
         if pressed and per_esds:
             seen_shared: set[str] = set()
             for h, table in enumerate(mt.tables):
@@ -5216,7 +5219,7 @@ class JointRefinement:
         # pattern (WP-1325): one finding per path, a per-pattern one
         # named with its pattern (WP-2028)
         report.nonpositive_adps = _specimen_once(
-            mt, models, lambda t, _m: check_adp_positive_definite(t))
+            mt, models, check_adp_positive_definite)
         report.large_biso = _large_biso_once(mt, models)
         report.negative_biso = _specimen_once(mt, models, check_biso_negative)
         report.nonpositive_strain = _stephens_once(mt, models)
@@ -5230,11 +5233,16 @@ class JointRefinement:
             # data do not determine never crossing the threshold (WP-2050)
             report.high_correlations, report.flat_directions = (
                 _correlation_findings(resolved, free, correlation_guard))
+            report.flat_directions = name_floating_origins(
+                report.flat_directions, mt.tables, _unscoped)
+        report.flat_directions += _specimen_once(mt, models, check_march_flat)
         if outcome.jac is not None and len(free) > 1:
             try:
                 # the matrix the covariance cut (``check_guards``' rule)
-                report.discarded_directions = outcome_discarded_directions(
-                    outcome, free, report.flat_directions)
+                report.discarded_directions = name_floating_origins(
+                    outcome_discarded_directions(
+                        outcome, free, report.flat_directions),
+                    mt.tables, _unscoped)
             except np.linalg.LinAlgError:
                 if getattr(outcome, "covariance_error", None) is None:
                     raise

@@ -1583,7 +1583,7 @@ def g_not_stated(ion: str, g: float | None) -> str | None:
             f"moment. With, for example, a share of +0.25 (g = 1.6) the moment would be "
             f"{along[0]} % smaller at s = sinθ/λ = 0.1 Å⁻¹ and {along[1]} % "
             f"smaller at 0.2; with −0.25 (g = 2.67), {against[0]} % and "
-            f"{against[1]} % larger.")
+            f"{against[1]} % larger. That share is an example, not an estimate for this ion.")
 
 
 def approximation_name(ion: str, g: float | None, *,

@@ -77,7 +77,7 @@ Document-level keywords:
 
 | Keyword | Takes |
 |---|---|
-| `rxt` | the format version, first line; a document that starts `rxt 1` numbers its atoms, and is read against the model's own list |
+| `rxt` | the format version, first line; a document that starts `rxt 1` numbers its atoms, and is read against the model's own list. Its `@` and `held` marks are not read, and a message says where they differ from the project |
 | `project` | the project name, quoted |
 | `pattern` | the data file name, quoted; the comment beside it carries the reader, digest, point count and range |
 | `mode` | `rietveld`, `lebail` or `pawley` |
@@ -85,7 +85,7 @@ Document-level keywords:
 | `excluded` | the excluded regions, each low then high, or `none`; repeatable, and the lines add up |
 | `plan` | the plan preset name, or `custom` for any other plan |
 | `tolerance` | the intermediate-stage convergence tolerance, or `none` |
-| `passes` | the Le Bail cap (`lebail_passes`); written only away from the default, and absent means 10 |
+| `passes` | the Le Bail cap (`lebail_passes`); written only away from the default, and absent means 10, or 1 in an `rxt 1` document |
 | `support` | the absent-phase hold's threshold in esds (`phase_support_sigma`), or `none` for no significance hold (a phase with no line in range is still held); written only away from 3, and absent means 3 |
 | `closing` | the closing stage's window area fraction (`closing_window_tol`), `auto` for the fit's table to decide (1e-3 where it frees a magnetic width), or `none` for no closing stage; always written, and absent means `auto` |
 | `stage` | one stage: its name, double-quoted where it holds a space or a `#`, then `free` and a comma-separated glob list (empty for a stage that frees nothing), then optionally `fix` and the globs the stage fixes after its frees (`turn_off`) |
@@ -123,6 +123,10 @@ comments in the project would make two.
 The plan's lines are the plan `Run plan` runs. `Refine ticked` does not read
 them. It refines the rows marked `@`. Where two `plan` lines are live, the last
 one counts.
+
+To choose a preset, write its name on the `plan` line. If the line says `custom`,
+delete the stage lines as well. Over the project's own stage lines, a preset's name
+may only be older than the preset, so Apply keeps the plan and says so.
 
 ### What is safe to edit
 
@@ -364,8 +368,8 @@ indices int32, so a browser reads each array without copying it.
 | `POST /api/recent/remove` | take one path off that list; a path that is not on it is no error |
 | `POST /api/recent/clear` | empty that list |
 | `GET /api/fs` | the filesystem browser's listing, confined to the home directory and the working directory |
-| `GET /api/examples` | the example projects included in the wheel |
-| `POST /api/examples/open` · `POST /api/examples/reset` | build one into the state directory and open it; throw a copy away and rebuild it |
+| `GET /api/examples` | the example projects |
+| `POST /api/examples/open` · `POST /api/examples/reset` | build one into the state directory and open it, downloading its files if the wheel lacks them; throw a copy away and rebuild it |
 
 ### The project
 
@@ -406,7 +410,7 @@ indices int32, so a browser reads each array without copying it.
 | `GET /api/result/curves` | every channel of the pattern and, after a fit, its curves on the channels it kept |
 | `GET /api/result/whole` | the whole `RefinementResult` as one document, curves included, as a script reads it |
 | `POST /api/preview` | the calculated curve, the background, each phase, the three residuals and the ticks at values sent in the body and never applied; writes nothing, and says whether it evaluated the last compile, resized its windows or compiled afresh. Every compile cuts the peak tails where the last fit did, so at the head's values the curve and Rwp are the fit's. A Rietveld phase with a cell and no atoms adds nothing to the curve, and its ticks stay |
-| `GET /api/background` | the background curve at the working state's values, the observed pattern, and the curve's esd at each fitted channel through the whole covariance of the free parameters, or on a Pawley fit the last fit's own `y_background_esd`, which the header's `band_from` tells apart; where there is no band, `band_absent` says why; `?hold=` names paths held for that answer alone, so the band shows what a pending hold would give; writes nothing |
+| `GET /api/background` | the background curve at the working state's values, the observed pattern, and the curve's esd at each fitted channel through the whole covariance of the free parameters, or on a Pawley fit the last fit's own `y_background_esd`, which the header's `band_from` tells apart; where there is no band, `band_absent` says why; `?hold=` names paths held for that answer alone, so the band shows what a pending hold would give; `?band=0` asks for the curve alone, served before the model compile the band needs, its header saying `band_pending`; writes nothing |
 | `GET /api/report` · `POST /api/report/apply` | the `FitReport`; run the stage one of its suggestions names |
 
 ### Peaks and indexing

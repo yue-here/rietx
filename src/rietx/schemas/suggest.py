@@ -230,8 +230,9 @@ class SuggestionResult(Base):
     Attributes
     ----------
     groups
-        The parameters worth refining next, largest gain first. Empty means none
-        would improve the fit by more than noise.
+        The parameters worth refining next, largest gain first. Empty means that no
+        parameter the data can tell from the refined ones is predicted to improve
+        the fit by more than noise.
     non_separable
         Parameters whose effect the refined ones can already imitate. Each one's
         ``absorption`` says how fully.
@@ -259,8 +260,8 @@ class SuggestionResult(Base):
     Notes
     -----
     ``groups`` is ranked by descending gain and carries only candidates above
-    ``noise_floor`` — a converged fit therefore has an *empty* list, which is
-    the correct suggestion.  ``below_floor`` holds the separable candidates at
+    ``noise_floor``.  An empty list is a statement about linear predictions at
+    the current values, so it is no proof of convergence.  ``below_floor`` holds the separable candidates at
     or below it, largest gain first, each with the ``delta_bic`` it was
     charged.  That can be positive under the floor where ln N_eff is under 9
     (uncorrelated residuals, up to about 8100 points) or χ²_red under 1.  ``non_separable`` holds candidates the absorption gate refused

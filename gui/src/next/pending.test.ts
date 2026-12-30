@@ -49,7 +49,7 @@ vi.mock("../api", async (original) => {
       structure: async () => ({ structure: { phases: [] }, sites: [], symmetry: [] }),
       symmetry: async () => ({ letters: [] }),
       instrument: async () => ({ instrument: LAB }),
-      uploadFile: async () => ({ upload: "u1" }),
+      uploadFile: async () => ({ upload: "u1", reader: "rx.load_instrument_profile" }),
       patchInstrument: (instrument: unknown, label?: string) => patchInstrument(instrument, label),
       patchParams: (delta: unknown) => patchParams(delta),
     },
