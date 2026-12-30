@@ -5864,8 +5864,8 @@ ROWS: tuple[Row, ...] = (
                  "that leaves a choice open is surfaced; WP-1455)")),
     Row("TOPAS_VALUE_UNSETTLED", "code", tier=1, ambiguity=1, response="warning",
         evidence=('read the one site, topas.read_topas_inp, and the four causes it reports, '
-                  'each a sentence naming the parameter or statement and what was read: an existing_prm '
-                  'it does not apply (_unapplied_edits, and one whose equation does not '
+                  'each a sentence naming the parameter or statement and what was read: an '
+                  'existing_prm it does not apply (_unapplied_edits, and one whose equation does not '
                   'evaluate), a parameter with several values (_declarations), a '
                   'weight_percent or an emission line (which no conversion builds from) or a '
                   'cell limit (a search window) that does not read, read as absent, and an '
@@ -5873,8 +5873,8 @@ ROWS: tuple[Row, ...] = (
                   'declares, or a parameter spelled like a keyword of the site), read as 1. The first '
                   'two are said only where a slot rests on one (_Symbols.said), the rest where '
                   'they stand. Every other equation is '
-                  'evaluated or its construct refused, and every other edit applied, checked against the reference\'s own '
-                  'worked examples (tests/test_projects_topas.py, the section on what a number '
+                  'evaluated or its construct refused, and every other edit applied, checked '
+                  'against the reference\'s own worked examples (tests/test_projects_topas.py, the section on what a number '
                   'after `;:` means). In a slot the structure is built from, a stated value it cannot '
                   'read in any form is refused and never reported here (_refuse_unreadable)'),
         responds=("quote no cell, scale, occupancy, coordinate, Biso, weight percent or "
@@ -5886,8 +5886,8 @@ ROWS: tuple[Row, ...] = (
                  "by the value at the next run (2.9). In each cause the value read may differ "
                  "from the one TOPAS uses, because this reader has no loop to run the edit in, "
                  "no evaluator for the equation, one table where TOPAS keeps a scope per "
-                 "phase (a time-of-flight bank's laws are read with one per phase), no body for the macro, no `;` to end the equation at, or two "
-                 "readings of one line. A line with two readings keeps the one that gives no "
+                 "phase (a time-of-flight bank's laws are read with one per phase), no body "
+                 "for the macro, no `;` to end the equation at, or two readings of one line. A line with two readings keeps the one that gives no "
                  "number a second use, and both are said, as Rule 1 has an open input.")),
     Row("VARIABLE_NOT_FREED", "code", tier=1, ambiguity=1,
         response="warning",

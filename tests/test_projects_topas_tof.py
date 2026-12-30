@@ -1246,6 +1246,18 @@ def test_the_phases_of_a_dataset_share_all_but_their_locals(
     assert bank.profile["sig1"].value == pytest.approx(plain.profile["sig1"].value, rel=1e-12)
 
 
+def test_a_local_with_no_name_renames_no_number_of_its_phase(tmp_path):
+    """The `prm` of the second phase is the dataset's, and its 3 stays a 3 though
+    a `local` beside it gives a value and no name."""
+    _, plain = _bank(tmp_path, phase=_K_LAW.replace("k D_", "3 D_") * 2)
+    bank = read_topas_inp(_inp(
+        tmp_path, _HEAD + "  local k 5\n" + _K_LAW + _HEAD + _K_LAW + _PHASE
+        + "    local 5\n    prm !k 3\n" + _LAW_SHAPE.format(width="k D_spacing")
+    )).tof_banks[1]
+    assert bank.refused == []
+    assert bank.profile["sig1"].value == plain.profile["sig1"].value
+
+
 def test_a_phases_edit_of_its_own_local_reaches_no_other_phase(tmp_path):
     _, plain = _bank(tmp_path, phase=_K_LAW.replace("k D_", "3 D_"))
     _, bank = _bank(tmp_path, phase=_PHASE + "    local k 3\n" + _LAW_SHAPE.format(
