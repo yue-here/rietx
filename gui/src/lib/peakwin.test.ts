@@ -130,7 +130,7 @@ describe("which peaks the windows open on (WP-2436)", () => {
     const c = phases({ quartz: major, zincite: [[31, 6], [47, 9]] });
     // the quartz peak at 65° is the lowest of its six
     expect(shown(c)).toEqual(["quartz 18.00", "quartz 25.00", "quartz 38.00", "quartz 45.00", "zincite 47.00", "quartz 55.00"]);
-    expect(said(c)).toBe("The strongest peak in each sixth of the pattern. 1 gave way to show every phase.");
+    expect(said(c)).toBe("The strongest peak in each sixth of the pattern. 1 peak gave way to show every phase.");
   });
 
   it("keeps the tallest peak of the pattern when phases are added beside it", () => {
@@ -139,7 +139,7 @@ describe("which peaks the windows open on (WP-2436)", () => {
     expect(shown(one)).toEqual(["quartz 18.00", "zincite 19.00", "quartz 25.00", "quartz 38.00", "quartz 45.00", "quartz 55.00"]);
     const two = phases({ quartz: major, zincite: [[19, 6]], corundum: [[37, 8]] });
     expect(shown(two)).toEqual(["quartz 18.00", "zincite 19.00", "quartz 25.00", "corundum 37.00", "quartz 38.00", "quartz 45.00"]);
-    expect(said(two)).toBe("The strongest peak in each sixth of the pattern. 2 gave way to show every phase.");
+    expect(said(two)).toBe("The strongest peak in each sixth of the pattern. 2 peaks gave way to show every phase.");
   });
 
   it("takes a window from no phase's last one, and from the lowest where phases hold as many", () => {

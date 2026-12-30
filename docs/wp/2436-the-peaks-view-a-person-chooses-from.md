@@ -76,9 +76,36 @@ None outside the project.
 
 ## Handover log
 
-- **2026-12-30** — created. The Peaks view will say how it chose its windows and let a person choose
-  their own; the design is approved and nothing is built. No open WP owns it: WP-2434 is closed, and
-  WP-2378 holds only the compared fit that `Peak shape alone` drops. Next: part A.
+- **2026-12-30** — part A is finished (#2743). On a mixture the Peaks graph left out the two tallest
+  peaks of the whole pattern, because a phase with no window took the nearest one. It now takes the
+  window of the lowest peak. The line beside the menu says how many peaks gave way, so it stays true.
+  Pins, removing and the zoomable strip are not started.
+
+  *Done.* `choosePeaks` takes a window from the phase that holds the most, and from the lowest peak
+  among them. A phase never gives its last window. Of equal heights the later one goes, so the tallest
+  peak of the pattern always stays. Where no phase holds two windows, one more opens. On `cpd-1a.prn`
+  the six are fluorite at 28.28°, 47.02°, 55.77° and 87.38°, corundum at 35.16° and zincite at
+  36.27°. The line reads "The strongest peak in each sixth of the pattern. 2 peaks gave way to show
+  every phase."
+
+  *Found by the code review and fixed.* One tall peak could make the page read a weak phase's Kα2 as
+  its primary line. A reflection on a Kα2 image of its own phase left the list. A broad peak alone
+  among sharp ones showed only its crown. A choice in `Show` moved the windows, against
+  `gui/STYLE.md` principle 4. The share of χ² was a linear scan for each peak.
+
+  *Known limits, left as they are.* The page holds neither a curve nor a scale for each phase, so all
+  three need the server to send one, and none is asked for.
+  - A strong phase whose every peak has a line of a dense weak phase under it is named after the weak
+    one.
+  - A peak of one phase on a taller phase's Kα2 line is left out of the list and the arrows.
+  - A phase at zero scale can still get a window, where other phases' tails keep the model above the
+    background at its lines. The entry below says it gets none, which holds only where they do not.
+
+  *Settled by Claude* after a blind check that made the same picks: the words of the line, under the
+  maintainer's instruction to change them by `gui/STYLE.md`, and the lowest peak among phases that
+  hold equally many windows, under the same instruction.
+
+  Next: part B.
 - **2026-12-30** — part A is built (#2743). The Peaks graph opens on the strongest peak in each sixth
   of the pattern, with a window for every phase that has a line in range. A `Show` menu offers the
   worst fitted and the strongest peaks, and a line says how they were chosen.
@@ -105,3 +132,6 @@ None outside the project.
   picks it. The Interactive tab's slider ranges still use the older `peakWindows`.
 
   Next: part B.
+- **2026-12-30** — created. The Peaks view will say how it chose its windows and let a person choose
+  their own; the design is approved and nothing is built. No open WP owns it: WP-2434 is closed, and
+  WP-2378 holds only the compared fit that `Peak shape alone` drops. Next: part A.

@@ -328,7 +328,7 @@ export function howChosen(how: Choosing, peaks: readonly Peak[], shown: readonly
   if (how === "worst") return "The peaks that add most to χ².";
   if (how === "strongest") return "The tallest peaks in the fit.";
   const gone = range ? strongestInEach(peaks, range, n).filter((i) => !shown.includes(i)).length : 0;
-  if (gone) return `The strongest peak in each sixth of the pattern. ${gone} gave way to show every phase.`;
+  if (gone) return `The strongest peak in each sixth of the pattern. ${gone} peak${gone > 1 ? "s" : ""} gave way to show every phase.`;
   return `The strongest peak in each sixth of the pattern${
     new Set(peaks.filter((p) => p.hkl).map((p) => p.phase)).size > 1 ? ", with at least one for each phase" : ""}.`;
 }

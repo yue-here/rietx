@@ -78,7 +78,7 @@ def test_each_choice_shows_its_peaks_and_says_how(browser, mixture):  # noqa: F8
     # fluorite's two tallest peaks are the pattern's, and its two lowest gave way
     assert [re.search(r"(\d+)\.\d+°", c)[1] for c in across if "fluorite" in c][:2] == ["28", "47"], across
     assert said.inner_text() == \
-        "The strongest peak in each sixth of the pattern. 2 gave way to show every phase."
+        "The strongest peak in each sixth of the pattern. 2 peaks gave way to show every phase."
     if os.environ.get("RIETX_SHOTS"):
         page.screenshot(path=os.path.join(os.environ["RIETX_SHOTS"], "peaks-across.png"))
 
