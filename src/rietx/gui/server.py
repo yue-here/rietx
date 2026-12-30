@@ -331,6 +331,7 @@ ROUTES: dict[tuple[str, str], Any] = {
         lambda s, q, b: s.upload_scans((q.get("upload") or [""])[0]),
     ("GET", "/api/instrument"): lambda s, q, b: s.instrument(),
     ("PATCH", "/api/instrument"): lambda s, q, b: s.instrument_patch(b),
+    ("POST", "/api/instrument/feature"): lambda s, q, b: s.instrument_feature(b),
 
     ("POST", "/api/run"): lambda s, q, b: s.run(b),
     ("POST", "/api/cancel"): lambda s, q, b: s.cancel(),
@@ -465,6 +466,7 @@ BODY_KEYS: dict[tuple[str, str], frozenset[str]] = {
         ("POST", "/api/structure/symmetry/preview"): "phase space_group",
         ("POST", "/api/structure/symmetry"): "phase space_group",
         ("PATCH", "/api/instrument"): "instrument label",
+        ("POST", "/api/instrument/feature"): "feature on two_theta height index",
         ("POST", "/api/cancel"): "",
         ("POST", "/api/preview"): "values",
         ("POST", "/api/report/apply"): "kind paths plan",

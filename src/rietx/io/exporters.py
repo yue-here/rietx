@@ -31,6 +31,7 @@ References
 from __future__ import annotations
 
 import csv
+import functools
 import math
 import re
 from dataclasses import dataclass, replace
@@ -44,6 +45,7 @@ import numpy as np
 from .. import _atom_paths
 from ..crystallography.cif import format_su  # noqa: F401
 from ..crystallography.lattice import d_spacings
+from ..crystallography.one_atom import OneAtomSite, as_one_atom, images_of_findings, said
 from ..crystallography.stephens import S_NAMES
 from ..model.components import COMPONENT_AGGREGATE
 from ..model.forward import CompiledModel
@@ -256,7 +258,7 @@ def reflection_table(model: CompiledModel, values: dict[str, float],
         # H + m·k (WP-1326), which is what the d-spacing and every angle below
         # must be computed from
         order = cp.reflections.satellite_order
-        d = d_spacings(cp.reflections.index, *cell)
+        d = d_spacings(model._row_index(cp, values), *cell)
         if model.axis == "tof":
             # a bank (#1985): one row per reflection, placed in µs.  Rietveld
             # with structure intensities is the only mode a bank compiles, and
@@ -1120,7 +1122,8 @@ def _special_details(result: RefinementResult, structure: Structure,
 
 def _write_refinement_metadata(block, result: RefinementResult,
                                instrument: Instrument,
-                               structure: Structure) -> None:
+                               structure: Structure,
+                               restated: list[OneAtomSite]) -> None:
     """The refinement's scalars and the experiment's, on the pattern block.
 
     R factors per Toby (2006), the pdCIF profile tags so a powder reader finds
@@ -1172,6 +1175,7 @@ def _write_refinement_metadata(block, result: RefinementResult,
         pairs.append(("_exptl_absorpt_correction_type", "none"))
     details = _special_details(
         result, structure, instrument, _not_held(result, structure, instrument))
+    details += [said(site) for site in restated]
     no_su = frozenset(p.path for p in result.parameters if p.stderr is None)
     if details:
         pairs.append(("_pd_proc_ls_special_details",
@@ -1270,7 +1274,62 @@ def _write_phase_agreement(block, row: PhaseAgreement | None) -> None:
         block.set_pair("_refine_ls_number_reflns", str(row.n_reflections))
 
 
-def _write_geometry_loops(block, result: RefinementResult, ip: int, name: str) -> None:
+def _one_atom_geometry(geometry, structure: Structure, sites: list[OneAtomSite]):
+    """``geometry`` for a file that states each of ``sites`` as one atom (#2716).
+
+    The table lists every image the fit counted, and the images of such a site
+    coincide in groups on its position.  A row is kept once for each set of
+    distinct atoms, and a row from an atom to its own coincident image is left
+    out.  A kept row that names such a site loses its esd, which holds the
+    fitted distance off the position.
+    """
+    from ..crystallography.symmetry import _group_arrays, group_key, resolve_group
+
+    landed = {(s.phase_index, s.atom_index): np.array(s.position) for s in sites}
+
+    @functools.cache
+    def operations(ip: int):
+        phase = structure.phases[ip]
+        return _group_arrays(group_key(
+            resolve_group(phase.space_group, phase.symmetry_operations)))[1:3]
+
+    @functools.cache
+    def atom_at(ip: int, j: int, code: str | None):
+        """One key per distinct atom: the first operation that reaches it, and
+        the lattice translation from there."""
+        if code is None or (ip, j) not in landed:
+            return j, code
+        rot, tran = operations(ip)
+        op, _, cell = ("1", "", "555") if code == "." else code.partition("_")
+        images = rot @ landed[ip, j] + tran
+        off = images[int(op) - 1] - images
+        first = int(np.argmax(np.all(np.abs(off - np.round(off)) < 1e-6, axis=1)))
+        shift = np.round(off[first]).astype(int) + [int(c) - 5 for c in cell or "555"]
+        return j, first, *shift.tolist()
+
+    def rows(table, n: int):
+        seen, out = set(), []
+        for row in table or ():
+            index = [getattr(row, f"atom_index_{k}") for k in range(1, n + 1)]
+            if not any((row.phase_index, j) in landed for j in index):
+                out.append(row)
+                continue
+            atoms = tuple(atom_at(row.phase_index, j, getattr(row, f"symmetry_{k}"))
+                          for k, j in enumerate(index, start=1))
+            ends = (row.phase_index, *(min(atoms, atoms[::-1], key=repr)
+                                       if n > 2 else atoms))
+            if len(set(atoms)) == n and ends not in seen:
+                seen.add(ends)
+                out.append(row.model_copy(update={"stderr": None}))
+        return out
+
+    return geometry.model_copy(update={
+        "distances": rows(geometry.distances, 2), "angles": rows(geometry.angles, 3),
+        "torsions": None if geometry.torsions is None else rows(geometry.torsions, 4)})
+
+
+def _write_geometry_loops(block, result: RefinementResult, ip: int, name: str,
+                          restated: list[OneAtomSite]) -> None:
     """``_geom_bond`` / ``_geom_contact`` / ``_geom_angle`` / ``_geom_torsion``.
 
     Tag names are the COMCIFS core dictionary's, checked rather than
@@ -1399,6 +1458,12 @@ def _write_geometry_loops(block, result: RefinementResult, ip: int, name: str) -
             "(_pd_proc_ls_special_details)." if result._derived_esds_lost else
             "A value written without su depends on nothing refined, "
             "or is fixed by symmetry.")
+    here = [site.label for site in restated if site.phase_index == ip]
+    if here:
+        details.append(
+            f"A distance or an angle to {', '.join(here)} has no su here. The refined "
+            "one holds the uncertainty of a coordinate that the special position fixes "
+            "(_pd_proc_ls_special_details).")
     details.extend(f"{note[0].upper()}{note[1:]}." for note in no_room)
     if dropped:
         details.append(f"{dropped} row{'s' if dropped > 1 else ''} whose image "
@@ -1499,6 +1564,11 @@ def refinement_cif_doc(result: RefinementResult, structure: Structure,
         raise ValueError(f"refinement_cif_doc(): phase_index={phase_index} names no "
                          f"phase; the structure has {len(structure.phases)}, "
                          f"numbered from 0")
+    from ..crystallography.symmetry import refuse_modulation
+
+    for ip, phase in enumerate(structure.phases):
+        if phase_index in (None, ip):
+            refuse_modulation(phase, "a refinement CIF")
     result = _cif_pattern(result, "refinement_cif_doc()")
     if pattern is not None:
         require_matched_axis(pattern, "refinement_cif_doc()", instrument=instrument)
@@ -1512,7 +1582,19 @@ def refinement_cif_doc(result: RefinementResult, structure: Structure,
     not_held = _not_held(result, structure, instrument)
     no_su = [p.path for p in result.parameters
              if p.stderr is None or p.path in not_held]
-    for ip, phase in enumerate(structure.phases):
+    # a site the fit left on a special position with more images than one atom
+    # has there: the file states one atom that holds the same content (#2716)
+    images = {path: m for path, m in images_of_findings(
+        structure, result.diagnostics, not_held).items()
+        if phase_index is None or path.startswith(f"phases.{phase_index}.")}
+    stated, restated = as_one_atom(structure, images)
+    no_su = [p for p in no_su if not any(p in site.fixed for site in restated)]
+    no_su += [p for site in restated for p in site.unknown]
+    fitted = result
+    if restated and result.geometry is not None:
+        fitted = result.model_copy(update={
+            "geometry": _one_atom_geometry(result.geometry, stated, restated)})
+    for ip, phase in enumerate(stated.phases):
         if phase_index not in (None, ip):
             continue
         block = doc.add_new_block(block_name(phase.name, ip, taken))
@@ -1549,12 +1631,12 @@ def refinement_cif_doc(result: RefinementResult, structure: Structure,
         # factors are: the labels a _geom_ loop names are that block's
         # _atom_site labels, and a code is resolved against that block's symop
         # loop.  Nothing is written when the fit produced no table.
-        _write_geometry_loops(block, result, ip, phase.name)
+        _write_geometry_loops(block, fitted, ip, phase.name, restated)
         if len(doc) == 1:
             # refinement scalars + the pattern loop live on the first block, so
             # a single-phase export is one self-contained block that both
             # read_pdcif (pattern) and structure_from_cif (structure) re-read
-            _write_refinement_metadata(block, result, instrument, structure)
+            _write_refinement_metadata(block, result, instrument, structure, restated)
             # a bank's result carries no 2θ curve and its source no
             # wavelength, so it has no angular pattern loop to write
             if result.two_theta is not None:

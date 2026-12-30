@@ -1192,6 +1192,48 @@ def test_a_preset_1_14_0_stored_keeps_its_name(tmp_path, pattern_file, name):
     assert project.doc.plan == PlanSpec.from_plan(resolve_plan("mccusker_default", "pawley", kind))
 
 
+@pytest.mark.parametrize("name", sorted(rx.PLAN_PRESETS))
+def test_a_preset_stored_before_q_keeps_its_name(tmp_path, pattern_file, name):
+    """A preset's cell stage frees a modulation vector's components too (WP-2420), and a
+    project saved before that holds the stage without them.  They match nothing on a
+    phase with no modulation, so the plan is still the preset, and still follows a
+    change of fit mode: left as Pawley's, it fitted a Rietveld phase with no scale."""
+    from rietx.gui.method import PLAN_KEY, follow_plan
+    from rietx.schemas.plan import PlanSpec
+    from rietx.strategy.staged import PLAN_INFO, resolve_plan
+
+    now = PlanSpec.from_plan(rx.PLAN_PRESETS[name]())
+    # as stored: the glob spelled here, so that this does not follow the code
+    q = "phases.*.modulation.vectors.*.q*"
+    then = now.model_copy(deep=True)
+    for stage in then.stages:
+        stage.turn_on = [g for g in stage.turn_on if g != q]
+    assert then.preset_name() == now.preset_name() is not None
+    if then == now:
+        return
+    # on a modulated phase it leaves q where it is, which the preset does not
+    assert then.preset_name(modulated=True) is None
+    assert now.preset_name(modulated=True) == now.preset_name()
+    edited = then.model_copy(update={"correlation_guard": 0.5})
+    assert edited.preset_name() is None
+    if "pawley" not in PLAN_INFO[name].modes:
+        return
+    project = _create(tmp_path / "p.rex", pattern_file, plan="mccusker_default")
+    kind = project.refinement.instrument.geometry.kind
+    stored = PlanSpec.from_plan(resolve_plan(name, "pawley", kind))
+    for stage in stored.stages:
+        stage.turn_on = [g for g in stage.turn_on if g != q]
+    project.doc.plan = stored
+    assert follow_plan(project.doc, "pawley", "rietveld", geometry_was=kind, geometry=kind)
+    assert any("phases.*.scale" in s.turn_on for s in project.doc.plan.stages)
+    # beside a preset Pawley set aside, the stored plan still stands in for it
+    if name == "pawley_default":
+        project.doc.plan, project.doc.ui[PLAN_KEY] = stored, "sample_refine"
+        assert follow_plan(project.doc, "pawley", "rietveld", geometry_was=kind, geometry=kind)
+        assert project.doc.plan == PlanSpec.from_plan(
+            resolve_plan("sample_refine", "rietveld", kind))
+
+
 def test_a_stored_plan_holding_max_iter_0_still_opens(tmp_path, pattern_file):
     """Every old file opens (WP-1947, the review of #1640).
 

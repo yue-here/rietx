@@ -76,7 +76,8 @@ from typing import NamedTuple, Optional
 _HOOKS = str(Path(__file__).resolve().parent)  # appended, never inserted: a
 if _HOOKS not in sys.path:  # loose script here must not shadow a stdlib module
     sys.path.append(_HOOKS)
-import wp_claim  # noqa: E402  (sibling hook, not a package)
+import windows_probe  # noqa: E402  (sibling hooks, not a package)
+import wp_claim  # noqa: E402
 
 
 def host_arch() -> str:
@@ -186,8 +187,10 @@ def repo_line(root: Path) -> str:
             if ahead == "0":
                 position += " · merged"  # /wp-start step 3: branch afresh
     status = _git(root, "status", "--porcelain")
-    n_dirty = len(status.splitlines()) if status else 0
-    dirty = "clean" if n_dirty == 0 else f"{n_dirty} uncommitted"
+    if status is None:  # git gave no answer, which is not "nothing changed"
+        dirty = "uncommitted changes unknown"
+    else:
+        dirty = f"{len(status.splitlines())} uncommitted" if status else "clean"
     return f"{root} @ {branch} · {position} · {dirty}"
 
 
@@ -226,7 +229,7 @@ def release_flag(root: Path, today: Optional[dt.date] = None) -> Optional[str]:
 class Session(NamedTuple):
     pid: int
     age: str  # ``ps`` etime, e.g. ``05-03:56:23``
-    cwd: str
+    cwd: Optional[str]  # None: it runs, and where it sits could not be read
 
 
 def _run(*args: str) -> Optional[str]:
@@ -270,24 +273,43 @@ def _session_rows(ps_out: str) -> list[tuple[int, str]]:
 
 
 #: What a reader says where ``live_sessions`` could not look (WP-2385).
-UNSEEN = "unknown: this machine's ps cannot list claude sessions"
+UNSEEN = "unknown: this machine's process table could not be read"
+
+
+def unmeasured(sessions: Optional[list[Session]]) -> str:
+    """Why this scan cannot call a tree empty, or "" when it can.
+
+    One session whose folder is unknown may sit in any tree, so it is enough.
+    """
+    if sessions is None:
+        return UNSEEN
+    lost = ", ".join(str(s.pid) for s in sessions if s.cwd is None)
+    return f"unknown: claude pid {lost} is running in a folder this scan cannot read" if lost else ""
 
 
 def live_sessions() -> Optional[list[Session]]:
     """Every ``claude`` session on this machine, with its shell's cwd.
 
-    ``None`` when the process table cannot be read at all: Windows, where the
-    ``ps`` on PATH is Git Bash's and takes none of these flags.  An empty list
-    there would say "no session is in that tree", which nothing measured, and
-    ``wp_claim`` would offer a live session's tree as dormant (WP-2385).
+    ``None`` when the process table cannot be read at all, and a session whose
+    cwd cannot be read keeps its row with ``cwd`` ``None`` (no ``lsof``, or
+    another user's process).  Dropping either would say "no session is in that
+    tree", which nothing measured, and ``wp_claim`` would offer a live
+    session's tree as dormant (WP-2385).
+
+    Windows has no such ``ps``, nor a call for another process's cwd; what
+    answers there is ``windows_probe``.
     """
+    if sys.platform == "win32":
+        found = windows_probe.live_sessions()
+        return None if found is None else [Session(*row) for row in found]
     out = _run("ps", "-axwwo", "pid=,etime=,args=")
     if out is None:
         return None
     sessions = []
     for pid, age in _session_rows(out):
         cwd = _cwd_of(pid)
-        if cwd is not None:
+        # No cwd and no process: it ended between the two reads.
+        if cwd is not None or _run("ps", "-o", "pid=", "-p", str(pid)):
             sessions.append(Session(pid, age, cwd))
     return sessions
 
@@ -303,6 +325,8 @@ def _ancestors() -> set[int]:
     own = os.environ.get("CLAUDE_PID", "")
     seen: set[int] = {int(own)} if own.isdigit() else set()
     pid = os.getpid()
+    if sys.platform == "win32":
+        return seen | windows_probe.ancestors(windows_probe.process_table() or {}, pid)
     for _ in range(32):
         out = _run("ps", "-o", "ppid=", "-p", str(pid))
         if not out or not out.strip().isdigit():
@@ -333,7 +357,7 @@ def sessions_sharing(
     mine = root.resolve()
     hits = []
     for s in sessions:
-        if s.pid in exclude:
+        if s.pid in exclude or s.cwd is None:
             continue
         cwd = Path(s.cwd).resolve()
         owners = [r for r in resolved if cwd == r or r in cwd.parents]
@@ -607,8 +631,11 @@ def render(root: Path) -> str:
         lines.append(f"⚠ {vflag}")
     sessions, excl = live_sessions(), _ancestors()  # one process scan, two flags
     if sessions is None:  # on the first line, so a quiet machine still prints one
-        lines[0] += " · other sessions unseen (ps cannot list them here)"
+        lines[0] += " · other sessions unseen (the process table could not be read)"
         sessions = []
+    lost = [str(s.pid) for s in sessions if s.cwd is None and s.pid not in excl]
+    if lost:
+        lines[0] += f" · claude pid {', '.join(lost)} in a folder this scan cannot read"
     for s in sessions_sharing(root, sessions, worktree_roots(root), excl):
         lines.append(
             f"⚠ another claude session is in this tree (pid {s.pid}, up {s.age}) — {SHARED_HINT}"
@@ -649,7 +676,15 @@ def hook_cwd() -> Optional[Path]:
     the window means no hook payload, never a hang.
     """
     try:
-        if sys.stdin.isatty() or not select.select([sys.stdin], [], [], 0.2)[0]:
+        if sys.stdin.isatty():
+            return None
+        # select takes only sockets on Windows, so it raised there on every
+        # payload and the report was about the launch checkout (WP-2385).
+        if sys.platform == "win32":
+            ready = windows_probe.stdin_ready(0.2)
+        else:
+            ready = select.select([sys.stdin], [], [], 0.2)[0]
+        if not ready:
             return None
         text = sys.stdin.buffer.read().decode("utf-8", "replace").strip()
         cwd = json.loads(text).get("cwd") if text else None
