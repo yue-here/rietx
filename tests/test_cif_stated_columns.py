@@ -237,6 +237,21 @@ def test_a_stated_zero_b_and_a_stated_zero_occupancy_are_read_as_stated(tmp_path
     assert o.occ.value == 0.0
 
 
+@pytest.mark.parametrize("stated, said", [("0", True), ("0.0067", False)])
+def test_a_stated_zero_beside_a_tensor_is_not_called_u_eq(tmp_path, stated, said):
+    """TOPAS writes ``0`` in the isotropic column of a site it refined with U_ij.
+    The zero is read as stated, and the note said the site was read as U_eq."""
+    tensor = ("loop_\n_atom_site_aniso_label\n" + "\n".join(
+        f"_atom_site_aniso_U_{ij}" for ij in ("11", "22", "33", "12", "13", "23"))
+        + "\nFe1 0.0067 0.0067 0.0067 0.001 0.001 0.001\n")
+    cols = {"_atom_site_U_iso_or_equiv": [stated, "0.005"]}
+    phase, found = _read(tmp_path, _cif([FE, O_EXACT], cols) + tensor)
+    (note,) = [d for d in found if d.code == "CIF_ANISO_COLLAPSED"]
+    assert (phase.atoms[0].biso.value == 0.0) is said
+    assert ("0 for Fe1" in note.message) is said
+    assert ("read as U_eq" in note.message) is not said
+
+
 def test_an_absent_b_and_an_absent_occupancy_keep_their_defaults(tmp_path):
     """The other side of the same test: no column, no statement."""
     phase, _ = _read(tmp_path, _cif([FE, O_EXACT]))
