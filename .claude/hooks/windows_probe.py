@@ -22,7 +22,8 @@ creation time, so a record whose time differs from the live process's is stale.
 may be one this scan does not know, or its Claude Code may write no ``cwd``.
 Such a ``claude.exe`` comes back with ``cwd`` ``None``, and no reader may then
 call a tree empty (WP-2385).  A Claude Code run as ``node.exe`` (an old npm
-install) is seen only through its record.
+install) is seen only through its record, so a record that names no folder, or
+no start time to check, still reports it, with ``cwd`` ``None``.
 """
 
 from __future__ import annotations
@@ -36,6 +37,7 @@ from pathlib import Path
 from typing import Iterable, NamedTuple, Optional
 
 CLAUDE = "claude.exe"
+NODE = "node.exe"
 _FILETIME_UNIX = 116444736000000000  # 1970-01-01 in 100 ns ticks since 1601
 
 
@@ -163,11 +165,16 @@ def place(table: dict[int, Proc], records: Iterable[dict]) -> dict[int, Optional
     for record in records:
         pid, cwd, started = record.get("pid"), record.get("cwd"), record.get("procStart")
         proc = table.get(pid) if isinstance(pid, int) else None
-        if proc is None or proc.started is None or not isinstance(cwd, str) or not cwd:
+        if proc is None:
             continue
-        if str(started) == str(proc.started):
+        checked = None not in (started, proc.started)
+        if checked and str(started) != str(proc.started):
+            continue  # stale: a crash left the file and Windows reused the pid
+        if checked and isinstance(cwd, str) and cwd:
             placed[pid] = cwd
-    hosts = {parent(table, pid) for pid in placed}
+        elif proc.name.lower() == NODE:  # the loop below finds only claude.exe
+            placed.setdefault(pid, None)
+    hosts = {parent(table, pid) for pid, cwd in placed.items() if cwd is not None}
     for pid, proc in table.items():
         if proc.name.lower() != CLAUDE or proc.desktop or pid in placed or pid in hosts:
             continue

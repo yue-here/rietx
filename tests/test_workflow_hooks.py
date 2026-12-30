@@ -17,6 +17,7 @@ import importlib.util
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -905,7 +906,9 @@ def test_the_refusal_names_the_holder_and_the_way_past_it(
 
     message = create.clash_refusal(main, "9101")
     assert "pid 11" in message and "wp9101-outer" in message
-    assert f"release --worktree {outer.resolve()}" in message
+    # Read back as a POSIX shell reads it: a bare Windows path lost its backslashes.
+    (command,) = [line for line in message.splitlines() if "release --worktree" in line]
+    assert shlex.split(command)[-1] == str(outer.resolve())
 
     assert create.clash_refusal(main, "9102") == ""  # a dormant tree never refuses
     assert create.clash_refusal(main, "9999") == ""  # nothing at all
@@ -1278,6 +1281,21 @@ def test_windows_places_a_session_by_the_record_its_own_process_wrote(tmp_path: 
 def test_windows_keeps_a_claude_process_it_cannot_place(record) -> None:
     table = {10: probe.Proc(0, "claude.exe", 200), 11: probe.Proc(0, "python.exe", 200)}
     assert probe.place(table, [record] if record else []) == {10: None}
+
+
+@pytest.mark.parametrize(
+    ("record", "found"),
+    [
+        ({"pid": 10, "procStart": 200, "cwd": "C:/a"}, {10: "C:/a"}),
+        ({"pid": 10, "procStart": 200}, {10: None}),  # writes no cwd
+        ({"pid": 10, "cwd": "C:/a"}, {10: None}),  # writes no start time
+        ({"pid": 10, "procStart": 199, "cwd": "C:/a"}, {}),  # the pid is another program's now
+    ],
+)
+def test_windows_keeps_a_node_session_its_record_cannot_place(record: dict, found: dict) -> None:
+    """An old npm install runs as ``node.exe``, so its record is the only sign
+    of it.  Dropped for lacking a folder, its tree read as dormant."""
+    assert probe.place({10: probe.Proc(0, "node.exe", 200)}, [record]) == found
 
 
 def test_windows_takes_no_reused_pid_for_a_parent() -> None:
