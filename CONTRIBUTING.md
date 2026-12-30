@@ -20,8 +20,8 @@ the wrong tree.
 
 ```sh
 .venv/bin/python -m ruff check src tests examples                    # must be clean
-.venv/bin/python -m pytest -n auto --dist loadgroup -m "not slow"    # fast suite, ~1-3 min
-.venv/bin/python -m pytest -n auto --dist loadgroup                  # full suite, ~15-30 min
+.venv/bin/python -m pytest -n auto --dist loadgroup -m "not slow"    # fast suite, ~20 min on a 12-core desktop
+.venv/bin/python -m pytest -n auto --dist loadgroup                  # full suite, ~4 h in CI
 ```
 
 - `--dist loadgroup` is not optional: it honours the `xdist_group` marks
