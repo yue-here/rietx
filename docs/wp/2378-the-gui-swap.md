@@ -150,6 +150,15 @@ No flag, threshold or automatic action. The inventory walk is a test.
   carries none, so `Peaks.svelte` skips the other fit. A compared step's payload has `y_background`:
   keep it on `Overlay` and `Drawn`, draw `netCurve` of the two, and widen `shapeRange`. An agent's
   running fit sends no background, so it needs a field on the server. No other WP owns it.
+- **The instrument menu is still to build (2026-12-30).** Yue has seen it drawn, and approved only
+  the phase menu by name. The instrument band's `⋯` gains `Surface roughness ▸` (`Suortti`,
+  `Pitschke`), `Add a broad background peak…` and `Add an extra peak…`. A hump or an extra peak is
+  deleted from its own row. The phase menu is the pattern: `gui/phase_features.py`,
+  `POST /api/structure/feature` and `gui/src/lib/features.ts`.
+- **`Anisotropic ADPs` has two faults the phase menu's route avoids (2026-12-30).** Turned on while
+  the atom's Biso is ticked, it is refused with a pydantic message. Turned off and on again after a
+  fit that freed the tensor, its rows come back ticked. `GuiSession.structure_feature` shows both
+  fixes: untick the replaced row, and drop the old paths from the free set before the edit.
 
 ## Non-goals
 
@@ -723,6 +732,45 @@ npm --prefix gui test && npm --prefix gui run check
 - Issue #1667 item 1.
 
 ## Handover log
+
+- **2026-12-30** (ghostshift runner, branch `wp2378-phase-menu-features`, PR #2742) — A person can now
+  switch on a phase's anisotropic strain, preferred orientation or extinction from the window. Before,
+  only Python or an agent could. Yue asked for it after testing the GUI ("Can't find some features like
+  anisotropic strain") and approved the drawing on 2026-12-30.
+
+  *Done.*
+  1. **The route.** `POST /api/structure/feature` switches one correction, as one `Refinement.edit`.
+     `gui/phase_features.py` holds what each one is, its seed and why a phase cannot take it.
+     `GET /api/structure` carries that per phase as `features`.
+  2. **The menu.** Three rows stand between `Add atom…` and `Replace from CIF…`, as drawn.
+     Choosing a ticked one, or `None`, takes it off.
+  3. **The table.** The March-Dollase row shows its axis where a unit stands. The strain's free
+     directions are drawn by the coefficient that names each, S₄₀₀, S₂₀₂ and S₀₀₄ for fluorapatite,
+     and the other twelve coefficients fold into one line read off the server's ties.
+  4. **Two more ways in.** The command palette lists the rows. The filter box matches parameter paths,
+     so where nothing matches it offers the correction its text names.
+
+  *Settled by Claude.*
+  - Preferred orientation and extinction are grey on a Pawley or Le Bail phase, since neither reaches
+    a refined intensity (`model/forward.py`). The alternative was to add a row no fit can move.
+  - Taking a correction off drops the restraints on it and names them. `Refinement.edit` drops a tie
+    whose parameter went and keeps such a restraint, and the next fit then raised.
+  - Adding the strain unticks Lorentzian strain, since the schema refuses the pair. The alternative was
+    a refusal, which would have met every user who had ticked it. Taking the strain off brings the
+    value back, unticked.
+  - The strain group is titled `Stephens strain`. The drawing had `Stephens strain coefficient`, which
+    took two lines.
+
+  *Not done.* `/code-review` was skipped to save quota, on the coordinator's word: the runner read the
+  source diff once, which found that a linear restraint on a removed row survived (fixed, with a test).
+  To change the axis, take March–Dollase off and add it again.
+
+  *Measured* (Windows, `[dev]`, CPython 3.12). The GUI's Python tests with the docs, manual,
+  portability and audit files: 1302 passed and 2 failed, both fixed and passed on a rerun of their
+  files. Six browser files: 102 passed and 1 failed, a test that listed the old menu, fixed and passed
+  alone. vitest 1439 passed, svelte-check clean. The other browser files and the full suite were not run.
+
+  *Next.* The instrument menu, in § Inherited, once Yue approves it by name.
 
 - **2026-12-29** (ghostshift runner, branch `wp2378-late-font-and-settings-save`, PR #2709) — The
   parameter panel now always opens at the width its atom table needs, and two settings chosen
