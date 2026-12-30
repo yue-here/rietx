@@ -5374,6 +5374,15 @@ def test_a_zero_weight_excludes_its_point_beside_a_missing_one(tmp_path, su):
     assert "every other point keeps" not in zeros.message   # σ is not 1/√w here
 
 
+def test_a_zero_weight_needs_no_empty_calculated_intensity(tmp_path):
+    """The dictionary gives the zero its meaning alone, as a clean column's has
+    always been read."""
+    pat = rx.read_pattern(_left_out_pdcif(
+        tmp_path / "c.cif", _pd_proc_ls_weight=["0.0", *_W[1:3], "0.0", _W[4], "."],
+        _pd_calc_intensity_total=[150.0, 405.0, 890.0, 1190.0, 415.0, "."]), diagnostics=[])
+    assert pat.in_range_mask().tolist() == [False, True, True, False, True, False]
+
+
 @pytest.mark.parametrize("weights", [
     ["0.0", "0.0", "0.0", "0.0", "0.0", "."],       # no positive weight: not a weight column
     ["0.0", *_W[1:4], "-1.0", "."],                 # nor is one with a negative value

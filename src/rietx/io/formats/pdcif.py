@@ -773,9 +773,10 @@ PDCIF = PatternFormat(
     sigma=("an explicit …_su/…_esd loop on the intensity column read "
            "(_pd_proc_intensity_net, the last choice, included), else the su "
            "in parentheses on every intensity, else _pd_proc_ls_weight read "
-           "as w = 1/σ² (a zero weight excludes its point, per the "
-           "dictionary; a column that grows as an esd does is still read so, "
-           "with PATTERN_WEIGHT_SCALES_AS_ESD), else the Poisson fallback. An end "
+           "as w = 1/σ² (a column that grows as an esd does is still read so, "
+           "with PATTERN_WEIGHT_SCALES_AS_ESD), else the Poisson fallback. A zero weight "
+           "excludes its point whichever gave σ, per the dictionary, unless the column "
+           "holds a negative weight or no positive one. An end "
            "of the scan with neither a weight nor a calculated intensity is excluded"),
     matches=lambda p: p.suffix.lower() == ".cif" or _looks_pdcif(p),
     read=read_pdcif,

@@ -406,12 +406,17 @@ intensities did the same. The entry of 2026-12-27 left this open until the zeros
 
 *Counted (404 deposits with the column).* 107 hold zeros beside nulls. On all 107 every zero stands on a point with no calculated
 intensity, and the zeros stand in runs. In 17 files a run lies inside the scan, 13 to 651 points long, where a can, a cryostat or an
-impurity diffracts. 62 of the 107 take σ from an su.
+impurity diffracts. 62 of the 107 take σ from an su. Two more files hold one zero each beside an su and no null, again with no
+calculated intensity (4001328, 4001329).
 
 **Settled by Claude, checked blind.** A zero excludes its point whichever item gives σ, and σ is as before. The dictionary defines the zero
 apart from σ, and says to mark an excluded region with it (`cif_pd.dic`, `_pd_proc.ls_weight` and `_pd_proc.info_excluded_regions`).
 The other choice was to ask for an empty calculated intensity too, which the clean column never asked. A column with a negative
-entry, or with no positive one, marks nothing.
+entry, or with no positive one, marks nothing. This is option (d) of § Inherited, whose call Yue left to Claude on
+2026-12-27. It adds to the (f) settled that day. Practice runs the other way: GSAS-II and MAUD read no pdCIF weight, and Fox fits such
+a point. A refiner who models the can or the impurity would want the points, and the message says how to put them back.
+
+*Not built.* A column with zeros and a negative weight beside an su says nothing of either. No deposit on disk is like that.
 
 *The checker found one more.* rietx writes a stated σ as an su and an excluded point as weight 0, so its own refinement CIF came back
 with the excluded points in the fit. `test_an_excluded_region_beside_a_stated_sigma_reads_back` holds it.

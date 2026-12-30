@@ -4270,8 +4270,8 @@ ROWS: tuple[Row, ...] = (
                   "column is compared with sqrt(y); if it holds esds, write 2theta, intensity "
                   "and sigma to a file and fit that")),
     Row("PATTERN_WEIGHT_UNUSABLE", "code", tier=1, ambiguity=1,
-        evidence=("info; a report that fires exactly when a present weight column was not "
-                  "read. Where no entry is positive the fallback is the file's own (no "
+        evidence=("info; a report that fires exactly when a present weight column gave "
+                  "no sigma. Where no entry is positive the fallback is the file's own (no "
                   "sigma = 1/sqrt(w) for any point; the dictionary defines _pd_proc_ls_weight "
                   "as the least-squares weight, w >= 0). Where only some entries are negative "
                   "or null (? or .), dropping the whole column is a choice the reader makes, "
@@ -4280,7 +4280,7 @@ ROWS: tuple[Row, ...] = (
                   "column fallback: no program surveyed uses a pdCIF weight column "
                   "(docs/practice.md, A pdCIF weight column with bad entries, #1181)"),
         response="info",
-        responds=("nothing: the weights are not used, sigma is the Poisson value, so quote "
+        responds=("nothing: no weight is used as 1/sigma^2, sigma is the Poisson value, so quote "
                   "chi2 and esds as for a pattern with no weights")),
     Row("PATTERN_X_AXIS_ASSUMED", "code", tier=2, ambiguity=3,
         evidence=('warning; fires when a format states an axis label that is absent or not one '
@@ -4329,10 +4329,11 @@ ROWS: tuple[Row, ...] = (
                   "point of weight 0 adds nothing to sum(w r^2). Two of its sites read the "
                   "file's own zero weight: the pdCIF dictionary defines _pd_proc_ls_weight = 0 "
                   "as 'a data point not used for refinement', and a GSAS-II .gpx histogram "
-                  "stores w = 0. The pdCIF zero counts whichever item gave sigma: 107 of 404 deposits "
-                  "hold zeros beside empty weights, and none has a calculated intensity on a "
-                  "zero (2026-12-30, WP-2006). The pdCIF site also takes a run of '.' weights at an end of the "
-                  "scan whose calculated intensity is '.' too: the dictionary gives an empty "
+                  "stores w = 0. The pdCIF zero counts whichever item gave sigma, unless the "
+                  "column holds a negative weight or no positive one. Of 404 COD deposits, 107 "
+                  "hold zeros beside empty weights and 2 beside an su alone, and no such zero "
+                  "has a calculated intensity (2026-12-30, WP-2006). The pdCIF site also takes "
+                  "a run of '.' weights at an end of the scan whose calculated intensity is '.' too: the dictionary gives an empty "
                   "weight no meaning, and the file says twice that its authors did not fit "
                   "the points. Counted on 404 COD deposits with the column: 97 leave out 20 "
                   "points or more so, none has an empty weight inside the scan, and in the two "
@@ -4342,12 +4343,17 @@ ROWS: tuple[Row, ...] = (
                   "('Intensity fixed to 1.0 and variance to 1E6', measured WP-2309) and "
                   "GSAS-II 5.8.4 sets w = 0 (imports/G2pwd_FP.py:117-123, checked 2026-12-09)"),
         grounds=("Tier 2 for the Ins = 0 site, established practice; the other two are the "
-                 "file's own word. Leaving zeros out biases a mean of a few counts up (a true "
+                 "file's own word. For those two, program practice runs the other way: GSAS-II "
+                 "and MAUD read no pdCIF weight and Fox fits the point at sqrt(y) "
+                 "(docs/practice.md). The dissenter is a refiner who models the can or impurity "
+                 "the authors cut out, and the message says how to put the points back. "
+                 "Leaving Ins = 0 zeros out biases a mean of a few counts up (a true "
                  "1.0 fits as 1.30) and keeping them at sigma = 1 biases it down (0.74), so "
                  "neither is right there and practice decides (WP-2337 § Rulings 2). "
                  "The date below approves the sites of that day. The pdCIF empty run came "
                  "after it, settled by Claude on 2026-12-27 when Yue left it to Claude "
-                 "(WP-2006 § Inherited)."),
+                 "(WP-2006 § Inherited), and so did the zeros of a pdCIF column that gives no "
+                 "sigma, settled by Claude on 2026-12-30 (WP-2006 § Handover log)."),
         approved="2026-12-22",
         response="info",
         responds=("nothing: the points of weight 0 are excluded, every other point keeps "
