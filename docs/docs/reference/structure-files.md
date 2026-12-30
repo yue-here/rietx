@@ -33,12 +33,17 @@ That is 3.3 × 10⁻¹¹ from the special position (1/3, 2/3, z), inside the fil
 
 | Argument | Default | Meaning |
 |---|---|---|
-| `phase_name` | `None` | the `Phase.name`; without it, the CIF block's name, else `phase_1` |
-| `aniso` | `False` | keep an `_atom_site_aniso_U_ij` loop as `Atom.aniso` |
+| `phase_name` | `None` | the `Phase.name`; without it, the name the file gives |
+| `aniso` | `False` | keep an `_atom_site_aniso_U_ij` or `B_ij` loop as `Atom.aniso` |
 | `moment_ions` | `None` | per moment label, the ion whose form factor the moment scatters with |
 | `moment_g` | `None` | per moment label, the Landé g |
 | `nuclear_group` | `"auto"` | which group a magnetic CIF's atom positions refine under: `"auto"`, `"file"` or `"parent"` |
 | `diagnostics` | `None` | a list that collects each repair and report |
+
+Without `phase_name`, the phase takes the first of these the file fills: `_pd_phase_name`, `_chemical_name_mineral`, `_chemical_name_common`, `_chemical_name_systematic`, and then the name of its data block.
+An item the file leaves as `?`, or states for several phases, is passed over.
+Two files can still give one name, and two phases of one name lose one phase's tick marks and stop a series.
+Pass `phase_name` for one of them.
 
 The reader takes a file with one data block.
 Of several blocks, it reads the one holding atom sites when every other block states nothing: no tags, or only `_audit_` tags, such as an empty `data_global` ahead of the structure.
@@ -48,12 +53,24 @@ Choosing a block is not yet supported, so split a multi-phase CIF into one file 
 
 It reads the cell, the space group, and each site's label, species, coordinates, occupancy and displacement parameter.
 The space group comes back as the extended Hermann-Mauguin symbol gemmi resolves, which names its setting (`F d -3 m:1`).
+The file's symmetry operators decide the setting where it lists them.
+Some files state a group at an origin or in a setting that no symbol names, as several published quartz files do.
+Such a phase keeps the file's operators in `Phase.symmetry_operations`, under a bracketed label such as `P 31 2 1 [unnamed in this cell]`, and its cell contents are right.
+A writer whose format holds only a symbol refuses it, so restate it first with `rietx.crystallography.setting.standard_setting`.
+A CIF can state that symbol twice, as `_space_group_name_H-M_alt` and as the older `_symmetry_space_group_name_H-M`.
+Two spellings of one setting agree, and `F d -3 m` beside `F d -3 m:2` reads in origin 2.
+Two symbols contradict each other where no setting fits both, such as `P n m a` beside `P b n m`.
+The file's symmetry operators or its Hall symbol then decide.
+A list of operators with a small fault, such as a missing `x,y,z`, still decides where it can belong to one of the two symbols only.
+Otherwise the read raises and names both tags, so delete the symbol that is wrong.
+A space-group number does not decide, because it names no setting.
 A U is converted to B = 8π²U.
 A site with no isotropic column takes the equivalent isotropic U of its anisotropic tensor, else 0.5 Å².
 A missing occupancy is 1.
 A stated B or occupancy of 0 is read as 0, and a null `.` or `?` is not a statement.
 
 `aniso=True` keeps the anisotropic tensor, and without it the tensor gives the isotropic value.
+A tensor printed as B^ij is read as U^ij = B^ij/8π².
 It is off by default because several CIFs carry an anisotropic loop, and reading a file must not change which parameters a plan frees.
 The disorder assembly and group columns are read into `Atom.disorder_assembly` and `Atom.disorder_group`.
 A bracketed space-group label beside an operation loop is read back as `Phase.symmetry_operations` ([Symmetry operations](data.md#symmetry-operations)).
@@ -63,15 +80,22 @@ A bracketed space-group label beside an operation loop is read back as `Phase.sy
 A reader repairs a stranger's file only where it can say that it did, and each repair below comes back on the `diagnostics=` list.
 
 A species label that is not a recognised scatterer is rewritten, such as `O1` in the type-symbol field or a charge written before its digit (`O-2`), and reported as [`CIF_SPECIES_NORMALISED`](diagnostics-structures.md#cif_species_normalised).
+A file with no `_atom_site_type_symbol` has its species read off the atom labels, under the same report: `Fe3+17` is Fe3+ and `C1A` is C. The charge is read only where digits and then a sign follow the element.
+Where no element can be read, as for the labels `Ow1`, `Wat1` and `M1`, the label is kept as the species, and [`CIF_SPECIES_UNREAD`](diagnostics-structures.md#cif_species_unread) lists each such atom with the assignment that names its element.
+A pattern cannot be calculated from the phase until every one is named.
+An element read off a label is compared with the file's `_chemical_formula_sum`, and [`CIF_SPECIES_NOT_IN_FORMULA`](diagnostics-structures.md#cif_species_not_in_formula) names an element the formula does not have.
+The hydrogen of an OH group labelled `Ho1` reads as holmium, for example.
+The atom keeps the element that was read, because a formula can also leave out a minor element.
 
 Each atom of a phase needs its own label, because restraints, rigid bodies and a series find an atom by its label.
 A site label the file states twice is renamed for every repeat after the first (`O1` to `O1_2`), and reported as [`ATOM_LABELS_RENAMED`](diagnostics-structures.md#atom_labels_renamed).
-A label is also one segment of a parameter path such as `phases.0.atoms.1.biso`, so a label holds only ASCII letters, digits and `_`, and at least one of them is not a digit.
+A label is also how a parameter path names the atom, as in `phases.0.atoms.O1.biso`, so a label holds only ASCII letters, digits and `_`, and at least one of them is not a digit.
 A label that breaks this rule is renamed at read, in every loop that names it.
 Each other character becomes `_`, so `O(1)` becomes `O_1_` and `C1'` becomes `C1_`, and a space or a non-ASCII letter becomes `_` the same way.
 A label of digits only takes its element in front: `3` on an iron site becomes `Fe3`.
 The same report names each rename.
 Where the anisotropic or the moment loop names a repeated label, the file does not say which site that row belongs to, and the read raises, naming the labels.
+A mixed site listed once per species under one label, with its tensor repeated unchanged for each, leaves nothing open and is read.
 
 A lattice parameter that the file leaves out, or writes as `?` or `.`, is filled in where the space group gives it, and reported as [`CIF_CELL_FILLED_FROM_SYMMETRY`](diagnostics-structures.md#cif_cell_filled_from_symmetry).
 A rutile file with a = 4.594 Å and c = 2.959 Å under `P 42/m n m` and no b is read with b = 4.594 Å.
@@ -121,6 +145,9 @@ The stored coordinates are unchanged and the fit is unaffected, with one excepti
 Where the file states the multiplicity (`_atom_site_symmetry_multiplicity`, or the number in `_atom_site_Wyckoff_symbol`) and the site is within 1e-3 of the position that multiplicity names, the reader moves the site onto it.
 The forward model would otherwise put twice the atoms in the cell, and the same code names the move.
 A stated multiplicity the site cannot reach, or one larger than the coordinates give, moves nothing and reports [`CIF_SITE_MULTIPLICITY_DISAGREES`](diagnostics-structures.md#cif_site_multiplicity_disagrees).
+Many files, those SHELXL-97 wrote among them, put the order of the site symmetry in that column, 1 for a general position.
+The column is read as orders where every stated number fits as one, and either a general position states 1 or the file names SHELXL as the program that wrote it.
+Each number then gives its multiplicity, that of the general position divided by the order.
 
 The multiplicity decides how many atoms a site puts in the cell, so it sets the ZMV and every weight fraction.
 Compare it against the file's own `_atom_site_symmetry_multiplicity`.
@@ -131,6 +158,7 @@ The gate is the same at every boundary, readers included: the occupancy at the p
 A CIF read says a merge with [`CIF_SITE_TWINS_MERGED`](diagnostics-structures.md#cif_site_twins_merged); the project readers' `to_structure` say `SITE_TWINS_MERGED` on their own `diagnostics=`; `RefinementTree.load` and `Refinement` construction, `edit`, `set_values` and `checkout` say it on `RefinementTree.load`'s `diagnostics=` or on the next `fit` or `run_stage` result.
 Where the product is 1 or below, the stated numbers read both as one atom off its position and as a split pair of part-atoms, so the site is left as stored and `SITE_TWINS_KEPT` gives both readings and the occupancy each implies.
 A hold, user tie or free path on a coordinate degree of freedom (`dof.k`), or on an anisotropic ADP pattern (`adp.k`), follows its direction when a site's symmetry changes (onto or off a special position), on every route that moves the site (a fit's write-back, `set_values`, `edit`, a branch, a stored history); where the position couples coordinates, as (x, 2x, z) in P 6₃/mmc does x and y, a hold on x holds the coupled direction, the one direction that moves x. One on a direction the position fixes, and a tie on a coupled one, is dropped, and `SITE_TWINS_MERGED` or `SITE_DOFS_RENUMBERED` names it. A stored history's recorded actions (a stage's `turn_on`, a `set_value`'s values) follow the same renumbering on load, and a series' `constrain=` hook runs against the DOF numbering of the series' own structure. A coordinate or U^ij the hook writes on such a site is used in place of the carried value, and one the position does not allow is dropped and named in the same message.
+`Refinement.edit` also warns, once per call, when a change to the model gives a tie or a restraint a new path, as deleting an earlier phase or renaming an atom does. The warning lists each with its old and new path.
 A merged site's coordinates that the position fixes lose `vary`, and an anisotropic tensor is projected onto the tensors the position allows, so the merged model still builds its table.
 `Phase` itself stays strict: a phase built in code with a twin site is held as stated until it enters one of those.
 The merge keeps the occupancy, so the site's atoms per cell change with its multiplicity, and each message gives both counts (multiplicity × occupancy).
@@ -140,6 +168,28 @@ A split site, further than that from every special position, is left as stated.
 The occupancy test sums over every atom sharing the position, so Fe 0.5 and Mn 0.5 on one site merge together.
 Two sites of one species on one orbit, to within 0.005 of a cell edge on every axis, with occupancies that sum to more than 1 and identical properties are one site listed twice, and the second is dropped, [`CIF_SITE_LISTED_TWICE`](diagnostics-structures.md#cif_site_listed_twice).
 A pair that differs in any property is refused.
+
+### A modulated structure
+
+A CIF of a modulated structure, such as Jana writes, is read as its average structure.
+It has no satellite reflections, and the intensities of its main reflections lack the modulation.
+[`IMPORT_CORRECTION_NOT_CARRIED`](diagnostics-projects.md#import_correction_not_carried) gives the superspace group and the wave vectors the file states.
+A file that names only a superspace group is refused. To read its average, add the average structure's space group to a copy as `_space_group_name_H-M_alt`.
+
+In a modulated structure a site may exist over part of the modulation period only, the width `w` of its crenel or sawtooth function.
+Its average occupancy is then at most `w`, so a listed occupancy above `w` is the one inside that part.
+Such a site is read at the listed occupancy times `w`, and [`CIF_OCCUPANCY_AVERAGED`](diagnostics-structures.md#cif_occupancy_averaged) gives both numbers.
+COD 4002590 lists Na and Mn at one position, each at occupancy 1 with `w` = 0.5. Each is read at 0.5, which gives 4.24 g/cm³, the density the file states.
+An occupancy that equals `w` within `rietx.crystallography.cif.OCCUPANCY_TOLERANCE`, or within three standard uncertainties of their difference, is taken as the average and is read as listed.
+One below `w` could be either. It is read as listed too, and the modulation warning names it.
+A wave on the occupancy itself is not counted.
+
+A composite crystal is refused, because each of its subsystems has a cell of its own and a phase has one.
+Built in one cell it would hold the wrong number of atoms: COD 7713484 would have 16 Ge where its formula gives 6.57.
+A file is a composite where `_cell_subsystems_number` is above 1, or where the `_cell_subsystem` loop or `_atom_site_subsystem_code` names more than one subsystem.
+Each subsystem can be read from a CIF of its own, in its own cell and space group. That gives its main reflections only.
+
+A magnetic file that calls its structure modulated is refused, see {ref}`below <magcif-refusals>`.
 
 ## Space-group settings
 
@@ -230,6 +280,7 @@ A group whose rotations are in no tabulated orientation, such as a two-fold axis
 An operation list takes its crystal system and cell ties from the tabulated group with the same rotations, and there is none.
 A file whose space group cannot be resolved at all, from an ordinary tag or a parent symbol, is refused by name.
 
+(magcif-refusals)=
 ### What a magCIF read refuses
 
 A file using the pre-2016 draft magnetic tags (`_magnetic_atom_site_*`, `_magnetic_cell_*`, `_magnetic_space_group_symop_operation_*`) is refused by name.
@@ -237,8 +288,9 @@ The magnetic dictionary defines none of them, and reading the file as an ordinar
 
 A modulated structure is refused by name, because reading only its amplitude at k = 0 would return a collinear structure for a modulated one.
 That covers a moment, displacement, occupancy or rotation stated as Fourier amplitudes or a special function, a cell or site wave vector, a superspace group, and a moment row flagged as modulated.
-A file that names a magnetic superspace group (`_space_group_magn.ssg_name`, `.ssg_number` or the `_space_group_magn_ssg_transforms` loop) and states no modulation is refused too, naming each item.
-Its operator loops describe a commensurate structure, and reading it as one would drop without a word the statement that it is a section of a modulated one.
+A file that calls its structure modulated and states no modulation is refused too, naming each item.
+It does so by a magnetic superspace group (`_space_group_magn.ssg_name`, `.ssg_number` or the `_space_group_magn_ssg_transforms` loop), a superspace group or its operators (`_space_group_ssg_*`, `_space_group_symop_ssg_*`), or a `_cell_modulation_dimension` other than 0.
+Its magnetic operator loops describe a commensurate structure, and reading it as one would drop without a word the statement that it is a section of a modulated one.
 These items are matched in any case.
 
 A structure stated in a cell that is not its parent's, or a k ≠ 0 stated in the parent cell, is refused by name.
@@ -283,13 +335,16 @@ A published structure is usually written in its own setting rather than the BNS 
 Cr₂WO₆'s record carries `'b,-a,c;0,0,0'`.
 So the list is kept as written, and the transform goes into `MagneticSymmetry.setting` as a record.
 Applying it would move the group away from the atoms beside it.
+A stated value that does not read as a (P,p) transform is refused, naming the file and the value, because it would be a setting nothing can apply and a rewrite would drop it.
+Its numbers are read as integers or fractions, so write `1/2a`, not `0.5a`.
+A stray comma is not repaired either; write `?` where the transform is not known.
 The dictionary's other spellings of a setting transform, the matrix `_space_group_magn.transform_BNS_Pp` and the `_space_group_magn_transforms` loop, are not read.
 A file stating its BNS transform only in either is refused, naming each item, because the phase would otherwise carry no setting and a rewrite would state none.
 The matrix is always the BNS transform.
 A loop row may be, so the loop is refused unless every row's `_space_group_magn_transforms.source` names `OG` or `data_block_CURRENT`, in any case; the refusal names each row sourced `BNS` or stating no source.
 A loop of only such rows is read past: a `data_block_CURRENT` row is the identity, and an `OG` row is read past as `_space_group_magn.transform_OG_Pp_abc` is.
 Beside `transform_BNS_Pp_abc` they are all read past, and the setting is read from it.
-A superspace-group or transform item whose own value is `?` or `.` states nothing, and refuses nothing, wherever the file writes it: on the line after its tag, second on a line, or as the only row of a loop.
+A superspace-group, modulation-dimension or transform item whose own value is `?` or `.` states nothing, and refuses nothing, wherever the file writes it: on the line after its tag, second on a line, or as the only row of a loop.
 
 `MagneticSymmetry.uni_number` is derived from the operators through spglib, so it is the same on both sides of a round trip.
 Where no tabulated magnetic group matches, it is `None`, with [`CIF_MAGNETIC_UNIDENTIFIED`](diagnostics-structures.md#cif_magnetic_unidentified).

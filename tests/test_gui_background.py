@@ -8,6 +8,8 @@ background's own design rows), to the two consequences a reader relies on
 background widens it), to the absent-rather-than-zero rule, and to the route's
 contract: nothing written, 409 while a run is in flight, packed on the wire.
 The ``hold`` arm of ``PATCH /api/params`` is the hold verb the tab presses.
+A fit with refined Pawley intensities draws its result's own data-only esd
+instead (WP-2368), and draws none where that fit is not behind the curve.
 """
 
 from __future__ import annotations
@@ -23,10 +25,17 @@ import pytest
 
 from rietx.examples import build_example
 from rietx.gui import GuiSession, background, build_server, preview
+from rietx.gui.server import ROUTES
 from rietx.gui.session import GuiError
+from rietx.optimize.background_band import background_esd
 from rietx.optimize.least_squares import _make_jacobian, _make_residual
 from rietx.optimize.statistics import berar_lelann_factor
-from rietx.schemas.instrument import BackgroundManual, BackgroundPSpline
+from rietx.schemas.instrument import (
+    BackgroundFixedPlusChebyshev,
+    BackgroundManual,
+    BackgroundPSpline,
+    HumpComponent,
+)
 from rietx.viz.packed import MEDIA_TYPE, unpack
 
 pytestmark = pytest.mark.xdist_group("gui-background")
@@ -91,24 +100,199 @@ def test_the_band_is_the_curve_s_esd_through_the_whole_covariance(fap):
     np.testing.assert_array_equal(answer.arrays["y_obs"], model.y_obs)
 
 
-def test_a_pawley_band_counts_the_intensity_block():
-    """The tooltip's "N background and M other parameters free" counts the
-    Pawley intensities the band was marginalised over, as its χ²_red does
-    (WP-2354): read off the table alone, M left the whole block out."""
-    import rietx as rx
+def _pawley_project(folder: Path, background=None):
+    """Overlapped LaB6 with refined Pawley intensities, not fitted yet."""
+    from rietx.project import Project
     from tests.test_pawley import _overlapped_lab6, _synth_overlapped
+    from tests.test_project import _write_xye
 
     pattern, _, _ = _synth_overlapped()
-    s, ins = _overlapped_lab6(a=4.160, w=1e-2)
-    ref = rx.Refinement(s, ins, history=False)
-    result = ref.fit(pattern, mode="pawley", plan="mccusker_default")
-    model, table = ref._model, ref._probe_table("pawley")
-    table.set_vary(["instrument.background.*"], True)
-    _esd, facts = background.band_esd(model, table)
-    assert model.pawley.n > 0
-    assert facts["n_free"] == len(table.free_paths) + model.pawley.n
-    assert facts["n_background_free"] + facts["n_other_free"] == facts["n_free"]
-    assert facts["chi2_red"] == pytest.approx(result.statistics.chi2, rel=1e-9)
+    structure, instrument = _overlapped_lab6(a=4.160, w=1e-2)
+    if background is not None:
+        instrument.background = background
+    return Project.create(folder / "pawley.rex",
+                          pattern=_write_xye(folder / "synth.xye", pattern),
+                          structure=structure, instrument=instrument, mode="pawley")
+
+
+def _stages(*globs: str):
+    """One stage per argument, freeing the globs in it."""
+    from rietx.schemas.plan import PlanSpec, StageSpec
+
+    return PlanSpec(stages=[StageSpec(name=f"s{n}", turn_on=g.split())
+                            for n, g in enumerate(globs)])
+
+
+PAWLEY_STAGES = ("instrument.background.*", "phases.*.cell.*", "instrument.profile.w")
+
+
+@pytest.fixture
+def pawley(tmp_path):
+    """A fitted Pawley project over a P-spline, whose penalty the two bands
+    count differently."""
+    project = _pawley_project(tmp_path, BackgroundPSpline.for_range(
+        15.0, 110.0, lambda_smooth=1e4, vary=True))
+    project.fit(plan=_stages(*PAWLEY_STAGES))
+    return project
+
+
+def _absent(answer) -> str | None:
+    assert ("band_esd" in answer.arrays) == (answer.header["band_absent"] is None)
+    return answer.header["band_absent"]
+
+
+def test_a_pawley_fit_draws_its_own_data_only_esd(pawley):
+    """WP-2368, decision 3: the band is the result's field, element for element,
+    not the esd that counts the smoothness penalty, which is narrower."""
+    result = pawley.refinement.result_
+    answer = background.answer(pawley)
+    assert _absent(answer) is None and answer.header["band_from"] == "fit"
+    np.testing.assert_array_equal(answer.arrays["band_esd"],
+                                  np.array(result.y_background_esd, dtype=float))
+    np.testing.assert_allclose(answer.arrays["y_background"], result.y_background, rtol=1e-9)
+    # the band every other fit draws, on this fit's own last solve
+    model, table = pawley.refinement._model, background._free_table(pawley)
+    theta = np.concatenate([table.x0(), model.pawley_x0()])
+    penalised = background_esd(model, table, theta, _make_jacobian(model, table)(theta),
+                               _make_residual(model, table)(theta), data_rows_only=False)
+    assert np.median(answer.arrays["band_esd"] / penalised.esd) > 1.05
+
+
+def test_every_other_fit_says_its_band_is_the_working_state_s(fap):
+    assert background.answer(fap).header["band_from"] == "working state"
+
+
+def test_ticking_a_parameter_leaves_the_pawley_band_as_the_fit_measured_it(pawley):
+    """A tick moves the head and the free set and no value, so the fit still
+    describes the curve and nothing is recomputed on the working table."""
+    before = background.answer(pawley)
+    pawley.refinement.set_vary("instrument.profile.u", True)
+    after = background.answer(pawley)
+    assert after.header["head"] != before.header["head"]
+    np.testing.assert_array_equal(after.arrays["band_esd"], before.arrays["band_esd"])
+
+
+@pytest.mark.parametrize("moved", ["reopened", "edited", "revisited", "fit range"])
+def test_no_pawley_band_without_the_fit_behind_the_curve(pawley, tmp_path, moved):
+    """Absent, and never the working state's band in silence, wherever the
+    curve on screen is not the one the last fit measured."""
+    from rietx.project import Project
+
+    project, fitted = pawley, pawley.refinement._head_id
+    if moved == "reopened":
+        pawley.save()
+        project = Project.open(pawley.path)
+    elif moved == "edited":
+        path = "phases.0.cell.a"
+        value = next(r.value for r in project.parameters() if r.path == path)
+        project.refinement.set_values({path: value * 1.0001})
+    elif moved == "revisited":
+        # the window's own checkout, which draws the step's curve again
+        session = GuiSession(project, state_dir=tmp_path / "state")
+        session.history_checkout({"node_id": project.history[fitted].parent})
+        session.history_checkout({"node_id": fitted})
+        assert project.refinement.result_ is not None
+    else:
+        project.doc.two_theta_limits = (20.0, 100.0)
+        assert project.refinement.result_ is not None
+    answer = background.answer(project)
+    assert _absent(answer) == "no finished fit"
+    assert answer.header["band_from"] == "fit"
+    # and the next Refine brings it back
+    project.fit(plan=_stages("instrument.background.*"))
+    assert _absent(background.answer(project)) is None
+
+
+def test_a_cancelled_fit_leaves_no_band_from_the_fit_before_it(tmp_path):
+    """A cancelled fit keeps the stages it completed and the result before it
+    (``Refinement.fit``), so that result's esd would be drawn round a curve it
+    does not describe."""
+    from rietx.optimize.cancel import CancelToken, RefinementCancelled
+
+    project = _pawley_project(tmp_path)
+    project.fit(plan=_stages("instrument.background.*"))
+    first = project.refinement.result_
+    assert _absent(background.answer(project)) is None
+    token = CancelToken()
+
+    def stop(event):
+        if event["kind"] == "stage_end":
+            token.cancel()
+
+    with pytest.raises(RefinementCancelled) as caught:
+        project.fit(plan=_stages("instrument.background.* phases.*.cell.*",
+                                 "instrument.profile.w"),
+                    events=stop, cancel=token)
+    assert len(caught.value.completed_stages) == 1
+    assert project.refinement.result_ is first and first.y_background_esd
+    after = background.answer(project)
+    assert np.abs(after.arrays["y_background"] - first.y_background).max() > 0.01
+    assert _absent(after) == "no finished fit"
+
+
+def test_a_pending_hold_draws_what_the_applied_hold_gives_on_a_pawley_fit(tmp_path):
+    """No band: ``Refinement.hold`` drops the fit, whose esd was measured with
+    the term free. A hold that changes nothing keeps it, pending or applied."""
+    project = _pawley_project(tmp_path)
+    project.fit(plan=_stages(*PAWLEY_STAGES))
+    whole = background.answer(project)
+    for hold in ("instrument.background.c1", "phases.0.cell.a"):
+        assert _absent(background.answer(project, [hold])) == "no finished fit"
+    nothing = "phases.0.atoms.*.adp.*"
+    np.testing.assert_array_equal(background.answer(project, [nothing]).arrays["band_esd"],
+                                  whole.arrays["band_esd"])
+    with pytest.warns(UserWarning):
+        project.refinement.hold(nothing)
+    assert _absent(background.answer(project)) is None
+    project.refinement.hold("instrument.background.c1")
+    assert _absent(background.answer(project)) == "no finished fit"
+    # a hold on every term says so, as on any other fit
+    assert (_absent(background.answer(project, ["instrument.background.*"]))
+            == "no free background term")
+
+
+def test_a_channel_the_data_leave_undetermined_is_nan_never_small(pawley):
+    """The result's ``None`` crosses the wire as NaN; all of them ``None`` is
+    the whole band unmeasured, and a fit with the background fixed says so."""
+    result = pawley.refinement.result_
+    model, table = pawley.refinement._model, background._free_table(pawley)
+    result.y_background_esd[3] = None
+    esd, facts = background.fitted_band(result, model, table)
+    assert facts["band_absent"] is None
+    assert np.flatnonzero(np.isnan(esd)).tolist() == [3]
+    result.y_background_esd = [None] * len(result.y_background_esd)
+    esd, facts = background.fitted_band(result, model, table)
+    assert esd is None and facts["band_absent"] == "unmeasured"
+
+
+def test_a_pawley_fit_with_its_background_fixed_has_no_band_and_says_why(tmp_path):
+    project = _pawley_project(tmp_path)
+    project.fit(plan=_stages("phases.*.cell.*"))
+    assert project.refinement.result_.y_background_esd is None
+    assert _absent(background.answer(project)) == "no free background term"
+    # ticked since: the reason is about now, and the next Refine draws the band
+    project.refinement.set_vary("instrument.background.*", True)
+    ticked = background.answer(project)
+    assert ticked.header["n_background_free"] > 0
+    assert _absent(ticked) == "no finished fit"
+    project.fit(plan=_stages("instrument.background.*"))
+    assert _absent(background.answer(project)) is None
+
+
+@pytest.mark.parametrize("fitted", ["rietveld", "lebail"])
+def test_a_fit_of_another_mode_is_no_finished_pawley_fit(tmp_path, fitted):
+    """Setting the project's mode to Pawley moves no value, so the fit before it
+    still stands, and it is not the data that lack the band."""
+    project = _pawley_project(tmp_path)
+    session = GuiSession(project, state_dir=tmp_path / "state")
+    session.project_patch({"mode": fitted})
+    project.fit(plan=_stages("instrument.background.*"))
+    assert _absent(background.answer(project)) is None
+    session.project_patch({"mode": "pawley"})
+    assert project.refinement.result_.mode == fitted
+    answer = background.answer(project)
+    assert answer.header["band_from"] == "fit"
+    assert _absent(answer) == "no finished fit"
 
 
 def test_the_header_quotes_the_terms_and_the_statistics(fap):
@@ -433,14 +617,14 @@ def test_the_answer_names_what_set_vary_changed(tmp_path_factory, tmp_path, monk
     session = GuiSession(project, state_dir=tmp_path)
     _declared(project)
     ins = session.instrument()["instrument"]
-    original = Refinement.set_vary
+    original = Refinement._write_vary
 
-    def partly(self, globs, vary=True):
+    def partly(self, globs, vary, **how):
         # the verb declines the last path it is offered, as it declines a held one
         globs = [globs] if isinstance(globs, str) else list(globs)
-        return original(self, globs[:-1], vary)
+        return original(self, globs[:-1], vary, **how)
 
-    monkeypatch.setattr(Refinement, "set_vary", partly)
+    monkeypatch.setattr(Refinement, "_write_vary", partly)
     answer = session.instrument_patch({"instrument": _with_terms(ins, 8)})
     # both new terms are set to refine on the model, so the verb changes
     # neither and the answer names none (WP-2341)
@@ -494,10 +678,10 @@ def test_a_refused_register_verb_leaves_everything_as_it_was(tmp_path_factory, t
     ins = session.instrument()["instrument"]
     head = project.refinement._head_id
 
-    def refuse(self, globs, flag):
+    def refuse(self, globs, flag, **how):
         raise ValueError("refused for the test")
 
-    monkeypatch.setattr(Refinement, "set_vary", refuse)
+    monkeypatch.setattr(Refinement, "_write_vary", refuse)
     # a P-spline whose terms the model leaves to the plan, under a declared
     # free set that names none of them: the verb fixes them, and refuses
     spline = BackgroundPSpline.for_range(20.0, 120.0).model_dump(mode="json")
@@ -814,7 +998,83 @@ def test_the_committed_p_spline_corpus_is_current():
     text = json.dumps(_background_corpus(), indent=1) + "\n"
     if not BACKGROUND_FIXTURE.is_file() or BACKGROUND_FIXTURE.read_text(encoding="utf-8") != text:
         BACKGROUND_FIXTURE.parent.mkdir(parents=True, exist_ok=True)
-        BACKGROUND_FIXTURE.write_text(text, encoding="utf-8")
+        BACKGROUND_FIXTURE.write_text(text, encoding="utf-8", newline="\n")
         raise AssertionError(
             f"{BACKGROUND_FIXTURE.relative_to(Path(__file__).parent.parent)} was stale and "
             "has been rewritten; commit it (the vitest replay reads the committed copy)")
+
+
+# ----------------------------------------------------------------------
+# the curve ahead of its band (WP-2431)
+# ----------------------------------------------------------------------
+
+CURVE = ("two_theta", "y_obs", "y_background")
+
+
+def _same_curve(project) -> background.Packed:
+    """The curve alone, equal bit for bit to the whole answer's."""
+    first, whole = background.curve_answer(project), background.answer(project)
+    assert set(first.arrays) == set(CURVE)
+    for name in CURVE:
+        assert np.array_equal(first.arrays[name], whole.arrays[name]), name
+    for key in ("head", "kind", "terms", "points", "curve", "manual_seed", "pending_holds"):
+        assert first.header.get(key) == whole.header.get(key), key
+    assert first.header["band_pending"] is True and "band_pending" not in whole.header
+    return first
+
+
+@pytest.mark.parametrize("kind", ["chebyshev", "pspline", "manual", "hump", "measured"])
+def test_the_curve_alone_is_the_whole_answers_curve(tmp_path_factory, tmp_path, kind):
+    """Each background kind, and a declared hump, on a pattern with a limited
+    range and an excluded region: the channels and the curve are the compiled
+    model's own."""
+    project = _unfitted(tmp_path_factory)
+    tt = project.data.tt()
+    lo, hi = float(tt[0]), float(tt[-1])
+    project.doc.two_theta_limits = (lo + 0.05 * (hi - lo), hi - 0.05 * (hi - lo))
+    project.set_excluded_regions([(lo + 0.4 * (hi - lo), lo + 0.45 * (hi - lo))])
+    ins = project.refinement.instrument.model_copy(deep=True)
+    if kind == "manual":
+        _manual(GuiSession(project, state_dir=tmp_path), project)
+    elif kind == "pspline":
+        ins.background = BackgroundPSpline.for_range(lo, hi)
+        for k, c in enumerate(ins.background.coefficients):
+            c.value = 40.0 + 3.0 * k
+        project.refinement.edit(instrument=ins)
+    elif kind == "measured":
+        ins.background = BackgroundFixedPlusChebyshev(
+            fixed_two_theta=tt.tolist(), fixed_intensity=(30.0 + 0.1 * tt).tolist(),
+            fixed_sigma=np.full(len(tt), 2.0).tolist(),
+            chebyshev={"coefficients": [{"value": 12.0}, {"value": -3.0}]})
+        project.refinement.edit(instrument=ins)
+    elif kind == "hump":
+        ins.extra_components = [HumpComponent(position={"value": lo + 0.3 * (hi - lo)},
+                                              height={"value": 50.0}, fwhm={"value": 6.0})]
+        project.refinement.edit(instrument=ins)
+    first = _same_curve(project)
+    assert len(first.arrays["two_theta"]) == int(project.fitted_mask().sum()) < len(tt)
+
+
+def test_the_curve_is_served_without_a_compile_or_a_band(tmp_path_factory, tmp_path, monkeypatch):
+    """What made a placed point slow: the compile and the band ran before the
+    curve was served. Neither is reached for the curve alone."""
+    project = _unfitted(tmp_path_factory)
+    session = GuiSession(project, state_dir=tmp_path)
+
+    def never(*_a, **_k):
+        raise AssertionError("the curve alone reached the compile or the band")
+
+    monkeypatch.setattr(background.preview, "_base", never)
+    monkeypatch.setattr(background, "band_esd", never)
+    packed = session.background(band=False)
+    assert set(packed.arrays) == set(CURVE)
+    with pytest.raises(AssertionError, match="reached the compile"):
+        session.background()
+
+
+def test_the_route_serves_the_curve_alone_on_request(tmp_path_factory, tmp_path):
+    project = _unfitted(tmp_path_factory)
+    session = GuiSession(project, state_dir=tmp_path)
+    route = next(fn for key, fn in ROUTES.items() if key == ("GET", "/api/background"))
+    assert "band_pending" in route(session, {"band": ["0"]}, {}).header
+    assert "band_pending" not in route(session, {}, {}).header

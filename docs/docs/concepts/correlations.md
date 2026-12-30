@@ -38,14 +38,23 @@ Between 20° and 40° 2θ, each of these four curves is a straight line to withi
 
 rietx reports a correlation at three strengths:
 
-- `HIGH_CORRELATION`, for a pair above |ρ| = 0.98.
+- `HIGH_CORRELATION`, for a pair above |ρ| = 0.98, at `info`.
   The data fix the combination better than either parameter, and the two esds are not independent measurements.
+  Each esd already carries the correlation, so the finding asks for nothing.
 - `FLAT_DIRECTION`, for a pair at |ρ| = 1.000 to three decimals.
-  The data measure only one combination, and each esd holds only if the other parameter is right.
+  The data measure only one combination.
+  Each esd already carries the correlation, so it is large, and neither value is a measurement on its own.
+  It is read at the answer: a pair an early stage could not separate and the last one can is not reported.
+  A finding with one name is a March-Dollase r that stands at 1 in a cubic phase, [where the fit cannot move it](../guides/preferred_orientation.md#choose-the-axis).
 - `COVARIANCE_DIRECTION_DISCARDED`, for a combination of several parameters the data do not constrain.
   No parameter in the group has an esd.
 
+Under the first two codes, correlated pairs that share a parameter are one finding.
+It names the whole group, with the lowest and highest |ρ| between any two members.
+The zero shift, the specimen displacement and the cell often form such a group.
+
 `FitReport.identifiability` lists the strongest correlations and the combinations the data fix least well.
+`RefinementResult.identifiability.correlation.rho(path_a, path_b)` gives ρ for any one pair.
 
 ## Why a direction the data do not move has no esd
 

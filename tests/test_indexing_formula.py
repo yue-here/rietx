@@ -392,8 +392,8 @@ def test_the_result_records_the_formula_and_temperature_it_checked():
     with pytest.raises(ValueError, match="needs a formula"):
         IndexingResult.model_validate({**bare.model_dump(), "temperature": 298.0})
 
-    # the abstention path records it too: four lines support no search
-    short = peaks.model_copy(update={"peaks": peaks.peaks[:4]})
+    # the abstention path records it too: three lines support no search
+    short = peaks.model_copy(update={"peaks": peaks.peaks[:3]})
     abstained = index_pattern(short, spec=spec, formula="CH3OH")
     assert abstained.candidates == []
     assert (abstained.formula, abstained.temperature) == ("CH3OH", 298.0)

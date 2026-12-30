@@ -1,9 +1,8 @@
 # WP-2003 — The chain actions: what a series decides between patterns
 
-Milestone: generality · Status: 🔄 2026-12-23 — a code that names a place in its own pattern is counted once over the series (PR #2558); every non-magnetic ruling built; the other Inherited items, goldens and tests tasks open
+Milestone: generality · Status: ✅ 2026-12-28 — every action a series takes between patterns has a tier; the one stale series golden is re-pinned; the agent run on the removed discontinuity warning is WP-2008's
 Track: The audits
 Depends on: 2002, 2037
-Priority: P2 2026-10-24 — 2037 closed, so its clause 1 and the response column this WP's first demotion takes are in place; the maintainer's next after 2037; the seam the maintainer's own example (a series discontinuity) lives in
 
 ## Goal
 
@@ -197,30 +196,6 @@ opt-in switch, so it is tiered in the batch before it lands (the judge's item 5,
 Two entries became tasks below: the Le Bail chain measurement (from WP-2222) and issue #1590,
 which Yue decided on 2026-11-29.
 
-### Inherited
-
-- **2026-12-09, from WP-2017's task 5 (PR #1577's review): tell a blank frame with structure
-  from a phase whose peaks missed.** WP-2086 holds the instrument on a frame where every phase
-  reads unseen only when the residual is noise, Durbin-Watson d ≥ Q (Hill & Flack 1987, the
-  0.1 % point). Fourteen blank frames with structure read under Q (d 0.34-1.49), strong phases
-  whose peaks missed 0.02-0.12, and a weak misplaced phase 0.14-1.85, across the whole blank
-  range. So a threshold between the two would be tuned to one fixture set; this needs a design
-  and more than that set. The series already stores d (`SeriesEntry.statistics.durbin_watson`);
-  the owed part is the blank-frame reading. WP-2017's task 5 has the numbers and the raw rows'
-  location. The task was folded into WP-2081, which closed without it, so it lands here as the
-  open WP on what a series decides between patterns (settled by Claude, 2026-12-09, under the
-  rule that a homeless task folds into an open WP first). The threshold and what the reader
-  sees are the maintainer's calls.
-
-- **2026-12-07, from the issue triage (issue #1556 § 3).** Next item 2's "size a step over
-  the combined esd √(σ₁²+σ₂²)" is the change #1556 § 3 measured. Checked against the tree at
-  `cbd3f05d1`: `_series_steps` still divides by the later pattern's esd alone
-  (`sequential.py`, its docstring). The reporter's synthetic LaB₆ ramp, 7 patterns × 150
-  noise replicates, gives `size_esd` a standard deviation of 1.30 for `zero_shift` and 1.20
-  for `profile.w`, whose truth is constant (a normal reading is 1.0), with 12.2 % and 10.9 %
-  of steps past 2 against the normal 4.6 %; the combined esd brings it to about 0.9-1.0.
-  Cite #1556 in the commit that lands it.
-
 ## Non-goals
 
 - The holds inside one stage: 2002, already landed when this starts.
@@ -380,16 +355,18 @@ which Yue decided on 2026-11-29.
       reads as seen, and the closing stage then frees every column on data with no peaks.
       No open WP owns the mechanism (grep, 2026-11-29). It is a defect in the support test,
       outside this audit, so it is filed as its own WP. Filed 2026-11-29 as WP-2320.
-- [ ] Goldens re-pinned only if no further from reference. A series golden's first
+- [x] Goldens re-pinned only if no further from reference. A series golden's first
       reference is the cold-fit chain, rietx's own result on the same data, so it
       verifies and does not validate (DESIGN.md § Rules, 2). Where a series member has a
       certified value or a second engine's answer, that reference is measured too and
       the handover says which each number was held to.
+      Done 2026-12-28: one golden was stale, `tests/data/planted_series/`. It is held to the
+      planted truth and to 248 cold fits (the newest entry).
 - [x] Width-growth rulings handed to 2004 as an `### Inherited` entry there (2026-10-26).
 - [x] Preferred orientation is per phase and per pattern in a joint fit unless the caller
       shares it (Yue, 2026-12-22; the handover log's first entry). `SharingMap.is_shared`,
       its audit row, help entry and docstring, and any joint golden it moves.
-- [ ] Tests + PNGs; the fast count moved by exactly the tests added.
+- [x] Tests + PNGs; the fast count moved by exactly the tests added. Done 2026-12-28.
 - [x] Skill: none here. List each `references/series.md` row (5 308 words) that names a
       demoted verdict, for 2008 (DESIGN.md § Rules, 3; the record § Decisions, the
       skill's role). Checked 2026-12-20: none. Every `SEQUENTIAL_*`, `SERIES_*`,
@@ -418,6 +395,243 @@ summary).
 - Root CLAUDE.md § Series.
 
 ## Handover log
+
+### 2026-12-28 — closed: one stale golden re-pinned, the pictures looked at, the inbox emptied (ghostshift runner, PR #2668)
+
+Everything a series or a joint fit decides by itself between patterns now has a written reason, or is gone. The last
+check found one committed record that no longer matched the package. It is the long synthetic ramp with four planted events.
+Its table and its list of warnings had been overtaken by two later changes, and no test compared them. No fit was
+wrong: the values moved by less than a tenth of an esd, and they lie as close to the planted truth as before.
+
+*Done.*
+- **The golden** (`tests/data/planted_series/`). `table.csv` lacked the `carried` column of 2026-12-27.
+  `signals.json` listed `SEQUENTIAL_RESEED` on the blank frame, which that day's ruling silenced. Both are regenerated. The null
+  series' record came out identical. `test_the_full_length_series_reproduces_its_committed_signals` now compares the series
+  codes, the frames stepped over and the whole table. It fails on each old file.
+- **No other series golden pins a fitted number.** The other series tests assert planted truths, the weighed
+  round-robin compositions, or two chains against each other. Tutorial 05 was rebuilt on 2026-12-26 and 2026-12-27.
+- **Inherited emptied.** Its three entries were done on `main` or closed: the printed code line (`463c3c5ab`), the step over
+  both esds (`61540e3f8`), and the blank frame, closed by WP-2017 with nothing built.
+- **The 2026-12-24 *Next* is answered.** Tutorial 05 is rebuilt. The ladder does not climb on `max_iter`, because a plan's own budget
+  can stop a stage at a good answer. Telling the two apart takes an Rwp comparison, which Yue left to the caller on 2026-11-03 (C1).
+  `reseed_factor=2` fits that 800 K pattern, and the tutorial says so (`56f9e8636`).
+
+*Measured* (Windows, `[dev]` venv, the numpy path the fixture declares). Distances are rms over the patterns, in esds.
+"Old" is the 1e-9 stop of the committed table, rerun today. It reproduces every committed column to 0.001 esd, and the
+cell to its six printed figures (0.15 esd). So the whole move is WP-2317's stopping rule.
+
+| | patterns | old to truth | new to truth | cold fits to truth | largest move |
+|---|---|---|---|---|---|
+| cell a | 0-123 | 0.844 | 0.842 | 0.844 | 0.074 |
+| cell a | 124-247 | 2.395 | 2.400 | 2.387 | 0.044 |
+| scale | 0-123 | 0.997 | 0.996 | 0.986 | 0.028 |
+| scale | 124-247 | 3.499 | 3.500 | 3.498 | 0.014 |
+| zero shift | 0-123 | 0.838 | 0.836 | 0.839 | 0.057 |
+| zero shift | 124-247 | 1.357 | 1.354 | 1.363 | 0.040 |
+| W | 0-123 | 0.862 | 0.863 | 0.852 | 0.076 |
+| W | 124-247 | 0.380 | 0.381 | 0.377 | 0.064 |
+| background constant | 0-123 | 1.903 | 1.904 | 1.947 | 0.009 |
+| background constant | 124-247 | 0.644 | 0.644 | 0.642 | 0.004 |
+
+From pattern 124 the model lacks a phase, and from 186 it has the wrong symmetry, so those rows measure the planted misfit. Four of the
+ten distances are nearer than before. The other six are further, by at most 0.005 esd. Rule 5
+(*Arithmetic accuracy*) exempts a speed change from the pinned-number test, and this error is far under what a reader of a cell needs.
+
+*Tests* (Windows, `[dev]` venv, other sessions running). The fourteen series, joint, absent-phase and audit files with their slow
+rows: 671 passed in 14 min. The extended slow test alone: 85 s. Fast selection on `dbf5c0047`: 28231 passed, 655 skipped, 30 xfailed in 22 min. No test
+was added, so the count moves by none. The full selection was not run, since no package code changed.
+Main moved after that run (PR #1475). On the merged tree the planted-series, series, docs and portability files give 281 passed, 1 skipped, 3 xfailed.
+
+*Review.* `/code-review high --fix`: four findings, all taken. The table check compared only 10 of 18 columns, and now
+holds Rwp, GoF and every esd to 1 %. The note to WP-2004 named the wrong code and had left out the bracket.
+The index was not yet committed. No heuristic was added, so no generality judge ran. No rulebook was edited.
+
+*Pictures.* Opened: the eight round-robin fits and their three cell trajectories, the CuCr₂O₄ ramp at the split, the thermal ramp with its
+holds, the absent and held phases, the joint ramps, and the planted series at patterns 10, 87, 150 and 200 with zooms on one peak. Each
+shows what its test says. The poor fits (Rwp 0.33 to 0.55) are the plans that free only a scale and a cell, or hold the cell on purpose. Pattern 200 shows
+the split peak under one broad calculated one, as planted.
+
+*Left with others.*
+- WP-2008: the agent run Yue deferred on 2026-11-22, for the two series demotions.
+- WP-2004: whether Mike's ruling of 2026-12-27 on the 3σ cut settles the tiers of the `SEQUENTIAL_MOMENT_*` codes that reopen with it. It is the
+  last item open on issue #1411, which stays open. The onset bracket as a field, expected by the 2026-12-14 entry, went with it.
+- The limit written on 2026-12-26 stands: a history node committed between two stages holds the value that stage ended on, so a
+  `run_stage` from there starts at it.
+
+*Settled by Claude.* The golden is re-pinned although six of those ten distances grew by up to 0.005 esd, under Rule 5. The
+alternative was to declare the 1e-9 stop in the fixture, which would no longer measure what a plain call gives.
+
+*Next.* Nothing on this WP. Mike's answer on #1411 closes that issue.
+
+### 2026-12-27 (later) — a `carried` column, a code's patterns by label, and a guide section (ghostshift runner)
+
+Settled by Claude through the decision funnel, checked blind.
+
+- `SeriesResult.to_table`, `write_csv` and the printed series say whether the chain carried each pattern on. A blank
+  frame read only "converged". The column stands after `gof`. No summary line counts them.
+- `SeriesCodeCount.labels` lists the patterns a code fired on. Nothing new prints. An older document reads `None`.
+- The series guide shows `prepare=` taking a phase out of the patterns before it forms, on a synthetic ramp.
+
+Not built: a verb that reruns some patterns of a finished series, and a Python function that draws the series map.
+
+### 2026-12-27 — two messages of a series hand the call back (ghostshift runner, batch 30)
+
+Both came from a review of the package's acts in a series, read against Yue's test of that day (the entry below quotes it). **Settled by Claude,
+checked blind.**
+
+- *`SEQUENTIAL_RESEED` is silent on a pattern the chain stepped over* (`_reseed_diagnostics`). Of six identical blank frames four had it and two did
+  not, since which of two equal fits was kept turned on the last digit. Nothing starts from such a frame. It stays on every pattern
+  the chain carried on.
+- *`PHASE_UNCONSTRAINED` says to take the phase out of this pattern's model*, in a series with `prepare=`, and that an unseen phase is expected
+  where it has not formed yet (`refine._TAKE_OUT`). It said "take it out of the model", which on a public series' 12 of 61 patterns
+  would delete the product. The author's pick was a text for series alone. The checker picked one text for both, because the series layer
+  rewrites `entry.diagnostics` and leaves `results[k]` and `on_result` with the old advice. Its pick was adopted.
+
+### 2026-12-26 — an unseen phase goes back, and the code line names three codes (ghostshift runner, branch `absent-cell-1226`)
+
+**The defect.** One stage took an absent phase for a present one and walked its cell on misfit beside it. The next stage found the phase
+unseen and held the walked cell (WP-1301), and every later pattern started from it. In a public cement series (Zenodo 2565904)
+portlandite went from c = 4.911 to 4.773 Å in pattern 1 and then read 0 to 1.7 wt%, where separate fits give 24 to 40.
+
+**Built.** In a fit, a phase the stage's answer cannot see goes back to the values the fit began with, or to the seed a stage gave them;
+at the last stage one more solve follows (`ParameterTable.put_back`, both runners). `StageResult.collapsed` lists it on the stage that holds it.
+Along a series, `_unseen_as_handed_in` does the same for the carried start, because a phase that falls under 3σ in the *last* solve ends free.
+The scale is carried as fitted. So a chain hands on the values of the last pattern that saw the phase, or the declared ones.
+
+**Measured**, seven public series, median Rwp and evaluations, forward:
+
+| | today | in the fit only | series boundary only | both | declared cell instead of last seen |
+|---|---|---|---|---|---|
+| cement, 61 | .0846, 1363 | .0560, 720 | .0564, 671 | .0560, 720 | .0559, 605 |
+| Li-S cell, 131: scale against the depositor's Li₂S area | r = .16 | .04 | .73 | .73 | .01 |
+| KNbO₃, 103 | .0827 | identical | identical | identical | .0787 |
+
+The other four (ethane, two layered-oxide ramps, a coin cell) and two one-phase KNbO₃ runs are bit-identical in every pattern.
+Backward, today against both: cement .0569 and .0571, evaluations 895 and 738 (the last pattern has portlandite, so today's walk already
+finds it); Li-S .0976 and .0947, evaluations 49 414 and 11 471; the other five series bit-identical. Backward Li-S is no evidence for the rule's
+answer: Li₂S goes from seen in 0 to 36 of the 53 patterns where the depositor finds it, but its scale does not follow the area (r .28 unseen, .07).
+In Li-S the median Rwp rises from .0940 to .0969: S₈ no longer borrows Li₂S's lines. The KNbO₃ gain with the declared cell is luck: another phase, seen throughout, took another path.
+Planted series, a phase 0.2 to 1.2 % in cell from where it was last seen: both cells find it in every pattern up to 0.6 %. At 1.2 % the nearer
+one wins. Returning hotter, last seen finds 8 of 8 and declared 7 of 8; returning cold after being seen hot, 7 of 10 and 10 of 10.
+With an impurity whose lines lie beside the absent phase's, the phase reads as seen on them, and the rule moved none of the 30 series.
+
+**The printed code line** names three codes, each with its first path and the number of others. One unseen phase used to fill all three places.
+
+*Settled by Claude*, blind-checked, inside question (1) below: every structural row goes back and the scale stays; a seeded row goes back to its
+seed, as the collapse already did. The code line is grouped by code, settled under the 2026-11-22 delegation. No column was added to `to_table()` or the GUI, since both print Rwp on every row.
+
+**Both halves settled by Claude** on 2026-12-27, checked blind, under the test Yue gave that day: "We should do things which we are very sure can
+improve accuracy and doesn't increase compute time dramatically. if we do things which then still require a lot of judgment from the
+caller, we might as well pass that call back to the caller." He asked that the series work be judged by it. He has not approved the two by name.
+Inside a fit, the phase returns to what the fit began with. A series starts the next pattern from the last-seen cell, because the chain carries what
+was last measured, with no rule of its own. The table above is a measurement of both, and the reason for neither.
+
+**The limit of both.** They act only when the phase reads as unseen. Beside a gross misfit (an unmodelled phase that took Rwp from 0.03 to 0.34)
+the absent phase read as seen in all 7 patterns.
+
+`PHASE_UNCONSTRAINED` on that pattern's entry gives the `a` the next pattern starts from and the pattern it was last seen in, or "declared". It names
+`carry=` and `prepare=` as the ways to choose another (`_say_next_start`). A refiner who knows the phase returns near its starting cell would want the
+declared one. It also says how many values the fit had moved and put back.
+
+**A scale past 3σ with its structure held** (2026-12-27). A weak phase held at its starting cell can print a scale over 3σ while the test, which frees
+the structure, reads under it. Of 56 simulated fits that put a weak phase back, the held reading was over 3σ in 30 and the test in none. The message
+called such a phase under the threshold and advised dropping it. It now gives both readings (`_scale_with_structure_held`). The hold is unchanged.
+
+**Open.** (2) A line naming the pattern whose Rwp stands highest over its neighbours: his ruling of 2026-11-03 forbids it
+("a ranked line is noise", `2003-batch/batch.md`), on the ground that every pattern already prints its Rwp. Above ten patterns the middle ones do not.
+The checker's alternative, the hidden rows' Rwp range, was built on batch 27 (next entry).
+
+**Left.** A node committed between two stages holds the walked value, so a `run_stage` from there starts at it.
+
+**The retry ladder's ranking, the last commit of `real-series-fixes`, checked.** On the Li-S series fitted without its aluminium foil (131 patterns,
+108 retried), the change moves 12 patterns. Ten of the eleven that ended above the background-only Rwp no longer do: Rwp 0.15 to 3.21 before, 0.141 to
+0.143 after, against 0.141 to 0.145 for the background alone. The other two move by 0.0004. The eleventh (0.168) had a second cause of the same kind,
+mended here: its last stage put a runaway cell back after solving, so its cost (33 948) was not the published curve's (52 555). `_same_objective`
+now reads `StageResult.cell_reset` too, and Rwp ranks such a pair.
+
+### 2026-12-26 — the printed series says what Rwp its hidden rows have (ghostshift runner, branch `stack/2026-12-26-c4aacd-27`)
+
+A series of more than ten patterns prints its first and last five, and the line between read `… 51 more …`. It now reads
+`… 51 more, Rwp 0.0529 to 0.0701 …`, and adds `2 with no Rwp` where a hidden pattern has none.
+
+*Settled by Claude* under Yue's delegation of 2026-11-22 for what a reader receives, on the blind checker's own proposal. The line
+names no pattern, ranks nothing and has no threshold, so his ruling of 2026-11-03 stands. The alternative was the count alone.
+
+### 2026-12-26 (hunt 9) — the series guides name the plan and the pattern to calibrate on (ghostshift runner, branch `hunt89-fixes`)
+
+"Leave out `plan=`" raised, so both pages name `mccusker_default`. With no standard, the calibration goes on the
+pattern with the sharpest peaks: a CuCr2O4 ramp calibrated on its broadest one gave Rwp 17.7 to 33.1 % with every width
+at zero, against 17.3 to 18.9 % on the sharpest.
+
+### 2026-12-25 (hunt 4) — a label that cannot name its log is refused before any fit (ghostshift runner, branch `hunt4-fixes-1225`)
+
+With `history=<folder>` each pattern's log is named after its label. On Windows a colon left every log empty with no error, `?`
+raised after the last pattern and lost the chain, and `../a` wrote outside the folder. `rietx/_filename.py` is the
+one test of a name: the characters, Windows' device names and 200 bytes. `SequentialRefinement` asks it before any fit, and refuses two
+labels that would write one log, case ignored. The GUI's labels, its project and export names, and `write_recipe_tables`' phase keys ask
+it too. Old folders open as before.
+
+*Settled by Claude* under Rule 5 *Convention* (the GUI refuses the same labels on every system) and WP-1205's "a test, never a
+sanitiser", blind-checked, a clear call. The alternative was an encoded file name with the label inside the record. The cost: `300 K: a`
+worked on a Mac and now raises there. Left alone: an upload's own file name, which exists on that system already.
+
+### 2026-12-24 — a series printout names a warning before an info code (ghostshift runner, branch `messages-1224`)
+
+A bound hit in one pattern of four sat behind an ellipsis, after two `info` codes that fired on all four, under
+`diagnostics: none`. The line now reads `per-pattern codes, worst level first: BOUND_HIT on phases.0.cell.a 1 of 4, …`, and the
+first line reads `series diagnostics: none; each pattern's own are counted below`.
+
+Settled by Claude, with a blind check, and the check changed the first call:
+
+- `SeriesResult.code_counts` keeps its order, largest count first, and only the printed line sorts by level. The ruling of
+  2026-11-03 gives the field that order. The ruling of 2026-10-23 says the default view prints by level.
+- The label is constant, since `diagnostics: 1 row, 0 errors` misleads the same way as `none`. The pointer appears where the
+  counts have a row. A single fit's line is unchanged.
+
+### 2026-12-24 — a step is sized over both patterns' esds (ghostshift runner, branch `tof-peaks-1224`, on stack 13)
+
+**Done** (#1556 § 3). `SeriesStep.size_esd` is the step over √(σ₁² + σ₂²), and `None` where either esd is missing, as `DirectionGap.gap_esd` is.
+
+**Measured.** 150 noise-only LaB₆ series of 7 patterns, 9 900 steps, truth constant.
+
+| the step over | past 2 | past 3 | standard deviation |
+|---|---|---|---|
+| the later esd | 5.4 % | 0.42 % | 1.05 |
+| the combined esd (now) | 0.7 % | 0 | 0.74 |
+| the later esd, no Bérar-Lelann factor | 14.0 % | 2.6 % | 1.34 |
+| the combined esd, no Bérar-Lelann factor | 3.4 % | 0.15 % | 0.95 |
+
+A normal variable passes 2 on 4.6 %. The old size came near that by two errors that cancel: an esd √2 too small for a difference, and a Bérar-Lelann factor of 1.28 on residuals that are nearly white.
+So the reported size is now conservative on white noise. That is the factor's doing and holds for every esd rietx reports.
+
+**Correlation between neighbours does not matter here.** The errors of neighbours correlate at |ρ| ≤ 0.04, and a chain with no warm start gives the same to within 0.002. With the zero shift and the
+profile held at one calibration the cell's errors correlate at +0.88. That error is common to both patterns and cancels in the step.
+
+**On the series in the tree:**
+
+| series | past 2 | past 3 | past 5 |
+|---|---|---|---|
+| LaB₆ ramp (synthetic, 78 steps) | 22 → 18 | 18 → 18 | 18 → 18 |
+| the same with one frame 1.5 % larger | 24 → 20 | 20 → 19 | 18 → 18 |
+| CuCr₂O₄, 17 patterns (measured, 400 steps) | 16 → 15 | 15 → 14 | 14 → 14 |
+
+A step out of a badly measured pattern changes most. On the test ramp a blank frame's cell has an esd 240 times its neighbours'. The step out of it read 1 180 esd and led the list, and now reads 4.9.
+
+On the three series no step appears and none loses its size. The two that leave the 3 esd list are a background coefficient (3.6 to 2.6) and CuCr₂O₄'s `a` between OH_04 and OH_09 (3.3 to 2.2). The order near the top changes.
+
+**Found, not fixed.** On this Windows machine tutorial 05's jumped series keeps its 800 K pattern as a `warm` fit at `max_iter` and Rwp 0.910, on the base tree and at `038cf5189` too. The committed
+notebook shows `warm_staged` and Rwp 0.0405 there. The background alone reaches 0.964, so the fit beats it and `_passed_over` lets it stand. The ladder does not climb on `max_iter`.
+So tutorial 05's committed outputs still print the old step sizes. Rebuild it on the machine that built it: `python examples/tutorials/build.py 05_sequential_fits`.
+
+**Settled by Claude, checked blind.** The combined reported esd, with no size where one is missing (Rule 5, *Convention*: `gap_esd`). Neighbours count as independent, said in one place, the
+`_series_steps` docstring, with the family it was measured on. The checker agreed on both. `verify_steps=k` reads the same list, so it can refit different pairs.
+
+**Found on stack 14.** The 248-pattern planted series had pinned the old order, and no gate of this branch ran its slow row. Three of its largest steps moved. `instrument.zero_shift` now steps most at
+(185, 186), where the cubic to tetragonal transition was planted, and was at (73, 74), where nothing was. `profile.w` now steps most at (123, 124), where the second phase begins, and was at (52, 53). In the
+null series `cell.a` moved from (51, 52) to (209, 210). `signals.json` and `null_signals.json` hold the new pairs.
+
+*Next*: rebuild tutorial 05, and decide whether the ladder should climb on `max_iter` where the attempt barely beats the background (the 800 K pattern above). C2 question 3 left `max_iter` out for a
+fit stopped at a good answer, which this is not.
 
 ### 2026-12-23 — a code placed in its own pattern is one row of the series tally (PR #2558, ghostshift runner)
 

@@ -73,6 +73,30 @@ class ProjectFormat:
     this build can actually open — WP-1007's rule, and its meta-test fails on a
     member missing from its arm), and the agent skill's routing row, which
     names the situation and lists the formats.
+
+    Attributes
+    ----------
+    name
+        The short name rietx uses for the format, such as ``topas_inp``.
+    title
+        The name to show a person, such as ``TOPAS .inp``.
+    extensions
+        The file extensions the format usually has. rietx does not go by them.
+    sniff
+        What in the file's content identifies the format, in words.
+    carries
+        What the file holds besides a structure, in words.
+    reports_at
+        When the format's reader reports what it repaired. ``build`` means only when
+        ``to_structure`` runs. ``both`` means when the file is read as well.
+    matches
+        The function that says whether a file is in this format.
+    read
+        The function that reads the file. It returns the format's own model.
+    to_structure
+        The function that turns that model into a ``Structure``.
+    write
+        The function that writes the format. ``None`` where rietx only reads it.
     """
 
     #: registry key, and what ``capabilities()`` publishes
@@ -135,6 +159,20 @@ class ProjectModel:
         model.format.name          # 'fullprof_pcr'
         model.stated.chi2          # the run's own figure, this format's field
         structure = model.to_structure()
+
+    Attributes
+    ----------
+    format
+        The format the file was in.
+    path
+        The file that was read.
+    stated
+        What the file says, as the format's own model. The fields differ from format
+        to format.
+    diagnostics
+        What reading the file repaired or assumed. Where ``format.reports_at`` is
+        ``build`` it is always empty, and ``to_structure(diagnostics=...)`` gives
+        the messages instead.
     """
 
     format: ProjectFormat
@@ -346,7 +384,9 @@ PROJECT_FORMATS: tuple[ProjectFormat, ...] = (
                      "which variables the run refined", "the instrument "
                      "coefficients and their flags", "the range fitted and any "
                      "excluded regions", "the sample broadening per phase and "
-                     "histogram", "the run's own Rwp and goodness of fit"),
+                     "histogram", "the run's own Rwp and goodness of fit",
+                     "a constant-wavelength histogram's instrument, built by "
+                     "gsas2.to_instrument"),
             reports_at="both",
             matches=_matches_gsas2_gpx,
             read=gsas2.read_gsas2_gpx,
@@ -366,7 +406,10 @@ PROJECT_FORMATS: tuple[ProjectFormat, ...] = (
                      "LINE-12 user scattering lengths, read as isotopes",
                      "the run's own chi2 and per-phase R_Bragg",
                      "a constant-wavelength multi-pattern (NPATT) file's "
-                     "patterns, each built alone with dataset=N",
+                     "patterns, each built alone with dataset=N, or together "
+                     "by fullprof.to_joint_refinement",
+                     "the wavelengths, zero and Npr = 7 widths, read by "
+                     "fullprof.to_instrument",
                      "the data file it points at"),
             reports_at="build",
             matches=_matches_fullprof_pcr,
@@ -422,6 +465,14 @@ PROJECT_FORMATS: tuple[ProjectFormat, ...] = (
 def identify_project_format(path: str | Path) -> ProjectFormat:
     """Name the registered project format that claims ``path``.  Dispatch happens once, here.
 
+    Parameters
+    ----------
+    path
+        The file to identify, by its content. One that no reader claims raises
+        ``ValueError``.
+
+    Notes
+    -----
     Raises ``ValueError`` naming the formats this build does read.  Saying
     **which** is the whole difference between a message and a traceback, and it
     is built from the registry rather than written out, so a format added
@@ -451,6 +502,18 @@ def read_project_model(path: str | Path, *,
                        diagnostics: list[Diagnostic] | None = None) -> ProjectModel:
     """Read a refinement another program wrote, dispatching on *content*.
 
+    Parameters
+    ----------
+    path
+        The other program's project file. Its content decides which reader opens it.
+    diagnostics
+        A list that gains a :class:`Diagnostic` for each repair or assumption made while
+        reading. Pass the same list to ``ProjectModel.to_structure``, where some formats
+        report theirs. ``None`` collects none here, and the model returned carries its
+        own.
+
+    Notes
+    -----
     The one door for "someone handed me a file and I do not know what wrote it".
     Returns what the file stated, tagged with the format that claimed it; call
     :meth:`ProjectModel.to_structure` for a :class:`~rietx.schemas.Structure`.

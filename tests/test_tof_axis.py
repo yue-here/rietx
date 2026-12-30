@@ -1444,6 +1444,10 @@ def _two_arm_entries(tof_pattern, structure, instrument):
          lambda: ref.run_stage(tof_pattern, rx.Stage(name="s", turn_on=["*.scale"]))),
         ("Refinement.predict()", lambda: ref.predict(tof_pattern)),
         ("Refinement.suggest()", lambda: ref.suggest(tof_pattern)),
+        ("Refinement.evaluate()", lambda: ref.evaluate(tof_pattern)),
+        ("Refinement.reflection_table()", lambda: ref.reflection_table(tof_pattern)),
+        ("Refinement.background()", lambda: ref.background(tof_pattern)),
+        ("Refinement.qpa()", lambda: ref.qpa(tof_pattern)),
         ("Refinement.cherry_pick()", lambda: ref.cherry_pick("n0001", tof_pattern)),
         ("write_refinement_cif()",
          lambda: rx.write_refinement_cif(None, structure, instrument, "never.cif",
@@ -1583,8 +1587,8 @@ def test_the_project_and_gui_doors_refuse_one_too(tmp_path, tof_pattern, cw_mode
     mask = rx.project.fitted_mask(tof_pattern, (1100.0, 1500.0))
     assert int(mask.sum()) == 41
 
-    # the GUI's own door: an upload is refused with the same words, wrapped in
-    # the type the wizard shows rather than as a bare ValueError
+    # the GUI's own door: an upload is refused in the page's sentence, with
+    # the same words under its Details
     from rietx.gui.imports import UploadStore, preview_pattern
 
     store = UploadStore(tmp_path / "uploads")
@@ -1592,8 +1596,9 @@ def test_the_project_and_gui_doors_refuse_one_too(tmp_path, tof_pattern, cw_mode
         upload = store.stage("pattern", "pg3.xye", p.read_bytes())
         with pytest.raises(UploadRefused) as up:
             preview_pattern(upload)
-        assert "time of flight" in str(up.value)
-        assert "issue #193" in str(up.value)
+        assert str(up.value) == "pg3.xye is a time-of-flight pattern. Fit it from Python."
+        assert "time of flight" in up.value.said
+        assert "issue #193" in up.value.said
     finally:
         store.close()
 

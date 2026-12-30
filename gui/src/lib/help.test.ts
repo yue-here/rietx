@@ -59,7 +59,7 @@ function corpus(): HelpCorpus {
     indexing_engines: { trial_error: entry("Trial and error", { label: "trial and error" }) },
     stage_fields: { seed: entry("Stage seed"), max_iter: entry("Iteration cap") },
     reader_options: { block: entry("Data block") },
-    instrument_fields: { radiation: entry("Anode") },
+    instrument_fields: { radiation: entry("Radiation") },
     search_fields: { seed: entry("Random seed"), preset: entry("Search preset") },
     plans: { profile_only: entry("Profile only", { modes: ["rietveld"] }) },
     result_fields: { "RefinementResult.status": entry("Solver exit") },
@@ -285,7 +285,7 @@ describe("`title=` is no longer how this app explains a name", () => {
     "next/Frame.svelte": 2,          // the two splitters' drag gesture
     "next/Plan.svelte": 4,           // the reorder handle, the edited mark, an unapplied
                                      // stage, the closing stage (WP-2231)
-    "next/Report.svelte": 4,         // report statistics (WP-2247)
+    "next/Report.svelte": 1,         // report statistics (WP-2247)
   };
 
   function markupFiles(): Array<[string, string]> {

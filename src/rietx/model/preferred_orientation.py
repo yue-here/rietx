@@ -37,9 +37,12 @@ orientation relative to the scattering vector differs between the two:
   holder).  Take the axis = plate normal: **r < 1 ⇒ platy** habit (the axial
   reflections are enhanced).  Needle/rod crystallites lie in the surface plane,
   so with the axis = needle direction, **r > 1 ⇒ acicular** habit.
-* **Transmission (Debye-Scherrer / capillary) geometry** — the preferred axis
-  sits preferentially *perpendicular* to the scattering vector, so the sense of
-  r reverses: **r > 1 ⇒ platy**, **r < 1 ⇒ needle**, for the same axis choice.
+* **Flat-plate transmission** — the scattering vector lies *in* the plate, so both
+  senses reverse: **r > 1 ⇒ platy**, **r < 1 ⇒ acicular**, for the same axis choice.
+* **Capillary (Debye-Scherrer)** — the scattering vector is perpendicular to the
+  capillary.  Needles along it have their axis across every scattering vector,
+  so **r > 1 ⇒ acicular**, the reflection plate's sense.  Plates stacked along the
+  capillary give r > 1, and plates whose normals point across it give r < 1.
 
 The correction itself is geometry-agnostic (it only ever sees the angle to the
 scattering vector); it is the *interpretation of r* that flips.  Codes disagree
@@ -167,6 +170,23 @@ def march_dollase_and_dr(members: np.ndarray, seg: np.ndarray, counts: np.ndarra
     return _segment_mean(term, seg, counts), _segment_mean(dterm, seg, counts)
 
 
+def march_flat_at_one(rotations) -> bool:
+    """Is ∂P/∂r zero at r = 1 for every reflection and every axis?
+
+    ``rotations`` are the integer matrices a reflection's orbit is imaged by.
+    At r = 1, ∂P/∂r = −(3/2)·(3⟨cos²α⟩ − 1) (:func:`march_term_and_dr`), and
+    ⟨cos²α⟩ contracts the axis twice with ⟨h_m h_mᵀ⟩, a symmetric tensor the
+    rotations leave invariant.  Where they allow one such tensor alone, it is
+    the metric, the axis drops out and ⟨cos²α⟩ = 1/3.  That is the cubic
+    classes, which have no invariant of degree l = 2.  The count of such
+    tensors is the mean over the group of the symmetric square's character,
+    ½(tr(R)² + tr(R²)), so the test is exact, in integers.
+    """
+    r = np.asarray(rotations, dtype=np.int64)
+    character = np.trace(r, axis1=1, axis2=2) ** 2 + np.trace(r @ r, axis1=1, axis2=2)
+    return int(character.sum()) == 2 * len(r)
+
+
 def orbit_layout(orbits: list[np.ndarray]
                  ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Flatten per-reflection orbits into (members, seg, counts).
@@ -201,6 +221,22 @@ TEXTURE_SAMPLE_PSI_DEG = {
     "flat_plate_transmission": 90.0,
     "debye_scherrer": 90.0,
 }
+
+
+def refuse_unstated_texture(kind: str, path: str, verb: str = "") -> None:
+    """Refuse the texture block at ``path`` where geometry ``kind`` has no ψ.
+
+    ψ is where the specimen's axis sits, which only a stated geometry says
+    (WP-2015), and 0° and 90° give different answers.  ``compile_model`` asks,
+    and so does each fitting call before any work (WP-2369), with ``verb`` its
+    own name.
+    """
+    if kind in TEXTURE_SAMPLE_PSI_DEG:
+        return
+    raise ValueError(
+        f"{verb + ': ' if verb else ''}{path} needs the specimen geometry, and "
+        f"instrument.geometry.kind is {kind!r}; state it as one of "
+        f"{sorted(TEXTURE_SAMPLE_PSI_DEG)}")
 
 
 def texture_term_weights(degrees, psi_deg: float) -> np.ndarray:

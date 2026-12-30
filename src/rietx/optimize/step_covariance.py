@@ -16,9 +16,12 @@ so each column's recomputed esd has a reference value.
   absent, by the rule a flat column already follows (WP-1110).
 - A column that agrees takes the recorded esd, so one quantity has one esd
   wherever it is shown, and only the correlations are new.
-- A Le Bail stage divides the intensities again after its last solve, so at the
-  stored values the residual is not the solve's.  Its columns can disagree, and
-  the cell volume then has no esd.
+- A Le Bail stage divides the intensities again after its last solve, so the
+  χ² a step records is not the one its esds were scaled by.  That puts every
+  column off by one factor, which is read off the columns, and each is held to
+  the same bar after it.  The peak heights must be the solve's
+  (``refine._solved_model``): with the stored ones the columns disagree among
+  themselves by up to 30 %.
 
 **Which columns the solve had** is not on the step: ``free_paths`` lists a
 parameter the stage held (WP-1301) among the free ones, and neither a held row
@@ -34,6 +37,7 @@ import numpy as np
 
 from ..model.origin import compile_origin
 from .least_squares import (
+    ResolvedTable,
     Uncertainties,
     _FiniteJacobianGuard,
     _jacobian_for,
@@ -60,11 +64,25 @@ class StepCovariance:
     """What a result build needs in place of a solve's outcome."""
 
     theta: np.ndarray
-    stderr: np.ndarray
+    #: as :class:`~.least_squares.LSQOutcome` spells it, ``inf`` where a column
+    #: measured nothing, which ``measure_screens`` blanks a pair on
+    stderr_internal: np.ndarray
     correlation: np.ndarray
     subspace: object | None
     esd_inflation: float | None
     background_esd: np.ndarray | None
+    #: the table's columns, its test of each moment angle and the length of a
+    #: Pawley block, as :class:`~.least_squares.LSQOutcome` spells them, for
+    #: ``strategy.staged.measure_screens``
+    jac: np.ndarray
+    moment_angle_tests: list | None
+    n_aux: int
+    #: the strain-face test's ratios, as :class:`~.least_squares.LSQOutcome`
+    #: spells them, for the ρ of a coefficient whose esd the floor sets
+    face_esd_ratios: dict[str, float] | None
+    #: a Pawley step's resolved table correlations, as
+    #: :class:`~.least_squares.LSQOutcome` spells them
+    resolved: ResolvedTable | None
     #: the free columns whose esd did not match the record, now absent
     withheld: list[str]
 
@@ -155,6 +173,15 @@ def _read(model, table, at: _Linearised | None, recorded: dict[str, float],
         at.x[:n], unc.stderr, unc.correlation, discarded=unc.subspace).items()}
     bad = [c for c, p in enumerate(at.free)
            if not _agree(esds.get(p), recorded.get(p))]
+    ratios = [recorded[p] / esds[p] for p in at.free
+              if recorded.get(p) and esds.get(p)]
+    if ratios and any(cp.mode == "lebail" for cp in model.phases):
+        common = float(np.median(ratios))
+        scaled = {p: common * e for p, e in esds.items()}
+        left = [c for c, p in enumerate(at.free)
+                if not _agree(scaled.get(p), recorded.get(p))]
+        if len(left) <= len(bad):
+            factor, esds, bad = common * factor, scaled, left
     return _Reading(at, unc, factor, esds, bad,
                     None if model.pawley is None else model.pawley.group_sum_stderr)
 
@@ -210,8 +237,17 @@ def covariance_at(model, table, recorded: dict[str, float],
     curve = None
     if not wrong and read.unc.background_esd is not None:
         curve = read.factor * read.unc.background_esd
-    return StepCovariance(theta=read.at.x[:len(free)], stderr=stderr,
+    # no factor to make up, so this residual is the solve's and its own
+    # serial-correlation factor is the one in the esds
+    same = np.isclose(read.factor, 1.0, rtol=0.0, atol=1e-6)
+    return StepCovariance(theta=read.at.x[:len(free)], stderr_internal=stderr,
                           correlation=read.unc.correlation, subspace=subspace,
-                          esd_inflation=statistics.esd_inflation,
+                          esd_inflation=(read.unc.esd_inflation if same
+                                         else statistics.esd_inflation),
                           background_esd=curve,
+                          jac=read.at.jac[:, :len(free)],
+                          moment_angle_tests=read.unc.moment_angle_tests,
+                          n_aux=len(read.at.x) - len(free),
+                          face_esd_ratios=read.unc.face_ratios,
+                          resolved=read.unc.resolved,
                           withheld=[free[c] for c in read.bad])

@@ -265,7 +265,7 @@ export function deleteEcho(k: number): string {
 }
 
 export function curveEcho(curve: Curve): string {
-  return `instrument.background.curve = "${curve}"`;
+  return `instrument.background.curve = ${JSON.stringify(curve)}`;
 }
 
 /** The pending holds an edit's renumbering carries to the points' new paths
@@ -289,4 +289,89 @@ export function movedHolds(holds: ReadonlyMap<string, boolean>,
 function pyFloat(x: number): string {
   const t = String(x);
   return /[.eE]/.test(t) ? t : `${t}.0`;
+}
+
+/** A point as the graph shows it: the server's, or one an edit still on its
+ *  way will make, which has no `path` yet. */
+export interface ShownPoint {
+  path: string | null;
+  two_theta: number;
+  height: number;
+  held: boolean;
+}
+
+/** A point edit on its way. Each names its point by its 2θ, which no two
+ *  points share, so an edit queued behind another, or behind ⌘Z, still
+ *  reaches the point it was aimed at. */
+export type PointOp =
+  | { kind: "add"; tt: number; h: number; landed?: boolean; refused?: boolean }
+  | { kind: "move"; from: number; tt: number; h: number; landed?: boolean }
+  | { kind: "delete"; from: number; landed?: boolean };
+
+/** The points with the edits on their way made (WP-2431): what a person has
+ *  done shows at once. An edit the points already have changes nothing, so an
+ *  answer that arrives with one early draws no point twice. */
+export function withOps(points: readonly ShownPoint[], ops: readonly PointOp[]): ShownPoint[] {
+  let out = [...points];
+  for (const op of ops) {
+    if (op.kind === "add") {
+      const k = insertAt(out, op.tt);
+      if (k !== null) out.splice(k, 0, { path: null, two_theta: op.tt, height: op.h, held: false });
+    } else if (op.kind === "move") {
+      out = out.map((p) => (p.two_theta === op.from ? { ...p, two_theta: op.tt, height: op.h } : p));
+    } else {
+      out = out.filter((p) => p.two_theta !== op.from);
+    }
+  }
+  return out;
+}
+
+/** Where the point at `tt` is in `instrument`, or -1: gone, or the background
+ *  is of another kind now. */
+export function pointAt(instrument: any, tt: number): number {
+  return instrument.background.two_theta?.indexOf(tt) ?? -1;
+}
+
+/** The plot area in pixels, and the ranges drawn over it. */
+export interface PlotFrame {
+  L: number; T: number; pw: number; ph: number;
+  x0: number; x1: number; lo: number; hi: number;
+}
+
+export type Span = [number, number];
+
+/** The chart module's two drag distances in pixels, `CLICK` and `UNI`: a press
+ *  that travels less than the first is a click, and a box thinner than the
+ *  second zooms one axis (`rxplot.mjs`; `background.test.ts` holds them equal). */
+export const CLICK_PX = 8;
+export const UNI_PX = 20;
+
+/** The part of a drag that zooms, in pixels inside the plot: both axes for a
+ *  box, one for a flat or a narrow drag, as on the Pattern graph. None for a
+ *  drag that came back to its start, or that lies off the plot but for an edge:
+ *  it would zoom to a range with no width. */
+export function zoomBox(g: PlotFrame, ax: number, ay: number, bx: number, by: number
+                        ): { x: Span | null; y: Span | null } {
+  const inX = (x: number) => Math.min(g.L + g.pw, Math.max(g.L, x));
+  const inY = (y: number) => Math.min(g.T + g.ph, Math.max(g.T, y));
+  const x: Span = [inX(Math.min(ax, bx)), inX(Math.max(ax, bx))];
+  const y: Span = [inY(Math.min(ay, by)), inY(Math.max(ay, by))];
+  const dx = x[1] - x[0], dy = y[1] - y[0];
+  if (Math.max(dx, dy) < CLICK_PX) return { x: null, y: null };
+  const wide = dx >= UNI_PX || (dy < UNI_PX && dx >= dy);
+  return { x: wide ? x : null, y: dy >= UNI_PX || !wide ? y : null };
+}
+
+/** `span` kept inside `full`, or null where it covers all of it. */
+export function within(span: Span, full: Span): Span | null {
+  const width = span[1] - span[0];
+  if (!(width < full[1] - full[0])) return null;
+  const lo = Math.min(Math.max(span[0], full[0]), full[1] - width);
+  return [lo, lo + width];
+}
+
+/** The 2θ range after a wheel turn about `at`: the chart module's step. */
+export function wheelZoom(span: Span, at: number, deltaY: number): Span {
+  const f = Math.exp(deltaY * 0.002);
+  return [at - (at - span[0]) * f, at + (span[1] - at) * f];
 }

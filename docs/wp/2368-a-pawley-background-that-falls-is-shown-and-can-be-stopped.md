@@ -1,9 +1,8 @@
 # WP-2368 — a Pawley background that falls is shown, and a caller can stop it
 
-Milestone: unscheduled · Status: 🔄 2026-12-23 — Part A built as `y_background_esd`; Part B's penalty rows built, no caller yet; decision 3 (the GUI band) waits on the maintainer, pictures up 2026-12-23; the remedy next
+Milestone: unscheduled · Status: ✅ 2026-12-28 — Part A shipped as `y_background_esd`, and the GUI's Background graph draws it (PRs #2577, #2634); Part B, the argument `pawley_intensity_penalty`, was built, measured and not shipped, ruled by Yue (code in PR #2679; record in PR #2688)
 Track: What fires, and what stays silent
 Depends on: — (2062 soft: Pawley as the structure-free default widens who meets this)
-Priority: P2 2026-12-10 — a silent wrong answer on a path fewer fits run: on a crowded pattern the extracted intensities come out 1.4 to 57 times the truth at high angle, `usable`, Rwp unchanged
 
 ## Goal
 
@@ -13,7 +12,7 @@ Two candidates are measured below. Neither is proven, and task 1 chooses.
 
 **Part B, the remedy.** A caller can ask for Wright's (2004) penalty on the size of the Pawley
 intensities, `pawley_intensity_penalty`, which keeps the background up. It is off unless asked for, and the weight is the
-caller's.
+caller's. **Built, measured and not shipped** (Decisions, item 7): `main` has no such argument.
 
 ## Context
 
@@ -296,18 +295,85 @@ block's extent follows. They are stored as a diagonal (`PawleyBlock.penalty_cols
 `penalty_scale`), never as rows of the dense restraint matrix: the probe's n × n identity is
 200 MB at 5000 columns, the diagonal 80 kB, and the residual's product drops from n² to n. The
 Jacobian writes the diagonal, and `_pawley_tail_pattern` lists it, so the sparse normal
-equations above the BVLS cut (WP-2011) see it. Not built yet: any caller. `refine` and `joint`
-still call the builder with no penalty, so no fit can reach the rows until the remedy lands.
+equations above the BVLS cut (WP-2011) see it. No caller: `refine` and `joint` call the builder
+with no penalty, so no fit reaches the rows. That stands after Decision 7.
 
-### Inherited
+### Part B, the argument, measured 2026-12-28
 
-- **2026-12-13, from WP-2352 (closed): the skill now prefers Pawley to Le Bail without a
-  crowding condition.** SKILL.md §2's Pawley paragraph says "Prefer it to Le Bail", on
-  ruling D and Rule 5, and the manual's § Le Bail passes sends lab data with Lorentzian
-  peaks to Pawley. The generality judge noted that this sends an agent into this WP's
-  crowded regime too, and that Le Bail on these crowded cases is not measured. Running
-  this WP's crowded fixtures under `mode="lebail"` would say whether the skill line needs
-  a crowding condition.
+**None of this code is on `main`** (Decisions, item 7). It is on branch `wp2368-pawley-penalty-argument`, PR #2679,
+head `6e1f19db3a`. The six scripts need that branch. `penalty_range.py` asks for no penalty, but it calls `penalty_api.py`, which names the argument.
+
+Windows 11, Python 3.12.16, `[dev,jax]`. Scripts in [`2368-probe/`](2368-probe/), each with its
+`.txt`: `penalty_api.py`, `penalty_scale.py`, `penalty_real.py`, `penalty_crowded.py`; and
+`penalty_figure.py`, which draws. The weight was 0.3 throughout, fixed before the first run.
+
+`fit(mode="pawley", pawley_intensity_penalty=w)` runs the plan three times: free (χ²_R and ΣI₀²),
+penalised (the background), and the answer, with that background held and no penalty.
+`strategy/pawley_penalty.py` holds it.
+
+**ΣI₀² comes from the free fit, once for every stage.** The first probe read it at each stage's start.
+There one weight ended the background at −10 % in three stages and −17 % at once (organic, seed 1).
+From the free fit it ends at −17 % both ways, and within 2.3 points on eight more fits
+(`penalty_scale.txt`). So the numbers above, § Part B, are at a slightly stronger penalty.
+
+**Simulated, 50 seeds each**, on two structures the WP had not used, COD 1567181 (P2₁/a, 1206 Å³) and
+COD 4003235 (C2cb, 4118 Å³). "5×" and "50×" are peak height over background. Medians over the last 3°,
+no penalty → penalty; cell errors in esd, root mean square, penalty / true background held:
+
+| | Background | Net intensity | Cell | Overlap-group sums within 2 esd: none / penalty / true |
+|---|---|---|---|---|
+| organic 5× | −65 → −13 % | +2663 → +517 % | 1.26 / 1.22 | 100 / 97 / 100 % |
+| organic 50× | −272 → −94 % | +1117 → +383 % | 0.83 / 0.75 | 100 / **44** / 100 % |
+| hybrid 5× | −36 → −10 % | +1241 → +352 % | 0.89 / 0.73 | 100 / 96 / 100 % |
+| hybrid 50× | −41 → −34 % | +141 → +119 % | 0.65 / 0.64 | 100 / 84 / 100 % |
+| few peaks (LaB₆) | 0 → 0 % | 0 → −2 % | 0.92 / 0.92 | none overlap |
+
+- **Net intensity: the row passes**, on every one of the 200 crowded patterns.
+- **Cell no worse than with the true background held: the row fails, by at most 0.16 esd.** The largest
+  error is larger with the penalty on 29 to 31 of 50 seeds in each crowded case.
+- **The esds of the high-angle intensities are not honest.** They take the held background as exact. The
+  worst sum is 9 esd off (organic 50×). The free fit's esds cover: put around the penalised sums, every
+  sum both fits group alike (1436 of 2619) lies within 0.8 esd of the truth. That is Wright's own practice.
+- One reflection at a time hides it: 99 to 100 % within 2 esd over the last 3°, since neighbours trade. On few peaks
+  the intensities read 0.5 to 0.6 esd low, 88 % within 2 esd over the last 3° against 100 %.
+
+- **Lower down the shares fall too**: 87 to 99 % within 2 esd between 3 and 29°, against 96 to 100 % with the
+  true background held.
+
+**Without the penalty, the fall is at the end of the range** (`penalty_range.py`, ten seeds, medians):
+
+| | Fitted to 32°: net over the last 3°, / below 25° / below 20° | Fitted to 25°: net over its own end / whole | Fitted to 20°: same |
+|---|---|---|---|
+| organic 5× | +2789 / +4 / −1 % | +133 / +11 % | +34 / +3 % |
+| organic 50× | +897 / +1 / 0 % | +27 / +2 % | +16 / +1 % |
+| hybrid 5× | +1484 / +25 / +5 % | +478 / +37 % | +52 / +10 % |
+| hybrid 50× | +141 / +2 / 0 % | +39 / +2 % | +3 / +1 % |
+
+Cutting the range moves the fall to the new end. Fitting the whole range and dropping the end's intensities
+does better. `DataSupport.shells` did not place the cut: no shell of a median run fell under half its reflections.
+`y_background_esd` reads 286 to 1378 % of the counts on the fits to 32°.
+
+**Real patterns**, end of the background against a Rietveld fit's, no penalty → penalty:
+
+| Pattern | Crowding | Background | `y_background_esd` there, % of counts |
+|---|---|---|---|
+| WO₃, Cu Kα to 150°, Chebyshev 10 | 28 | −283 → −47 % | 637 |
+| acridine form IX, 0.70 Å, Chebyshev 10 + hump | 11 | −2.1 → −2.6 % | 37 |
+| ZrP₂O₇ + Si + Al₂O₃, median 8 counts | 1 | 0.0 → +1.2 % | 5.0 |
+| PbSO₄ X-ray, three backgrounds | 6 | −18.7 / −18.5 / −17.1 → −17.7 / −17.8 / −16.5 % | § Task 2 |
+| PbSO₄ neutron, same | 6 | −3.2 / −4.4 / −2.4 → −2.6 / −3.7 / −1.5 % | § Task 2 |
+| Ba₂FeSbSe₅ 200 K, same | 5 | −1.2 / −4.6 / +0.4 → +2.0 / −3.0 / +4.7 % | § Task 2 |
+
+- **Towards the Rietveld background: the row holds on 8 of 12 fits and fails on 4** (Ba₂FeSbSe₅ with 6
+  terms and with a P-spline, acridine, ZrP₂O₇). Where the background had fallen far, on WO₃, it comes most of the way
+  back. The four that moved away started within 2.1 % of it and moved by 0.5 to 4.3 points.
+- **The standards stay put.** Fourteen fits move by at most 0.6 points, the cells by at most 0.09 esd.
+- **Part A's second half holds.** Both crowded patterns read above every standard with a Chebyshev
+  background (1.4 to 4.9 %).
+
+**Not asked for, nothing moves.** Seven standards in Rietveld, Pawley and Le Bail (21 fits) against
+`main` at `6390b26e7e`, compared with ==, on the code after the review's fixes: curves, σ, values, esds, Pawley and Le Bail intensities, status, codes and
+the printed result are identical. The committed goldens are pinned to macOS and skip here.
 
 ## Decisions for the maintainer
 
@@ -322,7 +388,8 @@ Each comes with its measurement, at the task that needs it.
    the second entry of that date): the field is `y_background_esd`, the penalty's argument
    `pawley_intensity_penalty`.
 3. **The GUI's Background tab**, whose band looks confident on a fallen P-spline: what it draws
-   (asked 2026-12-20; the brief is in that day's entry).
+   (asked 2026-12-20, the brief in that day's entry; ruled (a) 2026-12-23: on a Pawley fit it draws
+   `y_background_esd`, the esd from the data alone, and no second band).
 4. **Real crowded data** (asked 2026-12-11; ruled "go" 2026-12-11, fetched, neither crowded: see
    the second 2026-12-11 entry). Two real crowded patterns and one low-count one,
    public, each with a structure. None is on this machine, and fetching one needs the
@@ -330,6 +397,16 @@ Each comes with its measurement, at the task that needs it.
 5. **What Part A promises** (asked 2026-12-11; ruled (a) 2026-12-11, see the third entry of that date), after the PbSO₄ X-ray rerun: a number for a
    background the data cannot fix, or for one that is wrong. The handover entry of 2026-12-11
    carries the brief.
+6. **The Pawley band where there is none to draw** (asked 2026-12-23, the brief in the third entry
+   of that date; ruled by Yue 2026-12-24, all three as recommended: "Go with your lean"). (1) The
+   title line says "No band yet" where the next Refine brings a band. (2) A pending hold shows no
+   band, as built. (3) A stretch the data do not fix is a gap, as built.
+
+7. **Whether Part B ships** (asked 2026-12-28, the brief in that day's first entry; ruled by Yue 2026-12-28: "Leave it out."). The
+   argument is not on `main`. Two smaller answers waited on it and go with it: whether `SeriesEntry` carries the
+   penalty's record, and whether the answer's esds take the background's own uncertainty back.
+   **What reopens it**, either one: intensity esds that include the background's own uncertainty and
+   cover the truth about 95 % of the time; or a wish for the better background curve by itself.
 
 ## Non-goals
 
@@ -346,9 +423,13 @@ Each comes with its measurement, at the task that needs it.
 - [x] Run both candidates and both remedies on real public patterns not used above, and choose
       the number or bring the table: brought, since neither sees the PbSO₄ X-ray fall
       (2026-12-11, § Task 1; Decisions, item 5)
-- [ ] Two real, public, crowded patterns and one low-count one, none used above, each with its
+- [x] Two real, public, crowded patterns and one low-count one, none used above, each with its
       source and the structure for a Rietveld reference, named before running anything. Run
-      `real_patterns.py`'s measurements on them. Waits on Decisions, item 4
+      `real_patterns.py`'s measurements on them. Run 2026-12-28 (§ Part B, the argument). Named 2026-12-28,
+      before any was run, all three already on hand: crowded, acridine form IX (COD 2242872 in
+      `tests/data`, synchrotron, 0.70 Å) and WO₃ (the first scan of the TOPAS tutorial's series,
+      Cu Kα to 150°, `tests/local_data.py`); low-count, ZrP₂O₇ with Si and Al₂O₃ (the first scan of
+      that tutorial's series, a median of 8 counts a point)
 - [x] The check, in one place: `band_esd` moves out of the GUI and both surfaces read it. Verified
       against a brute-force inverse, and against the scatter over seeds where no intensity is on its
       bound. Its cost on a large cell. A flat direction is undetermined, never small; `None` where
@@ -358,14 +439,21 @@ Each comes with its measurement, at the task that needs it.
       number is bit-identical; each backend has its row in `tests/test_cross_backend.py`: built
       2026-12-20 as `build_pawley_restraint(intensity_penalty=P)`, a diagonal
       (`PawleyBlock.penalty_cols`/`penalty_scale`), row `pawley_penalty` (§ Part B rows)
-- [ ] The remedy, recorded on the result: that it ran, its weight, what was held. Its esds by
-      coverage of cell and intensity over at least 50 seeds
-- [ ] Decision 3. It waits on the maintainer: [the review page](https://github.com/yue-here/rietx-review/blob/03c9054f136c384a3abb163e2162f2f7119f1bfe/2368/README.md), 2026-12-23
-- [ ] Manual: the equation with its source and its limits. `_audit` rows. One skill reference row.
+- [x] ~~The remedy, recorded on the result: that it ran, its weight, what was held.~~ Its esds by
+      coverage of cell and intensity over at least 50 seeds: built 2026-12-28 as
+      `fit(pawley_intensity_penalty=w)`, PR #2679 (§ Part B, the argument). **Measured and not shipped**
+- [x] Decision 7: whether it ships, and in what form. Two acceptance rows fail as measured (cell, real
+      patterns). Ruled 2026-12-28: left out
+- [x] Decision 3's build (ruled (a) and built 2026-12-23, PR #2577): on a fit with refined Pawley intensities the
+      Background graph's band draws the result's `y_background_esd`. Every other fit keeps today's
+      band. Serve the field and do not recompute it. Settle first what the graph shows where the
+      field is absent: a reopened project before its next Refine, a channel whose element is
+      `None`, and a pending hold (Decisions, item 6). [The review page](https://github.com/yue-here/rietx-review/blob/03c9054f136c384a3abb163e2162f2f7119f1bfe/2368/README.md) has the pictures
+- [x] Manual: the equation with its source and its limits. `_audit` rows. One skill reference row.
       Part A's half landed 2026-12-12: equation `est-background` in `theory/esds.md`, the field and
       its two blind spots in `reference/derived.md` § The background of a Pawley fit, one row in
       the skill's `judging.md` § 2 rule 4. The field adds no `_audit` row, being a measurement with
-      no threshold. Part B's half waits on Part B
+      no threshold. ~~Part B's half~~ is on PR #2679's branch only, since the argument did not ship
 
 ## Acceptance
 
@@ -375,6 +463,7 @@ Each comes with its measurement, at the task that needs it.
 - Part B, simulated, on a structure not used above: the net intensity error is smaller with the
   remedy than without, and the cell's |error|/esd no worse than with the true background held. On
   the real patterns, the background moves towards the Rietveld one, and the standards stay put.
+  **Two rows failed**: the cell (by at most 0.16 esd) and the real patterns (4 fits of 12). Not shipped.
 - The penalty not asked for: every fitted number is bit-identical.
 
 ```sh
@@ -392,6 +481,15 @@ Each comes with its measurement, at the task that needs it.
 .venv/bin/python -m ruff check src tests examples
 ```
 
+Part B's, on PR #2679's branch only:
+
+```sh
+.venv/bin/python docs/wp/2368-probe/penalty_api.py . /tmp/cov.json "organic crowded,organic tall,hybrid crowded,hybrid tall,few peaks" 50 5
+.venv/bin/python docs/wp/2368-probe/penalty_real.py . 1
+.venv/bin/python docs/wp/2368-probe/penalty_crowded.py 3
+.venv/bin/python -m pytest tests/test_pawley_penalty_argument.py
+```
+
 ## References
 
 - Wright, J. P. (2004), *Z. Kristallogr.* 219, 791-802, pp.793-798 and Fig. 4.
@@ -402,6 +500,353 @@ Each comes with its measurement, at the task that needs it.
 - `docs/practice.md` § The background in a structure-free fit.
 
 ## Handover log
+
+### 2026-12-28 (2nd session) — the penalty is left out, and this WP closes
+
+A Pawley fit whose background falls under crowded peaks now says so, through an uncertainty on its background curve.
+The option that would have lifted the curve again was built and measured, and rietx does not offer it. It made the picture better,
+but the high-angle intensities still came out two to six times the truth and their uncertainties were too small. The measurements are
+kept here, so nobody has to repeat them.
+
+*Ruled.* Yue, 2026-12-28, on Decision 7, whether `pawley_intensity_penalty` ships: "Leave it out."
+
+*Done.* This file, the scripts and their results came over from PR #2679's branch. No code, manual, help or skill text did.
+`docs/practice.md` already held Wright (2004) and TOPAS's macro. Its rietx row now names `y_background_esd` and this outcome.
+
+*Where the code is.* PR #2679, branch `wp2368-pawley-penalty-argument`, head `6e1f19db3a`. Decision 7 says what would reopen it.
+
+*Left on `main`.* The penalty rows of 2026-12-20 are still there, tested and with no caller:
+`build_pawley_restraint(intensity_penalty=…)`, `PawleyBlock.penalty_cols`, the solver's lines for them and
+`tests/test_pawley_intensity_penalty.py`. No public call reaches them. This branch changes documents only, so removing
+them is a separate change, and it is Yue's to ask for. A reopened Part B would need them.
+
+*Handed on.* The question from WP-2352, whether Le Bail also fails on these crowded patterns, was not measured. It moved to
+[WP-2062](2062-pawley-is-the-structure-free-default.md) § Inherited.
+
+*Checks.* No `/code-review`: the only code is six probe scripts, reviewed on PR #2679, and a two-line repair in `real_patterns.py`.
+No fast or full suite: nothing under `src/` or `tests/` changed.
+
+*Next.* Nothing in this WP.
+
+### 2026-12-28 — the penalty is built and measured, and Yue decides whether it ships
+
+A caller can now ask a Pawley fit to keep its background up where reflections crowd. It does part of the
+job. On simulated crowded patterns the intensities at the high-angle end come closer to the truth every time,
+and are still two to six times the truth. Their uncertainties come out too small. So the option improves the picture more
+than the numbers, and whether to ship it is Yue's call. PR #2679 is ready for review and should not be merged before that answer.
+
+*The brief (Decision 7).*
+
+1. **Source.** This WP's Part B, filed after Yue's request of 2026-12-10 that Pawley work on patterns with many peaks.
+   Claude wrote the WP. Yue ruled the argument's name on 2026-12-12. The measurements are this session's.
+2. **The decision.** Ship `pawley_intensity_penalty`, ship it with the intensity esds withheld or marked, or leave it
+   unmerged. It is a new argument on the main call, and its value turns on how people use Pawley intensities.
+3. **Why it matters.** Moderate. It touches only a user who types the argument. It decides whether rietx hands that user
+   high-angle intensities that look better than they are.
+4. **What a user would do with it.** They see a Pawley background dive under crowded peaks. They pass a weight, draw the
+   curve, and raise or lower the weight until it looks right, as TOPAS users do with a macro. The curve is then usable as a picture or as a
+   start for a Rietveld background. The intensities are not usable at the high-angle end. At weight 0.3 they are 119 to
+   517 % too high over the last 3° (141 to 2663 % without). In the middle of the range (15-29°) the excess drops from
+   7-161 % to 2-52 %. The cell gains little: its typical error goes from 0.66-1.56 to 0.65-1.26 of its uncertainty. The quoted uncertainty
+   of an overlapped group holds the truth within two esds for 44 to 97 % of groups, where 95 % is expected.
+5. **What a user can do today.**
+   - *Read `y_background_esd`.* It already says the end is not fixed by the data: 286 to 1378 % of the counts on these
+     fits, 637 % on real WO₃, against 1.4 to 4.9 % on healthy standards.
+   - *Fit the whole range and drop the end.* Without the penalty, the total intensity below 20° is within 5 % of the truth, and
+     below 25° within 4 % on three cases and 25 % on the fourth. Nothing is recovered beyond that. Cutting the range before the
+     fit is worse, since the fall moves to the new end.
+   - *Hold a measured background.* With the true curve held, the same end is −2 to +23 % off and the uncertainties
+     cover it. This needs a blank measurement. A Rietveld background needs the structure. Holding an estimated curve
+     (arPLS) was off by −5 to +288 % on the first probe's cases.
+6. **Options.**
+   - *Ship as it is.* The manual and the help say that the uncertainties are too small. A reader of a saved series is not told. Removing it
+     later is cheap: no project or history file carries it, only a result a user saved.
+   - *Ship with the intensity esds withheld or marked.* Withheld means blank, rietx's usual sign for "not measured".
+     It is a small change, and it stops a wrong uncertainty travelling into a structure solution. The intensities stay too high.
+   - *Leave it unmerged.* Users keep the three routes above. The code stays on the branch.
+   - Dropped: tuning the weight until the rows pass, and a weight chosen by the package, which this WP rules out.
+7. **Practice.** Wright (2004) is the only paper found that uses this penalty. He reports uncertainties that include the background's, and
+   gives no rule for the weight. TOPAS has it as a user's macro, off unless written. GSAS-II and FullProf have none
+   (`docs/practice.md`). Holding the background, as this does, departs from Wright: with his penalty left on, cells moved by up to 18 esd.
+8. **Recommendation.** Leave it unmerged for now. This is a lean. The use that would justify it is trustworthy
+   high-angle intensities, and it does not give them; for the rest of the pattern, dropping the end already gives a few per cent. If it ships
+   anyway, withhold the esds. Three things would change the pick: uncertainties that carry the background's own (Wright's way) and
+   cover near 95 %; a real pattern where a user, choosing the weight by eye, gets intensities close to a Rietveld fit's;
+   or Yue valuing the better curve by itself, as TOPAS users seem to.
+
+*Done.*
+- `strategy/pawley_penalty.py` runs the three fits, `RefinementResult.pawley_intensity_penalty` records them, and
+  `fit`, `refine`, a series and a project take the argument. Joint fits, and Rietveld fits holding a Pawley phase, do not.
+- Manual (equation `fm-pawley-penalty`, `reference/derived.md` § Keeping the background up, `theory/esds.md`), help, skill row,
+  `_audit` rows, schema note. No schema version, project or history format changed.
+- The two crowded patterns and the low-count one, named before they ran and already on hand.
+
+*Measured.* § Part B, the argument. Two acceptance rows fail and stand as measured.
+
+*Settled by Claude*, checked blind by a `decision-check` agent, which agreed on all eight. Most open first:
+- The answer's esds are kept and labelled conditional on the held background, under the convention for any held parameter.
+  Alternatives: withhold them, or Wright's matrix (now part of Decision 7).
+- ΣI₀² comes from the free fit and not from each stage's start, so one weight means one thing whatever the plan.
+- The argument sits on the call, like `staged=`. A stage field would change a stored format.
+- Declared humps and variables tied to the curve are held too. Everything not offered is refused before any work; 0 is no penalty.
+- The record holds the weight, the scale, the statuses and the held names. `SCHEMA_VERSION` stays 0.64, which no release carries.
+  A joint fit does not take the argument.
+
+*Review.* `/code-review high --fix` found eight, all important; seven are fixed: a background row that a later stage fixes was
+left out of the hold; a first fit with no intensity divided by zero; a stage starting from no intensity skipped the
+penalty; a stop was recorded as a failure; the run's summary was missing; a profile interval freed the held
+background; a series' first-rung bound did not see the two preparatory fits. Declined: the record on `SeriesEntry`, a stored field that
+waits for Decision 7.
+
+*Generality.* The `generality-review` agent, in its words per item: 1 `Refinement.fit` default **holds**; 2 `refine` default
+**holds**; 3 the series default **weak** ("a series that used the option does not say so in what it returns"); 4 the record
+in `OTHER_RECORD_FIELDS` **fails** ("the field's own text describes" an action); 5 the hold **weak** ("Taking the penalty out of
+the answer is well supported. Holding the curve as exact has a named dissenter"); 6 the scale from the first fit **holds**; 7 no
+rows where that scale is zero **weak** ("The result still reads as if the penalty had acted"); 8 the skill row **holds**.
+- To 4: moved to an `action` row, tier `caller`. To 7: the record carries `intensity_sum_free`, 0 where no penalty acted, and both
+  fits' statuses. To 1: the refusal no longer names 0.3. To 3 and 5: Decision 7.
+
+*Gotchas.*
+- The skill's `judging.md` is at its size budget. The next addition there pays with a cut.
+- `real_patterns.py` had `vary = False` in its inputs, which since WP-2341 holds a parameter against every plan. It now sets `None`.
+
+- The generated page `reference/result-fields` is within 50 characters of its 50 000 cap. The next result field splits it.
+
+*Checked.* Windows 11, Python 3.12.16, `[dev,jax]`.
+- Argument absent: the 21 fits of § Part B equal `main` at `6390b26e7e` with ==. The committed goldens are pinned to macOS and skip here.
+  One coverage seed on all five cases reproduces its first run exactly.
+- Fast suite on the tree with that `main` merged: 28 846 passed, 400 skipped, 30 xfailed, 4 failed. The four were registries the
+  new type and heading had not joined (feature list, field descriptions, page length). All four are fixed and pass; the whole suite was not run again.
+- No slow suite. The default path is bit-identical and no slow test passes the argument, so no slow row should move.
+- `tests.reader_output`: no printed text changes.
+- Open PRs, by a test merge: with #2533 one new conflict, in `theory/forward-model.md`. #2549 conflicts with
+  `main` already, in `docs/contracts/schema.md`, `joint.py` and `refine.py`.
+
+*Next.* Yue's answer to Decision 7. Unmerged: close Part B as 🛑 and keep Part A. Shipped with esds withheld: blank
+`stderr` on `ReflectionState` and `OverlapGroup` of such a fit, then merge. The esd follow-up and the `SeriesEntry` field start only on Yue's word.
+
+### 2026-12-27 — a narrow window folds a choice into a drop-down menu
+
+In a narrow window the controls above a graph now stay on one row where they can. A choice such as `Type`
+becomes one button that shows its value and opens a menu. This replaces the second row that the entry of
+2026-12-24 built. Yue asked for a drop-down on 2026-12-26 and ruled it on 2026-12-27, on pictures of
+the Background graph ("Drop down looks good"). PR #2634.
+
+*Done.*
+- `next/Choice.svelte` draws a choice as buttons or as a menu button. `lib/foldline.ts` measures the line and
+  says which. A choice folds only where that saves a row. Type folds before Band, and Map or Waterfall before
+  Observed or Difference.
+- WP-2378 had meanwhile solved the same cut on `main` with a second row and fixed-width container queries. In the
+  merge the ruled menu wins on Background. Three things of WP-2378's stay: a title line keeps its height with no
+  words in it, Type stays enabled while an edit is on its way, and Structure's two rows put the title and ⋯ first.
+- Structure's two-row layout now follows the measured rule (`data-wraps`, `data-title-first`). At a fixed width it
+  came in at 504 px of graph, while the menu still kept one row there, so 1280 px had both.
+
+*Measured*, one pixel at a time at the default density (chromium). Widths are the window's, with the model panel
+beside the graphs. Below 852 px the panels stack and the graphs have the whole width again.
+
+| Graph | First choice folds | Second folds | Two rows |
+|---|---|---|---|
+| Background | 1382 px, Type | 1212 px, Band | none |
+| Structure | 1317 px, Balls or Ellipsoids | | 1278 px and below |
+| Peaks | 1254 px, Show | | none |
+| series Map | 1335 px, Map or Waterfall | 1297 px, Observed or Difference | 1225 px and below |
+
+So Structure takes two rows below 1279 px, and the Map takes two at 1024 px. With no atoms, Structure keeps "No
+atoms" readable, so it folds at 1401 px and takes two rows from 1362 px. A line on two rows beside the model panel has
+room for the buttons, so nothing there is folded. No line takes a third row in those windows, and no control is cut down to the narrowest window, 382 px. The Background pictures at 1440,
+1366, 1280 and 1024 px match the sheet Yue ruled on.
+
+*Checked.* Windows 11, `[dev]`, Python 3.12, on a local build of the merged tree. vitest 1375 passed, `svelte-check`
+0 errors, ruff clean, Vale 0 errors. Every `tests/test_gui_*browser.py`, `test_structure3d_browser.py`,
+`test_gui_manual.py`, `test_gui_dist.py`, `test_docs_consistency.py`, `test_no_stale_name.py` and
+`test_portability.py`: 416 passed, 11 skipped, 3 failed.
+- One was the menu's doing: `test_structure3d_browser.py` waited for the buttons on a line that now shows the menu.
+  The test takes either form, and its file passes.
+- `test_gui_panel_width_browser.py` missed its bar by 2 px with six workers. It passes alone.
+- `test_gui_access_browser.py::test_pasting_the_key_opens_the_window_and_the_browser_remembers` found the key box
+  without the focus. It failed twice, and then passed 15 of 15 runs alone here and 15 of 15 on `main`. The branch
+  does not touch that page, and the test reads the focus once without waiting.
+
+The two failures of 2026-12-24 in `test_gui_agent_browser.py` did not come back. The full fast selection and the
+slow suite did not run.
+
+*Left.* Part B stays open: the remedy, its manual text and `_audit` rows, and the crowded public patterns
+(§ Tasks).
+
+*Next.* The remedy, the first open task of Part B (2026-12-20, **Next**). Nothing here waits on the maintainer.
+
+### 2026-12-24 (2nd session) — the Band buttons and "No band yet" are whole in a narrow window
+
+In a window 1280 px wide or narrower, the controls above the Background graph were cut off, and at 1024 px
+the three buttons that choose the band's width could not be pressed. A control with no room now takes a second
+row. "No band yet" stays whole too. The Structure, Peaks and series Map graphs were cut the same way, and
+the same change fixes them. PR #2634.
+
+*Done.*
+- `gui/src/next/next.css`: a graph's title line (`.ghead`) wraps once its title is at its narrowest. This is
+  the action bar's way, and what `gui/STYLE.md` already implied. The guide now says it, marked inferred.
+- `Background.svelte`: the line keeps 5.6em for a state at all times, so no click that brings or removes the
+  words moves a control. Under `27.8em + 175px` of room, Type takes the first row and the state stands beside
+  Band on the second.
+
+*Measured* (chromium, the simulated crowded project, default density; light and dark agree):
+
+| Window | Graph | Rows | Cut before |
+|---|---|---|---|
+| 1440 px | 655 px | 1 | nothing |
+| 1366 px | 581 px | 2 | "No band yet" |
+| 1280 px | 495 px | 2 | "esd"; the words were gone |
+| 1024 px | 382 px | 2 | all three Band buttons; the words were gone |
+| 760 px, stacked | 716 px | 1 | nothing |
+
+- The second row is 24 px taller. A sweep one pixel at a time found nothing cut on this line from 1440 to 380 px,
+  at the three densities.
+- Siblings, before: Structure lost its View button at 1280 px and Balls and Ellipsoids at 1024. Peaks
+  lost "Peak shape alone" at 1024. The Map lost Show all at 1280 px and Cuts at 1024.
+
+*Checked.* Windows 11, `[dev]`, Python 3.12. vitest 1317 passed, `svelte-check` 0 errors, ruff clean. Every
+`tests/test_gui*.py` and `test_docs_consistency.py`, without `slow`, on a local build: 1094 passed, 11 skipped, 3
+failed. Two are the known pair in `test_gui_agent_browser.py`, which wait for the page to lose focus. The third,
+`test_gui_in_use_browser.py::test_go_to_that_window`, passes when its file runs alone. The three new cases and the
+Map's added check fail without the fix. `/code-review high --fix` found nothing. `tests.reader_output` is
+unchanged. No heuristic was added. The full fast selection and the slow suite did not run.
+
+*Left.* A long title on Structure still ends in an ellipsis, as the guide rules.
+
+*Next.* The remedy, the first open task of Part B (2026-12-20, **Next**). For the maintainer, not blocking: from
+1366 px down the words now cost the graph a second row, where before they gave way.
+
+### 2026-12-24 — the three looks ruled: "No band yet" above a Pawley curve without its band
+
+A Pawley background with no uncertainty band now says so. The words "No band yet" stand above the
+graph, at the left, until the next Refine measures the band. Before this a reopened project showed a sunken
+curve that looked sure. Decision 3 is finished, and PR #2577 is ready.
+
+**Ruled by Yue, 2026-12-24** ("Go with your lean"), on
+[the review page](https://github.com/yue-here/rietx-review/blob/de21d519afed1479f3bddd3f45a7e415e0f38b84/2368/absent/README.md):
+1. *No band yet.* Add the words. Built here.
+2. *A term held but not yet applied.* No band, as built.
+3. *A stretch the data do not fix.* A gap, as built.
+
+**When the words show** (`lib/background.ts:noBandYet`): the model has refined Pawley intensities, a
+background term is free, and no finished fit describes the curve. That is a reopened project, a step
+reopened from History, or a changed value, an applied hold, a new fit range or a cancelled fit.
+**When they do not:**
+- The band is drawn, gaps included, or the fit is not a Pawley fit.
+- The next Refine would bring no band: no background term is free, or the last fit could not measure it.
+- A hold is pending. The line keeps "Preview" alone, as look 2 was drawn. The page did not draw a
+  reopened project with a pending hold, and it follows the same rule.
+- The window only watches. It never gets a band, so "yet" would be false. The page did not draw this one.
+- A refusal or "waiting for the run" takes the place.
+
+The line's tooltip gives the reason, in the words of the one on `Band`.
+
+**On a narrow graph the words give way.** They need 77 px. On the crowded project, whose atom table opens the
+model panel wide, the title line has 137 px in a 1440 px window. It has 63 px at 1366, so the words end
+in an ellipsis. At 1280 and below it has none, and the words are not seen. The `Band` control is itself cut there, before and
+after this change. A stacked window (760 px) has 198 px. This follows `gui/STYLE.md` (Yue, 2026-11-09): the
+title gives way before the controls do. "Preview" and the two refusals share the limit. The greyed
+buttons and the tooltip on `Band` remain. `/code-review high --fix` raised it as its one finding, and changed nothing.
+
+**Checked.** Windows 11, `[dev]`, Python 3.12, `origin/main` at `18f6499fa` merged in.
+- `npm --prefix gui test`: 1317 passed, 3 of them new. `svelte-check`: 0 errors. ruff clean. Vale: 0 errors.
+- Every `tests/test_gui*.py`, `test_docs_consistency.py` and the two manual files, on a local build, without
+  `slow`: 1173 passed, 11 skipped, 4 failed, all four in browser files this change does not touch. Rerun alone, two
+  of them pass. The other two fail again, both in `test_gui_agent_browser.py`, where each waits for the page to lose focus
+  (`!document.hasFocus()`), which never happens in this machine's headless
+  chromium. Another branch met the same two here, and they came with PR #2537.
+- `test_gui_background_browser.py`: 2 passed, one new. It opens a reopened project with real clicks, measures the
+  words' ink against their room at 1440 px, and sees them go once the fit is there.
+- By eye, light and dark, at 1440, 1024 and 760 px, with and without the band on the simulated crowded pattern.
+- `tests.reader_output` is unchanged. No heuristic was added. The full fast selection and the slow suite did not run.
+
+*Next.* The remedy, the first open task of Part B (2026-12-20, **Next**). For the maintainer, not blocking:
+whether the state words should keep their width on a graph too narrow for the title line's controls.
+
+### 2026-12-23 (3rd session) — decision 3 built: the band shows what the data alone fix
+
+On a Pawley fit, the Background graph now looks as uncertain as the background is. On the simulated
+crowded pattern the band opens where the curve starts to sink, and it contains the true background at
+every point of the last tenth. On measured corundum it is about 1.8 times as wide
+as before. The cost is that the band belongs to a finished fit. A reopened project draws the curve
+without one until the next Refine. PR #2577.
+
+**Built.** `GET /api/background` serves `RefinementResult.y_background_esd` where the model has
+refined Pawley intensities, and never recomputes it (`gui.background.fitted_band`). Its header says
+which band it is (`band_from`: `"fit"` or `"working state"`). `band_absent` gained `"no finished fit"`. Every
+other fit takes the old path. The manual's text is in
+`reference/derived.md` § Its band in the GUI. `gui-guide.md` holds one linked sentence, since it is at the
+50 000-character page cap.
+
+**The field is there only while the fit describes the curve** (`_standing_fit`). It is gone after a
+changed value, an applied hold, a tie or a new fit range, at a step reopened from History, in a
+window that only watches, and in a reopened project. Ticking a parameter keeps it.
+**A cancelled later fit was the trap**: `result_` stays the earlier fit's while the completed stages have
+moved the curve, so serving `result_` alone would draw the old band round a new curve. The guard compares
+the result's node with `history._fit_behind(head)`. Its test fails without the guard.
+
+**Settled by Claude**, checked by a `decision-check` that agreed on the first two (it had met the code of the
+first, so that one was not fully blind; `docs/rulings.md`, step 3):
+- No standing fit draws no band, greys the buttons and gives the reason in the tooltip on `Band`.
+  Grounds: the shape `band_absent` already has. The alternative, the old band, is what decision 3 dropped.
+- The dist is not in this PR. Grounds: `gui/CLAUDE.md`, with `GUI_DIST_PUBLISH` on, so `publish`
+  rebuilds `main` after the merge. Until then `main` serves the new route to the old page.
+- The tooltip writes sizes in plain digits (±13000), through `plainFigures`.
+
+**For Yue: three looks**, each built in its plainest form. Source: this task's three absent cases, found by
+the previous Claude session. They come to Yue because a user sees them. The page with
+pictures: https://github.com/yue-here/rietx-review/blob/de21d519afed1479f3bddd3f45a7e415e0f38b84/2368/absent/README.md
+1. *No band yet.* Built: grey buttons and a tooltip. Alternative: also the words "No band yet" on the title
+   line. Lean: add the words. Without them a reopened crowded fit shows a sunken curve that looks sure, and
+   that case is the band's purpose. A longer sentence does not fit at 1440 px.
+2. *A term held but not yet applied.* Built: no band, since applying the hold drops the fit it came
+   from. Alternative: keep the last fit's band. Lean: as built, because the title line says `Preview` and the
+   old band previews nothing.
+3. *A stretch the data do not fix at all* (`None` in the field). Built: a gap. Alternative: the band at full
+   height. Lean: as built, absent where nothing was measured. No real fit here has such a stretch, so its
+   pictures are staged.
+
+**Measured** (Windows 11, `[dev]`, Python 3.12, real clicks in headless chromium). The served band equals the
+field exactly on corundum, on corundum with an 8-term Chebyshev, and on "crowded" seed 1. Over the
+last tenth ±3 esd is 12.3 counts on a background of 22.7 for corundum, and 6400 on 26 for the crowded fit. Both
+pictures match option (a) on the review page.
+
+Gates on this branch, with `origin/main` at `05b436ec1` merged in:
+- The touched and named Python test files: 627 passed, 1 skipped, 2 failed. Both failures were the GUI guide
+  over its page cap. With the text moved, the manual, docs and background files gave 196 passed, 1 skipped.
+- `npm --prefix gui test`: 1293 passed. `svelte-check`: 0 errors. ruff clean. Vale: 0 errors.
+- Eight `*_browser.py` files against a fresh local build: 108 passed, 10 skipped, 1 failed. The failure is a
+  timing check in `test_gui_refine_browser.py` (a message held 466 ms for 480) with four workers running.
+  That file passes alone. The other browser files, the full fast selection and the slow suite did not run.
+- `tests/test_gui_background.py` goes from 32 to 40 test functions, and `test_gui_background_browser.py` is new
+  with one. CI has no browser, so it skips there.
+
+**Review.** An independent review after the build found no way to draw a stale or misaligned band. It found
+two false reasons in the tooltip, both fixed with tests that fail without the fix. Ticking the background
+after a fit that held it fixed said no term was free. Setting the project's mode to Pawley after another
+fit blamed the data. Both now read `"no finished fit"`. No heuristic
+was added and `_audit.py` is untouched, so no generality check is owed. `tests.reader_output` is unchanged.
+
+*Next.* (1) Yue's answers on the three looks; each is a small change to `Background.svelte` or
+`lib/background.ts`. (2) The remedy, the first open task of Part B (2026-12-20, **Next**).
+
+### 2026-12-23 (2nd session) — decision 3 ruled: the data-only band
+
+The shaded band on a Pawley fit's Background graph will show only what the data can fix, so a
+background that has sunk under crowded peaks looks as uncertain as it is. Yue ruled option (a) on
+2026-12-23 ("go with your leans"), after asking what the band measures and why today's is narrow,
+and called the warning on the crowded fit useful. Option (c), both bands, is dropped: it keeps the
+narrow band that misleads. Nothing is built.
+
+What the answer rested on, for the manual's paragraph: the band is ±3 esd of the curve, a
+precision and not a distance from the truth. Today's counts the smoothness penalty as evidence, and
+on a crowded pattern the penalty alone holds the curve. The data-only band is wide where the data
+do not fix the background. Its width is no estimate of the error, and a narrow one is no proof the
+curve is right (PbSO₄: 16-17 % low at an esd of 4.5-6.3 %).
+
+*Next.* Decision 3's build, starting with the three absent cases its task names. A choice among
+visible options there goes to Yue with pictures. Then the remedy.
 
 ### 2026-12-23 — decision 3 drawn: a review page with today's band, (a) and (c)
 

@@ -151,12 +151,12 @@ visual question is a page in `yue-here/rietx-review`: `docs/wp/TEMPLATE-screensh
 
 ## The `.rxt` document
 
-`src/rietx/gui/textdoc.py` (`rxt 1`), `lib/rxt.ts`, `lib/sync.ts`, `next/Text.svelte`.
+`src/rietx/gui/textdoc.py` (`rxt 2`), `lib/rxt.ts`, `lib/sync.ts`, `next/Text.svelte`.
 
 - **A delta is diffed against the live project, never against the old text** (WP-1009).
-  `render` → `parse` → `changes` → `apply`. An untouched document emits no verbs. A
-  read-only field is an error only when it differs. A typed number is compared to the
-  rendered value, so values may render at 12 significant digits.
+  `render` → `parse` → `changes` → `apply`. An untouched document of any
+  release emits no verbs. A read-only field is an error only when it differs. A typed
+  number is compared to the rendered value, so values may render at 12 digits.
 - **Everything applies through the verbs a form calls**, with the same history nodes,
   and a refusal is the verb's own words (`held_because`, `TieSpec.describe`) with a line
   number (WP-1009).
@@ -292,17 +292,16 @@ Each was found in a browser, and jsdom cannot see it.
   source only while a run is in flight.
 - A `colspan` cell's grid is part of the table's min-content: floor a track there with
   `min(210px, 100%)` (WP-1215).
-- **⌘Z and ⇧⌘Z are the window's, one history across panels** (WP-2378, `next/undo.ts`).
-  No panel binds them. A panel with pending edits is watched through its recovery
-  `draft()`; a panel with its own stack calls `onedit` for each step it pushes (Plan,
-  the peak list); a verb's change is recorded by `WindowUndo.change`. Applied edits leave
-  the list as pending steps (`next/Frame.svelte:settleUndo`) and return as the head's
-  move (`WindowUndo.moved`): ⌘Z checks out the node it left, across a run or a merge too
-  (`next/undo.ts:forward`), and past the list walks first parents from the head
-  (`next/undo.ts:stepBack`). A move History makes is marked `jump` and not taken back
-  (the maintainer's ruling (b), 2026-12-17, WP-2378). A press during a step is queued
-  (`presses`), a held key's repeat is not (WP-2406). A text field and the Text editor
-  keep their own.
+- **⌘Z and ⇧⌘Z are the window's, one history across panels** (WP-2378, `next/undo.ts`). No
+  panel binds them. Pending edits are watched through a panel's recovery `draft()`; a panel
+  with its own stack calls `onedit` for each step it pushes (Plan, the peak list); a verb's
+  change is recorded by `WindowUndo.change`. Applied edits leave the list as pending steps
+  (`next/Frame.svelte:settleUndo`) and return as the head's move (`WindowUndo.moved`): ⌘Z
+  checks out the node it left, across a run or a merge too (`next/undo.ts:forward`), and
+  past the list walks first parents from the head (`next/undo.ts:stepBack`). A move History
+  makes is marked `jump` and not taken back (ruled 2026-12-17, WP-2378). A press waits on
+  `next/edits.ts:EDITS`, the routes that edit; a held key's repeat does not (WP-2431,
+  WP-2406). A text field and the Text editor keep their own.
 - **A panel notes the edits it sent, and an Apply that lands drops only those still as sent**
   (WP-2378, `lib/pending.ts`): people type while a request is on its way. What sends an edit
   or moves the head waits on `busy`, which covers a run's request too.
@@ -423,11 +422,12 @@ Each was found in a browser, and jsdom cannot see it.
   hold, degenerate (`needs_held_cell`). An unknown reason still draws a mark.
   `tests/test_gui_server.py` reads `ParameterRow.refinable`'s fields and `lib/table.ts`'s
   branches, so a sixth fails on both sides (WP-1214).
+  A head's box (`headBox`) acts on the rows showing one (WP-2341).
 - **An editor opens on the stored value; its text as opened is no edit** (WP-2223, WP-1009).
 - **A flag is set beside the value it is about** (WP-1214), in the same
   `PATCH /api/params` as the value edits and before the model patches.
 - **A vary key is a path or a glob** (WP-1215): a site's DOFs are freed together as
-  `phases.i.atoms.j.dof.*`, one node; a group that disagrees draws `indeterminate`.
+  `phases.0.atoms.O1.dof.*`, one node; a group that disagrees draws `indeterminate`.
 - **A field's parameter path is not always its model path prefixed** (WP-1214):
   `Field.param` carries it and `fieldParam` is what every lookup asks.
 - **The plan resolution is the real verb** (WP-1208): `GET /api/plan/resolve` runs
@@ -469,7 +469,7 @@ Each was found in a browser, and jsdom cannot see it.
   when name and wavelength disagree, leaving the form alone.
 - **What costs a second walk gets its own route**, fetched when the control opens:
   `GET /api/upload/pattern/scans` (WP-1014).
-- `POST /api/structure/aniso` exists because both directions are physics (WP-1014).
+- A file is refused in `gui/refusals.py`'s words, the reader's in `said` (WP-2432).
 - `axialWarning` stays silent on the shipped 0-and-held S/L = H/L default (WP-1014).
 - **The `structure` argument's forms are told apart by disjoint keys at one boundary**
   (WP-1206, WP-1207): `phases`, `cif`/`upload`, `space_group`, and `null`. A new form is
@@ -484,10 +484,10 @@ Each was found in a browser, and jsdom cannot see it.
   and only explicit `null` makes a phase-free project. Its mode moves nowhere; Adopt sets
   it. The refusal is on the run verbs, never on the model: `Structure` takes `phases=[]`, so
   peak picking, indexing and `PATCH /api/structure` work on one.
-- **An example project is a `compare.py` standard** (WP-1204). `list_examples()` is
-  `STANDARDS` filtered by `src/rietx/data/examples/`. The open verb ends in
-  `project_open`. Examples build into `state_dir/examples/`. `example_reset` is the one
-  destructive verb; `built` rides on the listing.
+- **An example project is a `compare.py` standard whose files ship, or an
+  `examples.SERIES` entry**, whose files `fetch()` downloads (WP-1204, WP-2433). Examples
+  build into `state_dir/examples/`. `example_reset` is the one destructive verb; `built`
+  rides on the listing.
 - **Browse is one modal, two jobs** (WP-1205): `mode="open"` opens a `.rex`,
   `mode="pick"` hands a directory to New project's Where field (a browser can say where
   a project lives, never name it).
@@ -581,9 +581,10 @@ Each was found in a browser, and jsdom cannot see it.
 
 ## History and report
 
-`next/History.svelte`, `lib/history.ts`, `next/Report.svelte`,
+`next/History.svelte`, `next/historyGraph.ts`, `lib/history.ts`, `next/Report.svelte`,
 `src/rietx/report/apply.py`.
 
+- **Three views, one set of rows** (WP-2417). `historyGraph.ts:graph` alone folds.
 - **An applicable action is one stage** (WP-1012). `stage_for` returns a `StageSpec`, so
   applying travels the per-stage Run path: one `run_stage`, one node, the same 409.
   Undo is a `checkout`.
@@ -595,18 +596,19 @@ Each was found in a browser, and jsdom cannot see it.
   `GET /api/report` serves `apply` positionally parallel to `suggested_actions`.
 - **`expected_delta_chi2` is one number per report** (WP-1012): print it once, saying it
   bounds only the misfit inside the gated regions.
-- **The two `unmatched` kinds are opposite diagnoses** (WP-1012): an observed peak with no
-  reflection is an impurity; a calculated peak with no intensity is a mispositioned model.
 - **A checkout from the window draws the step it lands on, under the session's lock**
   (WP-2406, `GuiSession.history_checkout`), so no state frame names a head whose curve is
   not ready. `/api/result`'s `fitted` is false where no fit gave the values: the page names
   the curve `next/words.ts:UNFITTED`. An export that states esds or an Rwp is refused
-  there and at a fit redrawn from its node, which keeps no covariance (`_need_own_fit`;
-  the reflection table is `_EXPORT_AT_A_STEP`).
-- **An edge holds a lane for its whole span** (WP-1217, `edgeSegments`); only a second
-  parent is dashed.
-- **Lanes are half a palette in each place** (WP-1217): `LANE_HUES` in `lib/history.ts`,
-  lightness and chroma per theme in `app.css`, the distance in `test_gui_palette.py`.
+  there. At a fitted step it is refused only where the step cannot vouch for a number:
+  `Refinement._cannot_write` is the one gate, shared with Python's writers, and
+  `/api/result`'s `unwritable` carries its reason per kind (WP-1990). A new export is one of
+  `_EXPORT_OF_A_FIT` unless a set above it names it, and takes no test of its own.
+  The step's regions, 2θ range and fit mode become the project's (`Project._put_back`), and the
+  answer's `put_back` says so; `⌘Z` and a proposal's moves send or mean `"settings": "keep"`.
+- **A line turns once, never on a slope** (WP-1217); a second parent is dashed.
+- **Lanes are half a palette in each place** (WP-1217): `LANE_HUES`, the
+  distance in `test_gui_palette.py`.
 - **A format is declared per family and its width is a promise the formatter keeps**
   (WP-1217). `PLACES` is keyed by `rietx.help.PARAMETER_HELP`'s globs and crossed against
   `help_keys.json` both ways; `formatSide` goes exponential past `VALUE_CHARS`, and under

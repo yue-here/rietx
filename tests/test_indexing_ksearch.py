@@ -216,6 +216,9 @@ def test_stratum_weighting_and_alpha_are_the_callers(grid16):
             search_kvector(pk, PNMA, RADIUS, strata=grid16, alpha=bad)
     with pytest.raises(ValueError, match="weighting"):
         search_kvector(pk, PNMA, RADIUS, strata=grid16, weighting="even")
+    # numpy's reshape error named nothing; score_kgrid names the argument
+    with pytest.raises(ValueError, match=r"^exclude must be \(centre, half_width\) pairs"):
+        search_kvector(pk, PNMA, RADIUS, strata=grid16, exclude=[(30.0, 0.3, 1.0)])
 
 
 # ============================================================ the windows

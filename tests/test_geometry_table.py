@@ -124,6 +124,20 @@ def test_linear_angle_is_exactly_180_degrees():
     assert max(abs(a - 180.0) for a in straight) < 1e-9
 
 
+def test_two_species_on_one_site_make_no_angle_between_them():
+    """Ti and Nb sharing rutile's metal site were listed as the arms of a 0.0°
+    angle at O.  Each still has its own bonds, and its angles to the others."""
+    plain, *_ = _table_for(make_rutile().phases[0])
+    shared = make_rutile().phases[0]
+    metal = shared.atoms[0]
+    shared.atoms.append(metal.model_copy(deep=True, update={"label": "Nb1", "species": "Nb"}))
+    g, *_ = _table_for(shared)
+    assert min(a.angle for a in g.angles) == pytest.approx(
+        min(a.angle for a in plain.angles))
+    assert {(a.atom_1, a.atom_3) for a in g.angles if a.atom_2 == shared.atoms[1].label} \
+        >= {(metal.label, "Nb1")}
+
+
 def test_metal_metal_pairs_are_contacts_not_bonds():
     """A covalent-radius criterion is not evidence of an Al···Al bond.
 
@@ -185,8 +199,8 @@ def test_symmetry_code_regenerates_the_image_it_names():
                  for k in ("a", "b", "c", "alpha", "beta", "gamma"))
     metric = _metric_g(cell)
     triplets = symmetry_operations(phase.space_group)
-    xyz = [np.array([values[f"phases.0.atoms.{j}.{c}"] for c in "xyz"])
-           for j in range(len(phase.atoms))]
+    xyz = [np.array([values[f"phases.0.atoms.{a.label}.{c}"] for c in "xyz"])
+           for a in phase.atoms]
 
     checked = 0
     for row in g.distances:
@@ -227,7 +241,7 @@ def _rutile_with_covariance(rho: float = 0.6, *, restraints=(),
     table = ParameterTable(structure, LAB)
     table.set_vary(["*"], False)
     table.set_vary(["phases.0.cell.a", "phases.0.cell.c",
-                    "phases.0.atoms.1.dof.0"], True)
+                    "phases.0.atoms.O.dof.0"], True)
     free = list(table.free_paths)
     assert len(free) == 3
     theta = table.x0()
@@ -296,7 +310,7 @@ def test_a_stage_restraint_scale_never_reaches_the_geometry_esds():
 
     _, plain = table_of()
     model, scaled = table_of(
-        restraints=[BondRestraint(atom_i=0, atom_j=1, target=1.95, sigma=0.01)],
+        restraints=[BondRestraint(atom_i="Ti", atom_j="O", target=1.95, sigma=0.01)],
         restraint_weight_scale=100.0)
     # the model really is carrying both, or the pin is vacuous
     assert model.restraints is not None and model.restraint_weight_scale == 100.0
@@ -323,8 +337,8 @@ def _distance_at(values: dict[str, float], row) -> float:
                  for k in ("a", "b", "c", "alpha", "beta", "gamma"))
     metric = _metric_g(cell)
     base = f"phases.{row.phase_index}.atoms"
-    x1 = np.array([values[f"{base}.{row.atom_index_1}.{c}"] for c in "xyz"])
-    x2 = np.array([values[f"{base}.{row.atom_index_2}.{c}"] for c in "xyz"])
+    x1 = np.array([values[f"{base}.{row.atom_1}.{c}"] for c in "xyz"])
+    x2 = np.array([values[f"{base}.{row.atom_2}.{c}"] for c in "xyz"])
     code = row.symmetry_2
     if code == ".":
         image = x2
@@ -574,6 +588,162 @@ def test_the_contact_cap_note_counts_exactly_what_it_dropped(monkeypatch):
         kept = sorted(d.distance for d in capped.contacts if d.atom_index_1 == i)
         assert kept == pytest.approx(nearest, abs=1e-12)
     assert len(capped.bonds) == len(full.bonds)
+
+
+# ----------------------------------------------------------------------
+# the room a table has (WP-2428)
+# ----------------------------------------------------------------------
+def _rock_salt(a: float, cations=("Na",), anion: str = "Cl"):
+    """Rock salt at edge ``a`` Å, its cations sharing 4a."""
+    from rietx.schemas.common import Parameter
+    from rietx.schemas.structure import Atom, Cell, Phase
+
+    p = Parameter
+    cell = Cell(**{k: p(value=v) for k, v in zip(
+        ("a", "b", "c", "alpha", "beta", "gamma"), (a, a, a, 90.0, 90.0, 90.0),
+        strict=True)})
+    atoms = [Atom(label=e, species=e, x=p(value=v), y=p(value=v), z=p(value=v),
+                  occ=p(value=o))
+             for e, v, o in [*((c, 0.0, 1.0 / len(cations)) for c in cations),
+                             (anion, 0.5, 1.0)]]
+    return Phase(name="rock salt", space_group="F m -3 m", cell=cell, atoms=atoms)
+
+
+@pytest.fixture()
+def no_runaway(monkeypatch):
+    """Fail where a table past its room would start on its chains.
+
+    Before WP-2428 the cells below asked for 10¹¹ of them, and the test would
+    never come back."""
+    real = geom._torsion_chains
+
+    def guarded(phase, ip, values, bonded_of, *rest):
+        n = [len(b) for b in bonded_of]
+        chains = sum(n[b] * sum(n[e[0]] for e in around)
+                     for b, around in enumerate(bonded_of))
+        assert chains <= 3_000_000, f"{chains} chains"
+        return real(phase, ip, values, bonded_of, *rest)
+
+    monkeypatch.setattr(geom, "_torsion_chains", guarded)
+
+
+def _note_counts(table, words: str) -> list[int]:
+    import re
+
+    (note,) = [n for n in table.notes if words in n]
+    assert note.startswith("rock salt: too many to list, ")
+    return [int(v) for v in re.findall(r"\d+", note)]
+
+
+def test_a_cell_typed_in_nanometres_lists_the_nearest_and_counts_the_rest(no_runaway):
+    """0.564 for 5.64 Å packs 1000 times the atoms in: 6 844 bonds, 1.2·10⁷
+    angles, 8·10¹⁰ chains.  The nearest 24 bonds an atom are kept and every
+    count of what was left out is the whole one, checked against a search that
+    shares no code with the table's (``solve.chemistry.contacts``)."""
+    from rietx.solve.chemistry import contacts
+
+    table = rx.geometry_table(_rock_salt(0.564))
+    pos = np.array([[0, 0, 0], [0, .5, .5], [.5, 0, .5], [.5, .5, 0]], dtype=float)
+    pos = np.vstack([pos, pos + 0.5])
+    radius = [geom._element(e).covalent_r for e in ("Na", "Cl")]
+    n = []
+    for i, centre in ((0, 0), (1, 4)):
+        seen = contacts(pos, np.eye(3) * 0.564 ** 2,
+                        radius[i] + max(radius) + geom.BOND_SLACK_ANG, centres=[centre])
+        other = seen.b // 4
+        reach = radius[i] + np.array(radius)[other] + geom.BOND_SLACK_ANG
+        n.append(int(np.sum((seen.d <= reach) & ((i == 1) | (other == 1)))))
+    k = geom._ROOM_BONDS_PER_ATOM
+    assert len(table.bonds) == 2 * k and not table.angles and table.torsions == []
+    assert _note_counts(table, "bond(s) beyond") == [sum(n) - 2 * k, k, max(n)]
+    assert _note_counts(table, "angle(s) between")[0] == sum(m * (m - 1) // 2 for m in n)
+    # Na's bonds all end on Cl; Cl's end on Na and on Cl
+    na, cl = n
+    assert _note_counts(table, "bonded chain(s) of four")[0] == (
+        na * na * cl + cl * (na * na + (cl - na) * cl))
+    # what is kept is the nearest: Na's Cl shells at a/2 and a·√3/2, then a·√5/2
+    mine = sorted(d.distance for d in table.bonds if d.atom_index_1 == 0)
+    assert mine == pytest.approx([0.282] * 6 + [0.282 * 3 ** 0.5] * 8
+                                 + [0.282 * 5 ** 0.5] * 10, abs=1e-9)
+
+
+def test_a_fit_whose_cell_is_in_nanometres_comes_back(no_runaway, tmp_path):
+    """The user's run: a pattern, a structure typed in nm and ``fit``.  Its CIF
+    says beside the short bond loop that the loop is short."""
+    import gemmi
+
+    ref = rx.Refinement(Structure(phases=[_rock_salt(0.564)]),
+                        Instrument.debye_scherrer(wavelength=0.8))
+    result = ref.fit(_blank(15.0, 60.0, 0.1), plan="profile_only")
+    assert result.geometry.distances and not result.geometry.angles
+    assert any("no torsion is listed" in n for n in result.geometry.notes)
+    assert ref.geometry() == result.geometry
+    ref.write_cif(tmp_path / "nm.cif")
+    block = gemmi.cif.read(str(tmp_path / "nm.cif")).sole_block()
+    said = " ".join(block.find_value("_geom_special_details").split())
+    assert "Too many to list, 6796 bond(s) beyond the nearest 24 per atom" in said
+    assert "so none is listed." in said and "so no torsion is listed." in said
+
+
+def test_a_crowded_phase_leaves_its_neighbours_table_whole(no_runaway):
+    alone = rx.geometry_table(corundum_phase())
+    both = rx.geometry_table(Structure(phases=[_rock_salt(0.564), corundum_phase()]))
+
+    def rows(table, kind, ip):
+        return [r.model_copy(update={"phase_index": 0}) for r in getattr(table, kind)
+                if r.phase_index == ip]
+
+    for kind in ("distances", "angles", "torsions"):
+        assert rows(both, kind, 1) == rows(alone, kind, 0) != []
+
+
+def test_a_cell_too_small_to_search_says_so(monkeypatch):
+    """At 0.05 Å a sphere of 3.5 Å holds 10⁷ atoms, so nothing is searched."""
+    monkeypatch.setattr(geom, "_neighbours", lambda *a: pytest.fail("searched"))
+    table = rx.geometry_table(_rock_salt(0.05))
+    assert table.distances == [] and table.angles == [] and table.torsions == []
+    (note,) = table.notes
+    # 8 atoms / 0.000125 Å³ × 4π/3 · (3.72³ + 3.5³) Å³, Na's reach and Cl's
+    assert "too many to list, about 2.5e+07 neighbours" in note
+    assert "8 atoms in a cell of 0.000125 Å³" in note
+
+
+def test_a_small_cell_with_crowded_sites_keeps_its_whole_table():
+    """What the room must leave alone: ten cations on one site of an oxide, and
+    a molecule turning about its centre, 48 places for F round each S."""
+    ten = ("Mg", "Co", "Ni", "Cu", "Zn", "Fe", "Mn", "Ca", "Cd", "Li")
+    oxide = rx.geometry_table(_rock_salt(4.24, ten, "O"))
+    spinning = _phase_in("I m -3 m", (5.9, 5.9, 5.9, 90.0, 90.0, 90.0),
+                         [("S", "S", 0.0, 0.0, 0.0), ("F", "F", 0.25, 0.06, 0.03)])
+    molecule = rx.geometry_table(spinning)
+    assert sum(d.atom_1 == "O" for d in oxide.bonds) == 60
+    assert sum(d.atom_1 == "S" for d in molecule.bonds) == 48
+    for table in (oxide, molecule):
+        assert table.angles and table.torsions
+        assert not [n for n in table.notes if "too many to list" in n]
+
+
+@pytest.mark.parametrize("short, gone", [
+    (None, set()), ("angles", {"angles"}), ("chains", {"torsions"}),
+    ("bonds", {"distances", "angles", "torsions"})])
+def test_a_table_that_fits_its_room_is_the_whole_table(monkeypatch, short, gone):
+    """At exactly the room it needs corundum's table is unchanged to the bit,
+    and one short of it only the listing that is short goes."""
+    whole = rx.geometry_table(corundum_phase())
+    n = {i: sum(d.atom_index_1 == i for d in whole.bonds) for i in (0, 1)}
+    need = {"bonds": sum(n.values()),
+            "angles": sum(m * (m - 1) // 2 for m in n.values()),
+            "chains": sum(n[d.atom_index_1] * n[d.atom_index_2] for d in whole.bonds)}
+    if short:
+        need[short] -= 1
+    monkeypatch.setattr(geom, "_room", lambda n_asym: geom._Room(**need))
+    # the density gate reads the same room and is not what is tested here
+    monkeypatch.setattr(geom, "_ROOM_BONDS_PER_ATOM", 2)
+    table = rx.geometry_table(corundum_phase())
+    changed = {k for k in ("distances", "angles", "torsions")
+               if getattr(table, k) != getattr(whole, k)}
+    assert changed == gone
+    assert (table == whole) is (short is None)
 
 
 def test_a_phase_too_large_to_search_says_so(monkeypatch):

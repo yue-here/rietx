@@ -1,9 +1,8 @@
 # WP-2343 — disordered pore content as a model term, for the solve cost and the fit
 
-Milestone: unscheduled · Status: 🔄 2026-12-10 — form A built: the manual section and the skill paragraph (PR #2163); naming `rx.fourier_maps` waits on PR #2134
+Milestone: unscheduled · Status: ✅ 2026-12-23 — form A built: the manual section and the skill paragraph name the route (PR #2163), and the difference-map step names `rx.fourier_maps` (PR #2134)
 Track: Data and metadata in, a structure out
 Depends on: — (1997 soft: the solve cost the term would also enter)
-Priority: P3 2026-12-08 — a workaround covers it (exclude the low-angle region by hand and let the framework absorb the rest), and the form is unchosen
 
 ## Goal
 
@@ -52,8 +51,6 @@ framework; how the term enters the Pawley floor comparison, and how the guest
 electron count is reported with its esd. A new model term is new physics on
 the main refinement surface, so the chosen form comes to Yue as a brief.
 
-### Inherited
-
 ## Non-goals
 
 - Ordered guests, which are atoms or rigid bodies like any other.
@@ -82,8 +79,8 @@ the main refinement surface, so the chosen form comes to Yue as a brief.
       map, a partly occupied large-B atom), citing McCusker et al. (1999) § 6
 - [x] Skill: a concise row naming the route. The Layer 1 pointer is dropped
       (2026-11-04 ruling, per the 2026-12-10 entry)
-- [ ] After PR #2134 (WP-1901) merges: name `rx.fourier_maps` as the map
-      step in the manual paragraph and the skill row
+- [x] After PR #2134 (WP-1901) merges: name `rx.fourier_maps` as the map
+      step in the manual paragraph and the skill row (done inside PR #2134, 2026-12-23)
 
 ## Acceptance
 
@@ -103,6 +100,8 @@ tests pass.
 - `report/layer1.py` (the pore-proxy scenario), WP-1997 (the solve cost).
 
 ## Handover log
+
+- **2026-12-23 (close)** — the map step names `rx.fourier_maps`. Done inside PR #2134, so Yue reviews no second PR: `docs/docs/concepts/parameters.md` step 2 names the call and links the reference page, and the `references/judging.md` paragraph names it. A time-of-flight bank is not covered: `fourier_maps` reads `structure_intensity_partition`, which refuses a bank on main, and the reference page already says so. When a bank works, that one line of the page changes.
 
 - **2026-12-10 (build)** — form A built: the manual and the skill name the route. PR #2163.
 

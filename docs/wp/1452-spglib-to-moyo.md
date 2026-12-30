@@ -112,7 +112,7 @@ spglib convention, as PRs against the migration branch once it exists.
   2026-12-20. Item (4) of the 2026-12-19 entry below is done, and so is that entry's "PR #2323
   (open)". *Owed by whichever change follows it:* the warning's suggestion says CIF's newer DDLm
   tag names are not read. PR #2474 (Mike's draft) reads them, so when it lands it drops that
-  wording and its two test cases.
+  wording and its two test cases. *Done 2026-12-24*, in PR #2615.
 
 - **2026-12-19, from the issue triage (#2316 and #2322, a question of rule with
   measurements): which setting a bare group label names, on every route.** This WP's

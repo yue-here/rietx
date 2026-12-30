@@ -34,7 +34,7 @@ the menu has no Save. `⌘S` answers `Saved` and does nothing else.
 | `Rename…` | turns the name into a text box; `Enter` renames the folder, and `Esc` keeps the old name |
 | `Move to…` | moves the folder into another folder you choose |
 | `Show in Finder` | shows the project's folder in Finder; on Windows the row reads `Show in File Explorer`, and on Linux `Open containing folder` |
-| `Export` | writes one export into a folder you choose, starting beside the project |
+| `Export` | writes one export into a folder you choose, starting beside the project where the window can write there, and in your home directory where it can't |
 | `Close project` | returns to the start screen |
 
 `Export` offers the refined structure as CIF, the reflections, the phase
@@ -154,8 +154,8 @@ Each button is one Python call, and the Console shows it:
 | `Run plan` | `p.fit(plan=p.doc.plan)` |
 
 `p.fit()` reads the refine flags stored in the model. After `Run plan` some
-parameters are ticked with no flag set, so the Console then writes the ticked
-parameters out in full, as `p.fit(plan=…)`.
+parameters are ticked with no flag set, so the Console then shows
+`p.fit(plan=rx.PlanSpec(stages=[...]))`. `Copy` writes the stages out.
 
 The arrow's list is [the plan menu](#the-plan-menu)'s, so you can choose a plan
 from any tab. `Edit this plan…` at its foot opens the Plan tab. Where a plan is
@@ -230,16 +230,62 @@ parameters`.
 
 ### A node you move to
 
-`Make current` in History draws the node it moves to, and so do `⌘Z` and `⇧⌘Z`. A
+`Restore` in History draws the node it moves to, and so do `⌘Z` and `⇧⌘Z`. A
 node keeps its values and no curve, so the curve is computed again. That took about
 0.1 s on the shipped examples.
+
+`Restore` and `Branch from here…` also put back the excluded regions,
+the 2θ range, the fit mode and the plan the node was made under, and the next run uses
+them. The status bar and the Console say what changed, such as `Excluded regions put
+back: none.` A node made by rietx 1.14 or earlier records neither its excluded regions
+nor its plan. The project's stay, and the line says so for the regions.
+
+`⌘Z` takes back one thing at a time. Setting the range or a region is a step of its
+own. After you exclude a region and refine, the first `⌘Z` takes back the fit and
+leaves the region out. The second puts the region back.
 
 At a node that ran a fit you see its fit, titled `Last fit`, with the Rwp and the
 esds it recorded. A node keeps no covariance. A file or a report that states the esd
 of a weight fraction, a cell volume, a distance or an angle therefore computes it
 again at the node's values, and no fit runs. Each parameter's esd must come back
 within 1 % of the one the fit recorded. Where one does not, whatever depends on it
-has no esd. That happens mostly after a Le Bail fit.
+has no esd.
+
+The report's evidence on correlated parameters is computed with them: the strongest
+correlations, the softest combinations, and the share of each scale and displacement
+parameter that the background could take. Where an esd did not come back, the
+correlations and the combinations are left out, and so is each share that rests on
+that parameter.
+
+The warnings come back as well: a phase the data cannot see, Pawley intensities the
+restraint set and not the data, a specimen width that rests on a held instrument
+width. A parameter the fit held is not listed as refined. What the fit reported about
+its own run is on its last step: a stage that ran out of iterations or crept towards its
+answer, a limit that held the answer, and a parameter the plan named and could not
+free. A step made by an older rietx does not have these. The full stage records are not
+kept, so `stages` is `None`. Γ<sub>G</sub>² ≥ 0 holds the widths U, V and W together,
+and where the step does not say that it held them, `at_bound` has no answer for them.
+
+Every file in `Export` is written as it was after the fit. Its Rwp is that of the
+curve in it, which can differ in the last digits from the one History lists. Where an
+esd did not come back, the refined CIF and the phase fractions say that it is not
+known, and in the result it is `null`.
+
+The curve is drawn on the points the node's fit counted. After `⌘Z` the project can
+leave out other regions than that fit did. The title then says `fitted over other
+channels`.
+
+A node made by rietx 1.14 or earlier does not record its excluded regions. Where they
+have changed since its fit, the curve is drawn on today's points. The graph and the
+Report tab say `fitted over other channels` beside the Rwp. The refined CIF, the phase
+fractions, the result and the HTML report are refused, because that Rwp counts other
+points. The entry gives that reason. Put the regions back, or refine from the node.
+
+The same four are refused at a node whose fit left an atom a little off a special
+position, where going to the node put the atom on it. The model is then not the one
+the fit measured. They are refused too where an atom ended on a special position and
+the history does not say how many images the fit counted there. Refine from the node
+to write them.
 
 A node that only edited a value was never fitted. Its curve is
 calculated at the node's values, and the graph calls it `Current values`. Its Rwp
@@ -247,11 +293,12 @@ says how far those values are from the data. Once you apply another edit there, 
 curve on screen is one node behind, and the title gives the number of the node it
 was drawn for.
 
-At a node that ran a fit every export is ready except the fit report. A node does not
-keep which points its Rwp counted, and the report prints that Rwp. Where some esds
-did not come back, the refined structure, the phase fractions and the result wait
-too. At a node that only edited a value, all four wait. To write a file that waits,
-refine from the node. Refining adds a node, and values may move slightly.
+After you apply an edit to a fit, from the Parameters tab or the Text tab, the fit stays
+on screen as the last fit. It no longer describes the model, so `Export` offers none of
+its files and the entry says which node the fit is. Run a fit, or go back to that node.
+
+At a node that only edited a value the same four files wait. To write a file that
+waits, refine from the node. Refining adds a node, and values may move slightly.
 
 The reflections, the instrument profile and the files for other programs stay open.
 The profile and the GSAS-II file then hold their values without esds.
@@ -273,7 +320,7 @@ down.
 | `Nothing is ticked, so nothing was refined. Tick parameters, or press Run plan.` | nothing is ticked, in a Rietveld fit |
 | `Refined ticked, all at once: …` | the same, with `In stages` cleared |
 | `Ran plan, 6 stages: …` | the plan ran, with the same numbers |
-| `Stopped after 12.3 s. The model keeps the first 2 stages of 6.` | you stopped the run, and the stages that had finished stand |
+| `Stopped after 12.3 s. The model keeps the first 2 stages of 6.` | you stopped the run, and the stages that had finished stand. The graph draws the last of them |
 | `Refine ticked failed after 0.20 s: …` | the run raised an error, and its message follows |
 
 A Le Bail or Pawley run refines intensities that no parameter lists, so its
@@ -298,10 +345,14 @@ Choosing it shows the same words under the plan's name, and the project's plan
 stays as it was. The built-in plan the project holds is never greyed, even after
 an edit.
 
+A built-in plan follows the instrument's geometry. Switch a capillary to
+Bragg-Brentano, and `Standard (profile only)` refines the displacement in
+place of the zero shift. A plan you edited stays as it is.
+
 | Plan | Greyed when |
 |---|---|
-| the three `Lab` plans | the source is neutrons |
-| `Lab diffractometer (one pass)` | also when the geometry is stated as a Debye-Scherrer capillary or a flat plate in transmission |
+| `Lab diffractometer (one pass)` | the source is neutrons, or the geometry is stated as a Debye-Scherrer capillary or a flat plate in transmission |
+| `Calibrate the instrument on a standard`, `Refine a sample on a calibrated instrument` | the source is a time-of-flight bank |
 | `Series: refine each specimen` | fewer than two patterns are staged under Series |
 | the two magnetic plans | no atom carries a magnetic moment |
 

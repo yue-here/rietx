@@ -64,6 +64,7 @@ from rietx.crystallography.scattering import (
 from rietx.refine import SPECIES_FALLBACK_MIN_DELTA_FRAC, _species_fallback_diagnostics
 from rietx.schemas.common import Parameter
 from rietx.schemas.instrument import Geometry, NeutronSource
+from rietx.schemas.results import level_under
 from rietx.schemas.structure import Atom, Cell, Phase, Structure
 
 
@@ -278,9 +279,68 @@ def test_diagnostics_fires_for_an_untabulated_ion():
     d = diags[0]
     assert d.code == "SPECIES_FALLBACK_NEUTRAL"
     assert d.level == "warning"
-    assert d.where == ["phases.0.atoms.0.species"]
+    assert d.where == ["phases.0.atoms.a0.species"]
     assert d.value == pytest.approx(0.0996, abs=1e-3)
     assert "As3+" in d.message and "As" in d.message
+    # a weight fraction reads the site's scattering, a cell does not
+    assert level_under(d, "qpa") == level_under(d, "structure") == "warning"
+    assert level_under(d, "cell") == "info"
+
+
+@pytest.mark.parametrize("species, nearer", [
+    ("Fe4+", "Fe3+"), ("Mn7+", "Mn4+"), ("Cr6+", "Cr3+"), ("Nb4+", "Nb3+"),
+    ("O3-", "O2-"),
+    # the table holds an ion past these, or of the other sign, or none at all
+    ("Zr2+", None), ("W5+", None), ("Fe+", None), ("Cl7+", None), ("S6+", None), ("N3-", None),
+])
+def test_the_suggestion_names_an_ion_only_where_one_lies_between(species, nearer):
+    assert detect_fallback(species).ion_between == nearer
+    d, = _species_fallback_diagnostics(_structure(species), _xray_instrument())
+    neutral = species.rstrip("+-0123456789")
+    assert f"Write {neutral} to accept" in d.suggestion
+    assert ("has no ion of" in d.suggestion) == (nearer is None)
+    if nearer is not None:
+        assert f"Write {nearer} for" in d.suggestion
+
+
+def test_the_suggestion_keeps_an_isotopes_mass_number():
+    """A neutron pattern in the same joint fit reads the mass number."""
+    d, = _species_fallback_diagnostics(_structure("57Fe4+"), _xray_instrument())
+    assert "Write 57Fe3+ for" in d.suggestion and "Write 57Fe to" in d.suggestion
+
+
+def test_writing_what_the_suggestion_names_ends_the_warning():
+    assert _species_fallback_diagnostics(
+        _structure("Fe3+", "Fe", "57Fe3+", "57Fe", "S"), _xray_instrument()) == []
+
+
+def test_an_ion_between_is_nearer_than_the_neutral_atom():
+    """The evidence for ``ion_between``: leave each tabulated ion out in turn, and
+    compare its f0 with the neutral atom's and with the nearest ion's on either
+    side, as the rms relative difference over s = 0.1 to 0.6 1/A."""
+    charges: dict[str, dict[int, str]] = {}
+    for key in _load_table():
+        if m := re.fullmatch(r"([A-Z][a-z]?)(\d)([+-])", key):
+            charges.setdefault(m[1], {})[int(m[2]) * (1 if m[3] == "+" else -1)] = key
+    stol = np.linspace(0.1, 0.6, 51)
+
+    def off(label: str, ion: str) -> float:
+        return float(np.sqrt(np.mean((f0(label, stol) / f0(ion, stol) - 1.0) ** 2)))
+
+    between, past, past_and_farther = 0, 0, 0
+    for element, held in charges.items():
+        for q, ion in held.items():
+            same_sign = [p for p in held if p * q > 0 and p != q]
+            if inner := [p for p in same_sign if abs(p) < abs(q)]:
+                between += 1
+                nearest = held[max(inner, key=abs)]
+                assert off(nearest, ion) < off(element, ion), (ion, nearest)
+            if outer := [p for p in same_sign if abs(p) > abs(q)]:
+                past += 1
+                past_and_farther += (off(held[min(outer, key=abs)], ion)
+                                     >= off(element, ion))
+    assert between == 38
+    assert (past_and_farther, past) == (33, 38)
 
 
 def test_diagnostics_silent_for_a_tabulated_ion():
@@ -317,14 +377,14 @@ def test_diagnostics_groups_repeats_of_the_same_species_into_one_row():
     diags = _species_fallback_diagnostics(structure, _xray_instrument())
     assert len(diags) == 1
     assert sorted(diags[0].where) == [
-        "phases.0.atoms.0.species", "phases.0.atoms.1.species"]
+        "phases.0.atoms.a0.species", "phases.0.atoms.a1.species"]
 
 
 def test_diagnostics_treats_different_ions_of_one_element_separately():
     structure = _structure("Cr3+", "Cr6+")
     diags = _species_fallback_diagnostics(structure, _xray_instrument())
     assert len(diags) == 1, "Cr3+ is tabulated and must not appear at all"
-    assert diags[0].where == ["phases.0.atoms.1.species"]
+    assert diags[0].where == ["phases.0.atoms.a1.species"]
     assert "Cr6+" in diags[0].message
 
 
@@ -358,7 +418,7 @@ def test_raising_the_threshold_is_a_one_line_change(monkeypatch):
                         "SPECIES_FALLBACK_MIN_DELTA_FRAC", 0.10)
     diags = _species_fallback_diagnostics(structure, _xray_instrument())
     assert len(diags) == 1
-    assert "phases.0.atoms.1.species" in diags[0].where   # C4+, not Te2-
+    assert "phases.0.atoms.a1.species" in diags[0].where   # C4+, not Te2-
 
 
 # ----------------------------------------------- an isotope is its element ---
@@ -458,7 +518,7 @@ def test_a_digitless_ion_no_table_carries_still_falls_back(label):
 def test_the_diagnostic_stops_firing_on_a_digitless_tabulated_ion():
     structure = _structure("Na+", "Cl-", "Fe+")
     diags = _species_fallback_diagnostics(structure, _xray_instrument())
-    assert [d.where for d in diags] == [["phases.0.atoms.2.species"]]
+    assert [d.where for d in diags] == [["phases.0.atoms.a2.species"]]
     assert "Fe+" in diags[0].message
 
 

@@ -1,6 +1,6 @@
 # WP-1911 — the foreign writers state what the other program reads: the setting, the scale, the free set
 
-Milestone: unscheduled · Status: 🔄 2026-12-22 — PR #2481 gives the `.prm` `ZERO` refusal a way through (#2458); Parts B-D wait on the maintainer's decisions
+Milestone: unscheduled · Status: 🔄 2026-12-26 — every foreign writer names or refuses what its file leaves out (#2582, PR #2628), every project reader names what an import leaves out, and a TOPAS file carries a texture; Parts B-D wait on the maintainer's decisions
 Track: Coming from another code
 Depends on: — (#713 soft: the P1 restatement Part D builds on)
 Priority: P3 2026-12-01 — was P2: #1853's silent wrong file is fixed by PR #1930; the rest waits on the maintainer's decisions
@@ -214,7 +214,8 @@ a `tests/data/README.md` row.
 ### Inherited
 
 - **2026-12-24, from the issue triage in PR #2595 (#2582), corrected the same day: `write_fullprof_pcr` writes a
-  fitted background as a flat line held at height 10, and a Python caller is not told.** Checked at
+  fitted background as a flat line held at height 10, and a Python caller is not told.**
+  *Built 2026-12-24: `EXPORT_FIELD_NOT_WRITTEN` (§ Handover log).* Checked at
   `0b6208092` (Windows, `[dev]`): a Chebyshev fit at about 240 counts writes `5.0 10.0 0.0` and
   `155.0 10.0 0.0`, with `diagnostics` empty. The third number is the codeword, and 0 holds the point.
   So FullProf does not refine this background: it stays flat at 10 until the user frees or replaces
@@ -358,8 +359,8 @@ a `tests/data/README.md` row.
   (`strategy/magnetic.py:673-676`), which says the parent is kept, becomes true.
   It depends on 1319's C-a and C-c, and on #757's I-b fixing the parent record's
   field names. The structure block it extends drops the deprecated
-  `_symmetry_space_group_name_H-M` (1319's decision 3), which the GSAS-II phase
-  CIF's profile keeps until 1933's C-g declares it.
+  `_symmetry_space_group_name_H-M` (1319's decision 3), and the GSAS-II phase
+  CIF dropped it too on 2026-12-28 (1933's C-g).
 
 - **2026-10-08, from the issue triage (issue #732): a whole TOPAS input, the
   Chebyshev domain, and the GSAS-I `ZERO` unit.** The issue lists the eleven
@@ -608,8 +609,25 @@ land alone before the transform exists.
 - [x] #2458: the refusal of a non-zero `ZERO` gives both readings and the way through, and the
       false "no real file" sentence goes (Inherited, 2026-12-22). The test follows the message on
       `gsas2_bt1_cu311.inst` with `profile_set=3`. *(2026-12-22, PR #2481)*
-- [ ] #732 items 7 and 9: the TOPAS writer's hkl-table output, and a
-      March-Dollase preferred orientation, which it names and does not write
+- [x] #2582: `write_fullprof_pcr` names the background it replaces and `write_gsas_exp` the
+      sample broadening, preferred orientation, texture and extinction it leaves out, at either
+      `strict`; both name a phase fitted without a structure *(2026-12-24)*
+- [x] What the other writers still drop without a word (the first 2026-12-24 entry has the
+      measurement): a phase's or an instrument's peak equations in every foreign writer, the
+      restraints everywhere but the GSAS-II phase CIF, an instrument's refine flags, an instrument
+      passed to `write_topas_inp` with no `pattern=`, and a phase marked `"pawley"` or
+      `"extracted"` in `write_topas_inp` and `write_gsas2_phase_cif` *(2026-12-24, PR #2628)*
+- [ ] **Question for the maintainer:** should `write_topas_inp(pattern=)` refuse a flat plate in
+      transmission at the default, or name its sec θ factor and write, as it does now? The second
+      2026-12-24 entry has the numbers.
+- [ ] A width or a shift peak equation written into TOPAS (`lor_fwhm`, `gauss_fwhm`,
+      `th2_offset`) rather than refused. It needs a TOPAS run, and the same run measures an
+      absorption and a sec θ factor there.
+- [ ] #732 item 7: the TOPAS writer's hkl-table output
+- [x] #732 item 9: a March-Dollase preferred orientation in a TOPAS file, written and read back,
+      with a spherical-harmonics texture and a chosen f′ and f″ written *(2026-12-26)*
+- [ ] One TOPAS run at zero iterations of a phase with r = 0.6, a phase with a texture and an f′/f″
+      pair, and the first phase again with `PO(0.6, …)`, against rietx's pattern: nothing the 2026-12-26 entry writes has been run in TOPAS
 - [ ] Tests: per writer and per fact, an oracle reading the written file the
       target's way, held to its measurement table first
 - [ ] Skill: `references/api.md`'s "All four formats write back" passage
@@ -654,6 +672,459 @@ land alone before the transform exists.
   keywords (specification only, per ATTRIBUTION.md).
 
 ## Handover log
+
+- **2026-12-27, second entry** (ghostshift runner, branch `hunt14-fixes-1227`) — what another program's file says of
+  its instrument now reaches the user, for four of the gaps the entry below left.
+  **What it means:** someone who refits a finished refinement in rietx starts from its beam, its widths and its zero,
+  or is told which number to type in.
+  - *Polarisation.* A file's K is named where an `Instrument` preset sets another one at that wavelength, to the
+    third decimal (Yue, 2026-12-27: "Yes to all of the smaller ones", this comparison among
+    them). `topas.to_instrument` now sets K from `LP_Factor`, as the FullProf call did. The conventions
+    were checked on numbers: FullProf K = 1/(1 + Cthm) under `Ilo` 0, GSAS-II `Polariz.` = K at `Azimuth` 0, TOPAS
+    K = 1/(1 + cos²c), GSAS `POLA` = K at `IPOLA` 0. They reproduce FullProf's `CORR` to 3e-5 and GSAS-II's `Icorr` to 4e-4. A GSAS `IPOLA` away from 0, a GSAS-II azimuth and a Jana
+    polarisation are named in the file's own words with no K. The rule that left K out was Claude's (`4bdfd02fb3`, `54b200e642`).
+  - *`Asy1` to `Asy4`.* `fullprof.to_instrument` reads the file without them, and a warning says how far they move
+    the top of a peak at each end of the range. The formula follows FullProf's own PbSO₄ curve to 0.03 %. The manual's
+    printed F_b does not, and F_b = (4z² − 3)·F_a does. 20 public patterns that were refused now read.
+  - *`phase=`.* The advice says every phase takes the chosen width, and names `lor_size` and `lor_strain` for a
+    broader phase's own.
+  - *TOPAS.* A `str` with a space group, a cell and no `phase_name` is read as `phase N`, with
+    `TOPAS_PHASE_UNNAMED`. No shift held a claim on it. Of 315 `.inp` files on disk, one changed.
+  - *GSAS-II's isotropic size and microstrain* go on `lor_size` and `lor_strain`. They were dropped without a
+    message. The widths equal 137 stored reflection lists to 0.08 %. A size in a time-of-flight histogram, and one size
+    at two wavelengths, are named with the reason.
+  - *`gsas2.to_instrument`, a new public name, in a commit of its own on top.* It builds the instrument of one
+    constant-wavelength histogram, by the `.instprm` reader's conversions. `Shift`, the surface roughness and a capillary's
+    `Absorption` go on the geometry. Seven published projects differ from GSAS-II's stored curves by 2.1 to 5.0 % at the
+    file's `SH/L`, and by 0.5 to 1.8 % with both axial terms multiplied by 1.59. Two of them hold `SurfRoughA` at
+    1000, which strengthens the low angles; without the pair they differ by 12.3 and 16.3 %. It is carried, and
+    `GSAS2_GPX_ROUGHNESS_UNPHYSICAL` says to refit without it. On the projects on disk, the
+    refusals are the time-of-flight banks, 36 detector slices with an azimuth, 3 with a `Z` and GSAS-II's own PbSO₄
+    X-ray histogram, whose Gaussian width goes negative above 74.6°, inside its range. GSAS-II draws those peaks
+    with no Gaussian part, and `read_gsas2_instprm` reads the same numbers. The refusal follows
+    `fullprof.to_instrument`'s rule (WP-2326). **The name is ruled:** Yue, 2026-12-27: "Yes to all of the smaller ones", this name among them.
+  - *Settled by Claude, with the blind check's pick.* (1) K is named where it differs, with a rounding tolerance
+    alone: the check's pick, over a threshold of 0.03. (2) The `Asy` file is read, the term left out: the check's
+    pick. It also asked the warning to name `axial_sl` and `axial_hl`. That part was measured on PbSO₄ against
+    FullProf's cell and not followed. The cell is about 300 ppm off with the zero held, 14 to 71 ppm with the zero
+    refined, and about 700 ppm with the axial terms refined too (on FullProf's calculated curve 300, 24 to 51 and 580 ppm). So the warning names the zero, and says to refine
+    the axial terms on a standard. The check would have flipped to an opt-in argument at one esd: a is
+    2.2 of rietx's esd off with the zero refined, b is 0.5 and c 1.5. (3) The unnamed `str` under a made name: the check's pick.
+  - *The audit review* (the read-only `generality-review` agent) found nothing at the wrong tier. It asked for
+    corrected wording in five rows and for the time-of-flight and two-wavelength cases above, and got them. It also
+    says the three-decimal comparison of K is a number of ours that decides a warning, so Yue should see it. It
+    follows the digits a file writes. A looser one hides a real difference, and a tighter one fires on rounding.
+  - *Left.* **Neutron files of Mn₂AlB₂ at 1.6 to 200 K** keep a peak offset of 0.07 to 0.08° at the file's values,
+    with or without the asymmetry, where the 298 K file has none. It needs a FullProf run.
+  - *Left.* **GSAS-II's capillary displacement changed between versions.** The positions stored in 11 projects follow
+    half the shift `DisplaceX` and `DisplaceY` state, and one saved by version 5802 follows the whole of it. A `.gpx`
+    does not say which rule wrote it, so the two stay named and unconverted. No project on disk has a
+    `Transparency`, or a size or strain with a Lorentzian share other than 1.
+  - *Left.* `test_audit_table.py::test_an_audited_row_carries_its_evidence` fails on `AXIAL_START_TAIL_FWHM`, a tier 3
+    row with no dated approval. It fails the same way on the base commit.
+
+- **2026-12-27** (ghostshift runner, branch `hunt14-1227`, commits prefixed WP-1118) — forty-one public projects
+  were opened as a stranger would open them, and four kinds of file that were refused now read.
+  **What it means:** someone who brings a finished GSAS, GSAS-II or FullProf refinement gets it open more often.
+  Where every term is carried, rietx draws the curve that program drew.
+  - *The projects.* 5 GSAS `.EXP`, 16 GSAS-II `.gpx`, 11 FullProf `.pcr` and 9 TOPAS `.inp`, all openly
+    licensed. None is committed. Phase scales and a background were solved, and every other value stood
+    at the file's.
+  - *Refused, and now read.* A `.EXP` with an unused default profile set of an unknown function (5 of 5). A
+    `.pcr` phase with two elements on one site (4 of 40 public nuclear phases). A `.gpx` saved by the packaged
+    GSAS-II (7 of 7). An `.instprm` with a negative `SH/L` (1), which GSAS-II draws as 0.002.
+  - *The curve.* Seven GSAS-II laboratory projects differ from the stored curve by 0.4 to 1.8 % (unweighted R)
+    once `SH/L` is multiplied by 1.59 and the named surface roughness is declared. At the file's `SH/L` the
+    five with no roughness differ by 2.1 to 4.3 %. GSAS-II's axial sum has one point on broad peaks, and the note now says so.
+    The four-phase X-ray `.pcr` stores no curve. With each phase's own width its weight fractions are 68.6(9), 2.6(4),
+    6.1(6) and 22.7(8) %, where FullProf has 67.9, 2.6, 6.2 and 23.3. Rwp is 16.9 %, where FullProf states 18.8 %.
+  - *The fit.* Three of those `.gpx` were refitted from the file's answer. Every cell, strain and displacement
+    stays within 2 of rietx's esd, and Rwp is 0.06 to 0.15 points below GSAS-II's.
+  - *Left, for Yue.* **The polarisation a file states is not named.** A TOPAS file with `LP_Factor(90)` states
+    K = 1, and a laboratory instrument here has K = 0.5. At K = 0.5 the fit gives B = -0.63(12) Å², and at
+    K = 1 it gives 1.13(11), where TOPAS has 1.12(5). No message says so, since `import_loss` leaves out what nearly every
+    file states. The manual's TOPAS table has the conversion. Lean: name K where it differs from 0.5, for
+    every format, in `IMPORT_FIELD_NOT_CARRIED`.
+  - *Left, a message.* `fullprof.to_instrument` refuses phases of different X and Y and says to pass `phase=`. That call
+    then puts one phase's width on every phase and says nothing. On the file above it moves the main phase to
+    71.7 %. The other phases need `lor_strain` and `lor_size` of their own, and a difference can be negative.
+  - *Left, for Yue.* `fullprof.to_instrument` refuses Asy1 to Asy4 away from zero (13 of about 40 public files). A `.gpx`
+    has no route to an `Instrument`. A TOPAS `str` with no `phase_name` is refused, with the right remedy. A
+    constant Lorentzian width `Z` is refused, and three public `.gpx` state one at 0.036 centidegrees.
+
+- **2026-12-26, names** — Yue, on the new names: "looks reasonable but double check for agent ambiguity first". Three fresh agents read the names alone, and Claude
+  chose these replacements from what they misread. No release had the old ones, so nothing migrates. Entries below keep them.
+  - `IMPORT_SETTING_NOT_CARRIED` is now `IMPORT_FIELD_NOT_CARRIED`.
+  - `Gsas2Phase.phase_texture_order` is now `Gsas2Phase.harmonic_texture_order`.
+  - `IMPORT_CORRECTION_NOT_CARRIED` and `refine_commands` stand.
+
+- **2026-12-26, third entry** (ghostshift runner, branch `gsas-corrections-1226`) — a structure built
+  from a `.gpx` carries its March-Dollase ratio, extinction and Stephens strain.
+  **What it means:** someone who opens a GSAS-II refinement of a textured or strained sample starts from
+  the intensities and widths GSAS-II computed, where they had a warning and three numbers to type in.
+  - *The measurement.* GSAS-II 5.12.0's functions were run on sixteen Laue settings with 62
+    reflections each (`tests/data/make_gsas2_corrections.py`, golden `gsas2_corrections.json`).
+    March-Dollase agrees to 1.5e-14 at r = 0.4 and 2.5, with the same r. Stephens strain agrees to 9e-16
+    once each coefficient is multiplied by GSAS-II's integer. The extinction coefficient is the same
+    number. The factor agrees to 2e-8 below x = 0.25 and differs by up to 1.2 % near x = 2, because
+    GSAS-II truncates the Laue series (WP-2044).
+  - *Not measured on a real project.* No public tutorial `.gpx` has a ratio other than 1, an extinction
+    or a generalized strain, so the evidence is the functions and not a fit.
+  - *Not carried, and named with the reason:* values that differ between histograms, a time-of-flight
+    pair, a strain whose Lorentzian share is not 1, and the two defective terms below. Absorption and
+    roughness are the same numbers as `Geometry.mu_r` and `RoughnessSuortti`, and a `Structure` has no
+    place for them. rietx's cylinder absorption is another fit (up to 1.6 % at µR ≤ 1).
+  - *Defects found in GSAS-II, recorded here and in the manual only.* `GSASIIspc.MustrainCoeff` writes
+    `l*k**3` twice and leaves out `h*k**3` in S310 on rhombohedral axes. Its S301 for −31m is `4*l*h**3`
+    alone. Neither is the same for equivalent reflections. Its strain coefficients also mean twice the
+    spread in d on a time-of-flight bank as on a constant-wavelength one.
+  - *Two defects of ours, fixed.* The warning named an absorption on a Bragg-Brentano histogram and a
+    roughness on a Debye-Scherrer one, where GSAS-II applies neither. A pair's harmonic texture was built
+    under a phase-wide `SH Texture`, where GSAS-II reads no pair's entry.
+  - *The writers are unchanged.* GSAS-II's CIF importer reads no preferred orientation, extinction or
+    strain, and an `.instprm` holds no absorption or roughness. The manual says what to type.
+  - *The `.EXP` warning stays.* LAUR 86-748 p. 136 prints rietx's function, then a second form for an axis
+    along the beam. Which record field chooses is not established. GSAS-II's `.EXP` importer reads only
+    the harmonic records. Every public `.EXP` found has a ratio of 1. One `.EXP` with another ratio and its
+    computed pattern would settle it.
+  - *Settled by Claude, checked by a blind decision-check:* the rules above. The check asked for an info
+    that the strain coefficients were converted, as the texture has. None was added, because the
+    conversion is exact in every geometry rietx carries it to, as Uiso to B is. The texture's holds under
+    one geometry only.
+  - *For Mike:* whether a time-of-flight pair's extinction and strain should be carried. Both are named,
+    as before.
+
+- **2026-12-26** (ghostshift runner, branch `import-loss-1226`) — each project reader and the CIF
+  reader now name what the built structure lacks.
+  **What it means:** someone who opens a GSAS, GSAS-II, FullProf, TOPAS or Jana refinement is
+  told that its intensities used a preferred orientation, an extinction or an absorption that the
+  structure does not have. Before, the term stayed on the parsed model, and rietx computed other
+  intensities from the same atoms without a word.
+  - *The check.* `tests/test_import_loss.py` and its FullProf and TOPAS twins sort every record,
+    key and parsed field into carried, named, refused or silent with a written reason. Each field's
+    row is measured: the test plants another value and looks for a change in the built objects or
+    the notes. A key nobody sorted, in a file of the repository or in a user's, is named.
+  - *Counts of parsed fields* (carried, named, refused, silent): GSAS 14, 16, 7, 56; GSAS-II 20,
+    21, 4, 43; Jana 11, 9, 10, 17; FullProf 16, 13, 8, 30; TOPAS 29, 2, 11, 41.
+  - *Two codes*, from `io/projects/import_loss.py`. `IMPORT_CORRECTION_NOT_CARRIED` (warning) is a
+    term of the file's intensities. `IMPORT_SETTING_NOT_CARRIED` (info) is an unusual setting or an
+    unknown record.
+  - *Settled by Claude, checked by a blind decision-check and the generality review:* the info
+    names only what is unusual in a file. The first version also listed the wavelength, widths,
+    range, scale and refine flags, and so fired on nearly every file. The ruling of 2026-10-23 says
+    a diagnostic fires only where it tells one fit from another. Those values stay on the model.
+  - *Settled the same way:* a March-Dollase ratio in a `.EXP` or a `.gpx` is named and not carried,
+    because no output of either program here measures whether rietx's r is that ratio or its
+    inverse. One GSAS-II run would settle it. A rigid body in a `.gpx` goes under the constraints'
+    code, since its atoms are read. A CIF's preferred orientation and extinction are an info, since
+    they belong to the authors' specimen. Its counted hydrogens without coordinates are a warning.
+  - *Left to the maintainer:* whether a modulated `.gpx` phase, a `.pcr` with `In`/`Fin` on an atom
+    and one with `Irf = -1` should be refused. Each builds today, now with a warning.
+  - *TOPAS also changes what it builds, once.* The sites of a `dummy_str` after a `str` joined the
+    phase above it. The Technical Reference makes the two siblings (§ 5.1), so the reader now stops
+    the phase there. A build without `constraints=` counts the ties it leaves out.
+  - *Not established:* what FullProf's `2nd-muR` and its `Ilo` values past 3 do, and what a
+    `dummy_str` adds to TOPAS's calculated pattern. The table of TOPAS file-level keywords comes from
+    an older manual, so a newer keyword may show as unknown.
+- **2026-12-26** (ghostshift runner, branch `topas-po-1226`) — A TOPAS file now carries a phase's
+  preferred orientation and texture, so TOPAS can compute the intensities rietx does. Before this, a
+  plain `write_topas_inp` left both out, and only a caller who passed `diagnostics=[]` was told.
+  - *March-Dollase, written.* `scale_pks` holds the equation of the Technical Reference (version 5,
+    § 11.5.4, p. 142) over `str_hkl_angle`, in every kind of file. The sum over equivalent planes is
+    spelled out with `Mi` and `M`, because the manual does not say in words that `Multiplicities_Sum`
+    divides by M. The `PO` macro is not used, because its r is not defined in words either. An
+    independent evaluator agrees with rietx's factor to 1e-10 on seven crystal systems.
+  - *March-Dollase, read.* `TopasPhase.preferred_orientation` comes from an equation equal to
+    March-Dollase's by value, at two values of its name. `PO(…)` is reported as before. The manual
+    does not say whether its argument is r or 1/r, and a foreign number is measured against the
+    program's own output, never adopted from its prose (root CLAUDE.md § Conventions). The blind
+    check sent it to the maintainer, since a reader would be picking a reading. The code that reads
+    the macro, with its tests, is the parent of the commit "WP-1911: the PO macro stays reported".
+  - *Texture, written with `instrument=`.* It is rietx's own series, as polynomials in `H K L`. The
+    coefficients are for the written cell. The reader reports it and does not take it back.
+  - *f′ and f″.* A pair in `Dispersion.overrides`, and `dispersion=None`, are written as
+    `f0_f1_f11_atom`. rietx's own table is still not written. The `.prm` and `.instprm` writers name
+    a chosen pair.
+  - *A sibling defect.* A term the TOPAS writer always names (extinction, a magnetic-only width, r)
+    lost its tie under `free=` and was written as a held number. It is now an equation.
+  - *The table.* `tests/test_export_loss.py` sorts every field of `Phase`, `Atom` and `Instrument`
+    for each writer: written, refused, named, or silent with a reason. A new field fails there until
+    somebody sorts it. No row is silent about a term that moves the pattern, except where no file of
+    that format can hold it for any model. "Named" still means a call without `diagnostics=` is not
+    told. That is the maintainer's to change, since a call that works today would raise.
+  - *Settled by Claude with a blind check:* March-Dollase as the equation with its sum spelled out;
+    an equation read by value; the texture as rietx's series; only a chosen f′ and f″ written; the
+    `.prm` and `.instprm` note; the tie as an equation. The check leaned to `Multiplicities_Sum` for
+    the first, unless the manual prints the loop. It does (Table 3.1, p. 16). The check also asked
+    for a diagnostic where a free cell meets a texture. The file's header says it instead, since the
+    effect is a tenth of a coefficient's esd and the row would fire on every textured export.
+  - *Not generalised.* rietx's model holds one March axis, so two directions with a fraction have
+    nothing to write.
+  - Next: the TOPAS run in § Tasks, with one file that uses `PO(…)`.
+
+- **2026-12-24, second entry** (ghostshift runner, PR #2628) — A model that rietx writes for another
+  program can hold things the file cannot. Each writer now either refuses such a model or says what
+  the file lacks. Before this, a file could leave out a peak-shape equation, the restraints, an
+  absorption correction or the refine flags, and the user was not told. A file that would make the
+  other program compute a different pattern is refused unless the caller asks for it. A loss that
+  leaves the pattern alone is named. The GUI's export always asks for the file, so it still writes
+  every one and shows the list first.
+  - Done, one decision per kind of loss (settled by Claude with a blind check on 2026-12-24, under
+    the defaults the maintainer accepted on 2026-12-18, WP-2378):
+    - *Peak equations.* TOPAS with `instrument=` and FullProf refuse one, and name it under
+      `strict=False` (`EXPORT_SETTING_CHANGED`). The `.EXP`, the GSAS-II CIF, the `.prm`, the
+      `.instprm` and a TOPAS `str` name it under their own codes. `tail_extent` is the peak tail,
+      which each writer already refused or named.
+    - *Restraints and rigid bodies* are named at either `strict` by TOPAS, FullProf, the `.EXP`
+      and the CIF, those across phases included.
+    - *Refine flags.* TOPAS writes the stored flags of the instrument and of the sample widths,
+      as its docstring and its file header said it did. It names any it cannot write, such as a
+      wavelength's. `p1_expand=True` with nothing beside it writes every copy held and names them.
+      FullProf gives codewords to the structure alone and names the rest.
+    - *`write_topas_inp(instrument=)` without `pattern=`* names each instrument term away from its
+      off state. One comment line in the file says what it never holds.
+    - *A phase marked `"pawley"` or `"extracted"`* is named by TOPAS and the GSAS-II CIF too.
+  - The absorption rietx works out by itself (left open by WP-2378's 2026-12-17 entry). On main,
+    run at 6499e8f8a, TOPAS refuses a stated `mu_r` or `mu_t` at the default, and it wrote an
+    implied one without a word. FullProf refuses both. An absorption is implied in two ways. The
+    user typed `capillary_radius_mm` or `thickness_mm`, which are empty in every preset and in the
+    GUI's wizard. Or the geometry is `flat_plate_transmission`, whose sec θ factor is always on.
+    - *A typed radius or thickness* now follows the stated one and is refused. The message names
+      the setting that switches the correction off, and `strict=False`. Size: NAC at 1.54 Å in a
+      capillary of radius 0.25 mm differs by 0.49 of the tallest peak after the best single scale;
+      at 0.41 Å and 0.4 mm by 0.0001. Fluorapatite on a flat plate 0.05 mm thick, 0.009.
+    - *A transmission plate* is refused too, stated absorption or not (below). rietx has no switch
+      for its factor, so the message gives the size over the fitted range and `strict=False` alone.
+      With `strict=False` the file is written and `EXPORT_SETTING_CHANGED` gives the size. Checked by a run:
+      the GUI's export still writes such a project, with that note.
+    - No example, tutorial, GUI example project or case in `tests/topas_export_cases.py` uses a
+      radius, a thickness or a transmission plate, so none of them changes from written to refused.
+    - A `mu_r` of 0 means no correction, and TOPAS refused it on main. It is written now.
+  - **A transmission plate is refused at the default: settled by Claude under the 2026-12-18 ruling.**
+    Yue accepted that day that a file which would state a different pattern is refused at the default
+    (WP-2378). FullProf's writer already refuses this model, and the generality judge failed the
+    exception an earlier state of this PR made. *The alternative* is to write the file with a warning.
+    Its case: a refusal stops every default export of that geometry, which worked before, and the user has nothing
+    to switch off in rietx. It loses because `strict=False` is the way on, and because a caller who passes
+    no `diagnostics=` would see no warning. The size, as the pattern with the factor against the
+    pattern without it (`Kα1` alone, no background):
+
+    | Structure | Radiation, 2θ | sec θ, last over first | Largest difference after the best scale, of the tallest peak | Common shift of B that stands in for the factor | What is left after it |
+    |---|---|---|---|---|---|
+    | NAC | Cu, 10-120° | 1.99 | 0.066 | −0.87 Å² | 0.017 |
+    | NAC | Cu, 10-80° | 1.30 | 0.044 | −0.69 Å² | 0.003 |
+    | NAC | Mo, 5-60° | 1.15 | 0.009 | −0.13 Å² | 0.0003 |
+    | Fluorapatite | Cu, 10-120° | 1.99 | 0.038 | −0.90 Å² | 0.009 |
+    | Fluorapatite | Cu, 10-80° | 1.30 | 0.018 | −0.73 Å² | 0.002 |
+    | Fluorapatite | Mo, 5-60° | 1.15 | 0.004 | −0.14 Å² | 0.0002 |
+
+    So a refinement in TOPAS fits about as well, and every displacement parameter comes out low by
+    about the shift in the table. Writing the factor into TOPAS would end the refusal. It needs a
+    TOPAS run.
+  - Measured:
+    - Bytes, this branch against main c6972defa, Windows 11, Python 3.12. 582 writes over
+      44 structures (18 CIFs in `tests/data` and 26 edited test models), each alone and with three
+      instruments, and the four TOPAS cases of `tests/topas_export_cases.py`. 462 were written by both, and 351 of those are identical.
+      The other 111 are TOPAS files with `instrument=` and no `pattern=`, and they differ only by
+      the new header line. Both sides refuse the other 120, with the same text. No model that main
+      wrote is refused here, since none of these declares an equation or an absorption.
+    - Bytes again, one stored flag freed at a time on fluorapatite, 70 writes. Apart from that
+      header line, a TOPAS file changes only where the freed flag was written held on main: a
+      sample width, W, X, the zero shift, the displacement, S/L or a background coefficient. The
+      `.pcr` never changes, and names the flag.
+  - Gotchas: `flags_left_out` compares the parameter table's free rows with the names the writer
+    recorded (`RefinedSet.carriers`), so a new way to write a free parameter records its name
+    there, or the note names a flag the file states. No false row was found on the
+    fluorapatite fit, with a named variable driving an oxygen B, with `tie_equal`, a free oblique
+    moment, tetragonal ties, a P-spline background with everything free, or P 1 copies.
+  - Not done: writing a peak equation, an absorption or the sec θ factor in TOPAS's own terms.
+  - Review: `/code-review high` found six defects in the notes and all six are fixed. Five were
+    free flags that a `.pcr` or a TOPAS note passed over or named wrongly: beside a lost
+    absorption, on a phase restated from rhombohedral axes, with more than two emission lines, on
+    an anisotropic site or a harmonic, and where one term is tied to another. The sixth is a partly
+    held Chebyshev background, which TOPAS refines whole under its one `bkg` flag. The stored flags
+    now reach that line, so the writer names the held coefficients (`export_loss.background_freed`).
+  - Messages: `tests.reader_output` exits 0, since it runs no writer. A fresh subagent read all 47
+    new texts without this session's reading. It would remove none. Taken from it: a flag note no
+    longer says the file holds a value it may not hold, a refused peak equation is no longer
+    advised to drop `instrument=`, which fails beside `pattern=`, and a rigid body's note says its
+    atoms can be freed. Declined: merging the notes of a file without `pattern=` into one, since
+    one note per term was settled on 2026-12-24 and the GUI lists them so; and rewording shared
+    phrases that main already prints.
+  - *Generality.* The `generality-review` judge read the 14 rows added or changed, and the two
+    rules the table cannot see. All 14 rows hold. Four needed a corrected sentence or a citation,
+    now made, and the measurement one of them cites is the table above. The two rules go to the
+    maintainer whatever the verdict. Its sections on those two follow, unedited; the 14 tables that
+    hold are not pasted.
+
+    > **When an absorption correction counts as in use, and so refuses the TOPAS export**
+    > (`export_loss.absorption_in_use`, `topas_input.instrument_items`)
+    >
+    > **weak; goes to the maintainer whatever my verdict.** The case for acting is stronger on the
+    > physics, but the rule refuses two kinds of model where the pattern would not differ, and the
+    > maintainer's open question on it has no recorded answer that I found.
+    >
+    > It sets when a default write is refused, which is an automatic action.
+    >
+    > | Question | Author's answer (where) | What I found | Verdict |
+    > |---|---|---|---|
+    > | 1. What it decides | "stated or implied, since the pattern changes either way" (`topas_input.py:777`) | At the default `strict=True`, a capillary radius or a plate thickness alone now stops the export. Before, WP-2378 named an inferred absorption only under `strict=False`. | a new default refusal |
+    > | 2. Ambiguity | none given | First kind: whether rietx applies the correction is a fact of the model. | n/a |
+    > | 3. Case against | none given | (i) A radius or thickness is declared, but rietx cannot estimate µ (an absorption edge, a missing element, an energy outside the tables). It then leaves the correction off, so file and rietx agree. (ii) A Bragg-Brentano specimen so thick that 1 − exp(−2µt/sinθ) equals 1. In both, the refusal's "the file would compute a different pattern" is false. Also, neglected capillary absorption is taken up exactly by scale and Biso, so some refiners would export anyway. | real but narrow |
+    > | 4. Case for | "differs from the same model without one by 0.49 of its largest peak, after the best single scale" (`topas_input.py:778`, NAC, 0.25 mm radius, 1.54 Å) | A large effect, and it would bias Biso in silence. The FullProf writer already uses this function, so the writers now agree. A stated `mu_r = 0` is correctly accepted. The refusal names the setting to clear, and `strict=False`. | stronger |
+    > | 5. Tier | none given | 1 by physics. The rule matches `CompiledModel._absorption` (`model/forward.py:2226`) except in cases (i) and (ii). | mostly holds |
+    > | 6. Families | NAC, one pattern | A size check in rietx arithmetic. The 0.49 is in a code comment and not yet in the WP. | citation owed |
+    > | 7. Record | the raised error, or `EXPORT_SETTING_CHANGED` under `strict=False` | Yes. | holds |
+    >
+    > The open question: WP-2378 (`docs/wp/2378-the-gui-swap.md:1531-1543`) held this change back
+    > because "Under the default that change would refuse such a file", and joined it to the
+    > maintainer's question on defaults. The ruling of 2026-12-18 accepted `strict` and the
+    > writers' defaults as then built. I found no ruling on inferred absorption.
+    >
+    > Evidence that would change the verdict: a recorded ruling, plus either a test of whether the
+    > correction really acts, or a message that says "may" in cases (i) and (ii).
+
+    Author: the refusal is settled by Claude (the shift lead, 2026-12-24) under the 2026-12-18
+    defaults, which refuse a file that computes a different pattern. The message now says "can
+    compute", which covers (i) and (ii).
+
+    > **Writing a transmission plate with no stated absorption with a warning, not a refusal**
+    > (`export_loss.plate_factor_alone`, `topas._plate_diagnostics`)
+    >
+    > **fails; goes to the maintainer whatever my verdict.** The case against is stronger: rietx's
+    > FullProf writer refuses the same model at the same default, and the reason given does not
+    > account for `strict=False`.
+    >
+    > | Question | Author's answer (where) | What I found | Verdict |
+    > |---|---|---|---|
+    > | 1. What it decides | "that geometry cannot switch it off, so refusing it would refuse every such export" (`topas.py:6762`) | It writes a file whose pattern differs from rietx's, at the default setting. | an exception to `strict` |
+    > | 2. Ambiguity | none given | First kind: the factor always acts in rietx. | n/a |
+    > | 3. Case against | none given | The FullProf writer refuses this model under `strict=True` (`fullprof.py:5180-5267`), and WP-2378 records the GSAS-II writers refusing a transmission geometry. Design Rule 5 (*Convention*) asks a departure to state its reason in the WP; none is there yet. `strict=False` already exists as the way to export. A caller who passes no `diagnostics=` gets only a comment in the `.inp`. The effect is large: the factor changes intensity by 1.99 times across 10-120°, about 0.9 Å² in B. | stronger |
+    > | 4. Case for | "`plate_factor_words` gives the caller the size instead" (`topas_input.py:783`) | Fair points: the user has nothing to clear in rietx; the default used to write this file with no warning, so it is now better than before; and the size is given over the fitted range. The cost of refusing is one extra call with `strict=False, diagnostics=[]`. | real but smaller |
+    > | 5. Tier | ITC C Table 6.3.3.1 (3a), in the `TOPAS_FIELD_NOT_WRITTEN` row | The factor is tier 1. The choice to warn rather than refuse has no source. | none given |
+    > | 6. Families | NAC and fluorapatite | Rietx arithmetic, a size only. | n/a |
+    > | 7. Record | `TOPAS_FIELD_NOT_WRITTEN` | Yes, if a list is passed. The export dialog calls it "Absorption correction", though no absorption is stated; "Plate volume factor" would be truer. | minor |
+    >
+    > Two ways to settle it: refuse here under `strict=True`, as FullProf does, with `strict=False`
+    > as the way out; or make the FullProf writer warn too, and record why in WP-1911. Both change
+    > a default for transmission users, so the choice is the maintainer's.
+    >
+    > Evidence that would change the verdict: a maintainer's ruling for the exception, or both
+    > writers treating the model alike with the reason in the WP.
+
+    Author: changed after this verdict. The writer now refuses the model at its default, the first
+    of the judge's two ways, and `topas._plate_diagnostics` is gone.
+  - Tests (Windows 11, Python 3.12, `[dev]`, main c6972defa merged): the 37 test files of the
+    writers, their readers, help, audit table, skill, manual and GUI file menu, slow rows
+    included, 3316 passed, 1 skipped, 4 xfailed. Ruff, Vale, the audit, skill, rulebook and
+    printout limits and a fresh `sphinx -W` build pass.
+    Fast selection at a9a224c03, the last commit that touches code: 24103 passed, 642 skipped,
+    44 xfailed. Main's own count was not measured. The 18 tests added take 3.4 s in all.
+    After the plate's refusal, with main a0a97dea8 merged: the export-loss, TOPAS, FullProf,
+    help, audit-table, skill, manual, docs-consistency, portability and GUI file-menu tests, slow rows included,
+    gave 2482 passed, 1 skipped and 3 xfailed. Ruff, Vale, the audit and printout checks and a fresh
+    `sphinx -W` build pass. The fast and the slow suite were not run again after it.
+  - Next: Parts B to D's decisions as before.
+
+- **2026-12-24** (ghostshift runner, #2582 only, PR #2611). A FullProf file written from a fit
+  does not hold the fitted background. It holds two points at height 10 that FullProf does not
+  refine, and until now only the GUI's export window said so. The writer now tells a Python caller
+  too, whether or not it is asked to be strict. The GSAS experiment file does the same for a
+  phase's sample broadening, preferred orientation, texture and extinction. Both name a phase
+  whose peak intensities rietx refines or holds without its atoms, since the file states the atoms
+  as if the fit had used them. No
+  written file changes, and nothing is refused that was not refused before.
+  - Done:
+    - One new warning code, `EXPORT_FIELD_NOT_WRITTEN`, raised by one helper,
+      `export_loss.not_written`, that both writers call. It says what the file does not state, what
+      stands in its place, whether that is held, and what to do in the other program.
+    - `.pcr`: named when `instrument=` is given and its background is not a manual one. FullProf
+      has forms for a fitted background (`Nba` 0, -3 and -5), and this writer does not translate
+      one into them. The advice is to set a background in FullProf. Freeing the two heights is not
+      offered, because it gives one straight line.
+    - Without `instrument=` the same two points are written and nothing is said. The call gave no
+      background to lose, the docstring says the widths and radiation are placeholders too, and a
+      warning would fire on every such call. *Settled by Claude under Rule 1's "attention is a
+      cost"; the alternative was to warn there too.*
+    - `.EXP`: one note per file, naming each of the four terms that is away from its off state, by
+      phase, with its value where it is one number, so a width of 1e-9 and one of 0.3 read
+      differently. Three phases with two widths each make a message of 366 characters. A texture
+      gets its own reason: GSAS keeps it on the phase, in `CRS<phase>  OD` records
+      ([EXPGUI's `readexp.tcl`](https://github.com/ccdc-opensource/dash/blob/5f72b6f6e078/expcli/readexp.tcl),
+      revision 1.2, `ODF*-get` and `-set`), and the other three with a histogram
+      (`tests/data/FAP.EXP`'s `HAP` records). A stored `lor_strain` under a Stephens block is not
+      named, since rietx ignores it. The GUI's list reads the same rows, so a texture or a Stephens
+      block whose coefficients are all 0 left that list.
+    - Both writers: one note for the phases marked `"pawley"` and one for those marked
+      `"extracted"` (`export_loss.intensities_not_written`), since the file states atoms the fit
+      did not use. The advice differs. A `"pawley"` phase can be fitted without a structure in the
+      other program too. An `"extracted"` phase holds measured intensities and refines the scale to
+      reach a weight fraction, so FullProf's counterpart is `Jbt = 3` with `Irf = 2`
+      (`docs/practice.md` § A structure-free phase beside a structural one). No GSAS counterpart
+      was found, though GSAS-I was not surveyed for one, and the note says a structure-free fit
+      there gives no meaningful weight fraction. The held table is |F|², with the multiplicity,
+      Lorentz-polarisation, absorption and roughness divided out (`Refinement.extracted_phase`).
+      Which form a `Jbt = 3` file expects is not checked. A
+      phase fitted under `mode="pawley"` or `"lebail"` stays silent, because the `Structure` does
+      not record the mode. A phase with only the placeholder atom needs no note. Measured at
+      0cbabb6eb, one fitted by Pawley or Le Bail went out as a carbon atom at the origin with
+      nothing said. WP-2358 (PR #2601) then made all four writers refuse it, measured at 652a88196.
+    - The docstring sentence that called the background "the receiving program's to refine" is
+      gone, because the file holds it.
+    - `tests/test_export_loss.py` sorts every field of `Phase`, for each of the two writers, into
+      written, named, refused or silent with a reason, and measures each row on the file and the
+      diagnostics. A new field fails until somebody sorts it.
+    - Audit rows, help entry, skill row, two manual pages, release note and a silence pair.
+  - Measured: 11 ways of calling eight writers (the six foreign ones, `Structure.to_cif` and
+    `save_instrument_profile`), against 29 features of a structure and 23 of an instrument, changed
+    one at a time, at both `strict` values. A feature is dropped without a word when the bytes and
+    the diagnostics both stay the same.
+    - `write_gsas2_phase_cif`, `write_gsas_prm`, `write_gsas2_instprm` and the TOPAS writer name
+      what they lose under their own codes (`GSAS2_CIF_FIELD_NOT_WRITTEN` and its siblings).
+      Those codes keep their names here: renaming a published code is a break nobody asked for.
+    - What a format never holds for any model stays silent, as WP-2006 § Rulings 9 has it: the
+      phase scale and refine flags in a phase CIF, the background in an `.instprm` and a `.prm`.
+    - `to_cif` and `save_instrument_profile` have no diagnostics channel, so they can name nothing.
+      Neither was given one.
+    - The probe did not cover a rigid body, a table or stored extracted intensities (the field
+      table does, for the FullProf and GSAS writers), nor a λ/n harmonic,
+      a magnetic phase, or a parameter's bounds apart from its refine flag. The writers of results
+      (`write_refinement_cif`, the reflection, fraction and recipe tables) were not probed.
+  - Found and not built, since #2582's settlement does not cover them:
+    - **A phase's peak equation** (`Phase.peak_equations`, such as a Lorentzian width written as an
+      equation) is dropped without a word by TOPAS, FullProf, GSAS and GSAS-II's CIF. So is an
+      instrument's `shift` equation, by TOPAS, FullProf, the `.prm` and the `.instprm`. The other
+      program then computes other peak widths or positions. An instrument's `tail_extent` equation
+      is refused or named. This is the one that matters, and it probably wants a refusal under
+      `strict=True`, as the peak tail gets.
+    - **Restraints** (a phase's and the structure's) are named only by the GSAS-II CIF. A rigid
+      body's atoms are written where the body puts them, and its constraint is dropped without a
+      word by the FullProf and GSAS writers.
+    - **A phase marked `"pawley"` or `"extracted"` with atoms of its own** goes out from
+      `write_topas_inp` and `write_gsas2_phase_cif` with no word about its fitted intensities.
+    - **`write_topas_inp(instrument=)` with no `pattern=`** reads the instrument for the scale and
+      the extinction, and drops its zero shift, displacement, background and axial divergence
+      without a word.
+    - **An instrument's refine flags** are dropped without a word by `write_topas_inp` when no
+      `free=` is given and by `write_fullprof_pcr`, which also holds a freed occupancy. The `.prm`
+      and `.instprm` writers name theirs.
+    - `GSAS2_CIF_FIELD_NOT_WRITTEN` also fires for a preferred orientation at r = 1 and a texture
+      whose coefficients are all 0, where nothing is lost. Fixed 2026-12-25 (WP-2004).
+  - Review: `/code-review high` found one defect, a stale GUI help-key fixture, now fixed. The
+    generality judge and an independent check then passed the code and found wrong words: a false
+    reason and poor advice for the FullProf background, and a false place for GSAS's texture. The
+    entry above states the corrected version. A second look by the judge, at 7ddc0a0ca, passed four of
+    the five rows. It found that an `"extracted"` phase got a `"pawley"` phase's advice, and that
+    the manual's advice to change `Nba` alone would break a positional file. Both are corrected, and
+    the judge then passed the split row. An independent code review of the same commit found no bug.
+  - Tests (Windows 11, Python 3.12, `[dev]`), targeted files only, no fast or full selection, on
+    main 2b8bb31a3: 1438 passed, 1 skipped, 3 xfailed over 20 files (the FullProf and GSAS writers
+    and their readers, the GUI file menu, the audit table, help, skill and manual). The slow
+    rows of those files were not run. 174 writes over every field of `Phase` match 7f019b824 byte
+    for byte. `tests.reader_output` exits 0; it runs no writer. Ruff clean, Vale 0 errors.
+  - Next: the maintainer's decisions on Parts B to D. Writing the fitted background itself is a
+    possible later feature. FullProf takes points, or a Chebyshev series (`Nba = -5`), and either
+    needs the pattern's 2θ range, which the writer is not given.
 
 - **2026-12-22** (ghostshift runner, #2458 only, PR #2481). A GSAS instrument file whose zero
   offset is not zero is still refused, and the refusal now tells the user what to do. It gives the

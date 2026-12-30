@@ -2594,3 +2594,21 @@ def test_the_slow_suite_job_and_scopes_are_the_workflow_s() -> None:
     due = (flows / "slow-due.yml").read_text(encoding="utf-8")
     used = re.findall(r"-f scope=(\w+)", due + handover)
     assert set(used) == {"slow", "branch"} and set(used) < set(options)
+    # a run of the browser tests alone is titled by `run-name`, and it must not
+    # count as the slow suite's run of the last six hours
+    assert "format(' ({0})', inputs.scope)" in nightly and "browser" in options
+    assert '.displayTitle != "nightly (browser)"' in due
+
+
+def test_no_job_is_skipped_on_the_draft_state_an_event_carries() -> None:
+    """GitHub counts a skipped required check as passed, and an event made just
+    before ``gh pr ready`` still says draft (WP-2413).  So a job checks it
+    against the API, and a draft never reports the required ``ci-ok``."""
+    flows = ROOT / ".github" / "workflows"
+    for flow in sorted(flows.glob("*.yml")):
+        lines = [line.strip() for line in flow.read_text(encoding="utf-8").splitlines()]
+        reads = [line for line in lines if "event.pull_request.draft" in line]
+        assert all(line.startswith(("#", "EVENT_DRAFT: ")) for line in reads), (flow.name, reads)
+    gate = (flows / "ci.yml").read_text(encoding="utf-8").split("\n  ci-ok:\n")[1]
+    assert "name: ${{ needs.changes.outputs.scope == 'draft' && " in gate
+    assert "|| 'ci-ok' }}" in gate and "\n    if: always()\n" in gate

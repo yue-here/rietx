@@ -5,6 +5,9 @@ Put a `BondRestraint`, `AngleRestraint` or `ValueRestraint` in the phase's `Phas
 
 A restraint keeps every parameter free and adds information from chemistry, which powder data lose to peak overlap {cite}`mccusker1999,waser1963`.
 To link two parameters exactly instead, see [How to tie parameters together](tie.md).
+Restraints act in a Rietveld fit.
+A Le Bail or Pawley fit leaves them out, since it refines the intensities and holds the atoms, and `RESTRAINTS_NOT_APPLIED_OUTSIDE_RIETVELD` on its result says so.
+Where a row it left out names a parameter the fit refined, such as a lattice parameter, the finding is the warning `RESTRAINED_PATH_REFINED_OUTSIDE_RIETVELD` instead.
 
 ## Declare the restraints
 
@@ -17,9 +20,9 @@ from rietx.schemas.structure import AngleRestraint, BondRestraint, ValueRestrain
 
 structure = rx.Structure.from_cif(examples_dir() / "fluorapatite.cif")
 structure.phases[0].restraints = [
-    BondRestraint(atom_i=2, atom_j=4, target=1.54, sigma=0.01),
-    AngleRestraint(atom_i=4, atom_j=2, atom_k=5, target_deg=109.47, sigma=1.0),
-    ValueRestraint(path="phases.0.atoms.3.biso", target=1.0, sigma=0.2),
+    BondRestraint(atom_i="P3", atom_j="O5", target=1.54, sigma=0.01),
+    AngleRestraint(atom_i="O5", atom_j="P3", atom_k="O6", target_deg=109.47, sigma=1.0),
+    ValueRestraint(path="phases.0.atoms.F4.biso", target=1.0, sigma=0.2),
 ]
 ```
 
@@ -29,14 +32,26 @@ structure.phases[0].restraints = [
 | `AngleRestraint` | `atom_i`, `atom_j` (the vertex) and `atom_k` | `target_deg`, in degrees |
 | `ValueRestraint` | `path`, a parameter's name | `target`, in that parameter's unit |
 
-The atom fields are positions in `Phase.atoms`, counted from 0, as in parameter names.
-In fluorapatite atom 2 is P3 and atoms 4 to 6 are the oxygens O5, O6 and O7.
+The atom fields are site labels, `Atom.label`, so a restraint stays on its atoms when the atom list changes.
+A label the phase does not have is refused, and the message names the closest one.
+A parameter's name holds the label too: `phases.0.atoms.F4.biso` is the Biso of the atom labelled F4.
+A file saved while restraints and names numbered their atoms opens with the labels in place.
 
 ## Choose sigma
 
 `sigma` is the uncertainty you claim for the target, and it sets how hard the restraint pulls.
 Each restraint adds one residual, √weight × (computed − target) / sigma, beside the residuals of the pattern {eq}`par-restraint`.
 The optional `weight` multiplies that residual and defaults to 1.
+
+Give the uncertainty of the outside knowledge.
+The fit weighs `sigma` against the pattern's counting errors alone.
+Afterwards it multiplies every esd by √χ² and by `Statistics.esd_inflation`, on restrained parameters too.
+Where the product of those two is near 1, nothing more is needed.
+Where it is well above 1, the pattern counts for more than its quoted esds say.
+Take the product from a fit without the restraint and divide `sigma` by it.
+On a simulated rutile pattern the product was 1.18, the pattern alone gave the cell volume an esd of 0.0034 Å³, and a second measurement gave 0.0020 Å³.
+The two combine to 0.0017 Å³.
+The divided `sigma` reproduced that esd, and the plain one gave 0.0019 Å³.
 
 The restraint residuals enter the covariance, so they shrink the esds of the parameters they touch.
 They are left out of Rwp, the Durbin-Watson statistic and the Bérar-Lelann esd correction, because they are not measurements of the pattern.
@@ -54,13 +69,14 @@ It refines the GSAS-II tutorial pattern that ships with rietx.
 
 <!-- output of examples/guides/restrain.py -->
 ```text
-bond [2, 4] 1.552 +1.2
-bond [2, 5] 1.573 +3.3
-bond [2, 6] 1.526 -1.4
-angle [4, 2, 5] 110.834 +1.4
+bond ['P3', 'O5'] 1.552 +1.2
+bond ['P3', 'O6'] 1.573 +3.3
+bond ['P3', 'O7'] 1.526 -1.4
+angle ['O5', 'P3', 'O6'] 110.833 +1.4
 ```
 
-`RefinementResult.restraints` holds one row per restraint, with the computed value and its deviation from the target in units of sigma.
+`RefinementResult.restraints.rows` holds one row per restraint, with the computed value and its deviation from the target in units of sigma.
+`RefinementResult.restraints` is `None` when the fit declared no restraint.
 The P3–O6 bond ends 3.3 sigma from its target, and its row is where that shows.
 Whether a deviation that size is a restraint fighting the data is your call: the row carries the number, and no diagnostic restates it.
 
@@ -79,7 +95,7 @@ The full script is `examples/guides/restrain.py`.
 ## Hold a ring or a group planar
 
 A fourth kind, `PlanarityRestraint`, holds four or more atoms to their least-squares plane.
-`PlanarityRestraint.atoms` lists their positional indices, `PlanarityRestraint.sigma` is the uncertainty in ångströms and `PlanarityRestraint.weight` multiplies the rows.
+`PlanarityRestraint.atoms` lists their site labels, `PlanarityRestraint.sigma` is the uncertainty in ångströms and `PlanarityRestraint.weight` multiplies the rows.
 It adds one row per atom, √weight × d / σ, where d is that atom's signed distance from the plane, so it is order-free and has no target {eq}`par-planarity`.
 `PlanarityRestraint.op_indices` and `PlanarityRestraint.translations` give each listed atom's symmetry image, one entry per atom or none, for a ring that crosses a symmetry element.
 Leave them out and each atom takes the image nearest the centroid of the atoms listed before it, so a large plane stays inside one molecule.
@@ -87,7 +103,7 @@ Leave them out and each atom takes the image nearest the centroid of the atoms l
 ## Hold a torsion angle
 
 A fifth kind, `TorsionRestraint`, holds the torsion angle of a chain of four atoms near a target.
-`TorsionRestraint.atoms` lists the four positional indices in chain order, `TorsionRestraint.target_deg` is the target in degrees, `TorsionRestraint.sigma` the uncertainty in degrees and `TorsionRestraint.weight` multiplies the row.
+`TorsionRestraint.atoms` lists the four site labels in chain order, `TorsionRestraint.target_deg` is the target in degrees, `TorsionRestraint.sigma` the uncertainty in degrees and `TorsionRestraint.weight` multiplies the row.
 The row is √weight × Δ / σ, where Δ is the angle's circular difference from the target, wrapped into (−180°, 180°] {eq}`par-torsion-restraint`.
 So a target of 180° is as smooth as any other, and an angle of −179.9° is 0.1° from it.
 The sign is Klyne and Prelog's, the one `GeometryTorsion` reports, so a value read off the geometry table is a valid target.
@@ -103,6 +119,9 @@ Name the image yourself when an atom may move far enough to change which copy is
 
 - `BondRestraint.op_index` selects the symmetry operation applied to `atom_j`, and `BondRestraint.translation` the lattice translation;
 - `AngleRestraint.op_index_i` and `AngleRestraint.translation_i` do the same for `atom_i`, and `AngleRestraint.op_index_k` and `AngleRestraint.translation_k` for `atom_k`.
+
+A translation is added to the image its operation gives, so one with no operation is refused.
+Operation 0 is the atom as it is stored: `op_index=0, translation=(1, 0, 0)` is that atom one cell along a.
 
 ## Restrain a sum across phases
 
@@ -164,6 +183,77 @@ Two cases need care:
 - The row reads each phase's occupancies once, when it is built.
   A stage that refines one of those occupancies reports `LINEAR_RESTRAINT_STALE`.
   Rebuild the row from the refined occupancies, or hold them while the row is on.
+
+(guide-restrain-formula)=
+## Restrain a formula
+
+An `ExpressionRestraint` holds the value of a formula near a target.
+Other programs call one a penalty.
+It goes in `Structure.restraints` beside the sums, and its row is √weight × (formula − target) / sigma {eq}`par-expression-restraint`.
+This one holds the volume of a tetragonal cell near 62.460 Å³, a value from another measurement with an uncertainty of 0.002 Å³:
+
+```python
+import rietx as rx
+
+volume = rx.ExpressionRestraint(
+    expression="a*a*c",
+    paths={"a": "phases.0.cell.a", "c": "phases.0.cell.c"},
+    target=62.460, sigma=0.002)
+```
+
+Set `structure.restraints = [volume]` before the fit.
+On the simulated rutile pattern of [Choose sigma](#choose-sigma), the pattern alone gave a volume of 62.4529(34) Å³.
+With this restraint the fit gave 62.4576(19) Å³.
+
+| Field | What it holds |
+|---|---|
+| `ExpressionRestraint.expression` | the formula, in the grammar of [Expressions](../reference/expressions.md), with angles in radians |
+| `ExpressionRestraint.paths` | each name in the formula, mapped to the parameter it reads; a name left out is a variable declared with `add_variable` |
+| `ExpressionRestraint.target` | the formula's target, 0 by default |
+| `ExpressionRestraint.sigma` | the uncertainty claimed for the formula's value, in its unit |
+| `ExpressionRestraint.weight` | multiplies the row, 1 by default |
+| `ExpressionRestraint.label` | a name for the row; nothing reads it |
+
+The row is squared in the fit, like every restraint here.
+TOPAS's `penalty` adds its equation to χ² as written, so a TOPAS penalty already holds the square.
+Take the square out, and give what it divided by as `sigma`.
+
+A fit refuses the row before its first stage in three cases, naming the row and what to change:
+
+- A name is neither a key of `paths` nor a declared variable.
+- A path is no parameter of the model.
+- The formula or its slope is not finite at the starting values, such as the logarithm of a negative number.
+
+A row whose every parameter the model fixes, such as a cubic cell's α, gives a warning and stays.
+No fit can change it, so it pulls nothing.
+
+Avoid a formula whose slope is infinite where the fit will end, such as `sqrt(max(0, x))`: the fit stops there as `diverged`.
+Read the row in the report as kind `expression`, keyed by its place in the list, such as `restraints.0`.
+
+### Put a limit on a quantity
+
+To limit one parameter, set its own `min` and `max` ([How to set limits on a parameter](limit.md#guide-limit)).
+In a joint fit where an equation sets the parameter, see [Limit a parameter that an equation sets](limit.md#guide-limit-equation).
+Use a restraint for what no bound can state.
+That is a product of parameters, such as the volume of a cell that is not cubic, or a limit that has an uncertainty of its own.
+
+A hinge such as `max(0, a*a*c - 62.460)` is zero under the limit and pulls back above it.
+It is a soft limit, and `sigma` sets how far past it the value ends.
+Compare `sigma` with the esd the quantity has in a fit without the restraint.
+At a tenth of that esd, about 1 % of the excess over the limit is left.
+At several times that esd, almost all of it is left.
+
+On a simulated ramp the data put a lattice parameter at 3.6250 Å with an esd of 0.000008 Å, over a limit of 3.6215 Å:
+
+| `sigma` (Å) | Value at the answer (Å) | `computed` (Å) | `deviation_over_sigma` |
+|---|---|---|---|
+| 0.00005 | 3.62494 | 0.00344 | 69 |
+| 0.00001 | 3.62337 | 0.00187 | 187 |
+| 0.000001 | 3.62151 | 0.00001 | 10 |
+
+All three fits converge.
+Read `RestraintRow.computed`, the distance past the limit, to see whether the limit held.
+In a joint fit read it for each pattern, in `RefinementResult.patterns[k].restraints.rows`, since `RefinementResult.restraints` shows pattern 0 only.
 
 ## Make the restraints stiff early and relax them later
 

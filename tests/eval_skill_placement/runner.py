@@ -71,6 +71,9 @@ RETIRED_CODES = {
     "SITE_SNAPPED_TO_SPECIAL_POSITION": (
         "WP-2037: a site off its special position by no more than the CIF's own "
         "printed rounding is snapped without a warning"),
+    "BACKGROUND_ABSORPTION": (
+        "WP-2005: the code is gone and its R² is "
+        "`result.identifiability.background_absorption`"),
 }
 #: What `build_episode` requires `fit_output.txt` to fire.
 EPISODE_CODES = tuple(c for c in SCORED_CODES if c not in RETIRED_CODES)

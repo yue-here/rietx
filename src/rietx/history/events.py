@@ -24,7 +24,7 @@ Event kinds (closed set, versioned with the schema):
   directly), ``n_stages``, and since WP-1113 ``free_paths`` — the stage's full
   ordered free list, which is the alignment key for ``eval.values`` below.
   ``stage_end`` carries ``termination`` (also WP-1113): *which* criterion
-  ended the solve (``ftol``/``xtol``/``gtol``… — ``LSQOutcome.termination``'s
+  ended the solve (``ftol``/``xtol``… — ``LSQOutcome.termination``'s
   vocabulary), where ``status`` says only whether it converged.  Since WP-1301
   both carry ``held`` — the paths the stage held because the data could not see
   their phase — and ``stage_end`` also ``released``, the ones it let go again.
@@ -73,15 +73,18 @@ Event kinds (closed set, versioned with the schema):
   ``elapsed_seconds`` (+ ``remaining_seconds`` under a declared ceiling), a
   finished search unit's ``stage_end`` carries ``provisional`` cells with no
   confidence field, and each completed system adds a ``consensus:<system>``
-  unit whose ``stage_end`` carries the graded shortlist in the WP-1043
-  evidence shape — added fields and added *units*, no new kind;
+  unit whose ``stage_end`` carries the ranked shortlist in the WP-1043
+  evidence shape, caveats and no grade (#1059) — added fields and added
+  *units*, no new kind;
 
 * ``solve_start`` / ``solve_step`` / ``solve_end`` — one **structure-solution**
   run (#562 S2b, WP-1997; ``solve.workflow.solve_structure``).  The
   pair is indexing's for the same reason: a search has no mode, no Rwp and no
   history node.  Its units — a race round of a site-class assignment, a seed,
-  a prior-off control seed, and a ``consensus:<space group>`` unit after each
-  group — ride ``stage_start``/``stage_end`` with ``index``/``n_stages``
+  a prior-off control seed, a ``score`` unit (a placement with no free
+  parameter, scored once with no search), and a ``consensus:<space group>``
+  unit after each group — ride ``stage_start``/``stage_end`` with
+  ``index``/``n_stages``
   exactly as indexing's do, so ``rietx watch`` draws the ladder with no new
   case.  ``solve_step`` is the heartbeat **inside** a unit, every
   ``heartbeat_sweeps`` sweeps: the leader (its J and χ²/χ²_floor), whether it
@@ -208,10 +211,10 @@ from ..schemas.common import Base
 #: ``EventRecord``-validating reader of version 2 refuses.
 #: "4" since #562 S2b added the ``solve_start``/``solve_step``/``solve_end``
 #: kinds.
-#: "5" since WP-2007 took ``abstained`` and ``cell`` off ``index_end``; in the
-#: same release #1059 took ``confidence`` off the candidates a completed system
+#: "5" since WP-2007 took ``abstained`` and ``cell`` off ``index_end``.
+#: "6" since #1059 took ``confidence`` off the candidates a completed system
 #: streams.
-EVENT_SCHEMA_VERSION = "5"
+EVENT_SCHEMA_VERSION = "6"
 
 #: The ``record`` tag of the one line a stream writes when it opens a file.
 RUN_RECORD = "run"
@@ -287,17 +290,27 @@ def new_run_id() -> str:
 class EventStream:
     """Append-only JSONL sink (and/or a callback) for refinement events.
 
-    ``path`` — file to append to (created; parent must exist).  Opening one
-    writes a :class:`RunHeader` line first, so a reader can tell this run
-    from any run appended before it; a callback never receives it.
-    ``callback`` — called with each event dict after it is written; exceptions
-    in the callback are the caller's problem (they propagate — a monitoring
-    hook that crashes the refinement is a bug you want to see, not swallow).
-    ``preview`` — off by default; on, each accepted ``eval`` reaches the
-    callback with a ``preview`` key beside ``data`` (the fitted grid,
-    ``y_calc`` as an ndarray and every moving path's value), which no file
-    ever receives (module docstring, WP-1949).  It needs a callback, and the
-    arrays are the callback's to read during the call: copy what you keep.
+    Parameters
+    ----------
+    path
+        A file to append the events to, one JSON object per line; its directory
+        must exist. ``None`` writes no file.
+    callback
+        Called with each event as a dict, after it is written. An exception it
+        raises propagates and stops the fit.
+    preview
+        ``True`` adds a ``preview`` key to each accepted ``eval`` event the
+        callback receives, with the fitted grid, the calculated pattern and the
+        moving values. It needs a ``callback``, and a joint fit refuses it.
+
+    Notes
+    -----
+    Opening a ``path`` writes a :class:`RunHeader` line first, so a reader can
+    tell this run from any run appended before it; a callback never receives
+    it.  A callback's exceptions are not swallowed: a monitoring hook that
+    crashes the refinement is a bug you want to see.  A preview never reaches a
+    file (module docstring, WP-1949), and its arrays are the callback's to read
+    during the call: copy what you keep.
     """
 
     def __init__(self, path: str | Path | None = None, callback=None, *,
@@ -483,6 +496,11 @@ def progress_writer(sink) -> Any:
     stream's own ``close``.
     """
     owns_fh = not hasattr(sink, "write")
+    # ``open`` reads a bool as file descriptor 0 or 1, so ``progress=True``
+    # wrote to the process's stdout and then closed it for every later print
+    if owns_fh and not isinstance(sink, (str, os.PathLike)):
+        raise TypeError(f"progress= takes a text stream such as sys.stdout, or a "
+                        f"path to append to, not {sink!r}")
     # ``newline="\n"``: JSONL again (WP-1439).  A caller who passed their
     # own stream owns its newline translation, as they own its encoding.
     fh = (open(sink, "a", encoding="utf-8", newline="\n")

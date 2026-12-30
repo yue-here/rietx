@@ -141,25 +141,6 @@ def test_a_symbol_with_nothing_open_does_not_warn(tmp_path, symbol, cell):
     assert found == []
 
 
-@pytest.mark.parametrize("tag, lines", [
-    ("_space_group_symop.operation_xyz",
-     _ops_loop("F d -3 m:1", "_space_group_symop.operation_xyz")),
-    ("_space_group.name_Hall",
-     f"_space_group.name_Hall '{gemmi.SpaceGroup('F d -3 m:1').hall}'\n"),
-])
-def test_a_ddlm_spelling_the_reader_does_not_take_is_named(tmp_path, tag, lines):
-    """The DDLm spellings are not read, so origin choice 1 is assumed; the
-    suggestion names the tag rather than saying the file states none."""
-    _, _, cell, site = FAMILIES["diamond, F d -3 m"]
-    structure, found = _read(tmp_path, _cif(
-        "_space_group_name_H-M_alt 'F d -3 m'\n" + lines, cell, site))
-    assert structure.phases[0].space_group == "F d -3 m:1"
-    assert len(found) == 1
-    assert f"states {tag} only in the DDLm spelling" in found[0].suggestion
-    assert "states no _space_group_symop_operation_xyz" not in found[0].suggestion
-    assert "'F d -3 m:2'" in found[0].suggestion
-
-
 @pytest.mark.parametrize("tag", ["_space_group_IT_coordinate_system_code",
                                  "_space_group.IT_coordinate_system_code"])
 @pytest.mark.parametrize("family, code", [

@@ -9,12 +9,12 @@ report = ref.report(plan="mccusker_structural")  # the plan supplies the Layer-2
 ```
 
 - **Layer 0** — model-free, always trustworthy: regions, per-region χ² share,
-  cumulative-χ² breakpoints, unmatched peaks. Use this when the fit is bad.
+  residual peaks. Use this when the fit is bad.
 - **Layer 1** — gated linear attribution: per region, how much of the misfit is
   a position error, a width error, an intensity error, a mixing error, an
   asymmetry error, with esds and each term's *share* of the explained misfit.
-- **Layer 2** — typed suggested actions from a closed enum, each with a
-  confidence, a rationale, `alternatives`, and `vetoed_by`.
+- **Layer 2** — typed suggested actions from a closed enum, by the
+  share of χ² behind each, with a rationale, `alternatives`, and `vetoed_by`.
 
 The action vocabulary is closed (`ActionKind`). Each action's `rationale` gives its
 evidence, `parameter_paths` what it frees, and `execution` how it is carried out:
@@ -24,15 +24,16 @@ evidence, `parameter_paths` what it frees, and `execution` how it is carried out
   `refine_capillary_offset_along_beam`, `refine_capillary_offset_across_beam`,
   `refine_cell`, `refine_scale`, `refine_biso`, `refine_profile_widths`,
   `refine_sample_size_broadening`, `refine_sample_strain_broadening`,
-  `refine_axial_asymmetry`, `refine_preferred_orientation`.
+  `refine_axial_asymmetry`.
 - **advice**, an edit that is yours, with `parameter_paths` empty by design:
-  `add_impurity_phase`, `decrease_background_flexibility`, `collect_better_data`.
-- only ever in another action's `alternatives`: `reindex_or_recheck_cell` (a search
-  over cells, §7d) and `increase_background_flexibility` (an edit).
+  `increase_background_flexibility`, only ever in another action's `alternatives`.
 
-`refine_preferred_orientation` names its path even when the phase declares no such
-block: first declare the block on the
-axis the rationale names, or the stage frees nothing. A phase
+`report.texture` ranks the axes of a preferred orientation, and no action follows from
+it. Declare `Phase.preferred_orientation` on the axis you choose. In a cubic
+phase `r` stays at the default 1 (⟨cos²α⟩ is 1/3 for every axis) and
+`FLAT_DIRECTION` names it. Fit from a start on each side of 1, the first from the
+candidate's `march_coefficient` unless `None`. Where the two fits are about as good,
+`r`'s side is not fixed by the data. A phase
 with no single fibre axis takes `Phase.texture` instead, at order 4 (6 on good data).
 Judge that by `result.texture` and the composition.
 
@@ -42,7 +43,8 @@ never to reach one.
 **A polar group's origin along its axis is not measured.** In P 6₃ m c, P 4 m m,
 Pna2₁ and the other polar groups the whole structure can slide along the polar
 axis without changing any intensity, so every z a plan frees along it is quoted
-with a small esd for a number the data does not fix (`FLAT_DIRECTION`, ρ = −1).
+with a small esd for a number the data does not fix (`FLAT_DIRECTION`, ρ = −1),
+or, with three or more sites, with none (`COVARIANCE_DIRECTION_DISCARDED`).
 Set `phase.floating_origin = "hold"`, or call `ref.hold_floating_origin()` for
 every phase, before the fit. The parameter table then holds, per such axis,
 one atom DOF a shift along it moves, and the fit reports `ORIGIN_FIXED_ON_POLAR_AXIS`

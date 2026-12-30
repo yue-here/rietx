@@ -79,6 +79,16 @@ class CoordinateTable(Base):
     ``units`` names a column's unit, which a coefficient's reported unit is
     built from; a term over a column it leaves out reports no unit at all,
     rather than one claiming the column dimensionless.
+
+    Attributes
+    ----------
+    columns
+        Each coordinate's name, such as ``T``, and its value in every pattern, in
+        the order the patterns are passed. ``None`` marks a pattern where it was not
+        measured, and an equation that needs it there is refused.
+    units
+        Each coordinate's unit. Where one is missing, a coefficient that depends on
+        it is reported with no unit.
     """
 
     columns: dict[str, list[float | None]]
@@ -138,38 +148,62 @@ class ParametricEquation(Base):
     **intermediate** alone.  It drives nothing itself and is evaluated wherever
     a later equation names it, so it takes no ``patterns``.
 
-    * ``target`` — one model parameter's dot-path, with no ``pattern.`` scope (the
-      subset says which patterns): ``phases.0.cell.a``,
-      ``instrument.background.c2``.  ``None`` only on an expression equation,
-      which is then an intermediate.  On a linear basis it may be a glob
-      (WP-1965), ``phases.0.cell.*``: it is expanded when the declaration is
-      resolved into one declaration per matched path that an equation can
-      drive, each with its own coefficients and named ``{name}_{tail}``
-      (:func:`~rietx.params.parametric.glob_member_name`); a path it matches
-      that no equation can drive (tied, locked, held) is skipped; one the caller
-      could not foresee, the floating origin's hold, is reported
-      (``PARAMETRIC_GLOB_SKIPPED``), a symmetry tie or lock is silent.
-    * ``basis`` — ``constant``; ``polynomial``, with ``terms``: each a list of
-      coordinate names, a repeat being a power and ``[]`` the intercept
-      (``[[], ["T"]]`` is a + b·T, ``[[], ["x"], ["y"], ["x", "y"]]`` a bilinear
-      surface); or ``design``, with ``design``: one row per pattern of the
-      subset, in subset order.
-    * ``patterns`` — the subset, by index into the patterns as passed; ``None``
-      is every pattern.
-    * ``where`` — the subset as a condition on the coordinate columns
-      (WP-1965), in the expression grammar's condition syntax: ``"T < 800"``,
-      ``"x >= 0.1 and x <= 0.3"``.  It is **stored and re-evaluated at every
-      resolution**, so a pattern that joins inside it joins the equation and
-      one dropped from the campaign shifts no other pattern's membership,
-      while the reference and scale stay frozen at the first resolution.
-      Exclusive with ``patterns``; refused on a ``design`` basis, whose rows
-      follow the subset's order, and on an intermediate.
-    * ``reference``/``scale`` — per coordinate a polynomial uses: terms are
-      evaluated on (z − reference)/scale.  Left out, they are the subset's
-      mid-range and half-range, computed once at resolution and stored.
-    * ``expression`` — for ``basis="expression"`` alone, and required there:
-      the text, parsed at construction, so a malformed one is refused here
-      (:class:`~rietx.params.expression.ExpressionError`).
+    Attributes
+    ----------
+    name
+        A name of your own for the equation. Its coefficients take it, as
+        ``vars.<name>_0``. An expression's variables keep their own names.
+    target
+        The dot-path of the parameter the equation drives, such as
+        ``phases.0.cell.a``. A glob gives each matched path its own coefficients,
+        except on an expression, which refuses one. ``None`` makes an expression a
+        step that a later expression names.
+    basis
+        The kind of equation. ``constant`` is one value for every pattern, and
+        ``polynomial`` is a sum of the ``terms``. ``design`` takes your own matrix,
+        and ``expression`` takes a formula as text.
+    terms
+        A polynomial's terms, each a list of coordinate names multiplied together.
+        ``[[], ["T"], ["T", "T"]]`` is a + b·T + c·T². ``None`` for every other
+        basis.
+    design
+        A design basis's matrix: one row per pattern, one column per coefficient.
+        ``None`` for every other basis.
+    patterns
+        Which patterns the equation covers, by position from 0. ``None`` means every
+        pattern, or those ``where`` picks.
+    where
+        A condition on the coordinates that picks the patterns, such as ``"T <
+        800"``. ``None`` where ``patterns`` decides. Give one or the other.
+    reference
+        The coordinate values a polynomial is centred on, so its intercept is the
+        value there. ``None`` lets the fit use the middle of the range. No other
+        basis takes one.
+    scale
+        What each coordinate is divided by inside the fit. The reported coefficients
+        do not depend on it. ``None`` lets the fit use half the range. No other
+        basis takes one.
+    expression
+        The formula of an expression basis, such as ``"a0 + k*T"``. Its names are
+        coordinates, refined variables and earlier expressions. ``None`` for every
+        other basis.
+
+    Notes
+    -----
+    A glob ``target`` (WP-1965) is expanded when the declaration is resolved into
+    one declaration per matched path that an equation can drive, named
+    ``{name}_{tail}`` (:func:`~rietx.params.parametric.glob_member_name`).  A path
+    it matches that no equation can drive (tied, locked, held) is skipped; one the
+    caller could not foresee, the floating origin's hold, is reported
+    (``PARAMETRIC_GLOB_SKIPPED``), a symmetry tie or lock is silent.
+
+    ``where`` is **stored and re-evaluated at every resolution**, so a pattern that
+    joins inside it joins the equation and one dropped from the campaign shifts no
+    other pattern's membership, while the reference and scale stay frozen at the
+    first resolution.  It is refused on a ``design`` basis, whose rows follow the
+    subset's order, and on an intermediate.  ``expression`` is parsed at
+    construction, so a malformed one is refused here
+    (:class:`~rietx.params.expression.ExpressionError`).
     """
 
     name: str
@@ -247,9 +281,15 @@ class ParametricEquation(Base):
                 raise ValueError(
                     "an expression basis needs expression='…', e.g. "
                     "'zero_a + grad/(exp(theta/T) - 1)'")
-            from ..params.expression import Expression
+            from ..params.expression import Expression, reading
 
-            Expression(self.expression)
+            with reading(lambda path, name: (
+                    "an equation reads variables, coordinates and equations "
+                    f"declared before it, never a parameter; give {path} its own "
+                    "equation in the same variables")
+                    if path != f"vars.{name}" else
+                    f"write {name}, the variable's own name"):
+                Expression(self.expression)
         return self
 
     def _forbid(self, basis: str, *fields: str) -> None:
@@ -276,9 +316,11 @@ class ParametricEquation(Base):
                 "a design basis takes no where: its rows follow the subset's order, "
                 "one per pattern, and a condition's subset moves as patterns join "
                 "or leave. Give patterns=[…], or a polynomial over the coordinates")
-        from ..params.expression import Condition
+        from ..params.expression import Condition, reading
 
-        Condition(self.where)
+        with reading(lambda path, name: "a condition reads the coordinate "
+                     "table's columns only, by column name"):
+            Condition(self.where)
 
     def _check_terms(self) -> None:
         if not self.terms:
@@ -383,6 +425,31 @@ class ParametricCoefficient(Base):
 
     ``equation`` was ``tie`` in 1.9.0 (schema 0.55), whose results still open:
     the old key is read as ``equation`` and only ``equation`` is written.
+
+    Attributes
+    ----------
+    equation
+        The name of the equation it belongs to.
+    target
+        The dot-path of the parameter the equation drives.
+    term
+        The term it multiplies: ``1`` for the intercept, and ``T`` for the slope in
+        T. On an expression, it is the variable's name.
+    path
+        The dot-path the coefficient was refined under.
+    value
+        Its value, per unit of the coordinates as you gave them. A polynomial's
+        holds at ``reference``.
+    esd
+        Its esd. ``None`` where it was not refined, or where no pattern measures it.
+    vary
+        ``True`` where the coefficient was refined.
+    unit
+        Its unit. ``None`` where the unit of the target or of a coordinate is not
+        recorded, and on a design basis.
+    reference
+        The coordinate values at which a polynomial's coefficients hold. ``None``
+        for every other basis.
     """
 
     equation: str = Field(validation_alias=AliasChoices("equation", "tie"))
@@ -408,18 +475,28 @@ class ParametricFormReading(Base):
     from the answer with every other free column refitted says how much χ²
     that would remove (``params.parametric.form_tests``).
 
-    * ``dof`` — the directions the alternative adds past the covariance's
-      cut, the patterns tested less the free coefficients when nothing is
-      degenerate; 0 when there was nothing to test.
-    * ``statistic`` — that χ² over χ²_red, the answer's reduced χ², which
-      is ~χ² with ``dof`` degrees of freedom while the form holds.
-    * ``cut`` — the χ² point at ``params.parametric.FORM_TEST_LEVEL``.
-    * ``rejected`` — ``statistic > cut``.
-    * ``p_value`` — χ²'s upper tail at ``statistic``, so a near miss reads as
-      one on either side of the cut.
+    Attributes
+    ----------
+    dof
+        How many more free parameters the patterns would have without the equation.
+        0 means there was nothing to test, and the other fields are then ``None``.
+    statistic
+        The fall in χ² expected without the equation, divided by the fit's reduced
+        χ². ``None`` where the reduced χ² is no positive number, and so are the
+        three below.
+    cut
+        The value of ``statistic`` above which the equation is rejected.
+    rejected
+        ``True`` where the data do not follow the equation.
+    p_value
+        How often chance alone would give a ``statistic`` this large, from 0 to 1.
 
-    The last four are ``None`` unless ``dof`` is positive and the answer's
-    χ²_red is a positive finite number.
+    Notes
+    -----
+    ``dof`` counts the directions the alternative adds past the covariance's cut:
+    the patterns tested less the free coefficients when nothing is degenerate.
+    ``statistic`` is ~χ² with ``dof`` degrees of freedom while the form holds, and
+    ``cut`` is the χ² point at ``params.parametric.FORM_TEST_LEVEL``.
     """
 
     dof: int
@@ -434,38 +511,53 @@ class ParametricFormTest(Base):
 
     A score test at the answer, read up to twice (:class:`ParametricFormReading`).
 
-    * ``n_patterns`` — the subset patterns whose own target entered the
-      alternative.  A pattern that cannot see the target is left out, as an
-      untied fit would hold it there (WP-1301), and so is one where Φ is zero.
-    * ``n_subset`` — the patterns the declaration's subset names.  Where
-      ``n_patterns`` is the smaller, the equation sets the target in the rest and
-      the test cannot check it there; ``PARAMETRIC_TARGET_UNSEEN`` names the
-      patterns that cannot see it.
-    * ``tied`` — the reading with every other equation still tied.  ``None`` when
-      the test did not run: a coefficient was not free at the answer.  An
-      ``expression`` equation is read through its exact gradient in place of
-      Φ, and untested only when none of its variables was free (WP-1964).
-    * ``others_freed`` — the reading with every other tested equation's target
-      freed too, so its verdict does not assume the other equations' forms: the
-      gain with every equation's targets freed less the gain with only the others'
-      freed, directions by the same difference.  ``None`` unless two or more
-      equations were tested, since with one the two readings are one test.
-    * ``rejected`` — the verdict: ``others_freed``'s where there is one,
-      else ``tied``'s.  Freed assumes nothing of the other equations' forms, and
-      tied an equation can pass behind another equation's misfit.  Two equations whose
-      targets move the pattern alike can absorb each other freed, which the
-      joint reading of every equation at once sees
-      (:attr:`RefinementResult.parametric_form_joint
-      <rietx.schemas.results.RefinementResult.parametric_form_joint>`).
-      When true, the coefficients' esds assume a form the data refuses.
-      ``None`` when the verdict's reading has no statistic.
-    * ``provisional_on`` — the other tested declarations whose verdict is a
-      rejection.  Every reading is one linear step from the answer, and a
-      rejected declaration's misfit has moved that answer, so this verdict
-      can differ from a refit's.  On ZrP₂O₇ a right line was rejected beside
-      an equation at 3122 for 34 directions, and on WO₃ a bent angle passed beside
-      rejected edges (``docs/wp/1325-parametric-series.md`` § Measured: the
-      form test out of sample).  Empty when no other declaration is rejected.
+    Attributes
+    ----------
+    equation
+        The name of the equation tested.
+    target
+        The dot-path of the parameter it drives.
+    n_patterns
+        How many patterns could be tested. 0 where the test did not run.
+    n_subset
+        How many patterns the equation covers. Where it is larger than
+        ``n_patterns``, the rest cannot check the equation.
+    rejected
+        ``True`` where the data do not follow the equation. Its coefficients' esds
+        then mean little. ``None`` where there was nothing to test.
+    tied
+        The test with every other equation kept. ``None`` where a coefficient was
+        not refined, or where an expression had no variable refined.
+    others_freed
+        The test with every other equation's target freed, so it does not rely on
+        them. It decides ``rejected`` where there is one. ``None`` where this
+        equation was the only one tested, or was not tested.
+    provisional_on
+        Other equations the data rejected. Their misfit may have changed this
+        answer, so correct them first and refit. Empty where there are none, and
+        where this equation was not tested.
+
+    Notes
+    -----
+    A pattern that cannot see the target is left out of ``n_patterns``, as an untied
+    fit would hold it there (WP-1301), and so is one where Φ is zero.
+    ``PARAMETRIC_TARGET_UNSEEN`` names the patterns that cannot see it.  An
+    ``expression`` equation is read through its exact gradient in place of Φ
+    (WP-1964).
+
+    ``others_freed`` is the gain with every equation's targets freed less the gain
+    with only the others' freed, directions by the same difference.  It is the
+    verdict because ``tied`` lets an equation pass behind another equation's
+    misfit.  Two equations whose targets move the pattern alike can absorb each
+    other freed, which the joint reading of every equation at once sees
+    (:attr:`RefinementResult.parametric_form_joint
+    <rietx.schemas.results.RefinementResult.parametric_form_joint>`).
+
+    Every reading is one linear step from the answer, and a rejected declaration's
+    misfit has moved that answer, so a verdict beside ``provisional_on`` can differ
+    from a refit's.  On ZrP₂O₇ a right line was rejected beside an equation at 3122
+    for 34 directions, and on WO₃ a bent angle passed beside rejected edges
+    (``docs/wp/1325-parametric-series.md`` § Measured: the form test out of sample).
     """
 
     equation: str
@@ -485,30 +577,43 @@ class ParametricValue(Base):
     <rietx.schemas.results.RefinementResult.parametric_value>` builds it from
     the stored coefficients and their covariance (:class:`RefinedParametricEquation`).
 
-    * ``coordinates`` — where it was evaluated; empty for a ``constant`` equation
-      and for a ``design`` row, which is ``row``.
-    * ``value``, ``esd``, ``unit`` — the target there, in its own unit.
-      ``esd`` is ``None`` when the equation has no covariance
-      (:attr:`RefinedParametricEquation.covariance`), even at a point whose term for the
-      coefficient lacking an esd is zero.
-    * ``outside`` — the coordinates whose value lies outside the range the
-      subset's patterns span, so the value there extrapolates the equation.  Empty
-      inside every range.  Over two or more coordinates a point can be inside
-      each range and still far from every pattern, which this does not see.
-      ``None`` for a ``design`` row, whose coordinates the fit never saw.
-    * ``form_rejected`` — the declaration's form test verdict
-      (:class:`ParametricFormTest`), because the esd assumes the form.
-      ``None`` where the form was not tested.
-    * ``provisional_on`` — the other declarations the form test rejected
-      (:attr:`ParametricFormTest.provisional_on`).  Their misfit moved the
-      answer this verdict steps from, so a verdict beside them is provisional.
-      Empty where none was rejected or the form was not tested.
-    * ``joint_rejected`` — the verdict of the joint reading of every tested
-      declaration at once (:attr:`RefinementResult.parametric_form_joint
-      <rietx.schemas.results.RefinementResult.parametric_form_joint>`).  It can
-      reject while each declaration's own verdict passes, and then this esd's
-      assumption is refused too.  ``None`` where this declaration was not part
-      of a joint reading.
+    Attributes
+    ----------
+    equation
+        The name of the equation evaluated.
+    target
+        The dot-path of the parameter it drives. Empty where it drives none.
+    coordinates
+        Where it was evaluated. Empty for a constant, and for a design basis.
+    row
+        The design row it was evaluated at. ``None`` for every other basis.
+    value
+        The parameter's value there, in its own unit.
+    esd
+        Its esd, which assumes the equation is right. ``None`` where the fit has no
+        covariance for the coefficients.
+    unit
+        The parameter's unit. ``None`` where none is recorded.
+    outside
+        The coordinates that lie outside the range the patterns cover, so the value
+        is an extrapolation. ``None`` for a design basis, where that is not known.
+    form_rejected
+        ``True`` where the fit's test found that the data do not follow the
+        equation. Do not quote the esd then. ``None`` where the equation was not
+        tested.
+    provisional_on
+        Other equations the data rejected, whose misfit may have changed this one.
+        Empty where there are none, and where the equation was not tested.
+    joint_rejected
+        ``True`` where the test of every equation at once failed, which can happen
+        while each passes alone. ``None`` where there was no such test.
+
+    Notes
+    -----
+    ``esd`` is ``None`` without a covariance even at a point whose term for the
+    coefficient lacking an esd is zero.  Over two or more coordinates a point can be
+    inside each range and still far from every pattern, which ``outside`` does not
+    see.
     """
 
     equation: str
@@ -553,27 +658,38 @@ class RefinedParametricEquation(Base):
 
     WP-1325.
 
-    * ``equation`` — the declaration with its reference and scale filled in, the
-      form to pass back for a refit or a grown campaign.
-    * ``unit`` — the target's unit, ``None`` where none is recorded.
-    * ``span`` — per coordinate a polynomial uses, the lowest and highest
-      value across the subset; empty for the other bases.
-    * ``covariance`` — the coefficients' covariance in the caller's units at
-      the reference, one row and column per coefficient in
-      ``equation.coefficient_paths()`` order.  It is each pair's correlation from
-      the joint solve times their esds, so its diagonal is each
-      :class:`ParametricCoefficient` ``esd`` squared, bit for bit.  ``None``
-      when a coefficient has no esd, or the solve kept no correlation for a
-      equation of several coefficients.
-    * ``patterns`` — the indices of the patterns the equation applies to, in
-      the order passed, as its ``patterns=`` or ``where=`` resolved (WP-2327).
-      A condition is re-evaluated at every resolution and the coordinate table
-      is not stored, so this is the one record of which patterns it took;
-      passed back as ``patterns=``, with ``where=None``, it freezes the
-      subset.  ``model_copy`` does not validate, and a ``where`` left beside
-      it still decides membership.  ``None`` for an
-      intermediate, which has no subset of its own, and in a result written
-      before the field.
+    Attributes
+    ----------
+    equation
+        The equation with its ``reference`` and ``scale`` filled in. Pass this one
+        back to refit.
+    unit
+        The target's unit. ``None`` where none is recorded, or where the equation
+        drives no parameter.
+    span
+        The lowest and highest value of each coordinate the equation uses, over its
+        patterns. Empty for a constant and a design basis, and for an expression
+        with a variable refined per pattern.
+    covariance
+        The covariance of the coefficients, in the order
+        ``RefinementResult.parametric`` lists them. ``None`` where a coefficient has
+        no esd, or where the fit kept no correlations. On an expression a fixed
+        variable counts as exact, and one refined per pattern leaves no covariance.
+    patterns
+        Which patterns the equation covered, by position from 0. ``None`` where it
+        drives no parameter, and in a result from before the field.
+
+    Notes
+    -----
+    ``covariance`` is in the caller's units at the reference: each pair's correlation
+    from the joint solve times their esds, so its diagonal is each refined
+    :class:`ParametricCoefficient` ``esd`` squared, bit for bit.
+
+    A ``where`` condition is re-evaluated at every resolution and the coordinate
+    table is not stored, so ``patterns`` is the one record of which patterns it took
+    (WP-2327); passed back as ``patterns=``, with ``where=None``, it freezes the
+    subset.  ``model_copy`` does not validate, and a ``where`` left beside it still
+    decides membership.
     """
 
     equation: ParametricEquation
@@ -689,11 +805,17 @@ class RefinedParametricEquation(Base):
             raise ValueError(f"equation {equation.name!r} takes {len(self.covariance)} "
                              f"variables' rows, in result.parametric's order; got "
                              f"{len(coefficients)}")
-        defs: dict[str, Expression] = {}
-        for d in definitions:
-            if d.equation.basis == "expression":
-                defs[d.equation.name] = Expression(d.equation.expression).inline(defs)
-        tree = Expression(equation.expression).inline(defs)
+        defs = {d.equation.name: Expression(d.equation.expression)
+                for d in definitions if d.equation.basis == "expression"}
+        tree = Expression(equation.expression)
+        # one level a pass, so the order of ``definitions`` does not matter: a
+        # result lists its intermediates first, and one may name an equation
+        # with a target.  A chain is at most ``len(defs)`` deep, and a cycle
+        # is left as a name with no value
+        for _ in defs:
+            if defs.keys().isdisjoint(tree.names):
+                break
+            tree = tree.inline(defs)
         for c, v in coordinates.items():
             _finite(v, f"coordinate {c!r}")
         bindings = {c.term: c.value for c in coefficients}

@@ -19,21 +19,34 @@ from __future__ import annotations
 
 from rietx.refine import _dedup_high_correlations
 from rietx.schemas.common import Diagnostic
-from rietx.schemas.results import HIGH_CORRELATION_MAX, _cap_high_correlation
+from rietx.schemas.results import HIGH_CORRELATION_MAX, _cap_pairs, diagnostic_view
 
 
 def _corr(a: str, b: str, rho: float) -> Diagnostic:
-    return Diagnostic(level="warning", code="HIGH_CORRELATION",
+    return Diagnostic(level="info", code="HIGH_CORRELATION",
                       message=f"{a} ~ {b} (ρ={rho:+.3f})",
-                      where=[a, b], value=rho,
-                      suggestion="consider fixing one of the correlated parameters")
+                      where=[a, b], value=rho)
+
+
+def _group(*paths: str, rho: float = 0.99) -> Diagnostic:
+    return Diagnostic(level="info", code="HIGH_CORRELATION",
+                      message=f"{', '.join(paths)}.", where=list(paths), value=rho)
+
+
+def _staged(*stages: list[Diagnostic]) -> list[Diagnostic]:
+    """The rows of stages ``s1``, ``s2``, … as ``_run_plan`` collects them."""
+    hits: dict = {}
+    for k, rows in enumerate(stages, start=1):
+        for d in rows:
+            hits.setdefault(frozenset(d.where), []).append((k, f"s{k}", d))
+    return _dedup_high_correlations(hits)
 
 
 def test_a_persistent_pair_across_five_stages_yields_one_diagnostic():
     """The acceptance line, literally: five stages, one pair, one finding."""
     a, b = "phases.0.cell.a", "instrument.zero_shift"
     hits = {frozenset((a, b)): [
-        (f"stage{i}", _corr(a, b, rho))
+        (i, f"stage{i}", _corr(a, b, rho))
         for i, rho in enumerate([0.981, 0.983, 0.986, 0.990, 0.991], start=1)
     ]}
     out = _dedup_high_correlations(hits)
@@ -44,7 +57,7 @@ def test_a_persistent_pair_across_five_stages_yields_one_diagnostic():
 
 def test_a_pair_seen_once_keeps_the_original_message_untouched():
     a, b = "phases.0.cell.a", "phases.0.scale"
-    hits = {frozenset((a, b)): [("cell", _corr(a, b, 0.99))]}
+    hits = {frozenset((a, b)): [(1, "cell", _corr(a, b, 0.99))]}
     out = _dedup_high_correlations(hits)
     assert out[0].message == "phases.0.cell.a ~ phases.0.scale (ρ=+0.990)"
 
@@ -57,7 +70,7 @@ def test_where_stays_in_the_order_the_message_names_them():
     """
     a, b = "instrument.zero_shift", "instrument.geometry.sample_displacement"
     hits = {frozenset((a, b)): [
-        ("stage1", _corr(a, b, 0.996)), ("stage2", _corr(a, b, 0.999))]}
+        (1, "stage1", _corr(a, b, 0.996)), (2, "stage2", _corr(a, b, 0.999))]}
     out = _dedup_high_correlations(hits)
     assert out[0].where == [a, b]
     assert out[0].message.startswith(f"{a} ~ {b}")
@@ -65,29 +78,62 @@ def test_where_stays_in_the_order_the_message_names_them():
 
 def test_distinct_pairs_stay_distinct_and_sort_worst_first():
     hits = {
-        frozenset(("a", "b")): [("s1", _corr("a", "b", 0.90))],
-        frozenset(("c", "d")): [("s1", _corr("c", "d", -0.99))],
+        frozenset(("a", "b")): [(1, "s1", _corr("a", "b", 0.90))],
+        frozenset(("c", "d")): [(1, "s1", _corr("c", "d", -0.99))],
     }
     out = _dedup_high_correlations(hits)
     assert [d.value for d in out] == [-0.99, 0.90]
 
 
+# --- a set that changes between stages (WP-1460) --------------------------
+
+
+def test_a_set_that_grew_is_one_finding():
+    small, large = _corr("a", "b", 0.999), _group("a", "b", "c", rho=0.99)
+    (row,) = _staged([small], [small], [large], [large])
+    assert row.where == ["a", "b", "c"]
+    # the row's own strongest ρ, never the folded pair's
+    assert row.value == 0.99
+    assert row.message == "a, b, c. Flagged in stages: s3, s4."
+
+
+def test_a_set_that_shrank_keeps_both_rows():
+    """The smaller set is what the last stages hold, and the larger row must
+    not claim those stages."""
+    small, large = _corr("a", "b", 0.98), _group("a", "b", "c")
+    rows = _staged([small], [large], [small])
+    assert [r.where for r in rows] == [["a", "b", "c"], ["a", "b"]]
+    assert "s3" not in rows[0].message
+    assert rows[1].message.endswith("Flagged in stages: s1, s3.")
+
+
+def test_a_chain_of_growth_folds_into_the_last_and_two_sets_can_merge():
+    ab, cd = _corr("a", "b", 0.99), _corr("c", "d", 0.99)
+    (row,) = _staged([ab, cd], [_group("a", "b", "e"), cd],
+                     [_group("a", "b", "c", "d", "e")])
+    assert row.where == ["a", "b", "c", "d", "e"]
+    assert row.message == "a, b, c, d, e."
+
+
+def test_sets_that_only_overlap_stay_apart():
+    rows = _staged([_corr("a", "b", 0.99)], [_corr("b", "c", 0.985)])
+    assert [r.where for r in rows] == [["a", "b"], ["b", "c"]]
+
+
 def test_cap_passes_a_short_list_through_unchanged():
-    diags = [_corr(f"a{i}", f"b{i}", 0.9) for i in range(HIGH_CORRELATION_MAX)]
-    assert _cap_high_correlation(diags) == diags
+    rows = diagnostic_view([_corr(f"a{i}", f"b{i}", 0.9)
+                            for i in range(HIGH_CORRELATION_MAX)])
+    assert _cap_pairs(rows) == rows
 
 
 def test_cap_keeps_the_worst_ten_and_names_the_rest():
     diags = [_corr(f"a{i}", f"b{i}", 0.90 + i * 0.001) for i in range(15)]
-    out = _cap_high_correlation(diags)
+    *rows, line = _cap_pairs(diagnostic_view(diags))
 
-    kept = [d for d in out if d.code == "HIGH_CORRELATION"]
-    omitted = [d for d in out if d.code == "HIGH_CORRELATION_OMITTED"]
+    kept = [r.diagnostic for r in rows]
     assert len(kept) == HIGH_CORRELATION_MAX
-    assert len(omitted) == 1
-    assert omitted[0].level == "info"
-    assert omitted[0].value == 5.0
-    assert "result.diagnostics" in omitted[0].suggestion
+    assert line == ("5 more HIGH_CORRELATION rows, none stronger; "
+                    "result.diagnostics holds every row")
     # worst first, and nothing below the cap survived
     assert [round(d.value, 3) for d in kept] == sorted(
         (round(d.value, 3) for d in kept), reverse=True)
@@ -98,11 +144,12 @@ def test_cap_keeps_the_worst_ten_and_names_the_rest():
 def test_cap_leaves_every_other_code_untouched():
     other = Diagnostic(level="warning", code="BOUND_HIT", message="x refined to its bound",
                        where=["x"], value=None, suggestion="widen the bound")
-    diags = [other, *[_corr(f"a{i}", f"b{i}", 0.9) for i in range(12)]]
-    out = _cap_high_correlation(diags)
-    assert other in out
-    assert sum(1 for d in out if d.code == "HIGH_CORRELATION") == HIGH_CORRELATION_MAX
-    assert sum(1 for d in out if d.code == "HIGH_CORRELATION_OMITTED") == 1
+    after = other.model_copy(update={"level": "info", "where": ["y"]})
+    diags = [other, *[_corr(f"a{i}", f"b{i}", 0.9) for i in range(12)], after]
+    out = _cap_pairs(diagnostic_view(diags))
+    assert out[0].diagnostic is other and out[-1].diagnostic is after
+    assert out[-2].startswith("2 more HIGH_CORRELATION rows")
+    assert len(out) == HIGH_CORRELATION_MAX + 3
 
 
 def test_the_cap_is_never_applied_to_a_stored_diagnostics_list():
@@ -111,7 +158,7 @@ def test_the_cap_is_never_applied_to_a_stored_diagnostics_list():
     countable by ``sequential._code_counts`` as "N of M" — which
     reads straight off ``RefinementResult.diagnostics``/``SeriesEntry.diagnostics``,
     never a rendered view. Only ``_diagnostic_lines`` (schemas/results.py,
-    what ``str(result)`` calls) applies :func:`_cap_high_correlation`.
+    what ``str(result)`` calls) applies :func:`_cap_pairs`.
     """
     from rietx.schemas.common import Provenance
     from rietx.schemas.results import RefinementResult, Statistics, _diagnostic_lines
@@ -127,17 +174,17 @@ def test_the_cap_is_never_applied_to_a_stored_diagnostics_list():
     assert sum(1 for d in result.diagnostics if d.code == "HIGH_CORRELATION") == 15
 
     # only the rendered view is bounded; the header counts the stored list
-    # (WP-2037: no deliverable, so each warning prints as one line)
+    # (WP-2037: no deliverable, so each row prints as one line)
     text = str(result)
     assert text.count("    HIGH_CORRELATION at ") == HIGH_CORRELATION_MAX
-    assert "HIGH_CORRELATION_OMITTED" in text
+    assert "    5 more HIGH_CORRELATION rows, none stronger" in text
     assert "diagnostics: 15 rows, 0 errors;" in text
 
-    # under a deliverable each prints in full, and the count is still the stored one
+    # an info row prints as one line under a deliverable too, counted as stored
     lines = _diagnostic_lines(result.diagnostics, "structure")
-    assert lines[0] == "  diagnostics under structure: 15 warnings, 0 errors, 0 info"
-    assert sum(1 for ln in lines if "[HIGH_CORRELATION]:" in ln) == HIGH_CORRELATION_MAX
-    assert "    info[HIGH_CORRELATION_OMITTED]: 5 more correlated pair(s)" in "\n".join(lines)
+    assert lines[0] == "  diagnostics under structure: 0 warnings, 0 errors, 15 info"
+    assert sum(1 for ln in lines if "info: HIGH_CORRELATION at " in ln) == HIGH_CORRELATION_MAX
+    assert "    5 more HIGH_CORRELATION rows, none stronger" in "\n".join(lines)
 
 
 # --- the routing (WP-1310) -----------------------------------------------

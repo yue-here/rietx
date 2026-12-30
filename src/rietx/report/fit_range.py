@@ -21,6 +21,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from ..crystallography.symmetry import _order_with_ties
 from ..schemas.pattern import PatternData
 from ..schemas.results import FitRange, OutsideSpan, ReflectionOutside
 
@@ -29,6 +30,10 @@ from ..schemas.results import FitRange, OutsideSpan, ReflectionOutside
 #: read over (WP-2075, issue #1219).  A reporting window, gating nothing:
 #: chosen on the issue's two synthetic families and read on SRM 1976a and
 #: 11-BM LaB6 660a; untested beyond them.  Tier 3, awaiting the maintainer.
+#: :func:`~rietx.strategy.left_out.sigma_left_out` also uses it, for the fitted
+#: channels beside a cut that scale σ inside it (#2542): with 4° windows hidden
+#: on five public patterns (two BT-1, two HB-2A, one 11-BM), the median of the
+#: file's σ² over that rule's was 0.98-1.01.  Untested beyond them.
 CUT_WINDOW_DEG = 1.0
 
 #: How near a cut, in units of a reflection's own FWHM, a reflection centred
@@ -278,7 +283,8 @@ def describe_outside(record: FitRange, data: PatternData,
                     phase=r.phase, hkl=r.hkl, line=r.line,
                     two_theta=r.two_theta, fwhm=r.fwhm,
                     fraction_outside=float(frac)))
-            facts["reflections"] = sorted(rows, key=lambda r: r.two_theta)
+            facts["reflections"] = [rows[i] for i in _order_with_ties(
+                np.array([r.two_theta for r in rows]))]
             if searched is not None:
                 lo, hi = max(span.lo, searched[0]), min(span.hi, searched[1])
                 facts["reflections_searched"] = ((float(lo), float(hi)) if lo <= hi

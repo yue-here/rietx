@@ -1,6 +1,6 @@
 # WP-1418 — the magnetic structure is determined, not only stated
 
-Milestone: magnetic · Status: 🔄 2026-12-24 — M-6 and M-7 landed (PR #389), the #439 row (PR #449), M-7's frame fix (PR #536), #455's Gram path (PR #535) and basis fix (PR #532), #563's sign text (PR #564), M-9's verb `solve_magnetic` with its Part 1 section and skill rows (PR #592), #565's certificates part 1 (PR #582), #679's displacive group (PR #680), #607's operator-list check (PR #785), #608's domain count (PR #786), #565's certificates part 2 (PR #772), #724's `tie_to_parent` opt-in (PR #746), #565's certificates part 3 (PR #809), #820's first test made machine-independent (PR #829), #565's certificates part 4 (PR #853) and its follow-ups (PR #1228), #820's option (a) (PR #953), #565's certificates part 5 (PR #936), #458's recipe as a guide (PR #1074), the LaMnO₃ acceptance on real data (PR #1086), the `magnetic_structural` preset with `PLAN_FREES_NO_MOMENT` (PR #1204, `502316ac`, #1082), #1197's right-handed magnetic cell (PR #1296), M-8's K1a (PR #1549), its review follow-ups (PR #1703), its in-stratum budget cut (PR #1732), #835's analytic chance level `kgrid_bound` (PR #1734) with its in-stratum cut test (PR #1918) #1424's record of every distinct minimum (PR #1726), #2510 and #1851 (PR #2543), and M-8's K1b `search_kvector` (PR #1912, merged through #2598); M-8's K2 and K3, M-9's `help.py` entries, Part 2 and the M-9 PNGs remain
+Milestone: magnetic · Status: 🔄 2026-12-24 — M-6 and M-7 landed (PR #389), the #439 row (PR #449), M-7's frame fix (PR #536), #455's Gram path (PR #535) and basis fix (PR #532), #563's sign text (PR #564), M-9's verb `solve_magnetic` with its Part 1 section and skill rows (PR #592), #565's certificates part 1 (PR #582), #679's displacive group (PR #680), #607's operator-list check (PR #785), #608's domain count (PR #786), #565's certificates part 2 (PR #772), #724's `tie_to_parent` opt-in (PR #746), #565's certificates part 3 (PR #809), #820's first test made machine-independent (PR #829), #565's certificates part 4 (PR #853) and its follow-ups (PR #1228), #820's option (a) (PR #953), #565's certificates part 5 (PR #936), #458's recipe as a guide (PR #1074), the LaMnO₃ acceptance on real data (PR #1086), the `magnetic_structural` preset with `PLAN_FREES_NO_MOMENT` (PR #1204, `502316ac`, #1082), #1197's right-handed magnetic cell (PR #1296), M-8's K1a (PR #1549), its review follow-ups (PR #1703), its in-stratum budget cut (PR #1732), #835's analytic chance level `kgrid_bound` (PR #1734) with its in-stratum cut test (PR #1918) #1424's record of every distinct minimum (PR #1726), #2510 and #1851 (PR #2543), #724's hold on the fallback route (PR #2327), M-8's K1b `search_kvector` (PR #1912, merged through #2598), #1692's moment per position (PR #1725; #1692 stays open for the two follow-ups Mike ruled there on 2026-12-23), and #2485 and #2467 (every phase kept, another pattern refused); M-8's K2 and K3, M-9's `help.py` entries, Part 2 and the M-9 PNGs remain
 Depends on: PR #290's `crystallography.magnetic` (landed 2026-09-10);
 1326 (the k candidates) for the k-search rung; 1327 (the moment, the hold)
 for the determination verb. The irrep and isotropy rungs depend on nothing
@@ -125,6 +125,19 @@ MAGNDATA magCIF entries serve the round-trip and span tests with no pattern.
 
 ### Inherited
 
+- **2026-12-24, from PR #2638's tests: on a joint fit, a mixed position's stationary-angle finding
+  contradicts its own report row. For Mike.** `MOMENT_ANGLE_STATIONARY` can say "The data do not
+  support the moment of phases.0.atoms.0.moment.dof0 (MOMENT_UNSUPPORTED), so its angles give no
+  direction" where no `MOMENT_UNSUPPORTED` fired and the row says the position's support was not
+  tested. `joint.py`'s call of `moment_angle_stationary_diagnostics` passes no `positions=`, so each
+  atom's modulus is judged alone on its own esd. Measured on `main` at `ed1a60830` (win32, `[dev]`):
+  the NiO `R -3 m:R` child with Ni and Co half and half, 1.0 and 2.0 μ_B along [1 1 1], two
+  simulated neutron patterns (1.886 and 1.6 Å), Ni's angles free and Co's fixed. Ni's modulus reads
+  0.56 ± 0.82 μ_B, and the position reads 1.505 μ_B against a truth of 1.5. The first form
+  `refine._build_result` writes has the same gap. A single fit then replaces it with one that knows
+  the positions, unless its interval refits are off or were cancelled (the cancelled case is read,
+  not run). No number moves. Not fixed here.
+
 - **2026-12-24, from the issue triage in PR #2595 (#2585, a bug): at k ≠ 0 `solve_magnetic` refines the cell
   and Biso the caller fixed.** Checked at `0b6208092` (Windows, `[dev]`) with the issue's script: after
   `set_vary(..., False)` on a = 3.901 Å, c = 10.2 Å and Biso 0.4 and 0.6, the solve at (½, ½, 0) returns
@@ -132,56 +145,14 @@ MAGNDATA magCIF entries serve the round-trip and span tests with no pattern.
   drops the setting when the child is built. *Yue's ruling of 2026-12-05 settles the direction*: a
   parameter a person fixed is never freed by the package. So the trials and the nuclear reference hold
   it, or the solve refuses. Which one, and what a child atom with several parent settings takes, is
-  Mike's. PR #2327 (open) ties and holds children the parent's group cannot state, whatever the caller
+  Mike's. PR #2327 ties and holds children the parent's group cannot state, whatever the caller
   set, so it does not close this. WP-2341 § Inherited has the same defect in the other rebuilding
   functions, and the combining rule.
-
-- **2026-12-23, from the issue triage (#2485, a bug): `solve_magnetic` drops every phase but the
-  magnetic one, so a real moment can come back as "nothing to solve".** Both the reference fit and
-  every trial are built as one-phase structures (`strategy/magnetic.py:2729`, `:2781` and `:2800`).
-  A nuclear fit with a second phase, a sample can or an impurity, then leaves that phase's peaks
-  as misfit. The moment's esd grows and ΔBIC collapses, and no diagnostic says a phase was left out.
-  *Reproduced at `a46df2922`* (Windows, `[dev]`) with the issue's script, a synthetic perovskite
-  with a 0.3 μ_B moment. Alone, the pattern solves. With aluminium in both the pattern and the
-  model, the fit handed in has GoF 3.00, the solve's own nuclear reference has GoF 10.49, the
-  verdict is "nothing to solve", and the true class reads 0.299(41) μ_B at ΔBIC −2.5. PR #2487,
-  merged since the report, uses this example and does not change it.
-  The reporter's 240 synthetic patterns, not re-run here, found no wrong class reported as solved.
-  With the fitted impurity kept in every trial and in the reference, all 192 patterns with a
-  moment solved on the true class.
-  **Direction:** keep the other fitted phases in the reference and in every trial. Mike's to
-  decide (magnetic path, #1075): whether their parameters are held at the nuclear fit's values or
-  refined with the scale. #2467 above touches the same reference fit, so one session does both.
 
 - **2026-12-23, from the issue triage: #2542 (a proposal) is in PR #2546 (Mike's, open).** Each
   rival class would carry two numbers against the leading one: how far the calculated patterns
   differ in the channels left out of the fit, and in the channels fitted. No threshold and no
   change of rank. It is the magnetic half of #2488, whose general half is WP-2075's.
-
-- **2026-12-22, from the issue triage (#2467, a bug): `solve_magnetic` never checks that `data` is
-  the pattern the nuclear fit saw.** M-9's verb. The solve takes its mask of magnetic channels from
-  `refinement.result_` and fits every class to `data`. *Reproduced at cd0d18090* (Windows, `[dev]`)
-  on the committed Cr₂WO₆ 4 K pattern, from the nuclear stages of `tests/test_acceptance_magnetic.py`:
-
-  | what changed after the nuclear fit | verdict |
-  |---|---|
-  | nothing | solved, class 4 (58.395) |
-  | 5° excluded at the top of the range | abstained, all 6 classes refused: "1749 channels and this fit has 1680 … This is a bug" |
-  | the 150 K pattern handed in instead | abstained, the same way |
-  | an excluded 2° moved from 20-22° to 100-102° | **solved, and nothing said** |
-  | a copy with every count doubled | **solved, and nothing said** |
-
-  The issue reports the second row. The last two are worse, because the only guard compares channel
-  *counts* (`r_magnetic`). With the exclusion moved, the winner's R_mag reads 0.108 where a nuclear
-  fit on the same exclusions gives 0.159, and the nuclear R_mag beside it belongs to the other set
-  of channels. A series on one detector grid meets the last row whenever the wrong pattern is
-  passed. Refitting the nuclear model over the changed pattern first solves, so a caller has a way
-  through that no message names.
-  **Proposed:** one `ValueError` before any class is built, when the channels and counts `data`
-  gives under `project.fitted_mask` are not the ones on `refinement.result_`. It names
-  `data.excluded_regions` where only they differ, and says to refit the nuclear model first. The
-  reporter would rather the solve refit the nuclear model over `data` as it stands. Which of the
-  two is Mike's (magnetic path, #1075). Either way "This is a bug" stops reaching a caller.
 
 - **2026-12-22, from the issue triage (#2457, a wording defect and a design question): one stray
   peak sends the k step to the satellite ranking, and nothing says k = 0 went untested.**
@@ -199,6 +170,9 @@ MAGNDATA magCIF entries serve the round-trip and span tests with no pattern.
   goes back to him on the issue): whether k = 0 also joins the tested k's in that case. WP-1326's
   reason against it stands, that such an excess alone cannot tell a nuclear misfit from a k = 0
   structure.
+  *Text done 2026-12-25*, as Mike agreed on the issue (2026-12-22). He ruled that k = 0 does not
+  join the tested k's yet: he is measuring how often a k = 0 solve offers a moment on a
+  paramagnetic pattern, and brings the numbers to #2457.
 
 - **2026-12-20, from the issue triage (#724): the default question has a
   ruling from Mike, and the 2026-10-08 entry's "Open" line is stale.** On #724
@@ -213,8 +187,8 @@ MAGNDATA magCIF entries serve the round-trip and span tests with no pattern.
   children get no automatic tie. The flip PR carries the skip of
   already-symmetry-tied targets, `where` and counts on
   `SOLVE_B_TIED_PER_PARENT_SITE`, an info row for the opt-out, the audit
-  re-tier and every moved pin. Landed: the opt-in (`a82b16acb`, PR #746). In
-  flight: PR #2327 (the fallback route holds cell and Biso). Remains: steps
+  re-tier and every moved pin. Landed: the opt-in (`a82b16acb`, PR #746)
+  and the fallback route's hold on cell and Biso (PR #2327). Remains: steps
   1-4. Mike asked for the atoms of the three-site Pnma fixture (k = (½, 0, ½),
   BNS 11.55) behind the 2026-10-05 comment; they are recorded nowhere in the
   tree. Checked at `286820c77`.
@@ -1223,9 +1197,11 @@ MAGNDATA magCIF entries serve the round-trip and span tests with no pattern.
       diagnostic. Names, defaults and diagnostics are Mike's (magnetic path).
       Added 2026-12-20 by the issue triage, which found the box the
       2026-10-21 entry asked for missing.
-- [ ] #2467: `solve_magnetic` refuses, or refits for, a `data` that is not the pattern the
-      nuclear fit saw; #2457: the k step's reasons name an untested k = 0 (Inherited,
-      2026-12-22; the choices are Mike's).
+- [x] #2467: `solve_magnetic` refuses a `data` that is not the pattern the nuclear fit
+      saw, and #2485: it keeps every phase of that fit in every trial and reference
+      (2026-12-24 entry).
+- [x] #2457, the words: both of the k step's reasons name an untested k = 0. Whether k = 0
+      joins the tested k's stays open on the issue, on Mike's measurement.
 - [ ] Manual Part 2: the projection operator, the return-vector phase, the
       powder-equivalence criterion, each with a *Source* line; Part 1 chapter
       under the magnetic one.
@@ -1272,6 +1248,250 @@ no magnetic model declared.
 
 ## Handover log
 
+### 2026-12-26 — PR #2646 merged, and joined to the label paths (docs, and one merge)
+
+PR #2646 (a solve keeps every phase and every tie of the nuclear fit, #2485 and #2467) merged on 2026-12-26 as
+`c2bc84f16d`. Its two entries are below. A ghostshift runner joined it to the change that names an atom by its label
+(WP-2140), on branch `closing-1226`.
+
+*Round 1* (2026-12-25, `f2e3b4a4d`) found the fix right and asked for three things. The printed left-out line named the
+solved phase as another one at k ≠ 0. The four choices were Mike's and the entry left them to Yue. The entry misquoted
+the ruling of 2026-12-05. Two points could follow: a `vary=True` variable that no stage frees refused every class in
+turn, and a tied cell kept the lattice strain at zero in silence. All five are done.
+*Round 2* (`c93e3ccaea`) asked for nothing before the merge. One point can follow: no test pins the index a second phase
+takes when it shares the solved phase's name, because the test asks for a subset. `==` there would pin it.
+
+*The join.* Three files conflicted as text: this one, `io/exporters.py` and `strategy/magnetic.py`. `strategy/tie_carry.py`
+merged without a conflict and was wrong: it read an atom by its number, and it matched patterns with
+`fnmatch.filter`, which folds case on Windows. It now goes through `rietx._atom_paths` and `fnmatchcase`.
+*Gate* (Windows, Python 3.12, `[dev]`, another session on the machine): the magnetic solve, tie and atom-path files with
+their slow rows, 20 files, 771 passed, 2 skipped, 2 xfailed. The merge that holds the join is `66a82ac72d`.
+
+*Next.* #2585, a row the caller fixed with `set_vary`, which a k ≠ 0 trial still refines. #2457 stays open for Mike's
+measurement. Whether a single-pattern fit should free a variable as a joint one does is asked of Yue.
+
+### 2026-12-25 (2nd session) — a declared hump or extra peak bears on a moment (#1075)
+
+On branch `magnetic-notes-1225`, with no PR yet. Agreed by Mike's session on #1075 (2026-12-25). Mike has not ruled
+on it. The magnetic row of `rietx.purposes.PURPOSES` now lists `instrument.extra_components.*`, as the rows for phase
+fractions and structures do.
+
+*Measured* on Cr₂WO₆ at 4 K and 150 K and LaMnO₃ at 50 K (development data), Windows 11, each refitted with a hump, an
+extra peak or both added by hand:
+
+- Two codes change from a note to a warning under `deliverable="magnetic"`: `BOUND_HIT` and `FLOOR_HIT`, on the
+  component's own height, area, width or shape.
+- The same fits with no component read as before.
+- An extra peak started at 11.5° on LaMnO₃'s magnetic (010) line takes the moment from 3.560(43) to 3.355(58) μ_B.
+  `EXTRA_PEAK_ON_REFLECTION` stays a note, since its own level is `info`.
+
+*Left out:* whether a distortion's `parent_cell.strain` belongs in the row. The reply on #1075 did not answer it. The
+two findings a history step now keeps are in [WP-1990](1990-the-correlation-matrix-reaches-the-result.md).
+
+### 2026-12-25 — the k step says when k = 0 went untested (#2457, words only)
+
+Where residual peaks sit on nuclear lines and a stray peak sends the k step to the satellite
+ranking, or to no candidate at all, the reason now ends: "A further 5 residual peak(s) sit on
+nuclear lines: that is a nuclear misfit or a k = 0 structure, and k = 0 was not tested.
+k=(0, 0, 0) tests it".
+
+- *Done.* `_untested_k0` in `strategy/magnetic.py` writes it for both reasons. It is empty where no
+  peak sits on a nuclear line, or where a caller's `generator=` put k = 0 among the k's handed on.
+  The routes and the k's do not change. The test in `test_magnetic_k_trials.py` failed on both
+  routes before the change.
+- *Left alone.* The "nothing to solve" reason already names both readings. It does not name the call.
+  Mike agreed the text for the other two only.
+- *Next.* #2457 stays open for Mike's measurement.
+
+### 2026-12-25 — a solve keeps every tie of the nuclear fit (issue #2623)
+
+A tie declared on the nuclear fit now holds in every trial and in the nuclear reference. It was
+dropped, so two ions sharing one position and one B each refined their own.
+
+*Done.* `strategy/tie_carry.py` restates each tie on the child's rows. At k = 0 the rows are the
+parent's. At k ≠ 0 a tie binds every child atom its parent atom becomes, a displacement goes
+through P⁻¹·R into the child's own directions, the scale takes 1/|det P|², and a tied cell is
+stated through the parent's (`parent_cell`). The child cannot state a tie on a microstrain or
+displacement-tensor coefficient, on a displacement that becomes a mixture of its own directions, or
+on the cell of a parent whose group has no name, nor a formula on a cell length. Such a tie is
+refused by name before any fit (`TieNotCarried`, a `ValueError`) where one of its rows can move. `why_it_moves` answers that for
+the check and for the message: a stage that names the row, or a variable or row it follows, or a
+`vary=True`. Where nothing moves them the rows keep the nuclear fit's values, so the tie holds; the
+solve goes on and a caveat names the tie. A `JointRefinement` is refused by name.
+
+Without a caller's plan, a stage also frees the named variables that drive the rows it names: held,
+a tied scale kept the nuclear fit's value and 3.0 μ_B read 2.942(7). The left-out comparison names
+the phase of each line (`ReflectionDifference.phase`), now that an impurity can be in the models.
+A released start takes the variables of the one-site fit it starts from, with its structure: from
+the nuclear fit's values, a coordinate tied to a variable moved off it, by 0.003 at most seen. The
+descent audit's refit takes the winner's variables and coordinates the same way. A plan that names
+the magnetic phase's cell by its index reaches the parent's cell of a tied child. A trial continued
+after a budget stop keeps fixed what the plan's `turn_off` fixed by its end; it freed that again.
+
+*Four choices, settled by Claude on Mike's behalf, 2026-12-25: yes to all four.* They are on the
+magnetic path (#1075). The 2026-12-05 ruling (`docs/rulings.md`) is that a parameter a person or an
+agent fixed is never freed later by the package. It says nothing about ties. That a solve keeps the
+ties a caller declared is our extension of it, and these four go with it:
+
+1. A tie that could break refuses the whole solve, where one could drop it with a caveat.
+2. A tie the magnetic cell cannot state is kept, with a caveat, where nothing moves its rows. The
+   numbers are then those of the solve told of no tie, and the tie holds in them.
+3. A tie on an atom that splits binds every atom it becomes, as a bound on the parent does.
+4. The built-in plan frees a named variable that drives a row it refines, as a joint fit does
+   (`joint.py`, `docs/docs/guides/formula.md`). A single-pattern fit does not: there no preset plan
+   frees a variable and `VARIABLE_NOT_FREED` warns (2026-11-19, WP-2101). Followed here, that gives
+   a wrong number: a scale tied to a variable keeps the nuclear fit's value, which took up magnetic
+   intensity, and a planted 3.0 μ_B read 2.942(7) with "solved" beside it. Whether the single fit
+   should follow the joint one is Yue's, and nothing here waits for it. *Measured,* 480 synthetic
+   solves in which the variable also drives a coordinate, an occupancy or a width no stage names,
+   with 3, 0.5 and no μ_B planted (medians of five noise draws). Freed, 3 μ_B reads 3.000 to 3.001
+   (esd 0.001) from any start. Fixed, it reads the same from the right start, 2.889 to 2.965 from
+   the value the nuclear fit refined, 2.963 to 2.977 from one 2 % off and 2.879 to 2.905 from one 10
+   % off, all "solved"; 0.5 μ_B is not found in two of the four cases at 10 %. Neither finds a
+   moment where there is none. In 120 more the pattern broke the tie (a coordinate off by 0.002):
+   freed read 2.989(2), seven esds low, fixed at the right value 3.009(6) and at the nuclear fit's
+   2.940(18).
+   Two refiners might want otherwise. One left a variable fixed on purpose, such as one of the two
+   in a product: `set_vary("vars.X", False)` says so, and the solve keeps it. The other has a
+   variable that also drives a row no built-in stage names, a coordinate for example, and that row
+   moves too. A caveat names each variable the plan freed and what moved with it.
+
+*Checked.* The carried rows against the builder: a parent whose tied rows are moved together, then
+restated, equals the child moved through its own ties, to 1e-9, on both nuclear routes. A tie left
+unstated gives the numbers of the same solve told of no tie, and its rows equal the nuclear fit's in
+every trial and reference, to 1e-12. 2000 random sets of ties, plans and settings on three parents,
+their free rows moved at random: no tie broke in the 1037 let through. 252 were refused, and
+letting them through broke a tie in 240; 6 had a class that cannot be stated, and 6 would have held.
+The draws include a wavelength freed after the cell is fixed again. A rule that asked for all freed
+rows together missed that, since a free cell keeps λ from being a column: 29 ties broke.
+
+*Open.* Two atoms on one position cannot be stated at k ≠ 0 at all (#1832), so a tie between them
+is reached at k = 0 only. A plain row set `vary=True` that no stage names still refuses every class
+in turn, as on `main` before.
+
+*After Yue's review of PR #2646, same day.* At k ≠ 0 the printed left-out line named the solved
+phase as if it were another one, since a supercell has a name of its own; `ReflectionDifference.phase`
+now gives the nuclear fit's name. A variable set `vary=True` that no stage frees is one error before
+any class is built, where every class refused it in turn. Under `nuclear_group="magnetic"` a tie on
+the cell leaves the lattice strain a class's own symmetry allows at zero; the docstring and a caveat
+say so, and a plan that names `phases.N.parent_cell.strain.*` refines it. A fit's result in place of
+the `Refinement` is a `TypeError`.
+
+*Audit.* One row added, `strategy.tie_carry._ROUNDING`, tier 1. The approved row
+`SOLVE_B_TIED_PER_PARENT_SITE` said the child's cell is always held. Its evidence now says that a
+cell length the nuclear fit ties to a row that refines follows that tie, with any length the
+parent's symmetry sets equal to it, and that the rest of the cell stays held. The test covers the
+doubled cell on both routes. The row's value and tier are as they were. Its date is 2026-12-25, the
+day the text was settled with the four choices.
+
+*Next.* #2585, a row the caller fixed with `set_vary`, which a k ≠ 0 trial still refines.
+
+### 2026-12-24 — a solve keeps every phase of the nuclear fit, and refuses another pattern (issues #2485 and #2467)
+
+A nuclear fit with a sample can or an impurity in it can now be solved. The other phases stay in
+every trial and in the nuclear reference, so their peaks no longer read as misfit that hides a
+small moment. A pattern that is not the one the nuclear fit used is refused before any fit runs.
+
+*Done, #2485.* `_with_phase` builds every trial and reference structure: the magnetic phase
+restated in its group, every other phase kept at its own index and refined as the plan says.
+ΔBIC charges, and the solution reports, the solved phase's moments only. `tie_to_parent` holds
+that phase's cell and no other's. Ties: the 2026-12-25 entry. A phase that declares its own `intensities` is carried so. A Le Bail or Pawley fit of several phases, and
+a magnetic phase that declares free intensities, are refused by name. Each class's magCIF holds
+the magnetic phase alone, since a magCIF states one structure.
+
+*Done, #2467.* One `ValueError` compares the fitted channels and their counts, exactly. It names
+the 2θ ranges that differ and `data.excluded_regions` where only those left out do, and says to
+refit the nuclear model over the pattern and solve. σ is not compared.
+
+*Measured,* on synthetic patterns only. #2485's own script: solved at ΔBIC 361, 0.304(3) μ_B for
+a true 0.3, the reference's GoF 3.00 against the nuclear fit's 3.00 (10.49 before). The reporter's
+240 two-phase patterns (eight impurities at 10 and 30 % of the strongest peak, five moments from 0
+to 1 μ_B, three seeds): all 192 with a moment solve on the true class, and none of the 48 without
+one has a supported class. With one phase, seven solves (k = 0, k = (0, 0, ½), two sites, no
+moment, tied cells, a caller's plan) are identical to the last digit, printed table included.
+
+*Decided,* both left to Mike by the two issues. (1) The other phases refine in each trial, under
+the stages the reference runs. Held at the nuclear fit's values instead, the same 240 patterns
+and 40 more with the magnetic phase second give the same verdict every time. For the true class,
+ΔBIC moves by at most 20 (of 726) and the moment by at most 0.84 esd. Refined is kept because the
+trial then differs from its reference by the moment alone, whatever stages the plan names. (2)
+Another pattern is refused, not refitted, since the nuclear model is the caller's to accept
+before a moment is read against it. Both are Rule 1's first kind.
+
+*Limits.* A k ≠ 0 trial still refuses an anisotropic displacement block on the solved phase
+(`magnetic_supercell`). A fit holds a phase it finds no support for, so a trace phase can be held
+in a trial and refined in the reference, or the reverse; a caveat names the rows. No pattern
+where a carried phase's peaks all lie under the magnetic phase's was tried.
+
+*Next:* the three-word support row, a separate change on the same verb.
+
+### 2026-12-24 (3rd session) — a mixed position's direction lines are tested, and the Status names #1692 again (PR #2638)
+
+Two small things left by PR #1725's merge (a ghostshift runner). Where two magnetic atoms share a
+position, a test now checks that the report names the direction of the atom it tested. Nothing was
+wrong there on a single fit. A joint fit has a wrong sentence, filed under `### Inherited`.
+
+- *Done.* The Status line lists #1692's moment per position again. The branch of #1725 lost it when it
+  merged `main` on 2026-12-23 (`77bd307b7`). #1692 is open and is Mike's to close.
+- *Done.* Two tests in `tests/test_unnamed_group_report.py`, each run with either atom as the tested
+  one. The first gives the atoms different directions, lets one atom's angles leave the covariance,
+  and reads that atom's own direction in the parent's frame. The second reads the flat-rotation sentence
+  of a mixed position's row, the combination #1725's last merge settled by hand with no test. Three
+  planted errors each fail them: the direction read from atom 0, the axis in crystal axes, and the
+  sentence on every row.
+- *Checked by whole fits, not kept as tests* (30 to 61 s each). Ni/Co on the NiO child, one atom fixed on
+  [1 1 1] and the other free, both ways round: the finding names the free atom and [1, 1, 1] of the
+  parent. With one atom's polar angle free and no azimuth, the flat-rotation sentence is on that atom's
+  row alone.
+- *Next.* Mike's two follow-ups on #1692, and the joint fit's sentence.
+
+### 2026-12-24 (2nd session) — the k-search states its chance level in the manual, and its records say what was measured (PR #2605)
+
+A reader can now see how the search for a propagation vector turns a match into a chance level,
+with the equations and their sources. Two records were wrong or silent. One said that a default
+search is never cut short, and in some unusual space-group settings it is. The other did not say
+that no smaller match radius had been tried. No ranking and no default changed. These are the
+follow-ups the entry below lists (a ghostshift runner).
+
+- *Done.* The Theory page `propagation-vector-search.md` holds the score, Boole's bound, the
+  adjusted p and the one-sided Kolmogorov-Smirnov crowding test. It covers K1a's score as well,
+  as round 1 of the review asked. `kgrid_bound` and `ksearch.py` cite Boole (1854).
+- *Done, in the records.* The `K_SEARCH_BUDGET_K` comment and row, and the `budget` default's row,
+  name the settings a default search cuts and `budget="full"` as the way out. The radius row says
+  that no factor below 0.25 was measured, and that the P2₁/c cell decides the choice. Two
+  docstrings named one measured cell where three were measured.
+- *Done, in the validation record.* The search is now a feature of its own in `rietx.features`,
+  `propagation_vector_search`, since the new page's headings need an owner. Four of its unit
+  tests verify it. Its state is *not yet validated*: every measured cell is synthetic.
+- *Done, in the refusals.* `kgrid_bound` refuses a `weighting` through `check_choice`, as round 1
+  asked of `search_kvector`. `search_kvector` names `exclude` when its shape is wrong. It raised
+  numpy's reshape error.
+- *Measured* (Windows 11, Python 3.12, `[dev]`): the 1/64 grid holds 262 147 k in `C -1` and in
+  `I -1`, 266 305 in `F 1 2/m 1` and 524 291 in `F -1`, as the review counted. A default search
+  of four made-up peaks in `C -1` was cut at 139 271 k, said so, and took 363 s beside two test
+  runs. The gates are the WP-1993 entry's of the same day. The audit, help, skill, manual,
+  silence and API-choice files gave 777 passed, 1 skipped and 2 failed. The 2 are the manual tests below, and the manual
+  and audit files then gave 107 passed.
+- *Not done.* Round 4 suggested that the help texts of `K_SEARCH_UNCONFIRMED` and
+  `K_SEARCH_AT_CHANCE` name the three synthetic cells. Design rule 2 keeps a validation verdict
+  out of help entries (ruled 2026-10-27), so they stay as they are.
+- *Reviewed.* `/code-review high` found two failing manual tests, both fixed. The citation check
+  refused any year before 1900. The References page went 237 characters over its 50 000 cap with
+  four new entries, so the 1933 and 1948 papers stay in the `ksearch.py` docstring alone. That
+  page has little room for the next citation and will need a split.
+- *Generality* (the judge, on the three changed rows). `K_SEARCH_BUDGET_K` **holds**: the counts
+  are right and a default search there is cut; it asked that the row not lose the caveat that no
+  search was run in such a setting, and one has now been run. `K_SEARCH_RADIUS_FWHM` **holds**:
+  the sentence claims less than before; "decides the choice" is the review's reading and not
+  Mike's, so the row now says the cell carries most of the evidence. `search_kvector:budget` was
+  **weak** on one clause: the four settings read as the whole list, and `C 1` and `F 1` are as
+  large (counted here). The rows now give them as examples. Mike's dated approvals stand, since
+  no tier or value moved.
+- *Mike's, still open.* Whether the default grid holds the thirds, and whether the nuclear windows
+  get a width constant of their own.
+- *Next.* K2, which passes the search the residue of a fit, then K3. M-8 stays unticked until both
+  are in.
+
 ### 2026-12-24 — a search ranks propagation vectors against the peaks a nuclear model leaves (K1b, PR #1912)
 
 Someone with a neutron pattern whose nuclear model leaves peaks unexplained can now ask which
@@ -1304,6 +1524,92 @@ merged on 2026-12-24 through #2598. Entry from that merge round, docs only (PR #
   K3, real k, which Mike proposed on 2026-12-17 (#795) to split into its machinery and its ranking.
   M-8 stays unticked until both are in.
 
+### 2026-12-23 — a solve says how far its rival models differ in the channels a fit left out (PR #2546, issue #2542)
+
+A cut can hold the line that decides between two magnetic models. After a solve on a cut
+pattern, a user now reads for each rival how far its calculated pattern is from the leading
+one's, in the channels left out and in those fitted, with the lines that differ most
+(`MagneticTrial.from_leader`). No rank, ΔBIC or verdict moves.
+
+*Measured.* LaMnO₃ at 50 K (BT-1, public), Pnma against Pn′ma′: with the tutorial's deciding
+pair also cut, 32.8–35.0°, the sum is 3427 left out and 723 fitted; with the same width cut
+beside it, 77 and 3898. σ in a cut comes from the fitted channels. With 4° windows hidden on
+five public patterns (two BT-1, two HB-2A, one 11-BM), the median of the file's σ² over that
+rule's was 0.98–1.01.
+
+*Ruled by Mike,* 2026-12-23: the names `RivalDifference` and `ReflectionDifference` stay.
+
+*Left.* No number where no class is eligible to lead, and runner-up propagation vectors are not
+compared. A declared hump, a measured blank's line or a background of only a few counts makes
+the sum too large.
+
+### 2026-12-23 — round 7 on #1725: an untested position is not called unmagnetised, and the position interval's refit moves (PR #1725)
+
+`solve_magnetic` no longer says a result looks like an unmagnetised pattern when a mixed position
+was not tested. Merging main brought in #2511's Jacobian column for a moment variable set by a
+formula. The position interval is refitted through such formulas, so until then its refits barely
+moved. On the on-axis Fe/Cr test fixture the interval's upper end goes from 1.005 to 1.012 μ_B, and
+its "fit is at its minimum" flag now reads false: the profile finds χ² 0.29 below the fit, on
+Linux. No support verdict moved, because the zero-moment refit uses plain ties.
+
+### 2026-12-23 — the solve says how far apart its starts stopped (PR #2231, issue #1424)
+
+A user of `solve_magnetic` whose starts stopped at different moment sizes that fit equally well
+now gets a warning, `MOMENT_MINIMA_TIED`, with every such place, its esds and the range each
+modulus spans. Before, the printed solution said 3.501 ± 0.002 for a site that could equally be 0.70.
+
+*Measured* on synthetic two-site P n m a sets. Without added misfit the warning fires on 203 of 204
+unequal pairs and on none of 36 equal ones. Over ten misfit levels (1520 solves, median f² per level
+2.2 to 25.9) it fires on 99 of 240 pairs 0.05 μ_B apart, 199 of 240 pairs 0.10 apart and 234 of 240
+pairs 0.20 apart. It fires on 6 of 800 equal pairs, all from one of 40 background shapes.
+
+*Tried and dropped:* counting two places as one assignment where a refit with the moduli halfway
+between them is accepted. At N/f² it is accepted on 127 of the 298 exchanges 0.05 or 0.10 μ_B wide, so it would have
+hidden them. Read at N it keeps 294 of the 298, but the rise then understates the scatter of (m_a − m_b)² two- to
+threefold under a strong background or intensity misfit.
+
+*Ruled by Mike,* 2026-12-23, on PR #2231: parent sites are counted, every pair of places is tested, the gap is
+read at the class's own N/f², and only classes in play are judged. The range replaces a count of assignments.
+
+*Left:* an exchange between two atoms the magnetic cell splits from one parent site is not reported.
+The rates are untested beyond the synthetic sets.
+
+### 2026-12-23 — a class the parent's group cannot state is ranked on the parent's nuclear model (PR #2327, part of #724)
+
+At a k where the parent's group cannot state a class, for example one that lowers the crystal
+class, `solve_magnetic` now ranks that class on the parent's nuclear model without being asked:
+the child's cell stays where the parent's cell puts it, and the copies of one parent atom share
+one Biso, in the trial and in its nuclear reference. Two moments whose sizes the pattern cannot
+separate are reported as one measured quadrature sum, also when neither size has an esd. The
+solve abstains more often in return: where a class and a P-1 class nested in it fit equally well,
+it names neither.
+
+*Done.* The hold covers every row that moves the child's cell, the lattice strains included, so a
+caller's plan cannot free it; the caveat names such an entry as held, tied or fixed.
+`SOLVE_B_TIED_PER_PARENT_SITE` records the hold and says how to rank the child untied
+(`nuclear_group="magnetic"`). `_pair_degenerate_moments` pairs two moduli without esds when their
+sum is estimable, whatever their ρ, and the message gives the value each would have if the two
+were equal, as a condition. Report thresholds 1.33.
+
+*Measured,* on development data, CW neutron only. Ba₂FeSbSe₅ at 1.5 K (LLB G4.1): 11.55 is solved
+with and without the hold. The two Fe orbits read 5.65 and 0.01 μ_B before, with child Biso from
+−14 to +20 Å². Held, they fold into one pair with a quadrature sum of 5.44(18) μ_B, and Biso runs
+from 0.02 to 2.0 Å². On synthetic trirutile at k = (0, ½, ½) no planted truth is solved wrong: a
+P-1 truth of 3.2 and 3.6 μ_B is solved, with equal and with unequal Biso. One of 1.1 and 1.2 μ_B,
+and one with a P-1 strain of the cell, abstain. Three planted 12.64 truths that were solved
+without the hold now abstain.
+
+*Ruled by Mike:* the hold is a provisional heuristic at tier 3 (2026-12-17), re-validated when
+children of several irreps (WP-2069) and multi-k children land and when `tie_to_parent`'s default
+is settled. The per-site number is stated only as a condition (2026-12-23).
+
+*Open.* At a k where some classes take the parent route and some do not, the first keep a free
+cell and free Biso unless `tie_to_parent=True`; that goes with the default's four steps (#724,
+2026-12-20 above). The 2026-10-13 decision on a parent-route child's cell under
+`tie_to_parent=True` is not built.
+
+*Next:* unchanged from 2026-12-20.
+
 ### 2026-12-23 — a plan that frees a moment's variable is not told its moment is held, and a decimal k has one reading (PR #2543, issues #2510 and #1851)
 
 A user who ties a moment to a named variable and refines the variable is no longer warned that
@@ -1334,6 +1640,17 @@ wording on the magnetic path.
 *Checks:* in 1343's entry of the same date.
 
 *Next:* unchanged from 2026-12-20.
+
+### 2026-12-22 — #1725's position verdict is a zero-moment refit, not `moment_supported` (PR #1725)
+
+The entry of 2026-11-20 below says a co-sited position "is tested by the unchanged
+`moment_supported` with no new constant". The refit replaced that, and no later entry said so.
+A position's verdict is now `report.magnetic.position_supported`: whether the data χ² rises by more
+than `COSITED_SUPPORT_DELTA_CHI2` (9, `MOMENT_SUPPORT_SIGMA` squared, in units of χ²_red·f²) when
+the position's |Σ occ·m| is held at zero and everything else is refitted. The constant has its own
+audit row, and Mike ruled the cut on #1725 on 2026-12-10. `moment_supported` and the esd ratio still
+judge a single site. The rest of the 2026-11-20 entry stands: the position's |Σ occ·m| and its esd
+from the covariance, the row notes, and the skipped quadrature fold. Found in Yue's round 6 of #1725.
 
 ### 2026-12-20 — a Farkas dual ascent that overflows no longer stops `analyse` (PR #2259, issue #2256)
 
@@ -1429,6 +1746,59 @@ by a ghostshift runner in the close-only PR #2061.
 
 *Next.* K1b, the ranking that reads the bound, is open as Michael's PR #1912. It edits the
 same test file, so it may need a textual rebase over this merge.
+
+### 2026-11-20 — #1692's moment per position (PR #1725)
+
+Mike's ruling on #1692 (`### Inherited`, 2026-11-19) is implemented as written. Where magnetic
+atoms share one position, the support test now judges the moment per position, |Σ occ·m| (f at
+Q → 0). Its esd comes from the answer's covariance over every modulus, angle and occupancy at
+the position, and it is tested by the unchanged `moment_supported` with no new constant. A
+co-sited row's `supported` is the position's verdict, so `MagneticTrial.supported`, the series
+hold and the trajectories read it unchanged. Each atom's modulus stays in its row, with a note
+naming the atom it shares the position with. The quadrature fold skips co-sited rows.
+
+*Done.* `MagneticSites.cosited` (`cosited_groups`, at compile: coordinates mod 1 to `SITE_TOL`,
+with ops, axial matrices and frames checked equal). `report.magnetic.cosited_moments` and
+`_fold_cosited`. `MomentEvidence.cosited_*` and `MomentRow.cosited_*`. `covariance=` on
+`analyse_moments`/`build_report`. `MOMENT_UNSUPPORTED`'s position sentence. Also the
+`MOMENT_UNSUPPORTED` audit row's evidence, the manual's reference rows, the skill row and the
+release fragments. New `tests/test_magnetic_cosited_support.py` (20 tests): restoring the
+per-site test turns 3 of them red, and a quadrature sum turns 9 red.
+
+*Measured.* The issue's harness (simulate at the published moments, blind nuclear fit,
+`solve_magnetic` at the published k) ran on main `20255ddfa` and on this branch:
+
+- Published class ineligible on main, eligible here, and now the winner: 0.206, 0.679, 0.882,
+  0.885. Positions 2.95 ± 0.08, 0.79 ± 0.17, 2.32 ± 0.08 and 1.88 ± 0.32 / 2.36 ± 0.12 μ_B.
+- 0.272: eligible, and an abstention between 14.75 and 14.79 (ΔBIC 117.2 against 113.4, tie
+  width 6.0), where main declared 14.79 solved.
+- 0.673: still ineligible as run. Its Mn2/Fe2 site is (x, 0, ¼), and the nuclear fit refines each
+  species' x separately, 0.014 apart at the solve, so it is not one position. With the two
+  coordinates tied, it is eligible and the winner, with the position at 1.324 ± 0.032 μ_B
+  (published 1.4).
+- 0.500 and 0.84 (correlated, not co-sited): unchanged.
+
+Synthetic: at zero moment with equal form factors, main passed each modulus (0.59 ± 0.13 and
+0.41 ± 0.13) and read the quadrature sum as 0.72 ± 0.03. The position here reads 0.09 ± 0.13,
+unsupported. Full suite on `d1b81cfd7`: in the PR.
+
+*Next.* 0.673's residual is open on #1692: whether `solve_magnetic` should tie, or warn about, a
+mixed site whose species' coordinates are refined apart. Neither a symmetry-equivalent
+representative nor a position that is also pair-correlated is combined.
+`MOMENT_ANGLE_STATIONARY` still reads per site.
+
+### 2026-11-25 — #1725's collinear negative arm (PR #1725)
+
+The co-sited fit test in `test_moment_pair_degenerate.py` has orthogonal moments, so its valley is
+a circle and the quadrature fold is right from any start: it could not fail on the fold. New
+`test_a_collinear_cosited_pair_from_equal_starts_is_never_quadrature_paired` puts both Mn³⁺
+moments along x (truth 2.5 and 1.0 μ_B) and fits from `SOLVE_SEED_MU_B` on both and from 2.6/1.0.
+On main `68dae52c2` the equal start pairs the two at 2.479 ± 0.006, which is (m₁ + m₂)/√2, and the
+test fails there. Here both starts give |Σ occ·m| = 3.505 ± 0.009 and no pair. Fast, 0.3 s a fit.
+`_estimable_pair_esd` and `statistics.estimable` now say the estimable test is first-order at the
+answer, a linearisation (Prince 2004, p. 120); that it is also exact for a function of the determined
+combinations is our own extension. After this PR no fit test reaches `_estimable_pair_esd`, since its
+one fit test is co-sited: a follow-up for WP-2230 (#1736).
 
 ### 2026-12-02 — the solve records every distinct minimum, counted by moduli (PR #1726)
 

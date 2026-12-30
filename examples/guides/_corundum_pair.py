@@ -22,8 +22,8 @@ LAM_X, LAM_N = 1.5406, 2.0780     # Å, as declared
 NEUTRON_TRUE = LAM_N * (1 + 300e-6)  # Å, as measured
 CELL = (4.758877, 12.992880)       # Å, a and c
 #: the structure both patterns are computed from
-TRUTH = {"phases.0.atoms.0.z": 0.35216, "phases.0.atoms.1.x": 0.30642,
-         "phases.0.atoms.0.biso": 0.30, "phases.0.atoms.1.biso": 0.35}
+TRUTH = {"phases.0.atoms.Al.z": 0.35216, "phases.0.atoms.O.x": 0.30642,
+         "phases.0.atoms.Al.biso": 0.30, "phases.0.atoms.O.biso": 0.35}
 
 
 def corundum(z_al=0.3530, x_o=0.3050, biso_al=0.6, biso_o=0.7):

@@ -1,0 +1,2 @@
+- **A frame that a series steps over no longer carries `SEQUENTIAL_RESEED`** (WP-2003). On a blank frame the code came and went with the last digit of two equal fits. `SeriesEntry.carried` is `False` there, and a rejected fit still carries `SEQUENTIAL_UNRECOVERED`.
+- **`PHASE_UNCONSTRAINED` no longer advises dropping a phase from the whole model** (WP-2003). It says that an unseen phase is expected where it has not formed yet, and to take it out of that pattern's model. In a series, `prepare=` does so for the patterns where it does not exist.

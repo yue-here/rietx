@@ -42,7 +42,7 @@ from .base import HEAD_BYTES, PatternFormat, head, looks_binary
 
 #: The suffixes claimed.  ``.pks`` is Stoe's and ``.udi`` PANalytical's; the
 #: refusal is one decision, so they are one entry rather than two modules.
-_SUFFIXES = (".pks", ".udi")
+SUFFIXES = (".pks", ".udi")
 
 #: The comment markers ``xy.read_xy`` skips, mirrored deliberately rather than
 #: re-chosen: this gate predicts whether *that* reader would open the file, so a
@@ -62,7 +62,7 @@ _NUMERIC_ROW = re.compile(
 #: How many such rows before the file is a profile.  Low on purpose: the gate's
 #: job is to let a real profile *out*, and no scan is shorter.  A peak list is
 #: excluded by its header or its hkl columns; one with neither opens as a scan
-#: from this many rows, since nothing in it says otherwise.
+#: from this many rows, and is named by its uneven steps.
 _MIN_ROWS = 8
 
 
@@ -87,7 +87,7 @@ def _reads_as_plain_columns(p: Path) -> bool:
 
 
 def looks_peaklist(p: Path) -> bool:
-    if p.suffix.lower() not in _SUFFIXES:
+    if p.suffix.lower() not in SUFFIXES:
         return False
     return not _reads_as_plain_columns(p)
 
@@ -113,7 +113,7 @@ def read_peaklist(path: str | Path, *, diagnostics=None) -> PatternData:
 PEAK_LIST = PatternFormat(
     name="peak_list",
     title="Peak list (.pks — Stoe, .udi — PANalytical)",
-    extensions=_SUFFIXES,
+    extensions=SUFFIXES,
     sniff=("the suffix alone, unless the file reads as a plain two-column "
            "profile — no .pks or .udi sample was obtainable to write a content "
            "test against, so unlike .dif this claims nothing about the "

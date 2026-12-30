@@ -39,8 +39,13 @@ peak area divided by the peak height, and the table in
 {ref}`sec-units` rules that out as a width measure here. The lower-case $2w$ is a
 width in radians and has nothing to do with the Caglioti $W$ of
 {eq}`prof-caglioti-g`, which is a variance in deg². $K$ depends on the
-crystallite shape and on which of the two breadths is used: 0.89 for the FWHM of
-a sphere against 1.0747 for its integral breadth. An apparent size
+crystallite shape and on which of the two breadths is used. For the FWHM,
+Langford and Wilson (§ 3) find that it "does not display a wide variation with
+hkl or crystallite shape" and that 0.90 may be taken as a first approximation,
+with the size taken as the cube root of the crystallite volume for crystallites
+of one size; they give 0.892 for spheres (printed 0·8290 on p. 107, a
+misprint: their own $K_\beta = 1.0747$ and $K_w/K_\beta = 0.8300$ give 0.892).
+An apparent size
 is therefore an order-of-magnitude statement rather than a quotable two-figure
 one. It is also a lower bound unless the instrument and strain contributions
 have been taken out first, since Scherrer attributes every degree it is handed
@@ -137,6 +142,8 @@ One specimen measured at two wavelengths therefore shows the same number of
 degrees of strain broadening, and size coefficients in the ratio
 $\lambda_2 / \lambda_1$, with their Gaussian variances in the ratio squared. A
 joint refinement shares the size rather than the coefficient.
+Where a source has several lines, $\lambda$ is the wavelength of the heaviest one,
+such as K$\alpha_1$ of a doublet.
 `rietx.params.multi` normalises it and reports the rescaling as the
 `SIZE_NORMALISED_ACROSS_WAVELENGTHS` diagnostic.
 
@@ -305,7 +312,7 @@ Once `lor_strain` has refined, reflections at similar angles stay broader along
 some directions than along others, and the difference curve shows a
 width-shaped misfit on those reflections alone.
 `FitReport.strain` measures that from the observed peak widths and names the broadest and
-narrowest directions with their width ratio.
+narrowest directions with their width ratio, where the data tell both widths from zero.
 Anisotropic crystallite size and a peak split by too high a symmetry also
 broaden some directions more than others, and `FitReport.strain` fits the
 tan θ form alone, so rule them out before quoting the coefficients.
@@ -362,6 +369,17 @@ examples refined $\zeta$ to 0.40 and 0.56. TOPAS's Stephens macros carry the
 same split as `eta`, and GSAS-II as `Mustrain;mx`. rietx fixes $\zeta = 1$,
 so a protocol that refines the split cannot be mirrored here.
 
+```{warning}
+GSAS-II writes an integer in front of each monomial: 1 for $h^4$, 2 for
+$h^3k$, 3 for $h^2k^2$ and 4 for $h^2kl$. The $S_{HKL}$ here multiply the bare
+monomials, so each is GSAS-II's coefficient times that integer.
+
+Two of GSAS-II 5.12.0's terms are not invariant under their Laue group. On
+rhombohedral axes its $S_{310}$ term writes $lk^3$ twice and leaves out $hk^3$.
+In $\bar 3 1m$ its $S_{301}$ term is $4lh^3$ alone. Equivalent reflections then
+get different widths, so those coefficients have no counterpart here.
+```
+
 ## The positivity cone, the seed and the guard
 
 $\sigma^2(M) \ge 0$ for every $hkl$ is a cone coupling all fifteen coefficients,
@@ -400,7 +418,8 @@ floor, so the esd's move gives that part's share. Where the floor sets more than
 result, and nor do the $S_{HKL}$ it sets. `STEPHENS_ESD_UNAVAILABLE` names
 them. An esd that moves by more than {{ FACE_TEST_MOVE_PCT }} % but stays under
 that share keeps its number, and `STEPHENS_ESD_FACE_DEPENDENT` gives the ratio.
-A joint fit does not run this test.
+A joint fit runs the test once, on the joint covariance, with each pattern's
+floor set by its own reflections.
 
 TOPAS's shipped Stephens macros take `Sqrt(Max(mhkl, 0))`, the same clamp, and
 report nothing. `Stephens_tetragonal` takes `Abs()` first, which folds a

@@ -1,6 +1,6 @@
 # WP-2062 — Pawley is the structure-free default
 
-Milestone: unscheduled · Status: 🔄 2026-12-23 — the empty-phase refusal names the route for a bare cell, #1451's first half, PR #2558 (16th session); a stage may refine a Pawley phase and leave the Rietveld phases beside it alone, PR #2503 (15th session); an overlap group's summed intensity carries its esd, #1852, PR #2200 (14th session); site C's last three texts send a first fit to Pawley, PR #2160 (13th session); every site moved to Pawley (A2 in PR #1958); the three constants re-measured (PR #2014); option D replaced the overlap weight, and the overlap width's re-approval waits on Yue; the pseudo-symmetric distortion explained, a field for it to build; no range-cut rule (9th session); option D built and measured, the overlap rows off by default, the default change merged in PR #2022 (10th session); the cell check renamed Pawley with a Le Bail option, PR #2030 (11th session); its label is Pawley validation and `index_pattern` gets no Le Bail option, as Yue ruled (12th session)
+Milestone: unscheduled · Status: 🔄 2026-12-26 — a Le Bail fit repeats its plan up to ten times until Rwp stops falling (21st session); a fit with a Pawley or Le Bail phase has the χ² `evaluate` gives, #2648 (20th session); a Le Bail or Pawley stage no longer counts the scale and Biso an earlier stage left free (19th session); a phase hidden under a Pawley phase's lines reads as unseen and is said to be undetermined, PR #2606, whose widened hold Yue approved on 2026-12-24 (17th and 18th sessions); the empty-phase refusal names the route for a bare cell, #1451's first half, PR #2558 (16th session); a stage may refine a Pawley phase and leave the Rietveld phases beside it alone, PR #2503 (15th session); an overlap group's summed intensity carries its esd, #1852, PR #2200 (14th session); site C's last three texts send a first fit to Pawley, PR #2160 (13th session); every site moved to Pawley (A2 in PR #1958); the three constants re-measured (PR #2014); option D replaced the overlap weight, and the overlap width's re-approval waits on Yue; the pseudo-symmetric distortion explained, a field for it to build; no range-cut rule (9th session); option D built and measured, the overlap rows off by default, the default change merged in PR #2022 (10th session); the cell check renamed Pawley with a Le Bail option, PR #2030 (11th session); its label is Pawley validation and `index_pattern` gets no Le Bail option, as Yue ruled (12th session)
 Track: What fires, and what stays silent
 Depends on: 2011 (the indexer's validation, built provisionally as Pawley); 2311 (the unit dependence, its first bug task); 1910 soft (the extinction screen's fits)
 Priority: P2 2026-11-26 — WP-2311 fixed the unit dependence and left decision 0 standing, so its remaining bug tasks come next; A1 already sends every `index_pattern` user through Pawley
@@ -159,21 +159,15 @@ above, which come from lab and synchrotron single-phase patterns
 
 ### Inherited
 
-- **2026-12-24, from a probe of PR #2503 (filed in PR #2599): a Rietveld phase hidden under a Pawley phase reads as
-  present whether or not it is there.** New with #2503, unreleased (1.14.0 predates it); synthetic
-  patterns, at `0b6208092` and `0d06d74e8`. It needs every line under the Pawley phase's and a scale no
-  stage refines. An absent phase stored at 0 to 0.01 of a reference scale reads 0 to 1.5σ and is held
-  with the warning. At 0.3 to 10 it reads 60 to 86.5σ, its cell and Biso are freed, and no
-  `PHASE_UNCONSTRAINED` names it. Beside a real third phase, an absent one stored at 0.02 (15.8σ) got
-  15.1(1) wt% where 0 is right, Rwp 0.130 either way, with no diagnostic about it.
-  *Cause:* `refine._answer_significance` steps the scale with the Pawley intensities held (15th session,
-  item 1), and they have absorbed what the stored scale left. The message's caveat is skipped at 3σ or more.
-  *Two candidate fixes, neither chosen.* (a) Read it with the intensities free too and take the lower: 10
-  of 12 full-overlap fits fall under 3σ, two reach 3.7 and 3.8, a phase in the clear stays at 279σ. This
-  reopens item 1, whose 152σ for that reading the probe did not reproduce. (b) The share of the scale's
-  column inside the Pawley columns (≥ 0.990 under full overlap, ≤ 0.066 otherwise): a threshold and an audit row.
-  `test_the_scale_is_read_with_the_pawley_intensities_of_the_answer` pins today's reading and would change.
-  *Older and weaker:* a refined scale read 5.6σ from one start, 33σ on one seed of five; `HIGH_CORRELATION` fires.
+- **2026-12-28, from WP-2368 (closed): whether Le Bail also fails where reflections crowd is not measured.** SKILL.md §2
+  prefers Pawley to Le Bail, and WP-2352's generality judge noted that this sends an agent into crowded patterns
+  too. There a Pawley background falls and the high-angle intensities come out too large. The skill already says to check a crowded
+  Pawley cell against a structure. Running the crowded cases of `docs/wp/2368-probe/stress.py`
+  under `mode="lebail"` would say whether the preference needs a condition.
+- **2026-12-24 (PR #2638): the absent LaB6 that kept 20 wt% on NAC (18th session, *The harm the judge
+  asked about*) is filed in [2073](2073-the-qpa-record-says-what-its-fraction-rests-on.md).** Reproduced
+  on `main` after PR #2606's merge, with its cause and options. Nothing is owed here, and the hold's rule
+  stays as Yue ruled it.
 - **2026-12-13, from WP-2352 (closed): two more texts now send a structure-free fit to
   Pawley.** SKILL.md §2's Pawley paragraph prefers it to Le Bail, and the manual's
   `reference/refinement.md` § Le Bail passes shows why: on a Lorentzian-rich synthetic
@@ -353,6 +347,13 @@ above, which come from lab and synchrotron single-phase patterns
   is passed `n_free_parameters` alone (`:1527`). Only the cell-free prefit is still Le Bail
   (`:1083`). The next session on this WP checks both against its task lines and ticks them.
 
+- **2026-11-19, from WP-2017 group J (PR #1577, Q14): Le Bail's doublet-weight gap and FAP's
+  Rwp.** With the Kα2/Kα1 weight free in every mode, Le Bail read it 4.3 and 11 plain esds
+  below Rietveld and Pawley on FAP and SRM 1976a, and its FAP Rwp sits above Rietveld's. No
+  cell moved more than 0.59 plain esd. The maintainer kept the weight free in Le Bail (one rule
+  across modes) and filed the gap and the Rwp here, under the 2026-11-05 ruling that Pawley is
+  the direction (#1577, comment 6963408737). Owed here: whether the gap is Le Bail's partition
+  (Pawley agrees with Rietveld), read when the default changes.
 - **2026-11-19, from WP-2219: a Pawley fit's discarded direction is never named.**
   `staged.py`'s guard skips every solve with `outcome.n_aux`, because the intensity block
   lies outside `outcome.jac`. So `COVARIANCE_DIRECTION_DISCARDED` cannot fire on a Pawley
@@ -406,22 +407,13 @@ above, which come from lab and synchrotron single-phase patterns
   (PR #2558). A top-level export grows the public surface, so it is the maintainer's call, best made
   with decision 3's rename. The name says Le Bail, and the function serves both methods.
 
-- **From WP-1542, 2026-11-05: whether a Le Bail result's final compile should
-  re-partition. Decide it or retire it with this move.** `_final_compile` carries the
-  intensities onto the result's windows without a partition. A one-channel window
-  change then splits a near-overlap differently, which reads 1.6 σ on #740's pattern
-  until the next partition. Re-partitioning closes that gap. It would also change the
-  numbers of every Le Bail fit, and its cost is unmeasured. WP-1542 made no code
-  change, settled by Claude under Yue's delegation of 2026-11-05. The grounds: the
-  change moves every Le Bail fit for a method leaving the default.
-
 - **From WP-2316, 2026-12-10: a staged Le Bail fit's passes do not reach a fixed
   point.** On tutorial 03's aragonite pattern the Lorentzian width Y still creeps at
   pass 6, in the true group Pmcn as in Pmmm (WP-2316's handover entry of 2026-11-29,
   2nd session, has the table). So how many solve-partition passes a Le Bail fit runs
   changes its answer. WP-1323 owned the pass count and closed on 2026-10-03 without
-  this finding. Decide it with the re-partition question above, or retire it with
-  this move.
+  this finding. Decide it or retire it with this move. The partition on a result's own windows
+  (20th session) leaves it as it was.
 
 - **From WP-1542, 2026-11-05: under TRF a Pawley fit reads its seed on FAP.** With
   `solver="trf"` a 3-cycle seed stops at Rwp 8.17 % and a 300-cycle seed reaches 7.87 %
@@ -716,6 +708,8 @@ ruling.
 - **Ruled 2026-12-05 (Yue), on the shift brief's item 4**, verbatim: "no". `index_pattern`
   gets no Le Bail option: declined by Yue 2026-12-05. `validate_by_pawley(mode="lebail")`
   still accepts Le Bail under the 2026-12-04 ruling above.
+- **Ruled 2026-12-24 (Yue)**, verbatim: "1A". rietx holds a Rietveld phase hidden under a Pawley
+  phase's lines, and warns. The options and the costs he was shown are in the 18th session's entry.
 
 ## Tasks
 
@@ -830,10 +824,13 @@ ruling.
       crashes, and the Pawley phase reads as unseen after a Rietveld fit (WP-2392's trial).
       *(2026-12-22, 15th session: two causes in `refine._answer_significance`, both fixed;
       PR #2503.)*
+- [x] A Rietveld phase wholly under a Pawley phase's lines read as present, whether or not it was
+      there (probe of #2503). *(2026-12-24, 17th session: the reading is marginal over the Pawley
+      intensities; PR #2606.)*
 - [x] The two missing overlap-group tests of WP-2374 (`PawleyBlock.overlap_groups`, the two
       suggestion texts). *(2026-12-22, 15th session: four assertions and one hand-built
       block; each planted error now fails two tests.)*
-- [ ] After PR #2464 merges: `Refinement._run_stage` force-fixes only the paths the stage
+- [x] After PR #2464 merges: `Refinement._run_stage` force-fixes only the paths the stage
       itself frees, so a column left free by an earlier Rietveld stage stays in θ as a dead
       column under Pawley and Le Bail. A lifted hold (`refine.py`, the `set_vary(self._held,
       True)` above it) can bring back structural paths the same way (read, not run). The joint
@@ -841,6 +838,7 @@ ruling.
       free path, in its own change, since `n_free_parameters` and so χ²_red move on earlier
       `run_stage` fits (2.4e-4 relative on the synthetic pair). #2464 edits this block and
       keeps the caller's setting apart from the plan's, which is what makes the change safe.
+      *(2026-12-25, 19th session: fixed, and the working free set keeps the rows.)*
 
 ## Acceptance
 
@@ -862,6 +860,438 @@ green, and no ranking or class decision on the acceptance suites lost.
   issue #740, WP-1910, WP-1953 (large Pawley stages), WP-2011.
 
 ## Handover log
+
+### 2026-12-26 (21st session) — a Le Bail fit repeats its plan until Rwp stops falling
+
+A ghostshift runner, branch `lebail-gap-1226` on `pawley-cost-1226`. The question was why Le Bail
+stops at Rwp 0.233 on 11-BM CuCr₂O₄ (OH_53) where Pawley reaches 0.139. All numbers are Windows
+x86-64, `[dev]`, compiled tier on, on development data.
+
+*Two causes.*
+- *Ours: one pass.* rietx extracts only between solves, so one run of the plan is a few of another
+  program's cycles. With more passes the same plan reads 23.3, 17.9, 17.9 % and a lands on
+  Pawley's, from 70 ppm off. The background's start is not the cause.
+- *The method's: what a partition minimises.* At Pawley's own parameters the partition reads
+  15.6 %. It shares counts by the calculated ratio, which is not the least-squares solution, and
+  it drops counts below the background. Rwp %, everything else held:
+
+  | Pattern | Partition | Unclipped | χ² solve, I ≥ 0 | Pawley |
+  |---|---|---|---|---|
+  | OH_53 | 15.56 | 14.31 | 13.85 | 13.79 |
+  | OH_00 | 15.21 | 14.45 | 14.06 | 13.97 |
+  | corundum | 13.54 | 13.42 | 13.35 | 13.23 |
+  | FAP | 7.57 | 7.52 | 7.50 | 7.37 |
+  | 11-BM Si 640c | 6.79 | 6.61 | 6.51 | 6.52 |
+
+  GSAS-II clips the same way (`GSASIImpsubs.py:177`), so it stays (Rule 5).
+
+*How general* (`docs/wp/2062-probe/lebail_bench.py`). 26 patterns, up to five starts, 112 fits: cell 0.1 % long with the preset's widths,
+a third of them, three times them or a zero background, and cell 0.3 % long. "Lost" is Rwp over
+three times the best Pawley fit's; "a off" is over 2 esd from its a, lost fits included.
+
+  | | Pawley | Le Bail, one pass | up to ten |
+  |---|---|---|---|
+  | lost | 2 | 17 | 17 |
+  | a off | 3 | 37 | 28 |
+  | Rwp > 1.1 × Pawley's | 4 | 66 | 58 |
+
+Ten passes cost 1.8 times one at the median and 6.7 at most, and 1.2 times Pawley. Of the 17 lost
+Le Bail fits 10 start from widths a third of the true ones. SRM 660c's a moved from 0.1 to 2.0 esd
+(5 ppm) with the extra passes, and one CuCr₂O₄ start's from 4.7 to 10. The planted cells: Pawley
+lands within 1 esd on the corundum and the capillary, and 9 ppm (0.3 esd) off on fluorapatite once
+its 60 ppm wavelength difference is taken out. Le Bail lost the first from sharp widths and ran
+the capillary's cell away from a zero background.
+
+*Settled by Claude under the 2026-12-12 delegation (`docs/rulings.md`), checked blind.*
+1. `lebail_passes` is 10, was 1. Alternatives: 1 with the manual saying so, 3, no cap.
+2. A pass whose Rwp is above the background alone's ends the passes, and
+   `LEBAIL_ALTERNATION_STOPPED` gives both numbers at info. The checker narrowed this: the first
+   draft named a cause and advised Pawley, against "the number is enough" (Yue, 2026-12-24).
+   14 such starts on 10 patterns, run on without the stop, never came below it. NAC's second pass
+   took 265 s.
+3. `profile_only`'s stage order stays. Widths before the cell rescues the sharp start on four
+   patterns and breaks SRM 660c, Si 640c and OH_53.
+4. `LEBAIL_CONVERGED_REL` stays 1e-4 as a default stop.
+5. An `rxt 2` plan with no `passes` line reads 10. An `rxt 1` one, which 1.14.0 or earlier wrote, reads
+   the 1 it meant. *Changed 2026-12-29 (PR #2702), settled by Claude, checked blind by Claude (same pick), under
+   `gui/CLAUDE.md`: an untouched document emits no verbs.* Both read 10 before, and a Le Bail document
+   nobody had edited was refused.
+
+*Texts.* The mode table, the help and the plan descriptions say Le Bail needs a cell and widths
+near the answer (Le Bail 2005, p. 318) and that Pawley comes first.
+`docs/docs/reference/le-bail.md`, a new page, carries the table.
+
+*`PhaseMicrostructure.separable`* (item 8 of the guides' findings). It copies the width trend's
+verdict on the misfit a fit left over, and `derived.md` told the reader to use it on the refined
+size and strain. LaB₆ with 400 Å and 1.0 × 10⁻³ planted, three seeds: size alone reads 328(1) Å;
+both free read 397(3) to 400(3) Å with ρ −0.91, and the field reads `None`. The docstring, the
+manual, the skill and the printed label now say what it is. Removing or redefining it waits on Yue.
+
+*Axial divergence under `pawley_default`.* The presets stay (issue #1555, settled 2026-12-25,
+WP-2369). a in ppm from the certified, planted or with-axial value, displacement freed / zero freed:
+
+  | Pattern | With an axial stage | Without |
+  |---|---|---|
+  | SRM 660c | +5 / +92 | −96 / −47 |
+  | planted, S/L 0.025 | −2 / −3 | −119 / −174 |
+  | planted, S/L 0.010 | 0 / 0 | −23 / −33 |
+  | fluorapatite, between arms | 0 / −99 | −111 / −256 |
+  | magnetite, between arms | 0 / +32 | −189 / −226 |
+  | corundum, between arms | 0 / −197 | 0 / −197 |
+
+  The fit says nothing without the stage, but `Refinement.suggest` does: it puts
+  `instrument.geometry.axial_sl` first on SRM 660c (ΔBIC +190) and fluorapatite (+257), and puts
+  the Kα₂ weight first on corundum, whose S/L refines to 0. `pawley_default`'s description now
+  points there and to a calibrated instrument. `lab_bragg_brentano` and `instrument_calibrate`
+  are the presets with the stage.
+
+*Tests.* Seven files pinned one run of the plan without saying so and now declare
+`lebail_passes=1`; `test_placed_limits.py` switches the background stop off for its own count.
+
+*Gates* (Windows x86-64, `[dev]`, three workers). The 111 files that name Le Bail, fast rows: 11
+failures, each repaired and its file re-run green. Slow rows of the Le Bail, Pawley, width and
+cross-backend files: 151 passed, 13 skipped, 11 xfailed. `[jax,torch]` rows skipped. Slow indexing
+rows not run, since the indexer validates by Pawley. Sphinx `-E -W`, ruff, Vale, the skill caps,
+the audit delta and the rulebook limits pass. `tests.reader_output` reads unchanged. The full suite
+was not run. One failure is the base's: `test_tutorials.py::test_committed_notebooks_are_their_sources`,
+where notebooks 02 and 02b still name atoms by index (`atoms.6`) and their scripts by label.
+
+*Open.* The maintainer decides whether `PhaseMicrostructure.separable` is removed, redefined or
+kept. The guides `cell_without_structure.md` and `size_strain.md` on `stack/2026-12-26-c4aacd-24`
+speak of Le Bail and of `separable`, and want aligning with this branch when both are merged.
+
+*Added at the merge* (`stack/2026-12-26-c4aacd-25`). Both guides and the prose of tutorial 04 are aligned.
+On the guide's SRM 660c fit, from a 760 ppm too long, Le Bail's a was 0.3 ppm below Pawley's at one pass
+and is 4.8 ppm above it (two esds) at ten, Rwp 8.054 and 7.981 %. The certificate is 4.156826 Å: 4.6 ppm off
+then, 9.7 now. A second `generality-review` corrected the wording of eight audit rows and two help texts.
+Figures the rows quote and this entry lacked, read from the bench's own output: 5 of the 112 fits
+reached the cap (corundum from three starts, LaMnO₃ from two), and corundum's last gains were
+1.1e-3, 1.0e-3 and 3.6e-4 of Rwp. The bench holds 18 starts
+on 12 patterns that ran on past a first pass above the background, two or three passes each, none below it
+afterwards. The entry above says 14 on 10, and the audit row now quotes the 18.
+
+### 2026-12-25 (20th session) — a fit with a Pawley or Le Bail phase has the χ² `evaluate` gives (#2648)
+
+A result is measured on one more compile, whose peak windows are sized at the answer. A Pawley
+fit skipped it and reported the windows its last stage started from. A Le Bail fit had it, and
+carried intensities partitioned on the older windows. `evaluate` extracts them on the answer's
+windows, so the two read different χ². Both kinds of fit now extract once more there, in
+`Refinement.fit`, `run_stage`, a joint fit and a series (`refine._on_answer_windows`,
+`least_squares.solve_pawley_intensities`). Esds, cells and widths stay the solve's.
+
+*Cause, measured.* Sizing the solved model's windows at the answer reproduces `evaluate` to 0.011 in
+χ². The remainder is the intensities solved again there. Node counts, overlap groups and the
+reflection list were the same. The gap is one channel gained or lost at a window's edge, for the
+lines of **both** phases. On the issue's small pattern only the strong lines show it. On the
+SrTiO₃ child with a 0.05° step it is all over the pattern. Both accounts in the issue are the one mechanism.
+
+| pattern | mode | χ² before | χ² now | `evaluate` − fit, before | now |
+|---|---|---|---|---|---|
+| CeO₂ + NaCl, four width starts | Pawley beside Rietveld | 4010 | | −0.003 to −0.10 | < 1e-6 |
+| CeO₂ + NaCl, two starts | Le Bail | 4500 | | +11.3, −31.5 | < 1e-4 |
+| SrTiO₃ child + NaCl, six seeds | Pawley beside Rietveld | 3050 | | −3.2 to +10.3 | < 1e-6 |
+| fluorapatite | Pawley | 11186.36 | 11186.27 | −0.09 | < 1e-6 |
+| fluorapatite | Le Bail | 20356.3 | 20184.1 | −172 | 1e-5 |
+| SRM 660c | Pawley / Le Bail | 15435.99 / 15668.07 | 15435.90 / 15667.95 | −0.09 / −0.12 | < 2e-4 |
+| bigcell, 886 lines | Pawley / Le Bail | 6094.71 / 9036.4 | 6096.27 / 8978.5 | +1.56 / −57.9 | < 5e-5 |
+| bigcell-120, 1568 lines | Pawley | 7220.56 | 7219.82 | −0.74 | 4e-6 |
+
+The reference value of each row is `evaluate` at the answer, which did not move. A Rietveld-only
+fit takes no new branch.
+
+*Cost*, as a share of the whole fit's wall time (loaded PC): the extra compile and the solve take 3.6 % of a 2.0 s
+fluorapatite Pawley fit, 4.2 % of a 1.2 s SRM 660c one, and 0.5 and 0.4 % of the two large cells.
+Le Bail had the compile already, and its partition adds 1.1, 1.9 and 0.7 %.
+
+*What stays.* A refit from a fit's values still lands on another χ², by 1.06 rms over 16 seeds of
+the child with a Pawley phase and 1.54 with Rietveld phases alone. A window's 2 % cut falls on
+another channel when a refit moves a parameter by a tenth of an esd. So the false ΔBIC of the
+issue can still occur at that size, in every mode. The two would have to be measured on one set of windows.
+[WP-2317](2317-a-large-cell-fits-as-fast-as-its-reflections-allow.md)'s entry of the same day does that
+for the comparisons rietx makes.
+
+*Settled by Claude* (blind `decision-check`; its picks matched the author's on all three).
+1. A Pawley result is extracted on the answer's windows. Carrying the solve's intensities
+   there without solving left up to 0.01. Having `evaluate` read the fit's own windows would make
+   it depend on what ran before.
+2. A Le Bail result is partitioned there too, under Yue's delegation of 2026-12-12. This closes the
+   question WP-1542 left here: the cost it had not measured is 0.7 to 1.9 %.
+3. Drawing a stored step again extracts as the fit did, so the drawn curve is the fit's. The step
+   keeps the intensities its own Rwp was measured with. Writing the final ones into it would change
+   what a stored field means.
+
+*Moved pin.* `test_lebail_alternation.WORSE_KEPT_RWP` 0.139185 → 0.138969, which is what `evaluate`
+read at that answer on both trees.
+
+*Tests.* `tests/test_structure_free_answer.py`, 30 rows. Of the 29 run on the old source 22 failed.
+The Rietveld rows, the cap row and the two stored-step rows passed there. Release note
+`issue2648.numbers-that-move.md`.
+*Gates* (Windows, `[dev]`, no jax or torch, so their rows skipped): the 194 test files the change can
+reach, 11254 passed and one failed. That one, in `test_api_choices.py`, read `refine.py` while its
+docstring was being edited, and the file passes on the final tree. Slow rows 231 passed, tree-wide
+files 2180 passed. Three Rietveld standards are bit-identical to the old source in curve, values
+and esds. The full suite did not run. Branch `pawley-chi2-1225`, no PR of its own.
+
+### 2026-12-25 (19th session) — a Le Bail or Pawley stage no longer counts what an earlier stage left free
+
+A Rietveld `run_stage` that freed the scale and Biso left them free for a Le Bail or Pawley stage
+after it. They moved nothing and had no esd, and they were counted, so χ²_red and every esd read
+slightly high. The stage now fixes every free row its mode cannot refine, as the joint runner
+does. The next Rietveld stage refines them again, as before. `fit()` never had this.
+
+*Measured* (Windows, `[dev]`; each standard's own protocol, then one stage on the cell, old tree
+against new):
+
+| pattern | mode | parameters | χ²_red | every esd | largest shift |
+|---|---|---|---|---|---|
+| SRM 660c | Le Bail / Pawley | 18 → 15 / 42 → 39 | −0.056 / −0.057 % | −0.028 % | 3e-8 esd |
+| fluorapatite | Le Bail / Pawley | 20 → 12 / 226 → 218 | −0.14 / −0.15 % | −0.070 / −0.072 % | 0 |
+| 11-BM NAC | Le Bail / Pawley | 24 → 14 / 86 → 76 | −0.046 % | −0.023 % | 2e-8 esd |
+
+Rwp and the diagnostics are the same. No row that left the result had an esd.
+
+*Settled by Claude* (blind `decision-check`; its picks matched the author's on all four).
+1. The working free set keeps the rows, as it keeps a phase the data could not see
+   (`_record_free_paths`). Dropping them, as a staged Pawley `fit()` does, left a Rietveld, Le Bail,
+   Rietveld sequence on SRM 660c with 15 free rows where it had 18, and no message.
+2. A history step stores that set, so drawing it again fixes the rows too. A step from release 1.14
+   or earlier keeps them free, and its count is the one its fit reported. The node's own schema
+   stamp tells the two apart, with the step's count of parameters for a development version's step.
+3. A row that was free and that the stage's own glob names stays in the set too. It left it before.
+4. `StageResult.fixed_by_mode` keeps its meaning: rows the caller set to refine.
+
+The check found two gaps in the draft, both fixed. The count alone misread an old step holding as
+many rows as the mode fixed. `result.parameter()` gave no reason for a missing row of a Pawley phase
+beside Rietveld ones.
+
+*Tests.* Five cases, three functions, all failing on the old source: `tests/test_refine_setting.py` and
+`tests/test_pawley_beside_rietveld.py`. Release note `wp2062-earlier-stage.numbers-that-move.md`.
+
+*Next.* The pseudo-symmetric cell field waits on Yue. Branch `small-fixes-b-1225`, no PR of its own.
+
+### 2026-12-24 (18th session) — the widened hold measured on more structure types, on real data and on phases in the clear
+
+PR #2606 changes which phases rietx calls unseen beside a Pawley phase. Its whole-plan counts came from one
+simulated family. This session ran whole plans on more, on main (`c8badf043`) and on the PR (`e8f04513c`). No
+behaviour changed. The plans are `mccusker_default` and `mccusker_structural`, and the phase's scale was
+refined or held by the user. "Silent" below means that the phase's cell ended free and no `PHASE_UNCONSTRAINED` named it.
+
+| what was fitted | fits a tree | main | PR |
+|---|---|---|---|
+| (a) 11-BM NAC by Pawley, CaF2 by Rietveld, its cell exact, ±0.05 % and ±0.1 % off | 30 | all free, 585σ, cell within 9 ppm | the same |
+| (a) the same, ±0.3 % off | 8 | all free, 585σ, within 9 ppm | the same |
+| (a) the same, ±1 % off (the peaks miss) | 8 | 2 held, 6 on a wrong cell at 3.6 to 9.3σ, silent | the same |
+| (b) present, AlAs over Ge and Sr2MgWO6 over SrTiO3, 0 to 0.1 % off | 180 | 6 held | the same 6 |
+| (b) absent, scale refined | 60 | 0 silent | 0 silent |
+| (b) absent, scale held at 0.1 or 1 times a real amount | 120 | 73 silent | 7 silent |
+| (c) absent, lines mostly in the clear, scale refined | 144 | 2 silent | the same 2 |
+| (c) the same, scale held at 0.05 of a real amount | 72 | 1 silent | 1 silent |
+| (c) the same, scale held at a real amount | 72 | 44 silent | 13 silent |
+
+*(a)* CaF2 has most of its lines clear of NAC's, so the hold never engages. It shows that the PR leaves an ordinary
+real mixture alone. It does not test the start rule.
+
+*(b)* A present phase reads 140σ (AlAs) and 263σ (the double perovskite) where main read 216 and 443σ. Its cell comes back
+within 8 ppm when the scale is refined or held right. The 6 held are AlAs 0.1 % off with its scale refined, which goes to zero before the
+cell is freed, on both trees. Ten of main's silent fits look right (GoF 1.02 to 1.04): an absent double
+perovskite at 33 to 42σ. On the PR they are held and named at GoF 2.8 to 3.1. No absent fit of (b) on the PR is both silent and under GoF 1.5.
+The weight fraction says nothing here, since the one structural phase is always 100 %.
+
+*(c)* Si or Al2O3 beside LaB6 and a primitive La phase beside Si, eight seeds, three plans, two with a width stage added. The same
+specimens with the host fitted from its structure gave 2 of 144, 1 of 72 and 12 of 72 silent, on both trees. So beside a Pawley
+phase the PR now matches a fit without one, and main did not. The refined-scale phase chases nothing on either tree. With the scale held at a
+real amount every fit on the PR is visibly wrong (GoF 2.4 and over), and all but two on main, one of them silent at GoF 1.02. In the
+two plots opened the absent phase had pushed the Pawley lines 1 and 5° off their peaks. Even a held phase's cell can end over 0.1 % from its start there,
+moved by an earlier stage (PR 21 of 72, main 54, no Pawley phase 34).
+
+*The harm the judge asked about.* The older start guard is off for a phase in the clear, and two things follow when its scale is
+held. A stage frees it, solves, puts it back and solves again: 13.2 readings a plan against 7.7 at
+0.05, and 3.1 s against 0.9 s. On the 11-BM pattern, with an absent LaB6 or Al2O3 modelled beside NAC and CaF2, a plan took 31 to 54 s against
+3 to 6 s. In one of those four fits the LaB6 width ran to 7e4° once a width stage came. The phase then read 9e9σ, was not
+named, and kept 20 wt%; `CELL_RUNAWAY` and `SIZE_UNUSUALLY_SMALL` fired. Since PR #2601 removed the second code, a rerun on the merged
+tree gives the same numbers and only `CELL_RUNAWAY`, which names the cell and says nothing of the width. Main held and named it. That reading is false because an infinitely
+broad phase is flat, so its scale and its width are one direction.
+
+*"Its lines are covered" as the switch: tried, not taken.* It needs no new number: ask for both readings only where the phase
+reads seen with the Pawley intensities held and unseen with them free. The four real fits went back to main's
+results and 4 to 8 s. But it loses phases that are there. La/Ag present, scale held at 2 %, cell 0.08 to 0.1 % off: 11 of 24 end held,
+against 0 on the PR and 5 on main. Scale refined, 0.04 to 0.06 % off: 7, 6 and 4 of 24. *Settled by Claude* on those counts: the PR's switch
+stays, since a present phase held for good costs more than a second solve. The alternative is the covered switch.
+
+*Also changed.* The cut under which a column reads as absorbed is named once, `statistics.COLUMN_SEPARATION_FLOOR`, and
+`refine.SCALE_B_SEPARATION_FLOOR` reuses it; its audit row is tier 1. `marginal_rows` now says that the cut is the
+covariance's own for a pair, and √(P/2) under it with P columns. It also says what rounding leaves: 1e-16 of a column where the lines are
+distinct or coincide, and 1e-4 to 1e-3 where a pair lies 2e-7 to 1e-5 of a width apart. The `StageResult.held` row carries this entry's
+counts, and the 3σ rows name a real phase wholly under Pawley lines as a failure.
+[WP-2073](2073-the-qpa-record-says-what-its-fraction-rests-on.md) goes from P3 to P2: a silent wrong number, on a path few fits run.
+
+*Second review* (independent, on `e8f04513c`). It ran 180 more fits of phases that are present, and the PR held 46 of them against main's 46. It would merge.
+
+*Ruled 2026-12-24 (Yue)*, verbatim: "1A", on the brief "May rietx hold a phase that's hidden under a Pawley phase?". A is to
+hold it and warn. B was to warn and not hold, and C to leave main as it was. The brief gave these costs. A hidden phase is held even if it is
+in the sample, and a setting turns this off (`phase_support_sigma=None`). Real phases wrongly held stay at 6 of 180 in one test
+and go from 4 to 6 of 24 in a harder one. Four real NAC fits with an absent phase added took 31 to 54 s against 3 to 6 s, and in one of
+them a peak width ran away, which main prevents. The ruling covers the widened hold and its start rule, so the `StageResult.held` row is
+now dated 2026-12-24. That is the dated approval the judge's report below asks for.
+
+*Generality* (the `generality-review` judge's report on `e8f04513c`, unedited):
+
+Read only; nothing run. Counts are the author's (WP-2062, 17th session). The four-column tables are folded into lines to fit 25.
+
+**1. Reading beside a Pawley phase: `holds` as a statistic (tier 1). The hold it now triggers is Yue's row, not mine to approve. The case for is stronger.**
+- Decides: a phase wholly under Pawley lines reads near 0σ, so its cell is held even if it is in the specimen. Ambiguity is kind 1 for the hold. Presence is kind 3, and the message says so ("the data cannot show whether the phase is present").
+- Against: a refiner who weighed in a known phase and fixed its scale would still refine its cell; `phase_support_sigma=None` lets him. `_significance_columns` leaves out another Rietveld phase's scale for the opposite reason, so the two cases differ on purpose. Fails when the stored scale nearly fills the pattern: 7 of 24 absent La/I fits read over 3σ. The likely cause is that the projection ignores the Pawley intensities' zero limit.
+- For: Frisch-Waugh-Lovell is an exact identity, tested against the full solve. The old reading called absent phases present on all 24 of those fits and gave one 15 wt%. No tuned number was added.
+- Families: simulated cubic pairs plus one real pattern (11-BM NAC with CaF2), all development data. Program defaults: none given. Record: `StageResult.held`, `support_sigma`, `PHASE_UNCONSTRAINED`. Would change it: a real mixture where a covered, weighed phase is held wrongly.
+
+**2. The cut 2·√PINV_RCOND: `holds`, tier 1, derived. The case for is stronger.**
+- For: same derivation as `SCALE_B_SEPARATION_FLOOR`; the 2 comes from λmax ≈ 2, so there is no free factor. By my estimate the verdict barely depends on it: a column keeping 1e-7 of its length reads far under 3σ either side of the cut.
+- Against: "the covariance's own" cut is exact only for a pair. With P columns the real cut can be √(P/2) higher, about 27 times at 1500 intensities. `refine.py` says this at the sibling; `marginal_rows` does not. The new tests cover an exactly absorbed column, not the cut's value.
+- Row: the table cannot see an inline number, so no test fails, and I found no declarations list for one. Convention wants a row: both siblings (`SCALE_B_SEPARATION_FLOOR`, `RANK_RTOL`) are named constants with tier-1 rows. Name it once in `statistics.py`, let `refine.py` reuse it, add the row; tier 1 needs no dated approval. Would change it: a fit whose verdict flips when the cut moves tenfold.
+
+**3. Start-of-stage rule (hold only when both readings say unseen): `weak`. The case for wins on these fits; its generality is not shown.**
+- For: a wrong start hold is permanent for the plan; a missed one costs a second solve and is judged again at the answer. Present phases held wrongly fell from 22 to 6 of 24 and 22 to 0 of 24. Absent ones held: 45 of 48, against main's 34.
+- Against: (a) the switch is "the fit has a Pawley phase", but the reason given is "its lines are covered". A phase wholly in the clear also loses WP-1523's protection against chasing noise. (b) "A low reading may mean not found yet" is not special to Pawley; the 3σ row still owes that test for ordinary fits (a minor phase started one peak width off).
+- Families: one. Every whole-plan count is simulated CsCl-type La/X over its body-centred parent; the 11-BM case tested the reading, not this rule. The rare-feature clause allows one family only if the row says so, and no row does. It is a tier-3 action, so it goes to Yue.
+- Cost: at 93 % and 300 % of the Pawley intensity, 14 and 16 of 32 absent La/I fits are held, against 18 and 32 without this rule and 0 on main (La/Ag: 32 of 32 at both). `_start_support`'s docstring names only the second solve, and the release note names neither.
+- Would change it: whole plans on NAC/CaF2 with the cell 0.05 % off and on one non-CsCl pair, plus an absent phase in the clear.
+
+**4. Existing rows: none is now false; two places are incomplete.**
+- `StageResult.held`: says an unrefined scale is read "over the same marginal esd, both runners". It omits the free Pawley intensities, the start rule, the one family and the 93 % failure. Yue ruled its earlier widenings (instrument, joint) one by one, so this one needs his line too.
+- 3σ limit (`PHASE_SUPPORT_SIGMA` and its two default rows): the stated failure, a real phase at ~1/16 000, should add "any phase wholly under Pawley lines". `PHASE_UNCONSTRAINED`, `released`, `collapsed` and the `SCALE_B` rows stay correct. `PHASE_UNCONSTRAINED.suggestion` was already unaudited and its count stays 1. Outside the table, the `PhaseQuantity.support_sigma` comment also omits the free intensities.
+
+**Before the merge:** no code behaviour must change; on the author's counts it beats main except 6 against 4 present phases held. Required: (i) update the `StageResult.held` row as above; (ii) get Yue's dated approval of the widened hold and start rule, as one question. Should go in the same commit: the named cut with its row, and the 93 % cost in `_start_support`'s docstring and the release note. The item 3 measurements can follow if the row says "one simulated family, untested beyond it".
+
+*Gates* (worktree `.venv`, `[dev,jax]`, win32/x86-64, 6 workers, main merged at `e2f6ed889`, PR #2601 in it). The 20 files
+that touch the changed functions, the table, the documents and the names, `not slow`: 909 passed, 1 skipped. The backend matrix with the
+round-robin's Pawley row and its trace-phase row (both slow): 369 passed, 168 skipped, 2 xfailed. The whole round-robin file passed (24) before #2601 was
+merged, at `9a742b992`. Ruff, Vale (0 errors) and `tests.reader_output` (no change) are clean. No fast or full suite here: CI runs the fast one.
+
+*Next*: the 15th session's list.
+
+### 2026-12-24 (17th session) — a phase hidden under a Pawley phase's lines no longer reads as present
+
+A fit can treat one phase by Pawley and the others from their structures. If every line of one of
+those others lies under a Pawley line, the pattern cannot show whether that phase is there, because
+the Pawley intensities can draw any line they cover. Since PR #2503 rietx called such a phase clearly
+present, freed its cell and gave it a weight fraction, even on patterns made without it. It now reads
+as unseen, its cell is held, and a warning says the data cannot show whether it is there. A phase with
+lines of its own is still seen on those lines.
+
+*Cause.* `refine._answer_significance` read the scale with the Pawley intensities held. They had
+already absorbed whatever the stored scale left under their lines, so the reading was of the stored
+value. It is now marginal over them: `statistics.marginal_rows` projects their columns out of the
+other columns and out of the residual, and the existing readers run on what is left. A column that
+keeps under 2·√`PINV_RCOND` (6.3e-8) of its length is absorbed and reads 0σ. That is where the
+covariance itself stops telling two directions apart, derived as `SCALE_B_SEPARATION_FLOOR` is (the 18th
+session says for which lines rounding stays under it). There is no new tuned number.
+
+*Why the 15th session read 152σ and the probe did not.* In the 15th session's case both cells were equal and
+fixed, so the hidden scale's column lay exactly in the Pawley span. The pseudo-inverse drops such a
+direction, and it hands back a small esd instead of none. In that case it returns 514σ for the stored
+value. The 152 itself was not reproduced. The probe's cells differed by 2e-4 to 3e-4 or were free, so
+nothing was dropped. With the cells offset by 1e-6, 1e-5, 1e-4 and 1e-3 the reading is 0.46, 4.9, 48.7
+and 258σ, and 3.6σ with cell and width free.
+
+*The three candidates* (Si or a cubic alloy beside a Pawley phase, simulated, counting noise; 24 seeds
+unless said):
+
+| case | held, as #2503 | (a) marginal | (b) lower of the two |
+|---|---|---|---|
+| absent, all lines covered, stored at 0 to 1 | up to 86.5σ | median 0 to 0.9, 2 of 168 over 3σ, highest 3.64 | at most (a) |
+| present, all lines covered, stored at 1 | 255σ | median 0, 2 of 168 over 3σ | at most (a) |
+| present, lines clear | 279σ | 279σ | 279σ |
+| present, a few weak clear lines, stored at 0 (6 seeds) | 1.0σ | 9.3σ | 1.0σ, so not seen |
+
+(b) still follows the stored scale, and it calls a visible phase unseen. (c), the share of the scale's
+column inside the Pawley span, runs from 0.0002 to 1 for a hidden absent phase, whose cell wanders. It
+is 0.99 for a phase visible at 12.8σ, so no threshold separates the two.
+
+*Settled by Claude* under those measurements and Rule 1: (a). A blind `decision-check` agreed. It replaces the 15th
+session's item 1. The two reasons given there do not hold: the 152σ was the dropped direction, and
+another Rietveld phase's scale is left out because the hold could land on a phase that is there, while
+a Pawley phase is never held.
+
+*At the package's own decision* (10 seeds, a third phase present). Stored at 0, 0.01, 0.02, 0.05, 0.3,
+1, 3 or 10 times the reference, or refined, a hidden phase is held and named by
+`PHASE_UNCONSTRAINED` 10 times of 10 in every row, absent or present. A present phase in the clear is
+seen 10 of 10 at 130 to 280σ. An absent one in the clear is held in every row bar one refined fit at
+3.39σ. The weight fraction of a hidden phase whose scale is not refined still follows the scale handed in
+(15 wt% at 0.02), as for any unseen phase, and the warning now stands beside it. On the 11-BM NAC pattern, CaF2
+beside Pawley NAC reads 586σ over 2-24° and 646σ over 2-50°. Given a wrong cell, it reads 0 and is held.
+
+*What is left.* La/I in the CsCl arrangement under a body-centred Pawley phase, absent and stored at 1, where it
+carries 93 % of the Pawley phase's intensity: 7 of 24 fits still read over 3σ (highest 14), and 4 of 24
+with the scale refined (highest 102, the Pawley phase having walked off). At 0.3 or less, none of 24. The old
+reading was wrong on all 24. Through whole plans with the scale held, 14 of 32 are held at 93 % and 16 of 32
+with three times that stored, more than the pattern holds, so the Pawley intensities stop at zero. The old
+reading held none of either. (At `ba821f1aa` these were 18 and 32: the start hold below costs this.) For La/Ag, less like its parent, all 32 are held at both.
+
+*The start of each later stage* (found by an independent review of this PR at `ba821f1aa`). A stage held a phase at its
+start when the previous answer read it under 3σ. The new reading sees a mostly covered phase only on its weak
+clear lines. While its cell is 0.05 % off they miss their peaks, so the phase read low, its cell was held, and no
+later stage could find it. Beside a Pawley phase the start hold now takes the larger of the stage-start screen and the
+previous answer (`_start_support`), so it holds a phase only when both call it unseen. The answer still
+judges by the new reading alone. `mccusker_default`, La/Ag over its Pawley parent:
+
+| fits held at the end | main | `ba821f1aa` | now |
+|---|---|---|---|
+| present, cell 0.04 to 0.06 % off, scale refined (24) | 4 | 22 | 6 |
+| present, cell 0.08 to 0.1 % off, scale held at 2 % of the true one (24) | 5 | 22 | 0 |
+| absent, scale refined, La/I, La/Pd and La/Cu (48) | 34 | 47 | 45 |
+| absent, scale refined, La/Ag (16) | not run | not run | 16 |
+| absent, scale held at 0 to 3 times the reference, La/Ag (160) | not run | not run | 160 |
+
+*The six.* Each one's scale refined to under 3σ while the cell was off, so the screen holds it too. Main
+holds four of them for the same reason and freed the other two because its reading rose to 4.0 and 5.7σ at the last answer.
+Freeing the cell of a phase with no intensity is the flat direction the hold exists for, so this stays. The
+review's own patch dropped the previous reading only where the stage refines the scale. It leaves the
+second row as it was, so it was widened. The price is a second solve in each stage for an absent phase. A series of eight
+patterns, the phase growing in, fading out or never there (two seeds), read it at 3.8σ and over wherever it was present and at
+3.0σ or under elsewhere.
+
+*Siblings.* The refined scale's reading had the older, weaker form (up to 320σ on a hidden phase)
+and is fixed by the same call. Clean, read in the code: esds, `HIGH_CORRELATION`, `FLAT_DIRECTION`,
+discarded directions and the QPA esds take the covariance with the intensities in it; a series
+copies each pattern's reading; a joint fit refuses a Pawley phase beside Rietveld ones. Left, still
+read with the intensities held: the stage-start screen, which only chooses what to hold before
+the solve (above); `soft_modes`; the background and roughness absorption tables; and the scale-B separation
+test. For the last, a phase over 26-48° beside Pawley lines refined to a scale of 0.0004(8274) and B
+of −4.6(15671) with no hold. The same fit with both phases from structures did the same, so the
+gap is not Pawley's. `FLAT_DIRECTION` fired on both.
+
+*Rank and size.* With reflections that merge exactly, a restraint row for a line off the data, and a tetragonal
+cell within 1e-10 to 1e-5 of cubic, the share of the scale's column that is left equals an SVD's to 4 decimals and
+nothing is amplified. The full matrix's pseudo-inverse still returns its false esd when the cells coincide. On 1500
+intensities over 48 000 points the projection now takes 90 MB beside the 582 MB Jacobian; copying the block took
+629 MB. It costs a few seconds there, most of it the normal matrix and its eigensolve, and that stays.
+
+*Filed in [WP-2073](2073-the-qpa-record-says-what-its-fraction-rests-on.md)*: a scale no stage refines keeps
+its weight fraction whatever the reading, and the same absorption happens under another Rietveld phase, in 1.14.0 too.
+
+*Fits with no Pawley phase are unchanged.* Fifteen test files (750 tests) were run on main's source and on
+this branch with every result and every significance reading hashed: 1096 distinct records, equal in
+both.
+
+*Tests.* In `tests/test_pawley_beside_rietveld.py`, the test that pinned the old reading (257σ) and the old
+message's test are replaced by tests of the hidden phase (absent and present), of weak clear lines
+against the full-matrix solution, and of a failed eigensolve; two in `tests/test_covariance_scaling.py`.
+On main's source eight of those cases fail.
+Three more cover the start hold: a present phase off its cell and an absent one, each through a whole plan, and the
+rule itself. On `ba821f1aa` the present cases and the rule's test fail. `/code-review high` found one fault, fixed: a failed
+eigensolve in the projection would have lost a finished fit.
+
+*Gates* (worktree `.venv`, `[dev,jax]`, win32/x86-64, 6 workers, `not slow`, main merged at `c8badf043`). The 17
+files that touch the changed functions, the documents and the names: 816 passed, 1 skipped. The round-robin's
+Pawley row (slow): 1 passed. The hash comparison above was repeated on this tree, equal again. The backend matrix ran before
+the review's changes: 367 passed, 168 skipped (118 for want of torch, 50 by design). Ruff, Vale (0 errors) and
+`tests.reader_output` (no change) are clean. The added tests take 12 s in that run, none in the slow tail. No fast or
+full suite here: CI runs the fast one. *Generality*: the judge ran after this session, and the 18th session's entry
+carries its report.
+CI on `ba821f1aa` failed one test these files missed: the built `reference/refinement` page was 14 characters over its
+50 000 cap. The section is cut, and `tests/test_manual.py` joins the gates for a change to a manual page.
+
+*Next*: the 15th session's list.
 
 ### 2026-12-23 (16th session) — the empty-phase refusal names the route for a bare cell
 
@@ -996,8 +1426,10 @@ its picks matched the author's on both calls).
 *Code review* (`/code-review high`, without `--fix`, since the suite was running in this tree).
 Eight findings. Applied: the clamp, the "either" wording, the help entry's condition, the value
 rounding, and the test's choice of covariance solve. Declined: (a) carrying the sum's esd on the
-result or the history record, which is alternative 1 above and a decision for Yue; (b) the
-skill row, which the review misread (its column lists what not to do, and "use an individual
+result or the history record, which is alternative 1 above. *Corrected 2026-12-24 (WP-2004):* the
+result half was never his. A result field is settled in its PR with a blind check (his ruling of
+2026-11-22), and it landed as `RefinementResult.overlap_groups` when the diagnostic was removed.
+The history record is a stored format, so that half is his; (b) the skill row, which the review misread (its column lists what not to do, and "use an individual
 intensity" belongs there); (c) a stale `PawleyBlock.stderr` after a later solve whose
 covariance fails, which is older than this change and shared by both fields.
 

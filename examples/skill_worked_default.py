@@ -31,23 +31,24 @@ data = rx.read_pattern(PATTERN)
 structure = rx.Structure.from_cif(CIF)
 instrument = rx.Instrument.bragg_brentano(radiation="CuKa")
 limits = (float(np.min(data.two_theta)), float(np.max(data.two_theta)))  # narrow to what you trust
-instrument.background = rx.auto_background(data, kind="chebyshev", two_theta_limits=limits).background
+instrument.background = rx.auto_background(data, two_theta_limits=limits).background
 
 strong = sorted(rx.pick_peaks(data, instrument).peaks, key=lambda p: -p.intensity)[:12]
 h = float(np.median([p.fwhm for p in strong]))                           # §1 width seed
 instrument.profile.w.value, instrument.profile.x.value = (0.6 * h) ** 2, 0.6 * h
 
 ref = rx.Refinement(structure, instrument)
-ref.use_preset("mccusker_structural")                                    # what refines, §2
-ref.fit(data, mode="pawley", two_theta_limits=limits)                   # rule 4: profile first
-ref.set_vary(["instrument.profile.*", "instrument.zero_shift"], False)
+ref.use_preset("mccusker_structural")                     # what refines, §2
+ref.fit(data, mode="pawley", two_theta_limits=limits)     # rule 4: profile first
+ref.set_vary(["instrument.profile.*", "instrument.zero_shift",
+              "instrument.geometry.sample_displacement"], False)
 result = ref.fit(data, two_theta_limits=limits)
 
-print(result)                                                            # rule 8
+print(result)                                             # rule 8
 for d in result.diagnostics:
     print(d.level, d.code, d.where, "->", d.suggestion)
 report = ref.report(plan="mccusker_structural")
-if report.abstained_reason:                                              # rule 17
+if report.abstained_reason:                               # rule 17
     print("Layer 1 abstained:", report.abstained_kind, report.abstained_reason)
-print([u for u in report.unmatched if u.kind == "unmatched_obs"])        # rule 10
-print(ref.summary(deliverable="structure", report=report))               # §4b
+print(report.residual_peaks[:10])                         # rule 10
+print(ref.summary(deliverable="structure", report=report))  # §4b

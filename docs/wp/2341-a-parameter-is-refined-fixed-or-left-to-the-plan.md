@@ -506,6 +506,14 @@ RIETAN-FP's `NAUTO=2` and MAUD's wizard also order the stages for the user
 
 ### Inherited
 
+- **2026-12-27, from the issue triage (#2654, a bug): a `Parameter` inside a nested dict loses the range its field declares.** Mike has the fix
+  (`fix/nested-declared-bounds` on his fork). Its pull request was asked for on the issue on 2026-12-27, so nothing is built here.
+  Reproduced at `c00d000f8d` with pydantic 2.14.4: `Atom(occ={"value": 1}, …)` has `occ.min` 0, and the same dict
+  under `Structure.model_validate` has `occ.min` at −∞. `_inherit_declared_bounds` (`schemas/common.py`) takes
+  `info.field_name is not None` for an assignment, and pydantic 2.12 also sets that name on a nested model.
+  A file rietx wrote states every attribute and is unaffected. The same pull request raises the floor to `pydantic>=2.8`,
+  below which `import rietx` fails. Placed here because this WP owns what a `Parameter` holds when nobody stated it.
+  WP-2088, which built the seam, is closed.
 - **2026-12-24, what is left of #2574** (from the issue triage in PR #2595, narrowed by PR #2597): a function
   that rebuilds a phase does not carry the refine setting over. `change_basis` and
   `standard_setting` now do. Three places still do not:
@@ -1085,6 +1093,57 @@ measured number.
   (the package's per-stage hold).
 
 ## Handover log
+
+- **2026-12-25 (a trial that can free nothing says so, #1649)** — `predict_then_verify` applies one
+  suggested step in a trial fit. Where the caller had fixed every parameter the step names, the trial
+  freed nothing and answered "+0.00%; rolled back", which reads as a step that did not help. It now runs
+  no trial, and `reason` names each pattern and what holds it. Where only some patterns are fixed, the
+  trial runs and `reason` adds the fixed ones. By a ghostshift runner, on branch `joint-untie-1225`.
+  - *Settled by Claude* under Rule 5 *Convention*: `accepted=False` with a reason is what an action with
+    no paths already returned, and the words are `apply.unreachable`'s, which the window shows. The blind
+    check picked the same, over a raise (a loop would stop on a step the package wrote) and over a
+    warning (a refit that learns nothing). A step that names one fixed parameter in full still raises.
+  - *Limit.* A pattern over rows held for different reasons quotes the first one's reason, as the window
+    does.
+
+### 2026-12-25 (ghostshift runner) — a group whose rows are all held wears the padlock
+
+Branch `small-defects-1225`. After a calibration is loaded, every Peak shape row in the window is held.
+The group above them still drew a checkbox, which ticked when clicked and changed nothing.
+
+- **Done.** One drawing, `Params.svelte`'s `headBox`, now serves a group, the Occ, Biso and Position
+  columns of the atom table, and a Uij matrix. Its box acts on the rows that show a box. Where every row
+  wears the padlock, the head wears it too, and pressing it releases them all, pending until Apply.
+- **Siblings found.** Ticking every Biso, or every occupancy, also freed the rows the user had held,
+  because `set_vary(path, True)` replaces the setting. Those rows are now left alone. A coordinate held
+  on its own, as the floating-origin fix holds one, drew a box that did nothing and now draws the padlock.
+- **One change beside it.** A row whose release waits for Apply shows an open padlock and no box. A group's
+  box or a shift-click used to tick such a row out of sight, and no longer does.
+- **Position column.** With every atom's position held it draws nothing, as before. Each atom's own
+  padlock stands beside it.
+- *Settled by Claude under `gui/STYLE.md` § Components (the padlock means a parameter is held, the same on
+  every row):* the head's padlock can be pressed, as a row's can. The alternative was a mark that only
+  explains. A blind check agreed.
+- *Gates.* `gui/src/next/heldrows.test.ts`, 7 cases, 4 of which fail on the code before. Vitest 1332
+  passed and svelte-check has no errors. Chrome on a built copy: the group's row keeps its place and size
+  through hold, release and Apply. The dist is left to the bot.
+
+### 2026-12-24 (second, ghostshift runner) — the exchange scan reads a fixed row again
+
+PR #2621. `report.identifiability.exchanges` is where a reader learns that a parameter held in the fit
+could have carried what a refined one carries. PR #2464 made `vary=False` a hold. The scan frees each
+held parameter for one Jacobian, and `ParameterTable.set_vary` declines a hold. So every row the caller
+fixed left the list: by `set_vary(path, False)`, on the model, or by a loaded calibration.
+
+- **Found by** the nightly on `e2f6ed889`. On the SRM 660c window cut at 56°, the zero shift and the
+  sample displacement fit equally well. With the displacement refined and the zero fixed at 0, the zero's
+  row was gone (R² 0.99999, the displacement 19.8 esd from 0). Before #2464, and in 1.14.0, it was there.
+  The test missed it until 2026-12-24 because its old assertion was also met by the transparency's row.
+- **Done.** The scan lifts the hold for its one evaluation and puts it back, as the phase support test
+  does. No fitted number moves. A row the caller fixed and one the plan never frees now read the same
+  numbers, which is the test. `Refinement.hold` rows appear too. 1.14.0 left them out.
+- **Siblings read.** `suggest` leaves a fixed row out on purpose (A9). `compare_rivals` refuses one and
+  names `set_vary(path, None)`. `held_shift_over_esd` already lifts the hold. A joint fit has no scan.
 
 ### 2026-12-24 (ghostshift runner) — a change of basis keeps each refine setting
 

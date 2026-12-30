@@ -31,7 +31,9 @@ zero shift 0.00800°, W 0.00025 deg²
 
 The standard was made with a zero shift of 0.008° and W of 0.00025 deg².
 [How to calibrate an instrument on a standard](calibrate.md) covers the calibration and how to save it for later sessions.
-With no standard, calibrate on patterns of the series you choose, and hold what they give.
+With no standard, calibrate on the pattern of the series with the sharpest peaks, and hold what it gives.
+A pattern whose peaks the specimen has broadened gives an instrument wider than the real one, and the sharper patterns then cannot be fitted.
+Refining that one pattern with `plan="mccusker_default"` is enough, because no certified cell is there to hold.
 
 ## Fit the series
 
@@ -44,18 +46,25 @@ With no standard, calibrate on patterns of the series you choose, and hold what 
 <!-- output of examples/guides/series.py -->
 ```text
 SeriesResult: 7 pattern(s), rietveld, direction=forward
-  diagnostics: none
+  series diagnostics: none; each pattern's own are counted below
   trajectory (T (K)):
-    largest step phases.0.cell.a 1302.0σ at p001→p002 (series.steps)
-    most frequent per-pattern codes: CAPILLARY_OFFSET_UNAVAILABLE on instrument.geometry.goniometer_radius_mm 7 of 7, FLOOR_HIT on phases.0.gauss_strain 7 of 7, FLOOR_HIT on phases.0.lor_size 7 of 7, … (series.code_counts)
-    [1/7] p000 x=300 converged Rwp=0.0409
-    [2/7] p001 x=400 converged Rwp=0.0410
-    [3/7] p002 x=500 converged Rwp=0.0400
-    [4/7] p003 x=600 converged Rwp=0.0406
-    [5/7] p004 x=700 converged Rwp=0.0407
-    [6/7] p005 x=800 converged Rwp=0.0403
-    [7/7] p006 x=900 converged Rwp=0.0404
+    largest step phases.0.cell.a 910.6σ at p002→p003 (series.steps)
+    per-pattern codes, worst level first: FLOOR_HIT on phases.0.gauss_strain 7 of 7 (+3 paths), PATTERN_UNDERSAMPLED 7 of 7, CAPILLARY_OFFSET_UNAVAILABLE on instrument.geometry.goniometer_radius_mm 7 of 7 (series.code_counts)
+    [1/7] p000 x=300 converged carried=yes Rwp=0.0409 (background alone 0.9639)
+    [2/7] p001 x=400 converged carried=yes Rwp=0.0410 (background alone 0.9637)
+    [3/7] p002 x=500 converged carried=yes Rwp=0.0400 (background alone 0.9638)
+    [4/7] p003 x=600 converged carried=yes Rwp=0.0406 (background alone 0.9639)
+    [5/7] p004 x=700 converged carried=yes Rwp=0.0407 (background alone 0.9639)
+    [6/7] p005 x=800 converged carried=yes Rwp=0.0403 (background alone 0.9640)
+    [7/7] p006 x=900 converged carried=yes Rwp=0.0404 (background alone 0.9641)
 ```
+
+`carried=no` marks a pattern the chain stepped over: its fit was rejected, or it fits no better than its background, as a frame with no beam does.
+Such a frame still reads `converged`.
+
+A series of more than ten patterns prints its first five and last five rows.
+The line between them counts the others and gives the range of their Rwp, as in `… 51 more, Rwp 0.0529 to 0.0701 …`.
+`series.summary(max_entries=30)` prints up to 60 rows.
 
 `labels=` names the patterns, and without it they are `p000` to `p006`.
 `two_theta_limits=` applies one fit range to every pattern.
@@ -63,8 +72,8 @@ SeriesResult: 7 pattern(s), rietveld, direction=forward
 ## Read the diagnostics first
 
 The series itself reports no finding here.
-`SeriesResult.code_counts` counts each per-pattern diagnostic over the series, one row per code and parameter, largest count first.
-The summary names the three largest.
+`SeriesResult.code_counts` counts each per-pattern diagnostic over the series, one row per code and parameter, largest count first, with the patterns' labels in `labels`.
+The summary names three codes, the worst level first and the largest count within a level, each with its first path and the number of other paths it fired on.
 A code that fired on most of the patterns describes the model, so fix it once for the series.
 Three codes fired on all seven patterns, and all three come from the synthetic setup:
 
@@ -73,7 +82,10 @@ Three codes fired on all seven patterns, and all three come from the synthetic s
   Set `Geometry.goniometer_radius_mm` on the instrument when you know it.
 - `FLOOR_HIT` on the specimen's size and strain terms says they ended at zero.
   The synthetic specimen has no broadening of its own, so zero is the right answer here.
-  On a real specimen, a width at zero on every pattern says the calibration already accounts for the whole peak width.
+  On a real specimen, a width at zero on every pattern has two readings.
+  Either the calibration accounts for the whole peak width, or it is wider than the instrument.
+  Rwp tells them apart: with a calibration that is too wide it rises on the patterns whose peaks are sharper than the calibration's.
+  Plot one of those patterns, and calibrate on it instead.
 - `PATTERN_UNDERSAMPLED` says the 2θ step is too coarse for quotable intensities.
   Only a new measurement fixes it.
 
@@ -124,7 +136,7 @@ The declaration changes no value.
 
 `SeriesEntry.held_shift_over_esd` is how many esds each pattern's data would move the held zero shift if it were freed.
 The scatter about zero grows as the square root of χ²_red, which is near 1 here.
-Each value is within about one unit of zero, so the data agree with the calibration on every pattern.
+The values scatter about zero with both signs and the largest is 2.03, so the data agree with the calibration on every pattern.
 Far beyond that scatter, with one sign on every pattern, the data want the held value moved.
 That is a calibration that no longer fits, or another misfit the held parameter can imitate, so check the fit before freeing it.
 The theory is in [Estimation § A held parameter along a series](../theory/estimation.md#a-held-parameter-along-a-series).
@@ -153,7 +165,7 @@ p006  warm    5 evaluations
 
 The first pattern runs the whole plan from your starting model.
 Every later one starts from its neighbour's answer and runs the plan as a single stage, about a third of the work here.
-When a warm fit diverges or its Rwp rises well above the series median, the pattern is fitted again from the neighbour's answer with the whole plan, and then from your starting model.
+When a warm fit raises, diverges, carries an `error` diagnostic or fits no better than the background alone, the pattern is fitted again from the neighbour's answer with the whole plan, and then from your starting model.
 `entry.rung` says which of the three attempts gave its values: `warm`, `warm_staged` or `cold`.
 
 `carry=` limits which parameters start from the neighbour's answer.
@@ -176,22 +188,62 @@ For any other format, read the temperatures from your own log.
 
 ## When the instrument cannot be held
 
-Leave out `plan=` when the setup may have changed during the series, or when no calibration exists.
-The default plan refines the zero shift and the profile terms on every pattern, beside the scale, background and cell.
+Pass `plan="mccusker_default"` when the setup may have changed during the series, or when no calibration exists.
+It refines the profile terms on every pattern, beside the scale, background and cell.
+It also refines one peak-position correction, the specimen displacement on a flat plate in reflection and the zero shift otherwise.
 It assumes nothing about the experiment, and its widths mix the instrument with the specimen.
+
+## Say which patterns a phase exists in
+
+A phase that forms during the series is absent from the patterns before it.
+When you know where it starts, take it out of the earlier models in a `prepare=` function, which the series calls on each pattern's own copy of your structure before the fit:
+
+```{literalinclude} ../../../examples/guides/series.py
+:language: python
+:start-after: "# guide: phases start"
+:end-before: "# guide: phases end"
+```
+
+<!-- output of examples/guides/series.py -->
+```text
+Trajectory: qpa.CeO2, 4 point(s)
+  label  T (K)  value
+  p003   600    22.889(26)
+  p004   700    37.208(28)
+  p005   800    47.036(26)
+  p006   900    54.145(24)
+```
+
+`in_air` is the same ramp with CeO₂ forming at 600 K, and `oxide()` returns the CeO₂ structure.
+The three patterns below 600 K have no CeO₂ in their model, so its trajectory starts at 600 K.
+The first pattern that has the phase starts it from your structure, and each later one from its neighbour's answer.
+
+Without the function every pattern keeps both phases.
+Where the data show no CeO₂, its cell and widths are held, the fraction reads near zero, and `PHASE_UNCONSTRAINED` says so on each of those patterns.
+Leave the phase in when you do not know where it starts.
 
 ## Keep a parameter fixed or tied on every pattern
 
 `declare=rx.Declaration(held=[...])` holds a parameter on every pattern at the value your models carry, whatever the plan frees.
-A tie or a named variable belongs to one pattern's refinement, so declare it in a `constrain=` function that the series calls before each fit.
-[How to keep a parameter fixed whatever the plan frees](hold.md) and [How to tie parameters together](tie.md) show the function.
+A tie or a named variable belongs to a `Refinement` and not to its structure or instrument.
+So fit one pattern with the ties set, then start the series from that `Refinement`:
+
+<!-- api-doc: no-exec — it refines the reader's own series of patterns -->
+```python
+ref = rx.Refinement(structure, instrument)
+ref.tie("phases.1.scale", "phases.0.scale", scale=0.1)
+ref.fit(patterns[0], plan="mccusker_default")
+result = rx.refine_sequential(patterns, ref, plan="mccusker_default")
+```
+
+[Constraints on every pattern](../reference/series.md#constraints-on-every-pattern) says what the series takes from it, and shows the `constrain=` function for a tie that some patterns need and others do not.
 
 ## Start a subgroup off its parent's cell
 
 A distortion product is often modelled as a subgroup of the parent phase, started at the group–subgroup identity point: for a face-centred cubic parent and its body-centred tetragonal subgroup, a<sub>t</sub> = a<sub>c</sub>/√2 and c<sub>t</sub> = a<sub>c</sub>.
 At that point every subgroup line sits under a parent line, so the data cannot judge the subgroup on its own.
 Its scale is collinear with the parent's, so whether it counts as seen, and is held, depends on where along that ridge the fit stands rather than on whether the specimen contains it.
-Under the default plan, in 15 of the 21 forward chains started at the identity point (for each sign below) it was refined in the patterns where it was absent, with no [`PHASE_UNCONSTRAINED`](../reference/diagnostics-refinement.md#phase_unconstrained).
+Under `mccusker_default`, in 15 of the 21 forward chains started at the identity point (for each sign below) it was refined in the patterns where it was absent, with no [`PHASE_UNCONSTRAINED`](../reference/diagnostics-refinement.md#phase_unconstrained).
 On the first noise draw, what named it there was `HIGH_CORRELATION` and `FLAT_DIRECTION` on its scale.
 
 A fit started at the identity point has to leave it in one direction or the other, and on the series below a single fit chose the wrong direction every time.
@@ -199,11 +251,11 @@ The series is synthetic: a Cu parent, and its `I 4/m m m` subgroup present from 
 A single fit of a pattern with the subgroup present, started at the identity point, ended on the wrong side in 42 of 42 fits.
 With the distortion's sign reversed in the data, it ended on the wrong side in 42 of 42 again, so the data pulled the fit away from the truth rather than leaving the choice to chance.
 A chain started at the identity point did no better, and how it failed moved with the plan.
-Under the default plan, which runs no closing stage, the chain ended on the wrong side in 15 of 21 forward chains and 21 of 21 backward ones (11 and 21 of 21 with the distortion's sign reversed).
+Under `mccusker_default`, which runs no closing stage, the chain ended on the wrong side in 15 of 21 forward chains and 21 of 21 backward ones (11 and 21 of 21 with the distortion's sign reversed).
 In 3 of the 21 forward chains, for each sign, the subgroup's cell stayed at the identity point, with c/(a√2) − 1 within ±1 × 10<sup>−3</sup>, in every pattern where the subgroup was present.
 Where both directions ended on the wrong side, in 15 of the 21 series (11 with the sign reversed), `SeriesResult.direction_gaps` showed gaps under 0.2 esd on the subgroup's cell in all but one of the 26 series (5.2 esd in that one), so comparing the two directions does not reveal the error.
 Where the two directions disagreed, the gaps were 23 to 56 esd.
-The default plan holds the subgroup with `PHASE_UNCONSTRAINED` in 21 of the 42 chains (18 with the sign reversed).
+`mccusker_default` holds the subgroup with `PHASE_UNCONSTRAINED` in 21 of the 42 chains (18 with the sign reversed).
 Most of the holds are in the patterns where the subgroup is absent: in 15 of the 21 backward chains (12 with the sign reversed), at p000 to p003, and in 3 forward chains at p002.
 The other 3 forward chains, for each sign, held it at its onset, p004, and it re-entered at the next pattern on the true side in 3 of the 3 (0 of the 3 with the sign reversed).
 No chain held it in any later pattern where it is present.

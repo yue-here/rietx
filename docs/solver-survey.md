@@ -251,8 +251,8 @@ Today those are two separate modes with two separate defects:
   intensities are path-dependent (CLAUDE.md says so), they are then treated as
   data, and cell esds computed that way are known to be optimistic.
 - Pawley refines the intensities jointly, which is honest but ill-conditioned for
-  overlaps, and needs hand-imposed equal-split restraints
-  (`PAWLEY_OVERLAP_UNRESOLVED`).
+  overlaps, and needed hand-imposed equal-split restraints (off by default since
+  WP-2062).
 
 VarPro gives Le Bail's *small* nonlinear problem with Pawley's *correct*
 statistics: I*(θ) is the exact conditional solution rather than a partition; the

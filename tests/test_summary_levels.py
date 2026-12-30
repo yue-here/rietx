@@ -26,7 +26,7 @@ def _d(code: str, where: list[str], level: str = "warning") -> Diagnostic:
 
 FAP = {
     "SITE_SNAPPED_TO_SPECIAL_POSITION": _d("SITE_SNAPPED_TO_SPECIAL_POSITION",
-                                           ["phases.0.atoms.0"]),
+                                           ["phases.0.atoms.Ca1"]),
     "FLOOR_HIT": _d("FLOOR_HIT", ["phases.0.extinction"]),
     "RESOLUTION_UNCONSTRAINED": _d("RESOLUTION_UNCONSTRAINED",
                                    ["instrument.profile.u", "instrument.profile.v",
@@ -71,7 +71,7 @@ def test_an_error_is_an_error_and_an_info_an_info_for_every_purpose():
 
 def test_a_code_with_no_path_and_no_scope_keeps_its_level_everywhere():
     """WP-1076: a pairing nobody checked must not read as "not your concern"."""
-    unscoped = _d("DATA_SUPPORT_LOW", [])
+    unscoped = _d("A_CODE_WITH_NO_ROW", [])
     assert {level_under(unscoped, p) for p in PURPOSES} == {"warning"}
 
 
@@ -80,7 +80,30 @@ def test_a_where_that_names_no_parameter_is_read_as_no_path():
     labelled = _d("PATTERN_UNDERSAMPLED", ["fluorapatite"])
     assert level_under(labelled, "qpa") == "warning"
     assert level_under(labelled, "cell") == "info"
-    assert level_under(_d("DATA_SUPPORT_LOW", ["Ca1"]), "cell") == "warning"
+    assert level_under(_d("A_CODE_WITH_NO_ROW", ["Ca1"]), "cell") == "warning"
+
+
+def test_a_scope_counts_beside_the_paths():
+    """A ``where`` can name what the reader sets (µR) or a path the model does
+    not hold (a typing slip), while other numbers move (WP-2004)."""
+    mu_r = _d("ABSORPTION_ESTIMATE_UNAVAILABLE", ["instrument.geometry.mu_r"])
+    assert {p for p in PURPOSES if level_under(mu_r, p) == "warning"} >= {
+        "qpa", "structure"}
+    assert level_under(mu_r, "cell") == "info"
+    slip = _d("STAGE_PATH_UNKNOWN", ["instrument.geometry.mu"])
+    assert {level_under(slip, p) for p in PURPOSES} == {"warning"}
+
+
+def test_a_declared_peak_and_a_peak_equation_bear_on_what_they_move():
+    """A declared peak takes intensity as the background does, under a magnetic
+    line too, so all three purposes read from intensities read it.  A peak
+    equation's path does not say which width or tail it drives (WP-2004)."""
+    for part in ("area", "height"):
+        peak = _d("FLOOR_HIT", [f"instrument.extra_components.0.{part}"])
+        assert {p for p in PURPOSES if level_under(peak, p) == "warning"} == {
+            "qpa", "structure", "magnetic", "series"}
+    equation = _d("FLOOR_HIT", ["phases.0.peak_equations.size.params.k"])
+    assert {level_under(equation, p) for p in PURPOSES} == {"warning"}
 
 
 def test_a_joint_fits_histogram_scope_is_read_through():
@@ -97,6 +120,19 @@ def test_a_whole_pattern_bears_on_every_purpose():
     assert {level_under(whole, p) for p in PURPOSES} == {"warning"}
     inside = _d("RESOLUTION_UNCONSTRAINED", ["pattern.12.instrument.profile.u"])
     assert level_under(inside, "qpa") == "info"
+
+
+def test_a_space_group_bears_on_every_purpose_and_a_species_on_its_sites():
+    """Neither is a parameter, so no purpose's globs name one.  The day
+    ``SPACE_GROUP_SETTING_ASSUMED`` got its audit row, it turned ``info`` for a
+    caller quoting a weight fraction, the number its message is about."""
+    for code in ("SPACE_GROUP_SETTING_ASSUMED", "CIF_PARENT_CONTRADICTED",
+                 "FULLPROF_RHOMBOHEDRAL_AXES_ASSUMED"):
+        d = _d(code, ["phases.0.space_group"])
+        assert {level_under(d, p) for p in PURPOSES} == {"warning"}, code
+    site = _d("FLOOR_HIT", ["phases.0.atoms.Ca2.species"])
+    assert level_under(site, "qpa") == "warning"
+    assert level_under(site, "microstructure") == "info"
 
 
 def test_a_named_variable_bears_on_every_purpose():
@@ -175,7 +211,7 @@ def test_with_no_deliverable_every_row_is_one_line_and_the_rule_closes_it():
     """examples.md § 1."""
     assert _view_lines(list(FAP.values())) == [
         "  diagnostics: 4 rows, 0 errors; no deliverable given, so none is printed in full",
-        "    SITE_SNAPPED_TO_SPECIAL_POSITION at phases.0.atoms.0: "
+        "    SITE_SNAPPED_TO_SPECIAL_POSITION at phases.0.atoms.Ca1: "
         "warning under qpa, structure, magnetic",
         "    FLOOR_HIT at phases.0.extinction: warning under qpa, structure, magnetic",
         "    RESOLUTION_UNCONSTRAINED at instrument.profile.u, .v, .w: "
@@ -192,7 +228,7 @@ def test_under_structure_its_warnings_print_in_full_and_the_rest_one_line():
     assert _view_lines(list(FAP.values()), "structure") == [
         "  diagnostics under structure: 3 warnings, 0 errors, 1 info",
         "    warning[SITE_SNAPPED_TO_SPECIAL_POSITION]: m",
-        "      at: phases.0.atoms.0",
+        "      at: phases.0.atoms.Ca1",
         "    warning[FLOOR_HIT]: m",
         "      at: phases.0.extinction",
         "    warning[PATTERN_UNDERSAMPLED]: m",
@@ -206,7 +242,7 @@ def test_under_cell_every_fap_row_is_one_line():
     lines = _view_lines(list(FAP.values()), "cell")
     assert lines[0] == "  diagnostics under cell: 0 warnings, 0 errors, 4 info"
     assert lines[1:] == [
-        "    info: SITE_SNAPPED_TO_SPECIAL_POSITION at phases.0.atoms.0 "
+        "    info: SITE_SNAPPED_TO_SPECIAL_POSITION at phases.0.atoms.Ca1 "
         "(warning under qpa, structure, magnetic)",
         "    info: FLOOR_HIT at phases.0.extinction (warning under qpa, structure, magnetic)",
         "    info: RESOLUTION_UNCONSTRAINED at instrument.profile.u, .v, .w "
@@ -280,9 +316,13 @@ def test_a_code_still_on_the_response_baseline_keeps_its_level_everywhere():
     (WP-1076; the generality review of 2026-10-24 found CELL_RUNAWAY read as
     info under structure before this rule)."""
     from rietx import _audit
-    assert "CELL_RUNAWAY" in _audit.RESPONSE_BASELINE
+    unchecked = _d(_audit.RESPONSE_BASELINE[0], ["phases.0.cell.a"])
+    assert {level_under(unchecked, p) for p in PURPOSES} == {"warning"}
+    # and the code that review found, now audited, warns wherever a cell counts
+    assert "CELL_RUNAWAY" not in _audit.RESPONSE_BASELINE
     runaway = _d("CELL_RUNAWAY", ["phases.0.cell.a"])
-    assert {level_under(runaway, p) for p in PURPOSES} == {"warning"}
+    assert {p for p in PURPOSES if level_under(runaway, p) == "warning"} >= {
+        "phase_id", "cell", "qpa", "structure"}
 
 
 # ---------------------------------------------------------------- clause 4
@@ -342,22 +382,22 @@ def test_a_refused_allow_is_reported_never_dropped():
     beside the rows the map set, under a deliverable and without one."""
     from rietx.schemas.results import diagnostic_view
 
-    far = _d("MODEL_FAR_FROM_DATA", [], level="error")
-    (row,) = diagnostic_view([far], None, {"MODEL_FAR_FROM_DATA": "allow"})
+    far = _d("PATTERN_TOTAL_SCATTERING", [], level="error")
+    (row,) = diagnostic_view([far], None, {"PATTERN_TOTAL_SCATTERING": "allow"})
     assert (row.level, row.override, row.refused) == ("error", None, "allow")
     result = _result([far, *FAP.values()])
-    text = result.summary(levels={"MODEL_FAR_FROM_DATA": "allow", "FLOOR_HIT": "allow"})
+    text = result.summary(levels={"PATTERN_TOTAL_SCATTERING": "allow", "FLOOR_HIT": "allow"})
     assert text.splitlines()[1].startswith(
         "  diagnostics: 5 rows, 1 error; 1 set by levels=; "
         "1 allow refused: an error stays an error; no deliverable given")
-    under = result.summary(deliverable="structure", levels={"MODEL_FAR_FROM_DATA": "warn"})
+    under = result.summary(deliverable="structure", levels={"PATTERN_TOTAL_SCATTERING": "warn"})
     assert ("  diagnostics under structure: 3 warnings, 1 error, 1 info; "
             "1 warn refused: an error stays an error") in under.splitlines()
-    assert not result.usable_under({"MODEL_FAR_FROM_DATA": "allow"})
+    assert not result.usable_under({"PATTERN_TOTAL_SCATTERING": "allow"})
     # a deny agrees with the level an error already has, so nothing is refused
-    (row,) = diagnostic_view([far], None, {"MODEL_FAR_FROM_DATA": "deny"})
+    (row,) = diagnostic_view([far], None, {"PATTERN_TOTAL_SCATTERING": "deny"})
     assert row.refused is None
-    assert "refused" not in _result([far]).summary(levels={"MODEL_FAR_FROM_DATA": "deny"})
+    assert "refused" not in _result([far]).summary(levels={"PATTERN_TOTAL_SCATTERING": "deny"})
 
 
 def test_a_callers_levels_refuse_an_unknown_code_or_word():
@@ -397,8 +437,8 @@ def test_usable_under_a_callers_deny_and_never_above_usable():
     assert result.usable, "usable is the result's own reading, never the caller's"
     assert result.usable_under({"FLOOR_HIT": "allow", "PATTERN_UNDERSAMPLED": "warn"})
 
-    bound = _result([_d("MODEL_FAR_FROM_DATA", [], level="error")])
-    assert not bound.usable and not bound.usable_under({"MODEL_FAR_FROM_DATA": "allow"})
+    bound = _result([_d("PATTERN_TOTAL_SCATTERING", [], level="error")])
+    assert not bound.usable and not bound.usable_under({"PATTERN_TOTAL_SCATTERING": "allow"})
     stopped = _result(list(FAP.values())).model_copy(update={"status": "max_iter"})
     assert not stopped.usable_under({})
     with pytest.raises(ValueError, match="unknown diagnostic code"):

@@ -59,18 +59,18 @@ for name in ("m20", "indexed_fraction"):
 # guide: pawley start
 instrument = rx.Instrument.bragg_brentano(radiation="CuKa")
 instrument.background = rx.BackgroundChebyshev.with_terms(6)
-fit = rx.Refinement(structure_from_candidate(first), instrument).fit(
-    data, mode="pawley", plan="pawley_default")
+ref = rx.Refinement(structure_from_candidate(first), instrument)
+fit = ref.fit(data, mode="pawley", plan="pawley_default")
 
 print(f"Rwp {fit.statistics.rwp:.3f}")
 for path in ("phases.0.cell.a", "phases.0.cell.c"):
     row = fit.parameter(path)
     print(f"{path:<16} {rx.format_su(row.value, row.stderr)}")
-report = rx.build_report(fit)
-unmatched = [u for u in report.unmatched if u.kind == "unmatched_obs"]
-on_flank = [u for u in unmatched if u.flank.on_flank]
-print(f"unmatched observed peaks {len(unmatched)}, on a drawn peak's flank {len(on_flank)}")
-print("the others at", [round(u.two_theta, 1) for u in unmatched if not u.flank.on_flank])
+above = [p for p in ref.report().residual_peaks if p.height_over_sigma > 0]
+far = max(above, key=lambda p: abs(p.reflection_offset_fwhm))
+print(f"{len(above)} residual peaks above the curve")
+print(f"farthest from a reflection: {far.two_theta:.2f}°, {far.height_over_sigma:+.0f}σ, "
+      f"{far.reflection_offset_fwhm:+.1f} FWHM from {far.hkl}")
 # guide: pawley end
 
 # guide: screen start
@@ -81,6 +81,17 @@ for klass in screen.candidates:
 print("best_or_none:", screen.best_or_none())
 print(f"{screen.candidates[0].symbol} holds", ", ".join(screen.candidates[0].space_groups))
 # guide: screen end
+
+# guide: intensities start
+chosen = structure_from_candidate(first, space_group="P 63/m")
+ref = rx.Refinement(chosen, instrument)
+ref.fit(data, mode="pawley", plan="pawley_default")
+table = ref.extracted_phase(0).extracted_intensities
+print(len(table.hkl), "reflections")
+strongest = sorted(zip(table.f_squared, table.hkl), reverse=True)[:4]
+for f_squared, hkl in strongest:
+    print(f"{str(hkl):<12} |F|² {f_squared / strongest[0][0]:.2f} of the strongest")
+# guide: intensities end
 
 # The page quotes every line printed above; these pin the numbers its prose
 # quotes beside them.

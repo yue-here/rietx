@@ -2,6 +2,9 @@
 
     python docs/wp/2348-probe/step_limits.py <first seed> <seeds> <case>...
 
+It reads the extraction of main at 7881f553a.  WP-2004 replaced that extraction
+on 2026-12-24, so on a later tree only the planted cases here still run.
+
 Run from the repository root.  A case is ``<name>-<free|held>`` with a name of
 CASES.  Each plants a strain with one coefficient four times its isotropic
 value, so the planted axis is twice as broad, adds Poisson noise at each seed,

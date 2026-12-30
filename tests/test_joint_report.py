@@ -11,6 +11,7 @@ import dataclasses
 import io
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from rietx import Declaration, JointRefinement, Refinement, Stage, runs
@@ -20,7 +21,7 @@ from rietx.model.forward import WINDOW_MIN_DEG
 from rietx.optimize.cancel import CancelToken, RefinementCancelled
 from rietx.optimize.statistics import MAX_SHIFT_CONVERGED
 from rietx.params.multi import SharingMap
-from rietx.refine import FROZEN_COMPILE_CHI2_REL
+from rietx.schemas.common import Diagnostic
 from rietx.strategy.staged import RefinementPlan
 from tests.test_multi_histogram import (
     _broadened,
@@ -134,9 +135,9 @@ def test_a_joint_event_log_partitions_by_histogram(two_patterns, tmp_path):
         assert len(rows) == n_stages
         # the last stage's reading is the as-optimised one, on that stage's
         # compile; the result's is a compile at the answer (WP-1421), so the
-        # two differ by the frozen windows alone, under FROZEN_COMPILE_STALE's 1 %
+        # two differ by the frozen windows alone
         assert rows[-1]["rwp"] == pytest.approx(
-            result.patterns[h].statistics.rwp, rel=FROZEN_COMPILE_CHI2_REL / 2)
+            result.patterns[h].statistics.rwp, rel=5e-3)
 
     start = log[0][1]
     assert start["n_points"] == sum(r["n_points"] for r in start["patterns"])
@@ -145,8 +146,7 @@ def test_a_joint_event_log_partitions_by_histogram(two_patterns, tmp_path):
     # the record carries the pooled number each stage_end emitted (WP-1334)
     assert [s.rwp for s in result.stages] == [e["rwp"] for e in ends]
     assert ends[-1]["rwp"] == pytest.approx(result.statistics.rwp,
-                                            rel=FROZEN_COMPILE_CHI2_REL / 2)
-    assert "FROZEN_COMPILE_STALE" not in {d.code for d in result.diagnostics}
+                                            rel=5e-3)
 
     # an eval's values align with the most recent stage_start's free paths,
     # and those split by pattern on their ``pattern.<h>.`` scope
@@ -290,7 +290,9 @@ def test_each_histogram_gets_its_own_report(two_patterns):
     for h in (0, 1):
         report = ref.report(h, plan="mccusker_default")
         assert report.layer1_available
-        assert report.unmatched == []       # one phase, every peak ticked
+        # one phase, every peak drawn: nothing stands off a reflection
+        assert [p for p in report.residual_peaks if p.height_over_sigma > 0
+                and abs(p.two_theta - p.reflection_two_theta) > 0.08] == []
         assert report.rwp == result.patterns[h].statistics.rwp
         # the background section reads this pattern's own screen, which
         # the joint result carries ``pattern.<h>.``-scoped
@@ -301,6 +303,37 @@ def test_each_histogram_gets_its_own_report(two_patterns):
         assert (result.for_pattern(h).identifiability.background_absorption
                 == mine)
         assert report.background.worst_absorption == max(mine.values())
+    # the joint solve's matrix, over the joint free paths with a unit
+    # diagonal (ruled on #1475, 2026-11-17)
+    corr = result.identifiability.correlation
+    assert corr is not None and corr.paths == list(ref.mtable.free_paths)
+    full = corr.matrix()
+    assert full.shape == (len(corr.paths),) * 2
+    assert np.allclose(np.diag(full), 1.0)
+    # no HIGH_CORRELATION fires on this fixture, so the row-for-entry check
+    # is the brucite joint fit's (tests/test_suite_alarms.py)
+    for h in (0, 1):
+        # a view's block, spelled as its parameters are (WP-1341): every free
+        # row it lists is in its matrix, no other histogram's row is, and
+        # each entry is the joint one
+        view = result.for_pattern(h)
+        mine = view.identifiability.correlation
+        own = f"pattern.{h}."
+        joint_of = {p.removeprefix(own): p for p in corr.paths
+                    if p.startswith(own) or not p.startswith("pattern.")}
+        assert mine.paths == list(joint_of)
+        assert {p.path for p in view.parameters if p.vary} <= set(mine.paths)
+        assert not any(p.startswith("pattern.") for p in mine.paths)
+        for a in mine.paths:
+            for b in mine.paths:
+                assert mine.rho(a, b) == corr.rho(joint_of[a], joint_of[b])
+        # another pattern's own row is not in the view's matrix: the lookup
+        # says so, and the joint result's matrix answers it (review of #1475)
+        other = f"pattern.{1 - h}.instrument.zero_shift"
+        assert other in corr.paths
+        with pytest.raises(KeyError, match="is not one of this matrix's paths"):
+            mine.rho(mine.paths[0], other)
+        corr.rho(joint_of[mine.paths[0]], other)   # the joint matrix has it
 
 
 def test_a_cancelled_second_fit_leaves_the_first_report_alone(two_patterns):
@@ -335,7 +368,7 @@ def test_a_view_spells_its_own_rows_as_a_single_fit_does(two_patterns):
     Layer 2's freed-parameter rows), so a view carrying ``pattern.1.…`` missed
     them, and carried pattern 0's rows beside its own.
     """
-    biso = "phases.0.atoms.0.biso"
+    biso = "phases.0.atoms.La.biso"
     structure, instruments = perturbed_inputs()
     ref = JointRefinement(
         structure, instruments,
@@ -362,6 +395,39 @@ def test_a_view_spells_its_own_rows_as_a_single_fit_does(two_patterns):
     for bad in (2, -3):
         with pytest.raises(IndexError):
             result.for_pattern(bad)
+
+
+def test_a_mode_a_view_leaves_out_holds_little_of_its_paths(two_patterns, monkeypatch):
+    """``SOFT_MODE_MIN_LOADING`` lists a mode's paths, and a view keeps a mode by
+    its listed paths.  So a mode left out of a view can hold a path of that
+    view, or a shared one, at under 1 % of the mode each, and no more.  The
+    joint result keeps every mode."""
+    from rietx.optimize import identifiability
+
+    def fitted():
+        structure, instruments = perturbed_inputs()
+        return JointRefinement(structure, instruments).fit(
+            two_patterns, plan="mccusker_default")
+
+    result = fitted()
+    k, floor = identifiability.soft_modes.__defaults__
+    assert floor == identifiability.SOFT_MODE_MIN_LOADING
+    monkeypatch.setattr(identifiability.soft_modes, "__defaults__", (k, 0.0))
+    whole = fitted().identifiability.soft_modes      # every loading listed
+    listed = result.identifiability.soft_modes
+    assert [m.eigenvalue for m in whole] == pytest.approx([m.eigenvalue for m in listed])
+    left_out = 0
+    for h in (0, 1):
+        kept = {m.eigenvalue for m in result.for_pattern(h).identifiability.soft_modes}
+        assert kept
+        for mode, full in zip(listed, whole, strict=True):
+            if mode.eigenvalue in kept:
+                continue
+            left_out += 1
+            mine = [v for p, v in full.loadings.items()
+                    if p.startswith(f"pattern.{h}.") or not p.startswith("pattern.")]
+            assert mine and max(v * v for v in mine) < 0.01
+    assert left_out
 
 
 @pytest.fixture(scope="module")
@@ -481,9 +547,9 @@ def _one_stage(patterns, turn_on, *, declare=None):
 
 @pytest.mark.parametrize("path, says", [
     # test_params_surface's four, on the same LaB6: B on 6f, La on 1a
-    ("phases.0.atoms.1.x", "follows phases.0.atoms.1.dof.0"),
-    ("phases.0.atoms.1.y", "is fixed by symmetry or by the model"),
-    ("phases.0.atoms.0.z", "is fixed by symmetry or by the model"),
+    ("phases.0.atoms.B.x", "follows phases.0.atoms.B.dof.0"),
+    ("phases.0.atoms.B.y", "is fixed by symmetry or by the model"),
+    ("phases.0.atoms.La.z", "is fixed by symmetry or by the model"),
     ("phases.0.cell.b", "follows phases.0.cell.a"),
 ])
 def test_a_joint_plan_naming_a_fixed_literal_says_so(two_patterns, path, says):
@@ -506,7 +572,7 @@ def test_a_joint_plan_naming_a_fixed_literal_says_so(two_patterns, path, says):
 
 
 @pytest.mark.parametrize("turn_on", [
-    ["phases.0.atoms.1.dof.*"],
+    ["phases.0.atoms.B.dof.*"],
     ["phases.*.atoms.*.x"],
     ["instrument.geometry.sample_displacement"],
     ["phases.0.cell.a", "phases.0.cell.b"],
@@ -535,16 +601,16 @@ def test_a_per_histogram_row_is_reported_on_its_own_histogram(two_patterns):
 
 def test_a_joint_site_glob_that_frees_nothing_says_so(two_patterns):
     """Issue #896's glob on a joint fit (WP-2028): La sits on 1a, every
-    coordinate fixed, so ``…atoms.0.dof.*`` matches nothing in any pattern.
+    coordinate fixed, so ``…atoms.La.dof.*`` matches nothing in any pattern.
     The glob matched no row anywhere, so ``STAGE_FREED_NOTHING`` stays silent
     and this is the one finding."""
-    result = _one_stage(two_patterns, ["phases.0.atoms.0.dof.*"])
+    result = _one_stage(two_patterns, ["phases.0.atoms.La.dof.*"])
     (found,) = _codes(result, "STAGE_PATH_NOT_FREE")
-    assert found.where == ["phases.0.atoms.0.dof.*"]
+    assert found.where == ["phases.0.atoms.La.dof.*"]
     assert found.message == (
-        "Stage 'only' asked for phases.0.atoms.0.dof.*, which matches no "
+        "Stage 'only' asked for phases.0.atoms.La.dof.*, which matches no "
         "parameter, so nothing was freed for it in every pattern. Every "
-        "coordinate of phases.0.atoms.0 is fixed by its site symmetry, so the "
+        "coordinate of phases.0.atoms.La is fixed by its site symmetry, so the "
         "site has no dof rows.")
     assert not _codes(result, "STAGE_FREED_NOTHING")
 
@@ -555,19 +621,19 @@ def test_a_scoped_site_glob_is_answered_as_the_glob_addresses_it(two_patterns):
     site matches no row, since a shared row goes by its bare name alone, and
     the fix names that bare glob."""
     declare = Declaration(per_pattern=["phases.0.atoms.*"])
-    scoped = _one_stage(two_patterns, ["pattern.1.phases.0.atoms.1.?"],
+    scoped = _one_stage(two_patterns, ["pattern.1.phases.0.atoms.B.?"],
                         declare=declare)
     (found,) = _codes(scoped, "STAGE_PATH_NOT_FREE")
     assert found.message.endswith("so nothing was freed for it in pattern 1.")
-    assert "(pattern.1.phases.0.atoms.1.x, " in found.message
-    assert found.suggestion == ("Free pattern.1.phases.0.atoms.1.dof.* "
-                                "(pattern.1.phases.0.atoms.1.dof.0) instead.")
+    assert "(pattern.1.phases.0.atoms.B.x, " in found.message
+    assert found.suggestion == ("Free pattern.1.phases.0.atoms.B.dof.* "
+                                "(pattern.1.phases.0.atoms.B.dof.0) instead.")
 
-    shared = _one_stage(two_patterns, ["pattern.1.phases.0.atoms.1.dof.*"])
+    shared = _one_stage(two_patterns, ["pattern.1.phases.0.atoms.B.dof.*"])
     (found,) = _codes(shared, "STAGE_PATH_NOT_FREE")
     assert "matches no parameter" in found.message
-    assert found.suggestion == ("Free phases.0.atoms.1.dof.* "
-                                "(phases.0.atoms.1.dof.0) instead.")
+    assert found.suggestion == ("Free phases.0.atoms.B.dof.* "
+                                "(phases.0.atoms.B.dof.0) instead.")
 
 
 def test_a_scoped_fix_follows_the_rows_it_frees(two_patterns):
@@ -577,9 +643,9 @@ def test_a_scoped_fix_follows_the_rows_it_frees(two_patterns):
     ref = JointRefinement(structure, instruments, declare=Declaration(
         per_pattern=["phases.*.atoms.*.dof.*"]))
     (found,) = _joint_site_globs(
-        [Stage("only", ["pattern.1.phases.0.atoms.1.?"])], ref.mtable)
-    assert found.suggestion == ("Free pattern.1.phases.0.atoms.1.dof.* "
-                                "(pattern.1.phases.0.atoms.1.dof.0) instead.")
+        [Stage("only", ["pattern.1.phases.0.atoms.B.?"])], ref.mtable)
+    assert found.suggestion == ("Free pattern.1.phases.0.atoms.B.dof.* "
+                                "(pattern.1.phases.0.atoms.B.dof.0) instead.")
 
 
 def test_a_caller_tie_is_spared_by_the_joint_plan_reads():
@@ -589,8 +655,8 @@ def test_a_caller_tie_is_spared_by_the_joint_plan_reads():
     structure, instruments = perturbed_inputs()
     ref = JointRefinement(structure, instruments)
     ref.add_variable("b", 0.5)
-    ref.tie("phases.0.atoms.1.biso", "vars.b")
-    for glob in ("phases.0.atoms.1.bis?", "phases.0.atoms.1.biso"):
+    ref.tie("phases.0.atoms.B.biso", "vars.b")
+    for glob in ("phases.0.atoms.B.bis?", "phases.0.atoms.B.biso"):
         stages = [Stage("only", [glob])]
         assert not (_joint_site_globs(stages, ref.mtable)
                     + _joint_fixed_literals(stages, ref.mtable))
@@ -598,8 +664,8 @@ def test_a_caller_tie_is_spared_by_the_joint_plan_reads():
 
 def test_a_joint_site_glob_that_frees_its_site_stays_silent(two_patterns):
     declare = Declaration(per_pattern=["phases.0.atoms.*"])
-    for turn_on, dec in ((["phases.0.atoms.1.dof.*"], None),
-                         (["pattern.1.phases.0.atoms.1.dof.*"], declare)):
+    for turn_on, dec in ((["phases.0.atoms.B.dof.*"], None),
+                         (["pattern.1.phases.0.atoms.B.dof.*"], declare)):
         assert not _codes(_one_stage(two_patterns, turn_on, declare=dec),
                           "STAGE_PATH_NOT_FREE")
 
@@ -627,13 +693,13 @@ def _biso_fit(patterns, b0, b1, *, per_histogram=True):
 
 @pytest.mark.parametrize("b0, b1, code, where", [
     # the WP's test: the bad value in pattern 1 alone
-    (0.5, -0.5, "BISO_NEGATIVE", ["pattern.1.phases.0.atoms.0.biso"]),
-    (0.5, 60.0, "BISO_UNUSUALLY_LARGE", ["pattern.1.phases.0.atoms.0.biso"]),
+    (0.5, -0.5, "BISO_NEGATIVE", ["pattern.1.phases.0.atoms.La.biso"]),
+    (0.5, 60.0, "BISO_UNUSUALLY_LARGE", ["pattern.1.phases.0.atoms.La.biso"]),
     # the positive arm: pattern 0 alone, which main already read
-    (-0.5, 0.5, "BISO_NEGATIVE", ["pattern.0.phases.0.atoms.0.biso"]),
+    (-0.5, 0.5, "BISO_NEGATIVE", ["pattern.0.phases.0.atoms.La.biso"]),
     # both: one finding per path, so two here
-    (-0.5, -0.4, "BISO_NEGATIVE", ["pattern.0.phases.0.atoms.0.biso",
-                                   "pattern.1.phases.0.atoms.0.biso"]),
+    (-0.5, -0.4, "BISO_NEGATIVE", ["pattern.0.phases.0.atoms.La.biso",
+                                   "pattern.1.phases.0.atoms.La.biso"]),
 ], ids=["negative-in-1", "large-in-1", "negative-in-0", "negative-in-both"])
 def test_a_specimen_guard_fires_on_the_histogram_that_holds_the_value(
         two_patterns, b0, b1, code, where):
@@ -646,7 +712,7 @@ def test_a_specimen_guard_fires_on_the_histogram_that_holds_the_value(
 def test_a_shared_biso_is_named_once_and_a_clean_pair_names_nothing(two_patterns):
     shared = _biso_fit(two_patterns, -0.5, -0.5, per_histogram=False)
     (found,) = _codes(shared, "BISO_NEGATIVE")
-    assert found.where == ["phases.0.atoms.0.biso"]
+    assert found.where == ["phases.0.atoms.La.biso"]
     clean = _biso_fit(two_patterns, 0.5, 0.5)
     assert not _codes(clean, "BISO_NEGATIVE")
     assert not _codes(clean, "BISO_UNUSUALLY_LARGE")
@@ -682,7 +748,7 @@ def test_a_shared_biso_is_tested_against_the_loosest_cell(two_patterns):
     assert not _codes(admitted, "BISO_UNUSUALLY_LARGE")
     past = _shared_biso_two_cells(two_patterns, 400.0, 1.5)
     (found,) = _codes(past, "BISO_UNUSUALLY_LARGE")
-    assert found.where == ["phases.0.atoms.0.biso"]
+    assert found.where == ["phases.0.atoms.La.biso"]
     assert "loosest of 2" in found.message
     assert "pattern 1" in found.message
 
@@ -917,7 +983,7 @@ def test_the_ridge_exclusion_reads_the_displacement_columns_refine_does(
         leaf, ridge_phases, fires):
     from rietx.joint import _per_pattern_hold_diagnostics
 
-    held = [f"pattern.0.phases.0.atoms.0.{leaf}"]
+    held = [f"pattern.0.phases.0.atoms.La.{leaf}"]
     stages, table, structure = _hold_stub(held, ridge_phases, 3)
     assert bool(_per_pattern_hold_diagnostics(stages, table, structure)) is fires
 
@@ -930,12 +996,12 @@ def test_an_adp_site_is_scoped_by_the_columns_that_move_it():
     from rietx.joint import _row_shared, _specimen_path
 
     per_adp = NS(sharing=SharingMap(per_histogram=["phases.*.atoms.*.adp.*"]))
-    assert _specimen_path(per_adp, 1, "phases.0.atoms.0") == "pattern.1.phases.0.atoms.0"
+    assert _specimen_path(per_adp, 1, "phases.0.atoms.La") == "pattern.1.phases.0.atoms.La"
     plain = NS(sharing=SharingMap())
-    assert _specimen_path(plain, 1, "phases.0.atoms.0") == "phases.0.atoms.0"
+    assert _specimen_path(plain, 1, "phases.0.atoms.La") == "phases.0.atoms.La"
     # a follower row is its source's, not its own name's
-    u11 = NS(path="phases.0.atoms.0.u11",
-             tie=NS(terms=(("phases.0.atoms.0.adp.0", 1.0),)))
+    u11 = NS(path="phases.0.atoms.La.u11",
+             tie=NS(terms=(("phases.0.atoms.La.adp.0", 1.0),)))
     assert not _row_shared(per_adp, u11)
     assert _row_shared(plain, u11)
     assert _row_shared(plain, NS(path="phases.0.cell.a", tie=None))
@@ -954,11 +1020,11 @@ def test_an_occupancy_above_one_in_one_histograms_copy_is_named(two_patterns):
             instruments, declare=declare)
         return ref.fit(two_patterns, plan=RefinementPlan(stages=[
             Stage("occ", ["phases.*.scale", "instrument.background.*",
-                          "phases.0.atoms.0.occ"], max_iter=2)]))
+                          "phases.0.atoms.La.occ"], max_iter=2)]))
 
     own = fit(Declaration(per_pattern=["phases.0.atoms.*.occ"]))
     (found,) = _codes(own, "OCCUPANCY_ABOVE_ONE")
-    assert found.where == ["pattern.1.phases.0.atoms.0.occ"]
+    assert found.where == ["pattern.1.phases.0.atoms.La.occ"]
     assert "pattern 1" in found.message
 
 
@@ -1120,7 +1186,7 @@ def test_every_joint_parameter_row_round_trips_through_the_joint_names(declare):
             assert set(r.tie.sources) <= set(paths), r.path
         assert r.esd is None            # no fit yet
     # shared once, per-pattern once per pattern
-    assert paths.count("phases.0.atoms.0.biso") == 1
+    assert paths.count("phases.0.atoms.La.biso") == 1
     assert "instrument.zero_shift" not in paths
     assert {"pattern.0.instrument.zero_shift", "pattern.1.instrument.zero_shift"} <= set(paths)
     if declare is PER_A:
@@ -1393,3 +1459,149 @@ def test_the_soft_modes_of_a_block_jacobian_are_the_dense_matrixs():
         assert b.loadings.keys() == d.loadings.keys()
         for k in d.loadings:
             assert b.loadings[k] == pytest.approx(d.loadings[k], abs=1e-9)
+
+
+# --------------------------------- one pattern's readers, and the printed form --
+def _one_pattern_readers() -> dict:
+    """Every exported function that reads one pattern's curves or statistics,
+    as a call on ``(result, structure, instrument, path)``."""
+    from rietx import report
+    from rietx.io import exporters
+    from rietx.viz import html, plots
+
+    return {
+        "refinement_cif_doc": lambda r, s, i, p: exporters.refinement_cif_doc(r, s, i),
+        "write_refinement_cif": lambda r, s, i, p: exporters.write_refinement_cif(
+            r, s, i, p / "a.cif"),
+        "plot": lambda r, s, i, p: r.plot(p / "a.png"),
+        "plot_result": lambda r, s, i, p: plots.plot_result(r),
+        "plot_for_vlm": lambda r, s, i, p: plots.plot_for_vlm(r),
+        "html.page": lambda r, s, i, p: html.page(r),
+        "write_html": lambda r, s, i, p: html.write_html(r, p / "a.html"),
+        "build_report": lambda r, s, i, p: report.build_report(r),
+        "build_layer0": lambda r, s, i, p: report.build_layer0(r),
+        "assess_background": lambda r, s, i, p: report.assess_background(r, []),
+        "assess_identifiability": lambda r, s, i, p: report.assess_identifiability(r),
+        "estimate_delta_chi2": lambda r, s, i, p: report.estimate_delta_chi2(r, []),
+        "weighted_residual": lambda r, s, i, p: report.weighted_residual(r),
+        "cumulative_chi2": lambda r, s, i, p: report.cumulative_chi2(r),
+        "cumulative_delta_chi2": lambda r, s, i, p: report.cumulative_delta_chi2(r, r),
+        "split_localisation": lambda r, s, i, p: report.split_localisation(r, r),
+        "structured_residual": lambda r, s, i, p: report.structured_residual(r),
+        "background_bulge": lambda r, s, i, p: report.background_bulge(r),
+        "replica_scan": lambda r, s, i, p: report.replica_scan(r),
+    }
+
+
+@pytest.fixture(scope="module")
+def printed_fit(two_patterns):
+    structure, instruments = perturbed_inputs()
+    ref = JointRefinement(structure, instruments)
+    plan = RefinementPlan(stages=[Stage("all", TURN_ON)])
+    return ref, ref.fit(two_patterns, plan=plan, telemetry=False)
+
+
+@pytest.mark.parametrize("name", sorted(_one_pattern_readers()))
+def test_a_reader_of_one_pattern_refuses_a_joint_result(printed_fit, tmp_path, name):
+    """A joint result's curves are pattern 0's and its Rwp is pooled, so a file
+    or figure of it would state one pattern's curve under another number.  The
+    refusal comes before anything is written and names the view to pass."""
+    ref, result = printed_fit
+    call = _one_pattern_readers()[name]
+    models = ref.fitted_structures[1], ref.fitted_instruments[1], tmp_path
+    with pytest.raises(ValueError, match=r"joint fit of 2.*result\.for_pattern\(h\)"):
+        call(result, *models)
+    assert not list(tmp_path.iterdir())
+    if name == "split_localisation":     # one phase tells itself apart from nothing
+        return
+    call(result.for_pattern(1), *models)
+    # one pattern fitted jointly is that pattern, whichever way it is passed
+    alone = result.model_copy(update={"patterns": result.patterns[:1]})
+    call(alone, *models)
+
+
+def test_the_reader_list_holds_every_function_annotated_for_a_result():
+    """``rietx.report`` and the two figure modules: a new function that takes a
+    result is added above, or named here with the reason it reads a joint one."""
+    import inspect
+
+    from rietx import report
+    from rietx.io import exporters
+    from rietx.viz import html, plots
+
+    #: the first counts every pattern's rows; the other two write the joint
+    #: solve's own matrix, which spans the patterns; each view carries its own block of it
+    joint_too = {"diagnostics_summary", "correlation_table_csv",
+                 "write_correlation_table"}
+    found = set()
+    for module in (report, exporters, html, plots):
+        for name, f in vars(module).items():
+            if (name.startswith("_") or not inspect.isfunction(f)
+                    or not f.__module__.startswith(module.__name__)):
+                continue
+            if any("RefinementResult" in str(p.annotation) or p.name == "result"
+                   for p in inspect.signature(f).parameters.values()):
+                found.add("html.page" if name == "page" else name)
+    assert found - joint_too <= set(_one_pattern_readers())
+
+
+def test_a_printed_joint_result_gives_each_patterns_rwp_and_codes(printed_fit):
+    """The pooled Rwp describes no pattern, and the findings about one pattern
+    are on that pattern, so the printed form lists both."""
+    _ref, result = printed_fit
+    note = Diagnostic(level="warning", code="PATTERN_UNDERSAMPLED", where=[], message="m")
+    second = result.patterns[1].model_copy(update={"diagnostics": [note, note]})
+    noted = result.model_copy(update={"diagnostics": [],
+                                      "patterns": [result.patterns[0], second]})
+    text = str(noted)
+    assert "fit diagnostics: none; each pattern's own are listed below" in text
+    rows = [line for line in text.splitlines() if line.startswith("    [")]
+    assert len(rows) == 2
+    for h, (row, p) in enumerate(zip(rows, noted.patterns, strict=True)):
+        assert row.startswith(f"    [{h}] {p.label} Rwp={p.statistics.rwp:.4f}")
+    assert rows[1].endswith("diagnostics: PATTERN_UNDERSAMPLED (warning) ×2")
+    # the caller's own level reaches the pattern rows
+    assert "PATTERN_UNDERSAMPLED (error)" in noted.summary(
+        levels={"PATTERN_UNDERSAMPLED": "deny"})
+    assert noted.usable and not noted.usable_under({"PATTERN_UNDERSAMPLED": "deny"})
+    # a single fit prints as it did
+    assert "    [0]" not in str(result.for_pattern(0))
+
+
+def test_a_long_joint_result_elides_its_middle_and_still_counts_its_codes(printed_fit):
+    _ref, result = printed_fit
+    note = Diagnostic(level="warning", code="PATTERN_UNDERSAMPLED", where=[], message="m")
+    p = result.patterns[0].model_copy(update={"diagnostics": []})
+    noted = p.model_copy(update={"diagnostics": [note, note]})
+    many = result.model_copy(update={"patterns": [p] * 6 + [noted] + [p] * 23})
+    text = str(many)
+    assert "… 20 more …" in text and "[29]" in text and "[6]" not in text
+    assert "PATTERN_UNDERSAMPLED (warning) 1 of 30" in text
+
+
+def test_a_batch_count_reads_a_joint_results_patterns(printed_fit):
+    from rietx.report.batch import diagnostics_summary
+
+    _ref, result = printed_fit
+    note = Diagnostic(level="warning", code="PATTERN_UNDERSAMPLED", where=[], message="m")
+    noted = result.model_copy(update={
+        "diagnostics": [],
+        "patterns": [p.model_copy(update={"diagnostics": [note]}) for p in result.patterns]})
+    [tally] = diagnostics_summary([noted]).codes
+    assert (tally.n_results, tally.n_rows) == (1, 2)
+
+
+def test_the_html_command_takes_the_pattern_to_draw(printed_fit, tmp_path, capsys):
+    from rietx.cli import main
+
+    _ref, result = printed_fit
+    joint, out = tmp_path / "joint.json", tmp_path / "a.html"
+    joint.write_text(result.model_dump_json(), encoding="utf-8")
+    for argv, said in ([], "--pattern 1"), (["--pattern", "2"], "counted from 0"):
+        with pytest.raises(SystemExit) as stop:
+            main(["html", str(joint), str(out), *argv])
+        assert stop.value.code == 2
+        assert said in capsys.readouterr().err
+        assert not out.exists()
+    assert main(["html", str(joint), str(out), "--pattern", "1"]) == 0
+    assert f"Rwp={result.patterns[1].statistics.rwp:.4f}" in out.read_text(encoding="utf-8")

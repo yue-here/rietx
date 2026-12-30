@@ -7,10 +7,14 @@ structure) — export then re-read is the cheapest correctness test.
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import gemmi
 import numpy as np
 import pytest
 
+import rietx as rx
 from rietx import (
     Instrument,
     PatternData,
@@ -23,7 +27,7 @@ from rietx import (
     write_reflection_table,
 )
 from rietx.crystallography.lattice import d_spacings
-from rietx.io.exporters import ReflectionRow, qpa_table_csv
+from rietx.io.exporters import ReflectionRow, qpa_table_csv, refinement_cif_doc
 from rietx.model.forward import compile_model
 from rietx.params.vector import ParameterTable
 from rietx.schemas.common import Parameter
@@ -35,6 +39,7 @@ from rietx.schemas.results import (
 )
 from tests.test_schemas import make_lab6
 
+DATA = Path(__file__).parent / "data"
 WAVELENGTH_CU = 1.5405929
 
 
@@ -147,10 +152,10 @@ def test_write_reflection_table_csv_round_trips(tmp_path):
     text = out.read_text(encoding="utf-8").splitlines()
     header = text[0].split(",")
     assert header[:6] == ["phase", "line", "wavelength", "h", "k", "l"]
-    assert header[-2:] == ["component", "merged_group"]
+    assert header[-3:] == ["component", "merged_group", "relative_intensity"]
     assert len(text) - 1 == len(rows)                # one data row per reflection row
     for line in text[1:]:
-        assert line.split(",")[-2:] == ["total", ""]  # no magnetic width, no Pawley group
+        assert line.split(",")[-3:-1] == ["total", ""]  # no magnetic width, no Pawley group
 
     # a .tsv suffix switches the delimiter
     out_tsv = tmp_path / "refl.tsv"
@@ -328,6 +333,74 @@ def test_qpa_table_reports_microabsorption_status():
     skipped = qpa_table_csv(_two_phase_qpa(skipped="radii missing on 1 of 2 phases"))
     assert "skipped" in skipped
     assert "radii missing" in skipped
+
+
+def _qpa_rows(text):
+    import csv
+
+    return list(csv.DictReader(ln for ln in text.splitlines()
+                               if not ln.startswith("#")))
+
+
+def test_qpa_table_carries_the_molar_calibration_and_composition_columns():
+    """Appended after the older eleven columns, from the row's own fields, and
+    empty where the row has none (WP-2073, #1653)."""
+    from rietx.crystallography.atomic_volume import formula_counts
+
+    qpa = _two_phase_qpa()
+    first, second = qpa.phases
+    first.mole_fraction, first.mole_fraction_stderr = 0.3, 0.02
+    first.mole_fraction_formula_unit = 0.4
+    first.mole_fraction_formula_unit_stderr = 0.03
+    first.element_counts = {"O": 18.0, "Al": 12.0}
+    second.weight_fraction_calibration_stderr = 0.004
+    second.cell_mass_calibration = "PONKCS, standard 'Si', weighed 1:1"
+    text = qpa_table_csv(qpa)
+    header = next(ln for ln in text.splitlines() if not ln.startswith("#"))
+    assert header == (
+        "phase,weight_fraction,weight_fraction_esd,weight_fraction_corrected,"
+        "scale,cell_mass,cell_volume,zmv,mu_r,brindley_tau,particle_radius_um,"
+        "mole_fraction,mole_fraction_esd,mole_fraction_formula_unit,"
+        "mole_fraction_formula_unit_esd,weight_fraction_calibration_esd,"
+        "cell_mass_calibration,element_counts")
+    a, b = _qpa_rows(text)
+    assert [float(a[k]) for k in ("mole_fraction", "mole_fraction_esd",
+                                  "mole_fraction_formula_unit",
+                                  "mole_fraction_formula_unit_esd")] == [
+        0.3, 0.02, 0.4, 0.03]
+    assert a["element_counts"] == "Al12 O18"
+    assert formula_counts(a["element_counts"]) == first.element_counts
+    assert a["weight_fraction_calibration_esd"] == a["cell_mass_calibration"] == ""
+    assert float(b["weight_fraction_calibration_esd"]) == 0.004
+    assert b["cell_mass_calibration"] == second.cell_mass_calibration
+    assert [b[k] for k in ("mole_fraction", "mole_fraction_esd",
+                           "mole_fraction_formula_unit",
+                           "mole_fraction_formula_unit_esd",
+                           "element_counts")] == [""] * 5
+    # a partly occupied site keeps its fractional count
+    first.element_counts = {"La": 2.4, "Sr": 1.6, "Fe": 4.0, "O": 12.0}
+    assert _qpa_rows(qpa_table_csv(qpa))[0]["element_counts"] == "Fe4 La2.4 O12 Sr1.6"
+
+
+def test_qpa_table_says_when_its_fractions_are_correlated():
+    """Only where two or more were measured with a covariance: a lone phase
+    is 100 % by definition, though the record holds a 1 x 1 zero for it."""
+    qpa = _two_phase_qpa()
+    assert "correlated" not in qpa_table_csv(qpa)        # no covariance
+    qpa.weight_fraction_covariance = [[1e-4, -1e-4], [-1e-4, 1e-4]]
+    [line] = [ln for ln in qpa_table_csv(qpa).splitlines() if "correlated" in ln]
+    assert line.startswith("# ") and "weight_fraction_covariance" in line
+    lone = QuantitativePhaseAnalysis(phases=qpa.phases[:1],
+                                     weight_fraction_covariance=[[0.0]])
+    assert "correlated" not in qpa_table_csv(lone)
+
+
+@pytest.mark.parametrize("reason", ["No basis for B", "No basis for B."])
+def test_qpa_table_says_why_the_formula_unit_column_is_empty(reason):
+    qpa = _two_phase_qpa()
+    assert "No basis" not in qpa_table_csv(qpa)
+    qpa.formula_unit_withheld = reason
+    assert "# No basis for B." in qpa_table_csv(qpa).splitlines()
 
 
 # ----------------------------------------------------------------------
@@ -512,6 +585,14 @@ def test_the_experiment_and_refinement_items(fitted_lab6):
     assert block.find_value("_diffrn_radiation_probe") == "x-ray"
     assert block.find_value("_pd_calc_method").strip("'") == "Rietveld Refinement"
     assert "Debye-Scherrer" in block.find_value("_pd_instr_geometry")
+    # an automatic slit is stated, and the default is not
+    assert block.find_value("_pd_instr_cons_illum_flag") is None
+    slit = ref.fitted_instrument.model_copy(deep=True)
+    slit.geometry = slit.geometry.model_copy(
+        update=dict(kind="bragg_brentano", goniometer_radius_mm=240.0,
+                    divergence_slit="automatic"))
+    stated = refinement_cif_doc(result, ref.fitted_structure, slit)[0]
+    assert stated.find_value("_pd_instr_cons_illum_flag") == "yes"
     assert block.find_value("_diffrn_radiation_wavelength") is not None
     assert block.find_value("_refine_ls_number_restraints") == "0"
     assert float(block.find_value("_refine_ls_shift/su_max")) == pytest.approx(
@@ -624,6 +705,29 @@ def test_every_line_of_a_refinement_cif_fits_in_80_columns(fitted_lab6, tmp_path
     long = [line for line in out.read_text(encoding="utf-8").splitlines()
             if len(line) > 80]
     assert long == []
+
+
+def test_an_alert_checkcif_stopped_raising_stays_answered(fitted_lab6, tmp_path):
+    """Each alert the recorded checkCIF runs show gone (WP-1319, WP-1933) went
+    because the file states an item.  Every block that drew it still states it."""
+    from rietx.io.exporters import refinement_cif_doc
+
+    recorded = json.loads(
+        (DATA / "checkcif" / "alerts_2026-10-09.json").read_text(encoding="utf-8"))
+    ref, result, _data = fitted_lab6
+    fitted = refinement_cif_doc(result, ref.fitted_structure, ref.fitted_instrument)[0]
+    written = [fitted]
+    for name in ("cod_1000055", "fluorapatite", "cod_1000236"):
+        out = tmp_path / f"{name}.cif"
+        rx.Structure.from_cif(DATA / f"{name}.cif").to_cif(out)
+        written.append(gemmi.cif.read(str(out)).sole_block())
+    for row in recorded["answered"]:
+        for block in written if row["in"] == "structure" else [fitted]:
+            values = list(block.find_values(row["item"]))
+            assert values, (row["alerts"], block.name)
+            assert not any(gemmi.cif.is_null(v) for v in values), (row["alerts"], block.name)
+            if row.get("with_su"):
+                assert all("(" in v for v in values), row["alerts"]
 
 
 def test_refinement_result_arrays_are_faithful(fitted_lab6, tmp_path):
@@ -753,6 +857,8 @@ def test_the_cif_torsion_loop_round_trips_the_table(fitted_lab6, tmp_path):
     assert "torsion" not in plain, "no written torsion carries an su"
     torsions = [t.model_copy(update={"stderr": 0.0137 * (k + 1)}) if k % 2 else t
                 for k, t in enumerate(torsions)]
+    # a planar chain's torsion comes out at roundoff, and prints as zero
+    torsions[0] = torsions[0].model_copy(update={"angle": -1.448e-14})
     result = result.model_copy(update={"geometry": result.geometry.model_copy(
         update={"torsions": torsions})})
     out = tmp_path / "torsions.cif"
@@ -766,6 +872,7 @@ def test_the_cif_torsion_loop_round_trips_the_table(fitted_lab6, tmp_path):
         *(f"_geom_torsion_site_symmetry_{k}" for k in range(1, 5)),
         "_geom_torsion_publ_flag"]))
     assert len(rows) == len(torsions)
+    assert rows[0][4] == "0.0"
     for row, t in zip(rows, torsions, strict=True):
         assert [row[k] for k in range(4)] == [t.atom_1, t.atom_2, t.atom_3, t.atom_4]
         assert [row[k] for k in range(5, 9)] == [
@@ -790,6 +897,130 @@ def test_the_cif_torsion_loop_round_trips_the_table(fitted_lab6, tmp_path):
     assert not old_block.find_loop("_geom_torsion")
     assert "torsion" not in " ".join(
         old_block.find_value("_geom_special_details").split())
+
+
+def _hard_plate():
+    """Rutile on a plate with every term a plate can carry."""
+    p = rx.Parameter
+    phase = rx.Phase(
+        name="rutile", space_group="P 42/m n m", scale=p(value=0.02, min=0.0),
+        cell=rx.Cell(a=p(value=4.5937), b=p(value=4.5937), c=p(value=2.9587),
+                     alpha=p(value=90.0), beta=p(value=90.0), gamma=p(value=90.0)),
+        atoms=[rx.Atom(label="Ti1", species="Ti", x=p(value=0.0), y=p(value=0.0),
+                       z=p(value=0.0), biso=p(value=0.4),
+                       aniso=rx.AnisoU(u11=p(value=0.006), u22=p(value=0.006),
+                                       u33=p(value=0.005), u12=p(value=0.0002))),
+               rx.Atom(label="O1", species="O", x=p(value=0.305), y=p(value=0.305),
+                       z=p(value=0.0), biso=p(value=0.5), occ=p(value=0.98))],
+        microstrain=rx.StephensStrain(
+            s400=p(value=5.0), s040=p(value=5.0), s220=p(value=9.0), s004=p(value=30.0),
+            s202=p(value=15.0), s022=p(value=15.0)),
+        preferred_orientation=rx.PreferredOrientation(axis=(1, 1, 0), r=p(value=0.9)))
+    ins = Instrument.bragg_brentano()
+    ins.profile.w.value, ins.profile.x.value = 0.004, 0.03
+    ins.zero_shift.value = 0.01
+    ins.geometry.sample_displacement.value = 0.05
+    ins.geometry.sample_transparency.value = 0.0002
+    ins.geometry.surface_roughness = rx.schemas.instrument.RoughnessSuortti(
+        a=p(value=0.6, min=0.0, max=1.0), b=p(value=0.3, min=0.0))
+    ins.extra_components = [
+        rx.HumpComponent(position=p(value=26.0, unit="deg"), height=p(value=60.0, min=0.0),
+                         fwhm=p(value=8.0, min=1.0, max=20.0, unit="deg")),
+        rx.schemas.instrument.PeakComponent(
+            center=p(value=47.0, min=46.0, max=48.0, unit="deg"),
+            area=p(value=200.0, min=0.0), fwhm=p(value=0.2, min=0.05, max=0.6))]
+    return phase, ins
+
+
+def _hard_capillary():
+    """The same crystal in a capillary, on a manual background, with a variable."""
+    phase, _ = _hard_plate()
+    p = rx.Parameter
+    phase.microstrain = phase.preferred_orientation = None
+    phase.lor_size.value, phase.lor_strain.value = 0.02, 0.05
+    ins = Instrument.debye_scherrer(0.7)
+    ins.geometry.goniometer_radius_mm = 500.0
+    ins.geometry.capillary_offset_along_beam.value = 0.1
+    ins.geometry.capillary_offset_across_beam.value = -0.05
+    ins.profile.w.value, ins.profile.x.value = 0.002, 0.01
+    ins.background = rx.schemas.instrument.BackgroundManual(
+        two_theta=[4.0, 25.0, 51.0], heights=[p(value=v) for v in (300.0, 250.0, 240.0)])
+    return phase, ins
+
+
+def _hard_spline():
+    phase, ins = _hard_plate()
+    ins.background = rx.schemas.instrument.BackgroundPSpline(
+        breakpoints=[18.0, 50.0, 85.0, 120.0],
+        coefficients=[rx.Parameter(value=100.0) for _ in range(6)])
+    return phase, ins
+
+
+@pytest.mark.parametrize("build, span", [(_hard_plate, (18.0, 120.0)),
+                                         (_hard_spline, (18.0, 120.0)),
+                                         (_hard_capillary, (5.0, 50.0))])
+def test_every_refined_parameter_is_in_the_refinement_cif(build, span):
+    """Hunt 4, row 4: a refined Stephens block, zero shift, specimen offset,
+    roughness and background peak were in no item, and nothing said so.  So
+    walk the fit's own rows: each value is in the file with its su."""
+    from rietx.io.cif.numbers import number
+
+    phase, ins = build()
+    tt = np.arange(*span, 0.02)
+    structure = rx.Structure(phases=[phase])
+    y = np.asarray(Refinement(structure, ins, history=False).predict(tt))
+    phase.scale.value *= 2e4 / float(np.max(y))
+    y = np.asarray(Refinement(structure, ins, history=False).predict(tt))
+    data = rx.PatternData(two_theta=tt.tolist(), intensity=np.random.default_rng(0)
+                          .poisson(np.maximum(y, 1.0)).astype(float).tolist())
+    ref = Refinement(structure, ins, history=False)
+    if build is _hard_capillary:
+        ref.add_variable("shared_b", 0.5)
+        ref.tie("phases.0.atoms.O1.biso", "vars.shared_b")
+    # one stage with everything free: the esds are the test's, not the values
+    ref.fit(data, plan=rx.RefinementPlan(stages=[
+        rx.Stage("all", ["phases.*", "instrument.*", "vars.*"], max_iter=2)]))
+    doc = refinement_cif_doc(ref.result_, ref.fitted_structure, ref.fitted_instrument)
+    said = " ".join(doc.as_string().split())
+
+    rows = {row.path: row for row in ref.result_.parameters}
+    for path in (("instrument.zero_shift", "phases.0.microstrain.s400",
+                  "instrument.geometry.sample_displacement",
+                  "instrument.geometry.sample_transparency",
+                  "instrument.geometry.surface_roughness.a",
+                  "instrument.extra_components.0.position",
+                  "instrument.extra_components.1.area")
+                 if build is not _hard_capillary else
+                 ("instrument.geometry.capillary_offset_along_beam",
+                  "instrument.geometry.capillary_offset_across_beam",
+                  "instrument.background.h1", "vars.shared_b")):
+        assert path in rows
+    missing = []
+    for path, row in rows.items():
+        if ".dof." in path or ".adp." in path:
+            continue                    # the coordinate, tensor or S_HKL states it
+        value, su, tag = row.value, row.stderr, "_pd_proc_ls_special_details"
+        if path.endswith(".biso"):      # written as U
+            value, su = value / (8 * np.pi**2), su and su / (8 * np.pi**2)
+            tag = "_atom_site_U_iso_or_equiv"
+        if number(tag, value, su) not in said:
+            missing.append((path, number(tag, value, su)))
+    assert missing == []
+
+
+def test_a_cif_is_ascii_and_names_the_characters_ascii_lacks(tmp_path):
+    """The magic line says CIF 1.1, which is ASCII.  Greek and accents have the
+    IUCr's codes; a character with none is escaped, and a prime opens no quote."""
+    from rietx.io.cif.numbers import ascii_only
+
+    assert ascii_only("α-Al₂O₃, Mu\u0308ller, 25 °C, Å, 5′ 中") == (
+        r"\a-Al2O3, M\"uller, 25 \%C, \%A, 5\u2032 \u4e2d")
+    phase, _ = _hard_plate()
+    phase.name = "α′ rutile é"
+    path = tmp_path / "a.cif"
+    rx.Structure(phases=[phase]).to_cif(path)
+    assert path.read_bytes().isascii()
+    assert rx.Structure.from_cif(path).phases[0].atoms[1].label == "O1"
 
 
 def test_refinement_helpers_smoke(fitted_lab6, tmp_path):

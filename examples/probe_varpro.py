@@ -59,10 +59,8 @@ import rietx as rx  # noqa: E402
 import rietx.refine  # noqa: E402,F401
 from rietx.model import rows as row_layout  # noqa: E402
 from rietx.optimize.least_squares import (  # noqa: E402
-    GTOL,
     NFEV_PER_ITERATION,
     XTOL,
-    _freeze_cell_windows,
     _jacobian_for,
     _lebail_snapshot,
     _make_residual,
@@ -408,7 +406,7 @@ def _run_profiled(prof: Profiler, ftol: float, max_iter: int) -> Arm:
         return r
 
     res = scipy_lsq(fun, x0[prof.nl], jac=prof.jacobian, bounds=(lo_nl, hi_nl),
-                    method="trf", ftol=ftol, xtol=XTOL, gtol=GTOL,
+                    method="trf", ftol=ftol, xtol=XTOL, gtol=None,
                     max_nfev=max_iter * NFEV_PER_ITERATION)
     arm.status = ("converged" if res.status > 0
                   else ("max_iter" if res.status == 0 else "diverged"))
@@ -442,7 +440,6 @@ class Probe:
         refused = ""
         gn = (float("nan"), float("nan"))
         if wanted:
-            _freeze_cell_windows(model, table)   # idempotent; the same bounds
             try:
                 prof = Profiler(model, table)
                 # measured at the stage start, before either arm has moved

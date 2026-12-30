@@ -35,7 +35,7 @@ print(result)
 | `preset` | `None` | the preset that sets the whole-run ceiling; `None` resolves to `quick` |
 | `engines` | `None` | which engines to run; `None` runs every registered one |
 | `quality` | `None` | a `DataQualityReport` you already computed; `None` runs `assess_peak_list` |
-| `shift_from_pairs` | `True` | measure the shift allowance from harmonic reflection pairs, when `quality` is not given |
+| `shift_from_pairs` | `True` | measure the shift allowance from harmonic reflection pairs; with `quality` given, only for the repeat search without the weak lines |
 | `validate` | `True` | run the Pawley validation when `data` and `instrument` are both given |
 | `check_top` | `None` | how many of the top candidates get the expensive checks; `None` is three |
 | `two_theta_limits` | `None` | the range the validation fits run over |
@@ -48,19 +48,19 @@ print(result)
 `index_pattern` raises `ValueError` when it gets neither a peak list nor a `data` and `instrument` pair, for a preset it does not know, for a formula Hofmann's table cannot read (before any peak is picked), for an engine name the registry does not hold, and for a time-of-flight pattern.
 It also refuses `flag_contamination=False` beside `peaks`, which carries its own flags.
 
-A list that cannot be searched in any crystal system is not an error.
+A list too short to search, with fewer than four usable lines, is not an error.
 The answer comes back with no candidates, an empty `IndexingResult.engines_run`, and [`INDEX_DATA_INSUFFICIENT`](diagnostics-indexing.md#index_data_insufficient) from the quality report, before any budget is spent.
-A list that can be searched but is short of the twenty lines the classical figures of merit need is searched over the systems it supports, ranked on the reduced panel, and capped ([Enough lines, and precise enough](peaks.md#enough-lines-and-precise-enough)).
+A longer list that is short of the twenty lines the classical figures of merit need is searched over the systems it supports, ranked on the reduced panel, and capped ([Enough lines, and precise enough](peaks.md#enough-lines-and-precise-enough)).
 
 The run goes in this order: the quality report, which may end it; a shift template adopted from the screen when it is safe to name ([The systematic shift](peaks.md#the-systematic-shift-and-the-window-it-opens)); the engines, one crystal system at a time; a second pass under the inlier rule when no lattice has two engines behind it; the declared prior cells; the merge, the ranking, the supercell checks and the lattice-symmetry screen; the Pawley validation; the geometrical-ambiguity walk on what the clock leaves; and the confidence gate.
 
 ### Three engines, and why the default is all of them
 
-Confidence here is engines agreeing, and the three registered engines fail in different ways, which is the point.
+Confidence here is engines agreeing, and the three registered engines fail in different ways.
 
 | Engine | How it searches | What defeats it |
 |---|---|---|
-| `dichotomy` | exhaustive branch-and-bound over boxes of the reciprocal metric | a domain too wide for its budget; it is the only engine whose silence, when it finishes a system, is evidence that no cell exists there |
+| `dichotomy` | exhaustive branch-and-bound over boxes of the reciprocal metric | a domain too wide for its budget |
 | `trial_error` | assumes indices for a few base lines, solves the metric exactly, then checks every line | a wrong base line |
 | `svd` | proposes metrics at random over a volume ladder and iterates the assignment and the solve until the indices stop changing; seeded by `SearchSpecSpec.seed` | a bad starting basin |
 
@@ -80,8 +80,7 @@ Naming a subset narrows what the answer can say.
 Adding an engine raises the bar rather than lowering it, because a candidate is `high` only when every engine that ran found it.
 A run of one engine carries [`INDEX_SINGLE_ENGINE`](diagnostics-indexing.md#index_single_engine) and grades every candidate `low`, since one finder is never agreement.
 
-Only `dichotomy` makes an exhaustiveness claim, and it holds only where `IndexingResult.search_complete` is true for the system.
-Read that field before concluding anything from a silence.
+Only the silence of `dichotomy` is evidence that no cell exists, and only where `IndexingResult.search_complete` is true for the system.
 
 ### Presets, budgets and the three states of a system
 
@@ -97,7 +96,7 @@ A declared `SearchSpecSpec.total_budget_seconds` is never overridden, and the re
 
 `SearchSpecSpec.budget_seconds` bounds one slice, one engine on one crystal system, and `SearchSpecSpec.total_budget_seconds` bounds the whole run and caps a slice at the search's time over the engines.
 The slices run system by system: every engine finishes one system before any engine starts the next, cubic first and triclinic last.
-So a binding ceiling cuts trailing systems for every engine alike, and a completed system holds every engine's answer, which the agreement gate needs.
+So a completed system holds every engine's answer, which the agreement gate needs.
 
 Under a ceiling, the search stops 15 % of it early when validation is going to run, so the validation fits are not starved.
 The fits then run cheapest first, by the number of reflections each refines, and each may use whatever the clock still holds.
@@ -118,12 +117,12 @@ Measured on the round-robin corundum scan with every default (2026-10-22, Linux,
 
 `SearchSpecSpec` is the whole control surface.
 It is flat and complete, because the engines' agreement only means something when they were given identical bounds.
-The same model is the GUI's search form and the project document's `ProjectDoc.indexing.search`, and [Indexing search settings](settings.md#indexing-search-settings) gives each field's help entry.
+The same model is the GUI's search form and the project document's `ProjectDoc.indexing.search` ([The indexing controls](project.md#the-indexing-controls)), and [Indexing search settings](settings.md#indexing-search-settings) gives each field's help entry.
 
 | Field | Default | Does |
 |---|---|---|
 | `SearchSpecSpec.systems` | `None`, all seven | the crystal systems to search; they always run from cubic to triclinic |
-| `SearchSpecSpec.centrings` | `None`, every centring a system admits | Bravais centrings per system, as a dict from system to letters |
+| `SearchSpecSpec.centrings` | `None`, the default centrings below | Bravais centrings per system, as a dict from system to letters |
 | `SearchSpecSpec.min_d_axis`, `SearchSpecSpec.max_d_axis` | 2 Å, 25 Å | the range of principal d-spacings, a bound on d(100) rather than on a; raising the top costs search volume |
 | `SearchSpecSpec.min_volume` | 15 Å³ | the volume floor |
 | `SearchSpecSpec.max_volume` | `None` | the volume ceiling, taken verbatim; `None` takes 1.5 times Smith's envelope for each system from the quality report, or 8000 Å³ where the report has none |
@@ -140,7 +139,7 @@ The same model is the GUI's search form and the project document's `ProjectDoc.i
 | `SearchSpecSpec.prior_cells` | `None` | cells from a structural analogue, (a, b, c, α, β, γ) in Å and degrees |
 | `SearchSpecSpec.prior_spacegroups` | `None` | space-group symbols from that analogue |
 
-| System | Centrings it admits |
+| System | Centrings searched by default |
 |---|---|
 | cubic | P, I, F |
 | hexagonal | P |
@@ -150,9 +149,12 @@ The same model is the GUI's search form and the project document's `ProjectDoc.i
 | monoclinic | P, C |
 | triclinic | P |
 
+Monoclinic also takes A and I, and orthorhombic A and B, when you ask: `centrings={"monoclinic": ["I"]}`.
+Each is a C lattice on other axes, so the default search finds it as C.
+A and B are answered in C, on C's axes, and so is I when C or A is asked for too.
+
 `SearchSpecSpec.to_spec` builds the `SearchSpec` that `index_pattern` takes.
-The two carry the same search fields, held equal by a test.
-`SearchSpecSpec.preset` is the one field `to_spec` leaves out, because a preset is an argument of the run rather than a bound of the search.
+It carries every field but `SearchSpecSpec.preset`, which is an argument of the run.
 
 ```python
 from rietx.schemas.indexing import SearchSpecSpec
@@ -166,13 +168,13 @@ assert spec.centrings == {"trigonal": ("R",)}
 assert spec.max_volume == 600.0
 ```
 
-The model refuses rather than narrowing in silence.
-It raises a `ValidationError` naming the live vocabulary for an unknown crystal system, centring, shift template, preset or space-group symbol, and for a centring the system does not admit.
-An empty centring list is refused rather than skipping the system, because leaving the key out is how a system keeps its full set and dropping a system is `systems`' job.
-A prior cell with an axis at or below zero, or an angle outside (0, 180)°, is refused too, as are a zero or negative budget, d-spacing or volume floor, and `n_search_lines` below 2.
+The model refuses, as `SearchSpec` does, rather than narrowing in silence.
+It raises a `ValidationError` naming the live vocabulary for an unknown crystal system, centring, shift template, preset or space-group symbol, and for a centring its system does not take.
+An empty centring list is refused: leave the key out to keep the default set, and drop a system through `systems`.
+A prior cell with an axis at or below zero, or an angle outside (0, 180)°, is refused too, as are a zero or negative time budget (ask `preset="full"` for no ceiling), d-spacing or volume floor, and `n_search_lines` below 2.
 
 `SearchSpecSpec.shift_allowance_deg` takes the shift's amplitude, `ShiftScreen.allowance_deg`, never the scatter `ShiftScreen.sigma_sys_deg`.
-Left at 0, the run sizes the window itself, and an assumed window caps every candidate ([The systematic shift, and the window it opens](peaks.md#the-systematic-shift-and-the-window-it-opens)).
+An assumed window caps every candidate ([The systematic shift, and the window it opens](peaks.md#the-systematic-shift-and-the-window-it-opens)).
 A window does not correct a cell; only a shift template does.
 
 #### Driven lines and the inlier rule
@@ -186,7 +188,7 @@ A run with no lattice two engines agree on is searched again under the inlier ru
 That retry only adds candidates, and [`INDEX_INLIER_RETRY`](diagnostics-indexing.md#index_inlier_retry) says so.
 Only such a run retries, because the inlier rule changes the pool the panel ranks.
 A run still without one searches once more on the lines at or above 5 % of the strongest ([`INDEX_WEAK_LINE_RETRY`](diagnostics-indexing.md#index_weak_line_retry)).
-`n_unindexed="inliers"` uses the inlier rule from the start, and any declared value forbids both retries.
+Any declared `n_unindexed` forbids both retries.
 A list whose lines all carry one intensity, such as `PeakList.from_positions` without intensities, has no strongest five and keeps the count of two.
 
 Under every rule, what a cell leaves is reported: `CellCandidate.n_search_unindexed` counts the driven lines it left, and `CellCandidate.unindexed_two_theta` lists every usable line it left, the residue a second phase would explain.
@@ -195,28 +197,13 @@ Under every rule, what a cell leaves is reported: `CellCandidate.n_search_uninde
 
 A prior steers the search and never gates it.
 Each crystal system a prior names moves to the front of the queue, and a prior cell's metric seeds the `svd` engine's starting basin.
-The cell is then checked against the peak list the engines' own way, and if it indexes the driven lines it joins the answer as finder `"prior"`: added to `CellCandidate.found_by` when an engine also found the lattice, and otherwise appended after the ranked list, never ranked among the engines' candidates.
+The cell is then checked against the peak list the engines' own way, and if it indexes the driven lines it joins the answer as finder `"prior"`: added to `CellCandidate.found_by` when an engine also found the lattice, and otherwise appended after the ranked list.
 `"prior"` is not an engine: it never appears in `IndexingResult.engines_run`, and the confidence gate counts only engines.
 
 No system is dropped and no range changes, so a wrong prior costs time rather than truth.
 A prior cell outside the declared axis range is reported as unusable rather than widening the box, and the check refutes a cell it would have to move more than 10 % in volume to fit.
 [`INDEX_PRIOR_USED`](diagnostics-indexing.md#index_prior_used) records what was supplied and what it changed.
 Two settings of one lattice, such as an acute and an obtuse monoclinic angle, come back as one candidate, because the merge compares reduced cells.
-
-#### The controls a project stores
-
-`IndexingControls` is what `ProjectDoc.indexing` persists: everything a run is asked with but the data.
-
-| Field | Default | Holds |
-|---|---|---|
-| `IndexingControls.search` | every default | the `SearchSpecSpec` |
-| `IndexingControls.engines` | `None`, every engine | which engines to run; an unknown name raises `ValidationError` |
-| `IndexingControls.validate_candidates` | `True` | whether to run the Pawley validation |
-| `IndexingControls.check_top` | `None`, three | how many top candidates get the expensive checks, at least 1 |
-| `IndexingControls.formula` | `None` | the specimen's formula, for `formula_units` |
-| `IndexingControls.temperature` | `None`, 298 K | its temperature in K |
-
-`two_theta_limits` is not a field: the project document owns it.
 
 ### A volume window from the formula
 
@@ -272,7 +259,7 @@ It has no `cell` and no `best`: the only route to one cell is `IndexingResult.be
 | `IndexingResult.engines_run` | the engines that ran, the denominator of the agreement gate |
 | `IndexingResult.systems_searched` | the systems any engine entered |
 | `IndexingResult.search_complete` | per system, whether every engine that ran entered it and exhausted its domain |
-| `IndexingResult.engine_stats` | per-engine counters, each key prefixed with the engine's name and a dot |
+| `IndexingResult.engine_stats` | per-engine counters, each key prefixed with the engine's name and a dot; [below](#what-a-size-cap-left-out) |
 | `IndexingResult.fom_panel_disagrees` | whether the panel's members put different candidates first |
 | `IndexingResult.quality` | the `DataQualityReport` the run used |
 | `IndexingResult.validated` | whether a pattern was supplied and validation ran at all, false when every fit stopped with an error; it says nothing about any one candidate |
@@ -313,6 +300,7 @@ Printing a result gives the run line, one block per candidate with its grade and
 | `CellCandidate.shift_template`, `CellCandidate.shift_coefficient`, `CellCandidate.shift_esd` | the shift column refitted with the cell, its amplitude in ° 2θ and its esd; `None`, 0 and 0 when none was |
 | `CellCandidate.fom` | the figure-of-merit panel, one `FigureOfMerit` per member |
 | `CellCandidate.found_by` | the engines that reached this lattice, sorted, with `"prior"` for a checked prior |
+| `CellCandidate.engines_unfinished` | the engines that never finished searching this cell's crystal system, so their absence from `found_by` says nothing; `None` when not recorded |
 | `CellCandidate.ambiguity` | the lattices this data cannot tell from this one, as `AmbiguityPartner` entries |
 | `CellCandidate.supercell_checks` | one `SupercellCheck` per reported candidate this one is a superlattice of; `[]` when there is none, `None` when never asked |
 | `CellCandidate.bravais` | the two opinions on the lattice symmetry, a `BravaisOpinion`, or `None` when gemmi or spglib refused the cell |
@@ -326,12 +314,13 @@ Printing a result gives the run line, one block per candidate with its grade and
 `CellCandidate.fom_value` reads one panel member by name and returns `None` rather than raising, because which members exist depends on what the list could support.
 
 A candidate is reported in its conventional setting, whatever setting the engine reached.
-Only a monoclinic lattice has one to choose: b is the unique axis, a and c are the shortest translations normal to it, and β is obtuse.
+A monoclinic lattice has one to choose: b is the unique axis, a and c are the shortest translations normal to it that keep the centring, and β is obtuse.
 An engine may arrive at β = 81.78° for a lattice whose conventional β is 98.22°, or at any of a C cell's settings, and `af`, `cell` and `cell_esd` are re-set through one exact map.
 The engine's own cell stays in `engine_cell`, and `change_of_basis` is M with (reported axes) = M · (engine axes), the identity where nothing moved.
+`centring` and `lattice_group` go with `cell`, not with `engine_cell`.
 Two cells are one lattice when `rietx.indexing.same_lattice` says so on their `af`, never when the six numbers match.
 
-`CellCandidate.lattice_group` is the absence-free group, never a plausible space group, and the distinction is load-bearing.
+`CellCandidate.lattice_group` is never a plausible space group.
 A group carrying reflection conditions would hide exactly the reflections whose absence is not yet established, and hiding them is how an oversized cell passes.
 
 ### The figure-of-merit panel
@@ -365,7 +354,8 @@ Coverage is scored in both directions, and that is what the reversed members are
 Share-of-observed alone puts a supercell above the truth, since a supercell indexes every observed line, while the reversed direction asks how much of what the cell predicts was actually seen.
 A candidate refitted with a shift column is scored on its own corrected positions, and every coverage member matches in the window the search matched with.
 
-Where the search let lines go unindexed, `FigureOfMerit.blind_spot` also says how many lines the mean discrepancy was trimmed by.
+`FigureOfMerit.blind_spot` is a field because every published figure of merit has a failure mode.
+Where the search let lines go unindexed, it also says how many lines the mean discrepancy was trimmed by.
 
 The ranking puts corroboration first: every candidate at least two engines found ranks above every candidate fewer found, and the Borda count orders each group.
 `IndexingResult.fom_panel_disagrees` is true when the members' first choices differ, which means at least one blind spot is active, and the gate reads it ([The confidence gate](#the-confidence-gate)).
@@ -373,23 +363,24 @@ The ranking puts corroboration first: every candidate at least two engines found
 
 ### The lattice symmetry, and its ambiguities
 
-`CellCandidate.bravais` is a `BravaisOpinion`: two independent readings of the same Niggli-reduced cell, each over a tolerance sweep.
-gemmi's tolerance is an obliquity in degrees (0.5°, 1°, 2° and 3°) and spglib's a distance in Å (1, 3 and 10 times the cell's own esd), so a disagreement between them is information about the cell rather than a bug in either.
+`CellCandidate.bravais` is a `BravaisOpinion`: two independent readings of the same Niggli-reduced cell, each at its own kind of tolerance.
+gemmi's is an obliquity in degrees, swept over 0.5°, 1°, 2° and 3°, and spglib's a distance in Å, the cell's own esd, so a disagreement between them is information about the cell.
 
 | Field | Holds |
 |---|---|
-| `BravaisOpinion.system` | the symmetry that survives the whole sweep: the lower of the two methods' answers at their tightest tolerance |
+| `BravaisOpinion.system` | the symmetry that survives the whole sweep: the lower of gemmi's answer at 0.5° and spglib's |
 | `BravaisOpinion.system_loosest` | the highest symmetry either method reported at any tolerance |
-| `BravaisOpinion.system_gemmi`, `BravaisOpinion.system_spglib` | each method's answer at its tightest tolerance |
-| `BravaisOpinion.ambiguous` | whether `system_loosest` is higher than `system`, a symmetry that appears only at a loose tolerance |
-| `BravaisOpinion.methods_disagree` | whether the two methods' tightest answers differ |
+| `BravaisOpinion.obliquity_deg` | the smallest obliquity, in degrees, at which gemmi reports that symmetry, or `None` above 3° |
+| `BravaisOpinion.system_gemmi`, `BravaisOpinion.system_spglib` | gemmi's answer at 0.5°, and spglib's |
+| `BravaisOpinion.ambiguous` | whether `system_loosest` is higher than `system` |
+| `BravaisOpinion.methods_disagree` | whether those two differ |
 | `BravaisOpinion.reduced_cell` | the Niggli-reduced, primitive cell the symbols refer to |
 
 Either flag raises [`INDEX_BRAVAIS_AMBIGUOUS`](diagnostics-indexing.md#index_bravais_ambiguous) on the candidate.
 
 A powder pattern carries only the length of a reciprocal vector, so distinct lattices can produce the same line positions {eq}`idx-hnf`.
 Those are reported, never resolved, as `AmbiguityPartner` entries.
-The search walks the derivative lattices of index 2 to 4.
+The search walks the derivative lattices of index 2 to 4 (`Provenance.notes["max_ambiguity_index"]`), so an empty list says nothing about a higher index.
 A partner counts when it indexes at least as many observed lines with a mean discrepancy no more than 1.5 times worse, and no extra line it predicts inside the measured range is missing from the pattern.
 
 | Field | Holds |
@@ -403,12 +394,27 @@ A partner counts when it indexes at least as many observed lines with a mean dis
 | `AmbiguityPartner.discriminating_two_theta` | where each would have to appear or be absent, ° 2θ |
 
 A partner that survived has no missing extra line inside the measured range, so its discriminating reflections lie outside it, up to 1.5 times the top of the range or below its bottom.
-They say where to measure again, which makes the ambiguity something to act on.
+They say where to measure again.
 A partner raises [`INDEX_GEOMETRIC_AMBIGUITY`](diagnostics-indexing.md#index_geometric_ambiguity) on the candidate.
 The walk finds only larger cells, so a smaller rival with the same line positions is not reported.
 
-The walk is expensive and runs only on the checked candidates, after validation, on whatever the clock leaves.
+The walk runs only on the checked candidates, after validation, on whatever the clock leaves.
 A candidate the walk never reached has an empty `CellCandidate.ambiguity`, and the gate reads that as a question not asked ([The confidence gate](#the-confidence-gate)).
+
+### What a size cap left out
+
+A cap that ends a system's search leaves it incomplete, and [`INDEX_SEARCH_INCOMPLETE`](diagnostics-indexing.md#index_search_incomplete) says so.
+A cap that drops single trials does not, and `IndexingResult.engine_stats` counts what it dropped, only where the cap was reached.
+
+| Key | Counts |
+|---|---|
+| `svd.<system>.calls_at_iteration_cap` | random starts that ran out of iterations |
+| `svd.<system>.calls_at_box_cap` | random starts whose cell needs too large a table of hkl |
+| `<engine>.<system>.cells_over_reflection_cap` | cells that predict too many reflections in the measured range |
+| `trial_error.probe.<system>.index_max` | the largest Miller index the dominant-zone check searched to the end |
+
+The dominant-zone check runs where trial and error found nothing, on systems with one or two free cell parameters.
+Without an `index_max` it did not finish, and a cell with one very different axis is not ruled out.
 
 ### A supercell and the cell inside it
 
@@ -425,14 +431,13 @@ The verdict is one of three, at a significance level of 0.01:
 - supported: the extras seen on observed lines the smaller cell cannot index are more than chance gives. The larger cell moves to directly above the highest-ranked smaller cell that supports it, unless another check refutes it.
 - undecided: even seeing every extra could not have reached the level (at `p0_power`), or the extras are seen beyond chance only on lines the smaller cell already explains, as on a pseudo-symmetric description of the smaller cell's own lattice. Nothing moves.
 
-Nothing else in the order changes, and a refuted cell is never moved up.
-*Refuted* means seen no more often than chance, since a non-significant test does not establish the null, so extras seen above chance but not significantly leave the verdict `"undecided"`.
+Nothing else in the order changes.
+A non-significant test does not establish the null, so extras seen above chance but not significantly leave the verdict `"undecided"`.
 The check needs only the peak list, so it runs on a bare list too.
 
-Which pairs are asked is a question about the lines, not the volumes (indexing thresholds 1.12).
+Which pairs are asked is a question about the lines, not the volumes.
 A cell is asked as the larger one whenever every observed line the smaller cell indexes it indexes too, and its own line set is the denser.
 That reaches a sublattice pair, and it reaches pairs that are not: a cubic I cell at √2 the edge of a cubic F truth, whose primitive volume is 5.66 times the truth's, and a trigonal description with the truth's own volume, which outranked it on a synthetic silicon pattern.
-`SupercellCheck.relation` says which kind of pair it was.
 
 | Field | Holds |
 |---|---|
@@ -459,7 +464,6 @@ Before discarding a refuted cell whose chemistry makes it likely, look at the pa
 Four of the panel's members read only the first twenty lines, and none of the seven sees intensity.
 A Pawley fit against the whole pattern sees three things the panel cannot: lines beyond the twentieth, reflections predicted where there is no intensity, and impurity content.
 The middle one is the classic doubled-cell false positive, which is why validation is part of the default run.
-`CellCandidate.pawley` is that test, as a `PawleyValidation`.
 
 | Field | Holds |
 |---|---|
@@ -471,7 +475,7 @@ The middle one is the classic doubled-cell false positive, which is why validati
 | `PawleyValidation.predicted_but_absent_uncancellable_in_window` | of those, the lines inside the first twenty observed lines; the caveat reads this one |
 | `PawleyValidation.n_lines_screened` | the lines the screen asked about, merged at the resolution; the share `predicted_but_absent` is of |
 | `PawleyValidation.absent_source` | `"line_screen"`, or `"fitted_background"` when no peak list was supplied |
-| `PawleyValidation.unmatched_observed` | observed peaks with no calculated reflection nearby, as the fit report's Layer 0 counts them. Compare it between candidates only: a correct cell reads anything from 0 to tens |
+| `PawleyValidation.unmatched_observed` | observed peaks with no calculated reflection nearby, each {{ LAYER0_PEAK_SIGMA }} esds above the calculated curve. The fit report's own list, `FitReport.residual_peaks`, holds every residual peak near a reflection or not, and asks each to stand clear of the residual beside it. Nearby is within {{ LAYER0_MATCH_TOL_DEG }}° × λ / 1.5405 Å or half a line's width, whichever is larger, and never over {{ LAYER0_MATCH_TOL_DEG }}°. Compare the count between cells on one pattern: a correct cell reads anything from 0 to tens. A laboratory instrument whose axial divergence is not declared leaves extra peaks beside correct lines, so a difference of a few peaks says nothing |
 | `PawleyValidation.predicted_but_absent_two_theta`, `PawleyValidation.unmatched_observed_two_theta` | where each of those is, ° 2θ |
 | `PawleyValidation.status` | the fit's status; `"failed"` when the fit raised, which measured nothing |
 | `PawleyValidation.n_stages` | the stages the fit ran, of the validation plan's four |
@@ -496,8 +500,7 @@ A cell that needs intensity under many reflections can buy it from its own backg
 So the count is a line screen's, computed from inputs the candidate cannot change: the peak list's positions, widths and shapes, the picker's background envelope, and the package's own overlap rule.
 A predicted line is absent when it is resolved from every picked line, the peak-list model is quiet there, and nothing stands above the envelope at the measured width.
 
-`PawleyValidation.rwp` is not a panel member.
-It costs a refinement, so it is computed for a shortlist rather than for every candidate.
+`PawleyValidation.rwp` is not a panel member, since only the checked candidates have one.
 A converged fit of a cell that predicts every reflection of another cell fits at least as well as that cell, so `rwp` separates a wrong metric. It cannot separate an oversized cell, or a primitive cell standing in for a centred one.
 On a laboratory magnetite pattern the wrong primitive description reads 0.174 against the true cell's 0.180.
 Read `predicted_but_absent` as "this cell predicts lines the pattern lacks", never as "this cell is too big".
@@ -517,8 +520,8 @@ A nonzero count raises [`INDEX_PREDICTED_BUT_ABSENT`](diagnostics-indexing.md#in
 Several cells can be `medium`, and the true one may not be listed.
 
 Every reason a candidate falls short is a member of a closed vocabulary in `CellCandidate.confidence_caveats`.
-Four of the seventeen refute the candidate, each being evidence against the cell or evidence that the data cannot choose.
-The other thirteen cap it.
+Four of the eighteen refute the candidate, each being evidence against the cell or evidence that the data cannot choose.
+The other fourteen cap it.
 The count of caveats decides nothing.
 
 | Caveat | Written when | Effect |
@@ -528,7 +531,7 @@ The count of caveats decides nothing.
 | `validation_failed` | the validation fit diverged | refutes |
 | `supercell_refuted` | a `SupercellCheck` on this candidate reads `"refuted"` | refutes |
 | `indexed_lines_low` | the intensity share passes 0.9 but the `indexed_fraction` line count is below 0.9, as a sub-cell missing a superstructure would be | caps |
-| `volume_too_small` | the volume is below 15 Å³ | caps |
+| `volume_too_small` | the volume is below 15 Å³, whatever `min_volume` you set | caps |
 | `volume_too_large` | the volume is above 1.5 times Smith's envelope | caps |
 | `predicted_but_absent` | the line screen found lines this lattice predicts, that no extinction could remove, inside the first twenty lines, where the pattern has nothing | caps |
 | `engines_disagree` | some engine that ran did not find this lattice | caps |
@@ -539,6 +542,7 @@ The count of caveats decides nothing.
 | `search_incomplete` | the candidate's own crystal system was not searched to completion | caps |
 | `shift_allowance_assumed` | the matching window was widened by an assumed allowance | caps |
 | `fom_panel_reduced` | the list is too short for `m20` and `f_n` | caps |
+| `position_precision_low` | a fitted list's median σ(Q)/Q is above 1e-3, the number in [`PEAK_POSITION_PRECISION`](diagnostics-indexing.md#peak_position_precision) | caps |
 | `bravais_ambiguous` | `BravaisOpinion.ambiguous` or `BravaisOpinion.methods_disagree`, or no opinion could be formed | caps |
 
 An empty `CellCandidate.ambiguity` under `ambiguity_unchecked` means not checked, not none found.
@@ -546,21 +550,21 @@ An empty `CellCandidate.ambiguity` under `ambiguity_unchecked` means not checked
 
 The volume caveats raise [`INDEX_VOLUME_TOO_SMALL`](diagnostics-indexing.md#index_volume_too_small) and [`INDEX_VOLUME_TOO_LARGE`](diagnostics-indexing.md#index_volume_too_large).
 
-`not_validated`, `validation_raised` and `validation_failed` are separate on purpose, and only the last is evidence about the cell.
+`not_validated` and `validation_raised` are the absence of a test, and only `validation_failed` is evidence about the cell.
 An error usually means a wrong instrument description or profile, so check those first.
 `not_validated` has two causes.
 Either no pattern was supplied, so no candidate could be validated, and `IndexingResult.validated` is false with [`INDEX_NOT_VALIDATED`](diagnostics-indexing.md#index_not_validated) on the run.
 Or a pattern was supplied and this candidate's fit did not run, because it was outside the checked set or the ceiling expired partway down it, which `INDEX_BUDGET_EXHAUSTED` counts.
-So `IndexingResult.validated` true does not mean any one candidate was validated: on the bundled fluorapatite pattern a default run reports it true while none of its twelve candidates carries a fit.
+On the bundled fluorapatite pattern a default run reports `IndexingResult.validated` true while none of its twelve candidates carries a fit.
 
 `shift_allowance_assumed` is why `high` is out of reach on real data with no measured shift: a cell found inside a widened window has absorbed the shift.
 Reference positions handed to `assess_peak_list`, a shift the pair screen measured, or a declared `SearchSpecSpec.shift_allowance_deg` clears it.
 
 Never take `candidates[0]` because it is ranked first.
-The order leads with corroboration and moves a supercell by its checks.
 
 On the default corundum run above, the certified trigonal R lattice comes back first, found by two of the three engines, with a converged Pawley fit.
 It grades `medium`, so `best_or_none` returns `None`.
-`PawleyValidation.predicted_but_absent` counts the c-glide's reflections, the shape a space-group extinction takes when read against a lattice group that does not know about it; none of them is a line no space group could extinguish, so the caveat is silent, and the extinction screen ([The extinction symbol](extinction.md)) is what names the glide.
+`PawleyValidation.predicted_but_absent` counts the c-glide's reflections.
+A space group can extinguish every one of them, so the caveat is silent, and the extinction screen ([The extinction symbol](extinction.md)) names the glide.
 `ambiguity_unchecked` is there on every candidate because the ceiling stopped the run before the ambiguity walk, and `fom_panel_disagrees` because the panel's members split.
 None of the caveats says the cell is wrong; they say what has not been established.

@@ -26,7 +26,15 @@ from rietx.crystallography.adp import principal_values, u_cartesian
 from rietx.crystallography.cif import structure_from_cif
 from rietx.crystallography.symmetry import expand_orbit, expand_positions, get_spacegroup
 from rietx.gui import structure3d as s3
-from rietx.schemas.structure import AnisoU, Atom, Cell, Parameter, Phase, Structure
+from rietx.schemas.structure import (
+    AnisoU,
+    Atom,
+    Cell,
+    Parameter,
+    Phase,
+    Structure,
+    lebail_scaffold,
+)
 from rietx.viz.figure3d import scene as sc
 
 DATA = Path(__file__).parent / "data"
@@ -62,6 +70,25 @@ def monoclinic(**atom_kw) -> Structure:
              Atom(label="O1", species="O", x=_p(0.0), y=_p(0.0), z=_p(0.0))]
     return Structure(phases=[Phase(name="mono", space_group="P 1 21/c 1",
                                    cell=cell, atoms=atoms)])
+
+
+# ----------------------------------------------------------------------
+# a phase with a cell and no atoms
+# ----------------------------------------------------------------------
+@pytest.mark.parametrize("extent", [None, ((0, 2), (0, 1), (0, 1))])
+def test_a_cell_only_phase_is_drawn_as_its_bare_cell(extent):
+    """The scaffold's placeholder carbon is rietx's own, so no picture shows it
+    (WP-2004), and the model it was read from still holds it."""
+    structure = lebail_scaffold("R -3 c", (4.7591, 4.7591, 12.9918, 90, 90, 120))
+    geo = s3.build(structure, extent=extent)
+    assert geo["sites"] == geo["atoms"] == geo["bonds"] == geo["polyhedra"] == []
+    assert geo["note"].startswith("No atoms")
+    assert len(geo["edges"]) == 12 and len(geo["corners"]) == 8
+    assert geo["cell"] == [4.7591, 4.7591, 12.9918, 90, 90, 120]
+    assert len(structure.phases[0].atoms) == 1
+    # one carbon a person placed, under a name of its own, is a structure
+    structure.phases[0].atoms[0].label = "C1"
+    assert s3.build(structure, extent=extent)["atoms"]
 
 
 # ----------------------------------------------------------------------
@@ -501,7 +528,7 @@ def test_the_payload_carries_the_paths_the_parameter_table_owns(lab6):
     """A click on an atom must reach the row that already exists for it."""
     payload = s3.build(lab6, phase=0)
     assert [site["path"] for site in payload["sites"]] == [
-        "phases.0.atoms.0", "phases.0.atoms.1"]
+        "phases.0.atoms.La", "phases.0.atoms.B"]
     assert payload["phases"] == [lab6.phases[0].name]
 
 
@@ -544,6 +571,82 @@ def test_bond_segments_past_the_cap_are_counted(lab6, monkeypatch):
     assert len(payload["bonds"]) == 10
     assert payload["cut"]["segments"] == full - 10
     assert f"{full} bond segments trimmed to 10" in payload["note"]
+
+
+def test_a_centre_with_too_many_ligands_is_drawn_without_its_polyhedron(lab6, monkeypatch):
+    """A cell typed in nanometres puts thousands of ligands round each centre,
+    and the pairs its screen compares filled the memory at 0.42 Å (WP-2428).
+
+    La's 24 bonded B against the 264 in its window is the most any structure
+    here asks for.  At that bound the picture is unchanged, one under it La
+    alone loses its polyhedron, and the note says why.
+    """
+    whole = s3.build(lab6)
+    la = next(k for k, site in enumerate(whole["sites"]) if site["element"] == "La")
+    assert any(p["site"] == la for p in whole["polyhedra"])
+    monkeypatch.setattr(s3, "_SCREEN_PAIRS", 24 * 264)
+    assert s3.build(lab6) == whole
+    monkeypatch.setattr(s3, "_SCREEN_PAIRS", 24 * 264 - 1)
+    crowded = s3.build(lab6)
+    assert not any(p["site"] == la for p in crowded["polyhedra"])
+    n_la = sum(p["site"] == la for p in whole["polyhedra"])
+    assert f"round {n_la} atom(s) with up to 264 possible ligands" in crowded["note"]
+    monkeypatch.undo()
+    nanometres = lab6.model_copy(deep=True)
+    for k in "abc":
+        getattr(nanometres.phases[0].cell, k).value /= 10.0
+    drawn = s3.build(nanometres)
+    assert drawn["atoms"] and drawn["polyhedra"] == [] and "possible ligands" in drawn["note"]
+
+
+def test_a_cell_too_small_to_list_its_images_is_drawn_without_them(lab6, monkeypatch):
+    """Below 0.1 Å the images within a ligand search are too many to hold, and
+    listing them filled the memory before the screen's bound was reached.
+
+    LaB6's widest search lists 2 401.  At that bound the picture is unchanged,
+    and one under it no polyhedron is drawn and the note counts the atoms.
+    Silica has no metal, so with no image listed nothing says its Si is a
+    cation, and the note has to come without one.
+    """
+    listed = []
+    orbit = s3._orbit
+
+    def seen(*args):
+        out = orbit(*args)
+        listed.append(len(out["cart"]))
+        return out
+
+    monkeypatch.setattr(s3, "_orbit", seen)
+    whole = s3.build(lab6)
+    assert max(listed) == 2401
+    monkeypatch.setattr(s3, "_ORBIT_IMAGES", 2401)
+    assert s3.build(lab6) == whole
+    monkeypatch.setattr(s3, "_ORBIT_IMAGES", 2400)
+    cut = s3.build(lab6)
+    assert cut["polyhedra"] == [] and cut["bonds"] == whole["bonds"]
+    # 7 atoms in 71.9 Å³, out to three times the La-B distance of 3.05 Å
+    assert (f"round {whole['n_cell']} atom(s) with up to 315 possible ligands"
+            in cut["note"]), cut["note"]
+    silica = Structure(phases=[Phase(
+        name="cristobalite", space_group="F d -3 m:1",
+        cell=Cell(a=_p(7.16), b=_p(7.16), c=_p(7.16),
+                  alpha=_p(90.0), beta=_p(90.0), gamma=_p(90.0)),
+        atoms=[Atom(label="Si", species="Si", x=_p(0.0), y=_p(0.0), z=_p(0.0)),
+               Atom(label="O", species="O", x=_p(0.125), y=_p(0.125), z=_p(0.125))])])
+    monkeypatch.setattr(s3, "_ORBIT_IMAGES", 24 * 27 - 1)
+    assert "possible ligands" in s3.build(silica)["note"]
+    monkeypatch.setattr(s3, "_ORBIT_IMAGES", 4_000_000)
+    # 11 million images unbounded: 1.4 GB, so a lost bound fails here and
+    # does not fill the machine
+    tiny = lab6.model_copy(deep=True)
+    for k in "abc":
+        getattr(tiny.phases[0].cell, k).value /= 40.0
+    whole = s3.build(silica)
+    assert whole["polyhedra"] and "possible ligands" not in whole["note"]
+    listed.clear()
+    drawn = s3.build(tiny)
+    assert listed and max(listed) == 0
+    assert drawn["atoms"] and drawn["polyhedra"] == [] and "possible ligands" in drawn["note"]
 
 
 def test_every_bond_ends_on_an_atom_that_is_drawn(lab6):

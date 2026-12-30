@@ -77,9 +77,9 @@ describe("grouping", () => {
     expect(groupOf("instrument.profile.w")).toBe("instrument.profile");
     expect(groupOf("phases.0.scale")).toBe("phases.0");
     // one atom, one heading — its DOFs, its ADP components and its biso together
-    expect(groupOf("phases.0.atoms.3.dof.1")).toBe("phases.0.atoms.3");
-    expect(groupOf("phases.0.atoms.3.adp.0")).toBe("phases.0.atoms.3");
-    expect(groupOf("phases.0.atoms.3.biso")).toBe("phases.0.atoms.3");
+    expect(groupOf("phases.0.atoms.O3.dof.1")).toBe("phases.0.atoms.O3");
+    expect(groupOf("phases.0.atoms.O3.adp.0")).toBe("phases.0.atoms.O3");
+    expect(groupOf("phases.0.atoms.O3.biso")).toBe("phases.0.atoms.O3");
     expect(groupOf("phases.0.microstrain.dof.2")).toBe("phases.0.microstrain");
     expect(groupOf("instrument.source.lines.1.weight")).toBe("instrument.source.lines.1");
   });
@@ -123,12 +123,12 @@ describe("what a row is called", () => {
   it("keeps the index's own name, so a row is never called `0`", () => {
     // measured in a browser on NAC: five rows under one heading called `0`,
     // `1`, `2`, `3` and `occ`, because the last dot segment of
-    // `phases.0.atoms.0.adp.0` is a bare index and says nothing (WP-1029)
-    expect(leafName("phases.0.atoms.0.adp.0", "phases.0.atoms.0")).toBe("adp.0");
-    expect(leafName("phases.0.atoms.0.dof.1", "phases.0.atoms.0")).toBe("dof.1");
+    // `phases.0.atoms.Ca1.adp.0` is a bare index and says nothing (WP-1029)
+    expect(leafName("phases.0.atoms.Ca1.adp.0", "phases.0.atoms.Ca1")).toBe("adp.0");
+    expect(leafName("phases.0.atoms.Ca1.dof.1", "phases.0.atoms.Ca1")).toBe("dof.1");
     expect(leafName("phases.0.microstrain.dof.2", "phases.0.microstrain")).toBe("dof.2");
     // …and a leaf that is a name is left alone, heading or no heading
-    expect(leafName("phases.0.atoms.0.biso", "phases.0.atoms.0")).toBe("biso");
+    expect(leafName("phases.0.atoms.Ca1.biso", "phases.0.atoms.Ca1")).toBe("biso");
     expect(leafName("phases.0.cell.a", "phases.0.cell")).toBe("a");
     expect(leafName("instrument.source.lines.1.weight", "instrument.source.lines.1"))
       .toBe("weight");
@@ -171,7 +171,7 @@ describe("the filter is the selection", () => {
   });
 
   it("counts a mode-fixed row as freeable, because set_vary does free it", () => {
-    const rows = [row("phases.0.atoms.0.biso", { mode_fixed: true })];
+    const rows = [row("phases.0.atoms.Ca1.biso", { mode_fixed: true })];
     expect(selection(rows, "*biso*")).toMatchObject({ freeable: 1, toFree: 1 });
   });
 });
@@ -259,16 +259,16 @@ describe("a vary key that names a group", () => {
   // WP-1215: an atom's coordinate DOFs are freed together — "per-axis intent
   // does not map onto rows such as [1,1,0]" — so one box is about N rows and
   // `set_vary` is told the glob, in one node.
-  const DOFS = [row("phases.0.atoms.1.dof.0"), row("phases.0.atoms.1.dof.1"),
-                row("phases.0.atoms.2.biso", { vary: true })];
-  const GLOB = "phases.0.atoms.1.dof.*";
+  const DOFS = [row("phases.0.atoms.O1.dof.0"), row("phases.0.atoms.O1.dof.1"),
+                row("phases.0.atoms.O2.biso", { vary: true })];
+  const GLOB = "phases.0.atoms.O1.dof.*";
 
   it("names one row for a path and every match for a glob", () => {
-    expect(varyTargets(DOFS, "phases.0.atoms.1.dof.0").map((r) => r.path))
-      .toEqual(["phases.0.atoms.1.dof.0"]);
+    expect(varyTargets(DOFS, "phases.0.atoms.O1.dof.0").map((r) => r.path))
+      .toEqual(["phases.0.atoms.O1.dof.0"]);
     expect(varyTargets(DOFS, GLOB).map((r) => r.path))
-      .toEqual(["phases.0.atoms.1.dof.0", "phases.0.atoms.1.dof.1"]);
-    expect(varyTargets(DOFS, "phases.0.atoms.7.dof.*")).toEqual([]);
+      .toEqual(["phases.0.atoms.O1.dof.0", "phases.0.atoms.O1.dof.1"]);
+    expect(varyTargets(DOFS, "phases.0.atoms.O7.dof.*")).toEqual([]);
   });
 
   it("answers null for a group that disagrees with itself", () => {
@@ -276,8 +276,8 @@ describe("a vary key that names a group", () => {
     // says something untrue about the other half, and the DOM has an
     // `indeterminate` for exactly this
     expect(varyOfAll(DOFS, new Map(), GLOB)).toBe(false);
-    const half = [row("phases.0.atoms.1.dof.0", { vary: true }),
-                  row("phases.0.atoms.1.dof.1")];
+    const half = [row("phases.0.atoms.O1.dof.0", { vary: true }),
+                  row("phases.0.atoms.O1.dof.1")];
     expect(varyOfAll(half, new Map(), GLOB)).toBe(null);
     // …and a pending toggle is the whole answer, since it is about the group
     expect(varyOfAll(half, new Map([[GLOB, true]]), GLOB)).toBe(true);
@@ -289,8 +289,8 @@ describe("a vary key that names a group", () => {
     expect([...varyEditFor(once, DOFS, GLOB, false)]).toEqual([]);
     // a half-freed group never drops: setting it *does* say something about the
     // half that disagrees
-    const half = [row("phases.0.atoms.1.dof.0", { vary: true }),
-                  row("phases.0.atoms.1.dof.1")];
+    const half = [row("phases.0.atoms.O1.dof.0", { vary: true }),
+                  row("phases.0.atoms.O1.dof.1")];
     expect([...varyEditFor(new Map(), half, GLOB, true)]).toEqual([[GLOB, true]]);
   });
 
@@ -301,7 +301,7 @@ describe("a vary key that names a group", () => {
     expect(varyStillPending(DOFS, GLOB, true)).toBe(true);
     const freed = DOFS.map((r) => ({ ...r, vary: true }));
     expect(varyStillPending(freed, GLOB, true)).toBe(false);
-    expect(varyStillPending(DOFS, "phases.0.atoms.7.dof.*", true)).toBe(false);
+    expect(varyStillPending(DOFS, "phases.0.atoms.O7.dof.*", true)).toBe(false);
   });
 });
 

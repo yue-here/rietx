@@ -8,6 +8,8 @@ covered where they are computed (statistics, the report, data_support).
 
 from __future__ import annotations
 
+import math
+
 import numpy as np
 import pytest
 
@@ -249,11 +251,9 @@ def test_summary_refuses_a_plan_beside_a_report():
 def test_summary_leaves_the_result_as_it_found_it(tmp_path):
     """The evidence behind the ``Refinement.summary`` seat's answer-invariant
     rows in ``rietx._audit``: every option of the view reads a finished fit
-    and moves nothing in it.  The one field it writes is the report's
-    declared cross-document write, ``Statistics.identifiability_clause``
-    (WP-1108), a sentence and no fitted number."""
+    and moves nothing in it."""
     def answer(res):
-        return res.model_dump(mode="json", exclude={"statistics": {"identifiability_clause"}})
+        return res.model_dump(mode="json")
 
     ref, result = _fit()
     before = answer(result)
@@ -292,6 +292,36 @@ def test_summary_protocol_names_the_plan_and_held_reasons():
     assert "σ source:" in text
 
 
+def test_the_held_line_tells_the_callers_fix_from_the_plans():
+    """The default plan leaves every Biso alone and the caller fixed nothing,
+    yet the line read "2 user-fixed" and more.  Only ``vary=False`` is the
+    caller's, and the polar axis of P 21 is neither theirs nor a wavelength's."""
+    def held(ref) -> str:
+        return next(ln for ln in ref._protocol_lines() if "held:" in ln)
+
+    ref, _result = _fit()
+    left = [r for r in ref.parameters()
+            if not (r.free or r.tie or r.locked or r.held or r.needs_held_cell)]
+    assert left and not any(r.held for r in ref.parameters())
+    assert f"{len(left)} left fixed by the plan" in held(ref)
+    assert "user-fixed" not in held(ref)
+    assert ref.set_vary(["phases.0.atoms.*.biso"], False)
+    assert "2 user-fixed" in held(ref)
+    assert f"{len(left) - 2} left fixed by the plan" in held(ref)
+
+    polar = rx.Structure(phases=[rx.Phase(
+        name="polar", space_group="P 1 21 1", floating_origin="hold",
+        cell=rx.Cell(a=rx.Parameter(value=5.0), b=rx.Parameter(value=5.5),
+                     c=rx.Parameter(value=6.0), alpha=rx.Parameter(value=90.0),
+                     beta=rx.Parameter(value=99.0), gamma=rx.Parameter(value=90.0)),
+        atoms=[rx.Atom(label="Zr1", species="Zr", x=rx.Parameter(value=0.27),
+                       y=rx.Parameter(value=0.04), z=rx.Parameter(value=0.21))])])
+    twin = rx.Refinement(polar, _instrument(), history=False)
+    twin.result_ = ref.result_
+    assert sum(r.origin_axis is not None for r in twin.parameters()) == 1
+    assert "1 origin-fixed" in held(twin) and "wavelength-blocked" not in held(twin)
+
+
 def test_summary_under_120_lines_on_a_five_stage_plan():
     ref, _result = _fit()
     text = ref.summary(deliverable="qpa")
@@ -327,7 +357,21 @@ def test_series_summary_truncates_a_long_series():
     text = res.summary(max_entries=2)
     assert "[1/8]" in text and "[8/8]" in text
     assert "[4/8]" not in text
-    assert "4 more" in text
+    # the hidden middle keeps its Rwp range, and no pattern is named or ranked
+    hidden = sorted(f"{e.statistics.rwp:.4f}" for e in res.entries[2:6])
+    assert f"    … 4 more, Rwp {hidden[0]} to {hidden[-1]} …" in text.splitlines()
+
+    def line(*rwps):
+        entries = [e.model_copy(update={"statistics": None if r is None else
+                                        e.statistics.model_copy(update={"rwp": r})})
+                   for e, r in zip(res.entries, (0.9, 0.9, *rwps, 0.9, 0.9), strict=True)]
+        shown = res.model_copy(update={"entries": entries}).summary(max_entries=2)
+        return next(ln.strip() for ln in shown.splitlines() if "more" in ln)
+
+    assert line(0.07, 0.05, 0.06, 0.0525) == "… 4 more, Rwp 0.0500 to 0.0700 …"
+    assert line(0.07, None, 0.06, None) == "… 4 more, Rwp 0.0600 to 0.0700, 2 with no Rwp …"
+    assert line(0.06, 0.06001, None, math.nan) == "… 4 more, Rwp 0.0600, 2 with no Rwp …"
+    assert line(None, None, None, None) == "… 4 more, 4 with no Rwp …"
 
 
 def test_series_str_is_summary():
@@ -372,6 +416,34 @@ def test_series_deliverable_prints_every_deciding_row():
                 "phase support:", "2θ-scale anchor:", "precision vs accuracy:",
                 "good enough:"):
         assert row in text, row
+
+
+def test_series_deliverable_tells_a_floored_scale_from_a_held_path():
+    """``PHASE_UNCONSTRAINED`` names the scale on its floor it absorbed beside
+    the paths it held.  The row reads ``at_bound`` True, so the summary lists
+    it as on a bound: a floored value is a limit the fit reached, not the
+    value handed in."""
+    from rietx.schemas.common import Diagnostic
+    from rietx.schemas.results import RefinedParameter
+    from rietx.schemas.sequential import SeriesEntry
+
+    def entry(k, where):
+        told = Diagnostic(level="warning", code="PHASE_UNCONSTRAINED",
+                          message="m", where=where)
+        return SeriesEntry(index=k, label=f"p{k}", x=float(k), parameters=[
+            RefinedParameter(path="phases.0.cell.a", value=4.15, stderr=1e-5,
+                             at_bound=False),
+            RefinedParameter(path="phases.1.scale", value=0.0, stderr=1e-3,
+                             at_bound=True)], diagnostics=[told])
+
+    text = _series_result(entries=[
+        entry(0, ["phases.1.cell.a", "phases.1.scale"]),
+        entry(1, ["phases.1.scale"]),
+        SeriesEntry(index=2, label="p2", x=2.0)]).summary(deliverable="series")
+    (held,) = [ln for ln in text.splitlines() if "phase support: held" in ln]
+    assert "held in 1 of 3 patterns (phases.1.cell.a)" in held
+    (bound,) = [ln for ln in text.splitlines() if "phase support: on a bound" in ln]
+    assert "on a bound in 2 of 3 patterns (phases.1.scale)" in bound
 
 
 def test_series_deliverable_says_a_one_way_chain_did_not_measure_ordering():

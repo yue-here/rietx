@@ -27,6 +27,7 @@ Each guide's fits are a script in `examples/guides/`, run by the test suite, and
 ## Constraints and plans
 
 - [How to keep a parameter fixed whatever the plan frees](hold.md) uses `Refinement.set_vary`.
+- [How to set limits on a parameter](limit.md) sets its `min` and `max`, alone, in a series and under an equation.
 - [How to tie parameters together](tie.md) makes parameters equal, or one a linear function of others.
 - [How to restrain a bond length or an angle](restrain.md) adds chemistry as weighted observations.
 - [How to add a stage to a refinement plan](plan.md) edits a preset or builds a plan.
@@ -43,7 +44,10 @@ Each guide's fits are a script in `examples/guides/`, run by the test suite, and
 ## Results
 
 - [How to find the weight fraction of each phase in a mixture](qpa.md) reads `result.qpa`, checks a minor phase, and corrects for microabsorption.
+- [How to correct for preferred orientation](preferred_orientation.md) finds the axis in `FitReport.texture`, refines a March-Dollase r or spherical harmonics, and shows what each does to a phase fraction.
+- [How to refine a cell without a structure](cell_without_structure.md) runs a Pawley fit, chooses between the zero shift and the displacement, and adds an internal standard.
 - [How to quote lattice parameters with their esds](cell.md) reads the cell, its volume and `rx.format_su`, and shows what the esd leaves out.
+- [How to measure crystallite size and microstrain](size_strain.md) reads the sample's broadening against a calibrated instrument, and shows when size and strain cannot be separated.
 - [How to quote a parameter that ended on its bound](interval.md) uses `Refinement.profile_interval`.
 - [How to export the refined structure as a CIF and the reflection list as a table](export.md) uses `Refinement.write_cif` and `Refinement.write_reflection_table`.
 
@@ -80,6 +84,7 @@ Add a hump to the background <hump>
 Fit a peak from the sample holder <holder>
 Fit a sample holder's lines from its cell <holder_cell>
 Keep a parameter fixed whatever the plan frees <hold>
+Set limits on a parameter <limit>
 Tie parameters together <tie>
 Restrain a bond length or an angle <restrain>
 Add a stage to a refinement plan <plan>
@@ -90,7 +95,10 @@ Branch a refinement, compare the branches and roll back <branch>
 Watch or stop a running fit <watch>
 Embed rietx in an application <embed>
 Find the weight fraction of each phase in a mixture <qpa>
+Correct for preferred orientation <preferred_orientation>
+Refine a cell without a structure <cell_without_structure>
 Quote lattice parameters with their esds <cell>
+Measure crystallite size and microstrain <size_strain>
 Quote a parameter that ended on its bound <interval>
 Export the refined structure as a CIF and the reflection list as a table <export>
 Open a GSAS, TOPAS or FullProf refinement and write one back <foreign>

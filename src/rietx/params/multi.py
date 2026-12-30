@@ -32,17 +32,33 @@ import copy
 import fnmatch
 import math
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 
 import numpy as np
 from pydantic import BaseModel
 
+from .. import _atom_paths
 from ..schemas.common import Parameter, refuse_retired_scope
 from ..schemas.instrument import Instrument
 from ..schemas.parametric import CoordinateTable, ParametricEquation
 from ..schemas.params import TieSpec
-from ..schemas.structure import BANK_SIZE_UNITS, SCAN_SIZE_UNITS, Phase, Structure
-from .expression import RESERVED, Expression, ExpressionError, names_in
+from ..schemas.structure import (
+    BANK_SIZE_UNITS,
+    SCAN_SIZE_UNITS,
+    Atom,
+    Phase,
+    Structure,
+    ValueRestraint,
+)
+from .expression import (
+    RESERVED,
+    Expression,
+    ExpressionError,
+    names_in,
+    reading,
+    variable_remedy,
+)
 from .parametric import (
     GlobExpansion,
     ResolvedParametric,
@@ -61,6 +77,7 @@ from .vector import (
     check_wavelength_freedom,
     is_literal_path,
     is_variable_path,
+    landed,
     unknown_paths_among,
 )
 
@@ -105,28 +122,36 @@ def _phase_carries(phase, term: str) -> bool:
     return term not in MAGNETIC_SIZE_TERMS or phase.magnetic_symmetry is not None
 
 
-def _longest_wavelength(instrument: Instrument) -> float | None:
-    """The source's longest declared line (Å), or ``None`` if it has none.
+def _heaviest_line(lines) -> float | None:
+    """The λ of the heaviest of ``(λ, weight)`` pairs, or ``None`` for none.
 
-    A **deliberate second spelling** of
-    :func:`~rietx.optimize.least_squares._longest_line_wavelength`, not an
-    independent choice of "which λ": that one reads a *compiled* model and this
-    one a schema object, and the sharing map has to answer before anything is
-    compiled.  The two are held together by
-    ``tests/test_multi_histogram.py::test_the_two_wavelength_selectors_agree``
-    rather than by this comment — the same idiom the two ``_ZERO_BOUND``
-    copies in ``schemas.structure`` and ``schemas.instrument`` use.
-
-    **Longest** for the reason that function gives: every size surface in the
-    package attributes a coefficient to the longest line, so a Kα2 offset can
-    never move an attribution on its own.
+    The first of equal weights, and a line of no wavelength is no line.
     """
-    # a time-of-flight bank declares no line (T-5): every d is measured at its
-    # own λ = 2d·sinθ_bank, so the bank has no wavelength to normalise by
-    lams = [line.wavelength.value
-            for line in getattr(instrument.source, "lines", None) or ()
-            if line.wavelength.value > 0.0]
-    return max(lams) if lams else None
+    lines = [(lam, weight) for lam, weight in lines if lam > 0.0]
+    return max(lines, key=lambda line: line[1])[0] if lines else None
+
+
+def _main_wavelength(source) -> float | None:
+    """The λ a size coefficient is read at: the source's main line (Å).
+
+    A size coefficient is (180/π)·K·λ/L and one phase holds one of them,
+    whatever number of lines the source has.  The width the data show is the
+    width of the line that carries the intensity, so λ is that line's: the
+    **heaviest**, as TOPAS's reserved ``Lam`` is the λ of the line with the
+    largest ``la``.  For a Kα doublet it is Kα1.  ``None`` where the source
+    declares no line, as a time-of-flight bank does (T-5): every d is measured
+    at its own λ = 2d·sinθ_bank.
+
+    Until WP-1131's log of 2026-12-26 it was the longest line, which read a
+    size 0.25 % long on Cu Kα and 16 % long on a Cu tube with a declared trace
+    of Co Kα.
+
+    :func:`~rietx.optimize.least_squares._main_line_wavelength` is the same
+    choice for a compiled model, since the sharing map has to answer before
+    anything is compiled; both ask :func:`_heaviest_line`.
+    """
+    return _heaviest_line((line.wavelength.value, line.weight.value) for line
+                          in getattr(source, "lines", None) or ())
 
 
 #: The bank calibration term whose scale is the cell's: TOF = DIFC·d + …,
@@ -401,7 +426,7 @@ def size_value_scales(structure: Structure, instruments: list[Instrument],
     banks = [getattr(ins.source, "kind", None) == "neutron_tof" for ins in instruments]
     if any(banks):
         return _mixed_size_scales(structure, instruments, sharing, banks)
-    lams = [_longest_wavelength(ins) for ins in instruments]
+    lams = [_main_wavelength(ins.source) for ins in instruments]
     if len(lams) < 2 or any(lam is None for lam in lams):
         return [{} for _ in instruments]
     ref = lams[0]
@@ -433,12 +458,12 @@ def size_unit(instrument: Instrument) -> float | None:
     A time-of-flight bank holds ``lor_size`` as K/L in Å⁻¹ (T-3c,
     :func:`~rietx.model.forward_tof.sample_broadening_terms`): 1.  A
     constant-wavelength pattern holds (180/π)·K·λ/L in degrees (WP-1131): its
-    unit is (180/π)·λ, at the longest declared line.  ``None`` for a source
+    unit is (180/π)·λ, at the source's main line.  ``None`` for a source
     with no declared line, which has no unit to convert by.
     """
     if getattr(instrument.source, "kind", None) == "neutron_tof":
         return 1.0
-    lam = _longest_wavelength(instrument)
+    lam = _main_wavelength(instrument.source)
     return None if lam is None else math.degrees(lam)
 
 
@@ -744,7 +769,8 @@ def _model_differences(a, b, path: str = ""):
             yield path, a, b
             return
         for k, (x, y) in enumerate(zip(a, b, strict=True)):
-            yield from _model_differences(x, y, f"{path}.{k}")
+            at = _atom_paths.segment(a, k) if isinstance(x, Atom) else k
+            yield from _model_differences(x, y, f"{path}.{at}")
         return
     if isinstance(a, dict) and isinstance(b, dict):
         for k in {**a, **b}:
@@ -864,6 +890,10 @@ class MultiParameterTable:
         #: what each glob target expanded to, in declaration order (WP-1965);
         #: empty when no target is a glob
         self.glob_expansions: list[GlobExpansion] = []
+        # before a glob is expanded: a place matches nothing, and the message
+        # there could not give the path to write
+        _atom_paths.refuse_numbered([e.target for e in declared if e.target is not None],
+                                    starts[0].phases)
         if any(is_glob(e.target) for e in declared):
             # the names as given are checked before the expansion renames them
             _refuse_clashing_declarations(declared, len(instruments), coordinates)
@@ -945,6 +975,7 @@ class MultiParameterTable:
         for table, scale in zip(self.tables, self.value_scales, strict=True):
             if scale:
                 table.apply_value_scale(scale)
+        self._own_what_follows_a_pattern_row()
         if declared or variables:
             try:
                 self._install_parametric(declared, coordinates, variables)
@@ -965,6 +996,28 @@ class MultiParameterTable:
         self._check_moment_frames_shared()
         self._refuse_clashing_settings()
         self._rebuild_columns()
+
+    def _own_what_follows_a_pattern_row(self) -> None:
+        """A derived row fed by a per-pattern one is each pattern's own.
+
+        :func:`row_shared` reads a tied row's sources, and a derived row (an
+        atom a rigid body places) has no tie to read.  Under
+        ``per_histogram=["phases.*.rigid_bodies.*.rotation.*"]`` each pattern
+        holds the body its own way, so its atoms' rows are named here, as a
+        parametric target's followers are (:meth:`_install_linear`).
+        """
+        table = self.tables[0]
+        derived = table.derived_paths()
+        if not derived:
+            return
+        reach = table.entry_reach()
+        follows = {q: None for e in table.entries if not self.sharing.is_shared(e.path)
+                   for q in reach[e.path] if q in derived and self.sharing.is_shared(q)}
+        if follows:
+            # a private copy, never an edit of the caller's object
+            self.sharing = SharingMap(
+                per_histogram=[*self.sharing.per_histogram, *follows],
+                shared=list(self.sharing.shared))
 
     # -- per-pattern starting values and parametric equations (WP-1325) -----
     def _expand_globs(self, declared: list[ParametricEquation], starts: list[Structure],
@@ -1127,7 +1180,7 @@ class MultiParameterTable:
             linear_names=[e.name for e in linear])
         if linear:
             self._install_linear(linear, coordinates)
-        if expressions:
+        if expressions or variables:
             self._install_expressions(expressions, variables)
         resolved = {r.name: r.equation
                     for r in (*self.parametric, *self.expressions, *self.intermediates)}
@@ -1311,14 +1364,25 @@ class MultiParameterTable:
                 f"parametric equation {idle[0]!r} has no target and no later "
                 "expression equation names it, so it would drive nothing; name it "
                 "in a later equation's expression, give it a target, or leave it out")
+        # a soft restraint gives a variable it reads a gradient too (WP-1995)
+        used.update(p[len("vars."):] for p in self._restrained_variables())
         unused = [v for v in variables if v not in used]
         if unused:
             raise ValueError(
                 f"variable {unused[0]!r} is declared but no expression equation names "
                 "it: an unused variable would be a column with no gradient. Use it in "
-                "an equation, or leave it out of variables=")
+                "an equation or a restraint, or leave it out of variables=")
         self.intermediates = intermediates
         return resolved
+
+    def _restrained_variables(self) -> list[str]:
+        """The variables the soft restraints read (WP-1995): the structure's own
+        rows, and a phase's ``ValueRestraint`` rows, which name any entry."""
+        paths = [p for s in self.structures for row in s.restraints
+                 for p in row._pulled_paths()]
+        paths += [row.path for s in self.structures for phase in s.phases
+                  for row in phase.restraints if isinstance(row, ValueRestraint)]
+        return [p for p in paths if is_variable_path(p)]
 
     def _install_expressions(self, resolved: list[ResolvedExpression],
                              variables: dict[str, Parameter]) -> None:
@@ -1331,8 +1395,8 @@ class MultiParameterTable:
         map makes per-pattern (``Declaration.per_pattern`` naming
         ``vars.{name}``, an ordinary glob) is a column per pattern, Stinton &
         Evans's (2007) ΔT, and is added only to the tables of the patterns
-        whose expressions read it: anywhere else it would be a column no
-        residual moves.  Each starts at the ``Parameter``'s value.  What follows each
+        whose expressions read it, or to every one where a restraint does:
+        anywhere else it would be a column no residual moves.  Each starts at the ``Parameter``'s value.  What follows each
         target becomes per-pattern with it, as on the linear path, and the
         target in each subset pattern becomes the expression's derived row
         at that pattern's coordinates (``ParameterTable.add_expression``).
@@ -1341,6 +1405,8 @@ class MultiParameterTable:
         for r in resolved:
             for path in r.paths:
                 readers.setdefault(path, set()).update(r.patterns)
+        for path in self._restrained_variables():      # every pattern compiles the row
+            readers[path] = set(range(self.n_patterns))
         for name, param in variables.items():
             path = f"vars.{name}"
             where = (range(self.n_patterns) if self.sharing.is_shared(path)
@@ -1514,7 +1580,7 @@ class MultiParameterTable:
         parts = r.target.split(".")
         if len(parts) != 3 or parts[0] != "phases" or parts[2] not in SIZE_LAMBDA_POWER:
             return
-        lams = {h: _longest_wavelength(self.instruments[h]) for h in r.patterns}
+        lams = {h: _main_wavelength(self.instruments[h].source) for h in r.patterns}
         if any(lam is None for lam in lams.values()) or len(set(lams.values())) < 2:
             return
         shown = ", ".join(f"{lam:g}" for lam in sorted(set(lams.values())))
@@ -1661,7 +1727,7 @@ class MultiParameterTable:
         DOFs over a per-pattern cell are fine: each table re-seeds its own.
         """
         for base in self.tables[0].moment_frames():
-            _, ip, _, j = base.split(".")
+            ip = _atom_paths.split(base).phase
             frame_paths = [f"phases.{ip}.cell.{t}" for t in
                            ("a", "b", "c", "alpha", "beta", "gamma")]
             frame_paths += [f"{base}.{t}" for t in ("x", "y", "z")]
@@ -1808,8 +1874,17 @@ class MultiParameterTable:
                     hits.setdefault(row, []).append((h, e.path))
         return hits
 
+    def refuse_numbered(self, path_globs: Iterable[str], *, past_end: bool = False) -> None:
+        """:meth:`ParameterTable.refuse_numbered`, asked of every pattern's atoms."""
+        globs = list(path_globs)
+        for table in self.tables:
+            table.refuse_numbered(globs)
+        if past_end:
+            self.tables[0].refuse_numbered(globs, past_end=True)
+
     def _refuse_unknown_literals(self, globs: list[str]) -> None:
         """An unknown literal is a typo, refused as the single fit refuses it."""
+        self.refuse_numbered(globs, past_end=True)
         known = self.known_paths()
         for glob in globs:
             if is_literal_path(glob) and glob not in known:
@@ -1828,6 +1903,7 @@ class MultiParameterTable:
         name the spelling that is.  ``every`` reads a bare per-pattern path as
         every pattern's row, which is what a tie declared once means.
         """
+        self.refuse_numbered([name], past_end=True)
         if name.startswith("pattern."):
             parts = name.split(".", 2)
             h = int(parts[1]) if len(parts) == 3 and parts[1].isdigit() else -1
@@ -1904,12 +1980,29 @@ class MultiParameterTable:
                                      f"[{e.lo / self._scale(h, path)}, "
                                      f"{e.hi / self._scale(h, path)}]")
                 writes.append((h, path, v))
+        touched = sorted({h for h, _, _ in writes})
+        before = {h: {e.path: e.value for e in self.tables[h].entries}
+                  for h in touched}
         for h, path, v in writes:
             self._entry(h, path).value = v
-            if record:
-                self.user_set.add((h, path))
-        for h in sorted({h for h, _, _ in writes}):
+        for h in touched:
             self.tables[h].refresh_ties()
+        if record:
+            try:
+                for h in touched:
+                    self._refuse_past_limits(h, before[h])
+            except ValueError:
+                # these tables are the refinement's own: a refused edit
+                # leaves them as they were
+                for h in touched:
+                    for e in self.tables[h].entries:
+                        e.value = before[h][e.path]
+                    self.tables[h].refresh_ties()
+                raise
+            self.user_set.update((h, path) for h, path, _ in writes)
+        else:
+            for h in touched:
+                self.tables[h].holds_answer = True
         self.apply_to_models()
         self._rebuild_columns()
 
@@ -2089,7 +2182,9 @@ class MultiParameterTable:
             for h, (t, pairs) in by_h.items():
                 e = self._entry(h, t)
                 k = const * self._scale(h, t)
-                implied = k + sum(c * self._entry(h, s).value for s, c in pairs)
+                parts = [c * self._entry(h, s).value for s, c in pairs]
+                implied = landed(k + sum(parts), e.lo, e.hi,
+                                 abs(k) + sum(map(abs, parts)))
                 if not (e.lo <= implied <= e.hi):
                     f = self._scale(h, t)
                     raise ValueError(f"the tie puts {target}={implied / f:g} outside "
@@ -2173,12 +2268,12 @@ class MultiParameterTable:
         once in each pattern's table, as a parametric expression is installed.
         A displacement from where the fit began (a site DOF, a rigid-body
         increment) is refused, since no formula sets it absolutely.  Checked
-        whole before any table is written, because a table cannot take a
-        formula back (:meth:`untie` refuses one).
+        whole before any table is written.
         """
         if not isinstance(text, str):
             raise TypeError(f"expression must be text, got {type(text).__name__}")
-        expr = Expression(text)
+        with reading(variable_remedy):
+            expr = Expression(text)
         if not expr.names:
             raise ValueError(
                 f"the expression {text!r} reads no variable, so it fixes "
@@ -2223,9 +2318,12 @@ class MultiParameterTable:
                     f"{target!r} is shared and the formula reads a variable per "
                     "pattern; make the target a row per pattern too with "
                     "Declaration(per_pattern=[...])")
-            value = float(expr.evaluate(
-                {n: self._entry(h, f"vars.{n}").value for n in expr.names}))
+            at = {n: self._entry(h, f"vars.{n}").value for n in expr.names}
+            value, slopes = expr.gradient(at, list(expr.names))
             e = self._entry(h, t)
+            value = landed(float(value), e.lo, e.hi, sum(
+                abs(float(g) * at[n])
+                for g, n in zip(slopes, expr.names, strict=True)))
             if not math.isfinite(value):
                 raise ValueError(f"the expression {text!r} gives {target}={value} "
                                  "at the variables' present values; set them "
@@ -2236,12 +2334,13 @@ class MultiParameterTable:
                                  f"[{e.lo:g}, {e.hi:g}]; loosen that bound or set "
                                  "the variables nearer")
         # the table's own refusals (a follower reading the target beside
-        # another source) are asked of a copy of every table first, because a
-        # table cannot take a formula back
+        # another source) are asked of a copy of every table first, so a
+        # refusal leaves every table as it was
         for live in (False, True):
             for h, t in where:
                 table = self.tables[h] if live else copy.deepcopy(self.tables[h])
-                held = table.entries[table._paths[t]].held
+                # ``Declaration.held``'s mark; a setting of False needs no lift
+                held = self._entry(h, t).held and not table.held_by_setting(t)
                 if held:
                     table.set_held([t], False)
                 table.add_expression(t, expr,
@@ -2254,7 +2353,7 @@ class MultiParameterTable:
         return target
 
     def untie(self, path_globs: list[str] | str) -> list[str]:
-        """Release the caller's linear ties; returns the joint names released.
+        """Release the caller's ties; returns the joint names released.
 
         Globs match the declared ties only, so symmetry and a parametric
         equation are never reached: a declared name by its joint name or its
@@ -2262,10 +2361,10 @@ class MultiParameterTable:
         pattern in the patterns a ``pattern.<h>.`` glob names (the others keep
         theirs, declared scoped).  A literal that is not a user tie is
         refused with the reason, and nothing is released unless all is.  An untied row comes back **fixed** at the
-        value its tie last gave it.  A formula tie is refused: a joint fit's
-        tables cannot take a formula back, so build the fit again without it.
+        value its tie last gave it.
         """
         globs = [path_globs] if isinstance(path_globs, str) else list(path_globs)
+        self.refuse_numbered(globs, past_end=True)
 
         # a declared name matches as ``unhold`` matches one: by its joint name
         # or its bare path, so a tie declared per pattern is released by the
@@ -2294,21 +2393,26 @@ class MultiParameterTable:
             raise ValueError(f"{glob!r} is not tied by this refinement; a tie "
                              "symmetry or a parametric equation holds is not "
                              "the caller's to release")
-        formula = [n for n in (*hits, *part) if self.user_ties[n].expression is not None]
-        if formula:
-            raise ValueError(
-                f"{formula[0]!r} follows a formula, which a joint fit's tables "
-                "cannot take back; build the JointRefinement again "
-                "without that tie")
         where = [(n, h, t) for n in hits for h, t in self.places(n, every=True)]
         where += [(n, h, n) for n, hs in part.items() for h in hs]
+        formula = {n for n in (*hits, *part) if self.user_ties[n].expression is not None}
         for n, h, t in where:
-            if self._entry(h, t).locked:
+            if n not in formula and self._entry(h, t).locked:
                 raise ValueError(
                     f"cannot untie {n!r}: its row in pattern {h} is structurally "
                     "fixed now, so nothing was released")
-        for _, h, t in where:
-            self.tables[h].set_tie(t, None)
+        before = {h: copy.deepcopy(self.tables[h]) for h in {h for _, h, _ in where}}
+        held = {h: table.model_values() for h, table in before.items()}
+        for n, h, t in where:
+            if n in formula:
+                self.tables[h].remove_expression(t)
+            else:
+                self.tables[h].set_tie(t, None)
+            # what the tie left past a limit stays where the model has it
+            e = self._entry(h, t)
+            if e.value != held[h][t]:
+                e.value = held[h][t]
+                self.tables[h].refresh_ties()
         kept: dict[str, TieSpec] = {}
         for n, spec in self.user_ties.items():
             if n in hits:
@@ -2319,11 +2423,60 @@ class MultiParameterTable:
                             if h not in part[n])
             else:
                 kept[n] = spec
+        if released:
+            try:
+                self._rebuild_columns()
+            except ValueError:
+                # a free column of the last fit's is refused without the tie
+                for h, table in before.items():
+                    self.tables[h] = table
+                self._rebuild_columns()
+                raise
+            self.apply_to_models()
         self.user_ties.clear()
         self.user_ties.update(kept)
-        if released:
-            self._rebuild_columns()
         return released
+
+    def remove_variable(self, name: str) -> str:
+        """Drop ``vars.<name>`` from every table; returns its path.
+
+        ``Refinement.remove_variable``'s refusals: a name never declared, and a
+        variable something follows, naming what does.  Here that is a caller's
+        tie or an expression equation, which holds for the life of the fit.  A
+        tie whose target is the variable goes with it.
+        """
+        path = f"vars.{name}"
+        coefficients = {p: r.name for r in self.parametric for p in r.paths}
+        if path in coefficients:
+            raise ValueError(f"{path!r} is a coefficient of the parametric equation "
+                             f"{coefficients[path]!r}, not a variable")
+        declared = sorted({e.path for t in self.tables for e in t.entries
+                           if is_variable_path(e.path)} - set(coefficients))
+        if path not in declared:
+            raise ValueError(f"no variable named {name!r}; declared: "
+                             f"{[p[len('vars.'):] for p in declared] or 'none'}")
+        if equations := [r.name for r in self.expressions if path in r.paths]:
+            raise ValueError(
+                f"{path!r} is read by the parametric equation {equations[0]!r}, which "
+                "this fit was built with; construct the JointRefinement again "
+                "without that equation")
+        dependents = sorted(t for t, spec in self.user_ties.items()
+                            if path in map(_unscoped, spec.sources))
+        if dependents:
+            raise ValueError(
+                f"{path!r} still has {len(dependents)} dependent(s) "
+                f"({', '.join(dependents[:5])}{'…' if len(dependents) > 5 else ''}); "
+                "untie them first, or the ties would be left naming a parameter "
+                "that no longer exists")
+        if own := [t for t in self.user_ties if _unscoped(t) == path]:
+            self.untie(own)
+        for table in self.tables:
+            if path in table._paths:      # a variable per pattern may skip one
+                table.remove_parameter(path)
+        self._fixed_variables.discard(path)
+        self.user_set = {place for place in self.user_set if place[1] != path}
+        self._rebuild_columns()
+        return path
 
     def add_variable(self, name: str, param: Parameter) -> str:
         """Add ``vars.<name>`` to every table, a column of the caller's own.
@@ -2505,6 +2658,7 @@ class MultiParameterTable:
         some pattern or a scoped one (``pattern.1.instrument.zero_shift``), so
         ``pattern.7.…`` on a three-pattern fit is unknown however real its tail.
         """
+        self.refuse_numbered(path_globs)
         return unknown_paths_among(path_globs, self.known_paths())
 
     def unreached_patterns(self, path_globs: list[str]) -> dict[int, list[str]]:
@@ -2799,9 +2953,8 @@ class MultiParameterTable:
 
         The constructor's "harmless overwrite" of a shared column holds only
         while every pattern reports the same bound for it, so a caller that
-        freezes cell windows must freeze the **same** set on every sub-table —
-        see ``optimize.least_squares._freeze_cell_windows_multi``, which decides
-        a phase is invisible only when it is invisible in all of them.
+        freezes a cap must freeze the **same** one on every sub-table — see
+        ``optimize.least_squares._freeze_strain_cap_multi``.
         """
         self._lo.fill(-np.inf)
         self._hi.fill(np.inf)
@@ -2916,19 +3069,47 @@ class MultiParameterTable:
                                             else chart)
         return combined
 
-    def apply_to_models(self) -> None:
-        """Each pattern's table into its own model copies.
+    def no_room(self, path: str) -> str:
+        """:meth:`ParameterTable.no_room` for a joint column, read from a
+        pattern whose own table leaves the row none, else from the first that
+        holds it."""
+        held = [(h, self._unscope(h, path)) for h in range(len(self.tables))]
+        held = [(h, p) for h, p in held if p in self.tables[h].free_paths]
+        for h, p in held:
+            lo, hi = self.tables[h].free_bounds()[p]
+            if lo >= hi:
+                break
+        else:
+            h, p = held[0]
+        return f"in pattern {h}, {self.tables[h].no_room(p)}"
 
-        A parametric or expression target the coefficients put past its own
-        bounds is written at the bound it crossed (``clamp``): the fit
-        finishes, and ``PARAMETRIC_OUT_OF_RANGE`` reports the value the
-        equation gave it, which this table keeps (WP-1325).
-        """
-        for h, table in enumerate(self.tables):
-            targets = {r.target for r in (*self.parametric, *self.expressions)
-                       if h in r.patterns}
-            table.apply_to_models(self.structures[h], self.instruments[h],
-                                  clamp=targets)
+    def equation_targets(self, h: int) -> set[str]:
+        """The rows a declared parametric equation sets in pattern ``h``."""
+        return {r.target for r in (*self.parametric, *self.expressions)
+                if h in r.patterns}
+
+    def _refuse_past_limits(self, h: int, before: dict[str, float]) -> None:
+        """:meth:`ParameterTable.refuse_past_limits` for an edit of pattern
+        ``h``.  A declared equation's target is taken, as its start is: an
+        equation may cross a limit in some patterns, and
+        ``PARAMETRIC_OUT_OF_RANGE`` names them."""
+        table = self.tables[h]
+        taken = self.equation_targets(h)
+        for block in table.derived:
+            if taken.intersection(block.outputs):
+                taken.update(block.outputs)       # a cubic b and c beside a
+        table.refuse_past_limits({**before, **{
+            e.path: e.value for e in table.past_limits()
+            if e.path in taken or (e.tie is not None and any(
+                p in taken for p, _ in e.tie.terms))}})
+
+    def apply_to_models(self) -> None:
+        """Each pattern's table into its own model copies, a computed row past
+        its own bounds at the bound it crossed
+        (:meth:`ParameterTable.apply_to_models`)."""
+        for table, structure, instrument in zip(
+                self.tables, self.structures, self.instruments, strict=True):
+            table.apply_to_models(structure, instrument)
 
     def reframe_moments(self) -> list[str]:
         """:meth:`ParameterTable.reframe_moments` per pattern, at a stage start.

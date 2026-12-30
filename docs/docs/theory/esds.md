@@ -113,8 +113,8 @@ Divide it by $f$ for the uncorrected number. The exact $f$ is `stderr` over
 `stderr_uncorrected` on any row of the same fit. `Statistics.esd_inflation`
 measures $f$ again at the values the result reports, while the esds carry the
 $f$ of the solve's last residual. The two agreed to 0.75 % or better on the
-single-pattern fits measured, and differed by 4 % on a joint fit with
-pattern weights 1:4. Values are quoted with two-significant-figure su's per
+fits measured. A joint fit reads both on $\Delta/\sigma$, before the pattern
+weights enter, so a common factor on the weights moves no esd. Values are quoted with two-significant-figure su's per
 the IUCr convention {cite}`schwarzenbach1989`.
 
 ### What other programs report
@@ -281,9 +281,36 @@ factors put the cut on the
 scale of the esds themselves, so on a single quadratic basin the admissible
 fractions reproduce $W \pm 1.96\,\sigma_W$. Every admissible point's fraction
 lies inside the 95 % profile interval for $W$, so the range the profile reports
-is an inner bound, and a finer grid can only widen it. The profile reports how
+is an inner bound. On the default grid each end of the range is solved until its
+$\Delta\chi^2$ is within 1 % of the cut, or until a better value could widen the
+range by no more than 0.25 % of itself. The two agree where the profile is a
+parabola: 1 % of the cut is 0.5 % of the half-width. The profile reports how
 far its farthest admissible fraction lies from the fit's, in units of
 $1.96\,\sigma_W$, and no threshold turns that distance into a verdict.
+
+A refit stops when its $\chi^2$ is known well enough for the question. At each
+accepted point the undamped Gauss-Newton step $\Delta$ predicts how far $\chi^2$ can still fall, and
+the refit ends once
+
+```{math}
+:label: est-profile-stop
+
+2\,\Delta^\top b - \Delta^\top A \Delta \;<\; \epsilon^2 \cdot
+\chi^2_{\mathrm{red}} \cdot \chi'^2 / \chi^2,
+```
+
+{source}`rietx.optimize.lm.ProfileStop`
+
+with $A$ the normal matrix and $b$ the downhill gradient. MINUIT stops its fits on the
+same quantity {cite}`james1975`. By the Cauchy-Schwarz inequality, what is left to
+fall within its basin can then move no fraction by more than $\epsilon$ of its esd, and
+$\epsilon$ = {{ FRACTION_PROFILE_STOP_ESD }}. A refit also ends when the rest of
+its evaluations, at the rate $\chi^2$ fell over the last hundred, could not bring it under the cut.
+Its status is then `chi2_out_of_reach`, and its $\chi^2$ is an upper bound.
+
+Each refit holds what the fit held. Where the fit held the instrument's Y
+because every phase's strain was free, pinning one phase's strain would
+otherwise free Y, and Y could cancel the width that was pinned.
 
 The pinned parameter is the width rather than the scale. At a pinned scale the
 refit can reach the hump basin only by broadening the phase below the noise,
@@ -350,6 +377,44 @@ one-sided end lies inside $\sqrt{c}$ esd. On the BT-1 neutron fit in the test
 suite the Lorentzian $Y$ refines to 0 ± 0.0181. Its 95 % end lies at 0.0166,
 0.56 of the $\sqrt{2.71}$ esd a stationary bound would give.
 
+### An interval from a joint fit
+
+A joint fit minimises $S = \sum_h w_h S_h$ over its patterns $h$, with $w_h$ the
+pattern's weight and $S_h$ its own $\chi^2$. The profile is read on $S$, and
+$\chi^2_{\mathrm{red}}$ in {eq}`est-interval` is that of $S$ too. $S''/S$ is read
+over every pattern's $\Delta/\sigma$, without the weights.
+They are the two factors the joint esd carries, so a two-sided interval on a
+quadratic profile is again the value ± 1.96 esd.
+
+One scale is exact for every parameter only where every pattern's points
+scatter by the same factor against the weight they carry. With $J_h$ the rows of
+pattern $h$ in the Jacobian of its unweighted residual, and $g_h^2$ the true
+variance of its points over their stated one, the rise of $S$ at the true value
+of parameter $p$ has the mean
+
+```{math}
+:label: est-joint-interval
+
+\frac{[A^{-1} B A^{-1}]_{pp}}{[A^{-1}]_{pp}},
+\qquad
+A = \sum_h w_h J_h^{\mathsf T} J_h,
+\quad
+B = \sum_h w_h^2 g_h^2 J_h^{\mathsf T} J_h .
+```
+
+{source}`rietx.joint.JointRefinement.profile_interval`
+
+The variance is the information sandwich of {cite}`white1982`, and
+{cite}`kent1982` gives the statistic. Where $w_h g_h^2 = q$ in every pattern,
+$B = qA$ and the mean is $q$, which $\chi^2_{\mathrm{red}}$ of $S$ estimates.
+Elsewhere the ratio differs from parameter to parameter, and the
+esd and the interval are off together. Where a
+pattern's $\sigma$ is misstated by a known factor, the weight $w_h = 1/g_h^2$ restores the
+condition. A $\chi^2_{\mathrm{red},h}$ above 1 measures $g_h^2$ only if the
+model is right, because model error raises it too. The guide
+[How to quote a parameter that ended on its bound](../guides/interval.md#profile-a-joint-fit)
+gives the measured coverage of both cases.
+
 ## A moment angle at a direction the symmetry fixes
 
 A moment refines as a modulus and one or two angles. At a direction the site
@@ -414,14 +479,14 @@ on their own, and leaving them out gives the moduli 0.0015 and 0.0011 μ_B
 again.
 
 An angle left out has no esd, but the data still determine it through the
-curvature. So a single fit gives each such angle the two-sided interval of
-{eq}`est-interval` and stores it on the angle's row. Its steps start from the
+curvature. `Refinement.profile_interval` gives such an angle the two-sided
+interval of {eq}`est-interval` when you call it. Its steps start from the
 distance either side at which $\chi^2$, with every other parameter held, rises
 by $\chi^2_{\mathrm{red}} \cdot S''/S$. On the one-site set both angles'
 intervals include the direction, after 24 refits each.
 
-Each such site's modulus gets one, since its esd assumes the angles sit on
-the direction. Where a refit finds $\chi^2$ a whole cut lower, the fit
+A single fit computes the interval of each such site's modulus unasked, since
+the modulus's esd assumes the angles sit on the direction. Where a refit finds $\chi^2$ a whole cut lower, the fit
 missed its minimum and the interval is withheld.
 
 {source}`rietx.strategy.parameter_interval.attach_stationary_intervals`
