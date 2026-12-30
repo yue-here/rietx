@@ -638,8 +638,9 @@ def validate_by_pawley(candidate: CellCandidate, data: PatternData,
                          f"{str(exc).rstrip('.')}."),
                 where=[f"cell {candidate.cell}"],
                 suggestion=("Read the error first. If every candidate fails "
-                            "alike, check what the fits share: "
-                            "two_theta_limits and the instrument."))])
+                            "alike, check what the fits share: the "
+                            "pattern, two_theta_limits and the "
+                            "instrument."))])
         return (failed, None) if with_result else failed
 
     rows = [r for r in ref.reflection_table() if r.line == 0]

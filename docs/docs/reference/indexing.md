@@ -551,7 +551,7 @@ The volume caveats raise [`INDEX_VOLUME_TOO_SMALL`](diagnostics-indexing.md#inde
 
 `not_validated` and `validation_raised` are the absence of a test, and only `validation_failed` is evidence about the cell.
 Read the error first.
-If every candidate fails alike, check what the fits share: `two_theta_limits` and the instrument.
+If every candidate fails alike, check what the fits share: the pattern, `two_theta_limits` and the instrument.
 `not_validated` has two causes.
 Either no pattern was supplied, so no candidate could be validated, and `IndexingResult.validated` is false with [`INDEX_NOT_VALIDATED`](diagnostics-indexing.md#index_not_validated) on the run.
 Or a pattern was supplied and this candidate's fit did not run, because it was outside the checked set or the ceiling expired partway down it, which `INDEX_BUDGET_EXHAUSTED` counts.

@@ -272,25 +272,34 @@ def test_a_run_whose_every_fit_raised_is_not_validated(
         assert any("a mis-declared profile" in w for w in said[0].where)
 
 
-def test_limits_outside_the_pattern_raise_every_fit_and_the_text_names_them(
-        cubic_peaks, tiny_pattern):
-    """``two_theta_limits`` is an input every validation fit shares, and a range
-    past the pattern's end raises them all.  The run then shows the error and
-    names the limits (#2735's review)."""
+@pytest.mark.parametrize("fault, error", [
+    ("limits", "outside the pattern"), ("short pattern", "fewer than 10 points")])
+def test_a_shared_input_raises_every_fit_and_the_text_names_it(
+        cubic_peaks, tiny_pattern, fault, error):
+    """Every validation fit shares the pattern and ``two_theta_limits``, so a
+    range past the pattern's end, or a pattern of 8 points, raises them all.
+    The run then shows the error and names both inputs (#2735's review)."""
+    from rietx.schemas.pattern import PatternData
+
     peaks, _cell = cubic_peaks
     data, instrument, _a = tiny_pattern
-    end = float(data.tt().max())
+    end, limits = float(data.tt().max()), None
+    if fault == "limits":
+        limits = (end + 20.0, end + 60.0)
+    else:
+        data = PatternData(two_theta=list(data.tt()[:8]),
+                           intensity=list(data.intensity[:8]))
     res = index_pattern(peaks, data=data, instrument=instrument,
                         spec=SearchSpec(systems=("cubic",), max_candidates=2),
                         engines=("dichotomy",), preset="full",
-                        two_theta_limits=(end + 20.0, end + 60.0))
+                        two_theta_limits=limits)
     assert res.candidates and not res.validated
     said = [d for d in res.diagnostics if d.code == "INDEX_NOT_VALIDATED"]
     said += [d for c in res.candidates for d in c.pawley.diagnostics
              if d.code == "INDEX_VALIDATION_FAILED"]
     assert len(said) == 1 + len(res.candidates)
-    assert all("two_theta_limits" in d.suggestion for d in said)
-    assert any("outside the pattern" in w for w in said[0].where)
+    assert all("the pattern, two_theta_limits" in d.suggestion for d in said)
+    assert any(error in w for w in said[0].where)
 
 
 def test_the_ceiling_counts_the_cells_it_left_unchecked(

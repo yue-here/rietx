@@ -1976,7 +1976,7 @@ _CONFIDENCE_GATE = "reference/indexing.html#the-confidence-gate"
 
 #: What the grade ``medium`` says, in the manual's words.  No entry is about
 #: the grade itself, so two that a reader of one meets carry it: the caveat
-#: beside a single-engine cell, and the run no fit tested.
+#: of a cell some engine missed, and the run no fit tested.
 _MEDIUM_MEANS = (
     "`medium` means that nothing has been found against the cell so far. Several "
     "cells can be `medium`, and the true one may not be listed."
@@ -2068,7 +2068,8 @@ INDEXING_CAVEAT_HELP: dict[str, HelpEntry] = {
         description=(
             "The whole-profile fit on this candidate raised an error, so nothing was "
             "measured. It caps the grade. An error on every candidate points at what the "
-            "fits share, `two_theta_limits` and the instrument, not at the cells."
+            "fits share, the pattern, `two_theta_limits` and the instrument, not at "
+            "the cells."
         ),
         anchor=_CONFIDENCE_GATE,
     ),
@@ -4156,7 +4157,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             + _MEDIUM_MEANS + " To "
             "validate them, pass the data and the instrument and leave `validate` on. "
             "Where the fits stopped with an error, read it first, then check "
-            "`two_theta_limits` and the instrument."
+            "the pattern, `two_theta_limits` and the instrument."
         ),
     ),
     "INDEX_PREDICTED_BUT_ABSENT": HelpEntry(
@@ -4292,7 +4293,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "error, so nothing was measured for it. The candidate is neither supported "
             "nor refuted, and `validation_raised` caps its grade. Read the error "
             "first. If every candidate fails alike, check what the fits share: "
-            "`two_theta_limits` and the instrument."
+            "the pattern, `two_theta_limits` and the instrument."
         ),
     ),
     "INDEX_VOLUME_TOO_LARGE": HelpEntry(
