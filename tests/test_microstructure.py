@@ -422,7 +422,7 @@ def test_a_refined_width_with_no_esd_enters_no_agreement():
             wavelength=LAM_LONG, esds={"phases.0.lor_size": 0.01 * lor}, **kw)[0]
 
     assert ratio().size_agreement == pytest.approx(1.0, rel=1e-12)
-    block = ratio(unmeasured={"phases.0.gauss_size"})
+    block = ratio(undetermined={"phases.0.gauss_size"})
     assert block.size_agreement is None
     assert block.term("gauss_size").unavailable == "not_measured"
 

@@ -137,7 +137,11 @@ from .model.forward import (
 )
 from .model.forward_tof import CompiledTOFModel, compile_tof_model
 from .model.geometry import cell_volumes, fit_geometry_table
-from .model.microstructure import floored_paths, microstructure_table
+from .model.microstructure import (
+    floored_paths,
+    microstructure_table,
+    undetermined_paths,
+)
 from .model.origin import (
     CompiledOrigin,
     OriginPhaseRows,
@@ -16371,7 +16375,7 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
     microstructure = microstructure_table(
         structure, values, wavelength=_main_line_wavelength(model, values),
         esds=stderr_phys, floors=floors, tof=_is_tof(model),
-        unmeasured=set(table.moving_paths).difference(stderr_phys))
+        undetermined=undetermined_paths(table, stderr_phys))
 
     # WP-1343: whether the magnetic peaks are broader than the profile drew
     # them, read off the converged residual's *shape* rather than from any
