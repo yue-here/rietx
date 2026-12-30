@@ -1853,11 +1853,11 @@ def _hold_width_twins(table: ParameterTable, unseen: set[int]
 MOMENT_PROBE_ANGLE_RAD = 0.1
 
 #: Purity cut (issue #278) deciding which of a magnetic phase's reflections
-#: draw on the nuclear tick row and which on its own "(magnetic)" row, by the
+#: draw on the phase's own tick row and which on its "(magnetic)" row, by the
 #: magnetic fraction p²⟨|F_⊥|²⟩ / (⟨|F_N|²⟩ + p²⟨|F_⊥|²⟩): a reflection at or
-#: above ``1 - MAGNETIC_TICK_PURITY`` is magnetic, at or below it is nuclear,
-#: and one in between draws on **neither** row rather than picking a side
-#: arbitrarily.  ``CompiledPhase.nuclear_mask`` alone is not enough: it is
+#: above ``1 - MAGNETIC_TICK_PURITY`` draws on the magnetic row, and every
+#: other one, a mixed one included, on the phase's
+#: own.  ``CompiledPhase.nuclear_mask`` alone is not enough: it is
 #: exact for a k = 0 magnetic space group's own absences, but on a k != 0
 #: supercell the strongest magnetic reflections sit in the child group's own
 #: reflection list with the mask at 1.0 and an identically-zero ⟨|F_N|²⟩ (the
