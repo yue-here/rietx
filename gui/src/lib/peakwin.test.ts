@@ -155,12 +155,23 @@ describe("which peaks the windows open on (WP-2436)", () => {
     expect(Math.max(...pair.map((p) => p.fwhm))).toBeLessThan(0.15);
   });
 
+  it("names a shared peak after the phase whose own peaks are tallest", () => {
+    // zincite's tick is the nearer one at 60°, and its own line is at 31°
+    const c = phases({ quartz: [[20, 900], [59.97, 400]], zincite: [[31, 20], [60, 1]] });
+    expect(peakList(c).map((p) => p.phase)).toEqual(["quartz", "zincite", "quartz"]);
+    expect(shown(c)).toContain("zincite 31.00");
+  });
+
   it("never takes a Kα2 line for a peak of its own", () => {
     // resolved at every angle but the first, and strongest as an image over
     // the weak peak at 65.2°
     const c = phases({ quartz: [[12, 100], [35, 60], [50, 400], [65, 900], [65.2, 5]] }, { ka2: true, w: 0.05 });
     expect(peakList(c).map((p) => p.center)).not.toContain(c.header.ticks.quartz[7]);
     for (const p of peakList(c)) expect([12, 35, 50, 65, 65.2]).toContain(p.center);
+    // nor under a minor phase's reflection that falls on it
+    const image = c.header.ticks.quartz[7];
+    const mix = phases({ quartz: [[50, 400], [65, 900]], zincite: [[31, 20], [image + 0.01, 1]] }, { ka2: true, w: 0.05 });
+    expect(peakList(mix).map((p) => `${p.phase} ${p.center}`)).toEqual(["zincite 31", "quartz 50", "quartz 65"]);
   });
 
   it("ranks the worst fitted by the window's share of χ², and the strongest by height", () => {

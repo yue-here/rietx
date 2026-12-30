@@ -107,13 +107,14 @@ export interface Peak extends PeakWindow {
   share: number;
 }
 
-/** One phase's reflections, each once: an emission line's images share an hkl
- *  and a row of `ticks`. The images of one reflection ascend in wavelength, so
+type Line = { center: number; hkl: number[] | null; /** the primary line's 2θ */ primary: number };
+
+/** One phase's ticks, each with its reflection's place on the primary line: an
+ *  emission line's images share an hkl and a row of `ticks`. The images of one reflection ascend in wavelength, so
  *  the primary line has the same place in each group: the place where the last
  *  fit is highest, summed over the groups that hold every image. */
-function primaries(row: readonly number[], hkl: readonly number[][] | undefined, at: (x: number) => number):
-  { center: number; hkl: number[] | null }[] {
-  if (!hkl) return row.map((center) => ({ center, hkl: null }));
+function primaries(row: readonly number[], hkl: readonly number[][] | undefined, at: (x: number) => number): Line[] {
+  if (!hkl) return row.map((center) => ({ center, hkl: null, primary: center }));
   const groups = new Map<string, number[]>();
   row.forEach((_, i) => {
     const key = hkl[i].join(" "), g = groups.get(key);
@@ -126,7 +127,7 @@ function primaries(row: readonly number[], hkl: readonly number[][] | undefined,
   // past the last angle the longest wavelengths have no image, so a short
   // group still counts from its first
   return [...groups.values()].filter((g) => g.length > line)
-    .map((g) => ({ center: row[g[line]], hkl: hkl[g[line]] }));
+    .flatMap((g) => g.map((i) => ({ center: row[i], hkl: hkl[i], primary: row[g[line]] })));
 }
 
 /** The share of the fit's χ² between two angles, off the sum the page holds. */
@@ -142,10 +143,11 @@ function shareOf(c: Curves, tt: Float64Array, lo: number, hi: number): number {
 
 /**
  * Every peak of the last fit, in 2θ order: each maximum of the model over its
- * background that has a reflection within its width, once, under the
- * reflection nearest to its top. Reflections that overlap in one maximum are
- * one peak. A Kα2 line is never a peak of its own, where the ticks carry their
- * hkl. A phase with no maximum of its own is given one entry, at the
+ * background that has a reflection within its width, once. Reflections that
+ * overlap in one maximum are one peak. It carries the name of the phase whose
+ * own peaks are the tallest, since the page holds no curve for each phase, and
+ * of that phase's reflection nearest to the top. A Kα2 line is never a peak of its own, where the ticks carry their
+ * hkl, even under another phase's reflection. A phase with no maximum of its own is given one entry, at the
  * reflection that stands clearest of the others' peaks, so every phase with a
  * line in range can have a window. Empty before a fit.
  */
@@ -185,19 +187,34 @@ export function peakList(c: Curves): Peak[] {
   const hkls: Record<string, number[][]> = c.header.tick_hkl ?? {};
   const rows = Object.entries(ticks).map(([phase, row]) =>
     ({ phase, lines: primaries(row, hkls[phase], height).filter((r) => height(r.center) > 0) }));
+  const under: (Line & { phase: string; away: number })[][] = tops.map(() => []);
   for (const { phase, lines } of rows)
-    for (const { center, hkl } of lines) {
-      const j = nearest(at, center);
-      if (j < 0) continue;
-      const away = Math.abs(at[j] - center), had = found.get(j);
-      if (away > tops[j].fwhm || (had && Math.abs(at[j] - had.center) <= away)) continue;
-      found.set(j, make(center, tops[j].fwhm, phase, hkl, net[tops[j].k]));
+    for (const line of lines) {
+      const j = nearest(at, line.center), away = Math.abs(at[j] - line.center);
+      if (j >= 0 && away <= tops[j].fwhm) under[j].push({ ...line, phase, away });
     }
+  // the tallest maximum that is one phase's alone
+  const tallest = new Map<string, number>();
+  under.forEach((of, j) => {
+    if (of.length && of.every((r) => r.phase === of[0].phase))
+      tallest.set(of[0].phase, Math.max(tallest.get(of[0].phase) ?? 0, net[tops[j].k]));
+  });
+  const owner: string[] = [];
+  under.forEach((of, j) => {
+    if (!of.length) return;
+    const r = of.reduce((p, q) =>
+      ((tallest.get(q.phase) ?? 0) - (tallest.get(p.phase) ?? 0) || p.away - q.away) > 0 ? q : p);
+    owner[j] = r.phase;
+    // a Kα2 image stands for its reflection only where both share this top
+    if (r.center === r.primary || of.some((o) => o.phase === r.phase && o.center === r.primary))
+      found.set(j, make(r.primary, tops[j].fwhm, r.phase, r.hkl, net[tops[j].k]));
+  });
   const out = [...found.values()];
   for (const { phase, lines } of rows) {
-    if (!lines.length || out.some((p) => p.phase === phase)) continue;
-    const clear = lines.filter((r) => [...found.values()].every((p) => Math.abs(p.center - r.center) > p.fwhm));
-    const r = (clear.length ? clear : lines).reduce((p, q) => (height(q.center) > height(p.center) ? q : p));
+    const own = lines.filter((r) => r.center === r.primary);
+    if (!own.length || out.some((p) => p.phase === phase)) continue;
+    const clear = own.filter((r) => tops.every((t, j) => !owner[j] || Math.abs(at[j] - r.center) > t.fwhm));
+    const r = (clear.length ? clear : own).reduce((p, q) => (height(q.center) > height(p.center) ? q : p));
     const j = nearest(at, r.center);
     out.push(make(r.center, j < 0 ? widthAt(tt, net, nearest(tt, r.center)) : tops[j].fwhm, phase, r.hkl,
                   height(r.center)));
