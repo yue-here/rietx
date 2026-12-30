@@ -16784,8 +16784,13 @@ def _answer_diagnostics(model: CompiledModel, table: ParameterTable,
     out += _origin_diagnostics(table, stages, origins=origins)
     out += _window_loss_diagnostics(stages)
     if model.mode == "rietveld":
-        out += _restraint_pairs_stale_diagnostics(structure, since)
-        out += _body_contacts_unchecked_diagnostics(structure, since)
+        # a stored step can hold an anti-bump row whose image its file does not
+        # say: a search without that row would name its contact as unlisted
+        ran = structure_as_it_ran(structure)
+        since = [None if _anti_bump_count(was) != _anti_bump_count(now) else start
+                 for was, now, start in zip(structure.phases, ran.phases, since, strict=True)]
+        out += _restraint_pairs_stale_diagnostics(ran, since)
+        out += _body_contacts_unchecked_diagnostics(ran, since)
     out += _restraints_not_applied_diagnostics(
         structure, model.mode, _moved_paths(table, (p for s in stages for p in s.freed)))
     return out
@@ -19806,6 +19811,12 @@ def _roughness_regime_diagnostics(model: CompiledModel,
 RESTRAINT_PAIRS_STALE_LISTED = 5
 
 
+def _anti_bump_count(phase) -> int:
+    from .schemas.structure import AntiBumpRestraint
+
+    return sum(isinstance(r, AntiBumpRestraint) for r in phase.restraints)
+
+
 def _anti_bump_start_phases(structure: Structure, mode: str) -> list:
     """Per phase, a copy of it as the run starts (``None`` where nothing is searched).
 
@@ -19816,12 +19827,9 @@ def _anti_bump_start_phases(structure: Structure, mode: str) -> list:
     so the search waits for the end of the run and is made only where the
     geometry moved.
     """
-    from .schemas.structure import AntiBumpRestraint
-
     if mode != "rietveld":
         return [None] * len(structure.phases)
-    return [ph.model_copy(deep=True)
-            if any(isinstance(r, AntiBumpRestraint) for r in ph.restraints) else None
+    return [ph.model_copy(deep=True) if _anti_bump_count(ph) else None
             for ph in structure.phases]
 
 

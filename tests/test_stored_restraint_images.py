@@ -242,6 +242,25 @@ def _phase(dx, occ, restraints=(), o3=False):
 PLAN = rx.RefinementPlan(stages=[rx.Stage("all", ["phases.*.scale", "phases.*.atoms.O1.dof.*"])])
 
 
+@pytest.mark.parametrize("shift", [None, [5, 0, 0]], ids=["two readings", "past four cells"])
+def test_a_step_that_moved_with_a_held_anti_bump_row_is_drawn_again(tmp_path, shift):
+    """The closing contact search places every anti-bump row.  Without the held one it would report that contact as
+    unlisted, so it is not run for that phase."""
+    lines = [json.loads(x) for x in (FIXTURE / "history.jsonl").read_text(encoding="utf-8").splitlines()]
+    phase, = [x["node"]["state"]["structure"]["phases"][0] for x in lines
+              if x["record"] == "node" and x["node"]["id"] == "n0005"]
+    phase["atoms"][2]["y"]["value"] += 0.01
+    if shift:
+        phase["restraints"][8]["translation"] = shift
+    log = tmp_path / "history.jsonl"
+    log.write_text("".join(json.dumps(x) + "\n" for x in lines), encoding="utf-8")
+    tree, _ = _load(log)
+    assert _codes(tree.nodes["n0005"].state.structure)[8][0] in ("3_555|5_555", "3_5,0,0|5_5,0,0")
+    ref = rx.Refinement.from_node(tree, "n0005")
+    ref._recompute_answer(_pattern(o3=True)[1])
+    assert not [d for d in ref.result_.diagnostics if d.code == "RESTRAINT_PAIRS_STALE"]
+
+
 def test_a_number_written_at_the_present_schema_is_read_too(tmp_path):
     """0.65 held numbers in the builds between 1.15.0 and the codes, so the old fields say which it is, not the version."""
     log = tmp_path / "history.jsonl"

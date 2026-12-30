@@ -111,7 +111,7 @@ documents opens on its old contact or is named.
   takes the fit's own images (`sites=`), and the "settle first" advice is gone; it tries every operation and measures a landed atom on the
   position itself. Schema 0.65 was `Phase.modulation`'s already, so the codes share it. A build between 1.15.0 and
   this one wrote image numbers at 0.65; the old fields' names tell those files apart, not the version.
-  - *Opening an old history.* Each site's list is worked out once: 100 steps of 288 rows open in 1.4 s, from 3.9–4.6 s (`main` 1.2 s).
+  - *Opening an old history.* Each site's list is worked out once: 100 steps of 288 rows open in 1.1 s, from 2.9 s (`main` 0.7 s).
   - *Next:* review.
 - **2026-12-30** — built. A restraint now keeps its contact when an atom lands on a special position, since it names the
   copy by the code the geometry table prints. The issue's script holds Mn-O1 at 2.122 Å with Rwp 0.0009 on both fits (`main`: 3.898 Å
