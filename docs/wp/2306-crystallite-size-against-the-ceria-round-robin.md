@@ -1,6 +1,6 @@
 # WP-2306 — Crystallite size against the IUCr ceria size-strain round robin
 
-Milestone: unscheduled · Status: 🔄 2026-12-24
+Milestone: unscheduled · Status: 🔄 2026-12-30
 Track: The fit has no reference
 Depends on: 2010 (the feature registry and the `reference_kind` join, PR #1266)
 Priority: P3 2026-11-23 — a validation row over published data; changes no number a user gets; compares the size with the published analyses of the same patterns
@@ -203,11 +203,12 @@ paper's column is Table 4, its own GSAS refinement of the same pattern.
 - **The negative control behaves as predicted.** Arm C exceeds arm A on every instrument and
   leaves the declared bar on every instrument.
 - **Sensitivity.** Three more background terms move arm B by at most 0.5 Å. They move arm A by up
-  to 14.6 Å (NIST), and arm C stays above it everywhere.
+  to 14.7 Å (NIST), and arm C stays above it everywhere.
 - **NIST's esds are large** because the Bérar-Lelann factor is 6.8 there: three background
   terms leave a slow misfit, which the sharp pattern's plot shows above 150°.
-- **Isotropy.** `FitReport.strain` finds no hkl-dependent width on the five single-pattern
-  instruments (`detected` is false, R² at most 0.17). It tests the Stephens family, which goes
+- **Isotropy.** `FitReport.strain` finds little hkl-dependent width on the five single-pattern
+  instruments: R² is at most 0.17 and `delta_bic` at most 2.1 (the NSLS). The report gives no
+  verdict since WP-2004. It tests the Stephens family, which goes
   as tan θ, so it is not a test of an anisotropic size. A joint fit has no report, so
   Birmingham was not checked.
 
@@ -225,7 +226,7 @@ the results, so the patterns are development data.
 
 **What rietx prints here, and the documentation defect it showed.** The two size readings are
 438 to 508 Å (`lor_size`) and 398 to 447 Å (`gauss_size`). The two terms convolve, and on rietx's
-own convention (FWHM, K = 0.9) they give 266 to 272 Å together. The manual and the skill said
+own convention (FWHM, K = 0.9) they give 266 to 273 Å together. The manual and the skill said
 that `size_agreement` near 1 means the readings describe one specimen, and the skill's stop rule
 was "the readings agree". At ESRF the ratio is 1.02 and each reading is 1.6 times the combined
 size. Two equal readings always give 0.61 of either (Olivero & Longbothum 1977). The wording is
@@ -296,15 +297,25 @@ does not.
 
 ## Handover log
 
-- **2026-11-23** — created, from the 2026-11-23 issue triage (issue #1724). Checked against
-  the tree at 711acfc8d: no test, fixture or WP references the round-robin data (no
-  `Balzar` or `ceria` match in `tests/`; WP-2010 names it as an unfiled follow-up and WP-2061
-  as a future control); `microstructure.py` reports the Gaussian and Lorentzian size readings
-  separately on the FWHM with K = 0.9, so the comparison needs the combination and the
-  quantity match recorded in Context. The data page was read: it lists seven pairs and states
-  no terms. No open WP owns it: WP-2010 asks for it to be filed as its own WP, and WP-2061
-  only consumes it. The reporter's published numbers were not re-derived. Next: the
-  maintainer's data call, then the paper read.
+- **2026-12-30** — brought up to main (4240f87aa), where every number stands. PR #2633 stays a
+  draft until release 1.15.0 (#2727) lands.
+  *Done.* The merge. Main had rewritten the skill's microstructure row, so the row now takes
+  main's test (size and strain freed together, small esds) and this WP's correction (two size
+  terms are combined, and their ratio checks neither).
+  *Measured.* All 18 sizes and their esds print the same digits as § Results; win32 x86-64,
+  Python 3.12. The +3 background runs and the printed readings were repeated too. That changed
+  two figures in § Results that had been stated wrongly: the combined sizes run to 273 Å
+  (Birmingham), and the largest arm A shift is 14.7 Å. The isotropy line is restated without
+  `detected`, a field WP-2004 removed.
+  *The wording was read against the evidence.* It rests on arithmetic: a convolution is broader
+  than either part. It claims nothing about one term alone, and the size stays an order of
+  magnitude with its K.
+  *Left for Yue,* unchanged: (1) commit the patterns, or keep them fetched. (2) One combined size,
+  put to Yue on 2026-12-24 as four options: (A) print nothing new; (B) one volume-weighted size
+  above the two rows; (C) that size in their place; (D) that size printed, with the two readings
+  kept as fields. Unanswered, so nothing is built. (3) Armstrong et al. (2004).
+  *Next:* sync the skill copies again once #2727 lands, since it edits the same `SKILL.md`. Then
+  Yue's data call, which the WP stays open for.
 
 - **2026-12-24** — the comparison ran, and rietx agrees with the round robin: all six sizes lie in
   its 226 ± 9 Å (§ Results). Draft PR: #2633.
@@ -334,3 +345,13 @@ does not.
   off the solve's own correlation matrix. The ISIS time-of-flight pair is not fitted, since that
   area is Mike's.
   *Next:* Yue's data call. The WP stays open for it.
+
+- **2026-11-23** — created, from the 2026-11-23 issue triage (issue #1724). Checked against
+  the tree at 711acfc8d: no test, fixture or WP references the round-robin data (no
+  `Balzar` or `ceria` match in `tests/`; WP-2010 names it as an unfiled follow-up and WP-2061
+  as a future control); `microstructure.py` reports the Gaussian and Lorentzian size readings
+  separately on the FWHM with K = 0.9, so the comparison needs the combination and the
+  quantity match recorded in Context. The data page was read: it lists seven pairs and states
+  no terms. No open WP owns it: WP-2010 asks for it to be filed as its own WP, and WP-2061
+  only consumes it. The reporter's published numbers were not re-derived. Next: the
+  maintainer's data call, then the paper read.
