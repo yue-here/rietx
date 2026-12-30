@@ -8,12 +8,12 @@ import { flushSync, mount, tick, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 /** A fitted payload: Gaussians at `centres` on 10 counts of background. */
-function curves(centres: number[], fit = true): any {
+function curves(centres: number[], fit = true, fwhm = 0.1): any {
   const n = 4001, tt = new Float64Array(n), calc = new Float64Array(n), bkg = new Float64Array(n);
   for (let i = 0; i < n; i++) {
     tt[i] = 10 + i * 0.01;
     bkg[i] = 10;
-    calc[i] = 10 + centres.reduce((s, c) => s + 100 * Math.exp(-4 * Math.LN2 * ((tt[i] - c) / 0.1) ** 2), 0);
+    calc[i] = 10 + centres.reduce((s, c) => s + 100 * Math.exp(-4 * Math.LN2 * ((tt[i] - c) / fwhm) ** 2), 0);
   }
   const fitted = Int32Array.from({ length: n }, (_, i) => i);
   return { header: { fit, ticks: { apatite: centres }, tick_hkl: { apatite: centres.map((_, k) => [k, 0, 1]) } },
@@ -65,6 +65,7 @@ vi.mock("./rxplot.mjs", async (original) => ({
 }));
 
 import Background from "./Background.svelte";
+import { emptyView, type PeakView } from "../lib/peakpins";
 import { GUARD } from "../test-guard";
 import Peaks from "./Peaks.svelte";
 
@@ -103,6 +104,7 @@ describe("the Peaks graph (rows 59-62)", () => {
   });
 
   it("shades each shown window's range on the overview, and a step moves its band", async () => {
+    payload = curves([12, 14, 20, 30, 40, 48]);
     app = mount(Peaks, { target: document.body, props: { rwp: 0.0928 } });
     await settle(() => document.querySelectorAll("figure").length > 0);
     const bands = () => [...document.querySelectorAll<HTMLElement>(".overview .band")].map((b) => b.style.left);
@@ -111,6 +113,71 @@ describe("the Peaks graph (rows 59-62)", () => {
     (document.querySelector('[aria-label="Previous peak"]:not(:disabled)') as HTMLButtonElement).click();
     await settle(() => bands().join() !== before.join());
     expect(bands()).toHaveLength(before.length);
+  });
+
+  it("pins, removes and lets go of windows, each act named and said (WP-2436)", async () => {
+    const { fromStore, writable } = await import("svelte/store");
+    const box = writable<PeakView>(emptyView()), held = fromStore(box);
+    const steps: { owner: string; before: unknown }[] = [];
+    let graph: any;
+    app = graph = mount(Peaks, { target: document.body, props: {
+      get view() { return held.current; }, onview: (v: PeakView) => box.set(v),
+      onstep: (owner: string, before: unknown) => steps.push({ owner, before }),
+      ontakeback: (owner: string) => graph.turn(owner, steps.pop()!.before) } });
+    const windows = () => [...document.querySelectorAll("figure .at")].map((e) => e.textContent);
+    const button = (name: string) => [...document.querySelectorAll("button")]
+      .find((b) => (b.getAttribute("aria-label") ?? b.textContent) === name) as HTMLButtonElement;
+    const press = async (name: string) => { button(name).focus(); button(name).click(); await tick(); await tick(); flushSync(); };
+    const toast = () => document.querySelector(".toast")!;
+    await settle(() => windows().length === 5);
+    const all = windows();
+    expect(button("Unpin all (1)").classList.contains("unseen")).toBe(true);
+
+    await press("Pin 30.00°");
+    expect(button("Pin 30.00°").getAttribute("aria-pressed")).toBe("true");
+    expect(button("Unpin all (1)").classList.contains("unseen")).toBe(false);
+
+    await press("Remove 30.00°");
+    expect(windows()).toEqual(all.filter((w) => w !== "30.00°"));
+    expect(toast().getAttribute("role")).toBe("status");
+    expect(toast().textContent).toContain("Removed 30.00°.");
+    // the keyboard goes to the next window's ×, not to the top of the page
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Remove 40.00°");
+    await press("Undo");
+    expect(windows()).toEqual(all);
+    expect(button("Pin 30.00°").getAttribute("aria-pressed")).toBe("true");
+    expect(toast().textContent!.trim()).toBe("");
+
+    await press("Unpin all (1)");
+    expect(button("Pin 30.00°").getAttribute("aria-pressed")).toBe("false");
+    expect(toast().textContent).toContain("Unpinned 1 window.");
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Show: Peaks across the pattern");
+    expect(steps.map((s) => s.owner)).toEqual(["peaks.unpinned"]);
+    // the last window cannot be removed
+    for (const w of all.slice(1)) await press(`Remove ${w}`);
+    expect(document.querySelectorAll("figure .remove")).toHaveLength(0);
+  });
+
+  it("widens a kept window with its peak, where a fit moves no angle (WP-2436)", async () => {
+    const { fromStore, writable } = await import("svelte/store");
+    const box = writable<PeakView>(emptyView()), held = fromStore(box);
+    const key = writable(0), plot = fromStore(key);
+    let graph: any;
+    app = graph = mount(Peaks, { target: document.body, props: {
+      get view() { return held.current; }, onview: (v: PeakView) => box.set(v),
+      get plotKey() { return plot.current; } } });
+    // ⌘Z's step waits for the fit to be read
+    expect(graph.canTurn()).toBe(false);
+    const widths = () => [...document.querySelectorAll<HTMLElement>(".overview .band")].map((b) => parseFloat(b.style.width));
+    await settle(() => widths().length === 5);
+    expect(graph.canTurn()).toBe(true);
+    document.querySelector<HTMLButtonElement>("figure .pin")!.click();
+    await tick();
+    const before = widths();
+    payload = curves([12, 20, 30, 40, 48], true, 0.2);
+    key.set(1);
+    await settle(() => widths()[1] > 1.5 * before[1]);
+    expect(widths().every((w, i) => w > 1.5 * before[i])).toBe(true);
   });
 
   it("says a preview is not refined, with both Rwp values", async () => {

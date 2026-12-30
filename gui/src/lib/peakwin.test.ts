@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { arrange, choosePeaks, fittedRange, gridShape, HALF_WIDTHS, holding, howChosen, peakList, peakWindows, widestFwhm, windowRange } from "./peakwin";
+import { arrange, choosePeaks, findPeaks, fittedRange, gridShape, HALF_WIDTHS, holding, howChosen, peakList, peakWindows, widestFwhm, windowRange } from "./peakwin";
+import { bringBack, emptyView, follow, nextPeak, openWindows, pinBack, pinnedKeys, pinsDiffer, putAt, readPins, refreshed, remove,
+         removeAgain, take, togglePin, unpinAll, winOf, winOfPeak, writePins, type Act, type PeakView } from "./peakpins";
 
 /** A fitted payload: Gaussians of FWHM `w` at `centres` with `heights`, on 10 counts of background. */
 function curves(centres: number[], heights: number[], w = 0.1, fit = true): any {
@@ -266,5 +268,331 @@ describe("which peaks the windows open on (WP-2436)", () => {
     expect(arrange(6, 496, 300)).toEqual({ cols: 2, rows: 3 });
     expect(arrange(2, 1200, 500)).toEqual({ cols: 2, rows: 1 });
     expect(arrange(0, 1, 1)).toEqual({ cols: 1, rows: 1 });
+  });
+});
+
+describe("the windows a person pins, chooses and removes (WP-2436)", () => {
+  const major: [number, number][] = [[12, 100], [18, 900], [25, 500], [33, 400], [38, 800], [45, 300], [55, 200], [65, 90]];
+  /** One graph: its fit, its windows and what was set. */
+  function graph(c: any, view: PeakView = emptyView()) {
+    const found = findPeaks(c), range = fittedRange(c);
+    let act = { wins: openWindows(found, view, range), view };
+    const at = (t: number) => act.wins.findIndex((w) => Math.abs(w.center - t) < 0.02);
+    const g = {
+      found, range,
+      get view() { return act.view; },
+      get wins() { return act.wins; },
+      /** the windows' angles, a pinned one with a star */
+      get seen() {
+        const pins = pinnedKeys(found, act.view);
+        return act.wins.map((w) => `${pins.has(w.key) ? "*" : ""}${+w.center.toFixed(2)}`);
+      },
+      did: (a: Act | null) => { act = a ?? act; return a; },
+      pin: (t: number) => g.did(togglePin(found, act.wins, act.view, at(t))),
+      take: (t: number) => g.did(take(found, act.wins, act.view, winOfPeak(found.pick(t, 0.1)!))),
+      place: (t: number) => g.did(take(found, act.wins, act.view, winOf(found, { phase: "", hkl: null, at: t }))),
+      remove: (t: number) => { const a = remove(found, act.wins, act.view, at(t)); g.did(a); return a.gone; },
+      /** the graph after another fit, or opened again from what the project keeps */
+      next: (d: any, kept = false) => {
+        const f = findPeaks(d);
+        const from = kept ? readPins(JSON.parse(JSON.stringify(writePins(act.view)))) : act.view;
+        return graph(d, follow(f, from));
+      },
+    };
+    return g;
+  }
+  /** The same phases with every angle moved, as a refined zero shift moves them. */
+  const moved = (of: Record<string, [number, number][]>, by: number) =>
+    Object.fromEntries(Object.entries(of).map(([p, l]) => [p, l.map(([c, h]): [number, number] => [c + by, h])]));
+
+  it("pins a window where it stands, and lets it go there", () => {
+    const g = graph(phases({ quartz: major }));
+    expect(g.seen).toEqual(["18", "25", "38", "45", "55", "65"]);
+    g.pin(25);
+    expect(g.seen).toEqual(["18", "*25", "38", "45", "55", "65"]);
+    // the next fit opens on the same ones
+    expect(g.next(phases({ quartz: major })).seen).toEqual(g.seen);
+    g.pin(25);
+    expect(g.seen).toEqual(["18", "25", "38", "45", "55", "65"]);
+  });
+
+  it("puts a chosen peak in the nearest unpinned window, and the next fit keeps that", () => {
+    const g = graph(phases({ quartz: major }));
+    g.pin(38);
+    g.take(33);
+    // 38 is nearer and pinned, so 25 gives way
+    expect(g.seen).toEqual(["18", "*33", "*38", "45", "55", "65"]);
+    expect(g.next(phases({ quartz: major })).seen).toEqual(g.seen);
+    // choosing a peak already shown pins it where it is
+    g.take(45);
+    expect(g.seen).toEqual(["18", "*33", "*38", "*45", "55", "65"]);
+  });
+
+  it("changes only the unpinned windows with the choice in Show", () => {
+    const g = graph(phases({ quartz: major }));
+    g.pin(65);
+    for (const [how, seen] of [["strongest", ["18", "25", "33", "38", "45", "*65"]],
+                               ["across", ["18", "25", "38", "45", "55", "*65"]]] as const)
+      expect(graph(phases({ quartz: major }), { ...g.view, choosing: how }).seen).toEqual(seen);
+  });
+
+  it("follows the reflection, not the angle, across a fit and a reopened project", () => {
+    const of = { quartz: major, zincite: [[31, 60], [47, 9]] as [number, number][] };
+    const g = graph(phases(of));
+    g.take(31);
+    for (const kept of [false, true]) {
+      // zincite's line now stands where nothing was, past quartz's at 33
+      const next = g.next(phases({ ...of, zincite: [[34.2, 60], [47, 9]] }), kept);
+      expect(next.seen).toContain("*34.2");
+      expect(next.wins.find((w) => w.center === 34.2)).toMatchObject({ phase: "zincite", hkl: [0, 0, 1], lost: false });
+    }
+  });
+
+  it("tells two phases' reflections of one hkl apart", () => {
+    // both have their (0 0 1) first
+    const g = graph(phases({ a: [[20, 100], [50, 80]], b: [[22, 90], [60, 70]] }));
+    g.take(22);
+    const next = g.next(phases({ a: [[21.9, 100], [50, 80]], b: [[23, 90], [60, 70]] }));
+    expect(next.seen).toEqual(["21.9", "*23", "50", "60"]);
+  });
+
+  it("follows a pinned reflection under a taller peak", () => {
+    const g = graph(phases({ quartz: major, zincite: [[31, 60]] }));
+    g.pin(31);
+    const next = g.next(phases({ quartz: major, zincite: [[32.98, 60]] }));
+    expect(next.wins.find((w) => w.phase === "zincite")).toMatchObject({ center: 32.98, lost: false });
+    // and the tall peak in the same window takes no second one
+    expect(next.seen).not.toContain("33");
+  });
+
+  it("follows a satellite by its four indices, never its parent", () => {
+    const c = (sat: number) => {
+      const d = phases({ mag: [[20, 100], [40, 80], [30, 10]] });
+      d.header.tick_hkl.mag = [[1, 0, 0], [1, 0, 0, 1], [2, 0, 0]];
+      d.header.ticks.mag = [20, sat, 40];
+      return d;
+    };
+    const g = graph(c(30));
+    g.pin(30);
+    expect(g.view.pins).toEqual([{ phase: "mag", hkl: [1, 0, 0, 1], at: 30 }]);
+    const next = findPeaks(c(30.03));
+    expect(winOf(next, follow(next, g.view).pins[0])).toMatchObject({ center: 30.03, hkl: [1, 0, 0, 1] });
+  });
+
+  it("follows a reflection between a magnetic phase's two rows", () => {
+    const g = graph(phases({ m: [[20, 100]], "m (magnetic)": [[40, 80]] }));
+    g.pin(40);
+    const c = phases({ m: [[20, 100], [40, 80]] });
+    c.header.tick_hkl.m = [[5, 0, 1], [0, 0, 1]];
+    const next = g.next(c);
+    expect(next.view.pins).toEqual([{ phase: "m", hkl: [0, 0, 1], at: 40 }]);
+  });
+
+  it("chooses the reflection for a click on its Kα2 line, and an angle only where nothing is drawn", () => {
+    const c = phases({ quartz: [[20, 900], [65, 400]] }, { ka2: true, w: 0.05 });
+    const g = graph(c), image = c.header.ticks.quartz[3];
+    expect(g.found.pick(image, 0.01)).toMatchObject({ center: 65, hkl: [1, 0, 1] });
+    expect(g.found.pick(40, 0.5)).toBeNull();
+    g.place(40);
+    expect(g.wins.find((w) => w.center === 40)).toMatchObject({ phase: "", hkl: null, lost: true, angle: true });
+    expect(g.view.pins).toEqual([{ phase: "", hkl: null, at: 40 }]);
+    // a fit that puts a peak there leaves the pin on the angle and names the peak
+    const next = g.next(phases({ quartz: [[20, 900], [40.03, 300], [65, 400]] }));
+    expect(next.wins.find((w) => w.angle)).toMatchObject({ center: 40, phase: "quartz", lost: false });
+    expect(next.view.pins).toEqual(g.view.pins);
+  });
+
+  it("follows a declared peak by where it stands, and says so when it is deleted", () => {
+    const extra = (...at: number[]) => {
+      const c = phases({ quartz: major, "(extra)": at.map((t) => [t, 50]) });
+      delete c.header.tick_hkl["(extra)"];
+      return c;
+    };
+    const g = graph(extra(29, 60));
+    g.take(60);
+    expect(g.view.pins).toEqual([{ phase: "(extra)", hkl: null, at: 60 }]);
+    const near = g.next(extra(29, 60.05));
+    expect(near.seen).toContain("*60.05");
+    // its angle is its name, so the project is told; a reflection's is not
+    expect(pinsDiffer(near.view, writePins(g.view))).toBe(true);
+    const gone = near.next(extra(29));
+    expect(gone.wins.find((w) => w.phase === "(extra)")).toMatchObject({ lost: true });
+    expect(gone.seen).toContain("*60.05");
+  });
+
+  it("keeps a pin at its last angle where the fit no longer calculates it, and takes it up again", () => {
+    const of = { quartz: major, zincite: [[31, 60], [47, 9]] as [number, number][] };
+    const g = graph(phases(of));
+    g.pin(31);
+    // the phase was deleted
+    const without = g.next(phases({ quartz: major }));
+    expect(without.wins.find((w) => w.center === 31)).toMatchObject({ phase: "zincite", hkl: [0, 0, 1], lost: true });
+    expect(without.next(phases(moved(of, 0.4))).seen).toContain("*31.4");
+    // the fitted range was narrowed past it
+    const cut = phases(of), { fitted, y_calc, y_background, cumulative_chi2 } = cut.arrays;
+    const from = 2500; // 35° up
+    cut.arrays = { ...cut.arrays, fitted: fitted.slice(from), y_calc: y_calc.slice(from),
+                   y_background: y_background.slice(from), cumulative_chi2: cumulative_chi2.slice(from) };
+    expect(g.next(cut).wins.find((w) => w.center === 31)).toMatchObject({ lost: true, phase: "zincite" });
+  });
+
+  it("follows a renamed phase, and its pins stay put when phases change order", () => {
+    const zn: [number, number][] = [[31, 60], [47, 9]], al: [number, number][] = [[28, 40], [59, 30]];
+    // the page looks the pins up as it reads each fit
+    const opened = graph(phases({ quartz: major, zincite: zn, corundum: al }));
+    const g = opened.next(phases({ quartz: major, zincite: zn, corundum: al }));
+    g.pin(31);
+    const renamed = g.next(phases({ quartz: major, ZnO: zn, corundum: al }), true);
+    expect(renamed.view.pins).toEqual([{ phase: "ZnO", hkl: [0, 0, 1], at: 31 }]);
+    expect(renamed.view.phases).toEqual(["quartz", "ZnO", "corundum"]);
+    const reordered = g.next(phases({ corundum: al, quartz: major, zincite: zn }), true);
+    expect(reordered.view.pins).toEqual(g.view.pins);
+    // another phase in its place is no rename: its own (0 0 1) stands elsewhere
+    const other = g.next(phases({ quartz: major, MgO: [[42.9, 60]], corundum: al }), true);
+    expect(other.wins.find((w) => w.center === 31)).toMatchObject({ phase: "zincite", lost: true });
+  });
+
+  it("removes a window with nothing in its place, through a fit, until Show is chosen again", () => {
+    const g = graph(phases({ quartz: major }));
+    g.remove(38);
+    expect(g.seen).toEqual(["18", "25", "45", "55", "65"]);
+    expect(g.next(phases({ quartz: major })).seen).toEqual(g.seen);
+    expect(graph(phases({ quartz: major }), { ...g.view, removed: [] }).seen).toContain("38");
+    // a peak chosen since takes the empty place, and no other window gives way
+    g.take(12);
+    expect(g.seen).toEqual(["*12", "18", "25", "45", "55", "65"]);
+    expect(g.next(phases({ quartz: major })).seen).toEqual(g.seen);
+  });
+
+  it("leaves the place of a removed pin empty after the next fit too", () => {
+    const g = graph(phases({ quartz: major }));
+    g.take(33);
+    expect(g.seen).toEqual(["18", "25", "*33", "45", "55", "65"]);
+    g.remove(33);
+    expect(g.next(phases({ quartz: major })).seen).toEqual(["18", "25", "45", "55", "65"]);
+  });
+
+  it("brings a removed window back as it was, beside what was chosen since", () => {
+    const g = graph(phases({ quartz: major }));
+    g.pin(38);
+    const gone = g.remove(38);
+    expect(gone).toMatchObject({ pinned: true, at: 38 });
+    g.take(12);
+    g.did(bringBack(g.found, g.wins, g.view, gone));
+    expect(g.seen).toEqual(["*12", "18", "25", "*38", "45", "55", "65"]);
+    expect(g.view.removed).toEqual([]);
+    g.did(removeAgain(g.found, g.wins, g.view, gone));
+    expect(g.seen).toEqual(["*12", "18", "25", "45", "55", "65"]);
+  });
+
+  it("shows a removed peak again once it is chosen, after it is unpinned too", () => {
+    const c = phases({ quartz: major }), all = ["18", "25", "38", "45", "55", "65"];
+    const g = graph(c);
+    g.remove(25);
+    g.take(25);
+    expect(g.view.removed).toEqual([]);
+    g.pin(25);
+    expect(g.next(c).seen).toEqual(all);
+    // it takes its own place, and the other removed one's stays empty
+    const two = graph(c);
+    two.remove(25);
+    const later = two.remove(38);
+    two.take(25);
+    expect(two.next(c).seen).toEqual(["18", "*25", "45", "55", "65"]);
+    two.did(bringBack(two.found, two.wins, two.view, later));
+    expect(two.next(c).seen).toEqual(two.seen);
+    expect(two.seen).toHaveLength(6);
+  });
+
+  it("frames a kept window on the width its peak has in a new fit", () => {
+    const g = graph(phases({ quartz: major }));
+    g.pin(25);
+    const wide = findPeaks(phases({ quartz: major }, { w: 0.2 }));
+    for (const w of g.wins) {
+      const now = refreshed(wide, w);
+      expect(now).toMatchObject({ key: w.key, center: w.center });
+      expect(now.fwhm).toBeGreaterThan(1.3 * w.fwhm);
+    }
+  });
+
+  it("keeps a declared peak's angle as it compares it, so a kept pin settles", () => {
+    // Math.round and toFixed part on this one, and the page then saved without end
+    const view = { ...emptyView(), pins: [{ phase: "(extra)", hkl: null, at: 27.12345 }] };
+    expect(pinsDiffer(view, JSON.parse(JSON.stringify(writePins(view))))).toBe(false);
+  });
+
+  it("chooses nothing where every window is pinned", () => {
+    const g = graph(phases({ quartz: major }));
+    for (const t of [18, 25, 38, 45, 55, 65]) g.pin(t);
+    expect(take(g.found, g.wins, g.view, winOfPeak(g.found.pick(12, 0.1)!))).toBeNull();
+    const { pins } = g.view;
+    const free = { wins: g.wins, view: unpinAll(g.view) };
+    expect(free.view.pins).toEqual([]);
+    expect(pinBack(g.found, free.wins, free.view, pins, g.range)).toEqual({ wins: g.wins, view: g.view });
+    // after a fit that closed them, they open again
+    expect(pinBack(g.found, [], free.view, pins, g.range).wins).toHaveLength(6);
+  });
+
+  it("steps past the peaks already shown, and pins the one it lands on", () => {
+    const g = graph(phases({ quartz: major }));
+    expect(nextPeak(g.found, g.wins, 1, 1)!.center).toBe(33);
+    expect(nextPeak(g.found, g.wins, 0, -1)!.center).toBe(12);
+    expect(nextPeak(g.found, g.wins, 5, 1)).toBeNull();
+    g.did(putAt(g.found, g.wins, g.view, 4, winOfPeak(nextPeak(g.found, g.wins, 4, -1)!)));
+    // the window keeps its place, so the arrow is still under the pointer
+    expect(g.seen).toEqual(["18", "25", "38", "45", "*33", "65"]);
+  });
+
+  it("opens the next fit on the windows as they were left, and says what gave way", () => {
+    const c = phases({ quartz: major, zincite: [[47, 9]] });
+    const g = graph(c);
+    expect(g.seen).toEqual(["18", "25", "38", "45", "47", "55"]);
+    const line = (of: typeof g) => {
+      const kept = { pinned: of.view.pins.map((p) => winOf(of.found, p)) };
+      return howChosen("across", of.found.peaks, choosePeaks(of.found.peaks, "across", of.range, 6, kept), of.range, 6, kept);
+    };
+    expect(line(g)).toBe("The strongest peak in each sixth of the pattern. 1 peak gave way to show every phase.");
+    // a pin on any window, the weak phase's too, sends no other one away
+    for (const t of [18, 47, 55]) {
+      const pinned = graph(c);
+      pinned.pin(t);
+      expect(pinned.next(c).seen).toEqual(pinned.seen);
+      expect(line(pinned)).toBe(line(g));
+    }
+    const alone = graph(phases({ quartz: major }));
+    alone.take(33);
+    expect(line(alone)).toBe("The strongest peak in each sixth of the pattern. 1 peak gave way to pins.");
+    g.take(12);
+    g.take(33);
+    expect(g.next(c).seen).toEqual(g.seen);
+    const peaks = g.found.peaks;
+    expect(line(g)).toBe("The strongest peak in each sixth of the pattern. 3 peaks gave way to pins and phases.");
+    // six pins leave no window to choose
+    const full = { pinned: [12, 18, 25, 33, 38, 45].map((t) => winOfPeak(g.found.pick(t, 0.1)!)) };
+    expect(choosePeaks(peaks, "across", g.range, 6, full)).toEqual([]);
+    expect(choosePeaks(peaks, "worst", g.range, 6, full)).toEqual([]);
+  });
+
+  it("matches by angle in a result saved without hkl, and never loses the pin's name", () => {
+    const g = graph(phases({ quartz: major }));
+    g.pin(38);
+    const bare = phases({ quartz: moved({ q: major }, 0.03).q });
+    bare.header.tick_hkl = {};
+    const next = g.next(bare);
+    expect(next.seen).toContain("*38.03");
+    expect(next.view.pins[0].hkl).toEqual([4, 0, 1]);
+  });
+
+  it("reads no pin out of what is not one, and writes nothing for none", () => {
+    for (const kept of [null, undefined, 3, "x", [], { pins: 1 }, { pins: [null, { phase: 1 }, { phase: "a", hkl: ["1"], at: 2 }] }])
+      expect(readPins(kept)).toEqual(emptyView());
+    expect(writePins(emptyView())).toBeNull();
+    expect(pinsDiffer(emptyView(), undefined)).toBe(false);
+    const g = graph(phases({ quartz: major }));
+    g.pin(38);
+    const kept = JSON.parse(JSON.stringify(writePins(g.view)));
+    expect(pinsDiffer(g.view, kept)).toBe(false);
+    // a fit that moves the reflection is not written
+    expect(pinsDiffer(g.next(phases(moved({ quartz: major }, 0.1))).view, writePins(g.next(phases({ quartz: major })).view))).toBe(false);
   });
 });
