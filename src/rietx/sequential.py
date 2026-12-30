@@ -3169,7 +3169,7 @@ class SequentialRefinement:
         # in the atom numbering ``ref`` was built with, as its table reads it
         moves = numbering_moves(self.structure, ref.structure)
         ref._opened_limits = {new: lim for p, lim in opened.items()
-                              if (new := renumber_path(p, moves)) is not None}
+                              if (new := moves.renumber(p)) is not None}
         # A tie never crosses a pattern, and this pattern's own stage makes it
         # again.  Told apart from a height the caller declares, which
         # ``prepare`` may just have done, by where the value came from (WP-2012)
