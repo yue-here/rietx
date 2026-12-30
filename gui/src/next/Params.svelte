@@ -156,7 +156,7 @@
   let refusal = $state("");
   /** the last CIF that was not loaded, drawn while `refusal` is its sentence */
   let fileRefused = $state.raw<Refusal | null>(null);
-  let loading = $state(false);
+  let loading = $state(true);
   /** user-closed sections and groups; everything starts open, and nothing
    *  closes itself (first review: a section never folds itself) */
   let closed = $state(new Set<string>());
@@ -2891,8 +2891,11 @@
   aria-label="parameters">
   <header>
     <div class="qrow">
+      <!-- typed in while the rows are still on their way too: `/` puts the
+           keyboard here, and a greyed box dropped it, so the next letters ran as
+           the window's one-letter keys -->
       <input id="param-filter" placeholder="Filter, for example biso or Ca1"
-        bind:value={query} disabled={!rows.length}
+        bind:value={query} disabled={!rows.length && !loading}
         title={tip("Show only the parameters whose name matches", "filter")} />
       <span class="muted count">{shownFree} free of {matched.size}</span>
       <button class="ib" aria-label="Free or fix" aria-haspopup="menu"
