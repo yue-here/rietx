@@ -181,16 +181,16 @@ fit of measured patterns was run.
 Over 200 noise seeds of each of three two-pattern models, the printed esd over the spread of the
 values is 1.14 and 1.29 for the two readings (single fit: 1.18 and 1.30), and 1.15 for pattern 1
 of the shared-and-own model. The excess is the Bérar-Lelann inflation every esd carries: divided
-out, the ratios are 0.99 to 1.09, ± 0.05. Three mutually orthogonal moments,
-whose pair sums the data do not determine, still print none.
+out, the ratios are 0.99 to 1.09, ± 0.05. Three mutually orthogonal moments, whose pair sums the data
+do not determine, still print none.
 
 *Limits.* A joint esd is scaled by the joint χ², so an X-ray pattern that fits badly raises the
 moment's esd as it raises every other. A time-of-flight bank refuses a moment, so there the check is
 that a non-magnetic joint report is unchanged, byte for byte. A joint report now shares a single
 fit's known first-order limit (`_estimable_pair_esd`): two collinear moments started equal can print
 a sum the data do not single out. A degenerate pair can also keep two large esds, where the solve
-discarded no direction. Past the five worst correlations neither this nor #2732 finds its sum, and
-#1059 records the test that would.
+discarded no direction. Past the five worst correlations neither this nor #2732 finds its sum. The
+test that would is recorded in #1059.
 
 *Left.* #2715. The support verdict of a shared position in a joint fit stays `None`.
 
