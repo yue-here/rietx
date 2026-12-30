@@ -262,7 +262,7 @@ It has no `cell` and no `best`: the only route to one cell is `IndexingResult.be
 | `IndexingResult.engine_stats` | per-engine counters, each key prefixed with the engine's name and a dot; [below](#what-a-size-cap-left-out) |
 | `IndexingResult.fom_panel_disagrees` | whether the panel's members put different candidates first |
 | `IndexingResult.quality` | the `DataQualityReport` the run used |
-| `IndexingResult.validated` | whether a pattern was supplied and validation ran at all, false when every fit stopped with an error; it says nothing about any one candidate |
+| `IndexingResult.validated` | whether a pattern was supplied and validation ran, false when every fit raised; it says nothing about any one candidate |
 | `IndexingResult.n_usable_lines` | the usable lines the answer is about |
 | `IndexingResult.wavelength` | the primary wavelength, Å |
 | `IndexingResult.preset` | the preset that set the ceiling, `"custom"` when your own `total_budget_seconds` did, or `None` on a result recorded before presets |
@@ -549,9 +549,8 @@ The count of caveats decides nothing.
 
 The volume caveats raise [`INDEX_VOLUME_TOO_SMALL`](diagnostics-indexing.md#index_volume_too_small) and [`INDEX_VOLUME_TOO_LARGE`](diagnostics-indexing.md#index_volume_too_large).
 
-`not_validated` and `validation_raised` are the absence of a test, and only `validation_failed` is evidence about the cell.
-Read the error first.
-If every candidate fails alike, check what the fits share: the pattern, `two_theta_limits` and the instrument.
+`not_validated` and `validation_raised` are the absence of a test; only `validation_failed` is evidence about the cell.
+If every fit raised, read the error, then check the pattern, `two_theta_limits` and the instrument.
 `not_validated` has two causes.
 Either no pattern was supplied, so no candidate could be validated, and `IndexingResult.validated` is false with [`INDEX_NOT_VALIDATED`](diagnostics-indexing.md#index_not_validated) on the run.
 Or a pattern was supplied and this candidate's fit did not run, because it was outside the checked set or the ceiling expired partway down it, which `INDEX_BUDGET_EXHAUSTED` counts.
