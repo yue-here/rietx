@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fanOut, misfit, offPattern, readAngle, RED_FROM, RED_FULL, typedEnd } from "./peakstrip";
+import { fanOut, misfit, offPattern, readAngle, RED_FROM, RED_FULL, shareText, typedEnd } from "./peakstrip";
 
 describe("the overview's numbers", () => {
   it("stand over their windows where there is room", () => {
@@ -47,6 +47,11 @@ describe("the red band", () => {
     const d = tt.map((t) => (t === 5 ? NaN : t > 20 ? 100 : 0));
     expect([...misfit(tt, d, [0, 19], 2)]).toEqual([0, 0]);
   });
+});
+
+it("a share of χ² is written plain, however large or small", () => {
+  expect([1, 0.996, 0.123, 0.0996, 0.00974, 0.0004, 0.00001, 0].map(shareText)).toEqual(
+    ["100 %", "100 %", "12 %", "10 %", "0.97 %", "0.040 %", "under 0.01 %", "under 0.01 %"]);
 });
 
 describe("a typed 2θ", () => {

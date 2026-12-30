@@ -9,8 +9,10 @@
   import { tick } from "svelte";
   import { readAngle } from "../lib/peakstrip";
 
-  let { value, label, hint, take, onrefused }: {
+  let { value, of = "", label, hint, take, onrefused }: {
     value: number;
+    /** what the angle belongs to: what was typed for another is dropped */
+    of?: string;
     label: string;
     hint: string;
     /** put the typed 2θ to use, or say why not */
@@ -19,24 +21,28 @@
   } = $props();
 
   const shown = $derived(`${value.toFixed(2)}°`);
+  let draft = $state.raw<{ of: string; text: string; why: string } | null>(null);
   /** what is typed, or null while the box shows its value */
-  let typed = $state<string | null>(null);
-  let why = $state("");
+  const typed = $derived(draft?.of === of ? draft.text : null);
+  /** why it was refused */
+  const why = $derived(typed === null ? "" : draft!.why);
   let box: HTMLInputElement | undefined = $state();
 
   /** Show the value again. The box is written too, since a text typed and given
    *  up in one turn leaves nothing for the page to redraw. */
   function rest() {
-    typed = null;
+    draft = null;
     void tick().then(() => { if (typed === null && box) box.value = shown; });
   }
 
   function commit() {
     if (typed === null) return;
     // the text as it stood is no edit
-    why = typed.trim().replace(/°$/, "") === shown.slice(0, -1) ? "" : take(readAngle(typed));
-    if (why) onrefused(why);
-    else rest();
+    const text = typed;
+    const no = text.trim().replace(/°$/, "") === shown.slice(0, -1) ? "" : take(readAngle(text));
+    if (!no) return rest();
+    draft = { of, text, why: no };
+    onrefused(no);
   }
 
   async function keydown(event: KeyboardEvent) {
@@ -47,7 +53,6 @@
       box?.select();
     } else if (event.key === "Escape") {
       event.stopPropagation();
-      why = "";
       rest();
       box?.blur();
     }
@@ -56,14 +61,13 @@
   function blur() {
     // a text Enter refused has had its reason said
     if (!why) commit();
-    why = "";
     rest();
   }
 </script>
 
 <input class="at mono" class:bad={!!why} bind:this={box} value={typed ?? shown} aria-label={label} aria-invalid={!!why}
   title={why || hint} inputmode="decimal" autocomplete="off" spellcheck="false"
-  onfocus={() => box?.select()} oninput={() => { typed = box!.value; why = ""; }} onkeydown={keydown} onblur={blur} />
+  onfocus={() => box?.select()} oninput={() => (draft = { of, text: box!.value, why: "" })} onkeydown={keydown} onblur={blur} />
 
 <style>
   /* the tint of a value that can be typed in (gui/STYLE.md § Components). A

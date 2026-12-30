@@ -8,6 +8,8 @@ and the command list and the Filter box as two more ways in.
 
 from __future__ import annotations
 
+import re
+
 import pytest
 
 from rietx.gui import GuiSession
@@ -286,7 +288,7 @@ def test_the_peaks_graph_steps_past_what_the_menu_added(browser, fap):  # noqa: 
     for label in ("Worst fitted peaks", "Strongest peaks", "Peaks across the pattern"):
         _choose(page, label)
         shown = _captions(page)
-        assert len(shown) == 6 and all("fluorapatite" in c for c in shown), shown
+        assert len(shown) == 6 and all(re.search(r"\(\S+ \S+ \S+\)$", c) for c in shown), shown
     # the hump is background, and the extra peak is one stop at its own 2θ
     first = page.locator(".peaksgraph figure").first
     seen = [_captions(page)[0]]
@@ -294,8 +296,8 @@ def test_the_peaks_graph_steps_past_what_the_menu_added(browser, fap):  # noqa: 
         _btn(first, "Next peak").click()
         seen.append(_captions(page)[0])
     assert len(set(seen)) == len(seen)
-    assert [c for c in seen if "fluorapatite" not in c] == ["‹ 37.30° › (extra)"], seen
-    here = seen.index("‹ 37.30° › (extra)")
+    assert [c for c in seen if "(extra)" in c] == ["37.30° 1 ‹ › (extra)"], seen
+    here = seen.index("37.30° 1 ‹ › (extra)")
     for back in reversed(seen[here:-1]):
         _btn(first, "Previous peak").click()
         assert _captions(page)[0] == back

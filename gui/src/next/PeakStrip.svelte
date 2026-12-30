@@ -80,6 +80,8 @@
     if (!(span[1] - span[0] > (extent[1] - extent[0]) / tt.length)) return false;
     const next = within(span, extent);
     zoom = next && { of, span: next };
+    // the pointer is over another angle now, and says so when it next moves
+    aim = null;
     return true;
   }
 
@@ -103,8 +105,11 @@
 
   // ---- the pointer ----
 
-  type Press = { id: number; x: number; to: number; moved: boolean; found: Found; span: Span;
-                 kind: "box" | "pan" | "number"; slot: number; at: Win | null };
+  /** `strayed` once the pointer has left where it pressed, which is no click;
+   *  `moved` once it has gone far enough along the strip to drag. `key` is what
+   *  the window whose number it holds shows now. */
+  type Press = { id: number; x: number; y: number; to: number; moved: boolean; strayed: boolean; found: Found;
+                 span: Span; kind: "box" | "pan" | "number"; slot: number; key: string; at: Win | null };
   let press = $state.raw<Press | null>(null);
   let aim = $state.raw<Win | null>(null);
   /** the number under the pointer */
@@ -131,9 +136,14 @@
     if (e.button !== 0 || press || !width) return;
     const slot = slotOf(e), x = xOf(e);
     strip!.setPointerCapture?.(e.pointerId);
-    press = { id: e.pointerId, x, to: x, moved: false, found, span: view, slot, at: null,
+    press = { id: e.pointerId, x, y: e.clientY, to: x, moved: false, strayed: false, found, span: view, slot,
+              key: wins[slot]?.key ?? "", at: null,
               kind: slot >= 0 ? "number" : e.altKey ? "pan" : "box" };
   }
+
+  /** A fit landed under the gesture, or ⌘Z moved the windows: what it held is
+   *  no longer there. */
+  const stale = (p: Press) => p.found !== found || (p.slot >= 0 && wins[p.slot]?.key !== p.key);
 
   function move(e: PointerEvent) {
     const x = xOf(e);
@@ -145,8 +155,7 @@
       return;
     }
     if (e.pointerId !== press.id) return;
-    // a fit landed under the gesture, and its peaks are others
-    if (press.found !== found) return cancel();
+    if (stale(press)) return cancel();
     const moved = press.moved || Math.abs(x - press.x) >= CLICK_PX;
     let at = press.at;
     if (moved && press.kind === "number") {
@@ -158,14 +167,15 @@
       const by = ((press.x - x) / width) * (press.span[1] - press.span[0]);
       showRange([press.span[0] + by, press.span[1] + by]);
     }
-    if (moved) aim = null;
-    press = { ...press, to: x, moved, at };
+    const strayed = press.strayed || moved || Math.abs(e.clientY - press.y) >= CLICK_PX;
+    if (strayed) aim = null;
+    press = { ...press, to: x, moved, strayed, at, key: at?.key ?? press.key };
   }
 
   function up(e: PointerEvent) {
     if (!press || e.pointerId !== press.id) return;
     const p = press;
-    if (p.found !== found) return cancel();
+    if (stale(p)) return cancel();
     press = null;
     if (p.moved) {
       lastClick = null;
@@ -174,14 +184,19 @@
       if (p.kind === "box" && x[1] - x[0] >= CLICK_PX) showRange([angleAt(x[0]), angleAt(x[1])]);
       return;
     }
+    if (p.strayed) {
+      lastClick = null;
+      return;
+    }
     if (lastClick && e.timeStamp - lastClick.t < DOUBLE_MS && Math.abs(p.x - lastClick.x) < DOUBLE_PX) {
       // the pair is one gesture, so what its first click pinned is let go
       lastClick.undo?.();
       lastClick = null;
-      zoom = null;
+      zoom = aim = null;
       return;
     }
-    const w = p.slot < 0 ? aimed(p.x) : null;
+    // with Option down a press pans, so it chooses nothing
+    const w = p.kind === "box" ? aimed(p.x) : null;
     if (p.slot >= 0) onshow(p.slot);
     lastClick = { t: e.timeStamp, x: p.x, undo: w && onchoose(w) };
   }
@@ -204,9 +219,10 @@
   function wheel(e: WheelEvent) {
     if (press || !width) return;
     const sideways = !e.ctrlKey && (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY));
-    // the whole pattern shows already, so the turn is the page's; a pinch would
-    // zoom the page
-    if (!zoomed && (sideways || e.deltaY > 0) && !e.ctrlKey) return;
+    // the whole pattern shows already, so a turn that would show more is the
+    // page's. A pinch would zoom the page, and a sideways scroll can be the
+    // browser's Back, so neither goes on
+    if (!zoomed && !sideways && !e.ctrlKey && e.deltaY > 0) return;
     e.preventDefault();
     aim = null;
     if (sideways) pan(((view[1] - view[0]) * (e.deltaX || e.deltaY)) / 1000);
@@ -214,8 +230,8 @@
   }
 
   function keydown(e: KeyboardEvent) {
-    if (e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key === "Escape" && press) cancel();
+    else if (e.metaKey || e.ctrlKey || e.altKey) return;
     // half the range at a time, as the Pattern graph's ‹ and › pan
     else if (e.key === "ArrowLeft") pan(-(view[1] - view[0]) / 2);
     else if (e.key === "ArrowRight") pan((view[1] - view[0]) / 2);
@@ -334,17 +350,17 @@
     {#each marks as m (m.slot)}<line x1={m.x} y1={NUMBER} x2={m.to} y2={TOP} class:hot={m.slot === hot} />{/each}
   </svg>
   {#each marks as m (m.slot)}
-    <span class="band" class:hot={m.slot === hot} style:top="{TOP}px" style:height="{FOOT - TOP}px"
+    <span class="band" class:hot={m.slot === hot} style:top="{TOP}px" style:height="{PATTERN}px"
       style:left={`${m.left * 100}%`} style:width={`${m.width * 100}%`}></span>
     <span class="winno" class:on={pinned.has(m.w.key)} class:hot={m.slot === hot} data-slot={m.slot} aria-hidden="true"
       style:left="{m.x}px">{m.slot + 1}</span>
   {/each}
   {#if aim}
-    <span class="aim" style:top="{TOP}px" style:height="{FOOT - TOP}px" style:left="{place(aim.center)}px"></span>
+    <span class="aim" style:top="{TOP}px" style:height="{PATTERN}px" style:left="{place(aim.center)}px"></span>
   {/if}
   {#if press?.moved && press.kind === "box"}
     {@const a = Math.max(0, Math.min(press.x, press.to))}
-    <span class="zooming" style:top="{TOP}px" style:height="{FOOT - TOP}px" style:left="{a}px"
+    <span class="zooming" style:top="{TOP}px" style:height="{PATTERN}px" style:left="{a}px"
       style:width="{Math.min(width, Math.max(press.x, press.to)) - a}px"></span>
   {/if}
 </div>

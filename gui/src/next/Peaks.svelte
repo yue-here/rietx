@@ -42,7 +42,7 @@
     from "../lib/peakpins";
   import { arrange, choosePeaks, type Choosing, FIGURE_MIN, findPeaks, fittedRange, type Found, holding,
            howChosen, LONGEST_HOW, netCurve, type Peak, shapeRange, SHOWN, windowRange, type PeakWindow } from "../lib/peakwin";
-  import { offPattern } from "../lib/peakstrip";
+  import { offPattern, shareText } from "../lib/peakstrip";
   import { curveColors } from "../lib/plot";
   import AngleBox from "./AngleBox.svelte";
   import Choice from "./Choice.svelte";
@@ -275,6 +275,8 @@
   /** A step of ⌘Z, ⇧⌘Z or the toast's Undo. */
   export function turn(owner: string, state: any) {
     clearToast();
+    // a number in hand goes back to where it was
+    moving = null;
     if (!found) return;
     if (owner === UNPINNED)
       return did(state.pins ? pinBack(found, wins, view, state.pins as Pin[], range) : { wins, view: unpinAll(view) });
@@ -327,7 +329,7 @@
     const act = take(found, wins, view, w), was = { found, view, placed, chosenKey };
     if (!act) {
       announce("Every window is pinned. Unpin or remove one first.");
-      return null;
+      return clearToast;
     }
     clearToast();
     did(act);
@@ -362,7 +364,7 @@
   let hot = $state<number | null>(null);
 
   /** What stands in a window, beside its 2θ. One phase needs no name. */
-  const phases = $derived(new Set(windows.map((w) => w.phase)).size);
+  const phases = $derived(new Set(windows.filter((w) => w.hkl).map((w) => w.phase)).size);
   const peakName = (w: Win): [string, string] =>
     [w.hkl ? formatHkl(w.hkl) : "", phases > 1 || w.lost || !w.hkl ? w.phase : ""];
   const spelled = (w: Win) => peakName(w).filter(Boolean).join(" ");
@@ -370,7 +372,7 @@
   /** The same, for the line under the overview, with the peak's share of χ²: the
    *  phase apart, since it is what gives way where there is no room. */
   const told = (w: Win): [string, string, string] => {
-    const after = w.lost ? "no calculated peak" : unranked ? "" : `${(w.share * 100).toPrecision(2)} % of χ²`;
+    const after = w.lost ? "no calculated peak" : unranked ? "" : `${shareText(w.share)} of χ²`;
     return [...peakName(w), after && spelled(w) ? `, ${after}` : after];
   };
 
@@ -609,7 +611,7 @@
             <span class="winno" class:on aria-hidden="true">{slot + 1}</span>
             <button class="ib step" aria-label="Previous peak" title="Show and pin the next peak down in 2θ"
               disabled={!found || !nextPeak(found, wins, slot, -1)} onclick={() => step(slot, -1)}>‹</button>
-            <AngleBox value={w.center} label="2θ of window {slot + 1}" hint="Type a 2θ to show and pin it here"
+            <AngleBox value={w.center} of={w.key} label="2θ of window {slot + 1}" hint="Type a 2θ to show and pin it here"
               take={(v) => typeAt(slot, v)} onrefused={(why) => announce(why)} />
             <button class="ib step" aria-label="Next peak" title="Show and pin the next peak up in 2θ"
               disabled={!found || !nextPeak(found, wins, slot, 1)} onclick={() => step(slot, 1)}>›</button>

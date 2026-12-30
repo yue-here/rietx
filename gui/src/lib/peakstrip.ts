@@ -59,6 +59,12 @@ export function misfit(tt: ArrayLike<number>, delta: ArrayLike<number>, [lo, hi]
   return rms.map((r) => Math.max(0, (r - from) / (full - from)));
 }
 
+/** A peak's share of χ², 0 to 1, as the page says it: two figures. */
+export function shareText(share: number): string {
+  const pct = share * 100;
+  return pct < 0.01 ? "under 0.01 %" : `${pct < 9.95 ? pct.toPrecision(2) : pct.toFixed(0)} %`;
+}
+
 /** A typed 2θ, with or without its ° sign. NaN where it is no number. */
 export const readAngle = (text: string): number => readNumber(text.trim().replace(/°$/, ""));
 

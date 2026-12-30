@@ -380,6 +380,10 @@ def test_every_window_pinned_asks_to_unpin_one(browser, own):  # noqa: F811
     _strip(page, 68.7)
     assert _toast(page).inner_text() == "Every window is pinned. Unpin or remove one first."
     _shot(page, "all-pinned-1400")
+    # a double-click asked for the whole pattern, so its first click says nothing
+    page.wait_for_timeout(400)
+    page.mouse.dblclick(*_over(page, 68.7))
+    assert _toast(page).inner_text() == ""
     assert _angles(page) == full
     page.locator(".peaksgraph .how button.letgo").click()
     assert _angles(page) == [a.lstrip("*") for a in full]
@@ -710,6 +714,13 @@ def test_the_overview_zooms_as_every_chart_does(browser, own, width):  # noqa: F
     page.mouse.up()
     assert _ends(page) == whole and _windows(page) == opened
 
+    # a press pulled off the strip, or made to pan, chooses nothing
+    _drag(page, _over(page, 31.8), (_over(page, 31.8)[0] + 3, 600))
+    page.keyboard.down("Alt")
+    page.mouse.click(*_over(page, 31.8))
+    page.keyboard.up("Alt")
+    assert _ends(page) == whole and _windows(page) == opened
+
     # a double-click shows everything, and leaves no pin from its first click
     _drag(page, a, b)
     page.mouse.dblclick(*_over(page, 31.8))
@@ -726,6 +737,15 @@ def test_the_overview_zooms_as_every_chart_does(browser, own, width):  # noqa: F
     _drag(page, _over(page, 50), _over(page, 40))
     page.keyboard.up("Alt")
     assert _near(_ends(page), (lo + 10, hi + 10))
+    # and Esc puts it back with Option still down
+    was = _ends(page)
+    page.keyboard.down("Alt")
+    _drag(page, _over(page, 50), _over(page, 45), drop=False)
+    assert _ends(page) != was
+    page.keyboard.press("Escape")
+    page.mouse.up()
+    page.keyboard.up("Alt")
+    assert _ends(page) == was
     page.keyboard.down("Alt")
     _drag(page, _over(page, 40), _over(page, 70))
     page.keyboard.up("Alt")
@@ -751,7 +771,8 @@ def test_a_scroll_over_the_overview_zooms_it_and_never_holds_the_page(browser, o
     page.mouse.move(x, y)
     # down, on the whole pattern: there is no more to show, so the page has the turn
     assert not wheel(0, 200) and _ends(page) == (5.0, 150.0)
-    assert not wheel(200, 0)
+    # sideways there is no more either, and the browser would take it for Back
+    assert wheel(200, 0) and _ends(page) == (5.0, 150.0)
     # up: closer, about the pointer
     assert wheel(0, -500)
     lo, hi = _ends(page)
@@ -842,6 +863,18 @@ def test_the_numbers_fan_out_and_move_their_windows(browser, own, width):  # noq
     assert _numbers(page)[6]["x"] + 9 == pytest.approx(_over(page, 68.7)[0], abs=1.5)
     _shot(page, f"number-dragged-{width}")
     page.keyboard.press("Escape")
+    page.mouse.up()
+    _frames(page)
+    assert _windows(page) == opened
+
+    # ⌘Z with a number in hand puts it back too, and the drag is over
+    _remove(page, "28.28")
+    five = _windows(page)
+    _drag(page, number(5), (_over(page, 68.7)[0], number(5)[1]), drop=False)
+    assert _windows(page) != five
+    page.keyboard.press("ControlOrMeta+z")
+    page.wait_for_function("() => document.querySelectorAll('.peaksgraph figure').length === 6")
+    page.mouse.move(_over(page, 100)[0], number(5)[1])
     page.mouse.up()
     _frames(page)
     assert _windows(page) == opened
@@ -958,6 +991,14 @@ def test_the_overview_answers_the_keyboard(browser, own):  # noqa: F811
     assert _ends(page) == (41.25, 113.75)
     page.keyboard.press("-")
     assert _ends(page) == (5.0, 150.0)
+    # with the pointer at rest on the strip, its mark leaves with the angle under it
+    page.mouse.move(*_over(page, 20))
+    _frames(page)
+    assert page.locator(".peaksgraph .aim").count() == 1
+    page.keyboard.press("+")
+    _frames(page)
+    assert page.locator(".peaksgraph .aim").count() == 0
+    assert _btn(page, "Show whole pattern").is_visible()
     _finish(page)
 
 
@@ -994,4 +1035,17 @@ def test_a_fit_keeps_the_zoom_and_ends_a_drag(browser, own):  # noqa: F811
     page.mouse.move(5, 5)
     assert _windows(page) == landed and not any(w.startswith("*") for w in landed)
     assert _ends(page) == ends
+    # an angle typed for a window goes nowhere once a fit has put another there
+    _strip(page, 36.27)
+    for _ in range(4):
+        _btn(page.locator(".peaksgraph figure").first, "Next peak").click()
+    before = _windows(page)
+    page.locator(".peaksgraph figure .at").nth(1).click()
+    page.keyboard.type("50")
+    fitted(1.004)
+    after = _windows(page)
+    assert after[1].split("° ")[1] != before[1].split("° ")[1], (before, after)
+    page.mouse.click(5, 450)
+    _frames(page)
+    assert _windows(page) == after
     _finish(page)
