@@ -2085,7 +2085,9 @@ def _moment_pairs(view: RefinementResult) -> list[CorrelationPair] | None:
     does the fold ask whether the sum is determined
     (``report.magnetic._estimable_pair_esd``).  A pair whose moduli both have
     one is folded on ρ alone, and two moments that trade with the scale also
-    correlate at +1, with a sum the data do not determine.
+    correlate at +1, with a sum the data do not determine.  So a degenerate
+    pair that the solve left with two large esds, and that misses the five, is
+    not found either; finding it needs the fold to test every sum (#1059).
     """
     corr = view.identifiability.correlation if view.identifiability else None
     if corr is None:

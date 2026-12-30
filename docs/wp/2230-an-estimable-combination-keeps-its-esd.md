@@ -187,12 +187,16 @@ the shared-and-own model's two patterns. The excess is the Bérar-Lelann inflati
 carries: divided out, the ratios are 0.99 to 1.09, ± 0.05. Three mutually orthogonal moments,
 whose pair sums the data do not determine, still print none.
 
-*Limits.* A joint esd is scaled by the joint χ², so an X-ray pattern that fits badly raises the
-moment's esd as it raises every other. A time-of-flight bank refuses a moment, so there the check
-is that a non-magnetic joint report is unchanged, byte for byte. A single fit still looks among its
-five worst correlations only, which this leaves alone. A joint report now shares a single fit's
-known first-order limit (`_estimable_pair_esd`): two collinear moments started equal can print a
-sum the data do not single out.
+*Limits.* A degenerate pair can keep two large esds, where the solve discarded no direction. If it
+also misses the joint fit's five worst correlations, the joint report still leaves its sum out, as
+before: with six patterns, each with its own pair and free moment angles, one of the six. Finding it
+needs the arm to test every sum it prints, which #1059 records as its own change. A joint esd is
+scaled by the joint χ², so an X-ray pattern that fits badly raises the moment's esd as it raises
+every other. A time-of-flight bank refuses a moment, so there the check is that a non-magnetic joint
+report is unchanged, byte for byte. A single fit still looks among its five worst correlations only,
+which this leaves alone. A joint report now shares a single fit's known first-order limit
+(`_estimable_pair_esd`): two collinear moments started equal can print a sum the data do not single
+out.
 
 *Left.* #2715. The support verdict of a shared position in a joint fit stays `None`.
 

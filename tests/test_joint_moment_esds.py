@@ -332,13 +332,18 @@ def test_the_esds_are_the_fits_own_after_a_cancelled_refit(data):
 def test_a_stored_joint_result_reports_no_sum_as_a_stored_single_one(pair, singles):
     """The covariance is not serialised, so a report built from a saved result
     says no more for a joint fit than for a single one."""
-    saved = type(pair.result_).model_validate_json(pair.result_.model_dump_json())
-    single = type(singles[0].result_).model_validate_json(
-        singles[0].result_.model_dump_json())
-    for view, structure in ((saved.for_pattern(0), pair.fitted_structures[0]),
-                            (single, singles[0].structure)):
-        assert all(r.paired_magnitude_esd is None
-                   for r in build_report(view, structure=structure).magnetic or [])
+    single = singles[0]
+    for ref, saved_view, model, answer, live in (
+            (pair, lambda r: r.for_pattern(0), pair._models[0],
+             pair._answer[0], pair.report(0)),
+            (single, lambda r: r, single._model,
+             single._answer, single.report())):
+        saved = type(ref.result_).model_validate_json(ref.result_.model_dump_json())
+        report = build_report(saved_view(saved), model=model, **{
+            k: answer[k] for k in ("values", "structure", "instrument")})
+        assert _sums(live)[1] is not None
+        assert len(report.magnetic) == len(live.magnetic) == 2
+        assert _sums(report) == (None, None)
 
 
 def test_a_report_can_still_be_asked_without_the_covariance(pair):
