@@ -623,3 +623,24 @@ def test_a_landed_atom_leaves_the_rows_inside_its_body_countable():
     on.restraints = [AntiBumpRestraint(atom_i="O6", atom_j="N1", min_distance=3.0,
                                        sigma=0.05, op_index=k) for k in (0, 3)]
     assert body_own_rows(on, sites=SimpleNamespace(ops=ops)) == {"chain": 2}
+
+
+@pytest.mark.parametrize("off", [0.0, 7.4e-8, 2e-6])
+def test_the_twin_of_a_held_contact_is_not_named_when_the_two_meet(off):
+    """A solver stops a little off the axis, so the two images that met there differ
+    by more than the search's 1e-6 Å.  One was listed, the other came inside in the
+    fit, and the report said that the contact the row holds has no row."""
+    from types import SimpleNamespace
+
+    from rietx.crystallography.structure_factor import phase_orbit_split
+    from rietx.model.restraints import anti_bump_contact_keys, stale_anti_bump_pairs
+
+    start, answer = _by_the_axis(0.012, 0.285), _by_the_axis(off, 0.30)
+    rule = {("Mn", "O"): 3.407}
+    rows = anti_bump_restraints(start, rule, margin=0.0)
+    assert len(rows) < len(anti_bump_restraints(start, rule, margin=0.1))   # a twin is outside
+    start.restraints = answer.restraints = rows
+    began = SimpleNamespace(ops=phase_orbit_split(start))
+    assert stale_anti_bump_pairs(
+        answer, since=anti_bump_contact_keys(start, sites=began), sites=began) == []
+    assert answer.atoms[1].x.value == off                       # measured on a copy

@@ -1459,7 +1459,9 @@ def body_own_rows(phase, *, sites=None) -> dict[str, int]:
     A row is inside the body's own molecule when both atoms are the body's and
     the image is the stored atom or one of its images under the origin's site
     group (:func:`body_molecules`, the builder's skip, #1987).  Under
-    ``exclude_same_body=True`` (the default) the count is 0.  Whatever the
+    ``exclude_same_body=True`` (the default) the count is 0, unless a member
+    came onto a special position after the rows were built: a row to its own
+    image then ends on the member itself.  Whatever the
     count, :func:`stale_anti_bump_pairs` skips the body's own pairs, so a pair
     a torsion folds and no row holds is never reported: that is why a body is
     listed with any count.  A body without torsions keeps its template
@@ -1527,6 +1529,32 @@ def _inside_contacts(phase, listed, sites):
     return out
 
 
+def landed_atoms(phase, sites) -> list[int]:
+    """The places of the atoms ``sites`` gives more images than their coordinates do."""
+    from ..crystallography.structure_factor import phase_orbit_split
+
+    return [j for j, (kept, now) in enumerate(zip(sites.ops, phase_orbit_split(phase),
+                                                  strict=True))
+            if len(kept[0]) > len(now[0])]
+
+
+def _on_landed_positions(phase, sites):
+    """``phase`` with each of its :func:`landed_atoms` exactly on its special position."""
+    from ..crystallography.symmetry import resolve_group, site_orbit
+
+    landed = landed_atoms(phase, sites)
+    if not landed:
+        return phase
+    phase = phase.model_copy(deep=True)
+    sg = resolve_group(phase.space_group, phase.symmetry_operations)
+    for j in landed:
+        x = _atom_xyz(phase, j)
+        at = np.asarray(site_orbit(sg, x).position)
+        for name, v in zip(_XYZ, x + (at - x + 0.5) % 1.0 - 0.5, strict=True):
+            getattr(phase.atoms[j], name).value = float(v)
+    return phase
+
+
 def anti_bump_contact_keys(phase, *, sites=None) -> frozenset:
     """The contacts inside their r₀ right now, as keys for ``since=`` (WP-1809).
 
@@ -1577,14 +1605,18 @@ def stale_anti_bump_pairs(phase, *, since=None, sites=None
     ``sites`` is what the rows' ``op_index`` counts in, an object whose ``ops``
     has each atom's operations.  A fit that began with an atom off a special
     position and left it there passes its own, since a fresh count (``None``)
-    is a shorter list.
+    is a shorter list.  Such an atom is measured on the position itself, where
+    the images that met there are one contact: a solver stops a little off it.
     """
     from ..crystallography.structure_factor import compile_phase_sites
 
     listed = [r for r in phase.restraints if isinstance(r, AntiBumpRestraint)]
     if not listed:
         return []
-    sites = compile_phase_sites(phase) if sites is None else sites
+    if sites is None:
+        sites = compile_phase_sites(phase)
+    else:
+        phase = _on_landed_positions(phase, sites)
     g = _metric_g(phase.cell.lengths_angles())
     index = _atom_places(phase)
     known: dict[tuple[str, str], list[float]] = {}

@@ -19656,7 +19656,7 @@ def _restraint_pairs_stale_diagnostics(structure: Structure, since: list,
     start being its own ``since``.  ``sites`` is, per phase, what the rows'
     images are counted in; ``None`` counts them afresh.
     """
-    from .model.restraints import anti_bump_contact_keys, stale_anti_bump_pairs
+    from .model.restraints import anti_bump_contact_keys, landed_atoms, stale_anti_bump_pairs
 
     out: list[Diagnostic] = []
     for phase, start, at in zip(structure.phases, since,
@@ -19670,6 +19670,8 @@ def _restraint_pairs_stale_diagnostics(structure: Structure, since: list,
         shown = "; ".join(f"{i}–{j} {d:.3f} Å (r₀ {r0:.3g})"
                           for i, j, d, r0 in stale[:RESTRAINT_PAIRS_STALE_LISTED])
         more = len(stale) - RESTRAINT_PAIRS_STALE_LISTED
+        # rows rebuilt now number the shorter list, and a refit reads the longer
+        kept = [] if at is None else [phase.atoms[j].label for j in landed_atoms(phase, at)]
         out.append(Diagnostic(
             level="warning", code="RESTRAINT_PAIRS_STALE",
             where=sorted({f"{phase.name} {k}" for i, j, _, _ in stale
@@ -19679,7 +19681,12 @@ def _restraint_pairs_stale_diagnostics(structure: Structure, since: list,
                      f"their anti-bump minimum during the run and have no row "
                      f"in the pair list: "
                      f"{shown}" + (f"; and {more} more" if more > 0 else "")),
-            suggestion="rebuild the list with anti_bump_restraints from these "
+            suggestion=("" if not kept else
+                        f"first settle {', '.join(kept)} as SITE_MULTIPLICITY_KEPT "
+                        "says, since until then a refit reads new rows in the images "
+                        "from before the atom came onto its position, and they can "
+                        "hold other contacts; then ")
+                       + "rebuild the list with anti_bump_restraints from these "
                        "coordinates (or with a wider margin) and refit; or, if "
                        "the contact is real, lower that species pair's minimum "
                        "distance"))
