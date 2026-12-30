@@ -1,0 +1,21 @@
+# cargo-about's settings for LICENSE-3RD-PARTY.md (its header has the
+# command).  Where a crate offers a choice of licences, the first of these
+# that it offers is the one taken.
+accepted = ["MIT", "BSD-2-Clause", "Apache-2.0", "Unicode-3.0"]
+ignore-build-dependencies = true
+ignore-dev-dependencies = true
+# rietx-kernels itself: its own licences are LICENSE and src/sleef.LICENSE
+private = { ignore = true }
+
+# pyo3 ships one MIT text twice (its root and pyo3-runtime/); the root's is
+# the crate's, and naming it lists pyo3 once
+[pyo3.clarify]
+license = "MIT OR Apache-2.0"
+files = [{ path = "LICENSE-MIT", license = "MIT", checksum = "afcbe3b2e6b37172b5a9ca869ee4c0b8cdc09316e5d4384864154482c33e5af6" }]
+
+# libm's one licence file holds the MIT and Apache texts and ends with the
+# copyright list (musl, Sun and others) that the MIT notice needs.  Unnamed,
+# it is matched by neither and cargo-about writes its stock MIT template.
+[libm.clarify]
+license = "MIT"
+files = [{ path = "LICENSE.txt", license = "MIT", checksum = "3823dda7cf046602f4b4e77ec8e227863dc4736037cc85bb33d9f19febe16bb7" }]
