@@ -11,6 +11,12 @@ Synthetic, typed here: Mn³⁺ moments on a cubic P 1 cell, with Poisson noise.
 No number is a claim about a specimen.  Two moments along different axes at
 (0, 0, 0) and (0, 0, ½) are an exactly degenerate pair, so √(m₁² + m₂²) is
 determined and neither modulus is.
+
+The tolerances between two fits' esds: macOS arm64 and Linux x86-64 give every
+compared ratio alike to 1e-14 (measured 2026-12-30).  The ratios themselves are
+0.01 % off one for the added zero shift, 2e-6 for the one-pattern and X-ray
+cases, and 1.0 % and 1.4 % for the two combined ones, where 1/σ² adding is an
+approximation: each single fit carries its own χ² and inflation.
 """
 from __future__ import annotations
 
