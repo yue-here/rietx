@@ -1197,8 +1197,9 @@ _PARTITION_BLOCK = 512
 #: takes the full factor.  *(Chosen: WP-1335, 2026-12-30 — of 0.05 to 0.75, on made
 #: matrices of 60 to 3 000 rows on 1, 4 and 24 BLAS threads.  Up to 0.2 the band is
 #: 3 to 40 times faster at 3 000 rows, and slower by 4 ms at most: at 700 rows on 24
-#: threads, and by hundredths of a millisecond under 150.  At 0.25 on 24 threads it
-#: took 0.6 s where the full factor took 0.3 s.)*
+#: threads, and by hundredths of a millisecond at 150 and under.  Past it the threads
+#: decide: at 3 000 rows and 0.25 the band took 45 ms against 255 on one and 0.6 s
+#: against 0.3 on 24.)*
 _PARTITION_BAND = 0.2
 
 
