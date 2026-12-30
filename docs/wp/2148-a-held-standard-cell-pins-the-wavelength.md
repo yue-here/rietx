@@ -83,6 +83,19 @@ merge.
 
 ### Inherited
 
+- **2026-12-30, from the issue triage (#2722, a silent wrong number): refining λ of a Kα1/Kα2 source leaves Kα2 where it started.**
+  Reproduced at `4240f87aa2` (Windows, `[dev]`) with the issue's script. Simulated data, λ started 500 ppm low, the cell held: Kα1 ends
+  −47.8(10.7) ppm from the truth at a GoF of 2.97, and Kα2/Kα1 is 1.002031 where the source declared 1.002484. Nothing says so.
+  `ParameterTable._collect_cw_source` (`params/vector.py`) locks every line after the first. Its comment gives the
+  reason, that the ratio of two lines is atomic physics, and the lock breaks that ratio as soon as line 0 moves.
+  **Settled by Claude under Rule 1's first kind and the 2026-10-23 ruling that physics comes first (checked blind, agreed, a
+  clear call): tie every later line's wavelength to line 0 at the ratio the source declares.** A scratch prototype, started 500 ppm low,
+  at the truth and 500 ppm high, gives +1.2(1.3) ppm, a GoF of 1.00 and the ratio 1.002484 each time. Only a caller who frees λ on a source of several
+  lines is reached. No shipped preset does. *Alternatives weighed:* keep the lock and say so in a field; refuse a free λ on such a source;
+  derive the later wavelengths and drop their parameters; nothing. The maintainer has the brief and can overturn this.
+  *For the build, after PR #1575, which edits the same code.* `set_values` on line 0 has to carry the other lines. The ratio is the declared one, and is
+  never re-read after a drift. Test the joint fit. The manual describes today's lock (`docs/docs/reference/instrument.md`, "Only line 0's
+  wavelength can refine") and says an X-ray λ/2 line does not follow; both change.
 - **2026-12-27, from the shift's round 5 review of PR #1575 (comment of 2026-12-27): two routes past the pin rule that the PR
   leaves open.** Work for after #1575 merges.
   1. *One stage that frees CeO₂'s cell and λ and also fixes that cell* (`turn_on` and `turn_off` name the same
