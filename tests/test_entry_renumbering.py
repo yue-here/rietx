@@ -558,26 +558,28 @@ def test_a_row_switched_off_and_on_comes_back_left_to_the_plan(change, row):
         assert ref._working_table().free_paths == ["phases.0.scale"]
 
 
-@pytest.mark.parametrize("first, then, row", [
-    ({"preferred_orientation": PreferredOrientation(axis=(0, 0, 1))},
-     {"preferred_orientation": PreferredOrientation(axis=(1, 1, 0))},
-     "phases.0.preferred_orientation.r"),
-    ({"texture": SphericalHarmonicTexture(order=4)},
-     {"texture": SphericalHarmonicTexture(order=6)}, "phases.0.texture.")])
-def test_a_texture_declared_anew_is_left_to_the_plan(first, then, row):
-    """r about another axis is another parameter under the same name."""
+@pytest.mark.parametrize("make, same, other, kept", [
+    (lambda axis: {"preferred_orientation": PreferredOrientation(axis=axis)},
+     (0, 0, 1), (1, 1, 0), []),
+    (lambda order: {"texture": SphericalHarmonicTexture(order=order)},
+     6, 8, ["phases.0.texture.c4_1", "phases.0.texture.c6_1"]),
+    (lambda order: {"texture": SphericalHarmonicTexture(order=order)},
+     6, 4, ["phases.0.texture.c4_1"])], ids=["axis", "higher order", "lower order"])
+def test_a_texture_keeps_the_free_rows_that_name_what_they_did(make, same, other, kept):
+    """r about another axis is another parameter under the same name.  c4_1 is degree
+    4 at any order."""
     ref = _refinement()
 
-    def put(fields):
-        return lambda ins, s: [setattr(s.phases[0], k, v.model_copy(deep=True))
-                               for k, v in fields.items()]
-    _changed(ref, put(first))
-    names = [r.path for r in ref.parameters() if r.path.startswith(row)]
-    assert ref._free_again(names)
-    _changed(ref, put({k: v.model_copy(deep=True) for k, v in first.items()}))
-    assert ref._free_paths                      # the same declaration keeps its row
-    _changed(ref, put(then))
-    assert not ref._free_paths
+    def put(value):
+        return lambda ins, s: [setattr(s.phases[0], k, v) for k, v in make(value).items()]
+    _changed(ref, put(same))
+    rows = ref._free_again([r.path for r in ref.parameters()
+                            if ".texture." in r.path or r.path.endswith("orientation.r")])
+    assert rows
+    _changed(ref, put(same))
+    assert ref._free_paths == rows
+    _changed(ref, put(other))
+    assert ref._free_paths == kept
 
 
 def test_a_restraint_on_a_background_term_cut_off_is_dropped():

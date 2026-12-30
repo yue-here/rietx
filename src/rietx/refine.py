@@ -4181,9 +4181,9 @@ def _landed_diagnostics(landed) -> list[Diagnostic]:
 
 
 def _declared_anew(old: Structure, new: Structure, moves: NumberingMoves) -> tuple[str, ...]:
-    """The path prefixes of the texture blocks an edit declares anew under rows of
-    the same names: a March-Dollase r about another axis, or the harmonic
-    coefficients of another order."""
+    """The path prefixes of the March-Dollase blocks an edit gives another axis: r
+    about it is another quantity under the same name.  A harmonic coefficient is
+    named by its degree and term, so another order leaves it the one it was."""
     out = []
     for i, was in enumerate(old.phases):
         at = moves.renumber(f"phases.{i}")
@@ -4191,10 +4191,9 @@ def _declared_anew(old: Structure, new: Structure, moves: NumberingMoves) -> tup
         if n is None or n >= len(new.phases):
             continue
         now = new.phases[n]
-        for field, key in (("preferred_orientation", "axis"), ("texture", "order")):
-            a, b = getattr(was, field), getattr(now, field)
-            if a is not None and b is not None and getattr(a, key) != getattr(b, key):
-                out.append(f"{at}.{field}.")
+        a, b = was.preferred_orientation, now.preferred_orientation
+        if a is not None and b is not None and a.axis != b.axis:
+            out.append(f"{at}.preferred_orientation.")
     return tuple(out)
 
 

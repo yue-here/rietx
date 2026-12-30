@@ -408,8 +408,8 @@ def edits_of_the_whole_structure(pair):
 
 @act(STRUCTURE)
 def corrections_off_and_on_after_a_run_freed_them(pair):
-    """Each comes back left to the plan in both, and so does one declared anew:
-    a texture about another axis, or of another order."""
+    """Each comes back left to the plan in both, and so does a texture about another
+    axis.  A harmonic coefficient that two orders share keeps its tick in both."""
     w = pair.window
     calls = {"extinction": (w.structure_feature, {"phase": 0, "feature": "primary_extinction"}),
              "preferred_orientation": (w.structure_feature, {
@@ -443,7 +443,7 @@ def corrections_off_and_on_after_a_run_freed_them(pair):
             assert p.refinement._free_again(
                 [r.path for r in p.refinement.parameters() if f"phases.0.{stem}." in r.path])
         pair.model(structure=w.structure_feature({"phase": 0, **then})["structure"])
-        assert not ticked()
+        assert ticked() == (["texture"] if stem == "texture" else [])
         pair.same()
 
 
