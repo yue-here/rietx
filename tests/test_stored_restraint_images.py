@@ -245,24 +245,33 @@ PLAN = rx.RefinementPlan(stages=[rx.Stage("all", ["phases.*.scale", "phases.*.at
 
 @pytest.mark.parametrize("shift", [None, [5, 0, 0]], ids=["two readings", "past four cells"])
 def test_a_step_that_moved_with_a_held_anti_bump_row_is_drawn_again(tmp_path, shift):
-    """The closing contact search places every anti-bump row.  Without the held one it would report that contact as
-    unlisted, so it is not run for that phase."""
+    """The closing search names the O1-O3 contact that came inside its minimum, and no Mn-O1 contact: one of those is
+    the held row's, and the file does not say which."""
     lines = [json.loads(x) for x in (FIXTURE / "history.jsonl").read_text(encoding="utf-8").splitlines()]
-    phase, = [x["node"]["state"]["structure"]["phases"][0] for x in lines
-              if x["record"] == "node" and x["node"]["id"] == "n0005"]
-    phase["atoms"][2]["y"]["value"] += 0.01
-    if shift:
-        phase["restraints"][8]["translation"] = shift
+    before, after = (x["node"]["state"]["structure"]["phases"][0] for x in lines
+                     if x["record"] == "node" and x["node"]["id"] in ("n0004", "n0005"))
+    # O1 and O3 on one axis, 4.716 A apart one way and 1.284 A the other, which is the row's
+    y1, y3 = (before["atoms"][k]["y"]["value"] for k in (2, 4))
+    after["atoms"][2]["y"]["value"] += 0.01
+    assert 6 * (y3 - y1 - 0.01) < 4.68 < 6 * (y3 - y1)
+    row = {**before["restraints"][8], "atom_j": 4, "atom_i": 2, "min_distance": 4.68, "op_index": 0,
+           "translation": [0, -1, 0]}
+    # an Mn-O1 contact goes from 4.467 to 4.429 A
+    held = {**before["restraints"][8], "min_distance": 4.45, "translation": shift or [0, 0, 0]}
+    for phase in (before, after):
+        phase["restraints"][8:] = [held, row]
     _, data = _pattern(o3=True)
     # the simulated counts differ in their last bits from one platform to the next
     lines[0]["header"]["data_fingerprint"] = fingerprint(data.x(), data.intensity)
     log = tmp_path / "history.jsonl"
     log.write_text("".join(json.dumps(x) + "\n" for x in lines), encoding="utf-8")
     tree, _ = _load(log)
-    assert _codes(tree.nodes["n0005"].state.structure)[8][0] in ("3_555|5_555", "3_5,0,0|5_5,0,0")
+    codes = _codes(tree.nodes["n0005"].state.structure)
+    assert codes[8:] == [["3_5,0,0|5_5,0,0" if shift else "3_555|5_555"], ["1_545"]]
     ref = rx.Refinement.from_node(tree, "n0005")
     ref._recompute_answer(data)
-    assert not [d for d in ref.result_.diagnostics if d.code == "RESTRAINT_PAIRS_STALE"]
+    stale, = [d for d in ref.result_.diagnostics if d.code == "RESTRAINT_PAIRS_STALE"]
+    assert "O1–O3 4.656 Å" in stale.message and "Mn" not in stale.message
 
 
 def test_a_number_written_at_the_present_schema_is_read_too(tmp_path):
