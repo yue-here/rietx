@@ -136,6 +136,8 @@ merge.
 - [ ] One predicate: is this histogram's d scale pinned (a held λ, or a held
       cell of a phase the data support)? Read by `check_wavelength_against_cell`,
       the glob skip and the joint check.
+- [ ] After #1575: every later line's wavelength is tied to line 0 at the declared ratio (#2722, § Inherited,
+      settled 2026-12-30), in a single and a joint fit, through `set_values` too; the manual's two sentences change.
 - [ ] The joint fit: replace the N − 1 count by the pin rule over shared
       cells, keeping every case `test_wavelength_freedom.py` refuses today.
 - [ ] A λ the fence declines in a stage is recorded on `StageResult` and
