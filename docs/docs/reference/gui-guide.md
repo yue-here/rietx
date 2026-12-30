@@ -448,8 +448,8 @@ transparency and the capillary offsets). Then come `Background`, `Peak shape`,
 `Axial divergence` and `Source and geometry`.
 
 The `Cell` group shows only the edges and angles the space group leaves free.
-The rest fold into one line, such as `a = b, α = β = 90°, γ = 120°` for a
-hexagonal cell. Press that line to see the held rows behind it.
+The rest fold into one line, such as `a = b, α = β = 90°, γ = 120°`. Press it
+to see them.
 
 A box stands beside each parameter it frees, and nowhere else. A group's
 heading has a box that frees or fixes each member showing a box; it shows a dash
@@ -458,8 +458,7 @@ for every position, occupancy and Biso. An atom's position has one
 box per direction its site allows, beside the coordinate that direction moves.
 An anisotropic atom's displacement matrix stands one step in, under its atom.
 The box beside Uᵢⱼ frees or fixes every element the site symmetry allows, and
-a press on Uᵢⱼ folds the matrix away. To refine one element alone, use the
-matrix's `⋯` or right-click menu.
+a press on Uᵢⱼ folds the matrix away.
 
 A row that cannot be freed has no box. It carries a mark naming why it is
 held: locked by symmetry, tied to another parameter, fixed by the
@@ -523,8 +522,8 @@ them in the same column. Press any of the picked values and type: the value
 goes to all of them.
 
 The filter box (`/`) narrows the tab. Type a word, or a glob such as
-`phases.*.cell.*`; a bare word matches anywhere in a name. The count beside it,
-such as `20 free of 81`, counts what is shown. `⋯` beside it holds `Free all`
+`phases.*.cell.*`; a bare word matches anywhere in a name. The count beside it
+counts what is shown. `⋯` beside it holds `Free all`
 and `Stop refining all`, each with its count. Each acts on everything the filter
 matches in one `set_vary` call, which is one history node, and so do `f` and
 `x`.
@@ -557,6 +556,7 @@ removed, or the geometry, is offered on a menu.
 | | the method, `Rietveld` or `Pawley` | [Switching a phase](gui-workflows.md#switching-a-phase-between-rietveld-and-pawley) |
 | a phase band's `⋯` | `Rename…` | renames the phase |
 | | `Add atom…` | a label, a species and x, y, z |
+| | `Anisotropic strain`, `Preferred orientation`, `Extinction` | [Corrections a phase can carry](gui-workflows.md#corrections-a-phase-can-carry) |
 | | `Replace from CIF…` | replaces the whole structure, every phase, with a CIF's |
 | an atom row's `⋯`, shown while the row is hovered or selected, or its right-click menu, which a Mac also opens with Control held | `Anisotropic ADPs` | switches the atom between Biso and anisotropic displacement parameters. The displacement matrix opens under the atom. A free element shows its value, and an element the site ties names what it equals |
 | | `Delete` | deletes the atom; so does `Delete` on a selected row |
