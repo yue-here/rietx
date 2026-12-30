@@ -1049,6 +1049,26 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
     "phases.*.cell.alpha": _CELL_ANGLE,
     "phases.*.cell.beta": _CELL_ANGLE,
     "phases.*.cell.gamma": _CELL_ANGLE,
+    # the stored form's own family (``schemas.modulation.Q_GLOB``): spelled
+    # out, since the skill's vocabulary walk reads help keys as literals
+    "phases.*.modulation.vectors.*.q*": HelpEntry(
+        title="Modulation vector component",
+        description=(
+            "`qx`, `qy` or `qz` of the modulation vector q: the value itself, in units "
+            "of a*, b* or c* of the phase's conventional cell. It places every satellite "
+            "H + m·q as the cell places the main reflections, so a cell stage refines "
+            "it. The line Phase.modulation declares says which components are free, "
+            "which follow another (`qy` = `qx` on (α,α,0)) and which are exact (`qx` = "
+            "1/2 on (1/2,0,γ)); only a free one can be set or refined. Two limits on its "
+            "esd: it holds for the minimum the fit found, and another start can end "
+            "in another minimum at an equal Rwp, so refit from starts either side; "
+            "and the satellites take the phase's own peak width, so where they are "
+            "broader than the main reflections the esd leaves that misfit out."
+        ),
+        unit=None, default=None,
+        typical="between 0 and 1",
+        anchor="theory/peak-positions.html#a-refined-modulation-vector",
+    ),
     # the parent cell's edges are cell lengths and angles too: ``phases.*.cell.a``
     # claims them on purpose, since fnmatch's ``*`` spans the dots
     # (``phases.0.parent_cell.cell.a``), and ``tests/test_help.py`` pins that
@@ -3208,7 +3228,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "An X-ray polarisation is named where a rietx preset sets another one. "
             "A CIF that counts hydrogens without their positions is named here too. So is "
             "a CIF of a modulated structure. rietx builds its average, which has no "
-            "satellite peaks, and cannot refine the modulation."
+            "satellite peaks, and cannot refine the modulation's waves. A Pawley fit can "
+            "refine its wave vector, declared as Phase.modulation."
         ),
     ),
     "IMPORT_FIELD_NOT_CARRIED": HelpEntry(
@@ -4659,6 +4680,31 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "quote the fractions uncorrected, with that caveat."
         ),
     ),
+    "MODULATION_MORE_THAN_ONE_VECTOR": HelpEntry(
+        title="More than one modulation vector",
+        description=(
+            "Phase.modulation holds one vector. A structure with two has mixed "
+            "satellites at q1 ± q2 that nothing in rietx computes yet. Two vectors that "
+            "a symmetry operation relates, such as (α,0,0) and (0,α,0) in a tetragonal "
+            "group, can come from domains that each carry one, or from one crystal. "
+            "If the pattern shows no satellite at q1 ± q2 of two such "
+            "vectors, declare one, and the reflection list generates the satellites of "
+            "every arm. Otherwise rietx cannot fit all of the phase's satellites yet."
+        ),
+    ),
+    "MODULATION_WITH_PROPAGATION_VECTOR": HelpEntry(
+        title="Modulation beside a propagation vector",
+        description=(
+            "Phase.propagation_vector is a commensurate k that no fit moves, and "
+            "Phase.modulation declares a "
+            "vector whose free components refine. One order label serves both, so on one phase "
+            "the satellites of k would be drawn at the positions of q. Declare one. "
+            "A phase that really has both cannot be "
+            "fitted whole yet on this cell. "
+            "In the supercell of k the satellites of k are main reflections, so "
+            "declare that cell with the modulation alone, its q in that cell's axes."
+        ),
+    ),
     "MOMENT_ANGLE_STATIONARY": HelpEntry(
         title="Moment angle sits where the pattern is even in it",
         description=(
@@ -5252,6 +5298,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "The reader fell back to the Poisson σ = √max(y, 1), as it does for a file "
             "with no weights, and did not repair the column: it drops the whole column, "
             "not only the bad entries, even where most weights are positive. "
+            "A pdCIF column with a positive entry and no negative one still excludes the "
+            "points of its zeros, which `PATTERN_ZERO_WEIGHT_EXCLUDED` counts. "
             "A pdCIF message counts the negative and the missing entries separately and the "
             "code's value is their sum; a `.gpx` message counts the negative ones only "
             "and the value is that count. The value is 0 when the column holds no "
@@ -5283,14 +5331,15 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         title="Points of no weight became excluded regions",
         description=(
             "The pdCIF dictionary defines a `_pd_proc_ls_weight` of zero as a data point "
-            "not used for refinement. A run of `.` weights at an end of the scan, on points "
-            "whose calculated intensity is `.` too, is a range the file's authors left out "
+            "not used for refinement, so it excludes its point whichever item gives σ, unless "
+            "the column holds a negative entry or no positive one. "
+            "A run of `.` weights at an end of the scan, on points whose calculated intensity is `.` too, is a range the file's authors left out "
             "of their fit, as GSAS writes it. The message gives its share of the scan and how to fit "
             "those points. A GSAS-II `.gpx` histogram's zero weight "
             "takes a point out of every sum. FullProf and GSAS-II give a count of zero or "
             "below in a FullProf `Ins = 0` file no weight. The reader turned each run of such points "
             "into an excluded region, so the fit leaves out exactly those points, and "
-            "every other point keeps its weight. The code's value is the number of points "
+            "every other point keeps its σ. The code's value is the number of points "
             "excluded. Their σ is the file's own or the Poisson value, and the fit never reads it; "
             "remove a region from `excluded_regions` only if you mean to fit those points."
         ),
@@ -5939,7 +5988,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "is not restrained. A contact already inside its minimum when the run "
             "started, such as a bond you left out of the list, is not reported. Either rebuild the list with "
             "`anti_bump_restraints` from these coordinates, or with a wider margin, and refit; or, if "
-            "the contact is real (a hydrogen bond, say), lower that species pair's minimum distance."
+            "the contact is real (a hydrogen bond, say), lower that species pair's minimum distance. "
+            "If the same result has `SITE_MULTIPLICITY_KEPT`, settle the site it names before you "
+            "rebuild, or the new rows can hold other contacts."
         ),
     ),
     "RIGID_BODY_UNSUPPORTED": HelpEntry(
@@ -6158,8 +6209,11 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "fitted count. So do later calls on the same `Refinement` or "
             "`JointRefinement`, and the next pattern of a series, until the site's "
             "coordinates, occupancy or space group change. A return to the step in "
-            "the history and a replay of it use the fitted count too. A new "
-            "`Refinement` and a written CIF use the fresh one. "
+            "the history and a replay of it use the fitted count too. "
+            "`write_cif` states the site as one atom on the position, at the occupancy "
+            "that keeps the fitted content, and says so in the file. A new "
+            "`Refinement` uses the fresh count, and so does a structure written on its "
+            "own, as by `Structure.to_cif` or `write_topas_inp`. "
             "An anisotropic tensor stays as fitted, also where the position forbids "
             "one of its components to one atom (U12 on a mirror normal to b): that "
             "component is held from then on, and a new `Refinement` refuses it. "

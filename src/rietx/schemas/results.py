@@ -2249,7 +2249,7 @@ class PhaseMicrostructure(Base):
     scherrer_k: float
     terms: list[MicrostructureTerm] = Field(default_factory=list)
     #: Gaussian-implied size ÷ Lorentzian-implied size, when both are readable
-    #: (neither at zero nor read as a one-sided bound).
+    #: (neither at zero, nor read as a one-sided bound, nor refined with no esd).
     #: 1 means the two independent columns describe one specimen; far from 1
     #: means they do not, and neither is quotable alone
     size_agreement: float | None = None
@@ -3843,7 +3843,9 @@ _LEGACY_COUNT_FIELD = "n_background_peaks"
 #: reader of any one pattern must see.  ``for_pattern`` copies each once.
 FINDINGS_IN_EVERY_VIEW = frozenset({
     "SCALE_B_INSEPARABLE", "PARAMETRIC_OUT_OF_RANGE",
-    "PARAMETRIC_FORM_REJECTED", "STAGE_PATH_UNKNOWN", "VARIABLE_NOT_FREED"})
+    "PARAMETRIC_FORM_REJECTED", "STAGE_PATH_UNKNOWN", "VARIABLE_NOT_FREED",
+    # the patterns share one set of sites, and a pattern's CIF reads the count here
+    "SITE_MULTIPLICITY_KEPT"})
 
 
 def _past_limit_rows(result: RefinementResult) -> list[RefinedParameter]:

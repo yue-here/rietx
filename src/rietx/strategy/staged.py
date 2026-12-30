@@ -24,6 +24,7 @@ from typing import Literal
 from .._atom_paths import SEGMENT
 from .._nearmiss import check_choice, did_you_mean
 from ..schemas.common import Mode
+from ..schemas.modulation import Q_GLOB
 from ..schemas.pattern import is_tof_model
 
 # INTERMEDIATE_FTOL, INTERMEDIATE_LORENTZ_WINDOW_TOL, LEBAIL_PASSES, CORRELATION_GUARD,
@@ -62,6 +63,12 @@ _U_ORDER = {"11": 0, "22": 1, "33": 2, "12": 3, "13": 4, "23": 5}
 #: ``adp.k`` entries, and an anisotropic one has its ``biso`` locked, so
 #: neither can free a parameter that does not reach the model.
 _DISPLACEMENT_GLOBS = ["phases.*.atoms.*.biso", "phases.*.atoms.*.adp.*"]
+#: What a preset's cell stage frees: the cell, and the free components of a
+#: modulated phase's q (WP-2420), which place the satellites as the cell places
+#: the main reflections.  ``vary=False`` holds either.  The second glob matches
+#: nothing on any other phase.  *(Yue, 2026-12-27, on PR #2528: the presets free
+#: q with the cell.)*
+_CELL_GLOBS = ("phases.*.cell.*", Q_GLOB)
 
 
 #: pydantic's *instance* surface — what a caller reaches for on any other object
@@ -842,7 +849,7 @@ class RefinementPlan:
         return cls(stages=[
             Stage("scale_bkg", ["phases.*.scale", "instrument.background.*"]),
             Stage("zero", ["instrument.zero_shift"]),
-            Stage("cell", ["phases.*.cell.*"]),
+            Stage("cell", list(_CELL_GLOBS)),
             Stage("profile_w", ["instrument.profile.w"]),
             Stage("profile", ["instrument.profile.u", "instrument.profile.v",
                               "instrument.profile.x", "instrument.profile.y"]),
@@ -865,7 +872,7 @@ class RefinementPlan:
         return cls(stages=[
             Stage("scale_bkg", ["phases.*.scale", "instrument.background.*"]),
             Stage("zero", ["instrument.zero_shift"]),
-            Stage("cell", ["phases.*.cell.*"]),
+            Stage("cell", list(_CELL_GLOBS)),
             Stage("profile_w", ["instrument.profile.w"]),
             Stage("profile", ["instrument.profile.u", "instrument.profile.v",
                               "instrument.profile.x", "instrument.profile.y"]),
@@ -982,7 +989,7 @@ class RefinementPlan:
             Stage("scale_bkg", ["phases.*.scale", "instrument.background.*"]),
             Stage("zero_disp", ["instrument.zero_shift",
                                 "instrument.geometry.sample_displacement"]),
-            Stage("cell", ["phases.*.cell.*"]),
+            Stage("cell", list(_CELL_GLOBS)),
             Stage("profile_w", ["instrument.profile.w"]),
             Stage("profile", ["instrument.profile.u", "instrument.profile.v",
                               "instrument.profile.x", "instrument.profile.y"]),
@@ -1081,7 +1088,7 @@ class RefinementPlan:
         return cls(stages=[
             Stage("scale_bkg", ["phases.*.scale", "instrument.background.*"]),
             Stage("disp", ["instrument.geometry.sample_displacement"]),
-            Stage("cell", ["phases.*.cell.*"]),
+            Stage("cell", list(_CELL_GLOBS)),
             # Stephens anisotropic strain (WP-0503) is freed *in* the
             # sample-broadening stage, not after it.  A microstrain block locks
             # lor_strain — its isotropic direction is that same column — so a
@@ -1143,7 +1150,7 @@ class RefinementPlan:
         return cls(stages=[
             Stage("scale_bkg", ["phases.*.scale", "instrument.background.*"]),
             Stage("disp", ["instrument.geometry.sample_displacement"]),
-            Stage("cell", ["phases.*.cell.*"]),
+            Stage("cell", list(_CELL_GLOBS)),
             Stage("sample_profile", list(_SAMPLE_PROFILE_GLOBS),
                   strain_seed=STRAIN_SEED_PPM),
         ])
@@ -1161,7 +1168,7 @@ class RefinementPlan:
         return cls(stages=[
             Stage("bkg", ["phases.*.scale", "instrument.background.*"]),
             Stage("zero", ["instrument.zero_shift"]),
-            Stage("cell", ["phases.*.cell.*"]),
+            Stage("cell", list(_CELL_GLOBS)),
             Stage("profile_w", ["instrument.profile.w"]),
             Stage("profile", ["instrument.profile.u", "instrument.profile.v",
                               "instrument.profile.x", "instrument.profile.y"]),
@@ -1217,7 +1224,7 @@ class RefinementPlan:
         return cls(stages=[
             Stage("bkg", ["instrument.background.*"]),
             Stage("zero", ["instrument.zero_shift"]),
-            Stage("cell", ["phases.*.cell.*"]),
+            Stage("cell", list(_CELL_GLOBS)),
             Stage("profile_w", ["instrument.profile.w"]),
             Stage("profile", ["instrument.profile.u", "instrument.profile.v",
                               "instrument.profile.x", "instrument.profile.y"]),
@@ -1725,6 +1732,8 @@ PARAMETER_FAMILY_ORDER: tuple[ParameterFamily, ...] = (
                      "phases.*.cell.alpha", "phases.*.cell.beta",
                      "phases.*.cell.gamma"),
                     3, _PRESETS),
+    ParameterFamily("modulation vector",
+                    ("phases.*.modulation.vectors.*.q*",), 3, _PRESETS),
     ParameterFamily("Caglioti W", ("instrument.profile.w",), 4, _PRESETS),
     ParameterFamily("peak width and shape",
                     ("instrument.profile.u", "instrument.profile.v",
@@ -2682,7 +2691,8 @@ def check_peak_width_positive(table, model) -> list[GuardFinding]:
         if cp.peq is None or not cp.peq.has(*WIDTH_TARGETS):
             continue
         cell = model._phase_cell(ip, values)
-        d, tt_lines = model._cell_block(cp, cell, model.line_lambdas(values))
+        d, tt_lines = model._cell_block(cp, cell, model.line_lambdas(values),
+                                        values=values)
         tt = np.asarray(tt_lines[0], dtype=np.float64)
         on = np.isfinite(tt) & (tt >= lo) & (tt <= hi)
         if not on.any():
@@ -3461,7 +3471,8 @@ def tied_bound_findings(table, pressed: set[str], esd: dict[str, float], *,
 
 
 def check_discarded_directions(jac, free: list[str],
-                               flat: list[GuardFinding]) -> list[GuardFinding]:
+                               flat: list[GuardFinding],
+                               basis=None) -> list[GuardFinding]:
     """``COVARIANCE_DIRECTION_DISCARDED``: the parameters a direction the solve
     discards reaches, one finding for the solve (WP-1535).
 
@@ -3469,13 +3480,14 @@ def check_discarded_directions(jac, free: list[str],
     that finding says the same thing about the same two paths.  A set of three
     or more is always reported, since only this code says that none of them has
     an esd.  The statistic and the derivation of *touched* are
-    :func:`~rietx.optimize.statistics.discarded_directions`'.
+    :func:`~rietx.optimize.statistics.discarded_directions`'.  ``basis`` is
+    the solve's ``LSQOutcome.flat_basis``.
     """
     from ..optimize.statistics import discarded_directions
 
     if jac.shape[1] != len(free):  # ``soft_modes``' guard: names must match columns
         return []
-    n, touched = discarded_directions(jac)
+    n, touched = discarded_directions(jac, flat=basis)
     if n == 0:
         return []
     paths = tuple(free[i] for i in touched)
@@ -3552,7 +3564,8 @@ def outcome_discarded_directions(outcome, free: list[str],
         from ..optimize.least_squares import covariance_jacobian
 
         return check_discarded_directions(covariance_jacobian(outcome, free),
-                                          free, flat)
+                                          free, flat,
+                                          getattr(outcome, "flat_basis", None))
     n, touched = disc
     paths = tuple(free[i] for i in touched if i < len(free))
     if n == 0 or not paths:

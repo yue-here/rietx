@@ -514,7 +514,9 @@ RIETAN-FP's `NAUTO=2` and MAUD's wizard also order the stages for the user
   A file rietx wrote states every attribute and is unaffected. The same pull request raises the floor to `pydantic>=2.8`,
   below which `import rietx` fails. Placed here because this WP owns what a `Parameter` holds when nobody stated it.
   WP-2088, which built the seam, is closed.
-- **2026-12-24, what is left of #2574** (from the issue triage in PR #2595, narrowed by PR #2597): a function
+- **2026-12-24, what is left of #2574** (from the issue triage in PR #2595, narrowed by PR #2597; run again 2026-12-30 at
+  `4240f87aa2`: `change_basis` and `standard_setting` keep all three settings, so the issue is proposed for closing and this
+  entry carries the rest): a function
   that rebuilds a phase does not carry the refine setting over. `change_basis` and
   `standard_setting` now do. Three places still do not:
   1. `magnetic_supercell` (`crystallography/carrier.py::_restated`, and the cell in

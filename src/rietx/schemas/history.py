@@ -481,7 +481,7 @@ class ReflectionState(Base):
     #: H.  A node written without satellites is what it was **apart from the
     #: new** ``"satellite_order": null``, as ``stderr`` beside it and every
     #: other optional field in these schemas serialize: none is excluded when
-    #: ``None`` (pydantic's ``exclude_if`` postdates the ``pydantic>=2.6``
+    #: ``None`` (pydantic's ``exclude_if`` postdates the ``pydantic>=2.10.1``
     #: floor), and SCHEMA 0.32's paragraph says so.
     satellite_order: list[int] | None = None
     intensity: list[float] = Field(default_factory=list)  # (N,)

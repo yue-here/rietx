@@ -398,6 +398,35 @@ reading defaults.
 
 ## Handover log
 
+### 2026-12-30 — a zero weight excludes its point whichever item gives σ (ghostshift runner, branch `trials-1230`)
+
+A trial on COD 4001182 to 4001205 fitted the range below 12° that its authors had left out. GSAS writes `0.0` below its range and
+inside an excluded region, and `.` above the range. One `.` drops the column to the Poisson σ, and the zeros went with it. An su on the
+intensities did the same. The entry of 2026-12-27 left this open until the zeros were counted.
+
+*Counted (404 deposits with the column).* 107 hold zeros beside nulls. On all 107 every zero stands on a point with no calculated
+intensity, and the zeros stand in runs. In 17 files a run lies inside the scan, 13 to 651 points long, where a can, a cryostat or an
+impurity diffracts. 62 of the 107 take σ from an su. Two more files hold one zero each beside an su and no null, again with no
+calculated intensity (4001328, 4001329).
+
+**Settled by Claude, checked blind.** A zero excludes its point whichever item gives σ, and σ is as before. The dictionary defines the zero
+apart from σ, and says to mark an excluded region with it (`cif_pd.dic`, `_pd_proc.ls_weight` and `_pd_proc.info_excluded_regions`).
+The other choice was to ask for an empty calculated intensity too, which the clean column never asked. A column with a negative
+entry, or with no positive one, marks nothing. This is option (d) of § Inherited, whose call Yue left to Claude on
+2026-12-27. It adds to the (f) settled that day. Practice runs the other way: GSAS-II and MAUD read no pdCIF weight, and Fox fits such
+a point. A refiner who models the can or the impurity would want the points, and the message says how to put them back.
+
+*Not built.* A column with zeros and a negative weight beside an su says nothing of either. No deposit on disk is like that.
+
+*The checker found one more.* rietx writes a stated σ as an su and an excluded point as weight 0, so its own refinement CIF came back
+with the excluded points in the fit. `test_an_excluded_region_beside_a_stated_sigma_reads_back` holds it.
+
+*Two of them fitted both ways*, one recipe, as a record and not as the ground: 4000617 (neutron, 140 points) Rwp 0.084 to 0.039,
+published 0.040; 4003259 (318 points) 0.059 to 0.052, published 0.041. Every cell stays within 2 esds.
+
+*Also.* `CIF_ANISO_COLLAPSED` said "read as U_eq" of a site whose file states an isotropic 0 (COD 4004110, 1 of 1 360 CIFs with
+tensors). It now says that the 0 was read. Whether U_eq should be read there is Yue's, since a reader would pick between two stated values.
+
 ### 2026-12-27 (last) — the possible-peak-list warning is taken out (ghostshift runner)
 
 Settled by Claude through the decision funnel, checked blind.
