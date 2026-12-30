@@ -245,6 +245,8 @@ disagree.
   - `TOP_CORRELATIONS_K`: **holds** for the edit. The row now says that `solve_magnetic` does not read the list.
   - `MOMENT_ANGLE_FLAT_ROTATION.suggestion`: **weak**, the new opening came before the advice to free both angles. Answer: the
     opening is gone there. The message still names the argument.
+  *The series page.* `reference/series.md` stood 6 characters under the manual's 50,000 cap on `main`, so the new section broke it
+  on CI. It is at 47,346 now. The two field tables gave way to short ones that link to the generated field page, which says the same.
   *Gotchas.* A joint fit's report gets no covariance (#2710, Mike's to send), so it gives no sum for such a pair, before
   or after. The joint result's ρ for the pair is now `None` too. When #2710 passes the covariance, the pair is found with
   no further change.
