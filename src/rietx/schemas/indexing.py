@@ -44,7 +44,7 @@ from .structure import Cell
 #: under that number, so a PR rebased onto a ``main`` already bumped keeps
 #: ``main``'s number.  Decided 2026-10-15, after six concurrent PRs had
 #: renumbered one another after every merge.
-INDEXING_THRESHOLDS_VERSION = "1.15"
+INDEXING_THRESHOLDS_VERSION = "1.16"
 
 #: Position esd, in ° 2θ, past which a fitted line locates nothing and is
 #: flagged ``position_unmeasured``.

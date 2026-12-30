@@ -4189,14 +4189,15 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         ),
     ),
     "INDEX_SHIFT_FROM_PAIRS": HelpEntry(
-        title="A 2θ shift was measured from line pairs",
+        title="The 2θ shift read from line pairs",
         description=(
             "The size of a systematic 2θ shift was measured from pairs of harmonic "
             "reflections in the peak list, with no reference positions. That size set "
             "the search window. The pair method fixes the amplitude but cannot name the "
             "cause, because a zero-point shift and a specimen displacement agree on the "
             "pairs about equally well. Reference positions, from an internal standard "
-            "or a known cell, can tell them apart."
+            "or a known cell, can tell them apart. The window is the size plus three of "
+            "its standard errors. A size smaller than those three is reported as no shift."
         ),
     ),
     "INDEX_SHIFT_MODEL_AMBIGUOUS": HelpEntry(

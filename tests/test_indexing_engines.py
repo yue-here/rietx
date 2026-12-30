@@ -1463,7 +1463,7 @@ def test_allowed_labels_is_the_corner_bound_applied_per_line():
 
 
 def test_the_base_pool_must_reach_a_line_with_a_cross_term():
-    """**The measured reason `BASE_POOL_MIN` is 8 and not 6.**
+    """**The measured reason the pool is four lines over the parameters and not two.**
 
     The monoclinic test cell's six lowest reflections are 010, 100, 020, 110, 001,
     011 — every one has h·l = 0, so the E column of the exact system is identically
@@ -1473,9 +1473,8 @@ def test_the_base_pool_must_reach_a_line_with_a_cross_term():
     """
     from itertools import combinations as _combinations
 
-    from rietx.indexing.trial_error import BASE_POOL_MIN
-
     basis = metric_basis("monoclinic")
+    n_pool = basis.shape[0] + 4                     # what ``_search_system`` takes
     peaks, cell = synthetic_peaks("monoclinic")
     _sg, true_cell, tt_max, _b, _v = CASES["monoclinic"]
     refl = generate_reflections("P 1 2/m 1", true_cell, LAM, tt_max)
@@ -1488,9 +1487,8 @@ def test_the_base_pool_must_reach_a_line_with_a_cross_term():
                    for base in _combinations(range(6), 4)), (
         "a six-line pool is singular for every base set")
     assert any(abs(np.linalg.det(rows[list(base)])) > 1e-12
-               for base in _combinations(range(8), 4)), (
-        "an eight-line pool determines the metric")
-    assert BASE_POOL_MIN >= 8
+               for base in _combinations(range(n_pool), 4)), (
+        "the pool determines the metric")
 
 
 @pytest.mark.xdist_group("indexing-engine-recovery")
@@ -1850,6 +1848,50 @@ def test_svd_cut_on_its_last_rung_does_not_claim_the_whole_ladder(monkeypatch):
     assert state["trials"] < trials, state
     assert not cut.search_complete["hexagonal"]
     assert [d.code for d in cut.diagnostics].count("INDEX_SEARCH_INCOMPLETE") == 1
+
+
+@pytest.mark.parametrize("token", [False, True], ids=["clock", "token"])
+def test_svd_second_try_cut_makes_the_system_incomplete(monkeypatch, token):
+    """When svd finds nothing it tries again without each trial's worst line,
+    and a stop in that second try read ``search_complete`` (#1059; Mike's
+    ruling of 2026-12-29).  Counted, never timed: the stop comes at the second
+    try's third read of the budget, from the unit's clock or the run's token.
+    """
+    from rietx.indexing import svd
+    from rietx.optimize.cancel import CancelToken
+
+    state = {"tries": 0, "reads": 0, "stop": None}
+    cancel = CancelToken()
+    real_search = svd._search_system
+
+    class CountedBudget(Budget):
+        def expired(self) -> bool:
+            if state["tries"] < 2:
+                return False
+            state["reads"] += 1
+            stop = state["stop"] is not None and state["reads"] >= state["stop"]
+            if stop and token:
+                cancel.cancel()
+            return stop
+
+    def search(*args, **kw):
+        state["tries"] += 1
+        return real_search(*args, **kw)
+
+    monkeypatch.setattr(svd, "Budget", CountedBudget)
+    monkeypatch.setattr(svd, "_search_system", search)
+    peaks, _cell = synthetic_peaks("orthorhombic")
+    spec = spec_for("orthorhombic", systems=("cubic",))
+    whole = svd.search_svd(peaks, spec=spec, cancel=cancel)
+    assert not whole.candidates and state["tries"] == 2, state
+    assert whole.search_complete["cubic"] and state["reads"] > 3, state
+
+    state.update(tries=0, reads=0, stop=3)
+    cut = svd.search_svd(peaks, spec=spec, cancel=cancel)
+    assert state["tries"] == 2 and not cut.search_complete["cubic"]
+    (diag,) = [d for d in cut.diagnostics if d.code == "INDEX_SEARCH_INCOMPLETE"]
+    assert ("outgrew a size cap" not in diag.message
+            and ("within" in diag.message) is not token), diag.message
 
 
 def test_the_fast_dedup_groups_exactly_as_the_plain_pass(monkeypatch):
@@ -2527,8 +2569,7 @@ def test_the_base_pool_is_a_prefix_of_the_selected_search_lines():
     ``engines_disagree``; with the pool drawn from the strongest-N selection both
     engines find it.
     """
-    from rietx.indexing.trial_error import BASE_POOL_MIN
-
+    n_pool = metric_basis("monoclinic").shape[0] + 4
     tt = np.linspace(5.0, 60.0, 40)
     inten = np.ones_like(tt)
     inten[20:] = 1000.0                       # every strong line is high-angle
@@ -2536,13 +2577,13 @@ def test_the_base_pool_is_a_prefix_of_the_selected_search_lines():
 
     spec = SearchSpec(n_search_lines=DEFAULT_SEARCH_LINES)
     sel = search_line_order(peaks, spec)
-    pool = sel[:BASE_POOL_MIN]                      # what ``_search_system`` takes
+    pool = sel[:n_pool]                             # what ``_search_system`` takes
 
     # the pool is the low-Q end **of the selection**…
-    assert np.array_equal(pool, np.sort(sel)[:BASE_POOL_MIN])
+    assert np.array_equal(pool, np.sort(sel)[:n_pool])
     # …and on this list that is a different set from the low-Q end of the pattern,
     # which is what it used to be — the assertion is worthless without this half
-    old_pool = np.argsort(peaks.q())[:BASE_POOL_MIN]
+    old_pool = np.argsort(peaks.q())[:n_pool]
     assert not np.array_equal(np.sort(pool), np.sort(old_pool))
     assert peaks.two_theta()[pool].min() > tt[19], (
         "the pool is still drawn from lines the selection declined")

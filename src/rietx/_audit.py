@@ -3057,7 +3057,12 @@ ROWS: tuple[Row, ...] = (
                  "cell. Ruled by Mike on #1059, 2026-12-27: the message takes the tier of the "
                  "number behind it.")),
     Row("INDEX_SHIFT_FROM_PAIRS", "code", tier=3, ambiguity=3, approved="2026-12-27",
-        evidence=("states the shift found at PAIR_MIN_Z, with each law's pair count"),
+        evidence=("states the shift found at PAIR_MIN_Z with its sign and standard error, the "
+                  "window it opened, and each law's pair count; a shift under three of its "
+                  "standard errors, the window's own three, is stated as none found. Until "
+                  "2026-12-29 it printed the window as the shift, 1.1 to 1.6 times it on 11 of "
+                  "22 measured lists, and called a zero shift measured on the other 11 "
+                  "(Mike, #1059)"),
         grounds=("It gives the window a shift needs, its size plus three standard errors, and "
                  "each law's pair count. It prints the best-agreeing law and does not call it "
                  "the cause, which the pairs cannot settle. Ruled by Mike on #1059, 2026-12-27: "
@@ -9663,19 +9668,6 @@ ROWS: tuple[Row, ...] = (
                  "in the systems with one or two cell lengths, and elsewhere nothing does. The "
                  "lists tried on real data are few, and the clock cut the monoclinic ones. Ruled "
                  "by Mike on #1059, 2026-12-27: 'The numbers all stay.'")),
-    Row("rietx.indexing.trial_error.BASE_POOL_MIN", "constant", value=8,
-        evidence=("half and twice move no known cell on the lists of SRM 660c, fluorite and "
-                  "zincite (the search sweep of 2026-12-26 (docs/wp/2007-batch/README.md)); half "
-                  "and twice move no known cell's rank on four monoclinic lists (one of the 18 "
-                  "settings Mike's session ran, #1059, 2026-12-26); the clock cut those searches "
-                  "short, so a cap that binds only in a longer search was not reached. Mike's "
-                  "yes of 2026-12-27 on #1059 covers it and asks for back any row whose grounds "
-                  "would claim more than its evidence. This one goes back: the pool is the "
-                  "larger of this and four lines over the cell's parameters, so it acts only up "
-                  "to orthorhombic, where nothing has moved with it on cubic and hexagonal lists "
-                  "and no orthorhombic one was tried. The monoclinic lists, and "
-                  "test_the_base_pool_must_reach_a_line_with_a_cross_term, get their eight lines "
-                  "from the other term")),
     Row("rietx.indexing.trial_error.DOMINANT_ZONE_MAX_DOF", "constant", tier=3,
         approved="2026-12-27", value=2,
         evidence=("not reached by the lists of the search sweep of 2026-12-26 "
@@ -18409,7 +18401,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.indexing.priors.CLASSIFY_RTOL",
     "rietx.indexing.priors.MAX_PRIOR_INDEX",
     "rietx.indexing.priors.PRIOR_DRIFT_MAX",
-    "rietx.indexing.trial_error.BASE_POOL_MIN",
     "rietx.indexing.trial_error.DOMINANT_ZONE_PROBE_SECONDS",
     "rietx.indexing.trial_error.MAX_ASSIGN_PER_BASE",
     "rietx.indexing.workflow.ABSENT_SIGMA",

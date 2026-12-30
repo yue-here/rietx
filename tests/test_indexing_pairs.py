@@ -410,6 +410,18 @@ def test_the_screen_declines_to_name_a_cause_it_cannot_separate():
     assert f"{screen.best} {counts[screen.best]} (1.00 of the most)" in message
     assert "refuted" not in message
 
+    # the shift itself with its sign and error, the window beside it (#1059,
+    # Mike, 2026-12-29); it printed the window as the shift until then
+    fit = next(f for f in screen.templates if f.name == screen.best)
+    assert message.startswith(f"A 2θ shift of {fit.coefficient:+.4f} ± {fit.stderr:.4f}° ")
+    assert f"the search window was opened to {screen.allowance_deg:.4f}°." in message
+    assert screen.allowance_deg == pytest.approx(abs(fit.coefficient) + 3 * fit.stderr)
+    none = screen.model_copy(update={"templates": [
+        f.model_copy(update={"coefficient": 2.9 * f.stderr}) for f in screen.templates]})
+    said = shift_from_pairs_diagnostic(none)
+    assert said.message.startswith("No shift was found (+")
+    assert "The cause" not in said.message and said.suggestion is None
+
     # a record written when the screen still named refuted templates loads
     old = screen.pairs.model_dump(mode="json") | {"refuted_templates": ["sin_2theta"]}
     old.pop("n_clustered_by_template")

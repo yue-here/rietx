@@ -319,3 +319,13 @@ width where the upper angle is not known.
 A time budget of 0 is refused where it meant no limit.
 ``IndexingResult.engine_stats`` gains counts for trials a size cap dropped, and
 ``Provenance.notes`` gains ``max_ambiguity_index``.
+
+1.16 (#1059, Mike's answers of 2026-12-29).  A system whose second svd try was stopped is
+incomplete, where ``search_complete`` said it was searched to the end.  svd tries a second
+time only where the first found nothing.
+The trial-and-error engine draws its base lines from the first (free cell parameters + 4)
+of the search lines, where it drew from at least eight (``BASE_POOL_MIN`` is withdrawn).
+Monoclinic and triclinic searches are unchanged.  Systems of higher symmetry have fewer
+starts to try, so a search that runs out of time can find other cells than before.
+``INDEX_SHIFT_FROM_PAIRS`` prints the shift with its sign and standard error, and the
+search window beside it, where it printed the window as the shift.
