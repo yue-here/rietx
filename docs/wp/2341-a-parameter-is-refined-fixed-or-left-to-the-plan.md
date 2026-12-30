@@ -1,6 +1,6 @@
 # WP-2341 — A parameter is refined, fixed or left to the plan, and the model says which
 
-Milestone: unscheduled · Status: 🔄 2026-12-23 — part A (the setting) and part F (the flags decide what refines, in single, series and joint fits and the GUI) land with PR #2464; D8 ruled; parts B and C open
+Milestone: unscheduled · Status: 🔄 2026-12-23 — part A (the setting) and part F (the flags decide what refines, in single, series and joint fits and the GUI) merged as PR #2464; D8 ruled; parts B and C open
 Depends on: —
 Priority: P2 2026-12-08 — the scoping WP for a silent wrong number on a shipped path (NAC's cell moves 9 esd, `hold` is the workaround); D1, D2, D3, D4(a), D6 call 2 and D7 ruled 2026-12-07 (D6's other five settled by Claude), so parts A and B can start; D4(b) and D5 wait on Yue and gate part C only
 
@@ -515,7 +515,7 @@ RIETAN-FP's `NAUTO=2` and MAUD's wizard also order the stages for the user
   below which `import rietx` fails. Placed here because this WP owns what a `Parameter` holds when nobody stated it.
   WP-2088, which built the seam, is closed.
 - **2026-12-24, what is left of #2574** (from the issue triage in PR #2595, narrowed by PR #2597; run again 2026-12-30 at
-  `4240f87aa2`: `change_basis` and `standard_setting` keep all three settings, so the issue is proposed for closing and this
+  `4240f87aa2`: `change_basis` and `standard_setting` keep all three settings, so the issue was closed that day and this
   entry carries the rest): a function
   that rebuilds a phase does not carry the refine setting over. `change_basis` and
   `standard_setting` now do. Three places still do not:
@@ -1018,6 +1018,10 @@ part C. The size is not yet known: task A3 measures it, and part A may need two 
       (ruled). Each setting records that it came from a file, and a plan treats those as
       left to it, while a setting the caller wrote in rietx holds (D2's second half, ruled).
       Write down in A2 where that record lives, so A4's schema change carries it.
+      Four manual lines said the readers carry the flags today, and were corrected on 2026-12-30: `foreign-files.md`,
+      `foreign-magnetic.md`, `foreign-models.md` and `foreign-names.md`. Put them back with this task. The message of
+      `FULLPROF_MAGNETIC_PHASE_READ`, its help entry and its skill row still say "with the whole moment free". They are
+      right again once this lands, so they were left.
 - [ ] B3. `topas_ties.apply_ties`: a `!` name writes `False`.
 - [ ] B4. Series: `Declaration(held=)` writes `False` on the series' models.
       `_keep_held_values` and `SeriesEntry.held_values` read the setting. A model's own
