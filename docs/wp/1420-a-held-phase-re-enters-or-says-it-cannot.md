@@ -413,8 +413,10 @@ series golden is bit-identical.
   the moment in 27 of 240 and stopped half-way in 1; with the change none of the 240 did. All verdicts that changed
   were on patterns `main` had left stuck. Four measured series kept every verdict and onset. We have not seen the
   loss itself on measured data.
-  *Also:* where `carry` leaves the moment out, `SeriesEntry.floored` no longer records a reseed that did not happen.
-  *Left:* a plan of one iteration per pattern can still lose the moment. It ends as `max_iter`, so the user is told.
+  *Also:* `SeriesEntry.floored` is read from the values the fit started at. It no longer records a reseed where a
+  narrow `carry`, a hook or a tie put the modulus elsewhere, and it names a renamed site as the pattern does.
+  *Left:* a modulus tied to a named variable (`vars.m`) is still lost, as on `main`, because the variable carries its own
+  value. Leaving `vars.*` out of `carry` finds it. A plan of one iteration per pattern can still lose the moment. It ends as `max_iter`, so the user is told.
   The probe rung in § Tasks is for a phase, and this does not replace it.
 
 - **2026-12-07** — PR #1401 merged (a ghostshift runner, close-only PR #2065). The

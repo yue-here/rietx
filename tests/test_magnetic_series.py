@@ -166,7 +166,7 @@ def simulate(mz: float, seed: int, *, scale: float = 200.0,
                           sigma=np.sqrt(np.clip(counts, 1.0, None)).tolist())
 
 
-def moment_plan(max_iter: int = 100) -> rx.RefinementPlan:
+def moment_plan(max_iter: int = 100, *, also: tuple[str, ...] = ()) -> rx.RefinementPlan:
     """Scale and background, then the moment beside them, and the closing
     stage, declared rather than inherited: off by default since WP-2222, and
     the chains here were measured with it."""
@@ -176,7 +176,7 @@ def moment_plan(max_iter: int = 100) -> rx.RefinementPlan:
         rx.Stage("scale", ["phases.*.scale", "instrument.background.c*"],
                  max_iter=max_iter),
         rx.Stage("moment", ["phases.*.atoms.*.moment.dof*", "phases.*.scale",
-                            "instrument.background.c*"], max_iter=max_iter)],
+                            "instrument.background.c*", *also], max_iter=max_iter)],
         closing_window_tol=CLOSING_WINDOW_TOL)
 
 
@@ -1315,7 +1315,7 @@ def test_a_chain_started_above_the_transition_finds_the_moment_below_it():
     The noise draw of the zero-moment pattern is one that asks for a negative
     m², so each fit drives the modulus closer to zero.  Carried on as fitted it
     shrank about tenfold a pattern, to 2e-13 μ_B after eight, and the 4.5 μ_B
-    pattern below them ended there too, "converged" at GoF 48.
+    pattern below them all stayed where it started, "converged" at GoF 48.
     """
     hot = simulate(0.0, 4411, scale=6.0, background=300.0)
     cold = simulate(4.5, 4399, scale=6.0, background=300.0)
@@ -1352,6 +1352,41 @@ def test_a_carry_without_the_modulus_records_no_floor():
     assert [e.floored for e in series.entries] == [[]] * 3
     hold, = [d for d in series.diagnostics if d.code == "SEQUENTIAL_MOMENT_HOLD"]
     assert "reseeded" not in hold.message
+
+
+def _sets_the_modulus(index, ref):
+    ref.set_values({"phases.0.atoms.Mn.moment.dof0": 2.0})
+
+
+def _ties_it_to_a_variable(index, ref):
+    ref.add_variable("m", 4.5)
+    ref.tie("phases.0.atoms.Mn.moment.dof0", {"vars.m": 1.0})
+
+
+@pytest.mark.parametrize("hook", [_sets_the_modulus, _ties_it_to_a_variable])
+def test_a_modulus_a_hook_places_records_no_floor(hook):
+    """The entry reads what the fit started from, not what the chain handed on."""
+    hot = simulate(0.0, 5005, scale=6.0, background=300.0)
+    series = rx.refine_sequential(
+        [hot] * 2, Structure(phases=[mnf2(4.5)]), neutron(),
+        plan=moment_plan(also=("vars.*",)), carry=("phases.*", "instrument.*"),
+        constrain=hook)
+    assert not any(e.rung == "cold" for e in series.entries[1:])
+    assert [e.floored for e in series.entries] == [[]] * 2
+
+
+def test_a_renamed_site_is_floored_under_its_own_path():
+    """``prepare`` renames the atom on the second pattern; the floor follows the
+    site there, and the entry names it as this pattern does."""
+    def rename(index, data, structure, instrument):
+        if index == 1:
+            structure.phases[0].atoms[0].label = "MnX"
+
+    hot = simulate(0.0, 5005, scale=6.0, background=300.0)
+    series = rx.refine_sequential(
+        [hot] * 2, Structure(phases=[mnf2(4.5)]), neutron(), plan=moment_plan(),
+        prepare=rename)
+    assert series.entries[1].floored == ["phases.0.atoms.MnX.moment.dof0"]
 
 
 def test_an_unsupported_pattern_reseeds_its_successor_to_the_floor():
