@@ -1,6 +1,6 @@
 # WP-2385 — the development workflow on a Windows desktop
 
-Milestone: unscheduled · Status: 🔄 2026-12-22 — the workflow and both test suites run on Windows, the jax rows included, every script writes LF, and the remove hook takes a tree from inside it whichever parent started it; session liveness there and one slow test's Windows number are open; three Windows behaviours of the GUI and `rietx watch` wait to be reconciled with the GUI swap (WP-2378)
+Milestone: unscheduled · Status: 🔄 2026-12-30 — the workflow and both test suites run on Windows, every script writes LF, the remove hook takes a tree from inside it, and a tree with a live session reads held; one desktop-app archive is left to check by hand, and three Windows behaviours of the GUI and `rietx watch` wait to be reconciled with the GUI swap (WP-2378)
 Track: The repo's own process
 Depends on: —
 
@@ -69,7 +69,7 @@ None open.
 - Live-session detection *on* Windows. No supported call reads another process's cwd there,
   and Claude Code's `~/.claude/sessions/<pid>.json` records no cwd. This WP makes the probe
   say it could not look. *Superseded in part 2026-12-20:* the session files of Claude Code
-  2.1.353 do carry a `cwd`, so detection is now an open task below rather than a non-goal.
+  2.1.353 do carry a `cwd`, so detection became a task below; done 2026-12-30.
 - Upgrading the machine's Git (2.38+ is needed by `tests/merge_replay.py`'s
   `merge-tree --write-tree`); that is the machine's, not the repo's.
 - The parallel-load failures seen once (three `test_examples.py` guide scripts and the
@@ -114,23 +114,12 @@ None open.
   steps, and the Lite wheel builder's `pyproject.toml` patch. `test_portability.py` fails on syntax, a keyword
   or a module newer than 3.9 in those scripts: `.claude/`, `gui/scripts/`, and any script a committed file says
   to run as `python3 <path>.py`
-- [ ] Windows sessions read as live or dormant in `wp_claim.py status`, not `unknown`. Open: on 2026-12-20 every
-  live session's `~/.claude/sessions/<pid>.json` (Claude Code 2.1.353, desktop app) named a `cwd`, and
-  `procStart` is the process's creation time as a Windows FILETIME (within 1 s of the file's `startedAt`), which
-  a stdlib `ctypes` call (`GetProcessTimes`) can compare to rule out a reused pid. Not built, because one fact is unmeasured: whether that `cwd` follows `EnterWorktree`
-  mid-session or stays where the session started. If it stays, a CLI session that entered a tree would leave the
-  tree reading `dormant`, the false answer `unknown` exists to prevent. Measure it first: start a CLI session in
-  the main checkout, enter a worktree, and read its file. A partial build is safe under either answer: a tree a
-  live session's file names reads `held`, and every other tree stays `unknown`. Whether to build that before the
-  measurement waits on the maintainer (2026-12-20 entry)
-- [ ] `test_distortion_block_machinery.py::test_after_a_restart_each_row_reads_the_restarted_fits_covariance[16]`
-  (slow tier) fails only on Windows: the restarted fit's collinearity reads 0.9906791 against the canon
-  0.9835043 ± 0.003 (`C3_RESTARTED_CANON`, `C3_CANON_TOL`), 26 s alone, Windows 11, Python 3.12.16, `[dev]`. The
-  tolerance was set for the 1.7e-3 spread seed 16 showed between platforms (WP-1419, `fbc517f93`); Windows is
-  7.2e-3 off. CI never sees it, because the nightly Windows job runs only `-m "not slow"`. One option is to add
-  this file to that job, a workflow change and so the maintainer's merge; not done here. Any change to what the
-  test asserts (a wider tolerance, or dropping the cross-platform canon) is Mike's call, since he holds the
-  distortion-mode work (`docs/rulings.md` § Triggers); the question goes on #1075
+- [x] Windows sessions read as live or dormant in `wp_claim.py status`, not `unknown`: the scan reads Claude Code's own
+  session files, whose `cwd` follows `EnterWorktree` (measured 2026-12-30), and a session it cannot place keeps every
+  empty tree at `unknown`
+- [x] The slow test that failed only on Windows (`test_distortion_block_machinery.py`, the restarted fit's
+  collinearity at seed 16) passes there: Mike's PR #2527 dropped that number, which rounding alone moves, and kept
+  the test's exact assertion
 - [ ] The GUI's Windows behaviour (§ Found by the browser tests) is fixed as the maintainer rules, each a visual
   call; the three in today's page close with WP-2378's swap if it deletes that page first. The maintainer ruled 2026-12-18 that all six wait until the GUI swap's session has reconciled them with its own work; none is ruled before then
 - [x] The browser rows that failed now and then on this machine pass (2026-12-23): of four causes two were
@@ -151,6 +140,63 @@ run passes; a fresh `EnterWorktree` on Windows reports `[dev] venv built`.
   placeholders, `WorktreeRemove` input.
 
 ## Handover log
+
+### 2026-12-30 — a tree with a live session reads held on Windows
+
+`/wp-start` can now say on this Windows desktop which worktrees somebody is sitting in and which are free. Until
+today it said "unknown" for every one. The start-of-session report also names another session in the same tree there,
+and making a worktree for a WP somebody holds is refused, as on a Mac. Where a running session cannot be placed, no
+empty tree is called free, on any platform. The slow test that failed only on Windows is settled too: Mike's
+PR #2527 dropped the number it compared, and it passes here. A ghostshift runner did this. PR: #2740. Next: archive one
+desktop-app session and check its folder goes, a step no tool here can drive. The GUI's Windows behaviours stay open
+(below).
+
+- *Main before this*: `status` answered "unknown", not `dormant`; that false answer went on 2026-12-18.
+- *Done*: `.claude/hooks/windows_probe.py` (standard library only) lists the machine's processes through documented
+  kernel32 calls and reads `<config dir>/sessions/<pid>.json`, the file Claude Code keeps for each running session. It
+  looks in `CLAUDE_CONFIG_DIR` and every `~/.claude*`, since this desktop has three. A file counts only if its
+  `procStart` is the live process's creation time. A `claude.exe` with no such file, that is not the desktop app, a
+  session's own helper or a Remote Control server with a session, is a session in an unknown folder, and every tree
+  not held then reads "unknown: claude pid N is running in a folder this scan cannot read".
+- *Siblings fixed*: (1) on macOS and Linux, a session whose folder `lsof` could not give was dropped, so its tree read
+  `dormant`; it now counts as unplaced while it still runs. Where `lsof` answers nothing changes. (2) The start hook
+  waited for its payload with `select`, which on Windows takes only sockets, so the payload was never read and the
+  report was about the folder the hook started in. In the desktop app that is the main checkout. (3) A `git status`
+  that gave no answer printed "clean"; it prints "uncommitted changes unknown".
+- *Measured* (Windows 11, Claude Code 2.1.358, Store Python 3.10 as `python3`):
+  - The open fact of 2026-12-20: an own `claude -p` session in a throwaway repository, its file polled every 0.3 s.
+    The `cwd` moved to the worktree on `EnterWorktree`, back on `ExitWorktree`, and the file went at exit.
+  - This desktop's six live sessions were all placed, three config directories, 17 `claude.exe` processes.
+  - End to end, an own session in a tree `wp9001-x`: `dormant` before, "held by pid" during, `dormant` after. The
+    create hook's check refused WP-9001 while it ran. The start hook inside it did not report its own session. With
+    its config directory hidden from the scan, the tree read "unknown".
+  - Cost: one scan 25-42 ms over 7 runs, two in the start hook. The whole start hook, five runs each, interleaved:
+    1.88-1.95 s before, 1.89-2.00 s after, nearly all of it git. `claude agents --json`, the documented listing of
+    the same sessions, takes 0.22-0.24 s for one config directory.
+  - The slow test, seeds 16, 17, 18 and 39: 4 passed, 51 s (`[dev]`, Python 3.12, Windows 11).
+  - Tests (`[dev]`, Python 3.12, Windows 11, `-n 4`): `test_workflow_hooks.py`, `test_portability.py`,
+    `test_docs_consistency.py`, and `test_private_terms.py`: 279 passed, 2 skipped. 17 cases added, none slow. Lint as CI runs it: ruff 0, format 0, Vale 0 errors, every delta
+    check 0. The fast suite is CI's, dispatched on this branch. No measured number of the package can move, so no
+    full suite.
+- *Review* (`/code-review high --fix`): four findings, two fixed. A `node.exe` session whose file names no folder
+  was dropped; it is kept as unplaced. The refusal's `release` line printed a bare Windows path, which Git Bash
+  strips of its backslashes; it is quoted. Declined, both failing towards "unknown": (a) `rg` in a session's Bash
+  tool is `claude.exe` too, so a scan taken while one runs says "unknown" once. Its command line looks like a
+  session's, and clearing every process below a session would hide a nested one with its own config directory. (b) An idle Remote Control
+  server hosting no session reads as unplaced. Only its command line tells, 0.53-0.70 s through PowerShell, and both
+  servers here host one.
+- *Settled by Claude* under the decision funnel, checked blind by a fresh agent: (1) the session files over `claude agents --json`.
+  The checker leaned to the documented command unless it cost more than the start hook's 0.25 s or could not be found
+  from the desktop app. Three directories at once took 0.21-0.28 s, the whole budget, and the app installs no
+  `claude` command here, so by its own condition the files win. A renamed field would read "unknown". (2)
+  `dormant` only when every session is placed, over never or always saying it; the checker agreed. (3) the same rule
+  on macOS and Linux, over recording the gap; it agreed, asking for the check that the process still runs, which was in.
+- *Not generalised*: a subagent's tree (`agent-<id>`) with no ghostshift claim reads `dormant` while its agent works,
+  on every platform, since the agent has no process of its own (WP-2077's limit). A Claude Code run as `node.exe`
+  that writes no session file is not seen. A hook that gates a command and finds no git lets the command through by
+  design (`worktree_only.py`, `private_terms.py`, `handover_owed.py`), so none was changed.
+- *Left alone*: the GUI's and `rietx watch`'s Windows behaviours (§ Found by the browser tests) wait on WP-2378,
+  another shift's. That section's note of 2026-12-25 says none of their tests is red any more.
 
 ### 2026-12-25 — the browser tests drive the full browser on Windows
 
