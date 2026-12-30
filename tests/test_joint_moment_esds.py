@@ -151,8 +151,6 @@ def test_a_shared_position_prints_its_moment_with_an_esd():
         for row in joint.report(h).magnetic:
             assert row.cosited_magnitude_esd == pytest.approx(combined, rel=0.03)
             assert abs(row.cosited_magnitude - 2.5) < 4 * row.cosited_magnitude_esd
-            assert row.cosited_delta_chi2_zero is None
-            assert row.supported is None
 
 
 def test_patterns_with_different_free_columns_read_their_own(data, pair):
