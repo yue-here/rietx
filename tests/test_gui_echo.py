@@ -100,6 +100,8 @@ ALONE = {
     "Params.svelte: ref.edit(structure=ref.history[": SHOWN,
     "Params.svelte: structure.phases[{}].intensities": SHOWN,
     "Params.svelte: {}  # ref.edit(structure=…)": SHOWN,
+    "Params.svelte: {}  # ref.edit(instrument=…)": SHOWN,
+    "paramtree.ts: instrument.extra_components.{}": "a peak's place in the tree, never printed",
     "Params.svelte: ref.edit(structure=structure_from_cif": SHOWN,
     "SpaceGroup.svelte: structure.phases": SHOWN,
     "Plan.svelte: p.doc.plan = {}, {}": "shows the plan's length and name; its script is the plan",
@@ -454,6 +456,23 @@ def another_geometry(pair):
     pair.same()
     w.params_patch({"values": {"instrument.zero_shift": 0.0212345678901}})
     pair.line("Instrument.svelte: ref.set_values(", repr({"instrument.zero_shift": 0.0212345678901}))
+
+
+@act(INSTRUMENT)
+def what_the_instrument_menu_adds_and_deletes(pair):
+    w = pair.window
+    # surface roughness needs a flat plate
+    ins = w.instrument()["instrument"]
+    ins["geometry"] = {"kind": "bragg_brentano", "goniometer_radius_mm": 217.5}
+    w.instrument_patch({"instrument": ins})
+    pair.start()
+    at = float(pair.p.data.two_theta[40])
+    for body in ({"feature": "suortti"}, {"feature": "pitschke"},
+                 {"feature": "pitschke", "on": False},
+                 {"feature": "peak", "two_theta": at}, {"feature": "peak", "two_theta": at + 1},
+                 {"feature": "hump", "two_theta": at, "height": 12.5},
+                 {"feature": "peak", "on": False, "index": 0}):
+        pair.model(instrument=w.instrument_feature(body)["instrument"])
 
 
 @act(INSTRUMENT, "model.ts: ref.set_vary({}, False)")
