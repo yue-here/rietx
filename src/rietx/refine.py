@@ -151,7 +151,7 @@ from .model.profiles.caglioti import (
     gaussian_fwhm,
     lorentzian_fwhm,
 )
-from .model.restraints import _Formula, summarise_restraints
+from .model.restraints import _Formula, restraint_partials, summarise_restraints
 from .model.rows import layout as row_layout
 from .optimize import lapack
 from .optimize.cancel import RefinementCancelled
@@ -1668,7 +1668,7 @@ def _hold_scale_b_ridges(model: CompiledModel, table: ParameterTable,
 #: WP-2002 9th session).  Holding it only on the triple W, ``gauss_size`` and
 #: ``gauss_strain`` still moved the cpd-1 chain and the standards' diagnostics
 #: (WP-2219), so that flat direction is left to the covariance, where its
-#: three parameters have no esd.
+#: three parameters have no esd (:func:`width_flat_basis`).
 WIDTH_TERMS: tuple[tuple[str, tuple[str, ...], bool], ...] = (
     ("instrument.profile.u", ("gauss_strain", "gauss_size"), True),  # tan²θ in Γ_G²
     ("instrument.profile.w", ("gauss_size",), False),                # 1 in Γ_G²
@@ -1713,6 +1713,87 @@ def _width_twin_flats(parts: list[tuple[ParameterTable, np.ndarray, set[int]]],
     parameters (``tests/test_acceptance_stephens.py``).  A block that is
     present and held pins Y like a held ``lor_strain``.
     """
+    space = _width_null_space(
+        parts, n_columns, [table.finite_slopes(table.x0()) for table, _, _ in parts])
+    if space is None:
+        return {}
+    cand, null, couples, holdable = space
+    inst_cols = set().union(*(a for a, _ in couples))
+    on_flat = {c for c, r in zip(cand, null, strict=True)
+               if r.size and np.abs(r).max() > 1e-8}
+    out: dict[int, list[int]] = {}
+    for c in sorted(inst_cols & holdable & on_flat):
+        twins = {k for a, b in couples if c in a
+                 for k in b if k in on_flat and k not in inst_cols}
+        if twins:
+            out[c] = sorted(twins)
+    return out
+
+
+def width_flat_basis(models: list, tables: list[ParameterTable],
+                     col_maps: list[np.ndarray], x: np.ndarray) -> np.ndarray | None:
+    """The moves of θ that change no peak width at ``x``, as orthonormal
+    columns ``(len(x), k)``, or ``None`` where there is none (#2715).
+
+    What is left after :func:`_width_twin_flats`' hold, in the main: W with
+    every ``gauss_size`` and ``gauss_strain``, since W − δ, size + δ and
+    strain − δ leave Γ_G² the same at every angle (1/cos²θ = 1 + tan²θ).  The
+    covariance counts these among its discarded directions
+    (:func:`~rietx.optimize.statistics.discarded_directions`), so the
+    parameters on one have no esd (WP-2219).
+
+    **Exact, so no threshold decides it.**  The null space is the hold's, read
+    off the table and never off the Jacobian, whose difference error
+    is what hid the direction.  A row of the matrix is a width total, an entry
+    a width column also moves, or a soft restraint's gradient, so a restraint
+    on W alone leaves nothing flat.  A singular value counts as zero under
+    ``n·eps`` of the largest, the rounding of the decomposition itself.  Two
+    readings are stricter than the hold's.  A Stephens block is Y's twin only
+    by rule there, so here it pins Y.  Every phase that draws a peak pins its
+    totals, a phase the noise hides included: the data see it weakly, and a
+    weak direction keeps its large esd.  A phase with no line in range, or
+    with a scale of exactly 0, draws none.
+    """
+    parts, slopes, pins = [], [], []
+    for model, table, col_map in zip(models, tables, col_maps, strict=True):
+        theta = np.asarray(x[col_map], dtype=np.float64)
+        C = table.local_jacobian(theta)
+        if not np.all(np.isfinite(C.data)):
+            return None          # a formula with no slope here: nothing is exact
+        values = table.decode(theta)
+        undrawn = {ip for ip, n in enumerate(model.phase_line_counts())
+                   if n == 0 or (model.phases[ip].mode == "rietveld"
+                                 and values[f"phases.{ip}.scale"] == 0.0)}
+        parts.append((table, col_map, undrawn))
+        slopes.append(C)
+        if getattr(model, "restraints", None) is not None and model.restraint_weight_scale:
+            local = restraint_partials(model.restraints, values, table) @ C.toarray()
+            pin = np.zeros((len(local), len(x)), dtype=np.float64)
+            pin[:, col_map] = local
+            length = np.linalg.norm(pin, axis=1)
+            pins.extend(pin[length > 0.0] / length[length > 0.0, None])
+    space = _width_null_space(parts, len(x), slopes, pins=pins, exact=True)
+    if space is None or not space[1].size:
+        return None
+    out = np.zeros((len(x), space[1].shape[1]), dtype=np.float64)
+    out[space[0]] = space[1]
+    return out
+
+
+def _width_null_space(parts: list[tuple[ParameterTable, np.ndarray, set[int]]],
+                      n_columns: int, slopes: list, *, pins: list | tuple = (),
+                      exact: bool = False
+                      ) -> tuple[list[int], np.ndarray, list, set[int]] | None:
+    """``(cand, null, couples, holdable)``: the width columns, an orthonormal
+    basis of their moves that change no width total and no other entry, one
+    ``(instrument, specimen)`` column pair per total, and the instrument
+    columns the hold may take.  ``None`` where no instrument width column is
+    free.
+
+    :func:`_width_twin_flats` has the physics and ``parts``; ``slopes`` is each
+    table's ∂p/∂θ and ``pins`` further rows over θ that must stay still.
+    ``exact`` is :func:`width_flat_basis`' stricter reading.
+    """
     def row(C, col_map: np.ndarray, i: int) -> np.ndarray:
         out = np.zeros(n_columns, dtype=np.float64)
         sl = slice(C.indptr[i], C.indptr[i + 1])
@@ -1725,7 +1806,7 @@ def _width_twin_flats(parts: list[tuple[ParameterTable, np.ndarray, set[int]]],
     holdable: set[int] = set()
     families: list[set[int]] = []
     # C itself on a table with no derived row
-    Cs = [table.finite_slopes(table.x0()).tocsr() for table, _, _ in parts]
+    Cs = [C.tocsr() for C in slopes]
     for (table, col_map, unseen), C in zip(parts, Cs, strict=True):
         pos = table._paths
         family: set[int] = set()
@@ -1748,7 +1829,11 @@ def _width_twin_flats(parts: list[tuple[ParameterTable, np.ndarray, set[int]]],
                 r_block = sum((np.abs(row(C, col_map, i)) for i in block),
                               np.zeros(n_columns))
                 family.update(block)
-                if ip not in unseen and r_block.any():
+                if exact and ip not in unseen and r_block.any():
+                    # near-flat is not flat: the block's width stays its own
+                    sums += [r_inst, *(row(C, col_map, i) for i in block)]
+                    couples.append((set(np.flatnonzero(r_inst).tolist()), set()))
+                elif ip not in unseen and r_block.any():
                     # a free Stephens block is Y's twin: no total pins Y
                     couples.append((set(np.flatnonzero(r_inst).tolist()),
                                     set(np.flatnonzero(r_block).tolist())))
@@ -1760,8 +1845,8 @@ def _width_twin_flats(parts: list[tuple[ParameterTable, np.ndarray, set[int]]],
                                     set(np.flatnonzero(r_phase).tolist())))
                 ip += 1
     inst_cols = set().union(*(a for a, _ in couples))
-    if not inst_cols & holdable:
-        return {}
+    if not (inst_cols if exact else inst_cols & holdable):
+        return None
     # the columns a family entry reaches; a move of any other is no twin's
     cand = sorted(inst_cols.union(*(b for _, b in couples)))
     in_cand = np.zeros(n_columns, dtype=bool)
@@ -1775,23 +1860,21 @@ def _width_twin_flats(parts: list[tuple[ParameterTable, np.ndarray, set[int]]],
         for i in np.unique(C[:, touched].nonzero()[0]):
             if int(i) not in family and not is_variable_path(table.entries[i].path):
                 others.append(row(C, col_map, int(i)))
-    A = np.array([r[cand] for r in (*sums, *others) if r[cand].any()],
+    A = np.array([r[cand] for r in (*sums, *others, *pins) if r[cand].any()],
                  dtype=np.float64).reshape(-1, len(cand))
     if A.shape[0]:
         _, s, vt = lapack.svd(A)
-        rank = int(np.sum(s > s[0] * len(cand) * np.finfo(np.float64).eps))
+        noise = s[0] * len(cand) * np.finfo(np.float64).eps
+        rank = int(np.sum(s > noise))
         null = vt[rank:].T
+        if exact:
+            # a column off every flat direction reads the rounding of the
+            # subspace, noise/gap (Wedin 1972), and is written as the 0 it is
+            null = np.where(np.abs(null).max(axis=1, initial=0.0)[:, None]
+                            > noise / s[rank - 1], null, 0.0)
     else:
         null = np.eye(len(cand))
-    on_flat = {c for c, r in zip(cand, null, strict=True)
-               if r.size and np.abs(r).max() > 1e-8}
-    out: dict[int, list[int]] = {}
-    for c in sorted(inst_cols & holdable & on_flat):
-        twins = {k for a, b in couples if c in a
-                 for k in b if k in on_flat and k not in inst_cols}
-        if twins:
-            out[c] = sorted(twins)
-    return out
+    return cand, null, couples, holdable
 
 
 def _stephens_block(pos: dict[str, int], ip: int) -> list[int]:

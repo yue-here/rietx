@@ -3424,7 +3424,8 @@ def tied_bound_findings(table, pressed: set[str], esd: dict[str, float], *,
 
 
 def check_discarded_directions(jac, free: list[str],
-                               flat: list[GuardFinding]) -> list[GuardFinding]:
+                               flat: list[GuardFinding],
+                               basis=None) -> list[GuardFinding]:
     """``COVARIANCE_DIRECTION_DISCARDED``: the parameters a direction the solve
     discards reaches, one finding for the solve (WP-1535).
 
@@ -3432,13 +3433,14 @@ def check_discarded_directions(jac, free: list[str],
     that finding says the same thing about the same two paths.  A set of three
     or more is always reported, since only this code says that none of them has
     an esd.  The statistic and the derivation of *touched* are
-    :func:`~rietx.optimize.statistics.discarded_directions`'.
+    :func:`~rietx.optimize.statistics.discarded_directions`'.  ``basis`` is
+    the solve's ``LSQOutcome.flat_basis``.
     """
     from ..optimize.statistics import discarded_directions
 
     if jac.shape[1] != len(free):  # ``soft_modes``' guard: names must match columns
         return []
-    n, touched = discarded_directions(jac)
+    n, touched = discarded_directions(jac, flat=basis)
     if n == 0:
         return []
     paths = tuple(free[i] for i in touched)
@@ -3515,7 +3517,8 @@ def outcome_discarded_directions(outcome, free: list[str],
         from ..optimize.least_squares import covariance_jacobian
 
         return check_discarded_directions(covariance_jacobian(outcome, free),
-                                          free, flat)
+                                          free, flat,
+                                          getattr(outcome, "flat_basis", None))
     n, touched = disc
     paths = tuple(free[i] for i in touched if i < len(free))
     if n == 0 or not paths:

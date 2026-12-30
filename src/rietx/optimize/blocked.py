@@ -62,7 +62,12 @@ import numpy as np
 
 from ..backend.linalg64 import require_fp64, to_host_fp64
 from . import lapack
-from .statistics import COLUMN_SAFE_EXPONENT, PINV_RCOND
+from .statistics import (
+    COLUMN_SAFE_EXPONENT,
+    PINV_RCOND,
+    _complement,
+    _flat_in_equilibrated,
+)
 
 #: Size of the dense joint Jacobian, in bytes (8 per entry), above which
 #: :func:`~.least_squares.run_multi_least_squares` keeps it in blocks.  Below
@@ -344,9 +349,14 @@ class _Arrow:
     ``b_idx`` are the live border columns (θ's indices), ``p_idx[h]`` block
     ``h``'s live own columns; ``e_bb``, ``e_bp[h]`` and ``e_pp[h]`` the blocks
     of E between them.
+
+    ``flat`` holds, as columns, directions of θ the model is known not to move
+    along (:func:`.statistics.equilibrated_eigen`).  Every column on one joins
+    the border, whose elimination order is free, so ``flat_b`` (their
+    orthonormal basis in E's coordinates) lies on the border alone.
     """
 
-    def __init__(self, bj: BlockJacobian):
+    def __init__(self, bj: BlockJacobian, flat: np.ndarray | None = None):
         s = column_rescale(bj)
         blocks = bj.blocks if s is None else [b * s[cm] for b, cm in
                                               zip(bj.blocks, bj.col_maps, strict=True)]
@@ -359,12 +369,18 @@ class _Arrow:
         live = d > 0.0
         inv_d = np.where(live, 1.0 / np.where(live, d, 1.0), 0.0)
         reached = bj.border()
+        q = (None if flat is None else
+             _flat_in_equilibrated(flat, inv_d if s is None else inv_d * s))
+        if q is not None and q.shape[1]:
+            reached = reached | q.any(axis=1)
         border = reached & live
         self.n = n
         self.live = live
         self.inv_d_eq = inv_d                    # the equilibration, before S
         self.s = s
         self.b_idx = np.flatnonzero(border)
+        self.flat_b = (np.zeros((len(self.b_idx), 0)) if q is None
+                       else q[self.b_idx])
         pos_b = np.full(n, -1, dtype=np.int64)
         pos_b[self.b_idx] = np.arange(len(self.b_idx))
         nb = len(self.b_idx)
@@ -479,6 +495,11 @@ class _Schur:
     ``by_length=True`` holds the border's directions to ``cut`` as E's own
     eigenvalues (:func:`_cut_pinv_by_length`), where an eigenvalue of S is
     larger by z's squared length for a unit u.  The covariance keeps S's.
+
+    **The arrow's flat directions are taken out of S before its eigensolve**,
+    as :func:`.statistics.equilibrated_eigen` takes them out of E: they lie on
+    the border, and E restricted to their complement has S so restricted for
+    its Schur complement.  They are always among the discarded.
     """
 
     def __init__(self, arrow: _Arrow, cut: float, *, by_length: bool = False):
@@ -496,8 +517,17 @@ class _Schur:
             self.y.append(y)
             s -= e_bp @ y
         s = 0.5 * (s + s.T)
-        self.s_inv, self.s_gone = (_cut_pinv_by_length(s, self.y, cut) if by_length
-                                   else _cut_pinv(s, cut))
+        flat = arrow.flat_b
+        if flat.shape[1]:
+            v = _complement(flat)
+            inv, gone = _cut_pinv(v.T @ s @ v, cut)
+            self.s_inv, self.s_gone = v @ inv @ v.T, v @ gone
+        else:
+            self.s_inv, self.s_gone = (_cut_pinv_by_length(s, self.y, cut) if by_length
+                                       else _cut_pinv(s, cut))
+        #: directions discarded, the arrow's flat ones with those under the cut
+        self.n_gone = (int(flat.shape[1]) + int(self.s_gone.shape[1])
+                       + sum(int(g.shape[1]) for g in self.pp_gone))
         nb = len(arrow.b_idx)
         self._w = np.vstack([np.eye(nb), *[-y for y in self.y]])
         self.q = self._discarded_basis()
@@ -505,7 +535,7 @@ class _Schur:
     def _discarded_basis(self) -> np.ndarray | None:
         """An orthonormal basis of every discarded direction, in
         :meth:`_Arrow.order`, or ``None`` when there is none."""
-        n_gone = int(self.s_gone.shape[1]) + sum(int(g.shape[1]) for g in self.pp_gone)
+        n_gone = self.n_gone
         if n_gone == 0:
             return None
         m = len(self.arrow.order())
@@ -514,6 +544,9 @@ class _Schur:
         k = int(self.s_gone.shape[1])
         if k:
             z[:, :k] = self.w() @ self.s_gone          # [u; −Y_h u]
+        flat = self.arrow.flat_b
+        z[:nb, k:k + flat.shape[1]] = flat             # known flat: [u; 0]
+        k += int(flat.shape[1])
         at = nb
         for gone in self.pp_gone:
             p = gone.shape[0]
@@ -630,8 +663,8 @@ def _cut_pinv_by_length(s: np.ndarray, ys: list[np.ndarray], cut: float
     return l_inv.T @ inv @ l_inv, l_inv.T @ gone
 
 
-def _schur(bj: BlockJacobian) -> _Schur:
-    arrow = _Arrow(bj)
+def _schur(bj: BlockJacobian, flat: np.ndarray | None = None) -> _Schur:
+    arrow = _Arrow(bj, flat)
     return _Schur(arrow, PINV_RCOND * arrow.largest_eigenvalue())
 
 
@@ -685,7 +718,8 @@ def resolved_inverse(bj: BlockJacobian, n_table: int, cut: float
     return order[rows], sch.inverse_over(rows), (sch.q[rows] ** 2).sum(axis=1)
 
 
-def discarded_directions(bj: BlockJacobian, *, basis: bool = False):
+def discarded_directions(bj: BlockJacobian, *, basis: bool = False,
+                         flat: np.ndarray | None = None):
     """:func:`.statistics.discarded_directions` for a :class:`BlockJacobian`.
 
     The directions are the ones the blocked covariance discards: an own
@@ -695,14 +729,15 @@ def discarded_directions(bj: BlockJacobian, *, basis: bool = False):
     inverse: column i is touched when Σ_gone wᵢ²/cut is at least the variance
     the blocked solve reports for it.  ``basis=True`` adds the dense
     function's third element, built from the orthonormal ``Q`` in θ's order.
+    ``flat`` is the dense function's.
     """
     none = ((0, np.zeros(0, dtype=np.intp), np.zeros((bj.n_cols, 0)))
             if basis else (0, np.zeros(0, dtype=np.intp)))
-    sch = _schur(bj)
+    sch = _schur(bj, flat)
     arrow = sch.arrow
     if int(arrow.live.sum()) < 2 or sch.cut <= 0.0:
         return none
-    n_gone = int(sch.s_gone.shape[1]) + sum(int(g.shape[1]) for g in sch.pp_gone)
+    n_gone = sch.n_gone
     if n_gone < 1:
         return none
     kept = sch.inverse_diagonal()
@@ -790,8 +825,7 @@ def _projection(bj: BlockJacobian, resid: np.ndarray) -> tuple[float, int]:
     q = float(w @ zb)
     for inv, x in zip(sch.pp_inv, gp, strict=True):
         q += float(x @ inv @ x)
-    kept = (int(arrow.live.sum()) - int(sch.s_gone.shape[1])
-            - sum(int(gone.shape[1]) for gone in sch.pp_gone))
+    kept = int(arrow.live.sum()) - sch.n_gone
     return q, kept
 
 

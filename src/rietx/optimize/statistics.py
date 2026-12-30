@@ -214,7 +214,62 @@ class EquilibratedEigen:
     source: object               # the ``jac`` handed to equilibrated_eigen
 
 
-def equilibrated_eigen(jac: np.ndarray) -> EquilibratedEigen | None:
+def _flat_in_equilibrated(flat: np.ndarray, to_eq: np.ndarray) -> np.ndarray:
+    """An orthonormal basis, in ``E``'s coordinates, of the directions whose
+    θ components are ``flat``'s columns.
+
+    θ = ``to_eq``·θ_eq, so a direction n of θ is n/``to_eq`` there.  A dead
+    column's ``to_eq`` is 0 and its component is dropped: it moves nothing,
+    so what is left of the direction is still flat.  A combination left with
+    no live column is dropped with it, at numpy's rank tolerance.
+    """
+    live = to_eq > 0.0
+    z = np.zeros_like(flat, dtype=np.float64)
+    z[live] = flat[live] / to_eq[live, None]
+    norms = np.linalg.norm(z, axis=0)
+    z = z[:, norms > 0.0] / norms[norms > 0.0]
+    if not z.shape[1]:
+        return z
+    on = np.flatnonzero(z.any(axis=1))
+    u, sv, _ = lapack.svd(z[on], full_matrices=False)
+    keep = sv > sv[0] * max(u.shape) * np.finfo(np.float64).eps
+    out = np.zeros((len(flat), int(keep.sum())), dtype=np.float64)
+    out[on] = u[:, keep]
+    return out
+
+
+def _complement(q: np.ndarray) -> np.ndarray:
+    """An orthonormal basis of what is orthogonal to ``q``'s orthonormal columns."""
+    return np.linalg.qr(q, mode="complete")[0][:, q.shape[1]:]
+
+
+def _eigh_beside(e: np.ndarray, q: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """``eigh(e)`` with ``q``'s orthonormal columns as exact null eigenvectors.
+
+    ``e`` is solved on the complement of ``q`` alone, and ``q`` returns at an
+    eigenvalue of exactly 0.  Projecting ``e`` and solving it whole would leave
+    the null eigenvalue at rounding, on either side of :data:`PINV_RCOND`'s cut.
+    """
+    on = np.flatnonzero(q.any(axis=1))
+    off = np.setdiff1d(np.arange(len(e)), on)
+    v = _complement(q[on])
+    m = v.shape[1]
+    cross = v.T @ e[np.ix_(on, off)]
+    small = np.empty((m + len(off), m + len(off)), dtype=np.float64)
+    small[:m, :m] = v.T @ e[np.ix_(on, on)] @ v
+    small[:m, m:], small[m:, :m] = cross, cross.T
+    small[m:, m:] = e[np.ix_(off, off)]
+    lam, u = lapack.eigh(0.5 * (small + small.T))
+    vec = np.zeros((len(e), len(e)), dtype=np.float64)
+    k = q.shape[1]
+    vec[:, :k] = q
+    vec[on, k:] = v @ u[:m]
+    vec[off, k:] = u[m:]
+    return np.concatenate([np.zeros(k), lam]), vec
+
+
+def equilibrated_eigen(jac: np.ndarray, flat: np.ndarray | None = None
+                       ) -> EquilibratedEigen | None:
     """``E``'s eigendecomposition, or ``None`` where a reader takes its own
     path: a joint fit's :class:`~.blocked.BlockJacobian` (its Schur
     complement, WP-1325) and a Jacobian with no column.
@@ -223,11 +278,18 @@ def equilibrated_eigen(jac: np.ndarray) -> EquilibratedEigen | None:
     :func:`discarded_directions` as ``eigen=``.  Raises
     ``np.linalg.LinAlgError`` where both LAPACK drivers fail
     (:mod:`.lapack`), as either reader would have.
+
+    ``flat`` holds, as columns, directions of θ the model is known not to move
+    along (``refine.width_flat_basis``).  They are taken out before the
+    eigensolve and return at an eigenvalue of 0.  :func:`discarded_directions`
+    alone asks for that; its docstring says why the inversion does not.
     """
     if _is_blocked(jac) or np.shape(jac)[1] == 0:
         return None
     e, inv_d, s, live = _equilibrated_normal(jac)
-    lam, vec = lapack.eigh(e)
+    q = (None if flat is None else
+         _flat_in_equilibrated(flat, inv_d if s is None else inv_d * s))
+    lam, vec = lapack.eigh(e) if q is None or not q.shape[1] else _eigh_beside(e, q)
     return EquilibratedEigen(lam, vec, inv_d, s, live, e.shape[0], jac)
 
 
@@ -330,6 +392,7 @@ def _psd_pinv_of(lam: np.ndarray, u: np.ndarray, rcond: float) -> np.ndarray:
 
 def discarded_directions(jac: np.ndarray, *, basis: bool = False,
                          eigen: EquilibratedEigen | None = None,
+                         flat: np.ndarray | None = None,
                          ) -> tuple[int, np.ndarray] | tuple[int, np.ndarray, np.ndarray]:
     """How many directions of the equilibrated normal matrix ``_psd_pinv`` discards
     beyond dead columns, and which columns they *touch* (WP-1535).
@@ -371,11 +434,25 @@ def discarded_directions(jac: np.ndarray, *, basis: bool = False,
     ``eigen`` is :func:`equilibrated_eigen` of this ``jac``, shared with
     :func:`normal_factors` so one covariance solve eigensolves its matrix
     once (WP-2315); the answer is the one this function's own ``eigh`` gives.
+
+    **``flat`` names directions known without the Jacobian** (#2715), as
+    columns over θ (``refine.width_flat_basis``).  They count as discarded
+    whatever eigenvalue the difference error of their columns left them: on
+    cpd-1a one read 1.2e-14 of the largest at one difference step, over the
+    cut, and under it at another.  The rest of the matrix is judged with them
+    taken out, so ``eigen`` is then not read.  The inversion keeps such a
+    direction where its eigenvalue is over the cut.  Taken out there too, it
+    would move the esds of parameters it does not reach by what the columns'
+    error leaks into them, and not always towards the truth: on cpd-1e V's
+    column is 26 % wrong where a width stands on its floor, and its esd fell
+    from 0.0032 deg², an accurate Jacobian's, to 0.0017.
     """
     if _is_blocked(jac):
         from .blocked import discarded_directions as blocked_discarded
 
-        return blocked_discarded(jac, basis=basis)
+        return blocked_discarded(jac, basis=basis, flat=flat)
+    if flat is not None:
+        eigen = equilibrated_eigen(jac, flat)
     n_cols = np.shape(jac)[1]
     none = ((0, np.zeros(0, dtype=np.intp), np.zeros((n_cols, 0)))
             if basis else (0, np.zeros(0, dtype=np.intp)))
