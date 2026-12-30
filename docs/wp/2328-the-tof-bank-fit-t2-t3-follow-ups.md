@@ -406,7 +406,8 @@ unit, and each other task is ticked or declined with its reason.
     in the same change the two forms of an end that good files may carry: the value TOPAS writes
     after an equation, and a range a `for xdds` loop states for the datasets it reaches. No
     threshold is added. A value written inside a loop or a macro is not read, because it is one
-    number for several datasets.
+    number for several datasets. The range is read before any loop is expanded, so this holds for
+    every loop (found by Yue's review of PR #2744).
   - *Measured.* On `main` at 1.15.0 (`fdb4a08421`) and here, over 4,969 different `.inp` and
     `.out` files (665 time-of-flight banks), no value moves, no file or bank is newly refused, and
     none states an end that does not read. Of 1200 random files whose laws are worked out

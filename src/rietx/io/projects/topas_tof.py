@@ -938,12 +938,18 @@ def _emptied(text: str) -> str:
 
 
 def read_tof_banks(stripped: str, active: str, time_of_flight: dict,
-                   unplaced: dict | None = None, said: dict | None = None) -> dict:
+                   unplaced: dict | None = None, said: dict | None = None,
+                   written: str | None = None) -> dict:
     """One :class:`TopasTOFBank` per time-of-flight dataset of ``active``.
+
+    ``written`` is that text before :func:`~.topas.expand_for_loops`.  A bank's
+    range is read from it: in ``active`` a loop's text stands in every dataset
+    the loop reaches, as if each had stated it.
 
     ``unplaced`` is the reader's ``existing_prm`` edits it cannot place, and
     ``said`` its list of the values it could not settle, added to here."""
     quoted = _emptied(active)
+    ranged = quoted if written is None else _emptied(written)
     bodies = {}
     # macros whose body may not be the one the file runs: defined twice, or
     # holding a conditional, neither of which is resolved in ``stripped``
@@ -961,8 +967,10 @@ def read_tof_banks(stripped: str, active: str, time_of_flight: dict,
     macros = _topas._macro_bodies(stripped)
     in_file = _topas._declarations(active, unplaced)
     edited = Counter(name for name, *_ in _topas._edits(quoted))
-    starts = [o.start() for o in _topas._BLOCK.finditer(active)
-              if o["kw"] in _topas._DATASET_OPENERS]
+    starts, range_starts = (
+        [o.start() for o in _topas._BLOCK.finditer(text)
+         if o["kw"] in _topas._DATASET_OPENERS]
+        for text in (active, active if written is None else written))
     banks = {}
     for k, constructs in time_of_flight.items():
         if k is None or k >= len(starts):
@@ -971,10 +979,12 @@ def read_tof_banks(stripped: str, active: str, time_of_flight: dict,
                         "every dataset this reader can see")
             banks[k] = bank
             continue
-        end = starts[k + 1] if k + 1 < len(starts) else len(active)
-        banks[k] = _read_bank(k, constructs, quoted[starts[k]:end],
+        span, range_span = (
+            text[at[k]:at[k + 1] if k + 1 < len(at) else len(text)]
+            for text, at in ((quoted, starts), (ranged, range_starts)))
+        banks[k] = _read_bank(k, constructs, span, range_span,
+                              _reaching(ranged, range_starts, k, bodies, unsettled),
                               bodies, in_file, macros, unsettled,
-                              _reaching(quoted, starts, k, bodies, unsettled),
                               unplaced, said, edited)
     return banks
 
@@ -1164,14 +1174,17 @@ def _tables(text, span, in_file, unplaced=None, said=None, edited=None,
     return names, symbols, reads, span_reads
 
 
-def _read_bank(k, constructs, span, bodies, in_file, macros,
-               unsettled=frozenset(), loops=("", {}, set()), unplaced=None,
-               said=None, edited=None) -> TopasTOFBank:
+def _read_bank(k, constructs, span, range_span, loops, bodies, in_file, macros,
+               unsettled=frozenset(), unplaced=None, said=None,
+               edited=None) -> TopasTOFBank:
     """One dataset, read **phase by phase**: a dataset-level card reaches every
     phase and a phase-level one only its own, so each phase is read as the
     dataset's head plus its own block, and the bank is what they agree on —
     rietx's profile and calibration belong to the bank, so phases that state
-    different ones are refused rather than one picked."""
+    different ones are refused rather than one picked.
+
+    ``range_span`` is the dataset with no loop expanded and ``loops`` what
+    reaches it (:func:`_reaching`), for its range."""
     bank = TopasTOFBank(dataset=k, constructs=constructs)
     blocks = [o for o in _topas._BLOCK.finditer(span)
               if o["kw"] not in _topas._DATASET_OPENERS]
@@ -1202,11 +1215,12 @@ def _read_bank(k, constructs, span, bodies, in_file, macros,
         bank.refuse("lam", "an emission profile on a time-of-flight bank "
                     "offsets every peak by its `lo` (measured)")
 
-    extra, _ = _stated_range(span, loops, bodies, unsettled, names,
+    extra, _ = _stated_range(range_span, loops, bodies, unsettled, names,
                              ("extra_X_left", "extra_X_right"))
     if extra != (None, None):       # 0.5 is TOPAS's, and stands for one not known
         bank.extra_x = tuple(0.5 if x is None or math.isnan(x) else x for x in extra)
-    bank.ends, bank.unread = _stated_range(span, loops, bodies, unsettled, names)
+    bank.ends, bank.unread = _stated_range(
+        range_span, loops, bodies, unsettled, names)
     bank.start_x, bank.finish_x = (
         None if x is None or math.isnan(x) else x for x in bank.ends)
     per_phase, doubts = [], {}

@@ -659,6 +659,24 @@ def test_a_loops_range_is_given_to_a_bank_only_where_that_is_certain(
         assert bool(bank.refused) is (at is not None)
 
 
+@pytest.mark.parametrize("beside", [
+    "{} bkg @ 0 0", "{} scale_pks = D_spacing^4;", "{} for strs {{ scale_pks = D_spacing^4; }}",
+    "for strs {{ {} scale_pks = D_spacing^4; }}"])
+@pytest.mark.parametrize("stated, start", [
+    ("start_X = Xm;: 1000", None), ("prm Lo = If(1, 1000, 2);: 1000 start_X = Lo;", None),
+    ("if 0 { start_X 1000 }", None), ("start_X 1000", 1000.0)])
+def test_what_else_a_loop_states_does_not_change_the_range_it_gives(
+        tmp_path, beside, stated, start):
+    """A loop that states something of the model (here ``scale_pks``) has its text
+    written into each dataset, where its range read as that dataset's own."""
+    banks = _two_ranges(tmp_path, ("finish_X 30000",) * 2,
+                       after=f"for xdds {{ {beside.format(stated)} }}\n")
+    assert [b.start_x for b in banks] == [start] * 2
+    for bank in banks:
+        assert [c for c, _ in bank.refused] == ["peak width"]
+        assert ("does not read" in str(bank.refused)) is (start is None)
+
+
 @pytest.mark.parametrize("macro", [
     "macro Bkg(c) { fit_obj = c Exp(-(X - Get(start_X)) / 100); }\n",
     "macro Bkg(c) {\n#ifdef LONG\nprm q = Get( start_X );\n#endif\n}\n",

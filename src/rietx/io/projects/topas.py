@@ -4606,6 +4606,7 @@ def read_topas_inp(path: str | Path, *,
     # Where a card attaches is decided before any card is read: the block split
     # below *is* the assumption that a card belongs to the block it sits in.
     unplaced = _unplaced_edits(active, stripped)
+    written = active
     active = expand_for_loops(active, path)
     refuse_moved_attachment(active, path)
     # THE masked text, built once and sliced by every token scan below (the
@@ -4790,7 +4791,7 @@ def read_topas_inp(path: str | Path, *,
     if model.time_of_flight:
         from .topas_tof import read_tof_banks
         model.tof_banks = read_tof_banks(stripped, active, model.time_of_flight,
-                                         unplaced, symbols.said)
+                                         unplaced, symbols.said, written)
     if model.time_of_flight and set(model.time_of_flight) >= (
             set(range(model.n_datasets)) or {None}):
         model.geometry = None
