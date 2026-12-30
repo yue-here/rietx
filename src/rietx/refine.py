@@ -16375,7 +16375,8 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
     microstructure = microstructure_table(
         structure, values, wavelength=_main_line_wavelength(model, values),
         esds=stderr_phys, floors=floors, tof=_is_tof(model),
-        undetermined=undetermined_paths(table, stderr_phys))
+        undetermined=undetermined_paths(
+            table, stderr_phys if stderr_internal is not None else None))
 
     # WP-1343: whether the magnetic peaks are broader than the profile drew
     # them, read off the converged residual's *shape* rather than from any

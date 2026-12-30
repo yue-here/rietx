@@ -384,6 +384,40 @@ def test_the_lab6_width_triple_has_no_esd_in_a_joint_fit(layout, monkeypatch):
     assert rows["phases.0.cell.a"].stderr > 0.0
 
 
+@pytest.mark.parametrize("joint", [False, True])
+def test_a_fit_of_the_triple_alone_gives_no_width_agreement(joint):
+    """No free parameter has an esd here, so the esd table is empty.  That is a
+    covariance that measured nothing, never one that was not formed, and the
+    ratio of an undetermined width stays absent (#2715).  A replay forms no
+    covariance and still reads it."""
+    from rietx import replay
+
+    structure, ins = perturbed_models()
+    ref = Refinement(structure, ins)
+    ref.fit(synthesize(), plan=_triple_plan())
+    structure, ins = ref.structure.model_copy(deep=True), ref.instrument.model_copy(deep=True)
+    phase = structure.phases[0]
+    phase.lor_size.value = phase.lor_strain.value = 1e-3
+    # a U under the data's leaves the strain a positive value to land on
+    ins.profile.u.value -= 3e-3
+    ins.profile.w.value = 5e-5
+    phase.gauss_size.value, phase.gauss_strain.value = 1e-4, 2e-3
+    plan = RefinementPlan(stages=[Stage(name="widths", turn_on=_TRIPLE)])
+    if joint:
+        fitted = JointRefinement(structure, [ins, ins.model_copy(deep=True)])
+        result = fitted.fit([synthesize(), synthesize(noise_seed=8)], plan=plan)
+    else:
+        fitted = Refinement(structure, ins)
+        result = fitted.fit(synthesize(), plan=plan)
+    assert {p.stderr for p in result.parameters} == {None}
+    (block,) = result.microstructure
+    assert block.term("gauss_size").value > 0.0 and block.term("gauss_strain").value > 0.0
+    assert block.size_agreement is None and block.strain_agreement is None
+    if not joint:
+        again = replay(fitted.history, fitted.history.order[-1], synthesize())
+        assert again.microstructure[0].size_agreement > 0.0
+
+
 # --------------------------------------------------------------- #2715 -----
 # A direction known to be flat is discarded by name, so the difference error
 # of its columns never decides whether its parameters print an esd.

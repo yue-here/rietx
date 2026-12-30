@@ -4819,7 +4819,8 @@ class JointRefinement:
                 wavelength=_main_line_wavelength(models[0], per_values[0]),
                 esds=esd_hist0,
                 floors=per_floors[0], tof=_is_tof(models[0]),
-                undetermined=undetermined_paths(mt.tables[0], esd_hist0)),
+                undetermined=undetermined_paths(
+                    mt.tables[0], esd_hist0 if stderr is not None else None)),
             # each pattern's background screen, ``pattern.<h>.``-scoped, so
             # ``for_pattern`` hands a report its own (WP-1341); ``None``
             # where nothing was screened, the single fit's empty state

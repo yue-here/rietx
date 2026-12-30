@@ -281,9 +281,15 @@ def microstructure_table(structure: Structure, values: dict[str, float], *,
 
 
 def undetermined_paths(table, esds: dict[str, float] | None) -> set[str]:
-    """The entries of ``table`` a fit moved and gave no esd, or none where it
-    formed no esds at all (``replay``, or a covariance that failed)."""
-    return {p for p in table.moving_paths if p not in esds} if esds else set()
+    """The entries of ``table`` a fit moved and gave no esd.
+
+    ``esds`` is ``None`` where no covariance was formed (``replay``, or one
+    that failed), and nothing was asked of any path.  An empty dict is a
+    covariance that gave no path an esd, as where W, a size and a strain are
+    all that was free, so every moving path is in the answer (#2715)."""
+    if esds is None:
+        return set()
+    return {p for p in table.moving_paths if p not in esds}
 
 
 def _agreement(block: PhaseMicrostructure, numerator: str,
