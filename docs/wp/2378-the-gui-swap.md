@@ -150,17 +150,9 @@ No flag, threshold or automatic action. The inventory walk is a test.
   carries none, so `Peaks.svelte` skips the other fit. A compared step's payload has `y_background`:
   keep it on `Overlay` and `Drawn`, draw `netCurve` of the two, and widen `shapeRange`. An agent's
   running fit sends no background, so it needs a field on the server. No other WP owns it.
-- **The instrument menu is free to build (2026-12-30).** Yue saw it drawn and asked for another
-  session to pick it up. It is a pull request of its own. The instrument band's `⋯` gains three rows:
-  - `Surface roughness ▸` with `Suortti`, `Pitschke` and `None`. It adds the two numbers of that
-    model, and is grey, with the reason, unless the data are X-ray and Bragg-Brentano.
-  - `Add a broad background peak…`, which asks for 2θ and height.
-  - `Add an extra peak…`, which asks for 2θ.
-
-  A tick shows the model that is on. New rows arrive unticked, and ⌘Z undoes each click. A broad or
-  extra peak is deleted from its own row. The phase menu (#2742) is the pattern:
-  `gui/phase_features.py`, `POST /api/structure/feature` and `gui/src/lib/features.ts`. Send Yue a
-  picture where the build differs from this.
+- **The instrument menu is built (2026-12-30, PR #2746).** The instrument band's `⋯` gives surface
+  roughness, a broad background peak and an extra peak. The handover entry of that day has where it
+  differs from the drawing.
 - **`Anisotropic ADPs` has two faults the phase menu's route avoids (2026-12-30).** Turned on while
   the atom's Biso is ticked, it is refused with a pydantic message. Turned off and on again after a
   fit that freed the tensor, its rows come back ticked. `GuiSession.structure_feature` shows both
@@ -739,6 +731,74 @@ npm --prefix gui test && npm --prefix gui run check
 
 ## Handover log
 
+- **2026-12-30** (ghostshift runner, branch `wp2378-instrument-menu`, PR #2746) — A person can now
+  add surface roughness, a broad background peak or an extra peak from the window, and delete a peak
+  from its own row. Before, only Python or an agent could. Yue saw the menu drawn and asked for it as
+  its own pull request.
+
+  *Done.*
+  1. **The route.** `POST /api/instrument/feature` makes one `Refinement.edit` a click.
+     `gui/instrument_features.py` holds what each item adds. `GET /api/instrument` says which
+     roughness is on, and why none can be. The schema's own validators decide where roughness
+     applies: the route tries the block on a copy.
+  2. **The menu.** Three rows stand under `Source and geometry…`. The two peak rows open a small form.
+     A 2θ outside the pattern, or a height that is not above 0, is refused in the form.
+  3. **The table.** Each peak is a group of its own under Background, titled by its 2θ. Its `⋯`, or a
+     right-click, has `Delete`. Deleting one renumbers the free paths, holds, ties and restraints of
+     the later ones.
+  4. **Two more ways in.** The command palette lists the rows, and the filter box offers one that its
+     text names.
+
+  *Starting values.* All are the schema's defaults but one. Suortti a 0.5 and b 0, Pitschke c 0 and
+  τ 0.05, a broad peak 5° wide, an extra peak 0.1° wide with η 0.5 and area 0. An extra peak's 2θ
+  must have limits and the schema gives none, so it takes the pattern's 2θ range.
+
+  *Settled by Claude*, both checked blind by `decision-check`, which found the build in the tree and
+  so was not fully blind.
+  - The extra peak's 2θ limits are the pattern's range, on the ruling of 2026-10-21 that callers set
+    the bounds. The alternative was a window about the typed value, whose width nothing written gives.
+    The holder guide asks for a narrow range, and the manual says how to set one. On fluorapatite with
+    a 0.12° line added, the whole range and ±0.5° landed alike in 11 of 12 fits. In the twelfth only
+    the whole range found the line. The checker found that a limit past about 172° under Cu Kα drops
+    the Kα2 image, so the upper limit stops where the longest line stops diffracting.
+  - Roughness is grey too where every phase is fitted by Pawley or Le Bail, since it reaches no
+    refined intensity (`gui/STYLE.md`, "only when certain"). The alternative was the spec's two
+    conditions alone. One phase still in Rietveld keeps the row live.
+
+  *Where it differs from the drawing.* A peak's group title carries its position. Its rows are named
+  2θ, Height, Width, Area and Mixing. The peak's `⋯` stands at the right end of its row, under the
+  band's own, and shows on hover.
+
+  *Checked, no code needed.* The window has no joint fit, and a time-of-flight pattern is refused
+  when a project is made. A series uses the project's instrument, so what is added here is in it. In a
+  running or a watching window the rows are disabled and the route refuses.
+
+  *Review.* `/code-review high --fix` found four faults, all fixed. A delete refused over its restraint
+  list left the peak relabelled. A tick made while a delete was on its way landed on the next peak. A
+  menu left open over a changed list could delete the wrong peak. One import was out of order. No
+  heuristic entered the audit table, so the generality judge was not dispatched.
+
+  *Gotchas.*
+  - `Refinement.edit` matches a component by its whole content. Two alike leave it unsure which one
+    went, and it then drops the ties of both. The route marks the one to delete with a temporary label.
+    Plain Python meets this still, and its restraints on a later component are not renumbered.
+  - The exported script's `ref.edit(…)` does not clear what a run left free. Roughness switched off and
+    on after a fit can come back ticked in the script's copy, as with the phase menu's corrections.
+
+  *Measured* (Windows, `[dev]` with playwright, CPython 3.12). The 41 `*_browser.py`
+  files, which CI skips: 511 passed, 10 skipped, 1 failed. The failure is a focus check on the key page
+  (`test_gui_access_browser.py`), and its file passed alone (6). The fast selection without those
+  files: 28930 passed, 626 skipped, 30 xfailed, 1 failed. The failure was real: `gui-guide.md` was over
+  its 50 000 characters. It was cut to fit, and the manual and docs files then passed (160). vitest
+  1454 passed, svelte-check clean. The 14 added server tests (34 cases) took 12 s in that run. With the
+  free-path filter, the restraint renumbering, the temporary label or the upper-limit stop taken out,
+  the tests written for each fail. The slow tests did not run, since nothing outside `gui/` changed.
+
+  `gui-guide.md` now has 2 characters to spare, so the next addition to it needs a cut or a split.
+
+  *Next.* The two `Anisotropic ADPs` faults in § Inherited. Then the TOPAS transparency line, which
+  waits on Mike.
+
 - **2026-12-30** (ghostshift runner, branch `wp2378-phase-menu-features`, PR #2742) — A person can now
   switch on a phase's anisotropic strain, preferred orientation or extinction from the window. Before,
   only Python or an agent could. Yue asked for it after testing the GUI ("Can't find some features like
@@ -776,7 +836,7 @@ npm --prefix gui test && npm --prefix gui run check
   files. Six browser files: 102 passed and 1 failed, a test that listed the old menu, fixed and passed
   alone. vitest 1439 passed, svelte-check clean. The other browser files and the full suite were not run.
 
-  *Next.* The instrument menu, in § Inherited, once Yue approves it by name.
+  *Next.* The instrument menu, in § Inherited, once Yue approves it by name. (Built the same day, PR #2746.)
 
 - **2026-12-29** (ghostshift runner, branch `wp2378-late-font-and-settings-save`, PR #2709) — The
   parameter panel now always opens at the width its atom table needs, and two settings chosen
