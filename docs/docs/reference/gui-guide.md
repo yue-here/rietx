@@ -193,9 +193,10 @@ picture as `Pattern plot (PNG)…`.
 
 The `Peaks` graph frames six peaks of the last fit. `Show` chooses them, and
 the line beside it says how. `Peaks across the pattern` takes the strongest in
-each sixth of the pattern, with at least one for each phase. `Worst fitted
-peaks` takes the windows that add most to χ². `Strongest peaks` takes the
-tallest. A strip shades each window's range on the whole pattern. Each window's
+each sixth of the pattern. A phase left without a window then takes one from the
+phase that has the most, whose lowest peak gives way. The line says how many
+gave way. A phase with no line in range gets no window. `Worst fitted peaks`
+takes the windows that add most to χ². `Strongest peaks` takes the tallest. A strip shades each window's range on the whole pattern. Each window's
 title gives its 2θ, hkl and phase, and `‹` and `›` step it to the next peak.
 
 Each window draws the observed points, the last fit and a residual strip below

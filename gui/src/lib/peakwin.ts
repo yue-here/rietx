@@ -231,22 +231,38 @@ export function fittedRange(c: Curves): [number, number] | null {
   return fitted?.length ? [tt[fitted[0]], tt[fitted[fitted.length - 1]]] : null;
 }
 
+/** The peaks a choice may pick: a declared one has no hkl. */
+function pickable(peaks: readonly Peak[]): number[] {
+  const labelled = peaks.some((p) => p.hkl);
+  return peaks.map((_, i) => i).filter((i) => !labelled || peaks[i].hkl);
+}
+
+/** The tallest of the peaks `of`, the first of equals. */
+const tallestOf = (peaks: readonly Peak[], of: readonly number[]) =>
+  of.reduce((a, b) => (peaks[b].height > peaks[a].height ? b : a));
+
+/** The strongest peak in each `n`th of the range that holds one. */
+function strongestInEach(peaks: readonly Peak[], [t0, t1]: readonly [number, number], n: number): number[] {
+  const parts: number[][] = Array.from({ length: n }, () => []);
+  for (const i of pickable(peaks))
+    parts[Math.min(n - 1, Math.max(0, Math.floor(((peaks[i].center - t0) / (t1 - t0)) * n)))].push(i);
+  return parts.filter((p) => p.length).map((p) => tallestOf(peaks, p));
+}
+
 /**
  * The peaks shown, as ascending indices into `peaks` (WP-2436).
  *
  * `across` is the strongest in each `n`th of the range. A phase it leaves out
- * then takes the nearest window of the phase that has the most, or a window
- * more where each phase has one. `worst` and `strongest` take the highest share
- * of χ² and the tallest, each clear of the ones before it, so a cluster of
- * peaks takes one window. A declared peak, which has no hkl, is reached by the
- * arrows and never chosen.
+ * then takes the window of the lowest peak of the phase that has the most, or a
+ * window more where each phase has one. So the tallest peak of the pattern
+ * keeps its window. `worst` and `strongest` take the highest share of χ² and
+ * the tallest, each clear of the ones before it, so a cluster of peaks takes
+ * one window. A declared peak, which has no hkl, is reached by the arrows and
+ * never chosen.
  */
 export function choosePeaks(peaks: readonly Peak[], how: Choosing, range: readonly [number, number] | null,
                             n = SHOWN): number[] {
-  const labelled = peaks.some((p) => p.hkl);
-  const ids = peaks.map((_, i) => i).filter((i) => !labelled || peaks[i].hkl);
-  const top = (of: number[], by: "height" | "share") =>
-    of.reduce((a, b) => (peaks[b][by] > peaks[a][by] ? b : a));
+  const ids = pickable(peaks);
   const inOrder = (of: number[]) => of.sort((a, b) => a - b);
   if (how !== "across") {
     const by = how === "worst" ? "share" : "height";
@@ -259,36 +275,33 @@ export function choosePeaks(peaks: readonly Peak[], how: Choosing, range: readon
     return inOrder(out);
   }
   if (!range || !ids.length) return [];
-  const [t0, t1] = range;
-  const parts: number[][] = Array.from({ length: n }, () => []);
-  for (const i of ids)
-    parts[Math.min(n - 1, Math.max(0, Math.floor(((peaks[i].center - t0) / (t1 - t0)) * n)))].push(i);
-  const out = parts.filter((p) => p.length).map((p) => top(p, "height"));
+  const out = strongestInEach(peaks, range, n);
   for (const phase of new Set(ids.map((i) => peaks[i].phase))) {
     if (out.some((i) => peaks[i].phase === phase)) continue;
     const own = ids.filter((i) => peaks[i].phase === phase);
     const alone = own.filter((i) => ids.every((o) => peaks[o].phase === phase
       || Math.abs(peaks[o].center - peaks[i].center) > Math.max(peaks[o].fwhm, peaks[i].fwhm)));
-    const add = top(alone.length ? alone : own, "height");
+    const add = tallestOf(peaks, alone.length ? alone : own);
     if (out.length >= n) {
       const count = new Map<string, number>();
       for (const i of out) count.set(peaks[i].phase, (count.get(peaks[i].phase) ?? 0) + 1);
-      const [most, held] = [...count].reduce((a, b) => (b[1] > a[1] ? b : a));
-      if (held > 1) {
-        const away = (i: number) => Math.abs(peaks[i].center - peaks[add].center);
-        out.splice(out.indexOf(out.filter((i) => peaks[i].phase === most)
-          .reduce((a, b) => (away(b) < away(a) ? b : a))), 1);
-      }
+      const held = Math.max(...count.values());
+      // the last of equals gives way, since the first is the one called tallest
+      if (held > 1) out.splice(out.indexOf(out.filter((i) => count.get(peaks[i].phase) === held)
+        .reduce((a, b) => (peaks[b].height <= peaks[a].height ? b : a))), 1);
     }
     out.push(add);
   }
   return inOrder(out);
 }
 
-/** How the windows were chosen, in one line. */
-export function howChosen(how: Choosing, peaks: readonly Peak[]): string {
+/** How the windows `shown` were chosen by `choosePeaks`, in one line. */
+export function howChosen(how: Choosing, peaks: readonly Peak[], shown: readonly number[],
+                          range: readonly [number, number] | null, n = SHOWN): string {
   if (how === "worst") return "The peaks that add most to χ².";
   if (how === "strongest") return "The tallest peaks in the fit.";
+  const gone = range ? strongestInEach(peaks, range, n).filter((i) => !shown.includes(i)).length : 0;
+  if (gone) return `The strongest peak in each sixth of the pattern. ${gone} gave way to show every phase.`;
   return `The strongest peak in each sixth of the pattern${
     new Set(peaks.filter((p) => p.hkl).map((p) => p.phase)).size > 1 ? ", with at least one for each phase" : ""}.`;
 }

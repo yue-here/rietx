@@ -156,7 +156,8 @@
   // chosen ones; a payload with the same peaks keeps the windows the person
   // stepped to. Derived rather than reset in an effect, so a render never
   // indexes a shorter set with the last set's picks
-  const opening = $derived(choosePeaks(windows, choosing, curves ? fittedRange(curves) : null));
+  const range = $derived(curves ? fittedRange(curves) : null);
+  const opening = $derived(choosePeaks(windows, choosing, range));
   const windowsKey = $derived(`${opening.join(",")}:${windows.map((w) => w.center).join(",")}`);
   let stepped = $state<{ key: string; picks: number[] } | null>(null);
   const picks = $derived(stepped?.key === windowsKey ? stepped.picks : opening);
@@ -431,7 +432,7 @@
         >{chosen.label}<svg class="chev" viewBox="0 0 16 16" aria-hidden="true"
           ><path d="M4.5 6.25 8 9.75l3.5-3.5" /></svg></button></span>
     {#if refused}<span class="said" role="status">{refused}.</span>
-    {:else if windows.length}<span class="said">{howChosen(choosing, windows)}</span>{/if}
+    {:else if windows.length}<span class="said">{howChosen(choosing, windows, opening, range)}</span>{/if}
   </div>
 
   {#if windows.length}

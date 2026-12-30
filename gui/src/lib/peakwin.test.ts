@@ -109,6 +109,11 @@ const shown = (c: any, how: "across" | "worst" | "strongest" = "across") => {
   return choosePeaks(peaks, how, fittedRange(c)).map((i) => `${peaks[i].phase} ${peaks[i].center.toFixed(2)}`);
 };
 
+const said = (c: any) => {
+  const peaks = peakList(c), range = fittedRange(c);
+  return howChosen("across", peaks, choosePeaks(peaks, "across", range), range);
+};
+
 describe("which peaks the windows open on (WP-2436)", () => {
   // 10-70°, so a sixth is 10° wide
   const major: [number, number][] = [[12, 100], [18, 900], [25, 500], [33, 400], [38, 800], [45, 300], [55, 200], [65, 90]];
@@ -116,15 +121,42 @@ describe("which peaks the windows open on (WP-2436)", () => {
   it("takes the strongest peak in each sixth of a one-phase pattern", () => {
     const c = phases({ quartz: major });
     expect(shown(c)).toEqual(["quartz 18.00", "quartz 25.00", "quartz 38.00", "quartz 45.00", "quartz 55.00", "quartz 65.00"]);
-    expect(howChosen("across", peakList(c))).toBe("The strongest peak in each sixth of the pattern.");
+    expect(said(c)).toBe("The strongest peak in each sixth of the pattern.");
   });
 
-  it("gives a weak minor phase the nearest window of the phase that has most", () => {
+  it("gives a weak minor phase the lowest window of the phase that has most", () => {
     const c = phases({ quartz: major, zincite: [[31, 6], [47, 9]] });
-    // 47° stands nearest to the quartz window at 45°
-    expect(shown(c)).toEqual(["quartz 18.00", "quartz 25.00", "quartz 38.00", "zincite 47.00", "quartz 55.00", "quartz 65.00"]);
-    expect(howChosen("across", peakList(c)))
-      .toBe("The strongest peak in each sixth of the pattern, with at least one for each phase.");
+    // the quartz peak at 65° is the lowest of its six
+    expect(shown(c)).toEqual(["quartz 18.00", "quartz 25.00", "quartz 38.00", "quartz 45.00", "zincite 47.00", "quartz 55.00"]);
+    expect(said(c)).toBe("The strongest peak in each sixth of the pattern. 1 gave way to show every phase.");
+  });
+
+  it("keeps the tallest peak of the pattern when phases are added beside it", () => {
+    // each minor phase's strongest line stands next to a tall quartz peak
+    const one = phases({ quartz: major, zincite: [[19, 6]] });
+    expect(shown(one)).toEqual(["quartz 18.00", "zincite 19.00", "quartz 25.00", "quartz 38.00", "quartz 45.00", "quartz 55.00"]);
+    const two = phases({ quartz: major, zincite: [[19, 6]], corundum: [[37, 8]] });
+    expect(shown(two)).toEqual(["quartz 18.00", "zincite 19.00", "quartz 25.00", "corundum 37.00", "quartz 38.00", "quartz 45.00"]);
+    expect(said(two)).toBe("The strongest peak in each sixth of the pattern. 2 gave way to show every phase.");
+  });
+
+  it("takes a window from no phase's last one, and from the lowest where phases hold as many", () => {
+    // a and b hold three each: b's 60 is the lowest of the six
+    const c = phases({ a: [[12, 900], [32, 100], [52, 90]], b: [[22, 800], [42, 70], [62, 60]], c: [[13, 5]] });
+    expect(shown(c)).toEqual(["a 12.00", "c 13.00", "b 22.00", "a 32.00", "b 42.00", "a 52.00"]);
+    // five minor phases leave quartz its tallest peak alone
+    const many = phases({ quartz: major, ...Object.fromEntries("abcde".split("").map((p, k) => [p, [[21 + 9 * k, 5]]])) } as any);
+    expect(shown(many).filter((s) => s.startsWith("quartz"))).toEqual(["quartz 18.00"]);
+    // equal heights: the first stands for the tallest
+    const level = phases({ quartz: [15, 25, 35, 45, 55, 65].map((x) => [x, 100]), zincite: [[16, 5]] });
+    expect(shown(level)).toEqual(["quartz 15.00", "zincite 16.00", "quartz 25.00", "quartz 35.00", "quartz 45.00", "quartz 55.00"]);
+  });
+
+  it("says each phase has a window where none gave way", () => {
+    // the last sixth is empty, so zincite's window is one more
+    const c = phases({ quartz: major.slice(0, 7), zincite: [[47, 9]] });
+    expect(shown(c)).toHaveLength(6);
+    expect(said(c)).toBe("The strongest peak in each sixth of the pattern, with at least one for each phase.");
   });
 
   it("gives a phase hidden under another's peaks a window at its clearest line", () => {
