@@ -17571,9 +17571,9 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: names the recorded figures to compare, where the profile one "
                   "cannot compare, and the range that would separate them; picks none")),
     Row("INDEX_NOT_VALIDATED.suggestion", "suggestion", tier=1, ambiguity=1, value=2,
-        evidence=("arithmetic: names the two arguments whose absence skipped the validation "
-                  "fit, or, where every fit that ran raised, an input they share and the "
-                  "field that holds each error")),
+        evidence=("arithmetic: names what the validation fit needed and did not get, or, where "
+                  "every fit that ran raised, the two inputs they share and the field that "
+                  "holds each error")),
     Row("INDEX_PREDICTED_BUT_ABSENT.suggestion", "suggestion", tier=1, ambiguity=2, value=1,
         evidence=("arithmetic: a cell that predicts every reflection of another has all of "
                   "its fit's freedom, so its converged Rwp is no worse and cannot separate "
@@ -17617,8 +17617,8 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: splits the missing systems by whether the list can determine a "
                   "cell there, and names a search or more lines for each kind (WP-2149)")),
     Row("INDEX_VALIDATION_FAILED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
-        evidence=("arithmetic: names the instrument description, an input every candidate's fit "
-                  "shares, so a fault in it fails all alike")),
+        evidence=("arithmetic: sends the reader to the error, then to the two inputs every "
+                  "candidate's fit shares, so a fault in one can fail all alike")),
     Row("INDEX_VOLUME_TOO_LARGE.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: names missed weak lines first, since each raises Smith's "
                   "estimate, then a narrower max_volume, which drops the cell from the "

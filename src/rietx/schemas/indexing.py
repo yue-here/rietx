@@ -493,8 +493,8 @@ Confidence = Literal["high", "medium", "low"]
 #: attempted): absence of a test and a failed test are not the same statement.
 #: ``validation_raised`` — the validation fit stopped with an error, so nothing
 #: was measured.  **Capping**, apart from ``validation_failed`` since 1.16
-#: (answer 2): a raised fit is no evidence (WP-2076), and a mis-declared
-#: instrument raises on every candidate alike.
+#: (answer 2): a raised fit is no evidence (WP-2076), and a wrong
+#: ``two_theta_limits`` raises on every candidate alike.
 #: ``supercell_refuted`` — another reported candidate is a sublattice of this
 #: one, and the lines this one adds that no extinction could remove are seen no
 #: more often than chance (``CellCandidate.supercell_checks``); the candidate is

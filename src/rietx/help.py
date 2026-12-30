@@ -1975,7 +1975,8 @@ CELL_RELATION_HELP: dict[str, HelpEntry] = {
 _CONFIDENCE_GATE = "reference/indexing.html#the-confidence-gate"
 
 #: What the grade ``medium`` says, in the manual's words.  No entry is about
-#: the grade itself, so the entries that speak of one carry it.
+#: the grade itself, so two that a reader of one meets carry it: the caveat
+#: beside a single-engine cell, and the run no fit tested.
 _MEDIUM_MEANS = (
     "`medium` means that nothing has been found against the cell so far. Several "
     "cells can be `medium`, and the true one may not be listed."
@@ -2066,8 +2067,8 @@ INDEXING_CAVEAT_HELP: dict[str, HelpEntry] = {
         label="whole-pattern check stopped with an error",
         description=(
             "The whole-profile fit on this candidate raised an error, so nothing was "
-            "measured. It caps the grade. An error on every candidate points at the "
-            "instrument, not at the cells."
+            "measured. It caps the grade. An error on every candidate points at what the "
+            "fits share, `two_theta_limits` and the instrument, not at the cells."
         ),
         anchor=_CONFIDENCE_GATE,
     ),
@@ -4154,7 +4155,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "pattern has none. Every candidate is capped below high confidence. "
             + _MEDIUM_MEANS + " To "
             "validate them, pass the data and the instrument and leave `validate` on. "
-            "Where the fits stopped with an error, check the instrument first."
+            "Where the fits stopped with an error, read it first, then check "
+            "`two_theta_limits` and the instrument."
         ),
     ),
     "INDEX_PREDICTED_BUT_ABSENT": HelpEntry(
@@ -4288,8 +4290,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "The whole-pattern fit that validates this candidate raised an "
             "error, so nothing was measured for it. The candidate is neither supported "
-            "nor refuted, and `validation_raised` caps its grade. A mis-declared "
-            "instrument profile fails every candidate alike. Check that first."
+            "nor refuted, and `validation_raised` caps its grade. Read the error "
+            "first. If every candidate fails alike, check what the fits share: "
+            "`two_theta_limits` and the instrument."
         ),
     ),
     "INDEX_VOLUME_TOO_LARGE": HelpEntry(
