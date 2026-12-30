@@ -1,6 +1,6 @@
 # WP-2435 — A restraint names its symmetry image by the group's own operation
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: 🔄 2026-12-30 — built, pull request for #2719
 Track: What fires, and what stays silent
 Depends on: —
 Priority: P2 2026-12-30 — a silent wrong contact on a path few fits run (an atom that lands on a special position under a restraint that names its image)
@@ -81,13 +81,13 @@ refusal"). The blind check of 2026-12-30 picked the same and added option 1 to a
 ## Tasks
 
 - [x] Yue's answer on the form (§ Ruling), 2026-12-30.
-- [ ] The restraint kinds take the CIF code and `op_index` raises, naming it. `_resolve_image` and the anti-bump builder count the group's operation list. The edit refusal stays for a
+- [x] The restraint kinds take the CIF code and `op_index` raises, naming it. `_resolve_image` and the anti-bump builder count the group's operation list. The edit refusal stays for a
       changed group or operation list.
-- [ ] The read step for stored documents, naming each restraint whose list cannot be told.
-- [ ] Tests: the issue's script; the short-to-long case with `anti_bump_restraints`; a stored document from
+- [x] The read step for stored documents, naming each restraint whose list cannot be told.
+- [x] Tests: the issue's script; the short-to-long case with `anti_bump_restraints`; a stored document from
       1.14.0 with an image on a special position; the translated contacts equal to the old ones. Obs/calc/diff PNGs to `tests/output/`.
-- [ ] Manual: `guides/restrain.md` and `reference/parameter-table.md` say what the number counts.
-- [ ] Skill: the `HISTORY_RESTRAINT_IMAGE_UNSTATED` row of `references/diagnostics-reading.md` states the new form, or none if it does not change.
+- [x] Manual: `guides/restrain.md` and `reference/parameter-table.md` say what the number counts.
+- [x] Skill: the `HISTORY_RESTRAINT_IMAGE_UNSTATED` row of `references/diagnostics-reading.md` states the new form, or none if it does not change.
 
 ## Acceptance
 
@@ -106,6 +106,21 @@ documents opens on its old contact or is named.
 
 ## Handover log
 
+- **2026-12-30** — built. A restraint now keeps its contact when an atom lands on a special position, since it names the
+  copy by the code the geometry table prints. The issue's script holds Mn-O1 at 2.122 Å with Rwp 0.0009 on both fits (`main`: 3.898 Å
+  and 0.4840 on the second), and rows from `anti_bump_restraints` hold in the other direction too.
+  - *Fields.* `symmetry_j` on a bond and an anti-bump row, `symmetry_i` and `symmetry_k` on an angle, `symmetries` on a plane and a torsion.
+    The old fields raise and name the code. `src/rietx/_symcode.py` is the one reader and writer of a code.
+  - *Stored documents* (`crystallography/stored_images.py`, schema 0.65). A number is read in the list that the structure beside it gives.
+    Where the atom landed during the history, the steps that hold the row settle it: a row carried from before the landing counts the long
+    list. A row first seen on the landed structure fits both lists and is named by `HISTORY_RESTRAINT_IMAGE_UNSTATED`, with both codes.
+    That includes rows that `anti_bump_restraints` built after a landing.
+  - *A shift past four cells* is refused in new input, since CIF has no code for one. A stored one opens and is named. In 5877 database
+    structures none of the 4.4 million contacts under 4 Å needs one.
+  - *Test documents.* No stored document held an image number before, so `tests/data/stored_1_14_0_restraint_images/`, written by release 1.14.0,
+    covers every kind: 13 of its 14 numbered images are translated to the contact 1.14.0 reported, and one is named.
+  - *Next:* review. #2734 (issue #2720) meets this change in `model/restraints.py`. With both, its `sites=` arguments and the "settle
+    first" advice are not needed; its measuring of a landed atom on the position itself still is.
 - **2026-12-30** — created, from the 2026-12-30 issue triage (issue #2719). Checked against the tree at
   `4240f87aa2`: the issue's script reproduces to its digits, and `op_index` is read from the atom's own list. No open WP owns
   it: WP-2121 and WP-2140, which made restraints follow their atoms, are closed and left this case named and unbuilt; WP-2418 owns how many
