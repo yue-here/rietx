@@ -1,0 +1,332 @@
+"""A restraint's symmetry image keeps its contact, and a history 1.14.0 saved opens on the same contacts (WP-2435).
+
+Up to 1.14 a restraint named an image by ``op_index``, a place in the list of operations giving *its atom* separate
+images, which is shorter on a special position than off it (issue #2719).  It is now a CIF symmetry code counted in the
+group's own list.  ``tests/data/stored_1_14_0_restraint_images/`` was written by the source tree of tag ``v1.14.0``
+(``tests/data/README.md`` says how): O1 starts beside the two-fold axis of C2/c and its first fit lands it there, O3
+sits exactly on the axis from the start, and each restraint kind that takes an image names one.
+
+Every length here is worked out by hand from the operations as ITA Vol. A lists them for no. 15 (unique axis b, cell
+choice 1), never by the package.
+"""
+from __future__ import annotations
+
+import json
+import shutil
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+import rietx as rx
+from rietx.history.tree import RefinementTree
+from rietx.model.restraints import anti_bump_restraints
+from rietx.schemas.structure import (
+    AngleRestraint,
+    BondRestraint,
+    TorsionRestraint,
+    restraint_images,
+    structure_as_it_ran,
+)
+
+P = rx.Parameter
+FIXTURE = Path(__file__).parent / "data" / "stored_1_14_0_restraint_images"
+EXPECTED = json.loads((FIXTURE / "expected.json").read_text(encoding="utf-8"))
+STORED = {r["node"]["id"]: r["node"] for r in map(json.loads, (FIXTURE / "history.jsonl").read_text(
+    encoding="utf-8").splitlines()) if r["record"] == "node"}
+
+#: C2/c, (0,0,0)+ then (1/2,1/2,0)+: x,y,z; -x,y,-z+1/2; -x,-y,-z; x,-y,z+1/2.
+_HALF = [((1, 1, 1), (0, 0, 0)), ((-1, 1, -1), (0, 0, .5)), ((-1, -1, -1), (0, 0, 0)), ((1, -1, 1), (0, 0, .5))]
+GROUP = [(np.array(r), np.add(t, c)) for c in ((0, 0, 0), (.5, .5, 0)) for r, t in _HALF]
+#: The places in GROUP of the operations giving an atom on the axis (0, y, 1/4) its four images.
+ON_AXIS = [0, 2, 4, 6]
+CELL = (9.0, 6.0, 7.0, 105.0)
+
+
+def _place(x, code: str):
+    if code == ".":
+        return np.asarray(x)
+    n, klm = code.split("_")
+    r, t = GROUP[int(n) - 1]
+    return r * np.asarray(x) + t + [int(c) - 5 for c in klm]
+
+
+def _cart(x):
+    a, b, c, beta = CELL
+    beta = np.radians(beta)
+    return np.array([a * x[0] + c * x[2] * np.cos(beta), b * x[1], c * x[2] * np.sin(beta)])
+
+
+def _measure(points):
+    """A distance, an angle or a torsion in Å or degrees, by the number of points; a scatter for more is not needed."""
+    p = [_cart(x) for x in points]
+    if len(p) == 2:
+        return float(np.linalg.norm(p[0] - p[1]))
+    if len(p) == 3:
+        u, v = p[0] - p[1], p[2] - p[1]
+        return float(np.degrees(np.arccos(u @ v / np.linalg.norm(u) / np.linalg.norm(v))))
+    b1, b2, b3 = p[1] - p[0], p[2] - p[1], p[3] - p[2]
+    m, n = np.cross(b1, b2), np.cross(b2, b3)
+    return float(np.degrees(np.arctan2(np.linalg.norm(b2) * (b1 @ n), m @ n)))
+
+
+def _contact(r, xyz):
+    """What restraint ``r`` measures, by hand from its codes."""
+    if isinstance(r, AngleRestraint):
+        return _measure([_place(xyz[r.atom_i], r.symmetry_i), xyz[r.atom_j], _place(xyz[r.atom_k], r.symmetry_k)])
+    if isinstance(r, TorsionRestraint):
+        return _measure([_place(xyz[a], s or ".") for a, s in zip(r.atoms, r.symmetries, strict=True)])
+    return _measure([xyz[r.atom_i], _place(xyz[r.atom_j], r.symmetry_j)])
+
+
+def _xyz(structure):
+    return {a.label: np.array([a.x.value, a.y.value, a.z.value]) for a in structure.phases[0].atoms}
+
+
+def _codes(structure):
+    return [[c for *_, c in restraint_images(r)] for r in structure.phases[0].restraints]
+
+
+def _load(path=FIXTURE / "history.jsonl"):
+    notes = []
+    return RefinementTree.load(path, diagnostics=notes), [
+        d for d in notes if d.code == "HISTORY_RESTRAINT_IMAGE_UNSTATED"]
+
+
+#: 1.14.0's fit report lists a planarity's four atoms, and one row for every other kind.
+PRINTED = {0: 0, 1: 1, 2: 2, 3: 3, 5: 8, 6: 9}
+
+
+def test_the_fixture_holds_numbers_on_a_special_position():
+    """Guard on the fixture: a number in each kind that takes one, with O1 beside the axis at first and landed later."""
+    first, landed = (STORED[n]["state"]["structure"]["phases"][0] for n in ("n0000", "n0001"))
+    fields = [set(r) for r in first["restraints"]]
+    assert [next(k for k in ("max_distance", "min_distance", "target", "target_deg") if k in f) if "op_index" in f
+            else sorted(f & {"op_index_i", "op_indices", "target_deg"}) for f in fields] == [
+        "target", "max_distance", "min_distance", ["op_index_i", "target_deg"], ["op_indices"],
+        ["op_indices", "target_deg"], "target"]
+    assert first["restraints"][0]["op_index"] == 1 and "symmetry_j" not in json.dumps([first, landed])
+    x = [p["atoms"][2]["x"]["value"] for p in (first, landed)]
+    assert x[0] == 0.012 and 0 < abs(x[1]) < 1e-4
+
+
+def test_every_stored_restraint_opens_on_its_old_contact():
+    """Each code measures what 1.14.0 measured with the list its fit counted, at every step of the history."""
+    tree, _ = _load()
+    want = [["2_555"], ["4_565"], ["3_566"], ["2_555", "2_655"], ["2_555", "1_555", "3_666"],
+            ["2_555", "5_545", "1_555"], ["3_565"]]
+    for node in tree.nodes.values():
+        assert _codes(node.state.structure)[:7] == want, node.id
+    # against 1.14.0's own report of the fit that landed O1, still counting eight operations
+    xyz, rows = _xyz(tree.nodes["n0001"].state.structure), tree.nodes["n0001"].state.structure.phases[0].restraints
+    for k, at in PRINTED.items():
+        assert _contact(rows[k], xyz) == pytest.approx(EXPECTED["n0001"]["computed"][at], abs=1e-9), k
+
+
+def test_the_old_release_lost_the_contact_and_the_read_does_not():
+    """The refit after the occupancy was restated counted four operations and pulled another Mn-O1 pair (#2719)."""
+    tree, _ = _load()
+    structure = tree.nodes["n0003"].state.structure
+    r, xyz = structure.phases[0].restraints[0], _xyz(structure)
+    assert EXPECTED["n0003"]["computed"][0] == pytest.approx(3.891, abs=1e-3)
+    old = GROUP[ON_AXIS[1]]
+    assert _measure([xyz["Mn"], old[0] * xyz["O1"] + old[1]]) == pytest.approx(3.891, abs=1e-3)
+    # O1 slid along the axis in that fit; the pair the restraint was written for is the coded one
+    assert _contact(r, xyz) == pytest.approx(_measure([xyz["Mn"], GROUP[1][0] * xyz["O1"] + GROUP[1][1]]), abs=1e-12)
+    assert _contact(r, _xyz(tree.nodes["n0002"].state.structure)) == pytest.approx(2.122, abs=1e-3)
+
+
+def test_a_number_with_two_readings_is_named_and_kept():
+    """The rows ``anti_bump_restraints`` built after the landing count four operations.  The file cannot say so: a
+    row written beside the axis would hold the same number.  The one place both lists agree on is read."""
+    tree, notes = _load()
+    held = _codes(tree.nodes["n0005"].state.structure)[7:]
+    assert held == [["1_555"], ["3_555|5_555"]]
+    note, = notes
+    assert note.level == "warning" and note.where == ["phases.0.atoms.Mn", "phases.0.atoms.O1"]
+    assert "restraint 8" in note.message and "'3_555' or '5_555'" in note.message
+    assert "Refinement.geometry()" in note.suggestion
+    # one of the two is the contact 1.14.0 reported
+    xyz = _xyz(tree.nodes["n0005"].state.structure)
+    lengths = [_measure([xyz["Mn"], _place(xyz["O1"], c)]) for c in ("3_555", "5_555")]
+    assert EXPECTED["n0005"]["computed"][11] in [pytest.approx(d, abs=1e-9) for d in lengths]
+    # no curve is drawn with a guess
+    assert len(structure_as_it_ran(tree.nodes["n0005"].state.structure).phases[0].restraints) == 8
+
+
+def _pattern(**atoms):
+    n = rx.Instrument.constant_wavelength_neutron(1.5, fwhm_deg=0.3)
+    n.background = rx.BackgroundChebyshev(coefficients=[P(value=200.0), P(value=0.0)])
+    tt = np.arange(8.0, 140.0, 0.05)
+    truth = rx.Refinement(rx.Structure(phases=[_phase(0.0, 1.0, **atoms)]), n, history=False)
+    return n, rx.PatternData(two_theta=tt.tolist(), intensity=truth.predict(tt).tolist())
+
+
+def _phase(dx, occ, restraints=(), o3=False):
+    def atom(label, x, y, z, occ=1.0):
+        return rx.Atom(label=label, species=label.rstrip("123"), x=P(value=x), y=P(value=y), z=P(value=z),
+                       occ=P(value=occ), biso=P(value=0.5))
+    return rx.Phase(name="toy", space_group="C 1 2/c 1", scale=P(value=0.01),
+                    cell={k: P(value=v) for k, v in zip(("a", "b", "c", "alpha", "beta", "gamma"),
+                                                        (9, 6, 7, 90, 105, 90), strict=True)},
+                    atoms=[atom("Mn", 0.21, 0.12, 0.31), atom("La", 0.38, 0.62, 0.05),
+                           atom("O1", dx, 0.30, 0.25 + dx, occ), atom("O2", 0.30, 0.40, 0.42),
+                           *([atom("O3", 0.0, 0.70, 0.25)] if o3 else [])],
+                    restraints=list(restraints))
+
+
+PLAN = rx.RefinementPlan(stages=[rx.Stage("all", ["phases.*.scale", "phases.*.atoms.O1.dof.*"])])
+
+
+def test_a_history_with_a_held_number_saves_refuses_and_takes_the_code(tmp_path):
+    """The next fit and an unrelated edit name the restraint.  The code goes in by an edit, and once a fit has
+    used it the log reloads without a note."""
+    log = tmp_path / "history.jsonl"
+    shutil.copy(FIXTURE / "history.jsonl", log)
+    _, data = _pattern(o3=True)
+    tree, _ = _load(log)
+    ref = rx.Refinement.from_node(tree, tree.head)
+    with pytest.raises(ValueError, match="'3_555' or '5_555'"):
+        ref.fit(data, plan=PLAN)
+    new = ref.structure.model_copy(deep=True)
+    new.phases[0].atoms[1].biso.value = 0.6
+    with pytest.raises(ValueError, match="'3_555' or '5_555'"):
+        ref.edit(structure=new)
+    new.phases[0].restraints[8].symmetry_j = "5_555"
+    ref.edit(structure=new)
+    tree, notes = _load(log)                 # the last fit still stands on the old number
+    assert _codes(tree.nodes[tree.head].state.structure)[8] == ["5_555"] and len(notes) == 1
+    ref.fit(data, plan=PLAN)
+    tree, notes = _load(log)
+    assert _codes(tree.nodes[tree.head].state.structure)[8] == ["5_555"] and notes == []
+    assert _codes(tree.nodes["n0005"].state.structure)[8] == ["3_555|5_555"]
+
+
+def test_a_refit_from_the_file_holds_the_old_contacts(tmp_path):
+    """The step whose next fit 1.14.0 got wrong, fitted here: every restraint reads what it read before the landing."""
+    tree, _ = _load()
+    state = tree.nodes["n0002"].state
+    _, data = _pattern(o3=True)
+    result = rx.Refinement(state.structure, state.instrument, history=False).fit(data, plan=PLAN)
+    assert [r.computed for r in result.restraints.rows] == pytest.approx(EXPECTED["n0001"]["computed"], abs=1e-2)
+    assert result.statistics.rwp < 0.002 < EXPECTED["n0003"]["rwp"]
+
+
+# ---- the issue's two directions -------------------------------------------------------------------------------------
+@pytest.fixture(scope="module")
+def world():
+    return _pattern()
+
+
+def _save_picture(result, name):
+    import matplotlib
+    matplotlib.use("Agg")
+    out = Path(__file__).parent / "output"
+    out.mkdir(exist_ok=True)
+    result.plot().savefig(out / name, dpi=110)
+
+
+def test_a_coded_bond_keeps_its_contact_after_the_atom_lands(world):
+    """Issue #2719's script: Mn-O1 at 2.122 Å on both fits, the second after the occupancy is restated and O1 is
+    counted by four operations."""
+    n, data = world
+    bond = BondRestraint(atom_i="Mn", atom_j="O1", target=2.122, sigma=0.001, symmetry_j="2_555")
+    ref = rx.Refinement(rx.Structure(phases=[_phase(0.012, 0.5, [bond])]), n, history=False)
+    for k in range(2):
+        result = ref.fit(data, plan=PLAN)
+        assert result.restraints.rows[0].computed == pytest.approx(2.122, abs=5e-4)
+        assert result.statistics.rwp == pytest.approx(0.0009, abs=1e-4)
+        xyz = _xyz(ref.structure)
+        assert _measure([xyz["Mn"], _place(xyz["O1"], "2_555")]) == pytest.approx(2.122, abs=5e-4)
+        _save_picture(result, f"restraint_image_fit{k + 1}.png")
+        ref.set_values({"phases.0.atoms.O1.occ": 1.0})
+
+
+def test_anti_bump_rows_built_after_a_landing_measure_the_contacts_they_were_built_for(world):
+    """The other direction: the rows are built from the landed structure, and the same refinement still counts O1 by
+    eight operations."""
+    n, data = world
+    ref = rx.Refinement(rx.Structure(phases=[_phase(0.012, 0.5)]), n, history=False)
+    ref.fit(data, plan=PLAN)
+    phase, xyz = ref.structure.phases[0], _xyz(ref.structure)
+    rows = [r for r in anti_bump_restraints(phase, {("Mn", "O"): 3.6}, margin=0.0, sigma=1000.0) if r.atom_j == "O1"]
+    built = [_measure([xyz["Mn"], _place(xyz["O1"], r.symmetry_j)]) for r in rows]
+    # by hand: every image of O1 on the axis within 3.6 Å of Mn, each once
+    images = {tuple(np.round(_place(xyz["O1"], f"{m + 1}_{k}{j}{i}"), 6)) for m in ON_AXIS
+              for k in range(4, 7) for j in range(4, 7) for i in range(4, 7)}
+    near = sorted(d for d in (_measure([xyz["Mn"], x]) for x in images) if d < 3.6)
+    assert sorted(built) == pytest.approx(near, abs=1e-5) and len(near) > 1
+    phase.restraints = rows
+    kept = [r.computed for r in ref.fit(data, plan=PLAN).restraints.rows]
+    fresh = [r.computed for r in rx.Refinement(ref.structure.model_copy(deep=True), n, history=False).fit(
+        data, plan=PLAN).restraints.rows]
+    assert kept == pytest.approx(built, abs=0.02) and fresh == pytest.approx(built, abs=0.02)
+
+
+# ---- a structure read alone, and what the constructors refuse -------------------------------------------------------
+def _old_document(dx, op, translation=(0, 0, 0)):
+    doc = json.loads(_phase(dx, 0.5, [BondRestraint(atom_i="Mn", atom_j="O1", target=2.1, sigma=0.1)]).model_dump_json())
+    del doc["restraints"][0]["symmetry_j"]
+    doc["restraints"][0].update(op_index=op, translation=list(translation))
+    return doc
+
+
+@pytest.mark.parametrize("dx, op, shift, code", [
+    (0.012, 1, (0, 0, 0), "2_555"),            # beside the axis: the group's list
+    (0.012, 6, (1, -1, 0), "7_645"),
+    (0.0, 1, (0, 1, 0), "3_565"),              # exactly on it: the atom's own list
+    (0.0, 6, (0, 0, 0), "7_555"),              # past its own list, so the group's
+    (3.7e-5, 0, (0, 0, 1), "1_556"),           # landed, and both lists agree
+])
+def test_a_structure_document_with_numbers_is_read_onto_codes(dx, op, shift, code):
+    phase = rx.Phase.model_validate(_old_document(dx, op, shift))
+    assert phase.restraints[0].symmetry_j == code
+
+
+@pytest.mark.parametrize("dx, op, shift, said", [
+    (3.7e-5, 1, (0, 0, 0), "'2_555' or '3_555'"),
+    (0.012, None, (0, 0, 1), "names no operation"),
+    (0.012, 1, (5, 0, 0), "has no code"),
+    (0.012, 8, (0, 0, 0), "names operation 9"),
+])
+def test_a_structure_document_that_does_not_name_one_image_is_refused(dx, op, shift, said):
+    with pytest.raises(ValueError, match=said):
+        rx.Phase.model_validate(_old_document(dx, op, shift))
+
+
+def test_an_op_index_is_refused_with_the_code_to_write():
+    with pytest.raises(ValueError, match="symmetry_j='2_655'"):
+        BondRestraint(atom_i="Mn", atom_j="O1", target=2.1, sigma=0.1, op_index=1, translation=(1, 0, 0))
+    with pytest.raises(ValueError, match="symmetry_i='4_555'"):
+        AngleRestraint(atom_i="Mn", atom_j="O1", atom_k="O2", target_deg=90.0, sigma=1.0, op_index_i=3)
+    with pytest.raises(ValueError, match=r"symmetries=\['1_555', '3_565', None, None\]"):
+        TorsionRestraint(atoms=["Mn", "O1", "O2", "La"], target_deg=0.0, sigma=1.0,
+                         op_indices=[0, 2, None, None], translations=[(0, 0, 0), (0, 1, 0), (0, 0, 0), (0, 0, 0)])
+
+
+@pytest.mark.parametrize("code", ["2", "0_555", "2_55", "x_555", "9_555", "2_555|3_555", ""])
+def test_a_code_that_names_no_image_is_refused(code):
+    with pytest.raises(ValueError, match="symmetry code|could mean"):
+        _phase(0.0, 1.0, [BondRestraint(atom_i="Mn", atom_j="O1", target=2.1, sigma=0.1, symmetry_j=code)])
+
+
+def test_the_code_the_geometry_table_prints_goes_into_a_restraint(world):
+    """Yue's ruling: a user copies it from the table.  The restraint then measures the distance in that row."""
+    n, _ = world
+    structure = rx.Structure(phases=[_phase(0.0, 1.0)])
+    rows = rx.Refinement(structure, n, history=False).geometry().distances
+    row = next(r for r in rows if r.symmetry_1 == "." != r.symmetry_2 and "O1" == r.atom_2)
+    r = BondRestraint(atom_i=row.atom_1, atom_j=row.atom_2, target=2.0, sigma=0.1, symmetry_j=row.symmetry_2)
+    assert _contact(r, _xyz(structure)) == pytest.approx(row.distance, abs=1e-9)
+
+
+def test_dot_is_the_atom_as_stored_in_a_group_that_does_not_list_the_identity_first():
+    from rietx.crystallography.symmetry import resolve_group
+    from rietx.model.geometry import _symmetry_code, _symop_table, place_code
+
+    symops = _symop_table(resolve_group("P -1", ["-x,-y,-z", "x,y,z"]))
+    assert [_symmetry_code(symops, k, np.zeros(3)) for k in (0, 1)] == ["1_555", "."]
+    x = np.array([0.1, 0.2, 0.3])
+    for code, want in (("1_555", -x), ("2_555", x), (".", x)):
+        r, t, m = place_code(code, symops, "P -1")
+        assert r @ x + t + m == pytest.approx(want)
