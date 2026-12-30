@@ -38,7 +38,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from .. import _atom_paths
+from .. import _atom_paths, _symcode
 from ..backend import get_backend
 from ..crystallography.lattice import direct_metric_tensor
 from ..optimize import lapack
@@ -633,6 +633,26 @@ def _placer(phase, sites, g):
                           f"phase {phase.name!r}, atom {phase.atoms[j].label!r}")
 
     return place
+
+
+def _anti_bump_ends(phase, place, i: int, j: int, code) -> list[np.ndarray]:
+    """Where an anti-bump row's second atom can sit: one place, or two.
+
+    A stored step can hold a row as the release that wrote it did, on a number
+    with two readings or a shift no code writes (:mod:`rietx._symcode`).  A fit
+    refuses such a row.  What is searched after one still counts it, at every
+    image its text names (WP-2435).
+    """
+    x_i, x_j = _atom_xyz(phase, i), _atom_xyz(phase, j)
+    if code is not None and _symcode.fault(code) is not None:
+        if _symcode.no_operation(code):
+            code = None  # its shift was dropped for the nearest image
+        else:
+            symops = _phase_symops(phase)
+            return [symops[op][0] @ x_j + symops[op][1] + shift
+                    for op, shift in _symcode.held_images(code)]
+    rot, tr, n = place(j, x_i, x_j, code)
+    return [rot @ x_j + tr + n]
 
 
 def _nearest_image(sites, j, reference, base_xyz, g):
@@ -1496,7 +1516,8 @@ def body_own_rows(phase) -> dict[str, int]:
     group (:func:`body_molecules`, the builder's skip, #1987).  Under
     ``exclude_same_body=True`` (the default) the count is 0, unless a member
     came onto a special position after the rows were built: a row to its own
-    image then ends on the member itself.  Whatever the
+    image then ends on the member itself.  A stored row with two readings
+    counts where both are inside.  Whatever the
     count, :func:`stale_anti_bump_pairs` skips the body's own pairs, so a pair
     a torsion folds and no row holds is never reported: that is why a body is
     listed with any count.  A body without torsions keeps its template
@@ -1521,9 +1542,8 @@ def body_own_rows(phase) -> dict[str, int]:
             if r.atom_i not in members or r.atom_j not in members:
                 continue
             i, j = index[r.atom_i], index[r.atom_j]
-            x_i, x_j = _atom_xyz(phase, i), _atom_xyz(phase, j)
-            rot, tr, n = place(j, x_i, x_j, r.symmetry_j)
-            count += _in_molecule(rot @ x_j + tr + n, molecule[j], g)
+            count += all(_in_molecule(end, molecule[j], g)
+                         for end in _anti_bump_ends(phase, place, i, j, r.symmetry_j))
         out[body.name] = count
     return out
 
@@ -1637,11 +1657,11 @@ def stale_anti_bump_pairs(phase, *, since=None) -> list[tuple[str, str, float, f
     index = _atom_places(phase)
     known: dict[tuple[str, str], list[float]] = {}
     for r in listed:
-        x_i, j = _atom_xyz(phase, index[r.atom_i]), index[r.atom_j]
-        rot, tr, n = place(j, x_i, _atom_xyz(phase, j), r.symmetry_j)
-        dx = rot @ _atom_xyz(phase, j) + tr + n - x_i
+        i, j = index[r.atom_i], index[r.atom_j]
         key = tuple(sorted((r.atom_i, r.atom_j), key=index.__getitem__))
-        known.setdefault(key, []).append(math.sqrt(float(dx @ (g @ dx))))
+        for end in _anti_bump_ends(phase, place, i, j, r.symmetry_j):
+            dx = end - _atom_xyz(phase, i)
+            known.setdefault(key, []).append(math.sqrt(float(dx @ (g @ dx))))
     out = []
     seen: set[tuple[str, str, float]] = set()
     for ck, d, r0 in _inside_contacts(phase, listed):

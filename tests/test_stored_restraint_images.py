@@ -243,35 +243,31 @@ def _phase(dx, occ, restraints=(), o3=False):
 PLAN = rx.RefinementPlan(stages=[rx.Stage("all", ["phases.*.scale", "phases.*.atoms.O1.dof.*"])])
 
 
-@pytest.mark.parametrize("shift", [None, [5, 0, 0]], ids=["two readings", "past four cells"])
-def test_a_step_that_moved_with_a_held_anti_bump_row_is_drawn_again(tmp_path, shift):
-    """The closing search names the O1-O3 contact that came inside its minimum, and no Mn-O1 contact: one of those is
-    the held row's, and the file does not say which."""
+@pytest.mark.parametrize("shift, dy, r0, named", [
+    ([0, 0, 0], -0.01, 3.25, None),               # 5_555, which the row can mean: 3.266 to 3.234 A
+    ([0, 0, 0], 0.01, 4.45, "Mn–O1 4.429 Å"),     # 8_555, which it cannot: 4.467 to 4.429 A
+    ([5, 0, 0], -0.01, 3.25, "Mn–O1 3.234 Å"),    # the row is five cells away
+])
+def test_a_step_that_moved_with_a_held_anti_bump_row_is_drawn_again(tmp_path, shift, dy, r0, named):
+    """The closing search counts a held row at each image its text names, and names every other contact."""
     lines = [json.loads(x) for x in (FIXTURE / "history.jsonl").read_text(encoding="utf-8").splitlines()]
     before, after = (x["node"]["state"]["structure"]["phases"][0] for x in lines
                      if x["record"] == "node" and x["node"]["id"] in ("n0004", "n0005"))
-    # O1 and O3 on one axis, 4.716 A apart one way and 1.284 A the other, which is the row's
-    y1, y3 = (before["atoms"][k]["y"]["value"] for k in (2, 4))
-    after["atoms"][2]["y"]["value"] += 0.01
-    assert 6 * (y3 - y1 - 0.01) < 4.68 < 6 * (y3 - y1)
-    row = {**before["restraints"][8], "atom_j": 4, "atom_i": 2, "min_distance": 4.68, "op_index": 0,
-           "translation": [0, -1, 0]}
-    # an Mn-O1 contact goes from 4.467 to 4.429 A
-    held = {**before["restraints"][8], "min_distance": 4.45, "translation": shift or [0, 0, 0]}
+    after["atoms"][2]["y"]["value"] += dy
     for phase in (before, after):
-        phase["restraints"][8:] = [held, row]
+        phase["restraints"][7]["min_distance"] = phase["restraints"][8]["min_distance"] = r0
+        phase["restraints"][8]["translation"] = shift
     _, data = _pattern(o3=True)
     # the simulated counts differ in their last bits from one platform to the next
     lines[0]["header"]["data_fingerprint"] = fingerprint(data.x(), data.intensity)
     log = tmp_path / "history.jsonl"
     log.write_text("".join(json.dumps(x) + "\n" for x in lines), encoding="utf-8")
     tree, _ = _load(log)
-    codes = _codes(tree.nodes["n0005"].state.structure)
-    assert codes[8:] == [["3_5,0,0|5_5,0,0" if shift else "3_555|5_555"], ["1_545"]]
+    assert _codes(tree.nodes["n0005"].state.structure)[8] == ["3_5,0,0|5_5,0,0" if shift[0] else "3_555|5_555"]
     ref = rx.Refinement.from_node(tree, "n0005")
     ref._recompute_answer(data)
-    stale, = [d for d in ref.result_.diagnostics if d.code == "RESTRAINT_PAIRS_STALE"]
-    assert "O1–O3 4.656 Å" in stale.message and "Mn" not in stale.message
+    stale = [d.message for d in ref.result_.diagnostics if d.code == "RESTRAINT_PAIRS_STALE"]
+    assert len(stale) == (named is not None) and (named is None or stale[0].count("Å (") == 1 and named in stale[0])
 
 
 def test_a_number_written_at_the_present_schema_is_read_too(tmp_path):

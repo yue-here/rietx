@@ -74,6 +74,17 @@ def no_operation(code: str) -> bool:
     return code.startswith("?_")
 
 
+def held_images(code: str) -> list[tuple[int, tuple[int, int, int]]]:
+    """``(operation counted from 0, shift)`` of each image a held text names:
+    one, or both of a number with two readings."""
+    out = []
+    for one in readings(code):
+        n, _, klm = one.partition("_")
+        a, b, c = (map(int, klm.split(",")) if "," in klm else (int(d) - 5 for d in klm))
+        out.append((int(n) - 1, (a, b, c)))
+    return out
+
+
 def fault(code: str) -> str | None:
     """Why ``code`` is no symmetry code, or ``None`` where it is one."""
     if code == AS_STORED:

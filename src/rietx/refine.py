@@ -19806,28 +19806,6 @@ def _roughness_regime_diagnostics(model: CompiledModel,
 RESTRAINT_PAIRS_STALE_LISTED = 5
 
 
-def _anti_bump_as_searched(phase) -> tuple:
-    """``(phase, pairs)``: ``phase`` with every anti-bump row placeable, and the
-    atom pairs whose row is not.
-
-    A stored step can hold a row whose image its file does not say (WP-2435).
-    The row still states its species' minimum, so it stays, on the nearest
-    image, and the caller leaves its own two atoms out of what it reports: one
-    of their contacts is the row's.
-    """
-    from .schemas.structure import AntiBumpRestraint, restraint_as_it_ran
-
-    ran = [restraint_as_it_ran(r) if isinstance(r, AntiBumpRestraint) else r
-           for r in phase.restraints]
-    if all(r is was for r, was in zip(ran, phase.restraints, strict=True)):
-        return phase, set()
-    rows = [was.model_copy(update={"symmetry_j": None}) if r is None else r
-            for r, was in zip(ran, phase.restraints, strict=True)]
-    return (phase.model_copy(update={"restraints": rows}),
-            {frozenset((was.atom_i, was.atom_j))
-             for r, was in zip(ran, phase.restraints, strict=True) if r is None})
-
-
 def _anti_bump_start_phases(structure: Structure, mode: str) -> list:
     """Per phase, a copy of it as the run starts (``None`` where nothing is searched).
 
@@ -19879,9 +19857,7 @@ def _restraint_pairs_stale_diagnostics(structure: Structure,
     for phase, start in zip(structure.phases, since, strict=True):
         if start is None or _contact_geometry(start) == _contact_geometry(phase):
             continue
-        phase, unplaced = _anti_bump_as_searched(phase)
-        stale = [c for c in stale_anti_bump_pairs(phase, since=anti_bump_contact_keys(start))
-                 if frozenset(c[:2]) not in unplaced]
+        stale = stale_anti_bump_pairs(phase, since=anti_bump_contact_keys(start))
         if not stale:
             continue
         shown = "; ".join(f"{i}–{j} {d:.3f} Å (r₀ {r0:.3g})"
@@ -19988,7 +19964,7 @@ def _body_contacts_unchecked_diagnostics(structure: Structure,
         # torsion turned
         if not turned_in:
             continue
-        for name, rows in body_own_rows(_anti_bump_as_searched(phase)[0]).items():
+        for name, rows in body_own_rows(phase).items():
             if name not in turned_in:
                 continue
             body = next(b for b in phase.rigid_bodies if b.name == name)
