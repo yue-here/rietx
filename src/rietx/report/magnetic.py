@@ -36,6 +36,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from .. import _atom_paths
 from ..schemas.common import Diagnostic
 from ..schemas.pattern import is_tof_model
 from ..schemas.structure import MOMENT_FLOOR_MU_B
@@ -336,7 +337,7 @@ def cosited_moments(model, values, esd: dict[str, float],
             total = np.zeros(n)
             parts = []
             for j in group:
-                site = f"phases.{ip}.atoms.{j}"
+                site = cp.atom_bases[j]
                 d = np.array([float(values[f"{site}.moment.dof{k}"])
                               for k in range(n)])
                 occ = float(values[f"{site}.occ"])
@@ -911,7 +912,7 @@ def _stationary_direction(structure, site: str, passed, rows, held) -> str | Non
         return None
     if any(is_variable_path(p) for p in passed.paths):
         return None
-    atom = phase.atoms[int(site.rsplit(".", 1)[1])]
+    atom = phase.atoms[_atom_paths.locate(site, structure.phases)[1]]
     if atom.moment is None:
         return None
     cell = phase.cell.lengths_angles()
@@ -1479,7 +1480,7 @@ def _row(model, values, ip, j, cp, msites, phase_name, cell, held_set,
     )
     from ..crystallography.magnetic.operators import moment_magnitude
 
-    site = f"phases.{ip}.atoms.{j}"
+    site = cp.atom_bases[j]
     base = f"{site}.moment"
     n = msites.n_dofs(j)
     dofs = np.array([values[f"{base}.dof{k}"] for k in range(n)])
@@ -1488,7 +1489,7 @@ def _row(model, values, ip, j, cp, msites, phase_name, cell, held_set,
     names = DOF_NAMES[n]
     unmeasured = [names[k] for k in range(1, n) if f"{base}.dof{k}" in held_set]
     label = (structure.phases[ip].atoms[j].label if structure is not None
-             else f"atoms.{j}")
+             else site.partition(f"phases.{ip}.")[2])
     sigma = esd.get(f"{base}.dof0")
     at_floor = modulus <= MOMENT_FLOOR_MU_B
     # ``None`` where there is no esd: the modulus was stated and held, or it
@@ -1598,7 +1599,10 @@ def _magnetic_fraction(model, values, ip: int):
     f_mag = np.asarray(model._magnetic_f2(ip, d, values, cell), dtype=np.float64)
     total = f_nuc + f_mag
     with np.errstate(invalid="ignore", divide="ignore"):
-        frac = np.where(total > 0.0, f_mag / total, 0.0)
+        # both vanish where the total is the round-off of a zero too, and
+        # there the ratio put a line on a tick row at random (WP-2018)
+        some = total > MAGNETIC_WIDTH_ROUNDOFF_F2 * np.max(total, initial=0.0)
+        frac = np.where(some, f_mag / total, 0.0)
     if cp.nuclear_absent is not None:
         frac = np.where(cp.nuclear_absent, 1.0, frac)
     return f_nuc, f_mag, frac
@@ -2757,7 +2761,7 @@ def low_angle_asymmetry_findings(model, values, y_calc=None, *,
     # the moment is the number the shift lands on, so ``where`` names it:
     # every moment-carrying site of the phases whose magnetic-only lines are
     # listed (the apertures alone read ``info`` under the magnetic purpose)
-    moments = [f"phases.{ip}.atoms.{j}.moment" for ip in phases
+    moments = [f"{model.phases[ip].atom_bases[j]}.moment" for ip in phases
                for j in range(model.phases[ip].sites.n_asym)
                if model.phases[ip].magnetic is not None
                and model.phases[ip].magnetic.n_dofs(j) > 0]

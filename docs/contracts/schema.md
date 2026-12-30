@@ -1187,6 +1187,12 @@ consumer that switched exhaustively on the background's ``kind`` now has a
 case it has never seen. Nothing existing changes meaning, and an older build
 refuses a document carrying the new kind.
 
+Also in 0.64 (WP-1990): ``Identifiability.correlation``, the full parameter
+correlation matrix at the answer as a ``CorrelationMatrix`` (paths in table
+order, packed lower triangle).  Additive and defaulted to ``None``, "not
+measured", the 0.25 → 0.26 rule; an older build refuses a result carrying
+the key.
+
 Also in 0.64 (WP-1418 K1b, the maintainer's ruling of 2026-12-10 on decision 3 of #795):
 ``rietx.indexing.ksearch.KSearchResult`` and its ``KCrowding`` row are schemas
 (``Base`` subclasses, frozen), where K1b first built them as frozen dataclasses.
@@ -1283,6 +1289,19 @@ the label is renamed, as the 2026-11-03 ruling has it (only a new write is
 refused). Every structure reader renames such a label
 (each other character becomes ``_``) and reports it as
 ``ATOM_LABELS_RENAMED``, so a file from another program still reads.
+
+Also in 0.64 (WP-2140, Yue's rulings of 2026-11-09 and 2026-12-11): a geometric
+restraint names its atoms by site label. ``BondRestraint``,
+``TetherRestraint``, ``AntiBumpRestraint`` and ``AngleRestraint`` hold text in
+``atom_i``, ``atom_j`` and ``atom_k``, and ``PlanarityRestraint`` and
+``TorsionRestraint`` in ``atoms``; each held a place in ``Phase.atoms``.
+Constructing one with an integer raises ``ValidationError`` naming the label
+to look up. **An already-written document still opens**: ``Phase`` reads an
+integer there against its own atom list, and no compiled row changes. Two
+atoms sharing a label, one of them restrained, are renamed at that read
+(``ATOM_LABELS_RENAMED``). An older release refuses a document written now.
+``RestraintRow.atoms`` holds labels in a new result, and the integers of a
+saved one as they were written. ``ValueRestraint.path`` is unchanged.
 
 Also in 0.64 (#1850 and #1854, the closing stage on a fit that frees a magnetic
 width): ``PlanSpec.closing_window_tol`` takes ``"auto"`` besides a number and
@@ -1440,3 +1459,97 @@ Also in 0.64 (WP-1990): ``RefinementResult.stages`` is ``None`` on a history ste
 the GUI drew again.  It was ``[]``, which says no stage ran.  A fit writes the list
 as before, and ``refine.replay`` still returns ``[]``.  An older build refuses a
 result holding the ``None``.
+
+Also in 0.64: ``PhaseMicrostructure.separable`` and ``size_strain_collinearity``
+are removed.  A result held ``None`` in both, and a report the width trend's
+verdict, which is still in ``FitReport.trends``.  A stored result opens without
+them.
+
+Also in 0.64 (WP-2004): ``RefinementResult.overlap_groups``,
+``PatternResult.overlap_groups`` and ``SeriesEntry.overlap_groups`` are new, each a list
+of ``OverlapGroup`` (``hkl``, ``phase_index``, ``intensity``, ``stderr``) after a Pawley
+fit.  Additive and defaulted to ``None``, the 0.25 → 0.26 rule.  An older build refuses a
+result carrying the key.
+
+Also in 0.64 (WP-2004): ``RefinementResult.hump_width_ratios``,
+``PatternResult.hump_width_ratios`` and ``SeriesEntry.hump_width_ratios`` are new, each a
+map from a declared hump's ``fwhm`` path to its width in instrument peak widths.  Additive
+and defaulted to ``None``, the 0.25 → 0.26 rule.  An older build refuses a result carrying
+the key.
+
+Also in 0.64 (WP-2005): ``Statistics.rwp_without_phases`` is new, the Rwp the background
+reaches with no phase, and ``SeriesEntry.carried``, whether the chain carried the pattern on.
+Both are ``None`` in a document stored before them, and an older build refuses either key.
+The error ``MODEL_FAR_FROM_DATA`` is no longer raised, so ``usable`` no longer reads ``False``
+on a converged fit that explains nothing.  A document that stored it opens, keeps it, and
+reads unusable as it did.
+
+Also in 0.64 (WP-1990): ``RefinementState.excluded_regions`` is new, the regions a
+history step was made under.  ``[]`` is nothing excluded and ``None`` a step that does
+not record them, which is every step written before the field.  An older build refuses
+a history holding the key.
+
+Also in 0.64 (WP-2140): ``RefinementState.settings`` is new, a ``RecordedModeAndPlan`` with the
+mode and the stored plan of the project a step was made in.  It is ``None`` outside a
+project and on every step written before the field.  An older build refuses a history
+holding the key.
+
+Also in 0.64 (WP-2003, #1556): ``SeriesStep.size_esd`` divides the step by the two
+patterns' combined esd, √(σ₁² + σ₂²), where it divided by the later pattern's alone.  It is
+``None`` where either esd is missing.  The field and its type do not change, and a stored
+series keeps the sizes it was written with.
+
+Also in 0.64 (WP-2075, #2174): ``RefinementState.tof_limits`` is new, the fit window of a
+time-of-flight bank in µs.  A bank's state stored before it held those µs under
+``two_theta_limits``, and is read with them moved to ``tof_limits``.  A scan's window stays in
+``two_theta_limits``, in degrees.  An older build refuses a history holding the key.
+
+Also in 0.64 (WP-2073, #1653): ``QPATrajectory`` gains ``mole_fraction``,
+``mole_fraction_formula_unit``, their ``_stderr`` lists,
+``weight_fraction_calibration_stderr``, ``cell_mass_calibration`` and
+``element_counts``, one value per point.  The fractions and esds are percentages, the
+unit of ``value``.  Additive and defaulted to empty.  An older build refuses a stored
+trajectory carrying the keys.
+
+Also in 0.64 (#1481): ``PatternResult.fit_range`` is new, the ``FitRange`` record of a joint
+fit's pattern, where ``RefinementResult.fit_range`` stays ``None``.  Additive and defaulted to
+``None``, the 0.25 → 0.26 rule.  An older build refuses a result carrying the key.  ``replay``
+fills ``RefinementResult.fit_range``, which it left ``None``.
+
+Also in 0.64 (WP-2424): ``Geometry.divergence_slit`` is new, ``"fixed"`` or ``"automatic"``.
+Additive and defaulted to ``"fixed"``, which multiplies nothing, so a stored document reads as
+it did.  An older build refuses an instrument carrying the key.
+
+Also in 0.64 (WP-2140, Yue's rulings of 2026-12-02 and 2026-12-11): a path names an atom by
+its label, ``phases.0.atoms.O1.biso``, where it gave the atom's place in ``Phase.atoms``,
+``phases.0.atoms.3.biso``.  No field changes.  A history is read onto labels when it is
+loaded, each step's state by its own atoms and its action by its parent's, and the log keeps
+what it held.  A ``Structure`` dump's restraint paths are read the same way.  A saved
+``RefinementResult``, ``SeriesResult`` and ``events.jsonl`` keep the spelling they were
+written with.  A place written by a caller is refused, and the message gives the path with
+the label.  An older build opens a newer history and finds no atom by its labels.
+
+Also in 0.64 (WP-2243): ``SeriesFailure.x`` is new, the series coordinate of a pattern on
+which every attempt raised.  It is ``None`` where the series was given none, and in a
+document stored before the field.  ``SeriesResult.to_table`` gives such a pattern a row of
+status ``failed``.  An older build refuses a series holding the key.
+
+Also in 0.64 (WP-2243): ``SeriesResult.direction_gaps`` has rows for each phase's weight
+fraction, ``DirectionGap.path`` being ``qpa.<phase>`` and the values percent, where it held
+refined parameters alone.  No field changes.
+
+Also in 0.64 (WP-2062): ``PlanSpec.lebail_passes`` defaults to 10, where it was 1, so a Le
+Bail fit repeats its plan until Rwp stops falling.  No field changes.  A stored plan carries
+the key and runs as it was saved.  A plan stored before the key existed (0.41) is read at 10, and
+so is an ``rxt 2`` plan with no ``passes`` line.  An ``rxt 1`` one, which 1.14.0 or earlier
+wrote, is read at the one pass it meant.
+
+Also in 0.64 (#2649): ``ExtinctionCandidate.filled_residual_sigma`` is new, the largest
+residual in σ over the forbidden windows a class's own fit fills with a neighbour's tail.  It
+is ``None`` where no window is filled, on a class never fitted, and in a document stored before
+the field.  An older build refuses a screen holding the key.
+
+Also in 0.64 (WP-2003): ``SeriesCodeCount.labels`` is new, the labels of the patterns a code
+fired on, in series order.  It is ``None`` in a document stored before the field.
+``SeriesResult.to_table`` has a ``carried`` column after ``gof``, and a printed series says
+``carried=yes`` or ``carried=no`` on each pattern's line.  An older build refuses a series holding the key.

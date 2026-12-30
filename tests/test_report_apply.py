@@ -46,7 +46,11 @@ from rietx.report.apply import (
     stage_for,
     unreachable,
 )
-from rietx.report.schemas import ActionKind, SuggestedAction
+from rietx.report.schemas import (
+    THRESHOLDS_VERSION,
+    ActionKind,
+    SuggestedAction,
+)
 from rietx.schemas.instrument import BackgroundChebyshev
 from tests.test_project import _write_xye
 from tests.test_refine_synthetic import (
@@ -75,7 +79,7 @@ NARROW = [
 
 def _action(kind: ActionKind, paths: list[str] | None = None,
             **kw) -> SuggestedAction:
-    return SuggestedAction(kind=kind, confidence=0.5, rationale="because",
+    return SuggestedAction(kind=kind, rationale="because",
                            parameter_paths=paths or [], **kw)
 
 
@@ -94,7 +98,7 @@ def test_every_action_kind_is_classified_and_the_split_is_declared():
     for kind, rule in RECIPES.items():
         assert rule.kind == kind
         how.setdefault(rule.how, []).append(kind)
-    assert len(how["stage"]) == 13
+    assert len(how["stage"]) == 12
     assert set(how) == {"stage", "advice"}
     assert sorted(how["advice"]) == [
         "increase_background_flexibility"]
@@ -184,6 +188,7 @@ def test_advice_kinds_refuse_in_their_own_words_rather_than_silently():
 @pytest.mark.parametrize("kind, execution", [
     ("collect_better_data", "advice"),
     ("decrease_background_flexibility", "advice"),
+    ("refine_preferred_orientation", "stage"),
     ("add_impurity_phase", "advice"),
     ("reindex_or_recheck_cell", "index")])
 def test_a_stored_report_naming_a_removed_kind_opens_without_it(kind, execution):
@@ -259,15 +264,16 @@ def test_a_trajectory_rung_keeps_the_ranked_head_and_counts_the_rest(n_active):
     from rietx.report.schemas import TRAJECTORY_MAX_ACTIONS, FitReport
 
     kinds = ["refine_zero_shift", "refine_cell", "refine_profile_widths",
-             "refine_scale", "refine_biso", "refine_preferred_orientation",
+             "refine_scale", "refine_biso", "refine_sample_size_broadening",
              "refine_sample_displacement", "refine_sample_transparency",
              "refine_axial_asymmetry"]
     active = [_action(k) for k in kinds[:n_active]]
     vetoed = [_action("refine_cell", vetoed_by="already refined")]
     report = SimpleNamespace(
+        thresholds_version=THRESHOLDS_VERSION,
         suggested_actions=active[:2] + vetoed + active[2:], rwp=0.1, gof=1.0,
-        summary="", abstained_reason=None, abstained_kind=None, unmatched=[],
-        tof_unmatched=[],
+        summary="", abstained_reason=None, abstained_kind=None, residual_peaks=[],
+        tof_residual_peaks=[],
         lebail_gap=None, background=None)
     rung = FitReport.for_stage(report, "s")
     kept = min(n_active, TRAJECTORY_MAX_ACTIONS)
@@ -280,16 +286,15 @@ def test_a_trajectory_rung_keeps_the_ranked_head_and_counts_the_rest(n_active):
 def test_unreachable_globs_separate_absent_from_held():
     """Two failure modes a panel must not merge, each quoting the table.
 
-    ``preferred_orientation.r`` is *absent* until the phase declares the block —
-    Layer 2 emits the action anyway, on purpose, with the axis in its rationale.
+    ``preferred_orientation.r`` is *absent* until the phase declares the block.
     A Le Bail project's ``biso`` is *present and held*, and the reason is
     ``held_because`` verbatim rather than a guess between three possibilities.
     """
-    held = {"phases.0.atoms.0.biso":
+    held = {"phases.0.atoms.La.biso":
             "force-fixed by the intensity mode (lebail/pawley)",
             "phases.0.cell.a": ""}
 
-    absent = unreachable(_action("refine_preferred_orientation",
+    absent = unreachable(_action("refine_scale",
                                  ["phases.0.preferred_orientation.r"]), held)
     assert "not declared on the phase yet" in absent["phases.0.preferred_orientation.r"]
 
@@ -510,9 +515,6 @@ def test_the_predicted_delta_chi2_is_one_number_for_the_whole_report(narrow):
     region entries happen to contain almost the whole misfit of a synthetic
     fifteen-peak pattern.
 
-    The texture actions carry ``None`` on purpose (their evidence is
-    per-reflection, not the gated region attribution the estimate covers), which
-    is the other half of "one number per report".
     """
     _, client, _ = narrow
     report = client.get("/api/report")[1]["report"]
@@ -605,25 +607,22 @@ def test_apply_refuses_what_the_report_refuses_and_says_which(narrow):
 
 
 def test_two_suggestions_of_one_kind_are_not_resolved_by_position(narrow):
-    """Two textured phases emit two ``refine_preferred_orientation`` actions.
+    """Nothing makes a kind unique in a report.
 
-    ``FitReport.action`` returns the first match, which would free the wrong
-    phase's March coefficient — so the route refuses and names the candidates
-    instead of picking.  Asserted against the session verb with a hand-built
-    report, because making a real two-phase textured fit would test the texture
-    diagnostic rather than this rule.
+    ``FitReport.action`` returns the first match, which could free the wrong
+    phase's parameters — so the route refuses and names the candidates instead
+    of picking.  Asserted against the session verb with a hand-built report.
     """
     from rietx.gui.session import GuiError, _pick_action
 
     report = rx.FitReport(rwp=0.1, gof=1.0, suggested_actions=[
-        _action("refine_preferred_orientation", ["phases.0.preferred_orientation.r"]),
-        _action("refine_preferred_orientation", ["phases.1.preferred_orientation.r"]),
+        _action("refine_scale", ["phases.0.scale"]),
+        _action("refine_scale", ["phases.1.scale"]),
     ])
     with pytest.raises(GuiError, match="send 'paths' to say which") as caught:
-        _pick_action(report, "refine_preferred_orientation")
+        _pick_action(report, "refine_scale")
     assert caught.value.code == "AMBIGUOUS_ACTION"
-    assert "phases.1.preferred_orientation.r" in caught.value.message
+    assert "phases.1.scale" in caught.value.message
 
-    picked = _pick_action(report, "refine_preferred_orientation",
-                          ["phases.1.preferred_orientation.r"])
-    assert picked.parameter_paths == ["phases.1.preferred_orientation.r"]
+    picked = _pick_action(report, "refine_scale", ["phases.1.scale"])
+    assert picked.parameter_paths == ["phases.1.scale"]

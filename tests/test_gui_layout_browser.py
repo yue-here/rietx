@@ -12,13 +12,14 @@ Two starting states are swept: a wide window with the two sides beside each
 other, and a narrow one below the one-column threshold, where they stack.
 
 Driven through playwright, which is not a dependency, so the module skips where
-the package or a cached chromium is missing, as its siblings do. That includes
-CI.
+the package or a cached chromium is missing, as its siblings do.
 """
 
 from __future__ import annotations
 
 import re
+import time
+from collections.abc import Callable
 
 import pytest
 
@@ -93,9 +94,94 @@ def _keep_no_edits(page) -> None:
         status=200, content_type="application/json", body='{"draft": null}'))
 
 
+def _keep_choosers(page) -> None:
+    """Have the browser report file choosers from the page's start.
+
+    Playwright turns the report on when the first listener arrives, and does not
+    wait for the browser to do it. ``expect_file_chooser`` alone adds its listener
+    just before the click, so on a slow machine the click opens the browser's own
+    dialog first and the test waits 30 s for nothing (the nightlies of 2026-12;
+    at 20× CPU throttling 7 clicks of 7, and none of 12 with this listener).
+    """
+    page.on("filechooser", lambda chooser: None)
+
+
+#: What the shown graph's title line cuts (WP-2368): a control or a word whose
+#: ink leaves the line or the graphs, a control whose ends another element
+#: covers, and the Background graph's state word where it is wider than its box.
+#: A title may end in an ellipsis (`gui/STYLE.md` § Layout), so none is
+#: measured. `scrollWidth` cannot say any of it (root CLAUDE.md).
+CUT = """() => {
+  const head = [...document.querySelectorAll('section.graphs .ghead')].find((e) => e.offsetParent);
+  const line = head.getBoundingClientRect(), pane = head.closest('section').getBoundingClientRect();
+  const ink = (n) => { const r = document.createRange(); r.selectNodeContents(n); return r.getBoundingClientRect(); };
+  const whole = (r) => r.left >= Math.max(line.left, pane.left) && r.right <= Math.min(line.right, pane.right)
+    && r.top >= line.top && r.bottom <= line.bottom;
+  const cut = [], title = head.querySelector('.gtitle');
+  // a choice keeps both its forms in the page, one of them hidden
+  const seen = (e) => e.checkVisibility({visibilityProperty: true});
+  for (const b of head.querySelectorAll('.gctl button, .gctl select, .gctl label')) {
+    if (!seen(b)) continue;
+    const r = b.getBoundingClientRect(), y = (r.top + r.bottom) / 2;
+    if (!whole(r) || ![r.left + 2, r.right - 2].every((x) => b.contains(document.elementFromPoint(x, y))))
+      cut.push(b.getAttribute('aria-label') ?? b.textContent.trim());
+  }
+  const words = document.createTreeWalker(head.querySelector('.gctl'), NodeFilter.SHOW_TEXT);
+  while (words.nextNode())
+    if (words.currentNode.data.trim() && seen(words.currentNode.parentElement) && !words.currentNode.parentElement.closest('select')
+        && !whole(ink(words.currentNode))) cut.push(words.currentNode.data.trim());
+  const state = head.closest('.bggraph') && title.querySelector(':scope > :only-child');
+  if (state && ink(state).right > title.getBoundingClientRect().right) cut.push(state.textContent);
+  return cut; }"""
+
+
+#: Each choice on the shown graph's title line, by name: "menu" where it is
+#: folded into its menu button, else "buttons" (`next/Choice.svelte`).
+FORMS = """() => Object.fromEntries([...document.querySelectorAll('section.graphs .ghead .choice')]
+  .filter((c) => c.checkVisibility()).map((c) => [c.querySelector('[role=group]').getAttribute('aria-label'),
+    c.querySelector('.mbtn').checkVisibility({visibilityProperty: true}) ? 'menu' : 'buttons']))"""
+
+#: The shown graph's title line's height.
+LINE = """() => [...document.querySelectorAll('section.graphs .ghead')]
+  .find((e) => e.offsetParent).getBoundingClientRect().height"""
+
+
+def _choose(page, label: str, option: str) -> None:
+    """Pick ``option`` (as the menu words it) with real clicks, in either form."""
+    if page.evaluate(FORMS)[label] == "buttons":
+        page.get_by_role("group", name=label, exact=True).get_by_role("button", name=option, exact=True).click()
+        return
+    page.locator("section.graphs").get_by_role("button", name=f"{label}: ").click()
+    page.get_by_role("menuitemradio", name=option, exact=True).click()
+
+
+def _chosen(page, label: str) -> str:
+    """The option ``label`` reads, in either form."""
+    if page.evaluate(FORMS)[label] == "menu":
+        return page.locator("section.graphs").get_by_role("button", name=f"{label}: ").get_attribute("aria-label")[len(label) + 2:]
+    on = page.get_by_role("group", name=label, exact=True).locator('[aria-pressed="true"]')
+    return on.get_attribute("aria-label") or on.text_content().strip()
+
+
 def _frames(page, n: int = 3) -> None:
     """Wait ``n`` animation frames, which is when a paint has happened, never a timer."""
     page.evaluate("n => new Promise(r => { const f = k => k ? requestAnimationFrame(() => f(k - 1)) : r(); f(n); })", n)
+
+
+def _until(page, check: Callable[[], bool], why: str, timeout: float = 10) -> None:
+    """Wait for what the page shows once the server has answered. A state read
+    once, a few frames after a load or a press, is the one from before it."""
+    stop = time.monotonic() + timeout
+    while not check():
+        assert time.monotonic() < stop, why
+        _frames(page)
+
+
+def _saved(page):
+    """A block that ends once the server has answered a write to the project's
+    settings, such as a size a person dragged or a box they ticked."""
+    return page.expect_response(lambda r: r.url.endswith("/api/project")
+                                and r.request.method == "POST")
 
 
 def _moved(before: dict, after: dict) -> list[str]:
@@ -171,6 +257,7 @@ def _open_next(browser, url: str, width: int, height: int = 900, scale: float = 
     # the page mounts Parameters and its recovery offer (WP-2216), so a copy another
     # test left would hold every click behind the offer's backdrop
     _keep_no_edits(page)
+    _keep_choosers(page)
     _count_requests(page)
     page.goto(url)
     page.wait_for_selector("[role=tab]")
@@ -228,11 +315,13 @@ def test_no_frame_control_moves_the_rebuilt_layout(browser, gui):
     pressing("File menu", lambda p: p.locator("header .fm-name").click(), escape)
     pressing("Settings", lambda p: p.get_by_role("button", name="Settings", exact=True).click(),
              escape)
-    # a workflow not built yet, and the series workflow, built (WP-2243)
+    # a workflow not built yet, and the series workflow, built (WP-2243), which
+    # opens graphs first and so moves the seam between the panels (WP-2411)
     for label, name in (("Structure solution workflow", "Structure solution (not built yet)"),
                         ("Series workflow", "Series")):
+        seam = ("section.graphs", "section.graphs > .tabs", "section.model") if name == "Series" else ()
         pressing(label, workflow(name), landmarks=[
-            s for s in NEXT_LANDMARKS if s != "header.topbar > *"] + [
+            s for s in NEXT_LANDMARKS if s not in ("header.topbar > *", *seam)] + [
             "header.topbar > button.ib"])
     assert not failures, "\n".join(failures)
 
@@ -700,7 +789,7 @@ def test_every_tab_and_step_fits_the_narrowest_windows(browser, gui, width):
             step.click()
             look((workflow, step.inner_text()))
     page.locator(CONSOLE).click()
-    for tab in ("Console", "History", "Report"):
+    for tab in ("Console", "Report"):
         page.locator("section.bottom").get_by_role("tab", name=re.compile(f"^{tab}")).click()
         look(tab)
     assert not spills, spills
@@ -1258,7 +1347,7 @@ def _atom_names(browser, url, client):
     def cell(path):
         return page.locator(f'.atomtab [data-path="{path}"]')
 
-    first, second = "phases.0.atoms.0", "phases.0.atoms.1"
+    first, second = "phases.0.atoms.La", "phases.0.atoms.B"
     taken = cell(f"{first}.label").inner_text()
     _frames(page)
     before = page.evaluate(SNAP, landmarks)
@@ -1564,7 +1653,8 @@ def _background_points(client) -> list[float]:
 def _redrawn(page):
     """The graph's next answer: an edit's points are drawn once it lands, and a
     press before then is not taken."""
-    return page.expect_response(lambda r: "/api/background" in r.url, timeout=60000)
+    return page.expect_response(
+        lambda r: "/api/background" in r.url and "band=0" not in r.url, timeout=60000)
 
 
 def _settle_points(page, client, n: int) -> list[float]:
@@ -2114,11 +2204,11 @@ def test_the_rebuilt_plan_picker_adds_a_chip_and_moves_nothing(browser, next_pla
     # typed into it and entered as itself
     assert dialog.count()
     search = dialog.get_by_role("textbox", name="Search parameters", exact=True)
-    search.fill("phases.*.atoms.0.*")
+    search.fill("phases.*.atoms.La.*")
     search.press("Enter")
     _frames(page)
     assert free.evaluate_all("els => els.map(e => e.title)") == [
-        "phases.*.cell.*", "instrument.zero_shift", "phases.*.atoms.0.*"]
+        "phases.*.cell.*", "instrument.zero_shift", "phases.*.atoms.La.*"]
     page.keyboard.press("Escape")
     _frames(page)
     moved = _moved(before, page.evaluate(SNAP, WINDOW_LANDMARKS))
@@ -2131,7 +2221,7 @@ def test_the_rebuilt_plan_picker_adds_a_chip_and_moves_nothing(browser, next_pla
 
 def _biso(client) -> float:
     rows = client.get("/api/params")[1]["parameters"]
-    return next(r["value"] for r in rows if r["path"] == "phases.0.atoms.0.biso")
+    return next(r["value"] for r in rows if r["path"] == "phases.0.atoms.La.biso")
 
 
 def _retype_line(page, line, text: str) -> None:
@@ -2164,19 +2254,19 @@ def test_the_rebuilt_text_tab_applies_a_typed_value_from_the_bar(browser, tmp_pa
         assert text.locator(".bar .file").text_content() == "sample.rxt"
         assert not text.get_by_role("button").count()
         # ⌘⏎ in the editor is its Apply, so with nothing typed it refines nothing
-        text.locator(".cm-line", has_text="atoms.0.biso").click()
+        text.locator(".cm-line", has_text="atoms.La.biso").click()
         page.keyboard.press("ControlOrMeta+Enter")
         _frames(page)
         assert not runs, runs
         before = page.evaluate(SNAP, WINDOW_LANDMARKS)
 
-        line = text.locator(".cm-line", has_text="atoms.0.biso")
-        _retype_line(page, line, "atoms.0.biso 0.7")
+        line = text.locator(".cm-line", has_text="atoms.La.biso")
+        _retype_line(page, line, "atoms.La.biso 0.7")
         page.wait_for_function(
             "() => document.querySelector('section[aria-label=text] .sync')?.textContent === 'edited'")
         _frames(page)
         assert page.locator(".actions .pending").text_content().strip() == "1 pending"
-        assert "atoms.0.biso 0.7" in text.locator(".cm-edited").all_text_contents()[0]
+        assert "atoms.La.biso 0.7" in text.locator(".cm-edited").all_text_contents()[0]
         moved = _moved(before, page.evaluate(SNAP, WINDOW_LANDMARKS))
 
         page.get_by_role("button", name="Apply", exact=True).click()
@@ -2187,7 +2277,7 @@ def test_the_rebuilt_text_tab_applies_a_typed_value_from_the_bar(browser, tmp_pa
         assert page.locator(".actions .pending").text_content().strip() == ""
         assert not text.locator(".cm-edited").count()
 
-        _retype_line(page, text.locator(".cm-line", has_text="atoms.0.biso"), "atoms.0.biso 0.8")
+        _retype_line(page, text.locator(".cm-line", has_text="atoms.La.biso"), "atoms.La.biso 0.8")
         page.wait_for_function(
             "() => document.querySelector('section[aria-label=text] .sync')?.textContent === 'edited'")
         page.keyboard.press("ControlOrMeta+Enter")
@@ -2208,7 +2298,7 @@ def test_the_rebuilt_text_tab_applies_a_typed_value_from_the_bar(browser, tmp_pa
 #: The History tab's own places, beside the window's: the tab strip, its view
 #: choice and every row with its two buttons.
 HISTORY_LANDMARKS = WINDOW_LANDMARKS + [
-    "section.bottom", "section.bottom > .tabs", "section.bottom > .tabs > *",
+    "section.model > .tabs > *", ".htop > *",
     "table.hist tr", "table.hist button", ".legend .key .gut", ".legend .gut.row",
 ]
 
@@ -2222,8 +2312,7 @@ def _history_window(browser, tmp_path_factory):
     _wait_idle(client)
     url = httpd.link
     page = _open_window(browser, url)
-    page.get_by_role("button", name="Show the console", exact=True).click()
-    page.get_by_role("tab", name=re.compile(r"^History")).click()
+    page.get_by_role("tab", name="History", exact=True).click()
     page.locator('[aria-label="History view"] button', has_text="Table").click()
     page.wait_for_selector("table.hist tbody tr")
     _frames(page)
@@ -2325,38 +2414,31 @@ def test_compare_draws_the_node_s_curve_and_moves_nothing(browser, tmp_path_fact
         httpd.shutdown()
 
 
-PENDING = "() => /\\d+ pending/.test(document.querySelector('.actions .pending')?.textContent ?? '')"
-NONE_PENDING = "() => (document.querySelector('.actions .pending')?.textContent ?? '').trim() === ''"
-
-
-def test_restore_then_apply_reaches_the_node_and_revert_changes_nothing(
-        browser, tmp_path_factory):
-    """Restore loads an earlier node's values as pending edits, moving nothing;
-    Revert drops them and the head stays; Restore then Apply lands the node's
-    values, every one, on a new head."""
+def test_restore_goes_back_past_a_renamed_atom(browser, tmp_path_factory):
+    """Restore brings the step back whole and nothing refuses it, though the
+    rename left the working model with other parameter names."""
     httpd, client, page = _history_window(browser, tmp_path_factory)
     try:
         nodes = client.get("/api/history")[1]
-        head = nodes["head"]
         scale = next(n["id"] for n in nodes["nodes"] if n["name"] == "scale")
-        assert client.get(f"/api/history/diff?a={scale}&b={head}")[1]["diff"]
-
+        atoms = client.get("/api/structure")[1]["structure"]["phases"][0]["atoms"]
+        status, out = client.patch("/api/params", {
+            "atoms": {f"phases.0.atoms.{atoms[0]['label']}": {"label": "Zz9"}}})
+        assert status == 200, out
+        current = "(id) => document.querySelector('table.hist .cur')?.dataset.node === id"
+        page.wait_for_function(current, arg=client.get("/api/history")[1]["head"])
+        _frames(page)
         before = page.evaluate(SNAP, HISTORY_LANDMARKS)
         _row(page, "scale").get_by_role("button", name="Restore", exact=True).click()
-        page.wait_for_function(PENDING)
+        page.wait_for_function(current, arg=scale)
         _frames(page)
-        moved = _moved(before, page.evaluate(SNAP, HISTORY_LANDMARKS))
-        page.get_by_role("button", name="Revert", exact=True).click()
-        page.wait_for_function(NONE_PENDING)
-        assert client.get("/api/history")[1]["head"] == head
-
-        _row(page, "scale").get_by_role("button", name="Restore", exact=True).click()
-        page.wait_for_function(PENDING)
-        page.get_by_role("button", name="Apply", exact=True).click()
-        page.wait_for_function(NONE_PENDING)
-        after = client.get("/api/history")[1]["head"]
-        assert after != head
-        assert client.get(f"/api/history/diff?a={scale}&b={after}")[1]["diff"] == {}
+        # the status bar's words on the last run go with the run
+        moved = [m for m in _moved(before, page.evaluate(SNAP, HISTORY_LANDMARKS))
+                 if not m.startswith("footer.statusbar")]
+        assert client.get("/api/history")[1]["head"] == scale
+        now = client.get("/api/structure")[1]["structure"]["phases"][0]["atoms"]
+        assert [a["label"] for a in now] == [a["label"] for a in atoms]
+        assert page.locator(".hnote").count() == 0
         assert not page.errors, page.errors
         assert not moved, moved
     finally:
@@ -2365,8 +2447,9 @@ def test_restore_then_apply_reaches_the_node_and_revert_changes_nothing(
 
 
 def test_no_history_control_moves_the_window(browser, tmp_path_factory):
-    """The view choice asks for the panel to change; every other press of the
-    History tab moves no place: a row's menu, the ? box, Esc out of each."""
+    """The view choice and a row's click ask for the list to change; every other
+    press of the History tab moves no place: a row's menu, the ? box, Esc out of
+    each. A row opens under itself, so no row above it moves (WP-2417)."""
     httpd, client, page = _history_window(browser, tmp_path_factory)
     try:
         before = page.evaluate(SNAP, HISTORY_LANDMARKS)
@@ -2382,15 +2465,11 @@ def test_no_history_control_moves_the_window(browser, tmp_path_factory):
         page.wait_for_selector(".rx-menu")
         names = page.locator(".rx-menu [role^=menuitem]").all_text_contents()
         assert [n.strip() for n in names] == [
-            "Compare values…", "Make current", "Branch from here…", "Name…", "Note…"]
+            "Compare values…", "Branch from here…", "Name…", "Note…"]
         menu = page.locator(".rx-menu").bounding_box()
         assert menu["y"] >= 0 and menu["y"] + menu["height"] <= 900, menu
         check("a row's menu")
         page.keyboard.press("Escape")
-        # a row's click shows its details in the pane already there (row 155)
-        _row(page, "scale").locator("td.what").click()
-        page.wait_for_selector('aside[aria-label="Node details"] .dth:has-text("scale")')
-        check("a row's click")
         page.get_by_role("button", name="About the History tab", exact=True).click()
         page.wait_for_selector(".helpbox")
         box = page.locator(".helpbox").bounding_box()
@@ -2398,48 +2477,20 @@ def test_no_history_control_moves_the_window(browser, tmp_path_factory):
         check("the ? box")
         page.keyboard.press("Escape")
         check("Esc")
+        window_before = page.evaluate(SNAP, WINDOW_LANDMARKS)
+        row = _row(page, "scale")
+        at = row.bounding_box()["y"]
+        row.locator("td.what").click()
+        page.wait_for_selector('section[aria-label="Step details"]')
+        _frames(page)
+        assert abs(row.bounding_box()["y"] - at) <= 1
+        assert not _moved(window_before, page.evaluate(SNAP, WINDOW_LANDMARKS))
+        row.locator("td.what").click()
+        expect_gone = page.locator('section[aria-label="Step details"]')
+        assert expect_gone.count() == 0
+        check("a row opened and closed")
         assert not page.errors, page.errors
         assert not failures, "\n".join(failures)
-    finally:
-        page.close()
-        httpd.shutdown()
-
-
-def test_the_history_panes_hold_their_widths_and_move_no_row(browser, tmp_path_factory):
-    """A node's details sit in a 440 px pane at the History tab's right, and
-    Compare values… swaps it for the value diff at 640 px (WP-2211, questions 6
-    and 7, ruled 2026-12-01). Opening the diff narrows the list as ruled and
-    moves no row up or down, nor any place outside the tab; × puts every place
-    back."""
-    httpd, client, page = _history_window(browser, tmp_path_factory)
-    try:
-        side = page.locator("aside.side")
-        assert round(side.bounding_box()["width"]) == 440
-        head = client.get("/api/history")[1]["head"]
-        assert page.locator('aside[aria-label="Node details"] .facts').text_content().startswith(f"Node{head}")
-        before = page.evaluate(SNAP, HISTORY_LANDMARKS)
-        window_before = page.evaluate(SNAP, WINDOW_LANDMARKS)
-        _row(page, "scale").locator("td.what").click(button="right")
-        page.get_by_role("menuitem", name="Compare values…", exact=True).click()
-        page.wait_for_selector('aside[aria-label="Compare values"] .dtab tbody tr')
-        _frames(page)
-        assert round(side.bounding_box()["width"]) == 640
-        assert page.evaluate("document.documentElement.scrollWidth") <= 1440
-        assert page.locator(".dtab thead th").all_text_contents()[3:] == ["Δ", "Δ %"]
-        moved = _moved(window_before, page.evaluate(SNAP, WINDOW_LANDMARKS))
-        assert not moved, moved
-        after = page.evaluate(SNAP, HISTORY_LANDMARKS)
-        rows = [k for k in before if k.startswith("table.hist tr")]
-        shifted = [k for k in rows if k in after and (abs(after[k][1] - before[k][1]) > 1
-                                                       or abs(after[k][3] - before[k][3]) > 1)]
-        assert not shifted, shifted
-        side.get_by_role("button", name="Close", exact=True).click()
-        page.wait_for_selector('aside[aria-label="Node details"] .dth:has-text("scale")')
-        _frames(page)
-        assert round(side.bounding_box()["width"]) == 440
-        moved = _moved(before, page.evaluate(SNAP, HISTORY_LANDMARKS))
-        assert not moved, moved
-        assert not page.errors, page.errors
     finally:
         page.close()
         httpd.shutdown()
@@ -2449,37 +2500,37 @@ _LIST_WIDTHS = """() => { const h = document.querySelector('.history');
   return h && h.offsetParent ? [h.scrollWidth, h.clientWidth] : null; }"""
 
 
-def test_a_narrow_window_keeps_the_history_rows_whole(browser, tmp_path_factory):
+@pytest.mark.parametrize("width", [1440, 1000])
+def test_the_value_diff_takes_the_lists_place_in_a_narrow_tab(browser, tmp_path_factory, width):
     """The list keeps the width its rows need (the maintainer, 2026-12-02: at
-    1000 px the list beside the diff was "completely pointless"). Where a pane
-    cannot sit beside that floor, the details fold away and the diff, which
-    was asked for, takes the list's place; × brings the list back (WP-2211,
-    ruled 2026-12-01). The window never scrolls sideways."""
+    1000 px the list beside the diff was "completely pointless"). The right
+    panel holds no list and diff side by side at its opening width, so the
+    diff, which was asked for, takes the list's place, and × brings the list
+    back (WP-2211, WP-2417). The window never scrolls sideways."""
     httpd, client, page = _history_window(browser, tmp_path_factory)
     try:
-        page.set_viewport_size({"width": 1000, "height": 900})
+        page.set_viewport_size({"width": width, "height": 900})
         _frames(page)
         scroll, client_w = page.evaluate(_LIST_WIDTHS)
         assert scroll <= client_w, (scroll, client_w)
-        assert page.locator('aside[aria-label="Node details"]').count() == 0
+        window_before = page.evaluate(SNAP, WINDOW_LANDMARKS)
         _row(page, "scale").locator("td.what").click(button="right")
         page.get_by_role("menuitem", name="Compare values…", exact=True).click()
         page.wait_for_selector('aside[aria-label="Compare values"] .dtab tbody tr')
         _frames(page)
         assert page.evaluate(_LIST_WIDTHS) is None
+        assert page.locator(".dtab thead th").all_text_contents()[3:] == ["Δ", "Δ %"]
         side = page.locator('aside[aria-label="Compare values"]').bounding_box()
-        assert side["x"] == 0 and round(side["width"]) == 1000, side
-        assert page.evaluate("document.documentElement.scrollWidth") <= 1000
-        page.locator("aside.side").get_by_role("button", name="Close", exact=True).click()
+        panel = page.locator("section.model").bounding_box()
+        assert side["x"] >= panel["x"] and side["x"] + side["width"] <= width, (side, panel)
+        assert page.evaluate("document.documentElement.scrollWidth") <= width
+        moved = _moved(window_before, page.evaluate(SNAP, WINDOW_LANDMARKS))
+        assert not moved, moved
+        page.locator('aside[aria-label="Compare values"]').get_by_role("button", name="Close", exact=True).click()
         page.wait_for_selector("table.hist tbody tr")
         _frames(page)
         scroll, client_w = page.evaluate(_LIST_WIDTHS)
         assert scroll <= client_w, (scroll, client_w)
-        # wide again: the details return beside the list at their width
-        page.set_viewport_size({"width": 1440, "height": 900})
-        page.wait_for_selector('aside[aria-label="Node details"]')
-        _frames(page)
-        assert round(page.locator("aside.side").bounding_box()["width"]) == 440
         assert not page.errors, page.errors
     finally:
         page.close()
@@ -2768,7 +2819,9 @@ def test_the_fit_index_and_judge_steps_run_to_an_adopted_cell(browser, tmp_path_
         rows.first.click()
         _frames(page)
         assert "sel" in (rows.first.get_attribute("class") or "")
-        assert _ink_pixels(page, candidate) > drawn + 50
+        # its lines are the server's to compute
+        _until(page, lambda: _ink_pixels(page, candidate) > drawn + 50,
+               "the chosen cell draws no lines")
         # every head is centred over its column's values, never over white
         # space beside them (Yue, the third look, 2026-11-23)
         off = page.evaluate(_HEADS_OVER_VALUES)
@@ -2981,7 +3034,7 @@ SWEEP_STATES = [
     ("Plan tab", [("model", "Plan")], "section.model"),
     ("Text tab", [("model", "Text")], "section.model"),
     ("Console", [("bottom", "Console")], "section.bottom"),
-    ("History", [("bottom", "History")], "section.bottom"),
+    ("History tab", [("model", "History")], "section.model"),
     ("Report", [("bottom", "Report")], "section.bottom"),
 ]
 
@@ -3004,7 +3057,8 @@ SWEEP_CONTROLS = """(root) => {
   const all = [...document.querySelectorAll(root)].flatMap((r) => [...r.querySelectorAll(q)]);
   return all.map((e, i) => {
     const name = (e.getAttribute('aria-label') || e.textContent || '').trim().replace(/\\s+/g, ' ');
-    const shown = e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden';
+    // a control in a closed details has a box in chromium, and nobody can press it
+    const shown = e.getClientRects().length && e.checkVisibility({ visibilityProperty: true });
     const sig = e.tagName + '.' + [...e.classList].sort().join('.') + ':' + name.replace(/[\\d.,−+×-]+/g, '#');
     return { i, name: name.slice(0, 60), sig, tab: e.getAttribute('role') === 'tab',
              ok: !!shown && !e.disabled && !e.closest('[inert]') };
@@ -3071,6 +3125,8 @@ def test_no_control_on_the_rebuilt_page_moves_the_layout(browser, tmp_path_facto
                 seen[c["sig"]] = seen.get(c["sig"], 0) + 1
                 # a tab asks for its own pane to change, so only the frame is held
                 marks = NEXT_LANDMARKS if c["tab"] else SWEEP_LANDMARKS
+                # the History view last pressed is kept, and a fresh page opens on it
+                assert client.post("/api/settings", {"ui": {"history_view": None}})[0] == 200
                 page = _sweep_open(browser, url, steps, width)
                 try:
                     i = _sweep_find(page, root, c["sig"], nth)

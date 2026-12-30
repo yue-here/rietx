@@ -36,6 +36,7 @@ import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from numbers import Integral
+from typing import NamedTuple
 
 import numpy as np
 
@@ -85,6 +86,20 @@ CENTRINGS: dict[str, tuple[str, ...]] = {
 ASKABLE_CENTRINGS: dict[str, tuple[str, ...]] = {
     **CENTRINGS, "orthorhombic": (*CENTRINGS["orthorhombic"], "A", "B"),
     "monoclinic": (*CENTRINGS["monoclinic"], "A", "I")}
+
+
+def check_time_budget(name: str, seconds: float) -> None:
+    """Refuse a time budget that is not a time above 0, before any search.
+
+    0 used to run a search with no limit, which is not what a caller who types
+    it can be sure of (#1059, 2026-12-26).  :class:`SearchSpec` and
+    ``SearchSpecSpec`` both ask here.
+    """
+    if not seconds > 0.0:
+        raise ValueError(f"{name}={seconds} is not a time in seconds: give one "
+                         "above 0. For a run with no whole-run limit pass "
+                         "preset='full', which leaves budget_seconds as the "
+                         "limit of each engine on each system")
 
 
 def check_search_words(*, systems: Iterable[str] | None = None,
@@ -326,10 +341,11 @@ DRIVEN_MIN_LINES = 6
 DEFAULT_UNKNOWN_SHIFT_DEG = 0.05
 #: **When the pair screen declines on a picked list, the allowance is the list's
 #: own resolution, capped at** :data:`DEFAULT_UNKNOWN_SHIFT_DEG` (indexing C6).
-#: The lower quartile of the usable lines' fitted FWHM, times this multiple: the
-#: lower quartile because the picker's unresolved and junk components are the
-#: *broad* ones, and a systematic is bounded by the narrowest lines the
-#: instrument draws, not by them.  The cap keeps every lab pattern where it was
+#: The median of the usable lines' fitted FWHM, times this multiple.  It was
+#: their lower quartile until #1059's answer of 2026-12-26: 11-BM NAC and seven
+#: simulated synchrotron lists keep their rank under the median, which is one
+#: number fewer.  A list where more than half the lines are the picker's broad
+#: unresolved ones would open too wide a window, up to the cap.  The cap keeps every lab pattern where it was
 #: (FWHM ≥ 0.05°) and stays below the windows measured to manufacture cells
 #: (SRM 660c returns a cell 293 000 ppm off at ``high`` at 0.060°; corundum
 #: loses its lattice at 0.0767°); the change acts on high-resolution data, where
@@ -348,9 +364,6 @@ DEFAULT_UNKNOWN_SHIFT_DEG = 0.05
 #: true lines.  Not a measurement of the shift — the shift is still unmeasured,
 #: so ``INDEX_SHIFT_ALLOWANCE`` still fires and still caps the grade.
 WIDTH_ALLOWANCE_FWHM = 1.0
-#: The quantile of the usable lines' FWHM that :data:`WIDTH_ALLOWANCE_FWHM`
-#: multiplies (the lower quartile, see there).
-WIDTH_ALLOWANCE_QUANTILE = 0.25
 #: Wall-clock seconds a single system may consume before the engine gives up on
 #: it and reports ``search_complete[system] = False``.
 DEFAULT_BUDGET_SECONDS = 30.0
@@ -476,6 +489,10 @@ class SearchSpec:
             raise ValueError(f"n_unindexed={n!r}: an int, {INLIERS!r} or None")
         if isinstance(n, int) and not isinstance(n, bool) and n < 0:
             raise ValueError(f"n_unindexed={n} is negative")
+        for name in ("budget_seconds", "total_budget_seconds"):
+            v = getattr(self, name)
+            if v is not None:
+                check_time_budget(name, v)
         check_search_words(systems=self.systems, centrings=self.centrings,
                            shift_template=self.shift_template)
 
@@ -1304,7 +1321,7 @@ def search_line_order(peaks: PeakList, spec: SearchSpec) -> np.ndarray:
 def width_allowance(peaks: PeakList | None) -> float | None:
     """The allowance a picked list's own widths support, or ``None``.
 
-    :data:`WIDTH_ALLOWANCE_FWHM` × the :data:`WIDTH_ALLOWANCE_QUANTILE` of the
+    :data:`WIDTH_ALLOWANCE_FWHM` × the median of the
     usable lines' fitted FWHM, capped at :data:`DEFAULT_UNKNOWN_SHIFT_DEG`.
     ``None`` for a list whose widths were never measured — a
     :meth:`PeakList.from_positions` list carries one assumed FWHM, and an assumed
@@ -1316,8 +1333,7 @@ def width_allowance(peaks: PeakList | None) -> float | None:
     fwhm = fwhm[np.isfinite(fwhm) & (fwhm > 0.0)]
     if not len(fwhm):
         return None
-    width = WIDTH_ALLOWANCE_FWHM * float(np.quantile(fwhm,
-                                                     WIDTH_ALLOWANCE_QUANTILE))
+    width = WIDTH_ALLOWANCE_FWHM * float(np.median(fwhm))
     return min(width, DEFAULT_UNKNOWN_SHIFT_DEG)
 
 
@@ -1401,7 +1417,7 @@ def shift_allowance_diagnostic(allowance_deg: float) -> Diagnostic:
     because it biases the cell it finds.  An allowance below
     :data:`DEFAULT_UNKNOWN_SHIFT_DEG` came from the list's widths
     (:func:`width_allowance`), and the message says so."""
-    sized = ("the narrowest picked widths (lower-quartile FWHM)"
+    sized = ("the picked widths (their median FWHM)"
              if allowance_deg < DEFAULT_UNKNOWN_SHIFT_DEG
              else "an assumed bound")
     return Diagnostic(
@@ -1505,10 +1521,11 @@ def shift_from_pairs_diagnostic(shift) -> Diagnostic:
     which is why they are separate codes rather than one code with a flag.
     """
     p = shift.pairs
-    named = (" The cause is not named: "
-             + ("no template was refuted." if not p.refuted_templates
-                else f"{', '.join(p.refuted_templates)} refuted, "
-                     "the rest indistinguishable over this range."))
+    counts = p.n_clustered_by_template
+    top = max(counts.values(), default=0)
+    named = (" The cause is not named. Pairs agreeing under each: "
+             + ", ".join(f"{t} {k} ({k / top:.2f} of the most)"
+                         for t, k in counts.items()) + "." if top else "")
     return Diagnostic(
         level="info", code="INDEX_SHIFT_FROM_PAIRS",
         message=(f"A systematic shift of {shift.allowance_deg:.4f}° 2θ was "
@@ -2188,6 +2205,61 @@ def dedup_candidates(cands: Sequence[EngineCandidate], *, cancel=None,
     """The best-fitting member of each distinct lattice — :func:`dedup_groups`
     with the membership dropped."""
     return [group[0] for group in dedup_groups(cands, cancel=cancel, keep=keep)]
+
+
+class UnitSearch(NamedTuple):
+    """What one (engine × system) search loop hands back to its engine."""
+
+    found: list[EngineCandidate]
+    stats: dict[str, float]
+    #: the domain was exhausted; ``False`` for a clock cut and for a size cap
+    complete: bool
+    #: the budget (or the token it carries) stopped the loop with work left.
+    #: Recorded where it happened: a unit a size cap ended may pass its budget
+    #: afterwards, and more time changes nothing for it (Mike, #1059)
+    cut: bool = False
+    #: ``found`` is exactly the last :func:`dedup_harvest` output, so
+    #: :func:`rank_candidates` need not walk it again (``deduped``)
+    deduped: bool = False
+
+
+class _BudgetStop:
+    """A ``cancel=`` that reads ``budget`` and remembers having answered yes."""
+
+    __slots__ = ("budget", "stopped")
+
+    def __init__(self, budget: Budget) -> None:
+        self.budget = budget
+        self.stopped = False
+
+    def __bool__(self) -> bool:
+        self.stopped = self.stopped or self.budget.expired()
+        return self.stopped
+
+
+def dedup_harvest(found: Sequence[EngineCandidate], spec: SearchSpec,
+                  budget: Budget) -> tuple[list[EngineCandidate], bool]:
+    """:func:`dedup_candidates` inside a unit's loop, stopped by its budget:
+    ``(survivors, cut)``.
+
+    One pass over a large harvest read no clock and took 24.6 CPU seconds on
+    12 161 raw candidates (bethanechol set F, monoclinic, manual mode; WP-2383).
+    Once ``budget`` has expired the walk ends where :func:`dedup_groups` says a
+    stop may, with ``keep`` the shortlist :func:`rank_candidates` takes of a
+    unit's pool, so the list a cut unit returns ranks as the full pass's would.
+
+    ``cut`` says whether the walk was stopped.  Reading the budget afterwards
+    cannot: a pass that finished late lost nothing, and a unit whose last work
+    it was has searched its whole domain (Mike, #1059, 2026-12-22).  A cut list
+    is short of lattices, so there the unit returns and reports itself
+    incomplete.
+    """
+    pool = spec.engine_pool()
+    # rank_candidates' own default, read off it so the two cannot drift apart
+    shortlist = rank_candidates.__kwdefaults__["shortlist"]
+    # :func:`dedup_groups` ends its walk on the first yes and asks nothing after
+    stop = _BudgetStop(budget)
+    return dedup_candidates(found, cancel=stop, keep=shortlist * pool), stop.stopped
 
 
 def _reduced_volume(red: np.ndarray) -> float:
@@ -2927,8 +2999,8 @@ __all__ = ["ASKABLE_CENTRINGS", "CEILING_GRANULARITY_SECONDS", "CENTRINGS",
            "EngineResult", "Progress", "SearchSpec", "assign_lines",
            "DEFAULT_UNKNOWN_SHIFT_DEG", "DEFAULT_VOLUME_CEILING",
            "budget_exhausted_diagnostic", "conventional_fit",
-           "dedup_candidates", "dedup_groups",
-           "WIDTH_ALLOWANCE_FWHM", "WIDTH_ALLOWANCE_QUANTILE",
+           "dedup_candidates", "dedup_groups", "dedup_harvest",
+           "WIDTH_ALLOWANCE_FWHM",
            "effective_shift_allowance", "engine_descriptions", "engine_names",
            "estimate_ceiling", "indexes_the_search_lines", "match_window",
            "merge_engine_units", "refine_with_shift",

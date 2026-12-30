@@ -103,6 +103,11 @@ unweighted, so a reflection the weighted fit barely constrains counts as much as
 one that dominates it. No weighted variant is computed here, and a trace phase's
 $R_B$ does not compare with the major phase's.
 
+A reflection enters both sums where a fitted point lies within half its FWHM of
+the centre of its primary line. A reflection centred past the end of the range, or inside an excluded
+region, leaves only a tail on the data. Its $I_o$ would be the counts under the
+tail over the tail's calculated share, which is mostly noise.
+
 ## The effective observation count
 
 $N$ in {eq}`est-indices` counts profile steps, and the steps across one peak
@@ -199,7 +204,11 @@ a row binding, the step is solved by bounded-variable least squares
 {cite}`stark1995`, so a parameter the step puts on a bound lands on it. Above
 128 parameters, a size only a Pawley block reaches, that solve grows too slow.
 There the step is projected conjugate gradients from the Cauchy point
-{cite}`more1991,lin1999`, every segment of which lowers the model. The step
+{cite}`more1991,lin1999`, every segment of which lowers the model. Where most
+peaks overlap, those stop short of the minimum. The same bounded problem is
+then solved by a primal-dual interior point
+{cite}`mehrotra1992,portugal1994`, whose step count hardly grows with the
+number of reflections ({source}`rietx.optimize.interior.solve_box`). The step
 there until 1.9 was the bound-constrained conjugate gradient of
 {cite}`coelho2005` (conjugate gradients per {cite}`hestenes1952,polak1971`).
 On the Pawley fits measured, it raised the model at most damped steps and
@@ -264,8 +273,8 @@ rule of the interior methods {cite}`coleman1996,nocedal2006`. Those methods go
 almost to the face, because their residual is smooth there. Here the
 tangent of the square root predicts the width after a step that halves the slack
 to within 6 %, and after one that goes 99.5 % of the way it is 7 times off. An answer that
-pressed a row says so. Per-stage counts of the held steps are recorded, and a
-`CONSTRAINT_ACTIVE` diagnostic names the block in the answer-producing stage.
+sits on a row says so. Per-stage counts of the held steps are recorded, and a
+`CONSTRAINT_ACTIVE` diagnostic names the block where the last stage's answer is on it.
 It is the one signal that a declared constraint was active.
 
 Speed was measured with `examples/bench_solver.py` on four acceptance

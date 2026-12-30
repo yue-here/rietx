@@ -104,6 +104,23 @@ approval. Candidates, from what rietx already has:
 
 ### Inherited
 
+- **2026-12-30, from the issue triage (#2531, a silent wrong number; in three pull requests): a line just past the data's
+  end is left off the reflection list.** Reproduced at `4240f87aa2` (Windows, `[dev]`) with the issue's script. A
+  time-of-flight bank's data stop just short of a line, and the line's tail is on the data. Fitted to
+  noise-free data, χ² is 2.34e4, against 0.031 in the control. The scale comes out 5.98 esd high and Biso 6.39 esd
+  high. The list of a constant-wavelength pattern reaches 0.5° past the end, so only a broader tail is lost there.
+  *The bank half* is Mike's PR #2549, and the call on it is his (time of flight). *The scan half* is measured in draft
+  PR #2541. Draft PR #1843 changes the same margin for Le Bail and Pawley fits, and draft PR #2556 cites the issue. Read
+  the three together before landing any: each moves which lines past the end a fit holds. The four issue scripts
+  agree with what the pull requests claim, so nothing was asked on the issue.
+- **2026-12-26, from WP-2017: the same ridge moves the cell of a 1 wt % phase.** In a Pawley fit
+  of IUCr CPD cpd-1a, two corundum reflections, (3 -1 -14) and (1 0 16), lie 0.24° and 0.59° past
+  the data's end at 150°. Corundum is 1.15 wt % of that specimen. Its c axis reads 12.9818 Å with
+  the ridge off, 12.9863 Å at the shipped weight of 1 and 12.9912 Å at 4, against a reported esd
+  of 0.0065 Å. FAP and NAC move under 0.001 esd between half and twice the weight. The weight
+  stays at 1: the pure corundum pattern's c/a favours none, and without the ridge such an
+  intensity has run to 1e8 (settled by Claude, checked blind). The sweep is
+  `docs/wp/2017-batch/pass_20261226_summary.md`.
 - **2026-12-16, from WP-2351: Pawley's off-data ridge biases a phase's strongest line
   once the range end cuts it, with or without a tail.** On `docs/wp/2351-measure/`'s
   synthetic three-phase Cu Kα pattern (30-60°, `pawley_default`, no tail drawn or

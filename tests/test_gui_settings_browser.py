@@ -11,8 +11,7 @@ checks where jsdom cannot see them (it has no layout and no ``::placeholder``):
 
 Each control is pressed with a real click (`gui/STYLE.md` § Interaction).
 Driven through playwright, which is not a dependency, so the module skips where
-the package or a cached chromium is missing, as its siblings do. That includes
-CI.
+the package or a cached chromium is missing, as its siblings do.
 """
 
 from __future__ import annotations

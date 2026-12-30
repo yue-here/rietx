@@ -2,11 +2,12 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_TERMS, LAMBDA_STOPS, addEcho, curveEcho, deleteEcho,
+import * as rxplot from "rxplot";
+import { CLICK_PX, DEFAULT_TERMS, LAMBDA_STOPS, UNI_PX, addEcho, curveEcho, deleteEcho,
          deleteRefusal, dragSpan, heldWith, insertAt, kindEcho, knots, lambdaStop,
          manualBackground, moveEcho, movedHolds, pendingHolds, pixelRound,
-         switchKind, termsEcho, withCurve, withPointAdded, withPointDeleted, withPointMoved,
-         withTerms } from "./background";
+         pointAt, switchKind, termsEcho, wheelZoom, withCurve, withOps, withPointAdded, withPointDeleted,
+         withPointMoved, withTerms, within, zoomBox, type PointOp } from "./background";
 
 /** `BackgroundPSpline.for_range`'s answers, written by `tests/test_gui_background.py`. */
 const corpus: { cases: Array<{ lo: number; hi: number; breakpoints: number[]; n_coefficients: number;
@@ -68,10 +69,10 @@ describe("the rebuilt Background graph's controls (WP-2218)", () => {
       ["instrument.background.c1", true],
       ["instrument.background.c2", false],
       ["phases.0.cell.a", true],
-      ["phases.0.atoms.1.dof.*", true],
+      ["phases.0.atoms.O1.dof.*", true],
     ]);
     expect(pendingHolds(holds)).toEqual(["instrument.background.c1", "instrument.background.c3",
-                                         "phases.0.atoms.1.dof.*", "phases.0.cell.a"]);
+                                         "phases.0.atoms.O1.dof.*", "phases.0.cell.a"]);
   });
 
   it("reads a chip held through a pending glob, its own entry first", () => {
@@ -184,5 +185,64 @@ describe("the manual background's points (WP-2382)", () => {
     expect(deleteEcho(3)).toBe(
       "del instrument.background.two_theta[3], instrument.background.heights[3]");
     expect(curveEcho("linear")).toBe('instrument.background.curve = "linear"');
+  });
+});
+
+describe("the point edits on their way (WP-2431)", () => {
+  const point = (tt: number, height = 5) =>
+    ({ path: `h${tt}`, two_theta: tt, height, held: false });
+  const at = (ops: PointOp[]) =>
+    withOps([point(10), point(20), point(30)], ops).map((p) => [p.two_theta, p.height]);
+
+  it("draws each at once, in the order made", () => {
+    expect(at([{ kind: "add", tt: 15, h: 7 }, { kind: "move", from: 15, tt: 16, h: 8 },
+               { kind: "delete", from: 20 }])).toEqual([[10, 5], [16, 8], [30, 5]]);
+    // one on its way has no path to hold yet
+    expect(withOps([point(10)], [{ kind: "add", tt: 15, h: 7 }])[1].path).toBeNull();
+  });
+
+  it("changes nothing where the answer has the edit already", () => {
+    expect(at([{ kind: "add", tt: 20, h: 5 }])).toEqual([[10, 5], [20, 5], [30, 5]]);
+    expect(at([{ kind: "delete", from: 25 }])).toEqual([[10, 5], [20, 5], [30, 5]]);
+    expect(at([{ kind: "move", from: 25, tt: 26, h: 1 }])).toEqual([[10, 5], [20, 5], [30, 5]]);
+  });
+
+  it("finds a point by its 2θ, whatever was added before it", () => {
+    expect(pointAt({ background: { two_theta: [10, 15, 20] } }, 20)).toBe(2);
+    expect(pointAt({ background: { two_theta: [10, 20] } }, 15)).toBe(-1);
+    expect(pointAt({ background: { kind: "chebyshev" } }, 15)).toBe(-1);
+  });
+});
+
+describe("the Background graph's zoom (WP-2431)", () => {
+  const g = { L: 50, T: 10, pw: 500, ph: 300, x0: 10, x1: 110, lo: 0, hi: 300 };
+
+  it("uses the chart module's two distances", () => {
+    expect([CLICK_PX, UNI_PX]).toEqual([rxplot.CLICK, rxplot.UNI]);
+  });
+
+  it("zooms both axes for a box and one for a flat or a narrow drag", () => {
+    expect(zoomBox(g, 100, 100, 200, 160)).toEqual({ x: [100, 200], y: [100, 160] });
+    expect(zoomBox(g, 200, 100, 100, 110)).toEqual({ x: [100, 200], y: null });
+    expect(zoomBox(g, 100, 160, 110, 100)).toEqual({ x: null, y: [100, 160] });
+    expect(zoomBox(g, 100, 100, 112, 105)).toEqual({ x: [100, 112], y: null });
+    // a drag off the plot stops at its edge
+    expect(zoomBox(g, 100, 100, 900, 900)).toEqual({ x: [100, 550], y: [100, 310] });
+    // one that came back to its start, or left by the edge it began at, is no zoom
+    expect(zoomBox(g, 100, 100, 100, 100)).toEqual({ x: null, y: null });
+    expect(zoomBox(g, 52, 100, 10, 103)).toEqual({ x: null, y: null });
+  });
+
+  it("keeps the view inside the pattern, and the whole of it is no zoom", () => {
+    expect(within([20, 40], [10, 110])).toEqual([20, 40]);
+    expect(within([0, 40], [10, 110])).toEqual([10, 50]);
+    expect(within([100, 140], [10, 110])).toEqual([70, 110]);
+    expect(within([5, 200], [10, 110])).toBeNull();
+  });
+
+  it("turns the wheel about the pointer", () => {
+    const [a, b] = wheelZoom([10, 110], 35, -400);
+    expect((35 - a) / (b - a)).toBeCloseTo(0.25, 12);
+    expect(b - a).toBeCloseTo(100 * Math.exp(-0.8), 10);
   });
 });

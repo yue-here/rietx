@@ -33,6 +33,7 @@ from __future__ import annotations
 import hashlib
 import shutil
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -54,8 +55,8 @@ from .runs import _replace
 from .schemas.common import Diagnostic, Mode, check_mode, complaint
 from .schemas.history import NodeAction
 from .schemas.instrument import Instrument
-from .schemas.migrate import migrate_document_text
-from .schemas.pattern import PatternData, require_two_theta
+from .schemas.migrate import AtomNumbering, migrate_document_text, newer_writer, schema_key
+from .schemas.pattern import WINDOW_KEYWORDS, PatternData, require_two_theta
 from .schemas.plan import PlanSpec
 from .schemas.project import PROJECT_FORMAT_VERSION, DataRef, ProjectDoc, check_interval
 from .schemas.structure import Structure
@@ -88,6 +89,26 @@ def _sha256(path: Path) -> str:
 class Project:
     """A refinement session stored on disk, which you can open and save.
 
+    Parameters
+    ----------
+    path
+        The project's directory. :meth:`create` and :meth:`open` build the object from
+        one, and are the way to make it.
+    doc
+        The project's settings, as ``project.json`` holds them.
+    data
+        The pattern the project fits.
+    refinement
+        The working state, whose history is the project's.
+    data_diagnostics
+        What the reader repaired or assumed in the pattern file, kept under the same
+        name. ``None`` keeps an empty list.
+    history_diagnostics
+        What was repaired when the history was read, kept under the same name. ``None``
+        keeps an empty list.
+
+    Notes
+    -----
     ``project.refinement`` is the working state (positioned at the history head)
     and ``project.data`` the pattern it is fitted against; :meth:`fit` and
     :meth:`run_stage` are thin wrappers that supply both plus the project's own
@@ -102,6 +123,7 @@ class Project:
         self.doc = doc
         self.data = data
         self.refinement = refinement
+        refinement._project = self      # the settings a history step puts back
         #: what the reader repaired or assumed on the *last* read of the pattern
         #: — a reversed scan, a dropped duplicate, an option that did not apply.
         #: In memory only, and deliberately **not** a ``project.json`` field:
@@ -154,12 +176,53 @@ class Project:
                backend: str = "numpy", solver: str = DEFAULT_SOLVER) -> "Project":
         """Create a project directory around a pattern file and a model.
 
+        Parameters
+        ----------
+        path
+            The directory to make. One that already holds a project raises
+            ``FileExistsError``.
+        pattern
+            The path of the pattern file, which is copied into the directory unchanged.
+            A :class:`PatternData` is not taken. A time-of-flight pattern is refused.
+        structure
+            The phases. ``None`` makes a project with none, for picking peaks and
+            indexing; a refinement needs a phase added first.
+        instrument
+            The instrument and its source.
+        mode
+            The mode :meth:`fit` runs in unless told otherwise: ``"rietveld"``,
+            ``"lebail"`` or ``"pawley"``.
+        plan
+            The plan the project keeps: a preset from the [plan presets](plans.md), a
+            ``RefinementPlan`` or its ``PlanSpec``. A preset is stored as the stages it
+            runs in this mode and geometry. :meth:`fit` runs it only when asked, with
+            ``plan=project.doc.plan``. ``None`` keeps none.
+        two_theta_limits
+            The ``(low, high)`` range in degrees 2θ that the project's fits use.
+            ``None`` is the whole pattern.
+        excluded_regions
+            ``(low, high)`` ranges in degrees 2θ to leave out of every fit, added to any
+            that the pattern file marks itself.
+        reader_options
+            Options for reading the file, as a dict: ``{"scan": 1}`` ([reader
+            options](settings.md#reader-options)). The ones this format takes are
+            stored, so :meth:`open` reads the file the same way. ``None`` passes none.
+        ui
+            The GUI's own settings, stored as given. No fit reads them.
+        backend
+            As for :class:`Refinement`. The project does not store it, so pass it to
+            :meth:`open` too.
+        solver
+            As for :class:`Refinement`, and not stored either.
+
+        Notes
+        -----
         ``pattern`` is a **path**, not a :class:`PatternData`: a project's
         pattern is the file as measured, and copying the bytes is what keeps the
         reader's esd-column semantics intact.  A caller holding data in memory
         writes it out first, and thereby chooses the format its esds live in.
 
-        ``structure=None`` — the default — creates a **pattern-only** project:
+        ``structure=None``, the default, creates a **pattern-only** project:
         zero phases, which is a project whose phase is not yet known rather than
         an unfinished one (WP-1207).  Peak picking, indexing and the instrument
         and background parameters all work over it, and the routes out of it —
@@ -252,7 +315,11 @@ class Project:
         # target from the first click.  Built from ``snapshot()`` rather than
         # hand-assembled: that is what a plain ``Refinement.fit`` records, µR
         # resolution included, and a project must not record something else.
-        tree.add(parents=[], action=NodeAction(kind="root"), state=ref.snapshot())
+        # The range and the regions are the project's, which no fit has set.
+        tree.add(parents=[], action=NodeAction(kind="root"),
+                 state=ref.snapshot().model_copy(update={
+                     "two_theta_limits": doc.two_theta_limits,
+                     "excluded_regions": list(doc.excluded_regions)}))
         ref.checkout("head")  # point the working tree at it (and persist the ref)
 
         (root / LIVE_DIR).mkdir(exist_ok=True)
@@ -267,12 +334,24 @@ class Project:
              read_only: bool = False) -> "Project":
         """Open an existing project, resuming at the history head.
 
-        ``read_only=True`` opens it to look at: nothing done to the project
-        reaches its directory.  Its history moves in memory alone, and
-        :meth:`save`, :meth:`fit` and :meth:`run_stage` raise, as do ``fit``
-        and ``run_stage`` of its ``refinement``.  The project is the one on
-        disk at the moment of the call, so open it again to see later steps.
+        Parameters
+        ----------
+        path
+            The project's directory, or the ``project.json`` in it.
+        backend
+            As for :class:`Refinement`. A project does not store the one it was made
+            with.
+        solver
+            As for :class:`Refinement`, and not stored either.
+        read_only
+            ``True`` opens the project to look at: nothing done to it reaches
+            its directory. Its history moves in memory alone, and :meth:`save`,
+            :meth:`fit` and :meth:`run_stage` raise, as do ``fit`` and
+            ``run_stage`` of its ``refinement``. The project is the one on disk
+            at the moment of the call, so open it again to see later steps.
 
+        Notes
+        -----
         Every binding is re-checked rather than assumed, and each failure raises
         with its own message because each has a different cause: a missing
         pattern file, bytes that changed under the project, a *reader* that now
@@ -301,7 +380,8 @@ class Project:
         try:
             doc = ProjectDoc.model_validate_json(doc_text)
         except ValidationError as exc:
-            raise ValueError(f"{doc_path}: {complaint(exc)}") from exc
+            raise ValueError(f"{doc_path}: {complaint(exc)}" + newer_writer(
+                doc_text, "format_version", PROJECT_FORMAT_VERSION)) from exc
 
         major = doc.format_version.split(".")[0]
         if major != PROJECT_FORMAT_VERSION.split(".")[0]:
@@ -375,6 +455,7 @@ class Project:
             ref_doc.options["scan"] = chosen_scan
         if ref_doc.reader == "fullprof_ins0" and ref_doc.has_sigma:
             _adopt_ins0_exclusions(doc, ref_doc, data)
+        data.diagnostics = notes = _as_saved(doc, ref_doc, data, notes)
         data.excluded_regions = [tuple(r) for r in doc.excluded_regions]
 
         history_path = root / doc.history_file
@@ -399,10 +480,34 @@ class Project:
         # so the report and the files of a step fitted in another session can
         # be computed again, as after a move (``Refinement._have_answer``)
         ref._fit_pattern = data
+        recounted = False
+        if doc.plan is not None:
+            # the plan counted the atoms of the step the project stands at
+            # until format 1.8 (WP-2140)
+            lost: list[str] = []
+            count = AtomNumbering([ph.atoms for ph in ref.structure.phases])
+            stages = count.stages(doc.plan.stages, lost=lost,
+                                  places=schema_key(doc.format_version) < schema_key("1.8"))
+            recounted = stages != doc.plan.stages
+            doc.plan = doc.plan.model_copy(update={"stages": stages})
+            if lost:
+                history_notes.append(Diagnostic(
+                    level="info", code="HISTORY_ATOM_REFERENCES_KEPT",
+                    message=(f"this project's plan holds {len(lost)} pattern(s) that "
+                             "counted atoms by their place and reached none: "
+                             f"{', '.join(dict.fromkeys(lost))}. Each is left out, since "
+                             "the atom labels now in a path would make it reach some."),
+                    suggestion="Nothing the plan frees changes.",
+                    value=float(len(lost))))
+        doc.format_version = PROJECT_FORMAT_VERSION   # what `doc` holds from here
         project = cls(root, doc, data, ref, notes, history_notes)
         project.read_only = read_only
         ref._read_only = root.name if read_only else None
         project._saved = saved
+        if recounted and not read_only:
+            tree._before_append.append(
+                partial(project._write_as_read, saved,
+                        doc.model_dump_json(indent=2).encode("utf-8")))
         return project
 
     # ------------------------------------------------------------------
@@ -426,6 +531,22 @@ class Project:
             tmp.write_bytes(text)
             _replace(tmp, target)  # a crash leaves the previous doc, not half of one
             self._saved = text
+
+    def _write_as_read(self, was: bytes, text: bytes) -> None:
+        """Write ``project.json`` as :meth:`open` read it, unless it was saved since.
+
+        Its plan counted the atoms of the step the project stood at.  Opening
+        writes nothing, and the next step may name or order the atoms
+        differently, so the file goes onto labels before that step does
+        (WP-2140).  Settings changed since and not saved stay unsaved.
+        """
+        target = self.path / PROJECT_JSON
+        if target.read_bytes() != was:
+            return
+        tmp = target.with_suffix(".json.tmp")
+        tmp.write_bytes(text)
+        _replace(tmp, target)
+        self._saved = text
 
     def _check_settings(self) -> None:
         """Raise ``ProjectInUseError`` when a save would replace another
@@ -475,11 +596,100 @@ class Project:
 
         One verb because the two must not disagree, and it does not rebind the
         history: the fingerprint is over the measured arrays, so excluding a
-        region leaves every node replayable — against a residual that no longer
-        includes those points, which is why the regions are recorded here.
+        region leaves every node replayable on the regions it records.
         """
         self.doc.excluded_regions = [tuple(r) for r in regions]
         self.data.excluded_regions = list(self.doc.excluded_regions)
+
+    def _settings_in_force(self) -> tuple:
+        """What the next run uses: the excluded regions, the 2θ range, the mode
+        and the stored plan."""
+        limits = self.doc.two_theta_limits
+        return ([tuple(r) for r in self.doc.excluded_regions],
+                None if limits is None else tuple(limits), self.doc.mode, self.doc.plan)
+
+    def _step_settings(self, node) -> tuple:
+        """:meth:`_settings_in_force` as ``node`` has them on record, today's
+        standing in for each it has not.
+
+        A step records its regions since WP-1990.  Its range and mode are the
+        last fit's, so before any fit an older step's range is no record.  An
+        older step's mode is the last fit's too, and its plan is not on record.
+        """
+        regions, limits, mode, plan = self._settings_in_force()
+        state, ran = node.state, self._last_run(node)
+        if state.excluded_regions is not None:
+            regions = [tuple(r) for r in state.excluded_regions]
+        if state.excluded_regions is not None or ran is not None:
+            limits = (None if state.two_theta_limits is None
+                      else tuple(state.two_theta_limits))
+        if ran is not None:
+            mode = state.mode
+        if state.settings is not None:
+            plan = state.settings.plan
+            if ran is not node:
+                mode = state.settings.mode
+        return regions, limits, mode, plan
+
+    def _last_run(self, node):
+        """The last fitted step on ``node``'s line, itself included, or ``None``."""
+        return next((n for n in reversed(self.history.lineage(node.id))
+                     if n.metrics.statistics is not None), None)
+
+    def _put_back(self, node, was: tuple | None = None) -> str:
+        """Make ``node``'s settings the project's; one line on what changed.
+
+        Going back in the history restores the state as it was then, as undo
+        does in any program (the maintainer's rulings of 2026-12-24, WP-1990,
+        and of 2026-12-26 for the plan, WP-2140).
+        ``was`` are the settings to compare with, where the caller has moved one
+        already.  Empty where nothing changed.
+        """
+        was = was or self._settings_in_force()
+        regions, limits, mode, plan = now = self._step_settings(node)
+        if now != self._settings_in_force():
+            self.set_excluded_regions(regions)
+            self.doc.two_theta_limits, self.doc.mode = limits, mode
+            self.doc.plan = plan and plan.model_copy(deep=True)
+        said = []
+        if regions != was[0]:
+            said.append(f"Excluded regions put back: {_ranges(regions) or 'none'}.")
+        elif self._regions_unknown(node):
+            said.append("This step was made before steps recorded their excluded "
+                        "regions, so the project's stay: "
+                        f"{_ranges(regions) or 'none'}.")
+        if limits != was[1]:
+            said.append("2θ range put back: "
+                        + ("the whole pattern." if limits is None
+                           else f"{_ranges([limits])}."))
+        if mode != was[2]:
+            names = {"rietveld": "Rietveld", "lebail": "Le Bail", "pawley": "Pawley"}
+            said.append(f"Fit mode put back: {names[mode]}.")
+        if plan != was[3]:
+            said.append(f"Plan put back: {self._plan_in_words(plan)}.")
+        return " ".join(said)
+
+    def _plan_in_words(self, plan: PlanSpec | None) -> str:
+        """A preset's name, else the names of the stages."""
+        if plan is None:
+            return "the default"
+        geometry = self.refinement.instrument.geometry.kind
+        names = (plan.preset_name(mode, geometry)
+                 for mode in (self.doc.mode, "rietveld", "pawley", "lebail"))
+        return next(filter(None, names), None) or (
+            "the stages " + ", ".join(s.name for s in plan.stages))
+
+    def _regions_unknown(self, node) -> bool:
+        """Whether ``node`` may have been made under other regions than today's
+        and does not say.  Its last fit's count of points answers where it had
+        one."""
+        if node.state.excluded_regions is not None:
+            return False
+        ran = self._last_run(node)
+        if ran is None:
+            return bool(self.doc.excluded_regions)
+        kept = fitted_mask(self.data, ran.state.two_theta_limits)
+        return int(kept.sum()) != ran.metrics.statistics.n_points
 
     def fitted_mask(self):
         """True per measured channel for the points the *next* run will fit.
@@ -517,6 +727,14 @@ class Project:
         kw.setdefault("mode", self.doc.mode)
         return self.refinement.parameters(**kw)
 
+    def _default_window(self, kw: dict) -> bool:
+        """Give ``kw`` the document's 2θ range where the call names no window of
+        its own; whether the run has one."""
+        named = [k for k in ("tof_limits", "d_limits") if kw.get(k) is not None]
+        if not named:
+            kw.setdefault("two_theta_limits", self.doc.two_theta_limits)
+        return bool(named) or kw["two_theta_limits"] is not None
+
     def fit(self, **kw):
         """:meth:`Refinement.fit` on this project's data, mode and limits.
 
@@ -526,16 +744,16 @@ class Project:
         the plan the project keeps.  They are the GUI's two run buttons.
 
         ``telemetry`` joins the setdefaults because **this is the only object
-        that knows the project's path**, and it stays that way: a ``Refinement``
-        holds no back-reference to a ``Project``, and giving it one so that a
-        run could find a directory would be a coupling bought for a default.
+        that knows the project's path**, and it stays that way: a
+        ``Refinement``'s reference to its project is for the settings a history
+        step puts back, and a run reads no path from it.
         A bare ``ref.fit()`` on the refinement this hands out derives the same
         answer instead (``Refinement._project_hint``), and never depends on
         this line having run.
         """
         self._refuse_read_only("fit")
         kw.setdefault("mode", self.doc.mode)
-        kw.setdefault("two_theta_limits", self.doc.two_theta_limits)
+        self._default_window(kw)
         kw.setdefault("telemetry", self.live_dir)
         if (kw.get("plan") is None and self.doc.plan is not None
                 and not self.refinement._table_for(self.refinement.structure)
@@ -557,7 +775,11 @@ class Project:
         """
         self._refuse_read_only("run_stage")
         kw.setdefault("mode", self.doc.mode)
-        kw.setdefault("two_theta_limits", self.doc.two_theta_limits)
+        if not self._default_window(kw):
+            # the whole pattern, as ``fit`` reads it.  ``Refinement.run_stage``
+            # reads None as the range it carries, which a step moved to by ⌘Z
+            # can hold while the project's is off (WP-1990)
+            self.refinement._limits = None
         kw.setdefault("telemetry", self.live_dir)
         if self.doc.plan is not None:
             # the stored plan's absent-phase hold and correlation guard, which
@@ -577,8 +799,7 @@ class Project:
 
 
 # ----------------------------------------------------------------------
-def fitted_mask(data: PatternData,
-                two_theta_limits: tuple[float, float] | None):
+def fitted_mask(data: PatternData, limits: tuple[float, float] | None):
     """Which of ``data``'s channels a run under these limits would fit.
 
     :meth:`Project.fitted_mask`'s arithmetic, taking the pattern explicitly so
@@ -586,20 +807,24 @@ def fitted_mask(data: PatternData,
     because it has a second caller (the GUI's series window) and because a third
     open-coding of ``in_range_mask() & limits`` is the drift WP-1033 measured.
 
-    The limits are on the pattern's own abscissa — degrees on a 2θ pattern,
-    µs on a bank — as they are for :meth:`Refinement.fit`, which is the run
-    this answers for.
+    The limits are on the pattern's own abscissa, degrees on a 2θ pattern and
+    µs on a bank: what :func:`~rietx.schemas.pattern.fit_window` makes of a
+    fit's keyword.
     """
     import numpy as np
 
     mask = data.in_range_mask()
-    if two_theta_limits is not None:
-        lo, hi = two_theta_limits
+    if limits is not None:
+        lo, hi = limits
         # compile_model refuses these limits, so this answer must too (WP-1986)
-        check_interval("two_theta_limits", lo, hi)
+        check_interval(WINDOW_KEYWORDS[data.axis], lo, hi)
         x = data.x()
         mask &= (x >= lo) & (x <= hi)
     return np.asarray(mask, dtype=bool)
+
+
+def _ranges(pairs) -> str:
+    return ", ".join(f"{lo:g}-{hi:g}°" for lo, hi in pairs)
 
 
 def _as_plan_spec(plan: Any, mode: Mode, geometry: str) -> PlanSpec | None:
@@ -677,6 +902,34 @@ def _adopt_ins0_exclusions(doc: ProjectDoc, ref: DataRef, data: PatternData) -> 
         doc.excluded_regions = have + [r for r in data.excluded_regions
                                        if tuple(r) not in have]
     ref.has_sigma = False
+
+
+def _as_saved(doc: ProjectDoc, ref: DataRef, data: PatternData,
+              notes: list[Diagnostic]) -> list[Diagnostic]:
+    """The reader's notes, corrected where this project fits points the pdCIF
+    reader now leaves out (WP-2006).
+
+    A project keeps its own regions, so one saved before the reader read an
+    empty weight as such a mark, or one whose user took the region away, still
+    fits those points.  The reader's note says they were excluded, so it then
+    says that this project has them, and gives the call that leaves them out.
+    """
+    if ref.reader != "pdcif" or not data.excluded_regions:
+        return notes
+    have = [tuple(r) for r in doc.excluded_regions]
+    # a region counts as lacking where the next fit would still use a point in it
+    fits = fitted_mask(data.model_copy(update={"excluded_regions": have}),
+                       doc.two_theta_limits)
+    x = data.x()
+    lacks = [(lo, hi) for lo, hi in data.excluded_regions
+             if (fits & (x >= lo) & (x <= hi)).any()]
+    if not lacks:
+        return notes
+    more = (f" This project was saved without {len(lacks)} of these regions, so its "
+            f"fits use those points. "
+            f"project.set_excluded_regions({have + lacks}) leaves them out.")
+    return [note.model_copy(update={"message": note.message + more})
+            if note.code == "PATTERN_ZERO_WEIGHT_EXCLUDED" else note for note in notes]
 
 
 def _reader_options(ref: DataRef) -> dict[str, str]:

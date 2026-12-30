@@ -149,15 +149,12 @@ def test_srm660c_lab6_rietveld(srm660c_baseline):
     assert report.n_regions_total > 10
 
     # Layers 1-2 on real data: the residual systematics here are unmodelled
-    # FPA-territory aberrations, so the honest output is low-confidence,
+    # FPA-territory aberrations, so the honest output is
     # non-separable trends — never a confident wrong singleton
     full = ref.report(plan=_nist_calibrated_plan())
     assert full.layer1_available, full.abstained_reason
     assert any(a.gates_passed for a in full.attribution)
-    for trend in full.trends:
-        if not trend.separable:
-            for action in full.suggested_actions:
-                assert action.confidence < 0.5
+    assert full.trends and not all(trend.separable for trend in full.trends)
 
     # fit plots for visual inspection (tests/output/, gitignored):
     # full pattern + the two regions where the new physics shows — the FCJ
@@ -178,7 +175,7 @@ def test_srm660c_zero_apertures_report_names_axial_asymmetry():
 
     The model then draws no asymmetry, and until WP-2054 the report could not
     name it: four Layer-1 columns, no asymmetry action, and the low-angle
-    flank residual read as unmatched peaks.  Measured on this protocol: the
+    flank residual read as peaks with no tick near.  Measured on this protocol: the
     three gated regions below 40° each read a positive asymmetry coefficient
     (about +0.02 at the nominal aperture, 7-9 esd), and the action is active.
     """

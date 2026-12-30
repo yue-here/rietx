@@ -80,6 +80,22 @@ The ratio in the tie is still yours, so two phases whose scales are tied to each
 No esd in the table carries an error for that value.
 On simulated LaB₆ and silicon, silicon reads 88.1 ± 0.1 wt% with its scale refined and 78.8 ± 0.6 wt% with its scale held at half the true value.
 `PhaseQuantity.support_sigma` on such a row reads the scale the data would give, so it can be high while the value you gave is wrong.
+It can also be near zero for a phase that is there, because it reads one phase at a time with the other scales as you gave them.
+On a simulated pattern of LaB₆, `Refinement.evaluate` from a start with LaB₆'s scale 1.8 times too high and a second, absent phase at a third of that value reads 0σ for both.
+It can be high for a phase that is not in the specimen, where that phase's lines lie on another's.
+On a simulated pattern of lanthanum alone, LaAg on nearly the same cell with its scale held at 5 wt% reads 12σ, and the fit's GoF is 1.00.
+`IdentifiabilityEvidence.exchanges` then lists the held scale with an `ExchangeFinding.r2` of 0.998: the refined parameters reproduce its effect almost entirely, so the pattern cannot check the value.
+Refining the scale need not settle it either, so fit once without the phase and compare.
+
+The same happens where a phase's peaks have broadened into a flat line, because the width then reproduces the scale.
+An absent LaB₆ with its scale held, on the 11-BM NAC pattern, reads 20 wt% with a `PhaseQuantity.support_sigma` of about 10¹⁰.
+Its `ExchangeFinding.r2` is 1.0, and its size in [`RefinementResult.microstructure`](derived.md#size-and-strain) is 0.0003 Å, far shorter than the lattice parameter.
+A refined scale has no such row, so read `Identifiability.background_absorption` at its path beside the size.
+On simulated mixtures with a broad hump the model lacked, 36 fits gave a phase of 0 to 30 wt% a fraction of 43 to 86 wt%, 15 to 31σ from zero.
+The background reproduced at least 0.93 of the scale's effect in each, and the size was under 10 Å.
+These numbers say what the pattern cannot check, and never that a phase is absent: a zincite that is in the specimen, broadened the same way, read an `ExchangeFinding.r2` of 0.9998.
+An ordinary reading does not confirm a fraction either.
+
 No scale is listed on a row with no fraction, or where only one phase has a fraction, since that phase is 100 % whatever its scale.
 Any other path you held yourself, such as a cell or an occupancy, is not listed, although the fraction depends on it.
 `Refinement.parameters` gives those, with the reason in `ParameterRow.held_because`.
@@ -142,6 +158,9 @@ A phase with a mixed or partly occupied site withholds it, whatever its counts p
 It counts unit cells, so it equals the mol % of formula units only where every phase's cell holds the same number of them; where the cells differ, declare the formula units.
 
 A solid solution's formula unit is a choice its occupancies cannot express, so declare it: `Phase.formula_units = 4` on La<sub>0.6</sub>Sr<sub>0.4</sub>FeO<sub>3</sub> gives the per-formula-unit column, `z_source` reads `"declared"`, and `molar_mass` follows the declared Z.
+A CIF written from the phase states the same Z, with the formula and its weight per that unit.
+Reading that CIF leaves `Phase.formula_units` at `None`, so declare it again.
+A Z that does not divide the cell's content gives a formula with decimals, such as `Cl1.3333 Na1.3333`.
 
 ## One basin
 
@@ -172,10 +191,18 @@ for d in profile.diagnostics:
 
 The axes are the phase's own `lor_strain`, `lor_size`, `gauss_strain` and `gauss_size`, each one that was free in the last fit, and never its scale.
 `axes=` names them instead, and `fwhm=` sets the grid as the phase's own FWHM in degrees 2θ at the middle of the fitted range.
-The default grid is 0 and then 11 values evenly spaced on a log scale from 0.01° to half the fitted span, so the scan costs 12 refits for each width term.
+The default grid is 0 and then 11 values evenly spaced on a log scale from 0.01° to half the fitted span.
+Further refits between those widths follow the dips in χ² that could come under the cut, or below the lowest χ² found.
+Others then find the widths where the range ends, each to 1 % of the cut or 0.25 % of the range.
+A stretch whose fractions lie inside the range keeps the ends the grid gave it.
+Whether a dip could come under the cut is judged from the slopes beside it, so a narrow one can be missed.
+A point with χ² below both its neighbours' and above the cut is such a dip, and a `fwhm=` grid around it measures it.
+One width term costs 12 to 20 refits on a phase with one answer, and can cost more on a phase with several.
+A grid you give in `fwhm=` is run as it stands.
 Every refit runs on a branch, so the working state and `Refinement.result_` are left as they were.
 The call runs in Rietveld mode only, after a fit.
-It refuses a phase name it does not know, a path that is not one of the phase's width terms, a tied width, an empty or non-finite grid, and a phase none of whose width terms was free.
+It refuses a phase name it does not know, a path that is not one of the phase's width terms, a tied width, an empty or non-finite grid, a phase none of whose width terms was free, and a phase whose scale the last fit did not refine.
+At a fixed scale every refit reads the fraction off the value you gave, which would pass for a confirmed esd.
 
 A refit at a pinned scale could reach the hump basin only by broadening the phase until the data cannot see it.
 At that point the stage holds the phase's structure ([Held parameters](refinement.md#held-parameters)), so a scan along the scale would stop short of the basin it is looking for.
@@ -183,7 +210,7 @@ At that point the stage holds the phase's structure ([Held parameters](refinemen
 A point is admissible when its χ² is within {{ FRACTION_PROFILE_DCHI2 }} × χ²<sub>red</sub> × f² of the lowest χ² the profile found, with f the fit's `Statistics.esd_inflation`.
 That is the 95 % Δχ² for one parameter, scaled by the two factors every esd already carries.
 On a single well-behaved minimum it reproduces W ± 1.96 esd.
-On the test suite's control pattern every admissible fraction stayed within 0.79 of that interval's half-width.
+On the test suite's control pattern every admissible fraction stayed within 0.72 of that interval's half-width.
 
 `FractionProfile` is the answer.
 
@@ -213,9 +240,11 @@ On the test suite's control pattern every admissible fraction stayed within 0.79
 | `FractionProfilePoint.chi2` | its data χ² |
 | `FractionProfilePoint.delta_chi2` | its distance above `FractionProfile.chi2_best` |
 | `FractionProfilePoint.rwp` | its Rwp |
-| `FractionProfilePoint.status` | how the refit's stage ended |
+| `FractionProfilePoint.status` | how the refit ended: `converged`, `max_iter` when it used all its evaluations, or `chi2_out_of_reach` when it was given up because the rest could not have brought χ² under the cut |
 | `FractionProfilePoint.error` | why a refit raised, with the numbers left `None` |
 | `FractionProfilePoint.node_id` | the history node the refit recorded |
+
+A refit that did not converge leaves an upper bound on χ² at its width.
 
 The range is an inner bound.
 Each admissible point's fraction is inside the 95 % profile interval for W, so a finer grid can only widen it.
@@ -223,7 +252,7 @@ When `FractionProfile.fit_admissible` is `False`, a pinned refit found χ² lowe
 
 Every profile of a fit with an esd carries a [`QPA_FRACTION_RANGE`](diagnostics-refinement.md#qpa_fraction_range) info record.
 It names the range and the widths that produced it, and its value is `FractionProfile.excess`, the farthest admissible fraction's distance from the fit's in the esd's 95 % half-widths.
-Below 1, the profile confirms the esd: the controls reached at most 0.79.
+Below 1, the profile confirms the esd: that control reached 0.72.
 Well above 1, the fraction is not determined by this pattern, whatever its esd says, so quote the range rather than the point, once the fit is admissible (when `FractionProfile.fit_admissible` is `False` the suggestion first names an unmodelled background or broad feature as the reading, because a range computed on a fit that did not reach the lowest basin is not a range of the fraction): the synthetic trace below reached about 99.
 Before 1.10 the record was the warning `QPA_FRACTION_UNDETERMINED`, which fired only past an excess of 2, a number chosen rather than measured.
 The basins separate only on information the fit does not have: a width held at a value the specimen justifies, a background that can take the hump itself, or more counts on the phase's strongest lines.
@@ -259,6 +288,9 @@ These counts come from one synthetic family, LaB₆ with one cubic minor phase u
 
 `Refinement.qpa(data)` gives the weight fractions at the values the refinement holds, with no fit (WP-2073).
 It reads `Refinement.structure` as it stands, whether a fit, `Refinement.set_values` or your own typing put the values there, and it compiles `data` to find which phases have a reflection in range.
+That range is the last fit's, or the whole pattern before a fit, unless `two_theta_limits`, `tof_limits` or `d_limits` gives another.
+A phase with no reflection in it has no fraction, even where you set its scale by hand after the fit: pass a range that holds one of its reflections.
+`data` can be a time-of-flight bank's pattern, whose `intensity_basis` must be stated.
 `Refinement.result_` and the history are untouched, and the answer is a `QuantitativePhaseAnalysis`.
 `Refinement.set_values` refuses a tied path, such as a cubic `cell.b` that follows `cell.a`, so `values` names untied paths only: set the source of a tie, and the tie follows.
 
@@ -305,8 +337,6 @@ Two things therefore do not show as a shortfall:
 Neither is visible in the fractions, because both leave a set that sums to 1.
 The fit shows them.
 An amorphous fraction is a broad hump the background has to absorb, and a missing phase is a set of peaks with no tick under them, which the report's Layer 0 names ([The fit report](report.md)).
-`PatternDiagnostics.amorphous_hump_score` is the pattern-level reading of the first, measured before any fit ([Pattern diagnostics](pattern-diagnostics.md)).
-It is the RMS of what remains in the background envelope after a cubic and a 1/(2θ) term, over the median level, so it measures broad structure no ordinary background shape accounts for.
 
 Quote a fraction as a share of the crystalline content: 57.3 % corundum is wrong if the specimen is 20 % glass, while 57.3 % of the crystalline content is right either way.
 
@@ -357,8 +387,9 @@ Each refined intensity is divided by the phase's scale and by what a Rietveld ph
 At the extracting fit's values the held phase draws the same pattern, and from then on its scale, cell and widths refine while the table stays fixed.
 Its atoms and its extinction are force-fixed.
 The table holds the specimen's texture, so the copy drops the phase's extinction, preferred orientation and texture blocks, which the extracting fit never applied.
-The table covers the reflections whose peaks lay on that fit's data.
-A later fit whose data reaches a reflection the table lacks is refused, naming it.
+The table covers the reflections whose peaks lay on that fit's data, so one wholly inside an excluded region has no row.
+A later fit with a point within half a FWHM of the centre of a reflection the table lacks is refused, naming it.
+One that reaches only its flank draws it at zero, and the reflection table leaves its `ReflectionRow.f_squared` and `ReflectionRow.intensity` empty.
 A negative refined intensity, which an unresolved overlap can leave, is held at zero with a warning.
 
 `Refinement.calibrate_cell_mass` reads the last fit, which must hold the phase with its intensities extracted and its scale refined, beside `standard`, a phase fitted from its structure.
@@ -443,6 +474,14 @@ A corrected fraction still 11 wt % from the weighed value is evidence that this 
 ## Writing the table
 
 `Refinement.write_qpa_table` writes the table to a CSV file, or a tab-separated one for a `.tsv` or `.tab` suffix ([Exports and derived tables](exports.md)).
-The file opens with `#` comment lines stating the crystalline-only scope and, where it applies, the microabsorption correction or why it was skipped.
+The file opens with `#` comment lines stating the crystalline-only scope and, where they apply, that the fractions are correlated, why no mole fraction per formula unit is given, and the microabsorption correction or why it was skipped.
+After `phase`, its columns are the `PhaseQuantity` fields of the same names, with `_esd` for `_stderr`, and a value the fit does not have is an empty cell.
+The calibration's esd has a column of its own, `weight_fraction_calibration_esd`, because `weight_fraction_esd` leaves it out.
+`element_counts` is one cell in the form of a CIF's `_chemical_formula_sum`, such as `Fe4 La2.4 O12 Sr1.6`, but counts the atoms in one unit cell at the refined occupancies.
 A joint fit reports a `QuantitativePhaseAnalysis` per pattern on `PatternResult.qpa`, and a series reports one per pattern on `SeriesEntry.qpa`.
 `SeriesResult.qpa_trajectory` turns one phase's fraction into a trajectory across the series ([Sequential refinement](series.md)). `QPATrajectory.support_sigma`, `QPATrajectory.conditional_on` and `QPATrajectory.unconstrained` give, per point, the phase's `PhaseQuantity.support_sigma`, its `PhaseQuantity.conditional_on` as the row carries it (`None` stays `None`, distinct from an empty list) and whether the pattern carried `PHASE_UNCONSTRAINED` on it. A point whose pattern held the phase's structure is kept and marked, not dropped: that hold leaves the scale free, so the fraction is still measured. Where you fixed the scale yourself, `QPATrajectory.conditional_on` names it. No threshold decides the mark. A finding marks the point when a path it names is the phase's own or is on the row's `PhaseQuantity.conditional_on`, so a held variable driving the phase's cell, which the finding names alone, marks it too.
+The other fields of the row come per point as well, `None` where that pattern has none.
+`QPATrajectory.mole_fraction`, `QPATrajectory.mole_fraction_stderr`, `QPATrajectory.mole_fraction_formula_unit` and `QPATrajectory.mole_fraction_formula_unit_stderr` are percentages, as the weight fraction in `QPATrajectory.value` is.
+`QPATrajectory.weight_fraction_calibration_stderr` is in the unit of `QPATrajectory.stderr`, and `QPATrajectory.cell_mass_calibration` names the calibration.
+That constant is one number for the whole series, so its error moves every point together and does not scatter them.
+`QPATrajectory.element_counts` gives the atoms per unit cell at each point's refined occupancies.

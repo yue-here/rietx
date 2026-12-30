@@ -12,6 +12,8 @@ from __future__ import annotations
 import io
 import re
 
+import pytest
+
 import rietx as rx
 from rietx import Instrument, RefinementPlan, Stage
 from rietx.schemas.instrument import BackgroundChebyshev
@@ -124,3 +126,11 @@ def test_elapsed_time_covers_a_release_and_re_solve_not_just_the_second():
           "data": {"stage": "cell", "status": "converged", "rwp": 0.05}})
     line = buf.getvalue().strip()
     assert line.endswith("8s"), line  # 8 - 0, not 8 - 5
+
+
+@pytest.mark.parametrize("value", [True, False])
+def test_a_bool_is_refused_before_it_is_opened_as_stdout(value):
+    """``open(True)`` is file descriptor 1, so the fit's end closed stdout."""
+    ref = rx.Refinement(make_lab6(), _instrument(), history=False)
+    with pytest.raises(TypeError, match=r"progress= takes .* sys\.stdout"):
+        ref.fit(synthesize(), plan=_short_plan(), progress=value)

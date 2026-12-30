@@ -12,10 +12,13 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import gemmi
 import numpy as np
 import pytest
 
 from rietx import Instrument, Parameter, PatternData
+from rietx.crystallography.lattice import reciprocal_metric_tensor
+from rietx.crystallography.symmetry import reflection_orbits
 from rietx.model.forward import compile_model
 from rietx.model.preferred_orientation import (
     cos2_alpha,
@@ -292,8 +295,8 @@ def test_jacobian_structural_columns_carry_the_po_factor():
     pat = PatternData(two_theta=grid.tolist(), intensity=np.zeros_like(grid).tolist())
     table = ParameterTable(s, ins)
     table.set_vary(["*"], False)
-    free = ["phases.0.preferred_orientation.r", "phases.0.atoms.1.dof.0",
-            "phases.0.atoms.0.adp.0", "phases.0.atoms.1.adp.1",
+    free = ["phases.0.preferred_orientation.r", "phases.0.atoms.O.dof.0",
+            "phases.0.atoms.Ti.adp.0", "phases.0.atoms.O.adp.1",
             "phases.0.extinction", "phases.0.scale", "phases.0.cell.a", "phases.0.cell.c"]
     for p in free:
         assert table.set_vary([p], True), p
@@ -501,3 +504,92 @@ def test_texture_diagnostic_is_rietveld_only():
     model = compile_model(s, ins, pat, mode="lebail")
     table = ParameterTable(s, ins)
     assert analyse_texture(model, table.decode(table.x0())) == []
+
+
+def test_r_is_flat_at_one_in_the_cubic_classes_and_no_other():
+    """The integer count against the crystal system of every setting, and
+    against what it claims: ⟨cos²α⟩ = 1/3 for each reflection and axis."""
+    from rietx.crystallography.symmetry import _laue_rotations, as_group
+    from rietx.model.preferred_orientation import march_flat_at_one
+
+    for sg in gemmi.spacegroup_table():
+        flat = march_flat_at_one(_laue_rotations(as_group(sg.xhm())))
+        assert flat == (sg.crystal_system_str() == "cubic"), sg.xhm()
+    hkl = np.array([[1, 1, 0], [2, 1, 0], [3, 2, 1]])
+    for symbol, cell, flat in (("P 2 3", (4.0,) * 3 + (90.0,) * 3, True),
+                               ("P 4/m m m", (4.0, 4.0, 5.0) + (90.0,) * 3, False)):
+        members, seg, counts = orbit_layout(reflection_orbits(symbol, hkl))
+        _p, dp = march_dollase_and_dr(members, seg, counts, np.array([1, 1, 2]),
+                                      reciprocal_metric_tensor(*cell), 1.0)
+        assert (np.abs(dp).max() < 1e-14) == flat
+
+
+def test_a_cubic_phase_starts_r_at_the_reports_coefficient():
+    """At r = 1 a cubic orbit mean is stationary (⟨cos²α⟩ = 1/3), so a fit
+    started there keeps r = 1 on a textured pattern.  It says so and quotes no
+    esd: before, r came back as 1.0000 ± 1e13 with no finding.  The advice sends
+    a caller to ``TextureCandidate.march_coefficient``, which must start r in
+    the right one of the two basins."""
+    import rietx as rx
+
+    def nacl(r=None):
+        atoms = [rx.Atom(label=n, species=n, **{k: rx.Parameter(value=v) for k in "xyz"})
+                 for n, v in (("Na", 0.0), ("Cl", 0.5))]
+        phase = rx.Phase(name="NaCl", space_group="F m -3 m", atoms=atoms,
+                         cell=rx.Cell.cubic(5.64), scale=rx.Parameter(value=1e-3))
+        if r is not None:
+            phase.preferred_orientation = rx.PreferredOrientation(
+                axis=(1, 1, 1), r=rx.Parameter(value=r))
+        return rx.Structure(phases=[phase])
+
+    instrument = rx.Instrument.bragg_brentano(radiation="CuKa1")
+    grid = np.arange(20.0, 120.0, 0.02)
+    y = np.asarray(rx.Refinement(nacl(1.8), instrument, history=False).predict(grid))
+    data = rx.PatternData(two_theta=grid.tolist(),
+                          intensity=(2e4 * y / y.max() + 50.0).tolist())
+
+    def fit(r):
+        ref = rx.Refinement(nacl(r), instrument, history=False)
+        globs = ["phases.*.scale", "instrument.background.*"]
+        plan = rx.RefinementPlan(stages=[
+            rx.Stage("scale", globs),
+            rx.Stage("r", ["phases.*.preferred_orientation.r"] if r else [])])
+        return ref, ref.fit(data, plan=plan, telemetry=False)
+
+    path = "phases.0.preferred_orientation.r"
+
+    def flat(result):
+        return [d for d in result.diagnostics
+                if d.code == "FLAT_DIRECTION" and any(path in p for p in d.where)]
+
+    stuck = fit(1.0)[1]
+    row = stuck.parameter(path)
+    assert row.value == 1.0 and row.stderr is None
+    (found,) = flat(stuck)
+    assert found.where == [path] and found.value is None
+    assert "march_coefficient" in found.suggestion and "each side" in found.suggestion
+    # a report's start can round beside 1, which is the same pattern to the last bit
+    beside = fit(1.0 + 4e-16)[1]
+    assert beside.parameter(path).stderr is None and flat(beside)
+    # the axis is the caller's, so a variable that drives r is as flat
+    ref = rx.Refinement(nacl(1.0), instrument, history=False)
+    ref.add_variable("texture", 1.0)
+    ref.tie(path, "vars.texture")
+    ref.set_vary(["phases.*.scale", "instrument.background.*", "vars.texture"], True)
+    driven = ref.fit(data, telemetry=False)
+    assert driven.parameter("vars.texture").stderr is None and flat(driven)
+    # a joint fit keeps one r per pattern and names each
+    joint = rx.refine_joint(
+        [data, data], nacl(1.0), [instrument, instrument.model_copy(deep=True)],
+        plan=rx.RefinementPlan(stages=[
+            rx.Stage("scale", ["*phases.*.scale", "*instrument.background.*"]),
+            rx.Stage("r", ["*phases.*.preferred_orientation.r"])]))
+    assert sorted(d.where[0] for d in flat(joint)) == [
+        f"pattern.{h}.{path}" for h in (0, 1)]
+
+    texture = fit(None)[0].report().texture[0]
+    start = next(c.march_coefficient for c in texture.candidates
+                 if tuple(map(abs, c.axis)) == (1, 1, 1))
+    moved = fit(start)[1]
+    assert moved.parameter(path).value == pytest.approx(1.8, abs=0.02)
+    assert moved.parameter(path).stderr > 0.0 and not flat(moved)

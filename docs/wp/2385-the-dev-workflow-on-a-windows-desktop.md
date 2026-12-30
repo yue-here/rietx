@@ -55,6 +55,8 @@ maintainer, and their tests stay red:
 - **A tab close sends no recovery write** (`test_gui_recovery_browser.py`): `pagehide`
   fires, the keepalive fetch never arrives. Not checked in a headed Chrome.
 
+*2026-12-25: no row above is red any more, in the full Chromium the tests now drive here.*
+
 The tier of each rule this WP adds: none. It changes tooling and tests, and adds no flag,
 threshold or automatic action to the package.
 
@@ -149,6 +151,27 @@ run passes; a fresh `EnterWorktree` on Windows reports `[dev] venv built`.
   placeholders, `WorktreeRemove` input.
 
 ## Handover log
+
+### 2026-12-25 — the browser tests drive the full browser on Windows
+
+Two rows of `test_gui_agent_browser.py` failed on every run here, the page being right. Both put another window in
+front and wait for the page to lose the focus. Playwright's default browser is its headless shell, where every page
+keeps the focus for good: `document.hasFocus()` stayed true in four orders of the same steps. In the full Chromium
+beside it in the cache the focus goes, as on the Mac.
+
+- *The cause.* The tests take their browser from `chromium_path()` in `make_screenshots.py`. It looked only in the
+  Mac's and Linux's cache folders, found none, and left the choice to playwright. It now looks in Windows' own, and
+  knows the folder newer Linux builds use.
+- *Measured.* Each row passed 20 of 20 in the full browser, and both failed in the shell on the same tree and page.
+- *Reach.* Every browser test on this desktop now drives the full browser. All 32 files ran once: 391 passed,
+  10 skipped (no Firefox here) and 1 failed. The rows § Found by the browser tests lists as red passed. The
+  recovery one passes in the shell too. The page was the day's built copy, not rebuilt from this branch, which
+  changes nothing under `gui/`.
+- *The one failure was the test's.* `test_a_pawley_band_leaves_with_a_pending_hold_and_returns` compares painted
+  pixels exactly. In the full browser the first count was 209870 and every later one with the band 210025. With the
+  GPU canvas off, all counts agree, so the row now turns it off. It then passed 11 of 11.
+
+Next: the open tasks above, unchanged.
 
 ### 2026-12-23 — the browser rows that failed now and then
 

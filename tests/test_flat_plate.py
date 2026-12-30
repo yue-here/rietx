@@ -302,8 +302,8 @@ def _flat_plate_model(mu_t: float, kind: str):
                           intensity=np.zeros_like(grid).tolist())
     table = ParameterTable(structure, ins)
     table.set_vary(["*"], False)
-    for p in ("phases.0.atoms.1.dof.0", "phases.0.atoms.0.adp.0",
-              "phases.0.atoms.0.adp.1", "phases.0.atoms.1.adp.0",
+    for p in ("phases.0.atoms.O.dof.0", "phases.0.atoms.Ti.adp.0",
+              "phases.0.atoms.Ti.adp.1", "phases.0.atoms.O.adp.0",
               "phases.0.scale", "phases.0.cell.a", "phases.0.cell.c",
               "phases.0.extinction"):
         assert table.set_vary([p], True), p
@@ -488,6 +488,36 @@ def test_transmission_record_carries_the_thickness_advice():
     # at the optimum the fraction is one
     at_optimum = _fit_flat_plate("flat_plate_transmission", mu_t=1.0)
     assert at_optimum.absorption.intensity_fraction_of_optimal == pytest.approx(1.0)
+
+
+@pytest.mark.parametrize("kind, tilt", [("flat_plate_transmission", True),
+                                        ("bragg_brentano", False)])
+def test_a_thickness_no_estimate_could_use_says_what_was_applied(monkeypatch, kind, tilt):
+    """The sentence said no correction ran, and the sec θ of a plate in
+    transmission had: the model's factor at 2θ = 80° is 1.305 (WP-2425)."""
+    import importlib
+
+    # ``rietx.refine`` the attribute is the function
+    monkeypatch.setattr(importlib.import_module("rietx.refine"), "estimate_flat_plate_mu_t",
+                        lambda *a, **k: (None, "the wavelength sits on an edge"))
+    result = _fit_flat_plate(kind, thickness_mm=0.2)
+    (note,) = [d for d in result.diagnostics
+               if d.code == "ABSORPTION_ESTIMATE_UNAVAILABLE"]
+    assert result.absorption.mu_r_source == "estimated"
+    assert ("no absorption correction" in note.message) is not tilt
+    assert ("no correction for µt" in note.message) is tilt
+    assert ("sec θ" in note.message) is tilt
+    if tilt:
+        from rietx.model.absorption import flat_plate_transmission_absorption
+        assert flat_plate_transmission_absorption(80.0, 0.0) == pytest.approx(1.3054, abs=1e-4)
+
+
+@pytest.mark.parametrize("geometry", [{}, {"mu_t": 0.0}])
+def test_a_plate_with_no_known_thickness_claims_no_fraction_of_the_best(geometry):
+    """It read 0.0, a plate that gives no intensity, beside a pattern full of it (WP-2425)."""
+    record = _fit_flat_plate("flat_plate_transmission", **geometry).absorption
+    assert record.method == "flat_plate_transmission" and record.mu_r == 0.0
+    assert record.intensity_fraction_of_optimal is None
 
 
 def test_a_joint_fit_keeps_each_patterns_absorption_record():

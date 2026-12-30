@@ -24,8 +24,9 @@ def run() -> tuple[rx.PatternData, rx.Refinement, rx.RefinementResult, rx.Refine
 
     structure = rx.Structure.from_cif(str(DATA / "cod_1000236.cif"))
     phase = structure.phases[0]
-    # the CIF names its block after the COD entry; a phase name is what the
-    # ticks, the diagnostics and the plot gutter are labelled with
+    # the CIF calls it "Sodium calcium aluminium fluoride (2/3/2/14)", which is
+    # long for a label; a phase name is what the ticks, the diagnostics and the
+    # plot gutter are labelled with
     phase.name = "Na2Ca3Al2F14"
     print(f"phase: {phase.name}, {phase.space_group}, a={phase.cell.a.value} A, "
           f"{len(phase.atoms)} asymmetric atoms")
@@ -51,7 +52,7 @@ def run() -> tuple[rx.PatternData, rx.Refinement, rx.RefinementResult, rx.Refine
           f"GoF={pawley.statistics.gof:.2f}  a={a_pw:.6f} A")
 
     # --- Rietveld seeded with the Pawley cell/profile
-    # The Pawley FitReport flags unmatched observed peaks at 7.52, 12.30 and
+    # The Pawley FitReport lists residual peaks at 7.52, 12.30 and
     # 14.43 deg, each above 100 sigma — the fluorite 111/220/311 positions at
     # this wavelength: the classic CaF2 impurity in NAC synthesis.  Add it.
     structure2 = ref.fitted_structure.model_copy(deep=True)

@@ -18,14 +18,14 @@ classed against a reference answer the caller supplies:
 ``error``    ``usable`` is False or an error-level diagnostic fired (the package said so);
 ``silent``   usable, no error diagnostic, and the cell outside the tolerance.
 
-Every row also carries what ``MODEL_FAR_FROM_DATA``'s test compared
-(``rietx.refine._far_from_data_diagnostics``): the two χ², N, the restricted model's
+Every row also carries the test of the fit against its background alone
+(``rietx.report.layer2._beats_background``, :func:`background_test`): the restricted model's
 parameter count, ``n_added``, Hamilton's F, its denominator degrees of freedom and its upper
-tail probability ``p``.  ``hamilton_justified`` returns True exactly when F exceeds the
-F(n_added, dof) quantile at 1 − α, that is when ``p < α`` (for F > 0), so the diagnostic
-fires when ``p >= α``; where the test is undefined (no degrees of freedom left) it fires
-only if the fit's χ² is not below the background's.  The quantities are read by
-wrapping the call the package makes, never recomputed beside it.
+tail probability ``p``.  The fit beats the background exactly when ``p < α`` (for F > 0);
+where the test is undefined (no degrees of freedom left) it does so only at a lower χ².  The
+numbers are read off the result as the package reads them, and ``beats`` is its own answer.
+Until WP-2005 the test raised an error, ``MODEL_FAR_FROM_DATA``, at the channel count; the
+scripts in ``docs/wp/2017-batch/`` run at the commits they name.
 
 The four families are the acceptance protocols of WP-2017 Q16a, each with its referent:
 
@@ -44,10 +44,8 @@ from __future__ import annotations
 
 import dataclasses
 import functools
-import importlib
 import math
 import time
-from contextlib import contextmanager
 
 import numpy as np
 
@@ -228,51 +226,33 @@ class Case:
         return "/".join(parts)
 
 
-@contextmanager
-def far_from_data_spy(records: list[dict]):
-    """Record what each ``MODEL_FAR_FROM_DATA`` test compared, one dict per call.
-
-    Wraps ``rietx.refine._far_from_data_diagnostics`` (looked up as a module global at
-    its call site) and, only while it runs, ``rietx.report.layer2.hamilton_justified``
-    (imported inside it at call time), so the numbers are the ones the package tested.
-    """
+def background_test(result) -> dict:
+    """What a series' test of ``result`` against its background alone compared."""
     from scipy.stats import f as f_dist
 
-    rf = importlib.import_module("rietx.refine")   # ``rietx.refine`` the name is the function
-    l2 = importlib.import_module("rietx.report.layer2")
-    inner, inner_h = rf._far_from_data_diagnostics, l2.hamilton_justified
+    from rietx.report import layer2
 
-    def hamilton(chi2_r, chi2_f, n, n_r, n_added, *, alpha=0.05, n_effective=None):
-        rec = records[-1]
-        rec.update(chi2_bkg=float(chi2_r), chi2_full=float(chi2_f), n=int(n),
-                   n_bkg=int(n_r), n_added=int(n_added), alpha=float(alpha))
-        test = l2._hamilton_f(chi2_r, chi2_f, n, n_r, n_added, n_effective=n_effective)
-        if test is None:
-            rec.update(F=None, dof=None, p=None)
-        else:
-            f, dof = test
-            rec.update(F=float(f), dof=float(dof),
-                       p=float(f_dist.sf(max(f, 0.0), n_added, dof)))
-        verdict = inner_h(chi2_r, chi2_f, n, n_r, n_added, alpha=alpha,
-                          n_effective=n_effective)
-        rec["justified"] = bool(verdict)
-        return verdict
+    calls: list[tuple] = []
+    inner = layer2.hamilton_justified
 
-    def spy(model, y_calc, y_bkg, stats, values=None, free_paths=None):
-        records.append({"rwp": float(stats.rwp)})
-        l2.hamilton_justified = hamilton
-        try:
-            out = inner(model, y_calc, y_bkg, stats, values, free_paths)
-        finally:
-            l2.hamilton_justified = inner_h
-        records[-1]["flagged"] = bool(out)
-        return out
+    def hamilton(*args, **kw):
+        calls.append((args, kw))
+        return inner(*args, **kw)
 
-    rf._far_from_data_diagnostics = spy
+    layer2.hamilton_justified = hamilton
     try:
-        yield records
+        beats = layer2._beats_background(result)
     finally:
-        rf._far_from_data_diagnostics = inner
+        layer2.hamilton_justified = inner
+    ((chi2_r, chi2_f, n, n_r, n_added), kw), = calls
+    stats = result.statistics
+    test = layer2._hamilton_f(chi2_r, chi2_f, n, n_r, n_added,
+                              n_effective=kw["n_effective"])
+    f, dof = test if test is not None else (None, None)
+    return {"beats": beats, "rwp": stats.rwp, "alone": stats.rwp_without_phases,
+            "n": n, "n_effective": kw["n_effective"], "n_bkg": n_r, "n_added": n_added,
+            "alpha": kw["alpha"], "F": f, "dof": dof,
+            "p": None if f is None else float(f_dist.sf(max(f, 0.0), n_added, dof))}
 
 
 def start_for(case: Case) -> Protocol:
@@ -302,14 +282,11 @@ def run_case(case: Case) -> dict:
             ph.scale.value = 0.0
         ref = rx.Refinement(proto.structure, proto.instrument, history=False)
         ref.hold("phases.*.scale")
-    records: list[dict] = []
     t0 = time.perf_counter()
-    with far_from_data_spy(records):
-        result = ref.fit(proto.data, plan=proto.plan, **proto.fit_kwargs)
+    result = ref.fit(proto.data, plan=proto.plan, **proto.fit_kwargs)
     seconds = time.perf_counter() - t0
     fitted = ref.fitted_structure
     main = fitted.phases[0]
-    test = records[-1] if records else {}
     scales = [float(ph.scale.value) for ph in fitted.phases]
     scale_esd = []
     for k in range(len(fitted.phases)):
@@ -323,7 +300,7 @@ def run_case(case: Case) -> dict:
         "rwp": float(result.statistics.rwp), "n_points": int(result.statistics.n_points),
         "a": float(main.cell.a.value), "c": float(main.cell.c.value),
         "scales": scales, "scale_esds": scale_esd,
-        "far_from_data": test, "n_tests": len(records), "seconds": seconds,
+        "background_test": background_test(result), "seconds": seconds,
     }
 
 
@@ -334,12 +311,12 @@ def classify(row: dict, reference_a: float, cell_tol: float = 1e-3) -> str:
     return "reached" if abs(row["a"] / reference_a - 1.0) <= cell_tol else "silent"
 
 
-def flagged(row: dict) -> bool:
-    """Whether the row's ``MODEL_FAR_FROM_DATA`` test fired (its code is in the row)."""
-    return "MODEL_FAR_FROM_DATA" in row["codes"]
+def beats_background(row: dict) -> bool:
+    """Whether the row's fit is better than its background alone, by the package's test."""
+    return row["background_test"]["beats"]
 
 
 def p_value(row: dict) -> float:
     """The row's Hamilton p; an undefined test reads 1 (nothing was shown)."""
-    p = row["far_from_data"].get("p")
+    p = row["background_test"]["p"]
     return 1.0 if p is None or (isinstance(p, float) and math.isnan(p)) else float(p)

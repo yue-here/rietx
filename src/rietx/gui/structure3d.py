@@ -48,8 +48,10 @@ from typing import Any
 import gemmi
 import numpy as np
 
+from .. import _atom_paths
 from ..crystallography.adp import cartesian_basis, reciprocal_axis_lengths, ustar_from_ucif
 from ..crystallography.symmetry import expand_orbit, resolve_group
+from ..schemas.structure import is_scaffold_phase
 
 #: Semi-axes are drawn at ``k(p)·√λ``.  ``k`` is the radius of the sphere of
 #: probability ``p`` for a trivariate normal, i.e. ``√χ²₃(p)`` — the ORTEP
@@ -156,6 +158,20 @@ POLYHEDRON_GAP = 1.15
 #: 1.45.  A shell whose next ligand lies beyond the window takes the window's
 #: edge as that next distance, which can only understate the gap.
 SHELL_REACH = 3.0
+
+#: Ligand pairs one centre's screen measures, at most.  The pairs grow as the
+#: square of the atom density, so a cell typed in nanometres asked for 10⁸ round
+#: each centre and filled the memory.  A cost bound and no verdict: a million
+#: pairs is 24 MB and some 30 ms.  LaB6's La, the most crowded centre of the
+#: structures in ``tests/data``, asks for 6 336.  A centre past it is drawn with
+#: no polyhedron, and ``note`` says so.
+_SCREEN_PAIRS = 1_000_000
+
+#: Images :func:`_orbit` lists, at most.  They grow as the atom density, so rock
+#: salt at 0.06 Å asked for 7 × 10⁷ and passed 6 GB before any screen was
+#: reached.  A cost bound and no verdict: 4 million take about 3 s and 0.6 GB.
+#: At ordinary density only a cell of tens of thousands of atoms meets it.
+_ORBIT_IMAGES = 4_000_000
 
 #: The images the ligands are searched among reach at least this far, in Å.
 #: It covers the bond search that decides which non-metals are cations, and it
@@ -723,6 +739,11 @@ def build(structure, phase: int = 0, *, probability: float = DEFAULT_PROBABILITY
     ``polyhedra_dropped`` lists.  ``note`` says the same in words.
     ``rietx.viz.render_structure`` never draws a trimmed cell from a
     structure: it raises past its own ``max_atoms``, as the block does.
+
+    A phase that states a cell and no atoms is drawn as its bare cell: the one
+    atom it holds is :func:`~rietx.schemas.structure.lebail_scaffold`'s
+    placeholder, so ``sites`` and ``atoms`` are empty and ``note`` says why
+    (WP-2004).
     """
     box = _extent(extent)
     if box != DEFAULT_EXTENT:
@@ -746,6 +767,10 @@ def build(structure, phase: int = 0, *, probability: float = DEFAULT_PROBABILITY
     if not 0 <= phase < len(phases):
         raise IndexError(f"no phase {phase} (this structure has {len(phases)})")
     ph = phases[phase]
+    bare = is_scaffold_phase(ph)
+    if bare:
+        # a copy, so the placeholder leaves the drawing and not the model
+        ph = ph.model_copy(update={"atoms": []})
     cell = ph.cell.lengths_angles()
     basis = cartesian_basis(*cell)            # lattice vectors as columns, Å
     astar = reciprocal_axis_lengths(*cell)
@@ -760,6 +785,8 @@ def build(structure, phase: int = 0, *, probability: float = DEFAULT_PROBABILITY
     minor = minor_sites(ph)
     left_out = minor if disorder == "major" else set()
     sites, atoms, notes, every = _expand(ph, phase, sg, basis, astar, max_atoms, left_out)
+    if bare:
+        notes.append("No atoms")
     n_cell = len(atoms)
     # what the caps leave out, as numbers beside the words in ``note``: the
     # figure's report reads these and never parses ``note`` (#665)
@@ -798,9 +825,12 @@ def build(structure, phase: int = 0, *, probability: float = DEFAULT_PROBABILITY
         cut["neighbours"] = len(partners) - room
         partners = partners[:room]
     atoms.extend(partners)
-    polyhedra, corners, dropped = _polyhedra(sites, orbit, cations, atoms, n_cell, bonds,
-                                             basis, max(max_atoms - len(atoms), 0), codes,
-                                             centres, ligands)
+    polyhedra, corners, dropped, crowded = _polyhedra(sites, orbit, cations, atoms, n_cell, bonds,
+                                                    basis, max(max_atoms - len(atoms), 0),
+                                                    codes, centres, ligands)
+    if crowded:
+        notes.append(f"No coordination polyhedron looked for round {len(crowded)} atom(s) "
+                     f"with up to {max(crowded)} possible ligands within reach")
     if dropped:
         notes.append(f"{len(dropped)} coordination polyhedra not drawn: their ligands "
                      f"would take the drawing past {max_atoms} atoms")
@@ -1054,7 +1084,7 @@ def _expand(ph, phase: int, sg, basis: np.ndarray, astar: np.ndarray,
             "index": j,
             # the atom's own dot-path, so a click here reaches the row the
             # parameter table already owns rather than a second identity for it
-            "path": f"phases.{phase}.atoms.{j}",
+            "path": _atom_paths.base(phase, ph.atoms, j),
             "label": atom.label,
             "species": atom.species,
             "element": element,
@@ -1503,16 +1533,22 @@ def _orbit(sites: list[dict], every: list[dict], basis: np.ndarray,
     anywhere in the cell: |Δf_i| ≤ R·|a*_i|, the image in [0, 1) and the
     centre in [0, 1 + :data:`BOUNDARY_TOL`), so a translation of at most
     1 + ⌊R·|a*_i| + tol⌋.  ``source`` maps each row of ``cart`` back to its image.
+
+    Past :data:`_ORBIT_IMAGES` no image is listed and ``too_many`` is True, which
+    :func:`_polyhedra` reports.  :func:`_cation_sites` then finds no bond, so the
+    metals alone are cations.
     """
     orbit = [a for a in every if not a["boundary"]]
     frac = np.array([a["frac"] for a in orbit], dtype=np.float64).reshape(-1, 3)
     reach = np.floor(radius * np.linalg.norm(np.linalg.inv(basis), axis=1)
                      + BOUNDARY_TOL)
-    grid = np.stack(np.meshgrid(*[np.arange(-r - 1, r + 2) for r in reach],
-                                indexing="ij"), axis=-1).reshape(-1, 3)
+    too_many = bool(len(orbit) * np.prod(2.0 * reach + 3.0) > _ORBIT_IMAGES)
+    spans = [np.empty(0) if too_many else np.arange(-r - 1, r + 2) for r in reach]
+    grid = np.stack(np.meshgrid(*spans, indexing="ij"), axis=-1).reshape(-1, 3)
     return {
         "atoms": orbit,
         "radius": radius,
+        "too_many": too_many,
         "elements": [sites[a["site"]]["element"] for a in orbit],
         "owner": [a["site"] for a in orbit],
         "turn": np.array([a.get("_turn", 0) for a in orbit], dtype=int),
@@ -1527,8 +1563,8 @@ def _polyhedra(sites: list[dict], orbit: dict[str, Any], cations: set[int],
                atoms: list[dict], n_cell: int, bonds: list[dict], basis: np.ndarray,
                room: int, codes: tuple[np.ndarray, ...] | None = None,
                centres: Sequence[str] | None = None, ligands: Sequence[str] | None = None,
-               ) -> tuple[list[dict], list[dict], list[dict]]:
-    """``(polyhedra, partners, dropped)`` for the first ``n_cell`` drawn atoms.
+               ) -> tuple[list[dict], list[dict], list[dict], list[int]]:
+    """``(polyhedra, partners, dropped, crowded)`` for the first ``n_cell`` drawn atoms.
 
     A centre is a cation and its ligands are anions (:func:`_cation_sites`,
     :func:`is_ligand`).  The ligands are searched over the whole orbit
@@ -1571,12 +1607,16 @@ def _polyhedra(sites: list[dict], orbit: dict[str, Any], cations: set[int],
     would pass ``room`` is not drawn, and the shells drawn by default claim
     the room first.  It is listed in ``dropped`` by its centre's site and its
     ligands' elements, which is what the legend needs to show its formula as
-    unavailable (WP-1468).
+    unavailable (WP-1468).  ``crowded`` holds, for each centre passed over
+    because its screen would take more than :data:`_SCREEN_PAIRS` pairs, the
+    ligands in its window.  Where :func:`_orbit` lists no image it holds every
+    drawn atom, since the cations are not known, and each count is the atoms the
+    density puts within the orbit's radius.
     """
     from scipy.spatial import ConvexHull, QhullError, cKDTree
 
     if not orbit["atoms"] or n_cell == 0:
-        return [], [], []
+        return [], [], [], []
     # a centre is a cation and a ligand is an anion (P2), unless the caller's
     # lists say otherwise (WP-1468)
     anion = np.array([j not in cations for j in orbit["owner"]])
@@ -1616,6 +1656,10 @@ def _polyhedra(sites: list[dict], orbit: dict[str, Any], cations: set[int],
             reach = max(reach, SHELL_REACH * float(dist.min()))
     if reach > orbit["radius"]:
         orbit = _orbit(sites, orbit["atoms"], basis, reach)
+    if orbit["too_many"]:
+        sphere = 4.0 / 3.0 * math.pi * orbit["radius"] ** 3
+        return [], [], [], [round(len(orbit["atoms"]) * sphere
+                                  / abs(np.linalg.det(basis)))] * n_cell
     occupancy, cart, source = orbit["occupancy"], orbit["cart"], orbit["source"]
     radius, nonmetal = radius_of[source], nonmetal_of[source]
     # each row's ``(site, turn)``, for the file's disorder groups
@@ -1635,6 +1679,7 @@ def _polyhedra(sites: list[dict], orbit: dict[str, Any], cations: set[int],
     out: list[dict] = []
     partners: list[dict] = []
     dropped: list[dict] = []
+    crowded: list[int] = []
     for c in range(n_cell):
         atom = atoms[c]
         if atom["site"] not in centre_sites:
@@ -1675,6 +1720,9 @@ def _polyhedra(sites: list[dict], orbit: dict[str, Any], cations: set[int],
         # and rounding had screened it round some of the Au and not others
         held = index[nonmetal[index]
                      & bonded(dist, own + radius[index], nonmetals=nonmetal[index] & (not metallic))]
+        if len(held) * len(index) > _SCREEN_PAIRS:
+            crowded.append(len(index))
+            continue
         if len(held):
             apart = np.linalg.norm(cart[index][:, None, :] - cart[held][None, :, :], axis=2)
             near = np.linalg.norm(cart[held] - centre, axis=1)
@@ -1768,4 +1816,4 @@ def _polyhedra(sites: list[dict], orbit: dict[str, Any], cations: set[int],
             "drawn_by_default": n in DEFAULT_SHELLS,
         })
     out.sort(key=lambda p: p["center"])
-    return out, partners, dropped
+    return out, partners, dropped, crowded

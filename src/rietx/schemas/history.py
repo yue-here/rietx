@@ -139,6 +139,85 @@ class NodeAction(Base):
     without them ran (WP-1542): three cycles, no test.  The stage's own defaults
     moved, and these must not follow them, or an old node replays what it never
     ran.  Every stage now writes both.
+
+    Attributes
+    ----------
+    kind
+        What made the step: ``root``, ``stage``, ``set_vary``, ``set_value``,
+        ``set_tie``, ``set_variable``, ``set_hold``, ``edit_model`` or ``merge``. It
+        decides which of the other fields mean anything.
+    name
+        The stage's name, or the label of an edit or a merge. Empty for the other
+        kinds.
+    turn_on
+        For a stage, the patterns of the parameters it freed. For ``set_vary``, the
+        dot-paths it set to refine.
+    turn_off
+        For a stage, the patterns of the parameters it fixed. For ``set_vary``, the
+        dot-paths it fixed.
+    unset
+        The dot-paths that ``set_vary(paths, None)`` gave back to the plan.
+    values
+        The new values that ``set_value`` wrote, by dot-path, each in the
+        parameter's own unit.
+    max_iter
+        The stage's iteration budget.
+    lebail_cycles
+        The most Le Bail cycles before and after each solve.
+    lebail_tol
+        The share of the Bragg counts that ended the Le Bail cycles. 0 means the
+        stage ran exactly ``lebail_cycles`` of them.
+    seed
+        The value given to a freed parameter that sat on a lower bound of 0 or
+        above. 0 means none was given.
+    strain_seed
+        The microstrain, in ppm, that a Stephens strain block starts from where it
+        was all zero, or where its values gave a negative width. 0 means the stage
+        named none.
+    restraint_weight_scale
+        The factor on the weight of the restraints.
+    ftol
+        The relative change in cost the stage stopped on, which a plan may have set.
+        ``None`` means the solver's 1e-9.
+    window_slack_deg
+        The extra 2θ on each side of every reflection's window, in degrees, where
+        the stage named one. ``None`` means 0.3°, or less where ``movement_slack``
+        is ``True``.
+    window_area_tol
+        The fraction of each peak's area that the stage's windows left out. ``None``
+        means 2 % on a 2θ pattern. Time of flight does not use it, and is ``None``
+        too.
+    movement_slack
+        ``True`` where each window's extra width was sized from the shifts the stage
+        could make. ``False`` where it was the same for every reflection.
+    phase_support_sigma
+        How many esds from zero a phase's scale had to be for the stage to count the
+        phase as seen. ``None`` where that test was off.
+    correlation_guard
+        The size of a correlation above which the stage reported a pair of
+        parameters.
+    shift_over_esd_tol
+        The stage also stopped once every shift was below this fraction of its esd.
+        ``None`` means it stopped on ``ftol`` alone.
+    lorentz_window_tol
+        For time of flight, the fraction of each peak's Lorentzian part that a
+        window could leave out on each side. ``None`` means 1e-4. It is ``None`` on
+        every 2θ pattern.
+    tie_axial_ratios
+        ``auto`` where the stage could tie the axial divergence ratio H/L to S/L.
+        ``False`` where it could not.
+    ties
+        The ties that ``set_tie`` made, by the dot-path of the parameter that
+        follows.
+    untied
+        The dot-paths that ``set_tie`` released.
+    variables
+        The variables that ``set_variable`` added, by name without ``vars.``.
+    removed_variables
+        The names of the variables that ``set_variable`` removed.
+    held, unheld
+        The dot-paths that a ``set_hold`` step held and released. Only a log from an
+        older release has any, because a hold is now a ``set_vary`` step.
     """
 
     kind: NodeKind
@@ -323,8 +402,19 @@ class MergedGroup(Base):
     Their d-spacings agree in every cell the space group allows, such as cubic
     (3 3 3) and (5 1 1), or (h k l) and (k h l) under 4/m, so the pattern
     measures only their sum.  ``intensity`` is that sum and ``stderr`` its esd
-    from the fit, ``None`` before one has run.  No member has a measured
-    intensity of its own.
+    from the fit, ``None`` before one has run and ``inf`` where the data did
+    not measure the group: it is centred off the data, or no fitted point lies
+    under it.  No member has a measured intensity of its own.
+
+    Attributes
+    ----------
+    hkl
+        The Miller indices of the reflections in the group.
+    intensity
+        Their summed intensity, which is what the pattern measures.
+    stderr
+        The esd of that sum. Infinite where the data did not measure the group.
+        ``None`` where no fit has given esds.
     """
 
     hkl: list[list[int]]  # the members, (M, 3)
@@ -363,7 +453,14 @@ class ReflectionState(Base):
     satellite_order: list[int] | None = None
     intensity: list[float] = Field(default_factory=list)  # (N,)
     kind: Literal["lebail_extracted", "pawley_refined"] = "lebail_extracted"
-    stderr: list[float] | None = None  # Pawley has esds; Le Bail does not
+    #: Pawley has esds; Le Bail does not.  ``inf`` where the data never measured
+    #: the row: a merged group's member, a reflection centred off the data,
+    #: whose ``intensity`` is the restraint's, or one no fitted point reaches
+    #: (an excluded region), whose ``intensity`` is the fit's start.  Both are
+    #: kept to seed a restore.
+    #: Under Le Bail nothing here marks such a reflection; the reflection
+    #: table leaves it blank
+    stderr: list[float] | None = None
     varied: bool = False  # were these free in θ?
     #: Pawley only: the phase's lattice-merged groups (WP-2315), written by
     #: ``refine._extract_reflections``.  A member's own ``intensity`` row is
@@ -374,6 +471,40 @@ class ReflectionState(Base):
     #: where no merge was examined: Le Bail, and a node written before
     #: WP-2315.
     merged_groups: list[MergedGroup] | None = None
+
+
+def _is_bank(instrument) -> bool:
+    """Whether an instrument, parsed or not, is a time-of-flight bank's."""
+    if isinstance(instrument, dict):
+        source = instrument.get("source")
+        return isinstance(source, dict) and source.get("kind") == "neutron_tof"
+    return getattr(getattr(instrument, "source", None), "kind", None) == "neutron_tof"
+
+
+def window_of(state: RefinementState) -> tuple[float, float] | None:
+    """A state's fit window on its pattern's own axis, whichever that is."""
+    return state.tof_limits if state.tof_limits is not None else state.two_theta_limits
+
+
+class RecordedModeAndPlan(Base):
+    """The project settings a step was made under that no other field holds.
+
+    The regions and the range are fields of the state, since a fit reads them.
+
+    Attributes
+    ----------
+    mode
+        The project's mode when the step was made: ``rietveld``, ``lebail`` or
+        ``pawley``.
+    plan
+        The plan the project kept then. ``None`` where it kept none.
+    """
+
+    #: the project's mode.  An edit's ``RefinementState.mode`` is the last fit's,
+    #: which says how its stored intensities are read, and can be another.
+    mode: Mode = "rietveld"
+    #: the project's stored plan, ``None`` where none was chosen.
+    plan: PlanSpec | None = None
 
 
 class RefinementState(Base):
@@ -391,7 +522,18 @@ class RefinementState(Base):
     # and the plan's free set now say everything it did, and nothing writes
     # it.
     free_declared: bool = False
+    # The fit window, under the name of its pattern's axis: degrees 2θ of a
+    # scan, or µs of a time-of-flight bank (WP-2075).  One at most is set.
     two_theta_limits: tuple[float, float] | None = None
+    tof_limits: tuple[float, float] | None = None
+    # The 2θ regions left out: a fit's own, and on any other step the ones in
+    # force when it was made (WP-1990).  ``[]`` is nothing excluded.  ``None``
+    # is a step whose regions are not on record, from before the field.
+    excluded_regions: list[tuple[float, float]] | None = None
+    # The mode and the plan of the project the step was made in (WP-2140), which
+    # going back to the step puts back.
+    # ``None`` outside a project, and on a step from before the field.
+    settings: RecordedModeAndPlan | None = None
     reflections: list[ReflectionState] = Field(default_factory=list)
     # User constraints (WP-1070), path → the affine dependence declared for it.
     # Carried for the same reason as ``free_paths``: a tie is not a property of
@@ -413,6 +555,21 @@ class RefinementState(Base):
     # restored models (``Refinement._settle_old_holds``), which is what the
     # hold meant.
     holds: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _bank_window_in_microseconds(cls, data):
+        """A bank's state stored before ``tof_limits`` held its µs window under
+        ``two_theta_limits``: read under the new name (WP-2075, #2174).
+
+        The instrument's source says which axis the numbers are on, so a scan's
+        window is left where it is.
+        """
+        if (isinstance(data, dict) and data.get("two_theta_limits") is not None
+                and _is_bank(data.get("instrument"))):
+            data = {**data, "tof_limits": data["two_theta_limits"],
+                    "two_theta_limits": None}
+        return data
 
     @model_validator(mode="before")
     @classmethod
@@ -446,6 +603,34 @@ class NodeMetrics(Base):
     The gap is itself informative: a large one means the stage travelled far
     enough that its frozen discreteness went stale, which is a reason to split
     the stage rather than a bug.
+
+    Attributes
+    ----------
+    statistics
+        The agreement the stage reached, on the reflection list and peak windows it
+        started with. ``None`` where the step ran no fit.
+    status
+        How the solver stopped: ``converged``, ``max_iter`` or ``diverged``.
+        ``None`` where the step ran no fit.
+    n_iterations
+        How many times the stage evaluated the residual, counting every solve it
+        made. It is 0 where the step ran no fit.
+    cost_initial, cost_final
+        Half the sum of squared weighted residuals, restraints and penalties
+        included, where the stage started and where it stopped. ``None`` where the
+        step ran no fit.
+    stderr
+        The esds the stage gave, by dot-path, each in the parameter's own unit. A
+        parameter that the data did not measure is missing. Empty where the step
+        gave no esds.
+    held_scale_phases
+        The positions, from 0, of the phases whose scale the stage held. Such a
+        phase gets no weight fraction.
+    window_loss
+        The share of the Bragg intensity that fell outside the stage's peak windows
+        at its answer. It is negative where the peaks narrowed. ``None`` where the
+        step ran no fit, for time of flight, where the model has no Bragg intensity,
+        and in a log from a release that did not record it.
     """
 
     statistics: Statistics | None = None
@@ -476,7 +661,39 @@ class NodeMetrics(Base):
 
 
 class HistoryNode(Base):
-    """One immutable checkpoint in the refinement DAG."""
+    """One immutable checkpoint in the refinement DAG.
+
+    Attributes
+    ----------
+    id
+        The step's id: ``n0000``, ``n0001`` and so on, in the order they were made.
+    parents
+        The ids of the steps it came from. Empty for the first step, and two for a
+        merge.
+    action
+        What made the step.
+    state
+        The models and settings that a checkout of the step restores.
+    metrics
+        The agreement the step reached. Its fields are empty where the step ran no
+        fit.
+    diagnostics
+        What the step reported. The last step of a fit also holds what the fit
+        reported as a whole. A step that read a model from a file holds what the
+        reader reported.
+    label
+        A short name that you gave the step. Empty where you gave none.
+    created_utc
+        When the step was made, in UTC, as ``2026-10-19T23:58:38Z``.
+    scores
+        Numbers that ``RefinementTree.annotate`` attached to the step, by name.
+    notes
+        Text attached to the step, by name. rietx writes some itself, such as
+        ``call``, which holds the id of the first step of the same fit.
+    schema_version
+        The version of the data format the step was written in. ``None`` in a log
+        from a release that did not record it, where the header's version holds.
+    """
 
     id: str
     # A list, not a scalar: combining branches ("cell from A, background from
@@ -510,7 +727,30 @@ class HistoryNode(Base):
 
 
 class TreeHeader(Base):
-    """Identifies the tree and the pattern every node is fitted against."""
+    """Identifies the tree and the pattern every node is fitted against.
+
+    Attributes
+    ----------
+    tree_id
+        An id for the tree, made from the pattern. Two trees of one pattern share
+        it.
+    created_utc
+        When the tree was made, in UTC.
+    data_fingerprint
+        A checksum of the pattern's positions and intensities. It shows whether
+        another pattern is the one the tree was fitted to.
+    data_source
+        The pattern's source file. Empty where the pattern does not name one.
+    n_points
+        How many points the pattern has.
+    plan
+        The plan of the fit that made the tree, or the one its project was created
+        with. ``None`` where there was none.
+    package_version
+        The rietx version that made the tree. Empty where nobody gave one.
+    schema_version
+        The version of the data format the log was started in.
+    """
 
     tree_id: str
     created_utc: str = ""
@@ -523,7 +763,21 @@ class TreeHeader(Base):
 
 
 class Annotation(Base):
-    """An append-only overlay: labels, refs and scores, applied after nodes."""
+    """An append-only overlay: labels, refs and scores, applied after nodes.
+
+    Attributes
+    ----------
+    node_id
+        The id of the step it is about.
+    label
+        The step's new label. ``None`` leaves the label as it is.
+    refs
+        The names it sets, each with the id of the step it points to. ``head`` is
+        the current step.
+    scores, notes
+        Numbers and text to attach to the step, by name. One with a name already
+        there replaces it.
+    """
 
     node_id: str = ""
     label: str | None = None
@@ -533,7 +787,16 @@ class Annotation(Base):
 
 
 class HistoryRecord(Base):
-    """One JSONL line.  Tagged union so the log stays append-only."""
+    """One JSONL line.  Tagged union so the log stays append-only.
+
+    Attributes
+    ----------
+    record
+        What the line holds: ``header``, ``node`` or ``annotation``.
+    header, node, annotation
+        The content of the line. The one that ``record`` names is set, and the other
+        two are ``None``.
+    """
 
     record: Literal["header", "node", "annotation"]
     header: TreeHeader | None = None

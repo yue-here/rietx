@@ -11,10 +11,8 @@ prints back at you, `rietx` is imported as `rx`.
 
 ## If you have no data yet
 
-The package ships {{ N_EXAMPLES }} example projects. Each is a real specimen
-with a published reference value, and each carries the refinement protocol its
-acceptance suite measures, so a fit of one is comparable with a number
-somebody else recorded.
+The package offers {{ N_EXAMPLES }} example projects. Each is a real specimen
+with a published reference value.
 
 ```python
 from rietx.examples import list_examples
@@ -26,10 +24,15 @@ for example in list_examples():
 ```text
 fap      GSAS-II LabData — fluorapatite (lab CuKα doublet)
 nac      APS 11-BM — NAC + CaF₂ (synchrotron capillary)
+cucr2o4  APS 11-BM — CuCr₂O₄ + CuO (17 temperatures, 6.8 to 288.7 K)
 ```
 
-One is an ordinary laboratory pattern, and the other is a synchrotron pattern.
-`ExampleInfo.description` says what each teaches.
+The first is an ordinary laboratory pattern and the second a synchrotron
+pattern. Both come with the package, and each carries the refinement protocol
+its acceptance suite measures. The third is a series of 17 synchrotron patterns
+on a temperature ramp. Its files are downloaded when you first build it, about
+7 MB, so that step needs a network. `ExampleInfo.description` says what each
+teaches.
 
 `rietx.examples.build_example` writes one out as a `.rex` project directory
 ([](../concepts/project.md)) at its starting values. Nothing is fitted. The
@@ -85,12 +88,12 @@ warning under, because `print` passes no deliverable.
 RefinementResult: converged (rietveld)
   stage scale_bkg: converged (2 evals, ftol=1e-06)
   ...
-  stage closing: converged (4 evals, ftol=solver default), max|Δθ|/esd=0.000
+  stage profile: converged (6 evals, ftol=solver default), max|Δθ|/esd=0.000
   diagnostics: 1 row, 0 errors; no deliverable given, so none is printed in full
     CAPILLARY_OFFSET_UNAVAILABLE at instrument.geometry.goniometer_radius_mm: info
     pass deliverable= to summary() for the rows that decide your purpose; every row is in result.diagnostics
   provenance: rietx ..., backend=numpy, solver=lm
-  Rwp 0.1337 / Rexp 0.0357 (GoF 3.75), Rp 0.0723, χ² 14.0, DW 0.11
+  Rwp 0.1337 (background alone 0.7355) / Rexp 0.0357 (GoF 3.75), Rp 0.0723, χ² 14.1, DW 0.11
 ```
 
 `RefinementResult.status` is a plain string, one of `converged`, `max_iter` and
@@ -132,7 +135,7 @@ statistics sit in the corner, because a figure's title is its caption.
 The result records the λ the fit used, and the 2θ axis states it. The other
 arguments window the pattern, change the axes and move the residual into a panel
 of its own. `RefinementResult.plot` passes them to `rietx.viz.plot_result`, whose
-arguments [API: everyday calls](../reference/api.md#export-and-plots) lists.
+arguments [API: indexing and export](../reference/api-indexing-export.md#export-and-plots) lists.
 
 ## `refine` or a `Refinement` session
 
@@ -180,13 +183,13 @@ then does a Rietveld fit (`mode="rietveld"`, the default) face a fair question.
 This is the IUCr guidelines' own advice for a partial or uncertain model
 {cite}`mccusker1999`. The profile it reaches can then be held for the Rietveld
 fit. `mode="lebail"` is the other structure-free fit, with the intensities
-extracted between solves instead of refined. On lab data with Lorentzian peaks
-a Le Bail fit can stop far from the minimum and still report itself usable
-([Le Bail passes](../reference/refinement.md#le-bail-passes)), so fit Pawley
-there.
+extracted between solves instead of refined. It needs a cell and widths near
+the answer, and from a poorer start it can stop far from the minimum and still
+report itself usable
+([Le Bail against Pawley](../reference/le-bail.md#le-bail-against-pawley)).
 
 There is a second reason to run one. A Pawley report flags observed peaks the
-model does not account for, so an impurity phase shows up as unmatched peaks at
+model does not account for, so an impurity phase shows up as residual peaks at
 positions you can identify, before it can distort a structural refinement by
 being absorbed into a background or a width.
 
@@ -297,8 +300,8 @@ phase: Na2Ca3Al2F14, I 21 3, a=10.257 A, 6 asymmetric atoms
 Pawley:   status=converged  Rwp=0.1348  GoF=5.12  a=10.251213 A
 Rietveld: status=converged  Rwp=0.0933  GoF=3.54
           a = 10.251216 +/- 0.000040 A (COD reference 10.257(1); high-accuracy powder ~10.2497-10.2506)
-          warning[FLOOR_HIT]: phases.1.atoms.0.biso refined to its floor (ρ=+0.187).
-            at: phases.1.atoms.0.biso
+          warning[FLOOR_HIT]: phases.1.atoms.Ca.biso refined to its floor (ρ=+0.187).
+            at: phases.1.atoms.Ca.biso
             help: ...
           info[CAPILLARY_OFFSET_UNAVAILABLE]: ...
 ```
@@ -388,10 +391,12 @@ Six things in it are moves that any later refinement repeats:
 
 `RefinementResult.status` says whether the solver converged, and nothing
 about whether the fit is any good. A model that matches nothing can converge.
-Fit quality is `RefinementResult.diagnostics`' channel. `RefinementResult.usable`
-reads the two together, as `status == "converged"` with no diagnostic at level
-`"error"`, which is the test a batch driver wants before it reads a value. A
-`True` there is not a pass. Each warning still names a number you may not quote.
+Compare `Statistics.rwp` with `Statistics.rwp_without_phases`, the Rwp the
+background reaches alone. If the two agree, the phases explain nothing of the
+pattern. `RefinementResult.usable` is `status == "converged"` with no
+diagnostic at level `"error"`. A refinement raises none at that level today, so
+`usable` says no more than `status` does. `RefinementResult.diagnostics` holds
+the findings, and each warning names a number you may not quote.
 `RefinementResult.statistics` carries the agreement indices, of which
 `Statistics.rwp` and `Statistics.gof` are the two usually quoted, and
 `Statistics.n_points`, `Statistics.n_free_parameters` and

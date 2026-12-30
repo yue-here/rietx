@@ -77,8 +77,9 @@ SURFACES = ("probed", "delivered", "voiced")
 #: rename instead of the miner silently counting zero.  ``background`` joined
 #: for round 3 (WP-1064): the python arm's "read the evidence tables?"
 #: question needs both halves of the WP-1055/1056 evidence counted
-#: ``exchangeable`` left the schema in thresholds version 1.29; the archived
-#: rounds carry it, so it is still counted (:data:`RETIRED_FIELD_TOKENS`)
+#: ``exchangeable`` left the schema in thresholds version 1.29 and
+#: ``confidence`` in 1.37; the archived rounds carry both, so they are still
+#: counted (:data:`RETIRED_FIELD_TOKENS`)
 FIELD_TOKENS: dict[str, tuple[type[pydantic.BaseModel], str]] = {
     "exchangeable": (ExchangeFinding, "exchangeable"),
     "identifiability": (FitReport, "identifiability"),
@@ -93,7 +94,7 @@ FIELD_TOKENS: dict[str, tuple[type[pydantic.BaseModel], str]] = {
 }
 
 #: every citation token: the fields above plus the whole action vocabulary
-RETIRED_FIELD_TOKENS = frozenset({"exchangeable"})
+RETIRED_FIELD_TOKENS = frozenset({"exchangeable", "confidence"})
 
 TOKENS: tuple[str, ...] = tuple(FIELD_TOKENS) + tuple(get_args(ActionKind))
 

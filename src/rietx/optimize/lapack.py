@@ -1,5 +1,8 @@
 """The decompositions a fit makes, with a second LAPACK driver where the first does not converge.
 
+Two products are here too: :func:`gram`, the normal matrix they decompose, and
+:func:`quadratic_forms`, the variances read off its inverse.
+
 numpy's ``eigh``, ``eigvalsh``, ``svd``, ``pinv``, ``lstsq`` and ``cond`` call LAPACK's
 divide-and-conquer drivers (``syevd``, ``gesdd``, ``gelsd``), and so does
 SciPy's Trust Region Reflective solver for its step.  Those drivers iterate,
@@ -58,6 +61,57 @@ def _note(*arrays) -> None:
     if not all(np.isfinite(x).all() for x in arrays):
         raise
     _local.n = retries() + 1
+
+
+#: Rows a block of :func:`gram` holds.  *(Chosen: WP-1335, 2026-12-24 — of 24, 48, 96 and 180,
+#: the widest whose blocks OpenBLAS runs on one thread from 13 logical cores up.  On one thread
+#: it costs up to 1.2x the plain product at 800 rows, and 48 costs up to 1.6x.  On 4 and 12
+#: threads the product alone costs up to 2.7x there, 17 ms, and no whole fit timed was slower.)*
+_GRAM_TILE = 96
+
+
+def gram(a: np.ndarray) -> np.ndarray:
+    """``a @ a.T``, symmetric, without BLAS's threaded ``syrk`` on a large one.
+
+    numpy hands ``a @ a.T`` to BLAS ``syrk``.  OpenBLAS runs that on every
+    logical core once the matrix has 8 rows a thread
+    (``driver/level3/level3_syrk_threaded.c`` and ``SWITCH_RATIO``, 0.3.34),
+    and its threads then spin on one another, so one core busy elsewhere stalls
+    them all.  300 rows of 2 048 took 5 ms on one thread and 300-630 ms on 24
+    (WP-1335, Ryzen 3900X).  ``gemm`` did not stall at any size timed, so past
+    :data:`_GRAM_TILE` rows the blocks off the diagonal are formed by it.
+
+    Up to that size this is the plain product, to the bit.  Past it each
+    element is the same sum of products in another order: both forms lie within
+    ``k·eps·(|a| @ |a|.T)`` of the exact sum, for ``k`` columns (Higham 2002,
+    *Accuracy and Stability of Numerical Algorithms*, 2nd ed., SIAM, §3.5).
+    """
+    n = len(a)
+    if n <= _GRAM_TILE:
+        return a @ a.T
+    out = np.empty((n, n), dtype=a.dtype)
+    for i in range(0, n, _GRAM_TILE):
+        rows = slice(i, i + _GRAM_TILE)
+        out[rows, rows] = a[rows] @ a[rows].T
+        for j in range(i + _GRAM_TILE, n, _GRAM_TILE):
+            cols = slice(j, j + _GRAM_TILE)
+            out[rows, cols] = a[rows] @ a[cols].T
+            out[cols, rows] = out[rows, cols].T
+    return out
+
+
+def quadratic_forms(rows: np.ndarray, m: np.ndarray) -> np.ndarray:
+    """``rows[r] @ m @ rows[r]`` for every row r: the variance of each of many
+    linear functions under one covariance.
+
+    ``np.einsum("ra,ab,rb->r", rows, m, rows)`` is the same sum with no BLAS in
+    it, since numpy contracts three operands in one plain loop unless asked to
+    pair them.  On 3 000 rows over 306 entries (a 100-atom structure's angles) it
+    took 0.34 s against 0.02 s here.  The two add the same products in another
+    order, each within ``2n·eps·(|rows| @ |m| @ |rows|ᵀ)`` of the exact form for n
+    entries (Higham 2002, §3.5).
+    """
+    return np.einsum("ra,ra->r", rows @ m, rows)
 
 
 def eigh(a: np.ndarray) -> tuple[np.ndarray, np.ndarray]:

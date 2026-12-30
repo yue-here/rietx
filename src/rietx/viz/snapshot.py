@@ -47,11 +47,12 @@ from __future__ import annotations
 
 import json
 import time
+from collections.abc import Sequence
 from pathlib import Path
 
 import numpy as np
 
-from ..crystallography.symmetry import reflection_label_row
+from ..crystallography.symmetry import _sorted_with_ties, reflection_label_row
 from ..runs import _replace
 from .compare import decimation_index
 
@@ -124,7 +125,7 @@ def _json_list(values: np.ndarray) -> list:
     return [None if not np.isfinite(v) else float(v) for v in values]
 
 
-def stage_ticks(model, values: dict, *,
+def stage_ticks(model, values: dict, *, names: Sequence[str] = (),
                 max_per_phase: int = MAX_TICKS_PER_PHASE) -> dict[str, dict]:
     """Reflection positions per phase, every emission line's, capped out loud.
 
@@ -138,6 +139,9 @@ def stage_ticks(model, values: dict, *,
     recomputed against them — a tick and its Miller index that were derived
     separately could come apart, and the reader would never know which of the
     two was lying.
+
+    ``names`` are the phases' own; a row is keyed ``phase N`` where a phase has
+    none, and a name two phases share carries its number.
     """
     # On the model's own axis: ``reflection_positions`` is each model's own
     # walk, and a bank's twin places its one row by the four-term calibration.
@@ -156,8 +160,8 @@ def stage_ticks(model, values: dict, *,
         # module was written to stop paying
         keep = np.isfinite(pos)
         pos, hkl = pos[keep], hkl[keep]
-        order = np.argsort(pos, kind="stable")
-        pos, hkl = pos[order], hkl[order]
+        pos, order = _sorted_with_ties(pos)   # as the result's own rows are ordered
+        hkl = hkl[order]
         n_total = int(pos.size)
         if n_total > max_per_phase:
             # evenly through the sorted list, so the cap thins the pattern
@@ -165,7 +169,10 @@ def stage_ticks(model, values: dict, *,
             idx = np.unique(np.linspace(0, n_total - 1, max_per_phase)
                             .round().astype(np.int64))
             pos, hkl = pos[idx], hkl[idx]
-        ticks[f"phase {ip}"] = {
+        name = names[ip] if ip < len(names) else ""
+        if list(names).count(name) > 1:
+            name = f"{name} (phase {ip})"
+        ticks[name or f"phase {ip}"] = {
             # at most ``max_per_phase`` of them reach python
             "two_theta": [round(float(p), TWO_THETA_DECIMALS) for p in pos],
             "hkl": [reflection_label_row(r) for r in hkl],
@@ -251,7 +258,8 @@ def build_snapshot(model, table, outcome, stage_name: str, *,
         "y_calc": _json_list(_round_significant(y_calc[idx], digits)),
         "y_bkg": _json_list(_round_significant(y_bkg[idx], digits)),
         "delta": _json_list(_round_significant(delta[idx], digits)),
-        "ticks": stage_ticks(model, values),
+        "ticks": stage_ticks(model, values,
+                             names=getattr(table, "phase_names", ())),
     }
 
 

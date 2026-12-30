@@ -21,6 +21,7 @@ from tests.test_gui_inventory_browser import (  # noqa: E402
     _frames,
     _open,
     _run_answered,
+    _saved,
     _serve,
     _wait_idle,
     browser,  # noqa: F401 - the shared fixture
@@ -135,7 +136,8 @@ def test_each_button_is_one_python_call(browser, served):  # noqa: F811
         assert len([n for n in nodes if n["name"] in ("final", "cell")]) >= 1
 
         # all at once, kept with the project over a reload
-        page.locator(".actions .stages input").click()
+        with _saved(page):
+            page.locator(".actions .stages input").click()
         page.reload()
         page.wait_for_selector(".actions .stages input")
         playwright.sync_api.expect(page.locator(".actions .stages input")).not_to_be_checked()
@@ -300,7 +302,7 @@ def test_a_plan_that_leaves_a_tick_out_says_so_where_the_answer_goes(browser, se
     """The refusal takes the last run's line, whose numbers would read as this
     one's, and Refine ticked is the way out it names (WP-2341)."""
     url, client = served
-    path = "phases.0.atoms.0.occ"
+    path = "phases.0.atoms.La.occ"
     assert client.patch("/api/params", {"vary": {path: True}})[0] == 200
     page = _open(browser, url)
     try:

@@ -4,7 +4,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import type { SeriesPattern } from "../lib/series";
-import { drawnPlace, loadMember, markedIn, picked, rowsOf, sameMembers, stepped, subText } from "./seriespattern";
+import { drawnPlace, followed, loadMember, markedIn, picked, rowsOf, sameMembers, stepped, subText } from "./seriespattern";
 
 const p = (upload: string): SeriesPattern => ({
   upload, filename: `${upload}.xye`, label: upload, x: null, reader: "xye", reader_options: {},
@@ -18,6 +18,23 @@ const packed = (fitted: boolean) => {
   new Uint8Array(buffer, 4).set(head);
   return buffer;
 };
+
+describe("the graph while a run is followed (WP-2430)", () => {
+  const at = (index: number) => ({ of: "run" as const, index });
+
+  it("keeps the last finished fit, and the first pattern's data before one", () => {
+    expect(followed(at(2), true, { index: 1 })).toEqual(at(1));
+    expect(followed(at(0), true, null)).toEqual(at(0));
+    // a run that started from the First fit has a finished fit to keep
+    expect(followed(at(0), true, null, 0)).toEqual({ of: "staged", index: 0 });
+    expect(followed(at(2), true, { index: 1 }, 0)).toEqual(at(1));
+  });
+
+  it("draws the selection once nothing is followed", () => {
+    expect(followed(at(0), false, { index: 1 })).toEqual(at(0));
+    expect(followed({ of: "staged", index: 0 }, true, { index: 1 })).toEqual({ of: "staged", index: 0 });
+  });
+});
 
 describe("the selected pattern", () => {
   it("draws the first pattern of the list there is, until one is chosen", () => {
@@ -77,6 +94,7 @@ describe("the selected pattern", () => {
     expect(subText(300, 4, 17, 0.04313, false)).toBe("at 300, 5 of 17, Rwp 4.31 %");
     expect(subText(null, 0, 2, null, true)).toBe("1 of 2, fitting…");
     expect(subText(null, 0, 2, undefined, false)).toBe("1 of 2, not fitted");
+    expect(subText(550, 5, 11, null, false, "T (K)", true)).toBe("at 550 K, 6 of 11, failed");
   });
 
   it("asks again while an expected fit has not reached the route", async () => {

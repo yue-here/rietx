@@ -454,13 +454,14 @@ def _refined_in(expr: str | None, reads: dict) -> list[str]:
     """The names ``expr`` reads that the file declares refined (``@``)."""
     if not expr:
         return []
-    return [n for n in dict.fromkeys(re.findall(r"[A-Za-z_]\w*", expr))
+    names = (m["name"] for m in _topas._name_matches(expr))
+    return [n for n in dict.fromkeys(names)
             if (r := reads.get(n)) is not None and r.vary]
 
 
 def _keyword_flagged(text: str, keyword: str) -> bool:
     """Whether ``keyword`` carries the refine flag itself (``pv_fwhm @ 0.1``)."""
-    return re.search(rf"\b{keyword}\s*@", text) is not None
+    return re.search(rf"\b{keyword}\s*@", _topas._masked(text)) is not None
 
 
 #: Convolutions rietx's TOF peak has no counterpart for: the reference's
@@ -498,6 +499,7 @@ def _read_stack(bank, text) -> None:
     the same two exponentials in series; with ``scale_top_peak 3`` on a member
     it is a weighted pair, which rietx's peak is not.
     """
+    text = _topas._outside_equations(text)
     if not re.search(r"\b(?:" + "|".join(_STACK_WORDS) + r")\b", text):
         return
     for kw in ("scale_top_peak", "set_top_peak_area"):
@@ -532,7 +534,7 @@ def _macro_calls(text: str, name: str) -> list[list[str]]:
     """The argument lists of every ``name(...)`` call in ``text``, split at
     top-level commas."""
     out = []
-    for m in re.finditer(rf"\b{name}\s*\(", text):
+    for m in re.finditer(rf"\b{name}\s*\(", _topas._outside_equations(text)):
         depth, i, args, cur = 1, m.end(), [], []
         while i < len(text) and depth:
             ch = text[i]
@@ -590,14 +592,14 @@ def _param(read, unit: str | None = None) -> Parameter:
 
 def _keyword_values(text: str, keyword: str) -> list[str]:
     """Every value ``keyword`` states in ``text``: an equation's text, or the
-    value token(s) after it."""
+    value token(s) after it. One named in an equation is not a statement."""
     out = []
-    for m in re.finditer(rf"\b{keyword}\b", text):
+    for m in re.finditer(rf"\b{keyword}\b", _topas._masked(text)):
         tail = text[m.end():]
         if (eq := re.match(r"\s*(?:[@!]\s*)?(?:[A-Za-z_]\w*\s*)?=([^;]*);", tail)):
             out.append(eq.group(1))
         elif (val := re.match(r"\s*(?:[@!]\s*)?(?:[A-Za-z_]\w*\s+)?"
-                              r"([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)", tail)):
+                              rf"({_topas._NUM})", tail)):
             out.append(val.group(1))
         else:
             out.append(None)
@@ -623,11 +625,9 @@ def _stated_ends(text: str, keyword: str, names: dict, own: bool = True) -> list
         _say_reached(expr, names)
         return at
 
-    number = r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?"
+    number = _topas._NUM
     out = []
-    for m in re.finditer(rf"\b{keyword}\b", text):
-        if re.search(r"\bGet\s*\(\s*$", text[:m.start()]):
-            continue                                    # read there, not stated
+    for m in re.finditer(rf"\b{keyword}\b", _topas._masked(text)):
         tail = text[m.end():]
         stated = re.match(
             r"\s*(?:[@!]\s*)?(?:(?!start_X|finish_X|extra_X)[A-Za-z_]\w*\s*)?"
@@ -724,7 +724,7 @@ def _reaching(quoted: str, starts: list, k: int, bodies: dict,
     if not any(m["kind"] == "xdds" for text in (quoted, *(b for b, _ in bodies.values()))
                for m in _topas._FOR_HEAD.finditer(text)):
         return "", {}, set()
-    bodies = {n: (_unquoted(body), args) for n, (body, args) in bodies.items()}
+    bodies = {n: (_emptied(body), args) for n, (body, args) in bodies.items()}
     called = [bodies[n][0] for n in _invoked(quoted, bodies)]
     uncounted = (len(_OPENER.findall(quoted)) != len(starts)
                  or any(_OPENER.search(body) for body in called))
@@ -768,7 +768,7 @@ def _stated_range(span: str, loops: tuple, bodies: dict, unsettled: set,
     printed there is not taken for each one's."""
     # a word in a string states nothing, and a loop's text belongs to the
     # datasets it reaches, not to where it is written
-    bodies = {n: (_without_loops(_unquoted(body)), args)
+    bodies = {n: (_without_loops(_emptied(body)), args)
               for n, (body, args) in bodies.items()}
     reach, may, declared = loops
     names = copy(names)             # with the table's own doubts
@@ -918,9 +918,11 @@ def _unjudged(bank, law, form: str) -> str | None:
             f"range, and still refused if it departs there")
 
 
-def _unquoted(text: str) -> str:
-    """``text`` with the inside of its quoted strings blanked."""
-    return re.sub(r'"[^"\n]*"', lambda m: _topas._blank(m.group()), text)
+def _emptied(text: str) -> str:
+    """``text`` with the inside of its quoted strings blanked. The quote marks
+    stay: without them a `phase_name` reads as unquoted, and the mask blanks the
+    cards after it on its line as its value."""
+    return re.sub(r'"([^"\n]*)"', lambda m: f'"{_topas._blank(m[1])}"', text)
 
 
 def read_tof_banks(stripped: str, active: str, time_of_flight: dict,
@@ -929,7 +931,7 @@ def read_tof_banks(stripped: str, active: str, time_of_flight: dict,
 
     ``unplaced`` is the reader's ``existing_prm`` edits it cannot place, and
     ``said`` its list of the values it could not settle, added to here."""
-    quoted = _unquoted(active)
+    quoted = _emptied(active)
     bodies = {}
     # macros whose body may not be the one the file runs: defined twice, or
     # holding a conditional, neither of which is resolved in ``stripped``
@@ -937,10 +939,14 @@ def read_tof_banks(stripped: str, active: str, time_of_flight: dict,
     for m in _topas._MACRO_DEF.finditer(stripped):
         head = re.match(r"macro\s*(\w*)\s*(\([^)]*\))?", m.group())
         if head[1]:
-            if head[1] in bodies or "#" in _topas._brace_body(stripped, m.end() - 1):
+            body = _topas._brace_body(stripped, m.end() - 1)
+            if head[1] in bodies or "#" in body:
                 unsettled.add(head[1])
-            bodies[head[1]] = (_topas._brace_body(stripped, m.end() - 1),
-                               bool(head[2] and head[2].strip("() \t")))
+            # an argument called `a` is no cell edge (:func:`~.topas._macro_bodies`)
+            given = re.findall(_topas._NAME, head[2] or "")
+            bodies[head[1]] = (_topas._EQUATION_NAME.sub(
+                lambda n, given=given: "0" if n.group() in given else n.group(),
+                body), bool(given))
     in_file = _topas._declarations(active, unplaced)
     edited = Counter(name for name, *_ in _topas._edits(quoted))
     starts = [o.start() for o in _topas._BLOCK.finditer(active)
@@ -985,7 +991,7 @@ def _locals(text: str) -> set[str]:
     """The names ``text`` declares with ``local``."""
     tails = (text[m.end():] for m in re.finditer(r"\blocal\b", text))
     found = (_topas._TAIL_EQUATION.match(t) or _topas._read_tail(t, {}) for t in tails)
-    return {f["name"] if isinstance(f, re.Match) else f.name for f in found if f}
+    return {f["name"] if isinstance(f, re.Match) else f.name for f in found if f} - {None}
 
 
 def _as_seen_by(own: int, parts: list, bodies: dict) -> tuple[str, dict]:
@@ -1135,8 +1141,9 @@ def _read_bank(k, constructs, span, bodies, in_file,
     named = _reflection_names(whole, bodies, unsettled)
     names, symbols, reads, span_reads = _tables(whole, span, in_file, unplaced,
                                                 said, edited, named)
+    masked = _topas._masked(whole)
     for kw in _UNCARRIED_SHAPE + _UNCARRIED_MODEL:
-        if re.search(rf"\b{kw}\b", whole):
+        if re.search(rf"\b{kw}\b", masked):
             bank.refuse(kw, "rietx's time-of-flight bank has no counterpart")
     for mac in _UNCARRIED_MACROS:
         if re.search(rf"\b{mac}\s*\(", whole):
@@ -1148,7 +1155,7 @@ def _read_bank(k, constructs, span, bodies, in_file,
         if m[1] != "pv":
             bank.refuse(f"peak_type {m[1]}", "the pseudo-Voigt is the only "
                         "shape rietx's time-of-flight peak blends")
-    if re.search(r"\b(?:la|lo|lh|lg)\s+[-+\d.@!]", whole):
+    if re.search(r"\b(?:la|lo|lh|lg)\s+[-+\d.@!]", masked):
         bank.refuse("lam", "an emission profile on a time-of-flight bank "
                     "offsets every peak by its `lo` (measured)")
 
@@ -1549,7 +1556,8 @@ def to_tof_refinement(model, *, dataset: int, two_theta_bank_deg: float,
     cannot carry: a coefficient the file refines through a macro's arguments
     or an expression (``TOF_PV``'s width, say) has no one declaration whose
     flag it is, so it arrives held, and ``TOPAS_TOF_FLAG_HELD`` names each at
-    ``warning`` with what it costs (:attr:`TopasTOFBank.held`).
+    ``warning`` with what it costs (:attr:`TopasTOFBank.held`).  The list gets
+    :func:`~.topas.to_structure`'s own reports as well.
     """
     from ...schemas.common import Diagnostic
     from ...schemas.instrument import BackgroundChebyshev, Instrument, ProfileTOF
@@ -1643,7 +1651,7 @@ def to_tof_refinement(model, *, dataset: int, two_theta_bank_deg: float,
             coefficients=list(bank.background))})
     factor = BARN_PER_FM2 / math.sin(math.radians(two_theta_bank_deg / 2.0))
     flat = replace(model, time_of_flight={})
-    structure = _topas.to_structure(flat, dataset=dataset)
+    structure = _topas.to_structure(flat, dataset=dataset, diagnostics=diagnostics)
     phases = []
     for ph in structure.phases:
         s = ph.scale

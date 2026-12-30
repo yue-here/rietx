@@ -1514,6 +1514,11 @@ class RunRecorder(EventStream):
         tried again until the reader lets go.  Failing it once stopped the
         recording for the rest of the run.
         """
+        if self._status.get("state") == "done":
+            # a request read after the last stage, while its report or an
+            # interval was built, stopped no stage and the fit gave its answer
+            # (WP-1335): beside a ``done`` a reader would call it stopped
+            self._status.pop("cancelled_by", None)
         self._status["heartbeat"] = time.time() if now is None else now
         payload = {k: v for k, v in self._status.items() if v is not None}
         tmp = self.dir / (STATUS_FILE + ".tmp")

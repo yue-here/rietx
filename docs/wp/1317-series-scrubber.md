@@ -53,6 +53,14 @@ screenshots come from `docs/manual/make_screenshots.py`.
 
 ### Inherited
 
+- **2026-12-29, from WP-2430 (PR #2693) and WP-2433 (PR #2699), both closed.** (1) `Trends`
+  draws nothing until a run started in the window ends, because it reads the finished
+  `SeriesResult`. Drawing each fit as it lands needs the server to answer with a partial record
+  and the page to hold one that grows. A watched series already does this
+  (`gui/src/next/Series.svelte:readLanded`, WP-2391). (2) The manual's start-screen pictures show
+  two examples, and there are three since the CuCr₂O₄ series joined. Retake them with the strip's
+  screenshots (#1397).
+
 - **2026-12-17, from WP-2376 tasks 2-5 (PR #2317).** The saved series exists once that PR
   merges: Yue ruled the `series/` folder on 2026-12-17, and `series/series.json` (its own
   `format_version` "1", `src/rietx/gui/series_store.py`) is where GUI-only annotations would

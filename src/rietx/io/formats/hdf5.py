@@ -37,7 +37,9 @@ dataset, is read as a declaration too, its dimension taken from its length
 (:func:`_legacy_axes`).  ``@default`` is followed from the root, or from the
 one NXentry where the root names nothing; a file of several NXentry groups each
 declaring a pattern is refused, since ``@default`` names what to show and not
-that the rest is not data.  A file with no usable
+that the rest is not data.  A raw spallation run, neutron events or counts by
+pixel and flight time with no pattern declared beside them, is refused as one and
+sent to Mantid for focusing (:func:`_raw_run`, issue #1446).  A file with no usable
 ``NXdata`` (attribute-less HDF5, as some beamlines write) is **searched**: a 2-D
 numeric block, and a 1-D numeric dataset whose length matches one of the block's
 dimensions, is strictly monotonic, and spans what a 2θ scan can
@@ -149,9 +151,11 @@ from .base import (
     integral,
     is_count_per_us,
     pattern_data,
+    report_varying_time,
     require_scan,
     sigma_by_arithmetic,
     sigma_from_density,
+    varies,
 )
 
 #: The HDF5 superblock signature, at offset 0 of every file this reader takes.
@@ -208,6 +212,9 @@ _Q = ("a momentum transfer Q, which becomes 2θ only through a wavelength this "
 _OTHER_NAMES: dict[str, str] = {
     "q": _Q, "qq": _Q, "momentumtransfer": _Q,
     "d": "a d-spacing", "dspacing": "a d-spacing",
+    # pyFAI's other radial units, ``r_mm``, ``r_m`` and ``d*2_A^-2``
+    "r": "a detector coordinate", "radius": "a detector coordinate",
+    "d2": "a reciprocal spacing squared, 1/d²",
     "omega": "a rocking curve about ω, which measures crystal misorientation "
              "at one fixed 2θ",
     "phi": "a φ rotation — one ring of a pole figure",
@@ -735,8 +742,77 @@ def _found_reel(f: Any, *, path: Path, h5py: Any) -> _Reel:
     return _Reel(block=block, axis=axis, x_dim=x_dim, declared=False)
 
 
+def _arrays(group: Any, h5py: Any) -> list[Any]:
+    """The numeric datasets of ``group``, a link that opens nothing passed over."""
+    out = []
+    for name in group:
+        try:
+            obj = group[name]
+        except (KeyError, OSError):     # a master file links to data files it lacks
+            continue
+        if _numeric(obj, h5py):
+            out.append(obj)
+    return out
+
+
+def _raw_run(f: Any, h5py: Any) -> str | None:
+    """What says the file holds raw spallation data, or ``None``.
+
+    Either NeXus's own class for neutron events, ``NXevent_data``, or an
+    NXdetector or NXdata group whose counts have three or more dimensions
+    beside a flight-time axis: counts by detector pixel and flight time.
+    """
+    found: list[str] = []
+
+    def visit(name: str, obj: Any) -> bool | None:
+        if not isinstance(obj, h5py.Group):
+            return None
+        said = _attr(obj, "NX_class")
+        if said == "NXevent_data":
+            found.append(f"{obj.name} is an NXevent_data group, a list of single "
+                         "neutrons")
+        elif said in ("NXdetector", "NXdata"):
+            held = _arrays(obj, h5py)
+            if any(d.ndim == 1 and _key(d.name, None)[0] in _TOF_NAMES for d in held):
+                found.extend(f"{d.name} holds counts by detector pixel and flight "
+                             f"time, of shape {d.shape}" for d in held if d.ndim >= 3)
+        return True if found else None
+
+    f.visititems(visit)
+    return found[0] if found else None
+
+
+def _states_abscissa(f: Any, h5py: Any) -> bool:
+    """Does an NXdata group with a 1-/2-D signal hold an axis the reader knows?"""
+    return any(
+        d.ndim == 1 and _classify(d.name, _attr(d, "units")) != (None, None)
+        for g in _nxdata_groups(f, h5py) if _holds_signal(f[g], h5py)
+        for d in _arrays(f[g], h5py))
+
+
 def _reel(f: Any, *, path: Path, h5py: Any) -> _Reel:
-    """The declared tier if the file has one, else the search tier."""
+    """The declared tier if the file has one, else the search tier.
+
+    Where neither finds a pattern and the file holds a raw spallation run
+    (:func:`_raw_run`), the refusal says that.  A pattern beside raw data still
+    reads, and a declared one with a known axis is refused for its own fault.
+    """
+    try:
+        return (_declared_tier(f, path=path, h5py=h5py)
+                or _found_reel(f, path=path, h5py=h5py))
+    except ValueError:
+        raw = _raw_run(f, h5py)
+        if raw is None or _states_abscissa(f, h5py):
+            raise
+        raise ValueError(
+            f"{path.name} holds raw detector data and no powder pattern: {raw}. "
+            f"{DIST_NAME} reads a pattern after reduction. For a time-of-flight "
+            "run, focus it with Mantid, save each bank with SaveGSS, and read "
+            "that file") from None
+
+
+def _declared_tier(f: Any, *, path: Path, h5py: Any) -> _Reel | None:
+    """The one reel an NXdata group declares, ``None`` where none does."""
     # one NXentry per measurement is a common layout, and @default names the
     # entry to show, not that the others are not data: reading one would be a
     # silent selection, and no option selects an entry yet
@@ -765,9 +841,7 @@ def _reel(f: Any, *, path: Path, h5py: Any) -> _Reel:
             f"signal ({', '.join(r.group or '' for r in reels[:5])}) and "
             f"{named}, so which one is the pattern is not the reader's to "
             "choose")
-    if reels:
-        return reels[0]
-    return _found_reel(f, path=path, h5py=h5py)
+    return reels[0] if reels else None
 
 
 def _renaming(f: Any, reel: _Reel, axis: str, *names: str) -> str:
@@ -984,17 +1058,19 @@ def _wavelength(f: Any, reel: _Reel, index: int, *, n_scans: int,
 
 
 def _count_time(f: Any, reel: _Reel, index: int, *, n_scans: int,
-                n_points: int, h5py: Any) -> tuple[float | None, str]:
+                n_points: int, h5py: Any,
+                ) -> tuple[float | np.ndarray | None, str]:
     """The counting time in seconds the file states for scan ``index``, or
     ``None`` with the reason in words.
 
     The time is a ``count_time`` field of an NXmonitor or NXdetector in the
     block's NXentry (NeXus base classes: "elapsed actual counting time"),
-    read only where its ``@units`` names a time.  It is a scalar, or one value
-    per scan of the reel.  Several such fields must state the same time; a
-    per-point time (a step scan whose dwell varied) is not read.  The time is
-    then *measured* against the block, never trusted: it is used only where
-    every rate times it is a whole number (:func:`base.sigma_by_arithmetic`).
+    read only where its ``@units`` names a time.  It is a scalar, one value
+    per scan of the reel, or one per point (a step scan whose dwell varied),
+    whose array is returned.  Several such fields must state the same time.
+    The time is then *measured* against the block, never trusted: it is used
+    only where every rate times it is a whole number
+    (:func:`base.sigma_by_arithmetic`).
     """
     entry = _entry_of(f, reel.block)
     if entry is None:
@@ -1004,6 +1080,7 @@ def _count_time(f: Any, reel: _Reel, index: int, *, n_scans: int,
         return None, ("the file states no counting time (an NXmonitor or "
                       "NXdetector count_time)")
     times: dict[str, float] = {}
+    per_point: dict[str, np.ndarray] = {}
     for name, ds in stated:
         unit = _TIME_UNITS.get(_norm(_attr(ds, "units") or ""))
         if unit is None:
@@ -1014,10 +1091,26 @@ def _count_time(f: Any, reel: _Reel, index: int, *, n_scans: int,
             value = values[0]
         elif values.size == n_scans and n_scans != n_points:
             value = values[index]
+        elif values.size == n_points and n_scans != n_points:
+            if not np.all(np.isfinite(values) & (values > 0)):
+                return None, (f"its counting time {name} is not a positive "
+                              "number at every point")
+            if np.ptp(values):
+                per_point[name] = values * unit
+                continue
+            value = values[0]
         else:
             return None, (f"its counting time {name} holds {values.size} "
-                          f"values, neither one nor one per scan ({n_scans})")
+                          f"values, neither one nor one per scan ({n_scans}) "
+                          f"nor one per point ({n_points})")
         times[name] = float(value) * unit
+    if per_point:
+        first = next(iter(per_point.values()))
+        if times or not all(np.allclose(v, first) for v in per_point.values()):
+            return None, ("its counting times disagree ("
+                          f"{', '.join([*per_point, *times])}), and which one "
+                          "the block was divided by is not stated")
+        return first, ""
     distinct = sorted(set(times.values()))
     if not all(np.isfinite(distinct)) or distinct[0] <= 0:
         return None, ("its counting time is not a positive number ("
@@ -1206,12 +1299,15 @@ def read_hdf5(path: str | Path, *, scan: int | None = None,
                 sigma = sigma_by_arithmetic(y, count_time, units or "", path=p,
                                             diagnostics=diagnostics,
                                             no_time=why)
+                if sigma is None and varies(count_time) and integral(y):
+                    report_varying_time(y, count_time, path=p, field="count_time",
+                                        diagnostics=diagnostics)
             _, temperature = _series_value(f, reel, index)
             title, sample = _entry_text(f, reel.block, h5py)
             wavelength = _wavelength(f, reel, index, n_scans=n_scans,
                                      h5py=h5py)
             probe = _probe(f, reel, h5py)
-            counts = (reel.errors is None and not density
+            counts = (reel.errors is None and not density and sigma is None
                       and contradicted is None and integral(y))
         if kind == "tof" and basis is None:
             _no_basis_diagnostic(p, reel, units, diagnostics, flag=flag,
@@ -1313,7 +1409,7 @@ def _no_basis_diagnostic(p: Path, reel: _Reel, units: str | None,
         level="warning", code="PATTERN_INTENSITY_BASIS_UNKNOWN",
         where=["intensity_basis"],
         message=(f"{p.name}: this is a flight-time pattern, and {said} "
-                 f"differ by W(T), a slope in flight time "
+                 f"differ by the channel width W(T), a slope in flight time "
                  f"that a displacement parameter pays for, not a scale a "
                  f"refinement absorbs. The pattern is read with "
                  f"intensity_basis None, and a fit of it is refused until one "

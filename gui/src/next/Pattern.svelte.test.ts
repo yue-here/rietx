@@ -8,6 +8,7 @@
 import { flushSync, mount, tick, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../api";
+import { GUARD } from "../test-guard";
 
 const f64 = (...v: number[]) => Float64Array.from(v);
 const CURVES = {
@@ -37,7 +38,8 @@ vi.mock("./pattern", async (original) => ({
             },
             reset() {}, setHidden() {}, setResidual() {}, setY() {},
             redraw() {}, chi2Base: () => 0, onCursor: null, onSelect: null };
-    constructor() { chartMade = this; }
+    opts: any;
+    constructor(...a: any[]) { chartMade = this; this.opts = a[3]; }
     setCurves() {}
     update(o: unknown) { updates.push(o); }
     setPreview() {}
@@ -67,7 +69,7 @@ async function draw(extra: Record<string, unknown> = {}) {
   await vi.waitFor(() => {
     flushSync();
     if (!document.querySelector(".gtitle b, .empty")) throw new Error("not drawn yet");
-  }, { timeout: 15000, interval: 20 });
+  }, GUARD);
   await tick();
   await frames();
   return props;
@@ -95,6 +97,19 @@ describe("File › Export › Pattern plot (row 36)", () => {
     expect(exportFigure).toHaveBeenCalledTimes(1);
     expect(exportFigure).toHaveBeenCalledWith("png", chartMade.fig, "pattern");
   });
+
+  it("has its axis titles while the picture is made, and none on screen", async () => {
+    const props = await draw({ pictureAt: null });
+    const { titled, labels } = chartMade.opts;
+    const titles = () => [titled(), labels.y(), labels.resid()];
+    let during: unknown[] = [];
+    exportFigure.mockImplementationOnce(async () => { during = titles(); return "saved a PNG"; });
+    props.pictureAt = { seq: 1 };
+    flushSync();
+    await frames();
+    expect(during).toEqual([true, "intensity (√)", "(obs−calc)/σ"]);
+    expect(titles()).toEqual([false, "", ""]);
+  });
 });
 
 describe("a picture asked of a graph with nothing drawn", () => {
@@ -108,7 +123,7 @@ describe("a picture asked of a graph with nothing drawn", () => {
     props.plotKey = 1;
     flushSync();
     await vi.waitFor(() => { flushSync(); if (!chartMade) throw new Error("not drawn yet"); },
-                     { timeout: 15000, interval: 20 });
+                     GUARD);
     await frames();
     expect(exportFigure).not.toHaveBeenCalled();
   });
@@ -208,7 +223,7 @@ describe("the empty state (row 54)", () => {
     expect(document.querySelector<HTMLButtonElement>(".empty button")!.disabled).toBe(true);
     props.source = { key: "m", load: async () => { throw new ApiError(409, { error: { code: "NO_RESULT" } }); } };
     flushSync();
-    await vi.waitFor(() => { flushSync(); if (document.querySelector(".empty button")) throw new Error("still offered"); });
+    await vi.waitFor(() => { flushSync(); if (document.querySelector(".empty button")) throw new Error("still offered"); }, GUARD);
   });
 });
 
@@ -221,5 +236,22 @@ describe("a hovered candidate (row 56)", () => {
     props.candidateHover = null;
     flushSync();
     expect(updates.at(-1).hovered).toBeNull();
+  });
+});
+
+describe("the channels a bar counts", () => {
+  it("counts each once, whatever the last fit kept and the next one leaves out", async () => {
+    const { windowOf } = await import("./pattern");
+    const { channelsIn } = await import("../lib/plot");
+    const after = (kept: number[]) => windowOf({ header: CURVES.header,
+      arrays: { ...CURVES.arrays, kept: Int32Array.from(kept) } } as any);
+    // 20 left out since the fit: on the fitted arm and on the masked one
+    expect(channelsIn(after([0, 2]), 20, 30)).toBe(2);
+    expect(after([0, 2]).channels).toHaveLength(3);
+    // a region deleted since a fit without 20: on neither arm
+    const back = windowOf({ header: CURVES.header, arrays: { ...CURVES.arrays,
+      fitted: Int32Array.from([0, 2]) } } as any);
+    expect(channelsIn(back, 10, 30)).toBe(3);
+    expect(channelsIn(null, 10, 30)).toBe(0);
   });
 });

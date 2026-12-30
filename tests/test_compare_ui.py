@@ -308,7 +308,7 @@ def test_hump_variant_declares_a_broad_peak_and_frees_it_late():
     variant's coefficients do.
 
     The width matters as much as the stage: the declared peak must be broad
-    enough that ``HUMP_TOO_NARROW`` is not the variant's own doing.
+    enough that a small ``hump_width_ratios`` is not the variant's own doing.
     """
     if not (DATA_DIR / "11BM_NAC.fxye").exists():
         pytest.skip("11-BM NAC dataset not present")
@@ -863,7 +863,7 @@ def test_compare_runs_a_real_standard():
 
     def biso_o(record):
         return next(p["value"] for p in record.parameters
-                    if p["path"] == "phases.0.atoms.1.biso")
+                    if p["path"] == "phases.0.atoms.O.biso")
 
     assert abs(disp.rwp - base.rwp) < 0.005          # Rwp barely moves…
     assert biso_o(base) < 0.1                        # …and B(O) is absorbing f′

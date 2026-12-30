@@ -163,9 +163,11 @@ def test_impurity_peak_detected(synthetic_pattern):
     ref = Refinement(structure, ins)
     result = ref.fit(doped, plan="mccusker_default")
     report = build_report(result)
-    hits = [u for u in report.unmatched if u.kind == "unmatched_obs"
-            and abs(u.two_theta - 9.7) < 0.1]
-    assert hits, "injected impurity peak was not flagged"
+    hits = [p for p in report.residual_peaks if p.height_over_sigma > 0
+            and abs(p.two_theta - 9.7) < 0.1]
+    assert hits, "injected impurity peak was not listed"
+    # built from the result alone there is no compiled model, so no width
+    assert hits[0].hkl and hits[0].reflection_offset_fwhm is None
 
 
 # ------------------------------------------------------- the evaluate-only path
