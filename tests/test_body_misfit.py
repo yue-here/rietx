@@ -579,7 +579,7 @@ def test_the_released_arm_restrains_the_bonds_joining_a_site_body_to_its_image()
     arm = released_arm(structure, "C16H26")
     bonds = [r for r in arm.restraints if isinstance(r, BondRestraint)]
     joining = sorted((r.atom_i, r.atom_j, round(r.target, 3))
-                     for r in bonds if r.op_index != 0 or r.translation != (0, 0, 0))
+                     for r in bonds if r.symmetry_j != ".")
     assert joining == [("C1", "C1", 1.511), ("C3", "C8", 1.505)]
     assert len(bonds) == 23
     rows = _restrained(arm)
@@ -593,13 +593,12 @@ def test_a_disordered_site_body_restrains_nothing_to_its_other_orientation():
     the released arm restrains only the bonds among the stored atoms."""
     import tests.test_one_sided_restraints as tos
     from rietx.report.body_misfit import released_arm
-    from rietx.schemas.structure import Structure
+    from rietx.schemas.structure import Structure, restraint_images
 
     arm = released_arm(Structure(phases=[tos._disordered()]), "nco")
-    assert [(type(r).__name__, r.op_index if hasattr(r, "op_index") else r.op_index_k)
-            for r in arm.restraints] == [
-        ("BondRestraint", 0), ("BondRestraint", 0), ("AngleRestraint", 0)]
-    assert all(getattr(r, "translation", (0, 0, 0)) == (0, 0, 0) for r in arm.restraints)
+    assert [type(r).__name__ for r in arm.restraints] == [
+        "BondRestraint", "BondRestraint", "AngleRestraint"]
+    assert {code for r in arm.restraints for *_, code in restraint_images(r)} == {"."}
 
 
 def test_the_check_names_a_site_body_image_with_a_prime():

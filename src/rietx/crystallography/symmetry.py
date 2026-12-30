@@ -1159,6 +1159,8 @@ class SiteOrbit:
         the stabiliser, in gemmi's own order, so each generates a *distinct*
         orbit image.
     images : (m,3) float — those images of ``position``, wrapped into [0,1).
+    ops : (m,) int — the index of each of ``rot``, ``tran`` in the group's own
+        operation list, which a CIF symmetry code counts in (WP-2435).
     stabilizer_ops : (h,) int — the indices, in the group's own operation
         list, of the operations fixing the site (mod lattice), in the order of
         ``stabilizer``.  Two sites of one group compare their site symmetries
@@ -1175,6 +1177,7 @@ class SiteOrbit:
     tran: np.ndarray
     images: np.ndarray
     stabilizer_ops: np.ndarray
+    ops: np.ndarray
 
 
 def _refuse_no_position(x: np.ndarray, tol: float) -> None:
@@ -1348,6 +1351,7 @@ def site_orbit(sg: gemmi.SpaceGroup, xyz: np.ndarray, *,
         tran=np.array(all_tran[keep]),
         images=images,
         stabilizer_ops=np.asarray(stab_ops, dtype=np.intp),
+        ops=np.asarray(keep, dtype=np.intp),
     )
 
 

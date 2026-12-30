@@ -342,6 +342,7 @@ WALKED: dict[str, int] = {
     "io/projects/topas_tof.py": 2006,
     "gui/imports.py": 2006,
     "gui/symmetry.py": 2006,
+    "_symcode.py": 2002,
 }
 
 #: Every top-level entry of the package the walk leaves out, with the reason.
@@ -2887,12 +2888,13 @@ ROWS: tuple[Row, ...] = (
     Row("HISTORY_RESTRAINT_IMAGE_UNSTATED", "code", tier=1, ambiguity=3,
         response="warning",
         responds=("recheck the distances and angles of the named atoms before quoting them, since "
-                  "the saved fit restrained the nearest image; name the operation, or drop the "
-                  "translation, before a Rietveld fit or an edit, which refuse until then"),
+                  "the saved fit may have restrained another image; set the symmetry code "
+                  "before a Rietveld fit or an edit, which refuse until then"),
         scope=("all",),
         evidence=("a statement about the file: fires once per restraint that the head or "
-                  "the last fit above it holds with a translation and no operation "
-                  "(schemas.structure.unread_translations), which no compile ever read; a new "
+                  "the last fit above it holds with a stored image no single symmetry code states "
+                  "(rietx._symcode.fault): a number with two readings, a translation with no "
+                  "operation, or one too long for a code; a new "
                   "restraint refuses the input, and Yue's ruling of 2026-11-03, old files "
                   "must always open, keeps the document readable. No image is picked. An earlier step "
                   "is silent, or the note would stand at every opening after the restraint was "
@@ -11085,7 +11087,7 @@ ROWS: tuple[Row, ...] = (
                   "CIFs of tests/data, where no phase asks for over 462 angles or 6 453 chains. "
                   "SHELXL's CONN keeps the nearest 12 by default, and CrysFML sizes its lists "
                   "from the search radius and stops where one overflows (WP-2428)")),
-    Row("rietx.model.geometry.SYMMETRY_CODE_MAX_SHIFT", "constant", tier=1, value=4,
+    Row("rietx._symcode.SYMMETRY_CODE_MAX_SHIFT", "constant", tier=1, value=4,
         evidence="format: CIF symmetry code digit = shift + 5, so -4..+4 (docstring)"),
     Row("rietx.model.geometry.VARIANCE_CANCELLATION_FLOOR", "constant", tier=1, value=1e-12,
         evidence=("numerical floor: about 4.5e3 x fp64 eps, five orders below the smallest powder "
@@ -17511,8 +17513,8 @@ ROWS: tuple[Row, ...] = (
                   "placeholder; picks none")),
     Row("HISTORY_RESTRAINT_IMAGE_UNSTATED.suggestion", "suggestion", tier=1, ambiguity=1,
         value=1,
-        evidence=("arithmetic: names what the dropped translation may have moved, and the two "
-                  "edits that state an image; picks neither")),
+        evidence=("arithmetic: names what the wrong image may have moved, and the one edit "
+                  "that states an image; picks none")),
     Row("HISTORY_CLASHING_STEP_SKIPPED.suggestion", "suggestion", tier=1, ambiguity=1,
         value=1,
         evidence=("arithmetic: names the kept lines, and a copy of the file without them "

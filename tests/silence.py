@@ -1605,7 +1605,7 @@ def _fixed_body_silent() -> list:
         BondRestraint(atom_i="Li", atom_j="K0", target=3.0, sigma=0.1),
         BondRestraint(atom_i="K0", atom_j="T0", target=3.0, sigma=0.1),
         BondRestraint(atom_i="K0", atom_j="K1", target=8.0, sigma=0.1,
-                      op_index=0, translation=(1, 0, 0)))
+                      symmetry_j="1_655"))
 
 
 def _sigma_xye(sigma: list[float], **options) -> list:

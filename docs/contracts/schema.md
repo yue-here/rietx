@@ -1553,3 +1553,13 @@ Also in 0.64 (WP-2003): ``SeriesCodeCount.labels`` is new, the labels of the pat
 fired on, in series order.  It is ``None`` in a document stored before the field.
 ``SeriesResult.to_table`` has a ``carried`` column after ``gof``, and a printed series says
 ``carried=yes`` or ``carried=no`` on each pattern's line.  An older build refuses a series holding the key.
+
+0.64 → 0.65 (WP-2435, Yue's ruling on #2719): a restraint names a symmetry image by its CIF code,
+``"2_655"``, counted in the space group's own list of operations.  ``BondRestraint``,
+``TetherRestraint`` and ``AntiBumpRestraint`` take ``symmetry_j`` where they took ``op_index`` and
+``translation``, ``AngleRestraint`` takes ``symmetry_i`` and ``symmetry_k``, and
+``PlanarityRestraint`` and ``TorsionRestraint`` take ``symmetries``.  A restraint written with an
+old field is refused, and the message names the code.  A stored document is read onto codes, each
+number through the structure beside it.  A history keeps a number that fits two images as both
+codes joined by ``|``, and ``HISTORY_RESTRAINT_IMAGE_UNSTATED`` names it; a ``Structure`` dump
+alone is refused there.  An older build refuses a restraint holding the new fields.

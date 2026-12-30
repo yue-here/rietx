@@ -5419,10 +5419,11 @@ class Refinement:
         refuses the edit, since a list changed in place re-ran no check.  So
         does a tie on an atom the working list lost in place, which a fit
         refuses too.
-        A carried restraint whose ``op_index`` numbers an orbit the edit
-        changed, by moving its atom onto or off a special position, refuses
-        the edit too and names the restraint
-        (:func:`~.crystallography.twins.restraint_images_moved`, WP-2140).
+        A carried restraint keeps its symmetry image when its atom moves onto
+        or off a special position.  An edit that changes the space group's
+        operations, so that the restraint's code names another one, is refused
+        and names the restraint
+        (:func:`~.crystallography.twins.restraint_images_moved`, WP-2435).
 
         **A site keeps the count its fit used.**  A fit that carried an atom onto
         a special position goes on counting it by the orbit it started with
@@ -5499,9 +5500,8 @@ class Refinement:
                 raise ValueError(
                     f"this model names its atoms in a way a structure may not, "
                     f"so the edit is refused rather than recorded: {exc}") from None
-            # a restraint's op_index numbers its atom's orbit split, which an
-            # edit moving the atom onto or off a special position changes
-            # (WP-2140)
+            # a restraint's code counts the group's operations, which an edit
+            # of the group changes (WP-2140, WP-2435)
             moved = restraint_images_moved(self.structure, candidate)
             if moved:
                 raise ValueError(

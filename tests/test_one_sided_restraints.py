@@ -59,7 +59,7 @@ def _rows(s, table):
 @pytest.mark.parametrize("dx, expect", [(0.30, 0.0), (0.40, (2.4 - 2.0) / 0.05)])
 def test_tether_is_zero_inside_and_linear_outside(dx, expect):
     s, table = _pair(dx, TetherRestraint(atom_i="A", atom_j="B", max_distance=2.0,
-                                         sigma=0.05, op_index=0))
+                                         sigma=0.05, symmetry_j="1_555"))
     model = _rows(s, table)
     rep = summarise_restraints(model.restraints, table.decode(table.x0()))
     assert rep.rows[0].kind == "tether"
@@ -69,7 +69,7 @@ def test_tether_is_zero_inside_and_linear_outside(dx, expect):
 @pytest.mark.parametrize("dx, expect", [(0.40, 0.0), (0.30, (1.8 - 2.0) / 0.05)])
 def test_anti_bump_is_zero_outside_and_linear_inside(dx, expect):
     s, table = _pair(dx, AntiBumpRestraint(atom_i="A", atom_j="B", min_distance=2.0,
-                                           sigma=0.05, op_index=0))
+                                           sigma=0.05, symmetry_j="1_555"))
     model = _rows(s, table)
     rep = summarise_restraints(model.restraints, table.decode(table.x0()))
     assert rep.rows[0].kind == "anti_bump"
@@ -81,7 +81,7 @@ def test_anti_bump_is_zero_outside_and_linear_inside(dx, expect):
     (AntiBumpRestraint, 0.30), (AntiBumpRestraint, 0.40), (AntiBumpRestraint, 1/3 - 1e-4)])
 def test_analytic_row_matches_a_central_difference_either_side_of_the_kink(cls, dx):
     key = "max_distance" if cls is TetherRestraint else "min_distance"
-    s, table = _pair(dx, cls(atom_i="A", atom_j="B", sigma=0.05, op_index=0, **{key: 2.0}))
+    s, table = _pair(dx, cls(atom_i="A", atom_j="B", sigma=0.05, symmetry_j="1_555", **{key: 2.0}))
     model = _rows(s, table)
     n_data = len(model.tt)
     theta = table.x0()
@@ -98,7 +98,7 @@ def test_analytic_row_matches_a_central_difference_either_side_of_the_kink(cls, 
 
 def test_one_sided_rows_leave_the_data_statistics_alone():
     s, table = _pair(0.30, AntiBumpRestraint(atom_i="A", atom_j="B", min_distance=2.0,
-                                             sigma=0.05, op_index=0))
+                                             sigma=0.05, symmetry_j="1_555"))
     model = _rows(s, table)
     bare = s.model_copy(deep=True)
     bare.phases[0].restraints = []
@@ -127,8 +127,8 @@ def test_the_pair_list_is_complete_and_states_no_unasked_minimum():
     for r in rows:
         assert {of[r.atom_i], of[r.atom_j]} in ({"Li", "O"}, {"O"})
         # never the body's own copy of an intra-body pair
-        assert not ({r.atom_i, r.atom_j} <= {"C1", "O1", "O2"} and r.op_index == 0
-                    and r.translation == (0, 0, 0))
+        assert not ({r.atom_i, r.atom_j} <= {"C1", "O1", "O2"}
+                    and r.symmetry_j == ".")
     # completeness against a brute-force count of images under the cut
     from rietx.crystallography.structure_factor import compile_phase_sites
     from rietx.model.restraints import _metric_g
@@ -165,7 +165,7 @@ def test_the_pair_list_does_not_depend_on_the_stored_cell():
     cell = Cell(a=Parameter(value=5.0), b=Parameter(value=6.0), c=Parameter(value=7.0),
                 alpha=Parameter(value=90.0), beta=Parameter(value=90.0),
                 gamma=Parameter(value=90.0))
-    for shift in ([0, 0, 0], [1, 0, 0], [2, 0, 0], [-3, 2, 1], [0, 0, 5]):
+    for shift in ([0, 0, 0], [1, 0, 0], [2, 0, 0], [-3, 2, 1], [0, 0, 4]):
         li = np.array([0.10, 0.10, 0.10]) + shift
         o = np.array([-0.10, -0.40, -0.10 + 2.0 / 7.0])
         ph = Phase(name="t", space_group="P 1 21 1", cell=cell, atoms=[
@@ -176,9 +176,37 @@ def test_the_pair_list_does_not_depend_on_the_stored_cell():
         rows = anti_bump_restraints(ph, {("Li", "O"): 2.5}, margin=0.0)
         assert len(rows) == 1, shift
         r = rows[0]
-        img = np.array([[-1, 0, 0], [0, 1, 0], [0, 0, -1]]) @ o + [0, 0.5, 0] + r.translation
+        n, klm = r.symmetry_j.split("_")
+        assert n == "2"
+        img = (np.array([[-1, 0, 0], [0, 1, 0], [0, 0, -1]]) @ o + [0, 0.5, 0]
+               + [int(v) - 5 for v in klm])
         d = (img - li) * [5.0, 6.0, 7.0]
         assert float(np.linalg.norm(d)) == pytest.approx(2.0, abs=1e-9), shift
+
+
+def test_a_contact_too_far_for_a_code_is_refused_and_does_not_stop_the_stale_check():
+    """A code reaches four cells each way (WP-2435).  The builder says so; the
+    check at the end of a fit writes no code, so it names the contact."""
+    from rietx.model.restraints import anti_bump_contact_keys, stale_anti_bump_pairs
+
+    cell = Cell(a=Parameter(value=5.0), b=Parameter(value=6.0), c=Parameter(value=7.0),
+                alpha=Parameter(value=90.0), beta=Parameter(value=90.0),
+                gamma=Parameter(value=90.0))
+
+    def phase(z_li, rows=()):
+        return Phase(name="t", space_group="P 1", cell=cell, restraints=list(rows), atoms=[
+            Atom(label="Li1", species="Li", x=Parameter(value=0.1),
+                 y=Parameter(value=0.1), z=Parameter(value=z_li)),
+            Atom(label="O1", species="O", x=Parameter(value=0.1),
+                 y=Parameter(value=0.1), z=Parameter(value=0.1)),
+            Atom(label="O2", species="O", x=Parameter(value=0.6),
+                 y=Parameter(value=0.6), z=Parameter(value=0.6))])
+    with pytest.raises(ValueError, match=r"Li1-O1 is to an image \(0, 0, 5\) cells away"):
+        anti_bump_restraints(phase(5.3), {("Li", "O"): 2.5}, margin=0.0)
+    row = AntiBumpRestraint(atom_i="Li1", atom_j="O2", min_distance=2.5, sigma=0.05)
+    assert anti_bump_contact_keys(phase(5.3, [row])) == {("Li1", "O1", 0, (0, 0, 5))}
+    ((a, b, d, r0),) = stale_anti_bump_pairs(phase(5.3, [row]))
+    assert (a, b, r0) == ("Li1", "O1", 2.5) and d == pytest.approx(1.4)
 
 
 # ------------------------------------------------------------ inside a staged fit
@@ -196,9 +224,9 @@ def _three_atoms(d_lio: float) -> Structure:
                     z=P(value=0.85))],
         scale=P(value=1e-3, min=0.0, transform="softplus"),
         restraints=[AntiBumpRestraint(atom_i="Li1", atom_j="O1", min_distance=2.0,
-                                      sigma=0.05, op_index=0),
+                                      sigma=0.05, symmetry_j="1_555"),
                     TetherRestraint(atom_i="Li1", atom_j="O1", max_distance=3.0,
-                                    sigma=0.05, op_index=0)])])
+                                    sigma=0.05, symmetry_j="1_555")])])
 
 
 def test_the_rows_stay_in_a_staged_fit_whichever_side_they_end_on():
@@ -306,7 +334,7 @@ def test_a_torsion_that_folds_a_body_warns_that_its_contacts_are_unchecked():
     assert _n1_o6(since[0]) == pytest.approx(4.499, abs=1e-3)
     assert _n1_o6(phase) == pytest.approx(1.498, abs=1e-3)
     assert phase.restraints                         # neighbouring molecules are listed
-    assert all(r.translation != (0, 0, 0) for r in phase.restraints
+    assert all(r.symmetry_j != "." and not r.symmetry_j.endswith("_555") for r in phase.restraints
                if {r.atom_i, r.atom_j} == {"N1", "O6"})
     assert stale_anti_bump_pairs(phase) == []
     (d,) = _body_contacts_unchecked_diagnostics(structure, since)
@@ -396,10 +424,10 @@ def _half_chain(*, torsion: bool = False) -> Phase:
 
 def _distances(phase: Phase, rows) -> list[float]:
     """Each row's image distance (Å, to 1e-3), sorted."""
-    from rietx.crystallography.structure_factor import compile_phase_sites
+    from rietx.model.geometry import _symop_table, place_code
     from rietx.params.derived import cartesian_frame
 
-    sites = compile_phase_sites(phase)
+    symops = _symop_table(phase.space_group)
     m = np.asarray(cartesian_frame(phase.cell.lengths_angles()))
 
     place = {a.label: j for j, a in enumerate(phase.atoms)}
@@ -409,8 +437,8 @@ def _distances(phase: Phase, rows) -> list[float]:
         return np.array([a.x.value, a.y.value, a.z.value])
     out = []
     for r in rows:
-        rot, t = (part[r.op_index] for part in sites.ops[place[r.atom_j]][:2])
-        y = np.asarray(rot) @ xyz(r.atom_j) + np.asarray(t) + np.asarray(r.translation)
+        rot, t, n = place_code(r.symmetry_j, symops, r.atom_j)
+        y = rot @ xyz(r.atom_j) + t + n
         out.append(round(float(np.linalg.norm(m @ (y - xyz(r.atom_i)))), 3))
     return sorted(out)
 
@@ -521,7 +549,7 @@ def test_an_origin_off_its_element_within_the_site_tolerance_is_one_molecule():
     arm = released_arm(Structure(phases=[off]), "chain")
     assert [(r.atom_i, r.atom_j, round(r.target, 2))
             for r in arm.restraints if isinstance(r, BondRestraint)
-            and r.op_index != 0] == [("C1x", "C1x", 1.5)]
+            and r.symmetry_j != "."] == [("C1x", "C1x", 1.5)]
 
 
 def test_a_body_disordered_by_occupancy_alone_restrains_nothing_to_its_image():
@@ -530,6 +558,7 @@ def test_a_body_disordered_by_occupancy_alone_restrains_nothing_to_its_image():
     overlaps it (0.52-1.19 Å), so the released arm brings no image, as for a
     group with a minus prefix; its contacts skip the images either way."""
     from rietx.report.body_misfit import released_arm
+    from rietx.schemas.structure import restraint_images
 
     for group in ("-1", None):
         phase = _disordered(group)
@@ -537,5 +566,5 @@ def test_a_body_disordered_by_occupancy_alone_restrains_nothing_to_its_image():
         assert anti_bump_restraints(phase, SITE_RULE, margin=1.0) == []
         arm = released_arm(Structure(phases=[phase]), "nco")
         assert len(arm.restraints) == 3
-        assert all(getattr(r, "op_index", getattr(r, "op_index_k", 0)) == 0
-                   and getattr(r, "op_index_i", 0) in (0, None) for r in arm.restraints)
+        assert {code for r in arm.restraints
+                for *_, code in restraint_images(r)} == {"."}

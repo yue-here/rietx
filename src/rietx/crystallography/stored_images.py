@@ -1,0 +1,199 @@
+"""A stored restraint's image number, read as a CIF symmetry code (WP-2435).
+
+Until release 1.14 a restraint named the symmetry image of an atom by
+``op_index``, a place in the list of operations that give *that atom* its
+separate images (:func:`~.symmetry.site_orbit`): all of the group's on a
+general position, the first of each coset of the stabiliser on a special one.
+Today it is a code counted in the group's own list, so a stored number is
+translated through the list it counted.
+
+**Which list that was** is read from the document and never guessed.  A fit
+that carried an atom onto a special position went on counting the longer list
+(``SITE_MULTIPLICITY_KEPT``), so on a special position a number can have two
+readings:
+
+* **both give one operation**: that one.
+* **an earlier step of the history holds the same restraint**: it is the same
+  contact, so the earlier step's code (:func:`settle`).  On a general position
+  that code is exact.
+* **no step before has the atom on a longer list, and it sits exactly on the
+  position**: no fit put it there, since a fit stops beside a position and
+  stores where it stopped.  Its own list.
+* **otherwise** the file cannot say.  Both codes are kept, joined
+  (:func:`rietx._symcode.either`), the first from the longer list, and the
+  reader names the restraint.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from typing import Any
+
+import numpy as np
+
+from .. import _symcode
+from ..schemas.structure import Phase, Restraint, restraint_atoms, restraint_with_images
+from .symmetry import _group_arrays, group_key, resolve_group, site_orbit
+
+
+def _group_of(phase: Phase):
+    """The phase's group, or ``None`` where it resolves to none, which the
+    parameter table refuses and a stored document opens with."""
+    try:
+        return resolve_group(phase.space_group, phase.symmetry_operations)
+    except (ValueError, RuntimeError):
+        return None
+
+
+def _split(phase: Phase, group, label: str) -> tuple[tuple[int, ...], bool]:
+    """The operations giving atom ``label`` its separate images, by their place
+    in the group's list, and whether it sits exactly where it was read to sit."""
+    atom = next(a for a in phase.atoms if a.label == label)
+    orbit = site_orbit(group, np.array(
+        [atom.x.value, atom.y.value, atom.z.value], dtype=np.float64))
+    return tuple(int(m) for m in orbit.ops), orbit.shift == 0.0
+
+
+def _said(op: int, shift, lists: Sequence[tuple[int, ...]]) -> str:
+    """The code of number ``op``, or each it has where ``lists`` disagree.
+
+    A number past every list was compiled by no release; it is read in the
+    group's list, and past that one stays a code that names no operation.
+    """
+    ordered = sorted(set(lists), key=len, reverse=True)
+    ops = list(dict.fromkeys(ops[op] for ops in ordered if 0 <= op < len(ops)))
+    return _symcode.either([_symcode.write_held(m, shift) for m in ops or [op]])
+
+
+def on_codes(phase: Phase, k: int, images, *, stored: bool) -> Restraint:
+    """Restraint ``k`` of ``phase``, its stored image numbers written as codes.
+
+    ``images`` is what ``schemas.structure._old_images`` read.  In a
+    ``stored`` history every number with two readings keeps both, for
+    :func:`settle` to decide; a structure read alone is decided here.
+    """
+    r = phase.restraints[k]
+    group = _group_of(phase)
+    rot, tran = _group_arrays(group_key(group))[1:] if group is not None else ((), ())
+    every = tuple(range(len(rot)))
+    labels = [a.label for a in phase.atoms]
+    codes: dict[tuple[str, int | None], str] = {}
+    for field, entry, op, shift in images:
+        if op is None and entry == 0:      # the atom as stored, plus its shift
+            op = next((m for m in every if np.array_equal(rot[m], np.eye(3))
+                       and not tran[m].any()), None)
+            codes[field, entry] = _symcode.write_held(op, shift)
+            continue
+        if op is None:
+            codes[field, entry] = _symcode.write_held(None, shift)
+            continue
+        label = _imaged_atom(r, field, entry)
+        lists = [every]
+        if every and labels.count(label) == 1:   # otherwise the phase refuses the label
+            own, exact = _split(phase, group, label)
+            lists = [own] if exact and not stored else [own, every]
+        codes[field, entry] = _said(op, shift, lists)
+    return restraint_with_images(r, codes)
+
+
+def _imaged_atom(r: Restraint, field: str, entry: int | None) -> str:
+    return (r.atoms[entry] if entry is not None
+            else getattr(r, field.replace("symmetry_", "atom_")))
+
+
+def settle(steps: Sequence[Any]) -> None:
+    """Decide each number a history's ``steps`` hold with two readings, in place.
+
+    ``steps`` are ``HistoryNode`` objects, each after its parents.  See the
+    module docstring for the rule.
+    """
+    from .twins import _phase_pairs, coordinate_snapshot, matched_labels
+
+    if not any(ph._images_from_numbers for item in steps
+               for ph in item.state.structure.phases):
+        return
+    by_id = {item.id: item for item in steps}
+
+    def before(item, ip: int) -> list[tuple[Any, int, dict[str, str]]]:
+        """Each parent's (step, phase index, {its label: the label here}), the
+        same phase in the same group."""
+        out = []
+        new = item.state.structure
+        for parent in item.parents:
+            if parent not in by_id:
+                continue
+            old = by_id[parent].state.structure
+            for io, i in _phase_pairs(coordinate_snapshot(old), coordinate_snapshot(new)):
+                po, pn = old.phases[io], new.phases[i]
+                if i != ip or (po.space_group, po.symmetry_operations) != (
+                        pn.space_group, pn.symmetry_operations):
+                    continue
+                lo, ln = [a.label for a in po.atoms], [a.label for a in pn.atoms]
+                out.append((by_id[parent], io,
+                            {lo[a]: ln[b] for a, b in matched_labels(lo, ln)}))
+        return out
+
+    def held(phase: Phase, now: dict[str, str]) -> dict[tuple, str]:
+        """``{the image as its document numbered it: its code}``, atoms as ``now``."""
+        out = {}
+        for k, images in phase._images_from_numbers.items():
+            r = phase.restraints[k]
+            on = tuple(now.get(label) for _, label in restraint_atoms(r))
+            for field, entry, op, shift in images:
+                code = (r.symmetries[entry] if entry is not None else getattr(r, field))
+                out[type(r).__name__, on, field, entry, op, shift] = code
+        return out
+
+    def lists_before(item, ip: int, label: str) -> list[tuple[int, ...]]:
+        """The atom's list in every step this one came from."""
+        out, seen, ask = [], set(), [(item, ip, label)]
+        while ask:
+            at, i, name = ask.pop()
+            for step, io, now in before(at, i):
+                was = next((old for old, new in now.items() if new == name), None)
+                if was is None or (step.id, io, was) in seen:
+                    continue
+                seen.add((step.id, io, was))
+                old = step.state.structure.phases[io]
+                out.append(_split(old, _group_of(old), was)[0])
+                ask.append((step, io, was))
+        return out
+
+    for item in steps:
+        for ip, phase in enumerate(item.state.structure.phases):
+            if not phase._images_from_numbers:
+                continue
+            group = _group_of(phase)
+            if group is None:
+                continue
+            every = tuple(range(len(_group_arrays(group_key(group))[1])))
+            labels = [a.label for a in phase.atoms]
+            carried: dict[tuple, str] | None = None
+            for k, images in phase._images_from_numbers.items():
+                r = phase.restraints[k]
+                codes: dict[tuple[str, int | None], str] = {}
+                for field, entry, op, shift in images:
+                    label = _imaged_atom(r, field, entry)
+                    if op is None or labels.count(label) != 1:
+                        continue
+                    own, exact = _split(phase, group, label)
+                    if own == every:
+                        continue           # a general position counts the group's list
+                    if carried is None:
+                        carried = {}
+                        for step, io, now in before(item, ip):
+                            for key, code in held(step.state.structure.phases[io],
+                                                  now).items():
+                                carried.setdefault(key, code)
+                    on = tuple(name for _, name in restraint_atoms(r))
+                    code = carried.get((type(r).__name__, on, field, entry, op, shift))
+                    if code is None:
+                        code = _said(op, shift, [own, *lists_before(item, ip, label),
+                                                 *([] if exact else [every])])
+                    codes[field, entry] = code
+                if codes:
+                    phase.restraints[k] = restraint_with_images(r, codes)
+
+    for item in steps:                     # read once; the codes are the record
+        for phase in item.state.structure.phases:
+            phase._images_from_numbers = {}
