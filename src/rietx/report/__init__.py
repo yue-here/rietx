@@ -370,8 +370,7 @@ def build_report(result: RefinementResult, *, model=None, values=None,
                  min_peak_sigma: float = LAYER0_PEAK_SIGMA,
                  covariance: tuple | None = None,
                  instrument_y_refined: bool | None = None,
-                 position_nulls=None,
-                 moment_pairs: list | None = None) -> FitReport:
+                 position_nulls=None) -> FitReport:
     """Build the report as deep as the inputs allow.
 
     Parameters
@@ -439,15 +438,6 @@ def build_report(result: RefinementResult, *, model=None, values=None,
         (``report.magnetic.PositionNull``), which ``Refinement.report()``
         passes and nothing serializes.  A co-sited row's ``supported`` is read
         on it; without it the row says the position was not tested.
-    moment_pairs
-        The correlations (``CorrelationPair``) the moment arm looks for a
-        powder-degenerate pair in.  ``None`` reads the fit's worst pairs,
-        ``result.identifiability.top_correlations``.
-        ``JointRefinement.report()`` adds every pair of moment sizes of which
-        one has no esd, because the joint fit's list is one short list for all
-        its patterns.  Do not pass every pair: one whose moduli both have an
-        esd is folded on its ρ alone, with no test that the data determine the
-        sum.
 
     Notes
     -----
@@ -468,7 +458,7 @@ def build_report(result: RefinementResult, *, model=None, values=None,
                   instrument=instrument, held=held, top_n=top_n,
                   min_peak_sigma=min_peak_sigma, covariance=covariance,
                   instrument_y_refined=instrument_y_refined,
-                  position_nulls=position_nulls, moment_pairs=moment_pairs)
+                  position_nulls=position_nulls)
 
 
 def _built(result: RefinementResult, *, rung: bool, model=None, values=None,
@@ -477,7 +467,7 @@ def _built(result: RefinementResult, *, rung: bool, model=None, values=None,
            top_n: int = 15, min_peak_sigma: float = LAYER0_PEAK_SIGMA,
            covariance: tuple | None = None,
            instrument_y_refined: bool | None = None,
-           position_nulls=None, moment_pairs: list | None = None,
+           position_nulls=None,
            check: Callable[[], None] | None = None) -> FitReport:
     """:func:`build_report`'s own work.
 
@@ -560,11 +550,8 @@ def _built(result: RefinementResult, *, rung: bool, model=None, values=None,
         # Q5: the fit's own worst-|rho| list, the one place the covariance
         # survives past fit time — folds a powder-degenerate moment pair into
         # one quadrature number instead of two independently-quoted moduli.
-        # A joint fit's list is capped over every pattern, so the joint report
-        # adds the pattern's own pairs without an esd (#2710)
-        correlations=(moment_pairs if moment_pairs is not None
-                      else result.identifiability.top_correlations
-                      if result.identifiability is not None else None),
+        correlations=(result.identifiability.top_correlations
+                     if result.identifiability is not None else None),
         # #599: which sites the last stage held as a flat combination, and
         # turned, read off its own record — the note is a projection of
         # that, never a fresh probe (review of #624, item 2)

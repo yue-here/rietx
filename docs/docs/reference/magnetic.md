@@ -211,7 +211,7 @@ print(row.magnitude, row.magnitude_esd, row.supported, row.unmeasured_directions
 
 In a joint fit, `JointRefinement.report(h)` fills the same rows from pattern *h*'s columns of the joint covariance ([Report per pattern](joint.md#report-per-pattern)).
 A pair's sum and a shared position's moment keep their esds there, scaled as every parameter esd of the joint result is.
-Every pair of moments with an unmeasured size is tested for such a sum, not only those among the joint fit's worst correlations.
+The pairs looked at are chosen as in a single fit.
 `MomentEvidence.supported` is `None` for a shared position, because a joint fit runs no refit with that moment at zero.
 
 ### Directions a powder cannot see

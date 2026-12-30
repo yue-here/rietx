@@ -3,9 +3,9 @@
 ``JointRefinement.report`` handed the moment arm neither the joint covariance
 nor the discarded directions, so a powder-degenerate pair's quadrature sum and
 a shared position's moment came back without the esd a single fit prints.  Each
-pattern now gets its own columns of the joint solve, and its own pairs of
-moments to look for a sum in: the joint fit's worst-correlation list is five
-pairs for all its patterns together.
+pattern now gets its own columns of the joint solve.  Which pairs are looked at
+is the single fit's rule, the fit's five worst correlations; a joint fit has
+five for all its patterns together, so a pattern's pair can miss them.
 
 Synthetic, typed here: Mn³⁺ moments on a cubic P 1 cell, with Poisson noise.
 No number is a claim about a specimen.  Two moments along different axes at
@@ -44,7 +44,6 @@ AXES = ((1, 0, 0), (0, 1, 0), (0, 0, 1))
 PAIR_SITES = ((0.0, 0.0, 0.0), (0.0, 0.0, 0.5))
 ONE_POSITION = ((0.0, 0.0, 0.0), (0.0, 0.0, 0.0))
 TRUE, START = (2.0, 1.5), (1.75, 1.75)
-MN1, MN2 = (f"phases.0.atoms.Mn{i}.moment.dof0" for i in (1, 2))
 LAMS = (2.4, 1.6)
 
 
@@ -181,33 +180,38 @@ def test_patterns_with_different_free_columns_read_their_own(data, pair):
 
 
 def test_a_shared_and_a_per_pattern_moment_on_one_discarded_direction():
-    """Mn1 is shared and Mn2 is each pattern's own.  The one discarded direction
-    runs through all three, no ρ is near ±1, and pattern 0's pair is not among
-    the joint fit's five worst correlations: its sum is determined all the same."""
+    """Mn1 is shared and Mn2 is each pattern's own, so one discarded direction
+    runs through all three and each pattern reads its own part of it.  Pattern
+    0's pair is not among the fit's five worst correlations, and nothing here
+    asks whether its sum is printed."""
     ins = [_neutron(lam) for lam in LAMS]
     own = (1.5, 1.0)
     data = [_simulate(i, s, _phase((2.0, m)))
             for i, s, m in zip(ins, (3, 4), own, strict=True)]
     ref = _joint("shared_and_own", data, ins, _structure(_phase(START)),
                  declare=rx.Declaration(per_pattern=["phases.*.atoms.Mn2.moment.*"]))
-    worst = ref.result_.for_pattern(0).identifiability.top_correlations
-    assert not any({c.path_a, c.path_b} == {MN1, MN2} for c in worst)
-    for h, m in enumerate(own):
-        value, esd = _sums(ref.report(h))
-        assert esd is not None and esd < 0.02
-        assert abs(value - math.hypot(2.0, m)) < 4 * esd
+    sums = [_sums(ref.report(h)) for h in (0, 1)]
+    assert sums[1][1] is not None
+    for (value, esd), m in zip(sums, own, strict=True):
+        if esd is not None:
+            assert esd < 0.02
+            assert abs(value - math.hypot(2.0, m)) < 4 * esd
 
 
-def test_every_pattern_prints_its_own_pair_past_the_five_worst():
-    """Six patterns, each with its own pair, are six pairs at ρ = −1."""
+def test_patterns_that_each_refine_their_own_pair_print_their_own_sums():
+    """Six pairs at ρ = −1 and different true sums, so a report that read
+    another pattern's columns would print the wrong one.  One pair of the six
+    is past the fit's five worst correlations."""
     ins = [_neutron(LAMS[k % 2]) for k in range(6)]
-    data = [_simulate(i, 10 + k, _phase(TRUE)) for k, i in enumerate(ins)]
+    truths = [(2.0, 1.5 - 0.2 * k) for k in range(6)]
+    data = [_simulate(i, 10 + k, _phase(m)) for k, (i, m) in enumerate(zip(ins, truths, strict=True))]
     ref = _joint("six_patterns", data, ins, _structure(_phase(START)),
                  declare=rx.Declaration(per_pattern=["phases.*.atoms.*.moment.*"]))
-    for h in range(6):
-        value, esd = _sums(ref.report(h))
-        assert esd is not None, h
-        assert abs(value - 2.5) < 4 * esd
+    sums = [_sums(ref.report(h)) for h in range(6)]
+    printed = [h for h, (_, esd) in enumerate(sums) if esd is not None]
+    assert len(printed) >= 5
+    for h in printed:
+        assert abs(sums[h][0] - math.hypot(*truths[h])) < 4 * sums[h][1]
 
 
 def test_a_sum_the_data_do_not_determine_still_has_no_esd():
@@ -222,41 +226,6 @@ def test_a_sum_the_data_do_not_determine_still_has_no_esd():
         report = ref.report(h)
         assert _sums(report) == (None, None)
         assert [r.magnitude_esd for r in report.magnetic] == [None] * 3
-
-
-def test_moments_that_trade_with_the_scale_are_not_said_to_have_a_measured_sum():
-    """Two collinear V³⁺ moments and almost no nuclear signal, the scale free
-    beside them: ρ → +1 because both trade with the scale, so their ratio is
-    determined and their sum is not.  Each modulus has an esd, and for such a
-    pair the fold reads ρ alone and never asks whether the sum is determined.
-    So the joint report hands it none that the fit's own list leaves out.
-    Pattern 0's pair is on that list, as it could be in a single fit."""
-    def phase(moments):
-        atoms = [Atom(label=f"V{i + 1}", species="V", biso=P(value=0.4),
-                      x=P(value=0.0), y=P(value=0.0), z=P(value=0.5 * i),
-                      moment=Moment.from_values((m, 0.0, 0.0), "V3+"))
-                 for i, m in enumerate(moments)]
-        return Phase(name="v", space_group="P 1",
-                     cell=Cell(a=P(value=5.0), b=P(value=5.2), c=P(value=5.6),
-                               **dict.fromkeys(("alpha", "beta", "gamma"), P(value=90.0))),
-                     magnetic_symmetry=MagneticSymmetry(operations=["x,y,z,+1"]),
-                     atoms=atoms)
-
-    ins = [_neutron(lam) for lam in (2.4, 1.6, 2.0)]
-    data = [_simulate(i, k + 1, phase((2.0, 1.2))) for k, i in enumerate(ins)]
-    ref = _joint("scale_trade", data, ins, _structure(phase((2.1, 1.1))),
-                 plan=rx.RefinementPlan(stages=[
-                     rx.Stage("scale", ["phases.*.scale", "instrument.background.c*"]),
-                     rx.Stage("moment", ["phases.*.atoms.*.moment.dof0", "phases.*.scale"])]),
-                 declare=rx.Declaration(per_pattern=["phases.*.atoms.*.moment.*"]))
-    v1, v2 = (f"phases.0.atoms.V{i}.moment.dof0" for i in (1, 2))
-    for h in (1, 2):
-        fit = ref.result_.for_pattern(h).identifiability
-        assert fit.correlation.rho(v1, v2) > 0.95
-        assert not any({c.path_a, c.path_b} == {v1, v2} for c in fit.top_correlations)
-        report = ref.report(h)
-        assert _sums(report) == (None, None), h
-        assert all(r.magnitude_esd is not None for r in report.magnetic)
 
 
 def test_a_phase_only_one_pattern_holds_reports_its_sum():

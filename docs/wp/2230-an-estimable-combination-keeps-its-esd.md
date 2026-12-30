@@ -164,14 +164,11 @@ fit of measured patterns was run.
   `report(h)` reads pattern *h*'s columns of them. A cancelled second fit leaves the first report's
   esds as they were, an edit still makes `report()` ask for a fit, and a saved result still holds
   no covariance, joint or single.
-- **The slice alone was not enough.** The moment arm looks for a pair among the fit's five worst
-  correlations, and a joint fit has five for all its patterns. With six patterns that each refine
-  their own pair, the sixth printed no sum. With one moment shared and the other per pattern,
-  pattern 0 printed none. `build_report` takes `moment_pairs=`, and the joint report adds to the
-  fit's own list every pair of moment sizes of which one has no esd. For those the arm tests
-  whether the data determine the sum. A pair whose two sizes both have an esd is folded on ρ alone,
-  so it is not added: two moments that trade with the scale correlate at +0.99, and their sum is
-  not determined.
+- **Which pairs are looked at is unchanged, and PR #2732 widens it.** The moment arm looks for a
+  pair among the fit's five worst correlations, and a joint fit has five for all its patterns. With
+  six patterns that each refine their own pair, one of the six prints no sum. With one moment shared
+  and the other per pattern, pattern 0 prints none. #2732 finds a pair with no esd from the
+  covariance itself: merged with it, both cases print every sum, with no further change here.
 - The angles a shared position's esd leaves out are named as the pattern's own report names them.
 
 *Measured.* The issue's script, before and after:
@@ -182,21 +179,18 @@ fit of measured patterns was run.
 | the moment of a shared position | 2.5005 ± 0.0062 | 2.4989, no esd | 2.4989 ± 0.0035 |
 
 Over 200 noise seeds of each of three two-pattern models, the printed esd over the spread of the
-values is 1.14 and 1.29 for the two readings (single fit: 1.18 and 1.30), and 1.21 and 1.15 for
-the shared-and-own model's two patterns. The excess is the Bérar-Lelann inflation every esd
-carries: divided out, the ratios are 0.99 to 1.09, ± 0.05. Three mutually orthogonal moments,
+values is 1.14 and 1.29 for the two readings (single fit: 1.18 and 1.30), and 1.15 for pattern 1
+of the shared-and-own model. The excess is the Bérar-Lelann inflation every esd carries: divided
+out, the ratios are 0.99 to 1.09, ± 0.05. Three mutually orthogonal moments,
 whose pair sums the data do not determine, still print none.
 
-*Limits.* A degenerate pair can keep two large esds, where the solve discarded no direction. If it
-also misses the joint fit's five worst correlations, the joint report still leaves its sum out, as
-before: with six patterns, each with its own pair and free moment angles, one of the six. Finding it
-needs the arm to test every sum it prints, which #1059 records as its own change. A joint esd is
-scaled by the joint χ², so an X-ray pattern that fits badly raises the moment's esd as it raises
-every other. A time-of-flight bank refuses a moment, so there the check is that a non-magnetic joint
-report is unchanged, byte for byte. A single fit still looks among its five worst correlations only,
-which this leaves alone. A joint report now shares a single fit's known first-order limit
-(`_estimable_pair_esd`): two collinear moments started equal can print a sum the data do not single
-out.
+*Limits.* A joint esd is scaled by the joint χ², so an X-ray pattern that fits badly raises the
+moment's esd as it raises every other. A time-of-flight bank refuses a moment, so there the check is
+that a non-magnetic joint report is unchanged, byte for byte. A joint report now shares a single
+fit's known first-order limit (`_estimable_pair_esd`): two collinear moments started equal can print
+a sum the data do not single out. A degenerate pair can also keep two large esds, where the solve
+discarded no direction. Past the five worst correlations neither this nor #2732 finds its sum, and
+#1059 records the test that would.
 
 *Left.* #2715. The support verdict of a shared position in a joint fit stays `None`.
 
