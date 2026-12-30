@@ -307,6 +307,10 @@ does not.
   two figures in § Results that had been stated wrongly: the combined sizes run to 273 Å
   (Birmingham), and the largest arm A shift is 14.7 Å. The isotropy line is restated without
   `detected`, a field WP-2004 removed.
+  *Gates.* The fast selection on the merged tree: 28 896 passed, 658 skipped, 30 xfailed. The
+  acceptance file: 18 passed. Ruff, Vale and CI's delta checks are clean. `src/` still changes in
+  docstrings alone, so no slow suite was started. The code review was not repeated, since this
+  session changed prose only.
   *The wording was read against the evidence.* It rests on arithmetic: a convolution is broader
   than either part. It claims nothing about one term alone, and the size stays an order of
   magnitude with its K.
