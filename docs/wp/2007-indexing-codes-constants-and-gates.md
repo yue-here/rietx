@@ -370,6 +370,8 @@ groups of the 2026-12-26 list, the choices made while building, and the question
 - [ ] Two C lattices on the same axes stay two rows (§ Inherited, 2026-12-25). The call is Mike's.
 - [x] Mike's yes of 2026-12-27 in the audit table, with grounds. *2026-12-27:* 83 rows dated, 65 still open; `DEDUP_VOLUME_RTOL` and `BASE_POOL_MIN` went back to him.
 - [ ] Mike's rulings 3 to 7 and 10 of 2026-12-27, not built.
+- [ ] Partners of a centred cell (#2713, § Inherited), once Mike says what the matrix refers to.
+- [ ] Whether a search keeps time back for the partner test (#2714, point 2). Mike's.
 - [ ] A search whose *retry* the clock cut still reads as complete (`search_svd`'s trimmed second pass). Whether it should
       is Mike's, with #2465 and #2525.
 - [ ] `tests/test_acceptance_indexing.py` green and the benchmark run once alone on the

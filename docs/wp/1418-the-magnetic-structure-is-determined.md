@@ -1215,6 +1215,7 @@ MAGNDATA magCIF entries serve the round-trip and span tests with no pattern.
       (2026-12-24 entry).
 - [x] #2457, the words: both of the k step's reasons name an untested k = 0. Whether k = 0
       joins the tested k's stays open on the issue, on Mike's measurement.
+- [ ] What the verdict says when a better-ranked propagation vector was passed over (#2712, § Inherited). Mike's.
 - [ ] Manual Part 2: the projection operator, the return-vector phase, the
       powder-equivalence criterion, each with a *Source* line; Part 1 chapter
       under the magnetic one.

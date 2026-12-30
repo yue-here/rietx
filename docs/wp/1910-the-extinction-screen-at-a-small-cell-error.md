@@ -372,6 +372,8 @@ and is not proposed here. No code is ported.
       issue triage): a new caveat or screen diagnostic for a centring twin in
       the list (not a wider `bravais_ambiguous`), screening both, or refusing
       to name a centring. Then land it.
+- [ ] Mike's decision on the class with no absences, named where a halo or a foreign line refuted the true
+      one (#2717, § Inherited).
 - [x] Manual Part 1, § The extinction symbol: the contract, and the corundum
       numbers re-measured.
 - [x] Skill: `references/diagnostics-indexing.md`'s recipe screens the
