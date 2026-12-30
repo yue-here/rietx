@@ -67,7 +67,7 @@ export function featureRows(f: PhaseFeatures | undefined, wait: string): MenuIte
 }
 
 /** Dashes read as one, since a keyboard types a hyphen. */
-const plain = (text: string) => text.toLowerCase().replace(/[–—]/g, "-");
+export const plain = (text: string) => text.toLowerCase().replace(/[–—]/g, "-");
 
 export interface Hint {
   phase: number;

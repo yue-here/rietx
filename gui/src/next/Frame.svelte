@@ -239,6 +239,7 @@
    *  each is up (WP-2214 row 242) */
   let patternPanel: ReturnType<typeof Pattern> | undefined = $state();
   let structurePanel: ReturnType<typeof Structure> | undefined = $state();
+  let peaksGraph: ReturnType<typeof Peaks> | undefined = $state();
   let backgroundPanel: ReturnType<typeof Background> | undefined = $state();
   /** the workflow panel, whose verbs the plot's peak gestures call */
   let indexingPanel: ReturnType<typeof Indexing> | undefined = $state();
@@ -2203,12 +2204,18 @@
       .filter((c) => c.id !== "File:new"),
     ...(graphsUp && patternPanel ? menuCommands("Pattern graph", patternPanel.menuRows(),
                                     (id) => patternPanel?.runMenuRow(id)) : []),
+    ...(graphsUp && peaksGraph ? menuCommands("Peaks graph", peaksGraph.menuRows(),
+                                  (id) => peaksGraph?.runMenuRow(id)) : []),
     ...(graphsUp && structurePanel ? menuCommands("Structure graph", structurePanel.menuRows(),
                                       (id) => structurePanel?.runMenuRow(id)) : []),
     ...(paramsPanel ? menuCommands("Phase", paramsPanel.menuRows(), (id) => {
       showModelTab("params");
       paramsPanel?.runMenuRow(id);
     }, "ref.edit(structure=…)") : []),
+    ...(paramsPanel ? menuCommands("Instrument", paramsPanel.instrumentMenuRows(), (id) => {
+      showModelTab("params");
+      void paramsPanel?.runInstrumentRow(id);
+    }, "ref.edit(instrument=…)") : []),
     ...(historyPanel && !watching ? menuCommands("Agent", historyPanel.menuRows(), (id) => historyPanel?.runMenuRow(id)) : []),
   ]);
 
@@ -2638,7 +2645,7 @@
               focused={fitGroups.focused} total={fitGroups.total}
               onrefit={(g) => void indexingPanel?.refit(g)} />
           {:else if graphTab === "peaks"}
-            <Peaks {plotKey} {theme} {overlays} preview={previewAnswer} {previewError} named={drawnAs}
+            <Peaks bind:this={peaksGraph} {plotKey} {theme} {overlays} preview={previewAnswer} {previewError} named={drawnAs}
               rwp={result?.statistics?.rwp ?? null} oncurves={(c) => (baseCurves = c)} />
           {:else if graphTab === "background"}
             <Background bind:this={backgroundPanel} {head} {busy} {watching} step={olderStep} {theme} {say} protocol={protocolKey} holds={pendingHolds}

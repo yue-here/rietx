@@ -13,7 +13,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from pydantic import ValidationError
+from pydantic import ConfigDict, ValidationError, create_model
 
 import rietx as rx
 
@@ -411,7 +411,8 @@ def test_inheriting_does_not_touch_the_callers_parameter_on_any_class():
 
 
 def _inheriting_classes():
-    """Every class that inherits declared ranges, found by walking the family."""
+    """Every class that inherits declared ranges, found by walking the family,
+    apart from this file's own."""
     from rietx.schemas.common import _InheritsDeclaredDefaults
 
     seen, stack = [], list(_InheritsDeclaredDefaults.__subclasses__())
@@ -420,7 +421,7 @@ def _inheriting_classes():
         if cls not in seen:
             seen.append(cls)
             stack.extend(cls.__subclasses__())
-    return seen
+    return [cls for cls in seen if cls.__module__ != __name__]
 
 
 def _minimal_instance(cls):
@@ -503,6 +504,137 @@ def test_an_assigned_parameter_inherits_its_declared_range_on_every_class():
     # a guard against a walk that silently matched nothing, not a pin of the set
     assert {("Phase", "lor_size"), ("Atom", "occ"), ("Phase", "extinction"),
             ("ProfileTCHZ", "x"), ("PeakComponent", "center")} <= set(checked)
+
+
+def _sparse(cls):
+    """``(data, omitted)``: a valid dict for ``cls`` whose declared fields each
+    leave out what they declare, and ``{field: {attribute: declared value}}``."""
+    bare = Parameter(value=0.0)
+    obj = _minimal_instance(cls)
+    data, omitted = obj.model_dump(), {}
+    for name in cls.model_fields:
+        factory = cls._declared_default(name)
+        if factory is None:
+            continue
+        declared = factory()
+        left_out = {a: getattr(declared, a) for a in ("min", "max", "unit")
+                    if getattr(declared, a) != getattr(bare, a)}
+        if left_out:
+            stated = (getattr(obj, name) or declared).model_dump()
+            data[name] = {k: v for k, v in stated.items() if k not in left_out}
+            omitted[name] = left_out
+    return data, omitted
+
+
+def _assert_inherited(obj, omitted):
+    for name, declared in omitted.items():
+        got = getattr(obj, name)
+        assert {a: getattr(got, a) for a in declared} == declared, (
+            type(obj).__name__, name)
+
+
+@pytest.mark.parametrize("cls", _inheriting_classes(), ids=lambda c: c.__name__)
+def test_a_class_nested_as_a_dict_inherits_its_declared_ranges(cls):
+    """A dict inside a parent inherits as the same dict handed to the class.
+
+    The construction validator told an assignment by ``info.field_name``.
+    From pydantic 2.12 a nested model's validator is given the parent's field
+    name there, so ``Phase(atoms=[{...}])`` built atoms with ``occ.min`` at
+    ``-inf``.  Each class is nested alone and in a list, from Python and from
+    JSON, and by assigning the parent's field.  The parent is a throwaway
+    ``BaseModel``, so a class added later is covered with no edit here."""
+    data, omitted = _sparse(cls)
+    _assert_inherited(cls.model_validate(data), omitted)
+    parent = create_model("Parent", __config__=ConfigDict(validate_assignment=True),
+                          one=(cls, ...), many=(list[cls], ...))
+    built = parent(one=data, many=[data, data])
+    read = parent.model_validate_json(json.dumps(
+        {"one": data, "many": [data, data]}))
+    assigned = parent.model_construct(one=None, many=[])
+    assigned.one = data
+    assigned.many = [data, data]
+    for holder in (built, read, assigned):
+        for obj in (holder.one, *holder.many):
+            _assert_inherited(obj, omitted)
+
+
+def _sparse_atom(**kw):
+    return {"label": "A", "species": "Ni", "x": {"value": 0.0}, "y": {"value": 0.0},
+            "z": {"value": 0.0}, "occ": {"value": 1.0}, **kw}
+
+
+def test_dicts_nested_in_a_structure_and_an_instrument_inherit():
+    """The real parents: atoms in a phase in a structure, a profile and a
+    geometry in an instrument."""
+    phase = make_lab6().phases[0].model_dump(exclude={"atoms", "lor_size"})
+    s = Structure.model_validate({"phases": [
+        {**phase, "atoms": [_sparse_atom()], "lor_size": {"value": 0.01}}]})
+    assert s.phases[0].atoms[0].occ.min == 0.0
+    assert (s.phases[0].lor_size.min, s.phases[0].lor_size.unit) == (0.0, "deg")
+
+    ins = Instrument.debye_scherrer(wavelength=0.4139).model_dump()
+    ins["profile"]["x"] = {"value": 0.01}
+    ins["geometry"]["sample_displacement"] = {"value": 0.0}
+    got = Instrument.model_validate(ins)
+    assert (got.profile.x.min, got.profile.x.max, got.profile.x.unit) == (
+        0.0, 180.0, "deg")
+    assert got.geometry.sample_displacement.unit == "mm"
+
+
+def test_a_dict_assigned_inside_an_inheriting_class_inherits():
+    """``phase.atoms = [{...}]``: the phase's pass leaves its other fields'
+    objects alone, and the atoms it validates are built, so they inherit.  A
+    refused assignment leaves nothing behind for the next construction."""
+    phase = make_lab6().phases[0]
+    held = phase.gauss_size
+    phase.atoms = [_sparse_atom(), _sparse_atom(label="B")]
+    assert [a.occ.min for a in phase.atoms] == [0.0, 0.0]
+    assert phase.gauss_size is held
+
+    with pytest.raises(ValidationError, match=r"Atom\.occ: value -1\.0 lies outside"):
+        phase.atoms = [_sparse_atom(occ={"value": -1.0})]
+    with pytest.raises(ValidationError):
+        phase.no_such_field = 1
+    base = phase.model_dump(exclude={"lor_size"})
+    assert Phase(**base, lor_size={"value": 0.01}).lor_size.min == 0.0
+
+
+class _Nested(Atom):
+    """An atom holding one of its own kind, with a property that builds one."""
+    child: "_Nested | None" = None
+
+    @property
+    def twin(self):
+        return self.child
+
+    @twin.setter
+    def twin(self, data):
+        self.child = type(self)(**data)
+
+
+def test_only_the_assignments_own_pass_takes_the_mark():
+    """The mark is cleared as it is read, so a model of the assigned class
+    inside the value is built and inherits.  A property's setter runs no
+    validator, so it leaves no mark for the model it builds."""
+    outer = _Nested(**_sparse_atom())
+    outer.child = _sparse_atom(child=_sparse_atom())
+    assert (outer.child.occ.min, outer.child.child.occ.min) == (0.0, 0.0)
+    outer.twin = _sparse_atom()
+    assert outer.child.occ.min == 0.0
+
+
+def test_a_nested_dict_stating_an_infinite_bound_keeps_it():
+    """An explicit bare bound is a choice, nested as at the top, from Python
+    and as a stored document spells it.  So a document written with every
+    attribute reads back exactly as written."""
+    phase = make_lab6().phases[0].model_dump(exclude={"atoms"})
+    for low in (-math.inf, "-Infinity"):
+        got = Phase.model_validate(
+            {**phase, "atoms": [_sparse_atom(occ={"value": -1.0, "min": low})]})
+        assert got.atoms[0].occ.min == -math.inf
+    s = make_lab6()
+    s.phases[0].atoms[0].occ = Parameter(value=0.5, min=-math.inf)
+    assert Structure.model_validate_json(s.model_dump_json()) == s
 
 
 def test_an_assigned_parameter_keeps_the_bound_it_states():

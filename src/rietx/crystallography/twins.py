@@ -643,8 +643,12 @@ def renumber_path(path: str, atoms: dict[str, str | None]) -> str | None:
 
     ``atoms`` is what :func:`atom_moves` returns.  A path on an atom or phase
     it does not name, a glob, and a path on no phase pass unchanged; a path on
-    an atom or a phase the new structure no longer has is ``None``.
+    an atom or a phase the new structure no longer has is ``None``.  A
+    :class:`NumberingMoves` is refused, since it keys coordinate directions and
+    would pass every path unchanged (#2724).
     """
+    if isinstance(atoms, NumberingMoves):
+        raise TypeError("a NumberingMoves holds coordinate directions; use its renumber()")
     for pattern in (_ATOM_PATH, _PHASE_PATH):
         m = pattern.match(path)
         if m is not None and m.group(1) in atoms:

@@ -451,8 +451,9 @@ def test_the_schema_version_moved_with_the_field():
     and another for WP-2329's ``PawleyValidation.predicted_but_absent_hkl``.
     1.14.0 shipped 0.63, WP-2382's ``BackgroundManual`` is the 0.63 → 0.64
     bump after it, and ``RefinementResult.magnetic_width_rungs`` (#1075)
-    rides in the same 0.64.  1.15.0 shipped 0.64, and WP-2435's restraint
-    symmetry codes are the 0.64 → 0.65 bump after it.
+    rides in the same 0.64.  1.15.0 shipped 0.64, and WP-2420's
+    ``Phase.modulation`` is the 0.64 → 0.65 bump after it; WP-2435's
+    restraint symmetry codes ride in the same 0.65.
     The number is pinned rather than relaxed on purpose: what this asserts is
     that somebody *noticed*, and a test that accepted any version would assert
     nothing."""

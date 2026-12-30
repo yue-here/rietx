@@ -1402,9 +1402,11 @@ def anti_bump_restraints(phase, min_distance, *, sigma: float = 0.05,
 
 
 def _contacts(phase, min_distance, symops, *, margin: float, atoms=None,
-              exclude_same_body: bool = True):
+              exclude_same_body: bool = True, every_op: bool = False):
     """The search of :func:`anti_bump_restraints`: ``(i, j, op, shift, r0)`` for each
-    contact, ``op`` a place in ``symops``, the group's list."""
+    contact, ``op`` a place in ``symops``, the group's list.  Each separate image is
+    tried once; ``every_op`` tries every operation, so an image on a special position
+    comes once under each operation that gives it."""
     from ..crystallography.symmetry import resolve_group, site_orbit
 
     if callable(min_distance):
@@ -1418,7 +1420,7 @@ def _contacts(phase, min_distance, symops, *, margin: float, atoms=None,
         def rule(a, b):
             return table.get(tuple(sorted((a, b))))
     group = resolve_group(phase.space_group, phase.symmetry_operations)
-    images = [site_orbit(group, _atom_xyz(phase, j)).ops
+    images = [range(len(symops)) if every_op else site_orbit(group, _atom_xyz(phase, j)).ops
               for j in range(len(phase.atoms))]
     g = _metric_g(phase.cell.lengths_angles())
     body_of = {label: b.name for b in getattr(phase, "rigid_bodies", [])
@@ -1492,7 +1494,9 @@ def body_own_rows(phase) -> dict[str, int]:
     A row is inside the body's own molecule when both atoms are the body's and
     the image is the stored atom or one of its images under the origin's site
     group (:func:`body_molecules`, the builder's skip, #1987).  Under
-    ``exclude_same_body=True`` (the default) the count is 0.  Whatever the
+    ``exclude_same_body=True`` (the default) the count is 0, unless a member
+    came onto a special position after the rows were built: a row to its own
+    image then ends on the member itself.  Whatever the
     count, :func:`stale_anti_bump_pairs` skips the body's own pairs, so a pair
     a torsion folds and no row holds is never reported: that is why a body is
     listed with any count.  A body without torsions keeps its template
@@ -1538,7 +1542,9 @@ def _inside_contacts(phase, listed):
     ``(key, distance, r0)`` with ``key = (atom_i, atom_j, operation, shift)``
     naming the contact itself, its atoms by label and its operation by place in
     the group's list, in the builder's own order.  Not a symmetry code, which
-    an image over four cells away has none of.
+    an image over four cells away has none of.  Every operation is tried, so a
+    contact has the same keys before and after its atom comes onto a special
+    position.
     """
     sp = {a.label: a.species for a in phase.atoms}
     rule: dict[tuple[str, str], float] = {}
@@ -1548,13 +1554,29 @@ def _inside_contacts(phase, listed):
     g = _metric_g(phase.cell.lengths_angles())
     symops = _phase_symops(phase)
     out = []
-    for i, j, op, n, r0 in _contacts(phase, rule, symops, margin=0.0):
+    for i, j, op, n, r0 in _contacts(phase, rule, symops, margin=0.0, every_op=True):
         rot, tr = symops[op]
         dx = rot @ _atom_xyz(phase, j) + tr + n - _atom_xyz(phase, i)
         d = math.sqrt(float(dx @ (g @ dx)))
         out.append(((phase.atoms[i].label, phase.atoms[j].label, op,
                      tuple(int(v) for v in n)), d, r0))
     return out
+
+
+def _on_landed_positions(phase):
+    """``phase`` with each atom at a special position exactly on it."""
+    from ..crystallography.symmetry import resolve_group, site_orbit
+    sg = resolve_group(phase.space_group, phase.symmetry_operations)
+    atoms = []
+    for j, atom in enumerate(phase.atoms):
+        x = _atom_xyz(phase, j)
+        at = np.asarray(site_orbit(sg, x).position)
+        # ``model_copy`` checks no limit, and one can lie between the atom and
+        # the position
+        atoms.append(atom.model_copy(update={
+            name: getattr(atom, name).model_copy(update={"value": float(v)})
+            for name, v in zip(_XYZ, x + (at - x + 0.5) % 1.0 - 0.5, strict=True)}))
+    return phase.model_copy(update={"atoms": atoms})
 
 
 def anti_bump_contact_keys(phase) -> frozenset:
@@ -1599,12 +1621,16 @@ def stale_anti_bump_pairs(phase, *, since=None) -> list[tuple[str, str, float, f
     torsion has folded together
     (WP-2144): those are never named here.  Empty when the phase has no
     anti-bump row.
+
+    An atom on a special position is measured on the position itself, where the
+    images that met there are one contact: a solver stops a little off it.
     """
     from ..crystallography.structure_factor import compile_phase_sites
 
     listed = [r for r in phase.restraints if isinstance(r, AntiBumpRestraint)]
     if not listed:
         return []
+    phase = _on_landed_positions(phase)
     g = _metric_g(phase.cell.lengths_angles())
     place = _placer(phase, compile_phase_sites(phase), g)
     index = _atom_places(phase)

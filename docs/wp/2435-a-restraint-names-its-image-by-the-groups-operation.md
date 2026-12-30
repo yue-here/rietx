@@ -48,8 +48,9 @@ told is an open input. It is surfaced and named, and never guessed (Rule 1).
 
 ### Inherited
 
-- **2026-12-30, from the issue triage: #2720 comes from the same count** and another session of that day is fixing it. Read what
-  landed for it before starting.
+- **2026-12-30, from the issue triage: #2720 comes from the same count** and is fixed by Mike's PR #2734 (`0092e74b37`). The closing
+  search for close contacts gets the fit's own images through `sites=`. If `op_index` comes to count the group's operations,
+  those arguments and the advice to settle a landed site first can go (the PR's description).
 
 ## Ruling
 

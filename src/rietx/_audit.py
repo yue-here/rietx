@@ -1593,7 +1593,10 @@ ROWS: tuple[Row, ...] = (
         responds=("do not quote these values, whether a width, a cell or a scale: the data fix "
                   "only a combination of them; hold one known independently and refit"),
         evidence=("arithmetic: names the parameters sharing a direction the covariance build "
-                  "dropped under PINV_RCOND (tier 1), unless they are one pair a FLAT_DIRECTION already "
+                  "dropped under PINV_RCOND (tier 1), or one that changes no peak width by the "
+                  "formula Gamma_G^2 = U tan^2 + V tan + W + size/cos^2 + strain tan^2 "
+                  "(refine.width_flat_basis: the null space of the width totals, at the "
+                  "rounding of its own SVD, n*eps; #2715), unless they are one pair a FLAT_DIRECTION already "
                   "names, alone or within a group, whose esds the solve left absent (WP-2219; "
                   "least_squares._guarded_covariance, staged.outcome_discarded_directions); "
                   "a parameter that is not estimable has no standard error (Searle 1971 p. 169; "
@@ -3512,6 +3515,26 @@ ROWS: tuple[Row, ...] = (
                   "no composition and so no attenuation, a phase without a radius, no "
                   "wavelength, no table for the source, or a failed lookup; the "
                   "fractions are then the uncorrected ones; gates nothing")),
+    Row("MODULATION_MORE_THAN_ONE_VECTOR", "code", tier=1, ambiguity=1,
+        evidence=("not built: no code computes the mixed satellites q1 ± q2 of a "
+                  "second vector, so a (3+2)D phase would be drawn without them; fires "
+                  "on any second vector, in the list or by a two-bracket line "
+                  "(tests/test_modulation.py)"),
+        response="error",
+        responds=("declare one vector where a symmetry operation of the phase relates the "
+                  "two and the pattern shows no satellite at q1 ± q2 (domains that each "
+                  "carry one arm of a star); otherwise the phase cannot be fitted whole yet"),
+        scope=("all",)),
+    Row("MODULATION_WITH_PROPAGATION_VECTOR", "code", tier=1, ambiguity=1,
+        evidence=("arithmetic: one order label m serves both satellite sets, so the "
+                  "satellites of k would be placed at H + m·q; fires when a phase "
+                  "declares both "
+                  "(tests/test_modulation.py)"),
+        response="error",
+        responds=("keep propagation_vector for a commensurate k with no refinable part, "
+                  "or the modulation for a q that refines; a phase that really has both "
+                  "is declared in the supercell of k, with the modulation alone"),
+        scope=("all",)),
     Row("MOMENT_ANGLE_FLAT_ROTATION", "code", tier=1, ambiguity=1, response="warning",
         responds=("read the named moment angles as conditional on the rotation left free, "
                   "not as a symmetry direction; quote each by its profile interval as "
@@ -4275,8 +4298,8 @@ ROWS: tuple[Row, ...] = (
                   "column is compared with sqrt(y); if it holds esds, write 2theta, intensity "
                   "and sigma to a file and fit that")),
     Row("PATTERN_WEIGHT_UNUSABLE", "code", tier=1, ambiguity=1,
-        evidence=("info; a report that fires exactly when a present weight column was not "
-                  "read. Where no entry is positive the fallback is the file's own (no "
+        evidence=("info; a report that fires exactly when a present weight column gave "
+                  "no sigma. Where no entry is positive the fallback is the file's own (no "
                   "sigma = 1/sqrt(w) for any point; the dictionary defines _pd_proc_ls_weight "
                   "as the least-squares weight, w >= 0). Where only some entries are negative "
                   "or null (? or .), dropping the whole column is a choice the reader makes, "
@@ -4285,7 +4308,7 @@ ROWS: tuple[Row, ...] = (
                   "column fallback: no program surveyed uses a pdCIF weight column "
                   "(docs/practice.md, A pdCIF weight column with bad entries, #1181)"),
         response="info",
-        responds=("nothing: the weights are not used, sigma is the Poisson value, so quote "
+        responds=("nothing: no weight is used as 1/sigma^2, sigma is the Poisson value, so quote "
                   "chi2 and esds as for a pattern with no weights")),
     Row("PATTERN_X_AXIS_ASSUMED", "code", tier=2, ambiguity=3,
         evidence=('warning; fires when a format states an axis label that is absent or not one '
@@ -4334,8 +4357,11 @@ ROWS: tuple[Row, ...] = (
                   "point of weight 0 adds nothing to sum(w r^2). Two of its sites read the "
                   "file's own zero weight: the pdCIF dictionary defines _pd_proc_ls_weight = 0 "
                   "as 'a data point not used for refinement', and a GSAS-II .gpx histogram "
-                  "stores w = 0. The pdCIF site also takes a run of '.' weights at an end of the "
-                  "scan whose calculated intensity is '.' too: the dictionary gives an empty "
+                  "stores w = 0. The pdCIF zero counts whichever item gave sigma, unless the "
+                  "column holds a negative weight or no positive one. Of 404 COD deposits, 107 "
+                  "hold zeros beside empty weights and 2 beside an su alone, and no such zero "
+                  "has a calculated intensity (2026-12-30, WP-2006). The pdCIF site also takes "
+                  "a run of '.' weights at an end of the scan whose calculated intensity is '.' too: the dictionary gives an empty "
                   "weight no meaning, and the file says twice that its authors did not fit "
                   "the points. Counted on 404 COD deposits with the column: 97 leave out 20 "
                   "points or more so, none has an empty weight inside the scan, and in the two "
@@ -4345,12 +4371,17 @@ ROWS: tuple[Row, ...] = (
                   "('Intensity fixed to 1.0 and variance to 1E6', measured WP-2309) and "
                   "GSAS-II 5.8.4 sets w = 0 (imports/G2pwd_FP.py:117-123, checked 2026-12-09)"),
         grounds=("Tier 2 for the Ins = 0 site, established practice; the other two are the "
-                 "file's own word. Leaving zeros out biases a mean of a few counts up (a true "
+                 "file's own word. For those two, program practice runs the other way: GSAS-II "
+                 "and MAUD read no pdCIF weight and Fox fits the point at sqrt(y) "
+                 "(docs/practice.md). The dissenter is a refiner who models the can or impurity "
+                 "the authors cut out, and the message says how to put the points back. "
+                 "Leaving Ins = 0 zeros out biases a mean of a few counts up (a true "
                  "1.0 fits as 1.30) and keeping them at sigma = 1 biases it down (0.74), so "
                  "neither is right there and practice decides (WP-2337 § Rulings 2). "
                  "The date below approves the sites of that day. The pdCIF empty run came "
                  "after it, settled by Claude on 2026-12-27 when Yue left it to Claude "
-                 "(WP-2006 § Inherited)."),
+                 "(WP-2006 § Inherited), and so did the zeros of a pdCIF column that gives no "
+                 "sigma, settled by Claude on 2026-12-30 (WP-2006 § Handover log)."),
         approved="2026-12-22",
         response="info",
         responds=("nothing: the points of weight 0 are excluded, every other point keeps "
@@ -5259,7 +5290,8 @@ ROWS: tuple[Row, ...] = (
         response="warning",
         responds=("decide whether the site is one atom on the special position or a split "
                   "pair before quoting a weight fraction, a density or the site's occupancy "
-                  "or anisotropic displacement parameters from a new Refinement or a written CIF"),
+                  "or anisotropic displacement parameters from a new Refinement, and before "
+                  "writing the structure on its own"),
         evidence=("arithmetic: reports the freeze beside it, which keeps the orbit split a "
                   "call started with for every stage and its closing compile, and between "
                   "calls on one Refinement or JointRefinement, and to the next pattern of a "
@@ -5277,7 +5309,11 @@ ROWS: tuple[Row, ...] = (
                   "anisotropic tensor the position forbids to one atom. It is kept as fitted, "
                   "since the pair's two tensors are each other's images, and the one-atom group "
                   "average is given beside it (twins.landed_tensor_note). Restating the site "
-                  "applies that average, with a UserWarning. tests/test_site_multiplicity_kept.py::"
+                  "applies that average, with a UserWarning. A refinement CIF and the GUI's exports "
+                  "state one atom at occ x fitted / fresh multiplicity, above 1 included, which keeps "
+                  "the atoms per cell and chooses no reading: a note in the file or the export gives "
+                  "the refined numbers, and both tensors where the average is written "
+                  "(tests/test_one_atom_files.py, #2716). tests/test_site_multiplicity_kept.py::"
                   "test_an_edit_that_leaves_a_site_keeps_its_count, "
                   "::test_a_series_carries_a_collapsed_pair, ::test_a_joint_fit_keeps_the_split_too, "
                   "::test_a_tensor_the_position_forbids_is_kept_as_fitted, and for a rigid body's "
@@ -5364,7 +5400,8 @@ ROWS: tuple[Row, ...] = (
                   "(symmetry.setting_diagnostics, cif._origin_assumed). The first setting is "
                   "taken. For two origins the message quotes the cell contents each implies, or "
                   "the multiplicities where the contents are the same; for hexagonal against "
-                  "rhombohedral axes it names the two (tests/test_symmetry_orbits.py, "
+                  "rhombohedral axes it names the two. A site whose larger count the run kept "
+                  "is counted as one atom of that content (tests/test_symmetry_orbits.py, "
                   "tests/test_projects_gsas.py, tests/test_cif_bare_two_origin.py). Practice "
                   "differs: gemmi and TOPAS take origin choice 1, GSAS-II 5.8.4 "
                   "(GSASIIspc.py spg2origins, imports/G2phase_CIF.py:729-783) and FullProf 8.20's "
@@ -10944,6 +10981,15 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.model.forward._MEMO_DEPTH", "constant", tier="invariant", value=2,
         evidence=("answer-invariant: a hit needs bit-equal inputs; tests/test_scalar_memo.py::test_"
                   "a_whole_fit_is_bit_identical_with_the_memo_denied")),
+    Row("rietx.model.forward._PARTITION_BAND", "constant", tier="invariant", value=0.2,
+        evidence=("the share of its rows that a Le Bail partition's Hessian may reach from its "
+                  "diagonal for the Newton step to be solved in band storage; past it the full "
+                  "Cholesky factor is taken. Both solve one system to rounding, so it moves time "
+                  "and no answer beyond that: tests/test_lebail_cycles.py::"
+                  "test_a_banded_step_reaches_the_full_factors_answer gets the same intensities to "
+                  "1e-9 on one phase, two phases and a doublet, and checks that a pattern with no "
+                  "band takes the full factor. On eight patterns the banded partitions lie within "
+                  "3e-5 of an esd of the full ones (WP-1335, timed on made matrices of 60 to 3 000 rows, 2026-12-30)")),
     Row("rietx.model.forward._PARTITION_BLOCK", "constant", tier="invariant", value=512,
         evidence=("grid points at most summed at a time into the Hessian of a Le Bail partition; it "
                   "regroups one sum, so it moves memory and time and no answer beyond rounding. "
@@ -14841,6 +14887,40 @@ ROWS: tuple[Row, ...] = (
                   "1e-5 hold both rows of the LaB6 fixture inside 0.1 esd. WP-2017 group O: 1e-2 moved "
                   "no end of 14 rows on five fits more than 0.0052 plain esd (cpd-1a zincite's scale, "
                   "docs/wp/2017-batch/remeasured_20261223.md)")),
+    Row("rietx.schemas.modulation.LINE_COMPONENT_TOL", "constant", tier=3, value=2.001e-05,
+        evidence=("in reciprocal lattice units. A component of q that its line holds exactly or "
+                  "ties is built from the line, so the number decides only which stored values "
+                  "are read as the line's and which are refused, by a ValueError before any fit. "
+                  "Derivation: two numbers rounded "
+                  "to five decimals miss a tie of factor n (the sum of its |coefficients|) by at "
+                  "most (n + 1) x 0.5e-5, one half unit for the tied number and n for its "
+                  "sources: 1.5e-5 at a factor of 2 and 2e-5 at 3. The value is a hair above "
+                  "2e-5 because a miss can be 2e-5 itself, where floating point would decide. "
+                  "An exact fraction of denominator 2, 3, 4, 6, 8 or 12 misses by at most 3.3e-6 "
+                  "at five decimals; at four, a third, a sixth and a twelfth miss by 3.3e-5 and "
+                  "are refused. Checked with 20 000 random q a line, each free component between "
+                  "0.05 and 0.45 and all rounded to five decimals: none is refused on fifteen "
+                  "lines (twelve of factor 1 to 3, and (alpha,4alpha,0), (alpha,beta,2alpha+2beta) "
+                  "and (alpha,5alpha,0)), where 1e-5 refused 29 % on (alpha,2alpha,0) and 40 % on "
+                  "(alpha,3alpha,0), and exactly 2e-5 refused 15 % on (alpha,4alpha,0). Failing "
+                  "case: a factor of 4 or more beside a third. (alpha,1/3+4alpha,0) can miss by "
+                  "2.33e-5, and 4 % are refused; (alpha,1/3+5alpha,0) by 2.67e-5, and 20 %. "
+                  "One component that passes places a satellite at most lambda m 2e-5 "
+                  "a*/cos(theta) away in 2theta: 6.9e-4 deg at order 1 and 2.1e-3 deg at order 3 "
+                  "for a 4 A edge at 2.4067 A and low angle; two components off together give up "
+                  "to 1.4 times that on orthogonal axes and 1.7 on hexagonal ones "
+                  "(tests/test_modulation.py::test_five_typed_decimals_are_read_as_the_lines_fraction, "
+                  "::test_a_rounded_tied_component_is_read_or_refused_by_name)"),
+        grounds=("Five decimals, a factor of 3, and one number for every line are rietx's "
+                 "choices; the value follows from them. The dissenter types 0.3333 for 1/3 and is "
+                 "refused; or wants no typed decimal read as a fraction, as "
+                 "Phase.propagation_vector does (K_FLOAT_TOL, 1e-9). Kept because a refusal names "
+                 "both values and says to leave the component out, which always works. A value "
+                 "that passes is within 2.001e-5 of the line's, which is wider than five decimals "
+                 "need on an exact component or a tie of factor 1 or 2: 0.50002 is read as 1/2. "
+                 "Settled by Claude under generality.md § The rule: the generality judge's "
+                 "agreement approves a constant (PR #2528)."),
+        approved="2026-12-28", approved_by="checked"),
     Row("rietx.schemas.pattern.POISSON_FLOOR_COUNTS", "constant", tier=2, value=1.0,
         evidence=("TOPAS weights a file without esds by 1/Max(Yobs, 1) (Technical Reference "
                   "section 6.2, docs/wp/2002-batch/rulings.md B5); GSAS-II 5.8.4's xye reader "

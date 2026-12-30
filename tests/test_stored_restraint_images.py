@@ -21,9 +21,10 @@ import pytest
 import rietx as rx
 from rietx.history.tree import RefinementTree
 from rietx.model.restraints import anti_bump_restraints
-from rietx.schemas.common import STORED_DOCUMENT
+from rietx.schemas.common import SCHEMA_VERSION, STORED_DOCUMENT
 from rietx.schemas.structure import (
     AngleRestraint,
+    AntiBumpRestraint,
     BondRestraint,
     PlanarityRestraint,
     TorsionRestraint,
@@ -239,6 +240,30 @@ def _phase(dx, occ, restraints=(), o3=False):
 
 
 PLAN = rx.RefinementPlan(stages=[rx.Stage("all", ["phases.*.scale", "phases.*.atoms.O1.dof.*"])])
+
+
+def test_a_number_written_at_the_present_schema_is_read_too(tmp_path):
+    """0.65 held numbers in the builds between 1.15.0 and the codes, so the old fields say which it is, not the version."""
+    log = tmp_path / "history.jsonl"
+    rows = [BondRestraint(atom_i="Mn", atom_j="O1", target=2.1, sigma=0.1, symmetry_j="2_555"),
+            AntiBumpRestraint(atom_i="O2", atom_j="O1", min_distance=1.0, sigma=0.1, symmetry_j="7_566")]
+    ref = rx.Refinement(rx.Structure(phases=[_phase(0.012, 0.5, rows)]), _pattern()[0], history=log)
+    ref._ensure_history(_pattern()[1])
+    landed = ref.structure.model_copy(deep=True)
+    landed.phases[0].atoms[2].x.value, landed.phases[0].atoms[2].z.value = 3.7e-5, 0.25 + 3.7e-5
+    ref.edit(structure=landed)
+    lines = [json.loads(x) for x in log.read_text(encoding="utf-8").splitlines()]
+    nodes = [x["node"] for x in lines if x["record"] == "node"]
+    for node in nodes:
+        assert node["schema_version"] == SCHEMA_VERSION
+        for r, (op, shift) in zip(node["state"]["structure"]["phases"][0]["restraints"],
+                                  [(1, [0, 0, 0]), (6, [0, 1, 1])], strict=True):
+            del r["symmetry_j"]
+            r.update(op_index=op, translation=shift)
+    log.write_text("".join(json.dumps(x) + "\n" for x in lines), encoding="utf-8")
+    tree, notes = _load(log)
+    assert len(tree.nodes) == len(nodes) == 2 and not notes
+    assert all(_codes(node.state.structure) == [["2_555"], ["7_566"]] for node in tree.nodes.values())
 
 
 def test_a_history_with_a_held_number_saves_refuses_and_takes_the_code(tmp_path):

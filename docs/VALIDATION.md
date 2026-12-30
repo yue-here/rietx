@@ -101,6 +101,7 @@ either fine or broken depending on which seed the suite happened to pin.
 | `srm1976a_plate` | `tests/data/srm1976a_corundum_xpert.xy` | cross-code | NIST SRM 1976a sintered corundum plate, lab Cu Ka on a Philips/PANalytical X'Pert with X'Celerator, 2013; a genuinely textured flat specimen, committed with its solved TOPAS refinement (PO_Spherical_Harmonics at order 4).  The certificate certifies relative intensities on another instrument, not this texture, so every row referenced to it is cross-code |
 | `pbso4_rr` | `tests/data/gsas2_pbso4.gpx` | cross-code | The IUCr CPD Rietveld round robin on PbSO4, Hill (1992) J. Appl. Cryst. 25, 589-610 (doi:10.1107/S0021889892003649): one ILL D1A neutron pattern (lambda 1.909 A as given to the participants) and one Cu Ka Bragg-Brentano pattern of one specimen, the two histograms of the vendored GSAS-II tutorial project, read through the gsas2_gpx pattern reader.  The only published inter-laboratory spread of Rietveld parameters: 23 participants' 18 X-ray and 20 neutron refinements with 11 programs, each parameter's range, weighted mean (over 16 and 17 of them) and sigma_ext (Tables 7-9, hill1992_pbso4_round_robin.json).  Every reference is other programs' answers to the same data, so it is cross-code |
 | `acridine_ix` | `tests/data/cod_2242872.cif` | characterisation | Acridine form IX, C13H9N, P2_1/n, Stephens, Schur, Lapidus & Bernstein (2019) Acta Cryst. E75, 489: synchrotron capillary data at lambda 0.699789 A deposited with the structure in one CC0 COD file.  A molecular crystal refined as one rigid body and as free atoms; no row asserts against the deposited coordinates, cell or esds, which are another model's answer under another protocol (docs/DESIGN.md Rule 2), so every row referenced to it is about the body machinery, not the structure's accuracy |
+| `ceria_rr` | `balzar/ceria-round-robin` (fetched by `tests/local_data.py`, not committed) | characterisation | The IUCr CPD size-strain round robin on ceria, Balzar et al. (2004) J. Appl. Cryst. 37, 911-924 (doi:10.1107/S0021889804022551): one nanocrystalline specimen and one sharp standard, measured at Le Mans and Birmingham (Cu Ka), the ESRF and the NSLS (synchrotron), the ILL and NIST (constant-wavelength neutrons).  The paper certifies nothing: every size in it is an analysis of these same patterns, so no row validates.  Unused before WP-2306's first fits, which ran on an unmodified package and are the numbers recorded |
 
 `consistency` is a fence, not a label: 11-BM calibrated its wavelength against
 SRM 660a LaB6 itself, so a refined LaB6 cell from that file reproduces the
@@ -590,7 +591,7 @@ Bond lengths and angles with esds.
 
 Esds: Berar-Lelann inflation, intervals at a bound, scale-B separation.
 
-**Verified by:** `test_the_neutron_widths_leave_one_esd_at_every_start`
+**Verified by:** `test_the_gaussian_widths_that_trade_with_w_have_no_esd`, `test_the_neutron_widths_leave_one_esd_at_every_start`
 
 **State:** not yet validated.
 
@@ -1125,6 +1126,18 @@ Quantitative phase analysis against weighed truth, at tolerances referenced to w
 **Referenced to:** the weighed composition is truth; the tolerance is the published participant spread (Madsen 2001 Fig. 2), 6.0 wt % for majors and 2.0 for traces below 5 wt %.  Never sigma(W): those esds are 0.1-0.7 wt %, several times below the measured errors
 
 **Measured:** worst 5.10 wt % (1f zincite), traces <= 1.3, RMS 2.30; closure exact to 1e-6.  1.9.0 read 4.92, 1.1 and 2.19; WP-2002's closing stage (#1085) took them to 5.08 and 2.26 and its width twin hold (#1113) to 5.10 and 2.30
+
+#### `test_the_gaussian_widths_that_trade_with_w_have_no_esd`
+
+`identity` · dataset `qarr`
+
+**Claims:** W and the six Gaussian specimen widths print no esd where all seven are refined, and the Lorentzian sizes beside them keep theirs (#2715)
+
+**Referenced to:** 1/cos^2 = 1 + tan^2, so W - d, every gauss_size + d and every gauss_strain - d leave Gamma_G^2 the same at every angle, and a parameter that is not estimable has no standard error (Searle 1971, p. 169).  Arithmetic of the width formula: no width is compared with a measurement
+
+**Measured:** exact, all seven absent on all eight mixtures; before, one shared esd of 634 (1a), 106, 77, 0.034, 0.052, 0.034, 0.073 and 1360 deg^2 (1h), Windows x64
+
+**Diagnostics:** `COVARIANCE_DIRECTION_DISCARDED`
 
 #### `test_sample1_ponkcs_calibrated_on_1e_measures_every_mixture`
 
@@ -2550,6 +2563,40 @@ WP-1943: the IUCr CPD Rietveld round robin on PbSO4 (Hill 1992), the **inter-lab
 
 **Measured:** worst 5.0e-8 esd (neutron zero), esds 7e-9 relative, Rwp 2.4e-13 relative, 97 evaluations each; eigenvalue margin 5.0e11
 
+### `tests/test_acceptance_ceria_round_robin.py`
+
+WP-2306: the IUCr CPD size-strain round robin on ceria (Balzar et al. 2004).  Six instruments measured one nanocrystalline specimen and one sharp standard; the standard gives each instrument's profile, and the specimen's size is refined with that profile held.  The size compared is the paper's: volume-weighted, from the integral breadth of the Voigt that both size terms make, with K = 1.  rietx prints each term alone and not this number.  The comparison and its bar were written down before the first fit.  Every reference is an analysis of the same patterns, so nothing here validates; the electron-microscopy size distribution the paper cites for the specimen (Armstrong et al. 2004) is the independent measurement that could.  Strain is not assessed.  The data states no licence, so it is fetched and never committed, and the suite skips without it.
+
+#### `test_the_ceria_size_lies_in_the_participants_spread`
+
+`characterisation` · dataset `ceria_rr`
+
+**Claims:** the volume-weighted size of the ceria specimen, from both size terms with the strain at zero and the instrument profile held from the sharp standard, lies inside the round robin's spread on each of six instruments; strain is not assessed
+
+**Referenced to:** Balzar et al. (2004) eq. 20 p. 923: 226(9) A over the participants' results without significant strain, by every method.  The bar was written down before the first fit.  They are answers to the same patterns, so the comparison is a characterisation, not a validation
+
+**Measured:** A, with esd: Birmingham 228.1(12), Le Mans 225.8(8), ESRF 220.5(8), NSLS 224.7(14), ILL 222.0(10), NIST 223.7(97); worst 5.5 from the mean, bar 9
+
+#### `test_the_ceria_size_against_the_papers_own_refinement`
+
+`characterisation` · dataset `ceria_rr`
+
+**Claims:** the same size against the paper's own GSAS refinement of the same pattern, instrument by instrument, with the strain at zero and refined
+
+**Referenced to:** Balzar et al. (2004) Table 4; each bar is the column's own span over the instruments, 11 and 15 A.  The paper's protocol is followed where it states one, and it states no channel counts, so the row is a characterisation and not cross-code
+
+**Measured:** A, rietx less GSAS: strain at zero +1.1, +1.8, +1.5, +0.7, +2.0, +7.7; strain refined +1.1, +1.7, +2.0, +3.2, +5.6, -0.5 (Birmingham, Le Mans, ESRF, NSLS, ILL, NIST)
+
+#### `test_a_lorentzian_only_size_reads_the_ceria_too_large`
+
+`characterisation` · dataset `ceria_rr`
+
+**Claims:** with the Gaussian size term left out the size comes out above the spread on every instrument and the Gaussian strain takes up the width: the negative control of the row above it
+
+**Referenced to:** Balzar et al. (2004): a Lorentzian-only size reads 390 A for 226 A.  Only the direction is asserted
+
+**Measured:** 256 to 299 A against 225 to 239 A with both size terms
+
 ## The one default this matrix decided
 
 `Source.dispersion` shipped opt-in through v0.6 so that landing it did not
@@ -2623,3 +2670,5 @@ should know about before trusting a number, each with what would close it.
 - **Anomalous scattering above 70 keV is not yet validated.** f' and f'' from 70 to 200 keV are computed from EPDL2025 cross sections (WP-1925).  They are verified against Kissel's S-matrix factors, GSAS-II's printed values at 74.5 keV and McMaster's cross sections (tests/test_dispersion_high_energy.py): each is a calculation or a compilation, and no measured f' or f'' is compared.  What would close it: a pattern of a weighed mixture holding a Z > 56 phase, taken above 80 keV, whose fractions the composition checks.
 
 - **The manual background is not yet validated.** Its real-data rows compare it with the measured-blank arm on SRM 640c (WP-2382), and that arm's level is fitted: the blank's scale (0.84) and three Chebyshev terms.  So they verify the curve against another of this package's backgrounds.  What would close it: a background known without a refinement, such as an empty-container scan at the specimen scan's own monitor count with the specimen's transmission measured, so that its scale is computed rather than fitted.
+
+- **The refined modulation vector is not yet validated.** A Pawley fit refines the components of an incommensurate q with the cell (WP-2420).  It is verified on synthetic patterns, where a planted q comes back from starts either side, and against central differences and the positions of a rational k (tests/test_modulation.py, tests/test_cross_backend.py).  A published q is another program's fit under another protocol, so it validates nothing.  What would close it: a pattern whose own specimen's q was measured by another probe, such as single-crystal or electron diffraction from the same batch at the same temperature.

@@ -78,7 +78,11 @@ from .model.forward import (
     share_windows,
     window_loss,
 )
-from .model.microstructure import floored_paths, microstructure_table
+from .model.microstructure import (
+    floored_paths,
+    microstructure_table,
+    undetermined_paths,
+)
 from .model.origin import check_joint_origin_sharing, check_origin_ties
 from .model.restraints import summarise_restraints
 from .optimize.blocked import BlockJacobian
@@ -222,6 +226,7 @@ from .refine import (
     _refined_state,
     _refined_y,
     _refuse_flags,
+    _refuse_modulation_outside_pawley,
     _refuse_part_of_a_rotation,
     _refuse_unreadable_rows,
     _refuse_unstated_texture,
@@ -3112,6 +3117,7 @@ class JointRefinement:
                 "fit does not honour yet. Fit each pattern with Refinement.fit.")
         for s, ins in zip(self.mtable.structures, self.mtable.instruments, strict=True):
             phase_modes(s, mode)          # a Pawley phase in a Le Bail fit raises
+            _refuse_modulation_outside_pawley(s, mode, "refine_joint")
             _refuse_without_atoms(s, mode, "refine_joint()", beside=False)
             _refuse_unstated_texture(s, ins, mode, "refine_joint()")
         data = list(data)
@@ -3569,19 +3575,6 @@ class JointRefinement:
         # staged plan, cumulative like the single-pattern runner: start all
         # fixed, free each stage's globs across every pattern, recompile each
         # pattern (⇒ per-pattern frozen discreteness) and joint-solve.
-        # the shared structure's own findings, asked of it as declared — the
-        # single-pattern path asks them before any stage for that reason
-        # (DIAGNOSTIC_SCOPES: SPECIMEN) — and the plan's literal paths the
-        # model will not free, a plan read decided before any stage too (FIT)
-        opening_diags = (
-            self._drain_twin_findings()
-            + _symmetry_silence_diagnostics(self.mtable.structures[0], mode)
-            + _joint_fixed_literals(plan.stages, self.mtable)
-            + _joint_site_globs(plan.stages, self.mtable))
-        # the anti-bump phases as the run starts, which the stale-pair search
-        # at the answer reads against (the single runner's ``stale_since``)
-        stale_since = _anti_bump_start_phases(self.mtable.structures[0], mode)
-        self.mtable.set_vary(["*"], False)
         # each pattern's orbit split, decided once at the start of the
         # fit and handed to every compile below, the single runner's
         # rule (``Refinement._decide_orbit_split``, WP-2052)
@@ -3590,6 +3583,20 @@ class JointRefinement:
                 self.mtable.structures,
                 self._answer_splits or [{}] * len(self.mtable.structures),
                 strict=True)]
+        # the shared structure's own findings, asked of it as declared — the
+        # single-pattern path asks them before any stage for that reason
+        # (DIAGNOSTIC_SCOPES: SPECIMEN) — and the plan's literal paths the
+        # model will not free, a plan read decided before any stage too (FIT)
+        opening_diags = (
+            self._drain_twin_findings()
+            + _symmetry_silence_diagnostics(self.mtable.structures[0], mode,
+                                            orbit_splits[0])
+            + _joint_fixed_literals(plan.stages, self.mtable)
+            + _joint_site_globs(plan.stages, self.mtable))
+        # the anti-bump phases as the run starts, which the stale-pair search
+        # at the answer reads against (the single runner's ``stale_since``)
+        stale_since = _anti_bump_start_phases(self.mtable.structures[0], mode)
+        self.mtable.set_vary(["*"], False)
         stage_results: list[StageResult] = []
         # (stage name, each pattern's origin rows) per stage, for
         # ORIGIN_FIXED_ON_POLAR_AXIS (``_joint_origin_findings``)
@@ -4814,7 +4821,9 @@ class JointRefinement:
                 mt.structures[0], per_values[0],
                 wavelength=_main_line_wavelength(models[0], per_values[0]),
                 esds=esd_hist0,
-                floors=per_floors[0], tof=_is_tof(models[0])),
+                floors=per_floors[0], tof=_is_tof(models[0]),
+                undetermined=undetermined_paths(
+                    mt.tables[0], esd_hist0 if stderr is not None else None)),
             # each pattern's background screen, ``pattern.<h>.``-scoped, so
             # ``for_pattern`` hands a report its own (WP-1341); ``None``
             # where nothing was screened, the single fit's empty state

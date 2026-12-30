@@ -18,10 +18,12 @@ import pytest
 
 from rietx import Instrument, Refinement
 from rietx.joint import _hold_width_twins_multi
+from rietx.model.forward import compile_model
 from rietx.params.multi import MultiParameterTable
 from rietx.params.vector import AffineTie, ParameterTable
-from rietx.refine import _hold_width_twins
-from rietx.schemas.structure import StephensStrain, Structure
+from rietx.refine import _hold_width_twins, width_flat_basis
+from rietx.schemas.pattern import PatternData
+from rietx.schemas.structure import LinearRestraint, StephensStrain, Structure
 from rietx.strategy.staged import RefinementPlan, Stage
 from tests.test_refine_synthetic import WAVELENGTH, perturbed_models, synthesize
 from tests.test_schemas import make_lab6
@@ -285,3 +287,103 @@ def test_a_fit_whose_last_stage_held_no_instrument_width_says_nothing():
     assert all(not s.width_twins_held for s in result.stages)
     assert result.statistics.rwp < 0.2
     assert "INSTRUMENT_WIDTH_HELD" not in {d.code for d in result.diagnostics}
+
+
+# ---- what the hold leaves for the covariance (#2715) ----------------------
+
+_TRIPLE = ["instrument.profile.w", "phases.*.gauss_size", "phases.*.gauss_strain"]
+
+
+def _basis(structure, free, *, prepare=None, limits=(3.0, 24.0), **compile_kw):
+    """``width_flat_basis`` of a compiled model, with its paths, as a dict per
+    direction."""
+    ins = Instrument.debye_scherrer(wavelength=WAVELENGTH)
+    ins.profile.w.value = 2e-3
+    tt = np.arange(*limits, 0.01)
+    model = compile_model(structure, ins, PatternData(
+        two_theta=tt.tolist(), intensity=np.ones_like(tt).tolist()), **compile_kw)
+    table = ParameterTable(structure, ins)
+    table.set_vary(free, True)
+    if prepare is not None:
+        prepare(table)
+    x = table.x0()
+    got = width_flat_basis([model], [table], [np.arange(len(x))], x)
+    if got is None:
+        return None, model, table
+    return [dict(zip(table.free_paths, col, strict=True)) for col in got.T], model, table
+
+
+def test_the_flat_direction_is_w_with_every_gaussian_width_and_moves_nothing():
+    """A finite step along it leaves the pattern, and one in W alone does not."""
+    structure = _two_phases()
+    for ph in structure.phases:
+        ph.gauss_size.value = ph.gauss_strain.value = 1e-3
+    (d,), model, table = _basis(structure, [*_TRIPLE, "phases.*.scale"])
+    scale = -d["instrument.profile.w"]
+    want = {p: (0.0 if p.endswith("scale") else 1.0 if p.endswith("gauss_size") else -1.0)
+            for p in d}
+    assert {p: pytest.approx(v / scale, abs=1e-12) for p, v in d.items()} == want
+    assert d["phases.0.scale"] == 0.0
+
+    def y(step):
+        x = table.x0() + 5e-4 * step
+        return np.asarray(model.evaluate(table.decode(x)))
+
+    base = y(np.zeros(len(d)))
+    along = y(np.array([v / scale for v in d.values()]))
+    alone = y(np.array([float(p == "instrument.profile.w") for p in d]))
+    assert np.abs(along - base).max() < 1e-12 * base.max()
+    assert np.abs(alone - base).max() > 1e-3 * base.max()
+
+
+@pytest.mark.parametrize("free", [
+    ["instrument.profile.w", "phases.*.gauss_size"],       # no strain to trade with
+    ["instrument.profile.w", "phases.0.gauss_*"],          # phase 1 sees W alone
+    ["phases.*.gauss_size", "phases.*.gauss_strain"],      # W held
+])
+def test_a_width_that_is_pinned_leaves_no_direction(free):
+    assert _basis(_two_phases(), free)[0] is None
+
+
+def test_a_phase_that_draws_nothing_pins_nothing():
+    """A scale of exactly 0 empties phase 1's columns, so its fixed widths are
+    no evidence about W."""
+    structure = _two_phases()
+    structure.phases[1].scale.value = 0.0
+    (d,), _, _ = _basis(structure, ["instrument.profile.w", "phases.0.gauss_*"])
+    assert set(d) == {"instrument.profile.w", "phases.0.gauss_size", "phases.0.gauss_strain"}
+
+
+def test_a_restraint_pins_what_it_names_unless_the_direction_leaves_it_alone():
+    def restrained(coefficients):
+        structure = make_lab6()
+        structure.restraints = [LinearRestraint(
+            terms=list(zip(["phases.0.gauss_size", "phases.0.gauss_strain"],
+                           coefficients, strict=True)), target=1e-3, sigma=1e-4)]
+        return structure
+
+    assert _basis(restrained([1.0, 0.5]), _TRIPLE)[0] is None
+    # size + strain does not move along it, so the restraint adds nothing
+    assert len(_basis(restrained([1.0, 1.0]), _TRIPLE)[0]) == 1
+    # and a stage that silences the restraint has no row to pin with
+    assert len(_basis(restrained([1.0, 0.5]), _TRIPLE, restraint_weight_scale=0.0)[0]) == 1
+
+
+def test_a_stephens_block_is_not_an_exact_twin():
+    """The hold takes Y beside a free block by rule; the covariance does not."""
+    structure = make_lab6()
+    structure.phases[0].microstrain = StephensStrain.from_values(
+        [1e-3 * (i in (0, 10, 14)) + 2e-3 * (i in (3, 5, 12)) for i in range(15)])
+    assert _basis(structure, ["instrument.profile.y",
+                              "phases.*.microstrain.dof.*"])[0] is None
+
+
+def test_a_formula_enters_by_its_slope():
+    def drive(table):
+        table.add_parameter("vars.s", 0.03, vary=True)
+        table.add_expression("phases.0.gauss_strain", "s^2", variables={"s": "vars.s"})
+
+    (d,), _, _ = _basis(make_lab6(), ["instrument.profile.w", "phases.*.gauss_size"],
+                        prepare=drive)
+    assert d["vars.s"] * 0.06 == pytest.approx(d["instrument.profile.w"], rel=1e-9)
+    assert d["phases.0.gauss_size"] == pytest.approx(-d["instrument.profile.w"], rel=1e-9)
