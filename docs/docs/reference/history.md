@@ -621,13 +621,15 @@ Release 1.2 renamed the instrument field `background_peaks` to `extra_components
 A stage glob under the old name would otherwise load cleanly and free nothing.
 The rename raises no diagnostic.
 
-The second reads an atom's name.
+The second reads an atom's name, and the symmetry image in a restraint.
 Up to release 1.14 a parameter's name held the atom's place in the list, `phases.0.atoms.3.biso`, and it now holds the atom's label, `phases.0.atoms.O4.biso`.
 Each node's fixed rows, ties and restraints are read against that node's own atoms, and each step's globs against the atoms of the node it started from.
 The log keeps what it held, and every value and fit is unchanged.
 A stored name that numbers an atom past the end of the list is kept, and [`HISTORY_ATOM_REFERENCES_KEPT`](diagnostics-history.md#history_atom_references_kept) names it.
 A stored stage pattern that reached no atom by its place and would reach one by its label (`O*` for the atom) is left out, and the same diagnostic names it.
-A stored restraint whose translation has no symmetry operation is kept too, and [`HISTORY_RESTRAINT_IMAGE_UNSTATED`](diagnostics-history.md#history_restraint_image_unstated) names it, since the fit that saved it restrained the nearest image.
+Up to release 1.14 a restraint named its image by a number that counted the operations giving the atom its separate images, a list that is shorter on a special position.
+Each number is read onto the image's symmetry code, by the steps that hold it.
+[`HISTORY_RESTRAINT_IMAGE_UNSTATED`](diagnostics-history.md#history_restraint_image_unstated) names a restraint whose image the log does not settle: the number fits two images, or a translation has no operation, or is too long for a code.
 
 The third restores declared ranges.
 Each field holding a `Parameter` declares a range and a unit, and a `Parameter` you supply inherits the parts you left out ([Patterns and structures](data.md#parameter)).

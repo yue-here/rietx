@@ -97,7 +97,7 @@ The full script is `examples/guides/restrain.py`.
 A fourth kind, `PlanarityRestraint`, holds four or more atoms to their least-squares plane.
 `PlanarityRestraint.atoms` lists their site labels, `PlanarityRestraint.sigma` is the uncertainty in ångströms and `PlanarityRestraint.weight` multiplies the rows.
 It adds one row per atom, √weight × d / σ, where d is that atom's signed distance from the plane, so it is order-free and has no target {eq}`par-planarity`.
-`PlanarityRestraint.op_indices` and `PlanarityRestraint.translations` give each listed atom's symmetry image, one entry per atom or none, for a ring that crosses a symmetry element.
+`PlanarityRestraint.symmetries` gives each listed atom's symmetry image as [a code](#choose-the-symmetry-image), one entry per atom, for a ring that crosses a symmetry element.
 Leave them out and each atom takes the image nearest the centroid of the atoms listed before it, so a large plane stays inside one molecule.
 
 ## Hold a torsion angle
@@ -107,7 +107,7 @@ A fifth kind, `TorsionRestraint`, holds the torsion angle of a chain of four ato
 The row is √weight × Δ / σ, where Δ is the angle's circular difference from the target, wrapped into (−180°, 180°] {eq}`par-torsion-restraint`.
 So a target of 180° is as smooth as any other, and an angle of −179.9° is 0.1° from it.
 The sign is Klyne and Prelog's, the one `GeometryTorsion` reports, so a value read off the geometry table is a valid target.
-`TorsionRestraint.op_indices` and `TorsionRestraint.translations` give each atom's symmetry image, one entry per atom or none.
+`TorsionRestraint.symmetries` gives each atom's symmetry image as [a code](#choose-the-symmetry-image), one entry per atom.
 Leave them out and each atom takes the image nearest the atom before it, so the chain follows its bonds.
 A chain with a straight bond angle has no torsion, and a restraint on one is refused when the stage compiles.
 
@@ -115,13 +115,34 @@ A chain with a straight bond angle has no torsion, and a restraint on one is ref
 
 A bond or an angle may reach an atom in a neighbouring unit cell, or a symmetry copy of it.
 If you name no image, rietx takes the nearest one at the start of each stage and keeps it for that stage.
-Name the image yourself when an atom may move far enough to change which copy is nearest:
+Name the image yourself when an atom may move far enough to change which copy is nearest.
 
-- `BondRestraint.op_index` selects the symmetry operation applied to `atom_j`, and `BondRestraint.translation` the lattice translation;
-- `AngleRestraint.op_index_i` and `AngleRestraint.translation_i` do the same for `atom_i`, and `AngleRestraint.op_index_k` and `AngleRestraint.translation_k` for `atom_k`.
+The name is the image's CIF symmetry code, such as `"2_655"`:
 
-A translation is added to the image its operation gives, so one with no operation is refused.
-Operation 0 is the atom as it is stored: `op_index=0, translation=(1, 0, 0)` is that atom one cell along a.
+- the number before the underscore is the operation, counted from 1 in the space group's own list, which `rietx.model.geometry.symmetry_operations` prints;
+- the three digits after it are the whole cells added along a, b and c, each plus 5, so `655` is one cell along a and `555` is none;
+- `"."` is the atom as it is stored.
+
+`Refinement.geometry()` prints the code of every contact it lists, so copy it from there:
+
+```python
+from rietx.schemas.structure import BondRestraint
+
+# the table's row: Mn-O1  2.122 Å, symmetry_2 = "2_655"
+BondRestraint(atom_i="Mn", atom_j="O1", target=2.12, sigma=0.02, symmetry_j="2_655")
+```
+
+`BondRestraint.symmetry_j` places `atom_j`.
+`AngleRestraint.symmetry_i` places `atom_i` and `AngleRestraint.symmetry_k` places `atom_k`, about a vertex that stays where it is stored.
+
+A code names the same image wherever its atom moves, on a special position or off it.
+An edit that changes the space group, or its list of operations, is refused where a code would then name another operation.
+A code holds one digit per axis, so it reaches four cells each way.
+An atom stored farther out than that is brought back by adding whole cells to its coordinates.
+
+Release 1.14 and earlier took a number, `op_index`, and a `translation`.
+Writing them now raises, and the message gives the code.
+A saved project opens with its numbers turned into codes, and [a diagnostic](../reference/diagnostics-history.md#history_restraint_image_unstated) names any restraint whose image the file does not settle.
 
 ## Restrain a sum across phases
 
