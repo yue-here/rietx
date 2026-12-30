@@ -1898,8 +1898,8 @@ def test_a_phase_feature_goes_on_and_off_in_one_step_each(blank, tmp_path, patte
 def test_the_strain_starts_from_the_isotropic_width_it_replaces(blank, tmp_path,
                                                                  pattern_file):
     """The seed draws the width the phase had, or 1000 ppm where it had none."""
-    from rietx.crystallography.stephens import monomial_matrix, strain_width_deg
     from rietx.crystallography.lattice import d_spacings
+    from rietx.crystallography.stephens import monomial_matrix, strain_width_deg
     from rietx.schemas.structure import StephensStrain
 
     session, client = blank

@@ -67,7 +67,8 @@ export const edits = new Edits();
  *  `edits.test.ts` holds the two to every such route `api.ts` calls. */
 export const EDITS: readonly string[] = [
   "PATCH /api/params",
-  "PATCH /api/structure", "POST /api/structure/aniso", "POST /api/structure/symmetry",
+  "PATCH /api/structure", "POST /api/structure/aniso", "POST /api/structure/feature",
+  "POST /api/structure/symmetry",
   "POST /api/structure/method", "PATCH /api/instrument",
   "POST /api/project", "PUT /api/textdoc", "POST /api/history/checkout",
   "POST /api/peaks", "POST /api/peaks/add", "POST /api/peaks/move", "POST /api/peaks/remove",

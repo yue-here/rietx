@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Picked } from "./agent";
-  import { untrack } from "svelte";
+  import { tick, untrack } from "svelte";
 
   /**
    * The Parameters panel at `/next` (WP-2216): `panels/Params.svelte` (WP-2126),
@@ -53,6 +53,8 @@
   import { modelsScript, structureScript, type Say } from "./console";
   import { methodNotes, methodRows, methodWord, type Method,
            type PhaseMethod } from "../lib/method";
+  import { FEATURE_LABELS, featureHints, featureRows, orientationOf, type Feature, type Hint,
+           type PhaseFeatures } from "../lib/features";
   import { ApiError, api } from "../api";
   import { refusalOf, type Refusal } from "../lib/refusal";
   import FileRefusal from "../panels/FileRefusal.svelte";
@@ -139,6 +141,7 @@
   let symmetry = $state<any[]>([]);
   /** each phase's method and what it can be switched to (WP-2393) */
   let methods = $state<PhaseMethod[]>([]);
+  let features = $state<PhaseFeatures[]>([]);
   let letters = $state<any[]>([]);
   let query = $state("");
   let error = $state("");
@@ -260,6 +263,7 @@
       name: p.name, space_group: p.space_group,
       crystal_system: symmetry[i]?.crystal_system,
       ties: symmetry[i]?.ties, fixed_angles: symmetry[i]?.fixed_angles,
+      axis: p.preferred_orientation?.axis,
       atoms: (p.atoms ?? []).map((a: any) => ({ label: a.label, species: a.species })),
     })),
     sites,
@@ -289,7 +293,7 @@
       for (const item of section.items) {
         if (item.kind === "row") add(item.column, item.row);
         else if (item.kind === "group") {
-          for (const l of [...item.lines, ...(item.fold?.lines ?? [])]) add(l.column, l.row);
+          for (const l of [...item.lines, ...(item.fold?.lines ?? [])]) add(l.column, l.row && scaled(l.row, l.factor ?? 1));
         }
       }
     }
@@ -323,6 +327,9 @@
     const out = new Map<string, number>();
     for (const section of tree) {
       for (const item of section.items) {
+        if (item.kind === "group") {
+          for (const l of item.lines) if (l.factor) out.set(l.row!.path, l.factor);
+        }
         if (item.kind !== "atoms") continue;
         for (const atom of item.atoms) {
           for (const c of atom.adp?.cells ?? []) if (c.dof && c.factor !== 1) out.set(c.dof.path, c.factor);
@@ -478,6 +485,7 @@
       sites = s.sites ?? [];
       symmetry = s.symmetry ?? [];
       methods = s.methods ?? [];
+      features = s.features ?? [];
       error = "";
       const n = s.structure?.phases?.length ?? 0;
       // the Wyckoff letters are their own route (WP-1035: a miss costs
@@ -992,6 +1000,8 @@
         { id: "rename", label: "Rename…", ...gate },
         { id: "add", label: "Add atom…", ...gate },
         "-",
+        ...featureRows(features[m.phase], wait),
+        "-",
         { id: "cif", label: "Replace from CIF…", disabled: !!wait,
           title: wait || "Replace the whole structure, every phase, with a CIF's" },
       ];
@@ -1043,6 +1053,10 @@
     const at = r ? { x: Math.max(4, r.right - 260), y: r.bottom + 4 } : { x: m.at.x, y: m.at.y };
     if (m.kind === "phase") {
       const phase = m.phase, current = structure?.phases?.[phase];
+      if (id.startsWith("feature:")) {
+        chooseFeature(phase, id.slice("feature:".length), at);
+        return;
+      }
       if (id === "rename") {
         ask = { at, label: "Rename the phase", submit: "Rename",
                 fields: [{ id: "name", label: "Name", value: current?.name ?? "" }],
@@ -1219,8 +1233,73 @@
     }
   }
 
-  /** The switch as palette rows: for each phase, the method it is not on. */
+  /** A row of the phase menu's corrections, chosen from the menu, the command
+   *  list or the filter's hint. A ticked one, or None, comes off (WP-2378). One
+   *  that needs a number asks for it. */
+  function chooseFeature(phase: number, id: string, at: { x: number; y: number }) {
+    const now = features[phase];
+    if (!now || structuralWait) return;
+    const feature = (id === "none" || id === "orientation" ? orientationOf(now) : id) as Feature | null;
+    if (feature && now[feature].on) {
+      void switchFeature(phase, feature, false).then((why) => { refusal = why; });
+      return;
+    }
+    if (id === "none") return;
+    const reason = now[feature ?? "march_dollase"].reason;
+    if (!feature || reason) {
+      refusal = reason ?? "";
+      return;
+    }
+    // an empty box is not a zero
+    const whole = (text: string) => (text.trim() === "" ? NaN : Number(text));
+    if (feature === "march_dollase") {
+      ask = { at, label: "March–Dollase axis", submit: "Add",
+              fields: ["h", "k", "l"].map((k) => ({ id: k, label: k, value: k === "l" ? "1" : "0", mono: true })),
+              send: (v) => switchFeature(phase, feature, true, { axis: [whole(v.h), whole(v.k), whole(v.l)] }) };
+    } else if (feature === "spherical_harmonics_texture") {
+      ask = { at, label: "Spherical harmonics order", submit: "Add",
+              fields: [{ id: "order", label: "Order", value: "4", mono: true }],
+              send: (v) => switchFeature(phase, feature, true, { order: whole(v.order) }) };
+    } else {
+      void switchFeature(phase, feature, true).then((why) => { refusal = why; });
+    }
+  }
+
+  /** One switch, one step that ⌘Z takes back. Resolves to "" or the refusal. */
+  async function switchFeature(phase: number, feature: Feature, on: boolean,
+                               given: { axis?: number[]; order?: number } = {}): Promise<string> {
+    try {
+      const answer: any = await api.feature(phase, feature, on, given);
+      if (answer.changed) say("call", `${answer.api_call}  # ref.edit(structure=…)`, structureScript(answer.structure));
+      refusal = "";
+      await landed();
+      return "";
+    } catch (exc) {
+      return (exc as Error).message;
+    }
+  }
+
+  /** The filter's hint: the correction's rows once it is on, else its menu row. */
+  function followHint(event: MouseEvent, hint: Hint) {
+    if (hint.on) query = hint.glob;
+    else chooseFeature(hint.phase, hint.feature, below(event.currentTarget as HTMLElement));
+  }
+  const hintText = (h: Hint) => `${h.on ? "Show" : "Add"} ${FEATURE_LABELS[h.feature].replace(/^[AE]/, (c) => c.toLowerCase())}`
+    + (!h.on && (h.feature === "march_dollase" || h.feature === "spherical_harmonics_texture") ? "…" : "")
+    + (features.length > 1 ? ` (${phaseTitle(structure?.phases?.[h.phase]?.name, h.phase)})` : "");
+
+  /** The phase menu's switches as palette rows: for each phase, the method it
+   *  is not on, then its corrections. */
   export function menuRows(): MenuEntry[] {
+    const of = (i: number) => (features.length === 1 ? ""
+      : ` of ${phasesNamed([phaseTitle(structure?.phases?.[i]?.name, i)])}`);
+    const corrections = features.flatMap((f, i) => featureRows(f, structuralWait)
+      .map((r) => ({ ...r, id: `${i}:${r.id}`, label: `${r.label}${of(i)}`, disabled: r.disabled || r.dimmed,
+        ...(r.sub ? { sub: r.sub.filter((s) => s !== "-" && !(s.id === "feature:none" && s.checked))
+          .map((s) => (s === "-" ? s : { ...s, id: `${i}:${s.id}`, disabled: s.disabled || s.dimmed })) } : {}) })));
+    return [...methodCommands(), ...corrections];
+  }
+  function methodCommands(): MenuEntry[] {
     return methods.flatMap((m, i) => methodRows(m, structuralWait)
       .filter((r) => !r.checked).map((r) => ({
         id: `${i}:${r.id}`, disabled: r.disabled || r.dimmed, title: r.title,
@@ -1228,8 +1307,19 @@
           : `Fit ${phasesNamed([phaseTitle(structure?.phases?.[i]?.name, i)])} by ${r.label}` })));
   }
   export function runMenuRow(id: string) {
-    const [phase, , method] = id.split(":");
-    void switchMethod(Number(phase), method as Method);
+    const [phase, kind, what] = id.split(":");
+    if (kind === "feature") void featureFromPalette(Number(phase), what);
+    else void switchMethod(Number(phase), what as Method);
+  }
+
+  /** The command list has no button to hang a form from, so it hangs from the
+   *  phase's ⋯, scrolled into view. */
+  async function featureFromPalette(phase: number, what: string) {
+    await tick();
+    jumpTo(`phases.${phase}`);
+    const more = scroller?.querySelector<HTMLElement>(`[data-section="phases.${phase}"] [data-more]`);
+    const r = (more ?? scroller)?.getBoundingClientRect();
+    chooseFeature(phase, what, r ? { x: r.right - 260, y: more ? r.bottom + 4 : r.top } : { x: 0, y: 0 });
   }
 
   /** Replace from CIF…: the whole structure, in one node (today's verb). */
@@ -2477,7 +2567,7 @@
       <Help for={paramKey(row.help_key)}>{l.label}</Help>
     </span>
     <span class="slot">{@render box(row, "r")}</span>
-    <span class="vc">{@render value(row, l.column, sci)}<span class="unit muted">{unitOf(row)}</span></span>
+    <span class="vc">{@render value(row, l.column, sci)}<span class="unit muted">{unitOf(row) || l.note || ""}</span></span>
     {#if row.path.startsWith("vars.") && readers.get(row.path)?.length}
       <span class="why">used by {readers.get(row.path)!.length}</span>
     {/if}
@@ -2726,7 +2816,12 @@
     {:else if !rows.length}
       <p class="muted pad">No parameters. Open a project.</p>
     {:else if !tree.length}
-      <p class="muted pad">Nothing matches <span class="mono">{glob}</span>.</p>
+      <p class="muted pad">Nothing matches <span class="mono">{glob}</span>.
+        {#each featureHints(query, features) as hint (`${hint.phase} ${hint.feature}`)}
+          <button class="link hint" disabled={!hint.on && !!structuralWait} title={hint.on ? "Show its rows"
+            : structuralWait || hint.reason || "Switch it on, as the phase's ⋯ menu does"}
+            onclick={(e) => followHint(e, hint)}>{hintText(hint)}</button>
+        {/each}</p>
     {:else}
       {#each tree as section, si (section.key)}
         <span class="anc" data-anchor={section.key}></span>
@@ -2762,7 +2857,8 @@
           {#if section.kind === "phase"}
             <button class="ib" aria-label="{section.title} actions" aria-haspopup="menu"
               aria-expanded={menu?.kind === "phase" && menu.phase === phaseOf(section)}
-              title="Rename, add an atom, replace from a CIF"
+              data-more
+              title="Rename, add an atom or a correction, replace from a CIF"
               onclick={(e) => toggleMenu({ kind: "phase", phase: phaseOf(section),
                 at: below(e.currentTarget, true), anchor: e.currentTarget })}>{@render dots()}</button>
           {:else if section.kind === "instrument"}
