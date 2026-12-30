@@ -2391,8 +2391,9 @@ class FlatRotationCheck(Base):
         The axis that the pattern cannot see the moment turn about. Its components
         are along unit vectors on a, b and c, as a moment's are.
     sin_psi
-        The sine of the angle between the moment and that axis. At 0 the moment lies
-        on the axis, and turning about it changes nothing.
+        The sine of the angle between the moment and that axis, at the point the
+        test found. At 0 the moment lies on the axis, and turning about it changes
+        nothing.
     overlap
         How much of that turn the free angles can follow, from 0 to 1. At 1 they can
         make the whole turn. It is also 0 where ``sin_psi`` is 0.

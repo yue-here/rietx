@@ -148,50 +148,87 @@ class ReflectionRow:
     bank declared ``"density"`` with no spectrum, the common reduced case, it
     is the peak's area in the pattern, and otherwise it is that area before
     the two channel factors.
+
+    Attributes
+    ----------
+    phase
+        The name of the phase.
+    line
+        The place of the emission line in the source's list. 0 is the primary line,
+        and every row of a time-of-flight bank.
+    wavelength
+        The wavelength of that line in Å. ``None`` on a time-of-flight bank.
+    h, k, l
+        The Miller indices. A satellite of a propagation vector has those of its
+        parent reflection.
+    d
+        The d-spacing in Å. A satellite's is its own.
+    two_theta
+        Where the model draws the peak, in degrees. The zero shift and the
+        specimen's displacement and transparency are in it. ``None`` on a
+        time-of-flight bank.
+    multiplicity
+        How many symmetry-equivalent reflections make up the peak.
+    f_squared
+        The squared structure factor, averaged over the reflection and its Friedel
+        mate. In a phase with moments it is the nuclear part alone, unless
+        ``component`` is ``magnetic``. ``None`` where the fit was Le Bail or Pawley,
+        where the phase has no atoms, or where a table of fixed values lacks the
+        reflection.
+    intensity
+        The integrated intensity of the peak in the model: its area in the pattern's
+        intensity units times degrees, or times µs on a time-of-flight bank.
+        Multiplicity and every correction are in it, except a bank's incident
+        spectrum and channel width. ``None`` where the model has no value, or a Le
+        Bail or Pawley fit could not measure one.
+    satellite_order
+        How many times the propagation vector is added to the parent reflection,
+        with its sign. 0 on every other reflection.
+    component
+        What the row counts: ``total``, or ``nuclear`` and ``magnetic`` as two rows
+        for a phase whose magnetic peaks have a width of their own.
+    phase_index
+        The phase's place in ``Structure.phases``. It tells apart two phases with
+        one name.
+    merged_group
+        A number shared by the reflections of a phase that a Pawley fit refined as
+        one intensity, because their d-spacings always agree. Only the sum over the
+        group is measured. ``None`` on every other row.
+    tof
+        Where the model draws the peak on a time-of-flight bank, in µs. ``None``
+        elsewhere.
+    relative_intensity
+        ``intensity`` as a percentage of the phase's strongest row. ``None`` where
+        ``intensity`` is, and where every row of the phase is zero.
     """
 
     phase: str
-    line: int              # emission-line index (0 = primary)
-    wavelength: float | None  # Å; None on a time-of-flight bank
+    line: int
+    wavelength: float | None
     h: int
     k: int
     l: int  # noqa: E741 - the crystallographic Miller index
-    d: float               # Å
-    two_theta: float | None  # deg, apparent position; None on a bank
+    d: float
+    two_theta: float | None
     multiplicity: int
     f_squared: float | None
     intensity: float | None
-    #: m of Q = H + m·k for a satellite of a phase carrying a propagation
-    #: vector (WP-1326); 0 on every nuclear reflection, which is every row of
-    #: a phase that declares no k.  ``h``/``k``/``l`` stay the **parent**
-    #: reciprocal-lattice vector, so a satellite row is read as H and m
-    #: together — the (3+1)-index spelling — and ``d`` is the satellite's own.
+    #: m of Q = H + m·k (WP-1326).  A satellite row is read as H and m
+    #: together, the (3+1)-index spelling.
     satellite_order: int = 0
-    #: which contribution this row carries: ``"total"`` for a phase whose
-    #: magnetic width is at its off state (:meth:`CompiledModel.mag_split`
-    #: false — every phase before WP-1343, and every non-magnetic one since),
-    #: or ``"nuclear"``/``"magnetic"`` where the second frozen family is
-    #: built, one row of each per (line, reflection) rather than one row
+    #: ``"total"`` where :meth:`CompiledModel.mag_split` is false, and two rows
+    #: where the second frozen family is built, rather than one row
     #: silently carrying the nuclear share alone (WP-1343).
     component: str = "total"
-    #: the phase's index in the structure: a link that holds where two phases
-    #: share a name (WP-1933, the refinement CIF's ``_pd_refln_phase_id``)
+    #: the refinement CIF's ``_pd_refln_phase_id`` (WP-1933)
     phase_index: int = 0
-    #: Pawley only: the phase's group number for a reflection whose d agrees
-    #: with others' in every cell of its space group (WP-2315, ruling R5 (b)).
-    #: The rows of one group share one refined intensity.  Their summed
-    #: ``intensity`` is measured; each row's own is its share by multiplicity
-    #: (equal F²) and is **not** a measurement.  ``None`` for every other row.
+    #: WP-2315, ruling R5 (b).  Each row's own ``intensity`` is its share by
+    #: multiplicity (equal F²) and is **not** a measurement.
     merged_group: int | None = None
-    #: the flight time in µs the model draws the peak at, on a time-of-flight
-    #: bank; ``None`` on a constant-wavelength row, whose position is
-    #: ``two_theta`` (issue #1985).  Written by :func:`reflection_table`'s
-    #: bank branch.
+    #: written by :func:`reflection_table`'s bank branch (issue #1985)
     tof: float | None = None
-    #: ``intensity`` over the strongest row of the same phase in this table,
-    #: × 100 (#990).  Rows are compared as they stand: coincident reflections
-    #: are not summed, nor a reflection's nuclear and magnetic rows.  ``None``
-    #: where every row of the phase is zero, and where ``intensity`` is.
+    #: Rows are compared as they stand (#990): coincident reflections
+    #: are not summed, nor a reflection's nuclear and magnetic rows.
     relative_intensity: float | None = None
 
 

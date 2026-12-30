@@ -499,73 +499,49 @@ class PlanSpec(Base):
     also has to read history trees written by earlier versions and a header is
     persisted before the first stage runs.  ``Refinement.fit`` refuses an empty
     stage list instead, before it builds a history tree.
+
+    Attributes
+    ----------
+    stages
+        The stages, in the order they run. A fit refuses an empty list.
+    correlation_guard
+        The size of a correlation coefficient above which a fit reports the pair of
+        parameters as ``HIGH_CORRELATION``.
+    intermediate_ftol
+        The relative fall in the cost at which every stage but the last stops,
+        unless the stage sets its own ``ftol``. ``None`` uses the solver's 1e-9 in
+        every stage.
+    lebail_passes
+        The most times a Le Bail fit runs the plan. It stops at the first pass that
+        does not lower Rwp, and keeps the best. Other modes ignore it.
+    phase_support_sigma
+        How many esds a phase's scale must lie above zero for the data to count as
+        showing the phase. Below that, a stage holds everything of the phase but its
+        scale. ``None`` turns the test off, though a phase with no reflection in
+        range is still held whole.
+    closing_window_tol
+        The share of each peak's area that may fall outside its window in the
+        closing stage, a last refinement added after the plan's own. ``auto`` adds
+        the stage only where a magnetic peak width is refined, and ``None`` never
+        adds it.
+    shift_over_esd_tol
+        The last stage stops once every parameter's next step is below this fraction
+        of its esd. ``None`` leaves the solver's own tolerance to stop it.
+    intermediate_lorentz_window_tol
+        The share of a time-of-flight peak's Lorentzian area that may fall outside
+        its window in every stage but the last. Coarser windows are faster. ``None``
+        uses the last stage's windows throughout.
     """
 
     stages: list[StageSpec] = Field(default_factory=list)
     correlation_guard: float = CORRELATION_GUARD
-    intermediate_ftol: float | None = Field(
-        INTERMEDIATE_FTOL, gt=0.0, description=(
-            "the tolerance every declared stage but the last stops at, unless it "
-            "declares its own ftol; null = the solver default (1e-9) "
-            "everywhere, i.e. the fully-converged schedule.  1e-6 is "
-            "1.06-1.58x fewer whole-plan evaluations for answers within "
-            "0.0004 esd on a single fit, behind the closing stage, on the "
-            "fluorapatite, 11-BM NAC and cpd-1a protocols (WP-2045)"))
-    lebail_passes: int = Field(
-        LEBAIL_PASSES, ge=1, description=(
-            "the cap on Le Bail passes: under mode='lebail' the plan is run "
-            "again from where it ended, up to this many times, stopping at the "
-            "first pass that does not lower Rwp and keeping the best.  1 is a "
-            "single run, the default until 1.15; the field does nothing in any "
-            "other mode (WP-1323, WP-2062)"))
-    phase_support_sigma: float | None = Field(
-        PHASE_SUPPORT_SIGMA, description=(
-            "the absent-phase hold's threshold, in esds: at each stage start a "
-            "phase whose scale sits fewer than this many esds from zero has its "
-            "cell, positions, widths and displacements held for the stage, its "
-            "scale left free; at the stage's answer a held phase that now passes "
-            "is released and one that fell under is restored and held, with one "
-            "more solve.  "
-            "null = no hold, no release and no restore "
-            "(PHASE_UNCONSTRAINED still reports a phase under the default 3); "
-            "WP-1301/1523, a caller's option since WP-2002 B1.  A phase with no "
-            "reflection in the fitted range is held whole, scale included, at "
-            "any value here, null too (WP-1958)"))
+    intermediate_ftol: float | None = Field(INTERMEDIATE_FTOL, gt=0.0)
+    lebail_passes: int = Field(LEBAIL_PASSES, ge=1)
+    phase_support_sigma: float | None = Field(PHASE_SUPPORT_SIGMA)
 
-    closing_window_tol: float | None | Literal["auto"] = Field(
-        "auto", description=(
-            "\"auto\" (the default) = the fit's parameter table decides: 1e-3 "
-            "when the stages free a magnetic width (magnetic_lor_size or "
-            "magnetic_lor_strain), else no closing stage (#1850).  null = no "
-            "closing stage.  A number asks for one: "
-            "after the last declared stage, one more stage recompiles at the "
-            "answer with peak windows dropping this fraction of each peak's "
-            "area and solves with every glob the plan freed.  Declared stages "
-            "drop 2 %, as TOPAS does, which moves lab answers by up to 1-2 "
-            "esd; 1e-3 meets 0.1 esd on three of four families at 1.2-2.3x "
-            "the fit time, the opt-in for an answer to publish.  Any value "
-            "under 2 % keeps the closing stage's finer axial-divergence "
-            "sampling (WP-2002, off by default since WP-2222).  A fit records "
-            "the number its closing stage ran at, never \"auto\""))
-    shift_over_esd_tol: float | None = Field(
-        SHIFT_OVER_ESD_TOL, description=(
-            "where the last declared stage (and the closing stage) stops: at "
-            "the first point where no free parameter's undamped Gauss-Newton "
-            "shift reaches this fraction of its esd, unless the stage "
-            "declares its own ftol.  0.1 is the field's test of a converged "
-            "refinement (McCusker et al. 1999, section 7).  null = stop on "
-            "the solver's 1e-9 change in chi2 alone, every fit before "
-            "WP-2317; on a 17-pattern series 0.1 took 848 evaluations "
-            "against 1 326, its worst quantity 0.68 esd off"))
-    intermediate_lorentz_window_tol: float | None = Field(
-        INTERMEDIATE_LORENTZ_WINDOW_TOL, gt=0.0, lt=0.5, description=(
-            "time-of-flight only: the per-side area fraction of a peak's "
-            "Lorentzian component every declared stage but the last may leave "
-            "outside its frozen window, unless it declares its own "
-            "lorentz_window_tol; the last declared stage runs at 1e-4 unless "
-            "it sets its own, and the closing stage always does.  null = 1e-4 "
-            "in every stage that sets none, bit for "
-            "bit the unscheduled windows (issue #193)"))
+    closing_window_tol: float | None | Literal["auto"] = Field("auto")
+    shift_over_esd_tol: float | None = Field(SHIFT_OVER_ESD_TOL)
+    intermediate_lorentz_window_tol: float | None = Field(INTERMEDIATE_LORENTZ_WINDOW_TOL, gt=0.0, lt=0.5)
 
     @field_validator("phase_support_sigma")
     @classmethod

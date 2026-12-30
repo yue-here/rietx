@@ -45,23 +45,37 @@ from .common import Base
 class TieSpec(Base):
     """The JSON form of ``params.vector.AffineTie``, value = Σ c·src + k.
 
-    :attr:`user` separates the two populations that share this shape.  A
-    **symmetry** tie is derived: ``ParameterTable`` rebuilds it from the space
-    group and the Wyckoff position every time it is constructed, and nothing a
-    caller does can remove it.  A **user** tie (WP-1070) is declared through
-    ``Refinement.tie``/``tie_equal``, lives in the history, and can be taken
-    back with ``untie``.  Both hold a row the same way, so ``held_because``
+    :attr:`user` separates the two populations that share this shape.
+    ``ParameterTable`` rebuilds a **symmetry** tie from the space
+    group and the Wyckoff position every time it is constructed.  A **user**
+    tie (WP-1070) is declared through
+    ``Refinement.tie``/``tie_equal`` and lives in the history.  Both hold a
+    row the same way, so ``held_because``
     reads the same for either; the flag is what lets a client tell a row it may
     release from one it may not, without having to try.
 
-    :attr:`expression` is the third form (WP-2118): a user tie declared as a
-    formula, ``Refinement.tie(path, expression="B0 * debye(thD / 300)")``.
+    :attr:`expression` is the third form (WP-2118), a user tie declared through
+    ``Refinement.tie(path, expression=...)``.
     Its text is the whole tie, so :attr:`terms` stays empty and :attr:`const`
-    at zero, and the names it reads are named variables (``vars.<name>``).
-    ``None`` on every linear tie, symmetry or user, and on every tie stored
+    at zero.  The names it reads are ``vars.<name>``.
+    ``None`` too on every tie stored
     before schema 0.61.  One writer, ``Refinement.tie``; a formula always runs
     as a formula, even when it is linear, so a linear tie is never stored as
     text (the maintainer's ruling of 2026-11-07).
+
+    Attributes
+    ----------
+    terms
+        The parameters it follows, each a dot-path with the factor that multiplies
+        it. Empty for a formula.
+    const
+        What is added to the sum of the terms, in the tied parameter's own unit.
+    user
+        ``True`` where a caller declared the tie, and ``untie`` can remove it.
+        ``False`` where rietx makes it, as from the space group.
+    expression
+        The formula of a tie declared as one, such as ``"B0 * debye(thD / 300)"``.
+        Its names are named variables. ``None`` on every other tie.
     """
 
     terms: list[tuple[str, float]] = Field(default_factory=list)

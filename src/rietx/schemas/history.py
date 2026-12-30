@@ -443,8 +443,8 @@ class ReflectionState(Base):
     phase_index
         The phase the reflections belong to, as a place in ``Structure.phases``.
     hkl
-        The Miller indices of each reflection. For a satellite of a propagation
-        vector, those of its parent reflection.
+        The Miller indices of each reflection. A satellite of a propagation vector
+        has those of its parent reflection.
     satellite_order
         For each reflection, how many times the propagation vector is added to
         ``hkl``, with its sign. 0 is no satellite. ``None`` for a phase with no
