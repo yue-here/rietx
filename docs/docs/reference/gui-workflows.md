@@ -183,6 +183,33 @@ preferred orientation and extinction would change nothing there.
 The command palette (`⌘K`) finds each item by name. The filter box offers one
 when its text names it and matches no parameter: type `anisotropic`.
 
+## What an instrument can carry
+
+The instrument band's `⋯` in Parameters adds surface roughness and peaks that no
+phase explains. Each click is one step in History, and `⌘Z` takes it back. The
+rows arrive with no tick, so nothing refines until you tick them or a plan's
+stage frees them.
+
+| Item | Adds |
+|---|---|
+| `Surface roughness` › `Suortti` or `Pitschke` | the two numbers of that model of a rough flat specimen, which weakens the low-angle reflections. A tick marks the model that is on |
+| `Add a broad background peak…` | a broad Gaussian on top of the background, such as an amorphous hump. It asks for the 2θ and the height in counts, and starts 5° wide |
+| `Add an extra peak…` | one sharp peak from something that is not a phase, such as a sample holder. It asks for the 2θ, and starts 0.1° wide with no area |
+
+An instrument holds one roughness model, so choosing one replaces the other.
+Choose the ticked one again, or `None`, to take it off. The item is grey unless
+the data are X-ray and the geometry is Bragg-Brentano. It is grey too where every
+phase is fitted by Pawley or Le Bail, which take the intensities from the pattern.
+
+Each peak is a group of its own under the background, named by its 2θ. Its `⋯`,
+or a right-click on its name, deletes it. The other peaks keep their values,
+limits, ticks and ties. The Console names any tie or restraint that went with
+the one you deleted.
+
+An extra peak's 2θ may move anywhere in the pattern. Click its value to set
+closer limits, which keep it off a neighbouring reflection and make the fit
+faster.
+
 ## Series
 
 N separate refinements chained by a warm start: a temperature ramp, an in-situ

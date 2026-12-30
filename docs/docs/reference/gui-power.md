@@ -399,6 +399,7 @@ indices int32, so a browser reads each array without copying it.
 | `GET /api/structure3d` | the model as the geometry the 3D view draws |
 | `POST /api/structure3d` | the same geometry at values sent in the body and never applied, as `POST /api/preview` takes them; writes nothing |
 | `GET /api/instrument` · `PATCH /api/instrument` | the instrument, and edits to it |
+| `POST /api/instrument/feature` | add to the instrument or take off it, `{feature, on}`: the surface roughness `suortti` or `pitschke`, a `hump` with `two_theta` and `height`, or a `peak` with `two_theta`; `{feature, on: false, index}` deletes one `hump` or `peak`; `GET /api/instrument` says which roughness is on, and why none can be |
 | `GET /api/textdoc` · `PUT /api/textdoc` | render the `.rxt` document; apply one |
 
 ### Running, and what came back

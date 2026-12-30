@@ -100,6 +100,8 @@ ALONE = {
     "Params.svelte: ref.edit(structure=ref.history[": SHOWN,
     "Params.svelte: structure.phases[{}].intensities": SHOWN,
     "Params.svelte: {}  # ref.edit(structure=…)": SHOWN,
+    "Params.svelte: {}  # ref.edit(instrument=…)": SHOWN,
+    "paramtree.ts: instrument.extra_components.{}": "a peak's place in the tree, never printed",
     "Params.svelte: ref.edit(structure=structure_from_cif": SHOWN,
     "SpaceGroup.svelte: structure.phases": SHOWN,
     "Plan.svelte: p.doc.plan = {}, {}": "shows the plan's length and name; its script is the plan",

@@ -2585,9 +2585,11 @@ class GuiSession:
     def instrument(self) -> dict:
         """The instrument, and ``features``: the surface roughness that is on
         and why none can be (:func:`rietx.gui.instrument_features.choices`)."""
-        instrument = self._need_project().refinement.instrument
-        return {"instrument": instrument.model_dump(mode="json"),
-                "features": instrument_features.choices(instrument)}
+        p = self._need_project()
+        ref = p.refinement
+        return {"instrument": ref.instrument.model_dump(mode="json"),
+                "features": instrument_features.choices(
+                    ref.instrument, ref.structure, p.doc.mode)}
 
     def structure_patch(self, body: dict) -> dict:
         """Replace the structure, recording an ``edit_model`` node.
@@ -2906,7 +2908,8 @@ class GuiSession:
         #: how a restraint's paths read after the edit: all as before, but for a removal
         drop: Callable[[str], str | None] = str
         if feature in instrument_features.ROUGHNESS:
-            now = instrument_features.choices(instrument)["roughness"]
+            now = instrument_features.choices(
+                instrument, ref.structure, p.doc.mode)["roughness"]
             if (now["on"] == feature) == on:
                 return {"node_id": None, "changed": False, "warnings": [],
                         "api_call": None, **self.instrument()}

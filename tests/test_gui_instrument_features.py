@@ -100,7 +100,8 @@ def test_roughness_is_refused_where_the_package_refuses_it(tmp_path):
     neutron = rx.Instrument.model_validate(plate.model_dump() | {
         "source": rx.Instrument.constant_wavelength_neutron(1.54).source.model_dump()})
     for instrument, ok in ((plate, True), (capillary, False), (neutron, False)):
-        assert (features.choices(instrument)["roughness"]["reason"] is None) == ok
+        said = features.choices(instrument, session.project.refinement.structure, "rietveld")
+        assert (said["roughness"]["reason"] is None) == ok
     said = session.instrument()["features"]["roughness"]["reason"]
     assert "X-ray" in said and "Bragg-Brentano" in said
     n = len(session.project.history)
@@ -109,6 +110,31 @@ def test_roughness_is_refused_where_the_package_refuses_it(tmp_path):
     assert (str(exc.value), exc.value.status) == (said, 409)
     assert len(session.project.history) == n
     session.close()
+
+
+def test_roughness_is_refused_only_where_no_phase_calculates_an_intensity(window):
+    """Pawley and Le Bail take each one from the pattern, so it moves nothing."""
+    ref = window.project.refinement
+    two = ref.structure.model_copy(deep=True)
+    two.phases.append(two.phases[0].model_copy(deep=True, update={"name": "second"}))
+
+    def reason(structure, mode="rietveld"):
+        return features.choices(ref.instrument, structure, mode)["roughness"]["reason"]
+    assert reason(two) is None
+    two.phases[0].intensities = "pawley"
+    assert reason(two) is None                       # one phase still reads it
+    two.phases[1].intensities = "pawley"
+    assert "by Pawley," in reason(two)
+    assert "by Le Bail," in reason(ref.structure, "lebail")
+    assert reason(rx.Structure(phases=[])) is None   # nothing is certain yet
+
+    # one that is on when the method changes still comes off
+    window.instrument_feature({"feature": "suortti"})
+    window.structure_method({"phase": 0, "method": "pawley"})
+    assert window.instrument()["features"]["roughness"] == {"on": "suortti", "reason": None}
+    window.instrument_feature({"feature": "suortti", "on": False})
+    with pytest.raises(GuiError, match="by Pawley"):
+        window.instrument_feature({"feature": "suortti"})
 
 
 # ----------------------------------------------------------------------
@@ -132,6 +158,22 @@ def test_a_peak_is_added_and_deleted_in_one_step_each(window, body, names):
     out = window.instrument_feature({"feature": body["feature"], "on": False, "index": 0})
     assert out["changed"] and len(history) == n + 1
     assert out["instrument"] == before
+
+
+def test_an_extra_peaks_window_keeps_every_emission_line():
+    """Near 180° the Kα2 image of the pattern's end does not exist, and a window
+    ending there would leave the line out of the peak."""
+    import numpy as np
+
+    from rietx.model.forward import _compile_extra_peaks
+
+    instrument = rx.Instrument.bragg_brentano(radiation="CuKa")
+    tt = np.arange(10.0, 178.0, 0.02)
+    lams = [line.wavelength.value for line in instrument.source.lines]
+    features.add_component(instrument, "peak", 40.0, span=(10.0, float(tt[-1])))
+    [peak] = _compile_extra_peaks(instrument, tt, lams)
+    assert len(lams) == 2 and all(hi > lo for lo, hi in peak.win)
+    assert 171 < instrument.extra_components[0].center.max < 173
 
 
 @pytest.mark.parametrize("body,where,says", [

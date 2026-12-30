@@ -11,6 +11,7 @@ Nothing here knows HTTP or commits a step.  The session does both.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable
 
 from pydantic import ValidationError
@@ -23,6 +24,8 @@ from ..schemas.instrument import (
     RoughnessPitschke,
     RoughnessSuortti,
 )
+from ..schemas.structure import Structure
+from . import method
 
 #: The two roughness models, by their ``kind``.
 ROUGHNESS: dict[str, type] = {"suortti": RoughnessSuortti, "pitschke": RoughnessPitschke}
@@ -33,14 +36,20 @@ COMPONENTS: dict[str, str] = {"hump": "broad background peak", "peak": "extra pe
 _ROUGHNESS_PATH = "instrument.geometry.surface_roughness"
 _LIST_PATH = "instrument.extra_components"
 _NEEDS_PLATE = "Surface roughness needs X-ray data from a Bragg-Brentano instrument."
+_REFINED = ("Every phase is fitted by {way}, which takes each intensity from the pattern, "
+            "so surface roughness would change nothing.")
+_WAYS = {"pawley": "Pawley", "lebail": "Le Bail"}
 
 
-def choices(instrument: Instrument) -> dict:
+def choices(instrument: Instrument, structure: Structure, mode: str) -> dict:
     """The roughness model that is ``on``, and the ``reason`` none can be.
 
-    The schema decides: its validators refuse the block off a Bragg-Brentano
-    plate and off an X-ray source.  So one is tried on a copy, and nothing
-    here states where it applies a second time.
+    The schema decides where one applies: its validators refuse the block off
+    a Bragg-Brentano plate and off an X-ray source.  So one is tried on a
+    copy, and nothing here states that rule a second time.  A fit whose every
+    phase takes its intensities from the pattern reads no roughness, as it
+    reads none of a phase's intensity corrections
+    (:func:`rietx.gui.phase_features.unavailable`).
     """
     block = instrument.geometry.surface_roughness
     if block is not None:
@@ -51,6 +60,10 @@ def choices(instrument: Instrument) -> dict:
         Instrument.model_validate(trial)
     except ValidationError:
         return {"roughness": {"on": None, "reason": _NEEDS_PLATE}}
+    ways = {_WAYS.get(way) for way in method.methods(structure, mode) or [None]}
+    if ways and None not in ways:
+        return {"roughness": {"on": None, "reason": _REFINED.format(
+            way=" or ".join(sorted(ways, reverse=True)))}}
     return {"roughness": {"on": None, "reason": None}}
 
 
@@ -69,7 +82,9 @@ def add_component(instrument: Instrument, kind: str, two_theta: float, *,
 
     A sharp peak's centre must carry finite limits, which size its frozen
     window, and the schema has no default for them.  It takes the pattern's
-    own 2θ range, ``span``.
+    own 2θ range, ``span``.  Where the pattern runs past the angle at which
+    the longest emission line stops diffracting, the upper limit is that
+    angle, since a window with an end off the sphere drops that line.
     """
     if kind == "hump":
         instrument.extra_components.append(HumpComponent(
@@ -78,6 +93,10 @@ def add_component(instrument: Instrument, kind: str, two_theta: float, *,
                 f"height=Parameter(value={height!r}, min=0.0))")
     else:
         lo, hi = span
+        lines = [line.wavelength.value for line in instrument.source.lines]
+        last = math.floor(2e3 * math.degrees(math.asin(lines[0] / max(lines)))) / 1e3
+        if two_theta < last:
+            hi = min(hi, last)
         instrument.extra_components.append(PeakComponent(
             center=Parameter(value=two_theta, min=lo, max=hi)))
         made = f"PeakComponent(center=Parameter(value={two_theta!r}, min={lo!r}, max={hi!r}))"

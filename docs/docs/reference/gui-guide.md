@@ -67,7 +67,7 @@ File menu and Settings, and the action bar under the model.
 | Job | Where | How |
 |---|---|---|
 | Open data | the start screen, or the File menu | `New project…` takes a data file and any CIFs; `Open…` opens a `.rex` folder; [the tutorial](../start/gui-quickstart.md#then-your-own-data) walks the dialog |
-| Set up the model | [Parameters](#parameters) | a phase band's space group and method change on a click; the instrument band's `⋯` opens `Source and geometry…` |
+| Set up the model | [Parameters](#parameters) | a phase band's space group and method change on a click; the instrument band's `⋯` opens `Source and geometry…`, and adds [surface roughness and peaks](gui-workflows.md#what-an-instrument-can-carry) |
 | Choose what refines | [Parameters](#parameters) or [Plan](#plan) | tick boxes for `Refine ticked`; stages for `Run plan` |
 | Refine | the action bar | `Refine ticked`, `⌘⏎` or `r`; or `Run plan`; [How a Refine ran](gui-menus.md#how-a-refine-ran) says what it did |
 | Read the result | [the Pattern graph](#the-pattern) and [Report](#report) | the title line's Rwp and GoF, the difference curve, then the findings count in the status bar |
@@ -562,6 +562,8 @@ removed, or the geometry, is offered on a menu.
 | | `Delete` | deletes the atom; so does `Delete` on a selected row |
 | the displacement matrix's `⋯`, or its right-click menu | `Refine U₁₁` and the like | frees or fixes one element at a time |
 | the instrument band's `⋯` | `Source and geometry…` | the Instrument dialog |
+| the instrument band's `⋯` | `Surface roughness`, `Add a broad background peak…`, `Add an extra peak…` | [what an instrument can carry](gui-workflows.md#what-an-instrument-can-carry) |
+| a broad or extra peak's `⋯`, or a right-click on its row | `Delete` | takes that peak off |
 
 These items wait while edits are pending, since a model edit would leave them
 describing a table that no longer exists.
