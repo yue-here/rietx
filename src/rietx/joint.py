@@ -222,6 +222,7 @@ from .refine import (
     _refined_state,
     _refined_y,
     _refuse_flags,
+    _refuse_modulation_outside_pawley,
     _refuse_part_of_a_rotation,
     _refuse_unreadable_rows,
     _refuse_unstated_texture,
@@ -3112,6 +3113,7 @@ class JointRefinement:
                 "fit does not honour yet. Fit each pattern with Refinement.fit.")
         for s, ins in zip(self.mtable.structures, self.mtable.instruments, strict=True):
             phase_modes(s, mode)          # a Pawley phase in a Le Bail fit raises
+            _refuse_modulation_outside_pawley(s, mode, "refine_joint")
             _refuse_without_atoms(s, mode, "refine_joint()", beside=False)
             _refuse_unstated_texture(s, ins, mode, "refine_joint()")
         data = list(data)
@@ -4166,11 +4168,13 @@ class JointRefinement:
         # returns, never the last stage's start-of-stage one (#272, WP-1421)
         models, recompiled, curves = self._final_compiles(
             models, outcome, data, limits, window_tol)
+        # the rows' op_index counts the images the models were solved with
+        sites = [cp.sites for cp in models[0].phases]
         opening_diags = [*opening_diags, *recompiled,
                          *_restraint_pairs_stale_diagnostics(
-                             self.mtable.structures[0], stale_since),
+                             self.mtable.structures[0], stale_since, sites),
                          *_body_contacts_unchecked_diagnostics(
-                             self.mtable.structures[0], stale_since),
+                             self.mtable.structures[0], stale_since, sites),
                          *_restraints_not_applied_diagnostics(
                              self.mtable.structures[0], mode,
                              set().union(*(_moved_paths(t, (
