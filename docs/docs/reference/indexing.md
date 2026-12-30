@@ -334,8 +334,8 @@ A margin is comparable within one member and not across them, so the members vot
 | `FigureOfMerit.name` | which member this is |
 | `FigureOfMerit.value` | its value |
 | `FigureOfMerit.n_lines`, `FigureOfMerit.n_possible` | the observed lines it read, and the lines the lattice allows over them |
-| `FigureOfMerit.k_sigma` | the matching window, in multiples of each line's σ; only the three coverage fractions use it, and `predicted_seen_fraction` takes the peak width instead where that is larger |
-| `FigureOfMerit.mean_discrepancy` | the mean distance to the nearest line of the other kind, with no window applied, ° for $F_N$ and Å⁻² for M₂₀, `m_rev` and `m_sym`; −1 for the coverage fractions, which do not compute it, and where there was no line to compare |
+| `FigureOfMerit.k_sigma` | the run's `SearchSpecSpec.k_sigma`; only the three coverage fractions use it |
+| `FigureOfMerit.mean_discrepancy` | the mean distance to the nearest line of the other kind, ° for $F_N$ and Å⁻² for M₂₀, `m_rev` and `m_sym`; −1 for the coverage fractions and where there was no line to compare |
 | `FigureOfMerit.blind_spot` | what this member cannot see, as a sentence |
 
 On a list of 20 or more usable lines the panel has seven members.
@@ -351,12 +351,13 @@ On a list of 20 or more usable lines the panel has seven members.
 | `m_sym` | the product of the forward and reversed figures over one window | the 20 lowest-angle lines |
 
 Below 20 usable lines `m20` and `f_n` are left out of every candidate's panel alike, and `DataQualityReport.fom_undefined` names each with its reason.
-Coverage is scored in both directions, and that is what the reversed members are for.
-Share-of-observed alone puts a supercell above the truth, since a supercell indexes every observed line, while the reversed direction asks how much of what the cell predicts was actually seen.
-A candidate refitted with a shift column is scored on its own corrected positions, and every coverage member matches in the window the search matched with.
+Coverage is scored in both directions, because a supercell indexes every observed line and wins on that share alone.
+The reversed members ask how much of what the cell predicts was seen.
+A candidate refitted with a shift column is scored on its own corrected positions.
+The two indexed fractions match in the search's window, shift allowance included.
+`predicted_seen_fraction` matches within one peak width, or `k_sigma` × σ where that is wider.
 
-`FigureOfMerit.blind_spot` is a field because every published figure of merit has a failure mode.
-Where the search let lines go unindexed, it also says how many lines the mean discrepancy was trimmed by.
+Where the search let lines go unindexed, `FigureOfMerit.blind_spot` also says how many lines the mean discrepancy was trimmed by.
 
 The ranking puts corroboration first: every candidate at least two engines found ranks above every candidate fewer found, and the Borda count orders each group.
 `IndexingResult.fom_panel_disagrees` is true when the members' first choices differ, which means at least one blind spot is active, and the gate reads it ([The confidence gate](#the-confidence-gate)).

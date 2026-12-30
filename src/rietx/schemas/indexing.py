@@ -1153,10 +1153,12 @@ class FigureOfMerit(Base):
         How many lines the lattice predicts, in the range the figure reads. 0 where
         too few lines were observed to compute it.
     k_sigma
-        How close a predicted line had to lie to count as an observed one, in esds
-        of that line. Only the three fractions use it, and
-        ``predicted_seen_fraction`` takes the width of the peak instead where that
-        is larger.
+        How close a predicted line had to lie to count as an observed one, in
+        multiples of that line's esd. Only the three fractions use it. For
+        ``indexed_fraction`` and ``indexed_intensity_fraction`` the esd is first
+        widened by the shift allowance, as in the search.
+        ``predicted_seen_fraction`` uses the esd alone, and takes the width of the
+        peak instead where that is larger.
     mean_discrepancy
         The mean distance from a line to the nearest line of the other kind, each
         observed line to a predicted one for ``m20`` and ``f_n``, and each predicted
