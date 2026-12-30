@@ -99,6 +99,7 @@ ALONE = {
     "Params.svelte: del structure.phases": SHOWN,
     "Params.svelte: ref.edit(structure=ref.history[": SHOWN,
     "Params.svelte: structure.phases[{}].intensities": SHOWN,
+    "Params.svelte: {}  # ref.edit(structure=…)": SHOWN,
     "Params.svelte: ref.edit(structure=structure_from_cif": SHOWN,
     "SpaceGroup.svelte: structure.phases": SHOWN,
     "Plan.svelte: p.doc.plan = {}, {}": "shows the plan's length and name; its script is the plan",
@@ -395,6 +396,10 @@ def edits_of_the_whole_structure(pair):
     out = w.structure_aniso({"path": B, "on": True})
     pair.model(structure=out["structure"])
     pair.same()
+    for body in ({"feature": "stephens_strain"}, {"feature": "march_dollase", "axis": [0, 0, 1]},
+                 {"feature": "spherical_harmonics_texture", "order": 4},
+                 {"feature": "stephens_strain", "on": False}):
+        pair.model(structure=w.structure_feature({"phase": 0, **body})["structure"])
     out = w.params_patch({"atoms": {B: {"label": "B1"}}})
     pair.model(structure=w.structure()["structure"])
 
