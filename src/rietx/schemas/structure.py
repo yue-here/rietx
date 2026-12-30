@@ -50,6 +50,7 @@ from .common import (
     stamp_model,
     validating_edit_candidate,
 )
+from .modulation import Modulation, check_phase_modulation
 from .peak_equation import PeakEquation, Table1D, check_level, check_tables
 
 
@@ -2522,6 +2523,10 @@ class Phase(_InheritsDeclaredDefaults):
         '0', '0')``. It adds satellite reflections at H ± k. A Le Bail or Pawley fit
         gives them intensity, and a Rietveld fit computes none there. ``None`` adds
         none.
+    modulation
+        A modulation vector that need not be commensurate, and the orders of its
+        satellites. A Pawley fit gives them intensity and refines the vector with
+        the cell. ``None`` adds none.
     magnetic_symmetry
         The magnetic space group. Atoms can carry a moment only where it is set.
         ``None`` is a phase with no magnetic scattering.
@@ -2754,6 +2759,14 @@ class Phase(_InheritsDeclaredDefaults):
     # round-trip is bit-identical.  ``None`` (the default) is exactly off: a
     # phase declaring none compiles to the reflection list it always did.
     propagation_vector: tuple[str, str, str] | None = None
+    # The phase's incommensurate modulation vector (WP-2420), profile only: a
+    # declared line, the components of q on it, and the satellite orders that are
+    # reflection rows (``schemas.modulation``).
+    # **Beside** ``propagation_vector``, never in its place: that field keeps
+    # its commensurate, non-refinable meaning, and the two together are
+    # refused (``MODULATION_WITH_PROPAGATION_VECTOR``).  ``None``, the
+    # default, is exactly off.
+    modulation: Modulation | None = None
     # The phase's magnetic space group, as the magCIF operator and centring
     # loops (WP-1327).  ``None`` — the default — is exactly off, and it is the
     # only state in which an atom of this phase may carry no ``moment``:
@@ -3088,6 +3101,13 @@ class Phase(_InheritsDeclaredDefaults):
         refuse_moment_model_with_k(
             self.name, [f for f in MOMENT_MODEL_FIELDS
                         if getattr(self, f, None) is not None])
+        return self
+
+    @model_validator(mode="after")
+    def _modulation_is_usable(self, info: ValidationInfo) -> "Phase":
+        """A modulation beside k or a moment model is refused
+        (:func:`~rietx.schemas.modulation.check_phase_modulation`)."""
+        check_phase_modulation(self, stored=reading_stored_document(info))
         return self
 
     @model_validator(mode="after")
