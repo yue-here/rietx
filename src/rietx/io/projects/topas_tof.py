@@ -949,7 +949,8 @@ def read_tof_banks(stripped: str, active: str, time_of_flight: dict,
     ``unplaced`` is the reader's ``existing_prm`` edits it cannot place, and
     ``said`` its list of the values it could not settle, added to here."""
     quoted = _emptied(active)
-    ranged = quoted if written is None else _emptied(written)
+    written = active if written is None else written
+    ranged = _emptied(written)
     bodies = {}
     # macros whose body may not be the one the file runs: defined twice, or
     # holding a conditional, neither of which is resolved in ``stripped``
@@ -967,10 +968,14 @@ def read_tof_banks(stripped: str, active: str, time_of_flight: dict,
     macros = _topas._macro_bodies(stripped)
     in_file = _topas._declarations(active, unplaced)
     edited = Counter(name for name, *_ in _topas._edits(quoted))
+    # a dataset may open on the line a loop ends, and shows once that is blanked
+    unlooped = written
+    for m, close in _topas._expanded_loops(written):
+        unlooped = (unlooped[:m.start()] + _topas._blank(written[m.start():close])
+                    + unlooped[close:])
     starts, range_starts = (
         [o.start() for o in _topas._BLOCK.finditer(text)
-         if o["kw"] in _topas._DATASET_OPENERS]
-        for text in (active, active if written is None else written))
+         if o["kw"] in _topas._DATASET_OPENERS] for text in (active, unlooped))
     banks = {}
     for k, constructs in time_of_flight.items():
         if k is None or k >= len(starts):

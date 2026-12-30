@@ -1530,6 +1530,14 @@ def _bears_on_the_model(body: str) -> bool:
                 or _COVERED.search(masked))
 
 
+def _expanded_loops(active: str) -> list[tuple[re.Match, int]]:
+    """The loops :func:`expand_for_loops` expands and blanks."""
+    quoted = re.sub(r'"[^"\n]*"', lambda m: _blank(m.group()), active)
+    return [(m, close) for m, close in _top_level_loops(quoted)
+            if m["kind"] in ("xdds", "strs")
+            and _bears_on_the_model(quoted[m.end():close - 1])]
+
+
 def expand_for_loops(active: str, path) -> str:
     """Expand ``for xdds { … }`` and ``for strs [N to M] { … }`` textually.
 
@@ -1582,9 +1590,7 @@ def expand_for_loops(active: str, path) -> str:
                 f"parse as one (its head runs into the text before it), so "
                 f"which instances its body reaches, and where its body lands, "
                 f"is not something it can place.")
-    loops = [(m, close) for m, close in _top_level_loops(quoted)
-             if m["kind"] in ("xdds", "strs")
-             and _bears_on_the_model(quoted[m.end():close - 1])]
+    loops = _expanded_loops(active)
     if not loops:
         return active
     if hit := _UNSEEN_DATASETS.search(quoted):

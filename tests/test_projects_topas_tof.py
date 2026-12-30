@@ -677,6 +677,18 @@ def test_what_else_a_loop_states_does_not_change_the_range_it_gives(
         assert ("does not read" in str(bank.refused)) is (start is None)
 
 
+def test_a_dataset_opened_on_the_line_a_loop_ends_keeps_its_own_range(tmp_path):
+    """The reader sees that dataset only once the loop is expanded."""
+    one, two, three = (
+        _HEAD.replace("start_X 5000 finish_X 30000", f"start_X {x} finish_X 30000") + _PHASE
+        + _LAWS.format(**dict.fromkeys("flab", "")) for x in (1000, 2000, 3000))
+    path = tmp_path / "three.inp"
+    path.write_text(f"{one}for xdds {{ scale_pks = D_spacing^4; }} {two}{three}",
+                    encoding="utf-8")
+    banks = read_topas_inp(path).tof_banks.values()
+    assert [bank.start_x for bank in banks] == [1000.0, 2000.0, 3000.0]
+
+
 @pytest.mark.parametrize("macro", [
     "macro Bkg(c) { fit_obj = c Exp(-(X - Get(start_X)) / 100); }\n",
     "macro Bkg(c) {\n#ifdef LONG\nprm q = Get( start_X );\n#endif\n}\n",
