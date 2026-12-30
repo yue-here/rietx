@@ -33,6 +33,7 @@ from typing import Any, Literal
 from pydantic import Field, field_validator, model_validator
 
 from .common import Base, check_mode
+from .modulation import Q_GLOB
 
 #: What :attr:`PlanSpec.intermediate_ftol` and
 #: ``strategy.staged.RefinementPlan.intermediate_ftol`` both default to.
@@ -640,7 +641,7 @@ class PlanSpec(Base):
                                   self.intermediate_lorentz_window_tol))
 
     def preset_name(self, mode: str | None = None,
-                    geometry: str | None = None) -> str | None:
+                    geometry: str | None = None, modulated: bool = False) -> str | None:
         """The registered preset this plan equals, or ``None`` if it was edited.
 
         **Derived, never stored.**  A project records the *expanded* plan, the
@@ -662,6 +663,11 @@ class PlanSpec(Base):
         ``mode`` and ``geometry`` are the project's: a name stored through
         ``resolve_plan`` under a declared geometry carries that geometry's
         additions (WP-2015), so the bare preset alone no longer matches it.
+
+        ``modulated`` says that a phase of the project has a modulation.  A preset's
+        cell stage frees q (WP-2420), which matches nothing on any other phase, so
+        without one a plan stored before that still matches.  With one it differs
+        from the preset, since it leaves q where it is.
         """
         from ..strategy.staged import _MODE_SUBSTITUTES, PLAN_PRESETS, resolve_plan
 
@@ -675,7 +681,7 @@ class PlanSpec(Base):
                 # a stored bare expansion (made before the name swapped) must
                 # not wear it: a fresh pick of the name would run something else
                 continue
-            if self._runs_as(PlanSpec.from_plan(build()), mode):
+            if self._runs_as(PlanSpec.from_plan(build()), mode, modulated):
                 return name
         if geometry is None:
             return None
@@ -686,14 +692,20 @@ class PlanSpec(Base):
                 plan = resolve_plan(name, mode or "rietveld", geometry)
             except ValueError:
                 continue
-            if self._runs_as(PlanSpec.from_plan(plan), mode):
+            if self._runs_as(PlanSpec.from_plan(plan), mode, modulated):
                 return name
         return None
 
-    def _runs_as(self, preset: PlanSpec, mode: str | None) -> bool:
+    def _runs_as(self, preset: PlanSpec, mode: str | None,
+                 modulated: bool = False) -> bool:
         """Equal, or equal once ``preset``'s ``"auto"`` closing window is the
         ``None`` it settles to in every fit, and its Le Bail cap the 1 that was
-        the default through 1.14, where ``mode`` runs no Le Bail pass."""
+        the default through 1.14, where ``mode`` runs no Le Bail pass, and its
+        cell stage frees no q, where no phase has one."""
+        if not modulated and not any(Q_GLOB in s.turn_on for s in self.stages):
+            preset = preset.model_copy(update={"stages": [
+                s.model_copy(update={"turn_on": [g for g in s.turn_on if g != Q_GLOB]})
+                for s in preset.stages]})
         if self.lebail_passes == 1 and mode not in (None, "lebail"):
             preset = preset.model_copy(update={"lebail_passes": 1})
         if self.closing_window_tol is None and preset.closing_window_tol == "auto":

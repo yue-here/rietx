@@ -56,6 +56,7 @@ from .schemas.common import Diagnostic, Mode, check_mode, complaint
 from .schemas.history import NodeAction
 from .schemas.instrument import Instrument
 from .schemas.migrate import AtomNumbering, migrate_document_text, newer_writer, schema_key
+from .schemas.modulation import has_modulation
 from .schemas.pattern import WINDOW_KEYWORDS, PatternData, require_two_theta
 from .schemas.plan import PlanSpec
 from .schemas.project import PROJECT_FORMAT_VERSION, DataRef, ProjectDoc, check_interval
@@ -674,7 +675,8 @@ class Project:
         if plan is None:
             return "the default"
         geometry = self.refinement.instrument.geometry.kind
-        names = (plan.preset_name(mode, geometry)
+        modulated = has_modulation(self.refinement.structure)
+        names = (plan.preset_name(mode, geometry, modulated)
                  for mode in (self.doc.mode, "rietveld", "pawley", "lebail"))
         return next(filter(None, names), None) or (
             "the stages " + ", ".join(s.name for s in plan.stages))

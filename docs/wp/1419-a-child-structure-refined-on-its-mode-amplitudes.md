@@ -842,7 +842,7 @@ the reporter's fork.
       *Source* lines; Part 1 chapter.
 - [ ] Tests, including a synthetic zone-boundary superstructure whose
       published amplitude is recovered, with PNGs to `tests/output/`.
-- [ ] With a Pawley phase in the fit, find why a refit that frees nothing misses the fit's χ²
+- [x] With a Pawley phase in the fit, find why a refit that frees nothing misses the fit's χ²
       ([#2648](https://github.com/yue-here/rietx/issues/2648), found in PR #2647). Then ΔBIC is
       compared with a χ² the refit reproduces. `Refinement.evaluate` misses it in the same way, so
       the fault is wider than the block tests.
@@ -855,6 +855,10 @@ the reporter's fork.
     read 4010.529 to 4010.626, by where W started, and `evaluate` 4010.524 to 4010.526. After
     the same stage ran twice the two agree at 4010.524.
   - *Cause not known.* Holding the Pawley phase's cell leaves the difference (Mike).
+  - *Found and fixed 2026-12-27, PR #2653 (WP-2062):* such a fit skipped the last sizing of its peak windows. *Run
+    2026-12-30 at `4240f87aa2` by the issue triage:* the fit's χ² and `evaluate`'s agree to every printed digit in all nine rows of
+    the issue's script. Two separate fits can still differ by about 2 in χ² from the windows alone. Sharing the
+    magnetic windows between two compared fits is left to Mike's session (WP-2317, entry of 2026-12-26).
 
 ## Acceptance
 

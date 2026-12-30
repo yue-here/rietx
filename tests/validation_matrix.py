@@ -1146,6 +1146,23 @@ CLAIMS: tuple[Claim, ...] = (
     ),
     Claim(
         "test_acceptance_qpa_roundrobin",
+        "test_the_gaussian_widths_that_trade_with_w_have_no_esd", "qarr",
+        ("identity",),
+        "W and the six Gaussian specimen widths print no esd where all seven "
+        "are refined, and the Lorentzian sizes beside them keep theirs (#2715)",
+        reference="1/cos^2 = 1 + tan^2, so W - d, every gauss_size + d and "
+                  "every gauss_strain - d leave Gamma_G^2 the same at every "
+                  "angle, and a parameter that is not estimable has no "
+                  "standard error (Searle 1971, p. 169).  Arithmetic of the "
+                  "width formula: no width is compared with a measurement",
+        measured="exact, all seven absent on all eight mixtures; before, one "
+                 "shared esd of 634 (1a), 106, 77, 0.034, 0.052, 0.034, 0.073 "
+                 "and 1360 deg^2 (1h), Windows x64",
+        diagnostics=("COVARIANCE_DIRECTION_DISCARDED",),
+        features=("esds",),
+    ),
+    Claim(
+        "test_acceptance_qpa_roundrobin",
         "test_sample1_ponkcs_calibrated_on_1e_measures_every_mixture", "qarr",
         ("spread", "identity"),
         "weight fractions on the eight sample-1 mixtures with corundum as a "
@@ -3999,6 +4016,16 @@ GAPS: tuple[tuple[str, str], ...] = (
      "known without a refinement, such as an empty-container scan at the "
      "specimen scan's own monitor count with the specimen's transmission "
      "measured, so that its scale is computed rather than fitted."),
+    ("The refined modulation vector is not yet validated.",
+     "A Pawley fit refines the components of an incommensurate q with the "
+     "cell (WP-2420).  It is verified on synthetic patterns, where a planted q "
+     "comes back from starts either side, and against central differences and "
+     "the positions of a rational k (tests/test_modulation.py, "
+     "tests/test_cross_backend.py).  A published q is another program's fit "
+     "under another protocol, so it validates nothing.  What would close it: "
+     "a pattern whose own specimen's q was measured by another probe, such as "
+     "single-crystal or electron diffraction from the same batch at the same "
+     "temperature."),
 )
 
 
