@@ -110,6 +110,63 @@ source column still reports none. The 535 are accounted for by cause.
 
 ## Handover log
 
+- **2026-12-30** — W and the Gaussian size and strain widths print no esd wherever all of them
+  are refined together (#2715, a draft PR while 1.15.0 is cut). Only their combined
+  width is measured, so the number printed before was rounding: 634 deg² on `cpd-1a`, and
+  0.03 to 0.07 on 1d to 1g, where it passed for a measurement. A reader now sees "no esd" and
+  a warning that names the parameters. No refined value moves, and no other esd does.
+
+  - *Done.* `refine.width_flat_basis` reads the direction off the parameter table, never the
+    Jacobian, by the width hold's own null space. `discarded_directions(flat=)` counts it, on
+    both layouts of a joint fit, so WP-2219's marking and this WP's estimability test do the
+    rest. The one limit is n·eps of the largest singular value, the rounding of the
+    decomposition itself. A Stephens block, a soft restraint on one member, and a drawn phase
+    whose size or strain is held each leave nothing flat.
+  - *This changes which columns get no esd*, which § Non-goals left to WP-2219. The issue
+    triage of 2026-12-30 gave the task to this WP.
+  - *Consumers.* The CIF writes `W=0.006476… (su unknown)`. A tie onto W has no esd, and a tie
+    onto a determined sum keeps its own. Weight fractions, cell volumes and bonds are
+    unchanged. `size_agreement` and `strain_agreement` are `None` where a refined width has no
+    esd. That gate is #2556's, spelled as it spells it.
+  - *Measured* (Windows 11, `[dev]`, the compiled tier on). The eight `cpd-1` mixtures at a tenth,
+    one and ten times the difference step, W free and W held, 48 fits: W and the six Gaussian
+    widths have no esd in all 24 W-free fits, and everything else is bit-identical to
+    `4240f87aa2`. 146 fits of 17 acceptance files, run on both
+    trees: the 74 the issue counted lose these esds, and nothing else differs by a bit.
+  - *Open: should the direction also be taken out before the inversion?* The triage entry says
+    so. The job said no esd off the direction may move, and the two conflict, because the
+    difference error of the width columns leaks along the direction. This branch leaves the
+    inversion alone. A blind check preferred the removal. Esds of V and of zincite's
+    `lor_strain`, relative to an accurate Jacobian's at the same answer:
+
+    | cpd-1 | a | b | c | d | e | f | g | h |
+    |---|---|---|---|---|---|---|---|---|
+    | V, as built | 1.00 | 1.02 | 1.00 | 1.07 | 1.00 | 1.18 | 1.05 | 1.05 |
+    | V, removed | 1.00 | 1.00 | 1.00 | 0.99 | **0.54** | 0.97 | 0.95 | 1.00 |
+    | `lor_strain`, as built | 1.02 | 1.00 | 1.01 | 1.20 | 1.03 | 1.12 | 1.25 | 1.00 |
+    | `lor_strain`, removed | 1.00 | 1.00 | 1.00 | 1.01 | 1.02 | 1.02 | 1.06 | 1.00 |
+
+    On 1e V's own column is 26 % wrong, because its difference step crosses the width floor,
+    and dropping W's column instead of projecting gives the same short esd. So removal is
+    right on seven of eight and exposes a second defect on the eighth. #2556 replaces that
+    derivative. An accurate width column for the covariance alone would repair both.
+  - *Review.* `/code-review high --fix` found one defect, fixed: a fit freeing only these widths still printed
+    an agreement ratio, because an empty esd table read as no covariance formed. #2556 has the same
+    `undetermined_paths` and needs the same fix.
+  - *Generality* (the judge, 2026-12-30): `COVARIANCE_DIRECTION_DISCARDED` **holds** at tier 1,
+    ambiguity 1, as do the two rounding limits in `refine._width_null_space` and the
+    agreement gate. Its notes, not acted on: the code's advice still offers "widen the fitted
+    range", which cannot separate these three; the message says the solve discards the
+    direction, which is loose where the inversion kept it; `FLOOR_SEED_DEG`'s audit row still
+    argues from the cpd-1a width esds, which are now absent; and a phase the noise hides, with its
+    widths held, still counts as fixing W, so the old numerical test decides there.
+  - *Gotchas.* `soft_modes`, the support test and the solver's own stop read the raw Jacobian
+    as before, since they steer the fit. A history step saved earlier with an esd on W reads as
+    having none when its covariance is formed again.
+
+  Next: the open question above, then the PR leaves draft after 1.15.0. #2710 (a joint fit's
+  report withholds two esds the data determine) is this WP's other task from the same triage.
+
 - **2026-11-23** — a close attempt by a ghostshift runner (batch close-2026-11-23, PR #1815),
   which left the WP open.
 
