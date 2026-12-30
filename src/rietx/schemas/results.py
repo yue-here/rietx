@@ -1953,30 +1953,21 @@ class DistortionTotal(Base):
 
     A block is every mode of ``Phase.distortion_modes`` sharing one ``(irrep,
     k, isotropy_group)``, over all parent sites: fixed by symmetry before the
-    fit, never found from the data (#286, 2026-09-16).  ``modes`` are the
-    block's indices in ``Phase.distortion_modes.modes`` and ``n_modes`` their
-    count, m.  ``a_tau`` is the block's amplitude, the norm √(Σ A_ν²) of its
-    mode amplitudes in Å, the AMPLIMODES unit the record is normalised in, so
+    fit, never found from the data (#286, 2026-09-16).  ``a_tau`` is √(Σ A_ν²)
+    in the AMPLIMODES unit the record is normalised in, so
     it does not depend on the basis inside the block (Perez-Mato, Orobengoa &
     Aroyo 2010, *Acta Cryst.* A**66**, 558, eqs. 5–7).
 
-    ``esd`` is a_tau's esd from the block's own covariance, √(c·Cov·cᵀ) with
+    ``esd`` comes from the block's own covariance, √(c·Cov·cᵀ) with
     c = A/a_tau, through the same covariance every reported esd comes from
-    (Bérar–Lelann factor included, applied once).  ``esd_label`` says what it
-    is, on every block whatever its size: a linearised esd of a norm is
+    (Bérar–Lelann factor included, applied once).  A linearised esd of a norm is
     undefined at a_tau = 0 and biased up (the Rice distribution's) below about
-    2 esd.  ``t2`` is Hotelling's T² = Aᵀ·Cov⁻¹·A over the block's amplitudes,
-    with m beside it and no p: χ² is even in a symmetry-breaking amplitude, so
+    2 esd, whatever the block's size.  ``t2`` is Aᵀ·Cov⁻¹·A, with no p: χ² is
+    even in a symmetry-breaking amplitude, so
     where the block's truth may be zero T² ≈ 4 × the likelihood ratio and a
-    χ²_m p is wrong exactly there (``rietx.help``).  ``esd`` and ``t2`` are
-    ``None`` where the fit measured no covariance (no free amplitude in the
-    block, a column the data cannot see, a singular block, or ``esd`` at
-    a_tau = 0).
+    χ² p at ``n_modes`` is wrong exactly there (``rietx.help``).
 
-    ``primary`` says a generic displacement inside this block alone has
-    exactly the child's group (``None`` where the record's parent operations
-    do not map its reference structure onto itself, so the action the answer
-    is read from cannot be built), the block's isotropy group being the child's
+    ``primary`` says the block's isotropy group is the child's
     own (Perez-Mato, Orobengoa & Aroyo 2010, p. 561, primary and secondary).
     It is primary from the symmetry viewpoint (Perez-Mato et al. 2010, § 2),
     not § 4's energetic sense, which this flag cannot decide.  All ``False``
@@ -1986,20 +1977,14 @@ class DistortionTotal(Base):
     field was ``driving`` until #2020: ``IrrepModes.primary`` asks the same
     question, so it carries the same word.  A stored result's ``driving``
     key reads as ``primary``, and the attribute ``driving`` names it.
-    ``sign_convention``
-    states which sign the amplitudes carry, and ``largest_displacement`` is the
-    largest atomic displacement this block's amplitudes put on any atom of
-    the child, in Å in the record's reference metric (ISODISPLACE's figure).
+    ``largest_displacement`` is ISODISPLACE's figure, in the record's
+    reference metric.
 
-    ``reference_strain`` is the Γ1 strain ε_i = a_i/a_ref,i − 1 per parent
-    axis between the refined parent cell (``Phase.parent_cell``) and the
-    record's fixed ``reference_cell`` (``distortion.reference_strain``), the
-    same on every block of a phase, and ``reference_strain_esd`` each
-    ε_i's esd, σ(a_i)/a_ref,i (an entry ``None`` where the edge was held or
-    the data did not measure it).  ``a_tau`` is in the reference metric, so a
-    parent cell stated off the crystal's rescales it (by 1/(1 + ε) for a
-    cubic parent): the strain says by how much.  Both ``None`` for a phase
-    with no ``parent_cell`` (a parent stated by an operator list).
+    ``reference_strain`` is the Γ1 strain ε_i = a_i/a_ref,i − 1
+    (``distortion.reference_strain``) and its esd σ(a_i)/a_ref,i, the
+    same on every block of a phase.  A
+    parent cell stated off the crystal's rescales ``a_tau`` (by 1/(1 + ε) for a
+    cubic parent).  A parent stated by an operator list has no ``parent_cell``.
 
     The strain is read off the parent cell, so the lattice-shift reading below
     never changes it.  Every other field is read off the fitted structure.
@@ -2014,6 +1999,58 @@ class DistortionTotal(Base):
 
     No verdict, threshold or correlation field: the block's comparison is
     ``Refinement.distortion_block_tests``.
+
+    Attributes
+    ----------
+    phase
+        The phase's place in ``Structure.phases``, counted from 0.
+    irrep
+        rietx's own label for the irrep the block's modes share. A published table
+        or another program can use a different label for the same irrep.
+    k
+        The wavevector of that irrep, as three fractions of the parent's reciprocal
+        axes.
+    isotropy_group
+        The space group a general displacement along this irrep's modes leaves.
+    modes
+        The block's modes, as places in ``Phase.distortion_modes.modes`` counted
+        from 0.
+    n_modes
+        How many modes the block has.
+    a_tau
+        The block's amplitude in Å: the square root of the sum of its squared mode
+        amplitudes. Each mode is normalised over a primitive cell of the child, in
+        the reference cell.
+    esd
+        The esd of ``a_tau``, in Å. ``None`` where the fit gave no covariance, the
+        data does not determine ``a_tau``, an amplitude behind it was held, or
+        ``a_tau`` is 0.
+    esd_label
+        A fixed sentence on what ``esd`` is and where it fails, to print beside it.
+    t2
+        Hotelling's T² of the block's amplitudes against zero. Do not read a p value
+        for it from the χ² distribution of ``n_modes``. Near zero amplitude it is
+        about four times the likelihood ratio. ``None`` where the fit gave no
+        covariance, or an amplitude behind it was held or is not measured.
+    primary
+        Whether a general displacement along this block alone already gives the
+        child's symmetry. Where every block says no, the child needs several of them
+        together. ``None`` where it could not be worked out, since the recorded
+        parent symmetry does not carry the reference structure onto itself.
+    sign_convention
+        A fixed sentence on which signs the amplitudes carry. Only relative signs
+        are measured.
+    largest_displacement
+        The farthest this block's modes move any atom of the child, in Å.
+    reference_strain
+        How far the refined parent cell is from the reference cell: for a, b and c,
+        the refined length over the reference length, minus 1. ``a_tau`` is measured
+        in the reference cell, so this says how far that cell is off. ``None`` for a
+        phase with no ``parent_cell``.
+    reference_strain_esd
+        The esd of each of the three. An entry is ``None`` where that edge was held
+        or not measured, or the fit gave no covariance. ``None`` as a whole where
+        ``reference_strain`` is.
     """
 
     phase: int
@@ -2260,26 +2297,53 @@ class MomentAngleTest(Base):
     ``MOMENT_DIRECTION_SUPPORT`` of the largest of its sites' modulus columns.
     The test then refits the other columns by one linear step at the stop and
     at that point.  ``statistic`` is the difference in data χ² over
-    χ²_red·f².  The angles pass when it is at most ``cut``, the 95 % point of
+    χ²_red·f², and ``cut`` the 95 % point of
     the χ̄² mixture for ``len(paths)`` one-sided directions (Self & Liang,
-    1987; Shapiro, 1985).  Their columns then leave the covariance, so each
-    has no esd, and their values stand.  On a single fit
+    1987; Shapiro, 1985).  The columns of a set that passes leave the
+    covariance.  On a single fit
     ``Refinement.profile_interval`` computes such an angle's interval on
     request (WP-2354).
 
-    ``paths`` are free columns.  A caller's ``vars.X`` driving only moment
-    angles is one of them.  The angles it drives share its verdict.
+    The angles a caller's ``vars.X`` drives share its verdict.
 
     A set that fails and has more than one angle drops one and is tested
     again.  The dropped angle contributes most to the second-order change, or
     has the largest column where the Newton step did not reach the floor.
-    ``reached`` is ``False`` for a set whose Newton step did not reach it, and
-    ``statistic`` is then ``None``.
 
-    ``half_widths`` is filled on a round that passed.  Per angle, it is the
-    distance either side of the stationary direction at which the data χ²,
-    every other parameter held, rises by χ²_red·f².  It is no esd.  It is the
+    ``half_widths`` is where the data χ² has risen by χ²_red·f², the
     step ``Refinement.profile_interval`` starts from for such an angle.
+
+    Attributes
+    ----------
+    paths
+        The free parameters tested together, by dot-path. Each is a moment angle, or
+        a variable that drives only moment angles.
+    reached
+        Whether the test found a point where the pattern stops changing with these
+        angles.
+    statistic
+        How far χ² rises from the fitted angles to that point, with the other
+        parameters refitted by one linear step. It is in units of the reduced χ²
+        times the square of the Bérar-Lelann factor. ``None`` where ``reached`` is
+        false or the value is not finite.
+    cut
+        The largest ``statistic`` that passes, for this many angles at the 95 %
+        level.
+    zeroed
+        Whether the angles passed. They then have no esd, and every other esd is
+        worked out without them. Their values stay as fitted.
+    stationary_at
+        Where that point is: the value of each of ``paths`` there, in radians for an
+        angle. Empty where ``reached`` is false.
+    half_widths
+        How far each of ``paths`` can move from ``stationary_at`` before χ² rises by
+        one of those units, with every other parameter fixed. It is no esd. Empty on
+        a round that failed. A path is missing where χ² does not curve with it.
+    flat_rotation
+        For a round that passed, one check per site that the pattern leaves free to
+        turn about some axis. Empty where no site is. ``None`` where nothing was
+        checked: the round failed, the fit was a joint fit, or the result is older
+        than the field.
     """
 
     paths: list[str]
@@ -2287,15 +2351,9 @@ class MomentAngleTest(Base):
     statistic: float | None = None
     cut: float
     zeroed: bool
-    #: each angle's value where the Newton step drove the columns to the
-    #: floor, filled when ``reached``.  The distance from the fitted value is
-    #: what the statistic was read across.
     stationary_at: dict[str, float] = Field(default_factory=dict)
     half_widths: dict[str, float] = Field(default_factory=dict)
-    #: on a round that passed, the flat-rotation check of each three-DOF site
-    #: its angles move that has a flat rotation axis (#1576 Q6): ``[]`` where
-    #: none has one, ``None`` where the check did not run (a round that
-    #: failed, a joint fit, a result stored before the field).
+    #: the check of #1576 Q6, on each three-DOF site the round's angles move
     flat_rotation: list[FlatRotationCheck] | None = None
 
 
@@ -2315,20 +2373,36 @@ class FlatRotationCheck(Base):
 
     Read at the round's stationary point, the other parameters at the fit's
     values.  ``axis`` is the hold's own probe of the site
-    (``refine._flat_rotation_axis``), in crystal-axis components.
-    ``sin_psi`` is |u × s|, how far that rotation moves the unit direction
+    (``refine._flat_rotation_axis``).
+    ``sin_psi`` is |u × s| for the moment's unit direction
     s.  ``overlap`` is the length of the rotation's unit tangent projected on
     the span of the free columns' own tangents, each read off the column's
     coefficients on the site's two angles (``ParameterTable.local_jacobian``),
-    so a variable counts and one driving both angles counts once: 1 when the
-    rotation lies in that span, 0 when the free angles are orthogonal to it,
-    as the hold's turn makes them.  ``fired`` is ``sin_psi`` above
+    so a variable counts and one driving both angles counts once.  The hold's
+    turn makes the free angles orthogonal to it.  ``fired`` is ``sin_psi`` above
     ``refine.FLAT_ROTATION_MOVE_FLOOR`` with ``overlap`` within
     ``refine.FLAT_ROTATION_SPAN_TOL`` of 1.
 
-    ``angles`` maps the site's polar and azimuth paths to the free column
-    that moves each, or ``None`` where none does, so a reader can name what
-    left the rotation free.
+    Attributes
+    ----------
+    site
+        The dot-path of the atom that carries the moment.
+    axis
+        The axis that the pattern cannot see the moment turn about. Its components
+        are along unit vectors on a, b and c, as a moment's are.
+    sin_psi
+        The sine of the angle between the moment and that axis. At 0 the moment lies
+        on the axis, and turning about it changes nothing.
+    overlap
+        How much of that turn the free angles can follow, from 0 to 1. At 1 they can
+        make the whole turn. It is also 0 where ``sin_psi`` is 0.
+    angles
+        What moves the site's two moment angles: the free parameter behind each, by
+        the angle's dot-path. ``None`` for an angle that nothing free moves.
+    fired
+        Whether the moment is off the axis and the free angles can make the whole
+        turn. The round then passed for that reason, and not because symmetry fixes
+        the direction.
     """
 
     site: str
@@ -4043,20 +4117,41 @@ class MagneticWidthRungs(Base):
     width's own value/esd, so a large shift measures how strongly the width
     correlates with the moment, not whether the width is real.
 
-    ``held_stage`` is the first stage that moved the moment while no magnetic
-    width could move, each width staying at the value it had; ``free_stage``
-    the last stage that moved the moment with a width moving.  A width or a
+    A width held in ``held_stage`` stays at the value it had.  A width or a
     moment tied to a free row, a variable's included, moves with it.  Moments
-    that one column drives are one measurement and have one row.
-    ``held_moment`` and ``free_moment`` are |m| in μ_B at the end of each,
-    ``held_esd`` and ``free_esd`` their esds (``None`` where that stage
-    measured none), and ``delta_moment`` is ``free_moment − held_moment`` in
-    μ_B.  ``widths`` and ``width_esds`` are the magnetic widths the free
-    stage refined, by path, in degrees.  ``freed_between`` lists every other
-    path free in a stage after the held one, up to and including the free
-    one, and not free in the held stage: what else could have moved the moment
-    between the two fits.  A variable that drives only magnetic widths is left
+    that one column drives are one measurement.
+    ``freed_between`` leaves out what was already free in the held stage.  A
+    variable that drives only magnetic widths is left
     out with them; a path that moves a width and something else is listed.
+
+    Attributes
+    ----------
+    path
+        The dot-path of the moment's modulus, ending ``moment.dof0``. Moments that
+        one parameter drives share a row under one of their paths.
+    held_stage
+        The first stage that refined the moment with every magnetic width fixed.
+    held_moment
+        The size of the moment at the end of that stage, in μB.
+    held_esd
+        Its esd in that stage, in μB. ``None`` where the stage measured none.
+    free_stage
+        The last stage that refined the moment together with a magnetic width.
+    free_moment
+        The size of the moment at the end of that stage, in μB.
+    free_esd
+        Its esd in that stage, in μB. ``None`` where the stage measured none.
+    delta_moment
+        ``free_moment`` minus ``held_moment``, in μB. A large shift says the width
+        and the moment are strongly correlated. It does not say the width is real.
+    widths
+        The magnetic widths refined in ``free_stage``, in degrees, by dot-path.
+    width_esds
+        Their esds in degrees, by the same paths. ``None`` for a width that stage
+        did not measure.
+    freed_between
+        The other parameters freed after ``held_stage`` and by the end of
+        ``free_stage``. They too can have moved the moment.
     """
 
     path: str
