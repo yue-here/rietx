@@ -157,7 +157,7 @@ are greyed in a Le Bail project, whose mode is set in the [Text](gui-guide.md#te
 
 A phase band's `⋯` in Parameters switches three corrections on and off. A tick
 marks what is on. Each click is one step in History, and `⌘Z` takes it back.
-The rows a correction adds arrive unticked, so nothing refines until you tick
+The rows a correction adds arrive with no tick, so nothing refines until you tick
 them or a plan's stage frees them.
 
 | Item | Adds |
