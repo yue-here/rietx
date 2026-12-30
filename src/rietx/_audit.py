@@ -8967,9 +8967,7 @@ ROWS: tuple[Row, ...] = (
                   "candidate one engine found low (found_by and engines_disagree say so), "
                   "ranks it below every agreed one, and sets off both retries when nothing "
                   "agrees. In Mike's runs on #1059, dropping the floor where the clock cut "
-                  "the search let in more wrong cells than true ones. #2476's record of what "
-                  "trial_error never entered does not change that: in the same runs it was "
-                  "seldom why a true cell had one engine, and more often held for a wrong one"),
+                  "the search let in more wrong cells than true ones"),
         grounds=("Ruled by Mike on #1059, answer 6, 2026-12-23. A cell under the floor keeps "
                  "its evidence, and only the reported cap can cut it. Provisional: looked at "
                  "again once #2476's record of what the engines never entered is on main."),
