@@ -106,8 +106,8 @@ from ..viz import theme
 from ..viz.compare import decimation_index
 from ..viz.packed import Packed
 from . import formula as formula_mod
-from . import method as method_mod
 from . import instrument_features, named_plans, phase_features, series_store, symmetry
+from . import method as method_mod
 from . import recovery as recovery_mod
 from . import series as series_mod
 from .agent import (
@@ -2907,6 +2907,7 @@ class GuiSession:
         was = ref.instrument
         #: how a restraint's paths read after the edit: all as before, but for a removal
         drop: Callable[[str], str | None] = str
+        gone: int | None = None
         if feature in instrument_features.ROUGHNESS:
             now = instrument_features.choices(
                 instrument, ref.structure, p.doc.mode)["roughness"]
@@ -2951,16 +2952,18 @@ class GuiSession:
             call = f"del instrument.extra_components[{index}]"
             drop = instrument_features.without_component(index)
             stale = instrument_features.is_component(index)
-            # `edit` tells one component from another by its content, so two
-            # alike would leave it unsure which one went
-            ref.instrument = was.model_copy(deep=True)
-            ref.instrument.extra_components[index].label = "(deleted)"
+            gone = index
         structure = ref.structure.model_copy(deep=True)
         dropped = phase_features.renumber_restraints(structure, drop)
         moved = structure != ref.structure
         free = ref._free_paths
-        ref._free_paths = [q for q in free if not stale(q)]
         try:
+            ref._free_paths = [q for q in free if not stale(q)]
+            if gone is not None:
+                # `edit` tells one component from another by its content, so two
+                # alike would leave it unsure which one went
+                ref.instrument = was.model_copy(deep=True)
+                ref.instrument.extra_components[gone].label = "(deleted)"
             node, warned = self._edit(structure=structure if moved else None,
                                       instrument=instrument, label=said)
         except BaseException:

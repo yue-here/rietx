@@ -54,6 +54,7 @@ const ROWS = [row("phases.0.scale", true), row("phases.0.atoms.Ca1.biso"), row("
               row("instrument.zero_shift")];
 /** an extra peak in the table, where `withPeak` puts one */
 const PEAK_ROWS = ["center", "area"].map((f) => row(`instrument.extra_components.0.${f}`));
+let morePeaks: ReturnType<typeof row>[] = [];
 /** F1 anisotropic on its 6-fold axis: two ADP DOFs (U33; U11 = U22 = 2U12) */
 let withAdp = false;
 const ADP_ROWS = [row("phases.0.atoms.F1.adp.0"), row("phases.0.atoms.F1.adp.1")];
@@ -64,7 +65,7 @@ const X_ROWS = [row("phases.0.atoms.Ca1.x"), row("phases.0.atoms.F1.x")];
 let placeholders: string[] = [];
 /** a run holds the model: its rows carry no esd until it ends */
 let running = false;
-const rowsNow = () => [...ROWS, ...(withPeak ? PEAK_ROWS : []), ...(withX ? X_ROWS : []), ...(withAdp ? ADP_ROWS : [])]
+const rowsNow = () => [...ROWS, ...(withPeak ? PEAK_ROWS : []), ...morePeaks, ...(withX ? X_ROWS : []), ...(withAdp ? ADP_ROWS : [])]
   .filter((r) => !/atoms\.F1\./.test(r.path) || STRUCTURE.phases[0].atoms.length > 1);
 
 vi.mock("../api", () => ({
@@ -133,6 +134,7 @@ beforeEach(() => {
   instrumentFeature.mockClear();
   roughness = SMOOTH;
   withPeak = false;
+  morePeaks = [];
   patchParams.mockClear();
   checkAtoms.mockClear();
   patchInstrument.mockClear();
@@ -456,6 +458,44 @@ describe("the Parameters panel's menus", () => {
       expect(menuLabels()).toEqual(["Delete"]);
       // no other group has a menu
       expect(document.querySelectorAll(".head .more")).toHaveLength(1);
+    });
+
+    it("carry a tick made while a delete is on its way to the peak it was made on", async () => {
+      withPeak = true;
+      const later = (i: number, value: number) => ["center", "area"].map((f) => ({
+        ...row(`instrument.extra_components.${i}.${f}`), value }));
+      morePeaks = [...later(1, 2), ...later(2, 3)];
+      await open();
+      let land = (_: unknown) => {};
+      instrumentFeature.mockImplementationOnce(() => new Promise((r) => { land = r; }));
+      named("Extra peak at 1° actions")!.click();
+      flushSync();
+      named("Delete")!.click();
+      flushSync();
+      const box = (i: number) => document.querySelector<HTMLInputElement>(
+        `.row[data-row="instrument.extra_components.${i}.area"] input.vary`)!;
+      box(1).click();
+      flushSync();
+      withPeak = false;
+      morePeaks = [...later(0, 2), ...later(1, 3)];
+      land({ changed: true, instrument: {}, api_call: "del instrument.extra_components[0]" });
+      await settle();
+      expect([box(0).checked, box(1).checked]).toEqual([true, false]);
+    });
+
+    it("delete nothing where the peaks changed while the menu was open", async () => {
+      withPeak = true;
+      await open();
+      named("Extra peak at 1° actions")!.click();
+      flushSync();
+      withPeak = false;
+      void (app as any).runInstrumentRow("roughness:suortti");   // it reloads the table
+      await settle();
+      instrumentFeature.mockClear();
+      named("Delete")!.click();
+      flushSync();
+      expect(instrumentFeature).not.toHaveBeenCalled();
+      expect(document.querySelector("p.bad")!.textContent).toContain("Open it again");
     });
 
     it("wait for a pending edit, which a renumbered peak would take", async () => {

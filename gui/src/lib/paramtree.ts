@@ -581,6 +581,14 @@ export function componentsOf(rows: readonly ParamRow[]): Component[] {
   });
 }
 
+/** `path` once component `index` is deleted: null for its own, and one place up
+ *  for each after it (`gui/instrument_features.py:without_component`). */
+export function withoutComponent(path: string, index: number): string | null {
+  const m = COMPONENT.exec(path);
+  if (!m || Number(m[1]) < index) return path;
+  return Number(m[1]) === index ? null : path.replace(/\d+/, String(Number(m[1]) - 1));
+}
+
 /** One group for each, its rows under its own name. The table numbers them by
  *  place, so a family's rows alone would mix one peak's numbers with another's. */
 function componentGroups(rows: readonly ParamRow[], kept: readonly ParamRow[]): Group[] {

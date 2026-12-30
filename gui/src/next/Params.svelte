@@ -70,8 +70,8 @@
   import { paramKey, resolve, type HelpCorpus } from "../lib/help";
   import { drawnU, editText, expText, numParts, slotWidth, slotsFor, type NumParts,
            type Slots } from "../lib/numslot";
-  import { buildTree, componentsOf, MATRIX, phasesNamed, phaseTitle, triState, type AtomRow,
-           type Component, type Group, type Line,
+  import { buildTree, componentsOf, MATRIX, phasesNamed, phaseTitle, triState, withoutComponent,
+           type AtomRow, type Component, type Group, type Line,
            type Section } from "../lib/paramtree";
   import type { AtomNames, ParamsDraft, VariableSpec } from "../lib/recovery";
   import { asGlob, editState, matches, panelRows, selection,
@@ -565,8 +565,16 @@
    *  their atom to its new name. */
   function follow(names: typeof nameEdits) {
     if (![...names.values()].some((fields) => fields.label)) return;
-    const to = (path: string) => renamedPath(path, names);
-    const rekey = <V>(map: Map<string, V>) => new Map([...map].map(([path, v]) => [to(path), v] as const));
+    moveKeys((path) => renamedPath(path, names));
+  }
+
+  /** Read the path of every pending edit and picked value through `to`, and
+   *  drop those it answers null for. */
+  function moveKeys(to: (path: string) => string | null) {
+    const rekey = <V>(map: Map<string, V>) => new Map([...map].flatMap(([path, v]) => {
+      const now = to(path);
+      return now === null ? [] : [[now, v] as const];
+    }));
     edits = rekey(edits);
     varyEdits = rekey(varyEdits);
     holdEdits = rekey(holdEdits);
@@ -576,8 +584,11 @@
     nameEdits = rekey(nameEdits);
     tieEdits = rekey(tieEdits);
     tieValues = rekey(tieValues);
-    equalEdits = new Map([...equalEdits].map(([path, source]) => [to(path), to(source)] as const));
-    picked = new Set([...picked].map(to));
+    equalEdits = new Map([...rekey(equalEdits)].flatMap(([path, source]) => {
+      const now = to(source);
+      return now === null ? [] : [[path, now] as const];
+    }));
+    picked = new Set([...picked].map(to).filter((path) => path !== null));
   }
 
   /** One `PATCH /api/params`: the route's answer when it landed, null when it
@@ -1065,6 +1076,12 @@
       return;
     }
     if (m.kind === "component") {
+      // a peak is named by its place, which an agent's edit can give to another
+      // while this menu is open
+      if (!componentsOf(rows).some((c) => c.index === m.component.index && c.title === m.component.title)) {
+        refusal = "The peaks changed while this menu was open. Open it again.";
+        return;
+      }
       void switchInstrument(m.component.kind, false, { index: m.component.index })
         .then((why) => { refusal = why; });
       return;
@@ -1336,6 +1353,10 @@
       const answer: any = await api.instrumentFeature(feature, on, given);
       if (answer.changed) say("call", `${answer.api_call}  # ref.edit(instrument=…)`, modelsScript(answer));
       refusal = "";
+      // the peaks after a deleted one move up a place, and what was picked or
+      // edited on them while the request was on its way goes with them
+      const gone = given.index;
+      if (!on && gone !== undefined) moveKeys((path) => withoutComponent(path, gone));
       await landed();
       return "";
     } catch (exc) {

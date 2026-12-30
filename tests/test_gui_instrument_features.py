@@ -14,7 +14,12 @@ import rietx as rx
 from rietx.gui import GuiSession
 from rietx.gui import instrument_features as features
 from rietx.gui.session import GuiError
-from rietx.schemas.structure import ExpressionRestraint, LinearRestraint, ValueRestraint
+from rietx.schemas.structure import (
+    BondRestraint,
+    ExpressionRestraint,
+    LinearRestraint,
+    ValueRestraint,
+)
 from tests.test_project import _write_xye
 from tests.test_refine_synthetic import perturbed_models, synthesize
 
@@ -216,6 +221,23 @@ def test_an_edit_the_library_refuses_puts_everything_back(window, monkeypatch):
     with pytest.raises(GuiError):
         window.instrument_feature({"feature": "peak", "on": False, "index": 0})
     assert ref.instrument == was and ref._free_paths == [f"{LIST}0.area"]
+
+
+def test_a_delete_refused_over_its_restraints_puts_everything_back(window):
+    """The structure can refuse the shortened list before the edit is reached."""
+    window.instrument_feature({"feature": "peak", "two_theta": 20.0})
+    ref = window.project.refinement
+    phase = ref.structure.phases[0]
+    phase.restraints = [ValueRestraint(path=f"{LIST}0.eta", target=0.1, sigma=0.1)]
+    # changed in place, so no check has read it yet
+    phase.restraints.append(BondRestraint(atom_i="gone", atom_j=phase.atoms[0].label,
+                                          target=2.0, sigma=0.1))
+    ref._free_paths = [f"{LIST}0.area"]
+    was, n = ref.instrument.model_copy(deep=True), len(window.project.history)
+    with pytest.raises(ValueError, match="gone"):
+        window.instrument_feature({"feature": "peak", "on": False, "index": 0})
+    assert ref.instrument == was and ref._free_paths == [f"{LIST}0.area"]
+    assert len(window.project.history) == n
 
 
 @pytest.mark.parametrize("body,stem", [
