@@ -35,7 +35,7 @@ report = rx.build_report(result)                     # numbers, not pixels
 result.plot(path="fit.png")                          # obs/calc/diff/ticks
 ```
 
-Output of the full script (trimmed at the `…`):
+Output of the full script, trimmed:
 
 ```text
 Pawley:   status=converged  Rwp=0.1348  GoF=5.12  a=10.251213 A
@@ -112,8 +112,8 @@ Validation suites are run in CI against real data. Details here: [docs/VALIDATIO
 ```sh
 git clone https://github.com/yue-here/rietx && cd rietx
 uv venv --python 3.12 && uv pip install -e ".[dev]"
-.venv/bin/python -m pytest -n auto --dist loadgroup -m "not slow"   # ~3-5 min
-.venv/bin/python -m pytest -n auto --dist loadgroup                 # + real-data acceptance, ~15-30 min
+.venv/bin/python -m pytest -n auto --dist loadgroup -m "not slow"   # ~20 min on a 12-core desktop
+.venv/bin/python -m pytest -n auto --dist loadgroup                 # + real-data acceptance, ~4 h in CI
 .venv/bin/python -m ruff check src tests examples
 ```
 
