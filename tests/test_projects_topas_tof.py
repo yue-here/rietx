@@ -728,6 +728,13 @@ def test_a_law_that_can_bend_is_refused_where_an_end_does_not_read(
     TT.to_tof_refinement(model, dataset=0, two_theta_bank_deg=90.0)
 
 
+def test_the_range_refusal_shows_the_law_behind_a_name(tmp_path):
+    _, bank = _bank(tmp_path, head=f"prm w = 3 D_spacing{_SHORT};\n" + _HEAD.replace(
+        "start_X 5000", "start_X LO"), phase=_PHASE + _LAW_SHAPE.format(width="w"))
+    (why,) = [w for _, w in bank.refused]
+    assert f"`w`, where `w = 3 D_spacing{_SHORT}`, follows" in why
+
+
 def test_a_macros_law_is_not_judged_by_the_range(tmp_path):
     """A sum of powers of d by definition, here one whose rate changes sign at
     20 Å: it reads as it does where the file states no range."""
@@ -1115,15 +1122,15 @@ def test_a_macro_argument_that_is_a_law_is_refused(tmp_path, edit, written):
 
 def test_the_rewrite_a_refused_tof_pv_offers_reads_as_that_law(tmp_path):
     _, bank = _bank(tmp_path, phase=_PHASE + _SHAPE.replace("@, 50", "@, = 30 D_spacing;: 45"))
-    offered = re.search(r"is read: `([^`]*)`", dict(bank.refused)["TOF_PV"])[1]
+    offered = re.search(r"without the macro is `([^`]*)`", dict(bank.refused)["TOF_PV"])[1]
     _, again = _bank(tmp_path, phase=_PHASE + offered + "\n"
                      + _LAW_SHAPE.split("\n", 1)[1])
-    assert again.refused == [] or [c for c, _ in again.refused] == ["peak width"]
+    assert again.refused == []
     assert again.sources["widths"] == "pv_fwhm/pv_lor"
     # and a fraction of zero, where the peak is rietx's own
     _, bank = _bank(tmp_path, phase=_PHASE + _SHAPE.replace(
         "@, 50", "@, = 30 D_spacing;: 45").replace("@, 0.3", "@, 0"))
-    offered = re.search(r"is read: `([^`]*)`", dict(bank.refused)["TOF_PV"])[1]
+    offered = re.search(r"without the macro is `([^`]*)`", dict(bank.refused)["TOF_PV"])[1]
     _, again = _bank(tmp_path, phase=_PHASE + offered + "\n"
                      + _LAW_SHAPE.split("\n", 1)[1])
     # σ = FWHM/2.3548 and FWHM = 1e-5 · 30 d · 10000 · d, so σ² = σ₂ d⁴
@@ -1284,6 +1291,68 @@ def test_an_equation_keeps_the_local_of_its_own_level(tmp_path, text, width):
     _, plain = _bank(tmp_path, phase=_PHASE + _LAW_SHAPE.format(width=f"{width} D_spacing"))
     assert bank.refused == []
     assert bank.profile["sig1"].value == pytest.approx(plain.profile["sig1"].value, rel=1e-12)
+
+
+@pytest.mark.parametrize("edits", [("", _TWICE), (_TWICE, ""), (_TWICE, _TWICE)])
+def test_a_datasets_edit_of_its_own_local_reaches_no_other_dataset(tmp_path, edits):
+    """A `local` is its dataset's (§ 2.7), and so is what an `existing_prm`
+    there makes of it."""
+    model = read_topas_inp(_inp(tmp_path, "".join(
+        _HEAD + _PHASE + "    local k 3\n" + edit + _LAW_SHAPE.format(width="k D_spacing")
+        for edit in edits)))
+    for k, edit in enumerate(edits):
+        _, plain = _bank(tmp_path, phase=_PHASE + _LAW_SHAPE.format(
+            width=f"{6 if edit else 3} D_spacing"))
+        assert model.tof_banks[k].profile["sig1"].value == plain.profile["sig1"].value
+
+
+@pytest.mark.parametrize("local, named", [
+    ("local s = If(1, 3, 4);", "s is declared as 's = If(1, 3, 4);'"),
+    ("local s 3 existing_prm s *= Foo(2);", "`existing_prm s *= Foo(2);` holds"),
+])
+def test_a_message_gives_a_phases_local_the_name_the_file_does(tmp_path, local, named):
+    diags: list = []
+    bank = read_topas_inp(_inp(tmp_path, _HEAD + _PHASE + _LAW_SHAPE.format(
+        width="w D_spacing") + _PHASE + f"    {local}\n    prm w = 3 s;\n"
+        + _LAW_SHAPE.format(width="w D_spacing")), diagnostics=diags).tof_banks[0]
+    said = [w for _, w in bank.refused] + [
+        d.message for d in diags if d.code == "TOPAS_VALUE_UNSETTLED"]
+    assert len(said) == 1 and named in said[0]
+    assert "of_phase" not in said[0]
+
+
+@pytest.mark.parametrize("macro, width, printed", [
+    ("D_(n) { n D_spacing }", "D_(3)", "4.5"),
+    ("Q(n) { n Xo / 10000 }", "2 Q(3)", "9"),
+])
+def test_a_macro_with_arguments_that_holds_a_law_gives_no_number(
+        tmp_path, macro, width, printed):
+    """Its text is not opened here, and the number TOPAS wrote is one
+    reflection's."""
+    _, bank = _bank(tmp_path, head=f"macro {macro}\nprm w = {width};: {printed}\n" + _HEAD,
+                    phase=_PHASE + _LAW_SHAPE.format(width="w"))
+    assert [c for c, _ in bank.refused] == ["pv_fwhm / pv_lor"]
+
+
+def test_a_macro_named_like_a_reflections_variable_is_its_text(tmp_path):
+    _, plain = _bank(tmp_path, phase=_PHASE + _LAW_SHAPE.format(width="15"))
+    _, bank = _bank(tmp_path, head="macro M { 5 }\nprm w = 3 M;: 15\n" + _HEAD,
+                    phase=_PHASE + _LAW_SHAPE.format(width="w"))
+    assert bank.refused == [] and bank.profile["sig0"].value == plain.profile["sig0"].value
+    # with no number to read, the reason is not that it changes by reflection
+    for text, width in (("prm w = 3 M;\n", "w"), ("", "3 M")):
+        _, bank = _bank(tmp_path, head="macro M { 5 }\n" + text + _HEAD,
+                        phase=_PHASE + _LAW_SHAPE.format(width=width))
+        (why,) = [w for _, w in bank.refused]
+        assert "one reflection to the next" not in why
+
+
+@pytest.mark.parametrize("name", ["bank.xdd", "xdd.xy", "run-xdd.xy", "xdd/bank.xy"])
+def test_a_data_file_named_xdd_is_no_second_dataset(tmp_path, name):
+    _, bank = _bank(tmp_path, head=_HEAD.replace('"bank.xye"', name).replace(
+        "  start_X 5000 finish_X 30000\n", ""), phase=_PHASE + _LAW_SHAPE.format(
+        width="3 Exp(Ln(D_spacing))") + "for xdds 1 to 1 { start_X 5000 finish_X 30000 }\n")
+    assert (bank.start_x, bank.finish_x) == (5000.0, 30000.0) and bank.refused == []
 
 
 def test_a_law_stated_by_the_dataset_and_again_by_its_phase_is_said(tmp_path):

@@ -5803,6 +5803,8 @@ def test_an_edited_parameter_keeps_its_refine_state(tmp_path, prms, refined):
     ("macro Edit { existing_prm w = 0.25; }\nprm !w 0.5\nEdit", {}, "the macro Edit"),
     # the parameter edited is the macro's argument, or the macro is another's
     ("macro Set(v) { existing_prm v = 0.25; }\nprm !w 0.5\nSet(w)", {}, "the macro Set"),
+    ("macro By(v) { existing_prm w *= 2v; }\nprm !w 0.5\nBy(1.5)", {},
+     "`existing_prm w *= 2 1.5;` stands in the macro By"),
     ("macro In(v) { existing_prm v = 0.25; }\nmacro Out(u) { In(u) }\n"
      "prm !w 0.5\nOut(w)", {}, "the macro In"),
     # `+=` rests on w's own equation, as `w = w + 1` does

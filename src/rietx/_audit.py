@@ -5872,7 +5872,11 @@ ROWS: tuple[Row, ...] = (
                   'occupancy that may or may not be stated (_occupancy_stated: a name nothing '
                   'declares, or a parameter spelled like a keyword of the site), read as 1. The first '
                   'two are said only where a slot rests on one (_Symbols.said), the rest where '
-                  'they stand. Every other equation is '
+                  'they stand. Two things are not reported: an equation this reader cannot evaluate is '
+                  'read as the number TOPAS wrote after it, unless it is a law of the reflection '
+                  '(test_the_written_value_stands_where_the_equation_does_not_resolve), and an '
+                  'existing_prm in a later dataset does not reach the earlier one whose macro '
+                  'declares the prm. Every other equation is '
                   'evaluated or its construct refused, and every other edit applied, checked '
                   'against the reference\'s own worked examples (tests/test_projects_topas.py, the section on what a number '
                   'after `;:` means). In a slot the structure is built from, a stated value it cannot '
@@ -5880,7 +5884,9 @@ ROWS: tuple[Row, ...] = (
         responds=("quote no cell, scale, occupancy, coordinate, Biso, weight percent or "
                   "wavelength the `where` paths name (a path ending in min or max names a limit that is missing, and its edge "
                   "stands), "
-                  "or a fit started from one, before the value is settled from a TOPAS run"),
+                  "or a fit started from one, nor a time-of-flight bank's calibration, width, rate or "
+                  "fraction resting on the parameter the message names, for which `where` is empty, "
+                  "before the value is settled from a TOPAS run"),
         grounds=('TOPAS Technical Reference version 9: an existing_prm is evaluated in file '
                  'order (2.11), a local belongs to its dataset or phase (2.7), a `: 0` is replaced '
                  "by the value at the next run (2.9). In each cause the value read may differ "
@@ -10192,7 +10198,9 @@ ROWS: tuple[Row, ...] = (
                   "calibration that reads, and one, a POWGEN calibration, states a law "
                   "of the bending kind in a keyword the reader reads, in a bank refused "
                   "for other constructs.  None of the 695 states an end that does not "
-                  "read (2026-12-25), so that refusal meets no held file"),
+                  "read (2026-12-25), so that refusal meets no held file and rests on a planted "
+                  "term (tests/test_projects_topas_tof.py::"
+                  "test_a_law_that_can_bend_is_refused_where_an_end_does_not_read)"),
         grounds=("A domain bound of rietx's choosing: no physics fixes where a time-of-flight "
                  "reflection may fall.  Read-or-refuse on a law is an "
                  "action, and a refiner is named against the fixed range: one who judges over "
@@ -10212,7 +10220,8 @@ ROWS: tuple[Row, ...] = (
                  "its evidence. "
                  "Ruled by Mike on PR #2335; judging on out to the file's own range, and "
                  "refusing there, ruled by Mike on 2026-12-22 (PR #2237); refusing where a "
-                 "stated end does not read, ruled by Mike on 2026-12-23."),
+                 "stated end does not read, ruled by Mike on 2026-12-23 (WP-2328, "
+                 "handover log)."),
         approved="2026-12-22"),
     Row("rietx.io.projects.topas_tof._EXACT", "constant", tier=1, value=1e-09,
         evidence=("numerical floor: the relative residual under which a file's law counts as "
@@ -18294,7 +18303,8 @@ ROWS: tuple[Row, ...] = (
     Row("TOPAS_VALUE_UNSETTLED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=('names two ways to settle it: a TOPAS run, which writes the value after '
                   'each equation the message quotes, and the value as a number in place of '
-                  'its equation, name or macro, with what that costs (the tie). For an '
+                  'its equation, name or macro, with what that costs (the tie). For a law of '
+                  'D_spacing, which no number stands for, a name of its own. For an '
                   'occupancy that may or may not be stated, the line to type for each reading; '
                   'ranks nothing and proposes no value')),
     Row("VARIABLE_NOT_FREED.suggestion", "suggestion", tier=1, ambiguity=3, value=2,

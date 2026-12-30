@@ -2476,10 +2476,18 @@ def _macro_bodies(live: str) -> dict[tuple[str, int], str]:
         head = re.match(r"macro\s*(\w*)\s*(?:\(([^)]*)\))?", m.group())
         given = re.findall(_NAME, head[2] or "")
         if head[1]:
-            out[head[1], len(given)] = _EQUATION_NAME.sub(
-                lambda n: "0" if n.group() in given else n.group(),
-                _brace_body(live, m.end() - 1))
+            out[head[1], len(given)] = _with_arguments(
+                _brace_body(live, m.end() - 1), dict.fromkeys(given, "0"))
     return out
+
+
+def _with_arguments(body: str, given: dict[str, str]) -> str:
+    """A macro's ``body`` with the text of each argument of ``given`` in its
+    place, and apart from a factor before it: ``2s`` is ``2 1.5``, not ``21.5``."""
+    return _EQUATION_NAME.sub(
+        lambda m: m.group() if m.group() not in given else
+        " " * (body[m.start() - 1:m.start()] in tuple("0123456789."))
+        + given[m.group()], body)
 
 
 def _macro_called(table: dict, text: str, at: int, name: str):
@@ -2569,8 +2577,7 @@ def _unplaced_edits(active: str, stripped: str) -> dict[str, str]:
                      for m in re.finditer(rf"\b{macro}\b(\s*\()?", text)}
             for args in sorted(calls):
                 given = {p: a.lstrip("!@ \t") for p, a in zip(params, args)}
-                inner = _EQUATION_NAME.sub(
-                    lambda m: given.get(m.group(), m.group()), body)
+                inner = _with_arguments(body, given)
                 for name, _, _, statement, _ in _edits(inner):
                     out.setdefault(name, f"`{statement}` stands in the macro "
                                          f"{macro}, whose body is not expanded")
@@ -2788,8 +2795,9 @@ def _over_reflections(exprs: dict[str, str],
                       ) -> set[str]:
     """The names of ``exprs`` whose equations reach one of ``moving``,
     themselves or through each other: a function of the reflection, with no one
-    value."""
+    value.  A macro of ``exprs`` called ``M`` is its text and not TOPAS's ``M``."""
     over: set[str] = set()
+    moving = moving - exprs.keys()
     while grown := {n for n, e in exprs.items()
                     if n not in over and _named(e) & (over | moving)}:
         over |= grown
@@ -3028,10 +3036,11 @@ def _why_unresolved(read: _Read | None, symbols: dict[str, float],
         parts.append(
             f"it takes Get({waiting[0]}), and {waiting[0]} has no value where "
             f"this is read" if waiting else stopper(without_get))
-    if taken := sorted(undeclared & _PER_REFLECTION):
+    own = _PER_REFLECTION - {n for n, _ in getattr(symbols, "macros", None) or ()}
+    if taken := sorted(undeclared & own):
         parts.append(f"it takes {', '.join(taken)}, which changes from one "
                      f"reflection to the next, so it has no one value")
-    if undeclared := undeclared - _PER_REFLECTION:
+    if undeclared := undeclared - own:
         parts.append(f"it names {', '.join(sorted(undeclared))}, which the "
                      f"file does not declare")
     for cycle in cycles:

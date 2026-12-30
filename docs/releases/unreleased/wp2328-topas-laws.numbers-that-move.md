@@ -1,4 +1,4 @@
 - **A TOPAS time-of-flight law is read as its equation or refused, and not as the number written after it, in the forms #2618 did not reach** (#2587, WP-2328).
   `prm w = 3D_spacing;: 4.5` read as a width of 4.5 µs at every d, for want of a space, and now reads as the law. A law in another name that changes by reflection (`Xo`, `Th`, `H`, `K`, `L`, `M`, a `str_hkl_angle`), and a law in a macro's argument (`TOF_PV(, = 30 D_spacing;: 45, …)`), are now refused.
-  Two phases of one dataset that give a `local` of one name different laws are now refused, where the first was read for both.
+  Two phases of one dataset that give a `local` of one name different laws are now refused, where the first was read for both. An `existing_prm` of one dataset's `local` no longer changes the `local` of the same name in another.
   In every TOPAS file, a name that follows its factor with no space now counts as that name: `a = 2edge;` carries its refine flag and its tie, and `existing_prm q = 2q;` is applied, where it was left out with a warning.

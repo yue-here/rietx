@@ -384,8 +384,8 @@ unit, and each other task is ticked or declined with its reason.
 - **2026-12-30** — A TOPAS time-of-flight file no longer loses part of a peak-shape equation in
   silence in three more cases. (1) TOPAS computes a width, a rate, a fraction or a position for each
   reflection, and the reader still took some of those equations as the one number TOPAS had
-  written after them. Those in `D_spacing` alone now read as the equation, and those in another
-  name of the reflections are refused. (2) Two phases of a bank that give one `local` name
+  written after them. Those in `D_spacing` alone now read as the equation. Those in another name
+  of the reflections are refused, as is any such law in a macro's argument. (2) Two phases of a bank that give one `local` name
   different laws are refused as `per-phase profile`. The first law was read for both. (3) Where the
   file gives `start_X` or `finish_X` in a form the reader cannot settle, a law that holds an `Exp`,
   `Ln`, `Abs` or the like of `D_spacing` is refused, and the message asks for the end as a number.
@@ -394,10 +394,11 @@ unit, and each other task is ticked or declined with its reason.
     were the two phases, a name with no space before it (`3D_spacing`), a macro's argument, the names
     `Xo`, `Th`, `H`, `K`, `L` and `M`, a name from `str_hkl_angle` or `spherical_harmonics_hkl`, the
     macro `Multiplicities_Sum`, a macro that stands for `D_spacing`, and a name computed from a law
-    named by its own keyword (`pv_fwhm q = 3 D_spacing;`). The range refusal is the last task PR
+    named by its own keyword (`pv_fwhm q = 3 D_spacing;`). A macro with arguments that holds such a
+    law is refused where a `prm` takes it. The range refusal is the last task PR
     #2237's review left.
   - *Phases.* Each phase now reads its own `local`, and shares every `prm` and `existing_prm` of
-    the dataset.
+    the dataset. An edit of one dataset's `local` no longer reaches another dataset's.
   - *Which names.* Technical Reference version 9, § 2.18: Table 2-3 lists the keywords that may
     take H, K, L, M, Xo, Th and D_spacing (`pv_fwhm`, `pv_lor`, `pk_xo` and `exp_conv_const` among
     them), and TOPAS refuses a parameter declared under a reserved name.
@@ -415,7 +416,7 @@ unit, and each other task is ticked or declined with its reason.
     with an `Exp` term planted at 0.05 Å: all 400 refused, where `main` reads them all in silence.
   - *Left as it was.* An `extra_X_left` or `extra_X_right` that does not read counts as TOPAS's
     0.5. A macro with arguments is not opened, even where it states the end as a plain number. A
-    dataset whose own `local q = If(…);` does not evaluate still takes another dataset's `q`, with
+    dataset or phase whose own `local q = If(…);` does not evaluate still takes another's `q`, with
     `TOPAS_VALUE_UNSETTLED`. A name a dataset states and its phase states again is read from the
     dataset, with the same warning. A `prm` that a macro declares in one dataset is not known to
     another, and an `existing_prm` in the later one does not reach the earlier. A `prm` law that
