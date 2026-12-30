@@ -1,6 +1,6 @@
 # WP-2230 — An estimable combination keeps its esd
 
-Milestone: unscheduled · Status: 🔄 2026-12-30 — PR #1736 merged on 2026-11-21; of the two tasks the 2026-12-30 issue triage added, #2715 is done (PR #2733) and #2710 is open; Mike's ruling on the moment-pair fold, the one call on his path that Claude settled, is still owed
+Milestone: unscheduled · Status: 🔄 2026-12-30 — PR #1736 merged on 2026-11-21; of the two tasks the 2026-12-30 issue triage added, #2715 (PR #2733) and #2710 are done; Mike's ruling on the moment-pair fold, the one call on his path that Claude settled, is still owed
 Track: What fires, and what stays silent
 Depends on: 2219 (the no-esd rule this refines, PR #1718); 2062 soft (cross-phase overlap groups)
 Priority: P2 2026-12-30 — was P3: W and the Gaussian widths print an esd that is rounding noise, and the CIF carries it (#2715); `FLAT_DIRECTION` fires beside it
@@ -126,7 +126,7 @@ measured into the docstring.
 - [x] Tests, and the reader-output diff (`python -m tests.reader_output`) for the maintainer.
 - [x] Skill: the `COVARIANCE_DIRECTION_DISCARDED` reference row says which derived numbers keep
       their esd, or "none" and why.
-- [ ] A joint fit's `report()` hands each pattern its slice of the joint covariance and the discarded directions
+- [x] A joint fit's `report()` hands each pattern its slice of the joint covariance and the discarded directions
       (#2710, § Inherited). The two readings in the issue's table agree with a single fit's.
 - [x] W and the Gaussian size and strain widths print no esd where all three trade exactly (#2715, § Inherited), on all
       eight round-robin mixtures and at a tenth and ten times the difference step.
@@ -152,6 +152,51 @@ source column still reports none. The 535 are accounted for by cause.
 - WP-2062 (overlap groups built per phase).
 
 ## Handover log
+
+### 2026-12-30 — a joint fit's report prints the moment sums its patterns determine (#2710, by Mike)
+
+A joint fit's report now gives the two numbers the issue found missing: the combined moment of two
+sites a powder cannot tell apart, and the moment of a position two magnetic atoms share, each with
+its esd. The report had been asked for them without the fit's covariance. A single fit's report, a
+fitted value and a parameter's esd do not change. All data here are simulated; no joint magnetic
+fit of measured patterns was run.
+
+*Done.*
+
+- `JointRefinement` freezes the solve's covariance and discarded directions with its result, and
+  `report(h)` reads pattern *h*'s columns of them. A cancelled second fit leaves the first report's
+  esds as they were, an edit still makes `report()` ask for a fit, and a saved result still holds
+  no covariance, joint or single.
+- **Which pairs are looked at is unchanged, and PR #2732 widens it.** The moment arm looks for a
+  pair among the fit's five worst correlations, and a joint fit has five for all its patterns. With
+  six patterns that each refine their own pair, one of the six prints no sum. With one moment shared
+  and the other per pattern, pattern 0 of two prints none, and of three to five patterns none does.
+  #2732 finds a pair with no esd from the covariance itself: merged with it, both cases print every
+  sum, with no further change here.
+- The angles a shared position's esd leaves out are named as the pattern's own report names them.
+
+*Measured.* The issue's script, before and after:
+
+| reading | single fit | joint, before | joint, now |
+|---|---|---|---|
+| the pair's quadrature sum | 2.5025 ± 0.0092 | none | 2.4992 ± 0.0048 |
+| the moment of a shared position | 2.5005 ± 0.0062 | 2.4989, no esd | 2.4989 ± 0.0035 |
+
+Over 200 noise seeds of each of three two-pattern models, the printed esd over the spread of the
+values is 1.14 and 1.29 for the two readings (single fit: 1.18 and 1.30), and 1.15 for pattern 1
+of the shared-and-own model. The excess is the Bérar-Lelann inflation every esd carries: divided
+out, the ratios are 0.99 to 1.09, ± 0.05. Three mutually orthogonal moments, whose pair sums the data
+do not determine, still print none.
+
+*Limits.* A joint esd is scaled by the joint χ², so an X-ray pattern that fits badly raises the
+moment's esd as it raises every other. A time-of-flight bank refuses a moment, so there the check is
+that a non-magnetic joint report is unchanged, byte for byte. A joint report now shares a single
+fit's known first-order limit (`_estimable_pair_esd`): two collinear moments started equal can print
+a sum the data do not single out. A degenerate pair can also keep two large esds, where the solve
+discarded no direction. Past the five worst correlations neither this nor #2732 finds its sum. The
+test that would is recorded in #1059.
+
+*Left.* #2715. The support verdict of a shared position in a joint fit stays `None`.
 
 - **2026-12-30** — W and the Gaussian size and strain widths print no esd wherever all of them
   are refined together (#2715; PR #2733, merged the same day as `243ed8f96d`). Only their combined
