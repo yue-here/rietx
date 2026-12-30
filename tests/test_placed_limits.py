@@ -14,6 +14,7 @@ import math
 import pytest
 
 import rietx as rx
+from rietx.crystallography.twins import numbering_moves, renumber_path
 from rietx.joint import JointRefinement
 from rietx.params.vector import ParameterTable
 from rietx.refine import _crossed_limit_diagnostics
@@ -234,6 +235,34 @@ def test_every_pattern_of_a_series_reads_the_declared_limit():
     assert [any(d.code == CODE for d in entry.diagnostics) for entry in series] == [
         False, True, True, False]
     assert [entry.value(ORIGIN) for entry in series] == pytest.approx(at, abs=5e-4)
+
+
+def test_a_carried_limit_follows_a_phase_the_hook_moves():
+    """#2724: the hook puts an empty phase first, so the ring is ``phases.1`` in
+    each pattern's own model, whose paths a finding names.  A second pattern
+    past the limit says so too."""
+    argon = rx.Phase(
+        name="empty", space_group="P m -3 m", cell=rx.Cell.cubic(4.1),
+        scale=rx.Parameter(value=0.0), atoms=[rx.Atom(
+            label="Ar", species="Ar", **{c: rx.Parameter(value=0.0) for c in "xyz"})])
+
+    def prepare(index, data, structure, instrument):
+        structure.phases.insert(0, argon.model_copy(deep=True))
+
+    patterns = [synthesize(body_structure(Q_TRUE, (x, 0.42, 0.27)), seed=k)
+                for k, x in enumerate([START_X, TRUE_X, TRUE_X])]
+    series = rx.refine_sequential(patterns, _body(), INS, plan=PLAN, prepare=prepare)
+    here = [X.replace("phases.0", "phases.1")]
+    assert [[d.where for d in entry.diagnostics if d.code == CODE]
+            for entry in series] == [[], [here], [here]]
+
+
+def test_a_path_is_not_read_through_coordinate_directions():
+    """The mistake behind #2724 passed every path unchanged and said nothing."""
+    at = numbering_moves(_body(), _body())
+    assert at.renumber(X) == X
+    with pytest.raises(TypeError, match="renumber"):
+        renumber_path(X, at)
 
 
 def test_an_edit_after_a_joint_fit_is_refused_past_the_limit(data):
