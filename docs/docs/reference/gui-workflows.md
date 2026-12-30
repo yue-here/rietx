@@ -153,6 +153,36 @@ with Rietveld. A plan you edited stays as it is.
 no structure to bring back. Add the atoms with `Replace from CIF…`. Both choices
 are greyed in a Le Bail project, whose mode is set in the [Text](gui-guide.md#text) tab.
 
+## Corrections a phase can carry
+
+A phase band's `⋯` in Parameters switches three corrections on and off. A tick
+marks what is on. Each click is one step in History, and `⌘Z` takes it back.
+The rows a correction adds arrive unticked, so nothing refines until you tick
+them or a plan's stage frees them.
+
+| Item | Adds |
+|---|---|
+| `Anisotropic strain` | the Stephens coefficients the symmetry allows. They start from the phase's Lorentzian strain, or from 1000 ppm where it has none, and the Lorentzian strain is then locked |
+| `Preferred orientation` › `March–Dollase…` | the March-Dollase coefficient at 1, which is no texture. It asks for the axis, h k l, which its row then shows |
+| `Preferred orientation` › `Spherical harmonics…` | the texture coefficients of an even order, which it asks for |
+| `Extinction` | the primary extinction coefficient, at 0 |
+
+`Anisotropic strain` shows only the coefficients that refine. The ones the
+symmetry ties or fixes fold into one line, such as `S₂₀₂ = S₁₁₂ = S₀₂₂`. Press
+that line to see them.
+
+A phase holds one kind of preferred orientation, so choosing one replaces the
+other. Choose a ticked item again, or `None`, to take a correction off. Its
+values, limits and ticks go with it, and so do any tie or restraint on them.
+The Console names each tie and restraint it dropped.
+
+An item the phase cannot take is grey, and its tooltip says why. A phase
+fitted by Pawley or Le Bail takes its intensities from the pattern, so
+preferred orientation and extinction would change nothing there.
+
+The command palette (`⌘K`) finds each item by name. The filter box offers one
+when its text names it and matches no parameter: type `anisotropic`.
+
 ## Series
 
 N separate refinements chained by a warm start: a temperature ramp, an in-situ
