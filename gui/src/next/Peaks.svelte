@@ -373,7 +373,8 @@
    *  phase apart, since it is what gives way where there is no room. */
   const told = (w: Win): [string, string, string] => {
     const after = w.lost ? "no calculated peak" : unranked ? "" : `${shareText(w.share)} of χ²`;
-    return [...peakName(w), after && spelled(w) ? `, ${after}` : after];
+    const [hkl, phase] = peakName(w);
+    return [hkl, hkl && phase ? ` ${phase}` : phase, after && spelled(w) ? `, ${after}` : after];
   };
 
   // the grid's room, less its padding

@@ -80,7 +80,6 @@ names hard dependencies, and *soft* marks a preferred order.
 | [2419](2419-one-set-of-rules-for-every-figure-function.md) | One set of rules for every figure function | 2026-12-24 | P3 | [Unscheduled](#unscheduled-render-what-the-fit-already-knows) |
 | [2425](2425-a-stated-fact-is-not-contradicted.md) | A fact the file or the call states is not contradicted in silence | 2026-12-29 | P2 | [Unscheduled](#unscheduled-the-specimen-is-not-an-angle-and-the-neutron-follow-through) |
 | [2427](2427-a-meaning-beside-the-other-fields.md) | A meaning beside each field of the other models | 2026-12-30 | P3 | [Unscheduled](#unscheduled-the-repo-s-own-process) |
-| [2436](2436-the-peaks-view-a-person-chooses-from.md) | The Peaks view says how its windows were chosen, and a person chooses them | 2026-12-30 | P2 | [gui-overhaul](#gui-overhaul) |
 
 ## Next, by priority
 
@@ -579,7 +578,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2432](2432-what-a-person-loads-is-named-read-and-refused-plainly.md) | What a person loads is named, read and refused plainly | ✅ 2026-12-29 | — | — |
 | [2433](2433-a-series-among-the-examples.md) | A series among the example projects | ✅ 2026-12-29 | — | [2376](2376-a-series-saved-with-its-project.md), [2301](2301-the-typical-temperature-series.md), [1986](1986-guides-and-theory-move-over-and-the-old-tree-retires.md) |
 | [2434](2434-the-axes-hold-every-fit-drawn.md) | The axes hold every fit drawn over the last one | ✅ 2026-12-29 | — | — |
-| [2436](2436-the-peaks-view-a-person-chooses-from.md) | The Peaks view says how its windows were chosen, and a person chooses them | 🔄 2026-12-30 | P2 | — |
+| [2436](2436-the-peaks-view-a-person-chooses-from.md) | The Peaks view says how its windows were chosen, and a person chooses them | ✅ 2026-12-30 | — | — |
 
 ## <a id="series"></a>series — a series a scientist can predict and drive
 

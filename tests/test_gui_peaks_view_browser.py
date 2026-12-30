@@ -992,6 +992,10 @@ def test_the_overview_answers_the_keyboard(browser, own):  # noqa: F811
     page.keyboard.press("-")
     assert _ends(page) == (5.0, 150.0)
     # with the pointer at rest on the strip, its mark leaves with the angle under it
+    page.mouse.move(*_over(page, 68.7))
+    _frames(page)
+    said = page.locator(".peaksgraph .read").text_content()
+    assert re.fullmatch(r"\d+\.\d\d° \(\S+ \S+ \S+\) \w+, [\d.]+ % of χ²", said), said
     page.mouse.move(*_over(page, 20))
     _frames(page)
     assert page.locator(".peaksgraph .aim").count() == 1
