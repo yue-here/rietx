@@ -20,7 +20,7 @@ hold: why a control behaves as it does, and when you should reach for it.
 A bar along the top, the graphs on the left, the model on the right, a bottom
 panel under both, and a status bar along the foot.
 
-- The top bar holds the two panel toggles, the workflow menu, the project's
+- The top bar holds the project bar's button, the two panel toggles, the workflow menu, the project's
   name with its File menu, and Settings.
 - The graphs have their own tab strip: `Pattern`, `Peaks`, `Background` and
   `Structure`. A workflow may show other graphs: the Series workflow shows
@@ -35,6 +35,31 @@ panel under both, and a status bar along the foot.
   flight with `Stop`, or what the last run did. Its right end
   counts the last fit's errors and warnings, and reads values off the plot under
   the pointer.
+
+The folder button at the left of the top bar opens the project bar.
+The bar lists the projects in the open project's folder by name, and a click opens one.
+Projects you opened from other folders stand below, under `Elsewhere`.
+Each row ends with the project's last Rwp or its state, such as `not fitted` or `In use`.
+The tooltip gives its folder, its phases and the day you last opened it.
+`+` starts a new project, and a right-click on a row has the rest.
+
+The arrow left of a project unfolds what is under it.
+First come the copies your agent works in, each with the agent's title for its work and its last Rwp.
+During a fit the stage stands there, as in `3/5`.
+While the project is folded, its own row says `agent 3/5` instead, or `agent 2 fits` for several.
+A click on a copy opens its project and shows the agent's work in History.
+Nothing in a copy reaches your history until you accept an offer.
+`Files` holds the pattern, the exports and a saved series' patterns.
+A click on one shows it in your file manager.
+
+Click the button, or press `⇧⌘E`, to keep the bar open.
+Rest the pointer on the button for a look, and the bar closes when the pointer leaves.
+A bar you keep open is still open at the next start.
+In a window of 1403 px or more it stands beside the graphs.
+In a narrower one it hides until there is room again.
+A click or the shortcut then floats it over the graphs, until you pick a project, press `Esc` or click the button.
+During a run you cannot open another project.
+In a window that watches a folder, the bar lists [that folder's runs](../guides/watch.md) instead.
 
 A filter you typed, an edit you have not applied and a half-typed text buffer
 all survive a look at another tab.
