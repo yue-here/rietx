@@ -43,7 +43,7 @@ each restraint a saved fit held at an image it was not written for
 from __future__ import annotations
 
 import functools
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from typing import Any, NamedTuple
 
 import numpy as np
@@ -53,6 +53,7 @@ from ..schemas.migrate import schema_key
 from ..schemas.structure import (
     Phase,
     Restraint,
+    Structure,
     restraint_atoms,
     restraint_images,
     restraint_with_images,
@@ -158,27 +159,40 @@ def _imaged_atom(r: Restraint, field: str, entry: int | None) -> str:
 
 
 class OtherImage(NamedTuple):
-    """How a saved fit held one restraint at an image it was not written for."""
+    """How a saved fit counted one restraint at an image it was not written for."""
 
     #: the code of each image the fit counted, by the restraint's field and entry
     codes: Mapping[tuple[str, int | None], str]
     #: ``False`` where the file does not say whether the fit counted afresh
     sure: bool
-    #: the step the fit started from
-    began: str
 
 
-def settle(steps: Sequence[Any], written: str
+def phase_before(old: Structure, new: Structure, ip: int) -> tuple[int, dict[str, str]] | None:
+    """Phase ``ip`` of ``new`` in the step before, ``old``: its index there and
+    {its label there: the label here}, or ``None`` where that step lacks it or
+    holds it in another group."""
+    from .twins import _phase_pairs, coordinate_snapshot, matched_labels
+
+    for io, i in _phase_pairs(coordinate_snapshot(old), coordinate_snapshot(new)):
+        po, pn = old.phases[io], new.phases[i]
+        if i == ip and (po.space_group, po.symmetry_operations) == (
+                pn.space_group, pn.symmetry_operations):
+            lo, ln = [a.label for a in po.atoms], [a.label for a in pn.atoms]
+            return io, {lo[a]: ln[b] for a, b in matched_labels(lo, ln)}
+    return None
+
+
+def settle(steps: Sequence[Any], written: str, accepted: Collection[str] = ()
            ) -> dict[str, dict[tuple[int, int], OtherImage]]:
     """Decide each number a history's ``steps`` hold with two readings, in place.
 
     ``steps`` are ``HistoryNode`` objects, each after its parents, and
-    ``written`` is the schema of a step that states none.  See the module
-    docstring for the rule.  Returns, by the id of each saved fit, the
-    restraints it held at an image they were not written for, by phase and place.
+    ``written`` is the schema of a step that states none.  ``accepted`` holds
+    the id of each step a call's accepted answer is noted on, which ends that
+    call.  See the module docstring for the rule.  Returns, by the id of each
+    saved fit, the restraints whose images it counted elsewhere than they were
+    written for, by phase and place.
     """
-    from .twins import _phase_pairs, coordinate_snapshot, matched_labels
-
     if not any(ph._images_from_numbers for item in steps
                for ph in item.state.structure.phases):
         return {}
@@ -192,19 +206,11 @@ def settle(steps: Sequence[Any], written: str
         """Each parent's (step, phase index, {its label: the label here}), the
         same phase in the same group."""
         out = []
-        new = item.state.structure
         for parent in item.parents:
-            if parent not in by_id:
-                continue
-            old = by_id[parent].state.structure
-            for io, i in _phase_pairs(coordinate_snapshot(old), coordinate_snapshot(new)):
-                po, pn = old.phases[io], new.phases[i]
-                if i != ip or (po.space_group, po.symmetry_operations) != (
-                        pn.space_group, pn.symmetry_operations):
-                    continue
-                lo, ln = [a.label for a in po.atoms], [a.label for a in pn.atoms]
-                out.append((by_id[parent], io,
-                            {lo[a]: ln[b] for a, b in matched_labels(lo, ln)}))
+            if parent in by_id:
+                found = phase_before(by_id[parent].state.structure, item.state.structure, ip)
+                if found is not None:
+                    out.append((by_id[parent], *found))
         return out
 
     def rows(phase: Phase, now: dict[str, str] | None = None) -> list[tuple[int, tuple]]:
@@ -279,7 +285,14 @@ def settle(steps: Sequence[Any], written: str
         The atom's own list where the fit started, or a longer one it kept from
         the fit before, by the rule of the release that ran it
         (:data:`_ONCE_A_CALL`, :data:`_KEPT_BETWEEN_CALLS`).  Between those two
-        the file does not say whether two fits on end were one call.
+        it matters whether two stages on end were one call.  They were two where
+        the first ends a call whose answer was accepted (``accepted``, noted
+        from 1.13).  They were one where the first ran as a stage of a plan with
+        more to come: such a stage records the looser tolerance the plan gave it
+        (``ftol``) or windows sized for a refit (``movement_slack``), and a
+        plan's closing stage records its own window tolerance.  So a call
+        stopped part way and run again reads as one.  Otherwise the file does
+        not say.
         :func:`rietx.refine._fitted_sites` answers the same for a step drawn
         again, from the measured pattern, which no reader has.
         """
@@ -293,15 +306,20 @@ def settle(steps: Sequence[Any], written: str
                 by_id[start[0]].state.structure.phases[start[1]], start[2])[0]
             version = schema_key(item.schema_version or written)
             behind: tuple[str, int, str] | None = start
+            one_call = True
             if version < schema_key(_ONCE_A_CALL):
                 behind = None
             elif version < schema_key(_KEPT_BETWEEN_CALLS):
-                behind = start if by_id[start[0]].action.kind == "stage" else None
+                last = by_id[start[0]]
+                if last.action.kind != "stage" or last.id in accepted:
+                    behind = None
+                one_call = (last.action.ftol is not None or last.action.movement_slack
+                            or item.action.window_area_tol is not None)
             else:
                 while behind is not None and by_id[behind[0]].action.kind != "stage":
                     was = source(behind)
                     behind = was if was is not None and site(was) == site(behind) else None
-            chain.append((at, own, behind, version >= schema_key(_KEPT_BETWEEN_CALLS)))
+            chain.append((at, own, behind, one_call))
             at = behind
         for here, own, behind, keeps in reversed(chain):
             earlier = None if behind is None else lists[behind]
@@ -346,6 +364,8 @@ def settle(steps: Sequence[Any], written: str
         if item.action.kind != "stage" or len(item.parents) != 1:
             continue
         for ip, phase in enumerate(item.state.structure.phases):
+            if not phase._images_from_numbers or _group_of(phase) is None:
+                continue
             labels = [a.label for a in phase.atoms]
             for k, images in phase._images_from_numbers.items():
                 r = phase.restraints[k]
@@ -364,8 +384,7 @@ def settle(steps: Sequence[Any], written: str
                     if ran[field, entry] != meant[field, entry]:
                         sure = sure and found[1]
                 if any(code != meant[at] for at, code in ran.items()):
-                    other.setdefault(item.id, {})[ip, k] = OtherImage(
-                        ran, sure, item.parents[0])
+                    other.setdefault(item.id, {})[ip, k] = OtherImage(ran, sure)
 
     for item in steps:                     # read once; the codes are the record
         for phase in item.state.structure.phases:

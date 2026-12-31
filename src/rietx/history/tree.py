@@ -16,12 +16,12 @@ from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from .. import _atom_paths, _symcode, _writer
 from .._atom_paths import SEGMENT
 from .._nearmiss import check_choice, did_you_mean
-from ..crystallography.stored_images import OtherImage, settle
+from ..crystallography.stored_images import OtherImage, phase_before, settle
 from ..crystallography.twins import (
     carry_action_constraints,
     carry_state_constraints,
@@ -31,7 +31,7 @@ from ..crystallography.twins import (
     numbering_moves,
     renamed_labels,
 )
-from ..schemas.common import SCHEMA_VERSION, Diagnostic
+from ..schemas.common import SCHEMA_VERSION, Diagnostic, phase_modes
 from ..schemas.history import (
     Annotation,
     HistoryNode,
@@ -577,12 +577,17 @@ def _stored_restraint_images(pending: Sequence[Any], head: str | None) -> list[D
     return out
 
 
-def _restraint_rows(phase: Phase, ip: int, r: Any) -> list[Any] | None:
-    """Restraint ``r`` read at the coordinates of ``phase``, as a fit's report
-    rows, or ``None`` where it has no value there (a plane on a line)."""
+def _restraint_reader(phase: Phase, ip: int, *, snapped: bool = False
+                      ) -> Callable[[Any], list[Any] | None]:
+    """What reads a restraint at the coordinates of ``phase``, as a fit's report
+    rows, or ``None`` where it has no value there (a plane on a line).
+
+    ``snapped`` takes each atom at the special position it counts as.
+    """
     from types import SimpleNamespace
 
     from ..crystallography.structure_factor import phase_orbit_split
+    from ..crystallography.symmetry import resolve_group, site_orbit
     from ..model.restraints import (
         CompiledRestraints,
         _phase_values,
@@ -590,155 +595,225 @@ def _restraint_rows(phase: Phase, ip: int, r: Any) -> list[Any] | None:
         summarise_restraints,
     )
 
-    alone = phase.model_copy(update={"restraints": [r]})
+    phase = phase.model_copy(update={"restraints": []}, deep=True)
+    if snapped:
+        group = resolve_group(phase.space_group, phase.symmetry_operations)
+        for atom in phase.atoms:
+            at = site_orbit(group, [atom.x.value, atom.y.value, atom.z.value]).position
+            atom.x.value, atom.y.value, atom.z.value = map(float, at)
     cell = phase.cell.lengths_angles()
-    try:
-        items = resolve_phase_restraints(
-            alone, ip, SimpleNamespace(ops=phase_orbit_split(alone)), cell)
-    except (ValueError, RuntimeError):
-        return None
-    report = summarise_restraints(
-        CompiledRestraints(items, labels={ip: [a.label for a in phase.atoms]}),
-        _phase_values(alone, ip, cell))
-    return report.rows
+    sites = SimpleNamespace(ops=phase_orbit_split(phase))
+    values = _phase_values(phase, ip, cell)
+    labels = {ip: [a.label for a in phase.atoms]}
 
-
-def _pulled_alike(phase: Phase, ip: int, one: Any, two: Any) -> bool:
-    """Whether restraints ``one`` and ``two``, the same but for their images,
-    pull alike at the coordinates of ``phase``.
-
-    They do where both read the same, each atom taken at the special position it
-    counts as, since two operations can reach one place there.  They do too where
-    a distance limit is met at both, since such a row pulls nothing.
-    """
-    from ..crystallography.symmetry import resolve_group, site_orbit
-
-    group = resolve_group(phase.space_group, phase.symmetry_operations)
-    snapped = phase.model_copy(deep=True)
-    for atom in snapped.atoms:
-        at = site_orbit(group, [atom.x.value, atom.y.value, atom.z.value]).position
-        atom.x.value, atom.y.value, atom.z.value = map(float, at)
-    rows = [_restraint_rows(snapped, ip, r) for r in (one, two)]
-    if None in rows:
-        return False
-    return all(math.isclose(a.computed, b.computed, rel_tol=0.0, abs_tol=1e-5)
-               or a.kind in ("tether", "anti_bump") and a.deviation == b.deviation == 0.0
-               for a, b in zip(*rows, strict=True))
-
-
-def _moved(before: Any, after: Any, name: str, labels: Iterable[str]) -> bool:
-    """Whether the cell of phase ``name`` or one of its atoms ``labels`` stands
-    elsewhere in structure ``after`` than in ``before``."""
-    def stand(structure: Any) -> tuple | None:
-        phase = next((p for p in structure.phases if p.name == name), None)
-        if phase is None:
+    def read(r: Any) -> list[Any] | None:
+        try:
+            items = resolve_phase_restraints(
+                phase.model_copy(update={"restraints": [r]}), ip, sites, cell)
+        except (ValueError, RuntimeError):
             return None
-        atoms = {a.label: (a.x.value, a.y.value, a.z.value) for a in phase.atoms}
-        return phase.cell.lengths_angles(), [atoms.get(label) for label in labels]
-    return stand(before) != stand(after)
+        return summarise_restraints(CompiledRestraints(items, labels=labels), values).rows
+    return read
+
+
+def _pull_alike(one: list[Any] | None, two: list[Any] | None) -> bool:
+    """Whether a restraint pulls alike at two images, from its rows at each, read
+    with every atom at the special position it counts as.
+
+    It does where both read the same, since two operations can reach one place
+    there, and a plane's distances are the same with every sign turned.  It does
+    too where a distance limit is met at both, since such a row pulls nothing.
+    """
+    if one is None or two is None:
+        return False
+
+    def same(sign: float) -> bool:
+        return all(math.isclose(a.computed, sign * b.computed, rel_tol=0.0, abs_tol=1e-5)
+                   for a, b in zip(one, two, strict=True))
+    if same(1.0) or one[0].kind == "planarity" and same(-1.0):
+        return True
+    return all(a.kind in ("tether", "anti_bump") and a.deviation == b.deviation == 0.0
+               for a, b in zip(one, two, strict=True))
+
+
+def _stand(phase: Phase, names: dict[str, str]) -> tuple[tuple, dict[str, tuple]]:
+    """The cell of ``phase`` and where each atom stands, by its label in ``names``."""
+    return phase.cell.lengths_angles(), {
+        names[a.label]: (a.x.value, a.y.value, a.z.value)
+        for a in phase.atoms if a.label in names}
+
+
+class _Held(NamedTuple):
+    """The fits a restraint's present coordinates come from, all of which counted
+    it at another image."""
+
+    #: the last such fit, its phase's index and the restraint's place there
+    last: HistoryNode
+    phase: int
+    place: int
+    #: the step before the first of them, and the cell and atoms it held
+    before: HistoryNode
+    stood: tuple[tuple, dict[str, tuple]]
+
+
+def _held_elsewhere(by_id: dict[str, HistoryNode], head: HistoryNode, ip: int,
+                    other: dict[str, dict[tuple[int, int], OtherImage]]) -> dict[int, _Held]:
+    """The restraints of phase ``ip`` whose cell or atoms were last moved, among
+    the fits that used them, by one that counted another image, by place.
+
+    Followed back from ``head`` through each atom's and the phase's renames.  A
+    step that moved nothing of a restraint is passed over, and so is one that did
+    not use it: an edit, a structure-free fit, a weight of zero.  A fit that used
+    it at the image it was written for ends the search.
+    """
+    def rows(phase: Phase, names: dict[str, str]) -> dict[tuple, int]:
+        out: dict[tuple, int] = {}
+        for k, r in enumerate(phase.restraints):
+            images = tuple((field, entry, code) for field, entry, _, code in restraint_images(r))
+            if images:
+                on = tuple(names.get(label) for _, label in restraint_atoms(r))
+                out.setdefault((type(r).__name__, on, images), k)
+        return out
+
+    step, at = head, ip
+    phase = head.state.structure.phases[ip]
+    names = {a.label: a.label for a in phase.atoms}
+    looking = {k: key for key, k in rows(phase, names).items()}
+    stands = _stand(phase, names)
+    found: dict[int, _Held] = {}
+    while looking:
+        came = []
+        for parent in step.parents:
+            old = by_id.get(parent)
+            back = old and phase_before(old.state.structure, step.state.structure, at)
+            if back:
+                then = {was: names[now] for was, now in back[1].items() if now in names}
+                came.append((old, back[0], then,
+                             _stand(old.state.structure.phases[back[0]], then)))
+        if not came:
+            break
+        # a merge's coordinates came from the parent that holds them
+        old, io, then, stood = next((c for c in came if c[3] == stands), came[0])
+        phase = step.state.structure.phases[at]
+        if (step.action.kind == "stage" and stood != stands
+                and step.action.restraint_weight_scale > 0.0
+                and phase_modes(step.state.structure, step.state.mode)[at] == "rietveld"):
+            here, counted = rows(phase, names), other.get(step.id, {})
+            for k, key in list(looking.items()):
+                if stood[0] == stands[0] and all(
+                        stood[1].get(label) == stands[1].get(label) for label in key[1]):
+                    continue
+                place = here.get(key)
+                if place is not None and phase.restraints[place].weight == 0.0:
+                    continue
+                if place is None or (at, place) not in counted:
+                    del looking[k]
+                else:
+                    last = found.get(k)
+                    found[k] = (_Held(step, at, place, old, stood) if last is None
+                                else last._replace(before=old, stood=stood))
+        step, at, names, stands = old, io, then, stood
+    return found
 
 
 def _stored_other_images(pending: Sequence[Any], head: str | None,
                          other: dict[str, dict[tuple[int, int], OtherImage]]
                          ) -> list[Diagnostic]:
-    """Name each restraint the saved fit held at an image it was not written for.
+    """Name each restraint a saved fit held at an image it was not written for,
+    where the head stands on what that fit did.
 
     Up to release 1.15 a restraint's image was a number in a list that shortened
     when a fit carried the atom onto a special position, so the next fit could
     pull another contact to the same target (issue #2719).  The reader puts the
     restraint back on the contact it was written for, and the coordinates that
     fit saved stay as they are.  ``other`` is what
-    :func:`~rietx.crystallography.stored_images.settle` found of each fit.  Said
-    of the **last fit** at or above the head, whose coordinates the head stands
-    on, as ``HISTORY_OTHER_IMAGE_RESTRAINED``: once per restraint, with both
+    :func:`~rietx.crystallography.stored_images.settle` found of each fit, and
+    :func:`_held_elsewhere` says which fit the head's coordinates come from.
+    Said as ``HISTORY_OTHER_IMAGE_RESTRAINED``: once per restraint, with both
     codes, the value at each and the step before the first fit in a row that held
     it so.  A ``warning``, since a bond length read from these coordinates may be
     the restraint's doing.
 
-    Not said where the fits moved neither the cell nor an atom of the restraint,
-    where its weight is zero, or where both images pull alike
-    (:func:`_pulled_alike`).
+    Not said where the cell and the restraint's atoms stand again where they
+    stood before those fits, or where both images pull alike
+    (:func:`_pull_alike`).
     """
     by_id = {n.id: n for n in pending if isinstance(n, HistoryNode)}
-    fitted = by_id.get(head)
-    while fitted is not None and fitted.action.kind != "stage":
-        fitted = by_id.get(fitted.parent)
-    if fitted is None:
+    top = by_id.get(head)
+    if top is None or not other:
         return []
-
-    def held(item: HistoryNode, at: tuple[int, int]) -> tuple:
-        phase = item.state.structure.phases[at[0]]
-        r = phase.restraints[at[1]]
-        return (phase.name, type(r).__name__, tuple(restraint_atoms(r)),
-                tuple(restraint_images(r)))
-
     out: list[Diagnostic] = []
-    for (ip, k), record in other.get(fitted.id, {}).items():
-        phase = fitted.state.structure.phases[ip]
-        r = phase.restraints[k]
-        what, labels = held(fitted, (ip, k)), [label for _, label in restraint_atoms(r)]
-        ran = restraint_with_images(r, dict(record.codes))
-        if r.weight == 0.0 or _pulled_alike(phase, ip, r, ran):
+    for ip, phase in enumerate(top.state.structure.phases):
+        held = _held_elsewhere(by_id, top, ip, other)
+        if not held:
             continue
-        moved, step, first = False, fitted, fitted
-        while True:
-            began = by_id[step.parent]
-            moved = moved or _moved(began.state.structure, step.state.structure,
-                                    phase.name, labels)
-            first, above = step, began
-            while above is not None and above.action.kind != "stage" and above.parent in by_id \
-                    and not _moved(by_id[above.parent].state.structure,
-                                   above.state.structure, phase.name, labels):
-                above = by_id[above.parent]
-            if not any(held(above, at) == what for at in other.get(above.id, {})):
-                break
-            step = above
-        if not moved:
-            continue
-        images = {(field, entry): (label, code) for field, entry, label, code
-                  in restraint_images(r)}
-        changed = [at for at, code in record.codes.items() if code != images[at][1]]
-
-        def said(codes: dict, rows: list[Any] | None, *, alone: bool = len(images) == 1,
-                 changed: list = changed, images: dict = images) -> str:
-            text = " and ".join(codes[at] if alone else f"{images[at][0]} at {codes[at]}"
-                                for at in changed)
-            if rows is None:
-                return text
-            if rows[0].kind == "planarity":
-                furthest = max(abs(row.computed) for row in rows)
-                return f"{text}, now up to {furthest:.3f} Å from the plane"
-            unit = "°" if rows[0].kind in ("angle", "torsion") else " Å"
-            return f"{text}, now {rows[0].computed:.3f}{unit}"
-
-        rows = _restraint_rows(phase, ip, r)
-        kind = type(r).__name__.removesuffix("Restraint").lower()
-        asked = next(((name, unit) for field, name, unit in (
-            ("target", "target", " Å"), ("target_deg", "target", "°"),
-            ("min_distance", "shortest distance allowed", " Å"),
-            ("max_distance", "longest distance allowed", " Å")) if hasattr(r, field)), None)
-        target = ("" if asked is None or rows is None else
-                  f" Its {asked[0]} is {rows[0].target:g}{asked[1]}.")
+        cell, stands = _stand(phase, {a.label: a.label for a in phase.atoms})
+        read = _restraint_reader(phase, ip)
         at = {a.label: j for j, a in enumerate(phase.atoms)}
-        out.append(Diagnostic(
-            level="warning", code="HISTORY_OTHER_IMAGE_RESTRAINED",
-            where=[_atom_paths.base(ip, phase.atoms, at[label])
-                   for label in dict.fromkeys(labels) if label in at],
-            message=(
-                f"restraint {k} of phase {phase.name!r} ({kind} on {', '.join(labels)}) was "
-                f"written for {said({a: c for a, (_, c) in images.items()}, rows)}. The fit "
-                f"saved as {fitted.id} {'restrained' if record.sure else 'may have restrained'} "
-                f"{said(dict(record.codes), _restraint_rows(phase, ip, ran))}.{target} An "
-                "earlier release counted this atom's images afresh once a fit had carried it "
-                "onto a special position. The history opens with the restraint on the contact it "
-                "was written for and the coordinates as that fit left them."),
-            suggestion=(
-                "Do not quote a distance or angle of these atoms from the saved coordinates. "
-                f"Go back to the step before that fit with Refinement.checkout({first.parent!r}) "
-                "and fit again from there: a fit from the saved coordinates can stop in a wrong "
-                "minimum. If the contact that fit restrained is the one you want, set its code "
-                "on a copy of the structure and apply the copy with Refinement.edit."),
-            value=None if rows is None else max((row.computed for row in rows), key=abs)))
+        pulls: dict[tuple[str, int], Callable[[Any], list[Any] | None]] = {}
+        for k, fit in sorted(held.items()):
+            r = phase.restraints[k]
+            labels = [label for _, label in restraint_atoms(r)]
+            if fit.stood[0] == cell and all(
+                    fit.stood[1].get(label) == stands.get(label) for label in labels):
+                continue
+            record = other[fit.last.id][fit.phase, fit.place]
+            fitted = fit.last.state.structure.phases[fit.phase]
+            meant = fitted.restraints[fit.place]
+            key = (fit.last.id, fit.phase)
+            if key not in pulls:
+                pulls[key] = _restraint_reader(fitted, fit.phase, snapped=True)
+            if _pull_alike(pulls[key](meant),
+                           pulls[key](restraint_with_images(meant, dict(record.codes)))):
+                continue
+            images = {(field, entry): (label, code) for field, entry, label, code
+                      in restraint_images(r)}
+            changed = [a for a, code in record.codes.items() if code != images[a][1]]
+
+            def said(codes: dict, rows: list[Any] | None, *, images: dict = images,
+                     changed: list = changed) -> str:
+                text = " and ".join(codes[a] if len(images) == 1 else
+                                    f"{images[a][0]} at {codes[a]}" for a in changed)
+                if rows is None:
+                    return text
+                if rows[0].kind == "planarity":
+                    furthest = max(abs(row.computed) for row in rows)
+                    return f"{text}, now up to {furthest:.3f} Å from the plane"
+                unit = "°" if rows[0].kind in ("angle", "torsion") else " Å"
+                return f"{text}, now {rows[0].computed:.3f}{unit}"
+
+            rows = read(r)
+            kind = type(r).__name__.removesuffix("Restraint").lower()
+            asked = next(((name, unit) for field, name, unit in (
+                ("target", "target", " Å"), ("target_deg", "target", "°"),
+                ("min_distance", "shortest distance allowed", " Å"),
+                ("max_distance", "longest distance allowed", " Å")) if hasattr(r, field)), None)
+            target = ("" if asked is None or rows is None else
+                      f" Its {asked[0]} is {rows[0].target:g}{asked[1]}.")
+            left = _stand(fitted, {a.label: a.label for a in fitted.atoms})
+            since = ("as that fit left them" if (cell, list(stands.values())) == (
+                left[0], list(left[1].values())) else "that fit left, as changed since")
+            out.append(Diagnostic(
+                level="warning", code="HISTORY_OTHER_IMAGE_RESTRAINED",
+                where=[_atom_paths.base(ip, phase.atoms, at[label])
+                       for label in dict.fromkeys(labels) if label in at],
+                message=(
+                    f"restraint {k} of phase {phase.name!r} ({kind} on {', '.join(labels)}) was "
+                    f"written for {said({a: c for a, (_, c) in images.items()}, rows)}. The fit "
+                    f"saved as {fit.last.id} "
+                    f"{'restrained' if record.sure else 'may have restrained'} "
+                    f"{said(dict(record.codes), read(restraint_with_images(r, dict(record.codes))))}."
+                    f"{target} An earlier release counted this atom's images afresh once a fit had "
+                    "carried it onto a special position. The history opens with the restraint on "
+                    f"the contact it was written for and the coordinates {since}."),
+                suggestion=(
+                    "Do not quote a distance or angle of these atoms from the saved coordinates. "
+                    f"Go back to the step before that fit with "
+                    f"Refinement.checkout({fit.before.id!r}) and fit again from there: a fit from "
+                    "the saved coordinates can stop in a wrong minimum. If the contact that fit "
+                    "restrained is the one you want, set its code on a copy of the structure and "
+                    "apply the copy with Refinement.edit."),
+                value=None if rows is None else max((row.computed for row in rows), key=abs)))
     return out
 
 
@@ -991,9 +1066,9 @@ class RefinementTree:
         number a restraint of release 1.15 or before named its symmetry image
         by as a symmetry code (:mod:`~rietx.crystallography.stored_images`), and
         one the file cannot decide is said as
-        ``HISTORY_RESTRAINT_IMAGE_UNSTATED`` (WP-2435).  One the last saved fit
-        held at another image than the one it was written for is
-        ``HISTORY_OTHER_IMAGE_RESTRAINED``.
+        ``HISTORY_RESTRAINT_IMAGE_UNSTATED`` (WP-2435).  One whose
+        atoms stand where a saved fit put them while it held another image than
+        the one the restraint was written for is ``HISTORY_OTHER_IMAGE_RESTRAINED``.
 
         Records are applied **in file order**, replaying exactly what the
         in-memory tree did as each was appended: a node record advances HEAD
@@ -1068,7 +1143,12 @@ class RefinementTree:
         on_labels = _paths_on_labels(steps, header, written, {
             node.id for rows in held.values() for line, node in rows[-1:]
             if line in by_place})
-        other_images = settle(_parent_first(steps), written)
+        from ..refine import REFIT_KEY_NOTE  # refine imports this module
+
+        accepted = {item.id for item in steps if REFIT_KEY_NOTE in item.notes} | {
+            item.node_id for item in pending
+            if isinstance(item, Annotation) and REFIT_KEY_NOTE in item.notes}
+        other_images = settle(_parent_first(steps), written, accepted)
         found: dict[str, list[tuple[str, dict]]] = {}
         if schema_key(written) < newest_declared_since():
             for item in steps:

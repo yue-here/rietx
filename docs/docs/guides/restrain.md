@@ -143,7 +143,7 @@ An atom stored farther out than that is brought back by adding whole cells to it
 Release 1.15 and earlier took a number, `op_index`, and a `translation`.
 Writing them now raises, and the message gives the code.
 A saved project opens with its numbers turned into codes, and [a diagnostic](../reference/diagnostics-history.md#history_restraint_image_unstated) names any restraint whose image the file does not settle.
-[Another](../reference/diagnostics-history.md#history_other_image_restrained) names any restraint that the last saved fit held at another contact.
+[Another](../reference/diagnostics-history.md#history_other_image_restrained) names any restraint that a saved fit held at another contact.
 
 ## Restrain a sum across phases
 
