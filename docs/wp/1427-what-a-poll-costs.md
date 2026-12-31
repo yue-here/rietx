@@ -268,6 +268,25 @@ machine's; the `Server-Timing` numbers come from a python test and run in CI.
 
 ## Handover log
 
+- **2026-12-31** — **after the close: the list keeps the newest 500 runs.** The walk stopped at
+  the 500th run it met, so a folder with more never showed the newest. A Claude session found it by
+  reading during WP-2438. `discover` now finds every run, ranks them by when each log was last
+  written, and reads only the 500 it lists. Ranking by start time was the other choice. It would
+  need every run's sidecars each poll, and a long fit would drop off while it ran. Median ms for an
+  unchanged walk (Windows, `[dev]`, warm disk, two rounds before and three now):
+
+  | runs | before | now | every run read |
+  |---|---|---|---|
+  | 500 | 112-113 | 114-121 | 112-121 |
+  | 1000 | 114 | 137-139 | 223-230 |
+  | 2000 | 116 | 184-185 | 446-460 |
+
+  The page, the boot line and `python -m rietx.runs` say when the list is cut. A `meta.json` no
+  recorder wrote is no longer a run, and a scanned folder that is a run also lists those inside it.
+  The second mattered beyond the page. An indexing run logs into a project's `live/` itself. After
+  one, the GUI's check before it offers to take a project over (`_writer_payload`) saw that log
+  alone and missed a running fit.
+
 - **2026-09-17** — **the poll is measured, and the one thing that froze the
   page was not on anyone's candidate list.** The WP guessed that the walk's two
   JSON parses per run were the cost and that the rest were padding. The walk
