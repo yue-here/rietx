@@ -211,6 +211,13 @@ rule above applies to the form factors.
     identical operation list, checked by equal lists before and after on this case. A speed
     change that leaves the model as it was (DESIGN-RULES Rule 5, *Arithmetic accuracy*), so
     it needs no ruling.
+    **Fixed 2026-12-28**: `_close` multiplies by a few generators instead of by every pair. The issue's build
+    went from 221 s to 4.4 s on the Windows 3900X with the same phase and operation lists, and from 105 s to
+    1.8 s when both were run again on 2026-12-31. The parent's
+    group there has 1536 operations. What is left is split between the
+    closure and `_closure_gap`'s check of the full table. Two pairwise loops stay. `isotropy._close_operations`
+    closes at most 32 operations and took at most 0.21 s of a `candidates` call on four parents.
+    `superspace.operators._close` was not timed, and the order it returns picks representatives.
   - **#2281's second part (a question): can the `"parent"` build carry the Γ strains the
     candidate's group allows?** Reproduced at `46aab583f` on the toy P4/mmm cell (Mn at the
     origin, O at (0, 0, ½), O at (½, ½, 0.2)), k = (0, 0, ½), `parent_cell=True`: the
