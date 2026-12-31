@@ -9,12 +9,14 @@ line per solve goes to ``CENSUS/<worker>.jsonl``: every arm's reading at the sto
 the fall in S the linear model predicted there, the fall the second solve found,
 and the largest move of a value (in the esds at the end) and of an esd between the
 two.  A solve that ended on another test than the shift one is read too, and
-followed on only where the predicted fall is over 1e-5 of S.
+followed on only where the predicted fall is over 1e-5 of S.  A second solve is cut
+at 90 s and reads ``"cut": true``.
 """
 from __future__ import annotations
 
 import json
 import os
+import time
 from pathlib import Path
 
 import numpy as np
@@ -31,6 +33,10 @@ FILE = OUT / f"{os.environ.get('PYTEST_XDIST_WORKER', 'main')}-{os.getpid()}.jso
 _minimize, _trial, _shift, _drive = (lm.minimize, lm._trial_step, lm._max_shift_over_esd,
                                      lsq._drive_single)
 _now: dict = {"b": None, "rows": None, "paths": None}
+
+
+class _Cut(Exception):
+    pass
 
 
 def _spy_trial(A, b, *args, **kwargs):
@@ -104,8 +110,18 @@ def _measure(out, residual, jacobian, kwargs, paths, stage) -> dict:
     row.update(rows[0], fall_rel=rows[0]["fall"] / s)
     if not (out.termination == "shift_over_esd" or row["fall_rel"] > 1e-5):
         return row
-    end = _minimize(residual, jacobian, out.x.copy(),
-                    **{**quiet, "shift_tol": None, "ftol": 1e-12, "max_nfev": 400})
+    limit = time.monotonic() + 90.0
+
+    def check():
+        if time.monotonic() > limit:
+            raise _Cut
+
+    try:
+        end = _minimize(residual, jacobian, out.x.copy(),
+                        **{**quiet, "shift_tol": None, "ftol": 1e-12, "max_nfev": 400,
+                           "check": check})
+    except _Cut:
+        return {**row, "cut": True}
     row.update(end_s=2.0 * end.cost, found_rel=1.0 - 2.0 * end.cost / s,
                end_termination=end.termination, end_nfev=end.nfev)
     if p > 600:

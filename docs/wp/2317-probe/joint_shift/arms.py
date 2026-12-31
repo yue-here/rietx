@@ -14,19 +14,22 @@ on comparing the reading with 0.1.
 
 chi2 is capped at 1 in every arm, as shipped.  1e-3 is the relative change in
 chi2 GSAS-II stops on (``docs/practice.md`` § When a fit stops).  An esd goes as
-the square root of S, so a fall of 1e-3 left behind widens it by 0.05 %.
+the square root of S, so a fall of 1e-3 left behind widens it by 0.05 %.  The
+environment variable ``FALL_REL`` sets another limit.
 
 ``TRACE`` holds one row for each reading of the test: every arm's reading at
 that point, so a solve under ``ref`` says where each arm would have stopped.
 """
 from __future__ import annotations
 
+import os
+
 import numpy as np
 from scipy import sparse
 
 import rietx.optimize.lm as lm
 
-FALL_REL = 1e-3
+FALL_REL = float(os.environ.get("FALL_REL", "1e-3"))
 TOL = 0.1
 ARMS = ("shipped", "joint", "joint_p", "fall", "ref")
 

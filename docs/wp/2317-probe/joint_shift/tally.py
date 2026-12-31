@@ -15,6 +15,7 @@ rows = [json.loads(line) for f in sorted(Path(sys.argv[1]).glob("*.jsonl"))
         for line in f.read_text(encoding="utf-8").splitlines()]
 hits = int(sys.argv[2]) if len(sys.argv) > 2 else 12
 print(len(rows), "solves,", sum("error" in r for r in rows), "probe errors,",
+      sum(r.get("cut", False) for r in rows), "second solves cut,",
       len({r["test"] for r in rows}), "tests")
 stops = [r for r in rows if r.get("termination") == "shift_over_esd" and "joint" in r]
 print(len(stops), "ended on the shift test, in", len({r["test"] for r in stops}), "tests;",
@@ -39,6 +40,7 @@ q("largest esd change", [r.get("esd_change") for r in stops])
 q("value move / esd", [r.get("value_esd") for r in stops])
 for name, test in (("joint", lambda r: r["joint"] >= 0.1),
                    ("joint / sqrt(p)", lambda r: r["joint"] / np.sqrt(r["p"]) >= 0.1),
+                   ("fall > 1e-2 S", lambda r: r["fall"] >= 1e-2 * r["s"]),
                    ("fall > 1e-3 S", lambda r: r["fall"] >= 1e-3 * r["s"]),
                    ("fall > 1e-4 S", lambda r: r["fall"] >= 1e-4 * r["s"]),
                    ("fall > 1", lambda r: r["fall"] >= 1.0),

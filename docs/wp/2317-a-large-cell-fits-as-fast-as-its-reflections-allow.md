@@ -1,6 +1,6 @@
 # WP-2317 — a large cell fits as fast as its reflections allow: the case, the bar, and the rulings in the way
 
-Milestone: unscheduled · Status: 🔄 2026-12-28 — R11 marks a joint fit's strain esds too (PR #2670). 2026-12-22: R7 amended, the merge is the maintainer's: a Rietveld stage whose sized windows cut off its walk starts over on 0.3°. Loose ends (PR #2410): a stage records its shift test's reading (`StageResult.shift_over_esd`), the shift test's audit rows carry the one fit it stops 1.08 esd short and the settlement that kept 0.1, R10's two loose ends kept with their reasons, the series result fields on their own manual page; open: R10 at overlap weight 0 (measure on the user's data, then the maintainer's call), the joint re-solve (measured 2026-12-28: three synthetic joint fits need it, no measured one does), Mike's #1730 questions on R6; R0-R7 and R9-R11 ruled, R4 settled by Claude
+Milestone: unscheduled · Status: 🔄 2026-12-31 — the shift test on correlated parameters (#2721) is measured, and the choice is with the maintainer. 2026-12-28: R11 marks a joint fit's strain esds too (PR #2670). 2026-12-22: R7 amended, the merge is the maintainer's: a Rietveld stage whose sized windows cut off its walk starts over on 0.3°. Loose ends (PR #2410): a stage records its shift test's reading (`StageResult.shift_over_esd`), the shift test's audit rows carry the one fit it stops 1.08 esd short and the settlement that kept 0.1, R10's two loose ends kept with their reasons, the series result fields on their own manual page; open: R10 at overlap weight 0 (measure on the user's data, then the maintainer's call), the joint re-solve (measured 2026-12-28: three synthetic joint fits need it, no measured one does), Mike's #1730 questions on R6; R0-R7 and R9-R11 ruled, R4 settled by Claude
 Track: A large cell
 Depends on: —
 Priority: P2 2026-11-27 — the scoping WP of a track the maintainer opened for a user at the wall (slowdowns on a large cell); 2314, 2315 and 2316 read its case, its bar and its rulings
@@ -628,6 +628,7 @@ what it costs here.
   largest on series. So run R6's own bench first (five single fits and two series, `2317-probe/convnoise/`) under both. *Then it goes
   to the maintainer.* It changes what a default does for every fit, and it amends the test he let stand on 2026-11-27, which was stated per parameter.
   McCusker et al. (1999) § 7 states the one-parameter test. The 2026-12-10 settlement kept 0.1 for another failure.
+  *Measured 2026-12-31 (handover entry of that date), and the lean moved off option 1.*
 - **2026-12-13, from WP-2314 (closed; PR #2211): the structural Jacobian's figures on
   `bigcell-structural`.** Measured interleaved on one Mac against main before WP-2314's
   first step (94804b716): one Jacobian of the Biso stage, with 117 columns, costs 15.4-16.3
@@ -997,6 +998,8 @@ what it costs here.
       `_FACE_ABSENT_SHARE`).*
 - [ ] The shift test on correlated parameters (#2721, § Inherited): R6's bench under the joint shift, and under the
       joint shift over √p, then the choice to the maintainer. The issue's script ends at χ²_red 1.061 from both starts.
+      *Measured 2026-12-31 (`2317-probe/joint_shift/RESULTS.md`); the choice is with the maintainer. Lean: today's test,
+      and no stop while the predicted fall is over 1 % of χ², with that fall recorded on the stage.*
 - [x] R11 in a joint fit. `run_multi_least_squares` forms its covariance
       without the test, so a joint Stephens fit's S esds on the face keep the
       floor's number, unmarked (`multi.DIAGNOSTIC_SCOPES` says so). The test
@@ -1052,6 +1055,65 @@ what it costs here.
 - `docs/practice.md` § Structure-free fitting, § When a fit stops, § Peak-width limits.
 
 ## Handover log
+
+### 2026-12-31 — the stop on correlated parameters measured: one stop in 277 leaves χ² behind; the choice is the maintainer's (stopping-test runner)
+
+A fit can say "converged" while a step moving two correlated parameters together would still improve it.
+The refined values come out right and the esds too wide. We now know how often that happens on the
+package's own fits: at one stop in 277, on a published LaB₆ recipe that frees a background hump its
+background can already draw. There it costs 2 % of an esd. We also know that the repair the triage
+leaned towards costs a fifth more evaluations on one series and buys no accuracy a user would read. A
+narrower repair fixes the reported case and leaves every other bench fit bit-identical. Nothing in the
+package changed.
+
+**Done.** `2317-probe/joint_shift/`: the arms, the bench, a census that runs on from every stop, and
+`RESULTS.md`. `docs/practice.md` § When a fit stops says which programs' stops see a correlated step.
+
+**Measured** (Windows, `[dev]`, Python 3.12, compiled tier on; development data). All in `RESULTS.md`.
+
+| | shipped | joint shift | joint/√p | shipped, and predicted fall under 0.1 % of χ² |
+|---|---|---|---|---|
+| #2721, χ²_red (1.0608 reachable) | 1.2067 | 1.0608 | 1.0608 | 1.0608 |
+| CuCr₂O₄, 17 patterns, evaluations | 604 | 724 | 383 | 604 |
+| cpd-1, 8 patterns, evaluations | 457 | 428 | 376 | 457 |
+| five single fits, evaluations | | 0 or 1 more | 0 to 4 fewer | the same |
+| worst scale esd, cpd-1 | 1.6 % off | 1.0 % | 5.2 % | 1.6 % |
+| stops of 277 it would run on from | | 83 | 1 | 1 |
+
+- At a limit of 1 % of χ² the last arm still repairs #2721, and the LaB₆ fit keeps today's answer. At
+  0.1 % that fit goes from 46 evaluations to 416 and ends `max_iter`.
+- No measured limit between 1.7e-5 and 4.8e-3 of χ² would change which of the 277 stops goes on.
+- The issue's memory of GSAS holds: it sums (shift/esd)² over single esds, so it misses this case too.
+
+**Checked blind** (`decision-check`, given no pick). It chose the predicted fall at 0.1 % with the fall
+recorded on the stage, as a lean, and routed the call to the maintainer. We lean to 1 %, because an esd
+in two digits resolves 0.5 % at best. Its test for flipping to the joint shift was a derived quantity
+off by 0.1-0.2 esd. Bond lengths and angles on four fits are within 0.018 esd at the shipped stop
+(`derived.py`).
+
+**Gotchas.**
+- The joint reading alone gives 0 for a shift along a column with no gradient, where the shipped test
+  reads infinite. A built joint test keeps both.
+- At a bound or an inequality row the predicted fall is at least the joint form ΔᵀAΔ. It is the gain-based
+  check Mike's #1730 asks for at an active row, though it does not reach his seed 11, which ends on
+  `exhausted_fp64`.
+- `lm._predicted_fall` exists already: profile refits stop on it.
+- At 103 of the 277 stops some esd is over 1 % from the tight solve's. 73 are a Gaussian size or strain
+  near zero, #2556's subject. No arm changes them.
+- Nine last stages that ended on another rule left 0.12-0.40 % of χ² predicted. No arm reaches them.
+- The CuCr₂O₄ chain's 1 wt% CuO cell ends 4.2 esd from the tight chain under both tests. The shipped
+  chain has the lower χ² there, so it is the valley's path dependence.
+
+**Not run.** The fast suite's census: at 9 % after about ten minutes on a busy machine it held the machine's suite
+lock, so it was stopped. The reporter's count of that suite (7 of 7 125 stops leave a fall over 1)
+stands unchecked. `/code-review` was not run on the probe scripts. No test suite ran as a gate, since no
+package code changed; the acceptance suites passed under the census (201 passed, 1 xfailed).
+
+**Next.**
+1. The maintainer's choice. If it is the predicted fall: the condition in `lm.minimize`, a plan field whose
+   off state is today's stop bit for bit, the fall on `StageResult`, both audit rows, the equation in
+   the Theory tab, and the issue's script as the test.
+2. As before: R10 at overlap weight 0, the joint re-solve, and Mike's #1730 questions.
 
 ### 2026-12-28 — a joint fit marks a strain esd the solver's floor sets; three joint fits end on stale windows (joint runner; PR #2670)
 
