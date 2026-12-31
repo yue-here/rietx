@@ -101,12 +101,12 @@ afterEach(() => {
 });
 
 describe("the top bar", () => {
-  it("holds the graphs toggle, the workflow menu, the project name, Settings and the model toggle, in order", async () => {
+  it("holds the project bar's button, the graphs toggle, the workflow menu, the project name, Settings and the model toggle, in order", async () => {
     await boot();
     const bar = document.querySelector("header.topbar")!;
     const names = [...bar.querySelectorAll("button")].map(
       (b) => b.getAttribute("aria-label") ?? b.textContent!.replace(/\s+/g, " ").trim());
-    expect(names).toEqual(["Hide the graphs", "Refinement", "fap", "Settings", "Hide the model"]);
+    expect(names).toEqual(["Show the projects", "Hide the graphs", "Refinement", "fap", "Settings", "Hide the model"]);
     expect(bar.textContent).not.toContain("rietx");
   });
 

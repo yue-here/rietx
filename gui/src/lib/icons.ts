@@ -5,6 +5,8 @@
  * `next/Icon.svelte`.
  */
 export const ICONS = {
+  // the project bar
+  projects: "M1.5 3.5h4.7l1.5 2h6.8v7.5h-13z",
   // the graphs
   pattern: "M1.5 13.5h1.7L4.5 8l1.3 5.5h1L8.3 2l1.5 11.5h1L12 10l1.2 3.5h1.3",
   peaks: "M1.5 13.5c3.6 0 4-11 6.5-11s2.9 11 6.5 11",

@@ -107,9 +107,8 @@ from ..viz import theme
 from ..viz.compare import decimation_index
 from ..viz.packed import Packed
 from . import formula as formula_mod
-from . import instrument_features, named_plans, phase_features, series_store, symmetry
+from . import instrument_features, named_plans, phase_features, projectlist, series_store, symmetry
 from . import method as method_mod
-from . import projectlist
 from . import recovery as recovery_mod
 from . import series as series_mod
 from .agent import (

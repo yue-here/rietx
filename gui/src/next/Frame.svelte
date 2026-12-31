@@ -17,7 +17,7 @@
    */
   import { onMount, tick, untrack } from "svelte";
 
-  import { ApiError, api } from "../api";
+  import { ApiError, api, type OpenHow } from "../api";
   import { heard, py } from "../lib/py";
   import FileMenu from "../panels/FileMenu.svelte";
   import NewProject from "../panels/NewProject.svelte";
@@ -43,17 +43,19 @@
   import { peakWindows, widestFwhm } from "../lib/peakwin";
   import { findingCounts, findingWords, followApplied, readDiagnostics, type Applied } from "../lib/report";
   import Splitter from "../panels/Splitter.svelte";
-  import { FRAME_MIN_HEIGHT, GRAPHS_MIN_BY_DENSITY, MODEL_MIN_BY_DENSITY, MODEL_MIN_HEIGHT_BY_DENSITY, frameShort,
+  import { FRAME_MIN_HEIGHT, GRAPHS_MIN_BY_DENSITY, MODEL_DEFAULT, MODEL_MIN_BY_DENSITY, MODEL_MIN_HEIGHT_BY_DENSITY, frameShort,
            frameStacks } from "../lib/resize";
   import { holdsMod, keyText, modifier, tabKeyOf, tabKeyText, tip, withKey } from "../lib/keys";
   import { iconsWhereTheyFit, tabListKey, tabStop } from "../lib/tabstrip";
+  import { PROJECTS_POLL_MS, PROJECT_BAR_WIDTH, barDocks, type ProjectListing } from "./projectbar";
   import { runWords, toggleTitle } from "../lib/statusbar";
+  import { TIP_DELAY_MS, TIP_WARM_MS } from "../lib/tooltip";
   import Icon from "./Icon.svelte";
   import Rail, { type RailGroup } from "./Rail.svelte";
   import Tooltip from "./Tooltip.svelte";
   import { follow, type EngineEvent, type RunState } from "../lib/stream";
   import { applyTheme, readChoice, resolveTheme, type ThemeChoice } from "../lib/theme";
-  import { applyDensity, HISTORY_VIEW_KEY, type HistoryView, numberFormat, readAgentView, readDensity, readHistoryView, readNumberFormat,
+  import { applyDensity, HISTORY_VIEW_KEY, type HistoryView, numberFormat, PROJECT_BAR_KEY, readAgentView, readDensity, readHistoryView, readNumberFormat, readProjectBar,
            type Density, type NumberFormat } from "../lib/prefs.svelte";
   import type { PeakRow, PeaksPayload } from "../lib/peaks";
   import type { CandidateOverlay } from "../lib/plot";
@@ -81,6 +83,7 @@
   import Menu, { type MenuAt } from "./Menu.svelte";
   import Params from "./Params.svelte";
   import Plan from "./Plan.svelte";
+  import ProjectBar from "./ProjectBar.svelte";
   import Report from "./Report.svelte";
   import Text from "./Text.svelte";
   import { edits } from "./edits";
@@ -289,7 +292,6 @@
    *  height chosen in a narrow window says nothing about the next one. */
   const UI_MODEL_WIDTH = "side_width";
   const UI_BOTTOM_HEIGHT = "console_height";
-  const MODEL_DEFAULT = 785;
   const BOTTOM_DEFAULT = 200;
   /** the bottom panel's floor: its tab row and a couple of lines */
   const BOTTOM_MIN = 90;
@@ -337,7 +339,7 @@
 
   // graphs first is a share of the window, so it follows the window until a drag
   $effect(() => {
-    void windowWidth; void density;
+    void windowWidth; void density; void barDocked;
     untrack(() => {
       if (!sized && workflow(wf).split) modelWidth = opening(wf);
     });
@@ -501,7 +503,7 @@
     ? MODEL_TABS.filter((t) => t.id !== "interactive") : MODEL_TABS);
   /** The dialog saying another program has a project (WP-2397): the one just
    *  asked for, or with `stopped` the one this window has lost. */
-  let inUse = $state.raw<{ facts: InUseFacts; stopped: boolean } | null>(null);
+  let inUse = $state.raw<{ facts: InUseFacts; stopped: boolean; from_list?: boolean } | null>(null);
   const stopped = $derived((run?.stopped ?? null) as InUseFacts | null);
   // an edit that also dropped something says so where a step put back does
   heard.warning = (line) => {
@@ -1839,17 +1841,17 @@
 
   /** A refused open: in view above the lists, or as the dialog that offers
    *  the ways on where another program has the project. */
-  function refusedOpen(error: unknown): string {
+  function refusedOpen(error: unknown, from_list = false): string {
     const message = (error as Error).message;
     if (error instanceof ApiError && error.code === "PROJECT_IN_USE") {
       const facts: InUseFacts = error.details[0];
-      inUse = { facts, stopped: stopped?.path === facts.path };
+      inUse = { facts, stopped: stopped?.path === facts.path, from_list };
       openError = "";
     } else openError = message;
     return message;
   }
 
-  async function open(path: string, how: { copy?: boolean; take_over?: boolean } = {}): Promise<string> {
+  async function open(path: string, how: OpenHow = {}): Promise<string> {
     // a write still on the timer lands first, for the project it was made in
     await recoveryWriter.flush();
     const refused = expectOpen();
@@ -1864,7 +1866,7 @@
       return "";
     } catch (error) {
       refused();
-      return refusedOpen(error);
+      return refusedOpen(error, how.from_list);
     }
   }
 
@@ -1882,6 +1884,105 @@
       return refusedOpen(error);
     }
   }
+
+  /** The project bar (WP-2438). `barOpen` is the person's choice, kept with
+   *  their settings; `barHover` is the panel a resting pointer called up,
+   *  which is kept nowhere. */
+  let barOpen = $state(false);
+  let barHover = $state(false);
+  let bar: ReturnType<typeof ProjectBar> | undefined = $state();
+  let barButton: HTMLButtonElement | undefined = $state();
+  let listing = $state.raw<ProjectListing | null>(null);
+  let listError = $state("");
+  const barUp = $derived(!!project && !watching && (barOpen || barHover));
+  /** kept open, where the pointer alone called up the other */
+  const barKept = $derived(barUp && barOpen);
+  const barDocked = $derived(barKept && barDocks(windowWidth, graphsMin));
+
+  let barTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The pointer is on the button or on the bar. Only a mouse hovers, and a
+   *  pointer crossing the button on its way elsewhere opens nothing. */
+  function overBar(event: PointerEvent) {
+    if (event.pointerType !== "mouse") return;
+    clearTimeout(barTimer);
+    if (barUp || !project || layered || event.buttons) return;
+    void loadProjects(); // on its way while the pointer rests
+    barTimer = setTimeout(() => (barHover = true), TIP_DELAY_MS);
+  }
+  /** It left: a short grace covers the way from the button to the bar, and
+   *  the bar stays while a menu or a dialog of its own is up. */
+  function offBar() {
+    clearTimeout(barTimer);
+    if (!barHover) return;
+    barTimer = setTimeout(() => {
+      if (bar?.holds()) offBar();
+      else closeBar(!!document.activeElement?.closest?.("aside.bar"));
+    }, TIP_WARM_MS);
+  }
+
+  /** The button's click, or its key. Either keeps a bar the pointer floated.
+   *  From the keyboard the focus goes to the rows, and comes back. */
+  function toggleBar(keyboard: boolean) {
+    if (!project || watching) return;
+    clearTimeout(barTimer);
+    if (barOpen) return closeBar(keyboard || !!document.activeElement?.closest?.("aside.bar"));
+    barHover = false;
+    keepBar(true);
+    if (keyboard) void tick().then(() => bar?.focus());
+  }
+
+  function closeBar(back: boolean) {
+    clearTimeout(barTimer);
+    barHover = false;
+    if (barOpen) keepBar(false);
+    if (back) barButton?.focus();
+  }
+
+  function keepBar(next: boolean) {
+    barOpen = next;
+    // as the theme: the choice holds for this page where it cannot be kept
+    api.patchSettings({ [PROJECT_BAR_KEY]: next }).catch(() => {});
+  }
+
+  /** Read the bar's list. Asked while an answer is on its way, it reads once
+   *  more after that, so the last thing that changed is in it. */
+  let listTag: string | null = null;
+  let listAsked: "no" | "once" | "again" = "no";
+  async function loadProjects() {
+    if (listAsked !== "no") {
+      listAsked = "again";
+      return;
+    }
+    do {
+      listAsked = "once";
+      try {
+        const answer = await api.projects(listTag);
+        if (answer) {
+          listTag = answer.tag;
+          listing = answer.listing;
+        }
+        listError = "";
+      } catch (error) {
+        listError = (error as Error).message;
+      }
+    } while ((listAsked as string) === "again");
+    listAsked = "no";
+  }
+
+  // while the bar shows: at once when this window did something, and every
+  // two seconds for what other programs do
+  $effect(() => {
+    if (!barUp) return;
+    void opens; void serverHead; void run?.state; void run?.run?.stage_index;
+    untrack(() => void loadProjects());
+  });
+  $effect(() => {
+    if (!barUp) return;
+    const timer = setInterval(() => { if (!document.hidden) void loadProjects(); }, PROJECTS_POLL_MS);
+    return () => clearInterval(timer);
+  });
+
+  const openListed = (path: string) => open(path, { from_list: true });
 
   async function removeRecent(path: string) {
     try {
@@ -2202,6 +2303,10 @@
    *  lists an editor's commands while the editor is open. New project… is
    *  the frame's own command already. */
   const menuRowCommands = $derived<Command[]>([
+    // those under Elsewhere are the File menu's Open recent
+    ...menuCommands("Projects", (project && !watching ? listing?.projects ?? [] : [])
+      .filter((r) => r.path !== project?.path && !r.missing)
+      .map((r) => ({ id: r.path, label: `Open ${r.name}`, disabled: busy })), (path) => void openListed(path)),
     ...menuCommands("File", fileMenuRef?.rows() ?? [], (id) => fileMenuRef?.runRow(id))
       .filter((c) => c.id !== "File:new"),
     ...(graphsUp && patternPanel ? menuCommands("Pattern graph", patternPanel.menuRows(),
@@ -2224,7 +2329,10 @@
   // the File menu reads its recent list only on opening, so the palette asks
   // for it too, or its Open recent rows are empty until the menu has opened
   $effect(() => {
-    if (paletteOpen) untrack(() => void fileMenuRef?.loadRecent());
+    if (paletteOpen) untrack(() => {
+      void fileMenuRef?.loadRecent();
+      if (project && !watching) void loadProjects();
+    });
   });
 
   /** The stage `.` runs, for the palette's label. */
@@ -2233,6 +2341,8 @@
   /** Every command the frame has, each with its key and the Python it runs
    *  where it runs any (WP-2214 rows 241-242). Later pieces add theirs. */
   const commands = $derived<Command[]>([
+    { id: "projects", label: barUp ? "Hide the projects" : "Show the projects", echo: "",
+      key: keyText("projects"), disabled: !project || watching, run: () => toggleBar(true) },
     { id: "graphs", label: graphsUp ? "Hide the graphs" : "Show the graphs", echo: "",
       key: keyText("graphs"), disabled: !project || !(showModel || filled), run: toggleGraphs },
     { id: "model", label: modelUp ? "Hide the model" : "Show the model", echo: "",
@@ -2392,6 +2502,12 @@
       pick();
       return;
     }
+    // ⇧⌘E the project bar, VS Code's key for its Explorer (WP-2438)
+    if (holdsMod(event) && event.shiftKey && !event.altKey && event.key.toLowerCase() === "e") {
+      event.preventDefault();
+      if (!layered) toggleBar(true);
+      return;
+    }
     // ⌘B and ⌥⌘B; a Mac's ⌥B types ∫, so the second is read by its place
     if (holdsMod(event) && !event.shiftKey && !event.getModifierState?.("AltGraph")
         && (event.altKey ? event.code === "KeyB" : event.key.toLowerCase() === "b")) {
@@ -2432,6 +2548,7 @@
         numberFormat.value = readNumberFormat(ui?.numbers);
         agentView = readAgentView(ui?.agent_view);
         historyView = readHistoryView(ui?.[HISTORY_VIEW_KEY]);
+        barOpen = readProjectBar(ui?.[PROJECT_BAR_KEY]);
       } catch {
         // an unreadable store is the default choice, not a boot failure
       }
@@ -2549,6 +2666,15 @@
 {/snippet}
 
 <header class="topbar">
+  {#if !watching}
+    <!-- a click from the keyboard has no `detail` -->
+    <button class="ib" bind:this={barButton} aria-pressed={barKept} disabled={!project}
+      aria-label={barKept ? "Hide the projects" : "Show the projects"}
+      title={tip(`${barKept ? "Hide" : "Show"} the projects`, "projects")}
+      data-hover-panel={project && !barKept ? "" : undefined}
+      onpointerenter={overBar} onpointerleave={offBar}
+      onclick={(e) => toggleBar(e.detail === 0)}><Icon name="projects" /></button>
+  {/if}
   <button class="ib" aria-pressed={graphsUp} disabled={!project || bare || !(showModel || filled)}
     onclick={toggleGraphs} aria-label={graphsUp ? "Hide the graphs" : "Show the graphs"}
     title={tip(`${graphsUp ? "Hide" : "Show"} the graphs`, "graphs")}
@@ -2579,6 +2705,13 @@
     >{@render sideIcon(stacked ? "bottom" : "right", modelUp)}</button>
 </header>
 
+<div class="body" style:--project-bar="{PROJECT_BAR_WIDTH}px">
+{#if barUp}
+  <ProjectBar bind:this={bar} {listing} current={project?.path ?? null} docked={barDocked} {busy} failed={listError}
+    onopen={openListed} onnew={() => (newOpen = true)} onclose={closeBar} onsay={sayShared}
+    onremove={async (path) => { await removeRecent(path); await loadProjects(); }}
+    onenter={overBar} onleave={offBar} />
+{/if}
 <div class="main" bind:this={mainEl}>
   {#if !project && watch}
     <p class="waiting">{#if watch.unreadable}{watch.unreadable}{:else}Waiting for a {watch.folder ? "run in" : "project at"}
@@ -2919,6 +3052,7 @@
     </section>
   {/if}
 </div>
+</div>
 
 <footer class="statusbar">
   <button class="ib console" aria-pressed={project && showBottom} disabled={!project}
@@ -3012,7 +3146,7 @@
 
 {#if inUse}
   <InUse facts={inUse.facts} stopped={inUse.stopped}
-    onopen={(how) => open(inUse!.facts.path, how)} onclose={() => (inUse = null)}
+    onopen={(how) => open(inUse!.facts.path, { ...how, from_list: inUse!.from_list })} onclose={() => (inUse = null)}
     onleave={leaveStopped} />
 {/if}
 
@@ -3066,10 +3200,18 @@
 
   /* it draws the rule over the status bar, so the bar's whole height is its
      buttons' to take a click on (`next.css`, WP-2387) */
-  .main {
+  .body {
+    position: relative;
     flex: 1 1 auto;
     min-height: 0;
     border-bottom: 1px solid var(--line);
+    display: flex;
+  }
+
+  /* beside the project bar while that is docked (WP-2438) */
+  .main {
+    flex: 1 1 0;
+    min-width: 0;
     display: flex;
     flex-direction: column;
   }

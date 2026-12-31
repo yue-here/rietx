@@ -1,0 +1,151 @@
+// @vitest-environment jsdom
+// The project bar's words, keys and rows (WP-2438). Where it docks, what a
+// hover does and what stays still are a real browser's questions:
+// `tests/test_gui_project_bar_browser.py`.
+import { flushSync, mount, tick, unmount } from "svelte";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { GRAPHS_MIN_BY_DENSITY, MODEL_DEFAULT } from "../lib/resize";
+import ProjectBar from "./ProjectBar.svelte";
+import { PROJECT_BAR_WIDTH, barDocks, rowState, rowTip, treeKey, type ProjectRow } from "./projectbar";
+
+const row = (name: string, more: Partial<ProjectRow> = {}): ProjectRow => ({
+  path: `/work/${name}.rex`, name, missing: false, in_use: false, run: null, read: true,
+  rwp: null, edited: false, offers: 0, phases: [], opened_utc: null, ...more });
+
+describe("a row's state", () => {
+  it("is the first that holds, in the design's order", () => {
+    const all: Partial<ProjectRow> = { missing: true, run: { what: "fitting", index: 2, of: 6 },
+      in_use: true, offers: 1, rwp: 0.0895 };
+    const said: string[] = [];
+    for (const drop of ["missing", "run", "in_use", "offers", "rwp"] as const) {
+      said.push(rowState(row("a", all)));
+      all[drop] = ({ missing: false, run: null, in_use: false, offers: 0, rwp: null } as any)[drop];
+    }
+    said.push(rowState(row("a", all)));
+    expect(said).toEqual(["Not found", "fitting 2/6", "In use", "1 offer waits", "8.95 %", "not fitted"]);
+  });
+  it("counts offers, says a run with no count, and claims nothing of a history it cannot read", () => {
+    expect(rowState(row("a", { offers: 3 }))).toBe("3 offers wait");
+    expect(rowState(row("a", { run: { what: "indexing", index: null, of: null } }))).toBe("indexing");
+    expect(rowState(row("a", { read: false }))).toBe("");
+  });
+  it("has the rest in its tooltip", () => {
+    const day = () => "18 Dec 2026";
+    expect(rowTip(row("a", { rwp: 0.0895, edited: true, opened_utc: "x",
+      phases: [["Fluorapatite", "P 63/m"], ["Lime", "F m -3 m"]] }), "", day).split("\n")).toEqual([
+      "/work", "Fluorapatite (P 63/m), Lime (F m -3 m)", "Opened 18 Dec 2026",
+      "Rwp 8.95 % at its last fit, and the model was changed after it"]);
+    expect(rowTip(row("a"), "A run is in flight").split("\n")).toEqual(["A run is in flight", "/work"]);
+    expect(rowTip(row("a", { read: false }))).toContain("cannot be read");
+    // what a state of higher rank hides
+    expect(rowTip(row("a", { in_use: true, offers: 2 }))).toContain("2 offers wait");
+  });
+});
+
+it("docks where the bar, the graphs' floor and the model's opening width fit", () => {
+  for (const graphs of Object.values(GRAPHS_MIN_BY_DENSITY)) {
+    const least = PROJECT_BAR_WIDTH + graphs + MODEL_DEFAULT;
+    expect([barDocks(least, graphs), barDocks(least - 1, graphs)]).toEqual([true, false]);
+  }
+});
+
+it("moves by WAI-ARIA's tree keys", () => {
+  const names = ["fap", "lab6", "Lime", "nac"];
+  expect(["ArrowDown", "ArrowUp", "Home", "End", "l", "z", "Enter", " "].map((k) => treeKey(k, 1, names)))
+    .toEqual([2, 0, 0, 3, 2, null, null, null]);
+  expect(treeKey("l", 2, names)).toBe(1); // round the end
+  expect([treeKey("ArrowDown", 3, names), treeKey("ArrowUp", 0, names)]).toEqual([3, 0]);
+  expect(treeKey("ArrowDown", 0, [])).toBeNull();
+});
+
+describe("the bar", () => {
+  let app: ReturnType<typeof mount> | null = null;
+  afterEach(() => {
+    if (app) unmount(app);
+    app = null;
+    document.body.innerHTML = "";
+  });
+
+  const listing = { folder: "/work", projects: [row("a"), row("b", { rwp: 0.1 }), row("gone", { missing: true })],
+    elsewhere: [{ ...row("far"), path: "/other/far.rex" }] };
+  function show(more: Record<string, unknown> = {}) {
+    const props = { listing, current: "/work/b.rex", docked: true, onopen: vi.fn(async () => ""), onnew: vi.fn(),
+      onremove: vi.fn(async () => {}), onclose: vi.fn(), ...more };
+    app = mount(ProjectBar as any, { target: document.body, props });
+    flushSync();
+    return props;
+  }
+  const items = () => [...document.querySelectorAll<HTMLElement>("[role=treeitem]")];
+  const settle = async () => { for (let i = 0; i < 4; i++) await tick(); flushSync(); };
+
+  it("lists the folder, then Elsewhere, and marks the open project", () => {
+    show();
+    expect(document.querySelector("h2")!.textContent).toBe("work");
+    expect([...document.querySelectorAll("[role=group]")].map((g) => g.getAttribute("aria-label")))
+      .toEqual(["work", "Elsewhere"]);
+    expect(items().map((b) => b.getAttribute("aria-selected"))).toEqual(["false", "true", "false", "false"]);
+    // one Tab stop, on the open project
+    expect(items().map((b) => b.tabIndex)).toEqual([-1, 0, -1, -1]);
+    // no arrow until something is under a row
+    expect(document.querySelector("[aria-expanded]:not([aria-haspopup])")).toBeNull();
+  });
+
+  it("opens a row on a click, and a docked bar stays", async () => {
+    const props = show();
+    items()[3].click();
+    await settle();
+    expect(props.onopen).toHaveBeenCalledWith("/other/far.rex");
+    expect(props.onclose).not.toHaveBeenCalled();
+  });
+
+  it("puts a floating bar away on a pick, the open project's own row among them", async () => {
+    const props = show({ docked: false });
+    items()[1].click();
+    await settle();
+    expect(props.onopen).not.toHaveBeenCalled();
+    items()[0].click();
+    await settle();
+    expect(props.onclose).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps a refused open in view, with its words", async () => {
+    const props = show({ docked: false, onopen: vi.fn(async () => "its pattern has changed") });
+    items()[0].click();
+    await settle();
+    expect(document.querySelector("[role=alert]")!.textContent).toBe("its pattern has changed");
+    expect(props.onclose).not.toHaveBeenCalled();
+  });
+
+  it("greys the other rows during a run, and leaves them to the keyboard", async () => {
+    const props = show({ busy: true });
+    expect(items().map((b) => b.getAttribute("aria-disabled"))).toEqual(["true", null, "true", "true"]);
+    expect(items()[0].title.split("\n")[0]).toBe("A run is in flight");
+    expect(items().some((b) => (b as HTMLButtonElement).disabled)).toBe(false);
+    items()[0].click();
+    await settle();
+    expect(props.onopen).not.toHaveBeenCalled();
+    items()[1].focus();
+    items()[1].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
+    flushSync();
+    expect(document.activeElement).toBe(items()[0]);
+  });
+
+  it("offers a moved project its two ways on, and a listed one no removal", async () => {
+    show();
+    items()[2].click();
+    flushSync();
+    const said = () => [...document.querySelectorAll("[role=menuitem]")].map((b) => b.textContent!.trim());
+    expect(said()).toEqual(["Locate…", "Remove from list"]);
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    flushSync();
+    items()[0].dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: 5, clientY: 5 }));
+    flushSync();
+    expect(said()).toEqual(["Open", "Open containing folder"]);
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    flushSync();
+    items()[3].dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: 5, clientY: 5 }));
+    flushSync();
+    expect(said()).toEqual(["Open", "Remove from list", "Open containing folder"]);
+  });
+});
