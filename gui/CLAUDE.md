@@ -67,11 +67,10 @@ visual question is a page in `yue-here/rietx-review`: `docs/wp/TEMPLATE-screensh
   ports `clampSize`/`dragged`/`axisOf`, and `tests/test_watch_app.py` holds
   `lib/resize.test.ts`'s `ported cases` block equal to `tests/watch_core.test.mjs`,
   comments included. Edit one and the other fails until it follows.
-- **Drive a real browser for any layout, cursor, hover or paint change.** jsdom has no
-  layout, no hover and no cursor. The chromium binaries are cached even without playwright: `npm i playwright-core` in a
-  scratch directory, never in `gui/` (the lockfile is committed), and point it at the
-  cached executable. When a browser pass reports the impossible, suspect the harness
-  first (headless playwright auto-dismisses dialogs).
+- **Drive a real browser for any layout, cursor, hover or paint change.** jsdom has none
+  of them. Put `playwright-core` in a scratch directory, never in `gui/` (its lockfile is
+  committed), and point it at the cached chromium. If a pass reports the
+  impossible, suspect the harness: it dismisses dialogs.
 
 ## Server and wire
 
@@ -110,10 +109,8 @@ visual question is a page in `yue-here/rietx-review`: `docs/wp/TEMPLATE-screensh
   `cumulative_chi2` is summed over every fitted channel, so a client cannot derive it; a
   zoom re-bases that one sum (`rxplot.chi2Base`) and never sums what it holds. Residuals
   are drawn through `viz.packed.curve_arrays`, one σ policy for every drawer (WP-1016).
-- **What an agent has at a project is its `AgentDesk`, kept in `GuiSession._desks` while
-  another project is open** (WP-2438), so a switch loses no running fit. Every call an agent
-  makes names its project and passes `agents_project`, whose refusal never sends it to
-  `attach()`, which would give it the other project.
+- **An agent's `AgentDesk` waits in `GuiSession._desks` while another project is open**.
+  Its calls pass `agents_project` (WP-2438).
 - **A multi-verb route is all or nothing** (WP-2126): its verbs run on
   `session.rehearse`'s copy first.
 - **Non-finite floats are spelled as the schemas spell them** (WP-1011).
