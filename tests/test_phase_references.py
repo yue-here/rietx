@@ -755,3 +755,20 @@ def test_the_window_renames_a_phase_and_adds_one(project, tmp_path):
         assert _names(ref) == set() and any("were dropped" in w for w in answer["warnings"])
     finally:
         session.close()
+
+
+def test_a_phases_own_restraint_on_an_atom_it_no_longer_has_is_refused():
+    """B comes back as X with O1 renamed, so nothing says whether the restraint still holds."""
+    ref = _model()
+    path = "phases.1.atoms.O1.biso"
+    held = ref.structure.model_copy(deep=True)
+    held.phases[1].restraints = [ValueRestraint(path=path, target=0.5, sigma=0.1)]
+    ref.edit(structure=held)
+
+    def change(phases):
+        phases[1].name = "X"
+        phases[1].atoms[1].label = "O9"
+
+    with pytest.raises(ValueError, match="O1"):
+        _edit(ref, change)
+    assert ref.structure == held

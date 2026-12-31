@@ -1361,13 +1361,16 @@ def _arrived_value(r, pn: int, old: Structure, came: Sequence[int], unplaced, at
     io = next((k for k in came if r in old.phases[k].restraints), None)
     if io is None or not isinstance(r, ValueRestraint):
         return r
-    if (m := _PHASE_PATH.match(r.path)) is not None and m.group(1) == f"phases.{io}":
+    own = (m := _PHASE_PATH.match(r.path)) is not None and m.group(1) == f"phases.{io}"
+    if own:
         atoms = {**atoms, f"phases.{io}": f"phases.{pn}"}
     else:
         refuse_unplaced(unplaced, [r.path], f"the value restraint on {r.path}")
     entries.refuse([renumber_path(r.path, atoms) or ""], "take the restraint off")
     read = _path_reader(atoms, entries, old.phases[io].restraints, after.restraints)
-    now = _carried_value(r, 0, r, old, after.name, read, gone, dropped)
+    # an atom its own phase lacks now is refused by name, since nothing says it went
+    now = _carried_value(r, 0, r, old, after.name, read,
+                         (lambda was, path: path is None) if own else gone, dropped)
     if now is not None and now.path != r.path:
         followed.append(f"the value restraint on {r.path} is now on {now.path}")
     return now
