@@ -217,6 +217,7 @@ from .crystallography.twins import (
     body_partners,
     body_sites_kept,
     carry_body_sites,
+    carry_displacement_fix,
     carry_restraints,
     constraints_followed_message,
     entry_moves,
@@ -3173,6 +3174,7 @@ class SequentialRefinement:
             # no pattern, so a hook that does this to every pattern warns once
             # and then the checks a list changed in place skipped, as
             # ``Refinement.edit`` runs them, so a broken hook is named here
+            carry_displacement_fix(warm, structure)
             try:
                 structure, dropped, followed = carry_restraints(
                     warm, structure,

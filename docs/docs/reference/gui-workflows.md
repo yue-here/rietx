@@ -150,7 +150,7 @@ removed, or the geometry, is offered on a menu.
 | | `Add atom…` | a label, a species and x, y, z |
 | | `Anisotropic strain`, `Preferred orientation`, `Extinction` | [Corrections a phase can carry](#corrections-a-phase-can-carry) |
 | | `Replace from CIF…` | replaces the whole structure, every phase, with a CIF's |
-| an atom row's `⋯`, shown while the row is hovered or selected, or its right-click menu, which a Mac also opens with Control held | `Anisotropic ADPs` | switches the atom between Biso and anisotropic displacement parameters. The displacement matrix opens under the atom. A free element shows its value, and an element the site ties names what it equals |
+| an atom row's `⋯`, shown while the row is hovered or selected, or its right-click menu, which a Mac also opens with Control held | `Anisotropic ADPs` | switches the atom between Biso and anisotropic displacement parameters. A displacement you fixed stays fixed in the new form. The displacement matrix opens under the atom. A free element shows its value, and an element the site ties names what it equals |
 | | `Delete` | deletes the atom; so does `Delete` on a selected row |
 | the displacement matrix's `⋯`, or its right-click menu | `Refine U₁₁` and the like | frees or fixes one element at a time |
 | the instrument band's `⋯` | `Source and geometry…` | the Instrument dialog |

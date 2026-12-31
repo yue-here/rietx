@@ -1872,6 +1872,51 @@ def test_the_aniso_toggle_replaces_a_ticked_biso_and_comes_back_unticked(
     assert rows() == {".biso": False, ".adp.0": False}
 
 
+def test_the_aniso_toggle_keeps_a_fix_both_ways(blank, tmp_path, pattern_file):
+    """Yue's answer of 2026-12-31: a Biso a person fixed stays fixed as a tensor, and back."""
+    session, client = blank
+    _open(session, tmp_path / "aniso.rex", pattern_file)
+    atom = "phases.0.atoms.La"
+
+    def setting():
+        """The setting of the form the atom has now."""
+        la = session.project.refinement.structure.phases[0].atoms[0]
+        return la.biso.vary if la.aniso is None else la.aniso.u11.vary
+
+    def hold(row, on):
+        assert client.patch("/api/params", {"hold": {f"{atom}.{row}": on}})[0] == 200
+
+    def switch(on):
+        assert client.post("/api/structure/aniso", {"path": atom, "on": on})[0] == 200
+
+    hold("biso", True)
+    switch(True)
+    assert setting() is False
+    switch(False)
+    assert setting() is False
+    hold("biso", False)
+    switch(True)
+    assert setting() is None
+    hold("adp.0", True)                          # fixed after the switch
+    switch(False)
+    assert setting() is False
+
+
+def test_a_new_project_says_which_image_it_took_for_a_restraint_saved_as_a_number(blank, tmp_path, pattern_file):
+    """The project's history holds the code chosen, so this answer is the only place that says it was a choice."""
+    from tests.test_stored_restraint_images import _old_document
+
+    session, client = blank
+    status, answer = client.post("/api/project/new", {
+        "path": str(tmp_path / "old.rex"), "pattern": str(pattern_file),
+        "structure": {"phases": [_old_document(3.7e-5, 1, (1, -1, 0))]},
+        "instrument": {"preset": "bragg_brentano", "radiation": "CuKa"}})
+    assert status == 200, answer
+    (said,) = answer["warnings"]
+    assert "'2_645' or '3_645'. It was read as '3_645'" in said
+    assert session.project.refinement.structure.phases[0].restraints[0].symmetry_j == "3_645"
+
+
 FEATURES = [("stephens_strain", {}, "microstrain", ".microstrain."),
             ("march_dollase", {"axis": [0, 0, 1]}, "preferred_orientation",
              ".preferred_orientation.r"),
@@ -5175,6 +5220,44 @@ def test_a_slow_curve_is_dropped_once_the_window_moved_on(
     assert client.get("/api/result")[0] == 409
     assert session.project.refinement._head_id == head
     assert session.project.refinement.result_ is None
+
+
+@pytest.mark.parametrize("stood", ["at a fit", "at an edit"])
+def test_a_box_ticked_meanwhile_keeps_the_slow_curve(closed_project, blank, slow_draw, tmp_path,
+                                                     monkeypatch, stood):
+    """A tick moves the head and no value, so the curve is still this model's, as
+    it is where the box is ticked beside a curve on hand."""
+    monkeypatch.setattr("rietx.gui.session.OPEN_WAIT", 0.05)
+    session, client = blank
+    root = tmp_path / "own.rex"
+    shutil.copytree(closed_project[0], root, ignore=shutil.ignore_patterns("writer*"))
+    if stood == "at an edit":
+        rx.Project.open(root).refinement.set_values({"instrument.zero_shift": 0.01})
+    assert client.post("/api/project/open", {"path": str(root)})[1]["drawing"] is True
+    drawing, opened = session._drawing, session.project.refinement._head_id
+    answers = []
+    for arm, on in (("vary", True), ("vary", False), ("hold", True)):
+        assert client.patch("/api/params", {arm: {"instrument.zero_shift": on}})[0] == 200
+        asked = threading.Thread(target=lambda: answers.append(client.get("/api/result")))
+        asked.start()
+        asked.join(0.3)
+        assert asked.is_alive()
+        assert "being computed" in session._why_no_answer()
+    head = session.project.refinement._head_id
+    assert head != opened
+    slow_draw[1].set()
+    drawing.exception(timeout=30)
+    status, got = client.get("/api/result")
+    assert (status, got["result"]["node_id"]) == (200, head)
+    assert got["result"].get("fitted", True) is (stood == "at a fit")
+    # what the window would have drawn at this step had it opened there
+    late = session.project.refinement
+    curve, late_free = late.result_.y_calc, late._answer["free_paths"]
+    late._recompute_answer(session.project.data, covariance=False)
+    assert np.array_equal(late.result_.y_calc, curve)
+    assert late._answer["free_paths"] == late_free
+    asked.join(10)
+    assert [a[0] for a in answers] == [200, 200, 200]
 
 
 @pytest.mark.parametrize("since", ["an edit", "a move", "another project"])
