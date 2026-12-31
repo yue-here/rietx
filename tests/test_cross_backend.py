@@ -405,8 +405,7 @@ def _state_toy_planarity():
                for k, (x, y, z) in enumerate(xyz)],
         restraints=[PlanarityRestraint(
             atoms=["C0", "C1", "C2", "C3", "C4", "C0"], sigma=0.02,
-            op_indices=[None, None, None, None, None, 0],
-            translations=[(0, 0, 0)] * 5 + [(0, 0, 1)])])])
+            symmetries=[None] * 5 + ["1_556"])])])
     ins = Instrument.debye_scherrer(wavelength=1.5406)
     tt = np.arange(20.0, 40.0, 0.1)
     pattern = PatternData(two_theta=tt.tolist(), intensity=np.ones_like(tt).tolist())
@@ -446,8 +445,7 @@ def _state_toy_torsion():
         restraints=[
             TorsionRestraint(atoms=["C0", "C1", "C2", "C3"], target_deg=180.0, sigma=2.0),
             TorsionRestraint(atoms=["C0", "C1", "C2", "C4"], target_deg=60.0, sigma=3.0,
-                             op_indices=[None, None, None, 0],
-                             translations=[(0, 0, 0)] * 3 + [(0, 0, 0)])])])
+                             symmetries=[None, None, None, "."])])])
     ins = Instrument.debye_scherrer(wavelength=1.5406)
     tt = np.arange(20.0, 40.0, 0.1)
     pattern = PatternData(two_theta=tt.tolist(), intensity=np.ones_like(tt).tolist())
@@ -1259,7 +1257,7 @@ def _state_bodies():
                                BodyTorsion(name="t1", axis=("C0", "C5"),
                                            moves=["Br"], angle=-7.0)])
     phase = phase.model_copy(update={"restraints": [
-        BondRestraint(atom_i="Br", atom_j="Li", target=3.0, sigma=0.05, op_index=0)]})
+        BondRestraint(atom_i="Br", atom_j="Li", target=3.0, sigma=0.05, symmetry_j="1_555")]})
     structure = Structure(phases=[Phase.model_validate(phase.model_dump())])
     # the lab instrument, over 10-30° only: the traced backends unroll the
     # per-reflection loop, and a triclinic cell to 120° is thousands of
@@ -2004,11 +2002,56 @@ def _state_pawley_mixed():
     return model, table, {}
 
 
+def _state_pawley_modulated():
+    """WP-2420: a modulation vector's free components beside the cell.
+
+    ``qx`` is a new parameter for the derivative path: it moves a row's index
+    H + m·q before the cell turns the index into d, and it moves no main
+    reflection.  No other row here frees one.  The line ``(α,0,γ)`` on a
+    C-centred monoclinic cell gives two components, each with a column of its
+    own, and the oblique cell couples both to β.
+    """
+    import rietx as rx
+
+    P = rx.Parameter
+    structure = rx.Structure(phases=[rx.Phase(
+        name="mod", space_group="C 1 2/m 1",
+        cell=rx.Cell(a=P(value=7.0), b=P(value=5.0), c=P(value=6.0),
+                     alpha=P(value=90.0), beta=P(value=105.0), gamma=P(value=90.0)),
+        atoms=[rx.Atom(label="Ti", species="Ti", x=P(value=0.0), y=P(value=0.0),
+                       z=P(value=0.0), biso=P(value=0.4))],
+        scale=P(value=1.0),
+        modulation=rx.Modulation(
+            vectors=[rx.ModulationVector(
+                line="(α,0,γ)", qx=P(value=0.23), qz=P(value=0.31))],
+            satellite_orders=(1,)))])
+    instrument = rx.Instrument.constant_wavelength_neutron(2.4, fwhm_deg=0.3)
+    grid = np.arange(10.0, 80.0, 0.05)
+    pattern = PatternData(two_theta=grid.tolist(),
+                          intensity=(50.0 + 0.0 * grid).tolist())
+    table = ParameterTable(structure, instrument)
+    table.set_vary(["*"], False)
+    vector = "phases.0.modulation.vectors.0."
+    for path in ("phases.0.cell.a", "phases.0.cell.b", "phases.0.cell.c",
+                 "phases.0.cell.beta", vector + "qx", vector + "qz",
+                 "instrument.zero_shift", "instrument.profile.w"):
+        assert table.set_vary([path], True), path
+    model = compile_model(structure, instrument, pattern, mode="pawley",
+                          moving_paths=set(table.moving_paths),
+                          window_area_tol=WINDOW_AREA_TOL)
+    satellite = model.phases[0].reflections.is_satellite
+    assert satellite.any() and not satellite.all()
+    model.lebail_update(table.decode(table.x0()), n_cycles=3)
+    model.build_pawley_restraint()
+    return model, table, {}
+
+
 CONFIGS = {"families": _state_families,
            "manual_background": _state_manual_background,
            "pawley_merged": _state_pawley_merged,
            "pawley_mixed": _state_pawley_mixed,
            "pawley_bank": _state_pawley_bank,
+           "pawley_modulated": _state_pawley_modulated,
            "pawley_penalty": _state_pawley_penalty,
            "peak_equations": _state_peak_equations,
            "peak_equations_wavelength": _state_peak_equations_wavelength,
@@ -2119,6 +2162,7 @@ CONFIG_PARAMS = [
     _config("pawley_merged"),
     _config("pawley_mixed"),
     _config("pawley_bank"),
+    _config("pawley_modulated"),
     _config("pawley_penalty"),
     _config("toy_rich"),
     _config("toy_restraints"),

@@ -383,6 +383,18 @@ A value without one is written as the shortest text that reads back as the same 
 Two phases whose names collapse to one block name, such as `ph 1` and `ph-1`, get distinct blocks.
 A label with whitespace and a non-finite number are refused by name before the file is written.
 
+A fit can leave a split atom on a special position, reported as `SITE_MULTIPLICITY_KEPT`.
+The coordinates then give the site fewer images than the fit counted.
+A refinement CIF states such a site as one atom on the position, at the occupancy that keeps the refined atoms per cell.
+A pair refined at 8 positions and occupancy 0.5 is written with 4 positions and occupancy 1.
+`_pd_proc_ls_special_details` gives the refined numbers.
+A coordinate the position fixes has no esd, and a distance or an angle to the atom has none either.
+An anisotropic tensor the position forbids to one atom is written as its average over the position's symmetry.
+An occupancy above 1 is written, and the note says that more than one atom is there.
+`Structure.to_cif` and the writers for other programs take a structure alone, which holds no count, so they count the site from its coordinates.
+Restate the site before you use them.
+The GUI's exports restate it for you and say so.
+
 Run through IUCr checkCIF, a structure-only file reports the same volume, symmetry, formula, M<sub>r</sub>, density and Z that checkCIF computes.
 Its remaining alerts ask for single-crystal and instrument items a powder structure does not have.
 

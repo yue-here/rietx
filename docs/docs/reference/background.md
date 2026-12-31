@@ -136,6 +136,6 @@ assert bkg.curve == "cubic"
 
 To fix a height you trust, set it fixed: `ref.set_vary("instrument.background.h2", False)`, which `ref.hold` also does.
 Adding or deleting a point renumbers the heights after it.
-A fix is the height's own setting, so it moves with its point, and `Refinement.edit` moves each tie and free path to its point's new number, a point told by its 2θ.
+A fix is the height's own setting, so it moves with its point, and `Refinement.edit` moves each tie, restraint and free path to its point's new number, a point told by its 2θ.
 The report names every held height (`BACKGROUND_POINTS_HELD`), since the background-absorption screen cannot see one.
 It warns where a held point sits above the data (`BACKGROUND_POINT_ABOVE_DATA`).

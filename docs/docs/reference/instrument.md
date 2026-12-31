@@ -672,6 +672,9 @@ A width bound at 0 is raised to the member's floor when the object is built, bec
 A declared component is inert until a stage frees it.
 A height or area of 0 gives the same pattern as no component at all.
 The parameters are named by place in the list, as `instrument.extra_components.0.position` is the first component's position, so a new label never moves a refined value.
+Deleting a component renumbers the later ones, and `Refinement.edit` moves each tie, restraint and free path on them to the new number.
+It tells a component by its values and its label.
+Where two components are alike and one carries a tie or a restraint, deleting either is refused until a `label` tells them apart, set in an edit of its own.
 Most presets free `instrument.background.*` in their first stage, and that pattern does not reach them.
 `mccusker_structural` frees declared components in its `extra_components` stage, and nothing in the package adds one.
 `save_instrument_profile` leaves them out, because a component belongs to the specimen and its holder.

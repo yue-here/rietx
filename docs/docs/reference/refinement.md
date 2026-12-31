@@ -317,6 +317,8 @@ spec.stages.pop()
 assert spec.preset_name() is None
 ```
 
+A preset's cell stage also frees the vector of a modulated phase, so on a project with one, pass `modulated=True`: a plan that leaves that vector out is then a plan of its own.
+
 The GUI's plan editor labels its menu this way, and the text document prints `plan mccusker_default` in place of five stage lines.
 
 ## Stage results
@@ -502,7 +504,7 @@ instrument.zero_shift ~ instrument.geometry.sample_displacement (ρ=-0.997)
 | `GuardFinding.paths` | the parameters it is about |
 | `GuardFinding.value` | the headline number, or `None` |
 | `GuardFinding.message` | the rendered finding; `str(finding)` returns it |
-| `GuardFinding.detail` | a clause a bound finding adds to its diagnostic, empty on every other kind |
+| `GuardFinding.detail` | a clause with further evidence that some kinds add to their diagnostic, empty on the others |
 | `GuardFinding.limit` | the bound that held the parameter, such as `("lower", 0.0)`, on a bound finding only |
 | `GuardFinding.bank` | `True` on a hump finding, which only a time-of-flight bank gives and which is stated in µs; `None` on every other kind |
 

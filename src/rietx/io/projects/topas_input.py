@@ -1182,6 +1182,7 @@ def from_structure_refined(structure, *, free: Any = None, scale: str | None = N
     """The new path of :func:`~rietx.io.projects.topas.from_structure`."""
     check_p1_expand(p1_expand)
     from ..._about import DIST_NAME
+    from ...crystallography.symmetry import refuse_modulation
     from .export_loss import background_freed, flags_left_out
     from .topas import (
         _GroupIdentityRefusal,
@@ -1206,6 +1207,7 @@ def from_structure_refined(structure, *, free: Any = None, scale: str | None = N
             raise ValueError(f"phase name {phase.name!r} cannot be written to a TOPAS "
                              f"`.inp`: it carries a double quote or a line break. "
                              f"Set phase.name to a name without it")
+        refuse_modulation(phase, "a TOPAS `.inp`")
         refuse_operation_list(phase, "a TOPAS `.inp`")
         refuse_distortion_modes(phase, "a TOPAS `.inp`")
         refuse_parent_cell(phase, "a TOPAS `.inp`")

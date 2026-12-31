@@ -1277,7 +1277,8 @@ def test_the_structural_menus_and_axis_hints_move_nothing(browser, gui):
     check("filter menu")
     closes("filter menu")
     page.locator(".band button.ib").first.click()
-    assert items() == ["Rename…", "Add atom…", "Replace from CIF…"], items()
+    assert items() == ["Rename…", "Add atom…", "Anisotropic strain", "Preferred orientation",
+                      "Extinction", "Replace from CIF…"], items()
     check("phase menu")
     closes("phase menu")
     page.locator(".band .mbtn.method").first.click()
@@ -1580,9 +1581,9 @@ def test_the_rebuilt_peaks_and_background_graphs_move_nothing(browser, tmp_path_
         assert page.locator(".overview .band").evaluate_all("bs => bs.map((b) => b.style.left)") != bands
         failures += [f"Next peak: {m}" for m in _moved(before, page.evaluate(SNAP, NEXT_GRAPHS))]
         before = page.evaluate(SNAP, NEXT_GRAPHS)
-        page.locator('[aria-label="Show"] button', has_text="Peak shape alone").click()
+        page.locator('[aria-label="Draw"] button', has_text="Peak shape alone").click()
         _frames(page, 4)
-        assert page.locator('[aria-label="Show"] button[aria-pressed="true"]').text_content() \
+        assert page.locator('[aria-label="Draw"] button[aria-pressed="true"]').text_content() \
             == "Peak shape alone"
         failures += [f"Peak shape alone: {m}" for m in _moved(before, page.evaluate(SNAP, NEXT_GRAPHS))]
         assert min(page.evaluate(PAINTED)) > 0

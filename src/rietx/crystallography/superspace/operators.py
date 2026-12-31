@@ -502,7 +502,7 @@ _PARAM_ALIASES = {"α": 0, "a": 0, "alpha": 0, "β": 1, "b": 1, "beta": 1,
 
 
 @dataclass(frozen=True)
-class ModulationVector:
+class ModulationLine:
     """q = q_r + Σ_j λ_j f_j: the rational part and the free directions.
 
     ``rational`` is q_r in the conventional reciprocal basis, exact.  ``free``
@@ -530,7 +530,7 @@ class ModulationVector:
             raise ValueError(f"the free directions {self.free} are not independent")
 
     @classmethod
-    def parse(cls, text) -> ModulationVector:
+    def parse(cls, text) -> ModulationLine:
         """``"(1/2,1/2,γ)"``, ``"0,0,g"``, ``"(1-γ,0,0)"``, ``"(α,β,0)"``.
 
         Each component is a rational plus ± one parameter letter; the letter
@@ -538,7 +538,7 @@ class ModulationVector:
         direction (1, 1, 0).  Two vectors, ``"(...)(...)"``, are d = 2 and are
         refused.
         """
-        if isinstance(text, ModulationVector):
+        if isinstance(text, ModulationLine):
             return text
         if not isinstance(text, str):
             return cls.from_components(text)
@@ -570,7 +570,7 @@ class ModulationVector:
         return cls(tuple(rational), free)
 
     @classmethod
-    def from_components(cls, comps) -> ModulationVector:
+    def from_components(cls, comps) -> ModulationLine:
         """From a 3-sequence of rationals and parameter letters,
         e.g. ``(Fraction(1, 2), 0, "γ")``."""
         return cls.parse("(" + ",".join(str(c) for c in comps) + ")")
@@ -627,7 +627,7 @@ class ModulationVector:
         return None if sol is None else tuple(sol)
 
 
-def line_rule(rotation, q: ModulationVector) -> tuple[int, tuple[Fraction, Fraction, Fraction]] | None:
+def line_rule(rotation, q: ModulationLine) -> tuple[int, tuple[Fraction, Fraction, Fraction]] | None:
     """The exact line rule: (ε, M) for a point operation R on the family q,
     or ``None`` when R does not map the family to ±itself.
 
@@ -749,7 +749,7 @@ class SuperspaceGroup:
     differ by a centring and the closure test compares θ.
     """
 
-    q: ModulationVector
+    q: ModulationLine
     operations: tuple[SuperspaceOperator, ...]
     centerings: tuple[SuperspaceOperator, ...] = (IDENTITY,)
     symbol: str | None = None
@@ -926,7 +926,7 @@ class SuperspaceGroup:
         modulo ℤ⁴.  Refuses a set whose closure gives one rotation two
         inequivalent internal parts (it is not a superspace group).
         """
-        qv = ModulationVector.parse(q)
+        qv = ModulationLine.parse(q)
         gens = [SuperspaceOperator.from_xyz(g) if isinstance(g, str) else g
                 for g in operations]
         found = _close(gens, limit=limit)
@@ -1185,7 +1185,7 @@ class SuperspaceTransform:
         a[4][4] = Fraction(1)
         return a
 
-    def apply_to_q(self, q: ModulationVector) -> ModulationVector:
+    def apply_to_q(self, q: ModulationLine) -> ModulationLine:
         pinv = _inverse3([list(r) for r in self.p_matrix])
         row = [self.s_eps * q.rational[i] + self.s_m[i] for i in range(3)]
         rat = tuple(sum(row[i] * pinv[i][j] for i in range(3)) for j in range(3))
@@ -1195,7 +1195,7 @@ class SuperspaceTransform:
             den = lcm(*(x.denominator for x in fr))
             fi = [int(x * den) for x in fr]
             free.append(tuple(fi))
-        return ModulationVector(rat, tuple(free))
+        return ModulationLine(rat, tuple(free))
 
     def conjugate(self, op: SuperspaceOperator) -> SuperspaceOperator:
         """S · A(op) · S⁻¹, reduced mod ℤ⁴.

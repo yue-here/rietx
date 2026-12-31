@@ -331,6 +331,24 @@ def test_sample1_fractions_within_participant_spread(sample1_results, sample):
 @pytest.mark.slow
 @pytest.mark.xdist_group("qpa-sample1")
 @pytest.mark.parametrize("sample", SAMPLE1)
+def test_the_gaussian_widths_that_trade_with_w_have_no_esd(sample1_results, sample):
+    """W, every ``gauss_size`` and every ``gauss_strain`` trade exactly, so none
+    is measured (#2715).  They read 634 deg² on cpd-1a and 0.034 to 0.073 on
+    cpd-1d to 1g, where a width at its floor bends the difference columns.  The
+    Lorentzian widths beside them keep theirs."""
+    rows = {p.path: p for p in sample1_results[sample].parameters}
+    lost = {"instrument.profile.w",
+            *(f"phases.{i}.gauss_{t}" for i in range(3) for t in ("size", "strain"))}
+    assert {p for p in lost if rows[p].stderr is not None} == set()
+    assert all(rows[f"phases.{i}.lor_size"].stderr > 0.0 for i in range(3))
+    (d,) = [d for d in sample1_results[sample].diagnostics
+            if d.code == "COVARIANCE_DIRECTION_DISCARDED"]
+    assert set(d.where) == lost
+
+
+@pytest.mark.slow
+@pytest.mark.xdist_group("qpa-sample1")
+@pytest.mark.parametrize("sample", SAMPLE1)
 def test_flank_lobes_name_their_peak(sample1_results, sample):
     """WP-1977's acceptance.  Each strong line leaves a misfit lobe on its
     flank, 0.15-0.29° below it on cpd-1c and cpd-1f, and with the ticks on the
