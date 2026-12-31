@@ -175,13 +175,15 @@ Each part is a pull request of its own that leaves the window usable.
 
 - [x] **A.** The bar, its rows and states, opening a project, docked, floating and on hover
 - [x] **B.** Under a project: the agent's copies kept across a switch, and Files
-- [ ] **C.** In a `rietx gui --watch FOLDER` window the bar lists that folder's runs, and a pick shows
+- [x] **C.** In a `rietx gui --watch FOLDER` window the bar lists that folder's runs, and a pick shows
       one. A batch has no view today. The window stops following on a pick and offers Back to live
       (`gui/STYLE.md`). `show` picks a history step only, so picking a run is new server work
 - [ ] With each part: `gui/STYLE.md` § Layout and panels (the top bar's order), the manual's
-      `gui-guide.md`, `gui-menus.md` and `gui-power.md`, and a review page before the close
-- [ ] With each part: tests below, plus a timing of the listing on 200 projects of 50 steps each
-- [ ] Skill: none for A and B. Part C: check whether the row on watching a batch still holds
+      `gui-guide.md`, `gui-menus.md` and `gui-power.md` (done for A, B and C), and a review page before
+      the close (owed: it takes the questions of all three entries below)
+- [x] With each part: tests below, plus a timing of the listing on 200 projects of 50 steps each
+- [x] Skill: none for A and B. Part C: 9d.2's line on `rietx gui --watch` now names the list. The
+      advice to name runs with `label=` still holds, and matters more with a list
 
 ## Acceptance
 
@@ -213,6 +215,73 @@ npm --prefix gui test && npm --prefix gui run check
 `docs/practice.md` § A list of projects beside the work.
 
 ## Handover log
+
+- **2026-12-31 (part C)** — part C is done, in PR [#2763](https://github.com/yue-here/rietx/pull/2763), stacked on #2762. The code of this WP is
+  complete. It stays open for the review page and the maintainer's look at the three parts.
+
+  A person watching a batch can now see every run of it, where each one stands, and look back at a
+  finished one while the rest go on. Before this, a window on a folder showed the newest run and had
+  no way to another. A pick holds until `Back to live`, and the bar at the top counts the runs that
+  started since. The window still writes nothing and starts nothing.
+
+  *Done.* `GET /api/watch/runs` over `WatchSession.run_list`. `POST /api/watch/show` takes `run`.
+  `RunReader.every` finds the runs, so the list and the following read one set of folders. The page's
+  words are `next/runbar.ts`, drawn by part A's `ProjectBar.svelte`. The window hears the events of
+  every run in the folder, each with its run's id, and shows those of one. `/api/cancel` takes the id
+  of the run the person was asked about, and refuses if another is on screen by then.
+
+  *Not `runs.discover`*, which the job named. It takes a folder holding a `meta.json` for a single run
+  and then lists none of its runs. It also stops at 500 runs, and the names sort so that the ones kept
+  are the oldest. `rietx watch` lists with it, so past 500 it misses the newest runs. That is not
+  fixed here, and no WP owns it.
+
+  *A sibling fixed.* The command palette, the export dialog and the recovery dialog took the keyboard
+  only when nothing else had it (Svelte's `autofocus`). Opened by key from a row of the bar, the
+  palette left what was typed to the row. `lib/focus.ts:takeFocus` gives all three the keyboard, and
+  gives it back when they close.
+
+  *Measured.* Windows 11, Ryzen 9 3900X, venv `[dev]` with playwright, finished records, one run of each:
+
+  | Folder | Opening the window | The list, asked again | The 0.5 s look |
+  |---|---|---|---|
+  | 300 runs | 2.9 s | 0.07 s | 4 ms |
+  | 1000 runs | 9.7 s | 0.22 s | 11 ms |
+  | 200 projects of 2 runs | not timed | 0.11 s | 27 ms |
+
+  Opening reads every record once, and that is most of its time.
+
+  *Checks.* Same machine and venv. Browser suites on the built page 570 passed, 10 skipped. The other GUI suites
+  with runs, docs, help, manual, skill and portability 1595 passed, 9 skipped. vitest 1542 passed, and
+  svelte-check clean. New tests: 12 of the server (2 s together), 9 browser cases that CI skips, with a
+  real batch fitting in another process, 7 vitest. No fast or full suite was run here: CI runs the
+  first, and no measured number can move. The slow suite's trigger does not apply, since only
+  `src/rietx/gui` changed. The built page is not in the branch.
+
+  *Review.* `/code-review high --fix` found two faults, both fixed with a test each: the stray
+  `meta.json` above, and old runs told in the Console as new when the run on screen was deleted.
+
+  *Settled by Claude*, checked blind:
+
+  | Call | Grounds | The alternative |
+  |---|---|---|
+  | Newest first. A run that starts while the pointer is on the list waits until it leaves, and a scrolled list keeps its place | `rietx watch` lists so, and no row may move under the pointer (`gui/STYLE.md` principle 4). The holding is the checker's | oldest first; name order, as the projects |
+  | The folder's own runs, its `.rietx/runs/`, and those of the projects directly inside it, and the window follows the same ones | a batch that saves projects would show an empty list. The checker agreed | the first two alone; every folder below |
+  | `Stop` stops the run on screen, and the question names it by id | following can move on while the question is up. The checker agreed | the newest run always |
+  | A click on the run being followed stays with it | a click says "this one". The checker agreed | do nothing |
+  | `fitting 2/6`, `stopping`, `stopped`, `failed`, `unfinished`, `finished`, and blank where unknown | part A's words where they exist. A series gives its number of patterns, since its last Rwp is one pattern's | `abandoned` and `cancelled`, as `rietx watch` says |
+  | The newest 500, with those still going and the one on screen, and a line counting the rest | `runs.MAX_RUNS`. The checker agreed | no limit |
+
+  Not checked blind: the bar's open or closed setting and its shortcut are shared with the project bar.
+  A window on one watched project has no bar.
+
+  *Waits on the maintainer*, for the review page, beside parts A and B's four. All are looks:
+
+  1. The rows' order and words above.
+  2. At 1280 px the list floats over the graph. A folder's single fit has no model panel, so there is
+     room to dock it. The one docking rule of the design was kept.
+  3. Runs that nobody named all show their folder's name. Only the tooltip's start time tells them apart.
+
+  *Next*: the review page with the seven questions. Then close.
 
 - **2026-12-31 (part B)** — part B is done, in PR [#2762](https://github.com/yue-here/rietx/pull/2762),
   stacked on #2759. Part C is open.
