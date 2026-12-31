@@ -36,12 +36,12 @@
   import type { PreviewAnswer } from "../lib/interactive";
   import { tip } from "../lib/keys";
   import { formatHkl } from "../lib/peaks";
-  import { bringBack, emptyView, follow, keptOf, nextPeak, openWindows, pinBack, pinnedKeys, putAt, refreshed,
+  import { bringBack, emptyView, follow, nextPeak, openWindows, pinBack, pinnedKeys, putAt, refreshed,
            remove, removeAgain, take, togglePin, unpinAll, winOf, winOfPeak, type Act, type PeakView, type Pin,
            type Removed, type Win }
     from "../lib/peakpins";
-  import { arrange, choosePeaks, type Choosing, FIGURE_MIN, findPeaks, fittedRange, type Found, holding,
-           howChosen, LONGEST_HOW, netCurve, type Peak, shapeRange, SHOWN, windowRange, type PeakWindow } from "../lib/peakwin";
+  import { arrange, type Choosing, FIGURE_MIN, findPeaks, fittedRange, type Found, holding,
+           netCurve, type Peak, shapeRange, windowRange, type PeakWindow } from "../lib/peakwin";
   import { offPattern, shareText } from "../lib/peakstrip";
   import { curveColors } from "../lib/plot";
   import AngleBox from "./AngleBox.svelte";
@@ -144,10 +144,6 @@
   let chooserAt = $state<MenuAt | null>(null);
   const unranked = $derived(curves?.arrays.cumulative_chi2 && windows.length ? ""
     : "Run a fit first, since this ranks by χ²");
-  let refused = $state("");
-  $effect(() => {
-    if (!unranked) refused = "";
-  });
 
   const CHOICES: { id: Choosing; label: string; title: string }[] = [
     { id: "across", label: "Peaks across the pattern", title: "Show the strongest peak in each sixth of the pattern" },
@@ -166,8 +162,7 @@
   }
 
   export function runMenuRow(id: string) {
-    refused = id === "worst" ? unranked : "";
-    if (refused) return;
+    if (id === "worst" && unranked) return announce(`${unranked}.`);
     // the choice made again brings its own windows back, the removed ones too
     onview({ ...view, choosing: id as Choosing, removed: [] }, false);
     onforget(REMOVED);
@@ -207,15 +202,6 @@
   const wins = $derived(moving?.found === found && moving ? settled.map((w, i) => (i === moving!.slot ? moving!.w : w))
     : settled);
   const pinned = $derived(found ? pinnedKeys(found, view) : new Set<string>());
-  /** Each choice's line. All are laid out in one cell and one is shown, and the
-   *  longest a pin can give is laid out too, so neither a choice nor a pin
-   *  rewraps the row and moves the windows (gui/STYLE.md, principle 4). */
-  const lines = $derived.by(() => {
-    if (!found || !windows.length) return [];
-    const kept = keptOf(found, view);
-    return CHOICES.map(({ id }) => ({ id, text: howChosen(id, windows,
-      choosePeaks(windows, id, range, SHOWN, kept), range, SHOWN, kept) }));
-  });
 
   // ---- pinning, choosing and removing (WP-2436) ----
 
@@ -573,18 +559,9 @@
   <div class="how">
     <span class="vg">Show
       <span class="stack"><button class="mbtn" bind:this={chooser} aria-haspopup="menu" aria-expanded={!!chooserAt}
-        aria-label="Show: {chosen.label}" title="Choose which peaks the windows show" onclick={openChooser}
+        aria-label="Show: {chosen.label}" title={`Choose which peaks the windows show\n${chosen.title}`} onclick={openChooser}
         >{@render face(chosen.label)}</button>
         {#each CHOICES as c (c.id)}<span class="mbtn unseen" aria-hidden="true">{@render face(c.label)}</span>{/each}</span></span>
-    <span class="said stack">
-      {#if lines.length && !refused}
-        {#each lines as l (l.id)}<span class:unseen={l.id !== choosing}>{l.text}</span>{/each}
-      {:else}
-        <span role="status">{refused ? `${refused}.` : ""}</span>
-        {#if unranked}<span class="unseen">{unranked}.</span>{/if}
-      {/if}
-      <span class="unseen" aria-hidden="true">{LONGEST_HOW}</span>
-    </span>
     <button class="ghost letgo" class:unseen={!view.pins.length || !wins.length} onclick={letGo}
       title="Let every window change with the fit and the choice in Show">Unpin all ({view.pins.length || 1})</button>
   </div>
@@ -651,7 +628,6 @@
 
 <style>
   .peaksgraph {
-    container-type: inline-size;
     position: relative;
     flex: 1 1 auto;
     min-height: 0;
@@ -669,9 +645,7 @@
     padding: 0 16px 12px;
   }
 
-  /* the line that says how sits beside the menu, and under it where the graph
-     is narrow. Unpin all follows the line where one row holds them, and else
-     the menu, so its place, kept while nothing is pinned, adds no row */
+  /* Unpin all keeps its place while nothing is pinned, so a pin adds no row */
   .how {
     flex: none;
     display: flex;
@@ -679,24 +653,6 @@
     align-items: center;
     gap: 0 8px;
     padding: 0 16px 8px;
-  }
-
-  .how .said {
-    color: var(--muted);
-  }
-
-  .how .letgo {
-    order: -1;
-  }
-
-  .how .vg {
-    order: -2;
-  }
-
-  @container (min-width: 68em) {
-    .how .letgo {
-      order: 1;
-    }
   }
 
   /* every text in one cell, so the place kept is the largest one's */

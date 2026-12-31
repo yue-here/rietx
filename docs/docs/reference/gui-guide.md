@@ -191,11 +191,11 @@ picture as `Pattern plot (PNG)…`.
 
 ## The Peaks graph
 
-The `Peaks` graph frames six peaks of the last fit. `Show` chooses them, and
-the line beside it says how. `Peaks across the pattern` takes the strongest in
-each sixth of the pattern. A phase left out, with a line in range, takes the
-window of the lowest peak of the phase that has the most. `Worst fitted peaks`
-takes those that add most to χ². `Strongest peaks` takes the tallest.
+The `Peaks` graph frames six peaks of the last fit. `Show` chooses them.
+`Peaks across the pattern` takes the strongest in each sixth of the pattern. A
+phase left out, with a line in range, takes the window of the lowest peak of the
+phase that has the most. `Worst fitted peaks` takes those that add most to χ².
+`Strongest peaks` takes the tallest.
 
 A strip above the windows draws the whole pattern on a square-root scale. It
 numbers and shades each window's range. Red under it marks where the fit is

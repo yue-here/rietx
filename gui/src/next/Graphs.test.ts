@@ -89,12 +89,13 @@ afterEach(() => {
 });
 
 describe("the Peaks graph (rows 59-62)", () => {
-  it("frames the last fit's peaks and says how they were chosen", async () => {
+  it("frames the last fit's peaks, and the Show menu's tooltip says how they were chosen", async () => {
     app = mount(Peaks, { target: document.body, props: { rwp: 0.0928 } });
     await settle(() => document.querySelectorAll("figure").length > 0);
     expect(titleText()).toBe("Last fit Rwp 9.28 %");
     expect(document.querySelectorAll("figure")).toHaveLength(5);
-    expect(document.querySelector(".how")!.textContent).toContain("The strongest peak in each sixth of the pattern.");
+    expect(document.querySelector<HTMLElement>(".how .mbtn")!.title)
+      .toBe("Choose which peaks the windows show\nShow the strongest peak in each sixth of the pattern");
     const caption = document.querySelector("figcaption")!.textContent!.replace(/\s+/g, " ");
     expect(document.querySelector<HTMLInputElement>("figure .at")!.value).toMatch(/^\d+\.\d\d°$/);
     // a pattern of one phase names no phase

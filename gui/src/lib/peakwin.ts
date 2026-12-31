@@ -430,28 +430,6 @@ export function choosePeaks(peaks: readonly Peak[], how: Choosing, range: readon
   return inOrder(out);
 }
 
-/** How the windows `shown` were chosen by `choosePeaks`, in one line. */
-export function howChosen(how: Choosing, peaks: readonly Peak[], shown: readonly number[],
-                          range: readonly [number, number] | null, n = SHOWN, kept: Kept = {}): string {
-  if (how === "worst") return "The peaks that add most to χ².";
-  if (how === "strongest") return "The tallest peaks in the fit.";
-  const lead = "The strongest peak in each sixth of the pattern";
-  const best = range ? strongestInEach(peaks, range, n) : [], opening = range ? across(peaks, range, n) : [];
-  const pins = kept.pinned ?? [], away = [...pins, ...kept.emptied ?? [], ...kept.gone ?? []];
-  const gaveWay = (i: number) => !shown.includes(i) && away.every((o) => !together(o, peaks[i]));
-  const left = best.filter(gaveWay).length;
-  // a pin on a window of the opening set sent none away
-  const phased = best.some((i) => !opening.includes(i)), pushed = opening.some(gaveWay);
-  const why = pushed ? `to ${phased ? "pins and phases" : "pins"}` : phased ? "to show every phase" : "";
-  if (left && why) return `${lead}. ${left} peak${left > 1 ? "s" : ""} gave way ${why}.`;
-  const phases = [...new Set(peaks.filter((p) => p.hkl).map((p) => p.phase))];
-  const all = phases.every((p) => [...shown.map((i) => peaks[i]), ...pins].some((o) => o.phase === p));
-  return `${lead}${phases.length > 1 && all ? ", with at least one for each phase" : ""}.`;
-}
-
-/** The longest line `howChosen` gives with a window pinned, whose room is kept. */
-export const LONGEST_HOW = `The strongest peak in each sixth of the pattern. ${SHOWN - 1} peaks gave way to pins and phases.`;
-
 /**
  * The widths the Interactive tab's slider ranges are measured in, and no
  * longer the Peaks graph's windows: the strongest reflection in each of `BINS` equal bins

@@ -578,7 +578,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2432](2432-what-a-person-loads-is-named-read-and-refused-plainly.md) | What a person loads is named, read and refused plainly | ✅ 2026-12-29 | — | — |
 | [2433](2433-a-series-among-the-examples.md) | A series among the example projects | ✅ 2026-12-29 | — | [2376](2376-a-series-saved-with-its-project.md), [2301](2301-the-typical-temperature-series.md), [1986](1986-guides-and-theory-move-over-and-the-old-tree-retires.md) |
 | [2434](2434-the-axes-hold-every-fit-drawn.md) | The axes hold every fit drawn over the last one | ✅ 2026-12-29 | — | — |
-| [2436](2436-the-peaks-view-a-person-chooses-from.md) | The Peaks view says how its windows were chosen, and a person chooses them | ✅ 2026-12-30 | — | — |
+| [2436](2436-the-peaks-view-a-person-chooses-from.md) | The Peaks view says how its windows were chosen, and a person chooses them | ✅ 2026-12-31 | — | — |
 
 ## <a id="series"></a>series — a series a scientist can predict and drive
 

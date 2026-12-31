@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { arrange, choosePeaks, findPeaks, fittedRange, gridShape, HALF_WIDTHS, holding, howChosen, peakList, peakWindows, widestFwhm, windowRange } from "./peakwin";
+import { arrange, choosePeaks, findPeaks, fittedRange, gridShape, HALF_WIDTHS, holding, peakList, peakWindows, widestFwhm, windowRange } from "./peakwin";
 import { bringBack, emptyView, follow, nextPeak, openWindows, pinBack, pinnedKeys, pinsDiffer, putAt, readPins, refreshed, remove,
          removeAgain, take, togglePin, unpinAll, winOf, winOfPeak, writePins, type Act, type PeakView } from "./peakpins";
 
@@ -129,11 +129,6 @@ const shown = (c: any, how: "across" | "worst" | "strongest" = "across") => {
   return choosePeaks(peaks, how, fittedRange(c)).map((i) => `${peaks[i].phase} ${peaks[i].center.toFixed(2)}`);
 };
 
-const said = (c: any) => {
-  const peaks = peakList(c), range = fittedRange(c);
-  return howChosen("across", peaks, choosePeaks(peaks, "across", range), range);
-};
-
 describe("which peaks the windows open on (WP-2436)", () => {
   // 10-70°, so a sixth is 10° wide
   const major: [number, number][] = [[12, 100], [18, 900], [25, 500], [33, 400], [38, 800], [45, 300], [55, 200], [65, 90]];
@@ -141,14 +136,12 @@ describe("which peaks the windows open on (WP-2436)", () => {
   it("takes the strongest peak in each sixth of a one-phase pattern", () => {
     const c = phases({ quartz: major });
     expect(shown(c)).toEqual(["quartz 18.00", "quartz 25.00", "quartz 38.00", "quartz 45.00", "quartz 55.00", "quartz 65.00"]);
-    expect(said(c)).toBe("The strongest peak in each sixth of the pattern.");
   });
 
   it("gives a weak minor phase the lowest window of the phase that has most", () => {
     const c = phases({ quartz: major, zincite: [[31, 6], [47, 9]] });
     // the quartz peak at 65° is the lowest of its six
     expect(shown(c)).toEqual(["quartz 18.00", "quartz 25.00", "quartz 38.00", "quartz 45.00", "zincite 47.00", "quartz 55.00"]);
-    expect(said(c)).toBe("The strongest peak in each sixth of the pattern. 1 peak gave way to show every phase.");
   });
 
   it("keeps the tallest peak of the pattern when phases are added beside it", () => {
@@ -157,7 +150,6 @@ describe("which peaks the windows open on (WP-2436)", () => {
     expect(shown(one)).toEqual(["quartz 18.00", "zincite 19.00", "quartz 25.00", "quartz 38.00", "quartz 45.00", "quartz 55.00"]);
     const two = phases({ quartz: major, zincite: [[19, 6]], corundum: [[37, 8]] });
     expect(shown(two)).toEqual(["quartz 18.00", "zincite 19.00", "quartz 25.00", "corundum 37.00", "quartz 38.00", "quartz 45.00"]);
-    expect(said(two)).toBe("The strongest peak in each sixth of the pattern. 2 peaks gave way to show every phase.");
   });
 
   it("takes a window from no phase's last one, and from the lowest where phases hold as many", () => {
@@ -172,11 +164,11 @@ describe("which peaks the windows open on (WP-2436)", () => {
     expect(shown(level)).toEqual(["quartz 15.00", "zincite 16.00", "quartz 25.00", "quartz 35.00", "quartz 45.00", "quartz 55.00"]);
   });
 
-  it("says each phase has a window where none gave way", () => {
+  it("gives a phase the window an empty sixth leaves", () => {
     // the last sixth is empty, so zincite's window is one more
     const c = phases({ quartz: major.slice(0, 7), zincite: [[47, 9]] });
     expect(shown(c)).toHaveLength(6);
-    expect(said(c)).toBe("The strongest peak in each sixth of the pattern, with at least one for each phase.");
+    expect(shown(c)).toContain("zincite 47.00");
   });
 
   it("gives a phase hidden under another's peaks a window at its clearest line", () => {
@@ -543,30 +535,20 @@ describe("the windows a person pins, chooses and removes (WP-2436)", () => {
     expect(g.seen).toEqual(["18", "25", "38", "45", "*33", "65"]);
   });
 
-  it("opens the next fit on the windows as they were left, and says what gave way", () => {
+  it("opens the next fit on the windows as they were left", () => {
     const c = phases({ quartz: major, zincite: [[47, 9]] });
     const g = graph(c);
     expect(g.seen).toEqual(["18", "25", "38", "45", "47", "55"]);
-    const line = (of: typeof g) => {
-      const kept = { pinned: of.view.pins.map((p) => winOf(of.found, p)) };
-      return howChosen("across", of.found.peaks, choosePeaks(of.found.peaks, "across", of.range, 6, kept), of.range, 6, kept);
-    };
-    expect(line(g)).toBe("The strongest peak in each sixth of the pattern. 1 peak gave way to show every phase.");
     // a pin on any window, the weak phase's too, sends no other one away
     for (const t of [18, 47, 55]) {
       const pinned = graph(c);
       pinned.pin(t);
       expect(pinned.next(c).seen).toEqual(pinned.seen);
-      expect(line(pinned)).toBe(line(g));
     }
-    const alone = graph(phases({ quartz: major }));
-    alone.take(33);
-    expect(line(alone)).toBe("The strongest peak in each sixth of the pattern. 1 peak gave way to pins.");
     g.take(12);
     g.take(33);
     expect(g.next(c).seen).toEqual(g.seen);
     const peaks = g.found.peaks;
-    expect(line(g)).toBe("The strongest peak in each sixth of the pattern. 3 peaks gave way to pins and phases.");
     // six pins leave no window to choose
     const full = { pinned: [12, 18, 25, 33, 38, 45].map((t) => winOfPeak(g.found.pick(t, 0.1)!)) };
     expect(choosePeaks(peaks, "across", g.range, 6, full)).toEqual([]);

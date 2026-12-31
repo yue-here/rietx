@@ -1,6 +1,6 @@
 # WP-2436 — the Peaks view says how its windows were chosen, and a person chooses them
 
-Milestone: gui-overhaul · Status: ✅ 2026-12-30 — the windows say how they were chosen, and a person chooses them (PRs #2743, #2753, #2755)
+Milestone: gui-overhaul · Status: ✅ 2026-12-31 — a person chooses which peaks the windows show, and pins, moves and removes them (PRs #2743, #2753, #2755)
 Depends on: —
 
 ## Goal
@@ -16,7 +16,7 @@ for the part that fits the quota left, with another session to pick up the rest.
 
 **Parts A (#2743), B (#2753) and C (#2755) are built.**
 
-The code is `gui/src/lib/peakwin.ts` (`findPeaks`, `choosePeaks`, `arrange`, `howChosen`),
+The code is `gui/src/lib/peakwin.ts` (`findPeaks`, `choosePeaks`, `arrange`),
 `gui/src/lib/peakpins.ts` (what a person pinned, chose and removed), `gui/src/lib/peakstrip.ts` with
 `gui/src/next/PeakStrip.svelte` (the strip above the windows) and `gui/src/next/Peaks.svelte`. `gui/CLAUDE.md` and `gui/STYLE.md` govern both.
 
@@ -27,7 +27,9 @@ The code is `gui/src/lib/peakwin.ts` (`findPeaks`, `choosePeaks`, `arrange`, `ho
    the last stages in 35 of 41 windows, "worst fitted" in 23 of 42. Without the phase rule a phase was
    missed in 3 of 4 multi-phase fits, with it in none.
 2. **The menu `Show`.** `Peaks across the pattern` (default), `Worst fitted peaks`, `Strongest peaks`.
-   One line under it says how they were chosen. The menu changes only unpinned windows.
+   The menu changes only unpinned windows. *Ruled by Yue, 2026-12-31:* the line beside the menu that
+   said how the windows were chosen goes, the count of peaks that gave way included. How they are
+   chosen may stand in a tooltip.
 3. **Pins.** A pin button on each window. Choosing a peak pins it. A pin follows the reflection, not
    the angle, across new fits, menu changes and reopening the project. A click where nothing is
    calculated pins that 2θ. `Unpin all (n)`.
@@ -76,6 +78,20 @@ None outside the project.
 
 ## Handover log
 
+- **2026-12-31** — Yue approved #2753 and #2755 with one change, and it is made: the grey line beside the
+  `Show` menu is gone from the Peaks graph. How the windows are chosen is read by hovering the menu. The
+  red band, the two range boxes and the strip's height stay as built, so nothing in this WP waits any more.
+
+  *Done.* `howChosen`, `LONGEST_HOW` and the room both kept in the row are removed, on #2755. The closed
+  menu's tooltip has a second line, the chosen row's own words, such as "Show the strongest peak in each
+  sixth of the pattern". `Unpin all` stands beside the menu at every width, where it had moved to the end
+  of a wide row. The line also carried one refusal, "Run a fit first, since this ranks by χ²", for a click
+  on the greyed `Worst fitted peaks`. That now shows in the message at the foot of the graph, as the
+  graph's other refusals do. #2753 keeps the line until #2755 follows it.
+
+  *Measured* (Windows, Python 3.12, `[dev]` with playwright). @@COUNTS@@
+
+  Next: nothing in this WP.
 - **2026-12-30** — part C is built (#2755), and with it the design is complete. A person can now read the
   whole pattern above the windows, see in red where the fit is worst, zoom to it, and send a window there
   with a click, a drag or a typed angle. An angle where nothing is calculated no longer needs a mouse, which

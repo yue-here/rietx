@@ -1,7 +1,6 @@
-"""The Peaks graph says how its windows were chosen (WP-2436).
+"""The Peaks graph, whose windows a person chooses (WP-2436).
 
-Yue, 2026-12-29: the graph "shows 6 peaks chosen by the software and does not
-say how". Real clicks on a mixture whose corundum is 1.15 % by weight, so the
+Real clicks on a mixture whose corundum is 1.15 % by weight, so the
 strongest peak in each sixth of the pattern leaves a phase out.
 
 The second half pins, chooses and removes windows as a person does, on a copy of
@@ -78,18 +77,26 @@ def _choose(page, label: str) -> None:
     page.locator(f'.peaksgraph .how button.mbtn[aria-label="Show: {label}"]').wait_for()
 
 
-def test_each_choice_shows_its_peaks_and_says_how(browser, mixture):  # noqa: F811
+def test_each_choice_shows_its_peaks_and_its_tooltip_says_how(browser, mixture):  # noqa: F811
     page = _open(browser, mixture["fitted"], width=1400)
     _graph(page, "Peaks")
     page.wait_for_selector(".peaksgraph figure")
-    said = page.locator(".peaksgraph .how .said")
+    menu = page.locator(".peaksgraph .how button.mbtn")
+
+    def said() -> str:
+        """How the windows were chosen, as a person reads it: the closed menu's tooltip."""
+        page.mouse.move(5, 5)
+        menu.hover()
+        tip = page.locator("[role=tooltip]")
+        tip.wait_for()
+        return tip.inner_text().splitlines()[-1]
+
     across = _captions(page)
     assert len(across) == 6
     assert {p for p in PHASES if any(p in c for c in across)} == PHASES, across
     # fluorite's two tallest peaks are the pattern's, and its two lowest gave way
     assert [re.search(r"(\d+)\.\d+°", c)[1] for c in across if "fluorite" in c][:2] == ["28", "47"], across
-    assert said.inner_text() == \
-        "The strongest peak in each sixth of the pattern. 2 peaks gave way to show every phase."
+    assert said() == "Show the strongest peak in each sixth of the pattern"
     if os.environ.get("RIETX_SHOTS"):
         page.screenshot(path=os.path.join(os.environ["RIETX_SHOTS"], "peaks-across.png"))
 
@@ -101,12 +108,12 @@ def test_each_choice_shows_its_peaks_and_says_how(browser, mixture):  # noqa: F8
     page.keyboard.press("Escape")
 
     _choose(page, "Worst fitted peaks")
-    assert said.inner_text() == "The peaks that add most to χ²."
+    assert said() == "Show the peaks that add most to χ²"
     worst = _captions(page)
     assert worst != across
 
     _choose(page, "Strongest peaks")
-    assert said.inner_text() == "The tallest peaks in the fit."
+    assert said() == "Show the tallest peaks in the fit"
     strongest = _captions(page)
     assert strongest not in (across, worst)
     assert "fluorite" in strongest[0]
@@ -129,7 +136,7 @@ def test_each_choice_shows_its_peaks_and_says_how(browser, mixture):  # noqa: F8
 
 @pytest.mark.parametrize("width", [1200, 1400])
 def test_a_choice_moves_no_window(browser, mixture, width):  # noqa: F811
-    """gui/STYLE.md principle 4: the line that says how wraps at these widths."""
+    """gui/STYLE.md principle 4, for `Unpin all` too, whose place is kept while nothing is pinned."""
     page = _open(browser, mixture["fitted"], width=width)
     _graph(page, "Peaks")
     page.wait_for_selector(".peaksgraph figure")
@@ -137,7 +144,7 @@ def test_a_choice_moves_no_window(browser, mixture, width):  # noqa: F811
     for label in ("Peaks across the pattern", "Worst fitted peaks", "Strongest peaks"):
         _choose(page, label)
         _frames(page)
-        places.append([page.locator(f".peaksgraph {q}").bounding_box() for q in (".how .said", ".overview", ".wins")])
+        places.append([page.locator(f".peaksgraph {q}").bounding_box() for q in (".how .letgo", ".overview", ".wins")])
     assert places[0] == places[1] == places[2]
     assert not page.errors, page.errors
     page.close()
@@ -154,7 +161,7 @@ def test_worst_fitted_waits_for_a_fit(browser, mixture):  # noqa: F811
     # playwright refuses a greyed row, and a person's mouse does not
     box = row.bounding_box()
     page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-    page.locator(".peaksgraph .how [role=status]", has_text=re.compile("Run a fit first")).wait_for()
+    page.locator(".peaksgraph .toast", has_text=re.compile("Run a fit first")).wait_for()
     assert "Peaks across the pattern" in page.locator(".peaksgraph .how button.mbtn").inner_text()
     assert not page.errors, page.errors
     page.close()
