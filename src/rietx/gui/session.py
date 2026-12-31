@@ -67,7 +67,7 @@ from .._filename import why_not
 from ..capabilities import capabilities as _capabilities
 from ..crystallography.neutron import b_coh
 from ..crystallography.scattering import normalize_species
-from ..crystallography.twins import carry_constraints, numbering_moves
+from ..crystallography.twins import carry_constraints, contents, numbering_moves
 from ..help import help_registry as _help_registry
 from ..history.events import EventStream
 from ..history.tree import INSTRUMENT_FILE_NOTE, STRUCTURE_FILE_NOTE, FilesRead, model_read_from
@@ -3084,7 +3084,7 @@ class GuiSession:
             said = f"{title} at {instrument_features.place(held[index]):g}° deleted"
             del instrument.extra_components[index]
             call = f"del instrument.extra_components[{index}]"
-            alike = [c.model_dump_json() for c in held]
+            alike = [contents(c) for c in held]
             if alike.count(alike[index]) > 1:
                 mark = f'ref.instrument.extra_components[{index}].label = "(deleted)"'
                 ref.instrument = was.model_copy(deep=True)

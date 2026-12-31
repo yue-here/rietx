@@ -200,6 +200,30 @@ def test_only_a_list_kept_whole_is_the_same_restraints(tmp_path, after, codes):
     assert now == codes and len(notes) == sum("|" in c for c in codes)
 
 
+@pytest.mark.parametrize("name, read", [
+    ("renamed", ["1_555", "2_555", "3_555", "4_555"]),
+    ("another", ["1_555", "2_555|3_555", "3_555|5_555", "4_555|7_555"]),
+])
+def test_a_phase_is_followed_by_what_it_holds_and_never_by_its_place(tmp_path, name, read):
+    """The phase takes a new name at the step after the landing.  With a phase put in front it is still the one the
+    numbers were written for, and one of another cell in its place is not (WP-2429)."""
+    _log_of(tmp_path, [[0, 1, 2, 3]] * 3)
+    path = tmp_path / "history.jsonl"
+    *lines, last = path.read_text(encoding="utf-8").splitlines()
+    record = json.loads(last)
+    phases = record["node"]["state"]["structure"]["phases"]
+    phases[0]["name"] = name
+    if name == "renamed":
+        phases.insert(0, {**json.loads(json.dumps(phases[0])), "name": "in front", "restraints": []})
+    else:
+        phases[0]["cell"]["c"]["value"] += 0.5
+    path.write_text("\n".join([*lines, json.dumps(record)]) + "\n", encoding="utf-8")
+    tree, notes = _load(path)
+    held = tree.nodes["n0002"].state.structure.phases[-1].restraints
+    assert [r.symmetry_j for r in held] == read
+    assert len(notes) == sum("|" in c for c in read)
+
+
 def test_a_bond_typed_again_after_the_landing_is_not_the_old_one(tmp_path):
     """The bond to the pair at 2.12 Å is replaced by one for the pair at 4.63 Å, whose number in the shorter list is 1
     too.  Its target says it is another bond, so it keeps both readings and is named.  The bond beside it did not change
