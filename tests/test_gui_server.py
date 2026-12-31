@@ -5086,6 +5086,8 @@ def test_a_project_with_no_curve_to_draw_opens_on_its_data(
     assert status == 200 and doc["drawing"] is False
     status, refused = client.get("/api/result")
     assert (status, refused["error"]["code"]) == (409, "NO_RESULT")
+    # a defect of ours is said, since running a fit is no way out of one
+    assert ("ZeroDivisionError: a defect" in refused["error"]["message"]) is (why == "a defect")
     arrays = _packed(client, "/api/result/curves").arrays
     assert len(arrays["y_obs"]) and "y_calc" not in arrays
 
@@ -5257,6 +5259,7 @@ def test_a_curve_that_cannot_be_taken_lets_its_request_go(closed_project, blank,
     slow_draw[1].set()
     asked.join(10)
     assert answers and answers[0][0] == 409
+    assert "ZeroDivisionError: a defect" in answers[0][1]["error"]["message"]
 
 
 def test_the_run_record_sees_a_moved_atom_and_a_refined_intensity(

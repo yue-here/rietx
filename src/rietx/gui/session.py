@@ -380,6 +380,9 @@ class GuiSession:
         self._drawing: Future | None = None
         #: the step that curve is of: a move off it leaves nothing to wait for
         self._drawing_head: str | None = None
+        #: the step whose curve a defect broke as its project opened, and what
+        #: it was: a model that does not compile is no defect, and not here
+        self._undrawn: tuple[str, str] | None = None
         #: a move in hand: the project is at neither place for a moment
         self._moving = False
         #: the project the command line named, where another program had it
@@ -5999,8 +6002,10 @@ class GuiSession:
         and the open waits for it until :data:`OPEN_WAIT` after ``started``.
         The caller holds the lock meanwhile, so no state frame names the head
         first.  Past that the project opens without it, and :meth:`result`
-        answers when it is there.  Whatever breaks the curve, the project opens.
+        answers when it is there.  Whatever breaks the curve, the project opens,
+        and :meth:`_why_no_answer` says what a defect was.
         """
+        self._undrawn = None
         p = self.project
         ref = p.refinement
         if (ref.result_ is not None or not self._drawable(p)
@@ -6029,17 +6034,22 @@ class GuiSession:
             with self._cond, _WARNINGS_STATE:
                 if self._drawing is done:
                     self._drawing = None
+                exc = done.exception()
                 try:
                     # an edit, a fit or another project since has its own
                     # answer; an indexing or a series run gives the project none
-                    if (done.exception() is None and self.project is p
+                    if (exc is None and self.project is p
                             and ref._head_id == head and ref.result_ is None
                             and (self._state == "idle"
                                  or self._run["kind"] not in ("fit", "stage"))):
                         ref._take_answer(done.result())
                         ref._fit_pattern = data
-                finally:
-                    self._cond.notify_all()
+                except Exception as broke:  # noqa: BLE001 - as the curve's own
+                    exc = broke
+                if (exc is not None and self.project is p
+                        and not isinstance(exc, (ValueError, RuntimeError))):
+                    self._undrawn = (head, f"{type(exc).__name__}: {exc}")
+                self._cond.notify_all()
 
         # a daemon, unlike an executor's thread, so quitting never waits for it
         threading.Thread(target=compute, name=f"{_about.SERVER_TOKEN}-gui-draw",
@@ -7148,6 +7158,8 @@ class GuiSession:
         """
         p = self._need_project()
         head = node = p.history[p.refinement._head_id]
+        if self._undrawn is not None and self._undrawn[0] == head.id:
+            return f"the curve of step {head.id} could not be drawn: {self._undrawn[1]}"
         while node.metrics.statistics is None and node.parent is not None:
             node = p.history[node.parent]
         if node.metrics.statistics is None:
