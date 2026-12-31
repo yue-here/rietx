@@ -36,7 +36,9 @@ export interface Watch {
   reads: number;
   /** the newest recorded run, or null while there is none */
   run: {
-    state: string; label: string; id: string; created: number; stoppable: boolean;
+    state: string; id: string; created: number; stoppable: boolean;
+    /** the name it was given, or null, and its project (`next/runbar.ts:runName`) */
+    name: string | null; project: string | null;
     kind: "fit" | "series";
     /** the patterns of a series that have landed, or null for another run */
     landed: number | null;

@@ -7,8 +7,8 @@ import { percent, progress, type Progress, type RunTreeRow } from "./projectbar"
 /** One run, as `WatchSession.run_list` lists it. */
 export interface RunRow {
   id: string;
-  /** its label. Runs nobody named share their folder's or project's */
-  name: string;
+  /** the `label=` it was given, or null */
+  name: string | null;
   /** when it started, Unix time */
   created: number;
   /** `runs.liveness_of`'s state */
@@ -49,26 +49,54 @@ export function runState(row: RunRow): string {
   return row.patterns ? patterns(row.patterns) : row.rwp === null ? "finished" : percent(row.rwp);
 }
 
+/** What a run is called. One nobody named goes by when it started, and by its
+ *  project where it has one, since the folder's name is over the whole list. */
+export const runName = (run: Pick<RunRow, "name" | "created" | "project">, now: number = Date.now()): string =>
+  run.name ?? [run.project, startedAt(run.created, now)].filter(Boolean).join(", ");
+
 /** A run's tooltip: what a click does, its whole name, and what its row
  *  leaves out. */
 export function runTip(row: RunRow, when: (t: number) => string = startedAt): string {
   const of = row.run?.index && row.run.of
     ? `${row.patterns ? "Pattern" : "Stage"} ${row.run.index} of ${row.run.of}` : "";
-  return ["Show this run", row.name, `Started ${when(row.created)}`,
+  return ["Show this run", row.name ?? "", `Started ${when(row.created)}`,
     row.project ? `In the project ${row.project}` : "",
     of || (ENDED[row.state]?.[1] ?? (row.state === "unknown" ? "How it ended was not recorded" : "")),
     row.state !== "done" || row.patterns ? "" : row.rwp === null ? "It recorded no Rwp" : `Rwp ${percent(row.rwp)}`,
   ].filter(Boolean).join("\n");
 }
 
-/** The day and the time a run started, as a person reads them. */
-export const startedAt = (t: number): string => new Intl.DateTimeFormat(undefined,
-  { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(t * 1000);
+/** The time a run started, to the second, as a person reads it. The day is left
+ *  out where it is `now`'s. */
+export function startedAt(t: number, now?: number, digits?: 3): string {
+  const today = now !== undefined && new Date(t * 1000).toDateString() === new Date(now).toDateString();
+  return new Intl.DateTimeFormat(undefined, { ...(today ? {} : { day: "numeric", month: "short" } as const),
+    hour: "2-digit", minute: "2-digit", second: "2-digit", fractionalSecondDigits: digits }).format(t * 1000);
+}
+
+/** When each unnamed run started, by its id. Those of one second, which a pool
+ *  or a quick fit makes, are told apart by the millisecond. */
+function times(runs: readonly RunRow[], now: number): Map<string, string> {
+  const unnamed = runs.filter((run) => run.name === null);
+  const second = (run: RunRow) => `${run.project}/${Math.floor(run.created)}`;
+  const count = new Map<string, number>();
+  for (const run of unnamed) count.set(second(run), (count.get(second(run)) ?? 0) + 1);
+  return new Map(unnamed.map((run) => [run.id, startedAt(run.created, now, count.get(second(run))! > 1 ? 3 : undefined)]));
+}
+
+/** Each run's name in the list, by its id, for whatever else names it. */
+export function namesOf(runs: readonly RunRow[], now: number = Date.now()): Map<string, string> {
+  return new Map(runRows(runs, now).map((row) => [row.key, row.name + (row.tail ?? "")]));
+}
 
 /** The rows, as the tree draws them. */
-export const runRows = (runs: readonly RunRow[]): RunTreeRow[] => runs.map((run, i) => ({
-  kind: "run", key: run.id, run, level: 1, name: run.name, state: runState(run),
-  open: null, at: i + 1, of: runs.length }));
+export function runRows(runs: readonly RunRow[], now: number = Date.now()): RunTreeRow[] {
+  const at = times(runs, now);
+  return runs.map((run, i) => ({ kind: "run", key: run.id, run, level: 1,
+    name: run.name ?? run.project ?? at.get(run.id)!,
+    tail: run.name === null && run.project ? `, ${at.get(run.id)}` : undefined,
+    state: runState(run), open: null, at: i + 1, of: runs.length }));
+}
 
 /** The list to draw while the pointer is on it: the rows it had, each saying
  *  what it says now, so a run that begins moves none of them under the

@@ -5,8 +5,8 @@
    *
    * It is drawn one of two ways. **Docked**, it takes a place left of the
    * graphs. **Floating**, it lies over them and moves nothing (`gui/STYLE.md`
-   * principle 4), which is how a window too narrow for all three has it, and
-   * how a pointer resting on the bar's button calls it up. The frame decides
+   * principle 4), which is how a click calls it up in a window too narrow for
+   * all three, and a pointer resting on its button in any. The frame decides
    * which (`next/projectbar.ts:barDocks`), since the frame has the button.
    *
    * The rows are in name order, so opening one moves none of them under the
@@ -295,7 +295,8 @@
 
 <aside class="bar" class:docked class:runs={ofRuns} bind:this={el} aria-label={noun} tabindex="-1"
   onpointerenter={onenter} onpointerleave={onleave}>
-  <div class="head">
+  <!-- a tip over the rows would cover the next one to read -->
+  <div class="head" data-tip-side="right">
     <h2 title={folder ?? undefined}>{folder ? projectFolder(folder) : noun}</h2>
     {#if !ofRuns}<button class="ib" aria-label="New project" disabled={busy} onclick={onnew}
       title={busy ? BUSY : "Start a new project"}>
@@ -305,7 +306,7 @@
     <p class="muted">{failed || "Reading the folder…"}</p>
   {:else}
     <!-- the keys are the rows', which hold the focus -->
-    <div class="tree" role="tree" aria-label={noun} tabindex="-1" onkeydown={keydown}
+    <div class="tree" data-tip-side="right" role="tree" aria-label={noun} tabindex="-1" onkeydown={keydown}
       onpointerenter={(e) => (over = e.pointerType === "mouse")} onpointerleave={() => (over = false)}>
       {#each groups as g (g.label + g.first)}
         <div role="group" aria-label={g.label}>
@@ -332,7 +333,8 @@
                 tabindex={row.key === tabbed ? 0 : -1} title={row.kind === "run" ? runTip(row.run) : tipOf(row, held)}
                 onfocus={() => (stop = row.key)} onclick={(e) => pick(row, e)}>
                 {#if row.kind === "files"}<span class="chev" class:down={row.open} aria-hidden="true">›</span>{/if}
-                <span class="name" class:gone={project?.missing}>{row.name || (project && projectStem(project.path))}</span>
+                <span class="name" class:gone={project?.missing} class:tailed={row.tail}>{row.name || (project && projectStem(project.path))}</span>
+                {#if row.tail}<span class="tail">{row.tail}</span>{/if}
                 <span class="state">{row.state}</span>
               </button>
               {#if row.kind === "project"}
@@ -500,6 +502,15 @@
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+
+  .name.tailed {
+    flex: 0 1 auto;
+  }
+
+  .tail {
+    flex: 1 0 auto;
+    margin-left: -8px; /* the row's gap */
   }
 
   .state {

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import re
+from pathlib import Path
 
 import pytest
 
@@ -18,7 +19,7 @@ pytest.importorskip("playwright")
 from playwright.sync_api import expect  # noqa: E402
 
 from rietx import runs  # noqa: E402
-from tests.test_gui_project_bar_browser import _docks_at  # noqa: E402
+from tests.test_gui_project_bar_browser import _tip_beside  # noqa: E402
 from tests.test_gui_server import _project  # noqa: E402
 from tests.test_gui_watching import _bytes  # noqa: E402
 from tests.test_gui_watching_browser import (  # noqa: E402, F401 - fixtures
@@ -160,10 +161,52 @@ def test_a_list_scrolled_away_stays_where_it_is(opened, batch):  # noqa: F811
     assert abs(_row(page, "earlier 60").bounding_box()["y"] - at) < 2
 
 
-@pytest.mark.parametrize("below", [0, 200])
+def _least() -> int:
+    """The width the list docks from: its own, and the graphs' floor."""
+    bar = (Path(__file__).parents[1] / "gui/src/next/projectbar.ts").read_text(encoding="utf-8")
+    floors = (Path(__file__).parents[1] / "gui/src/lib/resize.ts").read_text(encoding="utf-8")
+    return (int(re.search(r"PROJECT_BAR_WIDTH = (\d+)", bar)[1])
+            + int(re.search(r"FRAME_MIN = \{ graphs: (\d+)", floors)[1]))
+
+
+@pytest.mark.parametrize("width", [_least(), 1280])
+def test_with_no_model_beside_the_graph_the_list_docks(opened, batch, width):  # noqa: F811
+    _old(batch.folder, 30)
+    page = opened(batch.folder, width=width, height=600)
+    _keep_open(page)
+    bar, graphs = page.locator("aside.bar.docked").bounding_box(), page.locator(".graphs").bounding_box()
+    assert bar["x"] + bar["width"] == graphs["x"] and graphs["x"] + graphs["width"] <= width
+    assert graphs["width"] >= 382
+    for name in ("earlier 29", "earlier 0"):
+        _row(page, name).scroll_into_view_if_needed()
+        _tip_beside(page, _row(page, name))
+    page.set_viewport_size({"width": _least() - 1, "height": 600})
+    expect(page.locator("aside.bar")).to_have_count(0)
+    page.set_viewport_size({"width": width, "height": 600})
+    expect(page.locator("aside.bar.docked")).to_be_visible()
+
+
+def test_runs_nobody_named_go_by_their_start(opened, batch):  # noqa: F811
+    batch("named")
+    batch(None)
+    batch(None)
+    page = opened(batch.folder, width=1500)
+    _keep_open(page)
+    expect(_rows(page)).to_have_count(3)
+    first, second, third = _names(page)
+    assert third == "named" and first != second
+    # two quick fits can start in one second
+    assert all(re.fullmatch(r"\d\d:\d\d:\d\d(\.\d{3})?( [AP]M)?", name) for name in (first, second))
+    expect(page.locator(".topbar .name")).to_have_text(first)
+    _row(page, second).click()
+    expect(page.locator(".topbar .name")).to_have_text(second)
+    expect(page.locator(".graphs .gtitle")).to_contain_text(second)
+
+
+@pytest.mark.parametrize("below", [1, 100])
 def test_a_floating_list_closes_on_a_pick_and_moves_nothing(opened, batch, below):  # noqa: F811
     _old(batch.folder, 3)
-    page = opened(batch.folder, width=_docks_at() - 1 - below)
+    page = opened(batch.folder, width=_least() - below)
     graphs = page.locator(".graphs").bounding_box()
     _button(page).hover()  # resting the pointer is enough
     expect(page.locator("aside.bar:not(.docked)")).to_be_visible()

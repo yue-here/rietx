@@ -287,8 +287,14 @@ def test_an_agents_fit_is_under_its_project_after_a_switch_away_and_back(window,
     _, session, _ = served
     page = window()
     _button(page).click()
+    own = _row(page, "FAp_1000C").locator(".state")
+    expect(own).to_have_text(re.compile(r"^agent \d/\d$"), timeout=30000)
+    _row(page, "FAp_1000C").hover()
+    expect(page.locator("#window-tip")).to_contain_text("An agent is fitting a copy of it", timeout=30000)
     _arrow(page, "FAp_1000C").click()
+    expect(own).to_have_text(re.compile(r"^\d+\.\d\d.%$"))
     row = _row(page, "Free the strain")
+    _tip_beside(page, row)
     # between two fits it says the last one's Rwp
     expect(row.locator(".state")).to_have_text(re.compile(r"^\d/\d$"), timeout=30000)
     for name in ("FAp_1200C", "FAp_1000C"):
@@ -466,17 +472,106 @@ def test_a_click_keeps_a_hovered_bar(window, served, size, docked):
     expect(bar).to_have_count(1)
     assert ("docked" in bar.get_attribute("class")) is docked
     assert (_boxes(page) == before) is not docked
-    assert served[1].settings()["ui"]["project_bar"] is True
+    kept = served[1].settings()["ui"].get("project_bar")
+    assert kept is (True if docked else None)   # a floating one is for the moment
 
-    # and it is there again when the page is
+    # docked, it is there again when the page is
     page.reload()
-    expect(_rows(page)).to_have_count(7)
+    page.locator("section.model table").first.wait_for()
+    if docked:
+        expect(_rows(page)).to_have_count(7)
+    else:
+        page.wait_for_timeout(500)
+        expect(bar).to_have_count(0)
+        _button(page).click()
+        expect(bar).to_have_count(1)
     _button(page).click()
     expect(bar).to_have_count(0)
     # the pointer still rests on the button it closed the bar with
     page.wait_for_timeout(800)
     expect(bar).to_have_count(0)
-    assert served[1].settings()["ui"]["project_bar"] is False
+    assert served[1].settings()["ui"].get("project_bar") is (False if docked else None)
+
+
+def test_a_bar_left_open_hides_where_it_cannot_dock_and_comes_back(window, served):
+    kept = lambda: served[1].settings()["ui"]["project_bar"]  # noqa: E731
+    least = _docks_at()
+    page = window(least)
+    bar, button = page.locator(BAR), _button(page)
+    button.click()
+    expect(_rows(page)).to_have_count(7)
+    _row(page, "FAp_900C").focus()
+    for width in (least - 1, 800):              # 800 px is one column
+        page.set_viewport_size({"width": width, "height": 900})
+        expect(bar).to_have_count(0)
+        if width == least - 1:
+            expect(button).to_be_focused()      # not lost with the row it was on
+        expect(button).to_have_attribute("aria-label", "Show the projects")
+        page.mouse.move(width - 40, 450)
+        before = _boxes(page)
+        # each way of calling it up floats it, and each way of closing it leaves the choice
+        for call in (button.click, lambda: page.keyboard.press("ControlOrMeta+Shift+KeyE")):
+            for close in (button.click, lambda: page.keyboard.press("Escape"),
+                          _row(page, "FAp_1000C").click):
+                call()
+                expect(page.locator(f"{BAR}:not(.docked)")).to_have_count(1)
+                page.mouse.move(width - 40, 450)
+                page.wait_for_timeout(500)
+                expect(bar).to_have_count(1)
+                assert _boxes(page) == before
+                close()
+                expect(bar).to_have_count(0)
+                page.mouse.move(width - 40, 450)
+        button.hover()
+        expect(_rows(page)).to_have_count(7)
+        page.mouse.move(width - 40, 450, steps=5)
+        expect(bar).to_have_count(0)
+        assert kept() is True
+        page.set_viewport_size({"width": least, "height": 900})
+        expect(page.locator(f"{BAR}.docked")).to_have_count(1)
+
+    # the same at start, and one called up there gives way to the docked one
+    page = window(1280, 800)
+    page.wait_for_timeout(500)
+    expect(page.locator(BAR)).to_have_count(0)
+    _button(page).click()
+    expect(page.locator(BAR)).to_have_count(1)
+    page.set_viewport_size({"width": 1500, "height": 800})
+    expect(page.locator(f"{BAR}.docked")).to_have_count(1)
+    assert kept() is True
+
+
+def _tip_beside(page, row) -> None:
+    """The row's tooltip is right of the bar, level with the row, and in the window."""
+    page.mouse.move(page.viewport_size["width"] - 40, 300)
+    expect(page.locator("#window-tip")).to_have_count(0)
+    row.hover()
+    tip = page.locator("#window-tip.placed")
+    expect(tip).to_be_visible()
+    tip, bar, at = tip.bounding_box(), page.locator(BAR).bounding_box(), row.bounding_box()
+    assert tip["x"] >= bar["x"] + bar["width"]
+    assert tip["x"] + tip["width"] <= page.viewport_size["width"]
+    assert tip["y"] >= 0 and tip["y"] + tip["height"] <= page.viewport_size["height"]
+    assert tip["y"] <= at["y"] + at["height"] and tip["y"] + tip["height"] >= at["y"]
+
+
+@pytest.mark.parametrize("size", [(1440, 900), (1280, 330), (560, 800)])
+def test_a_tooltip_stands_beside_the_bar_and_over_no_row(window, served, size):
+    _, _, root = served
+    export = root / "work" / "FAp_1000C.rex" / "exports" / "a_long_name_that_no_row_has_room_for.csv"
+    export.write_text("x", encoding="utf-8")
+    page = window(*size)
+    _button(page).click()
+    _arrow(page, "FAp_1000C").click()
+    page.get_by_role("treeitem", name="Files", exact=True).click()
+    expect(_rows(page)).to_have_count(10)
+    for i in range(10):
+        _rows(page).nth(i).scroll_into_view_if_needed()
+        _tip_beside(page, _rows(page).nth(i))
+    _tip_beside(page, _arrow(page, "far"))
+    page.locator("aside.bar h2").hover()
+    expect(page.locator("#window-tip.placed")).to_be_visible()
+    assert page.locator("#window-tip").bounding_box()["x"] >= 236
 
 
 def test_the_keyboard_opens_it_walks_it_and_comes_back(window):

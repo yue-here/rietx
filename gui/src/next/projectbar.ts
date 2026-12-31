@@ -62,10 +62,11 @@ export interface ProjectListing {
   elsewhere: ProjectRow[];
 }
 
-/** Whether the bar takes a place beside the graphs: it, the graphs at their
- *  floor and the model at its opening width all fit. Below that it floats. */
-export function barDocks(windowWidth: number, graphsMin: number): boolean {
-  return windowWidth >= PROJECT_BAR_WIDTH + graphsMin + MODEL_DEFAULT;
+/** Whether the bar can take a place beside the graphs: it, the graphs at their
+ *  floor and `model`, the width of what stands at their right, all fit. Below
+ *  that a bar left open hides, and one called up floats. */
+export function barDocks(windowWidth: number, graphsMin: number, model: number = MODEL_DEFAULT): boolean {
+  return windowWidth >= PROJECT_BAR_WIDTH + graphsMin + model;
 }
 
 export const percent = (rwp: number) => `${pct(rwp)} %`;
@@ -75,11 +76,17 @@ export function progress(run: Progress): string {
   return run.index && run.of ? `${run.what} ${run.index}/${run.of}` : run.what;
 }
 
-/** What a row says at its right: the first of these that holds. */
-export function rowState(row: ProjectRow): string {
+/** The copies of it an agent is fitting. */
+const agentFits = (row: ProjectRow): AgentCopy[] => row.copies.filter((copy) => copy.run);
+
+/** What a row says at its right: the first of these that holds. An agent's fit
+ *  is said while the project is `folded`, since unfolded its copy's row says it. */
+export function rowState(row: ProjectRow, folded = true): string {
   if (row.missing) return "Not found";
   if (row.run) return progress(row.run);
   if (row.in_use) return "In use";
+  const fits = folded ? agentFits(row) : [];
+  if (fits.length) return `agent ${fits.length === 1 ? copyState(fits[0]) : `${fits.length} fits`}`;
   if (row.offers) return offers(row.offers);
   return fitted(row);
 }
@@ -94,6 +101,8 @@ interface Drawn {
   key: string;
   level: number;
   name: string;
+  /** the end of its name, which a long name's cut leaves whole */
+  tail?: string;
   state: string;
   /** what is under it shows; null where nothing is */
   open: boolean | null;
@@ -131,7 +140,7 @@ export function treeRows(projects: readonly ProjectRow[], unfolded: ReadonlySet<
   projects.forEach((project, i) => {
     const add = (row: Omit<ProjectTreeRow, "project">) => out.push({ ...row, project });
     const open = project.missing ? null : unfolded.has(project.path);
-    add({ key: project.path, kind: "project", level: 1, name: project.name, state: rowState(project),
+    add({ key: project.path, kind: "project", level: 1, name: project.name, state: rowState(project, !open),
       open, at: i + 1, of: projects.length });
     if (!open) return;
     const of = project.copies.length + 1;
@@ -159,6 +168,7 @@ export const heldRow = (row: ProjectRow, busy: boolean, current: string | null):
  *  opened, and what its state leaves out. */
 export function rowTip(row: ProjectRow, held = "",
                        day: (utc: string) => string = openedOn): string {
+  const fits = agentFits(row).length;
   const opened = row.opened_utc ? day(row.opened_utc) : "";
   const lines = [
     held,
@@ -170,7 +180,8 @@ export function rowTip(row: ProjectRow, held = "",
   else if (!row.read) lines.push("Its history cannot be read");
   else lines.push(lastFit(row));
   if (row.in_use) lines.push("Another program is writing it");
-  if (row.offers && (row.in_use || row.run)) lines.push(offers(row.offers));
+  if (fits) lines.push(fits === 1 ? "An agent is fitting a copy of it" : `An agent is fitting ${fits} copies of it`);
+  if (row.offers && (row.in_use || row.run || fits)) lines.push(offers(row.offers));
   return lines.filter(Boolean).join("\n");
 }
 

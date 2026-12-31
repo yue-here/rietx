@@ -10,7 +10,7 @@ import { cutShort, looks, watchWords, wentWrong, type Watch } from "./watch";
 const watch = (over: Partial<Watch> = {}): Watch => ({
   path: "/w/fap.rex", log: "a", waiting: false, folder: false, drawn_stage: null, following: true, live_head: "n0004",
   n_nodes: 5, fresh: 0, settings: 1, reads: 1, run: null, unreadable: null, ...over });
-const ended = (state: string, kind: "fit" | "series" = "fit") => watch({ run: { state, label: "",
+const ended = (state: string, kind: "fit" | "series" = "fit") => watch({ run: { state, name: null, project: null,
   id: "r", created: 0, stoppable: false, kind, landed: null, drawn: null } });
 
 describe("the watching window's words (WP-2391)", () => {

@@ -94,7 +94,7 @@
   import Settings from "./Settings.svelte";
   import Start from "./Start.svelte";
   import WatchBar from "./WatchBar.svelte";
-  import type { RunListing } from "./runbar";
+  import { namesOf, runName, type RunListing } from "./runbar";
   import { WATCHING_WHY, looks, watchWords, wentWrong, type Watch } from "./watch";
   import { UNFITTED } from "./words";
   import { BOTTOM_TABS, GRAPH_TABS, MODEL_TABS,
@@ -533,6 +533,11 @@
   const barOfRuns = $derived(!!watch?.folder);
   /** the run a watching window shows, and how many began since it followed */
   const shownRun = $derived(watch?.run?.id);
+  /** the runs of the folder this window watches, as the bar last read them */
+  let runListing = $state.raw<RunListing | null>(null);
+  /** the runs' names as the list has them, once it has been read */
+  const runNames = $derived(namesOf(runListing?.runs ?? []));
+  const shownName = $derived(watch?.run ? runNames.get(watch.run.id) ?? runName(watch.run) : "");
   const freshRuns = $derived(barOfRuns ? watch!.fresh : 0);
   /** The same, for what reads the run itself: its words, and its end. */
   const underway = $derived(running || watching);
@@ -670,7 +675,7 @@
     if (!bare || !watch?.run) return null;
     return {
       source: { key: `${watch.run.id}:${drew?.written}`, load: () => api.watchCurve() },
-      name: watch.run.label, canPrev: false, canNext: false, together: [],
+      name: shownName, canPrev: false, canNext: false, together: [],
       sub: drew ? `stage ${drew.stage}${drew.rwp == null ? "" : `, Rwp ${pct(drew.rwp)} %`}`
         : watch.run.state === "running" ? "no curve recorded yet" : "recorded no curve",
     };
@@ -1971,14 +1976,15 @@
   }
 
   /** The project bar (WP-2438). `barOpen` is the person's choice, kept with
-   *  their settings; `barHover` is the panel a resting pointer called up,
-   *  which is kept nowhere. */
+   *  their settings, and it shows only where the bar can dock. `barHover` is
+   *  the panel a resting pointer called up, and `barCalled` the one a click or
+   *  the shortcut did in a window too narrow to dock it. Neither is kept. */
   let barOpen = $state(false);
   let barHover = $state(false);
+  let barCalled = $state(false);
   let bar: ReturnType<typeof ProjectBar> | undefined = $state();
   let barButton: HTMLButtonElement | undefined = $state();
   let listing = $state.raw<ProjectListing | null>(null);
-  let runListing = $state.raw<RunListing | null>(null);
   let listError = $state("");
   /** the bar's rows that are unfolded, while this page lives */
   let unfolded = $state.raw<ReadonlySet<string>>(new Set());
@@ -1991,10 +1997,19 @@
   /** A window on one watched project has no list to show (`gui/STYLE.md`). */
   const barThere = $derived(!watching || barOfRuns);
   const barNoun = $derived(barOfRuns ? "runs" : "projects");
-  const barUp = $derived(!!project && barThere && (barOpen || barHover));
-  /** kept open, where the pointer alone called up the other */
-  const barKept = $derived(barUp && barOpen);
-  const barDocked = $derived(barKept && barDocks(windowWidth, graphsMin));
+  /** A watched folder has no model beside its graphs, but a series there has
+   *  its table. */
+  const barRoom = $derived(barDocks(windowWidth, graphsMin, !barOfRuns ? MODEL_DEFAULT : bare ? 0 : modelMin));
+  const barLists = $derived(!!project && barThere);
+  const barDocked = $derived(barLists && barOpen && barRoom);
+  /** up until it is put away, where the pointer alone called up the other */
+  const barKept = $derived(barDocked || (barLists && barCalled && !barRoom));
+  const barUp = $derived(barKept || (barLists && barHover));
+  // before the bar goes: a keyboard on it goes to its button
+  $effect.pre(() => {
+    if (barRoom) barCalled = false;
+    else if (untrack(() => barOpen && !barCalled) && document.activeElement?.closest?.("aside.bar.docked")) barButton?.focus();
+  });
 
   let barTimer: ReturnType<typeof setTimeout> | undefined;
   /** The pointer is on the button or on the bar. Only a mouse hovers, and a
@@ -2018,20 +2033,26 @@
   }
 
   /** The button's click, or its key. Either keeps a bar the pointer floated.
-   *  From the keyboard the focus goes to the rows, and comes back. */
+   *  Where the bar cannot dock this is for the moment, and the person's choice
+   *  stays as it was. From the keyboard the focus goes to the rows, and comes
+   *  back. */
   function toggleBar(keyboard: boolean) {
     if (!project || !barThere) return;
     clearTimeout(barTimer);
-    if (barOpen) return closeBar(keyboard || !!document.activeElement?.closest?.("aside.bar"));
+    if (barKept) {
+      if (barDocked) keepBar(false);
+      return closeBar(keyboard || !!document.activeElement?.closest?.("aside.bar"));
+    }
     barHover = false;
-    keepBar(true);
+    if (barRoom) keepBar(true);
+    else barCalled = true;
     if (keyboard) void tick().then(() => bar?.focus());
   }
 
+  /** Put a floating bar away. */
   function closeBar(back: boolean) {
     clearTimeout(barTimer);
-    barHover = false;
-    if (barOpen) keepBar(false);
+    barHover = barCalled = false;
     if (back) barButton?.focus();
   }
 
@@ -2435,7 +2456,7 @@
       .filter((r) => r.path !== project?.path && !r.missing)
       .map((r) => ({ id: r.path, label: `Open ${r.name}`, disabled: busy })), (path) => void openListed(path)),
     ...menuCommands("Runs", (barOfRuns ? runListing?.runs ?? [] : []).filter((r) => r.id !== watch?.run?.id)
-      .map((r) => ({ id: r.id, label: `Show ${r.name}` })), (id) => void showRun(id).then((said) => said && noteUndo(said))),
+      .map((r) => ({ id: r.id, label: `Show ${runNames.get(r.id)}` })), (id) => void showRun(id).then((said) => said && noteUndo(said))),
     ...menuCommands("File", fileMenuRef?.rows() ?? [], (id) => fileMenuRef?.runRow(id))
       .filter((c) => c.id !== "File:new"),
     ...(graphsUp && patternPanel ? menuCommands("Pattern graph", patternPanel.menuRows(),
@@ -2811,7 +2832,7 @@
     title={tip(`${graphsUp ? "Hide" : "Show"} the graphs`, "graphs")}
     >{@render sideIcon(stacked ? "top" : "left", graphsUp)}</button>
   {#if watch}
-    <WatchBar {watch} name={record ? watch.run?.label : projectStem(watch.path)} {wf} onworkflow={chooseWorkflow} shown={head} onlive={backToLive} oncopy={openCopy} />
+    <WatchBar {watch} name={record ? shownName : projectStem(watch.path)} {wf} onworkflow={chooseWorkflow} shown={head} onlive={backToLive} oncopy={openCopy} />
   {:else}
   <button class="mbtn wf" bind:this={wfButton} aria-haspopup="menu" aria-expanded={!!wfAt}
     disabled={!project} onclick={openWorkflows} title="Change the workflow">

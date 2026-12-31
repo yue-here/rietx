@@ -395,7 +395,7 @@ class WatchSession(GuiSession):
                     at = _progress(st)
                     self._run.update(stage_index=at["index"], n_stages=at["of"],
                                      stage=self._run["stage"] or st.series_label)
-            told = {"state": says, "label": run.label, "id": run.run_id,
+            told = {"state": says, **_called(run), "id": run.run_id,
                     "created": run.created,
                     "kind": self._run["kind"], "landed": landed,
                     "drawn": curve and {"stage": curve["stage"], "written": curve["written"],
@@ -761,18 +761,30 @@ def _asked_to_stop(run: runs.Run) -> bool:
                 or (run.status and run.status.cancelled_by))
 
 
+def _called(run: runs.Run) -> dict:
+    """The name ``run`` was given, ``None`` where the recorder made one up, and
+    its project.
+
+    The recorder writes its own default as it writes a caller's ``label=``, so
+    the default is worked out again here (``RunRecorder._default_label``).
+    """
+    project = runs.project_of(run.path)
+    made_up = (project.name if project is not None
+               else Path(run.meta.cwd).name if run.meta is not None and run.meta.cwd else None)
+    return {"name": None if run.label == made_up else run.label,
+            "project": None if project is None else project.stem}
+
+
 def _run_row(run: runs.Run, state: str) -> dict:
     """One run as the bar lists it."""
     st, going = run.status, state == "running"
-    project = runs.project_of(run.path)
     measured = st is not None and st.rwp is not None and math.isfinite(st.rwp)
-    return {"id": run.run_id, "name": run.label, "created": run.created,
+    return {"id": run.run_id, **_called(run), "created": run.created,
             "state": state, "stopping": going and _asked_to_stop(run),
             "run": _progress(st) if going else None,
             # the patterns of a series, whose recorded Rwp is its last one's
             "patterns": None if st is None else st.series_n,
-            "rwp": st.rwp if measured else None,
-            "project": None if project is None else project.stem}
+            "rwp": st.rwp if measured else None}
 
 
 def _stamp(path: Path) -> tuple | None:

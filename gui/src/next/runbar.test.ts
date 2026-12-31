@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { GUARD } from "../test-guard";
 import ProjectBar from "./ProjectBar.svelte";
-import { heldStill, runRows, runState, runTip, type RunListing, type RunRow } from "./runbar";
+import { heldStill, namesOf, runName, runRows, runState, runTip, type RunListing, type RunRow } from "./runbar";
 
 const run = (id: string, more: Partial<RunRow> = {}): RunRow => ({ id, name: `candidate ${id}`, created: 0,
   state: "done", stopping: false, run: null, patterns: null, rwp: 0.0895, project: null, ...more });
@@ -30,6 +30,26 @@ describe("a run's row", () => {
     expect(runTip(run("a", { state: "unknown" }), when)).toContain("How it ended was not recorded");
     // a series' recorded Rwp is one pattern's
     expect(runTip(run("a", { patterns: 6 }), when)).not.toContain("Rwp");
+  });
+  it("is named by its start where nobody named it, the day left out today", () => {
+    const at = new Date(2026, 11, 31, 14, 2, 10).getTime();
+    const unnamed = (more = {}) => run("a", { name: null, created: at / 1000, ...more });
+    const today = runName(unnamed(), at + 3.6e6), later = runName(unnamed(), at + 864e5);
+    expect(later).toContain(today);
+    expect(later.length).toBeGreaterThan(today.length);
+    expect(today).toMatch(/02.10/); // to the second
+    expect(runName(unnamed({ created: at / 1000 + 5 }), at)).not.toBe(today);
+    // the folder's name is over the whole list, and a project's is not
+    expect(runName(unnamed({ project: "FAp" }), at)).toBe(`FAp, ${today}`);
+    expect(runTip(unnamed()).split("\n")[1]).toMatch(/^Started /);
+    // a pool starts several in one second, and the time outlasts a long name's cut
+    const runs = [unnamed(), unnamed({ id: "a2", created: at / 1000 + 0.25 }), unnamed({ id: "p", project: "FAp" }),
+      run("b", { created: at / 1000 })];
+    const rows = runRows(runs, at);
+    expect([...namesOf(runs, at).values()]).toEqual(rows.map((r) => r.name + (r.tail ?? "")));
+    expect(new Set(rows.map((r) => r.name)).size).toBe(4);
+    expect(rows[1].name).toMatch(/02.10.250/);
+    expect([rows[2].name, rows[2].tail, rows[3].tail]).toEqual(["FAp", `, ${today}`, undefined]);
   });
   it("keeps its place while the pointer is on the list, and says what it says now", () => {
     const now = list(run("c", going), run("b"), run("a"));

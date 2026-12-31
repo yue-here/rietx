@@ -94,11 +94,11 @@ def test_it_lists_what_the_window_follows_and_nothing_deeper(batch, window):  # 
     _ended(batch(None, folder / "FAp.rex" / "live"))
     session = window(folder)
     assert [(r["name"], r["project"]) for r in session.run_list()["runs"]] == [
-        ("FAp.rex", "FAp"), ("beside", None)]
+        (None, "FAp"), ("beside", None)]
     assert session._seen.label == "FAp.rex"
     # a project made later is followed too
     _stage(batch("later", folder / "LaB6.rex" / "live"), 1)
-    assert _look(session)["watch"]["run"]["label"] == "later"
+    assert _look(session)["watch"]["run"]["name"] == "later"
 
 
 def test_a_pick_stops_following_until_back_to_live(batch, window):  # noqa: F811
@@ -247,6 +247,17 @@ def test_only_a_record_that_changed_is_read_again(batch, window, monkeypatch):  
     _stage(going, 1)
     session.run_list()
     assert set(read) == {going.dir}
+
+
+def test_a_run_nobody_named_says_so(batch, window, monkeypatch):  # noqa: F811
+    monkeypatch.chdir(batch.folder)
+    for name, where in ((None, None), ("tray 2", None), (None, batch.folder / "a.rex" / "live")):
+        _ended(batch(name, where))
+    session = window(batch.folder)
+    rows = session.run_list()["runs"]
+    assert [(r["name"], r["project"]) for r in rows] == [(None, "a"), ("tray 2", None), (None, None)]
+    shown = _look(session)["watch"]["run"]
+    assert (shown["name"], shown["project"], shown["created"]) == (None, "a", rows[0]["created"])
 
 
 def test_a_window_on_a_project_lists_no_runs(tmp_path, window):  # noqa: F811
