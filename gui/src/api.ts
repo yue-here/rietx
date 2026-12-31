@@ -11,6 +11,7 @@
 import type { OnScreen, Seen } from "./next/agent";
 import { edits, editsProject, leavesProject } from "./next/edits";
 import { refused } from "./next/inuse";
+import type { ProjectListing } from "./next/projectbar";
 import { heard, warned } from "./lib/py";
 
 /** This load of the page, so one tab closing does not withdraw what another
@@ -42,6 +43,17 @@ export class ApiError extends Error {
   get empty(): boolean {
     return this.code === "NO_RESULT" || this.code === "NO_PROJECT";
   }
+}
+
+/** What an open may ask for beside the project. */
+export interface OpenHow { copy?: boolean; take_over?: boolean; from_list?: boolean }
+
+async function projects(tag: string | null): Promise<{ tag: string | null; listing: ProjectListing } | null> {
+  const response = await fetch("/api/projects", { headers: tag ? { "If-None-Match": tag } : {} });
+  if (response.status === 304) return null;
+  const payload = await response.json();
+  if (!response.ok) throw new ApiError(response.status, payload);
+  return { tag: response.headers?.get("ETag") ?? null, listing: payload };
 }
 
 /** One request. An edit is on the window's queue until its answer, so ⌘Z
@@ -176,6 +188,9 @@ export const api = {
    *  short symbol, the crystal system and any origin or axes choice. */
   spacegroups: () => call("GET", "/api/spacegroups"),
   recent: () => call("GET", "/api/recent"),
+  /** The project bar's list (WP-2438), or null where nothing has changed since
+   *  the answer `tag` came with. */
+  projects,
   /** Drop one entry from the recent list; the project itself is untouched. */
   removeRecent: (path: string) => call("POST", "/api/recent/remove", { path }),
   clearRecent: () => call("POST", "/api/recent/clear"),
@@ -231,8 +246,9 @@ export const api = {
 
   project: () => call("GET", "/api/project"),
   /** `how`: a working copy, or taking the project over from the window that
-   *  has it; without either a project in use is refused (WP-2397). */
-  openProject: (path: string, how: { copy?: boolean; take_over?: boolean } = {}) =>
+   *  has it; without either a project in use is refused (WP-2397). `from_list`
+   *  leaves the project bar on the folder it lists (WP-2438). */
+  openProject: (path: string, how: OpenHow = {}) =>
     call("POST", "/api/project/open", { path, ...how }),
   patchProject: (settings: Record<string, unknown>) => call("POST", "/api/project", settings),
   /** A flush a client may call and never must: every settings verb already
@@ -245,8 +261,9 @@ export const api = {
   renameProject: (name: string) => call("POST", "/api/project/rename", { name }),
   moveProject: (directory: string) => call("POST", "/api/project/move", { directory }),
   closeProject: () => call("POST", "/api/project/close"),
-  /** Show the project's folder in the platform's file manager (WP-2378). */
-  revealProject: () => call("POST", "/api/project/reveal"),
+  /** Show the project's folder in the platform's file manager (WP-2378), or
+   *  that of a project the bar lists. */
+  revealProject: (path?: string) => call("POST", "/api/project/reveal", path === undefined ? undefined : { path }),
 
   params: () => call("GET", "/api/params"),
   /** Values, vary flags and (WP-2126) holds, limits and value restraints, in

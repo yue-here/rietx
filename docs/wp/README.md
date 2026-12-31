@@ -80,6 +80,7 @@ names hard dependencies, and *soft* marks a preferred order.
 | [2419](2419-one-set-of-rules-for-every-figure-function.md) | One set of rules for every figure function | 2026-12-24 | P3 | [Unscheduled](#unscheduled-render-what-the-fit-already-knows) |
 | [2425](2425-a-stated-fact-is-not-contradicted.md) | A fact the file or the call states is not contradicted in silence | 2026-12-29 | P2 | [Unscheduled](#unscheduled-the-specimen-is-not-an-angle-and-the-neutron-follow-through) |
 | [2427](2427-a-meaning-beside-the-other-fields.md) | A meaning beside each field of the other models | 2026-12-30 | P3 | [Unscheduled](#unscheduled-the-repo-s-own-process) |
+| [2438](2438-the-project-bar.md) | The project bar | 2026-12-31 | P2 | [agent-access](#agent-access) |
 
 ## Next, by priority
 
@@ -91,7 +92,6 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2148](2148-a-held-standard-cell-pins-the-wavelength.md) | A held standard's cell pins the wavelength, and a skipped λ is said | P2 | — | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
 | [2228](2228-a-reflection-past-the-range-end-keeps-its-tail.md) | A reflection centred past the range end keeps its tail | P2 | [2222](2222-the-closing-stage-off-by-default.md) ([2075](2075-the-result-records-its-fit-range-and-what-lies-outside-it.md) soft) | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
 | [2404](2404-the-claude-desktop-extension.md) | The Claude Desktop extension | P2 | [2403](2403-every-gui-route-asks-for-a-key.md), [2398](2398-the-agent-panel.md) ([2402](2402-a-proposal-names-the-agent-that-made-it.md) soft) | [agent-access](#agent-access) |
-| [2438](2438-the-project-bar.md) | The project bar | P2 | [2437](2437-a-project-opens-on-its-last-fit.md) | [agent-access](#agent-access) |
 
 ## <a id="v0-3"></a>v0.3 — multi-phase workflows
 
@@ -611,7 +611,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2410](2410-icons-and-one-tooltip-for-the-window.md) | Icons where they buy room, and one tooltip for every control | ✅ 2026-12-21 | — | — ([2409](2409-room-for-the-agent-list-and-the-series-graphs.md) soft) |
 | [2417](2417-history-in-the-right-panel-and-an-offer-accepted-after-all.md) | History in the right-hand panel, and an offer accepted after all | ✅ 2026-12-28 | — | [2401](2401-an-attached-agent-reads-what-the-person-is-looking-at.md) |
 | [2437](2437-a-project-opens-on-its-last-fit.md) | A project opens on its last fit | ✅ 2026-12-31 | — | — |
-| [2438](2438-the-project-bar.md) | The project bar | ⬜ | P2 | [2437](2437-a-project-opens-on-its-last-fit.md) |
+| [2438](2438-the-project-bar.md) | The project bar | 🔄 2026-12-31 | P2 | [2437](2437-a-project-opens-on-its-last-fit.md) |
 
 ## <a id="unscheduled"></a>Unscheduled
 

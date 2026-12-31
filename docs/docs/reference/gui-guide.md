@@ -20,7 +20,7 @@ hold: why a control behaves as it does, and when you should reach for it.
 A bar along the top, the graphs on the left, the model on the right, a bottom
 panel under both, and a status bar along the foot.
 
-- The top bar holds the two panel toggles, the workflow menu, the project's
+- The top bar holds the project bar's button, the two panel toggles, the workflow menu, the project's
   name with its File menu, and Settings.
 - The graphs have their own tab strip: `Pattern`, `Peaks`, `Background` and
   `Structure`. A workflow may show other graphs: the Series workflow shows
@@ -35,6 +35,21 @@ panel under both, and a status bar along the foot.
   flight with `Stop`, or what the last run did. Its right end
   counts the last fit's errors and warnings, and reads values off the plot under
   the pointer.
+
+The folder button at the left of the top bar opens the project bar.
+The bar lists the projects in the open project's folder by name, and a click opens one.
+Projects you opened from other folders stand below, under `Elsewhere`.
+At its right end each row gives the project's last Rwp, or `not fitted`.
+A fit in progress, a waiting offer from an agent, a project in use elsewhere and one that has moved are said there instead.
+The tooltip gives the folder, the phases, the day you last opened it, and whether the model was changed after that fit.
+`+` starts a new project, and a right-click on a row has the rest.
+
+Click the button, or press `⇧⌘E`, to keep the bar open.
+Rest the pointer on the button to look at the bar and have it close when the pointer leaves.
+A bar you keep open is still there the next time you start the GUI.
+In a window of 1403 px or more it stands beside the graphs (1419 px at the Reading density, 1387 px at Compact).
+In a narrower one it floats over them, and closes when you pick a project or press `Esc`.
+While a run is in flight you can read the other rows, but not open them.
 
 A filter you typed, an edit you have not applied and a half-typed text buffer
 all survive a look at another tab.

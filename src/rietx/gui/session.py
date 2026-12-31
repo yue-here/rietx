@@ -108,7 +108,7 @@ from ..viz import theme
 from ..viz.compare import decimation_index
 from ..viz.packed import Packed
 from . import formula as formula_mod
-from . import instrument_features, named_plans, phase_features, series_store, symmetry
+from . import instrument_features, named_plans, phase_features, projectlist, series_store, symmetry
 from . import method as method_mod
 from . import recovery as recovery_mod
 from . import series as series_mod
@@ -477,7 +477,16 @@ class GuiSession:
         #: ``_series_reads``: its bytes are checked when the project opens,
         #: and its parse on the first read (``_series_read``)
         self._series_fp: dict[tuple, str] = {}
+        #: the folder the project bar lists (WP-2438), or ``None`` before a
+        #: project is opened.  A request never names it: it is where the last
+        #: project opened from outside the bar is
+        self._listed: Path | None = None
+        self._projects = projectlist.ProjectList()
+        self._listing = threading.Lock()
+        #: the paths the last listing named, which are all ``project_reveal`` takes
+        self._listed_paths: frozenset[str] = frozenset()
         if project is not None:
+            self.list_beside(project.path)
             self._claim = _writer.hold(project.path, program=_writer.WINDOW)
             self._remember(project)
             self._series_restore(project)
@@ -810,6 +819,7 @@ class GuiSession:
         except (FileExistsError, FileNotFoundError, ValueError, KeyError) as exc:
             raise GuiError(str(exc), code="PROJECT_ERROR") from None
         self._adopt(project, self._hold(Path(project.path)))
+        self.list_beside(project.path)
         return {**self.project_doc(), "warnings": said}
 
     def _as_pattern_path(self, pattern: Any) -> str:
@@ -843,6 +853,11 @@ class GuiSession:
         answer it: ``copy`` opens a working copy, as ``--scratch`` does, and
         ``take_over`` claims the project, after which the other window stops
         writing.  Nothing takes over a project while a fit runs on it.
+
+        The project bar lists the folder a project was opened from, and sends
+        ``from_list`` with an open of its own: going down a folder's projects,
+        one of them from elsewhere, must not turn the list under the pointer
+        (WP-2438).
 
         The last fit is on screen again (WP-2437, :meth:`_draw_opened`).  The
         answer's ``drawing`` is true where its curve follows.
@@ -880,6 +895,8 @@ class GuiSession:
         self._adopt(project, claim, started=started)
         if source is not None:
             self.scratch = (project, source)
+        if not body.get("from_list"):
+            self.list_beside(source or root)
         return self.project_doc()
 
     def project_doc(self) -> dict:
@@ -1144,19 +1161,26 @@ class GuiSession:
         self._relocate(target)
         return self.project_doc()
 
-    def project_reveal(self) -> dict:
+    def project_reveal(self, body: dict | None = None) -> dict:
         """Show the project's folder in the platform's file manager (WP-2378).
 
         The maintainer's note of 2026-12-17: "We should have show in Finder.
         Or show location, I guess, for Windows or Linux."  WP-2133 left it out
         because a page cannot reveal a folder; the server can, being on the
         same machine (it binds 127.0.0.1 only).  It reveals the open project's
-        own folder and takes no path from the request.  It changes nothing, so
+        own folder, or with ``path`` one of the projects the last listing named
+        (WP-2438), and nothing else.  It changes nothing, so
         a run in flight does not refuse it.  Under ``--scratch`` the folder
         is the copy, and the answer says which project it copies.
         """
-        p = self._need_project()
-        path = Path(p.path).resolve()
+        named = (body or {}).get("path")
+        if named is None:
+            path = Path(self._need_project().path).resolve()
+        elif isinstance(named, str) and named in self._listed_paths:
+            path = Path(named)
+        else:
+            raise GuiError(f"{named} is not a project this window lists",
+                           where=["path"])
         command = reveal_command(path, sys.platform)
         try:
             subprocess.Popen(command, stdin=subprocess.DEVNULL,
@@ -1165,8 +1189,10 @@ class GuiSession:
             # no file manager here (a headless Linux without xdg-open)
             raise GuiError(f"could not run {command[0]} to show {path}: {exc}",
                            code="REVEAL_UNAVAILABLE", status=409) from None
+        p = self.project
+        shown = p is not None and Path(p.path).resolve() == path
         return {"path": str(path), "command": command,
-                "scratch_of": self._scratch_of()}
+                "scratch_of": self._scratch_of() if shown else None}
 
     def _scratch_of(self) -> str | None:
         """The project the open one is a ``--scratch`` copy of, or None."""
@@ -1566,6 +1592,40 @@ class GuiSession:
                         # another program is writing it now (WP-2397)
                         "in_use": _writer.other_writer(path) is not None})
         return out
+
+    def list_beside(self, project: str | Path) -> None:
+        """Have the project bar list the folder ``project`` is in."""
+        self._listed = Path(project).expanduser().resolve().parent
+
+    def projects(self) -> dict:
+        """The projects of the listed folder, each with its state (WP-2438).
+
+        ``projects`` are the ones directly inside ``folder`` and ``elsewhere``
+        the recent ones from other folders, both by name.  A row holds facts and
+        no time of day, so an answer changes only when something did and the
+        page can ask again every few seconds.  Reading takes no claim, opens no
+        project and is not refused during a run.
+        """
+        with self._cond:
+            p, folder, running = self.project, self._listed, self._state != "idle"
+            open_ = None if p is None else Path(p.path).resolve()
+            run = dict(self._run) if running else None
+        with self._listing:
+            groups = self._projects.read(
+                folder, [_recent_entry(e) for e in self._recent_raw()], open_)
+            for row in (row for group in groups for row in group):
+                if run is not None and row["open"]:
+                    # this window's own run, which may leave no record to read
+                    row["run"] = {
+                        "what": ("indexing" if run["kind"] in ("index", "extinction")
+                                 else "fitting"),
+                        "index": run["stage_index"], "of": run["n_stages"]}
+                if row["open"]:
+                    row["scratch_of"] = self._scratch_of()
+            self._listed_paths = frozenset(
+                row["path"] for group in groups for row in group)
+        return {"folder": None if folder is None else str(folder),
+                "projects": groups[0], "elsewhere": groups[1]}
 
     def _recent_raw(self) -> list[dict]:
         try:
@@ -6801,14 +6861,9 @@ class GuiSession:
     def _agent_waiting(self, p: Project) -> tuple[list[str], list[str]]:
         """The proposed steps with no answer, and those another does not go on from."""
         tree, head = p.history, p.refinement._head_id
-        # one the person already stands on or past was taken outside this window
-        mine = tree.ancestors(head)
-        waiting = [k for k in tree.order if PROPOSED_NOTE in tree.nodes[k].notes
-                   and PROPOSAL_ANSWER_NOTE not in tree.nodes[k].notes
-                   and k not in mine]
-        # a proposal another one goes on from is part of that one
-        behind = {k for tip in waiting for k in tree.ancestors(tip) if k != tip}
-        return waiting, [k for k in waiting if k not in behind]
+        return projectlist.waiting(
+            tree.order, {k: node.parents for k, node in tree.nodes.items()},
+            {k: node.notes for k, node in tree.nodes.items()}, head)
 
     @staticmethod
     def _agent_left(p: Project) -> list[str]:

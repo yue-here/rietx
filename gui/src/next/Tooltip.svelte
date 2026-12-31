@@ -10,6 +10,11 @@
    * control that sends no event (a disabled button, in some browsers) is never
    * blanked, so it keeps the browser's own.
    *
+   * A button that floats a panel of its own on hover (`data-hover-panel`, the
+   * project bar's) shows that in the tip's place under a pointer, since the two
+   * would open at one spot. The keyboard, which opens no panel, still gets the
+   * words.
+   *
    * It takes no pointer events, as VS Code's plain tooltips hide under the
    * pointer: one that caught the pointer would cover the control below it.
    * Esc puts it away and goes on to whatever else Esc closes.
@@ -69,6 +74,7 @@
     if (!el.textContent?.trim() && !(el as HTMLInputElement).labels?.length) lend(el, "aria-label", splitTip(title).words);
     lend(el, "aria-describedby", "window-tip");
     watchOwner.observe(el, { attributes: true, attributeFilter: ["title"] });
+    if (from && el.hasAttribute("data-hover-panel")) return;
     if (!from || performance.now() - leftAt < TIP_WARM_MS) void draw();
     else timer = setTimeout(draw, TIP_DELAY_MS);
   }
