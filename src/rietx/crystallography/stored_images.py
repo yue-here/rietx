@@ -67,6 +67,12 @@ _ONCE_A_CALL = "0.61"
 #: stands where that fit left it (release 1.15, WP-2418).
 _KEPT_BETWEEN_CALLS = "0.64"
 
+#: What releases 1.12 to 1.14 recorded on a stage of a plan with more to come,
+#: and the name of the stage a plan added at its end.  Literals, since a stored
+#: file keeps them whatever ``schemas.plan`` and ``strategy.staged`` say later.
+_PLAN_FTOL = 1e-6
+_CLOSING_STAGE = "closing"
+
 #: The fields that say which contact a restraint was written for, beside its
 #: atoms and its images: the length or angle it was given.  ``sigma`` and
 #: ``weight`` say how hard it pulls, whichever contact it is.
@@ -288,11 +294,13 @@ def settle(steps: Sequence[Any], written: str, accepted: Collection[str] = ()
         it matters whether two stages on end were one call.  They were two where
         the first ends a call whose answer was accepted (``accepted``, noted
         from 1.13).  They were one where the first ran as a stage of a plan with
-        more to come: such a stage records the looser tolerance the plan gave it
-        (``ftol``) or windows sized for a refit (``movement_slack``), and a
-        plan's closing stage records its own window tolerance.  So a call
-        stopped part way and run again reads as one.  Otherwise the file does
-        not say.
+        more to come: such a stage records the plan's looser tolerance
+        (:data:`_PLAN_FTOL`) or windows sized for a refit (``movement_slack``).
+        They were one too where the second is a plan's closing stage, by its name.
+        No other tolerance tells: ``run_stage`` takes its own, and 1.12 recorded
+        the closing stage's window tolerance for each.  So a call stopped part
+        way and run again reads as one, and so does a stage run alone at exactly
+        the plan's tolerance.  Otherwise the file does not say.
         :func:`rietx.refine._fitted_sites` answers the same for a step drawn
         again, from the measured pattern, which no reader has.
         """
@@ -313,8 +321,9 @@ def settle(steps: Sequence[Any], written: str, accepted: Collection[str] = ()
                 last = by_id[start[0]]
                 if last.action.kind != "stage" or last.id in accepted:
                     behind = None
-                one_call = (last.action.ftol is not None or last.action.movement_slack
-                            or item.action.window_area_tol is not None)
+                one_call = (last.action.ftol == _PLAN_FTOL or last.action.movement_slack
+                            or item.action.name == _CLOSING_STAGE
+                            and item.action.window_area_tol is not None)
             else:
                 while behind is not None and by_id[behind[0]].action.kind != "stage":
                     was = source(behind)

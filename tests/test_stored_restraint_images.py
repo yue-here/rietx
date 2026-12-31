@@ -510,7 +510,17 @@ def _within_a_plan(nodes):
 
 
 def _then_the_closing_stage(nodes):
-    nodes["n0003"]["action"]["window_area_tol"] = 1e-3
+    nodes["n0003"]["action"].update(name="closing", window_area_tol=1e-3)
+
+
+def _each_run_alone(nodes):
+    """As 1.12 recorded every ``run_stage``."""
+    for step in ("n0001", "n0003"):
+        nodes[step]["action"]["window_area_tol"] = 1e-3
+
+
+def _to_its_own_tolerance(nodes):
+    nodes["n0001"]["action"]["ftol"] = 1e-7
 
 
 @pytest.mark.parametrize("change, schema, said", [
@@ -518,6 +528,8 @@ def _then_the_closing_stage(nodes):
     (_accepted, None, "n0003 restrained"),             # the first call ended there, so the second counted its own list
     (_within_a_plan, None, None),                      # one call of two stages, which kept its list
     (_then_the_closing_stage, None, None),
+    (_each_run_alone, "0.61", "may have restrained"),
+    (_to_its_own_tolerance, None, "may have restrained"),
     (_within_a_plan, "0.60", "n0003 restrained"),      # before 1.12 each stage counted
 ])
 def test_whether_two_stages_on_end_were_one_call(tmp_path, change, schema, said):
@@ -635,12 +647,92 @@ def test_a_later_fit_that_moved_no_atom_leaves_the_note(tmp_path):
     assert [d.message for d in again if d.code == OTHER] == [d.message for d in before]
 
 
+def test_a_later_fit_that_moved_the_cell_alone_leaves_the_note(tmp_path):
+    """The atoms still stand where the wrong contact pulled them, though that fit held every contact it was asked to."""
+    tree, before = _saved(tmp_path)
+    _, data = _pattern(o3=True)
+    cell = rx.RefinementPlan(stages=[rx.Stage("cell", ["phases.*.scale", "phases.*.cell.a"])])
+    rx.Refinement.from_node(tree, "n0003").fit(data, plan=cell)
+    again = []
+    after = RefinementTree.load(tmp_path / "history.jsonl", diagnostics=again)
+    was, now = (after.nodes[n].state.structure.phases[0] for n in ("n0003", after.head))
+    assert was.cell.a.value != now.cell.a.value and was.atoms[1].y.value == now.atoms[1].y.value
+    said = [d for d in again if d.code == OTHER]
+    assert [d.message.split(" was written")[0] for d in said] == [d.message.split(" was written")[0] for d in before]
+    assert all("n0003 restrained" in d.message and "n0002" in d.suggestion for d in said)
+
+
+def _merged(nodes):
+    """A merge that takes its cell from one parent and its atoms from the fit that pulled the wrong contact."""
+    good, bad = _phase_of(nodes, "n0002"), _phase_of(nodes, "n0003")
+    left, both = _phase_of(nodes, "n0004"), _phase_of(nodes, "n0005")
+    left.update(json.loads(json.dumps(good)))
+    left["cell"]["a"]["value"] += 1e-3
+    both.update(json.loads(json.dumps(bad)))
+    both["cell"] = left["cell"]
+    nodes["n0004"]["parents"] = ["n0002"]
+    nodes["n0005"]["parents"] = ["n0004", "n0003"]
+    nodes["n0005"]["action"]["kind"] = "merge"
+
+
+def test_a_merge_is_followed_to_the_parent_its_atoms_came_from(tmp_path):
+    _, notes = _saved(tmp_path, ALL, change=_merged)
+    assert any("restraint 0 of" in d.message and "n0003 restrained" in d.message for d in notes)
+
+
+def _taken_out(nodes):
+    for step in ALL[4:]:
+        if step in nodes:
+            _phase_of(nodes, step)["restraints"] = []
+
+
+def test_a_restraint_taken_out_since_is_named_while_its_atoms_stand(tmp_path):
+    """Taking the restraint out leaves the atoms where it pulled them.  A fit that then moves them ends the note, as one
+    that holds the restraint on the right contact does."""
+    before = _saved(tmp_path, ALL[:4])[1]
+    tree, notes = _saved(tmp_path, ALL[:5], change=_taken_out)
+    assert not tree.nodes["n0004"].state.structure.phases[0].restraints and len(notes) == len(before) > 0
+    first = next(d for d in notes if "restraint 0 of" in d.message)
+    assert "in n0003 (" in first.message and "A later step took the restraint out" in first.message
+    assert "checkout('n0002')" in first.suggestion and "Refinement.edit" not in first.suggestion
+    assert first.where == ["phases.0.atoms.Mn", "phases.0.atoms.O1"]
+
+    def refined(nodes):
+        _taken_out(nodes)
+        for atom in _phase_of(nodes, "n0005")["atoms"]:
+            atom["y"]["value"] += 1e-3
+    assert _saved(tmp_path, ALL, change=refined)[1] == []
+
+
+def test_a_restraint_switched_off_beside_its_twin_hides_nothing(tmp_path):
+    """The same bond twice, the first at weight 0: the second pulled, and is the one named."""
+    def twice(nodes):
+        for step in nodes:
+            rows = _phase_of(nodes, step)["restraints"]
+            if rows:
+                rows.insert(0, {**rows[0], "weight": 0.0})
+    before = _saved(tmp_path)[1]
+    notes = _saved(tmp_path, change=twice)[1]
+    assert len(notes) == len(before) and any("restraint 1 of" in d.message for d in notes)
+    assert not any("restraint 0 of" in d.message for d in notes)
+
+
 def test_a_history_whose_group_resolves_to_none_opens(tmp_path):
     def unknown(nodes):
         for node in nodes.values():
             node["state"]["structure"]["phases"][0]["space_group"] = "Q 9 9 9"
     tree, notes = _saved(tmp_path, change=unknown)
     assert len(tree.nodes) == 4 and notes == []
+
+
+def test_an_atom_read_at_its_special_position_stays_in_its_cell(tmp_path):
+    """O1 is saved at y = -0.086, 4e-5 off its axis: a step onto the axis moves no contact by a cell."""
+    from rietx.history.tree import _restraint_reader
+
+    phase = _saved(tmp_path)[0].nodes["n0003"].state.structure.phases[0]
+    for r in phase.restraints:
+        raw, snapped = (_restraint_reader(phase, 0, snapped=on)(r) for on in (False, True))
+        assert [x.computed for x in snapped] == pytest.approx([x.computed for x in raw], abs=0.05)
 
 
 def test_a_plane_read_from_its_other_side_pulls_alike():
@@ -654,6 +746,7 @@ def test_a_plane_read_from_its_other_side_pulls_alike():
     assert _pull_alike(rows("planarity", *up), rows("planarity", *down))
     assert not _pull_alike(rows("planarity", *up), rows("planarity", -0.01, 0.017, 0.004))
     assert not _pull_alike(rows("torsion", 60.0), rows("torsion", -60.0))
+    assert _pull_alike(rows("torsion", 180.0), rows("torsion", -179.99999999999997))
 
 
 def test_a_row_neither_contact_presses_on_is_not_named(tmp_path):
@@ -669,6 +762,21 @@ def test_a_row_neither_contact_presses_on_is_not_named(tmp_path):
     one_sided = {k for k, r in enumerate(tree.nodes["n0003"].state.structure.phases[0].restraints)
                  if hasattr(r, "min_distance") or hasattr(r, "max_distance")}
     assert one_sided and not any(f"restraint {k} of" in d.message for k in one_sided for d in notes)
+
+
+@pytest.mark.parametrize("row, on, limit, named", [
+    (1, 0, {"max_distance": 4.3}, True),      # Mn-O1: the contact restrained stood at 4.63 Å and was drawn in to 3.89 Å
+    (2, 2, {"min_distance": 5.0}, False),     # O2-O1: it stood at 10.1 Å and was never pushed
+])
+def test_a_limit_met_at_the_end_is_named_where_it_pulled_at_the_start(tmp_path, row, on, limit, named):
+    """Both contacts are within the limit where the fit ended, so only its start tells."""
+    def change(nodes):
+        for node in nodes.values():
+            rows = node["state"]["structure"]["phases"][0]["restraints"]
+            if rows:
+                rows[row].update({k: rows[on][k] for k in ("atom_i", "atom_j", "op_index", "translation")}, **limit)
+    notes = _saved(tmp_path, change=change)[1]
+    assert any(f"restraint {row} of" in d.message for d in notes) == named
 
 
 def test_coordinates_no_fit_moved_are_not_named(tmp_path):
