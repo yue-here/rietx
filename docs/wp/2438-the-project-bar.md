@@ -1,6 +1,6 @@
 # WP-2438 — the project bar
 
-Milestone: agent-access · Status: ⬜
+Milestone: agent-access · Status: 🔄 2026-12-31 — claimed by @yue-here
 Depends on: 2437
 Priority: P2 2026-12-30 — was P3: the maintainer answered, and the milestone's record names this feature
 
