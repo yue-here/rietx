@@ -84,8 +84,7 @@ An area becomes a trigger after two of his reversals, or when he says so.
 
 ## Delegations
 
-Calls left to Claude. Each is recorded in its WP as settled by Claude and listed under
-**Settled for you**.
+Calls left to Claude. Each is recorded in its WP and listed under **Settled for you**.
 
 - **2026-11-23, Yue.** The names of the series declarations and the rest of the joint call,
   judged by Rules 4 and 5, with no weight on how many names a rename touches ("you make the
@@ -169,10 +168,10 @@ Calls left to Claude. Each is recorded in its WP as settled by Claude and listed
   without including the scale." [WP-2320](wp/2320-broadened-peaks-standing-in-for-a-flat-background-read-as-seen.md).
 - **2026-12-05, Yue.** A parameter a person or an agent fixed is never freed later by the
   package: "if something is fixed by a user, a human or a machine, they wouldn't expect it to
-  be later freed". On 2026-12-07, for files: a plan replaces a file's
-  flags ("Imported only"), and a fix set in rietx holds. On 2026-12-06,
-  of a loaded calibration: "Clearly, we should hold them on load. Otherwise,
-  why would we even do a calibration?"
+  be later freed". Files (12-07): a plan replaces a file's
+  flags ("Imported only"), and a fix set in rietx holds. A loaded calibration
+  (12-06): "Clearly, we should hold them on load." A fixed Biso switched to a
+  tensor stays fixed (12-31, [WP-2435](wp/2435-a-restraint-names-its-image-by-the-groups-operation.md)).
   [WP-2341](wp/2341-a-parameter-is-refined-fixed-or-left-to-the-plan.md).
 
 - **2026-12-26, Yue.** On a lab flat plate presets refine the displacement and
@@ -187,8 +186,8 @@ Calls left to Claude. Each is recorded in its WP as settled by Claude and listed
   they're unique". Restraints, series trajectories and (12-02) dot-paths key on it, and
   duplicates are refused. On 2026-12-28, on `edit`, `fit` and `run_stage` refusing where a tie's or
   restraint's atom is unclear (PR #2681): "Atom labels: make it robust for the future, don't
-  worry about any existing fits". A script that breaks is no argument. Phases, series and history
-  steps are Claude's decision (WP-2429).
+  worry about any existing fits". A script that breaks is no argument. 12-31: phases, series and
+  history steps too (PR #2685).
   [WP-2121](wp/2121-a-restraint-follows-its-atoms-through-an-edit.md),
   [WP-2140](wp/2140-every-atom-is-named-by-its-unique-label.md),
   [WP-2429](wp/2429-what-names-a-phase-stays-on-it.md).

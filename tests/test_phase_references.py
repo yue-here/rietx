@@ -200,7 +200,7 @@ def test_a_reference_to_a_removed_phase_is_dropped_and_named(kind):
 
     said = _edit(ref, change)
     assert _names(ref) == set()
-    assert len(said) == 1 and "phase this model no longer has" in said[0] and SIZE in said[0]
+    assert len(said) == 1 and "this model no longer has" in said[0] and SIZE in said[0]
 
 
 @pytest.mark.parametrize("kind", [k for k in DECLARED if k != "value"])
@@ -444,6 +444,37 @@ def test_a_step_picked_does_not_free_an_atom_that_took_the_label():
     assert ref.history[ref._head_id].action.turn_on == []
 
 
+@pytest.mark.parametrize("verb", ["merge", "cherry_pick"])
+def test_an_atom_renamed_straight_after_a_fit_is_the_same_atom(verb):
+    """A fit's step stores no esd and the edit's does, so O1 under a new label read as
+    another atom, and its value and its stage were left out."""
+    ref = _model(history=True)
+    data = _pattern(ref)
+    path = "phases.1.atoms.O1.biso"
+    ref.run_stage(data, rx.Stage("biso", ["phases.*.scale", path], max_iter=2))
+    fitted = ref._head_id
+    assert ref.structure.phases[1].atoms[1].biso.stderr is not None
+
+    def rename(phases):
+        phases[1].atoms[1].label = "O9"
+
+    _edit(ref, rename)
+    ref.run_stage(data, SCALES)
+    ours = ref._head_id
+    ref.checkout(fitted)
+    ref.run_stage(data, rx.Stage("O1", [path], max_iter=2))
+    picked = ref._head_id
+    ref.set_values({path: 0.7})
+    other = ref._head_id
+    ref.checkout(ours)
+    if verb == "merge":
+        ref.merge(other, prefer="ours")
+        assert {a.label: a.biso.value for a in ref.structure.phases[1].atoms}["O9"] == 0.7
+    else:
+        ref.cherry_pick(picked, data)
+        assert ref.history[ref._head_id].action.turn_on == ["phases.1.atoms.O9.biso"]
+
+
 def test_a_series_tells_two_atoms_of_one_label_apart():
     """``prepare`` gives O1 the label La1 and writes a new O1, so the labels read as before."""
     declared = _model().structure
@@ -530,6 +561,57 @@ def test_a_series_hands_a_value_to_its_own_atom(hook, lost):
         assert now.cell.a.value == was.cell.a.value
 
 
+def _series_from(ref, prepare):
+    """The size of each phase after a two-pattern series started from ``ref``."""
+    data = _pattern(ref)
+    series = rx.SequentialRefinement(ref, history=False)
+    series.fit([data] * 2, prepare=prepare, plan=rx.RefinementPlan(
+        stages=[rx.Stage("size", ["phases.*.lor_size"], max_iter=3)]))
+    return [{p.name: p.lor_size.value for p in s.phases} for s in series.fitted_structures]
+
+
+def test_a_series_started_from_a_fit_keeps_its_tie_on_its_phase():
+    """The tie is on B, wherever ``prepare`` puts it."""
+    ref = _model()
+    ref.set_values({SIZE: 0.05, "phases.0.lor_size": 0.1})
+    ref.tie(SIZE, "phases.0.lor_size", scale=0.5)
+
+    def prepare(index, data, structure, instrument):
+        structure.phases[1].name = f"X{index}"
+        structure.phases.insert(0, _c())
+
+    for k, sizes in enumerate(_series_from(ref, prepare)):
+        assert sizes[f"X{k}"] == pytest.approx(0.5 * sizes["A"], rel=1e-12)
+
+
+def test_a_series_started_from_a_fit_refuses_where_its_tie_has_no_phase():
+    """C stood where the tied B was, and the tie went to it with no word."""
+    ref = _model("tie")
+    with pytest.raises(ValueError, match="after prepare: .*The tie phases.1.lor_size .*'B'"):
+        _series_from(ref, lambda index, data, structure, instrument: _replace(structure.phases))
+    with pytest.warns(UserWarning, match="were dropped: phases.1.lor_size"):
+        _series_from(ref, lambda index, data, structure, instrument: _remove(structure.phases))
+    _insert_in_front(ref.structure.phases)
+    with pytest.raises(ValueError, match="the phase list was changed in place since"):
+        rx.SequentialRefinement(ref)
+
+
+def test_a_floored_modulus_is_not_read_off_another_phase():
+    """``SeriesEntry.floored`` names a site by whose it is, and C's is not B's."""
+    from rietx.sequential import MOMENT_FLOOR_MU_B, _started_at_floor
+
+    path = "phases.1.atoms.O1.biso"        # any row will do
+    source = _model()
+    source.structure.phases[1].atoms[1].biso.value = MOMENT_FLOOR_MU_B
+    now = _model()
+    now.structure.phases[1] = _c()
+    now.structure.phases[1].atoms[1].biso.value = MOMENT_FLOOR_MU_B
+    models = (source.structure, INSTRUMENT)
+    assert _started_at_floor(now, models, [path]) == []
+    now.structure.phases[1].name = "B"
+    assert _started_at_floor(now, models, [path]) == [path]
+
+
 @pytest.mark.parametrize("mode", ["lebail", "pawley"])
 def test_a_series_hands_on_the_intensities_of_a_phase_prepare_adds(mode, monkeypatch):
     """C is in no declared structure, and each pattern has it by its name."""
@@ -550,6 +632,24 @@ def test_a_series_hands_on_the_intensities_of_a_phase_prepare_adds(mode, monkeyp
             stages=[rx.Stage("bg", ["instrument.background.*"], max_iter=2)]),
         prepare=lambda index, data, structure, instrument: structure.phases.insert(0, _c()))
     assert began == [set(), {"A", "C"}]
+
+
+@pytest.mark.parametrize("change, fixed", [(_replace, False), (_rename_and_insert_in_front, True)])
+def test_a_fixed_displacement_belongs_to_its_atom(change, fixed):
+    """B's O1 is fixed.  Given a tensor it stays so under B's new name, and C's O1 in its place is not."""
+    ref = _model()
+    ref.set_vary(["phases.1.atoms.O1.biso"], False)
+
+    def with_a_tensor(phases):
+        change(phases)
+        atom = next(p for p in phases if p.name == ("X" if fixed else "C")).atoms[1]
+        atom.biso.vary = False
+        atom.aniso = rx.AnisoU(**{u: rx.Parameter(value=0.01 if u[1] == u[2] else 0.0)
+                                    for u in ("u11", "u22", "u33", "u12", "u13", "u23")})
+
+    _edit(ref, with_a_tensor)
+    (tensor,) = [a.aniso for p in ref.structure.phases for a in p.atoms if a.aniso is not None]
+    assert tensor.u11.vary is (False if fixed else None)
 
 
 # -- a name another one took ---------------------------------------------------

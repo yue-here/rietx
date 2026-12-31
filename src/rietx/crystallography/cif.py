@@ -2116,6 +2116,34 @@ def _structure_block(doc, path: str, diagnostics: list[Diagnostic] | None):
         f"supported: write the structure to a file of its own.")
 
 
+#: The items a phase's name is read from, best first: the powder dictionary's
+#: name for the phase, then the core dictionary's names for the compound, each
+#: in its DDL1 and its DDLm spelling.
+_PHASE_NAME_TAGS = ("_pd_phase_name", "_pd_phase.name",
+                    "_chemical_name_mineral", "_chemical_name.mineral",
+                    "_chemical_name_common", "_chemical_name.common",
+                    "_chemical_name_systematic", "_chemical_name.systematic")
+
+
+def _phase_name(block) -> str:
+    """What the file calls its phase: the first of :data:`_PHASE_NAME_TAGS` it
+    fills, else its data block's name, else ``"phase_1"``.
+
+    One program writes the same block name into every file it saves: the two
+    CIFs of ``tests/data/seqrefine_cucr2o4`` are both ``data_2p10h``, and their
+    ``_pd_phase_name`` items say ``CuO`` and ``CuCr2O4`` (WP-2432).  An item
+    that is null, blank, or stated for several phases names nothing.
+    """
+    for tag in _PHASE_NAME_TAGS:
+        values = list(block.find_values(tag))
+        if len(values) != 1 or gemmi.cif.is_null(values[0]):
+            continue
+        name = " ".join(gemmi.cif.as_string(values[0]).split())
+        if name.strip("?.-"):
+            return name
+    return block.name.strip() or "phase_1"
+
+
 #: The core dictionary's item for an origin choice, in both spellings.  Its
 #: values are ``1``/``2`` (tetragonal or cubic) and ``1abc``, ``2cab``, ...
 #: (orthorhombic): the leading digit is the origin choice.
@@ -2538,6 +2566,10 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
                        nuclear_group: str = "auto",
                        diagnostics: list[Diagnostic] | None = None) -> Structure:
     """Read the structure block of a CIF into a single-phase :class:`Structure`.
+
+    ``phase_name`` names the phase.  Without it the phase takes the name the
+    file gives it: ``_pd_phase_name``, else ``_chemical_name_mineral``,
+    ``_common`` or ``_systematic``, else the data block's name.
 
     The block is the file's only one, or the one holding atom sites where
     every other block states nothing (no tags, or only ``_audit_`` ones), which
@@ -3094,7 +3126,7 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
             # its new label; ``where`` holds the sites that are still there
             from .twins import labels_renamed
             renamed = labels_renamed(
-                path, phase_name or (small.name.strip() or "phase_1"), renames, None)
+                path, phase_name or _phase_name(source), renames, None)
             diagnostics.append(renamed.model_copy(update={"where": [
                 f"{_atom_paths.base(0, atoms, index[new])}.label"
                 for _, _, new in renames if new in index]}))
@@ -3131,11 +3163,19 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
         collapsed_labels = set(collapsed)
         kept = [k for k, a in enumerate(atoms) if a.label in collapsed_labels]
         if kept:
+            # a stated zero is read as stated, so such a site is not at its U_eq
+            zeros = [atoms[k].label for k in kept if atoms[k].biso.value == 0.0]
+            message = (f"{path}: {_sites(len(kept), letter)} in the file and "
+                       f"{'was' if len(kept) == 1 else 'were'} read as U_eq; "
+                       f"pass aniso=True to keep {'it' if len(kept) == 1 else 'them'}.")
+            if zeros:
+                message = message.replace(
+                    "read as U_eq", "read as the isotropic value the file states")
+                message += (f" That value is 0 for {', '.join(zeros)}, so "
+                            f"{'its' if len(zeros) == 1 else 'their'} B was read as 0.")
             diagnostics.append(Diagnostic(
                 level="info", code="CIF_ANISO_COLLAPSED",
-                message=(f"{path}: {_sites(len(kept), letter)} in the file and "
-                         f"{'was' if len(kept) == 1 else 'were'} read as U_eq; "
-                         f"pass aniso=True to keep {'it' if len(kept) == 1 else 'them'}."),
+                message=message,
                 where=[f"{_atom_paths.base(0, atoms, k)}.biso" for k in kept]))
 
         _name_left_out(source, path, atoms, diagnostics)
@@ -3152,7 +3192,7 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
 
     phase = Phase(
         # gemmi names a bare `data_` block " ", which is no name
-        name=phase_name or (small.name.strip() or "phase_1"),
+        name=phase_name or _phase_name(source),
         space_group=sg.xhm(),
         symmetry_operations=listed,
         cell=Cell(

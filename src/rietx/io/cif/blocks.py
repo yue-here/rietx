@@ -284,6 +284,14 @@ def symmetry_items(phase) -> tuple[list[tuple[str, str]], list[str]]:
     return pairs, [text("_space_group_symop_operation_xyz", t) for t in triplets]
 
 
+def write_operations(block, triplets: list[str]) -> None:
+    """Set :func:`symmetry_items`' triplets on ``block``, numbered from 1 (ITC
+    Vol. G ch. 4.1, Hall et al. 2006)."""
+    loop = block.init_loop("_space_group_symop_", ["id", "operation_xyz"])
+    for i, triplet in enumerate(triplets, start=1):
+        loop.add_row([str(i), triplet])
+
+
 def _multiplicities(phase) -> list[int]:
     """Each site's multiplicity, |G|/|G_x| (:func:`~rietx.crystallography.symmetry.site_orbit`)."""
     import numpy as np
@@ -373,14 +381,12 @@ def _reduces(counts: dict[str, float], z: int = 1, tol: float = 0.02) -> bool:
                for n in counts.values())
 
 
-def site_rows(phase, *, adp: str, types: list[str] | None = None,
+def site_rows(phase, *, types: list[str] | None = None,
               undetermined: frozenset[str] = frozenset()
               ) -> tuple[list[str], list[list[str]], list[list[str]]]:
     """The ``_atom_site`` columns and rows, and the ``_atom_site_aniso`` rows.
 
-    ``adp`` is ``"U"`` (``_atom_site_U_iso_or_equiv``, the structure block) or
-    ``"B"`` (``_atom_site_B_iso_or_equiv``, the GSAS-II phase CIF, whose
-    import was measured on B).  An anisotropic site's isotropic column carries
+    An anisotropic site's isotropic column carries
     U_eq of its tensor (Fischer & Tillmanns 1988, *Acta Cryst.* **C44**, 775),
     so a reader ignoring the aniso loop still sees its magnitude.  The two
     disorder columns appear only when a site declares one.  ``undetermined``
@@ -391,22 +397,19 @@ def site_rows(phase, *, adp: str, types: list[str] | None = None,
 
     cell6 = phase.cell.lengths_angles()
     types = types if types is not None else [a.species for a in phase.atoms]
-    iso_tag = f"_atom_site_{adp}_iso_or_equiv"
+    iso_tag = "_atom_site_U_iso_or_equiv"
     disorder = [k for k in ("disorder_assembly", "disorder_group")
                 if any(getattr(a, k) is not None for a in phase.atoms)]
     columns = ["label", "type_symbol", "fract_x", "fract_y", "fract_z",
-               "occupancy", f"{adp}_iso_or_equiv", "adp_type", *disorder]
+               "occupancy", "U_iso_or_equiv", "adp_type", *disorder]
     rows = []
     for j, a in enumerate(phase.atoms):
         if a.aniso is not None:
-            u_eq = u_equivalent(a.aniso.values(), cell6)
-            iso = number(iso_tag, u_eq if adp == "U" else b_from_u(u_eq), where=a.label)
+            iso = number(iso_tag, u_equivalent(a.aniso.values(), cell6), where=a.label)
             kind = "Uani"
-        elif adp == "U":
+        else:
             su = None if a.biso.stderr is None else a.biso.stderr / (8.0 * math.pi ** 2)
             iso, kind = number(iso_tag, u_from_b(a.biso.value), su, where=a.label), "Uiso"
-        else:
-            iso, kind = _parameter(iso_tag, a.biso, a.label), "Biso"
         rows.append([
             text("_atom_site_label", a.label),
             text("_atom_site_type_symbol", types[j], where=a.label),
@@ -426,7 +429,7 @@ def site_rows(phase, *, adp: str, types: list[str] | None = None,
         _undetermined_su(columns, rows, {
             **{f"fract_{n}": [f"{site}.{n}" for site in sites] for n in "xyz"},
             "occupancy": [f"{site}.occ" for site in sites],
-            f"{adp}_iso_or_equiv": [
+            "U_iso_or_equiv": [
                 f"{site}.biso" if a.aniso is None else ""
                 for site, a in zip(sites, phase.atoms, strict=True)]}, undetermined)
     return columns, rows, aniso
@@ -529,7 +532,7 @@ def write_structure_block(block, phase, *, kind: str = "structure",
     types, notes = _types(phase)
     # the site values are refused before an orbit is asked of them: a NaN
     # coordinate is the number rule's to name, not the orbit's
-    columns, rows, aniso = site_rows(phase, adp="U", types=types,
+    columns, rows, aniso = site_rows(phase, types=types,
                                      undetermined=undetermined)
     u_columns = aniso_columns(phase, aniso, undetermined)
     symmetry, triplets = symmetry_items(phase)
@@ -614,9 +617,7 @@ def write_structure_block(block, phase, *, kind: str = "structure",
         loop.add_row(row)
     for tag, value in [*chemistry, *cell, *after_cell, *symmetry, *parent]:
         block.set_pair(tag, value)
-    ops = block.init_loop("_space_group_symop_", ["id", "operation_xyz"])
-    for idx, triplet in enumerate(triplets):
-        ops.add_row([str(idx + 1), triplet])
+    write_operations(block, triplets)
     if type_rows:
         tloop = block.init_loop("_atom_type_", [
             "symbol", "number_in_cell", *(["description"] if notes else []),
@@ -641,6 +642,10 @@ def write_structure_block(block, phase, *, kind: str = "structure",
 
 def structure_document(structure, *, created: str | None = None) -> gemmi.cif.Document:
     """One block per phase, each named uniquely (:func:`block_name`)."""
+    from ...crystallography.symmetry import refuse_modulation
+
+    for phase in structure.phases:
+        refuse_modulation(phase, "a CIF")
     doc = gemmi.cif.Document()
     taken: set[str] = set()
     for i, phase in enumerate(structure.phases):

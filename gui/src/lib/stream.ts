@@ -23,6 +23,9 @@ export interface EngineEvent {
   kind: string;
   t: number;
   data: Record<string, any>;
+  /** the run it is of, in a watching window, which hears of every run in its
+   *  folder and shows one (`watch.run.id`) */
+  run?: string;
 }
 
 /** How a fit ran, as the run frame and `GET /api/result` serve it (WP-2227). */

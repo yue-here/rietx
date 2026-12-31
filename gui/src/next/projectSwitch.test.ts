@@ -19,6 +19,11 @@ import Frame from "./Frame.svelte";
 let sendFrame: (frame: unknown) => void = () => {};
 /** What the stub server does as it answers an open. */
 let onOpen: () => void = () => {};
+/** what the first read and the open answer beside `A` and `B` */
+let firstHolds: Record<string, unknown> = {};
+let nextHolds: Record<string, unknown> = {};
+/** `GET /api/result`'s answer, or null for the 409 of a project with no fit. */
+let onResult: (() => unknown) | null = null;
 
 const A = { path: "/tmp/fap.rex", name: "fap", head: "n0001", n_nodes: 2, n_phases: 1,
             doc: { mode: "rietveld", ui: {}, plan: null, two_theta_limits: null,
@@ -49,25 +54,35 @@ function serve() {
     "/api/version": () => ({ package_version: "9.9.9" }),
     "/api/capabilities": () => ({}),
     "/api/help": () => ({ docs_url: "https://example.invalid/docs/" }),
-    "/api/project": () => A,
-    "/api/project/open": () => { onOpen(); return B; },
+    "/api/project": () => ({ ...A, ...firstHolds }),
+    "/api/project/open": () => { onOpen(); return { ...B, ...nextHolds }; },
     "/api/run/state": () => IDLE,
     "/api/recent": () => ({ recent: RECENT }),
     "/api/examples": () => ({ examples: [] }),
     "/api/events": () => ({ events: [], next: 0, oldest: 1, ...IDLE }),
   };
+  if (onResult) routes["/api/result"] = onResult;
   vi.stubGlobal("fetch", vi.fn(async (input: any, init: any = {}) => {
     const path = String(input).split("?")[0];
     calls.push({ method: init.method ?? "GET", path });
     const handler = routes[path] as (() => unknown) | undefined;
     const status = handler ? 200 : 409;
-    const body = handler ? handler()
+    const body = handler ? await handler()
       : { error: { code: "NO_RESULT", message: `nothing at ${path}` } };
     return { ok: status < 400, status, text: async () => JSON.stringify(body) } as any;
   }));
 }
 
 let app: ReturnType<typeof mount> | null = null;
+
+/** The status bar's run slot. */
+const slot = () => document.querySelector("footer.statusbar .run")!.textContent;
+/** Whether the page holds a fit: only then does the bar count its findings. */
+const hasFit = () => !!document.querySelector("footer.statusbar .findings");
+const said = () => document.querySelector("section.console")!.textContent;
+const fitAt = (rwp: number) => ({ result: {
+  statistics: { rwp, gof: 1.66 }, fitted: true, node_id: "n0001",
+  parameters: [], stages: [], diagnostics: [], unwritable: {} } });
 
 async function settle() {
   for (let i = 0; i < 24; i++) await tick();
@@ -85,13 +100,13 @@ const item = (name: string) =>
   [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
     .find((b) => b.textContent!.trim().startsWith(name));
 
-/** Open B from the File menu's Open recent, as a person does. */
-async function openB() {
+/** Open B, or the recent project `name` answered as B, from the File menu's Open recent, as a person does. */
+async function openB(name = "nac") {
   document.querySelector<HTMLButtonElement>("header .proj button")!.click();
   await settle();
   item("Open recent")!.click();
   await settle();
-  item("nac")!.click();
+  item(name)!.click();
   await settle();
 }
 
@@ -118,6 +133,9 @@ function reads(from = 0): Map<string, number> {
 beforeEach(() => {
   calls = [];
   onOpen = () => {};
+  firstHolds = {};
+  nextHolds = {};
+  onResult = null;
   serve();
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
 });
@@ -193,5 +211,131 @@ describe("another project opened in the same window (WP-2242)", () => {
     mark = calls.length;
     await openB();
     expect([...reads(mark)]).toEqual([...plain]);
+  });
+});
+
+describe("a project opens on its last fit (WP-2437)", () => {
+  /** An answer held until the test lets it go. */
+  function held() {
+    let go!: (value: unknown) => void;
+    const answer = new Promise((resolve) => { go = resolve; });
+    return { answer, go };
+  }
+
+  it("holds the last fit at boot and after an open, with no word in the status bar", async () => {
+    onResult = () => fitAt(0.0928);
+    serve();
+    app = mount(Frame, { target: document.body });
+    await settle();
+    byLabel("Show the console")!.click();
+    await settle();
+    expect(hasFit()).toBe(true);
+    expect(said()).toContain("Rwp 9.28 %");
+    onResult = () => fitAt(0.1234);
+    serve();
+    await openB();
+    expect(hasFit()).toBe(true);
+    expect(said()).toContain("Rwp 12.34 %");
+    expect(slot()).not.toContain("Recomputing");
+  });
+
+  it("opens on the data where the curve follows, and says so until it is there", async () => {
+    app = mount(Frame, { target: document.body });
+    await settle();
+    const slow = held();
+    onResult = () => slow.answer;
+    serve();
+    nextHolds = { drawing: true };
+    await openB();
+    expect(document.querySelector("header .proj")!.textContent).toContain("nac");
+    expect(hasFit()).toBe(false);
+    expect(slot()).toBe("Recomputing the curve");
+    slow.go(fitAt(0.1234));
+    const mark = calls.length;
+    await settle();
+    expect(hasFit()).toBe(true);
+    expect(reads(mark).get("/api/result/curves")).toBe(1);
+    // the esds came with the curve and the head did not move
+    expect(reads(mark).get("/api/params")).toBe(1);
+    expect(slot()).not.toContain("Recomputing");
+  });
+
+  it("drops a curve that lands after another project opened", async () => {
+    const slow = held();
+    onResult = () => slow.answer;
+    firstHolds = { drawing: true };
+    serve();
+    app = mount(Frame, { target: document.body });
+    await settle();
+    expect(slot()).toBe("Recomputing the curve");
+    onResult = null;
+    serve();
+    await openB();
+    expect(slot()).not.toContain("Recomputing");
+    slow.go(fitAt(0.1234));
+    await settle();
+    expect(hasFit()).toBe(false);
+  });
+});
+
+describe("the workflow a project opens in (WP-2433)", () => {
+  // the maintainer, 2026-12-29: "The save series should open on series."
+  const shown = () => document.querySelector("button.wf")!.textContent!.trim();
+  async function choose(name: string) {
+    document.querySelector<HTMLButtonElement>("button.wf")!.click();
+    await settle();
+    [...document.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')]
+      .find((b) => b.textContent!.trim() === name)!.click();
+    await settle();
+  }
+  async function start() {
+    app = mount(Frame, { target: document.body });
+    await settle();
+  }
+
+  it("opens a project holding a series on Series, and the next one without on Refinement", async () => {
+    firstHolds = { has_series: true };
+    await start();
+    expect(shown()).toBe("Series");
+    await openB();
+    expect(shown()).toBe("Refinement");
+  });
+
+  it("goes to Series from another workflow, and back with the next project", async () => {
+    nextHolds = { has_series: true };
+    await start();
+    expect(shown()).toBe("Refinement");
+    await choose("Peaks and indexing");
+    await openB();
+    expect(shown()).toBe("Series");
+    nextHolds = {};
+    await openB("fap");
+    expect(shown()).toBe("Peaks and indexing");
+  });
+
+  it("opens the next project holding a series on Patterns, whatever step was up", async () => {
+    firstHolds = nextHolds = { has_series: true };
+    await start();
+    const at = () => document.querySelector('nav.steps button.step[aria-current="step"]')!.textContent;
+    [...document.querySelectorAll<HTMLButtonElement>("nav.steps button.step")]
+      .find((b) => b.textContent!.includes("Results"))!.click();
+    await settle();
+    expect(at()).toContain("Results");
+    await openB();
+    expect(shown()).toBe("Series");
+    expect(at()).toContain("Patterns");
+    // and the workflow before the first of them still comes back
+    nextHolds = {};
+    await openB("fap");
+    expect(shown()).toBe("Refinement");
+  });
+
+  it("leaves a Series the person chose alone", async () => {
+    firstHolds = { has_series: true };
+    await start();
+    await choose("Refinement");
+    await choose("Series");
+    await openB();
+    expect(shown()).toBe("Series");
   });
 });

@@ -78,7 +78,11 @@ from .model.forward import (
     share_windows,
     window_loss,
 )
-from .model.microstructure import floored_paths, microstructure_table
+from .model.microstructure import (
+    floored_paths,
+    microstructure_table,
+    undetermined_paths,
+)
 from .model.origin import check_joint_origin_sharing, check_origin_ties
 from .model.restraints import summarise_restraints
 from .optimize.blocked import BlockJacobian
@@ -222,6 +226,7 @@ from .refine import (
     _refined_state,
     _refined_y,
     _refuse_flags,
+    _refuse_modulation_outside_pawley,
     _refuse_part_of_a_rotation,
     _refuse_unreadable_rows,
     _refuse_unstated_texture,
@@ -335,13 +340,16 @@ from .strategy.staged import (
     check_adp_positive_definite,
     check_biso_negative,
     check_hump_width,
+    check_march_flat,
     check_peak_width_positive,
     check_resolution_positive,
     check_resolution_supported,
     check_stephens_positive,
     check_texture_positive,
     current_preset,
+    name_floating_origins,
     outcome_discarded_directions,
+    pressed_blocks,
     pressed_tied_paths,
     quoted_correlation,
     refit_stage,
@@ -2053,6 +2061,37 @@ def _column_starts(mt, keep: list[int]) -> list[Structure]:
     return starts
 
 
+def _pattern_covariance(stderr, corr, discarded, cols):
+    """One pattern's part of the joint solve's ``(stderr_internal, correlation,
+    discarded_subspace)``: its columns ``cols`` (``MultiParameterTable.col_map``),
+    each part ``None`` where the solve has none.
+
+    A block of the joint covariance, so an esd read from it is marginal over
+    the other patterns' own columns, as every esd the joint result prints is.
+    """
+    return (None if stderr is None else stderr[cols],
+            None if corr is None else corr[np.ix_(cols, cols)],
+            None if discarded is None else discarded.take(cols))
+
+
+def _bare_angle_tests(view: RefinementResult, h: int) -> RefinementResult:
+    """``view`` with its last stage's moment-angle tests named as pattern ``h``
+    names its own rows.
+
+    The moment arm asks the covariance's result which angles left it
+    (:func:`~rietx.report.magnetic.stationary_angle_paths`), in bare paths, and
+    a view's stage records keep the joint spelling.
+    """
+    tests = view.stages[-1].moment_angle_tests if view.stages else None
+    prefix = f"pattern.{h}."
+    if not any(p.startswith(prefix) for t in tests or () for p in t.paths):
+        return view
+    last = view.stages[-1].model_copy(update={"moment_angle_tests": [
+        t.model_copy(update={"paths": [p.removeprefix(prefix) for p in t.paths]})
+        for t in tests]})
+    return view.model_copy(update={"stages": [*view.stages[:-1], last]})
+
+
 def _shift_from_answer(answer, turns: dict[str, float], path: str,
                        now: float, was: float) -> float:
     """How far a refit that started at the joint answer moved the shared ``path``.
@@ -3109,6 +3148,7 @@ class JointRefinement:
                 "fit does not honour yet. Fit each pattern with Refinement.fit.")
         for s, ins in zip(self.mtable.structures, self.mtable.instruments, strict=True):
             phase_modes(s, mode)          # a Pawley phase in a Le Bail fit raises
+            _refuse_modulation_outside_pawley(s, mode, "refine_joint")
             _refuse_without_atoms(s, mode, "refine_joint()", beside=False)
             _refuse_unstated_texture(s, ins, mode, "refine_joint()")
         data = list(data)
@@ -3231,7 +3271,7 @@ class JointRefinement:
                     + self._leave_one_out(data, limits, weights, stream, cancel,
                                           plan)})
             self._restart_from = self.result_
-            self._answer = self._freeze_answer()
+            self._answer = self._freeze_answer(outcome)
             if stream is not None:
                 stream.emit("fit_end", status=self.result_.status,
                             rwp=self.result_.statistics.rwp,
@@ -3426,6 +3466,13 @@ class JointRefinement:
         ``RefinementResult.identifiability.correlation`` (WP-1990).  The
         section has no exchangeability table, which the joint path does not run.
 
+        The magnetic section reads this pattern's own columns of the joint
+        covariance and of the directions it discarded (issue #2710), frozen
+        with the result.  So a moment sum the data determine keeps its esd, as
+        in a single fit, and the esd is on the scale of every parameter esd
+        the joint result prints.  A saved result holds no covariance, so a
+        report built from one has no such esd, joint or single.
+
         The report reads the result's curves and models, which come from a
         compile at the answer (:meth:`_final_compiles`, WP-1421), as a single
         fit's do.  Read off the last stage's own compile, a stage that
@@ -3445,16 +3492,26 @@ class JointRefinement:
             plan = resolve_plan(plan, self.result_.mode, _claimed_geometries(
                 [m.geometry_kind for m in self._models], self.mtable)[pattern])
         answer = self._answer[pattern]
+        view = self.result_.for_pattern(pattern)
+        table, theta, cols, solved = answer["covariance"]
+        # ``Refinement._answer_covariance``'s tuple, for this pattern's columns
+        kw.setdefault("covariance", (_bare_angle_tests(view, pattern), table, theta,
+                                     *_pattern_covariance(*solved, cols)))
         return build_report(
-            self.result_.for_pattern(pattern),
+            view,
             model=self._models[pattern], values=answer["values"],
             plan=plan, structure=answer["structure"],
             instrument=answer["instrument"], held=answer["held"],
             free_paths=answer["free_paths"],
             instrument_y_refined=answer["instrument_y_refined"], **kw)
 
-    def _freeze_answer(self) -> list[dict]:
+    def _freeze_answer(self, outcome) -> list[dict]:
         """What :meth:`report` reads, per pattern, beside the models.
+
+        ``outcome`` is the solve the result was built from.  Its covariance and
+        discarded directions are kept once, whole, and :meth:`report` cuts a
+        pattern's columns from them (issue #2710).  Each table is copied, since
+        a covariance is read through the rows it was solved on.
 
         Taken when the result is built, because the table is the working
         state and the result is not: a later fit that is cancelled puts the
@@ -3466,6 +3523,10 @@ class JointRefinement:
         # other hold does (``Refinement._record_free_paths``)
         held_all = ([*last.held, *(last.cell_reset or [])]
                     if last is not None else [])
+        solved = (outcome.stderr_internal, outcome.correlation,
+                  outcome.discarded_subspace)
+        thetas = self.mtable.split(outcome.theta)
+        solved_tables = copy.deepcopy(self.mtable.tables)
         out = []
         for h, (table, structure) in enumerate(
                 zip(self.mtable.tables, self.mtable.structures, strict=True)):
@@ -3478,6 +3539,8 @@ class JointRefinement:
             fitted_y = self._fitted_y[h]
             out.append({
                 "values": values,
+                "covariance": (solved_tables[h], thetas[h],
+                               np.array(self.mtable.col_map(h)), solved),
                 # ``Refinement._instrument_y_refined``, per pattern
                 "instrument_y_refined": (fitted_y is not None
                                          and values.get(INSTRUMENT_Y) == fitted_y),
@@ -3566,19 +3629,6 @@ class JointRefinement:
         # staged plan, cumulative like the single-pattern runner: start all
         # fixed, free each stage's globs across every pattern, recompile each
         # pattern (⇒ per-pattern frozen discreteness) and joint-solve.
-        # the shared structure's own findings, asked of it as declared — the
-        # single-pattern path asks them before any stage for that reason
-        # (DIAGNOSTIC_SCOPES: SPECIMEN) — and the plan's literal paths the
-        # model will not free, a plan read decided before any stage too (FIT)
-        opening_diags = (
-            self._drain_twin_findings()
-            + _symmetry_silence_diagnostics(self.mtable.structures[0], mode)
-            + _joint_fixed_literals(plan.stages, self.mtable)
-            + _joint_site_globs(plan.stages, self.mtable))
-        # the anti-bump phases as the run starts, which the stale-pair search
-        # at the answer reads against (the single runner's ``stale_since``)
-        stale_since = _anti_bump_start_phases(self.mtable.structures[0], mode)
-        self.mtable.set_vary(["*"], False)
         # each pattern's orbit split, decided once at the start of the
         # fit and handed to every compile below, the single runner's
         # rule (``Refinement._decide_orbit_split``, WP-2052)
@@ -3587,6 +3637,20 @@ class JointRefinement:
                 self.mtable.structures,
                 self._answer_splits or [{}] * len(self.mtable.structures),
                 strict=True)]
+        # the shared structure's own findings, asked of it as declared — the
+        # single-pattern path asks them before any stage for that reason
+        # (DIAGNOSTIC_SCOPES: SPECIMEN) — and the plan's literal paths the
+        # model will not free, a plan read decided before any stage too (FIT)
+        opening_diags = (
+            self._drain_twin_findings()
+            + _symmetry_silence_diagnostics(self.mtable.structures[0], mode,
+                                            orbit_splits[0])
+            + _joint_fixed_literals(plan.stages, self.mtable)
+            + _joint_site_globs(plan.stages, self.mtable))
+        # the anti-bump phases as the run starts, which the stale-pair search
+        # at the answer reads against (the single runner's ``stale_since``)
+        stale_since = _anti_bump_start_phases(self.mtable.structures[0], mode)
+        self.mtable.set_vary(["*"], False)
         stage_results: list[StageResult] = []
         # (stage name, each pattern's origin rows) per stage, for
         # ORIGIN_FIXED_ON_POLAR_AXIS (``_joint_origin_findings``)
@@ -4331,13 +4395,11 @@ class JointRefinement:
         sub = outcome.discarded_subspace
         for h_table, h_theta, cm in zip(mt.tables, thetas,
                                         map(mt.col_map, range(n))):
-            s_h = stderr[cm] if stderr is not None else None
-            corr_h = corr[np.ix_(cm, cm)] if corr is not None else None
+            s_h, corr_h, sub_h = _pattern_covariance(stderr, corr, sub, cm)
             per_stderr.append(s_h)
             per_corr.append(corr_h)
             per_esds.append(h_table.stderr_physical(
-                h_theta, s_h, corr_h,
-                discarded=None if sub is None else sub.take(cm))
+                h_theta, s_h, corr_h, discarded=sub_h)
                 if s_h is not None else {})
         # one bound test, three consumers: the rows' at_bound flag, the
         # BOUND_HIT/FLOOR_HIT diagnostics (WP-1076, WP-1929) and the
@@ -4349,7 +4411,7 @@ class JointRefinement:
             active=_exact_active_bounds(outcome), undetermined=undetermined)
         # a tied value the LM step held on its own limit, per pattern, a
         # shared entry once and bare (WP-1325, ``staged.tied_bound_findings``)
-        pressed = pressed_tied_paths(outcome.truncated_by)
+        pressed = pressed_tied_paths(pressed_blocks(outcome))
         if pressed and per_esds:
             seen_shared: set[str] = set()
             for h, table in enumerate(mt.tables):
@@ -4811,7 +4873,9 @@ class JointRefinement:
                 mt.structures[0], per_values[0],
                 wavelength=_main_line_wavelength(models[0], per_values[0]),
                 esds=esd_hist0,
-                floors=per_floors[0], tof=_is_tof(models[0])),
+                floors=per_floors[0], tof=_is_tof(models[0]),
+                undetermined=undetermined_paths(
+                    mt.tables[0], esd_hist0 if stderr is not None else None)),
             # each pattern's background screen, ``pattern.<h>.``-scoped, so
             # ``for_pattern`` hands a report its own (WP-1341); ``None``
             # where nothing was screened, the single fit's empty state
@@ -5198,7 +5262,7 @@ class JointRefinement:
         # pattern (WP-1325): one finding per path, a per-pattern one
         # named with its pattern (WP-2028)
         report.nonpositive_adps = _specimen_once(
-            mt, models, lambda t, _m: check_adp_positive_definite(t))
+            mt, models, check_adp_positive_definite)
         report.large_biso = _large_biso_once(mt, models)
         report.negative_biso = _specimen_once(mt, models, check_biso_negative)
         report.nonpositive_strain = _stephens_once(mt, models)
@@ -5212,11 +5276,16 @@ class JointRefinement:
             # data do not determine never crossing the threshold (WP-2050)
             report.high_correlations, report.flat_directions = (
                 _correlation_findings(resolved, free, correlation_guard))
+            report.flat_directions = name_floating_origins(
+                report.flat_directions, mt.tables, _unscoped)
+        report.flat_directions += _specimen_once(mt, models, check_march_flat)
         if outcome.jac is not None and len(free) > 1:
             try:
                 # the matrix the covariance cut (``check_guards``' rule)
-                report.discarded_directions = outcome_discarded_directions(
-                    outcome, free, report.flat_directions)
+                report.discarded_directions = name_floating_origins(
+                    outcome_discarded_directions(
+                        outcome, free, report.flat_directions),
+                    mt.tables, _unscoped)
             except np.linalg.LinAlgError:
                 if getattr(outcome, "covariance_error", None) is None:
                     raise

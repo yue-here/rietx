@@ -80,6 +80,28 @@ class DataRef(Base):
     equal with a different fingerprint means this package now parses the file
     differently, which is a thing to be told loudly rather than a corrupted
     project.
+
+    Attributes
+    ----------
+    filename
+        The name of the pattern file the project keeps a copy of.
+    sha256
+        A checksum of that file, which shows an edit to it.
+    fingerprint
+        A checksum of the numbers read from it. Where it changes and ``sha256`` does
+        not, rietx now reads the file differently.
+    reader
+        The name of the file format it was read as.
+    options
+        The options it was read with, such as the scan or the block, as text. Empty
+        where none were used.
+    n_points
+        How many points the pattern has.
+    two_theta_range
+        The first and last 2θ of the pattern, in degrees.
+    has_sigma
+        ``True`` where σ comes from the file, as a column or worked out from its
+        counting time. ``False`` where the fit estimates σ from the counts.
     """
 
     filename: str  # relative to the project directory
@@ -101,7 +123,37 @@ class DataRef(Base):
 
 
 class ProjectDoc(Base):
-    """The settings half of a project, stored as ``project.json`` (see the module docstring)."""
+    """The settings half of a project, stored as ``project.json`` (see the module docstring).
+
+    Attributes
+    ----------
+    format_version
+        The version of the ``project.json`` layout.
+    package_version
+        The rietx version that made the project. Empty where the file does not say.
+    created_utc, updated_utc
+        When the project was made and when its settings were last saved, in UTC.
+        Empty where the file does not say.
+    patterns
+        The pattern the project is fitted to. It is a list with one entry, and a
+        project with more does not open.
+    plan
+        The plan the project keeps. A fit runs it only where you name it, as in
+        ``project.fit(plan=project.doc.plan)``. ``None`` where it keeps none.
+    mode
+        The mode of the next fit: ``rietveld``, ``lebail`` or ``pawley``.
+    two_theta_limits
+        The 2θ range of the next fit, in degrees. ``None`` means the whole pattern.
+    excluded_regions
+        The 2θ ranges the next fit leaves out, in degrees. Empty means none.
+    indexing
+        The settings of the next indexing run.
+    history_file
+        The name of the project's history file. It holds the model and every step
+        taken.
+    ui
+        What the GUI remembers about its own layout. Nothing in it changes a fit.
+    """
 
     format_version: str = PROJECT_FORMAT_VERSION
     package_version: str = ""

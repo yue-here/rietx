@@ -9,7 +9,10 @@
  */
 
 import type { OnScreen, Seen } from "./next/agent";
+import { edits, editsProject, leavesProject } from "./next/edits";
 import { refused } from "./next/inuse";
+import type { ProjectListing } from "./next/projectbar";
+import type { RunListing } from "./next/runbar";
 import { heard, warned } from "./lib/py";
 
 /** This load of the page, so one tab closing does not withdraw what another
@@ -43,7 +46,38 @@ export class ApiError extends Error {
   }
 }
 
-async function call(method: string, path: string, body?: unknown, say = true): Promise<any> {
+/** What an open may ask for beside the project. */
+export interface OpenHow { copy?: boolean; take_over?: boolean; from_list?: boolean }
+
+/** A list the page asks for again and again, with the tag its last answer came
+ *  with: null where nothing in it has changed. */
+async function polled<T>(path: string, tag: string | null): Promise<{ tag: string | null; listing: T } | null> {
+  const response = await fetch(path, { headers: tag ? { "If-None-Match": tag } : {} });
+  if (response.status === 304) return null;
+  const payload = await response.json();
+  if (!response.ok) throw new ApiError(response.status, payload);
+  return { tag: response.headers?.get("ETag") ?? null, listing: payload };
+}
+
+async function projects(tag: string | null, files: readonly string[] = []): Promise<{ tag: string | null; listing: ProjectListing } | null> {
+  const query = files.length ? `?${new URLSearchParams(files.map((path) => ["files", path]))}` : "";
+  return polled(`/api/projects${query}`, tag);
+}
+
+/** One request. An edit is on the window's queue until its answer, so ⌘Z
+ *  waits for it (`next/edits.ts`). Leaving the project waits for the queue. */
+function call(method: string, path: string, body?: unknown, say = true): Promise<any> {
+  if (leavesProject(method, path) && !edits.idle) return leave(method, path, body, say);
+  const request = ask(method, path, body, say);
+  return editsProject(method, path, body) ? edits.sent(request) : request;
+}
+
+async function leave(method: string, path: string, body: unknown, say: boolean): Promise<any> {
+  while (!edits.idle) await edits.settled();
+  return ask(method, path, body, say);
+}
+
+async function ask(method: string, path: string, body: unknown, say: boolean): Promise<any> {
   const init: RequestInit = { method, headers: {} };
   if (body !== undefined) {
     (init.headers as Record<string, string>)["Content-Type"] = "application/json";
@@ -67,6 +101,9 @@ async function call(method: string, path: string, body?: unknown, say = true): P
   if (say) setTimeout(() => warned(payload).forEach((line) => heard.warning?.(line)));
   return payload;
 }
+
+/** What the last check of the text document warned. */
+let lastCheck: string[] = [];
 
 /**
  * The upload routes, which are the only ones whose body is not JSON.
@@ -159,6 +196,10 @@ export const api = {
    *  short symbol, the crystal system and any origin or axes choice. */
   spacegroups: () => call("GET", "/api/spacegroups"),
   recent: () => call("GET", "/api/recent"),
+  /** The project bar's list (WP-2438), or null where nothing has changed since
+   *  the answer `tag` came with. `files` names the listed projects whose files
+   *  come too. */
+  projects,
   /** Drop one entry from the recent list; the project itself is untouched. */
   removeRecent: (path: string) => call("POST", "/api/recent/remove", { path }),
   clearRecent: () => call("POST", "/api/recent/clear"),
@@ -214,8 +255,9 @@ export const api = {
 
   project: () => call("GET", "/api/project"),
   /** `how`: a working copy, or taking the project over from the window that
-   *  has it; without either a project in use is refused (WP-2397). */
-  openProject: (path: string, how: { copy?: boolean; take_over?: boolean } = {}) =>
+   *  has it; without either a project in use is refused (WP-2397). `from_list`
+   *  leaves the project bar on the folder it lists (WP-2438). */
+  openProject: (path: string, how: OpenHow = {}) =>
     call("POST", "/api/project/open", { path, ...how }),
   patchProject: (settings: Record<string, unknown>) => call("POST", "/api/project", settings),
   /** A flush a client may call and never must: every settings verb already
@@ -228,8 +270,9 @@ export const api = {
   renameProject: (name: string) => call("POST", "/api/project/rename", { name }),
   moveProject: (directory: string) => call("POST", "/api/project/move", { directory }),
   closeProject: () => call("POST", "/api/project/close"),
-  /** Show the project's folder in the platform's file manager (WP-2378). */
-  revealProject: () => call("POST", "/api/project/reveal"),
+  /** Show the project's folder in the platform's file manager (WP-2378), or
+   *  a project or a file the bar lists. */
+  revealProject: (path?: string) => call("POST", "/api/project/reveal", path === undefined ? undefined : { path }),
 
   params: () => call("GET", "/api/params"),
   /** Values, vary flags and (WP-2126) holds, limits and value restraints, in
@@ -340,22 +383,37 @@ export const api = {
    *  a client drops. */
   patchInstrument: (instrument: unknown, label?: string): Promise<InstrumentEdit> =>
     call("PATCH", "/api/instrument", { instrument, label }),
+  /** Add to the instrument or take off it what its ⋯ menu offers (WP-2378).
+   *  `two_theta` and `height` place a peak, and `index` names one to delete. */
+  instrumentFeature: (feature: string, on: boolean,
+                      ask: { two_theta?: number; height?: number; index?: number } = {}) =>
+    call("POST", "/api/instrument/feature", { feature, on, ...ask }),
   /** Opt one atom into anisotropic ADPs.  Its own verb because both directions
    *  are physics (the isotropic tensor is not Uiso·δ, and U_eq weights by the
    *  metric) and a client that computed either would get non-orthogonal cells
    *  wrong. */
   aniso: (path: string, on: boolean) =>
     call("POST", "/api/structure/aniso", { path, on }),
+  /** Switch one of a phase's corrections on or off (WP-2378). The server seeds
+   *  the block; `axis` is March-Dollase's h k l and `order` the harmonics'. */
+  feature: (phase: number, feature: string, on: boolean,
+            ask: { axis?: number[]; order?: number } = {}) =>
+    call("POST", "/api/structure/feature", { phase, feature, on, ...ask }),
   /** Fit one phase by Rietveld or by Pawley (WP-2393).  The answer names what
    *  came back with it: `restored_from` the step an Adopt's structure was taken
    *  from, `ticks` the refine ticks, `plan` the stored preset. */
   setMethod: (phase: number, method: "rietveld" | "pawley") =>
     call("POST", "/api/structure/method", { phase, method }),
   run: (body: Record<string, unknown> = { kind: "fit" }) => call("POST", "/api/run", body),
-  cancel: () => call("POST", "/api/cancel"),
+  /** `run` is the one the person was asked about, in a watching window. */
+  cancel: (run?: string) => call("POST", "/api/cancel", run ? { run } : undefined),
   runState: () => call("GET", "/api/run/state"),
   /** Show an older step in a watching window, or follow the newest with null. */
   watchShow: (nodeId: string | null) => call("POST", "/api/watch/show", { node_id: nodeId }),
+  /** Show one run of a watched folder, or follow the newest with null. */
+  watchRun: (run: string | null) => call("POST", "/api/watch/show", { run }),
+  /** A watched folder's runs, as `projects` gives projects. */
+  watchRuns: (tag: string | null) => polled<RunListing>("/api/watch/runs", tag),
   /** Start an editing window on a copy of the watched project. */
   /** The last curve of a run with no view of its own, as `curves` packs one. */
   watchCurve: () => arrays("/api/watch/curve"),
@@ -367,9 +425,13 @@ export const api = {
   curves: () => arrays("/api/result/curves"),
   /** The background curve, the observed pattern and the curve's esd at each
    *  fitted channel, packed as the curves are (WP-2129). Writes nothing. */
-  background: (hold: readonly string[] = []) => arrays(hold.length
+  background: (hold: readonly string[] = [], band = true) => {
     // WP-2218: paths held for this answer alone, a person's pending holds
-    ? `/api/background?hold=${encodeURIComponent(hold.join(","))}` : "/api/background"),
+    const query = hold.length ? [`hold=${encodeURIComponent(hold.join(","))}`] : [];
+    // the curve alone, before the compile its band needs (WP-2431)
+    if (!band) query.push("band=0");
+    return arrays(["/api/background", ...(query.length ? [query.join("&")] : [])].join("?"));
+  },
   /** The curves at values nobody has applied, writing nothing (WP-2125): the
    *  fitted channels, the model, its background, each phase, the three
    *  residuals and the ticks, with the Rwp there. */
@@ -437,12 +499,21 @@ export const api = {
     arrays(`/api/history/curves?node=${encodeURIComponent(nodeId)}`),
 
   textdoc: () => call("GET", "/api/textdoc"),
-  putTextdoc: (text: string, baseRevision?: string, validateOnly = false) =>
-    call("PUT", "/api/textdoc", {
+  putTextdoc: async (text: string, baseRevision?: string, validateOnly = false) => {
+    const answer = await call("PUT", "/api/textdoc", {
       text,
       base_revision: baseRevision,
       validate_only: validateOnly,
-    }),
+    }, !validateOnly);
+    // every pause in typing checks the text, so a check says only what the last did not
+    if (validateOnly) {
+      const lines = warned(answer);
+      const fresh = lines.filter((line) => !lastCheck.includes(line));
+      lastCheck = lines;
+      fresh.forEach((line) => heard.warning?.(line));
+    }
+    return answer;
+  },
 
   /** The stored peak list plus the decimated raw pattern — the one payload the
    *  plot can draw before any fit exists (WP-1027). */

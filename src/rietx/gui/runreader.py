@@ -29,13 +29,13 @@ class RunReader:
         #: those to read again: still going, or with no status written yet
         self._open: set[Path] = set()
 
-    def look(self) -> list[tuple[runs.Run, runs.Liveness]]:
-        """The runs begun since the last look, and those still going then.
+    @property
+    def met(self) -> frozenset[Path]:
+        """Every run directory met and still there."""
+        return frozenset(self._met)
 
-        Oldest first.  A run that has ended is answered once more, with the
-        state it ended in, and then no more.  A record is read only for these,
-        since an agent makes a directory for every fit.
-        """
+    def _there(self) -> dict[Path, Path]:
+        """Every directory that could be a run, with the folder it is in."""
         there: dict[Path, Path] = {}
         for folder in self._folders():
             try:
@@ -44,6 +44,29 @@ class RunReader:
                                   if e.is_dir(follow_symlinks=False)})
             except OSError:
                 continue
+        return there
+
+    def every(self, cache: dict) -> list[tuple[runs.Run, runs.Liveness]]:
+        """Every run there is, newest first, whether or not a look has met it.
+
+        ``cache`` is :func:`runs.read_run`'s, so a record is read again only once
+        it changed.  It is pruned here to the runs found.
+        """
+        found = [run for path, folder in self._there().items()
+                 if (run := runs.read_run(path, root=folder, cache=cache)) is not None]
+        for gone in cache.keys() - {run.path for run in found}:
+            del cache[gone]
+        found.sort(key=lambda run: (run.created, run.path.name), reverse=True)
+        return [(run, runs.liveness_of(run)) for run in found]
+
+    def look(self) -> list[tuple[runs.Run, runs.Liveness]]:
+        """The runs begun since the last look, and those still going then.
+
+        Oldest first.  A run that has ended is answered once more, with the
+        state it ended in, and then no more.  A record is read only for these,
+        since an agent makes a directory for every fit.
+        """
+        there = self._there()
         self._met &= there.keys()
         self._open &= there.keys()
         found = []

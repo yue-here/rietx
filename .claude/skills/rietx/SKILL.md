@@ -13,7 +13,7 @@ description: >-
 license: MIT
 compatibility: Requires the rietx Python package (pip install rietx) and Python 3.11+. Works offline — this file and its references ship in the wheel; the user manual it names is hosted at https://rietx.org.
 metadata:
-  version: "1.15.0.dev0"
+  version: "1.16.0.dev0"
   homepage: "https://rietx.org"
 ---
 
@@ -136,7 +136,7 @@ Judge in this order. Act on each warning `ref.summary(deliverable=…)` prints i
 |---|---|---|
 | Phase ID | every positive residual peak (rule 10); `report.lebail_gap.ratio`, Rietveld over Le Bail Rwp: ≫ 1: every line indexed, the intensity model misfits | no strong one left. Abstention on broad overlapped peaks blocks nothing |
 | QPA | `result.qpa.phases` (`weight_fraction`, `zmv`); `report.background` absorption first, a width per main phase (manual, `guides/qpa`), absorption geometry, impossible values | fractions stable under a change of background flexibility, `worst_absorption` under its threshold, no unresolved scale or ZMV code, no trace-phase `ref.profile_fraction` finding. The esd is precision, not accuracy ([judging](references/judging.md)) |
-| Microstructure | `result.microstructure`: size (Å), Δd/d, each esd, `size_agreement`; `BOUND_HIT` | size and strain were free together, their esds are small and the readings agree. Quote the size as an order of magnitude with its `scherrer_k`. Large esds ask for a wider 2θ range |
+| Microstructure | `result.microstructure`: size (Å), Δd/d, each esd; `BOUND_HIT` | size and strain were free together and their esds are small. Combine two size terms ([judging](references/judging.md)). Quote an order of magnitude with its `scherrer_k`. Large esds ask for a wider 2θ range |
 | Structure | all of §4, plus `report.texture`, `report.strain`, restraint tension, ADP positive-definiteness, `report.identifiability.exchanges` | the three stop conditions (§10), with each exchange swapped (rule 13) |
 | Cell | `report.identifiability.exchanges` with zero, displacement | exchanges settled (rule 13); an absolute only against a standard |
 | Calibration | instrument terms; the certified cell held | the cell never freed (`instrument_calibrate`, rule 5) |

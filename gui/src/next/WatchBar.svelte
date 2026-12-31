@@ -2,7 +2,8 @@
   /**
    * The top bar's part in a window that watches (WP-2391), where an editing
    * window has its workflow and File menus: the mode, the project's name, what
-   * is on screen, and the two things a person can do about it.
+   * is on screen, and the two things a person can do about it. A watched folder
+   * has runs where a project has steps, and nothing to open a copy of.
    *
    * Looking at an older step stops the view from following, and Back to live
    * follows again. VS Code's Live Share, Grafana's live tail and Figma's
@@ -36,6 +37,7 @@
   let opening = $state(false);
   let refusal = $state("");
   const fresh = $derived(watch.fresh);
+  const step = $derived(watch.folder ? "run" : "step");
 
   async function copy() {
     if (opening) return;
@@ -62,11 +64,11 @@
     {/each}
   </span>
 {/if}
-{#if !watch.waiting && !watch.folder}
-  <span class="what" role="status">{#if watch.following}Following the newest step{:else}Showing {shown}{fresh
-    ? `, ${fresh} new step${fresh === 1 ? "" : "s"}` : ""}{/if}</span>
+{#if !watch.waiting}
+  <span class="what" role="status">{#if watch.following}Following the newest {step}{:else}Showing {watch.folder ? "this run" : shown}{fresh
+    ? `, ${fresh} new ${step}${fresh === 1 ? "" : "s"}` : ""}{/if}</span>
   <button class="ghost live" class:gone={watch.following} disabled={watch.following}
-    onclick={() => void onlive()} title="Follow the run's newest step again">Back to live</button>
+    onclick={() => void onlive()} title={watch.folder ? "Follow the newest run again" : "Follow the run's newest step again"}>Back to live</button>
 {/if}
 <span class="gap"></span>
 {#if refusal}<span class="bad" role="status" title={refusal}>{refusal}</span>{/if}

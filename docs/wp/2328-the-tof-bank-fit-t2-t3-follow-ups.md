@@ -1,9 +1,9 @@
 # WP-2328 — the time-of-flight bank fit's T-2/T-3 follow-ups: the size unit, and what the reviews left
 
-Milestone: unscheduled · Status: 🔄 2026-12-25 — a starting model, its background and its fractions can be read on a bank with no fit, and the report's misfit regions hold a line's flanks (Mike's ruling); open: the hump's stored unit (Yue's), the GUI's Report tab on a bank, the `TOFSource` refusals, and what the reviews of #2237 and #2545 left
+Milestone: unscheduled · Status: 🔄 2026-12-30 — a starting model, its background and its fractions can be read on a bank with no fit, and the report's misfit regions hold a line's flanks (Mike's ruling); open: the hump's stored unit (Yue's), the GUI's Report tab on a bank, the `TOFSource` refusals, and what the review of #2545 left
 Track: The specimen is not an angle, and the neutron follow-through
 Depends on: — (#1548, merged 2026-12-01: the bank fit these come from)
-Priority: P2 2026-12-24 — was P3: two silent wrong numbers on a path few fits run, a curve beside an excluded region (#2594) and a TOPAS width law read as a constant (#2587)
+Priority: P2 2026-12-25 — a silent wrong number on a path few fits run: a curve beside an excluded region (#2594)
 
 ## Goal
 
@@ -80,6 +80,12 @@ pull `alpha1` down.
     printed value). In `_read_bank` the `names` map prefers the value over the equation. The issue's fix
     is to keep the equation wherever it reaches `D_spacing`. No real file seen has the pattern. The task
     below for PR #2237's review has the neighbouring case, `start_X = Xm;: 1000`, and one session does both.
+    *2026-12-30, issue triage, run at `4240f87aa2`:* this case is fixed on main by PR #2618. Both spellings now read
+    σ₁ 1.226 and σ₀ 0. One case is left, and it is silent. Two phases of a bank each declare a `local` of one name, one at 3d and
+    one at 6d, and both read the first phase's: σ₁ is 1.226, or 4.905 with the phases in the other order. A bank here has one
+    profile, so it cannot hold both. Mike's branch `fix/topas-tof-laws-on-main` (`604b474862`, no pull request yet)
+    refuses such a file by name ("per-phase profile"; run). The issue stays open for it. Time of flight is his, so no decision is needed here.
+    *2026-12-30:* that branch is now a pull request on 1.15.0. It closes #2587 when it lands (§ Handover log).
   - **#2583 and #2584** are the two halves of the task below for PR #2253's review. #2583 here: finding
     the line tops takes 2.36 s against 0.81 s for one evaluation (9194 lines, 1162 outside the data).
     #2584 here: `ref.report()` counts 25 unmatched peaks, and `summary(report=build_report(result))`
@@ -338,10 +344,10 @@ pull `alpha1` down.
       those outside the range included: 3.6 s for 9275 reflections, against 1.2 s for one
       evaluation of the pattern, on every `report()` (#2583). *(The other half, #2584, landed
       2026-12-24: a report built from the result alone lists its peaks. WP-2004's log.)*
-- [ ] What PR #2237's review left, both on the TOPAS reader and both silent. A `for xdds` loop
+- [x] What PR #2237's review left, both on the TOPAS reader and both silent. A `for xdds` loop
       hides the range of a dataset it cannot reach, so a law is not checked there. An end written
-      `start_X = Xm;: 1000` reads as no end, where TOPAS printed 1000. *Open with Mike:* what to
-      do with a law holding an `Exp` or `Ln` where the file's end cannot be evaluated.
+      `start_X = Xm;: 1000` reads as no end, where TOPAS printed 1000. A law holding an `Exp` or
+      `Ln` where the file's end cannot be evaluated is refused (ruled by Mike, 2026-12-23).
 - [x] The hkl-grid refusal on a bank (#2173, folded 2026-12-11). It was built
       twice (the entries of 2026-12-25 and 2026-12-24), and the first is kept:
       `symmetry._refuse_large_grid` holds the one message, and a bank is refused in its own
@@ -349,11 +355,12 @@ pull `alpha1` down.
       and names the narrower range that clears it. The two refusals in
       `crystallography/satellites.py` carry the same text. The limit stays at 3 × 10⁷, as
       settled at triage, and its audit row names the bank case.
-- [ ] What PR #2545's review left. The comment above `_COUNTS_CORE` (`io/formats/base.py`) calls
-      the divisor a scalar, which the PR's own measurement contradicts. The message says `W(T)`
-      and never says it is the channel width (the GSAS, NeXus and `.xy` readers share it).
-      `Total counts` is a count and nothing more, and is left open. *Open with Mike:*
-      `Counts per microAmp.hour` in a file whose NeXus `@distribution` is 0.
+- [x] The wording PR #2545's review left. The comment above `_COUNTS_CORE` (`io/formats/base.py`)
+      called the divisor a scalar, which the PR's own measurement contradicts. The message said
+      `W(T)` and never said it is the channel width (the GSAS, NeXus and `.xy` readers share it).
+- [ ] The rest of what PR #2545's review left. `Total counts` is a count and nothing more, and is
+      left open. *Open with Mike:* `Counts per microAmp.hour` in a file whose NeXus
+      `@distribution` is 0.
 
 ## Acceptance
 
@@ -373,6 +380,63 @@ unit, and each other task is ticked or declined with its reason.
   WP-2318 (absorption on a bank).
 
 ## Handover log
+
+- **2026-12-30** — A TOPAS time-of-flight file no longer loses part of a peak-shape equation in
+  silence in three more cases. (1) TOPAS computes a width, a rate, a fraction or a position for each
+  reflection, and the reader still took some of those equations as the one number TOPAS had
+  written after them. Those in `D_spacing` alone now read as the equation. Those in another name
+  of the reflections are refused, as is any such law in a macro's argument. (2) Two phases of a bank that give one `local` name
+  different laws are refused as `per-phase profile`. The first law was read for both. (3) Where the
+  file gives `start_X` or `finish_X` in a form the reader cannot settle, a law that holds an `Exp`,
+  `Ln`, `Abs` or the like of `D_spacing` is refused, and the message asks for the end as a number.
+  Closes #2587.
+  - *What was left.* PR #2618 read the case in the title of issue #2587 as its equation. Not reached
+    were the two phases, a name with no space before it (`3D_spacing`), a macro's argument, the names
+    `Xo`, `Th`, `H`, `K`, `L` and `M`, a name from `str_hkl_angle` or `spherical_harmonics_hkl`, the
+    macro `Multiplicities_Sum`, a macro that stands for `D_spacing`, and a name computed from a law
+    named by its own keyword (`pv_fwhm q = 3 D_spacing;`). A macro with arguments that holds such a
+    law is refused, whether a `prm` or the width itself calls it. The range refusal is the last task
+    PR #2237's review left.
+  - *Phases.* Each phase now reads its own `local`, and shares every `prm` and `existing_prm` of
+    the dataset. An edit of one dataset's `local` no longer reaches another dataset's.
+  - *Which names.* Technical Reference version 9, § 2.18: Table 2-3 lists the keywords that may
+    take H, K, L, M, Xo, Th and D_spacing (`pv_fwhm`, `pv_lor`, `pk_xo` and `exp_conv_const` among
+    them), and TOPAS refuses a parameter declared under a reserved name.
+  - *Ruled by Mike, 2026-12-23.* Refuse a law that can bend where the range does not read, and read
+    in the same change the two forms of an end that good files may carry: the value TOPAS writes
+    after an equation, and a range a `for xdds` loop states for the datasets it reaches. No
+    threshold is added. A value written inside a loop or a macro is not read, because it is one
+    number for several datasets. The range is read before any loop is expanded, so this holds for
+    every loop (found by Yue's review of PR #2744).
+  - *Measured.* On `main` at 1.15.0 (`fdb4a08421`) and here, over 4,969 different `.inp` and
+    `.out` files (665 time-of-flight banks), no value moves, no file or bank is newly refused, and
+    none states an end that does not read. Of 1200 random files whose laws are worked out
+    separately (1593 banks), `main` reads 127 wrong and gives one law to 19 pairs of phases that
+    differ. Here 4 are wrong, all as on `main`: the `existing_prm` in the next item. For the range
+    refusal, 400 random laws of rietx's own form with both ends unreadable: none refused. The same
+    with an `Exp` term planted at 0.05 Å: all 400 refused, where `main` reads them all in silence.
+  - *Left as it was.* An `extra_X_left` or `extra_X_right` that does not read counts as TOPAS's
+    0.5. A macro with arguments is not opened, even where it states the end as a plain number. A
+    dataset or phase whose own `local q = If(…);` does not evaluate still takes another's `q`, with
+    `TOPAS_VALUE_UNSETTLED`. A name a dataset states and its phase states again is read from the
+    dataset, with the same warning. A `prm` that a macro declares in one dataset is not known to
+    another, and an `existing_prm` in the later one does not reach the earlier. A `prm` law that
+    rests on a phase's `local` takes the value of a `local` of that name in the dataset that uses it.
+  - *Next:* the open boxes in § Tasks.
+
+- **2026-12-28** — A person whose flight-time file does not say what a channel holds is now told, in the message
+  itself, that the two readings differ by the channel width. It used to say `W(T)` and leave the reader to
+  guess. Nothing is read, fitted or refused differently. PR #2690, a ghostshift runner.
+  *Done.* "The channel width W(T)" in the messages of the GSAS, NeXus and `.xy` readers, and "the flight time T"
+  in the GSAS one. The help entry and two rows of the agent skill say it too. The comment above `_COUNTS_CORE`
+  no longer calls the divisor a scalar.
+  *Settled by Claude* under Rule 5, *Convention*: `schemas/pattern.py`'s refusal, which the reader meets next,
+  already says "the channel width W(T)". The `decision-check` agent picked the same, with the change already
+  in the tree, so its agreement is weak evidence. Saying that the slope is there only where the width grows
+  would be physics, so it is Mike's and was not done.
+  *Measured* (Windows x86-64, `[dev]`, Python 3.12): the nine files on readers, help, skill and docs gave 1152 passed, 1 skipped.
+  `python -m tests.reader_output` exits 0, since its fit is constant-wavelength.
+  *Next:* the open boxes in § Tasks. What is left of #2545's review waits on Mike.
 
 - **2026-12-26, second entry** — The refusal of a reflection list too large to hold now gives the start that
   would fit, or says that none does. Mike asked for it on #2173 (2026-12-26 22:57Z) with two conditions: the

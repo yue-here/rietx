@@ -428,6 +428,32 @@ def _stored_ion_silent() -> list:
     return _stored_bare_ion("Fe3+") + _stored_bare_ion("Fe0")
 
 
+def _stored_translation(op: int | None) -> list:
+    """The load of the same log, a bond with a translation written into every
+    record as 1.14.0 would have saved it, its operation left out or ``op``."""
+    import json
+
+    from rietx.history.tree import RefinementTree
+
+    fixture = pathlib.Path(__file__).parent / "data" / "stored_1_14_0_bare_ion" / "history.jsonl"
+    lines = []
+    for line in fixture.read_text(encoding="utf-8").replace(
+            '"ion":"Fe"', '"ion":"Fe3+"').splitlines():
+        record = json.loads(line)
+        if record["record"] == "node":
+            phase = record["node"]["state"]["structure"]["phases"][0]
+            phase["restraints"] = [{
+                "atom_i": phase["atoms"][0]["label"], "atom_j": phase["atoms"][-1]["label"],
+                "target": 2.0, "sigma": 0.02, "op_index": op, "translation": [1, 0, 0]}]
+        lines.append(json.dumps(record))
+    found: list = []
+    with tempfile.TemporaryDirectory() as tmp:
+        path = pathlib.Path(tmp) / "history.jsonl"
+        path.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+        RefinementTree.load(path, diagnostics=found)
+    return found
+
+
 def _shared_number(labels: tuple[str, ...]) -> list:
     """The load of a log whose step ``n0000`` stands on one line per label."""
     from rietx.history.tree import RefinementTree
@@ -1579,7 +1605,7 @@ def _fixed_body_silent() -> list:
         BondRestraint(atom_i="Li", atom_j="K0", target=3.0, sigma=0.1),
         BondRestraint(atom_i="K0", atom_j="T0", target=3.0, sigma=0.1),
         BondRestraint(atom_i="K0", atom_j="K1", target=8.0, sigma=0.1,
-                      op_index=0, translation=(1, 0, 0)))
+                      symmetry_j="1_655"))
 
 
 def _sigma_xye(sigma: list[float], **options) -> list:
@@ -2517,6 +2543,48 @@ def _point_above_fires() -> list:
 def _point_above_silent() -> list:
     """Held on the true background: every reading is noise."""
     return _held_points(1.0)
+
+
+# ------------------------------------------------------- the modulation schema
+
+def _modulation_codes(build) -> list:
+    """The codes a ``Phase.modulation`` refusal names: each is a ``ValueError``
+    whose message opens with its code (``schemas.modulation._refused``)."""
+    import re
+    from types import SimpleNamespace
+
+    try:
+        build()
+    except ValueError as exc:
+        return [SimpleNamespace(code=c)
+                for c in re.findall(r"\b(MODULATION_[A-Z0-9_]+):", str(exc))]
+    return []
+
+
+def _mvec():
+    from rietx.schemas.common import Parameter
+    from rietx.schemas.modulation import ModulationVector
+
+    return ModulationVector(line="(0,0,γ)", qz=Parameter(value=0.31, vary=True))
+
+
+def _mod(n=1):
+    from rietx.schemas.modulation import Modulation
+
+    return Modulation(vectors=[_mvec()] * n, satellite_orders=(1,))
+
+
+def _mod_phase(k=None):
+    import rietx as rx
+
+    P = rx.Parameter
+    return rx.Phase(
+        name="M", space_group="P m m m",
+        cell=rx.Cell(a=P(value=4.0), b=P(value=5.0), c=P(value=6.0), alpha=P(value=90.0),
+                     beta=P(value=90.0), gamma=P(value=90.0)),
+        atoms=[rx.Atom(label="Ti", species="Ti", x=P(value=0.0), y=P(value=0.0),
+                       z=P(value=0.0))],
+        propagation_vector=k, modulation=_mod())
 
 
 def _distortion_totals_at(*vectors) -> list:
@@ -3523,6 +3591,9 @@ SILENCE: dict[str, Pair] = {
         _jana_autkeys_fires, _jana_autkeys_silent, "tests/test_reader_mfile.py"),
     "HISTORY_MOMENT_ION_UNSTATED": Pair(
         _stored_ion_fires, _stored_ion_silent, "tests/test_stored_bare_ion.py"),
+    "HISTORY_RESTRAINT_IMAGE_UNSTATED": Pair(
+        lambda: _stored_translation(None), lambda: _stored_translation(0),
+        "tests/test_unique_labels.py"),
     "NEUTRON_STRONG_ABSORBER": Pair(
         functools.partial(_strong_absorber, "Gd"),
         functools.partial(_strong_absorber, "Yb"), "tests/test_neutron_cw.py"),
@@ -3587,6 +3658,12 @@ SILENCE: dict[str, Pair] = {
         _low_angle_fires, _low_angle_silent, "tests/test_low_angle_asymmetry.py"),
     "MAGNETIC_FORM_FACTOR_COMPUTED_TAIL": Pair(
         _ff_range_fires, _ff_range_silent, "tests/test_magnetic_form_factor_range.py"),
+    "MODULATION_MORE_THAN_ONE_VECTOR": Pair(
+        lambda: _modulation_codes(lambda: _mod(n=2)),
+        lambda: _modulation_codes(lambda: _mod(n=1)), "tests/test_modulation.py"),
+    "MODULATION_WITH_PROPAGATION_VECTOR": Pair(
+        lambda: _modulation_codes(lambda: _mod_phase(k=(0, 0, "1/2"))),
+        lambda: _modulation_codes(lambda: _mod_phase()), "tests/test_modulation.py"),
     "MOMENT_ANGLE_FLAT_ROTATION": Pair(
         _flat_rotation_fires, _flat_rotation_silent, "tests/test_magnetic.py"),
     "MOMENT_MINIMA_TIED": Pair(

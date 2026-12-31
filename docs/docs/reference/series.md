@@ -14,18 +14,17 @@ A joint fit is one refinement whose residual stacks several patterns, and the pa
 | Entry point | `SequentialRefinement`, `refine_sequential` | `JointRefinement`, `refine_joint` |
 | Modes | any | Rietveld or Pawley |
 
-The question that separates them is whether the specimen changed.
+The question is whether the specimen changed.
 Eight mixtures with different compositions are eight specimens, so their cells are eight measurements and a series is the right shape.
 One powder measured at two wavelengths is one specimen, so its cell is one number and a joint fit is the right shape.
 
 Fitting a(T) to a functional form of T across every pattern at once is parametric refinement {cite}`stinton2007`.
 It puts every pattern in one residual, so it is a joint fit ([Parametric refinement](parametric.md)).
-A chain cannot do it, and a line drawn through a sequential trajectory afterwards is a different measurement.
 [How to fit a temperature series](../guides/series.md) runs a series from start to finish.
 
 ## Entry points
 
-`SequentialRefinement` takes the starting models once and the patterns at `SequentialRefinement.fit`.
+`SequentialRefinement` takes the starting models once, or a finished fit's `Refinement` ([Constraints on every pattern](#constraints-on-every-pattern)), and the patterns at `SequentialRefinement.fit`.
 `refine_sequential` is the same run as one call.
 
 <!-- api-doc: no-exec — it refines the reader's own series of patterns -->
@@ -108,7 +107,7 @@ The temperature also appears in its `label`, since the scans of a reel are other
 | `x`, `x_label` | `None`, `"index"` | the series coordinate and its name; without `x` the pattern index is the axis, and with `x` but no `x_label` the name is `"x"` |
 | `labels` | each pattern's file name, else `p000`, `p001`, … | a name per pattern, used in messages, tables and history filenames |
 | `mode` | `"rietveld"` | as for a single fit: `"rietveld"`, `"lebail"` or `"pawley"` |
-| `plan` | `"mccusker_default"` | the plan run on the first pattern and on any pattern refitted from the starting models |
+| `plan` | `None` | the plan run on the first pattern and on any pattern refitted from the starting models |
 | `staged` | `None` | `None` walks the plan on the first pattern and collapses it into one stage for a warm-started one; `True` walks it on every pattern; `False` refines everything at once on every pattern |
 | `two_theta_limits`, `d_limits` | `None` | one fit range, in degrees 2θ or in Å, applied to every pattern |
 | `direction` | `"forward"` | `"forward"`, `"backward"` or `"both"` ([Forward and backward chains](#forward-and-backward-chains)) |
@@ -169,9 +168,14 @@ result = series.fit(patterns, plan="mccusker_default",
 
 ### Constraints on every pattern
 
-A tie, a named variable and a hold live on the `Refinement` and in no model.
-No `carry` glob reaches them, and `prepare` runs before that `Refinement` exists.
-`constrain` is where they go ([How to tie parameters together](../guides/tie.md), [How to keep a parameter fixed whatever the plan frees](../guides/hold.md)).
+A tie and a named variable live on a `Refinement` and in no model, so no `carry` glob reaches them.
+A series started from the `Refinement` that holds them declares them on every pattern: `rx.refine_sequential(patterns, ref)`.
+The series takes the fitted models with their settings, limits and restraints, and the ties and variables.
+It does not take the plan, mode, fit range, `backend`, `solver` or extracted intensities.
+Built from `ref.structure` and `ref.instrument` instead, it takes the models alone, and a tied parameter refines freely.
+A `Refinement` brings its instrument, so passing one beside it raises a `TypeError`.
+
+`constrain` declares them pattern by pattern, after those of the `Refinement` the series started from ([How to tie parameters together](../guides/tie.md)).
 
 <!-- api-doc: no-exec — it refines the reader's own series of patterns -->
 ```python
@@ -179,21 +183,17 @@ def constrain(index, ref):
     ref.add_variable("B_site", 0.5, min=0.0, max=5.0)
     ref.tie_equal(["phases.0.atoms.La.biso", "phases.0.atoms.B.biso"],
                   source="vars.B_site")
-    ref.hold("phases.0.cell.*")
 
 result = series.fit(patterns, plan="mccusker_default", constrain=constrain)
 ```
 
-Each pattern has its own parameter table, and `tie_equal` resolves its globs against the live one.
-Declared again on each pattern, the constraint means the same thing on all of them.
-So the function runs once per fit, and a pattern can be fitted several times: every attempt of the restart ladder calls it, and so does each cold refit `verify_steps` runs.
+The function runs once per fit: every attempt of the restart ladder calls it, and so does each cold refit `verify_steps` runs.
 A raise inside it ends the series, as a raise in `prepare` does.
 
 A held path drops out of that pattern's `SeriesEntry.parameters` and out of the trajectory, because a held value is your input and not a measurement.
 
 `vars.B_site` is an ordinary dot-path, so `carry` governs it like any other parameter, and the variable warm-starts from the last accepted pattern.
 `carry=["phases.*.cell.*", "vars.*"]` carries exactly what that glob says.
-Only the chain knows which pattern was accepted, so a quarantined pattern seeds no successor here either.
 
 A coordinate's degree of freedom tied to a variable is where the two carries meet.
 The carried coordinate already holds the variable's fitted displacement.
@@ -346,7 +346,7 @@ It rings a point refitted from the starting models, crosses a `SEQUENTIAL_UNRECO
 Every path reads the phase numbers of the structure you gave and names an atom by its label, so a trajectory follows one atom.
 [Example](../guides/series.md#say-which-patterns-a-phase-exists-in).
 A repeated phase name, or atom label within a phase, raises `ValueError`.
-So does replacing one that a restraint names.
+So does replacing one that a restraint names, or a tie of the `Refinement` the series started from.
 
 ### Paths to plot
 
@@ -476,7 +476,7 @@ result.plot("magnetic." + traj.atom, path="moment_vs_T.png")
 
 A modulus a pattern did not support is reseeded to its floor before it becomes the next pattern's start.
 The modulus stays free, because it is the one direction that is not flat, and a moment climbs back out through it on a cooling ramp.
-A modulus with no verdict is not reseeded, so the next pattern starts from the last value a fit judged.
+A modulus with no verdict or tied to a named variable starts the next pattern at the last value a fit judged.
 
 ```{warning}
 The reseed cannot protect the first pattern above the transition, which is warm-started from a supported neighbour.

@@ -7,7 +7,8 @@ not known yet, and `Series`, for many patterns refined one after another. Each
 replaces the model's tabs with its steps, in order, and offers its own graphs.
 The top bar, the bottom panel and the status bar stay as they are.
 
-Between them, it says [how a phase moves between Rietveld and
+Between them, it says [how to change the model](#changing-the-model) from the
+Parameters tab, and [how a phase moves between Rietveld and
 Pawley](#switching-a-phase-between-rietveld-and-pawley), which is where a cell
 adopted from indexing goes next.
 
@@ -132,6 +133,55 @@ fitted by Pawley. Every candidate can be adopted. Beside the button are the
 candidate's grade and caveats, which the adoption writes into the history node's label. `Apply` adopts it and
 returns to the Refinement workflow.
 
+## Changing the model
+
+A value goes through the parameter table: a lattice parameter, an occupancy, a
+Biso or a profile term. An atom's label and species are edited in its row as a
+number is, and wait for Apply. `Tab` moves from the label to the species. A
+label the phase already has, or a species with no form factor (no scattering
+length in a neutron project), is refused where you typed it. An atom added or
+removed, or the geometry, is offered on a menu.
+
+| Where | Item | Does |
+|---|---|---|
+| a phase band | the space group | a dialog that previews what the change would invalidate; a number, part of a symbol or a crystal system (`cubic`, `mono C`) narrows its list, and so do two filters, by crystal system and by centring |
+| | the method, `Rietveld` or `Pawley` | [Switching a phase](#switching-a-phase-between-rietveld-and-pawley) |
+| a phase band's `⋯` | `Rename…` | renames the phase |
+| | `Add atom…` | a label, a species and x, y, z |
+| | `Anisotropic strain`, `Preferred orientation`, `Extinction` | [Corrections a phase can carry](#corrections-a-phase-can-carry) |
+| | `Replace from CIF…` | replaces the whole structure, every phase, with a CIF's |
+| an atom row's `⋯`, shown while the row is hovered or selected, or its right-click menu, which a Mac also opens with Control held | `Anisotropic ADPs` | switches the atom between Biso and anisotropic displacement parameters. A displacement you fixed stays fixed in the new form. The displacement matrix opens under the atom. A free element shows its value, and an element the site ties names what it equals |
+| | `Delete` | deletes the atom; so does `Delete` on a selected row |
+| the displacement matrix's `⋯`, or its right-click menu | `Refine U₁₁` and the like | frees or fixes one element at a time |
+| the instrument band's `⋯` | `Source and geometry…` | the Instrument dialog |
+| the instrument band's `⋯` | `Surface roughness`, `Add a broad background peak…`, `Add an extra peak…` | [what an instrument can carry](#what-an-instrument-can-carry) |
+| a broad or extra peak's `⋯`, or a right-click on its row | `Delete` | takes that peak off |
+
+These items wait while edits are pending, since a model edit would leave them
+describing a table that no longer exists.
+
+Coordinates are typed as x, y and z, and the site answers. A site refines along
+the directions its symmetry allows, and a fully fixed special position gets no
+coordinate box at all. A position the site cannot reach is refused, naming the
+directions it does allow and the nearest position they reach. It is never
+snapped, because snapping would move the atom to a different site than the one
+you asked for.
+
+The space-group preview lists incompatible values with their nearest allowed
+ones, coordinates that would be dropped, and the consequences a table diff
+cannot see: a setting change, an orbit collision, or the cell's atom count
+doubling under a symbol with the same number of free parameters.
+
+The Instrument dialog has three rows, `Source`, `Geometry` and `Peak shape`, and
+`Load an instrument profile…` under them, which replaces the instrument at
+once. It takes a rietx `.json`, a GSAS `.prm` or a GSAS-II `.instprm`.
+Each field sits with what it describes. The axial
+apertures are drawn with the profile they shape. There is no Z; GSAS and
+FullProf spell the profile letters differently, so match the physics (size
+varies as 1/cos θ, strain as tan θ) and never the letter. The refinable profile
+values themselves (U, V, W, X, Y, the zero shift, the displacement) are rows of
+the instrument band.
+
 ## Switching a phase between Rietveld and Pawley
 
 In the Refinement window's Parameters tab, each phase's band names its method at
@@ -152,6 +202,63 @@ with Rietveld. A plan you edited stays as it is.
 `Rietveld` is greyed for a phase with a cell and no atoms when the history holds
 no structure to bring back. Add the atoms with `Replace from CIF…`. Both choices
 are greyed in a Le Bail project, whose mode is set in the [Text](gui-guide.md#text) tab.
+
+## Corrections a phase can carry
+
+A phase band's `⋯` in Parameters switches three corrections on and off. A tick
+marks what is on. Each click is one step in History, and `⌘Z` takes it back.
+The rows a correction adds arrive with no tick, so nothing refines until you tick
+them or a plan's stage frees them.
+
+| Item | Adds |
+|---|---|
+| `Anisotropic strain` | the Stephens coefficients the symmetry allows. They start from the phase's Lorentzian strain, or from 1000 ppm where it has none, and the Lorentzian strain is then locked |
+| `Preferred orientation` › `March–Dollase…` | the March-Dollase coefficient at 1, which is no texture. It asks for the axis, h k l, which its row then shows |
+| `Preferred orientation` › `Spherical harmonics…` | the texture coefficients of an even order, which it asks for |
+| `Extinction` | the primary extinction coefficient, at 0 |
+
+`Anisotropic strain` shows only the coefficients that refine. The ones the
+symmetry ties or fixes fold into one line, such as `S₂₀₂ = S₁₁₂ = S₀₂₂`. Press
+that line to see them.
+
+A phase holds one kind of preferred orientation, so choosing one replaces the
+other. Choose a ticked item again, or `None`, to take a correction off. Its
+values, limits and ticks go with it, and so do any tie or restraint on them.
+The Console names each tie and restraint it dropped.
+
+An item the phase cannot take is grey, and its tooltip says why. A phase
+fitted by Pawley or Le Bail takes its intensities from the pattern, so
+preferred orientation and extinction would change nothing there.
+
+The command palette (`⌘K`) finds each item by name. The filter box offers one
+when its text names it and matches no parameter: type `anisotropic`.
+
+## What an instrument can carry
+
+The instrument band's `⋯` in Parameters adds surface roughness and peaks that no
+phase explains. Each click is one step in History, and `⌘Z` takes it back. The
+rows arrive with no tick, so nothing refines until you tick them or a plan's
+stage frees them.
+
+| Item | Adds |
+|---|---|
+| `Surface roughness` › `Suortti` or `Pitschke` | the two numbers of that model of a rough flat specimen, which weakens the low-angle reflections. A tick marks the model that is on |
+| `Add a broad background peak…` | a broad Gaussian on top of the background, such as an amorphous hump. It asks for the 2θ and the height in counts, and starts 5° wide |
+| `Add an extra peak…` | one sharp peak from something that is not a phase, such as a sample holder. It asks for the 2θ, and starts 0.1° wide with no area |
+
+An instrument holds one roughness model, so choosing one replaces the other.
+Choose the ticked one again, or `None`, to take it off. The item is grey unless
+the data are X-ray and the geometry is Bragg-Brentano. It is grey too where every
+phase is fitted by Pawley or Le Bail, which take the intensities from the pattern.
+
+Each peak is a group of its own under the background, named by its 2θ. Its `⋯`,
+or a right-click on its name, deletes it. The other peaks keep their values,
+limits, ticks and ties. The Console names any tie or restraint that went with
+the one you deleted.
+
+An extra peak's 2θ may move anywhere in the pattern. Click its value to set
+closer limits, which keep it off a neighbouring reflection and make the fit
+faster.
 
 ## Series
 
@@ -180,9 +287,18 @@ beside files that do not, which fits the series under two weightings. A file
 whose reading needed a correction is named there too, and
 `How the files were read` holds what the reader said.
 
-`Walk` sets the axis's name and the `Order`: `First to last`, `Last to first`, or
-`Both, and compare`. `Refined in each pattern` lists the groups the plan refines;
-clear one to hold it on every pattern at the value the series starts from.
+`Walk` opens with what the series `Starts from`: the project's last fit, the
+current model where you changed it since, or the first fit once you have made
+one. The model's ties, user variables and fixed values come with it, and every
+pattern is fitted under them. `Walk` also sets the axis's name and the `Order`:
+`First to last`, `Last to first`, or `Both, and compare`.
+
+`Refined in each pattern` lists every group of values the run refines. Clear one
+to hold it on every pattern at the value the series starts from. A tied value
+shows what it follows, for example `= 0.1 × CuCr2O4 scale`. A group whose values
+are all tied has no tick box, because it moves with its source. A value you
+fixed is not refined, so it is not in the list.
+
 `More settings` sets what is carried from one pattern to the next, and quotes
 the fitted range and excluded regions, which are set in the Refinement
 workflow.
@@ -199,8 +315,8 @@ decide whether you need to keep paying for the second walk.
 
 `Fit the first pattern` refines the walk's first pattern alone, and the series
 starts from that result.
-The step names the model, the plan and the 2θ range, and after the fit its Rwp,
-GoF, iterations and warnings. It says when the fit no longer matches the first
+The step says what the fit starts from, and names the model, the plan and the 2θ
+range. After the fit it gives the Rwp, GoF, iterations and warnings. It says when the fit no longer matches the first
 pattern, the model or the settings. `Open in Refinement` opens the first pattern
 in the Refinement workflow, where it is the project's own pattern.
 
@@ -211,6 +327,11 @@ each fit as it lands, with a progress bar and the fit in flight. The table
 gives each pattern's Rwp, the second walk's Rwp, what it started from
 (`first fit`, `previous`, or `previous, whole plan`), and the largest gap
 between the walks in esd. `Stop` keeps the patterns already fitted.
+
+The table marks the pattern being fitted. The `Pattern` graph keeps the last
+finished fit, under that pattern's own name, until the next fit lands. A click
+on a row shows that pattern instead, and `Follow the run` goes back to the
+latest fit.
 
 A warm fit that diverged, raised or carries an error-level diagnostic is tried
 again a rung at a time, keeping the best attempt. `previous, whole plan` is the
@@ -240,8 +361,8 @@ the sample's history, which no pattern records. `Save table…` writes one row
 per pattern the run reached, a failed one included, with every value `Plot` lists, as File ›
 Export's series table does.
 
-A series is saved with its project as you edit it, and opening the project
-brings it back with its last run's answer. [Project and run
+A series is saved with its project as you edit it. Opening the project shows the
+Series workflow, with the patterns and the last run's answer. [Project and run
 directories](project.md) says what is kept.
 
 ### The series graphs

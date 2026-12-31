@@ -18,6 +18,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+import rietx as rx
 from rietx.model.forward import compile_model
 from rietx.model.profiles.caglioti import _MIN_GAMMA_G2, gaussian_fwhm
 from rietx.params.vector import ParameterTable
@@ -341,6 +342,60 @@ def test_a_negative_biso_is_reported_and_zero_is_not():
     diags = _guard_diagnostics(GuardReport(negative_biso=findings))
     assert [(d.code, d.level, d.where) for d in diags] == [
         ("BISO_NEGATIVE", "warning", [path])]
+
+
+@pytest.mark.parametrize("mode", ["rietveld", "lebail", "pawley"])
+def test_a_displacement_the_fit_never_read_is_not_reported(mode):
+    """A Le Bail or Pawley phase takes its intensities from the data, so the B
+    or U a CIF brought in enters no curve.  The three guards used to warn of it
+    all the same (COD 4001054's Pawley fit listed five B of its file)."""
+    P = rx.Parameter
+
+    def atom(label, species, at, **kw):
+        return rx.Atom(label=label, species=species, x=P(value=at),
+                       y=P(value=at), z=P(value=at), **kw)
+
+    u = rx.AnisoU(u11=P(value=-0.01), u22=P(value=-0.01), u33=P(value=-0.01),
+                  u12=P(value=0.0), u13=P(value=0.0), u23=P(value=0.0))
+    cubic = rx.Cell.cubic(5.6)
+    structure = rx.Structure(phases=[
+        rx.Phase(name="b", space_group="F m -3 m", cell=cubic,
+                 scale=P(value=1e-3),
+                 atoms=[atom("Na", "Na", 0.0, biso=P(value=-2.0)),
+                        atom("Cl", "Cl", 0.5, biso=P(value=60.0))]),
+        rx.Phase(name="u", space_group="P m -3 m", cell=rx.Cell.cubic(4.1),
+                 scale=P(value=1e-3), atoms=[atom("Cs", "Cs", 0.0, aniso=u)])])
+    grid = np.arange(20.0, 60.0, 0.05)
+    data = rx.PatternData(two_theta=grid.tolist(),
+                          intensity=(100.0 + grid).tolist())
+    result = rx.Refinement(structure, rx.Instrument.bragg_brentano(
+        radiation="CuKa1"), history=False).fit(
+            data, mode=mode, telemetry=False, plan=rx.RefinementPlan(
+                stages=[rx.Stage("bkg", ["instrument.background.c*"])]))
+    said = {d.code for d in result.diagnostics} & {
+        "BISO_NEGATIVE", "BISO_UNUSUALLY_LARGE", "ADP_NOT_POSITIVE_DEFINITE"}
+    assert len(said) == (3 if mode == "rietveld" else 0), said
+
+
+def test_a_phase_holding_extracted_intensities_reports_no_displacement():
+    """It compiles as a Rietveld phase whose |F|² is a held table (PONKCS), so
+    its atoms enter no curve either."""
+    instrument = rx.Instrument.bragg_brentano(radiation="CuKa1")
+    grid = np.arange(20.0, 80.0, 0.02)
+    y = np.asarray(rx.Refinement(make_lab6(), instrument,
+                                 history=False).predict(grid))
+    data = PatternData(two_theta=grid.tolist(),
+                       intensity=(2e4 * y / y.max() + 50.0).tolist())
+    fit = rx.Refinement(make_lab6(), instrument, history=False)
+    fit.fit(data, mode="pawley", telemetry=False, plan=rx.RefinementPlan(
+        stages=[rx.Stage("bkg", ["instrument.background.c*"])]))
+    phase = fit.extracted_phase(0)
+    assert phase.intensities == "extracted"
+    phase.atoms[0].biso = Parameter(value=-2.0)
+    held = rx.Refinement(rx.Structure(phases=[phase]), fit.instrument, history=False)
+    result = held.fit(data, telemetry=False, plan=rx.RefinementPlan(
+        stages=[rx.Stage("scale", ["phases.*.scale"])]))
+    assert "BISO_NEGATIVE" not in {d.code for d in result.diagnostics}
 
 
 # ----------------------------------------------------------------------

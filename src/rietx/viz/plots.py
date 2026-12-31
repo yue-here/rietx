@@ -1361,9 +1361,11 @@ def _starting_model(ref, data):
     ``compile_model``'s closing default."""
     from ..model.forward import WINDOW_AREA_TOL, compile_model
     from ..params.vector import ParameterTable
+    from ..schemas.structure import structure_as_it_ran
     from .snapshot import stage_ticks
     table = ParameterTable(ref.structure, ref.instrument)
-    compiled = compile_model(ref.structure, ref.instrument, data, mode="rietveld",
+    compiled = compile_model(structure_as_it_ran(ref.structure), ref.instrument, data,
+                             mode="rietveld",
                              moving_paths=set(table.moving_paths),
                              window_area_tol=WINDOW_AREA_TOL)
     values = table.decode(table.x0())
