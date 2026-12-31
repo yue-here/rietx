@@ -21,6 +21,36 @@ describe("the window's undo", () => {
     expect(u.redo(yes)).toEqual([{ owner: "plan" }]);
   });
 
+  it("keeps a view's change in the order made, and the edits to take forward (WP-2436)", () => {
+    const u = new WindowUndo();
+    u.observe("params", null, 0);
+    u.observe("params", { edits: { a: "1" } }, 10);
+    u.observe("params", { edits: { a: "1", b: "2" } }, 5000);
+    u.undo(yes);
+    // the edit just taken back still comes forward after a window is removed
+    u.aside("peaks.removed", { back: 1 }, { again: 1 });
+    expect(u.redo(yes)).toEqual([{ owner: "params", state: { edits: { a: "1", b: "2" } } }]);
+    // the later edit is taken back first, then the window
+    expect(u.undo(yes)![0].owner).toBe("params");
+    expect(u.undo(yes)).toEqual([{ owner: "peaks.removed", state: { back: 1 } }]);
+    expect(u.redo(yes)).toEqual([{ owner: "peaks.removed", state: { again: 1 } }]);
+    // a toast takes its own step back past a later edit, and off screen none is
+    u.edited("plan");
+    expect(u.canUndo((o) => o === "peaks.removed")).toBe(true);
+    expect(u.takeAside("peaks.removed")).toEqual({ owner: "peaks.removed", state: { back: 1 } });
+    expect(u.takeAside("peaks.removed")).toBeNull();
+    expect(u.undo((o) => o !== "peaks.removed")).toEqual([{ owner: "plan" }]);
+    // a move made in History drops the edits behind it, and no window's step
+    const v = new WindowUndo();
+    v.edited("plan");
+    v.aside("peaks.removed", { back: 1 }, { again: 1 });
+    v.moved("n1", "n2", true);
+    v.undo(yes);
+    v.forgetBehind();
+    expect(v.undo(yes)).toEqual([{ owner: "peaks.removed", state: { back: 1 } }]);
+    expect(v.undo(yes)).toBeNull();
+  });
+
   it("records no step for a state its own undo put back", () => {
     const u = new WindowUndo();
     u.observe("params", null, 0);

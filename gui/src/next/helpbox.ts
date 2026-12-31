@@ -87,9 +87,12 @@ export const GRAPH_HELP: Record<GraphTab, HelpBoxEntry> = {
   },
   peaks: {
     title: "Peaks",
-    lead: "Each window shows the strongest reflection in its part of the pattern.",
+    lead: "Each window shows one peak, numbered on the pattern above. Show chooses which ones open.",
     items: [
-      "‹ and › step to the next one.",
+      "Click a peak on the pattern to show and pin it. Drag a number to move its window.",
+      "Drag across the pattern to zoom in, or scroll over it. Double-click it to zoom out.",
+      "Red under the pattern marks where the fit is worst.",
+      "‹ and › step to the next peak no window shows. Type a 2θ to go straight to it.",
       "The scale stays at the last fit, so a preview that grows a peak runs off the top.",
     ],
     anchor: "the-peaks-graph",
