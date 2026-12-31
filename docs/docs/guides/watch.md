@@ -1,7 +1,7 @@
 (guide-watch)=
 # How to watch or stop a running fit
 
-Run `rietx watch` in the directory the fit was started from, and it lists every recorded run, plots the one you pick and gives a running fit a stop button.
+Run `rietx watch` in the directory the fit was started from, and it lists the recorded runs, plots the one you pick and gives a running fit a stop button.
 
 Every fit records itself without being asked, so this works for a fit started from a script, a notebook or an agent.
 To stop a fit from your own code instead, pass it a `CancelToken`.
