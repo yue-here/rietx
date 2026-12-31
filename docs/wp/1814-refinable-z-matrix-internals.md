@@ -192,7 +192,7 @@ a headless runner and brought up to that ruling.
 - M31 (`2ea9fcff7`, `204db687a`). `test_a_series_whose_dihedral_crosses_180_steps_by_the_short_arc`,
   a four-pattern warm series over 172°, 177°, −178°, −173°. Its arc spread is checked against
   the sum of the fit's own steps, not a pinned value: the pin (14.82° ± 0.05°) read 15.39° once
-  in a pearl fast-suite run, with every other assertion holding, and passed alone there and in
+  in a Linux fast-suite run, with every other assertion holding, and passed alone there and in
   a full rerun.
 
 *Settled by Claude*
@@ -226,7 +226,7 @@ a headless runner and brought up to that ruling.
   `test_audit_table.py`, `test_help.py`, `test_docs_consistency.py` and `test_skill.py`
   325 passed, 1 skipped. Ruff clean; `tests.audit_delta` two rows changed, none added;
   `tests.reader_output` unchanged; Vale 0 errors and no warning on a line this branch wrote.
-- Pearl (Linux x86-64, Python 3.12.14, `[dev,jax]`), `-n 8 --dist loadgroup`. Slow at
+- A Linux machine (x86-64, Python 3.12.14, `[dev,jax]`), `-n 8 --dist loadgroup`. Slow at
   `a2edab6e9`: 1006 passed, 20 skipped, 20 xfailed, 1 xpassed, 0 failed (junit 1047 tests).
   Fast at `204db687a`: 17975 passed, 343 skipped, 31 xfailed, 0 failed (junit 18349 tests);
   at `a2edab6e9` the same total with M31's pin the one failure.
