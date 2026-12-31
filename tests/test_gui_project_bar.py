@@ -12,6 +12,7 @@ import json
 import shutil
 import time
 from pathlib import Path
+from urllib.parse import urlencode
 
 import pytest
 
@@ -315,6 +316,52 @@ def test_a_row_counts_the_stages_of_the_run_in_it(window, folder):
         session._state = "idle"
     assert status == 200
     assert _row(answer, "scan_2")["run"] == {"what": "indexing", "index": 1, "of": 3}
+
+
+def test_a_projects_files_are_the_persons_own(window, folder, monkeypatch):
+    import rietx.gui.session as gui_session
+
+    session, client = window
+    work = folder / "work"
+    mine = work / "scan_1.rex"
+    pattern = json.loads((mine / "project.json").read_text(encoding="utf-8"))["patterns"][0]["filename"]
+    for name in ("exports/fit_10.csv", "exports/fit_9.csv", "exports/.fit.tmp",
+                 "exports/old/deep.csv", "series/data/T300.xye", "series/series.json",
+                 "live/run/events.jsonl", "peaks.json"):
+        (mine / name).parent.mkdir(parents=True, exist_ok=True)
+        (mine / name).write_text("x", encoding="utf-8")
+    client.post("/api/project/open", {"path": str(work / "scan_2.rex")})
+    assert _row(client.get("/api/projects")[1], "scan_1")["files"] is None
+
+    asked = "/api/projects?" + urlencode({"files": [str(mine), str(folder), "../.."]}, doseq=True)
+    answer = client.get(asked)[1]
+    assert [r["name"] for r in answer["projects"] if r["files"] is not None] == ["scan_1"]
+    files = _row(answer, "scan_1")["files"]
+    assert [(f["kind"], f["name"]) for f in files] == [
+        ("pattern", Path(pattern).name), ("export", "fit_9.csv"), ("export", "fit_10.csv"),
+        ("series", "T300.xye")]
+
+    # each can be shown, and stays so when another page asks for no files
+    ran: list = []
+    monkeypatch.setattr(gui_session.subprocess, "Popen", lambda cmd, **kw: ran.append(cmd))
+    client.get("/api/projects")
+    for f in files:
+        status, said = client.post("/api/project/reveal", {"path": f["path"]})
+        assert status == 200 and said["path"] == f["path"]
+    for bad in ("project.json", "history.jsonl", "exports/old/deep.csv", "exports"):
+        assert client.post("/api/project/reveal", {"path": str(mine / bad)})[0] == 400, bad
+    (mine / "exports" / "fit_9.csv").unlink()
+    assert client.post("/api/project/reveal", {"path": files[1]["path"]})[0] == 404
+    assert len(ran) == 4
+
+
+def test_a_pattern_named_outside_the_project_is_not_its_file(made, tmp_path):
+    shutil.copytree(made / "new.rex", tmp_path / "a.rex")
+    doc = json.loads((tmp_path / "a.rex" / "project.json").read_text(encoding="utf-8"))
+    (tmp_path / "secret.xye").write_text("x", encoding="utf-8")
+    doc["patterns"][0]["filename"] = "../secret.xye"
+    (tmp_path / "a.rex" / "project.json").write_text(json.dumps(doc), encoding="utf-8")
+    assert projectlist.files_in(tmp_path / "a.rex") == []
 
 
 def test_reveal_shows_a_listed_project_and_nothing_else(window, folder, monkeypatch):

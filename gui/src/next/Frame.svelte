@@ -47,7 +47,7 @@
            frameStacks } from "../lib/resize";
   import { holdsMod, keyText, modifier, tabKeyOf, tabKeyText, tip, withKey } from "../lib/keys";
   import { iconsWhereTheyFit, tabListKey, tabStop } from "../lib/tabstrip";
-  import { PROJECTS_POLL_MS, PROJECT_BAR_WIDTH, barDocks, type ProjectListing } from "./projectbar";
+  import { PROJECTS_POLL_MS, PROJECT_BAR_WIDTH, barDocks, filesAsked, type ProjectListing } from "./projectbar";
   import { DRAWING, runWords, toggleTitle } from "../lib/statusbar";
   import { TIP_DELAY_MS, TIP_WARM_MS } from "../lib/tooltip";
   import Icon from "./Icon.svelte";
@@ -1973,6 +1973,14 @@
   let barButton: HTMLButtonElement | undefined = $state();
   let listing = $state.raw<ProjectListing | null>(null);
   let listError = $state("");
+  /** the bar's rows that are unfolded, while this page lives */
+  let unfolded = $state.raw<ReadonlySet<string>>(new Set());
+  function fold(key: string, open: boolean) {
+    const next = new Set(unfolded);
+    if (open) next.add(key);
+    else next.delete(key);
+    unfolded = next;
+  }
   const barUp = $derived(!!project && !watching && (barOpen || barHover));
   /** kept open, where the pointer alone called up the other */
   const barKept = $derived(barUp && barOpen);
@@ -2035,7 +2043,7 @@
     do {
       listAsked = "once";
       try {
-        const answer = await api.projects(listTag);
+        const answer = await api.projects(listTag, filesAsked(unfolded));
         if (answer) {
           listTag = answer.tag;
           listing = answer.listing;
@@ -2052,7 +2060,7 @@
   // two seconds for what other programs do
   $effect(() => {
     if (!barUp) return;
-    void opens; void serverHead; void run?.state; void run?.run?.stage_index;
+    void opens; void serverHead; void run?.state; void run?.run?.stage_index; void unfolded;
     untrack(() => void loadProjects());
   });
   $effect(() => {
@@ -2788,6 +2796,7 @@
 <div class="body" style:--project-bar="{PROJECT_BAR_WIDTH}px">
 {#if barUp}
   <ProjectBar bind:this={bar} {listing} current={project?.path ?? null} docked={barDocked} {busy} failed={listError}
+    {unfolded} onfold={fold} onwork={openHistory}
     onopen={openListed} onnew={() => (newOpen = true)} onclose={closeBar} onsay={sayShared}
     onremove={async (path) => { await removeRecent(path); await loadProjects(); }}
     onenter={overBar} onleave={offBar} />

@@ -174,7 +174,7 @@ The tier of what this adds: display choices of the page. None acts on a fit or r
 Each part is a pull request of its own that leaves the window usable.
 
 - [x] **A.** The bar, its rows and states, opening a project, docked, floating and on hover
-- [ ] **B.** Under a project: the agent's copies kept across a switch, and Files
+- [x] **B.** Under a project: the agent's copies kept across a switch, and Files
 - [ ] **C.** In a `rietx gui --watch FOLDER` window the bar lists that folder's runs, and a pick shows
       one. A batch has no view today. The window stops following on a pick and offers Back to live
       (`gui/STYLE.md`). `show` picks a history step only, so picking a run is new server work
@@ -213,6 +213,76 @@ npm --prefix gui test && npm --prefix gui run check
 `docs/practice.md` § A list of projects beside the work.
 
 ## Handover log
+
+- **2026-12-31 (part B)** — part B is done, in PR [#2762](https://github.com/yue-here/rietx/pull/2762),
+  stacked on #2759. Part C is open.
+
+  A person can now look at another project while their agent works, and come back to find its running
+  fit, its rows and their notes where they were. Before this, one click in the bar made the window
+  forget the agent. Under each project the bar lists the copies the agent works in, with how far a fit
+  has got, and the project's own files. A click on a copy goes to the agent's work, and a click on a
+  file shows it in the file manager.
+
+  *What an agent was told after a switch* (the check § The seams asked for first). Every call but one was
+  refused with 409 `OTHER_PROJECT`, so nothing of it reached the other project. Its fit runs in its own
+  process and went on. Three things were wrong:
+
+  1. The refusal said "attach() again to see what it has". That gives the agent the other project,
+     and its next copy is of that one.
+  2. `propose` named no project. It was refused by comparing the two histories, and a copy the person
+     had saved of the first project shares its first steps. The offer landed there.
+  3. The window forgot the copies' folder, the notes and the rows, so a fit still running was shown
+     nowhere on return. A wait that ended because of the switch marked a note as read and gave it to nobody.
+
+  *Done.* The desk (`gui/agent.py:AgentDesk`) holds the copies, and `GuiSession._desks` keeps it for each
+  project left, matched on return by the history's header, so a project made anew in the same folder is
+  another one. `propose` names its project in the address, which an older window ignores. The refusal
+  now says that the copy is safe, that the fit goes on and that the person has to open the project
+  again. `GET /api/projects` gives each row its `copies`, and its `files` where `?files=` names the row.
+  `project_reveal` takes what those listings gave and nothing else. The page's tree is
+  `next/projectbar.ts:treeRows`.
+
+  *Roles.* Part A's `tree`, `group` and `treeitem` fit. The rows are drawn flat, so each now says its
+  `aria-level`, `aria-posinset` and `aria-setsize`. Right unfolds and then goes in. Left folds and then
+  goes out.
+
+  *Measured.* Windows 11, Ryzen 9 3900X, venv `[dev]` with playwright. 200 projects of 50 steps, one of
+  them with 20 copies and its files asked for, two runs: the first listing took 4.0 and 4.4 s, a poll with
+  nothing new 0.06 to 0.07 s, one after a project changed 0.08 s. The answer is 70 kB.
+
+  *Checks.* Same machine and venv. Browser suites on the built page 561 passed, 10 skipped. The other
+  GUI suites with docs, help, manual and portability 1288 passed, 1 skipped. vitest 1535 passed, and
+  svelte-check clean. The 18 tests that parts A and B add to the two server files take 11 s here. No fast or full
+  suite was run here: CI runs the first, and no measured number can move. Reader output is unchanged.
+  The slow suite's trigger does not apply, since only `src/rietx/gui` changed. The built page is not in the branch.
+
+  *Review.* `/code-review high --fix` found two faults, both fixed. A project renamed while open refused its
+  agent's proposals (`AgentDesk.was_at`). A switch in the middle of a stop or a proposal could reach the
+  other project's agent. The stop has a test, and the proposal half has none.
+
+  *Settled by Claude*, checked blind. The checker agreed on each:
+
+  | Call | Grounds | The alternative |
+  |---|---|---|
+  | A click on a copy opens its project with History up | the live curve, Stop and Accept are there. A copy is the agent's scratch, and a fit in it holds it | show its folder, as a file's row does; open the copy itself |
+  | Every copy that still exists is listed, oldest first | an answered copy is not a finished one, since an agent can propose from it again, and no row moves or goes | only those with a fit running |
+  | The desk is kept over File > Close too, with the mode back at Approval | Close says nothing is lost, and the agent's fit goes on | drop it at Close, as before |
+  | What is unfolded is kept while the page lives, and not in a setting | `gui/STYLE.md`: a disclosure keeps its state. A panel's fold is a view choice (WP-2123) | keep it with the person's settings |
+
+  Not checked blind: a copy's row gives `3/5` without the word, as § The design draws it. A file's row says
+  `pattern`, `export` or `series` at its right.
+
+  *Waits on the maintainer*, for the review page, beside part A's two:
+
+  1. While a project is folded, its row does not say that a fit runs in an agent's copy of it. The design
+     gives `fitting 2/6` to a fit on the project itself. The person sees the other only after unfolding.
+  2. A copy's title has room for about 14 letters in a 236 px bar. The tooltip gives the whole.
+
+  *Gotchas.* A copy made with `copy_project(into=...)` is outside the window's folder, so the bar does not
+  list it, and the window never drew its fits either. A project renamed on disk while another is open
+  loses its desk. Exports in a folder inside `exports/` are not listed.
+
+  *Next*: the review page with part A's and these questions, then part C.
 
 - **2026-12-31** — part A is done, in PR [#2759](https://github.com/yue-here/rietx/pull/2759). Parts B
   and C are open.

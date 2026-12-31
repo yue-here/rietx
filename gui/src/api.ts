@@ -48,8 +48,9 @@ export class ApiError extends Error {
 /** What an open may ask for beside the project. */
 export interface OpenHow { copy?: boolean; take_over?: boolean; from_list?: boolean }
 
-async function projects(tag: string | null): Promise<{ tag: string | null; listing: ProjectListing } | null> {
-  const response = await fetch("/api/projects", { headers: tag ? { "If-None-Match": tag } : {} });
+async function projects(tag: string | null, files: readonly string[] = []): Promise<{ tag: string | null; listing: ProjectListing } | null> {
+  const query = files.length ? `?${new URLSearchParams(files.map((path) => ["files", path]))}` : "";
+  const response = await fetch(`/api/projects${query}`, { headers: tag ? { "If-None-Match": tag } : {} });
   if (response.status === 304) return null;
   const payload = await response.json();
   if (!response.ok) throw new ApiError(response.status, payload);
@@ -189,7 +190,8 @@ export const api = {
   spacegroups: () => call("GET", "/api/spacegroups"),
   recent: () => call("GET", "/api/recent"),
   /** The project bar's list (WP-2438), or null where nothing has changed since
-   *  the answer `tag` came with. */
+   *  the answer `tag` came with. `files` names the listed projects whose files
+   *  come too. */
   projects,
   /** Drop one entry from the recent list; the project itself is untouched. */
   removeRecent: (path: string) => call("POST", "/api/recent/remove", { path }),
@@ -262,7 +264,7 @@ export const api = {
   moveProject: (directory: string) => call("POST", "/api/project/move", { directory }),
   closeProject: () => call("POST", "/api/project/close"),
   /** Show the project's folder in the platform's file manager (WP-2378), or
-   *  that of a project the bar lists. */
+   *  a project or a file the bar lists. */
   revealProject: (path?: string) => call("POST", "/api/project/reveal", path === undefined ? undefined : { path }),
 
   params: () => call("GET", "/api/params"),

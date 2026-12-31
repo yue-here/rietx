@@ -5,6 +5,10 @@ and wants to know which are fitted, how well, and which one a fit is running in.
 :class:`ProjectList` answers that for the ``.rex`` folders directly inside a
 folder.
 
+Under a project it lists the working copies an agent made of it through this
+window, and its files when they are asked for: the pattern, the exports and a
+saved series' patterns.  The package's own files are left out.
+
 It opens no project, takes no claim and writes nothing (WP-2397).  What it says
 of a fit comes from the project's own history log, read here as plain JSON:
 ``RefinementTree.load`` checks every number of every step, which this list does
@@ -18,14 +22,15 @@ from __future__ import annotations
 import json
 import math
 import re
-from collections.abc import Collection, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from .. import _writer, runs
 from .._about import PROJECT_SUFFIX
-from ..project import HISTORY_FILE, LIVE_DIR, PROJECT_JSON
+from ..project import EXPORTS_DIR, HISTORY_FILE, LIVE_DIR, PROJECT_JSON
+from . import series_store
 from .attached import PROPOSAL_ANSWER_NOTE, PROPOSED_NOTE
 from .runreader import RunReader
 
@@ -148,10 +153,15 @@ class ProjectList:
         self._runs = RunReader(lambda: self._folders)
 
     def read(self, folder: Path | None, recent: list[dict],
-             open_: Path | None) -> tuple[list[dict], list[dict]]:
+             open_: Path | None, *, copies: Mapping[Path, Path] | None = None,
+             title: Callable[[Path, Path, "runs.Run | None"], str | None] = lambda *_: None,
+             files: Collection[str] = ()) -> tuple[list[dict], list[dict]]:
         """The projects of ``folder``, and the recent ones from anywhere else.
 
         ``open_`` is the project on screen.  It is listed wherever it is.
+        ``copies`` gives a project's folder of agent's copies, ``title`` what
+        the agent calls the work in one, given the fit running there, and
+        ``files`` the paths of the projects whose files are wanted.
         """
         here = _projects_in(folder) if folder is not None else set()
         opened = {Path(row["path"]): row for row in recent}
@@ -161,14 +171,20 @@ class ProjectList:
         paths = inside | opened.keys()
         # a fit claims its project (WP-2397), so only a claimed one can be running,
         # and the records of every fit an unclaimed one ever had stay unread
-        self._folders = [path / LIVE_DIR for path in paths
+        made = {p: _copies_in(root) for p, root in (copies or {}).items() if p in paths}
+        read = paths | {copy for of in made.values() for copy in of}
+        self._folders = [path / LIVE_DIR for path in read
                          if _is_file(path / _writer.WRITER_FILE)]
         going = {run.path.parent.parent: run for run, says in self._runs.look()
                  if says.state == "running"}
-        self._facts = {p: kept for p, kept in self._facts.items() if p in paths}
+        self._facts = {p: kept for p, kept in self._facts.items() if p in read}
 
         def rows(which: set[Path]) -> list[dict]:
-            return [self._row(p, opened.get(p, {}), going.get(p), p == open_)
+            return [{**self._row(p, opened.get(p, {}), going.get(p), p == open_),
+                     "copies": [{**self._copy(c, going.get(c)),
+                                 "title": title(p, c, going.get(c))}
+                                for c in made.get(p, ())],
+                     "files": files_in(p) if str(p) in files else None}
                     for p in sorted(which, key=lambda p: (natural(p.stem), str(p)))]
         return rows(inside), rows(paths - inside)
 
@@ -188,6 +204,12 @@ class ProjectList:
             "phases": [list(p) for p in known.phases] or recent.get("phases", []),
             "opened_utc": recent.get("opened_utc"),
         }
+
+    def _copy(self, path: Path, run: "runs.Run | None") -> dict:
+        facts = self._read(path)
+        known = facts or LogFacts()
+        return {"path": str(path), "run": None if run is None else _progress(run.status),
+                "read": facts is not None, "rwp": known.rwp, "edited": known.edited}
 
     def _read(self, path: Path) -> LogFacts | None:
         log = path / HISTORY_FILE
@@ -218,6 +240,43 @@ def _projects_in(folder: Path) -> set[Path]:
                 and _is_file(p / PROJECT_JSON)}
     except OSError:     # gone, or not this user's to read
         return set()
+
+
+def _copies_in(root: Path) -> list[Path]:
+    """An agent's copies in the folder this window made for them, oldest first:
+    ``copy_project`` puts each in a folder of its own."""
+    try:
+        made = [(home.stat().st_mtime_ns, home.name, home) for home in root.iterdir()]
+    except OSError:     # cleared away, as a temporary folder can be
+        return []
+    found = []
+    for *_, home in sorted(made):
+        try:
+            found += [p for p in home.iterdir() if _is_file(p / PROJECT_JSON)]
+        except OSError:
+            continue
+    return found
+
+
+def files_in(project: Path) -> list[dict]:
+    """A person's own files in a project: its pattern, what it exported and the
+    patterns of its saved series, each group by name.  No folder is walked into."""
+    try:
+        doc = json.loads((project / PROJECT_JSON).read_text(encoding="utf-8"))
+        named = [project / str(ref["filename"]) for ref in doc["patterns"]]
+    except (OSError, ValueError, KeyError, TypeError):
+        named = []
+    # the name is out of a file a person can edit
+    found = [("pattern", p) for p in named
+             if p.resolve().is_relative_to(project.resolve()) and _is_file(p)]
+    for kind, folder in (("export", project / EXPORTS_DIR),
+                         ("series", series_store.series_dir(project) / series_store.DATA_DIR)):
+        try:
+            inside = [p for p in folder.iterdir() if not p.name.startswith(".") and _is_file(p)]
+        except OSError:
+            continue
+        found += [(kind, p) for p in sorted(inside, key=lambda p: natural(p.name))]
+    return [{"path": str(p), "name": p.name, "kind": kind} for kind, p in found]
 
 
 def _is_file(path: Path) -> bool:

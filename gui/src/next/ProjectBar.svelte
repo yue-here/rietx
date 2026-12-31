@@ -10,14 +10,16 @@
    * which (`next/projectbar.ts:barDocks`), since the frame has the button.
    *
    * The rows are in name order, so opening one moves none of them under the
-   * pointer. Its keys are WAI-ARIA's for a tree view. No row has an arrow yet:
-   * part B puts an agent's copies and the project's files under one.
+   * pointer. Its keys are WAI-ARIA's for a tree view. Under a project are the
+   * copies an agent works in and the project's files (`treeRows`), folded
+   * until its arrow is clicked. A file shows in the platform's file manager,
+   * and a copy shows its project with the agent's work in History.
    */
   import { tick } from "svelte";
 
   import { api } from "../api";
   import { BUSY, folderOf, projectStem, revealLabel } from "../lib/filemenu";
-  import { heldRow, rowState, rowTip, treeKey, type ProjectListing, type ProjectRow } from "./projectbar";
+  import { heldRow, rowTip, treeKey, treeRows, underTip, type ProjectListing, type ProjectRow, type TreeRow } from "./projectbar";
   import Browse from "../panels/Browse.svelte";
   import Menu, { type MenuAt, type MenuItem } from "./Menu.svelte";
 
@@ -27,7 +29,10 @@
     docked,
     busy = false,
     failed = "",
+    unfolded = new Set(),
+    onfold = () => {},
     onopen,
+    onwork = () => {},
     onnew,
     onremove,
     onclose,
@@ -44,8 +49,14 @@
     busy?: boolean;
     /** why the list could not be read */
     failed?: string;
+    /** the rows whose own rows show, by `TreeRow.key`. The frame keeps them,
+     *  since a bar the pointer called up is drawn anew each time */
+    unfolded?: ReadonlySet<string>;
+    onfold?: (key: string, open: boolean) => void;
     /** opens a project; the answer is the refusal's words, or "" */
     onopen: (path: string) => Promise<string>;
+    /** shows the agent's work on the open project */
+    onwork?: () => void;
     onnew: () => void;
     onremove: (path: string) => Promise<void>;
     /** put a floating bar away; `back` hands the focus to its button */
@@ -71,15 +82,15 @@
   const groups = $derived(listing ? [
     { label: listing.folder ? projectFolder(listing.folder) : "Projects", rows: listing.projects, first: true },
     { label: "Elsewhere", rows: listing.elsewhere, first: false },
-  ].filter((g) => g.rows.length) : []);
+  ].filter((g) => g.rows.length).map((g) => ({ ...g, rows: treeRows(g.rows, unfolded) })) : []);
   const rows = $derived(groups.flatMap((g) => g.rows));
   const outside = $derived(new Set(listing?.elsewhere.map((r) => r.path) ?? []));
 
   /** The one row Tab stops at: the last the keyboard was on, else the open
    *  project's. */
   let stop = $state<string | null>(null);
-  const tabbed = $derived(rows.some((r) => r.path === stop) ? stop
-    : rows.some((r) => r.path === current) ? current : rows[0]?.path ?? null);
+  const tabbed = $derived(rows.some((r) => r.key === stop) ? stop
+    : rows.some((r) => r.key === current) ? current : rows[0]?.key ?? null);
 
   function projectFolder(path: string): string {
     return path.slice(folderOf(path).length).replace(/^[\\/]/, "") || path;
@@ -101,12 +112,13 @@
   });
 
   /** A row picked while another project was still opening: it opens next, so
-   *  no click is lost. The newest pick is the one meant. */
-  let picked: ProjectRow | null = null;
+   *  no click is lost. The newest pick is the one meant. `work` is a pick of
+   *  an agent's copy under it. */
+  let picked: { row: ProjectRow; work: boolean } | null = null;
 
-  async function open(row: ProjectRow, event?: MouseEvent) {
+  async function open(row: ProjectRow, event?: MouseEvent, work = false) {
     refusal = "";
-    if (opening) return void (picked = row);
+    if (opening) return void (picked = { row, work });
     if (row.missing) return void showMenu(row, event?.currentTarget as HTMLElement);
     if (heldRow(row, busy, current)) return;
     if (row.path !== current) {
@@ -118,10 +130,39 @@
       }
       const then = picked;
       picked = null;
-      if (then && then.path !== row.path) return void open(then);
+      if (then && then.row.path !== row.path) return void open(then.row, undefined, then.work);
       if (refusal) return;
+      work ||= !!then?.work;
     }
+    if (work) onwork();
     if (!docked) onclose(!!el?.contains(document.activeElement));
+  }
+
+  /** A click on a row, or Enter on it. */
+  function pick(row: TreeRow, event: MouseEvent) {
+    if (row.kind === "project") void open(row.project, event);
+    else if (row.kind === "copy") void open(row.project, event, true);
+    else if (row.kind === "files") fold(row);
+    else void reveal(row.key);
+  }
+
+  function fold(row: TreeRow) {
+    onfold(row.key, !row.open);
+    // the keyboard goes on from the row, never from its arrow, whose keys are
+    // the window's, nor from a row that has just gone
+    stop = row.key;
+    rowOf(row.key)?.focus();
+  }
+  const rowOf = (key: string) => [...el?.querySelectorAll<HTMLElement>("[role=treeitem]") ?? []]
+    .find((item) => item.dataset.key === key);
+
+  async function reveal(path: string) {
+    refusal = "";
+    try {
+      onsay(`subprocess.Popen(${JSON.stringify((await api.revealProject(path)).command)})`);
+    } catch (error) {
+      refusal = (error as Error).message;
+    }
   }
 
   /** Locate…: open the project where it now is, then drop the stale row. */
@@ -165,28 +206,23 @@
     if (id === "open") void open(row);
     else if (id === "remove") await onremove(row.path);
     else if (id === "locate") browse = row.path;
-    else if (id === "reveal") {
-      try {
-        onsay(`subprocess.Popen(${JSON.stringify((await api.revealProject(row.path)).command)})`);
-      } catch (error) {
-        refusal = (error as Error).message;
-      }
-    }
+    else if (id === "reveal") await reveal(row.path);
   }
 
   function keydown(event: KeyboardEvent) {
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     const item = (event.target as HTMLElement).closest<HTMLElement>("[role=treeitem]");
     if (!item) return;
-    const at = rows.findIndex((r) => r.path === item.dataset.path);
-    const to = treeKey(event.key, at, rows.map((r) => r.name));
+    const at = rows.findIndex((r) => r.key === item.dataset.key);
+    const to = treeKey(event.key, at, rows);
     // a letter is the tree's here, never the window's shortcut of that letter,
     // whether or not a row begins with it: `r` refines and `x` fixes
     if (to !== null || /^\p{L}$/u.test(event.key)) event.stopPropagation();
     if (to === null) return;
     event.preventDefault();
-    stop = rows[to].path;
-    el?.querySelectorAll<HTMLElement>("[role=treeitem]")[to]?.focus();
+    if (typeof to !== "number") return fold(rows[at]);
+    stop = rows[to].key;
+    rowOf(rows[to].key)?.focus();
   }
 
   /** Esc puts a floating bar away, and only that: a menu or a dialog over it
@@ -223,22 +259,38 @@
           <!-- read once, as the group's name -->
           <!-- svelte-ignore a11y_hidden -->
           {#if !g.first}<h3 aria-hidden="true">{g.label}</h3>{/if}
-          {#each g.rows as row (row.path)}
-            {@const held = heldRow(row, busy, current)}
-            {@const isOpen = row.path === current}
-            <div class="item" class:current={isOpen} role="none"
-              oncontextmenu={(e) => { e.preventDefault(); showMenu(row, e.currentTarget.querySelector("button"), e); }}>
+          {#each g.rows as row (row.key)}
+            {@const project = row.project}
+            {@const top = row.kind === "project"}
+            {@const held = row.kind === "project" || row.kind === "copy" ? heldRow(project, busy, current) : ""}
+            {@const isOpen = top && project.path === current}
+            <div class="item" class:current={isOpen} role="none" style:--level={row.level}
+              oncontextmenu={(e) => { if (!top) return; e.preventDefault();
+                showMenu(project, e.currentTarget.querySelector("[role=treeitem]"), e); }}>
+              {#if top && row.open !== null}
+                <button class="pick twist" tabindex="-1" aria-label="What is under {row.name}"
+                  title={row.open ? `Fold ${row.name}` : `Show the agent's copies and the files of ${row.name}`}
+                  onclick={() => fold(row)}><span class="chev" class:down={row.open} aria-hidden="true">›</span></button>
+              {/if}
+              <!-- its level and place are said here, since the rows are drawn flat -->
               <button class="pick row" class:held role="treeitem" aria-selected={isOpen}
-                aria-disabled={held ? true : undefined} data-path={row.path}
-                tabindex={row.path === tabbed ? 0 : -1} title={rowTip(row, held)}
-                onfocus={() => (stop = row.path)} onclick={(e) => open(row, e)}>
-                <span class="name" class:gone={row.missing}>{row.name || projectStem(row.path)}</span>
-                <span class="state">{rowState(row)}</span>
+                aria-level={row.level} aria-posinset={row.at} aria-setsize={row.of} aria-expanded={row.open ?? undefined}
+                aria-disabled={held ? true : undefined} data-key={row.key}
+                tabindex={row.key === tabbed ? 0 : -1} title={top ? rowTip(project, held) : underTip(row, held, revealLabel(mac, windows))}
+                onfocus={() => (stop = row.key)} onclick={(e) => pick(row, e)}>
+                {#if row.kind === "files"}<span class="chev" class:down={row.open} aria-hidden="true">›</span>{/if}
+                <span class="name" class:gone={project.missing}>{row.name || projectStem(project.path)}</span>
+                <span class="state">{row.state}</span>
               </button>
-              <button class="ib more" tabindex="-1" aria-label="More for {row.name}" aria-haspopup="menu"
-                aria-expanded={menu?.row.path === row.path} title={`More for ${row.name}`}
-                onclick={(e) => (menu ? (menu = null) : showMenu(row, e.currentTarget))}>⋯</button>
+              {#if top}
+                <button class="ib more" tabindex="-1" aria-label="More for {row.name}" aria-haspopup="menu"
+                  aria-expanded={menu?.row.path === project.path} title={`More for ${row.name}`}
+                  onclick={(e) => (menu ? (menu = null) : showMenu(project, e.currentTarget))}>⋯</button>
+              {/if}
             </div>
+            {#if row.kind === "files" && row.open && project.files?.length === 0}
+              <p class="muted none">No files</p>
+            {/if}
           {/each}
         </div>
       {/each}
@@ -287,7 +339,7 @@
     align-items: center;
     gap: 8px;
     height: var(--tab-h);
-    padding: 0 6px 0 12px;
+    padding: 0 6px 0 24px;
   }
 
   h2 {
@@ -302,7 +354,7 @@
 
   h3 {
     margin: 0;
-    padding: 12px 12px 4px;
+    padding: 12px 12px 4px 24px;
     color: var(--muted);
   }
 
@@ -323,8 +375,45 @@
     gap: 8px;
     width: 100%;
     height: var(--row-h);
-    padding: 0 34px 0 12px;
+    padding: 0 34px 0 calc(8px + 16px * var(--level));
     white-space: nowrap;
+  }
+
+  /* the arrows hang in the gutter left of the names, which share one edge at
+     each level */
+  .twist {
+    position: absolute;
+    top: 0;
+    left: 3px;
+    z-index: 1;
+    width: 20px;
+    height: 100%;
+    cursor: pointer;
+  }
+
+  .chev {
+    display: block;
+    width: 12px;
+    color: var(--muted);
+    text-align: center;
+    transition: transform 0.1s;
+  }
+
+  .twist .chev {
+    margin: 0 auto;
+  }
+
+  .row > .chev {
+    flex: none;
+    margin: 0 -4px 0 -16px;
+  }
+
+  .chev.down {
+    transform: rotate(90deg);
+  }
+
+  .none {
+    padding: 4px 12px 4px 56px;
   }
 
   .current > .row {
