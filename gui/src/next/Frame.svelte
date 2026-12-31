@@ -1319,8 +1319,10 @@
 
   $effect(() => {
     applyDensity(density, document.documentElement);
-    // the window's floor follows the strip's, as `main.ts` first set it
-    document.getElementById("app")?.style.setProperty("--frame-min-width", `${graphsMin}px`);
+    // the window's floor, which `main.ts` set first. Below `frameThreshold()` the
+    // graph tabs are in the rail, so Reading's wider strip asks for no more
+    document.getElementById("app")?.style.setProperty("--frame-min-width",
+      `${Math.min(graphsMin, GRAPHS_MIN_BY_DENSITY.default)}px`);
   });
 
   async function chooseTheme(next: ThemeChoice) {

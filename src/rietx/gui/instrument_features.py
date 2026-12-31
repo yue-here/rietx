@@ -12,7 +12,6 @@ Nothing here knows HTTP or commits a step.  The session does both.
 from __future__ import annotations
 
 import math
-from collections.abc import Callable
 
 from pydantic import ValidationError
 
@@ -33,8 +32,6 @@ ROUGHNESS: dict[str, type] = {"suortti": RoughnessSuortti, "pitschke": Roughness
 #: The two components the menu adds, by their ``kind``, as a history step calls them.
 COMPONENTS: dict[str, str] = {"hump": "broad background peak", "peak": "extra peak"}
 
-_ROUGHNESS_PATH = "instrument.geometry.surface_roughness"
-_LIST_PATH = "instrument.extra_components"
 _NEEDS_PLATE = "Surface roughness needs X-ray data from a Bragg-Brentano instrument."
 _REFINED = ("Every phase is fitted by {way}, which takes each intensity from the pattern, "
             "so surface roughness would change nothing.")
@@ -106,40 +103,3 @@ def add_component(instrument: Instrument, kind: str, two_theta: float, *,
 def place(component) -> float:
     """Where a component sits, in °2θ."""
     return (component.position if component.kind == "hump" else component.center).value
-
-
-def is_roughness(path: str) -> bool:
-    """Whether ``path`` is one of a roughness model's parameters."""
-    return path.startswith(_ROUGHNESS_PATH + ".")
-
-
-def without_roughness(path: str) -> str | None:
-    """How a path reads once the roughness model is gone or replaced."""
-    return None if is_roughness(path) else path
-
-
-def _component(path: str) -> tuple[int, str] | None:
-    """The number and the field a component's path names."""
-    if not path.startswith(_LIST_PATH + "."):
-        return None
-    number, _, field = path[len(_LIST_PATH) + 1:].partition(".")
-    return (int(number), field) if number.isdigit() else None
-
-
-def is_component(index: int) -> Callable[[str], bool]:
-    """Whether a path is one of component ``index``'s."""
-    def named(path: str) -> bool:
-        at = _component(path)
-        return at is not None and at[0] == index
-    return named
-
-
-def without_component(index: int) -> Callable[[str], str | None]:
-    """How a path reads once component ``index`` is gone: ``None`` for its own,
-    and one place up for each after it."""
-    def renumber(path: str) -> str | None:
-        at = _component(path)
-        if at is None or at[0] < index:
-            return path
-        return None if at[0] == index else f"{_LIST_PATH}.{at[0] - 1}.{at[1]}"
-    return renumber

@@ -342,6 +342,7 @@ WALKED: dict[str, int] = {
     "io/projects/topas_tof.py": 2006,
     "gui/imports.py": 2006,
     "gui/symmetry.py": 2006,
+    "_symcode.py": 2002,
 }
 
 #: Every top-level entry of the package the walk leaves out, with the reason.
@@ -2890,19 +2891,30 @@ ROWS: tuple[Row, ...] = (
     Row("HISTORY_RESTRAINT_IMAGE_UNSTATED", "code", tier=1, ambiguity=3,
         response="warning",
         responds=("recheck the distances and angles of the named atoms before quoting them, since "
-                  "the saved fit restrained the nearest image; name the operation, or drop the "
-                  "translation, before a Rietveld fit or an edit, which refuse until then"),
+                  "the saved fit may have restrained another image; set the symmetry code of "
+                  "every restraint named, in one edit, before a call that uses them, which "
+                  "refuses until then"),
         scope=("all",),
-        evidence=("a statement about the file: fires once per restraint that the head or "
-                  "the last fit above it holds with a translation and no operation "
-                  "(schemas.structure.unread_translations), which no compile ever read; a new "
+        evidence=("a statement about the file: names each restraint that the head or "
+                  "the last fit above it holds with a stored image no single symmetry code states "
+                  "(rietx._symcode.fault): a number with two readings, a translation with no "
+                  "operation, or one too long for a code; a new "
                   "restraint refuses the input, and Yue's ruling of 2026-11-03, old files "
-                  "must always open, keeps the document readable. No image is picked. An earlier step "
+                  "must always open, keeps the document readable. For a number with two "
+                  "readings, both codes are kept and neither is picked. Two readings of a number on "
+                  "a special position are made with no note (stored_images.settle). The code "
+                  "the step before settled is carried where this step begins with that step's whole "
+                  "restraint list and the restraint has the length or angle it had there; a "
+                  "restraint typed again with all of that the same, or a plane, which has no "
+                  "length, reads as the old one. And an atom exactly on its position, which no "
+                  "earlier step had beside it or off it, is read in its own list. An earlier step "
                   "is silent, or the note would stand at every opening after the restraint was "
-                  "put right and the fit rerun. Dissenter: someone whose nearest image was the "
-                  "one meant, at the cost of one check. A code "
+                  "put right and the fit rerun. Dissenters: someone whose nearest image was the "
+                  "one meant, and someone who typed 0.3333 for 1/3 and never moved the atom, whose "
+                  "file reads as one a fit stopped beside the position, each at the cost of one "
+                  "check. A code "
                   "apart from HISTORY_ATOM_REFERENCES_KEPT, since that one's restraint never "
-                  "fitted and this one's did (generality.md, Attention is a cost, clause 2)")),
+                  "fitted and this one's may have (generality.md, Attention is a cost, clause 2)")),
     Row("HISTORY_CELL_TIE_CORRECTED", "code", tier=1, ambiguity=1,
         response="info",
         responds="nothing to do: every fit of the stored model built the entry this way",
@@ -5901,30 +5913,36 @@ ROWS: tuple[Row, ...] = (
                  "that leaves a choice open is surfaced; WP-1455)")),
     Row("TOPAS_VALUE_UNSETTLED", "code", tier=1, ambiguity=1, response="warning",
         evidence=('read the one site, topas.read_topas_inp, and the four causes it reports, '
-                  'each a sentence quoting the statement and the number used: an existing_prm '
-                  'it does not apply (_unapplied_edits, and one whose equation does not '
+                  'each a sentence naming the parameter or statement and what was read: an '
+                  'existing_prm it does not apply (_unapplied_edits, and one whose equation does not '
                   'evaluate), a parameter with several values (_declarations), a '
                   'weight_percent or an emission line (which no conversion builds from) or a '
                   'cell limit (a search window) that does not read, read as absent, and an '
                   'occupancy that may or may not be stated (_occupancy_stated: a name nothing '
                   'declares, or a parameter spelled like a keyword of the site), read as 1. The first '
                   'two are said only where a slot rests on one (_Symbols.said), the rest where '
-                  'they stand. Every other equation is '
-                  'evaluated and every other edit applied, checked against the reference\'s own '
-                  'worked examples (tests/test_projects_topas.py, the section on what a number '
+                  'they stand. Two things are not reported: an equation this reader cannot evaluate is '
+                  'read as the number TOPAS wrote after it, unless it is a law of the reflection '
+                  '(test_the_written_value_stands_where_the_equation_does_not_resolve), and an '
+                  'existing_prm in a later dataset does not reach the earlier one whose macro '
+                  'declares the prm. Every other equation is '
+                  'evaluated or its construct refused, and every other edit applied, checked '
+                  'against the reference\'s own worked examples (tests/test_projects_topas.py, the section on what a number '
                   'after `;:` means). In a slot the structure is built from, a stated value it cannot '
                   'read in any form is refused and never reported here (_refuse_unreadable)'),
         responds=("quote no cell, scale, occupancy, coordinate, Biso, weight percent or "
                   "wavelength the `where` paths name (a path ending in min or max names a limit that is missing, and its edge "
                   "stands), "
-                  "or a fit started from one, before the value is settled from a TOPAS run"),
+                  "or a fit started from one, nor a time-of-flight bank's calibration, width, rate or "
+                  "fraction resting on the parameter the message names, for which `where` is empty, "
+                  "before the value is settled from a TOPAS run"),
         grounds=('TOPAS Technical Reference version 9: an existing_prm is evaluated in file '
                  'order (2.11), a local belongs to its dataset or phase (2.7), a `: 0` is replaced '
                  "by the value at the next run (2.9). In each cause the value read may differ "
                  "from the one TOPAS uses, because this reader has no loop to run the edit in, "
                  "no evaluator for the equation, one table where TOPAS keeps a scope per "
-                 "phase, no body for the macro, no `;` to end the equation at, or two "
-                 "readings of one line. A line with two readings keeps the one that gives no "
+                 "phase (a time-of-flight bank's laws are read with one per phase), no body "
+                 "for the macro, no `;` to end the equation at, or two readings of one line. A line with two readings keeps the one that gives no "
                  "number a second use, and both are said, as Rule 1 has an open input.")),
     Row("VARIABLE_NOT_FREED", "code", tier=1, ambiguity=1,
         response="warning",
@@ -6417,7 +6435,14 @@ ROWS: tuple[Row, ...] = (
                   "converge on is repeated with its QR-iteration twin, the same decomposition by "
                   "another route (gesdd/gesvd, syevd/syev, gelsd/gelss; Anderson et al. 1999, "
                   "LAPACK Users' Guide; optimize.lapack); a converging call is numpy's own, bit "
-                  "for bit.  On CPD brucite under TRF, macOS Accelerate's gesdd failed 20 of 20 "
+                  "for bit.  A bounded solve of scipy.optimize.lsq_linear, which calls gelsd "
+                  "itself, is repeated whole by bounded-variable least squares (Stark & Parker "
+                  "1995, Comput. Stat. 10, 129) on gelss.  Against SciPy's own BVLS it lands on "
+                  "the same bounds with x equal to 1e-10, on random matrices up to the LM step's "
+                  "128 columns and condition 1e6 (tests/test_lapack_fallback.py).  The split-site "
+                  "test asks SciPy for TRF, and its repeat is BVLS too: the same convex minimum, "
+                  "delta chi2 equal to 1e-6.  "
+                  "On CPD brucite under TRF, macOS Accelerate's gesdd failed 20 of 20 "
                   "on a 7279 x 28 step matrix (condition 7.9e10) that OpenBLAS's gesdd "
                   "decomposed with singular values equal to gesvd's to the last bit; the fit "
                   "lands at Rwp 0.1787 (WP-2002, 2026-10-22).  Practice: TenPy's svd_robust, "
@@ -10209,27 +10234,39 @@ ROWS: tuple[Row, ...] = (
                   "read or refused.  One stated as an equation is judged on out to the "
                   "start_X and finish_X the file states (topas_tof._departs, #2237), by at "
                   "most this range's own width again (0.0078 to 256 A), and on this range "
-                  "alone on a side where the file states none the reader can read.  Below it "
+                  "alone on a side where the file states none.  Where it states one the "
+                  "reader cannot read, an equation that takes such a function of D_spacing "
+                  "as the next sentence names is refused, naming the end "
+                  "(topas_tof._unjudged): it can agree here to _EXACT and be any "
+                  "size further out.  Below it "
                   "a rate, a width or a Lorentzian fraction is judged only if it takes an "
                   "Exp, a Ln, a trigonometric function or the Abs of D_spacing or raises "
                   "something to it (topas_tof._judged_at): there 1/d^4 and the ratio of two "
                   "small widths magnify the fit's rounding past _EXACT, and some of rietx's "
-                  "own laws would be refused.  So a root's kink or a steep negative power below 0.25 A "
-                  "is read in silence.  Chosen on the "
+                  "own laws would be refused.  So a root's kink or a steep negative power below 0.25 A, "
+                  "or a kink or a steep positive power towards an end that does not read, or "
+                  "any departure past an extra_X_left or extra_X_right that does not read and "
+                  "counts as TOPAS's 0.5, is "
+                  "read in silence.  Chosen on the "
                   "archive the reader was built on.  Of the 695 banks in the 303 TOPAS "
                   "time-of-flight files held (2026-12-22; GEM, NOMAD, POWGEN and WISH among "
                   "them) 29 state an end outside it, to 32 A, 43 more state an end and no "
                   "calibration that reads, and one, a POWGEN calibration, states a law "
                   "of the bending kind in a keyword the reader reads, in a bank refused "
-                  "for other constructs"),
+                  "for other constructs.  None of the 695 states an end that does not "
+                  "read (2026-12-25), so that refusal meets no held file and rests on a planted "
+                  "term (tests/test_projects_topas_tof.py::"
+                  "test_a_law_that_can_bend_is_refused_where_an_end_does_not_read)"),
         grounds=("A domain bound of rietx's choosing: no physics fixes where a time-of-flight "
                  "reflection may fall.  Read-or-refuse on a law is an "
                  "action, and a refiner is named against the fixed range: one who judges over "
                  "the bank's own d range and nothing else, from the data file where the .inp "
                  "states none.  That refiner differs from rietx in "
-                 "two ways: on a side where the file states no end, or one the reader "
-                 "cannot read, and for a rate, width or fraction made of powers and "
-                 "roots below 0.25 A, a law that departs from rietx's only out there is "
+                 "three ways: an equation of the bending kind is refused here where a stated "
+                 "end does not read, however it behaves there, and read there where it is "
+                 "exact; on a side where the file states no end, and for a law made of "
+                 "powers and roots towards an end that does not read or (a rate, width or "
+                 "fraction) below 0.25 A, one that departs from rietx's only out there is "
                  "read here in silence and judged there; and one "
                  "exact on the bank's range but not on 0.25 to 8 A is refused here and read "
                  "there.  No held bank that reads has such a law. "
@@ -10238,7 +10275,9 @@ ROWS: tuple[Row, ...] = (
                  "approval is the maintainer's (Mike, #1636, 2026-12-17), the judge's check "
                  "its evidence. "
                  "Ruled by Mike on PR #2335; judging on out to the file's own range, and "
-                 "refusing there, ruled by Mike on 2026-12-22 (PR #2237)."),
+                 "refusing there, ruled by Mike on 2026-12-22 (PR #2237); refusing where a "
+                 "stated end does not read, ruled by Mike on 2026-12-23 (WP-2328, "
+                 "handover log)."),
         approved="2026-12-22"),
     Row("rietx.io.projects.topas_tof._EXACT", "constant", tier=1, value=1e-09,
         evidence=("numerical floor: the relative residual under which a file's law counts as "
@@ -11131,8 +11170,9 @@ ROWS: tuple[Row, ...] = (
                   "CIFs of tests/data, where no phase asks for over 462 angles or 6 453 chains. "
                   "SHELXL's CONN keeps the nearest 12 by default, and CrysFML sizes its lists "
                   "from the search radius and stops where one overflows (WP-2428)")),
-    Row("rietx.model.geometry.SYMMETRY_CODE_MAX_SHIFT", "constant", tier=1, value=4,
-        evidence="format: CIF symmetry code digit = shift + 5, so -4..+4 (docstring)"),
+    Row("rietx._symcode.SYMMETRY_CODE_MAX_SHIFT", "constant", tier=1, value=4,
+        evidence="format: CIF symmetry code digit = shift + 5, so -4..+4 (docstring); past it "
+                 "a restraint's builder raises, and a stored restraint is named"),
     Row("rietx.model.geometry.VARIANCE_CANCELLATION_FLOOR", "constant", tier=1, value=1e-12,
         evidence=("numerical floor: about 4.5e3 x fp64 eps, five orders below the smallest powder "
                   "esd (docstring); stops 90.00000000000(43)")),
@@ -17591,8 +17631,9 @@ ROWS: tuple[Row, ...] = (
                   "placeholder; picks none")),
     Row("HISTORY_RESTRAINT_IMAGE_UNSTATED.suggestion", "suggestion", tier=1, ambiguity=1,
         value=1,
-        evidence=("arithmetic: names what the dropped translation may have moved, and the two "
-                  "edits that state an image; picks neither")),
+        evidence=("arithmetic: names what the wrong image may have moved, the one edit that "
+                  "states every image, and for a two-atom restraint the geometry() call that "
+                  "measures each code its number could mean; picks none")),
     Row("HISTORY_CLASHING_STEP_SKIPPED.suggestion", "suggestion", tier=1, ambiguity=1,
         value=1,
         evidence=("arithmetic: names the kept lines, and a copy of the file without them "
@@ -18363,7 +18404,8 @@ ROWS: tuple[Row, ...] = (
     Row("TOPAS_VALUE_UNSETTLED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=('names two ways to settle it: a TOPAS run, which writes the value after '
                   'each equation the message quotes, and the value as a number in place of '
-                  'its equation, name or macro, with what that costs (the tie). For an '
+                  'its equation, name or macro, with what that costs (the tie). For a law of '
+                  'D_spacing, which no number stands for, a name of its own. For an '
                   'occupancy that may or may not be stated, the line to type for each reading; '
                   'ranks nothing and proposes no value')),
     Row("VARIABLE_NOT_FREED.suggestion", "suggestion", tier=1, ambiguity=3, value=2,

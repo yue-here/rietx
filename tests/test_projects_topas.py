@@ -3763,12 +3763,14 @@ def test_a_cell_edge_resolved_through_a_parameter_inherits_its_refine_flag(
         assert phase.vary.get("a") is expected, head
 
 
-def test_two_edges_naming_one_parameter_report_the_dropped_coupling(tmp_path):
+@pytest.mark.parametrize("edge", ["edge", "1 edge", "1edge"])
+def test_two_edges_naming_one_parameter_report_the_dropped_coupling(tmp_path, edge):
     """The format's *other* coupled-edge idiom. `Get(a)` was reported and this
     was not, though the loss is identical: the value is copied, the tie is not,
-    and the two edges are independent in the built model."""
+    and the two edges are independent in the built model. A name that follows
+    its factor with no space is the same name."""
     phase, diags = _cell_of(tmp_path, "shared.inp", "prm edge @ 5.0",
-                            "a = edge;\n   b = edge;\n   c @ 7.0")
+                            f"a = {edge};\n   b = {edge};\n   c @ 7.0")
     assert phase.cell["a"] == phase.cell["b"] == pytest.approx(5.0)
     assert phase.vary["a"] is True and phase.vary["b"] is True
     (drop,) = [d for d in diags if d.code == "TOPAS_CELL_COUPLING_DROPPED"]
@@ -5763,6 +5765,7 @@ EDITS = [
      "existing_prm w = 3 (w + 1);", 6.0),
     ("prm !w 0.5\nexisting_prm w -= 0.2;", 0.3),
     ("prm !w 0.5\nexisting_prm w *= 0.5;", 0.25),
+    ("prm !w 0.5\nexisting_prm w = 0.5w;", 0.25),                       # no space
     ("prm !w 0.5\nexisting_prm w ^= 2;", 0.25),
     ("prm !w -0.5\nexisting_prm w ^= 2;", 0.25),
     ("prm !k 0.1\nprm w = 3 k;: 0.30000\nexisting_prm w += k;", 0.4),
@@ -5800,6 +5803,8 @@ def test_an_edited_parameter_keeps_its_refine_state(tmp_path, prms, refined):
     ("macro Edit { existing_prm w = 0.25; }\nprm !w 0.5\nEdit", {}, "the macro Edit"),
     # the parameter edited is the macro's argument, or the macro is another's
     ("macro Set(v) { existing_prm v = 0.25; }\nprm !w 0.5\nSet(w)", {}, "the macro Set"),
+    ("macro By(v) { existing_prm w *= 2v; }\nprm !w 0.5\nBy(1.5)", {},
+     "`existing_prm w *= 2 1.5;` stands in the macro By"),
     ("macro In(v) { existing_prm v = 0.25; }\nmacro Out(u) { In(u) }\n"
      "prm !w 0.5\nOut(w)", {}, "the macro In"),
     # `+=` rests on w's own equation, as `w = w + 1` does

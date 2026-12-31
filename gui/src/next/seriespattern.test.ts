@@ -94,6 +94,7 @@ describe("the selected pattern", () => {
     expect(subText(300, 4, 17, 0.04313, false)).toBe("at 300, 5 of 17, Rwp 4.31 %");
     expect(subText(null, 0, 2, null, true)).toBe("1 of 2, fitting…");
     expect(subText(null, 0, 2, undefined, false)).toBe("1 of 2, not fitted");
+    expect(subText(null, 0, 2, undefined, false, "", false, true)).toBe("1 of 2");
     expect(subText(550, 5, 11, null, false, "T (K)", true)).toBe("at 550 K, 6 of 11, failed");
   });
 

@@ -51,7 +51,7 @@
    * edit is a tint, a box and a padlock share one 18 px slot, and every
    * number sits in slots sized from the last fit, never from what is typed.
    */
-  import { modelsScript, structureScript, type Say } from "./console";
+  import { instrumentScript, modelsScript, structureScript, type Say } from "./console";
   import { methodNotes, methodRows, methodWord, type Method,
            type PhaseMethod } from "../lib/method";
   import { FEATURE_LABELS, featureHints, featureRows, orientationOf, type Feature, type Hint,
@@ -1351,7 +1351,8 @@
       given: { two_theta?: number; height?: number; index?: number } = {}): Promise<string> {
     try {
       const answer: any = await api.instrumentFeature(feature, on, given);
-      if (answer.changed) say("call", `${answer.api_call}  # ref.edit(instrument=…)`, modelsScript(answer));
+      if (answer.changed) say("call", `${answer.api_call}  # ref.edit(instrument=…)`,
+          (answer.mark ? `${answer.mark}; ` : "") + instrumentScript(answer.instrument));
       refusal = "";
       // the peaks after a deleted one move up a place, and what was picked or
       // edited on them while the request was on its way goes with them
