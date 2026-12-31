@@ -5177,6 +5177,44 @@ def test_a_slow_curve_is_dropped_once_the_window_moved_on(
     assert session.project.refinement.result_ is None
 
 
+@pytest.mark.parametrize("stood", ["at a fit", "at an edit"])
+def test_a_box_ticked_meanwhile_keeps_the_slow_curve(closed_project, blank, slow_draw, tmp_path,
+                                                     monkeypatch, stood):
+    """A tick moves the head and no value, so the curve is still this model's, as
+    it is where the box is ticked beside a curve on hand."""
+    monkeypatch.setattr("rietx.gui.session.OPEN_WAIT", 0.05)
+    session, client = blank
+    root = tmp_path / "own.rex"
+    shutil.copytree(closed_project[0], root, ignore=shutil.ignore_patterns("writer*"))
+    if stood == "at an edit":
+        rx.Project.open(root).refinement.set_values({"instrument.zero_shift": 0.01})
+    assert client.post("/api/project/open", {"path": str(root)})[1]["drawing"] is True
+    drawing, opened = session._drawing, session.project.refinement._head_id
+    answers = []
+    for arm, on in (("vary", True), ("vary", False), ("hold", True)):
+        assert client.patch("/api/params", {arm: {"instrument.zero_shift": on}})[0] == 200
+        asked = threading.Thread(target=lambda: answers.append(client.get("/api/result")))
+        asked.start()
+        asked.join(0.3)
+        assert asked.is_alive()
+        assert "being computed" in session._why_no_answer()
+    head = session.project.refinement._head_id
+    assert head != opened
+    slow_draw[1].set()
+    drawing.exception(timeout=30)
+    status, got = client.get("/api/result")
+    assert (status, got["result"]["node_id"]) == (200, head)
+    assert got["result"].get("fitted", True) is (stood == "at a fit")
+    # what the window would have drawn at this step had it opened there
+    late = session.project.refinement
+    curve, late_free = late.result_.y_calc, late._answer["free_paths"]
+    late._recompute_answer(session.project.data, covariance=False)
+    assert np.array_equal(late.result_.y_calc, curve)
+    assert late._answer["free_paths"] == late_free
+    asked.join(10)
+    assert [a[0] for a in answers] == [200, 200, 200]
+
+
 @pytest.mark.parametrize("since", ["an edit", "a move", "another project"])
 def test_no_request_waits_for_a_curve_the_window_left(
         closed_project, blank, slow_draw, tmp_path, pattern_file, monkeypatch, since):

@@ -6039,10 +6039,14 @@ class GuiSession:
                     # an edit, a fit or another project since has its own
                     # answer; an indexing or a series run gives the project none
                     if (exc is None and self.project is p
-                            and ref._head_id == head and ref.result_ is None
+                            and self._only_ticked(p, head) and ref.result_ is None
                             and (self._state == "idle"
                                  or self._run["kind"] not in ("fit", "stage"))):
-                        ref._take_answer(done.result())
+                        drawn = done.result()
+                        # a tick since left every value, so a drawing of the
+                        # step it made is this one under that step's id
+                        drawn[0].node_id = ref._head_id
+                        ref._take_answer(drawn)
                         ref._fit_pattern = data
                 except Exception as broke:  # noqa: BLE001 - as the curve's own
                     exc = broke
@@ -6058,18 +6062,33 @@ class GuiSession:
             self._drawing, self._drawing_head = future, head
         future.add_done_callback(take)
 
+    @staticmethod
+    def _only_ticked(p: Project, step: str | None) -> bool:
+        """Whether the project stands at ``step``, or has only had boxes ticked since.
+
+        A ``set_vary`` step, a tick's or a padlock's, moves the head and no
+        value, so the curve of ``step`` is its curve too.
+        """
+        at = p.refinement._head_id
+        while at != step:
+            node = p.history.nodes.get(at)
+            if node is None or node.action.kind != "set_vary":
+                return False
+            at = node.parent
+        return True
+
     def _await_drawing(self) -> None:
         """Wait for the curve :meth:`_draw_opened` left behind, if one is.
 
-        Only while the project stands at that curve's step: an edit or a move
-        since has its own answer, or none.  A request that waited while another
+        Only while that curve is of the project's values (:meth:`_only_ticked`):
+        an edit or a move since has its own answer, or none.  A request that waited while another
         project was opened is refused, since that one's fit is not its answer.
         """
         with self._cond:
             p = self.project
             self._cond.wait_for(lambda: (
                 self._drawing is None or self.closed or p is None or self.project is not p
-                or p.refinement._head_id != self._drawing_head
+                or not self._only_ticked(p, self._drawing_head)
                 or p.refinement.result_ is not None))
             if self.project is not p:
                 raise GuiError("another project was opened meanwhile",
@@ -7158,14 +7177,14 @@ class GuiSession:
         """
         p = self._need_project()
         head = node = p.history[p.refinement._head_id]
-        if self._undrawn is not None and self._undrawn[0] == head.id:
+        if self._undrawn is not None and self._only_ticked(p, self._undrawn[0]):
             return f"the curve of step {head.id} could not be drawn: {self._undrawn[1]}"
+        if self._drawing is not None and self._only_ticked(p, self._drawing_head):
+            return f"the curve of step {head.id} is being computed. Try again shortly"
         while node.metrics.statistics is None and node.parent is not None:
             node = p.history[node.parent]
         if node.metrics.statistics is None:
             return "no fit has been run up to this step. Run one first"
-        if node is head and self._drawing is not None:
-            return f"the curve of step {node.id}'s fit is being computed. Try again shortly"
         if node is head:
             return (f"the curve of step {node.id}'s fit is not on hand, since a step "
                     "keeps none. Run a fit first")
