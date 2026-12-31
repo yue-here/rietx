@@ -89,36 +89,62 @@ LABEL_OFFSET = 0.72
 class StructureFigure:
     """What :func:`render_structure` drew.
 
-    ``image`` is ``height × width × 4`` ``uint8``, straight alpha;
+    ``image`` is ``uint8``, straight alpha;
     ``np.asarray(figure)`` and ``plt.imshow(figure)`` both take it.
-    ``rotation`` is the view drawn, rows the screen's right, up and toward the
-    viewer in the structure's Cartesian Å: pass it back as ``view=`` for the
-    same picture.  ``origin`` is where pixel (0, 0), the top-left corner, sits
-    in the view plane, in Å along the first two rows of ``rotation``.
     ``rotation``, ``origin`` and ``pixels_per_angstrom`` make the map
     :meth:`to_px` applies.
-    ``atoms`` has one entry per atom drawn, ``letters`` one per a, b, c: where
-    each landed, in pixels from the top-left corner, so a caller can annotate
-    without re-projecting.  ``path`` is the file written (PNG, SVG, POV-Ray scene or glTF binary), if any.
-    ``palette`` is each site label drawn and the colour it is drawn in, as
-    ``#rrggbb`` before any dimming of the images outside the cell, for a legend
-    drawn beside the figure.  A site recoloured in part
+    ``atoms`` and ``letters`` let a caller annotate
+    without re-projecting.  ``path`` can be a PNG, SVG, POV-Ray scene or glTF binary.
+    ``palette`` is
+    before any dimming of the images outside the cell.  A site recoloured in part
     (:func:`~rietx.viz.recolour`) appears again as ``"<label> (recoloured)"``.
-    ``polyhedron_palette`` is the same for each polyhedron formula drawn
+    ``polyhedron_palette`` is by formula
     (``"SiO₄"``): its centre's colour before any dimming, which its faces are
     drawn in at :data:`.scene.POLY_ALPHA` opacity and its edges darker.  A formula drawn
     in two colours appears again as ``"<formula> (recoloured)"``.
 
-    ``report`` is the numbers a look would give (:class:`~.report.FigureReport`).
-    ``candidates`` is empty unless ``view="auto"``, and then the best few views
-    the search ranked, each a ``view`` to pass back with the same ``up`` and
-    ``turn``, the ``hidden`` share and the ``empty`` share it read at 256 px
-    from atoms and bonds alone; the first is the one drawn.  ``recipe`` is the
-    call that draws this picture again: ``render_structure(structure,
-    **figure.recipe)``, with the same first argument, gives ``image`` bit for
-    bit.  It holds every other argument as passed but ``path``,
-    JSON-serialisable, with ``view`` the rotation drawn and ``up`` and ``turn``
+    A ``candidates`` view is passed back with the same ``up`` and
+    ``turn``; beside it are the ``hidden`` share and the ``empty`` share it read at 256 px
+    from atoms and bonds alone.  ``recipe``, with the same first argument,
+    gives ``image`` bit for
+    bit.  It is JSON-serialisable, with ``view`` the rotation drawn and ``up`` and ``turn``
     folded into it.  The first argument is the caller's to keep.
+
+    Attributes
+    ----------
+    image
+        The picture, as an array of height × width × 4 bytes: red, green, blue and
+        opacity.
+    rotation
+        The view drawn, as three unit vectors in the structure's Cartesian frame:
+        the screen's right, its up, and toward the viewer. Pass it as ``view=`` to
+        draw the same view.
+    pixels_per_angstrom
+        The scale of the picture, in pixels per Å.
+    origin
+        Where the top-left corner lies, in Å along the first two rows of
+        ``rotation``.
+    atoms
+        One dict per atom drawn: its site, its label and species, its centre ``x``
+        and ``y`` in pixels from the top-left corner, and its ``depth`` toward the
+        viewer in Å. ``boundary`` is true for a repeat on the cell's far faces or
+        outside it.
+    letters
+        The axis letters a, b and c, and where each was drawn, in the same pixels.
+    path
+        The file written. ``None`` where no path was given.
+    palette
+        The colour of each site label drawn, as ``#rrggbb``, for a legend.
+    polyhedron_palette
+        The colour of each kind of polyhedron drawn, by its formula.
+    report
+        What a look at the picture would show, as numbers.
+    candidates
+        The best views that ``view="auto"`` found, the one drawn first. Each is a
+        dict with a ``view`` to pass back. Empty for any other view.
+    recipe
+        The arguments that draw this picture again: ``render_structure(structure,
+        **figure.recipe)``. The structure and ``path`` are not in it.
     """
     image: np.ndarray
     rotation: list[list[float]]

@@ -3163,11 +3163,19 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
         collapsed_labels = set(collapsed)
         kept = [k for k, a in enumerate(atoms) if a.label in collapsed_labels]
         if kept:
+            # a stated zero is read as stated, so such a site is not at its U_eq
+            zeros = [atoms[k].label for k in kept if atoms[k].biso.value == 0.0]
+            message = (f"{path}: {_sites(len(kept), letter)} in the file and "
+                       f"{'was' if len(kept) == 1 else 'were'} read as U_eq; "
+                       f"pass aniso=True to keep {'it' if len(kept) == 1 else 'them'}.")
+            if zeros:
+                message = message.replace(
+                    "read as U_eq", "read as the isotropic value the file states")
+                message += (f" That value is 0 for {', '.join(zeros)}, so "
+                            f"{'its' if len(zeros) == 1 else 'their'} B was read as 0.")
             diagnostics.append(Diagnostic(
                 level="info", code="CIF_ANISO_COLLAPSED",
-                message=(f"{path}: {_sites(len(kept), letter)} in the file and "
-                         f"{'was' if len(kept) == 1 else 'were'} read as U_eq; "
-                         f"pass aniso=True to keep {'it' if len(kept) == 1 else 'them'}."),
+                message=message,
                 where=[f"{_atom_paths.base(0, atoms, k)}.biso" for k in kept]))
 
         _name_left_out(source, path, atoms, diagnostics)

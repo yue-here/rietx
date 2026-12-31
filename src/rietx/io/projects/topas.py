@@ -1530,7 +1530,7 @@ def _bears_on_the_model(body: str) -> bool:
                 or _COVERED.search(masked))
 
 
-def expand_for_loops(active: str, path) -> str:
+def expand_for_loops(active: str, path) -> tuple[str, list[tuple[int, int]]]:
     """Expand ``for xdds { … }`` and ``for strs [N to M] { … }`` textually.
 
     The reference defines ``for $object_type { … }`` as "a pre-processor loop
@@ -1568,6 +1568,9 @@ def expand_for_loops(active: str, path) -> str:
     iterates over is not in the text. A loop over another object type is left
     as it is, for :func:`refuse_moved_attachment` to judge. Offsets after the
     first insertion move, so this runs after every check that reports a line.
+
+    Returns the text, and where in ``active`` each insertion stands with its
+    length, in order.
     """
     quoted = re.sub(r'"[^"\n]*"', lambda m: _blank(m.group()), active)
     # The two head scanners must agree: a head `refuse_moved_attachment` sees
@@ -1586,7 +1589,7 @@ def expand_for_loops(active: str, path) -> str:
              if m["kind"] in ("xdds", "strs")
              and _bears_on_the_model(quoted[m.end():close - 1])]
     if not loops:
-        return active
+        return active, []
     if hit := _UNSEEN_DATASETS.search(quoted):
         raise TopasInpError(
             f"{path}: `{' '.join(loops[0][0].group().rstrip('{').split())}` expands its "
@@ -1707,7 +1710,7 @@ def expand_for_loops(active: str, path) -> str:
                     key=lambda i: i[:3], reverse=True)
     for offset, _, _, body in ranked:
         text = text[:offset] + "\n" + body + "\n" + text[offset:]
-    return text
+    return text, [(offset, len(body) + 2) for offset, _, _, body in reversed(ranked)]
 
 
 def normalize_species(species: str) -> str:
@@ -1814,7 +1817,7 @@ def _resolve(expr: str, symbols: dict[str, float],
         lambda m: (f"({scope[m['name']]!r})" if m["name"] in scope else m["name"]),
         expr)
     if refs is not None:
-        refs.update(n for n in _EQUATION_NAME.findall(expr) if n in symbols)
+        refs.update(n for n in _named(expr) if n in symbols)
     try:
         value = _Eq(expr, symbols)(math.nan)      # nan: an equation in D_spacing
     except (ValueError, ArithmeticError, RecursionError):
@@ -2476,10 +2479,18 @@ def _macro_bodies(live: str) -> dict[tuple[str, int], str]:
         head = re.match(r"macro\s*(\w*)\s*(?:\(([^)]*)\))?", m.group())
         given = re.findall(_NAME, head[2] or "")
         if head[1]:
-            out[head[1], len(given)] = _EQUATION_NAME.sub(
-                lambda n: "0" if n.group() in given else n.group(),
-                _brace_body(live, m.end() - 1))
+            out[head[1], len(given)] = _with_arguments(
+                _brace_body(live, m.end() - 1), dict.fromkeys(given, "0"))
     return out
+
+
+def _with_arguments(body: str, given: dict[str, str]) -> str:
+    """A macro's ``body`` with the text of each argument of ``given`` in its
+    place, and apart from a factor before it: ``2s`` is ``2 1.5``, not ``21.5``."""
+    return _EQUATION_NAME.sub(
+        lambda m: m.group() if m.group() not in given else
+        " " * (body[m.start() - 1:m.start()] in tuple("0123456789."))
+        + given[m.group()], body)
 
 
 def _macro_called(table: dict, text: str, at: int, name: str):
@@ -2569,8 +2580,7 @@ def _unplaced_edits(active: str, stripped: str) -> dict[str, str]:
                      for m in re.finditer(rf"\b{macro}\b(\s*\()?", text)}
             for args in sorted(calls):
                 given = {p: a.lstrip("!@ \t") for p, a in zip(params, args)}
-                inner = _EQUATION_NAME.sub(
-                    lambda m: given.get(m.group(), m.group()), body)
+                inner = _with_arguments(body, given)
                 for name, _, _, statement, _ in _edits(inner):
                     out.setdefault(name, f"`{statement}` stands in the macro "
                                          f"{macro}, whose body is not expanded")
@@ -2698,8 +2708,9 @@ def _declarations(text: str, unplaced: dict[str, str] | None = None,
             applied,
             several | left_out.keys() | (file_symbols.several & beyond.keys()),
             {n: r.value for n, r in beyond.items()})
-        laws = _over_d_spacing({n: r.expr for n, r in
-                                {**beyond, **out, **pending}.items() if r.expr})
+        laws = _over_reflections({n: r.expr for n, r in
+                                  {**beyond, **out, **pending}.items() if r.expr},
+                                 frozenset(("D_spacing",)))
         # An edited parameter whose equation does not evaluate goes back to
         # what was declared: refusing the file is not this function's choice.
         # One over `D_spacing` has no value to give, and its edit stands.
@@ -2718,10 +2729,12 @@ def _declarations(text: str, unplaced: dict[str, str] | None = None,
             own[name] = (f"{why}, so the edit was not applied and {name} was "
                          f"read as {read_as}")
     for name in several - set(own):
+        read_as = (f"`= {(out.get(name) or pending[name]).expr};`, a law no one "
+                   f"number stands for, so give each of them a name of its own"
+                   if name in laws else repr(out[name].value) if name in out else "")
         own[name] = (f"{name} has more than one value in the file, as a "
                      f"`local` may have one per phase, and every equation naming "
-                     f"it was read with {out[name].value!r}"
-                     if name in out else "")
+                     f"it was read with {read_as}" if read_as else "")
     # What each equation reaches, once every value is known. Direct first,
     # then closed over the table, so a chain of any depth names its roots.
     reads = {**beyond, **out}
@@ -2756,7 +2769,7 @@ def _declarations(text: str, unplaced: dict[str, str] | None = None,
         if reach or doubt:
             out[name] = replace(read, refs=tuple(sorted(reach)), doubt=doubt)
     symbols = _Symbols(out, frozenset(unsure), frozenset(left_out), pending)
-    # an equation over `D_spacing` binds no value and may be in doubt all the same
+    # an equation over a reflection binds no value and may be in doubt all the same
     symbols.doubts.update({n: (why,) for n, why in own.items()
                            if why and n not in out})
     return out, pending, symbols
@@ -2764,15 +2777,41 @@ def _declarations(text: str, unplaced: dict[str, str] | None = None,
 
 def _named(expr: str) -> set[str]:
     """The names an equation holds, its functions' among them."""
-    return set(_EQUATION_NAME.findall(expr))
+    return {m["name"] for m in _name_matches(expr)}
 
 
-def _over_d_spacing(exprs: dict[str, str]) -> set[str]:
-    """The names of ``exprs`` whose equations reach ``D_spacing``, themselves or
-    through each other: a function of the reflection, with no one value."""
+def _named_or_called(expr: str, table) -> set[str]:
+    """:func:`_named`, with a call ``M(3)`` of a macro ``table`` holds as ``M(``."""
+    return {call if (call := m["name"] + "(") in table
+            and expr[m.end():].lstrip().startswith("(") else m["name"]
+            for m in _name_matches(expr)}
+
+
+def _name_matches(expr: str) -> list[re.Match]:
+    """:data:`_EQUATION_NAME`'s matches that are a name."""
+    return [m for m in _EQUATION_NAME.finditer(expr) if m["name"]]
+
+
+#: TOPAS's own names whose value changes from one reflection to the next, and
+#: which a profile law may take (Technical Reference version 9, § 2.18, Tables
+#: 2-2 and 2-3). TOPAS refuses a parameter declared under one of them.
+_PER_REFLECTION = frozenset(("D_spacing", "H", "K", "L", "M", "Th", "Xo"))
+#: And the macro that sums an equation over a reflection's equivalents (§ 17.17).
+_REFLECTION_CALLS = frozenset(("Multiplicities_Sum",))
+
+
+def _over_reflections(exprs: dict[str, str],
+                      moving: frozenset[str] = _PER_REFLECTION | _REFLECTION_CALLS
+                      ) -> set[str]:
+    """The names of ``exprs`` whose equations reach one of ``moving``,
+    themselves or through each other: a function of the reflection, with no one
+    value.  A macro of ``exprs`` called ``M`` is its text and not TOPAS's ``M``,
+    and one called with arguments is under ``M(``, beside what ``M`` alone is."""
     over: set[str] = set()
-    while grown := {n for n, e in exprs.items()
-                    if n not in over and _named(e) & (over | {"D_spacing"})}:
+    moving = moving - exprs.keys()
+    held = {n: _named_or_called(e, exprs) for n, e in exprs.items()}
+    while grown := {n for n, names in held.items()
+                    if n not in over and names & (over | moving)}:
         over |= grown
     return over
 
@@ -2902,11 +2941,12 @@ def _reach(read: _Read, symbol_reads: dict[str, _Read]) -> set[str]:
     return {ref for ref in out if ref in symbol_reads}
 
 
-#: A name in an equation; ``4.8e-5`` holds none, because ``e`` follows a digit,
-#: and the exponent of ``1.e-5`` is none by the lookahead (``2.a`` is 2 a).
-#: A function's name matches too, since ``k (1 + x)`` is a product over ``k``
-#: and reads like a call: a caller keeps the names the file declares.
-_EQUATION_NAME = re.compile(rf"\b(?!(?<=\d\.)[eE][-+]?\d){_NAME}\b")
+#: A number or a ``name`` in an equation, told apart as the evaluator does
+#: (:class:`~.topas_tof._Eq`): ``4.8e-5`` holds no name and ``3k`` holds ``k``,
+#: a product. A function's name matches too, since ``k (1 + x)`` is a product
+#: over ``k`` and reads like a call: a caller keeps the names the file declares.
+_EQUATION_NAME = re.compile(
+    rf"(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?|(?P<name>{_NAME})")
 
 
 #: What an equation may hold for :func:`_resolve` to evaluate it, for a refusal.
@@ -2935,11 +2975,10 @@ def _rests_on_request(read: _Read | None, symbols: dict[str, float]) -> bool:
 
 def _why_unresolved(read: _Read | None, symbols: dict[str, float],
                     getters: dict[str, float] | None = None,
-                    remedy: str = " Write the value as a number in place of the "
-                                  "equation, or remove the equation.") -> str:
+                    remedy: str | None = None) -> str:
     """The sentences a refusal adds when a stated equation did not resolve:
-    what stopped it and what to do (``remedy``), or ``""`` where ``read`` is not
-    an equation.
+    what stopped it and what to do (``remedy``, or a number in its place), or
+    ``""`` where ``read`` is not an equation.
 
     Each cause is named: a name the file does not declare (a typo, or a
     parameter defined in a file this one includes); names whose equations reach
@@ -2966,7 +3005,7 @@ def _why_unresolved(read: _Read | None, symbols: dict[str, float],
 
     def stopper(expr: str) -> str:
         """Why ``expr`` has no value, every name in it having one."""
-        calls = dict.fromkeys(m.group() for m in _EQUATION_NAME.finditer(expr)
+        calls = dict.fromkeys(m.group() for m in _name_matches(expr)
                               if unknown_call(expr, m)
                               and m.group() not in (*_Eq._FUNCS, "Pi"))
         if calls:
@@ -2978,7 +3017,7 @@ def _why_unresolved(read: _Read | None, symbols: dict[str, float],
     def walk(expr: str, chain: list[str]) -> bool:
         """Whether ``expr`` reaches a missing name or a cycle."""
         found = False
-        for m in _EQUATION_NAME.finditer(expr):
+        for m in _name_matches(expr):
             name = m.group()
             if name == "Pi" or unknown_call(expr, m) or (
                     name in symbols and name not in unresolved):
@@ -3009,7 +3048,11 @@ def _why_unresolved(read: _Read | None, symbols: dict[str, float],
         parts.append(
             f"it takes Get({waiting[0]}), and {waiting[0]} has no value where "
             f"this is read" if waiting else stopper(without_get))
-    if undeclared:
+    own = _PER_REFLECTION - {n for n, _ in getattr(symbols, "macros", None) or ()}
+    if taken := sorted(undeclared & own):
+        parts.append(f"it takes {', '.join(taken)}, which changes from one "
+                     f"reflection to the next, so it has no one value")
+    if undeclared := undeclared - own:
         parts.append(f"it names {', '.join(sorted(undeclared))}, which the "
                      f"file does not declare")
     for cycle in cycles:
@@ -3019,6 +3062,13 @@ def _why_unresolved(read: _Read | None, symbols: dict[str, float],
         stated = unresolved[name].statement or f"= {unresolved[name].expr};"
         parts.append(f"{name} is declared as '{stated}', and "
                      f"{stopper(unresolved[name].expr)}")
+    if remedy is None:
+        moving = "" in _over_reflections(
+            {**{n: r.expr for n, r in unresolved.items() if r.expr}, "": read.expr})
+        remedy = (" One number in its place is another model, so write one only if "
+                  "that is meant, or remove the equation." if moving else
+                  " Write the value as a number in place of the equation, or remove "
+                  "the equation.")
     stated = read.statement or f"= {read.expr};"
     return ((f" Its equation '{stated}'" if ";" in stated else f" '{stated}'")
             + " does not resolve: " + "; ".join(parts) + "."
@@ -3680,7 +3730,7 @@ def _slot_value(raw: str, symbols: dict[str, float]) -> float | None:
     value = _resolve(raw, symbols, refs=refs)
     if value is not None:
         _say_doubt(refs, symbols)
-    elif _EQUATION_NAME.search(raw):
+    elif _named(raw):
         _note_unread(raw, _Read(None, None, expr=raw, statement=raw), symbols)
     return value
 
@@ -4559,7 +4609,8 @@ def read_topas_inp(path: str | Path, *,
     # Where a card attaches is decided before any card is read: the block split
     # below *is* the assumption that a card belongs to the block it sits in.
     unplaced = _unplaced_edits(active, stripped)
-    active = expand_for_loops(active, path)
+    written = active
+    active, inserted = expand_for_loops(active, path)
     refuse_moved_attachment(active, path)
     # THE masked text, built once and sliced by every token scan below (the
     # cell-key scan, the site split, the file-level site count) — offset-for-
@@ -4743,7 +4794,7 @@ def read_topas_inp(path: str | Path, *,
     if model.time_of_flight:
         from .topas_tof import read_tof_banks
         model.tof_banks = read_tof_banks(stripped, active, model.time_of_flight,
-                                         unplaced, symbols.said)
+                                         unplaced, symbols.said, written, inserted)
     if model.time_of_flight and set(model.time_of_flight) >= (
             set(range(model.n_datasets)) or {None}):
         model.geometry = None
@@ -5388,7 +5439,8 @@ def read_topas_inp(path: str | Path, *,
                     "Run the file in TOPAS with `: 0` after the equation of each "
                     "value named in `where` and read the output file, or write each "
                     "value as a number in place of its equation, name or macro, "
-                    "which drops any tie it states."),
+                    "which drops any tie it states. A law of D_spacing has no "
+                    "one value: keep it as an equation, under a name of its own."),
                 where=where))
         for raw, (canonical, sites) in species_rewrites.items():
             diagnostics.append(Diagnostic(
@@ -7503,11 +7555,14 @@ def from_structure(structure: Structure, *,
     everything after it on that line, x/y/z/occ/beq included.
     """
     from ..._about import DIST_NAME
+    from ...crystallography.symmetry import refuse_modulation
     from .export_loss import refuse_without_atoms
     from .topas_input import any_phase_needs_p1, check_p1_expand
 
     refuse_without_atoms(structure, "write_topas_inp()")
     check_p1_expand(p1_expand)
+    for phase in structure.phases:
+        refuse_modulation(phase, "a TOPAS `.inp`")
     refined_path = (free is not None or scale is not None
                     or instrument is not None or pattern is not None
                     or _flags_misstate_the_table(structure))

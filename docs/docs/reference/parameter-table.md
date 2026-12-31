@@ -288,9 +288,10 @@ They go on `Phase.restraints`, or on `Structure.restraints` for a sum or a formu
 | the target | `BondRestraint.target`, in Å | `AngleRestraint.target_deg`, in degrees | `ValueRestraint.target`, in the parameter's own unit |
 | the uncertainty you claim | `BondRestraint.sigma`, in Å | `AngleRestraint.sigma`, in degrees | `ValueRestraint.sigma` |
 | a multiplier on the row | `BondRestraint.weight`, 1 by default | `AngleRestraint.weight`, 1 by default | `ValueRestraint.weight`, 1 by default |
-| the symmetry image | `BondRestraint.op_index`, `BondRestraint.translation` | `AngleRestraint.op_index_i`, `AngleRestraint.translation_i`, `AngleRestraint.op_index_k`, `AngleRestraint.translation_k` | none |
+| the symmetry image, a CIF code | `BondRestraint.symmetry_j` | `AngleRestraint.symmetry_i`, `AngleRestraint.symmetry_k` | none |
 
-An atom field is a position in `Phase.atoms`, counted from 0.
+An atom field is a site label, `Atom.label`.
+The code `"2_655"` counts in the space group's own list ([Choose the symmetry image](../guides/restrain.md#choose-the-symmetry-image)).
 Each restraint adds one row, √weight·(computed − target)/σ, after the data rows {eq}`par-restraint`.
 `sigma` sets how hard the restraint pulls, and `weight` multiplies the row.
 `Stage.restraint_weight_scale` multiplies every row for one stage {eq}`par-restraint-weight`.

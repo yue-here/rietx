@@ -284,6 +284,10 @@ COMMITS = {
     ("PATCH", "/api/instrument"): lambda s: {
         "instrument": s.project.refinement.instrument.model_dump(mode="json")},
     ("POST", "/api/structure/aniso"): lambda s: {"path": "phases.0.atoms.CA1", "on": True},
+    ("POST", "/api/structure/feature"): lambda s: {
+        "phase": 0, "feature": "stephens_strain"},
+    ("POST", "/api/instrument/feature"): lambda s: {
+        "feature": "peak", "two_theta": float(s.project.data.two_theta[5])},
     ("POST", "/api/structure/position"): lambda s: {
         "atom": "phases.0.atoms.O5", "xyz": [0.33, 0.48, 0.25]},
     ("POST", "/api/structure/method"): lambda s: {"phase": 0, "method": "pawley"},

@@ -350,8 +350,20 @@ def _distortion_phase() -> Phase:
                                 ([[1, 0, 0], [0, 1, 0], [0, 0, 2]], [0, 0, 0])).phase
 
 
+def _modulated_models() -> list[tuple[Structure, Instrument]]:
+    """A modulated copy of the default phase (WP-2420): its q is a family
+    no other model declares."""
+    from rietx.schemas.modulation import Modulation, ModulationVector
+
+    structure, instrument = _default_models()
+    phase = structure.phases[0].model_copy(update={"modulation": Modulation(
+        vectors=[ModulationVector(line="(0,0,γ)", qz=Parameter(value=0.3))],
+        satellite_orders=(1,))})
+    return [(Structure(phases=[phase]), instrument)]
+
+
 def _all_models() -> list[tuple[Structure, Instrument]]:
-    return [_default_models(), *_variant_models()]
+    return [_default_models(), *_variant_models(), *_modulated_models()]
 
 
 def _vocabulary() -> list[str]:
@@ -521,6 +533,9 @@ NOT_OPT_IN: dict[str, str] = {
     "phases.*.parent_cell.strain.*":
         "a parent-cell child's: magnetic_supercell builds it from a parent and a "
         "transform, never one assignment",
+    "phases.*.modulation.vectors.*.q*":
+        "a modulation's: Phase.modulation declares it with its line and its "
+        "satellite orders, never one assignment",
     "vars.*": "a named variable: Refinement.add_variable declares it, outside the model",
     "phases.*.peak_equations.*.*":
         "a peak equation's coefficient: named by the user's own expression",

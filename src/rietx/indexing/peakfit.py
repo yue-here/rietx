@@ -82,6 +82,7 @@ from ..model.profiles.fcj import (
 )
 from ..model.profiles.pseudovoigt import pseudo_voigt_derivs, tch_gamma_eta
 from ..model.profiles.voigt import fwhm_to_voigt_params, voigt_derivs
+from ..optimize import lapack
 from ..optimize.lm import minimize
 from ..optimize.statistics import discarded_directions, normal_covariance
 from ..report.layer2 import delta_bic
@@ -640,9 +641,10 @@ def _solve(m: _GroupModel, pos: np.ndarray, *, finish: bool = False
     p0 = np.clip(p0, lo + 1e-12, hi - 1e-12)
     budget = 100 * len(p0)          # scipy's own default
     first = min(TRF_EVALUATIONS, budget) if finish else budget
-    res = least_squares(m.residual, p0, jac=m.jacobian, bounds=(lo, hi),
-                        method="trf", xtol=_SOLVE_TOL, ftol=_SOLVE_TOL,
-                        gtol=_SOLVE_TOL, max_nfev=first)
+    with lapack.scipy_trf():
+        res = least_squares(m.residual, p0, jac=m.jacobian, bounds=(lo, hi),
+                            method="trf", xtol=_SOLVE_TOL, ftol=_SOLVE_TOL,
+                            gtol=_SOLVE_TOL, max_nfev=first)
     if finish and res.status == 0:
         spent = res.nfev
         while spent < budget:
