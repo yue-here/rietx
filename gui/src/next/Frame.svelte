@@ -47,7 +47,7 @@
            frameStacks } from "../lib/resize";
   import { holdsMod, keyText, modifier, tabKeyOf, tabKeyText, tip, withKey } from "../lib/keys";
   import { iconsWhereTheyFit, tabListKey, tabStop } from "../lib/tabstrip";
-  import { runWords, toggleTitle } from "../lib/statusbar";
+  import { DRAWING, runWords, toggleTitle } from "../lib/statusbar";
   import Icon from "./Icon.svelte";
   import Rail, { type RailGroup } from "./Rail.svelte";
   import Tooltip from "./Tooltip.svelte";
@@ -85,6 +85,7 @@
   import Text from "./Text.svelte";
   import { edits } from "./edits";
   import { HEAD, WindowUndo, forward, stepBack } from "./undo";
+  import { type PeakView, UI_PINS, emptyView, pinsDiffer, readPins, writePins } from "../lib/peakpins";
   import Pattern from "./Pattern.svelte";
   import { dropsFor, type StatusReadout } from "./readout";
   import Settings from "./Settings.svelte";
@@ -460,7 +461,49 @@
     // under the floor it is no size chosen here: the first GUI kept its shut
     // Console as 26, which drew this panel's tab row over the status bar (WP-2387)
     bottomHeight = typeof h === "number" && h >= BOTTOM_MIN ? h : BOTTOM_DEFAULT;
+    peakView = readPins(ui[UI_PINS]);
+    pinsAt = { head: doc?.head ?? null, acted: false, kept: JSON.stringify(ui[UI_PINS] ?? null) };
   }
+
+  /** What the person set on the Peaks graph (WP-2436): the choice in `Show`,
+   *  the pins and the removed windows. The frame holds it because the graph
+   *  unmounts with its tab. The pins are the project's, kept in its
+   *  `peak_pins`; the rest is this session's. */
+  let peakView = $state.raw<PeakView>(emptyView());
+  /** the head the project opened at, and whether the person has set a window
+   *  that is not kept yet: opening a project writes nothing (WP-2397), so a pin
+   *  that a first read only looked up again is not written. `kept` is what the
+   *  project held when this page last read or wrote it */
+  let pinsAt = $state.raw<{ head: string | null; acted: boolean; kept: string }>({ head: null, acted: false, kept: "null" });
+  /** One save at a time, so an act taken back while its save is on its way is
+   *  not read as another tab's. `pinsSaved` asks again once it lands; a refused
+   *  save asks again only where the person has changed something since. */
+  let pinsSaving = false, pinsSaved = $state(0);
+  function savePins(view: PeakView) {
+    const was = project;
+    pinsSaving = true;
+    void saveUi({ [UI_PINS]: writePins(view) }).finally(() => {
+      pinsSaving = false;
+      if (project !== was || peakView !== view) pinsSaved += 1;
+    });
+  }
+  // a pin made during a run is refused then, and kept when the run ends. Pins
+  // another tab on this project kept since are taken up here, never written over
+  // by a page where the person did nothing
+  $effect(() => {
+    const view = peakView, held = project?.doc?.ui?.[UI_PINS], kept = JSON.stringify(held ?? null);
+    void pinsSaved;
+    if (!project || busy || pinsSaving) return;
+    if (kept !== pinsAt.kept && !pinsAt.acted) {
+      const { pins, phases } = readPins(held);
+      peakView = { ...view, pins, phases };
+      pinsAt = { ...pinsAt, kept };
+    } else if (!pinsDiffer(view, held)) {
+      if (pinsAt.acted || kept !== pinsAt.kept) pinsAt = { ...pinsAt, acted: false, kept };
+    } else if (pinsAt.acted || head !== pinsAt.head) {
+      untrack(() => savePins(view));
+    }
+  });
 
   let wfAt = $state<MenuAt | null>(null);
   let wfButton: HTMLButtonElement | undefined = $state();
@@ -591,6 +634,12 @@
    *  Yue 2026-12-17: "Status bar is the right place."), or null. A run in
    *  flight outranks it. */
   let recomputeText = $state<string | null>(null);
+  /** The project opened before its curve was computed (`drawLate`). */
+  let drawing = $state(false);
+  /** The step whose curve came after its project opened. The esds and the
+   *  report come with the curve and the head does not move for it, so the
+   *  panels that show them read once more (`answerAt`). */
+  let drawnLate = $state<string | null>(null);
   /** The workflow's steps across the model panel, or null for Refinement,
    *  which shows the model's tabs. */
   const wfSteps = $derived(workflow(wf).steps ?? null);
@@ -740,6 +789,7 @@
     : result.fitted !== false ? null
     : !watch && result.node_id && result.node_id !== head ? `Step ${result.node_id}` : UNFITTED);
   const readAt = $derived((watch?.settings ?? 0) > 1 ? `${head} ${watch?.settings}` : head);
+  const answerAt = $derived(drawnLate !== null && drawnLate === head ? `${readAt} drawn` : readAt);
   const noPhases = $derived(project ? (project.n_phases ?? 1) === 0 : false);
   const blocked = $derived(noPhases ? "Add a phase before refining" : null);
   const protocol = $derived({
@@ -965,8 +1015,10 @@
    *  next step or a few seconds pass. */
   let undoNote = $state("");
   /** The status bar's run slot: a run in flight, then a note answering ⌘Z,
-   *  then the Map's recompute count, then what the last run did. */
-  const runSlot = $derived((watching && undoNote) || runText || undoNote || (project ? recomputeText ?? "" : "")
+   *  then the Map's recompute count or a curve still to come, then what the
+   *  last run did. */
+  const runSlot = $derived((watching && undoNote) || runText || undoNote
+    || (project ? recomputeText ?? (drawing ? DRAWING : "") : "")
     || (last?.text ?? ""));
   const lastShown = $derived(!!last && runSlot === last.text);
   let undoNoteTimer: ReturnType<typeof setTimeout> | undefined;
@@ -1043,6 +1095,9 @@
     }
   }
 
+  /** The Peaks graph's steps (WP-2436): a window removed, and every pin let go. */
+  const PEAK_STEPS = { "peaks.removed": true, "peaks.unpinned": true };
+
   /** Whether an owner can take a step now, back or forward. A pending edit
    *  waits for a run, as Apply does; the peak list's step waits for its
    *  workflow, which is where the list is drawn. */
@@ -1051,6 +1106,8 @@
     if (owner === "params") return !!paramsPanel && !busy;
     if (owner === "interactive") return !!interactivePanel && !busy;
     if (owner === "protocol") return !!project && !busy;
+    // a view's step needs its graph on screen and drawn, and can be taken during a run
+    if (owner in PEAK_STEPS) return graphsUp && !!peaksGraph?.canTurn();
     if (owner === "plan") return !!planPanel && (back ? planPanel.canUndo() : planPanel.canRedo());
     if (owner === "peaks") {
       return wf === "index" && !!indexingPanel
@@ -1119,6 +1176,8 @@
         else interactivePanel?.revert();
       } else if (t.owner === "protocol") {
         void setProtocol(t.state as Record<string, unknown>, false);
+      } else if (t.owner in PEAK_STEPS) {
+        peaksGraph?.turn(t.owner, t.state);
       } else if (t.owner === "plan") {
         if (back) planPanel?.undo();
         else planPanel?.redo();
@@ -1328,6 +1387,22 @@
     plotKey += 1;
   }
 
+  /** The curve of a project that opened without it (its `drawing`): the server
+   *  answers for the result once the curve is there (WP-2437). */
+  async function drawLate() {
+    const at = opens;
+    drawing = true;
+    const fit = await readResult();
+    if (opens !== at) return;
+    drawing = false;
+    if (!project || !fit) return;
+    drawnLate = fit.node_id ?? null;
+    // a run or a tick since has shown it already
+    if (result) return;
+    result = fit;
+    plotKey += 1;
+  }
+
   /** The last fit, read but not yet published, so an open can publish it with
    *  the project it belongs to. */
   async function readResult(): Promise<any> {
@@ -1381,7 +1456,8 @@
       openOn(project);
       readLayout(project);
       if (project.record) return;  // a folder of runs: no model to read
-      const [, free] = await Promise.all([loadResult(), freeCount()]);
+      if (project.drawing) void drawLate();
+      const [, free] = await Promise.all([project.drawing ? null : loadResult(), freeCount()]);
       sayPreamble(free);
       await offerRecovery();
     } catch (error) {
@@ -1466,7 +1542,7 @@
       await leaveEdits();
       // the next project's fit is read before anything is published, so the
       // keyed graphs mount on it in the same flush and fetch their curves once
-      fit = await readResult();
+      fit = doc.drawing ? null : await readResult();
     } catch (error) {
       arrive();
       throw error;
@@ -1519,6 +1595,9 @@
     undoTick += 1;
     result = fit;
     plotKey += 1;
+    drawing = false;
+    drawnLate = null;
+    if (doc.drawing) void drawLate();
     arrive();
     openError = "";
     newOpen = false;
@@ -1906,6 +1985,7 @@
     await leaveEdits();
     project = null;
     result = null;
+    drawing = false;
     showBottom = false;
     maxed = false;
     await loadLists();
@@ -2648,7 +2728,24 @@
               onrefit={(g) => void indexingPanel?.refit(g)} />
           {:else if graphTab === "peaks"}
             <Peaks bind:this={peaksGraph} {plotKey} {theme} {overlays} preview={previewAnswer} {previewError} named={drawnAs}
-              rwp={result?.statistics?.rwp ?? null} oncurves={(c) => (baseCurves = c)} />
+              rwp={result?.statistics?.rwp ?? null} oncurves={(c) => (baseCurves = c)}
+              view={peakView} onview={(v, acted) => {
+                peakView = v;
+                if (acted) pinsAt = { ...pinsAt, acted };
+              }}
+              onstep={(owner, before, after) => {
+                undoHistory.aside(owner, before, after);
+                undoTick += 1;
+              }}
+              ontakeback={(owner) => {
+                const turn = undoHistory.takeAside(owner);
+                undoTick += 1;
+                if (turn) peaksGraph?.turn(turn.owner, turn.state);
+              }}
+              onforget={(owner) => {
+                undoHistory.reset(owner);
+                undoTick += 1;
+              }} />
           {:else if graphTab === "background"}
             <Background bind:this={backgroundPanel} {head} {busy} {watching} step={olderStep} {theme} {say} protocol={protocolKey} holds={pendingHolds}
               onhold={(path, held, serverHeld) => paramsPanel?.setHold(path, held, serverHeld)}
@@ -2798,7 +2895,7 @@
         {/if}
         {#if !record}
         <div class="pane" class:gone={!!wfSteps || modelTab !== "params"}>
-          <Params bind:this={paramsPanel} head={readAt} {busy} {busyWhy} {corpus} {say} onmoved={structureMoved}
+          <Params bind:this={paramsPanel} head={answerAt} {busy} {busyWhy} {corpus} {say} onmoved={structureMoved}
             anodes={capabilities?.anodes ?? []}
             onpending={(n, why) => { pendingTouched = n; pendingInvalid = why; }}
             onticked={(n) => (ticked = n)}
@@ -2909,7 +3006,7 @@
       <div class="pane" class:gone={bottomTab !== "report"}>
         <!-- keyed on the project: a head id names a node of one project only -->
         {#key opens}
-          <Report head={readAt} {busy} applying={applying || refining} {watching} {say} bind:applied shown={bottomTab === "report"}
+          <Report head={answerAt} {busy} applying={applying || refining} {watching} {say} bind:applied shown={bottomTab === "report"}
             chi2={result?.statistics?.chi2 ?? null} diagnostics={result?.diagnostics ?? []}
             channels={result?.other_channels ? JSON.stringify(project?.doc?.excluded_regions ?? []) : null}
             read={readDiags} {outdated} onapply={applySuggestion} onframe={frameWindow} onmoved={structureMoved} />

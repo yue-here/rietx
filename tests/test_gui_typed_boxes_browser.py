@@ -11,6 +11,9 @@ There `gui/src/next/popoverBoxes.test.ts` still holds the popover.
 
 from __future__ import annotations
 
+import re
+import threading
+
 import numpy as np
 import pytest
 
@@ -370,6 +373,39 @@ def test_a_saved_pattern_keeps_its_axis_titles(browser, served, monkeypatch, tmp
     assert intensity > 70 and residual > 145, (intensity, residual)
     # and the 2θ title sits under the tick labels
     assert (png[-20:, png.shape[1] // 3:] < 140).any()
+
+
+def test_slash_and_what_follows_reach_the_filter_before_the_rows_do(browser, served, monkeypatch):  # noqa: F811
+    """The box was greyed until the parameters arrived, so a `/` pressed on a page
+    still loading was dropped and the letters after it ran as the window's own keys:
+    `r` started a refinement (WP-2436, from the inventory walk's row 83)."""
+    hold, answer = threading.Event(), GuiSession.params
+
+    def late(self):
+        hold.wait(30)
+        return answer(self)
+
+    monkeypatch.setattr(GuiSession, "params", late)
+    page = _open(browser, served[0])
+    try:
+        runs = []
+        page.on("request", lambda r: runs.append(r.url) if r.url.endswith("/api/run") else None)
+        page.locator(".params p", has_text="Loading the table").wait_for()
+        page.keyboard.press("/")
+        page.keyboard.type("profile")
+        box = page.locator("#param-filter")
+        assert box.evaluate("e => e === document.activeElement") and box.input_value() == "profile"
+        hold.set()
+        page.locator(".params .band", has_text="Instrument").first.wait_for()
+        # the keyboard stays in the box, and the rows come filtered
+        page.keyboard.type(".u")
+        page.locator(".params .count", has_text=re.compile(r"^\d free of 1$")).wait_for()
+        assert box.input_value() == "profile.u"
+        assert not runs, runs
+        assert not page.errors, page.errors
+    finally:
+        hold.set()
+        page.close()
 
 
 def _select(page, two_theta: float, name: str):
