@@ -151,6 +151,16 @@ reversal here.
 
 The tier of what this adds: display choices of the page. None acts on a fit or reaches a result.
 
+### Inherited
+
+- **2026-12-31, from WP-2437.** Opening draws the last fit. Four facts for one-click switching.
+  `project_open` holds the session's lock until the curve is ready or 1 s has passed (`OPEN_WAIT`),
+  so a second click made meanwhile waits for the first. On a Ryzen 9 3900X that was 0.17-1.1 s for
+  one to four phases. Past 1 s the project document carries `drawing: true` and the curve follows.
+  A curve still being computed is dropped once another project opens. A caller that reads the
+  answer or the text document waits for it (`_await_drawing`). On the page `opened()` starts
+  `drawLate`, so a row that reuses `opened()` needs nothing of its own.
+
 ## Non-goals
 
 - **Several projects live in one window**, and so project tabs. The run, the undo list, the event
