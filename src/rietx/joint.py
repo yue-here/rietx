@@ -629,7 +629,8 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
                      "r0 only in a pattern h > 0 whose coordinates or cell "
                      "are per-pattern is not searched (WP-1809, WP-1995)"),
     "_body_contacts_unchecked_diagnostics": (
-        (SPECIMEN,), "a torsion turned inside a body of the structure, whose "
+        (SPECIMEN,), "a torsion turned or a Z-matrix internal moved inside a "
+                     "body of the structure, whose "
                      "own contacts the anti-bump list does not search: read "
                      "once at the answer on pattern 0's copy, beside the "
                      "stale-pair check; a body contact inside r0 only in a "

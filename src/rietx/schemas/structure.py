@@ -1153,7 +1153,8 @@ class ExpressionRestraint(Base):
 #: The write-back stores what the map computed, so a fitted model drifts by
 #: roundoff only (≤ 1e-14 Å measured); anything past this is an edit of an atom
 #: the body owns, which is the body's to make (``crystallography.bodies.
-#: place_body_atoms``).
+#: place_body_atoms``).  ``crystallography.riding.set_riding_lengths`` reads a
+#: point another line places as moved past the same distance.
 RIGID_BODY_DRIFT_TOL = 1e-6
 
 #: The default box on each component of a body's rotation increment (rad).  The
