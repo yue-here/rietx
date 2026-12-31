@@ -124,7 +124,9 @@ drives the length.
 - Whole single, joint and series Z-matrix fits equal main's in all but provenance and timing.
 
 *Open*: no work is owed here, and the WP stays closed. Mike's #2187 is still open. It holds the
-riding-length refusal and the tests for ties and for a dihedral crossing ±180°.
+riding-length refusal and the tests for ties and for a dihedral crossing ±180°. On 2026-12-30 `model/restraints.py` and
+`refine.py` moved under it: Mike's #2734 gives the closing contact search the fit's own images. A trial merge of its head
+`9e72b5d11c` conflicts in those two files alone, and his #2734 says he resolves them there.
 
 ### 2026-12-23 — the misfit check beside the three refine settings (#2187)
 

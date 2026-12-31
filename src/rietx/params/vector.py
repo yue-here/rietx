@@ -87,6 +87,7 @@ from ..schemas.instrument import (
     Instrument,
     ProfileTOF,
 )
+from ..schemas.modulation import component_parameters
 from ..schemas.structure import (
     BANK_SIZE_UNITS,
     MOMENT_COMPONENTS,
@@ -143,17 +144,6 @@ DISTORTION_DRIFT_TOL = 1e-9
 #: the vectors are averages of permutation-times-rotation matrices, so a true
 #: zero sits at 1e-15 and a vector the site forbids is O(1) off.
 DISTORTION_SITE_TOL = 1e-8
-
-
-def _matrix_rank(a: np.ndarray) -> int:
-    """``np.linalg.matrix_rank`` at its default tolerance, through
-    :func:`~rietx.optimize.lapack.svd`, so the decomposition takes the
-    second driver where the first does not converge (that module's rule for
-    every decomposition on the fit path)."""
-    if not a.size:
-        return 0
-    s = lapack.svd(a, compute_uv=False)
-    return int(np.count_nonzero(s > s.max() * max(a.shape) * np.finfo(np.float64).eps))
 
 
 def _is_wavelength(path: str) -> bool:
@@ -1909,6 +1899,7 @@ class ParameterTable:
                 # than leaving c free (WP-1036, symmetry.CellConstraints).
                 self._collect_cell(f"{base}.cell", sg, phase.cell)
             self._add(f"{base}.scale", phase.scale)
+            self._collect_modulation(base, phase)
             # **A declared extinction is refinable on both arms.**  It was
             # force-fixed on the time-of-flight arm until T-3, because
             # ``compile_tof_model`` refused a declared one; Sabine's variable x carries λ only as
@@ -2032,6 +2023,25 @@ class ParameterTable:
                 self._add(f"{prefix}.{name}", p, force_fixed=True)
             else:
                 self._add(f"{prefix}.{name}", p)
+
+    def _collect_modulation(self, base: str, phase) -> None:
+        """qx, qy and qz of a modulated phase, as its line gives them (WP-2420).
+
+        The shape of :meth:`_collect_cell`: a free component is an entry, a tied
+        one an affine tie to its sources (``qy`` = ``qx`` on ``(α,α,0)``, ``qy``
+        = 1/3 - ``qx`` on ``(α,1/3-α,0)``), and an exact one is locked at the
+        line's own fraction, never at the stored float.
+        """
+        for path, p, rule in component_parameters(base, phase):
+            if rule is None:
+                self._add(path, p)
+            elif rule.terms:
+                self._add(path, p, tie=AffineTie(
+                    terms=tuple((src, float(a)) for src, a in rule.terms),
+                    const=float(rule.const)))
+            else:
+                self._add(path, p.model_copy(update={"value": float(rule.const)}),
+                          force_fixed=True)
 
     def _collect_parent_cell(self, base: str, sg, phase) -> None:
         """The cell of a phase that states it through its parent (WP-1419).
@@ -4719,6 +4729,39 @@ class ParameterTable:
                     out.setdefault(ip, []).append(f)
         return out
 
+    def undeclared_slides(self, paths: Iterable[str]
+                          ) -> list[tuple[int, str, tuple[int, int, int]]]:
+        """``(phase, space group, direction)`` for each floating origin the
+        **free** columns walk and nobody declared, among ``paths``' phases.
+
+        :meth:`origin_slides`' question of the other phases, those whose
+        ``floating_origin`` is ``None``: asked where a finding names a set the
+        data do not fix, so its advice can say when that set is the origin of
+        a polar group.  A phase is listed only where one of ``paths`` is a DOF
+        moving it along the direction and the free columns can shift the whole
+        phase, alone or with the phases tied to it (:meth:`_origin_floats`).
+        """
+        asked = [p for p in paths if p in self._anchored_dofs]
+        rows = None
+        out: list[tuple[int, str, tuple[int, int, int]]] = []
+        for ip in sorted({int(p.split(".")[1]) for p in asked}):
+            if ip in self._origin:
+                continue
+            directions, coords = self._phase_floats(ip)
+            for f in directions:
+                if not any(coeff != 0.0 and f["xyz".index(c[-1])]
+                           for p in asked if p.startswith(f"phases.{ip}.")
+                           for c, coeff in self._anchored_dofs[p]):
+                    continue
+                if rows is None:
+                    rows = self._origin_rows()
+                rec = _OriginPhase(space_group=self._phase_groups[ip][0],
+                                   directions=directions, candidates={},
+                                   labels={}, coords=coords)
+                if self._origin_floats(rec, f, rows, free_only=True, phase=ip):
+                    out.append((ip, rec.space_group, f))
+        return out
+
     def refresh_ties(self) -> None:
         """Recompute every tied entry's value from its sources.
 
@@ -6360,7 +6403,7 @@ class ParameterTable:
             a = self._C[[self._paths[q] for q in block.rotation_paths(bbase)]].toarray()
             cols = np.flatnonzero(np.abs(a).sum(axis=0) > 0.0)
             a = a[:, cols]
-            if len(cols) == len(a) and _matrix_rank(a) == len(cols):
+            if len(cols) == len(a) and lapack.matrix_rank(a) == len(cols):
                 out[np.ix_(cols, cols)] = np.linalg.solve(a, chart @ a)
         return out
 
@@ -6381,7 +6424,7 @@ class ParameterTable:
         for bbase, name, block in self._bodies:
             rows = [self._paths[q] for q in block.rotation_paths(bbase)]
             a = self._C[rows][:, keep].toarray() if rows and keep else np.zeros((0, 0))
-            out[bbase] = (name, _matrix_rank(a), len(rows))
+            out[bbase] = (name, lapack.matrix_rank(a), len(rows))
         return out
 
     def refuse_partial_turns(self, *, joint: bool = False) -> None:
@@ -6492,7 +6535,7 @@ class ParameterTable:
             if len(group) < 2:
                 continue
             mats = [rows[b][2] for b in group]
-            if all(_matrix_rank(a) == 1 for a in mats):
+            if all(lapack.matrix_rank(a) == 1 for a in mats):
                 continue
             if all(rows[b][1].n_rot == 3 and rows[b][1].site_axes is None
                    and np.array_equal(a, mats[0]) for b, a in zip(group, mats)):
@@ -7095,8 +7138,11 @@ class ParameterTable:
         ``correlation``, a function whose only such sources are columns a
         discarded direction touched (none gradient-free) keeps its esd when
         :func:`~rietx.optimize.statistics.estimable` says the data
-        determine it.  A function that moves one column alone is that
-        column, and stays unmeasured as the solve marked it.
+        determine it.  A function that moves one unmeasured column alone is
+        that column, and stays unmeasured as the solve marked it.  One that
+        moves a measured column alone is measured: a bond angle's partials
+        over a cubic cell sum to exactly 0 or to a rounding, and it had an esd
+        only in the second case (WP-2018).
         """
         g = grad.tocsr() if sparse.issparse(grad) else sparse.csr_matrix(grad)
         bad = self.unmeasured_free(theta, stderr_internal)
@@ -7115,7 +7161,9 @@ class ParameterTable:
         c = (g[np.flatnonzero(cand)]
              @ self.local_jacobian(theta)[np.asarray(rows), :]).toarray()
         cov = self._cov_free(theta, discarded.stderr, correlation)
-        ok = estimable(c, cov, discarded.lost) & ((c != 0.0).sum(axis=1) > 1)
+        moved = c != 0.0
+        alone = (moved.sum(axis=1) == 1) & (moved & bad).any(axis=1)
+        ok = estimable(c, cov, discarded.lost) & moved.any(axis=1) & ~alone
         blind[np.flatnonzero(cand)[ok]] = False
         return blind
 
@@ -7291,6 +7339,8 @@ class ParameterTable:
                 for j, p in enumerate(phase.parent_cell.strain):
                     put(p, f"{base}.parent_cell.strain.{j}")
             put(phase.scale, f"{base}.scale")
+            for path, p, _rule in component_parameters(base, phase):
+                put(p, path)
             if phase.extinction is not None:
                 put(phase.extinction, f"{base}.extinction")
             if phase.preferred_orientation is not None:

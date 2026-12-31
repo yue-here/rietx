@@ -263,6 +263,12 @@ def test_a_cell_tied_to_a_sum_keeps_its_volume_and_bonds():
     for bs, ba in zip(bonds_split, bonds_alone, strict=True):
         assert bs.stderr == pytest.approx(ba.stderr, rel=0.1)
         assert bs.stderr_diagonal is None
+    # a cubic angle's partials over the cell sum to 0 or to a rounding, and it
+    # had an esd only in the second case: 102, 70 or 76 of the 312 had none at
+    # starts 1e-13 apart, where the fit on ``a`` alone gives all but 22
+    for kind in ("angles", "torsions"):
+        got, want = getattr(split.geometry, kind), getattr(alone.geometry, kind)
+        assert [r.stderr is None for r in got] == [r.stderr is None for r in want]
 
 
 def test_a_refined_value_with_no_esd_writes_an_unknown_su(tmp_path):
@@ -335,43 +341,35 @@ def _triple_plan() -> RefinementPlan:
     ])
 
 
-#: An esd over this multiple of its value is not short.  The defect read 0.0025
-#: (WP-2028: ± 6.3e-7 on a W of 2.5e-4); a triple above the cut reads 6200 in a
-#: joint fit and 10 000-16 000 in a single one, so the bar sits 4e4 above the
-#: defect and 62 times under the smallest reading above the cut (WP-2241).
-_SHORT = 1e2
-
-
 @pytest.mark.parametrize("w_start", [5e-4, 1.5e-4])
-def test_the_lab6_width_triple_has_no_short_esd_from_either_start(w_start):
+def test_the_lab6_width_triple_has_no_esd_from_either_start(w_start):
     """WP-2028's case: synthetic LaB6 with W, ``gauss_size`` and
     ``gauss_strain`` free.  (δW, δsize, δstrain) = (1, −1, 1) changes no width
     at any angle; two starts landed 140 esd apart in W, each quoting ± 6.3e-7.
-    None of the three now quotes a short esd.  The direction's eigenvalue sits
-    at rounding level, and so does the cut, so rounding decides whether it is
-    discarded (WP-2241).  Measured on an arm64 Mac under 1e-14 nudges to the
-    start W: 16 of 20 starts gave no esd, and four gave 3.5-4.1 on a W of
-    2.5e-4 (a review's nudges added 2.6 and 3.1).  Windows read an esd
-    from this start on 2026-11-22."""
+    None of the three has an esd.  Until #2715 rounding decided: the direction's
+    eigenvalue and the cut both sit at rounding level, and under 1e-14 nudges to
+    the start W an arm64 Mac gave no esd from 16 of 20 starts and 3.5-4.1 on a
+    W of 2.5e-4 from four (WP-2241)."""
     structure, ins = perturbed_models()
     ins.profile.w.value = w_start
     result = Refinement(structure, ins).fit(synthesize(), plan=_triple_plan())
     rows = {p.path: p for p in result.parameters}
-    for path in _TRIPLE_PATHS:
-        row = rows[path]
-        assert row.stderr is None or row.stderr > _SHORT * abs(row.value), (path, row)
+    assert [rows[path].stderr for path in _TRIPLE_PATHS] == [None] * 3
+    (d,) = [d for d in result.diagnostics if d.code == "COVARIANCE_DIRECTION_DISCARDED"]
+    assert set(d.where) == set(_TRIPLE_PATHS)
     assert rows["phases.0.cell.a"].stderr > 0.0
     assert not result.stages[2].width_twins_held
 
 
-def test_the_lab6_width_triple_has_no_short_esd_in_a_joint_fit():
+@pytest.mark.parametrize("layout", ["dense", "blocked"])
+def test_the_lab6_width_triple_has_no_esd_in_a_joint_fit(layout, monkeypatch):
     """Three patterns at one wavelength, W shared and each pattern's own
-    Gaussian widths: every pattern's triple is the same flat direction.  Its
-    eigenvalue lands on either side of the cut as rounding falls, so each
-    parameter has no esd or one thousands of times its value, never a short
-    one (measured 2026-11-20: W 2.5e-4 ± 1.56)."""
+    Gaussian widths: every pattern's triple is the same flat direction, on
+    either layout of the joint Jacobian (before #2715 W read 2.5e-4 ± 1.56)."""
     from rietx import Declaration
+    from rietx.optimize import blocked
 
+    monkeypatch.setattr(blocked, "_FORCED", layout)
     structure, ins = perturbed_models()
     data = [synthesize(noise_seed=s) for s in (7, 8, 9)]
     mr = JointRefinement(
@@ -382,9 +380,142 @@ def test_the_lab6_width_triple_has_no_short_esd_in_a_joint_fit():
     rows = {p.path: p for p in result.parameters}
     paths = ["instrument.profile.w",
              *(f"pattern.{h}.phases.0.gauss_{t}" for h in range(3) for t in ("size", "strain"))]
-    for path in paths:
-        row = rows[path]
-        assert row.stderr is None or row.stderr > _SHORT * abs(row.value), (path, row)
+    assert {path: rows[path].stderr for path in paths} == dict.fromkeys(paths)
+    assert rows["phases.0.cell.a"].stderr > 0.0
+
+
+@pytest.mark.parametrize("joint", [False, True])
+def test_a_fit_of_the_triple_alone_gives_no_width_agreement(joint):
+    """No free parameter has an esd here, so the esd table is empty.  That is a
+    covariance that measured nothing, never one that was not formed, and the
+    ratio of an undetermined width stays absent (#2715).  A replay forms no
+    covariance and still reads it."""
+    from rietx import replay
+
+    structure, ins = perturbed_models()
+    ref = Refinement(structure, ins)
+    ref.fit(synthesize(), plan=_triple_plan())
+    structure, ins = ref.structure.model_copy(deep=True), ref.instrument.model_copy(deep=True)
+    phase = structure.phases[0]
+    phase.lor_size.value = phase.lor_strain.value = 1e-3
+    # a U under the data's leaves the strain a positive value to land on
+    ins.profile.u.value -= 3e-3
+    ins.profile.w.value = 5e-5
+    phase.gauss_size.value, phase.gauss_strain.value = 1e-4, 2e-3
+    plan = RefinementPlan(stages=[Stage(name="widths", turn_on=_TRIPLE)])
+    if joint:
+        fitted = JointRefinement(structure, [ins, ins.model_copy(deep=True)])
+        result = fitted.fit([synthesize(), synthesize(noise_seed=8)], plan=plan)
+    else:
+        fitted = Refinement(structure, ins)
+        result = fitted.fit(synthesize(), plan=plan)
+    assert {p.stderr for p in result.parameters} == {None}
+    (block,) = result.microstructure
+    assert block.term("gauss_size").value > 0.0 and block.term("gauss_strain").value > 0.0
+    assert block.size_agreement is None and block.strain_agreement is None
+    if not joint:
+        again = replay(fitted.history, fitted.history.order[-1], synthesize())
+        assert again.microstructure[0].size_agreement > 0.0
+
+
+# --------------------------------------------------------------- #2715 -----
+# A direction known to be flat is discarded by name, so the difference error
+# of its columns never decides whether its parameters print an esd.
+
+def _noisy_triple(noise: float, seed: int = 5):
+    """Six columns, 0 + 1 − 2 flat but for ``noise`` of column 0's length, and
+    the direction."""
+    rng = np.random.default_rng(seed)
+    j = rng.standard_normal((400, 6))
+    j[:, 2] = j[:, 0] + j[:, 1]
+    err = rng.standard_normal(400)
+    j[:, 0] += noise * np.linalg.norm(j[:, 0]) * err / np.linalg.norm(err)
+    return j, np.array([[1.0], [1.0], [-1.0], [0.0], [0.0], [0.0]]) / np.sqrt(3.0)
+
+
+@pytest.mark.parametrize("noise", [0.0, 1e-9, 1e-7, 1e-5, 1e-3])
+def test_a_known_flat_direction_is_discarded_whatever_its_columns_error(noise):
+    """The members have no esd at any noise, every other column keeps the esd
+    the inversion gives it to the bit, and the sum the data determine is still
+    estimable."""
+    from rietx.optimize.least_squares import _guarded_covariance, covariance_estimates
+    from rietx.optimize.statistics import estimable
+
+    j, flat = _noisy_triple(noise)
+    r = np.random.default_rng(1).standard_normal(400)
+    sd, corr, _, err, (n, touched), sub = _guarded_covariance(j, r, 6, 400, flat=flat)
+    assert err is None and n == 1 and list(touched) == [0, 1, 2]
+    assert np.isinf(sd[:3]).all()
+    raw, raw_corr = covariance_estimates(j, r, 6, n_data=400)
+    np.testing.assert_array_equal(sd[3:], raw[3:])
+    np.testing.assert_array_equal(corr, raw_corr)
+    c = np.array([1.0, 0.0, 1.0, 0.0, 0.0, 0.0])     # 0 + 2 is orthogonal to it
+    cov = corr * np.outer(sub.stderr, sub.stderr)
+    assert estimable(np.array([c, np.eye(6)[0]]), cov, sub.lost).tolist() == [True, False]
+
+
+def test_a_known_flat_direction_leaves_a_dead_column_and_another_discard_alone():
+    j, flat = _noisy_triple(1e-6)
+    j = np.column_stack([j, np.zeros(400), j[:, 3] + j[:, 4]])
+    flat = np.vstack([flat, np.zeros((2, 1))])
+    assert discarded_directions(j)[0] == 1
+    n, touched = discarded_directions(j, flat=flat)
+    assert n == 2 and list(touched) == [0, 1, 2, 3, 4, 7]
+
+
+@pytest.mark.parametrize("noise", [0.0, 1e-6, 1e-2])
+def test_a_joint_fit_in_blocks_discards_a_known_direction_as_the_dense_one_does(noise):
+    """Shared column 0 and two own columns of each block on one direction, with
+    a block's error in it: the count, the columns and the basis of the dense
+    matrix."""
+    from rietx.optimize.blocked import BlockJacobian
+
+    rng = np.random.default_rng(8)
+    blocks, maps = [], [np.array([0, 1, 2, 3]), np.array([0, 4, 5, 6])]
+    for _ in maps:
+        b = rng.standard_normal((300, 4))
+        b[:, 0] = b[:, 1] - 2.0 * b[:, 2] + noise * rng.standard_normal(300)
+        blocks.append(b)
+    bj = BlockJacobian(blocks, maps, [300, 300], [0, 0], 7)
+    flat = np.array([[1.0, -1.0, 2.0, 0.0, -1.0, 2.0, 0.0]]).T / np.sqrt(11.0)
+    n_b, t_b, basis_b = discarded_directions(bj, basis=True, flat=flat)
+    n_d, t_d, basis_d = discarded_directions(bj.toarray(), basis=True, flat=flat)
+    assert (n_b, list(t_b)) == (n_d, list(t_d)) == (1, [0, 1, 2, 4, 5])
+    np.testing.assert_allclose(basis_b @ basis_b.T, basis_d @ basis_d.T,
+                               atol=1e-6 * np.abs(basis_d @ basis_d.T).max())
+
+
+@pytest.mark.parametrize("mode", ["rietveld", "pawley"])
+def test_the_width_triples_missing_esd_does_not_follow_the_difference_step(
+        mode, monkeypatch, tmp_path):
+    """No esd appears at ten times the step or at a thousandth, where W read
+    2.5e-4 ± 0.006 deg² before; the other esds stand still.  A tie onto W
+    has none, and the CIF gives W with no su."""
+    from rietx.params import vector
+
+    shipped = dict(vector.FLOOR_SEEDS)
+    esds = []
+    for step in (1.0, 10.0, 1e-3):
+        for unit, size in shipped.items():
+            monkeypatch.setitem(vector.FLOOR_SEEDS, unit, size * step)
+        structure, ins = perturbed_models()
+        ref = Refinement(structure, ins)
+        ref.add_variable("w", 5e-4, vary=True)
+        ref.tie("instrument.profile.w", {"vars.w": 1.0})
+        plan = _triple_plan()
+        plan.stages[2].turn_on.append("vars.w")
+        result = ref.fit(synthesize(), plan=plan, mode=mode)
+        rows = {p.path: p for p in result.parameters}
+        for path in ("vars.w", *_TRIPLE_PATHS):
+            assert rows[path].stderr is None, (step, path)
+        esds.append([rows[p].stderr for p in ("phases.0.cell.a", "instrument.zero_shift")])
+    np.testing.assert_allclose(esds[1:], [esds[0]] * 2, rtol=1e-3)
+    if mode == "rietveld":
+        ref.write_cif(tmp_path / "w.cif")
+        text = (tmp_path / "w.cif").read_text(encoding="utf-8")
+        w = text[text.index(" W=") + 3:].split()[0]
+        assert "(" not in w and float(w.rstrip(".,")) == pytest.approx(
+            rows["instrument.profile.w"].value, rel=1e-3)
 
 
 # ----------------------------------------------------------------------

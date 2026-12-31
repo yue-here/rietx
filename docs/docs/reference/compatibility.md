@@ -148,11 +148,15 @@ to move are declared rather than left to be inferred:
   any release. What is stable in the meantime is the reader's side: a directory
   holding an `events.jsonl` is a run, a run that predates a field is read rather
   than refused, and an unknown key in one of the JSON sidecars is ignored.
+- The stored form of a modulation vector is provisional: `Phase.modulation`'s types
+  (`rietx.schemas.modulation`: `Modulation`, `ModulationVector`), documented in
+  [Modulated phases](modulation.md). They serve a profile fit. How to store what is
+  modulated is not decided, and adding it may change their shape.
 - Magnetic structure *determination* is provisional as a subsystem.
   `solve_magnetic` and the answer it returns (`rietx.strategy.magnetic`:
   `MagneticSolution`, `MagneticTrial`, `MomentMinimum`, `MomentRow`; `rietx.strategy.left_out`:
   `RivalDifference`, `ReflectionDifference`) are listed in
-  [API: other programs' files and magnetic structures](api-files-magnetic.md). The *chain* is settled (a propagation vector, candidate
+  [API: magnetic structures and Fourier maps](api-magnetic.md). The *chain* is settled (a propagation vector, candidate
   models per k, one trial refinement per powder-equivalence class, a ranked
   list with an abstention) and the criterion is not: it is a ΔBIC
   ordering at N/f² observations, a tie abstains, and the rungs still

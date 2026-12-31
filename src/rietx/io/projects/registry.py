@@ -73,6 +73,30 @@ class ProjectFormat:
     this build can actually open — WP-1007's rule, and its meta-test fails on a
     member missing from its arm), and the agent skill's routing row, which
     names the situation and lists the formats.
+
+    Attributes
+    ----------
+    name
+        The short name rietx uses for the format, such as ``topas_inp``.
+    title
+        The name to show a person, such as ``TOPAS .inp``.
+    extensions
+        The file extensions the format usually has. rietx does not go by them.
+    sniff
+        What in the file's content identifies the format, in words.
+    carries
+        What the file holds besides a structure, in words.
+    reports_at
+        When the format's reader reports what it repaired. ``build`` means only when
+        ``to_structure`` runs. ``both`` means when the file is read as well.
+    matches
+        The function that says whether a file is in this format.
+    read
+        The function that reads the file. It returns the format's own model.
+    to_structure
+        The function that turns that model into a ``Structure``.
+    write
+        The function that writes the format. ``None`` where rietx only reads it.
     """
 
     #: registry key, and what ``capabilities()`` publishes
@@ -135,6 +159,20 @@ class ProjectModel:
         model.format.name          # 'fullprof_pcr'
         model.stated.chi2          # the run's own figure, this format's field
         structure = model.to_structure()
+
+    Attributes
+    ----------
+    format
+        The format the file was in.
+    path
+        The file that was read.
+    stated
+        What the file says, as the format's own model. The fields differ from format
+        to format.
+    diagnostics
+        What reading the file repaired or assumed. Where ``format.reports_at`` is
+        ``build`` it is always empty, and ``to_structure(diagnostics=...)`` gives
+        the messages instead.
     """
 
     format: ProjectFormat

@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Picked } from "./agent";
-  import { untrack } from "svelte";
+  import { tick, untrack } from "svelte";
 
   /**
    * The Parameters panel at `/next` (WP-2216): `panels/Params.svelte` (WP-2126),
@@ -43,17 +43,24 @@
    * rules 11 and 12), and waits while edits are pending, since a deleted atom
    * renumbers the paths a pending edit names. The filter row's ⋯ holds the
    * bulk Free and Fix. The Instrument band's ⋯ holds Source and geometry…,
-   * which opens the Instrument dialog (WP-2218, rows 133-136).
+   * which opens the Instrument dialog (WP-2218, rows 133-136), and the
+   * surface roughness and peaks the instrument can carry (WP-2378).
    *
    * The layout rule (2026-11-07): no click moves the layout unless it asks
    * to. So the editor and its popover float (`position: fixed`), a pending
    * edit is a tint, a box and a padlock share one 18 px slot, and every
    * number sits in slots sized from the last fit, never from what is typed.
    */
-  import { modelsScript, structureScript, type Say } from "./console";
+  import { instrumentScript, modelsScript, structureScript, type Say } from "./console";
   import { methodNotes, methodRows, methodWord, type Method,
            type PhaseMethod } from "../lib/method";
+  import { FEATURE_LABELS, featureHints, featureRows, orientationOf, type Feature, type Hint,
+           type PhaseFeatures } from "../lib/features";
+  import { instrumentCommands, instrumentHints, instrumentRows, type InstrumentFeatures,
+           type InstrumentHint, type Roughness } from "../lib/instrumentfeatures";
   import { ApiError, api } from "../api";
+  import { refusalOf, type Refusal } from "../lib/refusal";
+  import FileRefusal from "../panels/FileRefusal.svelte";
   import Help from "../Help.svelte";
   import HeldMark from "../HeldMark.svelte";
   import Padlock from "../Padlock.svelte";
@@ -63,12 +70,14 @@
   import { paramKey, resolve, type HelpCorpus } from "../lib/help";
   import { drawnU, editText, expText, numParts, slotWidth, slotsFor, type NumParts,
            type Slots } from "../lib/numslot";
-  import { buildTree, MATRIX, phasesNamed, phaseTitle, triState, type AtomRow, type Group, type Line,
+  import { buildTree, componentsOf, MATRIX, phasesNamed, phaseTitle, triState, withoutComponent,
+           type AtomRow, type Component, type Group, type Line,
            type Section } from "../lib/paramtree";
   import type { AtomNames, ParamsDraft, VariableSpec } from "../lib/recovery";
   import { asGlob, editState, matches, panelRows, selection,
            validateEdit, varyEdit, varyOf, type ParamRow } from "../lib/table";
   import Ask, { type AskField } from "./Ask.svelte";
+  import { tableFonts } from "./fonts";
   import Instrument from "./Instrument.svelte";
   import type { Anode } from "./instrument";
   import Menu, { type MenuAt, type MenuEntry } from "./Menu.svelte";
@@ -136,6 +145,8 @@
   let symmetry = $state<any[]>([]);
   /** each phase's method and what it can be switched to (WP-2393) */
   let methods = $state<PhaseMethod[]>([]);
+  let features = $state<PhaseFeatures[]>([]);
+  let instrumentFeatures = $state<InstrumentFeatures | null>(null);
   let letters = $state<any[]>([]);
   let query = $state("");
   let error = $state("");
@@ -143,6 +154,8 @@
    *  moved head triggers clears `error`, and an apply that lands its first
    *  call and fails its second moves the head (gui/CLAUDE.md, WP-1014). */
   let refusal = $state("");
+  /** the last CIF that was not loaded, drawn while `refusal` is its sentence */
+  let fileRefused = $state.raw<Refusal | null>(null);
   let loading = $state(false);
   /** user-closed sections and groups; everything starts open, and nothing
    *  closes itself (first review: a section never folds itself) */
@@ -255,6 +268,7 @@
       name: p.name, space_group: p.space_group,
       crystal_system: symmetry[i]?.crystal_system,
       ties: symmetry[i]?.ties, fixed_angles: symmetry[i]?.fixed_angles,
+      axis: p.preferred_orientation?.axis,
       atoms: (p.atoms ?? []).map((a: any) => ({ label: a.label, species: a.species })),
     })),
     sites,
@@ -284,7 +298,7 @@
       for (const item of section.items) {
         if (item.kind === "row") add(item.column, item.row);
         else if (item.kind === "group") {
-          for (const l of [...item.lines, ...(item.fold?.lines ?? [])]) add(l.column, l.row);
+          for (const l of [...item.lines, ...(item.fold?.lines ?? [])]) add(l.column, l.row && scaled(l.row, l.factor ?? 1));
         }
       }
     }
@@ -318,6 +332,9 @@
     const out = new Map<string, number>();
     for (const section of tree) {
       for (const item of section.items) {
+        if (item.kind === "group") {
+          for (const l of item.lines) if (l.factor) out.set(l.row!.path, l.factor);
+        }
         if (item.kind !== "atoms") continue;
         for (const atom of item.atoms) {
           for (const c of atom.adp?.cells ?? []) if (c.dof && c.factor !== 1) out.set(c.dof.path, c.factor);
@@ -452,7 +469,11 @@
     loading = true;
     const at = head;
     try {
-      const [p, s] = await Promise.all([api.params(), api.structure()]);
+      // the tables' faces too, since the panel takes its width as they first
+      // draw and never again (WP-2378)
+      const [p, s, ins] = await Promise.all([api.params(), api.structure(),
+        // its menu alone reads this, so the table never fails with it
+        Promise.resolve().then(() => api.instrument()).catch(() => null), tableFonts()]);
       // the atom a phase with a cell and no atoms stores is none of the
       // specimen's, so it has no row here (WP-2004)
       const placeholders: string[] = s.placeholders ?? [];
@@ -471,6 +492,8 @@
       sites = s.sites ?? [];
       symmetry = s.symmetry ?? [];
       methods = s.methods ?? [];
+      features = s.features ?? [];
+      instrumentFeatures = ins?.features ?? null;
       error = "";
       const n = s.structure?.phases?.length ?? 0;
       // the Wyckoff letters are their own route (WP-1035: a miss costs
@@ -542,8 +565,16 @@
    *  their atom to its new name. */
   function follow(names: typeof nameEdits) {
     if (![...names.values()].some((fields) => fields.label)) return;
-    const to = (path: string) => renamedPath(path, names);
-    const rekey = <V>(map: Map<string, V>) => new Map([...map].map(([path, v]) => [to(path), v] as const));
+    moveKeys((path) => renamedPath(path, names));
+  }
+
+  /** Read the path of every pending edit and picked value through `to`, and
+   *  drop those it answers null for. */
+  function moveKeys(to: (path: string) => string | null) {
+    const rekey = <V>(map: Map<string, V>) => new Map([...map].flatMap(([path, v]) => {
+      const now = to(path);
+      return now === null ? [] : [[now, v] as const];
+    }));
     edits = rekey(edits);
     varyEdits = rekey(varyEdits);
     holdEdits = rekey(holdEdits);
@@ -553,8 +584,11 @@
     nameEdits = rekey(nameEdits);
     tieEdits = rekey(tieEdits);
     tieValues = rekey(tieValues);
-    equalEdits = new Map([...equalEdits].map(([path, source]) => [to(path), to(source)] as const));
-    picked = new Set([...picked].map(to));
+    equalEdits = new Map([...rekey(equalEdits)].flatMap(([path, source]) => {
+      const now = to(source);
+      return now === null ? [] : [[path, now] as const];
+    }));
+    picked = new Set([...picked].map(to).filter((path) => path !== null));
   }
 
   /** One `PATCH /api/params`: the route's answer when it landed, null when it
@@ -878,6 +912,7 @@
   type Open =
     | { kind: "filter"; at: MenuAt; anchor: HTMLElement }
     | { kind: "instrument"; at: MenuAt; anchor: HTMLElement }
+    | { kind: "component"; component: Component; at: MenuAt; anchor: HTMLElement | null }
     | { kind: "phase"; phase: number; at: MenuAt; anchor: HTMLElement }
     | { kind: "method"; phase: number; at: MenuAt; anchor: HTMLElement }
     | { kind: "atom"; phase: number; atom: number; at: MenuAt; anchor: HTMLElement | null }
@@ -923,6 +958,14 @@
     const at = event.clientX || event.clientY ? { x: event.clientX, y: event.clientY }
       : below(row);
     menu = { kind: "atom", phase, atom, at, anchor: null };
+  }
+
+  /** A broad or extra peak's own menu, opened by a right-click on its row. */
+  function componentMenu(event: MouseEvent, component: Component) {
+    event.preventDefault();
+    const at = event.clientX || event.clientY ? { x: event.clientX, y: event.clientY }
+      : below(event.currentTarget as HTMLElement);
+    menu = { kind: "component", component, at, anchor: null };
   }
 
   /** The matrix's own menu, opened by a right-click on its rows, as the
@@ -978,12 +1021,16 @@
       ];
     }
     if (m.kind === "instrument") {
-      return [{ id: "instrument", label: "Source and geometry…", ...gate }];
+      return [{ id: "instrument", label: "Source and geometry…", ...gate }, "-",
+              ...instrumentRows(instrumentFeatures, wait)];
     }
+    if (m.kind === "component") return [{ id: "delete", label: "Delete", ...gate }];
     if (m.kind === "phase") {
       return [
         { id: "rename", label: "Rename…", ...gate },
         { id: "add", label: "Add atom…", ...gate },
+        "-",
+        ...featureRows(features[m.phase], wait),
         "-",
         { id: "cif", label: "Replace from CIF…", disabled: !!wait,
           title: wait || "Replace the whole structure, every phase, with a CIF's" },
@@ -1028,21 +1075,37 @@
       else if (id === "fix") void bulkVary(false);
       return;
     }
-    if (m.kind === "instrument") {
-      if (id === "instrument") instrumentOpen = true;
+    if (m.kind === "component") {
+      // a peak is named by its place, which an agent's edit can give to another
+      // while this menu is open
+      if (!componentsOf(rows).some((c) => c.index === m.component.index && c.title === m.component.title)) {
+        refusal = "The peaks changed while this menu was open. Open it again.";
+        return;
+      }
+      void switchInstrument(m.component.kind, false, { index: m.component.index })
+        .then((why) => { refusal = why; });
       return;
     }
     const r = m.anchor?.getBoundingClientRect();
     const at = r ? { x: Math.max(4, r.right - 260), y: r.bottom + 4 } : { x: m.at.x, y: m.at.y };
+    if (m.kind === "instrument") {
+      if (id === "instrument") instrumentOpen = true;
+      else chooseInstrument(id, at);
+      return;
+    }
     if (m.kind === "phase") {
       const phase = m.phase, current = structure?.phases?.[phase];
+      if (id.startsWith("feature:")) {
+        chooseFeature(phase, id.slice("feature:".length), at);
+        return;
+      }
       if (id === "rename") {
         ask = { at, label: "Rename the phase", submit: "Rename",
                 fields: [{ id: "name", label: "Name", value: current?.name ?? "" }],
                 send: (v) => editStructure((s) => { s.phases[phase].name = v.name.trim(); },
                   `renamed phase ${phase}`,
                   `structure.phases[${phase}].name = ${JSON.stringify(v.name.trim())}  # ref.edit(structure=…)`,
-                  v.name.trim() ? "" : "A phase needs a name.") };
+                  phaseNameWrong(v.name.trim(), phase)) };
       } else if (id === "add") {
         ask = { at, label: "Add an atom", submit: "Add",
                 fields: [{ id: "label", label: "Label", value: "", mono: true },
@@ -1068,6 +1131,13 @@
     } else if (id === "delete") {
       void deleteAtom(phase, atom, a.label);
     }
+  }
+
+  /** Why phase `at` cannot take `name`, in New project's words, or "". */
+  function phaseNameWrong(name: string, at: number): string {
+    if (!name) return "A phase needs a name.";
+    return (structure?.phases ?? []).some((p: any, i: number) => i !== at && p.name === name)
+      ? `Another phase is named ${name}.` : "";
   }
 
   /** A whole-model edit through `PATCH /api/structure`, built on a fresh read:
@@ -1205,8 +1275,129 @@
     }
   }
 
-  /** The switch as palette rows: for each phase, the method it is not on. */
+  /** A row of the phase menu's corrections, chosen from the menu, the command
+   *  list or the filter's hint. A ticked one, or None, comes off (WP-2378). One
+   *  that needs a number asks for it. */
+  function chooseFeature(phase: number, id: string, at: { x: number; y: number }) {
+    const now = features[phase];
+    if (!now || structuralWait) return;
+    const feature = (id === "none" || id === "orientation" ? orientationOf(now) : id) as Feature | null;
+    if (feature && now[feature].on) {
+      void switchFeature(phase, feature, false).then((why) => { refusal = why; });
+      return;
+    }
+    if (id === "none") return;
+    const reason = now[feature ?? "march_dollase"].reason;
+    if (!feature || reason) {
+      refusal = reason ?? "";
+      return;
+    }
+    // an empty box is not a zero
+    const whole = (text: string) => (text.trim() === "" ? NaN : Number(text));
+    if (feature === "march_dollase") {
+      ask = { at, label: "March–Dollase axis", submit: "Add",
+              fields: ["h", "k", "l"].map((k) => ({ id: k, label: k, value: k === "l" ? "1" : "0", mono: true })),
+              send: (v) => switchFeature(phase, feature, true, { axis: [whole(v.h), whole(v.k), whole(v.l)] }) };
+    } else if (feature === "spherical_harmonics_texture") {
+      ask = { at, label: "Spherical harmonics order", submit: "Add",
+              fields: [{ id: "order", label: "Order", value: "4", mono: true }],
+              send: (v) => switchFeature(phase, feature, true, { order: whole(v.order) }) };
+    } else {
+      void switchFeature(phase, feature, true).then((why) => { refusal = why; });
+    }
+  }
+
+  /** One switch, one step that ⌘Z takes back. Resolves to "" or the refusal. */
+  async function switchFeature(phase: number, feature: Feature, on: boolean,
+                               given: { axis?: number[]; order?: number } = {}): Promise<string> {
+    try {
+      const answer: any = await api.feature(phase, feature, on, given);
+      if (answer.changed) say("call", `${answer.api_call}  # ref.edit(structure=…)`, structureScript(answer.structure));
+      refusal = "";
+      await landed();
+      return "";
+    } catch (exc) {
+      return (exc as Error).message;
+    }
+  }
+
+  /** A row of the Instrument menu but its first, chosen from the menu, the
+   *  command list or the filter's hint. A ticked roughness, or None, comes off,
+   *  and a peak asks where it goes. */
+  function chooseInstrument(id: string, at: { x: number; y: number }) {
+    const now = instrumentFeatures?.roughness;
+    if (!now || structuralWait) return;
+    const [what, kind] = id.split(":");
+    if (what === "roughness") {
+      if (now.reason) refusal = now.reason;
+      else if (kind === "none" || kind === now.on) {
+        if (now.on) void switchInstrument(now.on, false).then((why) => { refusal = why; });
+      } else void switchInstrument(kind as Roughness, true).then((why) => { refusal = why; });
+      return;
+    }
+    // an empty box is not a zero
+    const number = (text: string) => (text.trim() === "" ? NaN : Number(text));
+    const hump = kind === "hump";
+    ask = { at, label: hump ? "Broad background peak" : "Extra peak", submit: "Add",
+            fields: [{ id: "two_theta", label: "2θ", value: "", mono: true },
+                     ...(hump ? [{ id: "height", label: "Height", value: "", mono: true }] : [])],
+            send: (v) => switchInstrument(kind, true, { two_theta: number(v.two_theta),
+              ...(hump ? { height: number(v.height) } : {}) }) };
+  }
+
+  /** One change to the instrument, one step that ⌘Z takes back. Resolves to ""
+   *  or the refusal. */
+  async function switchInstrument(feature: string, on: boolean,
+      given: { two_theta?: number; height?: number; index?: number } = {}): Promise<string> {
+    try {
+      const answer: any = await api.instrumentFeature(feature, on, given);
+      if (answer.changed) say("call", `${answer.api_call}  # ref.edit(instrument=…)`,
+          (answer.mark ? `${answer.mark}; ` : "") + instrumentScript(answer.instrument));
+      refusal = "";
+      // the peaks after a deleted one move up a place, and what was picked or
+      // edited on them while the request was on its way goes with them
+      const gone = given.index;
+      if (!on && gone !== undefined) moveKeys((path) => withoutComponent(path, gone));
+      await landed();
+      return "";
+    } catch (exc) {
+      return (exc as Error).message;
+    }
+  }
+
+  function followInstrumentHint(event: MouseEvent, hint: InstrumentHint) {
+    if (hint.glob !== undefined) query = hint.glob;
+    else chooseInstrument(hint.id, below(event.currentTarget as HTMLElement));
+  }
+
+  /** The Instrument menu's rows as palette rows, but the dialog's, which is
+   *  the window's own command. */
+  export const instrumentMenuRows = (): MenuEntry[] => instrumentCommands(instrumentFeatures, structuralWait);
+  export async function runInstrumentRow(id: string) {
+    chooseInstrument(id, await besideMore("instrument"));
+  }
+
+  /** The filter's hint: the correction's rows once it is on, else its menu row. */
+  function followHint(event: MouseEvent, hint: Hint) {
+    if (hint.on) query = hint.glob;
+    else chooseFeature(hint.phase, hint.feature, below(event.currentTarget as HTMLElement));
+  }
+  const hintText = (h: Hint) => `${h.on ? "Show" : "Add"} ${FEATURE_LABELS[h.feature].replace(/^[AE]/, (c) => c.toLowerCase())}`
+    + (!h.on && (h.feature === "march_dollase" || h.feature === "spherical_harmonics_texture") ? "…" : "")
+    + (features.length > 1 ? ` (${phaseTitle(structure?.phases?.[h.phase]?.name, h.phase)})` : "");
+
+  /** The phase menu's switches as palette rows: for each phase, the method it
+   *  is not on, then its corrections. */
   export function menuRows(): MenuEntry[] {
+    const of = (i: number) => (features.length === 1 ? ""
+      : ` of ${phasesNamed([phaseTitle(structure?.phases?.[i]?.name, i)])}`);
+    const corrections = features.flatMap((f, i) => featureRows(f, structuralWait)
+      .map((r) => ({ ...r, id: `${i}:${r.id}`, label: `${r.label}${of(i)}`, disabled: r.disabled || r.dimmed,
+        ...(r.sub ? { sub: r.sub.filter((s) => s !== "-" && !(s.id === "feature:none" && s.checked))
+          .map((s) => (s === "-" ? s : { ...s, id: `${i}:${s.id}`, disabled: s.disabled || s.dimmed })) } : {}) })));
+    return [...methodCommands(), ...corrections];
+  }
+  function methodCommands(): MenuEntry[] {
     return methods.flatMap((m, i) => methodRows(m, structuralWait)
       .filter((r) => !r.checked).map((r) => ({
         id: `${i}:${r.id}`, disabled: r.disabled || r.dimmed, title: r.title,
@@ -1214,8 +1405,23 @@
           : `Fit ${phasesNamed([phaseTitle(structure?.phases?.[i]?.name, i)])} by ${r.label}` })));
   }
   export function runMenuRow(id: string) {
-    const [phase, , method] = id.split(":");
-    void switchMethod(Number(phase), method as Method);
+    const [phase, kind, what] = id.split(":");
+    if (kind === "feature") void featureFromPalette(Number(phase), what);
+    else void switchMethod(Number(phase), what as Method);
+  }
+
+  async function featureFromPalette(phase: number, what: string) {
+    chooseFeature(phase, what, await besideMore(`phases.${phase}`));
+  }
+
+  /** The command list has no button to hang a form from, so it hangs from the
+   *  section's ⋯, scrolled into view. */
+  async function besideMore(section: string): Promise<{ x: number; y: number }> {
+    await tick();
+    jumpTo(section);
+    const more = scroller?.querySelector<HTMLElement>(`[data-section="${section}"] [data-more]`);
+    const r = (more ?? scroller)?.getBoundingClientRect();
+    return r ? { x: r.right - 260, y: more ? r.bottom + 4 : r.top } : { x: 0, y: 0 };
   }
 
   /** Replace from CIF…: the whole structure, in one node (today's verb). */
@@ -1228,12 +1434,15 @@
       const answer: any = await api.patchStructure({ upload: preview.upload }, `structure from ${file.name}`);
       // the browser gives the file's name and no folder, so the script carries
       // the structure it held
-      say("call", `ref.edit(structure=structure_from_cif(${JSON.stringify(file.name)}))`, structureScript(answer.structure));
+      const named = JSON.stringify(answer.structure.phases[0]?.name ?? "");
+      say("call", `ref.edit(structure=structure_from_cif(${JSON.stringify(file.name)}, phase_name=${named}))`,
+          structureScript(answer.structure));
       for (const line of answer.calls ?? []) say("call", line);
       refusal = "";
       await landed();
     } catch (exc) {
-      refusal = (exc as Error).message;
+      fileRefused = refusalOf(exc);
+      refusal = fileRefused.message;
     } finally {
       input.value = "";
     }
@@ -2457,10 +2666,10 @@
   {@const row = l.row}
   <div class="row" class:top class:held={!row.refinable && !row.vary} data-row={row.path}>
     <span class="label">
-      <Help for={paramKey(row.help_key)}>{l.label}</Help>
+      <Help for={paramKey((l.as ?? row).help_key)}>{l.label}</Help>
     </span>
     <span class="slot">{@render box(row, "r")}</span>
-    <span class="vc">{@render value(row, l.column, sci)}<span class="unit muted">{unitOf(row)}</span></span>
+    <span class="vc">{@render value(row, l.column, sci)}<span class="unit muted">{unitOf(l.as ?? row) || l.note || ""}</span></span>
     {#if row.path.startsWith("vars.") && readers.get(row.path)?.length}
       <span class="why">used by {readers.get(row.path)!.length}</span>
     {/if}
@@ -2468,13 +2677,23 @@
 {/snippet}
 
 {#snippet groupBlock(g: Group)}
-  <div class="head" data-group={g.key}>
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div class="head" data-group={g.key}
+    oncontextmenu={g.component ? (e) => componentMenu(e, g.component!) : undefined}>
     <button class="pick ht" aria-expanded={g.lines.length || g.fold ? isOpen(g.key) : undefined}
       onclick={() => toggleOpen(g.key)} title={isOpen(g.key) ? "Fold this group" : "Unfold this group"}>
       <span class="chev" class:down={isOpen(g.key)} aria-hidden="true">›</span>{g.title}
     </button>
     <span class="slot">{@render headBox(g.members, `the ${g.title.toLowerCase()} group`, "the whole group")}</span>
     <span class="muted hs">{g.summary ?? (g.members.length ? freeIn(g.members) : "")}</span>
+    {#if g.component}
+      {@const component = g.component}
+      <button class="ib more" aria-label="{g.title} actions" aria-haspopup="menu"
+        aria-expanded={menu?.kind === "component" && menu.component.index === component.index}
+        title="Delete this peak"
+        onclick={(e) => toggleMenu({ kind: "component", component, at: below(e.currentTarget, true),
+          anchor: e.currentTarget })}>{@render dots()}</button>
+    {/if}
   </div>
   {#if isOpen(g.key)}
     {#each g.lines as l (l.key)}{@render rowLine(l, false)}{/each}
@@ -2696,7 +2915,8 @@
     </nav>
   </header>
 
-  {#if error || refusal}<p class="bad">{refusal || error}</p>{/if}
+  {#if fileRefused && fileRefused.message === refusal}<FileRefusal refusal={fileRefused} />
+  {:else if error || refusal}<p class="bad">{refusal || error}</p>{/if}
 
   <div class="scroller" bind:this={scroller} onscroll={scrolled} style:--inkw="{inkWidth + 1}ch">
     {#if structure && !(structure.phases ?? []).length && rows.length}
@@ -2708,7 +2928,17 @@
     {:else if !rows.length}
       <p class="muted pad">No parameters. Open a project.</p>
     {:else if !tree.length}
-      <p class="muted pad">Nothing matches <span class="mono">{glob}</span>.</p>
+      <p class="muted pad">Nothing matches <span class="mono">{glob}</span>.
+        {#each featureHints(query, features) as hint (`${hint.phase} ${hint.feature}`)}
+          <button class="link hint" disabled={!hint.on && !!structuralWait} title={hint.on ? "Show its rows"
+            : structuralWait || hint.reason || "Switch it on, as the phase's ⋯ menu does"}
+            onclick={(e) => followHint(e, hint)}>{hintText(hint)}</button>
+        {/each}
+        {#each instrumentHints(query, instrumentFeatures, componentsOf(rows)) as hint (hint.glob ?? hint.id)}
+          <button class="link hint" disabled={!hint.glob && !!structuralWait} title={hint.glob ? "Show its rows"
+            : structuralWait || hint.reason || "Add it, as the instrument's ⋯ menu does"}
+            onclick={(e) => followInstrumentHint(e, hint)}>{hint.text}</button>
+        {/each}</p>
     {:else}
       {#each tree as section, si (section.key)}
         <span class="anc" data-anchor={section.key}></span>
@@ -2744,12 +2974,14 @@
           {#if section.kind === "phase"}
             <button class="ib" aria-label="{section.title} actions" aria-haspopup="menu"
               aria-expanded={menu?.kind === "phase" && menu.phase === phaseOf(section)}
-              title="Rename, add an atom, replace from a CIF"
+              data-more
+              title="Rename, add an atom or a correction, replace from a CIF"
               onclick={(e) => toggleMenu({ kind: "phase", phase: phaseOf(section),
                 at: below(e.currentTarget, true), anchor: e.currentTarget })}>{@render dots()}</button>
           {:else if section.kind === "instrument"}
             <button class="ib" aria-label="Instrument actions" aria-haspopup="menu"
-              aria-expanded={menu?.kind === "instrument"} title="Source and geometry"
+              aria-expanded={menu?.kind === "instrument"} data-more
+              title="Source and geometry, surface roughness, add a peak"
               onclick={(e) => toggleMenu({ kind: "instrument", at: below(e.currentTarget, true),
                 anchor: e.currentTarget })}>{@render dots()}</button>
           {:else}
@@ -2780,12 +3012,13 @@
 {#if menu}
   <Menu at={menu.at} label={menu.kind === "filter" ? "Free or fix" : menu.kind === "phase" ? "Phase"
     : menu.kind === "method" ? "Method"
-    : menu.kind === "instrument" ? "Instrument" : "Atom"}
+    : menu.kind === "instrument" ? "Instrument"
+    : menu.kind === "component" ? menu.component.title : "Atom"}
     anchor={menu.anchor} items={menuItems} onchoose={chooseMenu} onclose={() => (menu = null)} />
 {/if}
 
 {#if instrumentOpen}
-  <Instrument {rows} {anodes} {busy} {say} onlanded={landed} ondropped={dropPending}
+  <Instrument {rows} {anodes} {corpus} {busy} {say} onlanded={landed} ondropped={dropPending}
     onclose={() => (instrumentOpen = false)} />
 {/if}
 
@@ -3008,6 +3241,11 @@
 
   .pad {
     padding: 10px;
+  }
+
+  /* the offers after an empty filter stand as far apart as the band links */
+  .pad .hint {
+    margin-right: 14px;
   }
 
   .bad {
@@ -3528,6 +3766,25 @@
     padding: 0;
     transform: translateY(-50%);
     opacity: 0;
+  }
+
+  /* a peak's ⋯ stands under its band's, and shows as an atom's does */
+  .head .more {
+    grid-column: 4;
+    justify-self: end;
+    height: 24px;
+    opacity: 0;
+  }
+
+  .head .more:focus-visible,
+  .head .more[aria-expanded="true"] {
+    opacity: 1;
+  }
+
+  @media (hover: hover) {
+    .head:hover .more {
+      opacity: 1;
+    }
   }
 
   .atomtab tr.sel .more,

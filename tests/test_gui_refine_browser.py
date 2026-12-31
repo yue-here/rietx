@@ -21,6 +21,7 @@ from tests.test_gui_inventory_browser import (  # noqa: E402
     _frames,
     _open,
     _run_answered,
+    _saved,
     _serve,
     _wait_idle,
     browser,  # noqa: F401 - the shared fixture
@@ -135,7 +136,8 @@ def test_each_button_is_one_python_call(browser, served):  # noqa: F811
         assert len([n for n in nodes if n["name"] in ("final", "cell")]) >= 1
 
         # all at once, kept with the project over a reload
-        page.locator(".actions .stages input").click()
+        with _saved(page):
+            page.locator(".actions .stages input").click()
         page.reload()
         page.wait_for_selector(".actions .stages input")
         playwright.sync_api.expect(page.locator(".actions .stages input")).not_to_be_checked()
@@ -307,7 +309,12 @@ def test_a_plan_that_leaves_a_tick_out_says_so_where_the_answer_goes(browser, se
         head = client.get("/api/project")[1]["head"]
         page.locator("button.plan").click()
         line = _wait_slot(page, "^Not refined")
-        assert path in line and "Press Refine ticked" in line
+        # the bar shows the ways out whole, and its tooltip the name it may cut
+        slot = page.locator("footer.statusbar .run")
+        assert slot.get_attribute("title") == line and line.endswith(f"untick it: {path}.")
+        assert slot.evaluate("""(e, said) => { const g = document.createRange(), t = e.firstChild;
+          g.setStart(t, 0); g.setEnd(t, t.data.indexOf(said) + said.length);
+          return g.getBoundingClientRect().right <= e.getBoundingClientRect().right; }""", "or untick it")
         assert client.get("/api/project")[1]["head"] == head
         # a run from elsewhere is the newer answer
         assert client.post("/api/run", {"kind": "fit", "ticked": True})[0] == 200

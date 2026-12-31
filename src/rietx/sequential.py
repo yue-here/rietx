@@ -205,7 +205,12 @@ from ._nearmiss import check_choice, refuse_retired
 from .backend.api import backend_dtype_note
 from .crystallography.adp import U_NAMES
 from .crystallography.structure_factor import phase_orbit_split
-from .crystallography.symmetry import resolve_group, site_stabilizer_indices, site_twin_merge
+from .crystallography.symmetry import (
+    _order_with_ties,
+    resolve_group,
+    site_stabilizer_indices,
+    site_twin_merge,
+)
 from .crystallography.twins import (
     _fixed_by_symmetry,
     atom_moves,
@@ -214,6 +219,7 @@ from .crystallography.twins import (
     carry_body_sites,
     carry_restraints,
     constraints_followed_message,
+    entry_moves,
     keep_landed_tensors,
     merge_site_twins,
     numbering_moves,
@@ -245,7 +251,9 @@ from .refine import (
     _empty_match_findings,
     _extract_reflections,
     _judge_magnetic_groups,
+    _kept_split,
     _refined_state,
+    _refuse_modulation_outside_pawley,
     _refuse_unstated_texture,
     _refuse_without_atoms,
     _refuse_without_phases,
@@ -774,8 +782,7 @@ def _into_series_numbering(entry: SeriesEntry, moves: dict[str, str | None]) -> 
     that changed.  Every reader of the entries (trajectories, steps, fences,
     the table) then joins patterns by phase name and atom label without
     knowing that it does.  :attr:`SeriesEntry.floored` is left alone: the
-    chain writes it in the series numbering already, from the pattern the
-    floor was taken on.
+    chain writes it in the series numbering itself.
     """
     mapping: dict[str, str] = {}
     for row in [*entry.parameters, *entry.magnetic]:
@@ -1591,12 +1598,23 @@ def _floor_unsupported_moments(structure: Structure,
     ramp (the argument :func:`rietx.refine._flat_moment_paths` makes for never
     holding it).  Returns the structure unchanged, and no copy, when every site
     is supported.
+
+    **A modulus under the floor is raised to it.**  Above a transition the noise
+    asks for a negative m² on about half the patterns, and each such fit drives
+    the modulus closer to zero.  Carried on as fitted, it shrinks from pattern
+    to pattern.  The modulus's column shrinks with it, so the first step out is
+    about m*²/2m for a best moment m*, and the solver has to damp it by that
+    much.  Under about 1e-12 μ_B the damped step promises less than the solver
+    resolves, so the fit stops where it started, reads "converged", and every
+    later pattern does the same, whatever moment it carries.  A chain refined
+    downwards from above the transition lost a 3.3 μ_B moment on every pattern
+    that way.  A modulus tied to a named variable still can: it follows the
+    value :func:`_carry_variables` hands on, which no floor reaches.
     """
     from .crystallography.magnetic.operators import moment_magnitude
 
     # The scan runs on the *incoming* models and decides before anything is
-    # copied, so a chain whose every site is supported — and a chain whose
-    # unsupported moduli are already at nothing — pays one pass over the
+    # copied, so a chain whose every site is supported pays one pass over the
     # evidence and no deep copy at all.
     scales: list[tuple[str, int, int, float]] = []
     for row in evidence:
@@ -1614,9 +1632,8 @@ def _floor_unsupported_moments(structure: Structure,
             continue
         magnitude = float(moment_magnitude(
             atom.moment.values(), structure.phases[ip].cell.lengths_angles()))
-        # already at or below the floor: there is nothing stale to reseed, and
-        # a moment of nothing has no direction to preserve either
-        if magnitude <= MOMENT_FLOOR_MU_B:
+        # a moment of exactly nothing has no direction to preserve
+        if magnitude == 0.0:
             continue
         scales.append((row.path, ip, ja, MOMENT_FLOOR_MU_B / magnitude))
     if not scales:
@@ -1628,6 +1645,23 @@ def _floor_unsupported_moments(structure: Structure,
             par = getattr(moment, name)
             par.value = float(par.value) * scale
     return out, [path for path, *_rest in scales]
+
+
+def _started_at_floor(ref: Refinement, source: Structure,
+                      floored: Sequence[str]) -> list[str]:
+    """Which of ``source``'s ``floored`` moduli ``ref`` starts at the floor.
+
+    A narrow ``carry``, a hook or a tie can put a modulus elsewhere, so the
+    start is read off ``ref``'s own table, as every tie leaves it.  The paths
+    are ``ref``'s, each site followed as :func:`_values_onto` follows it.
+    """
+    if not floored:
+        return []
+    atoms = atom_moves(source, ref.structure)
+    start = {e.path: e.value for e in ref._working_table().entries}
+    return [new for p in floored
+            if (new := renumber_path(p, atoms)) in start
+            and math.isclose(abs(start[new]), MOMENT_FLOOR_MU_B, rel_tol=1e-3)]
 
 
 def _unseen_phases(diagnostics: Sequence[Diagnostic]) -> set[int]:
@@ -1735,17 +1769,167 @@ def _entry_from_result(index: int, label: str, x: float | None,
         node_id=result.node_id, tree_id=result.tree_id)
 
 
+def _starting_fit(start: "Structure | Refinement", instrument: Instrument | None,
+                  call: str) -> tuple[Structure, Instrument, Callable | None]:
+    """The models a series starts from, and the hook that declares what they do
+    not hold (:func:`_constraints_of`; ``None`` beside a plain ``Structure``).
+
+    A result in place of the ``Refinement`` that ran the fit is the likeliest
+    mistake, since ``fit`` returns it, so it is named here (WP-2004's reading,
+    ``refine.require_refinement``).
+    """
+    if isinstance(start, Refinement):
+        if instrument is not None:
+            raise TypeError(
+                f"{call} got a Refinement and an instrument. A Refinement brings "
+                "its own instrument: leave the argument out, or change it first "
+                "with ref.edit(instrument=...)")
+        return start.structure, start.instrument, _constraints_of(start)
+    if not isinstance(start, Structure):
+        raise TypeError(
+            f"{call} got {type(start).__name__}: pass a Structure and an Instrument, "
+            "or the Refinement that ran a fit (ref, not the result ref.fit() returned)")
+    if instrument is None:
+        raise TypeError(f"{call} needs an instrument beside a Structure. Only a "
+                        "Refinement brings its own")
+    return start, instrument, None
+
+
+def _constraints_of(ref: Refinement) -> Callable[[int, Refinement], None] | None:
+    """What ``ref`` was told and its models do not hold, as a series'
+    ``constrain`` hook (WP-2430).
+
+    A tie lives on ``Refinement._ties`` and a named variable on
+    ``Refinement._variables``, so a series built from ``ref.structure`` and
+    ``ref.instrument`` refines a tied scale freely and says nothing.  The hook
+    declares both again on each fit's own ``Refinement`` (WP-1441), variables
+    first since a tie may name one.  A fixed value needs no hook: it is
+    ``Parameter.vary`` on the models (WP-2341), or on the variable.
+
+    Two more facts come along where they apply: the site counts of a split pair
+    the last fit left on its special position (WP-2418), which
+    ``refine._kept_split`` uses only while a site still stands there, and the
+    wavelengths first declared, which ``WAVELENGTH_CALIBRATION`` measures from.
+    ``None`` where ``ref`` holds none of the four, so an unconstrained series
+    makes the call it always did.
+
+    The registers are copied here and per fit, so the caller may edit ``ref``
+    while the series runs.  They are written straight onto the fit's own
+    ``Refinement`` and not through ``tie`` and ``add_variable``: a coordinate
+    ``ref`` stores already holds what a tie onto its displacement adds, and
+    ``_apply_ties`` rebases the anchor on that, as a checkout does.  Their
+    paths are ``ref``'s, so they are read onto the fit's own numbering first
+    (``Refinement._carry_twin_moves``): a ``prepare`` that adds a phase ahead
+    of a tied one would otherwise tie the wrong pair.
+    """
+    # the site counts of a reopened project are looked up with its pattern
+    ref._settle_split(None if ref._project is None else ref._project.data)
+    ties = {p: t.model_copy(deep=True) for p, t in ref._ties.items()}
+    variables = {n: v.model_copy(deep=True) for n, v in ref._variables.items()}
+    kept = _kept_counts(ref)
+    counts = dict(ref._answer_split) if kept else {}
+    began = _where_kept_counts_began(ref) if kept else {}
+    declared = list(ref._declared_wavelengths)
+    if declared == _declared_wavelengths(ref.instrument):
+        declared = []
+    if not (ties or variables or counts or declared):
+        return None
+    told_on = ref.structure.model_copy(deep=True)
+
+    def constrain(index: int, member: Refinement) -> None:
+        moves = numbering_moves(told_on, member.structure)
+        member._variables = {n: v.model_copy(deep=True) for n, v in variables.items()}
+        member._ties = {p: t.model_copy(deep=True) for p, t in ties.items()}
+        member._carry_twin_moves(moves, member._twin_findings)
+        if counts:
+            if member._answer_split is None:    # a warm start brings its own
+                member._answer_split = {now: at for p, at in counts.items()
+                                        if (now := moves.renumber(p)) is not None}
+            now_kept = _kept_counts(member)
+            member._sites_began = {
+                **{now: at for p, at in began.items()
+                   if (now := moves.renumber(p)) in now_kept},
+                **member._sites_began}
+        if len(declared) == len(member._declared_wavelengths):
+            member._declared_wavelengths = list(declared)
+        # a follower starts where its source stands on this pattern
+        table = member._working_table()
+        table.refresh_ties()
+        member._write_back(table)
+
+    return constrain
+
+
+def _kept_counts(ref: Refinement) -> set[str]:
+    """The atoms ``ref`` counts more often than their coordinates say, since
+    the last fit refined them as a split pair (``refine._kept_split``)."""
+    answer = ref._answer_split
+    if not isinstance(answer, dict):
+        return set()
+    return {_atom_paths.base(ip, phase.atoms, j)
+            for ip, (phase, split) in enumerate(zip(
+                ref.structure.phases, _kept_split(ref.structure, answer), strict=True))
+            for j, (was, now) in enumerate(zip(split, phase_orbit_split(phase),
+                                               strict=True))
+            if len(was[0]) > len(now[0])}
+
+
+def _where_kept_counts_began(ref: Refinement) -> dict[str, tuple[float, float, float]]:
+    """The last place each of those atoms stood at that count, off ``ref``'s
+    own history: a pattern's log starts there, so its steps are drawn at the
+    count they were fitted at (``Refinement._where_counts_began``).  An atom a
+    rigid body places is left out, since the body's pose says where it is."""
+    if ref.history is None:
+        return {}
+    placed = {_atom_paths.base(ip, phase.atoms, j)
+              for ip, phase in enumerate(ref.structure.phases)
+              for j, atom in enumerate(phase.atoms)
+              if any(atom.label in body.atoms for body in phase.rigid_bodies)}
+    out: dict[str, tuple[float, float, float]] = {}
+    for node in reversed(ref.history.lineage(ref._head_id)):
+        for path, at in _counts_began(ref, node.state.structure).items():
+            if path not in placed:
+                out.setdefault(path, at)
+    return out
+
+
+def _told_first(told: Callable | None, constrain: Callable | None) -> Callable | None:
+    """The one ``constrain`` hook of a series started from a ``Refinement``:
+    what it was told, then the caller's own hook, so neither is lost.
+
+    A variable or a tie the caller's hook declares again raises in the verb
+    itself, before any fit, and the note says why it is already there.
+    """
+    if told is None or constrain is None:
+        return told or constrain
+
+    def both(index: int, ref: Refinement) -> None:
+        told(index, ref)
+        try:
+            constrain(index, ref)
+        except ValueError as exc:
+            exc.add_note("This series was started from a Refinement, so its ties and "
+                         "variables are declared on every pattern before constrain "
+                         "runs. Leave them out of constrain.")
+            raise
+
+    return both
+
+
 class SequentialRefinement:
     """Refine an ordered series of patterns, each warm-started from the last.
 
     Parameters
     ----------
     structure
-        The phases the first pattern starts from. It is copied, so the object passed in
-        never changes; ``fitted_structures`` holds each pattern's refined copy.
+        The phases the first pattern starts from, or the :class:`Refinement` of a finished
+        fit, whose ties and named variables then hold on every pattern. It is copied, so
+        the object passed in never changes; ``fitted_structures`` holds each pattern's
+        refined copy.
     instrument
         The instrument every pattern was measured on, copied the same way; the refined
-        copies are ``fitted_instruments``.
+        copies are ``fitted_instruments``. Left out beside a ``Refinement``, which brings
+        its own.
     backend
         What computes the derivatives, as for :class:`Refinement`.
     solver
@@ -1767,6 +1951,34 @@ class SequentialRefinement:
 
     Notes
     -----
+    **Starting from a finished fit** (WP-2430)::
+
+        ref = rx.Refinement(structure, instrument)
+        ref.tie("phases.1.scale", "phases.0.scale", scale=0.1)
+        ref.fit(patterns[0])
+        series = rx.SequentialRefinement(ref).fit(patterns, x=temperatures)
+
+    A tie and a named variable live on the ``Refinement`` and in neither
+    model, so ``SequentialRefinement(ref.structure, ref.instrument)`` starts
+    from the same values and refines the tied scale freely.  From ``ref``
+    itself the series takes, copied when it is built:
+
+    * the structure and the instrument with their fitted values, and with them
+      each fixed or refined setting, the limits, the restraints and the
+      background;
+    * the ties, formulas included, and the named variables with their limits
+      and settings, declared on every fit of the series before the caller's
+      own ``constrain``: each rung of the ladder, the backward chain and the
+      ``verify_steps`` refits;
+    * the site count of a split pair the fit left on its special position,
+      and the wavelengths first declared, which ``WAVELENGTH_CALIBRATION``
+      measures from.
+
+    It does not take the plan, the mode or the fit range, which are arguments
+    of :meth:`fit`, nor ``backend`` and ``solver``, which are arguments here.
+    The fit's Le Bail or Pawley intensities stay behind too: the first pattern
+    extracts its own.
+
     ``carry`` is a list of dot-path globs (fnmatch, the ``set_vary``
     convention) naming which parameters cross the pattern boundary; the default
     ``["*"]`` carries everything, and anything excluded restarts from the
@@ -1799,7 +2011,8 @@ class SequentialRefinement:
     is the serializable one.
     """
 
-    def __init__(self, structure: Structure, instrument: Instrument, *,
+    def __init__(self, structure: Structure | Refinement,
+                 instrument: Instrument | None = None, *,
                  backend: str = "numpy", solver: str = DEFAULT_SOLVER,
                  carry: Sequence[str] = ("*",),
                  carry_hkl_intensities: bool = True,
@@ -1810,9 +2023,16 @@ class SequentialRefinement:
         check_choice("solver", solver, SOLVERS)
         self._backend = backend
         self._solver = solver
+        stated = isinstance(structure, Structure)
+        #: declares what the ``Refinement`` it starts from was told, on every
+        #: pattern before the caller's own ``constrain`` (WP-2430)
+        structure, instrument, self._told = _starting_fit(
+            structure, instrument, "SequentialRefinement")
         # the caller's statement is judged once, here; each pattern's
-        # ``Refinement`` is built from carried (refined) values and is not
-        _judge_magnetic_groups(structure)
+        # ``Refinement`` is built from carried (refined) values and is not,
+        # nor is one a ``Refinement`` already judged
+        if stated:
+            _judge_magnetic_groups(structure)
         self.structure = structure.model_copy(deep=True)
         self.instrument = instrument.model_copy(deep=True)
         # a bare string is one pattern: split into characters, its ``*``
@@ -2041,6 +2261,10 @@ class SequentialRefinement:
 
                 series.fit(patterns, plan=plan, constrain=constrain)
 
+            A series started from a ``Refinement`` declares that fit's ties
+            and variables first and then calls this, so the hook adds to them.
+            One it declares again raises before the first fit.
+
             A tie and a named variable are facts of a refinement that live in
             no model (``Refinement._ties`` and ``._variables`` are the one
             authority for each), so `carry`, which moves values between
@@ -2128,7 +2352,7 @@ class SequentialRefinement:
         # raise identically, and the ladder would read the first raise as a
         # divergence to escalate against.
         _refuse_without_phases(self.structure, "refine_sequential")
-        refuse_retired("refine_sequential()", retired, RETIRED_FIT_KEYWORDS)
+        refuse_retired("SequentialRefinement.fit()", retired, RETIRED_FIT_KEYWORDS)
         patterns = list(patterns)
         if not patterns:
             raise ValueError("a sequential refinement needs at least one pattern")
@@ -2145,8 +2369,9 @@ class SequentialRefinement:
         check_mode(mode)
         self.structure._refuse_unstated_moment_ions()
         if prepare is None and constrain is None and declare is None:
-            # a hook may supply the atoms or the geometry and a declaration fix the scale, and
-            # then each pattern's fit asks
+            # a hook may supply the atoms or the geometry or mark a phase Pawley and a
+            # declaration fix the scale, and then each pattern's fit asks
+            _refuse_modulation_outside_pawley(self.structure, mode, "refine_sequential")
             _refuse_without_atoms(self.structure, mode, "refine_sequential()")
             _refuse_unstated_texture(self.structure, self.instrument, mode,
                                      "refine_sequential()")
@@ -2192,8 +2417,10 @@ class SequentialRefinement:
                 # refuse is refused here, before a run is recorded.  A hook
                 # can settle it, so with one the first pattern is asked.
                 with _refined_state():
-                    built = base_plan.build(
-                        Refinement(self.structure, self.instrument), mode)
+                    first = Refinement(self.structure, self.instrument)
+                if self._told is not None:
+                    self._told(0, first)
+                built = base_plan.build(first, mode)
                 base_plan = replace(base_plan, n_stages=len(built.stages))
         pawley_any = mode == "pawley" or any(
             ph.intensities == "pawley" for ph in self.structure.phases)
@@ -2231,6 +2458,9 @@ class SequentialRefinement:
         if staged is False:
             # the staged rung would repeat the first one from the same start
             ladder = [rung for rung in ladder if rung[0] != "warm_staged"]
+
+        # after every check above that a hook of the caller's own switches off
+        constrain = _told_first(self._told, constrain)
 
         order = list(range(len(patterns)))
         if direction == "backward":
@@ -2583,7 +2813,6 @@ class SequentialRefinement:
         for position, k in enumerate(order):
             data = patterns[k]
             warm = previous is not None
-            start_floor = list(pending_floor) if warm else []
             stamp = {"series_index": k, "series_label": names[k],
                      "series_n": n, "series_pass": pass_name}
             attempts = ladder if warm else [("cold", base_plan, False)]
@@ -2648,7 +2877,8 @@ class SequentialRefinement:
                         hold_source=None if rung_warm else hold_source,
                         hold_vars=None if rung_warm else hold_vars,
                         previous_axial_tied=previous_axial_tied and rung_warm,
-                        previous_split=previous_split if rung_warm else None)
+                        previous_split=previous_split if rung_warm else None,
+                        floored=pending_floor if rung_warm else ())
                 except RefinementCancelled:
                     cancelled = True
                     break
@@ -2753,13 +2983,12 @@ class SequentialRefinement:
             entry.rungs_tried = list(tried)
             entry.rungs_raised = dict(raised)
             entry.seeded_from = previous_index if warm else None
-            # the floor reached the kept attempt only if that attempt was warm
-            entry.floored = start_floor if best_rung != "cold" else []
             # every path now in the series numbering, so a pattern whose
             # ``prepare`` added or removed a phase or an atom joins each
             # trajectory by name (WP-1991)
             moves = self._numbering.moves(best_ref.structure)
             _into_series_numbering(entry, moves)
+            entry.floored = [renumber_path(p, moves) or p for p in best_ref._floored]
             entry.held_values = _held_values(best_ref, moves)
             entry.held_shift_over_esd = _held_shift_over_esd(best_ref, data, moves)
             if len(tried) > 1:
@@ -2807,10 +3036,8 @@ class SequentialRefinement:
                 # fitted value; only the *carry source* is floored, and on a
                 # chain with no unsupported moment it is the same object.
                 # the floor is applied to this pattern's own model, so it reads
-                # the moment rows in that model's numbering, and the paths it
-                # floored are recorded in the series' (WP-1991)
+                # the moment rows in that model's numbering (WP-1991)
                 own = entry.pattern_paths or {}
-                to_series = {p: s for s, p in own.items()}
                 # a pattern kept from the cold rung began at the declared
                 # model, and the last pattern that saw the phase is nearer
                 fitted = models[k][0]
@@ -2829,11 +3056,10 @@ class SequentialRefinement:
                 seen_phases.update({p.name: (names[k], p.cell.a.value)
                                     for ip, p in enumerate(fitted.phases)
                                     if ip not in unseen})
-                carried, floored_own = _floor_unsupported_moments(
+                carried, pending_floor = _floor_unsupported_moments(
                     carried,
                     [r.model_copy(update={"path": own.get(r.path, r.path)})
                      for r in entry.magnetic])
-                pending_floor = [to_series.get(p, p) for p in floored_own]
                 previous = (carried, models[k][1])
                 previous_split = getattr(best_ref, "_answer_split", None)
                 # the register, never ``StageResult.tied``: a kept Le Bail
@@ -2906,7 +3132,8 @@ class SequentialRefinement:
                  hold_source: tuple[Structure, Instrument] | None = None,
                  hold_vars: dict[str, float] | None = None,
                  previous_axial_tied: bool = False,
-                 previous_split: Mapping[str, tuple] | None = None):
+                 previous_split: Mapping[str, tuple] | None = None,
+                 floored: Sequence[str] = ()):
         """One pattern: warm the models from ``previous``, then run ``plan``.
 
         ``previous_axial_tied`` says the fit ``previous`` came from ended with
@@ -2914,6 +3141,9 @@ class SequentialRefinement:
         that fit's S/L and declares no slit height.
 
         ``previous_split`` is that fit's site counts (:func:`_counts_carried`).
+
+        ``floored`` names the moduli of ``previous`` that
+        :func:`_floor_unsupported_moments` put at the floor, in its numbering.
 
         ``hold_source`` and ``hold_vars`` are where a cold fit's held paths
         read their values (:func:`_keep_held_values`); ``None`` leaves each
@@ -2932,6 +3162,7 @@ class SequentialRefinement:
             # the images are judged against the warm start, so a site the
             # previous fit landed on a mirror is not blamed on the hook
             warm = structure.model_copy(deep=True)
+            warm_instrument = instrument.model_copy(deep=True)
             prepare(index, data, structure, instrument)
             _refuse_duplicate_names(
                 structure, f"pattern {index} ({label!r}), after prepare")
@@ -2943,7 +3174,9 @@ class SequentialRefinement:
             # and then the checks a list changed in place skipped, as
             # ``Refinement.edit`` runs them, so a broken hook is named here
             try:
-                structure, dropped, followed = carry_restraints(warm, structure)
+                structure, dropped, followed = carry_restraints(
+                    warm, structure,
+                    entry_moves(warm, structure, warm_instrument, instrument))
                 structure._check_atom_references()
                 moved = restraint_images_moved(warm, structure)
                 if moved:
@@ -2968,7 +3201,7 @@ class SequentialRefinement:
         # in the atom numbering ``ref`` was built with, as its table reads it
         moves = numbering_moves(self.structure, ref.structure)
         ref._opened_limits = {new: lim for p, lim in opened.items()
-                              if (new := renumber_path(p, moves)) is not None}
+                              if (new := moves.renumber(p)) is not None}
         # A tie never crosses a pattern, and this pattern's own stage makes it
         # again.  Told apart from a height the caller declares, which
         # ``prepare`` may just have done, by where the value came from (WP-2012)
@@ -3022,6 +3255,9 @@ class SequentialRefinement:
         _carry_variables(ref, previous_vars or {}, self.carry)
         # what a phase this pattern cannot see hands on (_unseen_as_handed_in)
         ref._handed_in = ref.structure.model_copy(deep=True)
+        # a cold fit has no ``previous`` and starts nothing at the floor
+        ref._floored = (_started_at_floor(ref, previous[0], floored)
+                        if previous is not None else [])
         if isinstance(plan, _FlagPlan):
             # outside the guard below: a setting nobody made is the caller's
             # to answer, never a rung that lost
@@ -3793,6 +4029,23 @@ def _noise_floor(*values) -> float:
     return NOISE_FLOOR_REL * max(1.0, magnitude)
 
 
+def _largest_first(rows: list, sizes: list[float | None]) -> list:
+    """``rows`` by ``|size|``, largest first, a ``None`` size last.
+
+    Sizes equal to :data:`NOISE_FLOOR_REL` keep their order in ``rows``.  The
+    atoms of one rigid body make one step in units of one esd, and their sizes
+    differ in the last digits: by up to 5e-12 of themselves over the bodies of
+    ``tests/test_placed_limits.py``, where unrelated paths come no nearer than
+    6e-5 (WP-2018).
+    """
+    size = np.asarray([math.nan if s is None else abs(s) for s in sizes])
+    # an equal ratio is an equal difference of logs; 0 is the smallest there is
+    tiny = np.finfo(np.float64).tiny
+    key = np.where(np.isnan(size), 800.0,
+                   -np.log(np.clip(size, tiny, np.finfo(np.float64).max)))
+    return [rows[i] for i in _order_with_ties(key, NOISE_FLOOR_REL)]
+
+
 def _rows_of_first_pairs(steps: list[SeriesStep], k: int) -> list[SeriesStep]:
     """Every row of ``steps`` whose pattern pair is among its first ``k`` pairs.
 
@@ -4017,10 +4270,8 @@ def _series_steps(series: SeriesResult,
                 path=path, labels=(traj.labels[k], traj.labels[k + 1]),
                 indices=(int(idx[k]), int(idx[k + 1])),
                 step=step, size_esd=size))
-    # stable, so equal sizes keep path order, then series order
-    out.sort(key=lambda s: (s.size_esd is None,
-                            0.0 if s.size_esd is None else -abs(s.size_esd)))
-    return out
+    # equal sizes keep path order, then series order
+    return _largest_first(out, [s.size_esd for s in out])
 
 
 def _where_in_series_numbering(entry: SeriesEntry, path: str) -> str:
@@ -4690,9 +4941,8 @@ def _direction_gaps(forward: SeriesResult,
                 path=path, label=f.labels[i], index=fe.index,
                 forward=float(vf[k]), backward=float(vb[k]), gap=gap,
                 gap_esd=size, forward_rung=fe.rung, backward_rung=be.rung))
-    # stable, so equal sizes keep path order, then series order
-    out.sort(key=lambda g: (g.gap_esd is None,
-                            0.0 if g.gap_esd is None else -abs(g.gap_esd)))
+    # equal sizes keep path order, then series order
+    out = _largest_first(out, [g.gap_esd for g in out])
     return out, _path_check_coverage(missing, len(known), unjudged)
 
 
@@ -4766,8 +5016,9 @@ def _direction_costs(forward: SeriesResult,
     return out
 
 
-def refine_sequential(patterns: Sequence[PatternData], structure: Structure,
-                      instrument: Instrument, *,
+def refine_sequential(patterns: Sequence[PatternData],
+                      structure: Structure | Refinement,
+                      instrument: Instrument | None = None, *,
                       carry: Sequence[str] = ("*",),
                       carry_hkl_intensities: bool = True,
                       backend: str = "numpy", solver: str = DEFAULT_SOLVER,
@@ -4781,9 +5032,12 @@ def refine_sequential(patterns: Sequence[PatternData], structure: Structure,
         The patterns, in the order the chain walks them. Each must be on a 2θ axis; a
         time-of-flight pattern is refused before the first fit.
     structure
-        The phases the first pattern starts from. The object passed in never changes.
+        The phases the first pattern starts from, or the :class:`Refinement` of a finished
+        fit, whose ties and named variables then hold on every pattern. The object passed
+        in never changes.
     instrument
-        The instrument every pattern was measured on, which never changes either.
+        The instrument every pattern was measured on, which never changes either. Left
+        out beside a ``Refinement``, which brings its own.
     carry
         Globs over the parameter dot-paths naming the values that pass from one
         pattern's answer to the next one's start. A parameter that none matches starts
@@ -4809,7 +5063,9 @@ def refine_sequential(patterns: Sequence[PatternData], structure: Structure,
 
     Notes
     -----
-    ``refine_sequential(patterns, structure, instrument, x=temperatures)``.
+    ``refine_sequential(patterns, structure, instrument, x=temperatures)``, or
+    ``refine_sequential(patterns, ref, x=temperatures)`` from a finished fit.
+    :class:`SequentialRefinement` says what a series takes from one.
     Keyword arguments beyond ``carry``/``carry_hkl_intensities``/``backend``/
     ``solver``/``history`` go to :meth:`SequentialRefinement.fit`.
     """

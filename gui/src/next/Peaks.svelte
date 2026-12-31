@@ -12,11 +12,13 @@
    * grows a peak runs off the top of its window.
    *
    * The prototype's screen, restated in WP-2218 § Context: a title line saying
-   * what the graph shows, with "Show" and its two choices; up to three windows
-   * in a grid of 240 px columns, each titled ‹, the 2θ in mono, the hkl and
-   * phase muted, ›. The maintainer's look of 2026-11-19 asked for more: the
-   * grid is filled with as many windows as fit, spread across 2θ, under an
-   * overview of the whole pattern that shades each shown window's range. "Data and model" draws the crosses, the last fit and any
+   * what the graph shows, with what each window draws; windows in a grid of
+   * columns at least 240 px wide, each titled ‹, the 2θ in mono, the hkl and
+   * phase muted, ›. They stand under an overview of the whole pattern that
+   * shades each shown window's range (the maintainer's look of 2026-11-19).
+   * "Show" chooses which peaks the windows open on, with a line that says how
+   * (WP-2436, approved 2026-12-30). Six open, in place of as many as fit, and
+   * the grid scrolls where it has no room for them. "Data and model" draws the crosses, the last fit and any
    * preview over a 44 px residual strip with its ±3 esd band. "Peak shape
    * alone" draws the model over its background, the last fit and the preview.
    * Under a preview the last fit is the grey `--plot-last`, solid (the
@@ -30,10 +32,11 @@
 
   import type { PreviewAnswer } from "../lib/interactive";
   import { formatHkl } from "../lib/peaks";
-  import { FIGURE_MIN, firstPicks, gridShape, netCurve, peakWindows, shapeRange, SHOWN,
-           windowRange, type PeakWindow } from "../lib/peakwin";
+  import { arrange, choosePeaks, type Choosing, FIGURE_MIN, fittedRange, holding, howChosen, netCurve, peakList,
+           shapeRange, windowRange, type PeakWindow } from "../lib/peakwin";
   import { curveColors } from "../lib/plot";
   import Choice from "./Choice.svelte";
+  import Menu, { type MenuAt, type MenuItem } from "./Menu.svelte";
   import { midline } from "./words";
   import { fontLoads } from "./fonts";
   import type { Drawn } from "./pattern";
@@ -101,24 +104,75 @@
     void load();
   });
 
-  const windows = $derived(curves ? peakWindows(curves) : []);
+  const windows = $derived(curves ? peakList(curves) : []);
 
-  // the grid holds as many windows as fit (WP-2218); until it is measured it
-  // holds the prototype's three in one column
+  // which peaks the windows open on (WP-2436): a view choice, session-local
+  let choosing = $state<Choosing>("across");
+  let chooser: HTMLButtonElement | undefined = $state();
+  let chooserAt = $state<MenuAt | null>(null);
+  const unranked = $derived(curves?.arrays.cumulative_chi2 && windows.length ? ""
+    : "Run a fit first, since this ranks by χ²");
+  let refused = $state("");
+  $effect(() => {
+    if (!unranked) refused = "";
+  });
+
+  const CHOICES: { id: Choosing; label: string; title: string }[] = [
+    { id: "across", label: "Peaks across the pattern", title: "Show the strongest peak in each sixth of the pattern" },
+    { id: "worst", label: "Worst fitted peaks", title: "Show the peaks that add most to χ²" },
+    { id: "strongest", label: "Strongest peaks", title: "Show the tallest peaks in the fit" },
+  ];
+  const chosen = $derived(CHOICES.find((c) => c.id === choosing)!);
+  const choices = $derived<MenuItem[]>(CHOICES.map((c) => {
+    const why = c.id === "worst" ? unranked : "";
+    return { ...c, radio: true, checked: c.id === choosing, dimmed: !!why, title: why || c.title };
+  }));
+
+  /** The menu's rows for the palette, which has no greyed row to refuse. */
+  export function menuRows(): MenuItem[] {
+    return choices.map((c) => ({ ...c, disabled: c.dimmed }));
+  }
+
+  export function runMenuRow(id: string) {
+    refused = id === "worst" ? unranked : "";
+    if (refused) return;
+    choosing = id as Choosing;
+    // the choice made again brings its own windows back
+    stepped = null;
+  }
+
+  function openChooser() {
+    if (chooserAt) return (chooserAt = null);
+    const r = chooser!.getBoundingClientRect();
+    chooserAt = { x: r.left, y: r.bottom + 4 };
+  }
+
+  function closeChooser() {
+    if (document.activeElement?.closest(".rx-menu")) chooser?.focus({ preventScroll: true });
+    chooserAt = null;
+  }
+
+  // a new set of peaks (a fit landed) or a new choice starts again from the
+  // chosen ones; a payload with the same peaks keeps the windows the person
+  // stepped to. Derived rather than reset in an effect, so a render never
+  // indexes a shorter set with the last set's picks
+  const range = $derived(curves ? fittedRange(curves) : null);
+  const opening = $derived(choosePeaks(windows, choosing, range));
+  const windowsKey = $derived(`${opening.join(",")}:${windows.map((w) => w.center).join(",")}`);
+  let stepped = $state<{ key: string; picks: number[] } | null>(null);
+  const picks = $derived(stepped?.key === windowsKey ? stepped.picks : opening);
+  /** Each choice's line. All are laid out in one cell and one is shown, so a
+   *  choice never rewraps the row and moves the windows (gui/STYLE.md,
+   *  principle 4). */
+  const lines = $derived(windows.length ? CHOICES.map(({ id }) => ({ id, text: howChosen(id, windows,
+    id === choosing ? opening : choosePeaks(windows, id, range), range) })) : []);
+
+  // the grid's room, less its padding
   let width = $state(0);
   let height = $state(0);
-  const grid = $derived(width && height ? gridShape(width - 32, height - 12) : { cols: 1, rows: SHOWN });
+  const grid = $derived(arrange(picks.length, Math.max(1, width - 32), Math.max(1, height - 12)));
   const cols = $derived(grid.cols);
   const rows = $derived(grid.rows);
-
-  // a new set of windows (a fit landed) or a new count starts again from the
-  // first picks; a payload framing the same reflections keeps the windows the
-  // person stepped to. Derived rather than reset in an effect, so a render
-  // never indexes a shorter set with the last set's picks
-  const windowsKey = $derived(`${cols * rows}:${windows.map((w) => w.center).join(",")}`);
-  let stepped = $state<{ key: string; picks: number[] } | null>(null);
-  const picks = $derived(stepped?.key === windowsKey ? stepped.picks
-    : firstPicks(windows.length, cols * rows));
 
   /** The last fit's model on the pattern's channels, its channels' 2θ, and
    *  the model over its background there. */
@@ -256,9 +310,10 @@
     const px = (x: number) => L + ((x - w.lo) / (w.hi - w.lo)) * pw;
     const fitTT = lastFit.tt;
     const pv = preview?.curves.arrays;
-    // the y range is the last fit's alone, so a preview never rescales it
+    // the y range is the last fit's and the fits' drawn over it, so a preview
+    // never rescales it
     const [y0, y1] = data
-      ? windowRange(tt, obs, lastFit.on, w.lo, w.hi)
+      ? windowRange(tt, obs, lastFit.on, w.lo, w.hi, overlays.map((o) => o.drawn))
       : fitTT && lastFit.net ? shapeRange(fitTT, lastFit.net, w.lo, w.hi) : [0, 1];
     const py = (y: number) => T + ((y1 - y) / (y1 - y0)) * ph;
     ctx.save();
@@ -307,11 +362,16 @@
       const top = T + ph + 6, h = STRIP - 12;
       // the strip's scale is the last fit's too, as the pattern graph's
       // residual pane keeps its y range under a preview (WP-2128 call 10); a
-      // preview residual past it is clipped to the strip
+      // preview residual past it is clipped to the strip. A fit drawn over the
+      // last one is held whole
       let m = 5;
       if (fitTT && delta)
         for (let q = 0; q < fitTT.length; q++)
           if (fitTT[q] >= w.lo && fitTT[q] <= w.hi && Number.isFinite(delta[q])) m = Math.max(m, Math.abs(delta[q]));
+      for (const { drawn } of overlays) {
+        const [a, b] = holding(-m, m, drawn.tt, drawn.delta, w.lo, w.hi) as [number, number];
+        m = Math.max(-a, b);
+      }
       const qy = (r: number) => top + h / 2 - (r / m) * (h / 2);
       // the ±3 esd band, in the pattern graph's band ink
       ctx.fillStyle = band;
@@ -365,9 +425,25 @@
       {/if}
     </div>
     <div class="gctl">
-      <Choice label="Show" before="Show" options={SHOWS} value={show} onchoose={(id) => (show = id)}
+      <Choice label="Draw" options={SHOWS} value={show} onchoose={(id) => (show = id)}
         disabled={!windows.length} hint="Choose what each window draws" />
     </div>
+  </div>
+
+  <div class="how">
+    <span class="vg">Show
+      <span class="stack"><button class="mbtn" bind:this={chooser} aria-haspopup="menu" aria-expanded={!!chooserAt}
+        aria-label="Show: {chosen.label}" title="Choose which peaks the windows show" onclick={openChooser}
+        >{@render face(chosen.label)}</button>
+        {#each CHOICES as c (c.id)}<span class="mbtn unseen" aria-hidden="true">{@render face(c.label)}</span>{/each}</span></span>
+    <span class="said stack">
+      {#if lines.length && !refused}
+        {#each lines as l (l.id)}<span class:unseen={l.id !== choosing}>{l.text}</span>{/each}
+      {:else}
+        <span role="status">{refused ? `${refused}.` : ""}</span>
+        {#if unranked}<span class="unseen">{unranked}.</span>{/if}
+      {/if}
+    </span>
   </div>
 
   {#if windows.length}
@@ -411,6 +487,13 @@
   </div>
 </div>
 
+{#if chooserAt}
+  <Menu at={chooserAt} label="Show" anchor={chooser} items={choices} onchoose={runMenuRow} onclose={closeChooser} />
+{/if}
+
+{#snippet face(label: string)}{label}<svg class="chev" viewBox="0 0 16 16" aria-hidden="true"
+  ><path d="M4.5 6.25 8 9.75l3.5-3.5" /></svg>{/snippet}
+
 <style>
   .peaksgraph {
     flex: 1 1 auto;
@@ -427,6 +510,35 @@
     display: grid;
     gap: 16px;
     padding: 0 16px 12px;
+  }
+
+  /* the line that says how sits beside the menu, and under it where the graph
+     is narrow */
+  .how {
+    flex: none;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 8px;
+    padding: 0 16px 8px;
+  }
+
+  .how .said {
+    color: var(--muted);
+  }
+
+  /* every text in one cell, so the place kept is the largest one's */
+  .stack {
+    display: inline-grid;
+    justify-items: start;
+  }
+
+  .stack > * {
+    grid-area: 1 / 1;
+  }
+
+  .unseen {
+    visibility: hidden;
   }
 
   .overview {

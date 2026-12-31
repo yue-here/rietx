@@ -419,7 +419,7 @@ The package does not apply them on its own.
 | Field | Is | Reads as |
 |---|---|---|
 | `SuggestedAction.kind` | the action, from the closed vocabulary below | the field to branch on |
-| `SuggestedAction.parameter_paths` | the dot-paths the action would free | empty for an action that is not a parameter move: adding a phase or changing the background model edits the model, not the free set |
+| `SuggestedAction.parameter_paths` | the dot-paths the action would free | `*` stands for any phase or atom; a kind that is advice names none |
 | `SuggestedAction.rationale` | a paragraph of prose | written to be read, naming the competing readings where there are any |
 | `SuggestedAction.alternatives` | other kinds the same evidence supports | empty when the evidence names one cause |
 | `SuggestedAction.expected_delta_chi2` | the linear model's predicted fall in the reduced χ², or `None` | one number per report; read the paragraph below the table |

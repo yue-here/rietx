@@ -267,7 +267,7 @@ def released_arm(structure: Structure, body: str, *, phase: int | None = None,
     ``phase`` names the phase when two phases carry a body of that name.
     """
     from ..crystallography.riding import riding_parents
-    from ..crystallography.structure_factor import compile_phase_sites
+    from ..model.restraints import _phase_symops
 
     ip, b = _body_at(structure, body, phase)
     ph = structure.phases[ip]
@@ -282,23 +282,19 @@ def released_arm(structure: Structure, body: str, *, phase: int | None = None,
     free_j = {index[lab] for lab in chosen}
     rider_j = {index[h] for h in riders}
     _, bonds, angles, places = _template_geometry(ph, rb)
-    sites = compile_phase_sites(ph)
-    image = {p: _image_op(sites, p[0], np.array([ph.atoms[p[0]].x.value,
-                                                ph.atoms[p[0]].y.value,
-                                                ph.atoms[p[0]].z.value]), y)
-             for p, y in places.items()}
+    symops = _phase_symops(ph)
+    image = {p: _image_code(symops, ph.atoms[p[0]], y, rb.name) for p, y in places.items()}
 
     def kept(*js):
         return not rider_j & set(js) and bool(free_j & set(js))
     lab = [a.label for a in ph.atoms]
     restraints: list[BondRestraint | AngleRestraint] = [
         BondRestraint(atom_i=lab[i], atom_j=lab[q[0]], target=d, sigma=bond_sigma,
-                      op_index=image[q][0], translation=image[q][1])
+                      symmetry_j=image[q])
         for i, q, d in bonds if kept(i, q[0])]
     restraints += [AngleRestraint(atom_i=lab[p[0]], atom_j=lab[k], atom_k=lab[q[0]],
-                                  target_deg=a, sigma=angle_sigma, op_index_i=image[p][0],
-                                  translation_i=image[p][1], op_index_k=image[q][0],
-                                  translation_k=image[q][1])
+                                  target_deg=a, sigma=angle_sigma,
+                                  symmetry_i=image[p], symmetry_k=image[q])
                    for p, k, q, a in angles if kept(p[0], k, q[0])]
     released = structure.model_copy(deep=True)
     released.phases[ip] = ph.model_copy(update={
@@ -423,17 +419,25 @@ def _template_geometry(phase, body):
     return members, bonds, angles, places
 
 
-def _image_op(sites, j, x, y) -> tuple[int, tuple[int, int, int]]:
-    """The frozen orbit operation of atom ``j`` (stored at fractional ``x``)
-    and the lattice shift that put it at the fractional point ``y``: a
-    restraint's ``op_index`` and ``translation``."""
-    ops_r, ops_t = sites.ops[j]
-    for k, (r, t) in enumerate(zip(ops_r, ops_t, strict=True)):
-        d = np.asarray(y) - (np.asarray(r) @ x + np.asarray(t))
+def _image_code(symops, atom, y, body: str) -> str:
+    """The symmetry code of the image that puts ``atom`` at the fractional point
+    ``y``, for a restraint's ``symmetry_j``.  Refused where a shift is past what
+    a code holds, which takes a body stored some cells from the unit cell."""
+    from ..model.geometry import _symmetry_code
+
+    x = np.array([atom.x.value, atom.y.value, atom.z.value])
+    for k, (r, t) in enumerate(symops):
+        d = np.asarray(y) - (r @ x + t)
         n = np.round(d)
         if np.allclose(d, n, rtol=0.0, atol=1e-6):
-            return k, tuple(int(v) for v in n)
-    raise ValueError(f"atom {j}'s orbit has no operation placing it at {y}")
+            code = _symmetry_code(symops, k, n)
+            if code is None:
+                raise ValueError(
+                    f"rigid body {body!r}: its atom {atom.label!r} is joined to an image "
+                    f"{tuple(int(v) for v in n)} cells away, too far for a symmetry code; "
+                    "add whole cells to the body's origin to bring it within the unit cell")
+            return code
+    raise ValueError(f"the group has no operation placing atom {atom.label!r} at {y}")
 
 
 def _later_bodies(ip: int, b: int):
@@ -567,7 +571,8 @@ def rigid_body_misfit(ref, data, *, free: tuple[str, ...] = (
             "would read as a misshapen one. Call ref.fit(...) first.")
     from scipy.stats import f as f_dist
 
-    from ..crystallography.structure_factor import compile_phase_sites
+    from ..model.geometry import place_code
+    from ..model.restraints import _phase_symops
     from ..optimize.statistics import _chi2_absolute, effective_sample_size
     from ..params.derived import cartesian_frame
     from .layer2 import (
@@ -658,37 +663,33 @@ def rigid_body_misfit(ref, data, *, free: tuple[str, ...] = (
             devs = []
             m = np.asarray(cartesian_frame(fitted.cell.lengths_angles()))
 
-            sites = compile_phase_sites(fitted)
+            symops = _phase_symops(fitted)
 
-            def cart(j, op=None, n=(0, 0, 0), ph=fitted, m=m, sites=sites):
-                x = np.array([ph.atoms[j].x.value, ph.atoms[j].y.value,
-                              ph.atoms[j].z.value])
-                if op is not None:
-                    x = (np.asarray(sites.ops[j][0][op]) @ x
-                         + np.asarray(sites.ops[j][1][op]) + np.asarray(n))
-                return m @ x
+            def cart(j, code=".", ph=fitted, m=m, symops=symops):
+                r, t, n = place_code(code, symops, ph.atoms[j].label)
+                return m @ (r @ np.array([ph.atoms[j].x.value, ph.atoms[j].y.value,
+                                          ph.atoms[j].z.value]) + t + n)
 
-            def name(j, op, n, x0):
+            def name(j, code):
                 # an image of the stored atom (a site body's other half) is primed
-                return labels[j] + ("" if np.allclose(cart(j, op, n), x0) else "′")
+                return labels[j] + ("" if np.allclose(cart(j, code), cart(j)) else "′")
             for r in arm.restraints:
                 if isinstance(r, BondRestraint):
                     i, j, d = index[r.atom_i], index[r.atom_j], r.target
-                    xj = cart(j, r.op_index, r.translation)
+                    xj = cart(j, r.symmetry_j)
                     d1 = float(np.linalg.norm(cart(i) - xj))
-                    devs.append((f"{labels[i]}–{name(j, r.op_index, r.translation, cart(j))}",
+                    devs.append((f"{labels[i]}–{name(j, r.symmetry_j)}",
                                  d, d1, (d1 - d) / bond_sigma))
                 else:
                     i, k, j = (index[x] for x in (r.atom_i, r.atom_j, r.atom_k))
                     a = r.target_deg
-                    xi = cart(i, r.op_index_i, r.translation_i)
-                    xj = cart(j, r.op_index_k, r.translation_k)
+                    xi = cart(i, r.symmetry_i)
+                    xj = cart(j, r.symmetry_k)
                     u, v = xi - cart(k), xj - cart(k)
                     a1 = math.degrees(math.acos(np.clip(
                         u @ v / (np.linalg.norm(u) * np.linalg.norm(v)), -1, 1)))
-                    devs.append((f"{name(i, r.op_index_i, r.translation_i, cart(i))}–"
-                                 f"{labels[k]}–"
-                                 f"{name(j, r.op_index_k, r.translation_k, cart(j))}",
+                    devs.append((f"{name(i, r.symmetry_i)}–{labels[k]}–"
+                                 f"{name(j, r.symmetry_k)}",
                                  a, a1, (a1 - a) / angle_sigma))
             devs.sort(key=lambda r: -abs(r[3]))
             rows.append(BodyMisfitRow(

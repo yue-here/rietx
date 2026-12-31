@@ -703,12 +703,26 @@ def test_the_released_arm_restrains_the_bonds_joining_a_site_body_to_its_image()
     arm = released_arm(structure, "C16H26")
     bonds = [r for r in arm.restraints if isinstance(r, BondRestraint)]
     joining = sorted((r.atom_i, r.atom_j, round(r.target, 3))
-                     for r in bonds if r.op_index != 0 or r.translation != (0, 0, 0))
+                     for r in bonds if r.symmetry_j != ".")
     assert joining == [("C1", "C1", 1.511), ("C3", "C8", 1.505)]
     assert len(bonds) == 23
     rows = _restrained(arm)
     assert len(rows) == len(arm.restraints)
     assert max(abs(r.deviation) for r in rows) < 1e-9
+
+
+def test_a_site_body_stored_cells_away_is_refused_with_the_way_out():
+    """Its image is six cells from it, and a code holds four.  At the origin the message asks for, the arm is built and
+    holds the same lengths."""
+    from rietx.report.body_misfit import released_arm
+
+    structure = _perhydropyrene_body()
+    origin = structure.phases[0].rigid_bodies[0].origin
+    origin.x.value += 3
+    with pytest.raises(ValueError, match=r"rigid body 'C16H26'.*\(6, 0, 0\) cells away.*within the unit cell"):
+        released_arm(structure, "C16H26")
+    origin.x.value -= 3
+    assert max(abs(r.deviation) for r in _restrained(released_arm(structure, "C16H26"))) < 1e-9
 
 
 def test_a_disordered_site_body_restrains_nothing_to_its_other_orientation():
@@ -717,13 +731,13 @@ def test_a_disordered_site_body_restrains_nothing_to_its_other_orientation():
     the released arm restrains only the bonds among the stored atoms."""
     import tests.test_one_sided_restraints as tos
     from rietx.report.body_misfit import released_arm
-    from rietx.schemas.structure import Structure
+    from rietx.schemas.structure import Structure, restraint_images
 
     arm = released_arm(Structure(phases=[tos._disordered()]), "nco")
-    assert [(type(r).__name__, r.op_index if hasattr(r, "op_index") else r.op_index_k)
-            for r in arm.restraints] == [
-        ("BondRestraint", 0), ("BondRestraint", 0), ("AngleRestraint", 0)]
-    assert all(getattr(r, "translation", (0, 0, 0)) == (0, 0, 0) for r in arm.restraints)
+    assert [type(r).__name__ for r in arm.restraints] == [
+        "BondRestraint", "BondRestraint", "AngleRestraint"]
+    # restraint_images leaves a None out, so count the images too: one a bond, two the angle
+    assert [code for r in arm.restraints for *_, code in restraint_images(r)] == ["."] * 4
 
 
 def test_the_check_names_a_site_body_image_with_a_prime():

@@ -33,12 +33,17 @@ That is 3.3 × 10⁻¹¹ from the special position (1/3, 2/3, z), inside the fil
 
 | Argument | Default | Meaning |
 |---|---|---|
-| `phase_name` | `None` | the `Phase.name`; without it, the CIF block's name, else `phase_1` |
+| `phase_name` | `None` | the `Phase.name`; without it, the name the file gives |
 | `aniso` | `False` | keep an `_atom_site_aniso_U_ij` or `B_ij` loop as `Atom.aniso` |
 | `moment_ions` | `None` | per moment label, the ion whose form factor the moment scatters with |
 | `moment_g` | `None` | per moment label, the Landé g |
 | `nuclear_group` | `"auto"` | which group a magnetic CIF's atom positions refine under: `"auto"`, `"file"` or `"parent"` |
 | `diagnostics` | `None` | a list that collects each repair and report |
+
+Without `phase_name`, the phase takes the first of these the file fills: `_pd_phase_name`, `_chemical_name_mineral`, `_chemical_name_common`, `_chemical_name_systematic`, and then the name of its data block.
+An item the file leaves as `?`, or states for several phases, is passed over.
+Two files can still give one name, and two phases of one name lose one phase's tick marks and stop a series.
+Pass `phase_name` for one of them.
 
 The reader takes a file with one data block.
 Of several blocks, it reads the one holding atom sites when every other block states nothing: no tags, or only `_audit_` tags, such as an empty `data_global` ahead of the structure.
@@ -153,7 +158,7 @@ The gate is the same at every boundary, readers included: the occupancy at the p
 A CIF read says a merge with [`CIF_SITE_TWINS_MERGED`](diagnostics-structures.md#cif_site_twins_merged); the project readers' `to_structure` say `SITE_TWINS_MERGED` on their own `diagnostics=`; `RefinementTree.load` and `Refinement` construction, `edit`, `set_values` and `checkout` say it on `RefinementTree.load`'s `diagnostics=` or on the next `fit` or `run_stage` result.
 Where the product is 1 or below, the stated numbers read both as one atom off its position and as a split pair of part-atoms, so the site is left as stored and `SITE_TWINS_KEPT` gives both readings and the occupancy each implies.
 A hold, user tie or free path on a coordinate degree of freedom (`dof.k`), or on an anisotropic ADP pattern (`adp.k`), follows its direction when a site's symmetry changes (onto or off a special position), on every route that moves the site (a fit's write-back, `set_values`, `edit`, a branch, a stored history); where the position couples coordinates, as (x, 2x, z) in P 6₃/mmc does x and y, a hold on x holds the coupled direction, the one direction that moves x. One on a direction the position fixes, and a tie on a coupled one, is dropped, and `SITE_TWINS_MERGED` or `SITE_DOFS_RENUMBERED` names it. A stored history's recorded actions (a stage's `turn_on`, a `set_value`'s values) follow the same renumbering on load, and a series' `constrain=` hook runs against the DOF numbering of the series' own structure. A coordinate or U^ij the hook writes on such a site is used in place of the carried value, and one the position does not allow is dropped and named in the same message.
-`Refinement.edit` also warns, once per call, when a change to the model gives a tie or a restraint a new path, as deleting an earlier phase or renaming an atom does. The warning lists each with its old and new path.
+`Refinement.edit` also warns, once per call, when a change to the model gives a tie or a restraint a new path, as deleting an earlier phase or renaming an atom does. The warning lists each with its old and new path. A tie or restraint on a parameter the change removes, such as an extinction coefficient switched off, is dropped, and a warning names it. Switched on again, the parameter is left to the plan.
 A merged site's coordinates that the position fixes lose `vary`, and an anisotropic tensor is projected onto the tensors the position allows, so the merged model still builds its table.
 `Phase` itself stays strict: a phase built in code with a twin site is held as stated until it enters one of those.
 The merge keeps the occupancy, so the site's atoms per cell change with its multiplicity, and each message gives both counts (multiplicity × occupancy).
@@ -169,6 +174,7 @@ A pair that differs in any property is refused.
 A CIF of a modulated structure, such as Jana writes, is read as its average structure.
 It has no satellite reflections, and the intensities of its main reflections lack the modulation.
 [`IMPORT_CORRECTION_NOT_CARRIED`](diagnostics-projects.md#import_correction_not_carried) gives the superspace group and the wave vectors the file states.
+A Pawley fit can refine one wave vector with the cell, declared as [`Phase.modulation`](modulation.md).
 A file that names only a superspace group is refused. To read its average, add the average structure's space group to a copy as `_space_group_name_H-M_alt`.
 
 In a modulated structure a site may exist over part of the modulation period only, the width `w` of its crenel or sawtooth function.

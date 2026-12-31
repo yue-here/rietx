@@ -156,6 +156,7 @@ def fetched_state(tmp_path_factory):
     state = tmp_path_factory.mktemp("state")
     (state / "data").mkdir()
     for name in REMOTE_FILES:
+        (state / "data" / name).parent.mkdir(exist_ok=True)
         shutil.copyfile(REPO_ROOT / "tests" / "data" / name, state / "data" / name)
     return {STATE_DIR_ENV: str(state)}
 

@@ -52,7 +52,7 @@ A `RefinementTree` passed to the constructor takes new nodes on top of its head,
 | `HistoryNode.label` | `str` | a short name from `Refinement.edit`, `Refinement.merge` or `RefinementTree.annotate` |
 | `HistoryNode.created_utc` | `str` | when it was committed, as `2026-10-19T23:58:38Z` |
 | `HistoryNode.scores` | `dict[str, float]` | numbers attached to the node afterwards |
-| `HistoryNode.notes` | `dict[str, str]` | strings attached to the node afterwards |
+| `HistoryNode.notes` | `dict[str, str]` | strings attached to the node, by rietx when it commits one or by you afterwards |
 | `HistoryNode.schema_version` | `str` or `None` | the data-contract version of the release that committed it; `None` on a node written before the field |
 
 `HistoryNode.parent` returns the first parent, or `None` at the root.
@@ -91,7 +91,7 @@ The other fields of `NodeAction` are the arguments of the operation, and the kin
 |---|---|---|---|
 | `NodeAction.name` | `str` | `stage`, `edit_model`, `merge` | the stage's name; the edit's label, or `model edited`; the merge's label, or `merge n0005 (prefer theirs)` |
 | `NodeAction.turn_on` | `list[str]` | `stage`, `set_vary` | the globs the stage freed; the paths `set_vary` freed |
-| `NodeAction.turn_off` | `list[str]` | `set_vary` | the paths `set_vary` fixed |
+| `NodeAction.turn_off` | `list[str]` | `stage`, `set_vary` | the globs the stage fixed; the paths `set_vary` fixed |
 | `NodeAction.unset` | `list[str]` | `set_vary` | the paths `set_vary(paths, None)` returned to the plan |
 | `NodeAction.values` | `dict[str, float]` | `set_value` | the values `set_values` was called with |
 | `NodeAction.ties` | `dict[str, TieSpec]` | `set_tie` | the ties declared, by dependent path |
@@ -621,12 +621,15 @@ Release 1.2 renamed the instrument field `background_peaks` to `extra_components
 A stage glob under the old name would otherwise load cleanly and free nothing.
 The rename raises no diagnostic.
 
-The second reads an atom's name.
+The second reads an atom's name, and the symmetry image in a restraint.
 Up to release 1.14 a parameter's name held the atom's place in the list, `phases.0.atoms.3.biso`, and it now holds the atom's label, `phases.0.atoms.O4.biso`.
 Each node's fixed rows, ties and restraints are read against that node's own atoms, and each step's globs against the atoms of the node it started from.
 The log keeps what it held, and every value and fit is unchanged.
 A stored name that numbers an atom past the end of the list is kept, and [`HISTORY_ATOM_REFERENCES_KEPT`](diagnostics-history.md#history_atom_references_kept) names it.
 A stored stage pattern that reached no atom by its place and would reach one by its label (`O*` for the atom) is left out, and the same diagnostic names it.
+Up to release 1.15 a restraint named its image by a number that counted the operations giving the atom its separate images, a list that is shorter on a special position.
+Each number is read onto the image's symmetry code, by the steps that hold it.
+[`HISTORY_RESTRAINT_IMAGE_UNSTATED`](diagnostics-history.md#history_restraint_image_unstated) names a restraint whose image the log does not settle: the number fits two images, or a translation has no operation, or is too long for a code.
 
 The third restores declared ranges.
 Each field holding a `Parameter` declares a range and a unit, and a `Parameter` you supply inherits the parts you left out ([Patterns and structures](data.md#parameter)).

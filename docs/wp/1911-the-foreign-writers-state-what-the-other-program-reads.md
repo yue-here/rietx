@@ -359,8 +359,8 @@ a `tests/data/README.md` row.
   (`strategy/magnetic.py:673-676`), which says the parent is kept, becomes true.
   It depends on 1319's C-a and C-c, and on #757's I-b fixing the parent record's
   field names. The structure block it extends drops the deprecated
-  `_symmetry_space_group_name_H-M` (1319's decision 3), which the GSAS-II phase
-  CIF's profile keeps until 1933's C-g declares it.
+  `_symmetry_space_group_name_H-M` (1319's decision 3), and the GSAS-II phase
+  CIF dropped it too on 2026-12-28 (1933's C-g).
 
 - **2026-10-08, from the issue triage (issue #732): a whole TOPAS input, the
   Chebyshev domain, and the GSAS-I `ZERO` unit.** The issue lists the eleven

@@ -162,8 +162,8 @@ def test_a_restraint_on_a_removed_atom_is_dropped_and_named(pbso4, kind):
     with pytest.warns(UserWarning, match="no longer has") as caught:
         ref.edit(structure=_removed(ref, "O5"))
     (message,) = [str(w.message) for w in caught if "no longer has" in str(w.message)]
-    assert message.startswith("1 restraint(s) named an atom this model no longer has "
-                              "and were dropped: ")
+    assert message.startswith("1 restraint(s) named an atom or a parameter this model "
+                              "no longer has and were dropped: ")
     assert "O5" in message and kind.replace("-", "") in message.replace("-", "")
     phase = ref.structure.phases[0]
     assert phase.restraints == [keep]
@@ -733,19 +733,36 @@ def test_a_renamed_atom_the_edit_also_merges_keeps_its_reference(pbso4, kind, be
 
 
 @pytest.mark.parametrize("beside", [False, True], ids=["alone", "beside an arrival"])
-def test_a_renamed_atom_the_edit_also_merges_has_its_image_checked(pbso4, beside):
-    """The merge takes O4's orbit from 8 operations to 4, so ``op_index=5`` names none.
-    The check read the old structure by the new label, found no such restraint, and passed."""
+def test_a_renamed_atom_the_edit_also_merges_keeps_its_image(pbso4, beside):
+    """The merge takes O4's orbit from 8 operations to 4.  The code counts in the
+    group's list, so it names the same image after it (WP-2435)."""
     phase = pbso4.model_copy(deep=True)
     phase.restraints = [BondRestraint(atom_i="S2", atom_j="O4", target=1.47, sigma=0.01,
-                                      op_index=5)]
+                                      symmetry_j="6_555")]
     ref = rx.Refinement(Structure(phases=[phase]), INSTRUMENT, history=False)
     ref.structure.phases[0].atoms[3].y.value = 0.2501
     candidate = ref.structure.model_copy(deep=True)
     candidate.phases[0].atoms[3].label = "X9"
     if beside:
         candidate.phases[0].atoms.append(_new(candidate.phases[0].atoms))
-    with pytest.raises(ValueError, match="op_index=5 of atom 'X9'.*from 8 to 4"):
+    with pytest.warns(UserWarning, match="followed what they name.*X9"):
+        ref.edit(structure=candidate)
+    (row,) = ref.structure.phases[0].restraints
+    assert (row.atom_j, row.symmetry_j) == ("X9", "6_555")
+    assert ref.structure.phases[0].atoms[3].y.value == 0.25
+
+
+def test_a_renamed_atom_has_its_image_checked_when_the_group_changes(pbso4):
+    """The check reads the old structure by the old label.  By the new one it found no
+    such restraint, and passed."""
+    phase = pbso4.model_copy(deep=True)
+    phase.restraints = [BondRestraint(atom_i="S2", atom_j="O4", target=1.47, sigma=0.01,
+                                      symmetry_j="2_555")]
+    ref = rx.Refinement(Structure(phases=[phase]), INSTRUMENT, history=False)
+    candidate = ref.structure.model_copy(deep=True)
+    candidate.phases[0].space_group = "P m m m"
+    candidate.phases[0].atoms[3].label = "X9"
+    with pytest.raises(ValueError, match="names image '2_555' of atom 'X9', and the edit changed"):
         ref.edit(structure=candidate)
 
 

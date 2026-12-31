@@ -9,6 +9,7 @@
  */
 
 import type { OnScreen, Seen } from "./next/agent";
+import { edits, editsProject, leavesProject } from "./next/edits";
 import { refused } from "./next/inuse";
 import { heard, warned } from "./lib/py";
 
@@ -43,7 +44,20 @@ export class ApiError extends Error {
   }
 }
 
-async function call(method: string, path: string, body?: unknown, say = true): Promise<any> {
+/** One request. An edit is on the window's queue until its answer, so ⌘Z
+ *  waits for it (`next/edits.ts`). Leaving the project waits for the queue. */
+function call(method: string, path: string, body?: unknown, say = true): Promise<any> {
+  if (leavesProject(method, path) && !edits.idle) return leave(method, path, body, say);
+  const request = ask(method, path, body, say);
+  return editsProject(method, path, body) ? edits.sent(request) : request;
+}
+
+async function leave(method: string, path: string, body: unknown, say: boolean): Promise<any> {
+  while (!edits.idle) await edits.settled();
+  return ask(method, path, body, say);
+}
+
+async function ask(method: string, path: string, body: unknown, say: boolean): Promise<any> {
   const init: RequestInit = { method, headers: {} };
   if (body !== undefined) {
     (init.headers as Record<string, string>)["Content-Type"] = "application/json";
@@ -67,6 +81,9 @@ async function call(method: string, path: string, body?: unknown, say = true): P
   if (say) setTimeout(() => warned(payload).forEach((line) => heard.warning?.(line)));
   return payload;
 }
+
+/** What the last check of the text document warned. */
+let lastCheck: string[] = [];
 
 /**
  * The upload routes, which are the only ones whose body is not JSON.
@@ -340,12 +357,22 @@ export const api = {
    *  a client drops. */
   patchInstrument: (instrument: unknown, label?: string): Promise<InstrumentEdit> =>
     call("PATCH", "/api/instrument", { instrument, label }),
+  /** Add to the instrument or take off it what its ⋯ menu offers (WP-2378).
+   *  `two_theta` and `height` place a peak, and `index` names one to delete. */
+  instrumentFeature: (feature: string, on: boolean,
+                      ask: { two_theta?: number; height?: number; index?: number } = {}) =>
+    call("POST", "/api/instrument/feature", { feature, on, ...ask }),
   /** Opt one atom into anisotropic ADPs.  Its own verb because both directions
    *  are physics (the isotropic tensor is not Uiso·δ, and U_eq weights by the
    *  metric) and a client that computed either would get non-orthogonal cells
    *  wrong. */
   aniso: (path: string, on: boolean) =>
     call("POST", "/api/structure/aniso", { path, on }),
+  /** Switch one of a phase's corrections on or off (WP-2378). The server seeds
+   *  the block; `axis` is March-Dollase's h k l and `order` the harmonics'. */
+  feature: (phase: number, feature: string, on: boolean,
+            ask: { axis?: number[]; order?: number } = {}) =>
+    call("POST", "/api/structure/feature", { phase, feature, on, ...ask }),
   /** Fit one phase by Rietveld or by Pawley (WP-2393).  The answer names what
    *  came back with it: `restored_from` the step an Adopt's structure was taken
    *  from, `ticks` the refine ticks, `plan` the stored preset. */
@@ -367,9 +394,13 @@ export const api = {
   curves: () => arrays("/api/result/curves"),
   /** The background curve, the observed pattern and the curve's esd at each
    *  fitted channel, packed as the curves are (WP-2129). Writes nothing. */
-  background: (hold: readonly string[] = []) => arrays(hold.length
+  background: (hold: readonly string[] = [], band = true) => {
     // WP-2218: paths held for this answer alone, a person's pending holds
-    ? `/api/background?hold=${encodeURIComponent(hold.join(","))}` : "/api/background"),
+    const query = hold.length ? [`hold=${encodeURIComponent(hold.join(","))}`] : [];
+    // the curve alone, before the compile its band needs (WP-2431)
+    if (!band) query.push("band=0");
+    return arrays(["/api/background", ...(query.length ? [query.join("&")] : [])].join("?"));
+  },
   /** The curves at values nobody has applied, writing nothing (WP-2125): the
    *  fitted channels, the model, its background, each phase, the three
    *  residuals and the ticks, with the Rwp there. */
@@ -437,12 +468,21 @@ export const api = {
     arrays(`/api/history/curves?node=${encodeURIComponent(nodeId)}`),
 
   textdoc: () => call("GET", "/api/textdoc"),
-  putTextdoc: (text: string, baseRevision?: string, validateOnly = false) =>
-    call("PUT", "/api/textdoc", {
+  putTextdoc: async (text: string, baseRevision?: string, validateOnly = false) => {
+    const answer = await call("PUT", "/api/textdoc", {
       text,
       base_revision: baseRevision,
       validate_only: validateOnly,
-    }),
+    }, !validateOnly);
+    // every pause in typing checks the text, so a check says only what the last did not
+    if (validateOnly) {
+      const lines = warned(answer);
+      const fresh = lines.filter((line) => !lastCheck.includes(line));
+      lastCheck = lines;
+      fresh.forEach((line) => heard.warning?.(line));
+    }
+    return answer;
+  },
 
   /** The stored peak list plus the decimated raw pattern — the one payload the
    *  plot can draw before any fit exists (WP-1027). */

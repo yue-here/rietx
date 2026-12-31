@@ -1,6 +1,6 @@
 # WP-2417 — History in the right-hand panel, and an offer accepted after all
 
-Milestone: agent-access · Status: 🔄 2026-12-23 — one History tab built, approved by the maintainer on 2026-12-28, and in PR #2593
+Milestone: agent-access · Status: ✅ 2026-12-28 — one History tab in the right-hand panel, with Timeline, Graph and Table, and an answered offer can still be accepted (PR #2593)
 Depends on: 2401
 
 ## Goal
@@ -196,6 +196,16 @@ npm --prefix gui test && npm --prefix gui run check
 ```
 
 ## Handover log
+
+- **2026-12-28 (closed)** — The History tab is in main, and nothing is left to build here. PR #2593 merged
+  on 2026-12-28 at 01:24 UTC. This closes the file (PR #2690).
+
+  *Checked.* Every task is ticked, main holds the merge, and the maintainer approved the tab the same
+  day. The two rows marked **open** in § A first walk through it are non-goals here. The status bar's
+  cut line went to [2378](2378-the-gui-swap.md)'s mailbox. Three fits side by side was asked for by
+  nobody, and the Table sorted by Rwp shows them.
+
+  *Next.* None.
 
 - **2026-12-28 (ready)** — The maintainer has approved the tab, and two faults he met in it are fixed.
   PR #2593 is ready to merge. It replaces #2575, and #2537 is already in main.

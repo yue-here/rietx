@@ -43,6 +43,9 @@ export interface BackgroundHeader {
   /** the holds this answer's band was drawn with (`?hold=`), [] at rest:
    *  today's tab sends none, the rebuilt graph its pending holds */
   pending_holds?: string[];
+  /** the curve alone: its band is still to come, and so are the band's
+   *  facts below (`?band=0`, WP-2431) */
+  band_pending?: true;
   kind: string;
   lambda_smooth?: number;
   lambda_units?: string;
@@ -167,6 +170,7 @@ export function bandRuns(esd: ArrayLike<number>): [number, number][] {
 export function bandTitle(header: BackgroundHeader, esd: ArrayLike<number> | null,
                           watching = false): string {
   if (!esd) {
+    if (header.band_pending) return "The band is being worked out";
     if (header.band_absent === "no finished fit") return watching
       ? "No band: a Pawley fit measures it as it finishes, and the history does not keep it"
       : "No band until the next Refine. A Pawley fit measures it as it finishes, so there is "

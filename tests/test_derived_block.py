@@ -140,7 +140,7 @@ def _build_block(flip=False, r0=None, origin=(0.31, 0.42, 0.27), restraint=False
     s = _structure(len(tmpl))
     if restraint:
         s.phases[0].restraints = [BondRestraint(atom_i="B6", atom_j="Li", target=2.0,
-                                                sigma=0.02, op_index=0)]
+                                                sigma=0.02, symmetry_j="1_555")]
     table = ParameterTable(s, LAB)
     for k, v in zip("xyz", origin, strict=True):
         table.add_parameter(f"phases.0.rigid_bodies.0.origin.{k}", v, vary=True)
@@ -435,7 +435,7 @@ def test_restraint_across_a_body_row_chains_through_the_block():
     table, _ = _with_block()
     s = _structure(7)
     s.phases[0].restraints = [BondRestraint(atom_i="B6", atom_j="Li", target=2.0,
-                                            sigma=0.02, op_index=0)]
+                                            sigma=0.02, symmetry_j="1_555")]
     tt = np.arange(10.0, 60.0, 0.05)
     pattern = PatternData(two_theta=tt.tolist(), intensity=np.ones_like(tt).tolist())
     model = compile_model(s, LAB, pattern, mode="rietveld",
