@@ -46,7 +46,8 @@ The tooltip gives the folder, the phases, the day you last opened it, and whethe
 
 Click the button, or press `⇧⌘E`, to keep the bar open.
 Rest the pointer on the button to look at the bar and have it close when the pointer leaves.
-In a window of 1403 px or more, a bar you keep open stands beside the graphs.
+A bar you keep open is still there the next time you start the GUI.
+In a window of 1403 px or more it stands beside the graphs (1419 px at the Reading density, 1387 px at Compact).
 In a narrower one it floats over them, and closes when you pick a project or press `Esc`.
 While a run is in flight you can read the other rows, but not open them.
 
