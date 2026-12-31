@@ -89,7 +89,11 @@ None outside the project.
   on the greyed `Worst fitted peaks`. That now shows in the message at the foot of the graph, as the
   graph's other refusals do. #2753 keeps the line until #2755 follows it.
 
-  *Measured* (Windows, Python 3.12, `[dev]` with playwright). @@COUNTS@@
+  *Measured* (Windows, Python 3.12, `[dev]` with playwright), on the tree merged with main. vitest: 1513
+  passed. svelte-check: no errors. The GUI's fast tests without a browser, with the manual's and the docs'
+  tests: 1254 passed, 1 skipped. The Peaks, instrument and typed-box browser tests, which CI skips: 44
+  passed. No test was added or taken away. The whole fast suite was not run again, and nobody but its author
+  has read this change.
 
   Next: nothing in this WP.
 - **2026-12-30** — part C is built (#2755), and with it the design is complete. A person can now read the
