@@ -32,7 +32,7 @@ from ..crystallography.twins import (
     numbering_moves,
     renamed_labels,
 )
-from ..schemas.common import SCHEMA_VERSION, Diagnostic, phase_modes
+from ..schemas.common import SCHEMA_VERSION, Diagnostic, Parameter, phase_modes
 from ..schemas.history import (
     Annotation,
     HistoryNode,
@@ -603,8 +603,9 @@ def _restraint_reader(phase: Phase, ip: int, *, snapped: bool = False
         for atom in phase.atoms:
             stood = (atom.x.value, atom.y.value, atom.z.value)
             # given in [0, 1), where a code counts cells from the atom as stored
-            atom.x.value, atom.y.value, atom.z.value = (
-                float(x + round(was - x))
+            # new parameters, since the position can be past a limit set on the old
+            atom.x, atom.y, atom.z = (
+                Parameter(value=float(x + round(was - x)))
                 for was, x in zip(stood, site_orbit(group, stood).position, strict=True))
     cell = phase.cell.lengths_angles()
     sites = SimpleNamespace(ops=phase_orbit_split(phase))

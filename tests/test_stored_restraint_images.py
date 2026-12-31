@@ -766,6 +766,16 @@ def test_a_restraint_on_an_atom_the_phase_lacks_opens(tmp_path):
     assert len(notes) == len(before) > 0
 
 
+def test_a_coordinate_on_its_own_limit_opens(tmp_path):
+    """O1 stopped beside its axis, on a limit that leaves the axis itself out."""
+    def limited(nodes):
+        for step in ("n0002", "n0003"):
+            for atom in _phase_of(nodes, step)["atoms"]:
+                for axis in "xyz":
+                    atom[axis].update(min=atom[axis]["value"], max=atom[axis]["value"] + 1e-9)
+    assert len(_saved(tmp_path, change=limited)[1]) == len(_saved(tmp_path)[1]) > 0
+
+
 def test_a_history_of_many_merges_opens(tmp_path):
     def merged(nodes):
         last = "n0003"
