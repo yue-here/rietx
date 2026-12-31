@@ -89,6 +89,38 @@ class ParameterCandidate(Base):
     is recorded — two independent methods agreeing.  It is a plain ``str``
     because ``report`` imports ``schemas``, never the reverse; a meta-test
     pins the values to ``typing.get_args(ActionKind)``.
+
+    Attributes
+    ----------
+    path
+        The parameter's dot-path.
+    gain
+        The fall in χ² predicted from refining this parameter alone, within its
+        limits. It is on the scale of the result's ``noise_floor``. No fit was run
+        to measure it.
+    gradient
+        How χ² changes as the parameter increases, per unit of the parameter.
+        Refined, the parameter moves the other way. 0 where the refined parameters
+        already imitate it fully.
+    gain_unbounded
+        The same prediction with the parameter's limits ignored. Where it is much
+        larger than ``gain``, a limit is what stops the parameter. ``None`` where
+        ``suggest()`` did not build the row.
+    absorption
+        How much of the parameter's effect the refined parameters can already
+        imitate, from 0 (none) to 1 (all).
+    delta_bic
+        The gain after a charge for one more parameter (ΔBIC). Above 0 favours
+        refining it. ``None`` where the prediction breaks down.
+    seeded
+        ``True`` where the parameter was scored at ``seed_value`` because it has no
+        slope to measure at its stored value.
+    seed_value
+        The value it was scored at in place of the stored one. ``None`` where the
+        stored value was used.
+    action_kind
+        The kind of a ``SuggestedAction`` in the fit report that names the same
+        parameter, so two methods agree. ``None`` where the report names none.
     """
 
     path: str
@@ -198,8 +230,9 @@ class SuggestionResult(Base):
     Attributes
     ----------
     groups
-        The parameters worth refining next, largest gain first. Empty means none
-        would improve the fit by more than noise.
+        The parameters worth refining next, largest gain first. Empty means that no
+        parameter the data can tell from the refined ones is predicted to improve
+        the fit by more than noise.
     non_separable
         Parameters whose effect the refined ones can already imitate. Each one's
         ``absorption`` says how fully.
@@ -227,8 +260,8 @@ class SuggestionResult(Base):
     Notes
     -----
     ``groups`` is ranked by descending gain and carries only candidates above
-    ``noise_floor`` — a converged fit therefore has an *empty* list, which is
-    the correct suggestion.  ``below_floor`` holds the separable candidates at
+    ``noise_floor``.  An empty list is a statement about linear predictions at
+    the current values, so it is no proof of convergence.  ``below_floor`` holds the separable candidates at
     or below it, largest gain first, each with the ``delta_bic`` it was
     charged.  That can be positive under the floor where ln N_eff is under 9
     (uncorrelated residuals, up to about 8100 points) or χ²_red under 1.  ``non_separable`` holds candidates the absorption gate refused

@@ -415,7 +415,7 @@ def test_the_shells_equal_a_brute_force_count_on_a_public_pattern():
 
     support = data_support(model, values, table)
     assert support.n_effective_observations == effective_observations(model, values)
-    order = np.argsort(-d, kind="stable")
+    order = np.argsort(-np.round(d, 9), kind="stable")  # equal d in census order
     chunks = np.array_split(order, _DATA_SUPPORT_SHELLS)
     assert len(support.shells) == _DATA_SUPPORT_SHELLS
     for shell, idx in zip(support.shells, chunks, strict=True):
@@ -470,7 +470,7 @@ def test_the_cubic_coincidence_lowers_its_own_shell_and_no_other():
 
     d, frac = _effective_fractions(model, values)
     shells = _effective_shells(d, frac)
-    chunks = np.array_split(np.argsort(-d, kind="stable"), len(shells))
+    chunks = np.array_split(np.argsort(-np.round(d, 9), kind="stable"), len(shells))
     short = []
     for shell, idx in zip(shells, chunks, strict=True):
         pairs = len(idx) - len(np.unique(np.round(d[idx], 9)))

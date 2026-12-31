@@ -226,8 +226,6 @@ def _stepped(model, table, keep) -> tuple[float, np.ndarray, int]:
     left on a bound cannot be stepped past it.  Returns the stepped χ², the
     unstepped residual and the number of columns the step moved.
     """
-    from scipy.optimize import lsq_linear
-
     from ..optimize.least_squares import _make_jacobian, _make_residual
 
     theta = table.x0()
@@ -241,7 +239,7 @@ def _stepped(model, table, keep) -> tuple[float, np.ndarray, int]:
     a = jac[:, use] / norms[use]
     lb = np.minimum((lo[use] - theta[use]) * norms[use], 0.0)
     ub = np.maximum((hi[use] - theta[use]) * norms[use], 0.0)
-    step = lsq_linear(a, -r, bounds=(lb, ub), lsq_solver="exact").x
+    step = lapack.lsq_linear(a, -r, lb, ub, method="trf")[0]
     left = r + a @ step
     return float(left @ left), r, len(use)
 
@@ -256,6 +254,7 @@ def split_site_tests(refinement, data, *, sites=None) -> list[SplitSiteTest]:
     """
     from ..model.forward import compile_model, orbit_split_of
     from ..params.vector import ParameterTable
+    from ..schemas.structure import structure_as_it_ran
 
     if isinstance(sites, str):
         sites = [sites]
@@ -267,7 +266,9 @@ def split_site_tests(refinement, data, *, sites=None) -> list[SplitSiteTest]:
         raise ValueError(
             f"Refinement.split_site_tests() compares two structures, and a "
             f"{refinement._mode!r} fit has none: fit in mode='rietveld' first")
-    structure, instrument = refinement.structure, refinement.instrument
+    # a stored step's restraints as its fit read them
+    structure = structure_as_it_ran(refinement.structure)
+    instrument = refinement.instrument
     # a Pawley phase's intensities are an off-table block a fresh compile
     # neither carries nor reads from ``table.x0()``, so its residual here would
     # not be the fit's

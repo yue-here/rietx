@@ -3,6 +3,7 @@ import { mount, unmount } from "svelte";
 import { describe, expect, it, vi } from "vitest";
 
 import type { RunState } from "../lib/stream";
+import { GUARD } from "../test-guard";
 import WatchBar from "./WatchBar.svelte";
 import { cutShort, looks, watchWords, wentWrong, type Watch } from "./watch";
 
@@ -74,7 +75,7 @@ describe("the top bar", () => {
     const bar = mount(WatchBar, { target,
       props: { watch: watch(), name: "fap", shown: "n0004", oncopy: async () => "no room" } });
     [...target.querySelectorAll("button")].find((b) => b.textContent === "Open a working copy")!.click();
-    await vi.waitFor(() => expect(target.querySelector(".bad")?.textContent).toBe("no room"));
+    await vi.waitFor(() => expect(target.querySelector(".bad")?.textContent).toBe("no room"), GUARD);
     expect(target.textContent).toContain("Following the newest step");
     void unmount(bar);
   });

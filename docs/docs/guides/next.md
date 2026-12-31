@@ -88,10 +88,12 @@ The structure declared extinction at the start, so it is among them: an undeclar
 
 <!-- output of examples/guides/next.py -->
 ```text
-nothing clears the noise floor — the fit is converged for every separable held parameter (24 candidate(s) evaluated, 4 non-separable from the free set, 0 without leverage, 1 held back by a bound; noise floor 25.31)
+no separable held parameter's predicted gain clears the noise floor; the largest below it is Δχ² 25 for phases.0.atoms.O7.biso (24 candidate(s) evaluated, 4 non-separable from the free set, 0 without leverage, 1 held back by a bound; noise floor 25.31)
 ```
 
-Nothing clears the noise floor: the one Biso left falls under it, so the summary says so and `groups` is empty.
+Nothing clears the noise floor: the one Biso left falls a little under it, so the summary names it and `groups` is empty.
+An empty ranking does not say that the fit is finished.
+Each gain is predicted from one linear step at the current values, and the candidates the free parameters can imitate are counted and not ranked.
 `best_or_none()` returns `None` for the same reason: it names a parameter only when the top group clears the floor, is resolved and has a positive `delta_bic`.
 It never names `instrument.polarization`, because the beam optics fix that fraction: set it from them and fix it, and the next ranking leaves it out.
 Where a group does clear the floor, it reads `delta_bic` on the top group only, and a lower group that ΔBIC admits is yours to weigh from `groups`.

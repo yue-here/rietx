@@ -369,7 +369,7 @@ Fitted under the `bragg_brentano` geometry, the carried texture gives GSAS-II's 
 The phase builds without the texture in four cases, and [`GSAS2_GPX_TEXTURE_NOT_CARRIED`](diagnostics-gsas.md#gsas2_gpx_texture_not_carried) says why:
 
 - a Debye-Scherrer histogram, where GSAS-II's sample angle follows θ, so no constant converts it;
-- histograms that disagree, including a histogram where the phase has no texture. A phase here has one texture, which a joint fit shares. Histograms that differ only in the refine flag agree, and the texture is freed;
+- histograms that disagree, including a histogram where the phase has no texture. A phase here has one texture, which a joint fit shares. Histograms that differ only in the refine flag agree;
 - a term GSAS-II 5.8.4 evaluates wrongly. Its function takes two values on one set of equivalent reflections, so its coefficient matches no invariant function. This happens for every n ≠ 0 term in −1 and 2/m, for every term on rhombohedral axes, and for the n = 3 terms of −31m. A zero coefficient there is dropped, since nothing is lost;
 - a name no term of the class matches.
 

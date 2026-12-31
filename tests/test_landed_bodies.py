@@ -21,7 +21,15 @@ from rietx.schemas.structure import AnisoU, Phase, RigidBody
 from rietx.sequential import SequentialRefinement
 from tests.test_body_pose_from_rows import _methyl
 from tests.test_rigid_body import _save_fit_png
-from tests.test_site_multiplicity_kept import GRID, HOLD, P, _instrument, _loaded, _toy
+from tests.test_site_multiplicity_kept import (
+    GRID,
+    HOLD,
+    P,
+    _empty_phase,
+    _instrument,
+    _loaded,
+    _toy,
+)
 
 BODY = "phases.0.rigid_bodies.0"
 POSE = ["phases.*.scale", "phases.*.rigid_bodies.*.origin.dof.*",
@@ -123,6 +131,22 @@ def test_a_landed_body_goes_on_as_its_fit_built_it(case, tmp_path, call):
         assert _rwp(back.run_stage(moved, AGAIN)) == pytest.approx(
             _rwp(near.run_stage(moved, AGAIN)), rel=2e-2)
         assert _off_mirror(back.structure, which) > 1e-4
+
+
+def test_a_landed_body_is_found_after_its_phase_changed_number(case):
+    """A phase taken out of the structure itself: the replay looked for the body
+    in the phase that had its number before, and raised."""
+    start, data, _, _ = case
+    structure = start()
+    structure.phases.insert(0, _empty_phase())
+    ref = rx.Refinement(structure, _instrument())
+    ref.run_stage(data, rx.Stage("nothing", []))
+    del ref.structure.phases[0]
+    res = ref.run_stage(data, AGAIN)
+    assert _rwp(res) < 2e-3
+    drawn = replay(ref.history, res.node_id, data)
+    assert _rwp(drawn) == pytest.approx(_rwp(res), rel=1e-12)
+    assert drawn.statistics.n_free_parameters == res.statistics.n_free_parameters == 6
 
 
 def test_a_body_stated_there_is_read_as_before(case):

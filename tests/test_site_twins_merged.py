@@ -2155,28 +2155,45 @@ def test_atom_moves_names_every_atom_whose_path_changes(old, new, expected):
                                         "items.2": "items.0"}),
     (["A", "B", "C"], ["A", "B2", "C"], {}),                           # renamed in place
     (["A", "B", "C"], ["A", "B", "C", "D"], {}),                       # appended
-    (["O", "O", "S"], ["O", "O"], {}),             # repeated labels; S's number names nothing
+    (["O", "O", "S"], ["O", "O"], {"items.2": None}),          # repeated labels; S went
+    (["O", "O"], ["O", "O", "O"], {}),                         # a double added
+    (["O", "O", "S"], ["O", "X", "S"], {}),                    # one of two changed in place
     (["O", "O", "S"], ["O", "O", "S", "O"], {}),                       # a repeat appended
     (["O", "S", "O"], ["O", "O"], {"items.1": None,            # one place only
                                    "items.2": "items.1"}),
-    (["O", "O"], ["O"], {"items.0": None}),                    # which O went?
+    (["O", "O"], ["O"], {"items.1": None}),                    # which O went?
     (["X", "A", "X"], ["A", "X", "X"], {"items.0": "items.1",
                                         "items.1": "items.0"}),
-    (["O", "O", "S"], ["O", "S"], {"items.0": None,            # which O went?
-                                   "items.1": None,
+    (["O", "O", "S"], ["O", "S"], {"items.1": None,            # which O went?
                                    "items.2": "items.1"}),
-    (["A", "B", "C"], ["A", "C2"], {"items.1": None}),        # removed and renamed:
+    (["A", "B", "C"], ["A", "C2"], {"items.1": None,          # removed and renamed:
+                                    "items.2": None}),
                                                                        # which one went?
 ])
 def test_item_moves_names_every_item_whose_number_changes(old, new, expected):
     """``twins.item_moves``, for the lists whose items go by their place: a key held
     equally often by both pairs in order, an item changed in place pairs by position, and
-    an item it cannot place maps to nothing where another item took its number (the
-    generality review's two cases are the last two).  One whose number names no item keeps
-    its path, which names nothing."""
+    an item it cannot place is gone (the generality review's two cases are the last two)."""
     from rietx.crystallography.twins import item_moves
 
     assert item_moves(old, new, lambda j: f"items.{j}") == expected
+
+
+@pytest.mark.parametrize("old, new, doubted", [
+    ("OO", "O", {0: "alike", 1: "alike"}), ("OOS", "OS", {0: "alike", 1: "alike"}),
+    ("OOS", "OSX", {0: "alike", 1: "alike"}),       # one O went, X came
+    ("ABC", "AC2", {1: "replaced"}), ("ABC", "AX", {1: "replaced", 2: "replaced"}),
+    ("OOS", "OOSO", {}), ("OOS", "OXS", {}), ("ABC", "AC", {}), ("OO", "", {}),
+])
+def test_item_moves_says_which_items_it_cannot_place(old, new, doubted):
+    """What a tie or a restraint on refuses the edit: one of several alike that the edit
+    left fewer of, and one gone from a list that also gained another."""
+    from rietx.crystallography.twins import ALIKE, REPLACED, item_moves
+
+    unsure: dict = {}
+    item_moves(old, new, str, unsure=unsure)
+    assert unsure == {str(j): {"alike": ALIKE, "replaced": REPLACED}[why]
+                      for j, why in doubted.items()}
 
 
 # ------------------------------------------------ WP-1991: ADP DOFs renumber with the site

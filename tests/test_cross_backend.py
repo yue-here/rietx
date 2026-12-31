@@ -405,8 +405,7 @@ def _state_toy_planarity():
                for k, (x, y, z) in enumerate(xyz)],
         restraints=[PlanarityRestraint(
             atoms=["C0", "C1", "C2", "C3", "C4", "C0"], sigma=0.02,
-            op_indices=[None, None, None, None, None, 0],
-            translations=[(0, 0, 0)] * 5 + [(0, 0, 1)])])])
+            symmetries=[None] * 5 + ["1_556"])])])
     ins = Instrument.debye_scherrer(wavelength=1.5406)
     tt = np.arange(20.0, 40.0, 0.1)
     pattern = PatternData(two_theta=tt.tolist(), intensity=np.ones_like(tt).tolist())
@@ -446,8 +445,7 @@ def _state_toy_torsion():
         restraints=[
             TorsionRestraint(atoms=["C0", "C1", "C2", "C3"], target_deg=180.0, sigma=2.0),
             TorsionRestraint(atoms=["C0", "C1", "C2", "C4"], target_deg=60.0, sigma=3.0,
-                             op_indices=[None, None, None, 0],
-                             translations=[(0, 0, 0)] * 3 + [(0, 0, 0)])])])
+                             symmetries=[None, None, None, "."])])])
     ins = Instrument.debye_scherrer(wavelength=1.5406)
     tt = np.arange(20.0, 40.0, 0.1)
     pattern = PatternData(two_theta=tt.tolist(), intensity=np.ones_like(tt).tolist())
@@ -1259,7 +1257,7 @@ def _state_bodies():
                                BodyTorsion(name="t1", axis=("C0", "C5"),
                                            moves=["Br"], angle=-7.0)])
     phase = phase.model_copy(update={"restraints": [
-        BondRestraint(atom_i="Br", atom_j="Li", target=3.0, sigma=0.05, op_index=0)]})
+        BondRestraint(atom_i="Br", atom_j="Li", target=3.0, sigma=0.05, symmetry_j="1_555")]})
     structure = Structure(phases=[Phase.model_validate(phase.model_dump())])
     # the lab instrument, over 10-30° only: the traced backends unroll the
     # per-reflection loop, and a triclinic cell to 120° is thousands of
@@ -1980,10 +1978,55 @@ def _state_pawley_mixed():
     return model, table, {}
 
 
+def _state_pawley_modulated():
+    """WP-2420: a modulation vector's free components beside the cell.
+
+    ``qx`` is a new parameter for the derivative path: it moves a row's index
+    H + m·q before the cell turns the index into d, and it moves no main
+    reflection.  No other row here frees one.  The line ``(α,0,γ)`` on a
+    C-centred monoclinic cell gives two components, each with a column of its
+    own, and the oblique cell couples both to β.
+    """
+    import rietx as rx
+
+    P = rx.Parameter
+    structure = rx.Structure(phases=[rx.Phase(
+        name="mod", space_group="C 1 2/m 1",
+        cell=rx.Cell(a=P(value=7.0), b=P(value=5.0), c=P(value=6.0),
+                     alpha=P(value=90.0), beta=P(value=105.0), gamma=P(value=90.0)),
+        atoms=[rx.Atom(label="Ti", species="Ti", x=P(value=0.0), y=P(value=0.0),
+                       z=P(value=0.0), biso=P(value=0.4))],
+        scale=P(value=1.0),
+        modulation=rx.Modulation(
+            vectors=[rx.ModulationVector(
+                line="(α,0,γ)", qx=P(value=0.23), qz=P(value=0.31))],
+            satellite_orders=(1,)))])
+    instrument = rx.Instrument.constant_wavelength_neutron(2.4, fwhm_deg=0.3)
+    grid = np.arange(10.0, 80.0, 0.05)
+    pattern = PatternData(two_theta=grid.tolist(),
+                          intensity=(50.0 + 0.0 * grid).tolist())
+    table = ParameterTable(structure, instrument)
+    table.set_vary(["*"], False)
+    vector = "phases.0.modulation.vectors.0."
+    for path in ("phases.0.cell.a", "phases.0.cell.b", "phases.0.cell.c",
+                 "phases.0.cell.beta", vector + "qx", vector + "qz",
+                 "instrument.zero_shift", "instrument.profile.w"):
+        assert table.set_vary([path], True), path
+    model = compile_model(structure, instrument, pattern, mode="pawley",
+                          moving_paths=set(table.moving_paths),
+                          window_area_tol=WINDOW_AREA_TOL)
+    satellite = model.phases[0].reflections.is_satellite
+    assert satellite.any() and not satellite.all()
+    model.lebail_update(table.decode(table.x0()), n_cycles=3)
+    model.build_pawley_restraint()
+    return model, table, {}
+
+
 CONFIGS = {"families": _state_families,
            "manual_background": _state_manual_background,
            "pawley_merged": _state_pawley_merged,
            "pawley_mixed": _state_pawley_mixed,
+           "pawley_modulated": _state_pawley_modulated,
            "pawley_penalty": _state_pawley_penalty,
            "peak_equations": _state_peak_equations,
            "peak_equations_wavelength": _state_peak_equations_wavelength,
@@ -2093,6 +2136,7 @@ CONFIG_PARAMS = [
     _config("toy_pawley"),
     _config("pawley_merged"),
     _config("pawley_mixed"),
+    _config("pawley_modulated"),
     _config("pawley_penalty"),
     _config("toy_rich"),
     _config("toy_restraints"),
@@ -2146,14 +2190,39 @@ def _kink_paths(model, table) -> frozenset[str]:
 #: one built Jacobian callable per (config, backend): jax pays a 1-4 s jit
 #: compile per state, and the fp32 row is the *same* callable under a policy
 #: read per call — so it must not trigger a second compile.  Keyed by config
-#: name, whose state ``_STATE_CACHE`` keeps alive for the session.
+#: name, whose state ``_STATE_CACHE`` keeps alive for the session.  conftest's
+#: note 7 drops jax's executable after each case, so jax's callable also
+#: remembers its columns (:func:`_remembering`).
 _JACOBIAN_CACHE: dict[tuple[str, str], object] = {}
+
+
+def _remembering(make):
+    """``make`` with each callable it builds answering a θ it has seen from
+    memory.  It sits under ``_jacobian_for``'s host boundary, so the fp32
+    policy still acts on every call."""
+    def factory(model, table):
+        inner, seen = make(model, table), {}
+
+        def jacobian(theta: np.ndarray) -> np.ndarray:
+            key = np.asarray(theta, dtype=np.float64).tobytes()
+            if key not in seen:
+                seen[key] = inner(theta)
+            return seen[key].copy()    # the caller zeroes columns in place
+
+        return jacobian
+
+    return factory
 
 
 def _for_backend(config: str, model, table, name: str):
     key = (config, name)
     if key not in _JACOBIAN_CACHE:
-        _JACOBIAN_CACHE[key] = _jacobian_for(model, table, name)
+        with pytest.MonkeyPatch.context() as mp:
+            if name == "jax":
+                from rietx.backend import jax_backend
+                mp.setattr(jax_backend, "make_jax_jacobian",
+                           _remembering(jax_backend.make_jax_jacobian))
+            _JACOBIAN_CACHE[key] = _jacobian_for(model, table, name)
     return _JACOBIAN_CACHE[key]
 
 
@@ -2616,12 +2685,19 @@ def test_the_aperture_columns_meet_jax_at_synchrotron_scale_and_under_the_cap(
     between steps of 1e-6 and 1e-5, so nothing here resolves which is right.
     Beside a partner of 0.02 all three agree to 4e-3, and the lift starts a
     freed aperture there.
+
+    jax takes one column a call here.  A row under the cap has 1024 FCJ nodes
+    a point, so 22 to 27 million profile images, 0.2 GB for each array of
+    them.  The default block of 32 tangents, seven of them real, took the
+    process to 8.7 GB; one tangent takes it to 3.2 GB (WP-2319).
     """
     pytest.importorskip("jax")
+    from rietx.backend.jax_backend import make_jax_jacobian
+
     model, table = _synchrotron_axial_state(sl, hl, two_theta)
     theta = table.x0()
     cols = [list(table.free_paths).index(p) for p in sorted(KINK_PATHS)]
-    exact = _jacobian_for(model, table, "jax")(theta)[:, cols]
+    exact = make_jax_jacobian(model, table, chunk_size=1)(theta)[:, cols]
     assert np.all(np.isfinite(exact)), "jax's aperture columns are not finite"
     col = _jacobian_for(model, table, "numpy")(theta)[:, cols]
     _assert_columns(exact, col, sorted(KINK_PATHS), rel_max=APERTURE_JAX_REL_MAX,

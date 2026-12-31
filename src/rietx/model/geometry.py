@@ -58,8 +58,8 @@ from typing import NamedTuple
 import gemmi
 import numpy as np
 
-from .. import _atom_paths
-from ..crystallography.symmetry import as_group, resolve_group
+from .. import _atom_paths, _symcode
+from ..crystallography.symmetry import _order_with_ties, as_group, resolve_group
 from ..optimize import lapack
 from ..params.derived import cartesian_frame
 from .restraints import (
@@ -69,7 +69,7 @@ from .restraints import (
     _Angle,
     _Bond,
     _metric_g,
-    _resolve_image,
+    _nearest_image,
     _Torsion,
     _torsion_defined,
     _torsion_geometry_np,
@@ -160,13 +160,6 @@ _ROOM_BONDS_PER_ATOM = 24
 #: Opens every note on a listing left out for want of room, after the phase's
 #: name.  :func:`_room_notes` finds them by it.
 _NO_ROOM = "too many to list, "
-
-#: A CIF symmetry code ``n_klm`` encodes each lattice translation as one digit
-#: offset by 5, so it can express shifts in −4…+4 only.  An image needing more
-#: (reachable only when a stored fractional coordinate sits several cells out)
-#: carries ``None`` here and ``?`` in the exported loop; the distance and its
-#: esd are unaffected.
-SYMMETRY_CODE_MAX_SHIFT = 4
 
 #: A variance this small a fraction of its own quadratic form's absolute terms
 #: is cancellation, not a measurement, and the esd is reported as absent.
@@ -262,16 +255,18 @@ def _symop_index(symops, rot: np.ndarray, tran: np.ndarray) -> int | None:
     return None
 
 
-def _symmetry_code(index: int | None, shift: np.ndarray) -> str | None:
-    """CIF ``n_klm`` code for operation ``index`` plus lattice ``shift``."""
+def _symmetry_code(symops, index: int | None, shift: np.ndarray) -> str | None:
+    """CIF ``n_klm`` code for operation ``index`` of ``symops`` plus lattice ``shift``.
+
+    ``"."`` for the atom as stored, read off the operation and not off its
+    place: a group carrying its own list need not list the identity first.
+    """
     if index is None:
         return None
-    n = [int(round(float(v))) for v in shift]
-    if any(abs(v) > SYMMETRY_CODE_MAX_SHIFT for v in n):
-        return None
-    if index == 0 and not any(n):
-        return "."
-    return f"{index + 1}_{5 + n[0]}{5 + n[1]}{5 + n[2]}"
+    rot, tran = symops[index]
+    if np.array_equal(rot, np.eye(3)) and not np.any(tran + np.round(shift)):
+        return _symcode.AS_STORED
+    return _symcode.write(index, shift)
 
 
 def _code_of(symops, rot: np.ndarray, tran: np.ndarray) -> str | None:
@@ -285,7 +280,7 @@ def _code_of(symops, rot: np.ndarray, tran: np.ndarray) -> str | None:
     frac = tran - shift
     for idx, (r, t) in enumerate(symops):
         if np.array_equal(r, rot) and np.allclose(t, frac, atol=1e-9):
-            return _symmetry_code(idx, shift)
+            return _symmetry_code(symops, idx, shift)
     return None
 
 
@@ -341,7 +336,9 @@ def _neighbours(images: _Images, x_i: np.ndarray, g: np.ndarray, shifts: np.ndar
     if not at:
         return np.zeros(0, dtype=np.intp), np.zeros((0, 3)), np.zeros(0)
     d = np.concatenate(dist)
-    order = np.argsort(d, kind="stable")
+    # a shell's equal distances come out an ulp apart, so they keep the order
+    # they were found in: the table and its cut do not turn on that ulp
+    order = _order_with_ties(d)
     return np.concatenate(at)[order], np.concatenate(shift)[order], d[order]
 
 
@@ -486,7 +483,7 @@ def _phase_items(phase, sites, values, ip: int, notes: list[str]):
         at, shift, d = found[i][:3]
         return [(int(images.atom[m]), images.rot[m], images.tran[m], shift[k],
                  float(d[k]),
-                 _symmetry_code(_symop_index(symops, images.rot[m], images.tran[m]),
+                 _symmetry_code(symops, _symop_index(symops, images.rot[m], images.tran[m]),
                                 shift[k]))
                 for k, m in zip(keep.tolist(), at[keep].tolist(), strict=True)]
 
@@ -699,8 +696,11 @@ def _phase_paths(ip: int, bases: tuple[str, ...]) -> list[str]:
 
 
 def _sigmas(items, values, table, ip: int, bases: tuple[str, ...],
-            cov) -> list[tuple]:
+            cov, size: float = 1.0) -> list[tuple]:
     """``(σ_full, σ_diagonal)`` per item, or ``(None, None)`` without a covariance.
+
+    ``size`` is the quantity's own scale, 1 Å or 180°: an esd under its last
+    digit in fp64 is no measurement, and reads ``None``.
 
     σ² = gᵀ·Cov·g with g the row of ∂(value)/∂p over the phase's coordinate and
     cell entries — the same partials the Jacobian chains through the affine
@@ -762,7 +762,11 @@ def _sigmas(items, values, table, ip: int, bases: tuple[str, ...],
     # too.  Every other kind's gross row is |g|, the scale this always had.
     gross = gross_rows[:, cols]
     scale = lapack.quadratic_forms(gross, np.abs(cov_full))
-    floor = VARIANCE_CANCELLATION_FLOOR * scale
+    # nor is an esd under the last digit of the quantity it qualifies: where
+    # every partial over a moving entry has cancelled, the terms summed above
+    # are roundings themselves (24 of 30 angles of a cubic cell quoted 6e-36°)
+    last = (np.finfo(np.float64).eps * size) ** 2
+    floor = np.maximum(VARIANCE_CANCELLATION_FLOOR * scale, last)
     touches_blind = (np.abs(g[:, blind]) > 0.0).any(axis=1) if blind.any() \
         else np.zeros(len(items), dtype=bool)
     kept = np.zeros(len(items), dtype=bool)
@@ -774,8 +778,9 @@ def _sigmas(items, values, table, ip: int, bases: tuple[str, ...],
             # their floor with them: every other row keeps its bits
             gk, gross_k = g[kept], gross[kept]
             var_full[kept] = lapack.quadratic_forms(gk, cov_kept)
-            floor[kept] = VARIANCE_CANCELLATION_FLOOR * lapack.quadratic_forms(
-                gross_k, np.abs(cov_kept))
+            floor[kept] = np.maximum(
+                VARIANCE_CANCELLATION_FLOOR * lapack.quadratic_forms(
+                    gross_k, np.abs(cov_kept)), last)
     return [(None, None) if (b or f <= max(fl, 0.0)) else
             (math.sqrt(f), None if k else math.sqrt(max(float(d), 0.0)))
             for f, d, fl, b, k in zip(var_full, var_diag, floor, touches_blind,
@@ -895,7 +900,7 @@ def _assemble(sites_of, values: dict, phases, table, covariance, *,
         pair_items = [_bond_item(ip, bases, i, e) for i, e, _ in pairs]
         angle_items = [_angle_item(ip, bases, v, a, b) for v, a, b in angle_rows]
         pair_sigma = _sigmas(pair_items, values, table, ip, bases, cov)
-        angle_sigma = _sigmas(angle_items, values, table, ip, bases, cov)
+        angle_sigma = _sigmas(angle_items, values, table, ip, bases, cov, 180.0)
         for (i, entry, is_bond), (sig, sig_d) in zip(pairs, pair_sigma,
                                                      strict=True):
             j, _rot, _tran, _shift, d, code = entry
@@ -916,7 +921,7 @@ def _assemble(sites_of, values: dict, phases, table, covariance, *,
                 stderr=sig, stderr_diagonal=sig_d,
                 symmetry_1=a[5], symmetry_3=b[5]))
         torsion_sigma = _sigmas([it for it, _ in torsion_rows], values, table,
-                                ip, bases, cov)
+                                ip, bases, cov, 180.0)
         for (item, codes), sigma in zip(torsion_rows, torsion_sigma, strict=True):
             torsions.append(_torsion_row(ip, labels, item, codes, values, sigma))
     return GeometryTable(distances=distances, angles=angles, torsions=torsions,
@@ -1209,21 +1214,21 @@ def cell_volumes(table, theta: np.ndarray, structure, *,
 # ----------------------------------------------------------------------
 # a request: particular distances, angles and torsions (WP-1815)
 # ----------------------------------------------------------------------
-def _parse_code(code: str, symops, what: str) -> tuple[np.ndarray, np.ndarray]:
-    """(R, t + n) of a CIF ``n_klm`` code (``.`` the identity), or raise."""
-    if code == ".":
-        return np.eye(3), np.zeros(3)
-    parts = code.split("_")
-    if (len(parts) != 2 or not parts[0].isdigit() or len(parts[1]) != 3
-            or not parts[1].isdigit()):
-        raise ValueError(f"{what}: symmetry code {code!r} is not of the CIF form "
-                         "'n_klm' (operation n, lattice shift k-5, l-5, m-5)")
-    n = int(parts[0])
-    if not 1 <= n <= len(symops):
-        raise ValueError(f"{what}: symmetry code {code!r} names operation {n}, "
-                         f"but the space group lists {len(symops)}")
-    rot, tran = symops[n - 1]
-    return rot, tran + np.array([int(ch) - 5 for ch in parts[1]], dtype=np.float64)
+def place_code(code: str, symops, what: str) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """(R, t, n) of a CIF ``n_klm`` code (``.`` the identity), or raise.
+
+    ``symops`` is the group's own list (:func:`_symop_table`), so a code reads
+    the same whatever position its atom is on.  The one reader for a requested
+    row and a restraint.
+    """
+    try:
+        at = _symcode.read(code, len(symops))
+    except ValueError as exc:
+        raise ValueError(f"{what}: {exc}") from None
+    if at is None:
+        return np.eye(3), np.zeros(3), np.zeros(3)
+    rot, tran = symops[at[0]]
+    return rot, tran, np.array(at[1], dtype=np.float64)
 
 
 def request_table(request, sites_of, table, theta: np.ndarray, structure, *,
@@ -1232,7 +1237,7 @@ def request_table(request, sites_of, table, theta: np.ndarray, structure, *,
 
     Each atom is placed by its CIF code where one is given, and otherwise at
     the image nearest the atom it is measured from (``restraints.
-    _resolve_image``, the minimum image a restraint takes): a distance's
+    _nearest_image``, the minimum image a restraint takes): a distance's
     second atom from its first, an angle's two arms from the vertex, a
     torsion's B, C and D each from the atom before it.  The first atom of a
     distance or a torsion and an angle's vertex sit where they are stored
@@ -1288,14 +1293,13 @@ def request_table(request, sites_of, table, theta: np.ndarray, structure, *,
         position) or at its stored site when ``reference`` is None."""
         j, code = atom_of(ref, what)
         if code is not None:
-            rot, tran = _parse_code(code, symops, what)
-            return j, rot, tran, code
+            rot, tran, shift = place_code(code, symops, what)
+            return j, rot, tran + shift, code
         if reference is None:
             return j, np.eye(3), np.zeros(3), "."
-        rot, tran, shift = _resolve_image(sites, j, reference, x[j], None,
-                                          (0, 0, 0), g)
-        return j, rot, tran + shift, _symmetry_code(_symop_index(symops, rot, tran),
-                                                    shift)
+        rot, tran, shift = _nearest_image(sites, j, reference, x[j], g)
+        return j, rot, tran + shift, _symmetry_code(
+            symops, _symop_index(symops, rot, tran), shift)
 
     def relative(anchor, other):
         """``other``'s map seen from ``anchor``'s frame: anchor⁻¹ ∘ other."""
@@ -1348,7 +1352,7 @@ def request_table(request, sites_of, table, theta: np.ndarray, structure, *,
     angles = []
     for (p1, pv, p3), item, (sig, sig_d) in zip(
             triples, angle_items,
-            _sigmas(angle_items, values, table, ip, bases, cov), strict=True):
+            _sigmas(angle_items, values, table, ip, bases, cov, 180.0), strict=True):
         degrees = _angle_degrees(item, values)
         if min(degrees, 180.0 - degrees) < ANGLE_LINEARISATION_LIMIT_DEG:
             sig = sig_d = None
@@ -1376,7 +1380,7 @@ def request_table(request, sites_of, table, theta: np.ndarray, structure, *,
         _torsion_row(ip, labels, item, codes, values, sigma)
         for (item, codes), sigma in zip(
             torsion_rows,
-            _sigmas([it for it, _ in torsion_rows], values, table, ip, bases, cov),
+            _sigmas([it for it, _ in torsion_rows], values, table, ip, bases, cov, 180.0),
             strict=True)]
     return GeometryTable(distances=distances, angles=angles, torsions=torsions,
                          bond_slack=BOND_SLACK_ANG, contact_max=CONTACT_MAX_ANG,

@@ -183,7 +183,9 @@ def modulation_left_out(diagnostics: list[Diagnostic], named: str, stated: str,
                  f"lack the modulation.{also}"),
         suggestion=("rietx refines no modulation of a nuclear structure. Refine it in "
                     "a program with a superspace model, and quote no Biso, occupancy "
-                    "or position fitted here as the modulated structure's."),
+                    "or position fitted here as the modulated structure's. A Pawley fit "
+                    "can refine one wave vector with the cell, declared as "
+                    "Phase.modulation."),
         where=["phases.0"]))
 
 

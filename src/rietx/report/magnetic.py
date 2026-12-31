@@ -109,7 +109,8 @@ def analyse_moments(model, values, structure=None, *,
     before the fields.
 
     ``covariance`` is the live covariance of the fit that produced the
-    result, :attr:`~rietx.Refinement._answer_covariance`'s tuple, or
+    result, :attr:`~rietx.Refinement._answer_covariance`'s tuple (in a joint
+    fit one pattern's columns of the joint solve, issue #2710), or
     ``None``; it is never serialized, so a result read back without its fit
     has none.  Two readings are made through it.  A pair whose moduli lie on
     a direction the solve discarded has no esd on either (WP-2219), and only
@@ -1599,7 +1600,10 @@ def _magnetic_fraction(model, values, ip: int):
     f_mag = np.asarray(model._magnetic_f2(ip, d, values, cell), dtype=np.float64)
     total = f_nuc + f_mag
     with np.errstate(invalid="ignore", divide="ignore"):
-        frac = np.where(total > 0.0, f_mag / total, 0.0)
+        # both vanish where the total is the round-off of a zero too, and
+        # there the ratio put a line on a tick row at random (WP-2018)
+        some = total > MAGNETIC_WIDTH_ROUNDOFF_F2 * np.max(total, initial=0.0)
+        frac = np.where(some, f_mag / total, 0.0)
     if cp.nuclear_absent is not None:
         frac = np.where(cp.nuclear_absent, 1.0, frac)
     return f_nuc, f_mag, frac

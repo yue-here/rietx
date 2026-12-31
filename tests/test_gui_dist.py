@@ -212,10 +212,9 @@ def test_codemirror_is_split_out_and_off_the_boot_path(build_info):
     # A size proxy for the same fault, with room.  It read `app < vendor`, which
     # had 0.6 % of headroom (326 108 against 328 006 bytes) and failed on the
     # first panel that added ~2 kB of its own.  An inlined library adds the
-    # chunk's whole size.  The swap (WP-2378) made the rebuilt page the entry,
-    # 676 713 bytes against the chunk's 328 032, so 2.5x leaves it a further
-    # 143 kB of growth, and an inlined library (about 1 005 kB) still fails.
-    assert len(app.encode()) < 2.5 * len(vendor.read_bytes())
+    # chunk's whole size, so it would take the entry from 2.5x the chunk to 3.5x
+    # (820 646 and 328 032 bytes, WP-2431).  3x leaves about 160 kB of growth.
+    assert len(app.encode()) < 3 * len(vendor.read_bytes())
 
     # the page pulls the entry only; the chunk is named by the entry, on demand
     assert "vendor-cm" not in html

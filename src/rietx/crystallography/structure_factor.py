@@ -230,13 +230,15 @@ def _multiplicity_kept_diagnostics(structure, split: list, *, joint: bool = Fals
     from .twins import landed_tensor_note, off_body_site
 
     later = ("count, and so does a later fit of this JointRefinement until the "
-             "site's coordinates, occupancy or space group change. A new one and a "
-             "written CIF use the fresh count."
+             "site's coordinates, occupancy or space group change. A new one uses "
+             "the fresh count, and so does a structure written on its own. A "
+             "refinement CIF states one atom that holds the fitted content."
              if joint else
              "count, and so do later calls on this Refinement until the site's "
              "coordinates, occupancy or space group change. A return to this "
              "step in the history and a replay of it use it too. A new "
-             "Refinement and a written CIF use the fresh count.")
+             "Refinement uses the fresh count, and so does a structure written on "
+             "its own. write_cif states one atom that holds the fitted content.")
     out: list[Diagnostic] = []
     for i, (phase, ops) in enumerate(zip(structure.phases, split, strict=True)):
         fresh = phase_orbit_split(phase)

@@ -375,7 +375,7 @@ The resolved Hermann-Mauguin symbol goes under `_space_group_name_H-M_alt`, besi
 The full `_space_group_symop_` loop follows, which is the loop the geometry codes index.
 An H-M symbol cannot fix the origin, and the Hall symbol and the operations can, so a bare `F d -3 m` never reaches the file.
 The deprecated `_symmetry_space_group_name_H-M` is not written.
-The GSAS-II phase CIF is the one exception, since GSAS-II reads that tag first ([Files written for other programs](foreign-writers.md#gsas-ii-phase-cif)).
+The GSAS-II phase CIF writes the bare symbol, the only one GSAS-II parses in every release, beside the same Hall symbol and operations ([Files written for other programs](foreign-writers.md#gsas-ii-phase-cif)).
 
 Displacements are U (`_atom_site_U_iso_or_equiv`, with `_atom_site_adp_type` `Uiso` or `Uani`), with each site's multiplicity beside it.
 The block also states the formula in Hill order, Z, M<sub>r</sub>, the calculated density and the cell volume, an `_atom_type` loop, and the dictionaries it conforms to: `cif_core.dic` 3.3.0, plus `cif_pd.dic` 2.5.0 in a refinement CIF and `cif_mag.dic` 0.9.9 for a magnetic phase.
@@ -385,6 +385,18 @@ A value with an esd is written in value(esd) form.
 A value without one is written as the shortest text that reads back as the same number, so a β of 90.00004 survives a round trip.
 Two phases whose names collapse to one block name, such as `ph 1` and `ph-1`, get distinct blocks.
 A label with whitespace and a non-finite number are refused by name before the file is written.
+
+A fit can leave a split atom on a special position, reported as `SITE_MULTIPLICITY_KEPT`.
+The coordinates then give the site fewer images than the fit counted.
+A refinement CIF states such a site as one atom on the position, at the occupancy that keeps the refined atoms per cell.
+A pair refined at 8 positions and occupancy 0.5 is written with 4 positions and occupancy 1.
+`_pd_proc_ls_special_details` gives the refined numbers.
+A coordinate the position fixes has no esd, and a distance or an angle to the atom has none either.
+An anisotropic tensor the position forbids to one atom is written as its average over the position's symmetry.
+An occupancy above 1 is written, and the note says that more than one atom is there.
+`Structure.to_cif` and the writers for other programs take a structure alone, which holds no count, so they count the site from its coordinates.
+Restate the site before you use them.
+The GUI's exports restate it for you and say so.
 
 Run through IUCr checkCIF, a structure-only file reports the same volume, symmetry, formula, M<sub>r</sub>, density and Z that checkCIF computes.
 Its remaining alerts ask for single-crystal and instrument items a powder structure does not have.
