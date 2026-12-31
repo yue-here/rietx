@@ -1417,8 +1417,8 @@ def _magnetic_sites(phase, sites, species, ion, g=None) -> tuple[
                 continue
         if key is None:
             if sites is not None or species is not None:
-                element = "".join(c for c in atom.species if c.isalpha())
-                offered = sorted(k for k in table if k.startswith(element))
+                element = _species_element(atom.species)
+                offered = sorted(k for k in table if _species_element(k) == element)
                 raise ValueError(
                     f"solve_magnetic(): {atom.label!r} was named as a magnetic "
                     f"site but its species {atom.species!r} is not a magnetic "
@@ -3341,8 +3341,9 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
         element.
     g
         The Landé factor, as one number or as a mapping from label or species. ``None``
-        is 2 for a 3d or 4d ion. For a 4f or 5f ion it is the free ion's value where the
-        species states the ion, and is refused where ``ion`` does.
+        is 2 for a 3d, 4d or 5d ion, with a warning for a 5d one. For a 4f or 5f ion it
+        is the free ion's value where the species states the ion, and is refused where
+        ``ion`` does.
     k
         The propagation vector, as three fractions of the reciprocal cell such as
         ``("1/2", 0, 0)``. ``None`` ranks candidates against the peaks the nuclear fit
@@ -3433,7 +3434,8 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
 
     ``g`` is the Landé factor that ion needs — one float for every magnetic
     site, or a mapping from label or species to one, mirroring ``ion``.
-    ``None`` (the default) is the spin-only 2 for a 3d/4d ion and is
+    ``None`` (the default) is the spin-only 2 for a 3d, 4d or 5d ion (warned
+    of for a 5d one, ``MAGNETIC_G_NOT_STATED``) and is
     **refused** for a 4f/5f one (:func:`~.crystallography.magnetic.
     form_factor.needs_explicit_g`) *unless* that ion was itself not stated by
     the caller (the site's own species states it) — there its free-ion Hund's-rule
@@ -3513,7 +3515,7 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
     from ..crystallography.satellites import zone_boundary_candidates
     from ..joint import JointRefinement
     from ..params.vector import ParameterTable
-    from ..refine import Refinement
+    from ..refine import Refinement, _configuration_assumed_row, _g_not_stated_row
     from ..report.layer2 import delta_bic
     from ..schemas.pattern import require_two_theta
 
@@ -3611,7 +3613,11 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
     magnetic, g_map, g_assumed = _magnetic_sites(
         parent, sites, species, ion, g)
     ion_g_diagnostics: list[Diagnostic] = []
-    for _j, label, _key in magnetic:
+    for _j, label, key in magnetic:
+        moment = f"{_atom_paths.base(phase, parent.atoms, _j)}.moment"
+        ion_g_diagnostics += [row for row in (
+            _configuration_assumed_row(label, key, f"{moment}.ion"),
+            _g_not_stated_row(label, key, g_map[label], f"{moment}.g")) if row is not None]
         if label in g_assumed:
             g_value = g_assumed[label]
             ion_g_diagnostics.append(Diagnostic(

@@ -32,6 +32,7 @@ if TYPE_CHECKING:
     from .schemas.fraction import FractionProfile
     from .schemas.interval import ParameterInterval
     from .schemas.results import PatternResult, QuantitativePhaseAnalysis, Statistics
+    from .schemas.structure import Moment
     from .schemas.suggest import SuggestionResult
 
 from . import _atom_paths, _writer, runs
@@ -16974,7 +16975,9 @@ def _model_diagnostics(structure: Structure, instrument: Instrument,
             + _dispersion_diagnostics(structure, instrument)
             + _resonant_absorber_diagnostics(structure, instrument)
             + _species_fallback_diagnostics(structure, instrument)
-            + _charge_not_stated_diagnostics(structure, instrument))
+            + _charge_not_stated_diagnostics(structure, instrument)
+            + _configuration_assumed_diagnostics(structure, [instrument], mode)
+            + _g_not_stated_diagnostics(structure, [instrument], mode))
 
 
 def _declined_path_diagnostics(stages, table: ParameterTable,
@@ -17634,8 +17637,9 @@ def _symmetry_silence_diagnostics(structure: Structure,
 
 
 def _form_factor_range_diagnostics(model: CompiledModel) -> list[Diagnostic]:
-    """``MAGNETIC_FORM_FACTOR_COMPUTED_TAIL``: the Brown form-factor rows this
-    model's reflection list evaluates past the range he fitted them over,
+    """``MAGNETIC_FORM_FACTOR_COMPUTED_TAIL``: the fitted form-factor rows
+    (Brown's, or Kobayashi, Nagao & Ito's for a 5d ion) this model's
+    reflection list evaluates past the range they were fitted over,
     where the value is the blend onto (then) the row's computed free-ion tail,
     once per result (in a joint fit, once per histogram that reaches it), as
     ``info``: it records that the computed tail was used
@@ -17669,21 +17673,114 @@ def _form_factor_range_diagnostics(model: CompiledModel) -> list[Diagnostic]:
         return []
     recs = sorted(rows.values(), key=lambda r: (r.ion, r.order))
     named = "; ".join(
-        f"{r.ion} ⟨j{r.order}⟩ to s = {r.stol:.3g} Å⁻¹ (Brown's fit ends at "
-        f"{r.s_max:g})" for r in recs)
+        f"{r.ion} ⟨j{r.order}⟩ to s = {r.stol:.3g} Å⁻¹ ({r.fitted_by}'s fit "
+        f"ends at {r.s_max:g})" for r in recs)
+    # Brown's name alone when every row is his: the text that shipped first.
+    who = " and ".join(sorted({r.fitted_by for r in recs}))
     return [Diagnostic(
         level="info", code="MAGNETIC_FORM_FACTOR_COMPUTED_TAIL",
         where=where, value=max(r.stol for r in recs),
-        message=(f"past the range Brown fitted these magnetic form factors "
+        message=(f"past the range {who} fitted these magnetic form factors "
                  f"over, their values at the highest angles come from "
                  f"computed free-ion curves (computed for rietx, not "
                  f"peer-reviewed): {named}. A crystal's form factor departs "
                  f"from a free ion's out there (covalency, the aspherical "
                  f"⟨j4⟩ term)."),
-        suggestion=("Nothing to do: past Brown's ranges a magnetic form "
+        suggestion=(f"Nothing to do: past {who}'s ranges a magnetic form "
                     "factor is already below 1 % of its low-angle value in "
                     "f², so these reflections carry little magnetic "
                     "intensity."))]
+
+
+def _configuration_assumed_row(label: str, ion: str, where: str
+                               ) -> Diagnostic | None:
+    """The ``MAGNETIC_CONFIGURATION_ASSUMED`` row of one site, or ``None``: the
+    words a fit and ``solve_magnetic`` share."""
+    from .crystallography.magnetic.form_factor import configuration_assumed
+
+    fact = configuration_assumed(ion)
+    if fact is None:
+        return None
+    return Diagnostic(
+        level="warning", code="MAGNETIC_CONFIGURATION_ASSUMED", where=[where],
+        message=(f"site {label!r}: {fact}. Each percentage is how much the "
+                 f"moment changes if the site holds that configuration, at "
+                 f"g = 2 and for a reflection at that s = sinθ/λ = 1/2d."),
+        suggestion=("Check that the site's ion is the oxidation state meant. If "
+                    "it is, quote the moment with a systematic, since no other "
+                    "configuration can be chosen: the change at the s of the "
+                    "magnetic reflections that fix the moment, the larger where "
+                    "two configurations are named. It grows with s from 0 at s = 0, so below the first s given it is less than "
+                    "the first percentage, and between the two s it lies between "
+                    "the two. A g below 2 makes it smaller. Past s = 0.3 Å⁻¹ "
+                    "⟨j0⟩ nears zero and neither figure is a guide."))
+
+
+def _configuration_assumed_diagnostics(structure: Structure,
+                                       instruments: Sequence[Instrument],
+                                       mode: Mode) -> list[Diagnostic]:
+    """``MAGNETIC_CONFIGURATION_ASSUMED``: a moment whose ion is a 5d atom or
+    ion that Kobayashi, Nagao & Ito (2011) tabulate in several
+    configurations (neutral and singly charged W, Re, Os, Ir), served on its
+    ground configuration (the magnetic-path owner's ruling on #1824,
+    :func:`~.crystallography.magnetic.form_factor.configuration_assumed`).
+    A warning, one row per site: the moment depends on the configuration,
+    and the message says how much (:func:`_configuration_assumed_row`).  Said
+    only where the form factor is evaluated (:func:`_evaluated_moments`).
+    """
+    rows = (_configuration_assumed_row(label, moment.ion, f"{path}.ion")
+            for label, moment, path in _evaluated_moments(structure, instruments, mode))
+    return [row for row in rows if row is not None]
+
+
+def _evaluated_moments(structure: Structure, instruments: Sequence[Instrument],
+                       mode: Mode) -> list[tuple[str, Moment, str]]:
+    """``(site label, moment, its path)`` of every moment whose form factor a
+    fit evaluates: on a phase fitted from its structure (``phase_modes``),
+    with a neutron pattern among ``instruments`` (one, or a joint fit's)."""
+    from .crystallography.magnetic.scattering import MAGNETIC_SOURCE_KINDS
+
+    if mode != "rietveld" or not any(i.source.kind in MAGNETIC_SOURCE_KINDS
+                                     for i in instruments):
+        return []
+    modes = phase_modes(structure, mode)
+    return [(atom.label, atom.moment, f"{_atom_paths.base(ip, phase.atoms, j)}.moment")
+            for ip, phase in enumerate(structure.phases) if modes[ip] == "rietveld"
+            for j, atom in enumerate(phase.atoms) if atom.moment is not None]
+
+
+def _g_not_stated_row(label: str, ion: str, g: float | None, where: str
+                      ) -> Diagnostic | None:
+    """The ``MAGNETIC_G_NOT_STATED`` row of one site, or ``None``: the words a
+    fit and ``solve_magnetic`` share."""
+    from .crystallography.magnetic.form_factor import g_not_stated
+
+    fact = g_not_stated(ion, g)
+    if fact is None:
+        return None
+    return Diagnostic(
+        level="warning", code="MAGNETIC_G_NOT_STATED", where=[where],
+        message=f"site {label!r} ({ion!r}) {fact}",
+        # the site is named: one float in solve_magnetic is every site's g
+        suggestion=(f"State g for this site, `Moment.g` in a fit or "
+                    f"`g={{{label!r}: …}}` in `solve_magnetic`: 2/(1 + the orbital "
+                    f"share), which can differ from a measured g, or 2.0 if you "
+                    f"mean spin only. Either ends this warning."))
+
+
+def _g_not_stated_diagnostics(structure: Structure,
+                              instruments: Sequence[Instrument],
+                              mode: Mode) -> list[Diagnostic]:
+    """``MAGNETIC_G_NOT_STATED``: a moment on a 5d ion whose g nobody stated,
+    fitted at g = 2 (:func:`~.crystallography.magnetic.form_factor.g_not_stated`).
+    A warning, one row per site: the orbital moment g = 2 leaves out changes
+    the moment, in either direction, and only the caller can state it.  Said
+    where :func:`_configuration_assumed_diagnostics` is, and beside it on a
+    site that leaves both open.
+    """
+    rows = (_g_not_stated_row(label, moment.ion, moment.g, f"{path}.g")
+            for label, moment, path in _evaluated_moments(structure, instruments, mode))
+    return [row for row in rows if row is not None]
 
 
 def _charge_not_stated_diagnostics(structure: Structure,
