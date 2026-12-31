@@ -565,8 +565,9 @@ class MagneticTrial:
     members
         Every model of the class, the one fitted first. Each is the number of its
         magnetic space group and its irrep and direction, with ``@`` and the site
-        where several sites carry a moment. More than one means that this powder
-        pattern cannot tell them apart.
+        where several sites carry a moment. A group that several sites allow is
+        listed once for each of them, and is one model. Different models here are
+        ones that this powder pattern cannot tell apart.
     site
         The label of the atom whose symmetry the fitted model was derived from. The
         other magnetic sites carry the moments its magnetic group allows them.
@@ -639,7 +640,10 @@ class MagneticTrial:
         ``None`` on a refused trial.
     fit_status
         ``converged``, ``max_iter`` or ``diverged``, as a fit's own status. A trial
-        that did not converge is listed and cannot win. ``None`` on a refused trial.
+        whose ranked fit did not converge is listed and cannot win. The winner's
+        status is that of the last stage run after the ranking, as its ``rwp`` is. So
+        a winner can read ``max_iter``, and ``MagneticSolution.caveats`` then says so.
+        ``None`` on a refused trial.
     reference_status
         The same for the nuclear reference that ``delta_bic`` compares with. A
         reference that did not converge makes the trial look too good, so the trial

@@ -258,12 +258,14 @@ class ModeAmplitude:
         depends on where the parent's origin is. Compare with a published table by
         ``isotropy_group`` and the displacements.
     isotropy_group
-        The space group the parent would have with this irrep's displacements alone,
-        as its symbol and number, such as ``P4/mbm (127)``. ``unidentified`` where
-        spglib named none.
+        The space group the parent would have after a general displacement along this
+        irrep's modes alone, as its symbol and number, such as ``P4/mbm (127)``. It
+        belongs to the modes and not to the amplitudes found, so a row with an
+        ``amplitude`` of 0 has one too. ``unidentified`` where spglib named none.
     primary
-        Whether that is the child's own space group. ``None`` where spglib named no
-        group, for this irrep's displacements or for the child's.
+        Whether that is the child's own space group. It does not say that the irrep's
+        ``amplitude`` is large, or above 0. ``None`` where spglib named no group, for
+        this irrep's modes or for the child's.
     n_modes
         How many modes of the irrep the child leaves free.
     amplitude
