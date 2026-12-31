@@ -47,7 +47,7 @@
            frameStacks } from "../lib/resize";
   import { holdsMod, keyText, modifier, tabKeyOf, tabKeyText, tip, withKey } from "../lib/keys";
   import { iconsWhereTheyFit, tabListKey, tabStop } from "../lib/tabstrip";
-  import { runWords, toggleTitle } from "../lib/statusbar";
+  import { DRAWING, runWords, toggleTitle } from "../lib/statusbar";
   import Icon from "./Icon.svelte";
   import Rail, { type RailGroup } from "./Rail.svelte";
   import Tooltip from "./Tooltip.svelte";
@@ -634,6 +634,12 @@
    *  Yue 2026-12-17: "Status bar is the right place."), or null. A run in
    *  flight outranks it. */
   let recomputeText = $state<string | null>(null);
+  /** The project opened before its curve was computed (`drawLate`). */
+  let drawing = $state(false);
+  /** The step whose curve came after its project opened. The esds and the
+   *  report come with the curve and the head does not move for it, so the
+   *  panels that show them read once more (`answerAt`). */
+  let drawnLate = $state<string | null>(null);
   /** The workflow's steps across the model panel, or null for Refinement,
    *  which shows the model's tabs. */
   const wfSteps = $derived(workflow(wf).steps ?? null);
@@ -783,6 +789,7 @@
     : result.fitted !== false ? null
     : !watch && result.node_id && result.node_id !== head ? `Step ${result.node_id}` : UNFITTED);
   const readAt = $derived((watch?.settings ?? 0) > 1 ? `${head} ${watch?.settings}` : head);
+  const answerAt = $derived(drawnLate !== null && drawnLate === head ? `${readAt} drawn` : readAt);
   const noPhases = $derived(project ? (project.n_phases ?? 1) === 0 : false);
   const blocked = $derived(noPhases ? "Add a phase before refining" : null);
   const protocol = $derived({
@@ -1008,8 +1015,10 @@
    *  next step or a few seconds pass. */
   let undoNote = $state("");
   /** The status bar's run slot: a run in flight, then a note answering ⌘Z,
-   *  then the Map's recompute count, then what the last run did. */
-  const runSlot = $derived((watching && undoNote) || runText || undoNote || (project ? recomputeText ?? "" : "")
+   *  then the Map's recompute count or a curve still to come, then what the
+   *  last run did. */
+  const runSlot = $derived((watching && undoNote) || runText || undoNote
+    || (project ? recomputeText ?? (drawing ? DRAWING : "") : "")
     || (last?.text ?? ""));
   const lastShown = $derived(!!last && runSlot === last.text);
   let undoNoteTimer: ReturnType<typeof setTimeout> | undefined;
@@ -1378,6 +1387,22 @@
     plotKey += 1;
   }
 
+  /** The curve of a project that opened without it (its `drawing`): the server
+   *  answers for the result once the curve is there (WP-2437). */
+  async function drawLate() {
+    const at = opens;
+    drawing = true;
+    const fit = await readResult();
+    if (opens !== at) return;
+    drawing = false;
+    if (!project || !fit) return;
+    drawnLate = fit.node_id ?? null;
+    // a run or a tick since has shown it already
+    if (result) return;
+    result = fit;
+    plotKey += 1;
+  }
+
   /** The last fit, read but not yet published, so an open can publish it with
    *  the project it belongs to. */
   async function readResult(): Promise<any> {
@@ -1431,7 +1456,8 @@
       openOn(project);
       readLayout(project);
       if (project.record) return;  // a folder of runs: no model to read
-      const [, free] = await Promise.all([loadResult(), freeCount()]);
+      if (project.drawing) void drawLate();
+      const [, free] = await Promise.all([project.drawing ? null : loadResult(), freeCount()]);
       sayPreamble(free);
       await offerRecovery();
     } catch (error) {
@@ -1516,7 +1542,7 @@
       await leaveEdits();
       // the next project's fit is read before anything is published, so the
       // keyed graphs mount on it in the same flush and fetch their curves once
-      fit = await readResult();
+      fit = doc.drawing ? null : await readResult();
     } catch (error) {
       arrive();
       throw error;
@@ -1569,6 +1595,9 @@
     undoTick += 1;
     result = fit;
     plotKey += 1;
+    drawing = false;
+    drawnLate = null;
+    if (doc.drawing) void drawLate();
     arrive();
     openError = "";
     newOpen = false;
@@ -1956,6 +1985,7 @@
     await leaveEdits();
     project = null;
     result = null;
+    drawing = false;
     showBottom = false;
     maxed = false;
     await loadLists();
@@ -2865,7 +2895,7 @@
         {/if}
         {#if !record}
         <div class="pane" class:gone={!!wfSteps || modelTab !== "params"}>
-          <Params bind:this={paramsPanel} head={readAt} {busy} {busyWhy} {corpus} {say} onmoved={structureMoved}
+          <Params bind:this={paramsPanel} head={answerAt} {busy} {busyWhy} {corpus} {say} onmoved={structureMoved}
             anodes={capabilities?.anodes ?? []}
             onpending={(n, why) => { pendingTouched = n; pendingInvalid = why; }}
             onticked={(n) => (ticked = n)}
@@ -2976,7 +3006,7 @@
       <div class="pane" class:gone={bottomTab !== "report"}>
         <!-- keyed on the project: a head id names a node of one project only -->
         {#key opens}
-          <Report head={readAt} {busy} applying={applying || refining} {watching} {say} bind:applied shown={bottomTab === "report"}
+          <Report head={answerAt} {busy} applying={applying || refining} {watching} {say} bind:applied shown={bottomTab === "report"}
             chi2={result?.statistics?.chi2 ?? null} diagnostics={result?.diagnostics ?? []}
             channels={result?.other_channels ? JSON.stringify(project?.doc?.excluded_regions ?? []) : null}
             read={readDiags} {outdated} onapply={applySuggestion} onframe={frameWindow} onmoved={structureMoved} />
