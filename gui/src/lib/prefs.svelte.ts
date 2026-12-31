@@ -58,6 +58,10 @@ export function readHistoryView(value: unknown): HistoryView {
   return value === "graph" || value === "table" ? value : "timeline";
 }
 
+/** Whether the project bar was left open (WP-2438), closed at first launch. */
+export const PROJECT_BAR_KEY = "project_bar";
+export const readProjectBar = (value: unknown): boolean => value === true;
+
 /** Stamp the density where `next.css` reads it. */
 export function applyDensity(density: Density, root: HTMLElement): void {
   root.dataset.density = density;

@@ -12,6 +12,10 @@
  * Everything a test can judge is in this file.
  */
 
+/** The width the model opens at, in px, before a workflow's own share or the
+ *  atom table's need (`lib/workflows.ts:panelWidth`). */
+export const MODEL_DEFAULT = 785;
+
 /** Which way the pointer travels to make the pane on the grip's side *bigger*. */
 export type Grow = "up" | "down" | "left" | "right";
 

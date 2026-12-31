@@ -108,7 +108,7 @@ from ..viz import theme
 from ..viz.compare import decimation_index
 from ..viz.packed import Packed
 from . import formula as formula_mod
-from . import instrument_features, named_plans, phase_features, series_store, symmetry
+from . import instrument_features, named_plans, phase_features, projectlist, series_store, symmetry
 from . import method as method_mod
 from . import recovery as recovery_mod
 from . import series as series_mod
@@ -407,13 +407,13 @@ class GuiSession:
         #: the proposals made current since the person last moved their fit:
         #: ``from`` is the step they were at, ``node`` the last one taken
         self._agent_taken: dict | None = None
-        #: the notes, answers and rows of the agent panel (WP-2398)
+        #: the notes, answers and rows of the agent panel (WP-2398), with the
+        #: agent's copies
         self._desk = AgentDesk()
-        #: where this window puts an agent's copies, made when one is asked
-        #: for, and the reader of the fits that run in them.  The system's
-        #: temporary folder, private to this user, as a copy had before
-        self._copies: Path | None = None
-        self._copy_runs: RunReader | None = None
+        #: the desks of the projects this window had open before, by path, each
+        #: with its history's header: an agent goes on in its copies while the
+        #: person looks at another project (WP-2438)
+        self._desks: dict[Path, tuple[Any, AgentDesk]] = {}
         #: ``(result, how)``: how the last fit ran (:func:`_how_ran`), beside
         #: the result it describes, so the result route serves it only while
         #: that result is the refinement's (WP-2227)
@@ -477,7 +477,17 @@ class GuiSession:
         #: ``_series_reads``: its bytes are checked when the project opens,
         #: and its parse on the first read (``_series_read``)
         self._series_fp: dict[tuple, str] = {}
+        #: the folder the project bar lists (WP-2438), or ``None`` before a
+        #: project is opened.  A request never names it: it is where the last
+        #: project opened from outside the bar is
+        self._listed: Path | None = None
+        self._projects = projectlist.ProjectList()
+        self._listing = threading.Lock()
+        #: the projects the last listing named, each with the files it was asked
+        #: for, which are all ``project_reveal`` takes
+        self._listed_paths: dict[str, frozenset[str]] = {}
         if project is not None:
+            self.list_beside(project.path)
             self._claim = _writer.hold(project.path, program=_writer.WINDOW)
             self._remember(project)
             self._series_restore(project)
@@ -753,6 +763,10 @@ class GuiSession:
         ``"rietveld"`` (WP-2393), the one representation a switch, an Adopt and
         an undo all read.  A pattern-only project has no phase to carry the
         choice, so it keeps the mode it was asked for until a cell is adopted.
+
+        ``warnings`` beside the project is what reading the structure warned
+        (:func:`_warned`), such as the image taken for a restraint an earlier
+        release saved as a number (WP-2435).
         """
         self._require_idle(writes=False)
         path = _need(body, "path")
@@ -767,7 +781,8 @@ class GuiSession:
                 "whose phase you find by indexing it",
                 where=["structure"])
         files = ModelFiles()
-        structure = _as_structure(body.get("structure"), self.uploads, files=files)
+        structure, said = _warned(lambda: _as_structure(
+            body.get("structure"), self.uploads, files=files))
         if _is_typed_cell(body.get("structure")) and body.get("mode") in (
                 None, "rietveld"):
             raise GuiError(
@@ -805,7 +820,8 @@ class GuiSession:
         except (FileExistsError, FileNotFoundError, ValueError, KeyError) as exc:
             raise GuiError(str(exc), code="PROJECT_ERROR") from None
         self._adopt(project, self._hold(Path(project.path)))
-        return self.project_doc()
+        self.list_beside(project.path)
+        return {**self.project_doc(), "warnings": said}
 
     def _as_pattern_path(self, pattern: Any) -> str:
         """A pattern argument as a path: a server-side one, or a staged upload's.
@@ -838,6 +854,11 @@ class GuiSession:
         answer it: ``copy`` opens a working copy, as ``--scratch`` does, and
         ``take_over`` claims the project, after which the other window stops
         writing.  Nothing takes over a project while a fit runs on it.
+
+        The project bar lists the folder a project was opened from, and sends
+        ``from_list`` with an open of its own: going down a folder's projects,
+        one of them from elsewhere, must not turn the list under the pointer
+        (WP-2438).
 
         The last fit is on screen again (WP-2437, :meth:`_draw_opened`).  The
         answer's ``drawing`` is true where its curve follows.
@@ -875,6 +896,8 @@ class GuiSession:
         self._adopt(project, claim, started=started)
         if source is not None:
             self.scratch = (project, source)
+        if not body.get("from_list"):
+            self.list_beside(source or root)
         return self.project_doc()
 
     def project_doc(self) -> dict:
@@ -1139,19 +1162,31 @@ class GuiSession:
         self._relocate(target)
         return self.project_doc()
 
-    def project_reveal(self) -> dict:
+    def project_reveal(self, body: dict | None = None) -> dict:
         """Show the project's folder in the platform's file manager (WP-2378).
 
         The maintainer's note of 2026-12-17: "We should have show in Finder.
         Or show location, I guess, for Windows or Linux."  WP-2133 left it out
         because a page cannot reveal a folder; the server can, being on the
         same machine (it binds 127.0.0.1 only).  It reveals the open project's
-        own folder and takes no path from the request.  It changes nothing, so
+        own folder, or with ``path`` one of the projects the last listing named
+        or a file it gave under one (WP-2438), and nothing else.  It changes nothing, so
         a run in flight does not refuse it.  Under ``--scratch`` the folder
         is the copy, and the answer says which project it copies.
         """
-        p = self._need_project()
-        path = Path(p.path).resolve()
+        named = (body or {}).get("path")
+        if named is None:
+            path = Path(self._need_project().path).resolve()
+        elif isinstance(named, str) and (
+                named in self._listed_paths
+                or any(named in files for files in self._listed_paths.values())):
+            path = Path(named)
+        else:
+            raise GuiError(f"{named} is not a project or a file this window lists",
+                           where=["path"])
+        if not path.exists():       # gone since it was listed
+            raise GuiError(f"{path} is not there now", code="NOT_FOUND", status=404,
+                           where=["path"])
         command = reveal_command(path, sys.platform)
         try:
             subprocess.Popen(command, stdin=subprocess.DEVNULL,
@@ -1160,8 +1195,10 @@ class GuiSession:
             # no file manager here (a headless Linux without xdg-open)
             raise GuiError(f"could not run {command[0]} to show {path}: {exc}",
                            code="REVEAL_UNAVAILABLE", status=409) from None
+        p = self.project
+        shown = p is not None and Path(p.path).resolve() == path
         return {"path": str(path), "command": command,
-                "scratch_of": self._scratch_of()}
+                "scratch_of": self._scratch_of() if shown else None}
 
     def _scratch_of(self) -> str | None:
         """The project the open one is a ``--scratch`` copy of, or None."""
@@ -1184,7 +1221,7 @@ class GuiSession:
             self._stopped = None
             self.project = None
             self._drawing = None
-            self._agent_reset()
+            self._agent_follows(p)
             self._run = _idle_run()
             self._last_rwp = None
             self._index_result = None
@@ -1253,6 +1290,7 @@ class GuiSession:
                                        take_over=True)
             p.path = target
             p.history.path = target / p.doc.history_file
+            self._desk.was_at.add(source)
             self._moving = False        # last, so no look meets the old place
             self._peak_ed = None
             # a saved series (WP-2376) holds the old place twice: its member
@@ -1561,6 +1599,63 @@ class GuiSession:
                         # another program is writing it now (WP-2397)
                         "in_use": _writer.other_writer(path) is not None})
         return out
+
+    def list_beside(self, project: str | Path) -> None:
+        """Have the project bar list the folder ``project`` is in."""
+        self._listed = Path(project).expanduser().resolve().parent
+
+    def projects(self, query: dict | None = None) -> dict:
+        """The projects of the listed folder, each with its state (WP-2438).
+
+        ``projects`` are the ones directly inside ``folder`` and ``elsewhere``
+        the recent ones from other folders, both by name.  A row holds facts and
+        no time of day, so an answer changes only when something did and the
+        page can ask again every few seconds.  Reading takes no claim, opens no
+        project and is not refused during a run.
+
+        A row's ``copies`` are the working copies an agent made of the project
+        through this window, oldest first.  Its ``files`` are ``None`` unless
+        ``query``'s ``files`` names the project, since they are one more folder
+        to read.  A name that is no row's is no path to anything.
+        """
+        asked = frozenset((query or {}).get("files") or ())
+        with self._cond:
+            p, folder, running = self.project, self._listed, self._state != "idle"
+            open_ = None if p is None else Path(p.path).resolve()
+            run = dict(self._run) if running else None
+            desks = {path: desk for path, (_, desk) in self._desks.items()}
+            if open_ is not None:
+                desks[open_] = self._desk
+
+        def title(project: Path, copy: Path, run: "runs.Run | None") -> str | None:
+            with self._cond:
+                if run is not None:
+                    desks[project].meets(run)
+                return desks[project].titles.get(str(copy))
+
+        with self._listing:
+            groups = self._projects.read(
+                folder, [_recent_entry(e) for e in self._recent_raw()], open_,
+                copies={path: desk.copies for path, desk in desks.items()
+                        if desk.copies is not None},
+                title=title, files=asked)
+            for row in (row for group in groups for row in group):
+                if run is not None and row["open"]:
+                    # this window's own run, which may leave no record to read
+                    row["run"] = {
+                        "what": ("indexing" if run["kind"] in ("index", "extinction")
+                                 else "fitting"),
+                        "index": run["stage_index"], "of": run["n_stages"]}
+                if row["open"]:
+                    row["scratch_of"] = self._scratch_of()
+            # another page may have asked for other files, so what each project
+            # gave stays until the project is asked for again
+            self._listed_paths = {
+                row["path"]: self._listed_paths.get(row["path"], frozenset())
+                if row["files"] is None else frozenset(f["path"] for f in row["files"])
+                for group in groups for row in group}
+        return {"folder": None if folder is None else str(folder),
+                "projects": groups[0], "elsewhere": groups[1]}
 
     def _recent_raw(self) -> list[dict]:
         try:
@@ -3048,7 +3143,9 @@ class GuiSession:
         would get every hexagonal cell wrong.  Off restores ``biso`` from U_eq,
         which weights by the metric.  Both live in ``crystallography.adp``, and
         this is what reaches them.  On unticks ``biso``, as an anisotropic strain
-        unticks the Lorentzian one, and the tensor arrives left to the plan.
+        unticks the Lorentzian one, and the tensor arrives left to the plan, or
+        fixed where Biso was fixed.  Off keeps a fix the same way
+        (``twins.carry_displacement_fix``, which every edit runs).
 
         Recorded as one ``edit_model`` node, like every other model change: it
         changes what the parameter table *contains* (six tied components and
@@ -3691,8 +3788,11 @@ class GuiSession:
 
         return call
 
-    def cancel(self) -> dict:
+    def cancel(self, body: dict | None = None) -> dict:
         """Set the token.  Cooperative: read between residual evaluations."""
+        if body:
+            raise GuiError("this window stops its own run, and only a watching "
+                           "one names which", where=sorted(body))
         with self._cond:
             if self._state == "idle":
                 raise GuiError("nothing is running", code="NOT_RUNNING", status=409)
@@ -6119,7 +6219,7 @@ class GuiSession:
                 if self._state == "idle" and ref.result_ is res:
                     ref._take_answer(drawn)
 
-    def history_propose(self, body: dict) -> dict:
+    def history_propose(self, body: dict, query: dict | None = None) -> dict:
         """Add steps made in a copy of this project as a branch, head unmoved.
 
         ``copy`` is the copy's path, ``node`` its step to offer, ``title`` the
@@ -6131,12 +6231,14 @@ class GuiSession:
         this copy offered before is shared too: it was added under a new id and
         time, so it is found by its content.  The state
         of each step is built once before any is added, since a step that does
-        not build is one the person could not take.
+        not build is one the person could not take.  ``query``'s ``project`` is
+        the one the agent attached to: a copy the person saved of it shares its
+        first steps, and would take them as its own.
         """
         from ..history.tree import RefinementTree
         from ..refine import Refinement, _refined_state
         from ..schemas.project import ProjectDoc
-        p = self._need_project()
+        p = self.agents_project(((query or {}).get("project") or [None])[0])
         title = _title(body)
         offered_names = set(body.get("project_settings") or [])
         if offered_names - set(SETTINGS):
@@ -6167,8 +6269,10 @@ class GuiSession:
                     "history. Your copy is safe: propose again when it has ended",
                     code="RUN_IN_FLIGHT", status=409)
             if self.project is not p:
-                raise GuiError("the person opened another project while you waited "
-                               "for their fit", code="NOT_A_COPY", status=409)
+                self.agents_project(str(p.path))
+                raise GuiError("the person opened the project again while you waited "
+                               "for their fit. Your copy is safe: propose again",
+                               code="NOT_A_COPY", status=409)
             self._look_for_writer()
             if self._stopped is not None:
                 # not `_require_idle`'s words, whose "open it again" would have
@@ -6301,13 +6405,15 @@ class GuiSession:
             self._desk.attached = True
             self._agent_runs(p)
             self._desk.done()
-            self._desk.fits_told(str(Path(path).resolve()))
+            self._desk.fits_told(title, str(Path(path).resolve()))
             held = self._why_held(added[-1], waited=waited)
             if held is None:
                 self._agent_take(added[-1])
             else:
                 self._agent_held[added[-1]] = held
             self._agent_changed()
+            # read here: once the lock is let go another project's desk can be up
+            unread = self._desk.unread()
         parent = tree.nodes[added[0]].parents[0]
 
         was, made = (tree.nodes[k].metrics.statistics for k in (parent, added[-1]))
@@ -6321,7 +6427,7 @@ class GuiSession:
                 "project_settings": differ,
                 "status": "current" if held is None else "waiting",
                 "waiting_because": None if held is None else WAITING[held],
-                "unread": self._desk.unread()}
+                "unread": unread}
 
     # ------------------------------------------------------------------
     # the person's side of a proposal (WP-2392)
@@ -6533,20 +6639,35 @@ class GuiSession:
                     desk.unread() or self.closed or self.project is not p
                     or time.monotonic() >= end):
                 self._cond.wait(min(max(end - time.monotonic(), 0.0), 1.0))
+            try:
+                if self.project is not p and not self.closed:
+                    self.agents_project(str(p.path))
+            except GuiError:
+                # what was sent as the project closed stays unread, for the
+                # next call after it is open again
+                desk.wait_ends(heard=False)
+                raise
             items = desk.wait_ends(heard=not left)
             self._agent_changed()
-            if self.project is not p and not self.closed:
-                self.agents_project(str(p.path))
             return {"items": items}
 
     def agents_project(self, path: str | None) -> Project:
-        """The project open here, refused where the agent attached to another."""
+        """The project open here, refused where the agent attached to another.
+
+        One this window renamed or moved since is the same project, unless an
+        agent has another that was opened at the old place.
+        """
         if path is None:
             return self._need_project()
-        p = self.project
-        if p is None or Path(path).resolve() != p.path.resolve():
-            raise GuiError(f"the window no longer has {path} open. "
-                           "attach() again to see what it has",
+        p, named = self.project, Path(path).resolve()
+        if p is None or (named != p.path.resolve() and (
+                named not in self._desk.was_at or named in self._desks)):
+            # not "attach() again": that gives the other project, and an agent
+            # sent there goes on with its work in the wrong one
+            raise GuiError(f"the window no longer has {path} open. Your copy is safe, "
+                           "and a fit running in it goes on. The same calls work again "
+                           f"once the person has {Path(path).name} open: ask them, since "
+                           "attach() now gives you what they have open instead",
                            code="NO_PROJECT" if p is None else "OTHER_PROJECT", status=409)
         return p
 
@@ -6573,21 +6694,22 @@ class GuiSession:
             p = self.agents_project(body.get("project"))
             self._desk.attached = True
             self._agent_runs(p)
-            rwp = self._desk.fits_told()
+            rwp = self._desk.fits_told(title)
             self._desk.done()
             self._desk.row("no_proposal", len(p.history), title=title, rwp=rwp)
             self._agent_changed()
         return {"title": title}
 
     def agent_copies(self, body: dict) -> dict:
-        """The folder this window looks in for an agent's fits."""
+        """The folder this window looks in for an agent's fits, and where the
+        project to copy is now."""
         with self._cond:
-            self.agents_project(body.get("project"))
-            if self._copies is None or not self._copies.is_dir():
-                self._copies = Path(tempfile.mkdtemp(prefix="rietx-copies-"))
-                root = self._copies
-                self._copy_runs = RunReader(lambda: root.glob(f"*/*/{LIVE_DIR}"))
-            return {"folder": str(self._copies)}
+            p = self.agents_project(body.get("project"))
+            desk = self._desk
+            if desk.copies is None or not desk.copies.is_dir():
+                root = desk.copies = Path(tempfile.mkdtemp(prefix="rietx-copies-")).resolve()
+                desk.copy_runs = RunReader(lambda: root.glob(f"*/*/{LIVE_DIR}"))
+            return {"folder": str(desk.copies), "project": str(p.path)}
 
     def agent_live(self, query: dict) -> dict:
         """The fit running in one of the agent's copies, with its curve.
@@ -6629,14 +6751,16 @@ class GuiSession:
     def _agent_runs(self, p: Project) -> list[runs.Run]:
         """The fits running in the agent's copies; one that has ended gets a row."""
         going = []
-        for run, says in [] if self._copy_runs is None else self._copy_runs.look():
+        reader = self._desk.copy_runs
+        for run, says in [] if reader is None else reader.look():
+            copy = self._desk.meets(run)
             if says.state == "running":
                 going.append(run)
             elif (st := run.status) is not None:
                 self._desk.row("fit", len(p.history), state=says.state,
                                title=self._desk.title,
                                stopped=st.cancelled_by is not None, rwp=st.rwp,
-                               copy=str(run.path.parent.parent.resolve()))
+                               copy=copy)
                 self._agent_changed()
         return going
 
@@ -6649,13 +6773,13 @@ class GuiSession:
         wanted = _need(body, "run")
         with self._cond:
             p = self._need_project()
-            root = self._copies
+            desk = self._desk   # another project can open during the look below
+        root = desk.copies
         for folder in () if root is None else root.glob(f"*/*/{LIVE_DIR}/*"):
             if runs.run_id_for(folder) == wanted:
                 runs.request_cancel(folder, who="the person, in the rietx window")
                 with self._cond:
-                    self._desk.send("stopped", len(p.history),
-                                    node=p.refinement._head_id)
+                    desk.send("stopped", len(p.history), node=p.refinement._head_id)
                     self._cond.notify_all()
                 return {"stopping": wanted}
         raise GuiError(f"no fit of the agent's is called {wanted!r}",
@@ -6716,13 +6840,24 @@ class GuiSession:
         self._agent_n += 1
         self._cond.notify_all()
 
-    def _agent_reset(self) -> None:
-        """Another project, or none: the mode was about the one that closed."""
+    def _agent_follows(self, leaving: Project | None) -> None:
+        """Another project than ``leaving``, or none, is open now.
+
+        The mode was about the one that closed.  The desk is kept for the next
+        time it opens, since its agent goes on in its copies (WP-2438).
+        """
         self._agent_mode = "approval"
         self._agent_held = {}
         self._agent_taken = None
+        if leaving is not None and (self._desk.attached or self._desk.copies):
+            self._desk.left()
+            self._desks[Path(leaving.path).resolve()] = (leaving.history.header, self._desk)
         self._desk = AgentDesk()
-        self._copies = self._copy_runs = None
+        if self.project is not None:
+            header, desk = self._desks.pop(Path(self.project.path).resolve(), (None, None))
+            # a project made anew in the same folder is not the one the agent had
+            if desk is not None and header == self.project.history.header:
+                self._desk = desk
         self._agent_n += 1
 
     def _why_held(self, tip: str, *, waited: bool) -> str | None:
@@ -6794,14 +6929,9 @@ class GuiSession:
     def _agent_waiting(self, p: Project) -> tuple[list[str], list[str]]:
         """The proposed steps with no answer, and those another does not go on from."""
         tree, head = p.history, p.refinement._head_id
-        # one the person already stands on or past was taken outside this window
-        mine = tree.ancestors(head)
-        waiting = [k for k in tree.order if PROPOSED_NOTE in tree.nodes[k].notes
-                   and PROPOSAL_ANSWER_NOTE not in tree.nodes[k].notes
-                   and k not in mine]
-        # a proposal another one goes on from is part of that one
-        behind = {k for tip in waiting for k in tree.ancestors(tip) if k != tip}
-        return waiting, [k for k in waiting if k not in behind]
+        return projectlist.waiting(
+            tree.order, {k: node.parents for k, node in tree.nodes.items()},
+            {k: node.notes for k, node in tree.nodes.items()}, head)
 
     @staticmethod
     def _agent_left(p: Project) -> list[str]:
@@ -7095,8 +7225,8 @@ class GuiSession:
         with self._cond:
             self._let_go()      # the project this window is leaving
             self._claim, self._stopped, self._refused = claim, None, None
-            self.project = project
-            self._agent_reset()
+            leaving, self.project = self.project, project
+            self._agent_follows(leaving)
             # the ring is the old project's and goes; ``_seq`` keeps rising, as
             # it does across runs, because a page that stays open across the
             # open holds a cursor into it (WP-2237): reset to 0, that cursor
