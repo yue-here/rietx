@@ -286,7 +286,7 @@ class WatchSession(GuiSession):
     def _recorded(self) -> list[tuple[runs.Run, runs.Liveness]]:
         """Every run of the watched folder, newest first: those the window
         follows, and no others, since one reader finds both.  ``runs.discover``
-        would end at a ``meta.json`` lying in the folder itself."""
+        also lists the runs of folders further down."""
         with self._listing:
             return self._runs.every(self._run_cache)
 
