@@ -173,7 +173,7 @@ The tier of what this adds: display choices of the page. None acts on a fit or r
 
 Each part is a pull request of its own that leaves the window usable.
 
-- [ ] **A.** The bar, its rows and states, opening a project, docked, floating and on hover
+- [x] **A.** The bar, its rows and states, opening a project, docked, floating and on hover
 - [ ] **B.** Under a project: the agent's copies kept across a switch, and Files
 - [ ] **C.** In a `rietx gui --watch FOLDER` window the bar lists that folder's runs, and a pick shows
       one. A batch has no view today. The window stops following on a pick and offers Back to live
@@ -213,6 +213,63 @@ npm --prefix gui test && npm --prefix gui run check
 `docs/practice.md` § A list of projects beside the work.
 
 ## Handover log
+
+- **2026-12-31** — part A is done, in PR [#2759](https://github.com/yue-here/rietx/pull/2759). Parts B
+  and C are open.
+
+  A person with a folder of projects can now see them all in the window, read where each one stands,
+  and open another with one click. The list shows the last Rwp, a fit in progress, a waiting offer or
+  a project in use, for projects this window has never opened. It stands beside the graphs in a wide
+  window and floats over them in a narrow one. Resting the pointer on its button floats it at any
+  width.
+
+  *Done.* `GET /api/projects` over `GuiSession.projects`, whose rows `gui/projectlist.py` reads from
+  each folder's own files and keeps until those files change. `next/ProjectBar.svelte` draws them, with
+  its words, keys and docking width in `next/projectbar.ts`. `from_list` on `project_open` leaves the
+  listed folder as it is. A row has no arrow yet, because nothing is under it before part B.
+
+  *Measured.* Windows 11, Ryzen 9 3900X, venv `[dev]`, two runs. 200 projects of 50 steps (0.48 MB of
+  history and five run records each):
+  the first listing took 3.0 to 3.6 s, a poll with nothing new 0.06 s, and one after a project changed
+  0.07 to 0.11 s. The answer is 60 kB.
+
+  *Checks.* The bar's browser tests: 15 passed. Every GUI browser file, built page, `-n 6`: 424 passed, 10
+  skipped. The other GUI files with the writer, portability, docs and help tests: 1267 passed, 5 skipped,
+  and two failures that are fixed and pass (a style-guide marker, a line ending). vitest 1531,
+  svelte-check and ruff clean. New tests: 11 of the server (10 s together, one run), 15 browser cases
+  that CI skips, 15 vitest. The fast suite and the full suite did not run here: CI runs the first, and
+  no measured number can move.
+
+  *Review.* `/code-review high --fix` gave nine findings. Four were the bar's, and are fixed: a letter
+  no row begins with reached the window's shortcuts (`r` refines); Esc in a text field closed the bar and
+  left the edit open; ticking a refine box made the tooltip say the model had changed; and a refusal
+  stayed after the project opened. Five were WP-2437's code. Its own review had found four of them.
+  The fifth is left for that WP's owner: a refine box ticked while a late curve is still being
+  computed drops the curve until the next fit.
+
+  *Settled by Claude*, checked blind:
+
+  | Call | Grounds | The alternative |
+  |---|---|---|
+  | A click on a second row while the first is still opening opens the second next | the last click is the one meant, and a browser test lost it. The checker agreed | ignore it |
+  | A window on a scratch copy lists the original's folder, and the copy under Elsewhere, whose tooltip names the original | the original is not open, and the temporary folder holds one project. The checker agreed | mark the original as open |
+  | A click elsewhere leaves a kept, floating bar open | the design names a pick and Esc. The checker agreed, as a lean | close it, as a menu does |
+
+  *Waits on the maintainer*, for the review page:
+
+  1. A bar kept open in a wide window floats over the graphs when the window is narrowed, and again
+     when the GUI starts in a narrow one. This is the design as written, with one stored state. The
+     checker leaned to hiding it there and showing it again when the window widens.
+  2. `Remove from list` is offered on a row under Elsewhere and on one that has moved. The start screen
+     offers it on every row. A project in the listed folder would stay listed after it.
+
+  *Gotchas.* At exactly the docking width (1403 px) the example's atom table shows every number, and
+  7 px of its right padding are outside the panel. The same is so today without a bar at 1167 px.
+  `*_browser.py` skips in CI and needs playwright in the venv and a built page. The built page is not
+  in this branch. A test that finds the graphs toggle by its place counts one button more.
+
+  *Next*: the maintainer's two answers above on a review page. Then part B, which starts by checking
+  what `agents_project` tells an agent whose project is no longer the open one (§ The seams).
 
 - **2026-12-30** — created, from a design round the maintainer asked for. A person with a folder of
   projects can now be shown what a bar for them looks like, what it costs in width, and what three
