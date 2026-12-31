@@ -55,6 +55,7 @@ import time
 import warnings
 from collections import deque
 from collections.abc import Callable, Iterator
+from concurrent.futures import Future, wait
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from fnmatch import fnmatchcase
@@ -166,6 +167,11 @@ RunState = Literal["idle", "running", "cancelling"]
 #: (WP-2392).  A guard on a hung request, under the caller's own
 #: (``attached._TIMEOUT``), never a timer: most fits end well inside it.
 PROPOSE_WAIT = 60.0
+
+#: Seconds opening a project may take with its last fit's curve: the limit for
+#: an unbroken train of thought (Nielsen 1993).  Past it the project opens and
+#: the curve follows (WP-2437).
+OPEN_WAIT = 1.0
 
 #: Events kept for replay.  A staged fit on a real pattern emits one ``eval``
 #: per residual evaluation — thousands — so the ring is a window, not an
@@ -369,6 +375,14 @@ class GuiSession:
         #: does: the payload of :meth:`_writer_payload`.  Kept until a project
         #: is opened here, since what is on screen is behind what is on disk
         self._stopped: dict | None = None
+        #: the opened project's curve while it is computed past
+        #: :data:`OPEN_WAIT`, which :meth:`result` waits for (WP-2437)
+        self._drawing: Future | None = None
+        #: the step that curve is of: a move off it leaves nothing to wait for
+        self._drawing_head: str | None = None
+        #: the step whose curve a defect broke as its project opened, and what
+        #: it was: a model that does not compile is no defect, and not here
+        self._undrawn: tuple[str, str] | None = None
         #: a move in hand: the project is at neither place for a moment
         self._moving = False
         #: the project the command line named, where another program had it
@@ -467,6 +481,7 @@ class GuiSession:
             self._claim = _writer.hold(project.path, program=_writer.WINDOW)
             self._remember(project)
             self._series_restore(project)
+            self._draw_opened(time.monotonic())
 
     # ------------------------------------------------------------------
     # one writer per project (WP-2397)
@@ -823,7 +838,11 @@ class GuiSession:
         answer it: ``copy`` opens a working copy, as ``--scratch`` does, and
         ``take_over`` claims the project, after which the other window stops
         writing.  Nothing takes over a project while a fit runs on it.
+
+        The last fit is on screen again (WP-2437, :meth:`_draw_opened`).  The
+        answer's ``drawing`` is true where its curve follows.
         """
+        started = time.monotonic()
         self._require_idle(writes=False)
         root = Path(str(_need(body, "path"))).expanduser()
         try:
@@ -853,7 +872,7 @@ class GuiSession:
             # OSError, not only FileNotFoundError: a folder this user cannot
             # read is a refusal to report, never a 500 or a failed launch
             raise GuiError(str(exc), code="PROJECT_ERROR") from None
-        self._adopt(project, claim)
+        self._adopt(project, claim, started=started)
         if source is not None:
             self.scratch = (project, source)
         return self.project_doc()
@@ -895,6 +914,9 @@ class GuiSession:
                 "n_fitted": int(p.fitted_mask().sum()),
             },
             "head": p.refinement._head_id,
+            # the curve of the step it opened on is still being computed, and
+            # ``/api/result`` answers when it is there (WP-2437)
+            "drawing": self._drawing is not None,
             "n_nodes": len(p.history),
             # A model fact on the settings document, like `head` beside it and
             # for the same reason: a client needs to know a *run* is refused
@@ -1161,6 +1183,7 @@ class GuiSession:
             self._let_go()
             self._stopped = None
             self.project = None
+            self._drawing = None
             self._agent_reset()
             self._run = _idle_run()
             self._last_rwp = None
@@ -1498,6 +1521,7 @@ class GuiSession:
                     self._let_go()
                     self._stopped = None
                     self.project = None
+                    self._drawing = None
                     self._run = _idle_run()
                     self._cond.notify_all()
             shutil.rmtree(root)
@@ -2297,9 +2321,15 @@ class GuiSession:
     # the text document (WP-1009)
     # ------------------------------------------------------------------
     def textdoc(self) -> dict:
-        """The project as text, with the CAS token for the matching ``PUT``."""
+        """The project as text, with the CAS token for the matching ``PUT``.
+
+        A project just opened answers once its curve is there: the text states
+        the esds that come with it, so a rendering from before would be stale
+        with no step to say so, and an edit typed on it refused.
+        """
         from . import textdoc as td
 
+        self._await_drawing()
         text = td.render(self._need_project())
         return {"text": text, "revision": td.revision(text),
                 "format_version": td.FORMAT_VERSION}
@@ -3560,6 +3590,8 @@ class GuiSession:
                 path=None if records_itself else p.live_dir / "events.jsonl",
                 callback=self._push)
             self._state = "running"
+            if kind in ("fit", "stage"):
+                self._drawing = None    # the run's own answer replaces it
             self._cancel = token
             self._events.clear()
             self._n_eval = 0
@@ -5520,10 +5552,12 @@ class GuiSession:
         states the server's reason and keeps no rule of its own.  ``esds_due``
         is true while its esds of several parameters are not computed: the
         first export, report or :meth:`result_whole` that states them does it
-        (:meth:`_find_esds`).
+        (:meth:`_find_esds`).  A project just opened whose curve is still being
+        computed is answered when it is there (:meth:`_draw_opened`).
         """
         from ..report.schemas import MATURITY_MAX_RWP
 
+        self._await_drawing()
         res = self._need_result()
         # nor the correlation matrix, P² numbers no view reads (WP-1990);
         # ``/api/result/whole`` has it
@@ -5933,26 +5967,132 @@ class GuiSession:
         return {"head": p.refinement._head_id, "plan": plan,
                 "put_back": put_back, "kept": kept, "warnings": said}
 
+    @staticmethod
+    def _drawable(p: Project) -> bool:
+        """Whether the head has a curve to compute.
+
+        One with no phases has none.  Nor has a Le Bail or Pawley step that
+        records no intensities, as an edit made in a reopened copy does: its
+        curve would be drawn on made-up ones.
+        """
+        state = p.history.nodes[p.refinement._head_id].state
+        return bool(p.refinement.structure.phases) and (
+            bool(state.reflections) or all(
+                m == "rietveld" for m in phase_modes(state.structure, state.mode)))
+
     def _draw_head(self) -> None:
         """Compute the head's curve again, which no node keeps.
 
-        A step no model compiles from keeps the pattern alone, and so does a
-        Le Bail or Pawley step that records no intensities, as an edit made in
-        a reopened copy does: its curve would be drawn on made-up ones.
+        A step no model compiles from keeps the pattern alone.
         """
-        from ..schemas.common import phase_modes
-
         p = self._need_project()
-        state = p.history.nodes[p.refinement._head_id].state
-        drawable = bool(state.reflections) or all(
-            m == "rietveld" for m in phase_modes(state.structure, state.mode))
-        if p.refinement.structure.phases and drawable:
+        if self._drawable(p):
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore")
                 try:
                     p.refinement._recompute_answer(p.data, covariance=False)
                 except (ValueError, RuntimeError):
                     pass
+
+    def _draw_opened(self, started: float) -> None:
+        """Draw the step a project opens on, as a move to it does (WP-2437).
+
+        Only where the project was ever fitted: before that the pattern alone
+        is what there is to see.  The curve is computed on a thread of its own,
+        and the open waits for it until :data:`OPEN_WAIT` after ``started``.
+        The caller holds the lock meanwhile, so no state frame names the head
+        first.  Past that the project opens without it, and :meth:`result`
+        answers when it is there.  Whatever breaks the curve, the project opens,
+        and :meth:`_why_no_answer` says what a defect was.
+        """
+        self._undrawn = None
+        p = self.project
+        ref = p.refinement
+        if (ref.result_ is not None or not self._drawable(p)
+                or all(n.metrics.statistics is None for n in p.history.nodes.values())):
+            return
+        head, data = ref._head_id, p.data
+        # the regions as they are now: a project changes the list in place, and
+        # the answer records the channels its curve was drawn on
+        drawn_on = data.model_copy(update={"excluded_regions": list(data.excluded_regions)})
+        future: Future = Future()
+
+        def compute() -> None:
+            try:
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore")
+                    drawn = ref._drawn_answer(drawn_on, covariance=False)
+            except BaseException as exc:  # noqa: BLE001 - whatever broke the curve
+                future.set_exception(exc)
+            else:
+                future.set_result(drawn)
+
+        def take(done: Future) -> None:
+            # an edit's verb holds the second lock (:func:`_warned`), and drops
+            # the answer before it moves the head: taken between the two, this
+            # one would stand beside values it is not of
+            with self._cond, _WARNINGS_STATE:
+                if self._drawing is done:
+                    self._drawing = None
+                exc = done.exception()
+                try:
+                    # an edit, a fit or another project since has its own
+                    # answer; an indexing or a series run gives the project none
+                    if (exc is None and self.project is p
+                            and self._only_ticked(p, head) and ref.result_ is None
+                            and (self._state == "idle"
+                                 or self._run["kind"] not in ("fit", "stage"))):
+                        drawn = done.result()
+                        # a tick since left every value, so a drawing of the
+                        # step it made is this one under that step's id
+                        drawn[0].node_id = ref._head_id
+                        ref._take_answer(drawn)
+                        ref._fit_pattern = data
+                except Exception as broke:  # noqa: BLE001 - as the curve's own
+                    exc = broke
+                if (exc is not None and self.project is p
+                        and not isinstance(exc, (ValueError, RuntimeError))):
+                    self._undrawn = (head, f"{type(exc).__name__}: {exc}")
+                self._cond.notify_all()
+
+        # a daemon, unlike an executor's thread, so quitting never waits for it
+        threading.Thread(target=compute, name=f"{_about.SERVER_TOKEN}-gui-draw",
+                         daemon=True).start()
+        if not wait([future], max(0.0, started + OPEN_WAIT - time.monotonic())).done:
+            self._drawing, self._drawing_head = future, head
+        future.add_done_callback(take)
+
+    @staticmethod
+    def _only_ticked(p: Project, step: str | None) -> bool:
+        """Whether the project stands at ``step``, or has only had boxes ticked since.
+
+        A ``set_vary`` step, a tick's or a padlock's, moves the head and no
+        value, so the curve of ``step`` is its curve too.
+        """
+        at = p.refinement._head_id
+        while at != step:
+            node = p.history.nodes.get(at)
+            if node is None or node.action.kind != "set_vary":
+                return False
+            at = node.parent
+        return True
+
+    def _await_drawing(self) -> None:
+        """Wait for the curve :meth:`_draw_opened` left behind, if one is.
+
+        Only while that curve is of the project's values (:meth:`_only_ticked`):
+        an edit or a move since has its own answer, or none.  A request that waited while another
+        project was opened is refused, since that one's fit is not its answer.
+        """
+        with self._cond:
+            p = self.project
+            self._cond.wait_for(lambda: (
+                self._drawing is None or self.closed or p is None or self.project is not p
+                or not self._only_ticked(p, self._drawing_head)
+                or p.refinement.result_ is not None))
+            if self.project is not p:
+                raise GuiError("another project was opened meanwhile",
+                               code="NO_RESULT", status=409)
 
     def _find_esds(self) -> None:
         """Compute the drawn step's covariance, once, when something states an
@@ -6949,7 +7089,9 @@ class GuiSession:
     # ------------------------------------------------------------------
     # internals
     # ------------------------------------------------------------------
-    def _adopt(self, project: Project, claim: "_writer.Claim | None" = None) -> None:
+    def _adopt(self, project: Project, claim: "_writer.Claim | None" = None, *,
+               started: float | None = None) -> None:
+        started = time.monotonic() if started is None else started
         with self._cond:
             self._let_go()      # the project this window is leaving
             self._claim, self._stopped, self._refused = claim, None, None
@@ -6974,6 +7116,8 @@ class GuiSession:
             self._series_reads = {}
             self._series_withheld = {}
             self._series_first = None
+            self._drawing = None    # the last project's
+            self._draw_opened(started)
             self._cond.notify_all()
         self._remember(project)
         self._series_restore(project)
@@ -7029,10 +7173,14 @@ class GuiSession:
         """Why no answer is on hand, naming the last fit where there was one.
 
         An edit of the model drops the answer, which described the values before
-        it.  A reopened project has none either: a step keeps no curve.
+        it.  A step whose curve could not be drawn again has none either.
         """
         p = self._need_project()
         head = node = p.history[p.refinement._head_id]
+        if self._undrawn is not None and self._only_ticked(p, self._undrawn[0]):
+            return f"the curve of step {head.id} could not be drawn: {self._undrawn[1]}"
+        if self._drawing is not None and self._only_ticked(p, self._drawing_head):
+            return f"the curve of step {head.id} is being computed. Try again shortly"
         while node.metrics.statistics is None and node.parent is not None:
             node = p.history[node.parent]
         if node.metrics.statistics is None:
