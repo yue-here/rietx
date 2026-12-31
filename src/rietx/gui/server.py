@@ -338,7 +338,7 @@ ROUTES: dict[tuple[str, str], Any] = {
     ("POST", "/api/instrument/feature"): lambda s, q, b: s.instrument_feature(b),
 
     ("POST", "/api/run"): lambda s, q, b: s.run(b),
-    ("POST", "/api/cancel"): lambda s, q, b: s.cancel(),
+    ("POST", "/api/cancel"): lambda s, q, b: s.cancel(b),
     ("GET", "/api/run/state"): lambda s, q, b: s.run_state(),
 
     ("GET", "/api/result"): lambda s, q, b: s.result(),
@@ -424,6 +424,7 @@ ROUTES: dict[tuple[str, str], Any] = {
     # `rietx gui --watch` (WP-2391): which node the window draws, and an
     # ordinary window on a copy; an ordinary session refuses both
     ("GET", "/api/watch/curve"): lambda s, q, b: watching.watching(s).curve(),
+    ("GET", "/api/watch/runs"): lambda s, q, b: watching.watching(s).run_list(),
     ("POST", "/api/watch/show"): lambda s, q, b: watching.watching(s).show(b),
     ("POST", "/api/watch/copy"): lambda s, q, b: watching.watching(s).open_copy(),
 }
@@ -471,7 +472,7 @@ BODY_KEYS: dict[tuple[str, str], frozenset[str]] = {
         ("POST", "/api/structure/symmetry"): "phase space_group",
         ("PATCH", "/api/instrument"): "instrument label",
         ("POST", "/api/instrument/feature"): "feature on two_theta height index",
-        ("POST", "/api/cancel"): "",
+        ("POST", "/api/cancel"): "run",
         ("POST", "/api/preview"): "values",
         ("POST", "/api/report/apply"): "kind paths plan",
         ("PUT", "/api/textdoc"): "text base_revision validate_only",
@@ -497,11 +498,15 @@ BODY_KEYS: dict[tuple[str, str], frozenset[str]] = {
         ("POST", "/api/history/branch"): "node_id name",
         ("POST", "/api/history/tag"): "node_id name",
         ("POST", "/api/history/annotate"): "node_id label notes scores",
-        ("POST", "/api/watch/show"): "node_id",
+        ("POST", "/api/watch/show"): "node_id run",
         ("POST", "/api/watch/copy"): "",
         **{("POST", f"/api/export/{kind}"): "directory filename overwrite preview"
            + (" script" if kind == "script" else "") for kind in EXPORT_DEFAULTS},
     }.items()}
+
+
+#: The lists a page asks for again and again while it shows them.
+POLLED = frozenset({("GET", "/api/projects"), ("GET", "/api/watch/runs")})
 
 
 def _refuse_unread(method: str, path: str, body: dict) -> None:
@@ -759,7 +764,7 @@ def _handler(session: GuiSession, holder: dict):
                         session.wake()
                     if isinstance(answer, Packed):
                         self._send(answer.to_bytes(_dumps), PACKED_MEDIA_TYPE)
-                    elif (method, path) == ("GET", "/api/projects"):
+                    elif (method, path) in POLLED:
                         self._json_or_304(answer)
                     else:
                         self._json(answer)

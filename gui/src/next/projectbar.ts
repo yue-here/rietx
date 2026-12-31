@@ -4,6 +4,7 @@
 import { BUSY, folderOf } from "../lib/filemenu";
 import { MODEL_DEFAULT } from "../lib/resize";
 import { pct } from "./lastrun";
+import type { RunRow } from "./runbar";
 
 /** The bar's width, in px. *(Chosen: WP-2438, 2026-12-30 — a name of some
  *  twenty letters and its state on one line, measured on the page.)* */
@@ -15,7 +16,7 @@ export const PROJECT_BAR_WIDTH = 236;
 export const PROJECTS_POLL_MS = 2000;
 
 /** How far a running fit or search has got. */
-interface Progress { what: string; index: number | null; of: number | null }
+export interface Progress { what: string; index: number | null; of: number | null }
 
 /** A working copy an agent made of a project through this window. */
 export interface AgentCopy {
@@ -61,24 +62,31 @@ export interface ProjectListing {
   elsewhere: ProjectRow[];
 }
 
-/** Whether the bar takes a place beside the graphs: it, the graphs at their
- *  floor and the model at its opening width all fit. Below that it floats. */
-export function barDocks(windowWidth: number, graphsMin: number): boolean {
-  return windowWidth >= PROJECT_BAR_WIDTH + graphsMin + MODEL_DEFAULT;
+/** Whether the bar can take a place beside the graphs: it, the graphs at their
+ *  floor and `model`, the width of what stands at their right, all fit. Below
+ *  that a bar left open hides, and one called up floats. */
+export function barDocks(windowWidth: number, graphsMin: number, model: number = MODEL_DEFAULT): boolean {
+  return windowWidth >= PROJECT_BAR_WIDTH + graphsMin + model;
 }
 
-const percent = (rwp: number) => `${pct(rwp)} %`;
+export const percent = (rwp: number) => `${pct(rwp)} %`;
 const offers = (n: number) => (n === 1 ? "1 offer waits" : `${n} offers wait`);
 
-function progress(run: Progress): string {
+export function progress(run: Progress): string {
   return run.index && run.of ? `${run.what} ${run.index}/${run.of}` : run.what;
 }
 
-/** What a row says at its right: the first of these that holds. */
-export function rowState(row: ProjectRow): string {
+/** The copies of it an agent is fitting. */
+const agentFits = (row: ProjectRow): AgentCopy[] => row.copies.filter((copy) => copy.run);
+
+/** What a row says at its right: the first of these that holds. An agent's fit
+ *  is said while the project is `folded`, since unfolded its copy's row says it. */
+export function rowState(row: ProjectRow, folded = true): string {
   if (row.missing) return "Not found";
   if (row.run) return progress(row.run);
   if (row.in_use) return "In use";
+  const fits = folded ? agentFits(row) : [];
+  if (fits.length) return `agent ${fits.length === 1 ? copyState(fits[0]) : `${fits.length} fits`}`;
   if (row.offers) return offers(row.offers);
   return fitted(row);
 }
@@ -88,14 +96,14 @@ const fitted = (at: { read: boolean; rwp: number | null }): string =>
 const lastFit = (at: { rwp: number | null; edited: boolean }): string =>
   at.rwp === null ? "" : `Rwp ${percent(at.rwp)} at its last fit${at.edited ? ", and the model was changed after it" : ""}`;
 
-/** One row of the tree as it is drawn: a project, or something under one. */
-export interface TreeRow {
+/** One row of the tree as it is drawn. */
+interface Drawn {
   key: string;
-  kind: "project" | "copy" | "files" | "file";
-  project: ProjectRow;
-  file?: ProjectFile;
   level: number;
   name: string;
+  /** the end of its name, which is cut only once the name is down to its first
+   *  letters */
+  tail?: string;
   state: string;
   /** what is under it shows; null where nothing is */
   open: boolean | null;
@@ -103,6 +111,23 @@ export interface TreeRow {
   at: number;
   of: number;
 }
+
+/** A project, or something under one. */
+export interface ProjectTreeRow extends Drawn {
+  kind: "project" | "copy" | "files" | "file";
+  project: ProjectRow;
+  file?: ProjectFile;
+}
+
+/** A run of a watched folder (`next/runbar.ts`). */
+export interface RunTreeRow extends Drawn {
+  kind: "run";
+  run: RunRow;
+  /** when it started, as its tooltip says it: whole where the row is cut */
+  started: string;
+}
+
+export type TreeRow = ProjectTreeRow | RunTreeRow;
 
 /** A copy's state: its fit's count alone, since its title needs the room. */
 const copyState = (copy: AgentCopy): string => !copy.run ? fitted(copy)
@@ -113,12 +138,12 @@ export const filesKey = (project: string): string => `${project}\nfiles`;
 
 /** A group of projects and what is unfolded under each, in drawing order:
  *  the agent's copies, then `Files`. Two levels, and no more. */
-export function treeRows(projects: readonly ProjectRow[], unfolded: ReadonlySet<string>): TreeRow[] {
-  const out: TreeRow[] = [];
+export function treeRows(projects: readonly ProjectRow[], unfolded: ReadonlySet<string>): ProjectTreeRow[] {
+  const out: ProjectTreeRow[] = [];
   projects.forEach((project, i) => {
-    const add = (row: Omit<TreeRow, "project">) => out.push({ ...row, project });
+    const add = (row: Omit<ProjectTreeRow, "project">) => out.push({ ...row, project });
     const open = project.missing ? null : unfolded.has(project.path);
-    add({ key: project.path, kind: "project", level: 1, name: project.name, state: rowState(project),
+    add({ key: project.path, kind: "project", level: 1, name: project.name, state: rowState(project, !open),
       open, at: i + 1, of: projects.length });
     if (!open) return;
     const of = project.copies.length + 1;
@@ -146,6 +171,7 @@ export const heldRow = (row: ProjectRow, busy: boolean, current: string | null):
  *  opened, and what its state leaves out. */
 export function rowTip(row: ProjectRow, held = "",
                        day: (utc: string) => string = openedOn): string {
+  const fits = agentFits(row).length;
   const opened = row.opened_utc ? day(row.opened_utc) : "";
   const lines = [
     held,
@@ -157,13 +183,14 @@ export function rowTip(row: ProjectRow, held = "",
   else if (!row.read) lines.push("Its history cannot be read");
   else lines.push(lastFit(row));
   if (row.in_use) lines.push("Another program is writing it");
-  if (row.offers && (row.in_use || row.run)) lines.push(offers(row.offers));
+  if (fits) lines.push(fits === 1 ? "An agent is fitting a copy of it" : `An agent is fitting ${fits} copies of it`);
+  if (row.offers && (row.in_use || row.run || fits)) lines.push(offers(row.offers));
   return lines.filter(Boolean).join("\n");
 }
 
 /** The tooltip of a row under a project. `reveal` is the platform's own name
  *  for its file manager. */
-export function underTip(row: TreeRow, held: string, reveal: string): string {
+export function underTip(row: ProjectTreeRow, held: string, reveal: string): string {
   if (row.kind === "files") return row.open ? "Fold the files" : "Show the pattern, the exports and a series' patterns";
   if (row.kind === "file") return `${reveal}\n${row.file!.path}`;
   const copy = row.project.copies.find((c) => c.path === row.key)!;

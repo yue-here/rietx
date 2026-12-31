@@ -3788,8 +3788,11 @@ class GuiSession:
 
         return call
 
-    def cancel(self) -> dict:
+    def cancel(self, body: dict | None = None) -> dict:
         """Set the token.  Cooperative: read between residual evaluations."""
+        if body:
+            raise GuiError("this window stops its own run, and only a watching "
+                           "one names which", where=sorted(body))
         with self._cond:
             if self._state == "idle":
                 raise GuiError("nothing is running", code="NOT_RUNNING", status=409)

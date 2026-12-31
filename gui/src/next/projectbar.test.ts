@@ -33,6 +33,17 @@ describe("a row's state", () => {
     expect(rowState(row("a", { run: { what: "indexing", index: null, of: null } }))).toBe("indexing");
     expect(rowState(row("a", { read: false }))).toBe("");
   });
+  it("says while folded that an agent fits a copy of it, and counts several", () => {
+    const busy = (n: number) => copy(`c${n}`, { run: { what: "fitting", index: n, of: 5 } });
+    const at = (more: Partial<ProjectRow>) => rowState(row("a", { offers: 1, copies: [busy(3), copy("c")], ...more }));
+    expect([at({}), at({ in_use: true }), at({ run: { what: "fitting", index: 2, of: 6 } }), at({ copies: [copy("c")] }),
+      at({ copies: [busy(2), busy(3)] })]).toEqual(["agent 3/5", "In use", "fitting 2/6", "1 offer waits", "agent 2 fits"]);
+    expect(rowState(row("a", { copies: [busy(3)], rwp: 0.09 }), false)).toBe("9.00 %");
+    const tree = (open: string[]) => treeRows([row("a", { copies: [busy(3)], rwp: 0.09 })], new Set(open)).map((r) => r.state);
+    expect([tree([]), tree(["/work/a.rex"])]).toEqual([["agent 3/5"], ["9.00 %", "3/5", ""]]);
+    const tip = rowTip(row("a", { offers: 1, rwp: 0.09, copies: [busy(2), busy(3)] }));
+    expect(tip).toContain("An agent is fitting 2 copies of it\n1 offer waits");
+  });
   it("has the rest in its tooltip", () => {
     const day = () => "18 Dec 2026";
     expect(rowTip(row("a", { rwp: 0.0895, edited: true, opened_utc: "x",
@@ -50,6 +61,8 @@ it("docks where the bar, the graphs' floor and the model's opening width fit", (
   for (const graphs of Object.values(GRAPHS_MIN_BY_DENSITY)) {
     const least = PROJECT_BAR_WIDTH + graphs + MODEL_DEFAULT;
     expect([barDocks(least, graphs), barDocks(least - 1, graphs)]).toEqual([true, false]);
+    // with nothing beside the graphs, less
+    expect([barDocks(PROJECT_BAR_WIDTH + graphs, graphs, 0), barDocks(PROJECT_BAR_WIDTH + graphs - 1, graphs, 0)]).toEqual([true, false]);
   }
 });
 

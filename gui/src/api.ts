@@ -12,6 +12,7 @@ import type { OnScreen, Seen } from "./next/agent";
 import { edits, editsProject, leavesProject } from "./next/edits";
 import { refused } from "./next/inuse";
 import type { ProjectListing } from "./next/projectbar";
+import type { RunListing } from "./next/runbar";
 import { heard, warned } from "./lib/py";
 
 /** This load of the page, so one tab closing does not withdraw what another
@@ -48,13 +49,19 @@ export class ApiError extends Error {
 /** What an open may ask for beside the project. */
 export interface OpenHow { copy?: boolean; take_over?: boolean; from_list?: boolean }
 
-async function projects(tag: string | null, files: readonly string[] = []): Promise<{ tag: string | null; listing: ProjectListing } | null> {
-  const query = files.length ? `?${new URLSearchParams(files.map((path) => ["files", path]))}` : "";
-  const response = await fetch(`/api/projects${query}`, { headers: tag ? { "If-None-Match": tag } : {} });
+/** A list the page asks for again and again, with the tag its last answer came
+ *  with: null where nothing in it has changed. */
+async function polled<T>(path: string, tag: string | null): Promise<{ tag: string | null; listing: T } | null> {
+  const response = await fetch(path, { headers: tag ? { "If-None-Match": tag } : {} });
   if (response.status === 304) return null;
   const payload = await response.json();
   if (!response.ok) throw new ApiError(response.status, payload);
   return { tag: response.headers?.get("ETag") ?? null, listing: payload };
+}
+
+async function projects(tag: string | null, files: readonly string[] = []): Promise<{ tag: string | null; listing: ProjectListing } | null> {
+  const query = files.length ? `?${new URLSearchParams(files.map((path) => ["files", path]))}` : "";
+  return polled(`/api/projects${query}`, tag);
 }
 
 /** One request. An edit is on the window's queue until its answer, so ⌘Z
@@ -398,10 +405,15 @@ export const api = {
   setMethod: (phase: number, method: "rietveld" | "pawley") =>
     call("POST", "/api/structure/method", { phase, method }),
   run: (body: Record<string, unknown> = { kind: "fit" }) => call("POST", "/api/run", body),
-  cancel: () => call("POST", "/api/cancel"),
+  /** `run` is the one the person was asked about, in a watching window. */
+  cancel: (run?: string) => call("POST", "/api/cancel", run ? { run } : undefined),
   runState: () => call("GET", "/api/run/state"),
   /** Show an older step in a watching window, or follow the newest with null. */
   watchShow: (nodeId: string | null) => call("POST", "/api/watch/show", { node_id: nodeId }),
+  /** Show one run of a watched folder, or follow the newest with null. */
+  watchRun: (run: string | null) => call("POST", "/api/watch/show", { run }),
+  /** A watched folder's runs, as `projects` gives projects. */
+  watchRuns: (tag: string | null) => polled<RunListing>("/api/watch/runs", tag),
   /** Start an editing window on a copy of the watched project. */
   /** The last curve of a run with no view of its own, as `curves` packs one. */
   watchCurve: () => arrays("/api/watch/curve"),

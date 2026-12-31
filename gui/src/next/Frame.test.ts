@@ -470,6 +470,20 @@ describe("the status bar", () => {
 });
 
 describe("the palette and the keys", () => {
+  it("gives the palette the keyboard from whatever had it, and gives it back", async () => {
+    await boot();
+    const button = document.querySelector<HTMLElement>("header.topbar button:not([disabled])")!;
+    button.focus();
+    key("k");
+    await tick();
+    const box = document.querySelector<HTMLElement>(".panel input")!;
+    expect(document.activeElement).toBe(box);
+    box.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await tick();
+    expect(document.querySelector(".panel input")).toBeNull();
+    expect(document.activeElement).toBe(button);
+  });
+
   it("opens the palette on ⌘K, every frame command in it with its key", async () => {
     await boot();
     key("k");

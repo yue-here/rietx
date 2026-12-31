@@ -5,8 +5,8 @@
    *
    * It is drawn one of two ways. **Docked**, it takes a place left of the
    * graphs. **Floating**, it lies over them and moves nothing (`gui/STYLE.md`
-   * principle 4), which is how a window too narrow for all three has it, and
-   * how a pointer resting on the bar's button calls it up. The frame decides
+   * principle 4), which is how a click calls it up in a window too narrow for
+   * all three, and a pointer resting on its button in any. The frame decides
    * which (`next/projectbar.ts:barDocks`), since the frame has the button.
    *
    * The rows are in name order, so opening one moves none of them under the
@@ -14,35 +14,42 @@
    * copies an agent works in and the project's files (`treeRows`), folded
    * until its arrow is clicked. A file shows in the platform's file manager,
    * and a copy shows its project with the agent's work in History.
+   *
+   * In a window that watches a folder the rows are the folder's runs
+   * (`next/runbar.ts`), newest first, and a click shows one.
    */
-  import { tick } from "svelte";
+  import { tick, untrack } from "svelte";
 
   import { api } from "../api";
   import { BUSY, folderOf, projectStem, revealLabel } from "../lib/filemenu";
-  import { heldRow, rowTip, treeKey, treeRows, underTip, type ProjectListing, type ProjectRow, type TreeRow } from "./projectbar";
+  import { heldRow, rowTip, treeKey, treeRows, underTip, type ProjectListing, type ProjectRow, type ProjectTreeRow, type TreeRow } from "./projectbar";
+  import { heldStill, runRows, runTip, type RunListing } from "./runbar";
   import Browse from "../panels/Browse.svelte";
   import Menu, { type MenuAt, type MenuItem } from "./Menu.svelte";
 
   let {
-    listing,
+    listing = null,
     current,
     docked,
     busy = false,
     failed = "",
     unfolded = new Set(),
     onfold = () => {},
-    onopen,
+    onopen = async () => "",
     onwork = () => {},
-    onnew,
-    onremove,
+    onnew = () => {},
+    onremove = async () => {},
+    runs,
+    following = false,
+    onrun = async () => "",
     onclose,
     onsay = () => {},
     onenter = () => {},
     onleave = () => {},
   }: {
     /** `GET /api/projects`, or null until its first answer */
-    listing: ProjectListing | null;
-    /** the open project's path */
+    listing?: ProjectListing | null;
+    /** the open project's path, or the id of the run on screen */
     current: string | null;
     docked: boolean;
     /** a run is in flight, so no other project opens */
@@ -54,11 +61,18 @@
     unfolded?: ReadonlySet<string>;
     onfold?: (key: string, open: boolean) => void;
     /** opens a project; the answer is the refusal's words, or "" */
-    onopen: (path: string) => Promise<string>;
+    onopen?: (path: string) => Promise<string>;
     /** shows the agent's work on the open project */
     onwork?: () => void;
-    onnew: () => void;
-    onremove: (path: string) => Promise<void>;
+    onnew?: () => void;
+    onremove?: (path: string) => Promise<void>;
+    /** in a window that watches a folder, its runs, or null until the first
+     *  answer. The bar then lists these and no projects */
+    runs?: RunListing | null;
+    /** the window follows the newest run, so the row on screen changes by itself */
+    following?: boolean;
+    /** shows a run; the answer is the refusal's words, or "" */
+    onrun?: (id: string) => Promise<string>;
     /** put a floating bar away; `back` hands the focus to its button */
     onclose: (back: boolean) => void;
     /** the Python a click ran, for the Console */
@@ -79,7 +93,20 @@
     refusal = "";
   });
 
-  const groups = $derived(listing ? [
+  const ofRuns = $derived(runs !== undefined);
+  const noun = $derived(ofRuns ? "Runs" : "Projects");
+  const folder = $derived(ofRuns ? runs?.folder : listing?.folder);
+  /** the pointer is on the rows, so a run that begins waits (`heldStill`) */
+  let over = $state(false);
+  let drawn = $state.raw<RunListing | null>(null);
+  $effect.pre(() => {
+    const [now, still] = [runs, over];
+    untrack(() => (drawn = now && drawn && still ? heldStill(drawn, now) : now ?? null));
+  });
+
+  const groups = $derived<{ label: string; first: boolean; rows: TreeRow[] }[]>(ofRuns
+    ? drawn ? [{ label: projectFolder(drawn.folder), first: true, rows: runRows(drawn.runs) }] : []
+    : listing ? [
     { label: listing.folder ? projectFolder(listing.folder) : "Projects", rows: listing.projects, first: true },
     { label: "Elsewhere", rows: listing.elsewhere, first: false },
   ].filter((g) => g.rows.length).map((g) => ({ ...g, rows: treeRows(g.rows, unfolded) })) : []);
@@ -98,13 +125,30 @@
 
   /** Whether something the bar opened holds it: a row's menu, or the folder
    *  browser. The frame asks before it puts a hovered bar away. */
-  export const holds = (): boolean => !!menu || !!browse || opening;
+  export const holds = (): boolean => !!menu || asks();
+  /** The same without the menu, which a resize closes. */
+  export const asks = (): boolean => !!browse || opening;
 
   /** Put the keyboard on the open project's row, for a bar opened by key. */
   export async function focus() {
     await tick();
     (tabStop() ?? el)?.focus();
   }
+  /** The run on screen is kept in sight: as the bar opens, and as the window
+   *  follows on to another. A list the person scrolled away stays there. */
+  let sight: string | null = null;
+  $effect(() => {
+    if (!ofRuns || !rows.length || current === sight) return;
+    const [was, now] = [sight && rowOf(sight), current && rowOf(current)];
+    if (!now) return; // not listed yet
+    if (!sight || (following && !untrack(() => over) && was && inSight(was))) now.scrollIntoView?.({ block: "nearest" });
+    sight = current;
+  });
+  function inSight(row: HTMLElement): boolean {
+    const [r, t] = [row.getBoundingClientRect(), row.closest(".tree")!.getBoundingClientRect()];
+    return r.bottom > t.top && r.top < t.bottom;
+  }
+
   const tabStop = () => el?.querySelector<HTMLElement>("[role=treeitem][tabindex='0']");
   // opened before its first list is in, the bar holds the focus until then
   $effect(() => {
@@ -140,10 +184,20 @@
 
   /** A click on a row, or Enter on it. */
   function pick(row: TreeRow, event: MouseEvent) {
-    if (row.kind === "project") void open(row.project, event);
+    if (row.kind === "run") void show(row.key);
+    else if (row.kind === "project") void open(row.project, event);
     else if (row.kind === "copy") void open(row.project, event, true);
     else if (row.kind === "files") fold(row);
     else void reveal(row.key);
+  }
+
+  async function show(id: string) {
+    refusal = await onrun(id);
+    if (!refusal && !docked) onclose(!!el?.contains(document.activeElement));
+  }
+
+  function tipOf(row: ProjectTreeRow, held: string): string {
+    return row.kind === "project" ? rowTip(row.project, held) : underTip(row, held, revealLabel(mac, windows));
   }
 
   function fold(row: TreeRow) {
@@ -241,32 +295,34 @@
 
 <svelte:window onkeydowncapture={escape} />
 
-<aside class="bar" class:docked bind:this={el} aria-label="Projects" tabindex="-1"
+<aside class="bar" class:docked class:runs={ofRuns} bind:this={el} aria-label={noun} tabindex="-1"
   onpointerenter={onenter} onpointerleave={onleave}>
-  <div class="head">
-    <h2 title={listing?.folder ?? undefined}>{listing?.folder ? projectFolder(listing.folder) : "Projects"}</h2>
-    <button class="ib" aria-label="New project" disabled={busy} onclick={onnew}
+  <!-- a tip over the rows would cover the next one to read -->
+  <div class="head" data-tip-side="right">
+    <h2 title={folder ?? undefined}>{folder ? projectFolder(folder) : noun}</h2>
+    {#if !ofRuns}<button class="ib" aria-label="New project" disabled={busy} onclick={onnew}
       title={busy ? BUSY : "Start a new project"}>
-      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg></button>
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg></button>{/if}
   </div>
-  {#if !listing}
+  {#if ofRuns ? !drawn : !listing}
     <p class="muted">{failed || "Reading the folder…"}</p>
   {:else}
     <!-- the keys are the rows', which hold the focus -->
-    <div class="tree" role="tree" aria-label="Projects" tabindex="-1" onkeydown={keydown}>
+    <div class="tree" data-tip-side="right" role="tree" aria-label={noun} tabindex="-1" onkeydown={keydown}
+      onpointerenter={(e) => (over = e.pointerType === "mouse")} onpointerleave={() => (over = false)}>
       {#each groups as g (g.label + g.first)}
         <div role="group" aria-label={g.label}>
           <!-- read once, as the group's name -->
           <!-- svelte-ignore a11y_hidden -->
           {#if !g.first}<h3 aria-hidden="true">{g.label}</h3>{/if}
           {#each g.rows as row (row.key)}
-            {@const project = row.project}
+            {@const project = row.kind === "run" ? null : row.project}
             {@const top = row.kind === "project"}
-            {@const held = row.kind === "project" || row.kind === "copy" ? heldRow(project, busy, current) : ""}
-            {@const isOpen = top && project.path === current}
+            {@const held = row.kind === "project" || row.kind === "copy" ? heldRow(row.project, busy, current) : ""}
+            {@const isOpen = (top || row.kind === "run") && row.key === current}
             <div class="item" class:current={isOpen} role="none" style:--level={row.level}
-              oncontextmenu={(e) => { if (!top) return; e.preventDefault();
-                showMenu(project, e.currentTarget.querySelector("[role=treeitem]"), e); }}>
+              oncontextmenu={(e) => { if (row.kind !== "project") return; e.preventDefault();
+                showMenu(row.project, e.currentTarget.querySelector("[role=treeitem]"), e); }}>
               {#if top && row.open !== null}
                 <button class="pick twist" tabindex="-1" aria-label="What is under {row.name}"
                   title={row.open ? `Fold ${row.name}` : `Show the agent's copies and the files of ${row.name}`}
@@ -276,24 +332,27 @@
               <button class="pick row" class:held role="treeitem" aria-selected={isOpen}
                 aria-level={row.level} aria-posinset={row.at} aria-setsize={row.of} aria-expanded={row.open ?? undefined}
                 aria-disabled={held ? true : undefined} data-key={row.key}
-                tabindex={row.key === tabbed ? 0 : -1} title={top ? rowTip(project, held) : underTip(row, held, revealLabel(mac, windows))}
+                tabindex={row.key === tabbed ? 0 : -1} title={row.kind === "run" ? runTip(row.run, () => row.started) : tipOf(row, held)}
                 onfocus={() => (stop = row.key)} onclick={(e) => pick(row, e)}>
                 {#if row.kind === "files"}<span class="chev" class:down={row.open} aria-hidden="true">›</span>{/if}
-                <span class="name" class:gone={project.missing}>{row.name || projectStem(project.path)}</span>
+                <span class="name" class:gone={project?.missing} class:tailed={row.tail}
+                  style:min-width={row.tail ? `${Math.min(3, row.name.length)}ch` : undefined}>{row.name || (project && projectStem(project.path))}</span>
+                {#if row.tail}<span class="tail">{row.tail}</span>{/if}
                 <span class="state">{row.state}</span>
               </button>
-              {#if top}
+              {#if row.kind === "project"}
                 <button class="ib more" tabindex="-1" aria-label="More for {row.name}" aria-haspopup="menu"
-                  aria-expanded={menu?.row.path === project.path} title={`More for ${row.name}`}
-                  onclick={(e) => (menu ? (menu = null) : showMenu(project, e.currentTarget))}>⋯</button>
+                  aria-expanded={menu?.row.path === row.project.path} title={`More for ${row.name}`}
+                  onclick={(e) => (menu ? (menu = null) : showMenu(row.project, e.currentTarget))}>⋯</button>
               {/if}
             </div>
-            {#if row.kind === "files" && row.open && project.files?.length === 0}
+            {#if row.kind === "files" && row.open && row.project.files?.length === 0}
               <p class="muted none">No files</p>
             {/if}
           {/each}
         </div>
       {/each}
+      {#if drawn?.older}<p class="muted">{drawn.older} older run{drawn.older === 1 ? " is" : "s are"} not listed</p>{/if}
     </div>
   {/if}
   {#if refusal}<p class="bad" role="alert">{refusal}</p>{/if}
@@ -379,6 +438,16 @@
     white-space: nowrap;
   }
 
+  /* a run has nothing under it and no menu, so its row keeps no room for the
+     arrow or the ⋯ */
+  .runs .row {
+    padding: 0 12px;
+  }
+
+  .runs .head {
+    padding-left: 12px;
+  }
+
   /* the arrows hang in the gutter left of the names, which share one edge at
      each level */
   .twist {
@@ -434,6 +503,20 @@
   .name {
     flex: 1 1 0;
     min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* the name gives its width up first, down to its first letters, then the
+     tail, and the state never */
+  .name.tailed {
+    flex: 0 1000 auto;
+  }
+
+  .tail {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin-left: -8px; /* the row's gap */
     overflow: hidden;
     text-overflow: ellipsis;
   }
