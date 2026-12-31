@@ -88,6 +88,24 @@ gate in `tests/test_reference_pages.py` then takes no exceptions, as WP-2026 lef
 
 ## Handover log
 
+### 2026-12-31 (8th session) — six fields say `None` where nothing was measured
+
+The sixth slice found six fields that read 0 where nothing had been counted or computed. They are `None` now, so a
+caller cannot take them for a result. No fit, ranking or cell changes. No field's meaning is still to write because of this.
+
+*Done.* Settled by Claude under DESIGN-RULES Rule 4: an unmeasured value is `None`.
+- `MagneticSolution.n_residual_peaks` and the three counts beside it, where the caller passes `k=` or no satellite arm ran.
+  The table prints `peaks not counted` there, where it printed four zeros.
+- `ShiftTemplateFit.r2` from reflection pairs, and where every shift is 0. `stderr` where fewer than two pairs agree.
+- A stored 0 still opens and keeps its value. The schema note is under 0.65.
+
+*Read on the same two models and left.*
+- `ShiftTemplateFit.residual_ss` is 1 both where one pair agrees and where none does. It is a sort key, and
+  `ReflectionPairScreen.n_clustered_by_template` holds the count. A change there would change a stored number, so it is for a person to ask for.
+- `ShiftTemplateFit.coefficient` is NaN where no pair fits. That does not read as an answer.
+- `ShiftScreen.separability_ratio`, `prediction_spread_deg`, `allowance_deg` and `sigma_sys_deg` are 0 where nothing was
+  measured, and `source` says so. They belong to another model, and the search reads two of them, so they were not touched.
+
 ### 2026-12-31 (7th session) — the sixth slice
 
 The API pages now say what 144 more fields mean. They are what a reader meets when they ask whether a peak list can be

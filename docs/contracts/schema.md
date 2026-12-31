@@ -1577,6 +1577,11 @@ names a pattern whose moment modulus was under its floor and raised to it
 refined, and ``PhaseMicrostructure.size_agreement`` and ``strain_agreement`` are ``None``
 where a refined width has none (#2733).
 
+Also in 0.65 (WP-2427): ``ShiftTemplateFit.stderr`` and ``.r2`` can be ``None``, where they
+were 0 and nothing had been computed.  ``stderr`` is ``None`` where fewer than two reflection
+pairs agree, and ``r2`` from reflection pairs and where every shift is 0.  A stored 0 still
+opens and keeps its value.  An older build refuses a record holding the ``None``.
+
 Also in 0.65 (WP-2435, Yue's ruling on #2719), and not additive: a restraint names a symmetry
 image by its CIF code, ``"2_655"``, counted in the space group's own list of operations.
 ``BondRestraint``, ``TetherRestraint`` and ``AntiBumpRestraint`` take ``symmetry_j`` where they

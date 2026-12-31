@@ -1622,11 +1622,28 @@ def _solution(trials, tied, verdict, why, tie_width=SOLVE_TIE_DELTA_BIC):
         verdict=verdict, reason=why, criterion="test", phase="p",
         space_group="P 1", k=("0", "0", "0"), k_route="given by the caller",
         k_reason="test", k_candidates=(), sites=("Mn1",),
-        n_residual_peaks=0, n_on_nuclear_lines=0,
-        n_on_forbidden_lattice_points=0, n_unexplained=0,
+        n_residual_peaks=None, n_on_nuclear_lines=None,
+        n_on_forbidden_lattice_points=None, n_unexplained=None,
         trials=trials, tied=tied, tie_width=tie_width, d_min=1.5,
         nuclear_rwp=None, nuclear_gof=None, nuclear_r_magnetic=None,
         n_magnetic_channels=0)
+
+
+def test_the_printed_residual_line_says_when_no_peak_was_counted():
+    """With ``k=`` given nothing is counted, and four zeros read as a pattern
+    with no leftover peak.  A counted zero still prints as one."""
+    from dataclasses import replace
+
+    def residual_line(s):
+        return next(x for x in str(s).splitlines() if x.startswith("  residual"))
+
+    given = _solution((), (), "abstained", "r")
+    assert residual_line(given) == "  residual    : peaks not counted"
+    counted = replace(given, n_residual_peaks=0, n_on_nuclear_lines=0,
+                      n_on_forbidden_lattice_points=0, n_unexplained=0)
+    assert residual_line(counted) == (
+        "  residual    : 0 peaks — 0 on a nuclear line, 0 on a forbidden "
+        "lattice point, 0 unexplained")
 
 
 # ---------------------------------------------------------------- margin --
@@ -1749,6 +1766,10 @@ def test_every_dbic_of_a_solve_charges_its_restricted_fits_n_over_f_squared(monk
     solution = rx.solve_magnetic(ref, data, sites=["Mn1"], ion="Mn3+",
                                  k=(0, 0, "1/2"))
     assert solution.verdict == "solved", solution.reason
+    # the caller gave k, so no residual peak was counted
+    assert (solution.n_residual_peaks, solution.n_on_nuclear_lines,
+            solution.n_on_forbidden_lattice_points,
+            solution.n_unexplained) == (None,) * 4
     nuclear = [r for s, r in fits
                if all(a.moment is None for a in s.phases[0].atoms)]
     assert len(nuclear) == 1
