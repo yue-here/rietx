@@ -1,9 +1,10 @@
-"""WP-2438 part A: the project bar in a real browser, by real clicks and moves.
+"""WP-2438: the project bar in a real browser, by real clicks and moves.
 
 What each test would catch: a row that moves under the pointer when a project
 is opened; a floating bar that resizes the page under it; a hover that opens
 for a pointer passing by, or closes on the way to a row; an edit lost by a
-switch; and a run whose window lets another project in.
+switch; a run whose window lets another project in; and an agent's fit that a
+switch loses.
 
 Driven through playwright, which is not a dependency, so the module skips where
 the package or a cached chromium is missing.
@@ -14,12 +15,16 @@ from __future__ import annotations
 import json
 import re
 import shutil
+import threading
+import time
 from pathlib import Path
+from urllib.parse import parse_qs
 
 import pytest
 
-from rietx.gui import GuiSession
-from rietx.gui.attached import PROPOSED_NOTE
+from rietx import RefinementCancelled
+from rietx.gui import GuiSession, attach
+from rietx.gui.attached import PROPOSED_NOTE, write_record
 from rietx.project import Project
 from tests.test_gui_server import _start
 
@@ -161,8 +166,8 @@ def test_the_rows_say_where_each_project_stands_and_stay_where_they_are(window, 
     assert re.fullmatch(r"\d+\.\d\d.%", fitted)
     assert states == ["", "not fitted", fitted, fitted, "1 offer waits", fitted, "Not found"]
     assert page.locator("aside.bar h3").all_inner_texts() == ["Elsewhere"]
-    # no control that does nothing: a row has no arrow until something is under it
-    assert page.locator("aside.bar [aria-expanded]:not([aria-haspopup])").count() == 0
+    # no control that does nothing: a row with nothing under it has no arrow
+    assert page.locator("aside.bar .twist").count() == 6
 
     where = [_rows(page).nth(i).bounding_box() for i in range(7)]
     for name in ("FAp_1200C", "far", "FAp_900C"):
@@ -177,6 +182,156 @@ def test_the_rows_say_where_each_project_stands_and_stay_where_they_are(window, 
     expect(page.locator("aside.bar [role=alert]")).to_contain_text("history")
     assert served[1].project.path.stem == "FAp_900C"
     assert [_rows(page).nth(i).bounding_box() for i in range(7)] == where
+
+
+def _arrow(page, name: str):
+    return page.get_by_role("button", name=f"What is under {name}", exact=True)
+
+
+def _under(page) -> list[tuple[str, str]]:
+    """The rows under the projects: each one's name and what it says at its right."""
+    rows = page.locator("[role=treeitem]:not([aria-level='1'])")
+    return list(zip(rows.locator(".name").all_inner_texts(), rows.locator(".state").all_inner_texts()))
+
+
+@pytest.mark.parametrize("size", [(1440, 900), (1280, 800)])
+def test_the_files_unfold_and_a_click_shows_one(window, served, monkeypatch, size):
+    import rietx.gui.session as gui_session
+
+    ran: list = []
+    monkeypatch.setattr(gui_session.subprocess, "Popen", lambda cmd, **kw: ran.append(cmd))
+    _, session, root = served
+    mine = root / "work" / "FAp_1100C.rex"
+    (mine / "exports" / "FAp_1100C.cif").write_text("x", encoding="utf-8")
+    page = window(*size)
+    _button(page).click()
+    expect(_rows(page)).to_have_count(7)
+    before = _boxes(page)
+    _arrow(page, "FAp_1100C").click()
+    expect(_rows(page)).to_have_count(8)
+    page.get_by_role("treeitem", name="Files", exact=True).click()
+    expect(_rows(page)).to_have_count(10)
+    assert _under(page) == [("Files", ""), ("FAP.XRA", "pattern"), ("FAp_1100C.cif", "export")]
+    # unfolding opens no project, and asks nothing of the page beside it
+    assert session.project.path.stem == "FAp_1000C" and _boxes(page) == before
+    _row(page, "FAp_1100C.cif").click()
+    page.wait_for_timeout(500)
+    assert len(ran) == 1 and ran[0][-1] in (str(mine / "exports" / "FAp_1100C.cif"), str(mine / "exports"))
+    # what is unfolded stays so over the bar closing, and an export made since is in it
+    (mine / "exports" / "later.csv").write_text("x", encoding="utf-8")
+    _button(page).click()
+    expect(page.locator(BAR)).to_have_count(0)
+    _button(page).click()
+    expect(_rows(page)).to_have_count(11)
+    _arrow(page, "FAp_1100C").click()
+    expect(_rows(page)).to_have_count(7)
+
+
+def test_the_keys_go_in_and_out_of_a_project(window):
+    page = window()
+    page.keyboard.press("ControlOrMeta+Shift+KeyE")
+    expect(_row(page, "FAp_1000C")).to_be_focused()
+    page.keyboard.press("ArrowRight")
+    expect(_row(page, "FAp_1000C")).to_have_attribute("aria-expanded", "true")
+    page.keyboard.press("ArrowRight")
+    files = page.get_by_role("treeitem", name="Files", exact=True)
+    expect(files).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(files).to_have_attribute("aria-expanded", "true")
+    expect(_row(page, "FAP.XRA")).to_be_visible()
+    page.keyboard.press("ArrowRight")
+    expect(_row(page, "FAP.XRA")).to_be_focused()
+    page.keyboard.press("ArrowLeft")
+    expect(files).to_be_focused()
+    page.keyboard.press("ArrowLeft")
+    expect(_row(page, "FAP.XRA")).to_have_count(0)
+    page.keyboard.press("ArrowLeft")
+    expect(_row(page, "FAp_1000C")).to_be_focused()
+    page.keyboard.press("ArrowLeft")
+    expect(_rows(page)).to_have_count(7)
+    # a click on an arrow leaves the keys with the row, so `r` begins no fit
+    _arrow(page, "FAp_1100C").click()
+    expect(_row(page, "FAp_1100C")).to_be_focused()
+
+
+@pytest.fixture
+def agent(served, monkeypatch):
+    """An agent at the window, fitting again and again in a copy of FAp_1000C."""
+    monkeypatch.setenv("RIETX_TELEMETRY", "1")
+    link, _, root = served
+    url, _, key = link.partition("?")
+    write_record(root / "state", url=url, key=next(iter(parse_qs(key).values()))[0])
+    live = attach(state_dir=root / "state")
+    copy = live.copy_project()
+    live.working("Free the strain")
+    stop, ended, started = threading.Event(), [], []
+
+    def work():
+        try:
+            while not stop.is_set():
+                started.append(time.monotonic())
+                copy.refinement.set_values({"instrument.zero_shift": 0.03, "phases.0.cell.a": 9.39})
+                copy.fit(plan="mccusker_default")
+        except RefinementCancelled as exc:
+            ended.append(exc)
+
+    fit = threading.Thread(target=work, daemon=True)
+    fit.start()
+    yield live, copy, started, ended
+    stop.set()
+    fit.join(60)
+
+
+def test_an_agents_fit_is_under_its_project_after_a_switch_away_and_back(window, served, agent):
+    live, copy, started, ended = agent
+    _, session, _ = served
+    page = window()
+    _button(page).click()
+    _arrow(page, "FAp_1000C").click()
+    row = _row(page, "Free the strain")
+    # between two fits it says the last one's Rwp
+    expect(row.locator(".state")).to_have_text(re.compile(r"^\d/\d$"), timeout=30000)
+    for name in ("FAp_1200C", "FAp_1000C"):
+        _row(page, name).click()
+        _opened(page, name)
+        n = len(started)
+        expect(row).to_have_count(1)
+        expect(row.locator(".state")).to_have_text(re.compile(r"^\d/\d$"), timeout=30000)
+        deadline = time.monotonic() + 60    # it goes on, wherever the person is
+        while len(started) <= n and time.monotonic() < deadline:
+            page.wait_for_timeout(100)
+        assert len(started) > n and ended == []
+    # the project the fit is in is still the agent's own copy
+    assert session.project.path.stem == "FAp_1000C" and copy.path != session.project.path
+
+    # from another project, its row goes to the agent's work
+    _row(page, "FAp_900C").click()
+    _opened(page, "FAp_900C")
+    row.click()
+    _opened(page, "FAp_1000C")
+    expect(page.get_by_role("tab", name=re.compile("^History"))).to_have_attribute("aria-selected", "true")
+    expect(page.locator(".atop .doing")).to_have_text("Agent is fitting", timeout=30000)
+    end = time.monotonic() + 60
+    while not ended and time.monotonic() < end:
+        button = page.locator(".feed .now").get_by_role("button", name="Stop", exact=True)
+        if button.count():
+            button.click()
+        page.wait_for_timeout(500)
+    assert ended
+    expect(row.locator(".state")).to_have_text(re.compile(r"\d\.\d\d.%"))
+
+
+def test_a_floating_bar_closes_on_a_copy_and_stays_for_its_arrows(window, agent):
+    page = window(1280, 800)
+    before = _boxes(page)
+    _button(page).click()
+    _arrow(page, "FAp_1000C").click()
+    row = _row(page, "Free the strain")
+    expect(row).to_have_count(1)
+    assert _boxes(page) == before
+    row.click()
+    expect(page.locator(BAR)).to_have_count(0)
+    expect(page.get_by_role("tab", name=re.compile("^History"))).to_have_attribute("aria-selected", "true")
 
 
 def test_the_tooltip_has_what_the_row_leaves_out(window):

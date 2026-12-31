@@ -296,7 +296,9 @@ An agent that fits with another mode, 2θ range or excluded region names it, as 
 difference it does not name is refused. `live.finish_without_proposal("Preferred orientation did not
 help")` ends a try that it offers nothing from. One `wait` lasts at most two minutes, and
 an agent calls it again to go on waiting. A call raises once you have opened another
-project in the window, and the agent attaches again. A window started with
+project in the window. The agent's copy and a fit in it go on, and the same calls work
+again when you open its project again. `attach()` then finds the other project, so the
+agent asks you first. A window started with
 `rietx gui --watch` writes nothing and takes no proposal. `attach` reads one that watches a
 project, but takes your own window on the same project before it, and never one watching a
 folder of runs. It lists each watch window as watching when it names the windows open.
@@ -368,7 +370,7 @@ indices int32, so a browser reads each array without copying it.
 | `GET /api/recent` | the list of recently opened projects, newest first, with a project that has moved marked `missing` |
 | `POST /api/recent/remove` | take one path off that list; a path that is not on it is no error |
 | `POST /api/recent/clear` | empty that list |
-| `GET /api/projects` | the projects bar's list: `projects`, the `.rex` folders directly inside `folder`, and `elsewhere`, the recent ones from other folders. Each row has the Rwp of its last fit (`rwp`, a fraction), `edited` when the model was changed after that fit, `offers`, the number of an agent's proposals waiting, `run`, how far a running fit has got, and `in_use`, `missing` and `open`. It opens no project and writes nothing. It answers 304 to an `If-None-Match` that still holds; not behind the 409 |
+| `GET /api/projects` | the projects bar's list: `projects`, the `.rex` folders directly inside `folder`, and `elsewhere`, the recent ones from other folders. Each row has the Rwp of its last fit (`rwp`, a fraction), `edited` when the model was changed after that fit, `offers`, the number of an agent's proposals waiting, `run`, how far a running fit has got, and `in_use`, `missing` and `open`. `copies` lists the working copies an agent made of the project through this window, oldest first, each with its `path`, `title`, `run` and `rwp`. `files` is `null` unless the query names the row's path, as in `?files=PATH`, once for each project. It then lists the pattern, the exports and a saved series' patterns, each with its `path`, `name` and `kind`. It opens no project and writes nothing. It answers 304 to an `If-None-Match` that still holds; not behind the 409 |
 | `GET /api/fs` | the filesystem browser's listing, confined to the home directory and the working directory |
 | `GET /api/examples` | the example projects |
 | `POST /api/examples/open` · `POST /api/examples/reset` | build one into the state directory and open it, downloading its files if the wheel lacks them; throw a copy away and rebuild it |
@@ -383,7 +385,7 @@ indices int32, so a browser reads each array without copying it.
 | `POST /api/project/copy` | copy the `.rex` folder, history included, to a `directory` under a `name`; the session stays on the original |
 | `POST /api/project/rename` · `POST /api/project/move` | rename the folder in place; move it into another `directory` |
 | `POST /api/project/close` | close the project; the next launch shows the start screen |
-| `POST /api/project/reveal` | show the project's folder in the file manager, with the platform's own command. `path` names another project that the last `GET /api/projects` listed, and any other path is refused. A run does not refuse it |
+| `POST /api/project/reveal` | show the project's folder in the file manager, with the platform's own command. `path` names another project that the last `GET /api/projects` listed, or a file it gave under one, and any other path is refused. A run does not refuse it |
 | `GET /api/recovery` · `PUT /api/recovery` | the open project's pending edits, kept in the state directory apart from the project; `PUT` takes `{project, head, draft}` for any project folder, including the one that closed a moment ago, and `draft: null` deletes the copy; not behind the 409 |
 | `GET /api/params` · `PATCH /api/params` | every parameter row, and the functions a formula may call; value, vary, hold, limit, restraint and position edits, user variables (a declared one's limits too), ties, Make equal's groups (`equal`, `tie_equal`), and atoms' labels and species (`atoms`) |
 | `POST /api/params/formula` | what a value typed as a formula would do, without doing it: `{path, formula, variables}` answers its kind (a value, a linear tie or a formula tie), the call it makes and the value it gives. A bare atom label, such as `La`, is refused. The refusal names a value it may mean, such as `La.occ` |

@@ -14,14 +14,30 @@ export const PROJECT_BAR_WIDTH = 236;
  *  fit's stages count up; one read of 200 projects takes 0.05 s.)* */
 export const PROJECTS_POLL_MS = 2000;
 
+/** How far a running fit or search has got. */
+interface Progress { what: string; index: number | null; of: number | null }
+
+/** A working copy an agent made of a project through this window. */
+export interface AgentCopy {
+  path: string;
+  /** what the agent calls the work in it */
+  title: string | null;
+  run: Progress | null;
+  read: boolean;
+  rwp: number | null;
+  edited: boolean;
+}
+
+/** A person's own file in a project. */
+export interface ProjectFile { path: string; name: string; kind: "pattern" | "export" | "series" }
+
 /** One project, as `GuiSession.projects` lists it. */
 export interface ProjectRow {
   path: string;
   name: string;
   missing: boolean;
   in_use: boolean;
-  /** how far a running fit or search has got */
-  run: { what: string; index: number | null; of: number | null } | null;
+  run: Progress | null;
   /** its history could be read */
   read: boolean;
   /** the last fit's, a fraction */
@@ -33,6 +49,10 @@ export interface ProjectRow {
   opened_utc: string | null;
   /** the project this window's scratch copy was made from */
   scratch_of?: string | null;
+  /** oldest first */
+  copies: AgentCopy[];
+  /** null unless they were asked for */
+  files: ProjectFile[] | null;
 }
 
 export interface ProjectListing {
@@ -50,7 +70,7 @@ export function barDocks(windowWidth: number, graphsMin: number): boolean {
 const percent = (rwp: number) => `${pct(rwp)} %`;
 const offers = (n: number) => (n === 1 ? "1 offer waits" : `${n} offers wait`);
 
-function progress(run: NonNullable<ProjectRow["run"]>): string {
+function progress(run: Progress): string {
   return run.index && run.of ? `${run.what} ${run.index}/${run.of}` : run.what;
 }
 
@@ -60,9 +80,63 @@ export function rowState(row: ProjectRow): string {
   if (row.run) return progress(row.run);
   if (row.in_use) return "In use";
   if (row.offers) return offers(row.offers);
-  if (!row.read) return "";
-  return row.rwp === null ? "not fitted" : percent(row.rwp);
+  return fitted(row);
 }
+
+const fitted = (at: { read: boolean; rwp: number | null }): string =>
+  !at.read ? "" : at.rwp === null ? "not fitted" : percent(at.rwp);
+const lastFit = (at: { rwp: number | null; edited: boolean }): string =>
+  at.rwp === null ? "" : `Rwp ${percent(at.rwp)} at its last fit${at.edited ? ", and the model was changed after it" : ""}`;
+
+/** One row of the tree as it is drawn: a project, or something under one. */
+export interface TreeRow {
+  key: string;
+  kind: "project" | "copy" | "files" | "file";
+  project: ProjectRow;
+  file?: ProjectFile;
+  level: number;
+  name: string;
+  state: string;
+  /** what is under it shows; null where nothing is */
+  open: boolean | null;
+  /** its place among the rows it stands with, from 1, and their number */
+  at: number;
+  of: number;
+}
+
+/** A copy's state: its fit's count alone, since its title needs the room. */
+const copyState = (copy: AgentCopy): string => !copy.run ? fitted(copy)
+  : copy.run.index && copy.run.of ? `${copy.run.index}/${copy.run.of}` : copy.run.what;
+
+/** What a project's `Files` row is known by. */
+export const filesKey = (project: string): string => `${project}\nfiles`;
+
+/** A group of projects and what is unfolded under each, in drawing order:
+ *  the agent's copies, then `Files`. Two levels, and no more. */
+export function treeRows(projects: readonly ProjectRow[], unfolded: ReadonlySet<string>): TreeRow[] {
+  const out: TreeRow[] = [];
+  projects.forEach((project, i) => {
+    const add = (row: Omit<TreeRow, "project">) => out.push({ ...row, project });
+    const open = project.missing ? null : unfolded.has(project.path);
+    add({ key: project.path, kind: "project", level: 1, name: project.name, state: rowState(project),
+      open, at: i + 1, of: projects.length });
+    if (!open) return;
+    const of = project.copies.length + 1;
+    project.copies.forEach((copy, n) => add({ key: copy.path, kind: "copy", level: 2,
+      name: copy.title ?? "Working copy", state: copyState(copy), open: null, at: n + 1, of }));
+    const files = unfolded.has(filesKey(project.path));
+    add({ key: filesKey(project.path), kind: "files", level: 2, name: "Files", state: "", open: files, at: of, of });
+    if (!files) return;
+    const list = project.files ?? [];
+    list.forEach((file, n) => add({ key: file.path, kind: "file", file, level: 3, name: file.name, state: file.kind,
+      open: null, at: n + 1, of: list.length }));
+  });
+  return out;
+}
+
+/** The projects whose files are on screen, which the list is asked to give. */
+export const filesAsked = (unfolded: ReadonlySet<string>): string[] =>
+  [...unfolded].filter((key) => unfolded.has(filesKey(key))).sort();
 
 /** Why a click on this row opens nothing now, or "". */
 export const heldRow = (row: ProjectRow, busy: boolean, current: string | null): string =>
@@ -81,12 +155,20 @@ export function rowTip(row: ProjectRow, held = "",
   ];
   if (row.missing) lines.push("No project is in this folder now");
   else if (!row.read) lines.push("Its history cannot be read");
-  else if (row.rwp !== null) {
-    lines.push(`Rwp ${percent(row.rwp)} at its last fit${row.edited ? ", and the model was changed after it" : ""}`);
-  }
+  else lines.push(lastFit(row));
   if (row.in_use) lines.push("Another program is writing it");
   if (row.offers && (row.in_use || row.run)) lines.push(offers(row.offers));
   return lines.filter(Boolean).join("\n");
+}
+
+/** The tooltip of a row under a project. `reveal` is the platform's own name
+ *  for its file manager. */
+export function underTip(row: TreeRow, held: string, reveal: string): string {
+  if (row.kind === "files") return row.open ? "Fold the files" : "Show the pattern, the exports and a series' patterns";
+  if (row.kind === "file") return `${reveal}\n${row.file!.path}`;
+  const copy = row.project.copies.find((c) => c.path === row.key)!;
+  return [held || `Show the agent's work on ${row.project.name}`, copy.title ?? "",
+    copy.run?.index && copy.run.of ? `Fitting, stage ${copy.run.index} of ${copy.run.of}` : "", lastFit(copy)].filter(Boolean).join("\n");
 }
 
 /** A date a person reads, from the list's UTC stamp; "" when it has none. */
@@ -96,21 +178,32 @@ export function openedOn(utc: string): string {
     { day: "numeric", month: "short", year: "numeric" }) : "";
 }
 
-/** The row a key moves to in the tree, or null for a key that is not its own:
- *  WAI-ARIA's tree view keys for rows that hold no others. A letter goes to the
- *  next row that begins with it, round the end. */
-export function treeKey(key: string, at: number, names: readonly string[]): number | null {
-  const last = names.length - 1;
+/** What a key does in the tree: the row it moves to, whether it folds or
+ *  unfolds the row it is on, or null for a key that is not the tree's. The keys
+ *  are WAI-ARIA's tree view's. Right unfolds, then goes in. Left folds, else
+ *  goes out. A letter goes to the next row that begins with it, round the end. */
+export function treeKey(key: string, at: number,
+                        rows: readonly Pick<TreeRow, "name" | "level" | "open">[]): number | "fold" | "unfold" | null {
+  const last = rows.length - 1;
   if (last < 0) return null;
   if (key === "ArrowDown") return Math.min(at + 1, last);
   if (key === "ArrowUp") return Math.max(at - 1, 0);
   if (key === "Home") return 0;
   if (key === "End") return last;
+  if (key === "ArrowRight") {
+    if (rows[at].open === false) return "unfold";
+    return rows[at + 1]?.level > rows[at].level ? at + 1 : at;
+  }
+  if (key === "ArrowLeft") {
+    if (rows[at].open) return "fold";
+    for (let i = at - 1; i >= 0; i--) if (rows[i].level < rows[at].level) return i;
+    return at;
+  }
   if (key.length !== 1 || !/\S/.test(key)) return null;
   const letter = key.toLowerCase();
-  for (let step = 1; step <= names.length; step++) {
-    const i = (at + step) % names.length;
-    if (names[i].toLowerCase().startsWith(letter)) return i;
+  for (let step = 1; step <= rows.length; step++) {
+    const i = (at + step) % rows.length;
+    if (rows[i].name.toLowerCase().startsWith(letter)) return i;
   }
   return null;
 }

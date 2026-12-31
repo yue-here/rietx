@@ -110,6 +110,10 @@ visual question is a page in `yue-here/rietx-review`: `docs/wp/TEMPLATE-screensh
   `cumulative_chi2` is summed over every fitted channel, so a client cannot derive it; a
   zoom re-bases that one sum (`rxplot.chi2Base`) and never sums what it holds. Residuals
   are drawn through `viz.packed.curve_arrays`, one σ policy for every drawer (WP-1016).
+- **What an agent has at a project is its `AgentDesk`, kept in `GuiSession._desks` while
+  another project is open** (WP-2438), so a switch loses no running fit. Every call an agent
+  makes names its project and passes `agents_project`, whose refusal never sends it to
+  `attach()`, which would give it the other project.
 - **A multi-verb route is all or nothing** (WP-2126): its verbs run on
   `session.rehearse`'s copy first.
 - **Non-finite floats are spelled as the schemas spell them** (WP-1011).

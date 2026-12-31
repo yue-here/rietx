@@ -8,11 +8,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { GRAPHS_MIN_BY_DENSITY, MODEL_DEFAULT } from "../lib/resize";
 import ProjectBar from "./ProjectBar.svelte";
-import { PROJECT_BAR_WIDTH, barDocks, rowState, rowTip, treeKey, type ProjectRow } from "./projectbar";
+import { PROJECT_BAR_WIDTH, barDocks, filesAsked, filesKey, rowState, rowTip, treeKey, treeRows, underTip, type AgentCopy, type ProjectRow } from "./projectbar";
 
 const row = (name: string, more: Partial<ProjectRow> = {}): ProjectRow => ({
   path: `/work/${name}.rex`, name, missing: false, in_use: false, run: null, read: true,
-  rwp: null, edited: false, offers: 0, phases: [], opened_utc: null, ...more });
+  rwp: null, edited: false, offers: 0, phases: [], opened_utc: null, copies: [], files: null, ...more });
+const copy = (name: string, more: Partial<AgentCopy> = {}): AgentCopy =>
+  ({ path: `/tmp/${name}/a.rex`, title: null, run: null, read: true, rwp: null, edited: false, ...more });
 
 describe("a row's state", () => {
   it("is the first that holds, in the design's order", () => {
@@ -52,12 +54,50 @@ it("docks where the bar, the graphs' floor and the model's opening width fit", (
 });
 
 it("moves by WAI-ARIA's tree keys", () => {
-  const names = ["fap", "lab6", "Lime", "nac"];
+  const names = ["fap", "lab6", "Lime", "nac"].map((name) => ({ name, level: 1, open: null }));
   expect(["ArrowDown", "ArrowUp", "Home", "End", "l", "z", "Enter", " "].map((k) => treeKey(k, 1, names)))
     .toEqual([2, 0, 0, 3, 2, null, null, null]);
   expect(treeKey("l", 2, names)).toBe(1); // round the end
   expect([treeKey("ArrowDown", 3, names), treeKey("ArrowUp", 0, names)]).toEqual([3, 0]);
   expect(treeKey("ArrowDown", 0, [])).toBeNull();
+  // Right unfolds and then goes in, Left folds and then goes out
+  const tree = treeRows([row("a", { copies: [copy("c")] }), row("b")], new Set(["/work/a.rex"]));
+  expect(tree.map((r) => [r.name, r.level, r.open])).toEqual([
+    ["a", 1, true], ["Working copy", 2, null], ["Files", 2, false], ["b", 1, false]]);
+  expect([0, 1, 2, 3].map((at) => treeKey("ArrowRight", at, tree))).toEqual([1, 1, "unfold", "unfold"]);
+  expect([0, 1, 2, 3].map((at) => treeKey("ArrowLeft", at, tree))).toEqual(["fold", 0, 0, 3]);
+});
+
+describe("what is under a project", () => {
+  const file = (name: string, kind: "pattern" | "export") => ({ path: `/work/a.rex/${name}`, name, kind });
+  const a = row("a", { copies: [copy("one", { title: "Free the strain", rwp: 0.0895 }),
+    copy("two", { run: { what: "fitting", index: 3, of: 5 }, rwp: 0.09 })],
+    files: [file("a.xye", "pattern"), file("fit.csv", "export")] });
+  const files = filesKey("/work/a.rex");
+
+  it("is the agent's copies, then the files, each unfolded by hand", () => {
+    expect(treeRows([a], new Set([files]))).toHaveLength(1);
+    const all = treeRows([a, row("gone", { missing: true })], new Set(["/work/a.rex", files, "/work/gone.rex"]));
+    expect(all.map((r) => [r.kind, r.name, r.state, `${r.at}/${r.of}`])).toEqual([
+      ["project", "a", "not fitted", "1/2"],
+      ["copy", "Free the strain", "8.95 %", "1/3"], ["copy", "Working copy", "3/5", "2/3"],
+      ["files", "Files", "", "3/3"], ["file", "a.xye", "pattern", "1/2"], ["file", "fit.csv", "export", "2/2"],
+      ["project", "gone", "Not found", "2/2"]]);
+    expect(all.at(-1)!.open).toBeNull(); // nothing is under a project that has moved
+  });
+  it("asks for the files that are on screen and no others", () => {
+    expect(filesAsked(new Set([files]))).toEqual([]);
+    expect(filesAsked(new Set(["/work/b.rex", files, "/work/a.rex"]))).toEqual(["/work/a.rex"]);
+  });
+  it("says on hover what a click does", () => {
+    const [, first, second, , pattern] = treeRows([a], new Set(["/work/a.rex", files]));
+    expect(underTip(first, "", "Show in Finder").split("\n")).toEqual([
+      "Show the agent's work on a", "Free the strain", "Rwp 8.95 % at its last fit"]);
+    expect(underTip(second, "", "").split("\n")).toEqual([
+      "Show the agent's work on a", "Fitting, stage 3 of 5", "Rwp 9.00 % at its last fit"]);
+    expect(underTip(first, "A run is in flight", "").split("\n")[0]).toBe("A run is in flight");
+    expect(underTip(pattern, "", "Show in Finder")).toBe("Show in Finder\n/work/a.rex/a.xye");
+  });
 });
 
 describe("the bar", () => {
@@ -88,8 +128,9 @@ describe("the bar", () => {
     expect(items().map((b) => b.getAttribute("aria-selected"))).toEqual(["false", "true", "false", "false"]);
     // one Tab stop, on the open project
     expect(items().map((b) => b.tabIndex)).toEqual([-1, 0, -1, -1]);
-    // no arrow until something is under a row
-    expect(document.querySelector("[aria-expanded]:not([aria-haspopup])")).toBeNull();
+    // an arrow for each row that has something under it: not the moved one
+    expect(items().map((b) => b.getAttribute("aria-expanded"))).toEqual(["false", "false", null, "false"]);
+    expect(document.querySelectorAll(".twist")).toHaveLength(3);
   });
 
   it("opens a row on a click, and a docked bar stays", async () => {
@@ -98,6 +139,18 @@ describe("the bar", () => {
     await settle();
     expect(props.onopen).toHaveBeenCalledWith("/other/far.rex");
     expect(props.onclose).not.toHaveBeenCalled();
+  });
+
+  it("goes from a copy to its project and the agent's work, opening it first", async () => {
+    const calls: string[] = [];
+    show({ listing: { ...listing, projects: [row("a", { copies: [copy("c")] }), row("b", { copies: [copy("d")] })] },
+      unfolded: new Set(["/work/a.rex", "/work/b.rex"]),
+      onopen: vi.fn(async (path: string) => { calls.push(path); return ""; }), onwork: () => calls.push("work") });
+    items().find((b) => b.dataset.key === "/tmp/d/a.rex")!.click(); // b is open already
+    await settle();
+    items().find((b) => b.dataset.key === "/tmp/c/a.rex")!.click();
+    await settle();
+    expect(calls).toEqual(["work", "/work/a.rex", "work"]);
   });
 
   it("puts a floating bar away on a pick, the open project's own row among them", async () => {

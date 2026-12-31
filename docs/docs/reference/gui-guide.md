@@ -44,6 +44,14 @@ A fit in progress, a waiting offer from an agent, a project in use elsewhere and
 The tooltip gives the folder, the phases, the day you last opened it, and whether the model was changed after that fit.
 `+` starts a new project, and a right-click on a row has the rest.
 
+The arrow left of a project unfolds what is under it.
+First come the working copies your agent has made of it from this window, each with the title the agent gave its work and its last Rwp.
+While a fit runs in one, its stage and the number of stages stand there, as in `3/5`.
+A click on a copy opens its project and shows the agent's work in History.
+A copy is not a project of yours, and nothing in it reaches your history until you accept an offer.
+Then comes `Files`: the pattern, the files you exported into the project and a saved series' patterns.
+A click on one shows it in your file manager.
+
 Click the button, or press `⇧⌘E`, to keep the bar open.
 Rest the pointer on the button to look at the bar and have it close when the pointer leaves.
 A bar you keep open is still there the next time you start the GUI.
