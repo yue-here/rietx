@@ -146,13 +146,25 @@ def test_a_click_on_the_run_it_follows_stays_there(batch, window):  # noqa: F811
 
 
 def test_a_picked_run_that_is_cleared_away_hands_back_to_live(batch, window):  # noqa: F811
+    _ended(batch("before"))
     one = _ended(batch("one"))
     _ended(batch("two"))
     session = window(batch.folder)
     session.show({"run": _id(session, "one")})
+    told = session.events_since(0)["events"]
     shutil.rmtree(one.dir)
     frame = _look(session)
     assert frame["watch"]["following"] and frame["run"]["name"] == "two"
+    # the runs that ended long ago are not told as though they had just begun
+    assert session.events_since(0)["events"] == told
+
+
+def test_a_meta_json_in_the_folder_itself_hides_no_run(batch, window):  # noqa: F811
+    (batch.folder / runs.META_FILE).write_text("{}", encoding="utf-8")
+    _ended(batch("one"))
+    session = window(batch.folder)
+    assert session._seen.label == "one"
+    assert [r["name"] for r in session.run_list()["runs"]] == ["one"]
 
 
 def test_stop_reaches_the_run_asked_about_and_no_other(batch, window):  # noqa: F811

@@ -40,7 +40,6 @@ import copy
 import json
 import math
 import os
-import sys
 import threading
 import time
 import warnings
@@ -286,13 +285,10 @@ class WatchSession(GuiSession):
 
     def _recorded(self) -> list[tuple[runs.Run, runs.Liveness]]:
         """Every run of the watched folder, newest first: those the window
-        follows, and no others.  A record is read again only once it changed."""
+        follows, and no others, since one reader finds both.  ``runs.discover``
+        would end at a ``meta.json`` lying in the folder itself."""
         with self._listing:
-            # with no cap: it would end the walk at the oldest runs of a folder
-            found = runs.discover(self.path, max_depth=0, max_runs=sys.maxsize,
-                                  cache=self._run_cache)
-        folders = set(self._run_folders())
-        return [(run, runs.liveness_of(run)) for run in found if run.path.parent in folders]
+            return self._runs.every(self._run_cache)
 
     @staticmethod
     def _newest(found: list[tuple[runs.Run, runs.Liveness]]) -> tuple[runs.Run, runs.Liveness]:
@@ -306,11 +302,12 @@ class WatchSession(GuiSession):
     def _publish_runs(self, found: list[tuple[runs.Run, runs.Liveness]]) -> None:
         """Turn the runs' records into the state and events runs of this
         session would have had."""
+        left = []
         if self.folder and self._seen is not None and not self._seen.path.exists():
             # the run on screen was cleared away: the newest one left is shown
             self._picked_run = None
-            found = self._recorded()
-        if not found:
+            left = self._recorded()
+        if not found and not left:
             if self._seen is not None and not self._seen.path.exists():
                 # the project was removed or made again, and its runs with it
                 self._seen = self._series_files = None
@@ -324,7 +321,7 @@ class WatchSession(GuiSession):
             return
         # two scripts can fit one project at once: the window is about the
         # newest run still going, and with none going about the last to end
-        shown = (self._newest(found) if self._picked_run is None else
+        shown = (self._newest(left or found) if self._picked_run is None else
                  next((pair for pair in found if pair[0].path == self._picked_run), None))
         with self._cond:
             # the others' events are told, and the stages and evaluations they
@@ -336,7 +333,8 @@ class WatchSession(GuiSession):
             self._run, self._n_eval = kept
             self._cond.notify_all()
         if shown is not None:
-            self._publish_run(*shown)
+            # an old run left on screen is not told as though it were going on now
+            self._publish_run(*shown, tell=any(run.path == shown[0].path for run, _ in found))
 
     def _tell(self, run: runs.Run) -> None:
         """Hand on what ``run`` has logged since it was last read."""
