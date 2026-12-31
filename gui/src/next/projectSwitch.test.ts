@@ -255,6 +255,8 @@ describe("a project opens on its last fit (WP-2437)", () => {
     await settle();
     expect(hasFit()).toBe(true);
     expect(reads(mark).get("/api/result/curves")).toBe(1);
+    // the esds came with the curve and the head did not move
+    expect(reads(mark).get("/api/params")).toBe(1);
     expect(slot()).not.toContain("Recomputing");
   });
 

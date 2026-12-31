@@ -55,7 +55,7 @@ import time
 import warnings
 from collections import deque
 from collections.abc import Callable, Iterator
-from concurrent.futures import Future, ThreadPoolExecutor, wait
+from concurrent.futures import Future, wait
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from fnmatch import fnmatchcase
@@ -378,6 +378,11 @@ class GuiSession:
         #: the opened project's curve while it is computed past
         #: :data:`OPEN_WAIT`, which :meth:`result` waits for (WP-2437)
         self._drawing: Future | None = None
+        #: the step that curve is of: a move off it leaves nothing to wait for
+        self._drawing_head: str | None = None
+        #: the step whose curve a defect broke as its project opened, and what
+        #: it was: a model that does not compile is no defect, and not here
+        self._undrawn: tuple[str, str] | None = None
         #: a move in hand: the project is at neither place for a moment
         self._moving = False
         #: the project the command line named, where another program had it
@@ -1204,6 +1209,7 @@ class GuiSession:
             self._let_go()
             self._stopped = None
             self.project = None
+            self._drawing = None
             self._agent_reset()
             self._run = _idle_run()
             self._last_rwp = None
@@ -1541,6 +1547,7 @@ class GuiSession:
                     self._let_go()
                     self._stopped = None
                     self.project = None
+                    self._drawing = None
                     self._run = _idle_run()
                     self._cond.notify_all()
             shutil.rmtree(root)
@@ -2374,9 +2381,15 @@ class GuiSession:
     # the text document (WP-1009)
     # ------------------------------------------------------------------
     def textdoc(self) -> dict:
-        """The project as text, with the CAS token for the matching ``PUT``."""
+        """The project as text, with the CAS token for the matching ``PUT``.
+
+        A project just opened answers once its curve is there: the text states
+        the esds that come with it, so a rendering from before would be stale
+        with no step to say so, and an edit typed on it refused.
+        """
         from . import textdoc as td
 
+        self._await_drawing()
         text = td.render(self._need_project())
         return {"text": text, "revision": td.revision(text),
                 "format_version": td.FORMAT_VERSION}
@@ -3637,7 +3650,8 @@ class GuiSession:
                 path=None if records_itself else p.live_dir / "events.jsonl",
                 callback=self._push)
             self._state = "running"
-            self._drawing = None    # the run's own answer replaces it
+            if kind in ("fit", "stage"):
+                self._drawing = None    # the run's own answer replaces it
             self._cancel = token
             self._events.clear()
             self._n_eval = 0
@@ -6048,42 +6062,78 @@ class GuiSession:
         and the open waits for it until :data:`OPEN_WAIT` after ``started``.
         The caller holds the lock meanwhile, so no state frame names the head
         first.  Past that the project opens without it, and :meth:`result`
-        answers when it is there.  Whatever breaks the curve, the project opens.
+        answers when it is there.  Whatever breaks the curve, the project opens,
+        and :meth:`_why_no_answer` says what a defect was.
         """
+        self._undrawn = None
         p = self.project
         ref = p.refinement
         if (ref.result_ is not None or not self._drawable(p)
                 or all(n.metrics.statistics is None for n in p.history.nodes.values())):
             return
         head, data = ref._head_id, p.data
+        # the regions as they are now: a project changes the list in place, and
+        # the answer records the channels its curve was drawn on
+        drawn_on = data.model_copy(update={"excluded_regions": list(data.excluded_regions)})
+        future: Future = Future()
 
-        def compute() -> tuple:
-            with warnings.catch_warnings():
-                warnings.simplefilter("ignore")
-                return ref._drawn_answer(data, covariance=False)
+        def compute() -> None:
+            try:
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore")
+                    drawn = ref._drawn_answer(drawn_on, covariance=False)
+            except BaseException as exc:  # noqa: BLE001 - whatever broke the curve
+                future.set_exception(exc)
+            else:
+                future.set_result(drawn)
 
         def take(done: Future) -> None:
-            with self._cond:
+            # an edit's verb holds the second lock (:func:`_warned`), and drops
+            # the answer before it moves the head: taken between the two, this
+            # one would stand beside values it is not of
+            with self._cond, _WARNINGS_STATE:
                 if self._drawing is done:
                     self._drawing = None
-                # an edit, a run or another project since has its own answer
-                if (done.exception() is None and self.project is p and ref._head_id == head
-                        and self._state == "idle" and ref.result_ is None):
-                    ref._take_answer(done.result())
-                    ref._fit_pattern = data
+                exc = done.exception()
+                try:
+                    # an edit, a fit or another project since has its own
+                    # answer; an indexing or a series run gives the project none
+                    if (exc is None and self.project is p
+                            and ref._head_id == head and ref.result_ is None
+                            and (self._state == "idle"
+                                 or self._run["kind"] not in ("fit", "stage"))):
+                        ref._take_answer(done.result())
+                        ref._fit_pattern = data
+                except Exception as broke:  # noqa: BLE001 - as the curve's own
+                    exc = broke
+                if (exc is not None and self.project is p
+                        and not isinstance(exc, (ValueError, RuntimeError))):
+                    self._undrawn = (head, f"{type(exc).__name__}: {exc}")
                 self._cond.notify_all()
 
-        pool = ThreadPoolExecutor(1, thread_name_prefix="draw-opened")
-        future = pool.submit(compute)
-        pool.shutdown(wait=False)
+        # a daemon, unlike an executor's thread, so quitting never waits for it
+        threading.Thread(target=compute, name=f"{_about.SERVER_TOKEN}-gui-draw",
+                         daemon=True).start()
         if not wait([future], max(0.0, started + OPEN_WAIT - time.monotonic())).done:
-            self._drawing = future
+            self._drawing, self._drawing_head = future, head
         future.add_done_callback(take)
 
     def _await_drawing(self) -> None:
-        """Wait for the curve :meth:`_draw_opened` left behind, if one is."""
+        """Wait for the curve :meth:`_draw_opened` left behind, if one is.
+
+        Only while the project stands at that curve's step: an edit or a move
+        since has its own answer, or none.  A request that waited while another
+        project was opened is refused, since that one's fit is not its answer.
+        """
         with self._cond:
-            self._cond.wait_for(lambda: self._drawing is None or self.closed)
+            p = self.project
+            self._cond.wait_for(lambda: (
+                self._drawing is None or self.closed or p is None or self.project is not p
+                or p.refinement._head_id != self._drawing_head
+                or p.refinement.result_ is not None))
+            if self.project is not p:
+                raise GuiError("another project was opened meanwhile",
+                               code="NO_RESULT", status=409)
 
     def _find_esds(self) -> None:
         """Compute the drawn step's covariance, once, when something states an
@@ -7163,6 +7213,8 @@ class GuiSession:
         """
         p = self._need_project()
         head = node = p.history[p.refinement._head_id]
+        if self._undrawn is not None and self._undrawn[0] == head.id:
+            return f"the curve of step {head.id} could not be drawn: {self._undrawn[1]}"
         while node.metrics.statistics is None and node.parent is not None:
             node = p.history[node.parent]
         if node.metrics.statistics is None:

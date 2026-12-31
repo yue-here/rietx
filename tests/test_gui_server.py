@@ -5086,6 +5086,8 @@ def test_a_project_with_no_curve_to_draw_opens_on_its_data(
     assert status == 200 and doc["drawing"] is False
     status, refused = client.get("/api/result")
     assert (status, refused["error"]["code"]) == (409, "NO_RESULT")
+    # a defect of ours is said, since running a fit is no way out of one
+    assert ("ZeroDivisionError: a defect" in refused["error"]["message"]) is (why == "a defect")
     arrays = _packed(client, "/api/result/curves").arrays
     assert len(arrays["y_obs"]) and "y_calc" not in arrays
 
@@ -5173,6 +5175,91 @@ def test_a_slow_curve_is_dropped_once_the_window_moved_on(
     assert client.get("/api/result")[0] == 409
     assert session.project.refinement._head_id == head
     assert session.project.refinement.result_ is None
+
+
+@pytest.mark.parametrize("since", ["an edit", "a move", "another project"])
+def test_no_request_waits_for_a_curve_the_window_left(
+        closed_project, blank, slow_draw, tmp_path, pattern_file, monkeypatch, since):
+    """The curve is still held here, so an answer means that nothing waited."""
+    monkeypatch.setattr("rietx.gui.session.OPEN_WAIT", 0.05)
+    session, client = blank
+    root = tmp_path / "own.rex"
+    shutil.copytree(closed_project[0], root, ignore=shutil.ignore_patterns("writer*"))
+    assert client.post("/api/project/open", {"path": str(root)})[1]["drawing"] is True
+    answers = []
+    asked = threading.Thread(target=lambda: answers.append(client.get("/api/result")))
+    asked.start()
+    asked.join(0.3)
+    assert asked.is_alive()
+    if since == "an edit":
+        assert client.patch("/api/params", {"values": {"instrument.zero_shift": 0.01}})[0] == 200
+    elif since == "a move":
+        ref = session.project.refinement
+        monkeypatch.setattr(ref, "_recompute_answer", lambda *a, **k: None)
+        parent = session.project.history[ref._head_id].parent
+        assert client.post("/api/history/checkout", {"node_id": parent})[0] == 200
+    else:
+        other = _project(tmp_path / "other.rex", pattern_file).path
+        assert client.post("/api/project/open", {"path": str(other)})[0] == 200
+    asked.join(10)
+    assert not asked.is_alive() and not slow_draw[1].is_set()
+    assert answers[0][0] == 409
+
+
+def test_a_run_that_fits_nothing_leaves_the_slow_curve(closed_project, blank, slow_draw,
+                                                       monkeypatch):
+    """An indexing or a series run gives the project no answer of its own."""
+    monkeypatch.setattr("rietx.gui.session.OPEN_WAIT", 0.05)
+    session, client = blank
+    assert client.post("/api/project/open", {"path": str(closed_project[0])})[1]["drawing"]
+    drawing = session._drawing
+    with session._cond:
+        session._state = "running"
+        session._run = {**session._run, "kind": "index"}
+    slow_draw[1].set()
+    drawing.exception(timeout=30)
+    session._await_drawing()
+    with session._cond:
+        session._state = "idle"
+    assert client.get("/api/result")[0] == 200
+
+
+def test_an_edit_typed_as_text_outlives_the_slow_curve(closed_project, blank, slow_draw,
+                                                       monkeypatch):
+    """The text states the esds, which come with the curve and move no step."""
+    monkeypatch.setattr("rietx.gui.session.OPEN_WAIT", 0.05)
+    _, client = blank
+    assert client.post("/api/project/open", {"path": str(closed_project[0])})[1]["drawing"]
+    answers = []
+    asked = threading.Thread(target=lambda: answers.append(client.get("/api/textdoc")[1]))
+    asked.start()
+    asked.join(0.3)
+    slow_draw[1].set()
+    asked.join(30)
+    assert client.get("/api/result")[0] == 200
+    [read] = answers
+    status, said = client.put("/api/textdoc", {
+        "text": read["text"], "base_revision": read["revision"], "validate_only": True})
+    assert (status, said["would_change"]) == (200, False)
+
+
+def test_a_curve_that_cannot_be_taken_lets_its_request_go(closed_project, blank, slow_draw,
+                                                          monkeypatch):
+    def broken(self, drawn):
+        raise ZeroDivisionError("a defect")
+
+    monkeypatch.setattr("rietx.gui.session.OPEN_WAIT", 0.05)
+    monkeypatch.setattr(rx.Refinement, "_take_answer", broken)
+    _, client = blank
+    assert client.post("/api/project/open", {"path": str(closed_project[0])})[1]["drawing"]
+    answers = []
+    asked = threading.Thread(target=lambda: answers.append(client.get("/api/result")))
+    asked.start()
+    asked.join(0.3)
+    slow_draw[1].set()
+    asked.join(10)
+    assert answers and answers[0][0] == 409
+    assert "ZeroDivisionError: a defect" in answers[0][1]["error"]["message"]
 
 
 def test_the_run_record_sees_a_moved_atom_and_a_refined_intensity(
