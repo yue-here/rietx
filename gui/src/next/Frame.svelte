@@ -1397,10 +1397,11 @@
     const fit = await readResult();
     if (opens !== at) return;
     drawing = false;
-    // a run since has shown its own
-    if (!project || !fit || result) return;
-    result = fit;
+    if (!project || !fit) return;
     drawnLate = fit.node_id ?? null;
+    // a run or a tick since has shown it already
+    if (result) return;
+    result = fit;
     plotKey += 1;
   }
 
