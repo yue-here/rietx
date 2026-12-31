@@ -300,7 +300,8 @@ def settle(steps: Sequence[Any], written: str, accepted: Collection[str] = ()
         No other tolerance tells: ``run_stage`` takes its own, and 1.12 recorded
         the closing stage's window tolerance for each.  So a call stopped part
         way and run again reads as one, and so does a stage run alone at exactly
-        the plan's tolerance.  Otherwise the file does not say.
+        the plan's tolerance.  Otherwise the file does not say, and that covers a
+        plan given an ``intermediate_ftol`` of its own.
         :func:`rietx.refine._fitted_sites` answers the same for a step drawn
         again, from the measured pattern, which no reader has.
         """

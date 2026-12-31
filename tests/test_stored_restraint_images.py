@@ -680,6 +680,18 @@ def test_a_merge_is_followed_to_the_parent_its_atoms_came_from(tmp_path):
     assert any("restraint 0 of" in d.message and "n0003 restrained" in d.message for d in notes)
 
 
+def test_a_merge_of_atoms_from_two_parents_is_followed_to_each(tmp_path):
+    """Mn from the first parent, and O1 from the second, the fit that pulled the wrong contact."""
+    def merged(nodes):
+        _merged(nodes)
+        left, both = _phase_of(nodes, "n0004"), _phase_of(nodes, "n0005")
+        left["atoms"][0]["x"]["value"] += 1e-3
+        both["atoms"][0] = left["atoms"][0]
+    _, notes = _saved(tmp_path, ALL, change=merged)
+    named = next(d for d in notes if "restraint 0 of" in d.message)
+    assert "n0003 restrained" in named.message and "checkout('n0002')" in named.suggestion
+
+
 def _taken_out(nodes):
     for step in ALL[4:]:
         if step in nodes:
@@ -693,7 +705,7 @@ def test_a_restraint_taken_out_since_is_named_while_its_atoms_stand(tmp_path):
     tree, notes = _saved(tmp_path, ALL[:5], change=_taken_out)
     assert not tree.nodes["n0004"].state.structure.phases[0].restraints and len(notes) == len(before) > 0
     first = next(d for d in notes if "restraint 0 of" in d.message)
-    assert "in n0003 (" in first.message and "A later step took the restraint out" in first.message
+    assert "in n0003 (" in first.message and "A later step took that restraint out or changed it" in first.message
     assert "checkout('n0002')" in first.suggestion and "Refinement.edit" not in first.suggestion
     assert first.where == ["phases.0.atoms.Mn", "phases.0.atoms.O1"]
 
@@ -702,6 +714,46 @@ def test_a_restraint_taken_out_since_is_named_while_its_atoms_stand(tmp_path):
         for atom in _phase_of(nodes, "n0005")["atoms"]:
             atom["y"]["value"] += 1e-3
     assert _saved(tmp_path, ALL, change=refined)[1] == []
+
+
+def test_a_restraint_changed_since_is_not_said_to_be_gone(tmp_path):
+    """A new target leaves the head's image unstated, so no row of the head is the fit's.  The atoms still stand."""
+    def retargeted(nodes):
+        _phase_of(nodes, "n0004")["restraints"][0]["target"] += 0.02
+    _, notes = _saved(tmp_path, ALL[:5], change=retargeted)
+    named = next(d for d in notes if "restraint 0 of" in d.message)
+    assert "took that restraint out or changed it" in named.message
+
+
+def test_a_second_restraint_on_the_pulled_contact_hides_nothing(tmp_path):
+    """The contact the fit wrongly pulled had a restraint of its own.  An edit by this release that takes the first one
+    out leaves that one, which nobody set since."""
+    def beside(nodes, k):
+        for step in nodes:
+            rows = _phase_of(nodes, step)["restraints"]
+            if rows:
+                rows.append({**rows[0], "op_index": k, "target": 3.9})
+
+    def codes(tree, step):
+        return [r.model_dump(mode="json") for r in tree.nodes[step].state.structure.phases[0].restraints]
+    keep = ALL[:5]
+    for k in range(8):
+        tree, _ = _saved(tmp_path, keep, change=lambda nodes, k=k: beside(nodes, k))
+        rows = codes(tree, "n0003")
+        if "3_555" in rows[-1].values():
+            break
+    else:
+        pytest.fail("no place in the list is the contact 3_555")
+
+    def first_out(nodes):
+        beside(nodes, k)
+        nodes["n0004"]["schema_version"] = SCHEMA_VERSION
+        nodes["n0004"]["state"]["structure"] = tree.nodes["n0004"].state.structure.model_dump(mode="json")
+        _phase_of(nodes, "n0004")["restraints"] = rows[-1:]
+    opened, notes = _saved(tmp_path, keep, change=first_out)
+    assert codes(opened, "n0004") == rows[-1:]
+    named = next(d for d in notes if "restraint 0 of" in d.message and "in n0003 (" in d.message)
+    assert "n0003 restrained 3_555" in named.message
 
 
 def test_a_restraint_switched_off_beside_its_twin_hides_nothing(tmp_path):

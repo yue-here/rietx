@@ -667,7 +667,8 @@ class _Held(NamedTuple):
     before_phase: int
     before_on: tuple[str, ...]
     #: ``False`` where a later fit moved the cell with the restraint on the
-    #: image it was written for, so the cell is no longer what they left
+    #: image it was written for, or a merge took the cell from elsewhere, so the
+    #: cell is no longer what they left
     cell: bool
 
 
@@ -677,6 +678,30 @@ def _imaged(r: Any) -> tuple[str, tuple, tuple[str, ...]] | None:
     images = tuple((field, entry, code) for field, entry, _, code in restraint_images(r))
     return (type(r).__name__, images, tuple(label for _, label in restraint_atoms(r))
             ) if images else None
+
+
+def _older(found: _Held | None, held: _Held | None) -> _Held | None:
+    """``found`` with the fits behind it, ``held``, taken into one row."""
+    if found is None or held is None:
+        return held if found is None else found
+    return found._replace(before=held.before, before_phase=held.before_phase,
+                          before_on=held.before_on)
+
+
+def _of_merge(back: list[tuple], live: set[int], cell: bool,
+              follow: Callable[..., _Held | None]) -> _Held | None:
+    """What :func:`_held_elsewhere` finds behind a merge.  Each atom, and the cell,
+    is followed to the first parent that holds it, and to the first of all where
+    none does.  The parts are shared out, so a tree of merges costs no more
+    searches than there are atoms and a cell."""
+    shares = []
+    for old, io, was, same, kept in back:
+        shares.append([was, old, io, live & same, cell and kept])
+        live, cell = live - same, cell and not kept
+    shares[0][3:] = [shares[0][3] | live, shares[0][4] or cell]
+    shares.sort(key=lambda share: not share[3])    # the parents of atoms first
+    return next((held for share in shares if share[3] or share[4]
+                 if (held := follow(*share)) is not None), None)
 
 
 def _held_elsewhere(by_id: dict[str, HistoryNode], head: HistoryNode, ip: int,
@@ -689,8 +714,8 @@ def _held_elsewhere(by_id: dict[str, HistoryNode], head: HistoryNode, ip: int,
     holds, its atoms by their labels in the head, and the fits.
 
     Each restraint is followed back from ``head`` on its own, through the renames
-    of its atoms and its phase, and at a merge through the parent its atoms came
-    from.  A step that moved nothing of it is passed over, and so is one that did
+    of its atoms and its phase, and at a merge through each parent an atom of it
+    or the cell came from (:func:`_of_merge`).  A step that moved nothing of it is passed over, and so is one that did
     not use it: an edit, a structure-free fit, a weight of zero.  A fit that moved
     its atoms ends the search where it held the restraint at the image it was
     written for, or held it no longer.  One that moved the cell alone leaves the
@@ -722,31 +747,35 @@ def _held_elsewhere(by_id: dict[str, HistoryNode], head: HistoryNode, ip: int,
         return (step.action.kind == "stage" and step.action.restraint_weight_scale > 0.0
                 and phase_modes(step.state.structure, step.state.mode)[i] == "rietveld")
 
-    def follow(kind: str, images: tuple, on: tuple[str, ...]) -> _Held | None:
-        step, i, found, cell = head, ip, None, True
+    def follow(kind: str, images: tuple, on: tuple[str, ...], step: HistoryNode, i: int,
+               live: set[int], cell: bool) -> _Held | None:
+        """The fits behind the atoms ``live`` counts in ``on``, and the ``cell`` if set."""
+        found = None
         while True:
             here = step.state.structure.phases[i]
             stands, lengths = _sites(here, on), _cell_of(here)
-            back = []
+            back = []                          # each parent, and what stood there already
             for old, io, then in came(step.id, i):
                 if all(label in then for label in on):
                     was = tuple(then[label] for label in on)
                     before = old.state.structure.phases[io]
-                    back.append((old, io, was, _sites(before, was) != stands,
-                                 _cell_of(before) != lengths))
+                    there = _sites(before, was)
+                    back.append((old, io, was, {j for j in live if there[j] == stands[j]},
+                                 cell and _cell_of(before) == lengths))
             if not back:
                 return found
-            # a merge's atoms came from the parent that holds them
-            old, io, was, moved, resized = min(back, key=lambda c: c[3:])
-            if solved(step.id, i) and (moved or resized and cell):
+            if len(back) > 1:
+                return _older(found, _of_merge(back, live, cell, functools.partial(
+                    follow, kind, images)))
+            (old, io, was, same, kept), = back
+            if solved(step.id, i) and (same != live or cell and not kept):
                 held = places(step.id, i).get((kind, images, on), [])
                 used = [k for k in held if here.restraints[k].weight != 0.0]
                 if used or not held:
                     wrong = next((k for k in used if (i, k) in other.get(step.id, {})), None)
                     if wrong is not None:
-                        found = (_Held(step, i, wrong, old, io, was, cell) if found is None
-                                 else found._replace(before=old, before_phase=io, before_on=was))
-                    elif moved:
+                        found = _older(found, _Held(step, i, wrong, old, io, was, cell))
+                    elif same != live:
                         return found
                     else:
                         cell = False
@@ -774,7 +803,7 @@ def _held_elsewhere(by_id: dict[str, HistoryNode], head: HistoryNode, ip: int,
                 ask.append((old, io, {was: names[now] for now, was in then.items()
                                       if now in names}))
     out = [(k, key[2], held) for key, k in asked.items()
-           if (held := follow(*key)) is not None]
+           if (held := follow(*key, head, ip, set(range(len(key[2]))), True)) is not None]
     return sorted(out, key=lambda row: (row[0] is None, row[0] or 0, row[2].place))
 
 
@@ -796,7 +825,7 @@ def _stored_other_images(pending: Sequence[Any], head: str | None,
     it so.  A ``warning``, since a bond length read from these coordinates may be
     the restraint's doing.
 
-    Said too of a restraint a later step took out, since its atoms still stand
+    Said too of a restraint a later step took out or changed, since its atoms still stand
     where the fit pulled them.  Not said where the cell and the restraint's atoms
     stand again where they stood before those fits, or where both images pull
     alike (:func:`_pull_alike`).
@@ -834,8 +863,10 @@ def _stored_other_images(pending: Sequence[Any], head: str | None,
             was_on = [label for _, label in restraint_atoms(meant)]
             r = (phase.restraints[k] if k is not None else
                  restraint_on(meant, dict(zip(was_on, on, strict=True))))
-            if k is None and _imaged(restraint_with_images(r, codes)) in map(
-                    _imaged, phase.restraints):
+            if (k is None
+                    and _imaged(restraint_with_images(r, codes)) in map(_imaged, phase.restraints)
+                    and _imaged(restraint_with_images(meant, codes)) not in map(
+                        _imaged, fitted.restraints)):
                 continue                   # set since to the contact that fit restrained
             ends = [pulled(fit.last, fit.phase, x)
                     for x in (meant, restraint_with_images(meant, codes))]
@@ -879,8 +910,8 @@ def _stored_other_images(pending: Sequence[Any], head: str | None,
                      f"restraint {fit.place} of phase {fitted.name!r} in {fit.last.id}")
             opens = (f"The history opens with the restraint on the contact it was written for "
                      f"and the coordinates {since}." if k is not None else
-                     f"A later step took the restraint out, and the history opens with the "
-                     f"coordinates {since}.")
+                     f"A later step took that restraint out or changed it, and the history "
+                     f"opens with the coordinates {since}.")
             wanted = (" If the contact that fit restrained is the one you want, set its code on a "
                       "copy of the structure and apply the copy with Refinement.edit."
                       if k is not None else "")
