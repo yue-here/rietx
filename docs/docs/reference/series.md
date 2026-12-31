@@ -329,9 +329,8 @@ It also carries the phase's mole fractions, as percentages, and what a calibrate
 `SeriesResult.agreement_trajectory` gives a phase's structure agreement index, with `metric="r_bragg"` (the default) or `"r_f"`.
 `SeriesResult.agreement_phases` lists the phases that carry one.
 A phase can carry one without a weight fraction, because only the fraction needs Z and a molar mass.
-Every esd of an agreement index is `None`, because R<sub>Bragg</sub> is a residual and has no covariance entry to propagate from.
-Outside Rietveld mode the agreement trajectory is empty.
-In Le Bail mode the partition is the fit, and in Pawley mode the intensities are refined, so a zero would read as a perfect fit.
+Every esd of an agreement index is `None`, because a residual has no covariance entry to propagate from.
+Outside Rietveld mode the agreement trajectory is empty, because the intensities come from the fit and a zero would read as a perfect fit.
 
 `SeriesResult.resolve_trajectory` is the one call behind these and the moment's trajectory ([Magnetic moment across a transition](#magnetic-moment-across-a-transition)).
 It dispatches on a display path's `qpa.`, `r_bragg.`, `r_f.` or `magnetic.` prefix, and passes any other dot-path to `trajectory`.
