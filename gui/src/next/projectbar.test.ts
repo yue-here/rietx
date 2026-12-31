@@ -3,6 +3,7 @@
 // hover does and what stays still are a real browser's questions:
 // `tests/test_gui_project_bar_browser.py`.
 import { flushSync, mount, tick, unmount } from "svelte";
+import { fromStore, writable } from "svelte/store";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { GRAPHS_MIN_BY_DENSITY, MODEL_DEFAULT } from "../lib/resize";
@@ -143,6 +144,42 @@ describe("the bar", () => {
     items()[1].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
     flushSync();
     expect(document.activeElement).toBe(items()[0]);
+  });
+
+  it("keeps every letter from the window's shortcuts, one no row begins with too", () => {
+    show();
+    const heard: string[] = [];
+    const listen = (e: KeyboardEvent) => heard.push(e.key);
+    window.addEventListener("keydown", listen);
+    for (const key of ["f", "r", "x", "?"]) items()[1].dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+    window.removeEventListener("keydown", listen);
+    expect(heard).toEqual(["?"]);
+  });
+
+  it("leaves Esc to a field being typed in", () => {
+    const props = show({ docked: false });
+    const field = document.body.appendChild(document.createElement("input"));
+    const heard = vi.fn();
+    field.addEventListener("keydown", heard);
+    field.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(props.onclose).not.toHaveBeenCalled();
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(props.onclose).toHaveBeenCalledTimes(1);
+  });
+
+  it("drops a refusal once a project has opened from outside the bar", async () => {
+    const current = writable("/work/b.rex");
+    const held = fromStore(current);
+    app = mount(ProjectBar as any, { target: document.body, props: { listing, docked: true, onnew: vi.fn(),
+      onremove: vi.fn(), onclose: vi.fn(), onopen: async () => "a is in use", get current() { return held.current; } } });
+    flushSync();
+    items()[0].click();
+    await settle();
+    expect(document.querySelector("[role=alert]")).not.toBeNull();
+    current.set("/tmp/a.rex");
+    await settle();
+    expect(document.querySelector("[role=alert]")).toBeNull();
   });
 
   it("offers a moved project its two ways on, and a listed one no removal", async () => {

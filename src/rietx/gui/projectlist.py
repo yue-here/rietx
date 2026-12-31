@@ -57,6 +57,10 @@ def waiting(order: Collection[str], parents: Mapping[str, Collection[str]],
     return open_, [k for k in open_ if k not in behind]
 
 
+#: The steps that leave every value as it was: a refine box ticked, a row held.
+_KEEPS_VALUES = ("set_vary", "set_hold")
+
+
 @dataclass(frozen=True)
 class LogFacts:
     """What a project's history says of its fit."""
@@ -113,9 +117,12 @@ def read_log(path: Path) -> LogFacts:
         if stats is not None:
             value = float(stats["rwp"])     # "NaN" where the schema wrote one
             rwp = value if math.isfinite(value) else None
-            edited = at_node != head
             break
+        if (nodes[at_node].get("action") or {}).get("kind") not in _KEEPS_VALUES:
+            edited = True
         at_node = next(iter(nodes[at_node].get("parents") or ()), None)
+    else:
+        edited = False      # there is no fit to be after
     parents = {k: node.get("parents") or () for k, node in nodes.items()}
     phases = ((nodes[head].get("state") or {}).get("structure") or {}).get("phases") or ()
     return LogFacts(rwp, edited, len(waiting(nodes, parents, notes, head)[1]),

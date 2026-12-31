@@ -61,6 +61,12 @@
   let browse = $state<string | null>(null);
   let refusal = $state("");
   let opening = $state(false);
+  // a refusal is about the project that did not open, so it goes once one has:
+  // the dialog over a project in use opens it from outside the bar
+  $effect(() => {
+    void current;
+    refusal = "";
+  });
 
   const groups = $derived(listing ? [
     { label: listing.folder ? projectFolder(listing.folder) : "Projects", rows: listing.projects, first: true },
@@ -174,19 +180,23 @@
     if (!item) return;
     const at = rows.findIndex((r) => r.path === item.dataset.path);
     const to = treeKey(event.key, at, rows.map((r) => r.name));
+    // a letter is the tree's here, never the window's shortcut of that letter,
+    // whether or not a row begins with it: `r` refines and `x` fixes
+    if (to !== null || /^\p{L}$/u.test(event.key)) event.stopPropagation();
     if (to === null) return;
     event.preventDefault();
-    // a letter is the tree's here, never the window's shortcut of that letter
-    event.stopPropagation();
     stop = rows[to].path;
     el?.querySelectorAll<HTMLElement>("[role=treeitem]")[to]?.focus();
   }
 
   /** Esc puts a floating bar away, and only that: a menu or a dialog over it
-   *  goes first. Read on the way down, before either has closed itself. */
+   *  goes first, and so does a field being typed in, the palette's among them.
+   *  Read on the way down, before any has closed itself. */
   function escape(event: KeyboardEvent) {
     if (event.key !== "Escape" || docked) return;
     if (document.querySelector(".rx-menu, [role=menu], [role=dialog]")) return;
+    if ((event.target as Element | null)?.closest?.(
+      "input:not([type=checkbox]):not([type=radio]):not([type=range]), textarea, [contenteditable=true]")) return;
     event.stopPropagation();
     event.preventDefault();
     onclose(!!el?.contains(document.activeElement));

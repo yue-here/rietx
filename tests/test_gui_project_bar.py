@@ -139,6 +139,12 @@ def test_the_light_reading_is_the_trees(made, tmp_path):
     root, fitted = tree.order[0], tree.head
     assert _agree(log).rwp is not None
 
+    # a refine box changes no value, so the model is still the fit's
+    ref.set_vary(["phases.0.scale"], not ref.structure.phases[0].scale.vary)
+    assert tree.head != fitted
+    ticked = projectlist.read_log(log)
+    assert ticked.rwp is not None and not ticked.edited
+
     ref.set_values({"instrument.zero_shift": 0.01})
     assert _agree(log).edited
     ref.checkout(root)                      # before any fit: an annotation moved the head
