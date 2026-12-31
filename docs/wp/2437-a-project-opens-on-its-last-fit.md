@@ -128,7 +128,16 @@ npm --prefix gui test && npm --prefix gui run check
   A project past 1 s opens at 1 s and its curve comes after. A slower computer meets that more
   often, so the late path is not a rarity. An earlier run on the same machine read up to 14 % lower.
 
-  *Checks.* COUNTS
+  *Checks.* Same machine and venv, with playwright added. Every `*_browser.py` file, before main was
+  merged in: 519 passed, 10 skipped, 1 failed. The failure was a focus check on the page that asks for
+  the key, which this work does not touch, and it passed when run again. After the merge, that file
+  and the six others nearest the change or the merge: 88 passed. Page tests on the merged tree: 1516
+  passed, no type errors. The manual builds with warnings as errors. With the drawing taken out, nine
+  of the new server tests fail. The seven files
+  the later tick fix reaches: 79 passed. Fast suite on the final code, main merged in, browser files
+  included: 30 182 passed, 642 skipped, 30 expected failures. The 14 added tests cost 24 s there,
+  the longest 7.7 s in a file CI skips. The slow suite was not run, since only `src/rietx/gui`
+  changed in the package.
 
   *Review.* `/code-review high --fix` gave ten findings, and nine are fixed. The ones that mattered:
   a request could wait on a curve the window had left; an edit could be paired with the old curve;
@@ -140,6 +149,13 @@ npm --prefix gui test && npm --prefix gui run check
   edit made while a late curve is computed could lose its console sentence. Holding
   `_WARNINGS_STATE` for the whole computation would make that edit wait instead. `_find_esds` has
   the same block today, so a fix belongs to both.
+
+  *Found after the review*, by the reviewer of the pull request stacked on this one, and reproduced. A
+  refine box ticked while a late curve was computed dropped that curve until the next fit, since the
+  tick makes a history step and the late path read every new step as an edit. A tick or a padlock
+  moves no value, so `_only_ticked` now lets the curve through, under the new step's id. Two server
+  cases and a browser test with real clicks fail without it. On the page, `drawLate` also reloads the
+  esds where something else showed the result first. That half has no test of its own.
 
   *Settled by Claude*, checked by a fresh agent that could see the code, so not fully blind:
 
