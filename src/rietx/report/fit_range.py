@@ -22,6 +22,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from ..crystallography.symmetry import _order_with_ties
+from ..optimize import lapack
 from ..schemas.pattern import PatternData
 from ..schemas.results import FitRange, OutsideSpan, ReflectionOutside
 
@@ -194,7 +195,7 @@ def _slope(x: np.ndarray, y: np.ndarray) -> float | None:
     mean = float(np.mean(y))
     if mean <= 0.0:
         return None
-    return float(np.polyfit(x, y, 1)[0] / mean)
+    return float(lapack.polyfit(x, y, 1)[0] / mean)
 
 
 def _ratio(values: np.ndarray, ref: float) -> float | None:

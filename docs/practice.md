@@ -4529,3 +4529,24 @@ observed between determinations at room and reduced temperatures"
 § 12.2.1; checked (manual)). It gives a reason and no test, and a molecular crystal measured
 warm and cold can pass it. So rietx sets no number: it refuses another space group or another
 order of the axes, and reports the cell each pattern was fitted on.
+
+## A list of projects beside the work
+
+Surveyed 2026-12-30 for WP-2438: where a program lists what a person can open, and how it holds
+more than one thing open. Every row was read on the page linked unless marked.
+
+| Program or guide | The list | More than one open | Status |
+|---|---|---|---|
+| VS Code | the left Primary Side Bar, toggled by Ctrl+B. The Explorer in it is used to "browse, open, and manage the files and folders in your project". One click opens a preview tab ([interface](https://code.visualstudio.com/docs/editing/getting-started/userinterface)) | a tab for each file | checked (manual) |
+| VS Code's guide for extensions | 3 to 5 views in a side bar at most, no deep nesting, at most three actions on an item ([side bars](https://code.visualstudio.com/api/ux-guidelines/sidebars), [views](https://code.visualstudio.com/api/ux-guidelines/views)) | not applicable | checked (manual) |
+| JetBrains IDEs | a project widget in the header lists recent projects | the second project asks for this window or a new one. Project tabs exist only on macOS, by merging windows ([projects](https://www.jetbrains.com/help/idea/open-close-and-move-projects.html)) | checked (manual) |
+| Microsoft's NavigationView | a left pane for 5 to 10 destinations. It docks from 1008 px, shows icons from 641 to 1007 px and a button below. Opened in a narrow window it overlays. "Two levels is ideal" ([guidance](https://learn.microsoft.com/en-us/windows/apps/design/controls/navigationview)) | not applicable | checked (manual) |
+| Claude Code, desktop | sessions in a left bar, grouped by project and filtered by status ([desktop](https://code.claude.com/docs/en/desktop)). A row in its agent view names the work, its activity and its age ([agent view](https://code.claude.com/docs/en/agent-view)) | one session shown, others running | checked (manual) |
+| Origin | the Project Explorer docks, floats or hides itself, and lists the inside of one project ([page](https://docs.originlab.com/origin-help/project-explorer/)) | one project a session | checked (manual) |
+| Nielsen Norman Group | a vertical list suits a broad or growing set and costs width ([vertical navigation](https://www.nngroup.com/articles/vertical-nav/)) | few tabs, and no stacked rows of them ([tabs](https://www.nngroup.com/articles/tabs-used-right/)) | checked (manual) |
+| GSAS-II | a tree of the inside of one project | one project a window | recall |
+
+What it adds up to. A left list docks where there is room and overlays where there is not. It stays
+two levels deep. Tabs hold the documents inside a project, and a second project usually gets a
+window. Profex's site states neither a project list nor tabs. Apple's guidance on side bars did not
+load. TOPAS and FullProf were not checked, nor were Cursor and Codex.

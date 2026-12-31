@@ -26,7 +26,6 @@ import pytest
 
 from rietx import Instrument, PatternData, Refinement
 from rietx.crystallography.bodies import add_body, body_fractional
-from rietx.crystallography.structure_factor import compile_phase_sites
 from rietx.model.forward import compile_model
 from rietx.model.restraints import _fixed_body_findings
 from rietx.params.derived import cartesian_frame
@@ -188,18 +187,25 @@ def test_a_restraint_on_fixed_body_geometry_warns_at_compile_and_keeps_its_row(
     assert model.restraints.n_rows >= 1
 
 
+def _inversion(phase) -> int:
+    """The place, from 1, of −1 in the list the phase's space group gives."""
+    from rietx.model.geometry import _symop_table
+
+    return 1 + next(k for k, (r, _) in enumerate(_symop_table(phase.space_group))
+                    if np.allclose(r, -np.eye(3)))
+
+
 def test_one_shared_non_identity_image_is_still_one_copy():
     """Every entry at the inversion image: the same copy turned over, reported;
     one entry moved to another image is a contact between two copies, accepted."""
     phase = _phase()
-    ops_r, _ = compile_phase_sites(phase).ops[_index("K0")]
-    inv = next(k for k, r in enumerate(ops_r) if np.allclose(r, -np.eye(3)))
+    inv = f"{_inversion(phase)}_655"
     chain = ["K6", "K0", "K1", "K2"]
     same = TorsionRestraint(atoms=chain, target_deg=0.0, sigma=5.0,
-                            op_indices=[inv] * 4, translations=[(1, 0, 0)] * 4)
+                            symmetries=[inv] * 4)
     assert [d.code for d in _compile(_phase([same])).restraints.findings] == [CODE]
     split = TorsionRestraint(atoms=chain, target_deg=0.0, sigma=5.0,
-                             op_indices=[inv] * 3 + [0], translations=[(1, 0, 0)] * 4)
+                             symmetries=[inv] * 3 + ["1_655"])
     assert _compile(_phase([split])).restraints.findings == []
 
 
@@ -216,7 +222,7 @@ def test_one_shared_non_identity_image_is_still_one_copy():
     BondRestraint(atom_i="K0", atom_j="T0", target=3.0, sigma=0.1),
     # two copies of the body: the second atom a cell along a
     BondRestraint(atom_i="K0", atom_j="K1", target=8.0, sigma=0.1,
-                  op_index=0, translation=(1, 0, 0)),
+                  symmetry_j="1_655"),
     # one-sided rows are not checked
     TetherRestraint(atom_i="K0", atom_j="K1", max_distance=2.0, sigma=0.1),
 ], ids=["bond", "angle", "torsion", "planarity", "free-atom", "two-bodies",
@@ -324,14 +330,13 @@ def test_a_restraint_across_a_site_body_and_its_image_is_one_copy():
         phase = phase.model_copy(update={"restraints": [restraint]})
         return [d.code for d in _compile(phase).restraints.findings]
     phase = tos._half_chain()
-    c1 = [a.label for a in phase.atoms].index("C1x")
-    inv = next(k for k, r in enumerate(compile_phase_sites(phase).ops[c1][0])
-               if np.allclose(r, -np.eye(3)))
-    bond = BondRestraint(atom_i="C1x", atom_j="C1x", target=1.5, sigma=0.01, op_index=inv)
+    inv = _inversion(phase)
+    bond = BondRestraint(atom_i="C1x", atom_j="C1x", target=1.5, sigma=0.01,
+                         symmetry_j=f"{inv}_555")
     angle = AngleRestraint(atom_i="C2x", atom_j="C1x", atom_k="C1x", target_deg=112.0,
-                           sigma=1.0, op_index_i=0, op_index_k=inv)
+                           sigma=1.0, symmetry_i="1_555", symmetry_k=f"{inv}_555")
     assert codes(phase, bond) == [CODE]
     assert codes(phase, angle) == [CODE]
-    far = bond.model_copy(update={"translation": (1, 0, 0), "target": 9.0})
+    far = bond.model_copy(update={"symmetry_j": f"{inv}_655", "target": 9.0})
     assert codes(phase, far) == []
     assert codes(tos._half_chain(torsion=True), bond) == []
