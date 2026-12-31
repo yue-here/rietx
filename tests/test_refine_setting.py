@@ -823,6 +823,37 @@ def test_a_flag_on_a_component_symmetry_holds_at_zero_fixes_no_biso():
     assert _switched(ref, False)["biso"] is None
 
 
+@pytest.mark.parametrize("u12", [False, True])
+def test_a_flag_on_a_component_symmetry_holds_at_zero_frees_no_fixed_biso(u12):
+    """The same flag on the tensor an edit declares says nothing of the components that move."""
+    ref = _ref()
+    ref.set_vary(f"{B}.biso", False)
+    s = ref.structure.model_copy(deep=True)
+    atom = s.phases[0].atoms[1]
+    atom.aniso = AnisoU.isotropic(0.01, s.phases[0].cell)
+    atom.aniso.u12.vary = u12
+    ref.edit(structure=s)
+    assert {r.vary for r in ref.parameters() if r.path.startswith(f"{B}.adp.")} == {False}
+
+
+@pytest.mark.parametrize("before, after, expected", [
+    ("P m -3 m", "P 1", None),                      # held at zero before: nobody fixed the tensor
+    ("P 1", "P m -3 m", False),                     # a component that moved, and was fixed
+])
+def test_a_tensor_is_read_in_the_group_it_was_in_when_the_edit_changes_the_group(before, after, expected):
+    ref = _ref()
+    s = ref.structure.model_copy(deep=True)
+    s.phases[0].space_group = before
+    s.phases[0].atoms[1].aniso = AnisoU.isotropic(0.01, s.phases[0].cell)
+    s.phases[0].atoms[1].aniso.u12.vary = False
+    ref.edit(structure=s)
+    s = ref.structure.model_copy(deep=True)
+    s.phases[0].space_group = after
+    s.phases[0].atoms[1].aniso = None
+    ref.edit(structure=s)
+    assert ref.structure.phases[0].atoms[1].biso.vary is expected
+
+
 @pytest.mark.parametrize("fixed, edit, expected", [
     (False, {}, None),                              # nobody fixed it
     (False, {"biso": False}, None),                 # the edit's own False: a tensor needs a Biso that does not refine

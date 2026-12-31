@@ -193,18 +193,18 @@ def carry_landed_tensors(old, new) -> None:
                                   else None)
 
 
-def _tensor_setting(phase, atom) -> bool | None:
-    """One refine setting for ``atom``'s tensor (:func:`~rietx.schemas.common.combined_setting`),
-    from the components its position in ``phase`` lets move: a flag on one that
-    symmetry holds at zero is not read."""
+def _tensor_settings(phase, atom) -> list[bool | None]:
+    """The refine setting of each component of ``atom``'s tensor that its position
+    in ``phase``, the phase holding it, lets move: a flag on one that symmetry
+    holds at zero is not read."""
     try:
         sg = resolve_group(phase.space_group, phase.symmetry_operations)
     except (ValueError, RuntimeError):
-        return None                        # the edit is refused for the group
+        return []                          # a table refuses the group
     basis = adp_basis(stabilizer_rotations(
         sg, np.array([atom.x.value, atom.y.value, atom.z.value])))
-    return combined_setting(getattr(atom.aniso, u).vary
-                            for v, u in enumerate(U_NAMES) if np.any(basis[:, v]))
+    return [getattr(atom.aniso, u).vary
+            for v, u in enumerate(U_NAMES) if np.any(basis[:, v])]
 
 
 def carry_displacement_fix(old, new) -> None:
@@ -215,7 +215,7 @@ def carry_displacement_fix(old, new) -> None:
     are one displacement in two forms, so where ``old`` holds it fixed
     (``vary=False``) in the form it had, ``new`` holds it fixed in the form it
     takes.  A tensor counts as fixed where any component is, the rule a row of
-    several sources follows (:func:`_tensor_setting`).
+    several sources follows (:func:`~rietx.schemas.common.combined_setting`).
 
     While the tensor is there the old ``biso.vary`` is a record nothing reads.  A
     tensor the person set to refine since is their release of the displacement, so
@@ -223,7 +223,8 @@ def carry_displacement_fix(old, new) -> None:
     a ``False`` on the Biso stands.
 
     What the edit itself says wins: a new form set to refine stays so, and so
-    does a tensor whose Biso the same edit released.  A Biso fixed only in
+    does a tensor whose Biso the same edit released.  A tensor with some
+    components at ``False`` and none set to refine has the rest fixed too.  A Biso fixed only in
     ``new`` is no fix of the person's, since declaring a tensor asks for one that
     does not refine.  An atom that was not in ``old`` switched nothing, nor did
     one a new file put elsewhere: a tensor's fix is carried to a Biso only at the
@@ -234,14 +235,13 @@ def carry_displacement_fix(old, new) -> None:
         for jo, jn in _matched_atoms(old, io, new, i):
             was, now = old.phases[io].atoms[jo], new.phases[i].atoms[jn]
             if was.aniso is None and now.aniso is not None:
-                parts = [getattr(now.aniso, u) for u in U_NAMES]
                 if (was.biso.vary is False and now.biso.vary is False
-                        and combined_setting(p.vary for p in parts) is None):
-                    for p in parts:
-                        p.vary = False
+                        and True not in _tensor_settings(new.phases[i], now)):
+                    for u in U_NAMES:
+                        getattr(now.aniso, u).vary = False
             elif (was.aniso is not None and now.aniso is None
                     and _landed_here(was) == _landed_here(now)):
-                tensor = _tensor_setting(new.phases[i], was)
+                tensor = combined_setting(_tensor_settings(old.phases[io], was))
                 if tensor is False and now.biso.vary is None:
                     now.biso.vary = False
                 elif tensor is True and was.biso.vary is False and now.biso.vary is False:
