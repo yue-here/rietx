@@ -2940,7 +2940,7 @@ ROWS: tuple[Row, ...] = (
                   "edit, a structure-free fit, a weight of zero), is passed over, and a fit "
                   "that moved the cell alone leaves the atoms in question. A restraint a later "
                   "step took out or changed is named while its atoms stand, and at a merge each "
-                  "atom is followed to the parent it came from. Not said where the atoms stand "
+                  "number is followed to the parent it came from. Not said where the atoms stand "
                   "again where they stood before those fits, or where both images pull alike to "
                   "1e-5 (one place, a plane read from its other side, or a distance limit met "
                   "at both where the last such fit ended and not pulling where the first "
