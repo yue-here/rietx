@@ -7112,6 +7112,8 @@ class GuiSession:
             node = p.history[node.parent]
         if node.metrics.statistics is None:
             return "no fit has been run up to this step. Run one first"
+        if node is head and self._drawing is not None:
+            return f"the curve of step {node.id}'s fit is being computed. Try again shortly"
         if node is head:
             return (f"the curve of step {node.id}'s fit is not on hand, since a step "
                     "keeps none. Run a fit first")
