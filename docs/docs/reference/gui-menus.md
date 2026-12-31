@@ -9,6 +9,7 @@ File menu and Settings. The action bar sits under the model and runs a refine.
 
 | Control | Does |
 |---|---|
+| the folder | keeps the project bar open, or closes it; `⇧⌘E` |
 | the left toggle | hides or shows the graphs; `⌘B` |
 | the workflow menu | `Refinement`, `Peaks and indexing` or `Series`; it reads the one you are in |
 | the project's name | opens the File menu, below; its tooltip names the data file and its point count; `No project` when none is open |

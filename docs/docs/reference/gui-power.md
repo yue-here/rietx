@@ -177,6 +177,7 @@ Mac:
 | `⌃1` to `⌃9` | the tab at that place, the graphs' tabs first and then the model's; `Alt+1` to `Alt+9` off a Mac |
 | `⌃⇧1`, `⌃⇧2` | Console and Report, and again to close the panel; `Alt+Shift+1` and `Alt+Shift+2` off a Mac |
 | `←` `→` `Home` `End` | the next, previous, first or last tab, on a focused tab; `↑` and `↓` where the tabs are a column |
+| `⇧⌘E` | show or hide the project bar |
 | `⌘B` | hide or show the graphs |
 | `⌥⌘B` | hide or show the model |
 | `⌘J` | hide or show the bottom panel |
