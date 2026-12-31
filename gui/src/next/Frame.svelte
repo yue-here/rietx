@@ -85,6 +85,7 @@
   import Text from "./Text.svelte";
   import { edits } from "./edits";
   import { HEAD, WindowUndo, forward, stepBack } from "./undo";
+  import { type PeakView, UI_PINS, emptyView, pinsDiffer, readPins, writePins } from "../lib/peakpins";
   import Pattern from "./Pattern.svelte";
   import { dropsFor, type StatusReadout } from "./readout";
   import Settings from "./Settings.svelte";
@@ -460,7 +461,49 @@
     // under the floor it is no size chosen here: the first GUI kept its shut
     // Console as 26, which drew this panel's tab row over the status bar (WP-2387)
     bottomHeight = typeof h === "number" && h >= BOTTOM_MIN ? h : BOTTOM_DEFAULT;
+    peakView = readPins(ui[UI_PINS]);
+    pinsAt = { head: doc?.head ?? null, acted: false, kept: JSON.stringify(ui[UI_PINS] ?? null) };
   }
+
+  /** What the person set on the Peaks graph (WP-2436): the choice in `Show`,
+   *  the pins and the removed windows. The frame holds it because the graph
+   *  unmounts with its tab. The pins are the project's, kept in its
+   *  `peak_pins`; the rest is this session's. */
+  let peakView = $state.raw<PeakView>(emptyView());
+  /** the head the project opened at, and whether the person has set a window
+   *  that is not kept yet: opening a project writes nothing (WP-2397), so a pin
+   *  that a first read only looked up again is not written. `kept` is what the
+   *  project held when this page last read or wrote it */
+  let pinsAt = $state.raw<{ head: string | null; acted: boolean; kept: string }>({ head: null, acted: false, kept: "null" });
+  /** One save at a time, so an act taken back while its save is on its way is
+   *  not read as another tab's. `pinsSaved` asks again once it lands; a refused
+   *  save asks again only where the person has changed something since. */
+  let pinsSaving = false, pinsSaved = $state(0);
+  function savePins(view: PeakView) {
+    const was = project;
+    pinsSaving = true;
+    void saveUi({ [UI_PINS]: writePins(view) }).finally(() => {
+      pinsSaving = false;
+      if (project !== was || peakView !== view) pinsSaved += 1;
+    });
+  }
+  // a pin made during a run is refused then, and kept when the run ends. Pins
+  // another tab on this project kept since are taken up here, never written over
+  // by a page where the person did nothing
+  $effect(() => {
+    const view = peakView, held = project?.doc?.ui?.[UI_PINS], kept = JSON.stringify(held ?? null);
+    void pinsSaved;
+    if (!project || busy || pinsSaving) return;
+    if (kept !== pinsAt.kept && !pinsAt.acted) {
+      const { pins, phases } = readPins(held);
+      peakView = { ...view, pins, phases };
+      pinsAt = { ...pinsAt, kept };
+    } else if (!pinsDiffer(view, held)) {
+      if (pinsAt.acted || kept !== pinsAt.kept) pinsAt = { ...pinsAt, acted: false, kept };
+    } else if (pinsAt.acted || head !== pinsAt.head) {
+      untrack(() => savePins(view));
+    }
+  });
 
   let wfAt = $state<MenuAt | null>(null);
   let wfButton: HTMLButtonElement | undefined = $state();
@@ -1043,6 +1086,9 @@
     }
   }
 
+  /** The Peaks graph's steps (WP-2436): a window removed, and every pin let go. */
+  const PEAK_STEPS = { "peaks.removed": true, "peaks.unpinned": true };
+
   /** Whether an owner can take a step now, back or forward. A pending edit
    *  waits for a run, as Apply does; the peak list's step waits for its
    *  workflow, which is where the list is drawn. */
@@ -1051,6 +1097,8 @@
     if (owner === "params") return !!paramsPanel && !busy;
     if (owner === "interactive") return !!interactivePanel && !busy;
     if (owner === "protocol") return !!project && !busy;
+    // a view's step needs its graph on screen and drawn, and can be taken during a run
+    if (owner in PEAK_STEPS) return graphsUp && !!peaksGraph?.canTurn();
     if (owner === "plan") return !!planPanel && (back ? planPanel.canUndo() : planPanel.canRedo());
     if (owner === "peaks") {
       return wf === "index" && !!indexingPanel
@@ -1119,6 +1167,8 @@
         else interactivePanel?.revert();
       } else if (t.owner === "protocol") {
         void setProtocol(t.state as Record<string, unknown>, false);
+      } else if (t.owner in PEAK_STEPS) {
+        peaksGraph?.turn(t.owner, t.state);
       } else if (t.owner === "plan") {
         if (back) planPanel?.undo();
         else planPanel?.redo();
@@ -2648,7 +2698,24 @@
               onrefit={(g) => void indexingPanel?.refit(g)} />
           {:else if graphTab === "peaks"}
             <Peaks bind:this={peaksGraph} {plotKey} {theme} {overlays} preview={previewAnswer} {previewError} named={drawnAs}
-              rwp={result?.statistics?.rwp ?? null} oncurves={(c) => (baseCurves = c)} />
+              rwp={result?.statistics?.rwp ?? null} oncurves={(c) => (baseCurves = c)}
+              view={peakView} onview={(v, acted) => {
+                peakView = v;
+                if (acted) pinsAt = { ...pinsAt, acted };
+              }}
+              onstep={(owner, before, after) => {
+                undoHistory.aside(owner, before, after);
+                undoTick += 1;
+              }}
+              ontakeback={(owner) => {
+                const turn = undoHistory.takeAside(owner);
+                undoTick += 1;
+                if (turn) peaksGraph?.turn(turn.owner, turn.state);
+              }}
+              onforget={(owner) => {
+                undoHistory.reset(owner);
+                undoTick += 1;
+              }} />
           {:else if graphTab === "background"}
             <Background bind:this={backgroundPanel} {head} {busy} {watching} step={olderStep} {theme} {say} protocol={protocolKey} holds={pendingHolds}
               onhold={(path, held, serverHeld) => paramsPanel?.setHold(path, held, serverHeld)}

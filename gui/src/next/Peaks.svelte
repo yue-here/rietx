@@ -13,12 +13,14 @@
    *
    * The prototype's screen, restated in WP-2218 § Context: a title line saying
    * what the graph shows, with what each window draws; windows in a grid of
-   * columns at least 240 px wide, each titled ‹, the 2θ in mono, the hkl and
-   * phase muted, ›. They stand under an overview of the whole pattern that
+   * columns at least 240 px wide, each titled ‹, the 2θ in mono, ›, the hkl and
+   * phase muted. They stand under an overview of the whole pattern that
    * shades each shown window's range (the maintainer's look of 2026-11-19).
    * "Show" chooses which peaks the windows open on, with a line that says how
    * (WP-2436, approved 2026-12-30). Six open, in place of as many as fit, and
-   * the grid scrolls where it has no room for them. "Data and model" draws the crosses, the last fit and any
+   * the grid scrolls where it has no room for them. A pin keeps a window on its
+   * reflection, an × removes one, and a click on the overview shows a peak or an
+   * angle, pinned (`lib/peakpins.ts`). "Data and model" draws the crosses, the last fit and any
    * preview over a 44 px residual strip with its ±3 esd band. "Peak shape
    * alone" draws the model over its background, the last fit and the preview.
    * Under a preview the last fit is the grey `--plot-last`, solid (the
@@ -28,14 +30,21 @@
    * `plotKey`, because the Pattern graph is unmounted while this tab shows; it
    * hands each payload up, so the sliders' ranges follow a fit landed here.
    */
+  import { tick } from "svelte";
   import type { Curves } from "rxplot";
 
   import type { PreviewAnswer } from "../lib/interactive";
+  import { tip } from "../lib/keys";
   import { formatHkl } from "../lib/peaks";
-  import { arrange, choosePeaks, type Choosing, FIGURE_MIN, fittedRange, holding, howChosen, netCurve, peakList,
-           shapeRange, windowRange, type PeakWindow } from "../lib/peakwin";
+  import { bringBack, emptyView, follow, keptOf, nextPeak, openWindows, pinBack, pinnedKeys, putAt, refreshed,
+           remove, removeAgain, take, togglePin, unpinAll, winOf, winOfPeak, type Act, type PeakView, type Pin,
+           type Removed, type Win }
+    from "../lib/peakpins";
+  import { arrange, choosePeaks, type Choosing, FIGURE_MIN, findPeaks, fittedRange, type Found, holding,
+           howChosen, LONGEST_HOW, netCurve, type Peak, shapeRange, SHOWN, windowRange, type PeakWindow } from "../lib/peakwin";
   import { curveColors } from "../lib/plot";
   import Choice from "./Choice.svelte";
+  import Icon from "./Icon.svelte";
   import Menu, { type MenuAt, type MenuItem } from "./Menu.svelte";
   import { midline } from "./words";
   import { fontLoads } from "./fonts";
@@ -50,6 +59,11 @@
     theme = "light",
     overlays = [],
     oncurves = () => {},
+    view = emptyView(),
+    onview = () => {},
+    onstep = () => {},
+    ontakeback = () => {},
+    onforget = () => {},
   }: {
     /** bumped by the frame whenever the last fit's curves moved */
     plotKey?: number;
@@ -64,7 +78,19 @@
      *  running fit (WP-2398) */
     overlays?: { drawn: Drawn; dashed: boolean }[];
     oncurves?: (curves: Curves | null) => void;
+    /** what the person set, which the frame holds; `acted` where they did, and
+     *  not a fit that moved a pin */
+    view?: PeakView;
+    onview?: (view: PeakView, acted: boolean) => void;
+    /** a step for ⌘Z: its owner, and what `turn` is given back and forward */
+    onstep?: (owner: string, before: unknown, after: unknown) => void;
+    /** the toast's Undo: take the owner's latest step back */
+    ontakeback?: (owner: string) => void;
+    /** the owner's steps have nothing left to take back */
+    onforget?: (owner: string) => void;
   } = $props();
+
+  const REMOVED = "peaks.removed", UNPINNED = "peaks.unpinned";
 
   type Show = "data" | "shape";
   const SHOWS: { id: Show; label: string; title: string }[] = [
@@ -72,7 +98,7 @@
     { id: "shape", label: "Peak shape alone", title: "Draw the model over its background, without the data" },
   ];
   /** A view choice, session-local like the Pattern graph's knobs. */
-  let show = $state<Show>("data");
+  let draws = $state<Show>("data");
 
   let curves = $state.raw<Curves | null>(null);
   let loadError = $state("");
@@ -85,6 +111,8 @@
       const { fetchCurves } = await import("./pattern");
       const c = await fetchCurves();
       if (mine !== seq) return;
+      const at = follow(findPeaks(c), view);
+      if (at !== view) onview(at, false);
       curves = c;
       loadError = "";
       oncurves(c);
@@ -104,10 +132,11 @@
     void load();
   });
 
-  const windows = $derived(curves ? peakList(curves) : []);
+  const found = $derived(curves ? findPeaks(curves) : null);
+  const windows = $derived<Peak[]>(found?.peaks ?? []);
 
   // which peaks the windows open on (WP-2436): a view choice, session-local
-  let choosing = $state<Choosing>("across");
+  const choosing = $derived(view.choosing);
   let chooser: HTMLButtonElement | undefined = $state();
   let chooserAt = $state<MenuAt | null>(null);
   const unranked = $derived(curves?.arrays.cumulative_chi2 && windows.length ? ""
@@ -136,9 +165,12 @@
   export function runMenuRow(id: string) {
     refused = id === "worst" ? unranked : "";
     if (refused) return;
-    choosing = id as Choosing;
-    // the choice made again brings its own windows back
-    stepped = null;
+    // the choice made again brings its own windows back, the removed ones too
+    onview({ ...view, choosing: id as Choosing, removed: [] }, false);
+    onforget(REMOVED);
+    placed = null;
+    chosenKey = "";
+    clearToast();
   }
 
   function openChooser() {
@@ -153,24 +185,159 @@
   }
 
   // a new set of peaks (a fit landed) or a new choice starts again from the
-  // chosen ones; a payload with the same peaks keeps the windows the person
-  // stepped to. Derived rather than reset in an effect, so a render never
-  // indexes a shorter set with the last set's picks
+  // chosen ones and the pins; a payload with the same peaks keeps the windows
+  // as the person left them, each as wide as its peak is in that payload.
+  // Derived rather than reset in an effect, so a render never holds the last
+  // set's windows
   const range = $derived(curves ? fittedRange(curves) : null);
-  const opening = $derived(choosePeaks(windows, choosing, range));
-  const windowsKey = $derived(`${opening.join(",")}:${windows.map((w) => w.center).join(",")}`);
-  let stepped = $state<{ key: string; picks: number[] } | null>(null);
-  const picks = $derived(stepped?.key === windowsKey ? stepped.picks : opening);
-  /** Each choice's line. All are laid out in one cell and one is shown, so a
-   *  choice never rewraps the row and moves the windows (gui/STYLE.md,
-   *  principle 4). */
-  const lines = $derived(windows.length ? CHOICES.map(({ id }) => ({ id, text: howChosen(id, windows,
-    id === choosing ? opening : choosePeaks(windows, id, range), range) })) : []);
+  const windowsKey = $derived(`${choosing}:${range?.join() ?? ""}:${windows.map((w) => w.center).join(",")}`);
+  let placed = $state.raw<{ key: string; found: Found; wins: Win[] } | null>(null);
+  const wins = $derived.by(() => {
+    if (!found) return [];
+    if (placed?.key !== windowsKey) return openWindows(found, view, range);
+    return placed.found === found ? placed.wins : placed.wins.map((w) => refreshed(found, w));
+  });
+  const pinned = $derived(found ? pinnedKeys(found, view) : new Set<string>());
+  /** Each choice's line. All are laid out in one cell and one is shown, and the
+   *  longest a pin can give is laid out too, so neither a choice nor a pin
+   *  rewraps the row and moves the windows (gui/STYLE.md, principle 4). */
+  const lines = $derived.by(() => {
+    if (!found || !windows.length) return [];
+    const kept = keptOf(found, view);
+    return CHOICES.map(({ id }) => ({ id, text: howChosen(id, windows,
+      choosePeaks(windows, id, range, SHOWN, kept), range, SHOWN, kept) }));
+  });
+
+  // ---- pinning, choosing and removing (WP-2436) ----
+
+  /** the window the person last chose a peak for, ringed until the pointer is
+   *  on a window */
+  let chosenKey = $state("");
+  let figures: HTMLElement[] = $state([]);
+
+  function did(act: { wins: Win[]; view: PeakView }) {
+    placed = { key: windowsKey, found: found!, wins: act.wins };
+    if (act.view !== view) onview(act.view, true);
+  }
+
+  /** The window at `slot` takes the keyboard, on its × or else on its pin. */
+  async function focusWindow(slot: number, on: "remove" | "pin") {
+    await tick();
+    const of = (name: string) => figures[slot]?.querySelector<HTMLElement>(`button.${name}`);
+    (of(on) ?? of("pin"))?.focus({ preventScroll: true });
+  }
+
+  function step(slot: number, by: number) {
+    const next = found && nextPeak(found, wins, slot, by);
+    if (!found || !next) return;
+    chosenKey = "";
+    did(putAt(found, wins, view, slot, winOfPeak(next)));
+  }
+
+  function pin(slot: number) {
+    if (found) did(togglePin(found, wins, view, slot));
+  }
+
+  function removeWindow(slot: number) {
+    if (!found) return;
+    const at = wins[slot].center, act = remove(found, wins, view, slot);
+    chosenKey = "";
+    did(act);
+    onstep(REMOVED, { back: act.gone }, { again: act.gone });
+    announce(`Removed ${at.toFixed(2)}°.`, REMOVED);
+    void focusWindow(act.slot, "remove");
+  }
+
+  function letGo() {
+    const pins = view.pins;
+    did({ wins, view: unpinAll(view) });
+    onstep(UNPINNED, { pins }, { pins: null });
+    announce(`Unpinned ${pins.length} ${pins.length > 1 ? "windows" : "window"}.`, UNPINNED);
+    // the button has gone, and its focus with it
+    chooser?.focus({ preventScroll: true });
+  }
+
+  /** Whether a step can be taken: the last fit's peaks are read. A step taken
+   *  before that would be spent and change nothing. */
+  export function canTurn(): boolean {
+    return !!found;
+  }
+
+  /** A step of ⌘Z, ⇧⌘Z or the toast's Undo. */
+  export function turn(owner: string, state: any) {
+    clearToast();
+    if (!found) return;
+    if (owner === UNPINNED)
+      return did(state.pins ? pinBack(found, wins, view, state.pins as Pin[], range) : { wins, view: unpinAll(view) });
+    const act: Act = state.back ? bringBack(found, wins, view, state.back as Removed)
+      : removeAgain(found, wins, view, state.again as Removed);
+    did(act);
+    if (state.back) void show(act.slot);
+  }
+
+  /** Ring a window and bring it into view. */
+  async function show(slot: number) {
+    chosenKey = wins[slot]?.key ?? "";
+    await tick();
+    figures[slot]?.scrollIntoView?.({ block: "nearest" });
+  }
+
+  /** What was just done, with its Undo, at the foot of the graph for a while. */
+  let toast = $state<{ text: string; owner?: string } | null>(null);
+  let toastTimer: ReturnType<typeof setTimeout> | undefined;
+  function clearToast() {
+    clearTimeout(toastTimer);
+    toast = null;
+  }
+  function announce(text: string, owner?: string) {
+    clearToast();
+    toast = { text, owner };
+    toastTimer = setTimeout(() => (toast = null), 6000);
+  }
+  $effect(() => () => clearTimeout(toastTimer));
+
+  function takeBack(owner: string) {
+    ontakeback(owner);
+    // the toast has gone, and the focus with it
+    const slot = wins.findIndex((w) => w.key === chosenKey);
+    if (owner === REMOVED && slot >= 0) void focusWindow(slot, "pin");
+    else chooser?.focus({ preventScroll: true });
+  }
+
+  /** How near the pointer a peak on the overview answers, in px. */
+  const REACH = 9;
+
+  /** What a click on the overview at this event chooses. */
+  function aimed(event: MouseEvent): Win | null {
+    const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    if (!found || !range || !extent || !box.width) return null;
+    const perPx = (extent[1] - extent[0]) / box.width, t = extent[0] + (event.clientX - box.left) * perPx;
+    if (t < extent[0] || t > extent[1]) return null;
+    const peak = found.pick(t, REACH * perPx);
+    if (peak) return winOfPeak(peak);
+    return winOf(found, { phase: "", hkl: null, at: Math.round(t * 100) / 100 });
+  }
+
+  let aim = $state.raw<Win | null>(null);
+
+  function choose(event: MouseEvent) {
+    const w = aimed(event);
+    if (!found || !w) return;
+    const act = take(found, wins, view, w);
+    if (!act) return announce("Every window is pinned. Unpin or remove one first.");
+    clearToast();
+    did(act);
+    void show(act.slot);
+  }
+
+  /** What stands in a window, beside its 2θ. */
+  const spelled = (w: Win) => [w.hkl ? formatHkl(w.hkl) : "", w.phase].filter(Boolean).join(" ");
+  const words = (w: Win) => (!w.lost ? spelled(w) : spelled(w) ? `${spelled(w)}, no calculated peak` : "No calculated peak");
 
   // the grid's room, less its padding
   let width = $state(0);
   let height = $state(0);
-  const grid = $derived(arrange(picks.length, Math.max(1, width - 32), Math.max(1, height - 12)));
+  const grid = $derived(arrange(wins.length, Math.max(1, width - 32), Math.max(1, height - 12)));
   const cols = $derived(grid.cols);
   const rows = $derived(grid.rows);
 
@@ -200,24 +367,17 @@
   let canvases: HTMLCanvasElement[] = $state([]);
   let overview: HTMLCanvasElement | undefined = $state();
 
-  function step(slot: number, by: number) {
-    const next = [...picks];
-    next[slot] = Math.min(windows.length - 1, Math.max(0, next[slot] + by));
-    stepped = { key: windowsKey, picks: next };
-  }
-
   $effect(() => {
     void theme;
     void fontLoads();
     void width;
     void height;
-    void picks;
+    void wins;
     void preview;
     void overlays;
-    void windows;
-    void show;
+    void draws;
     // one microtask: the shell stamps the theme in an effect of the same flush
-    void Promise.resolve().then(() => canvases.forEach((cv, i) => cv && draw(cv, windows[picks[i]])));
+    void Promise.resolve().then(() => canvases.forEach((cv, i) => cv && draw(cv, wins[i])));
   });
 
   // the overview follows the pattern, the theme and its width; the bands are
@@ -303,7 +463,7 @@
     const band = style.getPropertyValue("--hover").trim();
     const { arrays } = curves, tt = arrays.two_theta, obs = arrays.y_obs;
     const calc = arrays.y_calc, delta = arrays.delta;
-    const data = show === "data";
+    const data = draws === "data";
     const STRIP = data ? 44 : 0;
     const L = 8, R = 8, T = 8, B = 18 + STRIP;
     const ph = H - T - B, pw = W - L - R;
@@ -425,7 +585,7 @@
       {/if}
     </div>
     <div class="gctl">
-      <Choice label="Draw" options={SHOWS} value={show} onchoose={(id) => (show = id)}
+      <Choice label="Draw" options={SHOWS} value={draws} onchoose={(id) => (draws = id)}
         disabled={!windows.length} hint="Choose what each window draws" />
     </div>
   </div>
@@ -443,20 +603,30 @@
         <span role="status">{refused ? `${refused}.` : ""}</span>
         {#if unranked}<span class="unseen">{unranked}.</span>{/if}
       {/if}
+      <span class="unseen" aria-hidden="true">{LONGEST_HOW}</span>
     </span>
+    <button class="ghost letgo" class:unseen={!view.pins.length || !wins.length} onclick={letGo}
+      title="Let every window change with the fit and the choice in Show">Unpin all ({view.pins.length || 1})</button>
   </div>
 
   {#if windows.length}
     <!-- the whole pattern, with each shown window's 2θ range shaded -->
-    <div class="overview" aria-hidden="true">
+    <!-- the pointer's way to a peak; the arrows are the keyboard's -->
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+    <div class="overview" aria-hidden="true" title="Show and pin what is here"
+      onclick={choose} onpointermove={(e) => (aim = e.pointerType === "touch" ? null : aimed(e))}
+      onpointerleave={() => (aim = null)}>
       <canvas bind:this={overview}></canvas>
-      {#each picks as k, slot (slot)}
-        {@const b = bandOf(windows[k])}
+      {#each wins as w, slot (slot)}
+        {@const b = bandOf(w)}
         {#if b}
           <span class="band"
             style:left={`${b.left * 100}%`} style:width={`${b.width * 100}%`}></span>
         {/if}
       {/each}
+      {#if aim && extent}
+        <span class="aim" style:left={`${((aim.center - extent[0]) / (extent[1] - extent[0])) * 100}%`}></span>
+      {/if}
     </div>
   {/if}
 
@@ -468,21 +638,38 @@
     {:else if loaded && !windows.length}
       <p class="empty">No fitted peaks to frame yet.</p>
     {:else}
-      {#each picks as k, slot (slot)}
-        {@const w = windows[k]}
-        <figure>
+      {#each wins as w, slot (slot)}
+        {@const at = `${w.center.toFixed(2)}°`}
+        {@const on = pinned.has(w.key)}
+        <figure bind:this={figures[slot]} class:chosen={w.key === chosenKey} onpointerenter={() => (chosenKey = "")}>
           <figcaption>
-            <button class="ib step" aria-label="Previous peak" title="Frame the next peak down in 2θ"
-              disabled={k <= 0} onclick={() => step(slot, -1)}>‹</button>
-            <span class="num">{w.center.toFixed(2)}°</span>
-            <span class="sub">{w.hkl ? formatHkl(w.hkl) : ""} {w.phase}</span>
-            <button class="ib step" aria-label="Next peak" title="Frame the next peak up in 2θ"
-              disabled={k >= windows.length - 1} onclick={() => step(slot, 1)}>›</button>
+            <button class="ib step" aria-label="Previous peak" title="Show and pin the next peak down in 2θ"
+              disabled={!found || !nextPeak(found, wins, slot, -1)} onclick={() => step(slot, -1)}>‹</button>
+            <span class="num at">{at}</span>
+            <button class="ib step" aria-label="Next peak" title="Show and pin the next peak up in 2θ"
+              disabled={!found || !nextPeak(found, wins, slot, 1)} onclick={() => step(slot, 1)}>›</button>
+            <span class="sub">{words(w)}</span>
+            <button class="ib step pin" aria-label="Pin {at}" aria-pressed={on} onclick={() => pin(slot)}
+              title={on ? "Let this window change with the fit and the choice in Show" : "Keep this window on its peak"}
+              ><Icon name="pin" /></button>
+            {#if wins.length > 1}
+              <button class="ib step remove" aria-label="Remove {at}" title="Remove this window"
+                onclick={() => removeWindow(slot)}><Icon name="remove" /></button>
+            {/if}
           </figcaption>
           <canvas bind:this={canvases[slot]}
             aria-label={`Peak window at ${w.center.toFixed(2)} degrees`}></canvas>
         </figure>
       {/each}
+    {/if}
+  </div>
+
+  <div class="toast" role="status" class:none={!toast}>
+    {#if toast}
+      <span>{toast.text}</span>
+      {#if toast.owner}
+        <button class="ghost" onclick={() => takeBack(toast!.owner!)} title={tip("Take this back", "undo")}>Undo</button>
+      {/if}
     {/if}
   </div>
 </div>
@@ -496,6 +683,8 @@
 
 <style>
   .peaksgraph {
+    container-type: inline-size;
+    position: relative;
     flex: 1 1 auto;
     min-height: 0;
     display: flex;
@@ -513,7 +702,8 @@
   }
 
   /* the line that says how sits beside the menu, and under it where the graph
-     is narrow */
+     is narrow. Unpin all follows the line where one row holds them, and else
+     the menu, so its place, kept while nothing is pinned, adds no row */
   .how {
     flex: none;
     display: flex;
@@ -525,6 +715,20 @@
 
   .how .said {
     color: var(--muted);
+  }
+
+  .how .letgo {
+    order: -1;
+  }
+
+  .how .vg {
+    order: -2;
+  }
+
+  @container (min-width: 68em) {
+    .how .letgo {
+      order: 1;
+    }
   }
 
   /* every text in one cell, so the place kept is the largest one's */
@@ -546,6 +750,7 @@
     flex: none;
     height: 36px;
     margin: 0 16px 12px;
+    cursor: pointer;
   }
 
   .overview canvas {
@@ -561,6 +766,17 @@
     top: 0;
     bottom: 0;
     background: color-mix(in srgb, var(--accent) 22%, transparent);
+    pointer-events: none;
+  }
+
+  /* where a click would put a window (gui/STYLE.md, interaction rule 9) */
+  .aim {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 10px;
+    margin-left: -5px;
+    border: 1px dashed var(--accent);
     pointer-events: none;
   }
 
@@ -596,6 +812,12 @@
     font-weight: 600;
   }
 
+  /* a constant width, so › stays under the pointer as the angle gains a digit */
+  .at {
+    min-width: 7ch;
+    text-align: center;
+  }
+
   .sub {
     flex: 1 1 auto;
     min-width: 0;
@@ -605,11 +827,65 @@
     font-size: var(--text-sm);
   }
 
-  /* ‹ and › stay where they are while the hkl and phase give way */
+  /* the buttons stay where they are while the hkl and phase give way */
   .step {
     flex: none;
     min-width: 24px;
     height: 24px;
+  }
+
+  .pin,
+  .remove {
+    color: var(--muted);
+  }
+
+  .pin[aria-pressed="true"] {
+    color: var(--accent-ink);
+  }
+
+  .pin[aria-pressed="true"] :global(.icon) {
+    fill: currentColor;
+  }
+
+  /* the × keeps its place unseen until its window is under the pointer or it
+     has the keyboard; a touch screen has no hover, so there it always shows */
+  @media (hover: hover) {
+    figure:not(:hover) .remove:not(:focus-visible) {
+      opacity: 0;
+    }
+  }
+
+  /* the window a click on the overview just filled */
+  .chosen canvas {
+    outline: 2px solid var(--accent);
+  }
+
+  /* a floating layer, drawn as the Report's and the Pattern graph's toasts are */
+  .toast {
+    position: absolute;
+    z-index: 3;
+    bottom: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 8px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--panel);
+    box-shadow: 0 4px 14px color-mix(in srgb, var(--fg) 14%, transparent);
+    white-space: nowrap;
+  }
+
+  /* kept in the page while empty, so a screen reader hears what it comes to say */
+  .toast.none {
+    width: 0;
+    height: 0;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    box-shadow: none;
   }
 
   /* each window is a card on the window's ground, as the pattern's plot is */

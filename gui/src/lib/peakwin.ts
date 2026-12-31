@@ -16,6 +16,8 @@
 
 import type { Curves } from "rxplot";
 
+import type { Pin } from "./peakpins";
+
 /** How many equal 2θ bins the pattern is cut into, one window candidate each. */
 export const BINS = 12;
 /** How many windows open, one for each sixth of the pattern (WP-2436). */
@@ -164,8 +166,46 @@ function shareOf(c: Curves, tt: Float64Array, lo: number, hi: number): number {
  * line in range can have a window. Empty before a fit.
  */
 export function peakList(c: Curves): Peak[] {
+  return findPeaks(c).peaks;
+}
+
+/** The last fit's peaks, and where in it a pinned one stands (WP-2436). */
+export interface Found {
+  /** `peakList` */
+  peaks: Peak[];
+  /** the phases with a tick row, in the result's order */
+  phases: string[];
+  /**
+   * The window of a pinned reflection, at its primary line in this fit however
+   * it overlaps, or null where this fit does not calculate it. One without an
+   * hkl (a declared peak, or a result saved without them) is its phase's line
+   * nearest to where it stood, within a width.
+   */
+  locate: (pin: Pin) => Peak | null;
+  /** A window at an angle, as wide as the peak nearest to it. */
+  place: (center: number) => Peak;
+  /** What a click at `t` chooses: the tallest peak within `reach`, else the
+   *  reflection drawn there, by its primary line. Null where nothing is
+   *  calculated. */
+  pick: (t: number, reach: number) => Peak | null;
+}
+
+/** `RefinementResult.ticks`' row of the declared peaks, which is no phase
+ *  (`model/components.py`, `EXTRA_TICK_KEY`). */
+export const EXTRA_ROW = "(extra)";
+/** A magnetic phase's second tick row; a reflection moves between the two as
+ *  its moment is refined. */
+const twin = (phase: string) =>
+  (phase.endsWith(" (magnetic)") ? phase.slice(0, -" (magnetic)".length) : `${phase} (magnetic)`);
+const sameHkl = (a: readonly number[] | null, b: readonly number[] | null) =>
+  !!a && !!b && a.length === b.length && a.every((v, i) => v === b[i]);
+
+export function findPeaks(c: Curves): Found {
   const model = netModel(c);
-  if (!model || model.tt.length < 3) return [];
+  if (!model || model.tt.length < 3)
+    return { peaks: [], phases: [], locate: () => null, pick: () => null,
+             place: (center) => ({ center, lo: center - 0.5, hi: center + 0.5, fwhm: 0.1, phase: "", hkl: null,
+                                   height: 0, share: 0 }) };
   const { tt, net } = model, n = tt.length;
   const height = (x: number) => (x >= tt[0] && x <= tt[n - 1] ? Math.max(0, net[nearest(tt, x)]) : 0);
   const step = (tt[n - 1] - tt[0]) / (n - 1);
@@ -209,7 +249,7 @@ export function peakList(c: Curves): Peak[] {
       ? groups.filter((g) => g.length > place)
         .flatMap((g) => g.map((i) => ({ center: row[i], hkl: hkls[phase][i], primary: row[g[place]] })))
       : row.map((center) => ({ center, hkl: null, primary: center }));
-    return { phase, lines: lines.filter((r) => height(r.center) > 0) };
+    return { phase, all: lines, lines: lines.filter((r) => height(r.center) > 0) };
   });
   const under: (Line & { phase: string; away: number })[][] = tops.map(() => []);
   for (const { phase, lines } of rows)
@@ -249,7 +289,39 @@ export function peakList(c: Curves): Peak[] {
     out.push(make(r.center, j < 0 ? widthAt(tt, net, nearest(tt, r.center)) : tops[j].fwhm, phase, r.hkl,
                   height(r.center)));
   }
-  return out.sort((p, q) => p.center - q.center);
+  out.sort((p, q) => p.center - q.center);
+
+  /** the width of the peak nearest to an angle */
+  const widthNear = (x: number) => (tops.length ? tops[nearest(at, x)].fwhm : widthAt(tt, net, nearest(tt, x)));
+  const locate = (pin: Pin): Peak | null => {
+    if (!pin.phase) return null;
+    for (const phase of [pin.phase, twin(pin.phase)]) {
+      const own = (rows.find((r) => r.phase === phase)?.all ?? [])
+        .filter((r) => r.center === r.primary && r.center >= tt[0] && r.center <= tt[n - 1]);
+      const named = pin.hkl && own.some((r) => r.hkl);
+      const near = own.filter((r) => (named ? sameHkl(r.hkl, pin.hkl)
+        : Math.abs(r.center - pin.at) <= widthNear(r.center)));
+      if (!near.length) continue;
+      const { center, hkl } = near.reduce((p, q) => (Math.abs(q.center - pin.at) < Math.abs(p.center - pin.at) ? q : p));
+      return make(center, widthNear(center), phase, hkl ?? pin.hkl, height(center));
+    }
+    return null;
+  };
+  const pick = (t: number, reach: number): Peak | null => {
+    const close = out.filter((p) => Math.abs(p.center - t) <= Math.max(reach, p.fwhm));
+    const inReach = close.filter((p) => Math.abs(p.center - t) <= reach);
+    if (inReach.length) return inReach.reduce((p, q) => (q.height > p.height ? q : p));
+    if (close.length) return close.reduce((p, q) => (Math.abs(q.center - t) < Math.abs(p.center - t) ? q : p));
+    // a shoulder, or a Kα2 line, which stands for its reflection
+    let found: (Line & { phase: string }) | null = null;
+    for (const { phase, lines } of rows)
+      for (const r of lines)
+        if (Math.abs(r.center - t) <= widthNear(t) && Math.abs(r.center - t) < Math.abs((found?.center ?? Infinity) - t))
+          found = { ...r, phase };
+    return found && locate({ phase: found.phase, hkl: found.hkl, at: found.primary });
+  };
+  return { peaks: out, phases: Object.keys(ticks).filter((p) => p !== EXTRA_ROW), locate, pick,
+           place: (center) => make(center, widthNear(center), "", null, height(center)) };
 }
 
 /** How the opening windows are chosen (WP-2436). */
@@ -260,6 +332,19 @@ export function fittedRange(c: Curves): [number, number] | null {
   const { fitted, two_theta: tt } = c.arrays;
   return fitted?.length ? [tt[fitted[0]], tt[fitted[fitted.length - 1]]] : null;
 }
+
+/** The windows a person set, which a choice works round (WP-2436). */
+export interface Kept {
+  /** pinned, in the order they were pinned: each takes a window */
+  pinned?: readonly Peak[];
+  /** removed, with nothing in their place: each takes a window and is not drawn */
+  emptied?: readonly Peak[];
+  /** removed, their place taken since by a peak the person chose */
+  gone?: readonly Peak[];
+}
+
+/** Whether two peaks would stand in one window. */
+const together = (a: Peak, b: Peak) => Math.abs(a.center - b.center) <= 4 * Math.max(a.fwhm, b.fwhm);
 
 /** The peaks a choice may pick: a declared one has no hkl. */
 function pickable(peaks: readonly Peak[]): number[] {
@@ -279,62 +364,93 @@ function strongestInEach(peaks: readonly Peak[], [t0, t1]: readonly [number, num
   return parts.filter((p) => p.length).map((p) => tallestOf(peaks, p));
 }
 
-/**
- * The peaks shown, as ascending indices into `peaks` (WP-2436).
- *
- * `across` is the strongest in each `n`th of the range. A phase it leaves out
- * then takes the window of the lowest peak of the phase that has the most, or a
- * window more where each phase has one. So the tallest peak of the pattern
- * keeps its window. `worst` and `strongest` take the highest share of χ² and
- * the tallest, each clear of the ones before it, so a cluster of peaks takes
- * one window. A declared peak, which has no hkl, is reached by the arrows and
- * never chosen.
- */
-export function choosePeaks(peaks: readonly Peak[], how: Choosing, range: readonly [number, number] | null,
-                            n = SHOWN): number[] {
-  const ids = pickable(peaks);
-  const inOrder = (of: number[]) => of.sort((a, b) => a - b);
-  if (how !== "across") {
-    const by = how === "worst" ? "share" : "height";
-    const out: number[] = [];
-    for (const i of [...ids].sort((a, b) => peaks[b][by] - peaks[a][by])) {
-      if (out.length === n) break;
-      if (out.every((o) => Math.abs(peaks[o].center - peaks[i].center)
-          > 4 * Math.max(peaks[o].fwhm, peaks[i].fwhm))) out.push(i);
-    }
-    return inOrder(out);
-  }
-  if (!range || !ids.length) return [];
-  const out = strongestInEach(peaks, range, n);
+/** The strongest peak in each `n`th of the range. A phase that leaves out then
+ *  takes the window of the lowest peak of the phase that has the most, or a
+ *  window more where each phase has one. So the tallest peak of the pattern
+ *  keeps its window. */
+function across(peaks: readonly Peak[], range: readonly [number, number], n: number): number[] {
+  const ids = pickable(peaks), out = strongestInEach(peaks, range, n);
   for (const phase of new Set(ids.map((i) => peaks[i].phase))) {
     if (out.some((i) => peaks[i].phase === phase)) continue;
     const own = ids.filter((i) => peaks[i].phase === phase);
     const alone = own.filter((i) => ids.every((o) => peaks[o].phase === phase
       || Math.abs(peaks[o].center - peaks[i].center) > Math.max(peaks[o].fwhm, peaks[i].fwhm)));
-    const add = tallestOf(peaks, alone.length ? alone : own);
     if (out.length >= n) {
       const count = new Map<string, number>();
       for (const i of out) count.set(peaks[i].phase, (count.get(peaks[i].phase) ?? 0) + 1);
-      const held = Math.max(...count.values());
+      const most = Math.max(...count.values());
       // the last of equals gives way, since the first is the one called tallest
-      if (held > 1) out.splice(out.indexOf(out.filter((i) => count.get(peaks[i].phase) === held)
+      if (most > 1) out.splice(out.indexOf(out.filter((i) => count.get(peaks[i].phase) === most)
         .reduce((a, b) => (peaks[b].height <= peaks[a].height ? b : a))), 1);
     }
-    out.push(add);
+    out.push(tallestOf(peaks, alone.length ? alone : own));
+  }
+  return out;
+}
+
+/**
+ * The peaks shown, as ascending indices into `peaks` (WP-2436).
+ *
+ * `across` is the strongest in each `n`th of the range, with every phase in
+ * one. `worst` and `strongest` take the highest share of χ² and
+ * the tallest, each clear of the ones before it, so a cluster of peaks takes
+ * one window. A declared peak, which has no hkl, is reached by the arrows and
+ * never chosen.
+ *
+ * `kept` holds what the person pinned and removed. None of those is chosen, and
+ * each window they take is one fewer here: the peak nearest to a pin gives way
+ * to it, as it does when the pin is made, and a pin on one of these peaks takes
+ * that peak's window. So the next fit opens on the windows the person left. The indices are those of the windows left to choose.
+ */
+export function choosePeaks(peaks: readonly Peak[], how: Choosing, range: readonly [number, number] | null,
+                            n = SHOWN, kept: Kept = {}): number[] {
+  const held = [...kept.pinned ?? [], ...kept.emptied ?? []], away = [...held, ...kept.gone ?? []];
+  const free = (i: number) => away.every((o) => !together(o, peaks[i]));
+  const ids = pickable(peaks).filter(free);
+  const inOrder = (of: number[]) => of.sort((a, b) => a - b);
+  if (how !== "across") {
+    const slots = Math.max(0, n - held.length);
+    const by = how === "worst" ? "share" : "height";
+    const out: number[] = [];
+    for (const i of [...ids].sort((a, b) => peaks[b][by] - peaks[a][by])) {
+      if (out.length === slots) break;
+      if (out.every((o) => !together(peaks[o], peaks[i]))) out.push(i);
+    }
+    return inOrder(out);
+  }
+  if (!range || !ids.length) return [];
+  const opening = across(peaks, range, n), out = opening.filter(free);
+  const slots = Math.max(0, Math.max(n, opening.length) - held.length);
+  const stands = (h: Peak) => opening.some((i) => together(h, peaks[i]));
+  for (const h of [...held.filter((h) => !stands(h)), ...held.filter(stands)]) {
+    if (out.length <= slots) break;
+    const off = (i: number) => Math.abs(peaks[i].center - h.center);
+    out.splice(out.indexOf(out.reduce((a, b) => (off(b) < off(a) ? b : a))), 1);
   }
   return inOrder(out);
 }
 
 /** How the windows `shown` were chosen by `choosePeaks`, in one line. */
 export function howChosen(how: Choosing, peaks: readonly Peak[], shown: readonly number[],
-                          range: readonly [number, number] | null, n = SHOWN): string {
+                          range: readonly [number, number] | null, n = SHOWN, kept: Kept = {}): string {
   if (how === "worst") return "The peaks that add most to χ².";
   if (how === "strongest") return "The tallest peaks in the fit.";
-  const gone = range ? strongestInEach(peaks, range, n).filter((i) => !shown.includes(i)).length : 0;
-  if (gone) return `The strongest peak in each sixth of the pattern. ${gone} peak${gone > 1 ? "s" : ""} gave way to show every phase.`;
-  return `The strongest peak in each sixth of the pattern${
-    new Set(peaks.filter((p) => p.hkl).map((p) => p.phase)).size > 1 ? ", with at least one for each phase" : ""}.`;
+  const lead = "The strongest peak in each sixth of the pattern";
+  const best = range ? strongestInEach(peaks, range, n) : [], opening = range ? across(peaks, range, n) : [];
+  const pins = kept.pinned ?? [], away = [...pins, ...kept.emptied ?? [], ...kept.gone ?? []];
+  const gaveWay = (i: number) => !shown.includes(i) && away.every((o) => !together(o, peaks[i]));
+  const left = best.filter(gaveWay).length;
+  // a pin on a window of the opening set sent none away
+  const phased = best.some((i) => !opening.includes(i)), pushed = opening.some(gaveWay);
+  const why = pushed ? `to ${phased ? "pins and phases" : "pins"}` : phased ? "to show every phase" : "";
+  if (left && why) return `${lead}. ${left} peak${left > 1 ? "s" : ""} gave way ${why}.`;
+  const phases = [...new Set(peaks.filter((p) => p.hkl).map((p) => p.phase))];
+  const all = phases.every((p) => [...shown.map((i) => peaks[i]), ...pins].some((o) => o.phase === p));
+  return `${lead}${phases.length > 1 && all ? ", with at least one for each phase" : ""}.`;
 }
+
+/** The longest line `howChosen` gives with a window pinned, whose room is kept. */
+export const LONGEST_HOW = `The strongest peak in each sixth of the pattern. ${SHOWN - 1} peaks gave way to pins and phases.`;
 
 /**
  * The widths the Interactive tab's slider ranges are measured in, and no

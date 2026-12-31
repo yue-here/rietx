@@ -15,10 +15,10 @@ Yue, 2026-12-29: the view shows 6 peaks chosen by the software and does not say 
 choose peaks easily without being overwhelmed. Yue approved the design below on 2026-12-30, and asked
 for the part that fits the quota left, with another session to pick up the rest.
 
-**Part A is built (#2743). Parts B and C are free to take.**
+**Parts A (#2743) and B (#2753) are built. Part C is free to take.**
 
-The code is `gui/src/lib/peakwin.ts` (`peakList`, `choosePeaks`, `arrange`, `howChosen`) and
-`gui/src/next/Peaks.svelte`, whose picks reset whenever the set of peaks changes. `gui/CLAUDE.md` and `gui/STYLE.md` govern both.
+The code is `gui/src/lib/peakwin.ts` (`findPeaks`, `choosePeaks`, `arrange`, `howChosen`),
+`gui/src/lib/peakpins.ts` (what a person pinned, chose and removed) and `gui/src/next/Peaks.svelte`. `gui/CLAUDE.md` and `gui/STYLE.md` govern both.
 
 ### The design
 
@@ -54,7 +54,7 @@ The tier of what this adds: display choices of the page. None acts on a fit or r
 Each part is a pull request of its own that leaves the view usable.
 
 - [x] **A.** Items 1 and 2: the opening set, the `Show` menu and its line.
-- [ ] **B.** Items 3 and 4: pins that persist, and removing with undo.
+- [x] **B.** Items 3 and 4: pins that persist, and removing with undo.
 - [ ] **C.** Items 5 and 6: the overview strip, the typed 2θ and stepping.
 - [ ] Tests with each part: vitest for the choosing rules, a browser test with real clicks, and the
       manual's Peaks section
@@ -76,6 +76,56 @@ None outside the project.
 
 ## Handover log
 
+- **2026-12-30** — part B is built (#2753). A person can now keep a peak on screen while they refine:
+  they pin its window, and it follows that reflection through every later fit and when the project is
+  opened again. They choose a peak with a click on the strip above the windows or with the arrows, and
+  an × removes a window they do not want. `Undo` and Ctrl/⌘Z bring it back. The numbered strip, its
+  zoom and a typed 2θ are not started.
+
+  *Done.* A pin is a phase name and an hkl, with the angle it last stood at. The project keeps the pins
+  under `peak_pins` in `ui`, an open dictionary, so an older build opens the project. Opening a project
+  writes nothing. `peakpins.ts` holds every rule as a pure function, and `Frame.svelte` holds the state,
+  since the graph unmounts with its tab.
+  - A pinned reflection the fit does not calculate keeps its window at the last angle. The title says
+    "no calculated peak". It is taken up again if the reflection returns.
+  - A declared peak has no hkl. Its pin follows the nearest declared peak within a peak width.
+  - A pin follows a renamed phase where the number of phases is the same, the new name stands in the old
+    one's place, and the same hkl lies inside the window.
+  - A satellite is matched on its four indices. A click on a Kα2 line pins its reflection.
+  - A removal and `Unpin all` are steps in the window's one undo history, in the order made. They act only
+    while the Peaks graph is on screen, and they leave the model's own redo where it was (`aside`).
+  - A watching window lets a person pin and remove, and keeps none of it.
+
+  *Found by the code review and fixed.* A second browser tab dropped the pins the first had saved. A pin
+  at some angles was saved without end. A kept window held its old width after a fit that moved no peak.
+  A peak removed and then chosen again still counted as removed. Ctrl/⌘Z could spend its step while the
+  curves loaded.
+
+  *Settled by Claude* after a blind check that made the same picks.
+  - `Worst fitted peaks` and `Strongest peaks` fill the unpinned windows with the top peaks that are not
+    pinned. The mock-up dropped the peak nearest to a pin, which could hide the worst one.
+  - A stepped window keeps its place until the next fit, by `gui/STYLE.md` principle 4. The mock-up sorted
+    the windows at once.
+  - One undo history, the window kept at its last angle, removals for this session only, and the rename
+    rule above.
+
+  *Known limits.*
+  - An angle where nothing is calculated can be pinned with the pointer only. Part C's typed 2θ is the
+    keyboard's way.
+  - A pin made under `Peaks across the pattern` takes the nearest unpinned window, as the mock-up did. That
+    can be a phase's only one, and the line then says peaks gave way to pins.
+  - Bringing a removed window back after another peak took its place shows seven.
+  - Two tabs changed at once: the last save wins.
+
+  *Measured* (Windows, Python 3.12, `[dev]` with playwright). vitest 1497 passed. The fast suite: 29 787
+  passed, 642 skipped, 30 xfailed and 3 failed. Two were tests to correct: one read the old order of a
+  window's title, and one took a helper's name for a file read. Both pass in a run of their files alone.
+  The third, `test_every_row_of_the_section_is_reached[params]`, passed when run by itself. The GUI
+  browser tests in that run, which CI skips: 526 passed, 10 skipped for want of Firefox, and the 2 above
+  that failed. The ten tests added took 95 s in one run there.
+
+  Next: part C, starting with the strip. `take` and `pick` already do what its click needs, and `.aim` and
+  `.chosen` are the marks its hover and its numbers join. The manual page has about 2 400 characters left.
 - **2026-12-30** — part A is finished (#2743). On a mixture the Peaks graph left out the two tallest
   peaks of the whole pattern, because a phase with no window took the nearest one. It now takes the
   window of the lowest peak. The line beside the menu says how many peaks gave way, so it stays true.

@@ -294,8 +294,8 @@ def test_the_peaks_graph_steps_past_what_the_menu_added(browser, fap):  # noqa: 
         _btn(first, "Next peak").click()
         seen.append(_captions(page)[0])
     assert len(set(seen)) == len(seen)
-    assert [c for c in seen if "fluorapatite" not in c] == ["‹ 37.30° (extra) ›"], seen
-    here = seen.index("‹ 37.30° (extra) ›")
+    assert [c for c in seen if "fluorapatite" not in c] == ["‹ 37.30° › (extra)"], seen
+    here = seen.index("‹ 37.30° › (extra)")
     for back in reversed(seen[here:-1]):
         _btn(first, "Previous peak").click()
         assert _captions(page)[0] == back

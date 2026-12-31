@@ -198,7 +198,18 @@ window of the lowest peak of the phase that has the most. `Worst fitted peaks`
 takes those that add most to χ². `Strongest peaks` takes the tallest.
 
 A strip shades each window's range on the whole pattern. Each window's title
-gives its 2θ, hkl and phase, and `‹` and `›` step to the next peak.
+gives its 2θ, hkl and phase.
+
+The pin on a window keeps it on its reflection. The window then follows that
+reflection to its new angle in every later fit, and `Show` changes only the
+windows without a pin. Choosing a peak pins it, either with `‹` and `›` or with a
+click on the strip. A click where the fit calculates no peak pins that 2θ. The
+project keeps its pins, and `Unpin all` lets every window go. Where the last fit
+does not calculate a pinned reflection, its window stays at the last angle and
+says so.
+
+The × that appears over a window removes it, and nothing takes its place. `Undo`
+or `⌘Z` brings it back. A choice in `Show` brings back every window it chooses.
 
 Each window draws the observed points, the last fit and a residual strip below
 with a ±3 esd band. The title line switches `Data and model` to
