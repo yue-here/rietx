@@ -137,14 +137,6 @@ No flag, threshold or automatic action. The inventory walk is a test.
 - **Where the browser tests run, proposed 2026-12-23 and not built.** No CI job installs a
   browser, so all 27 files skip there. The proposal and its cost are in the handover entry of
   2026-12-23. The maintainer's word starts it.
-- **Three small faults of the page, 2026-12-28**, from the closes of WP-2411 and WP-2417 and from
-  WP-1990's browser tests. None has an owner.
-  - "Not refined. No stage of the plan frees …, which is ticked" is cut off in the status bar at 1440 px,
-    and the part cut is the way out. Seen after a return to a step whose ticks the plan does not free.
-  - At the Reading size a 382 px window scrolls sideways by 16 px, since the graphs' floor is 398 there.
-  - A page opened on a series that has run says "Not run yet." in Run and Results until the server's
-    record arrives. `next/Series.svelte` tests `!answer`, and nothing says a read is in flight. The
-    Patterns step had the same fault, fixed on 2026-12-24 (`d49a562cf3`).
 - **On the Peaks graph, `Peak shape alone` drops the compared fit without a word (2026-12-29, from
   WP-2434).** That view draws each fit over its own background, and `Overlay` in `next/history.ts`
   carries none, so `Peaks.svelte` skips the other fit. A compared step's payload has `y_background`:
@@ -153,16 +145,6 @@ No flag, threshold or automatic action. The inventory walk is a test.
 - **The instrument menu is built (2026-12-30, PR #2746).** The instrument band's `⋯` gives surface
   roughness, a broad background peak and an extra peak. The handover entry of that day has where it
   differs from the drawing.
-- **`Refinement.edit` mishandles a deleted extra component (2026-12-30, PR #2746).** Where two of
-  them are identical, it drops the ties of both. It leaves restraints on the later ones pointing at
-  the old number. The GUI's route avoids both, and plain Python meets them.
-- **The exported script brings ticks back (2026-12-30, PR #2746).** `ref.edit(…)` keeps what a run left
-  free, so roughness or a phase's correction switched off and on after a fit is ticked in the script's
-  copy and unticked in the window.
-- **`Anisotropic ADPs` has two faults the phase menu's route avoids (2026-12-30).** Turned on while
-  the atom's Biso is ticked, it is refused with a pydantic message. Turned off and on again after a
-  fit that freed the tensor, its rows come back ticked. `GuiSession.structure_feature` shows both
-  fixes: untick the replaced row, and drop the old paths from the free set before the edit.
 
 ## Non-goals
 
@@ -736,6 +718,72 @@ npm --prefix gui test && npm --prefix gui run check
 - Issue #1667 item 1.
 
 ## Handover log
+
+- **2026-12-30** (ghostshift runner, branch `wp2378-recorded-faults`) — Seven faults recorded here
+  without an owner are fixed. One could change a fit without a word. Deleting a background peak, an
+  emission line or a rigid body from Python left each restraint on its old number. The restraint then
+  pulled whatever took that number. The other six are in the window: ticks that came back, a refused
+  switch, a cut-off line, a sideways scroll, a false "Not run yet." and a test that read the page too
+  early.
+
+  *Done.*
+  1. **`Refinement.edit` and list entries** (`3b63898855`, `9f8ebb6ca3`). Restraints are read into the
+     new numbering with the ties, on an instrument-only edit too and in a series' `prepare` hook.
+     `entry_moves` now covers rigid bodies, their torsions and distortion modes. Two components alike
+     with a tie or a restraint on one refuse the delete, and the message asks for a `label` first. A
+     parameter the edit removes takes its tie, restraint and free row along. The GUI routes' own
+     renumbering is deleted, since the core does it.
+  2. **The exported script** (`1e7961dba0`). The free set is cleared in `edit`, so the window and the
+     script share one path. The script labels the peak it deletes where two are alike.
+  3. **`Anisotropic ADPs`** (`859a99f5f5`) unticks a ticked Biso.
+  4. **The refused run's line** (`4c4d1314e5`) puts the ways out first and the names last.
+  5. **The window's floor** (`500db8b918`) is 382 px at Reading too. Compact keeps its 366.
+  6. **A finished series read late** (`c5402f4aea`, and a commit from the review) says "Reading the
+     results…". The graph's title no longer says "not fitted" meanwhile.
+  7. **The strip's test** (`a1d7f70511`) waits for the page to open on Series.
+
+  *The class.* Atoms are told by label and phases by name, and both followed already. A Chebyshev
+  term's number is its order, so a shorter list drops what named the lost terms. **Left alone:** a
+  background changed to another kind keeps a tie or restraint on `c3`, though `c3` may then mean
+  something else. That is a redefinition and no deletion.
+
+  *Measured.* In the added test a height restrained to 25 went to 44 before the fix, and the peak
+  after it was held at 25. The status line took 1005 px of the 712 it has at 1440. Its ways out now
+  end inside the 712.
+
+  *Settled by Claude*, checked blind by `decision-check`.
+  - Refuse to delete one of two alike, where the old edit dropped both ties. Ground: Rule 1, an input
+    that leaves a choice open is surfaced.
+  - A removed parameter comes back left to the plan, with no warning. The alternative was to keep the
+    old tick.
+  - A restraint on a removed parameter is dropped with a warning, as one on a deleted atom is.
+  - Biso's tick is not handed to the tensor. The alternative ticks up to six rows nobody asked for.
+  - A harmonic coefficient keeps its tick when the order changes. The first build cleared it. The
+    check found that `c4_1` is the same quantity at any order, and its answer was adopted.
+
+  *Review.* `/code-review high --fix` found one fault, fixed: a first fit that ended while the record
+  was being read brought "Not run yet." back.
+
+  *Generality.* No heuristic was added and `_audit.py` is unchanged.
+
+  *With PR #2748.* The two merge without a conflict. On the merged tree the restraint, renumbering,
+  site-twin, series and echo tests pass.
+
+  *Gates.* Windows 11, Python 3.12, `[dev]` with playwright, on the final tree. The fast suite
+  gives 30053 passed, 642 skipped and 30 xfailed, with 518 of the passes in browser files.
+  Vitest gives 1474 passed, and svelte-check, ruff, vale and the PR-only checks are clean. The added
+  tests take 4.8 s together. The default fit's printout does not move.
+
+  *Gotchas.*
+  - The inventory walk's rows 83 and 234 fail at times on this Windows machine, on main too. The walk
+    presses `/` and reads the focus two frames later. They failed in three runs and passed in the
+    fast suite. With a 0.4 s wait the filter has the focus.
+  - A wavelength ticked beside a cell the plan frees is refused in the library's words, `vary=True`
+    among them, and the status bar cuts that sentence too.
+
+  *Next.* Yue's word on one case: an atom whose Biso a person fixed gets tensor rows left to the plan
+  when `Anisotropic ADPs` goes on, so a plan can free a displacement they had fixed. It was so before
+  this branch. Then the compared fit on the Peaks graph (§ Inherited), and where the browser tests run.
 
 - **2026-12-30** (ghostshift runner, branch `wp2378-instrument-menu`, PR #2746) — A person can now
   add surface roughness, a broad background peak or an extra peak from the window, and delete a peak

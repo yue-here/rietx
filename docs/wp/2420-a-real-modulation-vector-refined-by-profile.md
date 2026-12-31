@@ -1,9 +1,8 @@
 # WP-2420 — a real modulation vector refined with the cell, by profile alone
 
-Milestone: unscheduled · Status: 🔄 2026-12-22 — built with this file, in one draft PR
+Milestone: unscheduled · Status: ✅ 2026-12-30 — `Phase.modulation`: a real modulation vector refines with the cell in a Pawley fit, with esds (PR #2528); not yet validated
 Track: Data and metadata in, a structure out
 Depends on: 1993 (the satellite rows); 2380 soft (the forward seam, merged as PR #2337)
-Priority: P3 2026-12-22 — a user with an incommensurate phase has no other way in rietx to refine its vector; ruled in on #678, and built by its contributor
 
 ## Goal
 
@@ -151,6 +150,12 @@ with the cell, and every fixture that declares no modulation is bit-identical.
 - Werhahn et al. (2026), *Nat. Commun.* **17**, 11331 (Ca₂CoN₂, the q at 5 K).
 
 ## Handover log
+
+- **2026-12-30, closed** — Mike's PR #2528 merged as `04299ec4ea`. Every task and both acceptance commands were done in it, so
+  nothing is left to build. The schema version moved to 0.65 for `Phase.modulation` in the after-merge PR, because 1.15.0 had
+  shipped 0.64 without the field.
+  *Open elsewhere:* whether the limit of a refusal needs Yue's date, which `LINE_COMPONENT_TOL` raised, is a general question
+  on the audit rule. #678 stays open for the structural models of a modulation.
 
 - **2026-12-28** — Two components of q typed to five decimals are now read as the line's on every
   line up to a factor of 3, and the manual says when to hold q (PR #2528).

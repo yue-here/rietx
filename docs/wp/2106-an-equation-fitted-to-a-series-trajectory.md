@@ -143,6 +143,10 @@ its code. Any reader takes the stored format from a file's contents.
   `refine_joint` holds it with no plan. A plan there fits it (run on the seven-pattern ramp).
   *Left:* `x^n` with `n` free has the limit 0 for its derivative at x = 0, which the grammar
   returns as NaN; that is `params/expression.py`, for the joint fit as well.
+- *Merged with `main` after 1.15.0 (2026-12-31).* `TrajectoryFit`, `TrajectorySkip` and
+  `TrajectoryVariable` have their Attributes entries, which `main` now asks of every model on the API
+  pages. The milestone section moved from v1.15's record, which was cut without this, to v1.16's.
+  No code changed.
 
 - **2026-11-25 (the maintainer's review of #1491, items 1-7)** — The WP is open again: closing
   it is the maintainer's, after the merge. `TrajectoryVariable.at_bound` is `None` on every

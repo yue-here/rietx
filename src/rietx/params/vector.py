@@ -146,17 +146,6 @@ DISTORTION_DRIFT_TOL = 1e-9
 DISTORTION_SITE_TOL = 1e-8
 
 
-def _matrix_rank(a: np.ndarray) -> int:
-    """``np.linalg.matrix_rank`` at its default tolerance, through
-    :func:`~rietx.optimize.lapack.svd`, so the decomposition takes the
-    second driver where the first does not converge (that module's rule for
-    every decomposition on the fit path)."""
-    if not a.size:
-        return 0
-    s = lapack.svd(a, compute_uv=False)
-    return int(np.count_nonzero(s > s.max() * max(a.shape) * np.finfo(np.float64).eps))
-
-
 def _is_wavelength(path: str) -> bool:
     return (path.startswith("instrument.source.lines.")
             and path.endswith(WAVELENGTH_SUFFIX))
@@ -6414,7 +6403,7 @@ class ParameterTable:
             a = self._C[[self._paths[q] for q in block.rotation_paths(bbase)]].toarray()
             cols = np.flatnonzero(np.abs(a).sum(axis=0) > 0.0)
             a = a[:, cols]
-            if len(cols) == len(a) and _matrix_rank(a) == len(cols):
+            if len(cols) == len(a) and lapack.matrix_rank(a) == len(cols):
                 out[np.ix_(cols, cols)] = np.linalg.solve(a, chart @ a)
         return out
 
@@ -6435,7 +6424,7 @@ class ParameterTable:
         for bbase, name, block in self._bodies:
             rows = [self._paths[q] for q in block.rotation_paths(bbase)]
             a = self._C[rows][:, keep].toarray() if rows and keep else np.zeros((0, 0))
-            out[bbase] = (name, _matrix_rank(a), len(rows))
+            out[bbase] = (name, lapack.matrix_rank(a), len(rows))
         return out
 
     def refuse_partial_turns(self, *, joint: bool = False) -> None:
@@ -6546,7 +6535,7 @@ class ParameterTable:
             if len(group) < 2:
                 continue
             mats = [rows[b][2] for b in group]
-            if all(_matrix_rank(a) == 1 for a in mats):
+            if all(lapack.matrix_rank(a) == 1 for a in mats):
                 continue
             if all(rows[b][1].n_rot == 3 and rows[b][1].site_axes is None
                    and np.array_equal(a, mats[0]) for b, a in zip(group, mats)):

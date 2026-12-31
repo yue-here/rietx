@@ -2447,6 +2447,25 @@ class TrajectoryVariable(Base):
     no degree of freedom is left.  Bérar and Lelann's factor, which a
     pattern's own esds carry for its correlated residuals, is not applied:
     the points are separate fits.
+
+    Attributes
+    ----------
+    name
+        The variable's name in the equation.
+    value
+        The fitted value, or the value given where the variable is held. Its unit
+        follows from the equation, the coordinate's unit and the parameter's.
+    vary
+        True where the fit moved the variable, False where it was held.
+    esd
+        The standard uncertainty, scaled by √(χ²/ν), in the unit of ``value``. ``None``
+        on a held variable, on one the points do not determine, and where no degree of
+        freedom is left.
+    esd_unscaled
+        The standard uncertainty from the points' own esds alone, in the unit of
+        ``value``. ``None`` on a held variable and on one the points do not determine.
+    at_bound
+        Always ``None``: this fit does not test whether a bound held the value.
     """
 
     name: str
@@ -2472,6 +2491,15 @@ class TrajectorySkip(Base):
     ``"no_esd"`` for a point with no positive, finite esd, which has no
     weight.  A pattern the path is absent from is no point of the trajectory,
     so it is not listed.
+
+    Attributes
+    ----------
+    position
+        Where the point's pattern is in the ``entries`` of the chain read, from 0.
+    label
+        The label of the point's pattern.
+    reason
+        Why the point was left out: ``quarantined``, ``no_value`` or ``no_esd``.
     """
 
     position: int
@@ -2488,6 +2516,43 @@ class TrajectoryFit(Base):
     direction it walked, so :attr:`chain` names the chain read.  A joint fit
     (:func:`rietx.refine_joint` with a ``ParametricEquation``) fits the same
     equation to the patterns themselves.
+
+    Attributes
+    ----------
+    path
+        The path whose trajectory was fitted, as you gave it.
+    expression
+        The equation fitted, as you gave it.
+    chain
+        Which chain's trajectory was read, ``forward`` or ``backward``.
+    series_direction
+        The direction the series ran. Under ``both`` the other chain can be fitted too.
+    variables
+        One :class:`TrajectoryVariable` for each variable given, the held ones
+        included, in the order given.
+    covariance
+        The covariance matrix of the varied variables, in the order of ``variables``
+        and scaled by χ²/ν. ``None`` where no degree of freedom is left, or where the
+        points do not determine some variable.
+    chi2
+        χ² at the answer: the sum over the fitted points of ((value − fitted) / esd)².
+    dof
+        The number of points fitted less the number of varied variables.
+    reduced_chi2
+        ``chi2`` divided by ``dof``. ``None`` where ``dof`` is 0.
+    positions
+        Where each fitted point's pattern is in the ``entries`` of the chain read,
+        from 0.
+    fitted
+        The equation's value at each fitted point, in the order of ``positions`` and
+        the unit of ``path``.
+    skipped
+        One :class:`TrajectorySkip` for each point left out of the fit. Empty where
+        every point was fitted.
+    converged
+        True where the least-squares solver met one of its convergence tests.
+    message
+        The solver's own words on why it stopped.
     """
 
     path: str
