@@ -1,5 +1,5 @@
-/** The window's icons for its tabs and status bar (WP-2410), one stroked set in
- * a 16-unit box (`gui/STYLE.md` § Components). Interactive is an S-curve
+/** The window's icons for its tabs, its status bar and the Peaks windows (WP-2410,
+ * WP-2436), one stroked set in a 16-unit box (`gui/STYLE.md` § Components). Interactive is an S-curve
  * with a handle on it, since many programs use sliders for settings, and
  * Parameters is a table, because its panel is one (Yue 2026-12-21). Drawn by
  * `next/Icon.svelte`.
@@ -23,5 +23,8 @@ export const ICONS = {
   console: "M2.5 3.5l4 4-4 4M8.5 12h5",
   error: "M8 1.8a6.2 6.2 0 1 0 0 12.4A6.2 6.2 0 0 0 8 1.8M5.8 5.8l4.4 4.4M10.2 5.8l-4.4 4.4",
   warning: "M8 2.2 14.3 13.3H1.7zM8 6.5v3.2M8 11.3v.3",
+  // a Peaks window: kept on its peak, or removed
+  pin: "M5.5 1.7h5M6.3 1.7v4.6L4 9.3h8L9.7 6.3V1.7M8 9.3v5",
+  remove: "M4.5 4.5l7 7M11.5 4.5l-7 7",
 } as const;
 export type IconName = keyof typeof ICONS;

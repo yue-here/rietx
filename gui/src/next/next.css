@@ -461,6 +461,29 @@ input[type="checkbox"]:disabled {
   font: 400 var(--text-xs) / 1 var(--mono-family);
 }
 
+/* a Peaks window's number, on the overview and in its caption (WP-2436). A
+   pinned window's is filled, as its pin is */
+.winno {
+  flex: none;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--accent);
+  border-radius: 9px;
+  background: var(--panel);
+  color: var(--accent-ink);
+  font: 400 var(--text-xs) / 1 var(--mono-family);
+}
+
+.winno.on {
+  border-color: var(--accent-ink);
+  background: var(--accent-ink);
+  color: var(--panel);
+}
+
 .steps .ar {
   color: var(--muted);
 }
