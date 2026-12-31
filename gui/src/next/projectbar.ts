@@ -4,6 +4,7 @@
 import { BUSY, folderOf } from "../lib/filemenu";
 import { MODEL_DEFAULT } from "../lib/resize";
 import { pct } from "./lastrun";
+import type { RunRow } from "./runbar";
 
 /** The bar's width, in px. *(Chosen: WP-2438, 2026-12-30 — a name of some
  *  twenty letters and its state on one line, measured on the page.)* */
@@ -15,7 +16,7 @@ export const PROJECT_BAR_WIDTH = 236;
 export const PROJECTS_POLL_MS = 2000;
 
 /** How far a running fit or search has got. */
-interface Progress { what: string; index: number | null; of: number | null }
+export interface Progress { what: string; index: number | null; of: number | null }
 
 /** A working copy an agent made of a project through this window. */
 export interface AgentCopy {
@@ -67,10 +68,10 @@ export function barDocks(windowWidth: number, graphsMin: number): boolean {
   return windowWidth >= PROJECT_BAR_WIDTH + graphsMin + MODEL_DEFAULT;
 }
 
-const percent = (rwp: number) => `${pct(rwp)} %`;
+export const percent = (rwp: number) => `${pct(rwp)} %`;
 const offers = (n: number) => (n === 1 ? "1 offer waits" : `${n} offers wait`);
 
-function progress(run: Progress): string {
+export function progress(run: Progress): string {
   return run.index && run.of ? `${run.what} ${run.index}/${run.of}` : run.what;
 }
 
@@ -88,12 +89,9 @@ const fitted = (at: { read: boolean; rwp: number | null }): string =>
 const lastFit = (at: { rwp: number | null; edited: boolean }): string =>
   at.rwp === null ? "" : `Rwp ${percent(at.rwp)} at its last fit${at.edited ? ", and the model was changed after it" : ""}`;
 
-/** One row of the tree as it is drawn: a project, or something under one. */
-export interface TreeRow {
+/** One row of the tree as it is drawn. */
+interface Drawn {
   key: string;
-  kind: "project" | "copy" | "files" | "file";
-  project: ProjectRow;
-  file?: ProjectFile;
   level: number;
   name: string;
   state: string;
@@ -104,6 +102,21 @@ export interface TreeRow {
   of: number;
 }
 
+/** A project, or something under one. */
+export interface ProjectTreeRow extends Drawn {
+  kind: "project" | "copy" | "files" | "file";
+  project: ProjectRow;
+  file?: ProjectFile;
+}
+
+/** A run of a watched folder (`next/runbar.ts`). */
+export interface RunTreeRow extends Drawn {
+  kind: "run";
+  run: RunRow;
+}
+
+export type TreeRow = ProjectTreeRow | RunTreeRow;
+
 /** A copy's state: its fit's count alone, since its title needs the room. */
 const copyState = (copy: AgentCopy): string => !copy.run ? fitted(copy)
   : copy.run.index && copy.run.of ? `${copy.run.index}/${copy.run.of}` : copy.run.what;
@@ -113,10 +126,10 @@ export const filesKey = (project: string): string => `${project}\nfiles`;
 
 /** A group of projects and what is unfolded under each, in drawing order:
  *  the agent's copies, then `Files`. Two levels, and no more. */
-export function treeRows(projects: readonly ProjectRow[], unfolded: ReadonlySet<string>): TreeRow[] {
-  const out: TreeRow[] = [];
+export function treeRows(projects: readonly ProjectRow[], unfolded: ReadonlySet<string>): ProjectTreeRow[] {
+  const out: ProjectTreeRow[] = [];
   projects.forEach((project, i) => {
-    const add = (row: Omit<TreeRow, "project">) => out.push({ ...row, project });
+    const add = (row: Omit<ProjectTreeRow, "project">) => out.push({ ...row, project });
     const open = project.missing ? null : unfolded.has(project.path);
     add({ key: project.path, kind: "project", level: 1, name: project.name, state: rowState(project),
       open, at: i + 1, of: projects.length });
@@ -163,7 +176,7 @@ export function rowTip(row: ProjectRow, held = "",
 
 /** The tooltip of a row under a project. `reveal` is the platform's own name
  *  for its file manager. */
-export function underTip(row: TreeRow, held: string, reveal: string): string {
+export function underTip(row: ProjectTreeRow, held: string, reveal: string): string {
   if (row.kind === "files") return row.open ? "Fold the files" : "Show the pattern, the exports and a series' patterns";
   if (row.kind === "file") return `${reveal}\n${row.file!.path}`;
   const copy = row.project.copies.find((c) => c.path === row.key)!;

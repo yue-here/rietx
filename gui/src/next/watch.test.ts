@@ -27,6 +27,10 @@ describe("the watching window's words (WP-2391)", () => {
     // beside an older step, which is a fit too
     expect(watchWords({ ...ended("done"), following: false }, idle))
       .toBe("Newest fit finished: Rwp 9.32 %, 12.3 s");
+    // a run picked in a folder is the one on screen, whatever came after it
+    expect(watchWords({ ...ended("done"), following: false, folder: true }, idle))
+      .toBe("Fit finished: Rwp 9.32 %, 12.3 s");
+    expect(watchWords({ ...ended("cancelled", "series"), following: false, folder: true }, idle)).toBe("Series stopped");
     expect(watchWords(watch({ unreadable: "no such file" }), null)).toBe("Not read: no such file");
   });
 
@@ -41,6 +45,7 @@ describe("the watching window's words (WP-2391)", () => {
     // nothing is drawn yet, or the top bar names the older step picked
     expect(watchWords(w({ folder: true }), on(1))).toBe("cell (1/5)");
     expect(watchWords(w({ drawn_stage: 2, following: false }), on(3))).toBe("cell (3/5)");
+    expect(watchWords(w({ drawn_stage: 2, following: false, folder: true }), on(3))).toBe("cell (3/5), showing stage 2");
     // a series counts its patterns, and its graphs name the one they draw
     expect(watchWords({ ...ended("running", "series"), drawn_stage: 1 }, on(3))).toBe("cell (3/5)");
   });
@@ -61,10 +66,10 @@ describe("the watching window's words (WP-2391)", () => {
   });
 
   it("leave every command that changes something out of the palette", () => {
-    for (const id of ["graphs", "stop", "model:plan", "graph:peaks", "theme:dark", "Pattern graph:zoom"])
+    for (const id of ["graphs", "stop", "model:plan", "graph:peaks", "theme:dark", "Pattern graph:zoom", "projects", "Runs:a1"])
       expect(looks(id), id).toBe(true);
     for (const id of ["refine", "apply", "revert", "stage", "free", "fix", "undo", "redo", "cycle",
-                      "instrument", "spacegroup:0", "index", "new", "wf:series", "File:save", "unheard"])
+                      "instrument", "spacegroup:0", "index", "new", "wf:series", "File:save", "Projects:/a.rex", "unheard"])
       expect(looks(id), id).toBe(false);
   });
 });
@@ -78,5 +83,20 @@ describe("the top bar", () => {
     await vi.waitFor(() => expect(target.querySelector(".bad")?.textContent).toBe("no room"), GUARD);
     expect(target.textContent).toContain("Following the newest step");
     void unmount(bar);
+  });
+
+  it("follows runs in a folder, and counts those that came since a pick", () => {
+    const said = (over: Partial<Watch>) => {
+      const target = document.createElement("div");
+      const bar = mount(WatchBar, { target, props: { watch: watch({ folder: true, ...over }), name: "a" } });
+      const live = [...target.querySelectorAll("button")].find((b) => b.textContent === "Back to live")!;
+      const out = [target.querySelector(".what")!.textContent, live.disabled, target.querySelectorAll("button").length];
+      void unmount(bar);
+      return out;
+    };
+    expect(said({})).toEqual(["Following the newest run", true, 1]);
+    expect(said({ following: false })).toEqual(["Showing this run", false, 1]);
+    expect(said({ following: false, fresh: 1 })).toEqual(["Showing this run, 1 new run", false, 1]);
+    expect(said({ following: false, fresh: 3 })[0]).toBe("Showing this run, 3 new runs");
   });
 });

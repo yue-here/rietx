@@ -29,6 +29,11 @@ class RunReader:
         #: those to read again: still going, or with no status written yet
         self._open: set[Path] = set()
 
+    @property
+    def met(self) -> frozenset[Path]:
+        """Every run directory met and still there."""
+        return frozenset(self._met)
+
     def look(self) -> list[tuple[runs.Run, runs.Liveness]]:
         """The runs begun since the last look, and those still going then.
 

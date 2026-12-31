@@ -21,12 +21,14 @@ export interface Watch {
   /** the stage of the fit in view whose curve is drawn, counted from 1; null
    *  where the curve is from before that fit */
   drawn_stage: number | null;
-  /** the shown node is the project's newest head, and moves with it */
+  /** the shown node is the project's newest head, and moves with it. In a
+   *  folder, the shown run is its newest */
   following: boolean;
   /** the project's own head, which the other process moves */
   live_head: string | null;
   n_nodes: number;
-  /** steps the project gained since the window last followed */
+  /** steps the project gained since the window last followed, or runs its
+   *  folder did */
   fresh: number;
   /** counts the settings read anew, and every read: a plan, a range or a note
    *  changes without a new step */
@@ -50,7 +52,7 @@ export const WATCHING_WHY = "This window only watches. Open a working copy to ch
 
 /** The palette's commands that look and change nothing. Every other command
  *  is left out of the mode, so a new one stays out until it is added here. */
-const LOOKING = /^(graphs|model|console|report|maximise|stop|filter|history|settings|palette|keys)$|^(model|graph|theme|Pattern graph|Structure graph):/;
+const LOOKING = /^(projects|graphs|model|console|report|maximise|stop|filter|history|settings|palette|keys)$|^(model|graph|theme|Runs|Pattern graph|Structure graph):/;
 export const looks = (id: string): boolean => LOOKING.test(id);
 
 /** What the last run came to, by `runs.liveness_of`'s states. Beside an older
@@ -69,7 +71,10 @@ export function watchWords(watch: Watch, run: RunState | null): string {
   if (run?.state === "running" || run?.state === "cancelling") return runWords(run) + behind(watch, run);
   if (!watch.run) return "No fit yet";
   const ended = ENDED[watch.run.state], r = run?.run;
-  const said = ended ? `${watch.following ? "Last" : "Newest"} ${watch.run.kind === "series" ? "series" : "fit"} ${ended}` : "";
+  const what = watch.run.kind === "series" ? "series" : "fit";
+  // a run picked in a folder is itself the one on screen, whatever came after
+  const which = watch.following ? `Last ${what}` : watch.folder ? what[0].toUpperCase() + what.slice(1) : `Newest ${what}`;
+  const said = ended ? `${which} ${ended}` : "";
   // the Rwp recorded last is one pattern's, so a series is told without it
   if (watch.run.state === "done" && watch.run.kind === "series" && r?.elapsed != null)
     return `${said}: ${seconds(r.elapsed)}`;
@@ -83,7 +88,7 @@ export function watchWords(watch: Watch, run: RunState | null): string {
  *  picked on purpose is named in the top bar instead. */
 function behind(watch: Watch, run: RunState): string {
   const at = run.run.stage_index, drawn = watch.drawn_stage;
-  if (!at || !watch.following || watch.run?.kind === "series" || drawn === at) return "";
+  if (!at || !(watch.following || watch.folder) || watch.run?.kind === "series" || drawn === at) return "";
   if (drawn) return `, showing stage ${drawn}`;
   return watch.folder ? "" : ", showing the step before this fit";
 }

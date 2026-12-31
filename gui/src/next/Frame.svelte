@@ -94,6 +94,7 @@
   import Settings from "./Settings.svelte";
   import Start from "./Start.svelte";
   import WatchBar from "./WatchBar.svelte";
+  import type { RunListing } from "./runbar";
   import { WATCHING_WHY, looks, watchWords, wentWrong, type Watch } from "./watch";
   import { UNFITTED } from "./words";
   import { BOTTOM_TABS, GRAPH_TABS, MODEL_TABS,
@@ -528,6 +529,11 @@
    *  good; what only reads a finished step waits on `running`, or on nothing. */
   const watch = $derived<Watch | null>(run?.watch ?? project?.watch ?? null);
   const watching = $derived(!!watch);
+  /** The project bar lists the runs of the folder this window watches. */
+  const barOfRuns = $derived(!!watch?.folder);
+  /** the run a watching window shows, and how many began since it followed */
+  const shownRun = $derived(watch?.run?.id);
+  const freshRuns = $derived(barOfRuns ? watch!.fresh : 0);
   /** The same, for what reads the run itself: its words, and its end. */
   const underway = $derived(running || watching);
   /** A run's request is on its way: the server has no run yet, and an edit or a
@@ -1971,6 +1977,7 @@
   let bar: ReturnType<typeof ProjectBar> | undefined = $state();
   let barButton: HTMLButtonElement | undefined = $state();
   let listing = $state.raw<ProjectListing | null>(null);
+  let runListing = $state.raw<RunListing | null>(null);
   let listError = $state("");
   /** the bar's rows that are unfolded, while this page lives */
   let unfolded = $state.raw<ReadonlySet<string>>(new Set());
@@ -1980,7 +1987,10 @@
     else next.delete(key);
     unfolded = next;
   }
-  const barUp = $derived(!!project && !watching && (barOpen || barHover));
+  /** A window on one watched project has no list to show (`gui/STYLE.md`). */
+  const barThere = $derived(!watching || barOfRuns);
+  const barNoun = $derived(barOfRuns ? "runs" : "projects");
+  const barUp = $derived(!!project && barThere && (barOpen || barHover));
   /** kept open, where the pointer alone called up the other */
   const barKept = $derived(barUp && barOpen);
   const barDocked = $derived(barKept && barDocks(windowWidth, graphsMin));
@@ -2009,7 +2019,7 @@
   /** The button's click, or its key. Either keeps a bar the pointer floated.
    *  From the keyboard the focus goes to the rows, and comes back. */
   function toggleBar(keyboard: boolean) {
-    if (!project || watching) return;
+    if (!project || !barThere) return;
     clearTimeout(barTimer);
     if (barOpen) return closeBar(keyboard || !!document.activeElement?.closest?.("aside.bar"));
     barHover = false;
@@ -2042,10 +2052,12 @@
     do {
       listAsked = "once";
       try {
-        const answer = await api.projects(listTag, filesAsked(unfolded));
-        if (answer) {
-          listTag = answer.tag;
-          listing = answer.listing;
+        if (barOfRuns) {
+          const answer = await api.watchRuns(listTag);
+          if (answer) [listTag, runListing] = [answer.tag, answer.listing];
+        } else {
+          const answer = await api.projects(listTag, filesAsked(unfolded));
+          if (answer) [listTag, listing] = [answer.tag, answer.listing];
         }
         listError = "";
       } catch (error) {
@@ -2057,9 +2069,11 @@
 
   // while the bar shows: at once when this window did something, and every
   // two seconds for what other programs do
+  // as text, so a frame that changes none of it asks for nothing
+  const barMoved = $derived([opens, serverHead, run?.state, run?.run?.stage_index, freshRuns, shownRun].join(" "));
   $effect(() => {
     if (!barUp) return;
-    void opens; void serverHead; void run?.state; void run?.run?.stage_index; void unfolded;
+    void barMoved; void unfolded;
     untrack(() => void loadProjects());
   });
   $effect(() => {
@@ -2180,8 +2194,15 @@
    *  press asks first, as `rietx watch` does (WP-1405). */
   let stopAt = $state<MenuAt | null>(null);
   let stopButton: HTMLButtonElement | undefined = $state();
+  /** the run the question is about: following can go on to another meanwhile */
+  let stopOf: string | undefined;
+  $effect(() => {
+    void shownRun;
+    stopAt = null;
+  });
   function askStop() {
     if (!running || stopAt) return (stopAt = null);
+    stopOf = watch?.run?.id;
     const r = stopButton!.getBoundingClientRect();
     stopAt = { x: r.left, y: r.top };
   }
@@ -2191,7 +2212,7 @@
     try {
       // a run that ends at once is reported before this answers (`ended`)
       const at = ended;
-      const answer = await api.cancel();
+      const answer = await (watching ? api.cancel(stopOf) : api.cancel());
       if (ended === at) run = answer;
     } catch (error) {
       say("refusal", `refused: ${(error as Error).message}`);
@@ -2250,6 +2271,24 @@
     } catch (error) {
       noteUndo((error as Error).message);
     }
+  }
+
+  /** Show one run of the watched folder, or follow the newest again with null.
+   *  The frame that follows brings its views (`catchUp`). The answer is the
+   *  refusal's words, or "". */
+  async function showRun(id: string | null): Promise<string> {
+    try {
+      await api.watchRun(id);
+      return "";
+    } catch (error) {
+      return (error as Error).message;
+    }
+  }
+
+  async function backToLive() {
+    if (!watch?.folder) return showStep(null);
+    const said = await showRun(null);
+    if (said) noteUndo(said);
   }
 
   /** An editing window on a copy. The tab opens with the press, which a
@@ -2394,6 +2433,8 @@
     ...menuCommands("Projects", (project && !watching ? listing?.projects ?? [] : [])
       .filter((r) => r.path !== project?.path && !r.missing)
       .map((r) => ({ id: r.path, label: `Open ${r.name}`, disabled: busy })), (path) => void openListed(path)),
+    ...menuCommands("Runs", (barOfRuns ? runListing?.runs ?? [] : []).filter((r) => r.id !== watch?.run?.id)
+      .map((r) => ({ id: r.id, label: `Show ${r.name}` })), (id) => void showRun(id).then((said) => said && noteUndo(said))),
     ...menuCommands("File", fileMenuRef?.rows() ?? [], (id) => fileMenuRef?.runRow(id))
       .filter((c) => c.id !== "File:new"),
     ...(graphsUp && patternPanel ? menuCommands("Pattern graph", patternPanel.menuRows(),
@@ -2418,7 +2459,7 @@
   $effect(() => {
     if (paletteOpen) untrack(() => {
       void fileMenuRef?.loadRecent();
-      if (project && !watching) void loadProjects();
+      if (project && barThere) void loadProjects();
     });
   });
 
@@ -2428,8 +2469,8 @@
   /** Every command the frame has, each with its key and the Python it runs
    *  where it runs any (WP-2214 rows 241-242). Later pieces add theirs. */
   const commands = $derived<Command[]>([
-    { id: "projects", label: barUp ? "Hide the projects" : "Show the projects", echo: "",
-      key: keyText("projects"), disabled: !project || watching, run: () => toggleBar(true) },
+    { id: "projects", label: `${barUp ? "Hide" : "Show"} the ${barNoun}`, echo: "",
+      key: keyText("projects"), disabled: !project || !barThere, run: () => toggleBar(true) },
     { id: "graphs", label: graphsUp ? "Hide the graphs" : "Show the graphs", echo: "",
       key: keyText("graphs"), disabled: !project || !(showModel || filled), run: toggleGraphs },
     { id: "model", label: modelUp ? "Hide the model" : "Show the model", echo: "",
@@ -2501,7 +2542,7 @@
     { id: "keys", label: "Keyboard shortcuts", echo: "", key: "?", run: () => (keysOpen = true) },
   ]);
   /** What the palette and the key list offer: a watching window's looking only. */
-  const offered = $derived(watching ? commands.filter((c) => looks(c.id)
+  const offered = $derived(watching ? commands.filter((c) => looks(c.id) && (barOfRuns || c.id !== "projects")
     && !(record && /^(model|filter|report)/.test(c.id) && c.id !== "model")) : commands);
 
   /** A single letter and the palette command it runs (WP-2214 rows 231, 233,
@@ -2679,6 +2720,8 @@
           return;
         }
         write(eventLine(event));
+        // another run of the folder, which the Console tells of and no panel shows
+        if (event.run && event.run !== run?.watch?.run?.id) return;
         candidatesPanel?.event(event);
         seriesPanel?.event(event);
       },
@@ -2753,11 +2796,11 @@
 {/snippet}
 
 <header class="topbar">
-  {#if !watching}
+  {#if barThere}
     <!-- a click from the keyboard has no `detail` -->
     <button class="ib" bind:this={barButton} aria-pressed={barKept} disabled={!project}
-      aria-label={barKept ? "Hide the projects" : "Show the projects"}
-      title={tip(`${barKept ? "Hide" : "Show"} the projects`, "projects")}
+      aria-label={`${barKept ? "Hide" : "Show"} the ${barNoun}`}
+      title={tip(`${barKept ? "Hide" : "Show"} the ${barNoun}`, "projects")}
       data-hover-panel={project && !barKept ? "" : undefined}
       onpointerenter={overBar} onpointerleave={offBar}
       onclick={(e) => toggleBar(e.detail === 0)}><Icon name="projects" /></button>
@@ -2767,7 +2810,7 @@
     title={tip(`${graphsUp ? "Hide" : "Show"} the graphs`, "graphs")}
     >{@render sideIcon(stacked ? "top" : "left", graphsUp)}</button>
   {#if watch}
-    <WatchBar {watch} name={record ? watch.run?.label : projectStem(watch.path)} {wf} onworkflow={chooseWorkflow} shown={head} onlive={() => showStep(null)} oncopy={openCopy} />
+    <WatchBar {watch} name={record ? watch.run?.label : projectStem(watch.path)} {wf} onworkflow={chooseWorkflow} shown={head} onlive={backToLive} oncopy={openCopy} />
   {:else}
   <button class="mbtn wf" bind:this={wfButton} aria-haspopup="menu" aria-expanded={!!wfAt}
     disabled={!project} onclick={openWorkflows} title="Change the workflow">
@@ -2793,7 +2836,10 @@
 </header>
 
 <div class="body" style:--project-bar="{PROJECT_BAR_WIDTH}px">
-{#if barUp}
+{#if barUp && barOfRuns}
+  <ProjectBar bind:this={bar} runs={runListing} current={watch?.run?.id ?? null} docked={barDocked} failed={listError}
+    following={watch?.following} onrun={showRun} onclose={closeBar} onenter={overBar} onleave={offBar} />
+{:else if barUp}
   <ProjectBar bind:this={bar} {listing} current={project?.path ?? null} docked={barDocked} {busy} failed={listError}
     {unfolded} onfold={fold} onwork={openHistory}
     onopen={openListed} onnew={() => (newOpen = true)} onclose={closeBar} onsay={sayShared}
