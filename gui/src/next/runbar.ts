@@ -66,12 +66,21 @@ export function runTip(row: RunRow, when: (t: number) => string = startedAt): st
   ].filter(Boolean).join("\n");
 }
 
+const formats = new Map<string, Intl.DateTimeFormat>();
+
 /** The time a run started, to the second, as a person reads it. The day is left
- *  out where it is `now`'s. */
+ *  out where it is `now`'s. A format costs 70 µs to make, and a list has 500
+ *  runs, so each is made once. */
 export function startedAt(t: number, now?: number, digits?: 3): string {
   const today = now !== undefined && new Date(t * 1000).toDateString() === new Date(now).toDateString();
-  return new Intl.DateTimeFormat(undefined, { ...(today ? {} : { day: "numeric", month: "short" } as const),
-    hour: "2-digit", minute: "2-digit", second: "2-digit", fractionalSecondDigits: digits }).format(t * 1000);
+  const key = `${today}/${digits}`;
+  let format = formats.get(key);
+  if (!format) {
+    format = new Intl.DateTimeFormat(undefined, { ...(today ? {} : { day: "numeric", month: "short" } as const),
+      hour: "2-digit", minute: "2-digit", second: "2-digit", fractionalSecondDigits: digits });
+    formats.set(key, format);
+  }
+  return format.format(t * 1000);
 }
 
 /** The unnamed runs that started in one second with another, which a pool or a
