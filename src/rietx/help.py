@@ -3939,15 +3939,18 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         ),
     ),
     "HISTORY_RESTRAINT_IMAGE_UNSTATED": HelpEntry(
-        title="Stored restraint with a translation and no operation",
+        title="Stored restraint with no single symmetry image",
         description=(
-            "A restraint's translation is added to the image of the atom that its "
-            "symmetry operation gives. A history from release 1.14 or earlier can hold a "
-            "restraint with a translation and no operation. The fit that saved it dropped "
-            "the translation and took the nearest image, so the atoms may have been "
-            "pulled towards a distance or an angle meant for another image. The history "
-            "opens and its curves are drawn as they were. A Rietveld fit or an edit is "
-            "refused until you name the operation or set the translation to zero."
+            "Release 1.15 and earlier named the symmetry image in a restraint by a "
+            "number. The number counted a list that gets shorter when the atom sits on "
+            "a special position. The history reader turns each number into a CIF "
+            "symmetry code. It names a restraint here when the file does not say which "
+            "image was meant: the number fits two images, or the restraint has a "
+            "translation and no operation, or the translation is too long for a code. "
+            "The history opens and its curves are drawn as they were. A call that "
+            "uses the restraint, such as fit, evaluate or suggest, and an edit are "
+            "refused until you set the code. One edit sets the code of every restraint "
+            "named."
         ),
     ),
     "HISTORY_MOMENT_ION_UNSTATED": HelpEntry(
@@ -5988,9 +5991,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "is not restrained. A contact already inside its minimum when the run "
             "started, such as a bond you left out of the list, is not reported. Either rebuild the list with "
             "`anti_bump_restraints` from these coordinates, or with a wider margin, and refit; or, if "
-            "the contact is real (a hydrogen bond, say), lower that species pair's minimum distance. "
-            "If the same result has `SITE_MULTIPLICITY_KEPT`, settle the site it names before you "
-            "rebuild, or the new rows can hold other contacts."
+            "the contact is real (a hydrogen bond, say), lower that species pair's minimum distance."
         ),
     ),
     "RIGID_BODY_UNSUPPORTED": HelpEntry(

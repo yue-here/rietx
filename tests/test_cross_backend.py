@@ -405,8 +405,7 @@ def _state_toy_planarity():
                for k, (x, y, z) in enumerate(xyz)],
         restraints=[PlanarityRestraint(
             atoms=["C0", "C1", "C2", "C3", "C4", "C0"], sigma=0.02,
-            op_indices=[None, None, None, None, None, 0],
-            translations=[(0, 0, 0)] * 5 + [(0, 0, 1)])])])
+            symmetries=[None] * 5 + ["1_556"])])])
     ins = Instrument.debye_scherrer(wavelength=1.5406)
     tt = np.arange(20.0, 40.0, 0.1)
     pattern = PatternData(two_theta=tt.tolist(), intensity=np.ones_like(tt).tolist())
@@ -446,8 +445,7 @@ def _state_toy_torsion():
         restraints=[
             TorsionRestraint(atoms=["C0", "C1", "C2", "C3"], target_deg=180.0, sigma=2.0),
             TorsionRestraint(atoms=["C0", "C1", "C2", "C4"], target_deg=60.0, sigma=3.0,
-                             op_indices=[None, None, None, 0],
-                             translations=[(0, 0, 0)] * 3 + [(0, 0, 0)])])])
+                             symmetries=[None, None, None, "."])])])
     ins = Instrument.debye_scherrer(wavelength=1.5406)
     tt = np.arange(20.0, 40.0, 0.1)
     pattern = PatternData(two_theta=tt.tolist(), intensity=np.ones_like(tt).tolist())
@@ -1259,7 +1257,7 @@ def _state_bodies():
                                BodyTorsion(name="t1", axis=("C0", "C5"),
                                            moves=["Br"], angle=-7.0)])
     phase = phase.model_copy(update={"restraints": [
-        BondRestraint(atom_i="Br", atom_j="Li", target=3.0, sigma=0.05, op_index=0)]})
+        BondRestraint(atom_i="Br", atom_j="Li", target=3.0, sigma=0.05, symmetry_j="1_555")]})
     structure = Structure(phases=[Phase.model_validate(phase.model_dump())])
     # the lab instrument, over 10-30° only: the traced backends unroll the
     # per-reflection loop, and a triclinic cell to 120° is thousands of

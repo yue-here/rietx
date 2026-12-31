@@ -5576,10 +5576,11 @@ class Refinement:
         refuses the edit, since a list changed in place re-ran no check.  So
         does a tie on an atom the working list lost in place, which a fit
         refuses too.
-        A carried restraint whose ``op_index`` numbers an orbit the edit
-        changed, by moving its atom onto or off a special position, refuses
-        the edit too and names the restraint
-        (:func:`~.crystallography.twins.restraint_images_moved`, WP-2140).
+        A carried restraint keeps its symmetry image when its atom moves onto
+        or off a special position.  An edit that changes the space group's
+        operations, so that the restraint's code names another one, is refused
+        and names the restraint
+        (:func:`~.crystallography.twins.restraint_images_moved`, WP-2435).
 
         **A site keeps the count its fit used.**  A fit that carried an atom onto
         a special position goes on counting it by the orbit it started with
@@ -5662,11 +5663,9 @@ class Refinement:
                 candidate._check_atom_references()
             except ValueError as exc:
                 raise ValueError(
-                    f"this model names its atoms in a way a structure may not, "
-                    f"so the edit is refused rather than recorded: {exc}") from None
-            # a restraint's op_index numbers its atom's orbit split, which an
-            # edit moving the atom onto or off a special position changes
-            # (WP-2140)
+                    f"the edit is refused rather than recorded: {exc}") from None
+            # a restraint's code counts the group's operations, which an edit
+            # of the group changes (WP-2140, WP-2435)
             moved = restraint_images_moved(self.structure, candidate)
             if moved:
                 raise ValueError(
@@ -16858,10 +16857,8 @@ def _answer_diagnostics(model: CompiledModel, table: ParameterTable,
     out += _origin_diagnostics(table, stages, origins=origins)
     out += _window_loss_diagnostics(stages)
     if model.mode == "rietveld":
-        # the rows' op_index counts the images this model was solved with
-        sites = [cp.sites for cp in model.phases]
-        out += _restraint_pairs_stale_diagnostics(structure, since, sites)
-        out += _body_contacts_unchecked_diagnostics(structure, since, sites)
+        out += _restraint_pairs_stale_diagnostics(structure, since)
+        out += _body_contacts_unchecked_diagnostics(structure, since)
     out += _restraints_not_applied_diagnostics(
         structure, model.mode, _moved_paths(table, (p for s in stages for p in s.freed)))
     return out
@@ -19905,8 +19902,8 @@ def _contact_geometry(phase) -> tuple:
             phase.cell.lengths_angles())
 
 
-def _restraint_pairs_stale_diagnostics(structure: Structure, since: list,
-                                       sites: list | None = None) -> list[Diagnostic]:
+def _restraint_pairs_stale_diagnostics(structure: Structure,
+                                       since: list) -> list[Diagnostic]:
     """``RESTRAINT_PAIRS_STALE`` — a contact inside r₀ that no row restrains.
 
     The anti-bump pair list is built by the caller, once, so the plan's row
@@ -19923,31 +19920,20 @@ def _restraint_pairs_stale_diagnostics(structure: Structure, since: list,
     never named, which makes "entered" true.  A phase whose coordinates and
     cell are bit-for-bit where they started has the same contacts, so none
     entered and neither search runs.  ``run_stage`` runs it too, one stage's
-    start being its own ``since``.  ``sites`` is, per phase, what the rows'
-    images are counted in; ``None`` counts them afresh.
+    start being its own ``since``.
     """
-    from .model.restraints import anti_bump_contact_keys, landed_atoms, stale_anti_bump_pairs
-    from .schemas.structure import AntiBumpRestraint
+    from .model.restraints import anti_bump_contact_keys, stale_anti_bump_pairs
 
     out: list[Diagnostic] = []
-    for phase, start, at in zip(structure.phases, since,
-                                sites or [None] * len(since), strict=True):
+    for phase, start in zip(structure.phases, since, strict=True):
         if start is None or _contact_geometry(start) == _contact_geometry(phase):
             continue
-        stale = stale_anti_bump_pairs(phase, since=anti_bump_contact_keys(start, sites=at),
-                                      sites=at)
+        stale = stale_anti_bump_pairs(phase, since=anti_bump_contact_keys(start))
         if not stale:
             continue
         shown = "; ".join(f"{i}–{j} {d:.3f} Å (r₀ {r0:.3g})"
                           for i, j, d, r0 in stale[:RESTRAINT_PAIRS_STALE_LISTED])
         more = len(stale) - RESTRAINT_PAIRS_STALE_LISTED
-        # rows rebuilt now number the shorter list, and a refit reads the longer
-        ends = {k for r in phase.restraints if isinstance(r, AntiBumpRestraint)
-                for k in (r.atom_i, r.atom_j)}
-        species = {a.species for a in phase.atoms if a.label in ends}
-        kept = [] if at is None else [
-            phase.atoms[j].label for j in landed_atoms(phase, at)
-            if phase.atoms[j].species in species]
         out.append(Diagnostic(
             level="warning", code="RESTRAINT_PAIRS_STALE",
             where=sorted({f"{phase.name} {k}" for i, j, _, _ in stale
@@ -19958,15 +19944,9 @@ def _restraint_pairs_stale_diagnostics(structure: Structure, since: list,
                      f"in the pair list: "
                      f"{shown}" + (f"; and {more} more" if more > 0 else "")),
             suggestion="rebuild the list with anti_bump_restraints from these "
-                       "coordinates (or with a wider margin) and refit"
-                       + ("" if not kept else
-                          f", but settle {', '.join(kept)} first as "
-                          "SITE_MULTIPLICITY_KEPT says, since until then a refit reads "
-                          "new rows in the images from before the atom came onto its "
-                          "position, and they can hold other contacts")
-                       + "; or, if the contact is real, lower that species pair's "
-                       "minimum distance"
-                       + (" in the rows as they are, with nothing settled" if kept else "")))
+                       "coordinates (or with a wider margin) and refit; or, if "
+                       "the contact is real, lower that species pair's minimum "
+                       "distance"))
     return out
 
 
@@ -20013,8 +19993,8 @@ def _linear_stale_diagnostics(structure: Structure, values: dict) -> list[Diagno
     return out
 
 
-def _body_contacts_unchecked_diagnostics(structure: Structure, since: list,
-                                          sites: list | None = None) -> list[Diagnostic]:
+def _body_contacts_unchecked_diagnostics(structure: Structure,
+                                          since: list) -> list[Diagnostic]:
     """``RESTRAINT_BODY_CONTACTS_UNCHECKED`` — a torsion turned inside a body
     whose own contacts the anti-bump checks do not search (WP-2144, #1507).
 
@@ -20028,16 +20008,14 @@ def _body_contacts_unchecked_diagnostics(structure: Structure, since: list,
     (:func:`rietx.model.restraints.body_own_rows`).  ``since`` is each phase
     as the run started (:func:`_anti_bump_start_phases`), so a phase without
     an anti-bump row is never searched, and a torsion that did not move
-    cannot have folded anything the caller did not start from.  ``sites`` is
-    as in :func:`_restraint_pairs_stale_diagnostics`.
+    cannot have folded anything the caller did not start from.
     """
     from ._display import moved
     from .model.restraints import body_own_rows
     from .params.bodies import wrap_degrees
 
     out: list[Diagnostic] = []
-    for phase, start, at in zip(structure.phases, since,
-                                sites or [None] * len(since), strict=True):
+    for phase, start in zip(structure.phases, since, strict=True):
         if start is None:
             continue
         # wrapped on both sides: write-back stores every torsion's angle
@@ -20057,7 +20035,7 @@ def _body_contacts_unchecked_diagnostics(structure: Structure, since: list,
         # torsion turned
         if not turned_in:
             continue
-        for name, rows in body_own_rows(phase, sites=at).items():
+        for name, rows in body_own_rows(phase).items():
             if name not in turned_in:
                 continue
             body = next(b for b in phase.rigid_bodies if b.name == name)
@@ -20434,9 +20412,10 @@ def _compile_step(node: HistoryNode, structure: Structure, instrument: Instrumen
     ``table`` gives the parameters that can move, ``None`` making no claim, and
     ``orbit_split`` is :func:`_fitted_sites`'.
 
-    A restraint whose translation has no operation is refused by a new fit.
-    The fit of a stored step took the nearest image, so the step is drawn with
-    that one (WP-2425).
+    A new fit refuses a restraint whose image no code states, and a stored step
+    is still drawn.  One whose translation has no operation takes the nearest
+    image, as its fit did (WP-2425).  Any other is left out
+    (:func:`~.schemas.structure.structure_as_it_ran`).
     """
     action, state = node.action, node.state
     return _compile_for(structure_as_it_ran(structure), instrument, data, mode=state.mode,

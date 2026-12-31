@@ -342,6 +342,7 @@ WALKED: dict[str, int] = {
     "io/projects/topas_tof.py": 2006,
     "gui/imports.py": 2006,
     "gui/symmetry.py": 2006,
+    "_symcode.py": 2002,
 }
 
 #: Every top-level entry of the package the walk leaves out, with the reason.
@@ -2890,19 +2891,30 @@ ROWS: tuple[Row, ...] = (
     Row("HISTORY_RESTRAINT_IMAGE_UNSTATED", "code", tier=1, ambiguity=3,
         response="warning",
         responds=("recheck the distances and angles of the named atoms before quoting them, since "
-                  "the saved fit restrained the nearest image; name the operation, or drop the "
-                  "translation, before a Rietveld fit or an edit, which refuse until then"),
+                  "the saved fit may have restrained another image; set the symmetry code of "
+                  "every restraint named, in one edit, before a call that uses them, which "
+                  "refuses until then"),
         scope=("all",),
-        evidence=("a statement about the file: fires once per restraint that the head or "
-                  "the last fit above it holds with a translation and no operation "
-                  "(schemas.structure.unread_translations), which no compile ever read; a new "
+        evidence=("a statement about the file: names each restraint that the head or "
+                  "the last fit above it holds with a stored image no single symmetry code states "
+                  "(rietx._symcode.fault): a number with two readings, a translation with no "
+                  "operation, or one too long for a code; a new "
                   "restraint refuses the input, and Yue's ruling of 2026-11-03, old files "
-                  "must always open, keeps the document readable. No image is picked. An earlier step "
+                  "must always open, keeps the document readable. For a number with two "
+                  "readings, both codes are kept and neither is picked. Two readings of a number on "
+                  "a special position are made with no note (stored_images.settle). The code "
+                  "the step before settled is carried where this step begins with that step's whole "
+                  "restraint list and the restraint has the length or angle it had there; a "
+                  "restraint typed again with all of that the same, or a plane, which has no "
+                  "length, reads as the old one. And an atom exactly on its position, which no "
+                  "earlier step had beside it or off it, is read in its own list. An earlier step "
                   "is silent, or the note would stand at every opening after the restraint was "
-                  "put right and the fit rerun. Dissenter: someone whose nearest image was the "
-                  "one meant, at the cost of one check. A code "
+                  "put right and the fit rerun. Dissenters: someone whose nearest image was the "
+                  "one meant, and someone who typed 0.3333 for 1/3 and never moved the atom, whose "
+                  "file reads as one a fit stopped beside the position, each at the cost of one "
+                  "check. A code "
                   "apart from HISTORY_ATOM_REFERENCES_KEPT, since that one's restraint never "
-                  "fitted and this one's did (generality.md, Attention is a cost, clause 2)")),
+                  "fitted and this one's may have (generality.md, Attention is a cost, clause 2)")),
     Row("HISTORY_CELL_TIE_CORRECTED", "code", tier=1, ambiguity=1,
         response="info",
         responds="nothing to do: every fit of the stored model built the entry this way",
@@ -11158,8 +11170,9 @@ ROWS: tuple[Row, ...] = (
                   "CIFs of tests/data, where no phase asks for over 462 angles or 6 453 chains. "
                   "SHELXL's CONN keeps the nearest 12 by default, and CrysFML sizes its lists "
                   "from the search radius and stops where one overflows (WP-2428)")),
-    Row("rietx.model.geometry.SYMMETRY_CODE_MAX_SHIFT", "constant", tier=1, value=4,
-        evidence="format: CIF symmetry code digit = shift + 5, so -4..+4 (docstring)"),
+    Row("rietx._symcode.SYMMETRY_CODE_MAX_SHIFT", "constant", tier=1, value=4,
+        evidence="format: CIF symmetry code digit = shift + 5, so -4..+4 (docstring); past it "
+                 "a restraint's builder raises, and a stored restraint is named"),
     Row("rietx.model.geometry.VARIANCE_CANCELLATION_FLOOR", "constant", tier=1, value=1e-12,
         evidence=("numerical floor: about 4.5e3 x fp64 eps, five orders below the smallest powder "
                   "esd (docstring); stops 90.00000000000(43)")),
@@ -17618,8 +17631,9 @@ ROWS: tuple[Row, ...] = (
                   "placeholder; picks none")),
     Row("HISTORY_RESTRAINT_IMAGE_UNSTATED.suggestion", "suggestion", tier=1, ambiguity=1,
         value=1,
-        evidence=("arithmetic: names what the dropped translation may have moved, and the two "
-                  "edits that state an image; picks neither")),
+        evidence=("arithmetic: names what the wrong image may have moved, the one edit that "
+                  "states every image, and for a two-atom restraint the geometry() call that "
+                  "measures each code its number could mean; picks none")),
     Row("HISTORY_CLASHING_STEP_SKIPPED.suggestion", "suggestion", tier=1, ambiguity=1,
         value=1,
         evidence=("arithmetic: names the kept lines, and a copy of the file without them "

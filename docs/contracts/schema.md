@@ -1565,7 +1565,8 @@ in, and one that disagrees with ``line`` is refused. A list of more than one vec
 is refused by name for now, so a second one will need no format change. Additive
 and defaulted to ``None``; an older build refuses a document carrying the key. The
 type is provisional by declaration. Nothing about what is modulated is stored.
-No other field or default of the pydantic models differs from 1.15.0's.
+Apart from the restraint fields at the end of this entry, no other field or default of
+the pydantic models differs from 1.15.0's.
 
 Also in 0.65, three changes of value or of what is accepted, with no field added.  A
 ``Parameter`` in a nested dict that leaves out ``min``, ``max`` or ``unit``
@@ -1575,3 +1576,15 @@ names a pattern whose moment modulus was under its floor and raised to it
 (#2736).  W, ``gauss_size`` and ``gauss_strain`` have no esd where all three are
 refined, and ``PhaseMicrostructure.size_agreement`` and ``strain_agreement`` are ``None``
 where a refined width has none (#2733).
+
+Also in 0.65 (WP-2435, Yue's ruling on #2719), and not additive: a restraint names a symmetry
+image by its CIF code, ``"2_655"``, counted in the space group's own list of operations.
+``BondRestraint``, ``TetherRestraint`` and ``AntiBumpRestraint`` take ``symmetry_j`` where they
+took ``op_index`` and ``translation``, ``AngleRestraint`` takes ``symmetry_i`` and
+``symmetry_k``, and ``PlanarityRestraint`` and ``TorsionRestraint`` take ``symmetries``.  A
+restraint written with an old field is refused, and the message names the code.  A stored
+document is read onto codes, each number through the structure beside it.  That goes by the old
+fields' names and not by the version, so a document an earlier 0.65 build wrote is read the same
+way.  A history keeps a number that fits two images as both codes joined by ``|``, and
+``HISTORY_RESTRAINT_IMAGE_UNSTATED`` names it; a ``Structure`` dump alone is refused there.  An
+older build refuses a restraint holding the new fields.
