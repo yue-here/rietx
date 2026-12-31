@@ -20,6 +20,9 @@ raise, so the ladder keeps its cold rung. Four arms:
   ``free`` arm fitted on frame 0 (0.00797 deg), the calibration, and ``declare=rietx.Declaration(held=[...])`` holds it on
   every frame; frame 2 forced cold. The series' acceptance row "a fixed value
   stays fixed" reads this arm.
+- ``declared_climbs`` (the milestone's close): the same declaration, with frame
+  2's warm attempts run to their end and then called diverged, so all three
+  attempts finish and each one's zero shift is on record (``attempts``).
 
 Prints one row per frame and writes ``cold_rung.json`` beside this file.
 """
@@ -53,6 +56,17 @@ FORCED = 2
 PATH = "instrument.zero_shift"
 
 _original_fit_one = SequentialRefinement._fit_one
+#: ``(frame, zero shift)`` of every attempt that finished, in order
+ATTEMPTS: list[tuple[int, float]] = []
+
+
+def _climbing(self, data, label, previous, *args, **kwargs):
+    """Call frame FORCED's warm attempts diverged once they have finished."""
+    ref, result = _original_fit_one(self, data, label, previous, *args, **kwargs)
+    ATTEMPTS.append((args[8], ref.instrument.zero_shift.value))
+    if args[8] == FORCED and previous is not None:
+        result = result.model_copy(update={"status": "diverged"})
+    return ref, result
 
 
 def _forcing(self, data, label, previous, *args, **kwargs):
@@ -65,7 +79,7 @@ def _forcing(self, data, label, previous, *args, **kwargs):
 
 def run(arm: str, patterns, calibrated: float | None = None) -> list[dict]:
     structure, instrument = _start_models()
-    if arm == "declared_forced":
+    if arm.startswith("declared_"):
         instrument.zero_shift.value = calibrated
     series = SequentialRefinement(structure, instrument)
     kept: dict[str, float] = {}
@@ -88,10 +102,12 @@ def run(arm: str, patterns, calibrated: float | None = None) -> list[dict]:
     elif arm == "hooks_forced":
         hooks = {"constrain": constrain, "prepare": prepare,
                  "on_result": on_result}
-    elif arm == "declared_forced":
+    elif arm.startswith("declared_"):
         hooks = {"declare": rietx.Declaration(held=[PATH])}
     forced = arm != "free"
-    SequentialRefinement._fit_one = _forcing if forced else _original_fit_one
+    ATTEMPTS.clear()
+    SequentialRefinement._fit_one = (_climbing if arm == "declared_climbs"
+                                     else _forcing if forced else _original_fit_one)
     try:
         result = series.fit(patterns, plan="mccusker_default", **hooks)
     finally:
@@ -110,6 +126,7 @@ def run(arm: str, patterns, calibrated: float | None = None) -> list[dict]:
             "zero_shift": ins.zero_shift.value, "zero_esd": esd,
             "cell_a_ppm": 1e6 * (a_fit - a_true) / a_true,
             "gof": entry.statistics.gof if entry.statistics else None,
+            "attempts": [z for f, z in ATTEMPTS if f == k],
         })
     return rows
 
@@ -128,8 +145,8 @@ def main() -> None:
     }
     for arm in ("free", "free_forced", "held_forced", "hooks_forced"):
         out["rows"].extend(run(arm, patterns))
-    out["rows"].extend(run("declared_forced", patterns,
-                           calibrated=out["rows"][0]["zero_shift"]))
+    for arm in ("declared_forced", "declared_climbs"):
+        out["rows"].extend(run(arm, patterns, calibrated=out["rows"][0]["zero_shift"]))
     out["seconds"] = round(time.time() - t0, 1)
     print(f"{'arm':13s} {'frame':>5s} {'rung':>11s} {'zero (deg)':>11s} "
           f"{'esd':>9s} {'cell a (ppm)':>12s} {'GoF':>6s}")

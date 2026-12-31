@@ -201,10 +201,23 @@ For any other format, read the temperatures from your own log.
 
 ## When the instrument cannot be held
 
-Pass `plan="mccusker_default"` when the setup may have changed during the series, or when no calibration exists.
+Pass `plan="mccusker_default"` when the setup may have changed during the series, or when you have neither a standard nor a pattern sharp enough to calibrate on.
 It refines the profile terms on every pattern, beside the scale, background and cell.
 It also refines one peak-position correction, the specimen displacement on a flat plate in reflection and the zero shift otherwise.
 It assumes nothing about the experiment, and its widths mix the instrument with the specimen.
+
+An instrument read from a file or from a saved profile has its zero shift and profile terms [fixed](../reference/instrument-files.md), and no plan refines them until you give them back to it.
+Left fixed under `mccusker_default`, they hold every peak width for the whole series, because that plan refines no specimen broadening.
+[`HOLD_BLOCKED_PLAN`](../reference/diagnostics-stages.md#hold_blocked_plan) names them on each pattern.
+A change in peak width then moves the lattice parameters.
+Give the terms back, and start the series from that `Refinement`:
+
+<!-- api-doc: no-exec — it needs an instrument file and a series of your own -->
+```python
+ref = rx.Refinement(structure, instrument)
+ref.set_vary(["instrument.zero_shift", "instrument.profile.*"], None)
+series = rx.refine_sequential(patterns, ref, plan="mccusker_default")
+```
 
 ## Say which patterns a phase exists in
 
