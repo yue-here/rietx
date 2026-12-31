@@ -2010,11 +2010,23 @@ CELL_RELATION_HELP: dict[str, HelpEntry] = {
 #: no threshold.
 _CONFIDENCE_GATE = "reference/indexing.html#the-confidence-gate"
 
+#: What the grade ``medium`` says, in the manual's words.  No entry is about
+#: the grade itself, so two that a reader of one meets carry it: the caveat
+#: of a cell some engine missed, and the run no fit tested.
+_MEDIUM_MEANS = (
+    "`medium` means that nothing has been found against the cell so far. Several "
+    "cells can be `medium`, and the true one may not be listed."
+)
+
 INDEXING_CAVEAT_HELP: dict[str, HelpEntry] = {
     "engines_disagree": HelpEntry(
         title="Engines disagree",
         label="engines disagree",
-        description="Some engine that ran did not find this lattice. It caps the grade.",
+        description=(
+            "Some engine that ran did not find this lattice. It caps the grade. A cell "
+            "only one engine found grades low whatever its caveats. That is a label on a "
+            "listed cell, not evidence against it. " + _MEDIUM_MEANS
+        ),
         anchor=_CONFIDENCE_GATE,
     ),
     "geometric_ambiguity": HelpEntry(
@@ -2022,8 +2034,18 @@ INDEXING_CAVEAT_HELP: dict[str, HelpEntry] = {
         label="another cell fits as well",
         description=(
             "The candidate has an ambiguity partner, a different cell that indexes "
-            "the same lines, or the ambiguity walk never reached it. It refutes the "
-            "candidate."
+            "the same lines. It refutes the candidate."
+        ),
+        anchor=_CONFIDENCE_GATE,
+    ),
+    "ambiguity_unchecked": HelpEntry(
+        title="Not checked for another cell",
+        label="not checked for another cell that fits",
+        description=(
+            "Nobody looked for a different cell that indexes the same lines: the "
+            "candidate was outside the checked set, or the run stopped or the check "
+            "refused the cell first. It caps the grade, since an unasked question is "
+            "not evidence against the cell."
         ),
         anchor=_CONFIDENCE_GATE,
     ),
@@ -2032,7 +2054,8 @@ INDEXING_CAVEAT_HELP: dict[str, HelpEntry] = {
         label="figures of merit disagree",
         description=(
             "The figures of merit put different candidates first. It is written on "
-            "every candidate of the run, and it refutes."
+            "every candidate of the run, so it says nothing about one cell. It caps "
+            "the grade."
         ),
         anchor=_CONFIDENCE_GATE,
     ),
@@ -2070,8 +2093,19 @@ INDEXING_CAVEAT_HELP: dict[str, HelpEntry] = {
         title="Whole-pattern check failed",
         label="whole-pattern check failed",
         description=(
-            "The whole-profile fit on this candidate failed or diverged. It refutes "
+            "The whole-profile fit on this candidate ran and diverged. It refutes "
             "the candidate."
+        ),
+        anchor=_CONFIDENCE_GATE,
+    ),
+    "validation_raised": HelpEntry(
+        title="Whole-pattern check stopped with an error",
+        label="whole-pattern check stopped with an error",
+        description=(
+            "The whole-profile fit on this candidate raised an error, so nothing was "
+            "measured. It caps the grade. An error on every candidate points at what the "
+            "fits share, the pattern, `two_theta_limits` and the instrument, not at "
+            "the cells."
         ),
         anchor=_CONFIDENCE_GATE,
     ),
@@ -4080,7 +4114,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "The whole-run time limit ended the search, or the validation fits used up "
             "their share of it. Some systems were searched in part, some were never "
-            "reached, and some candidates were not validated. A missing cell or a "
+            "reached, and some candidates were not validated, or not checked for another "
+            "cell that fits as well. A missing cell or a "
             "missing system is then no evidence of absence. Raise the limit, or narrow "
             "the systems to where the cell can live."
         ),
@@ -4155,11 +4190,14 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "INDEX_NOT_VALIDATED": HelpEntry(
         title="Candidates were not checked against the pattern",
         description=(
-            "No whole-pattern fit ran, so no candidate was tested against the whole "
-            "profile. The figure-of-merit panel sees only the strongest lines. It is "
+            "No whole-pattern fit ran, or every one that ran stopped with an error, so no "
+            "candidate was tested against the whole profile. The figure-of-merit panel sees only the strongest lines. It is "
             "blind to impurity peaks and to reflections a cell predicts where the "
-            "pattern has none. Every candidate is capped below high confidence. To "
-            "validate them, pass the data and the instrument and leave `validate` on."
+            "pattern has none. Every candidate is capped below high confidence. "
+            + _MEDIUM_MEANS + " To "
+            "validate them, pass the data and the instrument and leave `validate` on. "
+            "Where the fits stopped with an error, read it first, then check "
+            "the pattern, `two_theta_limits` and the instrument."
         ),
     ),
     "INDEX_PREDICTED_BUT_ABSENT": HelpEntry(
@@ -4293,8 +4331,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "The whole-pattern fit that validates this candidate raised an "
             "error, so nothing was measured for it. The candidate is neither supported "
-            "nor refuted. A mis-declared instrument profile, or a wavelength on an "
-            "absorption edge, fails every candidate alike. Check those first."
+            "nor refuted, and `validation_raised` caps its grade. Read the error "
+            "first. If every candidate fails alike, check what the fits share: "
+            "the pattern, `two_theta_limits` and the instrument."
         ),
     ),
     "INDEX_VOLUME_TOO_LARGE": HelpEntry(
