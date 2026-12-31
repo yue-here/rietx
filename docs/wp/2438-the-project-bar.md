@@ -238,7 +238,11 @@ npm --prefix gui test && npm --prefix gui run check
   and portability 1602 passed, 9 skipped. vitest 1545, svelte-check and ruff clean. No measured number can move. The
   built page is not in the branch.
 
-    *Review.* `/code-review high` on the diff of the six answers gave eight findings, all fixed: the
+   Part B's CI had failed on one
+  test: `gui-guide.md` was 5 characters over its 50 000. The bar's section is cut in both parts, and
+  the page has little room for the next one.
+
+  *Review.* `/code-review high` on the diff of the six answers gave eight findings, all fixed: the
   Locate dialog went with a bar that hid, a renamed project's old runs read as named, a run with no
   `meta.json` lost its label, the day's change at midnight left yesterday's runs undated, the keyboard's
   place was lost on widening, a called-up bar came back after Close, a long time cut the name and pushed
