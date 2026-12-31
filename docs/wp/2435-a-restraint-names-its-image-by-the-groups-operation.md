@@ -115,7 +115,7 @@ documents opens on its old contact or is named.
     its name (1.12 recorded the closing window tolerance on every `run_stage`, so that alone tells nothing). Where none is there it says
     "may have". A call stopped part way and run again reads as one call, with no note. A restraint taken out or changed since is
     named too, and a later fit of the cell alone does not end the note, since the atoms stand where the wrong contact pulled them. At a
-    merge each atom is followed to the parent it came from. On
+    merge each coordinate is followed to the parent it came from. On
     1.14.0's own history a fit from the step named meets the restraint (Rwp 0.0009), and one from the saved coordinates stops at 0.467.
   - *The GUI* answered a limit set beside a named row with a list of validation errors. It gives the note's sentence.
   - *A shift of -5* has the code digit 0. It was read and never written; now it is both (-5 to 4).

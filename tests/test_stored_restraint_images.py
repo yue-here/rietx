@@ -405,7 +405,7 @@ def test_a_refit_from_the_file_holds_the_old_contacts(tmp_path):
 def _saved(tmp_path, keep=("n0000", "n0001", "n0002", "n0003"), schema=None, change=None):
     """The fixture's log cut to the steps ``keep``, each on the one before, and the notes on what its fits restrained.
 
-    ``schema`` restamps every step, and ``change(nodes)`` edits them first."""
+    ``schema`` restamps every step, and ``change(nodes)`` edits them first, or adds to them."""
     lines = [json.loads(x) for x in (FIXTURE / "history.jsonl").read_text(encoding="utf-8").splitlines()]
     nodes = {x["node"]["id"]: x["node"] for x in lines if x["record"] == "node" and x["node"]["id"] in keep}
     for was, node in zip([None, *keep], nodes.values(), strict=False):
@@ -417,9 +417,8 @@ def _saved(tmp_path, keep=("n0000", "n0001", "n0002", "n0003"), schema=None, cha
     if change:
         change(nodes)
     log = tmp_path / "history.jsonl"
-    log.write_text("".join(json.dumps(x) + "\n" for x in lines
-                           if x["record"] == "header" or x["record"] == "node" and x["node"]["id"] in keep),
-                   encoding="utf-8")
+    log.write_text("".join(json.dumps(x) + "\n" for x in (
+        lines[0], *({"record": "node", "node": node} for node in nodes.values()))), encoding="utf-8")
     notes = []
     return RefinementTree.load(log, diagnostics=notes), [d for d in notes if d.code == OTHER]
 
@@ -680,16 +679,73 @@ def test_a_merge_is_followed_to_the_parent_its_atoms_came_from(tmp_path):
     assert any("restraint 0 of" in d.message and "n0003 restrained" in d.message for d in notes)
 
 
-def test_a_merge_of_atoms_from_two_parents_is_followed_to_each(tmp_path):
-    """Mn from the first parent, and O1 from the second, the fit that pulled the wrong contact."""
+def _step(nodes, step, parents, kind="edit_model"):
+    """A new step holding a copy of its last parent's state."""
+    nodes[step] = json.loads(json.dumps(nodes[parents[-1]]))
+    nodes[step].update(id=step, parents=parents)
+    nodes[step]["action"]["kind"] = kind
+    return {a["label"]: a for a in _phase_of(nodes, step)["atoms"]}
+
+
+def _first(notes):
+    return next((d for d in notes if "restraint 0 of" in d.message), None)
+
+
+@pytest.mark.parametrize("ours", [("Mn", "xyz"), ("O1", "x")])
+def test_a_merge_is_followed_to_the_parent_each_coordinate_came_from(tmp_path, ours):
+    """One side edited an atom, the other is the fit that pulled the wrong contact, and the merge holds some of each."""
+    label, axes = ours
+
     def merged(nodes):
-        _merged(nodes)
-        left, both = _phase_of(nodes, "n0004"), _phase_of(nodes, "n0005")
-        left["atoms"][0]["x"]["value"] += 1e-3
-        both["atoms"][0] = left["atoms"][0]
-    _, notes = _saved(tmp_path, ALL, change=merged)
-    named = next(d for d in notes if "restraint 0 of" in d.message)
+        left = _step(nodes, "a", ["n0002"])
+        both = _step(nodes, "m", ["a", "n0003"], "merge")
+        for axis in axes:
+            left[label][axis]["value"] += 1e-3
+            both[label][axis]["value"] = left[label][axis]["value"]
+    named = _first(_saved(tmp_path, ALL[:4], change=merged)[1])
     assert "n0003 restrained" in named.message and "checkout('n0002')" in named.suggestion
+
+
+def test_an_atom_put_back_before_a_merge_is_not_named(tmp_path):
+    """O1 stands where it stood before the fit.  Mn is the other side's, so it says nothing of the fit."""
+    def merged(nodes):
+        left = _step(nodes, "a", ["n0002"])
+        back = _step(nodes, "b", ["n0003"])
+        for label, atom in back.items():
+            atom.update(json.loads(json.dumps(left[label])))
+        _phase_of(nodes, "b")["cell"] = _phase_of(nodes, "a")["cell"]
+        left["Mn"]["x"]["value"] += 1e-3
+        _step(nodes, "m", ["b", "a"], "merge")
+    assert _saved(tmp_path, ALL[:4])[1] and _saved(tmp_path, ALL[:4], change=merged)[1] == []
+
+
+def test_a_side_with_nothing_left_of_its_fit_does_not_hide_the_other(tmp_path):
+    """Both sides fitted the wrong contact.  The first put Mn back afterwards, and the second's O1 still stands."""
+    def merged(nodes):
+        fit = _step(nodes, "f", ["n0003"], "stage")
+        nodes["f"].update(parents=["n0002"], action=json.loads(json.dumps(nodes["n0003"]["action"])))
+        fit["Mn"]["x"]["value"] += 1e-3
+        back = _step(nodes, "b", ["f"])
+        back["Mn"]["x"]["value"] -= 1e-3
+        for axis in "xyz":
+            back["O1"][axis]["value"] += 1e-3
+        for name in ("a", "b", "c", "alpha", "beta", "gamma"):
+            _phase_of(nodes, "b")["cell"][name]["value"] += 1e-3
+        both = _step(nodes, "m", ["b", "n0003"], "merge")
+        both["Mn"]["x"]["value"] = back["Mn"]["x"]["value"] = nodes["n0002"]["state"]["structure"]["phases"][0][
+            "atoms"][0]["x"]["value"]
+    named = _first(_saved(tmp_path, ALL[:4], change=merged)[1])
+    assert "The fit saved as n0003 restrained" in named.message
+
+
+def test_a_history_of_many_merges_opens(tmp_path):
+    def merged(nodes):
+        last = "n0003"
+        for k in range(400):
+            _step(nodes, f"s{k}", [last])
+            _step(nodes, f"m{k}", [last, f"s{k}"], "merge")
+            last = f"m{k}"
+    assert "n0003 restrained" in _first(_saved(tmp_path, ALL[:4], change=merged)[1]).message
 
 
 def _taken_out(nodes):
@@ -725,9 +781,10 @@ def test_a_restraint_changed_since_is_not_said_to_be_gone(tmp_path):
     assert "took that restraint out or changed it" in named.message
 
 
-def test_a_second_restraint_on_the_pulled_contact_hides_nothing(tmp_path):
+@pytest.mark.parametrize("set_since", [False, True])
+def test_a_second_restraint_on_the_pulled_contact_hides_nothing(tmp_path, set_since):
     """The contact the fit wrongly pulled had a restraint of its own.  An edit by this release that takes the first one
-    out leaves that one, which nobody set since."""
+    out leaves that one, which nobody set since.  One that sets the first to that contact has followed the note."""
     def beside(nodes, k):
         for step in nodes:
             rows = _phase_of(nodes, step)["restraints"]
@@ -749,11 +806,13 @@ def test_a_second_restraint_on_the_pulled_contact_hides_nothing(tmp_path):
         beside(nodes, k)
         nodes["n0004"]["schema_version"] = SCHEMA_VERSION
         nodes["n0004"]["state"]["structure"] = tree.nodes["n0004"].state.structure.model_dump(mode="json")
-        _phase_of(nodes, "n0004")["restraints"] = rows[-1:]
+        _phase_of(nodes, "n0004")["restraints"] = now
+    set_to = {key: "3_555" if value == "2_555" else value for key, value in rows[0].items()}
+    now = [set_to, rows[-1]] if set_since else rows[-1:]
     opened, notes = _saved(tmp_path, keep, change=first_out)
-    assert codes(opened, "n0004") == rows[-1:]
-    named = next(d for d in notes if "restraint 0 of" in d.message and "in n0003 (" in d.message)
-    assert "n0003 restrained 3_555" in named.message
+    assert codes(opened, "n0004") == now
+    named = [d for d in notes if "restraint 0 of" in d.message and "in n0003 (" in d.message]
+    assert [d.message.count("n0003 restrained 3_555") for d in named] == ([] if set_since else [1])
 
 
 def test_a_restraint_switched_off_beside_its_twin_hides_nothing(tmp_path):
