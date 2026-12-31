@@ -39,28 +39,26 @@ panel under both, and a status bar along the foot.
 The folder button at the left of the top bar opens the project bar.
 The bar lists the projects in the open project's folder by name, and a click opens one.
 Projects you opened from other folders stand below, under `Elsewhere`.
-At its right end each row gives the project's last Rwp, or `not fitted`.
-A fit in progress, a waiting offer from an agent, a project in use elsewhere and one that has moved are said there instead.
-The tooltip gives the folder, the phases, the day you last opened it, and whether the model was changed after that fit.
+Each row ends with the project's last Rwp or its state, such as `not fitted` or `In use`.
+The tooltip gives its folder, its phases and the day you last opened it.
 `+` starts a new project, and a right-click on a row has the rest.
 
 The arrow left of a project unfolds what is under it.
-First come the working copies your agent has made of it from this window, each with the title the agent gave its work and its last Rwp.
-While a fit runs in one, its stage and the number of stages stand there, as in `3/5`.
+First come the copies your agent works in, each with the agent's title for its work and its last Rwp.
+During a fit the stage stands there, as in `3/5`.
 While the project is folded, its own row says `agent 3/5` instead, or `agent 2 fits` for several.
 A click on a copy opens its project and shows the agent's work in History.
-A copy is not a project of yours, and nothing in it reaches your history until you accept an offer.
-Then comes `Files`: the pattern, the files you exported into the project and a saved series' patterns.
+Nothing in a copy reaches your history until you accept an offer.
+`Files` holds the pattern, the exports and a saved series' patterns.
 A click on one shows it in your file manager.
 
 Click the button, or press `⇧⌘E`, to keep the bar open.
-Rest the pointer on the button to look at the bar and have it close when the pointer leaves.
-A bar you keep open is still there the next time you start the GUI.
-In a window of 1403 px or more it stands beside the graphs (1419 px at the Reading density, 1387 px at Compact).
-In a narrower one it hides, and comes back when the window is wide enough again.
-You can still call it up there with a click or the shortcut.
-It then floats over the graphs, and closes when you pick a project, press `Esc` or click the button.
-While a run is in flight you can read the other rows, but not open them.
+Rest the pointer on the button for a look, and the bar closes when the pointer leaves.
+A bar you keep open is still open at the next start.
+In a window of 1403 px or more it stands beside the graphs.
+In a narrower one it hides until there is room again.
+A click or the shortcut then floats it over the graphs, until you pick a project, press `Esc` or click the button.
+During a run you cannot open another project.
 In a window that watches a folder, the bar lists [that folder's runs](../guides/watch.md) instead.
 
 A filter you typed, an edit you have not applied and a half-typed text buffer
