@@ -15,12 +15,14 @@ const row = (path: string, held = false, more: object = {}) => ({
   mode_fixed: false, needs_held_cell: false, ...more,
 });
 let ROWS: any[] = [];
+/** what the parameters' route waits on, for a page still loading */
+let LATE: Promise<void> | null = null;
 
 vi.mock("../api", () => ({
   ApiError: class extends Error { code = ""; empty = false; busy = false; },
   api: {
     spacegroups: async () => ({ space_groups: [] }),
-    params: async () => ({ parameters: ROWS, n_free: 0, live: false }),
+    params: async () => (await LATE, { parameters: ROWS, n_free: 0, live: false }),
     structure: async () => ({ structure: STRUCTURE, symmetry: [], methods: [], placeholders: [], sites: ["Zn1", "O1"].map((j) => ({
       path: `phases.0.atoms.${j}`, aniso: false, dof_paths: [0, 1].map((k) => `phases.0.atoms.${j}.dof.${k}`),
       dof_directions: [[1, 0, 0], [0, 0, 1]] })) }),
@@ -131,6 +133,23 @@ describe("the atom table's column boxes", () => {
     expect(line.querySelectorAll("td.pos input.vary").length).toBe(2);
     click(labelled("refine every position")!);
     expect(Object.keys(app.draft().vary).length).toBe(4);
+  });
+});
+
+describe("the filter box", () => {
+  it("takes the keyboard while the rows are on their way, and is greyed where none came", async () => {
+    let arrive = () => {};
+    LATE = new Promise((r) => (arrive = r));
+    try {
+      await show([]);
+      const input = document.querySelector<HTMLInputElement>("#param-filter")!;
+      app.focusFilter();
+      expect([document.activeElement === input, input.disabled]).toEqual([true, false]);
+      arrive();
+      await vi.waitFor(() => { flushSync(); expect(input.disabled).toBe(true); });
+    } finally {
+      LATE = null;
+    }
   });
 });
 
