@@ -593,6 +593,10 @@
   let recomputeText = $state<string | null>(null);
   /** The project opened before its curve was computed (`drawLate`). */
   let drawing = $state(false);
+  /** The step whose curve came after its project opened. The esds and the
+   *  report come with the curve and the head does not move for it, so the
+   *  panels that show them read once more (`answerAt`). */
+  let drawnLate = $state<string | null>(null);
   /** The workflow's steps across the model panel, or null for Refinement,
    *  which shows the model's tabs. */
   const wfSteps = $derived(workflow(wf).steps ?? null);
@@ -742,6 +746,7 @@
     : result.fitted !== false ? null
     : !watch && result.node_id && result.node_id !== head ? `Step ${result.node_id}` : UNFITTED);
   const readAt = $derived((watch?.settings ?? 0) > 1 ? `${head} ${watch?.settings}` : head);
+  const answerAt = $derived(drawnLate !== null && drawnLate === head ? `${readAt} drawn` : readAt);
   const noPhases = $derived(project ? (project.n_phases ?? 1) === 0 : false);
   const blocked = $derived(noPhases ? "Add a phase before refining" : null);
   const protocol = $derived({
@@ -1343,6 +1348,7 @@
     // a run since has shown its own
     if (!project || !fit || result) return;
     result = fit;
+    drawnLate = fit.node_id ?? null;
     plotKey += 1;
   }
 
@@ -1539,6 +1545,7 @@
     result = fit;
     plotKey += 1;
     drawing = false;
+    drawnLate = null;
     if (doc.drawing) void drawLate();
     arrive();
     openError = "";
@@ -2820,7 +2827,7 @@
         {/if}
         {#if !record}
         <div class="pane" class:gone={!!wfSteps || modelTab !== "params"}>
-          <Params bind:this={paramsPanel} head={readAt} {busy} {busyWhy} {corpus} {say} onmoved={structureMoved}
+          <Params bind:this={paramsPanel} head={answerAt} {busy} {busyWhy} {corpus} {say} onmoved={structureMoved}
             anodes={capabilities?.anodes ?? []}
             onpending={(n, why) => { pendingTouched = n; pendingInvalid = why; }}
             onticked={(n) => (ticked = n)}
@@ -2931,7 +2938,7 @@
       <div class="pane" class:gone={bottomTab !== "report"}>
         <!-- keyed on the project: a head id names a node of one project only -->
         {#key opens}
-          <Report head={readAt} {busy} applying={applying || refining} {watching} {say} bind:applied shown={bottomTab === "report"}
+          <Report head={answerAt} {busy} applying={applying || refining} {watching} {say} bind:applied shown={bottomTab === "report"}
             chi2={result?.statistics?.chi2 ?? null} diagnostics={result?.diagnostics ?? []}
             channels={result?.other_channels ? JSON.stringify(project?.doc?.excluded_regions ?? []) : null}
             read={readDiags} {outdated} onapply={applySuggestion} onframe={frameWindow} onmoved={structureMoved} />
