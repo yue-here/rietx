@@ -55,6 +55,7 @@ import time
 import warnings
 from collections import deque
 from collections.abc import Callable, Iterator
+from concurrent.futures import Future, ThreadPoolExecutor, wait
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from fnmatch import fnmatchcase
@@ -166,6 +167,11 @@ RunState = Literal["idle", "running", "cancelling"]
 #: (WP-2392).  A guard on a hung request, under the caller's own
 #: (``attached._TIMEOUT``), never a timer: most fits end well inside it.
 PROPOSE_WAIT = 60.0
+
+#: Seconds opening a project may take with its last fit's curve: the limit for
+#: an unbroken train of thought (Nielsen 1993).  Past it the project opens and
+#: the curve follows (WP-2437).
+OPEN_WAIT = 1.0
 
 #: Events kept for replay.  A staged fit on a real pattern emits one ``eval``
 #: per residual evaluation — thousands — so the ring is a window, not an
@@ -369,6 +375,9 @@ class GuiSession:
         #: does: the payload of :meth:`_writer_payload`.  Kept until a project
         #: is opened here, since what is on screen is behind what is on disk
         self._stopped: dict | None = None
+        #: the opened project's curve while it is computed past
+        #: :data:`OPEN_WAIT`, which :meth:`result` waits for (WP-2437)
+        self._drawing: Future | None = None
         #: a move in hand: the project is at neither place for a moment
         self._moving = False
         #: the project the command line named, where another program had it
@@ -467,6 +476,7 @@ class GuiSession:
             self._claim = _writer.hold(project.path, program=_writer.WINDOW)
             self._remember(project)
             self._series_restore(project)
+            self._draw_opened(time.monotonic())
 
     # ------------------------------------------------------------------
     # one writer per project (WP-2397)
@@ -823,7 +833,11 @@ class GuiSession:
         answer it: ``copy`` opens a working copy, as ``--scratch`` does, and
         ``take_over`` claims the project, after which the other window stops
         writing.  Nothing takes over a project while a fit runs on it.
+
+        The last fit is on screen again (WP-2437, :meth:`_draw_opened`).  The
+        answer's ``drawing`` is true where its curve follows.
         """
+        started = time.monotonic()
         self._require_idle(writes=False)
         root = Path(str(_need(body, "path"))).expanduser()
         try:
@@ -853,7 +867,7 @@ class GuiSession:
             # OSError, not only FileNotFoundError: a folder this user cannot
             # read is a refusal to report, never a 500 or a failed launch
             raise GuiError(str(exc), code="PROJECT_ERROR") from None
-        self._adopt(project, claim)
+        self._adopt(project, claim, started=started)
         if source is not None:
             self.scratch = (project, source)
         return self.project_doc()
@@ -895,6 +909,9 @@ class GuiSession:
                 "n_fitted": int(p.fitted_mask().sum()),
             },
             "head": p.refinement._head_id,
+            # the curve of the step it opened on is still being computed, and
+            # ``/api/result`` answers when it is there (WP-2437)
+            "drawing": self._drawing is not None,
             "n_nodes": len(p.history),
             # A model fact on the settings document, like `head` beside it and
             # for the same reason: a client needs to know a *run* is refused
@@ -3560,6 +3577,7 @@ class GuiSession:
                 path=None if records_itself else p.live_dir / "events.jsonl",
                 callback=self._push)
             self._state = "running"
+            self._drawing = None    # the run's own answer replaces it
             self._cancel = token
             self._events.clear()
             self._n_eval = 0
@@ -5520,10 +5538,12 @@ class GuiSession:
         states the server's reason and keeps no rule of its own.  ``esds_due``
         is true while its esds of several parameters are not computed: the
         first export, report or :meth:`result_whole` that states them does it
-        (:meth:`_find_esds`).
+        (:meth:`_find_esds`).  A project just opened whose curve is still being
+        computed is answered when it is there (:meth:`_draw_opened`).
         """
         from ..report.schemas import MATURITY_MAX_RWP
 
+        self._await_drawing()
         res = self._need_result()
         # nor the correlation matrix, P² numbers no view reads (WP-1990);
         # ``/api/result/whole`` has it
@@ -5933,26 +5953,77 @@ class GuiSession:
         return {"head": p.refinement._head_id, "plan": plan,
                 "put_back": put_back, "kept": kept, "warnings": said}
 
+    @staticmethod
+    def _drawable(p: Project) -> bool:
+        """Whether the head has a curve to compute.
+
+        One with no phases has none.  Nor has a Le Bail or Pawley step that
+        records no intensities, as an edit made in a reopened copy does: its
+        curve would be drawn on made-up ones.
+        """
+        state = p.history.nodes[p.refinement._head_id].state
+        return bool(p.refinement.structure.phases) and (
+            bool(state.reflections) or all(
+                m == "rietveld" for m in phase_modes(state.structure, state.mode)))
+
     def _draw_head(self) -> None:
         """Compute the head's curve again, which no node keeps.
 
-        A step no model compiles from keeps the pattern alone, and so does a
-        Le Bail or Pawley step that records no intensities, as an edit made in
-        a reopened copy does: its curve would be drawn on made-up ones.
+        A step no model compiles from keeps the pattern alone.
         """
-        from ..schemas.common import phase_modes
-
         p = self._need_project()
-        state = p.history.nodes[p.refinement._head_id].state
-        drawable = bool(state.reflections) or all(
-            m == "rietveld" for m in phase_modes(state.structure, state.mode))
-        if p.refinement.structure.phases and drawable:
+        if self._drawable(p):
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore")
                 try:
                     p.refinement._recompute_answer(p.data, covariance=False)
                 except (ValueError, RuntimeError):
                     pass
+
+    def _draw_opened(self, started: float) -> None:
+        """Draw the step a project opens on, as a move to it does (WP-2437).
+
+        Only where the project was ever fitted: before that the pattern alone
+        is what there is to see.  The curve is computed on a thread of its own,
+        and the open waits for it until :data:`OPEN_WAIT` after ``started``.
+        The caller holds the lock meanwhile, so no state frame names the head
+        first.  Past that the project opens without it, and :meth:`result`
+        answers when it is there.  Whatever breaks the curve, the project opens.
+        """
+        p = self.project
+        ref = p.refinement
+        if (ref.result_ is not None or not self._drawable(p)
+                or all(n.metrics.statistics is None for n in p.history.nodes.values())):
+            return
+        head, data = ref._head_id, p.data
+
+        def compute() -> tuple:
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                return ref._drawn_answer(data, covariance=False)
+
+        def take(done: Future) -> None:
+            with self._cond:
+                if self._drawing is done:
+                    self._drawing = None
+                # an edit, a run or another project since has its own answer
+                if (done.exception() is None and self.project is p and ref._head_id == head
+                        and self._state == "idle" and ref.result_ is None):
+                    ref._take_answer(done.result())
+                    ref._fit_pattern = data
+                self._cond.notify_all()
+
+        pool = ThreadPoolExecutor(1, thread_name_prefix="draw-opened")
+        future = pool.submit(compute)
+        pool.shutdown(wait=False)
+        if not wait([future], max(0.0, started + OPEN_WAIT - time.monotonic())).done:
+            self._drawing = future
+        future.add_done_callback(take)
+
+    def _await_drawing(self) -> None:
+        """Wait for the curve :meth:`_draw_opened` left behind, if one is."""
+        with self._cond:
+            self._cond.wait_for(lambda: self._drawing is None or self.closed)
 
     def _find_esds(self) -> None:
         """Compute the drawn step's covariance, once, when something states an
@@ -6949,7 +7020,9 @@ class GuiSession:
     # ------------------------------------------------------------------
     # internals
     # ------------------------------------------------------------------
-    def _adopt(self, project: Project, claim: "_writer.Claim | None" = None) -> None:
+    def _adopt(self, project: Project, claim: "_writer.Claim | None" = None, *,
+               started: float | None = None) -> None:
+        started = time.monotonic() if started is None else started
         with self._cond:
             self._let_go()      # the project this window is leaving
             self._claim, self._stopped, self._refused = claim, None, None
@@ -6974,6 +7047,8 @@ class GuiSession:
             self._series_reads = {}
             self._series_withheld = {}
             self._series_first = None
+            self._drawing = None    # the last project's
+            self._draw_opened(started)
             self._cond.notify_all()
         self._remember(project)
         self._series_restore(project)
@@ -7029,7 +7104,7 @@ class GuiSession:
         """Why no answer is on hand, naming the last fit where there was one.
 
         An edit of the model drops the answer, which described the values before
-        it.  A reopened project has none either: a step keeps no curve.
+        it.  A step whose curve could not be drawn again has none either.
         """
         p = self._need_project()
         head = node = p.history[p.refinement._head_id]
