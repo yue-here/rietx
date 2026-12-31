@@ -1,6 +1,6 @@
 # WP-2429 — What names a phase stays on that phase
 
-Milestone: unscheduled · Status: ✅ 2026-12-28 — a constraint, a fitted value or a recorded intensity stays on its phase through any change of the list; one that does not say which phase is meant is refused (PR #2685)
+Milestone: unscheduled · Status: ✅ 2026-12-31 — a constraint, a fitted value or a recorded intensity stays on its phase through any change of the list; one that does not say which phase is meant is refused (PR #2685)
 Track: What fires, and what stays silent
 Depends on: 2140 (the rule for atoms, which this extends)
 
@@ -16,9 +16,9 @@ way the phase list can change. Where rietx cannot tell which phase that is, it s
   and in the history.
 - **The ruling.** Yue, 2026-12-28, was asked on PR #2681 whether `edit()`, `fit()` and `run_stage()` should stop where
   rietx cannot tell which atom a tie or a restraint belongs to. The answer: "Atom labels: make it robust for the future, don't
-  worry about any existing fits". Yue spoke of atoms. Doing the same for phases, series and history steps is
-  Claude's decision. Its grounds are Design Rule 1, that an open choice is surfaced, and that a defect's
-  siblings are fixed with it.
+  worry about any existing fits". Yue spoke of atoms. Doing the same for phases, series and history steps was
+  Claude's decision, on Design Rule 1, that an open choice is surfaced. **Yue approved it on 2026-12-31**, with the
+  refusals of § What stops now.
 - **The mechanism.** A path numbers its phase (`phases.1.lor_size`), so it is on another phase once the list changes.
 
 ## Design
@@ -54,6 +54,11 @@ change is read as written.
 **A series asks for the object first** (`twins.value_moves`), then the contents, then the label. A value belongs to
 an atom and not to its label.
 
+**A fit's esds are no part of what an item holds** (`twins.contents`). A fit's own step stores none and the working model
+does, so an atom renamed straight after a fit read as another atom. `merge` and `cherry_pick` then left out its values and
+its stage. A distortion-mode record, an extra component and an emission line are told by the same function. Between two history steps a phase is also told
+without its restraints, since the edit that renamed it had renumbered or dropped them by the time its step was written.
+
 **A merge and a picked step walk the history** (`refine._paths_since`), so a rename is matched at the step that
 made it, before a fit moved the values.
 
@@ -72,7 +77,9 @@ With a tie or a restraint on phase B, each of these went through before.
 - An edit that renames B on a structure kept from before a fit.
 - `edit`, `fit`, `run_stage` and every verb that records a step, after phases were inserted ahead of B, reordered, replaced or removed in
   `ref.structure` itself.
-- A series whose `prepare` replaces a phase a restraint names, or renames and changes it.
+- A series whose `prepare` replaces a phase a restraint names, or renames and changes it. The same for a tie of the
+  `Refinement` a series is started from (WP-2430, on main since 12-29), which is refused at the start where that
+  fit's own phase list was changed in place.
 
 With nothing declared on B, each still goes through. So do a rename, a phase added, removed or
 moved in an edit, a model swapped under the same name, a bare cell in a model's place, the GUI's rename and add, a CIF
@@ -88,9 +95,15 @@ added as another phase, and a project opened again (`tests/test_phase_references
 - The free set and a site's count still follow the place where the list keeps its length. Both are read again: the
   count at the site's coordinates, the free set by the next plan.
 
+- What places an atom's site count again (`refine._phases_before`, `_sites_before`, WP-2418) still pairs by place where a name
+  is gone. The count is then read at the coordinates.
+- A rigid body in `merge`, `cherry_pick`, `diff` and the GUI's stage ticks is WP-1811's (issue #2725).
+- A tie a series takes from a `Refinement` follows its atom and phase. One on a list entry (a background point, an extra
+  component) that `prepare` renumbers does not follow it.
+
 ### Settled by Claude
 
-A blind `decision-check` picked the same option on all seven. Most important first.
+Yue approved the widening and the refusals on 2026-12-31, which covers 1, 2 and 4. The rest stand as settled. A blind `decision-check` picked the same option on all seven. Most important first.
 
 1. **A phase list changed in place refuses, and is not followed.** Ground: Design Rule 1, and what a tie on an
    atom lost in place already does. The object says where each phase went, so following is possible for a tie. A
@@ -161,3 +174,27 @@ A blind `decision-check` picked the same option on all seven. Most important fir
   `weak`, for the verbs that did not ask. Answer: fixed, by the first of the five. `predict` needs no check, since it reads values and no
   tie. The series and the merge: `weak`, since neither says what it leaves out. Answer: not added. Nobody asked
   for the message, and it goes to the maintainer as a proposal.
+
+- **2026-12-31** — Yue approved the rule for phases, series and history steps, with its refusals. The branch now holds today's main,
+  and the work is closed (PR #2685).
+
+  *A fault found and fixed.* An atom or a phase renamed straight after a fit was taken for another one, so a later merge left
+  out its values and a picked step did not free it. Reproduced on two phases fitted for scale and Biso. The esd was the
+  only difference between the two records.
+
+  *What main had gained that still matched by place*, each fixed with a test that fails without it. A series started
+  from a finished fit put its tie on whatever phase stood in the tied one's place. The list of moments a series starts at the
+  floor named another phase's atom. A displacement fixed by a person stayed fixed on another model's atom in the same
+  place; it now follows its atom through a new name too. A symmetry code in an old history was read from another
+  phase, and not from the same phase under a new name.
+
+  *Review.* A fresh agent read the merge against both parents and found nothing lost. It found one older fault, now fixed with a
+  test: where the edit that renamed a phase also rewrote that phase's own restraint, a later merge or picked step took it for another phase.
+
+  *Settled by Claude*, and a blind `decision-check` picked the same on both. A series started from a fit refuses where `prepare` replaces a tied phase, and where that fit's phase list was
+  changed in place. Ground: the approved list names both cases for a tie, "a series whose `prepare` replaces B" and "then a
+  fit". Alternative: drop the tie with a warning. And a fixed displacement is paired by all an atom holds except the
+  displacement, since the change of form is the change being made. Ground: the rulings of 2026-12-05 and 12-31, that a fix holds.
+  Alternative: exact contents, which loses the fix where one edit renames the atom too.
+
+  *Measured* (Windows 11, `[dev]`, Python 3.12, no jax). @@MEASURED@@
