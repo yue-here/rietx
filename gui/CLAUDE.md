@@ -596,9 +596,9 @@ Each was found in a browser, and jsdom cannot see it.
   `GET /api/report` serves `apply` positionally parallel to `suggested_actions`.
 - **`expected_delta_chi2` is one number per report** (WP-1012): print it once, saying it
   bounds only the misfit inside the gated regions.
-- **A checkout from the window draws the step it lands on, under the session's lock**
-  (WP-2406, `GuiSession.history_checkout`), so no state frame names a head whose curve is
-  not ready. `/api/result`'s `fitted` is false where no fit gave the values: the page names
+- **A checkout or an open draws the step it lands on, under the session's lock** (WP-2406;
+  WP-2437, `GuiSession._draw_opened`, up to `OPEN_WAIT`), so no state frame names a head whose
+  curve is not ready. `/api/result`'s `fitted` is false where no fit gave the values: the page names
   the curve `next/words.ts:UNFITTED`. An export that states esds or an Rwp is refused
   there. At a fitted step it is refused only where the step cannot vouch for a number:
   `Refinement._cannot_write` is the one gate, shared with Python's writers, and
