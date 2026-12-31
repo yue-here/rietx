@@ -236,11 +236,8 @@ npm --prefix gui test && npm --prefix gui run check
   *Checks.* Windows 11, Ryzen 9 3900X, venv `[dev]` with playwright, on main `1525a9e54e` merged in.
   Browser suites on the built page 581 passed, 10 skipped. The other GUI suites with runs, docs, help, manual, skill
   and portability 1602 passed, 9 skipped. vitest 1545, svelte-check and ruff clean. No measured number can move. The
-  built page is not in the branch.
-
-   Part B's CI had failed on one
-  test: `gui-guide.md` was 5 characters over its 50 000. The bar's section is cut in both parts, and
-  the page has little room for the next one.
+  built page is not in the branch. Part B's CI had failed on one test: `gui-guide.md` was 5 characters
+  over its 50 000. The bar's section is cut in both parts, and the page has little room for the next one.
 
   *Review.* `/code-review high` on the diff of the six answers gave eight findings, all fixed: the
   Locate dialog went with a bar that hid, a renamed project's old runs read as named, a run with no
