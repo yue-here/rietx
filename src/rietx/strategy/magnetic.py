@@ -361,20 +361,67 @@ _MOMENT_GLOB = "moment.dof"
 class MomentRow:
     """One site's refined moment inside one trial.
 
-    ``magnitude`` is |m| under the crystal-axis cosine metric and ``esd`` is
-    the esd of the *modulus* DOF, which is where WP-1327 puts a moment's
-    uncertainty and the only place it exists — the three components are written
-    back from the DOFs and carry no ``stderr``.  It is Bérar-Lelann-inflated
-    like every other esd this package quotes.
+    ``esd`` is the esd of the *modulus* DOF, which is where WP-1327 puts a
+    moment's uncertainty and the only place it exists — the three components are
+    written back from the DOFs and carry no ``stderr``.  It is
+    Bérar-Lelann-inflated like every other esd this package quotes.
 
-    ``unmeasured_directions`` are the direction DOFs the powder average does
-    not determine, held rather than given a small esd.  A non-empty list here
-    is a **result**: it is the workflow saying which part of the structure this
-    measurement could not see.
+    The row is a projection of :class:`~rietx.report.schemas.MomentEvidence`,
+    whose comments give the reasoning.
 
-    ``supported`` is :attr:`~rietx.report.schemas.MomentEvidence.supported`
-    as the report wrote it: ``None`` where the modulus has no esd, so nothing
-    tested it, and never ``False``, which reads as a measured absence.
+    Attributes
+    ----------
+    label
+        The atom's label in the trial's own phase. At k ≠ 0 that phase is a larger
+        cell, so one atom of the nuclear phase can have several rows.
+    ion
+        The ion whose magnetic form factor was used, such as ``"Mn3+"``.
+    magnitude
+        The size of the moment, in μ_B.
+    esd
+        The esd of ``magnitude``, in μ_B. ``None`` where the size was not refined, or
+        the data do not determine it.
+    crystalaxis
+        The components of the moment along the a, b and c axes, in μ_B. They have no
+        esds.
+    supported
+        Whether the data support a moment here: it is above 0.001 μ_B and more than 3
+        times its esd. On a row with ``cosited_with`` it speaks for the position, and
+        is read on ``cosited_delta_chi2_zero``. ``None`` where nothing was tested,
+        which is not a measured absence: there is no esd, or no usable refit with the
+        position's moment at zero. Each row of a pair in ``paired_with`` can fail
+        alone, so read ``pair_supported`` there.
+    unmeasured_directions
+        The angles of the moment that the powder average does not determine,
+        ``polar`` or ``azimuth``. They were held, so the direction in ``crystalaxis``
+        is one of many that fit equally well. Empty where no angle was held.
+    paired_with
+        The path of another site's moment that the powder cannot separate from this
+        one. It measures only the two together. Empty for an ordinary site.
+    paired_magnitude, paired_magnitude_esd
+        The root of the summed squares of the two moments, which the powder does
+        measure, and its esd, in μ_B. ``None`` without such a pair.
+    cosited_with
+        The paths of the moments of the other atoms on the same position. The powder
+        measures the moment of the position and not of each atom. Empty for an atom
+        alone on its position.
+    cosited_magnitude
+        The size of the position's moment, in μ_B: the sum of the atoms' moments, each
+        times its occupancy. ``None`` for an atom alone on its position.
+    cosited_magnitude_esd
+        Its esd, in μ_B. ``None`` for an atom alone on its position, and where the
+        moment of one of the atoms was not refined or the data do not determine the
+        sum.
+    cosited_esd_excludes
+        The paths of the moment angles that ``cosited_magnitude_esd`` leaves out,
+        because symmetry fixes the direction they sit on. Empty where none was, and
+        without that esd.
+    cosited_delta_chi2_zero
+        How far χ² rises when the position's moment is held at zero and the rest is
+        refined again, in units of the fit's reduced χ² times the squared
+        Bérar-Lelann factor. The position is supported above 9. Negative where that
+        refit found a lower χ² than the fit. ``None`` for an atom alone on its
+        position, and where no such refit gave a number.
     """
 
     label: str
@@ -382,35 +429,19 @@ class MomentRow:
     magnitude: float
     esd: float | None
     crystalaxis: tuple[float, float, float]
-    #: WP-1327's null test; ``None`` where nothing was tested (no esd, or on a
-    #: co-sited row no zero-moment refit, or one withheld because the fit
-    #: stopped above its minimum: ``MomentEvidence.supported``)
+    #: WP-1327's null test, as the report wrote it (``MomentEvidence.supported``)
     supported: bool | None
     unmeasured_directions: tuple[str, ...] = ()
-    #: dot-path(s) of the other site(s) this modulus is powder-degenerate
-    #: with (``MOMENT_PAIR_DEGENERATE``, ``MomentEvidence.paired_with``) —
-    #: empty for an ordinary row.
+    #: ``MOMENT_PAIR_DEGENERATE``
     paired_with: tuple[str, ...] = ()
-    #: the quadrature sum over the pair and its esd from the fit's own
-    #: covariance, when :attr:`paired_with` is non-empty; ``None`` otherwise.
+    #: the esd is from the fit's own covariance
     paired_magnitude: float | None = None
     paired_magnitude_esd: float | None = None
-    #: dot-path(s) of the other site(s) sharing this atom's position, a
-    #: mixed-occupancy site (``MomentEvidence.cosited_with``, issue #1692) —
-    #: empty for an atom alone on its position.  Such a row's own modulus is
-    #: not separately determined, and its :attr:`supported` is the position's
-    #: verdict, read on :attr:`cosited_delta_chi2_zero`.
+    #: issue #1692, as the three fields below
     cosited_with: tuple[str, ...] = ()
-    #: the moment per position |Σ occ·m| and its esd from the fit's own
-    #: covariance, when :attr:`cosited_with` is non-empty; ``None`` otherwise
     cosited_magnitude: float | None = None
     cosited_magnitude_esd: float | None = None
-    #: the moment angles that esd leaves out at their fitted values
-    #: (``MomentEvidence.cosited_esd_excludes``); empty where none was
     cosited_esd_excludes: tuple[str, ...] = ()
-    #: the rise of χ² when the position's moment is held at zero, in units of
-    #: χ²_red·f², which a co-sited :attr:`supported` is read on
-    #: (``MomentEvidence.cosited_delta_chi2_zero``)
     cosited_delta_chi2_zero: float | None = None
 
     @property
@@ -465,25 +496,37 @@ class MomentMinimum:
     pattern measures m₁ + m₂ and m₁ − m₂ and swapping the two moduli moves the
     fit by about one χ² unit, either way (:data:`SOLVE_MINIMUM_MODULUS_SIGMA`).
 
-    ``chi2`` is the absolute weighted residual sum of squares at the
-    declared stages' windows, the precision every trial is ranked at — never
-    the winner's closing stage.  Every minimum of a trial is the same model
-    with the same free count, so two minima's ΔBIC is N_eff·ln(χ²_b/χ²_a)
+    Every minimum of a trial is the same model with the same free count, so two
+    minima's ΔBIC is N_eff·ln(χ²_b/χ²_a)
     (:func:`rietx.report.layer2.delta_bic`), at the N/f² of the class's own
     lowest minimum where ``MOMENT_MINIMA_TIED`` reads it.  The raw difference
-    of their ``chi2`` is about χ²_red·f² times that, and is not a ΔBIC.  ``moduli`` is each moment-carrying site's |m| in μ_B under the
-    crystal-axis cosine metric (:attr:`MomentRow.magnitude`'s), and ``esds``
-    each one's esd (``None`` where the fit gave none), both read at the best of
-    ``starts`` at the ranking's windows.  ``start_chi2`` is every start's
-    ``chi2``, in the order of ``starts``.
+    of their ``chi2`` is about χ²_red·f² times that, and is not a ΔBIC.
 
     Two minima that differ only in the moments' *directions* or relative
     signs, at the same moduli, are one entry here: a direction the powder
     does not determine wanders between starts, so counting by it would split
     one minimum into as many as there were starts.
+
+    Attributes
+    ----------
+    starts
+        The names of the starts that stopped here, lowest χ² first. ``flat`` gave
+        every moment the same size. ``Mn1 only, then released`` fitted that site's
+        moment first and then all of them.
+    chi2
+        The weighted sum of squared residuals of the best of them, not divided by
+        anything. It is of the fit that was ranked, and not of the winner's closing
+        stage. A lower one fits better.
+    moduli
+        The size of each site's moment at the best of them, in μ_B, as pairs of the
+        atom's label and the size.
+    esds
+        The esds of those sizes, in μ_B, as pairs in the same order. The esd is
+        ``None`` where the fit gave none.
+    start_chi2
+        ``chi2`` for every start in ``starts``, in the same order.
     """
 
-    #: the starts that ended here, lowest χ² first
     starts: tuple[str, ...]
     chi2: float
     moduli: tuple[tuple[str, float], ...]
@@ -505,6 +548,107 @@ class MagneticTrial:
     message in ``refusal`` and is listed rather than dropped, because "this
     candidate's magnetic orbit cannot cover the nuclear one" is information
     about the candidate set and not a failure of the run.
+
+    The winner's ``rwp``, ``gof``, ``r_magnetic``, ``moments``, ``held``,
+    ``anti_translation_drift`` and ``fit_status`` are those of a closing stage run
+    after the ranking (:func:`_close`), unless the caller passed a plan or that
+    stage failed.  Everything else, and every other trial, is the ranked fit's.
+
+    Attributes
+    ----------
+    class_index
+        The number of the class among those of its propagation vector, from 0. The
+        other fields and the messages name the class by it.
+    representative
+        The irrep and the direction of the model that was fitted, such as ``S2(a)``.
+        It is the model of the class with the fewest free amplitudes.
+    members
+        Every model of the class, the one fitted first. Each is the number of its
+        magnetic space group and its irrep and direction, with ``@`` and the site
+        where several sites carry a moment. More than one means that this powder
+        pattern cannot tell them apart.
+    site
+        The label of the atom whose symmetry the fitted model was derived from. The
+        other magnetic sites carry the moments its magnetic group allows them.
+    irrep, direction
+        The labels rietx gives the irrep and the direction of its order parameter,
+        such as ``S2`` and ``(a)``.
+    bns_number
+        The magnetic space group in the BNS setting, such as ``62.448``.
+        ``unidentified`` where spglib did not recognise it.
+    uni_number, msg_type
+        The group's UNI number, from 1 to 1651, and its type, from 1 to 4. ``None``
+        where it was not recognised.
+    free_amplitudes
+        How many amplitudes symmetry leaves free on ``site``, before any data are
+        read. ``n_moment_parameters`` counts those of the whole model.
+    determinable_amplitudes
+        How many of them a powder pattern down to ``MagneticSolution.d_min`` can
+        determine. ``None`` on a refused trial.
+    status
+        ``refined`` where the class was fitted, ``refused`` where it could not be.
+    refusal
+        Why it could not, as a sentence. ``None`` on a refined trial.
+    rwp, gof
+        The Rwp, as a fraction, and the goodness of fit of the trial. Nothing is
+        ranked by them. The winner's come from a last stage run after the ranking, as
+        do its ``r_magnetic``, ``moments`` and ``held``, unless the caller passed a
+        plan. ``None`` on a refused trial.
+    delta_bic
+        How much better the trial is than the nuclear reference, as a difference in
+        BIC that charges each moment parameter. Positive favours the moments, and the
+        ranking goes by it. ``None`` on a refused trial, and where either χ² is not
+        positive.
+    r_magnetic
+        How much of the intensity the nuclear model leaves out this trial leaves out
+        too. It is a profile R over the channels at peaks that no nuclear line
+        explains: 0 where the trial explains all of it, and 1 or more where it
+        explains none. ``None`` on a refused trial, and where there is no such channel
+        or no intensity above the background in them.
+    n_moment_parameters
+        How many moment parameters ``delta_bic`` charges: those that change the
+        pattern independently, counted over all the sites before the fit. One that a
+        stage held is counted, and one that the caller's plan never frees is not.
+        ``None`` on a refused trial.
+    n_free_parameters
+        How many parameters of every kind the trial refined. ``None`` on a refused
+        trial.
+    moments
+        The moment on each magnetic site. Empty on a refused trial.
+    held
+        The paths of the parameters that the last stage held because the data do not
+        determine them. Empty also on a refused trial.
+    anti_translation_drift
+        How far the fitted moments are from the magnetic symmetry the trial states, as
+        the largest difference in a component, in μ_B. 0 where they keep it. ``None``
+        at k = 0, where the symmetry is imposed, and on a refused trial.
+    n_starts
+        How many sets of starting moments the trial was fitted from: one for a single
+        magnetic site, otherwise one more than the number of sites. ``None`` on a
+        refused trial.
+    n_minima
+        At how many places those fits stopped. Two are different where the size of
+        some moment differs by more than 3 of their combined esds, or has no esd to
+        judge by. More than one means that a single start could have given another
+        answer. One says only that the starts agreed. ``None`` on a refused trial.
+    minima
+        Each of those places, lowest χ² first. The trial's own numbers follow from
+        the first. ``None`` on a refused trial.
+    start
+        The name of the start that gave the lowest χ², as in ``MomentMinimum.starts``.
+        ``None`` on a refused trial.
+    fit_status
+        ``converged``, ``max_iter`` or ``diverged``, as a fit's own status. A trial
+        that did not converge is listed and cannot win. ``None`` on a refused trial.
+    reference_status
+        The same for the nuclear reference that ``delta_bic`` compares with. A
+        reference that did not converge makes the trial look too good, so the trial
+        cannot win either. ``None`` on a refused trial.
+    from_leader
+        How far the calculated pattern is from the leading class's, in the channels
+        the fit left out and in those it used. ``None`` on the leading class and on a
+        refused trial. ``None`` on every trial where no channel was left out, no class
+        could lead, or the comparison failed, which ``MagneticSolution.caveats`` says.
     """
 
     class_index: int
@@ -516,79 +660,50 @@ class MagneticTrial:
     bns_number: str
     uni_number: int | None
     msg_type: int | None
-    #: amplitudes the **representative site's** family has before any data is
-    #: looked at.  On a parent with several magnetic sites this is per site and
-    #: is not the model's parameter count — that is
-    #: :attr:`n_moment_parameters`, and it is what orders a tie
+    #: not the model's parameter count — that is :attr:`n_moment_parameters`,
+    #: which is what orders a tie
     free_amplitudes: int
-    #: ``None`` on a refused trial: the powder determines nothing about a model
-    #: that was never stated, which is not the same as "determines none"
+    #: ``None`` is not the same as "determines none"
     determinable_amplitudes: int | None
     status: str
     refusal: str | None = None
     rwp: float | None = None
     gof: float | None = None
-    #: ``None`` on a refused row, and where either χ² is not positive
     delta_bic: float | None = None
     r_magnetic: float | None = None
-    #: the moment parameters the ΔBIC charges: the rank of the moment rows the
-    #: trial leaves free, jointly over its magnetic sites, read before any fit
-    #: (:func:`_free_row_rank`, ruled on #2273).  A row a stage held is still
-    #: counted, so it can exceed the moment rows left free; a row the caller's
-    #: plan never frees is not.  ``None`` on a refused trial (no fit ran), like
-    #: the three fields below
+    #: :func:`_free_row_rank`, ruled on #2273
     n_moment_parameters: int | None = None
     n_free_parameters: int | None = None
     moments: tuple[MomentRow, ...] = ()
     held: tuple[str, ...] = ()
     anti_translation_drift: float | None = None
-    #: how many seeds the moment stage was started from — one for a class with
-    #: a single magnetic site, one per site plus the flat start otherwise
+    #: :func:`_starts`
     n_starts: int | None = None
-    #: how many places those starts stopped, two counted apart when some
-    #: site's |m| differs by more than :data:`SOLVE_MINIMUM_MODULUS_SIGMA`
-    #: combined esds, a site without an esd counting apart unless both starts
-    #: removed its moment (:attr:`minima`, ``len`` of it).  More than one means a
-    #: single start could have reported another answer; one does not show a
-    #: single minimum, only that ``n_starts`` starts agreed
+    #: two counted apart when some site's |m| differs by more than
+    #: :data:`SOLVE_MINIMUM_MODULUS_SIGMA` combined esds, a site without an esd
+    #: counting apart unless both starts removed its moment
     n_minima: int | None = None
-    #: every place those starts stopped, counted as :attr:`n_minima` counts,
-    #: lowest χ² first — the first is the start the moments below continue
-    #: from (they are after the winner's closing stage, so their |m| and esds
-    #: differ slightly from its entry).  Each names the starts that ended
-    #: there, its χ², every start's χ² and every site's |m| and esd, so two
-    #: assignments of
-    #: the moduli the pattern cannot tell apart are both on the record, not
-    #: only the one a start happened to reach first (issue #1424).  Two entries
-    #: can still be two stops of one assignment, and that is not tested:
-    #: ``MOMENT_MINIMA_TIED`` in :attr:`MagneticSolution.diagnostics` gives the
-    #: range the entries within the tie width span, for a class the solve
-    #: leaves in play (:func:`_in_play`).  ``None`` on a refused trial, like :attr:`n_minima`
+    #: so two assignments of the moduli the pattern cannot tell apart are both
+    #: on the record, not only the one a start happened to reach first (issue
+    #: #1424).  Two entries can still be two stops of one assignment, and that
+    #: is not tested: ``MOMENT_MINIMA_TIED`` in
+    #: :attr:`MagneticSolution.diagnostics` gives the range the entries within
+    #: the tie width span, for a class the solve leaves in play (:func:`_in_play`)
     minima: tuple["MomentMinimum", ...] | None = None
-    #: which start won, named
     start: str | None = None
-    #: the winning start's ``RefinementResult.status`` — ``"converged"``,
-    #: ``"max_iter"`` or ``"diverged"``, the fit's own vocabulary.  A fit that
-    #: stops on its iteration budget is continued from where it stopped, up to
-    #: :data:`SOLVE_MAX_CONTINUATIONS` times (:func:`_fit`); one still not
-    #: converged after that is listed with its numbers but is **not eligible** (:func:`_eligible_trials`), because its
-    #: ΔBIC is the budget's and not the data's.  ``None`` only on a trial this
-    #: module did not fit.
+    #: A fit that stops on its iteration budget is continued from where it
+    #: stopped, up to :data:`SOLVE_MAX_CONTINUATIONS` times (:func:`_fit`); one
+    #: still not converged after that is **not eligible**
+    #: (:func:`_eligible_trials`), because its ΔBIC is the budget's and not the
+    #: data's
     fit_status: str | None = None
-    #: the ``status`` of the nuclear reference this trial's ΔBIC was measured
-    #: against, after the same continuations.  A reference stopped short has a
-    #: χ² too high and inflates the ΔBIC of every trial measured against it by
-    #: the same amount, in the direction that turns "nothing to solve" into
-    #: "solved" — so a trial against one is treated exactly like a trial whose
-    #: own fit stopped short (:func:`_converged`).  ``None`` on a refused trial.
+    #: after the same continuations.  A reference stopped short has a χ² too
+    #: high and inflates the ΔBIC of every trial measured against it by the same
+    #: amount, in the direction that turns "nothing to solve" into "solved"
+    #: (:func:`_converged`)
     reference_status: str | None = None
-    #: how far this class's calculated pattern is from the leading class's, in
-    #: the channels the fit left out and in the fitted ones (issue #2542).
-    #: ``None`` on the leader itself and on a refused trial, and on every trial
-    #: when no channel was left out, no class was eligible to lead, or the
-    #: comparison failed (a caveat then says why).  Ranks nothing; a small
-    #: number does not show that a cut was harmless
-    #: (:class:`~rietx.strategy.left_out.RivalDifference`)
+    #: issue #2542.  Ranks nothing; a small number does not show that a cut was
+    #: harmless (:class:`~rietx.strategy.left_out.RivalDifference`)
     from_leader: RivalDifference | None = None
     _structure: Structure | None = field(default=None, repr=False, compare=False)
     #: which of ``_structure``'s phases is the magnetic one: its index in the
@@ -692,23 +807,8 @@ class SubgroupAudit:
 class MagneticSolution:
     """The ranked list, the criterion, and the verdict or the abstention.
 
-    ``verdict`` is one of:
-
-    ``"solved"``
-        one class is ahead of every other by more than :attr:`tie_width`.
-    ``"abstained"``
-        the top classes are inside the tie width, or the k step could not
-        choose, or a fit that would have mattered stopped on its budget, or
-        no moment came back with an esd, so nothing was tested, or the only
-        moments were mixed-occupancy positions and none was tested;
-        ``tied`` names the classes and ``reason`` says which it is, with each
-        tied class's R_mag.  A ΔBIC tie lists the fewest moment parameters
-        first, the highest-symmetry convention's order.
-    ``"nothing to solve"``
-        the pattern carries no unexplained intensity a magnetic model would
-        explain, or no candidate's moment survived the null test.  This is an
-        answer about the specimen, not a failure of the run — it is the shape
-        the 150 K arm of a two-temperature acceptance takes.
+    "nothing to solve" is an answer about the specimen, not a failure of the run —
+    it is the shape the 150 K arm of a two-temperature acceptance takes.
 
     ``__str__`` prints the classic table.  Its ``free`` and ``det`` are the
     representative site's amplitudes and how many of them the powder
@@ -718,6 +818,95 @@ class MagneticSolution:
     (:attr:`MagneticTrial.n_moment_parameters`), ``-`` on a refused class.
     Nothing is written to disk unless :meth:`write_magcifs` is called or
     ``cif_dir=`` was passed.
+
+    Attributes
+    ----------
+    verdict
+        ``solved`` where one class is ahead of every other by more than
+        ``tie_width``. ``nothing to solve`` where no leftover peak calls for a
+        magnetic model, or no trial has a supported moment and a better BIC than the
+        nuclear model. ``abstained`` where no answer could be given: classes are
+        tied, no propagation vector or model could be tested, no moment could be
+        tested, or a fit that could have won did not converge.
+    reason
+        Why that verdict, as a sentence. It names the classes that are tied.
+    criterion
+        The rule the classes are ranked by, in words. It is the same on every run.
+    phase
+        The name of the nuclear phase that carries the moments.
+    space_group
+        Its space group, as the nuclear phase states it.
+    k
+        The propagation vector of ``trials``, as three fractions of the reciprocal
+        cell such as ``("0", "0", "1/2")``. ``None`` where the run stopped before any
+        class was tried.
+    k_route
+        How the propagation vector was found. ``given by the caller``, ``satellite
+        ranking`` from the leftover peaks, or ``forbidden lattice points`` where they
+        sit at absences of the space group, which is read as k = 0. Where none was
+        found, ``nothing to solve``, ``no candidate k`` or ``no satellite arm``.
+    k_reason
+        Why that vector, or why none, as a sentence. ``reason`` explains the verdict.
+    k_candidates
+        The best propagation vectors of the ranking, up to ``top_k`` of them. Each is
+        the vector as text, how many leftover peaks it accounts for, and how many
+        magnetic lines it puts in the range. Empty where ``k`` was given, and where
+        there was nothing to rank.
+    sites
+        The labels of the atoms that were given a moment.
+    n_residual_peaks
+        How many peaks the data show above the nuclear fit, by more than 5 times their
+        σ. This and the next three are also 0 where ``k`` was given and where
+        ``k_route`` is ``no satellite arm``, since nothing was then counted.
+    n_on_nuclear_lines
+        How many of them sit on a calculated line. A nuclear misfit and a k = 0
+        structure both do this.
+    n_on_forbidden_lattice_points
+        How many of them sit where the space group forbids a line.
+    n_unexplained
+        How many of them do neither. Only these need a propagation vector.
+    trials
+        One trial for each class of models at ``k``. Those that can win come first,
+        best ``delta_bic`` first, except that tied classes lead with the fewest moment
+        parameters first. The others follow, the refused ones last. Empty where the
+        run stopped before any class was tried.
+    tied
+        The ``class_index`` of every class within ``tie_width`` of the best, the best
+        included, in the order of ``trials``. One entry where the verdict is
+        ``solved``. Empty where no class could win, or where a fit that did not
+        converge stops the ranking.
+    tie_width
+        The difference in BIC within which two classes count as tied, as the call set
+        it.
+    d_min
+        The smallest d-spacing, in Å, at which the models were compared to sort them
+        into classes, as the call set it.
+    nuclear_rwp, nuclear_gof
+        The Rwp, as a fraction, and the goodness of fit of the nuclear reference that
+        the leading class is compared with. Where the run stopped before any class was
+        tried, those of the nuclear fit passed in. ``None`` where no reference could
+        be fitted.
+    nuclear_r_magnetic
+        The same R as ``MagneticTrial.r_magnetic`` for that nuclear fit, to compare the
+        trials with. It is near 1 where the nuclear model explains none of the
+        leftover intensity. ``None`` where there is no such channel or intensity, or
+        no reference.
+    n_magnetic_channels
+        How many channels those R values are read over.
+    caveats
+        What else to know about the run, as sentences.
+    k_trials
+        One row for each propagation vector whose classes were tried, best first. Empty
+        where the run stopped before any class was tried.
+    diagnostics
+        What was noticed, as messages with a code.
+    subgroup_audit
+        The largest subgroups of the winner's magnetic group among the classes, each
+        fitted again from the winner's answer. Empty where the verdict is not
+        ``solved``, at k ≠ 0, and where no class is such a subgroup.
+    subgroup_note
+        What that found, or why it was not done, as a sentence. Empty where the
+        verdict is not ``solved``.
     """
 
     verdict: str
@@ -727,8 +916,7 @@ class MagneticSolution:
     space_group: str
     k: tuple[str, str, str] | None
     k_route: str
-    #: why the k step chose what it chose, in a sentence.  Separate from
-    #: ``reason``, which is the *verdict's*: a solved determination still has to
+    #: Separate from ``reason``: a solved determination still has to
     #: be able to say how its propagation vector was arrived at, and folding the
     #: two into one string loses whichever the last writer did not need.
     k_reason: str
@@ -747,27 +935,15 @@ class MagneticSolution:
     nuclear_r_magnetic: float | None
     n_magnetic_channels: int
     caveats: tuple[str, ...] = ()
-    #: every propagation vector ``k_trials`` actually refined (win or not),
-    #: one row each, in the order tried — see :class:`KTrialSummary`.  Length
-    #: 1 whenever only one k was testable, or the runner-up fell outside
-    #: :data:`SOLVE_K_OFFSET_MARGIN_DEG` or ``k_trials`` was left at 1.
+    #: :func:`_score_k_trials`'s order.  Length 1 whenever only one k was
+    #: testable, or the runner-up fell outside
+    #: :data:`SOLVE_K_OFFSET_MARGIN_DEG` or the call's ``k_trials`` was 1.
     k_trials: tuple[KTrialSummary, ...] = ()
-    #: structured diagnostics (``K_VECTOR_UNSEPARATED`` when the top two
-    #: entries of :attr:`k_trials` are within :data:`SOLVE_K_TIE_DELTA_BIC`)
-    #: — separate from :attr:`caveats`, which stays plain sentences, because a
+    #: separate from :attr:`caveats`, which stays plain sentences, because a
     #: caller filtering by code should not have to parse one.
     diagnostics: tuple[Diagnostic, ...] = ()
-    #: Issue #390's descent audit: the winner's own maximal magnetic subgroups (at its
-    #: own k, among the classes already enumerated), each refit from the
-    #: winner's converged solution and compared by ΔBIC — see
-    #: :class:`SubgroupAudit`.  Empty when the k was not zero (not
-    #: warm-started today) or the winner had no such subgroup among the
-    #: classes already tried; :attr:`subgroup_note` says which.
+    #: issue #390's descent audit (:class:`SubgroupAudit`)
     subgroup_audit: tuple[SubgroupAudit, ...] = ()
-    #: one sentence: "no subgroup supported at ΔBIC < *width*", the beaten
-    #: subgroup's own name and margin, or why the audit was not attempted —
-    #: always set on a solved verdict, empty on an abstention (there is no
-    #: winner to descend from).
     subgroup_note: str = ""
     #: the instrument the trials were refined with; the magCIF writer's only
     #: use for it, and never part of the answer
