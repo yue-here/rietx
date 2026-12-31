@@ -738,6 +738,34 @@ def test_a_side_with_nothing_left_of_its_fit_does_not_hide_the_other(tmp_path):
     assert "The fit saved as n0003 restrained" in named.message
 
 
+def test_the_step_to_go_back_to_comes_before_every_fit_still_standing(tmp_path):
+    """A wrong fit after a merge moved both atoms.  Behind O1 is an earlier one, so the merge is no step to go back to."""
+    def merged(nodes):
+        left = _step(nodes, "a", ["n0002"])
+        left["Mn"]["x"]["value"] += 1e-3
+        _step(nodes, "m", ["a", "n0003"], "merge")["Mn"]["x"]["value"] = left["Mn"]["x"]["value"]
+        fit = _step(nodes, "f", ["m"], "stage")
+        nodes["f"]["action"] = json.loads(json.dumps(nodes["n0003"]["action"]))
+        for label in ("Mn", "O1"):
+            fit[label]["y"]["value"] += 1e-4
+    named = _first(_saved(tmp_path, ALL[:4], change=merged)[1])
+    assert "saved as f " in named.message and "checkout('n0002')" in named.suggestion
+
+
+def test_a_restraint_on_an_atom_the_phase_lacks_opens(tmp_path):
+    tree, before = _saved(tmp_path, ALL[:5])
+
+    def lacking(nodes):
+        nodes["n0004"]["schema_version"] = SCHEMA_VERSION
+        nodes["n0004"]["state"]["structure"] = tree.nodes["n0004"].state.structure.model_dump(mode="json")
+        rows = _phase_of(nodes, "n0004")["restraints"]
+        rows.append({key: "gone" if value == "O1" else value for key, value in rows[0].items()})
+    opened, notes = _saved(tmp_path, ALL[:5], change=lacking)
+    assert len(opened.nodes["n0004"].state.structure.phases[0].restraints) == len(
+        tree.nodes["n0004"].state.structure.phases[0].restraints) + 1
+    assert len(notes) == len(before) > 0
+
+
 def test_a_history_of_many_merges_opens(tmp_path):
     def merged(nodes):
         last = "n0003"

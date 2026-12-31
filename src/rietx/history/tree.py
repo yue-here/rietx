@@ -680,10 +680,11 @@ def _imaged(r: Any) -> tuple[str, tuple, tuple[str, ...]] | None:
             ) if images else None
 
 
-def _numbers(phase: Phase, labels: Iterable[str]) -> list[float]:
+def _numbers(phase: Phase, labels: Iterable[str]) -> list[float | None]:
     """The numbers a restraint on ``labels`` is measured from: three coordinates an
-    atom, then the cell."""
-    return [x for site in _sites(phase, labels) for x in site] + list(_cell_of(phase))
+    atom, ``None`` for an atom it lacks, then the cell."""
+    return [x for site in _sites(phase, labels) for x in site or (None,) * 3
+            ] + list(_cell_of(phase))
 
 
 def _held_elsewhere(by_id: dict[str, HistoryNode], head: HistoryNode, ip: int,
@@ -829,6 +830,17 @@ def _stored_other_images(pending: Sequence[Any], head: str | None,
     top = by_id.get(head)
     if top is None or not other:
         return []
+
+    @functools.cache
+    def behind(at: str) -> int:
+        """How many steps ``at`` came from."""
+        seen, ask = {at}, [at]
+        while ask:
+            new = [p for p in by_id[ask.pop()].parents if p in by_id and p not in seen]
+            seen.update(new)
+            ask += new
+        return len(seen)
+
     out: list[Diagnostic] = []
     for ip, phase in enumerate(top.state.structure.phases):
         held = _held_elsewhere(by_id, top, ip, other)
@@ -884,9 +896,11 @@ def _stored_other_images(pending: Sequence[Any], head: str | None,
                 pulled(fit.before, fit.before_phase, first), ran))
 
         for k, on, fits in held:
-            fit = next((fit for fit in fits if stands(fit, k, on)), None)
-            if fit is None:
+            still = [fit for fit in fits if stands(fit, k, on)]
+            if not still:
                 continue
+            # the step to go back to has none of the others behind it
+            fit = min(still, key=lambda fit: behind(fit.before.id)) if still[1:] else still[0]
             _, r, codes = written(fit, k, on)
             record = other[fit.last.id][fit.phase, fit.place]
             fitted = fit.last.state.structure.phases[fit.phase]
