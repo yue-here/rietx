@@ -109,7 +109,8 @@ def analyse_moments(model, values, structure=None, *,
     before the fields.
 
     ``covariance`` is the live covariance of the fit that produced the
-    result, :attr:`~rietx.Refinement._answer_covariance`'s tuple, or
+    result, :attr:`~rietx.Refinement._answer_covariance`'s tuple (in a joint
+    fit one pattern's columns of the joint solve, issue #2710), or
     ``None``; it is never serialized, so a result read back without its fit
     has none.  Two readings are made through it.  A pair whose moduli lie on
     a direction the solve discarded has no esd on either (WP-2219), and only

@@ -1240,6 +1240,31 @@ and the RAW file has one more point, 368 counts at 160°. Everything else about
 v2 is tested on files `tests/writers_xrd.py` packs from a literal offset table,
 with the gpx's counts.
 
+### The ceria size-strain round robin — not here
+
+The patterns of the IUCr CPD size-strain round robin on ceria (Balzar et al.
+2004, *J. Appl. Cryst.* **37**, 911-924) are on the first author's page,
+https://mysite.du.edu/~balzar/s-s_rr.htm. The page states no licence, so
+`tests/local_data.py` registers sixteen of its files as
+`balzar/ceria-round-robin` and fetches them to the local-only data root.
+`test_acceptance_ceria_round_robin.py` reads them there and skips otherwise.
+`langfbr3.xy` carries a second copy of its two header lines at line 716; the
+reader skips them and says so (`PATTERN_ROWS_DROPPED`).
+
+| instrument | reference size, strain at zero / Å | strain refined / Å |
+|---|---|---|
+| Birmingham | 227(3) | 227(3) |
+| Le Mans | 224(1) | 235(2) |
+| ESRF | 219(1) | 223(1) |
+| NSLS | 224(1) | 236(2) |
+| ILL D1A | 220(2) | 221(3) |
+| NIST BT-1 | 216(4) | 231(6) |
+
+Those are the paper's Table 4, the authors' own GSAS refinements: D_V, the
+volume-weighted size from the integral breadth with K = 1. Its eq. 20 gives
+226(9) Å over the participants' results without significant strain. Every one is
+an analysis of these patterns, so none is an independent measurement.
+
 ### GSAS ESD — the 8-character field, and why no file here has a bright peak
 
 The GSAS `ESD` bank is **positional**: five (intensity, esd) pairs to an
@@ -2266,6 +2291,15 @@ a `ValueRestraint` on O5's Biso, a stage, an edit that moves O5 to the front of 
 saved plan holds a literal, a set (`atoms.[01]`) and a wildcard that reached nothing (`atoms.O*`). `expected.json`
 is what 1.14.0 held at each node and what its fit of that plan gave. `documents.json` is the text document that rietx
 1.14.0 from PyPI drew at each node. `tests/test_stored_atom_places.py` opens it.
+
+## `stored_1_14_0_restraint_images/` — a history a 1.14.0 source wrote, whose restraints number their images
+
+`history.jsonl` written by the source tree of tag `v1.14.0` (its `src/` exported alone): a made-up Mn-O cell in
+`C 1 2/c 1` with a synthetic pattern computed by that same source. O1 starts beside the twofold axis as two half atoms
+and lands on it in the first fit; its occupancy is then restated, and later fits run, one with two anti-bump rows that
+1.14.0 built on the landed atom. It holds a bond, a tether, an anti-bump, an angle, a planarity and a torsion restraint,
+each naming its image by `op_index`. `expected.json` is the distance or angle 1.14.0 measured for each row at each step.
+No stored document in the tree named an image before. `tests/test_stored_restraint_images.py` opens it.
 
 ## `stored_1_14_0_bare_ion/` — a project a 1.14.0 source wrote, with `Moment(ion="Fe")`
 

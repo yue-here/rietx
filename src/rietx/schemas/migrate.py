@@ -1,12 +1,14 @@
 """Read-side repairs for documents written by an earlier release.
 
-Three repairs, each one authority with its own list of the places it is
+Four repairs, each one authority with its own list of the places it is
 applied: a renamed dot-path, repaired on the document *text*
 (:func:`migrate_document_text`, :data:`READ_POINTS`), a declared range a
 release dropped from a caller's own ``Parameter``, repaired on the parsed
 models (:func:`restore_declared_ranges`, :data:`DECLARED_RANGE_READ_POINTS`),
-and an atom a path names by its place, read onto its label
-(:class:`AtomNumbering`, :data:`ATOM_PATH_READ_POINTS`).
+an atom a path names by its place, read onto its label
+(:class:`AtomNumbering`, :data:`ATOM_PATH_READ_POINTS`), and a restraint's image
+number, read onto its symmetry code
+(:mod:`rietx.crystallography.stored_images`, WP-2435).
 
 A vanished *field* is neither: no dot-path names it, so it is folded or
 dropped by a ``mode="before"`` validator on the schema that lost it, which

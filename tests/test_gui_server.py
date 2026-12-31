@@ -1839,6 +1839,248 @@ def test_the_aniso_toggle_seeds_and_unseeds_through_the_metric(blank, tmp_path,
                        {"path": "phases.0.atoms.X9"})[0] == 404
 
 
+def test_the_aniso_toggle_replaces_a_ticked_biso_and_comes_back_unticked(
+        blank, tmp_path, pattern_file):
+    """On over a ticked Biso was refused in pydantic's words, since an atom refines one
+    or the other.  Off and on after a run that freed the tensor brought its rows back
+    ticked."""
+    session, client = blank
+    _open(session, tmp_path / "aniso.rex", pattern_file)
+    atom = "phases.0.atoms.La"
+    assert client.patch("/api/params", {"vary": {f"{atom}.biso": True}})[0] == 200
+
+    def rows():
+        return {r["path"].removeprefix(atom): r["vary"]
+                for r in client.get("/api/params")[1]["parameters"]
+                if r["path"].startswith((atom + ".biso", atom + ".adp"))}
+
+    def switch(on):
+        status, payload = client.post("/api/structure/aniso", {"path": atom, "on": on})
+        assert status == 200, payload
+
+    assert rows() == {".biso": True}
+    switch(True)
+    assert rows() == {".biso": False, ".adp.0": False}
+    client.post("/api/run", {"kind": "stage", "stage": {
+        "name": "u", "turn_on": [atom + ".adp.*"], "max_iter": 2}})
+    session._worker.join(60)
+    assert rows()[".adp.0"] is True
+    switch(False)
+    assert rows() == {".biso": False}
+    switch(True)
+    assert rows() == {".biso": False, ".adp.0": False}
+
+
+FEATURES = [("stephens_strain", {}, "microstrain", ".microstrain."),
+            ("march_dollase", {"axis": [0, 0, 1]}, "preferred_orientation",
+             ".preferred_orientation.r"),
+            ("spherical_harmonics_texture", {"order": 4}, "texture", ".texture."),
+            ("primary_extinction", {}, "extinction", ".extinction")]
+
+
+def _feature(client, feature, **body):
+    return client.post("/api/structure/feature", {"phase": 0, "feature": feature, **body})
+
+
+@pytest.mark.parametrize("feature,ask,field,rows", FEATURES)
+def test_a_phase_feature_goes_on_and_off_in_one_step_each(blank, tmp_path, pattern_file,
+                                                          feature, ask, field, rows):
+    """Adding one is one edit, its rows arrive unticked, and a reopened project has it."""
+    session, client = blank
+    _open(session, tmp_path / "feature.rex", pattern_file)
+
+    def table():
+        return {r["path"]: r for r in client.get("/api/params")[1]["parameters"]}
+
+    def phase():
+        return client.get("/api/structure")[1]["structure"]["phases"][0]
+
+    before, n = phase(), len(session.project.history)
+    assert not any(rows in path for path in table())
+    status, payload = _feature(client, feature, **ask)
+    assert status == 200, payload
+    assert payload["changed"] and payload["warnings"] == []
+    assert payload["features"][0][feature] == {"on": True, "reason": None}
+    assert len(session.project.history) == n + 1
+    assert session.project.history[payload["node_id"]].action.kind == "edit_model"
+    new = [r for path, r in table().items() if rows in path]
+    assert new and not any(r["vary"] for r in new)
+    # a second click the same way records nothing
+    assert _feature(client, feature, **ask)[1]["changed"] is False
+
+    # saved and reopened, the block is as it was
+    held = phase()[field]
+    client.post("/api/project/save")
+    path = str(session.project.path)
+    assert client.post("/api/project/close")[0] == 200
+    assert client.post("/api/project/open", {"path": path})[0] == 200
+    assert phase()[field] == held
+
+    # one checkout undoes it, and so does taking it off
+    client.post("/api/history/checkout", {"node_id": session.project.history.order[n - 1]})
+    assert phase() == before
+    assert _feature(client, feature, **ask)[0] == 200
+    n = len(session.project.history)
+    payload = _feature(client, feature, on=False)[1]
+    assert payload["changed"] and len(session.project.history) == n + 1
+    assert phase() == before and not any(rows in path for path in table())
+    assert _feature(client, feature, on=False)[1]["changed"] is False
+
+
+def test_the_strain_starts_from_the_isotropic_width_it_replaces(blank, tmp_path,
+                                                                 pattern_file):
+    """The seed draws the width the phase had, or 1000 ppm where it had none."""
+    from rietx.crystallography.lattice import d_spacings
+    from rietx.crystallography.stephens import monomial_matrix, strain_width_deg
+    from rietx.schemas.structure import StephensStrain
+
+    session, client = blank
+    ref = _open(session, tmp_path / "seed.rex", pattern_file).refinement
+    hkl = np.array([[1, 0, 0], [1, 1, 0], [2, 1, 1], [3, 1, 0]])
+
+    def width():
+        phase = ref.structure.phases[0]
+        d = d_spacings(hkl, *phase.cell.lengths_angles())
+        return strain_width_deg(monomial_matrix(hkl), np.array(phase.microstrain.values()), d)
+
+    ref.set_values({"phases.0.lor_strain": 0.0})
+    assert _feature(client, "stephens_strain")[0] == 200
+    phase = ref.structure.phases[0]
+    assert phase.microstrain.values() == StephensStrain.isotropic(1000.0, phase.cell).values()
+    assert _feature(client, "stephens_strain", on=False)[0] == 200
+
+    # ticked, as a person leaves it: the block replaces the row, so its tick goes
+    ref.set_values({"phases.0.lor_strain": 0.05})
+    ref.set_vary("phases.0.lor_strain", True)
+    status, payload = _feature(client, "stephens_strain")
+    assert status == 200, payload
+    assert width() == pytest.approx(np.full(4, 0.05))
+    assert "StephensStrain.isotropic(" in payload["api_call"]
+    row = {r["path"]: r for r in client.get("/api/params")[1]["parameters"]}[
+        "phases.0.lor_strain"]
+    assert row["locked"] and not row["vary"]
+    _feature(client, "stephens_strain", on=False)
+    assert ref.structure.phases[0].lor_strain.value == 0.05
+
+
+def test_a_phase_holds_one_kind_of_preferred_orientation(blank, tmp_path, pattern_file):
+    session, client = blank
+    ref = _open(session, tmp_path / "kinds.rex", pattern_file).refinement
+    _feature(client, "march_dollase", axis=[0, 0, 1])
+    n = len(session.project.history)
+    now = _feature(client, "spherical_harmonics_texture", order=6)[1]["features"][0]
+    assert now["spherical_harmonics_texture"]["on"] and not now["march_dollase"]["on"]
+    assert ref.structure.phases[0].texture.order == 6
+    now = _feature(client, "march_dollase", axis=[1, 1, 0])[1]["features"][0]
+    assert now["march_dollase"]["on"] and not now["spherical_harmonics_texture"]["on"]
+    assert len(session.project.history) == n + 2
+    assert ref.structure.phases[0].preferred_orientation.axis == (1, 1, 0)
+
+
+@pytest.mark.parametrize("body,status,where,says", [
+    ({"feature": "march_dollase"}, 400, "axis", "three whole numbers"),
+    ({"feature": "march_dollase", "axis": [0, 0, 1.5]}, 400, "axis", "three whole numbers"),
+    ({"feature": "march_dollase", "axis": [0, 0, 0]}, 400, "axis", "no direction"),
+    ({"feature": "spherical_harmonics_texture"}, 400, "order", "even whole number"),
+    ({"feature": "spherical_harmonics_texture", "order": 3}, 400, "order", "even"),
+    # the library's refusal, made when the table is built: a cubic class at order 2
+    ({"feature": "spherical_harmonics_texture", "order": 2}, 400, None, "allows no term"),
+    ({"feature": "roughness"}, 400, "feature", "expected one of"),
+    ({"feature": "primary_extinction", "phase": 4}, 404, "phase", "there is no phase 4"),
+])
+def test_a_feature_the_library_refuses_leaves_the_project_alone(
+        blank, tmp_path, pattern_file, body, status, where, says):
+    session, client = blank
+    ref = _open(session, tmp_path / "no.rex", pattern_file).refinement
+    ref._free_paths = ["phases.0.scale", "phases.0.texture.c4_0"]
+    n, was = len(session.project.history), ref.structure
+    got, payload = client.post("/api/structure/feature", {"phase": 0, **body})
+    assert got == status and says in payload["error"]["message"], payload
+    assert where is None or payload["error"]["where"] == [where]
+    assert len(session.project.history) == n and ref.structure == was
+    assert ref._free_paths == ["phases.0.scale", "phases.0.texture.c4_0"]
+
+
+@pytest.mark.parametrize("way", ["pawley", "lebail"])
+def test_a_phase_with_no_calculated_intensity_takes_only_the_strain(
+        blank, tmp_path, pattern_file, way):
+    """A width refines there, and an intensity correction has nothing to act on."""
+    session, client = blank
+    _open(session, tmp_path / "way.rex", pattern_file)
+    if way == "pawley":
+        client.post("/api/structure/method", {"phase": 0, "method": "pawley"})
+    else:
+        client.post("/api/project", {"mode": "lebail"})
+    said = client.get("/api/structure")[1]["features"][0]
+    assert said["stephens_strain"]["reason"] is None
+    for feature, ask, _, _ in FEATURES[1:]:
+        assert ("Pawley" if way == "pawley" else "Le Bail") in said[feature]["reason"]
+        status, payload = _feature(client, feature, **ask)
+        assert status == 409 and payload["error"]["message"] == said[feature]["reason"]
+    assert _feature(client, "stephens_strain")[0] == 200
+
+
+def test_the_feature_reasons_for_a_cell_alone_and_a_neutron_bank():
+    from rietx.gui import phase_features as pf
+    from rietx.schemas.structure import lebail_scaffold
+
+    bare = lebail_scaffold("P m -3 m", (4.0, 4.0, 4.0, 90.0, 90.0, 90.0)).phases[0]
+    assert pf.unavailable(bare, "pawley", "stephens_strain", flight_time=False) is None
+    assert "no atoms" in pf.unavailable(bare, "pawley", "primary_extinction",
+                                        flight_time=False)
+    for feature in pf.FIELDS:
+        said = pf.unavailable(bare.model_copy(update={"atoms": []}), "rietveld", feature,
+                              flight_time=True)
+        assert (said is None) == (feature == "primary_extinction")
+    assert "extracted" in pf.unavailable(
+        bare.model_copy(update={"intensities": "extracted"}), "extracted",
+        "primary_extinction", flight_time=False)
+
+
+def test_the_phase_features_are_the_packages_own():
+    """Each name is one ``rietx.features`` has, and each field one of ``Phase``'s."""
+    from rietx.features import FEATURES as NAMED
+    from rietx.gui import phase_features as pf
+    from rietx.schemas.structure import Phase
+
+    assert set(pf.FIELDS) <= set(NAMED) and set(pf.TITLES) == set(pf.FIELDS)
+    assert set(pf.FIELDS.values()) <= set(Phase.model_fields)
+
+
+def test_what_named_a_removed_feature_goes_with_it_and_is_said(blank, tmp_path,
+                                                                pattern_file):
+    """A tie and a restraint on it are dropped by name, and its tick does not come back."""
+    from rietx.schemas.structure import LinearRestraint, ValueRestraint
+
+    session, client = blank
+    ref = _open(session, tmp_path / "named.rex", pattern_file).refinement
+    _feature(client, "primary_extinction")
+    _feature(client, "march_dollase", axis=[0, 0, 1])
+    model = ref.structure.model_copy(deep=True)
+    model.phases[0].restraints = [
+        ValueRestraint(path="phases.0.extinction", target=0.1, sigma=0.1),
+        ValueRestraint(path="phases.0.lor_size", target=0.1, sigma=0.1)]
+    model.restraints = [LinearRestraint(
+        terms=[("phases.0.extinction", 1.0), ("phases.0.scale", -1.0)], sigma=0.1)]
+    ref.edit(structure=model)
+    payload = _feature(client, "primary_extinction", on=False)[1]
+    assert any("restraint" in w and "phases.0.extinction" in w for w in payload["warnings"])
+    assert [r.path for r in ref.structure.phases[0].restraints] == ["phases.0.lor_size"]
+    assert ref.structure.restraints == []
+
+    ref.tie("phases.0.lor_size", "phases.0.preferred_orientation.r")
+    payload = _feature(client, "march_dollase", on=False)[1]
+    assert any("phases.0.lor_size" in w for w in payload["warnings"]) and not ref._ties
+
+    # a fit that had refined it leaves its path in the free set
+    _feature(client, "primary_extinction")
+    ref._free_paths = ["phases.0.scale", "phases.0.extinction"]
+    _feature(client, "primary_extinction", on=False)
+    _feature(client, "primary_extinction")
+    rows = {r["path"]: r for r in client.get("/api/params")[1]["parameters"]}
+    assert rows["phases.0.scale"]["vary"] and not rows["phases.0.extinction"]["vary"]
+
+
 # ----------------------------------------------------------------------
 # symmetry, surfaced and editable (WP-1035)
 # ----------------------------------------------------------------------
@@ -4556,6 +4798,8 @@ def test_mutating_verbs_refuse_while_a_run_is_in_flight(blocked):
             # the body complaint, or the user debugs the wrong thing
             ("PATCH", "/api/structure", {"structure": {"phases": []}}),
             ("POST", "/api/structure/method", {}),
+            ("POST", "/api/structure/feature", {}),
+            ("POST", "/api/instrument/feature", {}),
             ("POST", "/api/export/cif", {}),
             ("GET", "/api/report", None),
             # …and the state refusal outranks "there is no result to apply to",
@@ -5180,8 +5424,10 @@ def test_every_route_that_edits_the_model_answers_with_what_it_warned(
         ("PUT", "/api/textdoc", {"text": typed}),
         ("PATCH", "/api/structure", {"structure": model}),
         ("POST", "/api/structure/aniso", {"path": atom, "on": True}),
+        ("POST", "/api/structure/feature", {"phase": 0, "feature": "primary_extinction"}),
         ("PATCH", "/api/instrument",
          {"instrument": client.get("/api/instrument")[1]["instrument"]}),
+        ("POST", "/api/instrument/feature", {"feature": "peak", "two_theta": 9.0}),
         ("POST", "/api/structure/method", {"phase": 0, "method": "pawley"}),
         ("POST", "/api/structure/symmetry", {"phase": 0, "space_group": "P 1"}),
         ("POST", "/api/structure/position",
@@ -5967,7 +6213,7 @@ def test_a_series_refused_for_a_tick_offers_only_what_a_series_has(series):
         status, reply = client.post("/api/run", {"kind": kind})
         assert status == 400 and reply["error"]["code"] == "PLAN_LEAVES_TICKED", reply
         said = reply["error"]["message"]
-        assert "Add it to a stage, or untick it." in said and "Together" not in said
+        assert "Add it to a stage, or untick it: phases.0.atoms.La.occ." in said and "Together" not in said
 
 
 def test_a_series_run_holds_the_same_409_as_every_other(series, monkeypatch):

@@ -226,8 +226,6 @@ def _stepped(model, table, keep) -> tuple[float, np.ndarray, int]:
     left on a bound cannot be stepped past it.  Returns the stepped χ², the
     unstepped residual and the number of columns the step moved.
     """
-    from scipy.optimize import lsq_linear
-
     from ..optimize.least_squares import _make_jacobian, _make_residual
 
     theta = table.x0()
@@ -241,7 +239,7 @@ def _stepped(model, table, keep) -> tuple[float, np.ndarray, int]:
     a = jac[:, use] / norms[use]
     lb = np.minimum((lo[use] - theta[use]) * norms[use], 0.0)
     ub = np.maximum((hi[use] - theta[use]) * norms[use], 0.0)
-    step = lsq_linear(a, -r, bounds=(lb, ub), lsq_solver="exact").x
+    step = lapack.lsq_linear(a, -r, lb, ub, method="trf")[0]
     left = r + a @ step
     return float(left @ left), r, len(use)
 

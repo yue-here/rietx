@@ -162,6 +162,35 @@ choosing a fix.
 
 ## Handover log
 
+### 2026-12-30 (trials) — seven published sets, and the series guide's own calibration (ghostshift runner, branch `trials-1230`)
+
+Seven sets from the raw file to the published answer, by the skill, the guides and the public API, then on the authors'
+protocol. Six are COD deposits (CC0). The mixtures are the weighed series of León-Reina et al. (2016), CC-BY 4.0. No file is committed.
+**All are development data from now on**: 4001182 to 4001205, 4343136, 4343137, 7233628, 4004110, 7229221, 2300457 to 2300461,
+the organic mixtures GFL 0.0X, 0.25X and 0.50X, and 4000617, 4003259 and 4003331, which only WP-2006's zero weights used.
+
+| Set | What | The published answer against ours |
+|---|---|---|
+| GFL 0.0X, 0.25X, 0.50X | weighed organic mixtures, Cu Kα₁ | glucose, fructose, lactose within 2.4 of our esds (about 1 wt%) of the weighed 33 wt%; the sum of the misses is 5.9, 2.8 and 4.7 wt% against the paper's 1.5, 2.4 and 1.0. Xylose 0.31(45) and 0.35(45) for 0.27 and 0.55 |
+| 4001182 to 4001205 | Sc₂(WO₄)₃, 11 to 1200 K | Rwp 0.058 to 0.068 against 0.064 to 0.069; a, b, c 40 to 170 ppm long, 3 to 5 of our esds, a, b and c by nearly the same factor at each temperature |
+| 4343136 + 4343137 | LiMnTiO₄, neutron and synchrotron, joint | O x 0.26283(19) against 0.26303(3), its B 1.05(7) against 1.13; a 95 ppm long, 5 of our esds; Rwp 0.050 and 0.035 |
+| 7233628 | Na₀.₅TiS₂ at 973 K, neutron, U_ij | S z 0.39897(26) against 0.39894(10), Na U₁₁ 0.197 against 0.199(7), U₃₃ 0.068(20) against 0.060(6); a, c 140 and 110 ppm short, 2.3 and 1.2 of our esds. The furnace or can adds an fcc metal of a = 3.641 Å |
+| 4004110 | Li₆SiO₄Cl₂ with 4.12 wt% of phases the file does not name | cell within 5 ppm; the lines are LiCl, a = 5.2129 Å at 548 K, at 3.1(3) wt% |
+| 7229221 | triclinic histidine·CaI₂ | cell within 1.7 of our esds with the zero and the displacement both free; iodine within 3. The light atoms wander without the authors' restraints, and `DATA_SUPPORT_LOW` says so |
+| 2300457 to 2300461 | (Ba,Sr)MoO₄ | Sr 0.594(76) and 0.776(41) against 0.592 and 0.807 with the Suortti roughness |
+
+**Found.**
+
+- *The series guide.* "Refining that one pattern with `mccusker_default` is enough" leaves S/L at 0. On the Sc₂(WO₄)₃ series the
+  cell at 550 K was then 220 to 260 ppm short, and 40 ppm long after one more stage with S/L and the widths. Rwp went from 0.150 to
+  0.105. The guide now gives that stage. This is the same cause as in four of the ten patterns below.
+- *Zero weights beside a missing one* were lost in 107 of 404 deposits (WP-2006, 2026-12-30).
+- *A site read at B = 0 was said to be at U_eq* (4004110). The message is mended.
+- *Nothing wrong* in the mixtures, the joint fit, the composition series and the neutron tensors. Each first answer that was off came from
+  my protocol, and a message or the plot led to it.
+- *Two of my errors that nothing named.* The March axis of lactose is (0 0 1) in the 1971 cell and (1 0 −1) in the cell of the
+  CIF. The series files list Kα₂ at weight 0 and hold it at one half.
+
 ### 2026-12-29 (trials) — ten published patterns refitted, and the axial divergence nobody declared (ghostshift runner, branch `night-1228-trials`)
 
 Ten COD entries (CC0) with a deposited pattern were taken from the raw file to the published answer through the skill
