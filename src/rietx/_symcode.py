@@ -21,11 +21,12 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 #: A CIF symmetry code ``n_klm`` encodes each lattice translation as one digit
-#: offset by 5, so it can express shifts in −4…+4 only.  An image needing more
+#: offset by 5, so it can express shifts in −5…+4 only.  An image needing more
 #: (reachable only when a stored fractional coordinate sits several cells out)
 #: carries ``None`` here and ``?`` in the exported loop; the distance and its
 #: esd are unaffected.  A builder of restraints raises on one, and a stored
 #: restraint that holds one is named when its history opens.
+SYMMETRY_CODE_MIN_SHIFT = -5
 SYMMETRY_CODE_MAX_SHIFT = 4
 
 #: The atom as it is stored.
@@ -41,7 +42,7 @@ def write(op: int, shift: Sequence[float]) -> str | None:
     ``None`` where a shift needs more than one digit.
     """
     n = [int(round(float(v))) for v in shift]
-    if any(abs(v) > SYMMETRY_CODE_MAX_SHIFT for v in n):
+    if any(not SYMMETRY_CODE_MIN_SHIFT <= v <= SYMMETRY_CODE_MAX_SHIFT for v in n):
         return None
     return f"{op + 1}_{5 + n[0]}{5 + n[1]}{5 + n[2]}"
 
@@ -102,8 +103,9 @@ def fault(code: str) -> str | None:
     # ascii, since str.isdigit takes a superscript and int() does not
     if n.isdigit() and n.isascii() and klm.count(",") == 2:
         return (f"a stored shift of ({klm}) cells has no code, which holds one digit an "
-                f"axis; add whole cells to the atom's coordinates to bring it within "
-                f"{SYMMETRY_CODE_MAX_SHIFT}, and set the new code in the same edit")
+                f"axis; add whole cells to the atom's coordinates to bring it between "
+                f"{SYMMETRY_CODE_MIN_SHIFT} and {SYMMETRY_CODE_MAX_SHIFT}, and set the "
+                "new code in the same edit")
     if not (code.isascii() and n.isdigit() and len(klm) == 3 and klm.isdigit()):
         return (f"symmetry code {code!r} is not of the CIF form 'n_klm' (operation n, "
                 "lattice shift k-5, l-5, m-5)")
@@ -114,8 +116,7 @@ def read(code: str, n_ops: int) -> tuple[int, tuple[int, int, int]] | None:
     """``(operation counted from 0, shift)`` of ``code``, ``None`` for ``"."``.
 
     Raises where it is no code, or names an operation past the ``n_ops`` the
-    group lists.  A digit 0 is read as the −5 it states, as the geometry
-    request always did, though :func:`write` stops at −4.
+    group lists.
     """
     said = fault(code)
     if said is not None:

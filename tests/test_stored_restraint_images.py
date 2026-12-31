@@ -401,6 +401,168 @@ def test_a_refit_from_the_file_holds_the_old_contacts(tmp_path):
     assert result.statistics.rwp < 0.002 < EXPECTED["n0003"]["rwp"]
 
 
+# ---- a saved fit that already held the wrong contact ----------------------------------------------------------------
+def _saved(tmp_path, keep=("n0000", "n0001", "n0002", "n0003"), schema=None, change=None):
+    """The fixture's log cut to the steps ``keep``, each on the one before, and the notes on what its fits restrained.
+
+    ``schema`` restamps every step, and ``change(nodes)`` edits them first."""
+    lines = [json.loads(x) for x in (FIXTURE / "history.jsonl").read_text(encoding="utf-8").splitlines()]
+    nodes = {x["node"]["id"]: x["node"] for x in lines if x["record"] == "node" and x["node"]["id"] in keep}
+    for was, node in zip([None, *keep], nodes.values(), strict=False):
+        node["parents"] = [was] if was else []
+        if schema:
+            node["schema_version"] = schema
+    if schema:
+        lines[0]["header"]["schema_version"] = schema
+    if change:
+        change(nodes)
+    log = tmp_path / "history.jsonl"
+    log.write_text("".join(json.dumps(x) + "\n" for x in lines
+                           if x["record"] == "header" or x["record"] == "node" and x["node"]["id"] in keep),
+                   encoding="utf-8")
+    notes = []
+    return RefinementTree.load(log, diagnostics=notes), [d for d in notes if d.code == OTHER]
+
+
+OTHER = "HISTORY_OTHER_IMAGE_RESTRAINED"
+
+
+@pytest.mark.parametrize("keep, last", [
+    (("n0000", "n0001", "n0002", "n0003"), "n0003"),
+    (("n0000", "n0001", "n0002", "n0003", "n0004"), "n0003"),            # an edit since keeps the coordinates
+    (("n0000", "n0001", "n0002", "n0003", "n0004", "n0005"), "n0005"),   # and so does another fit on the wrong pair
+])
+def test_a_saved_fit_that_restrained_another_contact_is_named(tmp_path, keep, last):
+    """1.14.0's second fit pulled the pair at 3.891 Å to a target written for the pair at 2.122 Å.  The note gives both
+    codes, both lengths at the saved coordinates, and the step whose coordinates came before the first such fit."""
+    tree, notes = _saved(tmp_path, keep)
+    note = next(d for d in notes if "restraint 0 of" in d.message)
+    assert note.level == "warning" and note.where == ["phases.0.atoms.Mn", "phases.0.atoms.O1"]
+    xyz = _xyz(tree.nodes[last].state.structure)
+    meant, ran = (_measure([xyz["Mn"], _place(xyz["O1"], c)]) for c in ("2_555", "3_555"))
+    assert ran == pytest.approx(EXPECTED[last]["computed"][0], abs=1e-9) and abs(meant - ran) > 0.1
+    assert f"2_555, now {meant:.3f} Å" in note.message and f"{last} restrained 3_555, now {ran:.3f} Å" in note.message
+    assert "target is 2.122 Å" in note.message and "may have" not in note.message
+    assert "n0002" in note.suggestion and "n0003" not in note.suggestion
+
+
+def test_every_row_the_saved_fit_counted_differently_is_named_and_no_other(tmp_path):
+    """Held to 1.14.0's own report of that fit: a row is named where the contact it was written for has another value."""
+    tree, notes = _saved(tmp_path)
+    structure = tree.nodes["n0003"].state.structure
+    xyz, rows = _xyz(structure), structure.phases[0].restraints
+    moved = {k for k, at in PRINTED.items()
+             if abs(_contact(rows[k], xyz) - EXPECTED["n0003"]["computed"][at]) > 1e-3}
+    said = {k for k in range(len(rows)) if any(f"restraint {k} of" in d.message for d in notes)}
+    # a tether and an anti-bump row pull only past their distance, and restraint 4 is the planarity
+    def pulls(k):
+        r, d = rows[k], (_contact(rows[k], xyz), EXPECTED["n0003"]["computed"][PRINTED[k]])
+        if hasattr(r, "max_distance"):
+            return max(d) > r.max_distance
+        return min(d) < r.min_distance if hasattr(r, "min_distance") else True
+    assert said - {4} == {k for k in moved if pulls(k)} and 0 in said
+
+
+def test_going_back_to_the_step_named_puts_the_contact_right(tmp_path):
+    """The way out is followed: a fit from that step lands on the pair the restraint was written for, and the log then
+    opens with no note.  One from the saved coordinates stops in another minimum, so the note does not send there."""
+    tree, notes = _saved(tmp_path)
+    assert "n0002" in notes[0].suggestion
+    _, data = _pattern(o3=True)
+    there = rx.Refinement.from_node(tree, "n0002").fit(data, plan=PLAN)
+    assert there.restraints.rows[0].computed == pytest.approx(2.122, abs=5e-3) and there.statistics.rwp < 0.002
+    again = []
+    RefinementTree.load(tmp_path / "history.jsonl", diagnostics=again)
+    assert not [d for d in again if d.code == OTHER]
+
+
+def test_a_fit_that_counted_the_old_list_is_not_named(tmp_path):
+    assert _saved(tmp_path, ("n0000", "n0001"))[1] == []           # the fit that landed O1
+    assert _saved(tmp_path, ("n0000", "n0001", "n0002"))[1] == []  # and an edit after it
+
+
+def _site_stands(nodes):
+    """Step n0002 restates nothing, so O1 stands as the fit left it."""
+    nodes["n0002"]["state"] = json.loads(json.dumps(nodes["n0001"]["state"]))
+
+
+@pytest.mark.parametrize("schema, change, named", [
+    ("0.63", _site_stands, True),      # each call counted its own list
+    ("0.64", _site_stands, False),     # 1.15 kept the list while the site stood
+    ("0.64", None, True),              # and counted afresh once the occupancy was restated
+])
+def test_the_list_a_fit_counted_is_its_releases(tmp_path, schema, change, named):
+    _, notes = _saved(tmp_path, schema=schema, change=change)
+    assert any("restraint 0 of" in d.message for d in notes) == named
+    assert all("may have" not in d.message for d in notes)
+
+
+def test_two_fits_on_end_may_be_one_call(tmp_path):
+    """Releases 1.12 to 1.14 counted once a call, and their logs do not say whether two stages were one call."""
+    _, notes = _saved(tmp_path, ("n0000", "n0001", "n0003"))
+    assert notes and all("n0003 may have restrained" in d.message for d in notes)
+    _, notes = _saved(tmp_path, ("n0000", "n0001", "n0003"), schema="0.60")   # before that, each stage counted
+    assert notes and all("may have" not in d.message for d in notes)
+
+
+def test_a_row_neither_contact_presses_on_is_not_named(tmp_path):
+    """An anti-bump row met at both contacts pulled nothing, and says nothing about the coordinates."""
+    def slack(nodes):
+        for node in nodes.values():
+            for r in node["state"]["structure"]["phases"][0]["restraints"]:
+                if "min_distance" in r:
+                    r["min_distance"] = 0.5
+                if "max_distance" in r:
+                    r["max_distance"] = 50.0
+    tree, notes = _saved(tmp_path, change=slack)
+    one_sided = {k for k, r in enumerate(tree.nodes["n0003"].state.structure.phases[0].restraints)
+                 if hasattr(r, "min_distance") or hasattr(r, "max_distance")}
+    assert one_sided and not any(f"restraint {k} of" in d.message for k in one_sided for d in notes)
+
+
+def test_coordinates_no_fit_moved_are_not_named(tmp_path):
+    """The restraint had nothing to pull: the fit held the cell and both atoms."""
+    def held(nodes):
+        old, new = (nodes[n]["state"]["structure"]["phases"][0] for n in ("n0002", "n0003"))
+        new["atoms"], new["cell"] = old["atoms"], old["cell"]
+    assert _saved(tmp_path, change=held)[1] == []
+
+
+# ---- the GUI, and the code of a shift of -5 -------------------------------------------------------------------------
+def test_a_limit_set_in_the_gui_beside_a_named_row_says_which_code_to_set():
+    """Yue's follow-up to #2748: the panel answered with a list of validation errors for every kind of restraint."""
+    from rietx.gui.session import GuiError, _apply_param_arms
+
+    tree, (note,) = _load()
+    ref = rx.Refinement.from_node(tree, tree.head)
+    with pytest.raises(GuiError) as said:
+        _apply_param_arms(ref, {}, {}, {}, {"phases.0.cell.a": [5.0, None]}, {}, {})
+    assert "'3_555' or '5_555'" in str(said.value) and "restraint 8" in str(said.value)
+    assert "validation error" not in str(said.value)
+
+
+@pytest.mark.parametrize("shift, code", [((-5, 0, 0), "1_055"), ((-5, 4, -5), "1_090"), ((4, 0, 0), "1_955"),
+                                         ((-6, 0, 0), None), ((5, 0, 0), None)])
+def test_what_a_code_can_hold_is_written_and_read_alike(shift, code):
+    """cif_core gives each axis one digit, 5 plus the shift, so -5 to 4."""
+    from rietx import _symcode
+
+    assert _symcode.write(0, shift) == code
+    if code:
+        assert _symcode.read(code, 1) == (0, shift)
+
+
+def test_a_stored_shift_of_five_cells_down_has_its_code(tmp_path):
+    (codes,), notes = _log_of(tmp_path, [[0]], shift=(-5, 0, 0))
+    assert codes == ["1_055"] and notes == []
+
+
+@pytest.mark.parametrize("shift", [(5, 0, 0), (0, -6, 0)])
+def test_the_note_on_a_shift_no_code_holds_gives_both_ends(tmp_path, shift):
+    _, (note,) = _log_of(tmp_path, [[0]], shift=shift)
+    assert "between -5 and 4" in note.message
+
+
 # ---- the issue's two directions -------------------------------------------------------------------------------------
 #: one worker builds ``world``
 WORLD = pytest.mark.xdist_group("restraint-images")

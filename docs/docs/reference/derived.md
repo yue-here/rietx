@@ -52,7 +52,7 @@ The second uses indices into `Phase.atoms`: `GeometryDistance.atom_index_1`, `Ge
 
 `GeometryDistance.symmetry_2` is the CIF `n_klm` code of the image the second atom sits at.
 It resolves against the operation list the exported CIF writes beside it.
-The code holds a lattice shift of −4 to +4 along each axis, and an image that needs a larger one carries `None`.
+The code holds a lattice shift of −5 to +4 along each axis, and an image that needs a larger one carries `None`.
 The distance and its esd are unaffected.
 `GeometryDistance.symmetry_1` is always `.`, the published position.
 So is `GeometryAngle.symmetry_2`, the vertex, while `GeometryAngle.symmetry_1` and `GeometryAngle.symmetry_3` code the two arms.

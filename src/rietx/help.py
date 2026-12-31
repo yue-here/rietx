@@ -3953,6 +3953,21 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "named."
         ),
     ),
+    "HISTORY_OTHER_IMAGE_RESTRAINED": HelpEntry(
+        title="Saved fit that restrained another contact",
+        description=(
+            "Release 1.15 and earlier named the symmetry image in a restraint by a "
+            "number in a list, and the list got shorter when a fit carried the atom "
+            "onto a special position. The next fit could then pull another pair of "
+            "atoms to the same target. The history reader puts the restraint back on "
+            "the contact it was written for. The saved coordinates stay as that fit "
+            "left them, so a distance between these atoms may be wrong. The message "
+            "gives both symmetry codes and the value at each. It says 'may have "
+            "restrained' where the file does not show whether two stages were one "
+            "call. To put it right, go back to the step the suggestion names and fit "
+            "again from there."
+        ),
+    ),
     "HISTORY_MOMENT_ION_UNSTATED": HelpEntry(
         title="Stored moment site with no oxidation state",
         description=(

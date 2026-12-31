@@ -166,6 +166,7 @@
   "diagnostics:HISTORY_LAST_LINE_SKIPPED",
   "diagnostics:HISTORY_MOMENT_ION_UNSTATED",
   "diagnostics:HISTORY_OTHER_CHANNELS",
+  "diagnostics:HISTORY_OTHER_IMAGE_RESTRAINED",
   "diagnostics:HISTORY_RESTRAINT_IMAGE_UNSTATED",
   "diagnostics:HOLD_BLOCKED_PLAN",
   "diagnostics:HUMP_TOO_NARROW",

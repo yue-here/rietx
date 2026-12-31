@@ -1562,7 +1562,7 @@ def _inside_contacts(phase, listed):
     ``(key, distance, r0)`` with ``key = (atom_i, atom_j, operation, shift)``
     naming the contact itself, its atoms by label and its operation by place in
     the group's list, in the builder's own order.  Not a symmetry code, which
-    an image over four cells away has none of.  Every operation is tried, so a
+    an image outside −5 to +4 cells has none of.  Every operation is tried, so a
     contact has the same keys before and after its atom comes onto a special
     position.
     """
