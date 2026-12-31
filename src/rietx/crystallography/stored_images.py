@@ -184,7 +184,7 @@ def settle(steps: Sequence[Any]) -> None:
         """``{phase index in new: (its index in old, {its label: the label here})}``."""
         return {i: (io, {old.phases[io].atoms[a].label: new.phases[i].atoms[b].label
                          for a, b in _matched_atoms(old, io, new, i, placed=False)})
-                for io, i in _phase_pairs(old, new, placed=False)}
+                for io, i in _phase_pairs(old, new, placed=False, recorded=True)}
 
     # read before a code is written, since a renamed phase is told by all it holds
     came = {(parent, item.id): same(by_id[parent].state.structure, item.state.structure)

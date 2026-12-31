@@ -475,6 +475,40 @@ def test_an_atom_renamed_straight_after_a_fit_is_the_same_atom(verb):
         assert ref.history[ref._head_id].action.turn_on == ["phases.1.atoms.O9.biso"]
 
 
+def _rename_and_take_out_a(phases):
+    phases[1].name = "X"
+    del phases[0]
+
+
+@pytest.mark.parametrize("verb", ["merge", "cherry_pick"])
+@pytest.mark.parametrize("change, held", [(_rename_and_insert_in_front, SIZE),
+                                          (_rename_and_take_out_a, "phases.0.lor_size")])
+def test_a_phase_whose_restraint_the_renaming_edit_rewrote_is_followed(verb, change, held):
+    """The edit renumbers or drops B's own restraint, so the two steps differ in more
+    than the name, and X read as another phase."""
+    ref = _model(history=True)
+    data = _pattern(ref)
+    model = ref.structure.model_copy(deep=True)
+    model.phases[1].restraints = [ValueRestraint(path=held, target=0.0, sigma=0.1)]
+    ref.edit(structure=model)
+    ref.run_stage(data, SCALES)
+    shared = ref._head_id
+    ref.run_stage(data, rx.Stage("size", [SIZE], max_iter=2))
+    picked = ref._head_id
+    ref.set_values({SIZE: 0.25})
+    other = ref._head_id
+    ref.checkout(shared)
+    _edit(ref, change)
+    ref.run_stage(data, SCALES)
+    if verb == "merge":
+        ref.merge(other, prefer="ours")
+        assert _sizes(ref)["X"] == 0.25
+    else:
+        ref.cherry_pick(picked, data)
+        at = [p.name for p in ref.structure.phases].index("X")
+        assert ref.history[ref._head_id].action.turn_on == [f"phases.{at}.lor_size"]
+
+
 def test_a_series_tells_two_atoms_of_one_label_apart():
     """``prepare`` gives O1 the label La1 and writes a new O1, so the labels read as before."""
     declared = _model().structure

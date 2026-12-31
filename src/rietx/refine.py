@@ -20955,7 +20955,7 @@ def _paths_since(tree: RefinementTree, start: str, end: str,
     for was, after in zip(states, states[1:]):
         if was is after:
             continue
-        moves, n = atom_moves(was, after, placed=False), len(after.phases)
+        moves, n = atom_moves(was, after, placed=False, recorded=True), len(after.phases)
         for path, at in paths.items():
             if at is not None:
                 at = renumber_path(at, moves)

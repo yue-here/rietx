@@ -770,6 +770,11 @@ def contents(item, *, but: str | None = None) -> str:
 _DISPLACEMENT = re.compile(r'"(?:biso|aniso)":(?:null|\{(?:[^{}]|\{[^{}]*\})*\})')
 
 
+def _but_restraints(phase, *, but: str | None = None) -> str:
+    """:func:`contents` less the restraints a phase holds."""
+    return contents(phase.model_copy(update={"restraints": []}), but=but)
+
+
 def _but_displacements(item, *, but: str | None = None) -> str:
     """:func:`contents` less every atom's Biso and tensor."""
     return _DISPLACEMENT.sub("", contents(item, but=but))
@@ -847,8 +852,8 @@ def _in_place(pairs: dict[int, int], n_old: int, n_new: int) -> list[tuple[int, 
 
 
 def _phase_pairs(old: Structure | CoordinateSnapshot, new: Structure | CoordinateSnapshot,
-                 *, placed: bool = True, through: Mapping[str, str | None] | None = None
-                 ) -> list[tuple[int, int]]:
+                 *, placed: bool = True, through: Mapping[str, str | None] | None = None,
+                 recorded: bool = False) -> list[tuple[int, int]]:
     """(old index, new index) of the phases two structures both hold.
 
     By name, a renamed phase by what it holds (:func:`_same_items`): removing a
@@ -862,6 +867,10 @@ def _phase_pairs(old: Structure | CoordinateSnapshot, new: Structure | Coordinat
 
     ``through`` states the answer: :func:`atom_moves` of a pair that differs
     from this one in values alone.
+
+    ``recorded`` says both are steps of a history.  The edit that renamed a phase
+    has renumbered or dropped its restraints by then, so one still unmatched is
+    told by the rest of what it holds.
     """
     if through is not None:
         out = []
@@ -881,6 +890,9 @@ def _phase_pairs(old: Structure | CoordinateSnapshot, new: Structure | Coordinat
         pairs = new._phases_matched
     else:
         pairs = _same_items(old.phases, new.phases, "name")
+        if recorded:
+            pairs = _same_items(old.phases, new.phases, "name", known=pairs,
+                                read=_but_restraints)
     return (_in_place(pairs, len(old.phases), len(new.phases)) if placed
             else sorted(pairs.items()))
 
@@ -944,8 +956,8 @@ def _matched_atoms(old: Structure | CoordinateSnapshot, io: int,
 
 
 def atom_moves(old: Structure | CoordinateSnapshot, new: Structure | CoordinateSnapshot, *,
-               placed: bool = True, through: Mapping[str, str | None] | None = None
-               ) -> dict[str, str | None]:
+               placed: bool = True, through: Mapping[str, str | None] | None = None,
+               recorded: bool = False) -> dict[str, str | None]:
     """``{old path: new path, or None}`` for each atom and phase an edit moves.
 
     An atom's path is its phase's number and its own label (WP-2140), so
@@ -953,12 +965,13 @@ def atom_moves(old: Structure | CoordinateSnapshot, new: Structure | CoordinateS
     keys are the atoms the edit renamed or removed (``None``), matched as
     :func:`_matched_atoms` matches them, and the phases (``phases.i``) whose
     number changed or whose number another phase took (``None``), matched as
-    :func:`_phase_pairs` does, whose ``placed`` and ``through`` these are.
+    :func:`_phase_pairs` does, whose ``placed``, ``through`` and ``recorded`` these are.
     :func:`renumber_path` reads a path through
     its atom, else its phase.  Empty when no path changes, the common case.
     """
     out: dict[str, str | None] = {}
-    phase_partner = dict(_phase_pairs(old, new, placed=placed, through=through))
+    phase_partner = dict(_phase_pairs(old, new, placed=placed, through=through,
+                                      recorded=recorded))
     labels = [[p[2] if isinstance(s, CoordinateSnapshot) else tuple(a.label for a in p.atoms)
                for p in s.phases] for s in (old, new)]
     for io, lo in enumerate(labels[0]):
