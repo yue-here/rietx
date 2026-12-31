@@ -149,6 +149,7 @@ $ rietx watch ./my_sample.rex/live
 The list is one panel and the selected run is the other.
 With no run in the URL the page follows the newest run, so opening it beside an agent's job shows what is happening now.
 Selecting a run pins it.
+The list holds the 500 runs written to last, and in a folder with more the top bar says how many there are.
 
 The list has seven columns:
 
@@ -276,7 +277,7 @@ These routes carry everything the page shows, and any of them can be read direct
 
 | Route | Returns |
 |---|---|
-| `/api/runs` | every run under the scanned root, with its state |
+| `/api/runs` | the runs the page lists, each with its state, and how many there are |
 | `/api/run/<id>` | one run's row |
 | `/api/run/<id>/events?offset=&limit=&end=` | events from a byte offset, with the next offset. `limit` keeps the newest that many and counts the rest in `skipped`; `end=1` starts from the end of the file |
 | `/api/run/<id>/snapshot` | the stage's curves, ticks and statistics as JSON |
@@ -531,7 +532,7 @@ A project that will not open exits 2 and prints the reason.
 | `--port N` | the port to serve on (default 8731) |
 | `--no-open` | do not open a browser |
 | `--scratch` | open a copy of the project in a temporary directory; the project you named is never written to |
-| `--watch` | follow a project another process is refining, or the newest run in a folder, and change nothing in it; needs the path, and a project's need not exist yet |
+| `--watch` | follow a project another process is refining, or the runs in a folder, the newest first, and change nothing in it; needs the path, and a project's need not exist yet |
 | `--state-dir PATH` | keep the recent list and the theme here; default `$RIETX_STATE_DIR`, else `~/.rietx` |
 | `--machine` | print one JSON boot line (`url`, `port`, `project`, `pid`, `scratch_of`) and nothing else, for a supervising process; `url` carries {ref}`the key <gui-key>` |
 | `--backend`, `--solver` | the Jacobian backend and the least-squares driver, by the names `capabilities()` reports |

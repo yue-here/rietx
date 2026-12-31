@@ -23,6 +23,7 @@ import math
 import numbers
 import os
 import re
+import warnings
 from collections.abc import Mapping, Sequence
 from typing import Annotated, Any, ClassVar, Literal
 
@@ -3564,6 +3565,10 @@ class Phase(_InheritsDeclaredDefaults):
     def _restraints_in_todays_form(cls, data: Any, handler, info: ValidationInfo) -> "Phase":
         """Read stored restraints onto labels (WP-2140) and symmetry codes (WP-2435).
 
+        A structure read alone opens where a number fits two images or a shift has
+        no operation: it takes the image an earlier release fitted and warns,
+        naming the restraint (settled by Claude, at Yue's word on 2026-12-31).
+
         Not in an edit candidate
         (:data:`~rietx.schemas.common.EDIT_CANDIDATE`): a page left open across
         the change sends numbers that count the atom list it is editing away
@@ -3583,10 +3588,22 @@ class Phase(_InheritsDeclaredDefaults):
 
             if stored:
                 out._images_from_numbers = images
+            chosen: list[str] = []
             for k, row in images.items():
-                out.restraints[k] = on_codes(out, k, row, stored=stored)
+                r, said = on_codes(out, k, row, stored=stored)
+                out.restraints[k] = r
+                if said:
+                    chosen.append(f"restraint {k} ({_RESTRAINT_KIND[type(r).__name__]} on "
+                                  f"{', '.join(label for _, label in restraint_atoms(r))}), "
+                                  f"{'. And '.join(said)}")
             if not stored:
                 out._check_restraint_atoms()
+            if chosen:
+                warnings.warn(
+                    f"phase {out.name!r}: {'. '.join(chosen)}. Check the distance or angle "
+                    "each restraint holds, set another symmetry code where a different image "
+                    "was meant, and save the structure again to keep the choice",
+                    UserWarning, stacklevel=4)
         return out
 
     def _with_labels(self, labels: Sequence[str]) -> "Phase":
@@ -3739,6 +3756,11 @@ class Structure(Base):
     """
 
     phases: list[Phase]
+    # Old index to new of every phase an edit keeps, renamed ones included.
+    # ``Refinement.edit`` writes it on its own copy
+    # (``crystallography.twins.state_renames``) and takes it off once the edit is
+    # taken.  Private, as ``Phase._atoms_renamed`` is (WP-2429).
+    _phases_matched: dict[int, int] | None = PrivateAttr(default=None)
 
     @field_serializer("phases", mode="wrap")
     def _dump_phases(self, phases, handler):

@@ -56,6 +56,8 @@ example you have opened before. A project that has moved since you last opened
 it stays on the list as `Not found`, with `Locate…` to find it again. `In use`
 in place of the date means another window or a script is writing the project.
 
+A project you have fitted opens with its last fit on screen.
+
 There are {{ N_EXAMPLES }} examples. Each is a real specimen with a published
 reference value. Opening one makes your own copy, so anything you change stays
 yours. `Open a fresh copy` throws that copy away and builds it again.

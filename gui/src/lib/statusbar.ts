@@ -37,6 +37,10 @@ export function recomputeWords(done: number, of: number): string {
   return `Recomputing fits (${done}/${of})`;
 }
 
+/** A project whose curve takes longer than its open may wait opens on its data,
+ *  and the curve follows (WP-2437). Said where the server's other work is. */
+export const DRAWING = "Recomputing the curve";
+
 /** What the console toggle's click does, as a verb phrase (`gui/STYLE.md`
  *  § Components: a tooltip is a verb phrase, its shortcut on a second line). */
 export function toggleTitle(project: boolean, shown: boolean): string {

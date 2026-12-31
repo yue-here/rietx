@@ -23,6 +23,7 @@
            projectStem, projectTip, shortcut } from "../lib/filemenu";
   import Browse from "./Browse.svelte";
   import { py } from "../lib/py";
+  import { takeFocus } from "../lib/focus";
   import { tip } from "../lib/keys";
 
   let {
@@ -502,8 +503,7 @@
       <label class="fld">
         <span class="muted">Name</span>
         <span class="pjn">
-          <!-- svelte-ignore a11y_autofocus -->
-          <input class="textfield" bind:value={dialog.name} autofocus
+          <input class="textfield" bind:value={dialog.name} use:takeFocus
             oninput={() => { if (dialog) { dialog.replace = false; dialog.error = ""; } }}
             title="Name the file" />
           {#if dialog.kind === "copy"}<span class="muted">.rex</span>{/if}
