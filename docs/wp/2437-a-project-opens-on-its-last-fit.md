@@ -1,6 +1,6 @@
 # WP-2437 — a project opens on its last fit
 
-Milestone: agent-access · Status: ⬜
+Milestone: agent-access · Status: 🔄 2026-12-31 — claimed by @yue-here
 Depends on: —
 Priority: P2 2026-12-30 — was P3: the maintainer ruled yes, and 2438 needs it
 
