@@ -117,6 +117,20 @@ describe("the bar", () => {
     expect(props.onclose).not.toHaveBeenCalled();
   });
 
+  it("opens a row picked while another was still opening, the newest pick alone", async () => {
+    let done: (said: string) => void = () => {};
+    const props = show({ onopen: vi.fn(() => new Promise<string>((r) => (done = r))) });
+    items()[0].click();
+    await settle();
+    items()[3].click();
+    items()[1].click();
+    items()[3].click();
+    expect(props.onopen).toHaveBeenCalledTimes(1);
+    done("");
+    await settle();
+    expect((props.onopen as any).mock.calls).toEqual([["/work/a.rex"], ["/other/far.rex"]]);
+  });
+
   it("greys the other rows during a run, and leaves them to the keyboard", async () => {
     const props = show({ busy: true });
     expect(items().map((b) => b.getAttribute("aria-disabled"))).toEqual(["true", null, "true", "true"]);

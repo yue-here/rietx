@@ -86,13 +86,21 @@
   /** Put the keyboard on the open project's row, for a bar opened by key. */
   export async function focus() {
     await tick();
-    const to = el?.querySelector<HTMLElement>("[role=treeitem][tabindex='0']") ?? el;
-    to?.focus({ preventScroll: false });
+    (tabStop() ?? el)?.focus();
   }
+  const tabStop = () => el?.querySelector<HTMLElement>("[role=treeitem][tabindex='0']");
+  // opened before its first list is in, the bar holds the focus until then
+  $effect(() => {
+    if (rows.length && el && document.activeElement === el) tabStop()?.focus();
+  });
+
+  /** A row picked while another project was still opening: it opens next, so
+   *  no click is lost. The newest pick is the one meant. */
+  let picked: ProjectRow | null = null;
 
   async function open(row: ProjectRow, event?: MouseEvent) {
     refusal = "";
-    if (opening) return;
+    if (opening) return void (picked = row);
     if (row.missing) return void showMenu(row, event?.currentTarget as HTMLElement);
     if (heldRow(row, busy, current)) return;
     if (row.path !== current) {
@@ -102,6 +110,9 @@
       } finally {
         opening = false;
       }
+      const then = picked;
+      picked = null;
+      if (then && then.path !== row.path) return void open(then);
       if (refusal) return;
     }
     if (!docked) onclose(!!el?.contains(document.activeElement));
