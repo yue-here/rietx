@@ -20,7 +20,7 @@ One powder measured at two wavelengths is one specimen, so its cell is one numbe
 
 Fitting a(T) to a functional form of T across every pattern at once is parametric refinement {cite}`stinton2007`.
 It puts every pattern in one residual, so it is a joint fit ([Parametric refinement](parametric.md)).
-[How to fit a temperature series](../guides/series.md) gives the route on a calibrated instrument.
+[How to fit a temperature series](../guides/series.md) runs a series from start to finish.
 
 ## Entry points
 
