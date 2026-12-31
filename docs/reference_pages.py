@@ -675,6 +675,11 @@ CORRECTION_CODE_PREFIXES = (
     "STEPHENS_", "TEXTURE_",
 )
 
+#: The codes the Refinement page hands to the time-of-flight page.  They are
+#: raised in ``refine.py`` and only on a flight-time bank, and the Refinement
+#: page passed the 50 000-character cap with them.
+TOF_CODE_PREFIXES = ("PAWLEY_OFF_DATA_UNDETERMINED",)
+
 
 def diagnostic_group(files: set[str], code: str = "") -> str:
     """The page stem a code with these raising files is listed on."""
@@ -685,6 +690,8 @@ def diagnostic_group(files: set[str], code: str = "") -> str:
         return "diagnostics-stages"
     if stem == "diagnostics-refinement" and code.startswith(CORRECTION_CODE_PREFIXES):
         return "diagnostics-corrections"
+    if stem == "diagnostics-refinement" and code.startswith(TOF_CODE_PREFIXES):
+        return "diagnostics-tof"
     return stem
 
 
