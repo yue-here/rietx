@@ -3018,7 +3018,9 @@ class GuiSession:
         would get every hexagonal cell wrong.  Off restores ``biso`` from U_eq,
         which weights by the metric.  Both live in ``crystallography.adp``, and
         this is what reaches them.  On unticks ``biso``, as an anisotropic strain
-        unticks the Lorentzian one, and the tensor arrives left to the plan.
+        unticks the Lorentzian one, and the tensor arrives left to the plan, or
+        fixed where Biso was fixed.  Off keeps a fix the same way
+        (``twins.carry_displacement_fix``, which every edit runs).
 
         Recorded as one ``edit_model`` node, like every other model change: it
         changes what the parameter table *contains* (six tied components and

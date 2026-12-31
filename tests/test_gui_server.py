@@ -1871,6 +1871,36 @@ def test_the_aniso_toggle_replaces_a_ticked_biso_and_comes_back_unticked(
     assert rows() == {".biso": False, ".adp.0": False}
 
 
+def test_the_aniso_toggle_keeps_a_fix_both_ways(blank, tmp_path, pattern_file):
+    """Yue's answer of 2026-12-31: a Biso a person fixed stays fixed as a tensor, and back."""
+    session, client = blank
+    _open(session, tmp_path / "aniso.rex", pattern_file)
+    atom = "phases.0.atoms.La"
+
+    def setting():
+        """The setting of the form the atom has now."""
+        la = session.project.refinement.structure.phases[0].atoms[0]
+        return la.biso.vary if la.aniso is None else la.aniso.u11.vary
+
+    def hold(row, on):
+        assert client.patch("/api/params", {"hold": {f"{atom}.{row}": on}})[0] == 200
+
+    def switch(on):
+        assert client.post("/api/structure/aniso", {"path": atom, "on": on})[0] == 200
+
+    hold("biso", True)
+    switch(True)
+    assert setting() is False
+    switch(False)
+    assert setting() is False
+    hold("biso", False)
+    switch(True)
+    assert setting() is None
+    hold("adp.0", True)                          # fixed after the switch
+    switch(False)
+    assert setting() is False
+
+
 FEATURES = [("stephens_strain", {}, "microstrain", ".microstrain."),
             ("march_dollase", {"axis": [0, 0, 1]}, "preferred_orientation",
              ".preferred_orientation.r"),

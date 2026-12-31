@@ -77,6 +77,7 @@ from .crystallography.twins import (
     carry_action_constraints,
     carry_body_sites,
     carry_constraints,
+    carry_displacement_fix,
     carry_landed_tensors,
     carry_restraints,
     carry_state_constraints,
@@ -5589,6 +5590,12 @@ class Refinement:
         space group counts that site afresh, and a tensor the fit left there is
         then made the position's own, with a warning (WP-2418).
 
+        **A fixed displacement stays fixed when its form changes.**  An atom
+        whose Biso is fixed and that this edit gives a tensor has the tensor
+        fixed too, and the other way round
+        (:func:`~.crystallography.twins.carry_displacement_fix`).  Set the new
+        form's ``vary`` to ``True`` in the edit to refine it.
+
         **Ties and restraints follow a list entry the same way.**  A manual
         background's height is named by its point's place in 2θ order
         (``instrument.background.h3``), and an extra component, a peak
@@ -5637,6 +5644,7 @@ class Refinement:
             candidate = candidate.model_copy(deep=True)
             state_renames(self.structure, candidate)
             carry_landed_tensors(self.structure, candidate)
+            carry_displacement_fix(self.structure, candidate)
             carry_body_sites(self.structure, candidate)
             follow_the_cell(self.structure, candidate)
             candidate = merge_site_twins(candidate, diagnostics=merged)
