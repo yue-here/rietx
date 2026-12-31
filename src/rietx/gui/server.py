@@ -24,6 +24,7 @@ one user, one machine, one process, one project.
 
 from __future__ import annotations
 
+import hashlib
 import http.server
 import json
 import math
@@ -270,7 +271,10 @@ ROUTES: dict[tuple[str, str], Any] = {
     ("POST", "/api/project/rename"): lambda s, q, b: s.project_rename(b),
     ("POST", "/api/project/move"): lambda s, q, b: s.project_move(b),
     ("POST", "/api/project/close"): lambda s, q, b: s.project_close(),
-    ("POST", "/api/project/reveal"): lambda s, q, b: s.project_reveal(),
+    ("POST", "/api/project/reveal"): lambda s, q, b: s.project_reveal(b),
+    # the project bar's listing (WP-2438), asked for every few seconds while the
+    # bar shows, so an answer that has not changed is a 304 (`_dispatch`)
+    ("GET", "/api/projects"): lambda s, q, b: s.projects(),
     ("GET", "/api/recent"): lambda s, q, b: {"recent": s.recent()},
     ("POST", "/api/recent/remove"): lambda s, q, b: s.recent_remove(b),
     ("POST", "/api/recent/clear"): lambda s, q, b: s.recent_clear(),
@@ -440,13 +444,13 @@ BODY_KEYS: dict[tuple[str, str], frozenset[str]] = {
     route: frozenset(keys.split()) for route, keys in {
         ("POST", "/api/project/new"): "path pattern structure instrument mode plan "
                                       "two_theta_limits excluded_regions reader_options ui",
-        ("POST", "/api/project/open"): "path copy take_over",
+        ("POST", "/api/project/open"): "path copy take_over from_list",
         ("POST", "/api/project/save"): "",
         ("POST", "/api/project/copy"): "directory name",
         ("POST", "/api/project/rename"): "name",
         ("POST", "/api/project/move"): "directory",
         ("POST", "/api/project/close"): "",
-        ("POST", "/api/project/reveal"): "",
+        ("POST", "/api/project/reveal"): "path",
         ("POST", "/api/recent/remove"): "path",
         ("POST", "/api/recent/clear"): "",
         ("POST", "/api/examples/open"): "name",
@@ -587,6 +591,15 @@ def _handler(session: GuiSession, holder: dict):
         def _json(self, payload: Any, code: int = 200) -> None:
             self._send(_dumps(payload).encode("utf-8"),
                        "application/json; charset=utf-8", code)
+
+        def _json_or_304(self, payload: Any) -> None:
+            """An answer the page asks for again and again, or the two header
+            lines saying it has not moved (WP-1427's, `watch/__init__.py`)."""
+            body = _dumps(payload).encode("utf-8")
+            etag = f'"{hashlib.sha256(body).hexdigest()[:32]}"'
+            same = self.headers.get("If-None-Match") == etag
+            self._send(b"" if same else body, "application/json; charset=utf-8",
+                       304 if same else 200, ("ETag", etag))
 
         def _error(self, exc: GuiError) -> None:
             self._json(exc.payload(), exc.status)
@@ -746,6 +759,8 @@ def _handler(session: GuiSession, holder: dict):
                         session.wake()
                     if isinstance(answer, Packed):
                         self._send(answer.to_bytes(_dumps), PACKED_MEDIA_TYPE)
+                    elif (method, path) == ("GET", "/api/projects"):
+                        self._json_or_304(answer)
                     else:
                         self._json(answer)
                     return
@@ -1071,6 +1086,8 @@ def main(argv: list[str] | None = None) -> int:
                   f"since {in_use.when()}; the window asks how to go on", flush=True)
     if scratch_of is not None:
         session.scratch = (project, str(Path(scratch_of).expanduser().resolve()))
+        # the folder the person named, never the copy's temporary one
+        session.list_beside(scratch_of)
     if args.project is None:
         # no project named: return to the last one, as VS Code and JetBrains
         # do, and start on the start screen when there is none (WP-2131)
