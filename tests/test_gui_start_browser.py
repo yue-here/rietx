@@ -294,20 +294,27 @@ def test_a_project_opens_on_its_last_fit(browser, last_two, two_fits):
     page.close()
 
 
-def test_a_slow_curve_follows_with_the_status_bar_saying_so(browser, last_two, monkeypatch):
-    """Past the wait the project opens on its data and can be worked in."""
+@pytest.fixture
+def go_on(monkeypatch):
+    """Every curve waits for this event, and a project opens without its own."""
     import threading
 
     import rietx as rx
 
-    drawn, go_on = rx.Refinement._drawn_answer, threading.Event()
+    drawn, event = rx.Refinement._drawn_answer, threading.Event()
 
     def slow(self, data, **how):
-        assert go_on.wait(60)
+        assert event.wait(60)
         return drawn(self, data, **how)
 
     monkeypatch.setattr(rx.Refinement, "_drawn_answer", slow)
     monkeypatch.setattr("rietx.gui.session.OPEN_WAIT", 0.05)
+    yield event
+    event.set()
+
+
+def test_a_slow_curve_follows_with_the_status_bar_saying_so(browser, last_two, go_on):
+    """Past the wait the project opens on its data and can be worked in."""
     page = _page(browser, last_two[0], SIZES[1])
     try:
         _recent(page).filter(has_text="fit").first.get_by_role("button").first.click()
@@ -320,5 +327,41 @@ def test_a_slow_curve_follows_with_the_status_bar_saying_so(browser, last_two, m
         go_on.set()
     _title_is(page, "Last fit Rwp")
     assert "Recomputing" not in status.inner_text()
+    assert page.errors == []
+    page.close()
+
+
+def test_a_box_ticked_before_the_slow_curve_keeps_it(browser, last_two, two_fits, tmp_path,
+                                                     monkeypatch, request):
+    """The tick makes a step of its own, and the curve and its esds still come."""
+    import shutil
+
+    url, session = last_two
+    own = shutil.copytree(two_fits["fit"], tmp_path / "ticked.rex",
+                          ignore=shutil.ignore_patterns("writer*"))
+    session.project_open({"path": str(own)})
+    session.project_close()
+    go_on = request.getfixturevalue("go_on")
+    page = _page(browser, url, SIZES[1])
+    try:
+        _recent(page).filter(has_text="ticked").first.get_by_role("button").first.click()
+        page.wait_for_function(
+            "document.querySelector('footer.statusbar .run').textContent === 'Recomputing the curve'")
+        opened = session.project.refinement._head_id
+        # a size width: this plan's fit left it alone
+        box = page.locator('.row[data-row="phases.0.gauss_size"] input[type=checkbox]')
+        box.scroll_into_view_if_needed()
+        box.click()
+        with page.expect_response("**/api/params"):
+            page.get_by_role("button", name="Apply", exact=True).click()
+        page.wait_for_timeout(300)
+        assert session.project.refinement._head_id != opened
+    finally:
+        go_on.set()
+    _title_is(page, "Last fit Rwp")
+    # the value reads "4.1569(2)" once its esd is there
+    page.wait_for_function(
+        r"""() => /\(\d+\)/.test(document.querySelector('.row[data-row="phases.0.cell.a"]').textContent)""",
+        timeout=15_000)
     assert page.errors == []
     page.close()

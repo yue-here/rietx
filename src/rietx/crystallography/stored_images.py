@@ -32,6 +32,10 @@ readings:
 * **otherwise** the file cannot say.  Both codes are kept, joined
   (:func:`rietx._symcode.either`), the first from the longer list, and the
   reader names the restraint.
+
+A structure saved on its own has no steps, so nothing can settle it later.  It
+opens on the image an earlier release fitted from the same file and warns
+(:func:`on_codes`).
 """
 
 from __future__ import annotations
@@ -107,35 +111,55 @@ def _said(op: int, shift, lists: Sequence[tuple[int, ...]]) -> str:
     return _symcode.either([_symcode.write_held(m, shift) for m in ops or [op]])
 
 
-def on_codes(phase: Phase, k: int, images, *, stored: bool) -> Restraint:
-    """Restraint ``k`` of ``phase``, its stored image numbers written as codes.
+def on_codes(phase: Phase, k: int, images, *, stored: bool) -> tuple[Restraint, list[str]]:
+    """Restraint ``k`` of ``phase``, its stored image numbers written as codes,
+    and a sentence for each image the file left open and this read chose.
 
     ``images`` is what ``schemas.structure._old_images`` read.  In a
     ``stored`` history every number with two readings keeps both, for
-    :func:`settle` to decide; a structure read alone is decided here.
+    :func:`settle` to decide, and nothing is chosen.  A structure read alone has
+    no step before it, so it takes the image a release fitted from the same
+    file.  A number counts the atom's own list, as release 1.15 counted it.  A shift
+    with no operation is the nearest image, as releases up to 1.14 read it; 1.15
+    refused such a file.
     """
     r = phase.restraints[k]
     group = _group_of(phase)
     rot, tran = _group_arrays(group_key(group))[1:] if group is not None else ((), ())
     every = tuple(range(len(rot)))
     labels = [a.label for a in phase.atoms]
-    codes: dict[tuple[str, int | None], str] = {}
+    codes: dict[tuple[str, int | None], str | None] = {}
+    chosen: list[str] = []
+    same = next((m for m in every if np.array_equal(rot[m], np.eye(3))
+                 and not tran[m].any()), None)
     for field, entry, op, shift in images:
+        name = field if entry is None else f"{field}[{entry}]"
         if op is None and entry == 0:      # the atom as stored, plus its shift
-            op = next((m for m in every if np.array_equal(rot[m], np.eye(3))
-                       and not tran[m].any()), None)
+            op = same
             codes[field, entry] = _symcode.write_held(op, shift)
             continue
         if op is None:
-            codes[field, entry] = _symcode.write_held(None, shift)
+            codes[field, entry] = _symcode.write_held(None, shift) if stored else None
+            if not stored:
+                moved = None if same is None else _symcode.write(same, shift)
+                chosen.append(
+                    f"{name}: a stored shift of ({','.join(map(str, shift))}) cells names no "
+                    "operation. It was read as the nearest image, as releases up to 1.14 "
+                    "read it" + (f"; {moved!r} is the atom moved by that shift" if moved else ""))
             continue
         label = _imaged_atom(r, field, entry)
         lists = [every]
         if every and labels.count(label) == 1:   # otherwise the phase refuses the label
             own, exact = _split(phase, label)
             lists = [own] if exact and not stored else [own, every]
-        codes[field, entry] = _said(op, shift, lists)
-    return restraint_with_images(r, codes)
+        said = _said(op, shift, lists)
+        if not stored and _symcode.two_readings(said):
+            both, said = _symcode.readings(said), _said(op, shift, [own])
+            chosen.append(f"{name}: a stored number could mean "
+                          f"{' or '.join(map(repr, both))}. It was read as {said!r}, as "
+                          "release 1.15 read it")
+        codes[field, entry] = said
+    return restraint_with_images(r, codes), chosen
 
 
 def _imaged_atom(r: Restraint, field: str, entry: int | None) -> str:

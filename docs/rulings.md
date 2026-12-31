@@ -84,8 +84,7 @@ An area becomes a trigger after two of his reversals, or when he says so.
 
 ## Delegations
 
-Calls left to Claude. Each is recorded in its WP as settled by Claude and listed under
-**Settled for you**.
+Calls left to Claude. Each is recorded in its WP and listed under **Settled for you**.
 
 - **2026-11-23, Yue.** The names of the series declarations and the rest of the joint call,
   judged by Rules 4 and 5, with no weight on how many names a rename touches ("you make the
@@ -163,16 +162,16 @@ Calls left to Claude. Each is recorded in its WP as settled by Claude and listed
   [WP-2224](wp/2224-a-refit-of-a-converged-model-runs-one-stage.md).
 - **2026-10-23, Yue.** Accuracy comes first: "physics and best practice take precedence over
   our existing workflows". A shipped test or workflow is no reason to keep a choice; a proof
-  from physics is. Source: [WP-2002](wp/2002-the-single-fit-actions.md).
+  from physics is. [WP-2002](wp/2002-the-single-fit-actions.md).
 - **2026-12-07, Yue.** A Rietveld plan that refines the profile refines each phase's scale
   with it: "By intent, it's not really possible to refine the profile in rietveld properly
-  without including the scale." Source: [WP-2320](wp/2320-broadened-peaks-standing-in-for-a-flat-background-read-as-seen.md).
+  without including the scale." [WP-2320](wp/2320-broadened-peaks-standing-in-for-a-flat-background-read-as-seen.md).
 - **2026-12-05, Yue.** A parameter a person or an agent fixed is never freed later by the
   package: "if something is fixed by a user, a human or a machine, they wouldn't expect it to
-  be later freed". On 2026-12-07, for files: a plan replaces a file's
-  flags ("Imported only"), and a fix set in rietx holds. On 2026-12-06,
-  of a loaded calibration: "Clearly, we should hold them on load. Otherwise,
-  why would we even do a calibration?" Source:
+  be later freed". Files (12-07): a plan replaces a file's
+  flags ("Imported only"), and a fix set in rietx holds. A loaded calibration
+  (12-06): "Clearly, we should hold them on load." A fixed Biso switched to a
+  tensor stays fixed (12-31, [WP-2435](wp/2435-a-restraint-names-its-image-by-the-groups-operation.md)).
   [WP-2341](wp/2341-a-parameter-is-refined-fixed-or-left-to-the-plan.md).
 
 - **2026-12-26, Yue.** On a lab flat plate presets refine the displacement and
@@ -197,7 +196,7 @@ Calls left to Claude. Each is recorded in its WP as settled by Claude and listed
   loads, with a diagnostic naming what was skipped. Only a new write is refused. One
   exception was approved on 2026-11-19: a phase saved under schema 0.61 whose distortion
   modes contradict its parent cell fails to open. Whether that is a precedent was not said.
-  Source: [WP-2031](wp/2031-a-history-log-holds-one-tree.md),
+  [WP-2031](wp/2031-a-history-log-holds-one-tree.md),
   [WP-1419](wp/1419-a-child-structure-refined-on-its-mode-amplitudes.md).
 - **2026-12-08, Yue.** A project, its history file and an `.rxt` document may store `"auto"`
   for the closing stage's window (PR #1854): "Accept both". A project 1.13 wrote keeps the
@@ -207,7 +206,7 @@ Calls left to Claude. Each is recorded in its WP as settled by Claude and listed
   and the reader says so: "Fill it in". A value written `?` or `.` too: "Yes, same way". A
   null cell length that symmetry leaves free stays refused (PR #2240), and so does a bare R
   symbol without its angles.
-  Source: [WP-1933](wp/1933-the-cif-module-beyond-the-structure-block.md).
+  [WP-1933](wp/1933-the-cif-module-beyond-the-structure-block.md).
 - **2026-12-24, Yue.** Going back in the history is "fully restoring the previous state", as in
   general software. "I'm not 100% though, since this is new territory for xrd". So a step stores
   its excluded regions, and going back restores its settings and plan (12-26: "yes"). [WP-1990](wp/1990-the-correlation-matrix-reaches-the-result.md).

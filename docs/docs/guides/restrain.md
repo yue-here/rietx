@@ -143,6 +143,9 @@ An atom stored farther out than that is brought back by adding whole cells to it
 Release 1.15 and earlier took a number, `op_index`, and a `translation`.
 Writing them now raises, and the message gives the code.
 A saved project opens with its numbers turned into codes, and [a diagnostic](../reference/diagnostics-history.md#history_restraint_image_unstated) names any restraint whose image the file does not settle.
+A `Structure` saved on its own as JSON has no history to settle one, so it opens on the image an earlier release fitted from it.
+A Python warning then names the restraint and the choice: check the length or angle, and save the structure again to keep the code.
+A number no operation answers to, or a shift past four cells, is still refused.
 
 ## Restrain a sum across phases
 
