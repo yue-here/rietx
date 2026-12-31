@@ -923,6 +923,93 @@ def test_an_agent_is_told_when_the_window_has_another_project(window, tmp_path):
     assert session.agent()["attached"] is False
 
 
+def test_an_agents_fit_goes_on_while_the_person_looks_at_another_project(
+        window, tmp_path, monkeypatch):  # noqa: F811
+    """WP-2438: a click in the project bar left the fit running and lost to the
+    window. The other project is a copy the person saved, whose steps begin as
+    these do, so it could take the agent's steps for its own."""
+    monkeypatch.setenv("RIETX_TELEMETRY", "1")
+    session, state, _ = window
+    mine, other = session.project.path, tmp_path / "other.rex"
+    shutil.copytree(mine, other)
+    live = attach(state_dir=state)
+    copy = live.copy_project()
+    live.working("From a worse start")
+    let_go = _fit_standing_at(1, copy, plan="mccusker_default")
+    session.agent_note({"text": "wait for me"})
+    session.project_open({"path": str(other)})
+    # nothing of it is said of the project on screen
+    assert session.agent_live({})["run"] is None and session.agent()["rows"] == []
+    assert not session.agent()["attached"]
+
+    def row(path):
+        listed = session.projects()
+        return next(r for r in [*listed["projects"], *listed["elsewhere"]]
+                    if r["path"] == str(path.resolve()))
+
+    under = row(mine)["copies"]
+    assert [(c["title"], c["run"]["index"], c["path"]) for c in under] == [
+        ("From a worse start", 1, str(copy.path))]
+    assert row(other)["copies"] == []
+    # it is told so, and is not sent on to the project on screen
+    steps = len(session.project.history)
+    for call in (lambda: live.propose(copy, "w", title="t"), lambda: live.wait_for_reply(0)):
+        with pytest.raises(AttachError, match="a fit running in it goes on") as exc:
+            call()
+        assert exc.value.code == "OTHER_PROJECT"
+    assert len(session.project.history) == steps
+
+    session.project_open({"path": str(mine)})
+    assert session.agent_live({})["run"]["index"] == 1
+    assert session.agent()["agent"]["title"] == "From a worse start"
+    assert [r.text for r in live.wait_for_reply(0)] == ["wait for me"]
+    assert let_go() == []
+    assert session.agent_live({})["run"] is None
+    assert [r["kind"] for r in session.agent()["rows"]] == ["fit"]
+    live.propose(copy, "it fits from there too", title="A worse start ends in one place")
+    done = row(mine)["copies"][0]
+    assert (done["title"], done["run"]) == ("A worse start ends in one place", None)
+    assert done["rwp"] == copy.history["head"].metrics.statistics.rwp
+
+
+def test_a_note_sent_as_the_project_closes_waits_for_it(window, tmp_path):  # noqa: F811
+    """The wait that ends because another project opened gave the note to nobody
+    and called it read."""
+    session, state, _ = window
+    mine = session.project.path
+    shutil.copytree(mine, tmp_path / "other.rex")
+    live = attach(state_dir=state)
+    waiter = threading.Thread(target=lambda: pytest.raises(AttachError, live.wait_for_reply, 30))
+    waiter.start()
+    while session.agent()["agent"]["state"] != "waiting":
+        time.sleep(0.02)
+    with session._cond:     # both before the wait looks again
+        session.agent_note({"text": "one more thing"})
+        session.project_open({"path": str(tmp_path / "other.rex")})
+    waiter.join(20)
+    session.project_open({"path": str(mine)})
+    assert session.agent()["notes"][0]["read"] is False
+    assert [r.text for r in live.wait_for_reply(0)] == ["one more thing"]
+
+
+def test_the_agent_of_a_project_made_anew_in_its_folder_is_not_its_agent(window, tmp_path):  # noqa: F811
+    session, state, _ = window
+    mine = session.project.path
+    shutil.copytree(mine, tmp_path / "other.rex")
+    attach(state_dir=state).copy_project()
+    session.project_close()
+    session.project_open({"path": str(mine)})
+    assert session.agent()["attached"]
+    session.project_open({"path": str(tmp_path / "other.rex")})
+    log = mine / "history.jsonl"
+    text = log.read_text(encoding="utf-8")
+    made = re.search(r'"created_utc":\s*"([^"]+)"', text).group(1)
+    log.write_text(text.replace(made, "2020-01-01T00:00:00+00:00", 1), encoding="utf-8")
+    session.project_open({"path": str(mine)})
+    assert not session.agent()["attached"]
+    assert session.projects()["projects"][0]["copies"] == []
+
+
 def test_a_window_that_lost_the_project_takes_no_proposal(window):  # noqa: F811
     """WP-2397's one writer: the agent's copy is its own to write, and its
     offer is refused with the window's own words once another program has the

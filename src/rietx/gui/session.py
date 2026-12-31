@@ -407,13 +407,13 @@ class GuiSession:
         #: the proposals made current since the person last moved their fit:
         #: ``from`` is the step they were at, ``node`` the last one taken
         self._agent_taken: dict | None = None
-        #: the notes, answers and rows of the agent panel (WP-2398)
+        #: the notes, answers and rows of the agent panel (WP-2398), with the
+        #: agent's copies
         self._desk = AgentDesk()
-        #: where this window puts an agent's copies, made when one is asked
-        #: for, and the reader of the fits that run in them.  The system's
-        #: temporary folder, private to this user, as a copy had before
-        self._copies: Path | None = None
-        self._copy_runs: RunReader | None = None
+        #: the desks of the projects this window had open before, by path, each
+        #: with its history's header: an agent goes on in its copies while the
+        #: person looks at another project (WP-2438)
+        self._desks: dict[Path, tuple[Any, AgentDesk]] = {}
         #: ``(result, how)``: how the last fit ran (:func:`_how_ran`), beside
         #: the result it describes, so the result route serves it only while
         #: that result is the refinement's (WP-2227)
@@ -483,8 +483,9 @@ class GuiSession:
         self._listed: Path | None = None
         self._projects = projectlist.ProjectList()
         self._listing = threading.Lock()
-        #: the paths the last listing named, which are all ``project_reveal`` takes
-        self._listed_paths: frozenset[str] = frozenset()
+        #: the projects the last listing named, each with the files it was asked
+        #: for, which are all ``project_reveal`` takes
+        self._listed_paths: dict[str, frozenset[str]] = {}
         if project is not None:
             self.list_beside(project.path)
             self._claim = _writer.hold(project.path, program=_writer.WINDOW)
@@ -1164,17 +1165,22 @@ class GuiSession:
         because a page cannot reveal a folder; the server can, being on the
         same machine (it binds 127.0.0.1 only).  It reveals the open project's
         own folder, or with ``path`` one of the projects the last listing named
-        (WP-2438), and nothing else.  It changes nothing, so
+        or a file it gave under one (WP-2438), and nothing else.  It changes nothing, so
         a run in flight does not refuse it.  Under ``--scratch`` the folder
         is the copy, and the answer says which project it copies.
         """
         named = (body or {}).get("path")
         if named is None:
             path = Path(self._need_project().path).resolve()
-        elif isinstance(named, str) and named in self._listed_paths:
+        elif isinstance(named, str) and (
+                named in self._listed_paths
+                or any(named in files for files in self._listed_paths.values())):
             path = Path(named)
         else:
-            raise GuiError(f"{named} is not a project this window lists",
+            raise GuiError(f"{named} is not a project or a file this window lists",
+                           where=["path"])
+        if not path.exists():       # gone since it was listed
+            raise GuiError(f"{path} is not there now", code="NOT_FOUND", status=404,
                            where=["path"])
         command = reveal_command(path, sys.platform)
         try:
@@ -1210,7 +1216,7 @@ class GuiSession:
             self._stopped = None
             self.project = None
             self._drawing = None
-            self._agent_reset()
+            self._agent_follows(p)
             self._run = _idle_run()
             self._last_rwp = None
             self._index_result = None
@@ -1592,7 +1598,7 @@ class GuiSession:
         """Have the project bar list the folder ``project`` is in."""
         self._listed = Path(project).expanduser().resolve().parent
 
-    def projects(self) -> dict:
+    def projects(self, query: dict | None = None) -> dict:
         """The projects of the listed folder, each with its state (WP-2438).
 
         ``projects`` are the ones directly inside ``folder`` and ``elsewhere``
@@ -1600,14 +1606,33 @@ class GuiSession:
         no time of day, so an answer changes only when something did and the
         page can ask again every few seconds.  Reading takes no claim, opens no
         project and is not refused during a run.
+
+        A row's ``copies`` are the working copies an agent made of the project
+        through this window, oldest first.  Its ``files`` are ``None`` unless
+        ``query``'s ``files`` names the project, since they are one more folder
+        to read.  A name that is no row's is no path to anything.
         """
+        asked = frozenset((query or {}).get("files") or ())
         with self._cond:
             p, folder, running = self.project, self._listed, self._state != "idle"
             open_ = None if p is None else Path(p.path).resolve()
             run = dict(self._run) if running else None
+            desks = {path: desk for path, (_, desk) in self._desks.items()}
+            if open_ is not None:
+                desks[open_] = self._desk
+
+        def title(project: Path, copy: Path, run: "runs.Run | None") -> str | None:
+            with self._cond:
+                if run is not None:
+                    desks[project].meets(run)
+                return desks[project].titles.get(str(copy))
+
         with self._listing:
             groups = self._projects.read(
-                folder, [_recent_entry(e) for e in self._recent_raw()], open_)
+                folder, [_recent_entry(e) for e in self._recent_raw()], open_,
+                copies={path: desk.copies for path, desk in desks.items()
+                        if desk.copies is not None},
+                title=title, files=asked)
             for row in (row for group in groups for row in group):
                 if run is not None and row["open"]:
                     # this window's own run, which may leave no record to read
@@ -1617,8 +1642,12 @@ class GuiSession:
                         "index": run["stage_index"], "of": run["n_stages"]}
                 if row["open"]:
                     row["scratch_of"] = self._scratch_of()
-            self._listed_paths = frozenset(
-                row["path"] for group in groups for row in group)
+            # another page may have asked for other files, so what each project
+            # gave stays until the project is asked for again
+            self._listed_paths = {
+                row["path"]: self._listed_paths.get(row["path"], frozenset())
+                if row["files"] is None else frozenset(f["path"] for f in row["files"])
+                for group in groups for row in group}
         return {"folder": None if folder is None else str(folder),
                 "projects": groups[0], "elsewhere": groups[1]}
 
@@ -6160,7 +6189,7 @@ class GuiSession:
                 if self._state == "idle" and ref.result_ is res:
                     ref._take_answer(drawn)
 
-    def history_propose(self, body: dict) -> dict:
+    def history_propose(self, body: dict, query: dict | None = None) -> dict:
         """Add steps made in a copy of this project as a branch, head unmoved.
 
         ``copy`` is the copy's path, ``node`` its step to offer, ``title`` the
@@ -6172,12 +6201,14 @@ class GuiSession:
         this copy offered before is shared too: it was added under a new id and
         time, so it is found by its content.  The state
         of each step is built once before any is added, since a step that does
-        not build is one the person could not take.
+        not build is one the person could not take.  ``query``'s ``project`` is
+        the one the agent attached to: a copy the person saved of it shares its
+        first steps, and would take them as its own.
         """
         from ..history.tree import RefinementTree
         from ..refine import Refinement, _refined_state
         from ..schemas.project import ProjectDoc
-        p = self._need_project()
+        p = self.agents_project(((query or {}).get("project") or [None])[0])
         title = _title(body)
         offered_names = set(body.get("project_settings") or [])
         if offered_names - set(SETTINGS):
@@ -6208,8 +6239,10 @@ class GuiSession:
                     "history. Your copy is safe: propose again when it has ended",
                     code="RUN_IN_FLIGHT", status=409)
             if self.project is not p:
-                raise GuiError("the person opened another project while you waited "
-                               "for their fit", code="NOT_A_COPY", status=409)
+                self.agents_project(str(p.path))
+                raise GuiError("the person opened the project again while you waited "
+                               "for their fit. Your copy is safe: propose again",
+                               code="NOT_A_COPY", status=409)
             self._look_for_writer()
             if self._stopped is not None:
                 # not `_require_idle`'s words, whose "open it again" would have
@@ -6342,7 +6375,7 @@ class GuiSession:
             self._desk.attached = True
             self._agent_runs(p)
             self._desk.done()
-            self._desk.fits_told(str(Path(path).resolve()))
+            self._desk.fits_told(title, str(Path(path).resolve()))
             held = self._why_held(added[-1], waited=waited)
             if held is None:
                 self._agent_take(added[-1])
@@ -6574,10 +6607,16 @@ class GuiSession:
                     desk.unread() or self.closed or self.project is not p
                     or time.monotonic() >= end):
                 self._cond.wait(min(max(end - time.monotonic(), 0.0), 1.0))
+            try:
+                if self.project is not p and not self.closed:
+                    self.agents_project(str(p.path))
+            except GuiError:
+                # what was sent as the project closed stays unread, for the
+                # next call after it is open again
+                desk.wait_ends(heard=False)
+                raise
             items = desk.wait_ends(heard=not left)
             self._agent_changed()
-            if self.project is not p and not self.closed:
-                self.agents_project(str(p.path))
             return {"items": items}
 
     def agents_project(self, path: str | None) -> Project:
@@ -6586,8 +6625,12 @@ class GuiSession:
             return self._need_project()
         p = self.project
         if p is None or Path(path).resolve() != p.path.resolve():
-            raise GuiError(f"the window no longer has {path} open. "
-                           "attach() again to see what it has",
+            # not "attach() again": that gives the other project, and an agent
+            # sent there goes on with its work in the wrong one
+            raise GuiError(f"the window no longer has {path} open. Your copy is safe, "
+                           "and a fit running in it goes on. The same calls work again "
+                           f"once the person has {Path(path).name} open: ask them, since "
+                           "attach() now gives you what they have open instead",
                            code="NO_PROJECT" if p is None else "OTHER_PROJECT", status=409)
         return p
 
@@ -6614,7 +6657,7 @@ class GuiSession:
             p = self.agents_project(body.get("project"))
             self._desk.attached = True
             self._agent_runs(p)
-            rwp = self._desk.fits_told()
+            rwp = self._desk.fits_told(title)
             self._desk.done()
             self._desk.row("no_proposal", len(p.history), title=title, rwp=rwp)
             self._agent_changed()
@@ -6624,11 +6667,11 @@ class GuiSession:
         """The folder this window looks in for an agent's fits."""
         with self._cond:
             self.agents_project(body.get("project"))
-            if self._copies is None or not self._copies.is_dir():
-                self._copies = Path(tempfile.mkdtemp(prefix="rietx-copies-"))
-                root = self._copies
-                self._copy_runs = RunReader(lambda: root.glob(f"*/*/{LIVE_DIR}"))
-            return {"folder": str(self._copies)}
+            desk = self._desk
+            if desk.copies is None or not desk.copies.is_dir():
+                root = desk.copies = Path(tempfile.mkdtemp(prefix="rietx-copies-")).resolve()
+                desk.copy_runs = RunReader(lambda: root.glob(f"*/*/{LIVE_DIR}"))
+            return {"folder": str(desk.copies)}
 
     def agent_live(self, query: dict) -> dict:
         """The fit running in one of the agent's copies, with its curve.
@@ -6670,14 +6713,16 @@ class GuiSession:
     def _agent_runs(self, p: Project) -> list[runs.Run]:
         """The fits running in the agent's copies; one that has ended gets a row."""
         going = []
-        for run, says in [] if self._copy_runs is None else self._copy_runs.look():
+        reader = self._desk.copy_runs
+        for run, says in [] if reader is None else reader.look():
+            copy = self._desk.meets(run)
             if says.state == "running":
                 going.append(run)
             elif (st := run.status) is not None:
                 self._desk.row("fit", len(p.history), state=says.state,
                                title=self._desk.title,
                                stopped=st.cancelled_by is not None, rwp=st.rwp,
-                               copy=str(run.path.parent.parent.resolve()))
+                               copy=copy)
                 self._agent_changed()
         return going
 
@@ -6690,7 +6735,7 @@ class GuiSession:
         wanted = _need(body, "run")
         with self._cond:
             p = self._need_project()
-            root = self._copies
+            root = self._desk.copies
         for folder in () if root is None else root.glob(f"*/*/{LIVE_DIR}/*"):
             if runs.run_id_for(folder) == wanted:
                 runs.request_cancel(folder, who="the person, in the rietx window")
@@ -6757,13 +6802,24 @@ class GuiSession:
         self._agent_n += 1
         self._cond.notify_all()
 
-    def _agent_reset(self) -> None:
-        """Another project, or none: the mode was about the one that closed."""
+    def _agent_follows(self, leaving: Project | None) -> None:
+        """Another project than ``leaving``, or none, is open now.
+
+        The mode was about the one that closed.  The desk is kept for the next
+        time it opens, since its agent goes on in its copies (WP-2438).
+        """
         self._agent_mode = "approval"
         self._agent_held = {}
         self._agent_taken = None
+        if leaving is not None and (self._desk.attached or self._desk.copies):
+            self._desk.left()
+            self._desks[Path(leaving.path).resolve()] = (leaving.history.header, self._desk)
         self._desk = AgentDesk()
-        self._copies = self._copy_runs = None
+        if self.project is not None:
+            header, desk = self._desks.pop(Path(self.project.path).resolve(), (None, None))
+            # a project made anew in the same folder is not the one the agent had
+            if desk is not None and header == self.project.history.header:
+                self._desk = desk
         self._agent_n += 1
 
     def _why_held(self, tip: str, *, waited: bool) -> str | None:
@@ -7131,8 +7187,8 @@ class GuiSession:
         with self._cond:
             self._let_go()      # the project this window is leaving
             self._claim, self._stopped, self._refused = claim, None, None
-            self.project = project
-            self._agent_reset()
+            leaving, self.project = self.project, project
+            self._agent_follows(leaving)
             # the ring is the old project's and goes; ``_seq`` keeps rising, as
             # it does across runs, because a page that stays open across the
             # open holds a cursor into it (WP-2237): reset to 0, that cursor

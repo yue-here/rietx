@@ -274,7 +274,7 @@ ROUTES: dict[tuple[str, str], Any] = {
     ("POST", "/api/project/reveal"): lambda s, q, b: s.project_reveal(b),
     # the project bar's listing (WP-2438), asked for every few seconds while the
     # bar shows, so an answer that has not changed is a 304 (`_dispatch`)
-    ("GET", "/api/projects"): lambda s, q, b: s.projects(),
+    ("GET", "/api/projects"): lambda s, q, b: s.projects(q),
     ("GET", "/api/recent"): lambda s, q, b: {"recent": s.recent()},
     ("POST", "/api/recent/remove"): lambda s, q, b: s.recent_remove(b),
     ("POST", "/api/recent/clear"): lambda s, q, b: s.recent_clear(),
@@ -400,7 +400,7 @@ ROUTES: dict[tuple[str, str], Any] = {
     # one node's curve through replay, for the History tab's Compare (WP-2211)
     ("GET", "/api/history/curves"): _history_curves,
     # steps made in a copy of the project, added as a branch (WP-2390)
-    ("POST", "/api/history/propose"): lambda s, q, b: s.history_propose(b),
+    ("POST", "/api/history/propose"): lambda s, q, b: s.history_propose(b, q),
     # what the window does with one, and the person's answer (WP-2392)
     ("GET", "/api/agent"): lambda s, q, b: s.agent(),
     ("POST", "/api/agent/mode"): lambda s, q, b: s.agent_mode(b),

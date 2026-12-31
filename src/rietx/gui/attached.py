@@ -730,7 +730,9 @@ class AttachedGui:
         path = Path(getattr(project, "path", project)).resolve()
         if hasattr(project, "save") and path != self.path.resolve():
             project.save()  # an exclusion not saved yet is in no file to compare
-        out = self._call("POST", "/api/history/propose",
+        # the project is in the address, where a window of an earlier rietx
+        # lets it be
+        out = self._call("POST", f"/api/history/propose?{self._mine()}",
                     {"copy": str(path), "title": title, "why": why, "node": node,
                      "project_settings": list(project_settings)})
         return Proposal(**{**out, "unread": _replies(out["unread"])})
@@ -764,7 +766,8 @@ class AttachedGui:
         returned once.  At most :data:`WAIT_MAX`
         seconds: call it again to go on waiting.  The window shows the person
         that you are waiting.  Raises :class:`AttachError` once they have opened
-        another project.
+        another project.  What they had sent about this one waits, and this call
+        brings it when they have opened this one again.
         """
         if not 0 <= seconds <= WAIT_MAX:
             raise ValueError(f"seconds is at most {WAIT_MAX:g}, not {seconds!r}: call "
