@@ -2522,8 +2522,7 @@ def _standard_child(parent, parent_group, candidate: MagneticCandidate, metric_p
                                    for op in candidate.group.all_operations())
     index = round(len(rot_g) * abs(_operators._rational_determinant(candidate.cell.basis))
                   / len(ops))
-    bound = max(_subgroups._PROBE_DENOMINATOR_FLOOR,
-                _subgroups._PROBE_DENOMINATOR_PER_INDEX * index)
+    bound = _subgroups._PROBE_DENOMINATOR_PER_INDEX * index
     basis = _fraction_matrix(candidate.cell.basis)
     inverse = _fraction_matrix(_exact_inverse(candidate.cell.basis))
 
