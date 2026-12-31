@@ -281,6 +281,8 @@ The coexistence case, a second phase beside the parent, transfers weakly and is 
 
 A rigid body can converge to a good pose with the wrong shape, and nothing in the report names the body.
 `Refinement.check_rigid_bodies(data)` refits each body twice from the fitted state: as the body, and as free atoms held near the template by soft restraints on every template bond and bonded angle.
+The body refit frees the body's origin and rotation, and those of its torsions and Z-matrix internals that your own fit refined; one you fixed stays fixed.
+Where different stages refined a torsion and a dihedral about the same bond, it frees the one your fit freed last.
 In the released refit a riding hydrogen keeps riding: its coordinates are tied to its parent's, so only the other atoms add parameters, 3 per atom less the body's own.
 Both refits run under the refinement's own 2θ limits, ties, holds, backend and solver.
 It compares them on the data χ² with Hamilton's R-factor ratio test {cite}`hamilton1965` and with ΔBIC {cite}`schwarz1978`, both at the effective observation count.
@@ -320,6 +322,9 @@ A positive `delta_bic` says the drop is worth more than the parameters cost, at 
 When both favour the released atoms, check the template's bond lengths, angles and atom assignment against the source they came from.
 Start with the first entries of `deviations`, the ones the data moved furthest.
 Correct the template and refit before you quote the body's geometry.
+Where those first entries are small (well under one restraint width) and your fit held a torsion or a Z-matrix internal, look at that first: refine it, then run the check again.
+A torsion changes no template bond or angle, so one held at a wrong value barely shows in `deviations`.
+On a synthetic pattern, a torsion held 10° from its true value gives p = 3 × 10<sup>−176</sup> with no entry above 0.19 restraint widths.
 When neither does, the data give no reason to change the shape.
 A small `p_value` with a negative `delta_bic` is undecided, because ΔBIC charges more for each parameter.
 It does not clear the body, so look at the first `deviations` before you quote those bonds.
