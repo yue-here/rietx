@@ -47,6 +47,7 @@ The tooltip gives the folder, the phases, the day you last opened it, and whethe
 The arrow left of a project unfolds what is under it.
 First come the working copies your agent has made of it from this window, each with the title the agent gave its work and its last Rwp.
 While a fit runs in one, its stage and the number of stages stand there, as in `3/5`.
+While the project is folded, its own row says `agent 3/5` instead, or `agent 2 fits` for several.
 A click on a copy opens its project and shows the agent's work in History.
 A copy is not a project of yours, and nothing in it reaches your history until you accept an offer.
 Then comes `Files`: the pattern, the files you exported into the project and a saved series' patterns.
@@ -56,7 +57,9 @@ Click the button, or press `⇧⌘E`, to keep the bar open.
 Rest the pointer on the button to look at the bar and have it close when the pointer leaves.
 A bar you keep open is still there the next time you start the GUI.
 In a window of 1403 px or more it stands beside the graphs (1419 px at the Reading density, 1387 px at Compact).
-In a narrower one it floats over them, and closes when you pick a project or press `Esc`.
+In a narrower one it hides, and comes back when the window is wide enough again.
+You can still call it up there with a click or the shortcut.
+It then floats over the graphs, and closes when you pick a project, press `Esc` or click the button.
 While a run is in flight you can read the other rows, but not open them.
 In a window that watches a folder, the bar lists [that folder's runs](../guides/watch.md) instead.
 

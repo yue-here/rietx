@@ -82,7 +82,8 @@ A run in progress shows its stage and the number of stages, as in `fitting 2/6`,
 A finished fit shows its last Rwp, and a finished series the number of its patterns.
 Other rows say `stopping`, `stopped`, `failed`, or `unfinished` for a run whose process ended without finishing it.
 The tooltip gives the whole name, when the run started and the project it belongs to.
-Name each run with `label=`, or a whole batch has one name.
+Name each run with `label=`.
+A run without one is listed by the time it started, after its project's name if it has one.
 The list holds the newest 500 runs, and says how many older ones it leaves out.
 
 A click on a row shows that run and stays with it while others start.
