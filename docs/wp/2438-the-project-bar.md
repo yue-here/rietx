@@ -277,7 +277,7 @@ npm --prefix gui test && npm --prefix gui run check
   *Not `runs.discover`*, which the job named. It takes a folder holding a `meta.json` for a single run
   and then lists none of its runs. It also stops at 500 runs, and the names sort so that the ones kept
   are the oldest. `rietx watch` lists with it, so past 500 it misses the newest runs. That is not
-  fixed here, and no WP owns it.
+  fixed here, and no WP owns it. *(Both fixed 2026-12-31: WP-1427's handover log.)*
 
   *A sibling fixed.* The command palette, the export dialog and the recovery dialog took the keyboard
   only when nothing else had it (Svelte's `autofocus`). Opened by key from a row of the bar, the
