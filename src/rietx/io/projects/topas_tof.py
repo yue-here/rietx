@@ -77,6 +77,7 @@ from __future__ import annotations
 import math
 import re
 from collections import Counter
+from copy import copy
 from dataclasses import dataclass, field, replace
 
 import numpy as np
@@ -97,7 +98,8 @@ BARN_PER_FM2 = 0.01
 #: Where a law is sampled to decide whether rietx's reproduces it (Å).  It is
 #: judged on out to the ``start_X`` and ``finish_X`` the file states as well
 #: (:func:`_departs`; :func:`_judged_at` for which d), and here alone on a side
-#: where it states none, or none this reader can read.
+#: where it states none.  Where it states one this reader cannot read, a law
+#: that can leave rietx's out there is refused (:func:`_unjudged`).
 _D_SAMPLE_RANGE = (0.25, 8.0)
 #: How many d the law is sampled at.  A sum of n distinct real powers of d that
 #: vanishes at n distinct positive d vanishes everywhere (Descartes' rule of
@@ -210,6 +212,9 @@ class _Eq:
             self.i += 1
             return v
         if kind == "name":
+            if f"{val}(" in self.names and self._peek() == ("op", "("):
+                raise _Unreadable(f"`{val}(…)` is a macro with arguments, "
+                                  f"which this reader does not open")
             if val == "D_spacing":
                 return self.d
             if val in self._FUNCS and self._peek() == ("op", "("):
@@ -230,6 +235,10 @@ class _Eq:
                 if got is None:
                     raise _Unreadable(f"`{val}` has no value this reader can read")
                 return float(got)
+            if val in _topas._PER_REFLECTION:
+                raise _Unreadable(f"`{val}` changes from one reflection to the "
+                                  f"next, and `D_spacing` is the only such name "
+                                  f"a law is read in here")
             raise _Unreadable(f"`{val}` is not a name this reader can resolve")
         raise _Unreadable(f"`{self.text}` ends early")
 
@@ -266,7 +275,8 @@ def _bends(law, seen: frozenset = frozenset()) -> bool:
     law on one range says nothing of another for such a law.  A macro's, a
     number and rietx's own form are not one; nor is a root, which is read as
     the power it is (so ``Sqrt((10 - D_spacing)^2)`` is not seen as ``Abs``).
-    Asked only below the fitted range (:func:`_judged_at`)."""
+    Asked below the fitted range (:func:`_judged_at`), and where an end of the
+    bank does not read (:func:`_unjudged`)."""
     if not isinstance(law, _Eq):
         return False
     toks, names = law.toks, law.names
@@ -305,12 +315,17 @@ def _law(text: str, names: dict):
     except (_Unreadable, ZeroDivisionError, OverflowError, ValueError) as exc:
         # a parameter with no value is the declaration's fault, and said there
         absent = getattr(names, "unresolved", {})
-        laws = _topas._over_d_spacing({n: r.expr for n, r in absent.items()})
+        laws = _topas._over_reflections({
+            **{n: x or "" for n, x in names.items() if x is None or isinstance(x, str)},
+            **{n: r.expr for n, r in absent.items() if r.expr}, "": text})
         for name in sorted(_topas._named(text) & (absent.keys() - laws)):
             return None, (f"`= {text.strip()};` does not read"
                           + _unread([_named_read(name)], names))
-        return None, (f"`= {text.strip()};` does not read: {exc}. Write a number, "
-                      f"or an equation this reader evaluates, in its place")
+        return None, (f"`= {text.strip()};` does not read: {exc}. Write "
+                      + ("an equation in `D_spacing` this reader evaluates in its "
+                         "place. One number there is another model, so write one "
+                         "only if that is meant" if "" in laws else
+                         "a number, or an equation this reader evaluates, in its place"))
     _say_reached(text, names)
     return f, None
 
@@ -318,13 +333,18 @@ def _law(text: str, names: dict):
 def _say_reached(text: str, names: dict) -> None:
     """Say the doubt of every parameter ``text`` names, itself or through the
     equations ``names`` holds."""
-    seen, stack = set(), [text]
+    _topas._say_doubt(_reached(text, names), names)
+
+
+def _reached(text: str, names: dict) -> list[str]:
+    """The names ``text`` holds, itself or through the equations of ``names``."""
+    seen, stack = {}, [text]
     while stack:
-        for name in _topas._named(stack.pop()) - seen:
-            seen.add(name)
+        for name in sorted(_topas._named(stack.pop()) - seen.keys()):
+            seen[name] = None
             if isinstance(names.get(name), str):
                 stack.append(names[name])
-    _topas._say_doubt(seen, names)
+    return list(seen)
 
 
 def _sampled(law) -> np.ndarray:
@@ -408,6 +428,9 @@ class TopasTOFBank:
     #: ``(start_X, finish_X)`` as :func:`_stated_range` gives them, where the
     #: two above are ``None`` alike for an end not stated and one not read.
     ends: tuple = (None, None)
+    #: What the file states for an end that is not read, by its keyword, as
+    #: words for a refusal (:func:`_unjudged`).
+    unread: dict = field(default_factory=dict)
     tof_lam: float | None = None
     #: ``extra_X_left``/``extra_X_right`` where the file states them — how far
     #: outside the range TOPAS generates reflections (default 0.5).
@@ -438,8 +461,7 @@ def _refined_in(expr: str | None, reads: dict) -> list[str]:
     """The names ``expr`` reads that the file declares refined (``@``)."""
     if not expr:
         return []
-    # `2k` is a product, and its `k` a name only once the product is written out
-    names = _topas._EQUATION_NAME.findall(explicit_products(expr))
+    names = (m["name"] for m in _topas._name_matches(expr))
     return [n for n in dict.fromkeys(names)
             if (r := reads.get(n)) is not None and r.vary]
 
@@ -542,8 +564,17 @@ def _macro_calls(text: str, name: str) -> list[list[str]]:
 
 def _pair(c: str, v: str, symbols) -> "_topas._Read | None":
     """A TOPAS ``(c, v)`` macro argument pair — a parameter's name or flag,
-    then its value — read through the reader's one value grammar."""
-    return _topas._read_tail(f"{c} {v}", symbols)
+    then its value — read through the reader's one value grammar.  One that
+    changes from one reflection to the next has no one value, so the number
+    TOPAS wrote after it is not taken for one."""
+    tail = f"{c} {v}"
+    read = _topas._read_tail(tail, symbols)
+    if (eq := _topas._TAIL_EQUATION.match(tail)) and "" in _topas._over_reflections(
+            {**{n: "" for n, _ in symbols.macros}, "": eq["expr"],
+             **{n: r.expr or "" for n, r in symbols.unresolved.items()}}):
+        read = replace(read, value=None, expr=eq["expr"].strip(),
+                       statement=f"= {eq['expr'].strip()};")
+    return read
 
 
 def _unread(reads, symbols) -> str:
@@ -583,10 +614,13 @@ def _keyword_values(text: str, keyword: str) -> list[str]:
     return out
 
 
-def _stated_ends(text: str, keyword: str, names: dict) -> list[float]:
+def _stated_ends(text: str, keyword: str, names: dict, own: bool = True) -> list[tuple]:
     """Every flight time ``keyword`` (``start_X``, ``extra_X_left`` and their
-    pairs) states in ``text``, a number or an equation that is one, and NaN for
-    one that does not read."""
+    pairs) states in ``text``, with the text that states it: a number, an
+    equation that is one, or, where it is ``own``, the number TOPAS printed
+    after an equation that does not evaluate (``= Xm;: 1000``); NaN for one that
+    does not read.  A ``: 0`` is a request and no value, as in
+    :func:`~.topas._read_tail`."""
     def value(expr):
         try:
             law = _Eq(expr, names)
@@ -599,15 +633,23 @@ def _stated_ends(text: str, keyword: str, names: dict) -> list[float]:
         _say_reached(expr, names)
         return at
 
+    number = _topas._NUM
     out = []
     for m in re.finditer(rf"\b{keyword}\b", _topas._masked(text)):
+        tail = text[m.end():]
         stated = re.match(
             r"\s*(?:[@!]\s*)?(?:(?!start_X|finish_X|extra_X)[A-Za-z_]\w*\s*)?"
-            r"(?:=(?P<eq>[^;]*);"
-            rf"|(?<=\s)(?P<num>{_topas._NUM}))",
-            text[m.end():])
-        out.append(math.nan if stated is None else float(stated["num"])
-                   if stated["num"] else value(stated["eq"]))
+            rf"(?:=(?P<eq>[^;]*);(?:\s*:\s*(?P<printed>{number}))?"
+            rf"|(?<=\s)(?P<num>{number}))", tail)
+        at = math.nan
+        if stated is not None:
+            at = float(stated["num"]) if stated["num"] else value(stated["eq"])
+            if (own and math.isnan(at) and stated["printed"]
+                    and not _topas._is_request(stated["printed"])):
+                at = float(stated["printed"])
+        words = (stated or re.match(r"\s*(?:[@!]\w*\s*)?(?:(?!start_X|finish_X|extra_X)"
+                                    r"[^\s{}]+)?", tail)).group()
+        out.append((at, f"`{' '.join((keyword + words).split())}`"))
     return out
 
 
@@ -616,37 +658,159 @@ def _invoked(text: str, bodies: dict) -> list[str]:
     out: list[str] = []
     texts = [text]
     while texts:
-        t = texts.pop()
+        words = set(re.findall(r"\w+", texts.pop()))
         for name, (body, _) in bodies.items():
-            if name not in out and re.search(rf"\b{re.escape(name)}\b", t):
+            if name in words and name not in out:
                 out.append(name)
                 texts.append(body)
     return out
 
 
-def _stated_range(span: str, loops: str, bodies: dict, unsettled: set,
+def _settled(bodies: dict, unsettled: set) -> dict:
+    """The macros whose text is what the file runs: no argument to substitute,
+    no conditional inside and one definition."""
+    return {n: b for n, b in bodies.items() if n not in unsettled and not b[1]}
+
+
+def _xdds_loops(text: str) -> list[tuple]:
+    """Each ``for xdds`` loop of ``text``: its head's match, its body, and where the
+    whole of it starts and ends."""
+    out = []
+    for m in _topas._FOR_HEAD.finditer(text):
+        if m["kind"] == "xdds":
+            body = _topas._brace_body(text, m.end() - 1)
+            out.append((m, body, m.start(), m.end() + len(body) + 1))
+    return out
+
+
+def _conditions(text: str) -> list[tuple[int, int, str]]:
+    """Where each outermost ``if`` or ``else`` of ``text`` starts and ends, and
+    what it runs: this reader does not settle which of them TOPAS runs."""
+    out, at = [], 0
+    while m := re.compile(r"(?<!#)\b(?:if|else)\b[^{}]*\{").search(text, at):
+        body = _topas._brace_body(text, m.end() - 1)
+        at = m.end() + len(body) + 1
+        out.append((m.start(), at, body))
+    return out
+
+
+def _branches(text: str) -> tuple[str, str]:
+    """``text`` less its conditions, and what they run."""
+    held = _conditions(text)
+    for start, end, _ in reversed(held):
+        text = text[:start] + "\n" + text[end:]
+    return text, "\n".join(body for _, _, body in held)
+
+
+def _without_loops(text: str) -> str:
+    """``text`` less its ``for xdds`` loops, which state nothing of the dataset
+    they are written in as such (:func:`_reaching`)."""
+    for _, _, start, end in reversed(_xdds_loops(text)):
+        text = text[:start] + "\n" + text[end:]
+    return text
+
+
+#: What opens a dataset, wherever it stands.  The reader sees one only at the
+#: start of a line and outside a macro, and never ``yobs_eqn`` or ``Create_XDDs``.
+#: The ``xdd`` of an unquoted ``bank.xdd`` opens none.
+_OPENER = re.compile(
+    r"(?<![\w./\\-])(?:xdd|xdd_scr|xdd_sum|yobs_eqn)(?![\w./\\-])|\b(?:"
+    + "|".join((*_topas._DATA_FILE_MACROS, "Create_XDDs")) + r")\s*\(")
+
+
+def _reaching(quoted: str, starts: list, k: int, bodies: dict,
+              unsettled: set) -> tuple[str, dict, set]:
+    """What the ``for xdds`` loops of a file state for its dataset ``k``, the
+    datasets opening at ``starts`` in ``quoted``: the bodies of those that
+    reach it, ``{where: body}`` of those that may, and the names any of the
+    file's loops declares, whose value depends on the loop.
+
+    A loop reaches the datasets opened above it, or the ``N to M``-th of the
+    file's (:func:`~.topas.expand_for_loops`, measured), and one in a macro
+    stands where the macro is called.  So one may reach any dataset above it
+    where its range does not read, where it counts datasets and this reader
+    does not see them all (:data:`_OPENER`), or where its macro is not settled (:func:`_settled`)."""
+    if not any(m["kind"] == "xdds" for text in (quoted, *(b for b, _ in bodies.values()))
+               for m in _topas._FOR_HEAD.finditer(text)):
+        return "", {}, set()
+    bodies = {n: (_emptied(body), args) for n, (body, args) in bodies.items()}
+    called = [bodies[n][0] for n in _invoked(quoted, bodies)]
+    uncounted = (len(_OPENER.findall(quoted)) != len(starts)
+                 or any(_OPENER.search(body) for body in called))
+    declared = {m[1] for text in (quoted, *called) for loop in _xdds_loops(text)
+                for m in re.finditer(r"\b(?:prm|local)\s*[!@]?\s*([A-Za-z_]\w*)",
+                                     loop[1])}
+    below = quoted[starts[k]:]
+    plain = _invoked(below, _settled(bodies, unsettled))
+    loops = []
+    for text, settled in [(below, True)] + [
+            (bodies[name][0], name in plain) for name in _invoked(below, bodies)]:
+        held = _conditions(text)
+        loops += [(m, body, settled and not any(a < start < b for a, b, _ in held))
+                  for m, body, start, _ in _xdds_loops(text)]
+    reach, may = [], {}
+    for m, body, settled in loops:
+        head = " ".join(m.group().rstrip("{").split())
+        if not settled or m["rest"].strip() or (m["lo"] and uncounted):
+            where = f"the loop `{head}`, and this reader cannot tell which datasets it reaches"
+            may[where] = "\n".join([may.get(where, ""), body])
+        elif m["lo"] is None or int(m["lo"]) <= k + 1 <= int(m["hi"]):
+            certain, held = _branches(body)
+            reach.append(certain)
+            called = [_branches(bodies[n][0]) for n in _invoked(certain, bodies) if n in plain]
+            if held := "\n".join([held, *(b for _, b in called)]).strip():
+                where = f"a condition the loop `{head}` runs"
+                may[where] = "\n".join([may.get(where, ""), held])
+    return "\n".join(reach), may, declared
+
+
+def _stated_range(span: str, loops: tuple, bodies: dict, unsettled: set,
                   names: dict, keywords=("start_X", "finish_X")) -> tuple:
-    """``keywords`` of a dataset: a flight time each, ``None`` for an end
-    the file does not state, and NaN for one that is stated and not known here.
-    That is one this reader cannot evaluate, one stated twice and differently,
-    and one a macro states behind a conditional, through an argument or in one
-    of two definitions, or a ``for xdds`` loop (``loops``) states for some
-    datasets."""
+    """``keywords`` of a dataset, as ``(ends, unread)``.  ``ends`` holds a
+    flight time each, ``None`` for an end the file does not state, and NaN for
+    one that is stated and not known here.  That is one this reader cannot
+    evaluate, one stated twice and differently, and one a macro states behind a
+    conditional, through an argument or in one of two definitions, or a
+    ``for xdds`` loop states for datasets that do not read (``loops``, from
+    :func:`_reaching`).  ``unread`` says for each of those what the file
+    states.  A loop's text and a macro's serve several datasets, so one number
+    printed there is not taken for each one's."""
+    # a word in a string states nothing, and a loop's text belongs to the
+    # datasets it reaches, not to where it is written
+    bodies = {n: (_without_loops(_emptied(body)), args)
+              for n, (body, args) in bodies.items()}
+    reach, may, declared = loops
+    names = copy(names)             # with the table's own doubts
+    for n in declared & names.keys():
+        del names[n]
+    own = _without_loops(span)
+    span = "\n".join([own, reach])
     # a macro reached only through one of those is no better known than it is
-    settled = {n: b for n, b in bodies.items() if n not in unsettled and not b[1]}
-    plain = _invoked(span, settled)
-    other = "\n".join([loops, *(bodies[n][0] for n in _invoked(span, bodies)
-                                if n not in plain)])
-    text = "\n".join([span, *(bodies[n][0] for n in plain)])
-    unknown = "\n".join([other, *(bodies[n][0] for n in _invoked(other, bodies))])
-    ends = []
+    plain = _invoked(span, _settled(bodies, unsettled))
+    direct = _invoked(own, _settled(bodies, unsettled))
+    shared = "\n".join([reach, *(bodies[n][0] if n in direct else _branches(
+        bodies[n][0])[0] for n in plain)])
+    unknown = {f"the macro `{n}`, whose text this reader does not settle (an "
+               f"argument, a conditional or a second definition)": bodies[n][0]
+               for n in _invoked(span, bodies) if n not in plain}
+    for where, body in may.items():
+        unknown[where] = "\n".join(
+            [body, *(bodies[n][0] for n in _invoked(body, bodies))])
+    ends, unread = [], {}
     for keyword in keywords:
-        stated = _stated_ends(text, keyword, names)
-        if re.search(rf"\b{keyword}\b", unknown):
-            stated.append(math.nan)
-        ends.append(None if not stated else stated[0]
-                    if all(e == stated[0] for e in stated) else math.nan)
-    return tuple(ends)
+        stated = (_stated_ends(own, keyword, names)
+                  + _stated_ends(shared, keyword, names, own=False))
+        behind = [where for where, body in unknown.items()
+                  if _stated_ends(body, keyword, names)]
+        values = [at for at, _ in stated] + [math.nan] * len(behind)
+        known = values and all(at == values[0] for at in values)
+        ends.append(None if not values else values[0] if known else math.nan)
+        if values and not known:
+            unread[keyword] = " and ".join(dict.fromkeys(
+                [words for _, words in stated] + [f"{keyword} in {w}" for w in behind]))
+            if len({at for at in values if not math.isnan(at)}) > 1:
+                unread[keyword] += ", which differ"
+    return tuple(ends), unread
 
 
 def _tof(cal: dict):
@@ -743,15 +907,51 @@ def _departs(stated, built, reached) -> str | None:
     return None
 
 
+def _unjudged(bank, law, form: str) -> str | None:
+    """Why ``law`` cannot be judged against rietx's ``form`` where the bank
+    reaches, as words for a refusal; ``None`` where it can.  A law that bends
+    (:func:`_bends`) may agree with rietx's on :data:`_D_SAMPLE_RANGE` and leave
+    it further out, and the file states an end that does not read
+    (:func:`_stated_range`)."""
+    if not bank.unread or not _bends(law):
+        return None
+    ends = " and ".join(bank.unread)
+    through = "".join(
+        f", where `{n} = {law.names[n].strip()}`," for n in _reached(law.text, law.names)
+        if isinstance(law.names.get(n), str) and _bends(_Eq(law.names[n], law.names)))
+    return (f"it can be checked over d = {_D_SAMPLE_RANGE[0]:g} to "
+            f"{_D_SAMPLE_RANGE[1]:g} Å alone, because the range the file states does "
+            f"not read: {'; '.join(bank.unread.values())}. The equation "
+            f"`{law.text.strip()}`{through} follows rietx's {form} there, but holds "
+            f"a function of D_spacing (Exp, Ln, Abs or the like) that may depart from "
+            f"it at other d. Instead of that text, give {ends} once for this dataset, as "
+            f"{'a plain number' if len(bank.unread) == 1 else 'plain numbers'}: the "
+            f"flight time in µs that TOPAS uses. The law is then checked over that "
+            f"range, and still refused if it departs there")
+
+
+def _emptied(text: str) -> str:
+    """``text`` with the inside of its quoted strings blanked. The quote marks
+    stay: without them a `phase_name` reads as unquoted, and the mask blanks the
+    cards after it on its line as its value."""
+    return re.sub(r'"([^"\n]*)"', lambda m: f'"{_topas._blank(m[1])}"', text)
+
+
 def read_tof_banks(stripped: str, active: str, time_of_flight: dict,
-                   unplaced: dict | None = None, said: dict | None = None) -> dict:
+                   unplaced: dict | None = None, said: dict | None = None,
+                   written: str | None = None, inserted: list = ()) -> dict:
     """One :class:`TopasTOFBank` per time-of-flight dataset of ``active``.
+
+    ``written`` is that text before :func:`~.topas.expand_for_loops`, and
+    ``inserted`` what that put in.  A bank's range is read from ``written``: in
+    ``active`` a loop's text stands in every dataset the loop reaches, as if
+    each had stated it.
 
     ``unplaced`` is the reader's ``existing_prm`` edits it cannot place, and
     ``said`` its list of the values it could not settle, added to here."""
-    # The quote marks stay: without them a `phase_name` reads as unquoted, and
-    # the mask blanks the cards after it on its line as its value.
-    quoted = re.sub(r'"([^"\n]*)"', lambda m: f'"{_topas._blank(m[1])}"', active)
+    quoted = _emptied(active)
+    written = active if written is None else written
+    ranged = _emptied(written)
     bodies = {}
     # macros whose body may not be the one the file runs: defined twice, or
     # holding a conditional, neither of which is resolved in ``stripped``
@@ -759,16 +959,26 @@ def read_tof_banks(stripped: str, active: str, time_of_flight: dict,
     for m in _topas._MACRO_DEF.finditer(stripped):
         head = re.match(r"macro\s*(\w*)\s*(\([^)]*\))?", m.group())
         if head[1]:
-            if head[1] in bodies or "#" in _topas._brace_body(stripped, m.end() - 1):
+            body = _topas._brace_body(stripped, m.end() - 1)
+            if head[1] in bodies or "#" in body:
                 unsettled.add(head[1])
-            bodies[head[1]] = (_topas._brace_body(stripped, m.end() - 1),
-                               bool(head[2] and head[2].strip("() \t")))
-    loops = "\n".join(_topas._brace_body(quoted, m.end() - 1) for m in
-                      re.finditer(r"\bfor\s+xdds\b[^{}]*\{", quoted))
+            # an argument called `a` is no cell edge (:func:`~.topas._macro_bodies`)
+            given = re.findall(_topas._NAME, head[2] or "")
+            bodies[head[1]] = (_topas._with_arguments(
+                body, dict.fromkeys(given, "0")), bool(given))
+    macros = _topas._macro_bodies(stripped)
     in_file = _topas._declarations(active, unplaced)
     edited = Counter(name for name, *_ in _topas._edits(quoted))
-    starts = [o.start() for o in _topas._BLOCK.finditer(active)
+    starts = [o.start("kw") for o in _topas._BLOCK.finditer(active)
               if o["kw"] in _topas._DATASET_OPENERS]
+    # A dataset may open on the line a loop ends, where only the expansion shows
+    # it, so its place in ``written`` is this one less what was put in above it.
+    range_starts = []
+    for at in starts:
+        for offset, length in inserted:
+            if offset < at:
+                at -= length
+        range_starts.append(at)
     banks = {}
     for k, constructs in time_of_flight.items():
         if k is None or k >= len(starts):
@@ -777,10 +987,13 @@ def read_tof_banks(stripped: str, active: str, time_of_flight: dict,
                         "every dataset this reader can see")
             banks[k] = bank
             continue
-        end = starts[k + 1] if k + 1 < len(starts) else len(active)
-        banks[k] = _read_bank(k, constructs, quoted[starts[k]:end],
-                              bodies, in_file, unsettled, loops, unplaced, said,
-                              edited)
+        span, range_span = (
+            text[at[k]:at[k + 1] if k + 1 < len(at) else len(text)]
+            for text, at in ((quoted, starts), (ranged, range_starts)))
+        banks[k] = _read_bank(k, constructs, span, range_span,
+                              _reaching(ranged, range_starts, k, bodies, unsettled),
+                              bodies, in_file, macros, unsettled,
+                              unplaced, said, edited)
     return banks
 
 
@@ -804,30 +1017,109 @@ def _with_macros(bank, text, bodies) -> str:
     return out
 
 
-def _read_bank(k, constructs, span, bodies, in_file,
-               unsettled=frozenset(), loops="", unplaced=None,
-               said=None, edited=None) -> TopasTOFBank:
-    """One dataset, read **phase by phase**: a dataset-level card reaches every
-    phase and a phase-level one only its own, so each phase is read as the
-    dataset's head plus its own block, and the bank is what they agree on —
-    rietx's profile and calibration belong to the bank, so phases that state
-    different ones are refused rather than one picked."""
-    bank = TopasTOFBank(dataset=k, constructs=constructs)
-    blocks = [o for o in _topas._BLOCK.finditer(span)
-              if o["kw"] not in _topas._DATASET_OPENERS]
-    head = span[:blocks[0].start()] if blocks else span
-    chunks = [span[o.start():(blocks[i + 1].start() if i + 1 < len(blocks)
-                             else len(span))]
-              for i, o in enumerate(blocks) if o["kw"] == "str"] or [""]
-    whole = _with_macros(bank, span, bodies)
+def _locals(text: str) -> set[str]:
+    """The names ``text`` declares with ``local``."""
+    tails = (text[m.end():] for m in re.finditer(r"\blocal\b", text))
+    found = (_topas._TAIL_EQUATION.match(t) or _topas._read_tail(t, {}) for t in tails)
+    return {f["name"] if isinstance(f, re.Match) else f.name for f in found if f} - {None}
+
+
+def _as_seen_by(own: int, parts: list, bodies: dict) -> tuple[str, dict]:
+    """A dataset's text, and its macros', as its phase ``parts[own]`` sees them.
+    A ``local`` of another phase, stated there or by a macro it calls, is that
+    phase's (reference § 2.7), so it has a name of its own here.  A ``prm`` is
+    the file's and an ``existing_prm`` of one acts wherever it stands, so both
+    are seen, with the values the phase that states them has.  ``parts[0]`` is
+    the dataset's head, which every phase sees."""
+    seen = _invoked(parts[0] + "\n" + parts[own], bodies)
+    parts, bodies = list(parts), dict(bodies)
+    for i in range(1, len(parts)):
+        if i == own:
+            continue
+        called = [n for n in _invoked(parts[i], bodies) if n not in seen]
+        theirs = _locals("\n".join([parts[i], *(bodies[n][0] for n in called)]))
+
+        def renamed(text, i=i, theirs=theirs):
+            return _topas._EQUATION_NAME.sub(
+                lambda m: f"{m['name']}__of_phase_{i}__" if m["name"] in theirs
+                else m.group(), text)
+
+        if theirs:
+            parts[i] = renamed(parts[i])
+            for n in called:
+                bodies[n] = (renamed(bodies[n][0]), bodies[n][1])
+            seen += called
+    return "".join(parts), bodies
+
+
+def _as_written(text: str) -> str:
+    """``text`` for a message, with the names the file has (:func:`_as_seen_by`)."""
+    return re.sub(r"__of_phase_\d+__", "", text)
+
+
+#: The keywords read here that may name a law of the reflection, and those that
+#: declare a name with a value for each: ``pv_fwhm q = 3 D_spacing;`` and
+#: ``str_hkl_angle a 1 0 0``.
+_NAMED_LAW = re.compile(
+    r"\b(?:pk_xo|pv_fwhm|pv_lor|exp_conv_const|scale_pks)\s*[!@]?\s*"
+    r"(?P<name>[A-Za-z_]\w*)\s*=(?P<expr>[^;]*);")
+_NAMED_BY_HKL = re.compile(
+    r"\b(?:str_hkl_angle|spherical_harmonics_hkl)\s+(?P<name>[A-Za-z_]\w*)"
+    r"(?:\s+[-+]?\d+)*")
+
+
+def _reflection_names(text: str, bodies: dict, unsettled: set,
+                      macros: dict) -> tuple[dict, set]:
+    """What ``text`` names beside its ``prm`` and ``local`` that may change from
+    one reflection to the next: a keyword's own law, an angle to the
+    reflection's plane, and a macro whose text is an expression.  And which of
+    them no law is read through: TOPAS puts a macro's text in its place, so ``Q^2`` over
+    ``macro Q { 3 D_spacing }`` is ``3 D_spacing^2``, and only a macro of one
+    name, whose text is certain, stands for the same thing here.  One that takes
+    arguments never does, and is under ``Q(`` (:func:`~.topas._over_reflections`).
+    ``macros`` is the file's, by name and count (:func:`~.topas._macro_bodies`)."""
+    out = {m["name"]: _topas._Read(None, None, m["name"], expr=m["expr"].strip(),
+                                   statement=f"= {m['expr'].strip()};")
+           for m in _NAMED_LAW.finditer(text)}
+    out |= {m["name"]: _topas._Read(None, None, m["name"], expr="H K L",
+                                    statement=" ".join(m.group().split()))
+            for m in _NAMED_BY_HKL.finditer(text)}
+    for (n, count), body in macros.items():
+        body = body.strip()
+        if not body or re.search(r"[;{}]", body):
+            continue
+        if count:       # the text of each macro of this name, whatever its count
+            before = out.get(f"{n}(")
+            out[f"{n}("] = _topas._Read(
+                None, None, n, expr=f"{before.expr} {body}" if before else body,
+                statement=f"macro {n}(…)")
+        else:
+            out[n] = _topas._Read(None, None, n, expr=body,
+                                  statement=f"macro {n} {{ {body} }}")
+    return out, {n for n in out.keys() & bodies.keys() if n in unsettled
+                 or bodies[n][1] or not bodies[n][0].strip().isidentifier()}
+
+
+def _tables(text, span, in_file, unplaced=None, said=None, edited=None,
+            named=({}, set()), own=None) -> tuple:
+    """What the names of ``text``, one dataset or what one of its phases sees of
+    it (:func:`_as_seen_by`), stand for: ``(names, symbols, reads, own reads)``.
+    ``names`` holds the equation of a name that changes by reflection, for a law;
+    ``symbols`` no value for one, for a macro's argument.  ``span`` is the
+    dataset before its macros, ``in_file`` the file's own declarations,
+    ``named`` its :func:`_reflection_names` and ``own`` the `local`s its
+    equations see, where those are not all of ``text``'s."""
     file_reads, file_laws, file_symbols = in_file
+    named, opaque = named
     span_reads, span_laws, span_symbols = _topas._declarations(
-        whole, unplaced, (file_reads, file_symbols))
+        text, unplaced, (file_reads, file_symbols))
     # An edit written in another dataset is not in this one's text. A parameter
     # with one value in the file is the same one there, so the file's read of
-    # it stands, and of what is computed from it.
+    # it stands, and of what is computed from it. A `local` declared here is
+    # this dataset's own (§ 2.7), whatever another edits.
     here = Counter(name for name, *_ in _topas._edits(span))
     afar = {n for n, count in (edited or {}).items() if count > here[n]}
+    afar -= _locals(text) if own is None else own
     for n in [n for n, r in span_reads.items() if afar & {n, *r.refs}
               and n in file_reads and n not in file_symbols.several]:
         del span_reads[n]
@@ -839,36 +1131,80 @@ def _read_bank(k, constructs, span, bodies, in_file,
                 or not (n in span_laws and span_laws[n].asked)},
              **span_reads}
 
+    exprs = {n: r.expr for n, r in {**named, **file_laws, **file_reads,
+                                    **span_laws, **span_reads}.items() if r.expr}
+    over = _topas._over_reflections(exprs)
+    # a macro called `M` is not TOPAS's `M`, nor `q(3)` a `q`, and none has a value here
+    constant = {n for n in named.keys() - over
+                if n in _topas._PER_REFLECTION or n.endswith("(")}
+
     def table():
         """Every parameter this dataset sees, its own declaration first."""
         both = [span_symbols, file_symbols]
         out = _topas._Symbols(reads, *(
             getattr(both[0], what) | (getattr(both[1], what) - span_reads.keys())
             for what in ("several", "edited")), unresolved={
-                n: r for n, r in {**file_laws, **span_laws}.items()
-                if n not in reads})
+                n: r for n, r in {**named, **file_laws, **span_laws}.items()
+                if n not in reads and (n in over or n not in named)})
         out.said = said if said is not None else out.said
+        out.macros = {(n, 0): named[n].expr for n in constant}
         return out
 
     names, symbols = table(), table()
-    # The number written after an equation in `D_spacing` is no reflection's
-    # value, so such a name keeps its equation here, as does every name computed
-    # from one, and only an edit left out or a second value leaves it in doubt.
-    exprs = {n: r.expr for n, r in {**file_laws, **file_reads, **span_laws,
-                                    **span_reads}.items() if r.expr}
-    for n in _topas._over_d_spacing(exprs):
+    # The number written after an equation that changes from one reflection to
+    # the next is no reflection's value, so such a name keeps its equation here,
+    # as does every name computed from one, and only an edit left out or a
+    # second value leaves it in doubt.
+    for n in over:
         names[n] = exprs[n]
+        if symbols.pop(n, None) is not None:    # a macro's argument is one number
+            symbols.unresolved[n] = replace(reads[n], value=None, expr=exprs[n],
+                                            statement=f"= {exprs[n]};")
         own = span_symbols if n in span_reads or n in span_laws else file_symbols
         names.doubts.pop(n, None)
         if n in own.several | own.edited and n in own.doubts:
             names.doubts[n] = own.doubts[n]
+    names.update(dict.fromkeys(opaque & over - reads.keys()))
+    names.update(dict.fromkeys(constant))
     # A declaration whose equation reaches `D_spacing` has no value until a
     # reflection gives it one, so the reader's symbol table leaves it out; the
     # equation itself is what a law here evaluates.
     for m in re.finditer(r"\b(?:prm|local)\s*[!@]?\s*([A-Za-z_]\w*)\s*=([^;]*);",
-                         whole):
+                         text):
         if names.get(m[1]) is None:
             names[m[1]] = m[2]
+    # nor does an equation that calls a macro with arguments, not opened here
+    for n in over:
+        if any(held.endswith("(") for held in _topas._named_or_called(exprs[n], exprs)):
+            names[n] = None
+            names.unresolved[n] = _topas._Read(None, None, n, expr=exprs[n],
+                                               statement=f"= {exprs[n]};")
+    return names, symbols, reads, span_reads
+
+
+def _read_bank(k, constructs, span, range_span, loops, bodies, in_file, macros,
+               unsettled=frozenset(), unplaced=None, said=None,
+               edited=None) -> TopasTOFBank:
+    """One dataset, read **phase by phase**: a dataset-level card reaches every
+    phase and a phase-level one only its own, so each phase is read as the
+    dataset's head plus its own block, and the bank is what they agree on —
+    rietx's profile and calibration belong to the bank, so phases that state
+    different ones are refused rather than one picked.
+
+    ``range_span`` is the dataset with no loop expanded and ``loops`` what
+    reaches it (:func:`_reaching`), for its range."""
+    bank = TopasTOFBank(dataset=k, constructs=constructs)
+    blocks = [o for o in _topas._BLOCK.finditer(span)
+              if o["kw"] not in _topas._DATASET_OPENERS]
+    cuts = [0, *(o.start() for o in blocks), len(span)]
+    parts = [span[a:b] for a, b in zip(cuts, cuts[1:])]
+    head = parts[0]
+    phases = [i for i, o in enumerate(blocks, 1) if o["kw"] == "str"]
+    whole = _with_macros(bank, span, bodies)
+    named = _reflection_names(whole, bodies, unsettled, macros)
+    names, symbols, reads, span_reads = _tables(
+        whole, span, in_file, unplaced, said, edited, named,
+        _locals(_with_macros(TopasTOFBank(dataset=k), head, bodies)))
     masked = _topas._masked(whole)
     for kw in _UNCARRIED_SHAPE + _UNCARRIED_MODEL:
         if re.search(rf"\b{kw}\b", masked):
@@ -887,24 +1223,32 @@ def _read_bank(k, constructs, span, bodies, in_file,
         bank.refuse("lam", "an emission profile on a time-of-flight bank "
                     "offsets every peak by its `lo` (measured)")
 
-    extra = _stated_range(span, loops, bodies, unsettled, names,
-                          ("extra_X_left", "extra_X_right"))
+    extra, _ = _stated_range(range_span, loops, bodies, unsettled, names,
+                             ("extra_X_left", "extra_X_right"))
     if extra != (None, None):       # 0.5 is TOPAS's, and stands for one not known
         bank.extra_x = tuple(0.5 if x is None or math.isnan(x) else x for x in extra)
-    bank.ends = _stated_range(span, loops, bodies, unsettled, names)
+    bank.ends, bank.unread = _stated_range(
+        range_span, loops, bodies, unsettled, names)
     bank.start_x, bank.finish_x = (
         None if x is None or math.isnan(x) else x for x in bank.ends)
-    per_phase = []
-    for chunk in chunks:
-        one = TopasTOFBank(dataset=k, ends=bank.ends, extra_x=bank.extra_x)
-        text = _with_macros(one, head + "\n" + chunk, bodies)
+    per_phase, doubts = [], {}
+    for i in phases or [0]:
+        one = TopasTOFBank(dataset=k, ends=bank.ends, unread=bank.unread,
+                           extra_x=bank.extra_x)
+        text = _with_macros(one, head + "\n" + (parts[i] if i else ""), bodies)
+        if i and re.search(r"\blocal\b", whole):
+            seen = _with_macros(TopasTOFBank(dataset=k), *_as_seen_by(i, parts, bodies))
+            names, symbols, reads, _ = _tables(seen, span, in_file, unplaced,
+                                               doubts, edited, named)
         _read_calibration(one, text, names, symbols, reads)
         _read_scale(one, text)
         _read_shape(one, text, names, symbols, reads)
         per_phase.append(one)
     for one in per_phase:
         for c, why in one.refused:
-            bank.refuse(c, why)
+            bank.refuse(c, _as_written(why))
+    if said is not None:
+        said.update({_as_written(sentence): None for sentence in doubts})
     first = per_phase[0]
     for one in per_phase[1:]:
         for attr in ("calibration", "profile"):
@@ -922,7 +1266,7 @@ def _read_bank(k, constructs, span, bodies, in_file,
     bank.flagged = first.flagged
     bank.held = list(first.held)
     bank.lorentz_d4 = all(one.lorentz_d4 for one in per_phase)
-    _profile_flags(bank, [span_reads, file_reads])
+    _profile_flags(bank, [span_reads, in_file[0]])
 
     if m := re.search(rf"\bTOF_LAM\s*\(\s*({_topas._NUM})", whole):
         bank.tof_lam = float(m[1])
@@ -998,6 +1342,8 @@ def _read_calibration(bank, text, names, symbols, reads) -> None:
         if why := _departs(law, _tof(bank.calibration), _beyond(bank)):
             bank.refuse("pk_xo", f"`{pk[0].strip()}` is not t0 + t1·d + t2·d² "
                         f"+ t3/d: it {why}")
+        elif why := _unjudged(bank, law, "t0 + t1·d + t2·d² + t3/d"):
+            bank.refuse("pk_xo", why)
         return
     bank.refuse("calibration", "no TOF_x_axis_calibration or pk_xo this "
                 "reader can find, so no reflection has a flight time")
@@ -1068,11 +1414,22 @@ def _read_shape(bank, text, names, symbols, reads) -> None:
             if len(args) == 5 else (None, None)
         t1 = t1_of(args[4]) if len(args) == 5 else None
         if fw is None or lor is None or fw.value is None or lor.value is None or t1 is None:
+            why = _unread([fw, lor, *([_named_read(args[4])] if t1 is None
+                                      and len(args) == 5 else [])], symbols)
+            # a width that is a law of d is the same peak stated by keyword
+            if (t1 is not None and lor is not None and fw is not None
+                    and fw.value is None and fw.expr
+                    and all(_law(x, copy(names))[0] is not None for x in (
+                        fw.expr, lor.expr if lor.value is None else "0"))):
+                e = (f"= {lor.expr};" if lor.value is None else
+                     f"{(lor.name or '@') + ' ' if lor.vary else ''}{lor.value!r}")
+                why += (f" The same peak without the macro is `peak_type pv "
+                        f"pv_fwhm = 1e-5 ({fw.expr}) "
+                        f"{args[4].strip().lstrip('!@').strip()} D_spacing; "
+                        f"pv_lor {e}`, which is read where rietx's own widths can "
+                        f"follow it.")
             bank.refuse("TOF_PV", "its arguments, or the calibration constant it "
-                        "names, do not read" + _unread(
-                            [fw, lor, *([_named_read(args[4])] if t1 is None
-                                        and len(args) == 5 else [])],
-                            symbols))
+                        "names, do not read" + why)
         else:
             f, e = float(fw.value), float(lor.value)
             # an unnamed refined argument is labelled by its place, so two of
@@ -1161,12 +1518,14 @@ def _read_shape(bank, text, names, symbols, reads) -> None:
             bank.profile[key] = float(c)
         eq, (c0, c1) = stated.get(side), (float(c) for c in coef)
         sign = 1.0 if side == "late" else -1.0
+        law = "α₀ + α₁/d" if side == "early" else "β₀ + β₁/d⁴"
         if eq is not None and (why := _departs(
                 lambda d: sign * LN1000 / eq(d), lambda d: c0 + c1 * basis(d),
                 _judged_at(bank, eq))):
-            law = "α₀ + α₁/d" if side == "early" else "β₀ + β₁/d⁴"
             bank.refuse(f"{side}-side exponential", f"its rate is not {law}: "
                         f"it {why}")
+        elif why := _unjudged(bank, eq, f"rate {law}"):
+            bank.refuse(f"{side}-side exponential", why)
     bank.sources["exponentials"] = "TOF_Exponential/exp_conv_const"
 
 
@@ -1244,6 +1603,10 @@ def _widths_to_profile(bank, fwhm_law, eta_law) -> None:
         bank.refuse("peak width", "the FWHM and Lorentzian fraction the file "
                     "states are not a TCH pseudo-Voigt of σ² = σ₀ + σ₁d² + σ₂d⁴ "
                     f"and γ = γ₀ + γ₁d + γ₂d²: the law {why}")
+        return
+    form = "TCH pseudo-Voigt of σ² = σ₀ + σ₁d² + σ₂d⁴ and γ = γ₀ + γ₁d + γ₂d²"
+    if why := _unjudged(bank, fwhm_law, form) or _unjudged(bank, eta_law, form):
+        bank.refuse("peak width", why)
 
 
 # ------------------------------------------------------------ building rietx

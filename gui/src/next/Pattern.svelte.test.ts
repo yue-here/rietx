@@ -8,6 +8,7 @@
 import { flushSync, mount, tick, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../api";
+import { GUARD } from "../test-guard";
 
 const f64 = (...v: number[]) => Float64Array.from(v);
 const CURVES = {
@@ -68,7 +69,7 @@ async function draw(extra: Record<string, unknown> = {}) {
   await vi.waitFor(() => {
     flushSync();
     if (!document.querySelector(".gtitle b, .empty")) throw new Error("not drawn yet");
-  }, { timeout: 15000, interval: 20 });
+  }, GUARD);
   await tick();
   await frames();
   return props;
@@ -122,7 +123,7 @@ describe("a picture asked of a graph with nothing drawn", () => {
     props.plotKey = 1;
     flushSync();
     await vi.waitFor(() => { flushSync(); if (!chartMade) throw new Error("not drawn yet"); },
-                     { timeout: 15000, interval: 20 });
+                     GUARD);
     await frames();
     expect(exportFigure).not.toHaveBeenCalled();
   });
@@ -222,7 +223,7 @@ describe("the empty state (row 54)", () => {
     expect(document.querySelector<HTMLButtonElement>(".empty button")!.disabled).toBe(true);
     props.source = { key: "m", load: async () => { throw new ApiError(409, { error: { code: "NO_RESULT" } }); } };
     flushSync();
-    await vi.waitFor(() => { flushSync(); if (document.querySelector(".empty button")) throw new Error("still offered"); });
+    await vi.waitFor(() => { flushSync(); if (document.querySelector(".empty button")) throw new Error("still offered"); }, GUARD);
   });
 });
 

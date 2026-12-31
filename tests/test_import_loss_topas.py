@@ -103,7 +103,8 @@ def _strings(path):
 #: cut from its number, and prose.
 _NOT_KEYWORDS = {"macro", "if", "keep", "keep2", "keepme", "drop", "drop2", "k",
                  "apa", "tite", "tof_axis", "Ni", "Cc", "e1",
-                 "Next", "and", "Edit", "XY", "Cal"}
+                 "Next", "and", "Edit", "XY", "Cal",
+                 "Init", "LO", "Mon", "Q", "R", "Save"}
 
 
 def test_every_keyword_the_tests_write_is_sorted():
@@ -560,7 +561,7 @@ _PLANTS |= {("TopasTOFBank", k): v for k, v in {
     "profile": lambda v: {**v, "alpha0": rx.Parameter(value=0.7)},
     "background": lambda v: [rx.Parameter(value=3.0)], "ends": lambda v: (1.0, 2.0),
     "tof_lam": 0.002, "extra_x": lambda v: (1.0, 1.0), "flagged": lambda v: {},
-    "held": lambda v: []}.items()}
+    "held": lambda v: [], "unread": lambda v: {"start_X": "`start_X LO`"}}.items()}
 _BANK_FATES = {
     **dict.fromkeys(("calibration", "profile", "background"), "carried"),
     "refused": "refused", "held": "named",
@@ -569,6 +570,7 @@ _BANK_FATES = {
     "sources": "it says which statement each coefficient came from, for a reader",
     "lorentz_d4": "it is folded into the profile's coefficients at read",
     **dict.fromkeys(("start_x", "finish_x", "ends"), _NO_PATTERN),
+    "unread": "what the file states for an end that does not read, for a refusal to quote",
     "tof_lam": "TOPAS's nominal width of the emission line, which adds no broadening",
     "extra_x": "how far outside the range the run generates its reflections",
     "flagged": "held names the same flags by the coefficient each moves",

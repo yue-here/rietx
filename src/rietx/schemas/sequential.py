@@ -332,8 +332,9 @@ class SeriesEntry(Base):
     #: its direction kept.  Empty when the kept attempt started cold, since a
     #: cold rung starts from the initial models and never saw the floor
     #: (WP-2003, X7), on every chain without a moment, and in a document
-    #: written before the field.  ``SEQUENTIAL_MOMENT_HOLD`` reads it.  Written
-    #: by ``SequentialRefinement._chain``.
+    #: written before the field.  A modulus that a narrow ``carry``, a hook or
+    #: a tie started elsewhere is left out.  ``SEQUENTIAL_MOMENT_HOLD`` reads
+    #: it.  Written by ``SequentialRefinement._chain``.
     floored: list[str] = Field(default_factory=list)
     #: Every path the caller held on this pattern's kept fit
     #: (``Refinement.hold``, through ``constrain``), with the value it was
@@ -365,8 +366,8 @@ class SeriesEntry(Base):
     #: elsewhere the held column can imitate.  No threshold and no code (series rule 5).  ``None``
     #: where nothing was held and in a document written before the field; a
     #: path maps to ``None`` where a freed fit could not move it (locked,
-    #: tied, force-fixed by the mode), would quote no esd for it (no
-    #: gradient, or absorbed by the free set), or where the probe raised.
+    #: tied, force-fixed by the mode), where it has no gradient or only its
+    #: column's own error stands outside the free set, or where the probe raised.
     #: Written by
     #: ``SequentialRefinement._chain`` through
     #: ``Refinement._held_shift_over_esd``.
@@ -1952,8 +1953,10 @@ class SeriesResult(Base):
             score = spread / median
             if score >= min_sigma:
                 ranked.append((score, path))
-        # stable: equal movements keep first-seen order
-        ranked.sort(key=lambda row: -row[0])
+        # equal movements keep first-seen order
+        from ..sequential import _largest_first
+
+        ranked = _largest_first(ranked, [score for score, _ in ranked])
         return [path for _, path in ranked[:n]]
 
     # -- tabular export ------------------------------------------------

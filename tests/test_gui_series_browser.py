@@ -78,6 +78,19 @@ def _rows(page) -> list[list[str]]:
         " (td.querySelector('input')?.value ?? td.textContent).trim()))")
 
 
+def _opens_on_series(page) -> None:
+    """A project that holds a series opens on Series, once the page has read it.
+
+    `_open_next` returns before that, while the page still says Refinement."""
+    page.wait_for_selector("nav.steps button.step")
+    assert page.locator("button.mbtn.wf").inner_text().strip() == "Series"
+
+
+def _workflow(page, name: str) -> None:
+    page.locator("button.mbtn.wf").click()
+    page.get_by_role("menuitemradio", name=name, exact=True).click()
+
+
 def _put_lands(page):
     """Wait, on leaving the block, for the series PUT an edit inside it sends.
 
@@ -382,12 +395,11 @@ def test_trends_plots_the_ticked_values_and_a_point_selects_its_pattern(browser,
     assert session.series_result()["result"]["entries"], "the run test above runs first"
     page = _open_next(browser, url, 1440)
     trends = page.get_by_role("tab", name="Trends", exact=True)
-    assert trends.count() == 1                      # a project with a series opens on it
-    page.locator("button.mbtn.wf").click()
-    page.get_by_role("menuitemradio", name="Refinement", exact=True).click()
+    _opens_on_series(page)
+    assert trends.count() == 1
+    _workflow(page, "Refinement")
     assert trends.count() == 0                      # Refinement lists no Trends
-    page.locator("button.mbtn.wf").click()
-    page.get_by_role("menuitemradio", name="Series", exact=True).click()
+    _workflow(page, "Series")
     page.locator("nav.steps button.step", has_text="Results").click()
     page.wait_for_selector(".wfsteps .summary")
 
@@ -506,11 +518,14 @@ def test_the_strip_moves_the_selection_and_opens_every_number(browser, gui):
     url, session = gui
     assert session.series_result()["result"]["entries"], "the run test above runs first"
     page = _open_next(browser, url, 1440)
+    _opens_on_series(page)
+    strip = page.locator(".strip .track canvas")
+    strip.first.wait_for()
+    _workflow(page, "Refinement")
     assert page.locator(".strip").count() == 0          # Refinement has no strip
-    page.locator("button.mbtn.wf").click()
-    page.get_by_role("menuitemradio", name="Series", exact=True).click()
+    _workflow(page, "Series")
     page.locator("nav.steps button.step", has_text="Results").click()
-    page.wait_for_selector(".strip .track canvas")
+    strip.first.wait_for()
     slider = page.get_by_role("slider", name="Pattern in the series")
     assert slider.get_attribute("aria-valuemax") == "3"
 

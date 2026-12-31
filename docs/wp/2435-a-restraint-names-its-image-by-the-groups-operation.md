@@ -1,0 +1,143 @@
+# WP-2435 — A restraint names its symmetry image by the group's own operation
+
+Milestone: unscheduled · Status: ⬜
+Track: What fires, and what stays silent
+Depends on: —
+Priority: P2 2026-12-30 — a silent wrong contact on a path few fits run (an atom that lands on a special position under a restraint that names its image)
+
+## Goal
+
+A bond, angle or anti-bump restraint keeps the contact it was written for after its atom lands on a
+special position, on every later fit, edit and reopening. A stored project from before the change
+opens with the same contacts, or names the restraint whose contact it cannot tell.
+
+## Context
+
+**The defect (#2719, reproduced at `4240f87aa2`, Windows, `[dev]`, to the issue's digits).** `op_index` is a
+place in the atom's own list of images, `PhaseSites.ops`, one operation per distinct image. The list
+is shorter on a special position. In the issue's `C 1 2/c 1` cell, O1 is written as two half atoms and
+lands on the twofold axis in the first fit. The user restates its occupancy to 1, as
+`SITE_MULTIPLICITY_KEPT` suggests, and refits. The Mn-O1 bond held at 2.122 Å goes to 3.898 Å and Rwp from
+0.0009 to 0.4840, with no message about the restraint. It goes wrong in both directions: a number from the
+long list read in the short one, and rows rebuilt by `anti_bump_restraints` on the short list
+read in the long one. `Refinement.edit` refuses a re-pointed `op_index` (WP-2140), but
+`twins.restraint_images_moved` skips an atom whose coordinates did not change.
+
+**Measured by the reporter** (a prototype on `4240f87aa2`, 294 simulated structures in 8 groups; not re-run
+here). After the occupancy is restated, 120 of 1332 rows hold a wrong contact in silence and 711 raise.
+With `op_index` counting the group's operation list, both are 0. The prototype adds 58 lines and removes 68.
+
+**What rietx does elsewhere.** Its geometry table prints each image as the CIF code `n_pqr`
+(`model/geometry.py`, `_symop_index` and `_symmetry_code`), n being the place in the group's list. `GeometryRequest`
+(`schemas/results.py`) takes the same code as input, `("C1", "2_655")`. A restraint counts the
+short list instead, so an operation number copied from the table into a restraint is wrong on a special position today.
+
+**Practice.** CIF names an image by `n_pqr` in a restraint too (`templ_attr.cif`, `site_symmetry`; `cif_restr.dic`,
+`_restr_distance.site_symmetry_1`). GSAS-II's `searchBondRestr` stores the operator's number in the group's list with a
+centring part, an inversion part and a cell shift (`GSASIImath.py`, `GSASIIspc.GenAtom`; read at `dba7ffb13a`, concepts only).
+SHELXL's `EQIV` states the operation itself (manual, through a search summary). TOPAS takes a site name and an
+equivalent-position number; its reading on a special position was not checked.
+
+**Code to touch.** `schemas/structure.py` (`BondRestraint`, `AngleRestraint` and the other imaged kinds),
+`model/restraints.py` (`_resolve_image` and the anti-bump builder), `crystallography/twins.py`
+(`restraint_images_moved`), `model/geometry.py`, `report/body_misfit.py`, `refine.py`, and the read step beside
+`schemas/migrate.py`'s label step (schema 0.64).
+
+**Kind and tier.** What the number means is convention (Rule 5), so it adds no heuristic. A stored number whose list cannot be
+told is an open input. It is surfaced and named, and never guessed (Rule 1).
+
+### Inherited
+
+- **2026-12-30, from the issue triage: #2720 comes from the same count** and is fixed by Mike's PR #2734 (`0092e74b37`). The closing
+  search for close contacts gets the fit's own images through `sites=`. If `op_index` comes to count the group's operations,
+  those arguments and the advice to settle a landed site first can go (the PR's description).
+
+## Ruling
+
+**Yue, 2026-12-30: the CIF code**, option 1 below. A restraint names its image by the code `"2_655"`, counted in the group's list,
+and `op_index` raises, naming the new form. The question was his because a stored format changes and a field scientists
+type is renamed. Still open for the build: a shift past four cells has no code (`SYMMETRY_CODE_MAX_SHIFT`). The options he was given:
+
+1. *The group's list, written as the CIF code* `"2_655"`, with `op_index` raising and naming the new form. Every script
+   that sets `op_index` is edited once. A shift past four cells has no code (`SYMMETRY_CODE_MAX_SHIFT`) and needs an answer.
+2. *The group's list, under the name `op_index`* (the reporter's proposal). Scripts run unedited. A number written for an atom
+   already on a special position can change meaning in silence: 43 % of such numbers by the reporter's count, 51 % by
+   a coarser one here (4063 of 7943 over 230 settings).
+3. *Keep the number, store which list it counts, and refuse when the list changes.* An error replaces the wrong contact, and the
+   user works out the new number.
+4. *Nothing.*
+
+1 and 2 need the read step. The structure is stored beside the number, so it translates exactly, except a number written
+before its atom landed. Dropped: storing the image as a position, since after a later move of 0.1 to 1.5 Å another image was
+nearest in 62 % of the reporter's cases.
+
+The recommendation was 1. The group's list was a clear call and the new spelling a lean, under the ruling of 2026-11-23 ("Rename, with
+refusal"). The blind check of 2026-12-30 picked the same and added option 1 to a list that lacked it.
+
+## Non-goals
+
+- The nearest-image default, a restraint that names no image. It is unchanged.
+- How a site keeps its count after a landing (WP-2052, WP-2418).
+
+## Tasks
+
+- [x] Yue's answer on the form (§ Ruling), 2026-12-30.
+- [x] The restraint kinds take the CIF code and `op_index` raises, naming it. `_resolve_image` and the anti-bump builder count the group's operation list. The edit refusal stays for a
+      changed group or operation list.
+- [x] The read step for stored documents, naming each restraint whose list cannot be told.
+- [x] Tests: the issue's script; the short-to-long case with `anti_bump_restraints`; a stored document from
+      1.14.0 with an image on a special position; the translated contacts equal to the old ones. Obs/calc/diff PNGs to `tests/output/`.
+- [x] Manual: `guides/restrain.md` and `reference/parameter-table.md` say what the number counts.
+- [x] Skill: the `HISTORY_RESTRAINT_IMAGE_UNSTATED` row of `references/diagnostics-reading.md` states the new form, or none if it does not change.
+
+## Acceptance
+
+The issue's script holds Mn-O1 at 2.122 Å on both fits, with Rwp 0.0009. Every stored restraint in the test
+documents opens on its old contact or is named.
+
+```sh
+.venv/bin/python -m pytest tests/test_restraints.py tests/test_restraint_renumbering.py
+.venv/bin/python -m ruff check src tests examples
+```
+
+## References
+
+- Issue #2719, with the reporter's proposal and counts.
+- COMCIFS, `templ_attr.cif` (vendored in `tests/data/cif_dictionaries/`) and `cif_restr.dic`: the `n_pqr` symmetry code.
+
+## Handover log
+
+- **2026-12-30** — merged with `main`, which has #2734 and #2528, after Yue's review of PR #2748. The closing search no longer
+  takes the fit's own images (`sites=`), and the "settle first" advice is gone; it tries every operation and measures a landed atom on the
+  position itself. Schema 0.65 was `Phase.modulation`'s already, so the codes share it. A build between 1.15.0 and
+  this one wrote image numbers at 0.65; the old fields' names tell those files apart, not the version.
+  - *Opening an old history.* Each site's list is worked out once: 100 steps of 288 rows open in 1.1 s, from 2.9 s (`main` 0.7 s).
+  - *A restraint typed again after a landing* (Yue's second pass). A bond replaced by one for another contact can repeat the number
+    in its old place, and it opened on the old contact with no message. A restraint now keeps the old code only where its target or
+    distance limit is unchanged too; otherwise it is named. A change of `sigma` or `weight` keeps the code. A plane has no
+    target, so one typed again with the same atoms and numbers still reads as the old one.
+  - *An atom set exactly on a position* that an earlier step had it beside keeps both readings when its restraint list is edited later.
+    The reader had looked only at the step itself, and read the number in the short list with no message.
+  - *Next:* review.
+- **2026-12-30** — built. A restraint now keeps its contact when an atom lands on a special position, since it names the
+  copy by the code the geometry table prints. The issue's script holds Mn-O1 at 2.122 Å with Rwp 0.0009 on both fits (`main`: 3.898 Å
+  and 0.4840 on the second), and rows from `anti_bump_restraints` hold in the other direction too.
+  - *Fields.* `symmetry_j` on a bond and an anti-bump row, `symmetry_i` and `symmetry_k` on an angle, `symmetries` on a plane and a torsion.
+    The old fields raise and name the code. `src/rietx/_symcode.py` is the one reader and writer of a code.
+  - *Stored documents* (`crystallography/stored_images.py`, schema 0.65). A number is read in the list that the structure beside it gives.
+    Where the atom landed during the history, the step before settles it: a step that begins with that step's whole list holds the same
+    rows. Any other row on the landed atom fits both lists and is named by `HISTORY_RESTRAINT_IMAGE_UNSTATED`, with both codes.
+    That includes rows that `anti_bump_restraints` built after a landing, whose numbers can repeat an old row's and mean another image:
+    a build lists each contact once, so it never keeps the old list whole.
+  - *A shift past four cells* is refused in new input, since CIF has no code for one. A stored one opens and is named. In 5877 database
+    structures none of the 4.4 million contacts under 4 Å needs one.
+  - *Test documents.* No stored document held an image number before, so `tests/data/stored_1_14_0_restraint_images/`, written by release 1.14.0,
+    covers every kind: 13 of its 14 numbered images are translated to the contact 1.14.0 reported, and one is named.
+  - *Next:* review. #2734 (issue #2720) meets this change in `model/restraints.py`. With both, its `sites=` arguments and the "settle
+    first" advice are not needed; its measuring of a landed atom on the position itself still is.
+- **2026-12-30** — created, from the 2026-12-30 issue triage (issue #2719). Checked against the tree at
+  `4240f87aa2`: the issue's script reproduces to its digits, and `op_index` is read from the atom's own list. No open WP owns
+  it: WP-2121 and WP-2140, which made restraints follow their atoms, are closed and left this case named and unbuilt; WP-2418 owns how many
+  atoms a site counts for; WP-2429 (PR #2685) owns references to phases. Next: Yue's answer.
+- **2026-12-30** — Yue ruled the form: the CIF code (§ Ruling). Posted on #2719, where the reporter had offered the pull request with
+  the read step and was asked to go ahead. Nothing is built. Next: that pull request, or tasks 2 onward here if none comes.

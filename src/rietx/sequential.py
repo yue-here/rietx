@@ -205,7 +205,12 @@ from ._nearmiss import check_choice, refuse_retired
 from .backend.api import backend_dtype_note
 from .crystallography.adp import U_NAMES
 from .crystallography.structure_factor import phase_orbit_split
-from .crystallography.symmetry import resolve_group, site_stabilizer_indices, site_twin_merge
+from .crystallography.symmetry import (
+    _order_with_ties,
+    resolve_group,
+    site_stabilizer_indices,
+    site_twin_merge,
+)
 from .crystallography.twins import (
     _fixed_by_symmetry,
     atom_moves,
@@ -214,6 +219,7 @@ from .crystallography.twins import (
     carry_body_sites,
     carry_restraints,
     constraints_followed_message,
+    entry_moves,
     keep_landed_tensors,
     merge_site_twins,
     numbering_moves,
@@ -250,6 +256,7 @@ from .refine import (
     _kept_split,
     _magnetic_statement,
     _refined_state,
+    _refuse_modulation_outside_pawley,
     _refuse_unstated_texture,
     _refuse_without_atoms,
     _refuse_without_phases,
@@ -778,8 +785,7 @@ def _into_series_numbering(entry: SeriesEntry, moves: dict[str, str | None]) -> 
     that changed.  Every reader of the entries (trajectories, steps, fences,
     the table) then joins patterns by phase name and atom label without
     knowing that it does.  :attr:`SeriesEntry.floored` is left alone: the
-    chain writes it in the series numbering already, from the pattern the
-    floor was taken on.
+    chain writes it in the series numbering itself.
     """
     mapping: dict[str, str] = {}
     for row in [*entry.parameters, *entry.magnetic]:
@@ -1595,12 +1601,23 @@ def _floor_unsupported_moments(structure: Structure,
     ramp (the argument :func:`rietx.refine._flat_moment_paths` makes for never
     holding it).  Returns the structure unchanged, and no copy, when every site
     is supported.
+
+    **A modulus under the floor is raised to it.**  Above a transition the noise
+    asks for a negative m² on about half the patterns, and each such fit drives
+    the modulus closer to zero.  Carried on as fitted, it shrinks from pattern
+    to pattern.  The modulus's column shrinks with it, so the first step out is
+    about m*²/2m for a best moment m*, and the solver has to damp it by that
+    much.  Under about 1e-12 μ_B the damped step promises less than the solver
+    resolves, so the fit stops where it started, reads "converged", and every
+    later pattern does the same, whatever moment it carries.  A chain refined
+    downwards from above the transition lost a 3.3 μ_B moment on every pattern
+    that way.  A modulus tied to a named variable still can: it follows the
+    value :func:`_carry_variables` hands on, which no floor reaches.
     """
     from .crystallography.magnetic.operators import moment_magnitude
 
     # The scan runs on the *incoming* models and decides before anything is
-    # copied, so a chain whose every site is supported — and a chain whose
-    # unsupported moduli are already at nothing — pays one pass over the
+    # copied, so a chain whose every site is supported pays one pass over the
     # evidence and no deep copy at all.
     scales: list[tuple[str, int, int, float]] = []
     for row in evidence:
@@ -1618,9 +1635,8 @@ def _floor_unsupported_moments(structure: Structure,
             continue
         magnitude = float(moment_magnitude(
             atom.moment.values(), structure.phases[ip].cell.lengths_angles()))
-        # already at or below the floor: there is nothing stale to reseed, and
-        # a moment of nothing has no direction to preserve either
-        if magnitude <= MOMENT_FLOOR_MU_B:
+        # a moment of exactly nothing has no direction to preserve
+        if magnitude == 0.0:
             continue
         scales.append((row.path, ip, ja, MOMENT_FLOOR_MU_B / magnitude))
     if not scales:
@@ -1632,6 +1648,23 @@ def _floor_unsupported_moments(structure: Structure,
             par = getattr(moment, name)
             par.value = float(par.value) * scale
     return out, [path for path, *_rest in scales]
+
+
+def _started_at_floor(ref: Refinement, source: Structure,
+                      floored: Sequence[str]) -> list[str]:
+    """Which of ``source``'s ``floored`` moduli ``ref`` starts at the floor.
+
+    A narrow ``carry``, a hook or a tie can put a modulus elsewhere, so the
+    start is read off ``ref``'s own table, as every tie leaves it.  The paths
+    are ``ref``'s, each site followed as :func:`_values_onto` follows it.
+    """
+    if not floored:
+        return []
+    atoms = atom_moves(source, ref.structure)
+    start = {e.path: e.value for e in ref._working_table().entries}
+    return [new for p in floored
+            if (new := renumber_path(p, atoms)) in start
+            and math.isclose(abs(start[new]), MOMENT_FLOOR_MU_B, rel_tol=1e-3)]
 
 
 def _unseen_phases(diagnostics: Sequence[Diagnostic]) -> set[int]:
@@ -2356,8 +2389,9 @@ class SequentialRefinement:
         check_mode(mode)
         self.structure._refuse_unstated_moment_ions()
         if prepare is None and constrain is None and declare is None:
-            # a hook may supply the atoms or the geometry and a declaration fix the scale, and
-            # then each pattern's fit asks
+            # a hook may supply the atoms or the geometry or mark a phase Pawley and a
+            # declaration fix the scale, and then each pattern's fit asks
+            _refuse_modulation_outside_pawley(self.structure, mode, "refine_sequential")
             _refuse_without_atoms(self.structure, mode, "refine_sequential()")
             _refuse_unstated_texture(self.structure, self.instrument, mode,
                                      "refine_sequential()")
@@ -2819,7 +2853,6 @@ class SequentialRefinement:
         for position, k in enumerate(order):
             data = patterns[k]
             warm = previous is not None
-            start_floor = list(pending_floor) if warm else []
             stamp = {"series_index": k, "series_label": names[k],
                      "series_n": n, "series_pass": pass_name}
             attempts = ladder if warm else [("cold", base_plan, False)]
@@ -2884,7 +2917,8 @@ class SequentialRefinement:
                         hold_source=None if rung_warm else hold_source,
                         hold_vars=None if rung_warm else hold_vars,
                         previous_axial_tied=previous_axial_tied and rung_warm,
-                        previous_split=previous_split if rung_warm else None)
+                        previous_split=previous_split if rung_warm else None,
+                        floored=pending_floor if rung_warm else ())
                 except RefinementCancelled:
                     cancelled = True
                     break
@@ -2989,13 +3023,12 @@ class SequentialRefinement:
             entry.rungs_tried = list(tried)
             entry.rungs_raised = dict(raised)
             entry.seeded_from = previous_index if warm else None
-            # the floor reached the kept attempt only if that attempt was warm
-            entry.floored = start_floor if best_rung != "cold" else []
             # every path now in the series numbering, so a pattern whose
             # ``prepare`` added or removed a phase or an atom joins each
             # trajectory by name (WP-1991)
             moves = self._numbering.moves(best_ref.structure)
             _into_series_numbering(entry, moves)
+            entry.floored = [renumber_path(p, moves) or p for p in best_ref._floored]
             entry.held_values = _held_values(best_ref, moves)
             entry.held_shift_over_esd = _held_shift_over_esd(best_ref, data, moves)
             if len(tried) > 1:
@@ -3043,10 +3076,8 @@ class SequentialRefinement:
                 # fitted value; only the *carry source* is floored, and on a
                 # chain with no unsupported moment it is the same object.
                 # the floor is applied to this pattern's own model, so it reads
-                # the moment rows in that model's numbering, and the paths it
-                # floored are recorded in the series' (WP-1991)
+                # the moment rows in that model's numbering (WP-1991)
                 own = entry.pattern_paths or {}
-                to_series = {p: s for s, p in own.items()}
                 # a pattern kept from the cold rung began at the declared
                 # model, and the last pattern that saw the phase is nearer
                 fitted = models[k][0]
@@ -3065,11 +3096,10 @@ class SequentialRefinement:
                 seen_phases.update({p.name: (names[k], p.cell.a.value)
                                     for ip, p in enumerate(fitted.phases)
                                     if ip not in unseen})
-                carried, floored_own = _floor_unsupported_moments(
+                carried, pending_floor = _floor_unsupported_moments(
                     carried,
                     [r.model_copy(update={"path": own.get(r.path, r.path)})
                      for r in entry.magnetic])
-                pending_floor = [to_series.get(p, p) for p in floored_own]
                 previous = (carried, models[k][1])
                 previous_split = getattr(best_ref, "_answer_split", None)
                 # the register, never ``StageResult.tied``: a kept Le Bail
@@ -3142,7 +3172,8 @@ class SequentialRefinement:
                  hold_source: tuple[Structure, Instrument] | None = None,
                  hold_vars: dict[str, float] | None = None,
                  previous_axial_tied: bool = False,
-                 previous_split: Mapping[str, tuple] | None = None):
+                 previous_split: Mapping[str, tuple] | None = None,
+                 floored: Sequence[str] = ()):
         """One pattern: warm the models from ``previous``, then run ``plan``.
 
         ``previous_axial_tied`` says the fit ``previous`` came from ended with
@@ -3150,6 +3181,9 @@ class SequentialRefinement:
         that fit's S/L and declares no slit height.
 
         ``previous_split`` is that fit's site counts (:func:`_counts_carried`).
+
+        ``floored`` names the moduli of ``previous`` that
+        :func:`_floor_unsupported_moments` put at the floor, in its numbering.
 
         ``hold_source`` and ``hold_vars`` are where a cold fit's held paths
         read their values (:func:`_keep_held_values`); ``None`` leaves each
@@ -3168,6 +3202,7 @@ class SequentialRefinement:
             # the images are judged against the warm start, so a site the
             # previous fit landed on a mirror is not blamed on the hook
             warm = structure.model_copy(deep=True)
+            warm_instrument = instrument.model_copy(deep=True)
             prepare(index, data, structure, instrument)
             _refuse_duplicate_names(
                 structure, f"pattern {index} ({label!r}), after prepare")
@@ -3179,7 +3214,9 @@ class SequentialRefinement:
             # and then the checks a list changed in place skipped, as
             # ``Refinement.edit`` runs them, so a broken hook is named here
             try:
-                structure, dropped, followed = carry_restraints(warm, structure)
+                structure, dropped, followed = carry_restraints(
+                    warm, structure,
+                    entry_moves(warm, structure, warm_instrument, instrument))
                 structure._check_atom_references()
                 moved = restraint_images_moved(warm, structure)
                 if moved:
@@ -3204,7 +3241,7 @@ class SequentialRefinement:
         # in the atom numbering ``ref`` was built with, as its table reads it
         moves = numbering_moves(self.structure, ref.structure)
         ref._opened_limits = {new: lim for p, lim in opened.items()
-                              if (new := renumber_path(p, moves)) is not None}
+                              if (new := moves.renumber(p)) is not None}
         # A tie never crosses a pattern, and this pattern's own stage makes it
         # again.  Told apart from a height the caller declares, which
         # ``prepare`` may just have done, by where the value came from (WP-2012)
@@ -3258,6 +3295,9 @@ class SequentialRefinement:
         _carry_variables(ref, previous_vars or {}, self.carry)
         # what a phase this pattern cannot see hands on (_unseen_as_handed_in)
         ref._handed_in = ref.structure.model_copy(deep=True)
+        # a cold fit has no ``previous`` and starts nothing at the floor
+        ref._floored = (_started_at_floor(ref, previous[0], floored)
+                        if previous is not None else [])
         if isinstance(plan, _FlagPlan):
             # outside the guard below: a setting nobody made is the caller's
             # to answer, never a rung that lost
@@ -4029,6 +4069,23 @@ def _noise_floor(*values) -> float:
     return NOISE_FLOOR_REL * max(1.0, magnitude)
 
 
+def _largest_first(rows: list, sizes: list[float | None]) -> list:
+    """``rows`` by ``|size|``, largest first, a ``None`` size last.
+
+    Sizes equal to :data:`NOISE_FLOOR_REL` keep their order in ``rows``.  The
+    atoms of one rigid body make one step in units of one esd, and their sizes
+    differ in the last digits: by up to 5e-12 of themselves over the bodies of
+    ``tests/test_placed_limits.py``, where unrelated paths come no nearer than
+    6e-5 (WP-2018).
+    """
+    size = np.asarray([math.nan if s is None else abs(s) for s in sizes])
+    # an equal ratio is an equal difference of logs; 0 is the smallest there is
+    tiny = np.finfo(np.float64).tiny
+    key = np.where(np.isnan(size), 800.0,
+                   -np.log(np.clip(size, tiny, np.finfo(np.float64).max)))
+    return [rows[i] for i in _order_with_ties(key, NOISE_FLOOR_REL)]
+
+
 def _rows_of_first_pairs(steps: list[SeriesStep], k: int) -> list[SeriesStep]:
     """Every row of ``steps`` whose pattern pair is among its first ``k`` pairs.
 
@@ -4253,10 +4310,8 @@ def _series_steps(series: SeriesResult,
                 path=path, labels=(traj.labels[k], traj.labels[k + 1]),
                 indices=(int(idx[k]), int(idx[k + 1])),
                 step=step, size_esd=size))
-    # stable, so equal sizes keep path order, then series order
-    out.sort(key=lambda s: (s.size_esd is None,
-                            0.0 if s.size_esd is None else -abs(s.size_esd)))
-    return out
+    # equal sizes keep path order, then series order
+    return _largest_first(out, [s.size_esd for s in out])
 
 
 def _where_in_series_numbering(entry: SeriesEntry, path: str) -> str:
@@ -4926,9 +4981,8 @@ def _direction_gaps(forward: SeriesResult,
                 path=path, label=f.labels[i], index=fe.index,
                 forward=float(vf[k]), backward=float(vb[k]), gap=gap,
                 gap_esd=size, forward_rung=fe.rung, backward_rung=be.rung))
-    # stable, so equal sizes keep path order, then series order
-    out.sort(key=lambda g: (g.gap_esd is None,
-                            0.0 if g.gap_esd is None else -abs(g.gap_esd)))
+    # equal sizes keep path order, then series order
+    out = _largest_first(out, [g.gap_esd for g in out])
     return out, _path_check_coverage(missing, len(known), unjudged)
 
 

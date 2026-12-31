@@ -650,8 +650,12 @@ def structure_document(structure, *, created: str | None = None,
     ``False`` writes a magnetic phase the P 1 check finds in error.
     """
     from ...crystallography.magnetic.validate import check_verify
+    from ...crystallography.symmetry import refuse_modulation
 
     check_verify(verify)
+
+    for phase in structure.phases:
+        refuse_modulation(phase, "a CIF")
     doc = gemmi.cif.Document()
     taken: set[str] = set()
     for i, phase in enumerate(structure.phases):

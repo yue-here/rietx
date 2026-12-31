@@ -96,7 +96,12 @@ from ..crystallography.satellites import (
     satellite_d_spacings,
     zone_boundary_candidates,
 )
-from ..crystallography.symmetry import D_RANGE_SLACK, resolve_group
+from ..crystallography.symmetry import (
+    _D_TIE_REL,
+    D_RANGE_SLACK,
+    _order_with_ties,
+    resolve_group,
+)
 from .schemas import VALIDITY_RADIUS_FWHM, SatelliteCandidate, SatelliteEvidence
 
 #: Fallback peak FWHM in degrees 2θ when the phase put no modelled peak in
@@ -194,6 +199,20 @@ def _score(candidate: KCandidate, positions: np.ndarray, sg,
         matched_fraction=(matched / len(peaks)) if len(peaks) else 0.0,
         worst_offset_deg=worst,
     )
+
+
+def _ranked(scored: list[SatelliteCandidate]) -> list[SatelliteCandidate]:
+    """Most peaks matched first, then the tighter worst offset, then the name.
+
+    Two k with a satellite at one position have one offset, to the rounding of
+    a difference of two 2θ, and its last digit chose the k the note calls best
+    (WP-2018).  The tie is that rounding, of an angle up to 180°.
+    """
+    rows = sorted(scored, key=lambda c: c.name)
+    offset = np.array([1e9 if c.worst_offset_deg is None else c.worst_offset_deg
+                       for c in rows], dtype=np.float64)
+    rows = [rows[i] for i in _order_with_ties(offset, _D_TIE_REL * 180.0)]
+    return sorted(rows, key=lambda c: -c.matched)
 
 
 def _num(n: int) -> str:
@@ -509,10 +528,7 @@ def analyse_satellites(model, values, *, residual_two_theta, ticks,
         # testing, never an answer (root CLAUDE.md, "never a confident wrong
         # singleton").  Ties break on the tighter fit and then on the name, so
         # the order is deterministic.
-        scored.sort(key=lambda c: (-c.matched,
-                                   c.worst_offset_deg
-                                   if c.worst_offset_deg is not None else 1e9,
-                                   c.name))
+        scored = _ranked(scored)
         declared = None
         if structure is not None and ip < len(structure.phases):
             k = structure.phases[ip].propagation_vector

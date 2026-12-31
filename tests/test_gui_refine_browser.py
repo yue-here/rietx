@@ -309,7 +309,12 @@ def test_a_plan_that_leaves_a_tick_out_says_so_where_the_answer_goes(browser, se
         head = client.get("/api/project")[1]["head"]
         page.locator("button.plan").click()
         line = _wait_slot(page, "^Not refined")
-        assert path in line and "Press Refine ticked" in line
+        # the bar shows the ways out whole, and its tooltip the name it may cut
+        slot = page.locator("footer.statusbar .run")
+        assert slot.get_attribute("title") == line and line.endswith(f"untick it: {path}.")
+        assert slot.evaluate("""(e, said) => { const g = document.createRange(), t = e.firstChild;
+          g.setStart(t, 0); g.setEnd(t, t.data.indexOf(said) + said.length);
+          return g.getBoundingClientRect().right <= e.getBoundingClientRect().right; }""", "or untick it")
         assert client.get("/api/project")[1]["head"] == head
         # a run from elsewhere is the newer answer
         assert client.post("/api/run", {"kind": "fit", "ticked": True})[0] == 200
