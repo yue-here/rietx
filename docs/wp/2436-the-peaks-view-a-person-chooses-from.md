@@ -1,8 +1,7 @@
 # WP-2436 — the Peaks view says how its windows were chosen, and a person chooses them
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-30
+Milestone: gui-overhaul · Status: ✅ 2026-12-31 — a person chooses which peaks the windows show, and pins, moves and removes them (PRs #2743, #2753, #2755)
 Depends on: —
-Priority: P2 2026-12-30 — a feature of the open milestone, its design approved by the maintainer
 
 ## Goal
 
@@ -15,10 +14,11 @@ Yue, 2026-12-29: the view shows 6 peaks chosen by the software and does not say 
 choose peaks easily without being overwhelmed. Yue approved the design below on 2026-12-30, and asked
 for the part that fits the quota left, with another session to pick up the rest.
 
-**Parts A (#2743) and B (#2753) are built. Part C is free to take.**
+**Parts A (#2743), B (#2753) and C (#2755) are built.**
 
-The code is `gui/src/lib/peakwin.ts` (`findPeaks`, `choosePeaks`, `arrange`, `howChosen`),
-`gui/src/lib/peakpins.ts` (what a person pinned, chose and removed) and `gui/src/next/Peaks.svelte`. `gui/CLAUDE.md` and `gui/STYLE.md` govern both.
+The code is `gui/src/lib/peakwin.ts` (`findPeaks`, `choosePeaks`, `arrange`),
+`gui/src/lib/peakpins.ts` (what a person pinned, chose and removed), `gui/src/lib/peakstrip.ts` with
+`gui/src/next/PeakStrip.svelte` (the strip above the windows) and `gui/src/next/Peaks.svelte`. `gui/CLAUDE.md` and `gui/STYLE.md` govern both.
 
 ### The design
 
@@ -27,7 +27,9 @@ The code is `gui/src/lib/peakwin.ts` (`findPeaks`, `choosePeaks`, `arrange`, `ho
    the last stages in 35 of 41 windows, "worst fitted" in 23 of 42. Without the phase rule a phase was
    missed in 3 of 4 multi-phase fits, with it in none.
 2. **The menu `Show`.** `Peaks across the pattern` (default), `Worst fitted peaks`, `Strongest peaks`.
-   One line under it says how they were chosen. The menu changes only unpinned windows.
+   The menu changes only unpinned windows. *Ruled by Yue, 2026-12-31:* the line beside the menu that
+   said how the windows were chosen goes, the count of peaks that gave way included. How they are
+   chosen may stand in a tooltip.
 3. **Pins.** A pin button on each window. Choosing a peak pins it. A pin follows the reflection, not
    the angle, across new fits, menu changes and reopening the project. A click where nothing is
    calculated pins that 2θ. `Unpin all (n)`.
@@ -55,10 +57,10 @@ Each part is a pull request of its own that leaves the view usable.
 
 - [x] **A.** Items 1 and 2: the opening set, the `Show` menu and its line.
 - [x] **B.** Items 3 and 4: pins that persist, and removing with undo.
-- [ ] **C.** Items 5 and 6: the overview strip, the typed 2θ and stepping.
-- [ ] Tests with each part: vitest for the choosing rules, a browser test with real clicks, and the
+- [x] **C.** Items 5 and 6: the overview strip, the typed 2θ and stepping.
+- [x] Tests with each part: vitest for the choosing rules, a browser test with real clicks, and the
       manual's Peaks section
-- [ ] Skill: none, since an agent does not drive this view
+- [x] Skill: none, since an agent does not drive this view
 
 ## Acceptance
 
@@ -76,6 +78,82 @@ None outside the project.
 
 ## Handover log
 
+- **2026-12-31** — Yue approved #2753 and #2755 with one change, and it is made: the grey line beside the
+  `Show` menu is gone from the Peaks graph. How the windows are chosen is read by hovering the menu. The
+  red band, the two range boxes and the strip's height stay as built, so nothing in this WP waits any more.
+
+  *Done.* `howChosen`, `LONGEST_HOW` and the room both kept in the row are removed, on #2755. The closed
+  menu's tooltip has a second line, the chosen row's own words, such as "Show the strongest peak in each
+  sixth of the pattern". `Unpin all` stands beside the menu at every width, where it had moved to the end
+  of a wide row. The line also carried one refusal, "Run a fit first, since this ranks by χ²", for a click
+  on the greyed `Worst fitted peaks`. That now shows in the message at the foot of the graph, as the
+  graph's other refusals do. #2753 keeps the line until #2755 follows it.
+
+  *Measured* (Windows, Python 3.12, `[dev]` with playwright), on the tree merged with main. vitest: 1513
+  passed. svelte-check: no errors. The GUI's fast tests without a browser, with the manual's and the docs'
+  tests: 1254 passed, 1 skipped. The Peaks, instrument and typed-box browser tests, which CI skips: 44
+  passed. No test was added or taken away. The whole fast suite was not run again, and nobody but its author
+  has read this change.
+
+  Next: nothing in this WP.
+- **2026-12-30** — part C is built (#2755), and with it the design is complete. A person can now read the
+  whole pattern above the windows, see in red where the fit is worst, zoom to it, and send a window there
+  with a click, a drag or a typed angle. An angle where nothing is calculated no longer needs a mouse, which
+  was part B's known limit. The cost is height: the strip and its line take 73 px more than before.
+
+  *Done.* `PeakStrip.svelte` is the strip, `AngleBox.svelte` every typed 2θ, and `peakstrip.ts` their pure
+  half. The zoom steps are the chart module's, through `next/background.ts` (`wheelZoom`, `within`).
+  - The range shown is the page's own and is not saved. It holds across a fit on the same channels.
+  - A number drags its window along. Over a peak another window shows it stays at the last one it could have.
+  - A fit that lands, or ⌘Z, ends a drag. An angle typed for a window is dropped once another window
+    stands in its place.
+  - A refused angle or range stays in its box, marked, and the message says why.
+  - The keyboard has `←`, `→`, `+` and `-` on the strip. The numbers are not read out there, because each
+    window has its own.
+  - The filter box of the Parameters tab takes the keyboard while the rows load. It was greyed, so a `/`
+    was lost and the next letters ran as shortcuts: an `r` started a refinement. The inventory walk's
+    `params` section failed on this under load. Delaying the route by 1.2 s reproduces it each time.
+    Slowing the processor twenty times does not.
+
+  *Found by the code review and fixed*, all eight: Esc did not end an Option-drag; a press pulled off the
+  strip, or made with Option, still pinned; the pointer's mark stayed behind after a zoom from the keyboard;
+  an angle being typed could go to another window after a fit; ⌘Z during a drag kept the dragged place; a
+  share near 100 % printed as `1.0e+2 %`; and a browser test in another file read the old title.
+
+  *Settled by Claude* after a check that made the same picks. It had seen the code, so it was not fully blind.
+  - A turn of the wheel that would show more than the whole pattern goes to the page. Every other turn stays
+    with the strip, as on the charts. A sideways scroll stays too, since a browser can take it for Back.
+  - The strip's height follows the tallest point in view, as every chart's does. The mock-up kept the whole
+    pattern's.
+  - A dragged window keeps its place and its number, by `gui/STYLE.md` principle 4. The mock-up sorted them.
+  - A typed angle another window shows is refused, and that window is ringed. The mock-up did nothing.
+  - The mock-up's line of instructions is in the `?` box instead, by principles 5 and 9.
+  - A double-click takes back what its first click pinned.
+
+  *Waiting on the maintainer*, each with pictures: the red band's scale, the place of the two range boxes,
+  and the height the strip takes. The band is shaded by the root mean square difference in esd, from the
+  mock-up's faint end to its full red, or to the worst part in view where that is worse. The mock-up's own
+  scale is full red over most of a poor fit.
+
+  *Known limits.*
+  - At 1400 × 900 six windows scroll by about 30 px. At 1000 × 900 three windows in one column scroll, so
+    they grow only at two.
+  - At 1400 px a long phase name is cut in a window's title, and hovering shows the whole of it.
+  - The zoom is lost when the person opens another graph tab.
+
+  *Measured* (Windows, Python 3.12, `[dev]` with playwright).
+  - vitest: 1510 passed. svelte-check: no errors.
+  - Fast suite: 29 799 passed, 642 skipped, 30 xfailed, 1 failed. All 42 browser files ran in it: 537 passed,
+    10 skipped for want of Firefox, and the one failure.
+  - The failure is not this branch's.
+    `test_gui_series_browser.py::test_the_strip_moves_the_selection_and_opens_every_number` asserts that the
+    page opens on Refinement. Since WP-2430 a project that holds a series opens on Series, so the test passes
+    only when it reads the page before that switch. A 3 s pause before the assertion fails it every time.
+    It is left as it was, and reported.
+  - The 18 added tests take 183 s in total, all of them in a browser.
+
+  Next: nothing in this WP. A visual answer from the maintainer is a small change to `peakstrip.ts:misfit`
+  or to `PeakStrip.svelte`'s layout constants.
 - **2026-12-30** — part B is built (#2753). A person can now keep a peak on screen while they refine:
   they pin its window, and it follows that reflection through every later fit and when the project is
   opened again. They choose a peak with a click on the strip above the windows or with the arrows, and

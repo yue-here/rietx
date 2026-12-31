@@ -89,15 +89,18 @@ afterEach(() => {
 });
 
 describe("the Peaks graph (rows 59-62)", () => {
-  it("frames the last fit's peaks and says how they were chosen", async () => {
+  it("frames the last fit's peaks, and the Show menu's tooltip says how they were chosen", async () => {
     app = mount(Peaks, { target: document.body, props: { rwp: 0.0928 } });
     await settle(() => document.querySelectorAll("figure").length > 0);
     expect(titleText()).toBe("Last fit Rwp 9.28 %");
     expect(document.querySelectorAll("figure")).toHaveLength(5);
-    expect(document.querySelector(".how")!.textContent).toContain("The strongest peak in each sixth of the pattern.");
+    expect(document.querySelector<HTMLElement>(".how .mbtn")!.title)
+      .toBe("Choose which peaks the windows show\nShow the strongest peak in each sixth of the pattern");
     const caption = document.querySelector("figcaption")!.textContent!.replace(/\s+/g, " ");
-    expect(caption).toMatch(/\d+\.\d\d°/);
-    expect(caption).toContain("apatite");
+    expect(document.querySelector<HTMLInputElement>("figure .at")!.value).toMatch(/^\d+\.\d\d°$/);
+    // a pattern of one phase names no phase
+    expect(caption.trim()).toMatch(/^1 ‹ › \(\d+ \d+ \d+\)/);
+    expect(caption).not.toContain("apatite");
     // the two views, on the title line
     const show = [...document.querySelectorAll('[aria-label="Draw"] button')].map((b) => b.textContent);
     expect(show).toEqual(["Data and model", "Peak shape alone"]);
@@ -124,7 +127,7 @@ describe("the Peaks graph (rows 59-62)", () => {
       get view() { return held.current; }, onview: (v: PeakView) => box.set(v),
       onstep: (owner: string, before: unknown) => steps.push({ owner, before }),
       ontakeback: (owner: string) => graph.turn(owner, steps.pop()!.before) } });
-    const windows = () => [...document.querySelectorAll("figure .at")].map((e) => e.textContent);
+    const windows = () => [...document.querySelectorAll<HTMLInputElement>("figure .at")].map((e) => e.value);
     const button = (name: string) => [...document.querySelectorAll("button")]
       .find((b) => (b.getAttribute("aria-label") ?? b.textContent) === name) as HTMLButtonElement;
     const press = async (name: string) => { button(name).focus(); button(name).click(); await tick(); await tick(); flushSync(); };
@@ -156,6 +159,84 @@ describe("the Peaks graph (rows 59-62)", () => {
     // the last window cannot be removed
     for (const w of all.slice(1)) await press(`Remove ${w}`);
     expect(document.querySelectorAll("figure .remove")).toHaveLength(0);
+  });
+
+  it("steps a pinned window past the peaks others show, and offers no step where none is left (WP-2436)", async () => {
+    const { fromStore, writable } = await import("svelte/store");
+    const box = writable<PeakView>(emptyView()), held = fromStore(box);
+    // six sixths of the pattern hold a window each, and 26° is the peak between
+    payload = curves([12, 18, 24, 26, 30, 36, 45]);
+    app = mount(Peaks, { target: document.body, props: {
+      get view() { return held.current; }, onview: (v: PeakView) => box.set(v) } });
+    const at = () => [...document.querySelectorAll<HTMLInputElement>("figure .at")].map((b) => parseFloat(b.value));
+    const arrow = (slot: number, name: string) =>
+      document.querySelectorAll("figure")[slot].querySelector<HTMLButtonElement>(`[aria-label="${name} peak"]`)!;
+    const press = async (b: HTMLButtonElement) => { b.click(); await tick(); await tick(); flushSync(); };
+    await settle(() => at().length > 0);
+    const all = [12, 18, 24, 26, 30, 36, 45], hidden = () => all.filter((t) => !at().includes(t));
+    expect(hidden()).toHaveLength(all.length - at().length);
+    const [free] = hidden();
+    // the first window goes straight to the one peak nobody shows, and is pinned there
+    const first = at()[0];
+    expect(arrow(0, "Previous").disabled).toBe(true);
+    await press(arrow(0, "Next"));
+    expect(at()[0]).toBe(free);
+    expect(held.current.pins.map((p) => p.at)).toEqual([free]);
+    // stepped back, it is one pin still, on the peak it shows now
+    await press(arrow(0, "Previous"));
+    expect([at()[0], held.current.pins.map((p) => p.at)]).toEqual([first, [first]]);
+
+    // a pattern whose every peak has a window has nowhere to step to
+    unmount(app);
+    payload = curves([12, 24, 36]);
+    app = mount(Peaks, { target: document.body, props: {} });
+    await settle(() => at().length === 3);
+    expect([0, 1, 2].flatMap((s) => [arrow(s, "Previous").disabled, arrow(s, "Next").disabled]))
+      .toEqual(Array(6).fill(true));
+  });
+
+  it("moves a window to the 2θ typed in it, or says why not (WP-2436)", async () => {
+    const { fromStore, writable } = await import("svelte/store");
+    const box = writable<PeakView>(emptyView()), held = fromStore(box);
+    app = mount(Peaks, { target: document.body, props: {
+      get view() { return held.current; }, onview: (v: PeakView) => box.set(v) } });
+    const boxes = () => [...document.querySelectorAll<HTMLInputElement>("figure .at")];
+    const pins = () => held.current.pins.map((p) => p.at);
+    const said = () => document.querySelector(".toast")!.textContent!.trim();
+    const type = async (at: HTMLInputElement, text: string, key = "Enter") => {
+      at.focus();
+      at.value = text;
+      at.dispatchEvent(new Event("input", { bubbles: true }));
+      at.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+      for (let i = 0; i < 3; i++) await tick();
+      flushSync();
+    };
+    await settle(() => boxes().length === 5);
+    const all = boxes().map((b) => b.value);
+
+    // its own text is no edit, so nothing is pinned
+    await type(boxes()[1], all[1]);
+    await type(boxes()[1], "25", "Escape");
+    expect([boxes()[1].value, pins()]).toEqual([all[1], []]);
+    for (const [text, why] of [["", "Type a number of degrees."], ["abc", "Type a number of degrees."],
+                               ["900", "The pattern runs from"], ["30", "Window 3 already shows 30.00°."]]) {
+      await type(boxes()[1], text);
+      expect(boxes()[1].getAttribute("aria-invalid")).toBe("true");
+      expect(said()).toContain(why);
+      expect(pins()).toEqual([]);
+    }
+    boxes()[1].blur();
+    await tick();
+    expect([boxes()[1].value, boxes()[1].getAttribute("aria-invalid")]).toEqual([all[1], "false"]);
+
+    // an angle where nothing is calculated is pinned as it is
+    await type(boxes()[1], "25");
+    expect([boxes()[1].value, pins(), said()]).toEqual(["25.00°", [25], ""]);
+    expect(document.querySelectorAll("figure .sub")[1].textContent).toBe("No calculated peak");
+    // near a peak, it is that peak
+    await type(boxes()[1], `${parseFloat(all[1]) + 0.01}`);
+    expect(boxes()[1].value).toBe(all[1]);
+    expect(held.current.pins).toMatchObject([{ phase: "apatite" }]);
   });
 
   it("widens a kept window with its peak, where a fit moves no angle (WP-2436)", async () => {

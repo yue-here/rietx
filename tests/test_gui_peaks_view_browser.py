@@ -1,11 +1,11 @@
-"""The Peaks graph says how its windows were chosen (WP-2436).
+"""The Peaks graph, whose windows a person chooses (WP-2436).
 
-Yue, 2026-12-29: the graph "shows 6 peaks chosen by the software and does not
-say how". Real clicks on a mixture whose corundum is 1.15 % by weight, so the
+Real clicks on a mixture whose corundum is 1.15 % by weight, so the
 strongest peak in each sixth of the pattern leaves a phase out.
 
 The second half pins, chooses and removes windows as a person does, on a copy of
-the fitted project of its own, since a pin is kept in the project.
+the fitted project of its own, since a pin is kept in the project. The last part
+zooms the overview above the windows, drags its numbers and types the angles.
 """
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ import json
 import os
 import re
 import shutil
+from types import SimpleNamespace
 
 import pytest
 
@@ -66,7 +67,8 @@ def mixture(tmp_path_factory):
 
 def _captions(page) -> list[str]:
     _frames(page)
-    return [" ".join(t.split()) for t in page.locator(".peaksgraph figcaption").all_inner_texts()]
+    return [" ".join([f.locator(".at").input_value(), *f.inner_text().split()])
+            for f in page.locator(".peaksgraph figcaption").all()]
 
 
 def _choose(page, label: str) -> None:
@@ -75,18 +77,26 @@ def _choose(page, label: str) -> None:
     page.locator(f'.peaksgraph .how button.mbtn[aria-label="Show: {label}"]').wait_for()
 
 
-def test_each_choice_shows_its_peaks_and_says_how(browser, mixture):  # noqa: F811
+def test_each_choice_shows_its_peaks_and_its_tooltip_says_how(browser, mixture):  # noqa: F811
     page = _open(browser, mixture["fitted"], width=1400)
     _graph(page, "Peaks")
     page.wait_for_selector(".peaksgraph figure")
-    said = page.locator(".peaksgraph .how .said")
+    menu = page.locator(".peaksgraph .how button.mbtn")
+
+    def said() -> str:
+        """How the windows were chosen, as a person reads it: the closed menu's tooltip."""
+        page.mouse.move(5, 5)
+        menu.hover()
+        tip = page.locator("[role=tooltip]")
+        tip.wait_for()
+        return tip.inner_text().splitlines()[-1]
+
     across = _captions(page)
     assert len(across) == 6
     assert {p for p in PHASES if any(p in c for c in across)} == PHASES, across
     # fluorite's two tallest peaks are the pattern's, and its two lowest gave way
     assert [re.search(r"(\d+)\.\d+°", c)[1] for c in across if "fluorite" in c][:2] == ["28", "47"], across
-    assert said.inner_text() == \
-        "The strongest peak in each sixth of the pattern. 2 peaks gave way to show every phase."
+    assert said() == "Show the strongest peak in each sixth of the pattern"
     if os.environ.get("RIETX_SHOTS"):
         page.screenshot(path=os.path.join(os.environ["RIETX_SHOTS"], "peaks-across.png"))
 
@@ -98,12 +108,12 @@ def test_each_choice_shows_its_peaks_and_says_how(browser, mixture):  # noqa: F8
     page.keyboard.press("Escape")
 
     _choose(page, "Worst fitted peaks")
-    assert said.inner_text() == "The peaks that add most to χ²."
+    assert said() == "Show the peaks that add most to χ²"
     worst = _captions(page)
     assert worst != across
 
     _choose(page, "Strongest peaks")
-    assert said.inner_text() == "The tallest peaks in the fit."
+    assert said() == "Show the tallest peaks in the fit"
     strongest = _captions(page)
     assert strongest not in (across, worst)
     assert "fluorite" in strongest[0]
@@ -126,7 +136,7 @@ def test_each_choice_shows_its_peaks_and_says_how(browser, mixture):  # noqa: F8
 
 @pytest.mark.parametrize("width", [1200, 1400])
 def test_a_choice_moves_no_window(browser, mixture, width):  # noqa: F811
-    """gui/STYLE.md principle 4: the line that says how wraps at these widths."""
+    """gui/STYLE.md principle 4, for `Unpin all` too, whose place is kept while nothing is pinned."""
     page = _open(browser, mixture["fitted"], width=width)
     _graph(page, "Peaks")
     page.wait_for_selector(".peaksgraph figure")
@@ -134,7 +144,7 @@ def test_a_choice_moves_no_window(browser, mixture, width):  # noqa: F811
     for label in ("Peaks across the pattern", "Worst fitted peaks", "Strongest peaks"):
         _choose(page, label)
         _frames(page)
-        places.append([page.locator(f".peaksgraph {q}").bounding_box() for q in (".how .said", ".overview", ".wins")])
+        places.append([page.locator(f".peaksgraph {q}").bounding_box() for q in (".how .letgo", ".overview", ".wins")])
     assert places[0] == places[1] == places[2]
     assert not page.errors, page.errors
     page.close()
@@ -151,7 +161,7 @@ def test_worst_fitted_waits_for_a_fit(browser, mixture):  # noqa: F811
     # playwright refuses a greyed row, and a person's mouse does not
     box = row.bounding_box()
     page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-    page.locator(".peaksgraph .how [role=status]", has_text=re.compile("Run a fit first")).wait_for()
+    page.locator(".peaksgraph .toast", has_text=re.compile("Run a fit first")).wait_for()
     assert "Peaks across the pattern" in page.locator(".peaksgraph .how button.mbtn").inner_text()
     assert not page.errors, page.errors
     page.close()
@@ -226,7 +236,7 @@ def _windows(page) -> list[str]:
     out = []
     for f in page.locator(".peaksgraph figure").all():
         star = "*" if f.locator("button.pin").get_attribute("aria-pressed") == "true" else ""
-        out.append(f"{star}{f.locator('.at').inner_text()} {f.locator('.sub').inner_text().strip()}")
+        out.append(f"{star}{f.locator('.at').input_value()} {f.locator('.sub').inner_text().strip()}")
     return out
 
 
@@ -234,16 +244,29 @@ def _angles(page) -> list[str]:
     return [w.split("°")[0] for w in _windows(page)]
 
 
-def _strip(page, two_theta: float) -> None:
-    """A click on the overview, whose ends are the pattern's."""
+def _over(page, two_theta: float) -> tuple[float, float]:
+    """The pixel of an angle on the overview's pattern, between the ends it shows."""
     box = page.locator(".peaksgraph .overview").bounding_box()
-    page.mouse.click(box["x"] + box["width"] * (two_theta - 5.0) / 145.0, box["y"] + 18)
+    lo, hi = _ends(page)
+    return box["x"] + box["width"] * (two_theta - lo) / (hi - lo), box["y"] + 46
+
+
+def _ends(page) -> tuple[float, float]:
+    """The range typed under the overview."""
+    lo, hi = (page.get_by_role("textbox", name=f"{end} of the range shown").input_value().rstrip("°")
+              for end in ("Start", "End"))
+    return float(lo), float(hi)
+
+
+def _strip(page, two_theta: float) -> None:
+    """A click on the overview."""
+    page.mouse.click(*_over(page, two_theta))
     page.mouse.move(5, 5)
     _frames(page)
 
 
 def _window(page, two_theta: str):
-    return page.locator(".peaksgraph figure").filter(has=page.get_by_text(f"{two_theta}°", exact=True))
+    return page.locator(".peaksgraph figure").filter(has=page.get_by_role("button", name=f"Pin {two_theta}°", exact=True))
 
 
 def _pin(page, two_theta: str) -> None:
@@ -340,8 +363,10 @@ def test_pins_hold_through_show_and_a_removed_window_comes_back(browser, own, wi
         _remove(page, angle.lstrip("*"))
     assert len(_angles(page)) == 3
     three = area()
-    assert three > six
-    assert page.locator(".peaksgraph .wins").evaluate("e => e.scrollHeight <= e.clientHeight")
+    # one column of three is taller than what 900 px leaves under the overview
+    if width == 1400:
+        assert three > six
+        assert page.locator(".peaksgraph .wins").evaluate("e => e.scrollHeight <= e.clientHeight")
     # and the last window has no ×
     _remove(page, before[3].lstrip("*"))
     assert area() > 1.3 * three
@@ -362,6 +387,10 @@ def test_every_window_pinned_asks_to_unpin_one(browser, own):  # noqa: F811
     _strip(page, 68.7)
     assert _toast(page).inner_text() == "Every window is pinned. Unpin or remove one first."
     _shot(page, "all-pinned-1400")
+    # a double-click asked for the whole pattern, so its first click says nothing
+    page.wait_for_timeout(400)
+    page.mouse.dblclick(*_over(page, 68.7))
+    assert _toast(page).inner_text() == ""
     assert _angles(page) == full
     page.locator(".peaksgraph .how button.letgo").click()
     assert _angles(page) == [a.lstrip("*") for a in full]
@@ -403,7 +432,7 @@ def test_a_pin_stays_on_its_reflection_across_a_fit_and_a_reopened_project(brows
     _wait_idle(own.client)
     page.wait_for_function(
         "() => [...document.querySelectorAll('.peaksgraph figure')].some(f => f.querySelector('.sub').textContent"
-        ".includes('(1 0 4) corundum') && f.querySelector('.at').textContent !== '35.16°')", timeout=20_000)
+        ".includes('(1 0 4) corundum') && f.querySelector('.at').value !== '35.16°')", timeout=20_000)
     after = _windows(page)
     assert sum(w.startswith("*") for w in after) == 3
     assert any(w.startswith("*3") and w.endswith("(1 0 4) corundum") for w in after), after
@@ -538,11 +567,13 @@ def test_the_keyboard_pins_removes_and_unpins(browser, own):  # noqa: F811
     page.locator(".peaksgraph .how button.mbtn").focus()
     page.keyboard.press("Tab")
     order = []
-    for _ in range(6):
+    for _ in range(9):
         order.append(focus())
         page.keyboard.press("Tab")
     # an end of the list greys its arrow, which Tab passes over
-    assert [o for o in order if o not in ("Previous peak", "Next peak")][:2] == ["Pin 28.28°", "Remove 28.28°"], order
+    assert [o for o in order if o not in ("Previous peak", "Next peak")][:6] == [
+        "Whole pattern, showing 5.00° to 150.00°", "Start of the range shown", "End of the range shown",
+        "2θ of window 1", "Pin 28.28°", "Remove 28.28°"], order
 
     pin = _btn(page, "Pin 28.28°")
     pin.focus()
@@ -582,6 +613,11 @@ def test_a_watching_window_shows_the_pins_and_keeps_none(browser, own):  # noqa:
         page = _peaks(browser, httpd.link)
         assert [a for a in _angles(page) if a.startswith("*")] == ["*35.16"]
         # the person may look as they like
+        _type_in(page, 1, "50")
+        assert _angles(page)[1] == "*50.00"
+        _drag(page, _over(page, 20), _over(page, 60))
+        assert _near(_ends(page), (20, 60))
+        _btn(page, "Show whole pattern").click()
         _pin(page, "47.02")
         _remove(page, "28.28")
         assert len(_angles(page)) == 5
@@ -612,3 +648,415 @@ def test_dark(browser, own):  # noqa: F811
         page.locator(".peaksgraph .how button.letgo").click()
         page.wait_for_timeout(500)
         _finish(page)
+
+
+# ---- the overview: its zoom, its numbers and the typed angles ----
+
+
+def _drag(page, a: tuple[float, float], b: tuple[float, float], *, drop: bool = True) -> None:
+    """Press at ``a`` and pull to ``b`` in steps, as a hand does."""
+    page.mouse.move(*a)
+    page.mouse.down()
+    for k in range(1, 5):
+        page.mouse.move(a[0] + (b[0] - a[0]) * k / 4, a[1] + (b[1] - a[1]) * k / 4)
+    if drop:
+        page.mouse.up()
+    _frames(page)
+
+
+def _near(got: tuple[float, float], want: tuple[float, float], within: float = 0.5) -> bool:
+    """A pixel of the strip is up to 0.4° wide."""
+    return all(abs(g - w) <= within for g, w in zip(got, want, strict=True))
+
+
+def _type_in(page, slot: int, text: str, key: str = "Enter") -> None:
+    """Click a window's 2θ, type over it, and press ``key``."""
+    page.locator(".peaksgraph figure .at").nth(slot).click()
+    page.keyboard.press("ControlOrMeta+a")
+    page.keyboard.type(text)
+    page.keyboard.press(key)
+    _frames(page)
+
+
+def _numbers(page) -> dict[int, dict]:
+    """Where each window's number stands on the overview."""
+    return {int(n.inner_text()): n.bounding_box() for n in page.locator(".peaksgraph .overview .winno").all()}
+
+
+@pytest.mark.parametrize("width", [1000, 1400])
+def test_the_overview_zooms_as_every_chart_does(browser, own, width):  # noqa: F811
+    page = _peaks(browser, own.link, width)
+    opened, whole = _windows(page), _ends(page)
+    place = page.locator(".peaksgraph .wins").bounding_box()
+    still = lambda: page.locator(".peaksgraph .wins").bounding_box() == place  # noqa: E731
+    assert whole == (5.0, 150.0) and len(_numbers(page)) == 6
+    button = _btn(page, "Show whole pattern")
+    assert button.count() == 0
+
+    # a drag zooms to what it crossed, and pins nothing
+    a, b = _over(page, 25), _over(page, 62)
+    _drag(page, a, b, drop=False)
+    assert re.fullmatch(r"2[45]\.\d\d° to 6[12]\.\d\d°", page.locator(".peaksgraph .read").inner_text())
+    page.mouse.up()
+    page.mouse.move(5, 5)
+    _frames(page)
+    assert _near(_ends(page), (25, 62)) and _windows(page) == opened and still()
+    # a window outside the range has no number on the pattern, and keeps its own
+    assert sorted(_numbers(page)) == [1, 2, 3, 4, 5]
+    assert page.locator(".peaksgraph figure .winno").all_inner_texts() == list("123456")
+    # a click in the zoomed range reads its angle there
+    _strip(page, 31.8)
+    assert any(w.startswith("*31.7") for w in _windows(page)), _windows(page)
+    page.locator(".peaksgraph .how button.letgo").click()
+    _choose(page, "Peaks across the pattern")
+    assert _windows(page) == opened and _near(_ends(page), (25, 62))
+    button.click()
+    assert _ends(page) == whole and button.count() == 0 and still()
+    # the button has gone, and the keyboard is on what it was about
+    assert page.evaluate("document.activeElement.className").startswith("overview")
+
+    # Esc backs out of a drag, and the release that follows does nothing
+    _drag(page, a, b, drop=False)
+    page.keyboard.press("Escape")
+    page.mouse.up()
+    assert _ends(page) == whole and _windows(page) == opened
+
+    # a press pulled off the strip, or made to pan, chooses nothing
+    _drag(page, _over(page, 31.8), (_over(page, 31.8)[0] + 3, 600))
+    page.keyboard.down("Alt")
+    page.mouse.click(*_over(page, 31.8))
+    page.keyboard.up("Alt")
+    assert _ends(page) == whole and _windows(page) == opened
+
+    # a double-click shows everything, and leaves no pin from its first click
+    _drag(page, a, b)
+    page.mouse.dblclick(*_over(page, 31.8))
+    page.mouse.move(5, 5)
+    _frames(page)
+    assert _ends(page) == whole and _windows(page) == opened
+    page.wait_for_timeout(500)
+    assert not own.pins()
+
+    # Option-drag pans, held at the pattern's end
+    _drag(page, a, b)
+    lo, hi = _ends(page)
+    page.keyboard.down("Alt")
+    _drag(page, _over(page, 50), _over(page, 40))
+    page.keyboard.up("Alt")
+    assert _near(_ends(page), (lo + 10, hi + 10))
+    # and Esc puts it back with Option still down
+    was = _ends(page)
+    page.keyboard.down("Alt")
+    _drag(page, _over(page, 50), _over(page, 45), drop=False)
+    assert _ends(page) != was
+    page.keyboard.press("Escape")
+    page.mouse.up()
+    page.keyboard.up("Alt")
+    assert _ends(page) == was
+    page.keyboard.down("Alt")
+    _drag(page, _over(page, 40), _over(page, 70))
+    page.keyboard.up("Alt")
+    assert _near(_ends(page), (5, 5 + hi - lo))
+    assert _windows(page) == opened and still()
+    _finish(page)
+
+
+def test_a_scroll_over_the_overview_zooms_it_and_never_holds_the_page(browser, own):  # noqa: F811
+    page = _peaks(browser, own.link)
+    page.evaluate("""() => { window.kept = [];
+        addEventListener('wheel', (e) => window.kept.push(e.defaultPrevented)); }""")
+
+    def wheel(dx: float, dy: float) -> bool:
+        """Turn the wheel, and say whether the strip kept the turn for itself."""
+        page.evaluate("window.kept.length = 0")
+        page.mouse.wheel(dx, dy)
+        page.wait_for_function("window.kept.length > 0")
+        _frames(page)
+        return page.evaluate("window.kept[0]")
+
+    x, y = _over(page, 47)
+    page.mouse.move(x, y)
+    # down, on the whole pattern: there is no more to show, so the page has the turn
+    assert not wheel(0, 200) and _ends(page) == (5.0, 150.0)
+    # sideways there is no more either, and the browser would take it for Back
+    assert wheel(200, 0) and _ends(page) == (5.0, 150.0)
+    # up: closer, about the pointer
+    assert wheel(0, -500)
+    lo, hi = _ends(page)
+    assert hi - lo == pytest.approx(145 * 2.718281828 ** -1, abs=0.1)
+    assert (47 - lo) / (hi - lo) == pytest.approx(42 / 145, abs=0.01)
+    # sideways, and with Shift, along it
+    assert wheel(100, 0) and _ends(page)[0] == pytest.approx(lo + (hi - lo) / 10, abs=0.02)
+    page.keyboard.down("Shift")
+    assert wheel(0, -100)
+    page.keyboard.up("Shift")
+    assert _near(_ends(page), (lo, hi), 0.02)
+    # and out again, until the whole pattern shows and the page has the wheel back
+    assert wheel(0, 300) and wheel(0, 300)
+    assert _ends(page) == (5.0, 150.0) and not wheel(0, 300)
+    # a pinch out arrives as a Ctrl-wheel, which would shrink the whole page
+    page.keyboard.down("Control")
+    assert wheel(0, 100)
+    page.keyboard.up("Control")
+    _finish(page)
+
+
+def test_a_finger_zooms_across_and_scrolls_down(browser, own):  # noqa: F811
+    touching = SimpleNamespace(new_page=lambda **kw: browser.new_page(has_touch=True, **kw))
+    page = _peaks(touching, own.link, width=1000)
+    touch = page.context.new_cdp_session(page)
+
+    def swipe(a, b) -> None:
+        at = lambda p: [{"x": p[0], "y": p[1]}]  # noqa: E731
+        touch.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": at(a)})
+        for k in range(1, 9):
+            touch.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": at(
+                (a[0] + (b[0] - a[0]) * k / 8, a[1] + (b[1] - a[1]) * k / 8))})
+        touch.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+        _frames(page)
+
+    opened = _windows(page)
+    x, y = _over(page, 40)
+    # down the strip is the page's: it zooms nothing and pins nothing
+    swipe((x, y - 30), (x + 4, y + 150))
+    assert _ends(page) == (5.0, 150.0) and _windows(page) == opened
+    swipe(_over(page, 25), _over(page, 62))
+    assert _near(_ends(page), (25, 62), 1.0) and _windows(page) == opened
+    # a tap chooses, as a click does
+    page.touchscreen.tap(*_over(page, 31.8))
+    assert any(w.startswith("*31.7") for w in _windows(page)), _windows(page)
+    _finish(page)
+
+
+@pytest.mark.parametrize("width", [1000, 1400])
+def test_the_numbers_fan_out_and_move_their_windows(browser, own, width):  # noqa: F811
+    page = _peaks(browser, own.link, width)
+    opened = _windows(page)
+    strip = page.locator(".peaksgraph .overview").bounding_box()
+
+    def apart() -> None:
+        at = sorted(_numbers(page).values(), key=lambda b: b["x"])
+        assert at[0]["x"] >= strip["x"] - 0.5
+        assert at[-1]["x"] + at[-1]["width"] <= strip["x"] + strip["width"] + 0.5
+        for a, b in zip(at, at[1:], strict=False):
+            assert b["x"] >= a["x"] + a["width"], at
+
+    # 35.16° and 36.27° are nearer than a number is wide
+    apart()
+    # and at the pattern's end the row stays inside the strip
+    for slot, angle in enumerate(["149.9", "149.7", "149.5"]):
+        _type_in(page, 5 - slot, angle)
+    apart()
+    page.locator(".peaksgraph .how button.letgo").click()
+    _choose(page, "Peaks across the pattern")
+    assert _windows(page) == opened
+
+    def number(n: int) -> tuple[float, float]:
+        box = _numbers(page)[n]
+        return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+
+    # a click on a number rings its window and brings it into view
+    page.mouse.click(*number(6))
+    _frames(page)
+    chosen = page.locator(".peaksgraph figure.chosen")
+    assert chosen.locator(".winno").inner_text() == "6" and _windows(page) == opened
+    box, room = chosen.bounding_box(), page.locator(".peaksgraph .wins").bounding_box()
+    assert box["y"] + box["height"] <= room["y"] + room["height"] + 1
+
+    # dragged, it takes its window along, and Esc puts both back
+    _drag(page, number(6), (_over(page, 68.7)[0], number(6)[1]), drop=False)
+    moved = _windows(page)
+    assert moved[:5] == opened[:5] and moved[5].startswith("68.67°"), moved
+    assert _numbers(page)[6]["x"] + 9 == pytest.approx(_over(page, 68.7)[0], abs=1.5)
+    _shot(page, f"number-dragged-{width}")
+    page.keyboard.press("Escape")
+    page.mouse.up()
+    _frames(page)
+    assert _windows(page) == opened
+
+    # ⌘Z with a number in hand puts it back too, and the drag is over
+    _remove(page, "28.28")
+    five = _windows(page)
+    _drag(page, number(5), (_over(page, 68.7)[0], number(5)[1]), drop=False)
+    assert _windows(page) != five
+    page.keyboard.press("ControlOrMeta+z")
+    page.wait_for_function("() => document.querySelectorAll('.peaksgraph figure').length === 6")
+    page.mouse.move(_over(page, 100)[0], number(5)[1])
+    page.mouse.up()
+    _frames(page)
+    assert _windows(page) == opened
+
+    # let go, it is pinned there. Over a peak another window shows it stays
+    # at the last one it could have
+    _drag(page, number(6), (_over(page, 68.7)[0], number(6)[1]))
+    page.mouse.move(5, 5)
+    assert _windows(page) == [*opened[:5], "*68.67° (4 0 0) fluorite"]
+    _drag(page, number(6), (_over(page, 55.77)[0], number(6)[1]))
+    page.mouse.move(5, 5)
+    now = _windows(page)
+    assert now[:5] == opened[:5] and now[5].startswith("*") and len({w.split("°")[0] for w in now}) == 6, now
+    page.wait_for_timeout(500)
+    assert len(own.pins()) == 1
+    _finish(page)
+
+
+def test_a_typed_angle_moves_a_window_and_a_typed_range_zooms(browser, own):  # noqa: F811
+    page = _peaks(browser, own.link)
+    opened = _windows(page)
+    box = page.locator(".peaksgraph figure .at").nth(1)
+
+    # the angle is chosen whole, so typing takes its place
+    box.click()
+    page.keyboard.type("20")
+    page.keyboard.press("Enter")
+    assert _windows(page)[1] == "*20.00° No calculated peak"
+    # near a peak it is the peak, and the pin is that reflection's
+    _type_in(page, 1, "68.7°")
+    assert _windows(page)[1] == "*68.67° (4 0 0) fluorite"
+    page.wait_for_timeout(500)
+    assert [p["hkl"] for p in own.pins()] == [[4, 0, 0]]
+    held = _windows(page)
+    for text, why in [("", "Type a number of degrees."), ("fluorite", "Type a number of degrees."),
+                      ("-3", "The pattern runs from 5.00° to 150.00°."),
+                      ("200", "The pattern runs from 5.00° to 150.00°."),
+                      ("47.02", "Window 4 already shows 47.02°.")]:
+        box.click()
+        page.keyboard.press("ControlOrMeta+a")
+        page.keyboard.press("Delete")
+        page.keyboard.type(text)
+        page.keyboard.press("Enter")
+        _frames(page)
+        assert box.get_attribute("aria-invalid") == "true", text
+        assert _toast(page).inner_text() == why
+        # the text stays to be put right, and leaves with the keyboard
+        assert box.input_value() == text
+        page.keyboard.press("Tab")
+        _frames(page)
+        assert _windows(page) == held and box.get_attribute("aria-invalid") == "false"
+    _type_in(page, 1, "50", "Escape")
+    assert _windows(page) == held
+    # left with a click elsewhere, it is taken
+    box.click()
+    page.keyboard.type("20")
+    page.mouse.click(5, 450)
+    _frames(page)
+    assert _windows(page)[1] == "*20.00° No calculated peak"
+
+    # ⌘Z in the box is the text's own, and moves the project nowhere
+    head = own.head
+    box.click()
+    page.keyboard.type("9")
+    page.keyboard.press("ControlOrMeta+z")
+    page.wait_for_timeout(500)
+    page.keyboard.press("Escape")
+    assert own.head == head and _windows(page)[1].startswith("*20.00°")
+
+    lo = page.get_by_role("textbox", name="Start of the range shown")
+    hi = page.get_by_role("textbox", name="End of the range shown")
+
+    def end(at, text: str) -> str:
+        at.click()
+        page.keyboard.press("ControlOrMeta+a")
+        page.keyboard.press("Delete")
+        page.keyboard.type(text)
+        page.keyboard.press("Enter")
+        _frames(page)
+        return _toast(page).inner_text() if at.get_attribute("aria-invalid") == "true" else ""
+
+    assert end(lo, "30") == "" and _ends(page) == (30.0, 150.0)
+    assert end(hi, "60°") == "" and _ends(page) == (30.0, 60.0)
+    assert end(lo, "70") == "The start must be below 60.00°."
+    page.keyboard.press("Escape")
+    assert end(hi, "10") == "The end must be above 30.00°."
+    page.keyboard.press("Escape")
+    assert end(hi, "") == "Type a number of degrees."
+    page.keyboard.press("Escape")
+    assert end(lo, "0") == "The pattern runs from 5.00° to 150.00°."
+    page.keyboard.press("Escape")
+    assert end(lo, "59.999") == "No points lie in that range."
+    page.keyboard.press("Escape")
+    assert _ends(page) == (30.0, 60.0)
+    assert end(lo, "5") == "" and end(hi, "150") == ""
+    assert _btn(page, "Show whole pattern").count() == 0
+    assert opened[2:] == _windows(page)[2:]
+    _finish(page)
+
+
+def test_the_overview_answers_the_keyboard(browser, own):  # noqa: F811
+    page = _peaks(browser, own.link)
+    strip = page.get_by_role("application", name="Whole pattern")
+    strip.focus()
+    page.keyboard.press("ArrowRight")
+    assert _ends(page) == (5.0, 150.0)
+    page.keyboard.press("+")
+    lo, hi = _ends(page)
+    assert (lo, hi) == (41.25, 113.75)
+    assert strip.get_attribute("aria-label") == "Whole pattern, showing 41.25° to 113.75°"
+    page.keyboard.press("ArrowLeft")
+    assert _ends(page) == (5.0, 77.5)
+    page.keyboard.press("ArrowRight")
+    assert _ends(page) == (41.25, 113.75)
+    page.keyboard.press("-")
+    assert _ends(page) == (5.0, 150.0)
+    # with the pointer at rest on the strip, its mark leaves with the angle under it
+    page.mouse.move(*_over(page, 68.7))
+    _frames(page)
+    said = page.locator(".peaksgraph .read").text_content()
+    assert re.fullmatch(r"\d+\.\d\d° \(\S+ \S+ \S+\) \w+, [\d.]+ % of χ²", said), said
+    page.mouse.move(*_over(page, 20))
+    _frames(page)
+    assert page.locator(".peaksgraph .aim").count() == 1
+    page.keyboard.press("+")
+    _frames(page)
+    assert page.locator(".peaksgraph .aim").count() == 0
+    assert _btn(page, "Show whole pattern").is_visible()
+    _finish(page)
+
+
+def test_a_fit_keeps_the_zoom_and_ends_a_drag(browser, own):  # noqa: F811
+    page = _peaks(browser, own.link)
+    _drag(page, _over(page, 25), _over(page, 62))
+    ends, opened = _ends(page), _windows(page)
+
+    def fitted(factor: float) -> None:
+        """A fit with corundum's c changed, so its peak shows that it landed."""
+        was = page.locator(".peaksgraph figure .at").nth(1).input_value()
+        structure = own.client.get("/api/structure")[1]["structure"]
+        cell = structure["phases"][0]["cell"]
+        cell["a"].update(vary=False)
+        cell["c"].update(value=cell["c"]["value"] * factor, vary=False)
+        assert own.client.patch("/api/structure", {"structure": structure})[0] == 200
+        status, answer = own.client.post("/api/run", {"kind": "fit", "ticked": True})
+        assert status == 200, answer
+        _wait_idle(own.client)
+        page.wait_for_function("v => document.querySelectorAll('.peaksgraph figure .at')[1].value !== v",
+                               arg=was, timeout=20_000)
+
+    fitted(1.004)
+    assert _ends(page) == ends and _windows(page) != opened
+    # with a number in hand, the new fit's windows come up and the drag is over
+    box = _numbers(page)[4]
+    at = box["x"] + 9, box["y"] + 9
+    _drag(page, at, (at[0] + 60, at[1]), drop=False)
+    assert _windows(page)[3] != opened[3]
+    fitted(0.996)
+    landed = _windows(page)
+    page.mouse.move(at[0] + 90, at[1])
+    page.mouse.up()
+    page.mouse.move(5, 5)
+    assert _windows(page) == landed and not any(w.startswith("*") for w in landed)
+    assert _ends(page) == ends
+    # an angle typed for a window goes nowhere once a fit has put another there
+    _strip(page, 36.27)
+    for _ in range(4):
+        _btn(page.locator(".peaksgraph figure").first, "Next peak").click()
+    before = _windows(page)
+    page.locator(".peaksgraph figure .at").nth(1).click()
+    page.keyboard.type("50")
+    fitted(1.004)
+    after = _windows(page)
+    assert after[1].split("° ")[1] != before[1].split("° ")[1], (before, after)
+    page.mouse.click(5, 450)
+    _frames(page)
+    assert _windows(page) == after
+    _finish(page)
