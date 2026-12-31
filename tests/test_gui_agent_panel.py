@@ -972,6 +972,60 @@ def test_an_agents_fit_goes_on_while_the_person_looks_at_another_project(
     assert done["rwp"] == copy.history["head"].metrics.statistics.rwp
 
 
+def test_an_agent_goes_on_with_a_project_the_person_renamed(window, tmp_path):  # noqa: F811
+    """The agent names the project by where it was, and no project can be opened
+    there again, so a refusal would never end."""
+    session, state, _ = window
+    old = session.project.path
+    live = attach(state_dir=state)
+    copy = live.copy_project()
+    session.project_rename({"name": "renamed"})
+    new = session.project.path
+    session.agent_note({"text": "I renamed it"})
+    assert [r.text for r in live.wait_for_reply(0)] == ["I renamed it"]
+    assert live.copy_project().path.name == "renamed.rex"
+    copy.refinement.set_values({"instrument.zero_shift": 0.03})
+    assert live.propose(copy, "why", title="From before the rename").node in session.project.history.nodes
+    # it is this project's old name and no other's
+    shutil.copytree(new, tmp_path / "other.rex")
+    session.project_open({"path": str(tmp_path / "other.rex")})
+    with pytest.raises(AttachError) as exc:
+        live.wait_for_reply(0)
+    assert exc.value.code == "OTHER_PROJECT"
+    # an agent at a project opened since at the old place means that one
+    shutil.copytree(new, old)
+    session.project_open({"path": str(old)})
+    attach(state_dir=state)
+    session.project_open({"path": str(new)})
+    with pytest.raises(GuiError) as err:
+        session.agents_project(str(old))
+    assert err.value.code == "OTHER_PROJECT"
+
+
+def test_a_note_is_not_told_to_another_projects_agent(window, tmp_path, monkeypatch):  # noqa: F811
+    """A switch as a stop is looked up: the agent that is told is the one whose
+    fit was stopped."""
+    import rietx.gui.session as gui_session
+
+    session, state, _ = window
+    mine, other = session.project.path, tmp_path / "other.rex"
+    shutil.copytree(mine, other)
+    session.project_open({"path": str(other)})
+    attach(state_dir=state)
+    session.project_open({"path": str(mine)})
+    copy = attach(state_dir=state).copy_project()
+    (copy.path / "live" / "a run").mkdir(parents=True)
+
+    def asked(folder, who):
+        session.project_open({"path": str(other)})
+
+    monkeypatch.setattr(gui_session.runs, "request_cancel", asked)
+    session.agent_stop({"run": gui_session.runs.run_id_for(copy.path / "live" / "a run")})
+    assert session._desk.unread() == []
+    session.project_open({"path": str(mine)})
+    assert [i["kind"] for i in session._desk.unread()] == ["stopped"]
+
+
 def test_a_note_sent_as_the_project_closes_waits_for_it(window, tmp_path):  # noqa: F811
     """The wait that ends because another project opened gave the note to nobody
     and called it read."""

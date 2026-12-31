@@ -1285,6 +1285,7 @@ class GuiSession:
                                        take_over=True)
             p.path = target
             p.history.path = target / p.doc.history_file
+            self._desk.was_at.add(source)
             self._moving = False        # last, so no look meets the old place
             self._peak_ed = None
             # a saved series (WP-2376) holds the old place twice: its member
@@ -6382,6 +6383,8 @@ class GuiSession:
             else:
                 self._agent_held[added[-1]] = held
             self._agent_changed()
+            # read here: once the lock is let go another project's desk can be up
+            unread = self._desk.unread()
         parent = tree.nodes[added[0]].parents[0]
 
         was, made = (tree.nodes[k].metrics.statistics for k in (parent, added[-1]))
@@ -6395,7 +6398,7 @@ class GuiSession:
                 "project_settings": differ,
                 "status": "current" if held is None else "waiting",
                 "waiting_because": None if held is None else WAITING[held],
-                "unread": self._desk.unread()}
+                "unread": unread}
 
     # ------------------------------------------------------------------
     # the person's side of a proposal (WP-2392)
@@ -6620,11 +6623,16 @@ class GuiSession:
             return {"items": items}
 
     def agents_project(self, path: str | None) -> Project:
-        """The project open here, refused where the agent attached to another."""
+        """The project open here, refused where the agent attached to another.
+
+        One this window renamed or moved since is the same project, unless an
+        agent has another that was opened at the old place.
+        """
         if path is None:
             return self._need_project()
-        p = self.project
-        if p is None or Path(path).resolve() != p.path.resolve():
+        p, named = self.project, Path(path).resolve()
+        if p is None or (named != p.path.resolve() and (
+                named not in self._desk.was_at or named in self._desks)):
             # not "attach() again": that gives the other project, and an agent
             # sent there goes on with its work in the wrong one
             raise GuiError(f"the window no longer has {path} open. Your copy is safe, "
@@ -6664,14 +6672,15 @@ class GuiSession:
         return {"title": title}
 
     def agent_copies(self, body: dict) -> dict:
-        """The folder this window looks in for an agent's fits."""
+        """The folder this window looks in for an agent's fits, and where the
+        project to copy is now."""
         with self._cond:
-            self.agents_project(body.get("project"))
+            p = self.agents_project(body.get("project"))
             desk = self._desk
             if desk.copies is None or not desk.copies.is_dir():
                 root = desk.copies = Path(tempfile.mkdtemp(prefix="rietx-copies-")).resolve()
                 desk.copy_runs = RunReader(lambda: root.glob(f"*/*/{LIVE_DIR}"))
-            return {"folder": str(desk.copies)}
+            return {"folder": str(desk.copies), "project": str(p.path)}
 
     def agent_live(self, query: dict) -> dict:
         """The fit running in one of the agent's copies, with its curve.
@@ -6735,13 +6744,13 @@ class GuiSession:
         wanted = _need(body, "run")
         with self._cond:
             p = self._need_project()
-            root = self._desk.copies
+            desk = self._desk   # another project can open during the look below
+        root = desk.copies
         for folder in () if root is None else root.glob(f"*/*/{LIVE_DIR}/*"):
             if runs.run_id_for(folder) == wanted:
                 runs.request_cancel(folder, who="the person, in the rietx window")
                 with self._cond:
-                    self._desk.send("stopped", len(p.history),
-                                    node=p.refinement._head_id)
+                    desk.send("stopped", len(p.history), node=p.refinement._head_id)
                     self._cond.notify_all()
                 return {"stopping": wanted}
         raise GuiError(f"no fit of the agent's is called {wanted!r}",

@@ -105,6 +105,9 @@ class AgentDesk:
         #: a copy's path -> the agent's words for the work in it (WP-2438)
         self.titles: dict[str, str] = {}
         self._runs_met: set[Path] = set()
+        #: where the project stood before this window renamed or moved it, which
+        #: is what an agent attached by then goes on calling it
+        self.was_at: set[Path] = set()
 
     def left(self) -> None:
         """Another project opens: no page shows this one until it is back."""

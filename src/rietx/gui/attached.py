@@ -676,16 +676,18 @@ class AttachedGui:
         from .._writer import WRITER_FILE
         from ..project import EXPORTS_DIR, HISTORY_FILE, LIVE_DIR, Project
 
+        source = self.path
         if into is None:
-            folder = self._call("POST", "/api/agent/copies",
-                           {"project": str(self.path)})["folder"]
-            into = tempfile.mkdtemp(prefix="copy-", dir=folder)
+            told = self._call("POST", "/api/agent/copies", {"project": str(self.path)})
+            # the person may have renamed it; an earlier rietx does not say
+            source = Path(told.get("project", source))
+            into = tempfile.mkdtemp(prefix="copy-", dir=told["folder"])
         root = Path(into)
-        dest = root / self.path.name
-        if dest.resolve().is_relative_to(self.path.resolve()):
+        dest = root / source.name
+        if dest.resolve().is_relative_to(source.resolve()):
             raise ValueError(f"{dest} is in the person's own folder; pass another "
                              "`into`")
-        shutil.copytree(self.path, dest, ignore=shutil.ignore_patterns(
+        shutil.copytree(source, dest, ignore=shutil.ignore_patterns(
             LIVE_DIR, EXPORTS_DIR, "series", f"{WRITER_FILE}*",
             # `Project.save`'s, gone again before it could be copied
             "*.json.tmp"))
