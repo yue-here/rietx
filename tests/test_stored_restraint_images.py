@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import warnings
 from pathlib import Path
 from typing import get_args
 
@@ -481,14 +482,59 @@ def test_a_structure_document_with_numbers_is_read_onto_codes(dx, op, shift, cod
 
 
 @pytest.mark.parametrize("dx, op, shift, said", [
-    (3.7e-5, 1, (0, 0, 0), "'2_555' or '3_555'"),
-    (0.012, None, (0, 0, 1), "names no operation"),
     (0.012, 1, (5, 0, 0), "has no code"),
+    (3.7e-5, 1, (5, 0, 0), "has no code"),     # it also fits two images, and neither has a code
     (0.012, 8, (0, 0, 0), "names operation 9"),
 ])
 def test_a_structure_document_that_does_not_name_one_image_is_refused(dx, op, shift, said):
     with pytest.raises(ValueError, match=said):
         rx.Phase.model_validate(_old_document(dx, op, shift))
+
+
+@pytest.mark.parametrize("op, both, code", [
+    (1, "'2_645' or '3_645'", "3_645"), (2, "'3_645' or '5_645'", "5_645"), (3, "'4_645' or '7_645'", "7_645")])
+def test_a_structure_saved_alone_opens_on_the_image_release_1_15_fitted_and_warns(op, both, code):
+    """O1 landed beside the axis and no history says when the number was written.  Release 1.15.0 run on these three
+    files compiled operations 3, 5 and 7 (counted from 1), the atom's own list."""
+    assert code == f"{ON_AXIS[op] + 1}_645"
+    doc = {"phases": [_old_document(3.7e-5, op, (1, -1, 0))]}
+    with pytest.warns(UserWarning) as said:
+        structure = rx.Structure.model_validate_json(json.dumps(doc))
+    (w,) = said
+    assert f"restraint 0 (bond on Mn, O1), symmetry_j: a stored number could mean {both}. It was read as {code!r}" in (
+        str(w.message))
+    assert Path(w.filename).name == Path(__file__).name
+    assert _codes(structure) == [[code]]
+    with warnings.catch_warnings():            # saved again, it states its image
+        warnings.simplefilter("error")
+        again = rx.Structure.model_validate_json(structure.model_dump_json())
+    assert _codes(again) == [[code]]
+
+
+@pytest.mark.parametrize("dx", [0.012, 3.7e-5, 0.0])
+def test_a_shift_with_no_operation_saved_alone_opens_on_the_nearest_image_and_warns(dx):
+    """Releases up to 1.14 ignored such a shift, so the saved fit held the nearest image; 1.15 refused the file."""
+    with pytest.warns(UserWarning, match=r"shift of \(0,0,1\) cells names no operation.*nearest image.*'1_556' is") as said:
+        phase = rx.Phase.model_validate(_old_document(dx, None, (0, 0, 1)))
+    assert len(said) == 1 and phase.restraints[0].symmetry_j is None
+
+
+def test_one_warning_names_every_restraint_and_atom_the_file_left_open():
+    """The first atom of a torsion is where it is stored, plus its shift, so that one is stated."""
+    doc = _old_document(3.7e-5, 1)
+    doc["restraints"] += [
+        {"atoms": ["Mn", "O1", "O2", "La"], "target_deg": 0.0, "sigma": 1.0, "op_indices": [None, 2, None, None],
+         "translations": [[0, 1, 0], [0, 0, 0], [1, 0, 0], [0, 0, 0]]},
+        {"atom_i": "Mn", "atom_j": "O2", "target": 2.1, "sigma": 0.1, "op_index": 1, "translation": [0, 0, 0]}]
+    with pytest.warns(UserWarning) as said:
+        phase = rx.Phase.model_validate(doc)
+    (w,) = said
+    for text in ("restraint 0 (bond on Mn, O1), symmetry_j", "restraint 1 (torsion on Mn, O1, O2, La), symmetries[1]",
+                 "symmetries[2]: a stored shift of (1,0,0)"):
+        assert text in str(w.message)
+    assert "symmetries[0]" not in str(w.message) and "restraint 2" not in str(w.message)
+    assert [c for *_, c in restraint_images(phase.restraints[1])] == ["1_565", "5_555"]
+    assert phase.restraints[2].symmetry_j == "2_555"
 
 
 def test_an_op_index_is_refused_with_the_code_to_write():

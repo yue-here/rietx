@@ -1872,6 +1872,51 @@ def test_the_aniso_toggle_replaces_a_ticked_biso_and_comes_back_unticked(
     assert rows() == {".biso": False, ".adp.0": False}
 
 
+def test_the_aniso_toggle_keeps_a_fix_both_ways(blank, tmp_path, pattern_file):
+    """Yue's answer of 2026-12-31: a Biso a person fixed stays fixed as a tensor, and back."""
+    session, client = blank
+    _open(session, tmp_path / "aniso.rex", pattern_file)
+    atom = "phases.0.atoms.La"
+
+    def setting():
+        """The setting of the form the atom has now."""
+        la = session.project.refinement.structure.phases[0].atoms[0]
+        return la.biso.vary if la.aniso is None else la.aniso.u11.vary
+
+    def hold(row, on):
+        assert client.patch("/api/params", {"hold": {f"{atom}.{row}": on}})[0] == 200
+
+    def switch(on):
+        assert client.post("/api/structure/aniso", {"path": atom, "on": on})[0] == 200
+
+    hold("biso", True)
+    switch(True)
+    assert setting() is False
+    switch(False)
+    assert setting() is False
+    hold("biso", False)
+    switch(True)
+    assert setting() is None
+    hold("adp.0", True)                          # fixed after the switch
+    switch(False)
+    assert setting() is False
+
+
+def test_a_new_project_says_which_image_it_took_for_a_restraint_saved_as_a_number(blank, tmp_path, pattern_file):
+    """The project's history holds the code chosen, so this answer is the only place that says it was a choice."""
+    from tests.test_stored_restraint_images import _old_document
+
+    session, client = blank
+    status, answer = client.post("/api/project/new", {
+        "path": str(tmp_path / "old.rex"), "pattern": str(pattern_file),
+        "structure": {"phases": [_old_document(3.7e-5, 1, (1, -1, 0))]},
+        "instrument": {"preset": "bragg_brentano", "radiation": "CuKa"}})
+    assert status == 200, answer
+    (said,) = answer["warnings"]
+    assert "'2_645' or '3_645'. It was read as '3_645'" in said
+    assert session.project.refinement.structure.phases[0].restraints[0].symmetry_j == "3_645"
+
+
 FEATURES = [("stephens_strain", {}, "microstrain", ".microstrain."),
             ("march_dollase", {"axis": [0, 0, 1]}, "preferred_orientation",
              ".preferred_orientation.r"),

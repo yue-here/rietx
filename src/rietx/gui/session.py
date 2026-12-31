@@ -753,6 +753,10 @@ class GuiSession:
         ``"rietveld"`` (WP-2393), the one representation a switch, an Adopt and
         an undo all read.  A pattern-only project has no phase to carry the
         choice, so it keeps the mode it was asked for until a cell is adopted.
+
+        ``warnings`` beside the project is what reading the structure warned
+        (:func:`_warned`), such as the image taken for a restraint an earlier
+        release saved as a number (WP-2435).
         """
         self._require_idle(writes=False)
         path = _need(body, "path")
@@ -767,7 +771,8 @@ class GuiSession:
                 "whose phase you find by indexing it",
                 where=["structure"])
         files = ModelFiles()
-        structure = _as_structure(body.get("structure"), self.uploads, files=files)
+        structure, said = _warned(lambda: _as_structure(
+            body.get("structure"), self.uploads, files=files))
         if _is_typed_cell(body.get("structure")) and body.get("mode") in (
                 None, "rietveld"):
             raise GuiError(
@@ -805,7 +810,7 @@ class GuiSession:
         except (FileExistsError, FileNotFoundError, ValueError, KeyError) as exc:
             raise GuiError(str(exc), code="PROJECT_ERROR") from None
         self._adopt(project, self._hold(Path(project.path)))
-        return self.project_doc()
+        return {**self.project_doc(), "warnings": said}
 
     def _as_pattern_path(self, pattern: Any) -> str:
         """A pattern argument as a path: a server-side one, or a staged upload's.
@@ -3048,7 +3053,9 @@ class GuiSession:
         would get every hexagonal cell wrong.  Off restores ``biso`` from U_eq,
         which weights by the metric.  Both live in ``crystallography.adp``, and
         this is what reaches them.  On unticks ``biso``, as an anisotropic strain
-        unticks the Lorentzian one, and the tensor arrives left to the plan.
+        unticks the Lorentzian one, and the tensor arrives left to the plan, or
+        fixed where Biso was fixed.  Off keeps a fix the same way
+        (``twins.carry_displacement_fix``, which every edit runs).
 
         Recorded as one ``edit_model`` node, like every other model change: it
         changes what the parameter table *contains* (six tied components and
