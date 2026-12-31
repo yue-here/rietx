@@ -79,7 +79,7 @@ names hard dependencies, and *soft* marks a preferred order.
 | [2418](2418-a-collapsed-split-pair-is-halved-at-the-next-call.md) | A collapsed split pair is halved again at the next call | 2026-12-30 | P3 | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
 | [2419](2419-one-set-of-rules-for-every-figure-function.md) | One set of rules for every figure function | 2026-12-24 | P3 | [Unscheduled](#unscheduled-render-what-the-fit-already-knows) |
 | [2425](2425-a-stated-fact-is-not-contradicted.md) | A fact the file or the call states is not contradicted in silence | 2026-12-29 | P2 | [Unscheduled](#unscheduled-the-specimen-is-not-an-angle-and-the-neutron-follow-through) |
-| [2427](2427-a-meaning-beside-the-other-fields.md) | A meaning beside each field of the other models | 2026-12-30 | P3 | [Unscheduled](#unscheduled-the-repo-s-own-process) |
+| [2427](2427-a-meaning-beside-the-other-fields.md) | A meaning beside each field of the other models | 2026-12-31 | P3 | [Unscheduled](#unscheduled-the-repo-s-own-process) |
 
 ## Next, by priority
 
@@ -1055,7 +1055,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2374](2374-the-agent-written-tests-measured.md) | The agent-written tests, measured: can each fail, and whose number does it hold | ✅ 2026-12-17 | — | — |
 | [2377](2377-no-screenshots-in-the-repository.md) | No more screenshots in the repository, and the source archive is built from a list | ✅ 2026-12-16 | — | — |
 | [2385](2385-the-dev-workflow-on-a-windows-desktop.md) | The development workflow on a Windows desktop | 🔄 2026-12-30 | — | — |
-| [2427](2427-a-meaning-beside-the-other-fields.md) | A meaning beside each field of the other models | 🔄 2026-12-30 | P3 | [2027](2027-a-meaning-beside-each-field.md) |
+| [2427](2427-a-meaning-beside-the-other-fields.md) | A meaning beside each field of the other models | 🔄 2026-12-31 | P3 | [2027](2027-a-meaning-beside-each-field.md) |
 
 ### <a id="unscheduled-candidates-named-on-a-use-case-not-yet-on-a-measurement"></a>Candidates — named on a use case, not yet on a measurement
 

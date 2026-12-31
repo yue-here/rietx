@@ -1716,12 +1716,31 @@ class CellCandidate(Base):
 class ShiftTemplateFit(Base):
     """One systematic-shift template fitted **alone** to the deviations.
 
-    ``coefficient`` is in degrees 2θ and means the template's own amplitude:
-    δ(θ) = z (``constant``), s·cos θ (``cos_theta``), t·sin 2θ
-    (``sin_2theta``).  ``residual_ss`` is the weighted residual sum of squares,
-    which is what the separability ratio is computed on — not R², because every
-    template scores R² ≈ 0.99 against a clean trend
+    The separability ratio is computed on ``residual_ss`` and not on R², because
+    every template scores R² ≈ 0.99 against a clean trend
     (``report/schemas.py``'s ``SEPARABILITY_MIN_SS_RATIO``).
+
+    Attributes
+    ----------
+    name
+        The template: ``constant`` for a zero-point shift, ``cos_theta`` for a
+        displaced specimen, ``sin_2theta`` for a transparent one.
+    coefficient
+        The template's amplitude, in degrees 2θ. The shift of a line, observed less
+        true position, is this times 1, cos θ or sin 2θ. From reflection pairs it is
+        NaN where no pair fits the template.
+    stderr
+        The standard error of ``coefficient``, in degrees 2θ. It comes from the
+        scatter of the lines about the template, or of the reflection pairs that
+        agree. 0 where fewer than two pairs do, which is not a precision.
+    r2
+        The share of the lines' weighted squared shifts that the template accounts
+        for, from 0 to 1. 0 from reflection pairs, which do not compute it.
+    residual_ss
+        What the template leaves. It is the sum over the lines of the squared shift
+        left, each divided by its squared esd, and has no unit. From reflection
+        pairs it is 1 over the number of pairs that agree, and 1 where none does.
+        Smaller is better in both.
     """
 
     name: str
@@ -1739,33 +1758,60 @@ class ReflectionPairScreen(Base):
     much agreement there was against how much a structureless list of the same
     size produces.  ``z`` is that comparison; everything else is what it was
     computed from.
+
+    Attributes
+    ----------
+    n_pairs
+        How many of the pairs examined imply a shift of at most 0.2° 2θ either way.
+        This and the numbers below are for the template that gathers the most pairs.
+    n_candidate_triples
+        How many pairs of lines were examined: those whose sin θ stand in a ratio
+        that rounds to a whole number from 2 to 8.
+    n_clustered
+        The most pairs whose shifts all lie within 0.01° 2θ of one pair's. The shift
+        reported is averaged over them.
+    null_k_mean, null_k_std
+        The mean and the standard deviation of ``n_clustered`` over random lists,
+        each with as many lines over the same range and no lattice behind them.
+    z
+        ``n_clustered`` less ``null_k_mean``, divided by ``null_k_std``. A shift is
+        reported from 4 upwards, with three pairs or more. Infinite where the random
+        lists all gave one smaller number.
+    p_value
+        The share of the random lists that gather at least as many pairs, with this
+        list counted as one of them. With 200 lists it cannot be below 1/201.
+    null_replicates
+        How many random lists were drawn.
+    seed
+        The seed they were drawn with.
+    scatter_deg
+        The standard deviation of the shifts of the ``n_clustered`` pairs, in degrees
+        2θ. 0 for fewer than two pairs.
+    n_clustered_by_template
+        ``n_clustered`` under each of the three templates, by name. A template that
+        gathers far fewer pairs than another is not the cause. Empty on a record
+        stored before the field.
+    declined_reason
+        Why no shift was reported, as a sentence. ``None`` where one was.
     """
 
-    #: pairs admitted inside :data:`PAIR_WINDOW_DEG`, of the candidate triples
-    #: (any line pair whose sine ratio rounds to an integer 2 ≤ m ≤
-    #: :data:`PAIR_MAX_M`) that were examined
+    #: the window is :data:`PAIR_WINDOW_DEG`, the ratio's limit :data:`PAIR_MAX_M`
     n_pairs: int
     n_candidate_triples: int
-    #: pairs inside the densest ±:data:`PAIR_CLUSTER_HALF_WIDTH_DEG` window — the
-    #: statistic, and the members the amplitude is averaged over
+    #: the cluster's half-width is :data:`PAIR_CLUSTER_HALF_WIDTH_DEG`
     n_clustered: int
-    #: the same statistic on ``null_replicates`` structureless line lists drawn
-    #: uniformly in sin²θ over the same range, and the standardised gap
+    #: drawn uniformly in sin²θ
     null_k_mean: float
     null_k_std: float
     z: float
     p_value: float
     null_replicates: int
     seed: int
-    #: scatter (° 2θ) of the clustered pairs about the reported amplitude
     scatter_deg: float
-    #: :attr:`n_clustered` under each template of :data:`SHIFT_TEMPLATES`.  Their
-    #: ratios are what the pairs say about the cause: on corundum
-    #: ``sin_2theta`` gathers 3 pairs where the others gather 10, and
+    #: On corundum ``sin_2theta`` gathers 3 pairs where the others gather 10, and
     #: ``constant`` and ``cos_theta`` tie to within one pair on every dataset
-    #: measured.  Empty on a record written before thresholds 1.15.
+    #: measured.  Empty before thresholds 1.15.
     n_clustered_by_template: dict[str, int] = Field(default_factory=dict)
-    #: why no shift was reported, when none was
     declined_reason: str | None = None
 
     @model_validator(mode="before")
@@ -1789,6 +1835,52 @@ class ShiftScreen(Base):
     refined against any of them lands in the same place) while the *cause* is
     not, and reporting the cause anyway is the confident-wrong-singleton failure
     one rank up from the FitReport's.
+
+    Attributes
+    ----------
+    n_lines
+        How many lines the screen was given.
+    templates
+        The three templates, each fitted on its own. Empty where no shift was
+        measured, and with fewer than two lines.
+    best
+        The template that fits best. Read ``separable`` before you take it as the
+        cause. ``None`` where ``templates`` is empty.
+    separable
+        Whether the lines tell ``best`` from the other two. Against reference
+        positions the next best has to leave more than twice its ``residual_ss``.
+        From reflection pairs both others have to gather fewer than 60 % as many
+        pairs. ``False`` also where no shift was measured.
+    separability_ratio
+        The ``residual_ss`` of the next best template over that of ``best``, at most
+        1e6. 0 where it was not computed: from reflection pairs, and where no shift
+        was measured.
+    max_collinearity
+        How alike two of the templates are over the angles of these lines, as the
+        largest cosine between two, from 0 to 1. Near 1, lines at these angles cannot
+        name the cause, however well they are measured. 1 for fewer than two lines.
+    sigma_sys_deg
+        The scatter that ``best`` leaves, in degrees 2θ: the standard deviation of
+        the shifts left, or of the reflection pairs that agree. Where neither was
+        tried it is the value the caller declared. 0 where nothing gave one, and
+        with only two lines.
+    prediction_spread_deg
+        What naming the wrong cause would cost: the largest difference between the
+        shifts that the templates predict at any of the lines, in degrees 2θ. A
+        template that fits clearly worse than ``best`` is left out, by the limits of
+        ``separable``. 0 where one template is left, and where no shift was measured.
+    allowance_deg
+        How far from an observed line a search has to look for a calculated one, in
+        degrees 2θ. It is the size of the ``best`` amplitude plus three times its
+        standard error, since a search compares with uncorrected positions. 0 where
+        no shift was measured.
+    source
+        ``measured`` where the lines were compared with reference positions,
+        ``reflection_pairs`` where the shift came from the list alone, and
+        ``unavailable`` where no shift was measured. That last is not a shift of zero.
+    pairs
+        The evidence from the reflection pairs, also where they gave no shift.
+        ``None`` where they were not tried.
     """
 
     n_lines: int
@@ -1797,14 +1889,12 @@ class ShiftScreen(Base):
     separable: bool = False
     separability_ratio: float = 0.0
     max_collinearity: float = 0.0
-    #: residual scatter (°2θ) after removing the best template — the σ_sys floor
-    #: WP-1020's tolerance model adds in quadrature to each line's own σ
+    #: the σ_sys floor WP-1020's tolerance model adds in quadrature to each
+    #: line's own σ
     sigma_sys_deg: float = 0.0
-    #: largest disagreement (°2θ), over the angles actually sampled, between the
-    #: corrections the **competitive** templates predict — competitive meaning
-    #: within ``SEPARABILITY_MIN_SS_RATIO`` of the best residual sum of squares.
-    #: It is the cost of choosing the wrong cause, reported rather than argued,
-    #: and the qualifier is load-bearing.  Measured (WP-1019) on a 0.10° cos θ
+    #: Only the **competitive** templates count, within
+    #: ``SEPARABILITY_MIN_SS_RATIO`` of the best residual sum of squares, and
+    #: the qualifier is load-bearing.  Measured (WP-1019) on a 0.10° cos θ
     #: displacement sampled over 10-25° 2θ, where the screen correctly refuses to
     #: name a cause: over **all three** templates the predictions differ by
     #: 0.046°, nearly half the shift — but ``sin_2theta`` is not competitive
@@ -1815,28 +1905,20 @@ class ShiftScreen(Base):
     #: cause, and averaging it in overstates the risk forty-fold.  Read this field
     #: rather than inferring the risk from ``separable``.
     prediction_spread_deg: float = 0.0
-    #: **What a search window must span** (° 2θ), which is *not* ``sigma_sys_deg``
-    #: and the difference is the whole reason this field exists.  ``sigma_sys_deg``
-    #: is the scatter the winning template *leaves*; the window has to span the
-    #: shift's own **amplitude**, because a candidate's positions are matched
-    #: against uncorrected lines — ``refine_with_shift`` fits the template only
-    #: after a candidate survives.  Measured on SRM 660c the two are 0.0078° and
+    #: **Not** ``sigma_sys_deg``, and the difference is the whole reason this
+    #: field exists: ``refine_with_shift`` fits the template only after a
+    #: candidate survives.  Measured on SRM 660c the two are 0.0078° and
     #: 0.037°, a factor 4.3, and declaring the smaller one makes the search find
     #: **nothing** while declaring the larger one recovers the certificate.  The
-    #: cluster scatter is carried in quadrature so a list whose shift is
-    #: consistent with zero (11-BM NAC: 0.0003°) still opens a window wide enough
-    #: for the precision behind that zero.
+    #: standard errors are added so a list whose shift is consistent with zero
+    #: (11-BM NAC: 0.0003°) still opens a window wide enough for the precision
+    #: behind that zero.
     allowance_deg: float = 0.0
-    #: ``"measured"`` when reference positions were supplied and the templates
-    #: were fitted; ``"reflection_pairs"`` when
-    #: :mod:`rietx.indexing.pairs` recovered it from harmonic pairs with no
-    #: reference at all; ``"unavailable"`` when neither was possible — see
-    #: :func:`rietx.indexing.quality.assess_peak_list`.  Which of the first two
-    #: produced a number matters because their failure modes differ (a wrong
-    #: reference versus accidental agreement); what they share is trust, and that
-    #: is :data:`TRUSTED_SHIFT_SOURCES` rather than a widened label.
+    #: Written by :func:`rietx.indexing.quality.assess_peak_list`.  Which of the
+    #: first two produced a number matters because their failure modes differ (a
+    #: wrong reference versus accidental agreement); what they share is trust,
+    #: and that is :data:`TRUSTED_SHIFT_SOURCES` rather than a widened label.
     source: Literal["measured", "reflection_pairs", "unavailable"] = "unavailable"
-    #: the pair screen's own evidence, when ``source == "reflection_pairs"``
     pairs: "ReflectionPairScreen | None" = None
 
 
@@ -1856,8 +1938,61 @@ class DataQualityReport(Base):
     caveat.
 
     Every threshold this verdict rests on is a module constant in
-    ``schemas/indexing.py`` with its reasoning, and ``thresholds_version``
-    records which set produced it.
+    ``schemas/indexing.py`` with its reasoning.
+
+    Attributes
+    ----------
+    n_usable
+        How many lines indexing may use, as ``PeakList.usable`` returns them.
+    n_total
+        How many lines the list holds, those kept out of indexing included.
+    two_theta_min, two_theta_max
+        The first and last angle of the data that were searched for lines, in
+        degrees 2θ. On a list made from positions, the lowest and the highest
+        position.
+    source
+        ``fitted`` where each line was fitted to a pattern, ``positions`` where the
+        positions were given, with esds that were assumed or given beside them.
+    sigma_two_theta_median, sigma_two_theta_worst
+        The median and the largest esd of a usable line's position, in degrees 2θ.
+        NaN with fewer than two usable lines, as the next two are.
+    relative_sigma_q_median
+        The median of σ(Q)/Q over the usable lines, with no unit. Above 1e-3 cells
+        that lie close together are hard to tell apart. A fitted list is still
+        searched there, and no candidate is then graded ``high``.
+    sigma_over_spacing
+        The median σ(Q) over the mean gap between neighbouring lines in Q, with no
+        unit. Above about 1 the lines are not resolved, and no search can tell a
+        right cell from a wrong one.
+    lines_per_dof
+        For each crystal system, the usable lines per free parameter of its cell.
+        Empty with fewer than two usable lines.
+    systems_supported
+        The crystal systems with at least 5 usable lines per free cell parameter. On
+        four lines it is ``cubic`` alone, and a cell then has to index every line.
+        Empty where the list cannot be searched.
+    fom_undefined
+        The figures of merit that need more lines than the list has, each with the
+        reason. The ranking does without them. Empty from 20 usable lines upwards,
+        and with fewer than two, where nothing was assessed.
+    volume_envelope
+        For each crystal system, Smith's (1977) estimate of the cell volume, in Å³.
+        It is read from the d-spacing of the 20th usable line, or of the last where
+        there are fewer. The caller can name another line, and from the 193rd on the
+        estimate is infinite. It is a mean and not a limit, so a search goes up to
+        1.5 times it. Empty with fewer than two usable lines.
+    shift
+        What is known of a systematic shift of the lines. ``None`` with fewer than
+        two usable lines.
+    supports_indexing
+        Whether the list can be searched in any crystal system. It takes four usable
+        lines.
+    abstained_reason
+        Why it cannot be searched, as a sentence. ``None`` where it can.
+    thresholds_version
+        The version of the limits the report was made with.
+    diagnostics
+        What was noticed, as messages with a code.
     """
 
     n_usable: int
@@ -1865,34 +2000,26 @@ class DataQualityReport(Base):
     two_theta_min: float
     two_theta_max: float
     source: Literal["fitted", "positions"]
-    #: median and worst σ(2θ) over the usable lines, ° 2θ
     sigma_two_theta_median: float
     sigma_two_theta_worst: float
-    #: median σ(Q)/Q — a dimensionless resolving power, see
-    #: :data:`MAX_RELATIVE_SIGMA_Q`
+    #: judged against :data:`MAX_RELATIVE_SIGMA_Q`
     relative_sigma_q_median: float
-    #: median σ(Q) over the mean spacing between neighbouring Q values.  Above
-    #: ~1 the lines are not individually resolved in Q and no tolerance can
-    #: separate a right cell from a wrong one.
     sigma_over_spacing: float
-    #: usable lines ÷ metric DOF, per system — the system-dependent half of
-    #: "enough lines" (:data:`MIN_LINES_PER_DOF`)
+    #: the system-dependent half of "enough lines" (:data:`MIN_LINES_PER_DOF`)
     lines_per_dof: dict[str, float] = Field(default_factory=dict)
-    #: systems this list can support a search in at all; ``["cubic"]`` on a list
-    #: of :data:`MIN_LINES_CUBIC` lines, where a cell must index every line
+    #: ``["cubic"]`` on a list of :data:`MIN_LINES_CUBIC` lines
     systems_supported: list[str] = Field(default_factory=list)
-    #: figures of merit undefined on this list, name → reason (WP-1043).  A
-    #: property of the *peak list* — its line count — not of any candidate, so
-    #: the panel shrinks by exactly these members for every candidate alike and
-    #: Borda ranks over what remains.  Filled from ``fom.panel_undefined``, the
-    #: one authority; empty at or above :data:`PEAK_MIN_USABLE_LINES`.
+    #: A property of the *peak list* — its line count — not of any candidate
+    #: (WP-1043), so the panel shrinks by exactly these members for every
+    #: candidate alike and Borda ranks over what remains.  Filled from
+    #: ``fom.panel_undefined``, the one authority, at
+    #: :data:`PEAK_MIN_USABLE_LINES`.
     fom_undefined: dict[str, str] = Field(default_factory=dict)
-    #: Smith (1977) envelope on the unit-cell volume, Å³, from d at the N-th
-    #: line — the default ``max_volume`` for a search, **per system** because the
-    #: bound differs by up to 96× across them (a cubic F lattice shows ~96× fewer
-    #: distinct lines than a primitive triclinic one of the same volume, so the
-    #: same N lines admit a correspondingly larger cell).  One number would
-    #: therefore either exclude the true cubic cell or be useless for triclinic.
+    #: **Per system** because the estimate differs by up to 96× across them (a
+    #: cubic F lattice shows ~96× fewer distinct lines than a primitive triclinic
+    #: one of the same volume, so the same N lines admit a correspondingly larger
+    #: cell).  One number would therefore either exclude the true cubic cell or
+    #: be useless for triclinic.
     volume_envelope: dict[str, float] = Field(default_factory=dict)
     shift: ShiftScreen | None = None
     supports_indexing: bool = True
