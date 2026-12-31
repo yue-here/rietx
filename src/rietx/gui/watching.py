@@ -766,12 +766,19 @@ def _called(run: runs.Run) -> dict:
     its project.
 
     The recorder writes its own default as it writes a caller's ``label=``, so
-    the default is worked out again here (``RunRecorder._default_label``).
+    the default is worked out again here (``RunRecorder._default_label``).  In a
+    project that is any project folder's name, since a rename or a copy of the
+    folder leaves the old one in its runs.  A run with no ``meta.json`` keeps
+    its label, since the start it would go by is its log's last write.
     """
     project = runs.project_of(run.path)
-    made_up = (project.name if project is not None
-               else Path(run.meta.cwd).name if run.meta is not None and run.meta.cwd else None)
-    return {"name": None if run.label == made_up else run.label,
+    if run.meta is None:
+        made_up = False
+    elif project is not None:
+        made_up = run.label.endswith(_about.PROJECT_SUFFIX)
+    else:
+        made_up = bool(run.meta.cwd) and run.label == Path(run.meta.cwd).name
+    return {"name": None if made_up else run.label,
             "project": None if project is None else project.stem}
 
 

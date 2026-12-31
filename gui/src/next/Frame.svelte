@@ -2005,10 +2005,20 @@
   /** up until it is put away, where the pointer alone called up the other */
   const barKept = $derived(barDocked || (barLists && barCalled && !barRoom));
   const barUp = $derived(barKept || (barLists && barHover));
-  // before the bar goes: a keyboard on it goes to its button
+  // before the bar goes with the window's width: it floats on while a dialog of
+  // its own is up or a project is opening, and else a keyboard on it goes to its
+  // button
   $effect.pre(() => {
-    if (barRoom) barCalled = false;
-    else if (untrack(() => barOpen && !barCalled) && document.activeElement?.closest?.("aside.bar.docked")) barButton?.focus();
+    const docks = barRoom;
+    untrack(() => {
+      const goes = docks ? barCalled && !barOpen : barOpen && !barCalled;
+      const held = goes && !!bar?.asks();
+      if (docks) {
+        if (held) barHover = true;
+        barCalled = false;
+      } else if (held) barCalled = true;
+      if (goes && !held && !barHover && document.activeElement?.closest?.("aside.bar")) barButton?.focus();
+    });
   });
 
   let barTimer: ReturnType<typeof setTimeout> | undefined;
@@ -2065,6 +2075,9 @@
   /** Read the bar's list. Asked while an answer is on its way, it reads once
    *  more after that, so the last thing that changed is in it. */
   let listTag: string | null = null;
+  /** the day the runs were last named on, since a run of today's goes by its
+   *  time alone */
+  let namedOn = "";
   let listAsked: "no" | "once" | "again" = "no";
   async function loadProjects() {
     if (listAsked !== "no") {
@@ -2076,7 +2089,10 @@
       try {
         if (barOfRuns) {
           const answer = await api.watchRuns(listTag);
+          const today = new Date().toDateString();
           if (answer) [listTag, runListing] = [answer.tag, answer.listing];
+          else if (runListing && today !== namedOn) runListing = { ...runListing };
+          namedOn = today;
         } else {
           const answer = await api.projects(listTag, filesAsked(unfolded));
           if (answer) [listTag, listing] = [answer.tag, answer.listing];
@@ -2132,6 +2148,7 @@
     drawing = false;
     showBottom = false;
     maxed = false;
+    barHover = barCalled = false; // a floating bar is for the moment
     await loadLists();
   }
 

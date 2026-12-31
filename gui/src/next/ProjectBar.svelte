@@ -125,7 +125,9 @@
 
   /** Whether something the bar opened holds it: a row's menu, or the folder
    *  browser. The frame asks before it puts a hovered bar away. */
-  export const holds = (): boolean => !!menu || !!browse || opening;
+  export const holds = (): boolean => !!menu || asks();
+  /** The same without the menu, which a resize closes. */
+  export const asks = (): boolean => !!browse || opening;
 
   /** Put the keyboard on the open project's row, for a bar opened by key. */
   export async function focus() {
@@ -330,10 +332,11 @@
               <button class="pick row" class:held role="treeitem" aria-selected={isOpen}
                 aria-level={row.level} aria-posinset={row.at} aria-setsize={row.of} aria-expanded={row.open ?? undefined}
                 aria-disabled={held ? true : undefined} data-key={row.key}
-                tabindex={row.key === tabbed ? 0 : -1} title={row.kind === "run" ? runTip(row.run) : tipOf(row, held)}
+                tabindex={row.key === tabbed ? 0 : -1} title={row.kind === "run" ? runTip(row.run, () => row.started) : tipOf(row, held)}
                 onfocus={() => (stop = row.key)} onclick={(e) => pick(row, e)}>
                 {#if row.kind === "files"}<span class="chev" class:down={row.open} aria-hidden="true">›</span>{/if}
-                <span class="name" class:gone={project?.missing} class:tailed={row.tail}>{row.name || (project && projectStem(project.path))}</span>
+                <span class="name" class:gone={project?.missing} class:tailed={row.tail}
+                  style:min-width={row.tail ? `${Math.min(3, row.name.length)}ch` : undefined}>{row.name || (project && projectStem(project.path))}</span>
                 {#if row.tail}<span class="tail">{row.tail}</span>{/if}
                 <span class="state">{row.state}</span>
               </button>
@@ -504,13 +507,18 @@
     text-overflow: ellipsis;
   }
 
+  /* the name gives its width up first, down to its first letters, then the
+     tail, and the state never */
   .name.tailed {
-    flex: 0 1 auto;
+    flex: 0 1000 auto;
   }
 
   .tail {
-    flex: 1 0 auto;
+    flex: 1 1 auto;
+    min-width: 0;
     margin-left: -8px; /* the row's gap */
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .state {

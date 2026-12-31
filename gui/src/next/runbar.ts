@@ -74,14 +74,14 @@ export function startedAt(t: number, now?: number, digits?: 3): string {
     hour: "2-digit", minute: "2-digit", second: "2-digit", fractionalSecondDigits: digits }).format(t * 1000);
 }
 
-/** When each unnamed run started, by its id. Those of one second, which a pool
- *  or a quick fit makes, are told apart by the millisecond. */
-function times(runs: readonly RunRow[], now: number): Map<string, string> {
+/** The unnamed runs that started in one second with another, which a pool or a
+ *  quick fit makes, by id. Their times go to the millisecond. */
+function crowded(runs: readonly RunRow[]): Set<string> {
   const unnamed = runs.filter((run) => run.name === null);
   const second = (run: RunRow) => `${run.project}/${Math.floor(run.created)}`;
   const count = new Map<string, number>();
   for (const run of unnamed) count.set(second(run), (count.get(second(run)) ?? 0) + 1);
-  return new Map(unnamed.map((run) => [run.id, startedAt(run.created, now, count.get(second(run))! > 1 ? 3 : undefined)]));
+  return new Set(unnamed.filter((run) => count.get(second(run))! > 1).map((run) => run.id));
 }
 
 /** Each run's name in the list, by its id, for whatever else names it. */
@@ -91,11 +91,15 @@ export function namesOf(runs: readonly RunRow[], now: number = Date.now()): Map<
 
 /** The rows, as the tree draws them. */
 export function runRows(runs: readonly RunRow[], now: number = Date.now()): RunTreeRow[] {
-  const at = times(runs, now);
-  return runs.map((run, i) => ({ kind: "run", key: run.id, run, level: 1,
-    name: run.name ?? run.project ?? at.get(run.id)!,
-    tail: run.name === null && run.project ? `, ${at.get(run.id)}` : undefined,
-    state: runState(run), open: null, at: i + 1, of: runs.length }));
+  const close = crowded(runs);
+  return runs.map((run, i) => {
+    const digits = close.has(run.id) ? 3 : undefined;
+    const at = startedAt(run.created, now, digits);
+    return { kind: "run", key: run.id, run, level: 1, name: run.name ?? run.project ?? at,
+      tail: run.name === null && run.project ? `, ${at}` : undefined,
+      started: startedAt(run.created, undefined, digits),
+      state: runState(run), open: null, at: i + 1, of: runs.length };
+  });
 }
 
 /** The list to draw while the pointer is on it: the rows it had, each saying

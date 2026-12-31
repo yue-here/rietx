@@ -541,6 +541,49 @@ def test_a_bar_left_open_hides_where_it_cannot_dock_and_comes_back(window, serve
     assert kept() is True
 
 
+def test_a_bar_that_goes_with_the_width_keeps_its_dialog_and_the_keyboard(window, served):
+    least = _docks_at()
+    page = window(least)
+    bar, button = page.locator(BAR), _button(page)
+    dialog = page.locator(f"{BAR} [role=dialog]")
+    size = lambda w: page.set_viewport_size({"width": w, "height": 900})  # noqa: E731
+    button.click()
+    _row(page, "moved").click()
+    page.get_by_role("menuitem", name="Locate…").click()
+    dialog.wait_for()
+    size(least - 1)
+    expect(page.locator(f"{BAR}:not(.docked)")).to_have_count(1)
+    expect(dialog).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(dialog).to_have_count(0)
+    page.keyboard.press("Escape")
+    expect(bar).to_have_count(0)
+    size(least)
+    expect(page.locator(f"{BAR}.docked")).to_have_count(1)
+    button.click()                              # the choice is closed now
+    expect(bar).to_have_count(0)
+
+    # called up where it cannot dock, it goes as the window widens
+    size(least - 1)
+    button.click()
+    _row(page, "FAp_900C").focus()
+    size(least)
+    expect(bar).to_have_count(0)
+    expect(button).to_be_focused()
+
+    # and it does not outlive the project
+    size(least - 1)
+    button.click()
+    expect(bar).to_have_count(1)
+    page.locator("header .fm-name").click()
+    page.get_by_role("menuitem", name="Close").click()
+    expect(bar).to_have_count(0)
+    page.locator("button.row", has_text="FAp_1000C").first.click()
+    page.locator("section.model table").first.wait_for()
+    page.wait_for_timeout(300)
+    expect(bar).to_have_count(0)
+
+
 def _tip_beside(page, row) -> None:
     """The row's tooltip is right of the bar, level with the row, and in the window."""
     page.mouse.move(page.viewport_size["width"] - 40, 300)

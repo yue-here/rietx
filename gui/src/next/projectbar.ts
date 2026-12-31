@@ -101,7 +101,8 @@ interface Drawn {
   key: string;
   level: number;
   name: string;
-  /** the end of its name, which a long name's cut leaves whole */
+  /** the end of its name, which is cut only once the name is down to its first
+   *  letters */
   tail?: string;
   state: string;
   /** what is under it shows; null where nothing is */
@@ -122,6 +123,8 @@ export interface ProjectTreeRow extends Drawn {
 export interface RunTreeRow extends Drawn {
   kind: "run";
   run: RunRow;
+  /** when it started, as its tooltip says it: whole where the row is cut */
+  started: string;
 }
 
 export type TreeRow = ProjectTreeRow | RunTreeRow;

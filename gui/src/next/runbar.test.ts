@@ -49,6 +49,9 @@ describe("a run's row", () => {
     expect([...namesOf(runs, at).values()]).toEqual(rows.map((r) => r.name + (r.tail ?? "")));
     expect(new Set(rows.map((r) => r.name)).size).toBe(4);
     expect(rows[1].name).toMatch(/02.10.250/);
+    // whole in the tooltip, where a row has no room for it
+    expect(rows[1].started).toMatch(/02.10.250/);
+    expect(rows[2].started).not.toMatch(/02.10.000/);
     expect([rows[2].name, rows[2].tail, rows[3].tail]).toEqual(["FAp", `, ${today}`, undefined]);
   });
   it("keeps its place while the pointer is on the list, and says what it says now", () => {

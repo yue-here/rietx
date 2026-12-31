@@ -260,6 +260,20 @@ def test_a_run_nobody_named_says_so(batch, window, monkeypatch):  # noqa: F811
     assert (shown["name"], shown["project"], shown["created"]) == (None, "a", rows[0]["created"])
 
 
+def test_a_renamed_projects_runs_are_still_unnamed(batch, window):  # noqa: F811
+    _ended(batch(None, batch.folder / "old.rex" / "live"))
+    _ended(batch("mine", batch.folder / "old.rex" / "live"))
+    (batch.folder / "old.rex").rename(batch.folder / "new.rex")
+    rows = window(batch.folder).run_list()["runs"]
+    assert [(r["name"], r["project"]) for r in rows] == [("mine", "new"), (None, "new")]
+
+
+def test_a_run_whose_start_was_not_recorded_goes_by_its_label(batch, window):  # noqa: F811
+    run = _ended(batch(None, batch.folder / "a.rex" / "live"))
+    (run.dir / runs.META_FILE).unlink()
+    assert [r["name"] for r in window(batch.folder).run_list()["runs"]] == ["a.rex"]
+
+
 def test_a_window_on_a_project_lists_no_runs(tmp_path, window):  # noqa: F811
     root = tmp_path / "a.rex"
     os.makedirs(root)

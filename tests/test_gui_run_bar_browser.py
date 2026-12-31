@@ -203,6 +203,30 @@ def test_runs_nobody_named_go_by_their_start(opened, batch):  # noqa: F811
     expect(page.locator(".graphs .gtitle")).to_contain_text(second)
 
 
+@pytest.mark.parametrize("density", ["default", "reading"])
+def test_a_long_start_time_cuts_no_state_and_leaves_the_project(opened, tmp_path, density):  # noqa: F811
+    for i, part in enumerate((0.0, 0.25)):
+        run = tmp_path / "tray" / "FAp_1000C.rex" / "live" / f"run-{i}"
+        run.mkdir(parents=True)
+        (run / runs.EVENTS_FILE).write_text("", encoding="utf-8")
+        (run / runs.META_FILE).write_text(json.dumps(
+            {"record": "run", "label": "FAp_1000C.rex", "created": 1.7e9 + part}), encoding="utf-8")
+        (run / runs.STATUS_FILE).write_text(json.dumps(
+            {"state": "done", "rwp": 0.1234, "heartbeat": 1.7e9 + 3}), encoding="utf-8")
+    page = opened(tmp_path / "tray", width=1500, density=density)
+    # the longest form of a time: a month's name first, and AM or PM
+    page.add_init_script("{ const D = Intl.DateTimeFormat;"
+                         " Intl.DateTimeFormat = function (_, o) { return new D('en-US', o); }; }")
+    page.reload()
+    _keep_open(page)
+    expect(_rows(page)).to_have_count(2)
+    for row in _rows(page).all():
+        at, name, state = row.bounding_box(), row.locator(".name").bounding_box(), row.locator(".state").bounding_box()
+        assert name["width"] > 15
+        assert state["x"] + state["width"] <= at["x"] + at["width"] - 11
+    assert re.search(r":20\.250 [AP]M", _rows(page).first.get_attribute("title"))
+
+
 @pytest.mark.parametrize("below", [1, 100])
 def test_a_floating_list_closes_on_a_pick_and_moves_nothing(opened, batch, below):  # noqa: F811
     _old(batch.folder, 3)
