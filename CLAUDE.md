@@ -18,8 +18,8 @@ docstring or milestone record the clause names.
 ```sh
 uv venv --python 3.12 && uv pip install --python .venv -e ".[dev]"   # setup (once; Windows: bin/ is Scripts/); a WORKTREE needs its own venv; --python stops an inherited VIRTUAL_ENV retargeting main's; an arm64 Mac names the arch, cpython-3.12-macos-aarch64-none, or a probe's x86_64 interpreter makes it a Rosetta venv (session_start.python_request)
 uv pip install --python .venv -e ".[dev,jax,torch]"   # + optional jax/torch backends
-.venv/bin/python -m pytest -n auto --dist loadgroup    # full suite ~15-30 min, incl. real-data acceptance (counts: § Numbers)
-.venv/bin/python -m pytest -n auto --dist loadgroup -m "not slow"   # skip acceptance, ~3-5 min
+.venv/bin/python -m pytest -n auto --dist loadgroup    # full suite ~4 h in CI, incl. real-data acceptance (counts: § Numbers)
+.venv/bin/python -m pytest -n auto --dist loadgroup -m "not slow"   # skip acceptance, ~20 min on a 12-core desktop
 .venv/bin/python -m pytest tests/test_cross_backend.py # Jacobian agreement matrix; rows self-skip without their backend
 .venv/bin/python -m tests.bethanechol_benchmark        # the graded indexing benchmark (~1 h; run it ALONE — engine budgets are wall-clock)
 .venv/bin/python -m ruff check src tests examples      # lint (must be clean)
