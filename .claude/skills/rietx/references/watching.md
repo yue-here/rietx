@@ -31,7 +31,7 @@ event console, both updating as you fit. A region they have zoomed into stays
 zoomed while the stages go past.
 
 `rietx gui --watch PATH` draws more: a `.rex` project's parameters, history
-and report, or a folder's series.
+and report, or a folder's runs in a list, each with its own graphs.
 
 Give them the command and the port, and say which run is yours if the directory
 holds several. Name the run as you start it, with `label=` on the fit verb

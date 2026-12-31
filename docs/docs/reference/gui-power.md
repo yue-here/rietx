@@ -410,8 +410,8 @@ indices int32, so a browser reads each array without copying it.
 
 | Route | Is |
 |---|---|
-| `POST /api/watch/show` · `POST /api/watch/copy` | under `rietx gui --watch`: show one history node, or follow the newest with `null`; open a working copy in a window of its own. `GET /api/watch/curve` is the last curve of a run with no view of its own. Every other route that writes answers 403 there |
-| `POST /api/run` · `POST /api/cancel` · `GET /api/run/state` | start the plan; ask it to stop between iterations; where it is |
+| `POST /api/watch/show` · `POST /api/watch/copy` | under `rietx gui --watch`: show one history node (`node_id`), or follow the newest with `null`; open a working copy in a window of its own. For a watched folder the first takes `run`, the id of a run that `GET /api/watch/runs` lists, or `null`. That list has `folder`, `older`, the number of runs left out, and `runs`, newest first. Each run has its `id`, `name`, `created`, `state`, `stopping`, `run`, how far it has got, `patterns`, `rwp`, a fraction, and `project`. It answers 304 to an `If-None-Match` that still holds. `GET /api/watch/curve` is the last curve of a run with no view of its own. Every other route that writes answers 403 there |
+| `POST /api/run` · `POST /api/cancel` · `GET /api/run/state` | start the plan; ask it to stop between iterations; where it is. In a watching window `/api/cancel` takes `run`, the id of the run it was asked about, and answers 409 where another is on screen |
 | `GET /api/result` | the fit's numbers, without the curves. It waits for the curve of a newly opened project |
 | `GET /api/result/curves` | every channel of the pattern and, after a fit, its curves on the channels it kept |
 | `GET /api/result/whole` | the whole `RefinementResult` as one document, curves included, as a script reads it |

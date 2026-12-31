@@ -58,6 +58,7 @@ A bar you keep open is still there the next time you start the GUI.
 In a window of 1403 px or more it stands beside the graphs (1419 px at the Reading density, 1387 px at Compact).
 In a narrower one it floats over them, and closes when you pick a project or press `Esc`.
 While a run is in flight you can read the other rows, but not open them.
+In a window that watches a folder, the bar lists [that folder's runs](../guides/watch.md) instead.
 
 A filter you typed, an edit you have not applied and a half-typed text buffer
 all survive a look at another tab.
