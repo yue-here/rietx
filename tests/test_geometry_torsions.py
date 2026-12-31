@@ -690,7 +690,7 @@ def test_a_restraint_on_a_straight_chain_is_refused():
 def test_the_restraint_schema_refuses_what_it_would_ignore():
     with pytest.raises(ValueError):
         TorsionRestraint(atoms=["A", "B", "C"], target_deg=0.0, sigma=1.0)
-    with pytest.raises(ValueError, match="would be ignored"):
+    with pytest.raises(ValueError, match="give its CIF symmetry code as symmetries"):
         TorsionRestraint(atoms=["A", "B", "C", "D"], target_deg=0.0, sigma=1.0,
                          translations=[(0, 0, 0), (1, 0, 0), (0, 0, 0), (0, 0, 0)])
     with pytest.raises(ValueError, match="finite"):

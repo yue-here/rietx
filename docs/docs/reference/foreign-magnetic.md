@@ -50,7 +50,7 @@ A file that uses them typically restates the magnetic sites in a second `str`, a
 One form is read: a separate magnetic-only width, written the way a writer has to state it, since TOPAS has one peak shape per `str`.
 A `"<name> magnetic part"` `str` whose every site is `mag_only` and carries a moment is merged back into `<name>`, its moments onto the sites of the same label.
 The part's scale, cell, space group and each site's position, element and occupancy must equal `<name>`'s, and every part site needs a site of that label in `<name>`.
-The merge takes the part's `mag_space_group`, its ion and its moments' refine flags, and [`TOPAS_MAGNETIC_PART_MERGED`](diagnostics-projects.md#topas_magnetic_part_merged) reports it.
+The merge takes the part's `mag_space_group`, its ion and its moments, and [`TOPAS_MAGNETIC_PART_MERGED`](diagnostics-projects.md#topas_magnetic_part_merged) reports it.
 Every other refusal the part states stays in force, and a `mag_only_for_mag_sites` `str` is still refused.
 The two widths come back from parameters named as rietx writes them, reported as [`TOPAS_PHASE_TERM_READ`](diagnostics-projects.md#topas_phase_term_read).
 
@@ -121,7 +121,7 @@ So `rietx.io.projects.fullprof.to_structure` reads it as the moments of that cou
 The moments are μ<sub>B</sub> on unit vectors along the cell axes.
 That is magCIF's basis, so the numbers carry over as written.
 [`FULLPROF_MAGNETIC_PHASE_READ`](diagnostics-projects.md#fullprof_magnetic_phase_read) reports the merge.
-A moment carries one refine flag, so a site whose file frees only some of its three moment columns (`Jbt = -1` with only M coded, say) comes in with the whole moment free, and the message names the site.
+A moment has one refine setting for its three components, so rietx cannot refine only some of them. Where the file does (`Jbt = -1` with only M coded, say), the message names the site.
 
 Every other magnetic phase is refused by name, naming the phase and the reason:
 

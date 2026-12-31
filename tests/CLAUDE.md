@@ -12,9 +12,9 @@ tested (WP-1070's difference was one whole-suite run launched mid-edit and
 therefore repeated; `docs/milestones/process.md`):
 
 1. **The files you just touched** — seconds, continuously, while writing.
-2. **The fast suite** (`-m "not slow"`, 3-5 min) — before a substantial commit,
+2. **The fast suite** (`-m "not slow"`, ~20 min) — before a substantial commit,
    and once before the handover. This is the gate.
-3. **The full suite** (~15-30 min) — **once, on the final tree**, and only when
+3. **The full suite** (~4 h in CI) — **once, on the final tree**, and only when
    the change can move a measured number. A docs-only, test-only or GUI-only
    WP does not run it at all. Never launch it while still editing: the tree it
    collected is the tree it reports on.

@@ -37,6 +37,10 @@ metadata. Nothing here seeds a fit. The import wizard fills in a form the person
   declared at the start gives µR 3.41. Declared by an edit it gives `result.absorption` = `None`, and no code says so.
   A radius changed by an edit from 0.05 to 0.5 mm keeps 3.41. A fix moves fitted Biso and scales. The plate's µt goes
   through the same function and was not run, nor was the GUI's instrument form.
+- **2026-12-30, from WP-2427.** An indexing result names the wrong least-squares driver. `index_pattern` builds its
+  `Provenance` with no `backend`, `dtype` or `solver` (`indexing/workflow.py`), so `IndexingResult.provenance.solver` is the
+  schema's default, `trf`. Its Le Bail fits run on `Refinement`'s default, `lm`. Read in the code and not run. The fix is to
+  pass the three, and then to take the sentence about it out of `Provenance`'s `backend` entry.
 
 ## Tasks
 
