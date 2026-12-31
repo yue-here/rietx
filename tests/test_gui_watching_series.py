@@ -54,7 +54,7 @@ def test_a_series_is_drawn_as_it_runs_and_once_it_has_ended(agent, window, tmp_p
     steps = agent.steps()
     next(steps), next(steps)  # the second pattern's fit begins
     run = _look(session)["watch"]["run"]
-    assert (run["kind"], run["label"], run["state"], run["landed"]) == (
+    assert (run["kind"], run["name"], run["state"], run["landed"]) == (
         "series", "ramp", "running", 1)
     assert session.project_doc()["record"]
 
@@ -164,7 +164,7 @@ def test_a_run_with_no_view_shows_its_title_its_state_and_its_last_curve(
                  ".fit([data, data], plan='mccusker_default',"}[kind] + f" label='one of a batch', telemetry={str(runs)!r})")
     session = window(runs)
     run = _look(session)["watch"]["run"]
-    assert (run["kind"], run["label"], run["state"]) == ("fit", "one of a batch", "done")
+    assert (run["kind"], run["name"], run["state"]) == ("fit", "one of a batch", "done")
     if kind == "joint":  # it records no curve, and the window says so
         assert run["drawn"] is None
         with pytest.raises(GuiError, match="no curve"):

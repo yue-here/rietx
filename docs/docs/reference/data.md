@@ -482,6 +482,8 @@ The [parameter map](parameters.md#atoms) gives the names of the shifts.
 
 An atom has one displacement model.
 With `aniso` set, `biso` is a record of the starting estimate, and asking to refine both raises.
+A `biso` that is fixed in the working model stays fixed as a tensor when `Refinement.edit` adds the `aniso` block, and a fixed tensor stays fixed as a `biso`.
+Setting the new block's `vary` to `True` in the same edit refines it instead.
 `biso` has no bounds, as in FullProf, TOPAS and GSAS-II.
 [`BISO_NEGATIVE`](diagnostics-refinement.md#biso_negative) and [`BISO_UNUSUALLY_LARGE`](diagnostics-refinement.md#biso_unusually_large) report a value outside the usual range.
 
@@ -543,7 +545,7 @@ It cannot read `wavelength`, since it is also evaluated at angles no emission li
 Each coefficient is a parameter under its equation's path, such as `phases.0.peak_equations.0.w` or `instrument.peak_equations.0.sq`.
 The second index counts the equations in their list, and the last part is the coefficient's name.
 A plan frees it only by naming that path, since no preset does.
-Deleting an equation renumbers the later ones, and `Refinement.edit` moves each hold, tie and free path on them to the new number.
+Deleting an equation renumbers the later ones, and `Refinement.edit` moves each hold, tie, restraint and free path on them to the new number.
 
 The constructor refuses five things.
 

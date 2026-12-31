@@ -1,1 +1,0 @@
-- **The report's `refine_biso` suggestion prints its slope in Å²** (WP-2004). The number is the same. The unit read Å⁻²·rel, which was wrong.

@@ -439,7 +439,7 @@ def test_no_verb_of_an_attached_window_reaches_the_mode_or_an_answer(window, mon
     real = attached._call
 
     def spy(url, method, path, body=None, **kw):
-        asked.append((method, path))
+        asked.append((method, path.partition("?")[0]))
         return real(url, method, path, body, **kw)
 
     monkeypatch.setattr(attached, "_call", spy)

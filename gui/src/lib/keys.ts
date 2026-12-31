@@ -3,6 +3,7 @@
  * handlers are `next/Frame.svelte`'s `keydown` and each layer's own Esc.
  */
 export const KEYS = {
+  projects: "mod+shift+E",
   graphs: "mod+B",
   model: "mod+alt+B",
   console: "mod+J",

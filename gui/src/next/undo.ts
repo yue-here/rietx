@@ -81,6 +81,8 @@ interface Entry {
   /** the edits an Apply left pending, and the Apply's own node, whose head
    *  move is still to be reported */
   over?: string;
+  /** a change of a view alone (`aside`), which belongs to no node */
+  view?: true;
 }
 
 /** The keys whose values differ between two states, as one comparable string:
@@ -195,11 +197,32 @@ export class WindowUndo {
 
   /** The head step just taken back was a move made in History, or a move
    *  elsewhere in the tree: drop it, and every step older than it, which
-   *  belong to where the head was before it. */
+   *  belong to where the head was before it. A view's step belongs to no
+   *  node, and stays. */
   forgetBehind(): void {
     this.future.pop();
-    this.past = [];
+    this.past = this.past.filter((step) => step.every((e) => e.view));
     this.last = { owner: "", keys: "", at: -Infinity };
+  }
+
+  /** A view's own change, such as a window removed from the Peaks graph
+   *  (WP-2436): a step in the order made, that leaves every other owner's
+   *  steps to take forward where they are. The view changes no model, so a
+   *  model edit ⌘Z took back can still come forward after it. */
+  aside(owner: string, before: unknown, after: unknown): void {
+    this.future = this.future.filter((step) => step.every((e) => e.owner !== owner));
+    this.past.push([{ owner, before: JSON.stringify(before), after: JSON.stringify(after), view: true }]);
+    this.last = { owner: "", keys: "", at: -Infinity };
+  }
+
+  /** Take back the owner's latest `aside` whatever came after it, for a toast's
+   *  Undo, which names the change it takes back. */
+  takeAside(owner: string): Turn | null {
+    const at = this.past.map((step) => !!step[0].view && step[0].owner === owner).lastIndexOf(true);
+    if (at < 0) return null;
+    const [step] = this.past.splice(at, 1);
+    this.future.push(step);
+    return { owner, state: JSON.parse(step[0].before!) };
   }
 
   /** Take `state` as the owner's baseline and drop its steps: its edits were

@@ -1,1 +1,0 @@
-- A `.uxd` file with a value carried on to a second line (`_+SAMPLE=`), as Bruker's converter writes a long sample name, is read. It was refused (WP-2006).

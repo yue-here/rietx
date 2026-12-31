@@ -261,7 +261,7 @@ def _sessions_in(tree: Path, trees: Iterable[Path], sessions, exclude: set) -> t
     resolved = list(trees)
     hits = []
     for s in sessions:
-        if s.pid in exclude:
+        if s.pid in exclude or s.cwd is None:
             continue
         try:
             cwd = Path(s.cwd).resolve()
@@ -923,8 +923,8 @@ def _status(root: Path, here: Path, wp: Optional[str] = None) -> int:
         elif h.wp in ghost_held:
             state = f"held by ghostshift {ghost_held[h.wp].owner}"
         else:
-            # Dormant is a measurement: a scan that ran and found nobody.
-            state = "dormant" if scan is not None else sibling("session_start").UNSEEN
+            # Dormant is a measurement: a scan that placed every session and found nobody here.
+            state = sibling("session_start").unmeasured(scan) or "dormant"
         branch = h.branch or "detached"
         print(f"{mark} WP-{h.wp}  {state}  in {where(h, main)} ({branch}, {h.provenance})")
     for clash in clashes(holders):

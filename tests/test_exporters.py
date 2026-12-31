@@ -560,6 +560,23 @@ def test_a_stated_sigma_rides_in_parentheses_and_reads_back(fitted_lab6, tmp_pat
     np.testing.assert_allclose(back.sigma, sigma, rtol=0.05)
 
 
+def test_an_excluded_region_beside_a_stated_sigma_reads_back(fitted_lab6, tmp_path):
+    """The reader took σ from the su and never opened the weights, so rietx's own
+    file came back with the excluded points in the fit (WP-2006)."""
+    from rietx.io.exporters import write_refinement_cif
+
+    ref, result, data = fitted_lab6
+    measured = data.model_copy(update={
+        "sigma": (np.sqrt(np.maximum(data.intensity, 1.0)) * 1.5).tolist()})
+    out = tmp_path / "x.cif"
+    write_refinement_cif(result, ref.fitted_structure, ref.fitted_instrument, out,
+                         pattern=measured)
+    back = read_pdcif(out)
+    assert back.sigma is not None
+    np.testing.assert_array_equal(back.in_range_mask(), data.in_range_mask())
+    assert not back.in_range_mask().all()
+
+
 def test_a_pattern_that_was_not_fitted_is_refused(fitted_lab6):
     from rietx.io.exporters import refinement_cif_doc
 

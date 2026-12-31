@@ -437,6 +437,39 @@ class ReflectionState(Base):
     parameter vector instead.  Both live here, tagged by ``kind``, so that the
     v0.3 Pawley mode does not have to push one dot-path per reflection into
     :attr:`RefinementState.free_paths` on every node.
+
+    Attributes
+    ----------
+    phase_index
+        The phase the reflections belong to, as a place in ``Structure.phases``.
+    hkl
+        The Miller indices of each reflection. A satellite of a propagation vector
+        has those of its parent reflection.
+    satellite_order
+        For each reflection, how many times the propagation vector is added to
+        ``hkl``, with its sign. 0 is no satellite. ``None`` for a phase with no
+        propagation vector.
+    intensity
+        The area of each reflection's peak at the first emission line, in the
+        pattern's intensity units times degrees. Multiplicity and the
+        Lorentz-polarisation factor are in it. Not every value is measured.
+        ``stderr`` marks the others after Pawley, and nothing on the step marks them
+        after Le Bail.
+    kind
+        How the intensities were found: ``lebail_extracted`` or ``pawley_refined``.
+    stderr
+        The esd of each intensity. Infinite where the data did not measure that
+        reflection by itself: it shares a sum in ``merged_groups``, its peak is
+        centred off the data, no fitted point lies under it, or it cannot be told
+        apart from other parameters, as where two peaks coincide. ``None`` for Le
+        Bail, which gives no esds, and where a Pawley step has none.
+    varied
+        Whether the intensities were refined with the other parameters, as Pawley
+        does.
+    merged_groups
+        The reflections a Pawley fit refined as one intensity because their
+        d-spacings always agree, with the sum it measured. Empty where the phase has
+        none. ``None`` for Le Bail, and for a step older than the field.
     """
 
     phase_index: int
@@ -448,18 +481,17 @@ class ReflectionState(Base):
     #: H.  A node written without satellites is what it was **apart from the
     #: new** ``"satellite_order": null``, as ``stderr`` beside it and every
     #: other optional field in these schemas serialize: none is excluded when
-    #: ``None`` (pydantic's ``exclude_if`` postdates the ``pydantic>=2.6``
+    #: ``None`` (pydantic's ``exclude_if`` postdates the ``pydantic>=2.10.1``
     #: floor), and SCHEMA 0.32's paragraph says so.
     satellite_order: list[int] | None = None
     intensity: list[float] = Field(default_factory=list)  # (N,)
     kind: Literal["lebail_extracted", "pawley_refined"] = "lebail_extracted"
-    #: Pawley has esds; Le Bail does not.  ``inf`` where the data never measured
+    #: ``inf`` where the data never measured
     #: the row: a merged group's member, a reflection centred off the data,
     #: whose ``intensity`` is the restraint's, or one no fitted point reaches
     #: (an excluded region), whose ``intensity`` is the fit's start.  Both are
     #: kept to seed a restore.
-    #: Under Le Bail nothing here marks such a reflection; the reflection
-    #: table leaves it blank
+    #: The reflection table leaves such a Le Bail reflection blank
     stderr: list[float] | None = None
     varied: bool = False  # were these free in θ?
     #: Pawley only: the phase's lattice-merged groups (WP-2315), written by

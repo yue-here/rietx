@@ -1584,7 +1584,7 @@ def _close(operations, *, limit: int = 4096) -> list[MagneticOperator]:
     lattice the group is finite, so every inverse is a power and those products
     reach all of it.  A new generator at least doubles the group, so n
     operations take at most n·log₂n products, where multiplying every pair took
-    2n² (221 s on NiO's 1536 operations in the 2a, 2b, 2c cell, #2282).
+    2n² (minutes on NiO's 1536 operations in the 2a, 2b, 2c cell, #2282).
     """
     found = {IDENTITY: None}
     generators: list[MagneticOperator] = []

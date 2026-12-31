@@ -212,7 +212,8 @@ rule above applies to the form factors.
     change that leaves the model as it was (DESIGN-RULES Rule 5, *Arithmetic accuracy*), so
     it needs no ruling.
     **Fixed 2026-12-28**: `_close` multiplies by a few generators instead of by every pair. The issue's build
-    went from 221 s to 4.4 s on the Windows 3900X with the same phase and operation lists. The parent's
+    went from 221 s to 4.4 s on the Windows 3900X with the same phase and operation lists, and from 105 s to
+    1.8 s when both were run again on 2026-12-31. The parent's
     group there has 1536 operations. What is left is split between the
     closure and `_closure_gap`'s check of the full table. Two pairwise loops stay. `isotropy._close_operations`
     closes at most 32 operations and took at most 0.21 s of a `candidates` call on four parents.

@@ -41,6 +41,8 @@ from rietx.refine import _exchangeability_lines, _phase_agreement, _tick_rows
 from rietx.report.fit_range import _Reflection, describe_outside
 from rietx.report.layer0 import _nearest, _nearest_reflection
 from rietx.report.localisation import _position_groups
+from rietx.report.satellites import _ranked
+from rietx.report.schemas import SatelliteCandidate
 from rietx.report.texture import analyse_texture
 from rietx.schemas.pattern import PatternData
 from rietx.schemas.results import FitRange, OutsideSpan
@@ -384,3 +386,17 @@ def test_an_angle_symmetry_fixes_has_no_esd():
     rows = [*result.geometry.angles, *result.geometry.torsions]
     assert rows and all(r.stderr is None for r in rows)
     assert all(r.stderr > 1e-6 for r in result.geometry.distances)
+
+
+def test_two_k_with_a_line_at_one_place_keep_one_order():
+    """The report named (0, 0, 1) or (1/2, 1/2, 0) best, each with 24 peaks
+    matched and one worst offset, by the start's last digit."""
+    def row(name, matched, offset):
+        return SatelliteCandidate(
+            k=["0", "0", "0"], name=name, vector="", cdml="", n_satellites=9,
+            star_size=1, minus_k_distinct=False, matched=matched,
+            matched_fraction=0.5, worst_offset_deg=offset)
+    for nudge in (-3e-15, 0.0, 3e-15):
+        got = _ranked([row("d", 0, None), row("b", 24, 0.0117 + nudge),
+                       row("a", 24, 0.0117), row("c", 24, 0.0053)])
+        assert [c.name for c in got] == ["c", "a", "b", "d"]

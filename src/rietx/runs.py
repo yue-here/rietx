@@ -126,8 +126,9 @@ PRUNE_DIRS = frozenset({".git", "node_modules", ".venv", "venv", "__pycache__",
                         ".pytest_cache", ".ruff_cache", ".tox", "site-packages",
                         ".claude"})
 
-#: How deep :func:`discover` walks below its root, and how many runs it returns.
-#: Both are bounds on a web page's poll, not opinions about a tree's shape.
+#: How deep :func:`discover` walks below its root, and how many runs it reads
+#: and returns, the ones last written to. Both are bounds on a web page's poll,
+#: not opinions about a tree's shape.
 MAX_DEPTH = 8
 MAX_RUNS = 500
 
@@ -522,6 +523,9 @@ def read_run(run_dir: Path, *, root: Path | None = None,
             return found[1]
 
     meta = _read_json(meta_path, RunMeta)
+    if events_stat is None and not _is_record(meta):
+        # somebody else's meta.json, or a torn one with no log beside it
+        return None
     status = _read_json(run_dir / STATUS_FILE, RunStatus)
 
     created = None
@@ -551,13 +555,29 @@ def read_run(run_dir: Path, *, root: Path | None = None,
     return run
 
 
-def _is_run_dir(entry_path: Path) -> bool:
-    return ((entry_path / EVENTS_FILE).is_file()
-            or (entry_path / META_FILE).is_file())
+def _is_record(meta: RunMeta | None) -> bool:
+    """Whether a ``meta.json`` is a recorder's. The name is a common one, and a
+    folder of data may hold its own."""
+    return meta is not None and meta.record == RECORD_TAG
 
 
-def _collect_runs(holder: Path, root: Path, out: list[Run],
-                  max_runs: int, cache: dict | None = None) -> None:
+def _written_at(run_dir: Path) -> int | None:
+    """When the run in ``run_dir`` was last written to, in ns, or ``None`` where
+    the directory is no run.
+
+    The log's modification time, at one stat a run: what :func:`discover` ranks
+    by before it reads anything. A directory with no log is a run only on a
+    recorder's ``meta.json``, which is written first.
+    """
+    stat = _stat(run_dir / EVENTS_FILE)
+    if stat is None:
+        stat = _stat(run_dir / META_FILE)
+        if stat is None or not _is_record(_read_json(run_dir / META_FILE, RunMeta)):
+            return None
+    return stat.st_mtime_ns
+
+
+def _collect_runs(holder: Path, out: list[tuple[int, Path]]) -> None:
     """Add every run *at* ``holder`` and every run one level inside it.
 
     Two directories in this package hold runs rather than being one: a
@@ -573,71 +593,43 @@ def _collect_runs(holder: Path, root: Path, out: list[Run],
     one log. Asking only the second question would orphan every run written
     before this WP.
     """
-    if _is_run_dir(holder) and len(out) < max_runs:
-        run = read_run(holder, root=root, cache=cache)
-        if run is not None:
-            out.append(run)
+    at = _written_at(holder)
+    if at is not None:
+        out.append((at, holder))
     try:
-        entries = sorted(os.scandir(holder), key=lambda e: e.name)
+        entries = list(os.scandir(holder))
     except OSError:
         return
     for entry in entries:
-        if len(out) >= max_runs:
-            return
         try:
             if not entry.is_dir(follow_symlinks=False):
                 continue
         except OSError:
             continue
         child = Path(entry.path)
-        if not _is_run_dir(child):
-            continue
-        run = read_run(child, root=root, cache=cache)
-        if run is not None:
-            out.append(run)
+        at = _written_at(child)
+        if at is not None:
+            out.append((at, child))
 
 
-def discover(root: str | Path, *, max_depth: int = MAX_DEPTH,
-             max_runs: int = MAX_RUNS, cache: dict | None = None) -> list[Run]:
-    """Every run under ``root``, newest first.
-
-    Bounded in depth and in count, never following a symlink, pruning the
-    directories in :data:`PRUNE_DIRS`. A ``*.rex`` project is descended only as
-    far as its ``live/``: the rest of a project is history and exports, and
-    walking it is work that can find nothing.
-
-    A run directory is not descended either. One run is one directory, and
-    anything below it belongs to that run.
-
-    **A dotted directory is skipped, with one name excepted.** The blanket skip
-    is what keeps the walk out of ``.git`` and every cache beside it, and it
-    would otherwise hide the whole of :func:`run_root` — ``.rietx/runs``, where
-    a fit records itself when nobody named a directory. So
-    :data:`~rietx._about.STATE_DIR_NAME` is recognised by name and its
-    ``runs/`` collected, exactly as ``*.rex`` is recognised and its ``live/``
-    collected. Without this the acceptance of WP-1403 cannot hold: a fit in an
-    empty directory would write a run that ``rietx watch``, whose default root
-    is the working directory, could not list.
-
-    ``cache`` is passed through to :func:`read_run` and **pruned here**, to the
-    runs this walk found: a viewer polling a directory where runs come and go
-    would otherwise hold every run it had ever seen. The walk itself is not
-    cached, because the thing a walk is for is noticing a directory that was
-    not there before.
-    """
-    root = Path(root)
-    out: list[Run] = []
+def _walk(root: Path, max_depth: int) -> list[tuple[int, Path]]:
+    """Every run directory under ``root`` with its :func:`_written_at`, in no
+    order. :func:`discover` says which directories are descended."""
+    out: list[tuple[int, Path]] = []
     # (directory, depth), walked iteratively so a deep tree cannot recurse us
-    # into a stack overflow and so the count bound can stop the walk dead.
+    # into a stack overflow
     stack: list[tuple[Path, int]] = [(root, 0)]
     seen: set[tuple[int, int]] = set()
 
-    if _is_run_dir(root):
-        run = read_run(root, root=root, cache=cache)
-        if run is not None:
-            return [run]
+    at = _written_at(root)
+    if at is not None:
+        out.append((at, root))
+    if root.resolve().name.endswith(PROJECT_SUFFIX):
+        # as a project met below: its live/ can be a run and hold others
+        _collect_runs(root / LIVE_DIR_NAME, out)
+        return out
 
-    while stack and len(out) < max_runs:
+    while stack:
         current, depth = stack.pop()
         try:
             # a symlinked directory can point back up the tree; identity, not
@@ -662,32 +654,74 @@ def discover(root: str | Path, *, max_depth: int = MAX_DEPTH,
             if entry.name == STATE_DIR_NAME:
                 # before the dot-skip below, which would otherwise hide every
                 # run a fit recorded unasked
-                _collect_runs(child / RUNS_DIR_NAME, root, out, max_runs,
-                              cache)
-                if len(out) >= max_runs:
-                    break
+                _collect_runs(child / RUNS_DIR_NAME, out)
                 continue
 
             if entry.name in PRUNE_DIRS or entry.name.startswith("."):
                 continue
 
-            if _is_run_dir(child):
-                run = read_run(child, root=root, cache=cache)
-                if run is not None:
-                    out.append(run)
-                    if len(out) >= max_runs:
-                        break
+            at = _written_at(child)
+            if at is not None:
+                out.append((at, child))
                 continue
 
             if child.name.endswith(PROJECT_SUFFIX):
                 # descend a project exactly one level, to its live/
-                _collect_runs(child / LIVE_DIR_NAME, root, out, max_runs, cache)
-                if len(out) >= max_runs:
-                    break
+                _collect_runs(child / LIVE_DIR_NAME, out)
                 continue
 
             if depth < max_depth:
                 stack.append((child, depth + 1))
+    return out
+
+
+def discover(root: str | Path, *, max_depth: int = MAX_DEPTH,
+             max_runs: int = MAX_RUNS, cache: dict | None = None) -> list[Run]:
+    """The runs under ``root``, newest first.
+
+    Bounded in depth and in count, never following a symlink, pruning the
+    directories in :data:`PRUNE_DIRS`. Past ``max_runs`` it keeps the runs last
+    written to, so a fit still going is listed however long ago it began.
+
+    A ``*.rex`` project is descended only as far as its ``live/``: the rest of
+    a project is history and exports, and walking it is work that can find
+    nothing.
+
+    A run directory is not descended either. One run is one directory, and
+    anything below it belongs to that run. ``root`` itself is the exception,
+    since the caller named it: a project's ``live/`` that has an indexing run's
+    log in it is a run, and holds the project's fits.
+
+    **A dotted directory is skipped, with one name excepted.** The blanket skip
+    is what keeps the walk out of ``.git`` and every cache beside it, and it
+    would otherwise hide the whole of :func:`run_root` — ``.rietx/runs``, where
+    a fit records itself when nobody named a directory. So
+    :data:`~rietx._about.STATE_DIR_NAME` is recognised by name and its
+    ``runs/`` collected, exactly as ``*.rex`` is recognised and its ``live/``
+    collected. Without this the acceptance of WP-1403 cannot hold: a fit in an
+    empty directory would write a run that ``rietx watch``, whose default root
+    is the working directory, could not list.
+
+    ``cache`` is passed through to :func:`read_run` and **pruned here**, to the
+    runs this walk found: a viewer polling a directory where runs come and go
+    would otherwise hold every run it had ever seen. The walk itself is not
+    cached, because the thing a walk is for is noticing a directory that was
+    not there before.
+    """
+    return _newest(root, max_depth=max_depth, max_runs=max_runs, cache=cache)[0]
+
+
+def _newest(root: str | Path, *, max_depth: int = MAX_DEPTH,
+            max_runs: int = MAX_RUNS,
+            cache: dict | None = None) -> tuple[list[Run], int]:
+    """:func:`discover`'s runs, and how many there are with those the count
+    bound left out, for a view that has to say its list is cut."""
+    root = Path(root)
+    found = _walk(root, max_depth)
+    # ranked before anything is read, so a run left out costs a poll one stat
+    found.sort(key=lambda pair: (pair[0], pair[1].name), reverse=True)
+    out = [run for _, path in found[:max_runs]
+           if (run := read_run(path, root=root, cache=cache)) is not None]
 
     if cache is not None:
         alive = {run.path for run in out}
@@ -695,7 +729,14 @@ def discover(root: str | Path, *, max_depth: int = MAX_DEPTH,
             del cache[gone]
 
     out.sort(key=lambda r: r.created, reverse=True)
-    return out
+    return out, len(out) + len(found[max_runs:])
+
+
+def _count_text(n_shown: int, n_total: int) -> str:
+    """``3 run(s)``, or ``newest 500 of 2000 run(s)`` where the list is cut."""
+    if n_shown == n_total:
+        return f"{n_shown} run(s)"
+    return f"newest {n_shown} of {n_total} run(s)"
 
 
 def _probe_lock(path: Path) -> Literal["held", "free", "unavailable"]:
@@ -2428,7 +2469,7 @@ def job_summary(root: str | Path | None = None, *,
     return RunsSummary(root=str(root), label=label, jobs=jobs)
 
 
-def _format_table(runs: list[Run], root: Path) -> str:
+def _format_table(runs: list[Run], root: Path, n_total: int) -> str:
     """The text twin of the ``rietx watch`` list, and it answers the same two
     questions the same way (WP-1424).
 
@@ -2459,7 +2500,7 @@ def _format_table(runs: list[Run], root: Path) -> str:
     lines = ["  ".join(cell.ljust(widths[i]) for i, cell in enumerate(row))
              for row in rows]
     head = f"scanned {root}"
-    tail = f"{len(runs)} run(s)" if runs else "no runs found"
+    tail = _count_text(len(runs), n_total) if runs else "no runs found"
     return "\n".join([head, "", *lines, "", tail])
 
 
@@ -2467,8 +2508,8 @@ def main(argv: list[str] | None = None) -> int:
     """``python -m rietx.runs [DIR]`` — the walk, without a browser."""
     args = list(sys.argv[1:] if argv is None else argv)
     root = Path(args[0]).resolve() if args else Path.cwd()
-    runs = discover(root)
-    print(_format_table(runs, root))
+    runs, n_total = _newest(root)
+    print(_format_table(runs, root, n_total))
     return 0
 
 

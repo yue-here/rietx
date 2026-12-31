@@ -11,6 +11,8 @@
 import type { OnScreen, Seen } from "./next/agent";
 import { edits, editsProject, leavesProject } from "./next/edits";
 import { refused } from "./next/inuse";
+import type { ProjectListing } from "./next/projectbar";
+import type { RunListing } from "./next/runbar";
 import { heard, warned } from "./lib/py";
 
 /** This load of the page, so one tab closing does not withdraw what another
@@ -42,6 +44,24 @@ export class ApiError extends Error {
   get empty(): boolean {
     return this.code === "NO_RESULT" || this.code === "NO_PROJECT";
   }
+}
+
+/** What an open may ask for beside the project. */
+export interface OpenHow { copy?: boolean; take_over?: boolean; from_list?: boolean }
+
+/** A list the page asks for again and again, with the tag its last answer came
+ *  with: null where nothing in it has changed. */
+async function polled<T>(path: string, tag: string | null): Promise<{ tag: string | null; listing: T } | null> {
+  const response = await fetch(path, { headers: tag ? { "If-None-Match": tag } : {} });
+  if (response.status === 304) return null;
+  const payload = await response.json();
+  if (!response.ok) throw new ApiError(response.status, payload);
+  return { tag: response.headers?.get("ETag") ?? null, listing: payload };
+}
+
+async function projects(tag: string | null, files: readonly string[] = []): Promise<{ tag: string | null; listing: ProjectListing } | null> {
+  const query = files.length ? `?${new URLSearchParams(files.map((path) => ["files", path]))}` : "";
+  return polled(`/api/projects${query}`, tag);
 }
 
 /** One request. An edit is on the window's queue until its answer, so ⌘Z
@@ -176,6 +196,10 @@ export const api = {
    *  short symbol, the crystal system and any origin or axes choice. */
   spacegroups: () => call("GET", "/api/spacegroups"),
   recent: () => call("GET", "/api/recent"),
+  /** The project bar's list (WP-2438), or null where nothing has changed since
+   *  the answer `tag` came with. `files` names the listed projects whose files
+   *  come too. */
+  projects,
   /** Drop one entry from the recent list; the project itself is untouched. */
   removeRecent: (path: string) => call("POST", "/api/recent/remove", { path }),
   clearRecent: () => call("POST", "/api/recent/clear"),
@@ -231,8 +255,9 @@ export const api = {
 
   project: () => call("GET", "/api/project"),
   /** `how`: a working copy, or taking the project over from the window that
-   *  has it; without either a project in use is refused (WP-2397). */
-  openProject: (path: string, how: { copy?: boolean; take_over?: boolean } = {}) =>
+   *  has it; without either a project in use is refused (WP-2397). `from_list`
+   *  leaves the project bar on the folder it lists (WP-2438). */
+  openProject: (path: string, how: OpenHow = {}) =>
     call("POST", "/api/project/open", { path, ...how }),
   patchProject: (settings: Record<string, unknown>) => call("POST", "/api/project", settings),
   /** A flush a client may call and never must: every settings verb already
@@ -245,8 +270,9 @@ export const api = {
   renameProject: (name: string) => call("POST", "/api/project/rename", { name }),
   moveProject: (directory: string) => call("POST", "/api/project/move", { directory }),
   closeProject: () => call("POST", "/api/project/close"),
-  /** Show the project's folder in the platform's file manager (WP-2378). */
-  revealProject: () => call("POST", "/api/project/reveal"),
+  /** Show the project's folder in the platform's file manager (WP-2378), or
+   *  a project or a file the bar lists. */
+  revealProject: (path?: string) => call("POST", "/api/project/reveal", path === undefined ? undefined : { path }),
 
   params: () => call("GET", "/api/params"),
   /** Values, vary flags and (WP-2126) holds, limits and value restraints, in
@@ -357,22 +383,37 @@ export const api = {
    *  a client drops. */
   patchInstrument: (instrument: unknown, label?: string): Promise<InstrumentEdit> =>
     call("PATCH", "/api/instrument", { instrument, label }),
+  /** Add to the instrument or take off it what its ⋯ menu offers (WP-2378).
+   *  `two_theta` and `height` place a peak, and `index` names one to delete. */
+  instrumentFeature: (feature: string, on: boolean,
+                      ask: { two_theta?: number; height?: number; index?: number } = {}) =>
+    call("POST", "/api/instrument/feature", { feature, on, ...ask }),
   /** Opt one atom into anisotropic ADPs.  Its own verb because both directions
    *  are physics (the isotropic tensor is not Uiso·δ, and U_eq weights by the
    *  metric) and a client that computed either would get non-orthogonal cells
    *  wrong. */
   aniso: (path: string, on: boolean) =>
     call("POST", "/api/structure/aniso", { path, on }),
+  /** Switch one of a phase's corrections on or off (WP-2378). The server seeds
+   *  the block; `axis` is March-Dollase's h k l and `order` the harmonics'. */
+  feature: (phase: number, feature: string, on: boolean,
+            ask: { axis?: number[]; order?: number } = {}) =>
+    call("POST", "/api/structure/feature", { phase, feature, on, ...ask }),
   /** Fit one phase by Rietveld or by Pawley (WP-2393).  The answer names what
    *  came back with it: `restored_from` the step an Adopt's structure was taken
    *  from, `ticks` the refine ticks, `plan` the stored preset. */
   setMethod: (phase: number, method: "rietveld" | "pawley") =>
     call("POST", "/api/structure/method", { phase, method }),
   run: (body: Record<string, unknown> = { kind: "fit" }) => call("POST", "/api/run", body),
-  cancel: () => call("POST", "/api/cancel"),
+  /** `run` is the one the person was asked about, in a watching window. */
+  cancel: (run?: string) => call("POST", "/api/cancel", run ? { run } : undefined),
   runState: () => call("GET", "/api/run/state"),
   /** Show an older step in a watching window, or follow the newest with null. */
   watchShow: (nodeId: string | null) => call("POST", "/api/watch/show", { node_id: nodeId }),
+  /** Show one run of a watched folder, or follow the newest with null. */
+  watchRun: (run: string | null) => call("POST", "/api/watch/show", { run }),
+  /** A watched folder's runs, as `projects` gives projects. */
+  watchRuns: (tag: string | null) => polled<RunListing>("/api/watch/runs", tag),
   /** Start an editing window on a copy of the watched project. */
   /** The last curve of a run with no view of its own, as `curves` packs one. */
   watchCurve: () => arrays("/api/watch/curve"),
