@@ -1,6 +1,6 @@
 # WP-2435 — A restraint names its symmetry image by the group's own operation
 
-Milestone: unscheduled · Status: ✅ 2026-12-31 — a restraint names its image by the CIF code and keeps its contact (PR #2748, merge `a391a40a74`); a fixed Biso stays fixed as a tensor, and a structure saved alone opens with a warning (PR #NNNN)
+Milestone: unscheduled · Status: ✅ 2026-12-31 — a restraint names its image by the CIF code and keeps its contact (PR #2748, merge `a391a40a74`); a fixed Biso stays fixed as a tensor, and a structure saved alone opens with a warning (PR #2761)
 Track: What fires, and what stays silent
 Depends on: —
 
@@ -110,7 +110,7 @@ documents opens on its old contact or is named.
 
 ## Handover log
 
-- **2026-12-31** — closed. PR #2748 (Mike's, merged as `a391a40a74`) made a restraint name its symmetry copy by the CIF code. PR #NNNN adds
+- **2026-12-31** — closed. PR #2748 (Mike's, merged as `a391a40a74`) made a restraint name its symmetry copy by the CIF code. PR #2761 adds
   the two answers Yue gave today. A displacement a person fixed stays fixed when it turns from Biso into a tensor or back, where the plan used to refine
   the tensor. A structure file saved without its history opens where a restraint's copy is in doubt, and says which copy it took.
   - *The fix.* `twins.carry_displacement_fix`, run by `Refinement.edit` (the GUI's switch goes through it) and after a series' `prepare`
@@ -126,6 +126,8 @@ documents opens on its old contact or is named.
     diagnostic code or audit row was added.
   - *Code review.* Four findings, all taken: a flag on a component symmetry holds at zero, an edit that also changes the group, `POST /api/project/new`
     dropping the warning, and three passages that still said such a file is refused. Two of those are other PRs' release notes and are left to the lead.
+  - *Checks.* Fast suite, Windows, `[dev]`, before the last merge of `main`: 29644 passed, 666 skipped, 30 xfailed. The added tests took
+    2.2 s there. The full suite did not run. `tests.audit_delta` and `tests.reader_output` report no change, so no judge was sent.
   - *Follow-ups, none built.* (1) A note for a saved fit that already held the wrong contact. (2) The GUI gives many validation errors on a named row
     where one is meant. (3) The `1_055` shift: a digit 0 is read as −5, though the writer stops at −4. (4) The release-note sentences in
     `2719.files-that-change.md` and `2528.files-that-change.md` that say a lone structure is refused. (5) Wording of the
