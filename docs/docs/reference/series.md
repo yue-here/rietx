@@ -328,7 +328,7 @@ Its `QPATrajectory.path`, `QPATrajectory.x`, `QPATrajectory.x_label`, `QPATrajec
 It also carries the phase's mole fractions, as percentages, and what a calibrated cell mass adds to the esd ([Writing the table](qpa.md#writing-the-table)).
 `SeriesResult.agreement_trajectory` gives a phase's structure agreement index, with `metric="r_bragg"` (the default) or `"r_f"`.
 `SeriesResult.agreement_phases` lists the phases that carry one.
-A phase can carry an agreement index without a weight fraction, because a weight fraction needs Z and a molar mass and an R index does not.
+A phase can carry one without a weight fraction, because only the fraction needs Z and a molar mass.
 Every esd of an agreement index is `None`, because R<sub>Bragg</sub> is a residual and has no covariance entry to propagate from.
 Outside Rietveld mode the agreement trajectory is empty.
 In Le Bail mode the partition is the fit, and in Pawley mode the intensities are refined, so a zero would read as a perfect fit.
@@ -346,7 +346,7 @@ It rings a point refitted from the starting models, crosses a `SEQUENTIAL_UNRECO
 Every path reads the phase numbers of the structure you gave and names an atom by its label, so a trajectory follows one atom.
 [Example](../guides/series.md#say-which-patterns-a-phase-exists-in).
 A repeated phase name, or atom label within a phase, raises `ValueError`.
-So does replacing one that a restraint names, or a tie of the `Refinement` the series started from.
+So does replacing one that a restraint or a starting fit's tie names.
 
 ### Paths to plot
 

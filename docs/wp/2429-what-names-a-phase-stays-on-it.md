@@ -197,4 +197,10 @@ Yue approved the widening and the refusals on 2026-12-31, which covers 1, 2 and 
   displacement, since the change of form is the change being made. Ground: the rulings of 2026-12-05 and 12-31, that a fix holds.
   Alternative: exact contents, which loses the fix where one edit renames the atom too.
 
-  *Measured* (Windows 11, `[dev]`, Python 3.12, no jax). @@MEASURED@@
+  *Measured* (Windows 11, `[dev]`, Python 3.12, no jax). Fast suite at `2db858cac9` (main as of `534f4ba3c5`): 29947 passed, 668 skipped,
+  30 xfailed and 1 failed, a manual page 100 characters over its size cap, now shortened. Slow rows on ties, restraints, series and history, in 21
+  files on the same tree: 103 passed, 11 skipped (8 for want of jax or torch), 4 xfailed, none failed. Main then moved to `6af08191dc`
+  and was merged in with no conflict: the related files and the documentation checks were run again there (1 failed, 1828 passed, 1 skipped), the full
+  fast suite was not. `tests.reader_output`: unchanged. The full slow suite is started on the branch after the last push.
+
+  *Next:* nothing in this WP. Rigid bodies in a merge or a picked step are WP-1811's.
