@@ -1,6 +1,6 @@
 # series — a series a scientist can predict and drive
 
-**Opened 2026-11-16** by the maintainer, in a chat on series design rules ("separate
+**Opened 2026-11-16, completed 2027-01-01** ([§ Closed](#closed-2027-01-01)). Opened by the maintainer, in a chat on series design rules ("separate
 milestones, one for parametric, one for series"). The block 23xx is claimed for it.
 [`../ROADMAP.md`](../ROADMAP.md) § series carries the short prose, and the WP index lists
 the rows.
@@ -260,8 +260,7 @@ corrections on 2026-11-18 (WP-2081's log). Rwp is reported and is no part of any
 ## The acceptance rows, measured 2026-12-31
 
 Run by a Claude session on `main` at `534f4ba3c5` (1.16.0.dev0, Windows x86-64, Python 3.12,
-numpy with the compiled kernels). **The milestone is still open: closing it is the maintainer's
-word.** Rows 4, 5 and 6 are met. Rows 1, 2, 3 and 7 are not met as written: 2 and 3 miss by an
+numpy with the compiled kernels). Rows 4, 5 and 6 are met. Rows 1, 2, 3 and 7 are not met as written: 2 and 3 miss by an
 amount too small to matter to a user. Row 1 misses because its bar is itself a solver-stop gap,
 and by several esd on the weakly scattering CuO impurity. Row 7 misses on one clause that
 another WP owns. The session first read 2 and 3 as met with a reservation. A blind check held
@@ -358,18 +357,22 @@ where `UNSOURCED_CLAIMS` in `tests/test_skill.py` counts the 12 rows and may onl
 | an equation fitted to a trajectory (#1489) | WP-2106, parametric |
 | a kernel over the pattern coordinates | WP-1963, not started, until a real series needs it |
 
-### What closes it
+### Closed 2027-01-01
 
-The six rows of § The WPs filed or moved for this milestone's rules (2080, 2081, 2300, 2301,
-2305 and 2336) are closed. Four answers from the maintainer are left:
+**Ruled by Yue 2027-01-01** (chat, answering "A"): the milestone closes with rows 1, 2, 3 and 7
+recorded as missed, and no row is rewritten. The other options were to restate row 1 in esds so
+that it passes, and to keep the milestone open until all seven rows pass. Each miss stands, for
+these reasons:
 
-1. Row 1: accept the measured gaps, or restate the bar in esds.
-2. Rows 2 and 3: accept misses of 0.04 ppm and of 0.034 in a standard deviation.
-3. Row 7: leave the skill's sources with WP-2008, or hold the milestone for them.
-4. WP-1420 and WP-1453: leave them unscheduled, or hold the milestone for them.
+- **Row 1.** The bar is the gap between two stopped fits, so it is solver noise. Every value agrees
+  within 0.08 esd but those of the CuO impurity, which fits of one pattern alone do not agree on
+  either.
+- **Row 2.** The cell is 2.04 ppm from the truth against 2. It was 546 ppm before the work.
+- **Row 3.** One pattern of seven misses by 0.034, inside the sampling error of 0.051.
+- **Row 7.** The 12 skill rows with no outside source are WP-2008's work.
 
-With those given, the close is one line: the series row of [`../ROADMAP.md`](../ROADMAP.md) §
-Milestones changes from "🔄 **opened 2026-11-16**" to "✅ **completed** " and the date.
+WP-1420 and WP-1453 stay `unscheduled` (settled by Claude 2027-01-01, checked blind: Claude had
+moved them here, and their headers never followed).
 
 ## Not in scope
 

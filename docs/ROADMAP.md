@@ -101,7 +101,7 @@ placement, link resolution, and the size caps on this file and CLAUDE.md.
 
 **The next release is 1.16** (`pyproject.version` `1.16.0.dev0`), cut from what `main` holds ([record](milestones/v1.16.md), [staged notes](releases/1.16.0.md)). 1.15.0 shipped 2026-12-30 ([notes](releases/1.15.0.md)).
 
-**Six milestones are open and three are queued, by name.** [agent-access](#agent-access--an-agent-works-in-the-project-a-person-has-open) opened 2026-12-19; [series](#series--a-series-a-scientist-can-predict-and-drive) opened 2026-11-16; [magnetic](#magnetic--the-magnetic-structure)
+**Five milestones are open and three are queued, by name.** [agent-access](#agent-access--an-agent-works-in-the-project-a-person-has-open) opened 2026-12-19; [magnetic](#magnetic--the-magnetic-structure)
 opened 2026-09-18 as v1.6; [generality](#generality--every-decision-rietx-makes-holds-beyond-the-data-it-was-tuned-on)
 opened 2026-10-18; [parametric](#parametric--a-parametric-refinement-written-by-hand-ports-to-rietx)
 opened 2026-11-04; [gui-overhaul](#gui-overhaul--the-gui-redesigned-around-the-pattern-and-the-model) opened 2026-11-08. rietview, rigid-bodies and structure-solution are queued, once named v1.7, v1.8 and v1.9; threads #286, #426, #561 and #562 quote those
@@ -156,7 +156,7 @@ covers (1119 § Gotchas).
 | generality | Every decision rietx makes holds beyond the data it was tuned on: every verdict, action and threshold tiered, the unproven demoted, a guard against the next one — [§ generality](#generality--every-decision-rietx-makes-holds-beyond-the-data-it-was-tuned-on) | 🔄 **opened 2026-10-18** ([record](milestones/generality.md)) | eight rows written at the open, the record's § Acceptance |
 | parametric | A parametric refinement written by hand ports to rietx: equations as text, shared variables, a joint fit with a single fit's verbs, equations over a reflection, and the documentation an agent ports an input from — [§ parametric](#parametric--a-parametric-refinement-written-by-hand-ports-to-rietx) | 🔄 **opened 2026-11-04** ([record](milestones/parametric.md)) | fourteen rows, the first thirteen written at the open, the record's § Acceptance |
 | gui-overhaul | The GUI redesigned around the pattern and the model, ported into `rietx gui` in five pieces (the layout shell, the Parameters panel, the Plan tab, previews, the Background tab), then rebuilt beside it from 2026-11-11 — [§ gui-overhaul](#gui-overhaul--the-gui-redesigned-around-the-pattern-and-the-model) | 🔄 **opened 2026-11-08** ([record](milestones/gui-overhaul.md)) | ten rows written at the open, the record's § Acceptance |
-| series | A series a scientist can predict and drive: each parameter declared per pattern, common, fixed or by equation, a series call and a joint call each taking the kinds it can honour, strategy left to the caller, problems reported as numbers — [§ series](#series--a-series-a-scientist-can-predict-and-drive) | 🔄 **opened 2026-11-16** ([record](milestones/series.md)) | seven rows, measured 2026-12-31: three met, four not as written ([the record](milestones/series.md#the-acceptance-rows-measured-2026-12-31)) |
+| series | A series a scientist can predict and drive: each parameter declared per pattern, common, fixed or by equation, a series call and a joint call each taking the kinds it can honour, strategy left to the caller, problems reported as numbers — [§ series](#series--a-series-a-scientist-can-predict-and-drive) | ✅ **completed 2027-01-01** ([record](milestones/series.md)) | seven rows: three met, four recorded as missed ([measured 2026-12-31](milestones/series.md#the-acceptance-rows-measured-2026-12-31)) |
 | agent-access | An agent works in the project a person has open: watch, offer, take over — [§ agent-access](#agent-access--an-agent-works-in-the-project-a-person-has-open) | 🔄 **opened 2026-12-19** ([record](milestones/agent-access.md)) | five sessions written at the open, the record's § The sessions |
 | v2+ | FPA (with the peaks buffer), the rest of neutron TOF, modulated structures, PDF — [§ v2+](#v2--fenced) | ⬜ fenced | — |
 
@@ -447,7 +447,7 @@ Opened 2026-11-08 by the maintainer ([record](milestones/gui-overhaul.md)), on t
 
 ### series — a series a scientist can predict and drive
 
-Opened 2026-11-16 by the maintainer ([record](milestones/series.md)), beside parametric and separate from it. The record holds six rules for series work, each accepted by the maintainer. Its seven acceptance rows were measured on 2026-12-31: three are met and four are not met as written, two of those by margins no user would see. Closing waits on four answers from the maintainer, listed at the end of that section. The block 23xx is claimed. [The WPs](wp/README.md#series).
+Opened 2026-11-16 by the maintainer ([record](milestones/series.md)), beside parametric and separate from it. The record holds six rules for series work, each accepted by the maintainer. Of its seven acceptance rows three are met. The maintainer closed it on 2027-01-01 with the other four recorded as missed. The block 23xx is claimed. [The WPs](wp/README.md#series).
 
 ### agent-access — an agent works in the project a person has open
 
