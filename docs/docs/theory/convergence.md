@@ -84,6 +84,30 @@ esd of the counting statistics alone. A converged fit at $\chi^2_\nu > 1$ then
 stops when every shift is under $\epsilon_{\mathrm{stop}}/\sqrt{\chi^2_\nu}$ of
 its reported esd, and otherwise on the $10^{-9}$ test below.
 
+Correlation is the case the band misses. Each $\sigma_i$ carries the freedom of
+every other parameter, so along a well-measured combination of correlated
+parameters a step can be small against every single $\sigma_i$ and still
+lower $\chi^2$ a lot. So the band does not stop a stage while the same step is
+predicted to lower $\chi^2$ by more than a fraction $f_{\mathrm{stop}}$ of it:
+
+```{math}
+:label: est-fall-stop
+
+\frac{2\,\Delta^{\top} b \;-\; \Delta^{\top} A\, \Delta}{\chi^2}
+\;\le\; f_{\mathrm{stop}},
+\qquad \Delta = \Delta^{\mathrm{GN}},
+```
+
+{source}`rietx.optimize.lm._predicted_fall`
+
+with $A$ and $b$ the normal matrix and right-hand side of {eq}`est-lm-step`,
+$\chi^2$ the sum over the driver's rows and $f_{\mathrm{stop}} =$
+{{ PREDICTED_CHI2_FALL_TOL }}. MINUIT, the particle-physics fitter, stops on the
+same predicted fall {cite}`james1975`. The number comes from how an esd is read.
+An esd grows as $\sqrt{\chi^2}$, so a fall of 1 % left behind makes it 0.5 % too
+large, less than its two printed digits show. `StageResult.predicted_chi2_fall`
+records the left-hand side.
+
 On a Pawley block above 128 parameters the normal
 matrix is sparse, and the driver bounds the ratio instead. By the
 Cauchy-Schwarz inequality,

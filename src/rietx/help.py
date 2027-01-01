@@ -8235,6 +8235,18 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         ),
         anchor="theory/convergence.html#the-stop-on-the-last-stage",
     ),
+    "StageResult.predicted_chi2_fall": HelpEntry(
+        title="Fall in χ² still predicted",
+        description=(
+            "How much further χ² was predicted to fall in the solver's next step when "
+            "the stage ended, as a fraction of χ²: 0.02 is 2 %. An esd grows as the "
+            "square root of χ², so a fall left behind makes every esd about half that "
+            "fraction too large. The shift test does not stop a stage while this is "
+            "over 0.01. What the stage gained is `cost_initial` against `cost_final`. "
+            "`None` means no shift test ran."
+        ),
+        anchor="theory/convergence.html#the-stop-on-the-last-stage",
+    ),
     "StageResult.window_area_tol": HelpEntry(
         title="Profile window fraction",
         description=(
@@ -8327,7 +8339,8 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "`slow_descent` when the cost was still falling, but so slowly that "
             "another 300 evaluations would have moved the parameters by less than "
             "one esd. It writes `shift_over_esd` when no free parameter's undamped "
-            "shift reached the stage's `shift_over_esd_tol` of its esd. All three "
+            "shift reached the stage's `shift_over_esd_tol` of its esd and the step was "
+            "not predicted to lower the cost by more than 1 %. All three "
             "have `status` `converged`, and `STAGE_SLOW_DESCENT` names "
             "a stage stopped the slow way. It writes `max_nfev`, with `status` "
             "`max_iter`, when the budget ran out. `solver=\"trf\"` writes "

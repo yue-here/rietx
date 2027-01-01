@@ -644,7 +644,8 @@ class RefinementPlan:
     #: the first point where no free parameter's undamped Gauss-Newton shift
     #: reaches this fraction of its esd, the 1e-9 change in χ² still the
     #: backstop (WP-2317 R6).  :data:`SHIFT_OVER_ESD_TOL` says what 0.1 is,
-    #: costs and buys.  A stage declaring its own :attr:`Stage.ftol` stops on
+    #: costs and buys, and :data:`.schemas.plan.PREDICTED_CHI2_FALL_TOL` what
+    #: holds the stop back (#2721).  A stage declaring its own :attr:`Stage.ftol` stops on
     #: that alone.  ``None`` stops every stage on its ftol, which reproduces
     #: every fit before the field bit for bit.  :meth:`stage_shift_tols`
     #: applies it.

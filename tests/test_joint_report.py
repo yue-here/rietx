@@ -22,6 +22,7 @@ from rietx.optimize.cancel import CancelToken, RefinementCancelled
 from rietx.optimize.statistics import MAX_SHIFT_CONVERGED
 from rietx.params.multi import SharingMap
 from rietx.schemas.common import Diagnostic
+from rietx.schemas.plan import PREDICTED_CHI2_FALL_TOL
 from rietx.strategy.staged import RefinementPlan
 from tests.test_multi_histogram import (
     _broadened,
@@ -81,8 +82,10 @@ def test_a_joint_fit_measures_how_far_it_was_still_moving(two_patterns, solver):
         assert last.shift_over_esd is not None
         assert (last.shift_over_esd < last.shift_over_esd_tol) == (
             last.termination == "shift_over_esd")
+        assert 0.0 <= last.predicted_chi2_fall <= PREDICTED_CHI2_FALL_TOL
     else:
         assert all(s.shift_over_esd is None for s in done.stages)
+        assert all(s.predicted_chi2_fall is None for s in done.stages)
     _plot(done, f"joint_report_shift_{solver}")
 
     # whole-fit: the per-pattern statistics have no writer for it, and the

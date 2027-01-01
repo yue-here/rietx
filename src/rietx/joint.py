@@ -309,7 +309,7 @@ from .schemas.pattern import (
     require_counts,
     require_matched_axis,
 )
-from .schemas.plan import PlanSpec, check_phase_support_sigma
+from .schemas.plan import PREDICTED_CHI2_FALL_TOL, PlanSpec, check_phase_support_sigma
 from .schemas.results import (
     CorrelationMatrix,
     Identifiability,
@@ -3864,6 +3864,8 @@ class JointRefinement:
                 # the shift test (WP-2317 R6), on the joint columns
                 if shift_tol is not None:
                     stage_ftol["shift_tol"] = shift_tol
+                    # held back as a single fit's is (#2721)
+                    stage_ftol["fall_tol"] = PREDICTED_CHI2_FALL_TOL
                 if self._profile_stop is not None:
                     stage_ftol["profile_stop"] = self._profile_stop
                 # A phase the data cannot see is flat here too (WP-1301), and
@@ -4174,6 +4176,7 @@ class JointRefinement:
                     ftol=ftol, window_area_tol=window_tol,
                     shift_over_esd_tol=shift_tol,
                     shift_over_esd=outcome.shift_over_esd,
+                    predicted_chi2_fall=outcome.predicted_chi2_fall,
                     held=held, released=released,
                     held_reach={c: v for c, v in held_reach.items() if c in still},
                     scale_b_held=dict(scale_b_held),

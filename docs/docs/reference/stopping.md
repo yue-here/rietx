@@ -75,6 +75,17 @@ The esd the test divides by scales with χ²_red only up to 1, since far from th
 A fit at χ²_red above 1 therefore stops once every shift is under 0.1/√χ²_red of its reported esd, or on the 1e-9 stop.
 [Convergence](../theory/convergence.md) gives the equation.
 
+The test does not stop a stage while the same step is predicted to lower χ² by more than 1 %.
+Strongly correlated parameters, such as a scale and a B value over a short range, each have a large esd.
+A step that moves them together can then look small against every one of those esds and still improve the fit.
+Before 1.16 a simulated two-peak fit of that kind stopped at χ²_red 1.21 where 1.06 was in reach.
+Its values were right to 0.05 esd and its esds were 45 % too large.
+An esd grows as the square root of χ², so the 1 % allowed to remain makes an esd 0.5 % too large.
+
+`StageResult.predicted_chi2_fall` records that prediction at the last point the test read, as a fraction of χ².
+It is `None` on a stage that ran no shift test, such as an earlier stage or any stage under `solver="trf"`.
+A joint fit runs the same check on the χ² of all its patterns together.
+
 Measured against the same plans with `shift_over_esd_tol=None`, on macOS arm64 with the `[dev]` install, 2026-11-28:
 
 | Fit | Evaluations | Largest departure from the 1e-9 answer |
@@ -106,6 +117,8 @@ assert plan.stage_shift_tols() == [None] * len(plan.run_stages())
 ```
 
 `Refinement.run_stage` takes the same keyword, 0.1 by default.
+It also takes `predicted_chi2_fall_tol`, 0.01 by default.
+`None` there stops the stage on its shifts alone, as every release from 1.13 to 1.15 did.
 `PlanSpec.shift_over_esd_tol` carries the setting into a project file, and the GUI's text document writes it as the `shift` line when it is not 0.1.
 
 ## Converging every stage

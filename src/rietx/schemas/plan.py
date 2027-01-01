@@ -278,6 +278,48 @@ def default_closing_window_tol(freed: Iterable[str]) -> float | None:
 #: guides that publish numbers (WP-2222's three).
 SHIFT_OVER_ESD_TOL = 0.1
 
+#: How much of χ² the shift test may leave on the table (WP-2317, #2721): a
+#: stage does not stop on :data:`SHIFT_OVER_ESD_TOL` while the same undamped
+#: step is predicted to lower χ² by more than this fraction of it
+#: (``optimize.lm._predicted_fall``).  Every stage that runs the shift test runs
+#: this beside it, and it can only delay the stop.
+#:
+#: **The case**: correlated parameters each have a wide esd, so a step along a
+#: combination the data fix well passes on every single shift.  #2721's two
+#: simulated peaks, a scale and two B values free, stopped at χ²_red 1.21 where
+#: 1.06 was in reach, its values right and its esds 45 % too wide.
+#:
+#: **0.01 comes from how an esd is read.**  An esd grows as √χ², so 1 % of χ²
+#: left behind widens every esd by 0.5 %, under what its two printed digits
+#: show (Rule 5, *Intent*).  MINUIT stops on the same predicted fall (James & Roos
+#: 1975, *Comput. Phys. Commun.* **10**, 343-367), which is where the form comes from
+#: and not the number.  No program or paper read gives a number for this use.
+#: Measured 2026-12-31 (``docs/wp/2317-probe/joint_shift/RESULTS.md``,
+#: development data): of 277 stops of the shift test none left over 1 %, one
+#: left 0.48 % (a background hump its polynomial can already draw) and the
+#: next 0.002 %.  At 0.1 % that one fit runs to its evaluation limit to make
+#: an esd 2 % smaller.
+PREDICTED_CHI2_FALL_TOL = 0.01
+
+
+def check_predicted_chi2_fall_tol(value: Any) -> float | None:
+    """``value`` as ``run_stage``'s ``predicted_chi2_fall_tol``, or ``ValueError``.
+
+    ``None`` is a value, the shift test alone.  A predicted fall is between
+    nothing and all of χ², so a fraction outside (0, 1) either always holds the
+    stop back or never does.
+    """
+    if value is None:
+        return None
+    if (isinstance(value, bool) or not isinstance(value, numbers.Real)
+            or not 0.0 < value < 1.0):
+        raise ValueError(
+            f"predicted_chi2_fall_tol is the fraction of chi2 the next step may "
+            f"still be predicted to take off when the shift test stops a stage, "
+            f"a number between 0 and 1 such as 0.01, or None for the shift test "
+            f"alone; got {value!r}")
+    return float(value)
+
 
 def check_shift_over_esd_tol(value: Any) -> float | None:
     """``value`` as a plan's ``shift_over_esd_tol``, or ``ValueError``.
@@ -527,8 +569,9 @@ class PlanSpec(Base):
         adds it.
     shift_over_esd_tol
         The last stage stops once every parameter's next step is below this fraction
-        of its esd. A stage that sets its own ``ftol`` stops on that alone. ``None``
-        leaves the solver's own tolerance to stop it.
+        of its esd, unless that step is predicted to lower χ² by more than 1 %. A
+        stage that sets its own ``ftol`` stops on that alone. ``None`` leaves the
+        solver's own tolerance to stop it.
     intermediate_lorentz_window_tol
         The share of a time-of-flight peak's Lorentzian area that may fall outside
         its window on each side, in every stage but the last, unless the stage sets

@@ -42,7 +42,13 @@ from .instrument import Instrument
 # lives in ``schemas/plan.py`` (WP-1004); the compat re-export was deleted
 # pre-freeze (WP-1003), so import both from there.
 from .params import TieSpec
-from .plan import CORRELATION_GUARD, PHASE_SUPPORT_SIGMA, SHIFT_OVER_ESD_TOL, PlanSpec
+from .plan import (
+    CORRELATION_GUARD,
+    PHASE_SUPPORT_SIGMA,
+    PREDICTED_CHI2_FALL_TOL,
+    SHIFT_OVER_ESD_TOL,
+    PlanSpec,
+)
 from .plan import StageSpec as _StageSpec
 from .plan import TieAxialRatios as _TieAxialRatios
 from .results import Statistics
@@ -98,6 +104,9 @@ class NodeAction(Base):
     ``Stage`` alone would replay a stage that stopped at 0.1 esd as one run
     to the solver's 1e-9.  ``None`` is the ftol alone, what every node written
     before the field ran, so an old node replays as it always did.
+    ``predicted_chi2_fall_tol`` (#2721) is the fall in χ² that held that test
+    back, a ``run_stage`` keyword for the same reason.  ``None`` is the shift
+    test alone, what every node written before the field ran.
 
     ``window_area_tol`` (WP-2002, the sixth round's Q1 and Q2) is the area
     fraction the stage's windows were compiled to drop, a ``run_stage``
@@ -199,6 +208,10 @@ class NodeAction(Base):
     shift_over_esd_tol
         The stage also stopped once every shift was below this fraction of its esd.
         ``None`` means it stopped on ``ftol`` alone.
+    predicted_chi2_fall_tol
+        The stage did not stop on its shifts while its next step was predicted to
+        lower χ² by more than this fraction. ``None`` means nothing held that stop
+        back.
     lorentz_window_tol
         For time of flight, the fraction of each peak's Lorentzian part that a
         window could leave out on each side. ``None`` means 1e-4. It is ``None`` on
@@ -253,6 +266,10 @@ class NodeAction(Base):
     #: what every node written before the field ran), a ``run_stage``
     #: keyword for ``phase_support_sigma``'s reason (WP-2317 R6)
     shift_over_esd_tol: float | None = None
+    #: the predicted fall in χ², as a fraction of it, that held that test back
+    #: (``None``: nothing did, what every node written before the field ran),
+    #: a ``run_stage`` keyword beside it (#2721)
+    predicted_chi2_fall_tol: float | None = None
     #: the Lorentzian window tolerance the stage compiled a bank at, as the
     #: *input* that ran (``None`` = the answer tolerance), so a cherry-pick of
     #: a coarse stage compiles the windows it compiled.  ``None`` off a bank.
@@ -325,7 +342,11 @@ class NodeAction(Base):
                   WINDOW_AREA_TOL),
                  # read by run_stage only where the stage declares no ftol
                  ("shift_over_esd_tol", self.shift_over_esd_tol,
-                  SHIFT_OVER_ESD_TOL if self.ftol is None else self.shift_over_esd_tol))
+                  SHIFT_OVER_ESD_TOL if self.ftol is None else self.shift_over_esd_tol),
+                 # read by run_stage only where the stage runs a shift test
+                 ("predicted_chi2_fall_tol", self.predicted_chi2_fall_tol,
+                  PREDICTED_CHI2_FALL_TOL if self.shift_over_esd_tol is not None
+                  else self.predicted_chi2_fall_tol))
                 if v != off)
             return (f"ref.run_stage(data, rx.Stage({self.name!r}, {self.turn_on!r}, "
                     f"max_iter={self.max_iter}{extras}){settings})")

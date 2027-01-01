@@ -798,6 +798,7 @@ OTHER_RECORD_FIELDS: frozenset[str] = frozenset({
     "rietx.schemas.results.StageResult.held_reach",
     "rietx.schemas.results.StageResult.n_iterations",
     "rietx.schemas.results.StageResult.name",
+    "rietx.schemas.results.StageResult.predicted_chi2_fall",
     "rietx.schemas.results.StageResult.rwp",
     "rietx.schemas.results.StageResult.shift_over_esd",
     "rietx.schemas.results.StageResult.status",
@@ -15899,6 +15900,30 @@ ROWS: tuple[Row, ...] = (
                   "at 1.8x the iterations); esd read at "
                   "chi2_red capped at 1, since tutorial 05's warm 2 % jump stopped at chi2_red 632 "
                   "(Rwp 0.966) on the scaled esd")),
+    Row("rietx.schemas.plan.PREDICTED_CHI2_FALL_TOL", "constant", tier=3, value=0.01,
+        evidence=("the shift test does not stop a stage while its undamped step is predicted to "
+                  "lower chi2 by more than this fraction of it (#2721). The form is MINUIT's stop "
+                  "on the predicted fall (James & Roos 1975, Comput. Phys. Commun. 10, 343-367; "
+                  "TMinuit.cxx), and GSAS-II and TOPAS stop on a fall already made, both at 0.001 "
+                  "(docs/practice.md, When a fit stops). The number is rietx's own: an esd "
+                  "goes as sqrt(chi2), so 1 % left widens it by 0.5 %, under what two printed "
+                  "digits show. Measured 2026-12-31 on development data "
+                  "(docs/wp/2317-probe/joint_shift/RESULTS.md): of 277 stops of the shift test in "
+                  "the acceptance suites and R6's bench none left over 1 %, one 0.48 % and the next "
+                  "0.0017 %, so no ordinary fit there reaches it. The synthetic case that "
+                  "does is #2721's, a scale and two B values on two reflections: 12 % predicted, "
+                  "chi2_red 1.2067 to 1.0608, esds 45 % too wide before "
+                  "(tests/test_shift_stop.py)"),
+        grounds=("Rule 5 Intent: the limit is read off the quantity it protects, the esd a user "
+                 "quotes. It can only delay a stop, and a stage it keeps going still ends on the "
+                 "solver's own tests. It fails where the linear model misreads the fall, and where "
+                 "the fit crawls along a degenerate direction: PowderLine's LaB6 with a background "
+                 "hump its polynomial can already draw leaves 0.48 %, and a limit of 0.1 % runs "
+                 "it to its evaluation limit, 46 to 416, for an esd 2.3 % smaller. Two blind "
+                 "checks differed as leans: the first took 0.1 %, GSAS-II's number, and the second "
+                 "1 %. Settled by Claude at 1 % under the delegation of 2026-11-27 (WP-2317, R0 "
+                 "clarified); the maintainer has not ruled on the number."),
+        approved="2027-01-01", approved_by="checked"),
     Row("rietx.schemas.plan.PlanSpec:stages", "default", tier=1, ambiguity=1, value=(),
         evidence="arithmetic: the empty container; resolve_plan supplies every plan a fit runs"),
     Row("rietx.schemas.plan.PlanSpec:correlation_guard", "default", tier=2, ambiguity=3, value=0.98,
@@ -16441,6 +16466,20 @@ ROWS: tuple[Row, ...] = (
         grounds=("run_stage:window_area_tol's grounds: a stage driven by hand costs what the "
                  "same stage in a plan costs (WP-2222); R6 ruled 2026-11-27."),
         approved="2026-11-27"),
+    Row("rietx.refine.Refinement.run_stage:predicted_chi2_fall_tol", "default", tier=3,
+        ambiguity=1, value=0.01,
+        evidence=("PREDICTED_CHI2_FALL_TOL's row; a plan's last stage runs at the same value and "
+                  "has no setting for it. The keyword is here so that cherry_pick and a node's "
+                  "printed line run a stage as it ran: None, the shift test alone, for every node "
+                  "written before it"),
+        grounds=("PREDICTED_CHI2_FALL_TOL's grounds. Kind 1: no refiner would report a fit as "
+                 "converged with more than 1 % of chi2 still to come in the next step. "
+                 "No dissenter found on going on; McCusker et al. 1999 7 and FullProf test each "
+                 "shift alone and do not see the case, and GSAS-II would go on to 0.1 %. Settled by "
+                 "Claude under the delegation of 2026-11-27 (WP-2317, R0 clarified: the details "
+                 "of a speed and accuracy trade), which docs/rulings.md counts as the "
+                 "maintainer's approval; he has not ruled on the number or the keyword's name."),
+        approved="2027-01-01"),
     Row("rietx.refine.Refinement.run_stage:events", "default", tier="invariant", ambiguity=1, value=None,
         evidence=("answer-invariant: an observation channel; "
                   "tests/test_answer_invariant_defaults.py asserts the answer bit-identical with it"
