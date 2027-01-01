@@ -13,7 +13,11 @@ Lorentzian coefficients and its rates are the public ones #2531 measured with.
 from __future__ import annotations
 
 import json
+import os
+import re
+from collections import Counter
 
+import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 
@@ -26,6 +30,8 @@ from rietx.refine import _list_values, _lists_lines
 from rietx.schemas.instrument import BackgroundChebyshev
 from rietx.schemas.pattern import PatternData
 from rietx.schemas.structure import Atom, Cell, Phase, Structure
+from rietx.viz.plots import plot_result
+from tests.test_rigid_body import OUT
 
 P = rx.Parameter
 
@@ -37,6 +43,25 @@ WIDE = dict(alpha1=0.08866, beta0=0.004957, beta1=0.019516, sig1=287.456, gam1=3
 NARROW = dict(alpha1=2.0, beta0=0.5, beta1=0.1, sig1=4.0)
 
 T100, T110 = DIFC * A0, DIFC * A0 / np.sqrt(2.0)
+
+
+_DRAWN: Counter[str] = Counter()
+
+
+def _png(result):
+    """Draw ``result``'s obs/calc/diff to ``tests/output/`` (tests/CLAUDE.md
+    § Running) and hand it back, one picture per pattern, named by the test."""
+    test = os.environ["PYTEST_CURRENT_TEST"].split("::")[-1].split(" ")[0]
+    stem = re.sub(r"[^\w.-]+", "_", f"tof_list_reach_{test}")
+    _DRAWN[stem] += 1
+    stem = f"{stem}_{_DRAWN[stem]}"
+    views = ([result.for_pattern(h) for h in range(len(result.patterns))]
+             if hasattr(result, "patterns") else [result])
+    OUT.mkdir(exist_ok=True)
+    for h, view in enumerate(views):
+        plot_result(view, path=str(OUT / f"{stem}_{h}.png"))
+    plt.close("all")
+    return result
 
 
 def cubic(scale: float = 1.0, a: float = A0, biso: float = 0.5, **broadening) -> Structure:
@@ -336,8 +361,8 @@ def test_a_line_past_the_end_no_longer_moves_the_answer():
     back about 6 esd (0.1 % and 0.03 Å²) off.  The truth is exact, so all three
     go to zero, bar what the windows drop."""
     data, scale = cropped_truth(T100 / 1.0089)
-    result = rx.Refinement(cubic(1.05 * scale, A0 * 1.0003, 0.7), bank(WIDE)).fit(
-        data, plan=PLAN)
+    result = _png(rx.Refinement(cubic(1.05 * scale, A0 * 1.0003, 0.7), bank(WIDE)).fit(
+        data, plan=PLAN))
     assert chi_squared(data, result) < 1.0
     assert result.parameter("phases.0.scale").value == pytest.approx(scale, rel=2e-4)
     assert result.parameter("phases.0.atoms.Fe.biso").value == pytest.approx(0.5, abs=5e-3)
@@ -359,8 +384,8 @@ def test_a_width_that_grows_brings_its_line_in_at_the_next_compile():
     chi2 = {}
     for stages in ([every], [widths, every]):
         ref = rx.Refinement(cubic(scale), bank(start))
-        result = ref.fit(data, plan=rx.RefinementPlan(stages=[
-            rx.Stage(f"s{k}", on) for k, on in enumerate(stages)]))
+        result = _png(ref.fit(data, plan=rx.RefinementPlan(stages=[
+            rx.Stage(f"s{k}", on) for k, on in enumerate(stages)])))
         assert ((1, 0, 0) in listed(ref._model)) is (len(stages) == 2)
         chi2[len(stages)] = chi_squared(data, result)
     assert chi2[2] < 1.0 < 100.0 < chi2[1]
@@ -380,11 +405,11 @@ def test_a_result_is_measured_on_the_lines_its_solve_had(joint):
     model = cubic(1.03 * scale, A0 * 1.0001, 0.6)
     if joint:
         ref = rx.JointRefinement(model, [start, start.model_copy(deep=True)])
-        result = ref.fit([data, data], plan=plan)
+        result = _png(ref.fit([data, data], plan=plan))
         lists = [listed(m) for m in ref._models]
     else:
         ref = rx.Refinement(model, start)
-        result = ref.fit(data, plan=plan)
+        result = _png(ref.fit(data, plan=plan))
         lists = [listed(ref._model)]
     assert all((1, 0, 0) in rows for rows in lists)
     assert result.statistics.rwp == pytest.approx(result.stages[-1].rwp, abs=1e-4)
@@ -416,7 +441,7 @@ def solved_past_its_reach(history=None, *, width: float = 1.1, hi: float = EDGE)
     start = bank(dict(WIDE, sig1=width * WIDE["sig1"], gam1=width * WIDE["gam1"]))
     ref = rx.Refinement(cubic(1.03 * scale, A0 * 1.0001, 0.6), start,
                         **({} if history is None else {"history": history}))
-    result = ref.fit(data, plan=rx.RefinementPlan(stages=[rx.Stage("all", EVERY)]))
+    result = _png(ref.fit(data, plan=rx.RefinementPlan(stages=[rx.Stage("all", EVERY)])))
     return ref, result, data
 
 
@@ -576,7 +601,7 @@ def test_a_joint_restart_and_leave_one_out_keep_the_answers_lines():
     dropped it too, and its shifts were 1.4 to 2.0 esds in place of 0.2 to 0.4."""
     fresh, data = three_banks()
     ref = fresh()
-    first = ref.fit(data, plan=JOINT, leave_one_out=True)
+    first = _png(ref.fit(data, plan=JOINT, leave_one_out=True))
     pulls = [d.value for d in first.diagnostics if d.code == "BANK_LEAVE_ONE_OUT"]
     assert len(pulls) == 3 and max(pulls) < 1.0
 
@@ -585,8 +610,8 @@ def test_a_joint_restart_and_leave_one_out_keep_the_answers_lines():
                    for p in first.parameters if p.vary)
 
     saved = rx.RefinementResult.model_validate_json(first.model_dump_json())
-    assert moved(ref.refit(data)) < 0.01
-    assert moved(fresh().refit(data, result=saved)) < 0.01
+    assert moved(_png(ref.refit(data))) < 0.01
+    assert moved(_png(fresh().refit(data, result=saved))) < 0.01
     assert ref._refit_lines is None     # the next fit lists its own
 
 
@@ -608,18 +633,18 @@ def test_a_saved_restart_keeps_each_phases_lines(before, after, width):
         return rx.JointRefinement(Structure(phases=phases),
                                   [instrument, instrument.model_copy(deep=True)])
 
-    first = fresh(before, start).fit([data, data], plan=rx.RefinementPlan(stages=[
-        rx.Stage("s", ["*instrument.background.c*"])]))
+    first = _png(fresh(before, start).fit([data, data], plan=rx.RefinementPlan(stages=[
+        rx.Stage("s", ["*instrument.background.c*"])])))
     saved = rx.RefinementResult.model_validate_json(first.model_dump_json())
     # restarted at widths that would list the opposite
     ref = fresh(after, bank(WIDE))
-    ref.refit([data, data], result=saved)
+    _png(ref.refit([data, data], result=saved))
     for model in ref._models:
         assert ((1, 0, 0) in listed(model)) is (width > 1.0)
 
     for p in saved.patterns:    # written before the field: lists its own
         p.solved_lines = None
-    ref.refit([data, data], result=saved)
+    _png(ref.refit([data, data], result=saved))
     for model in ref._models:
         assert ((1, 0, 0) in listed(model)) is (width < 1.0)
 
@@ -634,7 +659,7 @@ def test_a_joint_scan_of_what_lists_the_lines_is_one_curve(path, saved):
     that; without the lines each point stood 130 to 190 too high."""
     fresh, data = three_banks()
     ref = fresh()
-    best = ref.fit(data, plan=JOINT)
+    best = _png(ref.fit(data, plan=JOINT))
     ref.set_vary(path, False)
     row, start = best.parameter(path), {"result": best} if saved else {}
 
@@ -644,7 +669,7 @@ def test_a_joint_scan_of_what_lists_the_lines_is_one_curve(path, saved):
 
     for shift in (-2.0, 0.0, 2.0):
         ref.set_values({path: row.value + shift * row.stderr})
-        at = ref.refit(data, **start)
+        at = _png(ref.refit(data, **start))
         assert all((1, 0, 0) in listed(m) for m in ref._models)
         assert chi2(at) - chi2(best) == pytest.approx(shift ** 2, abs=15.0)
 
@@ -665,12 +690,12 @@ def test_a_joint_restart_on_wider_peaks_lets_a_line_join(saved):
         return ref
 
     ref = fresh()
-    first = ref.fit([data, data], plan=rx.RefinementPlan(stages=[
-        rx.Stage("s", ["*instrument.background.c*"])]))
+    first = _png(ref.fit([data, data], plan=rx.RefinementPlan(stages=[
+        rx.Stage("s", ["*instrument.background.c*"])])))
     assert not any((1, 0, 0) in listed(m) for m in ref._models)
     ref = fresh() if saved else ref
     ref.set_values({"vars.w": 1.5})
-    ref.refit([data, data], **({"result": first} if saved else {}))
+    _png(ref.refit([data, data], **({"result": first} if saved else {})))
     assert [(1, 0, 0) in listed(m) for m in ref._models] == [not saved, False]
 
 
@@ -695,11 +720,11 @@ def test_a_saved_restart_with_a_value_set_and_held_moves_nothing(path):
         return ref
 
     ref = fresh()
-    first = ref.fit(data, plan=JOINT)
+    first = _png(ref.fit(data, plan=JOINT))
     assert not any((1, 0, 0) in listed(m) for m in ref._models)
     assert any((1, 0, 0) in listed(compile_tof_model(s, i, d)) for s, i, d in zip(
         ref.mtable.structures, ref.mtable.instruments, data, strict=True))
-    again = fresh().refit(data, result=first)
+    again = _png(fresh().refit(data, result=first))
     for p in first.parameters:
         if p.vary:
             assert abs(again.parameter(p.path).value - p.value) < 0.01 * p.stderr
@@ -714,11 +739,11 @@ def test_a_saved_restart_sees_a_width_a_new_tie_moved():
     def fresh():
         return rx.JointRefinement(cubic(scale), [bank(WIDE), bank(WIDE)])
 
-    saved = fresh().fit([data, data], plan=rx.RefinementPlan(stages=[
-        rx.Stage("s", ["*instrument.background.c*", "*profile_tof.gam1", "*profile_tof.sig1"])]))
+    saved = _png(fresh().fit([data, data], plan=rx.RefinementPlan(stages=[
+        rx.Stage("s", ["*instrument.background.c*", "*profile_tof.gam1", "*profile_tof.sig1"])])))
     ref = fresh()
     ref.tie(path + "gam1", path + "sig1", scale=2.0 * WIDE["gam1"] / WIDE["sig1"])
-    ref.refit([data, data], result=saved)
+    _png(ref.refit([data, data], result=saved))
     assert [(1, 0, 0) in listed(m) for m in ref._models] == [True, False]
 
 
@@ -739,10 +764,10 @@ def test_a_formula_past_a_cell_limit_still_ends_a_joint_bank_fit():
             expression="sqrt(a_0*a_0) + 0*T")]))
     plan = rx.RefinementPlan(stages=[
         rx.Stage("all", [*JOINT.stages[0].turn_on[:4], "vars.a_0"])])
-    first = ref.fit([truth, truth], plan=plan)
+    first = _png(ref.fit([truth, truth], plan=plan))
     assert first.parameter("pattern.0.phases.0.cell.a").value == pytest.approx(A0, rel=1e-5)
     edge = first.parameter("vars.a_0")
-    again = ref.refit([truth, truth]).parameter("vars.a_0")
+    again = _png(ref.refit([truth, truth])).parameter("vars.a_0")
     assert abs(again.value - edge.value) < 0.01 * edge.stderr
 
 
@@ -760,8 +785,8 @@ def test_a_far_tail_does_not_free_a_scale_and_a_b_one_line_cannot_separate():
                        sigma=np.sqrt(np.maximum(y, 1.0)).tolist())
     big = ["phases.*.scale", "instrument.background.c*"]
     ref = rx.Refinement(cubic(1.05 * scale), bank(WIDE))
-    result = ref.fit(data, plan=rx.RefinementPlan(stages=[
-        rx.Stage("s", big), rx.Stage("b", [*big, "phases.*.atoms.*.biso"])]))
+    result = _png(ref.fit(data, plan=rx.RefinementPlan(stages=[
+        rx.Stage("s", big), rx.Stage("b", [*big, "phases.*.atoms.*.biso"])])))
     assert ref._model.past_margin[0].any()
     assert "SCALE_B_INSEPARABLE" in {d.code for d in result.diagnostics}
     assert result.parameter("phases.0.scale").value == pytest.approx(scale, rel=0.02)
