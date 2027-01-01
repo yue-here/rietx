@@ -277,7 +277,7 @@ is free from the current values, so a re-fit in one stage is what their users do
 
 | Program | Stopping rule | Default |
 |---|---|---|
-| rietx | intermediate stages on the relative change in cost at 1e-6 (`intermediate_ftol`); the last declared stage and the closing stage, unless a stage declares its own `ftol`, once no free parameter's undamped Gauss-Newton shift reaches 0.1 of its esd (`shift_over_esd_tol`, WP-2317 R6, since 1.13.0) | checked (source) |
+| rietx | intermediate stages on the relative change in cost at 1e-6 (`intermediate_ftol`); the last declared stage and the closing stage, unless a stage declares its own `ftol`, once no free parameter's undamped Gauss-Newton shift reaches 0.1 of its esd (`shift_over_esd_tol`, WP-2317 R6, since 1.13.0) and that step is not predicted to lower χ² by more than 1 % (`PREDICTED_CHI2_REDUCTION_TOL`, #2721, since 1.16.0) | checked (source) |
 | GSAS-II 5.8.4 | the relative change in χ², (χ²₀ − χ²₁)/χ²₀ < `min dM/M` = 0.001, tested every cycle, with `max cyc` = 3 cycles per `Refine` call (`GSASIIobj.py:20`; `GSASIImath.py:362, 374`; `GSASIImath.HessianLSQ`, `GSASIImath.py:164-432`) | checked (source) |
 | FullProf | every shift under `Eps` × its esd ("Forced termination when shifts < Eps × e.s.d. A reasonable value is Eps=0.2 or lower", manual PDF p.77, line 9); `NCY` cycles cap it; `Dum = 1` drops the test for profile-matching phases; `Dum = 2` stops at the first cycle where χ² rises | checked (manual) |
 | TOPAS | the change in χ² under `chi2_convergence_criteria` for three consecutive cycles, plus every `stop_when` attribute true (TR v5 p.96; v9 § 20.12); default 0.001, "sufficient for routine refinements", with 0.01-0.1 typical for structure determination (Durham wiki copy of the Technical Reference). Whether the change is relative is not stated | checked (manual) |
@@ -303,7 +303,8 @@ single esd. Which programs could miss it:
 | R `nls` | the "relative-offset convergence criterion" of Bates & Watts: the part of the residual a step can still remove over the part it cannot, √(ΔᵀAΔ/S) at 1e-5 (`nls.R`, `convCrit`) | yes | checked (source) |
 
 The last two are the joint shift in other units. Both programs outside diffraction that were read use
-it, and no diffraction program read does.
+it, and no diffraction program read does. rietx reads MINUIT's quantity beside its single shifts since
+1.16.0. It does not stop while the predicted fall is over 1 % of χ². No program read gives that number.
 
 ### What a reported refinement is expected to show
 
