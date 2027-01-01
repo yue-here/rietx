@@ -1,6 +1,6 @@
 # WP-2062 — Pawley is the structure-free default
 
-Milestone: unscheduled · Status: 🔄 2027-01-01 — the extraction keeps the counts below the background, with one start lost and known, PR #2774 (#1552, 22nd and 23rd sessions); 2026-12-26: a Le Bail fit repeats its plan up to ten times until Rwp stops falling (21st session); a fit with a Pawley or Le Bail phase has the χ² `evaluate` gives, #2648 (20th session); a Le Bail or Pawley stage no longer counts the scale and Biso an earlier stage left free (19th session); a phase hidden under a Pawley phase's lines reads as unseen and is said to be undetermined, PR #2606, whose widened hold Yue approved on 2026-12-24 (17th and 18th sessions); the empty-phase refusal names the route for a bare cell, #1451's first half, PR #2558 (16th session); a stage may refine a Pawley phase and leave the Rietveld phases beside it alone, PR #2503 (15th session); an overlap group's summed intensity carries its esd, #1852, PR #2200 (14th session); site C's last three texts send a first fit to Pawley, PR #2160 (13th session); every site moved to Pawley (A2 in PR #1958); the three constants re-measured (PR #2014); option D replaced the overlap weight, and the overlap width's re-approval waits on Yue; the pseudo-symmetric distortion explained, a field for it to build; no range-cut rule (9th session); option D built and measured, the overlap rows off by default, the default change merged in PR #2022 (10th session); the cell check renamed Pawley with a Le Bail option, PR #2030 (11th session); its label is Pawley validation and `index_pattern` gets no Le Bail option, as Yue ruled (12th session)
+Milestone: unscheduled · Status: 🔄 2027-01-01 — the extraction keeps the counts below the background, with one start lost and known, PR #2774 (#1552, 22nd to 24th sessions); 2026-12-26: a Le Bail fit repeats its plan up to ten times until Rwp stops falling (21st session); a fit with a Pawley or Le Bail phase has the χ² `evaluate` gives, #2648 (20th session); a Le Bail or Pawley stage no longer counts the scale and Biso an earlier stage left free (19th session); a phase hidden under a Pawley phase's lines reads as unseen and is said to be undetermined, PR #2606, whose widened hold Yue approved on 2026-12-24 (17th and 18th sessions); the empty-phase refusal names the route for a bare cell, #1451's first half, PR #2558 (16th session); a stage may refine a Pawley phase and leave the Rietveld phases beside it alone, PR #2503 (15th session); an overlap group's summed intensity carries its esd, #1852, PR #2200 (14th session); site C's last three texts send a first fit to Pawley, PR #2160 (13th session); every site moved to Pawley (A2 in PR #1958); the three constants re-measured (PR #2014); option D replaced the overlap weight, and the overlap width's re-approval waits on Yue; the pseudo-symmetric distortion explained, a field for it to build; no range-cut rule (9th session); option D built and measured, the overlap rows off by default, the default change merged in PR #2022 (10th session); the cell check renamed Pawley with a Le Bail option, PR #2030 (11th session); its label is Pawley validation and `index_pattern` gets no Le Bail option, as Yue ruled (12th session)
 Track: What fires, and what stays silent
 Depends on: 2011 (the indexer's validation, built provisionally as Pawley); 2311 (the unit dependence, its first bug task); 1910 soft (the extinction screen's fits)
 Priority: P2 2026-11-26 — WP-2311 fixed the unit dependence and left decision 0 standing, so its remaining bug tasks come next; A1 already sends every `index_pattern` user through Pawley
@@ -860,6 +860,57 @@ green, and no ranking or class decision on the acceptance suites lost.
   issue #740, WP-1910, WP-1953 (large Pawley stages), WP-2011.
 
 ## Handover log
+
+### 2027-01-01 (24th session) — one indexing acceptance row had pinned the dropped counts
+
+The full suite on PR #2774 failed one row of 31 577, a magnetite row of the indexer. It asserted that a wrong cell drives its Le Bail background
+below zero. That came mostly from the extraction this PR repairs, so the row now pins what the fits read today. No indexing answer, grade or caveat moved.
+
+A ghostshift runner, branch `issue1552-lebail-clip` with PR #2775 merged in. Windows x86-64, `[dev]`, compiled tier on, a loaded machine.
+
+*The row* is `test_magnetites_correct_cell_is_ranked_and_graded_above_its_rival`. Both cells fitted by the indexer's own validation plan, on the same
+candidates, with this branch's tree and with #2775's alone. "Absent" is counted on the fit itself, and the line screen that the indexer reads finds 54 of 92.
+
+| Le Bail unless named | Rwp | background, mean | 5th percentile | below zero | absent |
+|---|---|---|---|---|---|
+| P rival, old extraction, one pass and up to ten | 0.612 | −7.3 | −23.0 | 94 % | 0 of 163 |
+| P rival, new, one pass | 0.197 | 9.8 | −2.8 | 24 % | 3 |
+| P rival, new, up to ten | 0.186 | 7.8 | −8.0 | 39 % | 3 |
+| P rival, Pawley | 0.174 | 13.1 | 1.8 | 2 % | 3 |
+| true F cell, old, one pass and up to ten | 0.191 | 14.5 | 3.1 | 0 | 3 of 52 |
+| true F cell, new, one pass | 0.205 | 18.3 | 9.3 | 0 | 16 |
+| true F cell, new, up to ten | 0.183 | 14.0 | 4.0 | 0 | 1 |
+| true F cell, Pawley | 0.181 | 15.2 | 6.0 | 0 | 3 |
+
+- The reference for 7.8 is the true cell's mean of 15.2. The rival still takes about half of its background, all of it above 70° 2θ: from 75 to 125° it lies
+  at −5.1 where the true cell's Pawley fit has 7.2. So a wrong cell does buy background. Before, it read 22 counts low, and now 7.
+- A healthier background does not repair a count taken on the fit: 3 of 163 under either method. That is the line screen's reason, and the row pins it now.
+
+*Nine true cells, the validation plan* (cells from a Pawley fit). `w` on its floor after one pass: corundum, zircon, fluorapatite, magnetite. After up to ten: corundum and
+fluorapatite. Under Pawley none.
+
+| Rwp | old, one pass | new, one pass | new, up to ten | Pawley |
+|---|---|---|---|---|
+| SRM 660c | 0.131 | 0.141 | 0.127 | 0.126 |
+| NAC | 0.155 | 0.127 | 0.126 | 0.126 |
+| fluorapatite | 0.139 | 0.104 | 0.098 | 0.085 |
+| corundum | 0.197 | 0.184 | 0.184 | 0.154 |
+| brucite | 0.172 | 0.176 | 0.170 | 0.167 |
+| zincite | 0.124 | 0.111 | 0.105 | 0.105 |
+| zircon | 0.229 | 0.193 | 0.149 | 0.147 |
+| fluorite | 0.192 | 0.182 | 0.180 | 0.179 |
+| magnetite | 0.191 | 0.205 | 0.182 | 0.181 |
+
+So the indexer's case for Pawley is weaker than WP-2011 measured, and still stands: Pawley is nowhere worse, and it needs one pass. Nothing about the
+choice is changed here, since it is an indexing call. The texts that quoted the old numbers are corrected in `indexing/workflow.py`, `screen.py`,
+`schemas/indexing.py`, the indexing rulebook, the manual's indexing page, the validation matrix, WP-1043 and WP-2011.
+
+The magnetite search itself was run on both trees too, and its two candidates agree byte for byte.
+
+*Gates.* `tests/test_acceptance_indexing.py` whole: 45 passed. The docs, validation, audit, manual, portability, skill and three indexing test files: 2 072 passed,
+1 skipped. Ruff, `vale` and the rulebook limits are clean. CI and the slow suite are dispatched on branch `stack/2026-12-31-c4aacd-18` and not read here.
+
+*Next.* Read those two runs, then the merge named in the 23rd session.
 
 ### 2027-01-01 (23rd session) — the whole-pattern extraction is finished, with one start it loses
 
