@@ -798,6 +798,7 @@ OTHER_RECORD_FIELDS: frozenset[str] = frozenset({
     "rietx.schemas.results.StageResult.held_reach",
     "rietx.schemas.results.StageResult.n_iterations",
     "rietx.schemas.results.StageResult.name",
+    "rietx.schemas.results.StageResult.predicted_chi2_reduction",
     "rietx.schemas.results.StageResult.rwp",
     "rietx.schemas.results.StageResult.shift_over_esd",
     "rietx.schemas.results.StageResult.status",
@@ -15899,6 +15900,42 @@ ROWS: tuple[Row, ...] = (
                   "at 1.8x the iterations); esd read at "
                   "chi2_red capped at 1, since tutorial 05's warm 2 % jump stopped at chi2_red 632 "
                   "(Rwp 0.966) on the scaled esd")),
+    Row("rietx.schemas.plan.PREDICTED_CHI2_REDUCTION_TOL", "constant", tier=3, value=0.01,
+        evidence=("the shift test does not stop a stage while its undamped step is predicted to "
+                  "lower chi2 by more than this fraction of it (#2721). The form is MINUIT's stop "
+                  "on the predicted fall (James & Roos 1975, Comput. Phys. Commun. 10, 343-367; "
+                  "TMinuit.cxx), and GSAS-II and TOPAS stop on a fall already made, at 0.001, "
+                  "TOPAS for three cycles and by a measure its manual does not state to be "
+                  "relative (docs/practice.md, When a fit stops). The number is rietx's own. Measured "
+                  "2027-01-01 (docs/wp/2317-probe/joint_shift/esd_left.py) on #2721's fit, "
+                  "one simulated case: the widest reported esd is 1.0-1.3 % too wide with 1 % of "
+                  "chi2 left, 3 % with 2 %, 8-11 % with 5 % and 43-54 % with 12 %; with 3.2 times "
+                  "the points, all background, 1.2-1.3 % at 1 % and 17-27 % at 5 %. PowderLine's "
+                  "LaB6, the one real case, read wider: 0.8 % left, an esd 2.3 % too wide. On "
+                  "fluorapatite and 11-BM NAC a step worth 1 % moves a parameter by over 0.6 esd, "
+                  "so the shift test does not pass there; SRM 660c gave no usable reading, cause "
+                  "not found. Measured 2026-12-31 on development data "
+                  "(docs/wp/2317-probe/joint_shift/RESULTS.md): of 277 stops of the shift test in "
+                  "the acceptance suites and R6's bench none left over 1 %, one 0.48 % and the next "
+                  "0.0017 %, so no ordinary fit there reaches it. The synthetic case that "
+                  "does is #2721's, a scale and two B values on two reflections: 12 % predicted, "
+                  "chi2_red 1.2067 to 1.0608, esds 45 % too wide before "
+                  "(tests/test_shift_stop.py)"),
+        grounds=("Rule 5 Intent: the limit is read off the quantity it protects, the esd a user "
+                 "quotes. It can only delay a stop, and a stage it keeps going still ends on the "
+                 "solver's own tests. 1 % of chi2 still allows a combined shift of "
+                 "sqrt(0.01 dof) esd, 3.7 at 1400 points, so a quantity built from correlated "
+                 "parameters can be off while every single shift passes; real stops but LaB6 read "
+                 "0.52 or less. It fails where the linear model misreads the fall, and where "
+                 "the fit crawls along a degenerate direction: PowderLine's LaB6 with a background "
+                 "hump its polynomial can already draw leaves 0.48 %, and a limit of 0.1 % runs "
+                 "it to its evaluation limit, 46 to 416, for an esd 2.3 % smaller. Two blind "
+                 "checks differed as leans: the first took 0.1 %, GSAS-II's number, and the second "
+                 "1 %. The measurement and the choice of 1 % are Claude's, under the delegation of "
+                 "2026-11-27 (WP-2317, R0 clarified); the maintainer approved the rule at 1 % on "
+                 "2027-01-01. The generality judge read the row as holds on its second "
+                 "reading, after the measurement replaced an assumed ground."),
+        approved="2027-01-01"),
     Row("rietx.schemas.plan.PlanSpec:stages", "default", tier=1, ambiguity=1, value=(),
         evidence="arithmetic: the empty container; resolve_plan supplies every plan a fit runs"),
     Row("rietx.schemas.plan.PlanSpec:correlation_guard", "default", tier=2, ambiguity=3, value=0.98,
@@ -16441,6 +16478,23 @@ ROWS: tuple[Row, ...] = (
         grounds=("run_stage:window_area_tol's grounds: a stage driven by hand costs what the "
                  "same stage in a plan costs (WP-2222); R6 ruled 2026-11-27."),
         approved="2026-11-27"),
+    Row("rietx.refine.Refinement.run_stage:predicted_chi2_reduction_tol", "default", tier=3,
+        ambiguity=1, value=0.01,
+        evidence=("PREDICTED_CHI2_REDUCTION_TOL's row; a plan's last stage runs at the same value and "
+                  "has no setting for it. The keyword is here so that cherry_pick and a node's "
+                  "printed line run a stage as it ran: None, the shift test alone, for every node "
+                  "written before it"),
+        grounds=("PREDICTED_CHI2_REDUCTION_TOL's grounds. Kind 1: no refiner would report a fit as "
+                 "converged with more than 1 % of chi2 still to come in the next step. "
+                 "No dissenter found on going on; McCusker et al. 1999 7 and FullProf test each "
+                 "shift alone and do not see the case, and GSAS-II would go on to 0.1 % within its 3 "
+                 "cycles a call. The judge read this row as weak because no field says that the "
+                 "check delayed a stop, which Rule 4 asks of a kind-1 action. The maintainer ruled "
+                 "2027-01-01 that a caller running one stage may change the limit, that the value is "
+                 "kept in the history, and that no flag is added. The name is Claude's, by Rule 5, "
+                 "Conflicts: MINPACK's text says 'predicted relative reductions in the sum of "
+                 "squares'."),
+        approved="2027-01-01"),
     Row("rietx.refine.Refinement.run_stage:events", "default", tier="invariant", ambiguity=1, value=None,
         evidence=("answer-invariant: an observation channel; "
                   "tests/test_answer_invariant_defaults.py asserts the answer bit-identical with it"
